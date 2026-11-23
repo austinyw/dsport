@@ -1,0 +1,318 @@
+"""Writers for the Infinity Engine formats GemRB 0.9.5 reads (layouts cross-checked against
+ref/gemrb-src/gemrb/plugins/*Importer; IESDP for field meaning).
+
+All images handled here are paletted numpy arrays (uint8 HxW) plus a 256-entry RGB palette.
+"""
+import struct
+import numpy as np
+
+
+def resref(s: str) -> bytes:
+    b = s.encode('ascii')[:8]
+    return b + b'\0' * (8 - len(b))
+
+
+def pal_bgra(pal):
+    """256 (r,g,b) -> 1024-byte BGRA palette block (IE order)."""
+    out = bytearray()
+    for r, g, b in pal:
+        out += bytes((b, g, r, 0))
+    return bytes(out)
+
+
+# ---------------------------------------------------------------- TIS V1 (paletted)
+def write_tis(img: np.ndarray, pal) -> bytes:
+    """img HxW, both multiples of 64. Tiles row-major; every tile shares `pal`."""
+    h, w = img.shape
+    assert h % 64 == 0 and w % 64 == 0
+    p = pal_bgra(pal)
+    tiles = [p + img[y:y+64, x:x+64].tobytes() for y in range(0, h, 64) for x in range(0, w, 64)]
+    hdr = b'TIS V1  ' + struct.pack('<IIII', len(tiles), 0x1400, 0x18, 0x40)
+    return hdr + b''.join(tiles)
+
+
+# ---------------------------------------------------------------- MOS V1 (uncompressed)
+def write_mos(img: np.ndarray, pal) -> bytes:
+    h, w = img.shape
+    cols, rows = (w + 63) // 64, (h + 63) // 64
+    p = pal_bgra(pal)
+    blocks = []
+    for by in range(rows):
+        for bx in range(cols):
+            blocks.append(img[by*64:min(h, by*64+64), bx*64:min(w, bx*64+64)].tobytes())
+    hdr = b'MOS V1  ' + struct.pack('<HHHHII', w, h, cols, rows, 64, 0x18)
+    pals = p * len(blocks)
+    offs, o = [], 0
+    for b in blocks:
+        offs.append(o); o += len(b)
+    return hdr + pals + struct.pack(f'<{len(offs)}I', *offs) + b''.join(blocks)
+
+
+# ---------------------------------------------------------------- WED V1.3
+def write_wed(tis_ref: str, w_tiles: int, h_tiles: int, polygons=()) -> bytes:
+    """One overlay, no doors. polygons: list of (points[(x,y)...], flags) wall polygons (optional).
+    Every polygon is placed in every wall group it overlaps (groups are 640x480 px cells)."""
+    n = w_tiles * h_tiles
+    hdr_len, ovl_len, sec_len = 0x20, 0x18, 0x14
+    ovl_off = hdr_len
+    sec_off = ovl_off + ovl_len * 5          # original WEDs reserve 5 overlays
+    tilemap_off = sec_off + sec_len
+    tilemap = b''.join(struct.pack('<HHHBB2x', i, 1, 0xFFFF, 0, 0) for i in range(n))
+    til_off = tilemap_off + len(tilemap)
+    til = struct.pack(f'<{n}H', *range(n))
+    doors_off = til_off + len(til)
+    # wall groups: ceil(w/10) x ceil(2h/15)  (WEDImporter::GetWallGroups)
+    gw = -(-w_tiles // 10); gh = -(-(h_tiles * 2) // 15)
+    groups = [[] for _ in range(gw * gh)]
+    polys = list(polygons)
+    for pi, (pts, _fl) in enumerate(polys):
+        xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
+        for gy in range(max(0, min(ys) // 480), min(gh, max(ys) // 480 + 1)):
+            for gx in range(max(0, min(xs) // 640), min(gw, max(xs) // 640 + 1)):
+                groups[gy * gw + gx].append(pi)
+    plt, wg = [], b''
+    for g in groups:
+        wg += struct.pack('<HH', len(plt), len(g)); plt += g
+    wg_off = doors_off
+    poly_off = wg_off + len(wg)
+    verts, ph = [], b''
+    for pts, fl in polys:
+        xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
+        ph += struct.pack('<IIBBHHHH', len(verts), len(pts), fl, 0xFF, min(xs), max(xs), min(ys), max(ys))
+        verts += pts
+    plt_off = poly_off + len(ph)
+    pltb = struct.pack(f'<{len(plt)}H', *plt)
+    vert_off = plt_off + len(pltb)
+    vb = b''.join(struct.pack('<hh', x, y) for x, y in verts)
+    hdr = b'WED V1.3' + struct.pack('<IIIIII', 5, 0, ovl_off, sec_off, doors_off, doors_off)
+    ovl = struct.pack('<HH8sHHII', w_tiles, h_tiles, resref(tis_ref), 0, 0, tilemap_off, til_off)
+    ovl += b'\0' * (ovl_len * 4)
+    sec = struct.pack('<IIIII', len(polys), poly_off, vert_off, wg_off, plt_off)
+    out = hdr + ovl + sec + tilemap + til + wg + ph + pltb + vb
+    assert len(hdr) == hdr_len
+    return out
+
+
+# ---------------------------------------------------------------- 8-bit BMP (SR/HT/LM maps)
+def write_bmp8(img: np.ndarray, pal) -> bytes:
+    h, w = img.shape
+    stride = (w + 3) & ~3
+    rows = b''.join(img[y].tobytes() + b'\0' * (stride - w) for y in range(h - 1, -1, -1))
+    p = pal_bgra(pal)
+    off = 14 + 40 + len(p)
+    fh = b'BM' + struct.pack('<IHHI', off + len(rows), 0, 0, off)
+    ih = struct.pack('<IiiHHIIiiII', 40, w, h, 1, 8, 0, len(rows), 0, 0, 256, 0)
+    return fh + ih + p + rows
+
+
+# ---------------------------------------------------------------- ARE V1.0
+ARE_HDR = 0x11C
+ACTOR_LEN, INFO_LEN, ENTR_LEN, AMBI_LEN = 0x110, 0xC4, 0x68, 0xD4
+SONG_LEN, REST_LEN = 0x90, 0xE4
+
+
+class Area:
+    def __init__(self, name, w, h):
+        self.name, self.w, self.h = name, w, h
+        self.flags = 0
+        self.area_type = 0x1 | 0x8          # outdoor | city? (bit0 outdoor, bit1 day/night, bit3 city)
+        self.script = ''
+        self.actors = []    # dicts: oid, name, x, y, cre, orient, dialog
+        self.entrances = []  # (name, x, y, orient)
+        self.regions = []   # dicts: name, type(0 trap,1 info,2 travel), poly[(x,y)], dest_area, dest_entrance, script, strref, cursor
+        self.songs = [0] * 5          # day, night, win, battle, lose (songlist indices)
+
+    def build(self) -> bytes:
+        verts = []
+        # ---- actors (AREImporter::GetActor)
+        act = b''
+        for a in self.actors:
+            rec = bytearray(ACTOR_LEN)
+            rec[0:32] = a['name'].encode('latin1')[:31].ljust(32, b'\0')
+            struct.pack_into('<hhhh', rec, 0x20, a['x'], a['y'], a['x'], a['y'])
+            struct.pack_into('<I', rec, 0x28, 1)                 # flags: CRE not attached (bit0 = 1)
+            struct.pack_into('<H', rec, 0x34, a.get('orient', 0))
+            struct.pack_into('<I', rec, 0x40, 0x00FFFFFF)        # appearance schedule: all 24 hours
+            rec[0x48:0x50] = resref(a.get('dialog', ''))
+            rec[0x80:0x88] = resref(a['cre'])
+            act += rec
+        # ---- info points / triggers / travel (AREImporter::GetInfoPoint)
+        info = b''
+        for r in self.regions:
+            rec = bytearray(INFO_LEN)
+            pts = r['poly']
+            rec[0:32] = r['name'].encode('latin1')[:31].ljust(32, b'\0')
+            xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
+            struct.pack_into('<HhhhhHI', rec, 0x20, r['type'], min(xs), min(ys), max(xs), max(ys), len(pts), len(verts))
+            struct.pack_into('<I', rec, 0x30, 0)
+            struct.pack_into('<I', rec, 0x34, r.get('cursor', 0))
+            rec[0x38:0x40] = resref(r.get('dest_area', ''))
+            rec[0x40:0x60] = r.get('dest_entrance', '').encode('latin1')[:31].ljust(32, b'\0')
+            struct.pack_into('<I', rec, 0x60, r.get('flags', 0))
+            struct.pack_into('<i', rec, 0x64, r.get('strref', -1))
+            rec[0x7C:0x84] = resref(r.get('script', ''))
+            struct.pack_into('<hh', rec, 0x84, r.get('use_x', (min(xs)+max(xs))//2), r.get('use_y', (min(ys)+max(ys))//2))
+            verts += pts
+            info += rec
+        # ---- entrances
+        ent = b''
+        for nm, x, y, o in self.entrances:
+            rec = bytearray(ENTR_LEN)
+            rec[0:32] = nm.encode('latin1')[:31].ljust(32, b'\0')
+            struct.pack_into('<hhH', rec, 0x20, x, y, o)
+            ent += rec
+        vb = b''.join(struct.pack('<hh', x, y) for x, y in verts)
+        song = bytearray(SONG_LEN)                       # song + rest headers are always read
+        struct.pack_into('<5i', song, 0, *self.songs)
+        rest = bytearray(REST_LEN)
+        for i in range(10):
+            struct.pack_into('<i', rest, 0x20 + 4*i, -1)       # rest strrefs
+        o = ARE_HDR
+        actor_off = o; o += len(act)
+        info_off = o; o += len(info)
+        ent_off = o; o += len(ent)
+        vert_off = o; o += len(vb)
+        song_off = o; o += len(song)
+        rest_off = o; o += len(rest)
+        end = o
+        h = bytearray(ARE_HDR)
+        h[0:8] = b'AREAV1.0'
+        h[8:16] = resref(self.name)
+        struct.pack_into('<II', h, 0x10, 0, self.flags)
+        struct.pack_into('<H', h, 0x48, self.area_type)
+        struct.pack_into('<IHHIII', h, 0x54, actor_off, len(self.actors), len(self.regions), info_off, end, 0)
+        struct.pack_into('<II', h, 0x68, ent_off, len(self.entrances))
+        struct.pack_into('<IHH', h, 0x70, end, 0, 0)            # containers, items count
+        struct.pack_into('<I', h, 0x78, end)                     # items offset
+        struct.pack_into('<IHH', h, 0x7C, vert_off, len(verts), 0)
+        struct.pack_into('<III', h, 0x84, end, end, 0)           # ambients off, variables off, var count
+        struct.pack_into('<I', h, 0x90, 0)                       # tiled object flags
+        h[0x94:0x9C] = resref(self.script)
+        struct.pack_into('<II', h, 0x9C, 0, end)                 # explored bitmap size/offset
+        struct.pack_into('<II', h, 0xA4, 0, end)                 # doors
+        struct.pack_into('<II', h, 0xAC, 0, end)                 # animations
+        struct.pack_into('<II', h, 0xB4, 0, end)                 # tiled objects
+        struct.pack_into('<II', h, 0xBC, song_off, rest_off)
+        struct.pack_into('<II', h, 0xC4, end, 0)                 # automap notes
+        struct.pack_into('<II', h, 0xCC, end, 0)                 # projectile traps
+        return bytes(h) + act + info + ent + vb + bytes(song) + bytes(rest)
+
+
+# ---------------------------------------------------------------- BAM V1 (uncompressed frames)
+def write_bam(frames, cycles, pal, transparent=0) -> bytes:
+    """frames: list of (img HxW uint8, cx, cy) with (cx,cy) = anchor (feet) inside the frame.
+    cycles: list of lists of frame indices. pal: 256 rgb; index `transparent` is drawn clear."""
+    pal = list(pal)
+    pal[transparent] = (0, 255, 0)                     # IE convention: green = transparent
+    nf, nc = len(frames), len(cycles)
+    hdr_len = 0x18
+    fe_off = hdr_len
+    cy_off = fe_off + 12 * nf
+    pal_off = cy_off + 4 * nc
+    lut = [i for c in cycles for i in c]
+    lut_off = pal_off + 1024
+    data_off = lut_off + 2 * len(lut)
+    fe, data = b'', b''
+    for img, cx, cyy in frames:
+        h, w = img.shape
+        fe += struct.pack('<HHhhI', w, h, cx, cyy, (data_off + len(data)) | 0x80000000)   # bit31: not RLE
+        data += img.tobytes()
+    ce, k = b'', 0
+    for c in cycles:
+        ce += struct.pack('<HH', len(c), k); k += len(c)
+    hdr = b'BAM V1  ' + struct.pack('<HBBIII', nf, nc, transparent, fe_off, pal_off, lut_off)
+    return hdr + fe + ce + pal_bgra(pal) + struct.pack(f'<{len(lut)}H', *lut) + data
+
+
+# ---------------------------------------------------------------- TLK V1
+def write_tlk(strings) -> bytes:
+    """strings: list of str (index = strref)."""
+    enc = [s.encode('cp1252', 'replace') for s in strings]
+    n = len(enc)
+    off0 = 18 + 26 * n
+    entries, blob = b'', b''
+    for e in enc:
+        entries += struct.pack('<H8sIIII', 1 if e else 0, b'\0' * 8, 0, 0, len(blob), len(e))
+        blob += e
+    return b'TLK V1  ' + struct.pack('<HII', 0, n, off0) + entries + blob
+
+
+def read_tlk(b: bytes):
+    n, off0 = struct.unpack_from('<II', b, 10)
+    out = []
+    for i in range(n):
+        fl, snd, vol, pitch, o, ln = struct.unpack_from('<H8sIIII', b, 18 + 26 * i)
+        out.append(b[off0 + o:off0 + o + ln].decode('cp1252', 'replace'))
+    return out
+
+
+# ---------------------------------------------------------------- CRE V1.0 (patched from a template)
+def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x80,
+             dialog='', script_override='', level=1, ac=10, thac0=20, stats=None, script_name='') -> bytes:
+    b = bytearray(template)
+    struct.pack_into('<ii', b, 0x08, name_strref, name_strref)
+    struct.pack_into('<I', b, 0x14, xp)
+    struct.pack_into('<HH', b, 0x24, hp, hp)
+    struct.pack_into('<I', b, 0x28, anim_id)
+    struct.pack_into('<hh', b, 0x46, ac, ac)                 # natural / effective AC
+    b[0x52] = max(1, min(25, thac0))
+    b[0x234] = level                                        # level 1st class
+    if stats:                                               # STR, INT, WIS, DEX, CON, CHA (STR% at 0x239 untouched)
+        for off, v in zip((0x238, 0x23A, 0x23B, 0x23C, 0x23D, 0x23E), stats):
+            b[off] = v
+    b[0x248:0x250] = resref(script_override)
+    b[0x270] = ea
+    b[0x2CC:0x2D4] = resref(dialog)
+    b[0x280:0x2A0] = script_name.encode('ascii')[:31].ljust(32, b'\x00')   # death variable = script name
+    return bytes(b)
+
+
+# ---------------------------------------------------------------- DLG V1.0 (BG2 layout, 0x34 header)
+TR_TEXT, TR_TRIGGER, TR_ACTION, TR_FINAL = 0x01, 0x02, 0x04, 0x08
+
+
+def write_dlg(states, flags=0) -> bytes:
+    """states: list of dicts {text: strref, trigger: str|None (root condition, in root order),
+    trans: [ {text: strref|None, trigger: str|None, actions: str|None, next: int|None (None=end),
+              dlg: resref|None (external)} ]}.
+    Root states are those with a trigger; their order = list order."""
+    st_trig, tr_trig, acts, trans_b, states_b = [], [], [], b'', b''
+    ntrans = 0
+    for s in states:
+        ti = 0xFFFFFFFF
+        if s.get('trigger'):
+            ti = len(st_trig); st_trig.append(s['trigger'])
+        states_b += struct.pack('<iIII', s['text'], ntrans, len(s['trans']), ti)
+        for t in s['trans']:
+            fl, tti, ai = 0, 0, 0
+            if t.get('text') is not None:
+                fl |= TR_TEXT
+            if t.get('trigger'):
+                fl |= TR_TRIGGER; tti = len(tr_trig); tr_trig.append(t['trigger'])
+            if t.get('actions'):
+                fl |= TR_ACTION; ai = len(acts); acts.append(t['actions'])
+            if t.get('next') is None:
+                fl |= TR_FINAL
+            nxt = t.get('next')
+            trans_b += struct.pack('<IiiII8sI', fl, t['text'] if t.get('text') is not None else -1, -1, tti, ai,
+                                   resref(t.get('dlg') or '') if nxt is not None else b'\x00' * 8,
+                                   nxt if nxt is not None else 0)
+            ntrans += 1
+    hdr_len = 0x34
+    st_off = hdr_len
+    tr_off = st_off + len(states_b)
+    stt_off = tr_off + len(trans_b)
+    trt_off = stt_off + 8 * len(st_trig)
+    ac_off = trt_off + 8 * len(tr_trig)
+    blob_off = ac_off + 8 * len(acts)
+    blob, tables = b'', []
+    for group in (st_trig, tr_trig, acts):
+        tab = b''
+        for s in group:
+            e = s.encode('cp1252', 'replace')
+            tab += struct.pack('<II', blob_off + len(blob), len(e)); blob += e
+        tables.append(tab)
+    hdr = b'DLG V1.0' + struct.pack('<IIIIIIIIIII', len(states), st_off, ntrans, tr_off, stt_off, len(st_trig),
+                                    trt_off, len(tr_trig), ac_off, len(acts), flags)
+    assert len(hdr) == hdr_len
+    return hdr + states_b + trans_b + b''.join(tables) + blob

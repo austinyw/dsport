@@ -1,0 +1,7 @@
+build/
+work/
+extract/
+ref/
+.venv/
+__pycache__/
+*.pyc

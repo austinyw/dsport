@@ -1,0 +1,141 @@
+"""Assemble the playable 'darksun' GemRB game for DS1.
+
+Outputs (never redistribute build/: it contains converted SSI data):
+  dsport/build/ds1/            game dir: chitin.key + override/ (demo UI placeholders + converted areas)
+  <gemrb>/GUIScripts/darksun/  deployed from dsport/gemrb/GUIScripts/darksun (+ demo scripts as base)
+  dsport/darksun-ds1.cfg       launch with:  gemrb.exe -c dsport/darksun-ds1.cfg
+  dsport/darksun-ds1-test.cfg  same + DSAutoTest=1 (scripted smoke test, see run_capture.ps1)
+
+UI/placeholder assets come from GemRB's demo (CC-BY-SA-4 / OFL, see demo/copyright).
+Requires extract/ds1/records/*.json (tools/dump_records.py) for names and monster stats.
+NOTE (PLAN §12): to be split into extract (GFF -> plaintext sources) and compile (sources -> game).
+"""
+import os, shutil, struct, sys
+sys.path.insert(0, os.path.dirname(__file__))
+from region import Game, Region
+import actors, exits
+from translate import driver
+from ie import formats as F
+import rgn2area
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DSPORT = os.path.dirname(HERE)
+GEMRB = os.path.dirname(DSPORT)
+DEMO = os.path.join(GEMRB, 'demo')
+SRC = os.path.join(DSPORT, 'gemrb')                    # our hand-written port content
+GAME = os.path.join(DSPORT, 'build', 'ds1')
+OVR = os.path.join(GAME, 'override')
+
+DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
+START_REGION = 0x2A                                     # DS1 opens in the arena
+
+
+def empty_key():
+    return b'KEY V1  ' + struct.pack('<IIII', 0, 0, 0x18, 0x18)
+
+
+def main(regions=None):
+    os.makedirs(OVR, exist_ok=True)
+    open(os.path.join(GAME, 'chitin.key'), 'wb').write(empty_key())
+    # 1. demo placeholder assets
+    for f in os.listdir(os.path.join(DEMO, 'override')):
+        if f.lower().startswith(DEMO_SKIP) or os.path.isdir(os.path.join(DEMO, 'override', f)):
+            continue
+        shutil.copy2(os.path.join(DEMO, 'override', f), os.path.join(OVR, f))
+    for d in ('music', 'sounds'):
+        if os.path.isdir(os.path.join(DEMO, d)):
+            shutil.copytree(os.path.join(DEMO, d), os.path.join(GAME, d), dirs_exist_ok=True)
+    shutil.copy2(os.path.join(DEMO, 'gem-demo.ini'), os.path.join(GAME, 'darksun.ini'))
+    # 2. areas, actors, exits, dialogs
+    g = Game(os.path.join(GEMRB, 'Dark Sun'))
+    tlk = F.read_tlk(open(os.path.join(DEMO, 'dialog.tlk'), 'rb').read())
+    avatars = open(os.path.join(DEMO, 'override', 'avatars.2da')).read().rstrip('\n').split('\n')
+    ab = actors.ActorBuilder(g, os.path.join(DSPORT, 'extract', 'ds1', 'records'), OVR, tlk, avatars)
+    if regions is None:                                    # all real regions, start region first
+        regions = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION, 0xFF)]
+    conv, areas = [], {}
+    for r in regions:
+        ids = ab.candidates(Region(g, r))
+        name, entry, area = rgn2area.convert(g, r, OVR, actor_ids=ids, write_are=False)
+        ab.add_to_area(area)
+        areas[r] = area
+        conv.append((name, entry))
+    # exits: travel regions + destination entrances (approximation, see exits.py)
+    S = rgn2area.SCALE
+
+    def to_area(a, px, py):
+        x0, y0, x1, y1 = a.crop
+        return (min(max(px, x0), x1 - 1) - x0) * S, (min(max(py, y0), y1 - 1) - y0) * S
+    n_exits = 0
+    for r, a in areas.items():
+        for i, ((bx, by, bw, bh), dr, tx, ty) in enumerate(exits.region_exits(g.gpldata, r)):
+            if dr not in areas:
+                continue
+            d = areas[dr]
+            ent = f'E{tx:03d}_{ty:03d}'
+            if ent not in [e[0] for e in d.entrances]:
+                d.entrances.append((ent,) + to_area(d, tx * 16 + 8, ty * 16 + 8) + (0,))
+            p0 = to_area(a, bx * 16, by * 16); p1 = to_area(a, (bx + bw) * 16, (by + bh) * 16)
+            a.regions.append({'name': f'Exit{i}', 'type': 2, 'cursor': 30,
+                              'poly': [p0, (p1[0], p0[1]), p1, (p0[0], p1[1])],
+                              'dest_area': d.name, 'dest_entrance': ent})
+            n_exits += 1
+    # dialogs: GPL talk handlers -> DLG (Phase 3 translator)
+    sys.setrecursionlimit(20000)
+    ctx = driver.Ctx(g.gpldata, areas, S, tlk)
+    assign, tstats, reasons = driver.translate_regions(ctx, list(areas), OVR, os.path.join(DSPORT, 'build', 'translate'))
+    print(f'  dialogs: {dict(tstats)}')
+    for r, a in areas.items():
+        for act in a.actors:
+            if act['oid'] in assign.get(r, {}):
+                act['dialog'] = assign[r][act['oid']]
+    for r, a in areas.items():
+        open(os.path.join(OVR, a.name + '.ARE'), 'wb').write(a.build())
+    open(os.path.join(GAME, 'dialog.tlk'), 'wb').write(F.write_tlk(tlk))      # after all strings were added
+    print(f'  dialog.tlk: {len(tlk)} strings')
+    open(os.path.join(OVR, 'avatars.2da'), 'w').write('\n'.join(avatars) + '\n')
+    print(f'  {len(areas)} areas, {len(ab.done)} actor types, {n_exits} exits')
+    # 3. start position + base GAM (demo's, with the area fields pointed at the start region)
+    start, (ex, ey) = conv[0]
+    offs = [(0, 0), (40, 0), (-40, 0), (0, 36), (40, 36), (-40, 36)]
+    rows = ['2DA V1.0', '0', ' ' * 20 + ''.join(f'{i:<8}' for i in range(1, 7)),
+            'START_XPOS'.ljust(20) + ''.join(f'{ex + dx:<8}' for dx, _ in offs),
+            'START_YPOS'.ljust(20) + ''.join(f'{ey + dy:<8}' for _, dy in offs),
+            'START_ROT'.ljust(20) + ''.join(f'{0:<8}' for _ in offs)]
+    open(os.path.join(OVR, 'startpos.2da'), 'w').write('\n'.join(rows) + '\n')
+    gam = bytearray(open(os.path.join(DEMO, 'override', 'gem-demo.gam'), 'rb').read())
+    for off in (0x40, 0x58):
+        gam[off:off+8] = start.encode().ljust(8, b'\x00')
+    open(os.path.join(OVR, 'darksun.gam'), 'wb').write(gam)
+    # 4. our hand-written override files (gemrb.ini, 2DAs, ids) win over demo copies
+    so = os.path.join(SRC, 'override')
+    for f in os.listdir(so):
+        shutil.copy2(os.path.join(so, f), os.path.join(OVR, f))
+    for f in ('startare.2da', 'mastarea.2da'):
+        p = os.path.join(OVR, f)
+        text = open(p).read().replace('@START@', start)
+        open(p, 'w').write(text)
+    # 5. GUIScripts: demo scripts as base, ours on top
+    gs = os.path.join(GEMRB, 'GUIScripts', 'darksun')
+    shutil.copytree(os.path.join(GEMRB, 'GUIScripts', 'demo'), gs, dirs_exist_ok=True)
+    shutil.copytree(os.path.join(SRC, 'GUIScripts', 'darksun'), gs, dirs_exist_ok=True)
+    # 6. launch configs
+    cfg = os.path.join(DSPORT, 'darksun-ds1.cfg')
+    open(cfg, 'w').write(
+        'GameType=darksun\n'
+        f'GamePath={GAME}\n'
+        f'GemRBPath={GEMRB}\n'
+        f'PluginsPath={os.path.join(GEMRB, "plugins")}\n'
+        f'CachePath={os.path.join(DSPORT, "build", "cache")}\n'
+        f'SavePath={os.path.join(DSPORT, "build", "saves")}\n'
+        'Width=1024\nHeight=768\nBpp=32\nFullscreen=0\nSkipIntroVideos=1\n'
+    )
+    test = open(cfg).read() + 'DSAutoTest=1\n'
+    open(os.path.join(DSPORT, 'darksun-ds1-test.cfg'), 'w').write(test)
+    os.makedirs(os.path.join(DSPORT, 'build', 'cache'), exist_ok=True)
+    os.makedirs(os.path.join(DSPORT, 'build', 'saves'), exist_ok=True)
+    print('built', GAME, '| start area', start, '| cfg', cfg)
+
+
+if __name__ == '__main__':
+    main()
