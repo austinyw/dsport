@@ -1,0 +1,357 @@
+# Dark Sun port: in-game half of the test harness (driver: dsport/tools/harness.py).
+#
+# Enabled by DSHarness=1 in the cfg. Reads <gemrb>/dsport/build/harness/current/scenario.json
+# (written by the driver, with dialog tables resolved from the .d sources), sets up the start
+# state, runs the steps one at a time and appends JSON events to events.jsonl next to it.
+# Then quits cleanly (which also flushes GemRB.log).
+#
+# Steps (one dict each; the first key names it):
+#   {"move": [x, y]}                 party walks there
+#   {"jump": [x, y]}                 party teleports there (same area)
+#   {"do": "IE action", "who": 1}    run an action as party member `who` (default 1)
+#   {"talk": "DS318", "dlg": "G..."} the actor starts its dialog with Player1
+#   {"say": "text" | 3}              choose a reply by text substring or transition index
+#   {"continue": true}               press continue/end on a page without replies
+#   {"expect": "<trigger>", "label": "..."}   evaluate a trigger, record pass/fail
+#   {"shot": "name"}                 ask the driver for a screenshot
+#   {"wait": ms}                     do nothing for a while
+#   {"until": "<trigger>", "timeout": ms}     wait until a trigger is true
+# Pages without replies are passed automatically when the next step is a "say" (auto_continue).
+import json
+import os
+import time
+
+import GemRB
+
+TICK = 250
+_here = os.path.dirname(os.path.abspath(__file__))
+DIR = os.path.normpath(os.path.join(_here, "..", "..", "dsport", "build", "harness", "current"))
+
+S = {}  # run state
+
+
+def Emit(ev, **kw):
+	kw["ev"] = ev
+	kw["t"] = int((time.time() - S["t0"]) * 1000)
+	with open(os.path.join(DIR, "events.jsonl"), "a", encoding="utf-8") as f:
+		f.write(json.dumps(kw, ensure_ascii=False) + "\n")
+
+
+def Start():
+	S.clear()
+	S["t0"] = time.time()
+	try:
+		with open(os.path.join(DIR, "scenario.json"), encoding="utf-8") as f:
+			S["sc"] = json.load(f)
+	except Exception as e:
+		print("[DSHarness] cannot read scenario: %r" % (e,))
+		return
+	S.update(step=-1, phase="setup", wait_until=0, dlg=None, state=None, vars={}, deadline=None)
+	open(os.path.join(DIR, "events.jsonl"), "w").close()
+	Emit("start", name=S["sc"].get("name"))
+	GemRB.SetTimer(Tick, TICK, -1)
+
+
+# ---------------------------------------------------------------- triggers
+
+def Eval(lines):
+	"""AND of IE trigger lines, with OR(n) groups; evaluated in the area script context."""
+	i = 0
+	while i < len(lines):
+		ln = lines[i].strip()
+		if ln.upper().startswith("OR("):
+			n = int(ln[3:ln.index(")")])
+			group = lines[i + 1:i + 1 + n]
+			if not any(GemRB.EvaluateString(g, True) for g in group):
+				return False
+			i += 1 + n
+			continue
+		if ln and not GemRB.EvaluateString(ln, True):
+			return False
+		i += 1
+	return True
+
+
+# ---------------------------------------------------------------- variables
+
+def Snapshot():
+	return {v: GemRB.GetGameVar(v) for v in S["sc"].get("watch", [])}
+
+
+def VarDiff():
+	now = Snapshot()
+	diff = {k: [S["vars"].get(k), v] for k, v in now.items() if S["vars"].get(k) != v}
+	S["vars"] = now
+	return diff
+
+
+# ---------------------------------------------------------------- dialog model
+
+def InDialog():
+	import GUIWORLD
+	return getattr(GUIWORLD, "ContinueWindow", None) is not None
+
+
+def Dlg(name):
+	return S["sc"]["dialogs"].get(name.upper()) if name else None
+
+
+def Options(dname, label):
+	"""Mirror DialogHandler GetDialogOptions: walk transitions from the last; collect true ones
+	with replies until the first true reply-less one (continue/end), which hides the rest."""
+	st = Dlg(dname)["states"][label]
+	opts, cont = [], None
+	for i in range(len(st["trans"]) - 1, -1, -1):
+		t = st["trans"][i]
+		if t["trigger"] and not Eval(t["trigger"]):
+			continue
+		if t["reply"] is None:
+			cont = i
+			break
+		opts.append(i)
+	opts.reverse()
+	return opts, cont
+
+
+def ShowState():
+	d = Dlg(S["dlg"])
+	if d is None:
+		Emit("dialog_unknown", dlg=S["dlg"])
+		S["state"] = None
+		return
+	st = d["states"][S["state"]]
+	opts, cont = Options(S["dlg"], S["state"])
+	S["opts"], S["cont"] = opts, cont
+	Emit("npc", dlg=S["dlg"], state=S["state"], text=st["text"],
+	     options=[[i, st["trans"][i]["reply"]] for i in opts],
+	     cont=None if cont is None else [cont, "end" if st["trans"][cont]["next"] is None else "continue"])
+
+
+def Choose(ti):
+	d = Dlg(S["dlg"])
+	t = d["states"][S["state"]]["trans"][ti]
+	GemRB.SetVar("DialogChoose", ti)
+	S["pending"] = (S["dlg"], S["state"], ti)
+	if t["next"] is None:
+		S["dlg"], S["state"] = None, None
+	else:
+		S["dlg"] = (t.get("dlg") or S["dlg"]).upper()
+		S["state"] = t["next"]
+
+
+def AfterChoose():
+	"""The engine consumed a choice. Its actions are queued on the speaker and only run when the
+	next transition is chosen or the dialog ends, so the variable changes are reported later by
+	CheckEffects, once the trace variable DT<dlg> shows this transition ran."""
+	dlg, label, ti = S.pop("pending")
+	d = Dlg(dlg)
+	tr = d["states"][label]["trans"][ti]
+	S["seq"] = S.get("seq", 0) + 1
+	S.setdefault("unverified", []).append((S["seq"], dlg, d["order"].index(label) * 1000 + ti))
+	Emit("chose", seq=S["seq"], dlg=dlg, state=label, trans=ti, reply=tr["reply"], end=tr["next"] is None)
+
+
+def CheckEffects(final=False):
+	q = S.get("unverified", [])
+	if not q:
+		return
+	# the newest queued transition the trace variable shows; actions run in order, so every
+	# earlier one has run too (ending a dialog flushes the last two in the same tick)
+	hit = None
+	for j, (seq, dlg, want) in enumerate(q):
+		if GemRB.GetGameVar("DT" + dlg) == want:
+			hit = j
+	if hit is None:
+		if final:
+			for seq, dlg, want in q:
+				Emit("effects", seq=seq, vars=VarDiff(), trace_ok=False)
+			del q[:]
+		return
+	for seq, dlg, want in q[:hit]:
+		Emit("effects", seq=seq, vars={}, trace_ok=True, merged_into=q[hit][0])
+	Emit("effects", seq=q[hit][0], vars=VarDiff(), trace_ok=True)
+	del q[:hit + 1]
+
+
+# ---------------------------------------------------------------- setup
+
+def Setup():
+	sc = S["sc"]
+	st = sc.get("start", {})
+	info = GemRB.GetAreaInfo()
+	area = st.get("area")
+	if area and info["CurrentArea"].upper() != area.upper() and not S.get("moved"):
+		S["moved"] = True
+		GemRB.MoveToArea(area)
+		S["wait_until"] = time.time() + 1.5
+		return False
+	for name, val in st.get("globals", {}).items():
+		GemRB.SetGlobal(name, "GLOBAL", int(val))
+	pos = st.get("pos")
+	for pc in range(1, GemRB.GetPartySize() + 1):
+		if pos:
+			GemRB.ExecuteString("JumpToPoint([%d.%d])" % tuple(pos), pc)
+	for item in st.get("items", []):
+		GemRB.ExecuteString('CreateItem("%s",1,0,0)' % item, 1)
+	for a in st.get("actions", []):
+		GemRB.ExecuteString(a, 1)
+	from GUIDefines import SF_CENTERONACTOR, OP_OR
+	GemRB.GameControlSetScreenFlags(SF_CENTERONACTOR, OP_OR)
+	S["vars"] = Snapshot()
+	info = GemRB.GetAreaInfo()
+	Emit("ready", area=info["CurrentArea"], pos=pos, party=GemRB.GetPartySize(), vars=S["vars"])
+	return True
+
+
+# ---------------------------------------------------------------- main loop
+
+def Finish(reason):
+	if S.get("phase") == "done":
+		return
+	S["phase"] = "done"
+	CheckEffects(final=True)
+	Emit("done", reason=reason)
+	GemRB.Quit()
+
+
+def Tick():
+	try:
+		_Tick()
+	except Exception as e:
+		import traceback
+		Emit("error", where="harness", msg=repr(e), tb=traceback.format_exc()[-600:])
+		Finish("harness error")
+
+
+def _Tick():
+	if S.get("phase") == "done":
+		return
+	now = time.time()
+	if now - S["t0"] > S["sc"].get("timeout", 120):
+		Finish("timeout")
+		return
+	if now < S["wait_until"]:
+		return
+	try:
+		GemRB.GetAreaInfo()
+	except Exception:
+		return  # still loading
+	if S["phase"] == "setup":
+		if Setup():
+			S["phase"] = "run"
+			S["wait_until"] = now + 1.0
+		return
+	CheckEffects()
+
+	if "pending" in S:
+		if GemRB.GetVar("DialogChoose") not in (-3, 0xFFFFFFFD, None):
+			return  # engine has not consumed the choice yet
+		AfterChoose()
+		if S["dlg"] and InDialog():
+			ShowState()
+		return
+
+	steps = S["sc"].get("steps", [])
+	cur = steps[S["step"]] if 0 <= S["step"] < len(steps) else None
+
+	# blocking steps: talk (until dialog shows), until
+	if cur and "talk" in cur and S.get("talk_wait"):
+		if InDialog():
+			S["talk_wait"] = False
+			d = Dlg(cur.get("dlg"))
+			if not d:
+				Emit("dialog_unknown", dlg=cur.get("dlg"))
+			else:
+				S["dlg"] = cur["dlg"].upper()
+				S["state"] = next((lb for lb in d["roots"] if Eval(d["states"][lb]["trigger"])), None)
+				ShowState()
+			return
+		if now > S["deadline"]:
+			Emit("fail", step=S["step"], msg="dialog did not start")
+			S["talk_wait"] = False
+		return
+	if cur and "until" in cur and S.get("until_wait"):
+		if Eval([cur["until"]]):
+			S["until_wait"] = False
+			Emit("until", step=S["step"], ok=True)
+		elif now > S["deadline"]:
+			S["until_wait"] = False
+			Emit("until", step=S["step"], ok=False, cond=cur["until"])
+		else:
+			return
+
+	S["step"] += 1
+	if S["step"] >= len(steps):
+		if InDialog():
+			Emit("note", msg="steps finished while still in dialog")
+		Finish("steps done")
+		return
+	st = steps[S["step"]]
+	k = next(iter(st))
+
+	if k in ("say", "continue"):
+		if not InDialog() or S["state"] is None:
+			Emit("fail", step=S["step"], msg="not in a known dialog state", want=st[k])
+			return
+		# auto-continue through reply-less pages before a "say"
+		if k == "say" and not S["opts"] and S["cont"] is not None and S["sc"].get("auto_continue", True):
+			Emit("auto_continue", dlg=S["dlg"], state=S["state"])
+			S["step"] -= 1  # retry this step after the page turns
+			Choose(S["cont"])
+			return
+		if k == "continue":
+			if S["cont"] is None:
+				Emit("fail", step=S["step"], msg="no continue/end on this page")
+				return
+			Choose(S["cont"])
+			return
+		want = st["say"]
+		d = Dlg(S["dlg"])["states"][S["state"]]
+		if isinstance(want, int):
+			pick = want if want in S["opts"] else None
+		else:
+			pick = next((i for i in S["opts"] if want.lower() in (d["trans"][i]["reply"] or "").lower()), None)
+		if pick is None:
+			Emit("fail", step=S["step"], msg="reply not available", want=want,
+			     available=[d["trans"][i]["reply"] for i in S["opts"]])
+			return
+		Choose(pick)
+		return
+	if k == "talk":
+		GemRB.ExecuteString('ActionOverride("%s",StartDialogNoSet(Player1))' % st["talk"], 1)
+		S["talk_wait"] = True
+		S["deadline"] = now + st.get("timeout", 8000) / 1000.0
+		Emit("talk", who=st["talk"], dlg=st.get("dlg"))
+		return
+	if k == "move":
+		for pc in range(1, GemRB.GetPartySize() + 1):
+			GemRB.ExecuteString("MoveToPoint([%d.%d])" % tuple(st["move"]), pc)
+		Emit("move", to=st["move"])
+		S["wait_until"] = now + st.get("time", 3000) / 1000.0
+		return
+	if k == "jump":
+		for pc in range(1, GemRB.GetPartySize() + 1):
+			GemRB.ExecuteString("JumpToPoint([%d.%d])" % tuple(st["jump"]), pc)
+		Emit("jump", to=st["jump"])
+		return
+	if k == "do":
+		GemRB.ExecuteString(st["do"], st.get("who", 1))
+		Emit("do", action=st["do"])
+		S["wait_until"] = now + st.get("time", 500) / 1000.0
+		return
+	if k == "expect":
+		ok = Eval([st["expect"]] if isinstance(st["expect"], str) else st["expect"])
+		Emit("expect", label=st.get("label", st["expect"]), ok=bool(ok))
+		return
+	if k == "shot":
+		Emit("shot", name=st["shot"])
+		S["wait_until"] = now + 0.8
+		return
+	if k == "wait":
+		S["wait_until"] = now + st["wait"] / 1000.0
+		return
+	if k == "until":
+		S["until_wait"] = True
+		S["deadline"] = now + st.get("timeout", 10000) / 1000.0
+		return
+	Emit("fail", step=S["step"], msg="unknown step " + k)
