@@ -1,0 +1,26 @@
+{
+  "name": "area_init",
+  "about": "MAS region init -> area script (tools/translate/bafbuild.py): runs once per party entry, guarded by DS_AREA = 1000+region. D1RG2A's init (MAS 42) ends with gflag[5] = 1 (after GPL 74 resets it to 0).",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [2100, 1060]
+  },
+  "watch": ["DS_AREA", "GF005", "GN013"],
+  "timeout": 60,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1042)", "timeout": 5000},
+    {"expect": "Global(\"GF005\",\"GLOBAL\",1)", "label": "D1RG2A init ran at game start"},
+    {"do": "SetGlobal(\"GN013\",\"GLOBAL\",7)"},
+    {"wait": 1500},
+    {"expect": "Global(\"GN013\",\"GLOBAL\",7)", "label": "init does not repeat while the party stays"},
+    {"do": "LeaveAreaLUA(\"D1RG2B\",\"\",[3064.2478],0)"},
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1043)", "timeout": 8000},
+    {"expect": "Global(\"DS_AREA\",\"GLOBAL\",1043)", "label": "D1RG2B init ran on entry"},
+    {"do": "SetGlobal(\"GF005\",\"GLOBAL\",0)"},
+    {"do": "LeaveAreaLUA(\"D1RG2A\",\"\",[2100.1060],0)"},
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1042)", "timeout": 8000},
+    {"expect": "Global(\"GF005\",\"GLOBAL\",1)", "label": "D1RG2A init ran again on re-entry"},
+    {"expect": "Global(\"GN013\",\"GLOBAL\",0)", "label": "re-entry reset gnum[13]"},
+    {"shot": "back_in_2A"}
+  ]
+}

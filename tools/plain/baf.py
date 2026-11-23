@@ -676,6 +676,29 @@ def decompile(blocks, ids=None):
 _MERGED = set()
 
 
+def compile_dir(src_dir, out_dir, ids=None):
+    """Stage B: <src>/*.baf -> <out>/<NAME>.BCS (name = file stem, upper case). Returns the names.
+    Every script is checked to read back the same before it is written."""
+    c = Compiler(ids)
+    _MERGED.update(c.merge_act | c.merge_trig)
+    names = []
+    for fn in sorted(os.listdir(src_dir)):
+        if not fn.lower().endswith('.baf'):
+            continue
+        path = os.path.join(src_dir, fn)
+        blocks = c.compile(open(path, encoding='utf-8').read(), path)
+        text = write_bcs(blocks)
+        if not same(blocks, read_bcs(text)):
+            raise BafError(f'{path}: internal: BCS does not read back the same')
+        name = os.path.splitext(fn)[0].upper()
+        if len(name) > 8:
+            raise BafError(f'{path}: script name {name} is longer than 8 characters')
+        with open(os.path.join(out_dir, name + '.BCS'), 'w', encoding='latin-1', newline='\n') as f:
+            f.write(text)
+        names.append(name)
+    return names
+
+
 def main(argv):
     ids_dirs = []
     while '--ids' in argv:
