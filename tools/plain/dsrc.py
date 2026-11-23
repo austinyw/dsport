@@ -1,0 +1,270 @@
+"""Plaintext sources for dialogs: WeiDU-style .tra string tables and a D-language subset.
+
+Stage A (extract) writes these files; Stage B (compile) reads them and builds DLG/TLK.
+No WeiDU dependency, but the files stay WeiDU / NearInfinity readable.
+
+.tra   @<id> = ~text~                      (delimiter ~, ", % or ~~~~~ chosen to avoid clashes)
+.d     BEGIN ~NAME~
+       IF ~<trigger lines>~ THEN BEGIN <label>
+         SAY @<id>
+         IF ~<trigger>~ THEN [REPLY @<id>] [DO ~<actions>~] (GOTO <label> | EXIT | EXTERN ~DLG~ <label>)
+       END
+State order in the file = DLG state order. A state whose trigger is non-empty is a root
+(GemRB tries roots in state order). Trigger/action text: one IE statement per line; an
+argument written @<id> is replaced by that string's TLK strref (e.g. SetToken("GS01",@12)).
+"""
+import os
+import re
+
+DELIMS = ('~', '"', '%')
+
+
+def quote(s: str) -> str:
+    for d in DELIMS:
+        if d not in s:
+            return d + s + d
+    if '~~~~~' not in s:
+        return '~~~~~' + s + '~~~~~'
+    raise ValueError(f'cannot quote string: {s[:60]!r}')
+
+
+# ---------------------------------------------------------------- .tra
+class TraTable:
+    """text <-> @id table; ids are assigned in first-use order (deterministic extraction)."""
+
+    def __init__(self):
+        self.text = {}      # id -> text
+        self.ids = {}       # text -> id
+
+    def ref(self, text: str) -> int:
+        if text not in self.ids:
+            i = len(self.text) + 1
+            self.ids[text] = i; self.text[i] = text
+        return self.ids[text]
+
+    def write(self, path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write('// Dark Sun port: extracted strings (generated; hand edits belong in patches/)\n')
+            for i, t in self.text.items():
+                f.write(f'@{i} = {quote(t)}\n')
+
+    @classmethod
+    def read(cls, path):
+        t = cls()
+        toks =list(_tokens(open(path, encoding='utf-8').read(), path))
+        k = 0
+        while k < len(toks):
+            kind, v = toks[k]
+            if kind != 'ref' or toks[k + 1] != ('word', '=') or toks[k + 2][0] != 'str':
+                raise SyntaxError(f'{path}: expected @id = ~text~ near token {k}: {toks[k:k+3]}')
+            t.text[v] = toks[k + 2][1]; t.ids.setdefault(toks[k + 2][1], v)
+            k += 3
+        return t
+
+
+# ---------------------------------------------------------------- tokenizer
+_ARG_REF = re.compile(r'(?<=[,(])\s*@(\d+)(?=\s*[,)])')
+_WORD = re.compile(r'[^\s~"%@/=]+|=')
+
+
+def _tokens(src: str, where=''):
+    src = src.replace('\r\n', '\n')
+    i, n = 0, len(src)
+    while i < n:
+        c = src[i]
+        if c.isspace():
+            i += 1; continue
+        if src.startswith('//', i):
+            j = src.find('\n', i); i = n if j < 0 else j + 1; continue
+        if src.startswith('/*', i):
+            j = src.find('*/', i + 2)
+            if j < 0:
+                raise SyntaxError(f'{where}: unterminated comment')
+            i = j + 2; continue
+        if src.startswith('~~~~~', i):
+            j = src.find('~~~~~', i + 5)
+            if j < 0:
+                raise SyntaxError(f'{where}: unterminated ~~~~~ string')
+            yield ('str', src[i + 5:j]); i = j + 5; continue
+        if c in DELIMS:
+            j = src.find(c, i + 1)
+            if j < 0:
+                raise SyntaxError(f'{where}: unterminated {c} string at line {src.count(chr(10), 0, i) + 1}')
+            yield ('str', src[i + 1:j]); i = j + 1; continue
+        if c == '@':
+            m = re.compile(r'@(-?\d+)').match(src, i)
+            if not m:
+                raise SyntaxError(f'{where}: bad @ref at line {src.count(chr(10), 0, i) + 1}')
+            yield ('ref', int(m.group(1))); i = m.end(); continue
+        m = _WORD.match(src, i)
+        if not m:
+            raise SyntaxError(f'{where}: unexpected {c!r} at line {src.count(chr(10), 0, i) + 1}')
+        yield ('word', m.group(0)); i = m.end()
+
+
+# ---------------------------------------------------------------- .d
+def _lines(code):
+    """IE statements: one per line; a list or a CRLF-joined string -> list of lines."""
+    if not code:
+        return []
+    if isinstance(code, str):
+        code = code.replace('\r\n', '\n').split('\n')
+    return [l.strip() for l in code if l.strip()]
+
+
+def _code(lines, indent):
+    if not lines:
+        return '~~'
+    if len(lines) == 1:
+        return quote(lines[0])
+    pad = '\n' + ' ' * indent
+    return quote(pad + pad.join(lines) + '\n' + ' ' * (indent - 2))
+
+
+def write_d(name, states, tra: TraTable, header_comment=''):
+    """states: [{label, trigger, text, trans:[{trigger, reply, actions, next(label|None), dlg}]}]
+    text/reply are plain strings (put into `tra`); trigger/actions are line lists or CRLF strings."""
+    out = []
+    if header_comment:
+        out += ['// ' + l for l in header_comment.split('\n')]
+    out.append(f'BEGIN ~{name}~')
+    for s in states:
+        out.append('')
+        out.append(f'IF {_code(_lines(s.get("trigger")), 4)} THEN BEGIN {s["label"]}')
+        out.append(f'  SAY @{tra.ref(s["text"])}  // {_preview(s["text"])}')
+        for t in s['trans']:
+            parts = [f'  IF {_code(_lines(t.get("trigger")), 6)} THEN']
+            if t.get('reply') is not None:
+                parts.append(f'REPLY @{tra.ref(t["reply"])}')
+            acts = _lines(t.get('actions'))
+            if acts:
+                parts.append(f'DO {_code(acts, 6)}')
+            if t.get('next') is None:
+                parts.append('EXIT')
+            elif t.get('dlg') and t['dlg'] != name:
+                parts.append(f'EXTERN ~{t["dlg"]}~ {t["next"]}')
+            else:
+                parts.append(f'GOTO {t["next"]}')
+            if t.get('reply') is not None:
+                parts.append(f' // {_preview(t["reply"])}')
+            out.append(' '.join(parts))
+        out.append('END')
+    return '\n'.join(out) + '\n'
+
+
+def _preview(s, n=50):
+    s = ' '.join(s.split())
+    return s if len(s) <= n else s[:n - 3] + '...'
+
+
+def parse_d(src: str, where=''):
+    """-> (name, states) with the structure write_d takes, texts as ('ref', id) or ('str', text)."""
+    toks = list(_tokens(src, where))
+    k = 0
+
+    def peek():
+        return toks[k] if k < len(toks) else ('eof', None)
+
+    def take(kind=None, val=None):
+        nonlocal k
+        t = peek()
+        if (kind and t[0] != kind) or (val is not None and t[1] != val):
+            raise SyntaxError(f'{where}: expected {val or kind}, got {t[1]!r} (token {k})')
+        k += 1
+        return t[1]
+
+    def text():
+        t = peek()
+        if t[0] not in ('ref', 'str'):
+            raise SyntaxError(f'{where}: expected @id or string, got {t[1]!r}')
+        take()
+        return t
+
+    take('word', 'BEGIN'); name = take('str')
+    states = []
+    while peek()[0] != 'eof':
+        take('word', 'IF')
+        if peek() == ('word', 'WEIGHT'):
+            raise SyntaxError(f'{where}: WEIGHT is not supported')
+        trig = take('str'); take('word', 'THEN'); take('word', 'BEGIN')
+        label = take('word')
+        take('word', 'SAY'); say = text()
+        trans = []
+        while peek() == ('word', 'IF'):
+            take(); ttrig = take('str')
+            take('word', 'THEN')
+            tr = {'trigger': _lines(ttrig), 'reply': None, 'actions': [], 'next': None, 'dlg': None}
+            if peek() == ('word', 'REPLY'):
+                take(); tr['reply'] = text()
+            if peek() == ('word', 'DO'):
+                take(); tr['actions'] = _lines(take('str'))
+            w = take('word')
+            if w == 'EXIT':
+                pass
+            elif w == 'GOTO':
+                tr['next'] = take('word')
+            elif w == 'EXTERN':
+                tr['dlg'] = take('str'); tr['next'] = take('word')
+            else:
+                raise SyntaxError(f'{where}: expected GOTO/EXIT/EXTERN in state {label}, got {w!r}')
+            trans.append(tr)
+        take('word', 'END')
+        states.append({'label': label, 'trigger': _lines(trig), 'text': say, 'trans': trans})
+    return name, states
+
+
+def compile_d(src: str, tra: TraTable, strref, where=''):
+    """D source -> (name, states for ie.formats.write_dlg). strref(text) -> TLK index."""
+    name, states = parse_d(src, where)
+    index = {}
+    for i, s in enumerate(states):
+        if s['label'] in index:
+            raise SyntaxError(f'{where}: duplicate state label {s["label"]}')
+        index[s['label']] = i
+
+    def sref(t):
+        if t[0] == 'str':
+            return strref(t[1])
+        if t[1] not in tra.text:
+            raise KeyError(f'{where}: @{t[1]} not in the .tra table')
+        return strref(tra.text[t[1]])
+
+    def code(lines):
+        """IE code lines -> CRLF text; @id in argument position becomes the string's strref."""
+        txt = '\r\n'.join(lines)
+        return _ARG_REF.sub(lambda m: str(sref(('ref', int(m.group(1))))), txt) or None
+
+    out = []
+    for s in states:
+        trans = []
+        for t in s['trans']:
+            nxt = None
+            if t['next'] is not None:
+                if t['dlg'] and t['dlg'].upper() != name.upper():
+                    raise NotImplementedError(f'{where}: EXTERN needs the target dialog compiled first')
+                if t['next'] not in index:
+                    raise SyntaxError(f'{where}: GOTO unknown state {t["next"]}')
+                nxt = index[t['next']]
+            trans.append({'text': sref(t['reply']) if t['reply'] is not None else None,
+                          'trigger': code(t['trigger']),
+                          'actions': code(t['actions']),
+                          'next': nxt})
+        out.append({'text': sref(s['text']), 'trigger': code(s['trigger']), 'trans': trans})
+    return name, out
+
+
+def compile_dir(src_dir, out_dir, strref, write_dlg):
+    """Stage B: <src>/text/strings.tra + <src>/dlg/*.d -> <out>/<NAME>.DLG. Returns the dialog names."""
+    tra = TraTable.read(os.path.join(src_dir, 'text', 'strings.tra'))
+    names = []
+    ddir = os.path.join(src_dir, 'dlg')
+    for fn in sorted(os.listdir(ddir)):
+        if not fn.lower().endswith('.d'):
+            continue
+        path = os.path.join(ddir, fn)
+        name, states = compile_d(open(path, encoding='utf-8').read(), tra, strref, path)
+        with open(os.path.join(out_dir, name.upper() + '.DLG'), 'wb') as f:
+            f.write(write_dlg(states))
+        names.append(name)
+    return names

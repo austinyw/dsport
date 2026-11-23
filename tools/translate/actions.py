@@ -64,7 +64,7 @@ def map_action(ins, env, chunk, ctx):
         if dst[0] == 'var' and dst[1] in ('gstr', 'lstr'):
             env[C.var_key(dst, chunk)] = v if isinstance(v, str) else None
             if isinstance(v, str):
-                return [f'SetToken("{C.token_name(dst[1], dst[2], chunk)}",{ctx.strref(v.strip())})'], None
+                return [f'SetToken("{C.token_name(dst[1], dst[2], chunk)}",{ctx.string_ref(v.strip())})'], None
             return [], 'string copy from a computed source'
         return [], 'string copy into a non-string target'
     if n == 'CHANGE_MONEY':
