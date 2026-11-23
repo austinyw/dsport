@@ -50,6 +50,8 @@ Commands:
 - Smoke test (run from the GemRB root; the paths are relative to it): `powershell -ExecutionPolicy Bypass -File dsport\tools\run_capture.ps1 -Cfg dsport\darksun-ds1-test.cfg -Out dsport\build\<dir> [-ClickX x -ClickY y -ClickShot n] [-Keys "1:RETURN"]`.
   - Scripted steps are in `Points` in `gemrb/GUIScripts/darksun/DSAutoTest.py`: a point = move the party; a string naming a function in that module = call it (`ProbeDialog` logs the continue window/button, `PressContinue`); any other string = an IE action run by Player1. One step per 3 s tick.
   - The build deploys GUIScripts to `<gemrb>/GUIScripts/darksun`. After editing only GUIScripts, copy them there instead of rebuilding.
+- Play-test transcript: after playing, run `.venv/Scripts/python.exe tools/plain/dlgtrace.py` (reads build/ds1/GemRB.log, archives it to build/playlogs/). GemRB overwrites that log on every launch. Traced builds are the default (DS_TRACE=0 disables).
+- Feature ideas from the user: FEATURES.md (read at session start).
 - Dialog checks: `tools/plain/dlint.py work/ds1/src/dlg [-v]` (stale reads); `tools/plain/dlgdiff.py <dirA> <tlkA> <dirB> <tlkB>` (semantic compare of two builds).
 
 ## 3. Phase 0/1 results
