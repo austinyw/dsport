@@ -1,10 +1,11 @@
 # Dark Sun 1 & 2 → GemRB port: plan and state
 
-**Status (end of session 1, 2026-11-23):**
+**Status (session 2, 2026-11-23):**
 - Phase 0 (tools) is done.
 - Phase 1 (playable areas) is done.
-- Phase 3 (GPL → DLG/BCS) is in progress.
-- **Next: §6 (plaintext pipeline) and the §5 open bug.** See §7 for the checklist.
+- Phase 3 (GPL → DLG/BCS) is in progress. Dialogs now go through plaintext `.d` + `.tra` sources (§6 step 1 done), and the prisoner conversation works in-game (§5 fixed).
+- dsport is a local git repo (no remote). Commit after each working step.
+- **Next: §7 item 3 (BCS: BAF→BCS compiler, MAS init, triggers).** See §7.
 
 ## 1. Inputs and decisions
 - GemRB 0.9.5 win32 binary is in the repo root (source: `ref/gemrb-src` @ b33f0e7).
@@ -27,22 +28,29 @@ dsport/
     gpl.py gplir.py vendor/gpl_parser.py           GPL disassembly / structured IR
     dump_records.py dump_assets.py                  extract browsing dumps -> extract/
     rgn2area.py sprites.py actors.py exits.py       region -> ARE/WED/TIS/..., sprites -> BAM, CRE, exits
-    translate/{core,actions,dlgbuild,driver}.py     GPL -> DLG translator (+ try_region.py dev helper)
+    translate/{core,actions,dlgbuild,driver}.py     GPL -> .d translator, Stage A (+ try_region.py -> build/tmp_src)
+    plain/dsrc.py                                   .tra read/write, D-subset writer/parser, D -> DLG compiler (Stage B)
+    plain/dlint.py plain/dlgdiff.py                 lint .d for stale reads; semantic DLG diff of two builds
     ie/formats.py                                   TIS MOS WED BMP ARE BAM TLK CRE DLG writers
     gen_ids.py                                      action.ids/trigger.ids from ref/iesdp (BG2 numbering)
     build_game.py                                   current one-shot build (to be split, §6)
     run_capture.ps1                                 launch + window screenshots + posted clicks/keys
   gemrb/override/   hand-written: gemrb.ini terrain.2da startare/mastarea templates dsmarker.2da action.ids trigger.ids
-  gemrb/GUIScripts/darksun/  Game.py (autotest hook) GameCheck.py Autodetect.py DSAutoTest.py
+  gemrb/GUIScripts/darksun/  Game.py (hooks) GameCheck.py Autodetect.py DSAutoTest.py DSDialogUI.py (continue button fix)
   ref/              opends yuan-ti gemrb-src iesdp gemrb-assets (reference clones, read-only)
   extract/          browsing dumps (regions PNG, gpl listings, img, sound, records json)
-  build/            GENERATED, never redistribute (build/ds1 game dir, build/translate todo reports, test runs)
+  work/ds1/src/     GENERATED Stage A sources: dlg/*.d, text/strings.tra, todo/todo_rgnXX.txt (git-ignored)
+  build/            GENERATED, never redistribute (build/ds1 game dir, test runs)
 ```
+`.gitignore`: build/ work/ extract/ ref/ .venv/ __pycache__.
 Commands:
 - Records (needed by the build): `.venv/Scripts/python.exe tools/dump_records.py "../Dark Sun" extract/ds1/records`
 - Build: `.venv/Scripts/python.exe tools/build_game.py` (about 70 s)
 - Play: `gemrb.exe -c dsport\darksun-ds1.cfg`
-- Smoke test: `powershell -ExecutionPolicy Bypass -File dsport\tools\run_capture.ps1 -Cfg dsport\darksun-ds1-test.cfg -Out <dir> [-ClickX x -ClickY y -ClickShot n] [-Keys "1:RETURN"]`. Scripted steps are in `Points` in `gemrb/GUIScripts/darksun/DSAutoTest.py` (a point = move party; a string = IE action run by Player1). The build deploys GUIScripts to `<gemrb>/GUIScripts/darksun`.
+- Smoke test (run from the GemRB root; the paths are relative to it): `powershell -ExecutionPolicy Bypass -File dsport\tools\run_capture.ps1 -Cfg dsport\darksun-ds1-test.cfg -Out dsport\build\<dir> [-ClickX x -ClickY y -ClickShot n] [-Keys "1:RETURN"]`.
+  - Scripted steps are in `Points` in `gemrb/GUIScripts/darksun/DSAutoTest.py`: a point = move the party; a string naming a function in that module = call it (`ProbeDialog` logs the continue window/button, `PressContinue`); any other string = an IE action run by Player1. One step per 3 s tick.
+  - The build deploys GUIScripts to `<gemrb>/GUIScripts/darksun`. After editing only GUIScripts, copy them there instead of rebuilding.
+- Dialog checks: `tools/plain/dlint.py work/ds1/src/dlg [-v]` (stale reads); `tools/plain/dlgdiff.py <dirA> <tlkA> <dirB> <tlkB>` (semantic compare of two builds).
 
 ## 3. Phase 0/1 results
 - All DS1 and DS2 images decode (0 failures), plus VOC → WAV. DS1 GPL disassembles 250/250 (DS2 258/350, fix in Phase 5). Records → JSON.
@@ -67,13 +75,16 @@ Commands:
   - Text runs → NPC states.
   - `MENU` → replies, with entry flags → transition triggers.
   - Dynamic IF/RAND → conditional transitions or ordered root states.
-- Static environment + widening (3 variants per location). Budgets: 600 states, 40k runs.
+- Static environment + widening (3 variants per location). Widening keeps variables written by the pending (incoming, not yet executed) actions. Root pre-actions are carried into the root state's exits (`carry`). Budgets: 1500 states, 100k runs.
 - Variables:
   - gflag n → `GF%03d`, gnum → `GN%03d`, locals → `L<chunk>F<n>`/`L<chunk>N<n>` (all GLOBAL scope).
-  - gstr/lstr → tokens `<GSnn>` set by `SetToken`.
+  - A gstr assigned exactly one constant anywhere (`core.scan_constants`, e.g. MAS 99 sets gstr1 "What do you say?", gstr5 "Goodbye.") is inlined at translation time. Other gstr/lstr → tokens `<GSnn>` set by `SetToken("GSnn",@id)`.
+  - **gstr2 = "END", gstr3 = "CLOSE" are text-window control markers**, printed 2,700 times. "END" ends the text state (page break); "CLOSE" is ignored.
   - Object `name(-id)` → `"DS<id>"`. gname 5 → `LastTalkedToBy`, 6/7 → `Myself`.
-- DLG names `G<chunk 3d><offset 4X>`. They're assigned through the ARE actor dialog field. TODOs (with the GPL text) go to `build/translate/todo_rgnXX.txt`.
-- Current: 125 dialogs, 10,387 states, 1,163 distinct TODOs. 10 are too big, 6 hit recursion, 21 talk handlers have no text (they need BCS).
+- Output: `work/ds1/src/dlg/<DLG>.d`. The header comments name the GPL origin and list that dialog's TODOs. Strings go to `text/strings.tra` (@ids in first-use order). `@id` in an action argument becomes a strref at compile time.
+- DLG names `G<chunk 3d><offset 4X>`. They're assigned through the ARE actor dialog field. TODOs (with the GPL text) go to `work/ds1/src/todo/todo_rgnXX.txt`.
+- Current: 129 dialogs, 20,373 states, 1,345 distinct TODOs. 6 are too big (incl. the Announcer G0040001), 6 hit recursion, 21 talk handlers have no text (they need BCS). The largest DLG is 1.6 MB (G2110001).
+- Known stale reads (dlint): 18 in G0260001 (fortune teller; a self-looping state over a computed value) and 1,274 in G2110001 (merchant item menus; the conditions come from inside reply functions). Everything else is clean.
 - Top TODO kinds: UNBLOCK_CELL, MUSIC_LEVEL, TRANSFORM, CLONE at a computed cell, conditions on object fields, GIVE/TAKE items, other REQUEST codes.
 
 ### Lessons learned (keep these)
@@ -87,23 +98,23 @@ Commands:
 - **DLG evaluation order (GemRB):**
   - Roots: first true in trigger order. Every condition combination needs a root. OR-merge conditions per target; clone states that need pre-actions (never mutate shared ones).
   - Text-less continues: **highest-index true wins**, so the unconditional one goes at index 0.
-  - Actions are queued and run *after* the next state's triggers are evaluated. That's why the static environment exists.
+  - Actions are queued and run *after* the next state's triggers are evaluated. That covers reply triggers and continue triggers alike (both are evaluated when the state is displayed). That's why the static environment exists, and why widening must keep pending writes.
 - **Path explosion:** asked-once flags create 2^n environments, so widening is mandatory.
 - **GemRB practicalities:**
   - Area resrefs are at most 6 chars. `SetTimer` repeats=0 fires once.
   - stdout only flushes on a clean `GemRB.Quit()`.
   - Demo `.ids` files lack most actions/symbols: use our generated ids and numeric arguments.
   - TLK strrefs aren't bounds-checked. The demo UI requests strref 9371; that's harmless.
+  - The core calls `GUIWORLD.OpenContinueMessageWindow`/`OpenEndMessageWindow` by name, so they can be wrapped from our scripts (DSDialogUI).
 - **Tooling:**
-  - **Never** put `\n`/`\0` escapes in Python code passed through bash heredocs/`sed` (this corrupted files twice). Use Edit/Write or a script file.
-  - Files created with the Write tool were lost at 13:08 on 2026-11-23 (they look like a checkpoint rewind) and were rebuilt from the conversation. **Keep dsport under git** (§7).
+  - **Never** put `\n`/`\0` escapes in Python code passed through bash heredocs/`sed`. This corrupted files 4 times (twice more in session 2). Make code edits with Edit/Write only.
+  - Files created with the Write tool were lost at 13:08 on 2026-11-23 (they look like a checkpoint rewind). dsport is now under git: commit often.
 
-## 5. Open bug (top priority after §6 step 1)
-The prisoner dialog (G00503A3) starts with a correct random opening line but doesn't advance: no Continue button, and posted RETURN/number keys did nothing. Suspects:
-1. A text state whose continue transitions are **all conditional**, with none true at runtime. Fix: make the index-0 continue unconditional (alternatives are exhaustive by construction); same for menu fall-backs.
-2. The demo UI's continue button (`GUIWORLD.OpenDialogButton(9)` / `OpenContinueMessageWindow`) may not render in this layout. Check by playing the demo's riddler dialog.
-
-Ask the user to play-test by hand (they offered). Click-driven tests via `run_capture.ps1` also work.
+## 5. Resolved: the prisoner dialog didn't advance (session 2)
+- Cause: `GUIWORLD.OpenDialogButton` positioned the continue window from the message window's pre-dialog frame, which put it at y=768, off screen at 1024x768. The dialog itself was fine.
+- Fix: `DSDialogUI.py` re-anchors the window to the message window's bottom strip each time a continue/end button opens. It is installed from `Game.EnterGame`.
+- Follow-up bug: the menu showed only "Goodbye.", caused by stale reads after widening (fixed in the translator, see §4).
+- Cosmetic: the continue/end button shows no label, although TLK 66/67 = "Continue"/"End dialog". Probably font/colour in the placeholder UI.
 
 ## 6. Target architecture: user-run installer with plaintext sources (user requirement)
 **Today `build_game.py` decodes the GFFs and writes binary DLG/TLK/ARE straight away; dialog text never exists as an editable file.** The TLK "seek" errors were GemRB reading *our generated* dialog.tlk, not GFF reads. Required split:
@@ -131,19 +142,19 @@ install.py --game ds1 --source "<GOG dir>" --gemrb "<GemRB dir>"  = verify insta
 - **Validation:** OpenDS `verify-install` + source hashes.
 - **Distribution:** dsport (code only), e.g. as a zip or a GitHub repo with a bundled-Python exe later.
 - **Refactor order:**
-  1. Translator: emit `.d` + `strings.tra`, write the D→DLG compiler, and require byte-identical (or equivalent) DLGs.
+  1. ✅ (session 2) Translator emits `.d` + `strings.tra`; `plain/dsrc.compile_dir` compiles them. Verified semantically identical to the old direct output (125/125). Actor names still go straight into the TLK (move them to .tra in step 2).
   2. Areas/actors/exits emit yaml/png; compiler builds the binaries.
   3. `build_game.py` becomes Stage B; `install.py` wraps both stages.
   4. Round-trip test.
 
 ## 7. Next-session checklist
-1. **Put dsport under git** (local only, ignore `build/ work/ extract/ ref/ .venv/`). Ask the user first; they asked to "save work".
-2. §6 step 1 (text/dialogs as plaintext + D compiler), then fix §5 and get a full prisoner conversation, with the user play-testing.
-3. BCS:
-   - MAS init (SetToken for gstr, flag init) → area script.
+1. ✅ dsport under git (session 2).
+2. ✅ §6 step 1 and §5. Still to do: the user plays the prisoner conversation through by hand.
+3. **BCS (next):**
+   - BAF→BCS compiler first. Mirror GemRB's own text parser (GSUtils `GenerateActionCore`/trigger parsing: how S: params merge with Area, object encoding) and the BCS reader in GameScript.cpp. Round-trip test against GemRB by loading a compiled BCS.
+   - MAS init → area script (mostly gnum resets and trigger registration; gstr init is no longer needed, see §4). Region-enter semantics: run on every area load (check GemRB's `OnCreation` for areas).
    - move/look/use/attack/usewith triggers → ARE regions + creature scripts.
    - The 21 no-text talk handlers.
-   - Needs the BAF→BCS compiler.
-4. Raise or split the dialog size limits (the Announcer, G0040001, is too big).
+4. Dialog size: 6 still too big (Announcer G0040001, G0720001, G0290001, G2010001, G1680001, G1900001) and 6 hit recursion. Splitting via EXTERN is an option. Fix the stale reads in G2110001/G0260001.
 5. Phase 2 leftovers: doors as IE doors, items → ITM (GIVE/TAKE), monsters → full CRE, sounds/music, DS1 party/chargen.
 6. Later: Phase 4 (Dark Sun rules/UI), Phase 5 (DS2), Phase 6 (new art).
