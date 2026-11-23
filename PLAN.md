@@ -2,13 +2,14 @@
 
 NOTES.md has lists of other games that should be compatible with GemRB or at least used as reference points.
 
-**Status (session 3, 2026-11-23):**
+**Status (session 4, 2026-11-23):**
 - Phase 0 (tools) is done.
 - Phase 1 (playable areas) is done.
 - Phase 3 (GPL → DLG/BCS) is in progress. Dialogs now go through plaintext `.d` + `.tra` sources (§6 step 1 done), and the prisoner conversation works in-game (§5 fixed).
 - Session 3: fixed the Esc crash (DSEscGuard, see §4 GemRB practicalities); added the play-test harness (`tools/harness.py`, scenarios in `tests/scenarios/`), which replaces reading raw logs.
 - dsport is a local git repo (no remote). Commit after each working step.
-- **Next: §7 item 3: translator → `.baf` (MAS init, region triggers), then prisoner TRANSFORM/CLONE. The compiler is done. Follow "Start here" in §7.**
+- Session 4: MAS region init → area scripts (`tools/translate/bafbuild.py` → `work/ds1/src/baf/*.baf` → BCS, set as ARE script). All 32 regions compile; `tests/scenarios/area_init.json` passes.
+- **Next: §7 item 3, "Start here" step 4: prisoner TRANSFORM/CLONE (CreateCreature), then trigger registrations (CREATE_*_TRIGGER, 983 TODOs).**
 
 ## 1. Inputs and decisions
 - GemRB 0.9.5 win32 binary is in the repo root (source: `ref/gemrb-src` @ b33f0e7).
@@ -32,6 +33,7 @@ dsport/
     dump_records.py dump_assets.py                  extract browsing dumps -> extract/
     rgn2area.py sprites.py actors.py exits.py       region -> ARE/WED/TIS/..., sprites -> BAM, CRE, exits
     translate/{core,actions,dlgbuild,driver}.py     GPL -> .d translator, Stage A (+ try_region.py -> build/tmp_src)
+    translate/bafbuild.py                           MAS region init -> <src>/baf/<AREA>.baf (area scripts), Stage A
     plain/dsrc.py                                   .tra read/write, D-subset writer/parser, D -> DLG compiler (Stage B)
     plain/dlint.py plain/dlgdiff.py                 lint .d for stale reads; semantic DLG diff of two builds
     plain/baf.py                                    BAF -> BCS compiler (mirrors GemRB ParseText/ParseBCS), BCS reader, decompiler
@@ -47,7 +49,7 @@ dsport/
   tests/scenarios/  harness scenarios (*.json) + README.md (format)
   ref/              opends yuan-ti gemrb-src iesdp gemrb-assets (reference clones, read-only)
   extract/          browsing dumps (regions PNG, gpl listings, img, sound, records json)
-  work/ds1/src/     GENERATED Stage A sources: dlg/*.d, text/strings.tra, todo/todo_rgnXX.txt (git-ignored)
+  work/ds1/src/     GENERATED Stage A sources: dlg/*.d, baf/*.baf, text/strings.tra, todo/todo_rgnXX.txt (git-ignored)
   build/            GENERATED, never redistribute (build/ds1 game dir, test runs)
 ```
 `.gitignore`: build/ work/ extract/ ref/ .venv/ __pycache__.
@@ -98,6 +100,14 @@ Commands:
 - Known stale reads (dlint): 18 in G0260001 (fortune teller; a self-looping state over a computed value) and 1,274 in G2110001 (merchant item menus; the conditions come from inside reply functions). Everything else is clean.
 - Top TODO kinds: UNBLOCK_CELL, MUSIC_LEVEL, TRANSFORM, CLONE at a computed cell, conditions on object fields, GIVE/TAKE items, other REQUEST codes.
 
+### Area scripts (session 4)
+- `bafbuild.InitBuilder` runs a region's MAS chunk symbolically (same static environment as dlgbuild, GPL `CALL_GLOBAL` inlined). Each dynamic IF/IFCOMPARE splits the path. Paths with the same real actions merge (conditions OR-ed). Each remaining path → one block.
+- Guard: `!Global("DS_AREA","GLOBAL",1000+rid)` + `AreaCheckObject("<area>",Player1)`; the block sets DS_AREA. So it runs once per party entry (1042 ↔ mas042; MAS listings use decimal).
+- Not run, left as TODO comments in place: dynamic WHILE loops (e.g. GPL 5 GETPARTY loop) and untranslatable conditions (their body is skipped). Over 32 paths, the condition is assumed true (43 cases, check these).
+- Talk triggers for actors placed in the region are skipped (the ARE dialog field has them). Other `CREATE_*_TRIGGER` are TODO (983).
+- TODOs are appended to `todo/todo_rgnXX.txt` as `<AREA>.baf: GPL MAS42@0x...`.
+- Open semantics: loading a save inside an area does not re-run the init (DS_AREA is saved). Check what DS did.
+
 ### Lessons learned (keep these)
 - **GPL control flow:**
   - `IF T` jumps to T when accum is 0. **T is often the ELSE opcode itself; landing there means "enter the else body"** (`Else` jumps only when the IF branch ran). Handled by `false_target()`.
@@ -111,6 +121,10 @@ Commands:
   - Text-less continues: **highest-index true wins**, so the unconditional one goes at index 0.
   - Actions are queued and run *after* the next state's triggers are evaluated. That covers reply triggers and continue triggers alike (both are evaluated when the state is displayed). That's why the static environment exists, and why widening must keep pending writes.
 - **Path explosion:** asked-once flags create 2^n environments, so widening is mandatory.
+- **GemRB area-script execution (session 4, from GameScript.cpp/Map.cpp/Game.cpp):**
+  - Blocks are evaluated in order. With `Continue()`, a later block's condition is evaluated after the earlier block has *queued* its actions, but before they run (SetGlobal is queued, not immediate). So all blocks in one pass see the values from before that pass.
+  - Maps are `IF_NOINT`: while an action is queued on the area, no new block starts.
+  - `OnCreation` fires once per Scriptable construction. `MAX_MAPS_LOADED` is 1, but master areas (mastarea.2da) stay loaded and keep running their scripts without PCs. So OnCreation is no "party entered" signal: use the DS_AREA guard.
 - **GemRB practicalities:**
   - Area resrefs are at most 6 chars. `SetTimer` repeats=0 fires once.
   - stdout only flushes on a clean `GemRB.Quit()`.
@@ -170,7 +184,7 @@ install.py --game ds1 --source "<GOG dir>" --gemrb "<GemRB dir>"  = verify insta
 2b. ✅ Harness (FEATURES items 1+2, session 3): scenario JSON → in-game run → report. Still missing: custom party creation (needs chargen), journal/quest checks, combat outcomes, scenario starting from a save.
 3. **BCS (next):**
    - ✅ BAF→BCS compiler (session 3): `tools/plain/baf.py compile|decompile|check`. Verified in-game by `tests/scenarios/baf_roundtrip.json` (merged global strings, LOCALS, negation, OR(n), ActionOverride, objects by name and nested, Continue). Format notes are in the module docstring.
-   - Next: translator emits `.baf` per region/creature into work/ds1/src/baf/, and the build compiles them (same Stage A/B split as dialogs).
+   - ✅ (session 4) Translator emits `.baf` per region (MAS init → area script) into work/ds1/src/baf/; the build compiles them (`baf.compile_dir`) and sets the ARE script. Steps 1–3 below are done; continue at step 4.
    - **Start here (handoff written at the end of session 3):**
      1. Read §4 (translator internals and lessons) and `tools/plain/baf.py` (docstring = format rules). Run `tools/harness.py prisoner_free` and `baf_roundtrip`: both must PASS before you change anything.
      2. Stage B first: in `build_game.py`, compile `work/ds1/src/baf/*.baf` → `build/ds1/override/<RES>.BCS` with `baf.Compiler()` + `baf.write_bcs()` (the way `dsrc.compile_dir` does dialogs). Hook-ups that already exist: `ie/formats.py` Area `.script` → ARE 0x94 (area script) and region dict `'script'` → region 0x7C. CRE `script_override` is at 0x248.
