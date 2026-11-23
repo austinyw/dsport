@@ -14,8 +14,8 @@ import os, shutil, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region
 import actors, exits
-from translate import driver
-from plain import dsrc
+from translate import driver, bafbuild
+from plain import dsrc, baf
 from ie import formats as F
 import rgn2area
 
@@ -107,6 +107,15 @@ def main(regions=None):
         for act in a.actors:
             if act['oid'] in assign.get(r, {}):
                 act['dialog'] = assign[r][act['oid']]
+    # scripts: Stage A MAS region init -> <src>/baf/<AREA>.baf; Stage B BAF -> BCS, set as the area script
+    if os.path.isdir(os.path.join(src, 'baf')):
+        shutil.rmtree(os.path.join(src, 'baf'))
+    bafbuild.translate_inits(ctx, list(areas), src)
+    scripts = set(baf.compile_dir(os.path.join(src, 'baf'), OVR))
+    for r, a in areas.items():
+        if a.name.upper() in scripts:
+            a.script = a.name
+    print(f'  compiled {len(scripts)} area scripts from {os.path.join(src, "baf")}')
     for r, a in areas.items():
         open(os.path.join(OVR, a.name + '.ARE'), 'wb').write(a.build())
     open(os.path.join(GAME, 'dialog.tlk'), 'wb').write(F.write_tlk(tlk))      # after all strings were added

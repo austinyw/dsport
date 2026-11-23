@@ -19,6 +19,8 @@ for r in sorted(g.region_files()):
 ctx = driver.Ctx(g.gpldata, areas, 3)
 assign, stats, reasons = driver.translate_regions(ctx, regs, 'build/tmp_src')
 ctx.tra.write('build/tmp_src/text/strings.tra')
-print(dict(stats))
+from translate import bafbuild
+scripts = bafbuild.translate_inits(ctx, regs, 'build/tmp_src')     # no actors here: talk triggers show as TODO
+print(dict(stats), f'| {len(scripts)} area scripts -> build/tmp_src/baf')
 for k, v in reasons.most_common(25):
     print(f'{v:6d}  {k}')
