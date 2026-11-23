@@ -1,4 +1,4 @@
-"""Dev helper: translate one or more regions' talk dialogs into build/tmp_tr and print stats."""
+"""Dev helper: translate one or more regions' talk dialogs into build/tmp_src (D sources) and print stats."""
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.setrecursionlimit(20000)
@@ -16,8 +16,9 @@ for r in sorted(g.region_files()):
     with contextlib.redirect_stdout(io.StringIO()):
         n, e, a = rgn2area.convert(g, r, 'build/tmp_tr', write_are=False)
     areas[r] = a
-ctx = driver.Ctx(g.gpldata, areas, 3, [''])
-assign, stats, reasons = driver.translate_regions(ctx, regs, 'build/tmp_tr', 'build/translate')
+ctx = driver.Ctx(g.gpldata, areas, 3)
+assign, stats, reasons = driver.translate_regions(ctx, regs, 'build/tmp_src')
+ctx.tra.write('build/tmp_src/text/strings.tra')
 print(dict(stats))
 for k, v in reasons.most_common(25):
     print(f'{v:6d}  {k}')

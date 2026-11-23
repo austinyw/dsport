@@ -13,6 +13,7 @@ class Ctx:
     def __init__(self, gpldata, areas, scale, tra=None):
         self.g = gpldata
         self.ft = gpl.field_types(gpldata)
+        self.consts = C.scan_constants(gpldata, self.ft)
         self._chunks = {}
         self.areas = areas            # region id -> Area (with .name, .crop)
         self.scale = scale
