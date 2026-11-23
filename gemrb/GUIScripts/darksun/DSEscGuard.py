@@ -1,0 +1,56 @@
+# Dark Sun port: keep Esc from hiding the game window (GemRB b33f0e7 crash).
+#
+# When Esc reaches the focused GAMEWIN without a view consuming it, Window::OnKeyPress (or the
+# WindowManager's "force close disabled window" path) calls Close() on it, which hides it.
+# WindowManager::NextEventWindow still falls back to gameWin for mouse events, so the next mouse
+# move asserts in Window.cpp:565 (target->IsVisible()) and the game aborts (seen twice in play
+# tests, both right after Esc).
+#
+# Global button hotkeys are checked before any window sees the key. A zero-size button inside
+# GAMEWIN only receives events while GAMEWIN is enabled, so:
+#  - no top window open: the guard eats Esc and does what GameControl does (cancel target mode);
+#  - a top window (inventory, map) is open: CreateTopWinLoader has disabled GAMEWIN, the guard
+#    declines, and Esc reaches the top window, which closes as usual.
+#
+# Install() must run after the engine adds GameControl to GAMEWIN (that happens after
+# Game.EnterGame returns): a window focuses the first focusable subview added to it, and the
+# guard button must not take key focus from GameControl. So EnterGame schedules it on a timer.
+import GemRB
+import GUICommon
+from GUIDefines import *
+
+GUARD_ID = 99
+_state = {"button": False, "pending": False}
+
+
+def _OnEsc():
+	print("[DSEscGuard] Esc caught")
+	GemRB.GameControlSetTargetMode(TARGET_MODE_NONE)
+
+
+def _TryInstall():
+	if not _state["pending"]:
+		return
+	gamewin = GemRB.GetView("GAMEWIN")
+	try:
+		GUICommon.GameControl.GetFrame()  # raises until GameControl is in GAMEWIN
+	except RuntimeError:
+		return
+	if not gamewin:
+		return
+	if not _state["button"]:
+		btn = gamewin.CreateButton(GUARD_ID, 0, 0, 0, 0)
+		btn.OnPress(_OnEsc)
+		btn.MakeEscape(True)
+		_state["button"] = True
+		print("[DSEscGuard] installed")
+	# GAMEWIN outlives GameControl (it is rebuilt on every load), and a window refocuses its
+	# remaining controls when the focused one is removed: give key focus back to GameControl.
+	GUICommon.GameControl.Focus()
+	_state["pending"] = False
+
+
+def Install():
+	"""Call from Game.EnterGame. Retries every 100 ms for up to 5 s until GameControl exists."""
+	_state["pending"] = True
+	GemRB.SetTimer(_TryInstall, 100, 50)
