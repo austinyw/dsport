@@ -29,6 +29,9 @@ OVR = os.path.join(GAME, 'override')
 
 DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
 START_REGION = 0x2A                                     # DS1 opens in the arena
+# Development builds trace dialog paths: every transition sets DT<dialog>, and the cfg's DebugMode=4 logs it
+# to build/ds1/GemRB.log; read it with tools/plain/dlgtrace.py. Set DS_TRACE=0 for a clean build.
+TRACE = os.environ.get('DS_TRACE', '1') != '0'
 
 
 def empty_key():
@@ -98,8 +101,8 @@ def main(regions=None):
         if text not in strref_of:
             tlk.append(text); strref_of[text] = len(tlk) - 1
         return strref_of[text]
-    names = dsrc.compile_dir(src, OVR, strref, F.write_dlg)
-    print(f'  compiled {len(names)} dialogs from {src}')
+    names = dsrc.compile_dir(src, OVR, strref, F.write_dlg, trace=TRACE)
+    print(f'  compiled {len(names)} dialogs from {src}' + (' (with path tracing)' if TRACE else ''))
     for r, a in areas.items():
         for act in a.actors:
             if act['oid'] in assign.get(r, {}):
@@ -144,6 +147,7 @@ def main(regions=None):
         f'CachePath={os.path.join(DSPORT, "build", "cache")}\n'
         f'SavePath={os.path.join(DSPORT, "build", "saves")}\n'
         'Width=1024\nHeight=768\nBpp=32\nFullscreen=0\nSkipIntroVideos=1\n'
+        + ('DebugMode=4\n' if TRACE else '')
     )
     test = open(cfg).read() + 'DSAutoTest=1\n'
     open(os.path.join(DSPORT, 'darksun-ds1-test.cfg'), 'w').write(test)
