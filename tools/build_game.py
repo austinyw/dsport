@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region
 import actors, exits
 from translate import driver
+from plain import dsrc
 from ie import formats as F
 import rgn2area
 
@@ -82,9 +83,23 @@ def main(regions=None):
             n_exits += 1
     # dialogs: GPL talk handlers -> DLG (Phase 3 translator)
     sys.setrecursionlimit(20000)
-    ctx = driver.Ctx(g.gpldata, areas, S, tlk)
-    assign, tstats, reasons = driver.translate_regions(ctx, list(areas), OVR, os.path.join(DSPORT, 'build', 'translate'))
+    # Stage A: GPL -> plaintext sources (work/ds1/src/dlg/*.d, text/strings.tra, todo/)
+    src = os.path.join(DSPORT, 'work', 'ds1', 'src')
+    if os.path.isdir(os.path.join(src, 'dlg')):
+        shutil.rmtree(os.path.join(src, 'dlg'))
+    ctx = driver.Ctx(g.gpldata, areas, S)
+    assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
+    ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))
     print(f'  dialogs: {dict(tstats)}')
+    # Stage B: plaintext -> DLG (+ strings appended to the TLK)
+    strref_of = {s: i for i, s in enumerate(tlk) if s}
+
+    def strref(text):
+        if text not in strref_of:
+            tlk.append(text); strref_of[text] = len(tlk) - 1
+        return strref_of[text]
+    names = dsrc.compile_dir(src, OVR, strref, F.write_dlg)
+    print(f'  compiled {len(names)} dialogs from {src}')
     for r, a in areas.items():
         for act in a.actors:
             if act['oid'] in assign.get(r, {}):
