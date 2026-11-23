@@ -8,7 +8,7 @@ NOTES.md has lists of other games that should be compatible with GemRB or at lea
 - Phase 3 (GPL → DLG/BCS) is in progress. Dialogs now go through plaintext `.d` + `.tra` sources (§6 step 1 done), and the prisoner conversation works in-game (§5 fixed).
 - Session 3: fixed the Esc crash (DSEscGuard, see §4 GemRB practicalities); added the play-test harness (`tools/harness.py`, scenarios in `tests/scenarios/`), which replaces reading raw logs.
 - dsport is a local git repo (no remote). Commit after each working step.
-- **Next: §7 item 3 (BCS: BAF→BCS compiler, MAS init, triggers).** See §7.
+- **Next: §7 item 3: translator → `.baf` (MAS init, region triggers), then prisoner TRANSFORM/CLONE. The compiler is done. Follow "Start here" in §7.**
 
 ## 1. Inputs and decisions
 - GemRB 0.9.5 win32 binary is in the repo root (source: `ref/gemrb-src` @ b33f0e7).
@@ -171,6 +171,13 @@ install.py --game ds1 --source "<GOG dir>" --gemrb "<GemRB dir>"  = verify insta
 3. **BCS (next):**
    - ✅ BAF→BCS compiler (session 3): `tools/plain/baf.py compile|decompile|check`. Verified in-game by `tests/scenarios/baf_roundtrip.json` (merged global strings, LOCALS, negation, OR(n), ActionOverride, objects by name and nested, Continue). Format notes are in the module docstring.
    - Next: translator emits `.baf` per region/creature into work/ds1/src/baf/, and the build compiles them (same Stage A/B split as dialogs).
+   - **Start here (handoff written at the end of session 3):**
+     1. Read §4 (translator internals and lessons) and `tools/plain/baf.py` (docstring = format rules). Run `tools/harness.py prisoner_free` and `baf_roundtrip`: both must PASS before you change anything.
+     2. Stage B first: in `build_game.py`, compile `work/ds1/src/baf/*.baf` → `build/ds1/override/<RES>.BCS` with `baf.Compiler()` + `baf.write_bcs()` (the way `dsrc.compile_dir` does dialogs). Hook-ups that already exist: `ie/formats.py` Area `.script` → ARE 0x94 (area script) and region dict `'script'` → region 0x7C. CRE `script_override` is at 0x248.
+     3. Stage A: write a `.baf` emitter in `tools/translate/` and reuse dlgbuild's GPL→IE condition/action mapping (`actions.py`, `core.py`). The first target is the MAS init of region 0x2A (arena, where the prisoner is) → area script `D1RG2A`. Guard one-shot init with a `Global("<area>_INIT","GLOBAL",0)` block. Check what GemRB runs on area load (`OnCreation()` trigger, area script each tick) and record it in §4.
+     4. Then the prisoner TRANSFORM/CLONE (todo_rgn2A.txt): CreateCreature with a point + script name, so `ActionOverride("DS319"/"DS280",...)` finds the actors. Add a harness scenario that frees the prisoner and expects the new actor (`expect: See("DS319")` or similar).
+     5. Write a scenario for each translated behaviour. Never debug from raw logs when a scenario can show it.
+   - Gotchas found in session 3: dialog transition actions run when the *next* choice is made. Our object.ids is the demo one (no ea/general/... ids, so `[PC]`-style specifiers need numbers or new ids files). `action.ids` has a malformed `BashDoor('0':Object*)` line (baf.py skips it; gen_ids.py should be fixed).
    - MAS init → area script (mostly gnum resets and trigger registration; gstr init is no longer needed, see §4). Region-enter semantics: run on every area load (check GemRB's `OnCreation` for areas).
    - move/look/use/attack/usewith triggers → ARE regions + creature scripts.
    - The 21 no-text talk handlers.
