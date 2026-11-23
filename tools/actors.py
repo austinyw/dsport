@@ -73,7 +73,7 @@ class ActorBuilder:
         self.avatars.append(f'0x{anim_id:04x}     {prefix:<10} {prefix:<10} {prefix:<10} {prefix:<10} 3          1          1          *')
         m = self.monsters.get(oid, {})
         name = self.names.get(oid, f'Object {oid}')
-        cre_ref = f'D1C{oid:05d}'
+        cre_ref = f'D1C{oid:05d}'                      # = translate.core.cre_name
         stats = None
         cre = F.make_cre(self.template, self.strref(name), anim_id,
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
