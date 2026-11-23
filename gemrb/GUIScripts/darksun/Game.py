@@ -9,6 +9,9 @@ def EnterGame():
 	MessageWindow.OnLoad()
 	GemRB.GamePause (0, 0)
 
+	import DSDialogUI
+	DSDialogUI.Install()
+
 	if GemRB.GetVar("DSAutoTest"):
 		import DSAutoTest
 		DSAutoTest.Start()
