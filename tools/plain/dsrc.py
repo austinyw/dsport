@@ -214,8 +214,14 @@ def parse_d(src: str, where=''):
     return name, states
 
 
-def compile_d(src: str, tra: TraTable, strref, where=''):
-    """D source -> (name, states for ie.formats.write_dlg). strref(text) -> TLK index."""
+def trace_var(name):
+    return 'DT' + name.upper()
+
+
+def compile_d(src: str, tra: TraTable, strref, where='', trace=False):
+    """D source -> (name, states for ie.formats.write_dlg). strref(text) -> TLK index.
+    trace: every transition first sets GLOBAL DT<name> = state*1000 + transition, so a GemRB log
+    with DebugMode=4 (variables) records the path taken (tools/plain/dlgtrace.py reads it back)."""
     name, states = parse_d(src, where)
     index = {}
     for i, s in enumerate(states):
@@ -236,9 +242,11 @@ def compile_d(src: str, tra: TraTable, strref, where=''):
         return _ARG_REF.sub(lambda m: str(sref(('ref', int(m.group(1))))), txt) or None
 
     out = []
-    for s in states:
+    for si, s in enumerate(states):
         trans = []
-        for t in s['trans']:
+        for ti, t in enumerate(s['trans']):
+            if trace:
+                t = dict(t, actions=[f'SetGlobal("{trace_var(name)}","GLOBAL",{si * 1000 + ti})'] + t['actions'])
             nxt = None
             if t['next'] is not None:
                 if t['dlg'] and t['dlg'].upper() != name.upper():
@@ -254,7 +262,7 @@ def compile_d(src: str, tra: TraTable, strref, where=''):
     return name, out
 
 
-def compile_dir(src_dir, out_dir, strref, write_dlg):
+def compile_dir(src_dir, out_dir, strref, write_dlg, trace=False):
     """Stage B: <src>/text/strings.tra + <src>/dlg/*.d -> <out>/<NAME>.DLG. Returns the dialog names."""
     tra = TraTable.read(os.path.join(src_dir, 'text', 'strings.tra'))
     names = []
@@ -263,7 +271,7 @@ def compile_dir(src_dir, out_dir, strref, write_dlg):
         if not fn.lower().endswith('.d'):
             continue
         path = os.path.join(ddir, fn)
-        name, states = compile_d(open(path, encoding='utf-8').read(), tra, strref, path)
+        name, states = compile_d(open(path, encoding='utf-8').read(), tra, strref, path, trace)
         with open(os.path.join(out_dir, name.upper() + '.DLG'), 'wb') as f:
             f.write(write_dlg(states))
         names.append(name)
