@@ -34,6 +34,8 @@ dsport/
     translate/{core,actions,dlgbuild,driver}.py     GPL -> .d translator, Stage A (+ try_region.py -> build/tmp_src)
     plain/dsrc.py                                   .tra read/write, D-subset writer/parser, D -> DLG compiler (Stage B)
     plain/dlint.py plain/dlgdiff.py                 lint .d for stale reads; semantic DLG diff of two builds
+    plain/baf.py                                    BAF -> BCS compiler (mirrors GemRB ParseText/ParseBCS), BCS reader, decompiler
+                                                    (ie/gsflags.json: merge-strings/direct flags extracted from GemRB source)
     ie/formats.py                                   TIS MOS WED BMP ARE BAM TLK CRE DLG writers
     gen_ids.py                                      action.ids/trigger.ids from ref/iesdp (BG2 numbering)
     build_game.py                                   current one-shot build (to be split, §6)
@@ -167,7 +169,8 @@ install.py --game ds1 --source "<GOG dir>" --gemrb "<GemRB dir>"  = verify insta
    - Open: reply text `<CHARNAME>` shows literally (DS used the player's name as a reply; set the CHARNAME token or map it).
 2b. ✅ Harness (FEATURES items 1+2, session 3): scenario JSON → in-game run → report. Still missing: custom party creation (needs chargen), journal/quest checks, combat outcomes, scenario starting from a save.
 3. **BCS (next):**
-   - BAF→BCS compiler first. Mirror GemRB's own text parser (GSUtils `GenerateActionCore`/trigger parsing: how S: params merge with Area, object encoding) and the BCS reader in GameScript.cpp. Round-trip test against GemRB by loading a compiled BCS.
+   - ✅ BAF→BCS compiler (session 3): `tools/plain/baf.py compile|decompile|check`. Verified in-game by `tests/scenarios/baf_roundtrip.json` (merged global strings, LOCALS, negation, OR(n), ActionOverride, objects by name and nested, Continue). Format notes are in the module docstring.
+   - Next: translator emits `.baf` per region/creature into work/ds1/src/baf/, and the build compiles them (same Stage A/B split as dialogs).
    - MAS init → area script (mostly gnum resets and trigger registration; gstr init is no longer needed, see §4). Region-enter semantics: run on every area load (check GemRB's `OnCreation` for areas).
    - move/look/use/attack/usewith triggers → ARE regions + creature scripts.
    - The 21 no-text talk handlers.

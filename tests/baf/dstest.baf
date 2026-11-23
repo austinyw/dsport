@@ -1,0 +1,61 @@
+// Round-trip test script for tools/plain/baf.py. Run as Player1's override script by
+// tests/scenarios/baf_roundtrip.json; every block records what it saw in BT* globals.
+IF
+  Global("BTSTEP","GLOBAL",0)
+THEN
+  RESPONSE #100
+    SetGlobal("BTSTEP","GLOBAL",1)
+    SetGlobal("BTLOC","LOCALS",7)          /* area-less context */
+    IncrementGlobal("BTCOUNT","GLOBAL",5)
+END
+
+IF
+  Global("BTSTEP","GLOBAL",1)
+  !Global("BTCOUNT","GLOBAL",0)
+  OR(2)
+    Global("BTNONE","GLOBAL",1)
+    GlobalGT("BTCOUNT","GLOBAL",4)
+THEN
+  RESPONSE #100
+    SetGlobal("BTSTEP","GLOBAL",2)
+    SetGlobal("BTOR","GLOBAL",1)
+END
+
+IF
+  Global("BTSTEP","GLOBAL",2)
+  Global("BTLOC","LOCALS",7)
+  True()
+THEN
+  RESPONSE #100
+    SetGlobal("BTSTEP","GLOBAL",3)
+    ActionOverride("DS318",SetGlobal("BTAO","GLOBAL",1))
+    DisplayStringHead(Myself,1)
+END
+
+IF
+  Global("BTSTEP","GLOBAL",3)
+  See("DS318")
+THEN
+  RESPONSE #100
+    SetGlobal("BTSTEP","GLOBAL",4)
+    SetGlobal("BTSEE","GLOBAL",1)
+END
+
+IF
+  Global("BTSTEP","GLOBAL",4)
+  InParty(Player1)
+  !InParty("DS318")
+THEN
+  RESPONSE #100
+    SetGlobal("BTSTEP","GLOBAL",5)
+    SetGlobal("BTPARTY","GLOBAL",1)
+    Continue()
+END
+
+IF
+  Global("BTSTEP","GLOBAL",5)
+THEN
+  RESPONSE #100
+    SetGlobal("BTDONE","GLOBAL",1)
+    SetGlobal("BTSTEP","GLOBAL",6)
+END

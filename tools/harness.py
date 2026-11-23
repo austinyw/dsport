@@ -94,7 +94,21 @@ def actor_dialog(script_name, area=None):
 GLOBAL_RE = re.compile(r'Global\w*\(\s*"([^"]+)"\s*,\s*"GLOBAL"', re.I)
 
 
+def compile_scripts(sc):
+    """"baf": {"RESREF": "path/to/file.baf"} -> build/ds1/override/RESREF.BCS before the run."""
+    from plain import baf
+    if not sc.get('baf'):
+        return
+    c = baf.Compiler()
+    for res, path in sc['baf'].items():
+        p = path if os.path.isabs(path) else os.path.join(DSPORT, path)
+        blocks = c.compile(open(p, encoding='utf-8').read(), p)
+        open(os.path.join(GAME, 'override', res.upper() + '.BCS'), 'w', encoding='latin-1',
+             newline='\n').write(baf.write_bcs(blocks))
+
+
 def prepare(sc):
+    compile_scripts(sc)
     tra = dsrc.TraTable.read(os.path.join(SRC, 'text', 'strings.tra'))
     want = [d.upper() for d in sc.get('dialogs', [])]
     for st in sc.get('steps', []):

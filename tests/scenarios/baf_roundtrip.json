@@ -1,0 +1,58 @@
+{
+  "name": "baf_roundtrip",
+  "about": "Loads tests/baf/dstest.baf (compiled to DSTEST.BCS by tools/plain/baf.py) as Player1's override script; each block advances BTSTEP and records what it saw.",
+  "baf": {
+    "DSTEST": "tests/baf/dstest.baf"
+  },
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      2100,
+      1060
+    ]
+  },
+  "watch": [
+    "BTSTEP",
+    "BTCOUNT",
+    "BTOR",
+    "BTAO",
+    "BTSEE",
+    "BTPARTY",
+    "BTDONE",
+    "BTNONE"
+  ],
+  "timeout": 40,
+  "steps": [
+    {
+      "do": "ChangeAIScript(\"DSTEST\",0)"
+    },
+    {
+      "until": "Global(\"BTSTEP\",\"GLOBAL\",6)",
+      "timeout": 8000
+    },
+    {
+      "expect": "Global(\"BTCOUNT\",\"GLOBAL\",5)",
+      "label": "IncrementGlobal + merged strings"
+    },
+    {
+      "expect": "Global(\"BTOR\",\"GLOBAL\",1)",
+      "label": "negation + OR(2) block"
+    },
+    {
+      "expect": "Global(\"BTAO\",\"GLOBAL\",1)",
+      "label": "ActionOverride by script name"
+    },
+    {
+      "expect": "Global(\"BTSEE\",\"GLOBAL\",1)",
+      "label": "See(\"DS318\") object by name"
+    },
+    {
+      "expect": "Global(\"BTPARTY\",\"GLOBAL\",1)",
+      "label": "InParty(Player1) nested object + !InParty(name)"
+    },
+    {
+      "expect": "Global(\"BTDONE\",\"GLOBAL\",1)",
+      "label": "Continue() falls through to the next block"
+    }
+  ]
+}

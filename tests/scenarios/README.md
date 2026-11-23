@@ -22,6 +22,7 @@ It needs a traced build (the default) to attribute variable changes to dialog ch
     "items": ["ITEMRES"],          // CreateItem on Player1
     "actions": ["IE action"]       // anything else, run as Player1
   },
+  "baf": {"DSTEST": "tests/baf/dstest.baf"},   // compiled to build/ds1/override/DSTEST.BCS first
   "watch": ["EXTRA_GLOBAL"],       // globals to diff; dialog globals are added automatically
   "auto_continue": true,           // a "say" passes reply-less pages first (default true)
   "steps": [
