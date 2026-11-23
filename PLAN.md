@@ -2,10 +2,11 @@
 
 NOTES.md has lists of other games that should be compatible with GemRB or at least used as reference points.
 
-**Status (session 2, 2026-11-23):**
+**Status (session 3, 2026-11-23):**
 - Phase 0 (tools) is done.
 - Phase 1 (playable areas) is done.
 - Phase 3 (GPL → DLG/BCS) is in progress. Dialogs now go through plaintext `.d` + `.tra` sources (§6 step 1 done), and the prisoner conversation works in-game (§5 fixed).
+- Session 3: fixed the Esc crash (DSEscGuard, see §4 GemRB practicalities); added the play-test harness (`tools/harness.py`, scenarios in `tests/scenarios/`), which replaces reading raw logs.
 - dsport is a local git repo (no remote). Commit after each working step.
 - **Next: §7 item 3 (BCS: BAF→BCS compiler, MAS init, triggers).** See §7.
 
@@ -36,9 +37,12 @@ dsport/
     ie/formats.py                                   TIS MOS WED BMP ARE BAM TLK CRE DLG writers
     gen_ids.py                                      action.ids/trigger.ids from ref/iesdp (BG2 numbering)
     build_game.py                                   current one-shot build (to be split, §6)
-    run_capture.ps1                                 launch + window screenshots + posted clicks/keys
+    run_capture.ps1                                 launch + window screenshots + posted clicks/keys/mouse steps
+    harness.py                                      scenario play-test driver -> compact report (tests/scenarios/README.md)
   gemrb/override/   hand-written: gemrb.ini terrain.2da startare/mastarea templates dsmarker.2da action.ids trigger.ids
   gemrb/GUIScripts/darksun/  Game.py (hooks) GameCheck.py Autodetect.py DSAutoTest.py DSDialogUI.py (continue button fix)
+                             DSEscGuard.py (Esc crash guard) DSHarness.py (in-game half of tools/harness.py)
+  tests/scenarios/  harness scenarios (*.json) + README.md (format)
   ref/              opends yuan-ti gemrb-src iesdp gemrb-assets (reference clones, read-only)
   extract/          browsing dumps (regions PNG, gpl listings, img, sound, records json)
   work/ds1/src/     GENERATED Stage A sources: dlg/*.d, text/strings.tra, todo/todo_rgnXX.txt (git-ignored)
@@ -49,7 +53,8 @@ Commands:
 - Records (needed by the build): `.venv/Scripts/python.exe tools/dump_records.py "../Dark Sun" extract/ds1/records`
 - Build: `.venv/Scripts/python.exe tools/build_game.py` (about 70 s)
 - Play: `gemrb.exe -c dsport\darksun-ds1.cfg`
-- Smoke test (run from the GemRB root; the paths are relative to it): `powershell -ExecutionPolicy Bypass -File dsport\tools\run_capture.ps1 -Cfg dsport\darksun-ds1-test.cfg -Out dsport\build\<dir> [-ClickX x -ClickY y -ClickShot n] [-Keys "1:RETURN"]`.
+- **Scenario test (preferred):** `.venv/Scripts/python.exe tools/harness.py <scenario>` → PASS/FAIL, dialog transcript with offered options, variable changes per choice, expects, deduplicated log errors, screenshots. Syncs GUIScripts itself. Format: `tests/scenarios/README.md`. Write a scenario for each bug/feature instead of reading raw logs.
+- Smoke test (run from the GemRB root; the paths are relative to it; `-Keys` also takes `CLICK@x.y`/`MOVE@x.y`; archives the previous GemRB.log first): `powershell -ExecutionPolicy Bypass -File dsport\tools\run_capture.ps1 -Cfg dsport\darksun-ds1-test.cfg -Out dsport\build\<dir> [-ClickX x -ClickY y -ClickShot n] [-Keys "1:RETURN"]`.
   - Scripted steps are in `Points` in `gemrb/GUIScripts/darksun/DSAutoTest.py`: a point = move the party; a string naming a function in that module = call it (`ProbeDialog` logs the continue window/button, `PressContinue`); any other string = an IE action run by Player1. One step per 3 s tick.
   - The build deploys GUIScripts to `<gemrb>/GUIScripts/darksun`. After editing only GUIScripts, copy them there instead of rebuilding.
 - Play-test transcript: after playing, run `.venv/Scripts/python.exe tools/plain/dlgtrace.py` (reads build/ds1/GemRB.log, archives it to build/playlogs/). GemRB overwrites that log on every launch. Traced builds are the default (DS_TRACE=0 disables).
@@ -110,8 +115,12 @@ Commands:
   - Demo `.ids` files lack most actions/symbols: use our generated ids and numeric arguments.
   - TLK strrefs aren't bounds-checked. The demo UI requests strref 9371; that's harmless.
   - The core calls `GUIWORLD.OpenContinueMessageWindow`/`OpenEndMessageWindow` by name, so they can be wrapped from our scripts (DSDialogUI).
+  - **Esc crash (session 3):** Esc that no view consumes makes `Window::OnKeyPress` close (hide) the focused window. If that is GAMEWIN, the screen goes black and the next mouse event, which `NextEventWindow` still sends to gameWin, hits `assert(target->IsVisible())` in Window.cpp:565 → abort. Found from the crash dumps (`%LOCALAPPDATA%\CrashDumps`; the assert text is in the dump as UTF-16). Fix: DSEscGuard, a global Esc button hotkey hosted in GAMEWIN. It is installed by timer *after* EnterGame, because a window focuses the first focusable subview added to it, and EnterGame runs before GameControl is added. Esc should later pause and open a menu (FEATURES).
+  - Dialog transition actions are queued on the speaker and run when the **next** choice is made (or the dialog ends). The harness matches them through the DT trace variable.
+  - Posted WM_KEYDOWN needs the scancode in lParam bits 16-23, or SDL drops it (run_capture now does this).
 - **Tooling:**
-  - **Never** put `\n`/`\0` escapes in Python code passed through bash heredocs/`sed`. This corrupted files 4 times (twice more in session 2). Make code edits with Edit/Write only.
+  - **Never** put `\n`/`\0` escapes in Python code passed through bash heredocs/`sed`. This corrupted files 4 times (twice more in session 2, once more in session 3). Make code edits with Edit/Write only.
+  - Don't run smoke tests before archiving the user's GemRB.log: GemRB overwrites it (run_capture and harness now archive it to build/playlogs/ first).
   - Files created with the Write tool were lost at 13:08 on 2026-11-23 (they look like a checkpoint rewind). dsport is now under git: commit often.
 
 ## 5. Resolved: the prisoner dialog didn't advance (session 2)
@@ -153,7 +162,10 @@ install.py --game ds1 --source "<GOG dir>" --gemrb "<GemRB dir>"  = verify insta
 
 ## 7. Next-session checklist
 1. ✅ dsport under git (session 2).
-2. ✅ §6 step 1 and §5. Still to do: the user plays the prisoner conversation through by hand.
+2. ✅ §6 step 1 and §5. The user played the prisoner conversation (session 3): it works. Esc crash fixed. `tests/scenarios/prisoner_free.json` passes.
+   - Open: `ActionOverride("DS319"/"DS280", SetDialog(...))` fails: objects 319/280 are not placed in any region. The GPL TRANSFORMs the prisoner into another OJFF and CLONEs object 280 (see todo_rgn2A.txt). Needs CreateCreature/transform support (with BCS work).
+   - Open: reply text `<CHARNAME>` shows literally (DS used the player's name as a reply; set the CHARNAME token or map it).
+2b. ✅ Harness (FEATURES items 1+2, session 3): scenario JSON → in-game run → report. Still missing: custom party creation (needs chargen), journal/quest checks, combat outcomes, scenario starting from a save.
 3. **BCS (next):**
    - BAF→BCS compiler first. Mirror GemRB's own text parser (GSUtils `GenerateActionCore`/trigger parsing: how S: params merge with Area, object encoding) and the BCS reader in GameScript.cpp. Round-trip test against GemRB by loading a compiled BCS.
    - MAS init → area script (mostly gnum resets and trigger registration; gstr init is no longer needed, see §4). Region-enter semantics: run on every area load (check GemRB's `OnCreation` for areas).

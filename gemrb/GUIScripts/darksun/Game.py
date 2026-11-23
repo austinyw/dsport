@@ -15,7 +15,10 @@ def EnterGame():
 	import DSEscGuard
 	DSEscGuard.Install()
 
-	if GemRB.GetVar("DSAutoTest"):
+	if GemRB.GetVar("DSHarness"):
+		import DSHarness
+		DSHarness.Start()
+	elif GemRB.GetVar("DSAutoTest"):
 		import DSAutoTest
 		DSAutoTest.Start()
 

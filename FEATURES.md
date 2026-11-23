@@ -21,7 +21,9 @@ Tags (optional): [ui] [rules] [content] [tools] [art] [ds2]
 - [ui] Esc should pause and open a menu instead of blacking out the screen.
 
 ## Accepted (moved to PLAN.md)
--
+- [tools] Game harness with structured results (session 3: `tools/harness.py`, PLAN §7 2b). Ideas items 1-2 stay listed above for their remaining parts.
+- [tools] Jump to scenes with preset state (session 3: scenario `start` = area/pos/globals/items/actions; custom parties still open).
+- [ui] Esc: the black-screen crash is fixed (DSEscGuard). Esc → pause + menu is still open; DSEscGuard._OnEsc is where it goes.
 
 ## Rejected / deferred (with reason)
 -
