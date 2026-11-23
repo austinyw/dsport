@@ -10,6 +10,14 @@
     {"continue": true},
     {"wait": 1000},
     {"expect": "Global(\"L005F08\",\"GLOBAL\",1)", "label": "prisoner marked freed (L005F08=1)"},
-    {"shot": "after_free"}
+    {"until": "Exists(\"DS319\")", "timeout": 3000},
+    {"expect": "Exists(\"DS319\")", "label": "freed prisoner (object 319) CLONEd"},
+    {"expect": "Exists(\"DS2603\")", "label": "post (object 2603) left by TRANSFORM"},
+    {"expect": "!Exists(\"DS318\")", "label": "tied prisoner (318) removed by TRANSFORM"},
+    {"shot": "after_free"},
+    {"talk": "DS319", "dlg": "G0051982"},
+    {"shot": "talk_319"},
+    {"say": "Goodbye"},
+    {"continue": true}
   ]
 }

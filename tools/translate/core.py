@@ -24,8 +24,17 @@ def obj_script_name(oid):
     return f'DS{oid}'              # CRE death variable / script name of object `oid`
 
 
+def cre_name(oid):
+    return f'D1C{oid:05d}'         # CRE of object `oid` (built by actors.ActorBuilder.build)
+
+
 def dlg_name(chunk, offset):
     return f'G{chunk:03d}{offset:04X}'
+
+
+def order_actions(acts):
+    """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last."""
+    return [a for a in acts if 'DestroySelf()' not in a] + [a for a in acts if 'DestroySelf()' in a]
 
 
 # Engine registers (gname[n], n = slot - 0x20). ASSUMPTIONS (yuan-ti dsun-exe-reference):
