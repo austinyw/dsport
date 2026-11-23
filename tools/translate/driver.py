@@ -1,25 +1,23 @@
-"""Drive GPL -> DLG translation for regions; writes DLG files, assigns dialogs to area actors, reports TODOs.
-
-NOTE (PLAN §12): this currently writes binary DLGs directly. It must be split into an extractor that emits
-plaintext (.tra strings + WeiDU-style .d) and a compiler that builds DLG/TLK from those files.
+"""Stage A for dialogs: GPL talk handlers -> plaintext <src>/dlg/*.d + strings (ctx.tra) + TODO reports.
+Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
 import collections, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gpl, gplir
-from ie import formats as F
 from translate import core as C
 from translate.dlgbuild import DialogBuilder, TooBig, END
+from plain import dsrc
 
 
 class Ctx:
-    def __init__(self, gpldata, areas, scale, tlk):
+    def __init__(self, gpldata, areas, scale, tra=None):
         self.g = gpldata
         self.ft = gpl.field_types(gpldata)
         self._chunks = {}
         self.areas = areas            # region id -> Area (with .name, .crop)
         self.scale = scale
-        self.tlk = tlk
-        self._str = {s: i for i, s in enumerate(tlk) if s}
+        self.tra = tra if tra is not None else dsrc.TraTable()
+        self.dialogs = []             # names of the .d files written
         self.queue = collections.deque()
         self.requested = set()
         self.region = None
@@ -48,10 +46,9 @@ class Ctx:
             self.requested.add(name); self.queue.append((chunk, off))
         return name
 
-    def strref(self, text):
-        if text not in self._str:
-            self.tlk.append(text); self._str[text] = len(self.tlk) - 1
-        return self._str[text]
+    def string_ref(self, text):
+        """A string used inside an action argument -> '@id' (resolved to a strref by the D compiler)."""
+        return f'@{self.tra.ref(text)}'
 
 
 def talk_triggers(gpldata, rid):
@@ -67,8 +64,8 @@ def talk_triggers(gpldata, rid):
     return out
 
 
-def write_dialog(b: DialogBuilder, ctx, out_dir):
-    states = []
+def dialog_source(b: DialogBuilder, todo_lines=()):
+    """Builder -> plaintext D states (texts as strings, labels s<index>), root states first."""
     root_of = {}
     for cond, s in b.roots:
         if s in root_of:
@@ -78,10 +75,10 @@ def write_dialog(b: DialogBuilder, ctx, out_dir):
         except C.Untranslatable as e:
             b.todo.append((None, -1, '', f'root condition: {e}')); root_of[s] = 'True()'
     # IE root order = state-trigger order = state index order among roots -> renumber roots first
-    order = [s for _, s in b.roots if s in root_of]
-    order = list(dict.fromkeys(order))
+    order = list(dict.fromkeys(s for _, s in b.roots if s in root_of))
     rest = [i for i in range(len(b.states)) if i not in root_of]
     remap = {old: new for new, old in enumerate(order + rest)}
+    out = []
     for old in order + rest:
         s = b.states[old]
         trans = []
@@ -90,18 +87,36 @@ def write_dialog(b: DialogBuilder, ctx, out_dir):
                 trig = C.to_triggers(t['cond'])
             except C.Untranslatable as e:
                 b.todo.append((None, -1, '', f'transition condition: {e}')); trig = None
-            trans.append({'text': ctx.strref(t['text']) if t['text'] is not None else None,
-                          'trigger': trig, 'actions': '\r\n'.join(t['actions']) or None,
-                          'next': remap[t['next']] if t['next'] != END else None})
+            trans.append({'trigger': trig, 'reply': t['text'], 'actions': t['actions'],
+                          'next': f's{remap[t["next"]]}' if t['next'] != END else None})
         if not trans:
-            trans = [{'text': None, 'next': None}]
-        states.append({'text': ctx.strref(s['text']), 'trigger': root_of.get(old), 'trans': trans})
-    open(os.path.join(out_dir, b.name + '.DLG'), 'wb').write(F.write_dlg(states))
-    return states
+            trans = [{'trigger': None, 'reply': None, 'actions': [], 'next': None}]
+        out.append({'label': f's{remap[old]}', 'trigger': root_of.get(old), 'text': s['text'], 'trans': trans})
+    return out
 
 
-def translate_regions(ctx, regions, out_dir, report_dir):
-    """Translate talk dialogs of `regions`; returns ({region: {oid: dlg}}, stats, todo reasons)."""
+
+
+def write_dialog(b: DialogBuilder, ctx, src_dir, header=''):
+    """Stage A: write <src>/dlg/<name>.d (strings go to ctx.tra)."""
+    states = dialog_source(b)
+    todo = [todo_line(b.name, *t) for t in dict.fromkeys(b.todo)]
+    head = header + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
+    text = dsrc.write_d(b.name, states, ctx.tra, head)
+    os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
+    with open(os.path.join(src_dir, 'dlg', b.name + '.d'), 'w', encoding='utf-8', newline='') as f:
+        f.write(text)
+    return todo
+
+
+def todo_line(name, c, a, txt, why):
+    return f'{name}: GPL {c}@{a:#06x} {txt}  -- {why}' if c is not None else f'{name}: {why}'
+
+
+def translate_regions(ctx, regions, src_dir):
+    """Stage A for dialogs: translate talk handlers of `regions` into <src>/dlg/*.d (+ ctx.tra strings)
+    and <src>/todo/todo_rgnXX.txt. Returns ({region: {oid: dlg}}, stats, todo reasons)."""
+    report_dir = os.path.join(src_dir, 'todo')
     os.makedirs(report_dir, exist_ok=True)
     assign, stats = {}, collections.Counter()
     reasons = collections.Counter()
@@ -123,10 +138,13 @@ def translate_regions(ctx, regions, out_dir, report_dir):
                 stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); continue
             if not ok:
                 stats['no_text'] += 1; todo_lines.append(f'{name}: no text (needs BCS)'); continue
-            write_dialog(b, ctx, out_dir)
-            stats['dialogs'] += 1; stats['states'] += len(b.states); stats['todo'] += len(set(b.todo))
+            todo = write_dialog(b, ctx, src_dir,
+                                f'{name}: GPL chunk {ch} talk handler @{off:#06x} (region {rid:02X})')
+            ctx.dialogs.append(name)
+            stats['dialogs'] += 1; stats['states'] += len(b.states); stats['todo'] += len(todo)
             for c, a, txt, why in dict.fromkeys(b.todo):
                 reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
-                todo_lines.append(f'{name}: GPL {c}@{a:#06x} {txt}  -- {why}' if c is not None else f'{name}: {why}')
-        open(os.path.join(report_dir, f'todo_rgn{rid:02X}.txt'), 'w', encoding='utf-8').write('\n'.join(todo_lines) + '\n')
+            todo_lines += todo
+        with open(os.path.join(report_dir, f'todo_rgn{rid:02X}.txt'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write('\n'.join(todo_lines) + '\n')
     return assign, stats, reasons
