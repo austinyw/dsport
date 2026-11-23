@@ -33,6 +33,28 @@ def dlg_name(chunk, offset):
 #  9 time, 10 money, 11 'thing', 12 search result.
 GNAME_OBJECT = {5: 'LastTalkedToBy', 6: 'Myself', 7: 'Myself'}
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
+GLOBAL_CONST = {}                 # var_key -> value for globals only ever assigned one constant (scan_constants)
+
+
+def scan_constants(gpldata, field_types):
+    """Find global strings assigned exactly one constant value anywhere in GPL/MAS code (e.g. the menu
+    title gstr[1] = "What do you say?" set once in MAS 99) so they can be inlined at translation time."""
+    import gplir
+    seen = {}
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpldata.get(tag, num), field_types)
+            except Exception:
+                continue
+            for ins in ins_list:
+                if ins.name in ('STRING_COPY', 'SET') and ins.args and ins.args[0][0] == 'var' \
+                        and ins.args[0][1] == 'gstr':
+                    src = ins.args[1]
+                    seen.setdefault(('gstr', ins.args[0][2]), set()).add(src[1] if src[0] == 'str' else object())
+    GLOBAL_CONST.clear()
+    GLOBAL_CONST.update({k: next(iter(v)) for k, v in seen.items() if len(v) == 1 and isinstance(next(iter(v)), str)})
+    return dict(GLOBAL_CONST)
 
 
 # ------------------------------------------------------------------ static evaluation
@@ -66,7 +88,8 @@ def static(e, env, chunk):
     if t == 'var':
         if e[1] == 'gname' and e[2] in GNAME_STATIC:
             return GNAME_STATIC[e[2]]
-        return env.get(var_key(e, chunk), UNKNOWN)
+        k = var_key(e, chunk)
+        return env.get(k, GLOBAL_CONST.get(k, UNKNOWN))
     if t == 'bin':
         items = e[1]
         acc = static(items[0], env, chunk)

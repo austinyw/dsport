@@ -16,19 +16,20 @@ Model
   IE RandomNum re-rolls per evaluation, so random switches are expressed by ordering (see branch()).
 Untranslatable statements are recorded in `todo` and skipped.
 """
-import os, sys
+import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
 
 END = 'END'
+_SETGLOBAL = re.compile(r'SetGlobal\("([^"]+)"')
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
         'WAIT', 'CONTINUE', 'STRING_END'}
 MAX_STEPS = 4000
-MAX_STATES = 600
+MAX_STATES = 1500
 WIDEN = 3          # variants per location before the static environment is dropped
-MAX_RUNS = 40000   # work budget per dialog
+MAX_RUNS = 100000  # work budget per dialog
 
 
 class Alt:
@@ -51,6 +52,7 @@ class DialogBuilder:
         self.roots = []             # (cond formula, state)
         self.variants = {}          # (kind, chunk, addr, stack) -> count
         self.runs = 0
+        self.depth = 0              # >0 while building a state's transitions (0 = at the dialog root)
 
     # ---------------------------------------------------------------- helpers
     def chunk(self, num):
@@ -70,15 +72,19 @@ class DialogBuilder:
     def fz(env):
         return frozenset((k, v) for k, v in env.items() if k not in ('accum', 'accumv'))
 
-    def widen(self, kind, chunk, addr, stack, env):
+    def widen(self, kind, chunk, addr, stack, env, pending=()):
         """Limit path sensitivity: after WIDEN distinct environments at one location, drop the
-        environment there (conditions then become runtime Global() checks)."""
+        environment there (conditions then become runtime Global() checks). Variables written by the
+        `pending` actions (on the transition into this state) are kept: GemRB evaluates this state's
+        transition triggers before those queued actions run, so a runtime check would see stale values."""
         loc = (kind, chunk, addr, stack)
         key = (kind, chunk, addr, stack, self.fz(env))
         if key in self.memo:
             return env, key
         if self.variants.get(loc, 0) >= WIDEN:
-            env = {k: v for k, v in env.items() if isinstance(k, tuple) and k[0] == 'cmp'}
+            written = {m for a in pending for m in _SETGLOBAL.findall(a)}
+            env = {k: v for k, v in env.items() if isinstance(k, tuple) and
+                   (k[0] == 'cmp' or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in written)}
             key = (kind, chunk, addr, stack, self.fz(env))
             return env, key
         self.variants[loc] = self.variants.get(loc, 0) + 1
@@ -105,10 +111,15 @@ class DialogBuilder:
             ins = ch.ins[k]
             nxt = addr + ins.size
             n = ins.name
+            if n == 'PRINT_STRING' and self.control(ins, env, chunk):
+                addr = nxt; continue                       # END/CLOSE marker with no text before it
+            root = self.depth == 0                         # no state yet: nothing to attach actions to
             if n in ('PRINT_STRING', 'PRINT_NEWLINE'):
-                return [Alt(('const', True), actions, self.text_state(chunk, addr, stack, env))]
+                return [Alt(('const', True), [] if root else actions,
+                            self.text_state(chunk, addr, stack, env, actions, carry=root))]
             if n == 'MENU':
-                return [Alt(('const', True), actions, self.menu_state(chunk, addr, stack, env, None, []))]
+                return [Alt(('const', True), [] if root else actions,
+                            self.menu_state(chunk, addr, stack, env, None, [], actions, carry=root))]
             if n in NOOP:
                 addr = nxt; continue
             if n == 'ACCUM':
@@ -234,6 +245,13 @@ class DialogBuilder:
         self.memo[key] = idx
         return idx
 
+    @staticmethod
+    def control(ins, env, chunk):
+        """DS text-window control strings (gstr[2] = "END": wait for a key / page break, gstr[3] = "CLOSE":
+        close the window) are printed like text. Returns 'END'/'CLOSE' or None."""
+        v = C.static(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk)
+        return v if v in ('END', 'CLOSE') else None
+
     def text_of(self, e, env, chunk):
         v = C.static(e, env, chunk)
         if isinstance(v, str):
@@ -242,17 +260,31 @@ class DialogBuilder:
             return '<' + C.token_name(e[1], e[2], chunk) + '>'
         return '...'
 
-    def text_state(self, chunk, addr, stack, env):
-        env, key = self.widen('T', chunk, addr, stack, env)
+    def text_state(self, chunk, addr, stack, env, pending=(), carry=False):
+        """carry: a root state (no incoming transition): the pending pre-actions become this state's
+        post-actions, so following states still treat them as not yet executed."""
+        env, key = self.widen(('T', tuple(pending)) if carry else 'T', chunk, addr, stack, env, pending)
         if key in self.memo:
             return self.memo[key]
         idx = self.new_state(key, '')
-        env = dict(env); post = []; lines = []
+        self.depth += 1
+        try:
+            return self._text_state(idx, chunk, addr, stack, env, list(pending) if carry else [])
+        finally:
+            self.depth -= 1
+
+    def _text_state(self, idx, chunk, addr, stack, env, post):
+        env = dict(env); lines = []
         while True:                                       # collect text + trailing silent statements
             ch = self.chunk(chunk); k = ch.index(addr)
             if k is None:
                 break
             ins = ch.ins[k]; nxt = addr + ins.size; n = ins.name
+            ctl = self.control(ins, env, chunk) if n == 'PRINT_STRING' else None
+            if ctl == 'CLOSE':
+                addr = nxt; continue
+            if ctl == 'END':                               # page break: this state ends, the rest continues
+                addr = nxt; break
             if n == 'PRINT_STRING':
                 lines.append(self.text_of(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk)); addr = nxt; continue
             if n == 'PRINT_NEWLINE':
@@ -279,13 +311,18 @@ class DialogBuilder:
             self.states[idx]['trans'] = self.continue_trans(self.run(chunk, addr, stack, env, post))
         return idx
 
-    def menu_state(self, chunk, addr, stack, env, _title, post):
-        env, key = self.widen('M', chunk, addr, stack, env)
+    def menu_state(self, chunk, addr, stack, env, _title, post, pending=(), carry=False):
+        env, key = self.widen(('M', tuple(pending)) if carry else 'M', chunk, addr, stack, env, pending)
         if key in self.memo:
             return self.memo[key]
         ins = self.chunk(chunk).ins[self.chunk(chunk).index(addr)]
         idx = self.new_state(key, self.text_of(ins.args[0], env, chunk))
-        self.states[idx]['trans'] = self.menu_trans(chunk, addr, stack, env, post)
+        self.depth += 1
+        try:
+            self.states[idx]['trans'] = self.menu_trans(chunk, addr, stack, env,
+                                                        list(pending) + list(post) if carry else post)
+        finally:
+            self.depth -= 1
         return idx
 
     def menu_trans(self, chunk, addr, stack, env, post):
