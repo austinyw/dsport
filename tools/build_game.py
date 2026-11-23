@@ -116,6 +116,14 @@ def main(regions=None):
         if a.name.upper() in scripts:
             a.script = a.name
     print(f'  compiled {len(scripts)} area scripts from {os.path.join(src, "baf")}')
+    # creatures that scripts create (CLONE/TRANSFORM) but no region places
+    missing = []
+    for oid in sorted(ctx.creatures):
+        try:
+            ab.build(oid)
+        except KeyError:
+            missing.append(oid)
+    print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
     for r, a in areas.items():
         open(os.path.join(OVR, a.name + '.ARE'), 'wb').write(a.build())
     open(os.path.join(GAME, 'dialog.tlk'), 'wb').write(F.write_tlk(tlk))      # after all strings were added

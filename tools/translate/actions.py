@@ -14,7 +14,33 @@ if os.path.exists(_reqf):
     for m in re.finditer(r'code = (\d+)\s+name = "([^"]+)"\s+doc = "([^"]*)"', txt):
         _REQ[int(m.group(1))] = (m.group(2), m.group(3))
 
-COSMETIC = {'SOUND', 'MUSIC', 'GETXY', 'CLEAR_LOS'}      # no-ops for now (sound/music come later)
+COSMETIC = {'SOUND', 'MUSIC', 'CLEAR_LOS'}               # no-ops for now (sound/music come later)
+CELL = (('var', 'gname', 1), ('var', 'gname', 2))        # the cell GETXY(obj) wrote
+
+
+def _unwrap(e):
+    while e[0] == 'bin' and len(e[1]) == 1:
+        e = e[1][0]
+    return e
+
+
+def _object_id(e):
+    """name(-id) or NAMETONUM(name(-id)) -> id, else None."""
+    e = _unwrap(e)
+    if e[0] == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
+        e = _unwrap(e[1].args[0])
+    return e[1] if e[0] == 'name' else None
+
+
+def _create_at(cre, x, y, env, chunk, ctx):
+    """Actions creating CRE `cre` at cell (x, y): the cell of the last GETXY object, or a constant cell."""
+    if (x, y) == CELL and env.get('getxy'):
+        return [f'CreateCreatureObjectOffset("{cre}",{env["getxy"]},[0.0])'], None
+    tx, ty = C.static(x, env, chunk), C.static(y, env, chunk)
+    if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
+        _, px, py = ctx.point(ctx.region, tx, ty)
+        return [f'CreateCreature("{cre}",[{px}.{py}],0)'], None
+    return [], 'creature placed at a computed cell'
 
 
 def _inc(ins, env, chunk, delta):
@@ -50,6 +76,9 @@ def map_action(ins, env, chunk, ctx):
     n = ins.name
     if n in COSMETIC:
         return [], None
+    if n == 'GETXY':
+        env['getxy'] = C.obj_ref(ins.args[0], env, chunk)     # gname[1..3] = that object's cell
+        return [], None if env['getxy'] else 'GETXY of a computed object'
     if n in ('BYTE_INC', 'WORD_INC', 'LONG_INC'):
         return _inc(ins, env, chunk, 1)
     if n in ('BYTE_DEC', 'WORD_DEC', 'LONG_DEC'):
@@ -104,12 +133,21 @@ def map_action(ins, env, chunk, ctx):
             return _who_actions(w, f'SetDialog("{d}")'), None
         return [], 'dynamic talk trigger'
     if n == 'CLONE':
-        who = ins.args[0]
-        if who[0] == 'name':
-            return [], f'CLONE of object {who[1]} at a computed cell (needs CreateCreature with a point)'
-        return [], 'CLONE'
+        # CLONE(object, count, x, y, ?, ?): `count` copies of the object at cell (x, y)
+        oid, count = _object_id(ins.args[0]), C.static(ins.args[1], env, chunk)
+        if oid is None or not isinstance(count, int):
+            return [], 'CLONE of a computed object/count'
+        acts, why = _create_at(ctx.creature(oid), ins.args[2], ins.args[3], env, chunk, ctx)
+        return acts * max(1, count), why and f'CLONE of object {oid}: {why}'
     if n == 'REQUEST':
         code = C.static(ins.args[0], env, chunk)
+        if code == 9:                       # TRANSFORM: replace the object with OJFF a (b != 0: at its start)
+            who, oid = C.obj_ref(ins.args[1], env, chunk), _object_id(ins.args[2])
+            if who and oid is not None:
+                # at the object's current place; "at its start" (b != 0) is the same unless it moved
+                return [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",{who},[0.0])'] + \
+                    _who_actions(who, 'DestroySelf()'), None
+            return [], 'TRANSFORM of a computed object'
         nm, doc = _REQ.get(code, (f'REQUEST {code}', ''))
         return [], f'{nm}: {doc}'
     return [], f'no mapping for {n}'

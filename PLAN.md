@@ -9,7 +9,8 @@ NOTES.md has lists of other games that should be compatible with GemRB or at lea
 - Session 3: fixed the Esc crash (DSEscGuard, see §4 GemRB practicalities); added the play-test harness (`tools/harness.py`, scenarios in `tests/scenarios/`), which replaces reading raw logs.
 - dsport is a local git repo (no remote). Commit after each working step.
 - Session 4: MAS region init → area scripts (`tools/translate/bafbuild.py` → `work/ds1/src/baf/*.baf` → BCS, set as ARE script). All 32 regions compile; `tests/scenarios/area_init.json` passes.
-- **Next: §7 item 3, "Start here" step 4: prisoner TRANSFORM/CLONE (CreateCreature), then trigger registrations (CREATE_*_TRIGGER, 983 TODOs).**
+- Session 4 also: TRANSFORM (REQUEST 9) and CLONE → CreateCreatureObjectOffset/CreateCreature (+ DestroySelf, moved last). The prisoner is freed in-game: 318 → post 2603 + Semyon 319, who talks (`prisoner_free` passes, no log errors).
+- **Next: §7 item 3: trigger registrations (CREATE_*_TRIGGER, ~980 TODOs) → ARE regions / creature scripts. Start with MOVE_TILE/MOVE_BOX (region triggers) and USEWITH/LOOK/ATTACK in region 2A.**
 
 ## 1. Inputs and decisions
 - GemRB 0.9.5 win32 binary is in the repo root (source: `ref/gemrb-src` @ b33f0e7).
@@ -104,6 +105,8 @@ Commands:
 - `bafbuild.InitBuilder` runs a region's MAS chunk symbolically (same static environment as dlgbuild, GPL `CALL_GLOBAL` inlined). Each dynamic IF/IFCOMPARE splits the path. Paths with the same real actions merge (conditions OR-ed). Each remaining path → one block.
 - Guard: `!Global("DS_AREA","GLOBAL",1000+rid)` + `AreaCheckObject("<area>",Player1)`; the block sets DS_AREA. So it runs once per party entry (1042 ↔ mas042; MAS listings use decimal).
 - Not run, left as TODO comments in place: dynamic WHILE loops (e.g. GPL 5 GETPARTY loop) and untranslatable conditions (their body is skipped). Over 32 paths, the condition is assumed true (43 cases, check these).
+- CLONE(obj, count, x, y, ..) at the cell of the last `GETXY(o)` (gname[1..2]) → `CreateCreatureObjectOffset("D1C<oid>",o,[0.0])`; at a constant cell → `CreateCreature(..,[px.py],0)`. TRANSFORM (REQUEST 9) → create the new object's CRE at the old one + `DestroySelf()`. `core.order_actions` moves DestroySelf last (an actor's queue stops there). Created objects are collected in `ctx.creatures`; the build writes their CREs (71). Not used: `CreateCreatureObject` (id 227 is shared with CreateCreatureObjectEffect in our action.ids; 250 is shared too).
+- "At its start" (TRANSFORM b != 0) is treated as the current place. CLONE making the copy "other" (gname[8]) is not modelled.
 - Talk triggers for actors placed in the region are skipped (the ARE dialog field has them). Other `CREATE_*_TRIGGER` are TODO (983).
 - TODOs are appended to `todo/todo_rgnXX.txt` as `<AREA>.baf: GPL MAS42@0x...`.
 - Open semantics: loading a save inside an area does not re-run the init (DS_AREA is saved). Check what DS did.
@@ -179,7 +182,9 @@ install.py --game ds1 --source "<GOG dir>" --gemrb "<GemRB dir>"  = verify insta
 ## 7. Next-session checklist
 1. ✅ dsport under git (session 2).
 2. ✅ §6 step 1 and §5. The user played the prisoner conversation (session 3): it works. Esc crash fixed. `tests/scenarios/prisoner_free.json` passes.
-   - Open: `ActionOverride("DS319"/"DS280", SetDialog(...))` fails: objects 319/280 are not placed in any region. The GPL TRANSFORMs the prisoner into another OJFF and CLONEs object 280 (see todo_rgn2A.txt). Needs CreateCreature/transform support (with BCS work).
+   - ✅ (session 4) Objects 319/280 are created by the translated CLONE; the SetDialog error is gone.
+   - Check: freed Semyon (319, talk handler @0x1982 → @0x564) still offers "Should I untie you?/I'll free you!". This follows the translated GPL flags (lflag 27/7); verify against DS1 play.
+   - The harness resolves dialogs statically: pass `"dlg"` for actors whose dialog is set at runtime.
    - Open: reply text `<CHARNAME>` shows literally (DS used the player's name as a reply; set the CHARNAME token or map it).
 2b. ✅ Harness (FEATURES items 1+2, session 3): scenario JSON → in-game run → report. Still missing: custom party creation (needs chargen), journal/quest checks, combat outcomes, scenario starting from a save.
 3. **BCS (next):**
@@ -189,7 +194,7 @@ install.py --game ds1 --source "<GOG dir>" --gemrb "<GemRB dir>"  = verify insta
      1. Read §4 (translator internals and lessons) and `tools/plain/baf.py` (docstring = format rules). Run `tools/harness.py prisoner_free` and `baf_roundtrip`: both must PASS before you change anything.
      2. Stage B first: in `build_game.py`, compile `work/ds1/src/baf/*.baf` → `build/ds1/override/<RES>.BCS` with `baf.Compiler()` + `baf.write_bcs()` (the way `dsrc.compile_dir` does dialogs). Hook-ups that already exist: `ie/formats.py` Area `.script` → ARE 0x94 (area script) and region dict `'script'` → region 0x7C. CRE `script_override` is at 0x248.
      3. Stage A: write a `.baf` emitter in `tools/translate/` and reuse dlgbuild's GPL→IE condition/action mapping (`actions.py`, `core.py`). The first target is the MAS init of region 0x2A (arena, where the prisoner is) → area script `D1RG2A`. Guard one-shot init with a `Global("<area>_INIT","GLOBAL",0)` block. Check what GemRB runs on area load (`OnCreation()` trigger, area script each tick) and record it in §4.
-     4. Then the prisoner TRANSFORM/CLONE (todo_rgn2A.txt): CreateCreature with a point + script name, so `ActionOverride("DS319"/"DS280",...)` finds the actors. Add a harness scenario that frees the prisoner and expects the new actor (`expect: See("DS319")` or similar).
+     4. ✅ (session 4) The prisoner TRANSFORM/CLONE (todo_rgn2A.txt): CreateCreature with a point + script name, so `ActionOverride("DS319"/"DS280",...)` finds the actors. Add a harness scenario that frees the prisoner and expects the new actor (`expect: See("DS319")` or similar).
      5. Write a scenario for each translated behaviour. Never debug from raw logs when a scenario can show it.
    - Gotchas found in session 3: dialog transition actions run when the *next* choice is made. Our object.ids is the demo one (no ea/general/... ids, so `[PC]`-style specifiers need numbers or new ids files). `action.ids` has a malformed `BashDoor('0':Object*)` line (baf.py skips it; gen_ids.py should be fixed).
    - MAS init → area script (mostly gnum resets and trigger registration; gstr init is no longer needed, see §4). Region-enter semantics: run on every area load (check GemRB's `OnCreation` for areas).

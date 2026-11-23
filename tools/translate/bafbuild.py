@@ -171,7 +171,7 @@ class InitBuilder:
             addr = nxt
         f = C.simplify(path)
         if f != ('const', False):
-            self.paths.append((f, actions))
+            self.paths.append((f, C.order_actions(actions)))
 
     def do_set(self, ins, env, actions, key):
         tgt, val = ins.args

@@ -22,6 +22,7 @@ class Ctx:
         self.queue = collections.deque()
         self.requested = set()
         self.region = None
+        self.creatures = set()        # object ids whose CRE scripts create (CLONE/TRANSFORM); the build makes them
 
     def chunk(self, num):
         if num not in self._chunks:
@@ -46,6 +47,11 @@ class Ctx:
         if name not in self.requested:
             self.requested.add(name); self.queue.append((chunk, off))
         return name
+
+    def creature(self, oid):
+        """CRE resref for object `oid`, recorded so the build writes that CRE."""
+        self.creatures.add(oid)
+        return C.cre_name(oid)
 
     def string_ref(self, text):
         """A string used inside an action argument -> '@id' (resolved to a strref by the D compiler)."""
@@ -88,7 +94,7 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
                 trig = C.to_triggers(t['cond'])
             except C.Untranslatable as e:
                 b.todo.append((None, -1, '', f'transition condition: {e}')); trig = None
-            trans.append({'trigger': trig, 'reply': t['text'], 'actions': t['actions'],
+            trans.append({'trigger': trig, 'reply': t['text'], 'actions': C.order_actions(t['actions']),
                           'next': f's{remap[t["next"]]}' if t['next'] != END else None})
         if not trans:
             trans = [{'trigger': None, 'reply': None, 'actions': [], 'next': None}]
