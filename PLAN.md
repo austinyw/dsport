@@ -1,5 +1,7 @@
 # Dark Sun 1 & 2 → GemRB port: plan and state
 
+NOTES.md has lists of other games that should be compatible with GemRB or at least used as reference points.
+
 **Status (session 2, 2026-11-23):**
 - Phase 0 (tools) is done.
 - Phase 1 (playable areas) is done.

@@ -51,10 +51,11 @@ def main(argv):
         if states is None:
             print(f'{dlg}: no source for state {si} transition {ti}'); continue
         s = states[si]; t = s['trans'][ti]
-        if last is None or last != (dlg, s['label']):
-            if last is None or last[0] != dlg:
-                print(f'\n=== {dlg}' + (f'  (root {s["label"]})' if s['trigger'] else ''))
-            print(f'[{s["label"]}] NPC: {text(s["text"], tra)}')
+        if last is None or last[0] != dlg:
+            print(f'\n=== {dlg}' + (f'  (root {s["label"]})' if s['trigger'] else ''))
+        elif last != (dlg, s['label']):
+            print(f'    (jump: expected {last[1]}, now at {s["label"]})')
+        print(f'[{s["label"]}] NPC: {text(s["text"], tra)}')
         reply = text(t['reply'], tra)
         where = 'END' if t['next'] is None else t['next']
         cond = ' if ' + ' & '.join(t['trigger']) if t['trigger'] else ''

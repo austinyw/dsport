@@ -12,6 +12,9 @@ def EnterGame():
 	import DSDialogUI
 	DSDialogUI.Install()
 
+	import DSEscGuard
+	DSEscGuard.Install()
+
 	if GemRB.GetVar("DSAutoTest"):
 		import DSAutoTest
 		DSAutoTest.Start()
