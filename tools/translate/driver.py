@@ -14,6 +14,7 @@ class Ctx:
         self.g = gpldata
         self.ft = gpl.field_types(gpldata)
         self.consts = C.scan_constants(gpldata, self.ft)
+        self.returning = C.scan_returning(gpldata, self.ft)   # objects that come back from region 255
         self._chunks = {}
         self.areas = areas            # region id -> Area (with .name, .crop)
         self.scale = scale
