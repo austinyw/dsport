@@ -186,7 +186,14 @@ def Setup():
 	area = st.get("area")
 	if area and info["CurrentArea"].upper() != area.upper() and not S.get("moved"):
 		S["moved"] = True
-		GemRB.MoveToArea(area)
+		pos = st.get("pos")
+		if pos:
+			# travel straight to the point: MoveToArea keeps the old area's coordinates, and a party
+			# arriving off the new map (e.g. from the DS1 start in the arena pen) ignores a later JumpToPoint
+			for pc in range(1, GemRB.GetPartySize() + 1):
+				GemRB.ExecuteString('LeaveAreaLUA("%s","",[%d.%d],0)' % (area, pos[0], pos[1]), pc)
+		else:
+			GemRB.MoveToArea(area)
 		S["wait_until"] = time.time() + 1.5
 		return False
 	for name, val in st.get("globals", {}).items():

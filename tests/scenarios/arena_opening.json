@@ -1,11 +1,11 @@
 {
   "name": "arena_opening",
-  "about": "Object triggers: MAS 42 registers NOORDERS(1, GPL 2, gate 2059). The gate is no actor, so its idle handler (the arena stage machine) runs in the area script as resumable units (PN2059_1). Stage 0 starts the announcer's opening as a script-started dialog (S00200B6): 'This day the mage Celgor...' then 'Gladiators: Step forward', which sets gflag[16] and gnum[3] = 1. KNOWN GAP: stage 1 (GPL 2@0x2bd) checks each party member's cell (GETPARTY loop + GETXY); untranslated, so the stage advances at once (PLAN 4).",
+  "about": "Object triggers: MAS 42 registers NOORDERS(1, GPL 2, gate 2059). The gate is no actor, so its idle handler (the arena stage machine) runs in the area script as resumable units (PN2059_1). Stage 0 starts the announcer's opening as a script-started dialog: 'This day the mage Celgor...' then 'Gladiators: Step forward', which sets gflag[16] and gnum[3] = 1. Stage 1 (GPL 2@0x2bd) walks the party (GETPARTY loop + GETXY cell test y < 23 = the holding pen): translated to Exists([PC][rect]) (object rectangles). It waits while someone is in the pen and advances (gflag[5], gnum[3] = 2) once the party is out in the arena. The party starts in the pen, as in DS1 (488,152).",
   "start": {
     "area": "D1RG2A",
     "pos": [
-      2100,
-      1060
+      1416,
+      312
     ]
   },
   "watch": [
@@ -13,7 +13,8 @@
     "PN2059_1",
     "GF009",
     "GF016",
-    "GN003"
+    "GN003",
+    "GF005"
   ],
   "timeout": 60,
   "steps": [
@@ -60,6 +61,39 @@
     {
       "expect": "Global(\"GN003\",\"GLOBAL\",1)",
       "label": "arena stage advanced to 1"
+    },
+    {
+      "wait": 3000
+    },
+    {
+      "expect": "Global(\"GN003\",\"GLOBAL\",1)",
+      "label": "stage 1 waits while the party is in the pen"
+    },
+    {
+      "expect": "Global(\"GF005\",\"GLOBAL\",0)",
+      "label": "gate not closed yet"
+    },
+    {
+      "move": [
+        1446,
+        1100
+      ],
+      "time": 6000
+    },
+    {
+      "until": "Global(\"GN003\",\"GLOBAL\",2)",
+      "timeout": 6000
+    },
+    {
+      "shot": "out_of_pen"
+    },
+    {
+      "expect": "Global(\"GF005\",\"GLOBAL\",1)",
+      "label": "party left the pen: gate closed (gflag[5])"
+    },
+    {
+      "expect": "Global(\"GN003\",\"GLOBAL\",2)",
+      "label": "arena stage advanced to 2"
     }
   ]
 }

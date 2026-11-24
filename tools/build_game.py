@@ -30,6 +30,7 @@ OVR = os.path.join(GAME, 'override')
 
 DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
 START_REGION = 0x2A                                     # DS1 opens in the arena
+START_PX = (488, 152)                                   # ... in its holding pen (original pixels)
 # Development builds trace dialog paths: every transition sets DT<dialog>, and the cfg's DebugMode=4 logs it
 # to build/ds1/GemRB.log; read it with tools/plain/dlgtrace.py. Set DS_TRACE=0 for a clean build.
 TRACE = os.environ.get('DS_TRACE', '1') != '0'
@@ -150,6 +151,8 @@ def main(regions=None):
     print(f'  {len(areas)} areas, {len(ab.done)} actor types, {n_exits} exits')
     # 3. start position + base GAM (demo's, with the area fields pointed at the start region)
     start, (ex, ey) = conv[0]
+    if regions[0] == START_REGION:             # DS1 new game: region 42 at (488, 152) original px (yuan-ti
+        ex, ey = to_area(areas[START_REGION], *START_PX)   # dsun-exe-reference: DS:117E/1180), in the pen
     offs = [(0, 0), (40, 0), (-40, 0), (0, 36), (40, 36), (-40, 36)]
     rows = ['2DA V1.0', '0', ' ' * 20 + ''.join(f'{i:<8}' for i in range(1, 7)),
             'START_XPOS'.ljust(20) + ''.join(f'{ex + dx:<8}' for dx, _ in offs),

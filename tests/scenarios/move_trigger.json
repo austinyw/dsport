@@ -1,11 +1,11 @@
 {
   "name": "move_trigger",
-  "about": "MAS move-tile/box trigger -> ARE proximity region + handler script (bafbuild). D1RG02 Move6 runs D1RG0202 (GPL 96@0x0971): first entry sets gflag[391] and prints the statue text; later entries do nothing. On arrival object 248's in-sight handler starts its encounter (S096204A, 'Your kind is not welcome here!'); answering 'I'll leave' ends it and clears TL248 (CLEAR_LOS).",
+  "about": "MAS move-tile/box trigger -> ARE proximity region + handler script (bafbuild). D1RG02 Move6 runs D1RG0202 (GPL 96@0x0971): first entry sets gflag[391] and prints the statue text; later entries do nothing. The party arrives near one of object 248's placements (1767,1236): its in-sight handler starts its encounter (S096204A, 'Your kind is not welcome here!'); answering 'I'll leave' ends it and clears TL248 (CLEAR_LOS). Then the party jumps to the bridge.",
   "start": {
     "area": "D1RG02",
     "pos": [
-      3864,
-      3300
+      1480,
+      1194
     ],
     "globals": {
       "GF391": 0
@@ -38,6 +38,15 @@
     {
       "expect": "Global(\"GF391\",\"GLOBAL\",0)",
       "label": "not fired before stepping on it"
+    },
+    {
+      "jump": [
+        3864,
+        3300
+      ]
+    },
+    {
+      "wait": 500
     },
     {
       "move": [
