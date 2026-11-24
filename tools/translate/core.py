@@ -160,6 +160,67 @@ def _cmp(var_e, op, c, chunk):
 
 _FLIP = {'==': '==', '!=': '!=', '>': '<', '<': '>', '>=': '<=', '<=': '>='}
 
+# ------------------------------------------------------------------ positions (GETXY cell tests)
+# GETXY(obj) puts obj's cell in gname[1] (x) / gname[2] (y). A comparison of those with a constant is a box
+# of cells; in a BCS it becomes Exists(<obj>[l.t.r.b]) with an object rectangle (script.2da ADDITIONAL_RECT,
+# area pixels, right/bottom exclusive). Needs env['_geom'] = (crop, scale) of the area (bafbuild sets it;
+# dialogs can't: the DLG text parser has no rectangles).
+CELL_PX = 16
+AXIS = {1: 0, 2: 1}                         # gname[1] = x, gname[2] = y
+
+
+def axis_bounds(axis, op, c):
+    """One comparison 'cell[axis] op c' -> DNF: list of bounds [xmin, xmax, ymin, ymax] (inclusive, None = open)."""
+    def b(lo, hi):
+        v = [None] * 4
+        v[2 * axis], v[2 * axis + 1] = lo, hi
+        return v
+    return {'<': [b(None, c - 1)], '<=': [b(None, c)], '>': [b(c + 1, None)], '>=': [b(c, None)],
+            '==': [b(c, c)], '!=': [b(None, c - 1), b(c + 1, None)]}[op]
+
+
+def meet(a, b):
+    """Intersection of two bounds."""
+    out = []
+    for k in range(4):
+        x, y = a[k], b[k]
+        out.append(y if x is None else x if y is None else (max(x, y) if k % 2 == 0 else min(x, y)))
+    return out
+
+
+def cell_rect(geom, bnd):
+    """Bounds in DS cells -> area pixel rect (l, t, r, b) clamped to the crop, or None if empty."""
+    (x0, y0, x1, y1), s = geom
+
+    def lo(c, a0, a1):
+        return 0 if c is None else (min(max(c * CELL_PX, a0), a1) - a0) * s
+
+    def hi(c, a0, a1):
+        return (a1 - a0) * s if c is None else (min(max((c + 1) * CELL_PX, a0), a1) - a0) * s
+    l, r = lo(bnd[0], x0, x1), hi(bnd[1], x0, x1)
+    t, b = lo(bnd[2], y0, y1), hi(bnd[3], y0, y1)
+    return None if l >= r or t >= b else (l, t, r, b)
+
+
+def in_boxes(obj, dnf, geom):
+    """Formula: obj stands in one of the boxes (a DNF list of bounds)."""
+    lits = []
+    for bnd in dnf:
+        r = cell_rect(geom, bnd)
+        if r:
+            lits.append(('lit', 'Exists(%s[%d.%d.%d.%d])' % ((obj,) + r)))
+    return simplify(('or', lits)) if lits else ('const', False)
+
+
+def _pos_cmp(l, op, r, env, chunk):
+    """gname[1|2] (after GETXY of a known object) compared with a constant -> formula, else None."""
+    for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
+        if a[0] == 'var' and a[1] == 'gname' and a[2] in AXIS:
+            c = static(b, env, chunk)
+            if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
+                return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
+    return None
+
 
 def formula(e, env, chunk):
     """Boolean formula for 'e is true' after substituting statically known values."""
@@ -182,6 +243,9 @@ def formula(e, env, chunk):
         items = e[1]
         if len(items) == 3 and items[1] in _FLIP:
             l, op, r = items
+            pos = _pos_cmp(l, op, r, env, chunk)
+            if pos is not None:
+                return pos
             lv, rv = static(l, env, chunk), static(r, env, chunk)
             if l[0] == 'var' and isinstance(rv, int) and l[1] != 'gname':
                 return _cmp(l, op, rv, chunk)
