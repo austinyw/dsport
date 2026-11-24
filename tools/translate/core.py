@@ -66,6 +66,23 @@ def scan_constants(gpldata, field_types):
     return dict(GLOBAL_CONST)
 
 
+def scan_returning(gpldata, field_types):
+    """Object ids some TELEPORT moves into a real region (not 255). Region 255 is DS's storage: an object sent
+    there that never comes back is simply out of play."""
+    import gplir
+    out = set()
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpldata.get(tag, num), field_types)
+            except Exception:
+                continue
+            for ins in ins_list:
+                if ins.name == 'TELEPORT' and ins.args[0][0] == 'name' and ins.args[1] != ('num', 255):
+                    out.add(abs(ins.args[0][1]))
+    return out
+
+
 # ------------------------------------------------------------------ static evaluation
 UNKNOWN = None
 

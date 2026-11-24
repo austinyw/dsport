@@ -165,6 +165,11 @@ def map_action(ins, env, chunk, ctx):
         who, reg, x, y = ins.args[:4]
         r, tx, ty = (C.static(e, env, chunk) for e in (reg, x, y))
         w = C.obj_ref(who, env, chunk)
+        if r == 255 and w and w != 'Player1':     # region 255 = storage: out of play unless it comes back
+            oid = owner_id(who, ctx)
+            if oid is not None and oid not in ctx.returning:
+                return _who_actions(w, 'DestroySelf()'), None
+            return [], 'TELEPORT to region 255 (storage) of an object that comes back later'
         if isinstance(r, int) and isinstance(tx, int) and isinstance(ty, int) and w and ctx.has_region(r):
             area, px, py = ctx.point(r, tx, ty)
             if w == 'Player1':
