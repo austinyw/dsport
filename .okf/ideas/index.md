@@ -4,6 +4,10 @@ The user's ideas. New ones go into the [inbox](inbox.md); see [Task workflow](/p
 
 * [Ideas inbox](inbox.md) - Where the user adds feature ideas at any time; Claude turns them into idea concepts and tasks.
 
+## New
+
+* [Record manual play in the harness](harness-record-manual-play.md) - When the user plays by hand in a harness session, record dialogs, chosen replies, variable changes and area changes so the test leaves a transcript.
+
 ## Needs the user
 
 * [Tools for basic art from DS1](art-tools.md) - Which tools exist to make basic art from DS1, and does anything need installing? Answered; the choice waits for Phase 6.

@@ -1,9 +1,9 @@
 ---
 type: playbook
 title: "Working rules"
-description: "How sessions and agents work on dsport: commits, testing, editing, focus, token use."
+description: "How sessions work on dsport: commits, testing, editing, focus, token use."
 status: draft
-tags: [workflow, rules, agents]
+tags: [workflow, rules]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-11-24T07:51:15Z
@@ -18,7 +18,7 @@ sources:
 
 # Working rules
 
-Applies to every session and subagent. How to pick work: [Task workflow](/project/task-workflow.md).
+Applies to every session (subagents are not used). How to pick work: [Task workflow](/project/task-workflow.md).
 
 ## Git
 - dsport is a local git repo (no remote). **Commit after each working step**; files once vanished in a checkpoint rewind (2026-11-23 13:08), which is why the repo exists.
