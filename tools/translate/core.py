@@ -32,6 +32,21 @@ def dlg_name(chunk, offset):
     return f'G{chunk:03d}{offset:04X}'
 
 
+ITEMS = set()          # object ids of the item records that have an ITM (driver.Ctx fills it via tools/items.py)
+
+
+def item_res(oid):
+    """Item object id -> its ITM resref (tools/items.py naming), or None if it is no converted item."""
+    return f'DI{oid:05d}' if oid in ITEMS else None
+
+
+def unwrap(e):
+    """Strip one-element parenthesis groups: ('bin', (x,)) -> x."""
+    while e[0] == 'bin' and len(e[1]) == 1:
+        e = e[1][0]
+    return e
+
+
 def order_actions(acts):
     """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last."""
     return [a for a in acts if 'DestroySelf()' not in a] + [a for a in acts if 'DestroySelf()' in a]
@@ -284,6 +299,14 @@ def formula(e, env, chunk):
                 return _cmp(l, op, rv, chunk)
             if r[0] == 'var' and isinstance(lv, int) and r[1] != 'gname':
                 return _cmp(r, _FLIP[op], lv, chunk)
+            s = unwrap(l)
+            if s[0] == 'call' and s[1].name == 'SEARCH' and isinstance(rv, int):
+                f = search_formula(s[1], env, chunk)        # boolean SEARCH: 0 or 1
+                if (op, rv) in (('==', 1), ('!=', 0), ('>', 0), ('>=', 1)):
+                    return f
+                if (op, rv) in (('==', 0), ('<', 1), ('<=', 0), ('!=', 1)):
+                    return ('not', f)
+                raise Untranslatable(f'comparison {gpl_text(e)}')
             rnd = _rand(l)
             if rnd and isinstance(rv, int) and op == '==':
                 if rv >= rnd - 1:            # last value of RAND(n): reached only if all others failed
@@ -303,8 +326,41 @@ def formula(e, env, chunk):
                 raise Untranslatable(f'operator {op} in condition {gpl_text(e)}')
         return simplify(f)
     if t == 'call':
+        if e[1].name == 'SEARCH':
+            return search_formula(e[1], env, chunk)
         raise Untranslatable(f'condition on command {e[1].name}')
     raise Untranslatable(f'condition {gpl_text(e)}')
+
+
+PARTY_WHO = {('num', 32766), ('var', 'gname', 5)}    # SEARCH over the party / the active member
+
+
+def search_formula(ins, env, chunk):
+    """Boolean SEARCH (one criterion: field 72 = an object id, op 4 'any equal'; dsun-exe-reference SEARCH)
+    -> trigger formula. Range 77-80 = the inventory: has the item; range 0-0 = the member itself: is in party."""
+    who = unwrap(ins.args[0])
+    lo_hi, crit = ins.extra['range'], ins.extra['crit']
+    if len(crit) != 1 or crit[0][0] != 72 or crit[0][1] != 4 or crit[0][2] is None:
+        raise Untranslatable(f'SEARCH with criteria {crit}')
+    target = unwrap(crit[0][2])
+    if target[0] != 'name':
+        raise Untranslatable('SEARCH for a computed object')
+    oid = target[1]
+    if tuple(lo_hi) == (0, 0):
+        if who == ('num', 32766):
+            return ('lit', f'InParty("{obj_script_name(oid)}")')
+        raise Untranslatable('SEARCH of one object for itself')
+    if tuple(lo_hi) != (77, 80):
+        raise Untranslatable(f'SEARCH over words {lo_hi}')
+    res = item_res(oid)
+    if res is None:
+        raise Untranslatable(f'SEARCH for object {oid}, which is no converted item')
+    if who in PARTY_WHO:
+        return ('lit', f'PartyHasItem("{res}")')
+    o = obj_ref(who, env, chunk)
+    if o is None:
+        raise Untranslatable('SEARCH of a computed object')
+    return ('lit', f'HasItem("{res}",{o})')
 
 
 def _rand(e):

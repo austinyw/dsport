@@ -375,3 +375,4 @@
 351 LeaveAreaLUAPanicEntry(S:Area*,S:Entry*,P:Point*,I:Face*dir)
 400 RunToPoint(P:Point*)
 401 SetDialogueRange(I:Range*)
+402 DestroyPartyItem(S:ResRef*,I:All*Boolean)

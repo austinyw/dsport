@@ -1,0 +1,23 @@
+{
+  "name": "water_jug",
+  "about": "GPL 137 @0x1f72 (filling the water pot, region 29): SEARCH(32766, inventory, id 30119) -> PartyHasItem, TAKE(1, 30119, 32766, 9999) -> DestroyPartyItem, GIVE(1, 1095, gname[5], 9999) -> GiveItemCreate; the GIVE()==0 (inventory full) branch folds away. The dialog is started directly; L137F07 is the flag the region script sets before it.",
+  "start": {
+    "area": "D1RG29",
+    "pos": [3000, 2600],
+    "pre_globals": {"DS_AREA": 1042},
+    "globals": {"L137F07": 1, "GF522": 1},
+    "items": ["DI30119"]
+  },
+  "timeout": 40,
+  "steps": [
+    {"wait": 500},
+    {"expect": "PartyHasItem(\"DI30119\")", "label": "party carries the empty pot"},
+    {"do": "StartDialogOverride(\"S1379593\",Player1)", "time": 300},
+    {"dialog": "S1379593"},
+    {"continue": true},
+    {"wait": 800},
+    {"expect": "!PartyHasItem(\"DI30119\")", "label": "empty pot taken (TAKE -> DestroyPartyItem)"},
+    {"expect": "PartyHasItem(\"DI01095\")", "label": "pot of water given (GIVE -> GiveItemCreate)"},
+    {"expect": "Global(\"L137F07\",\"GLOBAL\",0)", "label": "fill flag cleared"}
+  ]
+}

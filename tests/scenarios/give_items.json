@@ -1,0 +1,60 @@
+{
+  "name": "give_items",
+  "about": "GPL GIVE -> GiveItemCreate / DestroyItem+GiveItemCreate (tools/translate/actions.py _give). Tanelyv (DS13, D1RG2C, GPL 161 talk handler) thanks the party for healing the grove: GIVE(1, item, gname[5], 9999) x3 creates DI01362, DI01363, DI02004; then GIVE(1, 30010, gname[5], gname[7]) hands over his treasure. The region init arms Tanelyv's in-sight greeting (TL13); the party arrives out of his range and TL13 is cleared.",
+  "start": {
+    "area": "D1RG2C",
+    "pos": [
+      1300,
+      1900
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    },
+    "globals": {
+      "GF046": 0,
+      "GF591": 0,
+      "GF590": 0,
+      "GF049": 1,
+      "TL13": 0
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "expect": "!PartyHasItem(\"DI01362\")",
+      "label": "no reward yet"
+    },
+    {
+      "talk": "DS13"
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 800
+    },
+    {
+      "expect": "PartyHasItem(\"DI01362\")",
+      "label": "reward 1 created (GIVE from 9999)"
+    },
+    {
+      "expect": "PartyHasItem(\"DI01363\")",
+      "label": "reward 2 created"
+    },
+    {
+      "expect": "PartyHasItem(\"DI02004\")",
+      "label": "reward 3 created"
+    },
+    {
+      "expect": "PartyHasItem(\"DI30010\")",
+      "label": "Tanelyv's treasure handed over (GIVE from gname[7])"
+    },
+    {
+      "expect": "Global(\"GF590\",\"GLOBAL\",1)",
+      "label": "treasure flag set"
+    }
+  ]
+}
