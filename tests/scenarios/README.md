@@ -2,8 +2,9 @@
 
 Run one: `.venv/Scripts/python.exe tools/harness.py <name>` (a file here) or a path to any scenario JSON.
 Options: `--raw` (also dump all events), `--log-all` (no noise filter on the GemRB log), `--keep-open`,
-`--foreground`. By default the game window is moved off-screen and never keeps the focus (the window
-that was in front gets it back), so runs don't disturb the user; screenshots still work (PrintWindow).
+`--foreground`. By default the game runs on a private Windows desktop that is never shown, so no
+window appears, flashes or takes the focus; screenshots still work (PrintWindow). (Moving the window
+off-screen was tried first: SDL shows a white window at screen centre for ~200 ms before it can be moved.)
 The report is printed and saved with events, `run.log` and screenshots in `build/harness/runs/<time>-<name>/`.
 Exit status 0 = PASS (all steps ran, every `expect` held, no step failed).
 
