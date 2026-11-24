@@ -22,6 +22,7 @@
 # Pages without replies are passed automatically when the next step is a "say" (auto_continue).
 import json
 import os
+import re
 import time
 
 import GemRB
@@ -62,7 +63,10 @@ def Start():
 # ---------------------------------------------------------------- triggers
 
 def Eval(lines):
-	"""AND of IE trigger lines, with OR(n) groups; evaluated in the area script context."""
+	"""AND of IE trigger lines, with OR(n) groups; evaluated in the area script context. GemRB runs dialog
+	triggers on the speaker, so Myself becomes the speaker's script name (last talk/click target)."""
+	if S.get("speaker"):
+		lines = [re.sub(r"\bMyself\b", '"%s"' % S["speaker"], ln, flags=re.I) for ln in lines]
 	i = 0
 	while i < len(lines):
 		ln = lines[i].strip()
@@ -334,6 +338,7 @@ def _Tick():
 		Choose(pick)
 		return
 	if k == "talk":
+		S["speaker"] = st["talk"]
 		GemRB.ExecuteString('ActionOverride("%s",StartDialogNoSet(Player1))' % st["talk"], 1)
 		S["talk_wait"] = True
 		S["deadline"] = now + st.get("timeout", 8000) / 1000.0
@@ -341,6 +346,8 @@ def _Tick():
 		return
 	if k == "dialog":  # a dialog a script starts (no talk): wait for it, then follow it like a talk
 		st["dlg"] = st["dialog"]
+		if "speaker" in st:
+			S["speaker"] = st["speaker"]
 		S["talk_wait"] = True
 		S["deadline"] = now + st.get("timeout", 10000) / 1000.0
 		Emit("wait_dialog", dlg=st["dialog"])
@@ -360,6 +367,7 @@ def _Tick():
 		from GUIDefines import SF_CENTERONACTOR, OP_NAND
 		GemRB.GameControlSetScreenFlags(SF_CENTERONACTOR, OP_NAND)
 		if isinstance(st["click"], str):          # a creature by script name: its actual position (feet circle)
+			S["speaker"] = st["click"]
 			GemRB.ExecuteString('MoveViewObject("%s",0)' % st["click"], 1)
 		else:
 			GemRB.ExecuteString("MoveViewPoint([%d.%d],0)" % tuple(st["click"]), 1)
