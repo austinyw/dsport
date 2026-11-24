@@ -1,0 +1,260 @@
+"""DS1 item records -> GemRB ITM files + inventory icon BAMs (+ dsitems.2da sidecar).
+
+Every RDFF item record (extract/ds1/records/item_records.json) becomes DI<rdff 5 digits>.ITM, keeping
+the Dark Sun stats of its IT1R base type (GPLDATA.GFF, 20-byte rows, see
+.okf/reference/dark-sun-data-formats.md "Items"). Scenery records (doors, chests, curtains, floor safes,
+eye stalks: IT1R placement 0 and weight >= 30 lb) get no ITM.
+
+Icon: the item's world sprite (OJFF bmp_id, frame 0, default palette, index 0 transparent) scaled by
+the largest whole factor (<= 4) that fits 32x32, centred; one BAM per sprite id (DIB<bmp>), used as
+inventory, ground and description icon.
+
+Design and the item-type mapping: .okf/conversion/item-conversion.md.
+"""
+import os, struct, sys
+import numpy as np
+sys.path.insert(0, os.path.dirname(__file__))
+import dsimg
+from ie import formats as F
+
+# IE item types (itemtype.2da rows)
+MISC, AMULET, ARMOR, BELT, BOOT, ARROW, BRACER, HELMET, RING, SHIELD = 0, 1, 2, 3, 4, 5, 6, 7, 10, 12
+BULLET, BOW, DAGGER, MACE, SLING, SMSWORD, BGSWORD, DART, AXE, STAFF = 14, 15, 16, 17, 18, 19, 20, 24, 25, 26
+XBOW, SPEAR, POLEARM, BOLT, CLOAK, WAND, SCROLL, BAG, LEGS = 27, 29, 30, 31, 32, 35, 11, 36, 39
+
+# IT1R placement (+9) -> item type for non-weapons
+PLACEMENT_TYPE = {1: ARMOR, 2: BELT, 3: BRACER, 4: BOOT, 6: HELMET, 7: AMULET, 8: CLOAK, 9: RING, 10: LEGS}
+
+# hand weapons by (lower-case) name fragment, first match wins; DS1 names (IT1R survey, session 7)
+WEAPON_NAMES = [('dagger', DAGGER), ('blade', SMSWORD), ('pick', SMSWORD), ('glove', MACE),
+                ('mace', MACE), ('club', MACE), ('hammer', MACE), ('shillelagh', MACE), ('broken', MACE),
+                ('great axe', AXE), ('axe', AXE), ('staff', STAFF), ('gythka', POLEARM), ('cahulak', POLEARM),
+                ('polearm', POLEARM), ('spear', SPEAR), ('sword', BGSWORD), ('draketooth', BGSWORD),
+                ('dragonsbane', BGSWORD), ('swiftbite', BGSWORD), ('dark flame', BGSWORD),
+                ('hornblade', BGSWORD), ('bloodwrath', BGSWORD)]
+
+# DS damage-type bits (+2) -> IE damage type (0x1C of the extended header)
+DS_BLUNT, DS_SLASH, DS_PIERCE = 0x08, 0x10, 0x20
+IE_DAMAGE = {DS_PIERCE: 1, DS_BLUNT: 2, DS_SLASH: 3, DS_PIERCE | DS_BLUNT: 6, DS_PIERCE | DS_SLASH: 7,
+             DS_SLASH | DS_BLUNT: 8, DS_PIERCE | DS_SLASH | DS_BLUNT: 7}
+DAMAGE_WORD = {1: 'piercing', 2: 'crushing', 3: 'slashing', 6: 'piercing/crushing', 7: 'piercing/slashing',
+               8: 'slashing/crushing'}
+
+PRICELESS = (9999, 65000)                       # DS value for quest/plot items
+DS_CLASSES = ['Air Cleric', 'Earth Cleric', 'Fire Cleric', 'Water Cleric', 'Air Druid', 'Earth Druid',
+              'Fire Druid', 'Water Druid', 'Fighter', 'Gladiator', 'Preserver', 'Psionicist', 'Ranger',
+              'Thief', 'Defiler', 'Templar']    # legal_class bit order is unverified: kept raw in dsitems.2da
+
+
+def itm_name(rdff):
+    return f'DI{rdff:05d}'
+
+
+def bam_name(bmp):
+    return f'DIB{bmp}'
+
+
+class BaseType:
+    """One IT1R row."""
+    def __init__(self, idx, b):
+        self.idx = idx
+        self.equip, self.dmg_bits = b[0], b[2]
+        self.weight10, = struct.unpack_from('<H', b, 4)
+        self.material, self.placement, self.range, self.attacks = b[8], b[9], b[10], b[11]
+        self.sides, self.dice = b[12], b[13]
+        self.mod = struct.unpack_from('<b', b, 14)[0]
+        self.flags = b[15]
+        self.legal_class, = struct.unpack_from('<H', b, 16)
+        self.base_ac = b[18]
+
+    @property
+    def scenery(self):
+        return self.placement == 0 and self.weight10 >= 300
+
+    @property
+    def is_weapon(self):
+        return bool(self.equip & 0x13) and self.dice > 0 and self.sides > 0
+
+
+def read_it1r(gpldata):
+    d = gpldata.get('IT1R', 1)
+    return [BaseType(i, d[i * 20:i * 20 + 20]) for i in range(len(d) // 20)]
+
+
+def item_type(bt, name):
+    n = name.lower()
+    if bt.equip & 0x04:
+        return SHIELD
+    if bt.placement == 11:                                   # ammunition
+        return BULLET if ('stone' in n or 'bullet' in n) else BOLT if ('bolt' in n or 'quarrel' in n) else ARROW
+    if bt.placement == 12:                                   # missile weapon
+        if bt.equip & 0x10:
+            return DART                                      # thrown (chatkcha)
+        return SLING if 'sling' in n else XBOW if 'crossbow' in n else BOW
+    if bt.placement in PLACEMENT_TYPE:
+        return PLACEMENT_TYPE[bt.placement]
+    if bt.is_weapon:
+        for frag, t in WEAPON_NAMES:
+            if frag in n:
+                return t
+        return MACE if bt.dmg_bits & DS_BLUNT else SMSWORD
+    if 'wand' in n:
+        return WAND
+    if 'scroll' in n:
+        return SCROLL
+    if n == 'bag':
+        return BAG
+    return MISC
+
+
+def launcher_of(t):
+    return {ARROW: 1, BOLT: 2, BULLET: 3}.get(t, 0)
+
+
+def icon_frame(chunk):
+    """World sprite frame 0 -> (32x32 uint8 image, 16, 16)."""
+    f = dsimg.decode(chunk, 0)
+    img = np.frombuffer(bytes(f.px), np.uint8).reshape(f.h, f.w)
+    big = max(f.w, f.h)
+    k = max(1, min(4, 32 // big)) if big else 1
+    if big * k > 32:                                         # larger than the slot: nearest downscale
+        ys = (np.arange(min(32, f.h * 32 // big)) * big // 32).clip(0, f.h - 1)
+        xs = (np.arange(min(32, f.w * 32 // big)) * big // 32).clip(0, f.w - 1)
+        img = img[ys][:, xs]
+    else:
+        img = np.kron(img, np.ones((k, k), np.uint8))
+    out = np.zeros((32, 32), np.uint8)
+    h, w = img.shape
+    y0, x0 = (32 - h) // 2, (32 - w) // 2
+    out[y0:y0 + h, x0:x0 + w] = img
+    return out, 0, 0
+
+
+def effect(opcode, p1=0, p2=0, timing=2, target=1, duration=0):
+    """Feature block (0x30 bytes): self-targeted, while equipped by default."""
+    return struct.pack('<HBBIIBBIBB8sIIII', opcode, target, 0, p1 & 0xFFFFFFFF, p2, timing, 0, duration,
+                       100, 0, b'', 0, 0, 0, 0) + b'\0' * 4
+
+
+def ext_header(kind, location, rng, sides, dice, thac0, dmg_bonus, dmg_type, launcher, flags, nfeat=0, ifeat=0,
+               icon=b'', proj=None):
+    """Extended header (0x38 bytes)."""
+    if proj is None:
+        proj = 1 if kind == 1 else 2                         # 1 = no projectile, 2 = arrow
+    h = struct.pack('<BBBB8sBBHBBBBhBBBBhHHHHHIH', kind, 0, location, 0, icon, 1 if kind != 4 else 1, 0,
+                    max(1, rng), launcher, 0, 0, 0, thac0, sides, 0, dice, 0, dmg_bonus, dmg_type, nfeat, ifeat,
+                    0, 0, flags, proj)
+    h += struct.pack('<HHH', 34, 33, 33)                     # melee animation % overhand/backhand/thrust
+    h += struct.pack('<HHH', 1 if launcher == 1 else 0, 1 if launcher == 2 else 0, 1 if launcher == 3 else 0)
+    assert len(h) == 0x38, len(h)
+    return h
+
+
+def write_itm(name_ref, desc_ref, itype, flags, price, icon, weight, enchant, exts, equip_fx, stack=1):
+    """exts: list of (ext_header_bytes_without_feature_fields, [effects]) already packed; equip_fx: [effects]."""
+    hdr_len = 0x72
+    ext_off = hdr_len
+    fx_off = ext_off + 0x38 * len(exts)
+    hdr = bytearray(hdr_len)
+    hdr[0:8] = b'ITM V1  '
+    struct.pack_into('<II8sIHI', hdr, 8, name_ref, name_ref, b'', flags, itype, 0)
+    struct.pack_into('<I', hdr, 0x34, price)
+    struct.pack_into('<H8sH8sIII8sI', hdr, 0x38, stack, F.resref(icon), 0, F.resref(icon), weight,
+                     desc_ref, desc_ref, F.resref(icon), enchant)
+    struct.pack_into('<IHIHH', hdr, 0x64, ext_off, len(exts), fx_off, 0, len(equip_fx))
+    fx = b''.join(equip_fx)
+    body = b''
+    n = len(equip_fx)
+    for h, efx in exts:
+        h = bytearray(h)
+        struct.pack_into('<HH', h, 0x1E, len(efx), n)
+        n += len(efx)
+        body += bytes(h)
+        fx += b''.join(efx)
+    return bytes(hdr) + body + fx
+
+
+def describe(bt, itype, dmg_type, rec, weight_lb, ac):
+    lines = []
+    if bt.is_weapon:
+        bonus = bt.mod + rec['bonus']
+        lines.append(f'Damage: {bt.dice}d{bt.sides}' + (f'{bonus:+d}' if bonus else '')
+                     + (f' ({DAMAGE_WORD[dmg_type]})' if dmg_type in DAMAGE_WORD else ''))
+        if bt.attacks:
+            lines.append(f'Attacks per round: {bt.attacks / 2:g}')
+        if bt.placement in (11, 12) or bt.equip & 0x10:
+            lines.append(f'Range: {bt.range}')
+        if bt.flags & 0x40:
+            lines.append('Two-handed')
+    if ac:
+        lines.append(f'Armor class bonus: {ac}')
+    lines.append(f'Weight: {weight_lb:g} lb')
+    if rec['value'] in PRICELESS:
+        lines.append('Cannot be sold')
+    return '\n'.join(lines)
+
+
+def convert(game, records, out_dir, strref):
+    """Write the ITMs and icon BAMs. Returns {rdff: resref} for the converted records."""
+    types = read_it1r(game.gpldata)
+    o = game.objex
+    done, icons, rows = {}, set(), []
+    for rec in records:
+        bt = types[rec['item_index']] if 0 <= rec['item_index'] < len(types) else None
+        if bt is None or bt.scenery:
+            continue
+        rdff, name = rec['rdff'], rec['name'] or rec['base_name'] or f'Item {rec["rdff"]}'
+        bmp, = struct.unpack_from('<H', o.get('OJFF', rdff), 12)
+        icon = bam_name(bmp)
+        if bmp not in icons:
+            frame = icon_frame(o.get('BMP ', bmp))
+            open(os.path.join(out_dir, icon + '.BAM'), 'wb').write(F.write_bam([frame, frame], [[0, 1]],
+                                                                                 game.default_pal))
+            icons.add(bmp)
+        itype = item_type(bt, name)
+        weight10 = bt.weight10
+        weight_lb = round(weight10 / 10, 1)
+        priceless = rec['value'] in PRICELESS
+        flags = 0x4 | 0x8                                    # droppable, displayable
+        if priceless:
+            flags |= 0x1                                     # critical item
+        if bt.flags & 0x40:
+            flags |= 0x2                                     # two-handed
+        if rec['special'] == 6 or rec['bonus'] > 0:
+            flags |= 0x40                                    # magical
+        dmg_type = IE_DAMAGE.get(bt.dmg_bits & (DS_BLUNT | DS_SLASH | DS_PIERCE), 0)
+        exts = []
+        if bt.is_weapon:
+            bonus = bt.mod + rec['bonus']
+            launcher = launcher_of(itype)
+            if bt.placement == 11:                           # ammo: fired from a launcher
+                kind, rng, eflags = 2, bt.range, 0
+            elif bt.placement == 12 and bt.equip & 0x08:     # launcher (uses ammo)
+                kind, rng, eflags = 4, bt.range, 0
+            elif bt.placement == 12:                         # thrown or self-contained missile weapon
+                kind, rng, eflags = 2, bt.range, (1 if bt.equip & 0x10 else 0)
+            else:
+                kind, rng, eflags = 1, 1, 1                  # melee; add strength bonus
+            ex = ext_header(kind, 1, rng, bt.sides, bt.dice, bonus, bonus, dmg_type,
+                            launcher if kind == 2 else 0, eflags, icon=F.resref(icon))
+            exts.append((ex, []))
+            if bt.equip & 0x11 == 0x11 and bt.placement == 5:   # melee weapon that can also be thrown
+                exts.append((ext_header(2, 1, max(bt.range, 6), bt.sides, bt.dice, bonus, bonus, dmg_type,
+                                        0, 1, icon=F.resref(icon)), []))
+        ac = (bt.base_ac + rec['bonus']) if (bt.flags & 0x80 or bt.equip & 0x04) else 0
+        equip = [effect(0, ac, 0)] if ac else []
+        text = describe(bt, itype, dmg_type, rec, weight_lb, ac)
+        stack = max(1, rec['quantity']) if itype in (ARROW, BOLT, BULLET, DART) else 1
+        stack = max(stack, 40) if itype in (ARROW, BOLT, BULLET) else stack
+        itm = write_itm(strref(name), strref(text), itype, flags, 0 if priceless else rec['value'], icon,
+                        int(round(weight10 / 10)), max(0, rec['bonus']), exts, equip, stack=stack)
+        res = itm_name(rdff)
+        open(os.path.join(out_dir, res + '.ITM'), 'wb').write(itm)
+        done[rdff] = res
+        rows.append((res, rec['item_index'], bt.legal_class, rec['special'], rec['value'], name))
+    # sidecar for later class rules (DS legal-class mask, special class, original value)
+    lines = ['2DA V1.0', '0', ' ' * 10 + 'IT1R       LEGALCLS   SPECIAL    VALUE      NAME']
+    for res, idx, legal, special, value, name in rows:
+        lines.append(f'{res:<10}{idx:<11}{legal:<11}{special:<11}{value:<11}{name.replace(" ", "_") or "*"}')
+    open(os.path.join(out_dir, 'dsitems.2da'), 'w').write('\n'.join(lines) + '\n')
+    return done, len(icons)

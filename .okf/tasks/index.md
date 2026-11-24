@@ -5,7 +5,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Ready (no open dependencies)
 
 * [Doors as IE doors](doors-as-ie-doors.md) - Doors are baked into the background, so the arena gates block exits; make them IE doors and translate SET_DOOR/UNBLOCK_CELL. (P1, L)
-* [Convert DS items to ITM with icons](item-itm-conversion.md) - Every DS1 item record becomes an ITM with its Dark Sun stats and a 2x-upscaled sprite icon; add a LEGS slot. (P1, L)
+* [Translate GIVE/TAKE/SEARCH/DROP](item-script-actions.md) - Map the GPL item operations to IE actions and triggers in dialogs and scripts. (P1, M)
+* [Creature inventories from RDFF](creature-inventories.md) - Put the items DS1 creatures carry (RDFF entries 2/4) into their CREs so they can be looted and given. (P2, M)
 * [DS1 party creation](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party: create four characters (IWD-style) with DS races and classes. (P2, L)
 * [Esc pauses and opens a menu](esc-pause-menu.md) - Esc should pause the game and open a menu instead of doing nothing (the crash is fixed). (P2, S)
 * [Exits behind deeper logic](exits-behind-logic.md) - 12 regions have exits whose handlers do more than TELEPORT; find and connect them. (P2, M)
@@ -15,9 +16,11 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Conditions on object fields](object-field-conditions.md) - Translate conditions on DS object fields ('special', N).M (hp, status, allegiance, ...). (P2, M)
 * [The "other" object register](other-object-register.md) - Model gname[8]/[12] and special 40 ("other") so HUNT, SET_ALLEGIANCE and GETXY on it translate. (P2, M)
 * [Oversized and recursive dialogs](oversized-dialogs.md) - Six dialogs exceed the budgets and six hit recursion (Announcer G0040001, G0720001, G0290001, G2010001, G1680001, G1900001). (P2, L)
+* [PICKUP triggers](pickup-triggers.md) - Map DS PICKUP handlers (8 registrations, 7 TODO) once items exist on the ground. (P2, M)
 * [Areas, actors and exits as plaintext sources](plaintext-areas.md) - Plaintext-pipeline step 2: emit area yaml + png (and actor names in .tra) in Stage A; compile the binaries in Stage B. (P2, L)
 * [Assignments from RAND, SEARCH, NAMETONUM](rand-assignments.md) - Express "assignment not expressible" cases: variables set from RAND, SEARCH or NAMETONUM. (P2, M)
 * [Remaining REQUEST codes](request-codes.md) - Map the other GPL REQUEST codes (rest, activate, set state, coordinate place, set quantity, ...). (P2, M)
+* [Merchants as STO stores](shops-to-sto.md) - Turn DS merchant item menus into IE stores with a BG2-style shop UI. (P2, L)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P2, S)
 * [Side effects of travel-region handlers](travel-region-side-effects.md) - Move handlers that exits.py made into travel regions are skipped, so their text/flags/conditions are lost. (P2, M)
 * [Build size](build-size.md) - The build is 1.2 GB of uncompressed TIS. (P3, M)
@@ -42,12 +45,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Blocked (waiting on another task)
 
-* [Translate GIVE/TAKE/SEARCH/DROP](item-script-actions.md) - Map the GPL item operations to IE actions and triggers in dialogs and scripts. (P1, M) - waits for [Convert DS items to ITM with icons](item-itm-conversion.md)
 * [USEWITH handlers as item-gated dialogue replies](usewith-dialogue-replies.md) - Turn USEWITH (use item X on object) handlers into BG2-style replies shown only while the party carries X. (P1, M) - waits for [Translate GIVE/TAKE/SEARCH/DROP](item-script-actions.md)
-* [Creature inventories from RDFF](creature-inventories.md) - Put the items DS1 creatures carry (RDFF entries 2/4) into their CREs so they can be looted and given. (P2, M) - waits for [Convert DS items to ITM with icons](item-itm-conversion.md)
 * [Stage A/B split and install.py](installer-stage-split.md) - Plaintext-pipeline step 3: build_game.py becomes Stage B; install.py wraps extract + compile + deploy. (P2, M) - waits for [Areas, actors and exits as plaintext sources](plaintext-areas.md)
-* [PICKUP triggers](pickup-triggers.md) - Map DS PICKUP handlers (8 registrations, 7 TODO) once items exist on the ground. (P2, M) - waits for [Convert DS items to ITM with icons](item-itm-conversion.md)
-* [Merchants as STO stores](shops-to-sto.md) - Turn DS merchant item menus into IE stores with a BG2-style shop UI. (P2, L) - waits for [Convert DS items to ITM with icons](item-itm-conversion.md)
 * [Talkers with USE/LOOK handlers](creature-talk-and-use.md) - Creatures that have a talk handler and USE/LOOK handlers (7 TODO) need both reachable from one click. (P3, M) - waits for [USEWITH handlers as item-gated dialogue replies](usewith-dialogue-replies.md)
 * [Harness: custom parties](harness-custom-party.md) - Scenarios should create specific parties (classes, items) for tests. (P3, M) - waits for [DS1 party creation](ds1-party-chargen.md)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M) - waits for [Stage A/B split and install.py](installer-stage-split.md)
@@ -61,3 +60,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Phase 4: Dark Sun rules and UI](phase-4-rules-ui.md) - Epic: DS rules under BG2-style interpretation, the mixed original/BG2 UI, sidebars, action bar, hotkeys. (P3, L)
 * [Phase 5: Dark Sun 2](phase-5-ds2.md) - Epic: port DS2, including importing characters from a finished DS1 game. (P3, L)
 * [Phase 6: new art](phase-6-art.md) - Epic: replace placeholder upscaled art. (P3, L)
+
+## Done
+
+* [Convert DS items to ITM with icons](item-itm-conversion.md) - Every DS1 item record becomes an ITM with its Dark Sun stats and a 2x-upscaled sprite icon; add a LEGS slot. (P1, L)

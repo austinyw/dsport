@@ -3,11 +3,11 @@ type: task
 title: 'Convert DS items to ITM with icons'
 description: 'Every DS1 item record becomes an ITM with its Dark Sun stats and a 2x-upscaled sprite icon; add a LEGS slot.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: L
 depends_on: []
-touches: [tools/items.py (new), tools/build_game.py, tools/ie/formats.py, gemrb/override/itemtype.2da, gemrb/override/slottype.2da, gemrb/GUIScripts/darksun/GUIINV.py]
+touches: [tools/items.py (new), tools/build_game.py, gemrb/override/effects.ids, gemrb/GUIScripts/darksun/Game.py, gemrb/GUIScripts/darksun/DSHarness.py, tests/scenarios/items_inventory.json, gemrb/override/itemtype.2da, gemrb/override/slottype.2da, gemrb/GUIScripts/darksun/GUIINV.py]
 tags: [items, itm, bam, conversion]
 generated:
   by: claude-code/claude-opus-5-5
@@ -24,6 +24,8 @@ sources:
 # Convert DS items to ITM with icons
 
 ## Goal
+Result (session 7): done. 277 ITMs + 208 icon BAMs (478 scenery records skipped), LEGS slot = slottype row 14, `items_inventory` scenario passes; details in [Item conversion](/conversion/item-conversion.md).
+
 Write `DI<rdff 5 digits>.ITM` for every item record (`extract/ds1/records/item_records.json`, 755 records incl. scenery) and an inventory icon BAM, keeping DS stats (user decision: [Item conversion](/conversion/item-conversion.md)).
 
 ## Context

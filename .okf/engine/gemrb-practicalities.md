@@ -32,6 +32,8 @@ Links and verified source facts: [GemRB reference](/reference/gemrb-reference.md
 - stdout only flushes on a clean `GemRB.Quit()`.
 - Demo `.ids` files lack most actions/symbols: use our generated ids ([GemRB id tables](/engine/gemrb-id-tables.md)). The demo object.ids had only Myself/Player1.
 - GemRB merges `unhardcoded/shared/gemact.ids` (ids 392-399, e.g. 395 StartDialogOverride, 396 SetToken2DA) into action.ids: our extra actions use 400+ (a shared number makes one action run as the other).
+- The demo `effects.ids` maps only opcodes 0xc and 0x96: any other item/spell effect is silently dropped. The port ships GemRB's `unhardcoded/bg2/effects.ids` in `gemrb/override` (GemRB does not load `unhardcoded/bg2` for our game type).
+- A V1.0 CRE has a fixed 38 item slots (`CREImporter`): new inventory slots must reuse a slottype row, not append one. Slot-type bit 15 is `SLOT_INVENTORY`; new slot kinds start at bit 16 ([Item conversion](/conversion/item-conversion.md)).
 - TLK strrefs aren't bounds-checked. The demo UI requests strref 9371: past the end, GemRB reads string text as an entry header ("Invalid seek position"). The build pads the TLK to 9400 entries.
 - The core calls `GUIWORLD.OpenContinueMessageWindow`/`OpenEndMessageWindow` by name, so they can be wrapped from our scripts ([Dialog continue window](/engine/dialog-continue-window.md)).
 

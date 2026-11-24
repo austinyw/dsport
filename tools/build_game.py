@@ -11,10 +11,10 @@ Requires extract/ds1/records/*.json (tools/dump_records.py) for names and monste
 NOTE: to be split into extract (GFF -> plaintext sources) and compile (sources -> game):
 .okf/pipeline/plaintext-sources-pipeline.md, tasks .okf/tasks/plaintext-areas.md and installer-stage-split.md.
 """
-import os, shutil, struct, sys
+import json, os, shutil, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region
-import actors, exits
+import actors, exits, items
 from translate import driver, bafbuild
 from translate.core import cre_name
 from plain import dsrc, baf
@@ -143,6 +143,10 @@ def main(regions=None):
           f'script dialogs: {dict(getattr(ctx, "script_dialog_stats", {}))}')
     for r, a in areas.items():
         open(os.path.join(OVR, a.name + '.ARE'), 'wb').write(a.build())
+    # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)
+    recs = json.load(open(os.path.join(DSPORT, 'extract', 'ds1', 'records', 'item_records.json')))
+    itms, nicons = items.convert(g, recs, OVR, strref)
+    print(f'  {len(itms)} items ({len(recs) - len(itms)} scenery records skipped), {nicons} icons')
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string
     # text as an entry header ("Invalid seek position" errors). Pad with empty entries past it.
     tlk += [''] * max(0, 9400 - len(tlk))

@@ -1,0 +1,55 @@
+{
+  "name": "items_inventory",
+  "about": "Converted DS items (tools/items.py): CreateItem gives a long sword, chain chest armour, arrows and a chatkcha; chain leg armour goes into the new LEGS slot (slottype row 14, control 120 created by darksun GUIINV.py). The inventory screenshot must show the icons.",
+  "start": {
+    "area": "D1RG03",
+    "pos": [
+      3012,
+      4150
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    },
+    "items": [
+      "DI01013",
+      "DI01036",
+      "DI01070",
+      "DI01010"
+    ]
+  },
+  "timeout": 40,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "HasItem(\"DI01013\",Player1)",
+      "label": "long sword created"
+    },
+    {
+      "expect": "HasItem(\"DI01036\",Player1)",
+      "label": "chain chest armour created"
+    },
+    {
+      "py": "n = GemRB.GetSlotType(-1)['Count']\nslots = [s for s in range(n) if GemRB.GetSlotType(s)['ID'] == 120]\nassert slots, 'no slot with control 120'\nGemRB.CreateItem(1, 'DI01038', slots[0])"
+    },
+    {
+      "expect": "HasItemEquiped(\"DI01038\",Player1)",
+      "label": "chain leg armour equipped in the LEGS slot"
+    },
+    {
+      "expect": "CheckStatLT(Player1,10,ARMORCLASS)",
+      "label": "leg armour's equip effect lowers AC below 10"
+    },
+    {
+      "py": "import GUIINV\nGUIINV.OpenInventoryWindow()",
+      "time": 1500
+    },
+    {
+      "shot": "inventory"
+    },
+    {
+      "py": "import GUICommonWindows\nGUICommonWindows.CloseTopWindow()"
+    }
+  ]
+}

@@ -55,6 +55,10 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
     {"until": "<trigger>", "timeout": 10000},
     {"expect": "<trigger>", "label": "what it means"},
     {"shot": "name"},              // screenshot to shots/name.png
+    {"py": "import GUIINV\nGUIINV.OpenInventoryWindow()", "time": 800},
+                                   // Python run in-game (GemRB in scope): open windows, equip into a slot
+                                   // (GemRB.CreateItem(1, res, slot)); an exception fails the step with its
+                                   // message, which also makes it a quick probe of in-game state
     {"wait": 1000}
   ]
 }
@@ -64,6 +68,6 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
 ## Report
 For each dialog page it shows the NPC line and the options the engine offered, computed with GemRB's own rule (transitions from last to first; a true reply-less one is continue/end and hides those above it). Triggers are evaluated in-game with `GemRB.EvaluateString`, so they reflect real state. `vars:` after a choice are the global changes its actions made. Dialog actions run when the next choice is made, so they are matched through the `DT<dialog>` trace variable. Log errors are deduplicated; known noise is filtered (`NOISE` in `tools/harness.py`).
 
-Existing scenarios (all pass as of 2026-11-24): `prisoner_free`, `area_init`, `baf_roundtrip`, `move_trigger`, `arena_opening`, `click_look`, `hostile_turn`, `click_use_creature`.
+Existing scenarios (all pass as of 2026-11-24): `prisoner_free`, `area_init`, `baf_roundtrip`, `move_trigger`, `arena_opening`, `click_look`, `hostile_turn`, `click_use_creature`, `items_inventory`.
 
 Not yet: custom party creation, journal/quest state, combat outcomes, starting from a save ([open tasks](/tasks/index.md)).
