@@ -22,13 +22,16 @@ It needs a traced build (the default) to attribute variable changes to dialog ch
     "pos": [2100, 1060],           // party JumpToPoint
     "globals": {"GF026": 0},       // SetGlobal(..., "GLOBAL", n) before the first step
     "items": ["ITEMRES"],          // CreateItem on Player1
-    "actions": ["IE action"]       // anything else, run as Player1
+    "actions": ["IE action"],      // anything else, run as Player1
+    "pre_globals": {"DS_AREA": 1042}  // set before any game script runs (1042: skip the start area's
+                                      // init and with it the arena opening)
   },
   "baf": {"DSTEST": "tests/baf/dstest.baf"},   // compiled to build/ds1/override/DSTEST.BCS first
   "watch": ["EXTRA_GLOBAL"],       // globals to diff; dialog globals are added automatically
   "auto_continue": true,           // a "say" passes reply-less pages first (default true)
   "steps": [
     {"talk": "DS318"},             // actor script name; dialog resolved from the ARE/CRE ("dlg" to override)
+    {"dialog": "S002E051"},        // wait for a dialog a script starts, then follow it like a talk
     {"say": "water"},              // reply by case-insensitive substring, or a transition index
     {"continue": true},            // press continue / end
     {"move": [x, y], "time": 3000},

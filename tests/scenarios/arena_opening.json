@@ -1,0 +1,65 @@
+{
+  "name": "arena_opening",
+  "about": "Object triggers: MAS 42 registers NOORDERS(1, GPL 2, gate 2059). The gate is no actor, so its idle handler (the arena stage machine) runs in the area script as resumable units (PN2059_1). Stage 0 starts the announcer's opening as a script-started dialog (S00200B6): 'This day the mage Celgor...' then 'Gladiators: Step forward', which sets gflag[16] and gnum[3] = 1. KNOWN GAP: stage 1 (GPL 2@0x2bd) checks each party member's cell (GETPARTY loop + GETXY); untranslated, so the stage advances at once (PLAN 4).",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      2100,
+      1060
+    ]
+  },
+  "watch": [
+    "TN2059",
+    "PN2059_1",
+    "GF009",
+    "GF016",
+    "GN003"
+  ],
+  "timeout": 60,
+  "steps": [
+    {
+      "until": "Global(\"GF009\",\"GLOBAL\",1)",
+      "timeout": 10000
+    },
+    {
+      "expect": "Global(\"TN2059\",\"GLOBAL\",1)",
+      "label": "MAS 42 registered the gate's no-orders handler"
+    },
+    {
+      "expect": "Global(\"GF009\",\"GLOBAL\",1)",
+      "label": "stage 0 ran (gflag[9] set before the speech)"
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "dialog": "S002E051"
+    },
+    {
+      "shot": "opening"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 800
+    },
+    {
+      "shot": "step_forward"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "expect": "Global(\"GF016\",\"GLOBAL\",1)",
+      "label": "'Step forward' set gflag[16]"
+    },
+    {
+      "expect": "Global(\"GN003\",\"GLOBAL\",1)",
+      "label": "arena stage advanced to 1"
+    }
+  ]
+}

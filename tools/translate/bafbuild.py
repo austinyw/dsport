@@ -27,7 +27,7 @@ Move triggers (session 4)
 - In a handler, gname[5..7] (active member / trigger object) -> LastTrigger. Text pages ->
   DisplayStringNoName(Myself,@id). A MENU needs a dialog: TODO, the path ends there.
 """
-import os, sys
+import collections, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gpl, gplir, exits
 from translate import core as C
@@ -37,10 +37,26 @@ NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SU
         'WAIT', 'CONTINUE', 'STRING_END'}
 MAX_STEPS = 4000
 MAX_PATHS = 32
-MAX_DEPTH = 8           # nested splits on one path (a loop of IFs would recurse forever)
+MAX_DEPTH = 5           # nested splits in one block (more: cut, continue next tick)
+MAX_UNITS = 400         # resume points per script
+MAX_CALLS = 12          # GPL call depth (recursive GPL functions)
+INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
+          'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
 AREA_VAR = 'DS_AREA'
-HANDLER_GNAME = {5: 'LastTrigger', 6: 'LastTrigger', 7: 'LastTrigger'}
 TRAP_INVISIBLE, TRAP_RESET = 1, 2
+DIALOG_START = 'ActionOverride(Player1,StartDialogOverride("{}",Player1))'
+
+
+def gname_maps(host, owner):
+    """Engine object registers for a handler hosted by `host` -> (in its script, in a dialog it starts).
+    gname[5] = active party member, gname[6]/[7] = the object the trigger belongs to. A script-started
+    dialog is Player1 talking to itself, so Myself there is Player1."""
+    if host == 'region':                      # proximity region (move trigger): the one who stepped on it
+        return {5: 'LastTrigger', 6: 'LastTrigger', 7: 'LastTrigger'}, {5: 'Player1', 6: 'Player1', 7: 'Player1'}
+    if host == 'actor':
+        me = C.obj_script_name(owner)
+        return {5: 'Player1', 6: 'Myself', 7: 'Myself'}, {5: 'Player1', 6: f'"{me}"', 7: f'"{me}"'}
+    return {5: 'Player1'}, {5: 'Player1'}     # area-hosted (object not an actor): no object for it
 
 
 def area_value(rid):
@@ -48,9 +64,12 @@ def area_value(rid):
 
 
 class InitBuilder:
-    def __init__(self, ctx, rid, area, placed, handler=False):
+    def __init__(self, ctx, rid, area, placed, handler=False, host='region', owner=None, pc='PC'):
         self.ctx, self.rid, self.area, self.placed = ctx, rid, area, placed
         self.handler = handler   # translating a trigger handler (not the region init)
+        self.host, self.owner = host, owner
+        self.pc = pc             # GLOBAL resume variable of this script unit (0 = idle)
+        self.gname, self.dlg_gname = gname_maps(host, owner)
         self.chunks = {}
         self.paths = []          # (formula, [action or '// TODO ...'])
         self.moves = []          # init only: (box (x,y,w,h), offset, chunk, gate, path formula)
@@ -82,6 +101,8 @@ class InitBuilder:
     def cond(self, e, env, key, ins, actions):
         try:
             return C.simplify(C.formula(e, env, self.cid(key)))
+        except C.NeedsCut:
+            return None                               # caller cuts: re-evaluate next tick
         except C.Untranslatable as ex:
             self.note(key, ins, f'condition: {ex}; body skipped', actions)
             return ('const', False)
@@ -94,28 +115,34 @@ class InitBuilder:
                 env[C.var_key(l, cid)] = r[1]
 
     def build(self, mas):
-        self.run(('MAS ', mas), 0, (), {}, ('const', True), [])
-        return self.paths
+        """-> [(unit id, paths)]; unit 0 is the init proper."""
+        return self.build_units(('MAS ', mas), 0)
 
     def build_handler(self, chunk, off):
-        saved = dict(C.GNAME_OBJECT)
-        C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(HANDLER_GNAME)
+        saved, saved_owner = dict(C.GNAME_OBJECT), self.ctx.owner
+        C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(self.gname)
+        self.ctx.owner = self.owner
         try:
-            self.run(('GPL ', chunk), off, (), {}, ('const', True), [])
+            return self.build_units(('GPL ', chunk), off)
         finally:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
-        return self.paths
+            self.ctx.owner = saved_owner
+
+    def start_dialog(self, key, addr, stack, env, actions):
+        """Text or a menu in a handler: the rest of this path is a dialog (Player1 with itself) that starts
+        here, inside the current GPL calls. False if it can't (MAS frames: init text stays DisplayString)."""
+        if not self.handler or key[0] != 'GPL ' or any(k[0] != 'GPL ' for k, _ in stack):
+            return False
+        self.flush(env, actions)
+        name = self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname)
+        actions.append(DIALOG_START.format(name))
+        return True
 
     def text_of(self, e, env, cid):
-        v = C.static(e, env, cid)
-        if isinstance(v, str):
-            return '<CHARNAME>' if v == '<name>' else v
-        if e[0] == 'var' and e[1] in ('gstr', 'lstr'):
-            return '<' + C.token_name(e[1], e[2], cid) + '>'
-        return '...'
+        return C.print_text(e, env, cid)
 
     def flush(self, env, actions):
-        t = env.pop('text', '').strip()
+        t = C.join_text([env.pop('text', '')])
         if t:
             actions.append(f'DisplayStringNoName(Myself,{self.ctx.string_ref(t)})')
 
@@ -132,14 +159,47 @@ class InitBuilder:
             self.note(key, ins, 'move trigger registered under a condition; registered always', actions)
         self.moves.append((box, off, ch, gate))
 
+    # ---------------------------------------------------------------- resumable units
+    # A script runs one block per tick. A unit is everything reachable from an entry point within one block
+    # (path splitting with a static environment). Where that stops being exact or affordable, the path is
+    # cut: it sets the PC variable to a resume point, and the next tick continues there from the real
+    # (now written) globals. Unit 0 starts from the trigger (PC = 0); unit n runs while PC = n.
+    def build_units(self, key, addr):
+        self.units, self.resume_ids, self.pending = [], {}, [(0, key, addr, ())]
+        while self.pending:
+            uid, k, a, st = self.pending.pop(0)
+            self.unit, self.paths = uid, []
+            self.run(k, a, st, {}, ('const', True), [])
+            self.units.append((uid, self.paths))
+            if len(self.units) > MAX_UNITS:
+                self.note(k, None, f'more than {MAX_UNITS} resume points; rest not translated')
+                break
+        return self.units
+
+    def cut(self, key, addr, stack, env, path, actions, why):
+        """End this path here; the next tick resumes at (key, addr, stack)."""
+        self.flush(env, actions)
+        rk = (key, addr, stack)
+        if rk not in self.resume_ids:
+            self.resume_ids[rk] = len(self.resume_ids) + 1
+            self.pending.append((self.resume_ids[rk], key, addr, stack))
+        actions.append(f'SetGlobal("{self.pc}","GLOBAL",{self.resume_ids[rk]})  // resume: {why}')
+        self.finish(path, actions, reset=False)
+
+    def finish(self, path, actions, reset=True):
+        if reset and self.unit:
+            actions.append(f'SetGlobal("{self.pc}","GLOBAL",0)')
+        f = C.simplify(path)
+        if f != ('const', False):
+            self.paths.append((f, C.order_actions(actions)))
+
     def run(self, key, addr, stack, env, path, actions, depth=0):
         env = dict(env); actions = list(actions)
         steps = 0
         while True:
             steps += 1
             if steps > MAX_STEPS:
-                self.note(key, None, f'step limit at {addr:#x}', actions)
-                break
+                return self.cut(key, addr, stack, env, path, actions, 'step limit')
             ch = self.chunk(key); k = ch.index(addr)
             if k is None:
                 self.note(key, None, f'jump into the middle of an instruction at {addr:#x}', actions)
@@ -148,30 +208,35 @@ class InitBuilder:
             if n in NOOP:
                 addr = nxt; continue
             if n == 'ACCUM':
-                env['accum'] = ins.args[0]; env.pop('accumv', None); addr = nxt; continue
+                env['accum'] = ins.args[0]; env['accum_at'] = addr; env.pop('accumv', None); addr = nxt; continue
             if n in ('IF', 'WHILE'):
                 tgt = self.false_target(key, gplir.addr_of(ins.args[0]))
                 e = env.get('accum', ('num', 0))
                 f = self.cond(e, env, key, ins, actions)
+                if f is None:                             # reads a value written earlier in this block
+                    return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'fresh values')
                 if f[0] == 'const':
                     addr = nxt if f[1] else tgt; continue
-                if n == 'WHILE':
-                    self.note(key, ins, f'loop on a runtime condition ({C.gpl_text(e)}); not run', actions)
-                    addr = tgt; continue
                 if len(self.paths) + 1 >= MAX_PATHS or depth >= MAX_DEPTH:
-                    self.note(key, ins, 'too many paths; condition assumed true', actions)
-                    addr = nxt; continue
+                    return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'branch budget')
                 t_env = dict(env); self.refine(e, t_env, cid, True)
-                self.run(key, nxt, stack, t_env, C.simplify(("and", [path, f])), actions, depth + 1)
+                self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
                 path = C.simplify(('and', [path, C.negate(f)])); addr = tgt; continue
             if n in ('ELSE', 'WEND', 'JUMP'):
-                addr = gplir.addr_of(ins.args[0]); continue
+                tgt = gplir.addr_of(ins.args[0])
+                if tgt <= addr:                           # a loop: one iteration per tick
+                    return self.cut(key, tgt, stack, env, path, actions, 'loop')
+                addr = tgt; continue
             if n == 'CALL_LOCAL':
+                if len(stack) >= MAX_CALLS:
+                    self.note(key, ins, 'call depth limit', actions); addr = nxt; continue
                 stack = stack + ((key, nxt),); addr = gplir.addr_of(ins.args[0]); continue
             if n == 'CALL_GLOBAL':
                 t = C.static(ins.args[1], env, cid)
                 if not isinstance(t, int):
                     self.note(key, ins, 'computed global call', actions); addr = nxt; continue
+                if len(stack) >= MAX_CALLS:
+                    self.note(key, ins, 'call depth limit', actions); addr = nxt; continue
                 stack = stack + ((key, nxt),); key = ('GPL ', t); addr = gplir.addr_of(ins.args[0]); continue
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 if not stack:
@@ -180,7 +245,7 @@ class InitBuilder:
             if n == 'EXIT_GPL':
                 break
             if n == 'COMPARE':
-                env[('cmp', len(stack))] = (ins.args[0], False); addr = nxt; continue
+                env[('cmp', len(stack))] = (ins.args[0], False); env['cmp_at'] = addr; addr = nxt; continue
             if n == 'IFCOMPARE':
                 ck = ('cmp', len(stack))
                 cexpr, matched = env.get(ck, (('num', 0), False))
@@ -189,6 +254,8 @@ class InitBuilder:
                     addr = nxt_case; continue
                 test = ('bin', (cexpr, '==', ins.args[0]))
                 f = self.cond(test, env, key, ins, actions)
+                if f is None:
+                    return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'fresh values')
                 if f[0] == 'const':
                     if f[1]:
                         env[ck] = (cexpr, True); addr = nxt
@@ -196,10 +263,10 @@ class InitBuilder:
                         addr = nxt_case
                     continue
                 if len(self.paths) + 1 >= MAX_PATHS or depth >= MAX_DEPTH:
-                    self.note(key, ins, 'too many paths; case assumed not to match', actions)
-                    addr = nxt_case; continue
+                    # the cases tested so far had no effects, so the switch can be re-run from COMPARE
+                    return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'branch budget')
                 t_env = dict(env); t_env[ck] = (cexpr, True); self.refine(test, t_env, cid, True)
-                self.run(key, nxt, stack, t_env, C.simplify(("and", [path, f])), actions, depth + 1)
+                self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
                 path = C.simplify(('and', [path, C.negate(f)])); addr = nxt_case; continue
             if n == 'ORELSE':
                 addr = gplir.addr_of(ins.args[0]) if env.get(('cmp', len(stack)), (None, False))[1] else nxt
@@ -212,38 +279,49 @@ class InitBuilder:
                 v = C.static(ins.args[1], env, cid)
                 if v in ('END', 'CLOSE'):                 # text-window control markers (gstr 2/3)
                     self.flush(env, actions)
+                elif self.start_dialog(key, addr, stack, env, actions):
+                    break
                 else:
                     env['text'] = env.get('text', '') + self.text_of(ins.args[1], env, cid)
                 addr = nxt; continue
             if n == 'PRINT_NEWLINE':
                 env['text'] = env.get('text', '') + '\n'; addr = nxt; continue
             if n == 'MENU':
+                if self.start_dialog(key, addr, stack, env, actions):
+                    break
                 self.flush(env, actions)
                 self.note(key, ins, 'menu in a script (needs a dialog); path ends here', actions)
                 break
-            if n in ('CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER') and not self.handler:
-                self.record_move(key, ins, env, path, actions); addr = nxt; continue
+            if n in ('CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER'):
+                if self.handler:
+                    self.note(key, ins, 'move trigger registered by a handler', actions)
+                else:
+                    self.record_move(key, ins, env, path, actions)
+                addr = nxt; continue
             if n == 'CREATE_TALKTO_TRIGGER':
                 who = ins.args[2]
                 if who[0] == 'name' and who[1] in self.placed:
                     addr = nxt; continue              # the ARE actor's dialog field already has it
-                self.note(key, ins, 'talk trigger for an object not placed in this region '
-                          '(created by TRANSFORM/CLONE?)', actions)
-                addr = nxt; continue
-            if n.startswith('CREATE_') and n.endswith('_TRIGGER'):
-                self.note(key, ins, 'trigger registration not translated yet', actions)
-                addr = nxt; continue
-            acts, why = A.map_action(ins, env, cid, self.ctx)
+                if not self.handler:
+                    self.note(key, ins, 'talk trigger for an object not placed in this region '
+                              '(created by TRANSFORM/CLONE?)', actions)
+                    addr = nxt; continue
+            stale = None
+            if n in INCDEC and ins.args and ins.args[0][0] == 'var':
+                vk = C.var_key(ins.args[0], cid)
+                if not isinstance(env.get(vk, C.GLOBAL_CONST.get(vk)), int):
+                    stale = vk                            # IncrementGlobal on a runtime value: not readable until next tick
+            acts, why = A.map_action(ins, env, cid, self.ctx)      # object triggers -> T<k><oid> (actions.ENTITY)
             if acts:
                 self.flush(env, actions)                  # text shown before what follows it
             actions.extend(acts)
+            if stale and acts:
+                env[stale] = C.STALE
             if why:
                 self.note(key, ins, why, actions)
             addr = nxt
         self.flush(env, actions)
-        f = C.simplify(path)
-        if f != ('const', False):
-            self.paths.append((f, C.order_actions(actions)))
+        self.finish(path, actions)
 
     def do_set(self, ins, env, actions, key):
         tgt, val = ins.args
@@ -254,7 +332,7 @@ class InitBuilder:
             vk = C.var_key(tgt, cid)
             if name and isinstance(v, int):
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[vk] = v; return
-            env.pop(vk, None)
+            env[vk] = C.OPAQUE                        # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[vk] = v; return
         self.note(key, ins, 'assignment not expressible', actions)
@@ -293,8 +371,10 @@ def merge_paths(paths):
     return out
 
 
-def blocks_baf(paths, guard, tail=(), header=''):
-    """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `tail` actions last."""
+def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False):
+    """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `tail` actions last.
+    dlg_guard: a block that starts a dialog also waits for Player1 to be idle (scripts that run every
+    tick would otherwise queue the dialog again before it opens; an open dialog freezes scripts)."""
     out = [f'// {line}' for line in header.splitlines()]
     for f, acts in merge_paths(paths):
         try:
@@ -302,7 +382,10 @@ def blocks_baf(paths, guard, tail=(), header=''):
         except C.Untranslatable as e:
             out.append(f'// TODO path condition not expressible: {e}; block left out')
             continue
-        out += ['', 'IF'] + ['  ' + g for g in guard]
+        g = list(guard)
+        if dlg_guard and any('StartDialogOverride' in a for a in acts):
+            g.append('ObjectActionListEmpty(Player1)')
+        out += ['', 'IF'] + ['  ' + x for x in g]
         out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
         out += ['THEN', '  RESPONSE #100']
         out += ['    ' + a for a in list(acts) + list(tail)]
@@ -327,31 +410,70 @@ def box_poly(area, scale, box):
     return [(ax, ay), (bx1, ay), (bx1, by1), (ax, by1)]
 
 
+def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False):
+    """Units -> BAF: unit 0 under `start_guard` while PC = 0 (its paths also get `start_tail`), unit n
+    while PC = n (+ `resume_guard`)."""
+    out = [blocks_baf(paths, list(start_guard) + [f'Global("{pc}","GLOBAL",0)'], start_tail, header, dlg_guard)
+           if uid == 0 else
+           blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + list(resume_guard), (),
+                      f'resume point {uid} of {pc}', dlg_guard)
+           for uid, paths in units]
+    return '\n'.join(out)
+
+
+def _write(bdir, name, text):
+    with open(os.path.join(bdir, name + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+
+
+# object-trigger dispatch: (letter, kind) -> (guard lines for an actor host, for an area host or None)
+def dispatch_guard(letter, kind, rng, host):
+    if letter == 'N':                         # no orders: the creature is idle (an area runs blocks only when idle)
+        return ['ActionListEmpty()'] if host == 'actor' else []
+    if host != 'actor':
+        return None
+    if letter == 'L':                         # range in DS cells (16 px) -> search-map units (16 px of the 3x map)
+        r = 3 * max(rng or 0, 0)
+        if kind == 'CREATE_INLOS_TRIGGER':
+            return ['See(Player1)', f'Range(Player1,{r})']
+        return ['OR(2)', '!See(Player1)', f'!Range(Player1,{r})']
+    if letter == 'A':
+        return ['AttackedBy([ANYONE],0)']
+    return None                               # LOOK / USE / USEWITH / PICKUP: no GemRB event mapped yet
+
+
+DISPATCH_ORDER = 'ALN'                         # first true block wins: events, then sight, then idle
+
+
 def translate_inits(ctx, regions, src_dir):
-    """Write <src>/baf/<AREA>.baf (region init) and <AREA><nn>.baf (move-trigger handlers, added to the
-    area as proximity regions) for every region with a MAS chunk; append TODOs to
-    <src>/todo/todo_rgnXX.txt (after the dialog TODOs). Returns {rid: area script name}."""
+    """Stage A for scripts, for every region with a MAS chunk:
+      <AREA>.baf      region init (+ dispatch blocks of object triggers whose object is no actor)
+      <AREA><nn>.baf  move-trigger handlers, added to the area as proximity regions
+      DS<oid>.baf     object-trigger dispatch for objects that are actors (set as their CRE script)
+    Dialogs that handlers start are queued on ctx (drain them afterwards). TODOs are appended to
+    <src>/todo/todo_rgnXX.txt. Returns {oid: script} for the actor-hosted objects."""
     bdir = os.path.join(src_dir, 'baf')
     os.makedirs(bdir, exist_ok=True)
-    out = {}
+    todo = {}                                  # rid -> [(script, (where, text, why))]
+    area_text = {}                             # rid -> init BAF text
+    area_extra = {}                            # rid -> dispatch blocks of area-hosted objects
+    placed_in = {}                             # rid -> placed object ids
     for rid in regions:
         if rid not in ctx.g.types.get('MAS ', {}):
             continue
         ctx.region = rid
         a = ctx.areas[rid]
-        placed = {act['oid'] for act in a.actors if 'oid' in act}
-        b = InitBuilder(ctx, rid, a.name, placed)
-        paths = b.build(rid)
+        placed = placed_in[rid] = {act['oid'] for act in a.actors if 'oid' in act}
+        b = InitBuilder(ctx, rid, a.name, placed, pc=f'P{a.name}')
+        units = b.build(rid)
         v = area_value(rid)
         head = (f'{a.name}: area script, generated from MAS {rid} (region {rid:02X}) by '
                 f'tools/translate/bafbuild.py.\nInit: runs once per party entry ({AREA_VAR} = {v}); '
-                f'{len(paths)} path(s), {len(b.todo)} TODO(s).')
-        text = blocks_baf(paths, [f'!Global("{AREA_VAR}","GLOBAL",{v})', f'AreaCheckObject("{a.name}",Player1)'],
-                          [f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'], head)
-        with open(os.path.join(bdir, a.name + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
-            f.write(text)
-        out[rid] = a.name
-        todo = [(f'{a.name}.baf', t) for t in b.todo]
+                f'{len(units)} unit(s), {len(b.todo)} TODO(s).')
+        area_text[rid] = units_baf(units, b.pc, [f'!Global("{AREA_VAR}","GLOBAL",{v})',
+                                                 f'AreaCheckObject("{a.name}",Player1)'],
+                                   head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'])
+        todo.setdefault(rid, []).extend((f'{a.name}.baf', t) for t in b.todo)
         # move-trigger handlers -> proximity regions
         scripts = {}
         for k, (box, off, ch, gate) in enumerate(dict.fromkeys(b.moves)):
@@ -360,20 +482,71 @@ def translate_inits(ctx, regions, src_dir):
                 continue                                  # already a travel region (exits.py)
             if (ch, off) not in scripts:
                 name = f'{a.name}{len(scripts):02X}'
-                h = InitBuilder(ctx, rid, a.name, placed, handler=True)
-                hp = h.build_handler(ch, off)
+                h = InitBuilder(ctx, rid, a.name, placed, handler=True, host='region', pc=f'P{name}')
+                hu = h.build_handler(ch, off)
                 hhead = (f'{name}: move-trigger handler GPL {ch}@{off:#06x} (region {rid:02X}), '
-                         f'proximity region script; {len(hp)} path(s), {len(h.todo)} TODO(s).')
-                with open(os.path.join(bdir, name + '.baf'), 'w', encoding='utf-8', newline='\n') as f:
-                    f.write(blocks_baf(hp, ['Entered([ANYONE])'], (), hhead))
+                         f'proximity region script; {len(hu)} unit(s), {len(h.todo)} TODO(s).')
+                _write(bdir, name, units_baf(hu, h.pc, ['Entered([ANYONE])'], hhead))
                 scripts[(ch, off)] = name
-                todo += [(f'{name}.baf', t) for t in h.todo]
+                todo[rid] += [(f'{name}.baf', t) for t in h.todo]
             a.regions.append({'name': f'Move{k}', 'type': 0, 'poly': box_poly(a, ctx.scale, box),
                               'trapped': 1, 'flags': TRAP_INVISIBLE | TRAP_RESET,
                               'script': scripts[(ch, off)]})
-        tp = os.path.join(src_dir, 'todo', f'todo_rgn{rid:02X}.txt')
+    # object triggers: handlers register more handlers, so work until nothing new appears
+    actors = set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
+    done, blocks = set(), {}                   # blocks: (host, key) -> [(order, text)]
+    from translate import driver               # (driver imports dlgbuild; no cycle at module load)
+    dstats, dreasons, dtodo = collections.Counter(), collections.Counter(), []
+    while True:
+        dtodo += driver.drain(ctx, src_dir, dstats, dreasons)   # dialogs handlers start may register more
+        pending = [(lk, i) for lk, hs in list(ctx.handlers.items()) for i in range(len(hs)) if (lk, i) not in done]
+        if not pending:
+            break
+        for (letter, oid), i in pending:
+            done.add(((letter, oid), i))
+            ch, off, rng, kind, rid = ctx.handlers[(letter, oid)][i]
+            host = 'actor' if oid in actors else 'area'
+            ctx.region = rid
+            a = ctx.areas.get(rid)
+            where = f'{C.obj_script_name(oid)}.baf' if host == 'actor' else f'{a.name if a else rid}.baf'
+            guard = dispatch_guard(letter, kind, rng, host)
+            if guard is None or (host == 'area' and a is None):
+                todo.setdefault(rid, []).append((where, (f'GPL{ch}@{off:#06x}', kind,
+                                                         f'object {oid}: no GemRB event for this trigger on a {host}')))
+                continue
+            h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
+                            host=host, owner=oid, pc=f'P{letter}{oid}_{i + 1}')
+            hu = h.build_handler(ch, off)
+            var = f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})'
+            head = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '
+                    f'{len(hu)} unit(s), {len(h.todo)} TODO(s).')
+            # an actor's resumed block must not interrupt what the handler ordered (GOXY, ...)
+            text = units_baf(hu, h.pc, [var] + guard, head,
+                             resume_guard=['ActionListEmpty()'] if host == 'actor' else [],
+                             dlg_guard=letter in 'NL')
+            hkey = ('actor', oid) if host == 'actor' else ('area', rid)
+            blocks.setdefault(hkey, []).append((DISPATCH_ORDER.index(letter), text))
+            todo.setdefault(rid, []).extend((where, t) for t in h.todo)
+    out = {}
+    for (host, k), bl in blocks.items():
+        text = '\n'.join(t for _, t in sorted(bl, key=lambda x: x[0]))
+        if host == 'actor':
+            name = C.obj_script_name(k)
+            _write(bdir, name, f'// {name}: object-trigger dispatch of object {k} (T<kind>{k} = handler)\n' + text)
+            out[k] = name
+        else:
+            area_extra[k] = text
+    for rid, text in area_text.items():
+        extra = area_extra.get(rid, '')
+        _write(bdir, ctx.areas[rid].name, text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
+                                                  + extra if extra else ''))
+    with open(os.path.join(src_dir, 'todo', 'todo_script_dialogs.txt'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(f'// dialogs started by scripts: {dict(dstats)}\n' + '\n'.join(dtodo) + '\n')
+    ctx.script_dialog_stats = dstats
+    for rid, items in todo.items():
+        tp = os.path.join(src_dir, 'todo', f'todo_rgn{rid if isinstance(rid, int) else 255:02X}.txt')
         os.makedirs(os.path.dirname(tp), exist_ok=True)
         with open(tp, 'a', encoding='utf-8', newline='\n') as f:
-            for src, (where, txt, why) in dict.fromkeys(todo):
+            for src, (where, txt, why) in dict.fromkeys(items):
                 f.write(f'{src}: GPL {where} {txt}  -- {why}\n')
     return out

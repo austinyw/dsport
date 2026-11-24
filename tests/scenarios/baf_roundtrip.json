@@ -9,7 +9,10 @@
     "pos": [
       2100,
       1060
-    ]
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
   },
   "watch": [
     "BTSTEP",

@@ -113,6 +113,8 @@ def prepare(sc):
     tra = dsrc.TraTable.read(os.path.join(SRC, 'text', 'strings.tra'))
     want = [d.upper() for d in sc.get('dialogs', [])]
     for st in sc.get('steps', []):
+        if 'dialog' in st:                                 # script-started dialog
+            want.append(st['dialog'].upper())
         if 'talk' in st:
             st.setdefault('dlg', actor_dialog(st['talk'], sc.get('start', {}).get('area')))
             if st['dlg']:
