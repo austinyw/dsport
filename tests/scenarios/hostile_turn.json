@@ -1,0 +1,21 @@
+{
+  "name": "hostile_turn",
+  "about": "SET_ALLEGIANCE (REQUEST 18) -> ChangeEnemyAlly, HUNT -> Attack(Player1). D1RG02: with the sacrifice killed (gflag[252]), object 248's in-sight handler starts S0965F81 ('You have killed our sacrifice!'), which makes 248 hostile (allegiance 2 -> EA ENEMY) and sends it after the party.",
+  "start": {
+    "area": "D1RG02",
+    "pos": [1480, 1194],
+    "globals": {"GF252": 1},
+    "pre_globals": {"DS_AREA": 1042, "GF252": 1}
+  },
+  "watch": ["TL248", "GF252"],
+  "timeout": 40,
+  "steps": [
+    {"expect": "!Allegiance(\"DS248\",255)", "label": "248 not hostile before"},
+    {"dialog": "S0965F81"},
+    {"continue": true},
+    {"wait": 1000},
+    {"expect": "Allegiance(\"DS248\",255)", "label": "248 turned hostile (SET_ALLEGIANCE)"},
+    {"wait": 2000},
+    {"shot": "hunted"}
+  ]
+}

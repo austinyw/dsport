@@ -38,7 +38,15 @@ def actions():
         sig = ','.join(f"{q.get('type', 'i').upper()}:{q['name'].replace(' ', '')}*{q.get('ids', '')}"
                        for q in d['params'])
         out[(int(d['n']), d['name'])] = f"{d['n']} {d['name']}({sig})"
+    for n, line in EXTRA_ACTIONS.items():
+        out[(n, line.split('(')[0])] = f'{n} {line}'
     return [out[k] for k in sorted(out)]
+
+
+# GemRB actions outside the BG2 set that the engine itself needs (numbers from the game that has them, unused in BG2):
+# RunToPoint: GameControl moves with it when running (AlwaysRun / double click); without it GemRB logs
+# "Invalid scripting action: 'runtopoint([0.0])'" and can't run.
+EXTRA_ACTIONS = {395: 'RunToPoint(P:Point*)'}
 
 
 def triggers():

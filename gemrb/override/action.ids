@@ -373,3 +373,4 @@
 349 SetupWishObject(O:Creature*,I:Count*)
 350 LeaveAreaLUAEntry(S:Area*,S:Entry*,P:Point*,I:Face*)
 351 LeaveAreaLUAPanicEntry(S:Area*,S:Entry*,P:Point*,I:Face*dir)
+395 RunToPoint(P:Point*)
