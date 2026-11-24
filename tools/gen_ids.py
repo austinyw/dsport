@@ -43,10 +43,14 @@ def actions():
     return [out[k] for k in sorted(out)]
 
 
-# GemRB actions outside the BG2 set that the engine itself needs (numbers from the game that has them, unused in BG2):
+# GemRB actions outside the BG2 set that we need. Numbers from 400 up: BG2 ends at 351 and GemRB's own
+# unhardcoded/shared/gemact.ids (merged in by the engine) uses 392-399; a shared number makes one action run
+# as the other.
 # RunToPoint: GameControl moves with it when running (AlwaysRun / double click); without it GemRB logs
 # "Invalid scripting action: 'runtopoint([0.0])'" and can't run.
-EXTRA_ACTIONS = {395: 'RunToPoint(P:Point*)'}
+# SetDialogueRange (IWD): an actor's extra talk range (GemRB adds it to the 40 px a click-talk needs); not
+# used yet, kept for tuning talk distance at our 3x scale.
+EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)'}
 
 
 def triggers():
