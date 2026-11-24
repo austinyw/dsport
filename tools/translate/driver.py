@@ -18,7 +18,12 @@ class Ctx:
         self.talkers = C.scan_talkers(gpldata, self.ft)       # objects with a talk handler somewhere
         recs = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                             'extract', 'ds1', 'records', 'item_records.json')
-        C.ITEMS = items.converted_ids(gpldata, json.load(open(recs))) if os.path.exists(recs) else set()
+        recs = json.load(open(recs)) if os.path.exists(recs) else []
+        C.ITEMS = items.converted_ids(gpldata, recs)
+        C.ITEM_NAMES = {r['rdff']: r['name'] or r['base_name'] for r in recs}
+        self.usewith = C.scan_usewith(gpldata, self.ft)       # object -> items it reacts to (USEWITH)
+        self.click_dialogs = {}       # creature oid -> dialogs its USE/LOOK clicks switch to (bafbuild)
+        self.usewith_handlers = {}    # oid -> [(handler number, item, host, region, info point?)] (bafbuild)
         self._chunks = {}
         self.areas = areas            # region id -> Area (with .name, .crop)
         self.scale = scale
