@@ -11,7 +11,8 @@ NOTES.md has lists of other games that should be compatible with GemRB or at lea
 - Session 4: MAS region init → area scripts (`tools/translate/bafbuild.py` → `work/ds1/src/baf/*.baf` → BCS, set as ARE script). All 32 regions compile; `tests/scenarios/area_init.json` passes.
 - Session 4 also: TRANSFORM (REQUEST 9) and CLONE → CreateCreatureObjectOffset/CreateCreature (+ DestroySelf, moved last). The prisoner is freed in-game: 318 → post 2603 + Semyon 319, who talks (`prisoner_free` passes, no log errors).
 - Session 4 also: move-tile/box triggers → ARE proximity regions + handler scripts (140 handlers, `move_trigger` passes); full BG2 `object.ids` (the demo one had only Myself/Player1); TLK padded past strref 9371; harness runs in the background by default.
-- **Next: §7 item 3: the other trigger registrations (NOORDERS 612, INLOS 384, ATTACK 332, USE 162, NOTINLOS 108, USEWITH 82, LOOK 75) → creature/area scripts; MENU in scripts → dialogs (ASK_YES_NO too).**
+- Session 4 also: object triggers (no-orders, in/not-in sight, attack) → dispatch scripts; handlers are resumable state machines; text/menus in scripts → script-started dialogs. The arena opening plays at game start (`arena_opening`); D1RG02's in-sight encounter works (`move_trigger`). Details in §4 "Area scripts".
+- **Next: §7 item 3: party position checks (GETPARTY loops + GETXY cell tests; arena stage 1 advances at once, GPL 2@0x2bd) via object rects (script.2da ADDITIONAL_RECT + an ea.ids); then LOOK/USE/USEWITH/PICKUP events, SET_ALLEGIANCE (417), HUNT (416), GOXY (123).**
 
 ## 1. Inputs and decisions
 - GemRB 0.9.5 win32 binary is in the repo root (source: `ref/gemrb-src` @ b33f0e7).
@@ -112,7 +113,17 @@ Commands:
 - In handlers, gname 5/6/7 → `LastTrigger`. Text pages → `DisplayStringNoName(Myself,@id)` (the message log, no speaker). MENU → TODO and the path ends. BAF integer args written `@id` resolve through strings.tra (`baf.Compiler(strref=)`), so strings.tra is written after *all* Stage A translators.
 - Split limits: 32 paths per script and 8 nested splits per path (a loop of IFs otherwise recurses forever).
 - Boxes partly outside the crop keep at least one cell inside (they clamped to zero-height slivers).
-- Talk triggers for actors placed in the region are skipped (the ARE dialog field has them). Other `CREATE_*_TRIGGER` are TODO (983).
+- Talk triggers for actors placed in the region are skipped (the ARE dialog field has them).
+- **Object triggers:** `CREATE_{NOORDERS,INLOS,NOTINLOS,ATTACK,LOOK,USE,USEWITH,PICKUP}_TRIGGER` (in scripts *and* dialogs, `actions.ENTITY`) → `SetGlobal("T<k><oid>",…,handler#)`. k is N, L (in/not-in sight share one slot, as in DS), A, K, U, W or P. GPL file 0 clears the trigger; `CLEAR_LOS` → `TL<oid>`=0. bafbuild generates dispatch blocks per handler (a worklist, because handlers register more):
+  - Host: the actor `DS<oid>` when the object is placed or script-created (its CRE override script at 0x248 = `DS<oid>`); otherwise the area script (e.g. the arena gate 2059; Myself = the area).
+  - Guards: N → `ActionListEmpty()` (actors); L → `See(Player1)` + `Range(Player1,3·r)` (NOTINLOS: the negation); A → `AttackedBy([ANYONE],0)`. K/U/W/P, and sight/attack on area hosts, are TODO (266).
+  - gname in handlers: actor host 5→Player1, 6/7→Myself; area host 5→Player1; move-trigger regions 5/6/7→LastTrigger.
+- **Resumable units:** a script runs one block per tick. A handler is translated as far as one block allows (path splitting, static env), then cut with `SetGlobal("P<…>",n)` at: the branch budget (MAX_DEPTH 5, 32 paths), a backward jump (a loop: one iteration per tick), or a condition on a variable incremented in this block (STALE). Unit n runs while P = n; unit 0 runs from the trigger while P = 0. Actor resumes also need `ActionListEmpty()`, so they don't interrupt what the handler ordered.
+- **OPAQUE:** values assigned from engine expressions (RANGE, GETPARTY, …) make later conditions on them untranslatable (TODO), never stale runtime checks (dlgbuild too).
+- **Script-started dialogs:** text or a MENU in a handler ends the block with `ActionOverride(Player1,StartDialogOverride("S<chunk><hash>",Player1))`. DialogBuilder builds that dialog from the text address *with the GPL call stack* (`build(chunk, addr, stack)`), with gname mapped for the host (in the dialog, Myself = Player1). The name is a stable crc of the entry key (scenarios use it). N/L blocks that start one also wait for `ObjectActionListEmpty(Player1)`. An open dialog freezes all scripts (DF_FREEZE_SCRIPTS: our DLG flags are 0). Init (MAS) text stays `DisplayStringNoName`.
+- **Text:** DS appends PRINT_STRING pieces with no separator (a strcat); `core.join_text` does the same (before session 4 they were joined with newlines). `obj_special(0x25).19` (the active member's name) → `<CHARNAME>`.
+- `core.cnf`: real CNF conversion (distribution, tautologies, subsumption, ≤64 clauses), because merged paths and dialog roots are OR-of-AND formulas.
+- Harness: `{"dialog": "<name>"}` waits for a script-started dialog; `start.pre_globals` are set before any game script runs (`DS_AREA: 1042` skips the start area's init and with it the arena opening). Scenarios meet real encounters now (e.g. object 248 in D1RG02): answer them in the scenario.
 - TODOs are appended to `todo/todo_rgnXX.txt` as `<AREA>.baf: GPL MAS42@0x...`.
 - Open semantics: loading a save inside an area does not re-run the init (DS_AREA is saved). Check what DS did.
 
