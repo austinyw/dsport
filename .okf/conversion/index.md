@@ -5,3 +5,4 @@
 * [GFF container format](gff-container-format.md) - Reader for the Dark Sun GFFI container, its chunk types and image/sound resources.
 * [Infinity Engine binary formats](ie-binary-formats.md) - Writers for IE TIS, MOS, WED, ARE, BAM, TLK, CRE and DLG files (tools/ie/formats.py).
 * [Item conversion](item-conversion.md) - Planned conversion of Dark Sun items and icons to ITM, keeping DS stats.
+* [Region conversion results](region-conversion-results.md) - What Phases 0 and 1 produced (decoding, 32 areas, actors, exits) and the known gaps.

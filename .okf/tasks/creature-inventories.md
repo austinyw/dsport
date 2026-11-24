@@ -1,0 +1,33 @@
+---
+type: task
+title: 'Creature inventories from RDFF'
+description: 'Put the items DS1 creatures carry (RDFF entries 2/4) into their CREs so they can be looted and given.'
+status: draft
+task_state: open
+priority: 2
+size: M
+depends_on: [/tasks/item-itm-conversion.md]
+touches: [tools/actors.py, tools/ie/formats.py]
+tags: [items, cre]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-24T07:51:15Z
+sources:
+  - id: plan-md
+    resource: git:77ea09f:PLAN.md
+    title: 'PLAN.md (removed; tasks moved here)'
+---
+
+# Creature inventories from RDFF
+
+## Goal
+CREs list the DS items each object carries (`vendor/ds1_parsers.py` monster `items`: rdff_id, type, slot).
+
+## Approach
+Rebuild the CRE item table and slot table (rows(slottype.2da)-1 words + equipped slot + header) instead of the rabbit template values; unequipped by default (equipping changes combat stats: decide with [Monsters as full CREs](/tasks/monsters-full-cre.md)).
+
+## Done when
+A scenario kills or inspects a carrying creature and finds the item; scenarios pass.
+
+## Depends on
+- [Convert DS items to ITM with icons](/tasks/item-itm-conversion.md)

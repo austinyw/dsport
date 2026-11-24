@@ -1,12 +1,12 @@
 ---
 type: pattern
 title: "Project planning docs"
-description: "PLAN.md, FEATURES.md and NOTES.md: the files that carry scope, user ideas and handoff state between sessions."
-status: draft
+description: "Deprecated: PLAN.md, FEATURES.md and NOTES.md were replaced by this bundle on 2026-11-24."
+status: deprecated
 tags: [planning, handoff, docs]
 generated:
-  by: okf-backfill/0.12.0
-  at: 2026-11-24T08:00:00Z
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-24T07:51:15Z
 sources:
   - id: session-a8a6b7a9-76f6-4076-859e-9e21fd04e81d.jsonl-2565
     resource: session:a8a6b7a9-76f6-4076-859e-9e21fd04e81d.jsonl:2565
@@ -61,14 +61,9 @@ sources:
     last_modified: 2026-11-24T04:15:17Z
 ---
 
-# Project planning docs
+# Project planning docs (deprecated)
 
-The port is run through plain files in the repo so that a fresh session can resume.
+Superseded on 2026-11-24 by this bundle: plans and checklist → [/tasks/](/tasks/index.md) and [Task workflow](/project/task-workflow.md); decisions → [Port decisions](/decisions/port-decisions.md); ideas → [/ideas/](/ideas/index.md) and the [ideas inbox](/ideas/inbox.md); lessons → [GPL semantics](/translation/gpl-semantics.md), [GemRB practicalities](/engine/gemrb-practicalities.md), [Working rules](/project/working-rules.md); notes and docs → [/reference/](/reference/index.md). The files were deleted (recoverable from git at 77ea09f).
 
-- **PLAN.md**: scope, user decisions, tool layout, open bug list, lessons, and the numbered checklist in section 7 whose first open item is the "Next" pointer. At the end of a session it is rewritten with the current status and "Start here" steps for the successor session (session 3 handed off the translator-to-BAF work this way). Section 6 holds the plaintext-sources architecture ([Plaintext sources pipeline](/pipeline/plaintext-sources-pipeline.md)).
-- **FEATURES.md**: the user's ideas file, read at the start of every session; accepted items move to PLAN.md. Jog as the default movement is recorded done; an Esc pause/menu idea sits under [ui]; a walk/jog toggle is still open ([Movement run mode](/gameplay/movement-run-mode.md)).
-- **NOTES.md**: install locations of the reference games, pointed to from PLAN.md.
-
-Lessons recorded in PLAN.md: bash escape corruption happened repeatedly, and a Write-tool file loss is why `dsport` is kept under git.
-
-A 2026-11-24 commit rewrote the whole of PLAN.md with identical-looking added and removed text, probably a line-ending change: [UNCLEAR].
+## History
+- 2026-11-23 to 2026-11-24: the port was run through plain files. **PLAN.md** held scope, user decisions, tool layout, open bugs, lessons and a numbered checklist whose first open item was the "Next" pointer; it was rewritten at the end of each session with "Start here" steps. **FEATURES.md** was the user's ideas file, read at every session start. **NOTES.md** listed the reference games' install locations. A bash escape corruption (five times) and a Write-tool file loss are why `dsport` is kept under git.

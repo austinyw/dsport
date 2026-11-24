@@ -15,4 +15,4 @@ sources:
 
 # Movement run mode
 
-Walking is too slow in this game (FEATURES.md), so `Game.EnterGame` sets Always Run to 1. GemRB's run mode needs `RunToPoint` in `action.ids` or it logs an invalid action ([GemRB id tables](/engine/gemrb-id-tables.md)). GOXY translates to `MoveToPoint` ([GPL script translation](/translation/gpl-script-translation.md)). A walk/jog toggle is still open ([Project planning docs](/project/project-planning-docs.md)).
+Walking is too slow in this game ([idea](/ideas/jog-by-default.md)), so `Game.EnterGame` sets Always Run to 1. GemRB's run mode needs `RunToPoint` in `action.ids` or it logs an invalid action ([GemRB id tables](/engine/gemrb-id-tables.md)). GOXY translates to `MoveToPoint` ([GPL script translation](/translation/gpl-script-translation.md)). A walk/jog toggle is still open ([Walk/jog toggle](/tasks/walk-jog-toggle.md)).

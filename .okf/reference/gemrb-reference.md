@@ -1,6 +1,21 @@
-# GemRB reference links and notes (for the darksun GameType)
+---
+type: reference
+title: "GemRB reference"
+description: "Doc/source/IESDP links and the GemRB 0.9.5 engine facts the darksun GameType depends on."
+status: draft
+tags: [gemrb, iesdp, links, reference]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-24T07:51:15Z
+sources:
+  - id: gemrb-reference-md
+    resource: git:77ea09f:docs/GEMRB_REFERENCE.md
+    title: "docs/GEMRB_REFERENCE.md (removed; content moved here)"
+---
 
-Our binary is **GemRB 0.9.5 (commit b33f0e7)**, and its source is in `ref/gemrb-src`. The local GUIScripts, `doc/en/gemrb_ini.txt` and that source are authoritative. The web docs track master.
+# GemRB reference
+
+Our binary is **GemRB 0.9.5 (commit b33f0e7)**; its source is in `ref/gemrb-src`. The local GUIScripts, `doc/en/gemrb_ini.txt` and that source are authoritative. The web docs track master. Operational lessons: [GemRB practicalities](/engine/gemrb-practicalities.md).
 
 ## Core docs
 - Docs index: https://gemrb.org/Documentation.html
@@ -23,10 +38,11 @@ Our binary is **GemRB 0.9.5 (commit b33f0e7)**, and its source is in `ref/gemrb-
 - Forum: https://www.gibberlings3.net/forums/forum/91-gemrb/
 
 ## IESDP (target formats)
-The source is cloned to `ref/iesdp` (action yml in `_data/actions`, triggers in `scripting/triggers/bg2triggers.htm`).
+The source is cloned to `ref/iesdp` (action yml in `_data/actions`, triggers in `scripting/triggers/bg2triggers.htm`, file-format field tables in `_data/file_formats/<fmt>/*.yml`).
 - File formats: https://gibberlings3.github.io/iesdp/file_formats/index.htm
 - CHU: https://gibberlings3.github.io/iesdp/file_formats/ie_formats/chu_v1.htm
 - BCS: https://gibberlings3.github.io/iesdp/file_formats/ie_formats/bcs.htm
+- ITM v1: https://gibberlings3.github.io/iesdp/file_formats/ie_formats/itm_v1.htm (header 0x72, ability 0x38, effect 0x30 bytes)
 - Actions: https://gibberlings3.github.io/iesdp/scripting/actions/index.htm
 - Triggers: https://gibberlings3.github.io/iesdp/scripting/triggers/index.htm
 - Objects: https://gibberlings3.github.io/iesdp/files/ids/bgee/object.htm
@@ -34,14 +50,15 @@ The source is cloned to `ref/iesdp` (action yml in `_data/actions`, triggers in 
 - Scripting tutorial: https://www.pocketplane.net/tutorials/simscript.html
 
 ## Engine facts we depend on (verified in 0.9.5 source)
-- **Custom GameType** works with no C++ changes. GemRB looks in `GUIScripts/<type>`, `override/<type>`, `unhardcoded/<type>`, and needs a game dir with `chitin.key` (an empty KEY is fine). A per-type `GameCheck.py` overrides the shared one.
+- **Custom GameType** works with no C++ changes ([GemRB custom GameType](/engine/gemrb-custom-gametype.md)). GemRB looks in `GUIScripts/<type>`, `override/<type>`, `unhardcoded/<type>`, and needs a game dir with `chitin.key` (an empty KEY is fine). A per-type `GameCheck.py` overrides the shared one.
 - **Startup:** `Start.py` → `LoadGame(None)` → `SetupGame.CreatePlayer` → `EnterGame` → `Game.py`. The base GAM name = INIConfig basename. If the GAM area is empty, the `startare.2da` row `START_AREA` is used.
 - **Area aux maps** are `<6 chars of WED>SR/HT/LM`, at size (w/16)×(h/12). The search-map meaning is set by `terrain.2da`.
 - **ARE:** the song and rest headers are always read. Actor schedule is at 0x40, dialog at 0x48, CRE at 0x80. Info points are 0xC4 bytes. Travel regions fire only after a player click (`lastExit`/`IF_USEEXIT`).
 - **WED:** wall groups = ceil(w/10)×ceil(2h/15) entries, required even when empty.
-- **CRE:** the script name = death variable at 0x280.
+- **CRE:** the script name = death variable at 0x280. Override script at 0x248. Inventory: GemRB reads `rows(slottype.2da) - 1` slot words (+ equipped slot + header) from the CRE, so the slot count follows our table; CRE word i = row i+1 of slottype.2da, whose row name is the slot number.
+- **Items:** `itemtype.2da` row = ITM item type, column j = slot-type bit j (max 32 columns); `slottype.2da` rows define slots (type bits, CHU control id, effect: 1 item, 2 fist, 4 melee, 5 missile, 6 left hand, 7 head). Every effect-1 row calls SetArmorSlot, so the last one wins. The demo inventory (`GUIScripts/demo/GUIINV.py`) skips slot types without a button.
 - **avatars.2da TYPE 3** = two BAMs `PFX G1`/`G1E`, 48 cycles = 6 groups × 8 directions.
-- **DLG:** root states have state triggers and run in trigger order, first true wins. Text-less transitions are evaluated **descending**, highest true wins. Actions are queued (BreakInstants) and run after the next state is shown.
+- **DLG:** root states have state triggers and run in trigger order, first true wins. Text-less transitions are evaluated **descending**, highest true wins. Actions are queued (BreakInstants) and run after the next state is shown ([Dialog evaluation order](/engine/dialog-evaluation-order.md)).
 - **IE `RandomNum()`** re-rolls on each evaluation.
-- **Python API:** `ExecuteString(action, slot)` runs an IE action. `GameControlSetScreenFlags(SF_CENTERONACTOR)` centres the camera. `GetAreaInfo()` PositionX/Y = **mouse**, not the view. `SetTimer(cb, ms, repeats)`, where repeats=0 fires once.
+- **Python API:** `ExecuteString(action, slot)` runs an IE action. `GameControlSetScreenFlags(SF_CENTERONACTOR)` centres the camera. `GetAreaInfo()` PositionX/Y = **mouse**, not the view. `SetTimer(cb, ms, repeats)`, where repeats=0 fires once. `Window.CreateButton(id, x, y, w, h)` adds a control at runtime.
 - **No generic "call Python" action exists.** `FixEngineRoom()` → `Maze.CustomizeArea` is the only stock bridge.

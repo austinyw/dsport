@@ -33,7 +33,7 @@ sources:
 
 # Dark Sun port to GemRB
 
-Dark Sun 1 and 2 ran on a custom SSI engine that is not compatible with GemRB, so the port re-expresses their data and scripts as GemRB game files. The work is a local repo (`dsport/`) whose plan lives in `PLAN.md` (see [Project planning docs](/project/project-planning-docs.md)).
+Dark Sun 1 and 2 ran on a custom SSI engine that is not compatible with GemRB, so the port re-expresses their data and scripts as GemRB game files. The work is a local repo (`dsport/`, [Repository layout and commands](/reference/repository-layout.md)); its plan is this bundle: decisions in [Port decisions](/decisions/port-decisions.md), open work in [/tasks/](/tasks/index.md) ([Task workflow](/project/task-workflow.md)), the user's ideas in [/ideas/](/ideas/index.md).
 
 ## Scope and decisions
 
@@ -42,11 +42,11 @@ Dark Sun 1 and 2 ran on a custom SSI engine that is not compatible with GemRB, s
 - Game scripts and dialogs are translated into GemRB native BCS and DLG ([GPL script translation](/translation/gpl-script-translation.md)), built from plaintext sources ([Plaintext sources pipeline](/pipeline/plaintext-sources-pipeline.md)).
 - The game loads through its own GameType ([GemRB custom GameType](/engine/gemrb-custom-gametype.md)).
 - Interaction follows the BG2-style click ([Click interaction model](/decisions/click-interaction-model.md)).
-- The user's answer 3 in the first decision round was a bare "yes" not tied to a stated question: [UNCLEAR].
+- The full decision list (art 3x upscale, psionics faked with innate SPLs, DS1 first, …) is in [Port decisions](/decisions/port-decisions.md).
 
-## Status (end of session 5, 2026-11-24)
+## Status (session 6, 2026-11-24)
 
-Done: object triggers, script-started dialogs, party position checks (object rectangles), BG2-style clicks for objects and creatures, allegiance/hunt/goxy mapping. Next: items, converted to ITM ([Item conversion](/conversion/item-conversion.md)).
+Phases: 0 (tools) and 1 (playable areas, [Region conversion results](/conversion/region-conversion-results.md)) done; 3 (GPL → DLG/BCS) in progress; Phase 2 leftovers (doors, items, monsters, sound, party) open; 4 (rules/UI), 5 (DS2), 6 (art) later. Done recently: object triggers, script-started dialogs, party position checks (object rectangles), BG2-style clicks for objects and creatures, allegiance/hunt/goxy mapping. Next: items ([Convert DS items to ITM](/tasks/item-itm-conversion.md)); everything open is on the [task board](/tasks/index.md).
 
 ## Working mode
 

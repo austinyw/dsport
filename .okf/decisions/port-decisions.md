@@ -1,0 +1,40 @@
+---
+type: decision
+title: "Port decisions"
+description: "The user's standing decisions for the port: scope order, combat, art, psionics, scripts, plaintext sources, rules direction, licensing."
+status: draft
+tags: [decisions, scope, rules, licensing]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-24T07:51:15Z
+sources:
+  - id: plan-md
+    resource: git:77ea09f:PLAN.md
+    title: "PLAN.md §1 (removed; content moved here)"
+  - id: features-md
+    resource: git:77ea09f:FEATURES.md
+    title: "FEATURES.md (removed; ideas moved to /ideas/)"
+  - id: session-items
+    resource: session:24741933-6db6-4803-9c9f-581007d2c142
+    title: "Session 6: item rules"
+---
+
+# Port decisions
+
+Decisions made by the user. Change them only when the user does.
+
+| Topic | Decision | Date |
+|---|---|---|
+| Order | DS1 first, then DS2 | 2026-11-23 |
+| Combat | Real-time with pause ([Combat model](/decisions/combat-model.md)) | 2026-11-23 |
+| Art | Upscaled original art (3x) as placeholders | 2026-11-23 |
+| Psionics | Faked with innate SPLs and variables | 2026-11-23 |
+| Scripts | Translate GPL → native BCS + DLG, because native files can be hand-extended later ([GPL script translation](/translation/gpl-script-translation.md)) | 2026-11-23 |
+| Sources | All generated text and scripts come from plaintext source files; end goal: a game owner runs one script → working GemRB files → plays ([Plaintext sources pipeline](/pipeline/plaintext-sources-pipeline.md)) | 2026-11-23 |
+| Interaction | BG2-style clicks: talk, else USE, else LOOK; no new UI modes ([Click interaction model](/decisions/click-interaction-model.md)) | 2026-11-24 |
+| Items | Keep Dark Sun item stats; convert items and icons; USEWITH handlers become item-gated dialogue replies ([Item conversion](/conversion/item-conversion.md)) | 2026-11-24 |
+| Rules direction | Where GemRB/BG and DS interpret 2e differently, lean to BG1/BG2 rules; DS setting content (items, races, classes) is ported as it is; the result should be deadlier than BG for careless players ([idea](/ideas/bg2-like-rules.md), [idea](/ideas/setting-content-as-is.md)) | 2026-11-23 |
+| Movement | Jog by default ([Movement run mode](/gameplay/movement-run-mode.md)) | 2026-11-24 |
+
+## Licensing
+Never ship SSI data: `build/`, `work/` and `extract/` stay local. The demo placeholder UI is CC-BY-SA/OFL. OpenDS and yuan-ti code reused here is MIT (vendored in `tools/vendor`, with its licence). darksun-recompiled has no licence: reference only.

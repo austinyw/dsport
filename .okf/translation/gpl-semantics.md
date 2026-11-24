@@ -1,0 +1,32 @@
+---
+type: lesson
+title: "GPL semantics"
+description: "Hard-won rules about GPL control flow, randomness and path explosion that the translator must respect."
+status: draft
+tags: [gpl, lessons, control-flow, random]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-24T07:51:15Z
+sources:
+  - id: plan-md
+    resource: git:77ea09f:PLAN.md
+    title: "PLAN.md §4 lessons (removed; content moved here)"
+---
+
+# GPL semantics
+
+Keep these; each was learned from a bug. Format notes: [Dark Sun data formats](/reference/dark-sun-data-formats.md). Where they are applied: [Translator internals](/translation/translator-internals.md).
+
+## Control flow
+- `IF T` jumps to T when accum is 0. **T is often the ELSE opcode itself; landing there means "enter the else body"** (`Else` jumps only when the IF branch ran). Handled by `false_target()`.
+- `ORELSE T` skips the remaining cases if one matched.
+- Calls inside an `ACCUM <=` expression (GIVE, SEARCH, RANGE, …) execute when the ACCUM statement runs; the IF only tests the result.
+
+## Randomness
+- `RAND n` = 0..n inclusive → `RandomNum(n+1,k+1)`. The last value of an exhaustive switch is unconditional.
+- IE `RandomNum` **re-rolls per evaluation**, so express a switch by ordering (cases carry `RandomNum`, the default has none). Never AND-chain negated RandomNums.
+- A player reply can't branch randomly: collapse it to one case and record a TODO.
+
+## Path explosion
+- Asked-once flags create 2^n environments, so widening is mandatory (3 variants per location).
+- The DLG evaluation order (actions run after the next state's triggers) is why the static environment exists and why widening must keep pending writes ([Dialog evaluation order](/engine/dialog-evaluation-order.md)).

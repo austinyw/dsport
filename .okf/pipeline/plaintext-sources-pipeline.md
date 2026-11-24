@@ -41,6 +41,27 @@ The user's requirement: an owner of Dark Sun 1 or 2 runs one script that extract
 - **Stage B (compile)**: `tools/plain/dsrc.py` compiles `.d` to DLG; `tools/plain/baf.py` compiles BAF to BCS ([BAF compiler](/pipeline/baf-compiler.md)).
 - **Driver**: `tools/build_game.py` runs stage A, writes `strings.tra`, appends strings to the TLK, compiles dialogs and per-region scripts, sets area scripts, builds missing creatures, and writes the game directory and test cfg. Dev switches: `DS_TRACE` (default on) adds dialog tracing and `DebugMode=4` ([Dialog path tracing](/testing/dialog-path-tracing.md)). `build/`, `work/`, `extract/`, `ref/` and `.venv/` are git-ignored.
 
+## Target architecture (not done yet)
+
+Today `build_game.py` still decodes the GFFs and writes area/actor binaries directly; only dialogs and scripts go through sources. The required split:
+```
+Stage A  extract (needs the user's game files; deterministic, re-runnable)
+  GFF ─► work/<game>/src/
+           text/strings.tra       @id = ~text~         (WeiDU .tra style)
+           dlg/*.d                dialogs, WeiDU D syntax using @ids
+           baf/*.baf              area/region/creature scripts (BAF source)
+           areas/<area>.yaml      crop, entrances, actors(+dialog), exits, trigger regions
+           art/... png, snd/... wav, palettes json, records json
+           todo/*.txt             untranslated GPL with the original disassembly
+Stage B  compile (no game files needed; only src/ + port content)
+  src/ + dsport/gemrb/ (UI, 2DAs, ids) + dsport/patches/<game>/ (hand edits that override src by name)
+       ─► game dir (chitin.key, override/, dialog.tlk) + cfg
+install.py --game ds1 --source "<GOG dir>" --gemrb "<GemRB dir>"  = verify install → A → B → deploy GUIScripts → cfg
+```
+- Compilers (Python, no WeiDU dependency; output stays WeiDU/NearInfinity compatible): .tra → TLK, D subset → DLG, BAF → BCS, area yaml + png → ARE/WED/TIS/SR/HT/LM/MOS, png → BAM.
+- Hand edits live in `patches/` and survive re-extraction. Validation: OpenDS `verify-install` + source hashes. Distribution: dsport code only (a zip, or a GitHub repo with a bundled-Python exe later).
+- Refactor order: 1. ✅ dialogs as `.d` + `strings.tra` (session 2, 125/125 semantically identical); 2. [areas/actors/exits as sources](/tasks/plaintext-areas.md) (actor names still go straight into the TLK); 3. [Stage B + install.py](/tasks/installer-stage-split.md); 4. [round-trip test](/tasks/round-trip-test.md).
+
 ## History
 
 - 2026-11-23: at the baseline commit the two-stage split was only planned (PLAN.md section 6). Dialog output had been written directly as binary DLG; it was replaced by `.d` + `.tra` sources compiled in stage B, and a semantic diff found the result equivalent ([Dialog verification tools](/testing/dialog-verification-tools.md)).

@@ -5,4 +5,5 @@
 * [Esc guard](esc-guard.md) - DSEscGuard: a global Esc hotkey on GAMEWIN that prevents the engine assert after Esc.
 * [GemRB custom GameType](gemrb-custom-gametype.md) - The 'darksun' GameType scaffold (GUIScripts, override tables, cfg files) that GemRB loads by type name.
 * [GemRB id tables](gemrb-id-tables.md) - Generated action.ids, trigger.ids, object.ids, ea.ids and script.2da overrides the darksun type needs.
+* [GemRB practicalities](gemrb-practicalities.md) - Engine behaviours found the hard way (script passes, DLG order, ids, TLK, Esc crash, travel, clicks, hidden desktop input).
 * [GemRB script execution](gemrb-script-execution.md) - GemRB script timing and queue rules that constrain how generated scripts are written.

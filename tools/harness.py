@@ -4,7 +4,7 @@ usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--raw
   The game runs on a private, never-shown desktop (no window, no flash, no focus change) unless
   --foreground (or --keep-open) is given.
 
-The scenario (see tests/scenarios/README.md) names a start state (area, position, globals, items)
+The scenario (format: .okf/testing/scenario-format.md) names a start state (area, position, globals, items)
 and steps (move, talk, say, continue, expect, shot, ...). This driver:
   1. resolves each talk target's dialog (CRE file) and the dialog closure (EXTERN), and loads
      their states/texts from work/ds1/src (the same plaintext sources the build compiles);

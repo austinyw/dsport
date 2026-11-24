@@ -3,3 +3,4 @@
 * [Dialog path tracing](dialog-path-tracing.md) - DT<dialog> globals and dlgtrace.py recover which dialog path was taken from the GemRB log.
 * [Dialog verification tools](dialog-verification-tools.md) - dlgdiff.py semantic DLG comparison and dlint.py stale-read linter.
 * [Play-test harness](play-test-harness.md) - Scenario-driven in-game test runner (host driver plus in-game DSHarness) that runs GemRB hidden and reports PASS/FAIL.
+* [Scenario format](scenario-format.md) - How to run harness scenarios and the JSON format of tests/scenarios/*.json.

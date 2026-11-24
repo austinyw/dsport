@@ -18,7 +18,7 @@ sources:
 
 # GemRB script execution
 
-Rules recorded from PLAN.md and code comments:
+Rules recorded from the session notes and code comments (details: [GemRB practicalities](/engine/gemrb-practicalities.md)):
 
 - OnCreation fires for master areas that stay loaded without a party, so it is not a party-entered signal ([Area conversion](/conversion/area-conversion.md)).
 - Queued actions run after all blocks in a pass see pre-pass values; maps are IF_NOINT. These govern block ordering.

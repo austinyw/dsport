@@ -15,4 +15,4 @@ sources:
 
 # GFF container format
 
-`tools/gff.py` reads the GFFI container; `docs/FORMATS.md` notes the RGN, GPLDATA and OBJEX chunk types, image and SCMD layouts, and GPL bytecode. `tools/dsimg.py` and `tools/voc.py` read images and sound; `dump_records.py` and `dump_assets.py` produce browsing dumps and record JSON. GFF is read once at extract time, never at runtime ([Plaintext sources pipeline](/pipeline/plaintext-sources-pipeline.md)).
+`tools/gff.py` reads the GFFI container; [Dark Sun data formats](/reference/dark-sun-data-formats.md) notes the RGN, GPLDATA and OBJEX chunk types, image and SCMD layouts, and GPL bytecode. `tools/dsimg.py` and `tools/voc.py` read images and sound; `dump_records.py` and `dump_assets.py` produce browsing dumps and record JSON. GFF is read once at extract time, never at runtime ([Plaintext sources pipeline](/pipeline/plaintext-sources-pipeline.md)).

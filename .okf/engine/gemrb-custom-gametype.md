@@ -18,5 +18,5 @@ sources:
 - `gemrb/GUIScripts/darksun/`: `Game.py`, `GameCheck.py`, `Autodetect.py`, `DSAutoTest.py` (hooks), later `DSDialogUI.py`, `DSEscGuard.py`, `DSHarness.py`. `Game.EnterGame` installs the dialog UI and Esc guard, turns on Always Run ([Movement run mode](/gameplay/movement-run-mode.md)), and starts DSHarness when the `DSHarness` variable is set, otherwise DSAutoTest.
 - `gemrb/override/`: `gemrb.ini`, `terrain.2da`, `startare.2da`, `mastarea.2da`, `dsmarker.2da`, `script.2da`, and the id tables ([GemRB id tables](/engine/gemrb-id-tables.md)).
 - `darksun-ds1.cfg` and `darksun-ds1-test.cfg`: launch configs pointing at `build/ds1` with `GameType=darksun`, `DebugMode=4`.
-- `docs/GEMRB_REFERENCE.md`: GemRB 0.9.5 facts the type depends on (custom GameType lookup, DLG evaluation order, RandomNum behaviour).
+- [GemRB reference](/reference/gemrb-reference.md): GemRB 0.9.5 facts the type depends on (custom GameType lookup, DLG evaluation order, RandomNum behaviour).
 - Related engine behavior: [Dialog continue window](/engine/dialog-continue-window.md), [Esc guard](/engine/esc-guard.md), [GemRB script execution](/engine/gemrb-script-execution.md).

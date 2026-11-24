@@ -1,0 +1,41 @@
+---
+type: playbook
+title: "Working rules"
+description: "How sessions and agents work on dsport: commits, testing, editing, focus, token use."
+status: draft
+tags: [workflow, rules, agents]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-24T07:51:15Z
+sources:
+  - id: plan-md
+    resource: git:77ea09f:PLAN.md
+    title: "PLAN.md §4 tooling lessons and §7 (removed; content moved here)"
+  - id: features-md
+    resource: git:77ea09f:FEATURES.md
+    title: "FEATURES.md (removed)"
+---
+
+# Working rules
+
+Applies to every session and subagent. How to pick work: [Task workflow](/project/task-workflow.md).
+
+## Git
+- dsport is a local git repo (no remote). **Commit after each working step**; files once vanished in a checkpoint rewind (2026-11-23 13:08), which is why the repo exists.
+- Never commit `build/`, `work/`, `extract/` or `ref/` (SSI data or clones).
+
+## Editing
+- **Never** put `\n`/`\0` escapes in Python code passed through bash heredocs/`sed`/`-c`: it corrupted files five times. Edit Python with the Edit/Write tools only.
+- Heredocs mangle non-ASCII characters (e.g. §) on this Windows shell: write such text with Edit/Write.
+- Run Python with `.venv/Scripts/python.exe` (numpy, PIL); the system Python lacks them.
+
+## Testing
+- Write a harness scenario for each translated behaviour or bug and read its report, never raw GemRB logs ([Play-test harness](/testing/play-test-harness.md), [Scenario format](/testing/scenario-format.md)). Logs are expensive to read.
+- **Never show a window or steal focus**: the user watches videos while tests run. The harness runs GemRB on a hidden desktop; `--foreground` only when the user asks.
+- A test that passes may pass by accident (`move_trigger` once did): check that the setup really puts the party where the scenario says.
+- Don't run smoke tests before archiving the user's GemRB.log (run_capture and the harness archive it to build/playlogs/ first).
+- All scenarios must pass before a commit that touches the translator or build.
+
+## Knowledge
+- This bundle replaces PLAN.md, NOTES.md, FEATURES.md and the docs/ notes (removed 2026-11-24). Record durable findings in the relevant concept, open work as a task in [/tasks/](/tasks/index.md), and the user's ideas in [/ideas/](/ideas/index.md).
+- Token economy (user idea, accepted): prefer local tools and scripts that print compact summaries over reading large files or logs into context; review periodically which tasks are token-heavy ([task](/tasks/token-usage-review.md)).
