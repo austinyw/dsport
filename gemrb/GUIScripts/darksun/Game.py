@@ -4,7 +4,7 @@ def EnterGame():
 	from GameCheck import MAX_PARTY_SIZE
 	GemRB.GameSetPartySize(MAX_PARTY_SIZE)
 	GemRB.GameSetProtagonistMode(1)
-	# jog by default (FEATURES: walking is painfully slow); GameControl reads this when it is created,
+	# jog by default (user idea .okf/ideas/jog-by-default.md: walking is painfully slow); GameControl reads this when it is created,
 	# after EnterGame. Needs RunToPoint in action.ids (tools/gen_ids.py EXTRA_ACTIONS).
 	GemRB.SetVar("Always Run", 1)
 
