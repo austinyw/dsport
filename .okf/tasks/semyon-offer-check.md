@@ -1,10 +1,10 @@
 ---
 type: task
-title: 'Check Semyon''s offer after freeing'
-description: 'Freed Semyon (319) still offers "Should I untie you?/I''ll free you!"; verify against real DS1 play.'
+title: 'Semyon re-offers to be untied after freeing'
+description: 'Bug (user-confirmed): freed Semyon (319) still offers "Should I untie you?/I''ll free you!"; fix the lflag 27/7 translation.'
 status: draft
-task_state: needs-user
-priority: 3
+task_state: open
+priority: 2
 size: S
 depends_on: []
 touches: []
@@ -21,10 +21,18 @@ sources:
 # Check Semyon's offer after freeing
 
 ## Goal
-Know whether the translated flags (lflag 27/7) match DS1.
+Once the prisoner is freed, Semyon (319, dialog G0051982) must no longer offer "Should I untie you?" / "I'll free you!". The translated flags (lflag 27/7) are suspected.
+
+## Findings (user play-test, 2026-11-24)
+- Manual play in our build: talked to the tied prisoner (318) and freed him. The CLONE to 319 happened, but it took a few seconds before he could be talked to again. Talking to 319 then offered to untie him again. The user confirmed this is a bug (DS1 does not do this).
+- The delay before 319 can be talked to may be expected (TRANSFORM/CLONE timing) but is worth a look while fixing.
+- Repro scenario: tests/scenarios/prisoner_free.json already reaches `talk DS319`; add an expect that the untie replies are absent.
 
 ## Done when
-The user confirms DS1 behaviour; fix if it differs.
+prisoner_free.json has an expect that the untie/free replies are not offered by 319 after freeing, and it passes.
 
 ## Depends on
 - Nothing: this task can start now.
+
+## Note from usewith-dialogue-replies (2026-11-24)
+G0051982 (and 318's G00503A3) now start with a generated root `usewith319`/`usewith318` (Pot of Water replies; `bafbuild.write_usewith_dialogs`). It is only true while the party carries DI01095 and the speaker is that object (`Name("DS319",Myself)`), so it does not touch the untie/free replies or flags L005F07/L005F27; a fix in the GPL translation stays compatible as long as the generated root is kept first.

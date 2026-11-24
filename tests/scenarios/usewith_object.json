@@ -1,0 +1,106 @@
+{
+  "name": "usewith_object",
+  "about": "USEWITH on an area object (.okf/tasks/usewith-dialogue-replies.md). D1RG29's init registers USE (dialog G1380362, 'The door is locked') and USEWITH(Slavepen key DI30032) on the slave-pen door 2151 (GPL 138), an actor. While the party carries the key, clicking the door opens root usewith2151 first: [Talk] pauses it (DW2151) and restarts the USE dialog (whose lock-pick branch also sets GF053, so it is reset before the key is tried); [Use Slavepen key] sets UW2151=1 and DS2151 runs the handler (dialog S138FCB9 'A perfect fit', GF053=1; SET_DOOR is still TODO).",
+  "start": {
+    "area": "D1RG29",
+    "pos": [
+      5385,
+      4420
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    },
+    "globals": {
+      "GF053": 0
+    },
+    "items": [
+      "DI30032"
+    ]
+  },
+  "watch": [
+    "UW2151",
+    "TW2151",
+    "TU2151",
+    "D2151",
+    "GF053"
+  ],
+  "timeout": 60,
+  "steps": [
+    {
+      "until": "Global(\"D2151\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Global(\"TW2151\",\"GLOBAL\",1)",
+      "label": "D1RG29 init registered the door's USEWITH handler"
+    },
+    {
+      "expect": "PartyHasItem(\"DI30032\")",
+      "label": "party carries the Slavepen key"
+    },
+    {
+      "click": "DS2151"
+    },
+    {
+      "dialog": "G1380362"
+    },
+    {
+      "shot": "usewith_door"
+    },
+    {
+      "say": "[Talk]"
+    },
+    {
+      "dialog": "G1380362"
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "SetGlobal(\"GF053\",\"GLOBAL\",0)",
+      "time": 300
+    },
+    {
+      "expect": "Global(\"GF053\",\"GLOBAL\",0)",
+      "label": "GF053 reset after the [Talk] path (its lock-pick branch sets it)"
+    },
+    {
+      "wait": 3500
+    },
+    {
+      "click": "DS2151"
+    },
+    {
+      "dialog": "G1380362"
+    },
+    {
+      "say": "[Use Slavepen key]"
+    },
+    {
+      "dialog": "S138FCB9"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 800
+    },
+    {
+      "expect": "Global(\"GF053\",\"GLOBAL\",1)",
+      "label": "handler ran (GF053=1: door unlocked)"
+    },
+    {
+      "expect": "Global(\"UW2151\",\"GLOBAL\",0)",
+      "label": "UW2151 reset by the handler block"
+    }
+  ]
+}

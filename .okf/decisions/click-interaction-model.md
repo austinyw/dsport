@@ -28,7 +28,10 @@ GemRB has a single click while DS had separate USE and LOOK commands. The user c
 
 - Creature click order: talk handler, else USE, else LOOK. Creatures with USE/LOOK and no talk handler get those handlers as their dialog ([Creature dialogue](/gameplay/creature-dialogue.md)); the 7 creatures with a talk handler keep it.
 - Non-actor objects: ARE info point; USE if set, else LOOK ([Object triggers](/translation/object-triggers.md)).
-- Use-item-on: pick the item, then click the target; USEWITH handlers are meant to become item-gated dialogue replies ([Dialog translation](/translation/dialog-translation.md)).
+- Use-item-on: no item cursor; USEWITH handlers are item-gated dialogue replies (built and verified 2026-11-24, [details](/translation/object-triggers.md#usewith-item-gated-replies)):
+  - Creature (or actor-hosted object such as a door): while the party carries a registered item, a click/talk first opens the root `usewith<oid>`: `[Use <item>]` (one per item), `[Talk]` (pauses the root for 3 s and restarts the normal dialog), `[Leave]`.
+  - Non-actor object (info point): a click with the item opens `W<oid>` as Player1: `[Use <item>]`, `[Use/Look]` (the normal USE/LOOK click handler), `[Leave]`. Without the item the click behaves as before.
+  - Scenarios: `usewith_creature` (Pot of Water on prisoner 318), `usewith_object` (Slavepen key on door 2151), `usewith_infopoint` (empty pot on the well 1250).
 - No new UI modes.
 
 Verified by scenarios `click_look` and `click_use_creature` ([Play-test harness](/testing/play-test-harness.md)). Hit testing uses the feet circle ([GemRB script execution](/engine/gemrb-script-execution.md)).

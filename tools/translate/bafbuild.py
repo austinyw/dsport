@@ -625,7 +625,10 @@ def write_usewith_dialogs(ctx, src_dir, assign):
         if any(h[2] == 'actor' for h in hs):
             have = C.simplify(('or', [('and', [('lit', f'Global("{A.trig_var("W", oid)}","GLOBAL",{k})'),
                                                ('lit', f'PartyHasItem("{C.item_res(item)}")')]) for k, item, *_ in hs]))
-            trig = C.to_triggers(('and', [('not', ('lit', f'RealGlobalTimerNotExpired("{dw_var(oid)}","GLOBAL")')), have]))
+            # Name(..., Myself): a dialog can be shared by several objects (doors 2151/2152 both use G1380362),
+            # and each object's root must only open for that object (dialog triggers run on the speaker)
+            trig = C.to_triggers(('and', [('lit', f'Name("{C.obj_script_name(oid)}",Myself)'),
+                                          ('not', ('lit', f'RealGlobalTimerNotExpired("{dw_var(oid)}","GLOBAL")')), have]))
             trig = '\n    '.join(trig.split('\r\n'))
             pause = f'RealSetGlobalTimer("{dw_var(oid)}","GLOBAL",3)'
             dialogs = {d for r in assign.values() for o, d in r.items() if o == oid} | ctx.click_dialogs.get(oid, set())

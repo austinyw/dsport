@@ -35,3 +35,12 @@ sources:
 - USE/LOOK on non-actor objects become ARE info points over the sprites, run on click (USE if set, else LOOK), with TODOs for failed cases (`object_boxes`, `click_guard`, `CLICK_ORDER`).
 - USE/LOOK on creatures with no talk handler become their dialog ([Creature dialogue](/gameplay/creature-dialogue.md)).
 - Reported done as of 2026-11-24 ([Dark Sun port to GemRB](/project/darksun-port-project.md)).
+
+## USEWITH: item-gated replies
+User decision: [Click interaction model](/decisions/click-interaction-model.md). Built in `bafbuild.py` (`write_usewith_dialogs`, called by `build_game` after `translate_inits`); verified by `usewith_creature`, `usewith_object`, `usewith_infopoint` (2026-11-24).
+- `USEWITH(a, b)` is symmetric ("use a with b"); `core.usewith_pair` normalises it to (target, item) when exactly one side is a converted item. Registrations set `TW<oid>`.
+- Handlers are BCS blocks in the object's script (`DS<oid>` for actors, the info point's `<AREA><nn>` otherwise), guarded by `UW<oid> = k` (k = handler number) and ending with `SetGlobal UW<oid> 0`. The dialog replies only set `UW<oid>`; the script runs the handler after the dialog closes (handler dialogs start as Player1 via `StartDialogOverride`).
+- Actors: a root state `usewith<oid>` is inserted first into every dialog the object can have (talk dialog, USE/LOOK click dialogs), or written as `W<oid>` and assigned in the ARE if it has none. Its trigger: `Name("DS<oid>",Myself)`, `!RealGlobalTimerNotExpired("DW<oid>")`, and `TW<oid>=k AND PartyHasItem(item)` for some handler. `[Talk]` sets the 3 s `DW<oid>` timer and `StartDialogNoSet(LastTalkedToBy)`, so the normal root shows; `[Leave]` sets the timer too.
+- **Shared dialogs need `Name(..., Myself)`**: doors 2151 and 2152 share their USE dialog G1380362, so both roots `usewith2151`/`usewith2152` sit in it. Without the speaker check, clicking 2151 offered `usewith2152` (the first true root) and its reply ran the other door's handler. GemRB evaluates dialog state triggers on the speaker, so `Myself` is the clicked object.
+- Info points: an entry block (order -3) opens `W<oid>` on `Clicked` while the party has a registered item; the U/K click guards also accept `UW<oid> = -1` (the `[Use/Look]` reply), so the normal click still works with the item.
+- The harness evaluates triggers in the area context; it replaces `Myself` with the last talk/click target (or a `dialog` step's `"speaker"`) so it picks the same root as the engine ([Scenario format](/testing/scenario-format.md)).

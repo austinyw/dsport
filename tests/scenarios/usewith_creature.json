@@ -1,0 +1,98 @@
+{
+  "name": "usewith_creature",
+  "about": "USEWITH on a creature as item-gated dialogue replies (.okf/tasks/usewith-dialogue-replies.md). D1RG2A's init registers USEWITH(Pot of Water DI01095) on the tied prisoner 318 (GPL 5). While the party carries the pot, talking to him opens the root usewith318 first: [Talk] pauses it (DW318 real-time timer) and restarts the normal dialog G00503A3; [Use Pot of Water] sets UW318=1 and his script DS318 runs the handler (dialog S005DEDC: XP, the pot becomes the empty jug DI30119, GF026=1).",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      2100,
+      1060
+    ],
+    "globals": {
+      "GF026": 0,
+      "TW318": 1
+    },
+    "pre_globals": {
+      "DS_AREA": 1042
+    },
+    "items": [
+      "DI01095"
+    ]
+  },
+  "watch": [
+    "UW318",
+    "TW318",
+    "GF026"
+  ],
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 500
+    },
+    {
+      "expect": "Global(\"TW318\",\"GLOBAL\",1)",
+      "label": "USEWITH handler of 318 registered (D1RG2A init sets TW318; skipped here by DS_AREA)"
+    },
+    {
+      "expect": "PartyHasItem(\"DI01095\")",
+      "label": "party carries the pot of water"
+    },
+    {
+      "talk": "DS318"
+    },
+    {
+      "shot": "usewith_root"
+    },
+    {
+      "say": "[Talk]"
+    },
+    {
+      "dialog": "G00503A3"
+    },
+    {
+      "say": "Goodbye"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 3500
+    },
+    {
+      "talk": "DS318"
+    },
+    {
+      "say": "[Use Pot of Water]"
+    },
+    {
+      "dialog": "S005DEDC"
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 800
+    },
+    {
+      "expect": "Global(\"GF026\",\"GLOBAL\",1)",
+      "label": "handler ran (GF026=1)"
+    },
+    {
+      "expect": "Global(\"UW318\",\"GLOBAL\",0)",
+      "label": "UW318 reset by the handler block"
+    },
+    {
+      "expect": "!PartyHasItem(\"DI01095\")",
+      "label": "pot of water used up"
+    },
+    {
+      "expect": "PartyHasItem(\"DI30119\")",
+      "label": "empty water jug given back"
+    }
+  ]
+}
