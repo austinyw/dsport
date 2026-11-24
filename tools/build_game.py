@@ -100,6 +100,8 @@ def main(regions=None):
     if os.path.isdir(os.path.join(src, 'baf')):
         shutil.rmtree(os.path.join(src, 'baf'))
     obj_scripts = bafbuild.translate_inits(ctx, list(areas), src)   # {oid: creature script}
+    nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
+    print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
     ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
     # Stage B: plaintext -> DLG (+ strings appended to the TLK)
     strref_of = {s: i for i, s in enumerate(tlk) if s}

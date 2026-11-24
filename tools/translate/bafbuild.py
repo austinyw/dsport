@@ -571,13 +571,100 @@ DISPATCH_ORDER = 'ALN'                         # first true block wins: events, 
 CLICK_ORDER = 'UK'                             # clickable objects: USE first, LOOK if no USE handler is set
 
 
-def click_guard(letter, oid):
+def click_guard(letter, oid, usewith=False):
     """USE / LOOK on an object that is no actor: an info point over its sprite, run by a click. GemRB has one
-    click, DS had separate commands: the click uses the object if it has a USE handler, else looks at it."""
-    g = ['Clicked([ANYONE])']
+    click, DS had separate commands: the click uses the object if it has a USE handler, else looks at it.
+    usewith: the object also takes items (USEWITH); its item dialog's [Use]/[Look] reply sets UW<oid> = -1."""
+    g = ['OR(2)', 'Clicked([ANYONE])', f'Global("{uw_var(oid)}","GLOBAL",-1)'] if usewith else ['Clicked([ANYONE])']
     if letter == 'K':
         g.append(f'Global("{A.trig_var("U", oid)}","GLOBAL",0)')
     return g
+
+
+def uw_var(oid):
+    """USEWITH request: the item reply chosen in an item dialog (handler number; -1 = the normal click)."""
+    return f'UW{oid}'
+
+
+def dw_var(oid):
+    """Real-time timer: the item root of a creature's dialog stays off while it runs ([Talk] restarts the talk)."""
+    return f'DW{oid}'
+
+
+def usewith_entry(oid, k, item):
+    """Info-point block: a click with the registered item in the party opens the object's item dialog."""
+    lines = [f'// USEWITH handler {k} of object {oid} (item {item}): a click with the item opens W{oid}', '',
+             'IF', '  Clicked([ANYONE])', f'  Global("{A.trig_var("W", oid)}","GLOBAL",{k})',
+             f'  PartyHasItem("{C.item_res(item)}")', '  ObjectActionListEmpty(Player1)', 'THEN',
+             '  RESPONSE #100', f'    ActionOverride(Player1,StartDialogOverride("W{oid}",Player1))', 'END', '']
+    return '\n'.join(lines)
+
+
+def _use_replies(oid, hs):
+    out = []
+    for k, item, *_ in hs:
+        name = C.ITEM_NAMES.get(item) or f'item {item}'
+        out += [f'  IF ~Global("{A.trig_var("W", oid)}","GLOBAL",{k}) PartyHasItem("{C.item_res(item)}")~ THEN',
+                f'    REPLY ~[Use {name}]~ DO ~SetGlobal("{uw_var(oid)}","GLOBAL",{k})~ EXIT']
+    return out
+
+
+def write_usewith_dialogs(ctx, src_dir, assign):
+    """USEWITH as item-gated dialogue replies (user decision, .okf/decisions/click-interaction-model.md).
+    Creatures: a first root state, true while a registered item is in the party, offers [Use <item>] (sets
+    UW<oid>; the creature script runs the handler), [Talk] (the root pauses on a real-time timer and the
+    creature restarts its talk) and [Leave]; it goes into every dialog the creature can have (talk dialog,
+    USE/LOOK click dialogs), or into W<oid> as its dialog if it has none. Objects that are no actors: W<oid>,
+    opened by the info point's click block, with [Use <item>], [Use/Look] (UW = -1: the normal click
+    handler) and [Leave]. Call after translate_inits and before the dialogs are compiled; may add ARE
+    dialog assignments to `assign` ({rid: {oid: dlg}}). Returns (creature dialogs changed, W dialogs written)."""
+    ddir = os.path.join(src_dir, 'dlg')
+    n_changed, n_written = 0, 0
+    for oid, hs in sorted(ctx.usewith_handlers.items()):
+        uses = _use_replies(oid, hs)
+        if any(h[2] == 'actor' for h in hs):
+            have = C.simplify(('or', [('and', [('lit', f'Global("{A.trig_var("W", oid)}","GLOBAL",{k})'),
+                                               ('lit', f'PartyHasItem("{C.item_res(item)}")')]) for k, item, *_ in hs]))
+            trig = C.to_triggers(('and', [('not', ('lit', f'RealGlobalTimerNotExpired("{dw_var(oid)}","GLOBAL")')), have]))
+            trig = '\n    '.join(trig.split('\r\n'))
+            pause = f'RealSetGlobalTimer("{dw_var(oid)}","GLOBAL",3)'
+            dialogs = {d for r in assign.values() for o, d in r.items() if o == oid} | ctx.click_dialogs.get(oid, set())
+            dialogs = sorted(d for d in dialogs if os.path.exists(os.path.join(ddir, d + '.d')))
+            talk = [f'  IF ~~ THEN REPLY ~[Talk]~ DO ~{pause} StartDialogNoSet(LastTalkedToBy)~ EXIT'] if dialogs else []
+            state = '\n'.join([f'// USEWITH (object {oid}): item replies; tools/translate/bafbuild.py write_usewith_dialogs',
+                               f'IF ~\n    {trig}\n  ~ THEN BEGIN usewith{oid}', '  SAY ~...~'] + uses + talk +
+                              [f'  IF ~~ THEN REPLY ~[Leave]~ DO ~{pause}~ EXIT', 'END', ''])
+            if not dialogs:
+                name = f'W{oid}'
+                with open(os.path.join(ddir, name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
+                    f.write(f'// {name}: item dialog of creature {oid} (it has no other dialog)\nBEGIN ~{name}~\n\n{state}')
+                for rid, a in ctx.areas.items():
+                    if any(act.get('oid') == oid for act in a.actors):
+                        assign.setdefault(rid, {})[oid] = name
+                n_written += 1
+                continue
+            for d in dialogs:
+                p = os.path.join(ddir, d + '.d')
+                src = open(p, encoding='utf-8').read()
+                head = f'BEGIN ~{d}~\n'
+                i = src.index(head) + len(head)
+                with open(p, 'w', encoding='utf-8', newline='\n') as f:
+                    f.write(src[:i] + '\n' + state + src[i:])
+                n_changed += 1
+        else:
+            if not any(h[4] for h in hs):
+                continue                              # no info point: its handlers are reported as TODO
+            other = [f'  IF ~~ THEN REPLY ~[Use/Look]~ DO ~SetGlobal("{uw_var(oid)}","GLOBAL",-1)~ EXIT'] \
+                if ('U', oid) in ctx.handlers or ('K', oid) in ctx.handlers else []
+            name = f'W{oid}'
+            text = '\n'.join([f'// {name}: item dialog of object {oid} (opened by its info point when the party has '
+                              f'a registered item); tools/translate/bafbuild.py write_usewith_dialogs',
+                              f'BEGIN ~{name}~', '', 'IF ~True()~ THEN BEGIN s0', '  SAY ~You could use an item here.~']
+                             + uses + other + ['  IF ~~ THEN REPLY ~[Leave]~ EXIT', 'END', ''])
+            with open(os.path.join(ddir, name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
+                f.write(text)
+            n_written += 1
+    return n_changed, n_written
 
 
 def object_boxes(a, scale, oid):
@@ -674,6 +761,7 @@ def translate_inits(ctx, regions, src_dir):
                                                              f'object {oid} has a talk dialog: a click talks')))
                     continue
                 d = ctx.request_dialog(ch, off)
+                ctx.click_dialogs.setdefault(oid, set()).add(d)
                 mark = (0 if letter == 'U' else 100) + i + 1
                 g = [f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})',
                      f'!Global("D{oid}","GLOBAL",{mark})']
@@ -684,9 +772,25 @@ def translate_inits(ctx, regions, src_dir):
                         f'THEN\n  RESPONSE #100\n    SetDialog("{d}")\n    SetGlobal("D{oid}","GLOBAL",{mark})\nEND\n')
                 blocks.setdefault(('actor', oid), []).append((-1, text))
                 continue
-            click = host == 'area' and letter in CLICK_ORDER and a is not None and hasattr(a, 'region') \
+            click = host == 'area' and letter in CLICK_ORDER + 'W' and a is not None and hasattr(a, 'region') \
                 and object_boxes(a, ctx.scale, oid)
-            guard = click_guard(letter, oid) if click else dispatch_guard(letter, kind, rng, host)
+            tail = []
+            if letter == 'W':                     # runs when an item dialog's reply asks for handler i + 1
+                if C.item_res(rng) is None:
+                    todo.setdefault(rid, []).append((where, (f'GPL{ch}@{off:#06x}', kind,
+                                                             f'USEWITH of object {rng}, which is no converted item')))
+                    continue
+                guard = [f'Global("{uw_var(oid)}","GLOBAL",{i + 1})']
+                tail = [f'SetGlobal("{uw_var(oid)}","GLOBAL",0)']
+                ctx.usewith_handlers.setdefault(oid, []).append((i + 1, rng, host, rid, bool(click)))
+                if click:
+                    blocks.setdefault(('click', (rid, oid)), []).append((-3, usewith_entry(oid, i + 1, rng)))
+            elif click:
+                guard = click_guard(letter, oid, usewith=oid in ctx.usewith)
+                if oid in ctx.usewith:
+                    tail = [f'SetGlobal("{uw_var(oid)}","GLOBAL",0)']
+            else:
+                guard = dispatch_guard(letter, kind, rng, host)
             if click:
                 where = f'{a.name} info point of object {oid}'
             if guard is None or (host == 'area' and a is None):
@@ -700,14 +804,14 @@ def translate_inits(ctx, regions, src_dir):
             head = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '
                     f'{len(hu)} unit(s), {len(h.todo)} TODO(s).')
             # an actor's resumed block must not interrupt what the handler ordered (GOXY, ...)
-            text = units_baf(hu, h.pc, [var] + guard, head,
+            text = units_baf(hu, h.pc, [var] + guard, head, start_tail=tail,
                              resume_guard=['ActionListEmpty()'] if host == 'actor' else [],
-                             dlg_guard=letter in 'NL')
+                             dlg_guard=letter in 'NLW')
             if click:
-                hkey, order = ('click', (rid, oid)), CLICK_ORDER.index(letter)
+                hkey, order = ('click', (rid, oid)), -2 if letter == 'W' else CLICK_ORDER.index(letter)
             else:
                 hkey = ('actor', oid) if host == 'actor' else ('area', rid)
-                order = DISPATCH_ORDER.index(letter)
+                order = -2 if letter == 'W' else DISPATCH_ORDER.index(letter)
             blocks.setdefault(hkey, []).append((order, text))
             todo.setdefault(rid, []).extend((where, t) for t in h.todo)
     out = {}

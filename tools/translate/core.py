@@ -33,6 +33,7 @@ def dlg_name(chunk, offset):
 
 
 ITEMS = set()          # object ids of the item records that have an ITM (driver.Ctx fills it via tools/items.py)
+ITEM_NAMES = {}        # item object id -> its name (for reply texts)
 
 
 def item_res(oid):
@@ -94,6 +95,29 @@ def scan_talkers(gpldata, field_types):
             for ins in ins_list:
                 if ins.name == 'CREATE_TALKTO_TRIGGER' and ins.args[2][0] == 'name':
                     out.add(abs(ins.args[2][1]))
+    return out
+
+
+def usewith_pair(a, b):
+    """CREATE_USEWITH_TRIGGER(a, b, ..) means 'use a with b' either way round (Key <- Door, Door <- Slavepen
+    key, Rock <- Geyser): -> (target, item), the item being the one that is a converted (carryable) item."""
+    return (b, a) if a in ITEMS and b not in ITEMS else (a, b)
+
+
+def scan_usewith(gpldata, field_types):
+    """{target object id: {item ids}} of every CREATE_USEWITH_TRIGGER (see usewith_pair). Needs ITEMS."""
+    import gplir
+    out = {}
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpldata.get(tag, num), field_types)
+            except Exception:
+                continue
+            for ins in ins_list:
+                if ins.name == 'CREATE_USEWITH_TRIGGER' and ins.args[0][0] == 'name' and ins.args[1][0] == 'name':
+                    t, item = usewith_pair(abs(ins.args[0][1]), abs(ins.args[1][1]))
+                    out.setdefault(t, set()).add(item)
     return out
 
 
