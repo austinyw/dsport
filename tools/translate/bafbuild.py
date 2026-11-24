@@ -564,6 +564,36 @@ def dispatch_guard(letter, kind, rng, host):
 
 
 DISPATCH_ORDER = 'ALN'                         # first true block wins: events, then sight, then idle
+CLICK_ORDER = 'UK'                             # clickable objects: USE first, LOOK if no USE handler is set
+
+
+def click_guard(letter, oid):
+    """USE / LOOK on an object that is no actor: an info point over its sprite, run by a click. GemRB has one
+    click, DS had separate commands: the click uses the object if it has a USE handler, else looks at it."""
+    g = ['Clicked([ANYONE])']
+    if letter == 'K':
+        g.append(f'Global("{A.trig_var("U", oid)}","GLOBAL",0)')
+    return g
+
+
+def object_boxes(a, scale, oid):
+    """Area pixel polygons of the placements of object `oid` in area `a` (its sprite's box, clamped to the crop)."""
+    x0, y0, x1, y1 = a.crop
+    W, H = (x1 - x0) * scale, (y1 - y0) * scale
+    out = []
+    for x, y, z, fl, o in a.region.etab:
+        if abs(o) != oid:
+            continue
+        f, offs = a.region.object_frame(oid)
+        if f is not None:
+            bx, by, bw, bh = x - offs[0], y - offs[1] - z, f.w, f.h
+        else:                                   # no sprite: a 32 px box around the spot
+            bx, by, bw, bh = x - 16, y - 16 - z, 32, 32
+        l, t = max((bx - x0) * scale, 0), max((by - y0) * scale, 0)
+        r, b = min((bx + bw - x0) * scale, W), min((by + bh - y0) * scale, H)
+        if r - l >= scale and b - t >= scale:
+            out.append([(l, t), (r, t), (r, b), (l, b)])
+    return out
 
 
 def translate_inits(ctx, regions, src_dir):
@@ -579,6 +609,7 @@ def translate_inits(ctx, regions, src_dir):
     area_text = {}                             # rid -> init BAF text
     area_extra = {}                            # rid -> dispatch blocks of area-hosted objects
     placed_in = {}                             # rid -> placed object ids
+    n_scripts = {}                             # rid -> region scripts named so far (<AREA><nn>)
     for rid in regions:
         if rid not in ctx.g.types.get('MAS ', {}):
             continue
@@ -613,6 +644,7 @@ def translate_inits(ctx, regions, src_dir):
             a.regions.append({'name': f'Move{k}', 'type': 0, 'poly': box_poly(a, ctx.scale, box),
                               'trapped': 1, 'flags': TRAP_INVISIBLE | TRAP_RESET,
                               'script': scripts[(ch, off)]})
+        n_scripts[rid] = len(scripts)
     # object triggers: handlers register more handlers, so work until nothing new appears
     actors = set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
     done, blocks = set(), {}                   # blocks: (host, key) -> [(order, text)]
@@ -630,7 +662,11 @@ def translate_inits(ctx, regions, src_dir):
             ctx.region = rid
             a = ctx.areas.get(rid)
             where = f'{C.obj_script_name(oid)}.baf' if host == 'actor' else f'{a.name if a else rid}.baf'
-            guard = dispatch_guard(letter, kind, rng, host)
+            click = host == 'area' and letter in CLICK_ORDER and a is not None and hasattr(a, 'region') \
+                and object_boxes(a, ctx.scale, oid)
+            guard = click_guard(letter, oid) if click else dispatch_guard(letter, kind, rng, host)
+            if click:
+                where = f'{a.name} info point of object {oid}'
             if guard is None or (host == 'area' and a is None):
                 todo.setdefault(rid, []).append((where, (f'GPL{ch}@{off:#06x}', kind,
                                                          f'object {oid}: no GemRB event for this trigger on a {host}')))
@@ -645,13 +681,25 @@ def translate_inits(ctx, regions, src_dir):
             text = units_baf(hu, h.pc, [var] + guard, head,
                              resume_guard=['ActionListEmpty()'] if host == 'actor' else [],
                              dlg_guard=letter in 'NL')
-            hkey = ('actor', oid) if host == 'actor' else ('area', rid)
-            blocks.setdefault(hkey, []).append((DISPATCH_ORDER.index(letter), text))
+            if click:
+                hkey, order = ('click', (rid, oid)), CLICK_ORDER.index(letter)
+            else:
+                hkey = ('actor', oid) if host == 'actor' else ('area', rid)
+                order = DISPATCH_ORDER.index(letter)
+            blocks.setdefault(hkey, []).append((order, text))
             todo.setdefault(rid, []).extend((where, t) for t in h.todo)
     out = {}
     for (host, k), bl in blocks.items():
         text = '\n'.join(t for _, t in sorted(bl, key=lambda x: x[0]))
-        if host == 'actor':
+        if host == 'click':                     # info point(s) over the object's placements in its region
+            rid, oid = k
+            a = ctx.areas[rid]
+            n = n_scripts.get(rid, 0); n_scripts[rid] = n + 1
+            name = f'{a.name}{n:02X}'
+            _write(bdir, name, f'// {name}: USE/LOOK of object {oid} (info point; T<kind>{oid} = handler)\n' + text)
+            for j, poly in enumerate(object_boxes(a, ctx.scale, oid)):
+                a.regions.append({'name': f'Obj{oid}_{j}', 'type': 1, 'poly': poly, 'script': name})
+        elif host == 'actor':
             name = C.obj_script_name(k)
             _write(bdir, name, f'// {name}: object-trigger dispatch of object {k} (T<kind>{k} = handler)\n' + text)
             out[k] = name

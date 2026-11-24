@@ -37,6 +37,8 @@ It needs a traced build (the default) to attribute variable changes to dialog ch
     {"continue": true},            // press continue / end
     {"move": [x, y], "time": 3000},
     {"jump": [x, y]},
+    {"click": [x, y]},             // left click on that area point, e.g. an object's info point
+                                   // (view centred there, posted mouse messages; see harness.post_click)
     {"do": "IE action", "who": 1, "time": 500},
     {"until": "<trigger>", "timeout": 10000},
     {"expect": "<trigger>", "label": "what it means"},
