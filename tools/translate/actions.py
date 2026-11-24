@@ -196,6 +196,33 @@ def map_action(ins, env, chunk, ctx):
                 return [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",{who},[0.0])'] + \
                     _who_actions(who, 'DestroySelf()'), None
             return [], 'TRANSFORM of a computed object'
+        if code == 18:                      # SET_ALLEGIANCE(who, a): combat-record allegiance of the matches
+            who, a = C.obj_ref(ins.args[1], env, chunk), C.static(ins.args[2], env, chunk)
+            if who and isinstance(a, int):
+                return [f'ChangeEnemyAlly({who},{allegiance_ea(a)})'], None
+            return [], 'SET_ALLEGIANCE of a computed object/allegiance'
         nm, doc = _REQ.get(code, (f'REQUEST {code}', ''))
         return [], f'{nm}: {doc}'
+    if n == 'HUNT':                         # HUNT(who): who goes after the active party member
+        who = C.obj_ref(ins.args[0], env, chunk)
+        if who:
+            return _who_actions(who, 'Attack(Player1)'), None
+        return [], 'HUNT by a computed object'
+    if n == 'GOXY':                         # GOXY(x, y, who): who walks to cell (x, y) of the current region
+        x, y = C.static(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
+        who = C.obj_ref(ins.args[2], env, chunk)
+        if who and isinstance(x, int) and isinstance(y, int) and ctx.has_region(ctx.region):
+            _, px, py = ctx.point(ctx.region, x, y)
+            return _who_actions(who, f'MoveToPoint([{px}.{py}])'), None
+        return [], 'GOXY with a computed cell/object'
     return [], f'no mapping for {n}'
+
+
+# DS allegiance (combat record +0x1D): bit 0 the party's side, bit 1 the monsters' (2 = hostile); the arena sets
+# the party to 4 (a side of its own). -> GemRB EA (ea.ids): ALLY 4, ENEMY 255, NEUTRAL 128.
+def allegiance_ea(a):
+    if a & 2:
+        return 255
+    if a & 1:
+        return 4
+    return 128
