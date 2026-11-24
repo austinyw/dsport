@@ -58,6 +58,10 @@ def owner_id(e, ctx):
 def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
     oid = owner_id(ins.args[io], ctx)
+    if letter == 'W':                                      # the target holds the trigger, the item is its key
+        other = owner_id(ins.args[1], ctx)
+        if oid is not None and other is not None:
+            oid, other = C.usewith_pair(oid, other)
     off, ch = C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk)
     rng = C.static(ins.args[irng], env, chunk) if irng is not None else None
     if oid is None or not isinstance(off, int) or not isinstance(ch, int) or (irng is not None and not isinstance(rng, int)):
@@ -67,7 +71,6 @@ def _register(ins, env, chunk, ctx):
     if ch not in ctx.g.types.get('GPL ', {}):
         return [], f'{ins.name}: GPL file {ch} does not exist'
     if letter == 'W':
-        other = owner_id(ins.args[1], ctx)
         rng = other if other is not None else -1          # the item/object used: part of the handler key
     k = ctx.entity_handler(letter, oid, ch, off, rng, ins.name)
     return [f'SetGlobal("{trig_var(letter, oid)}","GLOBAL",{k})'], None
