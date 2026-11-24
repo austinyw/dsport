@@ -8,7 +8,8 @@ Outputs (never redistribute build/: it contains converted SSI data):
 
 UI/placeholder assets come from GemRB's demo (CC-BY-SA-4 / OFL, see demo/copyright).
 Requires extract/ds1/records/*.json (tools/dump_records.py) for names and monster stats.
-NOTE (PLAN §12): to be split into extract (GFF -> plaintext sources) and compile (sources -> game).
+NOTE: to be split into extract (GFF -> plaintext sources) and compile (sources -> game):
+.okf/pipeline/plaintext-sources-pipeline.md, tasks .okf/tasks/plaintext-areas.md and installer-stage-split.md.
 """
 import os, shutil, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
