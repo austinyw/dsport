@@ -1,0 +1,8 @@
+# Gameplay
+
+* [Allegiance and hostility](allegiance-hostility.md) - DS allegiance bits mapped to GemRB EA values and ChangeEnemyAlly, with HUNT as Attack.
+* [Arena opening](arena-opening.md) - The arena gate stage machine and the announcer's opening dialog in D1RG2A.
+* [Creature dialogue](creature-dialogue.md) - Creature USE/LOOK handlers built as dialogs switched by the creature's script.
+* [Movement run mode](movement-run-mode.md) - The game starts in Always Run (jog); GOXY maps to MoveToPoint.
+* [New game start](new-game-start.md) - DS1 new games begin at original pixel (488,152) in region 42, inside the arena pen.
+* [Prisoner freeing](prisoner-freeing.md) - The arena prisoner conversation and release sequence in region 2A, covered by the prisoner_free scenario.

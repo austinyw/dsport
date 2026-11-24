@@ -1,0 +1,27 @@
+---
+type: tool
+title: "Dialog path tracing"
+description: "DT<dialog> globals and dlgtrace.py recover which dialog path was taken from the GemRB log."
+status: draft
+tags: [dialog, tracing, debug]
+generated:
+  by: okf-backfill/0.12.0
+  at: 2026-11-24T08:00:00Z
+sources:
+  - id: git-df9ac586bc25f6ecca5b6e53d6a2dde0809cae95
+    resource: git:df9ac586bc25f6ecca5b6e53d6a2dde0809cae95
+    last_modified: 2026-11-23T19:06:45Z
+  - id: session-3e63db86-3ecc-4503-96aa-b3372f5e25a6.jsonl-10
+    resource: session:3e63db86-3ecc-4503-96aa-b3372f5e25a6.jsonl:10
+    last_modified: 2026-11-23T21:21:36Z
+  - id: git-b46b2d5cb305b941a6084e5bb65e59fa6d906347
+    resource: git:b46b2d5cb305b941a6084e5bb65e59fa6d906347
+    last_modified: 2026-11-23T21:57:24Z
+  - id: git-e12aaa1b63942bd753783414ed1ffeb8124188c3
+    resource: git:e12aaa1b63942bd753783414ed1ffeb8124188c3
+    last_modified: 2026-11-23T22:04:43Z
+---
+
+# Dialog path tracing
+
+GemRB only records variable writes, so in dev builds every dialog transition sets `DT<dialog>` (value state*1000 + transition). `DebugMode=4` logs the write; `tools/plain/dlgtrace.py` parses the `SetVar` lines of GemRB.log, resolves states from the `.d` sources, prints the conversation (flagging `(jump: expected ..., now at ...)` when the state is not the expected one) and archives the log to `build/playlogs/`. The trace is switched by `DS_TRACE` (default on) in `build_game.py` and `dsrc.compile_dir`. The harness uses the same variable diff to attribute global changes to a choice ([Play-test harness](/testing/play-test-harness.md)).

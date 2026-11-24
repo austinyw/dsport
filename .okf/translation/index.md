@@ -1,0 +1,8 @@
+# Translation
+
+* [Dialog translation](dialog-translation.md) - Turning GPL talk handlers and script-started dialogs into DLG state machines through plaintext .d sources.
+* [GPL script translation](gpl-script-translation.md) - Translating Dark Sun GPL/MAS scripts into GemRB BCS (via BAF) and DLG (via .d) with symbolic execution.
+* [Object triggers](object-triggers.md) - How GPL CREATE_*_TRIGGER registrations and their handlers run in GemRB.
+* [Party position checks](party-position-checks.md) - GETXY and GETPARTY position tests translated into object-rectangle checks.
+* [Script resumable handlers](script-resumable-handlers.md) - Long translated handlers are cut into resumable units tracked by P state globals.
+* [Storage region teleports](storage-region-teleports.md) - TELEPORT into DS region 255 (storage) becomes DestroySelf when the object never returns.

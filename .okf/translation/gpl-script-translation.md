@@ -1,0 +1,71 @@
+---
+type: architecture
+title: "GPL script translation"
+description: "Translating Dark Sun GPL/MAS scripts into GemRB BCS (via BAF) and DLG (via .d) with symbolic execution."
+status: draft
+tags: [translator, gpl, baf, dlg]
+generated:
+  by: okf-backfill/0.12.0
+  at: 2026-11-24T08:00:00Z
+sources:
+  - id: session-a8a6b7a9-76f6-4076-859e-9e21fd04e81d.jsonl-1733
+    resource: session:a8a6b7a9-76f6-4076-859e-9e21fd04e81d.jsonl:1733
+    last_modified: 2026-11-23T17:28:52Z
+  - id: git-36a672af2973a26915368f1971f0ea82423d4fef
+    resource: git:36a672af2973a26915368f1971f0ea82423d4fef
+    last_modified: 2026-11-23T18:35:45Z
+  - id: git-5d916e75809e63a942dc104bab36cdd7ab36e68f
+    resource: git:5d916e75809e63a942dc104bab36cdd7ab36e68f
+    last_modified: 2026-11-23T18:56:35Z
+  - id: git-b6762d7d33b3896a37cdd6eb36f423920079d7d5
+    resource: git:b6762d7d33b3896a37cdd6eb36f423920079d7d5
+    last_modified: 2026-11-23T22:21:00Z
+  - id: git-69ba504570c6882d7ad8024e4d8d74edde134435
+    resource: git:69ba504570c6882d7ad8024e4d8d74edde134435
+    last_modified: 2026-11-23T22:28:18Z
+  - id: git-3f87f93a6ec0df06bc6b53aee94492e68d0b2a44
+    resource: git:3f87f93a6ec0df06bc6b53aee94492e68d0b2a44
+    last_modified: 2026-11-23T22:28:49Z
+  - id: git-b8b91448ae8f336a1bcd543a6db8b7be14ce0e6b
+    resource: git:b8b91448ae8f336a1bcd543a6db8b7be14ce0e6b
+    last_modified: 2026-11-23T22:34:42Z
+  - id: git-063e0df07b1d35ca783acaad92e75817828b5b41
+    resource: git:063e0df07b1d35ca783acaad92e75817828b5b41
+    last_modified: 2026-11-24T02:39:17Z
+  - id: git-453df361bf72e2af82b4735cab6907e156275675
+    resource: git:453df361bf72e2af82b4735cab6907e156275675
+    last_modified: 2026-11-24T02:39:37Z
+  - id: session-24741933-6db6-4803-9c9f-581007d2c142.jsonl-1985
+    resource: session:24741933-6db6-4803-9c9f-581007d2c142.jsonl:1985
+    last_modified: 2026-11-24T02:45:46Z
+  - id: git-b2d90a8571082e81dd9874820cad78d59b14f9af
+    resource: git:b2d90a8571082e81dd9874820cad78d59b14f9af
+    last_modified: 2026-11-24T04:08:20Z
+  - id: git-841ddc15a907cf6cb32c00f4fc173ba775c5c456
+    resource: git:841ddc15a907cf6cb32c00f4fc173ba775c5c456
+    last_modified: 2026-11-24T04:15:17Z
+  - id: git-7db525ea6010c1b3bdfe8126aded98f52b4ab5ad
+    resource: git:7db525ea6010c1b3bdfe8126aded98f52b4ab5ad
+    last_modified: 2026-11-24T04:21:13Z
+---
+
+# GPL script translation
+
+## Decision
+
+On 2026-11-23 the user chose to translate the Dark Sun scripts into GemRB-native BCS scripts and DLG dialogs (the alternative, option 1, is not described) because the result can be extended by hand for small changes later.
+
+## Mechanics (`tools/gpl.py`, `gplir.py`, `vendor/`, `tools/translate/`)
+
+- GPL is disassembled into a structured IR (vendored MIT parsers, `LICENSE.yuan-ti`); handlers and MAS inits are symbolically executed (`core.py`, `dlgbuild.py`, `bafbuild.py`, `actions.py`, `driver.py`).
+- Single-constant gstrs are inlined (`scan_constants`); END/CLOSE gstrs are window control, not text.
+- Merged paths and dialog roots use conjunctive normal form; engine values with no static meaning (OPAQUE) make the condition untranslatable instead of being compared against a stale value.
+- A region's MAS init becomes a guarded area script ([Area conversion](/conversion/area-conversion.md)); long handlers are cut into units ([Script resumable handlers](/translation/script-resumable-handlers.md)); trigger registrations become dispatch blocks ([Object triggers](/translation/object-triggers.md)); position tests become rectangles ([Party position checks](/translation/party-position-checks.md)).
+- Dialogs: [Dialog translation](/translation/dialog-translation.md).
+
+## Action mapping
+
+- CLONE and TRANSFORM (REQUEST 9) become CreateCreature actions with DestroySelf ordered last (`order_actions`), because an actor's queue stops at DestroySelf; GETXY records the object cell.
+- SET_ALLEGIANCE (REQUEST 18), HUNT, GOXY: [Allegiance and hostility](/gameplay/allegiance-hostility.md), [Movement run mode](/gameplay/movement-run-mode.md).
+- TELEPORT into storage: [Storage region teleports](/translation/storage-region-teleports.md).
+- Untranslated paths are written to `todo/`. Recorded TODO reductions: USE 103 to 17, LOOK 42 to 3, HUNT 2056 to 262, SET_ALLEGIANCE 1070 to 88, GOXY 582 to 54, TELEPORT 531 to 47.

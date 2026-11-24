@@ -1,0 +1,42 @@
+---
+type: architecture
+title: "Dialog translation"
+description: "Turning GPL talk handlers and script-started dialogs into DLG state machines through plaintext .d sources."
+status: draft
+tags: [dialog, dlg, translator]
+generated:
+  by: okf-backfill/0.12.0
+  at: 2026-11-24T08:00:00Z
+sources:
+  - id: session-a8a6b7a9-76f6-4076-859e-9e21fd04e81d.jsonl-1733
+    resource: session:a8a6b7a9-76f6-4076-859e-9e21fd04e81d.jsonl:1733
+    last_modified: 2026-11-23T17:28:52Z
+  - id: git-cdefbc4c26f72646f66298e615b08122996bfce6
+    resource: git:cdefbc4c26f72646f66298e615b08122996bfce6
+    last_modified: 2026-11-23T18:40:13Z
+  - id: git-5d916e75809e63a942dc104bab36cdd7ab36e68f
+    resource: git:5d916e75809e63a942dc104bab36cdd7ab36e68f
+    last_modified: 2026-11-23T18:56:35Z
+  - id: git-df9ac586bc25f6ecca5b6e53d6a2dde0809cae95
+    resource: git:df9ac586bc25f6ecca5b6e53d6a2dde0809cae95
+    last_modified: 2026-11-23T19:06:45Z
+  - id: git-063e0df07b1d35ca783acaad92e75817828b5b41
+    resource: git:063e0df07b1d35ca783acaad92e75817828b5b41
+    last_modified: 2026-11-24T02:39:17Z
+  - id: git-453df361bf72e2af82b4735cab6907e156275675
+    resource: git:453df361bf72e2af82b4735cab6907e156275675
+    last_modified: 2026-11-24T02:39:37Z
+  - id: session-24741933-6db6-4803-9c9f-581007d2c142.jsonl-4954
+    resource: session:24741933-6db6-4803-9c9f-581007d2c142.jsonl:4954
+    last_modified: 2026-11-24T05:28:49Z
+---
+
+# Dialog translation
+
+- `tools/translate/dlgbuild.py` and `driver.py` build dialog states, triggers and TODOs from GPL talk handlers; stage A writes `.d` files and `strings.tra`, stage B compiles DLG ([Plaintext sources pipeline](/pipeline/plaintext-sources-pipeline.md)). A semantic diff checked 125 dialogs equivalent to the earlier direct output; a later commit mentions 129 dialogs: [UNCLEAR] which count is current.
+- State budgets are `MAX_STATES` 1500 and `MAX_RUNS` 100000 (raised from 600 and 40000). Widening keeps variables written by pending SetGlobal actions, so a target state's trigger does not read a stale value (stale reads fell from 4694 to 18; see [Dialog evaluation order](/engine/dialog-evaluation-order.md)).
+- `tools/plain/dsrc.py` can prepend a `DT<dialog>` SetGlobal per transition ([Dialog path tracing](/testing/dialog-path-tracing.md)).
+- Dialogs can be started from scripts: DialogBuilder builds them from GPL text addresses with the call stack. PRINT_STRING pieces are joined with no separator because DS appends them that way; the active member name is substituted for `<CHARNAME>`.
+- Creature dialogs built from USE/LOOK handlers: [Creature dialogue](/gameplay/creature-dialogue.md).
+- Planned: USEWITH handlers become dialogue replies on the target gated by `PartyHasItem` (BG2 pattern), not a real use-item-on-target ([Item conversion](/conversion/item-conversion.md)).
+- Dialog continue/end button placement: [Dialog continue window](/engine/dialog-continue-window.md).

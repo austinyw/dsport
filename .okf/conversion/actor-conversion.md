@@ -1,0 +1,23 @@
+---
+type: architecture
+title: "Actor conversion"
+description: "Converting Dark Sun actors, sprites and script-created objects into BAM and CRE files."
+status: draft
+tags: [actors, cre, bam]
+generated:
+  by: okf-backfill/0.12.0
+  at: 2026-11-24T08:00:00Z
+sources:
+  - id: git-36a672af2973a26915368f1971f0ea82423d4fef
+    resource: git:36a672af2973a26915368f1971f0ea82423d4fef
+    last_modified: 2026-11-23T18:35:45Z
+  - id: git-b8b91448ae8f336a1bcd543a6db8b7be14ce0e6b
+    resource: git:b8b91448ae8f336a1bcd543a6db8b7be14ce0e6b
+    last_modified: 2026-11-23T22:34:42Z
+---
+
+# Actor conversion
+
+- `tools/actors.py`, `sprites.py`, `scmd.py`: actor types and sprite conversion from SCMD to BAM and CRE.
+- `translate.core.cre_name(oid)` gives the CRE resref of an object; creatures are scripted by an override script `DS<oid>` (CRE script field 0x248), which hosts their object triggers ([Object triggers](/translation/object-triggers.md)).
+- Objects created by script (CLONE/TRANSFORM) that no region places get a CRE built in `build_game.py`, which also reports any missing OJFF ([GPL script translation](/translation/gpl-script-translation.md), [Prisoner freeing](/gameplay/prisoner-freeing.md)).

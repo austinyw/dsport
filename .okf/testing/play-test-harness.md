@@ -1,0 +1,89 @@
+---
+type: tool
+title: "Play-test harness"
+description: "Scenario-driven in-game test runner (host driver plus in-game DSHarness) that runs GemRB hidden and reports PASS/FAIL."
+status: draft
+tags: [testing, harness, scenarios]
+generated:
+  by: okf-backfill/0.12.0
+  at: 2026-11-24T08:00:00Z
+sources:
+  - id: session-a8a6b7a9-76f6-4076-859e-9e21fd04e81d.jsonl-1435
+    resource: session:a8a6b7a9-76f6-4076-859e-9e21fd04e81d.jsonl:1435
+    last_modified: 2026-11-23T16:43:33Z
+  - id: session-a8a6b7a9-76f6-4076-859e-9e21fd04e81d.jsonl-1733
+    resource: session:a8a6b7a9-76f6-4076-859e-9e21fd04e81d.jsonl:1733
+    last_modified: 2026-11-23T17:28:52Z
+  - id: git-36a672af2973a26915368f1971f0ea82423d4fef
+    resource: git:36a672af2973a26915368f1971f0ea82423d4fef
+    last_modified: 2026-11-23T18:35:45Z
+  - id: git-3f8fc60839623bd540c175062f83baf27e7c63e2
+    resource: git:3f8fc60839623bd540c175062f83baf27e7c63e2
+    last_modified: 2026-11-23T18:43:43Z
+  - id: git-ff14f47252b9179945d1de45f8ae11662f94117f
+    resource: git:ff14f47252b9179945d1de45f8ae11662f94117f
+    last_modified: 2026-11-23T18:57:36Z
+  - id: session-a49ba506-41a4-45b6-9d9e-f1db036620a7.jsonl-1033
+    resource: session:a49ba506-41a4-45b6-9d9e-f1db036620a7.jsonl:1033
+    last_modified: 2026-11-23T19:02:56Z
+  - id: git-b46b2d5cb305b941a6084e5bb65e59fa6d906347
+    resource: git:b46b2d5cb305b941a6084e5bb65e59fa6d906347
+    last_modified: 2026-11-23T21:57:24Z
+  - id: git-e12aaa1b63942bd753783414ed1ffeb8124188c3
+    resource: git:e12aaa1b63942bd753783414ed1ffeb8124188c3
+    last_modified: 2026-11-23T22:04:43Z
+  - id: git-fde24901bd74374c685fedaae87362e1698071c3
+    resource: git:fde24901bd74374c685fedaae87362e1698071c3
+    last_modified: 2026-11-23T22:09:41Z
+  - id: git-c4180e82e4d6d14f89b3f18a337b137081109b88
+    resource: git:c4180e82e4d6d14f89b3f18a337b137081109b88
+    last_modified: 2026-11-24T01:07:46Z
+  - id: git-063e0df07b1d35ca783acaad92e75817828b5b41
+    resource: git:063e0df07b1d35ca783acaad92e75817828b5b41
+    last_modified: 2026-11-24T02:39:17Z
+  - id: session-24741933-6db6-4803-9c9f-581007d2c142.jsonl-1985
+    resource: session:24741933-6db6-4803-9c9f-581007d2c142.jsonl:1985
+    last_modified: 2026-11-24T02:45:46Z
+  - id: session-24741933-6db6-4803-9c9f-581007d2c142.jsonl-2005
+    resource: session:24741933-6db6-4803-9c9f-581007d2c142.jsonl:2005
+    last_modified: 2026-11-24T02:45:47Z
+  - id: git-0f562e3dffb306c838696495202ff3f6c6c8b515
+    resource: git:0f562e3dffb306c838696495202ff3f6c6c8b515
+    last_modified: 2026-11-24T02:55:28Z
+  - id: git-fa22e60f895f403270db61a4e5cccd0b94f53281
+    resource: git:fa22e60f895f403270db61a4e5cccd0b94f53281
+    last_modified: 2026-11-24T03:54:53Z
+  - id: git-b2d90a8571082e81dd9874820cad78d59b14f9af
+    resource: git:b2d90a8571082e81dd9874820cad78d59b14f9af
+    last_modified: 2026-11-24T04:08:20Z
+  - id: git-841ddc15a907cf6cb32c00f4fc173ba775c5c456
+    resource: git:841ddc15a907cf6cb32c00f4fc173ba775c5c456
+    last_modified: 2026-11-24T04:15:17Z
+  - id: git-6afee7b2250c8266b2fab070780236fca2cd3374
+    resource: git:6afee7b2250c8266b2fab070780236fca2cd3374
+    last_modified: 2026-11-24T04:49:03Z
+  - id: session-24741933-6db6-4803-9c9f-581007d2c142.jsonl-4933
+    resource: session:24741933-6db6-4803-9c9f-581007d2c142.jsonl:4933
+    last_modified: 2026-11-24T05:28:40Z
+---
+
+# Play-test harness
+
+## Layers
+
+- **Early autotest**: `DSAutoTest.py` Points list (steps can name module functions such as ProbeDialog and PressContinue) plus `tools/run_capture.ps1` (screenshots, posted keys as real scancodes, `CLICK@x.y` and `MOVE@x.y` steps, archiving the previous GemRB.log). The first self-test route targeted four actors: the Announcer, the Tied-up Prisoner, the Ragged-looking Man and the Vulture. A click-driven exit test was also used.
+- **Scenario harness**: `tools/harness.py` (host) writes a scenario to the game dir, runs GemRB with `DSHarness=1`, and prints a report; `gemrb/GUIScripts/darksun/DSHarness.py` runs the steps in game (`move`, `jump`, `do`, `talk`, `say`, `continue`, `expect`, `until`, `shot`, `wait`, `dialog`, `click`), records dialog choices, trigger expects and variable changes, and mirrors the engine's rule for which replies are offered. The report replaces reading raw logs, and each bug or feature gets its own scenario in `tests/scenarios/` (format in its README).
+- Scenario settings: `start.pos` (always applied through `LeaveAreaLUA`, since `MoveToArea` keeps the old area's coordinates and a party arriving off the new map ignores a later `JumpToPoint`), `pre_globals`, and a `baf` key that compiles test BAF into override BCS first ([BAF compiler](/pipeline/baf-compiler.md)).
+- `click` step: centres the view, posts mouse messages (`center_on_cursor`, `post_click`: 0.3 s hover, then press and hold 0.1 s), accepts a creature script name; see [Click interaction model](/decisions/click-interaction-model.md).
+
+## Scenarios
+
+`prisoner_free` ([Prisoner freeing](/gameplay/prisoner-freeing.md)), `baf_roundtrip`, `area_init`, `move_trigger`, `arena_opening` ([Arena opening](/gameplay/arena-opening.md)), `click_look`, `click_use_creature`, `hostile_turn` ([Allegiance and hostility](/gameplay/allegiance-hostility.md)). Dialog paths are attributed through [Dialog path tracing](/testing/dialog-path-tracing.md).
+
+## Window handling (hidden by rule)
+
+The user requires that runs never show a window or take focus. Today `harness.py` launches GemRB on a private Windows desktop that is never displayed; screenshots use PrintWindow (PIL is no longer needed). `--foreground` is the opt-out.
+
+## History
+
+- 2026-11-24 (earlier): the game window was moved off-screen and focus returned to the previous window. Replaced the same day by the private desktop, because SDL shows a blank white window for about 200 ms at launch, before any poll or WinEvent hook can move it, so the off-screen approach still flashed (the user reported the white window appearing and vanishing).

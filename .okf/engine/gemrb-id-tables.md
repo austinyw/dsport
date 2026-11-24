@@ -1,0 +1,33 @@
+---
+type: architecture
+title: "GemRB id tables"
+description: "Generated action.ids, trigger.ids, object.ids, ea.ids and script.2da overrides the darksun type needs."
+status: draft
+tags: [ids, gemrb, generator]
+generated:
+  by: okf-backfill/0.12.0
+  at: 2026-11-24T08:00:00Z
+sources:
+  - id: git-36a672af2973a26915368f1971f0ea82423d4fef
+    resource: git:36a672af2973a26915368f1971f0ea82423d4fef
+    last_modified: 2026-11-23T18:35:45Z
+  - id: git-c4180e82e4d6d14f89b3f18a337b137081109b88
+    resource: git:c4180e82e4d6d14f89b3f18a337b137081109b88
+    last_modified: 2026-11-24T01:07:46Z
+  - id: git-841ddc15a907cf6cb32c00f4fc173ba775c5c456
+    resource: git:841ddc15a907cf6cb32c00f4fc173ba775c5c456
+    last_modified: 2026-11-24T04:15:17Z
+  - id: git-6afee7b2250c8266b2fab070780236fca2cd3374
+    resource: git:6afee7b2250c8266b2fab070780236fca2cd3374
+    last_modified: 2026-11-24T04:49:03Z
+---
+
+# GemRB id tables
+
+- `tools/gen_ids.py` generates `action.ids` and `trigger.ids` from the IESDP reference, and `object.ids` from the BG2 `object.htm` (86 lines of object functions: Myself, LastTrigger, LastTalkedToBy, Player1..6, nearest-of variants). The demo `object.ids` only defined Myself and Player1, so object names failed to resolve.
+- `EXTRA_ACTIONS` adds `400 RunToPoint(P:Point*)` and `401 SetDialogueRange`. RunToPoint is required by Always Run or GemRB logs an invalid action ([Movement run mode](/gameplay/movement-run-mode.md)).
+- `ea.ids`: alignment/ally-state ids (ANYONE, PC, ENEMY, ...) used by object filters; `script.2da` sets `ADDITIONAL_RECT 1` and the object field layout for rectangles ([BAF compiler](/pipeline/baf-compiler.md)).
+
+## History
+
+- 2026-11-24: RunToPoint was first added as action 395. Moved to 400+ because GemRB's own `gemact.ids` uses 392-399, and a shared number would make one action run as another.
