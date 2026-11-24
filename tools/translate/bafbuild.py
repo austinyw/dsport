@@ -166,10 +166,12 @@ class InitBuilder:
     # (now written) globals. Unit 0 starts from the trigger (PC = 0); unit n runs while PC = n.
     def build_units(self, key, addr):
         self.units, self.resume_ids, self.pending = [], {}, [(0, key, addr, ())]
+        ar = self.ctx.areas.get(self.rid)
+        env0 = {'_geom': (ar.crop, self.ctx.scale)} if ar is not None and hasattr(ar, 'crop') else {}
         while self.pending:
             uid, k, a, st = self.pending.pop(0)
             self.unit, self.paths = uid, []
-            self.run(k, a, st, {}, ('const', True), [])
+            self.run(k, a, st, dict(env0), ('const', True), [])
             self.units.append((uid, self.paths))
             if len(self.units) > MAX_UNITS:
                 self.note(k, None, f'more than {MAX_UNITS} resume points; rest not translated')
@@ -215,6 +217,27 @@ class InitBuilder:
                 f = self.cond(e, env, key, ins, actions)
                 if f is None:                             # reads a value written earlier in this block
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'fresh values')
+                if n == 'WHILE' and f == ('const', True) and env.get('_geom'):
+                    scan = self.party_scan(key, addr, tgt, cid)
+                    if scan:                              # loop over the party testing cells: one rect check
+                        sets, it, done = scan
+                        env[C.var_key(it, cid)] = 9999
+                        env[C.var_key(done[0], cid)] = done[1]
+                        var, val, dnf = sets
+                        g = C.in_boxes('[PC]', dnf, env['_geom'])
+                        name = C.var_name(var[1], var[2], cid)
+                        if g == ('const', False):
+                            addr = tgt; continue
+                        if g == ('const', True):
+                            env[C.var_key(var, cid)] = val
+                            actions.append(f'SetGlobal("{name}","GLOBAL",{val})'); addr = tgt; continue
+                        if len(self.paths) + 1 >= MAX_PATHS or depth >= MAX_DEPTH:
+                            return self.cut(key, env.get('accum_at', addr), stack, env, path, actions,
+                                            'branch budget')
+                        t_env = dict(env); t_env[C.var_key(var, cid)] = val
+                        self.run(key, tgt, stack, t_env, C.simplify(('and', [path, g])),
+                                 actions + [f'SetGlobal("{name}","GLOBAL",{val})'], depth + 1)
+                        path = C.simplify(('and', [path, C.negate(g)])); addr = tgt; continue
                 if f[0] == 'const':
                     addr = nxt if f[1] else tgt; continue
                 if len(self.paths) + 1 >= MAX_PATHS or depth >= MAX_DEPTH:
@@ -322,6 +345,104 @@ class InitBuilder:
             addr = nxt
         self.flush(env, actions)
         self.finish(path, actions)
+
+    # ---------------------------------------------------------------- party position scans
+    # DS idiom (GPL 2@0x2bd and others): walk the party, flag if some member stands in a cell box.
+    #   it = 9999; done = 0
+    #   WHILE done == 0:  it = GETPARTY(it);  IF it != 9999: GETXY(gname[8]); IF <x/y tests>: flag = v
+    #                                          ELSE done = 1
+    # -> flag = v if Exists([PC][rect]) for one of the boxes (the same member must satisfy one conjunction,
+    #    so each conjunction is one rectangle).
+    def party_scan(self, key, addr, end, cid):
+        """WHILE at addr (loop exit at end) -> ((flag var, value, DNF of bounds), iterator var, (done var, value))
+        or None if the loop is not exactly that idiom."""
+        ch = self.chunk(key)
+
+        def at(a):
+            k = ch.index(a)
+            return ch.ins[k] if k is not None else None
+
+        class Fail(Exception):
+            pass
+
+        def dnf(e):
+            if e[0] != 'bin':
+                raise Fail
+            items = e[1]
+            if len(items) == 3 and items[1] in C._FLIP:
+                l, op, r = items
+                for a, o, b in ((l, op, r), (r, C._FLIP[op], l)):
+                    if a[0] == 'var' and a[1] == 'gname' and a[2] in C.AXIS and b[0] == 'num':
+                        return C.axis_bounds(C.AXIS[a[2]], o, b[1])
+                raise Fail
+            acc = dnf(items[0])
+            for i in range(1, len(items), 2):
+                rhs = dnf(items[i + 1])
+                if items[i] == '&&':
+                    acc = [C.meet(x, y) for x in acc for y in rhs]
+                elif items[i] == '||':
+                    acc = acc + rhs
+                else:
+                    raise Fail
+            return acc
+
+        def walk(a, b, conj, seen, out):
+            acc = None
+            while a < b:
+                i = at(a)
+                if i is None:
+                    raise Fail
+                if i.name in NOOP:
+                    pass
+                elif i.name == 'GETXY' and i.args[0] == ('var', 'gname', 8):
+                    seen = True
+                elif i.name == 'ACCUM':
+                    acc = i.args[0]
+                elif i.name == 'IF':
+                    t = gplir.addr_of(i.args[0])
+                    if not seen or acc is None or t > b or (at(t) and at(t).name == 'ELSE'):
+                        raise Fail
+                    walk(a + i.size, t, [C.meet(x, y) for x in conj for y in dnf(acc)], seen, out)
+                    a = t; continue
+                elif i.name == 'SET' and i.args[0][0] == 'var' and i.args[1][0] == 'num' and seen:
+                    out.append((i.args[0], i.args[1][1], conj))
+                else:
+                    raise Fail
+                a += i.size
+
+        try:
+            w = at(addr); s = at(addr + w.size)
+            if not (s and s.name == 'SET' and s.args[1][0] == 'call' and s.args[1][1].name == 'GETPARTY'):
+                return None
+            it = s.args[0]
+            a = addr + w.size + s.size
+            acc = at(a)
+            if not (acc and acc.name == 'ACCUM' and acc.args[0] == ('bin', (it, '!=', ('num', 9999)))):
+                return None
+            iff = at(a + acc.size)
+            t = gplir.addr_of(iff.args[0]) if iff and iff.name == 'IF' else None
+            els = at(t) if t else None
+            if not (els and els.name == 'ELSE'):
+                return None
+            out = []
+            walk(a + acc.size + iff.size, t, [[None] * 4], False, out)
+            e_end = gplir.addr_of(els.args[0])
+            done = [i for i in (at(x) for x in range(t + els.size, e_end)) if i and i.name not in NOOP]
+            if not (len(done) == 1 and done[0].name == 'SET' and done[0].args[1][0] == 'num'):
+                return None
+            q = e_end
+            while q < end:                                 # only ENDIF / WEND back to the loop test remain
+                i = at(q)
+                if i is None or i.name not in ('ENDIF', 'WEND'):
+                    return None
+                q += i.size
+            flags = {(v[1], v[2]) for v, _, _ in out}
+            vals = {val for _, val, _ in out}
+            if len(flags) != 1 or len(vals) != 1 or not C.var_name(out[0][0][1], out[0][0][2], cid):
+                return None
+            return (out[0][0], out[0][1], [b for _, _, c in out for b in c]), it, (done[0].args[0], done[0].args[1][1])
+        except (Fail, AttributeError, IndexError, TypeError):
+            return None
 
     def do_set(self, ins, env, actions, key):
         tgt, val = ins.args

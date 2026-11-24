@@ -22,7 +22,8 @@
     "BTSEE",
     "BTPARTY",
     "BTDONE",
-    "BTNONE"
+    "BTNONE",
+    "BTRECT"
   ],
   "timeout": 40,
   "steps": [
@@ -30,7 +31,7 @@
       "do": "ChangeAIScript(\"DSTEST\",0)"
     },
     {
-      "until": "Global(\"BTSTEP\",\"GLOBAL\",6)",
+      "until": "Global(\"BTSTEP\",\"GLOBAL\",7)",
       "timeout": 8000
     },
     {
@@ -56,6 +57,10 @@
     {
       "expect": "Global(\"BTDONE\",\"GLOBAL\",1)",
       "label": "Continue() falls through to the next block"
+    },
+    {
+      "expect": "Global(\"BTRECT\",\"GLOBAL\",1)",
+      "label": "object rectangles: named + Myself, in and out"
     }
   ]
 }

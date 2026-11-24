@@ -59,3 +59,17 @@ THEN
     SetGlobal("BTDONE","GLOBAL",1)
     SetGlobal("BTSTEP","GLOBAL",6)
 END
+
+// object rectangles (script.2da ADDITIONAL_RECT): <object>[left.top.right.bottom], area px.
+// DS318 stands at (2142,996) in D1RG2A; Player1 starts at (2100,1060).
+IF
+  Global("BTSTEP","GLOBAL",6)
+  Exists("DS318"[2100.950.2200.1050])
+  !Exists("DS318"[0.0.1000.900])
+  Exists(Myself[2000.1000.2200.1100])
+  !Exists(Myself[0.0.1000.900])
+THEN
+  RESPONSE #100
+    SetGlobal("BTRECT","GLOBAL",1)
+    SetGlobal("BTSTEP","GLOBAL",7)
+END

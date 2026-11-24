@@ -10,8 +10,11 @@ Mirrors GemRB b33f0e7 exactly where it matters:
   - layout: GameScript/ParseBCS.cpp (each element on its own line; the action parameter line is
     `i0 x y i1 i2"s0" "s1" AC` with no space before the first quote).
   - objects: 7 fields (ea general race class specific gender alignmen) + 5 filters + "name"OB
-    (no space before OB, or DecodeObject warns), the demo/our script.2da defaults (no rect, no
-    extra parameters).
+    (no space before OB, or DecodeObject warns), no extra parameters. Our script.2da sets
+    ADDITIONAL_RECT = 1: an object may carry a rectangle, written in BAF as <object>[l.t.r.b]
+    (area px, right/bottom exclusive) and in BCS as `<fields> <filters> [l.t.r.b] "name"OB`;
+    objects without one are written as before (DecodeObject tolerates the missing rect).
+    The DLG text parser has no rectangles: they work in BCS only.
   - a response needs at least one action (an empty one gets NoAction()).
   - the action parameter line is read by sscanf: if string0 is empty, string1 is never read.
 Verified in-game: tests/scenarios/baf_roundtrip.json runs tests/baf/dstest.baf.
@@ -281,7 +284,7 @@ def new_obj():
 
 
 def is_null(o):
-    return o is None or (not any(o['fields']) and not any(o['filters']) and not o['name'])
+    return o is None or (not any(o['fields']) and not any(o['filters']) and not o['name'] and not o.get('rect'))
 
 
 class Compiler:
@@ -303,6 +306,13 @@ class Compiler:
         a = a.strip()
         if a == '':
             return None
+        # object rectangle (script.2da ADDITIONAL_RECT = 1): <object>[left.top.right.bottom], area pixels,
+        # right/bottom exclusive. Only objects inside it match (GemRB Targets::FilterObjectRect).
+        m = re.fullmatch(r'(.+?)\s*\[\s*(-?\d+)\s*\.\s*(-?\d+)\s*\.\s*(-?\d+)\s*\.\s*(-?\d+)\s*\]', a, re.S)
+        if m:
+            o = self.obj(m.group(1)) or new_obj()
+            o['rect'] = tuple(int(m.group(k)) for k in range(2, 6))
+            return o
         if a.startswith('"'):
             if not a.endswith('"'):
                 raise BafError(f'bad object name {a}')
@@ -474,6 +484,8 @@ class Compiler:
 def obj_line(o):
     o = o or new_obj()
     nums = ' '.join(str(v) for v in o['fields'] + o['filters'])
+    if o.get('rect'):                  # DecodeObject: '[' right after the last filter's separator
+        nums += ' [%d.%d.%d.%d]' % o['rect']
     return f'{nums} "{o["name"]}"OB'  # no space: DecodeObject expects OB right after the quote
 
 
@@ -520,12 +532,15 @@ def read_bcs(text):
         return lines[k - 1].rstrip('\r')
 
     def dec_obj(ln):
-        m = re.fullmatch(r'((?:-?\d+ ){%d})"([^"]*)"OB' % (OBJ_FIELDS + NESTING), ln)
+        m = re.fullmatch(r'((?:-?\d+ ){%d})(?:\[(-?\d+)\.(-?\d+)\.(-?\d+)\.(-?\d+)\] )?"([^"]*)"OB'
+                         % (OBJ_FIELDS + NESTING), ln)
         if not m:
             raise BafError(f'bad object line: {ln!r}')
         nums = [int(v) for v in m.group(1).split()]
-        o = {'fields': nums[:OBJ_FIELDS], 'filters': nums[OBJ_FIELDS:], 'name': m.group(2)}
-        return None if is_null(o) else o
+        o = {'fields': nums[:OBJ_FIELDS], 'filters': nums[OBJ_FIELDS:], 'name': m.group(6)}
+        if m.group(2) is not None:
+            o['rect'] = tuple(int(m.group(k)) for k in range(2, 6))
+        return None if is_null(o) and not o.get('rect') else o
 
     if nxt() != 'SC':
         raise BafError('missing SC')
@@ -626,6 +641,9 @@ def decompile(blocks, ids=None):
         objn.setdefault(v, s)
 
     def o(x):
+        if x and x.get('rect'):
+            base = o(dict(x, rect=None))
+            return (base if base != '""' else '[0]') + '[%d.%d.%d.%d]' % x['rect']
         if is_null(x):
             return '""'
         if x['name']:
