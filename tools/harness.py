@@ -259,6 +259,38 @@ def screenshot(hwnd, path):
     return True
 
 
+def center_on_cursor(hwnd):
+    """Hidden desktop only: move the window so its client centre is at screen (0, 0), where that desktop's
+    cursor sits. SDL resets its mouse to the real cursor on WM_MOUSELEAVE; there it lands in the middle
+    of the view (no edge scrolling) and on the point post_click() clicks."""
+    r, o = wt.RECT(), wt.POINT(0, 0)
+    user32.GetClientRect(hwnd, ctypes.byref(r))
+    user32.ClientToScreen(hwnd, ctypes.byref(o))
+    w = wt.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(w))
+    dx, dy = -(o.x + r.right // 2), -(o.y + r.bottom // 2)
+    if dx or dy:
+        user32.SetWindowPos(hwnd, None, w.left + dx, w.top + dy, 0, 0, 0x0001 | 0x0004 | 0x0010)  # NOSIZE|NOZORDER|NOACTIVATE
+
+
+def post_click(hwnd, x=None, y=None):
+    """Posted left click at client (x, y), default the centre (no real cursor involved, works on the
+    hidden desktop). SDL takes the position from lParam."""
+    if x is None:
+        r = wt.RECT()
+        user32.GetClientRect(hwnd, ctypes.byref(r))
+        x, y = r.right // 2, r.bottom // 2
+    lp = (y << 16) | (x & 0xFFFF)
+    # back to back: SDL answers WM_MOUSELEAVE by moving its mouse to the real cursor (off the window on the
+    # hidden desktop), and button events use SDL's stored position, not lParam
+    # GameControl picks the object under the mouse once per frame (UpdateCursor), so one frame must pass
+    # between the move and the button
+    user32.PostMessageW(hwnd, 0x0200, 0, lp)                                 # move
+    time.sleep(0.05)
+    for msg, w in ((0x0200, 0), (0x0201, 1), (0x0200, 1), (0x0202, 0)):   # move, ldown, move, lup
+        user32.PostMessageW(hwnd, msg, w, lp)
+
+
 def write_png(path, w, h, bgra):
     """Minimal RGB PNG writer (no PIL needed)."""
     import struct
@@ -332,6 +364,13 @@ def run(sc, keep_open=False, background=True):
                 h = find_window(p.pid, desk)
                 if h:
                     screenshot(h, os.path.join(CUR, 'shots', ev['name'] + '.png'))
+            if ev['ev'] == 'click':
+                h = find_window(p.pid, desk)
+                if h:
+                    if desk:
+                        center_on_cursor(h)
+                    time.sleep(ev.get('delay', 600) / 1000.0)
+                    post_click(h)
             if ev['ev'] == 'done' and keep_open:
                 pass
     if p.poll() is None:

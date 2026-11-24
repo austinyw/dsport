@@ -8,6 +8,8 @@
 # Steps (one dict each; the first key names it):
 #   {"move": [x, y]}                 party walks there
 #   {"jump": [x, y]}                 party teleports there (same area)
+#   {"click": [x, y]}                left click on that area point (view centred there; camera
+#                                    stops following the party), e.g. an info point
 #   {"do": "IE action", "who": 1}    run an action as party member `who` (default 1)
 #   {"talk": "DS318", "dlg": "G..."} the actor starts its dialog with Player1
 #   {"say": "text" | 3}              choose a reply by text substring or transition index
@@ -262,6 +264,10 @@ def _Tick():
 			ShowState()
 		return
 
+	if S.pop("recenter", False):
+		from GUIDefines import SF_CENTERONACTOR, OP_OR
+		GemRB.GameControlSetScreenFlags(SF_CENTERONACTOR, OP_OR)
+
 	steps = S["sc"].get("steps", [])
 	cur = steps[S["step"]] if 0 <= S["step"] < len(steps) else None
 
@@ -350,6 +356,14 @@ def _Tick():
 		for pc in range(1, GemRB.GetPartySize() + 1):
 			GemRB.ExecuteString("JumpToPoint([%d.%d])" % tuple(st["jump"]), pc)
 		Emit("jump", to=st["jump"])
+		return
+	if k == "click":  # left click on an area point: centre the view there, the driver posts the click
+		from GUIDefines import SF_CENTERONACTOR, OP_NAND
+		GemRB.GameControlSetScreenFlags(SF_CENTERONACTOR, OP_NAND)
+		GemRB.ExecuteString("MoveViewPoint([%d.%d],0)" % tuple(st["click"]), 1)
+		Emit("click", at=st["click"], delay=600)   # driver: wait `delay` ms, click the window centre
+		S["wait_until"] = now + st.get("time", 2000) / 1000.0
+		S["recenter"] = True                      # follow the party again before the next step
 		return
 	if k == "do":
 		GemRB.ExecuteString(st["do"], st.get("who", 1))
