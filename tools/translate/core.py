@@ -66,6 +66,22 @@ def scan_constants(gpldata, field_types):
     return dict(GLOBAL_CONST)
 
 
+def scan_talkers(gpldata, field_types):
+    """Object ids that get a talk handler somewhere (CREATE_TALKTO_TRIGGER(off, chunk, name(-id)))."""
+    import gplir
+    out = set()
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpldata.get(tag, num), field_types)
+            except Exception:
+                continue
+            for ins in ins_list:
+                if ins.name == 'CREATE_TALKTO_TRIGGER' and ins.args[2][0] == 'name':
+                    out.add(abs(ins.args[2][1]))
+    return out
+
+
 def scan_returning(gpldata, field_types):
     """Object ids some TELEPORT moves into a real region (not 255). Region 255 is DS's storage: an object sent
     there that never comes back is simply out of play."""

@@ -286,9 +286,11 @@ def post_click(hwnd, x=None, y=None):
     # GameControl picks the object under the mouse once per frame (UpdateCursor), so one frame must pass
     # between the move and the button
     user32.PostMessageW(hwnd, 0x0200, 0, lp)                                 # move
-    time.sleep(0.05)
-    for msg, w in ((0x0200, 0), (0x0201, 1), (0x0200, 1), (0x0202, 0)):   # move, ldown, move, lup
-        user32.PostMessageW(hwnd, msg, w, lp)
+    time.sleep(0.3)                     # hover: lastActor on the move event, cursor kind on the next frame
+    user32.PostMessageW(hwnd, 0x0200, 0, lp)                 # move (no move with the button held: a drag)
+    user32.PostMessageW(hwnd, 0x0201, 1, lp)                 # ldown
+    time.sleep(0.1)                                          # held for a few frames, like a real click
+    user32.PostMessageW(hwnd, 0x0202, 0, lp)                 # lup
 
 
 def write_png(path, w, h, bgra):

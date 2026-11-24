@@ -1,0 +1,21 @@
+{
+  "name": "click_use_creature",
+  "about": "BG2-style click on a creature (user decision, session 5): talk if it has a talk handler, else USE, else LOOK. The USE handler becomes the creature's dialog (built like a talk handler); its script sets it when TU<oid> is set (D<oid> marks which). D1RG0D's init registers USE(GPL 6@0x096c) on the mirrors (object 2002): clicking them shows 'You feel a strange force tugging at you' (G006096C).",
+  "start": {
+    "area": "D1RG0D",
+    "pos": [4503, 4300],
+    "globals": {"GF036": 0},
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "watch": ["TU2002", "D2002", "GF036"],
+  "timeout": 40,
+  "steps": [
+    {"until": "Global(\"D2002\",\"GLOBAL\",1)", "timeout": 5000},
+    {"expect": "Global(\"TU2002\",\"GLOBAL\",1)", "label": "D1RG0D init registered the mirrors' USE handler"},
+    {"expect": "Global(\"D2002\",\"GLOBAL\",1)", "label": "the mirrors' dialog is their USE handler"},
+    {"click": "DS2002"},
+    {"dialog": "G006096C"},
+    {"shot": "mirrors"},
+    {"continue": true}
+  ]
+}

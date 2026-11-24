@@ -662,6 +662,24 @@ def translate_inits(ctx, regions, src_dir):
             ctx.region = rid
             a = ctx.areas.get(rid)
             where = f'{C.obj_script_name(oid)}.baf' if host == 'actor' else f'{a.name if a else rid}.baf'
+            if host == 'actor' and letter in CLICK_ORDER:
+                # BG2-style click on a creature: talk if it has a talk handler, else use, else look. The handler
+                # becomes the creature's dialog (built like a talk handler); its script switches the dialog.
+                if oid in ctx.talkers:
+                    todo.setdefault(rid, []).append((where, (f'GPL{ch}@{off:#06x}', kind,
+                                                             f'object {oid} has a talk dialog: a click talks')))
+                    continue
+                d = ctx.request_dialog(ch, off)
+                mark = (0 if letter == 'U' else 100) + i + 1
+                g = [f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})',
+                     f'!Global("D{oid}","GLOBAL",{mark})']
+                if letter == 'K':
+                    g.append(f'Global("{A.trig_var("U", oid)}","GLOBAL",0)')
+                text = (f'// {kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} -> its dialog {d} '
+                        f'(a click talks)\n\nIF\n' + ''.join(f'  {x}\n' for x in g) +
+                        f'THEN\n  RESPONSE #100\n    SetDialog("{d}")\n    SetGlobal("D{oid}","GLOBAL",{mark})\nEND\n')
+                blocks.setdefault(('actor', oid), []).append((-1, text))
+                continue
             click = host == 'area' and letter in CLICK_ORDER and a is not None and hasattr(a, 'region') \
                 and object_boxes(a, ctx.scale, oid)
             guard = click_guard(letter, oid) if click else dispatch_guard(letter, kind, rng, host)
@@ -689,7 +707,12 @@ def translate_inits(ctx, regions, src_dir):
             blocks.setdefault(hkey, []).append((order, text))
             todo.setdefault(rid, []).extend((where, t) for t in h.todo)
     out = {}
+    written = set(ctx.dialogs)
     for (host, k), bl in blocks.items():
+        # a creature's USE/LOOK dialog that has no text was not written (it needs a script): leave the block out
+        bl = [(o, t) if not (o == -1 and t.split('-> its dialog ')[1].split()[0] not in written) else
+              (o, '// TODO ' + t.splitlines()[0][3:] + ': that handler has no text, no dialog was made\n')
+              for o, t in bl]
         text = '\n'.join(t for _, t in sorted(bl, key=lambda x: x[0]))
         if host == 'click':                     # info point(s) over the object's placements in its region
             rid, oid = k
