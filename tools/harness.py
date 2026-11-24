@@ -1,7 +1,8 @@
 """Run a scripted play-test scenario in GemRB and print a compact, structured report.
 
 usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--raw] [--log-all] [--foreground]
-  The game window runs off-screen without taking the focus unless --foreground (or --keep-open) is given.
+  The game runs on a private, never-shown desktop (no window, no flash, no focus change) unless
+  --foreground (or --keep-open) is given.
 
 The scenario (see tests/scenarios/README.md) names a start state (area, position, globals, items)
 and steps (move, talk, say, continue, expect, shot, ...). This driver:
@@ -18,6 +19,7 @@ Exit status: 0 if every expect passed and nothing failed, else 1.
 import ctypes
 import ctypes.wintypes as wt
 import json
+import msvcrt
 import os
 import re
 import shutil
@@ -146,7 +148,7 @@ def prepare(sc):
 user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
 
 
-def find_window(pid):
+def find_window(pid, desktop=None):
     found = []
 
     @ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
@@ -156,48 +158,83 @@ def find_window(pid):
         if p.value == pid and user32.IsWindowVisible(h):
             found.append(h)
         return True
-    user32.EnumWindows(cb, 0)
+    if desktop:
+        user32.EnumDesktopWindows(desktop, cb, 0)
+    else:
+        user32.EnumWindows(cb, 0)
     return found[0] if found else None
 
 
-SWP_NOSIZE, SWP_NOACTIVATE, HWND_BOTTOM = 0x1, 0x10, 1
-SM_XVIRTUALSCREEN = 76
-SW_SHOWNOACTIVATE = 4
+kernel32 = ctypes.windll.kernel32
+user32.CreateDesktopW.restype = wt.HANDLE
+user32.CreateDesktopW.argtypes = [wt.LPCWSTR, wt.LPCWSTR, ctypes.c_void_p, wt.DWORD, wt.DWORD, ctypes.c_void_p]
+user32.CloseDesktop.argtypes = [wt.HANDLE]
+user32.EnumDesktopWindows.argtypes = [wt.HANDLE, ctypes.c_void_p, wt.LPARAM]
+kernel32.WaitForSingleObject.argtypes = [wt.HANDLE, wt.DWORD]
+kernel32.GetExitCodeProcess.argtypes = [wt.HANDLE, ctypes.POINTER(wt.DWORD)]
+kernel32.TerminateProcess.argtypes = [wt.HANDLE, ctypes.c_uint]
+kernel32.CloseHandle.argtypes = [wt.HANDLE]
+HIDDEN_DESKTOP = 'dsharness'
 
 
-class Background:
-    """Keep the game window out of the way (default; --foreground disables): it is moved off-screen
-    and the window that was in front before the launch gets the focus back whenever the game takes it.
-    PrintWindow screenshots still work on an off-screen window."""
+class _SI(ctypes.Structure):
+    _fields_ = [('cb', wt.DWORD), ('lpReserved', wt.LPWSTR), ('lpDesktop', wt.LPWSTR), ('lpTitle', wt.LPWSTR),
+                ('dwX', wt.DWORD), ('dwY', wt.DWORD), ('dwXSize', wt.DWORD), ('dwYSize', wt.DWORD),
+                ('dwXCountChars', wt.DWORD), ('dwYCountChars', wt.DWORD), ('dwFillAttribute', wt.DWORD),
+                ('dwFlags', wt.DWORD), ('wShowWindow', wt.WORD), ('cbReserved2', wt.WORD),
+                ('lpReserved2', ctypes.c_void_p), ('hStdInput', wt.HANDLE), ('hStdOutput', wt.HANDLE),
+                ('hStdError', wt.HANDLE)]
 
-    def __init__(self):
-        self.prev = user32.GetForegroundWindow()
-        self.moved = None
 
-    def give_back(self):
-        if not self.prev or not user32.IsWindow(self.prev):
-            return
-        fg = user32.GetForegroundWindow()
-        t_fg = user32.GetWindowThreadProcessId(fg, None)
-        t_me = ctypes.windll.kernel32.GetCurrentThreadId()
-        user32.AttachThreadInput(t_me, t_fg, True)          # lets us pass the focus on
-        user32.SetForegroundWindow(self.prev)
-        user32.AttachThreadInput(t_me, t_fg, False)
+class _PI(ctypes.Structure):
+    _fields_ = [('hProcess', wt.HANDLE), ('hThread', wt.HANDLE), ('dwProcessId', wt.DWORD), ('dwThreadId', wt.DWORD)]
 
-    def enforce(self, hwnd):
-        if not hwnd:
-            return
-        r = wt.RECT()
-        user32.GetWindowRect(hwnd, ctypes.byref(r))
-        x = user32.GetSystemMetrics(SM_XVIRTUALSCREEN) - (r.right - r.left) - 400
-        if r.left != x:
-            user32.SetWindowPos(hwnd, HWND_BOTTOM, x, r.top, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
-        if user32.GetForegroundWindow() == hwnd:
-            self.give_back()
+
+class HiddenProcess:
+    """Run GemRB on a private desktop (default; --foreground disables). Windows never shows that desktop,
+    so the game window cannot appear, flash or take the focus, while PrintWindow screenshots still work
+    (the game renders normally there). Moving the window off-screen was not enough: SDL shows a blank white
+    window at screen centre for ~200 ms before any hook or poll can move it.
+    Popen-like: pid, poll(), kill(), returncode; .desktop is passed to find_window."""
+
+    def __init__(self, argv, cwd, log):
+        self.desktop = user32.CreateDesktopW(HIDDEN_DESKTOP, None, None, 0, 0x10000000, None)  # GENERIC_ALL
+        if not self.desktop:
+            raise OSError('CreateDesktop failed: %d' % ctypes.GetLastError())
+        out = msvcrt.get_osfhandle(log.fileno())
+        os.set_handle_inheritable(out, True)
+        si = _SI(cb=ctypes.sizeof(_SI), lpDesktop=HIDDEN_DESKTOP, dwFlags=0x100,   # STARTF_USESTDHANDLES
+                 hStdInput=None, hStdOutput=out, hStdError=out)
+        pi = _PI()
+        cmd = ctypes.create_unicode_buffer(subprocess.list2cmdline(argv))
+        if not kernel32.CreateProcessW(None, cmd, None, None, True, 0x08000000, None, cwd,  # CREATE_NO_WINDOW
+                                       ctypes.byref(si), ctypes.byref(pi)):
+            err = ctypes.GetLastError()
+            user32.CloseDesktop(self.desktop)
+            raise OSError('CreateProcess failed: %d' % err)
+        os.set_handle_inheritable(out, False)
+        kernel32.CloseHandle(pi.hThread)
+        self.handle, self.pid, self.returncode = pi.hProcess, pi.dwProcessId, None
+
+    def poll(self):
+        if self.returncode is None and kernel32.WaitForSingleObject(self.handle, 0) == 0:
+            code = wt.DWORD()
+            kernel32.GetExitCodeProcess(self.handle, ctypes.byref(code))
+            self.returncode = code.value
+        return self.returncode
+
+    def kill(self):
+        if self.poll() is None:
+            kernel32.TerminateProcess(self.handle, 1)
+            kernel32.WaitForSingleObject(self.handle, 5000)
+            self.poll()
+
+    def close(self):
+        kernel32.CloseHandle(self.handle)
+        user32.CloseDesktop(self.desktop)
 
 
 def screenshot(hwnd, path):
-    from PIL import Image
     r = wt.RECT()
     user32.GetClientRect(hwnd, ctypes.byref(r))
     w, h = r.right, r.bottom
@@ -218,8 +255,24 @@ def screenshot(hwnd, path):
     buf = ctypes.create_string_buffer(w * h * 4)
     gdi32.GetDIBits(mdc, bmp, 0, h, buf, ctypes.byref(bi), 0)
     gdi32.DeleteObject(bmp); gdi32.DeleteDC(mdc); user32.ReleaseDC(hwnd, hdc)
-    Image.frombuffer('RGBA', (w, h), buf, 'raw', 'BGRA', 0, 1).convert('RGB').save(path)
+    write_png(path, w, h, buf.raw)
     return True
+
+
+def write_png(path, w, h, bgra):
+    """Minimal RGB PNG writer (no PIL needed)."""
+    import struct
+    import zlib
+    rgb = bytearray(w * h * 3)
+    rgb[0::3], rgb[1::3], rgb[2::3] = bgra[2::4], bgra[1::4], bgra[0::4]
+    stride = w * 3
+    raw = b''.join(b'\0' + bytes(rgb[y * stride:(y + 1) * stride]) for y in range(h))
+
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    with open(path, 'wb') as f:
+        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
+                + chunk(b'IDAT', zlib.compress(raw, 6)) + chunk(b'IEND', b''))
 
 
 # ---------------------------------------------------------------- run
@@ -256,25 +309,15 @@ def run(sc, keep_open=False, background=True):
     archive_old_log()
     log = open(os.path.join(CUR, 'run.log'), 'w', encoding='utf-8', errors='replace')
     t0 = time.time()
-    bg = Background() if background and not keep_open else None
-    kw = {}
-    if bg:
-        si = subprocess.STARTUPINFO()
-        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-        si.wShowWindow = SW_SHOWNOACTIVATE
-        env = dict(os.environ, SDL_WINDOW_NO_ACTIVATION_WHEN_SHOWN='1')   # newer SDL2 only; harmless
-        kw = {'startupinfo': si, 'env': env}
-    p = subprocess.Popen([os.path.join(GEMRB, 'gemrb.exe'), '-c', cfgp], cwd=GEMRB, stdout=log,
-                         stderr=subprocess.STDOUT, **kw)
+    argv = [os.path.join(GEMRB, 'gemrb.exe'), '-c', cfgp]
+    if background and not keep_open:
+        p = HiddenProcess(argv, GEMRB, log)
+    else:
+        p = subprocess.Popen(argv, cwd=GEMRB, stdout=log, stderr=subprocess.STDOUT)
+    desk = getattr(p, 'desktop', None)
     evp = os.path.join(CUR, 'events.jsonl')
     seen, limit = 0, sc.get('timeout', 120) + 40
-    if bg:                                  # catch the window as soon as it appears
-        t1 = time.time()
-        while p.poll() is None and time.time() - t1 < 20 and not find_window(p.pid):
-            time.sleep(0.01)
     while p.poll() is None and time.time() - t0 < limit:
-        if bg:
-            bg.enforce(find_window(p.pid))
         time.sleep(0.2)
         if not os.path.exists(evp):
             continue
@@ -286,7 +329,7 @@ def run(sc, keep_open=False, background=True):
                 break
             seen += 1
             if ev['ev'] == 'shot':
-                h = find_window(p.pid)
+                h = find_window(p.pid, desk)
                 if h:
                     screenshot(h, os.path.join(CUR, 'shots', ev['name'] + '.png'))
             if ev['ev'] == 'done' and keep_open:
@@ -296,6 +339,8 @@ def run(sc, keep_open=False, background=True):
             time.sleep(2)
             if p.poll() is None:
                 p.kill()
+    if desk:
+        p.close()
     log.close()
     events = []
     if os.path.exists(evp):
