@@ -113,10 +113,124 @@ def _who_actions(who, action):
     return [action] if who == 'Myself' else [f'ActionOverride({who},{action})']
 
 
+# ------------------------------------------------------------------ items (dsun-exe-reference GIVE/TAKE/DROP)
+NEW, ALL, PARTY = 9999, 32767, 32766          # GIVE from 9999 creates; TAKE to 9999 destroys; count 32767 = all
+
+
+def _item(e):
+    """Item expression -> (object id, ITM resref or None)."""
+    oid = _object_id(e)
+    return oid, (C.item_res(oid) if oid is not None else None)
+
+
+def _is_party(e, env, chunk):
+    e = _unwrap(e)
+    return C.static(e, env, chunk) == PARTY or e == ('var', 'gname', 5)
+
+
+def _give(ins, env, chunk):
+    """GIVE(count, item, to, from) -> actions; the GPL result (items moved) is the count."""
+    cnt, item, to, frm = ins.args[:4]
+    c = C.static(cnt, env, chunk)
+    oid, res = _item(item)
+    if not isinstance(c, int) or oid is None:
+        return [], 'GIVE of a computed item/count'
+    if res is None:
+        return [], f'GIVE of object {oid}, which is no converted item'
+    tgt = C.obj_ref(to, env, chunk)
+    if tgt is None:
+        return [], 'GIVE to a computed object'
+    f = C.static(frm, env, chunk)
+    if f == NEW:                                       # new items; GemRB drops them at the feet when full
+        return [f'GiveItemCreate("{res}",{tgt},0,0,0)'] * max(1, c), None
+    if _is_party(frm, env, chunk):                     # the party hands it over: the receiver takes it
+        return _who_actions(tgt, f'TakePartyItemNum("{res}",{c})'), None
+    src = C.obj_ref(frm, env, chunk)
+    if src is None:
+        return [], 'GIVE from a computed object'
+    return _move(src, tgt, res, max(1, c)), None
+
+
+def _move(src, dst, res, n):
+    """Move n of an item from object src to dst. Creatures carry no items yet (tasks/creature-inventories), so
+    the giver destroys one if it has it and the receiver gets a new one: a move either way, never nothing."""
+    return (_who_actions(src, f'DestroyItem("{res}")') + [f'GiveItemCreate("{res}",{dst},0,0,0)']) * n
+
+
+def _take(ins, env, chunk):
+    """TAKE(count, item, from, to)."""
+    cnt, item, frm, to = ins.args[:4]
+    c = C.static(cnt, env, chunk)
+    if C.static(item, env, chunk) == ALL:
+        return [], 'TAKE of every item'
+    oid, res = _item(item)
+    if not isinstance(c, int) or oid is None:
+        return [], 'TAKE of a computed item/count'
+    if res is None:
+        return [], f'TAKE of object {oid}, which is no converted item'
+    t = C.static(to, env, chunk)
+    if _is_party(frm, env, chunk):
+        if t == NEW:
+            return ([f'DestroyPartyItem("{res}",1)'] if c == ALL else [f'DestroyPartyItem("{res}",0)'] * c), None
+        dst = C.obj_ref(to, env, chunk)
+        if dst is None:
+            return [], 'TAKE to a computed object'
+        return _who_actions(dst, f'TakePartyItemAll("{res}")' if c == ALL else f'TakePartyItemNum("{res}",{c})'), None
+    src = C.obj_ref(frm, env, chunk)
+    if src is None:
+        return [], 'TAKE from a computed object'
+    if t == NEW:
+        return _who_actions(src, f'DestroyItem("{res}")') * (1 if c == ALL else c), \
+            ('TAKE of all of an item from an object destroys one' if c == ALL else None)
+    dst = C.obj_ref(to, env, chunk)
+    if dst is None:
+        return [], 'TAKE to a computed object'
+    return _move(src, dst, res, 1 if c == ALL else c), None
+
+
+def _drop(ins, env, chunk):
+    """DROP(count, item, who): only 'everything' (32767, 32767) maps (DropInventory)."""
+    cnt, item, who = ins.args[:3]
+    if C.static(cnt, env, chunk) != ALL or C.static(item, env, chunk) != ALL:
+        return [], 'DROP of a single item'
+    if C.static(who, env, chunk) == PARTY:
+        return [f'ActionOverride(Player{i},DropInventory())' for i in range(1, 7)], None
+    w = C.obj_ref(who, env, chunk)
+    if w is None:
+        return [], 'DROP by a computed object'
+    return _who_actions(w, 'DropInventory()'), None
+
+
+ITEM_OPS = {'GIVE': _give, 'TAKE': _take, 'DROP': _drop}
+
+
+def accum_effects(e, env, chunk, ctx):
+    """ACCUM <= expr runs the commands inside expr. GIVE always succeeds in the port (GiveItemCreate drops
+    what does not fit), so a GIVE call is replaced by its count after its actions are emitted; the
+    `GIVE(..) == 0` (inventory full) branches then fold away. Returns (expr, actions, [todo reasons])."""
+    acts, whys = [], []
+
+    def walk(x):
+        if x[0] == 'call' and x[1].name == 'GIVE':
+            a, why = map_action(x[1], env, chunk, ctx)
+            c = C.static(x[1].args[0], env, chunk)
+            if why or not isinstance(c, int):
+                whys.append(why or 'GIVE of a computed count')
+                return x
+            acts.extend(a)
+            return ('num', c)
+        if x[0] == 'bin':
+            return ('bin', tuple(walk(y) if isinstance(y, tuple) else y for y in x[1]))
+        return x
+    return walk(e), acts, whys
+
+
 def map_action(ins, env, chunk, ctx):
     n = ins.name
     if n in COSMETIC:
         return [], None
+    if n in ITEM_OPS:
+        return ITEM_OPS[n](ins, env, chunk)
     if n in ENTITY:
         return _register(ins, env, chunk, ctx)
     if n == 'CLEAR_LOS':

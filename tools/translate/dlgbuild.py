@@ -123,7 +123,11 @@ class DialogBuilder:
             if n in NOOP:
                 addr = nxt; continue
             if n == 'ACCUM':
-                env['accum'] = ins.args[0]; env.pop('accumv', None)
+                e, acts, whys = A.accum_effects(ins.args[0], env, chunk, self.ctx)
+                actions.extend(acts)
+                for why in whys:
+                    self.note(chunk, ins, why)
+                env['accum'] = e; env.pop('accumv', None)
                 addr = nxt; continue
             if n in ('IF', 'WHILE'):
                 tgt = self.false_target(chunk, gplir.addr_of(ins.args[0]))
@@ -291,7 +295,11 @@ class DialogBuilder:
             if n == 'SET':
                 self.do_set(ins, env, post, chunk); addr = nxt; continue
             if n == 'ACCUM':
-                env['accum'] = ins.args[0]; addr = nxt; continue
+                e, acts, whys = A.accum_effects(ins.args[0], env, chunk, self.ctx)
+                post.extend(acts)
+                for why in whys:
+                    self.note(chunk, ins, why)
+                env['accum'] = e; addr = nxt; continue
             if n in ('CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION', 'ELSE', 'WEND', 'JUMP', 'IF',
                      'WHILE', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'EXIT_GPL', 'MENU'):
                 break

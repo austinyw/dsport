@@ -210,7 +210,11 @@ class InitBuilder:
             if n in NOOP:
                 addr = nxt; continue
             if n == 'ACCUM':
-                env['accum'] = ins.args[0]; env['accum_at'] = addr; env.pop('accumv', None); addr = nxt; continue
+                e, acts, whys = A.accum_effects(ins.args[0], env, cid, self.ctx)
+                actions.extend(acts)
+                for why in whys:
+                    self.note(key, ins, why, actions)
+                env['accum'] = e; env['accum_at'] = addr; env.pop('accumv', None); addr = nxt; continue
             if n in ('IF', 'WHILE'):
                 tgt = self.false_target(key, gplir.addr_of(ins.args[0]))
                 e = env.get('accum', ('num', 0))
