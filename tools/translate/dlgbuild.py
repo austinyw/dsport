@@ -230,7 +230,7 @@ class DialogBuilder:
             key = C.var_key(tgt, chunk)
             if name and isinstance(v, int):
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[key] = v; return
-            env.pop(key, None)
+            env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[key] = v; return
         self.note(chunk, ins, 'assignment not expressible')
@@ -253,12 +253,9 @@ class DialogBuilder:
         return v if v in ('END', 'CLOSE') else None
 
     def text_of(self, e, env, chunk):
-        v = C.static(e, env, chunk)
-        if isinstance(v, str):
-            return '<CHARNAME>' if v == '<name>' else v.strip()
-        if e[0] == 'var' and e[1] in ('gstr', 'lstr'):
-            return '<' + C.token_name(e[1], e[2], chunk) + '>'
-        return '...'
+        """One PRINT_STRING piece, unstripped: DS appends pieces to one buffer (yuan-ti: a bounded strcat,
+        no separator), so 'Do not worry, ' + name + '. Your turn' joins as written."""
+        return C.print_text(e, env, chunk)
 
     def text_state(self, chunk, addr, stack, env, pending=(), carry=False):
         """carry: a root state (no incoming transition): the pending pre-actions become this state's
@@ -288,7 +285,7 @@ class DialogBuilder:
             if n == 'PRINT_STRING':
                 lines.append(self.text_of(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk)); addr = nxt; continue
             if n == 'PRINT_NEWLINE':
-                lines.append(''); addr = nxt; continue
+                lines.append('\n'); addr = nxt; continue
             if n in NOOP:
                 addr = nxt; continue
             if n == 'SET':
@@ -303,7 +300,7 @@ class DialogBuilder:
             if why:
                 self.note(chunk, ins, why)
             addr = nxt
-        self.states[idx]['text'] = '\n'.join(lines).strip('\n') or '...'
+        self.states[idx]['text'] = C.join_text(lines) or '...'
         ch = self.chunk(chunk); k = ch.index(addr)
         if k is not None and ch.ins[k].name == 'MENU':
             self.states[idx]['trans'] = self.menu_trans(chunk, addr, stack, env, post)
@@ -316,7 +313,7 @@ class DialogBuilder:
         if key in self.memo:
             return self.memo[key]
         ins = self.chunk(chunk).ins[self.chunk(chunk).index(addr)]
-        idx = self.new_state(key, self.text_of(ins.args[0], env, chunk))
+        idx = self.new_state(key, self.text_of(ins.args[0], env, chunk).strip())
         self.depth += 1
         try:
             self.states[idx]['trans'] = self.menu_trans(chunk, addr, stack, env,
@@ -333,7 +330,7 @@ class DialogBuilder:
             f = self.cond_of(cond, env, chunk, ins)
             if f == ('const', False):
                 continue
-            label = self.text_of(text, env, chunk)
+            label = self.text_of(text, env, chunk).strip()
             fa = gplir.addr_of(func)
             alts = self.run(chunk, fa, stack + ((chunk, after),), env, post)
             if len(alts) > 1 and any(self.has_random(a.cond) for a in alts):
@@ -355,8 +352,10 @@ class DialogBuilder:
         return [{'text': None, 'cond': a.cond, 'actions': a.actions, 'next': a.target} for a in alts]
 
     # ---------------------------------------------------------------- entry
-    def build(self, chunk, addr):
-        alts = self.run(chunk, addr, (), {}, [])
+    def build(self, chunk, addr, stack=()):
+        """stack: GPL calls the entry point is inside [(chunk, return address)], for dialogs started from
+        the middle of a script (the text returns into the caller)."""
+        alts = self.run(chunk, addr, tuple(stack), {}, [])
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions

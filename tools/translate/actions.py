@@ -14,7 +14,7 @@ if os.path.exists(_reqf):
     for m in re.finditer(r'code = (\d+)\s+name = "([^"]+)"\s+doc = "([^"]*)"', txt):
         _REQ[int(m.group(1))] = (m.group(2), m.group(3))
 
-COSMETIC = {'SOUND', 'MUSIC', 'CLEAR_LOS'}               # no-ops for now (sound/music come later)
+COSMETIC = {'SOUND', 'MUSIC'}                            # no-ops for now (sound/music come later)
 CELL = (('var', 'gname', 1), ('var', 'gname', 2))        # the cell GETXY(obj) wrote
 
 
@@ -30,6 +30,47 @@ def _object_id(e):
     if e[0] == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
         e = _unwrap(e[1].args[0])
     return e[1] if e[0] == 'name' else None
+
+
+# Object triggers (yuan-ti dsun-exe-reference "Trigger lists" / "Per-creature scripts"): registering one
+# sets T<letter><oid> = handler number; bafbuild writes the dispatch blocks. In/not-in LOS share one slot.
+ENTITY = {  # command: (letter, index of the object arg, index of offset, index of chunk, index of range)
+    'CREATE_NOORDERS_TRIGGER': ('N', 2, 0, 1, None), 'CREATE_INLOS_TRIGGER': ('L', 2, 0, 1, 3),
+    'CREATE_NOTINLOS_TRIGGER': ('L', 2, 0, 1, 3), 'CREATE_ATTACK_TRIGGER': ('A', 2, 0, 1, None),
+    'CREATE_LOOK_TRIGGER': ('K', 2, 0, 1, None), 'CREATE_USE_TRIGGER': ('U', 2, 0, 1, None),
+    'CREATE_USEWITH_TRIGGER': ('W', 0, 2, 3, None), 'CREATE_PICKUP_TRIGGER': ('P', 2, 0, 1, None)}
+
+
+def trig_var(letter, oid):
+    return f'T{letter}{oid}'
+
+
+def owner_id(e, ctx):
+    """Object expression -> object id: name(-id), or gname[6]/[7] (the object running the handler)."""
+    e = _unwrap(e)
+    if e[0] == 'name':
+        return e[1]
+    if e[0] == 'var' and e[1] == 'gname' and e[2] in (6, 7) and ctx.owner is not None:
+        return ctx.owner
+    return None
+
+
+def _register(ins, env, chunk, ctx):
+    letter, io, ioff, ich, irng = ENTITY[ins.name]
+    oid = owner_id(ins.args[io], ctx)
+    off, ch = C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk)
+    rng = C.static(ins.args[irng], env, chunk) if irng is not None else None
+    if oid is None or not isinstance(off, int) or not isinstance(ch, int) or (irng is not None and not isinstance(rng, int)):
+        return [], f'{ins.name} with a computed object/handler'
+    if ch == 0:                                            # GPL file 0 = no script: the trigger is cleared
+        return [f'SetGlobal("{trig_var(letter, oid)}","GLOBAL",0)'], None
+    if ch not in ctx.g.types.get('GPL ', {}):
+        return [], f'{ins.name}: GPL file {ch} does not exist'
+    if letter == 'W':
+        other = owner_id(ins.args[1], ctx)
+        rng = other if other is not None else -1          # the item/object used: part of the handler key
+    k = ctx.entity_handler(letter, oid, ch, off, rng, ins.name)
+    return [f'SetGlobal("{trig_var(letter, oid)}","GLOBAL",{k})'], None
 
 
 def _create_at(cre, x, y, env, chunk, ctx):
@@ -76,6 +117,13 @@ def map_action(ins, env, chunk, ctx):
     n = ins.name
     if n in COSMETIC:
         return [], None
+    if n in ENTITY:
+        return _register(ins, env, chunk, ctx)
+    if n == 'CLEAR_LOS':
+        oid = owner_id(ins.args[0], ctx)
+        if oid is None:
+            return [], 'CLEAR_LOS of a computed object'
+        return [f'SetGlobal("{trig_var("L", oid)}","GLOBAL",0)'], None
     if n == 'GETXY':
         env['getxy'] = C.obj_ref(ins.args[0], env, chunk)     # gname[1..3] = that object's cell
         return [], None if env['getxy'] else 'GETXY of a computed object'
