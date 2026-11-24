@@ -285,8 +285,11 @@ def is_null(o):
 
 
 class Compiler:
-    def __init__(self, ids=None):
+    def __init__(self, ids=None, strref=None):
+        """strref: optional callback @id (int) -> TLK strref, for integer arguments written @<id>
+        (strings from <src>/text/strings.tra, like the D compiler)."""
         self.ids = ids or Ids()
+        self.strref = strref
         f = gs_flags()
         self.merge_act = set(f['actions'])
         self.merge_trig = set(f['triggers'])
@@ -345,6 +348,10 @@ class Compiler:
         a = a.strip()
         if re.fullmatch(r'-?(0x[0-9a-fA-F]+|\d+)', a):
             return int(a, 0)
+        if re.fullmatch(r'@\d+', a):
+            if not self.strref:
+                raise BafError(f'{a}: string reference without a .tra table')
+            return self.strref(int(a[1:]))
         if not idsname:
             raise BafError(f'{a!r}: a symbol needs an ids table in the signature')
         # GemRB allows OR-ing symbols with | (Flags1|Flags2)
@@ -676,10 +683,10 @@ def decompile(blocks, ids=None):
 _MERGED = set()
 
 
-def compile_dir(src_dir, out_dir, ids=None):
+def compile_dir(src_dir, out_dir, ids=None, strref=None):
     """Stage B: <src>/*.baf -> <out>/<NAME>.BCS (name = file stem, upper case). Returns the names.
-    Every script is checked to read back the same before it is written."""
-    c = Compiler(ids)
+    Every script is checked to read back the same before it is written. strref: see Compiler."""
+    c = Compiler(ids, strref)
     _MERGED.update(c.merge_act | c.merge_trig)
     names = []
     for fn in sorted(os.listdir(src_dir)):
