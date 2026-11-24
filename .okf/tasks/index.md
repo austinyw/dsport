@@ -5,7 +5,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Ready (no open dependencies)
 
 * [Doors as IE doors](doors-as-ie-doors.md) - Doors are baked into the background, so the arena gates block exits; make them IE doors and translate SET_DOOR/UNBLOCK_CELL. (P1, L)
-* [Translate GIVE/TAKE/SEARCH/DROP](item-script-actions.md) - Map the GPL item operations to IE actions and triggers in dialogs and scripts. (P1, M)
+* [USEWITH handlers as item-gated dialogue replies](usewith-dialogue-replies.md) - Turn USEWITH (use item X on object) handlers into BG2-style replies shown only while the party carries X. (P1, M)
 * [Creature inventories from RDFF](creature-inventories.md) - Put the items DS1 creatures carry (RDFF entries 2/4) into their CREs so they can be looted and given. (P2, M)
 * [DS1 party creation](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party: create four characters (IWD-style) with DS races and classes. (P2, L)
 * [Esc pauses and opens a menu](esc-pause-menu.md) - Esc should pause the game and open a menu instead of doing nothing (the crash is fixed). (P2, S)
@@ -45,7 +45,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Blocked (waiting on another task)
 
-* [USEWITH handlers as item-gated dialogue replies](usewith-dialogue-replies.md) - Turn USEWITH (use item X on object) handlers into BG2-style replies shown only while the party carries X. (P1, M) - waits for [Translate GIVE/TAKE/SEARCH/DROP](item-script-actions.md)
 * [Stage A/B split and install.py](installer-stage-split.md) - Plaintext-pipeline step 3: build_game.py becomes Stage B; install.py wraps extract + compile + deploy. (P2, M) - waits for [Areas, actors and exits as plaintext sources](plaintext-areas.md)
 * [Talkers with USE/LOOK handlers](creature-talk-and-use.md) - Creatures that have a talk handler and USE/LOOK handlers (7 TODO) need both reachable from one click. (P3, M) - waits for [USEWITH handlers as item-gated dialogue replies](usewith-dialogue-replies.md)
 * [Harness: custom parties](harness-custom-party.md) - Scenarios should create specific parties (classes, items) for tests. (P3, M) - waits for [DS1 party creation](ds1-party-chargen.md)
@@ -64,3 +63,4 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Done
 
 * [Convert DS items to ITM with icons](item-itm-conversion.md) - Every DS1 item record becomes an ITM with its Dark Sun stats and a 2x-upscaled sprite icon; add a LEGS slot. (P1, L)
+* [Translate GIVE/TAKE/SEARCH/DROP](item-script-actions.md) - Map the GPL item operations to IE actions and triggers in dialogs and scripts. (P1, M)

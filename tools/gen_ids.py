@@ -50,7 +50,9 @@ def actions():
 # "Invalid scripting action: 'runtopoint([0.0])'" and can't run.
 # SetDialogueRange (IWD): an actor's extra talk range (GemRB adds it to the 40 px a click-talk needs); not
 # used yet, kept for tuning talk distance at our 3x scale.
-EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)'}
+# DestroyPartyItem (BG1/IWD): GPL TAKE from the party to nowhere; All=0 destroys one item, 1 every match.
+EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)',
+                 402: 'DestroyPartyItem(S:ResRef*,I:All*Boolean)'}
 
 
 def triggers():

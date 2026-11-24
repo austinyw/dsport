@@ -26,6 +26,8 @@ CREs list the DS items each object carries (`vendor/ds1_parsers.py` monster `ite
 ## Approach
 Rebuild the CRE item table and slot table (rows(slottype.2da)-1 words + equipped slot + header) instead of the rabbit template values; unequipped by default (equipping changes combat stats: decide with [Monsters as full CREs](/tasks/monsters-full-cre.md)).
 
+Translated GIVE/TAKE between objects already emit `DestroyItem` by the giver + `GiveItemCreate` to the receiver (`actions._move`), so they stay correct once creatures carry their items; switch to `GiveItem` only if the duplicate risk matters.
+
 ## Done when
 A scenario kills or inspects a carrying creature and finds the item; scenarios pass.
 

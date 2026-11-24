@@ -81,6 +81,12 @@ def read_it1r(gpldata):
     return [BaseType(i, d[i * 20:i * 20 + 20]) for i in range(len(d) // 20)]
 
 
+def converted_ids(gpldata, records):
+    """Object ids of the item records that become ITMs (the translator's item references)."""
+    types = read_it1r(gpldata)
+    return {r['rdff'] for r in records if 0 <= r['item_index'] < len(types) and not types[r['item_index']].scenery}
+
+
 def item_type(bt, name):
     n = name.lower()
     if bt.equip & 0x04:

@@ -21,7 +21,9 @@ sources:
 # Assignments from RAND, SEARCH, NAMETONUM
 
 ## Goal
-`v = RAND(n)` and similar become IE code (e.g. RandomNum-ordered SetGlobal blocks; SEARCH via the item task).
+`v = RAND(n)` and similar become IE code (e.g. RandomNum-ordered SetGlobal blocks).
+
+SEARCH: `core.search_formula` already turns a boolean SEARCH into a trigger (`PartyHasItem`/`HasItem`/`InParty`), so `lflag[k] = SEARCH(…)` (about 170 TODOs in DS1, the largest group) needs only a conditional SetGlobal: a path split in bafbuild, a transition split in dlgbuild.
 
 ## Done when
 The "assignment not expressible" TODO count drops; a scenario covers one random case.

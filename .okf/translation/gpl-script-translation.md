@@ -68,4 +68,12 @@ On 2026-11-23 the user chose to translate the Dark Sun scripts into GemRB-native
 - CLONE and TRANSFORM (REQUEST 9) become CreateCreature actions with DestroySelf ordered last (`order_actions`), because an actor's queue stops at DestroySelf; GETXY records the object cell.
 - SET_ALLEGIANCE (REQUEST 18), HUNT, GOXY: [Allegiance and hostility](/gameplay/allegiance-hostility.md), [Movement run mode](/gameplay/movement-run-mode.md).
 - TELEPORT into storage: [Storage region teleports](/translation/storage-region-teleports.md).
+- **Items** (`actions.ITEM_OPS`, `core.search_formula`; item ids are the records with an ITM, `core.ITEMS`, [Item conversion](/conversion/item-conversion.md)):
+  - GIVE(n, item, to, 9999) → `GiveItemCreate("DI…",to,0,0,0)` n times; from the party → the receiver runs `TakePartyItemNum`; from an object → `DestroyItem` by the giver + `GiveItemCreate` (creatures carry no items yet, so this is a move once they do and a create until then).
+  - TAKE(n, item, party, 9999) → `DestroyPartyItem("DI…",0)` n times (32767 → `,1` = all); to an object → it runs `TakePartyItemNum`/`TakePartyItemAll`; from an object → `DestroyItem` (+ `GiveItemCreate` to the receiver).
+  - DROP(32767, 32767, who) → `DropInventory()` (32766 → Player1-6); a single-item DROP stays TODO.
+  - SEARCH(party or gname[5], words 77-80, field 72 = id) → `PartyHasItem("DI…")`; another object → `HasItem("DI…",obj)`; SEARCH(32766, words 0-0, id) → `InParty("DS<id>")`. Compared with 0/1 or > 0. More than one criterion stays TODO.
+  - `ACCUM <= … GIVE(…) …` runs the GIVE (`actions.accum_effects`) and replaces the call by its count: GiveItemCreate never fails (GemRB drops what does not fit), so the `GIVE()==0` inventory-full branches (CLONE of the item at the PC's cell) fold away. This also removed 32 item objects that were being built as creatures.
+  - `DestroyPartyItem` is extra action 402 in our `action.ids` (`gen_ids.py`); GemRB's `DestroyPartyItemNum` is not registered, hence the repetition.
+  - TODOs (DS1): GIVE 311 → 176, TAKE 86 → 57, SEARCH 239 → 197, DROP 17 → 9. Left: `v = SEARCH(…)` assignments (~170, [task](/tasks/rand-assignments.md)), GIVE into area objects such as chests (no ARE containers yet, ~70), TAKE from `gname[8]` ([task](/tasks/other-object-register.md)), computed items (NUMTONAME), multi-criterion SEARCH, GIVE/TAKE as assigned values.
 - Untranslated paths are written to `todo/`. Recorded TODO reductions: USE 103 to 17, LOOK 42 to 3, HUNT 2056 to 262, SET_ALLEGIANCE 1070 to 88, GOXY 582 to 54, TELEPORT 531 to 47.

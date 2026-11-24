@@ -1,9 +1,9 @@
 """Stage A for dialogs: GPL talk handlers -> plaintext <src>/dlg/*.d + strings (ctx.tra) + TODO reports.
 Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
-import collections, os, re, sys, zlib
+import collections, json, os, re, sys, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import gpl, gplir
+import gpl, gplir, items
 from translate import core as C
 from translate.dlgbuild import DialogBuilder, TooBig, END
 from plain import dsrc
@@ -16,6 +16,9 @@ class Ctx:
         self.consts = C.scan_constants(gpldata, self.ft)
         self.returning = C.scan_returning(gpldata, self.ft)   # objects that come back from region 255
         self.talkers = C.scan_talkers(gpldata, self.ft)       # objects with a talk handler somewhere
+        recs = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                            'extract', 'ds1', 'records', 'item_records.json')
+        C.ITEMS = items.converted_ids(gpldata, json.load(open(recs))) if os.path.exists(recs) else set()
         self._chunks = {}
         self.areas = areas            # region id -> Area (with .name, .crop)
         self.scale = scale
