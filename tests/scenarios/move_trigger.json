@@ -1,23 +1,86 @@
 {
   "name": "move_trigger",
-  "about": "MAS move-tile/box trigger -> ARE proximity region + handler script (bafbuild). D1RG02 Move6 runs D1RG0202 (GPL 96@0x0971): first entry sets gflag[391] and prints the statue text; later entries do nothing.",
+  "about": "MAS move-tile/box trigger -> ARE proximity region + handler script (bafbuild). D1RG02 Move6 runs D1RG0202 (GPL 96@0x0971): first entry sets gflag[391] and prints the statue text; later entries do nothing. On arrival object 248's in-sight handler starts its encounter (S096204A, 'Your kind is not welcome here!'); answering 'I'll leave' ends it and clears TL248 (CLEAR_LOS).",
   "start": {
     "area": "D1RG02",
-    "pos": [3864, 3300],
-    "globals": {"GF391": 0}
+    "pos": [
+      3864,
+      3300
+    ],
+    "globals": {
+      "GF391": 0
+    },
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
   },
-  "watch": ["GF391"],
+  "watch": [
+    "GF391"
+  ],
   "timeout": 60,
   "steps": [
-    {"expect": "Global(\"GF391\",\"GLOBAL\",0)", "label": "not fired before stepping on it"},
-    {"move": [3864, 3048], "time": 4000},
-    {"until": "Global(\"GF391\",\"GLOBAL\",1)", "timeout": 6000},
-    {"expect": "Global(\"GF391\",\"GLOBAL\",1)", "label": "stepping on the bridge cell ran the handler"},
-    {"shot": "statue_text"},
-    {"move": [3864, 3300], "time": 4000},
-    {"do": "SetGlobal(\"GF391\",\"GLOBAL\",0)"},
-    {"move": [3864, 3048], "time": 4000},
-    {"until": "Global(\"GF391\",\"GLOBAL\",1)", "timeout": 6000},
-    {"expect": "Global(\"GF391\",\"GLOBAL\",1)", "label": "trap re-arms: entering again runs the handler again"}
+    {
+      "dialog": "S096204A"
+    },
+    {
+      "say": "leave"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 500
+    },
+    {
+      "expect": "Global(\"TL248\",\"GLOBAL\",0)",
+      "label": "encounter cleared its own LOS trigger"
+    },
+    {
+      "expect": "Global(\"GF391\",\"GLOBAL\",0)",
+      "label": "not fired before stepping on it"
+    },
+    {
+      "move": [
+        3864,
+        3048
+      ],
+      "time": 4000
+    },
+    {
+      "until": "Global(\"GF391\",\"GLOBAL\",1)",
+      "timeout": 6000
+    },
+    {
+      "expect": "Global(\"GF391\",\"GLOBAL\",1)",
+      "label": "stepping on the bridge cell ran the handler"
+    },
+    {
+      "shot": "statue_text"
+    },
+    {
+      "move": [
+        3864,
+        3300
+      ],
+      "time": 4000
+    },
+    {
+      "do": "SetGlobal(\"GF391\",\"GLOBAL\",0)"
+    },
+    {
+      "move": [
+        3864,
+        3048
+      ],
+      "time": 4000
+    },
+    {
+      "until": "Global(\"GF391\",\"GLOBAL\",1)",
+      "timeout": 6000
+    },
+    {
+      "expect": "Global(\"GF391\",\"GLOBAL\",1)",
+      "label": "trap re-arms: entering again runs the handler again"
+    }
   ]
 }

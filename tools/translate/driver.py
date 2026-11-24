@@ -1,7 +1,7 @@
 """Stage A for dialogs: GPL talk handlers -> plaintext <src>/dlg/*.d + strings (ctx.tra) + TODO reports.
 Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
-import collections, os, re, sys
+import collections, os, re, sys, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gpl, gplir
 from translate import core as C
@@ -23,6 +23,33 @@ class Ctx:
         self.requested = set()
         self.region = None
         self.creatures = set()        # object ids whose CRE scripts create (CLONE/TRANSFORM); the build makes them
+        self.owner = None             # object id whose trigger handler is being translated (gname[6]/[7])
+        self.handlers = {}            # (letter, oid) -> [(chunk, off, range, kind, region)]; index+1 = handler number
+        self.script_dialogs = {}      # (chunk, off, stack, gname) -> dialog name (dialogs started by scripts)
+
+    def entity_handler(self, letter, oid, chunk, off, rng, kind):
+        """Register an object trigger handler -> its number (value of the T<letter><oid> variable)."""
+        hs = self.handlers.setdefault((letter, oid), [])
+        for i, h in enumerate(hs):
+            if h[:4] == (chunk, off, rng, kind):
+                return i + 1
+        hs.append((chunk, off, rng, kind, self.region))
+        return len(hs)
+
+    def script_dialog(self, chunk, off, stack, gname):
+        """A dialog that a script starts at GPL (chunk, off) inside the calls `stack` [(chunk, return addr)],
+        with gname objects `gname` ({n: object text}) -> dialog name. Plain talk-handler names when possible."""
+        key = (chunk, off, tuple(stack), tuple(sorted(gname.items())))
+        if key not in self.script_dialogs:
+            # stable name (scenarios refer to it): S<chunk><16-bit hash of the entry point>, probing on a clash
+            h = zlib.crc32(repr(key).encode()) & 0xFFFF
+            name = f'S{chunk:03d}{h:04X}'
+            while name in self.requested:
+                h = (h + 1) & 0xFFFF; name = f'S{chunk:03d}{h:04X}'
+            self.script_dialogs[key] = name
+            self.requested.add(name)
+            self.queue.append((chunk, off, tuple(stack), dict(gname), name, self.region))
+        return self.script_dialogs[key]
 
     def chunk(self, num):
         if num not in self._chunks:
@@ -132,26 +159,45 @@ def translate_regions(ctx, regions, src_dir):
         assign[rid] = {}
         for oid, ch, off in talk_triggers(ctx.g, rid):
             assign[rid][oid] = ctx.request_dialog(ch, off)
-        todo_lines = []
-        while ctx.queue:
-            ch, off = ctx.queue.popleft()
-            name = C.dlg_name(ch, off)
-            b = DialogBuilder(ctx, name)
-            try:
-                ok = b.build(ch, off)
-            except TooBig:
-                stats['too_big'] += 1; todo_lines.append(f'{name}: TOO BIG (state limit)'); continue
-            except RecursionError:
-                stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); continue
-            if not ok:
-                stats['no_text'] += 1; todo_lines.append(f'{name}: no text (needs BCS)'); continue
-            todo = write_dialog(b, ctx, src_dir,
-                                f'{name}: GPL chunk {ch} talk handler @{off:#06x} (region {rid:02X})')
-            ctx.dialogs.append(name)
-            stats['dialogs'] += 1; stats['states'] += len(b.states); stats['todo'] += len(todo)
-            for c, a, txt, why in dict.fromkeys(b.todo):
-                reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
-            todo_lines += todo
+        todo_lines = drain(ctx, src_dir, stats, reasons)
         with open(os.path.join(report_dir, f'todo_rgn{rid:02X}.txt'), 'w', encoding='utf-8', newline='\n') as f:
             f.write('\n'.join(todo_lines) + '\n')
     return assign, stats, reasons
+
+
+def drain(ctx, src_dir, stats, reasons):
+    """Build every queued dialog: talk handlers (chunk, off) and script-started dialogs
+    (chunk, off, stack, gname objects, name, region). Returns TODO lines."""
+    todo_lines = []
+    region = ctx.region
+    while ctx.queue:
+        item = ctx.queue.popleft()
+        if len(item) == 2:
+            (ch, off), stack, gname, name = item, (), None, C.dlg_name(*item)
+            what = f'talk handler @{off:#06x} (region {ctx.region:02X})'
+        else:
+            ch, off, stack, gname, name, ctx.region = item
+            what = (f'started by a script @{off:#06x} (region {ctx.region:02X})'
+                    + (f', inside calls {[(c, hex(a)) for c, a in stack]}' if stack else ''))
+        saved = dict(C.GNAME_OBJECT)
+        if gname is not None:
+            C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
+        b = DialogBuilder(ctx, name)
+        try:
+            ok = b.build(ch, off, stack)
+        except TooBig:
+            stats['too_big'] += 1; todo_lines.append(f'{name}: TOO BIG (state limit)'); continue
+        except RecursionError:
+            stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); continue
+        finally:
+            C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
+        if not ok:
+            stats['no_text'] += 1; todo_lines.append(f'{name}: no text (needs BCS)'); continue
+        todo = write_dialog(b, ctx, src_dir, f'{name}: GPL chunk {ch} {what}')
+        ctx.dialogs.append(name)
+        stats['dialogs'] += 1; stats['states'] += len(b.states); stats['todo'] += len(todo)
+        for c, a, txt, why in dict.fromkeys(b.todo):
+            reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
+        todo_lines += todo
+    ctx.region = region
+    return todo_lines

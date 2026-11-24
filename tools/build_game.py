@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region
 import actors, exits
 from translate import driver, bafbuild
+from translate.core import cre_name
 from plain import dsrc, baf
 from ie import formats as F
 import rgn2area
@@ -96,7 +97,7 @@ def main(regions=None):
     # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)
     if os.path.isdir(os.path.join(src, 'baf')):
         shutil.rmtree(os.path.join(src, 'baf'))
-    bafbuild.translate_inits(ctx, list(areas), src)
+    obj_scripts = bafbuild.translate_inits(ctx, list(areas), src)   # {oid: creature script}
     ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
     # Stage B: plaintext -> DLG (+ strings appended to the TLK)
     strref_of = {s: i for i, s in enumerate(tlk) if s}
@@ -126,6 +127,18 @@ def main(regions=None):
         except KeyError:
             missing.append(oid)
     print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
+    # object-trigger dispatch scripts -> the CRE's override script slot (0x248)
+    nset = 0
+    for oid, sname in obj_scripts.items():
+        if sname.upper() not in scripts:
+            continue
+        p = os.path.join(OVR, cre_name(oid) + '.CRE')
+        if os.path.exists(p):
+            b = bytearray(open(p, 'rb').read())
+            b[0x248:0x250] = sname.upper().encode('ascii').ljust(8, b'\0')
+            open(p, 'wb').write(b); nset += 1
+    print(f'  {nset}/{len(obj_scripts)} creatures got their trigger-dispatch script; '
+          f'script dialogs: {dict(getattr(ctx, "script_dialog_stats", {}))}')
     for r, a in areas.items():
         open(os.path.join(OVR, a.name + '.ARE'), 'wb').write(a.build())
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string

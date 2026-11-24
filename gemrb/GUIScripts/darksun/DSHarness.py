@@ -47,6 +47,10 @@ def Start():
 		print("[DSHarness] cannot read scenario: %r" % (e,))
 		return
 	S.update(step=-1, phase="setup", wait_until=0, dlg=None, state=None, vars={}, deadline=None)
+	# pre_globals: set before any game script runs (e.g. DS_AREA=1042 skips the start area's init,
+	# TN2059=0 keeps the arena stage machine and its opening dialog quiet)
+	for name, val in S["sc"].get("start", {}).get("pre_globals", {}).items():
+		GemRB.SetGlobal(name, "GLOBAL", int(val))
 	open(os.path.join(DIR, "events.jsonl"), "w").close()
 	Emit("start", name=S["sc"].get("name"))
 	GemRB.SetTimer(Tick, TICK, -1)
@@ -255,7 +259,7 @@ def _Tick():
 	cur = steps[S["step"]] if 0 <= S["step"] < len(steps) else None
 
 	# blocking steps: talk (until dialog shows), until
-	if cur and "talk" in cur and S.get("talk_wait"):
+	if cur and ("talk" in cur or "dialog" in cur) and S.get("talk_wait"):
 		if InDialog():
 			S["talk_wait"] = False
 			d = Dlg(cur.get("dlg"))
@@ -322,6 +326,12 @@ def _Tick():
 		S["talk_wait"] = True
 		S["deadline"] = now + st.get("timeout", 8000) / 1000.0
 		Emit("talk", who=st["talk"], dlg=st.get("dlg"))
+		return
+	if k == "dialog":  # a dialog a script starts (no talk): wait for it, then follow it like a talk
+		st["dlg"] = st["dialog"]
+		S["talk_wait"] = True
+		S["deadline"] = now + st.get("timeout", 10000) / 1000.0
+		Emit("wait_dialog", dlg=st["dialog"])
 		return
 	if k == "move":
 		for pc in range(1, GemRB.GetPartySize() + 1):

@@ -68,6 +68,26 @@ def scan_constants(gpldata, field_types):
 
 # ------------------------------------------------------------------ static evaluation
 UNKNOWN = None
+
+
+class _Opaque:
+    """Environment value of a variable the script assigned something the translation can't express
+    (RANGE, GETPARTY, ...): the IE global was never written, so a runtime check on it would be wrong."""
+    def __repr__(self):
+        return 'OPAQUE'
+
+
+OPAQUE = _Opaque()
+
+
+class _Stale:
+    """Environment value of a variable changed by a queued IncrementGlobal on a runtime value: a check in
+    the same script pass would see the old value (scripts: cut and re-evaluate next tick)."""
+    def __repr__(self):
+        return 'STALE'
+
+
+STALE = _Stale()
 _ARITH = {'+': lambda a, b: a + b, '-': lambda a, b: a - b, '*': lambda a, b: a * b,
           '/': lambda a, b: int(a / b) if b else 0, '&': lambda a, b: a & b, '|': lambda a, b: a | b,
           '&~': lambda a, b: a & ~b, '==': lambda a, b: int(a == b), '!=': lambda a, b: int(a != b),
@@ -98,7 +118,8 @@ def static(e, env, chunk):
         if e[1] == 'gname' and e[2] in GNAME_STATIC:
             return GNAME_STATIC[e[2]]
         k = var_key(e, chunk)
-        return env.get(k, GLOBAL_CONST.get(k, UNKNOWN))
+        v = env.get(k, GLOBAL_CONST.get(k, UNKNOWN))
+        return UNKNOWN if v is OPAQUE or v is STALE else v
     if t == 'bin':
         items = e[1]
         acc = static(items[0], env, chunk)
@@ -124,6 +145,10 @@ class Untranslatable(Exception):
     pass
 
 
+class NeedsCut(Untranslatable):
+    """The condition reads a STALE variable (only scripts produce those)."""
+
+
 def _cmp(var_e, op, c, chunk):
     n = var_name(var_e[1], var_e[2], chunk)
     if n is None:
@@ -142,6 +167,13 @@ def formula(e, env, chunk):
     if v is not UNKNOWN:
         return ('const', bool(v) if not isinstance(v, tuple) else True)
     t = e[0]
+    for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):
+        if x[0] == 'var':
+            v = env.get(var_key(x, chunk))
+            if v is OPAQUE:
+                raise Untranslatable(f'{gpl_text(x)} holds a value the engine computed')
+            if v is STALE:
+                raise NeedsCut(gpl_text(x))
     if t == 'var':
         if e[1] == 'gname':
             raise Untranslatable(f'engine register gname[{e[2]}] as condition')
@@ -225,16 +257,61 @@ def to_triggers(f):
         if f[1]:
             return None
         raise Untranslatable('condition is statically false')
-    clauses = f[1] if f[0] == 'and' else [f]
+    clauses = cnf(f)
+    if clauses == []:
+        return None
     lines = []
     for c in clauses:
-        if c[0] == 'or':
-            lits = [_lit(x) for x in c[1]]
+        lits = [_lit(x) for x in c]
+        if len(lits) > 1:
             lines.append(f'OR({len(lits)})')
-            lines.extend(lits)
-        else:
-            lines.append(_lit(c))
+        lines.extend(lits)
     return '\r\n'.join(lines)
+
+
+MAX_CLAUSES = 64
+
+
+def cnf(f):
+    """Simplified formula -> CNF clauses [[literal formula]] (OR over AND distributed; tautologies and
+    subsumed clauses dropped). [] = always true; raises Untranslatable when it grows too big."""
+    def neg(x):
+        return x[1] if x[0] == 'not' else ('not', x)
+
+    def norm(cs):
+        out = []
+        for c in cs:
+            c = list(dict.fromkeys(c))
+            if any(neg(x) in c for x in c):
+                continue                                   # x | !x
+            out.append(c)
+        out.sort(key=len)
+        kept = []
+        for c in out:                                      # drop clauses that contain a kept one
+            if not any(set(k) <= set(c) for k in kept):
+                kept.append(c)
+        if len(kept) > MAX_CLAUSES:
+            raise Untranslatable('condition too big for CNF')
+        return kept
+
+    k = f[0]
+    if k == 'and':
+        return norm([c for p in f[1] for c in cnf(p)])
+    if k == 'or':
+        acc = [[]]
+        for p in f[1]:
+            pc = cnf(p)
+            if not pc:
+                return []                                  # one disjunct always true
+            acc = norm([a + c for a in acc for c in pc])
+            if len(acc) * max(1, len(pc)) > MAX_CLAUSES * 4:
+                raise Untranslatable('condition too big for CNF')
+        return acc
+    if k == 'const':
+        if f[1]:
+            return []
+        raise Untranslatable('condition is statically false')
+    return [[f]]
 
 
 def _lit(f):
@@ -269,6 +346,28 @@ def gpl_text(e):
     if t == 'bin':
         return '(' + ' '.join(x if isinstance(x, str) else gpl_text(x) for x in e[1]) + ')'
     return str(e)
+
+
+PLAYER_NAME_FIELD = 19             # obj_special(0x25) = gname[5] (active member); field 19 = its name
+
+
+def print_text(e, env, chunk):
+    """A PRINT_STRING argument -> text piece (unstripped). Names become <CHARNAME>, string variables tokens."""
+    v = static(e, env, chunk)
+    if isinstance(v, str):
+        return '<CHARNAME>' if v == '<name>' else v
+    if e[0] == 'var' and e[1] in ('gstr', 'lstr'):
+        return '<' + token_name(e[1], e[2], chunk) + '>'
+    if e[0] == 'field' and e[1] == ('special', 0x25) and tuple(e[2]) == (PLAYER_NAME_FIELD,):
+        return '<CHARNAME>'
+    return '...'
+
+
+def join_text(pieces):
+    """DS text-window buffer: pieces appended as is (PRINT_NEWLINE pieces are '\\n'); trailing spaces of a
+    line dropped."""
+    text = ''.join(pieces)
+    return '\n'.join(line.rstrip() for line in text.split('\n')).strip()
 
 
 def instr_text(i):
