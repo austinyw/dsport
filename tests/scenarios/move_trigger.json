@@ -1,0 +1,23 @@
+{
+  "name": "move_trigger",
+  "about": "MAS move-tile/box trigger -> ARE proximity region + handler script (bafbuild). D1RG02 Move6 runs D1RG0202 (GPL 96@0x0971): first entry sets gflag[391] and prints the statue text; later entries do nothing.",
+  "start": {
+    "area": "D1RG02",
+    "pos": [3864, 3300],
+    "globals": {"GF391": 0}
+  },
+  "watch": ["GF391"],
+  "timeout": 60,
+  "steps": [
+    {"expect": "Global(\"GF391\",\"GLOBAL\",0)", "label": "not fired before stepping on it"},
+    {"move": [3864, 3048], "time": 4000},
+    {"until": "Global(\"GF391\",\"GLOBAL\",1)", "timeout": 6000},
+    {"expect": "Global(\"GF391\",\"GLOBAL\",1)", "label": "stepping on the bridge cell ran the handler"},
+    {"shot": "statue_text"},
+    {"move": [3864, 3300], "time": 4000},
+    {"do": "SetGlobal(\"GF391\",\"GLOBAL\",0)"},
+    {"move": [3864, 3048], "time": 4000},
+    {"until": "Global(\"GF391\",\"GLOBAL\",1)", "timeout": 6000},
+    {"expect": "Global(\"GF391\",\"GLOBAL\",1)", "label": "trap re-arms: entering again runs the handler again"}
+  ]
+}

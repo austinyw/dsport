@@ -51,9 +51,22 @@ def triggers():
     return out
 
 
+def objects():
+    """Object functions (LastTrigger, LastTalkedToBy, Player1, ...). GemRB binds them by name; the demo's
+    object.ids only has Myself, so BCS filters and dialog text using any other one fail to resolve."""
+    html = open(os.path.join(REF, 'files', 'ids', 'bg2', 'object.htm'), encoding='utf-8').read()
+    text = re.sub(r'<[^>]*>', ' ', html)
+    seen, out = set(), []
+    for m in re.finditer(r'^\s*(\d+)\s+([A-Za-z][A-Za-z0-9]*)\s*$', text, re.M):
+        if m.group(1) not in seen:
+            seen.add(m.group(1)); out.append(f'{m.group(1)} {m.group(2)}')
+    return out
+
+
 if __name__ == '__main__':
     dst = sys.argv[1]
-    a, t = actions(), triggers()
+    a, t, o = actions(), triggers(), objects()
     open(os.path.join(dst, 'action.ids'), 'w', newline='\r\n').write('\n'.join(a) + '\n')
     open(os.path.join(dst, 'trigger.ids'), 'w', newline='\r\n').write('\n'.join(t) + '\n')
-    print(len(a), 'actions,', len(t), 'triggers')
+    open(os.path.join(dst, 'object.ids'), 'w', newline='\r\n').write('\n'.join(o) + '\n')   # no header, like demo's
+    print(len(a), 'actions,', len(t), 'triggers,', len(o), 'objects')

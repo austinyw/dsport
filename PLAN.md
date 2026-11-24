@@ -10,7 +10,8 @@ NOTES.md has lists of other games that should be compatible with GemRB or at lea
 - dsport is a local git repo (no remote). Commit after each working step.
 - Session 4: MAS region init → area scripts (`tools/translate/bafbuild.py` → `work/ds1/src/baf/*.baf` → BCS, set as ARE script). All 32 regions compile; `tests/scenarios/area_init.json` passes.
 - Session 4 also: TRANSFORM (REQUEST 9) and CLONE → CreateCreatureObjectOffset/CreateCreature (+ DestroySelf, moved last). The prisoner is freed in-game: 318 → post 2603 + Semyon 319, who talks (`prisoner_free` passes, no log errors).
-- **Next: §7 item 3: trigger registrations (CREATE_*_TRIGGER, ~980 TODOs) → ARE regions / creature scripts. Start with MOVE_TILE/MOVE_BOX (region triggers) and USEWITH/LOOK/ATTACK in region 2A.**
+- Session 4 also: move-tile/box triggers → ARE proximity regions + handler scripts (140 handlers, `move_trigger` passes); full BG2 `object.ids` (the demo one had only Myself/Player1); TLK padded past strref 9371; harness runs in the background by default.
+- **Next: §7 item 3: the other trigger registrations (NOORDERS 612, INLOS 384, ATTACK 332, USE 162, NOTINLOS 108, USEWITH 82, LOOK 75) → creature/area scripts; MENU in scripts → dialogs (ASK_YES_NO too).**
 
 ## 1. Inputs and decisions
 - GemRB 0.9.5 win32 binary is in the repo root (source: `ref/gemrb-src` @ b33f0e7).
@@ -107,6 +108,10 @@ Commands:
 - Not run, left as TODO comments in place: dynamic WHILE loops (e.g. GPL 5 GETPARTY loop) and untranslatable conditions (their body is skipped). Over 32 paths, the condition is assumed true (43 cases, check these).
 - CLONE(obj, count, x, y, ..) at the cell of the last `GETXY(o)` (gname[1..2]) → `CreateCreatureObjectOffset("D1C<oid>",o,[0.0])`; at a constant cell → `CreateCreature(..,[px.py],0)`. TRANSFORM (REQUEST 9) → create the new object's CRE at the old one + `DestroySelf()`. `core.order_actions` moves DestroySelf last (an actor's queue stops there). Created objects are collected in `ctx.creatures`; the build writes their CREs (71). Not used: `CreateCreatureObject` (id 227 is shared with CreateCreatureObjectEffect in our action.ids; 250 is shared too).
 - "At its start" (TRANSFORM b != 0) is treated as the current place. CLONE making the copy "other" (gname[8]) is not modelled.
+- Move triggers: `CREATE_MOVE_TILE_TRIGGER(x,y,off,chunk,gate)` / `CREATE_MOVE_BOX_TRIGGER(x,y,w,h,off,chunk,gate)` seen during the init run are collected. Each becomes an ARE proximity region (type 0, `trapped`=1 at 0x6C, flags TRAP_INVISIBLE|TRAP_RESET) with script `<AREA><nn>` = the handler, guarded by `Entered([ANYONE])`. GemRB fires Entered once per entry into the polygon (IF_INTRAP); DS fires once per step. Handlers that exits.py already made travel regions are skipped (their side effects, e.g. text/flags/conditions, are lost: merge later). The mode gate byte is ignored.
+- In handlers, gname 5/6/7 → `LastTrigger`. Text pages → `DisplayStringNoName(Myself,@id)` (the message log, no speaker). MENU → TODO and the path ends. BAF integer args written `@id` resolve through strings.tra (`baf.Compiler(strref=)`), so strings.tra is written after *all* Stage A translators.
+- Split limits: 32 paths per script and 8 nested splits per path (a loop of IFs otherwise recurses forever).
+- Boxes partly outside the crop keep at least one cell inside (they clamped to zero-height slivers).
 - Talk triggers for actors placed in the region are skipped (the ARE dialog field has them). Other `CREATE_*_TRIGGER` are TODO (983).
 - TODOs are appended to `todo/todo_rgnXX.txt` as `<AREA>.baf: GPL MAS42@0x...`.
 - Open semantics: loading a save inside an area does not re-run the init (DS_AREA is saved). Check what DS did.
@@ -131,8 +136,8 @@ Commands:
 - **GemRB practicalities:**
   - Area resrefs are at most 6 chars. `SetTimer` repeats=0 fires once.
   - stdout only flushes on a clean `GemRB.Quit()`.
-  - Demo `.ids` files lack most actions/symbols: use our generated ids and numeric arguments.
-  - TLK strrefs aren't bounds-checked. The demo UI requests strref 9371; that's harmless.
+  - Demo `.ids` files lack most actions/symbols: use our generated ids (`tools/gen_ids.py gemrb/override`: action, trigger and object.ids from IESDP BG2). The demo object.ids had only Myself/Player1, so `LastTalkedToBy`/`LastTrigger` etc. did not resolve before session 4.
+  - TLK strrefs aren't bounds-checked. The demo UI requests strref 9371: past the end, GemRB reads string text as an entry header ("Invalid seek position" errors). The build pads the TLK to 9400 entries.
   - The core calls `GUIWORLD.OpenContinueMessageWindow`/`OpenEndMessageWindow` by name, so they can be wrapped from our scripts (DSDialogUI).
   - **Esc crash (session 3):** Esc that no view consumes makes `Window::OnKeyPress` close (hide) the focused window. If that is GAMEWIN, the screen goes black and the next mouse event, which `NextEventWindow` still sends to gameWin, hits `assert(target->IsVisible())` in Window.cpp:565 → abort. Found from the crash dumps (`%LOCALAPPDATA%\CrashDumps`; the assert text is in the dump as UTF-16). Fix: DSEscGuard, a global Esc button hotkey hosted in GAMEWIN. It is installed by timer *after* EnterGame, because a window focuses the first focusable subview added to it, and EnterGame runs before GameControl is added. Esc should later pause and open a menu (FEATURES).
   - Dialog transition actions are queued on the speaker and run when the **next** choice is made (or the dialog ends). The harness matches them through the DT trace variable.

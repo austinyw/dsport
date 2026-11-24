@@ -92,8 +92,12 @@ def main(regions=None):
         shutil.rmtree(os.path.join(src, 'dlg'))
     ctx = driver.Ctx(g.gpldata, areas, S)
     assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
-    ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))
     print(f'  dialogs: {dict(tstats)}')
+    # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)
+    if os.path.isdir(os.path.join(src, 'baf')):
+        shutil.rmtree(os.path.join(src, 'baf'))
+    bafbuild.translate_inits(ctx, list(areas), src)
+    ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
     # Stage B: plaintext -> DLG (+ strings appended to the TLK)
     strref_of = {s: i for i, s in enumerate(tlk) if s}
 
@@ -107,15 +111,13 @@ def main(regions=None):
         for act in a.actors:
             if act['oid'] in assign.get(r, {}):
                 act['dialog'] = assign[r][act['oid']]
-    # scripts: Stage A MAS region init -> <src>/baf/<AREA>.baf; Stage B BAF -> BCS, set as the area script
-    if os.path.isdir(os.path.join(src, 'baf')):
-        shutil.rmtree(os.path.join(src, 'baf'))
-    bafbuild.translate_inits(ctx, list(areas), src)
-    scripts = set(baf.compile_dir(os.path.join(src, 'baf'), OVR))
+    # Stage B: BAF -> BCS (@ids -> strrefs through strings.tra); <AREA>.BCS is the area script
+    tra = dsrc.TraTable.read(os.path.join(src, 'text', 'strings.tra'))
+    scripts = set(baf.compile_dir(os.path.join(src, 'baf'), OVR, strref=lambda i: strref(tra.text[i])))
     for r, a in areas.items():
         if a.name.upper() in scripts:
             a.script = a.name
-    print(f'  compiled {len(scripts)} area scripts from {os.path.join(src, "baf")}')
+    print(f'  compiled {len(scripts)} scripts (area + region) from {os.path.join(src, "baf")}')
     # creatures that scripts create (CLONE/TRANSFORM) but no region places
     missing = []
     for oid in sorted(ctx.creatures):
@@ -126,6 +128,9 @@ def main(regions=None):
     print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
     for r, a in areas.items():
         open(os.path.join(OVR, a.name + '.ARE'), 'wb').write(a.build())
+    # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string
+    # text as an entry header ("Invalid seek position" errors). Pad with empty entries past it.
+    tlk += [''] * max(0, 9400 - len(tlk))
     open(os.path.join(GAME, 'dialog.tlk'), 'wb').write(F.write_tlk(tlk))      # after all strings were added
     print(f'  dialog.tlk: {len(tlk)} strings')
     open(os.path.join(OVR, 'avatars.2da'), 'w').write('\n'.join(avatars) + '\n')

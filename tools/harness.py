@@ -1,6 +1,7 @@
 """Run a scripted play-test scenario in GemRB and print a compact, structured report.
 
-usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--raw] [--log-all]
+usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--raw] [--log-all] [--foreground]
+  The game window runs off-screen without taking the focus unless --foreground (or --keep-open) is given.
 
 The scenario (see tests/scenarios/README.md) names a start state (area, position, globals, items)
 and steps (move, talk, say, continue, expect, shot, ...). This driver:
@@ -157,6 +158,42 @@ def find_window(pid):
     return found[0] if found else None
 
 
+SWP_NOSIZE, SWP_NOACTIVATE, HWND_BOTTOM = 0x1, 0x10, 1
+SM_XVIRTUALSCREEN = 76
+SW_SHOWNOACTIVATE = 4
+
+
+class Background:
+    """Keep the game window out of the way (default; --foreground disables): it is moved off-screen
+    and the window that was in front before the launch gets the focus back whenever the game takes it.
+    PrintWindow screenshots still work on an off-screen window."""
+
+    def __init__(self):
+        self.prev = user32.GetForegroundWindow()
+        self.moved = None
+
+    def give_back(self):
+        if not self.prev or not user32.IsWindow(self.prev):
+            return
+        fg = user32.GetForegroundWindow()
+        t_fg = user32.GetWindowThreadProcessId(fg, None)
+        t_me = ctypes.windll.kernel32.GetCurrentThreadId()
+        user32.AttachThreadInput(t_me, t_fg, True)          # lets us pass the focus on
+        user32.SetForegroundWindow(self.prev)
+        user32.AttachThreadInput(t_me, t_fg, False)
+
+    def enforce(self, hwnd):
+        if not hwnd:
+            return
+        r = wt.RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(r))
+        x = user32.GetSystemMetrics(SM_XVIRTUALSCREEN) - (r.right - r.left) - 400
+        if r.left != x:
+            user32.SetWindowPos(hwnd, HWND_BOTTOM, x, r.top, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
+        if user32.GetForegroundWindow() == hwnd:
+            self.give_back()
+
+
 def screenshot(hwnd, path):
     from PIL import Image
     r = wt.RECT()
@@ -203,7 +240,7 @@ def archive_old_log():
             shutil.copy2(p, dst)
 
 
-def run(sc, keep_open=False):
+def run(sc, keep_open=False, background=True):
     if os.path.exists(CUR):
         shutil.rmtree(CUR)
     os.makedirs(os.path.join(CUR, 'shots'))
@@ -217,11 +254,25 @@ def run(sc, keep_open=False):
     archive_old_log()
     log = open(os.path.join(CUR, 'run.log'), 'w', encoding='utf-8', errors='replace')
     t0 = time.time()
+    bg = Background() if background and not keep_open else None
+    kw = {}
+    if bg:
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        si.wShowWindow = SW_SHOWNOACTIVATE
+        env = dict(os.environ, SDL_WINDOW_NO_ACTIVATION_WHEN_SHOWN='1')   # newer SDL2 only; harmless
+        kw = {'startupinfo': si, 'env': env}
     p = subprocess.Popen([os.path.join(GEMRB, 'gemrb.exe'), '-c', cfgp], cwd=GEMRB, stdout=log,
-                         stderr=subprocess.STDOUT)
+                         stderr=subprocess.STDOUT, **kw)
     evp = os.path.join(CUR, 'events.jsonl')
     seen, limit = 0, sc.get('timeout', 120) + 40
+    if bg:                                  # catch the window as soon as it appears
+        t1 = time.time()
+        while p.poll() is None and time.time() - t1 < 20 and not find_window(p.pid):
+            time.sleep(0.01)
     while p.poll() is None and time.time() - t0 < limit:
+        if bg:
+            bg.enforce(find_window(p.pid))
         time.sleep(0.2)
         if not os.path.exists(evp):
             continue
@@ -351,7 +402,7 @@ def main(argv):
     sc = json.load(open(p, encoding='utf-8'))
     sc.setdefault('name', os.path.splitext(os.path.basename(p))[0])
     sc = prepare(sc)
-    events, rc, secs = run(sc, '--keep-open' in argv)
+    events, rc, secs = run(sc, '--keep-open' in argv, background='--foreground' not in argv)
     text, ok = report(sc, events, rc, secs, '--raw' in argv, '--log-all' in argv)
     dst = os.path.join(DSPORT, 'build', 'harness', 'runs', time.strftime('%Y%m%d-%H%M%S') + '-' + sc['name'])
     shutil.copytree(CUR, dst)
