@@ -8,8 +8,9 @@
 # Steps (one dict each; the first key names it):
 #   {"move": [x, y]}                 party walks there
 #   {"jump": [x, y]}                 party teleports there (same area)
-#   {"click": [x, y]}                left click on that area point (view centred there; camera
-#                                    stops following the party), e.g. an info point
+#   {"click": [x, y] | "DS318"}      left click on that area point (view centred there; camera
+#                                    stops following the party), e.g. an info point; or on a
+#                                    creature (its feet: GemRB hit-tests the selection circle)
 #   {"do": "IE action", "who": 1}    run an action as party member `who` (default 1)
 #   {"talk": "DS318", "dlg": "G..."} the actor starts its dialog with Player1
 #   {"say": "text" | 3}              choose a reply by text substring or transition index
@@ -186,24 +187,21 @@ def Setup():
 	st = sc.get("start", {})
 	info = GemRB.GetAreaInfo()
 	area = st.get("area")
-	if area and info["CurrentArea"].upper() != area.upper() and not S.get("moved"):
+	pos = st.get("pos")
+	if not S.get("moved") and (pos or (area and info["CurrentArea"].upper() != area.upper())):
 		S["moved"] = True
-		pos = st.get("pos")
 		if pos:
-			# travel straight to the point: MoveToArea keeps the old area's coordinates, and a party
-			# arriving off the new map (e.g. from the DS1 start in the arena pen) ignores a later JumpToPoint
+			# travel straight to the point, also within the same area: MoveToArea keeps the old area's
+			# coordinates, and JumpToPoint from the DS1 start (the arena pen) is lost
+			dest = area or info["CurrentArea"]
 			for pc in range(1, GemRB.GetPartySize() + 1):
-				GemRB.ExecuteString('LeaveAreaLUA("%s","",[%d.%d],0)' % (area, pos[0], pos[1]), pc)
+				GemRB.ExecuteString('LeaveAreaLUA("%s","",[%d.%d],0)' % (dest, pos[0], pos[1]), pc)
 		else:
 			GemRB.MoveToArea(area)
 		S["wait_until"] = time.time() + 1.5
 		return False
 	for name, val in st.get("globals", {}).items():
 		GemRB.SetGlobal(name, "GLOBAL", int(val))
-	pos = st.get("pos")
-	for pc in range(1, GemRB.GetPartySize() + 1):
-		if pos:
-			GemRB.ExecuteString("JumpToPoint([%d.%d])" % tuple(pos), pc)
 	for item in st.get("items", []):
 		GemRB.ExecuteString('CreateItem("%s",1,0,0)' % item, 1)
 	for a in st.get("actions", []):
@@ -264,7 +262,8 @@ def _Tick():
 			ShowState()
 		return
 
-	if S.pop("recenter", False):
+	if S.get("recenter") and now >= S["recenter"]:
+		del S["recenter"]
 		from GUIDefines import SF_CENTERONACTOR, OP_OR
 		GemRB.GameControlSetScreenFlags(SF_CENTERONACTOR, OP_OR)
 
@@ -360,10 +359,15 @@ def _Tick():
 	if k == "click":  # left click on an area point: centre the view there, the driver posts the click
 		from GUIDefines import SF_CENTERONACTOR, OP_NAND
 		GemRB.GameControlSetScreenFlags(SF_CENTERONACTOR, OP_NAND)
-		GemRB.ExecuteString("MoveViewPoint([%d.%d],0)" % tuple(st["click"]), 1)
-		Emit("click", at=st["click"], delay=600)   # driver: wait `delay` ms, click the window centre
+		if isinstance(st["click"], str):          # a creature by script name: its actual position (feet circle)
+			GemRB.ExecuteString('MoveViewObject("%s",0)' % st["click"], 1)
+		else:
+			GemRB.ExecuteString("MoveViewPoint([%d.%d],0)" % tuple(st["click"]), 1)
+		# GemRB acts on clicks for the selected party members only
+		Emit("click", at=st["click"], delay=600, selected=GemRB.GetSelectedSize())   # driver: wait, click the centre
 		S["wait_until"] = now + st.get("time", 2000) / 1000.0
-		S["recenter"] = True                      # follow the party again before the next step
+		if st.get("recenter", True):
+			S["recenter"] = S["wait_until"]       # follow the party again once the click is done
 		return
 	if k == "do":
 		GemRB.ExecuteString(st["do"], st.get("who", 1))
