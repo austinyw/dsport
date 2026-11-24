@@ -374,6 +374,14 @@ def _Tick():
 		Emit("do", action=st["do"])
 		S["wait_until"] = now + st.get("time", 500) / 1000.0
 		return
+	if k == "py":  # run Python in the GUIScripts context (open a window, equip into a slot, ...)
+		try:
+			exec(st["py"], {"GemRB": GemRB, "__name__": "dsharness_py"})
+			Emit("py", code=st["py"][:120])
+		except Exception as e:
+			Emit("fail", step=S["step"], msg="py: %s: %s" % (type(e).__name__, e))
+		S["wait_until"] = now + st.get("time", 800) / 1000.0
+		return
 	if k == "expect":
 		ok = Eval([st["expect"]] if isinstance(st["expect"], str) else st["expect"])
 		Emit("expect", label=st.get("label", st["expect"]), ok=bool(ok))
