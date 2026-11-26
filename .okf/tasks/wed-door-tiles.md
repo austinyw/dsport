@@ -17,7 +17,7 @@ generated:
 # WED door tiles
 
 ## Goal
-Result (2026-11-26): done. 71 door groups / 549 door tiles in 9 areas; offline WED+TIS composition shows gate 2059 closed (secondary) and open (primary); all 14 scenarios pass, no WED errors. In-game closed look needs the ARE doors (next task).
+Result (2026-11-26): done. 71 door groups / 553 door tiles in 9 areas; offline WED+TIS composition shows gate 2059 closed (secondary) and open (primary); all 14 scenarios pass, no WED errors. In-game closed look needs the ARE doors (next task).
 
 Doors are no longer baked into the background: tiles under a door get a primary (open) and secondary (closed) TIS tile, and the WED has one door entry per door (both leaves of a double door in one entry) with its tile cells and open/closed polygons.
 
