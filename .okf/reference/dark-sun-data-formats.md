@@ -34,7 +34,7 @@ Verified against our files with `tools/gff.py`. Deeper specs: `ref/opends/docs/r
 - **GPLDATA**:
   - `GPL ` scripts (217 in DS1, 330 in DS2) and `MAS ` region masters (MAS id = region id; MAS 99 = global).
   - `GPLI`/`GPLX` indices (GPLX 1 [0x3DE:+0x63] = SEARCH field types).
-  - `NAME` (item names, 25-byte records), `IT1R` (item types, 115 × 20 bytes in DS1), `PORT` portraits.
+  - `NAME` (item names, 25-byte records), `IT1R` (item types, 115 × 20 bytes in DS1), `PORT` portraits (the only portrait store; chunk id = portrait id the dialog opcodes pass). DS1: 112 chunks, 32x32 RLE whose rows decode upside-down (flip vertically); DS2: 178 chunks, 72x72 PLNR (one 73x72). Built to D1P/D2Pnnn{L,M,S}.bmp + pictures.2da by tools/portraits.py.
   - `PAL ` (DS1 region palette = **PAL <region id>**, FF uses PAL 1), `WALL` (DS1 only).
 - **SEGOBJEX (DS1) / OBJEX (DS2)**:
   - `OJFF` 16 bytes: `xoff, yoff, z, ..., bmp_id@12, scmd_id@14`.

@@ -1,0 +1,24 @@
+{
+  "name": "portraits",
+  "about": "Both portrait sets load in the DS1 game: PICTURES.2DA lists D1P (DS1 GPLDATA PORT, 32x32 flipped upright) and D2P (DS2, 72x72) rows, and their L/M/S images load as button pictures (SetPicture raises if a resource is missing). The shot shows a DS1 and a DS2 large portrait side by side.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      1464,
+      456
+    ]
+  },
+  "timeout": 30,
+  "steps": [
+    {
+      "wait": 800
+    },
+    {
+      "py": "t = GemRB.LoadTable('PICTURES')\nrows = [t.GetRowName(i) for i in range(t.GetRowCount())]\nassert any(r.startswith('D1P') for r in rows), 'no DS1 rows'\nassert any(r.startswith('D2P') for r in rows), 'no DS2 rows'\nw = GemRB.LoadWindow(9, 'GUIINV', 0)\nw.SetSize(480, 240)\nfor c in range(4):\n  if w.GetControl(c): w.GetControl(c).SetVisible(False)\nfor i, base in enumerate(['D1P001', 'D2P001']):\n  for j, s in enumerate('SML'):\n    b = w.CreateButton(9100 + i * 3 + j, 12 + i * 240, 12, 216, 216)\n    b.SetFlags(3, 0)\n    b.SetPicture(base + s)\nw.ShowModal(0)",
+      "time": 400
+    },
+    {
+      "shot": "portraits"
+    }
+  ]
+}

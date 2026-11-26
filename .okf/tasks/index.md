@@ -4,7 +4,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Portraits (DS1 and DS2 sets)](ds-portraits.md) - Extract DS1 and DS2 portrait art to GemRB portrait BMPs, both sets selectable, even in the DS1 game. (P2, M)
 * [DS rule tables (races, classes, abilities)](ds-rule-tables.md) - Native 2DAs for DS1 races and classes (incl. multi-class combos), racial ability limits and BG2-style stat rolling. (P2, M)
 * [Talk handlers without text](no-text-talk-handlers.md) - 21 talk handlers have no text and so no dialog; they need to run as scripts. (P2, M)
 * [Conditions on object fields](object-field-conditions.md) - Translate conditions on DS object fields ('special', N).M (hp, status, allegiance, ...). (P2, M)
@@ -34,6 +33,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Journal tracks quests and decisions](journal-quest-tracking.md) - Record important decisions and quests in the journal as BG2 does. (P3, L)
 * [Music and sound](music-and-sound.md) - Convert DS music (XMI) and sound effects (VOC) and translate MUSIC/SOUND/MUSIC_LEVEL. (P3, L)
 * [Adjacency tests for clicks](nextto-adjacency.md) - DS handlers test NEXTTO(gname[5], obj); today a click works from any distance. (P3, M)
+* [Portrait gender tags](portrait-gender-tags.md) - Fill the GENDER column of pictures.2da for the 290 DS1/DS2 portraits so chargen can offer male and female sets. (P3, S)
 * [Review conditions assumed true](review-assumed-true-paths.md) - Over 32 paths, area-script conditions are assumed true (43 cases); check each. (P3, S)
 * [Area init after loading a save](save-load-area-init.md) - Loading a save inside an area does not re-run the init (DS_AREA is saved); check what DS did. (P3, S)
 * [Sight and attack triggers on area objects](sight-attack-area-objects.md) - INLOS/NOTINLOS/ATTACK handlers registered on objects that are not actors have no GemRB event yet. (P3, M)
@@ -45,7 +45,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Blocked (waiting on another task)
 
 * [Proficiencies and thief skills](ds-proficiencies-skills.md) - BG1/BG2 skill model for the darksun game type: weapon proficiency slots per class and thief skill points for thief classes only. (P2, M) - waits for [DS rule tables (races, classes, abilities)](ds-rule-tables.md)
-* [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M) - waits for [DS rule tables (races, classes, abilities)](ds-rule-tables.md), [Proficiencies and thief skills](ds-proficiencies-skills.md), [Portraits (DS1 and DS2 sets)](ds-portraits.md)
+* [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M) - waits for [DS rule tables (races, classes, abilities)](ds-rule-tables.md), [Proficiencies and thief skills](ds-proficiencies-skills.md)
 * [Stage A/B split and install.py](installer-stage-split.md) - Plaintext-pipeline step 3: build_game.py becomes Stage B; install.py wraps extract + compile + deploy. (P2, M) - waits for [Areas, actors and exits as plaintext sources](plaintext-areas.md)
 * [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
 * [Harness: custom parties](harness-custom-party.md) - Scenarios should create specific parties (classes, items) for tests. (P3, M) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
@@ -73,6 +73,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Creature equipment](creature-equipment.md) - Equip the weapons and armour DS1 creatures carry (RDFF slot 255) instead of leaving them in the backpack. (P2, M)
 * [Creature inventories from RDFF](creature-inventories.md) - Put the items DS1 creatures carry (RDFF entries 2/4) into their CREs so they can be looted and given. (P2, M)
 * [Using doors](door-use-semantics.md) - DS door use (locked, stuck, secret messages) and doors that host USE/LOOK/USEWITH handlers move to IE doors. (P2, M)
+* [Portraits (DS1 and DS2 sets)](ds-portraits.md) - Extract DS1 and DS2 portrait art to GemRB portrait BMPs, both sets selectable, even in the DS1 game. (P2, M)
 * [Esc pauses and opens a menu](esc-pause-menu.md) - Esc should pause the game and open a menu instead of doing nothing (the crash is fixed). (P2, S)
 * [Exits behind deeper logic](exits-behind-logic.md) - 12 regions have exits whose handlers do more than TELEPORT; find and connect them. (P2, M)
 * [FIGHT: start combat at a cell](fight-combat-start.md) - Translate FIGHT (combat at the precomputed tile) instead of mapping it to Enemy() on the speaker. (P2, M)

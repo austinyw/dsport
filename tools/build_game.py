@@ -14,7 +14,7 @@ NOTE: to be split into extract (GFF -> plaintext sources) and compile (sources -
 import json, os, shutil, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region
-import actors, exits, items
+import actors, exits, items, portraits
 from translate import driver, bafbuild, instances
 from translate.core import cre_name
 from plain import dsrc, baf
@@ -53,6 +53,8 @@ def main(regions=None):
         if os.path.isdir(os.path.join(DEMO, d)):
             shutil.copytree(os.path.join(DEMO, d), os.path.join(GAME, d), dirs_exist_ok=True)
     shutil.copy2(os.path.join(DEMO, 'gem-demo.ini'), os.path.join(GAME, 'darksun.ini'))
+    # portraits: DS1 and DS2 sets, both offered even in the DS1 game (art-sets decision)
+    portraits.main(OVR, os.path.join(GEMRB, 'Dark Sun'), os.path.join(GEMRB, 'Dark Sun 2'))
     # 2. areas, actors, exits, dialogs
     g = Game(os.path.join(GEMRB, 'Dark Sun'))
     tlk = F.read_tlk(open(os.path.join(DEMO, 'dialog.tlk'), 'rb').read())
