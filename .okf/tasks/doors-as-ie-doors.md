@@ -27,6 +27,8 @@ Doors open/close with WED door polygons and search-map changes; scripts unlock t
 A scenario opens the arena gate by script and walks through.
 
 ## Split (2026-11-26)
+Acceptance check met 2026-11-26 by `arena_opening` (gate opened by the GPL 2 stage, party walks out) and `door_blocks`; done once [SET_DOOR](/tasks/set-door-request.md) lands.
+
 Umbrella: done when its subtasks are. The "arena gate" is the pen gate 2059 (cell 31,21), worked by TOGGLE_STATE + BLOCK/UNBLOCK_CELL, not SET_DOOR; the side gates 2057/2053 are stuck closed on blocked edges. [Using doors](/tasks/door-use-semantics.md) (P2) follows on but is not needed for the acceptance check.
 
 ## Depends on

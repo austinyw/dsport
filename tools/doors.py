@@ -138,6 +138,17 @@ def blit(game: Game, img, door: Door, closed: bool):
     _blit(img, W * T, H * T, f, door.x - hx, door.y - hy - door.z, mirror=door.mirror)
 
 
+def frame_box(game: Game, door: Door, closed: bool):
+    """(x0, y0, x1, y1) of the drawn closed/open frame in original pixels, or None."""
+    fr, hx, hy = door.closed_frame if closed else door.open_frame
+    try:
+        f = dsimg.decode(game.objex.get('BMP ', door.bmp), fr)
+    except (KeyError, IndexError):
+        return None
+    x, y = door.x - hx, door.y - hy - door.z
+    return x, y, x + f.w, y + f.h
+
+
 def groups(doors):
     """Doors grouped with their other leaf (one WED/ARE door per group), lowest oid first."""
     by, seen, out = {d.oid: d for d in doors}, set(), []

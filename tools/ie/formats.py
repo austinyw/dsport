@@ -123,7 +123,8 @@ def write_bmp8(img: np.ndarray, pal) -> bytes:
 
 # ---------------------------------------------------------------- ARE V1.0
 ARE_HDR = 0x11C
-ACTOR_LEN, INFO_LEN, ENTR_LEN, AMBI_LEN = 0x110, 0xC4, 0x68, 0xD4
+ACTOR_LEN, INFO_LEN, ENTR_LEN, AMBI_LEN, DOOR_LEN = 0x110, 0xC4, 0x68, 0xD4, 0xC8
+DOOR_OPEN, DOOR_LOCKED = 0x1, 0x2
 SONG_LEN, REST_LEN = 0x90, 0xE4
 
 
@@ -137,6 +138,8 @@ class Area:
         self.entrances = []  # (name, x, y, orient)
         self.regions = []   # dicts: name, type(0 trap,1 info,2 travel), poly[(x,y)], dest_area, dest_entrance, script, strref, cursor
         self.songs = [0] * 5          # day, night, win, battle, lose (songlist indices)
+        self.doors = []     # dicts: name (script name), wed (WED door id), flags, open/closed (polygons),
+                            # open_ib/closed_ib (search-map cells), use [(x,y),(x,y)], lock (difficulty), cursor
 
     def build(self) -> bytes:
         verts = []
@@ -171,6 +174,30 @@ class Area:
             struct.pack_into('<hh', rec, 0x84, r.get('use_x', (min(xs)+max(xs))//2), r.get('use_y', (min(ys)+max(ys))//2))
             verts += pts
             info += rec
+        # ---- doors (AREImporter::GetDoor); polygons and impeded cells live in the vertex list
+        drs = b''
+        for d in self.doors:
+            rec = bytearray(DOOR_LEN)
+            rec[0:32] = d['name'].encode('latin1')[:31].ljust(32, b'\0')
+            rec[0x20:0x28] = resref(d['wed'])
+            struct.pack_into('<I', rec, 0x28, d.get('flags', 0))
+            op, cp, oib, cib = d['open'], d['closed'], d.get('open_ib', []), d.get('closed_ib', [])
+            bbox = lambda p: (min(x for x, _ in p), min(y for _, y in p), max(x for x, _ in p), max(y for _, y in p))
+            o_first = len(verts); verts += op
+            c_first = len(verts); verts += cp
+            struct.pack_into('<IHHI', rec, 0x2C, o_first, len(op), len(cp), c_first)
+            struct.pack_into('<4h', rec, 0x38, *bbox(op))
+            struct.pack_into('<4h', rec, 0x40, *bbox(cp))
+            oi_first = len(verts); verts += oib
+            ci_first = len(verts); verts += cib
+            struct.pack_into('<IHHI', rec, 0x48, oi_first, len(oib), len(cib), ci_first)
+            struct.pack_into('<I', rec, 0x68, d.get('cursor', 30))
+            struct.pack_into('<I', rec, 0x8C, d.get('lock', 0))
+            (u0x, u0y), (u1x, u1y) = d['use']
+            struct.pack_into('<hhhh', rec, 0x90, u0x, u0y, u1x, u1y)
+            struct.pack_into('<i', rec, 0x98, -1)                   # lockpick string
+            struct.pack_into('<i', rec, 0xBC, -1)                   # dialog speaker name
+            drs += rec
         # ---- entrances
         ent = b''
         for nm, x, y, o in self.entrances:
@@ -188,6 +215,7 @@ class Area:
         actor_off = o; o += len(act)
         info_off = o; o += len(info)
         ent_off = o; o += len(ent)
+        door_off = o; o += len(drs)
         vert_off = o; o += len(vb)
         song_off = o; o += len(song)
         rest_off = o; o += len(rest)
@@ -206,13 +234,13 @@ class Area:
         struct.pack_into('<I', h, 0x90, 0)                       # tiled object flags
         h[0x94:0x9C] = resref(self.script)
         struct.pack_into('<II', h, 0x9C, 0, end)                 # explored bitmap size/offset
-        struct.pack_into('<II', h, 0xA4, 0, end)                 # doors
+        struct.pack_into('<II', h, 0xA4, len(self.doors), door_off)  # doors
         struct.pack_into('<II', h, 0xAC, 0, end)                 # animations
         struct.pack_into('<II', h, 0xB4, 0, end)                 # tiled objects
         struct.pack_into('<II', h, 0xBC, song_off, rest_off)
         struct.pack_into('<II', h, 0xC4, end, 0)                 # automap notes
         struct.pack_into('<II', h, 0xCC, end, 0)                 # projectile traps
-        return bytes(h) + act + info + ent + vb + bytes(song) + bytes(rest)
+        return bytes(h) + act + info + ent + drs + vb + bytes(song) + bytes(rest)
 
 
 # ---------------------------------------------------------------- BAM V1 (uncompressed frames)

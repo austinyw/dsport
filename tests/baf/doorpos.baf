@@ -1,0 +1,39 @@
+// Position probe for tests/scenarios/door_blocks.json, installed in an area script slot
+// (ChangeAIScript("DPOS",1) run as the area). Notes:
+// - Object rectangles only work in compiled scripts (GemRB's text parser drops them), so the
+//   scenario reads these globals instead of testing Exists([PC][rect]) itself.
+// - Not on Player1: a block firing in an actor's own script clears its action queue, which
+//   cut the MoveToPoint being tested; and an actor's [PC] match skips the actor itself.
+// DTSOUTH: a PC is in the arena south of the pen gate (DS rows 20+ around x 31).
+// DTGATE:  a PC stands just north of the gate (DS rows 19-20).
+IF
+  Exists([PC][1300.960.1650.1300])
+  !Global("DTSOUTH","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("DTSOUTH","GLOBAL",1)
+END
+
+IF
+  !Exists([PC][1300.960.1650.1300])
+  Global("DTSOUTH","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("DTSOUTH","GLOBAL",0)
+END
+
+IF
+  Exists([PC][1300.700.1650.862])
+  !Global("DTGATE","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("DTGATE","GLOBAL",1)
+END
+
+IF
+  !Exists([PC][1300.700.1650.862])
+  Global("DTGATE","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("DTGATE","GLOBAL",0)
+END
