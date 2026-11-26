@@ -1,0 +1,18 @@
+{
+  "name": "esc_menu",
+  "about": "Esc pauses the game and opens the pause menu (DSEscGuard._OnEsc -> DSPauseMenu.Open: GUIINV window 9, modal, alias DSPAUSE); Esc again closes it and unpauses.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [2100, 1060],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 40,
+  "steps": [
+    {"wait": 1500},
+    {"key": "esc", "time": 1000},
+    {"py": "import DSPauseMenu\nassert DSPauseMenu.IsOpen(), 'menu not open'\nassert GemRB.GamePause(3, 1), 'game not paused'", "time": 200},
+    {"shot": "pause_menu"},
+    {"key": "esc", "time": 1000},
+    {"py": "import DSPauseMenu\nassert not DSPauseMenu.IsOpen(), 'menu still open'\nassert not GemRB.GamePause(3, 1), 'game still paused'", "time": 200}
+  ]
+}

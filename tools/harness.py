@@ -293,6 +293,18 @@ def post_click(hwnd, x=None, y=None):
     user32.PostMessageW(hwnd, 0x0202, 0, lp)                 # lup
 
 
+# key name -> (virtual-key code, scan code); SDL reads the scan code from lParam bits 16-23
+KEYS = {'esc': (0x1B, 0x01), 'space': (0x20, 0x39), 'enter': (0x0D, 0x1C), 'tab': (0x09, 0x0F)}
+
+
+def post_key(hwnd, name):
+    """Posted key press (down, short hold, up) to the game window; works on the hidden desktop."""
+    vk, sc = KEYS[name]
+    user32.PostMessageW(hwnd, 0x0100, vk, 1 | (sc << 16))                          # WM_KEYDOWN
+    time.sleep(0.1)
+    user32.PostMessageW(hwnd, 0x0101, vk, 1 | (sc << 16) | (1 << 30) | (1 << 31))  # WM_KEYUP
+
+
 def write_png(path, w, h, bgra):
     """Minimal RGB PNG writer (no PIL needed)."""
     import struct
@@ -373,6 +385,11 @@ def run(sc, keep_open=False, background=True):
                         center_on_cursor(h)
                     time.sleep(ev.get('delay', 600) / 1000.0)
                     post_click(h)
+            if ev['ev'] == 'key':
+                h = find_window(p.pid, desk)
+                if h:
+                    time.sleep(ev.get('delay', 300) / 1000.0)
+                    post_key(h, ev['key'])
             if ev['ev'] == 'done' and keep_open:
                 pass
     if p.poll() is None:

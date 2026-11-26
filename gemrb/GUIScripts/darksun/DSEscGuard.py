@@ -24,8 +24,19 @@ _state = {"button": False, "pending": False}
 
 
 def _OnEsc():
-	print("[DSEscGuard] Esc caught")
-	GemRB.GameControlSetTargetMode(TARGET_MODE_NONE)
+	# Esc first cancels a target mode (as GameControl does); otherwise it pauses and opens the menu
+	if GemRB.GameControlGetTargetMode() != TARGET_MODE_NONE:
+		print("[DSEscGuard] Esc caught: target mode cancelled")
+		GemRB.GameControlSetTargetMode(TARGET_MODE_NONE)
+		return
+	# the modal menu does not disable GAMEWIN's hotkeys, so this guard also gets the Esc that closes it
+	import DSPauseMenu
+	if DSPauseMenu.IsOpen():
+		print("[DSEscGuard] Esc caught: close the pause menu")
+		DSPauseMenu.Close()
+		return
+	print("[DSEscGuard] Esc caught: pause menu")
+	DSPauseMenu.Open()
 
 
 def _TryInstall():
