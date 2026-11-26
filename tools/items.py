@@ -203,6 +203,27 @@ def describe(bt, itype, dmg_type, rec, weight_lb, ac):
 FIST = 28                                          # itemtype.2da row FIST (weapon slot)
 WEAPON_WORD = 9                                    # CRE slot word of the first weapon slot (slottype.2da row 10)
 
+METAL = 4                                          # IT1R +8 material: 0 wooden, 1 bone, 2 stone, 3 obsidian, 4 metal
+MATERIAL_DAMAGE = {0: -2, 1: -1, 2: -1, 3: -1}     # 6868:0489
+
+
+def is_melee(bt):
+    return bt.is_weapon and bt.placement not in (11, 12) and bt.range <= 1
+
+
+def melee_score(bt, rec):
+    """How much DS's AI likes a melee weapon (612E:0350): dice x sides + 2 x damage bonus + 4 x item bonus, + 10 if
+    magic (a metal weapon counts as magic), + 3 x the material's damage penalty. Strength and attacks per round are
+    the same for every weapon of one creature, so they are left out."""
+    magic = rec.get('bonus', 0) > 0 or rec.get('special') == 6 or bt.material == METAL
+    return (bt.dice * bt.sides + 2 * bt.mod + 4 * rec.get('bonus', 0) + (10 if magic else 0)
+            + 3 * MATERIAL_DAMAGE.get(bt.material, 0))
+
+
+def armour_ac(bt, rec):
+    """The AC a worn piece takes off (612E:2113): armour (IT1R flag 0x80) or a shield (equip bit 4)."""
+    return (bt.base_ac + rec.get('bonus', 0)) if (bt.flags & 0x80 or bt.equip & 0x04) else 0
+
 
 def natural_attack(attacks):
     """One melee weapon for a creature's DS natural attacks [{halves, dice, sides, bonus}]: the dice of the attack
@@ -276,7 +297,7 @@ def convert(game, records, out_dir, strref):
             if bt.equip & 0x11 == 0x11 and bt.placement == 5:   # melee weapon that can also be thrown
                 exts.append((ext_header(2, 1, max(bt.range, 6), bt.sides, bt.dice, bonus, bonus, dmg_type,
                                         0, 1, icon=F.resref(icon)), []))
-        ac = (bt.base_ac + rec['bonus']) if (bt.flags & 0x80 or bt.equip & 0x04) else 0
+        ac = armour_ac(bt, rec)
         equip = [effect(0, ac, 0)] if ac else []
         text = describe(bt, itype, dmg_type, rec, weight_lb, ac)
         stack = max(1, rec['quantity']) if itype in (ARROW, BOLT, BULLET, DART) else 1
