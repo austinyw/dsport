@@ -71,6 +71,10 @@ EXTRA_TRIGGERS = [
     '0x40E0 HPLost(O:Object*,I:Hit Points*)',
     '0x40E1 HPLostGT(O:Object*,I:Hit Points*)',
     '0x40E2 HPLostLT(O:Object*,I:Hit Points*)',
+    # IWD2's (0x40E9-0x40EB there); GemRB evaluates them for BG2-style classes too (class.ids from tools/rules.py)
+    '0x40E3 LevelInClass(O:Object*,I:Level,I:Class*Class)',
+    '0x40E4 LevelInClassGT(O:Object*,I:Level,I:Class*Class)',
+    '0x40E5 LevelInClassLT(O:Object*,I:Level,I:Class*Class)',
 ]
 
 

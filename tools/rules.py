@@ -1,0 +1,343 @@
+"""DS1 character rules as GemRB's native BG2-style chargen tables.
+
+One data spec here -> classes.2da, clskills.2da, races.2da, kitlist.2da, xplevel.2da, xpcap.2da, the HP tables,
+ability.2da, abracead/abracerq/abclasrq, abdcscrq/abdcdsrq, dualclas.2da, itemuse.2da, class.ids, race.ids, kit.ids.
+Names and descriptions need strrefs, so build_game.py calls write(OVR, strref) before it writes dialog.tlk.
+
+Sources (see the OKF concept /rules/character-rules.md): DSUN.EXE (race/class masks, racial modifiers, XP rows and
+the race x class x class multi-class grid at file offset 254736, as mined by ref/opends chargen-flow.md) and the DS1
+manual (ability requirements, prime requisites, hit dice).
+
+Engine mapping (GemRB has 13 fixed class slots and BG2 class IDs 1..21):
+  preserver = MAGE (1), gladiator = a FIGHTER kit (DS1 never multi-classes gladiators), psionicist = the spare
+  CLASS13 slot (ID 22, the one ID the engine's levelslotsbg maps to it). BG2's combo IDs are kept where the
+  combo exists; new combos get IDs 23 and up. clskills.2da row i is class ID i (HasPlayerClass: ID < its rows).
+"""
+import itertools, os, sys
+
+STATS = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHR']
+
+# DS1 creation class order (exe enum 1..8) -> our key
+DS_ORDER = ['cleric', 'druid', 'fighter', 'gladiator', 'preserver', 'psionicist', 'ranger', 'thief']
+
+# key: engine row name, ID, display name, hp table, save table, MC_WAS flag, BG2 item-usability bit,
+#      manual ability minimums, prime requisites, XP to reach levels 2..20 (exe row x100; the
+#      dips (ranger levels 16-17, psionicist 18-19) fixed to the 3000 step, as DS2 fixed the ranger row)
+_X = lambda *v: [x * 100 for x in v]
+BASE = {
+    'preserver': dict(row='MAGE', id=1, name='Preserver', hp='HPWIZ', save='SAVEWIZ', mcwas=0x10, use=0x40000,
+                      req={'INT': 9}, prime=['INT'],
+                      xp=_X(25, 50, 100, 200, 400, 600, 900, 1350, 2500, 3750, 7500, 11250, 15000, 18750, 22500,
+                            26250, 30000, 33750, 37500)),
+    'fighter':   dict(row='FIGHTER', id=2, name='Fighter', hp='HPWAR', save='SAVEWAR', mcwas=0x08, use=0x800,
+                      req={'STR': 9}, prime=['STR'],
+                      xp=_X(20, 40, 80, 160, 320, 640, 1250, 2500, 5000, 7500, 10000, 12500, 15000, 17500, 20000,
+                            22500, 25000, 27500, 30000)),
+    'cleric':    dict(row='CLERIC', id=3, name='Cleric', hp='HPPRS', save='SAVEPRS', mcwas=0x20, use=0x80,
+                      req={'WIS': 9}, prime=['WIS'],
+                      xp=_X(15, 30, 60, 130, 275, 550, 1100, 2250, 4500, 6750, 9000, 11250, 13500, 15750, 18000,
+                            20250, 22500, 24750, 27000)),
+    'thief':     dict(row='THIEF', id=4, name='Thief', hp='HPROG', save='SAVEROG', mcwas=0x40, use=0x400000,
+                      req={'DEX': 9}, prime=['DEX'],
+                      xp=_X(12, 25, 50, 100, 200, 400, 700, 1100, 1600, 2200, 4400, 6600, 8800, 11000, 13200,
+                            15400, 17600, 19800, 22000)),
+    'druid':     dict(row='DRUID', id=11, name='Druid', hp='HPPRS', save='SAVEPRS', mcwas=0x80, use=0x40000000,
+                      req={'WIS': 12, 'CHR': 15}, prime=['WIS', 'CHR'],
+                      xp=_X(20, 40, 75, 125, 200, 350, 600, 900, 1250, 6750, 9000, 11250, 13500, 15750, 18000,
+                            20250, 22500, 24750, 27000)),
+    'ranger':    dict(row='RANGER', id=12, name='Ranger', hp='HPWAR', save='SAVEWAR', mcwas=0x100, use=0x200000,
+                      req={'STR': 13, 'DEX': 13, 'CON': 14, 'WIS': 14}, prime=['STR', 'DEX', 'WIS'],
+                      xp=_X(22, 45, 90, 180, 360, 750, 1500, 3000, 6000, 9000, 12000, 15000, 18000, 21000, 24000,
+                            27000, 30000, 33000, 36000)),
+    'psionicist': dict(row='CLASS13', id=22, name='Psionicist', hp='HPPSI', save='SAVEROG', mcwas=0, use=0,
+                       req={'CON': 11, 'INT': 12, 'WIS': 15}, prime=['CON', 'WIS'],
+                       xp=_X(22, 44, 88, 165, 300, 550, 1000, 2000, 4000, 6000, 8000, 10000, 12000, 15000, 18000,
+                             21000, 24000, 27000, 30000)),
+}
+GLADIATOR = dict(row='GLADIATOR', kit=0x40000, name='Gladiator', req={'STR': 13, 'DEX': 12, 'CON': 15},
+                 prime=['STR'])
+
+# BG2 combo IDs; any other combo gets the next free ID from 23 (in COMBO_ORDER order)
+BG2_COMBO = {('fighter', 'preserver'): 7, ('cleric', 'fighter'): 8, ('fighter', 'thief'): 9,
+             ('fighter', 'preserver', 'thief'): 10, ('preserver', 'thief'): 13, ('cleric', 'preserver'): 14,
+             ('cleric', 'thief'): 15, ('druid', 'fighter'): 16, ('cleric', 'fighter', 'preserver'): 17,
+             ('cleric', 'ranger'): 18}
+BG2_COMBO_USE = {7: 0x2000, 8: 0x4000, 9: 0x20000, 10: 0x10000, 13: 0x80000, 14: 0x100, 15: 0x200, 16: 0x1000,
+                 17: 0x8000, 18: 0x400}
+# row-name order = level-stat order (IE_LEVEL, IE_LEVEL2, IE_LEVEL3): BG2's names, else warrior, priest, mage,
+# thief, psionicist
+NAME_ORDER = ['ranger', 'fighter', 'cleric', 'druid', 'preserver', 'thief', 'psionicist']
+BG2_NAMES = {7: 'FIGHTER_MAGE', 8: 'FIGHTER_CLERIC', 9: 'FIGHTER_THIEF', 10: 'FIGHTER_MAGE_THIEF',
+             13: 'MAGE_THIEF', 14: 'CLERIC_MAGE', 15: 'CLERIC_THIEF', 16: 'FIGHTER_DRUID',
+             17: 'FIGHTER_MAGE_CLERIC', 18: 'CLERIC_RANGER'}
+
+# races: key, row name, ID (BG2 IDs kept for the shared races), name, DS1 exe race index, BG2 usability bit,
+#        racial modifiers STR DEX CON INT WIS CHA (exe), sexes allowed, can dual-class
+RACES = [
+    ('human',      'HUMAN',      1, 'Human',      1, 0x8000000,  (0, 0, 0, 0, 0, 0),    'MF', 1),
+    ('elf',        'ELF',        2, 'Elf',        3, 0x800000,   (0, 2, -2, 1, -1, 0),  'MF', 0),
+    ('half-elf',   'HALF_ELF',   3, 'Half-Elf',   4, 0x2000000,  (0, 1, -1, 0, 0, 0),   'MF', 0),
+    ('dwarf',      'DWARF',      4, 'Dwarf',      2, 0x1000000,  (1, -1, 2, 0, 0, -2),  'MF', 0),
+    ('halfling',   'HALFLING',   5, 'Halfling',   6, 0x4000000,  (-2, 2, -1, 0, 2, -1), 'MF', 0),
+    ('half-giant', 'HALF_GIANT', 6, 'Half-Giant', 5, 0x10000000, (4, -5, 2, -5, -3, -3), 'MF', 0),
+    ('mul',        'MUL',        7, 'Mul',        7, 0x80000000, (2, 0, 1, -1, 0, -2),  'M', 0),
+    ('thri-kreen', 'THRI_KREEN', 8, 'Thri-Kreen', 8, 0,          (0, 2, 0, -1, 1, -2),  'F', 0),
+]
+RACE_MASK = {1: 0xFF, 2: 0xB5, 3: 0xBF, 4: 0xFF, 5: 0xB6, 6: 0xF7, 7: 0xF5, 8: 0xF6}   # exe, bit 0x80 >> (c-1)
+GRID_OFFSET, GRID_SIZE = 254736, 576                  # DSUN.EXE race x classA x classB grid
+# pre-adjustment roll range (DS1: best of 4 x 4d4+4); the GUI adds the racial modifier (BG2 GUICG4 math)
+ROLL_MIN, ROLL_MAX = 8, 20
+
+DESC = {
+    'Fighter': 'Fighter: a trained soldier, skilled with every weapon and armour. Prime requisite: Strength.',
+    'Gladiator': 'Gladiator: an arena-trained slave warrior, the deadliest unarmed and armed fighter of Athas. '
+                 'Requires Strength 13, Dexterity 12, Constitution 15.',
+    'Ranger': 'Ranger: a hunter and survivalist of the wastes who gains priest spells at higher levels. '
+              'Requires Strength 13, Dexterity 13, Constitution 14, Wisdom 14.',
+    'Preserver': 'Preserver: a wizard who draws magic without harming the land. Cannot wear armour. '
+                 'Prime requisite: Intelligence.',
+    'Cleric': 'Cleric: a priest of one elemental sphere. Prime requisite: Wisdom.',
+    'Druid': 'Druid: a priest who guards a place of the land and draws power from it. Cannot wear armour. '
+             'Requires Wisdom 12, Charisma 15.',
+    'Thief': 'Thief: a stealthy expert in locks, traps and backstabbing. Prime requisite: Dexterity.',
+    'Psionicist': 'Psionicist: a master of the powers of the mind. Requires Constitution 11, Intelligence 12, '
+                  'Wisdom 15.',
+}
+RACE_DESC = {
+    'Human': 'Humans can be of any class and are the only race that can dual-class.',
+    'Elf': 'Athasian elves are tall desert runners, quick and clever but frail.',
+    'Half-Elf': 'Half-elves are self-reliant wanderers accepted by neither parent race.',
+    'Dwarf': 'Athasian dwarves are short, hairless and immensely strong and tough.',
+    'Halfling': 'Halflings are small, agile jungle folk with keen senses.',
+    'Half-Giant': 'Half-giants are huge and enormously strong, but slow-witted.',
+    'Mul': 'Muls, the sterile offspring of humans and dwarves, are tireless and always male.',
+    'Thri-Kreen': 'Thri-kreen are insectoid hunters with a hard shell; they cannot wear armour and are always female.',
+}
+
+
+def read_grid(exe_path):
+    exe = open(exe_path, 'rb').read()
+    return exe[GRID_OFFSET:GRID_OFFSET + GRID_SIZE]
+
+
+def legal_sets(grid, ds_race):
+    """The DS1 class sets a race may start with: singles from the race mask, multis from the grid."""
+    bit = lambda c: 0x80 >> c
+    sets = {frozenset([DS_ORDER[c]]) for c in range(8) if RACE_MASK[ds_race] & bit(c)}
+    g = lambda a, b: grid[(ds_race - 1) * 72 + a * 9 + b]
+    for a in range(8):
+        for b in range(8):
+            if g(a, 0) & bit(b):
+                sets.add(frozenset([DS_ORDER[a], DS_ORDER[b]]))
+                for c in range(8):
+                    if g(a, b + 1) & bit(c):
+                        sets.add(frozenset([DS_ORDER[a], DS_ORDER[b], DS_ORDER[c]]))
+    return sets
+
+
+def _engine_key(k):
+    return 'fighter' if k == 'gladiator' else k
+
+
+def build_model(grid):
+    """-> (classes, race_sets): classes is an ordered list of dicts (base classes first, then combos by ID)."""
+    race_sets = {}
+    combos = set()
+    for key, _row, _id, _n, ds_race, *_ in RACES:
+        s = legal_sets(grid, ds_race)
+        race_sets[key] = s
+        combos |= {tuple(sorted(x)) for x in s if len(x) > 1}
+    # humans dual-class into any pair (exe: then ANY class); a gladiator duals as a fighter kit
+    pairs = itertools.combinations(sorted(k for k in BASE), 2)
+    duals = {p for p in pairs}
+    combos |= duals
+    for c in combos:
+        assert 'gladiator' not in c, c
+    classes = []
+    for key, b in sorted(BASE.items(), key=lambda kv: kv[1]['id']):
+        classes.append(dict(key=key, members=(key,), row=b['row'], id=b['id'], multi=0, **{
+            k: b[k] for k in ('name', 'hp', 'save', 'mcwas', 'use', 'req', 'prime', 'xp')}))
+    next_id = 23
+    for combo in sorted(combos, key=lambda c: (BG2_COMBO.get(c, 99), len(c), c)):
+        cid = BG2_COMBO.get(combo)
+        if cid is None:
+            cid, next_id = next_id, next_id + 1
+        order = sorted(combo, key=NAME_ORDER.index)
+        row = BG2_NAMES.get(cid) or '_'.join(BASE[k]['row'] for k in order)
+        name = '/'.join(BASE[k]['name'] for k in order)
+        req = {}
+        for k in combo:
+            for s, v in BASE[k]['req'].items():
+                req[s] = max(req.get(s, 0), v)
+        multi = sum(1 << (BASE[k]['id'] - 1) for k in combo)
+        hp = BASE[order[0]]['hp']
+        classes.append(dict(key='/'.join(order), members=tuple(order), row=row, id=cid, multi=multi, name=name,
+                            hp=hp, save=BASE[order[0]]['save'], mcwas=0, use=BG2_COMBO_USE.get(cid, 0),
+                            req=req, prime=[], xp=None))
+    classes.sort(key=lambda c: c['id'])
+    return classes, race_sets
+
+
+def race_allows(race_sets, race_key, members):
+    ms = set('gladiator' if m == 'gladiator' else m for m in members)
+    return frozenset(ms) in race_sets[race_key]
+
+
+def _table(cols, rows, default='*'):
+    """rows: [(name, [values])] -> 2DA text; column widths padded for reading."""
+    w0 = max([len(r[0]) for r in rows] + [4]) + 2
+    ws = [max([len(str(c))] + [len(str(r[1][i])) for r in rows]) + 2 for i, c in enumerate(cols)]
+    out = ['2DA V1.0', default, ' ' * w0 + ''.join(str(c).ljust(w) for c, w in zip(cols, ws)).rstrip()]
+    for name, vals in rows:
+        out.append(name.ljust(w0) + ''.join(str(v).ljust(w) for v, w in zip(vals, ws)).rstrip())
+    return '\n'.join(out) + '\n'
+
+
+def _ids(pairs):
+    return 'IDS V1.0\n' + ''.join(f'{v} {n}\n' for v, n in pairs)
+
+
+def start_xp(c):
+    """DS1 creation: a single class starts at level 3; a multi at 2 per class with the shared pool
+    max(level-2 XP) per class (classes that reach 3 on it get 3)."""
+    if not c['multi']:
+        return c['xp'][1]
+    return len(c['members']) * max(BASE[k]['xp'][0] for k in c['members'])
+
+
+def hp_table(sides, dice_to, bonus):
+    rows = []
+    for lv in range(1, 21):
+        rows.append((str(lv), [sides, 1, 0] if lv <= dice_to else [0, 0, bonus]))
+    return _table(['SIDES', 'ROLLS', 'MODIFIER'], rows, '0')
+
+
+def tables(grid, strref):
+    classes, race_sets = build_model(grid)
+    by_id = {c['id']: c for c in classes}
+    out = {}
+    races = RACES
+    race_rows = [r[1] for r in races]
+    s = lambda text: strref(text)
+
+    # classes.2da: itemuse.2da reads ID from column 5 and USABILITY from column 7
+    cols = ['NAME_REF', 'CAP_REF', 'DESC_REF', 'SAVE', 'MULTI', 'ID', 'HP', 'USABILITY'] + race_rows + \
+           ['STREXTRA', 'CONBONLVL', 'MC_WAS_ID']
+    rows = []
+    for c in classes:
+        allowed = [int(race_allows(race_sets, r[0], c['members'])) for r in races]
+        conbon = 9 if c['members'][0] in ('fighter', 'ranger', 'cleric', 'druid', 'psionicist') else 10
+        rows.append((c['row'], [s(c['name']), s(c['name'].upper()), s(DESC.get(c['name'], c['name'])), c['save'],
+                                c['multi'], c['id'], c['hp'], f"0x{c['use']:08X}"] + allowed +
+                     [0, conbon, c['mcwas']]))
+    out['CLASSES.2DA'] = _table(cols, rows, '0')
+
+    # clskills.2da: row i = class ID i
+    ccols = ['DRUIDSPELL', 'CLERICSPELL', 'MAGESPELL', 'STARTXP', 'BARDSKILL', 'THIEFSKILL', 'LAYHANDS',
+             'TURNLEVEL', 'BOOKTYPE', 'HATERACE', 'ABILITIES', 'NO_PROF', 'STARTXP2', 'RANGERSKILL', 'SAVEBONUS',
+             'SPONCAST']
+    unused = ['*', '*', '*', 0, '*', '*', '*', 0, 0, '*', '*', '*', 0, '*', 0, '*']
+    crows = [('UNUSED', unused)]
+    names_by_id = {}
+    for i in range(1, max(by_id) + 1):
+        c = by_id.get(i)
+        if not c:
+            crows.append((f'UNUSED{i}', unused)); continue
+        m = set(c['members'])
+        warrior = bool(m & {'fighter', 'ranger'})
+        noprof = -2 if warrior else (-4 if m == {'preserver'} else -3)
+        sx = start_xp(c)
+        crows.append((c['row'], [
+            'MXSPLDRU' if 'druid' in m else '*',
+            'MXSPLPRS' if 'cleric' in m else ('MXSPLRAN' if 'ranger' in m else '*'),
+            'MXSPLWIZ' if 'preserver' in m else '*', sx, '*',
+            'SKILLS' if 'thief' in m else '*', '*', 1 if 'cleric' in m else 0,
+            1 if m & {'cleric', 'druid', 'preserver', 'ranger'} else 0, '*', '*', noprof, sx, '*', 0, '*']))
+        names_by_id[i] = c['row']
+    out['CLSKILLS.2DA'] = _table(ccols, crows, '*')
+
+    # xplevel.2da (levels 1..20) and xpcap.2da
+    xrows = [(c['row'], [0] + c['xp']) for c in classes if not c['multi']]
+    xrows.insert(xrows.index(next(r for r in xrows if r[0] == 'FIGHTER')) + 1, ('GLADIATOR', [0] + BASE['fighter']['xp']))
+    out['XPLEVEL.2DA'] = _table([str(i) for i in range(1, 21)], xrows, '0')
+    out['XPCAP.2DA'] = _table(['VALUE'], [(c['row'], [-1]) for c in classes], '-1')
+
+    # hp tables: DS1 dice to level 9 (wizards and rogues to 10 in 2e), then the 2e flat bonus
+    out['HPWAR.2DA'] = hp_table(10, 9, 3)
+    out['HPPRS.2DA'] = hp_table(8, 9, 2)
+    out['HPWIZ.2DA'] = hp_table(4, 10, 1)
+    out['HPROG.2DA'] = hp_table(6, 10, 2)
+    out['HPPSI.2DA'] = hp_table(6, 9, 2)
+
+    # kitlist.2da: row 0 reserved, row 1 the gladiator (a fighter kit; UNUSABLE doubles as the IE_KIT value)
+    g = GLADIATOR
+    out['KITLIST.2DA'] = _table(['ROWNAME', 'LOWER', 'MIXED', 'HELP', 'ABILITIES', 'PROFICIENCY', 'UNUSABLE', 'CLASS'], [
+        ('0', ['RESERVE', 0, 0, 0, '*', 0, '0x00000000', 0]),
+        ('1', [g['row'], s(g['name']), s(g['name']), s(DESC['Gladiator']), '*', 0, f"0x{g['kit']:08X}",
+               BASE['fighter']['id']]),
+    ], '*')
+
+    # races.2da: column 3 is ID (engine), 4 USABILITY (itemuse.2da), 8 the favoured class (iwd2 only: 0)
+    rrows = []
+    for i, (key, row, rid, name, _dsr, use, mods, sexes, dual) in enumerate(races):
+        rrows.append((row, [s(name), s(name.upper()), s(RACE_DESC[name]), rid, f'0x{use:08X}', i + 1, '*', dual, 0,
+                            sexes]))
+    out['RACES.2DA'] = _table(['NAME_REF', 'CAP_REF', 'DESC_REF', 'ID', 'USABILITY', 'SKILL_COLUMN', 'SAVE',
+                               'CANDUAL', 'FAVCLASS', 'SEXES'], rrows, '0')
+
+    # abilities
+    out['ABILITY.2DA'] = _table(['NAME_REF', 'DESC_REF', 'CAP_REF', 'STAT_ID'], [
+        (n, [s(t.title()), s(t.title()), s(t.upper()), sid]) for n, t, sid in [
+            ('STRENGTH', 'strength', 36), ('DEXTERITY', 'dexterity', 40), ('CONSTITUTION', 'constitution', 41),
+            ('INTELLIGENCE', 'intelligence', 38), ('WISDOM', 'wisdom', 39), ('CHARISMA', 'charisma', 42)]], '0')
+    out['ABRACEAD.2DA'] = _table(['MOD_' + x for x in STATS], [(r[1], list(r[6])) for r in races], '0')
+    rq_cols = [f'{m}_{x}' for x in STATS for m in ('MIN', 'MAX')]
+    out['ABRACERQ.2DA'] = _table(rq_cols, [(r[1], [ROLL_MIN, ROLL_MAX] * 6) for r in races], '0')
+    req_rows = [(c['row'], [c['req'].get(x, 0) for x in STATS]) for c in classes]
+    req_rows.insert(2, (g['row'], [g['req'].get(x, 0) for x in STATS]))
+    out['ABCLASRQ.2DA'] = _table(['MIN_' + x for x in STATS], req_rows, '0')
+    # dual-class gates (exe = AD&D: prime requisites 15 in the old class, 17 in the new)
+    singles = [c for c in classes if not c['multi']]
+    prime_rows = [(c['row'], c['prime']) for c in singles] + [(g['row'], g['prime'])]
+    out['ABDCSCRQ.2DA'] = _table(['MIN_' + x for x in STATS],
+                                 [(r, [15 if x in p else 0 for x in STATS]) for r, p in prime_rows], '0')
+    out['ABDCDSRQ.2DA'] = _table(['MIN_' + x for x in STATS],
+                                 [(r, [17 if x in p else 0 for x in STATS]) for r, p in prime_rows], '0')
+    # dualclas.2da: old class row -> new class column. The engine records the old class in IE_MC_FLAGS, which has
+    # no psionicist flag, so a psionicist cannot dual away; a kit (gladiator) cannot be the new class.
+    dcols = [c['row'] for c in singles]
+    drows = []
+    for r, _p in prime_rows:
+        src = 'psionicist' if r == 'CLASS13' else None
+        drows.append((r, [0 if (src or col == r or (r == 'GLADIATOR' and col == 'FIGHTER')) else 1 for col in dcols]))
+    out['DUALCLAS.2DA'] = _table(dcols, drows, '0')
+
+    # itemuse.2da (BG2's: kit, alignment, race, class bits)
+    out['ITEMUSE.2DA'] = ('2DA V1.0\n0\n        STAT       FILE     MCOL VCOL WHICH\n'
+                          '0       KIT        kitlist  6    6    1\n1       ALIGNMENT  aligns   3    5    0\n'
+                          '2       RACE       races    3    4    0\n3       CLASS      classes  5    7    0\n')
+
+    # ids for scripts (Class(), Race(), LevelInClass(), Kit())
+    out['CLASS.IDS'] = _ids([(c['id'], c['row']) for c in classes])
+    out['RACE.IDS'] = _ids([(r[2], r[1]) for r in races])
+    out['KIT.IDS'] = _ids([(0x4000, 'TRUECLASS'), (g['kit'], g['row'])])
+    return out
+
+
+def write(ovr, strref, exe_path):
+    out = tables(read_grid(exe_path), strref)
+    for name, text in out.items():
+        open(os.path.join(ovr, name.lower()), 'w', newline='\r\n').write(text)
+    return sorted(out)
+
+
+if __name__ == '__main__':
+    # dry run: print the tables with fake strrefs
+    seen = {}
+    def fake(t):
+        return seen.setdefault(t, 100000 + len(seen))
+    exe = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..', '..', 'Dark Sun', 'DSUN.EXE')
+    for name, text in tables(read_grid(exe), fake).items():
+        if len(sys.argv) > 2 and sys.argv[2].upper() not in name:
+            continue
+        print('==', name); print(text)
