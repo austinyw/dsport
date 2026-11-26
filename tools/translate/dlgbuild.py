@@ -32,6 +32,30 @@ WIDEN = 3          # variants per location before the static environment is drop
 MAX_RUNS = 100000  # work budget per dialog
 
 
+def _is_yes_no(e):
+    return isinstance(e, tuple) and len(e) >= 2 and e[0] == 'call' and getattr(e[1], 'name', None) == 'ASK_YES_NO'
+
+
+def has_yes_no(e):
+    """Does expression `e` contain an ASK_YES_NO() call?"""
+    if _is_yes_no(e):
+        return True
+    if isinstance(e, (tuple, list)):
+        return any(has_yes_no(x) for x in e)
+    return False
+
+
+def subst_yes_no(e, v):
+    """`e` with every ASK_YES_NO() call replaced by the number v (1 yes, 0 no)."""
+    if _is_yes_no(e):
+        return ('num', v)
+    if isinstance(e, tuple):
+        return tuple(subst_yes_no(x, v) for x in e)
+    if isinstance(e, list):
+        return [subst_yes_no(x, v) for x in e]
+    return e
+
+
 class Alt:
     __slots__ = ('cond', 'actions', 'target')
 
@@ -300,6 +324,10 @@ class DialogBuilder:
                 for why in whys:
                     self.note(chunk, ins, why)
                 env['accum'] = e; addr = nxt; continue
+            if n in ('ELSE', 'JUMP') and gplir.addr_of(ins.args[0]) > addr:
+                # straight-line flow (end of a then-branch): keep collecting, so a prompt printed in a
+                # branch still gets the ASK_YES_NO / MENU that follows the IF
+                addr = gplir.addr_of(ins.args[0]); continue
             if n in ('CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION', 'ELSE', 'WEND', 'JUMP', 'IF',
                      'WHILE', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'EXIT_GPL', 'MENU'):
                 break
@@ -312,6 +340,8 @@ class DialogBuilder:
         ch = self.chunk(chunk); k = ch.index(addr)
         if k is not None and ch.ins[k].name == 'MENU':
             self.states[idx]['trans'] = self.menu_trans(chunk, addr, stack, env, post)
+        elif k is not None and ch.ins[k].name in ('IF', 'WHILE') and has_yes_no(env.get('accum')):
+            self.states[idx]['trans'] = self.yes_no_trans(chunk, addr, stack, env, post)
         else:
             self.states[idx]['trans'] = self.continue_trans(self.run(chunk, addr, stack, env, post))
         return idx
@@ -351,6 +381,19 @@ class DialogBuilder:
                 if g == ('const', False):
                     continue
                 out.append({'text': label, 'cond': g, 'actions': a.actions, 'next': a.target})
+        return out
+
+    def yes_no_trans(self, chunk, addr, stack, env, post):
+        """ASK_YES_NO (DS1's yes/no prompt after a text) -> 'Yes' / 'No' replies; each runs on with the
+        call replaced by 1 / 0 in the pending condition."""
+        out = []
+        for label, v in (('Yes', 1), ('No', 0)):
+            e = dict(env)
+            e['accum'] = subst_yes_no(env['accum'], v)
+            for a in self.run(chunk, addr, stack, e, post):
+                if a.cond == ('const', False):
+                    continue
+                out.append({'text': label, 'cond': a.cond, 'actions': a.actions, 'next': a.target})
         return out
 
     @staticmethod

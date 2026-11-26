@@ -61,10 +61,7 @@
       "continue": true
     },
     {
-      "continue": true
-    },
-    {
-      "continue": true
+      "say": "No"
     },
     {
       "wait": 500
@@ -75,7 +72,7 @@
     },
     {
       "expect": "Global(\"GF053\",\"GLOBAL\",0)",
-      "label": "GF053 reset after the [Talk] path (its lock-pick branch sets it)"
+      "label": "GF053 still 0 after the [Talk] path (lock pick declined)"
     },
     {
       "do": "CloseDoor(\"DR2151\")",
