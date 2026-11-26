@@ -344,6 +344,10 @@ def map_action(ins, env, chunk, ctx):
                     return [], None         # the toggle's other cells
                 env['door_toggled'] = code
                 return door_actions(door, code == 11), None
+            # any other cell: a hidden cell door (rgn2area.add_cell_doors)
+            if isinstance(x, int) and isinstance(y, int) and 0 <= x < 128 and 0 <= y < 98 and \
+                    ctx.region is not None and ctx.has_region(ctx.region):
+                return door_actions(ctx.cell_door(ctx.region, x, y), code == 11), None
         if code == 18:                      # SET_ALLEGIANCE(who, a): combat-record allegiance of the matches
             who, a = C.obj_ref(ins.args[1], env, chunk), C.static(ins.args[2], env, chunk)
             if who and isinstance(a, int):

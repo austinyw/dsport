@@ -1,0 +1,18 @@
+// Position probe for tests/scenarios/cell_door.json, installed in an area script slot
+// (ChangeAIScript("CPOS",1) run as the area; see doorpos.baf for why not on Player1).
+// DTCELL: a PC stands on GMAP cell (21,36) of region 2A (area px 960-1008, 1584-1632).
+IF
+  Exists([PC][960.1584.1008.1632])
+  !Global("DTCELL","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("DTCELL","GLOBAL",1)
+END
+
+IF
+  !Exists([PC][960.1584.1008.1632])
+  Global("DTCELL","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("DTCELL","GLOBAL",0)
+END
