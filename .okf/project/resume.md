@@ -11,16 +11,16 @@ generated:
 
 # Resume checkpoint
 
-Updated 2026-11-26 19:30. A new session reads this file before anything else and continues from **Next step**; it then keeps the file current (rewrite it, don't append) at each task boundary and before each build or full scenario run. Why: a session resumed after a long pause re-reads its whole context uncached; a fresh session that starts here costs a few small files.
+Updated 2026-11-26 20:00. A new session reads this file before anything else and continues from **Next step**; it then keeps the file current (rewrite it, don't append) at each task boundary and before each build or full scenario run. Why: a session resumed after a long pause re-reads its whole context uncached; a fresh session that starts here costs a few small files.
 
 ## Mode
 Working the P2 tasks in board order (`.venv/Scripts/python.exe tools/okf_tasks.py --ready`), inline, one commit per task, until user input is needed. Ask the questions below in one batch at the end.
 
-## Current task: none (ds-proficiencies-skills committed)
-Proficiency/skill tables are done (see /gameplay/character-rules.md, Proficiencies). Filed /tasks/cre-proficiencies.md: CREs have 0 stars, so armed creatures take the non-proficiency penalty.
+## Current task: none (ds-hp-con-rule committed)
+hpconbon.2da is done (see /gameplay/character-rules.md, Limits).
 
 ## Next step
-Continue P2 in board order (`tools/okf_tasks.py --ready`): ds-hp-con-rule next, then cre-proficiencies, no-text-talk-handlers, object-field-conditions, ...
+Continue P2 in board order (`tools/okf_tasks.py --ready`): cre-proficiencies next, then no-text-talk-handlers, object-field-conditions, ...
 
 ## Questions for the user
 None open.
