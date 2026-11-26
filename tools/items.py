@@ -22,6 +22,10 @@ MISC, AMULET, ARMOR, BELT, BOOT, ARROW, BRACER, HELMET, RING, SHIELD = 0, 1, 2, 
 BULLET, BOW, DAGGER, MACE, SLING, SMSWORD, BGSWORD, DART, AXE, STAFF = 14, 15, 16, 17, 18, 19, 20, 24, 25, 26
 XBOW, SPEAR, POLEARM, BOLT, CLOAK, WAND, SCROLL, BAG, LEGS = 27, 29, 30, 31, 32, 35, 11, 36, 39
 
+# weapon item type -> BG2 proficiency stat (ITM 0x31; weapprof.2da IDs, tools/rules.py WEAPON_PROFS)
+PROF_STAT = {BGSWORD: 90, SMSWORD: 91, AXE: 92, DAGGER: 96, SPEAR: 98, POLEARM: 99, MACE: 101, STAFF: 102,
+             XBOW: 103, BOW: 104, DART: 106, SLING: 107}
+
 # IT1R placement (+9) -> item type for non-weapons
 PLACEMENT_TYPE = {1: ARMOR, 2: BELT, 3: BRACER, 4: BOOT, 6: HELMET, 7: AMULET, 8: CLOAK, 9: RING, 10: LEGS}
 
@@ -164,6 +168,7 @@ def write_itm(name_ref, desc_ref, itype, flags, price, icon, weight, enchant, ex
     hdr = bytearray(hdr_len)
     hdr[0:8] = b'ITM V1  '
     struct.pack_into('<II8sIHI', hdr, 8, name_ref, name_ref, b'', flags, itype, 0)
+    hdr[0x31] = PROF_STAT.get(itype, 254 if itype == FIST else 0)    # 254: hand to hand, always proficient
     struct.pack_into('<I', hdr, 0x34, price)
     struct.pack_into('<H8sH8sIII8sI', hdr, 0x38, stack, F.resref(icon), 0, F.resref(icon), weight,
                      desc_ref, desc_ref, F.resref(icon), enchant)

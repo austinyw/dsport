@@ -33,6 +33,14 @@ sources:
 - **Spell slots**: MXSPLWIZ, MXSPLPRS (= MXSPLDRU) and MXSPLRAN (priest spells from level 8) are the 2e PHB tables, which the DS1 manual matches to level 9. MXSPLWIS is the PHB wisdom bonus, cumulative (the core reads it: GameData::GetBonusSpells).
 - Scenario `rule_tables` checks values from each table and runs LUCommon's SetupSavingThrows/SetupThaco/SetupHP on Player1 (dwarf fighter 5 with CON 17; human fighter/cleric 5/5; fighter 9 to 10 gains a flat 3 HP).
 
+## Proficiencies and thief skills (BG2 model, user decision 2026-11-26)
+- **Weapons**: 12 proficiencies, one per DS weapon item type (`items.PROF_STAT`, `rules.WEAPON_PROFS`): long sword, short sword, axe, dagger, spear, polearm, blunt, quarterstaff, crossbow, bow, thrown, sling. No fighting styles (DS1 has none). The ITM byte 0x31 holds the BG2 proficiency stat (89+); 0 means BG1-style index 0 = stat 89 (bastard sword), so before this every weapon shared one proficiency. Natural attacks (FIST items) carry 254, which GetProficiency treats as 1 star.
+- **weapprof.2da** (darksun is not IsBG2OrEE, so the GUIScripts use offset 0: no BG1 rows): ID = stat, then a column per classes.2da row plus GLADIATOR holding that class's star cap; kitlist PROFICIENCY is the gladiator's column index. Caps: fighter/gladiator 5, ranger 2, others 1; a multi takes its best member; preservers only dagger, staff, thrown, sling (2e wizard list).
+- **profs.2da** (2e PHB slots, multi = best of its members): warrior 4 then 1 per 3 levels, priest/rogue 2 per 4, psionicist 2 per 5, preserver 1 per 6. **profsmax.2da**: at most 2 stars at level 1. Penalties stay clskills NO_PROF; the engine uses -4 for creatures whose class is not a PC class.
+- **wspecial.2da** (stars: hit/damage/speed) BG2-style +1/+2 at 2 stars up to +3/+4 at 5; **wspatck.2da** (stars x warrior level, -1 = +1/2 attack): 3/2 at level 7, a specialist (2+ stars) 3/2 from level 1 and 2/1 from 7 (2e PHB). Both are engine-read (GameData), not GUIScript.
+- **Thief skills**: skills.2da in BG2 layout (FIRST_LEVEL 40, RATE 25, a column per class row containing a thief; clskills THIEFSKILL = SKILLS); DS1 has no detect illusion or set traps, so only PP, OL, FT, MS, HS. The engine adds `skilldex` (rows = the DEX value itself, 0..25: 2e PHB, below 9 as 9, +5 per point above 19) and `skillrac` (rows = race.ids names; 2e PHB for dwarf, elf, half-elf, halfling; mul, half-giant and thri-kreen 0, unverified) to the modified skill stats every update (Actor.cpp GetSkillBonus, column order PP OL FT MS HS DI ST).
+- Scenario `rule_tables` checks the tables per class and that a halfling thief with DEX 18 gets +15 PP and +25 HS from the engine.
+
 ## Engine mapping
 GemRB has 13 fixed class slots (`isclassnames` in Actor.cpp) and BG2 class IDs 1..21. `levelslotsbg` maps IDs to slots only up to 22.
 - Preserver = `MAGE` (ID 1). Fighter 2, cleric 3, thief 4, druid 11 and ranger 12 keep their BG2 IDs.

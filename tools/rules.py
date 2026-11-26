@@ -90,6 +90,54 @@ ROLL_MIN, ROLL_MAX = 8, 20
 # DS1 caps at level 9 (exe 0x87be6; user decision 2026-11-26). The XP rows keep all 20 levels for DS2 (cap 15).
 LEVEL_CAP = 9
 
+# weapon proficiencies (BG2 model, user decision 2026-11-26): one per DS weapon item type (tools/items.py
+# PROF_STAT); weapprof.2da ID = the proficiency stat. Preservers keep the 2e wizard weapon list.
+WEAPON_PROFS = [   # row, stat, name, description, preserver may use
+    ('LONG_SWORD', 90, 'Long Sword', 'Long blades: swords, the draketooth and other great blades.', 0),
+    ('SHORT_SWORD', 91, 'Short Sword', 'Short blades and picks.', 0),
+    ('AXE', 92, 'Axe', 'Axes, from hand axes to the great axe.', 0),
+    ('DAGGER', 96, 'Dagger', 'Daggers and knives.', 1),
+    ('SPEAR', 98, 'Spear', 'Spears.', 0),
+    ('POLEARM', 99, 'Polearm', 'Polearms: the gythka, the cahulak and their kin.', 0),
+    ('BLUNT', 101, 'Blunt Weapons', 'Maces, clubs, hammers and gloves.', 0),
+    ('QUARTERSTAFF', 102, 'Quarterstaff', 'The staff.', 1),
+    ('CROSSBOW', 103, 'Crossbow', 'Crossbows.', 0),
+    ('BOW', 104, 'Bow', 'Bows.', 0),
+    ('THROWN', 106, 'Thrown Weapons', 'Darts and the chatkcha.', 1),
+    ('SLING', 107, 'Sling', 'Slings.', 1),
+]
+# 2e PHB slots: initial, levels per new slot, star cap (weapprof.2da class columns: fighters may specialise and
+# beyond, rangers 2, others 1; at level 1 at most 2, profsmax.2da). Penalties are clskills NO_PROF.
+PROF_SLOTS = {'fighter': (4, 3, 5), 'ranger': (4, 3, 2), 'cleric': (2, 4, 1), 'druid': (2, 4, 1),
+              'thief': (2, 4, 1), 'psionicist': (2, 5, 1), 'preserver': (1, 6, 1)}
+# wspecial.2da rows = stars: to-hit, damage, speed (BG2-style); wspatck.2da extra attacks (-1 = +1/2) by stars x
+# warrior level: 3/2 at 7 (2e PHB), a specialist one step ahead
+WSPECIAL = [(0, 0, 0), (0, 0, 0), (1, 2, 0), (2, 2, 0), (2, 3, 0), (3, 4, 0)]
+WSPATCK = lambda stars, lv: 0 if stars == 0 else (-1 if lv >= 7 else 0) if stars == 1 else (1 if lv >= 7 else -1)
+
+# thief skills (BG2 skills.2da layout; BG2 points: 40 at level 1, 25 per level). DS1 has no detect illusion or
+# set traps. skilldex = 2e PHB dexterity adjustments (9..19; below 9 as 9, above 19 +5 per point); skillrac =
+# 2e PHB racial adjustments for the PHB races; mul, half-giant and thri-kreen 0 (unverified)
+THIEF_SKILLS = [('PICK_POCKETS', 29, 'Pick Pockets', 'Lifting purses and small items unseen.'),
+                ('OPEN_LOCKS', 26, 'Open Locks', 'Picking locks.'),
+                ('FIND_TRAPS', 28, 'Find/Remove Traps', 'Finding and disarming traps.'),
+                ('MOVE_SILENTLY', 27, 'Move Silently', 'Moving without being heard.'),
+                ('HIDE_IN_SHADOWS', 135, 'Hide in Shadows', 'Hiding in shadow, unseen.')]
+SKILL_POINTS = (40, 25)
+SKILL_DEX = {9: (-15, -10, -10, -20, -10), 10: (-10, -5, -10, -15, -5), 11: (-5, 0, -5, -10, 0),
+             12: (0, 0, 0, -5, 0), 16: (0, 5, 0, 0, 0), 17: (5, 10, 0, 5, 5), 18: (10, 15, 5, 10, 10),
+             19: (15, 20, 10, 15, 15)}
+SKILL_RACE = {'DWARF': (0, 10, 15, 0, 0), 'ELF': (5, -5, 0, 5, 10), 'HALF_ELF': (10, 0, 0, 0, 5),
+              'HALFLING': (5, 5, 5, 10, 15)}
+
+
+def skill_dex(dex):
+    if dex <= 9:
+        return SKILL_DEX[9]
+    if dex > 19:
+        return tuple(v + 5 * (dex - 19) for v in SKILL_DEX[19])
+    return SKILL_DEX.get(dex, (0,) * 5)
+
 DESC = {
     'Fighter': 'Fighter: a trained soldier, skilled with every weapon and armour. Prime requisite: Strength.',
     'Gladiator': 'Gladiator: an arena-trained slave warrior, the deadliest unarmed and armed fighter of Athas. '
@@ -350,11 +398,43 @@ def tables(grid, strref):
                                  [(n, [con * 2 // 7 for con in range(1, 26)])
                                   for n in ['DEATH', 'WANDS', 'POLY', 'BREATH', 'SPELL']], '0')
 
-    # kitlist.2da: row 0 reserved, row 1 the gladiator (a fighter kit; UNUSABLE doubles as the IE_KIT value)
+    # weapon proficiencies: weapprof.2da (rows = proficiencies, ID = stat; one column per class row and the
+    # gladiator kit = the class's star cap), profs.2da (slots), profsmax.2da (stars at level 1 / later)
     g = GLADIATOR
+    slots = lambda c: [PROF_SLOTS[_engine_key(k)] for k in c['members']]
+    prof_rows = [(c['row'], c) for c in classes] + [(g['row'], dict(members=('fighter',)))]
+    wcols = ['ID', 'NAME_REF', 'DESC_REF'] + [r for r, _c in prof_rows]
+    out['WEAPPROF.2DA'] = _table(wcols, [
+        (row, [stat, s(name), s(f'{name}: {desc}')] +
+         [max([PROF_SLOTS[_engine_key(k)][2] for k in c['members'] if pres or k != 'preserver'], default=0)
+          for _r, c in prof_rows])
+        for row, stat, name, desc, pres in WEAPON_PROFS], '0')
+    out['PROFS.2DA'] = _table(['FIRST_LEVEL', 'RATE'], [(r, [max(x[0] for x in slots(c)), min(x[1] for x in slots(c))])
+                                                        for r, c in prof_rows], '0')
+    out['PROFSMAX.2DA'] = _table(['FIRST_LEVEL', 'OTHER_LEVELS'], [
+        (r, [min(2, max(x[2] for x in slots(c))), max(x[2] for x in slots(c))]) for r, c in prof_rows], '0')
+    out['WSPECIAL.2DA'] = _table(['HIT', 'DAMAGE', 'SPEED'], [(str(i), list(v)) for i, v in enumerate(WSPECIAL)], '0')
+    out['WSPATCK.2DA'] = _table([str(i) for i in range(1, LEVEL_CAP + 1)],
+                                [(str(st), [WSPATCK(st, lv) for lv in range(1, LEVEL_CAP + 1)]) for st in range(6)],
+                                '0')
+
+    # thief skills: skills.2da (FIRST_LEVEL/RATE rows, then skills; a column per class row with a thief in it),
+    # skilldex.2da (rows = DEX), skillrac.2da (rows = race.ids names); the engine adds both to the skill stats
+    thieves = [c['row'] for c in classes if 'thief' in c['members']]
+    out['SKILLS.2DA'] = _table(['DESC_REF', 'CAP_REF', 'ID'] + thieves, [
+        ('FIRST_LEVEL', ['*', '*', '*'] + [SKILL_POINTS[0]] * len(thieves)),
+        ('RATE', ['*', '*', '*'] + [SKILL_POINTS[1]] * len(thieves))] + [
+        (row, [s(f'{name}: {desc}'), s(name), stat] + [1] * len(thieves)) for row, stat, name, desc in THIEF_SKILLS],
+        '-1')
+    sk_cols = [r for r, *_ in THIEF_SKILLS]
+    out['SKILLDEX.2DA'] = _table(sk_cols, [(str(d), list(skill_dex(d))) for d in range(26)], '0')
+    out['SKILLRAC.2DA'] = _table(sk_cols, [(r[1], list(SKILL_RACE.get(r[1], (0,) * 5))) for r in races], '0')
+
+    # kitlist.2da: row 0 reserved, row 1 the gladiator (a fighter kit; UNUSABLE doubles as the IE_KIT value;
+    # PROFICIENCY = its weapprof.2da column)
     out['KITLIST.2DA'] = _table(['ROWNAME', 'LOWER', 'MIXED', 'HELP', 'ABILITIES', 'PROFICIENCY', 'UNUSABLE', 'CLASS'], [
         ('0', ['RESERVE', 0, 0, 0, '*', 0, '0x00000000', 0]),
-        ('1', [g['row'], s(g['name']), s(g['name']), s(DESC['Gladiator']), '*', 0, f"0x{g['kit']:08X}",
+        ('1', [g['row'], s(g['name']), s(g['name']), s(DESC['Gladiator']), '*', wcols.index(g['row']), f"0x{g['kit']:08X}",
                BASE['fighter']['id']]),
     ], '*')
 
