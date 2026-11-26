@@ -16,11 +16,11 @@ Updated 2026-11-26 17:00. A new session reads this file before anything else and
 ## Mode
 Working the P2 tasks in board order (`.venv/Scripts/python.exe tools/okf_tasks.py --ready`), inline, one commit per task, until user input is needed. Ask the questions below in one batch at the end.
 
-## Current task: level-9 cap (user answer 2026-11-26: keep DS1 cap) -- rules.py LEVEL_CAP=9, xplevel 9 cols, xpcap; scenario rule_tables extended and passing after rebuild; all 24 scenarios pass; committed
-ds-rule-tables done: tools/rules.py, scenario rule_tables, concept /gameplay/character-rules.md, follow-up ds-class-progression.
+## Current task: none (level-9 cap committed as 12b3995)
+ds-rule-tables and the level-9 cap are done (tools/rules.py, scenario rule_tables, concept /gameplay/character-rules.md).
 
 ## Next step
-Continue P2 in board order (`tools/okf_tasks.py --ready`): no-text-talk-handlers, object-field-conditions, other-object-register, ... (ds-class-progression is now ready too). Check native GemRB features first (working rules).
+Continue P2 in board order (`tools/okf_tasks.py --ready`): ds-class-progression first, then ds-proficiencies-skills, no-text-talk-handlers, object-field-conditions, other-object-register, .... Check native GemRB features first (working rules).
 
 ## Questions for the user
 None open.
