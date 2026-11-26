@@ -210,3 +210,6 @@
 0x4031 HaveSpellRES(S:Spell*)
 0x40DB AmIInWatchersKeepPleaseIgnoreTheLackOfApostophe()
 0x40DB InWatchersKeep()
+0x40E0 HPLost(O:Object*,I:Hit Points*)
+0x40E1 HPLostGT(O:Object*,I:Hit Points*)
+0x40E2 HPLostLT(O:Object*,I:Hit Points*)

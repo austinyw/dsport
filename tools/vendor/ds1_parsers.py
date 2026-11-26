@@ -364,6 +364,15 @@ def parse_monsters(gff) -> list[dict]:
                  'sides': character[0x31 + i], 'bonus': struct.unpack_from('<b', character, 0x34 + i)[0]}
                 for i in range(3) if character and character[0x2B + i]
             ],
+            'race':          character[0x18] if character else 0,
+            'alignment':     character[0x1A] if character else 0,
+            # (class code, level): 1-4 cleric, 5-8 druid, 9 fighter, 10 gladiator, 11 preserver,
+            # 12 psionicist, 13-16 ranger, 17 thief, 18 defiler, 19 templar
+            'classes':       [[character[0x21 + i], character[0x24 + i]]
+                              for i in range(3) if character and character[0x21 + i]],
+            'attacks_halves': character[0x2A] if character else 2,
+            # paralysation/poison/death, rod/staff/wand, petrification/polymorph, breath, spell
+            'saves':         list(character[0x37:0x3C]) if character else [],
             'carried':       carried_items(raw),
             'psp':           psp,
             'ac':            ac,

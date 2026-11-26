@@ -62,7 +62,16 @@ def triggers():
         line = f'{m.group(1).upper().replace("0X", "0x")} {m.group(2)}'
         if line not in seen:
             seen.add(line); out.append(line)
-    return out
+    return out + EXTRA_TRIGGERS
+
+
+# GemRB triggers (GameScript.cpp, bound by name) that BG2's list lacks; IWD2 numbers them 0x40DB-0x40DD, which
+# BG2 uses for InWatchersKeep, so they get free codes here.
+EXTRA_TRIGGERS = [
+    '0x40E0 HPLost(O:Object*,I:Hit Points*)',
+    '0x40E1 HPLostGT(O:Object*,I:Hit Points*)',
+    '0x40E2 HPLostLT(O:Object*,I:Hit Points*)',
+]
 
 
 def objects():

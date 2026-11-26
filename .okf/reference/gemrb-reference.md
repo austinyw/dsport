@@ -41,11 +41,13 @@ Read these before the web docs, which track master. Check here for an engine fea
 - GemRB: https://github.com/gemrb/gemrb. The GUIScript plugin is `gemrb/plugins/GUIScript`, the GameScript core is `gemrb/core/GameScript/`.
 - GUIClasses.py: https://github.com/gemrb/gemrb/blob/master/gemrb/GUIScripts/GUIClasses.py
 - gemrb-assets (demo source data): https://github.com/gemrb/gemrb-assets (cloned to `ref/gemrb-assets`)
-- iesh: https://github.com/gemrb/iesh. NearInfinity: https://github.com/NearInfinityBrowser/NearInfinity
+- iesh (by the GemRB team; user pointer 2026-11-26): https://github.com/gemrb/iesh, an Infinity Engine resource tool (read its README before first use; candidate for inspecting our built CRE/ITM/ARE/DLG files instead of reading raw bytes).
+- NearInfinity: https://github.com/NearInfinityBrowser/NearInfinity
 - Forum: https://www.gibberlings3.net/forums/forum/91-gemrb/
 
 ## IESDP (target formats)
 The source is cloned to `ref/iesdp` (action yml in `_data/actions`, triggers in `scripting/triggers/bg2triggers.htm`, file-format field tables in `_data/file_formats/<fmt>/*.yml`).
+- Main page (entry point for all Infinity Engine formats, scripting, IDS, opcodes; user pointer 2026-11-26): https://gibberlings3.github.io/iesdp/main.htm
 - File formats: https://gibberlings3.github.io/iesdp/file_formats/index.htm
 - CHU: https://gibberlings3.github.io/iesdp/file_formats/ie_formats/chu_v1.htm
 - BCS: https://gibberlings3.github.io/iesdp/file_formats/ie_formats/bcs.htm

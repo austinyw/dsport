@@ -11,16 +11,16 @@ generated:
 
 # Resume checkpoint
 
-Updated 2026-11-26 (late). A new session reads this file before anything else and continues from **Next step**; it then keeps the file current (rewrite it, don't append) at each task boundary and before each build or full scenario run. Why: a session resumed after a long pause re-reads its whole context uncached; a fresh session that starts here costs a few small files.
+Updated 2026-11-26 13:30. A new session reads this file before anything else and continues from **Next step**; it then keeps the file current (rewrite it, don't append) at each task boundary and before each build or full scenario run. Why: a session resumed after a long pause re-reads its whole context uncached; a fresh session that starts here costs a few small files.
 
 ## Mode
 Working the P2 tasks in board order (`.venv/Scripts/python.exe tools/okf_tasks.py --ready`), inline, one commit per task, until user input is needed. Ask the questions below in one batch at the end.
 
-## Current task: none (harness-dialog-resref committed)
-Also added this session: tasks dialog-window-look (P3), skill-checks (P3), trigger-box-condition (P2, found by the stricter harness); gemrb-reference local doc/en section; working rule "native engine features first".
+## Current task: none (monsters-full-cre committed)
+Also this session: new task creature-equipment (P2); trigger.ids gains HPLost/HPLostGT/HPLostLT (gen_ids EXTRA_TRIGGERS); gemrb-reference gained the IESDP main page and an iesh line (user pointers; iesh README not read yet).
 
 ## Next step
-Continue P2 in board order (`tools/okf_tasks.py --ready`): monsters-full-cre, no-text-talk-handlers, object-field-conditions, other-object-register, oversized-dialogs, pickup-triggers, plaintext-areas, rand-assignments, request-codes, semyon-offer-check, shops-to-sto, token-usage-review, travel-region-side-effects, trigger-box-condition. Check native GemRB features first (working rules).
+Continue P2 in board order (`tools/okf_tasks.py --ready`): creature-equipment (fits right after monsters-full-cre), no-text-talk-handlers, object-field-conditions, other-object-register, oversized-dialogs, pickup-triggers, plaintext-areas, rand-assignments, request-codes, semyon-offer-check, shops-to-sto, token-usage-review, travel-region-side-effects, trigger-box-condition. Check native GemRB features first (working rules).
 
 ## Questions for the user (batch, task `ds1-party-chargen`, needs-user)
 1. Placeholder chargen now, or pregenerated parties?
