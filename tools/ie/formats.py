@@ -297,10 +297,13 @@ def read_tlk(b: bytes):
 # ---------------------------------------------------------------- CRE V1.0 (patched from a template)
 def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x80,
              dialog='', script_override='', level=1, ac=10, thac0=20, stats=None, script_name='',
-             effects=(), items=(), slot_words=(), default_script='', attacks=1) -> bytes:
+             effects=(), items=(), slot_words=(), default_script='', attacks=1, saves=(), levels=(),
+             alignment=0, weapon=None) -> bytes:
     """effects: EFF v1 blocks (eff_v1) applied when the creature loads; the template must have none.
     items: [(ITM resref, charges)] put into the slot-table words `slot_words` (backpack, unequipped); the template
-    must have no items and its slot table must be at its end-of-header offset (CREImporter::ReadInventory)."""
+    must have no items and its slot table must be at its end-of-header offset (CREImporter::ReadInventory).
+    attacks: the CRE 0x53 code (apr_code); saves: death, wand, polymorph, breath, spell; levels: up to 3;
+    weapon: (ITM resref, slot word) put first and equipped (selected-weapon word 38 = weapon slot 0)."""
     b = bytearray(template)
     struct.pack_into('<ii', b, 0x08, name_strref, name_strref)
     struct.pack_into('<I', b, 0x14, xp)
@@ -308,8 +311,13 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
     struct.pack_into('<I', b, 0x28, anim_id)
     struct.pack_into('<hh', b, 0x46, ac, ac)                 # natural / effective AC
     b[0x52] = max(1, min(25, thac0))
-    b[0x53] = max(1, min(5, attacks))                       # attacks per round (0: never swings)
-    b[0x234] = level                                        # level 1st class
+    b[0x53] = max(1, min(10, attacks))                      # attacks per round (0: never swings; 6-10 = n+1/2)
+    for k, v in enumerate(saves[:5]):
+        b[0x54 + k] = max(0, min(20, v))
+    for k, v in enumerate(levels[:3] or [level]):
+        b[0x234 + k] = max(1, min(255, v))
+    if alignment:
+        b[0x27B] = alignment
     if stats:                                               # STR, INT, WIS, DEX, CON, CHA (STR% at 0x239 untouched)
         for off, v in zip((0x238, 0x23A, 0x23B, 0x23C, 0x23D, 0x23E), stats):
             b[off] = v
@@ -318,6 +326,9 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
     b[0x270] = ea
     b[0x2CC:0x2D4] = resref(dialog)
     b[0x280:0x2A0] = script_name.encode('ascii')[:31].ljust(32, b'\x00')   # death variable = script name
+    items = [(weapon[0], 1)] + list(items) if weapon else list(items)
+    if weapon:
+        slot_words = [weapon[1]] + list(slot_words)
     if items:
         assert struct.unpack_from('<I', b, 0x2C0)[0] == 0, 'template already has items'
         slots_off, = struct.unpack_from('<I', b, 0x2B8)
@@ -326,6 +337,8 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
         for k, (res, charges) in enumerate(items):
             struct.pack_into('<H', b, slots_off + 2 * slot_words[k], k)
             b += resref(res) + struct.pack('<HHHHI', 0, max(0, min(charges, 0xFFFF)), 0, 0, 1)   # flags 1: identified
+        if weapon:
+            struct.pack_into('<hh', b, slots_off + 2 * 38, 0, 0)   # selected weapon: first weapon slot, header 0
     if effects:
         assert struct.unpack_from('<I', b, 0x2C8)[0] == 0, 'template already has effects'
         b[0x33] = 0                                          # EFF v1 (0x30-byte) effect blocks
@@ -338,6 +351,12 @@ def eff_v1(opcode, p1=0, p2=0, timing=1, target=1, duration=0) -> bytes:
     """EFF v1 block (0x30 bytes); timing 1 = permanent."""
     return struct.pack('<HBBIIBBIBB8sIIII', opcode, target, 0, p1 & 0xFFFFFFFF, p2, timing, 0, duration,
                        100, 0, b'', 0, 0, 0, 0) + bytes(4)
+
+
+def apr_code(halves):
+    """CRE 0x53 attacks-per-round code for DS attack halves: 2n -> n, 2n+1 -> 6+n (n+1/2); at most 5."""
+    h = max(1, min(10, halves))
+    return h // 2 if h % 2 == 0 else 6 + h // 2
 
 
 FX_SET_STAT, IE_DONOTJUMP, DNJ_UNHINDERED = 0x13E, 75, 2         # GemRB Stat:SetStat; Actor.h DNJ_*

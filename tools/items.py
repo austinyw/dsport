@@ -200,6 +200,35 @@ def describe(bt, itype, dmg_type, rec, weight_lb, ac):
     return '\n'.join(lines)
 
 
+FIST = 28                                          # itemtype.2da row FIST (weapon slot)
+WEAPON_WORD = 9                                    # CRE slot word of the first weapon slot (slottype.2da row 10)
+
+
+def natural_attack(attacks):
+    """One melee weapon for a creature's DS natural attacks [{halves, dice, sides, bonus}]: the dice of the attack
+    used most, the bonus set so the mean damage per attack matches the mix. Returns (dice, sides, bonus, halves)."""
+    atk = [a for a in attacks if a['halves'] and a['dice'] and a['sides']]
+    if not atk:
+        return None
+    halves = sum(a['halves'] for a in atk)
+    main = max(atk, key=lambda a: a['halves'])
+    mean = sum(a['halves'] * (a['dice'] * (a['sides'] + 1) / 2 + a['bonus']) for a in atk) / halves
+    bonus = round(mean - main['dice'] * (main['sides'] + 1) / 2)
+    return main['dice'], main['sides'], bonus, halves
+
+
+def natural_weapon(out_dir, strref, dice, sides, bonus, done):
+    """Write (once) the undroppable natural-attack ITM DN<dice><sides><bonus> and return its resref."""
+    res = f'DN{dice:X}{sides:02X}{bonus & 0xFF:02X}'
+    if res not in done:
+        text = f'Natural attack\n\nDamage: {dice}d{sides}' + (f' {bonus:+d}' if bonus else '')
+        ex = ext_header(1, 1, 1, sides, dice, 0, bonus, 2, 0, 1)    # melee, crushing, add strength bonus
+        itm = write_itm(strref('Natural attack'), strref(text), FIST, 0, 0, '', 0, 0, [(ex, [])], [])
+        open(os.path.join(out_dir, res + '.ITM'), 'wb').write(itm)
+        done[res] = (dice, sides, bonus)
+    return res
+
+
 def convert(game, records, out_dir, strref):
     """Write the ITMs and icon BAMs. Returns {rdff: resref} for the converted records."""
     types = read_it1r(game.gpldata)
