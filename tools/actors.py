@@ -1,7 +1,8 @@
 """Region objects -> GemRB actors (CRE + animation BAMs + avatars.2da rows + names in TLK)."""
 import json, os, re, struct, sys
+import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-import gpl, sprites
+import doors, gpl, sprites
 from ie import formats as F
 from vendor.ds1_parsers import rdff_entries
 
@@ -36,6 +37,7 @@ class ActorBuilder:
         self.template = open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                                           'demo', 'override', 'rabbit.cre'), 'rb').read()
         self.pal = game.default_pal
+        self.invisible = set()                       # door leaves drawn by their ARE door (no sprite)
 
     def candidates(self, region):
         ids = trigger_ids(self.g.gpldata, region.id)
@@ -47,6 +49,7 @@ class ActorBuilder:
             scmd, = struct.unpack_from('<H', o.get('OJFF', i), 14)
             if scmd == 2 or i in self.monsters:
                 ids.add(i)
+        self.invisible.update(i for i in ids if doors.is_door(i))
         return ids
 
     def strref(self, text):
@@ -64,7 +67,10 @@ class ActorBuilder:
         n = len(self.done)
         anim_id = ANIM_BASE + n
         prefix = f'D{n:04X}'                          # 5 chars; files D0000G1 / D0000G1E
-        if sprites.is_creature_sprite(chunk, scmd):
+        if oid in self.invisible:
+            # a door leaf that hosts scripts: the ARE door draws it; the actor only keeps its clickable feet circle
+            bam = F.write_bam([(np.zeros((1, 1), np.uint8), 0, 0)], [[0]] * 48, self.pal)
+        elif sprites.is_creature_sprite(chunk, scmd):
             bam = sprites.creature_bam(chunk, self.pal)
         else:
             bam = sprites.static_bam(chunk, self.pal, anchor=(xo, yo))
@@ -78,7 +84,10 @@ class ActorBuilder:
         cre = F.make_cre(self.template, self.strref(name), anim_id,
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
                          ac=m.get('ac', 10), thac0=m.get('thac0', 20) or 20, stats=stats,
-                         script_name=f'DS{oid}')
+                         script_name=f'DS{oid}',
+                         # a door leaf's actor stands in the doorway: keep it off the search map
+                         effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
+                         if oid in self.invisible else ())
         open(os.path.join(self.out, cre_ref + '.CRE'), 'wb').write(cre)
         self.done[oid] = cre_ref
         return cre_ref

@@ -8,7 +8,7 @@ from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 
-# An ARE door (rgn2area door group): script name DS<lowest oid>, region, GMAP cells of all leaves,
+# An ARE door (rgn2area door group): script name DR<lowest oid>, region, GMAP cells of all leaves,
 # toggle (worked by REQUEST 5), stuck (DS won't move it when used: written locked, see rgn2area.are_door).
 DoorRef = namedtuple('DoorRef', 'name region cells toggle stuck')
 

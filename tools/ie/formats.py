@@ -124,7 +124,7 @@ def write_bmp8(img: np.ndarray, pal) -> bytes:
 # ---------------------------------------------------------------- ARE V1.0
 ARE_HDR = 0x11C
 ACTOR_LEN, INFO_LEN, ENTR_LEN, AMBI_LEN, DOOR_LEN = 0x110, 0xC4, 0x68, 0xD4, 0xC8
-DOOR_OPEN, DOOR_LOCKED = 0x1, 0x2
+DOOR_OPEN, DOOR_LOCKED, DOOR_LOCKEDINFOTEXT = 0x1, 0x2, 0x8000
 SONG_LEN, REST_LEN = 0x90, 0xE4
 
 
@@ -195,7 +195,7 @@ class Area:
             struct.pack_into('<I', rec, 0x8C, d.get('lock', 0))
             (u0x, u0y), (u1x, u1y) = d['use']
             struct.pack_into('<hhhh', rec, 0x90, u0x, u0y, u1x, u1y)
-            struct.pack_into('<i', rec, 0x98, -1)                   # lockpick string
+            struct.pack_into('<i', rec, 0x98, d.get('locked_str', -1))  # shown when locked (DOOR_LOCKEDINFOTEXT)
             struct.pack_into('<i', rec, 0xBC, -1)                   # dialog speaker name
             drs += rec
         # ---- entrances
@@ -293,7 +293,9 @@ def read_tlk(b: bytes):
 
 # ---------------------------------------------------------------- CRE V1.0 (patched from a template)
 def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x80,
-             dialog='', script_override='', level=1, ac=10, thac0=20, stats=None, script_name='') -> bytes:
+             dialog='', script_override='', level=1, ac=10, thac0=20, stats=None, script_name='',
+             effects=()) -> bytes:
+    """effects: EFF v1 blocks (eff_v1) applied when the creature loads; the template must have none."""
     b = bytearray(template)
     struct.pack_into('<ii', b, 0x08, name_strref, name_strref)
     struct.pack_into('<I', b, 0x14, xp)
@@ -309,7 +311,21 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
     b[0x270] = ea
     b[0x2CC:0x2D4] = resref(dialog)
     b[0x280:0x2A0] = script_name.encode('ascii')[:31].ljust(32, b'\x00')   # death variable = script name
+    if effects:
+        assert struct.unpack_from('<I', b, 0x2C8)[0] == 0, 'template already has effects'
+        b[0x33] = 0                                          # EFF v1 (0x30-byte) effect blocks
+        struct.pack_into('<II', b, 0x2C4, len(b), len(effects))
+        b += b''.join(effects)
     return bytes(b)
+
+
+def eff_v1(opcode, p1=0, p2=0, timing=1, target=1, duration=0) -> bytes:
+    """EFF v1 block (0x30 bytes); timing 1 = permanent."""
+    return struct.pack('<HBBIIBBIBB8sIIII', opcode, target, 0, p1 & 0xFFFFFFFF, p2, timing, 0, duration,
+                       100, 0, b'', 0, 0, 0, 0) + bytes(4)
+
+
+FX_SET_STAT, IE_DONOTJUMP, DNJ_UNHINDERED = 0x13E, 75, 2         # GemRB Stat:SetStat; Actor.h DNJ_*
 
 
 # ---------------------------------------------------------------- DLG V1.0 (BG2 layout, 0x34 header)
