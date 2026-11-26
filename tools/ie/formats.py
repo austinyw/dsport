@@ -294,8 +294,10 @@ def read_tlk(b: bytes):
 # ---------------------------------------------------------------- CRE V1.0 (patched from a template)
 def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x80,
              dialog='', script_override='', level=1, ac=10, thac0=20, stats=None, script_name='',
-             effects=()) -> bytes:
-    """effects: EFF v1 blocks (eff_v1) applied when the creature loads; the template must have none."""
+             effects=(), items=(), slot_words=()) -> bytes:
+    """effects: EFF v1 blocks (eff_v1) applied when the creature loads; the template must have none.
+    items: [(ITM resref, charges)] put into the slot-table words `slot_words` (backpack, unequipped); the template
+    must have no items and its slot table must be at its end-of-header offset (CREImporter::ReadInventory)."""
     b = bytearray(template)
     struct.pack_into('<ii', b, 0x08, name_strref, name_strref)
     struct.pack_into('<I', b, 0x14, xp)
@@ -311,6 +313,14 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
     b[0x270] = ea
     b[0x2CC:0x2D4] = resref(dialog)
     b[0x280:0x2A0] = script_name.encode('ascii')[:31].ljust(32, b'\x00')   # death variable = script name
+    if items:
+        assert struct.unpack_from('<I', b, 0x2C0)[0] == 0, 'template already has items'
+        slots_off, = struct.unpack_from('<I', b, 0x2B8)
+        items = list(items)[:len(slot_words)]
+        struct.pack_into('<II', b, 0x2BC, len(b), len(items))
+        for k, (res, charges) in enumerate(items):
+            struct.pack_into('<H', b, slots_off + 2 * slot_words[k], k)
+            b += resref(res) + struct.pack('<HHHHI', 0, max(0, min(charges, 0xFFFF)), 0, 0, 1)   # flags 1: identified
     if effects:
         assert struct.unpack_from('<I', b, 0x2C8)[0] == 0, 'template already has effects'
         b[0x33] = 0                                          # EFF v1 (0x30-byte) effect blocks
