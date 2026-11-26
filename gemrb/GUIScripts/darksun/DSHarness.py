@@ -159,7 +159,7 @@ def AfterChoose():
 	d = Dlg(dlg)
 	tr = d["states"][label]["trans"][ti]
 	S["seq"] = S.get("seq", 0) + 1
-	S.setdefault("unverified", []).append((S["seq"], dlg, d["order"].index(label) * 1000 + ti))
+	S.setdefault("unverified", []).append((S["seq"], dlg, d["order"].index(label) * 1000 + ti + 1))
 	Emit("chose", seq=S["seq"], dlg=dlg, state=label, trans=ti, reply=tr["reply"], end=tr["next"] is None)
 
 
@@ -277,7 +277,10 @@ def _Tick():
 
 	# blocking steps: talk (until dialog shows), until
 	if cur and ("talk" in cur or "dialog" in cur) and S.get("talk_wait"):
-		if InDialog():
+		if S.get("prev_open"):  # the previous dialog is still open: wait for it to close first
+			if not InDialog():
+				S["prev_open"] = False
+		elif InDialog():
 			S["talk_wait"] = False
 			d = Dlg(cur.get("dlg"))
 			if not d:
@@ -288,7 +291,10 @@ def _Tick():
 				ShowState()
 			return
 		if now > S["deadline"]:
-			Emit("fail", step=S["step"], msg="dialog did not start")
+			if S.pop("prev_open", None):
+				Emit("fail", step=S["step"], msg="previous dialog still open", dlg=S["dlg"])
+			else:
+				Emit("fail", step=S["step"], msg="dialog did not start")
 			S["talk_wait"] = False
 		return
 	if cur and "until" in cur and S.get("until_wait"):
@@ -341,7 +347,7 @@ def _Tick():
 	if k == "talk":
 		S["speaker"] = st["talk"]
 		GemRB.ExecuteString('ActionOverride("%s",StartDialogNoSet(Player1))' % st["talk"], 1)
-		S["talk_wait"] = True
+		S["talk_wait"], S["prev_open"] = True, InDialog() and S["dlg"] is not None
 		S["deadline"] = now + st.get("timeout", 8000) / 1000.0
 		Emit("talk", who=st["talk"], dlg=st.get("dlg"))
 		return
@@ -349,7 +355,7 @@ def _Tick():
 		st["dlg"] = st["dialog"]
 		if "speaker" in st:
 			S["speaker"] = st["speaker"]
-		S["talk_wait"] = True
+		S["talk_wait"], S["prev_open"] = True, InDialog() and S["dlg"] is not None
 		S["deadline"] = now + st.get("timeout", 10000) / 1000.0
 		Emit("wait_dialog", dlg=st["dialog"])
 		return

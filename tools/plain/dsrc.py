@@ -220,7 +220,7 @@ def trace_var(name):
 
 def compile_d(src: str, tra: TraTable, strref, where='', trace=False):
     """D source -> (name, states for ie.formats.write_dlg). strref(text) -> TLK index.
-    trace: every transition first sets GLOBAL DT<name> = state*1000 + transition, so a GemRB log
+    trace: every transition first sets GLOBAL DT<name> = state*1000 + transition + 1 (0 = never ran), so a GemRB log
     with DebugMode=4 (variables) records the path taken (tools/plain/dlgtrace.py reads it back)."""
     name, states = parse_d(src, where)
     index = {}
@@ -246,7 +246,7 @@ def compile_d(src: str, tra: TraTable, strref, where='', trace=False):
         trans = []
         for ti, t in enumerate(s['trans']):
             if trace:
-                t = dict(t, actions=[f'SetGlobal("{trace_var(name)}","GLOBAL",{si * 1000 + ti})'] + t['actions'])
+                t = dict(t, actions=[f'SetGlobal("{trace_var(name)}","GLOBAL",{si * 1000 + ti + 1})'] + t['actions'])
             nxt = None
             if t['next'] is not None:
                 if t['dlg'] and t['dlg'].upper() != name.upper():

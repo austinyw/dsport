@@ -446,7 +446,7 @@ def report(sc, events, rc, secs, raw=False, log_all=False):
     done = next((e for e in events if e['ev'] == 'done'), None)
     effects = {e['seq']: e for e in events if e['ev'] == 'effects'}
     trace_bad = [e for e in events if e['ev'] == 'effects' and not e.get('trace_ok')]
-    ok = done and done['reason'] == 'steps done' and all(e['ok'] for e in expects) and not fails and not untils
+    ok = done and done['reason'] == 'steps done' and all(e['ok'] for e in expects) and not fails and not untils and not trace_bad
     out.append(f"scenario {sc.get('name', '?')}: {'PASS' if ok else 'FAIL'}  "
                f"expects {sum(e['ok'] for e in expects)}/{len(expects)}, {secs:.0f}s, "
                f"end: {done['reason'] if done else 'no done event (crash? exit code %s)' % rc}")

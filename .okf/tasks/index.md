@@ -4,7 +4,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Harness: check the open dialog's resref in talk/dialog steps](harness-dialog-resref.md) - A "dialog" step accepts whatever dialog is open and labels it with the expected name, so a wrong dialog can pass unnoticed. (P2, S)
 * [Monsters as full CREs](monsters-full-cre.md) - CREs are patched from the demo rabbit; carry DS stats, attacks, saves, level and allegiance properly. (P2, L)
 * [Talk handlers without text](no-text-talk-handlers.md) - 21 talk handlers have no text and so no dialog; they need to run as scripts. (P2, M)
 * [Conditions on object fields](object-field-conditions.md) - Translate conditions on DS object fields ('special', N).M (hp, status, allegiance, ...). (P2, M)
@@ -18,11 +17,13 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Merchants as STO stores](shops-to-sto.md) - Turn DS merchant item menus into IE stores with a BG2-style shop UI. (P2, L)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P2, S)
 * [Side effects of travel-region handlers](travel-region-side-effects.md) - Move handlers that exits.py made into travel regions are skipped, so their text/flags/conditions are lost. (P2, M)
+* [Box conditions on LastTrigger](trigger-box-condition.md) - D1RG2601 tests Exists(LastTrigger[x1.y1.x2.y2]) to pick the hole or the stench text; in GemRB it is false with the party inside the box. (P2, S)
 * [BLOCK/UNBLOCK_SIGHT on cells](block-sight-cells.md) - REQUEST 12/13 (19 UNBLOCK_SIGHT TODOs) change only line of sight; hidden cell doors cannot do that without blocking movement. (P3, M)
 * [Build size](build-size.md) - The build is 1.2 GB of uncompressed TIS. (P3, M)
 * [CHARNAME in replies](charname-reply-token.md) - Reply text shows <CHARNAME> literally; DS used the player name as a reply. (P3, S)
 * [Continue button label](continue-button-label.md) - The dialog continue/end button shows no label although TLK 66/67 = "Continue"/"End dialog". (P3, S)
 * [Talkers with USE/LOOK handlers](creature-talk-and-use.md) - Creatures that have a talk handler and USE/LOOK handlers (7 TODO) need both reachable from one click. (P3, M)
+* [Dialog window: Dark Sun look](dialog-window-look.md) - Compare dsun_dialogue.png with bg1_dialogue.jpg and make the GemRB dialog window look as close to the Dark Sun one as GemRB allows. (P3, M)
 * [DS2 GPL disassembly](ds2-gpl-disassembly.md) - DS2 GPL disassembles 258/350 chunks; fix the rest before Phase 5. (P3, M)
 * [Stale reads in the fortune teller](fortune-teller-stale-reads.md) - G0260001 has 18 stale reads: a self-looping state over a computed value. (P3, S)
 * [Malformed BashDoor line in action.ids](gen-ids-bashdoor-fix.md) - gen_ids.py writes a malformed BashDoor('0':Object*) line (baf.py skips it). (P3, S)
@@ -45,6 +46,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Stage A/B split and install.py](installer-stage-split.md) - Plaintext-pipeline step 3: build_game.py becomes Stage B; install.py wraps extract + compile + deploy. (P2, M) - waits for [Areas, actors and exits as plaintext sources](plaintext-areas.md)
 * [Harness: custom parties](harness-custom-party.md) - Scenarios should create specific parties (classes, items) for tests. (P3, M) - waits for [DS1 party creation](ds1-party-chargen.md)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M) - waits for [Stage A/B split and install.py](installer-stage-split.md)
+* [Skill checks](skill-checks.md) - Use IE skill checks where DS scripts and objects allow them, so skill points matter in the port. (P3, L) - waits for [DS1 party creation](ds1-party-chargen.md)
 
 ## Needs the user
 
@@ -73,4 +75,5 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Esc pauses and opens a menu](esc-pause-menu.md) - Esc should pause the game and open a menu instead of doing nothing (the crash is fixed). (P2, S)
 * [Exits behind deeper logic](exits-behind-logic.md) - 12 regions have exits whose handlers do more than TELEPORT; find and connect them. (P2, M)
 * [FIGHT: start combat at a cell](fight-combat-start.md) - Translate FIGHT (combat at the precomputed tile) instead of mapping it to Enemy() on the speaker. (P2, M)
+* [Harness: check the open dialog's resref in talk/dialog steps](harness-dialog-resref.md) - A "dialog" step accepts whatever dialog is open and labels it with the expected name, so a wrong dialog can pass unnoticed. (P2, S)
 * [Name-wide object actions](name-wide-object-actions.md) - Apply actions on a DS object to every placed copy of it, since DS addresses all copies by one id. (P2, M)

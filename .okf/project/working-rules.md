@@ -20,6 +20,9 @@ sources:
 
 Applies to every session (subagents are not used). How to pick work: [Task workflow](/project/task-workflow.md).
 
+## Native engine features first (user instruction, 2026-11-26)
+Wherever possible, use what GemRB already does: IE formats and fields, 2DA tables, `unhardcoded/` and gem-*.ini flags, script actions/triggers, GUIScript APIs. Don't build a parallel mechanism in scripts or Python. Before a new mechanism, check [GemRB reference](/reference/gemrb-reference.md): the local `doc/en` (Engine/, Tables/), then `ref/gemrb-src` and the web docs. When the engine can't do it, write down why in the task's Result.
+
 ## Git
 - dsport is a local git repo (no remote). **Commit after each working step**; files once vanished in a checkpoint rewind (2026-11-23 13:08), which is why the repo exists.
 - Never commit `build/`, `work/`, `extract/` or `ref/` (SSI data or clones).

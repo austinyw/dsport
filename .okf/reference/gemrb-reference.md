@@ -17,6 +17,13 @@ sources:
 
 Our binary is **GemRB 0.9.5 (commit b33f0e7)**; its source is in `ref/gemrb-src`. The local GUIScripts, `doc/en/gemrb_ini.txt` and that source are authoritative. The web docs track master. Operational lessons: [GemRB practicalities](/engine/gemrb-practicalities.md).
 
+## Local docs (`D:/Downloads/gemrb-win32-b33f0e7/doc/en`, matches our binary)
+Read these before the web docs, which track master. Check here for an engine feature before building one.
+- `Engine/`: Charcolors, Containers, Doors, Effects, Projectile, Triggers, Usability (engine behaviour notes).
+- `Tables/`: one file per engine 2DA (format and meaning): HPBARB ability aligns areapro avatars avprefix cgtable classes clowncol comment containr damage defsound dmginfo fistweap fonts formatio guibtact item_use itemsnd itemspec itemtype itemuse magesch modal overlay pathfind pdolls pictures polystat proftype qslots races randitem restmov savegame script shtable skills skillsta slottype spells splprot splspec stances start states storespl strings table_template textscrn wildmag.
+- `gemrb_ini.txt` (gem-*.ini GameType flags), `default_ini.txt`, `EngineChanges.txt` (where GemRB differs from the originals), `CheatKeys.txt`.
+- The per-game tables these describe are in `unhardcoded/<game>/` (e.g. `skills.2da` for bg2, `skillsta.2da` for iwd2).
+
 ## Core docs
 - Docs index: https://gemrb.org/Documentation.html
 - Engine overview: https://gemrb.org/Engine-overview.html

@@ -3,11 +3,11 @@ type: task
 title: 'Harness: check the open dialog''s resref in talk/dialog steps'
 description: 'A "dialog" step accepts whatever dialog is open and labels it with the expected name, so a wrong dialog can pass unnoticed.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: S
 depends_on: []
-touches: [gemrb/GUIScripts/darksun/DSHarness.py, tools/harness.py]
+touches: [gemrb/GUIScripts/darksun/DSHarness.py, tools/harness.py, tools/plain/dsrc.py, tools/plain/dlgtrace.py]
 tags: [harness, testing]
 generated:
   by: claude-code/claude-opus-5-5
@@ -17,6 +17,8 @@ generated:
 # Harness: check the open dialog's resref
 
 ## Goal
+Result (2026-11-26): done. No Python API names the open dialog, so the check is indirect: a talk/dialog step waits for a dialog it still follows to close, a trace mismatch now fails the scenario, and the DT value is +1 (s0 t0 used to equal "unset", which let a wrong dialog pass). Checked with `hostile_turn` naming S067E77F: FAIL (trace var mismatch). It also caught a real wrong dialog in `yes_no_exit` (S0602B55 opened, not S0601469): new task [Box conditions on LastTrigger](/tasks/trigger-box-condition.md). Details in [Scenario format](/testing/scenario-format.md).
+
 `talk`/`dialog` steps should fail when the dialog GemRB actually opened is not the expected one.
 
 ## Context

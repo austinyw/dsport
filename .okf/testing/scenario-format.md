@@ -46,7 +46,7 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
     {"talk": "DS318"},             // actor script name; dialog resolved from the ARE/CRE ("dlg" to override)
     {"dialog": "S002E051"},        // wait for a dialog a script starts, then follow it like a talk
                                    //   ("speaker": "DS2151" sets whom Myself means in triggers; talk/click set it).
-                                   //   NB: it accepts any open dialog and labels it with this name (task harness-dialog-resref)
+                                   //   a talk/dialog step first waits for a dialog the harness still follows to close
     {"say": "water"},              // reply by case-insensitive substring, or a transition index
     {"continue": true},            // press continue / end
     {"move": [x, y], "time": 3000},
@@ -69,7 +69,7 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
 (JSON has no comments; they are only here for explanation.)
 
 ## Report
-For each dialog page it shows the NPC line and the options the engine offered, computed with GemRB's own rule (transitions from last to first; a true reply-less one is continue/end and hides those above it). Triggers are evaluated in-game with `GemRB.EvaluateString`, so they reflect real state. `vars:` after a choice are the global changes its actions made. Dialog actions run when the next choice is made, so they are matched through the `DT<dialog>` trace variable. Log errors are deduplicated; known noise is filtered (`NOISE` in `tools/harness.py`).
+For each dialog page it shows the NPC line and the options the engine offered, computed with GemRB's own rule (transitions from last to first; a true reply-less one is continue/end and hides those above it). Triggers are evaluated in-game with `GemRB.EvaluateString`, so they reflect real state. `vars:` after a choice are the global changes its actions made. Dialog actions run when the next choice is made, so they are matched through the `DT<dialog>` trace variable. A choice whose trace never shows (`(trace var mismatch!)`) fails the scenario: that is how a wrong dialog is caught, since GemRB gives Python no way to read the open dialog's resref (`TextArea.QueryText` returns the selected option while options show). The value is state*1000 + transition + 1, so state 0 transition 0 is not confused with an unset variable (2026-11-26, [task](/tasks/harness-dialog-resref.md)). Log errors are deduplicated; known noise is filtered (`NOISE` in `tools/harness.py`).
 
 Existing scenarios (all pass as of 2026-11-24): `prisoner_free`, `door_blocks`, `set_door`, `door_stuck`, `cell_door`, `creature_items`, `esc_menu`, `yes_no_exit`, `area_init`, `baf_roundtrip`, `move_trigger`, `arena_opening`, `click_look`, `hostile_turn`, `click_use_creature`, `items_inventory`, `give_items`, `water_jug`, `usewith_creature`, `usewith_object`, `usewith_infopoint`.
 
