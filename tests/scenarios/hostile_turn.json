@@ -35,10 +35,6 @@
       "wait": 1000
     },
     {
-      "expect": "Allegiance(\"DS248\",255)",
-      "label": "248 turned hostile (SET_ALLEGIANCE)"
-    },
-    {
       "until": "CombatCounterGT(0)",
       "timeout": 8000
     },
@@ -60,6 +56,10 @@
     {
       "expect": "HPLostGT(Player1,8)",
       "label": "the hit did DS damage (1d8+8 natural attack, at least 9)"
+    },
+    {
+      "expect": "Allegiance(\"DS248_2\",255)",
+      "label": "248 turned hostile (SET_ALLEGIANCE; checked on DS248_2: the drummers TRANSFORM into copies of 248 that also answer to DS248)"
     }
   ]
 }

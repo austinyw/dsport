@@ -26,6 +26,10 @@ END = 'END'
 _SETGLOBAL = re.compile(r'SetGlobal\("([^"]+)"')
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
         'WAIT', 'CONTINUE', 'STRING_END'}
+# an exit guard's THEN body ends at the first of these (text, a menu or any control flow): not a guard
+GUARD_STOP = {'PRINT_STRING', 'PRINT_NEWLINE', 'MENU', 'IF', 'WHILE', 'ELSE', 'ENDIF', 'WEND', 'JUMP',
+              'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION', 'COMPARE', 'IFCOMPARE', 'ORELSE',
+              'CMPEND'}
 MAX_STEPS = 4000
 MAX_STATES = 1500
 WIDEN = 3          # variants per location before the static environment is dropped
@@ -155,10 +159,12 @@ class DialogBuilder:
                 addr = nxt; continue
             if n in ('IF', 'WHILE'):
                 tgt = self.false_target(chunk, gplir.addr_of(ins.args[0]))
-                alts = self.branch(chunk, nxt, tgt, stack, env, actions, env.get('accum', ('num', 0)), ins)
+                guard = n == 'IF' and self.exit_guard(chunk, nxt)
+                alts = self.branch(chunk, nxt, tgt, stack, env, actions, env.get('accum', ('num', 0)), ins,
+                                   guard=guard)
                 if alts is not None:
                     return alts
-                f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins)
+                f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, guard=guard, quiet=True)
                 addr = nxt if f[1] else tgt; continue
             if n in ('ELSE', 'WEND', 'JUMP'):
                 addr = gplir.addr_of(ins.args[0]); continue
@@ -210,16 +216,31 @@ class DialogBuilder:
                 self.note(chunk, ins, why)
             addr = nxt
 
-    def cond_of(self, e, env, chunk, ins):
+    def cond_of(self, e, env, chunk, ins, guard=False, quiet=False):
+        """An untranslatable condition is assumed true, except an early-out guard (`IF c EXIT_GPL`, e.g.
+        out of range or the target is dead): assuming that true would drop the whole handler."""
         try:
             return C.simplify(C.formula(e, env, chunk))
         except C.Untranslatable as ex:
-            self.note(chunk, ins, f'condition: {ex}; assumed true')
-            return ('const', True)
+            if not quiet:
+                self.note(chunk, ins, f'condition: {ex}; assumed {"false (exit guard)" if guard else "true"}')
+            return ('const', not guard)
 
-    def branch(self, chunk, then_addr, else_addr, stack, env, actions, cond_e, ins, else_env=None):
+    def exit_guard(self, chunk, then_addr):
+        """True if the THEN body at then_addr runs straight into EXIT_GPL: no text, no control flow."""
+        ch = self.chunk(chunk); k = ch.index(then_addr)
+        while k is not None and k < len(ch.ins):
+            n = ch.ins[k].name
+            if n == 'EXIT_GPL':
+                return True
+            if n in GUARD_STOP:
+                return False
+            k += 1
+        return False
+
+    def branch(self, chunk, then_addr, else_addr, stack, env, actions, cond_e, ins, else_env=None, guard=False):
         """Dynamic condition -> alternatives; None if statically decided."""
-        f = self.cond_of(cond_e, env, chunk, ins)
+        f = self.cond_of(cond_e, env, chunk, ins, guard=guard)
         if f[0] == 'const':
             return None
         t_env = dict(env); e_env = dict(else_env if else_env is not None else env)

@@ -1,0 +1,53 @@
+{
+  "name": "guarded_talk",
+  "about": "Talk handlers that open with an early-out guard the translator can't express (GPL 59@0x0001: IF RANGE(..) > 8 EXIT_GPL) used to be lost as 'no text' (the guard was assumed true). Now the guard is assumed false and the handler becomes a dialog: clicking a drummer (object 325) in D1RG02 with GF252/GF253/GF249 = 0 shows 'Leave! We are summoning Dakaren...' (G0590001 s3).",
+  "start": {
+    "area": "D1RG02",
+    "pos": [
+      2643,
+      3110
+    ],
+    "globals": {
+      "GF252": 0,
+      "GF253": 0,
+      "GF249": 0
+    },
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "watch": [
+    "GF249"
+  ],
+  "timeout": 40,
+  "steps": [
+    {
+      "click": "DS325_2"
+    },
+    {
+      "dialog": "G0590001"
+    },
+    {
+      "shot": "drummer"
+    },
+    {
+      "say": "Why are you summoning"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 500
+    },
+    {
+      "expect": "Global(\"GF249\",\"GLOBAL\",1)",
+      "label": "the reply set GF249 (asked about Dakaren)"
+    },
+    {
+      "say": "Goodbye"
+    },
+    {
+      "continue": true
+    }
+  ]
+}
