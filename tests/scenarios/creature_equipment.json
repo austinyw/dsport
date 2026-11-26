@@ -1,0 +1,19 @@
+{
+  "name": "creature_equipment",
+  "about": "Creature equipment as DSUN.EXE uses it: the AI's re-equip (turn flag 0x40 at every round start) puts the best melee weapon a creature carries in its hand, so the build wears it in weapon slot 0 instead of the natural attack; worn pieces stay worn, and a worn leg piece (no IE slot) goes into the base AC. Arant (22, D1RG04) carries a long sword, bow, chest armour, shield and wears Grey's Scale (legs, AC 2): long sword equipped, the bow and the unworn armour in the pack, AC 10 - 2 = 8. The arena guards (90, D1RG29) wield their long sword.",
+  "start": {
+    "area": "D1RG04",
+    "pos": [3790, 3135],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 40,
+  "steps": [
+    {"wait": 1000},
+    {"expect": "Exists(\"DS22\")", "label": "Arant is in the area"},
+    {"expect": "HasItemEquiped(\"DI01013\",\"DS22\")", "label": "Arant wields his long sword"},
+    {"expect": "!HasItemEquiped(\"DI01017\",\"DS22\")", "label": "his bow stays in the pack"},
+    {"expect": "!HasItemEquiped(\"DI01030\",\"DS22\")", "label": "his unworn chest armour stays in the pack"},
+    {"expect": "HasItem(\"DI01030\",\"DS22\")", "label": "but he still carries it"},
+    {"expect": "CheckStat(\"DS22\",8,ARMORCLASS)", "label": "AC 8: base 10 less Grey's Scale (worn, legs)"}
+  ]
+}

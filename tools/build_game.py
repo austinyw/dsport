@@ -91,6 +91,17 @@ def main(regions=None):
             if ent not in [e[0] for e in d.entrances]:
                 d.entrances.append((ent,) + to_area(d, tx * 16 + 8, ty * 16 + 8) + (0,))
             p0 = to_area(a, bx * 16, by * 16); p1 = to_area(a, (bx + bw) * 16, (by + bh) * 16)
+            # a box outside the crop clamps to a line on its edge; GemRB asserts on an empty bounding box
+            # (Polygon.cpp), so keep at least one DS cell of it inside the area
+            w, h = (a.crop[2] - a.crop[0]) * S, (a.crop[3] - a.crop[1]) * S
+            p0, p1 = list(p0), list(p1)
+            for k, size in ((0, w), (1, h)):
+                if p1[k] - p0[k] < 16 * S:
+                    if p0[k] + 16 * S <= size:
+                        p1[k] = p0[k] + 16 * S
+                    else:
+                        p0[k] = max(0, p1[k] - 16 * S)
+            p0, p1 = tuple(p0), tuple(p1)
             a.regions.append({'name': f'Exit{i}', 'type': 2, 'cursor': 30,
                               'poly': [p0, (p1[0], p0[1]), p1, (p0[0], p1[1])],
                               'dest_area': d.name, 'dest_entrance': ent})

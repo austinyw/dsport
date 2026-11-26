@@ -23,6 +23,9 @@ Applies to every session (subagents are not used). How to pick work: [Task workf
 ## Native engine features first (user instruction, 2026-11-26)
 Wherever possible, use what GemRB already does: IE formats and fields, 2DA tables, `unhardcoded/` and gem-*.ini flags, script actions/triggers, GUIScript APIs. Don't build a parallel mechanism in scripts or Python. Before a new mechanism, check [GemRB reference](/reference/gemrb-reference.md): the local `doc/en` (Engine/, Tables/), then `ref/gemrb-src` and the web docs. When the engine can't do it, write down why in the task's Result.
 
+## Never modify GemRB (user instruction, 2026-11-26)
+The port must run on other people's stock GemRB installs. Never edit GemRB's binaries, core code, or its shipped files outside our game folder; all fixes go into dsport's tools and the files they generate (override, GUIScripts/darksun, cfg). When GemRB rejects our data (e.g. an assertion), fix the data we write.
+
 ## Git
 - dsport is a local git repo (no remote). **Commit after each working step**; files once vanished in a checkpoint rewind (2026-11-23 13:08), which is why the repo exists.
 - Never commit `build/`, `work/`, `extract/` or `ref/` (SSI data or clones).

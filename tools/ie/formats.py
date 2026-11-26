@@ -298,12 +298,13 @@ def read_tlk(b: bytes):
 def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x80,
              dialog='', script_override='', level=1, ac=10, thac0=20, stats=None, script_name='',
              effects=(), items=(), slot_words=(), default_script='', attacks=1, saves=(), levels=(),
-             alignment=0, weapon=None) -> bytes:
+             alignment=0, weapon=None, worn=()) -> bytes:
     """effects: EFF v1 blocks (eff_v1) applied when the creature loads; the template must have none.
     items: [(ITM resref, charges)] put into the slot-table words `slot_words` (backpack, unequipped); the template
     must have no items and its slot table must be at its end-of-header offset (CREImporter::ReadInventory).
     attacks: the CRE 0x53 code (apr_code); saves: death, wand, polymorph, breath, spell; levels: up to 3;
-    weapon: (ITM resref, slot word) put first and equipped (selected-weapon word 38 = weapon slot 0)."""
+    weapon: (ITM resref, slot word) put first and equipped (selected-weapon word 38 = weapon slot 0);
+    worn: [(ITM resref, charges, slot word)] equipped in those words (word 9 is weapon slot 0, selected)."""
     b = bytearray(template)
     struct.pack_into('<ii', b, 0x08, name_strref, name_strref)
     struct.pack_into('<I', b, 0x14, xp)
@@ -326,9 +327,10 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
     b[0x270] = ea
     b[0x2CC:0x2D4] = resref(dialog)
     b[0x280:0x2A0] = script_name.encode('ascii')[:31].ljust(32, b'\x00')   # death variable = script name
-    items = [(weapon[0], 1)] + list(items) if weapon else list(items)
-    if weapon:
-        slot_words = [weapon[1]] + list(slot_words)
+    worn = ([(weapon[0], 1, weapon[1])] if weapon else []) + list(worn)
+    items = [(r, n) for r, n, _w in worn] + list(items)[:len(slot_words)]
+    slot_words = [w for _r, _n, w in worn] + list(slot_words)
+    armed = any(w == 9 for _r, _n, w in worn)               # weapon slot 0 (slottype.2da row 10)
     if items:
         assert struct.unpack_from('<I', b, 0x2C0)[0] == 0, 'template already has items'
         slots_off, = struct.unpack_from('<I', b, 0x2B8)
@@ -337,7 +339,7 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
         for k, (res, charges) in enumerate(items):
             struct.pack_into('<H', b, slots_off + 2 * slot_words[k], k)
             b += resref(res) + struct.pack('<HHHHI', 0, max(0, min(charges, 0xFFFF)), 0, 0, 1)   # flags 1: identified
-        if weapon:
+        if armed:
             struct.pack_into('<hh', b, slots_off + 2 * 38, 0, 0)   # selected weapon: first weapon slot, header 0
     if effects:
         assert struct.unpack_from('<I', b, 0x2C8)[0] == 0, 'template already has effects'
