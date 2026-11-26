@@ -33,6 +33,7 @@ A new game starts with a DS party ([idea](/ideas/four-character-party.md)) built
 - New game: the player picks one of the five parties from a simple list (demo widgets).
 - Equipment comes from converted DS items, so loadouts may start as placeholders until items convert ([Creature equipment](/tasks/creature-equipment.md)).
 - Start the new game in the arena pen with that party.
+- Proficiency stars: give each pregen its class's starting stars (profs.2da FIRST_LEVEL, profsmax) as opcode-233 effects, fighters may specialise; built monsters get 1 star per carried weapon ([cre-proficiencies](/tasks/cre-proficiencies.md)).
 
 ## Done when
 New game → pick one of five parties → the arena pen; a scenario checks the party's races, classes and portraits.

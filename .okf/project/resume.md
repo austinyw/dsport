@@ -16,11 +16,11 @@ Updated 2026-11-26 20:00. A new session reads this file before anything else and
 ## Mode
 Working the P2 tasks in board order (`.venv/Scripts/python.exe tools/okf_tasks.py --ready`), inline, one commit per task, until user input is needed. Ask the questions below in one batch at the end.
 
-## Current task: none (ds-hp-con-rule committed)
-hpconbon.2da is done (see /gameplay/character-rules.md, Limits).
+## Current task: none (cre-proficiencies committed)
+Monsters get 1 star per carried weapon (see /gameplay/character-rules.md, Proficiencies).
 
 ## Next step
-Continue P2 in board order (`tools/okf_tasks.py --ready`): cre-proficiencies next, then no-text-talk-handlers, object-field-conditions, ...
+Continue P2 in board order (`tools/okf_tasks.py --ready`): no-text-talk-handlers next, then object-field-conditions, other-object-register, ...
 
 ## Questions for the user
 None open.

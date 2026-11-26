@@ -71,8 +71,8 @@ PLACEMENT_SLOT = {1: 2, 2: 64, 3: 8, 4: 128, 6: 1, 7: 32, 8: 1024, 9: 16, 11: 51
 
 def carried_items(builder, oid):
     """What a creature's RDFF carries, as DSUN.EXE uses it. Returns (worn, pack, ac_off): worn [(DI<rdff> resref,
-    charges, CRE slot word)], pack [(resref, charges)] in DS order, and the AC that worn pieces without an IE slot
-    take off. Worn items (slot < 14) stay worn; the AI's re-equip (turn flag 0x40, set at every round start,
+    charges, CRE slot word)], pack [(resref, charges)] in DS order, the AC that worn pieces without an IE slot
+    take off, and the proficiency stats of the weapons carried. Worn items (slot < 14) stay worn; the AI's re-equip (turn flag 0x40, set at every round start,
     612E:0252) puts the best melee weapon it carries in its hand (slot 3), so that one is worn in weapon word 9."""
     entries = []
     for it in builder.monsters.get(oid, {}).get('carried', []):
@@ -83,6 +83,10 @@ def carried_items(builder, oid):
         bt = builder.types[rec['item_index']] if 0 <= rec.get('item_index', -1) < len(builder.types) else None
         n = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)
         entries.append([items.itm_name(rid), n, it.get('slot', 255), bt, rec])
+    # one star in each weapon carried: DSUN.EXE has no proficiencies, so a monster hits with its plain THAC0
+    profs = sorted({items.PROF_STAT[t] for t in (items.item_type(e[3], e[4].get('name') or e[4].get('base_name') or '')
+                                                for e in entries if e[3] is not None and e[3].is_weapon)
+                    if t in items.PROF_STAT})
     melee = [e for e in entries if e[3] is not None and items.is_melee(e[3])]
     best = max(melee, key=lambda e: items.melee_score(e[3], e[4])) if melee else None
     worn, pack, ac_off, used = [], [], 0, {items.WEAPON_WORD} if best else set()
@@ -101,7 +105,7 @@ def carried_items(builder, oid):
             worn.append((res, n, word))
         else:
             pack.append((res, n))
-    return worn, pack, ac_off
+    return worn, pack, ac_off, profs
 
 
 def ds_alignment(a):
@@ -181,7 +185,7 @@ class ActorBuilder:
         if m:
             stats = [max(1, min(25, m.get(k) or 10)) for k in ('str', 'int', 'wis', 'dex', 'con', 'cha')]
             atk = items.natural_attack(m.get('natural_attacks') or [])
-        worn, pack, ac_off = carried_items(self, oid)
+        worn, pack, ac_off, profs = carried_items(self, oid)
         armed = any(w == items.WEAPON_WORD for _r, _n, w in worn)
         weapon = None
         if atk and not armed and oid not in self.invisible:
@@ -194,7 +198,7 @@ class ActorBuilder:
                          script_name=f'DS{oid}',
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
-                         if oid in self.invisible else (),
+                         if oid in self.invisible else [F.eff_v1(F.FX_PROFICIENCY, 1, st) for st in profs],
                          items=pack, slot_words=self.backpack, worn=worn,
                          default_script='' if oid in self.invisible else 'DSCOMBAT',
                          attacks=F.apr_code(halves), saves=m.get('saves') or (),
