@@ -48,17 +48,60 @@ def backpack_words(path=None):
     return [i - 1 for i, r in enumerate(rows) if i > 0 and len(r) > 1 and r[1] == '-1']
 
 
+def slot_words_by_type(path=None):
+    """{SLOTTYPE bit: [CRE slot words]} for the equipment rows of slottype.2da (word i = row i + 1, as above)."""
+    path = path or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                                'demo', 'override', 'slottype.2da')
+    rows = [ln.split() for ln in open(path).read().splitlines()[3:] if ln.strip()]
+    out = {}
+    for i, r in enumerate(rows):
+        if i > 0 and len(r) > 1 and int(r[1]) > 0:
+            for bit in (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024):
+                if int(r[1]) & bit and not (bit == 256 and int(r[1]) & 4):   # the shield row also takes weapons
+                    out.setdefault(bit, []).append(i - 1)
+    return out
+
+
+# A worn item's IT1R placement (+9) -> SLOTTYPE bit. The worn item goes by its placement, not its slot number:
+# the one worn item in the shipped data (Arant's Grey's Scale, legs) sits in slot 0. Legs (10) have no IE slot: a
+# worn leg piece stays in the pack and its armour class goes into the creature's base AC instead. Hand weapons
+# (5) are handled by the re-equip rule; a shield (equip bit 4) is worn in the shield slot.
+PLACEMENT_SLOT = {1: 2, 2: 64, 3: 8, 4: 128, 6: 1, 7: 32, 8: 1024, 9: 16, 11: 512, 12: 256}
+
+
 def carried_items(builder, oid):
-    """[(DI<rdff> resref, charges)] for the converted items a creature's RDFF carries (DS order)."""
-    out = []
+    """What a creature's RDFF carries, as DSUN.EXE uses it. Returns (worn, pack, ac_off): worn [(DI<rdff> resref,
+    charges, CRE slot word)], pack [(resref, charges)] in DS order, and the AC that worn pieces without an IE slot
+    take off. Worn items (slot < 14) stay worn; the AI's re-equip (turn flag 0x40, set at every round start,
+    612E:0252) puts the best melee weapon it carries in its hand (slot 3), so that one is worn in weapon word 9."""
+    entries = []
     for it in builder.monsters.get(oid, {}).get('carried', []):
         rid = it['rdff_id']
         if rid not in builder.items:
             continue
         rec = builder.item_recs.get(rid, {})
+        bt = builder.types[rec['item_index']] if 0 <= rec.get('item_index', -1) < len(builder.types) else None
         n = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)
-        out.append((items.itm_name(rid), n))
-    return out
+        entries.append([items.itm_name(rid), n, it.get('slot', 255), bt, rec])
+    melee = [e for e in entries if e[3] is not None and items.is_melee(e[3])]
+    best = max(melee, key=lambda e: items.melee_score(e[3], e[4])) if melee else None
+    worn, pack, ac_off, used = [], [], 0, {items.WEAPON_WORD} if best else set()
+    for e in entries:
+        res, n, slot, bt, rec = e
+        word = None
+        if e is best:
+            word = items.WEAPON_WORD
+        elif slot < 14 and bt is not None and not items.is_melee(bt):   # an old hand weapon goes back to the pack
+            bit = 4 if bt.equip & 0x04 else PLACEMENT_SLOT.get(bt.placement)
+            word = next((w for w in builder.slot_types.get(bit, []) if w not in used), None)
+            if word is None:
+                ac_off += items.armour_ac(bt, rec)
+        if word is not None:
+            used.add(word)
+            worn.append((res, n, word))
+        else:
+            pack.append((res, n))
+    return worn, pack, ac_off
 
 
 def ds_alignment(a):
@@ -81,6 +124,8 @@ class ActorBuilder:
         self.item_recs = {r['rdff']: r for r in recs}
         self.items = items.converted_ids(game.gpldata, recs)   # rdff ids that become DI<rdff>.ITM
         self.backpack = backpack_words()
+        self.slot_types = slot_words_by_type()
+        self.types = items.read_it1r(game.gpldata)
         self.monsters = {m['rdff_id']: m for m in json.load(open(os.path.join(records_dir, 'monsters.json')))}
         for i, m in self.monsters.items():
             self.names[i] = m['name'].split('\x04')[0]
@@ -136,18 +181,21 @@ class ActorBuilder:
         if m:
             stats = [max(1, min(25, m.get(k) or 10)) for k in ('str', 'int', 'wis', 'dex', 'con', 'cha')]
             atk = items.natural_attack(m.get('natural_attacks') or [])
+        worn, pack, ac_off = carried_items(self, oid)
+        armed = any(w == items.WEAPON_WORD for _r, _n, w in worn)
         weapon = None
-        if atk and oid not in self.invisible:
+        if atk and not armed and oid not in self.invisible:
             weapon = (items.natural_weapon(self.out, self.strref, *atk[:3], self.naturals), items.WEAPON_WORD)
-        halves = (atk[3] if atk else 0) or m.get('attacks_halves') or 2
+        # with a weapon, the character record's attacks per round (+0x2A); with none, the natural attacks' halves
+        halves = (m.get('attacks_halves') if armed else (atk[3] if atk else 0)) or m.get('attacks_halves') or 2
         cre = F.make_cre(self.template, self.strref(name), anim_id,
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
-                         ac=m.get('ac', 10), thac0=m.get('thac0', 20) or 20, stats=stats,
+                         ac=m.get('ac', 10) - ac_off, thac0=m.get('thac0', 20) or 20, stats=stats,
                          script_name=f'DS{oid}',
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
                          if oid in self.invisible else (),
-                         items=carried_items(self, oid), slot_words=self.backpack,
+                         items=pack, slot_words=self.backpack, worn=worn,
                          default_script='' if oid in self.invisible else 'DSCOMBAT',
                          attacks=F.apr_code(halves), saves=m.get('saves') or (),
                          levels=[lv for _c, lv in m.get('classes') or []], alignment=ds_alignment(m.get('alignment')),
