@@ -14,7 +14,7 @@ NOTE: to be split into extract (GFF -> plaintext sources) and compile (sources -
 import json, os, shutil, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region
-import actors, exits, items, portraits
+import actors, exits, items, portraits, rules
 from translate import driver, bafbuild, instances
 from translate.core import cre_name
 from plain import dsrc, baf
@@ -181,6 +181,8 @@ def main(regions=None):
     recs = json.load(open(os.path.join(DSPORT, 'extract', 'ds1', 'records', 'item_records.json')))
     itms, nicons = items.convert(g, recs, OVR, strref)
     print(f'  {len(itms)} items ({len(recs) - len(itms)} scenery records skipped), {nicons} icons')
+    # DS1 races, classes and ability rules as BG2-style chargen tables (strrefs, so before dialog.tlk)
+    print(f"  {len(rules.write(OVR, strref, os.path.join(GEMRB, 'Dark Sun', 'DSUN.EXE')))} rule tables")
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string
     # text as an entry header ("Invalid seek position" errors). Pad with empty entries past it.
     tlk += [''] * max(0, 9400 - len(tlk))
