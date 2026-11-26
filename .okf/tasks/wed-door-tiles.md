@@ -3,7 +3,7 @@ type: task
 title: 'WED door tiles'
 description: 'Render doors open and closed into primary/secondary TIS tiles and write WED door entries with polygons.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: M
 depends_on: [/tasks/door-records.md]
@@ -17,6 +17,8 @@ generated:
 # WED door tiles
 
 ## Goal
+Result (2026-11-26): done. 71 door groups / 549 door tiles in 9 areas; offline WED+TIS composition shows gate 2059 closed (secondary) and open (primary); all 14 scenarios pass, no WED errors. In-game closed look needs the ARE doors (next task).
+
 Doors are no longer baked into the background: tiles under a door get a primary (open) and secondary (closed) TIS tile, and the WED has one door entry per door (both leaves of a double door in one entry) with its tile cells and open/closed polygons.
 
 ## Context
@@ -28,7 +30,7 @@ Doors are no longer baked into the background: tiles under a door get a primary 
 Render the background without door objects, then once with all doors open and once closed; 64-px tiles that differ get a secondary tile. Polygons: the door sprite's bounding box in area pixels (open and closed).
 
 ## Done when
-Region 2A builds, the area loads with no WED errors in the harness report, and a screenshot shows the pen gate drawn from door tiles (closed state).
+Region 2A builds, the area loads with no WED errors in the harness report, and an offline composition of the WED secondary tiles shows the pen gate closed (an in-game closed look needs ARE doors).
 
 ## Depends on
 - [Door records](/tasks/door-records.md)

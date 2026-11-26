@@ -14,6 +14,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region, W, H, T, GM_BLOCK, GM_LOS
 from ie import formats as F
+import doors as D
 
 SCALE = 3
 
@@ -30,26 +31,78 @@ def crop_box(region: Region, pad_tiles=2):
     return x0 * T, y0 * T, x1 * T, y1 * T          # original-pixel box
 
 
+def door_name(oid: int) -> str:
+    return f'DOOR{oid}'                    # WED/ARE door id of a door group (its lowest oid)
+
+
+def _door_tiles(open_img, closed_img, crop, pw):
+    """Canvas tile indexes (64 px, row-major, pw px wide) whose 3x-scaled pixels differ between the two
+    renders inside the crop box."""
+    x0, y0, x1, y1 = crop
+    ys, xs = np.nonzero(open_img[y0:y1, x0:x1] != closed_img[y0:y1, x0:x1])
+    if not len(ys):
+        return set()
+    cols = pw // 64
+    out = set()
+    for a in (0, SCALE - 1):              # the 3x3 block of a pixel spans at most two tiles each way
+        for b in (0, SCALE - 1):
+            out.update(((ys * SCALE + a) // 64 * cols + (xs * SCALE + b) // 64).tolist())
+    return out
+
+
 def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_ids=(), write_are=True):
     r = Region(game, rid)
     name = area_name(tag, rid)
-    bg = np.frombuffer(bytes(r.render_indexed(walls=True, objects=True, skip=set(actor_ids))), np.uint8).reshape(H*T, W*T)
+    # doors that are no actor become WED/ARE doors: background without them, then drawn open and closed
+    door_list = [d for d in D.region_doors(game, r) if d.oid not in actor_ids]
+    base = r.render_indexed(walls=True, objects=True, skip=set(actor_ids) | {d.oid for d in door_list})
+    img_open, img_closed, img_state = bytearray(base), bytearray(base), bytearray(base)
+    for d in door_list:
+        D.blit(game, img_open, d, False)
+        D.blit(game, img_closed, d, True)
+        D.blit(game, img_state, d, d.closed)
+    as_np = lambda b: np.frombuffer(bytes(b), np.uint8).reshape(H*T, W*T)
+    bg, bg_closed, bg_state = as_np(img_open), as_np(img_closed), as_np(img_state)
     x0, y0, x1, y1 = (0, 0, W*T, H*T) if full else crop_box(r)
     src = bg[y0:y1, x0:x1]
     # scale, then pad to 64-multiples (pad with index of darkest colour)
-    big = np.kron(src, np.ones((SCALE, SCALE), np.uint8))
-    ph, pw = -(-big.shape[0] // 64) * 64, -(-big.shape[1] // 64) * 64
+    ph, pw = -(-(y1 - y0) * SCALE // 64) * 64, -(-(x1 - x0) * SCALE // 64) * 64
     dark = int(np.argmin([sum(c) for c in r.pal]))
-    canvas = np.full((ph, pw), dark, np.uint8)
-    canvas[:big.shape[0], :big.shape[1]] = big
+
+    def to_canvas(img):
+        big = np.kron(img[y0:y1, x0:x1], np.ones((SCALE, SCALE), np.uint8))
+        c = np.full((ph, pw), dark, np.uint8)
+        c[:big.shape[0], :big.shape[1]] = big
+        return c
+    canvas = to_canvas(bg)
     os.makedirs(out, exist_ok=True)
     w_t, h_t = pw // 64, ph // 64
     wr = lambda ext, data: open(os.path.join(out, name + ext), 'wb').write(data)
-    wr('.TIS', F.write_tis(canvas, r.pal))
-    wr('.WED', F.write_wed(name, w_t, h_t))
-    # minimap at original 1x resolution (map window)
+    # door groups: tiles that change when the group alone closes; their closed look is the all-closed render
+    wed_doors, secondary, extra, owner = [], {}, [], {}
+    door_groups = []
+    if door_list:
+        closed_canvas = to_canvas(bg_closed)
+        for grp in D.groups(door_list):
+            one = bytearray(img_open)
+            for d in grp:
+                D.blit(game, one, d, True)
+            cells = sorted(_door_tiles(bg, as_np(one), (x0, y0, x1, y1), pw))
+            for c in cells:
+                if c in owner:
+                    print(f'  warning: tile {c} shared by doors {owner[c]} and {grp[0].oid}')
+                    continue
+                owner[c] = grp[0].oid
+                secondary[c] = w_t * h_t + len(extra)
+                ty, tx = divmod(c, w_t)
+                extra.append(closed_canvas[ty*64:ty*64+64, tx*64:tx*64+64])
+            wed_doors.append((door_name(grp[0].oid), cells))
+            door_groups.append((door_name(grp[0].oid), grp, cells))
+    wr('.TIS', F.write_tis(canvas, r.pal, extra))
+    wr('.WED', F.write_wed(name, w_t, h_t, secondary=secondary, doors=wed_doors))
+    # minimap at original 1x resolution (map window), doors as the region loads them
     mini = np.full((ph // SCALE, pw // SCALE), dark, np.uint8)
-    mini[:src.shape[0], :src.shape[1]] = src
+    mini[:src.shape[0], :src.shape[1]] = bg_state[y0:y1, x0:x1]
     wr('.MOS', F.write_mos(mini, r.pal))
     # search map: one cell per 16x12 area px; sample GMAP at cell centre
     sw, sh = w_t * 4, -(-(h_t * 64) // 12)
@@ -80,10 +133,12 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
                     if abs(oid) in actor_ids and x0 <= x < x1 and y0 <= y < y1]
     a.region = r
     a.crop = (x0, y0, x1, y1)
+    a.door_groups = door_groups              # [(WED door name, [doors.Door], tilemap indexes)]
     if write_are:
         wr('.ARE', a.build())
     print(f'{name}: {pw}x{ph}px ({w_t}x{h_t} tiles), crop orig {x0},{y0}-{x1},{y1}, entry {ex},{ey}, '
-          f'walkable {int((sr == 1).sum())}/{sr.size} cells')
+          f'walkable {int((sr == 1).sum())}/{sr.size} cells'
+          + (f', {len(door_groups)} doors ({len(extra)} door tiles)' if door_groups else ''))
     return name, (ex, ey), a
 
 
