@@ -21,6 +21,24 @@ def trigger_ids(gpldata, rid):
     return ids
 
 
+def instance_name(oid, k):
+    """Script name of the k-th placement (1-based) of object `oid` in an area: DS<oid>, DS<oid>_2, ..."""
+    return f'DS{oid}' if k == 1 else f'DS{oid}_{k}'
+
+
+def instance_counts(areas):
+    """{oid: most placements of oid in one area} for objects placed more than once."""
+    out = {}
+    for a in areas:
+        c = {}
+        for oid, *_ in a.placements:
+            c[oid] = c.get(oid, 0) + 1
+        for oid, n in c.items():
+            if n > 1:
+                out[oid] = max(out.get(oid, 0), n)
+    return out
+
+
 def backpack_words(path=None):
     """Slot-table word indexes of the backpack slots: CRE word i is the slot of slottype.2da row i + 1 (the fist,
     row 0, is not saved; CREImporter::ReadInventory), and backpack rows have SLOTTYPE -1."""
@@ -114,13 +132,20 @@ class ActorBuilder:
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
                          if oid in self.invisible else (),
-                         items=carried_items(self, oid), slot_words=self.backpack)
+                         items=carried_items(self, oid), slot_words=self.backpack,
+                         default_script='' if oid in self.invisible else 'DSCOMBAT',
+                         attacks=len([x for x in m.get('natural_attacks') or [] if x]))
         open(os.path.join(self.out, cre_ref + '.CRE'), 'wb').write(cre)
         self.done[oid] = cre_ref
         return cre_ref
 
     def add_to_area(self, area):
+        seen = {}
         for oid, x, y, mirror in area.placements:
             cre = self.build(oid)
-            area.actors.append({'oid': oid, 'name': self.names.get(oid, cre), 'x': x, 'y': y, 'cre': cre,
-                                'orient': 12 if mirror else 0})
+            k = seen[oid] = seen.get(oid, 0) + 1
+            act = {'oid': oid, 'name': self.names.get(oid, cre), 'x': x, 'y': y, 'cre': cre,
+                   'orient': 12 if mirror else 0}
+            if k > 1:                     # DS names every copy alike; GemRB needs one script name each
+                act['script_name'] = instance_name(oid, k)
+            area.actors.append(act)

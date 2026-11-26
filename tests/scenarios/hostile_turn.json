@@ -1,21 +1,61 @@
 {
   "name": "hostile_turn",
-  "about": "SET_ALLEGIANCE (REQUEST 18) -> ChangeEnemyAlly, HUNT -> Attack(Player1). D1RG02: with the sacrifice killed (gflag[252]), object 248's in-sight handler starts S0965F81 ('You have killed our sacrifice!'), which makes 248 hostile (allegiance 2 -> EA ENEMY) and sends it after the party.",
+  "about": "SET_ALLEGIANCE (REQUEST 18) -> ChangeEnemyAlly, HUNT -> Attack(Player1). D1RG02: with the sacrifice killed (gflag[252]), object 248's in-sight handler starts S0965F81 ('You have killed our sacrifice!'), which makes 248 hostile (allegiance 2 -> EA ENEMY) and sends it after the party. The generic creature AI (DSCOMBAT, CRE default slot) then makes the hostile 248 attack the party: combat starts and Player1 is hit.",
   "start": {
     "area": "D1RG02",
-    "pos": [1480, 1194],
-    "globals": {"GF252": 1},
-    "pre_globals": {"DS_AREA": 1042, "GF252": 1}
+    "pos": [
+      1480,
+      1194
+    ],
+    "globals": {
+      "GF252": 1
+    },
+    "pre_globals": {
+      "DS_AREA": 1042,
+      "GF252": 1
+    }
   },
-  "watch": ["TL248", "GF252"],
-  "timeout": 40,
+  "watch": [
+    "TL248",
+    "GF252"
+  ],
+  "timeout": 60,
   "steps": [
-    {"expect": "!Allegiance(\"DS248\",255)", "label": "248 not hostile before"},
-    {"dialog": "S0965F81"},
-    {"continue": true},
-    {"wait": 1000},
-    {"expect": "Allegiance(\"DS248\",255)", "label": "248 turned hostile (SET_ALLEGIANCE)"},
-    {"wait": 2000},
-    {"shot": "hunted"}
+    {
+      "expect": "!Allegiance(\"DS248\",255)",
+      "label": "248 not hostile before"
+    },
+    {
+      "dialog": "S0965F81"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "Allegiance(\"DS248\",255)",
+      "label": "248 turned hostile (SET_ALLEGIANCE)"
+    },
+    {
+      "until": "CombatCounterGT(0)",
+      "timeout": 8000
+    },
+    {
+      "expect": "CombatCounterGT(0)",
+      "label": "combat started (DSCOMBAT: hostile 248 attacks)"
+    },
+    {
+      "until": "HPPercentLT(Player1,100)",
+      "timeout": 15000
+    },
+    {
+      "shot": "hunted"
+    },
+    {
+      "expect": "HPPercentLT(Player1,100)",
+      "label": "Player1 took damage from 248"
+    }
   ]
 }

@@ -15,7 +15,7 @@ import json, os, shutil, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region
 import actors, exits, items
-from translate import driver, bafbuild
+from translate import driver, bafbuild, instances
 from translate.core import cre_name
 from plain import dsrc, baf
 from ie import formats as F
@@ -111,6 +111,10 @@ def main(regions=None):
     nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
     print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
     ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
+    # name-wide actions: repeat actions on DS<oid> for each placement of a multiply placed object
+    counts = actors.instance_counts(areas.values())
+    print(f'  {len(counts)} objects placed more than once; '
+          f'{instances.expand_sources(src, counts)} action lines added for their other instances')
     # Stage B: plaintext -> DLG (+ strings appended to the TLK)
     strref_of = {s: i for i, s in enumerate(tlk) if s}
 
@@ -127,6 +131,8 @@ def main(regions=None):
     # Stage B: BAF -> BCS (@ids -> strrefs through strings.tra); <AREA>.BCS is the area script
     tra = dsrc.TraTable.read(os.path.join(src, 'text', 'strings.tra'))
     scripts = set(baf.compile_dir(os.path.join(src, 'baf'), OVR, strref=lambda i: strref(tra.text[i])))
+    # hand-written scripts (generic creature AI: DSCOMBAT)
+    baf.compile_dir(os.path.join(DSPORT, 'gemrb', 'baf'), OVR)
     for r, a in areas.items():
         if a.name.upper() in scripts:
             a.script = a.name

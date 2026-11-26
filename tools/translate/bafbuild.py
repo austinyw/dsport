@@ -559,9 +559,12 @@ def dispatch_guard(letter, kind, rng, host):
         return None
     if letter == 'L':                         # range in DS cells (16 px) -> search-map units (16 px of the 3x map)
         r = 3 * max(rng or 0, 0)
+        # DS runs sight scripts from the map update outside a fight only (they re-run while the sight
+        # holds, and the handlers that start one -- HUNT, FIGHT -- just exit): not in combat, not hostile
+        calm = ['CombatCounter(0)', '!Allegiance(Myself,ENEMY)']
         if kind == 'CREATE_INLOS_TRIGGER':
-            return ['See(Player1)', f'Range(Player1,{r})']
-        return ['OR(2)', '!See(Player1)', f'!Range(Player1,{r})']
+            return calm + ['See(Player1)', f'Range(Player1,{r})']
+        return calm + ['OR(2)', '!See(Player1)', f'!Range(Player1,{r})']
     if letter == 'A':
         return ['AttackedBy([ANYONE],0)']
     return None                               # LOOK / USE / USEWITH / PICKUP: no GemRB event mapped yet
