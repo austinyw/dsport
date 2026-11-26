@@ -4,6 +4,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
+* [2e Dark Sun PDFs: text and index](2e-pdf-text-index.md) - Turn the 25 tabletop PDFs in "2e pdfs/" into per-page text under work/ and a compact index of the rules tables in them, without reading the books into context. (P2, S)
 * [Proficiency stars on creatures](cre-proficiencies.md) - Party members and armed monsters have 0 stars in every proficiency, so they all take the non-proficiency to-hit penalty (-2..-4, -4 for non-PC classes) with real weapons. (P2, M)
 * [DS1 hit points and Constitution](ds-hp-con-rule.md) - DS1 has no additive per-level CON hit-point bonus; CON only sets a minimum level-up roll (rules block +0x38). GemRB uses the generic 2e hpconbon.2da from its shared override. (P2, S)
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
@@ -46,6 +47,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Blocked (waiting on another task)
 
+* [2e Dark Sun rules into OKF](2e-rules-extract.md) - Read only the indexed pages of the 2e Dark Sun books that answer open rule questions and record the data in OKF concepts (book + page cited), then fix the tables that used stand-in values. (P2, M) - waits for [2e Dark Sun PDFs: text and index](2e-pdf-text-index.md)
 * [Stage A/B split and install.py](installer-stage-split.md) - Plaintext-pipeline step 3: build_game.py becomes Stage B; install.py wraps extract + compile + deploy. (P2, M) - waits for [Areas, actors and exits as plaintext sources](plaintext-areas.md)
 * [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
 * [Harness: custom parties](harness-custom-party.md) - Scenarios should create specific parties (classes, items) for tests. (P3, M) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
