@@ -85,6 +85,18 @@ class Ctx:
             self.requested.add(name); self.queue.append((chunk, off))
         return name
 
+    def door(self, oid):
+        """The ARE door (doors.DoorRef) that object `oid` is a leaf of, or None (not a door, or an actor)."""
+        if not hasattr(self, '_doors'):
+            self._doors = {}
+            for r, a in self.areas.items():
+                for _wed, grp, _tiles in getattr(a, 'door_groups', []):
+                    ref = C.DoorRef(f'DS{grp[0].oid}', r, [c for d in grp for c in d.cells],
+                                    any(d.toggle for d in grp), bool(grp[0].state & 0x0C))
+                    for d in grp:
+                        self._doors[d.oid] = ref
+        return self._doors.get(oid)
+
     def creature(self, oid):
         """CRE resref for object `oid`, recorded so the build writes that CRE."""
         self.creatures.add(oid)

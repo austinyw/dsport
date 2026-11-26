@@ -1,6 +1,6 @@
 {
   "name": "arena_opening",
-  "about": "Object triggers: MAS 42 registers NOORDERS(1, GPL 2, gate 2059). The gate is no actor, so its idle handler (the arena stage machine) runs in the area script as resumable units (PN2059_1). Stage 0 starts the announcer's opening as a script-started dialog: 'This day the mage Celgor...' then 'Gladiators: Step forward', which sets gflag[16] and gnum[3] = 1. Stage 1 (GPL 2@0x2bd) walks the party (GETPARTY loop + GETXY cell test y < 23 = the holding pen): translated to Exists([PC][rect]) (object rectangles). It waits while someone is in the pen and advances (gflag[5], gnum[3] = 2) once the party is out in the arena. The party starts in the pen, as in DS1 (488,152).",
+  "about": "Object triggers: MAS 42 registers NOORDERS(1, GPL 2, gate 2059). The gate is no actor, so its idle handler (the arena stage machine) runs in the area script as resumable units (PN2059_1). Stage 0 starts the announcer's opening as a script-started dialog: 'This day the mage Celgor...' then 'Gladiators: Step forward', which sets gflag[16] and gnum[3] = 1. Stage 1 (GPL 2@0x2bd) walks the party (GETPARTY loop + GETXY cell test y < 23 = the holding pen): translated to Exists([PC][rect]) (object rectangles). It waits while someone is in the pen and advances (gflag[5], gnum[3] = 2) once the party is out in the arena. The party starts in the pen, as in DS1 (488,152). The gate is an ARE door (DS2059): closed at the start, opened by stage 1 so the party can walk out (it blocks while closed, see door_blocks), closed again behind it.",
   "start": {
     "area": "D1RG2A",
     "pos": [
@@ -29,6 +29,10 @@
     {
       "expect": "Global(\"GF009\",\"GLOBAL\",1)",
       "label": "stage 0 ran (gflag[9] set before the speech)"
+    },
+    {
+      "expect": "OpenState(\"DS2059\",FALSE)",
+      "label": "pen gate 2059 closed while the announcer speaks (MAS 42 toggle + BLOCK_CELL)"
     },
     {
       "wait": 1500
@@ -70,6 +74,10 @@
       "label": "stage 1 waits while the party is in the pen"
     },
     {
+      "expect": "OpenState(\"DS2059\",TRUE)",
+      "label": "stage 1 opened the pen gate (GPL 2 toggle + UNBLOCK_CELL)"
+    },
+    {
       "expect": "Global(\"GF005\",\"GLOBAL\",0)",
       "label": "gate not closed yet"
     },
@@ -94,6 +102,10 @@
     {
       "expect": "Global(\"GN003\",\"GLOBAL\",2)",
       "label": "arena stage advanced to 2"
+    },
+    {
+      "expect": "OpenState(\"DS2059\",FALSE)",
+      "label": "the gate closed behind the party (GPL 2 toggle + BLOCK_CELL)"
     }
   ]
 }

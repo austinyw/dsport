@@ -4,8 +4,13 @@ Everything the translator cannot express is reported as a TODO (with the origina
 hand-ported; generated IE text stays readable and editable.
 """
 import os, re, sys
+from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
+
+# An ARE door (rgn2area door group): script name DS<lowest oid>, region, GMAP cells of all leaves,
+# toggle (worked by REQUEST 5), stuck (DS won't move it when used: written locked, see rgn2area.are_door).
+DoorRef = namedtuple('DoorRef', 'name region cells toggle stuck')
 
 # ------------------------------------------------------------------ naming
 # Variables. All GLOBAL scope (IE names <= 32 chars). GPL locals are per-chunk -> prefixed by chunk.

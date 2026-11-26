@@ -318,6 +318,24 @@ def map_action(ins, env, chunk, ctx):
                 return [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",{who},[0.0])'] + \
                     _who_actions(who, 'DestroySelf()'), None
             return [], 'TRANSFORM of a computed object'
+        if code == 5:                       # TOGGLE_STATE on a toggle door (arena pen gate 2059)
+            oid = _object_id(ins.args[1])
+            door = ctx.door(oid) if oid is not None else None
+            if door and door.toggle:
+                # the direction comes from the BLOCK/UNBLOCK_CELL on its cells that follows (no state branch
+                # in a response); a toggle without one does nothing
+                env['door_toggle'] = door
+                env.pop('door_toggled', None)
+                return [], None
+        if code in (10, 11):                # BLOCK_CELL / UNBLOCK_CELL(who, x, y)
+            door = env.get('door_toggle')
+            x, y = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
+            if door and isinstance(x, int) and isinstance(y, int) and \
+                    any(abs(x - cx) <= 1 and abs(y - cy) <= 1 for cx, cy in door.cells):
+                if env.get('door_toggled') == code:
+                    return [], None         # the toggle's other cells
+                env['door_toggled'] = code
+                return door_actions(door, code == 11), None
         if code == 18:                      # SET_ALLEGIANCE(who, a): combat-record allegiance of the matches
             who, a = C.obj_ref(ins.args[1], env, chunk), C.static(ins.args[2], env, chunk)
             if who and isinstance(a, int):
@@ -338,6 +356,14 @@ def map_action(ins, env, chunk, ctx):
             return _who_actions(who, f'MoveToPoint([{px}.{py}])'), None
         return [], 'GOXY with a computed cell/object'
     return [], f'no mapping for {n}'
+
+
+def door_actions(door, open_it):
+    """Open/close an ARE door from any script. Stuck doors are written locked (players can't use them), so
+    unlock before opening (OpenDoor by an actor tries the lock) and lock again after closing."""
+    if open_it:
+        return ([f'Unlock("{door.name}")'] if door.stuck else []) + [f'OpenDoor("{door.name}")']
+    return [f'CloseDoor("{door.name}")'] + ([f'Lock("{door.name}")'] if door.stuck else [])
 
 
 # DS allegiance (combat record +0x1D): bit 0 the party's side, bit 1 the monsters' (2 = hostile); the arena sets
