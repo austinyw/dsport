@@ -362,6 +362,7 @@ def apr_code(halves):
 
 
 FX_SET_STAT, IE_DONOTJUMP, DNJ_UNHINDERED = 0x13E, 75, 2         # GemRB Stat:SetStat; Actor.h DNJ_*
+FX_PROFICIENCY = 0xE9                                             # param1 stars, param2 proficiency stat
 
 
 # ---------------------------------------------------------------- DLG V1.0 (BG2 layout, 0x34 header)
