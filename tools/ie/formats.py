@@ -124,7 +124,7 @@ def write_bmp8(img: np.ndarray, pal) -> bytes:
 # ---------------------------------------------------------------- ARE V1.0
 ARE_HDR = 0x11C
 ACTOR_LEN, INFO_LEN, ENTR_LEN, AMBI_LEN, DOOR_LEN = 0x110, 0xC4, 0x68, 0xD4, 0xC8
-DOOR_OPEN, DOOR_LOCKED, DOOR_LOCKEDINFOTEXT = 0x1, 0x2, 0x8000
+DOOR_OPEN, DOOR_LOCKED, DOOR_HIDDEN, DOOR_LOCKEDINFOTEXT = 0x1, 0x2, 0x2000, 0x8000
 SONG_LEN, REST_LEN = 0x90, 0xE4
 
 

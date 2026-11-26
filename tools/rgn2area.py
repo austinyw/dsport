@@ -100,6 +100,40 @@ def are_door(game, wed_name, grp, origin, sr):
             'use': use, 'lock': 100 if flags & F.DOOR_LOCKED else 0}
 
 
+def cell_door_name(rid: int, x: int, y: int) -> str:
+    return f'C{rid:02X}{x:02X}{y:02X}'     # hidden ARE/WED door over one GMAP cell (BLOCK/UNBLOCK_CELL)
+
+
+def add_cell_doors(area, rid, cells):
+    """Hidden ARE doors (no tiles, not clickable) for GMAP cells that scripts block or unblock (REQUEST 10/11).
+    Closed = the cell's search-map cells are DOOR_IMPASSABLE. A cell blocked in the GMAP at load starts closed
+    and its SR cells are made walkable, so opening it frees them (GemRB keeps the SR terrain bits). Rewrites
+    the WED (door entries without tiles) and SR.BMP."""
+    x0, y0 = area.crop[:2]
+    gm = area.region.gmap
+    sr = area.sr
+    for cx, cy in sorted(cells):
+        name = cell_door_name(rid, cx, cy)
+        ib = search_cells([(cx, cy)], (x0, y0), sr)
+        if not ib:
+            continue                                   # outside the cropped area
+        blocked = bool(gm[cy * W + cx] & GM_BLOCK)
+        if blocked:
+            for sx, sy in ib:
+                sr[sy, sx] = 1
+        px, py = (cx * 16 - x0) * SCALE, (cy * 16 - y0) * SCALE
+        box = [(px, py), (px + 16 * SCALE, py), (px + 16 * SCALE, py + 16 * SCALE), (px, py + 16 * SCALE)]
+        mid = (px + 8 * SCALE, py + 8 * SCALE)
+        area.doors.append({'name': name, 'wed': name, 'flags': F.DOOR_HIDDEN | (0 if blocked else F.DOOR_OPEN),
+                           'open': box, 'closed': box, 'open_ib': [], 'closed_ib': ib, 'use': [mid, mid]})
+        area.wed_spec[3].append((name, []))
+    w_t, h_t, secondary, wed_doors = area.wed_spec
+    with open(os.path.join(area.out_dir, area.name + '.WED'), 'wb') as f:
+        f.write(F.write_wed(area.name, w_t, h_t, secondary=secondary, doors=wed_doors))
+    with open(os.path.join(area.out_dir, area.name + 'SR.BMP'), 'wb') as f:
+        f.write(F.write_bmp8(sr, [(0, 0, 0)] * 256))
+
+
 def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_ids=(), write_are=True):
     r = Region(game, rid)
     name = area_name(tag, rid)
@@ -186,6 +220,8 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     a.crop = (x0, y0, x1, y1)
     a.door_groups = door_groups              # [(WED door name, [doors.Door], tilemap indexes)]
     a.doors = [are_door(game, wname, grp, (x0, y0), sr) for wname, grp, _cells in door_groups]
+    # kept for add_cell_doors (cell doors are found while translating, after the WED/SR are written)
+    a.sr, a.out_dir, a.wed_spec = sr, out, (w_t, h_t, secondary, wed_doors)
     if write_are:
         wr('.ARE', a.build())
     print(f'{name}: {pw}x{ph}px ({w_t}x{h_t} tiles), crop orig {x0},{y0}-{x1},{y1}, entry {ex},{ey}, '
