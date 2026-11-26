@@ -2,6 +2,7 @@
 
 * [Allegiance and hostility](allegiance-hostility.md) - DS allegiance bits mapped to GemRB EA values and ChangeEnemyAlly, with HUNT as Attack.
 * [Arena opening](arena-opening.md) - The arena gate stage machine and the announcer's opening dialog in D1RG2A.
+* [Character rules](character-rules.md) - DS1 races, classes, multi/dual-class and ability rules as BG2-style chargen tables (tools/rules.py).
 * [Creature dialogue](creature-dialogue.md) - Creature USE/LOOK handlers built as dialogs switched by the creature's script.
 * [Movement run mode](movement-run-mode.md) - The game starts in Always Run (jog); GOXY maps to MoveToPoint.
 * [New game start](new-game-start.md) - DS1 new games begin at original pixel (488,152) in region 42, inside the arena pen.

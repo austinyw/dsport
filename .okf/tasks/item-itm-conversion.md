@@ -32,6 +32,7 @@ Write `DI<rdff 5 digits>.ITM` for every item record (`extract/ds1/records/item_r
 Data layout: [Dark Sun data formats](/reference/dark-sun-data-formats.md) (Items). ITM v1 offsets: `ref/iesdp/_data/file_formats/itm_v1/*.yml`; samples `demo/override/fist.itm`, `ruby.itm`. Slot tables: [GemRB reference](/reference/gemrb-reference.md) (Items, CRE).
 
 ## Approach
+- Usability bits: classes/races carry BG2 bits but thri-kreen and the new class combos (IDs 23+) have none; see [Character rules](/gameplay/character-rules.md).
 - Parse IT1R yourself (u16 weight at +4; the vendored parser reads one byte).
 - Icon: base OJFF `bmp_id` sprite frame 0 (`dsimg.decode`, default palette, index 0 transparent), nearest 2x, fit 32x32; one BAM per bmp id (`DIB<bmp>`); description icon = same BAM.
 - Item type by placement: chest → ARMOR(2), arms → BRACER(6, gloves slot), legs → new LEGS row, feet → BOOT(4), head → HELMET(7), neck → AMULET(1), finger → RING(10), waist → BELT(3), cloak → CLOAK(32), shield bit → SHIELD(12), ammo → ARROW(5), missile weapon → BOW(15)/SLING(18)/DART(24, thrown chatkcha), hand weapons by name (dagger 16, mace/club 17, sword 19/20, axe 25, staff 26, spear 29, polearm 30), else MISC(0); wands 35.

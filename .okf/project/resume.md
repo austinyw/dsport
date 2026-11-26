@@ -11,19 +11,19 @@ generated:
 
 # Resume checkpoint
 
-Updated 2026-11-26 14:45. A new session reads this file before anything else and continues from **Next step**; it then keeps the file current (rewrite it, don't append) at each task boundary and before each build or full scenario run. Why: a session resumed after a long pause re-reads its whole context uncached; a fresh session that starts here costs a few small files.
+Updated 2026-11-26 16:00. A new session reads this file before anything else and continues from **Next step**; it then keeps the file current (rewrite it, don't append) at each task boundary and before each build or full scenario run. Why: a session resumed after a long pause re-reads its whole context uncached; a fresh session that starts here costs a few small files.
 
 ## Mode
 Working the P2 tasks in board order (`.venv/Scripts/python.exe tools/okf_tasks.py --ready`), inline, one commit per task, until user input is needed. Ask the questions below in one batch at the end.
 
-## Current task: none (ds-portraits committed)
-Earlier this session: chargen answers recorded and split into tasks; D1RG04 load crash fixed; creature-equipment done; ds-portraits done (tools/portraits.py, scenario `portraits`, follow-up task portrait-gender-tags).
+## Current task: none (ds-rule-tables committed)
+ds-rule-tables done: tools/rules.py, scenario rule_tables, concept /gameplay/character-rules.md, follow-up ds-class-progression.
 
 ## Next step
-Continue P2 in board order (`tools/okf_tasks.py --ready`): ds-rule-tables, then no-text-talk-handlers, object-field-conditions, other-object-register, ... Check native GemRB features first (working rules).
+Continue P2 in board order (`tools/okf_tasks.py --ready`): no-text-talk-handlers, object-field-conditions, other-object-register, ... (ds-class-progression is now ready too). Check native GemRB features first (working rules).
 
 ## Questions for the user
-None open.
+- Level cap: DS1 caps at level 9; the rule tables go to 20 with xpcap -1. Keep 9? (asked 2026-11-26)
 
 ## Pitfalls seen this session
 - Editing Python through a bash heredoc turned `b'\0'` into a NUL byte (twice): use Edit/Write for `.py` files, or fix with a script file.

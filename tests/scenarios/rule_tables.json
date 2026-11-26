@@ -1,0 +1,26 @@
+{
+  "name": "rule_tables",
+  "about": "The DS1 rule tables from tools/rules.py load in the darksun game type and the engine reads them: GUIScript asserts on the chargen tables (race/class grid, kit, XP, racial modifiers, dual-class gates), then Player1 becomes a fighter/thief/psionicist 2/3/4 and the engine's level-stat mapping from classes.2da (MULTI bits, row-name order, psionicist = CLASS13 slot ID 22) answers LevelInClass, and a human gladiator (fighter kit) keeps the fighter level.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1464, 456]
+  },
+  "timeout": 40,
+  "steps": [
+    {"wait": 800},
+    {
+      "py": "from ie_stats import *\nC = GemRB.LoadTable('classes')\nrows = [C.GetRowName(i) for i in range(C.GetRowCount())]\nassert C.GetValue('CLASS13', 'ID') == 22, 'psionicist id'\nassert C.GetValue('MAGE', 'ID') == 1 and C.GetValue('FIGHTER_MAGE', 'ID') == 7, 'bg2 ids kept'\nassert C.GetValue('FIGHTER_THIEF_CLASS13', 'MULTI') == (1 << 1) | (1 << 3) | (1 << 21), 'multi bits'\nassert C.GetValue('FIGHTER_THIEF_CLASS13', 'DWARF') == 1, 'dwarf F/T/Psi'\nassert C.GetValue('FIGHTER_CLERIC_CLASS13', 'DWARF') == 1 and C.GetValue('FIGHTER_CLERIC_THIEF', 'DWARF') == 0 and C.GetValue('CLERIC_CLASS13', 'DWARF') == 1, 'dwarf grid'\nassert C.GetValue('FIGHTER_THIEF', 'HUMAN') == 0, 'humans cannot start multi'\nassert C.GetValue('MAGE', 'HALFLING') == 0 and C.GetValue('MAGE', 'ELF') == 1, 'preserver races'\nassert C.GetValue('DRUID', 'MUL') == 1 and C.GetValue('RANGER', 'MUL') == 0, 'mul classes'\nassert C.GetValue('RANGER_FIGHTER', 'ID') > 22, 'dual-only pair'\nS = GemRB.LoadTable('clskills')\nassert S.GetRowCount() > max(C.GetValue(r, 'ID') for r in rows), 'clskills covers every ID'\nassert S.GetValue('CLASS13', 'STARTXP') == 4400 and S.GetValue('FIGHTER_THIEF', 'STARTXP') == 4000, 'start xp'\nK = GemRB.LoadTable('kitlist')\nassert K.GetValue(1, 0, 0) == 'GLADIATOR' and K.GetValue(1, 7) == 2, 'gladiator kit'\nX = GemRB.LoadTable('xplevel')\nassert X.GetValue('CLASS13', '3') == 4400 and X.GetValue('RANGER', '16') == 2400000 and X.GetValue('CLASS13', '18') == 2400000, 'xp rows'\nA = GemRB.LoadTable('abracead')\nassert A.GetValue('HALF_GIANT', 'MOD_STR') == 4 and A.GetValue('THRI_KREEN', 'MOD_CHR') == -2, 'racial mods'\nR = GemRB.LoadTable('races')\nassert R.GetValue('HUMAN', 'CANDUAL') == 1 and R.GetValue('ELF', 'CANDUAL') == 0, 'dual race'\nD = GemRB.LoadTable('dualclas')\nassert D.GetValue('FIGHTER', 'CLASS13') == 1 and D.GetValue('CLASS13', 'FIGHTER') == 0, 'dual table'\nassert GemRB.GetString(C.GetValue('CLASS13', 'NAME_REF')) == 'Psionicist', 'class name strref'\nGemRB.SetPlayerStat(1, IE_CLASS, C.GetValue('FIGHTER_THIEF_CLASS13', 'ID'))\nGemRB.SetPlayerStat(1, IE_LEVEL, 2)\nGemRB.SetPlayerStat(1, IE_LEVEL2, 3)\nGemRB.SetPlayerStat(1, IE_LEVEL3, 4)\nGemRB.SetPlayerStat(1, IE_KIT, 0)\nprint('rule tables ok')",
+      "time": 400
+    },
+    {"expect": "Class(Player1,FIGHTER_THIEF_CLASS13)", "label": "class.ids names the new combo"},
+    {"expect": "LevelInClass(Player1,2,FIGHTER)", "label": "first name in the row = IE_LEVEL"},
+    {"expect": "LevelInClass(Player1,3,THIEF)", "label": "second name = IE_LEVEL2"},
+    {"expect": "LevelInClass(Player1,4,CLASS13)", "label": "psionicist (CLASS13, ID 22) = IE_LEVEL3"},
+    {
+      "py": "from ie_stats import *\nGemRB.SetPlayerStat(1, IE_RACE, 1)\nGemRB.SetPlayerStat(1, IE_CLASS, 2)\nGemRB.SetPlayerStat(1, IE_LEVEL, 5)\nGemRB.SetPlayerStat(1, IE_LEVEL2, 0)\nGemRB.SetPlayerStat(1, IE_LEVEL3, 0)\nGemRB.SetPlayerStat(1, IE_KIT, 0x40000)",
+      "time": 300
+    },
+    {"expect": "Kit(Player1,GLADIATOR)", "label": "kit.ids names the gladiator"},
+    {"expect": "LevelInClass(Player1,5,FIGHTER)", "label": "a gladiator levels as a fighter"}
+  ]
+}

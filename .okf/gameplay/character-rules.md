@@ -1,0 +1,47 @@
+---
+type: architecture
+title: "Character rules (races, classes, abilities)"
+description: "DS1 races, classes, multi/dual-class and ability rules as GemRB's BG2-style chargen tables, written by tools/rules.py; sources, engine mapping and limits."
+status: draft
+tags: [chargen, rules, classes, races]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-26T16:30:00Z
+sources:
+  - id: ds1-manual
+    resource: "file:../Dark Sun/Manual.pdf"
+    title: "DS1 manual: races, classes (ability requirements, prime requisites), level advancement tables"
+  - id: opends-chargen
+    resource: "file:ref/opends/docs/reference/chargen-flow.md"
+    title: "opends: DS1/DS2 creation pipeline mined from DSUN.EXE"
+---
+
+# Character rules (races, classes, abilities)
+
+`tools/rules.py` turns one data spec into GemRB's native chargen tables. `build_game.py` runs it before it writes dialog.tlk, because the tables need strrefs. It writes classes, clskills, races, kitlist, xplevel, xpcap, HPWAR/HPPRS/HPWIZ/HPROG/HPPSI, ability, abracead, abracerq, abclasrq, abdcscrq, abdcdsrq, dualclas, itemuse (2DA), plus class, race and kit (IDS). `python tools/rules.py [DSUN.EXE] [TABLE]` prints them with fake strrefs. Scenario `rule_tables` checks them from GUIScript and from the engine (LevelInClass, Class, Kit). This follows the user's decision: DS1's options, built the BG2 way ([Port decisions](/decisions/port-decisions.md)).
+
+## Sources
+- **DSUN.EXE** (via [opends chargen-flow](/reference/index.md)): the race x class masks, the racial modifiers, and the XP rows (x100, levels 1..20). The race x classA x classB multi-class grid sits at file offset 254736 (576 bytes, the same bytes as DS2's RESOURCE.GFF DATA:1001). Byte `[race-1]*72 + (A-1)*9 + B` is the mask of classes that can still be added; bit `0x80 >> (c-1)` stands for class c, in the creation order Cleric, Druid, Fighter, Gladiator, Preserver, Psionicist, Ranger, Thief. Race order: human, dwarf, elf, half-elf, half-giant, halfling, mul, thri-kreen.
+- **Manual**: the ability requirements (abclasrq), prime requisites (dual-class gates) and hit dice.
+- Where the two disagree, the exe wins: muls and thri-kreen may be druids (the manual's race pages omit it, its druid page allows it). The half-giant modifiers are +4/-5/+2/-5/-3/-3 (the manual says +4 STR, +2 CON, -2 INT/WIS/CHA). The exe enforces only one class minimum (and a prime of 17); the manual's full lists are used, BG2 style.
+- The XP rows have DS1 bugs (the ranger level 16-17 and psionicist level 18-19 thresholds dip below the level before). They are fixed to the 3000 step, as DS2 fixed the ranger row. DS1 caps at level 9, but the tables go to 20 (`xpcap` -1, an open question for the user).
+
+## Engine mapping
+GemRB has 13 fixed class slots (`isclassnames` in Actor.cpp) and BG2 class IDs 1..21. `levelslotsbg` maps IDs to slots only up to 22.
+- Preserver = `MAGE` (ID 1). Fighter 2, cleric 3, thief 4, druid 11 and ranger 12 keep their BG2 IDs.
+- Gladiator = a **fighter kit** (kitlist row 1, UNUSABLE/IE_KIT `0x40000`), like BG2's barbarian. DS1 never multi-classes gladiators (the grid has no gladiator pairs), and its XP row equals the fighter's.
+- Psionicist = the spare slot `CLASS13` (ID 22, the one ID `levelslotsbg` maps to it). Its row name must be `CLASS13` for `IsClassFromName`; the display name comes from the strref.
+- Combos: BG2's IDs where the combo exists (7 F/M ... 18 C/R); every other combo gets an ID from 23 (55 in all). Row-name order sets the level stats (first = IE_LEVEL), so names list warrior, then priest, mage, thief, psionicist. MULTI = the OR of `1 << (ID-1)`.
+- Humans cannot start multi-classed (the human grid row is zero) but can dual into any pair. Pairs that only duals reach (cleric/druid, fighter/ranger, druid/ranger) have rows with every race column 0.
+- `clskills.2da` row i is class ID i: `HasPlayerClass` needs ID < the row count, and `classcount` comes from it. Unused IDs get `UNUSEDn` rows.
+- Start XP (STARTXP): a single class starts at level 3. A multi-class gets n x the highest level-2 XP among its classes (DS1: 2/2, with a class bumped to 3 if the shared pool reaches it).
+- itemuse.2da (BG2's) reads classes columns 5 (ID) and 7 (USABILITY), races 3/4, kitlist 6. Base classes and BG2 combos carry BG2 usability bits. Half-giant and mul reuse the gnome and half-orc bits; thri-kreen and the new combos have none yet ([Convert DS items to ITM](/tasks/item-itm-conversion.md) must decide).
+- `trigger.ids` gains LevelInClass/GT/LT (0x40E3-5; IWD2's triggers, which GemRB also evaluates for BG2-style classes).
+
+## Limits
+- IE_MC_FLAGS has no psionicist "was" flag, so a psionicist cannot dual into another class (dualclas row all 0). A kit cannot be the new class, so nobody duals into gladiator. A gladiator duals as a fighter.
+- Shared `GUICommon.IsDualClassed` scans multi bits 1..15 only, so it misses the psionicist (bit 21). The [chargen screens](/tasks/ds-chargen-ui.md) must override it.
+- Mul (male only) and thri-kreen (female only) are recorded in races.2da `SEXES`, which no BG2 script reads. The chargen UI enforces it.
+- Rolling: DS1 rolls the best of 4 x (4d4+4) plus the racial modifier. abracerq holds the pre-adjustment range 8..20, so BG2's GUICG4 math gives [8+mod, 20+mod]. The roll itself belongs to the chargen UI.
+- A kitless PC should have IE_KIT 0: 0x4000 (BG2's TRUECLASS) logs "GetIWD2KitIndex: didn't find kit 16384", because no kitlist row carries it.
+- Not yet written: saving throws, THAC0, spell slots (MXSPL*) and racial save bonuses ([Class progression tables](/tasks/ds-class-progression.md)), and proficiencies and thief skills ([task](/tasks/ds-proficiencies-skills.md)).
