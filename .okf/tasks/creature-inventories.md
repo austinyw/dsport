@@ -3,11 +3,11 @@ type: task
 title: 'Creature inventories from RDFF'
 description: 'Put the items DS1 creatures carry (RDFF entries 2/4) into their CREs so they can be looted and given.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: [/tasks/item-itm-conversion.md]
-touches: [tools/actors.py, tools/ie/formats.py]
+touches: [tools/actors.py, tools/ie/formats.py, tests/scenarios/creature_items.json]
 tags: [items, cre]
 generated:
   by: claude-code/claude-opus-5-5
@@ -21,6 +21,8 @@ sources:
 # Creature inventories from RDFF
 
 ## Goal
+Result (2026-11-26): done. 98 creatures carry 479 items in their backpack (unequipped); scenario `creature_items`; all 19 scenarios pass. Details: [Actor conversion](/conversion/actor-conversion.md).
+
 CREs list the DS items each object carries (`vendor/ds1_parsers.py` monster `items`: rdff_id, type, slot).
 
 ## Approach

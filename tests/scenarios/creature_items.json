@@ -1,0 +1,17 @@
+{
+  "name": "creature_items",
+  "about": "Creature inventories from RDFF: monsters.json 'carried' items that convert to ITMs go into the CRE backpack (slot-table words 21-36 = slottype.2da rows with SLOTTYPE -1), unequipped. The Trustee (89) in region 29 carries the Slavepen key DI30032; the arena guards (90) carry DI01023/DI01013/DI01022.",
+  "start": {
+    "area": "D1RG29",
+    "pos": [5385, 4420],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 40,
+  "steps": [
+    {"wait": 1000},
+    {"expect": "Exists(\"DS89\")", "label": "the Trustee is in the area"},
+    {"expect": "HasItem(\"DI30032\",\"DS89\")", "label": "the Trustee carries the Slavepen key"},
+    {"expect": "HasItem(\"DI01023\",\"DS90\")", "label": "an arena guard carries its first item"},
+    {"expect": "!HasItem(\"DI30032\",\"DS90\")", "label": "and not the Trustee's key"}
+  ]
+}

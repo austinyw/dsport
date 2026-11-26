@@ -2,7 +2,7 @@
 import json, os, re, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-import doors, gpl, sprites
+import doors, gpl, items, sprites
 from ie import formats as F
 from vendor.ds1_parsers import rdff_entries
 
@@ -21,15 +21,41 @@ def trigger_ids(gpldata, rid):
     return ids
 
 
+def backpack_words(path=None):
+    """Slot-table word indexes of the backpack slots: CRE word i is the slot of slottype.2da row i + 1 (the fist,
+    row 0, is not saved; CREImporter::ReadInventory), and backpack rows have SLOTTYPE -1."""
+    path = path or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                                'demo', 'override', 'slottype.2da')
+    rows = [ln.split() for ln in open(path).read().splitlines()[3:] if ln.strip()]
+    return [i - 1 for i, r in enumerate(rows) if i > 0 and len(r) > 1 and r[1] == '-1']
+
+
+def carried_items(builder, oid):
+    """[(DI<rdff> resref, charges)] for the converted items a creature's RDFF carries (DS order)."""
+    out = []
+    for it in builder.monsters.get(oid, {}).get('carried', []):
+        rid = it['rdff_id']
+        if rid not in builder.items:
+            continue
+        rec = builder.item_recs.get(rid, {})
+        n = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)
+        out.append((items.itm_name(rid), n))
+    return out
+
+
 class ActorBuilder:
     def __init__(self, game, records_dir, out_dir, tlk_strings, avatars_rows):
         self.g, self.out = game, out_dir
         self.tlk = tlk_strings                       # list, appended to
         self.avatars = avatars_rows                  # list of 2DA row strings, appended to
         self.names = {}
-        for m in json.load(open(os.path.join(records_dir, 'item_records.json'))):
+        recs = json.load(open(os.path.join(records_dir, 'item_records.json')))
+        for m in recs:
             if m.get('name'):
                 self.names[m['rdff']] = m['name']
+        self.item_recs = {r['rdff']: r for r in recs}
+        self.items = items.converted_ids(game.gpldata, recs)   # rdff ids that become DI<rdff>.ITM
+        self.backpack = backpack_words()
         self.monsters = {m['rdff_id']: m for m in json.load(open(os.path.join(records_dir, 'monsters.json')))}
         for i, m in self.monsters.items():
             self.names[i] = m['name'].split('\x04')[0]
@@ -87,7 +113,8 @@ class ActorBuilder:
                          script_name=f'DS{oid}',
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
-                         if oid in self.invisible else ())
+                         if oid in self.invisible else (),
+                         items=carried_items(self, oid), slot_words=self.backpack)
         open(os.path.join(self.out, cre_ref + '.CRE'), 'wb').write(cre)
         self.done[oid] = cre_ref
         return cre_ref
