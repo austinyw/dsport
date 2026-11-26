@@ -6,7 +6,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 * [BLOCK/UNBLOCK_CELL on other cells](block-cells-general.md) - Cell blocks that are not a toggle door (8 BLOCK_CELL, 50 UNBLOCK_CELL TODOs) need a search-map mechanism, e.g. invisible ARE doors with impeded cells only. (P2, M)
 * [Creature inventories from RDFF](creature-inventories.md) - Put the items DS1 creatures carry (RDFF entries 2/4) into their CREs so they can be looted and given. (P2, M)
-* [Using doors](door-use-semantics.md) - DS door use (locked, stuck, secret messages) and doors that host USE/LOOK/USEWITH handlers move to IE doors. (P2, M)
 * [DS1 party creation](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party: create four characters (IWD-style) with DS races and classes. (P2, L)
 * [Esc pauses and opens a menu](esc-pause-menu.md) - Esc should pause the game and open a menu instead of doing nothing (the crash is fixed). (P2, S)
 * [Exits behind deeper logic](exits-behind-logic.md) - 12 regions have exits whose handlers do more than TELEPORT; find and connect them. (P2, M)
@@ -69,3 +68,4 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [SET_DOOR (REQUEST 2)](set-door-request.md) - Translate REQUEST(2, door, a, 1) to OpenDoor/CloseDoor on both leaves. (P1, S)
 * [USEWITH handlers as item-gated dialogue replies](usewith-dialogue-replies.md) - Turn USEWITH (use item X on object) handlers into BG2-style replies shown only while the party carries X. (P1, M)
 * [WED door tiles](wed-door-tiles.md) - Render doors open and closed into primary/secondary TIS tiles and write WED door entries with polygons. (P1, M)
+* [Using doors](door-use-semantics.md) - DS door use (locked, stuck, secret messages) and doors that host USE/LOOK/USEWITH handlers move to IE doors. (P2, M)

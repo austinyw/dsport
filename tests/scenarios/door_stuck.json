@@ -1,0 +1,45 @@
+{
+  "name": "door_stuck",
+  "about": "Using a stuck door (DS state 0x04: won't move when used, 6BB8:0D13): door 2181 in region 1D (closed|stuck) is written as a locked ARE door DR2181 with DOOR_LOCKEDINFOTEXT and the text \"The door won't open.\". Clicking it makes Player1 try it (GemRB ToggleDoor), which fails; the door stays closed. The lever 2268 (set_door) still opens it by script.",
+  "start": {
+    "area": "D1RG1D",
+    "pos": [
+      3981,
+      1060
+    ],
+    "globals": {
+      "GF095": 0
+    }
+  },
+  "timeout": 40,
+  "steps": [
+    {
+      "do": "Explore()",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "wait": 500
+    },
+    {
+      "expect": "OpenState(\"DR2181\",FALSE)",
+      "label": "door 2181 starts closed"
+    },
+    {
+      "click": [
+        4107,
+        700
+      ]
+    },
+    {
+      "wait": 4000
+    },
+    {
+      "shot": "door_stuck"
+    },
+    {
+      "expect": "OpenState(\"DR2181\",FALSE)",
+      "label": "the stuck door did not open when used"
+    }
+  ]
+}
