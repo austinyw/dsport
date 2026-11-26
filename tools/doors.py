@@ -13,7 +13,8 @@ usage: doors.py --list [region hex ...]
 import argparse, json, os, struct, sys
 from dataclasses import dataclass, field
 sys.path.insert(0, os.path.dirname(__file__))
-from region import Game, Region, W, H, GM_BLOCK
+from region import Game, Region, W, H, T, GM_BLOCK, _blit
+import dsimg
 import scmd
 
 DSPORT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -124,6 +125,28 @@ def region_doors(game: Game, region: Region):
     for d in out:
         o = other_leaf_number(d.oid)
         d.other = o if o in placed else None
+    return out
+
+
+def blit(game: Game, img, door: Door, closed: bool):
+    """Draw the door's resting closed/open frame into a render_indexed() image (2048x1568 indices)."""
+    fr, hx, hy = door.closed_frame if closed else door.open_frame
+    try:
+        f = dsimg.decode(game.objex.get('BMP ', door.bmp), fr)
+    except (KeyError, IndexError):
+        return
+    _blit(img, W * T, H * T, f, door.x - hx, door.y - hy - door.z, mirror=door.mirror)
+
+
+def groups(doors):
+    """Doors grouped with their other leaf (one WED/ARE door per group), lowest oid first."""
+    by, seen, out = {d.oid: d for d in doors}, set(), []
+    for d in sorted(doors, key=lambda d: d.oid):
+        if d.oid in seen:
+            continue
+        g = [d] + ([by[d.other]] if d.other in by and d.other not in seen else [])
+        seen.update(x.oid for x in g)
+        out.append(g)
     return out
 
 
