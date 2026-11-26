@@ -50,6 +50,52 @@ def _door_tiles(open_img, closed_img, crop, pw):
     return out
 
 
+def search_cells(gm_cells, origin, sr):
+    """Search-map cells (16x12 area px) whose sample point (as the SR map is built) lies in a GMAP cell."""
+    x0, y0 = origin
+    want = set(gm_cells)
+    sh, sw = sr.shape
+    out = []
+    for cx, cy in sorted(want):
+        # sample x = (sx*16+8)//SCALE + x0 lies in [cx*16, cx*16+16): scan the few candidates
+        for sy in range(max(0, ((cy * 16 - y0) * SCALE - 6) // 12), min(sh, ((cy * 16 + 16 - y0) * SCALE) // 12 + 1)):
+            for sx in range(max(0, ((cx * 16 - x0) * SCALE - 8) // 16), min(sw, ((cx * 16 + 16 - x0) * SCALE) // 16 + 1)):
+                if (((sx * 16 + 8) // SCALE + x0) // 16, ((sy * 12 + 6) // SCALE + y0) // 16) == (cx, cy):
+                    out.append((sx, sy))
+    return out
+
+
+def are_door(game, wed_name, grp, origin, sr):
+    """ARE door dict for a door group (doors.Door list, lowest oid first)."""
+    x0, y0 = origin
+    to_area = lambda px, py: (int(px - x0) * SCALE, int(py - y0) * SCALE)
+
+    def poly(closed):
+        boxes = [b for b in (D.frame_box(game, d, closed) for d in grp) if b]
+        if not boxes:                              # no sprite: the cells themselves
+            boxes = [(cx * 16, cy * 16, cx * 16 + 16, cy * 16 + 16) for d in grp for cx, cy in d.cells]
+        bx0, by0 = to_area(min(b[0] for b in boxes), min(b[1] for b in boxes))
+        bx1, by1 = to_area(max(b[2] for b in boxes), max(b[3] for b in boxes))
+        return [(bx0, by0), (bx1, by0), (bx1, by1), (bx0, by1)]
+    cells = [c for d in grp for c in d.cells]
+    hinges = [d.hinge for d in grp if d.hinge]
+    state = grp[0].state
+    flags = 0
+    if not grp[0].closed:
+        flags |= F.DOOR_OPEN
+    if state & (D.STUCK | D.SECRET):               # DS won't move it when used (6BB8:0D13 without force)
+        flags |= F.DOOR_LOCKED
+    # use points: one cell either side of the door's middle cell, across its run (south/north or east/west)
+    mx, my = cells[len(cells) // 2]
+    horizontal = grp[0].size < 10
+    sides = [(mx, my - 1), (mx, my + 1)] if horizontal else [(mx - 1, my), (mx + 1, my)]
+    use = [to_area(cx * 16 + 8, cy * 16 + 8) for cx, cy in sides]
+    return {'name': f'DS{grp[0].oid}', 'wed': wed_name, 'flags': flags,
+            'open': poly(False), 'closed': poly(True),
+            'open_ib': search_cells(hinges, origin, sr), 'closed_ib': search_cells(cells, origin, sr),
+            'use': use, 'lock': 100 if flags & F.DOOR_LOCKED else 0}
+
+
 def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_ids=(), write_are=True):
     r = Region(game, rid)
     name = area_name(tag, rid)
@@ -134,6 +180,7 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     a.region = r
     a.crop = (x0, y0, x1, y1)
     a.door_groups = door_groups              # [(WED door name, [doors.Door], tilemap indexes)]
+    a.doors = [are_door(game, wname, grp, (x0, y0), sr) for wname, grp, _cells in door_groups]
     if write_are:
         wr('.ARE', a.build())
     print(f'{name}: {pw}x{ph}px ({w_t}x{h_t} tiles), crop orig {x0},{y0}-{x1},{y1}, entry {ex},{ey}, '
