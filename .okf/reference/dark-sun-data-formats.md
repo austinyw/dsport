@@ -53,6 +53,15 @@ Verified against our files with `tools/gff.py`. Deeper specs: `ref/opends/docs/r
 - Item picture: the base object's OJFF `bmp_id` world sprite (frame 0, mostly 8-16 px). Only 29 ICON ids coincide; those are UI buttons, not item art.
 - GPL item ops: `GIVE(n, item, to, from)` (from 9999 = create; returns 0 when the inventory is full, scripts then CLONE the item at the PC's cell), `TAKE(n, item, from, to)` (32767 = all, 32766 = party, to 9999 = destroy), `SEARCH(32766, range=[77,80], field[72](4)=name(-id))` = party has item, `DROP(n, item, who)` drops to the ground (`DROP(32767,32767,who)` = everything). Counts in DS1 GPL: GIVE 186, TAKE 92, SEARCH 173, DROP 26, USEWITH registrations 82, PICKUP 8.
 
+## Doors (DS1, `tools/doors.py`)
+Source: DSUN.EXE reference, Doors (`ref/yuan-ti/.github/instructions/dsun-exe-reference.md`). `tools/doors.py --list [region]` prints them.
+- A door is an ETAB object with OJFF number 0x46A-0x49C or 0x803-0x898: 166 placed, in regions 1C 1D 1E 26 27 28 29 2A 2C. The other leaf of a double door is the number one up (odd) or one down (even).
+- RDFF item record: +0x0F (`flags` in item_records.json) = state: 1 closed, 2 locked (implies closed), 4 stuck, 8 secret. +0x0E (`charges`) = size: 0-9 extra cells east, 10+ = n-10 extra cells south. Cells start at the ETAB position ÷ 16.
+- Closed blocks all its cells (GMAP 0xC0, set when the region loads); open frees them except the hinge = the first cell, if the cell before it (west, or north) is free or the door is longer than one cell. The map files block only hinges, so a closed door is walkable in the raw GMAP.
+- Frames: SCMD slot 1 = closed, 2 = opening, 3 = closing; the last frame of a sequence is its resting frame, with the hot spot from that record (OJFF anchor without SCMD).
+- Toggle doors (all slots start at the same record, header byte 0x44 set): only the arena pen gate 2059 (SCMD 160). It rests in slot 0 (frame 1, open) and REQUEST 5 plays the 0x44 sequence (frame 0, the portcullis down). MAS 42 toggles it closed and BLOCK_CELLs (30,21),(31,21) on entry; its scripts never call SET_DOOR, and its cells (31,21),(32,21) get no hinge.
+- The arena side gates 2057/2053 are stuck closed on blocked map edges; no script opens them.
+
 ## Images (`dsimg.py`)
 Chunk layout: u16 frame count at +4, u32 frame offsets at +6. Each frame is `u16 w, u16 h, byte, tag`, where the tag is `PLNR`, `PLAN` or (otherwise) DS1 RLE. RLE rows are stored bottom-up. Palettes are 6-bit VGA ×4. Index 0 is transparent.
 

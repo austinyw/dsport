@@ -3,7 +3,7 @@ type: task
 title: 'Door records per region'
 description: 'A tool that lists every DS1 door (leaves, state, size, cells, closed/open frames) for the area converter.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 1
 size: S
 depends_on: []
@@ -21,6 +21,8 @@ sources:
 # Door records per region
 
 ## Goal
+Result (2026-11-26): done. `tools/doors.py` (`region_doors(game, region)` → `Door` list; `--list`) finds 166 doors, one toggle door (2059); findings in [Dark Sun data formats](/reference/dark-sun-data-formats.md) (Doors).
+
 `tools/doors.py` gives, per region, a list of door objects that rgn2area and the translator share: oid, ETAB position, mirror, the other leaf, state bits (+0x0F: 1 closed, 2 locked, 4 stuck, 8 secret), size (+0x0E: 0-9 extra cells east, 10+ = n-10 south), blocked cells, and the BMP frames for closed and open.
 
 ## Context
