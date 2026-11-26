@@ -97,6 +97,14 @@ class Ctx:
                         self._doors[d.oid] = ref
         return self._doors.get(oid)
 
+    def cell_door(self, r, x, y):
+        """Hidden ARE door over GMAP cell (x, y) of region r (BLOCK/UNBLOCK_CELL), recorded in self.cell_doors
+        so the build adds it (rgn2area.add_cell_doors)."""
+        if not hasattr(self, 'cell_doors'):
+            self.cell_doors = {}
+        self.cell_doors.setdefault(r, set()).add((x, y))
+        return C.DoorRef(f'C{r:02X}{x:02X}{y:02X}', r, [(x, y)], False, False)   # = rgn2area.cell_door_name
+
     def creature(self, oid):
         """CRE resref for object `oid`, recorded so the build writes that CRE."""
         self.creatures.add(oid)

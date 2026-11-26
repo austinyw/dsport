@@ -1,0 +1,23 @@
+{
+  "name": "cell_door",
+  "about": "BLOCK/UNBLOCK_CELL on cells that are no door: hidden ARE doors (DOOR_HIDDEN, no tiles) over single GMAP cells (rgn2area.add_cell_doors). Region 2A cells 20-22,36 are blocked at load; the prisoner's dialog G0050304 frees them when he dies (UNBLOCK_CELL -> OpenDoor(\"C2A1424\") ...). A cell blocked at load starts as a closed cell door over walkable SR cells. The party cannot step onto cell (21,36) until the area opens C2A1524. Position via tests/baf/cellpos.baf in an area script slot. Arena init skipped (DS_AREA 1042).",
+  "baf": {"CPOS": "tests/baf/cellpos.baf"},
+  "start": {
+    "area": "D1RG2A",
+    "pos": [984, 1450],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "watch": ["DTCELL"],
+  "timeout": 60,
+  "steps": [
+    {"do": "ChangeAIScript(\"CPOS\",1)", "who": 0, "time": 1000},
+    {"expect": "OpenState(\"C2A1524\",FALSE)", "label": "cell door (21,36) starts closed (the cell is blocked at load)"},
+    {"move": [984, 1608], "time": 3000},
+    {"expect": "Global(\"DTCELL\",\"GLOBAL\",0)", "label": "the party cannot step onto the blocked cell"},
+    {"do": "OpenDoor(\"C2A1524\")", "who": 0, "time": 500},
+    {"expect": "OpenState(\"C2A1524\",TRUE)", "label": "OpenDoor freed the cell"},
+    {"move": [984, 1608], "time": 1000},
+    {"until": "Global(\"DTCELL\",\"GLOBAL\",1)", "timeout": 8000},
+    {"expect": "Global(\"DTCELL\",\"GLOBAL\",1)", "label": "the party stands on the freed cell"}
+  ]
+}
