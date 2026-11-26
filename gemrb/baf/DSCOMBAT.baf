@@ -1,0 +1,11 @@
+// Generic combat AI for every converted creature (CRE default script slot 0x268; actors.py).
+// Dark Sun decides who fights by allegiance (combat record +0x1D -> EA in the CRE): hostile creatures
+// (ENEMY) attack the party and its allies, allied ones (ALLY) attack enemies; neutral ones have no
+// NearestEnemyOf and do nothing. DS starts combat with FIGHT (and the party's attacks); here, as in BG,
+// a creature attacks the nearest enemy it sees (port decision: lean to BG rules). FIGHT maps to nothing.
+IF
+  See(NearestEnemyOf(Myself))
+THEN
+  RESPONSE #100
+    Attack(NearestEnemyOf(Myself))
+END
