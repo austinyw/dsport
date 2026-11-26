@@ -29,6 +29,9 @@ SET_OTHER (op 0x41) sets the register; GETPARTY also sets it; CLONE can make the
 ## Approach
 Track the register in the static environment (an object id when known); when it is only known at runtime, use a per-script global plus `ActionOverride` by script name, or a LastSeen/Nearest object where DS meant "the one just found".
 
+## Note (2026-11-26)
+The castle regions D1RG1C/1D are only entered from 1E through GPL 195 (move box at 112,13), which tests `READORDERS(gname[12])` after `SET_OTHER`: they stay unreachable until this lands (`tools/reach.py`).
+
 ## Done when
 TODO counts drop; a scenario covers one converted case.
 

@@ -71,7 +71,7 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
 ## Report
 For each dialog page it shows the NPC line and the options the engine offered, computed with GemRB's own rule (transitions from last to first; a true reply-less one is continue/end and hides those above it). Triggers are evaluated in-game with `GemRB.EvaluateString`, so they reflect real state. `vars:` after a choice are the global changes its actions made. Dialog actions run when the next choice is made, so they are matched through the `DT<dialog>` trace variable. Log errors are deduplicated; known noise is filtered (`NOISE` in `tools/harness.py`).
 
-Existing scenarios (all pass as of 2026-11-24): `prisoner_free`, `door_blocks`, `set_door`, `door_stuck`, `cell_door`, `creature_items`, `esc_menu`, `area_init`, `baf_roundtrip`, `move_trigger`, `arena_opening`, `click_look`, `hostile_turn`, `click_use_creature`, `items_inventory`, `give_items`, `water_jug`, `usewith_creature`, `usewith_object`, `usewith_infopoint`.
+Existing scenarios (all pass as of 2026-11-24): `prisoner_free`, `door_blocks`, `set_door`, `door_stuck`, `cell_door`, `creature_items`, `esc_menu`, `yes_no_exit`, `area_init`, `baf_roundtrip`, `move_trigger`, `arena_opening`, `click_look`, `hostile_turn`, `click_use_creature`, `items_inventory`, `give_items`, `water_jug`, `usewith_creature`, `usewith_object`, `usewith_infopoint`.
 
 `pre_globals` `DS_AREA` only skips the init of the area the game *starts* in (each area's init sets DS_AREA on entry). A scenario in another area gets that area's init: if it arms an in-sight greeting (e.g. `TL13` in D1RG2C), start out of range and clear the trigger variable in `globals`, or the greeting dialog opens on arrival and freezes the queued actions.
 

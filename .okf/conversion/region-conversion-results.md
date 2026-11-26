@@ -28,7 +28,7 @@ How it works: [Area conversion](/conversion/area-conversion.md), [Actor conversi
 |---|---|
 | Doors: done 2026-11-26 (WED/ARE doors, SET_DOOR, arena gate); actor-hosted doors remain | [Doors as IE doors](/tasks/doors-as-ie-doors.md), [Using doors](/tasks/door-use-semantics.md) |
 | No wall occlusion polygons | [Wall occlusion](/tasks/wall-occlusion.md) |
-| 12 regions have exits behind deeper logic | [Exits behind logic](/tasks/exits-behind-logic.md) |
+| 12 regions had exits behind deeper logic: 30/32 areas reachable since ASK_YES_NO (2026-11-26; `tools/reach.py`); castle 1C/1D wait for the other-object register | [Exits behind logic](/tasks/exits-behind-logic.md) |
 | The party is the demo protagonist | [DS1 party and chargen](/tasks/ds1-party-chargen.md) |
 | Sprites use PAL 1 colours for the region-tinted (96-111) and palette-cycling (240-252) ranges | [Sprite palettes](/tasks/sprite-palettes.md) |
 | The build is 1.2 GB of uncompressed TIS | [Build size](/tasks/build-size.md) |

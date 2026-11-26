@@ -79,7 +79,7 @@ sources:
 
 ## Scenarios
 
-`prisoner_free` ([Prisoner freeing](/gameplay/prisoner-freeing.md)), `baf_roundtrip`, `area_init`, `move_trigger`, `arena_opening` ([Arena opening](/gameplay/arena-opening.md)), `door_blocks`, `set_door`, `door_stuck`, `cell_door`, `creature_items`, `esc_menu` ([Area conversion](/conversion/area-conversion.md), ARE doors), `click_look`, `click_use_creature`, `hostile_turn` ([Allegiance and hostility](/gameplay/allegiance-hostility.md)). Dialog paths are attributed through [Dialog path tracing](/testing/dialog-path-tracing.md).
+`prisoner_free` ([Prisoner freeing](/gameplay/prisoner-freeing.md)), `baf_roundtrip`, `area_init`, `move_trigger`, `arena_opening` ([Arena opening](/gameplay/arena-opening.md)), `door_blocks`, `set_door`, `door_stuck`, `cell_door`, `creature_items`, `esc_menu`, `yes_no_exit` ([Area conversion](/conversion/area-conversion.md), ARE doors), `click_look`, `click_use_creature`, `hostile_turn` ([Allegiance and hostility](/gameplay/allegiance-hostility.md)). Dialog paths are attributed through [Dialog path tracing](/testing/dialog-path-tracing.md).
 
 ## Window handling (hidden by rule)
 
