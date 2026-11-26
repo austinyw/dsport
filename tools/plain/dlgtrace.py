@@ -1,7 +1,7 @@
 """Turn a GemRB log from a traced build back into a readable conversation transcript.
 
 Traced builds (build_game.py, default; DS_TRACE=0 disables) make every dialog transition set
-GLOBAL DT<dialog> = state*1000 + transition, and the cfg sets DebugMode=4 so GemRB logs each
+GLOBAL DT<dialog> = state*1000 + transition + 1 (0 = never ran), and the cfg sets DebugMode=4 so GemRB logs each
 variable write. GemRB overwrites the log on every launch, so the build archives nothing: run this
 right after playing (it also copies the log to build/playlogs/<timestamp>.log).
 
@@ -43,7 +43,7 @@ def main(argv):
         if not m:
             continue
         dlg, v = m.group(1).upper(), int(m.group(2))
-        si, ti = divmod(v, 1000)
+        si, ti = divmod(v - 1, 1000)
         if dlg not in cache:
             p = os.path.join(src, 'dlg', dlg + '.d')
             cache[dlg] = dsrc.parse_d(open(p, encoding='utf-8').read(), p)[1] if os.path.exists(p) else None
