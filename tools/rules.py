@@ -397,6 +397,13 @@ def tables(grid, strref):
     out['SAVEDWAR.2DA'] = _table([str(i) for i in range(1, 26)],
                                  [(n, [con * 2 // 7 for con in range(1, 26)])
                                   for n in ['DEATH', 'WANDS', 'POLY', 'BREATH', 'SPELL']], '0')
+    # hpconbon.2da: the core reads 5 columns by position (STAT_CON_HP_NORMAL, _WARRIOR, _MIN, _REGEN,
+    # FATIGUE), rows = CON from 1 (row 0 copies row 1). DS1 has no additive CON hit points; CON only
+    # sets the level-up floor max(roll, floor) (exe rules block +0x38), which LUCommon.SetupHP reads
+    # as MIN_ROLL. No CON regeneration or fatigue bonus.
+    out['HPCONBON.2DA'] = _table(['OTHER', 'WARRIOR', 'MIN_ROLL', 'REGEN_HP', 'FATIGUE'],
+                                 [(str(con), [0, 0, 1 if con < 20 else 2 if con == 20 else 3 if con < 23 else 4,
+                                              0, 0]) for con in range(1, 26)], '0')
 
     # weapon proficiencies: weapprof.2da (rows = proficiencies, ID = stat; one column per class row and the
     # gladiator kit = the class's star cap), profs.2da (slots), profsmax.2da (stars at level 1 / later)
