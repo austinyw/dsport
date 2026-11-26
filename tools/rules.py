@@ -87,6 +87,8 @@ RACE_MASK = {1: 0xFF, 2: 0xB5, 3: 0xBF, 4: 0xFF, 5: 0xB6, 6: 0xF7, 7: 0xF5, 8: 0
 GRID_OFFSET, GRID_SIZE = 254736, 576                  # DSUN.EXE race x classA x classB grid
 # pre-adjustment roll range (DS1: best of 4 x 4d4+4); the GUI adds the racial modifier (BG2 GUICG4 math)
 ROLL_MIN, ROLL_MAX = 8, 20
+# DS1 caps at level 9 (exe 0x87be6; user decision 2026-11-26). The XP rows keep all 20 levels for DS2 (cap 15).
+LEVEL_CAP = 9
 
 DESC = {
     'Fighter': 'Fighter: a trained soldier, skilled with every weapon and armour. Prime requisite: Strength.',
@@ -256,11 +258,15 @@ def tables(grid, strref):
         names_by_id[i] = c['row']
     out['CLSKILLS.2DA'] = _table(ccols, crows, '*')
 
-    # xplevel.2da (levels 1..20) and xpcap.2da
-    xrows = [(c['row'], [0] + c['xp']) for c in classes if not c['multi']]
-    xrows.insert(xrows.index(next(r for r in xrows if r[0] == 'FIGHTER')) + 1, ('GLADIATOR', [0] + BASE['fighter']['xp']))
-    out['XPLEVEL.2DA'] = _table([str(i) for i in range(1, 21)], xrows, '0')
-    out['XPCAP.2DA'] = _table(['VALUE'], [(c['row'], [-1]) for c in classes], '-1')
+    # xplevel.2da: only LEVEL_CAP columns, so the level-up scripts (LUCommon) stop there; xpcap.2da caps the
+    # engine's XP at the cap level's threshold (a multi-class's pool: n x the highest member threshold)
+    cap = lambda k: BASE[k]['xp'][LEVEL_CAP - 2]
+    xrows = [(c['row'], [0] + c['xp'][:LEVEL_CAP - 1]) for c in classes if not c['multi']]
+    xrows.insert(xrows.index(next(r for r in xrows if r[0] == 'FIGHTER')) + 1,
+                 ('GLADIATOR', [0] + BASE['fighter']['xp'][:LEVEL_CAP - 1]))
+    out['XPLEVEL.2DA'] = _table([str(i) for i in range(1, LEVEL_CAP + 1)], xrows, '0')
+    out['XPCAP.2DA'] = _table(['VALUE'], [(c['row'], [len(c['members']) * max(cap(k) for k in c['members'])])
+                                          for c in classes], '-1')
 
     # hp tables: DS1 dice to level 9 (wizards and rogues to 10 in 2e), then the 2e flat bonus
     out['HPWAR.2DA'] = hp_table(10, 9, 3)
