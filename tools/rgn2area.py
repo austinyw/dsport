@@ -35,6 +35,10 @@ def door_name(oid: int) -> str:
     return f'DOOR{oid}'                    # WED/ARE door id of a door group (its lowest oid)
 
 
+def door_script_name(oid: int) -> str:
+    return f'DR{oid}'                      # ARE door script name; not DS<oid>, which a door leaf's actor may have
+
+
 def _door_tiles(open_img, closed_img, crop, pw):
     """Canvas tile indexes (64 px, row-major, pw px wide) whose 3x-scaled pixels differ between the two
     renders inside the crop box."""
@@ -90,7 +94,7 @@ def are_door(game, wed_name, grp, origin, sr):
     horizontal = grp[0].size < 10
     sides = [(mx, my - 1), (mx, my + 1)] if horizontal else [(mx - 1, my), (mx + 1, my)]
     use = [to_area(cx * 16 + 8, cy * 16 + 8) for cx, cy in sides]
-    return {'name': f'DS{grp[0].oid}', 'wed': wed_name, 'flags': flags,
+    return {'name': door_script_name(grp[0].oid), 'wed': wed_name, 'flags': flags,
             'open': poly(False), 'closed': poly(True),
             'open_ib': search_cells(hinges, origin, sr), 'closed_ib': search_cells(cells, origin, sr),
             'use': use, 'lock': 100 if flags & F.DOOR_LOCKED else 0}
@@ -99,8 +103,9 @@ def are_door(game, wed_name, grp, origin, sr):
 def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_ids=(), write_are=True):
     r = Region(game, rid)
     name = area_name(tag, rid)
-    # doors that are no actor become WED/ARE doors: background without them, then drawn open and closed
-    door_list = [d for d in D.region_doors(game, r) if d.oid not in actor_ids]
+    # doors become WED/ARE doors: background without them, then drawn open and closed. Doors that host scripts
+    # also stay actors (invisible: actors.ActorBuilder.invisible) for their dialogs and handlers.
+    door_list = D.region_doors(game, r)
     base = r.render_indexed(walls=True, objects=True, skip=set(actor_ids) | {d.oid for d in door_list})
     img_open, img_closed, img_state = bytearray(base), bytearray(base), bytearray(base)
     for d in door_list:

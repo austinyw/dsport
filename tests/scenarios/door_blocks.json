@@ -1,6 +1,6 @@
 {
   "name": "door_blocks",
-  "about": "IE doors: the arena pen gate 2059 is an ARE door (DS2059, WED DOOR2059) that starts closed (RDFF state 0x05). Its closed impeded cells (DS cells 31-32,21) stop the party walking out of the pen; OpenDoor from the area (a non-actor, so no unlock check) opens it, swaps its tiles to the raised portcullis and frees the cells. The arena init is skipped (DS_AREA 1042) so the stage machine does not move the gate. Position checks go through tests/baf/doorpos.baf in an area script slot (object rectangles need a compiled script; on Player1 a firing block would cancel the move).",
+  "about": "IE doors: the arena pen gate 2059 is an ARE door (DR2059, WED DOOR2059) that starts closed (RDFF state 0x05). Its closed impeded cells (DS cells 31-32,21) stop the party walking out of the pen; OpenDoor from the area (a non-actor, so no unlock check) opens it, swaps its tiles to the raised portcullis and frees the cells. The arena init is skipped (DS_AREA 1042) so the stage machine does not move the gate. Position checks go through tests/baf/doorpos.baf in an area script slot (object rectangles need a compiled script; on Player1 a firing block would cancel the move).",
   "baf": {
     "DPOS": "tests/baf/doorpos.baf"
   },
@@ -26,7 +26,7 @@
       "time": 1000
     },
     {
-      "expect": "OpenState(\"DS2059\",FALSE)",
+      "expect": "OpenState(\"DR2059\",FALSE)",
       "label": "the pen gate starts closed"
     },
     {
@@ -53,12 +53,12 @@
       "shot": "gate_closed"
     },
     {
-      "do": "OpenDoor(\"DS2059\")",
+      "do": "OpenDoor(\"DR2059\")",
       "who": 0,
       "time": 500
     },
     {
-      "expect": "OpenState(\"DS2059\",TRUE)",
+      "expect": "OpenState(\"DR2059\",TRUE)",
       "label": "OpenDoor from the area opened the gate"
     },
     {

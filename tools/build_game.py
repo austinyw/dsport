@@ -67,6 +67,14 @@ def main(regions=None):
         ab.add_to_area(area)
         areas[r] = area
         conv.append((name, entry))
+    # stuck doors (written locked): DS says THE DOOR WON'T OPEN when used (6BB8:0B56), not GemRB's "locked"
+    stuck_text = None
+    for a in areas.values():
+        for d in a.doors:
+            if d['flags'] & F.DOOR_LOCKED:
+                stuck_text = stuck_text if stuck_text is not None else ab.strref("The door won't open.")
+                d['flags'] |= F.DOOR_LOCKEDINFOTEXT
+                d['locked_str'] = stuck_text
     # exits: travel regions + destination entrances (approximation, see exits.py)
     S = rgn2area.SCALE
 
