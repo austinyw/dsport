@@ -1,0 +1,70 @@
+{
+  "name": "set_door",
+  "about": "SET_DOOR (REQUEST 2): the lever 2268 in region 1D (info point, USE handler GPL 17@0x030e, script D1RG1D11) opens door 2181 with REQUEST(2, name(-2181), 0, 1) when gflag[95] is 0 and closes it when it is 1. Translated to Unlock+OpenDoor / CloseDoor+Lock on the ARE door DS2181 (stuck in DS, so written locked). L017F01 = 0 takes the branch without the guard fight.",
+  "start": {
+    "area": "D1RG1D",
+    "pos": [
+      3981,
+      1060
+    ],
+    "globals": {
+      "GF095": 0,
+      "L017F01": 0
+    }
+  },
+  "watch": [
+    "GF095",
+    "TU2268"
+  ],
+  "timeout": 60,
+  "steps": [
+    {
+      "until": "Global(\"TU2268\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Global(\"TU2268\",\"GLOBAL\",1)",
+      "label": "D1RG1D init registered the lever's USE handler"
+    },
+    {
+      "expect": "OpenState(\"DS2181\",FALSE)",
+      "label": "door 2181 starts closed"
+    },
+    {
+      "click": [
+        3981,
+        969
+      ]
+    },
+    {
+      "until": "OpenState(\"DS2181\",TRUE)",
+      "timeout": 6000
+    },
+    {
+      "expect": "Global(\"GF095\",\"GLOBAL\",1)",
+      "label": "the lever handler ran (gflag[95] = 1)"
+    },
+    {
+      "expect": "OpenState(\"DS2181\",TRUE)",
+      "label": "SET_DOOR opened door 2181"
+    },
+    {
+      "click": [
+        3981,
+        969
+      ]
+    },
+    {
+      "until": "OpenState(\"DS2181\",FALSE)",
+      "timeout": 6000
+    },
+    {
+      "expect": "Global(\"GF095\",\"GLOBAL\",0)",
+      "label": "second pull: gflag[95] back to 0"
+    },
+    {
+      "expect": "OpenState(\"DS2181\",FALSE)",
+      "label": "SET_DOOR closed door 2181 again"
+    }
+  ]
+}
