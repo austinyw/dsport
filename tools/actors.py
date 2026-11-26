@@ -61,6 +61,13 @@ def carried_items(builder, oid):
     return out
 
 
+def ds_alignment(a):
+    """DS alignment 1-9 (LG LN LE NG N NE CG CN CE; 3, 6, 9 evil) -> alignmen.ids value (0x11 ... 0x33); 0: none."""
+    if not a or not 1 <= a <= 9:
+        return 0
+    return ((a - 1) // 3 + 1) << 4 | ((a - 1) % 3 + 1)
+
+
 class ActorBuilder:
     def __init__(self, game, records_dir, out_dir, tlk_strings, avatars_rows):
         self.g, self.out = game, out_dir
@@ -81,6 +88,7 @@ class ActorBuilder:
         self.template = open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                                           'demo', 'override', 'rabbit.cre'), 'rb').read()
         self.pal = game.default_pal
+        self.naturals = {}                           # natural-attack ITM resref -> (dice, sides, bonus)
         self.invisible = set()                       # door leaves drawn by their ARE door (no sprite)
 
     def candidates(self, region):
@@ -124,7 +132,14 @@ class ActorBuilder:
         m = self.monsters.get(oid, {})
         name = self.names.get(oid, f'Object {oid}')
         cre_ref = f'D1C{oid:05d}'                      # = translate.core.cre_name
-        stats = None
+        stats, atk = None, None
+        if m:
+            stats = [max(1, min(25, m.get(k) or 10)) for k in ('str', 'int', 'wis', 'dex', 'con', 'cha')]
+            atk = items.natural_attack(m.get('natural_attacks') or [])
+        weapon = None
+        if atk and oid not in self.invisible:
+            weapon = (items.natural_weapon(self.out, self.strref, *atk[:3], self.naturals), items.WEAPON_WORD)
+        halves = (atk[3] if atk else 0) or m.get('attacks_halves') or 2
         cre = F.make_cre(self.template, self.strref(name), anim_id,
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
                          ac=m.get('ac', 10), thac0=m.get('thac0', 20) or 20, stats=stats,
@@ -134,7 +149,9 @@ class ActorBuilder:
                          if oid in self.invisible else (),
                          items=carried_items(self, oid), slot_words=self.backpack,
                          default_script='' if oid in self.invisible else 'DSCOMBAT',
-                         attacks=len([x for x in m.get('natural_attacks') or [] if x]))
+                         attacks=F.apr_code(halves), saves=m.get('saves') or (),
+                         levels=[lv for _c, lv in m.get('classes') or []], alignment=ds_alignment(m.get('alignment')),
+                         weapon=weapon)
         open(os.path.join(self.out, cre_ref + '.CRE'), 'wb').write(cre)
         self.done[oid] = cre_ref
         return cre_ref

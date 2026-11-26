@@ -1,6 +1,6 @@
 {
   "name": "hostile_turn",
-  "about": "SET_ALLEGIANCE (REQUEST 18) -> ChangeEnemyAlly, HUNT -> Attack(Player1). D1RG02: with the sacrifice killed (gflag[252]), object 248's in-sight handler starts S0965F81 ('You have killed our sacrifice!'), which makes 248 hostile (allegiance 2 -> EA ENEMY) and sends it after the party. The generic creature AI (DSCOMBAT, CRE default slot) then makes the hostile 248 attack the party: combat starts and Player1 is hit.",
+  "about": "SET_ALLEGIANCE (REQUEST 18) -> ChangeEnemyAlly, HUNT -> Attack(Player1). D1RG02: with the sacrifice killed (gflag[252]), object 248's in-sight handler starts S0965F81 ('You have killed our sacrifice!'), which makes 248 hostile (allegiance 2 -> EA ENEMY) and sends it after the party. The generic creature AI (DSCOMBAT, CRE default slot) then makes the hostile 248 attack the party: combat starts and Player1 is hit. The guard hits with its DS natural attack, 1d8+8 (CRE weapon DN10808, 2 a round): a hit takes 9-16 HP (the old demo fist did 1d2).",
   "start": {
     "area": "D1RG02",
     "pos": [
@@ -56,6 +56,10 @@
     {
       "expect": "HPPercentLT(Player1,100)",
       "label": "Player1 took damage from 248"
+    },
+    {
+      "expect": "HPLostGT(Player1,8)",
+      "label": "the hit did DS damage (1d8+8 natural attack, at least 9)"
     }
   ]
 }
