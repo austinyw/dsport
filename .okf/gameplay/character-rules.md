@@ -26,6 +26,13 @@ sources:
 - Where the two disagree, the exe wins: muls and thri-kreen may be druids (the manual's race pages omit it, its druid page allows it). The half-giant modifiers are +4/-5/+2/-5/-3/-3 (the manual says +4 STR, +2 CON, -2 INT/WIS/CHA). The exe enforces only one class minimum (and a prime of 17); the manual's full lists are used, BG2 style.
 - The XP rows have DS1 bugs (the ranger level 16-17 and psionicist level 18-19 thresholds dip below the level before). They are fixed to the 3000 step, as DS2 fixed the ranger row. **Level cap 9** (DS1, exe 0x87be6; user decision 2026-11-26: keep it for DS1): `LEVEL_CAP` in rules.py. xplevel.2da has 9 level columns, so LUCommon never levels past 9. xpcap.2da caps the engine's XP (AddExperience) at the level-9 threshold; a multi-class's shared pool is capped at n x the highest member threshold. BASE keeps all 20 levels for DS2 (cap 15). The scenario checks that AddXPObject on a fighter stops at 250,000.
 
+## Progression (saves, THAC0, spells)
+- **Saves** (SAVEWAR/PRS/WIZ/ROG, 20 levels): the exe formula (rules block +0x6c): `base - min(step*(level-1)//100, cap)` per group and category; above level 9 the better of that and the 2e PHB band. This improves more slowly than the PHB (warrior death save 11 from level 7 to 9). Psionicists use SAVEROG. Rows are DEATH, WANDS, POLY, BREATH, SPELL (stat order); LUCommon.SetupSavingThrows reads column index level-1 and keeps the best over the member classes.
+- **Racial saves**: dwarves and muls (exe races 2 and 6) get `CON*2//7` on every save: races.2da SAVE = SAVEDWAR (rows = saves, column index CON-1). The exe applies it only when computing the warrior row; GemRB applies the race table to every class (limit). Races without a table carry `-1`: a `*` reads back as the table default `0` and LUCommon then tries to load `0.2da`.
+- **THAC0**: `20 - rate*(level-1)//12`, rates priest 8, warrior 12, wizard 4, rogue 6 (psionicist: rogue, as in 2e Dark Sun); a row per classes.2da row, best member wins. So a DS1 cleric reaches 19 at level 3 (smooth), not the PHB's step at 4. LUCommon.SetupThaco only lowers IE_TOHIT.
+- **Spell slots**: MXSPLWIZ, MXSPLPRS (= MXSPLDRU) and MXSPLRAN (priest spells from level 8) are the 2e PHB tables, which the DS1 manual matches to level 9. MXSPLWIS is the PHB wisdom bonus, cumulative (the core reads it: GameData::GetBonusSpells).
+- Scenario `rule_tables` checks values from each table and runs LUCommon's SetupSavingThrows/SetupThaco/SetupHP on Player1 (dwarf fighter 5 with CON 17; human fighter/cleric 5/5; fighter 9 to 10 gains a flat 3 HP).
+
 ## Engine mapping
 GemRB has 13 fixed class slots (`isclassnames` in Actor.cpp) and BG2 class IDs 1..21. `levelslotsbg` maps IDs to slots only up to 22.
 - Preserver = `MAGE` (ID 1). Fighter 2, cleric 3, thief 4, druid 11 and ranger 12 keep their BG2 IDs.
@@ -44,4 +51,4 @@ GemRB has 13 fixed class slots (`isclassnames` in Actor.cpp) and BG2 class IDs 1
 - Mul (male only) and thri-kreen (female only) are recorded in races.2da `SEXES`, which no BG2 script reads. The chargen UI enforces it.
 - Rolling: DS1 rolls the best of 4 x (4d4+4) plus the racial modifier. abracerq holds the pre-adjustment range 8..20, so BG2's GUICG4 math gives [8+mod, 20+mod]. The roll itself belongs to the chargen UI.
 - A kitless PC should have IE_KIT 0: 0x4000 (BG2's TRUECLASS) logs "GetIWD2KitIndex: didn't find kit 16384", because no kitlist row carries it.
-- Not yet written: saving throws, THAC0, spell slots (MXSPL*) and racial save bonuses ([Class progression tables](/tasks/ds-class-progression.md)), and proficiencies and thief skills ([task](/tasks/ds-proficiencies-skills.md)).
+- Not yet written: proficiencies and thief skills ([task](/tasks/ds-proficiencies-skills.md)), and DS1's hit-point CON rule ([task](/tasks/ds-hp-con-rule.md); GemRB now uses its shared 2e hpconbon.2da).

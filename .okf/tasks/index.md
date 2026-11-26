@@ -4,7 +4,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Class progression tables (saves, THAC0, spell slots)](ds-class-progression.md) - The per-level tables classes.2da and clskills.2da name but tools/rules.py does not write yet: SAVE*, THAC0, MXSPL*, racial save bonuses. (P2, M)
+* [DS1 hit points and Constitution](ds-hp-con-rule.md) - DS1 has no additive per-level CON hit-point bonus; CON only sets a minimum level-up roll (rules block +0x38). GemRB uses the generic 2e hpconbon.2da from its shared override. (P2, S)
 * [Proficiencies and thief skills](ds-proficiencies-skills.md) - BG1/BG2 skill model for the darksun game type: weapon proficiency slots per class and thief skill points for thief classes only. (P2, M)
 * [Talk handlers without text](no-text-talk-handlers.md) - 21 talk handlers have no text and so no dialog; they need to run as scripts. (P2, M)
 * [Conditions on object fields](object-field-conditions.md) - Translate conditions on DS object fields ('special', N).M (hp, status, allegiance, ...). (P2, M)
@@ -73,6 +73,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Creature equipment](creature-equipment.md) - Equip the weapons and armour DS1 creatures carry (RDFF slot 255) instead of leaving them in the backpack. (P2, M)
 * [Creature inventories from RDFF](creature-inventories.md) - Put the items DS1 creatures carry (RDFF entries 2/4) into their CREs so they can be looted and given. (P2, M)
 * [Using doors](door-use-semantics.md) - DS door use (locked, stuck, secret messages) and doors that host USE/LOOK/USEWITH handlers move to IE doors. (P2, M)
+* [Class progression tables (saves, THAC0, spell slots)](ds-class-progression.md) - The per-level tables classes.2da and clskills.2da name but tools/rules.py does not write yet: SAVE*, THAC0, MXSPL*, racial save bonuses. (P2, M)
 * [Portraits (DS1 and DS2 sets)](ds-portraits.md) - Extract DS1 and DS2 portrait art to GemRB portrait BMPs, both sets selectable, even in the DS1 game. (P2, M)
 * [DS rule tables (races, classes, abilities)](ds-rule-tables.md) - Native 2DAs for DS1 races and classes (incl. multi-class combos), racial ability limits and BG2-style stat rolling. (P2, M)
 * [Esc pauses and opens a menu](esc-pause-menu.md) - Esc should pause the game and open a menu instead of doing nothing (the crash is fixed). (P2, S)
