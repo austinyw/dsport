@@ -1,6 +1,6 @@
 {
   "name": "creature_equipment",
-  "about": "Creature equipment as DSUN.EXE uses it: the AI's re-equip (turn flag 0x40 at every round start) puts the best melee weapon a creature carries in its hand, so the build wears it in weapon slot 0 instead of the natural attack; worn pieces stay worn, and a worn leg piece (no IE slot) goes into the base AC. Arant (22, D1RG04) carries a long sword, bow, chest armour, shield and wears Grey's Scale (legs, AC 2): long sword equipped, the bow and the unworn armour in the pack, AC 10 - 2 = 8. The arena guards (90, D1RG29) wield their long sword. Each weapon a creature carries gives it 1 proficiency star (opcode 233): DSUN.EXE has no proficiencies, so monsters must not take the non-proficiency penalty.",
+  "about": "Creature equipment as DSUN.EXE uses it: the AI's re-equip (turn flag 0x40 at every round start) puts the best melee weapon a creature carries in its hand, so the build wears it in weapon slot 0 instead of the natural attack; worn pieces stay worn, and a worn leg piece (no IE slot) goes into the base AC. Arant (22, D1RG04) carries a long sword, bow, chest armour, shield and wears Grey's Scale (legs, AC 2): long sword equipped, the bow and the unworn armour in the pack, AC 10 - 2 = 8. The arena guards (90, D1RG29) wield their long sword. Proficiency stars (opcode 233) follow the PC rules by DS class and level (monster-proficiency-levels): Arant, a fighter 8, has 4 stars in his long sword and 1 in his bow, and his THAC0 rises by the 4 stars' to-hit bonus (13 -> 15), so he hits as often as in DS1 and keeps the damage bonus.",
   "start": {
     "area": "D1RG04",
     "pos": [3790, 3135],
@@ -15,7 +15,8 @@
     {"expect": "!HasItemEquiped(\"DI01030\",\"DS22\")", "label": "his unworn chest armour stays in the pack"},
     {"expect": "HasItem(\"DI01030\",\"DS22\")", "label": "but he still carries it"},
     {"expect": "CheckStat(\"DS22\",8,ARMORCLASS)", "label": "AC 8: base 10 less Grey's Scale (worn, legs)"},
-    {"expect": "CheckStat(\"DS22\",1,PROFICIENCYLONGSWORD)", "label": "1 star in the long sword he wields (no non-proficiency penalty)"},
+    {"expect": "CheckStat(\"DS22\",4,PROFICIENCYLONGSWORD)", "label": "fighter 8: 4 stars in the long sword he wields (2 at level 1, +1 at 3 and 6)"},
+    {"expect": "CheckStat(\"DS22\",15,THAC0)", "label": "THAC0 13 + 2 (the stars' to-hit bonus): he hits as often as in DS1"},
     {"expect": "CheckStat(\"DS22\",1,PROFICIENCYLONGBOW)", "label": "and in the bow he carries"},
     {"expect": "CheckStat(\"DS22\",0,PROFICIENCYAXE)", "label": "none in a weapon he lacks"}
   ]

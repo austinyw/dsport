@@ -2,7 +2,7 @@
 import json, os, re, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-import doors, gpl, items, sprites
+import doors, gpl, items, rules, sprites
 from ie import formats as F
 from vendor.ds1_parsers import rdff_entries
 
@@ -72,7 +72,7 @@ PLACEMENT_SLOT = {1: 2, 2: 64, 3: 8, 4: 128, 6: 1, 7: 32, 8: 1024, 9: 16, 11: 51
 def carried_items(builder, oid):
     """What a creature's RDFF carries, as DSUN.EXE uses it. Returns (worn, pack, ac_off): worn [(DI<rdff> resref,
     charges, CRE slot word)], pack [(resref, charges)] in DS order, the AC that worn pieces without an IE slot
-    take off, and the proficiency stats of the weapons carried. Worn items (slot < 14) stay worn; the AI's re-equip (turn flag 0x40, set at every round start,
+    take off, and the proficiency stats of the weapons carried ([wielded or None, others...]). Worn items (slot < 14) stay worn; the AI's re-equip (turn flag 0x40, set at every round start,
     612E:0252) puts the best melee weapon it carries in its hand (slot 3), so that one is worn in weapon word 9."""
     entries = []
     for it in builder.monsters.get(oid, {}).get('carried', []):
@@ -83,12 +83,14 @@ def carried_items(builder, oid):
         bt = builder.types[rec['item_index']] if 0 <= rec.get('item_index', -1) < len(builder.types) else None
         n = rec.get('quantity', 1) if rec.get('quantity', 1) > 1 else rec.get('charges', 0)
         entries.append([items.itm_name(rid), n, it.get('slot', 255), bt, rec])
-    # one star in each weapon carried: DSUN.EXE has no proficiencies, so a monster hits with its plain THAC0
-    profs = sorted({items.PROF_STAT[t] for t in (items.item_type(e[3], e[4].get('name') or e[4].get('base_name') or '')
-                                                for e in entries if e[3] is not None and e[3].is_weapon)
-                    if t in items.PROF_STAT})
     melee = [e for e in entries if e[3] is not None and items.is_melee(e[3])]
     best = max(melee, key=lambda e: items.melee_score(e[3], e[4])) if melee else None
+    # proficiency stats of the weapons carried, the wielded one first (None if it has none), then in DS order
+    stat = lambda e: items.PROF_STAT.get(items.item_type(e[3], e[4].get('name') or e[4].get('base_name') or ''))
+    profs = [stat(best) if best else None]
+    for e in entries:
+        if e[3] is not None and e[3].is_weapon and stat(e) and stat(e) not in profs:
+            profs.append(stat(e))
     worn, pack, ac_off, used = [], [], 0, {items.WEAPON_WORD} if best else set()
     for e in entries:
         res, n, slot, bt, rec = e
@@ -106,6 +108,36 @@ def carried_items(builder, oid):
         else:
             pack.append((res, n))
     return worn, pack, ac_off, profs
+
+
+# DS class id (monster records) -> rules.PROF_SLOTS key: defilers count as preservers, templars as clerics
+DS_PROF_CLASS = {**{i: 'cleric' for i in (1, 2, 3, 4)}, **{i: 'druid' for i in (5, 6, 7, 8)}, 9: 'fighter',
+                 10: 'fighter', 11: 'preserver', 12: 'psionicist', **{i: 'ranger' for i in (13, 14, 15, 16)},
+                 17: 'thief', 18: 'preserver', 19: 'cleric'}
+
+
+def monster_stars(classes, profs):
+    """Stars per proficiency stat for a monster with DS classes [(class id, level)] carrying weapons of `profs`
+    ([wielded or None, others...]). The 2e/BG2 rules of the PCs (rules.PROF_SLOTS, as profs.2da and profsmax.2da give them):
+    the initial slots give 1 star per weapon while they last, then the wielded weapon up to 2 stars (profsmax at
+    level 1); each later slot (level // rate) adds a star to it up to the class cap. Best initial slots, later slots
+    and cap over the classes. A weapon left without a slot gets 0 (-4 when used).
+    Classless monsters get 1 star per weapon. DSUN.EXE itself has no proficiencies."""
+    keys = [(DS_PROF_CLASS[c], lv) for c, lv in classes or [] if c in DS_PROF_CLASS]
+    if not keys:
+        return {st: 1 for st in profs if st}
+    slots = max(rules.PROF_SLOTS[k][0] for k, _lv in keys)
+    later = max(lv // rules.PROF_SLOTS[k][1] for k, lv in keys)
+    cap = max(rules.PROF_SLOTS[k][2] for k, _lv in keys)
+    stars = {}
+    for st in profs:
+        if st and slots:
+            stars[st], slots = 1, slots - 1
+    w = profs[0]
+    if w in stars:
+        stars[w] += min(slots, min(2, cap) - 1)
+        stars[w] = min(cap, stars[w] + later)
+    return stars
 
 
 def ds_alignment(a):
@@ -187,6 +219,9 @@ class ActorBuilder:
             atk = items.natural_attack(m.get('natural_attacks') or [])
         worn, pack, ac_off, profs = carried_items(self, oid)
         armed = any(w == items.WEAPON_WORD for _r, _n, w in worn)
+        stars = monster_stars(m.get('classes'), profs)
+        # the wielded weapon's star to-hit bonus raises THAC0 (user decision): it hits as often as in DS1
+        hit_bonus = rules.WSPECIAL[stars.get(profs[0], 0)][0] if armed else 0
         weapon = None
         if atk and not armed and oid not in self.invisible:
             weapon = (items.natural_weapon(self.out, self.strref, *atk[:3], self.naturals), items.WEAPON_WORD)
@@ -194,11 +229,11 @@ class ActorBuilder:
         halves = (m.get('attacks_halves') if armed else (atk[3] if atk else 0)) or m.get('attacks_halves') or 2
         cre = F.make_cre(self.template, self.strref(name), anim_id,
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
-                         ac=m.get('ac', 10) - ac_off, thac0=m.get('thac0', 20) or 20, stats=stats,
+                         ac=m.get('ac', 10) - ac_off, thac0=(m.get('thac0', 20) or 20) + hit_bonus, stats=stats,
                          script_name=f'DS{oid}',
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
-                         if oid in self.invisible else [F.eff_v1(F.FX_PROFICIENCY, 1, st) for st in profs],
+                         if oid in self.invisible else [F.eff_v1(F.FX_PROFICIENCY, n, st) for st, n in stars.items() if n],
                          items=pack, slot_words=self.backpack, worn=worn,
                          default_script='' if oid in self.invisible else 'DSCOMBAT',
                          attacks=F.apr_code(halves), saves=m.get('saves') or (),

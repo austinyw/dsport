@@ -6,6 +6,7 @@ The user's ideas. New ones go into the [inbox](inbox.md); see [Task workflow](/p
 
 ## New
 
+* [Difficulty raises monster to-hit](difficulty-monster-tohit.md) - User note (2026-11-26): on harder difficulty settings monsters should hit more often. Open; not yet designed.
 * [Record manual play in the harness](harness-record-manual-play.md) - When the user plays by hand in a harness session, record dialogs, chosen replies, variable changes and area changes so the test leaves a transcript.
 
 ## Needs the user
