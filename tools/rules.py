@@ -214,6 +214,62 @@ def hp_table(sides, dice_to, bonus):
     return _table(['SIDES', 'ROLLS', 'MODIFIER'], rows, '0')
 
 
+# Saving throws, DS1 exe rules block +0x6c (opends rules-tables.md 1): per group and category (death, wands, poly,
+# breath, spell = the stat order) save = base - min(step*(level-1)//100, cap). Above level 9 the 2e PHB band
+# value where it is better (DS2's levels; DS1 stops at 9).
+SAVE_RULE = {
+    'SAVEPRS': [(10, 45, 2), (14, 45, 6), (13, 45, 5), (16, 45, 8), (15, 45, 7)],
+    'SAVEWAR': [(14, 69, 3), (16, 69, 5), (15, 69, 4), (17, 82, 4), (17, 69, 6)],
+    'SAVEWIZ': [(14, 30, 8), (11, 40, 3), (13, 40, 5), (15, 40, 7), (12, 40, 4)],
+    'SAVEROG': [(13, 25, 8), (14, 50, 4), (12, 25, 7), (16, 25, 11), (15, 50, 5)],
+}
+# PHB bands: (last level of the band, five saves)
+SAVE_PHB = {
+    'SAVEPRS': [(3, (10, 14, 13, 16, 15)), (6, (9, 13, 12, 15, 14)), (9, (7, 11, 10, 13, 12)),
+                (12, (6, 10, 9, 12, 11)), (15, (5, 9, 8, 11, 10)), (18, (4, 8, 7, 10, 9)), (99, (2, 6, 5, 8, 7))],
+    'SAVEWAR': [(2, (14, 16, 15, 17, 17)), (4, (13, 15, 14, 16, 16)), (6, (11, 13, 12, 13, 14)),
+                (8, (10, 12, 11, 12, 13)), (10, (8, 10, 9, 9, 11)), (12, (7, 9, 8, 8, 10)), (14, (5, 7, 6, 5, 8)),
+                (16, (4, 6, 5, 4, 7)), (99, (3, 5, 4, 4, 6))],
+    'SAVEWIZ': [(5, (14, 11, 13, 15, 12)), (10, (13, 9, 11, 13, 10)), (15, (11, 7, 9, 11, 8)),
+                (20, (10, 5, 7, 9, 6)), (99, (8, 3, 5, 7, 4))],
+    'SAVEROG': [(4, (13, 14, 12, 16, 15)), (8, (12, 12, 11, 15, 13)), (12, (11, 10, 10, 14, 11)),
+                (16, (10, 8, 9, 13, 9)), (20, (9, 6, 8, 12, 7)), (99, (8, 4, 7, 11, 5))],
+}
+# THAC0 = 20 - rate*(level-1)//12 (rules block +0x00), best member class wins; psionicists use the rogue rate (2e DS)
+THAC0_RATE = {'SAVEPRS': 8, 'SAVEWAR': 12, 'SAVEWIZ': 4, 'SAVEROG': 6}
+# 2e PHB spell progressions (the DS1 manual's preserver and cleric tables match them to level 9)
+MXSPLWIZ = ['1', '2', '2 1', '3 2', '4 2 1', '4 2 2', '4 3 2 1', '4 3 3 2', '4 3 3 2 1', '4 4 3 2 2',
+            '4 4 4 3 3', '4 4 4 4 4 1', '5 5 5 4 4 2', '5 5 5 4 4 2 1', '5 5 5 5 5 2 1', '5 5 5 5 5 3 2 1',
+            '5 5 5 5 5 3 3 2', '5 5 5 5 5 3 3 2 1', '5 5 5 5 5 3 3 3 1', '5 5 5 5 5 4 3 3 2']
+MXSPLPRS = ['1', '2', '2 1', '3 2', '3 3 1', '3 3 2', '3 3 2 1', '3 3 3 2', '4 4 3 2 1', '4 4 3 3 2',
+            '5 4 4 3 2 1', '6 5 5 3 2 2', '6 6 6 4 2 2', '6 6 6 5 3 2 1', '6 6 6 6 4 2 1', '7 7 7 6 4 3 1',
+            '7 7 7 7 5 3 2', '8 8 8 8 6 4 2', '9 9 8 8 6 4 2', '9 9 9 8 7 5 2']
+# rangers: priest spells from level 8 (DS1 manual = PHB)
+MXSPLRAN = [''] * 7 + ['1', '2', '2 1', '2 2', '2 2 1', '3 2 1', '3 2 2', '3 3 2', '3 3 3', '3 3 3', '3 3 3',
+                       '3 3 3', '3 3 3']
+# wisdom bonus priest spells, cumulative (PHB), WIS 13..25
+MXSPLWIS = ['1', '2', '2 1', '2 2', '2 2 1', '2 2 1 1', '3 2 2 1', '3 3 2 2', '3 3 3 2 1', '3 3 3 3 2',
+            '4 3 3 3 2 1', '4 3 3 3 3 2', '4 3 3 3 3 3 1']
+# dwarves and muls (exe race 2 and 6): save improvement CON*2//7 (DS1 applies it to the warrior row only)
+SAVE_RACES = ('DWARF', 'MUL')
+
+
+def save_value(table, cat, level):
+    base, step, cap = SAVE_RULE[table][cat]
+    v = base - min(step * (level - 1) // 100, cap)
+    if level > LEVEL_CAP:
+        v = min(v, next(s for last, s in SAVE_PHB[table] if level <= last)[cat])
+    return v
+
+
+def spell_table(spec, levels):
+    rows = []
+    for lv, s in enumerate(spec, 1):
+        vals = [int(x) for x in s.split()]
+        rows.append((str(lv), vals + [0] * (levels - len(vals))))
+    return _table([str(i) for i in range(1, levels + 1)], rows, '0')
+
+
 def tables(grid, strref):
     classes, race_sets = build_model(grid)
     by_id = {c['id']: c for c in classes}
@@ -275,6 +331,25 @@ def tables(grid, strref):
     out['HPROG.2DA'] = hp_table(6, 10, 2)
     out['HPPSI.2DA'] = hp_table(6, 9, 2)
 
+    # saves (LUCommon.SetupSavingThrows: row = stat order, column index = level-1), THAC0 (SetupThaco: row = class
+    # row name, column = level), spell slots (Spellbook.SetupSpellLevels: row = level, column = spell level)
+    lv_cols = [str(i) for i in range(1, 21)]
+    for t in SAVE_RULE:
+        out[t + '.2DA'] = _table(lv_cols, [(n, [save_value(t, i, lv) for lv in range(1, 21)]) for i, n in
+                                           enumerate(['DEATH', 'WANDS', 'POLY', 'BREATH', 'SPELL'])], '0')
+    thac0 = lambda c, lv: min(20 - THAC0_RATE[BASE[k]['save']] * (lv - 1) // 12 for k in c['members'])
+    out['THAC0.2DA'] = _table(lv_cols, [(c['row'], [thac0(c, lv) for lv in range(1, 21)]) for c in classes], '20')
+    out['MXSPLWIZ.2DA'] = spell_table(MXSPLWIZ, 9)
+    out['MXSPLPRS.2DA'] = spell_table(MXSPLPRS, 7)
+    out['MXSPLDRU.2DA'] = spell_table(MXSPLPRS, 7)
+    out['MXSPLRAN.2DA'] = spell_table(MXSPLRAN, 3)
+    out['MXSPLWIS.2DA'] = _table([str(i) for i in range(1, 8)],
+                                 [(str(13 + i), [int(x) for x in s.split()] + [0] * (7 - len(s.split())))
+                                  for i, s in enumerate(MXSPLWIS)], '0')
+    out['SAVEDWAR.2DA'] = _table([str(i) for i in range(1, 26)],
+                                 [(n, [con * 2 // 7 for con in range(1, 26)])
+                                  for n in ['DEATH', 'WANDS', 'POLY', 'BREATH', 'SPELL']], '0')
+
     # kitlist.2da: row 0 reserved, row 1 the gladiator (a fighter kit; UNUSABLE doubles as the IE_KIT value)
     g = GLADIATOR
     out['KITLIST.2DA'] = _table(['ROWNAME', 'LOWER', 'MIXED', 'HELP', 'ABILITIES', 'PROFICIENCY', 'UNUSABLE', 'CLASS'], [
@@ -286,7 +361,8 @@ def tables(grid, strref):
     # races.2da: column 3 is ID (engine), 4 USABILITY (itemuse.2da), 8 the favoured class (iwd2 only: 0)
     rrows = []
     for i, (key, row, rid, name, _dsr, use, mods, sexes, dual) in enumerate(races):
-        rrows.append((row, [s(name), s(name.upper()), s(RACE_DESC[name]), rid, f'0x{use:08X}', i + 1, '*', dual, 0,
+        rrows.append((row, [s(name), s(name.upper()), s(RACE_DESC[name]), rid, f'0x{use:08X}', i + 1,
+                            'SAVEDWAR' if row in SAVE_RACES else -1, dual, 0,   # '*' would read as the default 0
                             sexes]))
     out['RACES.2DA'] = _table(['NAME_REF', 'CAP_REF', 'DESC_REF', 'ID', 'USABILITY', 'SKILL_COLUMN', 'SAVE',
                                'CANDUAL', 'FAVCLASS', 'SEXES'], rrows, '0')

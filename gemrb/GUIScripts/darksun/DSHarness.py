@@ -398,7 +398,10 @@ def _Tick():
 			exec(st["py"], {"GemRB": GemRB, "__name__": "dsharness_py"})
 			Emit("py", code=st["py"][:120])
 		except Exception as e:
-			Emit("fail", step=S["step"], msg="py: %s: %s" % (type(e).__name__, e))
+			import traceback
+			where = " / ".join("%s:%d" % (f.filename.split("/")[-1].split("\\")[-1], f.lineno)
+			                   for f in traceback.extract_tb(e.__traceback__)[1:])
+			Emit("fail", step=S["step"], msg="py: %s: %s (at %s)" % (type(e).__name__, e, where))
 		S["wait_until"] = now + st.get("time", 800) / 1000.0
 		return
 	if k == "expect":
