@@ -44,3 +44,9 @@ User decision: [Click interaction model](/decisions/click-interaction-model.md).
 - **Shared dialogs need `Name(..., Myself)`**: doors 2151 and 2152 share their USE dialog G1380362, so both roots `usewith2151`/`usewith2152` sit in it. Without the speaker check, clicking 2151 offered `usewith2152` (the first true root) and its reply ran the other door's handler. GemRB evaluates dialog state triggers on the speaker, so `Myself` is the clicked object.
 - Info points: an entry block (order -3) opens `W<oid>` on `Clicked` while the party has a registered item; the U/K click guards also accept `UW<oid> = -1` (the `[Use/Look]` reply), so the normal click still works with the item.
 - The harness evaluates triggers in the area context; it replaces `Myself` with the last talk/click target (or a `dialog` step's `"speaker"`) so it picks the same root as the engine ([Scenario format](/testing/scenario-format.md)).
+
+## Sight guard (2026-11-26)
+`bafbuild.dispatch_guard`: INLOS/NOTINLOS dispatch blocks also require `CombatCounter(0)` and `!Allegiance(Myself,ENEMY)`. DS runs sight scripts only outside a fight; without the guard a turned-hostile creature's sight handler restarted its dialog mid-combat.
+
+## Multi-instance objects (2026-11-26, task [Name-wide object actions](/tasks/name-wide-object-actions.md))
+DS addresses every placed copy of an object by its id; 80 objects are placed more than once (519 actors). `actors.add_to_area` names the k-th copy `DS<oid>_<k>` (ARE actor flag 8, AF_NAME_OVERRIDE; name at actor offset 0x0), and `translate/instances.py` repeats every action whose first argument is `"DS<oid>"` once per copy (+74,585 BAF/D lines, mostly object 98's hostility in large dialogs). Not handled yet: single-line `DO ~...~` actions, triggers (they test the first copy only), CLONEd copies.

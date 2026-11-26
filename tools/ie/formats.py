@@ -149,7 +149,10 @@ class Area:
             rec = bytearray(ACTOR_LEN)
             rec[0:32] = a['name'].encode('latin1')[:31].ljust(32, b'\0')
             struct.pack_into('<hhhh', rec, 0x20, a['x'], a['y'], a['x'], a['y'])
-            struct.pack_into('<I', rec, 0x28, 1)                 # flags: CRE not attached (bit0 = 1)
+            sn = a.get('script_name')
+            if sn:                                               # AF_NAME_OVERRIDE: the ARE name is the script name
+                rec[0:32] = sn.encode('latin1')[:31].ljust(32, b'\0')
+            struct.pack_into('<I', rec, 0x28, 1 | (8 if sn else 0))   # bit0: CRE not attached
             struct.pack_into('<H', rec, 0x34, a.get('orient', 0))
             struct.pack_into('<I', rec, 0x40, 0x00FFFFFF)        # appearance schedule: all 24 hours
             rec[0x48:0x50] = resref(a.get('dialog', ''))
@@ -294,7 +297,7 @@ def read_tlk(b: bytes):
 # ---------------------------------------------------------------- CRE V1.0 (patched from a template)
 def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x80,
              dialog='', script_override='', level=1, ac=10, thac0=20, stats=None, script_name='',
-             effects=(), items=(), slot_words=()) -> bytes:
+             effects=(), items=(), slot_words=(), default_script='', attacks=1) -> bytes:
     """effects: EFF v1 blocks (eff_v1) applied when the creature loads; the template must have none.
     items: [(ITM resref, charges)] put into the slot-table words `slot_words` (backpack, unequipped); the template
     must have no items and its slot table must be at its end-of-header offset (CREImporter::ReadInventory)."""
@@ -305,11 +308,13 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
     struct.pack_into('<I', b, 0x28, anim_id)
     struct.pack_into('<hh', b, 0x46, ac, ac)                 # natural / effective AC
     b[0x52] = max(1, min(25, thac0))
+    b[0x53] = max(1, min(5, attacks))                       # attacks per round (0: never swings)
     b[0x234] = level                                        # level 1st class
     if stats:                                               # STR, INT, WIS, DEX, CON, CHA (STR% at 0x239 untouched)
         for off, v in zip((0x238, 0x23A, 0x23B, 0x23C, 0x23D, 0x23E), stats):
             b[off] = v
     b[0x248:0x250] = resref(script_override)
+    b[0x268:0x270] = resref(default_script)                 # DEFAULT script slot (generic AI)
     b[0x270] = ea
     b[0x2CC:0x2D4] = resref(dialog)
     b[0x280:0x2A0] = script_name.encode('ascii')[:31].ljust(32, b'\x00')   # death variable = script name
