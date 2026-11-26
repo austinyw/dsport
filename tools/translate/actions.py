@@ -318,6 +318,14 @@ def map_action(ins, env, chunk, ctx):
                 return [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",{who},[0.0])'] + \
                     _who_actions(who, 'DestroySelf()'), None
             return [], 'TRANSFORM of a computed object'
+        if code == 2:                       # SET_DOOR(door, a): a = 0 opens, 1 closes (forced: locks don't matter)
+            oid = _object_id(ins.args[1])
+            door = ctx.door(oid) if oid is not None else None
+            a = C.static(ins.args[2], env, chunk)
+            if door and a in (0, 1):
+                return door_actions(door, a == 0), None
+            if oid is not None and door is None:
+                return [], f'SET_DOOR on object {oid}, which is no ARE door (an actor or not placed)'
         if code == 5:                       # TOGGLE_STATE on a toggle door (arena pen gate 2059)
             oid = _object_id(ins.args[1])
             door = ctx.door(oid) if oid is not None else None

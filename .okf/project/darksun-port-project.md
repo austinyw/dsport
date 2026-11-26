@@ -46,7 +46,7 @@ Dark Sun 1 and 2 ran on a custom SSI engine that is not compatible with GemRB, s
 
 ## Status (session 6, 2026-11-24)
 
-Phases: 0 (tools) and 1 (playable areas, [Region conversion results](/conversion/region-conversion-results.md)) done; 3 (GPL → DLG/BCS) in progress; Phase 2 leftovers (doors, items, monsters, sound, party) open; 4 (rules/UI), 5 (DS2), 6 (art) later. Done recently: object triggers, script-started dialogs, party position checks (object rectangles), BG2-style clicks for objects and creatures, allegiance/hunt/goxy mapping. Next: items ([Convert DS items to ITM](/tasks/item-itm-conversion.md)); everything open is on the [task board](/tasks/index.md).
+Phases: 0 (tools) and 1 (playable areas, [Region conversion results](/conversion/region-conversion-results.md)) done; 3 (GPL → DLG/BCS) in progress; Phase 2 leftovers (items, monsters, sound, party) open; 4 (rules/UI), 5 (DS2), 6 (art) later. Done recently: IE doors (2026-11-26), object triggers, script-started dialogs, party position checks (object rectangles), BG2-style clicks for objects and creatures, allegiance/hunt/goxy mapping. Next: items ([Convert DS items to ITM](/tasks/item-itm-conversion.md)); everything open is on the [task board](/tasks/index.md).
 
 ## Working mode
 

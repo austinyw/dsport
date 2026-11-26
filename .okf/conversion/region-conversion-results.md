@@ -26,7 +26,7 @@ How it works: [Area conversion](/conversion/area-conversion.md), [Actor conversi
 ## Known gaps (each is a task)
 | Gap | Task |
 |---|---|
-| Doors are baked in, so the arena gates block the exits | [Doors as IE doors](/tasks/doors-as-ie-doors.md) |
+| Doors: done 2026-11-26 (WED/ARE doors, SET_DOOR, arena gate); actor-hosted doors remain | [Doors as IE doors](/tasks/doors-as-ie-doors.md), [Using doors](/tasks/door-use-semantics.md) |
 | No wall occlusion polygons | [Wall occlusion](/tasks/wall-occlusion.md) |
 | 12 regions have exits behind deeper logic | [Exits behind logic](/tasks/exits-behind-logic.md) |
 | The party is the demo protagonist | [DS1 party and chargen](/tasks/ds1-party-chargen.md) |
