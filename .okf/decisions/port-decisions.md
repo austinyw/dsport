@@ -35,7 +35,7 @@ Decisions made by the user. Change them only when the user does.
 | Items | Keep Dark Sun item stats; convert items and icons; USEWITH handlers become item-gated dialogue replies ([Item conversion](/conversion/item-conversion.md)) | 2026-11-24 |
 | Rules direction | Where GemRB/BG and DS interpret 2e differently, lean to BG1/BG2 rules; DS setting content (items, races, classes) is ported as it is; the result should be deadlier than BG for careless players ([idea](/ideas/bg2-like-rules.md), [idea](/ideas/setting-content-as-is.md)) | 2026-11-23 |
 | Movement | Jog by default ([Movement run mode](/gameplay/movement-run-mode.md)) | 2026-11-24 |
-| Party start | Pre-generated parties first: about five varied DS1 pregens, the player starts with them; full chargen later ([DS1 party creation](/tasks/ds1-party-chargen.md)) | 2026-11-26 |
+| Party start | Pre-generated parties first: five parties of four, mixing races, stats, single/multi/dual-class builds and equipment; the player picks one; full chargen later ([DS1 party creation](/tasks/ds1-party-chargen.md)) | 2026-11-26 |
 | Chargen rules | DS1's race/class options (incl. multi-class), built the BG2 way (BG2-style rolling, limits and screens) ([DS rule tables](/tasks/ds-rule-tables.md)) | 2026-11-26 |
 | Chargen psionics | Psionic choices are part of chargen and must be choosable now; their effects may be stubbed until Phase 4 | 2026-11-26 |
 | Skills | BG1/BG2 model: thief skills plus weapon proficiencies. Fighter classes get the most proficiency slots; only thief classes get thief skill points; everyone else gets a few slots for one weapon, capped ([Proficiencies and thief skills](/tasks/ds-proficiencies-skills.md)) | 2026-11-26 |
