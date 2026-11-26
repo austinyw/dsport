@@ -11,7 +11,8 @@
 #   {"click": [x, y] | "DS318"}      left click on that area point (view centred there; camera
 #                                    stops following the party), e.g. an info point; or on a
 #                                    creature (its feet: GemRB hit-tests the selection circle)
-#   {"do": "IE action", "who": 1}    run an action as party member `who` (default 1)
+#   {"do": "IE action", "who": 1}    run an action as party member `who` (default 1; 0 = the area)
+#   {"key": "esc"}                   the driver posts a key press to the game window
 #   {"talk": "DS318", "dlg": "G..."} the actor starts its dialog with Player1
 #   {"say": "text" | 3}              choose a reply by text substring or transition index
 #   {"continue": true}               press continue/end on a page without replies
@@ -376,6 +377,10 @@ def _Tick():
 		S["wait_until"] = now + st.get("time", 2000) / 1000.0
 		if st.get("recenter", True):
 			S["recenter"] = S["wait_until"]       # follow the party again once the click is done
+		return
+	if k == "key":  # a key press posted to the window by the driver (e.g. "esc")
+		Emit("key", key=st["key"], delay=st.get("delay", 300))
+		S["wait_until"] = now + st.get("time", 1000) / 1000.0
 		return
 	if k == "do":
 		GemRB.ExecuteString(st["do"], st.get("who", 1))
