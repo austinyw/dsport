@@ -21,12 +21,14 @@ def pal_bgra(pal):
 
 
 # ---------------------------------------------------------------- TIS V1 (paletted)
-def write_tis(img: np.ndarray, pal) -> bytes:
-    """img HxW, both multiples of 64. Tiles row-major; every tile shares `pal`."""
+def write_tis(img: np.ndarray, pal, extra=()) -> bytes:
+    """img HxW, both multiples of 64. Tiles row-major; every tile shares `pal`.
+    extra: further 64x64 tiles appended after the grid (door secondary tiles)."""
     h, w = img.shape
     assert h % 64 == 0 and w % 64 == 0
     p = pal_bgra(pal)
     tiles = [p + img[y:y+64, x:x+64].tobytes() for y in range(0, h, 64) for x in range(0, w, 64)]
+    tiles += [p + np.ascontiguousarray(t, np.uint8).tobytes() for t in extra]
     hdr = b'TIS V1  ' + struct.pack('<IIII', len(tiles), 0x1400, 0x18, 0x40)
     return hdr + b''.join(tiles)
 
@@ -49,18 +51,25 @@ def write_mos(img: np.ndarray, pal) -> bytes:
 
 
 # ---------------------------------------------------------------- WED V1.3
-def write_wed(tis_ref: str, w_tiles: int, h_tiles: int, polygons=()) -> bytes:
-    """One overlay, no doors. polygons: list of (points[(x,y)...], flags) wall polygons (optional).
-    Every polygon is placed in every wall group it overlaps (groups are 640x480 px cells)."""
+def write_wed(tis_ref: str, w_tiles: int, h_tiles: int, polygons=(), secondary=None, doors=()) -> bytes:
+    """One overlay. polygons: list of (points[(x,y)...], flags) wall polygons (optional).
+    Every polygon is placed in every wall group it overlaps (groups are 640x480 px cells).
+    secondary: {tilemap index: TIS tile} shown while a door over it is closed.
+    doors: list of (name, tilemap indexes); primary tiles are open, so each door is written 'closed'
+    (GemRB: closedIndex = 1, the secondary tile). No door polygons (they only occlude actors)."""
     n = w_tiles * h_tiles
-    hdr_len, ovl_len, sec_len = 0x20, 0x18, 0x14
+    secondary = secondary or {}
+    hdr_len, ovl_len, sec_len, door_len, poly_len = 0x20, 0x18, 0x14, 0x1A, 0x12
     ovl_off = hdr_len
     sec_off = ovl_off + ovl_len * 5          # original WEDs reserve 5 overlays
     tilemap_off = sec_off + sec_len
-    tilemap = b''.join(struct.pack('<HHHBB2x', i, 1, 0xFFFF, 0, 0) for i in range(n))
+    tilemap = b''.join(struct.pack('<HHHBB2x', i, 1, secondary.get(i, 0xFFFF), 0, 0) for i in range(n))
     til_off = tilemap_off + len(tilemap)
     til = struct.pack(f'<{n}H', *range(n))
     doors_off = til_off + len(til)
+    door_tiles_off = doors_off + door_len * len(doors)
+    door_tiles = [c for _name, cells in doors for c in cells]
+    door_tiles_b = struct.pack(f'<{len(door_tiles)}H', *door_tiles)
     # wall groups: ceil(w/10) x ceil(2h/15)  (WEDImporter::GetWallGroups)
     gw = -(-w_tiles // 10); gh = -(-(h_tiles * 2) // 15)
     groups = [[] for _ in range(gw * gh)]
@@ -73,7 +82,7 @@ def write_wed(tis_ref: str, w_tiles: int, h_tiles: int, polygons=()) -> bytes:
     plt, wg = [], b''
     for g in groups:
         wg += struct.pack('<HH', len(plt), len(g)); plt += g
-    wg_off = doors_off
+    wg_off = door_tiles_off + len(door_tiles_b)
     poly_off = wg_off + len(wg)
     verts, ph = [], b''
     for pts, fl in polys:
@@ -84,11 +93,18 @@ def write_wed(tis_ref: str, w_tiles: int, h_tiles: int, polygons=()) -> bytes:
     pltb = struct.pack(f'<{len(plt)}H', *plt)
     vert_off = plt_off + len(pltb)
     vb = b''.join(struct.pack('<hh', x, y) for x, y in verts)
-    hdr = b'WED V1.3' + struct.pack('<IIIIII', 5, 0, ovl_off, sec_off, doors_off, doors_off)
+    # door polygons: none; offset just past the wall polygons (WEDImporter::GetDoorPolygonCount)
+    dpoly = poly_off + poly_len * len(polys)
+    db, start = b'', 0
+    for name, cells in doors:
+        db += struct.pack('<8sHHHHHII', resref(name), 1, start, len(cells), 0, 0, dpoly, dpoly)
+        start += len(cells)
+    hdr = b'WED V1.3' + struct.pack('<IIIIII', 5, len(doors), ovl_off, sec_off, doors_off, door_tiles_off)
     ovl = struct.pack('<HH8sHHII', w_tiles, h_tiles, resref(tis_ref), 0, 0, tilemap_off, til_off)
     ovl += b'\0' * (ovl_len * 4)
     sec = struct.pack('<IIIII', len(polys), poly_off, vert_off, wg_off, plt_off)
-    out = hdr + ovl + sec + tilemap + til + wg + ph + pltb + vb
+    out = hdr + ovl + sec + tilemap + til + db + door_tiles_b + wg + ph + pltb + vb
+    assert len(db) == door_len * len(doors) and len(ph) == poly_len * len(polys)
     assert len(hdr) == hdr_len
     return out
 
