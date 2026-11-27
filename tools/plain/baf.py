@@ -41,11 +41,11 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DSPORT = os.path.dirname(os.path.dirname(HERE))
-DEFAULT_IDS = [os.path.join(DSPORT, 'gemrb', 'override'), os.path.join(DSPORT, 'build', 'ds1', 'override'),
-               os.path.join(os.path.dirname(DSPORT), 'demo', 'override')]
+sys.path.insert(0, os.path.dirname(HERE))
+import paths
+DEFAULT_IDS = [os.path.join(paths.SRC, 'override'), paths.OVR, os.path.join(paths.DEMO, 'override')]
 FLAGS_JSON = os.path.join(os.path.dirname(HERE), 'ie', 'gsflags.json')
-GS_CPP = os.path.join(DSPORT, 'ref', 'gemrb-src', 'gemrb', 'core', 'GameScript', 'GameScript.cpp')
+GS_CPP = os.path.join(paths.REF, 'gemrb-src', 'gemrb', 'core', 'GameScript', 'GameScript.cpp')
 
 OBJ_FIELDS = 7
 OBJ_IDS = ['ea', 'general', 'race', 'class', 'specific', 'gender', 'alignmen']

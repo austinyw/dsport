@@ -6,7 +6,9 @@ Usage: gen_ids.py <out_dir>   (writes into dsport/gemrb/override normally)
 """
 import glob, os, re, sys
 
-REF = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'ref', 'iesdp')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import paths
+REF = os.path.join(paths.REF, 'iesdp')
 
 
 def parse_yml(path):

@@ -1,10 +1,11 @@
 """Assemble the playable 'darksun' GemRB game for DS1.
 
 Outputs (never redistribute build/: it contains converted SSI data):
-  dsport/build/ds1/            game dir: chitin.key + override/ (demo UI placeholders + converted areas)
-  <gemrb>/GUIScripts/darksun/  deployed from dsport/gemrb/GUIScripts/darksun (+ demo scripts as base)
-  dsport/darksun-ds1.cfg       launch with:  gemrb.exe -c dsport/darksun-ds1.cfg
-  dsport/darksun-ds1-test.cfg  same + DSAutoTest=1 (scripted smoke test, see run_capture.ps1)
+  (OUT = dsport/build by default, $DS_OUT to move it; see tools/paths.py)
+  OUT/ds1/                     game dir: chitin.key + override/ (demo UI placeholders + converted areas)
+  OUT/gui/GUIScripts/          GemRB's common modules + darksun/ (demo scripts as base, dsport/gemrb/GUIScripts on top)
+  OUT/darksun-ds1.cfg          launch with:  gemrb.exe -c dsport/build/darksun-ds1.cfg
+  OUT/darksun-ds1-test.cfg     same + DSAutoTest=1 (scripted smoke test, see run_capture.ps1)
 
 UI/placeholder assets come from GemRB's demo (CC-BY-SA-4 / OFL, see demo/copyright).
 Requires extract/ds1/records/*.json (tools/dump_records.py) for names and monster stats.
@@ -21,13 +22,8 @@ from plain import dsrc, baf
 from ie import formats as F
 import rgn2area
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-DSPORT = os.path.dirname(HERE)
-GEMRB = os.path.dirname(DSPORT)
-DEMO = os.path.join(GEMRB, 'demo')
-SRC = os.path.join(DSPORT, 'gemrb')                    # our hand-written port content
-GAME = os.path.join(DSPORT, 'build', 'ds1')
-OVR = os.path.join(GAME, 'override')
+from paths import CHECKOUT as DSPORT, GEMRB, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
+import paths
 
 DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
 START_REGION = 0x2A                                     # DS1 opens in the arena
@@ -54,16 +50,16 @@ def main(regions=None):
             shutil.copytree(os.path.join(DEMO, d), os.path.join(GAME, d), dirs_exist_ok=True)
     shutil.copy2(os.path.join(DEMO, 'gem-demo.ini'), os.path.join(GAME, 'darksun.ini'))
     # portraits: DS1 and DS2 sets, both offered even in the DS1 game (art-sets decision)
-    portraits.main(OVR, os.path.join(GEMRB, 'Dark Sun'), os.path.join(GEMRB, 'Dark Sun 2'))
+    portraits.main(OVR, DS1_DATA, DS2_DATA)
     # 2. areas, actors, exits, dialogs
-    g = Game(os.path.join(GEMRB, 'Dark Sun'))
+    g = Game(DS1_DATA)
     tlk = F.read_tlk(open(os.path.join(DEMO, 'dialog.tlk'), 'rb').read())
     avatars = open(os.path.join(DEMO, 'override', 'avatars.2da')).read().rstrip('\n').split('\n')
-    ab = actors.ActorBuilder(g, os.path.join(DSPORT, 'extract', 'ds1', 'records'), OVR, tlk, avatars)
+    ab = actors.ActorBuilder(g, RECORDS, OVR, tlk, avatars)
     if regions is None:                                    # all real regions, start region first
         regions = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION, 0xFF)]
     conv, areas = [], {}
-    recs = json.load(open(os.path.join(DSPORT, 'extract', 'ds1', 'records', 'item_records.json')))
+    recs = json.load(open(os.path.join(RECORDS, 'item_records.json')))
     itm_ids = items.converted_ids(g.gpldata, recs)
     charges = {r['rdff']: r['charges'] for r in recs}
     for r in regions:
@@ -117,7 +113,7 @@ def main(regions=None):
     # dialogs: GPL talk handlers -> DLG (Phase 3 translator)
     sys.setrecursionlimit(20000)
     # Stage A: GPL -> plaintext sources (work/ds1/src/dlg/*.d, text/strings.tra, todo/)
-    src = os.path.join(DSPORT, 'work', 'ds1', 'src')
+    src = os.path.join(WORK, 'ds1', 'src')
     if os.path.isdir(os.path.join(src, 'dlg')):
         shutil.rmtree(os.path.join(src, 'dlg'))
     ctx = driver.Ctx(g.gpldata, areas, S)
@@ -151,7 +147,7 @@ def main(regions=None):
     tra = dsrc.TraTable.read(os.path.join(src, 'text', 'strings.tra'))
     scripts = set(baf.compile_dir(os.path.join(src, 'baf'), OVR, strref=lambda i: strref(tra.text[i])))
     # hand-written scripts (generic creature AI: DSCOMBAT)
-    baf.compile_dir(os.path.join(DSPORT, 'gemrb', 'baf'), OVR)
+    baf.compile_dir(os.path.join(SRC, 'baf'), OVR)
     for r, a in areas.items():
         if a.name.upper() in scripts:
             a.script = a.name
@@ -187,7 +183,7 @@ def main(regions=None):
     itms, nicons = items.convert(g, recs, OVR, strref)
     print(f'  {len(itms)} items ({len(recs) - len(itms)} scenery records skipped), {nicons} icons')
     # DS1 races, classes and ability rules as BG2-style chargen tables (strrefs, so before dialog.tlk)
-    print(f"  {len(rules.write(OVR, strref, os.path.join(GEMRB, 'Dark Sun', 'DSUN.EXE')))} rule tables")
+    print(f"  {len(rules.write(OVR, strref, os.path.join(DS1_DATA, 'DSUN.EXE')))} rule tables")
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string
     # text as an entry header ("Invalid seek position" errors). Pad with empty entries past it.
     tlk += [''] * max(0, 9400 - len(tlk))
@@ -217,27 +213,41 @@ def main(regions=None):
         p = os.path.join(OVR, f)
         text = open(p).read().replace('@START@', start)
         open(p, 'w').write(text)
-    # 5. GUIScripts: demo scripts as base, ours on top
-    gs = os.path.join(GEMRB, 'GUIScripts', 'darksun')
-    shutil.copytree(os.path.join(GEMRB, 'GUIScripts', 'demo'), gs, dirs_exist_ok=True)
-    shutil.copytree(os.path.join(SRC, 'GUIScripts', 'darksun'), gs, dirs_exist_ok=True)
+    # 5. GUIScripts, per build (GUIScriptsPath): GemRB's common modules, then darksun = demo scripts + ours.
+    # Nothing is written into the GemRB folder, so two checkouts can build side by side.
+    deploy_guiscripts()
     # 6. launch configs
-    cfg = os.path.join(DSPORT, 'darksun-ds1.cfg')
-    open(cfg, 'w').write(
-        'GameType=darksun\n'
-        f'GamePath={GAME}\n'
-        f'GemRBPath={GEMRB}\n'
-        f'PluginsPath={os.path.join(GEMRB, "plugins")}\n'
-        f'CachePath={os.path.join(DSPORT, "build", "cache")}\n'
-        f'SavePath={os.path.join(DSPORT, "build", "saves")}\n'
-        'Width=1024\nHeight=768\nBpp=32\nFullscreen=0\nSkipIntroVideos=1\n'
-        + ('DebugMode=4\n' if TRACE else '')
-    )
-    test = open(cfg).read() + 'DSAutoTest=1\n'
-    open(os.path.join(DSPORT, 'darksun-ds1-test.cfg'), 'w').write(test)
-    os.makedirs(os.path.join(DSPORT, 'build', 'cache'), exist_ok=True)
-    os.makedirs(os.path.join(DSPORT, 'build', 'saves'), exist_ok=True)
-    print('built', GAME, '| start area', start, '| cfg', cfg)
+    write_cfgs()
+    print('built', GAME, '| start area', start, '| cfg', paths.CFG)
+
+
+def deploy_guiscripts():
+    gs = os.path.join(paths.GUI, 'GUIScripts')
+    if os.path.isdir(gs):
+        shutil.rmtree(gs)
+    os.makedirs(gs)
+    base = os.path.join(GEMRB, 'GUIScripts')
+    for f in os.listdir(base):
+        if os.path.isfile(os.path.join(base, f)):
+            shutil.copy2(os.path.join(base, f), os.path.join(gs, f))
+    shutil.copytree(os.path.join(base, 'demo'), os.path.join(gs, 'darksun'))
+    shutil.copytree(os.path.join(SRC, 'GUIScripts', 'darksun'), os.path.join(gs, 'darksun'), dirs_exist_ok=True)
+
+
+def write_cfgs():
+    text = ('GameType=darksun\n'
+            f'GamePath={GAME}\n'
+            f'GemRBPath={GEMRB}\n'
+            f'GUIScriptsPath={paths.GUI}\n'
+            f'PluginsPath={os.path.join(GEMRB, "plugins")}\n'
+            f'CachePath={paths.CACHE}\n'
+            f'SavePath={paths.SAVES}\n'
+            'Width=1024\nHeight=768\nBpp=32\nFullscreen=0\nSkipIntroVideos=1\n'
+            + ('DebugMode=4\n' if TRACE else ''))
+    open(paths.CFG, 'w').write(text)
+    open(paths.TEST_CFG, 'w').write(text + 'DSAutoTest=1\n')
+    os.makedirs(paths.CACHE, exist_ok=True)
+    os.makedirs(paths.SAVES, exist_ok=True)
 
 
 if __name__ == '__main__':

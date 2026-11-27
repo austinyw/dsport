@@ -31,12 +31,11 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from plain import dsrc
 
-DSPORT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GEMRB = os.path.dirname(DSPORT)
-SRC = os.path.join(DSPORT, 'work', 'ds1', 'src')
-GAME = os.path.join(DSPORT, 'build', 'ds1')
-CUR = os.path.join(DSPORT, 'build', 'harness', 'current')
-BASE_CFG = os.path.join(DSPORT, 'darksun-ds1-test.cfg')
+import paths
+from paths import CHECKOUT as DSPORT, GEMRB, GAME
+SRC = os.path.join(paths.WORK, 'ds1', 'src')
+CUR = os.path.join(paths.HARNESS, 'current')
+BASE_CFG = paths.TEST_CFG
 
 # log lines that are known, understood noise at this stage of the port
 ANSI = re.compile(r'\x1b\[[0-9;]*m')
@@ -324,8 +323,8 @@ def write_png(path, w, h, bgra):
 # ---------------------------------------------------------------- run
 
 def sync_guiscripts():
-    src = os.path.join(DSPORT, 'gemrb', 'GUIScripts', 'darksun')
-    dst = os.path.join(GEMRB, 'GUIScripts', 'darksun')
+    src = os.path.join(paths.SRC, 'GUIScripts', 'darksun')
+    dst = os.path.join(paths.GUI, 'GUIScripts', 'darksun')   # this build's copy (GUIScriptsPath in the cfg)
     for f in os.listdir(src):
         a, b = os.path.join(src, f), os.path.join(dst, f)
         if os.path.isfile(a) and (not os.path.exists(b) or open(a, 'rb').read() != open(b, 'rb').read()):
@@ -333,9 +332,9 @@ def sync_guiscripts():
 
 
 def archive_old_log():
-    p = os.path.join(GAME, 'GemRB.log')
+    p = paths.LOG
     if os.path.exists(p):
-        d = os.path.join(DSPORT, 'build', 'playlogs'); os.makedirs(d, exist_ok=True)
+        d = paths.PLAYLOGS; os.makedirs(d, exist_ok=True)
         dst = os.path.join(d, time.strftime('%Y%m%d-%H%M%S', time.localtime(os.path.getmtime(p))) + '.log')
         if not os.path.exists(dst):
             shutil.copy2(p, dst)
@@ -509,7 +508,7 @@ def main(argv):
     sc = prepare(sc)
     events, rc, secs = run(sc, '--keep-open' in argv, background='--foreground' not in argv)
     text, ok = report(sc, events, rc, secs, '--raw' in argv, '--log-all' in argv)
-    dst = os.path.join(DSPORT, 'build', 'harness', 'runs', time.strftime('%Y%m%d-%H%M%S') + '-' + sc['name'])
+    dst = os.path.join(paths.HARNESS, 'runs', time.strftime('%Y%m%d-%H%M%S') + '-' + sc['name'])
     shutil.copytree(CUR, dst)
     open(os.path.join(dst, 'report.txt'), 'w', encoding='utf-8').write(text + '\n')
     print(text)

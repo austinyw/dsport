@@ -4,6 +4,7 @@ Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 import collections, json, os, re, sys, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gpl, gplir, items
+import paths
 from translate import core as C
 from translate.dlgbuild import DialogBuilder, TooBig, END, WIDEN
 from plain import dsrc
@@ -16,8 +17,7 @@ class Ctx:
         self.consts = C.scan_constants(gpldata, self.ft)
         self.returning = C.scan_returning(gpldata, self.ft)   # objects that come back from region 255
         self.talkers = C.scan_talkers(gpldata, self.ft)       # objects with a talk handler somewhere
-        recs = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                            'extract', 'ds1', 'records', 'item_records.json')
+        recs = os.path.join(paths.RECORDS, 'item_records.json')
         recs = json.load(open(recs)) if os.path.exists(recs) else []
         C.ITEMS = items.converted_ids(gpldata, recs)
         C.ITEM_NAMES = {r['rdff']: r['name'] or r['base_name'] for r in recs}
