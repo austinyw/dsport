@@ -256,14 +256,16 @@ def drain(ctx, src_dir, stats, reasons):
         if gname is not None:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
         try:
-            # too big: retry with less path sensitivity, then without forking on text-free IFs
-            tries = ((WIDEN, False), (1, False), (0, False), (0, True))
-            for widen, collapse in tries:
+            # too big: retry with less path sensitivity, then without forking on text-free IFs, then
+            # without forking on SEARCH / RAND assignments (several independent flags fork 2^n variants)
+            tries = ((WIDEN, False, True), (1, False, True), (0, False, True), (0, True, True), (0, True, False))
+            for widen, collapse, forks in tries:
                 b = DialogBuilder(ctx, name, widen, collapse)
+                b.fork_sets = forks
                 try:
-                    ok = b.build(ch, off, stack); break
+                    ok = b.build(ch, off, stack, fresh=len(item) == 2); break
                 except TooBig:
-                    if collapse:
+                    if not forks:
                         raise
         except TooBig:
             stats['too_big'] += 1
