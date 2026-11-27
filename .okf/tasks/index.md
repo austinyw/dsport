@@ -4,9 +4,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
+* [Teleports to destinations set before a dialog](computed-teleport-destinations.md) - TELEPORT(32766, gnum[120], gnum[121], gnum[122]) in script dialogs: the destination is set as constants just before the dialog starts. The castle (D1RG1C/1D) is entered this way. (P2, M)
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
-* [Stage A/B split and install.py](installer-stage-split.md) - Plaintext-pipeline step 3: build_game.py becomes Stage B; install.py wraps extract + compile + deploy. (P2, M)
-* [READORDERS conditions](readorders-conditions.md) - Translate READORDERS(obj) tests (an object's current DS orders), now that the object registers resolve. (P2, M)
+* [Movement orders: FOLLOW, GO, FLEE](movement-orders.md) - Translate the DS order opcodes FOLLOW/GO/FLEE (and record every order in its order variable, so READORDERS tests see it). (P2, M)
 * [Store window (BG2-style shop UI)](store-window.md) - A store window for the STO stores merchants open: GUISTORE.chu (or a darksun window) and its GUIScript, BG2 layout. (P2, M)
 * [TOGGLE_STATE on non-door objects (REQUEST 5)](toggle-state-objects.md) - Translate REQUEST 5 on objects that are no toggle door (levers, fountains, ...): switch their second SCMD state and picture. (P2, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P2, S)
@@ -36,6 +36,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Portrait gender tags](portrait-gender-tags.md) - Fill the GENDER column of pictures.2da for the 290 DS1/DS2 portraits so chargen can offer male and female sets. (P3, S)
 * [Arithmetic assignments with RAND](rand-arithmetic.md) - WORD+=/LONG+= with a RAND amount (arena announcer GPL 2, 39 TODOs): split like SET v = RAND. (P3, S)
 * [Review conditions assumed true](review-assumed-true-paths.md) - Over 32 paths, area-script conditions are assumed true (43 cases); check each. (P3, S)
+* [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Area init after loading a save](save-load-area-init.md) - Loading a save inside an area does not re-run the init (DS_AREA is saved); check what DS did. (P3, S)
 * [Fresh GPL locals in script handlers](script-fresh-locals.md) - Talk dialogs now start GPL locals at 0 (dlgbuild fresh_locals); check whether bafbuild handlers need the same. (P3, M)
 * [Sight and attack triggers on area objects](sight-attack-area-objects.md) - INLOS/NOTINLOS/ATTACK handlers registered on objects that are not actors have no GemRB event yet. (P3, M)
@@ -48,7 +49,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 * [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
 * [Harness: custom parties](harness-custom-party.md) - Scenarios should create specific parties (classes, items) for tests. (P3, M) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
-* [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M) - waits for [Stage A/B split and install.py](installer-stage-split.md)
 * [Skill checks](skill-checks.md) - Use IE skill checks where DS scripts and objects allow them, so skill points matter in the port. (P3, L) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
 
 ## Needs the user
@@ -90,6 +90,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Exits behind deeper logic](exits-behind-logic.md) - 12 regions have exits whose handlers do more than TELEPORT; find and connect them. (P2, M)
 * [FIGHT: start combat at a cell](fight-combat-start.md) - Translate FIGHT (combat at the precomputed tile) instead of mapping it to Enemy() on the speaker. (P2, M)
 * [Harness: check the open dialog's resref in talk/dialog steps](harness-dialog-resref.md) - A "dialog" step accepts whatever dialog is open and labels it with the expected name, so a wrong dialog can pass unnoticed. (P2, S)
+* [Stage A/B split and install.py](installer-stage-split.md) - Plaintext-pipeline step 3: build_game.py becomes Stage B; install.py wraps extract + compile + deploy. (P2, M)
 * [Monster proficiency by class and level](monster-proficiency-levels.md) - Classed monsters get weapon stars from their DS class and level (profs.2da rules, fighters specialise); THAC0 is raised by the stars to-hit bonus so the chance to hit stays DS1s; the damage bonus is kept. (P2, M)
 * [Monsters as full CREs](monsters-full-cre.md) - CREs are patched from the demo rabbit; carry DS stats, attacks, saves, level and allegiance properly. (P2, L)
 * [Name-wide object actions](name-wide-object-actions.md) - Apply actions on a DS object to every placed copy of it, since DS addresses all copies by one id. (P2, M)
@@ -102,6 +103,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Area art as png sources](plaintext-area-art.md) - Plaintext-pipeline step 2b: Stage A writes each area's tiles, door tiles, minimap and search map as png + the WED spec in the area yaml; Stage B compiles TIS/WED/MOS/SR/HT/LM. (P2, M)
 * [Areas, actors and exits as plaintext sources](plaintext-areas.md) - Plaintext-pipeline step 2a: Stage A writes each area's ARE fields (entrances, actors, exits, trigger regions, doors, containers) as work/<game>/src/areas/<AREA>.yaml; Stage B compiles the ARE. (P2, M)
 * [Assignments from RAND, SEARCH, NAMETONUM](rand-assignments.md) - Express "assignment not expressible" cases: variables set from RAND, SEARCH or NAMETONUM. (P2, M)
+* [READORDERS conditions](readorders-conditions.md) - Translate READORDERS(obj) tests (an object's current DS orders), now that the object registers resolve. (P2, M)
 * [Remaining REQUEST codes](request-codes.md) - Map the other GPL REQUEST codes (rest, activate, set state, coordinate place, set quantity, ...). (P2, M)
 * [Semyon re-offers to be untied after freeing](semyon-offer-check.md) - Bug (user-confirmed): freed Semyon (319) still offers "Should I untie you?/I'll free you!"; fix the lflag 27/7 translation. (P2, S)
 * [Sessions manage their own worktrees and claim tasks](session-worktrees.md) - tools/session.py start/finish: each session claims a free task (shared claims file, no touches overlap), works it in its own worktree, merges into main and cleans up, without the user running git. (P2, M)

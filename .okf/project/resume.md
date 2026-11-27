@@ -20,8 +20,6 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 - [freed-prisoner-talk-delay](/tasks/freed-prisoner-talk-delay.md): not reproduced (319 can be talked to about 0.25 s after the free). What exactly happened during the delay, and did the party carry the Pot of Water?
 
 ## Pitfalls seen this session
-- Locked desktop (user, 2026-11-27): the user locked Windows (Win+L) while sessions ran scenarios (from shops-to-sto on). A scenario that failed during that time may not be broken: rerun it before investigating. If any failure turns out to come from the lock (passes when rerun unlocked; screenshot steps are the likeliest, PrintWindow can return black while locked), replace this note with "Do not lock the desktop while scenarios run" and name the failing scenarios. If no failures were seen during the lock, delete this note: locking is no problem.
-  First locked run (shops-to-sto, 35 scenarios, ~04:14-04:25 local): prisoner_free and usewith_creature failed on dialog timing ("dialog did not start", "not in a known dialog state"), no screenshot problems; both passed rerun alone. prisoner_free failed the same way before the lock (baseline), so these look like timing flakes, not the lock. The next locked run with no failures (or only these flakes) settles it: delete this note.
 - `prisoner_free` and `usewith_creature` fail now and then on dialog timing in a full run and pass alone: rerun before investigating.
 - Bash heredocs on this shell collapse a doubled backslash to one even with a quoted 'EOF': a Python string `dsport\\build` became `dsport<backspace>uild` in .md files. Write Windows paths with Edit/Write.
 - Don't write scratch files with relative `../` chains from a worktree: one level too many lands in the GemRB folder.
@@ -30,6 +28,7 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 - Editing Python through a bash heredoc turned `b'\0'` into a NUL byte (twice): use Edit/Write for `.py` files, or fix with a script file.
 - `hostile_turn` damage expects failed once (combat timing) and passed twice on rerun: a flake.
 - `set_door` failed once in a full run (4/6, 19s) and passed alone: a timing flake, watch for it.
+- Talk flake (2026-11-27, installer-stage-split): `prisoner_free`, then `usewith_creature` and `usewith_object` each failed once in full runs with "dialog did not start" / trace var mismatch (prisoner_free opened in s8 instead of s6) and passed alone: rerun before investigating.
 - A `*` in a 2DA whose default is `0` reads back as `0` with GTV_STR: write `-1` where a GUIScript tests for "no table".
 - Three scenarios in a row once died 1s after launch (exit -1, no done event) during a full run and passed on rerun: rerun before investigating.
 - A full build peaked at 10.8 GB once: memo hits must count against a budget (MAX_COPIES). Watch build memory after translator changes.
@@ -37,3 +36,4 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 - A scenario's start `items` are created after the first script pass: a sight block that tests PartyHasItem can fire first and see no item. Create the item with a `do` step, then re-arm the trigger variable (search_flag).
 - The report's `[DLG sN]` page labels come from the dialog the scenario names, not from the engine: a different dialog that opened only shows up as a trace var mismatch.
 - A scenario next to an NPC with an in-sight greeting (TLnn = 2 after the area init) opens the greeting instead and freezes the talk's actions (trace var mismatch): start out of range and clear TLnn in globals.
+- `usewith_creature` is random: G00503A3's greeting is picked by RandomNum. In the failing branch (engine state 10, harness label s8: the labels disagree with DT) L005F08 becomes 1 and "Goodbye" (s116) frees the prisoner (318 destroyed, 319 created), so the pot can no longer be used on him. Rerun; whether that branch is a translation bug is open.
