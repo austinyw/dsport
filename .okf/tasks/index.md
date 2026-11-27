@@ -6,7 +6,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 * [2e Dark Sun PDFs: text and index](2e-pdf-text-index.md) - Turn the 25 tabletop PDFs in "2e pdfs/" into per-page text under work/ and a compact index of the rules tables in them, without reading the books into context. (P2, S)
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
-* [Conditions on object fields](object-field-conditions.md) - Translate conditions on DS object fields ('special', N).M (hp, status, allegiance, ...). (P2, M)
 * [The "other" object register](other-object-register.md) - Model gname[8]/[12] and special 40 ("other") so HUNT, SET_ALLEGIANCE and GETXY on it translate. (P2, M)
 * [Oversized and recursive dialogs](oversized-dialogs.md) - Six dialogs exceed the budgets and six hit recursion (Announcer G0040001, G0720001, G0290001, G2010001, G1680001, G1900001). (P2, L)
 * [PICKUP triggers](pickup-triggers.md) - Map DS PICKUP handlers (8 registrations, 7 TODO) once items exist on the ground. (P2, M)
@@ -87,3 +86,4 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Monsters as full CREs](monsters-full-cre.md) - CREs are patched from the demo rabbit; carry DS stats, attacks, saves, level and allegiance properly. (P2, L)
 * [Name-wide object actions](name-wide-object-actions.md) - Apply actions on a DS object to every placed copy of it, since DS addresses all copies by one id. (P2, M)
 * [Talk handlers without text](no-text-talk-handlers.md) - 21 talk handlers have no text and so no dialog; they need to run as scripts. (P2, M)
+* [Conditions on object fields](object-field-conditions.md) - Translate conditions on DS object fields ('special', N).M (hp, status, allegiance, ...). (P2, M)

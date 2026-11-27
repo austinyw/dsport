@@ -11,16 +11,16 @@ generated:
 
 # Resume checkpoint
 
-Updated 2026-11-26 21:30. A new session reads this file before anything else and continues from **Next step**; it then keeps the file current (rewrite it, don't append) at each task boundary and before each build or full scenario run. Why: a session resumed after a long pause re-reads its whole context uncached; a fresh session that starts here costs a few small files.
+Updated 2026-11-26 23:00. A new session reads this file before anything else and continues from **Next step**; it then keeps the file current (rewrite it, don't append) at each task boundary and before each build or full scenario run. Why: a session resumed after a long pause re-reads its whole context uncached; a fresh session that starts here costs a few small files.
 
 ## Mode
 Working the P2 tasks in board order (`.venv/Scripts/python.exe tools/okf_tasks.py --ready`), inline, one commit per task, until user input is needed. Ask the questions below in one batch at the end.
 
-## Current task: none (no-text-talk-handlers committed)
-Exit guards (`IF <untranslatable> ... EXIT_GPL`) are now assumed false in dlgbuild; 21 talk handlers became dialogs (scenario guarded_talk). Side effect in D1RG02: drummers now TRANSFORM into copies of 248, which are not hostile -> new task /tasks/transform-allegiance.md; hostile_turn checks DS248_2.
+## Current task: none (object-field-conditions committed)
+core.field_formula maps object-field conditions (id/status/allegiance/sex); field TODOs 1213 -> 554, the rest are on gname 8/12 (other-object-register). Scenario field_conditions.
 
 ## Next step
-Continue P2 in board order (`tools/okf_tasks.py --ready`): object-field-conditions next, then other-object-register, ...
+Continue P2 in board order (`tools/okf_tasks.py --ready`): other-object-register next (it also clears most remaining field TODOs), then oversized-dialogs, ...
 
 ## Questions for the user
 None open.

@@ -299,6 +299,79 @@ def _pos_cmp(l, op, r, env, chunk):
     return None
 
 
+# ------------------------------------------------------------------ object fields (obj_special(n).f)
+# obj_special(0x20 + k) is the object in register gname[k]: 0x25 the active member, 0x26 the actor, 0x27 the
+# target, 0x28 "other", 0x2C SET_OTHER. Fields (GPLX 1, ref/opends gplx-field-map): 72 id, 73 status (> 2:
+# down or dead), 74 allegiance (DS bit 1 = monsters' side), 71.21 sex (1 male, 2 female, as IE GENDER).
+F_ID, F_STATUS, F_ALLEGIANCE, F_SEX = (72,), (73,), (74,), (71, 21)
+ALLEGIANCE_EA = {0: 'NEUTRAL', 1: 'GOODCUTOFF', 2: 'EVILCUTOFF'}   # Allegiance() trigger: EA range of a side
+DIALOG_PARTIES = ('Myself', 'LastTalkedToBy')   # only talk dialogs map registers to these (bafbuild: owner/LastTrigger)
+
+
+def field_obj(base, env):
+    """obj_special(n) -> ('id', oid, is_creature) when a handler's owner is known (gname[6]/[7]), else
+    ('ref', IE object text), else None."""
+    if base[0] != 'special':
+        return None
+    k = base[1] - 0x20
+    own = env.get('_owner')
+    if k in (6, 7) and own:
+        return ('id',) + own
+    if k in GNAME_OBJECT:
+        return ('ref', GNAME_OBJECT[k])
+    return None
+
+
+def _status_down(op, c):
+    """'status op c' -> True if it means 'down or dead' (status > 2), False for its negation, else None."""
+    return {('>', 2): True, ('>=', 3): True, ('<', 3): False, ('<=', 2): False}.get((op, c))
+
+
+def field_formula(l, op, r, env, chunk):
+    """A comparison on an object field -> formula, else None (not a field comparison) or Untranslatable."""
+    if l[0] != 'field' and r[0] == 'field':
+        l, op, r = r, _FLIP[op], l
+    if l[0] != 'field':
+        return None
+    text = gpl_text(('bin', [l, op, r]))
+    o, path = field_obj(l[1], env), tuple(l[2])
+    if o is None:
+        raise Untranslatable(f'field of {gpl_text(("field", l[1], []))[:-1]}: {text}')
+    obj = o[1] if o[0] == 'ref' else 'Myself'
+    if op not in ('==', '!=') and path != F_STATUS:
+        raise Untranslatable(f'field comparison {text}')
+    neg = op == '!='
+    if path == F_ID:
+        r = unwrap(r)
+        if r[0] == 'name':
+            f = ('const', o[1] == r[1]) if o[0] == 'id' else ('lit', f'Name("{obj_script_name(r[1])}",{obj})')
+        elif r[0] == 'field' and tuple(r[2]) == F_ID and field_obj(r[1], env) == o:
+            f = ('const', True)                       # an object compared with itself
+        else:
+            raise Untranslatable(f'object identity {text}')
+        return simplify(('not', f) if neg else f)
+    if o[0] == 'id' and not o[2]:
+        raise Untranslatable(f'creature field of non-creature {o[1]}: {text}')
+    c = static(r, env, chunk)
+    if not isinstance(c, int) or isinstance(c, bool):
+        raise Untranslatable(f'field comparison {text}')
+    if path == F_STATUS:
+        down = _status_down(op, c)
+        if down is None:
+            raise Untranslatable(f'status test {text}')
+        if o[0] == 'ref' and obj in DIALOG_PARTIES:
+            return ('const', not down)                # a dialog's speaker and listener are up
+        f = ('lit', f'HPLT({obj},1)')                 # GemRB has no 0-hp "down" state: below 1 hp is dead
+        return f if down else ('not', f)
+    if path == F_ALLEGIANCE and c in ALLEGIANCE_EA:
+        f = ('lit', f'Allegiance({obj},{ALLEGIANCE_EA[c]})')
+    elif path == F_SEX and c in (1, 2):
+        f = ('lit', f'Gender({obj},{c})')
+    else:
+        raise Untranslatable(f'field comparison {text}')
+    return ('not', f) if neg else f
+
+
 def formula(e, env, chunk):
     """Boolean formula for 'e is true' after substituting statically known values."""
     v = static(e, env, chunk)
@@ -323,6 +396,9 @@ def formula(e, env, chunk):
             pos = _pos_cmp(l, op, r, env, chunk)
             if pos is not None:
                 return pos
+            fld = field_formula(unwrap(l), op, unwrap(r), env, chunk)
+            if fld is not None:
+                return fld
             lv, rv = static(l, env, chunk), static(r, env, chunk)
             if l[0] == 'var' and isinstance(rv, int) and l[1] != 'gname':
                 return _cmp(l, op, rv, chunk)
