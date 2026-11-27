@@ -345,6 +345,11 @@ def map_action(ins, env, chunk, ctx):
         if code == 5:                       # TOGGLE_STATE on a toggle door (arena pen gate 2059)
             oid = _object_id(ins.args[1])
             door = ctx.door(oid) if oid is not None else None
+            if door and door.toggle and not door.cells:
+                # toggled scenery (a hidden door, doors.region_doors): a response can't test its state, so ask the
+                # area script, which opens or closes it by OpenState (bafbuild.toggle_blocks)
+                ctx.toggle(door)
+                return [f'SetGlobal("{toggle_var(door)}","GLOBAL",1)'], None
             if door and door.toggle:
                 # the direction comes from the BLOCK/UNBLOCK_CELL on its cells that follows (no state branch
                 # in a response); a toggle without one does nothing
@@ -405,6 +410,11 @@ def map_action(ins, env, chunk, ctx):
             return _who_actions(who, f'MoveToPoint([{px}.{py}])'), None
         return [], 'GOXY with a computed cell/object'
     return [], f'no mapping for {n}'
+
+
+def toggle_var(door):
+    """GLOBAL set to 1 to ask the area script to toggle scenery door `door` (DR<oid> -> TQ<oid>)."""
+    return 'TQ' + door.name[2:]
 
 
 def door_actions(door, open_it):

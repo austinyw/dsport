@@ -126,6 +126,13 @@ class Ctx:
                         self._doors[d.oid] = ref
         return self._doors.get(oid)
 
+    def toggle(self, door):
+        """Record a REQUEST 5 on toggled scenery `door` (DoorRef); bafbuild.toggle_blocks works it in every area
+        that has a door of that name (an object placed in two regions has one DoorRef)."""
+        if not hasattr(self, 'toggles'):
+            self.toggles = set()
+        self.toggles.add(door.name)
+
     def cell_door(self, r, x, y):
         """Hidden ARE door over GMAP cell (x, y) of region r (BLOCK/UNBLOCK_CELL), recorded in self.cell_doors
         so the build adds it (rgn2area.add_cell_doors)."""

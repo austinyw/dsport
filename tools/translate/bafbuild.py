@@ -862,6 +862,21 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
                 todo.setdefault(rid, []).extend((where, t) for t in todos)
 
 
+def toggle_blocks(ctx, area):
+    """Area-script blocks for toggled scenery (REQUEST 5 on a hidden scenery door, actions sets TQ<oid> = 1):
+    close it when open, open it when closed. Open = DS's resting state, closed = object flag 0x40 set."""
+    from translate.actions import toggle_var
+    names = sorted({d['name'] for d in area.doors} & getattr(ctx, 'toggles', set()))
+    out = ''
+    for name in names:
+        q = toggle_var(C.DoorRef(name, None, [], True, False))
+        out += f'\n// REQUEST 5 (TOGGLE_STATE) of scenery door {name}\n'
+        for is_open, act in ((True, 'CloseDoor'), (False, 'OpenDoor')):
+            out += (f'IF\n  Global("{q}","GLOBAL",1)\n  OpenState("{name}",{"TRUE" if is_open else "FALSE"})\n'
+                    f'THEN\n  RESPONSE #100\n    SetGlobal("{q}","GLOBAL",0)\n    {act}("{name}")\nEND\n')
+    return out
+
+
 def translate_inits(ctx, regions, src_dir):
     """Stage A for scripts, for every region with a MAS chunk:
       <AREA>.baf      region init (+ dispatch blocks of object triggers whose object is no actor)
@@ -1029,7 +1044,7 @@ def translate_inits(ctx, regions, src_dir):
     for rid, text in area_text.items():
         extra = area_extra.get(rid, '')
         _write(bdir, ctx.areas[rid].name, text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
-                                                  + extra if extra else ''))
+                                                  + extra if extra else '') + toggle_blocks(ctx, ctx.areas[rid]))
     with open(os.path.join(src_dir, 'todo', 'todo_script_dialogs.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'// dialogs started by scripts: {dict(dstats)}\n' + '\n'.join(dtodo) + '\n')
     ctx.script_dialog_stats = dstats
