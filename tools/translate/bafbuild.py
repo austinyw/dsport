@@ -887,6 +887,22 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
                 todo.setdefault(rid, []).extend((where, t) for t in todos)
 
 
+FOLLOW_RANGE = 5                               # a follower closes in when farther than this (Range units)
+
+
+def follow_blocks(ctx, oid):
+    """Blocks of object oid's own script for DS FOLLOW (actions.py): while its order is FOLLOW (order_var = 11)
+    and it is idle and out of range of the target that follow_var picks, it walks to that target. Last in the
+    script, so handlers and events come first; idle, so it never cuts a handler's actions short."""
+    out = ''
+    for k, tgt in enumerate(getattr(ctx, 'followers', {}).get(oid, [])):
+        out += (f'\n// FOLLOW: object {oid} follows {tgt} (OR{oid} = 11, OF{oid} = {k})\n'
+                f'IF\n  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})\n'
+                f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  ActionListEmpty()\n  !Range({tgt},{FOLLOW_RANGE})\n'
+                f'THEN\n  RESPONSE #100\n    MoveToObject({tgt})\nEND\n')
+    return out
+
+
 def toggle_blocks(ctx, area):
     """Area-script blocks for toggled scenery (REQUEST 5 on a hidden scenery door, actions sets TQ<oid> = 1):
     close it when open, open it when closed. Open = DS's resting state, closed = object flag 0x40 set."""
@@ -1031,6 +1047,8 @@ def translate_inits(ctx, regions, src_dir):
                 tail = [f'SetGlobal("{pk_var(oid)}","GLOBAL",0)']
             else:
                 guard = dispatch_guard(letter, kind, rng, host)
+                if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
+                    guard = guard + [f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
             if click:
                 where = f'{a.name} info point of object {oid}'
             if guard is None or (host == 'area' and a is None):
@@ -1054,6 +1072,11 @@ def translate_inits(ctx, regions, src_dir):
                 order = -2 if letter == 'W' else DISPATCH_ORDER.index(letter)
             blocks.setdefault(hkey, []).append((order, text))
             todo.setdefault(rid, []).extend((where, t) for t in h.todo)
+    for oid in getattr(ctx, 'followers', {}):
+        if oid in actors:
+            blocks.setdefault(('actor', oid), []).append((len(DISPATCH_ORDER), follow_blocks(ctx, oid)))
+        else:
+            todo.setdefault(255, []).append(('follow', ('FOLLOW', f'object {oid}', 'the follower is no actor')))
     out = {}
     written = set(ctx.dialogs)
     for (host, k), bl in blocks.items():

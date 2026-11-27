@@ -1,6 +1,6 @@
 {
   "name": "yes_no_exit",
-  "about": "NB (2026-11-26, task trigger-box-condition): the engine opens S0602B55 (the !Exists(LastTrigger[box]) branch, 'foul stench' text) instead of S0601469; both have the same Yes/No effect. Switch back to S0601469 when that task is done. Exits behind ASK_YES_NO: region 26's move box Move1 runs GPL 60@0x09bb, which prints 'A hole in the ground leads down into darkness. Do you wish to enter?' and teleports the party to region 28 on yes (dialog S0601469: replies Yes / No). 'No' leaves the party where it is; walking in again and answering 'Yes' takes it to D1RG28.",
+  "about": "Exits behind ASK_YES_NO: region 26's move box Move1 runs GPL 60@0x09bb, which prints 'A hole in the ground leads down into darkness. Do you wish to enter?' and teleports the party to region 28 on yes (dialog S0601469: replies Yes / No). 'No' leaves the party where it is; walking in again and answering 'Yes' takes it to D1RG28.",
   "start": {
     "area": "D1RG26",
     "pos": [4896, 3820]
@@ -9,13 +9,13 @@
   "steps": [
     {"wait": 800},
     {"move": [4896, 3672], "time": 3000},
-    {"dialog": "S0602B55"},
+    {"dialog": "S0601469"},
     {"say": "No"},
     {"wait": 1000},
     {"expect": "AreaCheckObject(\"D1RG26\",Player1)", "label": "'No' keeps the party in region 26"},
     {"move": [4896, 3820], "time": 2500},
     {"move": [4896, 3672], "time": 3000},
-    {"dialog": "S0602B55"},
+    {"dialog": "S0601469"},
     {"say": "Yes"},
     {"wait": 3000},
     {"expect": "AreaCheckObject(\"D1RG28\",Player1)", "label": "'Yes' teleports the party to region 28"}

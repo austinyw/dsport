@@ -1,0 +1,28 @@
+// Range probe for tests/scenarios/follow_order.json, run as Player1's override script
+// (ChangeAIScript("FPOS",0) as Player1; the party stands still, so clearing its queue is harmless).
+// The harness evaluates triggers with the area as sender, where Range() means nothing.
+// FTNEAR: 1 while Mow (DS25) is within range 8 of Player1, else 0.
+// FTFAR:  1 once Mow was seen out of range 20 (the start really is away from him).
+IF
+  !Range("DS25",20)
+  !Global("FTFAR","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("FTFAR","GLOBAL",1)
+END
+
+IF
+  Range("DS25",8)
+  !Global("FTNEAR","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("FTNEAR","GLOBAL",1)
+END
+
+IF
+  !Range("DS25",8)
+  Global("FTNEAR","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("FTNEAR","GLOBAL",0)
+END

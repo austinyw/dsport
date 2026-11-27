@@ -95,9 +95,25 @@ def objects():
     return out
 
 
+def saved_triggers():
+    """svtriobj.ids: triggers that store their object as the sender's LastTrigger (GemRB TF_SAVED, set when the
+    trigger is sent: Scriptable::AddTrigger). Without the file no trigger does, so a region's Entered([ANYONE])
+    leaves LastTrigger empty. Only BG2's event triggers (codes below 0x4000): its condition triggers (Exists,
+    See, HP, ...) would also overwrite LastTrigger while a translated handler's conditions run."""
+    html = open(os.path.join(REF, 'files', 'ids', 'bg2', 'svtriobj.htm'), encoding='utf-8').read()
+    text = re.sub(r'<[^>]*>', ' ', html)
+    seen, out = set(), []
+    for m in re.finditer(r'(0x[0-9A-Fa-f]{4}) ([A-Za-z]+\([^)]*\))', text):
+        if int(m.group(1), 16) < 0x4000 and m.group(1).lower() not in seen:
+            seen.add(m.group(1).lower()); out.append(f'{m.group(1).lower()} {m.group(2)}')
+    return out
+
+
 if __name__ == '__main__':
     dst = sys.argv[1]
     a, t, o = actions(), triggers(), objects()
+    s = saved_triggers()
+    open(os.path.join(dst, 'svtriobj.ids'), 'w', newline='\r\n').write('\n'.join(s) + '\n')
     open(os.path.join(dst, 'action.ids'), 'w', newline='\r\n').write('\n'.join(a) + '\n')
     open(os.path.join(dst, 'trigger.ids'), 'w', newline='\r\n').write('\n'.join(t) + '\n')
     open(os.path.join(dst, 'object.ids'), 'w', newline='\r\n').write('\n'.join(o) + '\n')   # no header, like demo's
