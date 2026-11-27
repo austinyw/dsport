@@ -1,0 +1,27 @@
+{
+  "name": "toggle_scenery",
+  "about": "REQUEST 5 (TOGGLE_STATE) on scenery: object 1635 in region 06, a geyser's steam (a looping animation, drawn still) is a hidden ARE door DR1635 (open = slot 0 rest, closed = the 0x44 frame). Pulling the rock free (script dialog S165249B, 'Yes') sets TQ1635; the area script closes the door, so its tiles switch. Asking again (TQ1635 = 1) opens it back.",
+  "start": {
+    "area": "D1RG06",
+    "pos": [1323, 1620],
+    "globals": {"GF598": 1, "TQ1635": 0}
+  },
+  "watch": ["TQ1635"],
+  "timeout": 60,
+  "steps": [
+    {"wait": 1000},
+    {"expect": "OpenState(\"DR1635\",TRUE)", "label": "scenery door DR1635 starts at its rest frame (open)"},
+    {"shot": "before"},
+    {"do": "StartDialogOverride(\"S165249B\",Player1)", "who": 1},
+    {"dialog": "S165249B"},
+    {"say": "Yes"},
+    {"continue": true},
+    {"until": "OpenState(\"DR1635\",FALSE)", "timeout": 4000},
+    {"expect": "OpenState(\"DR1635\",FALSE)", "label": "pulling the rock toggled 1635 (door closed = flag 0x40: no steam)"},
+    {"expect": "Global(\"TQ1635\",\"GLOBAL\",0)", "label": "the area script took the toggle request"},
+    {"shot": "toggled"},
+    {"do": "SetGlobal(\"TQ1635\",\"GLOBAL\",1)", "who": 0, "time": 500},
+    {"until": "OpenState(\"DR1635\",TRUE)", "timeout": 4000},
+    {"expect": "OpenState(\"DR1635\",TRUE)", "label": "a second toggle switches it back"}
+  ]
+}
