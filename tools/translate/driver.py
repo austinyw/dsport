@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gpl, gplir, items
 import paths
 from translate import core as C
+from translate import stores
 from translate.dlgbuild import DialogBuilder, TooBig, END, WIDEN
 from plain import dsrc
 
@@ -126,6 +127,13 @@ class Ctx:
                         self._doors[d.oid] = ref
         return self._doors.get(oid)
 
+    def toggle(self, door):
+        """Record a REQUEST 5 on toggled scenery `door` (DoorRef); bafbuild.toggle_blocks works it in every area
+        that has a door of that name (an object placed in two regions has one DoorRef)."""
+        if not hasattr(self, 'toggles'):
+            self.toggles = set()
+        self.toggles.add(door.name)
+
     def cell_door(self, r, x, y):
         """Hidden ARE door over GMAP cell (x, y) of region r (BLOCK/UNBLOCK_CELL), recorded in self.cell_doors
         so the build adds it (rgn2area.add_cell_doors)."""
@@ -133,6 +141,16 @@ class Ctx:
             self.cell_doors = {}
         self.cell_doors.setdefault(r, set()).add((x, y))
         return C.DoorRef(f'C{r:02X}{x:02X}{y:02X}', r, [(x, y)], False, False)   # = rgn2area.cell_door_name
+
+    def follow(self, oid, target):
+        """Record a FOLLOW of `target` (IE object text) by object `oid` -> the target's index (follow_var).
+        bafbuild.follow_blocks writes the follow loop into oid's script; index 0 is always Player1."""
+        if not hasattr(self, 'followers'):
+            self.followers = {}
+        ts = self.followers.setdefault(oid, ['Player1'])
+        if target not in ts:
+            ts.append(target)
+        return ts.index(target)
 
     def creature(self, oid):
         """CRE resref for object `oid`, recorded so the build writes that CRE."""
@@ -220,6 +238,7 @@ def translate_regions(ctx, regions, src_dir):
     report_dir = os.path.join(src_dir, 'todo')
     os.makedirs(report_dir, exist_ok=True)
     assign, stats = {}, collections.Counter()
+    stores.scan(ctx, [t for rid in regions for t in talk_triggers(ctx.g, rid)])   # merchants -> STO stock
     reasons = collections.Counter()
     for rid in regions:
         ctx.region = rid
@@ -252,9 +271,12 @@ def drain(ctx, src_dir, stats, reasons):
                     + (f', inside calls {[(c, hex(a)) for c, a in stack]}' if stack else ''))
         if ONLY and name not in ONLY:
             continue
-        saved = dict(C.GNAME_OBJECT)
+        saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
         if gname is not None:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
+        hosts = ctx.dialog_hosts.get(name)
+        if hosts and {(h[0], h[2]) for h in hosts} == {('region', ctx.region)}:
+            C.GNAME_STATIC[C.REG_REGION] = ctx.region      # started only by move triggers of one region
         try:
             # too big: retry with less path sensitivity, then without forking on text-free IFs, then
             # without forking on SEARCH / RAND assignments (several independent flags fork 2^n variants)
@@ -275,6 +297,7 @@ def drain(ctx, src_dir, stats, reasons):
             stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); continue
         finally:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
+            C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
         if not ok:
             stats['no_text'] += 1; todo_lines.append(f'{name}: no text (needs BCS)'); continue
         todo = write_dialog(b, ctx, src_dir, f'{name}: GPL chunk {ch} {what}')
