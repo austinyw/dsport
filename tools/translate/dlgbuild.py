@@ -96,6 +96,7 @@ class DialogBuilder:
         self.runs = 0
         self.copies = 0
         self.depth = 0              # >0 while building a state's transitions (0 = at the dialog root)
+        self.script_reads = set()   # static keys read by text-free code run as scripts (call_script)
 
     # ---------------------------------------------------------------- helpers
     def chunk(self, num):
@@ -290,6 +291,7 @@ class DialogBuilder:
             entry = ch.ins[k - 1].addr
             reads = reads | set()
             self._reads(ch.ins[k - 1].args, chunk, reads)
+        self.script_reads |= reads
         seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))}
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
@@ -563,10 +565,35 @@ class DialogBuilder:
         return [{'text': None, 'cond': a.cond, 'actions': a.actions, 'next': a.target} for a in alts]
 
     # ---------------------------------------------------------------- entry
-    def build(self, chunk, addr, stack=()):
+    def fresh_locals(self, chunk):
+        """GPL locals (lflag/lnum/lbignum) are per-call stack state, not save state: a talk handler starts
+        with them at 0. They are GLOBALs here (core.var_name), so a handler run before (another object
+        sharing the chunk, e.g. tied prisoner 318 -> freed 319) would leave stale values. Returns the static
+        environment (all the chunk's locals 0) and the actions that reset them at runtime."""
+        keys = set()
+        for ins in self.chunk(chunk).ins:
+            self._reads(ins.args, chunk, keys)
+        keys = sorted(k for k in keys if len(k) == 3 and k[0] in ('lflag', 'lnum', 'lbignum') and k[2] == chunk)
+        return {k: 0 for k in keys}, [f'SetGlobal("{C.var_name(*k)}","GLOBAL",0)' for k in keys]
+
+    def keep_read_resets(self, chunk, resets):
+        """Drop the entry resets (fresh_locals) of locals nothing reads at runtime: no trigger of this dialog
+        and no script it calls. The resets lead the actions of the root states' transitions."""
+        used = set(re.findall(rf'"(L{chunk:03d}[FNB]\d\d)"', repr([self.roots] + [
+            [t['cond'] for t in s['trans']] for s in self.states])))
+        used |= {C.var_name(*k) for k in self.script_reads if len(k) == 3 and k[2] == chunk}
+        keep = [a for a in resets if _SETGLOBAL.match(a).group(1) in used]
+        for s in self.states:
+            for t in s['trans']:
+                if t['actions'][:len(resets)] == resets:
+                    t['actions'] = keep + t['actions'][len(resets):]
+
+    def build(self, chunk, addr, stack=(), fresh=False):
         """stack: GPL calls the entry point is inside [(chunk, return address)], for dialogs started from
-        the middle of a script (the text returns into the caller)."""
-        alts = self.run(chunk, addr, tuple(stack), {}, [])
+        the middle of a script (the text returns into the caller). fresh: a talk handler (a new GPL call):
+        its chunk's locals start at 0 (fresh_locals)."""
+        env, resets = self.fresh_locals(chunk) if fresh and not stack else ({}, [])
+        alts = self.run(chunk, addr, tuple(stack), env, list(resets))
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions
@@ -586,4 +613,6 @@ class DialogBuilder:
             self.roots.append((cond, tgt))
         # conditional roots first, unconditional (default) last
         self.roots.sort(key=lambda r: r[0] == ('const', True))
+        if resets:
+            self.keep_read_resets(chunk, resets)
         return True

@@ -253,7 +253,7 @@ def drain(ctx, src_dir, stats, reasons):
             for widen, collapse in tries:
                 b = DialogBuilder(ctx, name, widen, collapse)
                 try:
-                    ok = b.build(ch, off, stack); break
+                    ok = b.build(ch, off, stack, fresh=len(item) == 2); break
                 except TooBig:
                     if collapse:
                         raise
