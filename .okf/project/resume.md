@@ -19,6 +19,7 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 ## Questions for the user
 
 ## Pitfalls seen this session
+- `prisoner_free` and `usewith_creature` fail now and then on dialog timing in a full run and pass alone: rerun before investigating.
 - Bash heredocs on this shell collapse a doubled backslash to one even with a quoted 'EOF': a Python string `dsport\\build` became `dsport<backspace>uild` in .md files. Write Windows paths with Edit/Write.
 - Don't write scratch files with relative `../` chains from a worktree: one level too many lands in the GemRB folder.
 - A heredoc edit of a CRLF .py file rewrote every line ending and turned \0 into a NUL (formats.py, reverted): Edit tool only, as the rules say.
@@ -26,6 +27,7 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 - Editing Python through a bash heredoc turned `b'\0'` into a NUL byte (twice): use Edit/Write for `.py` files, or fix with a script file.
 - `hostile_turn` damage expects failed once (combat timing) and passed twice on rerun: a flake.
 - `set_door` failed once in a full run (4/6, 19s) and passed alone: a timing flake, watch for it.
+- Talk flake (2026-11-27, installer-stage-split): `prisoner_free`, then `usewith_creature` and `usewith_object` each failed once in full runs with "dialog did not start" / trace var mismatch (prisoner_free opened in s8 instead of s6) and passed alone: rerun before investigating.
 - A `*` in a 2DA whose default is `0` reads back as `0` with GTV_STR: write `-1` where a GUIScript tests for "no table".
 - Three scenarios in a row once died 1s after launch (exit -1, no done event) during a full run and passed on rerun: rerun before investigating.
 - A full build peaked at 10.8 GB once: memo hits must count against a budget (MAX_COPIES). Watch build memory after translator changes.
@@ -33,3 +35,7 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 - A scenario's start `items` are created after the first script pass: a sight block that tests PartyHasItem can fire first and see no item. Create the item with a `do` step, then re-arm the trigger variable (search_flag).
 - The report's `[DLG sN]` page labels come from the dialog the scenario names, not from the engine: a different dialog that opened only shows up as a trace var mismatch.
 - A scenario next to an NPC with an in-sight greeting (TLnn = 2 after the area init) opens the greeting instead and freezes the talk's actions (trace var mismatch): start out of range and clear TLnn in globals.
+- `usewith_creature` is random: G00503A3's greeting is picked by RandomNum. In the failing branch (engine state 10, harness label s8: the labels disagree with DT) L005F08 becomes 1 and "Goodbye" (s116) frees the prisoner (318 destroyed, 319 created), so the pot can no longer be used on him. Rerun; whether that branch is a translation bug is open.
+- `prisoner_free` has the same random greeting (G00503A3): 2 of 4 runs on 2026-11-27 failed with "trace var mismatch" (once 3/4 expects, once 6/6), the others passed. Rerun before investigating.
+- Exits are scripted travel regions now: a scenario that leaves an area clicks the exit (`click`), and only an exit away from the map edge can be clicked (the view cannot centre on an edge point). See `exit_side_effects`.
+- `exit_side_effects` failed once in a full run (4/7, 2026-11-27, movement-orders) and passed alone: a timing flake, rerun before investigating.

@@ -1,0 +1,36 @@
+{
+  "name": "exit_side_effects",
+  "about": "Exit handlers run as scripted travel regions (task travel-region-side-effects): the Exit region has no destination, so GemRB runs its script when the party uses it (Map::UseExit). D1RG2A Exit1 (the corridor south of the pen) runs D1RG2A05 = GPL 3@0x073e: only while gflag[11] = 1 it shows 'This corridor leads down to the slavepens. Do you wish to continue?' (dialog S003D37F); Yes clears gflag[21], increments gnum[12] and moves the party to region 41 (D1RG29). With gflag[11] = 0 the exit does nothing. 'No' must not reopen the prompt while the party stands in the exit. The init is skipped (DS_AREA) so the arena announcer does not start.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "globals": {"GF011": 0, "GF021": 1, "GN012": 0},
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "watch": ["GF011", "GF021", "GN012"],
+  "timeout": 90,
+  "steps": [
+    {"wait": 800},
+    {"click": [1416, 408], "time": 3000},
+    {"wait": 1000},
+    {"expect": "AreaCheckObject(\"D1RG2A\",Player1)", "label": "gflag[11] = 0: the exit does nothing"},
+    {"expect": "Global(\"GN012\",\"GLOBAL\",0)", "label": "gflag[11] = 0: no side effect"},
+    {"move": [1416, 312], "time": 2500},
+    {"do": "SetGlobal(\"GF011\",\"GLOBAL\",1)", "who": 0},
+    {"click": [1416, 408]},
+    {"dialog": "S003D37F"},
+    {"say": "No"},
+    {"wait": 2000},
+    {"py": "import GUIWORLD\nassert getattr(GUIWORLD, 'ContinueWindow', None) is None, 'the exit prompt reopened after No'"},
+    {"expect": "AreaCheckObject(\"D1RG2A\",Player1)", "label": "'No' keeps the party in the arena"},
+    {"expect": "Global(\"GF021\",\"GLOBAL\",1)", "label": "'No' leaves gflag[21] alone"},
+    {"move": [1416, 312], "time": 2500},
+    {"click": [1416, 408]},
+    {"dialog": "S003D37F"},
+    {"say": "Yes"},
+    {"wait": 3000},
+    {"expect": "AreaCheckObject(\"D1RG29\",Player1)", "label": "'Yes' takes the party to region 41"},
+    {"expect": "Global(\"GF021\",\"GLOBAL\",0)", "label": "side effect: gflag[21] = 0"},
+    {"expect": "Global(\"GN012\",\"GLOBAL\",1)", "label": "side effect: gnum[12] incremented"}
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "follow_order",
+  "about": "DS FOLLOW (actions.py) records the order (OR<oid> = 11, core.order_set) and the follower's own script keeps walking after the target (bafbuild.follow_blocks). Mow (DS25, D1RG27): his not-in-sight handler GPL 50@0x0001 (TL25 = 1) is FOLLOW(gname[5], gname[6]): he follows the party once it is out of sight. The party starts away from him; he must set OR25 = 11 and walk up to Player1, and his talk (GPL 50@0x0010, READORDERS(Mow) == 11) then offers the follower menu ('Stop following me!'). Range via tests/baf/followpos.baf on Player1 (the harness evaluates triggers as the area).",
+  "baf": {"FPOS": "tests/baf/followpos.baf"},
+  "start": {
+    "area": "D1RG27",
+    "pos": [2200, 4400],
+    "globals": {"TL25": 1, "OR25": 0, "FTNEAR": 0, "FTFAR": 0}
+  },
+  "watch": ["OR25", "OF25", "TL25", "FTNEAR", "FTFAR"],
+  "timeout": 120,
+  "steps": [
+    {"do": "ChangeAIScript(\"FPOS\",0)", "who": 1, "time": 500},
+    {"until": "Global(\"FTFAR\",\"GLOBAL\",1)", "timeout": 3000},
+    {"expect": "Global(\"FTFAR\",\"GLOBAL\",1)", "label": "the party starts away from Mow (out of range 20)"},
+    {"until": "Global(\"OR25\",\"GLOBAL\",11)", "timeout": 15000},
+    {"expect": "Global(\"OR25\",\"GLOBAL\",11)", "label": "the FOLLOW recorded Mow's order (OR25 = 11)"},
+    {"until": "Global(\"FTNEAR\",\"GLOBAL\",1)", "timeout": 30000},
+    {"shot": "after_follow"},
+    {"expect": "Global(\"FTNEAR\",\"GLOBAL\",1)", "label": "Mow walked up to the party"},
+    {"talk": "DS25"},
+    {"say": "Stop following", "label": "follower menu offered (READORDERS == 11)"},
+    {"say": "keep moving"},
+    {"continue": true},
+    {"wait": 1000}
+  ]
+}
