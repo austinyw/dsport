@@ -3,11 +3,11 @@ type: task
 title: 'read_orders fails since the 2026-11-27 merges'
 description: 'read_orders passed 4/4 before main merged build-size, continue-button-label and freed-prisoner-talk-delay, and 2 of 9 after (also run alone): Mow opens on the "Oh joy" page although the scenario sets OR25 = 11.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
-touches: [tests/scenarios/read_orders.json, gemrb/GUIScripts/darksun/DSHarness.py]
+touches: [tests/scenarios/read_orders.json, tools/harness.py]
 tags: [regression, harness, orders]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 `read_orders` passes reliably again (`harness.py --all read_orders read_orders read_orders read_orders read_orders read_orders -j3 --retry 0`: 6/6), with the cause found and fixed, not just worked around.
+
+Result (2026-11-27): cause was a setup race, not a translation bug. The D1RG27 init arms Mow's greeting (TL25 = 2), which fired before `start.globals` cleared TL25 and set OR25. The fix is `"pre_globals": {"OR25": 11}` (the greeting needs `!OR25 = 11`); 6/6 at `-j3 --retry 0`, full suite 41/41. Also, `harness.py` `archive()` gave same-second runs one shared run dir (mixed logs); each run now gets its own (`-2`, `-3`). The merge bisect in Approach step 1 was skipped once the log showed the race.
 
 ## Context
 - Evidence (parallel-scenario-runs, 2026-11-27): 4/4 PASS on that branch before merging main; after merging main (build-size, continue-button-label, freed-prisoner-talk-delay) 2 of 9 PASS, also when run alone. Runs are in `build/harness/runs/` of whichever checkout reproduces it.

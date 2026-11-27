@@ -4,7 +4,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [read_orders fails since the 2026-11-27 merges](read-orders-regression.md) - read_orders passed 4/4 before main merged build-size, continue-button-label and freed-prisoner-talk-delay, and 2 of 9 after (also run alone): Mow opens on the "Oh joy" page although the scenario sets OR25 = 11. (P1, S)
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [Harness dialog model drifts from the engine](harness-dialog-drift.md) - DSHarness evaluates dialog root/next-state triggers itself (RandomNum roots roll separately from the engine), so it can be on a different state than the engine and later choices land on the wrong page (the prisoner_free / usewith_creature flakes). (P2, M)
 * [Followers that are no actor](non-actor-followers.md) - Five objects (140, 144, 195, 209, 232) receive FOLLOW/GO orders but are no placed or created actor, so they get no follow loop: find out what they are and give them one. (P2, S)
@@ -67,6 +66,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Doors as IE doors](doors-as-ie-doors.md) - Doors are baked into the background, so the arena gates block exits; make them IE doors and translate SET_DOOR/UNBLOCK_CELL. (P1, L)
 * [Convert DS items to ITM with icons](item-itm-conversion.md) - Every DS1 item record becomes an ITM with its Dark Sun stats and a 2x-upscaled sprite icon; add a LEGS slot. (P1, L)
 * [Translate GIVE/TAKE/SEARCH/DROP](item-script-actions.md) - Map the GPL item operations to IE actions and triggers in dialogs and scripts. (P1, M)
+* [read_orders fails since the 2026-11-27 merges](read-orders-regression.md) - read_orders passed 4/4 before main merged build-size, continue-button-label and freed-prisoner-talk-delay, and 2 of 9 after (also run alone): Mow opens on the "Oh joy" page although the scenario sets OR25 = 11. (P1, S)
 * [SET_DOOR (REQUEST 2)](set-door-request.md) - Translate REQUEST(2, door, a, 1) to OpenDoor/CloseDoor on both leaves. (P1, S)
 * [USEWITH handlers as item-gated dialogue replies](usewith-dialogue-replies.md) - Turn USEWITH (use item X on object) handlers into BG2-style replies shown only while the party carries X. (P1, M)
 * [WED door tiles](wed-door-tiles.md) - Render doors open and closed into primary/secondary TIS tiles and write WED door entries with polygons. (P1, M)

@@ -19,7 +19,7 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 ## Questions for the user
 
 ## Pitfalls seen this session
-- `read_orders` fails 7 of 9 runs since main merged build-size + continue-button-label + freed-prisoner-talk-delay (2026-11-27; 4/4 PASS just before, sequential runs fail too). The engine opens Mow's G0500010 on s0 (needs OR25 != 11) although the scenario sets OR25 = 11 and the harness then sees 11: OR25 changes around dialog start (DS25.baf sets OR25 11/13). Unconfirmed suspect: build-size's TIS dedup changes area-load timing relative to the start globals. Needs its own task; `--all` reports it as a real FAIL.
+- Fixed (read-orders-regression): `read_orders` failed because Mow's in-sight greeting fired before `start.globals` were applied. Block a greeting with `pre_globals` (see scenario-format). `session.py start` left the claimed task file with CRLF line endings, and Python `open(..., "w")` writes CRLF too: check `git diff --stat` for whole-file diffs before committing.
 - `prisoner_free` and `usewith_creature` fail now and then on dialog timing in a full run and pass alone: rerun before investigating. `harness.py --all` reruns failures by itself and lists them as flaky; cause: [harness-dialog-drift](/tasks/harness-dialog-drift.md).
 - Bash heredocs on this shell collapse a doubled backslash to one even with a quoted 'EOF': a Python string `dsport\\build` became `dsport<backspace>uild` in .md files. Write Windows paths with Edit/Write.
 - Don't write scratch files with relative `../` chains from a worktree: one level too many lands in the GemRB folder.
