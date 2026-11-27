@@ -322,6 +322,19 @@ class InitBuilder:
             if n == 'CMPEND':
                 env.pop(('cmp', len(stack)), None); addr = nxt; continue
             if n == 'SET':
+                alts = self.set_forks(ins, env, cid)
+                if alts:                                  # SEARCH / RAND: one path per value
+                    if len(self.paths) + len(alts) >= MAX_PATHS or depth >= MAX_DEPTH:
+                        return self.cut(key, addr, stack, env, path, actions, 'branch budget')
+                    C.clobber_registers(ins.args[1], env)
+                    vk, name = C.var_key(ins.args[0], cid), C.var_name(ins.args[0][1], ins.args[0][2], cid)
+                    for f, v in alts[:-1]:
+                        t_env = dict(env); t_env[vk] = v
+                        self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])),
+                                 actions + [f'SetGlobal("{name}","GLOBAL",{v})'], depth + 1)
+                    f, v = alts[-1]
+                    path = C.simplify(('and', [path, f])); env[vk] = v
+                    actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); addr = nxt; continue
                 self.do_set(ins, env, actions, key); addr = nxt; continue
             if n == 'PRINT_STRING':
                 v = C.static(ins.args[1], env, cid)
@@ -469,6 +482,16 @@ class InitBuilder:
         except (Fail, AttributeError, IndexError, TypeError):
             return None
 
+    def set_forks(self, ins, env, cid):
+        """SET of a variable to SEARCH / a small RAND -> [(formula, value)] (core.set_alternatives), else None."""
+        tgt, val = ins.args
+        if tgt[0] != 'var' or tgt[1] == 'gname' or not C.var_name(tgt[1], tgt[2], cid):
+            return None
+        try:
+            return C.set_alternatives(val, env, cid)
+        except C.Untranslatable:
+            return None
+
     def do_set(self, ins, env, actions, key):
         tgt, val = ins.args
         C.clobber_registers(val, env)
@@ -479,6 +502,11 @@ class InitBuilder:
             vk = C.var_key(tgt, cid)
             if name and isinstance(v, int):
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[vk] = v; return
+            if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
+                actions.append(f'SetGlobal("{name}","GLOBAL",{C.name_value(v)})'); env[vk] = v; return
+            m = C.rand_range(val)
+            if name and m is not None:                # a RAND too wide to split on: a random value, unknown here
+                actions.append(f'SetGlobalRandom("{name}","GLOBAL",0,{m})'); env[vk] = C.OPAQUE; return
             env[vk] = C.OPAQUE                        # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[vk] = v; return

@@ -53,8 +53,11 @@ def actions():
 # SetDialogueRange (IWD): an actor's extra talk range (GemRB adds it to the 40 px a click-talk needs); not
 # used yet, kept for tuning talk distance at our 3x scale.
 # DestroyPartyItem (BG1/IWD): GPL TAKE from the party to nowhere; All=0 destroys one item, 1 every match.
+# SetGlobalRandom (IWD2 signature): GPL v = RAND(m) too wide to split on; GemRB stores RandomNumValue % (Max-Min+1)
+# + Min (Actions.cpp SetGlobalRandom, third int 0).
 EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)',
-                 402: 'DestroyPartyItem(S:ResRef*,I:All*Boolean)'}
+                 402: 'DestroyPartyItem(S:ResRef*,I:All*Boolean)',
+                 403: 'SetGlobalRandom(S:Name*,S:Area*,I:Min*,I:Max*)'}
 
 
 def triggers():

@@ -1,0 +1,18 @@
+{
+  "name": "rand_wander",
+  "about": "A variable set from RAND splits the script path (task rand-assignments). Linara (object 118, D1RG03) has a no-orders handler (GPL 67@0x0e90, TN118 = 1): lnum[0] = RAND(4), then a switch walks her to one of 5 points. The path splits into 5 blocks, RandomNum(5,k) with SetGlobal(L067N00, k-1) and that case's MoveToPoint; GemRB rolls RandomNumValue once per script pass, so exactly one block holds. Before, the SET was a TODO and the switch was skipped: she stood still.",
+  "start": {
+    "area": "D1RG03",
+    "pos": [3900, 2000],
+    "globals": {"TN118": 1, "L067N00": -1, "PN118_1": 0}
+  },
+  "watch": ["L067N00"],
+  "timeout": 60,
+  "steps": [
+    {"until": "GlobalGT(\"L067N00\",\"GLOBAL\",-1)", "timeout": 15000},
+    {"expect": "GlobalLT(\"L067N00\",\"GLOBAL\",5)", "label": "a random case 0..4 was chosen"},
+    {"wait": 4000},
+    {"expect": "!Exists([ANYONE][4360.1537.4520.1697])", "label": "Linara walked away from her place (4440, 1617)"},
+    {"shot": "linara"}
+  ]
+}

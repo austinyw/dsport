@@ -268,6 +268,16 @@ class DialogBuilder:
             if n == 'CMPEND':
                 env.pop(('cmp', len(stack)), None); addr = nxt; continue
             if n == 'SET':
+                alts = self.set_forks(ins, env, chunk)
+                if alts:                                   # SEARCH / RAND: one alternative per value
+                    C.clobber_registers(ins.args[1], env)
+                    key, name = C.var_key(ins.args[0], chunk), C.var_name(ins.args[0][1], ins.args[0][2], chunk)
+                    out = []
+                    for f, v in alts:
+                        t_env = dict(env); t_env[key] = v
+                        for a in self.run(chunk, nxt, stack, t_env, actions + [f'SetGlobal("{name}","GLOBAL",{v})']):
+                            out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
+                    return out
                 self.do_set(ins, env, actions, chunk); addr = nxt; continue
             # everything else: action mapping
             acts, why = A.map_action(ins, env, chunk, self.ctx)
@@ -409,6 +419,19 @@ class DialogBuilder:
             if l[0] == 'var' and r[0] == 'num' and l[1] != 'gname':
                 env[C.var_key(l, chunk)] = r[1]
 
+    fork_sets = True     # driver's last retry for a too-big dialog turns it off
+
+    def set_forks(self, ins, env, chunk):
+        """SET of a variable to SEARCH / a small RAND -> [(formula, value)] (core.set_alternatives), else None.
+        The last RAND case is the unconditioned fall-through, like a random switch's."""
+        tgt, val = ins.args
+        if not self.fork_sets or tgt[0] != 'var' or tgt[1] == 'gname' or not C.var_name(tgt[1], tgt[2], chunk):
+            return None
+        try:
+            return C.set_alternatives(val, env, chunk, last_true=True)
+        except C.Untranslatable:
+            return None
+
     def do_set(self, ins, env, actions, chunk):
         tgt, val = ins.args
         C.clobber_registers(val, env)
@@ -418,6 +441,11 @@ class DialogBuilder:
             key = C.var_key(tgt, chunk)
             if name and isinstance(v, int):
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[key] = v; return
+            if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
+                actions.append(f'SetGlobal("{name}","GLOBAL",{C.name_value(v)})'); env[key] = v; return
+            m = C.rand_range(val)
+            if name and m is not None:                # a RAND too wide to split on: a random value, unknown here
+                actions.append(f'SetGlobalRandom("{name}","GLOBAL",0,{m})'); env[key] = C.OPAQUE; return
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[key] = v; return
@@ -477,6 +505,8 @@ class DialogBuilder:
             if n in NOOP:
                 addr = nxt; continue
             if n == 'SET':
+                if self.set_forks(ins, env, chunk):
+                    break                                  # splits the transitions: run() takes it from here
                 self.do_set(ins, env, post, chunk); addr = nxt; continue
             if n == 'ACCUM':
                 e, acts, whys = A.accum_effects(ins.args[0], env, chunk, self.ctx)
