@@ -34,6 +34,7 @@ MAX_STEPS = 4000
 MAX_STATES = 1500
 WIDEN = 3          # variants per location before the static environment is dropped
 MAX_RUNS = 100000  # work budget per dialog
+MAX_COPIES = 1000000  # alternatives copied from run() memo hits per dialog (memory budget)
 
 
 def _is_yes_no(e):
@@ -71,15 +72,29 @@ class TooBig(Exception):
     pass
 
 
+def push(stack, frame):
+    """Call stack + return address `frame`. A return address already on the stack means recursion (DS menu
+    functions call each other back, e.g. 'go back' is a call, not a return): the stack is folded back to
+    that frame, so it stays bounded and the states of the recursive menu are shared. Lossy: the inner
+    frames' remaining code (normally the caller's menu loop, shown again) is skipped on return."""
+    if frame in stack:
+        return stack[:stack.index(frame) + 1]
+    return stack + (frame,)
+
+
 class DialogBuilder:
-    def __init__(self, ctx, name):
+    def __init__(self, ctx, name, widen=WIDEN, collapse=False):
         self.ctx, self.name = ctx, name
+        self.collapse = collapse    # last-resort retry: text-free IFs are not forked (see _run)
+        self.widen_limit = widen    # driver retries a too-big dialog with less path sensitivity
         self.states = []            # {'text': str, 'trans': [...]} ; strings converted to strrefs at write time
         self.memo = {}
+        self.run_memo = {}          # see run()
         self.todo = []
         self.roots = []             # (cond formula, state)
         self.variants = {}          # (kind, chunk, addr, stack) -> count
         self.runs = 0
+        self.copies = 0
         self.depth = 0              # >0 while building a state's transitions (0 = at the dialog root)
 
     # ---------------------------------------------------------------- helpers
@@ -109,7 +124,7 @@ class DialogBuilder:
         key = (kind, chunk, addr, stack, self.fz(env))
         if key in self.memo:
             return env, key
-        if self.variants.get(loc, 0) >= WIDEN:
+        if self.variants.get(loc, 0) >= self.widen_limit:
             written = {m for a in pending for m in _SETGLOBAL.findall(a)}
             # object registers (gname[8]/[12], core.set_register) are kept: no runtime variable holds them
             env = {k: v for k, v in env.items() if (isinstance(k, str) and k.startswith('_reg')) or
@@ -122,7 +137,31 @@ class DialogBuilder:
 
     # ---------------------------------------------------------------- main walker
     def run(self, chunk, addr, stack, env, actions):
-        """Execute from (chunk, addr) until a state is produced or the script ends -> list[Alt]."""
+        """Execute from (chunk, addr) until a state is produced or the script ends -> list[Alt].
+        Below the root it is memoized on (location, stack, environment, variables the pending actions
+        write): every returned Alt's actions start with `actions`, so a hit swaps that prefix (many paths
+        reach one exit function with the same environment). widen() only looks at the written variables.
+        At the root the pending actions are part of the state key (carry), so no memo there."""
+        if self.depth == 0:
+            return self._run(chunk, addr, stack, env, actions)
+        try:
+            key = (chunk, addr, stack, frozenset(env.items()),
+                   frozenset(m for a in actions for m in _SETGLOBAL.findall(a)))
+            hash(key)
+        except TypeError:
+            return self._run(chunk, addr, stack, env, actions)
+        hit = self.run_memo.get(key)
+        if hit is None:
+            alts = self._run(chunk, addr, stack, env, actions)
+            self.run_memo[key] = (len(actions), alts)
+            return alts
+        n, alts = hit
+        self.copies += len(alts)                       # a hit still copies its alternatives (memory)
+        if self.copies > MAX_COPIES:
+            raise TooBig(self.name)
+        return [Alt(a.cond, list(actions) + a.actions[n:], a.target) for a in alts]
+
+    def _run(self, chunk, addr, stack, env, actions):
         env = dict(env); actions = list(actions)
         self.runs += 1
         if self.runs > MAX_RUNS:
@@ -161,6 +200,21 @@ class DialogBuilder:
                 addr = nxt; continue
             if n in ('IF', 'WHILE'):
                 tgt = self.false_target(chunk, gplir.addr_of(ins.args[0]))
+                f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, quiet=True)
+                if n == 'WHILE' and f != ('const', False):
+                    written, forks = self.silent_body(chunk, nxt, addr, tgt)
+                    if written is not None and (forks or f[0] != 'const'):
+                        # a dynamic loop with no text (random loot, merchant stock, walking NPCs): unrolling
+                        # it forks every pass; like bafbuild, it is not run
+                        self.note(chunk, ins, 'text-free loop not run (needs BCS)')
+                        for v in written:
+                            env[v] = C.OPAQUE
+                        addr = tgt; continue
+                if self.collapse and n == 'IF' and f[0] != 'const' and                         self.silent_body(chunk, nxt, tgt, tgt)[0] is not None:
+                    # last resort (driver): independent text-free IFs after a text (guards turn hostile if
+                    # present) fork 2^n transitions; run the THEN body unconditionally
+                    self.note(chunk, ins, 'text-free IF assumed true (dialog too big)')
+                    addr = nxt; continue
                 guard = n == 'IF' and self.exit_guard(chunk, nxt)
                 alts = self.branch(chunk, nxt, tgt, stack, env, actions, env.get('accum', ('num', 0)), ins,
                                    guard=guard)
@@ -171,12 +225,12 @@ class DialogBuilder:
             if n in ('ELSE', 'WEND', 'JUMP'):
                 addr = gplir.addr_of(ins.args[0]); continue
             if n == 'CALL_LOCAL':
-                stack = stack + ((chunk, nxt),); addr = gplir.addr_of(ins.args[0]); continue
+                stack = push(stack, (chunk, nxt)); addr = gplir.addr_of(ins.args[0]); continue
             if n == 'CALL_GLOBAL':
                 tchunk = C.static(ins.args[1], env, chunk)
                 if not isinstance(tchunk, int):
                     self.note(chunk, ins, 'computed global call'); addr = nxt; continue
-                stack = stack + ((chunk, nxt),); chunk = tchunk; addr = gplir.addr_of(ins.args[0]); continue
+                stack = push(stack, (chunk, nxt)); chunk = tchunk; addr = gplir.addr_of(ins.args[0]); continue
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 if not stack:
                     return [Alt(('const', True), actions, END)]
@@ -194,6 +248,10 @@ class DialogBuilder:
                     addr = nxt_case; continue
                 test = ('bin', (cexpr, '==', ins.args[0]))
                 env2 = dict(env); env2[key] = (cexpr, True)
+                if self.collapse and self.has_random(self.cond_of(test, env, chunk, ins, quiet=True)):
+                    # last resort (driver): a random switch takes its first case (no player-visible choice)
+                    self.note(chunk, ins, 'random switch fixed to its first case (dialog too big)')
+                    env = env2; addr = nxt; continue
                 alts = self.branch(chunk, nxt, nxt_case, stack, env2, actions, test, ins, else_env=env)
                 if alts is not None:
                     return alts
@@ -217,6 +275,55 @@ class DialogBuilder:
             if why:
                 self.note(chunk, ins, why)
             addr = nxt
+
+    WRITES = {'SET', 'STRING_COPY', 'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
+              'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
+
+    def silent_body(self, chunk, start, head, exit_addr):
+        """Walk a WHILE body from `start` (back edges to `head`, exits to `exit_addr`), following calls.
+        Returns (static-environment keys it may write, branches or draws RAND?); keys None if it can show text, a
+        menu, ask yes/no, return or leave the loop any other way."""
+        written, seen, work, forks = set(), set(), [(chunk, start, 0)], False
+        while work:
+            c, a, depth = work.pop()
+            if (c, a, depth > 0) in seen:
+                continue
+            seen.add((c, a, depth > 0))
+            if len(seen) > 5000:
+                return None, forks
+            if depth == 0 and c == chunk and a in (head, exit_addr):
+                continue
+            ch = self.chunk(c); k = ch.index(a)
+            if k is None:
+                return None, forks
+            ins = ch.ins[k]; n = ins.name; nxt = a + ins.size; txt = C.instr_text(ins)
+            forks = forks or 'RAND(' in txt or n in ('IF', 'WHILE', 'IFCOMPARE')
+            if n == 'PRINT_STRING' and self.control(ins, {}, c):
+                work.append((c, nxt, depth)); continue
+            if n in ('PRINT_STRING', 'PRINT_NEWLINE', 'MENU', 'EXIT_GPL') or 'ASK_YES_NO' in txt:
+                return None, forks
+            if n in ('LOCAL_RET', 'END_FUNCTION'):
+                if depth == 0:
+                    return None, forks
+                continue                                   # callee returns: its caller's walk continues
+            if n in self.WRITES and ins.args and isinstance(ins.args[0], tuple) and ins.args[0][0] == 'var':
+                written.add(C.var_key(ins.args[0], c))
+            if n in ('IF', 'WHILE', 'IFCOMPARE'):
+                t = gplir.addr_of(ins.args[0] if n != 'IFCOMPARE' else ins.args[1])
+                work += [(c, nxt, depth), (c, self.false_target(c, t) if n != 'IFCOMPARE' else t, depth)]
+                continue
+            if n in ('ELSE', 'WEND', 'JUMP'):
+                work.append((c, gplir.addr_of(ins.args[0]), depth)); continue
+            if n == 'ORELSE':
+                work += [(c, nxt, depth), (c, gplir.addr_of(ins.args[0]), depth)]; continue
+            if n in ('CALL_LOCAL', 'CALL_GLOBAL'):
+                tc = c if n == 'CALL_LOCAL' else C.static(ins.args[1], {}, c)
+                if not isinstance(tc, int) or depth > 8:
+                    return None, forks
+                work += [(tc, gplir.addr_of(ins.args[0]), depth + 1), (c, nxt, depth)]
+                continue
+            work.append((c, nxt, depth))
+        return written, forks
 
     def cond_of(self, e, env, chunk, ins, guard=False, quiet=False):
         """An untranslatable condition is assumed true, except an early-out guard (`IF c EXIT_GPL`, e.g.
@@ -394,7 +501,7 @@ class DialogBuilder:
                 continue
             label = self.text_of(text, env, chunk).strip()
             fa = gplir.addr_of(func)
-            alts = self.run(chunk, fa, stack + ((chunk, after),), env, post)
+            alts = self.run(chunk, fa, push(stack, (chunk, after)), env, post)
             if len(alts) > 1 and any(self.has_random(a.cond) for a in alts):
                 # a player reply cannot branch randomly in IE: keep the default (non-random) case
                 det = [a for a in alts if not self.has_random(a.cond)] or alts[:1]

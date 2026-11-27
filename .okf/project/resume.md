@@ -11,16 +11,17 @@ generated:
 
 # Resume checkpoint
 
-Updated 2026-11-26 20:25. A new session reads this file before anything else and continues from **Next step**; it then keeps the file current (rewrite it, don't append) at each task boundary and before each build or full scenario run. Why: a session resumed after a long pause re-reads its whole context uncached; a fresh session that starts here costs a few small files.
+Updated 2026-11-26 22:50. A new session reads this file before anything else and continues from **Next step**; it then keeps the file current (rewrite it, don't append) at each task boundary and before each build or full scenario run. Why: a session resumed after a long pause re-reads its whole context uncached; a fresh session that starts here costs a few small files.
 
 ## Mode
 Working the P2 tasks in board order (`.venv/Scripts/python.exe tools/okf_tasks.py --ready`), inline, one commit per task, until user input is needed. Ask the questions below in one batch at the end.
 
-## Current task: none (other-object-register committed)
-Object registers gname[8]/[12] tracked statically (core.set_register); TODOs 7181 -> 6915. Scenario other_register. New task readorders-conditions (READORDERS blocks D1RG1C/1D).
+## Current task: none (oversized-dialogs committed)
+37 too-big/recursive dialogs -> 0; 166 talk + 834 script dialogs; dlint 0 issues; scenario big_dialog.
 
 ## Next step
-Continue P2 in board order (`tools/okf_tasks.py --ready`): oversized-dialogs next, then pickup-triggers, ...
+Continue P2 in board order (`tools/okf_tasks.py --ready`): pickup-triggers next (2e-pdf-text-index and
+ds1-party-chargen were skipped earlier too), then plaintext-areas, ...
 
 ## Questions for the user
 None open.
@@ -31,3 +32,5 @@ None open.
 - `set_door` failed once in a full run (4/6, 19s) and passed alone: a timing flake, watch for it.
 - A `*` in a 2DA whose default is `0` reads back as `0` with GTV_STR: write `-1` where a GUIScript tests for "no table".
 - Three scenarios in a row once died 1s after launch (exit -1, no done event) during a full run and passed on rerun: rerun before investigating.
+- A full build peaked at 10.8 GB once: memo hits must count against a budget (MAX_COPIES). Watch build memory after translator changes.
+- A scenario next to an NPC with an in-sight greeting (TLnn = 2 after the area init) opens the greeting instead and freezes the talk's actions (trace var mismatch): start out of range and clear TLnn in globals.

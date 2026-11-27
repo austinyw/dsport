@@ -1,0 +1,42 @@
+{
+  "name": "big_dialog",
+  "about": "Dialogs that used to exceed the translator's budgets now build (task oversized-dialogs: run() memo, folded recursive menu stacks, widening retries, text-free loops not run). Cragg (object 31, D1RG2B, GPL 168@0x0001 -> G1680001) was TOO BIG: his menu functions call each other back. With GF612 = 1 he says 'We have nothing further to discuss...' with four apologies, and 'Goodbye' (GF611 = 0) sets L168F07 and ends the talk. The area init registers Cragg's sight trigger (TL31 = 2), whose handler starts another dialog when the party comes near; the scenario starts out of range and clears TL31 (scenario-format: in-sight greetings).",
+  "start": {
+    "area": "D1RG2B",
+    "pos": [
+      1440,
+      1000
+    ],
+    "globals": {
+      "GF612": 1,
+      "GF611": 0,
+      "L168F07": 0,
+      "TL31": 0
+    },
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "watch": [
+    "L168F07"
+  ],
+  "timeout": 40,
+  "steps": [
+    {
+      "talk": "DS31"
+    },
+    {
+      "shot": "cragg"
+    },
+    {
+      "say": "Goodbye"
+    },
+    {
+      "wait": 800
+    },
+    {
+      "expect": "Global(\"L168F07\",\"GLOBAL\",1)",
+      "label": "'Goodbye' set L168F07"
+    }
+  ]
+}
