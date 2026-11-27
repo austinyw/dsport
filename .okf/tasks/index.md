@@ -5,7 +5,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Ready (no open dependencies)
 
 * [2e Dark Sun PDFs: text and index](2e-pdf-text-index.md) - Turn the 25 tabletop PDFs in "2e pdfs/" into per-page text under work/ and a compact index of the rules tables in them, without reading the books into context. (P2, S)
-* [Text-free dialog code run by a script](dialog-code-to-bcs.md) - Loops and branches with no text that dialogs skip or collapse (94 loops in 76 dialogs, 3 last-resort collapses) run as BCS started by the dialog. (P2, L)
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [Areas, actors and exits as plaintext sources](plaintext-areas.md) - Plaintext-pipeline step 2: emit area yaml + png (and actor names in .tra) in Stage A; compile the binaries in Stage B. (P2, L)
 * [Assignments from RAND, SEARCH, NAMETONUM](rand-assignments.md) - Express "assignment not expressible" cases: variables set from RAND, SEARCH or NAMETONUM. (P2, M)
@@ -71,6 +70,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Proficiency stars on creatures](cre-proficiencies.md) - Party members and armed monsters have 0 stars in every proficiency, so they all take the non-proficiency to-hit penalty (-2..-4, -4 for non-PC classes) with real weapons. (P2, M)
 * [Creature equipment](creature-equipment.md) - Equip the weapons and armour DS1 creatures carry (RDFF slot 255) instead of leaving them in the backpack. (P2, M)
 * [Creature inventories from RDFF](creature-inventories.md) - Put the items DS1 creatures carry (RDFF entries 2/4) into their CREs so they can be looted and given. (P2, M)
+* [Text-free dialog code run by a script](dialog-code-to-bcs.md) - Loops and branches with no text that dialogs skip or collapse (94 loops in 76 dialogs, 3 last-resort collapses) run as BCS started by the dialog. (P2, L)
 * [Using doors](door-use-semantics.md) - DS door use (locked, stuck, secret messages) and doors that host USE/LOOK/USEWITH handlers move to IE doors. (P2, M)
 * [Class progression tables (saves, THAC0, spell slots)](ds-class-progression.md) - The per-level tables classes.2da and clskills.2da name but tools/rules.py does not write yet: SAVE*, THAC0, MXSPL*, racial save bonuses. (P2, M)
 * [DS1 hit points and Constitution](ds-hp-con-rule.md) - DS1 has no additive per-level CON hit-point bonus; CON only sets a minimum level-up roll (rules block +0x38). GemRB uses the generic 2e hpconbon.2da from its shared override. (P2, S)
