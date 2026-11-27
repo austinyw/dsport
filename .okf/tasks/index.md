@@ -8,7 +8,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [Movement orders: FOLLOW, GO, FLEE](movement-orders.md) - Translate the DS order opcodes FOLLOW/GO/FLEE (and record every order in its order variable, so READORDERS tests see it). (P2, M)
 * [Store window (BG2-style shop UI)](store-window.md) - A store window for the STO stores merchants open: GUISTORE.chu (or a darksun window) and its GUIScript, BG2 layout. (P2, M)
-* [TOGGLE_STATE on non-door objects (REQUEST 5)](toggle-state-objects.md) - Translate REQUEST 5 on objects that are no toggle door (levers, fountains, ...): switch their second SCMD state and picture. (P2, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P2, S)
 * [TRANSFORM copies keep the template allegiance](transform-allegiance.md) - Creatures made by TRANSFORM (REQUEST 9) come from the template CRE with its default allegiance and script name, so the hostile drummers in D1RG02 come out neutral. (P2, M)
 * [Trap requests (REQUEST 7)](trap-requests.md) - Translate DS scripted traps (REQUEST 7, items 2030-2040 at a cell): avoided by find/remove traps or Detect Traps, else damage around the cell. (P2, M)
@@ -42,6 +41,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Sight and attack triggers on area objects](sight-attack-area-objects.md) - INLOS/NOTINLOS/ATTACK handlers registered on objects that are not actors have no GemRB event yet. (P3, M)
 * [Region-tinted and cycling sprite palettes](sprite-palettes.md) - Sprites use PAL 1 colours for the region-tinted (96-111) and palette-cycling (240-252) ranges. (P3, M)
 * [Start menu like the original](startup-menu.md) - A start menu matching the original DS1 screen, with BG-style clickable buttons. (P3, M)
+* [Using a toggle object toggles it (IT1R flag 1)](use-toggle-scenery.md) - In DS, using a non-door object whose item type has IT1R flag 1 toggles object flag 0x40 like REQUEST 5. Find those objects and make them toggle when used. (P3, M)
 * [Walk/jog toggle](walk-jog-toggle.md) - Jog is the default; add a UI toggle (GemRB.GameControlToggleAlwaysRun). (P3, S)
 * [Wall occlusion polygons](wall-occlusion.md) - Actors walk over baked-in walls; add WED wall polygons from the GMAP wall data. (P3, M)
 
@@ -108,3 +108,4 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Semyon re-offers to be untied after freeing](semyon-offer-check.md) - Bug (user-confirmed): freed Semyon (319) still offers "Should I untie you?/I'll free you!"; fix the lflag 27/7 translation. (P2, S)
 * [Sessions manage their own worktrees and claim tasks](session-worktrees.md) - tools/session.py start/finish: each session claims a free task (shared claims file, no touches overlap), works it in its own worktree, merges into main and cleans up, without the user running git. (P2, M)
 * [Merchants as STO stores](shops-to-sto.md) - Turn DS merchants (SHOP) into IE stores: STO files with their stock, StartStore in their dialogs. (P2, L)
+* [TOGGLE_STATE on non-door objects (REQUEST 5)](toggle-state-objects.md) - Translate REQUEST 5 on objects that are no toggle door (levers, fountains, ...): switch their second SCMD state and picture. (P2, M)
