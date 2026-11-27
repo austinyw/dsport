@@ -1,0 +1,28 @@
+// Range probe for tests/scenarios/follow_clone.json, run as Player1's override script
+// (ChangeAIScript("FCLN",0) as Player1; the party only jumps, so a block firing cuts no walk short).
+// The harness evaluates triggers with the area as sender, where Range() means nothing.
+// FTNEAR: 1 while object 232 (DS232) is within range 8 of Player1, else 0.
+// FTFAR:  1 once it was seen out of range 20.
+IF
+  !Range("DS232",20)
+  !Global("FTFAR","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("FTFAR","GLOBAL",1)
+END
+
+IF
+  Range("DS232",8)
+  !Global("FTNEAR","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("FTNEAR","GLOBAL",1)
+END
+
+IF
+  !Range("DS232",8)
+  Global("FTNEAR","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("FTNEAR","GLOBAL",0)
+END
