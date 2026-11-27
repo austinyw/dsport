@@ -3,11 +3,11 @@ type: task
 title: 'Run the scenario suite in parallel'
 description: 'The full suite (34 scenarios, ~15 s each) takes ~8–9 min run one at a time. Give each run its own folder, cache and log so 3–4 GemRB instances can run at once, and add a one-command full-suite runner.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: []
-touches: [tools/harness.py, tools/paths.py, gemrb/GUIScripts/darksun/DSHarness.py]
+touches: [tools/harness.py, gemrb/GUIScripts/darksun/DSHarness.py, .okf/testing/scenario-format.md, .okf/testing/play-test-harness.md, .okf/project/working-rules.md, .okf/project/task-workflow.md, .okf/project/resume.md]
 tags: [harness, verification, speed]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Run the full scenario suite (required before every translator/build commit, and the user wants the full suite every time to catch regressions) in a few minutes instead of ~8–9, by running several scenarios at once. Same results, no scenario dropped.
+
+**Result (2026-11-27):** `harness.py --all [-j N] [--retry N]` runs all 41 scenarios 4 at a time in 176 s (sequential `-j1`: 658 s, same 41/41 PASS). Each slot has its own folder, cache, saves and hidden desktop (`build/harness/slot<n>`, passed to DSHarness as `$DS_HARNESS_DIR`); failures are rerun alone and reported as flaky. Fixed on the way: a log-handle inheritance race between parallel CreateProcess calls, and a dialog page race in DSHarness (wait up to 3 s for the next page). `-j6` (128 s) shows more dialog-model drift, now [its own task](/tasks/harness-dialog-drift.md). Step 5 (condition-based waits) not done: the 2 s shutdown sleep only applies on timeout, so the gain is smaller than estimated.
 
 ## Context
 - Measured 2026-11-27 (build/harness/runs): a scenario takes 8–30 s, ~15 s on average: ~4 s start-up (GemRB start plus area load, including fixed 1.5 s + 1.0 s settle waits in DSHarness.py), 4–18 s of steps, ~2 s shutdown (`time.sleep(2)` in harness.py `run`). Runs are sequential.

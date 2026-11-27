@@ -40,7 +40,7 @@ The port must run on other people's stock GemRB installs. Never edit GemRB's bin
 - **Never show a window or steal focus**: the user watches videos while tests run. The harness runs GemRB on a hidden desktop; `--foreground` only when the user asks.
 - A test that passes may pass by accident (`move_trigger` once did): check that the setup really puts the party where the scenario says.
 - Don't run smoke tests before archiving the user's GemRB.log (run_capture and the harness archive it to build/playlogs/ first).
-- All scenarios must pass before a commit that touches the translator or build.
+- All scenarios must pass before a commit that touches the translator or build: `tools/harness.py --all` (4 at a time, ~3 min; see [Scenario format](/testing/scenario-format.md)).
 
 ## Knowledge
 - This bundle replaces PLAN.md, NOTES.md, FEATURES.md and the docs/ notes (removed 2026-11-24). Record durable findings in the relevant concept, open work as a task in [/tasks/](/tasks/index.md), and the user's ideas in [/ideas/](/ideas/index.md).
