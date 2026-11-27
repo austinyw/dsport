@@ -18,6 +18,7 @@ Usage (from dsport/):
 import os, re, sys
 
 TASKS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.okf', 'tasks')
+CLAIMED = set()
 SECTIONS = [('in-progress', 'In progress'), ('ready', 'Ready (no open dependencies)'),
             ('blocked', 'Blocked (waiting on another task)'), ('needs-user', 'Needs the user'),
             ('later', 'Later (epics)'), ('done', 'Done')]
@@ -60,6 +61,15 @@ def load():
             'touches': _list(fm.get('touches', '[]')),
         }
     return tasks
+
+
+def claimed():
+    """Slugs held by a session (tools/session.py claims, shared by all worktrees): in progress elsewhere."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import json, paths
+    f = os.path.join(paths.MAIN, '.git', 'dsport-claims.json')
+    claims = json.load(open(f, encoding='utf-8')) if os.path.exists(f) else {}
+    return {s for s, c in claims.items() if os.path.isdir(c['worktree'])}
 
 
 def bucket(t, tasks):
@@ -110,7 +120,8 @@ def write_index(tasks):
 
 
 def ready(tasks):
-    return sorted((t for t in tasks.values() if bucket(t, tasks) == 'ready'), key=lambda t: (t['prio'], t['slug']))
+    """Ready tasks no session holds (claims only filter this list; the board itself shows committed states)."""
+    return sorted((t for t in tasks.values() if bucket(t, tasks) == 'ready' and t['slug'] not in CLAIMED), key=lambda t: (t['prio'], t['slug']))
 
 
 def plan(tasks, n):
@@ -132,6 +143,7 @@ def plan(tasks, n):
 
 
 if __name__ == '__main__':
+    CLAIMED = claimed()
     tasks = load()
     args = sys.argv[1:]
     errs = check(tasks)

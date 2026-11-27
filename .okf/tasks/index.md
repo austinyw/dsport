@@ -90,3 +90,4 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Oversized and recursive dialogs](oversized-dialogs.md) - Six dialogs exceed the budgets and six hit recursion (Announcer G0040001, G0720001, G0290001, G2010001, G1680001, G1900001). (P2, L)
 * [Two sessions in parallel (worktrees)](parallel-worktrees.md) - Make build, harness and logs path-configurable so two Claude sessions can work in separate git worktrees without overwriting each other. (P2, M)
 * [PICKUP triggers](pickup-triggers.md) - Map DS PICKUP handlers (8 registrations, 7 TODO) once items exist on the ground. (P2, M)
+* [Sessions manage their own worktrees and claim tasks](session-worktrees.md) - tools/session.py start/finish: each session claims a free task (shared claims file, no touches overlap), works it in its own worktree, merges into main and cleans up, without the user running git. (P2, M)

@@ -1,7 +1,7 @@
 ---
 type: playbook
-title: "Resume checkpoint"
-description: "Where the last session stopped: current task, uncommitted work, next step, questions for the user. Read first at session start; update at every task boundary and before long steps."
+title: "Shared session notes"
+description: "Notes every session reads at start: open questions for the user and pitfalls. Per-session progress lives in each worktree's SESSION.md."
 status: draft
 tags: [workflow, tasks, resume]
 generated:
@@ -9,21 +9,12 @@ generated:
   at: 2026-11-26T03:00:00Z
 ---
 
-# Resume checkpoint
+# Shared session notes
 
-Updated 2026-11-26 (parallel-worktrees). A new session reads this file before anything else and continues from **Next step**; it then keeps the file current (rewrite it, don't append) at each task boundary and before each build or full scenario run. Why: a session resumed after a long pause re-reads its whole context uncached; a fresh session that starts here costs a few small files.
+Read at session start (after CLAUDE.md's session loop). Since 2026-11-26 every task runs in its own worktree via `tools/session.py`; where a session stopped is in that worktree's `SESSION.md` (gitignored), and an orphaned worktree is resumed by the next `session.py start`. Add to this file only in a task commit (a question or a pitfall), never rewrite it whole: several branches merge into it.
 
-## Mode
-Working the P2 tasks in board order (`.venv/Scripts/python.exe tools/okf_tasks.py --ready`), inline, one commit per task, until user input is needed. Ask the questions below in one batch at the end.
-
-## Current task: none (parallel-worktrees committed)
-All 30 scenarios pass (build/all_scen.txt). Cfgs now live in build/ (darksun-ds1.cfg); GUIScripts deploy to build/gui.
-The old <gemrb>/GUIScripts/darksun copy is no longer used (left in place; the user may delete it).
-Uncommitted and not ours: bg1_dialogue.jpg, dsun_dialogue.png.
-
-## Next step
-Continue P2 in board order (`okf_tasks.py --ready`). Two sessions may now run in separate worktrees
-("Parallel sessions" in task-workflow.md).
+## State of main
+All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in main and not ours: bg1_dialogue.jpg, dsun_dialogue.png.
 
 ## Questions for the user
 None open.

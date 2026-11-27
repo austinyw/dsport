@@ -43,17 +43,18 @@ Body: Goal, Context (links to the concepts to read first), Approach (a suggested
 6. New work you discover becomes a new task file with honest `depends_on` and `touches`; a decision only the user can make becomes `needs-user`, with the question in the body.
 
 ## Planning
-- Work is done in the main session, one task at a time; subagents are not used (user instruction, 2026-11-24).
+- Each session works one task at a time in its own worktree; several sessions may run in parallel (see below). Subagents are not used (user instruction, 2026-11-24).
 - Before starting a request, plan it: split it into atomic tasks (one goal, one acceptance check, one commit each) with honest `depends_on` and `touches`, then take them in dependency order.
 - `touches` still matters: it shows which tasks can be batched and which files several tasks regenerate (e.g. `gemrb/override/action.ids`).
 - Long dependency chains: items ([Convert DS items to ITM](/tasks/item-itm-conversion.md) → [GIVE/TAKE/SEARCH/DROP](/tasks/item-script-actions.md) → [USEWITH replies](/tasks/usewith-dialogue-replies.md)) and the installer ([plaintext areas](/tasks/plaintext-areas.md) → [stage split](/tasks/installer-stage-split.md) → [round trip](/tasks/round-trip-test.md)).
 
 ## Parallel sessions (worktrees)
-Two sessions may work at once, each in its own git worktree (`claude --worktree <name>` or EnterWorktree, under `dsport/.claude/worktrees/<name>`, on its own branch), on tasks that `okf_tasks.py --plan 2` picks (disjoint `touches`).
-- Every build, test run and log goes to that checkout's `build/` (paths: `tools/paths.py`; GUIScripts deploy to `build/gui`, not the GemRB folder). `extract/`, `ref/` and `.venv/` are read from the main checkout when the worktree has none, so nothing needs copying; run tools as `<main>/.venv/Scripts/python.exe tools/...` from the worktree.
-- A worktree build is a full one (~70 s, ~3 GB): build there before running scenarios.
-- `resume.md` is per checkout: each session keeps its own. `tasks/index.md` is generated: after a merge, regenerate it (`okf_tasks.py`) instead of resolving its conflicts.
-- When the task is done: commit on the worktree branch, merge it into main from the main checkout, then `tools/clean_build.py` in the worktree and `git worktree remove`.
+Every task is worked in its own git worktree (`dsport/.claude/worktrees/<slug>`, branch `task/<slug>`), and several sessions may run at once. Sessions manage this themselves with `tools/session.py`; the loop is in CLAUDE.md ("Session loop").
+- **Claims** keep sessions apart: `session.py start` takes a lock, reads `<main>/.git/dsport-claims.json` (shared by all worktrees, never committed) and claims the first ready task that is not held and whose `touches` overlap no held task (so honest `touches` matter more than ever). `okf_tasks.py --ready/--plan` also skip held tasks; the board (`index.md`) shows only committed states.
+- **Orphans**: a claim whose worktree saw no change (sources, `SESSION.md`, git index, harness run, GemRB.log) for 2 h belongs to a stopped session; the next `start` adopts it (once) and that session continues from the worktree's `SESSION.md`.
+- **Finish**: `session.py finish <slug>` merges `--no-ff` into main, regenerates the board (an `index.md` conflict is resolved that way; any other conflict aborts the merge), removes the worktree's `build/`/`work/`, the worktree and the branch, and releases the claim. The session must leave the worktree first (ExitWorktree keep): Windows cannot delete a shell's cwd.
+- Worktrees are made with `git worktree add` from main's HEAD and entered with EnterWorktree `path` (EnterWorktree's own create branches from origin, and this repo has no remote).
+- Every build, test run and log goes to the worktree's own `build/` (`tools/paths.py`; GUIScripts deploy to `build/gui`, not the GemRB folder). `extract/`, `ref/` and `.venv/` come from the main checkout. A worktree build is a full one (~70 s, ~1.5 GB): build before running scenarios.
 - Timing flakes (hostile_turn, set_door) may show up more often while two games run: rerun before investigating.
 
 ## Ideas
