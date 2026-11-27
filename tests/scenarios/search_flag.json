@@ -1,0 +1,29 @@
+{
+  "name": "search_flag",
+  "about": "A flag set from SEARCH splits the script path (task rand-assignments). Cragg's sight handler (object 31, D1RG2B, GPL 168@0x0004, TL31 = 2) sets lflag[0] = SEARCH(party, item 30041: his body) and greets by it: with the body 'My body! You strangers have done me a great favor' (S1686355), without it 'Beware all who dare to enter this sacred mausoleum' (S1688406). The SET becomes PartyHasItem(\"DI30041\") blocks and their negation. Before, the SET was a TODO and the IF on the flag was skipped: Cragg thanked a party that had no body. Part 1: no body. Part 2: the body is created first (start items are created after the first script pass, which would race the sight block), then the sight trigger is re-armed.",
+  "start": {
+    "area": "D1RG2B",
+    "pos": [1440, 420],
+    "globals": {"TL31": 2, "GF612": 0, "GF614": 0, "PL31_2": 0, "L168F00": 0},
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "steps": [
+    {"expect": "!PartyHasItem(\"DI30041\")", "label": "no body"},
+    {"dialog": "S1688406", "speaker": "DS31"},
+    {"shot": "cragg_nobody"},
+    {"continue": true},
+    {"continue": true},
+    {"say": "Goodbye"},
+    {"wait": 1000},
+    {"do": "CreateItem(\"DI30041\",0,0,0)", "who": 1, "time": 500},
+    {"expect": "PartyHasItem(\"DI30041\")", "label": "the body"},
+    {"do": "SetGlobal(\"TL31\",\"GLOBAL\",2)", "who": 1, "time": 300},
+    {"do": "SetGlobal(\"GF614\",\"GLOBAL\",0)", "who": 1, "time": 300},
+    {"dialog": "S1686355", "speaker": "DS31"},
+    {"shot": "cragg_body"},
+    {"continue": true},
+    {"wait": 800},
+    {"expect": "Global(\"L168F01\",\"GLOBAL\",1)", "label": "the body greeting ran (L168F07 = 1 from the first talk ends it after page 1)"}
+  ]
+}
