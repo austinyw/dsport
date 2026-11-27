@@ -5,6 +5,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Ready (no open dependencies)
 
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
+* [Harness dialog model drifts from the engine under load](harness-dialog-drift.md) - DSHarness evaluates dialog root/next-state triggers itself; under load it picks a different state than the engine, so later choices land on the wrong page (the prisoner_free / usewith_creature flakes). (P2, M)
 * [Followers that are no actor](non-actor-followers.md) - Five objects (140, 144, 195, 209, 232) receive FOLLOW/GO orders but are no placed or created actor, so they get no follow loop: find out what they are and give them one. (P2, S)
 * [OTHER register set at runtime](runtime-other-register.md) - gname[8] (OTHER) set by engine calls (GETPARTY, nearest-object searches, combat) is unknown at translation time: 52 FOLLOW TODOs in GPL 47@0x0676 plus the HUNT/SET_ALLEGIANCE/GETXY leftovers of other-object-register. (P2, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P2, S)
@@ -98,6 +99,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Conditions on object fields](object-field-conditions.md) - Translate conditions on DS object fields ('special', N).M (hp, status, allegiance, ...). (P2, M)
 * [The "other" object register](other-object-register.md) - Model gname[8]/[12] and special 40 ("other") so HUNT, SET_ALLEGIANCE and GETXY on it translate. (P2, M)
 * [Oversized and recursive dialogs](oversized-dialogs.md) - Six dialogs exceed the budgets and six hit recursion (Announcer G0040001, G0720001, G0290001, G2010001, G1680001, G1900001). (P2, L)
+* [Run the scenario suite in parallel](parallel-scenario-runs.md) - The full suite (34 scenarios, ~15 s each) takes ~8–9 min run one at a time. Give each run its own folder, cache and log so 3–4 GemRB instances can run at once, and add a one-command full-suite runner. (P2, M)
 * [Two sessions in parallel (worktrees)](parallel-worktrees.md) - Make build, harness and logs path-configurable so two Claude sessions can work in separate git worktrees without overwriting each other. (P2, M)
 * [PICKUP triggers](pickup-triggers.md) - Map DS PICKUP handlers (8 registrations, 7 TODO) once items exist on the ground. (P2, M)
 * [Area art as png sources](plaintext-area-art.md) - Plaintext-pipeline step 2b: Stage A writes each area's tiles, door tiles, minimap and search map as png + the WED spec in the area yaml; Stage B compiles TIS/WED/MOS/SR/HT/LM. (P2, M)
