@@ -27,6 +27,7 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 - Editing Python through a bash heredoc turned `b'\0'` into a NUL byte (twice): use Edit/Write for `.py` files, or fix with a script file.
 - `hostile_turn` damage expects failed once (combat timing) and passed twice on rerun: a flake.
 - `set_door` failed once in a full run (4/6, 19s) and passed alone: a timing flake, watch for it.
+- Talk flake (2026-11-27, installer-stage-split): `prisoner_free`, then `usewith_creature` and `usewith_object` each failed once in full runs with "dialog did not start" / trace var mismatch (prisoner_free opened in s8 instead of s6) and passed alone: rerun before investigating.
 - A `*` in a 2DA whose default is `0` reads back as `0` with GTV_STR: write `-1` where a GUIScript tests for "no table".
 - Three scenarios in a row once died 1s after launch (exit -1, no done event) during a full run and passed on rerun: rerun before investigating.
 - A full build peaked at 10.8 GB once: memo hits must count against a budget (MAX_COPIES). Watch build memory after translator changes.
