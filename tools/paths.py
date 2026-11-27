@@ -6,7 +6,8 @@ GEMRB     the GemRB install (read only: gemrb.exe, plugins, demo/, GUIScripts/, 
           $DS_GEMRB, default: the folder above MAIN
 OUT       everything a build or a test run writes: $DS_OUT, default CHECKOUT/build
           OUT/ds1 game (GemRB.log lands here), cache, saves, playlogs, harness, gui/GUIScripts, both cfg files
-WORK      intermediate sources (work/ds1/src): CHECKOUT/work
+WORK      intermediate sources (work/ds1/src): $DS_WORK, default CHECKOUT/work
+DS1_DATA, DS2_DATA  the original games: $DS_DS1 / $DS_DS2, default GEMRB/Dark Sun, GEMRB/Dark Sun 2
 EXTRACT   extracted SSI data, REF reference clones: $DS_EXTRACT / $DS_REF, default this checkout's folder
           if it exists, else the main checkout's (both are gitignored, so a new worktree has neither)
 """
@@ -40,8 +41,8 @@ MAIN = _main_checkout(CHECKOUT)
 IS_WORKTREE = os.path.normcase(MAIN) != os.path.normcase(CHECKOUT)
 GEMRB = os.path.abspath(os.environ.get('DS_GEMRB') or os.path.dirname(MAIN))
 DEMO = os.path.join(GEMRB, 'demo')
-DS1_DATA = os.path.join(GEMRB, 'Dark Sun')            # the original games (read only)
-DS2_DATA = os.path.join(GEMRB, 'Dark Sun 2')
+DS1_DATA = os.path.abspath(os.environ.get('DS_DS1') or os.path.join(GEMRB, 'Dark Sun'))   # the original games (read only)
+DS2_DATA = os.path.abspath(os.environ.get('DS_DS2') or os.path.join(GEMRB, 'Dark Sun 2'))
 SRC = os.path.join(CHECKOUT, 'gemrb')                  # our hand-written port content
 OUT = os.path.abspath(os.environ.get('DS_OUT') or os.path.join(CHECKOUT, 'build'))
 GAME = os.path.join(OUT, 'ds1')
@@ -54,7 +55,7 @@ HARNESS = os.path.join(OUT, 'harness')                 # current/ (DSHarness.py 
 GUI = os.path.join(OUT, 'gui')                         # GUIScriptsPath: GUI/GUIScripts/{*.py, darksun/}
 CFG = os.path.join(OUT, 'darksun-ds1.cfg')
 TEST_CFG = os.path.join(OUT, 'darksun-ds1-test.cfg')
-WORK = os.path.join(CHECKOUT, 'work')
+WORK = os.path.abspath(os.environ.get('DS_WORK') or os.path.join(CHECKOUT, 'work'))
 EXTRACT = _first('DS_EXTRACT', 'extract')
 REF = _first('DS_REF', 'ref')
 RECORDS = os.path.join(EXTRACT, 'ds1', 'records')
