@@ -4,14 +4,12 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Teleports to destinations set before a dialog](computed-teleport-destinations.md) - TELEPORT(32766, gnum[120], gnum[121], gnum[122]) in script dialogs: the destination is set as constants just before the dialog starts. The castle (D1RG1C/1D) is entered this way. (P2, M)
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [Followers that are no actor](non-actor-followers.md) - Five objects (140, 144, 195, 209, 232) receive FOLLOW/GO orders but are no placed or created actor, so they get no follow loop: find out what they are and give them one. (P2, S)
 * [OTHER register set at runtime](runtime-other-register.md) - gname[8] (OTHER) set by engine calls (GETPARTY, nearest-object searches, combat) is unknown at translation time: 52 FOLLOW TODOs in GPL 47@0x0676 plus the HUNT/SET_ALLEGIANCE/GETXY leftovers of other-object-register. (P2, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P2, S)
 * [TRANSFORM copies keep the template allegiance](transform-allegiance.md) - Creatures made by TRANSFORM (REQUEST 9) come from the template CRE with its default allegiance and script name, so the hostile drummers in D1RG02 come out neutral. (P2, M)
 * [Trap requests (REQUEST 7)](trap-requests.md) - Translate DS scripted traps (REQUEST 7, items 2030-2040 at a cell): avoided by find/remove traps or Detect Traps, else damage around the cell. (P2, M)
-* [2e monsters reference](2e-monsters-reference.md) - Index the two Dark Sun Monstrous Compendia by monster name and page so creature conversion can cite stats without reading the books. (P3, S)
 * [Arena bout (REQUEST 14)](arena-bout-request.md) - Translate the arena bout with Celgor (REQUEST 14, GPL 2, region 42): clone the fighters, set allegiances, start the fight. (P3, M)
 * [BIFC packaging](bifc-packaging.md) - The deduped TIS compress from 468 MB to 30 MB; GemRB reads compressed BIFC archives listed in chitin.key. (P3, M)
 * [BLOCK/UNBLOCK_SIGHT on cells](block-sight-cells.md) - REQUEST 12/13 (19 UNBLOCK_SIGHT TODOs) change only line of sight; hidden cell doors cannot do that without blocking movement. (P3, M)
@@ -78,6 +76,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [2e Dark Sun rules into OKF](2e-rules-extract.md) - Read only the indexed pages of the 2e Dark Sun books that answer open rule questions and record the data in OKF concepts (book + page cited), then fix the tables that used stand-in values. (P2, M)
 * [Area and creature strings through strings.tra](area-strings-tra.md) - Plaintext-pipeline step 2c: creature names and the strrefs an area source holds (door locked text, info-point text) become @ids in strings.tra instead of going straight into the TLK. (P2, M)
 * [BLOCK/UNBLOCK_CELL on other cells](block-cells-general.md) - Cell blocks that are not a toggle door (8 BLOCK_CELL, 50 UNBLOCK_CELL TODOs) need a search-map mechanism, e.g. invisible ARE doors with impeded cells only. (P2, M)
+* [Teleports to destinations set before a dialog](computed-teleport-destinations.md) - TELEPORT(32766, gnum[120], gnum[121], gnum[122]) in script dialogs: the destination is set as constants just before the dialog starts. The castle (D1RG1C/1D) is entered this way. (P2, M)
 * [Proficiency stars on creatures](cre-proficiencies.md) - Party members and armed monsters have 0 stars in every proficiency, so they all take the non-proficiency to-hit penalty (-2..-4, -4 for non-PC classes) with real weapons. (P2, M)
 * [Creature equipment](creature-equipment.md) - Equip the weapons and armour DS1 creatures carry (RDFF slot 255) instead of leaving them in the backpack. (P2, M)
 * [Creature inventories from RDFF](creature-inventories.md) - Put the items DS1 creatures carry (RDFF entries 2/4) into their CREs so they can be looted and given. (P2, M)
@@ -115,4 +114,5 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [TOGGLE_STATE on non-door objects (REQUEST 5)](toggle-state-objects.md) - Translate REQUEST 5 on objects that are no toggle door (levers, fountains, ...): switch their second SCMD state and picture. (P2, M)
 * [Side effects of travel-region handlers](travel-region-side-effects.md) - Move handlers that exits.py made into travel regions are skipped, so their text/flags/conditions are lost. (P2, M)
 * [Box conditions on LastTrigger](trigger-box-condition.md) - D1RG2601 tests Exists(LastTrigger[x1.y1.x2.y2]) to pick the hole or the stench text; in GemRB it is false with the party inside the box. (P2, S)
+* [2e monsters reference](2e-monsters-reference.md) - Index the two Dark Sun Monstrous Compendia by monster name and page so creature conversion can cite stats without reading the books. (P3, S)
 * [Build size](build-size.md) - The build is 1.2 GB of uncompressed TIS. (P3, M)
