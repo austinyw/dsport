@@ -14,6 +14,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region, W, H, T, GM_BLOCK, GM_LOS
 from ie import formats as F
+from plain.areasrc import write_art
 import doors as D
 
 SCALE = 3
@@ -139,7 +140,7 @@ def add_cell_doors(area, rid, cells):
     """Hidden ARE doors (no tiles, not clickable) for GMAP cells that scripts block or unblock (REQUEST 10/11).
     Closed = the cell's search-map cells are DOOR_IMPASSABLE. A cell blocked in the GMAP at load starts closed
     and its SR cells are made walkable, so opening it frees them (GemRB keeps the SR terrain bits). Rewrites
-    the WED (door entries without tiles) and SR.BMP."""
+    area.wed_spec (WED door entries without tiles) and area.sr; areasrc.dump writes them."""
     x0, y0 = area.crop[:2]
     gm = area.region.gmap
     sr = area.sr
@@ -157,12 +158,7 @@ def add_cell_doors(area, rid, cells):
         mid = (px + 8 * SCALE, py + 8 * SCALE)
         area.doors.append({'name': name, 'wed': name, 'flags': F.DOOR_HIDDEN | (0 if blocked else F.DOOR_OPEN),
                            'open': box, 'closed': box, 'open_ib': [], 'closed_ib': ib, 'use': [mid, mid]})
-        area.wed_spec[3].append((name, []))
-    w_t, h_t, secondary, wed_doors = area.wed_spec
-    with open(os.path.join(area.out_dir, area.name + '.WED'), 'wb') as f:
-        f.write(F.write_wed(area.name, w_t, h_t, secondary=secondary, doors=wed_doors))
-    with open(os.path.join(area.out_dir, area.name + 'SR.BMP'), 'wb') as f:
-        f.write(F.write_bmp8(sr, [(0, 0, 0)] * 256))
+        area.wed_spec[2].append((name, []))
 
 
 def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_ids=(), write_are=True, piles=None):
@@ -216,12 +212,14 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
                 extra.append(closed_canvas[ty*64:ty*64+64, tx*64:tx*64+64])
             wed_doors.append((door_name(grp[0].oid), cells))
             door_groups.append((door_name(grp[0].oid), grp, cells))
-    wr('.TIS', F.write_tis(canvas, r.pal, extra))
-    wr('.WED', F.write_wed(name, w_t, h_t, secondary=secondary, doors=wed_doors))
+    # closed door tiles at their canvas places (the rest is padding colour): <AREA>_doors.png
+    doors_canvas = np.full((ph, pw), dark, np.uint8)
+    for c in secondary:
+        ty, tx = divmod(c, w_t)
+        doors_canvas[ty*64:ty*64+64, tx*64:tx*64+64] = closed_canvas[ty*64:ty*64+64, tx*64:tx*64+64]
     # minimap at original 1x resolution (map window), doors as the region loads them
     mini = np.full((ph // SCALE, pw // SCALE), dark, np.uint8)
     mini[:src.shape[0], :src.shape[1]] = bg_state[y0:y1, x0:x1]
-    wr('.MOS', F.write_mos(mini, r.pal))
     # search map: one cell per 16x12 area px; sample GMAP at cell centre
     sw, sh = w_t * 4, -(-(h_t * 64) // 12)
     gm = np.frombuffer(r.gmap, np.uint8).reshape(H, W)
@@ -234,10 +232,6 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
                 continue                                  # padding: blocked
             g = gm[oy // T, ox // T]
             sr[cy, cx] = {0x00: 1, 0x40: 2, 0x80: 3}.get(g & 0xC0, 0)
-    grey = [(i, i, i) for i in range(256)]
-    wr('SR.BMP', F.write_bmp8(sr, [(0, 0, 0)] * 256))
-    wr('HT.BMP', F.write_bmp8(np.full((sh, sw), 128, np.uint8), grey))
-    wr('LM.BMP', F.write_bmp8(np.zeros((sh, sw), np.uint8), [(255, 255, 255)] + grey[1:]))
     # ARE: one entrance at the walkable cell nearest the walkable-area centre
     ys, xs = np.where(sr == 1)
     cy, cx = ys.mean(), xs.mean()
@@ -254,9 +248,13 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     add_piles(a, r, x0, y0, x1, y1, piles)
     a.door_groups = door_groups              # [(WED door name, [doors.Door], tilemap indexes)]
     a.doors = [are_door(game, wname, grp, (x0, y0), sr) for wname, grp, _cells in door_groups]
-    # kept for add_cell_doors (cell doors are found while translating, after the WED/SR are written)
-    a.sr, a.out_dir, a.wed_spec = sr, out, (w_t, h_t, secondary, wed_doors)
+    # the art stays in memory: add_cell_doors still edits the SR map and WED doors (cell doors are found
+    # while translating), then areasrc.dump writes it as png + the yaml's wed spec and Stage B compiles it
+    a.sr = sr
+    a.art = {'pal': r.pal, 'tiles': canvas, 'doors': doors_canvas, 'mini': mini}
+    a.wed_spec = (w_t, h_t, wed_doors)
     if write_are:
+        write_art(a, out)
         wr('.ARE', a.build())
     print(f'{name}: {pw}x{ph}px ({w_t}x{h_t} tiles), crop orig {x0},{y0}-{x1},{y1}, entry {ex},{ey}, '
           f'walkable {int((sr == 1).sum())}/{sr.size} cells'
