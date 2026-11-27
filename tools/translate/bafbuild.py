@@ -168,6 +168,8 @@ class InitBuilder:
         self.units, self.resume_ids, self.pending = [], {}, [(0, key, addr, ())]
         ar = self.ctx.areas.get(self.rid)
         env0 = {'_geom': (ar.crop, self.ctx.scale)} if ar is not None and hasattr(ar, 'crop') else {}
+        if self.handler and self.owner is not None and self.host != 'region':
+            env0['_owner'] = (self.owner, self.host == 'actor')     # gname[6]/[7]: object fields fold (core)
         while self.pending:
             uid, k, a, st = self.pending.pop(0)
             self.unit, self.paths = uid, []
