@@ -1,0 +1,20 @@
+{
+  "name": "place_effect",
+  "about": "PLACE_OBJECT (REQUEST 17) -> CreateVisualEffect(Object) with a one-shot effect BAM (sprites.effect_bam). D1RG03: with both keys (DI02010, DI02011), GF312 set and GF298 clear, walking into the north move region (Move3, script D1RG0300, GPL 73@0x06b1) flashes the teleport effect 8304 on the walker (GETXY(gname[5]) -> LastTrigger), twice, then arms the in-sight trigger TL32. The effect BAM must exist and the flash must not log 'Failed to create effect'.",
+  "start": {
+    "area": "D1RG03",
+    "pos": [2100, 330],
+    "globals": {"GF298": 0, "GF312": 1, "PD1RG0300": 0, "TL32": 0},
+    "items": ["DI02010", "DI02011"]
+  },
+  "watch": ["TL32", "L073F07"],
+  "timeout": 60,
+  "steps": [
+    {"py": "from ie_restype import RES_BAM\nassert GemRB.HasResource('D1E08304', RES_BAM), 'effect BAM D1E08304 missing'", "time": 200},
+    {"expect": "Global(\"TL32\",\"GLOBAL\",0)", "label": "in-sight trigger not armed before"},
+    {"move": [2100, 165], "time": 3000},
+    {"until": "Global(\"TL32\",\"GLOBAL\",1)", "timeout": 8000},
+    {"expect": "Global(\"L073F07\",\"GLOBAL\",1)", "label": "the handler ran the flash block"},
+    {"shot": "place_effect"}
+  ]
+}
