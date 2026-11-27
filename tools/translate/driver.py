@@ -146,6 +146,16 @@ class Ctx:
         self.cell_doors.setdefault(r, set()).add((x, y))
         return C.DoorRef(f'C{r:02X}{x:02X}{y:02X}', r, [(x, y)], False, False)   # = rgn2area.cell_door_name
 
+    def follow(self, oid, target):
+        """Record a FOLLOW of `target` (IE object text) by object `oid` -> the target's index (follow_var).
+        bafbuild.follow_blocks writes the follow loop into oid's script; index 0 is always Player1."""
+        if not hasattr(self, 'followers'):
+            self.followers = {}
+        ts = self.followers.setdefault(oid, ['Player1'])
+        if target not in ts:
+            ts.append(target)
+        return ts.index(target)
+
     def creature(self, oid):
         """CRE resref for object `oid`, recorded so the build writes that CRE."""
         self.creatures.add(oid)
