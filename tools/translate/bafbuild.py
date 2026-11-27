@@ -64,12 +64,18 @@ def area_value(rid):
 
 
 class InitBuilder:
-    def __init__(self, ctx, rid, area, placed, handler=False, host='region', owner=None, pc='PC'):
+    def __init__(self, ctx, rid, area, placed, handler=False, host='region', owner=None, pc='PC', scope='GLOBAL',
+                 gname=None):
         self.ctx, self.rid, self.area, self.placed = ctx, rid, area, placed
         self.handler = handler   # translating a trigger handler (not the region init)
         self.host, self.owner = host, owner
-        self.pc = pc             # GLOBAL resume variable of this script unit (0 = idle)
+        self.pc = pc             # resume variable of this script unit (0 = idle)
+        self.scope = scope       # its scope: GLOBAL, or LOCALS for a call that a talk dialog makes (per speaker)
+        self.stop = None         # build_call: (key, addr) where the called code ends (at the caller's stack)
+        self.seed = {}           # build_call: static values every unit starts from
         self.gname, self.dlg_gname = gname_maps(host, owner)
+        if gname is not None:
+            self.gname = dict(gname)
         self.chunks = {}
         self.paths = []          # (formula, [action or '// TODO ...'])
         self.moves = []          # init only: (box (x,y,w,h), offset, chunk, gate, path formula)
@@ -118,12 +124,19 @@ class InitBuilder:
         """-> [(unit id, paths)]; unit 0 is the init proper."""
         return self.build_units(('MAS ', mas), 0)
 
-    def build_handler(self, chunk, off):
+    def build_handler(self, chunk, off, stop=None, seed=None):
+        """A trigger handler from GPL (chunk, off) -> units. With `stop` (an address in that chunk) it is a
+        call from a dialog instead (text-free code the dialog can't branch on, task dialog-code-to-bcs): it
+        starts at resume point 1 (the dialog sets PC = 1), ends at `stop` (PC = 0), and every unit starts
+        from the static values `seed` (what the dialog knew and the code does not write)."""
         saved, saved_owner = dict(C.GNAME_OBJECT), self.ctx.owner
         C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(self.gname)
         self.ctx.owner = self.owner
         try:
-            return self.build_units(('GPL ', chunk), off)
+            if stop is None:
+                return self.build_units(('GPL ', chunk), off)
+            self.stop, self.seed = (('GPL ', chunk), stop), dict(seed or {})
+            return self.build_units(('GPL ', chunk), off, first=1)
         finally:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
             self.ctx.owner = saved_owner
@@ -134,7 +147,8 @@ class InitBuilder:
         if not self.handler or key[0] != 'GPL ' or any(k[0] != 'GPL ' for k, _ in stack):
             return False
         self.flush(env, actions)
-        name = self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname)
+        name = self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
+                                      host=(self.host, self.owner, self.rid))
         actions.append(DIALOG_START.format(name))
         return True
 
@@ -164,12 +178,15 @@ class InitBuilder:
     # (path splitting with a static environment). Where that stops being exact or affordable, the path is
     # cut: it sets the PC variable to a resume point, and the next tick continues there from the real
     # (now written) globals. Unit 0 starts from the trigger (PC = 0); unit n runs while PC = n.
-    def build_units(self, key, addr):
-        self.units, self.resume_ids, self.pending = [], {}, [(0, key, addr, ())]
+    def build_units(self, key, addr, first=0):
+        self.units, self.resume_ids, self.pending = [], {}, [(first, key, addr, ())]
+        if first:
+            self.resume_ids[(key, addr, ())] = first
         ar = self.ctx.areas.get(self.rid)
         env0 = {'_geom': (ar.crop, self.ctx.scale)} if ar is not None and hasattr(ar, 'crop') else {}
         if self.handler and self.owner is not None and self.host != 'region':
             env0['_owner'] = (self.owner, self.host == 'actor')     # gname[6]/[7]: object fields fold (core)
+        env0.update(self.seed)
         while self.pending:
             uid, k, a, st = self.pending.pop(0)
             self.unit, self.paths = uid, []
@@ -187,12 +204,12 @@ class InitBuilder:
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
             self.pending.append((self.resume_ids[rk], key, addr, stack))
-        actions.append(f'SetGlobal("{self.pc}","GLOBAL",{self.resume_ids[rk]})  // resume: {why}')
+        actions.append(f'SetGlobal("{self.pc}","{self.scope}",{self.resume_ids[rk]})  // resume: {why}')
         self.finish(path, actions, reset=False)
 
     def finish(self, path, actions, reset=True):
         if reset and self.unit:
-            actions.append(f'SetGlobal("{self.pc}","GLOBAL",0)')
+            actions.append(f'SetGlobal("{self.pc}","{self.scope}",0)')
         f = C.simplify(path)
         if f != ('const', False):
             self.paths.append((f, C.order_actions(actions)))
@@ -204,6 +221,8 @@ class InitBuilder:
             steps += 1
             if steps > MAX_STEPS:
                 return self.cut(key, addr, stack, env, path, actions, 'step limit')
+            if self.stop is not None and not stack and (key, addr) == self.stop:
+                break                                     # end of the code a dialog called
             ch = self.chunk(key); k = ch.index(addr)
             if k is None:
                 self.note(key, None, f'jump into the middle of an instruction at {addr:#x}', actions)
@@ -727,6 +746,94 @@ def object_boxes(a, scale, oid):
     return out
 
 
+TALK_GNAME = {5: 'LastTalkedToBy', 6: 'Myself', 7: 'Myself'}     # a talk dialog's objects, also in its speaker's script
+
+
+def call_targets(ctx, dlg, actors, placed_in):
+    """Scripts that run the calls of dialog `dlg` -> [(blocks key, gname map, owner, region)], [problems].
+    A script dialog: the scripts that start it (an actor's own, else the area script; Player1 stands for a
+    move trigger's LastTrigger there). A talk dialog: the script of each actor it is set on."""
+    out, bad = [], []
+    if dlg in ctx.dialog_hosts:
+        for host, owner, rid in sorted(ctx.dialog_hosts[dlg], key=repr):
+            if host == 'actor':
+                out.append((('actor', owner), gname_maps('actor', owner)[0], owner, rid))
+            elif host == 'area':
+                out.append((('area', rid), {5: 'Player1'}, owner, rid))
+            else:
+                out.append((('area', rid), {5: 'Player1', 6: 'Player1', 7: 'Player1'}, None, rid))
+        return out, bad
+    speakers = set(ctx.speakers.get(dlg, ())) | {o for o, ds in ctx.click_dialogs.items() if dlg in ds}
+    for oid in sorted(speakers):
+        rid = next((r for r, p in placed_in.items() if oid in p), None)
+        if oid in actors:
+            out.append((('actor', oid), TALK_GNAME, None, rid))
+        else:
+            bad.append(oid)
+    return out, bad
+
+
+def call_baf(units, var, scope, header, resume_guard):
+    """A dialog call's units -> BAF: unit n runs while the host's LOCALS var = n (the dialog sets it to 1).
+    A script dialog sets the GLOBAL var instead (its Myself is Player1): the first idle host claims the call
+    by moving it to its LOCALS. SetGlobal is instant (instant.ids), so the other copies of a multiply placed
+    host (they share the CRE script) see 0 in the same pass; without the claim each would run an iteration
+    per pass, and IncrementGlobal is queued, so they would all read the same counter."""
+    out = []
+    if scope == 'GLOBAL':
+        out.append('\n'.join([f'// {header}', f'// claim: the first idle host runs it', '', 'IF',
+                              f'  Global("{var}","GLOBAL",1)'] + ['  ' + g for g in resume_guard] +
+                             ['THEN', '  RESPONSE #100', f'    SetGlobal("{var}","GLOBAL",0)',
+                              f'    SetGlobal("{var}","LOCALS",1)', 'END', '']))
+        header = f'units of {var}'
+    out += [blocks_baf(paths, [f'Global("{var}","LOCALS",{uid})'] + list(resume_guard), (),
+                       header if uid == 1 else f'resume point {uid} of {var}')
+            for uid, paths in units]
+    return '\n'.join(out)
+
+
+def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
+    """Translate the text-free code dialogs call (driver.Ctx.dialog_call) into the scripts of their hosts:
+    blocks first in that script (ordered -5), guarded by the call variable. done: {(var, blocks key)};
+    cache: (var, gname, owner, region) -> (text, TODOs)."""
+    for c in list(ctx.dialog_calls.values()):
+        for dlg in sorted(c['dialogs']):
+            targets, bad = call_targets(ctx, dlg, actors, placed_in)
+            for oid in bad:
+                if (c['var'], ('bad', oid)) not in done:
+                    done.add((c['var'], ('bad', oid)))
+                    todo.setdefault(ctx.region, []).append((f'{dlg}.d', (f'GPL{c["chunk"]}@{c["entry"]:#06x}', '',
+                        f'dialog call {c["var"]}: speaker {oid} is no actor (no script runs it)')))
+            if not targets and not bad:
+                if (c['var'], dlg) not in done:
+                    done.add((c['var'], dlg))
+                    todo.setdefault(ctx.region, []).append((f'{dlg}.d', (f'GPL{c["chunk"]}@{c["entry"]:#06x}', '',
+                        f'dialog call {c["var"]}: the dialog has no host script')))
+            for hkey, gname, owner, rid in targets:
+                if (c['var'], hkey) in done:
+                    continue
+                done.add((c['var'], hkey))
+                ck = (c['var'], tuple(sorted(gname.items())), owner, rid)
+                if ck not in cache:
+                    region = ctx.region
+                    ctx.region = rid
+                    a = ctx.areas.get(rid)
+                    h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
+                                    host=hkey[0] if owner is not None else 'area', owner=owner, pc=c['var'], scope='LOCALS', gname=gname)
+                    units = h.build_handler(c['chunk'], c['entry'], stop=c['stop'], seed=c['seed'])
+                    ctx.region = region
+                    head = (f'dialog call {c["var"]} ({c["scope"]}) from {", ".join(sorted(c["dialogs"]))}: '
+                            f'GPL {c["chunk"]}@{c["entry"]:#06x} to {c["stop"]:#06x}; {len(units)} unit(s), '
+                            f'{len(h.todo)} TODO(s).')
+                    text = call_baf(units, c['var'], c['scope'], head,
+                                    ['ActionListEmpty()'] if hkey[0] == 'actor' else [])
+                    cache[ck] = (text, h.todo)
+                text, todos = cache[ck]
+                blocks.setdefault(hkey, []).append((-5, text))
+                where = f'{C.obj_script_name(hkey[1])}.baf' if hkey[0] == 'actor' else f'area script {rid}'
+                todo.setdefault(rid, []).extend((where, t) for t in todos)
+
+
 def translate_inits(ctx, regions, src_dir):
     """Stage A for scripts, for every region with a MAS chunk:
       <AREA>.baf      region init (+ dispatch blocks of object triggers whose object is no actor)
@@ -782,8 +889,10 @@ def translate_inits(ctx, regions, src_dir):
     pickup_done = set()                        # (host key, oid) whose PICKUP detector blocks are written
     from translate import driver               # (driver imports dlgbuild; no cycle at module load)
     dstats, dreasons, dtodo = collections.Counter(), collections.Counter(), []
+    calls_done, call_text = set(), {}
     while True:
         dtodo += driver.drain(ctx, src_dir, dstats, dreasons)   # dialogs handlers start may register more
+        dialog_calls(ctx, actors, placed_in, blocks, todo, calls_done, call_text)
         pending = [(lk, i) for lk, hs in list(ctx.handlers.items()) for i in range(len(hs)) if (lk, i) not in done]
         if not pending:
             break

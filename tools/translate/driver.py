@@ -36,6 +36,10 @@ class Ctx:
         self.owner = None             # object id whose trigger handler is being translated (gname[6]/[7])
         self.handlers = {}            # (letter, oid) -> [(chunk, off, range, kind, region)]; index+1 = handler number
         self.script_dialogs = {}      # (chunk, off, stack, gname) -> dialog name (dialogs started by scripts)
+        self.dialog_hosts = {}        # script dialog name -> {(host kind, owner, region)} of the scripts starting it
+        self.speakers = {}            # talk dialog name -> {oid} of the actors it is set on (translate_regions)
+        self.dialog_calls = {}        # see dialog_call
+        self.call_names = set()
 
     def entity_handler(self, letter, oid, chunk, off, rng, kind):
         """Register an object trigger handler -> its number (value of the T<letter><oid> variable)."""
@@ -46,9 +50,31 @@ class Ctx:
         hs.append((chunk, off, rng, kind, self.region))
         return len(hs)
 
-    def script_dialog(self, chunk, off, stack, gname):
+    def dialog_call(self, dlg, chunk, entry, stop, seed):
+        """Text-free code a dialog can't branch on (a dynamic loop, a collapsed IF), run by a script instead:
+        dialog `dlg` sets the returned (variable, scope) to 1 at GPL (chunk, entry), and bafbuild translates
+        the code from there to `stop` into the scripts of the dialog's hosts (translate_inits). A talk dialog's
+        call is LOCALS (its speaker's script runs it); a script dialog's is GLOBAL (the script that started it).
+        `seed`: static values {var key: value} the code starts from. A GLOBAL call belongs to one dialog (its
+        hosts run it; another dialog's hosts must not run it too), a LOCALS call is shared by talk dialogs."""
+        scope = 'GLOBAL' if dlg in self.dialog_hosts else 'LOCALS'
+        key = (scope, dlg if scope == 'GLOBAL' else None, chunk, entry, stop, tuple(sorted(seed.items(), key=repr)))
+        if key not in self.dialog_calls:
+            h = zlib.crc32(repr(key).encode())
+            name = f'PW{h:08X}'
+            while name in self.call_names:
+                h = (h + 1) & 0xFFFFFFFF; name = f'PW{h:08X}'
+            self.call_names.add(name)
+            self.dialog_calls[key] = {'var': name, 'scope': scope, 'chunk': chunk, 'entry': entry, 'stop': stop,
+                                      'seed': dict(seed), 'dialogs': set()}
+        c = self.dialog_calls[key]
+        c['dialogs'].add(dlg)
+        return c['var'], scope
+
+    def script_dialog(self, chunk, off, stack, gname, host=None):
         """A dialog that a script starts at GPL (chunk, off) inside the calls `stack` [(chunk, return addr)],
-        with gname objects `gname` ({n: object text}) -> dialog name. Plain talk-handler names when possible."""
+        with gname objects `gname` ({n: object text}) -> dialog name. Plain talk-handler names when possible.
+        `host` (kind, owner, region) of the script, recorded in dialog_hosts (it runs the dialog's calls)."""
         key = (chunk, off, tuple(stack), tuple(sorted(gname.items())))
         if key not in self.script_dialogs:
             # stable name (scenarios refer to it): S<chunk><16-bit hash of the entry point>, probing on a clash
@@ -59,6 +85,9 @@ class Ctx:
             self.script_dialogs[key] = name
             self.requested.add(name)
             self.queue.append((chunk, off, tuple(stack), dict(gname), name, self.region))
+        hosts = self.dialog_hosts.setdefault(self.script_dialogs[key], set())
+        if host is not None:
+            hosts.add(host)
         return self.script_dialogs[key]
 
     def chunk(self, num):
@@ -189,6 +218,7 @@ def translate_regions(ctx, regions, src_dir):
         assign[rid] = {}
         for oid, ch, off in talk_triggers(ctx.g, rid):
             assign[rid][oid] = ctx.request_dialog(ch, off)
+            ctx.speakers.setdefault(assign[rid][oid], set()).add(oid)
         todo_lines = drain(ctx, src_dir, stats, reasons)
         with open(os.path.join(report_dir, f'todo_rgn{rid:02X}.txt'), 'w', encoding='utf-8', newline='\n') as f:
             f.write('\n'.join(todo_lines) + '\n')
