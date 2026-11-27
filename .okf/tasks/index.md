@@ -6,6 +6,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [Stage A/B split and install.py](installer-stage-split.md) - Plaintext-pipeline step 3: build_game.py becomes Stage B; install.py wraps extract + compile + deploy. (P2, M)
+* [Run the scenario suite in parallel](parallel-scenario-runs.md) - The full suite (34 scenarios, ~15 s each) takes ~8–9 min run one at a time. Give each run its own folder, cache and log so 3–4 GemRB instances can run at once, and add a one-command full-suite runner. (P2, M)
 * [READORDERS conditions](readorders-conditions.md) - Translate READORDERS(obj) tests (an object's current DS orders), now that the object registers resolve. (P2, M)
 * [Merchants as STO stores](shops-to-sto.md) - Turn DS merchant item menus into IE stores with a BG2-style shop UI. (P2, L)
 * [TOGGLE_STATE on non-door objects (REQUEST 5)](toggle-state-objects.md) - Translate REQUEST 5 on objects that are no toggle door (levers, fountains, ...): switch their second SCMD state and picture. (P2, M)
@@ -27,6 +28,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Stale reads in the fortune teller](fortune-teller-stale-reads.md) - G0260001 has 18 stale reads: a self-looping state over a computed value. (P3, S)
 * [Malformed BashDoor line in action.ids](gen-ids-bashdoor-fix.md) - gen_ids.py writes a malformed BashDoor('0':Object*) line (baf.py skips it). (P3, S)
 * [Gladiator weapon mastery](gladiator-weapon-mastery.md) - Model the Dark Sun gladiator benefits the port lacks: no non-proficiency penalty with any weapon, and check DS1 for the armor-optimization AC bonus and unarmed bonus. (P3, S)
+* [Harness click hits a creature at its real screen position](harness-click-actor.md) - The scenario `click` step clicks the window centre after MoveViewObject; after a dialog (EndDialog pans back) or near some spots it misses the creature. Click at its screen position instead. (P3, S)
 * [Harness: combat outcomes](harness-combat-outcomes.md) - Scenarios cannot report combat results (deaths, HP, who attacked whom). (P3, S)
 * [Harness: journal and quest checks](harness-journal-checks.md) - Scenarios cannot check journal/quest state yet. (P3, S)
 * [Harness: start from a save](harness-start-from-save.md) - Scenarios can only start from a new game. (P3, S)
@@ -50,10 +52,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Harness: custom parties](harness-custom-party.md) - Scenarios should create specific parties (classes, items) for tests. (P3, M) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M) - waits for [Stage A/B split and install.py](installer-stage-split.md)
 * [Skill checks](skill-checks.md) - Use IE skill checks where DS scripts and objects allow them, so skill points matter in the port. (P3, L) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
-
-## Needs the user
-
-* [Freed prisoner (319) can be talked to only after a delay](freed-prisoner-talk-delay.md) - Bug (user-confirmed twice): after freeing the prisoner, the CLONEd 319 cannot be talked to for a few seconds. (P2, S)
 
 ## Later (epics)
 
@@ -89,6 +87,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Esc pauses and opens a menu](esc-pause-menu.md) - Esc should pause the game and open a menu instead of doing nothing (the crash is fixed). (P2, S)
 * [Exits behind deeper logic](exits-behind-logic.md) - 12 regions have exits whose handlers do more than TELEPORT; find and connect them. (P2, M)
 * [FIGHT: start combat at a cell](fight-combat-start.md) - Translate FIGHT (combat at the precomputed tile) instead of mapping it to Enemy() on the speaker. (P2, M)
+* [Freed prisoner (319) can be talked to only after a delay](freed-prisoner-talk-delay.md) - Bug (user-confirmed twice): after freeing the prisoner, the CLONEd 319 cannot be talked to for a few seconds. (P2, S)
 * [Harness: check the open dialog's resref in talk/dialog steps](harness-dialog-resref.md) - A "dialog" step accepts whatever dialog is open and labels it with the expected name, so a wrong dialog can pass unnoticed. (P2, S)
 * [Monster proficiency by class and level](monster-proficiency-levels.md) - Classed monsters get weapon stars from their DS class and level (profs.2da rules, fighters specialise); THAC0 is raised by the stars to-hit bonus so the chance to hit stays DS1s; the damage bonus is kept. (P2, M)
 * [Monsters as full CREs](monsters-full-cre.md) - CREs are patched from the demo rabbit; carry DS stats, attacks, saves, level and allegiance properly. (P2, L)
