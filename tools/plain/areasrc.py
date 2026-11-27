@@ -11,11 +11,16 @@ file is still valid YAML for other tools:
       - <JSON value>
 JSON strings and flow collections are YAML 1.2 flow scalars/collections, so a YAML reader agrees.
 Lists come back as lists where Stage A had tuples; ie.formats.Area.build accepts both.
+Text fields (door locked_str, region strref) hold "@id" strings of text/strings.tra, never TLK strrefs;
+compile_dir resolves them through a strref callable.
 """
 import json
 import os
 
 from ie import formats as F
+
+# fields that hold a string: "@id" in the source, a strref in the ARE
+TEXT_FIELDS = {'doors': 'locked_str', 'regions': 'strref'}
 
 # ARE fields, in file order; the rest of an Area object (region, crop, door groups, ...) is build state
 SCALARS = ('name', 'size', 'crop', 'flags', 'area_type', 'script', 'songs')
@@ -73,8 +78,8 @@ def parse(text, path='<area>'):
     return vals
 
 
-def load(path):
-    """Area source -> ie.formats.Area (with .crop set)."""
+def load(path, strref=None):
+    """Area source -> ie.formats.Area (with .crop set); strref: @id (int) -> TLK strref."""
     v = parse(open(path, encoding='utf-8').read(), path)
     w, h = v['size']
     a = F.Area(v['name'], w, h)
@@ -85,15 +90,24 @@ def load(path):
     for k in LISTS:
         setattr(a, k, v.get(k, []))
     a.entrances = [tuple(e) for e in a.entrances]
+    for k, f in TEXT_FIELDS.items():
+        for it in getattr(a, k):
+            v = it.get(f)
+            if isinstance(v, str):
+                if not (v.startswith('@') and v[1:].isdigit() and strref):
+                    raise ValueError(f'{path}: {k} {it.get("name")}: {f} must be "@id" (and needs a strref), not {v!r}')
+                it[f] = strref(int(v[1:]))
+            elif v is not None and v != -1:
+                raise ValueError(f'{path}: {k} {it.get("name")}: {f} is a TLK strref ({v}); write "@id"')
     return a
 
 
-def compile_dir(src_dir, out_dir):
-    """Stage B: <src_dir>/*.yaml -> <out_dir>/<NAME>.ARE. Returns the area names."""
+def compile_dir(src_dir, out_dir, strref=None):
+    """Stage B: <src_dir>/*.yaml -> <out_dir>/<NAME>.ARE (strref: @id -> TLK strref). Returns the area names."""
     names = []
     for fn in sorted(os.listdir(src_dir)):
         if fn.lower().endswith('.yaml'):
-            a = load(os.path.join(src_dir, fn))
+            a = load(os.path.join(src_dir, fn), strref)
             open(os.path.join(out_dir, a.name + '.ARE'), 'wb').write(a.build())
             names.append(a.name)
     return names

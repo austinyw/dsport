@@ -10,7 +10,8 @@ Outputs (never redistribute build/: it contains converted SSI data):
 UI/placeholder assets come from GemRB's demo (CC-BY-SA-4 / OFL, see demo/copyright).
 Requires extract/ds1/records/*.json (tools/dump_records.py) for names and monster stats.
 NOTE: being split into extract (GFF -> plaintext sources) and compile (sources -> game); AREs already go through
-work/ds1/src/areas/*.yaml (tools/plain/areasrc.py). See
+work/ds1/src/areas/*.yaml (tools/plain/areasrc.py), and area and CRE-name strings through text/strings.tra
+(@ids; CRE names in creatures/names.yaml). See
 .okf/pipeline/plaintext-sources-pipeline.md, tasks .okf/tasks/plaintext-areas.md and installer-stage-split.md.
 """
 import json, os, shutil, struct, sys
@@ -56,7 +57,13 @@ def main(regions=None):
     g = Game(DS1_DATA)
     tlk = F.read_tlk(open(os.path.join(DEMO, 'dialog.tlk'), 'rb').read())
     avatars = open(os.path.join(DEMO, 'override', 'avatars.2da')).read().rstrip('\n').split('\n')
-    ab = actors.ActorBuilder(g, RECORDS, OVR, tlk, avatars)
+    strref_of = {s: i for i, s in enumerate(tlk) if s}
+
+    def strref(text):                                      # text -> TLK strref (appended once)
+        if text not in strref_of:
+            tlk.append(text); strref_of[text] = len(tlk) - 1
+        return strref_of[text]
+    ab = actors.ActorBuilder(g, RECORDS, OVR, strref, avatars)
     if regions is None:                                    # all real regions, start region first
         regions = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION, 0xFF)]
     conv, areas = [], {}
@@ -72,14 +79,6 @@ def main(regions=None):
         ab.add_to_area(area)
         areas[r] = area
         conv.append((name, entry))
-    # stuck doors (written locked): DS says THE DOOR WON'T OPEN when used (6BB8:0B56), not GemRB's "locked"
-    stuck_text = None
-    for a in areas.values():
-        for d in a.doors:
-            if d['flags'] & F.DOOR_LOCKED:
-                stuck_text = stuck_text if stuck_text is not None else ab.strref("The door won't open.")
-                d['flags'] |= F.DOOR_LOCKEDINFOTEXT
-                d['locked_str'] = stuck_text
     # exits: travel regions + destination entrances (approximation, see exits.py)
     S = rgn2area.SCALE
 
@@ -126,33 +125,6 @@ def main(regions=None):
     obj_scripts = bafbuild.translate_inits(ctx, list(areas), src)   # {oid: creature script}
     nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
     print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
-    ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
-    # name-wide actions: repeat actions on DS<oid> for each placement of a multiply placed object
-    counts = actors.instance_counts(areas.values())
-    print(f'  {len(counts)} objects placed more than once; '
-          f'{instances.expand_sources(src, counts)} action lines added for their other instances')
-    # Stage B: plaintext -> DLG (+ strings appended to the TLK)
-    strref_of = {s: i for i, s in enumerate(tlk) if s}
-
-    def strref(text):
-        if text not in strref_of:
-            tlk.append(text); strref_of[text] = len(tlk) - 1
-        return strref_of[text]
-    names = dsrc.compile_dir(src, OVR, strref, F.write_dlg, trace=TRACE)
-    print(f'  compiled {len(names)} dialogs from {src}' + (' (with path tracing)' if TRACE else ''))
-    for r, a in areas.items():
-        for act in a.actors:
-            if act['oid'] in assign.get(r, {}):
-                act['dialog'] = assign[r][act['oid']]
-    # Stage B: BAF -> BCS (@ids -> strrefs through strings.tra); <AREA>.BCS is the area script
-    tra = dsrc.TraTable.read(os.path.join(src, 'text', 'strings.tra'))
-    scripts = set(baf.compile_dir(os.path.join(src, 'baf'), OVR, strref=lambda i: strref(tra.text[i])))
-    # hand-written scripts (generic creature AI: DSCOMBAT)
-    baf.compile_dir(os.path.join(SRC, 'baf'), OVR)
-    for r, a in areas.items():
-        if a.name.upper() in scripts:
-            a.script = a.name
-    print(f'  compiled {len(scripts)} scripts (area + region) from {os.path.join(src, "baf")}')
     # creatures that scripts create (CLONE/TRANSFORM) but no region places
     missing = []
     for oid in sorted(ctx.creatures):
@@ -161,6 +133,38 @@ def main(regions=None):
         except KeyError:
             missing.append(oid)
     print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
+    # stuck doors (written locked): DS says THE DOOR WON'T OPEN when used (6BB8:0B56), not GemRB's "locked"
+    for a in areas.values():
+        for d in a.doors:
+            if d['flags'] & F.DOOR_LOCKED:
+                d['flags'] |= F.DOOR_LOCKEDINFOTEXT
+                d['locked_str'] = ctx.string_ref("The door won't open.")     # '@id' in the area source
+    ab.name_source(ctx.tra, os.path.join(src, 'creatures', 'names.yaml'))   # CRE names -> @ids
+    ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
+    # name-wide actions: repeat actions on DS<oid> for each placement of a multiply placed object
+    counts = actors.instance_counts(areas.values())
+    print(f'  {len(counts)} objects placed more than once; '
+          f'{instances.expand_sources(src, counts)} action lines added for their other instances')
+    # Stage B: plaintext -> DLG (+ strings appended to the TLK)
+    names =dsrc.compile_dir(src, OVR, strref, F.write_dlg, trace=TRACE)
+    print(f'  compiled {len(names)} dialogs from {src}' + (' (with path tracing)' if TRACE else ''))
+    for r, a in areas.items():
+        for act in a.actors:
+            if act['oid'] in assign.get(r, {}):
+                act['dialog'] = assign[r][act['oid']]
+    # Stage B: BAF -> BCS (@ids -> strrefs through strings.tra); <AREA>.BCS is the area script
+    tra = dsrc.TraTable.read(os.path.join(src, 'text', 'strings.tra'))
+
+    def tra_ref(i):                                        # @id -> TLK strref
+        return strref(tra.text[i])
+    scripts = set(baf.compile_dir(os.path.join(src, 'baf'), OVR, strref=tra_ref))
+    print(f"  {actors.set_names(os.path.join(src, 'creatures', 'names.yaml'), OVR, tra_ref)} CRE names")
+    # hand-written scripts (generic creature AI: DSCOMBAT)
+    baf.compile_dir(os.path.join(SRC, 'baf'), OVR)
+    for r, a in areas.items():
+        if a.name.upper() in scripts:
+            a.script = a.name
+    print(f'  compiled {len(scripts)} scripts (area + region) from {os.path.join(src, "baf")}')
     # object-trigger dispatch scripts -> the CRE's override script slot (0x248)
     nset = 0
     for oid, sname in obj_scripts.items():
@@ -184,7 +188,7 @@ def main(regions=None):
         shutil.rmtree(asrc)
     for r, a in areas.items():
         areasrc.dump(a, os.path.join(asrc, a.name + '.yaml'))
-    print(f'  compiled {len(areasrc.compile_dir(asrc, OVR))} areas from {asrc}')
+    print(f'  compiled {len(areasrc.compile_dir(asrc, OVR, tra_ref))} areas from {asrc}')
     # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)
     itms, nicons = items.convert(g, recs, OVR, strref)
     print(f'  {len(itms)} items ({len(recs) - len(itms)} scenery records skipped), {nicons} icons')
