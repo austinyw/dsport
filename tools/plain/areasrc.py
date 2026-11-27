@@ -1,4 +1,4 @@
-"""Plaintext sources for areas: <src>/areas/<AREA>.yaml -> <AREA>.ARE.
+"""Plaintext sources for areas: <src>/areas/<AREA>.yaml (+ png art) -> <AREA>.ARE (+ TIS/WED/MOS/SR/HT/LM).
 
 Stage A (extract) writes one file per area with everything the ARE holds (entrances, actors, trigger and
 travel regions, doors, containers, script, songs); Stage B (compile) reads it back and builds the ARE.
@@ -13,11 +13,28 @@ JSON strings and flow collections are YAML 1.2 flow scalars/collections, so a YA
 Lists come back as lists where Stage A had tuples; ie.formats.Area.build accepts both.
 Text fields (door locked_str, region strref) hold "@id" strings of text/strings.tra, never TLK strrefs;
 compile_dir resolves them through a strref callable.
+
+Art (8-bit palette pngs next to the yaml, all with the region palette except the search map):
+    <AREA>.png         tilemap canvas (64 px tiles, row-major) -> TIS primary tiles
+    <AREA>_doors.png   same size; closed look of each door tile at its place (the rest is ignored)
+                       -> TIS secondary tiles, in order of first appearance in wed_doors
+    <AREA>_mini.png    minimap (1x DS pixels) -> MOS
+    <AREA>_sr.png      search map (16x12 area px per cell, index = terrain.2da value) -> SR.BMP;
+                       HT.BMP (flat 128) and LM.BMP (neutral) are made at its size
+The yaml's wed_tiles ([w, h] in tiles) and wed_doors (["name", [tilemap indexes]] per WED door) give the
+WED. Paint over the pngs in any editor that keeps the image paletted.
 """
 import json
 import os
 
+import numpy as np
+from PIL import Image
+
 from ie import formats as F
+
+ART = {'tiles': '.png', 'doors': '_doors.png', 'mini': '_mini.png', 'sr': '_sr.png'}
+# search map palette for viewing only (SR.BMP itself is written with an all-black palette, as before)
+SR_PAL = [(0, 0, 0), (255, 255, 255), (128, 128, 128), (96, 160, 255)] + [(0, 0, 0)] * 252
 
 # fields that hold a string: "@id" in the source, a strref in the ARE
 TEXT_FIELDS = {'doors': 'locked_str', 'regions': 'strref'}
@@ -50,7 +67,71 @@ def dump(area, path):
         out.append(f'{k}:')
         out += [f'  - {_json(it)}' for it in items]
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    if getattr(area, 'art', None):
+        w_t, h_t, wed_doors = area.wed_spec
+        out += ['# WED: tilemap size in 64 px tiles, then one door per line: name, tilemap indexes it covers',
+                f'wed_tiles: {_json([w_t, h_t])}']
+        out += ['wed_doors:'] + [f'  - {_json([n, list(c)])}' for n, c in wed_doors] if wed_doors else ['wed_doors: []']
+        base = os.path.splitext(path)[0]
+        for k, suffix in ART.items():
+            img = area.sr if k == 'sr' else area.art[k]
+            _write_png(base + suffix, img, SR_PAL if k == 'sr' else area.art['pal'])
     open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(out) + '\n')
+
+
+def _write_png(path, img, pal):
+    im = Image.fromarray(np.ascontiguousarray(img, np.uint8))
+    im.putpalette([c for rgb in pal for c in rgb])
+    im.save(path, optimize=False)
+
+
+def _read_png(path):
+    """8-bit palette png -> (HxW uint8 index array, 256 (r,g,b))."""
+    im = Image.open(path)
+    if im.mode != 'P':
+        raise ValueError(f'{path}: must stay an 8-bit palette image (mode P), not {im.mode}')
+    pal = im.getpalette() or []
+    pal += [0] * (768 - len(pal))
+    return np.array(im, np.uint8), [tuple(pal[i*3:i*3+3]) for i in range(256)]
+
+
+def load_art(path, area, vals):
+    """Read the pngs next to an area source into area.art / .sr / .wed_spec (False if it has none)."""
+    base = os.path.splitext(path)[0]
+    if 'wed_tiles' not in vals or not os.path.exists(base + ART['tiles']):
+        return False
+    imgs = {k: _read_png(base + s) for k, s in ART.items()}
+    w_t, h_t = vals['wed_tiles']
+    tiles, pal = imgs['tiles']
+    if tiles.shape != (h_t * 64, w_t * 64) or imgs['doors'][0].shape != tiles.shape:
+        raise ValueError(f'{path}: {base}.png and _doors.png must be {w_t * 64}x{h_t * 64} px (wed_tiles)')
+    area.art = {'pal': pal, 'tiles': tiles, 'doors': imgs['doors'][0], 'mini': imgs['mini'][0]}
+    area.sr = imgs['sr'][0]
+    area.wed_spec = (w_t, h_t, [(n, list(c)) for n, c in vals.get('wed_doors', [])])
+    return True
+
+
+def write_art(area, out_dir):
+    """area.art + .sr + .wed_spec -> <NAME>.TIS/.WED/.MOS/SR.BMP/HT.BMP/LM.BMP in out_dir."""
+    art, sr, name = area.art, area.sr, area.name
+    w_t, h_t, wed_doors = area.wed_spec
+    secondary, extra = {}, []
+    for _n, cells in wed_doors:                        # a tile shared by two doors belongs to the first
+        for c in cells:
+            if c not in secondary:
+                secondary[c] = w_t * h_t + len(extra)
+                ty, tx = divmod(c, w_t)
+                extra.append(art['doors'][ty*64:ty*64+64, tx*64:tx*64+64])
+    grey = [(i, i, i) for i in range(256)]
+    sh, sw = sr.shape
+    files = {'.TIS': F.write_tis(art['tiles'], art['pal'], extra),
+             '.WED': F.write_wed(name, w_t, h_t, secondary=secondary, doors=wed_doors),
+             '.MOS': F.write_mos(art['mini'], art['pal']),
+             'SR.BMP': F.write_bmp8(sr, [(0, 0, 0)] * 256),
+             'HT.BMP': F.write_bmp8(np.full((sh, sw), 128, np.uint8), grey),
+             'LM.BMP': F.write_bmp8(np.zeros((sh, sw), np.uint8), [(255, 255, 255)] + grey[1:])}
+    for ext, data in files.items():
+        open(os.path.join(out_dir, name + ext), 'wb').write(data)
 
 
 def parse(text, path='<area>'):
@@ -90,6 +171,7 @@ def load(path, strref=None):
     for k in LISTS:
         setattr(a, k, v.get(k, []))
     a.entrances = [tuple(e) for e in a.entrances]
+    load_art(path, a, v)
     for k, f in TEXT_FIELDS.items():
         for it in getattr(a, k):
             v = it.get(f)
@@ -109,5 +191,7 @@ def compile_dir(src_dir, out_dir, strref=None):
         if fn.lower().endswith('.yaml'):
             a = load(os.path.join(src_dir, fn), strref)
             open(os.path.join(out_dir, a.name + '.ARE'), 'wb').write(a.build())
+            if getattr(a, 'art', None):
+                write_art(a, out_dir)
             names.append(a.name)
     return names
