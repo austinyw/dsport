@@ -18,9 +18,9 @@ import json, os, shutil, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region
 import actors, exits, items, portraits, rules, sprites
-from translate import driver, bafbuild, instances
+from translate import driver, bafbuild, instances, stores
 from translate.core import cre_name, effect_name
-from plain import dsrc, baf, areasrc
+from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area
 
@@ -139,6 +139,9 @@ def main(regions=None):
             if d['flags'] & F.DOOR_LOCKED:
                 d['flags'] |= F.DOOR_LOCKEDINFOTEXT
                 d['locked_str'] = ctx.string_ref("The door won't open.")     # '@id' in the area source
+    stores.add_carried(ctx, {o: [items.itm_name(i['rdff_id']) for i in ab.monsters.get(o, {}).get('carried', [])
+                                 if i['rdff_id'] in ab.items] for o in ctx.stores})
+    print(f'  {stores.write_sources(ctx, ab.names, src)} merchant stores')
     ab.name_source(ctx.tra, os.path.join(src, 'creatures', 'names.yaml'))   # CRE names -> @ids
     ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
     # name-wide actions: repeat actions on DS<oid> for each placement of a multiply placed object
@@ -157,6 +160,7 @@ def main(regions=None):
 
     def tra_ref(i):                                        # @id -> TLK strref
         return strref(tra.text[i])
+    print(f"  compiled {len(storesrc.compile_dir(os.path.join(src, 'stores'), OVR, tra_ref))} stores")
     scripts = set(baf.compile_dir(os.path.join(src, 'baf'), OVR, strref=tra_ref))
     print(f"  {actors.set_names(os.path.join(src, 'creatures', 'names.yaml'), OVR, tra_ref)} CRE names")
     # hand-written scripts (generic creature AI: DSCOMBAT)

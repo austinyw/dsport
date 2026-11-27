@@ -63,6 +63,10 @@ def walk(ctx, chunk, start, limit=20000):
             work.append((c, gplir.addr_of(ins.args[0]), stack))
         elif n == 'ORELSE':
             work += [(c, nxt, stack), (c, gplir.addr_of(ins.args[0]), stack)]
+        elif n == 'MENU':                   # each entry calls its function, which returns after the MENU
+            work.append((c, nxt, stack))
+            if len(stack) < 12:
+                work += [(c, gplir.addr_of(f), stack + ((c, nxt),)) for _t, f, _cond in ins.extra['entries']]
         elif n in ('CALL_LOCAL', 'CALL_GLOBAL'):
             tc = c if n == 'CALL_LOCAL' else C.static(ins.args[1], {}, c)
             if isinstance(tc, int) and len(stack) < 12:
@@ -87,10 +91,15 @@ def _gives(ins, c):
 
     def visit_ins(i):
         if i.name == 'GIVE' and len(i.args) >= 4 and C.static(i.args[3], {}, c) == NEW:
-            n, item = C.static(i.args[0], {}, c), C.static(i.args[1], {}, c)
+            n, item, to = C.static(i.args[0], {}, c), C.static(i.args[1], {}, c), C.unwrap(i.args[2])
             oid = C.name_value(item)
+            if not C.item_res(oid):
+                # GPL 185 stocks with the item and the receiver swapped: GIVE(1, gname[7], item, NEW)
+                alt = C.name_value(C.static(i.args[2], {}, c))
+                if C.item_res(alt):
+                    oid, to = alt, C.unwrap(i.args[1])
             if isinstance(n, int) and oid is not None:
-                out.append((C.unwrap(i.args[2]), oid, max(1, n)))
+                out.append((to, oid, max(1, n)))
         for a in i.args:
             visit(a)
     visit_ins(ins)
@@ -129,6 +138,13 @@ def scan(ctx, talk_entries):
         own_stock[oid] |= stock
     ctx.stores = {m: named_stock[m] + own_stock[m] for m in sorted(merchants)}
     return ctx.stores
+
+
+def add_carried(ctx, carried):
+    """Add each merchant's RDFF pack ({oid: [ITM resref]}) to its stock: most merchants (Jark, Kel, Maris, the
+    Weapon Merchant) are stocked only this way."""
+    for oid, res in carried.items():
+        ctx.stores[oid] = ctx.stores[oid] + collections.Counter(res)
 
 
 def merchant(e, ctx, dialog=None, env=None):
