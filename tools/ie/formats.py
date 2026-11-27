@@ -126,6 +126,8 @@ ARE_HDR = 0x11C
 ACTOR_LEN, INFO_LEN, ENTR_LEN, AMBI_LEN, DOOR_LEN = 0x110, 0xC4, 0x68, 0xD4, 0xC8
 DOOR_OPEN, DOOR_LOCKED, DOOR_HIDDEN, DOOR_LOCKEDINFOTEXT = 0x1, 0x2, 0x2000, 0x8000
 SONG_LEN, REST_LEN = 0x90, 0xE4
+CONT_LEN, ITEM_LEN = 0xC0, 0x14
+CONTAINER_PILE = 4
 
 
 class Area:
@@ -140,6 +142,7 @@ class Area:
         self.songs = [0] * 5          # day, night, win, battle, lose (songlist indices)
         self.doors = []     # dicts: name (script name), wed (WED door id), flags, open/closed (polygons),
                             # open_ib/closed_ib (search-map cells), use [(x,y),(x,y)], lock (difficulty), cursor
+        self.containers = []  # dicts: name (script name), x, y, type, bbox (l,t,r,b), items [(ITM resref, charges)]
 
     def build(self) -> bytes:
         verts = []
@@ -201,6 +204,23 @@ class Area:
             struct.pack_into('<i', rec, 0x98, d.get('locked_str', -1))  # shown when locked (DOOR_LOCKEDINFOTEXT)
             struct.pack_into('<i', rec, 0xBC, -1)                   # dialog speaker name
             drs += rec
+        # ---- containers (AREImporter::GetContainer): a pile with no vertices keeps its bounding box
+        cnt, itm = b'', b''
+        n_items = 0
+        for c in self.containers:
+            rec = bytearray(CONT_LEN)
+            rec[0:32] = c['name'].encode('latin1')[:31].ljust(32, b'\0')
+            struct.pack_into('<hhH', rec, 0x20, c['x'], c['y'], c.get('type', CONTAINER_PILE))
+            struct.pack_into('<4h', rec, 0x38, *c['bbox'])
+            struct.pack_into('<II', rec, 0x40, n_items, len(c['items']))
+            struct.pack_into('<i', rec, 0x84, -1)                    # no "won't open" text
+            cnt += rec
+            for res, charges in c['items']:
+                r = bytearray(ITEM_LEN)
+                r[0:8] = resref(res)
+                struct.pack_into('<H', r, 0x0A, charges)
+                itm += r
+                n_items += 1
         # ---- entrances
         ent = b''
         for nm, x, y, o in self.entrances:
@@ -219,6 +239,8 @@ class Area:
         info_off = o; o += len(info)
         ent_off = o; o += len(ent)
         door_off = o; o += len(drs)
+        cont_off = o; o += len(cnt)
+        item_off = o; o += len(itm)
         vert_off = o; o += len(vb)
         song_off = o; o += len(song)
         rest_off = o; o += len(rest)
@@ -230,8 +252,8 @@ class Area:
         struct.pack_into('<H', h, 0x48, self.area_type)
         struct.pack_into('<IHHIII', h, 0x54, actor_off, len(self.actors), len(self.regions), info_off, end, 0)
         struct.pack_into('<II', h, 0x68, ent_off, len(self.entrances))
-        struct.pack_into('<IHH', h, 0x70, end, 0, 0)            # containers, items count
-        struct.pack_into('<I', h, 0x78, end)                     # items offset
+        struct.pack_into('<IHH', h, 0x70, cont_off, len(self.containers), n_items)
+        struct.pack_into('<I', h, 0x78, item_off)
         struct.pack_into('<IHH', h, 0x7C, vert_off, len(verts), 0)
         struct.pack_into('<III', h, 0x84, end, end, 0)           # ambients off, variables off, var count
         struct.pack_into('<I', h, 0x90, 0)                       # tiled object flags
@@ -243,7 +265,7 @@ class Area:
         struct.pack_into('<II', h, 0xBC, song_off, rest_off)
         struct.pack_into('<II', h, 0xC4, end, 0)                 # automap notes
         struct.pack_into('<II', h, 0xCC, end, 0)                 # projectile traps
-        return bytes(h) + act + info + ent + drs + vb + bytes(song) + bytes(rest)
+        return bytes(h) + act + info + ent + drs + cnt + itm + vb + bytes(song) + bytes(rest)
 
 
 # ---------------------------------------------------------------- BAM V1 (uncompressed frames)
