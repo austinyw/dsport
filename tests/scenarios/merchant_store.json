@@ -1,6 +1,6 @@
 {
   "name": "merchant_store",
-  "about": "DS SHOP(merchant) -> StartStore (tools/translate/stores.py, task shops-to-sto). Jark (DS106, D1RG1A, GPL 23 talk handler G0230001): 'Show me what you have to offer.' ends the dialog on StartStore(\"ST000106\"). His STO stocks his RDFF pack (24 items, e.g. DI01010). The party gets gold and buys one DI01010 through the store API (GUISTORE's BuyPressed calls); no store window yet (GUISTORE.chu is missing).",
+  "about": "DS SHOP(merchant) -> StartStore (tools/translate/stores.py, task shops-to-sto). Jark (DS106, D1RG1A, GPL 23 talk handler G0230001): 'Show me what you have to offer.' ends the dialog on StartStore(\"ST000106\"). His STO stocks his RDFF pack (24 items, e.g. DI01010). The party gets gold and buys one DI01010 through the store API (the harness buy step); scenario store_window buys and sells through the window.",
   "start": {
     "area": "D1RG1A",
     "pos": [

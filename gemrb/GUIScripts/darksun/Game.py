@@ -10,6 +10,14 @@ def UseOwnGameCheck():
 
 UseOwnGameCheck()
 
+def UseOwnStore():
+	"""The engine opens a store with GUISTORE.OpenStoreWindow, and the generic GUISTORE.py shadows a
+	darksun copy (same path order as GameCheck). Register DSStore as GUISTORE instead."""
+	import sys, DSStore
+	sys.modules["GUISTORE"] = DSStore
+
+UseOwnStore()
+
 def EnterGame():
 	from GameCheck import MAX_PARTY_SIZE
 	GemRB.GameSetPartySize(MAX_PARTY_SIZE)

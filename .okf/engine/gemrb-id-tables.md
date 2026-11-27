@@ -27,6 +27,7 @@ sources:
 - `tools/gen_ids.py` generates `action.ids` and `trigger.ids` from the IESDP reference, and `object.ids` from the BG2 `object.htm` (86 lines of object functions: Myself, LastTrigger, LastTalkedToBy, Player1..6, nearest-of variants). The demo `object.ids` only defined Myself and Player1, so object names failed to resolve.
 - `EXTRA_ACTIONS` adds `400 RunToPoint(P:Point*)` and `401 SetDialogueRange`. RunToPoint is required by Always Run or GemRB logs an invalid action ([Movement run mode](/gameplay/movement-run-mode.md)).
 - `ea.ids`: alignment/ally-state ids (ANYONE, PC, ENEMY, ...) used by object filters; `script.2da` sets `ADDITIONAL_RECT 1` and the object field layout for rectangles ([BAF compiler](/pipeline/baf-compiler.md)).
+- `svtriobj.ids` (2026-11-27): GemRB stores a sent trigger's object as the receiver's `LastTrigger` only for triggers listed there (TF_SAVED, `Scriptable::AddTrigger`/`SetLastTrigger`). Without the file a region's `Entered([ANYONE])` left `LastTrigger` empty, so `Exists(LastTrigger[rect])` was always false. `gen_ids.py` writes BG2's event triggers only (codes < 0x4000: Entered, Clicked, Opened, Died, ...); its condition triggers (Exists, See, HP, ...) would also re-point `LastTrigger` while a translated handler's conditions run.
 
 ## History
 
