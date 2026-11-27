@@ -5,6 +5,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Ready (no open dependencies)
 
 * [2e Dark Sun PDFs: text and index](2e-pdf-text-index.md) - Turn the 25 tabletop PDFs in "2e pdfs/" into per-page text under work/ and a compact index of the rules tables in them, without reading the books into context. (P2, S)
+* [Text-free dialog code run by a script](dialog-code-to-bcs.md) - Loops and branches with no text that dialogs skip or collapse (94 loops in 76 dialogs, 3 last-resort collapses) run as BCS started by the dialog. (P2, L)
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [PICKUP triggers](pickup-triggers.md) - Map DS PICKUP handlers (8 registrations, 7 TODO) once items exist on the ground. (P2, M)
 * [Areas, actors and exits as plaintext sources](plaintext-areas.md) - Plaintext-pipeline step 2: emit area yaml + png (and actor names in .tra) in Stage A; compile the binaries in Stage B. (P2, L)
