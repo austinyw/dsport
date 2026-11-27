@@ -4,7 +4,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Area and creature strings through strings.tra](area-strings-tra.md) - Plaintext-pipeline step 2c: creature names and the strrefs an area source holds (door locked text, info-point text) become @ids in strings.tra instead of going straight into the TLK. (P2, M)
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [Area art as png sources](plaintext-area-art.md) - Plaintext-pipeline step 2b: Stage A writes each area's tiles, door tiles, minimap and search map as png + the WED spec in the area yaml; Stage B compiles TIS/WED/MOS/SR/HT/LM. (P2, M)
 * [Assignments from RAND, SEARCH, NAMETONUM](rand-assignments.md) - Express "assignment not expressible" cases: variables set from RAND, SEARCH or NAMETONUM. (P2, M)
@@ -47,7 +46,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Blocked (waiting on another task)
 
-* [Stage A/B split and install.py](installer-stage-split.md) - Plaintext-pipeline step 3: build_game.py becomes Stage B; install.py wraps extract + compile + deploy. (P2, M) - waits for [Area art as png sources](plaintext-area-art.md), [Area and creature strings through strings.tra](area-strings-tra.md)
+* [Stage A/B split and install.py](installer-stage-split.md) - Plaintext-pipeline step 3: build_game.py becomes Stage B; install.py wraps extract + compile + deploy. (P2, M) - waits for [Area art as png sources](plaintext-area-art.md)
 * [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
 * [Harness: custom parties](harness-custom-party.md) - Scenarios should create specific parties (classes, items) for tests. (P3, M) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M) - waits for [Stage A/B split and install.py](installer-stage-split.md)
@@ -72,6 +71,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [WED door tiles](wed-door-tiles.md) - Render doors open and closed into primary/secondary TIS tiles and write WED door entries with polygons. (P1, M)
 * [2e Dark Sun PDFs: text and index](2e-pdf-text-index.md) - Turn the 25 tabletop PDFs in "2e pdfs/" into per-page text under work/ and a compact index of the rules tables in them, without reading the books into context. (P2, S)
 * [2e Dark Sun rules into OKF](2e-rules-extract.md) - Read only the indexed pages of the 2e Dark Sun books that answer open rule questions and record the data in OKF concepts (book + page cited), then fix the tables that used stand-in values. (P2, M)
+* [Area and creature strings through strings.tra](area-strings-tra.md) - Plaintext-pipeline step 2c: creature names and the strrefs an area source holds (door locked text, info-point text) become @ids in strings.tra instead of going straight into the TLK. (P2, M)
 * [BLOCK/UNBLOCK_CELL on other cells](block-cells-general.md) - Cell blocks that are not a toggle door (8 BLOCK_CELL, 50 UNBLOCK_CELL TODOs) need a search-map mechanism, e.g. invisible ARE doors with impeded cells only. (P2, M)
 * [Proficiency stars on creatures](cre-proficiencies.md) - Party members and armed monsters have 0 stars in every proficiency, so they all take the non-proficiency to-hit penalty (-2..-4, -4 for non-PC classes) with real weapons. (P2, M)
 * [Creature equipment](creature-equipment.md) - Equip the weapons and armour DS1 creatures carry (RDFF slot 255) instead of leaving them in the backpack. (P2, M)
