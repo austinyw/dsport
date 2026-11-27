@@ -22,3 +22,5 @@ Shops should use a UI like Baldur's Gate 2 shops.
 ## Tasks
 - [Merchants as STO stores](/tasks/shops-to-sto.md)
 - [Store window (BG2-style shop UI)](/tasks/store-window.md)
+- [Store window: item info on right-click](/tasks/store-item-info.md)
+- [Store window: Dark Sun look](/tasks/store-window-look.md)

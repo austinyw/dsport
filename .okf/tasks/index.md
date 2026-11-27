@@ -39,6 +39,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Sight and attack triggers on area objects](sight-attack-area-objects.md) - INLOS/NOTINLOS/ATTACK handlers registered on objects that are not actors have no GemRB event yet. (P3, M)
 * [Region-tinted and cycling sprite palettes](sprite-palettes.md) - Sprites use PAL 1 colours for the region-tinted (96-111) and palette-cycling (240-252) ranges. (P3, M)
 * [Start menu like the original](startup-menu.md) - A start menu matching the original DS1 screen, with BG-style clickable buttons. (P3, M)
+* [Store window: item info on right-click](store-item-info.md) - Right-clicking an item row in the store window shows the item description window, as in BG2 shops. (P3, S)
+* [Store window: Dark Sun look](store-window-look.md) - Replace the store window placeholder panel with Dark Sun-style art, the way the dialog window is being matched to the original. (P3, M)
 * [Using a toggle object toggles it (IT1R flag 1)](use-toggle-scenery.md) - In DS, using a non-door object whose item type has IT1R flag 1 toggles object flag 0x40 like REQUEST 5. Find those objects and make them toggle when used. (P3, M)
 * [Walk/jog toggle](walk-jog-toggle.md) - Jog is the default; add a UI toggle (GemRB.GameControlToggleAlwaysRun). (P3, S)
 * [Wall occlusion polygons](wall-occlusion.md) - Actors walk over baked-in walls; add WED wall polygons from the GMAP wall data. (P3, M)
