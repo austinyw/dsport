@@ -477,3 +477,56 @@ def write_dlg(states, flags=0) -> bytes:
                                     trt_off, len(tr_trig), ac_off, len(acts), flags)
     assert len(hdr) == hdr_len
     return hdr + states_b + trans_b + b''.join(tables) + blob
+
+
+# ---------------------------------------------------------------- BIF V1 / BIFC V1.0 / KEY V1
+TYPE_BMP, TYPE_WED, TYPE_TIS, TYPE_MOS = 0x001, 0x3e9, 0x3eb, 0x3ec
+
+
+def write_bif(files, tilesets):
+    """files: [(type, data)] -> file locators 0..n-1; tilesets: [TIS data with its 24-byte header]
+    -> tileset locators (i+1) << 14. A BIF tileset is stored headerless (TISImporter reads TIS data
+    without a header; BIFImporter slices tile count * tile size from the data offset).
+    Returns (BIF bytes, file locators, tileset locators)."""
+    off = 0x14 + 16 * len(files) + 20 * len(tilesets)
+    fent, tent, body = b'', b'', []
+    floc, tloc = [], []
+    for i, (typ, data) in enumerate(files):
+        fent += struct.pack('<IIIHH', i, off, len(data), typ, 0)
+        floc.append(i); body.append(data); off += len(data)
+    for i, tis in enumerate(tilesets):
+        n, tlen, hdr = struct.unpack_from('<III', tis, 8)
+        data = tis[hdr:]
+        assert len(data) == n * tlen
+        loc = (i + 1) << 14
+        tent += struct.pack('<IIIIHH', loc, off, n, tlen, TYPE_TIS, 0)
+        tloc.append(loc); body.append(data); off += len(data)
+    hdr = b'BIFFV1  ' + struct.pack('<III', len(files), len(tilesets), 0x14)
+    return hdr + fent + tent + b''.join(body), floc, tloc
+
+
+def write_bifc(bif: bytes, block=1 << 20, level=6) -> bytes:
+    """BIF -> BIFC V1.0: uncompressed size, then blocks of (decompressed size, compressed size,
+    zlib stream). GemRB decompresses it once into its cache directory (BIFImporter::DecompressBIFC)."""
+    import zlib
+    out = [b'BIFCV1.0', struct.pack('<I', len(bif))]
+    for i in range(0, len(bif), block):
+        part = bif[i:i + block]
+        z = zlib.compress(part, level)
+        out += [struct.pack('<II', len(part), len(z)), z]
+    return b''.join(out)
+
+
+def write_key(bifs, resources) -> bytes:
+    """bifs: [(name as in the game dir, e.g. 'data\\\\X.cbf', file length)];
+    resources: [(resref, type, bif index, locator inside that BIF)]."""
+    bif_off = 0x18
+    names_off = bif_off + 12 * len(bifs)
+    names = [n.encode('ascii') + b'\0' for n, _ in bifs]
+    res_off = names_off + sum(len(n) for n in names)
+    ent, pos = b'', names_off
+    for (_, size), n in zip(bifs, names):
+        ent += struct.pack('<IIHH', size, pos, len(n), 1); pos += len(n)
+    res = b''.join(resref(r) + struct.pack('<HI', t, (b << 20) | loc) for r, t, b, loc in resources)
+    return b'KEY V1  ' + struct.pack('<IIII', len(bifs), len(resources), bif_off, res_off) \
+        + ent + b''.join(names) + res

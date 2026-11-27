@@ -7,7 +7,7 @@ Stage A, extract(): the user's game files (DS1_DATA, DS2_DATA for the extra port
 Stage B, compile_game(): no game files; WORK/ds1/src overlaid with dsport/patches/ds1/ (hand edits, same relative paths,
   win by name) -> WORK/ds1/merged -> the game:
   (OUT = dsport/build by default, $DS_OUT to move it; see tools/paths.py; never redistribute it: converted SSI data)
-  OUT/ds1/                     game dir: chitin.key + override/ (demo UI placeholders + compiled game) + dialog.tlk
+  OUT/ds1/                     game dir: chitin.key + data/<AREA>.cbf (area art, BIFC) + override/ (demo UI placeholders + compiled game) + dialog.tlk
   OUT/gui/GUIScripts/          GemRB's common modules + darksun/ (demo scripts as base, dsport/gemrb/GUIScripts on top)
   OUT/darksun-ds1.cfg          launch with:  gemrb.exe -c dsport/build/darksun-ds1.cfg
   OUT/darksun-ds1-test.cfg     same + DSAutoTest=1 (scripted smoke test, see run_capture.ps1)
@@ -34,6 +34,11 @@ START_PX = (488, 152)                                   # ... in its holding pen
 # Development builds trace dialog paths: every transition sets DT<dialog>, and the cfg's DebugMode=4 logs it
 # to build/ds1/GemRB.log; read it with tools/plain/dlgtrace.py. Set DS_TRACE=0 for a clean build.
 TRACE = os.environ.get('DS_TRACE', '1') != '0'
+# Area art (TIS, MOS, SR/HT/LM.BMP) goes into one compressed BIFC per area, listed in chitin.key
+# (GemRB decompresses it into CachePath on first access). DS_BIFC=0 leaves it loose in override/.
+BIFC = os.environ.get('DS_BIFC', '1') != '0'
+AREA_ART = (('.TIS', F.TYPE_TIS), ('.MOS', F.TYPE_MOS), ('SR.BMP', F.TYPE_BMP), ('HT.BMP', F.TYPE_BMP),
+            ('LM.BMP', F.TYPE_BMP))
 SRCDIR = os.path.join(WORK, 'ds1', 'src')              # Stage A output
 MERGED = os.path.join(WORK, 'ds1', 'merged')           # Stage B input: src + patches
 PATCHES = os.path.join(DSPORT, 'patches', 'ds1')
@@ -235,7 +240,7 @@ def compile_game():
     print(f'  {merge_patches()} patch files from {PATCHES}')
     src = MERGED
     if os.path.isdir(GAME):
-        for d in ('override', 'music', 'sounds'):
+        for d in ('override', 'music', 'sounds', 'data'):
             if os.path.isdir(os.path.join(GAME, d)):
                 shutil.rmtree(os.path.join(GAME, d))
     os.makedirs(OVR, exist_ok=True)
@@ -267,7 +272,10 @@ def compile_game():
     # hand-written scripts (generic creature AI: DSCOMBAT)
     baf.compile_dir(os.path.join(SRC, 'baf'), OVR)
     asrc = os.path.join(src, 'areas')
-    print(f'  compiled {len(areasrc.compile_dir(asrc, OVR, tra_ref))} areas from {asrc}')
+    anames = areasrc.compile_dir(asrc, OVR, tra_ref)
+    print(f'  compiled {len(anames)} areas from {asrc}')
+    if BIFC:
+        print(f'  packed area art into {pack_area_art(anames)} BIFC archives')
     print(f"  compiled {len(storesrc.compile_dir(os.path.join(src, 'stores'), OVR, tra_ref))} stores")
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string
     # text as an entry header ("Invalid seek position" errors). Pad with empty entries past it.
@@ -304,6 +312,35 @@ def compile_game():
     # 6. launch configs
     write_cfgs()
     print('built', GAME, '| start area', start, '| cfg', paths.CFG)
+
+
+def pack_area_art(names):
+    """Move each area's art out of override/ into GAME/data/<AREA>.cbf and list it in chitin.key."""
+    data = os.path.join(GAME, 'data')
+    os.makedirs(data, exist_ok=True)
+    bifs, res = [], []
+    for name in sorted(names):
+        files, tis, frefs, trefs = [], [], [], []
+        for suf, typ in AREA_ART:
+            p = os.path.join(OVR, name + suf)
+            if not os.path.isfile(p):
+                continue
+            blob = open(p, 'rb').read()
+            ref = (name + suf.split('.')[0], typ)
+            if typ == F.TYPE_TIS:
+                tis.append(blob); trefs.append(ref)
+            else:
+                files.append((typ, blob)); frefs.append(ref)
+            os.remove(p)
+        bif, floc, tloc = F.write_bif(files, tis)
+        cbf = F.write_bifc(bif)
+        fname = name + '.cbf'
+        open(os.path.join(data, fname), 'wb').write(cbf)
+        b = len(bifs)
+        bifs.append(('data' + chr(92) + fname, len(cbf)))   # chr(92): KEY paths use backslashes
+        res += [(r, t, b, loc) for (r, t), loc in zip(frefs + trefs, floc + tloc)]
+    open(os.path.join(GAME, 'chitin.key'), 'wb').write(F.write_key(bifs, res))
+    return len(bifs)
 
 
 def main(regions=None):
