@@ -1,0 +1,21 @@
+{
+  "name": "castle_gate",
+  "about": "Teleports to destinations set before a dialog (task computed-teleport-destinations): the D1RG1E gate box Move0 runs GPL 195@0x03d8, which sets gnum[120..122] = 29, 50, 93 (region 0x1D, cell 50,93) and opens the script dialog S1951BDA, whose 'Yes' ends in TELEPORT(32766, gnum[120], gnum[121], gnum[122]). The dialog is seeded with the values its start site set, so the TELEPORT becomes LeaveAreaLUA to D1RG1D. The flags pick the plain 'leave the caves' branch (gflag[679] = 0, gflag[666] = 1, gflag[678] = 1, gflag[668] = 0). The init is skipped (DS_AREA). The party jumps into the box: a walk from the south did not reach it (the gate cells may be blocked in the search map).",
+  "start": {
+    "area": "D1RG1E",
+    "pos": [5712, 288],
+    "globals": {"GF679": 0, "GF666": 1, "GF678": 1, "GF668": 0, "GN120": 0, "GN121": 0, "GN122": 0},
+    "pre_globals": {"DS_AREA": 1030}
+  },
+  "watch": ["GN120", "GN121", "GN122"],
+  "timeout": 90,
+  "steps": [
+    {"wait": 800},
+    {"jump": [5712, 168]},
+    {"dialog": "S1951BDA"},
+    {"expect": "Global(\"GN120\",\"GLOBAL\",29)", "label": "the gate handler set the destination region"},
+    {"say": "Yes"},
+    {"wait": 3000},
+    {"expect": "AreaCheckObject(\"D1RG1D\",Player1)", "label": "'Yes' takes the party into the castle (D1RG1D)"}
+  ]
+}

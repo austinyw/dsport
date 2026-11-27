@@ -626,11 +626,12 @@ class DialogBuilder:
                 if t['actions'][:len(resets)] == resets:
                     t['actions'] = keep + t['actions'][len(resets):]
 
-    def build(self, chunk, addr, stack=(), fresh=False):
+    def build(self, chunk, addr, stack=(), fresh=False, seed=None):
         """stack: GPL calls the entry point is inside [(chunk, return address)], for dialogs started from
         the middle of a script (the text returns into the caller). fresh: a talk handler (a new GPL call):
-        its chunk's locals start at 0 (fresh_locals)."""
+        its chunk's locals start at 0 (fresh_locals). seed: static values the starting script set."""
         env, resets = self.fresh_locals(chunk) if fresh and not stack else ({}, [])
+        env.update(seed or {})
         alts = self.run(chunk, addr, tuple(stack), env, list(resets))
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
