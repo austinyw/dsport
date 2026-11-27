@@ -529,7 +529,7 @@ class DialogBuilder:
                 # branch still gets the ASK_YES_NO / MENU that follows the IF
                 addr = gplir.addr_of(ins.args[0]); continue
             if n in ('CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION', 'ELSE', 'WEND', 'JUMP', 'IF',
-                     'WHILE', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'EXIT_GPL', 'MENU'):
+                     'WHILE', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'EXIT_GPL', 'MENU', 'SHOP'):
                 break
             acts, why = A.map_action(ins, env, chunk, self.ctx)
             post.extend(acts)

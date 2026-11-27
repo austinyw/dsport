@@ -4,7 +4,7 @@ title: 'BG2-style shops'
 description: 'Shops should use a UI like Baldur''s Gate 2 shops.'
 status: draft
 idea_state: accepted
-tasks: [/tasks/shops-to-sto.md]
+tasks: [/tasks/shops-to-sto.md, /tasks/store-window.md]
 tags: [ui]
 generated:
   by: claude-code/claude-opus-5-5
@@ -21,3 +21,4 @@ Shops should use a UI like Baldur's Gate 2 shops.
 
 ## Tasks
 - [Merchants as STO stores](/tasks/shops-to-sto.md)
+- [Store window (BG2-style shop UI)](/tasks/store-window.md)

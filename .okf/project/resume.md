@@ -20,6 +20,9 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 - [freed-prisoner-talk-delay](/tasks/freed-prisoner-talk-delay.md): not reproduced (319 can be talked to about 0.25 s after the free). What exactly happened during the delay, and did the party carry the Pot of Water?
 
 ## Pitfalls seen this session
+- Locked desktop (user, 2026-11-27): the user locked Windows (Win+L) while sessions ran scenarios (from shops-to-sto on). A scenario that failed during that time may not be broken: rerun it before investigating. If any failure turns out to come from the lock (passes when rerun unlocked; screenshot steps are the likeliest, PrintWindow can return black while locked), replace this note with "Do not lock the desktop while scenarios run" and name the failing scenarios. If no failures were seen during the lock, delete this note: locking is no problem.
+  First locked run (shops-to-sto, 35 scenarios, ~04:14-04:25 local): prisoner_free and usewith_creature failed on dialog timing ("dialog did not start", "not in a known dialog state"), no screenshot problems; both passed rerun alone. prisoner_free failed the same way before the lock (baseline), so these look like timing flakes, not the lock. The next locked run with no failures (or only these flakes) settles it: delete this note.
+- `prisoner_free` and `usewith_creature` fail now and then on dialog timing in a full run and pass alone: rerun before investigating.
 - Bash heredocs on this shell collapse a doubled backslash to one even with a quoted 'EOF': a Python string `dsport\\build` became `dsport<backspace>uild` in .md files. Write Windows paths with Edit/Write.
 - Don't write scratch files with relative `../` chains from a worktree: one level too many lands in the GemRB folder.
 - A heredoc edit of a CRLF .py file rewrote every line ending and turned \0 into a NUL (formats.py, reverted): Edit tool only, as the rules say.
