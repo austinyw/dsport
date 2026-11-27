@@ -9,7 +9,8 @@ Outputs (never redistribute build/: it contains converted SSI data):
 
 UI/placeholder assets come from GemRB's demo (CC-BY-SA-4 / OFL, see demo/copyright).
 Requires extract/ds1/records/*.json (tools/dump_records.py) for names and monster stats.
-NOTE: to be split into extract (GFF -> plaintext sources) and compile (sources -> game):
+NOTE: being split into extract (GFF -> plaintext sources) and compile (sources -> game); AREs already go through
+work/ds1/src/areas/*.yaml (tools/plain/areasrc.py). See
 .okf/pipeline/plaintext-sources-pipeline.md, tasks .okf/tasks/plaintext-areas.md and installer-stage-split.md.
 """
 import json, os, shutil, struct, sys
@@ -18,7 +19,7 @@ from region import Game, Region
 import actors, exits, items, portraits, rules
 from translate import driver, bafbuild, instances
 from translate.core import cre_name
-from plain import dsrc, baf
+from plain import dsrc, baf, areasrc
 from ie import formats as F
 import rgn2area
 
@@ -177,8 +178,13 @@ def main(regions=None):
     for r, cells in cell_doors.items():
         rgn2area.add_cell_doors(areas[r], r, cells)
     print(f'  {sum(len(c) for c in cell_doors.values())} cell doors in {len(cell_doors)} areas')
+    # Stage A: area sources (<src>/areas/<AREA>.yaml); Stage B: compile them to ARE
+    asrc = os.path.join(src, 'areas')
+    if os.path.isdir(asrc):
+        shutil.rmtree(asrc)
     for r, a in areas.items():
-        open(os.path.join(OVR, a.name + '.ARE'), 'wb').write(a.build())
+        areasrc.dump(a, os.path.join(asrc, a.name + '.yaml'))
+    print(f'  compiled {len(areasrc.compile_dir(asrc, OVR))} areas from {asrc}')
     # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)
     itms, nicons = items.convert(g, recs, OVR, strref)
     print(f'  {len(itms)} items ({len(recs) - len(itms)} scenery records skipped), {nicons} icons')
