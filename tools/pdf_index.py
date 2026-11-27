@@ -1,6 +1,7 @@
 """Per-page text and a rules-table index of the AD&D 2e Dark Sun PDFs, so they can be queried without reading a book.
 
     python tools/pdf_index.py [--force]
+    python tools/pdf_index.py --monster-list      markdown list of the stat-block pages (from the index)
 
 Reads   MAIN/2e pdfs/*.pdf (git-ignored, third-party: never commit them or their text)
 Writes  MAIN/work/2e-text/<book-slug>/p####.txt   one file per page (pdftotext -layout)
@@ -39,6 +40,54 @@ KEYWORDS = {
 }
 PER_PAGE_KIND = 3   # index lines per kind per page (a THAC0 stat-block page would otherwise flood it)
 
+# 'monster' kind: one line per page holding a 2e stat block, captioned with the monster's name
+STATBLOCK = re.compile(r'^\s*CLIMATE/TERRAIN\b')
+STATFIELD = re.compile(r'^\s*[A-Z][A-Z ./]+:')
+TOC_NAME = re.compile(r'^[A-Z][^\d:]{1,38}$')
+JUNK = re.compile('[\u0080-\u009f]')                   # stray C1 controls inside some OCR'd names
+MONSTER_BOOKS = ('monstrous-compendium', 'monstrous-compendium-appendix-ii')   # for --monster-list
+
+
+def toc(dest, files, stat_pages):
+    """(pdf page, name) pairs from a contents page in the first 6 pages, shifted by the offset that
+    lands the most entries on stat-block pages; [] when the book has no usable contents page."""
+    best, best_score = [], 0
+    for f in files[:6]:                                # encounter tables also look like "name  number"
+        text = open(os.path.join(dest, f), encoding='utf-8').read()
+        found = []
+        for line in text.split('\n'):                  # cells split by 2+ spaces: name, page, name, page
+            cells = re.split(r'\s{2,}', JUNK.sub('', line).strip())
+            found += [(int(n), ' '.join(name.split())) for name, n in zip(cells, cells[1:])
+                      if TOC_NAME.match(name) and n.isdigit() and len(n) <= 3]
+        for o in range(-5, 11):
+            score = sum(1 if n + o in stat_pages else -1 for n, _ in found)   # dice rows mostly miss
+            if score > best_score:
+                best, best_score = [(n + o, name) for n, name in found], score
+    return sorted(best) if best_score >= 10 else []
+
+
+def monster_name(lines, contents, page):
+    """Name of the monster on a stat-block page: its top caption (plus the column headers above the
+    stat block, which name the variants), or the contents entry the page falls under."""
+    first = next((l for l in lines if l.strip()), '')
+    i = next(i for i, l in enumerate(lines) if STATBLOCK.match(l))
+    head = next((lines[j] for j in range(i - 1, max(i - 4, -1), -1) if lines[j].strip()), '')
+    cols = [c for c in re.split(r'\s{2,}', head.strip()) if c] if head and not STATFIELD.match(head) else []
+    name = ' '.join(first.split()) if first.strip() and not STATFIELD.match(first) else ''
+    name = re.sub(r'\s+(\d{4}|[A-Z]{2,4}\d)$', '', name)    # running-head product code (2418, DSR3)
+    if re.search(r'\d', name):
+        name = ''                                      # a page number or stat line, not a caption
+    if contents and (not name or len(name) > 40 or name in cols or ' '.join(cols) == name):
+        prev = [n for p, n in contents if p <= page]
+        if prev:
+            name = prev[-1]
+    if len(name) > 40:
+        name = ''
+    variants = [c for c in cols if c != name and len(c) < 30 and not re.search(r'[\d:]', c)]
+    if not name and variants:
+        name, variants = variants[0], variants[1:]
+    return name + (': ' + ', '.join(variants) if variants else '') if name else '?'
+
 
 def slug(name):
     s = re.sub(r'^Dark Sun - ', '', os.path.splitext(name)[0])
@@ -64,10 +113,22 @@ def extract(pdf, dest, force):
 
 def index_book(book, dest, out):
     hits = 0
-    for f in sorted(os.listdir(dest)):
+    files = sorted(os.listdir(dest))
+    pages = {int(f[1:5]): open(os.path.join(dest, f), encoding='utf-8').read().split('\n') for f in files}
+    stat_pages = {p for p, lines in pages.items() if any(STATBLOCK.match(l) for l in lines)}
+    contents = toc(dest, files, stat_pages) if stat_pages else []
+    last = '?'
+    for f in files:
         page = int(f[1:5])
         seen = {}
-        for line in open(os.path.join(dest, f), encoding='utf-8'):
+        if page in stat_pages and page > 4:            # a stat block on page <= 4 is the how-to-read example
+            name = monster_name(pages[page], contents, page)
+            if name == '?' and last != '?':
+                name = last + ' (cont.)'                # an entry running over from the previous page
+            last = name.split(':')[0].replace(' (cont.)', '')
+            out.write('%s\t%d\tmonster\t%s\n' % (book, page, JUNK.sub('', name)))
+            hits += 1
+        for line in pages[page]:
             cap = ' '.join(line.split())
             if not cap:
                 continue
@@ -79,7 +140,22 @@ def index_book(book, dest, out):
     return hits
 
 
+def monster_list():
+    """Markdown list of the 'monster' index lines, the two compendia first (for the OKF concept)."""
+    sys.stdout.reconfigure(encoding='utf-8')
+    rows = [l.rstrip('\n').split('\t') for l in open(INDEX, encoding='utf-8')]
+    rows = [r for r in rows if len(r) == 4 and r[2] == 'monster']
+    books = list(MONSTER_BOOKS) + sorted({r[0] for r in rows} - set(MONSTER_BOOKS))
+    for b in books:
+        print('\n### %s\n' % b)
+        for r in rows:
+            if r[0] == b:
+                print('- p%s %s' % (r[1], r[3]))
+
+
 def main():
+    if '--monster-list' in sys.argv:
+        return monster_list()
     force = '--force' in sys.argv
     if not os.path.isdir(PDFS):
         sys.exit('no PDF folder: %s' % PDFS)
