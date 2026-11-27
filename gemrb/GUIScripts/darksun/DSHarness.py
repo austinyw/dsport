@@ -106,6 +106,21 @@ def InDialog():
 	return getattr(GUIWORLD, "ContinueWindow", None) is not None
 
 
+def StoreItems():
+	"""ITM resrefs of the open store's stock in store order, or None when no store is open."""
+	try:
+		st = GemRB.GetStore()
+	except Exception:
+		return None
+	if not st:
+		return None
+	out = []
+	for i in range(st["StoreItemCount"]):
+		it = GemRB.GetStoreItem(i)
+		out.append(str(it.get("ItemResRef", "")).upper() if it else "")
+	return out
+
+
 def Dlg(name):
 	return S["sc"]["dialogs"].get(name.upper()) if name else None
 
@@ -350,6 +365,23 @@ def _Tick():
 			     available=[d["trans"][i]["reply"] for i in S["opts"]])
 			return
 		Choose(pick)
+		return
+	if k in ("store", "buy"):
+		items = StoreItems()
+		if k == "store":  # expect: a store is open (StartStore), stocking that item if one is named
+			want = st["store"]
+			ok = items is not None and (want is True or want.upper() in items)
+			Emit("expect", label=st.get("label", "store open" + ("" if want is True else " with " + want)),
+			     ok=ok, stock=items)
+			return
+		res = st["buy"].upper()
+		if not items or res not in items:
+			Emit("fail", step=S["step"], msg="item not in the open store", want=res, stock=items)
+			return
+		pc, i = st.get("who", 1), items.index(res)
+		GemRB.ChangeStoreItem(pc, i, 0x20001)  # SHOP_BUY|SHOP_SELECT, then SHOP_BUY: GUISTORE's BuyPressed
+		GemRB.ChangeStoreItem(pc, i, 1)
+		Emit("buy", item=res, who=pc, gold=GemRB.GameGetPartyGold())
 		return
 	if k == "talk":
 		S["speaker"] = st["talk"]

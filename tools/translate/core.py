@@ -94,6 +94,8 @@ def clobber_registers(e, env):
         for k in REG_CLOBBERED_BY_CALLS:
             set_register(env, k, None)
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
+REG_REGION = 4                    # gname[4], the current region: static while translating code that can only
+                                  # run in one region (move-trigger handlers and the dialogs only they start)
 GLOBAL_CONST = {}                 # var_key -> value for globals only ever assigned one constant (scan_constants)
 
 
@@ -481,6 +483,8 @@ def formula(e, env, chunk):
                 if (op, rv) in (('==', 0), ('<', 1), ('<=', 0), ('!=', 1)):
                     return ('not', f)
                 raise Untranslatable(f'comparison {gpl_text(e)}')
+            if s[0] == 'call' and s[1].name == 'READORDERS' and isinstance(rv, int):
+                return orders_formula(s[1], op, rv, env, chunk)
             rnd = _rand(l)
             if rnd and isinstance(rv, int) and op == '==':
                 if rv >= rnd - 1:            # last value of RAND(n): reached only if all others failed
@@ -515,6 +519,36 @@ def set_other_formula(ins, env, chunk):
     if obj_ref(a, env, chunk) in ('Myself', 'LastTalkedToBy', 'LastTrigger', 'Player1'):
         return ('const', True)
     raise Untranslatable(f'condition on SET_OTHER of a computed object')
+
+
+# DS orders (ref/opends gpl-vm.md: the kind code each order opcode enqueues; READORDERS reads it back):
+ORDER_KIND = {'FLEE': 1, 'FETCH': 10, 'FOLLOW': 11, 'GO': 13, 'GOXY': 15, 'HUNT': 18}
+
+
+def order_var(oid):
+    """Global holding the DS order kind (ORDER_KIND) the port last gave object `oid`; 0 = none. Written by
+    the order actions that set it (see order_set), read by READORDERS tests. Copies of one object share it."""
+    return f'OR{oid}'
+
+
+def follow_var(oid):
+    """Global holding which target object `oid` follows (index into Ctx.followers[oid]; 0 = Player1)."""
+    return f'OF{oid}'
+
+
+def order_set(oid, kind):
+    """Action recording that object `oid` was given order `kind` (an ORDER_KIND key)."""
+    return f'SetGlobal("{order_var(oid)}","GLOBAL",{ORDER_KIND[kind]})'
+
+
+def orders_formula(ins, op, c, env, chunk):
+    """READORDERS(obj) op c -> a test of obj's order variable (order_var)."""
+    oid = obj_id(ins.args[0], env, chunk)
+    if oid is None:
+        raise Untranslatable(f'READORDERS of a computed object: {instr_text(ins)}')
+    g = lambda trig, v: ('lit', f'{trig}("{order_var(oid)}","GLOBAL",{v})')
+    return {'==': g('Global', c), '!=': ('not', g('Global', c)), '>': g('GlobalGT', c), '<': g('GlobalLT', c),
+            '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
 
 
 BOOL_CALLS = {'SEARCH': lambda i, env, chunk: search_formula(i, env, chunk), 'SET_OTHER': set_other_formula}
@@ -711,6 +745,21 @@ def join_text(pieces):
 
 def instr_text(i):
     return f'{i.name}({", ".join(gpl_text(a) for a in i.args)})'
+
+
+def obj_id(e, env, chunk):
+    """GPL object expression -> its DS object id when statically known, else None."""
+    e = unwrap(e)
+    if e[0] == 'name':
+        return e[1]
+    if e[0] == 'var' and e[1] == 'gname':
+        if env and env.get(f'_regid{e[2]}') is not None:
+            return env[f'_regid{e[2]}']
+        if env and env.get(f'_reg{e[2]}'):
+            return None                                # a register holding an object we only know as text
+        if e[2] in (6, 7) and env and env.get('_owner'):
+            return env['_owner'][0]
+    return None
 
 
 def obj_ref(e, env, chunk):

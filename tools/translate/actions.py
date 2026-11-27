@@ -246,6 +246,9 @@ def map_action(ins, env, chunk, ctx):
     C.clobber_registers(ins.args, env)
     if n in COSMETIC:
         return [], None
+    if n == 'SHOP':
+        from translate import stores
+        return stores.shop_action(ins, ctx)
     if n in ITEM_OPS:
         return ITEM_OPS[n](ins, env, chunk)
     if n in ENTITY:
@@ -353,6 +356,11 @@ def map_action(ins, env, chunk, ctx):
         if code == 5:                       # TOGGLE_STATE on a toggle door (arena pen gate 2059)
             oid = _object_id(ins.args[1])
             door = ctx.door(oid) if oid is not None else None
+            if door and door.toggle and not door.cells:
+                # toggled scenery (a hidden door, doors.region_doors): a response can't test its state, so ask the
+                # area script, which opens or closes it by OpenState (bafbuild.toggle_blocks)
+                ctx.toggle(door)
+                return [f'SetGlobal("{toggle_var(door)}","GLOBAL",1)'], None
             if door and door.toggle:
                 # the direction comes from the BLOCK/UNBLOCK_CELL on its cells that follows (no state branch
                 # in a response); a toggle without one does nothing
@@ -403,16 +411,57 @@ def map_action(ins, env, chunk, ctx):
     if n == 'HUNT':                         # HUNT(who): who goes after the active party member
         who = C.obj_ref(ins.args[0], env, chunk)
         if who:
-            return _who_actions(who, 'Attack(Player1)'), None
+            return _order(ins.args[0], 'HUNT', env, chunk, ctx) + _who_actions(who, 'Attack(Player1)'), None
         return [], 'HUNT by a computed object'
     if n == 'GOXY':                         # GOXY(x, y, who): who walks to cell (x, y) of the current region
         x, y = C.static(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
         who = C.obj_ref(ins.args[2], env, chunk)
         if who and isinstance(x, int) and isinstance(y, int) and ctx.has_region(ctx.region):
             _, px, py = ctx.point(ctx.region, x, y)
-            return _who_actions(who, f'MoveToPoint([{px}.{py}])'), None
+            return (_order(ins.args[2], 'GOXY', env, chunk, ctx) +
+                    _who_actions(who, f'MoveToPoint([{px}.{py}])')), None
         return [], 'GOXY with a computed cell/object'
+    if n in ('FOLLOW', 'GO'):               # FOLLOW/GO(target, who): who follows / walks to target
+        tgt, who = C.obj_ref(ins.args[0], env, chunk), C.obj_ref(ins.args[1], env, chunk)
+        if tuple(C.unwrap(ins.args[0])[:3]) == ('var', 'gname', 5):
+            tgt = 'Player1'                 # gname[5], the active member: the party leader (as HUNT)
+        if not (tgt and who):
+            return [], f'{n} of a computed object'
+        if n == 'GO':
+            return _order(ins.args[1], 'GO', env, chunk, ctx) + _who_actions(who, f'MoveToObject({tgt})'), None
+        oid = _order_oid(ins.args[1], env, chunk, ctx)
+        if oid is None:
+            return [], 'FOLLOW by a computed object'
+        # the follower's own script keeps walking after the target while its order is FOLLOW (bafbuild
+        # follow_blocks); OF<oid> picks the target (index into ctx.followers[oid], 0 = Player1)
+        k = ctx.follow(oid, tgt)
+        return ([C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'] +
+                _who_actions(who, f'MoveToObject({tgt})')), None
+    if n == 'FLEE':                         # FLEE(who): who runs away from the party
+        who = C.obj_ref(ins.args[0], env, chunk)
+        if not who:
+            return [], 'FLEE by a computed object'
+        return _order(ins.args[0], 'FLEE', env, chunk, ctx) + _who_actions(who, f'RunAwayFrom(Player1,{FLEE_TIME})'), None
     return [], f'no mapping for {n}'
+
+
+FLEE_TIME = 150                             # RunAwayFrom time (AI updates, 15 per second): ten seconds
+
+
+def _order_oid(e, env, chunk, ctx):
+    oid = owner_id(e, ctx, env)
+    return oid if oid is not None else C.obj_id(e, env, chunk)
+
+
+def _order(e, kind, env, chunk, ctx):
+    """order_set for the object in `e` when its id is known (READORDERS tests then see the order), else []."""
+    oid = _order_oid(e, env, chunk, ctx)
+    return [C.order_set(oid, kind)] if isinstance(oid, int) and oid > 0 else []
+
+
+def toggle_var(door):
+    """GLOBAL set to 1 to ask the area script to toggle scenery door `door` (DR<oid> -> TQ<oid>)."""
+    return 'TQ' + door.name[2:]
 
 
 def door_actions(door, open_it):

@@ -113,6 +113,12 @@ def are_door(game, wed_name, grp, origin, sr):
         bx0, by0 = to_area(min(b[0] for b in boxes), min(b[1] for b in boxes))
         bx1, by1 = to_area(max(b[2] for b in boxes), max(b[3] for b in boxes))
         return [(bx0, by0), (bx1, by0), (bx1, by1), (bx0, by1)]
+    if grp[0].scenery:
+        # toggled scenery: drawn by the door's tiles (open = rest, closed = toggled), not clickable, no cells
+        box = poly(False)
+        mid = ((box[0][0] + box[2][0]) // 2, box[2][1])
+        return {'name': door_script_name(grp[0].oid), 'wed': wed_name, 'flags': F.DOOR_HIDDEN | F.DOOR_OPEN,
+                'open': box, 'closed': poly(True), 'open_ib': [], 'closed_ib': [], 'use': [mid, mid]}
     cells = [c for d in grp for c in d.cells]
     hinges = [d.hinge for d in grp if d.hinge]
     state = grp[0].state
@@ -198,9 +204,11 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     if door_list:
         closed_canvas = to_canvas(bg_closed)
         for grp in D.groups(door_list):
-            one = bytearray(img_open)
-            for d in grp:
-                D.blit(game, one, d, True)
+            # from the bare background: a closed frame drawn over the open one would keep the open pixels it
+            # doesn't cover (toggled scenery's closed frame may even be empty)
+            one, mine = bytearray(base), {d.oid for d in grp}
+            for d in door_list:
+                D.blit(game, one, d, d.oid in mine)
             cells = sorted(_door_tiles(bg, as_np(one), (x0, y0, x1, y1), pw))
             for c in cells:
                 if c in owner:

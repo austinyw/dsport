@@ -48,6 +48,7 @@ class Door:
     other: int | None = None    # other leaf of a double door, if placed in the region
     cells: list = field(default_factory=list)   # GMAP cells blocked while closed
     hinge: tuple | None = None  # cell that stays blocked while open
+    scenery: bool = False       # a toggled non-door object (is_toggle_scenery): hidden, blocks no cells
 
     @property
     def closed(self):
@@ -81,6 +82,67 @@ def _frames(game: Game, oid: int):
             return bmp, toggled, rest, True
         return bmp, rest, toggled, True
     return bmp, _last(recs, starts[1], (ax, ay)), _last(recs, starts[2], (ax, ay)), False
+
+
+def _rest(recs, start, anchor):
+    """Resting (frame, hx, hy) of a sequence: its last frame, or its first if it loops (an ambient animation,
+    drawn still)."""
+    seq = scmd.sequence(recs, start)
+    i = start
+    while 0 <= i < len(recs) and not recs[i][2] & 3:
+        i += 1
+    if seq and 0 <= i < len(recs) and recs[i][2] & 1:   # ends in a jump: a loop
+        fr, _dl, _mir, hx, hy, _fl = seq[0]
+        return (fr, hx, hy)
+    return _last(recs, start, anchor)
+
+
+_toggled = None
+
+
+def toggled_ids(game: Game):
+    """Object ids that scripts toggle with REQUEST(5, name(-N)) (literal objects only)."""
+    global _toggled
+    if _toggled is None:
+        import re, gpl
+        _toggled = set()
+        for tag in ('GPL ', 'MAS '):
+            for num in game.gpldata.types.get(tag, {}):
+                try:
+                    insts = gpl.disasm(game.gpldata, tag, num)
+                except Exception:
+                    continue
+                for ins in insts:
+                    if ins['op'] == 'REQUEST':
+                        m = re.match(r'\s*5\s*,\s*name\(-(\d+)\)', ins['args'])
+                        if m:
+                            _toggled.add(int(m.group(1)))
+    return _toggled
+
+
+def scenery_frames(game: Game, oid: int):
+    """(bmp, rest frame, toggled frame) of a non-door object REQUEST 5 toggles (SCMD header byte 0x44 set), or
+    None. DS shows slot 0 until the toggle sets object flag 0x40 and plays the 0x44 sequence."""
+    if is_door(oid) or oid not in game.objex.types.get('OJFF', {}):
+        return None
+    oj = game.objex.get('OJFF', oid)
+    ax, ay = struct.unpack_from('<hh', oj, 2)
+    bmp, sc = struct.unpack_from('<Hh', oj, 12)
+    if sc <= 0:
+        return None
+    b = game.objex.get('SCMD', sc)
+    if not b[0x44]:
+        return None
+    starts, recs = scmd.parse(b)
+    rest, toggled = _rest(recs, starts[0], (ax, ay)), _rest(recs, b[0x44], (ax, ay))
+    return (bmp, rest, toggled) if rest != toggled else None
+
+
+def is_toggle_scenery(game: Game, oid: int, region: Region | None = None) -> bool:
+    """A toggled non-door object that becomes a hidden toggle door (placed once in `region`, if given)."""
+    if oid not in toggled_ids(game) or scenery_frames(game, oid) is None:
+        return False
+    return region is None or sum(1 for e in region.etab if abs(e[4]) == oid) == 1
 
 
 def _cells(x, y, size):
@@ -121,10 +183,16 @@ def region_doors(game: Game, region: Region):
             if before_free or len(d.cells) > 1:
                 d.hinge = d.cells[0]
         out.append(d)
-    placed = {d.oid for d in out}
+    # toggled scenery (levers, cages, ...): hidden toggle doors with no cells; closed = toggled (flag 0x40)
+    for x, y, z, fl, oid in region.etab:
+        oid = abs(oid)
+        if is_toggle_scenery(game, oid, region):
+            bmp, rest, toggled = scenery_frames(game, oid)
+            out.append(Door(oid, x, y, z, bool(fl & 0x80), 0, 0, bmp, toggled, rest, True, scenery=True))
+    placed = {d.oid for d in out if not d.scenery}
     for d in out:
         o = other_leaf_number(d.oid)
-        d.other = o if o in placed else None
+        d.other = o if o in placed and not d.scenery else None
     return out
 
 

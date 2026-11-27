@@ -183,7 +183,8 @@ class ActorBuilder:
             scmd, = struct.unpack_from('<H', o.get('OJFF', i), 14)
             if scmd == 2 or i in self.monsters:
                 ids.add(i)
-        self.invisible.update(i for i in ids if doors.is_door(i))
+        # door leaves and toggled scenery are drawn by their ARE door (doors.region_doors)
+        self.invisible.update(i for i in ids if doors.is_door(i) or doors.is_toggle_scenery(self.g, i, region))
         return ids
 
     def name_source(self, tra, path):

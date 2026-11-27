@@ -23,7 +23,8 @@ Move triggers (session 4)
   TRAP_RESET, invisible) whose script is the handler: `Entered([ANYONE])` + path condition.
   GemRB fires Entered once per entry into the polygon (IF_INTRAP), DS once per step: same for a
   one-cell trigger, fewer firings for a box walked across.
-- Handlers that exits.py already turned into travel regions (party TELEPORT elsewhere) are skipped.
+- Handlers that exits.py turned into travel regions (party TELEPORT elsewhere) become those regions' scripts
+  and the regions lose their destination: GemRB then runs the script when the gathered party uses the exit.
 - In a handler, gname[5..7] (active member / trigger object) -> LastTrigger. Text pages ->
   DisplayStringNoName(Myself,@id). A MENU needs a dialog: TODO, the path ends there.
 """
@@ -45,6 +46,10 @@ INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC'
 AREA_VAR = 'DS_AREA'
 TRAP_INVISIBLE, TRAP_RESET = 1, 2
 DIALOG_START = 'ActionOverride(Player1,StartDialogOverride("{}",Player1))'
+# A clicked exit marks the party as using it (IF_USEEXIT) until their next movement command, and while it is
+# set GemRB runs a scripted exit again on every tick they stand in it: after a 'No' the prompt would reopen.
+# MoveToObjectFollow(Myself) clears the mark (MoveNearerTo -> Actor::UseExit(0)) and walks nowhere.
+EXIT_RELEASE = tuple(f'ActionOverride(Player{i},MoveToObjectFollow(Myself))' for i in range(1, 7))
 
 
 def gname_maps(host, owner):
@@ -129,9 +134,11 @@ class InitBuilder:
         call from a dialog instead (text-free code the dialog can't branch on, task dialog-code-to-bcs): it
         starts at resume point 1 (the dialog sets PC = 1), ends at `stop` (PC = 0), and every unit starts
         from the static values `seed` (what the dialog knew and the code does not write)."""
-        saved, saved_owner = dict(C.GNAME_OBJECT), self.ctx.owner
+        saved, saved_owner, saved_static = dict(C.GNAME_OBJECT), self.ctx.owner, dict(C.GNAME_STATIC)
         C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(self.gname)
         self.ctx.owner = self.owner
+        if self.host == 'region':                 # a move trigger fires in its own region: gname[4] (region) known
+            C.GNAME_STATIC[C.REG_REGION] = self.rid
         try:
             if stop is None:
                 return self.build_units(('GPL ', chunk), off)
@@ -139,6 +146,7 @@ class InitBuilder:
             return self.build_units(('GPL ', chunk), off, first=1)
         finally:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
+            C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
             self.ctx.owner = saved_owner
 
     def start_dialog(self, key, addr, stack, env, actions):
@@ -546,8 +554,9 @@ def merge_paths(paths):
     return out
 
 
-def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False):
-    """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `tail` actions last.
+def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=()):
+    """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
+    `tail` actions last.
     dlg_guard: a block that starts a dialog also waits for Player1 to be idle (scripts that run every
     tick would otherwise queue the dialog again before it opens; an open dialog freezes scripts)."""
     out = [f'// {line}' for line in header.splitlines()]
@@ -563,7 +572,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False):
         out += ['', 'IF'] + ['  ' + x for x in g]
         out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
         out += ['THEN', '  RESPONSE #100']
-        out += ['    ' + a for a in list(acts) + list(tail)]
+        out += ['    ' + a for a in list(head) + list(acts) + list(tail)]
         out += ['END']
     return '\n'.join(out) + '\n'
 
@@ -585,10 +594,11 @@ def box_poly(area, scale, box):
     return [(ax, ay), (bx1, ay), (bx1, by1), (ax, by1)]
 
 
-def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False):
-    """Units -> BAF: unit 0 under `start_guard` while PC = 0 (its paths also get `start_tail`), unit n
-    while PC = n (+ `resume_guard`)."""
-    out = [blocks_baf(paths, list(start_guard) + [f'Global("{pc}","GLOBAL",0)'], start_tail, header, dlg_guard)
+def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False, start_head=()):
+    """Units -> BAF: unit 0 under `start_guard` while PC = 0 (its paths also get `start_head` / `start_tail`),
+    unit n while PC = n (+ `resume_guard`)."""
+    out = [blocks_baf(paths, list(start_guard) + [f'Global("{pc}","GLOBAL",0)'], start_tail, header, dlg_guard,
+                      start_head)
            if uid == 0 else
            blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + list(resume_guard), (),
                       f'resume point {uid} of {pc}', dlg_guard)
@@ -862,6 +872,37 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
                 todo.setdefault(rid, []).extend((where, t) for t in todos)
 
 
+FOLLOW_RANGE = 5                               # a follower closes in when farther than this (Range units)
+
+
+def follow_blocks(ctx, oid):
+    """Blocks of object oid's own script for DS FOLLOW (actions.py): while its order is FOLLOW (order_var = 11)
+    and it is idle and out of range of the target that follow_var picks, it walks to that target. Last in the
+    script, so handlers and events come first; idle, so it never cuts a handler's actions short."""
+    out = ''
+    for k, tgt in enumerate(getattr(ctx, 'followers', {}).get(oid, [])):
+        out += (f'\n// FOLLOW: object {oid} follows {tgt} (OR{oid} = 11, OF{oid} = {k})\n'
+                f'IF\n  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})\n'
+                f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  ActionListEmpty()\n  !Range({tgt},{FOLLOW_RANGE})\n'
+                f'THEN\n  RESPONSE #100\n    MoveToObject({tgt})\nEND\n')
+    return out
+
+
+def toggle_blocks(ctx, area):
+    """Area-script blocks for toggled scenery (REQUEST 5 on a hidden scenery door, actions sets TQ<oid> = 1):
+    close it when open, open it when closed. Open = DS's resting state, closed = object flag 0x40 set."""
+    from translate.actions import toggle_var
+    names = sorted({d['name'] for d in area.doors} & getattr(ctx, 'toggles', set()))
+    out = ''
+    for name in names:
+        q = toggle_var(C.DoorRef(name, None, [], True, False))
+        out += f'\n// REQUEST 5 (TOGGLE_STATE) of scenery door {name}\n'
+        for is_open, act in ((True, 'CloseDoor'), (False, 'OpenDoor')):
+            out += (f'IF\n  Global("{q}","GLOBAL",1)\n  OpenState("{name}",{"TRUE" if is_open else "FALSE"})\n'
+                    f'THEN\n  RESPONSE #100\n    SetGlobal("{q}","GLOBAL",0)\n    {act}("{name}")\nEND\n')
+    return out
+
+
 def translate_inits(ctx, regions, src_dir):
     """Stage A for scripts, for every region with a MAS chunk:
       <AREA>.baf      region init (+ dispatch blocks of object triggers whose object is no actor)
@@ -892,24 +933,34 @@ def translate_inits(ctx, regions, src_dir):
                                                  f'AreaCheckObject("{a.name}",Player1)'],
                                    head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'])
         todo.setdefault(rid, []).extend((f'{a.name}.baf', t) for t in b.todo)
-        # move-trigger handlers -> proximity regions
+        # move-trigger handlers -> proximity regions; exits (travel regions, exits.py) -> scripted travel regions
         scripts = {}
-        for k, (box, off, ch, gate) in enumerate(dict.fromkeys(b.moves)):
-            t = exits.handler_teleport(ctx.g, ch, off)    # ctx.g is the GPL data
-            if t and t[0] != rid:
-                continue                                  # already a travel region (exits.py)
+
+        def handler_script(ch, off, kind):
             if (ch, off) not in scripts:
                 name = f'{a.name}{len(scripts):02X}'
                 h = InitBuilder(ctx, rid, a.name, placed, handler=True, host='region', pc=f'P{name}')
                 hu = h.build_handler(ch, off)
                 hhead = (f'{name}: move-trigger handler GPL {ch}@{off:#06x} (region {rid:02X}), '
-                         f'proximity region script; {len(hu)} unit(s), {len(h.todo)} TODO(s).')
-                _write(bdir, name, units_baf(hu, h.pc, ['Entered([ANYONE])'], hhead))
+                         f'{kind} script; {len(hu)} unit(s), {len(h.todo)} TODO(s).')
+                _write(bdir, name, units_baf(hu, h.pc, ['Entered([ANYONE])'], hhead,
+                                             start_head=EXIT_RELEASE if kind == 'travel region' else ()))
                 scripts[(ch, off)] = name
                 todo[rid] += [(f'{name}.baf', t) for t in h.todo]
+            return scripts[(ch, off)]
+        for k, (box, off, ch, gate) in enumerate(dict.fromkeys(b.moves)):
+            t = exits.handler_teleport(ctx.g, ch, off)    # ctx.g is the GPL data
+            if t and t[0] != rid:
+                continue                                  # a travel region (exits.py), scripted below
             a.regions.append({'name': f'Move{k}', 'type': 0, 'poly': box_poly(a, ctx.scale, box),
                               'trapped': 1, 'flags': TRAP_INVISIBLE | TRAP_RESET,
-                              'script': scripts[(ch, off)]})
+                              'script': handler_script(ch, off, 'proximity region')})
+        # Exit regions: GemRB runs a travel region's script instead of travelling when it has no destination
+        # (Map::UseExit, once the party is gathered); the handler's party TELEPORT then moves the party
+        for r in a.regions:
+            if 'handler' in r:
+                r['script'] = handler_script(*r.pop('handler'), 'travel region')
+                r['dest_area'] = r['dest_entrance'] = ''
         n_scripts[rid] = len(scripts)
     # object triggers: handlers register more handlers, so work until nothing new appears
     actors = set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
@@ -981,6 +1032,8 @@ def translate_inits(ctx, regions, src_dir):
                 tail = [f'SetGlobal("{pk_var(oid)}","GLOBAL",0)']
             else:
                 guard = dispatch_guard(letter, kind, rng, host)
+                if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
+                    guard = guard + [f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
             if click:
                 where = f'{a.name} info point of object {oid}'
             if guard is None or (host == 'area' and a is None):
@@ -1004,6 +1057,11 @@ def translate_inits(ctx, regions, src_dir):
                 order = -2 if letter == 'W' else DISPATCH_ORDER.index(letter)
             blocks.setdefault(hkey, []).append((order, text))
             todo.setdefault(rid, []).extend((where, t) for t in h.todo)
+    for oid in getattr(ctx, 'followers', {}):
+        if oid in actors:
+            blocks.setdefault(('actor', oid), []).append((len(DISPATCH_ORDER), follow_blocks(ctx, oid)))
+        else:
+            todo.setdefault(255, []).append(('follow', ('FOLLOW', f'object {oid}', 'the follower is no actor')))
     out = {}
     written = set(ctx.dialogs)
     for (host, k), bl in blocks.items():
@@ -1029,7 +1087,7 @@ def translate_inits(ctx, regions, src_dir):
     for rid, text in area_text.items():
         extra = area_extra.get(rid, '')
         _write(bdir, ctx.areas[rid].name, text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
-                                                  + extra if extra else ''))
+                                                  + extra if extra else '') + toggle_blocks(ctx, ctx.areas[rid]))
     with open(os.path.join(src_dir, 'todo', 'todo_script_dialogs.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'// dialogs started by scripts: {dict(dstats)}\n' + '\n'.join(dtodo) + '\n')
     ctx.script_dialog_stats = dstats
