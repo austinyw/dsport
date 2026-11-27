@@ -1,8 +1,12 @@
 """Run a scripted play-test scenario in GemRB and print a compact, structured report.
 
 usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--raw] [--log-all] [--foreground]
+       harness.py --all [-j N] [--retry N] [name ...]
   The game runs on a private, never-shown desktop (no window, no flash, no focus change) unless
   --foreground (or --keep-open) is given.
+  --all runs every scenario (or the named ones), N GemRB instances at once (default 4), each with its own
+  folder, cache and desktop (build/harness/slot<n>); one line per scenario, failures rerun one at a time
+  (default once; passing then = flaky), then a summary. Exit 1 if any scenario still fails.
 
 The scenario (format: .okf/testing/scenario-format.md) names a start state (area, position, globals, items)
 and steps (move, talk, say, continue, expect, shot, ...). This driver:
@@ -25,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from collections import Counter
 
@@ -174,6 +179,7 @@ kernel32.GetExitCodeProcess.argtypes = [wt.HANDLE, ctypes.POINTER(wt.DWORD)]
 kernel32.TerminateProcess.argtypes = [wt.HANDLE, ctypes.c_uint]
 kernel32.CloseHandle.argtypes = [wt.HANDLE]
 HIDDEN_DESKTOP = 'dsharness'
+_SPAWN = threading.Lock()
 
 
 class _SI(ctypes.Structure):
@@ -196,22 +202,30 @@ class HiddenProcess:
     window at screen centre for ~200 ms before any hook or poll can move it.
     Popen-like: pid, poll(), kill(), returncode; .desktop is passed to find_window."""
 
-    def __init__(self, argv, cwd, log):
-        self.desktop = user32.CreateDesktopW(HIDDEN_DESKTOP, None, None, 0, 0x10000000, None)  # GENERIC_ALL
+    def __init__(self, argv, cwd, log, desktop=HIDDEN_DESKTOP, env=None):
+        self.desktop = user32.CreateDesktopW(desktop, None, None, 0, 0x10000000, None)  # GENERIC_ALL
         if not self.desktop:
             raise OSError('CreateDesktop failed: %d' % ctypes.GetLastError())
         out = msvcrt.get_osfhandle(log.fileno())
+        _SPAWN.acquire()   # parallel runs: no other thread's CreateProcess may inherit this run's log handle
         os.set_handle_inheritable(out, True)
-        si = _SI(cb=ctypes.sizeof(_SI), lpDesktop=HIDDEN_DESKTOP, dwFlags=0x100,   # STARTF_USESTDHANDLES
+        si = _SI(cb=ctypes.sizeof(_SI), lpDesktop=desktop, dwFlags=0x100,   # STARTF_USESTDHANDLES
                  hStdInput=None, hStdOutput=out, hStdError=out)
         pi = _PI()
         cmd = ctypes.create_unicode_buffer(subprocess.list2cmdline(argv))
-        if not kernel32.CreateProcessW(None, cmd, None, None, True, 0x08000000, None, cwd,  # CREATE_NO_WINDOW
-                                       ctypes.byref(si), ctypes.byref(pi)):
-            err = ctypes.GetLastError()
-            user32.CloseDesktop(self.desktop)
-            raise OSError('CreateProcess failed: %d' % err)
-        os.set_handle_inheritable(out, False)
+        block = None   # None: inherit ours; else a sorted "k=v\0...\0\0" block (CREATE_UNICODE_ENVIRONMENT)
+        if env is not None:
+            text = ''.join(f'{k}={v}\0' for k, v in sorted(env.items(), key=lambda kv: kv[0].upper())) + '\0'
+            block = ctypes.create_unicode_buffer(text, len(text))
+        try:
+            if not kernel32.CreateProcessW(None, cmd, None, None, True, 0x08000000 | 0x400, block, cwd,  # NO_WINDOW|UNICODE_ENV
+                                           ctypes.byref(si), ctypes.byref(pi)):
+                err = ctypes.GetLastError()
+                user32.CloseDesktop(self.desktop)
+                raise OSError('CreateProcess failed: %d' % err)
+        finally:
+            os.set_handle_inheritable(out, False)
+            _SPAWN.release()
         kernel32.CloseHandle(pi.hThread)
         self.handle, self.pid, self.returncode = pi.hProcess, pi.dwProcessId, None
 
@@ -340,28 +354,37 @@ def archive_old_log():
             shutil.copy2(p, dst)
 
 
-def run(sc, keep_open=False, background=True):
-    if os.path.exists(CUR):
-        shutil.rmtree(CUR)
-    os.makedirs(os.path.join(CUR, 'shots'))
-    json.dump(sc, open(os.path.join(CUR, 'scenario.json'), 'w', encoding='utf-8'), ensure_ascii=False)
-    cfg = [l for l in open(BASE_CFG, encoding='utf-8').read().splitlines()
-           if not re.match(r'\s*(DSAutoTest|DSHarness)\s*=', l)]
+def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
+    """One GemRB run in folder `cur`. slot=None: a single run (build/harness/current, the cfg's cache and saves,
+    GUIScripts synced, old GemRB.log archived). slot=n (run_all): cur/cache and cur/saves of its own, hidden
+    desktop dsharness<n>, so several runs can go at once; the caller syncs and archives once for the batch."""
+    if os.path.exists(cur):
+        shutil.rmtree(cur)
+    os.makedirs(os.path.join(cur, 'shots'))
+    json.dump(sc, open(os.path.join(cur, 'scenario.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+    own = r'DSAutoTest|DSHarness' + ('' if slot is None else r'|CachePath|SavePath')
+    cfg = [l for l in open(BASE_CFG, encoding='utf-8').read().splitlines() if not re.match(rf'\s*({own})\s*=', l)]
     cfg.append('DSHarness=1')
-    cfgp = os.path.join(CUR, 'harness.cfg')
+    if slot is not None:
+        for key, sub in (('CachePath', 'cache'), ('SavePath', 'saves')):
+            os.makedirs(os.path.join(cur, sub))
+            cfg.append(f'{key}={os.path.join(cur, sub)}')
+    cfgp = os.path.join(cur, 'harness.cfg')
     open(cfgp, 'w', encoding='ascii').write('\n'.join(cfg) + '\n')
-    sync_guiscripts()
-    archive_old_log()
-    log = open(os.path.join(CUR, 'run.log'), 'w', encoding='utf-8', errors='replace')
+    if slot is None:
+        sync_guiscripts()
+        archive_old_log()
+    env = dict(os.environ, DS_HARNESS_DIR=cur)
+    log = open(os.path.join(cur, 'run.log'), 'w', encoding='utf-8', errors='replace')
     t0 = time.time()
     argv = [os.path.join(GEMRB, 'gemrb.exe'), '-c', cfgp]
     if background and not keep_open:
-        p = HiddenProcess(argv, GEMRB, log)
+        p = HiddenProcess(argv, GEMRB, log, HIDDEN_DESKTOP + ('' if slot is None else str(slot)), env)
     else:
-        p = subprocess.Popen(argv, cwd=GEMRB, stdout=log, stderr=subprocess.STDOUT)
+        p = subprocess.Popen(argv, cwd=GEMRB, stdout=log, stderr=subprocess.STDOUT, env=env)
     desk = getattr(p, 'desktop', None)
-    evp = os.path.join(CUR, 'events.jsonl')
-    seen, limit = 0, sc.get('timeout', 120) + 40
+    evp = os.path.join(cur, 'events.jsonl')
+    seen, limit, missed = 0, sc.get('timeout', 120) + 40, []
     while p.poll() is None and time.time() - t0 < limit:
         time.sleep(0.2)
         if not os.path.exists(evp):
@@ -373,20 +396,18 @@ def run(sc, keep_open=False, background=True):
             except ValueError:
                 break
             seen += 1
-            if ev['ev'] == 'shot':
+            if ev['ev'] in ('shot', 'click', 'key'):
                 h = find_window(p.pid, desk)
-                if h:
-                    screenshot(h, os.path.join(CUR, 'shots', ev['name'] + '.png'))
-            if ev['ev'] == 'click':
-                h = find_window(p.pid, desk)
-                if h:
+                if not h:   # reported: a silently skipped click looks like a game bug
+                    missed.append({'ev': 'note', 'msg': f"driver: no game window for {ev['ev']}", 't': ev.get('t')})
+                elif ev['ev'] == 'shot':
+                    screenshot(h, os.path.join(cur, 'shots', ev['name'] + '.png'))
+                elif ev['ev'] == 'click':
                     if desk:
                         center_on_cursor(h)
                     time.sleep(ev.get('delay', 600) / 1000.0)
                     post_click(h)
-            if ev['ev'] == 'key':
-                h = find_window(p.pid, desk)
-                if h:
+                else:
                     time.sleep(ev.get('delay', 300) / 1000.0)
                     post_key(h, ev['key'])
             if ev['ev'] == 'done' and keep_open:
@@ -406,7 +427,7 @@ def run(sc, keep_open=False, background=True):
                 events.append(json.loads(ln))
             except ValueError:
                 pass
-    return events, p.returncode, time.time() - t0
+    return events + missed, p.returncode, time.time() - t0
 
 
 # ---------------------------------------------------------------- report
@@ -437,7 +458,7 @@ def short(s, n=90):
     return s if len(s) <= n else s[:n - 3] + '...'
 
 
-def report(sc, events, rc, secs, raw=False, log_all=False):
+def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
     out = []
     expects = [e for e in events if e['ev'] == 'expect']
     fails = [e for e in events if e['ev'] in ('fail', 'error', 'dialog_unknown')]
@@ -479,16 +500,16 @@ def report(sc, events, rc, secs, raw=False, log_all=False):
             out.append(f"UNTIL timeout: {e['cond']}")
         elif k in ('move', 'jump', 'do', 'shot'):
             out.append(f"{k:6} {e.get('to') or e.get('action') or e.get('name')}")
-    c, tb = log_errors(os.path.join(CUR, 'run.log'), log_all)
+    c, tb = log_errors(os.path.join(cur, 'run.log'), log_all)
     if c:
         out.append(f'log: {sum(c.values())} errors/warnings ({len(c)} distinct)')
         for ln, n in c.most_common(12):
             out.append(f'  {n:4}x {short(ln, 160)}')
     for t in tb[:3]:
         out.append('python traceback:\n' + t)
-    shots = sorted(os.listdir(os.path.join(CUR, 'shots')))
+    shots = sorted(os.listdir(os.path.join(cur, 'shots')))
     if shots:
-        out.append('shots: ' + ', '.join(os.path.join(CUR, 'shots', s) for s in shots))
+        out.append('shots: ' + ', '.join(os.path.join(cur, 'shots', s) for s in shots))
     if trace_bad:
         out.append(f'{len(trace_bad)} choice(s) where the DT trace variable did not match (untraced build?)')
     if raw:
@@ -496,21 +517,97 @@ def report(sc, events, rc, secs, raw=False, log_all=False):
     return '\n'.join(out), ok
 
 
+def load_scenario(arg):
+    p = arg
+    if not os.path.exists(p):
+        p = os.path.join(DSPORT, 'tests', 'scenarios', arg + ('' if arg.endswith('.json') else '.json'))
+    sc = json.load(open(p, encoding='utf-8'))
+    sc.setdefault('name', os.path.splitext(os.path.basename(p))[0])
+    return sc
+
+
+def archive(cur, name, text):
+    dst = os.path.join(paths.HARNESS, 'runs', time.strftime('%Y%m%d-%H%M%S') + '-' + name)
+    shutil.copytree(cur, dst, ignore=shutil.ignore_patterns('cache', 'saves'), dirs_exist_ok=True)
+    open(os.path.join(dst, 'report.txt'), 'w', encoding='utf-8').write(text + '\n')
+    return dst
+
+
+def run_all(names, jobs, retry):
+    """--all: every scenario (or the named ones), `jobs` GemRB instances at once, each in build/harness/slot<n>.
+    One line per scenario as it ends; failures are rerun one at a time (`retry` times) and, if they pass then,
+    reported as flaky. Exit status 1 if any scenario still fails."""
+    import concurrent.futures as cf
+    import glob
+    import queue
+    names = names or sorted(os.path.splitext(os.path.basename(p))[0]
+                            for p in glob.glob(os.path.join(DSPORT, 'tests', 'scenarios', '*.json')))
+    scs = [prepare(load_scenario(n)) for n in names]   # serial: compiles test BAFs into the shared override
+    sync_guiscripts()
+    archive_old_log()   # GemRB.log (GamePath) is shared by the instances: reports read each run's own run.log
+    slots = queue.Queue()
+    for i in range(jobs):
+        slots.put(i)
+    lock, t0 = threading.Lock(), time.time()
+
+    def one(sc, tag=''):
+        slot = slots.get()
+        try:
+            cur = os.path.join(paths.HARNESS, f'slot{slot}')
+            events, rc, secs = run(sc, cur=cur, slot=slot)
+            text, ok = report(sc, events, rc, secs, cur=cur)
+            dst = archive(cur, sc['name'], text)
+        finally:
+            slots.put(slot)
+        with lock:
+            print(f"{'PASS' if ok else 'FAIL'}{tag} {sc['name']:28} {secs:4.0f}s"
+                  + ('' if ok else f'  {dst}'), flush=True)
+        return sc['name'], ok, text, dst
+
+    with cf.ThreadPoolExecutor(jobs) as ex:
+        results = list(ex.map(one, scs))
+    wall = time.time() - t0
+    failed = [(sc, r) for sc, r in zip(scs, results) if not r[1]]
+    flaky = []
+    for sc, r in failed:
+        for k in range(retry):
+            again = one(sc, ' (rerun %d)' % (k + 1))
+            if again[1]:
+                flaky.append(sc['name'])
+                break
+    still = [(sc, r) for sc, r in failed if sc['name'] not in flaky]
+    print(f'\n{len(scs) - len(still)}/{len(scs)} passed in {wall:.0f}s (-j{jobs})'
+          + (f', reruns {time.time() - t0 - wall:.0f}s' if failed else ''))
+    if flaky:
+        print('flaky (failed in parallel, passed on rerun): ' + ', '.join(flaky))
+    for sc, (name, _, text, dst) in still:
+        lines = text.splitlines()
+        bad = [l for l in lines if l.startswith(('expect FAIL', 'FAIL ', 'ERROR ', 'UNTIL', 'DIALOG_UNKNOWN'))]
+        print(f'\nFAIL {name}: {lines[0]}\n' + '\n'.join('  ' + l for l in bad[:6]) + f'\n  report: {dst}')
+    return 1 if still else 0
+
+
+def opt(argv, name, default):
+    for i, a in enumerate(argv):
+        if a == name and i + 1 < len(argv):
+            return int(argv[i + 1])
+        if a.startswith(name) and a[len(name):].lstrip('=').isdigit():
+            return int(a[len(name):].lstrip('='))
+    return default
+
+
 def main(argv):
+    if '--all' in argv:
+        vals = {a for i, a in enumerate(argv) if i and argv[i - 1] in ('-j', '--retry')}
+        names = [a for a in argv if not a.startswith('-') and a not in vals]
+        return run_all(names, opt(argv, '-j', 4), opt(argv, '--retry', 1))
     args = [a for a in argv if not a.startswith('--')]
     if not args:
         print(__doc__); return 2
-    p = args[0]
-    if not os.path.exists(p):
-        p = os.path.join(DSPORT, 'tests', 'scenarios', args[0] + ('' if args[0].endswith('.json') else '.json'))
-    sc = json.load(open(p, encoding='utf-8'))
-    sc.setdefault('name', os.path.splitext(os.path.basename(p))[0])
-    sc = prepare(sc)
+    sc = prepare(load_scenario(args[0]))
     events, rc, secs = run(sc, '--keep-open' in argv, background='--foreground' not in argv)
     text, ok = report(sc, events, rc, secs, '--raw' in argv, '--log-all' in argv)
-    dst = os.path.join(paths.HARNESS, 'runs', time.strftime('%Y%m%d-%H%M%S') + '-' + sc['name'])
-    shutil.copytree(CUR, dst)
-    open(os.path.join(dst, 'report.txt'), 'w', encoding='utf-8').write(text + '\n')
+    dst = archive(CUR, sc['name'], text)
     print(text)
     print(f'(run archived to {dst})')
     return 0 if ok else 1
