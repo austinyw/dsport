@@ -21,16 +21,29 @@ def pal_bgra(pal):
 
 
 # ---------------------------------------------------------------- TIS V1 (paletted)
-def write_tis(img: np.ndarray, pal, extra=()) -> bytes:
-    """img HxW, both multiples of 64. Tiles row-major; every tile shares `pal`.
-    extra: further 64x64 tiles appended after the grid (door secondary tiles)."""
+def tis_tiles(img: np.ndarray, extra=()):
+    """Split img (HxW, multiples of 64) into 64x64 tiles, row-major, then the `extra` tiles (door
+    secondary tiles); identical tiles are stored once (more than half of a region's tiles repeat).
+    Returns (unique tile bytes, TIS index of each grid cell, TIS index of each extra tile).
+    The grid indexes go into the WED tile lookup table, the extra ones are WED secondary tiles."""
     h, w = img.shape
     assert h % 64 == 0 and w % 64 == 0
+    tiles, index = [], {}
+
+    def add(t):
+        b = np.ascontiguousarray(t, np.uint8).tobytes()
+        if b not in index:
+            index[b] = len(tiles); tiles.append(b)
+        return index[b]
+    grid = [add(img[y:y+64, x:x+64]) for y in range(0, h, 64) for x in range(0, w, 64)]
+    return tiles, grid, [add(t) for t in extra]
+
+
+def write_tis(tiles, pal) -> bytes:
+    """tiles: 4096-byte paletted 64x64 tiles (tis_tiles); every tile shares `pal`."""
     p = pal_bgra(pal)
-    tiles = [p + img[y:y+64, x:x+64].tobytes() for y in range(0, h, 64) for x in range(0, w, 64)]
-    tiles += [p + np.ascontiguousarray(t, np.uint8).tobytes() for t in extra]
     hdr = b'TIS V1  ' + struct.pack('<IIII', len(tiles), 0x1400, 0x18, 0x40)
-    return hdr + b''.join(tiles)
+    return hdr + b''.join(p + t for t in tiles)
 
 
 # ---------------------------------------------------------------- MOS V1 (uncompressed)
@@ -51,13 +64,17 @@ def write_mos(img: np.ndarray, pal) -> bytes:
 
 
 # ---------------------------------------------------------------- WED V1.3
-def write_wed(tis_ref: str, w_tiles: int, h_tiles: int, polygons=(), secondary=None, doors=()) -> bytes:
+def write_wed(tis_ref: str, w_tiles: int, h_tiles: int, polygons=(), secondary=None, doors=(),
+              tile_ids=None) -> bytes:
     """One overlay. polygons: list of (points[(x,y)...], flags) wall polygons (optional).
     Every polygon is placed in every wall group it overlaps (groups are 640x480 px cells).
     secondary: {tilemap index: TIS tile} shown while a door over it is closed.
     doors: list of (name, tilemap indexes); primary tiles are open, so each door is written 'closed'
-    (GemRB: closedIndex = 1, the secondary tile). No door polygons (they only occlude actors)."""
+    (GemRB: closedIndex = 1, the secondary tile). No door polygons (they only occlude actors).
+    tile_ids: TIS tile of each tilemap cell (the tile lookup table; default: cell i -> tile i)."""
     n = w_tiles * h_tiles
+    tile_ids = list(range(n)) if tile_ids is None else list(tile_ids)
+    assert len(tile_ids) == n
     secondary = secondary or {}
     hdr_len, ovl_len, sec_len, door_len, poly_len = 0x20, 0x18, 0x14, 0x1A, 0x12
     ovl_off = hdr_len
@@ -65,7 +82,7 @@ def write_wed(tis_ref: str, w_tiles: int, h_tiles: int, polygons=(), secondary=N
     tilemap_off = sec_off + sec_len
     tilemap = b''.join(struct.pack('<HHHBB2x', i, 1, secondary.get(i, 0xFFFF), 0, 0) for i in range(n))
     til_off = tilemap_off + len(tilemap)
-    til = struct.pack(f'<{n}H', *range(n))
+    til = struct.pack(f'<{n}H', *tile_ids)
     doors_off = til_off + len(til)
     door_tiles_off = doors_off + door_len * len(doors)
     door_tiles = [c for _name, cells in doors for c in cells]
