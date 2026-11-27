@@ -5,10 +5,10 @@ Extend this table as hand-porting reveals the right IE equivalent; keep each map
 import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
+import paths
 
 _REQ = {}
-_reqf = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                     'ref', 'opends', 'tools', 'gpl-disasm', 'syms', 'requests.toml')
+_reqf = os.path.join(paths.REF, 'opends', 'tools', 'gpl-disasm', 'syms', 'requests.toml')
 if os.path.exists(_reqf):
     txt = open(_reqf, encoding='utf-8').read()
     for m in re.finditer(r'code = (\d+)\s+name = "([^"]+)"\s+doc = "([^"]*)"', txt):

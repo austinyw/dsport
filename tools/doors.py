@@ -17,8 +17,8 @@ from region import Game, Region, W, H, T, GM_BLOCK, _blit
 import dsimg
 import scmd
 
-DSPORT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RECORDS = os.path.join(DSPORT, 'extract', 'ds1', 'records', 'item_records.json')
+import paths
+RECORDS = os.path.join(paths.RECORDS, 'item_records.json')
 CLOSED, LOCKED, STUCK, SECRET = 0x01, 0x02, 0x04, 0x08
 # toggle doors whose toggled (0x44) frame is the closed one; the others rest closed in slot 0
 TOGGLED_IS_CLOSED = {2059}
@@ -164,7 +164,7 @@ def groups(doors):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--list', nargs='*', metavar='REGION', help='list doors (all regions if none given)')
-    ap.add_argument('--game', default=os.path.join(os.path.dirname(DSPORT), 'Dark Sun'))
+    ap.add_argument('--game', default=paths.DS1_DATA)
     a = ap.parse_args()
     if a.list is None:
         ap.print_help(); return
