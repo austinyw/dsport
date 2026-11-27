@@ -1072,11 +1072,15 @@ def translate_inits(ctx, regions, src_dir):
                 order = -2 if letter == 'W' else DISPATCH_ORDER.index(letter)
             blocks.setdefault(hkey, []).append((order, text))
             todo.setdefault(rid, []).extend((where, t) for t in h.todo)
+    # `actors` was taken before the handlers ran: creatures their CLONE/TRANSFORM made (e.g. 209, 232, kept
+    # in region 255 and cloned in by story scripts) are actors too, and their CRE runs DS<oid>
     for oid in getattr(ctx, 'followers', {}):
-        if oid in actors:
+        if oid in actors or oid in ctx.creatures:
             blocks.setdefault(('actor', oid), []).append((len(DISPATCH_ORDER), follow_blocks(ctx, oid)))
         else:
-            todo.setdefault(255, []).append(('follow', ('FOLLOW', f'object {oid}', 'the follower is no actor')))
+            todo.setdefault(255, []).append(('follow', ('FOLLOW', f'object {oid}', 'the follower is no actor: '
+                                                        'placed in no built area, and no translated CLONE/TRANSFORM '
+                                                        'creates it')))
     out = {}
     written = set(ctx.dialogs)
     for (host, k), bl in blocks.items():
