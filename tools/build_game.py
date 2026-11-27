@@ -19,9 +19,9 @@ import json, os, shutil, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region
 import actors, exits, items, portraits, rules, sprites
-from translate import driver, bafbuild, instances
+from translate import driver, bafbuild, instances, stores
 from translate.core import cre_name, effect_name
-from plain import dsrc, baf, areasrc
+from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area
 
@@ -152,6 +152,9 @@ def extract(regions=None):
             if d['flags'] & F.DOOR_LOCKED:
                 d['flags'] |= F.DOOR_LOCKEDINFOTEXT
                 d['locked_str'] = ctx.string_ref("The door won't open.")     # '@id' in the area source
+    stores.add_carried(ctx, {o: [items.itm_name(i['rdff_id']) for i in ab.monsters.get(o, {}).get('carried', [])
+                                 if i['rdff_id'] in ab.items] for o in ctx.stores})
+    print(f'  {stores.write_sources(ctx, ab.names, src)} merchant stores')
     ab.name_source(ctx.tra, os.path.join(src, 'creatures', 'names.yaml'))   # CRE names -> @ids
     ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
     # name-wide actions: repeat actions on DS<oid> for each placement of a multiply placed object
@@ -264,6 +267,7 @@ def compile_game():
     baf.compile_dir(os.path.join(SRC, 'baf'), OVR)
     asrc = os.path.join(src, 'areas')
     print(f'  compiled {len(areasrc.compile_dir(asrc, OVR, tra_ref))} areas from {asrc}')
+    print(f"  compiled {len(storesrc.compile_dir(os.path.join(src, 'stores'), OVR, tra_ref))} stores")
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string
     # text as an entry header ("Invalid seek position" errors). Pad with empty entries past it.
     strref.strings += [''] * max(0, 9400 - len(strref.strings))
