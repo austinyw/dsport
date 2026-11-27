@@ -44,6 +44,12 @@
       "continue": true
     },
     {
+      "wait": 300
+    },
+    {
+      "shot": "statue_end"
+    },
+    {
       "continue": true
     },
     {

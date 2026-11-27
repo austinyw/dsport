@@ -115,17 +115,19 @@ def write_art(area, out_dir):
     """area.art + .sr + .wed_spec -> <NAME>.TIS/.WED/.MOS/SR.BMP/HT.BMP/LM.BMP in out_dir."""
     art, sr, name = area.art, area.sr, area.name
     w_t, h_t, wed_doors = area.wed_spec
-    secondary, extra = {}, []
-    for _n, cells in wed_doors:                        # a tile shared by two doors belongs to the first
-        for c in cells:
-            if c not in secondary:
-                secondary[c] = w_t * h_t + len(extra)
+    cells, extra = [], []
+    for _n, dcells in wed_doors:                       # a tile shared by two doors belongs to the first
+        for c in dcells:
+            if c not in cells:
+                cells.append(c)
                 ty, tx = divmod(c, w_t)
                 extra.append(art['doors'][ty*64:ty*64+64, tx*64:tx*64+64])
+    tiles, grid, extra_ids = F.tis_tiles(art['tiles'], extra)   # identical tiles stored once
+    secondary = dict(zip(cells, extra_ids))
     grey = [(i, i, i) for i in range(256)]
     sh, sw = sr.shape
-    files = {'.TIS': F.write_tis(art['tiles'], art['pal'], extra),
-             '.WED': F.write_wed(name, w_t, h_t, secondary=secondary, doors=wed_doors),
+    files = {'.TIS': F.write_tis(tiles, art['pal']),
+             '.WED': F.write_wed(name, w_t, h_t, secondary=secondary, doors=wed_doors, tile_ids=grid),
              '.MOS': F.write_mos(art['mini'], art['pal']),
              'SR.BMP': F.write_bmp8(sr, [(0, 0, 0)] * 256),
              'HT.BMP': F.write_bmp8(np.full((sh, sw), 128, np.uint8), grey),
