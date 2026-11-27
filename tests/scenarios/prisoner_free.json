@@ -1,6 +1,6 @@
 {
   "name": "prisoner_free",
-  "about": "Arena region 0x2A: talk to the tied-up prisoner, ask about water, then free him.",
+  "about": "Arena region 0x2A: talk to the tied-up prisoner, ask about water, then free him; freed (319) he must not offer to be untied again.",
   "start": {
     "area": "D1RG2A",
     "pos": [
@@ -60,6 +60,14 @@
     },
     {
       "shot": "talk_319"
+    },
+    {
+      "no_reply": "untie",
+      "label": "freed 319 no longer offers 'Should I untie you?' (lflag 7)"
+    },
+    {
+      "no_reply": "free you",
+      "label": "freed 319 no longer offers 'I'll free you!' (lflag 27)"
     },
     {
       "say": "Goodbye"

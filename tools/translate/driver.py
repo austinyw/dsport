@@ -255,7 +255,7 @@ def drain(ctx, src_dir, stats, reasons):
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets = forks
                 try:
-                    ok = b.build(ch, off, stack); break
+                    ok = b.build(ch, off, stack, fresh=len(item) == 2); break
                 except TooBig:
                     if not forks:
                         raise
