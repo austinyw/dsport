@@ -1,0 +1,26 @@
+{
+  "name": "pickup_given",
+  "about": "PICKUP trigger of an item that is not on the map (task pickup-triggers). The Horn (object 30113) has a PICKUP handler in D1RG1F (TP30113 = 1 from the area init) but no placement: a script hands it out. The detector fires when the party first has it (PH30113 edge), and handler GPL 41@0x0027 sets GF200. In-sight greetings of the init (TL73-75) are cleared.",
+  "start": {
+    "area": "D1RG1F",
+    "globals": {
+      "TL73": 0,
+      "TL74": 0,
+      "TL75": 0,
+      "TP30113": 1,
+      "GF200": 0,
+      "PH30113": 0
+    }
+  },
+  "watch": ["PK30113", "PH30113"],
+  "timeout": 60,
+  "steps": [
+    {"wait": 500},
+    {"expect": "Global(\"GF200\",\"GLOBAL\",0)", "label": "handler not run yet"},
+    {"do": "CreateItem(\"DI30113\",0,0,0)", "who": 1, "time": 500},
+    {"until": "Global(\"GF200\",\"GLOBAL\",1)", "timeout": 8000},
+    {"expect": "Global(\"GF200\",\"GLOBAL\",1)", "label": "PICKUP handler ran when the party got the horn"},
+    {"expect": "Global(\"PH30113\",\"GLOBAL\",1)", "label": "party-has-it state set"},
+    {"expect": "Global(\"PK30113\",\"GLOBAL\",0)", "label": "pending pickup cleared"}
+  ]
+}

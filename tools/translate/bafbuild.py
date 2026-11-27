@@ -573,7 +573,38 @@ def dispatch_guard(letter, kind, rng, host):
     return None                               # LOOK / USE / USEWITH / PICKUP: no GemRB event mapped yet
 
 
-DISPATCH_ORDER = 'ALN'                         # first true block wins: events, then sight, then idle
+DISPATCH_ORDER = 'APLN'                        # first true block wins: events, then sight, then idle
+
+
+def pk_var(oid):
+    """PICKUP pending: 1 = the party just took object `oid` (set by the detector blocks, cleared by the handler)."""
+    return f'PK{oid}'
+
+
+def pickup_detectors(a, oid):
+    """Blocks that set PK<oid> = 1 when the party picks the item up. Placed items lie in ground piles
+    PK<oid>_<k> (rgn2area.add_piles): each pile that loses the item fires once (Contains). An item that is
+    not on this map (a script gives or drops it) fires when the party first has it (PH<oid> holds that state).
+    A pickup while no PICKUP handler is registered (T P<oid> = 0) is dropped. None: no converted item."""
+    res = C.item_res(oid)
+    if res is None:
+        return None
+    pk, tp = pk_var(oid), A.trig_var('P', oid)
+    piles = [c['name'] for c in getattr(a, 'containers', []) if c['name'].startswith(f'PK{oid}_')]
+    blk = lambda cond, acts: ('IF\n' + ''.join(f'  {x}\n' for x in cond) + 'THEN\n  RESPONSE #100\n'
+                              + ''.join(f'    {x}\n' for x in acts) + 'END\n')
+    out = [f'// PICKUP of object {oid} ({res}): '
+           + (f'{len(piles)} ground pile(s)' if piles else 'not on this map: the party gaining it') + '\n']
+    for p in piles:
+        out.append(blk([f'!Contains("{res}","{p}")', f'Global("{p}","GLOBAL",0)'],
+                       [f'SetGlobal("{p}","GLOBAL",1)', f'SetGlobal("{pk}","GLOBAL",1)']))
+    if not piles:
+        ph = f'PH{oid}'
+        out.append(blk([f'PartyHasItem("{res}")', f'Global("{ph}","GLOBAL",0)'],
+                       [f'SetGlobal("{ph}","GLOBAL",1)', f'SetGlobal("{pk}","GLOBAL",1)']))
+        out.append(blk([f'!PartyHasItem("{res}")', f'Global("{ph}","GLOBAL",1)'], [f'SetGlobal("{ph}","GLOBAL",0)']))
+    out.append(blk([f'Global("{pk}","GLOBAL",1)', f'Global("{tp}","GLOBAL",0)'], [f'SetGlobal("{pk}","GLOBAL",0)']))
+    return '\n'.join(out)
 CLICK_ORDER = 'UK'                             # clickable objects: USE first, LOOK if no USE handler is set
 
 
@@ -748,6 +779,7 @@ def translate_inits(ctx, regions, src_dir):
     # object triggers: handlers register more handlers, so work until nothing new appears
     actors = set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
     done, blocks = set(), {}                   # blocks: (host, key) -> [(order, text)]
+    pickup_done = set()                        # (host key, oid) whose PICKUP detector blocks are written
     from translate import driver               # (driver imports dlgbuild; no cycle at module load)
     dstats, dreasons, dtodo = collections.Counter(), collections.Counter(), []
     while True:
@@ -798,6 +830,18 @@ def translate_inits(ctx, regions, src_dir):
                 guard = click_guard(letter, oid, usewith=oid in ctx.usewith)
                 if oid in ctx.usewith:
                     tail = [f'SetGlobal("{uw_var(oid)}","GLOBAL",0)']
+            elif letter == 'P':
+                det = pickup_detectors(a, oid) if a is not None else None
+                if det is None:
+                    todo.setdefault(rid, []).append((where, (f'GPL{ch}@{off:#06x}', kind,
+                                                             f'PICKUP of object {oid}, which is no converted item')))
+                    continue
+                hkey = ('actor', oid) if host == 'actor' else ('area', rid)
+                if (hkey, oid) not in pickup_done:
+                    pickup_done.add((hkey, oid))
+                    blocks.setdefault(hkey, []).append((-4, det))
+                guard = [f'Global("{pk_var(oid)}","GLOBAL",1)']
+                tail = [f'SetGlobal("{pk_var(oid)}","GLOBAL",0)']
             else:
                 guard = dispatch_guard(letter, kind, rng, host)
             if click:

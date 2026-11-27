@@ -63,9 +63,15 @@ def main(regions=None):
     if regions is None:                                    # all real regions, start region first
         regions = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION, 0xFF)]
     conv, areas = [], {}
+    recs = json.load(open(os.path.join(DSPORT, 'extract', 'ds1', 'records', 'item_records.json')))
+    itm_ids = items.converted_ids(g.gpldata, recs)
+    charges = {r['rdff']: r['charges'] for r in recs}
     for r in regions:
         ids = ab.candidates(Region(g, r))
-        name, entry, area = rgn2area.convert(g, r, OVR, actor_ids=ids, write_are=False)
+        # items with PICKUP handlers lie on the ground as piles (the handler fires when one is taken)
+        piles = {o: (f'DI{o:05d}', charges.get(o, 0)) for o in rgn2area.pickup_ids(g.gpldata, r)
+                 if o in itm_ids and o not in ids}
+        name, entry, area = rgn2area.convert(g, r, OVR, actor_ids=ids, write_are=False, piles=piles)
         ab.add_to_area(area)
         areas[r] = area
         conv.append((name, entry))
@@ -178,7 +184,6 @@ def main(regions=None):
     for r, a in areas.items():
         open(os.path.join(OVR, a.name + '.ARE'), 'wb').write(a.build())
     # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)
-    recs = json.load(open(os.path.join(DSPORT, 'extract', 'ds1', 'records', 'item_records.json')))
     itms, nicons = items.convert(g, recs, OVR, strref)
     print(f'  {len(itms)} items ({len(recs) - len(itms)} scenery records skipped), {nicons} icons')
     # DS1 races, classes and ability rules as BG2-style chargen tables (strrefs, so before dialog.tlk)

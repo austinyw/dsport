@@ -1,0 +1,78 @@
+{
+  "name": "pickup_pile",
+  "about": "PICKUP trigger on a ground pile (task pickup-triggers). El's Ring (object 30012) lies in D1RG0F as ARE pile PK30012_1 (rgn2area.add_piles); the area init registers its PICKUP handler (TP30012 = 1). Player1 clicks the pile (walks there, the container opens) and takes the ring (ChangeContainerItem from the current container); the area script's detector sees the pile lose it (!Contains) and sets PK30012, and handler GPL 129@0x08d9 runs: GF490 and GF488 set, PK30012 cleared. The in-sight greetings the init arms (TL77, TL71) are cleared.",
+  "start": {
+    "area": "D1RG0F",
+    "pos": [
+      3141,
+      2010
+    ],
+    "globals": {
+      "TL77": 0,
+      "TL71": 0,
+      "TP30012": 1,
+      "GF490": 0,
+      "GF488": 0
+    }
+  },
+  "watch": [
+    "PK30012",
+    "PK30012_1"
+  ],
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 500
+    },
+    {
+      "expect": "Contains(\"DI30012\",\"PK30012_1\")",
+      "label": "the ring lies in its pile"
+    },
+    {
+      "expect": "Global(\"GF490\",\"GLOBAL\",0)",
+      "label": "handler not run yet"
+    },
+    {
+      "click": [
+        3141,
+        1944
+      ],
+      "time": 4000
+    },
+    {
+      "shot": "pile_open"
+    },
+    {
+      "py": "GemRB.ChangeContainerItem(0, 0, 1)",
+      "time": 500
+    },
+    {
+      "until": "PartyHasItem(\"DI30012\")",
+      "timeout": 5000
+    },
+    {
+      "expect": "PartyHasItem(\"DI30012\")",
+      "label": "the party picked up the ring"
+    },
+    {
+      "until": "Global(\"GF490\",\"GLOBAL\",1)",
+      "timeout": 8000
+    },
+    {
+      "expect": "Global(\"GF490\",\"GLOBAL\",1)",
+      "label": "PICKUP handler ran (GF490)"
+    },
+    {
+      "expect": "Global(\"GF488\",\"GLOBAL\",1)",
+      "label": "PICKUP handler ran (GF488)"
+    },
+    {
+      "expect": "Global(\"PK30012_1\",\"GLOBAL\",1)",
+      "label": "the pile's detector fired once"
+    },
+    {
+      "expect": "Global(\"PK30012\",\"GLOBAL\",0)",
+      "label": "pending pickup cleared by the handler"
+    }
+  ]
+}

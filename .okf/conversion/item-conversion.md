@@ -36,6 +36,12 @@ GemRB reads a fixed 38 item slots from a V1.0 CRE, so a slottype row cannot be a
 - Our `GameCheck.py` never loaded (see [GemRB custom GameType](/engine/gemrb-custom-gametype.md)); with it, the inventory uses the demo paperdoll path (`IsGemRBDemo`).
 - The AC stat (`IE_ARMORCLASS`) shows the total after equip effects (base 10, leg armour -> 9).
 
+## Items on the ground and PICKUP handlers (2026-11-26)
+- Items whose region MAS registers a PICKUP handler (`rgn2area.pickup_ids`, 7 objects in DS1) become ARE ground piles `PK<oid>_<k>`, one per placement (`rgn2area.add_piles`; container type 4, no vertices, bounding box = the DS sprite box, position = its centre, which is where GemRB draws the ground icon). Their sprites are left out of the background. All other world items are still baked into the background.
+- Piles are native: the party picks them up with GemRB's own pile UI. A pile's container script is ignored by GemRB (`AREImporter::GetContainer` resets it for piles), so the area script detects the pickup: `!Contains("DI<oid>","PK<oid>_<k>")` fires once per pile (global `PK<oid>_<k>`), sets `PK<oid>` = 1, and the handler (guard `TP<oid>` = n, `PK<oid>` = 1) clears it. An item that is not on the map (a script gives it) fires when the party first has it (`PartyHasItem`, state in `PH<oid>`). A pickup while no handler is registered is dropped (`bafbuild.pickup_detectors`).
+- Harness: `GemRB.ChangeContainerItem(1, slot, 1)` takes from the pile at Player1's feet (`TileMap::GetContainer` tests the pile's bounding box), so a scenario jumps onto the pile first.
+- Known gap: handlers that act on the item as an object (Elder's Bowl 1309: `ActionOverride("DS1309",...)`, REQUEST 9 replace) find no actor now that it is a pile.
+
 ## Verified by
 Scenario `items_inventory`: CreateItem of a long sword, chain chest armour, arrows and a chatkcha; chain leg armour created into the LEGS slot (`HasItemEquiped`), AC below 10, inventory screenshot with the icons.
 

@@ -16,12 +16,14 @@ Updated 2026-11-26 22:50. A new session reads this file before anything else and
 ## Mode
 Working the P2 tasks in board order (`.venv/Scripts/python.exe tools/okf_tasks.py --ready`), inline, one commit per task, until user input is needed. Ask the questions below in one batch at the end.
 
-## Current task: none (oversized-dialogs committed)
-37 too-big/recursive dialogs -> 0; 166 talk + 834 script dialogs; dlint 0 issues; scenario big_dialog.
+## Current task: pickup-triggers (in progress, uncommitted)
+Built; new scenarios pickup_pile and pickup_given pass; concept note written (item-conversion "Items on the
+ground"). New task parallel-worktrees written (depends on this one).
 
 ## Next step
-Continue P2 in board order (`tools/okf_tasks.py --ready`): pickup-triggers next (2e-pdf-text-index and
-ds1-party-chargen were skipped earlier too), then plaintext-areas, ...
+Full scenario run (`for s in tests/scenarios/*.json; harness.py ...` > build/all_scen.txt); if all pass: Result
+line + task_state done in .okf/tasks/pickup-triggers.md, regenerate the board, commit (one commit: code,
+scenarios, concept, both task files). Then parallel-worktrees in a new session.
 
 ## Questions for the user
 None open.

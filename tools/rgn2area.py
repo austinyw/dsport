@@ -31,6 +31,37 @@ def crop_box(region: Region, pad_tiles=2):
     return x0 * T, y0 * T, x1 * T, y1 * T          # original-pixel box
 
 
+def pickup_ids(gpldata, rid):
+    """Object ids the region's MAS script registers PICKUP handlers for (CREATE_PICKUP_TRIGGER)."""
+    import re, gpl
+    if rid not in gpldata.types.get('MAS ', {}):
+        return set()
+    return {int(m) for ins in gpl.disasm(gpldata, 'MAS ', rid) if ins['op'] == 'CREATE_PICKUP_TRIGGER'
+            for m in re.findall(r'name\(-(\d+)', ins['args'])}
+
+
+def pile_name(oid: int, k: int) -> str:
+    return f'PK{oid}_{k}'                  # ARE container (ground pile) of the k-th placement of item `oid`
+
+
+def add_piles(a, r, x0, y0, x1, y1, piles):
+    """Ground piles (ARE containers) for the placements of the items in `piles` {oid: (ITM resref, charges)};
+    GemRB draws the item's ground icon, the party picks it up natively."""
+    for oid, (res, charges) in sorted(piles.items()):
+        k = 0
+        for x, y, z, fl, o in r.etab:
+            if abs(o) != oid or not (x0 <= x < x1 and y0 <= y < y1):
+                continue
+            k += 1
+            f, offs = r.object_frame(oid)
+            bx, by, bw, bh = (x - offs[0], y - offs[1] - z, f.w, f.h) if f is not None else (x - 8, y - 8 - z, 16, 16)
+            box = [(max(bx, x0) - x0) * SCALE, (max(by, y0) - y0) * SCALE,
+                   (min(bx + bw, x1) - x0) * SCALE, (min(by + bh, y1) - y0) * SCALE]
+            # GemRB draws the ground icon at the pile's position: the centre of the sprite DS drew there
+            a.containers.append({'name': pile_name(oid, k), 'x': (box[0] + box[2]) // 2, 'y': (box[1] + box[3]) // 2,
+                                 'bbox': box, 'items': [(res, charges)]})
+
+
 def door_name(oid: int) -> str:
     return f'DOOR{oid}'                    # WED/ARE door id of a door group (its lowest oid)
 
@@ -134,13 +165,15 @@ def add_cell_doors(area, rid, cells):
         f.write(F.write_bmp8(sr, [(0, 0, 0)] * 256))
 
 
-def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_ids=(), write_are=True):
+def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_ids=(), write_are=True, piles=None):
+    """piles: {oid: (ITM resref, charges)} of items that become ground piles instead of background sprites."""
+    piles = piles or {}
     r = Region(game, rid)
     name = area_name(tag, rid)
     # doors become WED/ARE doors: background without them, then drawn open and closed. Doors that host scripts
     # also stay actors (invisible: actors.ActorBuilder.invisible) for their dialogs and handlers.
     door_list = D.region_doors(game, r)
-    base = r.render_indexed(walls=True, objects=True, skip=set(actor_ids) | {d.oid for d in door_list})
+    base = r.render_indexed(walls=True, objects=True, skip=set(actor_ids) | {d.oid for d in door_list} | set(piles))
     img_open, img_closed, img_state = bytearray(base), bytearray(base), bytearray(base)
     for d in door_list:
         D.blit(game, img_open, d, False)
@@ -218,6 +251,7 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
                     if abs(oid) in actor_ids and x0 <= x < x1 and y0 <= y < y1]
     a.region = r
     a.crop = (x0, y0, x1, y1)
+    add_piles(a, r, x0, y0, x1, y1, piles)
     a.door_groups = door_groups              # [(WED door name, [doors.Door], tilemap indexes)]
     a.doors = [are_door(game, wname, grp, (x0, y0), sr) for wname, grp, _cells in door_groups]
     # kept for add_cell_doors (cell doors are found while translating, after the WED/SR are written)
