@@ -11,24 +11,25 @@ generated:
 
 # Resume checkpoint
 
-Updated 2026-11-26 22:50. A new session reads this file before anything else and continues from **Next step**; it then keeps the file current (rewrite it, don't append) at each task boundary and before each build or full scenario run. Why: a session resumed after a long pause re-reads its whole context uncached; a fresh session that starts here costs a few small files.
+Updated 2026-11-26 23:50. A new session reads this file before anything else and continues from **Next step**; it then keeps the file current (rewrite it, don't append) at each task boundary and before each build or full scenario run. Why: a session resumed after a long pause re-reads its whole context uncached; a fresh session that starts here costs a few small files.
 
 ## Mode
 Working the P2 tasks in board order (`.venv/Scripts/python.exe tools/okf_tasks.py --ready`), inline, one commit per task, until user input is needed. Ask the questions below in one batch at the end.
 
-## Current task: pickup-triggers (in progress, uncommitted)
-Built; new scenarios pickup_pile and pickup_given pass; concept note written (item-conversion "Items on the
-ground"). New task parallel-worktrees written (depends on this one).
+## Current task: none (pickup-triggers committed 9297bb1)
+All 30 scenarios pass (build/all_scen.txt). Uncommitted and not ours: CLAUDE.md (the user's edit),
+bg1_dialogue.jpg, dsun_dialogue.png.
 
 ## Next step
-Full scenario run (`for s in tests/scenarios/*.json; harness.py ...` > build/all_scen.txt); if all pass: Result
-line + task_state done in .okf/tasks/pickup-triggers.md, regenerate the board, commit (one commit: code,
-scenarios, concept, both task files). Then parallel-worktrees in a new session.
+parallel-worktrees (P2, ready now): make build/harness/log paths configurable (tools/paths.py, DS_GEMRB/DS_OUT,
+GUIScriptsPath per build, clean_build.py), see the task. Then continue P2 in board order (`okf_tasks.py --ready`).
 
 ## Questions for the user
 None open.
 
 ## Pitfalls seen this session
+- A heredoc edit of a CRLF .py file rewrote every line ending and turned \0 into a NUL (formats.py, reverted): Edit tool only, as the rules say.
+- Harness: a jump onto a ground pile can land outside its box; click the pile instead (opens it), then ChangeContainerItem(0, slot, 1).
 - Editing Python through a bash heredoc turned `b'\0'` into a NUL byte (twice): use Edit/Write for `.py` files, or fix with a script file.
 - `hostile_turn` damage expects failed once (combat timing) and passed twice on rerun: a flake.
 - `set_door` failed once in a full run (4/6, 19s) and passed alone: a timing flake, watch for it.
