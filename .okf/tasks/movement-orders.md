@@ -3,11 +3,11 @@ type: task
 title: 'Movement orders: FOLLOW, GO, FLEE'
 description: 'Translate the DS order opcodes FOLLOW/GO/FLEE (and record every order in its order variable, so READORDERS tests see it).'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: [/tasks/readorders-conditions.md]
-touches: [tools/translate/actions.py]
+touches: [tools/translate/actions.py, tools/translate/bafbuild.py, tools/translate/driver.py, tools/translate/core.py, tests/scenarios/follow_order.json]
 tags: [translator, objects, movement]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Map the untranslated order opcodes (about 125 FOLLOW, 45 GO, 12 FLEE TODOs: "no mapping for ...") and make every order action the port emits also write the object's order variable.
+
+Result (2026-11-27): FOLLOW → MoveToObject + a follow loop in the follower's own script (GemRB has no lasting follow action), GO → MoveToObject, FLEE → RunAwayFrom(Player1,150); HUNT/GOXY/GO/FLEE/FOLLOW all set OR<oid>. "No mapping" TODOs 191 → 0 (63 computed-object lines left, mostly FOLLOW of gname[8] in GPL 47). Orders are not reset when they complete. Scenario `follow_order`. Details in [Translator internals](/translation/translator-internals.md) (order actions).
 
 ## Context
 [READORDERS conditions](/tasks/readorders-conditions.md) reads `core.order_var(oid)` (`OR<oid>`, the DS order kind, `core.ORDER_KIND`: Flee 1, Fetch 10, Follow 11, Go 13, Goxy 15, Hunt 18). Nothing writes it yet, so every READORDERS test sees "no orders": `READORDERS(x) == 11` (the most tested: "is x following the party?", GPL 47, 195) is false. Read [Translator internals](/translation/translator-internals.md) (orders).

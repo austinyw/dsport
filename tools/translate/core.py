@@ -531,6 +531,11 @@ def order_var(oid):
     return f'OR{oid}'
 
 
+def follow_var(oid):
+    """Global holding which target object `oid` follows (index into Ctx.followers[oid]; 0 = Player1)."""
+    return f'OF{oid}'
+
+
 def order_set(oid, kind):
     """Action recording that object `oid` was given order `kind` (an ORDER_KIND key)."""
     return f'SetGlobal("{order_var(oid)}","GLOBAL",{ORDER_KIND[kind]})'
