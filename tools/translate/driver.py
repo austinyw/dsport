@@ -139,6 +139,14 @@ class Ctx:
         self.creatures.add(oid)
         return C.cre_name(oid)
 
+    def effect(self, oid):
+        """Effect BAM resref for object `oid` (REQUEST 17), recorded so the build writes it
+        (sprites.effect_bam)."""
+        if not hasattr(self, 'effects'):
+            self.effects = set()
+        self.effects.add(oid)
+        return C.effect_name(oid)
+
     def string_ref(self, text):
         """A string used inside an action argument -> '@id' (resolved to a strref by the D compiler)."""
         return f'@{self.tra.ref(text)}'

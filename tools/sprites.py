@@ -62,5 +62,25 @@ def static_bam(bmp_chunk: bytes, pal, anchor, frame=0) -> bytes:
     return F.write_bam(frames, [[0]] * 48, pal)
 
 
+def effect_bam(objex, oid: int, pal) -> bytes:
+    """One-shot visual effect (REQUEST 17 PLACE_OBJECT, e.g. the teleport flash 8304): one cycle that follows
+    the object's SCMD slot-0 sequence (each record's frame at its hot spot) to its stop; GemRB's
+    CreateVisualEffect plays a BAM without a VVC once. The shipped effects all have delay 0: one BAM frame
+    (1/15 s) per record."""
+    import scmd
+    oj = objex.get('OJFF', oid)
+    xo, yo = struct.unpack_from('<hh', oj, 0)
+    bmp, sc = struct.unpack_from('<HH', oj, 12)
+    chunk = objex.get('BMP ', bmp)
+    seq = []
+    if sc:
+        starts, recs = scmd.parse(objex.get('SCMD', sc))
+        seq = scmd.sequence(recs, starts[0])
+    if not seq:
+        seq = [(0, 0, False, xo, yo, 0)]
+    frames = [_frame(dsimg.decode(chunk, fr), anchor=(hx, hy), mirror=mir) for fr, _dl, mir, hx, hy, _fl in seq]
+    return F.write_bam(frames, [list(range(len(frames)))], pal)
+
+
 def is_creature_sprite(bmp_chunk: bytes, scmd_id: int) -> bool:
     return scmd_id == 2 and dsimg.frame_count(bmp_chunk) >= 15

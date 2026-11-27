@@ -369,6 +369,27 @@ def map_action(ins, env, chunk, ctx):
             if who and isinstance(a, int):
                 return [f'ChangeEnemyAlly({who},{allegiance_ea(a)})'], None
             return [], 'SET_ALLEGIANCE of a computed object/allegiance'
+        if code in (15, 16):                # MOVE_CURSOR (DS pointer mode), MUSIC_LEVEL (music-and-sound task)
+            return [], None
+        if code in (1, 4):                  # REST_RAISE / REST: the party rests (fire pits)
+            # GemRB has no action that raises the dead; DS's fallen (status 2/3) are at 0 HP, dead in GemRB
+            return ['RestParty()'], None
+        if code == 17:                      # PLACE_OBJECT(-who, x, y): a one-shot effect object at cell (x, y)
+            oid = _object_id(ins.args[1])
+            if oid is None:
+                e = _unwrap(ins.args[1])
+                if e[0] == 'call' and e[1].name == 'NUMTONAME' and e[1].args:
+                    oid = C.static(e[1].args[0], env, chunk)
+            if not isinstance(oid, int) or oid <= 0:
+                return [], 'PLACE_OBJECT of a computed object'
+            eff = ctx.effect(oid)
+            if (ins.args[2], ins.args[3]) == CELL and env.get('getxy'):
+                return [f'CreateVisualEffectObject("{eff}",{env["getxy"]})'], None
+            tx, ty = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
+            if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
+                _, px, py = ctx.point(ctx.region, tx, ty)
+                return [f'CreateVisualEffect("{eff}",[{px}.{py}])'], None
+            return [], 'PLACE_OBJECT at a computed cell'
         nm, doc = _REQ.get(code, (f'REQUEST {code}', ''))
         return [], f'{nm}: {doc}'
     if n == 'HUNT':                         # HUNT(who): who goes after the active party member
