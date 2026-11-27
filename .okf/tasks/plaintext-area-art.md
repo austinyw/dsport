@@ -3,7 +3,7 @@ type: task
 title: 'Area art as png sources'
 description: 'Plaintext-pipeline step 2b: Stage A writes each area''s tiles, door tiles, minimap and search map as png + the WED spec in the area yaml; Stage B compiles TIS/WED/MOS/SR/HT/LM.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: [/tasks/plaintext-areas.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 An area's look can be repainted in an image editor: `work/ds1/src/areas/<AREA>.png` (tilemap canvas, 8-bit with the region palette), `<AREA>_doors.png` (closed door tiles), `<AREA>_mini.png`, `<AREA>_sr.png`, with the WED spec (tile size, secondary tiles, door tile lists, cell doors) in the area yaml.
+
+Result (2026-11-27): done as planned with Pillow (already a venv dependency) instead of a hand-written png codec; secondary tiles are derived from `wed_doors` (first appearance), so the yaml holds only tile size and door lists. All 224 TIS/WED/MOS/SR/HT/LM/ARE files byte-identical to a build before the change.
 
 ## Context
 [Plaintext sources pipeline](/pipeline/plaintext-sources-pipeline.md); `rgn2area.convert` and `add_cell_doors` write the binaries today; the ARE part is already a source (`tools/plain/areasrc.py`).
