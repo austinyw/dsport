@@ -3,7 +3,7 @@ type: task
 title: 'Area and creature strings through strings.tra'
 description: 'Plaintext-pipeline step 2c: creature names and the strrefs an area source holds (door locked text, info-point text) become @ids in strings.tra instead of going straight into the TLK.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: [/tasks/plaintext-areas.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Sources hold no TLK strrefs: an area yaml writes `"locked_str": "@123"` and the CRE names (`ActorBuilder.strref`) come from `strings.tra`, so a translation edits one file and Stage B needs no TLK order from Stage A.
+
+**Result (2026-11-27):** the 41 stuck doors write `"locked_str": "@6970"` (no numeric strref left in the area yamls; `areasrc.load` rejects one), CRE names go to `src/creatures/names.yaml` as @ids and `actors.set_names` patches them into the CREs in Stage B; natural-attack ITMs use the build's deduplicating `strref`. The TLK text behind every ARE/CRE/ITM strref (685 files) is identical to before; all scenarios pass.
 
 ## Context
 [Plaintext sources pipeline](/pipeline/plaintext-sources-pipeline.md), [TRA string tables](/pipeline/tra-string-tables.md). Today `areasrc.dump` writes the strref numbers (`locked_str`, region `strref`) as Stage A computed them, and `ActorBuilder.strref` appends to the TLK directly.

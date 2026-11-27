@@ -1,4 +1,7 @@
-"""Region objects -> GemRB actors (CRE + animation BAMs + avatars.2da rows + names in TLK)."""
+"""Region objects -> GemRB actors (CRE + animation BAMs + avatars.2da rows).
+
+CRE names go through strings.tra: build() writes the CRE with no name, name_source() turns the names into
+<src>/creatures/names.yaml (@ids), and set_names() writes their strrefs into the CREs in Stage B."""
 import json, os, re, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
@@ -146,9 +149,10 @@ def ds_alignment(a):
 
 
 class ActorBuilder:
-    def __init__(self, game, records_dir, out_dir, tlk_strings, avatars_rows):
+    def __init__(self, game, records_dir, out_dir, strref, avatars_rows):
         self.g, self.out = game, out_dir
-        self.tlk = tlk_strings                       # list, appended to
+        self.strref = strref                         # text -> TLK strref (natural-attack ITMs)
+        self.cre_names = {}                          # cre resref -> name text (see name_source)
         self.avatars = avatars_rows                  # list of 2DA row strings, appended to
         self.names = {}
         recs = json.load(open(os.path.join(records_dir, 'item_records.json')))
@@ -182,9 +186,12 @@ class ActorBuilder:
         self.invisible.update(i for i in ids if doors.is_door(i))
         return ids
 
-    def strref(self, text):
-        self.tlk.append(text)
-        return len(self.tlk) - 1
+    def name_source(self, tra, path):
+        """Stage A: write <src>/creatures/names.yaml, one `CRE: "@id"` line per built CRE (names to `tra`)."""
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        lines = ['# CRE names (tools/actors.py): @ids in text/strings.tra']
+        lines += [f'{cre}: "@{tra.ref(name)}"' for cre, name in sorted(self.cre_names.items())]
+        open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 
     def build(self, oid):
         if oid in self.done:
@@ -224,7 +231,8 @@ class ActorBuilder:
             weapon = (items.natural_weapon(self.out, self.strref, *atk[:3], self.naturals), items.WEAPON_WORD)
         # with a weapon, the character record's attacks per round (+0x2A); with none, the natural attacks' halves
         halves = (m.get('attacks_halves') if armed else (atk[3] if atk else 0)) or m.get('attacks_halves') or 2
-        cre = F.make_cre(self.template, self.strref(name), anim_id,
+        self.cre_names[cre_ref] = name
+        cre = F.make_cre(self.template, -1, anim_id,                 # name strref: set_names (Stage B)
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
                          ac=m.get('ac', 10) - ac_off, thac0=(m.get('thac0', 20) or 20) + hit_bonus, stats=stats,
                          script_name=f'DS{oid}',
@@ -250,3 +258,15 @@ class ActorBuilder:
             if k > 1:                     # DS names every copy alike; GemRB needs one script name each
                 act['script_name'] = instance_name(oid, k)
             area.actors.append(act)
+
+
+def set_names(path, out_dir, strref):
+    """Stage B: names.yaml -> the name strrefs (0x08, 0x0C) of <out_dir>/<CRE>.CRE; strref: @id -> strref."""
+    from plain import areasrc
+    names = areasrc.parse(open(path, encoding='utf-8').read(), path)
+    for cre, ref in names.items():
+        p = os.path.join(out_dir, cre + '.CRE')
+        b = bytearray(open(p, 'rb').read())
+        struct.pack_into('<ii', b, 0x08, *[strref(int(ref[1:]))] * 2)
+        open(p, 'wb').write(b)
+    return len(names)
