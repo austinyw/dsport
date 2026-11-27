@@ -20,6 +20,7 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 - [freed-prisoner-talk-delay](/tasks/freed-prisoner-talk-delay.md): not reproduced (319 can be talked to about 0.25 s after the free). What exactly happened during the delay, and did the party carry the Pot of Water?
 
 ## Pitfalls seen this session
+- `prisoner_free` and `usewith_creature` fail now and then on dialog timing in a full run and pass alone: rerun before investigating.
 - Bash heredocs on this shell collapse a doubled backslash to one even with a quoted 'EOF': a Python string `dsport\\build` became `dsport<backspace>uild` in .md files. Write Windows paths with Edit/Write.
 - Don't write scratch files with relative `../` chains from a worktree: one level too many lands in the GemRB folder.
 - A heredoc edit of a CRLF .py file rewrote every line ending and turned \0 into a NUL (formats.py, reverted): Edit tool only, as the rules say.

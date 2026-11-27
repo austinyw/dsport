@@ -7,7 +7,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Teleports to destinations set before a dialog](computed-teleport-destinations.md) - TELEPORT(32766, gnum[120], gnum[121], gnum[122]) in script dialogs: the destination is set as constants just before the dialog starts. The castle (D1RG1C/1D) is entered this way. (P2, M)
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [Movement orders: FOLLOW, GO, FLEE](movement-orders.md) - Translate the DS order opcodes FOLLOW/GO/FLEE (and record every order in its order variable, so READORDERS tests see it). (P2, M)
-* [Merchants as STO stores](shops-to-sto.md) - Turn DS merchant item menus into IE stores with a BG2-style shop UI. (P2, L)
+* [Store window (BG2-style shop UI)](store-window.md) - A store window for the STO stores merchants open: GUISTORE.chu (or a darksun window) and its GUIScript, BG2 layout. (P2, M)
 * [TOGGLE_STATE on non-door objects (REQUEST 5)](toggle-state-objects.md) - Translate REQUEST 5 on objects that are no toggle door (levers, fountains, ...): switch their second SCMD state and picture. (P2, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P2, S)
 * [TRANSFORM copies keep the template allegiance](transform-allegiance.md) - Creatures made by TRANSFORM (REQUEST 9) come from the template CRE with its default allegiance and script name, so the hostile drummers in D1RG02 come out neutral. (P2, M)
@@ -107,3 +107,4 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Remaining REQUEST codes](request-codes.md) - Map the other GPL REQUEST codes (rest, activate, set state, coordinate place, set quantity, ...). (P2, M)
 * [Semyon re-offers to be untied after freeing](semyon-offer-check.md) - Bug (user-confirmed): freed Semyon (319) still offers "Should I untie you?/I'll free you!"; fix the lflag 27/7 translation. (P2, S)
 * [Sessions manage their own worktrees and claim tasks](session-worktrees.md) - tools/session.py start/finish: each session claims a free task (shared claims file, no touches overlap), works it in its own worktree, merges into main and cleans up, without the user running git. (P2, M)
+* [Merchants as STO stores](shops-to-sto.md) - Turn DS merchants (SHOP) into IE stores: STO files with their stock, StartStore in their dialogs. (P2, L)
