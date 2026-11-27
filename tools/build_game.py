@@ -106,7 +106,7 @@ def extract(regions=None):
         return (min(max(px, x0), x1 - 1) - x0) * S, (min(max(py, y0), y1 - 1) - y0) * S
     n_exits = 0
     for r, a in areas.items():
-        for i, ((bx, by, bw, bh), dr, tx, ty) in enumerate(exits.region_exits(g.gpldata, r)):
+        for i, ((bx, by, bw, bh), dr, tx, ty, handler) in enumerate(exits.region_exits(g.gpldata, r)):
             if dr not in areas:
                 continue
             d = areas[dr]
@@ -127,7 +127,8 @@ def extract(regions=None):
             p0, p1 = tuple(p0), tuple(p1)
             a.regions.append({'name': f'Exit{i}', 'type': 2, 'cursor': 30,
                               'poly': [p0, (p1[0], p0[1]), p1, (p0[0], p1[1])],
-                              'dest_area': d.name, 'dest_entrance': ent})
+                              'dest_area': d.name, 'dest_entrance': ent,
+                              'handler': handler})   # bafbuild scripts it (and pops this key)
             n_exits += 1
     # dialogs: GPL talk handlers -> <src>/dlg/*.d, text/strings.tra, todo/
     sys.setrecursionlimit(20000)

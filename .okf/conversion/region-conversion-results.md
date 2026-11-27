@@ -20,7 +20,7 @@ How it works: [Area conversion](/conversion/area-conversion.md), [Actor conversi
 - All DS1 and DS2 images decode (0 failures), plus VOC → WAV. DS1 GPL disassembles 250/250 (DS2 258/350: [task](/tasks/ds2-gpl-disassembly.md)). Records → JSON.
 - 32 DS1 regions → GemRB areas `D1RG<hex>`: 3x scale, cropped to the used bounds; walls and scenery baked into the background; search map from GMAP (terrain.2da: 1 walk, 2 blocked/see-through, 3 walk/opaque, 0 blocked).
 - 244 actor types: CRE patched from demo `rabbit.cre`, type-3 BAMs `Dnnnn[G1|G1E]`, anim IDs 0x7000+, script name `DS<oid>`.
-- 50 exits from MAS move triggers whose handler does `TELEPORT(32766, region, x, y)`: travel region + `Exxx_yyy` entrance. Click-verified.
+- 50 exits from MAS move triggers whose handler does `TELEPORT(32766, region, x, y)`: travel region + `Exxx_yyy` entrance. Click-verified. Since 2026-11-27 the region runs the handler as its script instead of a fixed destination (side effects and conditions kept; [Translator internals](/translation/translator-internals.md)).
 - Verified in GemRB: areas load, walking/pathing/fog work, sprites render, exits work, dialogs start.
 
 ## Known gaps (each is a task)
