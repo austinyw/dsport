@@ -17,7 +17,6 @@ Read at session start (after CLAUDE.md's session loop). Since 2026-11-26 every t
 All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in main and not ours: bg1_dialogue.jpg, dsun_dialogue.png.
 
 ## Questions for the user
-- [freed-prisoner-talk-delay](/tasks/freed-prisoner-talk-delay.md): not reproduced (319 can be talked to about 0.25 s after the free). What exactly happened during the delay, and did the party carry the Pot of Water?
 
 ## Pitfalls seen this session
 - `prisoner_free` and `usewith_creature` fail now and then on dialog timing in a full run and pass alone: rerun before investigating.

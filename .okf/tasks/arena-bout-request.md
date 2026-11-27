@@ -24,6 +24,8 @@ The one ARENA_BOUT TODO (GPL 2, region 42 = D1RG2A) starts the bout: Celgor and 
 - dsun-exe-reference REQUEST table, code 14: around the active member at cell (x, y): CLONE OJFF 296 (Celgor) at (x − 3, y + 18) (allegiance 1, Dexterity 25, AC −9), 171 (the rampager) at (x + 3, y + 18), 269 twice at (x + 3, y + 16) and (x + 3, y + 20); the party's allegiance = 4; view centred on Celgor; FIGHT at his cell. The script goes on when the fight is over.
 - Scenario `arena_opening` covers the arena start; [Fight / combat start](/tasks/fight-combat-start.md).
 
+- User, 2026-11-27: on a new game, after Jora's opening lines ("This day the mage Celgor will battle a fearsome rampager... Stand back and...") clicks don't move the party at all, so the rest of the arena can't be reached. Probably the missing bout: the party waits in the pen for a fight that never starts. Not checked yet. Check how the pen gate and the bout's resume point behave.
+
 ## Approach
 Emit the creations (`CreateCreatureObjectOffset` relative to the active member, or constant points when the cell is static), `ChangeEnemyAlly` for the sides, and let DSCOMBAT start the fight. "The script goes on after it" needs a wait on the fighters being dead (a resume point, as bafbuild's `cut`).
 
