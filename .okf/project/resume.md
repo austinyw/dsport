@@ -17,7 +17,6 @@ Read at session start (after CLAUDE.md's session loop). Since 2026-11-26 every t
 All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in main and not ours: bg1_dialogue.jpg, dsun_dialogue.png.
 
 ## Questions for the user
-- [freed-prisoner-talk-delay](/tasks/freed-prisoner-talk-delay.md): not reproduced (319 can be talked to about 0.25 s after the free). What exactly happened during the delay, and did the party carry the Pot of Water?
 
 ## Pitfalls seen this session
 - `prisoner_free` and `usewith_creature` fail now and then on dialog timing in a full run and pass alone: rerun before investigating. `harness.py --all` reruns failures by itself and lists them as flaky; cause: [harness-dialog-drift](/tasks/harness-dialog-drift.md).
@@ -36,7 +35,7 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 - A scenario's start `items` are created after the first script pass: a sight block that tests PartyHasItem can fire first and see no item. Create the item with a `do` step, then re-arm the trigger variable (search_flag).
 - The report's `[DLG sN]` page labels come from the dialog the scenario names, not from the engine: a different dialog that opened only shows up as a trace var mismatch.
 - A scenario next to an NPC with an in-sight greeting (TLnn = 2 after the area init) opens the greeting instead and freezes the talk's actions (trace var mismatch): start out of range and clear TLnn in globals.
-- `usewith_creature` is random: G00503A3's greeting is picked by RandomNum. In the failing branch (engine state 10, harness label s8: the labels disagree with DT) L005F08 becomes 1 and "Goodbye" (s116) frees the prisoner (318 destroyed, 319 created), so the pot can no longer be used on him. Rerun; whether that branch is a translation bug is open.
+- `usewith_creature` is random: G00503A3's greeting is picked by RandomNum. In the failing branch (engine state 10, harness label s8: the labels disagree with DT) L005F08 becomes 1 and "Goodbye" (s116) frees the prisoner (318 destroyed, 319 created), so the pot can no longer be used on him. Rerun; whether that branch is a translation bug is open. On 2026-11-27 (build-size) it failed 3 of 4 runs: rerun until one passes.
 - `prisoner_free` has the same random greeting (G00503A3): 2 of 4 runs on 2026-11-27 failed with "trace var mismatch" (once 3/4 expects, once 6/6), the others passed. Rerun before investigating.
 - Exits are scripted travel regions now: a scenario that leaves an area clicks the exit (`click`), and only an exit away from the map edge can be clicked (the view cannot centre on an edge point). See `exit_side_effects`.
 - `usewith_creature` failed 3 runs in a row (2026-11-27, computed-teleport-destinations; its dialogs byte-identical to the baseline build) and passed on the 4th: the random greeting can lose several times running.
