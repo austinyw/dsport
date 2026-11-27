@@ -252,9 +252,12 @@ def drain(ctx, src_dir, stats, reasons):
                     + (f', inside calls {[(c, hex(a)) for c, a in stack]}' if stack else ''))
         if ONLY and name not in ONLY:
             continue
-        saved = dict(C.GNAME_OBJECT)
+        saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
         if gname is not None:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
+        hosts = ctx.dialog_hosts.get(name)
+        if hosts and {(h[0], h[2]) for h in hosts} == {('region', ctx.region)}:
+            C.GNAME_STATIC[C.REG_REGION] = ctx.region      # started only by move triggers of one region
         try:
             # too big: retry with less path sensitivity, then without forking on text-free IFs, then
             # without forking on SEARCH / RAND assignments (several independent flags fork 2^n variants)
@@ -275,6 +278,7 @@ def drain(ctx, src_dir, stats, reasons):
             stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); continue
         finally:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
+            C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
         if not ok:
             stats['no_text'] += 1; todo_lines.append(f'{name}: no text (needs BCS)'); continue
         todo = write_dialog(b, ctx, src_dir, f'{name}: GPL chunk {ch} {what}')

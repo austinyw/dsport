@@ -1,7 +1,10 @@
 """Region exits: MAS move-tile/box triggers whose GPL handler teleports the party (32766) elsewhere.
 
-Phase-1 approximation: every such trigger becomes an IE travel region to the TELEPORT destination;
-handler side effects (messages, flags, conditions) are ignored until the GPL translator handles BCS.
+Every such trigger becomes an IE travel region (exit cursor, "gather your party" check). Its destination is
+the handler's first party TELEPORT; bafbuild.translate_inits then gives the region the translated handler as
+its script and clears the destination, so GemRB runs the handler when the party uses the exit (Map::UseExit:
+a travel region without a destination runs its script with an Entered trigger). The handler's own party
+TELEPORT moves the party, after its side effects (text, yes/no prompt, flags, conditions).
 """
 import os, re, sys
 sys.path.insert(0, os.path.dirname(__file__))
@@ -37,7 +40,7 @@ def handler_teleport(gpldata, chunk, offset, _cache={}):
 
 
 def region_exits(gpldata, rid):
-    """[(tile_box (x,y,w,h), dest_region, dest_tx, dest_ty)] for region rid."""
+    """[(tile_box (x,y,w,h), dest_region, dest_tx, dest_ty, (handler chunk, handler offset))] for region rid."""
     out = []
     if rid not in gpldata.types.get('MAS ', {}):
         return out
@@ -52,5 +55,5 @@ def region_exits(gpldata, rid):
                 continue
             t = handler_teleport(gpldata, chunk, off)
             if t and t[0] != rid:
-                out.append((box,) + t)
+                out.append((box,) + t + ((chunk, off),))
     return out
