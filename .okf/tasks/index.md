@@ -6,7 +6,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [Area art as png sources](plaintext-area-art.md) - Plaintext-pipeline step 2b: Stage A writes each area's tiles, door tiles, minimap and search map as png + the WED spec in the area yaml; Stage B compiles TIS/WED/MOS/SR/HT/LM. (P2, M)
-* [Assignments from RAND, SEARCH, NAMETONUM](rand-assignments.md) - Express "assignment not expressible" cases: variables set from RAND, SEARCH or NAMETONUM. (P2, M)
 * [READORDERS conditions](readorders-conditions.md) - Translate READORDERS(obj) tests (an object's current DS orders), now that the object registers resolve. (P2, M)
 * [Remaining REQUEST codes](request-codes.md) - Map the other GPL REQUEST codes (rest, activate, set state, coordinate place, set quantity, ...). (P2, M)
 * [Semyon re-offers to be untied after freeing](semyon-offer-check.md) - Bug (user-confirmed): freed Semyon (319) still offers "Should I untie you?/I'll free you!"; fix the lflag 27/7 translation. (P2, S)
@@ -33,6 +32,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Music and sound](music-and-sound.md) - Convert DS music (XMI) and sound effects (VOC) and translate MUSIC/SOUND/MUSIC_LEVEL. (P3, L)
 * [Adjacency tests for clicks](nextto-adjacency.md) - DS handlers test NEXTTO(gname[5], obj); today a click works from any distance. (P3, M)
 * [Portrait gender tags](portrait-gender-tags.md) - Fill the GENDER column of pictures.2da for the 290 DS1/DS2 portraits so chargen can offer male and female sets. (P3, S)
+* [Arithmetic assignments with RAND](rand-arithmetic.md) - WORD+=/LONG+= with a RAND amount (arena announcer GPL 2, 39 TODOs): split like SET v = RAND. (P3, S)
 * [Review conditions assumed true](review-assumed-true-paths.md) - Over 32 paths, area-script conditions are assumed true (43 cases); check each. (P3, S)
 * [Area init after loading a save](save-load-area-init.md) - Loading a save inside an area does not re-run the init (DS_AREA is saved); check what DS did. (P3, S)
 * [Sight and attack triggers on area objects](sight-attack-area-objects.md) - INLOS/NOTINLOS/ATTACK handlers registered on objects that are not actors have no GemRB event yet. (P3, M)
@@ -94,4 +94,5 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Two sessions in parallel (worktrees)](parallel-worktrees.md) - Make build, harness and logs path-configurable so two Claude sessions can work in separate git worktrees without overwriting each other. (P2, M)
 * [PICKUP triggers](pickup-triggers.md) - Map DS PICKUP handlers (8 registrations, 7 TODO) once items exist on the ground. (P2, M)
 * [Areas, actors and exits as plaintext sources](plaintext-areas.md) - Plaintext-pipeline step 2a: Stage A writes each area's ARE fields (entrances, actors, exits, trigger regions, doors, containers) as work/<game>/src/areas/<AREA>.yaml; Stage B compiles the ARE. (P2, M)
+* [Assignments from RAND, SEARCH, NAMETONUM](rand-assignments.md) - Express "assignment not expressible" cases: variables set from RAND, SEARCH or NAMETONUM. (P2, M)
 * [Sessions manage their own worktrees and claim tasks](session-worktrees.md) - tools/session.py start/finish: each session claims a free task (shared claims file, no touches overlap), works it in its own worktree, merges into main and cleans up, without the user running git. (P2, M)

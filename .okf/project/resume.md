@@ -31,4 +31,6 @@ None open.
 - Three scenarios in a row once died 1s after launch (exit -1, no done event) during a full run and passed on rerun: rerun before investigating.
 - A full build peaked at 10.8 GB once: memo hits must count against a budget (MAX_COPIES). Watch build memory after translator changes.
 - Copies of a multiply placed object share its CRE script, so all of them run any block whose guard is GLOBAL. SetGlobal is instant but IncrementGlobal is queued, so the copies read the same counter. Claim through LOCALS (see bafbuild call_baf).
+- A scenario's start `items` are created after the first script pass: a sight block that tests PartyHasItem can fire first and see no item. Create the item with a `do` step, then re-arm the trigger variable (search_flag).
+- The report's `[DLG sN]` page labels come from the dialog the scenario names, not from the engine: a different dialog that opened only shows up as a trace var mismatch.
 - A scenario next to an NPC with an in-sight greeting (TLnn = 2 after the area init) opens the greeting instead and freezes the talk's actions (trace var mismatch): start out of range and clear TLnn in globals.
