@@ -18,13 +18,16 @@ public class W32 {
   [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint mapType);
 }
 "@
-$gemrb = Join-Path (Split-Path (Split-Path $PSScriptRoot)) "gemrb.exe"
+# gemrb.exe and the archive folder come from the cfg (GemRBPath; GamePath = <OUT>/ds1), so a worktree's build works too
+$grp = (Get-Content $Cfg | Where-Object { $_ -match '^\s*GemRBPath\s*=' } | Select-Object -First 1) -replace '^\s*GemRBPath\s*=\s*', ''
+if (-not $grp) { $grp = Split-Path (Split-Path $PSScriptRoot) }
+$gemrb = Join-Path $grp "gemrb.exe"
 New-Item -ItemType Directory -Force $Out | Out-Null
 # GemRB overwrites <GamePath>\GemRB.log on launch: archive the previous one (often a hand play-test) first
 $gp = (Get-Content $Cfg | Where-Object { $_ -match '^\s*GamePath\s*=' } | Select-Object -First 1) -replace '^\s*GamePath\s*=\s*', ''
 if ($gp -and (Test-Path (Join-Path $gp 'GemRB.log'))) {
   $old = Get-Item (Join-Path $gp 'GemRB.log')
-  $arch = Join-Path (Split-Path $PSScriptRoot) 'build\playlogs'
+  $arch = Join-Path (Split-Path $gp) 'playlogs'
   New-Item -ItemType Directory -Force $arch | Out-Null
   $dst = Join-Path $arch ($old.LastWriteTime.ToString('yyyyMMdd-HHmmss') + '.log')
   if (-not (Test-Path $dst)) { Copy-Item $old.FullName $dst; "archived previous GemRB.log to $dst" }

@@ -47,16 +47,18 @@ dsport/
   ref/              opends yuan-ti gemrb-src iesdp gemrb-assets (reference clones, read-only)
   extract/          browsing dumps (regions PNG, gpl listings, img, sound, records json)
   work/ds1/src/     GENERATED Stage A sources: dlg/*.d, baf/*.baf, text/strings.tra, todo/todo_rgnXX.txt
-  build/            GENERATED, never redistribute (build/ds1 game dir, harness runs, playlogs)
+  build/            GENERATED, never redistribute (OUT: ds1 game dir + GemRB.log, gui/GUIScripts, the two cfgs,
+                    cache, saves, harness runs, playlogs); all paths come from tools/paths.py
 ```
 `.gitignore`: build/ work/ extract/ ref/ .venv/ __pycache__.
 
 ## Commands
 - Records (needed by the build): `.venv/Scripts/python.exe tools/dump_records.py "../Dark Sun" extract/ds1/records`
-- Build: `.venv/Scripts/python.exe tools/build_game.py` (about 70 s). It deploys GUIScripts to `<gemrb>/GUIScripts/darksun`; after editing only GUIScripts, copy them there (the harness syncs them itself).
-- Play: `gemrb.exe -c dsport\darksun-ds1.cfg`
+- Build: `.venv/Scripts/python.exe tools/build_game.py` (about 70 s). It deploys GUIScripts to `build/gui/GUIScripts` (GemRB's common modules + `darksun/`, found through `GUIScriptsPath` in the cfg; nothing is written into the GemRB folder); after editing only GUIScripts, rebuild or run a scenario (the harness syncs `darksun/` itself).
+- Play: `gemrb.exe -c dsport\build\darksun-ds1.cfg`
 - **Scenario test (preferred):** `.venv/Scripts/python.exe tools/harness.py <scenario>` → PASS/FAIL report ([Play-test harness](/testing/play-test-harness.md), [Scenario format](/testing/scenario-format.md)). Write a scenario for each bug/feature instead of reading raw logs.
-- Smoke test (run from the GemRB root; `-Keys` also takes `CLICK@x.y`/`MOVE@x.y`; archives the previous GemRB.log first): `powershell -ExecutionPolicy Bypass -File dsport\tools\run_capture.ps1 -Cfg dsport\darksun-ds1-test.cfg -Out dsport\build\<dir> [-ClickX x -ClickY y -ClickShot n] [-Keys "1:RETURN"]`. Scripted steps are `Points` in `gemrb/GUIScripts/darksun/DSAutoTest.py` (a point = move the party; a function name in that module = call it; any other string = an IE action run by Player1; one step per 3 s tick). The harness replaced this for most uses.
+- Smoke test (run from the GemRB root; `-Keys` also takes `CLICK@x.y`/`MOVE@x.y`; archives the previous GemRB.log first): `powershell -ExecutionPolicy Bypass -File dsport\tools\run_capture.ps1 -Cfg dsport\build\darksun-ds1-test.cfg -Out dsport\build\<dir> [-ClickX x -ClickY y -ClickShot n] [-Keys "1:RETURN"]`. Scripted steps are `Points` in `gemrb/GUIScripts/darksun/DSAutoTest.py` (a point = move the party; a function name in that module = call it; any other string = an IE action run by Player1; one step per 3 s tick). The harness replaced this for most uses.
 - Play-test transcript: after playing, `.venv/Scripts/python.exe tools/plain/dlgtrace.py` (reads build/ds1/GemRB.log, archives it to build/playlogs/). Traced builds are the default (`DS_TRACE=0` disables) ([Dialog path tracing](/testing/dialog-path-tracing.md)).
 - Dialog checks: `tools/plain/dlint.py work/ds1/src/dlg [-v]`; `tools/plain/dlgdiff.py <dirA> <tlkA> <dirB> <tlkB>` ([Dialog verification tools](/testing/dialog-verification-tools.md)).
+- Paths: `tools/paths.py` (run it to print them). `$DS_OUT` moves the build output, `$DS_GEMRB` the GemRB install, `$DS_EXTRACT`/`$DS_REF` the data folders (default: this checkout's, else the main checkout's, so a worktree needs no copy). `tools/clean_build.py` removes a worktree's build/ and work/ ([Parallel sessions](/project/task-workflow.md#parallel-sessions-worktrees)).
 - ids: `.venv/Scripts/python.exe tools/gen_ids.py gemrb/override` ([GemRB id tables](/engine/gemrb-id-tables.md)).

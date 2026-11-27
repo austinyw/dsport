@@ -11,7 +11,7 @@ import os, re, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from plain import dsrc
 
-DSPORT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import paths
 SETVAR = re.compile(r'Setting variable\("(?:global)+dt(g[0-9a-f]{7})", (\d+)\)', re.I)   # "globalglobaldtg00503a3"
 
 
@@ -22,8 +22,8 @@ def text(t, tra):
 
 
 def main(argv):
-    log = os.path.join(DSPORT, 'build', 'ds1', 'GemRB.log')
-    src = os.path.join(DSPORT, 'work', 'ds1', 'src')
+    log = paths.LOG
+    src = os.path.join(paths.WORK, 'ds1', 'src')
     archive = '--no-archive' not in argv
     args = [a for a in argv if a != '--no-archive']
     if '--src' in args:
@@ -31,7 +31,7 @@ def main(argv):
     if args:
         log = args[0]
     if archive:
-        d = os.path.join(DSPORT, 'build', 'playlogs'); os.makedirs(d, exist_ok=True)
+        d = paths.PLAYLOGS; os.makedirs(d, exist_ok=True)
         dst = os.path.join(d, time.strftime('%Y%m%d-%H%M%S', time.localtime(os.path.getmtime(log))) + '.log')
         shutil.copy2(log, dst)
         print(f'(log archived to {dst})')

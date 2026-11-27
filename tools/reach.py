@@ -10,9 +10,10 @@ any area for dialogs not tied to one) -- dialog edges are reported separately as
 import argparse, glob, os, re, struct, sys
 from collections import defaultdict, deque
 
-DSPORT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OVR = os.path.join(DSPORT, 'build', 'ds1', 'override')
-SRC = os.path.join(DSPORT, 'work', 'ds1', 'src')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import paths
+OVR = paths.OVR
+SRC = os.path.join(paths.WORK, 'ds1', 'src')
 LEAVE = re.compile(r'LeaveAreaLUA\("(D1RG[0-9A-F]{2})"')
 
 

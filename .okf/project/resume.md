@@ -11,23 +11,26 @@ generated:
 
 # Resume checkpoint
 
-Updated 2026-11-26 23:50. A new session reads this file before anything else and continues from **Next step**; it then keeps the file current (rewrite it, don't append) at each task boundary and before each build or full scenario run. Why: a session resumed after a long pause re-reads its whole context uncached; a fresh session that starts here costs a few small files.
+Updated 2026-11-26 (parallel-worktrees). A new session reads this file before anything else and continues from **Next step**; it then keeps the file current (rewrite it, don't append) at each task boundary and before each build or full scenario run. Why: a session resumed after a long pause re-reads its whole context uncached; a fresh session that starts here costs a few small files.
 
 ## Mode
 Working the P2 tasks in board order (`.venv/Scripts/python.exe tools/okf_tasks.py --ready`), inline, one commit per task, until user input is needed. Ask the questions below in one batch at the end.
 
-## Current task: none (pickup-triggers committed 9297bb1)
-All 30 scenarios pass (build/all_scen.txt). Uncommitted and not ours: CLAUDE.md (the user's edit),
-bg1_dialogue.jpg, dsun_dialogue.png.
+## Current task: none (parallel-worktrees committed)
+All 30 scenarios pass (build/all_scen.txt). Cfgs now live in build/ (darksun-ds1.cfg); GUIScripts deploy to build/gui.
+The old <gemrb>/GUIScripts/darksun copy is no longer used (left in place; the user may delete it).
+Uncommitted and not ours: bg1_dialogue.jpg, dsun_dialogue.png.
 
 ## Next step
-parallel-worktrees (P2, ready now): make build/harness/log paths configurable (tools/paths.py, DS_GEMRB/DS_OUT,
-GUIScriptsPath per build, clean_build.py), see the task. Then continue P2 in board order (`okf_tasks.py --ready`).
+Continue P2 in board order (`okf_tasks.py --ready`). Two sessions may now run in separate worktrees
+("Parallel sessions" in task-workflow.md).
 
 ## Questions for the user
 None open.
 
 ## Pitfalls seen this session
+- Bash heredocs on this shell collapse a doubled backslash to one even with a quoted 'EOF': a Python string `dsport\\build` became `dsport<backspace>uild` in .md files. Write Windows paths with Edit/Write.
+- Don't write scratch files with relative `../` chains from a worktree: one level too many lands in the GemRB folder.
 - A heredoc edit of a CRLF .py file rewrote every line ending and turned \0 into a NUL (formats.py, reverted): Edit tool only, as the rules say.
 - Harness: a jump onto a ground pile can land outside its box; click the pile instead (opens it), then ChangeContainerItem(0, slot, 1).
 - Editing Python through a bash heredoc turned `b'\0'` into a NUL byte (twice): use Edit/Write for `.py` files, or fix with a script file.

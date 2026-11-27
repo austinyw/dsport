@@ -48,5 +48,13 @@ Body: Goal, Context (links to the concepts to read first), Approach (a suggested
 - `touches` still matters: it shows which tasks can be batched and which files several tasks regenerate (e.g. `gemrb/override/action.ids`).
 - Long dependency chains: items ([Convert DS items to ITM](/tasks/item-itm-conversion.md) → [GIVE/TAKE/SEARCH/DROP](/tasks/item-script-actions.md) → [USEWITH replies](/tasks/usewith-dialogue-replies.md)) and the installer ([plaintext areas](/tasks/plaintext-areas.md) → [stage split](/tasks/installer-stage-split.md) → [round trip](/tasks/round-trip-test.md)).
 
+## Parallel sessions (worktrees)
+Two sessions may work at once, each in its own git worktree (`claude --worktree <name>` or EnterWorktree, under `dsport/.claude/worktrees/<name>`, on its own branch), on tasks that `okf_tasks.py --plan 2` picks (disjoint `touches`).
+- Every build, test run and log goes to that checkout's `build/` (paths: `tools/paths.py`; GUIScripts deploy to `build/gui`, not the GemRB folder). `extract/`, `ref/` and `.venv/` are read from the main checkout when the worktree has none, so nothing needs copying; run tools as `<main>/.venv/Scripts/python.exe tools/...` from the worktree.
+- A worktree build is a full one (~70 s, ~3 GB): build there before running scenarios.
+- `resume.md` is per checkout: each session keeps its own. `tasks/index.md` is generated: after a merge, regenerate it (`okf_tasks.py`) instead of resolving its conflicts.
+- When the task is done: commit on the worktree branch, merge it into main from the main checkout, then `tools/clean_build.py` in the worktree and `git worktree remove`.
+- Timing flakes (hostile_turn, set_door) may show up more often while two games run: rerun before investigating.
+
 ## Ideas
 The user drops ideas into [the ideas inbox](/ideas/inbox.md). At the start of a session, turn each into an idea concept in `/ideas/` (`idea_state: open`); when accepted, link or create the tasks and set `idea_state: accepted`; when rejected, set `rejected` with the reason. Remove handled bullets from the inbox.

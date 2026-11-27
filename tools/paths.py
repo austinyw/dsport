@@ -1,0 +1,65 @@
+"""Where dsport reads and writes, in one place, so two checkouts (git worktrees) can build and test side by side.
+
+CHECKOUT  this checkout: the main dsport folder, or a worktree under dsport/.claude/worktrees/<name>
+MAIN      the main checkout (= CHECKOUT outside a worktree)
+GEMRB     the GemRB install (read only: gemrb.exe, plugins, demo/, GUIScripts/, the DS game folders)
+          $DS_GEMRB, default: the folder above MAIN
+OUT       everything a build or a test run writes: $DS_OUT, default CHECKOUT/build
+          OUT/ds1 game (GemRB.log lands here), cache, saves, playlogs, harness, gui/GUIScripts, both cfg files
+WORK      intermediate sources (work/ds1/src): CHECKOUT/work
+EXTRACT   extracted SSI data, REF reference clones: $DS_EXTRACT / $DS_REF, default this checkout's folder
+          if it exists, else the main checkout's (both are gitignored, so a new worktree has neither)
+"""
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CHECKOUT = os.path.dirname(HERE)
+
+
+def _main_checkout(path):
+    """A worktree's .git is a file 'gitdir: <main>/.git/worktrees/<name>'; the main checkout's is a folder."""
+    g = os.path.join(path, '.git')
+    if os.path.isfile(g):
+        line = open(g, encoding='utf-8').read().strip()
+        if line.startswith('gitdir:'):
+            gitdir = os.path.normpath(os.path.join(path, line[7:].strip()))
+            parts = gitdir.replace('\\', '/').split('/')
+            if 'worktrees' in parts:
+                return os.path.dirname(os.path.normpath(os.sep.join(parts[:len(parts) - parts[::-1].index('worktrees') - 1])))
+    return path
+
+
+def _first(env, name):
+    if os.environ.get(env):
+        return os.path.abspath(os.environ[env])
+    own = os.path.join(CHECKOUT, name)
+    return own if os.path.isdir(own) else os.path.join(MAIN, name)
+
+
+MAIN = _main_checkout(CHECKOUT)
+IS_WORKTREE = os.path.normcase(MAIN) != os.path.normcase(CHECKOUT)
+GEMRB = os.path.abspath(os.environ.get('DS_GEMRB') or os.path.dirname(MAIN))
+DEMO = os.path.join(GEMRB, 'demo')
+DS1_DATA = os.path.join(GEMRB, 'Dark Sun')            # the original games (read only)
+DS2_DATA = os.path.join(GEMRB, 'Dark Sun 2')
+SRC = os.path.join(CHECKOUT, 'gemrb')                  # our hand-written port content
+OUT = os.path.abspath(os.environ.get('DS_OUT') or os.path.join(CHECKOUT, 'build'))
+GAME = os.path.join(OUT, 'ds1')
+OVR = os.path.join(GAME, 'override')
+LOG = os.path.join(GAME, 'GemRB.log')                  # Logging.cpp writes it to GamePath
+CACHE = os.path.join(OUT, 'cache')
+SAVES = os.path.join(OUT, 'saves')
+PLAYLOGS = os.path.join(OUT, 'playlogs')
+HARNESS = os.path.join(OUT, 'harness')                 # current/ (DSHarness.py finds it as ../../../harness)
+GUI = os.path.join(OUT, 'gui')                         # GUIScriptsPath: GUI/GUIScripts/{*.py, darksun/}
+CFG = os.path.join(OUT, 'darksun-ds1.cfg')
+TEST_CFG = os.path.join(OUT, 'darksun-ds1-test.cfg')
+WORK = os.path.join(CHECKOUT, 'work')
+EXTRACT = _first('DS_EXTRACT', 'extract')
+REF = _first('DS_REF', 'ref')
+RECORDS = os.path.join(EXTRACT, 'ds1', 'records')
+
+
+if __name__ == '__main__':
+    for k in ('CHECKOUT', 'MAIN', 'IS_WORKTREE', 'GEMRB', 'OUT', 'GUI', 'CFG', 'WORK', 'EXTRACT', 'REF'):
+        print(f'{k:11} {globals()[k]}')

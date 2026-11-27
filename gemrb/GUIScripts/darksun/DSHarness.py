@@ -1,6 +1,7 @@
 # Dark Sun port: in-game half of the test harness (driver: dsport/tools/harness.py).
 #
-# Enabled by DSHarness=1 in the cfg. Reads <gemrb>/dsport/build/harness/current/scenario.json
+# Enabled by DSHarness=1 in the cfg. Reads <OUT>/harness/current/scenario.json (this file runs from
+# <OUT>/gui/GUIScripts/darksun, OUT = dsport/build by default, tools/paths.py)
 # (written by the driver, with dialog tables resolved from the .d sources), sets up the start
 # state, runs the steps one at a time and appends JSON events to events.jsonl next to it.
 # Then quits cleanly (which also flushes GemRB.log).
@@ -30,7 +31,7 @@ import GemRB
 
 TICK = 250
 _here = os.path.dirname(os.path.abspath(__file__))
-DIR = os.path.normpath(os.path.join(_here, "..", "..", "dsport", "build", "harness", "current"))
+DIR = os.path.normpath(os.path.join(_here, "..", "..", "..", "harness", "current"))
 
 S = {}  # run state
 
