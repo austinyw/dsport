@@ -5,7 +5,7 @@ import collections, json, os, re, sys, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gpl, gplir, items
 from translate import core as C
-from translate.dlgbuild import DialogBuilder, TooBig, END
+from translate.dlgbuild import DialogBuilder, TooBig, END, WIDEN
 from plain import dsrc
 
 
@@ -195,6 +195,9 @@ def translate_regions(ctx, regions, src_dir):
     return assign, stats, reasons
 
 
+ONLY = set(os.environ.get('DLG_ONLY', '').split())   # dev: build only these dialogs (try_region.py)
+
+
 def drain(ctx, src_dir, stats, reasons):
     """Build every queued dialog: talk handlers (chunk, off) and script-started dialogs
     (chunk, off, stack, gname objects, name, region). Returns TODO lines."""
@@ -209,14 +212,25 @@ def drain(ctx, src_dir, stats, reasons):
             ch, off, stack, gname, name, ctx.region = item
             what = (f'started by a script @{off:#06x} (region {ctx.region:02X})'
                     + (f', inside calls {[(c, hex(a)) for c, a in stack]}' if stack else ''))
+        if ONLY and name not in ONLY:
+            continue
         saved = dict(C.GNAME_OBJECT)
         if gname is not None:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
-        b = DialogBuilder(ctx, name)
         try:
-            ok = b.build(ch, off, stack)
+            # too big: retry with less path sensitivity, then without forking on text-free IFs
+            tries = ((WIDEN, False), (1, False), (0, False), (0, True))
+            for widen, collapse in tries:
+                b = DialogBuilder(ctx, name, widen, collapse)
+                try:
+                    ok = b.build(ch, off, stack); break
+                except TooBig:
+                    if collapse:
+                        raise
         except TooBig:
-            stats['too_big'] += 1; todo_lines.append(f'{name}: TOO BIG (state limit)'); continue
+            stats['too_big'] += 1
+            todo_lines.append(f'{name}: TOO BIG ({len(b.states)} states, {b.runs} runs, {b.copies} copies; '
+                              f'GPL chunk {ch} {what})'); continue
         except RecursionError:
             stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); continue
         finally:
