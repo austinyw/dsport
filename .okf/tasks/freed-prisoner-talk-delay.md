@@ -3,7 +3,7 @@ type: task
 title: 'Freed prisoner (319) can be talked to only after a delay'
 description: 'Bug (user-confirmed twice): after freeing the prisoner, the CLONEd 319 cannot be talked to for a few seconds.'
 status: draft
-task_state: needs-user
+task_state: in-progress
 priority: 2
 size: S
 depends_on: []
@@ -32,7 +32,13 @@ Right after "I'll free you!" (318, G00503A3), the post-dialog code TRANSFORMs 31
 - GemRB: a click-talk is `NIDSpecial1` with `BD_INTERRUPT`, so the "target busy" check doesn't apply. It needs a neutral EA, a selection circle and a dialog. `DialogHandler::EndDialog` adds no cooldown, though it does scroll the view back (`MoveViewportTo`).
 - The user's manual logs from 11-24 (build/playlogs/20261124-1*.log) show no "busy" message and no failed talk. Only about three DS319 script rounds pass between the clone and the next BeginDialog.
 
-## Question for the user (needs-user)
+## Round 2 (2026-11-27): cause found, not yet fixed
+- User: no Pot of Water; clicking 319 did nothing at all.
+- Reproduced: a click about 0.9–1.7 s after the free leaves Player1 idle and no dialog starts. Screenshots show 319 created right on top of the party member (Jora, at the scenario's start point (2100,1060); 318 is at (2142,996)). The hover tooltip at 319's feet says "Jora the Seeker", so the click selects the PC instead of talking. In manual play it presumably clears once the actors separate or the PC moves.
+- GemRB: `CreateCreatureObjectOffset` = `CC_OBJECT|CC_CHECK_IMPASSABLE|CC_CHECK_OVERLAP|CC_PLAY_ANIM` → `Map::AdjustPosition` searches outward, with a random X/Y order, for a PASSABLE tile; actor tiles are not passable (`GetBlockedTile`). 318 is still there (DestroySelf runs last), and post 2603 is created first, so 319 lands further out, apparently on the PC.
+- Fix ideas (not tried): create 319 before 2603, or at a fixed free point; or destroy 318 before creating the replacements (e.g. run the TRANSFORM/CLONE from a script after the dialog). Then make prisoner_free talk to 319 with a `click` right after the free.
+
+## Question for the user (answered in round 2)
 What exactly happened in the few seconds: did a click on 319 do nothing, did the cursor not change to talk, did the party walk without talking, or did a message appear? Was the Pot of Water (DI01095) in the party? With it, G0051982 first shows `[Use Pot of Water]/[Talk]/[Leave]`, and `[Talk]`/`[Leave]` set a 3 s timer (DW319) that hides that menu.
 
 ## Done when
