@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 2
 size: M
-depends_on: [/tasks/plaintext-areas.md]
+depends_on: [/tasks/plaintext-areas.md, /tasks/plaintext-area-art.md, /tasks/area-strings-tra.md]
 touches: [tools/build_game.py, tools/install.py (new)]
 tags: [pipeline, installer]
 generated:
@@ -28,3 +28,5 @@ A clean run of install.py from an empty work dir passes all scenarios.
 
 ## Depends on
 - [Areas, actors and exits as plaintext sources](/tasks/plaintext-areas.md)
+- [Area art as png sources](/tasks/plaintext-area-art.md)
+- [Area and creature strings through strings.tra](/tasks/area-strings-tra.md)

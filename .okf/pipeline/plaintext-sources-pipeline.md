@@ -38,12 +38,13 @@ The user's requirement: an owner of Dark Sun 1 or 2 runs one script that extract
 ## Stages
 
 - **Stage A (extract/translate)**: the GPL translators ([GPL script translation](/translation/gpl-script-translation.md)) write plaintext sources under `work/ds1/src/`: `dlg/*.d` (WeiDU-style dialogs), `baf/*.baf` (scripts), `text/strings.tra` ([TRA string tables](/pipeline/tra-string-tables.md)), and `todo/` files for untranslated paths.
-- **Stage B (compile)**: `tools/plain/dsrc.py` compiles `.d` to DLG; `tools/plain/baf.py` compiles BAF to BCS ([BAF compiler](/pipeline/baf-compiler.md)).
+- **Stage B (compile)**: `tools/plain/dsrc.py` compiles `.d` to DLG; `tools/plain/baf.py` compiles BAF to BCS ([BAF compiler](/pipeline/baf-compiler.md)); `tools/plain/areasrc.py` compiles `areas/<AREA>.yaml` to ARE.
+- **Area sources** (`work/ds1/src/areas/<AREA>.yaml`, since 2026-11-26): every ARE field (name, size, crop, flags, area type, script, songs, then one line per entrance, actor, region, door, container). Dumped after the whole area is assembled (actors, exits, dialog assignment, scripts, cell doors), so the yaml is exactly what the ARE gets; 32/32 AREs compiled from it are byte-identical. The format is a YAML subset readable with the standard library (`key: <JSON>`, or `key:` then `  - <JSON>` lines; whole-line `#` comments): PyYAML is not in the venv and the installer should not need it, and JSON flow values are valid YAML, so other YAML tools still read the files. Still numeric strrefs in it (`locked_str`, region `strref`): [area-strings-tra](/tasks/area-strings-tra.md). The art (TIS/WED/MOS/SR/HT/LM) is still written straight from the GFFs: [plaintext-area-art](/tasks/plaintext-area-art.md).
 - **Driver**: `tools/build_game.py` runs stage A, writes `strings.tra`, appends strings to the TLK, compiles dialogs and per-region scripts, sets area scripts, builds missing creatures, and writes the game directory and test cfg. Dev switches: `DS_TRACE` (default on) adds dialog tracing and `DebugMode=4` ([Dialog path tracing](/testing/dialog-path-tracing.md)). `build/`, `work/`, `extract/`, `ref/` and `.venv/` are git-ignored.
 
 ## Target architecture (not done yet)
 
-Today `build_game.py` still decodes the GFFs and writes area/actor binaries directly; only dialogs and scripts go through sources. The required split:
+Today `build_game.py` still decodes the GFFs and writes area art and actor (CRE) binaries directly; dialogs, scripts and the ARE go through sources. The required split:
 ```
 Stage A  extract (needs the user's game files; deterministic, re-runnable)
   GFF ─► work/<game>/src/
@@ -60,7 +61,7 @@ install.py --game ds1 --source "<GOG dir>" --gemrb "<GemRB dir>"  = verify insta
 ```
 - Compilers (Python, no WeiDU dependency; output stays WeiDU/NearInfinity compatible): .tra → TLK, D subset → DLG, BAF → BCS, area yaml + png → ARE/WED/TIS/SR/HT/LM/MOS, png → BAM.
 - Hand edits live in `patches/` and survive re-extraction. Validation: OpenDS `verify-install` + source hashes. Distribution: dsport code only (a zip, or a GitHub repo with a bundled-Python exe later).
-- Refactor order: 1. ✅ dialogs as `.d` + `strings.tra` (session 2, 125/125 semantically identical); 2. [areas/actors/exits as sources](/tasks/plaintext-areas.md) (actor names still go straight into the TLK); 3. [Stage B + install.py](/tasks/installer-stage-split.md); 4. [round-trip test](/tasks/round-trip-test.md).
+- Refactor order: 1. ✅ dialogs as `.d` + `strings.tra` (session 2, 125/125 semantically identical); 2. ✅ [ARE as yaml sources](/tasks/plaintext-areas.md); 2b. [area art as png](/tasks/plaintext-area-art.md); 2c. [area and creature strings through strings.tra](/tasks/area-strings-tra.md); 3. [Stage B + install.py](/tasks/installer-stage-split.md); 4. [round-trip test](/tasks/round-trip-test.md).
 
 ## History
 
