@@ -116,8 +116,9 @@ WSPECIAL = [(0, 0, 0), (0, 0, 0), (1, 2, 0), (2, 2, 0), (2, 3, 0), (3, 4, 0)]
 WSPATCK = lambda stars, lv: 0 if stars == 0 else (-1 if lv >= 7 else 0) if stars == 1 else (1 if lv >= 7 else -1)
 
 # thief skills (BG2 skills.2da layout; BG2 points: 40 at level 1, 25 per level). DS1 has no detect illusion or
-# set traps. skilldex = 2e PHB dexterity adjustments (9..19; below 9 as 9, above 19 +5 per point); skillrac =
-# 2e PHB racial adjustments for the PHB races; mul, half-giant and thri-kreen 0 (unverified)
+# set traps. skilldex = DS Campaign Setting Table XXI (p35; 9..24, below 9 as 9, 25 as 24); skillrac = Table XX
+# (p35). Half-giants and thri-kreen may not be thieves (Table V, p8; the exe agrees): their rows stay 0.
+# See .okf/reference/2e-dark-sun/thief-skills.md
 THIEF_SKILLS = [('PICK_POCKETS', 29, 'Pick Pockets', 'Lifting purses and small items unseen.'),
                 ('OPEN_LOCKS', 26, 'Open Locks', 'Picking locks.'),
                 ('FIND_TRAPS', 28, 'Find/Remove Traps', 'Finding and disarming traps.'),
@@ -126,17 +127,14 @@ THIEF_SKILLS = [('PICK_POCKETS', 29, 'Pick Pockets', 'Lifting purses and small i
 SKILL_POINTS = (40, 25)
 SKILL_DEX = {9: (-15, -10, -10, -20, -10), 10: (-10, -5, -10, -15, -5), 11: (-5, 0, -5, -10, 0),
              12: (0, 0, 0, -5, 0), 16: (0, 5, 0, 0, 0), 17: (5, 10, 0, 5, 5), 18: (10, 15, 5, 10, 10),
-             19: (15, 20, 10, 15, 15)}
+             19: (15, 20, 10, 15, 15), 20: (20, 25, 12, 20, 17), 21: (25, 27, 15, 25, 20),
+             22: (27, 30, 17, 30, 22), 23: (30, 33, 20, 33, 24), 24: (33, 35, 22, 35, 27)}
 SKILL_RACE = {'DWARF': (0, 10, 15, 0, 0), 'ELF': (5, -5, 0, 5, 10), 'HALF_ELF': (10, 0, 0, 0, 5),
-              'HALFLING': (5, 5, 5, 10, 15)}
+              'HALFLING': (5, 5, 5, 10, 15), 'MUL': (0, -5, 0, 5, 0)}
 
 
 def skill_dex(dex):
-    if dex <= 9:
-        return SKILL_DEX[9]
-    if dex > 19:
-        return tuple(v + 5 * (dex - 19) for v in SKILL_DEX[19])
-    return SKILL_DEX.get(dex, (0,) * 5)
+    return SKILL_DEX.get(max(9, min(dex, 24)), (0,) * 5)
 
 DESC = {
     'Fighter': 'Fighter: a trained soldier, skilled with every weapon and armour. Prime requisite: Strength.',
