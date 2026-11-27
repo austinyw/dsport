@@ -527,7 +527,16 @@ def load_scenario(arg):
 
 
 def archive(cur, name, text):
-    dst = os.path.join(paths.HARNESS, 'runs', time.strftime('%Y%m%d-%H%M%S') + '-' + name)
+    base = os.path.join(paths.HARNESS, 'runs', time.strftime('%Y%m%d-%H%M%S') + '-' + name)
+    os.makedirs(os.path.dirname(base), exist_ok=True)
+    dst, n = base, 1
+    while True:   # parallel runs of one scenario end in the same second: mkdir claims a name atomically
+        try:
+            os.mkdir(dst)
+            break
+        except FileExistsError:
+            n += 1
+            dst = f'{base}-{n}'
     shutil.copytree(cur, dst, ignore=shutil.ignore_patterns('cache', 'saves'), dirs_exist_ok=True)
     open(os.path.join(dst, 'report.txt'), 'w', encoding='utf-8').write(text + '\n')
     return dst
