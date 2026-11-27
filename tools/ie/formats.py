@@ -387,6 +387,30 @@ FX_SET_STAT, IE_DONOTJUMP, DNJ_UNHINDERED = 0x13E, 75, 2         # GemRB Stat:Se
 FX_PROFICIENCY = 0xE9                                             # param1 stars, param2 proficiency stat
 
 
+# ---------------------------------------------------------------- STO V1.0 (BG2 layout, 0x9C header)
+STO_BUY, STO_SELL = 0x01, 0x02                     # store flags: party may buy / may sell (IESDP sto_v1)
+STO_ITEM_IDENTIFIED = 0x01
+
+
+def write_sto(name_ref, items, sell_markup=100, buy_markup=50, flags=STO_BUY | STO_SELL, purchased=(),
+              depreciation=0, capacity=0) -> bytes:
+    """A plain store (type 0). items: [(ITM resref, amount in stock)]; purchased: item type ids the store
+    buys from the party. Layout: STOImporter.cpp (GetStoreV10) / IESDP sto_v1."""
+    hdr = bytearray(0x9C)
+    off_buy = len(hdr)
+    off_items = off_buy + 4 * len(purchased)
+    struct.pack_into('<4s4sIIIIIIHH', hdr, 0, b'STOR', b'V1.0', 0, name_ref & 0xFFFFFFFF, flags,
+                     sell_markup, buy_markup, depreciation, 0, capacity)
+    struct.pack_into('<IIII', hdr, 0x2C, off_buy, len(purchased), off_items, len(items))
+    end = off_items + 0x1C * len(items)
+    struct.pack_into('<II', hdr, 0x4C, end, 0)         # drinks: none
+    struct.pack_into('<II', hdr, 0x70, end, 0)         # cures: none
+    out = hdr + b''.join(struct.pack('<I', t) for t in purchased)
+    for res, amount in items:
+        out += resref(res) + struct.pack('<HHHHIII', 0, 0, 0, 0, STO_ITEM_IDENTIFIED, amount, 0)
+    return bytes(out)
+
+
 # ---------------------------------------------------------------- DLG V1.0 (BG2 layout, 0x34 header)
 TR_TEXT, TR_TRIGGER, TR_ACTION, TR_FINAL = 0x01, 0x02, 0x04, 0x08
 

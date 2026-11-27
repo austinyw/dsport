@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
 from translate import actions as A
+from translate import stores
 
 END = 'END'
 _SETGLOBAL = re.compile(r'SetGlobal\("([^"]+)"')
@@ -238,6 +239,13 @@ class DialogBuilder:
                 (chunk, addr), stack = stack[-1], stack[:-1]; continue
             if n == 'EXIT_GPL':
                 return [Alt(('const', True), actions, END)]
+            if n == 'SHOP':
+                # the store opens when the dialog ends (BG2 store dialogs end on StartStore); the DS lines
+                # after SHOP (a remark on what was bought) would run before any trade, so they are dropped
+                acts, why = stores.shop_action(ins, self.ctx, self.name)
+                if why:
+                    self.note(chunk, ins, why); addr = nxt; continue
+                return [Alt(('const', True), actions + acts, END)]
             if n == 'COMPARE':
                 env[('cmp', len(stack))] = (ins.args[0], False)
                 addr = nxt; continue
