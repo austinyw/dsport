@@ -1,0 +1,111 @@
+"""Install Dark Sun for GemRB from the user's own copy of the game: verify -> Stage A (extract) -> Stage B (compile).
+
+usage: install.py --game ds1 --source "<DS1 dir>" --gemrb "<GemRB dir>"
+                  [--ds2 "<DS2 dir>"] [--work <dir>] [--out <dir>] [--stage all|a|b] [--no-verify]
+
+--source   the DS1 install (GOG: the folder with DSUN.EXE, GPLDATA.GFF, RGN*.GFF)
+--gemrb    a stock GemRB install (gemrb.exe, plugins/, GUIScripts/, demo/); nothing is written into it
+--ds2      optional DS2 install: its portraits are offered too
+--work     intermediate files (default dsport/work): <work>/extract/ds1/records (item/monster records),
+           <work>/ds1/src (the plaintext sources, Stage A), <work>/ds1/merged (src + patches, Stage B)
+--out      the playable game and its cfg (default dsport/build); launch: gemrb.exe -c <out>/darksun-ds1.cfg
+--stage    a: extract only (needs --source); b: compile only (needs only <work>/ds1/src); default both
+Hand edits go in dsport/patches/ds1/ at the path of the src file they replace (e.g. dlg/G0010001.d); they
+survive re-extraction and win over src by name.
+Verification checks the files the converter reads and compares their SHA-256 with the GOG release this port is
+developed on; a different release only warns (it may still work).
+"""
+import argparse, hashlib, os, subprocess, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KNOWN = {'ds1': {                                          # GOG Dark Sun: Shattered Lands
+    'DSUN.EXE': '7bbd84f105b1ebe538a4abdfccdb2bacbf5b4fa763b45fa3a84499780f1d8c96',
+    'GPLDATA.GFF': '405fdadcf703b9ac15d05735e0a74cb41419e9178c6aced9f02538314dd6eb04',
+    'RESOURCE.GFF': '85d0afe53d40f6f1fa0285041531aeee153f170088826a87d1d3b976b5716179',
+    'SEGOBJEX.GFF': '8e9fd18debaa6389621dc72586c63465b88f40234637fd461a3ac84f911397ce',
+}}
+GEMRB_NEEDS = ('gemrb.exe', 'plugins', 'GUIScripts', os.path.join('GUIScripts', 'demo'), 'demo',
+               os.path.join('demo', 'dialog.tlk'), os.path.join('demo', 'override'))
+
+
+def find(d, name):
+    """Case-insensitive file lookup in d (DOS installs vary in case)."""
+    for f in os.listdir(d):
+        if f.upper() == name.upper():
+            return os.path.join(d, f)
+    return None
+
+
+def sha256(p):
+    h = hashlib.sha256()
+    with open(p, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def verify_source(game, src):
+    if not os.path.isdir(src):
+        sys.exit(f'--source {src}: no such folder')
+    bad = []
+    for name, want in KNOWN[game].items():
+        p = find(src, name)
+        if not p:
+            sys.exit(f'--source {src}: {name} missing (is this the {game.upper()} install folder?)')
+        if sha256(p) != want:
+            bad.append(name)
+    rgns = [f for f in os.listdir(src) if f.upper().startswith('RGN') and f.upper().endswith('.GFF')]
+    if not rgns:
+        sys.exit(f'--source {src}: no RGN*.GFF region files')
+    print(f'source: {src}: {len(KNOWN[game])} files, {len(rgns)} regions'
+          + (f'; WARNING: not the known release: {", ".join(bad)}' if bad else '; known release'))
+
+
+def verify_gemrb(d):
+    missing = [n for n in GEMRB_NEEDS if not os.path.exists(os.path.join(d, n))]
+    if missing:
+        sys.exit(f'--gemrb {d}: missing {", ".join(missing)}')
+    print(f'gemrb: {d}')
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('--game', default='ds1', choices=sorted(KNOWN))
+    ap.add_argument('--source')
+    ap.add_argument('--gemrb', required=True)
+    ap.add_argument('--ds2')
+    ap.add_argument('--work')
+    ap.add_argument('--out')
+    ap.add_argument('--stage', default='all', choices=('all', 'a', 'b'))
+    ap.add_argument('--no-verify', action='store_true')
+    a = ap.parse_args(argv)
+    if a.stage != 'b' and not a.source:
+        ap.error('--source is needed for Stage A')
+    # paths.py reads these at import, so set them before importing the build
+    env = {'DS_GEMRB': a.gemrb, 'DS_DS1': a.source, 'DS_DS2': a.ds2 or os.path.join(a.gemrb, '-no-ds2-'),
+           'DS_WORK': a.work, 'DS_OUT': a.out}
+    for k, v in env.items():
+        if v:
+            os.environ[k] = os.path.abspath(v)
+    work = os.environ.get('DS_WORK') or os.path.join(os.path.dirname(HERE), 'work')
+    os.environ['DS_EXTRACT'] = os.path.join(work, 'extract')
+    sys.path.insert(0, HERE)
+    import paths
+    if not a.no_verify:
+        verify_gemrb(paths.GEMRB)
+        if a.stage != 'b':
+            verify_source(a.game, paths.DS1_DATA)
+    if a.stage != 'b':
+        records = os.path.join(os.environ['DS_EXTRACT'], 'ds1', 'records')
+        print('records ->', records)
+        subprocess.run([sys.executable, os.path.join(HERE, 'dump_records.py'), paths.DS1_DATA, records], check=True)
+    import build_game
+    if a.stage != 'b':
+        build_game.extract()
+    if a.stage != 'a':
+        build_game.compile_game()
+        print(f'done: {paths.GEMRB}{os.sep}gemrb.exe -c {paths.CFG}')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])
