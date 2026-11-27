@@ -17,6 +17,7 @@
 #   {"talk": "DS318", "dlg": "G..."} the actor starts its dialog with Player1
 #   {"say": "text" | 3}              choose a reply by text substring or transition index
 #   {"continue": true}               press continue/end on a page without replies
+#   {"no_reply": "text"}             expect: no offered reply contains the text (auto-continues first)
 #   {"expect": "<trigger>", "label": "..."}   evaluate a trigger, record pass/fail
 #   {"shot": "name"}                 ask the driver for a screenshot
 #   {"wait": ms}                     do nothing for a while
@@ -317,12 +318,12 @@ def _Tick():
 	st = steps[S["step"]]
 	k = next(iter(st))
 
-	if k in ("say", "continue"):
+	if k in ("say", "continue", "no_reply"):
 		if not InDialog() or S["state"] is None:
 			Emit("fail", step=S["step"], msg="not in a known dialog state", want=st[k])
 			return
-		# auto-continue through reply-less pages before a "say"
-		if k == "say" and not S["opts"] and S["cont"] is not None and S["sc"].get("auto_continue", True):
+		# auto-continue through reply-less pages before a "say" / "no_reply"
+		if k != "continue" and not S["opts"] and S["cont"] is not None and S["sc"].get("auto_continue", True):
 			Emit("auto_continue", dlg=S["dlg"], state=S["state"])
 			S["step"] -= 1  # retry this step after the page turns
 			Choose(S["cont"])
@@ -333,8 +334,13 @@ def _Tick():
 				return
 			Choose(S["cont"])
 			return
-		want = st["say"]
 		d = Dlg(S["dlg"])["states"][S["state"]]
+		if k == "no_reply":  # an expect: no offered reply contains this text (the page stays open)
+			offered = [d["trans"][i]["reply"] or "" for i in S["opts"]]
+			bad = [r for r in offered if st["no_reply"].lower() in r.lower()]
+			Emit("expect", label=st.get("label", "no reply '%s'" % st["no_reply"]), ok=not bad)
+			return
+		want = st["say"]
 		if isinstance(want, int):
 			pick = want if want in S["opts"] else None
 		else:
