@@ -94,6 +94,8 @@ def clobber_registers(e, env):
         for k in REG_CLOBBERED_BY_CALLS:
             set_register(env, k, None)
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
+REG_REGION = 4                    # gname[4], the current region: static while translating code that can only
+                                  # run in one region (move-trigger handlers and the dialogs only they start)
 GLOBAL_CONST = {}                 # var_key -> value for globals only ever assigned one constant (scan_constants)
 
 
