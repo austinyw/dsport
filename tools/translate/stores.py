@@ -1,0 +1,173 @@
+"""DS merchants -> IE stores (task shops-to-sto).
+
+A DS merchant is an object that SHOP(obj) opens: the trade screen lists that object's own items, which the
+GPL gives it beforehand (GIVE(n, item, merchant, 9999), often a random stocking loop; GPL 71, 185).
+The port writes one STO per merchant whose stock is every item the scripts can give it, and translates
+SHOP(merchant) to StartStore(<that STO>, LastTalkedToBy(Myself)).
+
+Merchants and stock are found statically, before translation (scan):
+  - SHOP(name(-id)) anywhere: object id is a merchant; GIVE(n, item, name(-id), NEW) anywhere is its stock.
+  - SHOP(gname[6|7]) (the object running the code) reached from an object's talk entry: that object is a
+    merchant; GIVE(n, item, gname[6|7], NEW) reached from the same entry is its stock.
+A random loop's GIVE sites each count once, so the stock is the union of what the loop can draw (GPL 185:
+12 draws over 15 cases, 10 distinct items). The GIVEs still run (the merchant's CRE gets the items); the STO
+is what the party trades with.
+"""
+import collections
+import os
+
+import gplir
+from translate import core as C
+
+NEW = 9999
+SELF = (6, 7)                       # gname slots that hold the object running the code
+
+
+def sto_name(oid):
+    return f'ST{oid:06d}'
+
+
+def _self(e):
+    e = C.unwrap(e)
+    return e[0] == 'var' and e[1] == 'gname' and e[2] in SELF
+
+
+def walk(ctx, chunk, start, limit=20000):
+    """Every instruction reachable from (chunk, start), all branches taken, calls followed (static chunk)."""
+    seen, work = set(), [(chunk, start, ())]
+    while work:
+        c, a, stack = work.pop()
+        if (c, a, stack[-1:]) in seen or len(seen) > limit:
+            continue
+        seen.add((c, a, stack[-1:]))
+        ch = ctx.chunk(c); k = ch.index(a)
+        if k is None:
+            continue
+        ins = ch.ins[k]; n = ins.name; nxt = a + ins.size
+        yield c, ins
+        if n == 'EXIT_GPL':
+            continue
+        if n in ('LOCAL_RET', 'END_FUNCTION'):
+            if stack:
+                work.append((*stack[-1], stack[:-1]))
+            continue
+        if n in ('IF', 'WHILE'):
+            t = gplir.addr_of(ins.args[0])
+            tk = ch.index(t)
+            if tk is not None and ch.ins[tk].name == 'ELSE':
+                t += ch.ins[tk].size
+            work += [(c, nxt, stack), (c, t, stack)]
+        elif n == 'IFCOMPARE':
+            work += [(c, nxt, stack), (c, gplir.addr_of(ins.args[1]), stack)]
+        elif n in ('ELSE', 'WEND', 'JUMP'):
+            work.append((c, gplir.addr_of(ins.args[0]), stack))
+        elif n == 'ORELSE':
+            work += [(c, nxt, stack), (c, gplir.addr_of(ins.args[0]), stack)]
+        elif n in ('CALL_LOCAL', 'CALL_GLOBAL'):
+            tc = c if n == 'CALL_LOCAL' else C.static(ins.args[1], {}, c)
+            if isinstance(tc, int) and len(stack) < 12:
+                work.append((tc, gplir.addr_of(ins.args[0]), stack + ((c, nxt),)))
+            else:
+                work.append((c, nxt, stack))
+        else:
+            work.append((c, nxt, stack))
+
+
+def _gives(ins, c):
+    """GIVE(n, item, to, NEW) inside ins (also inside ACCUM expressions) -> [(to expr, item oid, n)]."""
+    out = []
+
+    def visit(x):
+        if isinstance(x, tuple):
+            if x and x[0] == 'call':
+                visit_ins(x[1])
+            else:
+                for y in x:
+                    visit(y)
+
+    def visit_ins(i):
+        if i.name == 'GIVE' and len(i.args) >= 4 and C.static(i.args[3], {}, c) == NEW:
+            n, item = C.static(i.args[0], {}, c), C.static(i.args[1], {}, c)
+            oid = C.name_value(item)
+            if isinstance(n, int) and oid is not None:
+                out.append((C.unwrap(i.args[2]), oid, max(1, n)))
+        for a in i.args:
+            visit(a)
+    visit_ins(ins)
+    return out
+
+
+def _shops(ins):
+    """SHOP(x) in ins -> [x]."""
+    return [C.unwrap(ins.args[0])] if ins.name == 'SHOP' and ins.args else []
+
+
+def scan(ctx, talk_entries):
+    """talk_entries: [(oid, chunk, offset)] of every talk trigger. Sets ctx.stores = {oid: Counter(ITM)}."""
+    named_stock = collections.defaultdict(collections.Counter)
+    merchants = set()
+    for c in sorted(ctx.g.types.get('GPL ', {})):
+        for ins in ctx.chunk(c).ins:
+            for e in _shops(ins):
+                if e[0] == 'name':
+                    merchants.add(e[1])
+            for to, item, n in _gives(ins, c):
+                if to[0] == 'name' and C.item_res(item):
+                    named_stock[to[1]][C.item_res(item)] += n
+    own_stock = collections.defaultdict(collections.Counter)
+    for oid, ch, off in sorted(set(talk_entries)):
+        sites, stock = set(), collections.Counter()
+        for c, ins in walk(ctx, ch, off):
+            if (c, ins.addr) in sites:
+                continue
+            sites.add((c, ins.addr))
+            if any(_self(e) for e in _shops(ins)):
+                merchants.add(oid)
+            for to, item, n in _gives(ins, c):
+                if _self(to) and C.item_res(item):
+                    stock[C.item_res(item)] += n
+        own_stock[oid] |= stock
+    ctx.stores = {m: named_stock[m] + own_stock[m] for m in sorted(merchants)}
+    return ctx.stores
+
+
+def merchant(e, ctx, dialog=None, env=None):
+    """SHOP's object -> merchant id: name(-id), or the object running the code (the script's owner, else the
+    only speaker of the talk dialog being built)."""
+    e = C.unwrap(e)
+    if e[0] == 'name':
+        return e[1]
+    if _self(e):
+        if ctx.owner is not None:
+            return ctx.owner
+        speakers = sorted(ctx.speakers.get(dialog, ())) if dialog else []
+        stocked = [s for s in speakers if s in getattr(ctx, 'stores', {})]
+        return (stocked or speakers or [None])[0]
+    return None
+
+
+def shop_action(ins, ctx, dialog=None, env=None):
+    """SHOP(x) -> ([actions], why)."""
+    oid = merchant(ins.args[0], ctx, dialog, env)
+    if oid is None:
+        return [], 'SHOP of a computed object'
+    if oid not in getattr(ctx, 'stores', {}):
+        return [], f'SHOP of object {oid}, which has no store'
+    ctx.opened_stores = getattr(ctx, 'opened_stores', set()) | {oid}
+    return [f'StartStore("{sto_name(oid)}",LastTalkedToBy(Myself))'], None
+
+
+def write_sources(ctx, cre_names, src_dir):
+    """Stage A: <src>/stores/<STO>.yaml per merchant (plain.storesrc). cre_names: {oid: display name}."""
+    from plain import storesrc
+    d = os.path.join(src_dir, 'stores')
+    if os.path.isdir(d):
+        for f in os.listdir(d):
+            os.remove(os.path.join(d, f))
+    n = 0
+    for oid, stock in sorted(getattr(ctx, 'stores', {}).items()):
+        name = cre_names.get(oid) or f'Merchant {oid}'
+        storesrc.dump(os.path.join(d, sto_name(oid) + '.yaml'), sto_name(oid), oid,
+                      ctx.string_ref(name), sorted(stock.items()))
+        n += 1
+    return n
