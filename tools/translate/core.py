@@ -33,6 +33,10 @@ def cre_name(oid):
     return f'D1C{oid:05d}'         # CRE of object `oid` (built by actors.ActorBuilder.build)
 
 
+def effect_name(oid):
+    return f'D1E{oid:05d}'         # one-shot effect BAM of object `oid` (sprites.effect_bam, REQUEST 17)
+
+
 def dlg_name(chunk, offset):
     return f'G{chunk:03d}{offset:04X}'
 
