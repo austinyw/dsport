@@ -244,7 +244,43 @@ def static(e, env, chunk):
             except TypeError:
                 acc = int(acc == rhs) if op == '==' else int(acc != rhs) if op == '!=' else UNKNOWN
         return acc
+    if t == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
+        a = unwrap(e[1].args[0])                  # NAMETONUM(name): the object itself (its id as a number)
+        return ('name', a[1]) if a[0] == 'name' else UNKNOWN
     return UNKNOWN
+
+
+def name_value(v):
+    """Static value ('name', id) of an object id held in a variable -> the int to store (the id), else None."""
+    return v[1] if isinstance(v, tuple) and len(v) == 2 and v[0] == 'name' and isinstance(v[1], int) else None
+
+
+RAND_FORK = 5        # SET v = RAND(m) with at most this many outcomes splits the path; more: SetGlobalRandom
+
+
+def set_alternatives(val, env, chunk, last_true=False):
+    """SET v = val that is no static value but splits into cases -> [(formula, value)], or None.
+    SEARCH (boolean): its trigger -> 1, else 0. RAND(m), m + 1 <= RAND_FORK outcomes: RandomNum(m+1, k+1) -> k.
+    GemRB rolls RandomNumValue once per script pass (GameScript::Update), and every RandomNum of that pass
+    reads it, so the cases are exact and exclusive; last_true leaves the last case unconditioned (dialogs:
+    the fall-through, as in a random switch). Raises Untranslatable for a SEARCH it can't express."""
+    e = unwrap(val)
+    if e[0] == 'call' and e[1].name == 'SEARCH':
+        f = search_formula(e[1], env, chunk)
+        return [(f, 1), (('not', f), 0)]
+    n = _rand(e)
+    if n and 1 < n <= RAND_FORK:
+        alts = [(('lit', f'RandomNum({n},{k + 1})'), k) for k in range(n)]
+        if last_true:
+            alts[-1] = (('const', True), n - 1)
+        return alts
+    return None
+
+
+def rand_range(val):
+    """RAND(m) with a constant m -> m (values 0..m), else None."""
+    n = _rand(unwrap(val))
+    return n - 1 if n else None
 
 
 # ------------------------------------------------------------------ conditions -> trigger formulas
@@ -688,6 +724,10 @@ def obj_ref(e, env, chunk):
             return env[f'_reg{e[2]}']
         if e[2] in GNAME_OBJECT:
             return GNAME_OBJECT[e[2]]
+    if e[0] == 'var' or (e[0] == 'call' and e[1].name == 'NAMETONUM'):
+        oid = name_value(static(e, env or {}, chunk))     # a variable set from NAMETONUM(name): that object
+        if oid is not None:
+            return f'"{obj_script_name(oid)}"'
     # obj_special(0x20 + k).72 (the id of the object in gname[k]) used as an object: that object
     if e[0] == 'field' and e[1][0] == 'special' and tuple(e[2]) == F_ID:
         return obj_ref(('var', 'gname', e[1][1] - 0x20), env, chunk)
