@@ -1,0 +1,55 @@
+"""Plaintext sources for stores: <src>/stores/<STO>.yaml -> <STO>.STO (task shops-to-sto).
+
+Same YAML subset as plain/areasrc.py (key: <JSON value>; a list key, then "  - <JSON item>" lines):
+    # comment
+    name: "ST000233"            the STO resref
+    merchant: 233               DS object id of the merchant (StartStore in its dialog)
+    title: "@123"               store name, an @id of text/strings.tra
+    sell_markup: 100            % of the item price the party pays
+    buy_markup: 50              % the merchant pays for the party's items
+    buys: [0, 1, ...]           item types (itemtype.2da rows) the merchant buys; [] buys nothing
+    stock:
+      - ["DI01012", 2]          ITM resref, amount in stock
+Prices are the ITM prices (the DS item values, tools/items.py). The markups are a port choice (DS1's own
+trade rules are not decoded yet), so they stay editable here.
+"""
+import os
+
+from ie import formats as F
+from plain.areasrc import _json, parse
+
+ITEM_TYPES = 40                  # rows of gemrb/override/itemtype.2da
+DEFAULTS = {'sell_markup': 100, 'buy_markup': 50, 'buys': list(range(ITEM_TYPES))}
+
+
+def dump(path, name, oid, title, stock):
+    out = [f'# {name}: store source (tools/plain/storesrc.py), DS merchant object {oid}',
+           f'name: {_json(name)}', f'merchant: {oid}', f'title: {_json(title)}']
+    out += [f'{k}: {_json(v)}' for k, v in DEFAULTS.items()]
+    out += ['stock:'] + [f'  - {_json([res, n])}' for res, n in stock] if stock else ['stock: []']
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(out) + '\n')
+
+
+def load(path, strref):
+    v = parse(open(path, encoding='utf-8').read(), path)
+    t = v.get('title')
+    if not (isinstance(t, str) and t.startswith('@') and t[1:].isdigit()):
+        raise ValueError(f'{path}: title must be "@id", not {t!r}')
+    vals = dict(DEFAULTS, **{k: v[k] for k in DEFAULTS if k in v})
+    data = F.write_sto(strref(int(t[1:])), [(r, int(n)) for r, n in v.get('stock', [])],
+                       sell_markup=vals['sell_markup'], buy_markup=vals['buy_markup'], purchased=vals['buys'])
+    return v['name'], data
+
+
+def compile_dir(src_dir, out_dir, strref):
+    """Stage B: <src_dir>/*.yaml -> <out_dir>/<NAME>.STO. Returns the store names."""
+    names = []
+    if not os.path.isdir(src_dir):
+        return names
+    for fn in sorted(os.listdir(src_dir)):
+        if fn.lower().endswith('.yaml'):
+            name, data = load(os.path.join(src_dir, fn), strref)
+            open(os.path.join(out_dir, name + '.STO'), 'wb').write(data)
+            names.append(name)
+    return names

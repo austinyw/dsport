@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gpl, gplir, items
 import paths
 from translate import core as C
+from translate import stores
 from translate.dlgbuild import DialogBuilder, TooBig, END, WIDEN
 from plain import dsrc
 
@@ -220,6 +221,7 @@ def translate_regions(ctx, regions, src_dir):
     report_dir = os.path.join(src_dir, 'todo')
     os.makedirs(report_dir, exist_ok=True)
     assign, stats = {}, collections.Counter()
+    stores.scan(ctx, [t for rid in regions for t in talk_triggers(ctx.g, rid)])   # merchants -> STO stock
     reasons = collections.Counter()
     for rid in regions:
         ctx.region = rid

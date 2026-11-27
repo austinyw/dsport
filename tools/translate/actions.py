@@ -240,6 +240,9 @@ def map_action(ins, env, chunk, ctx):
     C.clobber_registers(ins.args, env)
     if n in COSMETIC:
         return [], None
+    if n == 'SHOP':
+        from translate import stores
+        return stores.shop_action(ins, ctx)
     if n in ITEM_OPS:
         return ITEM_OPS[n](ins, env, chunk)
     if n in ENTITY:
