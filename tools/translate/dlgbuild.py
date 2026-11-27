@@ -202,19 +202,19 @@ class DialogBuilder:
                 tgt = self.false_target(chunk, gplir.addr_of(ins.args[0]))
                 f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, quiet=True)
                 if n == 'WHILE' and f != ('const', False):
-                    written, forks = self.silent_body(chunk, nxt, addr, tgt)
+                    written, forks, reads = self.silent_body(chunk, nxt, addr, tgt)
                     if written is not None and (forks or f[0] != 'const'):
                         # a dynamic loop with no text (random loot, merchant stock, walking NPCs): unrolling
-                        # it forks every pass; like bafbuild, it is not run
-                        self.note(chunk, ins, 'text-free loop not run (needs BCS)')
-                        for v in written:
-                            env[v] = C.OPAQUE
+                        # it forks every pass; a script runs it (bafbuild, from the dialog's host scripts)
+                        self.call_script(chunk, k, tgt, env, actions, written, reads)
                         addr = tgt; continue
-                if self.collapse and n == 'IF' and f[0] != 'const' and                         self.silent_body(chunk, nxt, tgt, tgt)[0] is not None:
-                    # last resort (driver): independent text-free IFs after a text (guards turn hostile if
-                    # present) fork 2^n transitions; run the THEN body unconditionally
-                    self.note(chunk, ins, 'text-free IF assumed true (dialog too big)')
-                    addr = nxt; continue
+                if self.collapse and n == 'IF' and f[0] != 'const':
+                    written, _, reads = self.silent_body(chunk, nxt, tgt, tgt)
+                    if written is not None:
+                        # last resort (driver): independent text-free IFs after a text (guards turn hostile if
+                        # present) fork 2^n transitions; a script runs the IF instead
+                        self.call_script(chunk, k, tgt, env, actions, written, reads)
+                        addr = tgt; continue
                 guard = n == 'IF' and self.exit_guard(chunk, nxt)
                 alts = self.branch(chunk, nxt, tgt, stack, env, actions, env.get('accum', ('num', 0)), ins,
                                    guard=guard)
@@ -279,33 +279,62 @@ class DialogBuilder:
     WRITES = {'SET', 'STRING_COPY', 'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
               'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
 
+    def call_script(self, chunk, k, stop, env, actions, written, reads):
+        """Text-free code at instruction k of `chunk` (a WHILE or IF; from the ACCUM before it, where a loop's
+        back edge goes) up to `stop`: the dialog sets the call variable and a script runs it (driver.dialog_call).
+        What it writes is unknown to the rest of the dialog. The script starts from the static values it reads
+        that it doesn't write."""
+        ch = self.chunk(chunk)
+        entry = ch.ins[k].addr
+        if k > 0 and ch.ins[k - 1].name == 'ACCUM':
+            entry = ch.ins[k - 1].addr
+            reads = reads | set()
+            self._reads(ch.ins[k - 1].args, chunk, reads)
+        seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))}
+        var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
+        actions.append(f'SetGlobal("{var}","{scope}",1)')
+        for v in written:
+            env[v] = C.OPAQUE
+
+    @staticmethod
+    def _reads(x, c, out):
+        if isinstance(x, tuple):
+            if len(x) == 3 and x[0] == 'var' and isinstance(x[1], str) and isinstance(x[2], int):
+                out.add(C.var_key(x, c))
+            for y in x:
+                DialogBuilder._reads(y, c, out)
+        elif isinstance(x, list):
+            for y in x:
+                DialogBuilder._reads(y, c, out)
+
     def silent_body(self, chunk, start, head, exit_addr):
         """Walk a WHILE body from `start` (back edges to `head`, exits to `exit_addr`), following calls.
-        Returns (static-environment keys it may write, branches or draws RAND?); keys None if it can show text, a
-        menu, ask yes/no, return or leave the loop any other way."""
-        written, seen, work, forks = set(), set(), [(chunk, start, 0)], False
+        Returns (static-environment keys it may write, branches or draws RAND?, keys it reads); written None if
+        it can show text, a menu, ask yes/no, return or leave the loop any other way."""
+        written, seen, work, forks, reads = set(), set(), [(chunk, start, 0)], False, set()
         while work:
             c, a, depth = work.pop()
             if (c, a, depth > 0) in seen:
                 continue
             seen.add((c, a, depth > 0))
             if len(seen) > 5000:
-                return None, forks
+                return None, forks, reads
             if depth == 0 and c == chunk and a in (head, exit_addr):
                 continue
             ch = self.chunk(c); k = ch.index(a)
             if k is None:
-                return None, forks
+                return None, forks, reads
             ins = ch.ins[k]; n = ins.name; nxt = a + ins.size; txt = C.instr_text(ins)
             forks = forks or 'RAND(' in txt or n in ('IF', 'WHILE', 'IFCOMPARE')
             if n == 'PRINT_STRING' and self.control(ins, {}, c):
                 work.append((c, nxt, depth)); continue
             if n in ('PRINT_STRING', 'PRINT_NEWLINE', 'MENU', 'EXIT_GPL') or 'ASK_YES_NO' in txt:
-                return None, forks
+                return None, forks, reads
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 if depth == 0:
-                    return None, forks
+                    return None, forks, reads
                 continue                                   # callee returns: its caller's walk continues
+            self._reads(ins.args, c, reads)
             if n in self.WRITES and ins.args and isinstance(ins.args[0], tuple) and ins.args[0][0] == 'var':
                 written.add(C.var_key(ins.args[0], c))
             if n in ('IF', 'WHILE', 'IFCOMPARE'):
@@ -323,7 +352,7 @@ class DialogBuilder:
                 work += [(tc, gplir.addr_of(ins.args[0]), depth + 1), (c, nxt, depth)]
                 continue
             work.append((c, nxt, depth))
-        return written, forks
+        return written, forks, reads
 
     def cond_of(self, e, env, chunk, ins, guard=False, quiet=False):
         """An untranslatable condition is assumed true, except an early-out guard (`IF c EXIT_GPL`, e.g.

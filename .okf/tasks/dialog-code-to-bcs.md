@@ -3,11 +3,11 @@ type: task
 title: 'Text-free dialog code run by a script'
 description: 'Loops and branches with no text that dialogs skip or collapse (94 loops in 76 dialogs, 3 last-resort collapses) run as BCS started by the dialog.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: L
 depends_on: []
-touches: [tools/translate/dlgbuild.py, tools/translate/bafbuild.py, tools/translate/driver.py]
+touches: [tools/translate/dlgbuild.py, tools/translate/bafbuild.py, tools/translate/driver.py, tests/scenarios/dialog_call_loop.json]
 tags: [dialog, translator, scripts]
 generated:
   by: claude-code/claude-opus-5-5
@@ -20,6 +20,8 @@ generated:
 The effects that [oversized-dialogs](/tasks/oversized-dialogs.md) dropped happen in game. That task made dialogs fit by skipping or collapsing code that has no text:
 - **Skipped loops** (`text-free loop not run (needs BCS)`): 94 loops in 76 dialogs (count from 2026-11-26). Examples: random loot (G0040001, the Announcer), merchant stocking (G1850AA6, G18505B1, G1160025), NPCs walking (G1660001), and many S1xx script dialogs (chunks 173, 109, 116, 194, 203).
 - **Last-resort collapses** (`text-free IF assumed true`, `random switch fixed to its first case`): 3 lines in the chunk 21/28 guard-hostility dialogs (S02101C2/S028045C entry points). A guard is made hostile even when absent (harmless), and the guards always walk to the first column instead of a random one.
+
+**Result (2026-11-26):** the dialog sets a call variable, and the host scripts run the code as bafbuild resumable units up to the loop exit or join point ("Dialog calls" in [Translator internals](/translation/translator-internals.md)). Talk dialogs use LOCALS in the speaker's script. Script dialogs use GLOBAL, claimed by one host copy. Skipped-loop TODOs 97 → 0, the collapsed IF is now a call, and 60 call blocks are in 42 scripts. Scenario `dialog_call_loop`: Arantarl's dialog gives 6 butterfly wings through DS2210's script, which is placed 9 times. Still open: the random switch collapse (GPL 21@0x047c, 2 lines) stays, because it picks a value the later dialog uses. The called code keeps its own TODOs: the Announcer's arena spawns (GPL 2) need CLONE of computed objects and register fields. Merchant stock loops (GPL 185) now run as scripts (15 TODOs each); [shops-to-sto](/tasks/shops-to-sto.md) may replace them with STO contents.
 
 ## Context
 - [Translator internals](/translation/translator-internals.md), "Size control" (`silent_body`, the collapse retry).
