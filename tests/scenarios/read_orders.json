@@ -1,0 +1,25 @@
+{
+  "name": "read_orders",
+  "about": "READORDERS(obj) == 11 (is obj following?) reads the order variable OR<oid> (core.order_var). Mow's talk handler GPL 50@0x0010 (D1RG27): SET_OTHER(name(-25)); READORDERS(gname[12]) != 11 -> the 'Oh joy! Saviors...' offer, else 'There is nothing I can tell you here. Keep moving!' and the follower menu ('Stop following me!'). With OR25 = 11 the follower branch opens; with OR25 = 0 (no FOLLOW given yet) the offer does. Before, the test was a TODO assumed true and the follower branch was unreachable.",
+  "start": {
+    "area": "D1RG27",
+    "pos": [1740, 4330],
+    "globals": {"OR25": 11, "TL25": 0}
+  },
+  "watch": ["OR25"],
+  "timeout": 90,
+  "steps": [
+    {"talk": "DS25"},
+    {"say": "Stop following", "label": "follower menu offered while OR25 = 11"},
+    {"say": "keep moving"},
+    {"continue": true},
+    {"wait": 1000},
+    {"do": "SetGlobal(\"OR25\",\"GLOBAL\",0)", "who": 1, "time": 500},
+    {"talk": "DS25"},
+    {"no_reply": "Stop following", "label": "the 'Oh joy' offer, no follower menu, while Mow has no orders"},
+    {"say": "must be going"},
+    {"continue": true},
+    {"wait": 1000},
+    {"expect": "Global(\"GN042\",\"GLOBAL\",1)", "label": "the offer's actions ran (GN042 = 1)"}
+  ]
+}
