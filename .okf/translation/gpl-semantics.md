@@ -18,6 +18,7 @@ sources:
 Keep these; each was learned from a bug. Format notes: [Dark Sun data formats](/reference/dark-sun-data-formats.md). Where they are applied: [Translator internals](/translation/translator-internals.md).
 
 ## Control flow
+- **Locals (lflag/lnum/lbignum/lstr) start at 0 on every call**: they are per-script stack state, not save state (ref/opends `gpl-disasm/scripts/global-state-sweep.py`). DS1 confirms it: freed Semyon (319) shares chunk 5 with the tied prisoner (318) and must not see the prisoner's lflag 7/27 (user play-test, 2026-11-24). Handlers rely on it (lflag 26 is set only by 319's entry, to hide "I'll free you!").
 - `IF T` jumps to T when accum is 0. **T is often the ELSE opcode itself; landing there means "enter the else body"** (`Else` jumps only when the IF branch ran). Handled by `false_target()`.
 - `ORELSE T` skips the remaining cases if one matched.
 - Calls inside an `ACCUM <=` expression (GIVE, SEARCH, RANGE, …) execute when the ACCUM statement runs; the IF only tests the result.

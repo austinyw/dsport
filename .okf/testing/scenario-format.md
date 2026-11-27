@@ -49,6 +49,8 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   a talk/dialog step first waits for a dialog the harness still follows to close
     {"say": "water"},              // reply by case-insensitive substring, or a transition index
     {"continue": true},            // press continue / end
+    {"no_reply": "untie", "label": "..."},   // expect: no offered reply contains the text (passes reply-less
+                                   //   pages first, like say; the page stays open)
     {"move": [x, y], "time": 3000},
     {"jump": [x, y]},
     {"click": [x, y]},             // left click on that area point (an info point), or a creature's
