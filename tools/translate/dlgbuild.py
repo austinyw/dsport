@@ -111,7 +111,9 @@ class DialogBuilder:
             return env, key
         if self.variants.get(loc, 0) >= WIDEN:
             written = {m for a in pending for m in _SETGLOBAL.findall(a)}
-            env = {k: v for k, v in env.items() if isinstance(k, tuple) and
+            # object registers (gname[8]/[12], core.set_register) are kept: no runtime variable holds them
+            env = {k: v for k, v in env.items() if (isinstance(k, str) and k.startswith('_reg')) or
+                   isinstance(k, tuple) and
                    (k[0] == 'cmp' or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in written)}
             key = (kind, chunk, addr, stack, self.fz(env))
             return env, key
@@ -273,6 +275,7 @@ class DialogBuilder:
 
     def do_set(self, ins, env, actions, chunk):
         tgt, val = ins.args
+        C.clobber_registers(val, env)
         v = C.static(val, env, chunk)
         if tgt[0] == 'var':
             name = C.var_name(tgt[1], tgt[2], chunk)

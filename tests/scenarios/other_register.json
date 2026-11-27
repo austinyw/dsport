@@ -1,0 +1,22 @@
+{
+  "name": "other_register",
+  "about": "The OTHER1 register (gname[12]): GPL 6@0x067d SET_OTHER(name(-14)) then REQUEST(18, gname[12], 2, 0) (SET_ALLEGIANCE) -> ChangeEnemyAlly(\"DS14\",ENEMY). Balkazar's script-started dialog S0068E43 (D1RG0D), with GF037 set (s0 -> s1) and L006F04 set (the 'I'm here to kill you!' reply): s35 'Fools! I swear I'll make your deaths painful!' turns Balkazar (DS14) hostile. Before the register was modelled this action was a TODO and Balkazar stayed neutral.",
+  "start": {
+    "area": "D1RG0D",
+    "pos": [4503, 4300],
+    "globals": {"GF037": 1, "L006F04": 1, "L006F06": 0}
+  },
+  "watch": ["TL14"],
+  "timeout": 60,
+  "steps": [
+    {"expect": "!Allegiance(\"DS14\",255)", "label": "Balkazar not hostile before"},
+    {"do": "StartDialogOverride(\"S0068E43\",Player1)", "who": 1, "time": 500},
+    {"dialog": "S0068E43"},
+    {"say": "kill you"},
+    {"continue": true},
+    {"continue": true},
+    {"continue": true},
+    {"wait": 500},
+    {"expect": "Allegiance(\"DS14\",255)", "label": "Balkazar hostile (SET_OTHER(name(-14)) + SET_ALLEGIANCE(gname[12], 2))"}
+  ]
+}
