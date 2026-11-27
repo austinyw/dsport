@@ -3,7 +3,7 @@ type: task
 title: '2e Dark Sun rules into OKF'
 description: 'Read only the indexed pages of the 2e Dark Sun books that answer open rule questions and record the data in OKF concepts (book + page cited), then fix the tables that used stand-in values.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: [/tasks/2e-pdf-text-index.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 User request (2026-11-26): pull the rules data the port needs out of the 2e books into OKF nodes, so later tasks read a small concept instead of a book.
+
+Result (2026-11-26): [2e Dark Sun rules](/reference/2e-dark-sun/index.md) (thief skills, races and level limits, gladiator and psionicist rules, cited by page). skillrac gets the mul row (0 -5 0 +5 0, CS Table XX); half-giants and thri-kreen may not be thieves (CS Table V, the exe agrees); skilldex 20-24 from Table XXI instead of +5 per point. Class availability and racial modifiers match the exe (except the known half-giant ones). Psionicist slots and THAC0 match; book psionicist saves differ from SAVEROG (exe kept). Follow-ups: [Gladiator weapon mastery](/tasks/gladiator-weapon-mastery.md), [2e monsters reference](/tasks/2e-monsters-reference.md). 30/30 scenarios pass.
 
 ## Questions to answer (in this order; read only the index hits)
 1. Thieving-skill racial adjustments for every DS race (mul, half-giant and thri-kreen are 0 stand-ins in `rules.SKILL_RACE`), and whether half-giants/thri-kreen may be thieves at all.

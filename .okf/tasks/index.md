@@ -4,7 +4,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [2e Dark Sun rules into OKF](2e-rules-extract.md) - Read only the indexed pages of the 2e Dark Sun books that answer open rule questions and record the data in OKF concepts (book + page cited), then fix the tables that used stand-in values. (P2, M)
 * [Text-free dialog code run by a script](dialog-code-to-bcs.md) - Loops and branches with no text that dialogs skip or collapse (94 loops in 76 dialogs, 3 last-resort collapses) run as BCS started by the dialog. (P2, L)
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [Areas, actors and exits as plaintext sources](plaintext-areas.md) - Plaintext-pipeline step 2: emit area yaml + png (and actor names in .tra) in Stage A; compile the binaries in Stage B. (P2, L)
@@ -17,6 +16,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [TRANSFORM copies keep the template allegiance](transform-allegiance.md) - Creatures made by TRANSFORM (REQUEST 9) come from the template CRE with its default allegiance and script name, so the hostile drummers in D1RG02 come out neutral. (P2, M)
 * [Side effects of travel-region handlers](travel-region-side-effects.md) - Move handlers that exits.py made into travel regions are skipped, so their text/flags/conditions are lost. (P2, M)
 * [Box conditions on LastTrigger](trigger-box-condition.md) - D1RG2601 tests Exists(LastTrigger[x1.y1.x2.y2]) to pick the hole or the stench text; in GemRB it is false with the party inside the box. (P2, S)
+* [2e monsters reference](2e-monsters-reference.md) - Index the two Dark Sun Monstrous Compendia by monster name and page so creature conversion can cite stats without reading the books. (P3, S)
 * [BLOCK/UNBLOCK_SIGHT on cells](block-sight-cells.md) - REQUEST 12/13 (19 UNBLOCK_SIGHT TODOs) change only line of sight; hidden cell doors cannot do that without blocking movement. (P3, M)
 * [Build size](build-size.md) - The build is 1.2 GB of uncompressed TIS. (P3, M)
 * [CHARNAME in replies](charname-reply-token.md) - Reply text shows <CHARNAME> literally; DS used the player name as a reply. (P3, S)
@@ -26,6 +26,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [DS2 GPL disassembly](ds2-gpl-disassembly.md) - DS2 GPL disassembles 258/350 chunks; fix the rest before Phase 5. (P3, M)
 * [Stale reads in the fortune teller](fortune-teller-stale-reads.md) - G0260001 has 18 stale reads: a self-looping state over a computed value. (P3, S)
 * [Malformed BashDoor line in action.ids](gen-ids-bashdoor-fix.md) - gen_ids.py writes a malformed BashDoor('0':Object*) line (baf.py skips it). (P3, S)
+* [Gladiator weapon mastery](gladiator-weapon-mastery.md) - Model the Dark Sun gladiator benefits the port lacks: no non-proficiency penalty with any weapon, and check DS1 for the armor-optimization AC bonus and unarmed bonus. (P3, S)
 * [Harness: combat outcomes](harness-combat-outcomes.md) - Scenarios cannot report combat results (deaths, HP, who attacked whom). (P3, S)
 * [Harness: journal and quest checks](harness-journal-checks.md) - Scenarios cannot check journal/quest state yet. (P3, S)
 * [Harness: start from a save](harness-start-from-save.md) - Scenarios can only start from a new game. (P3, S)
@@ -67,6 +68,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [USEWITH handlers as item-gated dialogue replies](usewith-dialogue-replies.md) - Turn USEWITH (use item X on object) handlers into BG2-style replies shown only while the party carries X. (P1, M)
 * [WED door tiles](wed-door-tiles.md) - Render doors open and closed into primary/secondary TIS tiles and write WED door entries with polygons. (P1, M)
 * [2e Dark Sun PDFs: text and index](2e-pdf-text-index.md) - Turn the 25 tabletop PDFs in "2e pdfs/" into per-page text under work/ and a compact index of the rules tables in them, without reading the books into context. (P2, S)
+* [2e Dark Sun rules into OKF](2e-rules-extract.md) - Read only the indexed pages of the 2e Dark Sun books that answer open rule questions and record the data in OKF concepts (book + page cited), then fix the tables that used stand-in values. (P2, M)
 * [BLOCK/UNBLOCK_CELL on other cells](block-cells-general.md) - Cell blocks that are not a toggle door (8 BLOCK_CELL, 50 UNBLOCK_CELL TODOs) need a search-map mechanism, e.g. invisible ARE doors with impeded cells only. (P2, M)
 * [Proficiency stars on creatures](cre-proficiencies.md) - Party members and armed monsters have 0 stars in every proficiency, so they all take the non-proficiency to-hit penalty (-2..-4, -4 for non-PC classes) with real weapons. (P2, M)
 * [Creature equipment](creature-equipment.md) - Equip the weapons and armour DS1 creatures carry (RDFF slot 255) instead of leaving them in the backpack. (P2, M)
