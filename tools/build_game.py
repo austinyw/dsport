@@ -272,6 +272,9 @@ def compile_game():
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string
     # text as an entry header ("Invalid seek position" errors). Pad with empty entries past it.
     strref.strings += [''] * max(0, 9400 - len(strref.strings))
+    # GUIWORLD labels the dialog end/continue button with 9371/9372 (66/67 only in the GemRB demo):
+    # give those padding entries the demo's texts so the stock script shows a label.
+    strref.strings[9371], strref.strings[9372] = strref.strings[67], strref.strings[66]
     strref.write(os.path.join(GAME, 'dialog.tlk'))         # after all strings were added
     print(f'  dialog.tlk: {len(strref.strings)} strings')
     # 3. start position + base GAM (demo's, with the area fields pointed at the start area)
