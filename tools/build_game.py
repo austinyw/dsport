@@ -9,8 +9,8 @@ Outputs (never redistribute build/: it contains converted SSI data):
 
 UI/placeholder assets come from GemRB's demo (CC-BY-SA-4 / OFL, see demo/copyright).
 Requires extract/ds1/records/*.json (tools/dump_records.py) for names and monster stats.
-NOTE: being split into extract (GFF -> plaintext sources) and compile (sources -> game); AREs already go through
-work/ds1/src/areas/*.yaml (tools/plain/areasrc.py), and area and CRE-name strings through text/strings.tra
+NOTE: being split into extract (GFF -> plaintext sources) and compile (sources -> game); AREs and area art already
+go through work/ds1/src/areas/*.yaml + *.png (tools/plain/areasrc.py), and area and CRE-name strings through text/strings.tra
 (@ids; CRE names in creatures/names.yaml). See
 .okf/pipeline/plaintext-sources-pipeline.md, tasks .okf/tasks/plaintext-areas.md and installer-stage-split.md.
 """
