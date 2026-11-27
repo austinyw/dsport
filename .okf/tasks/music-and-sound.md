@@ -29,5 +29,7 @@ dsun_music (MIT) for XMI extraction; VOC → WAV already decodes.
 ## Done when
 A scenario hears (logs) a sound action; area songs set in ARE headers.
 
+Note (2026-11-27, [request-codes](/tasks/request-codes.md)): REQUEST 16 (MUSIC_LEVEL, the XMIDI intensity section of the region track, 382 uses) is translated as a no-op in `actions.map_action`; map it here once areas have music (dsun-exe-reference "Music level").
+
 ## Depends on
 - Nothing: this task can start now.
