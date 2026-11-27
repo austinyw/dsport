@@ -1,0 +1,50 @@
+{
+  "name": "field_conditions",
+  "about": "Conditions on object fields (task object-field-conditions). The Tari talk handler (GPL 117, dialog G1170001) opens with IF target.74 == 2 (the NPC's DS allegiance is the monsters' side): it used to be assumed true, so the Chief's Daughter (DS2237, D1RG28; object 8 shares the handler) always said 'Get away from me, brute!'. Now it is Allegiance(Myself,EVILCUTOFF): friendly with GF430 = 1 she gives s1 ('The worshippers are going to destory the Elders...'); made hostile she gives s0, and the active member's sex (field 71.21 -> Gender(LastTalkedToBy,1)) picks 'brute!' (s8) or 'vixen!' (s18). The harness's talk has the NPC start the dialog, so LastTalkedToBy is unset and it shows 'vixen!' even for a male Player1; clicking a hostile creature attacks, so the click route can't reach s0.",
+  "start": {
+    "area": "D1RG28",
+    "pos": [
+      2560,
+      2440
+    ],
+    "globals": {
+      "GF430": 1
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "do": "Explore()",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "talk": "DS2237"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 500
+    },
+    {
+      "expect": "Global(\"DTG1170001\",\"GLOBAL\",1001)",
+      "label": "friendly: s1, not the hostile greeting"
+    },
+    {
+      "do": "ChangeEnemyAlly(\"DS2237\",255)",
+      "who": 1,
+      "time": 300
+    },
+    {
+      "talk": "DS2237"
+    },
+    {
+      "shot": "hostile_greeting"
+    },
+    {
+      "expect": "Allegiance(\"DS2237\",EVILCUTOFF)",
+      "label": "DS2237 is hostile: her greeting is s0 'Get away from me,' (see transcript)"
+    }
+  ]
+}
