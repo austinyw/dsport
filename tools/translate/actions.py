@@ -82,6 +82,12 @@ def _register(ins, env, chunk, ctx):
 def _create_at(cre, x, y, env, chunk, ctx):
     """Actions creating CRE `cre` at cell (x, y): the cell of the last GETXY object, or a constant cell."""
     if (x, y) == CELL and env.get('getxy'):
+        if env['getxy'] == 'Myself' and env.get('_transformed_self'):
+            # the cell of the running object, which a TRANSFORM just replaced: it goes away at the end of the
+            # response, so the creature takes its exact place ([-1.-1] = the sender's feet, no adjusting).
+            # Adjusted outward instead, it can land on the party member who talked (freed prisoner 319 on
+            # the PC: a click then selects the PC).
+            return [f'CreateCreatureImpassableAllowOverlap("{cre}",[-1.-1],0)'], None
         return [f'CreateCreatureObjectOffset("{cre}",{env["getxy"]},[0.0])'], None
     tx, ty = C.static(x, env, chunk), C.static(y, env, chunk)
     if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
@@ -331,6 +337,8 @@ def map_action(ins, env, chunk, ctx):
             who, oid = C.obj_ref(ins.args[1], env, chunk), _object_id(ins.args[2])
             if who and oid is not None:
                 # at the object's current place; "at its start" (b != 0) is the same unless it moved
+                if who == 'Myself':
+                    env['_transformed_self'] = True
                 return [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",{who},[0.0])'] + \
                     _who_actions(who, 'DestroySelf()'), None
             return [], 'TRANSFORM of a computed object'
