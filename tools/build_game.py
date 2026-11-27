@@ -16,9 +16,9 @@ work/ds1/src/areas/*.yaml (tools/plain/areasrc.py). See
 import json, os, shutil, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region
-import actors, exits, items, portraits, rules
+import actors, exits, items, portraits, rules, sprites
 from translate import driver, bafbuild, instances
-from translate.core import cre_name
+from translate.core import cre_name, effect_name
 from plain import dsrc, baf, areasrc
 from ie import formats as F
 import rgn2area
@@ -161,6 +161,11 @@ def main(regions=None):
         except KeyError:
             missing.append(oid)
     print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
+    # one-shot visual effects that scripts place (REQUEST 17 PLACE_OBJECT)
+    for oid in sorted(getattr(ctx, 'effects', ())):
+        with open(os.path.join(OVR, effect_name(oid) + '.BAM'), 'wb') as f:
+            f.write(sprites.effect_bam(g.objex, oid, g.default_pal))
+    print(f'  {len(getattr(ctx, "effects", ()))} placed effects')
     # object-trigger dispatch scripts -> the CRE's override script slot (0x248)
     nset = 0
     for oid, sname in obj_scripts.items():

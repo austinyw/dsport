@@ -35,7 +35,29 @@ Overview and action mapping: [GPL script translation](/translation/gpl-script-tr
   - Dev helper: `tools/translate/try_dialog.py REGION NAME...` builds talk handlers alone and prints where their states and runs come from (env `WIDEN`, `COLLAPSE`, `RUNS=1`, `SPREAD=1`). `DLG_ONLY="A B"` makes `driver.drain` build only those dialogs. TOO BIG TODO lines name the entry point and the state, run and copy counts.
 - Current (2026-11-26, after the size fixes): 166 talk dialogs, 34,529 states, 1,329 TODOs, and no too-big or recursion. Script dialogs: 832 built (was 808), 1 no text. The largest DLG is 1.6 MB (G2110001).
 - dlint (`tools/plain/dlint.py work/ds1/src/dlg`): 0 issues on 2026-11-26, after the size fixes. Earlier there were 18 stale reads in G0260001 (fortune teller) and 1,274 in G2110001 (merchant item menus).
-- Top TODO kinds: UNBLOCK_CELL, MUSIC_LEVEL, CLONE at a computed cell, conditions on object fields, GIVE/TAKE items, other REQUEST codes, assignments not expressible (SEARCH, NAMETONUM, RAND).
+- Top TODO kinds: UNBLOCK_CELL, MUSIC_LEVEL, CLONE at a computed cell, conditions on object fields, GIVE/TAKE items, other REQUEST codes, assignments not expressible (SEARCH, NAMETONUM, RAND). (2026-11-27: MUSIC_LEVEL and most REQUEST codes are mapped, see "REQUEST codes" below.)
+- TODO counts in `baf/` count comment lines, so they grow when paths stop merging (a path with a new real action no longer merges with one without it, and each copy carries the shared TODO comments). Compare against a baseline build of the same commit, never against main's older `work/` (2026-11-27: SET_ALLEGIANCE looked like 71 → 229, but HEAD was 229 too).
+
+## REQUEST codes (`actions.map_action`, 2026-11-27)
+| Code | Name | Translation |
+|---|---|---|
+| 1 / 4 | REST_RAISE / REST | `RestParty()`. GemRB has no action that raises the dead (DS's fallen, status 2/3, are dead at 0 HP in GemRB); rest is allowed in combat (DS refuses) |
+| 2 | SET_DOOR | `door_actions` on the ARE door (6 TODOs left: `NUMTONAME(gnum[59])`) |
+| 3 | SKILL_CHECK | used only in conditions (2): [Skill checks](/tasks/skill-checks.md) |
+| 5 | TOGGLE_STATE | toggle doors done; other objects: [task](/tasks/toggle-state-objects.md) |
+| 6 | CINEMATIC | [task](/tasks/cinematic-requests.md) |
+| 7 | TRAP | [task](/tasks/trap-requests.md) |
+| 8 | RANDOM_MONSTER | used only as a value (4 assignments, GPL 99/106 CLONE the result): not expressible yet |
+| 9 | TRANSFORM | create + `DestroySelf` (see CLONE below); [allegiance](/tasks/transform-allegiance.md) |
+| 10 / 11 | BLOCK_CELL / UNBLOCK_CELL | toggle doors and hidden cell doors (3 TODOs: computed cell) |
+| 12 / 13 | BLOCK_SIGHT / UNBLOCK_SIGHT | [task](/tasks/block-sight-cells.md) |
+| 14 | ARENA_BOUT | [task](/tasks/arena-bout-request.md) |
+| 15 | MOVE_CURSOR | no-op: DS's pointer mode back to move; GemRB needs nothing |
+| 16 | MUSIC_LEVEL | no-op until [music](/tasks/music-and-sound.md) (1,001 TODOs) |
+| 17 | PLACE_OBJECT | one-shot effect: `sprites.effect_bam` writes `D1E<oid>.BAM` (one cycle following SCMD slot 0 to its stop, each record's frame at its hot spot, 1/15 s per record: all shipped effects have delay 0), played by `CreateVisualEffect("D1E..",[x.y])` at a constant cell or `CreateVisualEffectObject("D1E..",obj)` at the last GETXY object's cell. GemRB loads a BAM without a VVC and plays it once (`GameData::GetScriptedAnimation`). The objects (8217, 8219, 8221, 8302, 8304, 8306, 8307) are non-creature sprites: teleport flashes and the like. 13 TODOs left at computed cells (e.g. `gname[1] + 2`). Scenario `place_effect` |
+| 18 | SET_ALLEGIANCE | `ChangeEnemyAlly` |
+| 19 | GAME_OVER | not reached by any translated path (GPL 20's wrong riddle answer); no TODO |
+| 20 | COUNT_CREATURES | used only as a value (85 assignments): not expressible yet |
 
 ## Variables and objects
 - gflag n → `GF%03d`, gnum → `GN%03d`, locals → `L<chunk>F<n>`/`L<chunk>N<n>` (all GLOBAL scope).
