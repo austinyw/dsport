@@ -62,6 +62,33 @@ def order_actions(acts):
 #  0 mode, 1-3 GETXY cell, 4 region, 5 active party member, 6/7 the trigger's object, 8 'other',
 #  9 time, 10 money, 11 'thing', 12 search result.
 GNAME_OBJECT = {5: 'LastTalkedToBy', 6: 'Myself', 7: 'Myself'}
+# Object registers set by the script itself (ref/opends gff-data-reference): gname[12] (OTHER1, VM 0x361)
+# by SET_OTHER; gname[8] (OTHER, VM 0x363) by CLONE (the copy) and also by GETPARTY, nearest-search and
+# combat, so any engine call forgets it. Tracked in env['_reg<k>'] as IE object text.
+REG_OTHER, REG_OTHER1 = 8, 12
+REG_CLOBBERED_BY_CALLS = (REG_OTHER,)
+
+
+def set_register(env, k, ref, oid=None):
+    """gname[k] = object `ref` (IE object text; None: unknown), `oid` its DS object id when known."""
+    env.pop(f'_regid{k}', None)
+    if ref:
+        env[f'_reg{k}'] = ref
+        if oid is not None:
+            env[f'_regid{k}'] = oid
+    else:
+        env.pop(f'_reg{k}', None)
+
+
+def clobber_registers(e, env):
+    """An engine call inside expression/args `e` (GETPARTY, RANGE, SEARCH, ...) may rewrite gname[8]."""
+    def has_call(x):
+        if isinstance(x, (list, tuple)):
+            return (len(x) > 0 and x[0] == 'call') or any(has_call(y) for y in x)
+        return False
+    if has_call(e):
+        for k in REG_CLOBBERED_BY_CALLS:
+            set_register(env, k, None)
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
 GLOBAL_CONST = {}                 # var_key -> value for globals only ever assigned one constant (scan_constants)
 
@@ -317,6 +344,8 @@ def field_obj(base, env):
     own = env.get('_owner')
     if k in (6, 7) and own:
         return ('id',) + own
+    if env.get(f'_reg{k}'):
+        return ('ref', env[f'_reg{k}'])
     if k in GNAME_OBJECT:
         return ('ref', GNAME_OBJECT[k])
     return None
@@ -405,8 +434,8 @@ def formula(e, env, chunk):
             if r[0] == 'var' and isinstance(lv, int) and r[1] != 'gname':
                 return _cmp(r, _FLIP[op], lv, chunk)
             s = unwrap(l)
-            if s[0] == 'call' and s[1].name == 'SEARCH' and isinstance(rv, int):
-                f = search_formula(s[1], env, chunk)        # boolean SEARCH: 0 or 1
+            if s[0] == 'call' and s[1].name in BOOL_CALLS and isinstance(rv, int):
+                f = BOOL_CALLS[s[1].name](s[1], env, chunk)     # boolean SEARCH / SET_OTHER: 0 or 1
                 if (op, rv) in (('==', 1), ('!=', 0), ('>', 0), ('>=', 1)):
                     return f
                 if (op, rv) in (('==', 0), ('<', 1), ('<=', 0), ('!=', 1)):
@@ -431,12 +460,24 @@ def formula(e, env, chunk):
                 raise Untranslatable(f'operator {op} in condition {gpl_text(e)}')
         return simplify(f)
     if t == 'call':
-        if e[1].name == 'SEARCH':
-            return search_formula(e[1], env, chunk)
+        if e[1].name in BOOL_CALLS:
+            return BOOL_CALLS[e[1].name](e[1], env, chunk)
         raise Untranslatable(f'condition on command {e[1].name}')
     raise Untranslatable(f'condition {gpl_text(e)}')
 
 
+def set_other_formula(ins, env, chunk):
+    """SET_OTHER(obj) succeeds (1) when an object matches: a named object must exist (Exists), the
+    handler's own objects always do."""
+    a = unwrap(ins.args[0])
+    if a[0] == 'name':
+        return ('lit', f'Exists("{obj_script_name(a[1])}")')
+    if obj_ref(a, env, chunk) in ('Myself', 'LastTalkedToBy', 'LastTrigger', 'Player1'):
+        return ('const', True)
+    raise Untranslatable(f'condition on SET_OTHER of a computed object')
+
+
+BOOL_CALLS = {'SEARCH': lambda i, env, chunk: search_formula(i, env, chunk), 'SET_OTHER': set_other_formula}
 PARTY_WHO = {('num', 32766), ('var', 'gname', 5)}    # SEARCH over the party / the active member
 
 
@@ -638,6 +679,12 @@ def obj_ref(e, env, chunk):
         return f'"{obj_script_name(e[1])}"'
     if e[0] == 'num' and e[1] == 32766:
         return 'Player1'
-    if e[0] == 'var' and e[1] == 'gname' and e[2] in GNAME_OBJECT:
-        return GNAME_OBJECT[e[2]]
+    if e[0] == 'var' and e[1] == 'gname':
+        if env and env.get(f'_reg{e[2]}'):
+            return env[f'_reg{e[2]}']
+        if e[2] in GNAME_OBJECT:
+            return GNAME_OBJECT[e[2]]
+    # obj_special(0x20 + k).72 (the id of the object in gname[k]) used as an object: that object
+    if e[0] == 'field' and e[1][0] == 'special' and tuple(e[2]) == F_ID:
+        return obj_ref(('var', 'gname', e[1][1] - 0x20), env, chunk)
     return None

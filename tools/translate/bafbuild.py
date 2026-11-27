@@ -452,6 +452,7 @@ class InitBuilder:
 
     def do_set(self, ins, env, actions, key):
         tgt, val = ins.args
+        C.clobber_registers(val, env)
         cid = self.cid(key)
         v = C.static(val, env, cid)
         if tgt[0] == 'var':

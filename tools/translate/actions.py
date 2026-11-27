@@ -45,11 +45,14 @@ def trig_var(letter, oid):
     return f'T{letter}{oid}'
 
 
-def owner_id(e, ctx):
-    """Object expression -> object id: name(-id), or gname[6]/[7] (the object running the handler)."""
+def owner_id(e, ctx, env=None):
+    """Object expression -> object id: name(-id), gname[6]/[7] (the object running the handler), or a
+    register the script set (gname[8] after CLONE, gname[12] after SET_OTHER)."""
     e = _unwrap(e)
     if e[0] == 'name':
         return e[1]
+    if e[0] == 'var' and e[1] == 'gname' and env and env.get(f'_regid{e[2]}') is not None:
+        return env[f'_regid{e[2]}']
     if e[0] == 'var' and e[1] == 'gname' and e[2] in (6, 7) and ctx.owner is not None:
         return ctx.owner
     return None
@@ -57,9 +60,9 @@ def owner_id(e, ctx):
 
 def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
-    oid = owner_id(ins.args[io], ctx)
+    oid = owner_id(ins.args[io], ctx, env)
     if letter == 'W':                                      # the target holds the trigger, the item is its key
-        other = owner_id(ins.args[1], ctx)
+        other = owner_id(ins.args[1], ctx, env)
         if oid is not None and other is not None:
             oid, other = C.usewith_pair(oid, other)
     off, ch = C.static(ins.args[ioff], env, chunk), C.static(ins.args[ich], env, chunk)
@@ -212,8 +215,12 @@ def accum_effects(e, env, chunk, ctx):
     what does not fit), so a GIVE call is replaced by its count after its actions are emitted; the
     `GIVE(..) == 0` (inventory full) branches then fold away. Returns (expr, actions, [todo reasons])."""
     acts, whys = [], []
+    C.clobber_registers(e, env)
 
     def walk(x):
+        if x[0] == 'call' and x[1].name == 'SET_OTHER':     # sets gname[12]; its 0/1 result stays a test
+            map_action(x[1], env, chunk, ctx)
+            return x
         if x[0] == 'call' and x[1].name == 'GIVE':
             a, why = map_action(x[1], env, chunk, ctx)
             c = C.static(x[1].args[0], env, chunk)
@@ -230,6 +237,7 @@ def accum_effects(e, env, chunk, ctx):
 
 def map_action(ins, env, chunk, ctx):
     n = ins.name
+    C.clobber_registers(ins.args, env)
     if n in COSMETIC:
         return [], None
     if n in ITEM_OPS:
@@ -237,7 +245,7 @@ def map_action(ins, env, chunk, ctx):
     if n in ENTITY:
         return _register(ins, env, chunk, ctx)
     if n == 'CLEAR_LOS':
-        oid = owner_id(ins.args[0], ctx)
+        oid = owner_id(ins.args[0], ctx, env)
         if oid is None:
             return [], 'CLEAR_LOS of a computed object'
         return [f'SetGlobal("{trig_var("L", oid)}","GLOBAL",0)'], None
@@ -283,7 +291,7 @@ def map_action(ins, env, chunk, ctx):
         r, tx, ty = (C.static(e, env, chunk) for e in (reg, x, y))
         w = C.obj_ref(who, env, chunk)
         if r == 255 and w and w != 'Player1':     # region 255 = storage: out of play unless it comes back
-            oid = owner_id(who, ctx)
+            oid = owner_id(who, ctx, env)
             if oid is not None and oid not in ctx.returning:
                 return _who_actions(w, 'DestroySelf()'), None
             return [], 'TELEPORT to region 255 (storage) of an object that comes back later'
@@ -308,7 +316,15 @@ def map_action(ins, env, chunk, ctx):
         if oid is None or not isinstance(count, int):
             return [], 'CLONE of a computed object/count'
         acts, why = _create_at(ctx.creature(oid), ins.args[2], ins.args[3], env, chunk, ctx)
+        # the copy becomes "other" (gname[8]). Its CRE has the original's script name, so the reference also
+        # reaches placed objects of that name. Not set when the copy is not created: the placed ones would
+        # act in its place.
+        C.set_register(env, C.REG_OTHER, None if why else f'"{C.obj_script_name(oid)}"', oid)
         return acts * max(1, count), why and f'CLONE of object {oid}: {why}'
+    if n == 'SET_OTHER':                    # gname[12] = the (first) object matching the argument
+        who = C.obj_ref(ins.args[0], env, chunk)
+        C.set_register(env, C.REG_OTHER1, who, owner_id(ins.args[0], ctx, env))
+        return [], None if who else 'SET_OTHER of a computed object'
     if n == 'REQUEST':
         code = C.static(ins.args[0], env, chunk)
         if code == 9:                       # TRANSFORM: replace the object with OJFF a (b != 0: at its start)
