@@ -23,6 +23,8 @@ class Ctx:
         C.ITEMS = items.converted_ids(gpldata, recs)
         C.ITEM_NAMES = {r['rdff']: r['name'] or r['base_name'] for r in recs}
         self.usewith = C.scan_usewith(gpldata, self.ft)       # object -> items it reacts to (USEWITH)
+        self.templates = C.scan_templates(gpldata, self.ft)   # objects TRANSFORM/CLONE copy
+        self.allegiances = {}         # template oid -> {EA} SET_ALLEGIANCE gives it (bafbuild.allegiance_blocks)
         self.click_dialogs = {}       # creature oid -> dialogs its USE/LOOK clicks switch to (bafbuild)
         self.usewith_handlers = {}    # oid -> [(handler number, item, host, region, info point?)] (bafbuild)
         self._chunks = {}
