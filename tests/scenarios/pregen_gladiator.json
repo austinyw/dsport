@@ -1,0 +1,24 @@
+{
+  "name": "pregen_gladiator",
+  "about": "Pregen party 1 ('Slaves of the Pens', task ds1-party-chargen): the mul gladiator Torvak is a fighter with the gladiator kit, so SetupGame.py's GUICommon.ResolveClassAbilities applies CLABGLAD (DSGLADPF: 1 star in every weapon) on top of the CRE's chosen stars (axe and long sword 2, opcode 233 keeps the higher); the thri-kreen psionicist Kitik knows three psionic powers; the human preserver Seline is a single-class level 3 with her DS1 portrait.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "party": 1
+  },
+  "timeout": 30,
+  "steps": [
+    {"wait": 800},
+    {"py": "from ie_stats import *\nassert GemRB.GetPartySize() == 4, GemRB.GetPartySize()\nassert GemRB.GetPlayerName(1, 0) == 'Torvak'\nassert GemRB.GetPlayerStat(1, IE_KIT) == 0x40000, hex(GemRB.GetPlayerStat(1, IE_KIT))\nassert GemRB.GetPlayerStat(1, 92) == 2 and GemRB.GetPlayerStat(1, 90) == 2, 'chosen stars'\nassert GemRB.GetPlayerStat(1, 104) == 1 and GemRB.GetPlayerStat(1, 107) == 1, 'gladiator: every weapon 1 star'\nassert sum(GemRB.GetKnownSpellsCount(4, 2, lv) for lv in range(9)) == 3, 'psionicist powers'\nassert GemRB.GetPlayerPortrait(2, 0)['ResRef'] == 'D1P057L', GemRB.GetPlayerPortrait(2, 0)['ResRef']\nprint('pregen gladiator ok')", "time": 400},
+    {"expect": "Race(Player1,MUL)", "label": "Torvak is a mul"},
+    {"expect": "Class(Player1,FIGHTER)", "label": "a gladiator is a fighter (kit)"},
+    {"expect": "Kit(Player1,GLADIATOR)", "label": "with the gladiator kit"},
+    {"expect": "LevelInClass(Player1,3,FIGHTER)", "label": "single class: level 3"},
+    {"expect": "Race(Player4,THRI_KREEN)", "label": "Kitik is a thri-kreen"},
+    {"expect": "Class(Player4,CLASS13)", "label": "psionicist"},
+    {"expect": "Class(Player2,MAGE)", "label": "Seline is a preserver"},
+    {"py": "import Start\nw = Start._win['w'] = GemRB.LoadWindow(0, 'START')\nStart.ShowParties()\nStart.NextParty()\nt = w.GetControl(Start.TITLE_ID).QueryText()\nassert t == '2. Desert Raiders', t\nl = w.GetControl(Start.LINE_ID).QueryText()\nassert l.startswith('Gorrum: male half-giant fighter 3'), l\nw.ShowModal(0)", "time": 400},
+    {"shot": "party_picker"},
+    {"py": "import Start\nStart._win['w'].Close()\nStart.Party = 1", "time": 200}
+  ]
+}
