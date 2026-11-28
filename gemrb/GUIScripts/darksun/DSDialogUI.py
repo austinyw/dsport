@@ -19,7 +19,8 @@ _orig = {}
 RIM = 24                      # the panel's rim at dialogui.SCALE 3
 SIZES = {False: ('DSP', 156), True: ('DSPD', 300)}   # dialog open -> (background prefix, height)
 # panel widths built by tools/dialogui.py (WIDTHS): GemRB blits a background unscaled, so the window
-# takes the widest panel that fits the screen, centred (task widescreen)
+# takes the widest panel that fits the screen, centred (task widescreen). 2560 is the cap on purpose:
+# on 3440 or 5120 (21:9, 32:9) a full-width panel makes text lines unreadably long (task ultrawide)
 WIDTHS = (1024, 1280, 1366, 1600, 1920, 2560)
 CONT_H = 50                   # the continue window (GUIW 9): its button is 279x50 at x 200
 ORANGE = {'r': 255, 'g': 166, 'b': 0}     # DS speaker text and replies (colors.2da DIALOG too)
