@@ -47,7 +47,7 @@ Overview and action mapping: [GPL script translation](/translation/gpl-script-tr
 | 3 | SKILL_CHECK | used only in conditions (2): [Skill checks](/tasks/skill-checks.md) |
 | 5 | TOGGLE_STATE | toggle doors; toggled scenery as hidden doors (see Doors). 17 TODOs left: 10 computed objects, 3 placed several times in one region, 4 with one picture |
 | 6 | CINEMATIC | [task](/tasks/cinematic-requests.md) |
-| 7 | TRAP | [task](/tasks/trap-requests.md) |
+| 7 | TRAP | `tools/traps.py` ([task](/tasks/trap-requests.md)): creates the invisible helper `D1C<oid>` at the cell (GETXY cell, GETXY cell +- n cells as a pixel offset, or a constant cell; `ctx.trap`). Its override script `DT<oid>` (generated BAF) rolls once: the best party TRAPS (stat 28) in 5-point buckets (`OR(6) CheckStatGT`), then `RandomNumLT(100, b+3)` (true with chance (v-1)%) avoids it; else `ApplySpellRES("DT<oid>",PlayerK)` for each member in `Range(PlayerK, 4r+8)` and `DestroySelf`. The SPL: opcode 12, +0x0F bits 0-2 d6 of the element (bits 5-6). All phase-2 blocks run in one pass with `Continue()` (LOCALS writes are queued, so they keep matching); one block per pass took ~6 s. No caller reads the result. 11 TODOs left: `lnum[..]` cells. Not modelled: Detect Traps (no spell state yet) |
 | 8 | RANDOM_MONSTER | used only as a value (4 assignments, GPL 99/106 CLONE the result): not expressible yet |
 | 9 | TRANSFORM | create + `DestroySelf`, the new object becomes OTHER (see CLONE below) |
 | 10 / 11 | BLOCK_CELL / UNBLOCK_CELL | toggle doors and hidden cell doors (3 TODOs: computed cell) |

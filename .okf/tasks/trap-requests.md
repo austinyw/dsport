@@ -3,11 +3,11 @@ type: task
 title: 'Trap requests (REQUEST 7)'
 description: 'Translate DS scripted traps (REQUEST 7, items 2030-2040 at a cell): avoided by find/remove traps or Detect Traps, else damage around the cell.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: []
-touches: [tools/translate/actions.py, tools/rgn2area.py]
+touches: [tools/translate/actions.py, tools/translate/driver.py, tools/traps.py, tools/build_game.py]
 tags: [translator, rules]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 The 61 TRAP TODOs (`REQUEST(7, name(-20xx), x, y)`, 50 uses in the GPL) become working traps.
+
+Result (2026-11-28): REQUEST 7 creates an invisible helper creature at the cell whose generated script rolls the party's best Find Traps (avoided with chance ~skill%) or applies an Nd6 element SPL to members in range, then removes itself (`tools/traps.py`; details in [Translator internals](/translation/translator-internals.md)). 4 trap kinds (2032, 2034, 2039, 2040); 11 TODOs left at `lnum[..]` cells. Scenario `trap_request` (avoided at skill 100, HP lost at 0). Not the native IE trap region: IE traps are found only in Find Traps mode and disarmed by clicking, DS rolls automatically on each step, and several traps fire from dialogs and creature scripts, not regions. Detect Traps not modelled (no spell state yet).
 
 ## Context
 - Split off [Remaining REQUEST codes](/tasks/request-codes.md).
