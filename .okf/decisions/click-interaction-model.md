@@ -26,6 +26,7 @@ sources:
 
 GemRB has a single click while DS had separate USE and LOOK commands. The user chose the "BG2-style click":
 
+- Talk distance (learned 2026-11-28, talk-unreachable-npc): GemRB starts a click-talk once the PC is within 40 px + the clicker's `IE_DIALOGRANGE` (edge to edge; default 15) and keeps walking toward the target until then. DS talks from range (handlers refuse beyond their RANGE guard, 7 cells for the serfs standing inside D1RG26's blocked crop rows), so `Game.SetTalkRange` gives the party 200 on every EnterGame (v1 CREs don't store the stat). Keep it under ~205: the translated 7-cell guard (`Range(..,21)`, 16x12 px search cells) reaches only 264 px vertically.
 - Creature click order: talk handler, else USE, else LOOK. Creatures with USE/LOOK and no talk handler get those handlers as their dialog ([Creature dialogue](/gameplay/creature-dialogue.md)); the 7 creatures with a talk handler keep it.
 - Non-actor objects: ARE info point; USE if set, else LOOK ([Object triggers](/translation/object-triggers.md)).
 - Use-item-on: no item cursor; USEWITH handlers are item-gated dialogue replies (built and verified 2026-11-24, [details](/translation/object-triggers.md#usewith-item-gated-replies)):

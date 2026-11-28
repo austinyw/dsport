@@ -18,6 +18,19 @@ def UseOwnStore():
 
 UseOwnStore()
 
+# DS talks from a distance (a talk handler refuses only beyond its RANGE guard, e.g. 7 cells for the serfs
+# in D1RG26's crop rows, who stand up to ~300 px inside blocked ground). A click-talk starts once the PC is
+# within 40 px + its IE_DIALOGRANGE (GSUtils BeginDialog, edge to edge), so the PC can talk from the field's
+# edge. Kept under the vertical reach of the translated 7-cell guard (Range 21 search cells = 264 px at
+# 12 px/cell), or a vertical approach would start the talk on "too far away". v1 CREs do not store the
+# stat, so it is set on every EnterGame (new and loaded games). Task talk-unreachable-npc.
+TALK_RANGE = 200
+
+def SetTalkRange():
+	from ie_stats import IE_DIALOGRANGE
+	for pc in range(1, GemRB.GetPartySize() + 1):
+		GemRB.SetPlayerStat(pc, IE_DIALOGRANGE, TALK_RANGE)
+
 def EnterGame():
 	from GameCheck import MAX_PARTY_SIZE
 	GemRB.GameSetPartySize(MAX_PARTY_SIZE)
@@ -25,6 +38,7 @@ def EnterGame():
 	# jog by default (user idea .okf/ideas/jog-by-default.md: walking is painfully slow); GameControl reads this when it is created,
 	# after EnterGame. Needs RunToPoint in action.ids (tools/gen_ids.py EXTRA_ACTIONS).
 	GemRB.SetVar("Always Run", 1)
+	SetTalkRange()
 
 	import MessageWindow
 	MessageWindow.OnLoad()
