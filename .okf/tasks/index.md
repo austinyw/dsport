@@ -5,7 +5,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Ready (no open dependencies)
 
 * [Arena bout: the view on Celgor shows only fog](arena-bout-view.md) - REQUEST 14 centres the view on Celgor, but the arena is unexplored from the pen: the screen is black during the bout. (P1, S)
-* [Outcast dialog explosion (G2010001)](outcast-dialog-explosion.md) - Since talk-range-guards the Outcast's talk G2010001 exceeds the 1500-state budget and is not built: the NPC cannot be talked to. (P1, M)
 * [search_flag fails on main: wrong state after "Goodbye." in Cragg's body dialog](search-flag-regression.md) - Scenario search_flag fails every run since script-fresh-locals: trace var mismatch on S1686355 (s1 -> s421 on "Goodbye."). (P1, M)
 * [DS time guards as GemRB timers](ds-time-guards.md) - Handlers that wait on the DS clock (gname[9], e.g. 248 attacks 30 minutes after its warning) now wait forever (bafbuild.clock_wait): translate them to GemRB global timers. (P2, M)
 * [Engine-set OTHER (gname[8])](engine-set-other.md) - gname[8] written by the engine (GETPARTY loops, nearest-object searches, combat) is unknown at translation time: 358 TODO lines act on it (REQUEST 20, TAKE, GETXY, HUNT, SET_ALLEGIANCE). (P2, M)
@@ -84,6 +83,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Convert DS items to ITM with icons](item-itm-conversion.md) - Every DS1 item record becomes an ITM with its Dark Sun stats and a 2x-upscaled sprite icon; add a LEGS slot. (P1, L)
 * [Translate GIVE/TAKE/SEARCH/DROP](item-script-actions.md) - Map the GPL item operations to IE actions and triggers in dialogs and scripts. (P1, M)
 * [Party size 4](max-party-size-4.md) - Dark Sun has at most 4 party members: set the maximum party size to 4 in the game config and check that the GUI and scripts agree. (P1, S)
+* [Outcast dialog explosion (G2010001)](outcast-dialog-explosion.md) - Since talk-range-guards the Outcast's talk G2010001 exceeds the 1500-state budget and is not built: the NPC cannot be talked to. (P1, M)
 * [read_orders fails since the 2026-11-27 merges](read-orders-regression.md) - read_orders passed 4/4 before main merged build-size, continue-button-label and freed-prisoner-talk-delay, and 2 of 9 after (also run alone): Mow opens on the "Oh joy" page although the scenario sets OR25 = 11. (P1, S)
 * [SET_DOOR (REQUEST 2)](set-door-request.md) - Translate REQUEST(2, door, a, 1) to OpenDoor/CloseDoor on both leaves. (P1, S)
 * [Talk range guards](talk-range-guards.md) - Translate GPL RANGE conditions in dialogs instead of assuming them true, so "too far away" guards no longer cut whole talks to one line. (P1, M)

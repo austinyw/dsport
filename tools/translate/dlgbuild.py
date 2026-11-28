@@ -22,9 +22,20 @@ import gplir
 from translate import core as C
 from translate import actions as A
 from translate import stores
+from plain.dsrc import immediate
 
 END = 'END'
 _SETGLOBAL = re.compile(r'SetGlobal\("([^"]+)"')
+
+
+def stale_writes(actions):
+    """Variables a transition's `actions` write that the next state's triggers still see with their old value.
+    GemRB queues transition actions behind BreakInstants(), so normally every write is stale there; a transition
+    of SetGlobals only is compiled with IE_DLG_IMMEDIATE (plain/dsrc.immediate) and they run (instant.ids) before
+    the next state's triggers are evaluated: nothing is stale."""
+    if not actions or immediate(actions):
+        return frozenset()
+    return frozenset(m for a in actions for m in _SETGLOBAL.findall(a))
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
         'WAIT', 'CONTINUE', 'STRING_END'}
 # an exit guard's THEN body ends at the first of these (text, a menu or any control flow): not a guard
@@ -36,6 +47,7 @@ MAX_STATES = 1500
 WIDEN = 3          # variants per location before the static environment is dropped
 MAX_RUNS = 100000  # work budget per dialog
 MAX_COPIES = 1000000  # alternatives copied from run() memo hits per dialog (memory budget)
+MAX_TRANS = 4096   # transitions of one state (G1570001's biggest has 2032)
 
 
 def _is_yes_no(e):
@@ -94,6 +106,7 @@ class DialogBuilder:
         self.todo = []
         self.roots = []             # (cond formula, state)
         self.variants = {}          # (kind, chunk, addr, stack) -> count
+        self.variants2 = {}         # same, for the second widening (immediate writes, see widen)
         # True while no widen() call could have changed its environment: then the build is the same at any
         # widen limit, and the driver skips retrying a too-big dialog with a lower one (faster-builds)
         self.widen_moot = True
@@ -125,22 +138,34 @@ class DialogBuilder:
         """Limit path sensitivity: after WIDEN distinct environments at one location, drop the
         environment there (conditions then become runtime Global() checks). Variables written by the
         `pending` actions (on the transition into this state) are kept: GemRB evaluates this state's
-        transition triggers before those queued actions run, so a runtime check would see stale values."""
+        transition triggers before those queued actions run, so a runtime check would see stale values.
+        When those actions are SetGlobals only (IE_DLG_IMMEDIATE, stale_writes is empty), the written values
+        are kept too for another WIDEN variants (they are known, and keep later IFs static), then dropped as
+        well (Outcast G2010001: its menu replies set 10-18 flags each, every combination was a state)."""
         loc = (kind, chunk, addr, stack)
         key = (kind, chunk, addr, stack, self.fz(env))
         if key in self.memo:
             return env, key
         written = {m for a in pending for m in _SETGLOBAL.findall(a)}
-        # object registers (gname[8]/[12], core.set_register) are kept: no runtime variable holds them
-        kept = {k: v for k, v in env.items() if (isinstance(k, str) and k.startswith('_reg')) or
-                isinstance(k, tuple) and
-                (k[0] == 'cmp' or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in written)}
-        if len(kept) != len(env):                          # kept is a subset: dropping would change env
+        stale = stale_writes(pending)
+
+        def keep(names):
+            # object registers (gname[8]/[12], core.set_register) are kept: no runtime variable holds them
+            return {k: v for k, v in env.items() if (isinstance(k, str) and k.startswith('_reg')) or
+                    isinstance(k, tuple) and
+                    (k[0] == 'cmp' or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
+        kept = keep(written)
+        if len(keep(stale)) != len(env):                   # a subset: dropping would change env
             self.widen_moot = False
         if self.variants.get(loc, 0) >= self.widen_limit:
-            env = kept
-            key = (kind, chunk, addr, stack, self.fz(env))
-            return env, key
+            key = (kind, chunk, addr, stack, self.fz(kept))
+            if key in self.memo or len(stale) == len(written):
+                return kept, key
+            if self.variants2.get(loc, 0) >= self.widen_limit:
+                env = keep(stale)
+                return env, (kind, chunk, addr, stack, self.fz(env))
+            self.variants2[loc] = self.variants2.get(loc, 0) + 1
+            return kept, key
         self.variants[loc] = self.variants.get(loc, 0) + 1
         return env, key
 
@@ -155,7 +180,7 @@ class DialogBuilder:
             return self._run(chunk, addr, stack, env, actions)
         try:
             key = (chunk, addr, stack, frozenset(env.items()),
-                   frozenset(m for a in actions for m in _SETGLOBAL.findall(a)))
+                   frozenset(m for a in actions for m in _SETGLOBAL.findall(a)), not stale_writes(actions))
             hash(key)
         except TypeError:
             return self._run(chunk, addr, stack, env, actions)
@@ -574,10 +599,11 @@ class DialogBuilder:
         elif k is not None and ch.ins[k].name in ('IF', 'WHILE') and has_yes_no(env.get('accum')):
             self.states[idx]['trans'] = self.yes_no_trans(chunk, addr, stack, env, post)
         else:
-            self.states[idx]['trans'] = self.continue_trans(self.run(chunk, addr, stack, env, post))
+            self.states[idx]['trans'] = self.capped(self.continue_trans(self.run(chunk, addr, stack, env, post)))
         return idx
 
     def menu_state(self, chunk, addr, stack, env, _title, post, pending=(), carry=False):
+        stack = self.fold_menu(chunk, addr, stack)
         env, key = self.widen(('M', tuple(pending)) if carry else 'M', chunk, addr, stack, env, pending)
         if key in self.memo:
             return self.memo[key]
@@ -591,7 +617,17 @@ class DialogBuilder:
             self.depth -= 1
         return idx
 
+    def fold_menu(self, chunk, addr, stack):
+        """A MENU whose own return frame (the address after it) is on the stack runs inside a recursive call
+        of its own loop (Outcast G2010001: the silk-armor menu @0x1fba, whose replies call back into the
+        function that shows it). Its replies fold to that frame anyway (push), so share the outer instance's
+        states: the stack below that frame. Same loss as push: the inner frames' remaining code is skipped
+        when the loop ends."""
+        ch = self.chunk(chunk); frame = (chunk, addr + ch.ins[ch.index(addr)].size)
+        return stack[:stack.index(frame)] if frame in stack else stack
+
     def menu_trans(self, chunk, addr, stack, env, post):
+        stack = self.fold_menu(chunk, addr, stack)
         ch = self.chunk(chunk); ins = ch.ins[ch.index(addr)]
         after = addr + ins.size
         out = []
@@ -612,7 +648,14 @@ class DialogBuilder:
                 if g == ('const', False):
                     continue
                 out.append({'text': label, 'cond': g, 'actions': a.actions, 'next': a.target})
-        return out
+        return self.capped(out)
+
+    def capped(self, trans):
+        """A state's transitions, at most MAX_TRANS (a reply forking on many runtime conditions, e.g. 15
+        PartyHasItem checks in S211067A, is 2^15 transitions: too big, the driver retries without forks)."""
+        if len(trans) > MAX_TRANS:
+            raise TooBig(self.name)
+        return trans
 
     def yes_no_trans(self, chunk, addr, stack, env, post):
         """ASK_YES_NO (DS1's yes/no prompt after a text) -> 'Yes' / 'No' replies; each runs on with the
@@ -625,7 +668,7 @@ class DialogBuilder:
                 if a.cond == ('const', False):
                     continue
                 out.append({'text': label, 'cond': a.cond, 'actions': a.actions, 'next': a.target})
-        return out
+        return self.capped(out)
 
     @staticmethod
     def continue_trans(alts):

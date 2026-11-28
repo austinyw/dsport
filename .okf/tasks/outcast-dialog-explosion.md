@@ -3,11 +3,11 @@ type: task
 title: 'Outcast dialog explosion (G2010001)'
 description: 'Since talk-range-guards the Outcast''s talk G2010001 exceeds the 1500-state budget and is not built: the NPC cannot be talked to.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: M
 depends_on: []
-touches: [tools/translate/dlgbuild.py, tools/translate/core.py, tests/scenarios/]
+touches: [tools/translate/dlgbuild.py, tools/plain/dsrc.py, tools/plain/dlint.py, tools/ie/formats.py, tests/scenarios/]
 tags: [dialog, translator, regression]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Found by [Dialog portrait gaps](/tasks/dialog-portrait-gaps.md) (2026-11-28): the Outcast (oid 39, D1RG1E, GPL 201 talk handler @0x0001) has no DLG in the build. `todo_rgn1E.txt`: `G2010001: TOO BIG (1500 states, ...)`. It was built before (654 states, `try_dialog.py 1E G2010001` at 1cab13b and 06a317f); it fails from 0c5f318 ([Talk range guards](/tasks/talk-range-guards.md)) on. So in game the Outcast can't be talked to, and the Outcast's portrait (PORT 96) never shows.
+
+**Result (2026-11-28):** G2010001 builds (widen 0, 1146 states) and scenario `outcast_menu` talks to the Outcast, reaches the menu loop (replies appear and disappear with the flags) and shows PORT 96; 56/56 scenarios pass, dlint 0 issues. Three translator changes (details in [Translator internals](/translation/translator-internals.md)): SetGlobal-only transitions are compiled IE_DLG_IMMEDIATE, so their writes aren't stale and a second widening level can drop them; a MENU inside a recursive call of its own loop shares the outer states (`fold_menu`); a state may have at most 4096 transitions (`MAX_TRANS`), since S211067A/S2112F30 otherwise forked 2^15 ways (36 MB each). All .d sources 145.0 → 143.8 MB.
 
 ## Context
 - GPL 201 @0x005a: `IF RANGE(gname[5], name(-40)) == 999` and `IF RANGE(gname[5], name(-38)) == 999` → `CALL_LOCAL(@01cc)`, else the main talk (@0x0094 on). Before the range guards, the untranslated RANGE was assumed true, so only the @01cc branch was built. Now both are built (`InMyArea`/`StateCheck` triggers), and the main branch explodes.
