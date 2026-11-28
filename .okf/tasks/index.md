@@ -5,7 +5,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Ready (no open dependencies)
 
 * [Dark Sun behaviour or GemRB behaviour? Review the choices](ds-way-vs-gemrb-way.md) - Review the decisions and done tasks: where did the port keep the original Dark Sun way of doing things and where did it take the GemRB/Infinity Engine way, and is each choice deliberate? (P1, M)
-* [Scenario runs without sound (-q)](harness-no-sound.md) - harness.py starts GemRB with -q so test runs make no sound (4 instances at once with -j4). (P1, S)
 * [Party size 4](max-party-size-4.md) - Dark Sun has at most 4 party members: set the maximum party size to 4 in the game config and check that the GUI and scripts agree. (P1, S)
 * [Dark Sun fonts](darksun-fonts.md) - Use the Dark Sun fonts in GemRB: convert the original FONT resources to a format GemRB reads (BAM fonts or TTF), or find existing ones (https://gemrb.org/Fonts.html). (P2, M)
 * [DebugMode flags in tests](debugmode-flags.md) - Learn what each GemRB DebugMode bit does (https://gemrb.org/Manpage.html) and use the right ones for scenario runs and for normal builds. (P2, S)
@@ -74,6 +73,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Door records per region](door-records.md) - A tool that lists every DS1 door (leaves, state, size, cells, closed/open frames) for the area converter. (P1, S)
 * [Door toggles and door cells](door-toggle-and-cells.md) - TOGGLE_STATE on a door and the BLOCK/UNBLOCK_CELL calls on its cells become OpenDoor/CloseDoor; other cells become their own task. (P1, M)
 * [Doors as IE doors](doors-as-ie-doors.md) - Doors are baked into the background, so the arena gates block exits; make them IE doors and translate SET_DOOR/UNBLOCK_CELL. (P1, L)
+* [Scenario runs without sound (-q)](harness-no-sound.md) - harness.py starts GemRB with -q so test runs make no sound (4 instances at once with -j4). (P1, S)
 * [Convert DS items to ITM with icons](item-itm-conversion.md) - Every DS1 item record becomes an ITM with its Dark Sun stats and a 2x-upscaled sprite icon; add a LEGS slot. (P1, L)
 * [Translate GIVE/TAKE/SEARCH/DROP](item-script-actions.md) - Map the GPL item operations to IE actions and triggers in dialogs and scripts. (P1, M)
 * [read_orders fails since the 2026-11-27 merges](read-orders-regression.md) - read_orders passed 4/4 before main merged build-size, continue-button-label and freed-prisoner-talk-delay, and 2 of 9 after (also run alone): Mow opens on the "Oh joy" page although the scenario sets OR25 = 11. (P1, S)
