@@ -519,12 +519,160 @@ def field_formula(l, op, r, env, chunk):
     return ('not', f) if neg else f
 
 
+# The DS clock, gname[9]: game seconds, +1 every 64 ticks of the 96 Hz timer on the map (1.5 a real second),
+# +60 a combat round, PASS_TIME n +60 n (yuan-ti dsun-exe-reference, register 9). GemRB's GameTime runs
+# Time.defaultTicksPerSec = 15 ticks a real second, so one DS second is 10 ticks at the same pace.
+# Scripts store the time (`v = gname[9] / d + c`) and later compare (`(v + n) > gname[9] / d`). The port
+# keeps one GemRB timer per (variable, offset K) a comparison uses (scan_clock): `v + n > now / d` is
+# `v * d + n * d > now`, i.e. the timer <v>T<K> (K = n * d DS seconds) set to "stored time + K" has not
+# expired. A SET writes every timer of its variable (clock_set). The DS variables are shared scratch
+# (gbignum[1] in many scripts), and so are the timers, as in DS.
+CLOCK = ('var', 'gname', 9)
+CLOCK_TICKS = 10                  # GemRB ticks per DS second
+TICKS_PER_SEC = 15                # SetGlobalTimer's unit: seconds of 15 ticks
+
+
+def clock_lin(e, env, chunk):
+    """Linear form of an arithmetic expression over the clock -> (var or None, var coef, clock coef, const)
+    (Fractions), else None. GPL arithmetic runs left to right (static); a division only scales the clock."""
+    from fractions import Fraction as Fr
+    t = e[0]
+    if t == 'num':
+        return (None, Fr(0), Fr(0), Fr(e[1]))
+    if t == 'var':
+        if e[:3] == CLOCK:
+            return (None, Fr(0), Fr(1), Fr(0))
+        if e[1] == 'gname':
+            return None
+        v = static(e, env, chunk)
+        if isinstance(v, int):
+            return (None, Fr(0), Fr(0), Fr(v))
+        return (e[:3], Fr(1), Fr(0), Fr(0))
+    if t != 'bin':
+        return None
+    items = e[1]
+    acc = clock_lin(items[0], env, chunk)
+    for i in range(1, len(items), 2):
+        op, rhs = items[i], clock_lin(items[i + 1], env, chunk)
+        if acc is None or rhs is None:
+            return None
+        (va, ka, na, ca), (vb, kb, nb, cb) = acc, rhs
+        if op in ('+', '-'):
+            s = 1 if op == '+' else -1
+            if va is not None and vb is not None and va != vb:
+                return None
+            acc = (va or vb, ka + s * kb, na + s * nb, ca + s * cb)
+        elif op == '*' and (vb is None and nb == 0 or va is None and na == 0):
+            f, (v, k, n, c) = (cb, acc) if vb is None and nb == 0 else (ca, rhs)
+            acc = (v, k * f, n * f, c * f)
+        elif op == '/' and vb is None and nb == 0 and cb and va is None:
+            acc = (None, Fr(0), na / cb, ca / cb if na else Fr(int(ca / cb)))
+        else:
+            return None
+    return acc
+
+
+def clock_offset(l, op, r, env, chunk):
+    """Comparison `l op r` of a variable with the clock -> (variable, K DS seconds, op) meaning
+    `v * d + K op now` (d: the clock's divisor), else None."""
+    if op not in ('>', '<', '>=', '<='):
+        return None
+    a, b = clock_lin(l, env, chunk), clock_lin(r, env, chunk)
+    if a is None or b is None:
+        return None
+    if a[0] is not None and b[0] is not None and a[0] != b[0]:
+        return None
+    var, k, n, c = a[0] or b[0], a[1] - b[1], a[2] - b[2], a[3] - b[3]   # k*v + n*now + c op 0
+    if var is None or k not in (1, -1) or n == 0 or (k > 0) == (n > 0):
+        return None
+    if k < 0:
+        k, n, c, op = -k, -n, -c, _FLIP[op]
+    d = -1 / n                                    # v + c - now / d op 0  ->  v*d + c*d op now
+    return var, c * d, op
+
+
+def clock_timer(name, K):
+    """Global of variable `name`'s timer for offset K (DS seconds): GB04T300, GB01TM120."""
+    K = round(K)
+    return f'{name}T{"M" if K < 0 else ""}{abs(K)}'
+
+
+def clock_formula(l, op, r, env, chunk):
+    """A comparison with the clock -> formula on the variable's timer, or None (not a clock comparison).
+    A value the same path stored (env '_clock<key>': its offset from now) folds to a constant."""
+    co = clock_offset(l, op, r, env, chunk)
+    if co is None:
+        return None
+    var, K, op = co
+    name = var_name(var[1], var[2], chunk)
+    if name is None:
+        return None
+    off = env.get(f'_clock{var_key(var, chunk)}')
+    if off is not None:
+        x = off + K                               # v*d + K - now, now being the time of the SET
+        return ('const', bool({'>': x > 0, '>=': x >= 0, '<': x < 0, '<=': x <= 0}[op]))
+    # unset (0): GlobalTimerNotExpired is false, as DS's `0 + K > now`; `0 < now` is true, so `<` is its negation
+    nx = ('lit', f'GlobalTimerNotExpired("{clock_timer(name, K)}","GLOBAL")')
+    return nx if op in ('>', '>=') else ('not', nx)
+
+
+def clock_set(tgt, val, env, chunk, offsets):
+    """SET v = gname[9] / d + c -> SetGlobalTimer actions for every offset K the game compares v with
+    (offsets: scan_clock's map), or None when val is not such a time. Marks v in env (clock_formula)."""
+    if tgt[0] != 'var':
+        return None
+    lin = clock_lin(val, env, chunk)
+    name = var_name(tgt[1], tgt[2], chunk)
+    if lin is None or lin[0] is not None or lin[2] <= 0 or name is None:
+        return None
+    off = lin[3] / lin[2]                         # v = now/d + c  ->  v*d = now + c*d
+    vk = var_key(tgt, chunk)
+    env[vk] = OPAQUE
+    env[f'_clock{vk}'] = off
+    acts = []
+    for K in sorted(offsets.get(name, ())):
+        secs = max(0, round((off + K) * CLOCK_TICKS / TICKS_PER_SEC))   # in the past: expired at once
+        acts.append(f'SetGlobalTimer("{clock_timer(name, K)}","GLOBAL",{secs})')
+    return acts
+
+
+def scan_clock(gpldata, field_types):
+    """{variable name: {K}} of every comparison with the clock in the game (clock_offset; see CLOCK)."""
+    import gplir
+    out = {}
+
+    def walk(x, cid):
+        if not isinstance(x, (list, tuple)):
+            return
+        if x and x[0] == 'bin' and len(x[1]) == 3 and x[1][1] in _FLIP:
+            co = clock_offset(x[1][0], x[1][1], x[1][2], {}, cid)
+            name = co and var_name(co[0][1], co[0][2], cid)
+            if name:
+                out.setdefault(name, set()).add(round(co[1]))
+        for y in x:
+            walk(y, cid)
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            cid = num if tag == 'GPL ' else 1000 + num
+            for ins in ins_list:
+                walk(ins.args, cid)
+    return out
+
+
 def formula(e, env, chunk):
     """Boolean formula for 'e is true' after substituting statically known values."""
     v = static(e, env, chunk)
     if v is not UNKNOWN:
         return ('const', bool(v) if not isinstance(v, tuple) else True)
     t = e[0]
+    if t == 'bin' and len(e[1]) == 3 and e[1][1] in _FLIP:
+        f = clock_formula(e[1][0], e[1][1], e[1][2], env, chunk)
+        if f is not None:
+            return f
     for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):
         if x[0] == 'var':
             v = env.get(var_key(x, chunk))
@@ -569,6 +717,20 @@ def formula(e, env, chunk):
                     return ('const', True)
                 return ('lit', f'RandomNum({rnd},{rv + 1})')
             raise Untranslatable(f'comparison {gpl_text(e)}')
+        if len(items) > 3 and items[1] in _FLIP:
+            # `a > b / 2`, no parentheses: left to right, the comparison's 0/1 goes on through constant
+            # arithmetic (GPL 59@0x05b1 `(gbignum[4] + 1) > gname[9] / (60 / 30)` is always 0)
+            tail = [(items[i], static(items[i + 1], env, chunk)) for i in range(3, len(items), 2)]
+            if all(op in _ARITH and isinstance(v, int) for op, v in tail):
+                truth = []
+                for acc in (0, 1):
+                    for op, v in tail:
+                        acc = _ARITH[op](acc, v)
+                    truth.append(bool(acc))
+                if truth[0] == truth[1]:
+                    return ('const', truth[0])
+                f = formula(('bin', items[:3]), env, chunk)
+                return f if truth[1] else ('not', f)
         # left-to-right chain of && / || (GPL has no precedence)
         f = formula(items[0], env, chunk)
         for i in range(1, len(items), 2):
