@@ -3,7 +3,7 @@ type: task
 title: 'search_flag fails on main: wrong state after "Goodbye." in Cragg''s body dialog'
 description: 'Scenario search_flag fails every run since script-fresh-locals: trace var mismatch on S1686355 (s1 -> s421 on "Goodbye.").'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: M
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Make scenario `search_flag` pass again, fixing the translator if the fault is there, or the scenario if it no longer matches the corrected flow.
+
+Result (2026-11-28): fixed by [outcast-dialog-explosion](/tasks/outcast-dialog-explosion.md) (73a66c8, the only translator merge since the failure was seen), no change here. Its immediate SetGlobal transitions and `stale_writes` rebuilt S1686355: "Goodbye." in s1 now goes unconditionally to s730 (before: s421). `search_flag` passes 3/3 alone and in `harness.py --all`.
 
 Note (2026-11-28, outcast-dialog-explosion): `search_flag` passes since that task (in the full run and alone; S1686355 changed). Likely cause, unverified: the root transitions' fresh-locals resets (SetGlobal ... 0) were queued, so the next state's triggers saw the stale lflag[7] = 1; they are compiled IE_DLG_IMMEDIATE now and run first. Confirm (e.g. the DT trace of the passing run vs the failing one) and close.
 
