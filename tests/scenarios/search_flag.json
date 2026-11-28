@@ -23,7 +23,8 @@
     {"dialog": "S1686355", "speaker": "DS31"},
     {"shot": "cragg_body"},
     {"continue": true},
+    {"say": "Goodbye"},
     {"wait": 800},
-    {"expect": "Global(\"L168F01\",\"GLOBAL\",1)", "label": "the body greeting ran (L168F07 = 1 from the first talk ends it after page 1)"}
+    {"expect": "Global(\"L168F01\",\"GLOBAL\",1)", "label": "the body greeting ran and went on to its menu (task script-fresh-locals: the handler's locals start at 0, so lflag[7] = 1 from the first talk no longer ends it after page 1)"}
   ]
 }
