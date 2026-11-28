@@ -3,9 +3,9 @@
 Reads the build's portrait report (work/ds1/src/todo/portraits.json, written by build_game), the built CREs
 (small portrait, 0x34) and the dialog sources, and prints one line per talk speaker without a portrait:
 oid, name, region, dialog, its first line, whether the dialog was cut to one state by an untranslated
-condition (a translator gap, not a missing portrait), and the PORT ids its GPL chunk shows (SHOW_PIC).
-Then a summary of the script-started dialogs: their speaker in GemRB is Player1 (StartDialogOverride on
-Player1), so no CRE portrait of ours shows there.
+condition, or not built at all (TOO BIG / RECURSION in todo_rgn*.txt): both translator gaps, not missing
+portraits. Then the PORT ids its GPL chunk shows (SHOW_PIC). Then a summary of the script-started dialogs:
+they start on a helper owner D1NAR<id> that shows the portrait DS shows, or none (task script-dialog-portraits).
 
     python tools/portrait_gaps.py
 """
@@ -44,6 +44,17 @@ def dialog_info(name):
             states == 1 and 'assumed true' in t)
 
 
+def unbuilt():
+    """Dialogs the translator gave up on: name -> reason (TOO BIG, RECURSION), from todo_rgn*.txt."""
+    out = {}
+    todo = os.path.join(SRC, 'todo')
+    for f in sorted(os.listdir(todo)):
+        if f.startswith('todo_rgn') and f.endswith('.txt'):
+            for m in re.finditer(r'^(\w+): (TOO BIG|RECURSION)', open(os.path.join(todo, f), encoding='utf-8').read(), re.M):
+                out[m.group(1)] = m.group(2)
+    return out
+
+
 def chunk_pics(name):
     """SHOW_PIC ids anywhere in the dialog's GPL chunk (from the extract's disassembly): what DS shows."""
     m = re.match(r'G(\d{3})', name)
@@ -64,6 +75,7 @@ def main():
     rep = json.load(open(os.path.join(SRC, 'todo', 'portraits.json'), encoding='utf-8'))
     strs, nm = tra(os.path.join(SRC, 'text', 'strings.tra')), names(os.path.join(SRC, 'creatures', 'names.yaml'))
     gaps = noncre = 0
+    failed = unbuilt()
     print('talk speakers without a portrait:')
     for k, v in rep['talk'].items():
         oid = int(k)
@@ -77,12 +89,13 @@ def main():
             reg, say, n, cut = dialog_info(d)
             line = strs.get(say, '')[:60]
             print(f'  {oid:5d} {strs.get(nm.get(f"D1C{oid:05d}"), "?")[:20]:20} D1RG{reg} {d} {n} states'
-                  f'{" CUT by an untranslated condition" if cut else ""}; DS ids {chunk_pics(d)}; "{line}"')
+                  f'{" CUT by an untranslated condition" if cut else ""}'
+                  f'{f" NOT BUILT ({failed[d]}): translator gap" if d in failed else ""}; DS ids {chunk_pics(d)}; "{line}"')
     print(f'{gaps} without a portrait; {noncre} talk speakers have no CRE (placed nowhere)')
     s = rep['script']
     with_pic = [d for d, v in s.items() if v['pics']]
-    print(f'script-started dialogs: {len(s)}; {len(with_pic)} show a DS portrait (GemRB shows Player1), '
-          f'{len(s) - len(with_pic)} show none in DS (narration)')
+    print(f'script-started dialogs: {len(s)}; {len(with_pic)} show a DS portrait (their D1NAR<id> owner shows it), '
+          f'{len(s) - len(with_pic)} show none (narration, D1NAR000)')
 
 
 if __name__ == '__main__':
