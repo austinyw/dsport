@@ -4,7 +4,7 @@ title: 'Fresh GPL locals in script handlers'
 description: 'Talk dialogs now start GPL locals at 0 (dlgbuild fresh_locals); check whether bafbuild handlers need the same.'
 status: draft
 task_state: open
-priority: 3
+priority: 2
 size: M
 depends_on: []
 touches: [tools/translate/bafbuild.py]
@@ -19,7 +19,10 @@ generated:
 ## Goal
 GPL locals are per-call stack state that start at 0 ([GPL semantics](/translation/gpl-semantics.md)). Talk dialogs honour this since semyon-offer-check (`DialogBuilder.fresh_locals`, [Translator internals](/translation/translator-internals.md)). Script handlers that bafbuild translates (triggers, area entry, resumable handlers) still read the `L<chunk>F/N` GLOBALs left by earlier calls.
 
+A known case (runtime-other-register, 2026-11-27): the steam tank handler GPL 47@0x02fb (D1RG270E.baf). Its random switch sets lflag[1] or lflag[2] and CLONEs; the lflag[1]/lflag[2] blocks after it read `L047F01`/`L047F02` at runtime, so every case also gets a path where the *other* flag is stale (left set by an earlier use). Those impossible paths hold all 55 remaining `FOLLOW(gname[5], gname[8])` TODOs at 47@0x0676 (script dialogs resuming at 47@0x0657 without a CLONE, so OTHER is unknown) and make the switch unit branch past its budget (15 "branch budget" cuts).
+
 ## Approach
+- The switch runs in its own unit ('random switch' cut, bafbuild), so the entry's static zeros must reach that unit: carry the static values of the handler chunk's locals across cuts (they are SetGlobal'd, so the runtime value matches), or reset them at the entry and keep them static in resumed units.
 - Find bafbuild handlers that read a local before writing it on some path (a static scan like `DialogBuilder.silent_body`); count them first. If there are none, close this task with that result.
 - Resumable handlers (`script-resumable-handlers`) span several script passes, so reset only at the handler's entry (resume point 0), never on a resume.
 
