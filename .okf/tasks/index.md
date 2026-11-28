@@ -4,7 +4,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Dark Sun behaviour or GemRB behaviour? Review the choices](ds-way-vs-gemrb-way.md) - Review the decisions and done tasks: where did the port keep the original Dark Sun way of doing things and where did it take the GemRB/Infinity Engine way, and is each choice deliberate? (P1, M)
 * [Scenario runs without sound (-q)](harness-no-sound.md) - harness.py starts GemRB with -q so test runs make no sound (4 instances at once with -j4). (P1, S)
 * [Party size 4](max-party-size-4.md) - Dark Sun has at most 4 party members: set the maximum party size to 4 in the game config and check that the GUI and scripts agree. (P1, S)
 * [Dark Sun fonts](darksun-fonts.md) - Use the Dark Sun fonts in GemRB: convert the original FONT resources to a format GemRB reads (BAM fonts or TTF), or find existing ones (https://gemrb.org/Fonts.html). (P2, M)
@@ -70,6 +69,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Done
 
+* [Dark Sun behaviour or GemRB behaviour? Review the choices](ds-way-vs-gemrb-way.md) - Review the decisions and done tasks: where did the port keep the original Dark Sun way of doing things and where did it take the GemRB/Infinity Engine way, and is each choice deliberate? (P1, M, done)
 * [ARE door entries](are-door-entries.md) - Write ARE door entries with DS state, impeded cells and script names, so closed doors block and open doors let the party through. (P1, M)
 * [Door records per region](door-records.md) - A tool that lists every DS1 door (leaves, state, size, cells, closed/open frames) for the area converter. (P1, S)
 * [Door toggles and door cells](door-toggle-and-cells.md) - TOGGLE_STATE on a door and the BLOCK/UNBLOCK_CELL calls on its cells become OpenDoor/CloseDoor; other cells become their own task. (P1, M)

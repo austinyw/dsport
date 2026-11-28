@@ -41,6 +41,10 @@ Decisions made by the user. Change them only when the user does.
 | Chargen psionics | Psionic choices are part of chargen and must be choosable now; their effects may be stubbed until Phase 4 | 2026-11-26 |
 | Skills | BG1/BG2 model: thief skills plus weapon proficiencies. Fighter classes get the most proficiency slots; only thief classes get thief skill points; everyone else gets a few slots for one weapon, capped ([Proficiencies and thief skills](/tasks/ds-proficiencies-skills.md)) | 2026-11-26 |
 | Art sets | All art offers both DS1 and DS2 versions, even in the DS1 game (portraits first) ([Portraits](/tasks/ds-portraits.md)) | 2026-11-26 |
+| DS vs GemRB | Content and look: DS; rules numbers: DS where DS1 has them, BG2 systems fill the gaps; controls and engine mechanics: GemRB/BG2 ([Dark Sun way or GemRB way](/decisions/ds-vs-gemrb.md)) | 2026-11-27 |
+| Party display | Every party member is shown on the map (GemRB), not DS's single leader figure | 2026-11-27 |
+| DS bugs | Clear DS1 bugs in rules data or scripts are fixed and noted in their concept | 2026-11-27 |
+| Click distance | A click on a far object walks the PC there, then the handler runs (GemRB way) | 2026-11-27 |
 
 ## Licensing
 Never ship SSI data: `build/`, `work/` and `extract/` stay local. The demo placeholder UI is CC-BY-SA/OFL. OpenDS and yuan-ti code reused here is MIT (vendored in `tools/vendor`, with its licence). darksun-recompiled has no licence: reference only.

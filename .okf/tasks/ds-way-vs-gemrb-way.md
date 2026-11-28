@@ -3,7 +3,7 @@ type: task
 title: 'Dark Sun behaviour or GemRB behaviour? Review the choices'
 description: 'Review the decisions and done tasks: where did the port keep the original Dark Sun way of doing things and where did it take the GemRB/Infinity Engine way, and is each choice deliberate?'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: M
 depends_on: []
