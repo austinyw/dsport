@@ -147,7 +147,7 @@
 146 Polymorph(I:AnimationType*animate)
 147 RemoveSpell(I:Spell*spell)
 147 RemoveSpellRES(S:RES*)
-148 BashDoor('0':Object*)
+148 BashDoor(O:Object*)
 149 EquipMostDamagingMelee()
 150 StartStore(S:Store*,O:Target*)
 151 DisplayString(O:Object*,I:StrRef*)
