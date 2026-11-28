@@ -93,6 +93,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Creature inventories from RDFF](creature-inventories.md) - Put the items DS1 creatures carry (RDFF entries 2/4) into their CREs so they can be looted and given. (P2, M)
 * [Dark Sun fonts](darksun-fonts.md) - Use the Dark Sun fonts in GemRB: convert the original FONT resources to a format GemRB reads (BAM fonts or TTF), or find existing ones (https://gemrb.org/Fonts.html). (P2, M)
 * [DebugMode flags in tests](debugmode-flags.md) - Learn what each GemRB DebugMode bit does (https://gemrb.org/Manpage.html) and use the right ones for scenario runs and for normal builds. (P2, S)
+* [1280x720 as the default resolution](default-720p.md) - build_game.write_cfgs writes Width=1280 Height=720 (user choice after widescreen); the suite runs at 720p and the widescreen scenario covers 1920x1080. (P2, S)
 * [Text-free dialog code run by a script](dialog-code-to-bcs.md) - Loops and branches with no text that dialogs skip or collapse (94 loops in 76 dialogs, 3 last-resort collapses) run as BCS started by the dialog. (P2, L)
 * [Dialog speaker portraits from DS](dialog-speaker-portraits.md) - Show the portrait DS dialogs set (GPL print command 1, PORTRAIT) on the speaking creature, so the dialog panel shows it the GemRB way. (P2, M)
 * [Using doors](door-use-semantics.md) - DS door use (locked, stuck, secret messages) and doors that host USE/LOOK/USEWITH handlers move to IE doors. (P2, M)

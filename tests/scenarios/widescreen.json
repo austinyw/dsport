@@ -1,9 +1,9 @@
 {
  "name": "widescreen",
- "about": "16:9 screen (task widescreen): the scenario's cfg runs GemRB at 1280x720 (harness.py widescreen --res 1920x1080 for another 16:9 size). Area view, Jark's dialog, his store, the inventory and the Esc menu: each window lies inside the screen, the store, inventory and menu centred; a screenshot of each.",
+ "about": "16:9 screen (task widescreen): the scenario's cfg runs GemRB at 1920x1080 (the build default is 1280x720; harness.py widescreen --res WxH for another size). Area view, Jark's dialog, his store, the inventory and the Esc menu: each window lies inside the screen, the store, inventory and menu centred; a screenshot of each.",
  "cfg": {
-  "Width": 1280,
-  "Height": 720
+  "Width": 1920,
+  "Height": 1080
  },
  "start": {
   "area": "D1RG1A",
