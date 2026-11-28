@@ -414,15 +414,7 @@ def map_action(ins, env, chunk, ctx):
         if code == 18:                      # SET_ALLEGIANCE(who, a): combat-record allegiance of the matches
             who, a = C.obj_ref(ins.args[1], env, chunk), C.static(ins.args[2], env, chunk)
             if who and isinstance(a, int):
-                ea, oid = allegiance_ea(a), owner_id(ins.args[1], ctx, env)
-                acts = [f'ChangeEnemyAlly({who},{ea})']
-                if oid is not None and abs(oid) in ctx.templates:
-                    # DS sets every match; ChangeEnemyAlly reaches one object of the name. The template's CRE
-                    # script, which its TRANSFORM/CLONE copies share, applies AL<oid> to each of them
-                    # (bafbuild.allegiance_blocks)
-                    ctx.allegiances.setdefault(abs(oid), set()).add(ea)
-                    acts.append(f'SetGlobal("{allegiance_var(abs(oid))}","GLOBAL",{ea})')
-                return acts, None
+                return set_allegiance(who, owner_id(ins.args[1], ctx, env), allegiance_ea(a), ctx), None
             return [], 'SET_ALLEGIANCE of a computed object/allegiance'
         if code in (15, 16):                # MOVE_CURSOR (DS pointer mode), MUSIC_LEVEL (music-and-sound task)
             return [], None
@@ -451,6 +443,8 @@ def map_action(ins, env, chunk, ctx):
                 return [], 'TRAP of a computed object'
             acts, why = _create_at(ctx.trap(oid), ins.args[2], ins.args[3], env, chunk, ctx)
             return acts, why and f'TRAP {oid}: {why}'
+        if code == 14:                      # ARENA_BOUT (GPL 2, the arena announcer): see arena_bout
+            return arena_bout(ctx), None
         nm, doc = _REQ.get(code, (f'REQUEST {code}', ''))
         return [], f'{nm}: {doc}'
     if n == 'HUNT':                         # HUNT(who): who goes after the active party member
@@ -492,6 +486,40 @@ def map_action(ins, env, chunk, ctx):
 
 FLEE_TIME = 150                             # RunAwayFrom time (AI updates, 15 per second): ten seconds
 
+# ARENA_BOUT (REQUEST 14, DSUN.EXE): around the active member's cell, Celgor (296) at (-3, +18), the rampager (171)
+# at (+3, +18) and two of 269 at (+3, +16) and (+3, +20); Celgor gets allegiance 1 (the party's side), the party 4
+# (a side of its own: nobody's target), the view centres on Celgor, FIGHT at his cell; the script goes on when the
+# fight is over. Here: Celgor ALLY, the others keep their own (hostile) EA and DSCOMBAT makes them fight; the
+# party stays PC (GemRB has no "own side" for PCs), behind the closed pen gate. The dialog that reaches it ends
+# (dlgbuild); while BOUT_VAR = 1 no script starts a dialog (bafbuild.blocks_baf), so the handler that ran
+# it goes on only after the bout; bafbuild.bout_blocks ends it (BOUT_VAR = 2).
+BOUT_VAR = 'DSBOUT'
+BOUT_CELGOR, BOUT_FOES = 296, ((171, 3, 18), (269, 3, 16), (269, 3, 20))
+
+
+def arena_bout(ctx):
+    ctx.bout_regions = getattr(ctx, 'bout_regions', set()) | {ctx.region}
+    cell = 16 * ctx.scale
+    acts = [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Player1,[{dx * cell}.{dy * cell}])'
+            for oid, dx, dy in ((BOUT_CELGOR, -3, 18),) + BOUT_FOES]
+    celgor = f'"{C.obj_script_name(BOUT_CELGOR)}"'
+    acts += set_allegiance(celgor, BOUT_CELGOR, allegiance_ea(1), ctx)
+    for oid in dict.fromkeys(oid for oid, _, _ in BOUT_FOES):     # FIGHT: Celgor's foes turn hostile
+        acts += set_allegiance(f'"{C.obj_script_name(oid)}"', oid, allegiance_ea(2), ctx)
+    return acts + [f'MoveViewObject({celgor},0)', f'SetGlobal("{BOUT_VAR}","GLOBAL",1)']
+
+
+def bout_over():
+    """Trigger lines (CNF) true once one side of the bout is dead: Celgor, or the rampager and both of 269
+    (copies share a script name, so the death variable counts them)."""
+    celgor = f'Dead("{C.obj_script_name(BOUT_CELGOR)}")'
+    foes = {}
+    for oid, _, _ in BOUT_FOES:
+        foes[oid] = foes.get(oid, 0) + 1
+    return [l for oid, n in foes.items() for l in
+            ('OR(2)', '  ' + celgor,
+             f'  GlobalGT("SPRITE_IS_DEAD{C.obj_script_name(oid)}","GLOBAL",{n - 1})')]
+
 
 def _order_oid(e, env, chunk, ctx):
     oid = owner_id(e, ctx, env)
@@ -522,6 +550,17 @@ def door_actions(door, open_it):
 def allegiance_var(oid):
     """GLOBAL: the EA the last SET_ALLEGIANCE gave template `oid`; LOCALS: the EA a copy has applied."""
     return f'AL{oid}'
+
+
+def set_allegiance(who, oid, ea, ctx):
+    """Actions giving `who` (object `oid` when known) EA `ea`."""
+    acts = [f'ChangeEnemyAlly({who},{ea})']
+    if oid is not None and abs(oid) in ctx.templates:
+        # DS sets every match; ChangeEnemyAlly reaches one object of the name. The template's CRE script, which
+        # its TRANSFORM/CLONE copies share, applies AL<oid> to each of them (bafbuild.allegiance_blocks)
+        ctx.allegiances.setdefault(abs(oid), set()).add(ea)
+        acts.append(f'SetGlobal("{allegiance_var(abs(oid))}","GLOBAL",{ea})')
+    return acts
 
 
 def allegiance_ea(a):

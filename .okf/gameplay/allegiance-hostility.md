@@ -21,3 +21,8 @@ SET_ALLEGIANCE (REQUEST 18) maps to `ChangeEnemyAlly`; `allegiance_ea` decodes D
 - FIGHT still maps to `Enemy()` on the speaker; the fight itself comes from a generic AI script `DSCOMBAT` (`gemrb/baf/DSCOMBAT.baf`, compiled by `build_game.py`): `See(NearestEnemyOf(Myself))` -> `Attack(NearestEnemyOf(Myself))`. Every creature CRE gets it in the default script slot (0x268, `make_cre(default_script=)`); door leaves do not.
 - CRE attacks per round (0x53) were 0, so hostile creatures never swung. `make_cre(attacks=)` now takes the number of DS natural attacks, clamped to 1..5.
 - `hostile_turn` also expects `CombatCounterGT(0)` and `HPPercentLT(Player1,100)` after the turn.
+
+## Arena bout (2026-11-28, task [Arena bout](/tasks/arena-bout-request.md))
+- DS gives the party allegiance 4 (a side of its own, nobody's target) for the bout. GemRB has no such side for PCs, so the party stays PC; Celgor (DS allegiance 1) becomes ALLY and his foes ENEMY, and `DSCOMBAT` makes them fight each other (each other's nearest enemy; the party is behind the closed pen gate).
+- The bout's monsters are not hostile by their own record: the FIGHT part of ARENA_BOUT has to turn them (scenario `arena_opening`, `Allegiance("DS171",255)`).
+- A death test over several copies of one object: `GlobalGT("SPRITE_IS_DEAD<name>","GLOBAL",n-1)` (GemRB increments the death variable per death; `Dead("<name>")` is true after the first).
