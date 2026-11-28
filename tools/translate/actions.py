@@ -81,6 +81,18 @@ def _register(ins, env, chunk, ctx):
     return [f'SetGlobal("{trig_var(letter, oid)}","GLOBAL",{k})'], None
 
 
+def _cell_offset(e, var):
+    """`var` -> 0, `var + n` / `var - n` (n constant) -> +-n, else None."""
+    e = _unwrap(e)
+    if e == var:
+        return 0
+    if e[0] == 'bin' and len(e[1]) == 3 and _unwrap(e[1][0]) == var and e[1][1] in ('+', '-'):
+        n = _unwrap(e[1][2])
+        if n[0] == 'num':
+            return n[1] if e[1][1] == '+' else -n[1]
+    return None
+
+
 def _create_at(cre, x, y, env, chunk, ctx):
     """Actions creating CRE `cre` at cell (x, y): the cell of the last GETXY object, or a constant cell."""
     if (x, y) == CELL and env.get('getxy'):
@@ -91,6 +103,10 @@ def _create_at(cre, x, y, env, chunk, ctx):
             # the PC: a click then selects the PC).
             return [f'CreateCreatureImpassableAllowOverlap("{cre}",[-1.-1],0)'], None
         return [f'CreateCreatureObjectOffset("{cre}",{env["getxy"]},[0.0])'], None
+    dx, dy = _cell_offset(x, CELL[0]), _cell_offset(y, CELL[1])
+    if dx is not None and dy is not None and env.get('getxy'):
+        # GETXY cell + constant cells (trap rings around the party): one DS cell is 16 original px
+        return [f'CreateCreatureObjectOffset("{cre}",{env["getxy"]},[{dx * 16 * ctx.scale}.{dy * 16 * ctx.scale}])'], None
     tx, ty = C.static(x, env, chunk), C.static(y, env, chunk)
     if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
         _, px, py = ctx.point(ctx.region, tx, ty)
@@ -429,6 +445,12 @@ def map_action(ins, env, chunk, ctx):
                 _, px, py = ctx.point(ctx.region, tx, ty)
                 return [f'CreateVisualEffect("{eff}",[{px}.{py}])'], None
             return [], 'PLACE_OBJECT at a computed cell'
+        if code == 7:                       # TRAP(-who, x, y): avoided by find traps or set off (tools/traps.py)
+            oid = _object_id(ins.args[1])
+            if not isinstance(oid, int) or oid <= 0:
+                return [], 'TRAP of a computed object'
+            acts, why = _create_at(ctx.trap(oid), ins.args[2], ins.args[3], env, chunk, ctx)
+            return acts, why and f'TRAP {oid}: {why}'
         nm, doc = _REQ.get(code, (f'REQUEST {code}', ''))
         return [], f'{nm}: {doc}'
     if n == 'HUNT':                         # HUNT(who): who goes after the active party member

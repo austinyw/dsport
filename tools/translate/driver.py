@@ -164,6 +164,14 @@ class Ctx:
         self.creatures.add(oid)
         return C.cre_name(oid)
 
+    def trap(self, oid):
+        """CRE resref of the helper creature for trap object `oid` (REQUEST 7), recorded so the build writes it
+        invisible, with its trap script and SPL (tools/traps.py)."""
+        if not hasattr(self, 'traps'):
+            self.traps = set()
+        self.traps.add(oid)
+        return self.creature(oid)
+
     def effect(self, oid):
         """Effect BAM resref for object `oid` (REQUEST 17), recorded so the build writes it
         (sprites.effect_bam)."""
