@@ -1,0 +1,60 @@
+{
+  "name": "clock_guard",
+  "about": "DS clock (gname[9]) -> GemRB global timers (core.CLOCK). D1RG02: object 248 tells the party to leave (S096204A, 'I'll leave'), which stores the time (GPL 96@0x00ad, gbignum[4] = gname[9] / 30: SetGlobalTimer GB04T30 = 30 DS seconds = 20 real seconds). Its no-orders handler (GPL 96@0x00ce) exits while (gbignum[4] + 1) > gname[9] / 30, i.e. while GB04T30 has not expired; then, the party still in sight, 248 says 'You were told to leave and you did not heed!' (S096402D) and turns hostile. Before the timers this handler never fired (bafbuild.clock_wait: waits forever).",
+  "start": {
+    "area": "D1RG02",
+    "pos": [
+      1480,
+      1194
+    ],
+    "globals": {
+      "GF391": 0
+    },
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "watch": [
+    "TN248"
+  ],
+  "timeout": 90,
+  "steps": [
+    {
+      "dialog": "S096204A"
+    },
+    {
+      "say": "leave"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 5000
+    },
+    {
+      "expect": "GlobalTimerNotExpired(\"GB04T30\",\"GLOBAL\")",
+      "label": "the leave answer started the 30 DS second timer"
+    },
+    {
+      "expect": "!Allegiance(\"DS248\",255)",
+      "label": "248 still waits after 5 s"
+    },
+    {
+      "until": "!GlobalTimerNotExpired(\"GB04T30\",\"GLOBAL\")",
+      "timeout": 30000
+    },
+    {
+      "dialog": "S096402D"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "Allegiance(\"DS248\",255)",
+      "label": "248 turned hostile once the time was up"
+    }
+  ]
+}
