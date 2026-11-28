@@ -4,7 +4,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Dialog portrait gaps: user review](dialog-portrait-gaps.md) - List every dialog speaker that DS gives no portrait, with a screenshot each, so the user can pick a new portrait or reuse an existing one. (P2, M)
+* [Outcast dialog explosion (G2010001)](outcast-dialog-explosion.md) - Since talk-range-guards the Outcast's talk G2010001 exceeds the 1500-state budget and is not built: the NPC cannot be talked to. (P1, M)
 * [Talk to NPCs the party cannot walk up to](talk-unreachable-npc.md) - Clicking a serf in the D1RG26 fields never opens its talk: the PC walks to the edge of the crop rows and stops. DS talks from up to 7 cells away. (P2, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P2, S)
 * [Arena bout: the view on Celgor shows only fog](arena-bout-view.md) - REQUEST 14 centres the view on Celgor, but the arena is unexplored from the pen: the screen is black during the bout. (P3, S)
@@ -98,6 +98,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [DebugMode flags in tests](debugmode-flags.md) - Learn what each GemRB DebugMode bit does (https://gemrb.org/Manpage.html) and use the right ones for scenario runs and for normal builds. (P2, S)
 * [1280x720 as the default resolution](default-720p.md) - build_game.write_cfgs writes Width=1280 Height=720 (user choice after widescreen); the suite runs at 720p and the widescreen scenario covers 1920x1080. (P2, S)
 * [Text-free dialog code run by a script](dialog-code-to-bcs.md) - Loops and branches with no text that dialogs skip or collapse (94 loops in 76 dialogs, 3 last-resort collapses) run as BCS started by the dialog. (P2, L)
+* [Dialog portrait gaps: user review](dialog-portrait-gaps.md) - List every dialog speaker that DS gives no portrait, with a screenshot each, so the user can pick a new portrait or reuse an existing one. (P2, M)
 * [Dialog speaker portraits from DS](dialog-speaker-portraits.md) - Show the portrait DS dialogs set (GPL print command 1, PORTRAIT) on the speaking creature, so the dialog panel shows it the GemRB way. (P2, M)
 * [Using doors](door-use-semantics.md) - DS door use (locked, stuck, secret messages) and doors that host USE/LOOK/USEWITH handlers move to IE doors. (P2, M)
 * [Class progression tables (saves, THAC0, spell slots)](ds-class-progression.md) - The per-level tables classes.2da and clskills.2da name but tools/rules.py does not write yet: SAVE*, THAC0, MXSPL*, racial save bonuses. (P2, M)
