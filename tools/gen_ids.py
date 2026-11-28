@@ -26,7 +26,10 @@ def parse_yml(path):
             cur = {'name': m.group(1).strip()}; params.append(cur); continue
         m = re.match(r'^\s+(type|ids):\s*(.*)$', line)
         if m and cur is not None:
-            cur[m.group(1)] = m.group(2).strip()
+            v = m.group(2).strip().strip("'\"")
+            if m.group(1) == 'type' and v == '0':
+                v = 'o'          # IESDP typo: 148.yml (BashDoor) has type '0' for its Object
+            cur[m.group(1)] = v
     d['params'] = params
     return d
 
