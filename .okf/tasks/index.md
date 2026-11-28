@@ -15,7 +15,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Skill checks](skill-checks.md) - Use IE skill checks where DS scripts and objects allow them, so skill points matter in the port. (P2, L)
 * [Talk range for far field NPCs](talk-range-far-serf.md) - Serf DS66_10 in D1RG26 stands 312 px from walkable ground: the party talk range (200) cannot reach it, and a larger one would trip the 7-cell guard on vertical approaches. (P2, M)
 * [TRANSFORM reaches every placed instance](transform-all-instances.md) - REQUEST 9 on a multiply placed object (drummers DS322, DS322_2, DS322_3 in D1RG02) transforms only the instance named DS322. (P2, M)
-* [Area transition loading screens](area-transition-screens.md) - Decide how the port shows DS area-transition screens: a near-static picture, with voice lines in DS2. (P3, M)
 * [Cinematics (REQUEST 6)](cinematic-requests.md) - Show DS cinematic pictures (CMAT/CPAL 200, 300) and the ending (100) from scripts. (P3, M)
 * [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L)
 * [Harness click hits a creature at its real screen position](harness-click-actor.md) - The scenario `click` step clicks the window centre after MoveViewObject; after a dialog (EndDialog pans back) or near some spots it misses the creature. Click at its screen position instead. (P3, S)
@@ -54,6 +53,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Blocked (waiting on another task)
 
+* [DS picture on the area load screen](area-load-picture.md) - A darksun LoadScreen.py that shows the DS transition picture (converted to MOS) while GemRB loads an area. (P3, S) - waits for [Confirm what DS1/DS2 show and play on a region change](area-transition-confirm.md)
+* [DS2 region entry speech](ds2-region-entry-speech.md) - Convert DS2 SPCHnn.VOC to WAV and play the destination region's line when the party enters it. (P4, M) - waits for [Confirm what DS1/DS2 show and play on a region change](area-transition-confirm.md), [Music and sound](music-and-sound.md)
 * [Harness: turn a recorded session into a scenario](harness-play-to-scenario.md) - A tool turns a manual run's events.jsonl into a draft scenario JSON (start, talk/reply/click steps, expects from the recorded variable changes), so a manual repro becomes a regression test. (P5, S) - waits for [Harness: record manual play](harness-record-play.md)
 * [Harness: record manual play](harness-record-play.md) - In manual mode, DSHarness records each dialog opened, the replies offered and chosen, variable changes, area changes and actors created or removed to events.jsonl, and the report lists them. (P5, M) - waits for [Harness: manual mode](harness-manual-mode.md)
 * [Multi-platform builds (Windows, macOS, Linux)](multi-platform-builds.md) - Eventually: the install and build tools run on Windows, macOS and Linux, so an end user on any of them can port their own copy of Dark Sun and play it with that platform's GemRB. (P7, L) - waits for [Install/build: find GemRB in its Linux and macOS layouts](portable-gemrb-layout.md), [Install/build: game file names in any case; CaseSensitive=1 in the cfg](case-insensitive-inputs.md), [Tools: requirements.txt, explicit text encodings, OS-neutral run instructions](portable-python-env.md)
@@ -63,6 +64,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Buffered BCS loading in GemRB](bcs-buffered-read.md) - GemRB parses BCS byte-by-byte from a FileStream; reading it into memory first cuts D1RG2A entry from 2.3 s to 0.24 s. Decide how to get the fix into the shipped engine. (P2, S)
 * [Fullscreen and switching fullscreen/windowed](fullscreen-toggle.md) - The game runs fullscreen, and switching between fullscreen and windowed keeps the display, GUI and mouse working. (P2, S)
 * [Ultrawide resolutions (21:9 and wider)](ultrawide.md) - The game works on an ultrawide monitor (e.g. 2560x1080, 3440x1440); the user plays on one. (P2, S)
+* [Confirm what DS1/DS2 show and play on a region change](area-transition-confirm.md) - Check by ear and eye the static findings: SPCHnn = region nn entry line in DS2, BMP 11004/PAL 1002 as the DS2 picture, and what DS1 shows. (P3, S)
 * [Dialog: speaker name prefix and reply numbers](dialog-name-prefix.md) - Decide about GemRB printing "Name - " before the speaker text and "1. - " before replies; DS shows neither. (P3, S)
 * [Dialog: two panels and WHAT DO YOU SAY? header](dialog-two-panels.md) - Decide whether to imitate the DS split dialog (speaker panel on top, WHAT DO YOU SAY? and the replies at the bottom), which stock GemRB cannot do. (P3, M)
 
@@ -154,6 +156,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Find out whether GemRB can scale the GUI](ui-scaling-research.md) - Research: can stock GemRB draw the GUI (CHU windows, fonts, cursor) larger than its pixel size, separately from the area view, so a high-resolution game screen does not make the interface tiny? (P2, S)
 * [Widescreen resolutions](widescreen.md) - The game runs at 16:9 resolutions (1280x720, 1920x1080) with the Dark Sun GUI placed sensibly, not only at the 1024x768 the cfg uses now. (P2, M)
 * [2e monsters reference](2e-monsters-reference.md) - Index the two Dark Sun Monstrous Compendia by monster name and page so creature conversion can cite stats without reading the books. (P3, S)
+* [Area transition loading screens](area-transition-screens.md) - Decide how the port shows DS area-transition screens: a near-static picture, with voice lines in DS2. (P3, M)
 * [Arena bout (REQUEST 14)](arena-bout-request.md) - Translate the arena bout with Celgor (REQUEST 14, GPL 2, region 42): clone the fighters, set allegiances, start the fight. (P3, M)
 * [Arena bout: Celgor's Dexterity 25 and AC -9](arena-celgor-stats.md) - DS's ARENA_BOUT gives Celgor Dexterity 25 and AC -9 for the bout; the port creates him with his record stats. (P3, S)
 * [BIFC packaging](bifc-packaging.md) - The deduped TIS compress from 468 MB to 30 MB; GemRB reads compressed BIFC archives listed in chitin.key. (P3, M)

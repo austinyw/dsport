@@ -3,7 +3,7 @@ type: task
 title: 'Area transition loading screens'
 description: 'Decide how the port shows DS area-transition screens: a near-static picture, with voice lines in DS2.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Work out what the DS games show when the party changes area, and choose how the port reproduces it. Requested by the user, 2026-11-28: the graphic is almost static, but at least DS2 plays voice lines with it.
+
+Result (2026-11-28): findings in [Area transition screens](/engine/area-transition-screens.md) (DS2 SPCHnn likely keyed by region id; DS2 picture candidate BMP 11004 with PAL 1002; DS1 picture not found). Follow-ups: [confirm](area-transition-confirm.md) (needs-user), [load picture](area-load-picture.md), [DS2 entry speech](ds2-region-entry-speech.md).
 
 ## Context
 - GemRB shows its own loading screen (a random `LOADxx` MOS with a progress bar, `GUILOAD` window) on every area load; nothing DS-specific is wired up yet.
