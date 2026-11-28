@@ -21,16 +21,29 @@ def pal_bgra(pal):
 
 
 # ---------------------------------------------------------------- TIS V1 (paletted)
-def write_tis(img: np.ndarray, pal, extra=()) -> bytes:
-    """img HxW, both multiples of 64. Tiles row-major; every tile shares `pal`.
-    extra: further 64x64 tiles appended after the grid (door secondary tiles)."""
+def tis_tiles(img: np.ndarray, extra=()):
+    """Split img (HxW, multiples of 64) into 64x64 tiles, row-major, then the `extra` tiles (door
+    secondary tiles); identical tiles are stored once (more than half of a region's tiles repeat).
+    Returns (unique tile bytes, TIS index of each grid cell, TIS index of each extra tile).
+    The grid indexes go into the WED tile lookup table, the extra ones are WED secondary tiles."""
     h, w = img.shape
     assert h % 64 == 0 and w % 64 == 0
+    tiles, index = [], {}
+
+    def add(t):
+        b = np.ascontiguousarray(t, np.uint8).tobytes()
+        if b not in index:
+            index[b] = len(tiles); tiles.append(b)
+        return index[b]
+    grid = [add(img[y:y+64, x:x+64]) for y in range(0, h, 64) for x in range(0, w, 64)]
+    return tiles, grid, [add(t) for t in extra]
+
+
+def write_tis(tiles, pal) -> bytes:
+    """tiles: 4096-byte paletted 64x64 tiles (tis_tiles); every tile shares `pal`."""
     p = pal_bgra(pal)
-    tiles = [p + img[y:y+64, x:x+64].tobytes() for y in range(0, h, 64) for x in range(0, w, 64)]
-    tiles += [p + np.ascontiguousarray(t, np.uint8).tobytes() for t in extra]
     hdr = b'TIS V1  ' + struct.pack('<IIII', len(tiles), 0x1400, 0x18, 0x40)
-    return hdr + b''.join(tiles)
+    return hdr + b''.join(p + t for t in tiles)
 
 
 # ---------------------------------------------------------------- MOS V1 (uncompressed)
@@ -51,13 +64,17 @@ def write_mos(img: np.ndarray, pal) -> bytes:
 
 
 # ---------------------------------------------------------------- WED V1.3
-def write_wed(tis_ref: str, w_tiles: int, h_tiles: int, polygons=(), secondary=None, doors=()) -> bytes:
+def write_wed(tis_ref: str, w_tiles: int, h_tiles: int, polygons=(), secondary=None, doors=(),
+              tile_ids=None) -> bytes:
     """One overlay. polygons: list of (points[(x,y)...], flags) wall polygons (optional).
     Every polygon is placed in every wall group it overlaps (groups are 640x480 px cells).
     secondary: {tilemap index: TIS tile} shown while a door over it is closed.
     doors: list of (name, tilemap indexes); primary tiles are open, so each door is written 'closed'
-    (GemRB: closedIndex = 1, the secondary tile). No door polygons (they only occlude actors)."""
+    (GemRB: closedIndex = 1, the secondary tile). No door polygons (they only occlude actors).
+    tile_ids: TIS tile of each tilemap cell (the tile lookup table; default: cell i -> tile i)."""
     n = w_tiles * h_tiles
+    tile_ids = list(range(n)) if tile_ids is None else list(tile_ids)
+    assert len(tile_ids) == n
     secondary = secondary or {}
     hdr_len, ovl_len, sec_len, door_len, poly_len = 0x20, 0x18, 0x14, 0x1A, 0x12
     ovl_off = hdr_len
@@ -65,7 +82,7 @@ def write_wed(tis_ref: str, w_tiles: int, h_tiles: int, polygons=(), secondary=N
     tilemap_off = sec_off + sec_len
     tilemap = b''.join(struct.pack('<HHHBB2x', i, 1, secondary.get(i, 0xFFFF), 0, 0) for i in range(n))
     til_off = tilemap_off + len(tilemap)
-    til = struct.pack(f'<{n}H', *range(n))
+    til = struct.pack(f'<{n}H', *tile_ids)
     doors_off = til_off + len(til)
     door_tiles_off = doors_off + door_len * len(doors)
     door_tiles = [c for _name, cells in doors for c in cells]
@@ -460,3 +477,56 @@ def write_dlg(states, flags=0) -> bytes:
                                     trt_off, len(tr_trig), ac_off, len(acts), flags)
     assert len(hdr) == hdr_len
     return hdr + states_b + trans_b + b''.join(tables) + blob
+
+
+# ---------------------------------------------------------------- BIF V1 / BIFC V1.0 / KEY V1
+TYPE_BMP, TYPE_WED, TYPE_TIS, TYPE_MOS = 0x001, 0x3e9, 0x3eb, 0x3ec
+
+
+def write_bif(files, tilesets):
+    """files: [(type, data)] -> file locators 0..n-1; tilesets: [TIS data with its 24-byte header]
+    -> tileset locators (i+1) << 14. A BIF tileset is stored headerless (TISImporter reads TIS data
+    without a header; BIFImporter slices tile count * tile size from the data offset).
+    Returns (BIF bytes, file locators, tileset locators)."""
+    off = 0x14 + 16 * len(files) + 20 * len(tilesets)
+    fent, tent, body = b'', b'', []
+    floc, tloc = [], []
+    for i, (typ, data) in enumerate(files):
+        fent += struct.pack('<IIIHH', i, off, len(data), typ, 0)
+        floc.append(i); body.append(data); off += len(data)
+    for i, tis in enumerate(tilesets):
+        n, tlen, hdr = struct.unpack_from('<III', tis, 8)
+        data = tis[hdr:]
+        assert len(data) == n * tlen
+        loc = (i + 1) << 14
+        tent += struct.pack('<IIIIHH', loc, off, n, tlen, TYPE_TIS, 0)
+        tloc.append(loc); body.append(data); off += len(data)
+    hdr = b'BIFFV1  ' + struct.pack('<III', len(files), len(tilesets), 0x14)
+    return hdr + fent + tent + b''.join(body), floc, tloc
+
+
+def write_bifc(bif: bytes, block=1 << 20, level=6) -> bytes:
+    """BIF -> BIFC V1.0: uncompressed size, then blocks of (decompressed size, compressed size,
+    zlib stream). GemRB decompresses it once into its cache directory (BIFImporter::DecompressBIFC)."""
+    import zlib
+    out = [b'BIFCV1.0', struct.pack('<I', len(bif))]
+    for i in range(0, len(bif), block):
+        part = bif[i:i + block]
+        z = zlib.compress(part, level)
+        out += [struct.pack('<II', len(part), len(z)), z]
+    return b''.join(out)
+
+
+def write_key(bifs, resources) -> bytes:
+    """bifs: [(name as in the game dir, e.g. 'data\\\\X.cbf', file length)];
+    resources: [(resref, type, bif index, locator inside that BIF)]."""
+    bif_off = 0x18
+    names_off = bif_off + 12 * len(bifs)
+    names = [n.encode('ascii') + b'\0' for n, _ in bifs]
+    res_off = names_off + sum(len(n) for n in names)
+    ent, pos = b'', names_off
+    for (_, size), n in zip(bifs, names):
+        ent += struct.pack('<IIHH', size, pos, len(n), 1); pos += len(n)
+    res = b''.join(resref(r) + struct.pack('<HI', t, (b << 20) | loc) for r, t, b, loc in resources)
+    return b'KEY V1  ' + struct.pack('<IIII', len(bifs), len(resources), bif_off, res_off) \
+        + ent + b''.join(names) + res

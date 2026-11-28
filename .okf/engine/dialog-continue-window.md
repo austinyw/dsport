@@ -16,3 +16,6 @@ sources:
 # Dialog continue window
 
 `GUIWORLD.OpenDialogButton` placed the continue window once, from the message window's pre-dialog frame; at 1024x768 the window sat at y=768, off screen, and the dialog looked stuck. `gemrb/GUIScripts/darksun/DSDialogUI.py` wraps `OpenContinueMessageWindow` and `OpenEndMessageWindow` (which the core looks up by name on each use) so `_place()` sets the position from the MSGWIN frame before the original runs. `Game.EnterGame` installs it ([GemRB custom GameType](/engine/gemrb-custom-gametype.md)). This fixed the earlier prisoner-dialog bug.
+
+## Button label
+The stock `OpenContinueMessageWindow`/`OpenEndMessageWindow` label the button with strrefs 9372/9371 (66/67 only when the game type is the GemRB demo). Those were empty TLK padding entries, so the button had no label. `build_game.py` now writes the demo's texts into them (9371 = 67 "End dialog", 9372 = 66 "Continue"): a data fix, no script change. Shown by `click_look`'s `statue_look` and `statue_end` shots.

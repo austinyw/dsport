@@ -35,7 +35,7 @@ Body: Goal, Context (links to the concepts to read first), Approach (a suggested
 - `… tools/okf_tasks.py --check` fails on unknown dependencies or cycles.
 
 ## Taking a task
-1. Read [Working rules](/project/working-rules.md) and the concepts the task links under Context. Run `tools/harness.py` on the existing scenarios first: they must pass before you change anything ([Scenario format](/testing/scenario-format.md)).
+1. Read [Working rules](/project/working-rules.md) and the concepts the task links under Context. Run the existing scenarios first (`tools/harness.py --all`): they must pass before you change anything ([Scenario format](/testing/scenario-format.md)).
 2. Set `task_state: in-progress` and regenerate the board.
 3. Work. Edit only what the task needs; if you must touch a file outside `touches`, add it to the list.
 4. Prove it: add or extend a scenario that shows the behaviour (the "Done when" line).
