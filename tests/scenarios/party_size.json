@@ -1,0 +1,14 @@
+{
+  "name": "party_size",
+  "about": "Dark Sun has four party slots: the cfg sets MaxPartySize = 4 (tools/build_game.py write_cfgs), GameCheck.MAX_PARTY_SIZE reads it and darksun Game.py passes it to GameSetPartySize at game start. No DS1 script joins an NPC (no JoinParty in the translated scripts), so the GemRB overflow path (PartyReform window) is not reached yet.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [2100, 1060],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 30,
+  "steps": [
+    {"wait": 500},
+    {"py": "import GameCheck\nassert GemRB.GetVar('MaxPartySize') == 4, 'MaxPartySize = %r' % GemRB.GetVar('MaxPartySize')\nassert GameCheck.MAX_PARTY_SIZE == 4, 'GameCheck.MAX_PARTY_SIZE = %r' % GameCheck.MAX_PARTY_SIZE\nassert GemRB.GetPartySize() <= 4", "time": 200}
+  ]
+}
