@@ -274,6 +274,22 @@ def speaker_portraits(speakers, pics):
     return chosen, seen
 
 
+def write_portrait_report(path, ctx, chosen):
+    """What tools/portrait_gaps.py lists: talk speakers {oid: {dialogs, portrait}} and script-started dialogs
+    {dialog: {hosts, pics}} (pics: the PORT ids the dialog shows; none = DS shows no face)."""
+    import json
+    talk = {}
+    for dlg, oids in ctx.speakers.items():
+        for oid in oids:
+            t = talk.setdefault(str(oid), {'dialogs': [], 'portrait': chosen.get(oid)})
+            t['dialogs'] = sorted(set(t['dialogs']) | {dlg})
+    script = {dlg: {'hosts': sorted([list(h) for h in hs], key=repr), 'pics': sorted(ctx.pics.get(dlg, {}))}
+              for dlg, hs in ctx.dialog_hosts.items()}
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'talk': dict(sorted(talk.items(), key=lambda kv: int(kv[0]))),
+                   'script': dict(sorted(script.items()))}, f, indent=1)
+
+
 def set_portraits(out_dir, chosen, prefix='D1P'):
     """Small and large portrait (CRE 0x34, 0x3C) of each speaker's D1C CRE -> <prefix><id>L, the 3x image
     (the dialog panel is 3x). GemRB's DialogHandler draws the speaker's small portrait. Returns the count."""
