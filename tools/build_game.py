@@ -186,6 +186,13 @@ def extract(regions=None):
     print(f'  {actors.set_portraits(bino, chosen)} speakers got a portrait '
           f'({len(set().union(*ctx.speakers.values()))} speakers); several ids: {multi}')
     actors.write_portrait_report(os.path.join(src, 'todo', 'portraits.json'), ctx, chosen)   # portrait_gaps.py
+    # script dialogs: a helper owner shows their DS portrait (or none: narration) instead of Player1's face
+    have = {p for d in ctx.pics.values() for p in d if os.path.exists(os.path.join(bino, f'D1P{p:03d}L.bmp'))}
+    by_id, wrapped = bafbuild.narrator_dialogs(ctx, src, have)
+    actors.write_narrators(ab, bino, os.path.join(src, 'baf'), by_id)
+    print(f'  script dialogs: {sum(map(len, by_id.values()))} on helper owners '
+          f'({len(by_id.get(0, []))} narration, {len(by_id) - (0 in by_id)} portraits); '
+          f'{wrapped} owner actions kept on Player1')
     # every .baf compiles in Stage B (baf.compile_dir raises otherwise): <AREA>.baf is the area script
     scripts = {os.path.splitext(f)[0].upper() for f in os.listdir(os.path.join(src, 'baf')) if f.lower().endswith('.baf')}
     for a in areas.values():
