@@ -1,0 +1,12 @@
+2DA V1.0
+NORMAL
+    RESREF      FONT_NAME   PX_SIZE     STYLE   BACKGRND  FLAGS
+0   NORMAL      DSFONT      0           0       0         1
+1   FLOATTXT    DSFONT      0           0       0         1
+2   INITIALS    Eadui       36          0       0         0
+3   NUMBER      DSFONT      0           0       0         1
+4   INFOFONT    DSFONT      0           0       0         1
+5   TOOLFONT    DSFONT      0           0       0         1
+
+# Dark Sun's FONT 100 as a BAM font (tools/fonts.py writes DSFONT.bam). FLAGS 1 = prefer the BAM.
+# INITIALS stays the demo's drop-cap font. Customization How To: https://gemrb.org/Fonts
