@@ -319,8 +319,8 @@ class InitBuilder:
             if n in ('IF', 'WHILE'):
                 tgt = self.false_target(key, gplir.addr_of(ins.args[0]))
                 e = env.get('accum', ('num', 0))
-                if n == 'IF' and self.clock_wait(e, key, nxt):
-                    # `IF <time not up> EXIT_GPL`: DS time (gname[9]) isn't translated, so keep waiting
+                if n == 'IF' and self.clock_wait(e, env, key, nxt):
+                    # `IF <time not up> EXIT_GPL` with a time test core.clock_formula can't express: keep waiting
                     # rather than act at once (GPL 96@0x00ce: 248 attacks only after 30 minutes)
                     self.note(key, ins, 'condition on the time (gname[9]) before EXIT_GPL; assumed true '
                               '(waits forever)', actions)
@@ -589,14 +589,22 @@ class InitBuilder:
         except C.Untranslatable:
             return None
 
-    def clock_wait(self, e, key, then_addr):
-        """The condition reads the time (gname[9]) and its THEN body is just EXIT_GPL."""
+    def clock_wait(self, e, env, key, then_addr):
+        """The condition reads the time (gname[9]), is not translatable, and its THEN body is just EXIT_GPL."""
         def clock(x):
             if isinstance(x, (list, tuple)):
-                return tuple(x[:3]) == ('var', 'gname', 9) or any(clock(y) for y in x)
+                return tuple(x[:3]) == C.CLOCK or any(clock(y) for y in x)
             return False
         ch = self.chunk(key); k = ch.index(then_addr)
-        return clock(e) and k is not None and ch.ins[k].name == 'EXIT_GPL'
+        if not (clock(e) and k is not None and ch.ins[k].name == 'EXIT_GPL'):
+            return False
+        try:
+            C.formula(e, env, self.cid(key))
+        except C.NeedsCut:
+            return False
+        except C.Untranslatable:
+            return True
+        return False
 
     SWITCH_GAP = NOOP | {'GETXY', 'SOUND'}     # may sit between `v = RAND(m)` and `COMPARE(v)`
 
@@ -646,7 +654,10 @@ class InitBuilder:
             m = C.rand_range(val)
             if name and m is not None:                # a RAND too wide to split on: a random value, unknown here
                 actions.append(f'SetGlobalRandom("{name}","GLOBAL",0,{m})'); env[vk] = C.OPAQUE; return
-            env[vk] = C.OPAQUE                        # later conditions on it are untranslatable
+            acts = C.clock_set(tgt, val, env, cid, self.ctx.clock)
+            if acts is not None:                      # v = the time: its timers (core.CLOCK)
+                actions.extend(acts); return
+            env[vk] = C.OPAQUE                      # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[vk] = v; return
         self.note(key, ins, 'assignment not expressible', actions)
