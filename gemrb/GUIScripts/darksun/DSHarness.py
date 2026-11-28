@@ -1,7 +1,7 @@
 # Dark Sun port: in-game half of the test harness (driver: dsport/tools/harness.py).
 #
-# Enabled by DSHarness=1 in the cfg. Reads <OUT>/harness/current/scenario.json (this file runs from
-# <OUT>/gui/GUIScripts/darksun, OUT = dsport/build by default, tools/paths.py)
+# Enabled by DSHarness=1 in the cfg. Reads scenario.json from $DS_HARNESS_DIR, default
+# <OUT>/harness/current (this file runs from <OUT>/gui/GUIScripts/darksun, OUT = dsport/build by default, tools/paths.py)
 # (written by the driver, with dialog tables resolved from the .d sources), sets up the start
 # state, runs the steps one at a time and appends JSON events to events.jsonl next to it.
 # Then quits cleanly (which also flushes GemRB.log).
@@ -32,7 +32,8 @@ import GemRB
 
 TICK = 250
 _here = os.path.dirname(os.path.abspath(__file__))
-DIR = os.path.normpath(os.path.join(_here, "..", "..", "..", "harness", "current"))
+# the driver passes each run's own folder (parallel runs, harness.py --all); default: <OUT>/harness/current
+DIR = os.environ.get("DS_HARNESS_DIR") or os.path.normpath(os.path.join(_here, "..", "..", "..", "harness", "current"))
 
 S = {}  # run state
 
@@ -280,8 +281,16 @@ def _Tick():
 		if GemRB.GetVar("DialogChoose") not in (-3, 0xFFFFFFFD, None):
 			return  # engine has not consumed the choice yet
 		AfterChoose()
-		if S["dlg"] and InDialog():
+		if S["dlg"]:
+			S["page_wait"] = now + 3.0
+	if "page_wait" in S:
+		# the choice leads to another page: under load the window can take more than a tick to show it
+		# (seen with parallel runs: the next "say" then failed with "not in a known dialog state")
+		if InDialog():
+			del S["page_wait"]
 			ShowState()
+		elif now > S["page_wait"]:
+			del S["page_wait"]
 		return
 
 	if S.get("recenter") and now >= S["recenter"]:
