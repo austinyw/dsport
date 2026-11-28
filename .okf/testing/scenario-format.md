@@ -44,6 +44,7 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
   "baf": {"DSTEST": "tests/baf/dstest.baf"},   // compiled to build/ds1/override/DSTEST.BCS first
   "watch": ["EXTRA_GLOBAL"],       // globals to diff; dialog globals are added automatically
   "auto_continue": true,           // a "say" passes reply-less pages first (default true)
+  "random": 1,                     // dialog RandomNum(n,k) is true only for k = this (default 1; 0 = really random)
   "steps": [
     {"talk": "DS318"},             // actor script name; dialog resolved from the ARE/CRE ("dlg" to override)
     {"dialog": "S002E051"},        // wait for a dialog a script starts, then follow it like a talk

@@ -3,11 +3,11 @@ type: task
 title: 'Harness dialog model drifts from the engine'
 description: 'DSHarness evaluates dialog root/next-state triggers itself (RandomNum roots roll separately from the engine), so it can be on a different state than the engine and later choices land on the wrong page (the prisoner_free / usewith_creature flakes).'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: [/tasks/parallel-scenario-runs.md]
-touches: [gemrb/GUIScripts/darksun/DSHarness.py]
+touches: [gemrb/GUIScripts/darksun/DSHarness.py, tools/plain/dsrc.py]
 tags: [harness, verification, flaky]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 `prisoner_free` and `usewith_creature` pass every time, also at `harness.py --all -j6` (no reruns needed), because the harness follows the page the engine actually shows instead of predicting it.
+
+**Result (2026-11-27):** following the engine is not possible from GUIScript (no dialog-state call; `QueryText` returns only the selected option on dialog pages; no RNG seed; the DT trace runs one choice late), so traced builds pin dialog `RandomNum` to the global DSRAND, which the harness sets (scenario `"random"`, default 1) and mirrors in its own evaluation ([Dialog path tracing](/testing/dialog-path-tracing.md)). Three `--all -j6 --retry 0` runs: 41/41 each (124-132 s). DLG total +2.4 MB.
 
 ## Context
 - [Play-test harness](/testing/play-test-harness.md) "Parallel runs": the evidence. In a failed -j4 run of `usewith_creature` the engine's trace variable `DTG00503A3` went 2, 9002, 133004, 116001; in a passing run 2, 8002, 129004, 117003. So the engine was on different states than the harness's model, and the harness's "end" choice on s116 (trans 2) did not end the dialog. In a -j6 `prisoner_free` the harness took root s8 where sequential runs take s6.
