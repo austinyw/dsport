@@ -338,6 +338,47 @@ def _cmp(var_e, op, c, chunk):
 
 _FLIP = {'==': '==', '!=': '!=', '>': '<', '<': '>', '>=': '<=', '<=': '>='}
 
+RANGE_ABSENT = 900     # RANGE(a, b) is 999 when b is not in the area (dead or gone); scripts test < 999, < 900
+TALKER_SIDE = ('LastTalkedToBy', 'Player1')
+STATE_DEAD = 0x800     # GemRB state bit; the port ships no state.ids, so the number
+
+
+def range_formula(ins, op, n, env, chunk):
+    """RANGE(a, b) op n (distance in DS cells; 999 = not in the area) -> Range / InMyArea triggers.
+    IE's Range(o, r) measures from the script's owner (Myself) to o, true when within r search-map units
+    (3 per DS cell, as the sight guards). One side must be Myself, or (in a talk) the talker: the owner
+    stands next to the talker, so the talker's distance to o is the owner's. In a script (bafbuild sets
+    _owner/_geom) the owner must be one side; an area owner has no position, so only presence tests."""
+    script = '_owner' in env or '_geom' in env
+    area_host = script and not (env.get('_owner') or (None, False))[1]
+    a, b = (obj_ref(unwrap(x), env, chunk) for x in ins.args[:2])
+    if not script and a == b == 'Myself' and unwrap(ins.args[0]) != unwrap(ins.args[1]):
+        a = 'LastTalkedToBy'             # gname[6] vs gname[7]: the two sides of the talk (GNAME_OBJECT)
+    if a == 'Myself' or (not script and b != 'Myself' and a in TALKER_SIDE):
+        a, b = b, a
+    if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
+        raise Untranslatable(f'RANGE between objects the owner is not one of: {instr_text(ins)}')
+    if area_host and n < RANGE_ABSENT:
+        raise Untranslatable(f'RANGE distance from an area script: {instr_text(ins)}')
+    if a in TALKER_SIDE and b == 'Myself' and n >= RANGE_ABSENT:
+        return ('const', op in ('<', '<=', '!='))      # the talker is always in the owner's area
+    if n >= RANGE_ABSENT:
+        here = ('and', [('lit', f'InMyArea({a})'), ('not', ('lit', f'StateCheck({a},{STATE_DEAD})'))])
+        if op in ('<', '<=', '!='):
+            return here
+        if op in ('==', '>=', '>'):
+            return ('not', here)
+    near = lambda c: ('lit', f'Range({a},{3 * c})')           # distance <= 3c units, i.e. within c cells
+    if op == '<':
+        return near(n - 1) if n > 0 else ('const', False)
+    if op == '<=':
+        return near(n)
+    if op == '>':
+        return ('not', near(n))
+    if op == '>=':
+        return ('not', near(n - 1)) if n > 0 else ('const', True)
+    raise Untranslatable(f'comparison of RANGE with {op} {n}')
+
 # ------------------------------------------------------------------ positions (GETXY cell tests)
 # GETXY(obj) puts obj's cell in gname[1] (x) / gname[2] (y). A comparison of those with a constant is a box
 # of cells; in a BCS it becomes Exists(<obj>[l.t.r.b]) with an object rectangle (script.2da ADDITIONAL_RECT,
@@ -520,6 +561,8 @@ def formula(e, env, chunk):
                 raise Untranslatable(f'comparison {gpl_text(e)}')
             if s[0] == 'call' and s[1].name == 'READORDERS' and isinstance(rv, int):
                 return orders_formula(s[1], op, rv, env, chunk)
+            if s[0] == 'call' and s[1].name == 'RANGE' and isinstance(rv, int):
+                return range_formula(s[1], op, rv, env, chunk)
             rnd = _rand(l)
             if rnd and isinstance(rv, int) and op == '==':
                 if rv >= rnd - 1:            # last value of RAND(n): reached only if all others failed

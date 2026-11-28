@@ -4,10 +4,10 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Talk range guards](talk-range-guards.md) - Translate GPL RANGE conditions in dialogs instead of assuming them true, so "too far away" guards no longer cut whole talks to one line. (P1, M)
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [Script dialog portraits](script-dialog-portraits.md) - Script-started dialogs run on Player1, so GemRB shows the PC's face; show the portrait DS gives them (SHOW_PIC), or none for narration. (P2, M)
 * [Fresh GPL locals in script handlers](script-fresh-locals.md) - Talk dialogs now start GPL locals at 0 (dlgbuild fresh_locals); check whether bafbuild handlers need the same. (P2, M)
+* [Talk to NPCs the party cannot walk up to](talk-unreachable-npc.md) - Clicking a serf in the D1RG26 fields never opens its talk: the PC walks to the edge of the crop rows and stops. DS talks from up to 7 cells away. (P2, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P2, S)
 * [Arena bout: the view on Celgor shows only fog](arena-bout-view.md) - REQUEST 14 centres the view on Celgor, but the arena is unexplored from the pen: the screen is black during the bout. (P3, S)
 * [Arena bout: Celgor's Dexterity 25 and AC -9](arena-celgor-stats.md) - DS's ARENA_BOUT gives Celgor Dexterity 25 and AC -9 for the bout; the port creates him with his record stats. (P3, S)
@@ -49,7 +49,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Blocked (waiting on another task)
 
-* [Dialog portrait gaps: user review](dialog-portrait-gaps.md) - List every dialog speaker that DS gives no portrait, with a screenshot each, so the user can pick a new portrait or reuse an existing one. (P2, M) - waits for [Talk range guards](talk-range-guards.md), [Script dialog portraits](script-dialog-portraits.md)
+* [Dialog portrait gaps: user review](dialog-portrait-gaps.md) - List every dialog speaker that DS gives no portrait, with a screenshot each, so the user can pick a new portrait or reuse an existing one. (P2, M) - waits for [Script dialog portraits](script-dialog-portraits.md)
 * [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
 * [Harness: custom parties](harness-custom-party.md) - Scenarios should create specific parties (classes, items) for tests. (P3, M) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
 * [Skill checks](skill-checks.md) - Use IE skill checks where DS scripts and objects allow them, so skill points matter in the port. (P3, L) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
@@ -82,6 +82,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Party size 4](max-party-size-4.md) - Dark Sun has at most 4 party members: set the maximum party size to 4 in the game config and check that the GUI and scripts agree. (P1, S)
 * [read_orders fails since the 2026-11-27 merges](read-orders-regression.md) - read_orders passed 4/4 before main merged build-size, continue-button-label and freed-prisoner-talk-delay, and 2 of 9 after (also run alone): Mow opens on the "Oh joy" page although the scenario sets OR25 = 11. (P1, S)
 * [SET_DOOR (REQUEST 2)](set-door-request.md) - Translate REQUEST(2, door, a, 1) to OpenDoor/CloseDoor on both leaves. (P1, S)
+* [Talk range guards](talk-range-guards.md) - Translate GPL RANGE conditions in dialogs instead of assuming them true, so "too far away" guards no longer cut whole talks to one line. (P1, M)
 * [USEWITH handlers as item-gated dialogue replies](usewith-dialogue-replies.md) - Turn USEWITH (use item X on object) handlers into BG2-style replies shown only while the party carries X. (P1, M)
 * [WED door tiles](wed-door-tiles.md) - Render doors open and closed into primary/secondary TIS tiles and write WED door entries with polygons. (P1, M)
 * [2e Dark Sun PDFs: text and index](2e-pdf-text-index.md) - Turn the 25 tabletop PDFs in "2e pdfs/" into per-page text under work/ and a compact index of the rules tables in them, without reading the books into context. (P2, S)
