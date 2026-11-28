@@ -1,0 +1,36 @@
+{
+  "name": "charname_reply",
+  "about": "DS offers the player's name as a reply (the tied-up prisoner, answering his \"I... who are you?\" greeting, RandomNum branch 3). The reply is <CHARNAME> in the TLK: GemRB fetches reply text without resolving tokens unless the TLK entry has flag 4, and CharNameIsGabber=1 makes it the talking PC (DS: the active member). Check the shot: the first reply is the PC's name, not '<CHARNAME>'.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      2100,
+      1060
+    ],
+    "globals": {
+      "GF026": 0
+    },
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "random": 3,
+  "timeout": 40,
+  "steps": [
+    {
+      "talk": "DS318"
+    },
+    {
+      "continue": true
+    },
+    {
+      "shot": "replies_charname"
+    },
+    {
+      "say": "Goodbye"
+    },
+    {
+      "continue": true
+    }
+  ]
+}
