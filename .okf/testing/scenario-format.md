@@ -20,7 +20,7 @@ The driver and its internals: [Play-test harness](/testing/play-test-harness.md)
 
 ## Running
 `.venv/Scripts/python.exe tools/harness.py <name>` (a file in `tests/scenarios/`) or a path to any scenario JSON.
-Options: `--raw` (also dump all events), `--log-all` (no noise filter on the GemRB log), `--keep-open`, `--foreground`. By default the game runs on a private Windows desktop that is never shown, so no window appears, flashes or takes the focus; screenshots still work (PrintWindow). (Moving the window off-screen was tried first: SDL shows a white window at screen centre for ~200 ms before it can be moved.) The report is printed and saved with events, `run.log` and screenshots in `build/harness/runs/<time>-<name>/`. Exit status 0 = PASS (all steps ran, every `expect` held, no step failed).
+Options: `--raw` (also dump all events), `--log-all` (no noise filter on the GemRB log), `--keep-open`, `--foreground`, `--res WxH` (run at another screen size: sets `cfg` Width/Height; the hidden desktop takes 1920x1080). By default the game runs on a private Windows desktop that is never shown, so no window appears, flashes or takes the focus; screenshots still work (PrintWindow). (Moving the window off-screen was tried first: SDL shows a white window at screen centre for ~200 ms before it can be moved.) The report is printed and saved with events, `run.log` and screenshots in `build/harness/runs/<time>-<name>/`. Exit status 0 = PASS (all steps ran, every `expect` held, no step failed).
 
 **Full suite**: `.venv/Scripts/python.exe tools/harness.py --all [-j N] [--retry N] [name ...]` runs every scenario (or the named ones) N GemRB instances at once (default 4), prints one line per scenario as it ends, reruns each failure alone (default once; one that passes then is listed as *flaky*), then a summary with each remaining failure's failing lines and report path. Exit status 1 if any scenario still fails. Each instance works in `build/harness/slot<n>/` (own cache, saves and hidden desktop); runs are archived as above. Measured 2026-11-27 (41 scenarios, other sessions' games running too): `-j1` 658 s, `-j4` 176 s, `-j6` 128 s but more dialog flakes (see [Play-test harness](/testing/play-test-harness.md) "Parallel runs").
 
@@ -45,6 +45,7 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
   "watch": ["EXTRA_GLOBAL"],       // globals to diff; dialog globals are added automatically
   "auto_continue": true,           // a "say" passes reply-less pages first (default true)
   "random": 1,                     // dialog RandomNum(n,k) is true only for k = this (default 1; 0 = really random)
+  "cfg": {"Width": 1280, "Height": 720},   // GemRB cfg keys that replace the build cfg's for this run (widescreen)
   "steps": [
     {"talk": "DS318"},             // actor script name; dialog resolved from the ARE/CRE ("dlg" to override)
     {"dialog": "S002E051"},        // wait for a dialog a script starts, then follow it like a talk

@@ -1,0 +1,105 @@
+{
+ "name": "widescreen",
+ "about": "16:9 screen (task widescreen): the scenario's cfg runs GemRB at 1280x720 (harness.py widescreen --res 1920x1080 for another 16:9 size). Area view, Jark's dialog, his store, the inventory and the Esc menu: each window lies inside the screen, the store, inventory and menu centred; a screenshot of each.",
+ "cfg": {
+  "Width": 1280,
+  "Height": 720
+ },
+ "start": {
+  "area": "D1RG1A",
+  "pos": [
+   2300,
+   1680
+  ],
+  "pre_globals": {
+   "DS_AREA": 1042
+  },
+  "globals": {
+   "GF123": 0
+  }
+ },
+ "timeout": 60,
+ "steps": [
+  {
+   "wait": 1500
+  },
+  {
+   "py": "from GUIDefines import SV_WIDTH, SV_HEIGHT\nimport os\nW, H = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)\nassert W * 9 == H * 16, ('not 16:9', W, H)",
+   "label": "screen is 16:9"
+  },
+  {
+   "shot": "area"
+  },
+  {
+   "do": "GiveGoldForce(5000)"
+  },
+  {
+   "talk": "DS106",
+   "dlg": "G0230001"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "py": "from GUIDefines import SV_WIDTH, SV_HEIGHT\nW, H = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)\nv = GemRB.GetView('MSGWIN')\nassert v, 'no MSGWIN'\nf = v.GetFrame()\nassert f['x'] >= 0 and f['y'] >= 0 and f['x'] + f['w'] <= W and f['y'] + f['h'] <= H, ('MSGWIN off screen', f, W, H)",
+   "label": "MSGWIN on screen"
+  },
+  {
+   "shot": "dialog"
+  },
+  {
+   "say": "Show me what you have"
+  },
+  {
+   "continue": true
+  },
+  {
+   "wait": 1000
+  },
+  {
+   "store": "DI01010",
+   "label": "Jark's store is open"
+  },
+  {
+   "py": "from GUIDefines import SV_WIDTH, SV_HEIGHT\nW, H = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)\nv = GemRB.GetView('WIN_STORE')\nassert v, 'no WIN_STORE'\nf = v.GetFrame()\nassert f['x'] >= 0 and f['y'] >= 0 and f['x'] + f['w'] <= W and f['y'] + f['h'] <= H, ('WIN_STORE off screen', f, W, H)\nassert abs(f['x'] * 2 + f['w'] - W) <= 2 and abs(f['y'] * 2 + f['h'] - H) <= 2, ('WIN_STORE not centred', f, W, H)",
+   "label": "WIN_STORE on screen and centred"
+  },
+  {
+   "shot": "store"
+  },
+  {
+   "py": "import GUISTORE; GUISTORE.CloseStoreWindow()",
+   "time": 800
+  },
+  {
+   "py": "import GUIINV\nGUIINV.OpenInventoryWindow()",
+   "time": 1500
+  },
+  {
+   "py": "from GUIDefines import SV_WIDTH, SV_HEIGHT\nW, H = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)\nv = GemRB.GetView('WIN_INV')\nassert v, 'no WIN_INV'\nf = v.GetFrame()\nassert f['x'] >= 0 and f['y'] >= 0 and f['x'] + f['w'] <= W and f['y'] + f['h'] <= H, ('WIN_INV off screen', f, W, H)\nassert abs(f['x'] * 2 + f['w'] - W) <= 2 and abs(f['y'] * 2 + f['h'] - H) <= 2, ('WIN_INV not centred', f, W, H)",
+   "label": "WIN_INV on screen and centred"
+  },
+  {
+   "shot": "inventory"
+  },
+  {
+   "py": "import GUICommonWindows\nGUICommonWindows.CloseTopWindow()",
+   "time": 800
+  },
+  {
+   "key": "esc",
+   "time": 1000
+  },
+  {
+   "py": "from GUIDefines import SV_WIDTH, SV_HEIGHT\nW, H = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)\nv = GemRB.GetView('DSPAUSE')\nassert v, 'no DSPAUSE'\nf = v.GetFrame()\nassert f['x'] >= 0 and f['y'] >= 0 and f['x'] + f['w'] <= W and f['y'] + f['h'] <= H, ('DSPAUSE off screen', f, W, H)\nassert abs(f['x'] * 2 + f['w'] - W) <= 2 and abs(f['y'] * 2 + f['h'] - H) <= 2, ('DSPAUSE not centred', f, W, H)",
+   "label": "DSPAUSE on screen and centred"
+  },
+  {
+   "shot": "pause_menu"
+  },
+  {
+   "key": "esc",
+   "time": 1000
+  }
+ ]
+}
