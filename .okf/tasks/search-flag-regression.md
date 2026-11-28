@@ -19,6 +19,8 @@ generated:
 ## Goal
 Make scenario `search_flag` pass again, fixing the translator if the fault is there, or the scenario if it no longer matches the corrected flow.
 
+Note (2026-11-28, outcast-dialog-explosion): `search_flag` passes since that task (in the full run and alone; S1686355 changed). Likely cause, unverified: the root transitions' fresh-locals resets (SetGlobal ... 0) were queued, so the next state's triggers saw the stale lflag[7] = 1; they are compiled IE_DLG_IMMEDIATE now and run first. Confirm (e.g. the DT trace of the passing run vs the failing one) and close.
+
 ## Context
 - Seen first in ds1-party-chargen's baseline (2026-11-28), before any change of that task, and on every rerun since; also in creature-talk-and-use's full run (52/53, 2026-11-28). Not a timing flake.
 - Symptom: expects 3/3, but "trace var mismatch" on Cragg's body dialog S1686355: "Goodbye." in s1 goes to s421, not the state the scenario expects.
