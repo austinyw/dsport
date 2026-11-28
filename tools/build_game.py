@@ -180,6 +180,7 @@ def extract(regions=None):
     multi = {o: list(d) for o, d in sorted(seen.items()) if len(d) > 1}
     print(f'  {actors.set_portraits(bino, chosen)} speakers got a portrait '
           f'({len(set().union(*ctx.speakers.values()))} speakers); several ids: {multi}')
+    actors.write_portrait_report(os.path.join(src, 'todo', 'portraits.json'), ctx, chosen)   # portrait_gaps.py
     # every .baf compiles in Stage B (baf.compile_dir raises otherwise): <AREA>.baf is the area script
     scripts = {os.path.splitext(f)[0].upper() for f in os.listdir(os.path.join(src, 'baf')) if f.lower().endswith('.baf')}
     for a in areas.values():
