@@ -3,11 +3,11 @@ type: task
 title: 'TRANSFORM copies keep the template allegiance'
 description: 'Creatures made by TRANSFORM (REQUEST 9) come from the template CRE with its default allegiance and script name, so the hostile drummers in D1RG02 come out neutral.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: []
-touches: [tools/translate/actions.py, tests/scenarios/hostile_turn.json]
+touches: [tools/translate/actions.py, tools/translate/bafbuild.py, tools/translate/core.py, tools/translate/driver.py, tests/scenarios/hostile_turn.json]
 tags: [translator, combat]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 A creature that TRANSFORMs into a copy of object N has N's current allegiance, so hostile templates give hostile copies.
+
+Result (2026-11-27): DS does not copy the live allegiance (a fresh OJFF object); it sets the copies afterwards with SET_ALLEGIANCE on OTHER, which reaches all objects of the id. TRANSFORM now sets OTHER, and SET_ALLEGIANCE on a TRANSFORM/CLONE template sets AL<oid>, which the shared DS<oid> script applies to each instance. `hostile_turn` expects 12 hostile (9 before). See [Translator internals](/translation/translator-internals.md).
 
 ## Context
 Found while working on [Talk handlers without text](/tasks/no-text-talk-handlers.md). With the sacrifice killed (GF252), GPL 59@0x05a8 TRANSFORMs every drummer (322-325) within range 12 into object 248 after 248 was made hostile. Our translation is `CreateCreatureObjectOffset("D1C00248","DS322",[0.0])` + `DestroySelf()` (see [Translator internals](/translation/translator-internals.md)). The new creature has the CRE's allegiance and script name DS248, so:
