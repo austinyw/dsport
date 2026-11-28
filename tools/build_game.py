@@ -31,8 +31,10 @@ import paths
 DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
 START_REGION = 0x2A                                     # DS1 opens in the arena
 START_PX = (488, 152)                                   # ... in its holding pen (original pixels)
-# Development builds trace dialog paths: every transition sets DT<dialog>, and the cfg's DebugMode=4 logs it
+# Development builds trace dialog paths: every transition sets DT<dialog>, and the play cfg's DebugMode=4 logs it
 # to build/ds1/GemRB.log; read it with tools/plain/dlgtrace.py. Set DS_TRACE=0 for a clean build.
+# The test cfg sets no DebugMode: the harness reads DT<dialog> in-engine (DSHarness), and bits 4/8/16 only grow
+# run.log (see .okf/testing/debugmode-flags.md).
 TRACE = os.environ.get('DS_TRACE', '1') != '0'
 # Area art (TIS, MOS, SR/HT/LM.BMP) goes into one compressed BIFC per area, listed in chitin.key
 # (GemRB decompresses it into CachePath on first access). DS_BIFC=0 leaves it loose in override/.
@@ -370,9 +372,8 @@ def write_cfgs():
             f'CachePath={paths.CACHE}\n'
             f'SavePath={paths.SAVES}\n'
             'Width=1024\nHeight=768\nBpp=32\nFullscreen=0\nSkipIntroVideos=1\n'
-            'MaxPartySize=4\n'   # Dark Sun's four party slots; darksun Game.py passes it to GameSetPartySize
-            + ('DebugMode=4\n' if TRACE else ''))
-    open(paths.CFG, 'w').write(text)
+            'MaxPartySize=4\n')   # Dark Sun's four party slots; darksun Game.py passes it to GameSetPartySize
+    open(paths.CFG, 'w').write(text + ('DebugMode=4\n' if TRACE else ''))   # 4: variable writes, for dlgtrace.py
     open(paths.TEST_CFG, 'w').write(text + 'DSAutoTest=1\n')
     os.makedirs(paths.CACHE, exist_ok=True)
     os.makedirs(paths.SAVES, exist_ok=True)
