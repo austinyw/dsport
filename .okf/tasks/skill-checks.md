@@ -4,7 +4,7 @@ title: 'Skill checks'
 description: 'Use IE skill checks where DS scripts and objects allow them, so skill points matter in the port.'
 status: draft
 task_state: open
-priority: 3
+priority: 2
 size: L
 depends_on: [/tasks/ds1-party-chargen.md]
 touches: [tools/translate/core.py, tools/translate/dlgbuild.py, tools/translate/actions.py, tools/doors.py]

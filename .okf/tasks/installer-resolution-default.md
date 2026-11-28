@@ -4,7 +4,7 @@ title: 'Installer picks Width/Height from the desktop resolution'
 description: 'install.py detects the desktop resolution and writes a cfg Width/Height with the desktop aspect ratio and a moderate height, so SDL enlarges GUI and area together in fullscreen.'
 status: draft
 task_state: open
-priority: 3
+priority: 4
 size: S
 depends_on: [/tasks/widescreen.md]
 touches: [tools/install.py, tools/build_game.py]

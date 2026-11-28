@@ -4,7 +4,7 @@ title: 'Harness: record manual play'
 description: 'In manual mode, DSHarness records each dialog opened, the replies offered and chosen, variable changes, area changes and actors created or removed to events.jsonl, and the report lists them.'
 status: draft
 task_state: open
-priority: 3
+priority: 5
 size: M
 depends_on: [/tasks/harness-manual-mode.md]
 touches: [tools/harness.py, gemrb/GUIScripts/darksun/DSHarness.py]

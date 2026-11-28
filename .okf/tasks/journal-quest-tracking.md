@@ -4,7 +4,7 @@ title: 'Journal tracks quests and decisions'
 description: 'Record important decisions and quests in the journal as BG2 does.'
 status: draft
 task_state: open
-priority: 3
+priority: 4
 size: L
 depends_on: []
 touches: [tools/translate/, gemrb/GUIScripts/darksun/]

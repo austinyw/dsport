@@ -4,7 +4,7 @@ title: 'Scenario-requested DebugMode'
 description: 'A scenario can name the GemRB DebugMode bits it needs ("debugmode": n); the harness sets them for that run only.'
 status: draft
 task_state: open
-priority: 3
+priority: 5
 size: S
 depends_on: [/tasks/debugmode-flags.md]
 touches: [tools/harness.py, .okf/testing/scenario-format.md, .okf/testing/debugmode-flags.md, tests/scenarios/]

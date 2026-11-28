@@ -4,7 +4,7 @@ title: 'search_flag fails on main: wrong state after "Goodbye." in Cragg''s body
 description: 'Scenario search_flag fails every run since script-fresh-locals: trace var mismatch on S1686355 (s1 -> s421 on "Goodbye.").'
 status: draft
 task_state: open
-priority: 2
+priority: 1
 size: M
 depends_on: []
 touches: [tools/translate/bafbuild.py, tests/scenarios/search_flag.json]

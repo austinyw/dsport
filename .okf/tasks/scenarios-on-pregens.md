@@ -4,7 +4,7 @@ title: 'Scenarios on a pregen party'
 description: 'Harness scenarios still start with the demo protagonist (Player1 alone, human, class 155); move the default to a DS pregen so dialogs that test Race/Class see a real DS PC.'
 status: draft
 task_state: open
-priority: 3
+priority: 4
 size: M
 depends_on: [/tasks/ds1-party-chargen.md]
 touches: [gemrb/GUIScripts/darksun/DSHarness.py, gemrb/GUIScripts/darksun/SetupGame.py, tests/scenarios/]

@@ -4,7 +4,7 @@ title: 'Sight and attack triggers on area objects'
 description: 'INLOS/NOTINLOS/ATTACK handlers registered on objects that are not actors have no GemRB event yet.'
 status: draft
 task_state: open
-priority: 3
+priority: 2
 size: M
 depends_on: []
 touches: [tools/translate/bafbuild.py]

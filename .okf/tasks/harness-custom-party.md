@@ -4,7 +4,7 @@ title: 'Harness: custom parties'
 description: 'Scenarios should create specific parties (classes, items) for tests.'
 status: draft
 task_state: open
-priority: 3
+priority: 4
 size: M
 depends_on: [/tasks/ds1-party-chargen.md]
 touches: [tools/harness.py, gemrb/GUIScripts/darksun/DSHarness.py]

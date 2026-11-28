@@ -4,7 +4,7 @@ title: 'Harness: start from a save'
 description: 'Scenarios can only start from a new game.'
 status: draft
 task_state: open
-priority: 3
+priority: 4
 size: S
 depends_on: []
 touches: [tools/harness.py, gemrb/GUIScripts/darksun/DSHarness.py]

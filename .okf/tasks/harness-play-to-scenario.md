@@ -4,7 +4,7 @@ title: 'Harness: turn a recorded session into a scenario'
 description: 'A tool turns a manual run''s events.jsonl into a draft scenario JSON (start, talk/reply/click steps, expects from the recorded variable changes), so a manual repro becomes a regression test.'
 status: draft
 task_state: open
-priority: 3
+priority: 5
 size: S
 depends_on: [/tasks/harness-record-play.md]
 touches: [tools/play2scenario.py]

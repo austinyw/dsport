@@ -4,7 +4,7 @@ title: 'Start menu like the original'
 description: 'A start menu matching the original DS1 screen, with BG-style clickable buttons.'
 status: draft
 task_state: open
-priority: 3
+priority: 5
 size: M
 depends_on: []
 touches: [gemrb/GUIScripts/darksun/Start.py]

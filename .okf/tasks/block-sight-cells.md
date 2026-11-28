@@ -4,7 +4,7 @@ title: 'BLOCK/UNBLOCK_SIGHT on cells'
 description: 'REQUEST 12/13 (19 UNBLOCK_SIGHT TODOs) change only line of sight; hidden cell doors cannot do that without blocking movement.'
 status: draft
 task_state: open
-priority: 3
+priority: 4
 size: M
 depends_on: [/tasks/block-cells-general.md]
 touches: [tools/translate/actions.py, tools/rgn2area.py]

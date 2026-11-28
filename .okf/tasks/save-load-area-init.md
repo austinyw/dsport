@@ -4,7 +4,7 @@ title: 'Area init after loading a save'
 description: 'Loading a save inside an area does not re-run the init (DS_AREA is saved); check what DS did.'
 status: draft
 task_state: open
-priority: 3
+priority: 2
 size: S
 depends_on: []
 touches: [tools/translate/bafbuild.py]

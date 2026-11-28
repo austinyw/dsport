@@ -4,7 +4,7 @@ title: 'Portrait gender tags'
 description: 'Fill the GENDER column of pictures.2da for the 290 DS1/DS2 portraits so chargen can offer male and female sets.'
 status: draft
 task_state: open
-priority: 3
+priority: 5
 size: S
 depends_on: [/tasks/ds-portraits.md]
 touches: [tools/portraits.py]

@@ -4,7 +4,7 @@ title: 'Region-tinted and cycling sprite palettes'
 description: 'Sprites use PAL 1 colours for the region-tinted (96-111) and palette-cycling (240-252) ranges.'
 status: draft
 task_state: open
-priority: 3
+priority: 5
 size: M
 depends_on: []
 touches: [tools/sprites.py, tools/actors.py]

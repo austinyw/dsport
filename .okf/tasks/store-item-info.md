@@ -4,7 +4,7 @@ title: 'Store window: item info on right-click'
 description: 'Right-clicking an item row in the store window shows the item description window, as in BG2 shops.'
 status: draft
 task_state: open
-priority: 3
+priority: 5
 size: S
 depends_on: [/tasks/store-window.md]
 touches: [gemrb/GUIScripts/darksun/DSStore.py, tests/scenarios/store_window.json]

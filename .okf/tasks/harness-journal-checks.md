@@ -4,7 +4,7 @@ title: 'Harness: journal and quest checks'
 description: 'Scenarios cannot check journal/quest state yet.'
 status: draft
 task_state: open
-priority: 3
+priority: 4
 size: S
 depends_on: []
 touches: [tools/harness.py, gemrb/GUIScripts/darksun/DSHarness.py]

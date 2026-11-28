@@ -4,7 +4,7 @@ title: 'Difficulty and monster to-hit: options'
 description: 'Find how harder difficulty settings can make monsters hit more often in GemRB 0.9.5 (difflvls.2da luck and damage, or a difficulty-gated script effect), with source evidence, and put the choice to the user.'
 status: draft
 task_state: open
-priority: 3
+priority: 5
 size: S
 depends_on: []
 touches: [.okf/ideas/difficulty-monster-tohit.md]

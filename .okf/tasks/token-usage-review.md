@@ -4,7 +4,7 @@ title: 'Review token-heavy work'
 description: 'Periodically find token-heavy tasks and replace them with local tools that print compact results.'
 status: draft
 task_state: open
-priority: 2
+priority: 3
 size: S
 depends_on: []
 touches: [tools/]

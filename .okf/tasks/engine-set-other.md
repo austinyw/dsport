@@ -4,7 +4,7 @@ title: 'Engine-set OTHER (gname[8])'
 description: 'gname[8] written by the engine (GETPARTY loops, nearest-object searches, combat) is unknown at translation time: 358 TODO lines act on it (REQUEST 20, TAKE, GETXY, HUNT, SET_ALLEGIANCE).'
 status: draft
 task_state: open
-priority: 3
+priority: 2
 size: M
 depends_on: [/tasks/runtime-other-register.md]
 touches: [tools/translate/core.py, tools/translate/actions.py]
