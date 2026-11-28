@@ -17,6 +17,7 @@ Read at session start (after CLAUDE.md's session loop). Since 2026-11-26 every t
 All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in main and not ours: bg1_dialogue.jpg, dsun_dialogue.png.
 
 ## Questions for the user
+- Area transitions (2026-11-28): confirm by ear/eye what DS1/DS2 show and play on a region change: [area-transition-confirm](/tasks/area-transition-confirm.md).
 
 ## Pitfalls seen this session
 - Fixed (read-orders-regression): `read_orders` failed because Mow's in-sight greeting fired before `start.globals` were applied. Block a greeting with `pre_globals` (see scenario-format). `session.py start` left the claimed task file with CRLF line endings, and Python `open(..., "w")` writes CRLF too: check `git diff --stat` for whole-file diffs before committing.
