@@ -306,6 +306,59 @@ def set_portraits(out_dir, chosen, prefix='D1P'):
     return n
 
 
+NARRATOR_ANIM = ANIM_BASE - 1   # the helpers' empty sprite (avatars.2da row, files DNARRG1/DNARRG1E)
+NARRATOR_SCRIPT = 'DSNARR'
+STATE_INVISIBLE = 0x10          # STATE.IDS, CRE 0x20 permanent status: not drawn, not clickable
+# a helper leaves once its dialog has ended and its queued dialog actions ran (it runs no script while it is in
+# the dialog, Scriptable::ExecuteScript); one never talked to (the dialog did not start) leaves after an hour
+NARRATOR_BAF = '''// script-dialog owner helper (actors.write_narrators)
+IF
+  NumTimesTalkedToGT(0)
+  ActionListEmpty()
+THEN
+  RESPONSE #100
+    DestroySelf()
+END
+
+IF
+  NumTimesTalkedTo(0)
+  Global("DSNARW","LOCALS",0)
+THEN
+  RESPONSE #100
+    SetGlobal("DSNARW","LOCALS",1)
+    SetGlobalTimer("DSNART","LOCALS",3600)
+END
+
+IF
+  NumTimesTalkedTo(0)
+  Global("DSNARW","LOCALS",1)
+  GlobalTimerExpired("DSNART","LOCALS")
+THEN
+  RESPONSE #100
+    DestroySelf()
+END
+'''
+
+
+def write_narrators(ab, out_dir, baf_dir, ids, prefix='D1P'):
+    """Script-dialog owners (bafbuild.narrator_dialogs): D1NAR<id>.CRE, script name DSNAR<id>, no name (the
+    dialog text prints without "Name -"), invisible, off the search map (lands on Player1 exactly), small and
+    large portrait <prefix><id>L (none for 000: DialogHandler then draws no picture). Returns the count."""
+    bam = F.write_bam([(np.zeros((1, 1), np.uint8), 0, 0)], [[0]] * 48, ab.pal)
+    for suf in ('G1', 'G1E'):
+        open(os.path.join(out_dir, 'DNARR' + suf + '.BAM'), 'wb').write(bam)
+    ab.avatars.append(f'0x{NARRATOR_ANIM:04x}     {"DNARR":<10} {"DNARR":<10} {"DNARR":<10} {"DNARR":<10} 3          1          1          *')
+    open(os.path.join(baf_dir, NARRATOR_SCRIPT + '.baf'), 'w', encoding='utf-8', newline='\n').write(NARRATOR_BAF)
+    for pid in sorted(ids):
+        b = bytearray(F.make_cre(ab.template, -1, NARRATOR_ANIM, script_name=f'DSNAR{pid:03d}',
+                                 script_override=NARRATOR_SCRIPT,
+                                 effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]))
+        struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | STATE_INVISIBLE)
+        b[0x34:0x3C] = b[0x3C:0x44] = (f'{prefix}{pid:03d}L' if pid else '').encode('ascii').ljust(8, bytes(1))
+        open(os.path.join(out_dir, f'D1NAR{pid:03d}.CRE'), 'wb').write(b)
+    return len(ids)
+
+
 def set_names(path, out_dir, strref):
     """Stage B: names.yaml -> the name strrefs (0x08, 0x0C) of <out_dir>/<CRE>.CRE; strref: @id -> strref."""
     from plain import areasrc
