@@ -122,6 +122,50 @@ def _code(lines, indent):
     return quote(pad + pad.join(lines) + '\n' + ' ' * (indent - 2))
 
 
+def _neg(line):
+    return line[1:] if line.startswith('!') else '!' + line
+
+
+def _merge_key(t):
+    return (t.get('reply'), tuple(_lines(t.get('actions'))), t.get('next'), t.get('dlg'))
+
+
+def _merged(a, b):
+    """Trigger lines a, b (AND of all lines) that differ only in one literal, X in one and !X in the other ->
+    the shared lines (a | b), else None. OR() lines and random triggers (evaluated anew in each transition, so the
+    two are not complementary) are not merged."""
+    if len(a) != len(b) or not a:
+        return None
+    diff = [i for i in range(len(a)) if a[i] != b[i]]
+    if len(diff) != 1:
+        return None
+    x, y = a[diff[0]], b[diff[0]]
+    if y != _neg(x) or 'Random' in x or any(l.startswith('OR(') for l in a + b):
+        return None
+    return a[:diff[0]] + a[diff[0] + 1:]
+
+
+def merge_transitions(trans):
+    """Merge adjacent transitions with the same reply, actions and target whose triggers are complementary in one
+    literal (the translator forks a transition on every IF it meets, even when both branches do the same thing:
+    2^n copies). Adjacent and mutually exclusive, so the merged one is true exactly when one of the two was, under
+    GemRB's last-to-first selection as under any other. Repeats until nothing merges."""
+    out = list(trans)
+    changed = True
+    while changed:
+        changed, nxt = False, []
+        for t in out:
+            if nxt and _merge_key(nxt[-1]) == _merge_key(t):
+                m = _merged(_lines(nxt[-1].get('trigger')), _lines(t.get('trigger')))
+                if m is not None:
+                    nxt[-1] = dict(nxt[-1], trigger=m)
+                    changed = True
+                    continue
+            nxt.append(t)
+        out = nxt
+    return out
+
+
 def write_d(name, states, tra: TraTable, header_comment=''):
     """states: [{label, trigger, text, trans:[{trigger, reply, actions, next(label|None), dlg}]}]
     text/reply are plain strings (put into `tra`); trigger/actions are line lists or CRLF strings."""
@@ -133,7 +177,7 @@ def write_d(name, states, tra: TraTable, header_comment=''):
         out.append('')
         out.append(f'IF {_code(_lines(s.get("trigger")), 4)} THEN BEGIN {s["label"]}')
         out.append(f'  SAY @{tra.ref(s["text"])}  // {_preview(s["text"])}')
-        for t in s['trans']:
+        for t in merge_transitions(s['trans']):
             parts = [f'  IF {_code(_lines(t.get("trigger")), 6)} THEN']
             if t.get('reply') is not None:
                 parts.append(f'REPLY @{tra.ref(t["reply"])}')
