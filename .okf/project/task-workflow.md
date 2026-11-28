@@ -54,7 +54,7 @@ Every task is worked in its own git worktree (`dsport/.claude/worktrees/<slug>`,
 - **Orphans**: a claim whose worktree saw no change (sources, `SESSION.md`, git index, harness run, GemRB.log) for 2 h belongs to a stopped session; the next `start` adopts it (once) and that session continues from the worktree's `SESSION.md`.
 - **Finish**: `session.py finish <slug>` merges `--no-ff` into main, regenerates the board (an `index.md` conflict is resolved that way; any other conflict aborts the merge), removes the worktree's `build/`/`work/`, the worktree and the branch, and releases the claim. The session must leave the worktree first (ExitWorktree keep): Windows cannot delete a shell's cwd.
 - Worktrees are made with `git worktree add` from main's HEAD and entered with EnterWorktree `path` (EnterWorktree's own create branches from origin, and this repo has no remote).
-- Every build, test run and log goes to the worktree's own `build/` (`tools/paths.py`; GUIScripts deploy to `build/gui`, not the GemRB folder). `extract/`, `ref/` and `.venv/` come from the main checkout. A worktree build is a full one (~70 s, ~1.5 GB): build before running scenarios.
+- Every build, test run and log goes to the worktree's own `build/` (`tools/paths.py`; GUIScripts deploy to `build/gui`, not the GemRB folder). `extract/`, `ref/` and `.venv/` come from the main checkout. A worktree build is a full one (~105 s, ~1.5 GB): build before running scenarios.
 - Timing flakes (hostile_turn, set_door) may show up more often while two games run: rerun before investigating.
 
 ## Ideas

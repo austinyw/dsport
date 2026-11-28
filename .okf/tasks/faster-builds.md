@@ -3,11 +3,11 @@ type: task
 title: 'Faster builds'
 description: 'Find where tools/build_game.py spends its time (a worktree build took 5 min 15 s on 2026-11-27; the docs say ~70 s) and speed it up.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: []
-touches: [tools/build_game.py]
+touches: [tools/build_game.py, tools/translate/core.py, tools/translate/dlgbuild.py, tools/translate/driver.py]
 tags: [build, performance]
 generated:
   by: claude-code/claude-opus-5-5
@@ -33,3 +33,12 @@ Before/after times are recorded in the pipeline concept, the build output is unc
 
 ## Depends on
 - Nothing.
+
+## Result (2026-11-27)
+- Full worktree build 180 s -> ~105 s (Stage A 122 s -> 75 s); output byte-identical (13667 files hashed before/after). Details in [Plaintext sources pipeline](/pipeline/plaintext-sources-pipeline.md).
+- The 5 min 15 s run was the old 180 s cost plus disk contention from parallel sessions, not a regression.
+
+## Lessons
+- Profile before guessing: the time was in the dialog drain (re-simplifying simplified conditions, identical TooBig retries), not in art or I/O.
+- A retry loop needs a "nothing would change" signal (`widen_moot`); otherwise it repeats the same expensive attempt.
+- Check output with a hash tree of `work/` + `build/` before and after; it makes "byte-identical" a fact, not a hope.
