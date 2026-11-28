@@ -7,7 +7,8 @@ from region import Game
 import rgn2area
 from translate import driver, dlgbuild
 
-g = Game(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'Dark Sun'))
+import paths
+g = Game(paths.DS1_DATA)
 region = int(sys.argv[1], 16)
 areas = {}
 for r in sorted(g.region_files()):
@@ -33,6 +34,11 @@ for name in sys.argv[2:]:
                                for k in b.memo)
     for (kind, c, a, sd), v in locs.most_common(2):
         print(f'   {v:5d} states at {kind} chunk {c} {a:#06x} stackdepth {sd}')
+    if os.environ.get('NOTES'):
+        for c, a, txt, why in dict.fromkeys(b.todo):
+            print(f'   note {c}:{a:#06x} {txt}: {why}')
+        for i, s in enumerate(b.states[:3]):
+            print(f'   s{i}: {s["text"][:100]!r}')
     stacks = collections.Counter(k[3] for k in b.memo)
     print('   distinct stacks:', len(stacks), ' top:', [(tuple((c, hex(x)) for c, x in s[-2:]), v)
                                                      for s, v in stacks.most_common(4)])
