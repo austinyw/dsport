@@ -3,7 +3,7 @@ type: task
 title: 'Dark Sun fonts'
 description: 'Use the Dark Sun fonts in GemRB: convert the original FONT resources to a format GemRB reads (BAM fonts or TTF), or find existing ones (https://gemrb.org/Fonts.html).'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 The game's text (dialog, menus, floating text, journal) uses fonts that look like Dark Sun's, made from the game's own font data where possible.
+
+Result (2026-11-27): the games' only font (RESOURCE.GFF FONT 100) becomes DSFONT.bam at 2x in Stage A (`tools/fonts.py`); `gemrb/override/fonts.2da` maps NORMAL, FLOATTXT, NUMBER, INFOFONT and TOOLFONT to it (INITIALS stays Eadui). The pause menu's labels were shortened to fit. 42/42 scenarios pass.
 
 ## Context
 - GemRB font support: https://gemrb.org/Fonts.html (BAM bitmap fonts, TTF through the TTF importer, `fonts.2da`).
