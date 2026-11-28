@@ -1,6 +1,6 @@
 {
   "name": "rule_tables",
-  "about": "The DS1 rule tables from tools/rules.py load in the darksun game type and the engine reads them: GUIScript asserts on the chargen tables (race/class grid, kit, XP, racial modifiers, dual-class gates), then Player1 becomes a fighter/thief/psionicist 2/3/4 and the engine's level-stat mapping from classes.2da (MULTI bits, row-name order, psionicist = CLASS13 slot ID 22) answers LevelInClass, and a human gladiator (fighter kit) keeps the fighter level; xplevel stops at level 9 and xpcap caps the XP (DS1 level cap). Progression: save/THAC0/spell-slot tables, and LUCommon's SetupSavingThrows/SetupThaco/SetupHP give a dwarf fighter's racial save bonus, a fighter/cleric's best-of saves and THAC0, and the flat +3 HP above level 9; hpconbon holds only the CON floor (MIN_ROLL), so a CON 18 fighter gets no CON hit points. Proficiencies and thief skills: weapprof/profs/profsmax/skills per class (fighters 4 slots and 5 stars, others few and capped at 1, preservers the wizard weapons, thief points only for thief classes), and the engine adds skilldex/skillrac to a halfling thief's skills.",
+  "about": "The DS1 rule tables from tools/rules.py load in the darksun game type and the engine reads them: GUIScript asserts on the chargen tables (race/class grid, kit, XP, racial modifiers, dual-class gates), then Player1 becomes a fighter/thief/psionicist 2/3/4 and the engine's level-stat mapping from classes.2da (MULTI bits, row-name order, psionicist = CLASS13 slot ID 22) answers LevelInClass, and a human gladiator (fighter kit) keeps the fighter level; xplevel stops at level 9 and xpcap caps the XP (DS1 level cap). Progression: save/THAC0/spell-slot tables, and LUCommon's SetupSavingThrows/SetupThaco/SetupHP give a dwarf fighter's racial save bonus, a fighter/cleric's best-of saves and THAC0, and the flat +3 HP above level 9; hpconbon holds only the CON floor (MIN_ROLL), so a CON 18 fighter gets no CON hit points. Proficiencies and thief skills: weapprof/profs/profsmax/skills per class (fighters 4 slots and 5 stars, others few and capped at 1, preservers the wizard weapons, thief points only for thief classes), and the engine adds skilldex/skillrac to a halfling thief's skills. Gladiators: the kit's CLABGLAD abilities (GUICommon.AddClassAbilities) give 1 star in all 12 weapons, so no non-proficiency penalty, and AC -1 at level 5.",
   "start": {
     "area": "D1RG2A",
     "pos": [
@@ -47,6 +47,14 @@
     {
       "expect": "LevelInClass(Player1,5,FIGHTER)",
       "label": "a gladiator levels as a fighter"
+    },
+    {
+      "py": "from ie_stats import *\nimport GUICommon\nK, W = GemRB.LoadTable('kitlist'), GemRB.LoadTable('weapprof')\nassert K.GetValue(1, 4, 0) == 'CLABGLAD', 'gladiator abilities table'\nassert GemRB.LoadTable('clskills').GetValue('FIGHTER', 'NO_PROF') == -2, 'a plain fighter takes -2 at 0 stars'\nassert GemRB.LoadTable('wspecial').GetValue('1', 'HIT') == 0, 'one star: no to-hit change'\nfor i in range(W.GetRowCount()): GemRB.SetPlayerStat(1, W.GetValue(i, 0), 0)\nGemRB.SetVar('GladAC', GemRB.GetPlayerStat(1, IE_ARMORCLASS))\nGUICommon.AddClassAbilities(1, 'CLABGLAD', 5, 5)\nprint('gladiator abilities applied')",
+      "time": 300
+    },
+    {
+      "py": "from ie_stats import *\nW = GemRB.LoadTable('weapprof')\nst = [GemRB.GetPlayerStat(1, W.GetValue(i, 0)) for i in range(W.GetRowCount())]\nassert st == [1] * 12, ('gladiator: 1 star (proficient, no NO_PROF penalty) in every weapon', st)\nbase = [GemRB.GetPlayerStat(1, W.GetValue(i, 0), 1) for i in range(W.GetRowCount())]\nassert base == [0] * 12, ('the stars come from the kit spell, chargen stars stay free', base)\nac, ac0 = GemRB.GetPlayerStat(1, IE_ARMORCLASS), GemRB.GetVar('GladAC')\nassert ac == ac0 - 1, ('gladiator level 5: AC -1', ac0, ac)\nprint('gladiator mastery ok')",
+      "time": 300
     },
     {
       "do": "AddXPObject(Player1,9999999)",
