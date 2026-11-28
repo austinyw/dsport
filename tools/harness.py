@@ -377,7 +377,7 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     env = dict(os.environ, DS_HARNESS_DIR=cur)
     log = open(os.path.join(cur, 'run.log'), 'w', encoding='utf-8', errors='replace')
     t0 = time.time()
-    argv = [os.path.join(GEMRB, 'gemrb.exe'), '-c', cfgp]
+    argv = [os.path.join(GEMRB, 'gemrb.exe'), '-q', '-c', cfgp]   # -q: no audio (music too) in test runs
     if background and not keep_open:
         p = HiddenProcess(argv, GEMRB, log, HIDDEN_DESKTOP + ('' if slot is None else str(slot)), env)
     else:

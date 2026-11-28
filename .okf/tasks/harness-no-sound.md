@@ -3,7 +3,7 @@ type: task
 title: 'Scenario runs without sound (-q)'
 description: 'harness.py starts GemRB with -q so test runs make no sound (4 instances at once with -j4).'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Every GemRB instance the harness starts runs without audio (`gemrb -q`), sequential and `--all -j N`.
+
+Result: `-q` added to the one argv both launch paths use; `--all -j6` 42/42 (pickup_pile flaky, passed on rerun).
 
 ## Context
 - `tools/harness.py` builds the command line in `run()` (`argv = [gemrb.exe, '-c', cfg]`) and in the hidden-desktop CreateProcess path; both need the flag.
