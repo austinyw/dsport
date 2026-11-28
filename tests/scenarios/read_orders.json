@@ -1,11 +1,11 @@
 {
   "name": "read_orders",
-  "about": "READORDERS(obj) == 11 (is obj following?) reads the order variable OR<oid> (core.order_var). Mow's talk handler GPL 50@0x0010 (D1RG27): SET_OTHER(name(-25)); READORDERS(gname[12]) != 11 -> the 'Oh joy! Saviors...' offer, else 'There is nothing I can tell you here. Keep moving!' and the follower menu ('Stop following me!'). With OR25 = 11 the follower branch opens; with OR25 = 0 (no FOLLOW given yet) the offer does. Before, the test was a TODO assumed true and the follower branch was unreachable. OR25 = 11 is also a pre_global: the D1RG27 init arms Mow's in-sight greeting (TL25 = 2, Mow 49 px from the start), whose S0505B87 block needs !OR25 = 11, and it could open before start.globals clear TL25 and set OR25; its offer actions then set TN25 = 1, whose NOORDERS handler put OR25 back to 11 after the scenario cleared it.",
+  "about": "READORDERS(obj) == 11 (is obj following?) reads the order variable OR<oid> (core.order_var). Mow's talk handler GPL 50@0x0010 (D1RG27): SET_OTHER(name(-25)); READORDERS(gname[12]) != 11 -> the 'Oh joy! Saviors...' offer, else 'There is nothing I can tell you here. Keep moving!' and the follower menu ('Stop following me!'). With OR25 = 11 the follower branch opens; with OR25 = 0 (no FOLLOW given yet) the offer does. Before, the test was a TODO assumed true and the follower branch was unreachable. OR25 = 11 is also a pre_global: the D1RG27 init arms Mow's in-sight greeting (TL25 = 2, Mow 49 px from the start), whose S0505B87 block needs !OR25 = 11, and it could open before start.globals clear TL25 and set OR25; its offer actions then set TN25 = 1, whose NOORDERS handler put OR25 back to 11 after the scenario cleared it. With OR25 = 11 the follower greeting S0502999 is armed instead: DSBOUT = 1 (pre_global, cleared by start.globals) keeps it shut until TL25 is cleared; the harness would take it for the talk.",
   "start": {
     "area": "D1RG27",
     "pos": [1740, 4330],
-    "globals": {"OR25": 11, "TL25": 0},
-    "pre_globals": {"OR25": 11}
+    "globals": {"OR25": 11, "TL25": 0, "DSBOUT": 0},
+    "pre_globals": {"OR25": 11, "DSBOUT": 1}
   },
   "watch": ["OR25"],
   "timeout": 90,

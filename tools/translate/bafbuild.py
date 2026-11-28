@@ -48,6 +48,11 @@ INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC'
 AREA_VAR = 'DS_AREA'
 TRAP_INVISIBLE, TRAP_RESET = 1, 2
 DIALOG_START = 'ActionOverride(Player1,StartDialogOverride("{}",Player1))'
+# A script dialog's owner is the one GemRB shows (its portrait and name, DialogHandler/DisplayStringName), so
+# narrator_dialogs() gives each one a helper owner: D1NAR<id> (actors.write_narrators: no name, invisible,
+# DS portrait <id>; 000 = narration, no face), created at Player1 just before the dialog starts.
+NARRATOR_CRE, NARRATOR_NAME = 'D1NAR{:03d}', 'DSNAR{:03d}'
+OWNER_ACTIONS = ('Enemy()', 'Attack(', 'RunAwayFrom(')   # bare in a script dialog = run by Player1 (its old owner)
 # A clicked exit marks the party as using it (IF_USEEXIT) until their next movement command, and while it is
 # set GemRB runs a scripted exit again on every tick they stand in it: after a 'No' the prompt would reopen.
 # MoveToObjectFollow(Myself) clears the mark (MoveNearerTo -> Actor::UseExit(0)) and walks nowhere.
@@ -1297,3 +1302,76 @@ def translate_inits(ctx, regions, src_dir):
             for src, (where, txt, why) in dict.fromkeys(items):
                 f.write(f'{src}: GPL {where} {txt}  -- {why}\n')
     return out
+
+
+def narrator_choice(pics, have):
+    """PORT id a script dialog's helper shows: the one it shows most (first on a tie), 0 if none (narration)
+    or no art for it. pics: {PORT id: count}; have: ids with a portrait image. Several ids: one, as for talk
+    speakers ([Dialog portrait switching](/tasks/dialog-portrait-switch.md))."""
+    o = list(pics)
+    pid = max(o, key=lambda p: (pics[p], -o.index(p))) if o else 0
+    return pid if pid in have else 0
+
+
+def _wrap_owner_actions(text):
+    """Bare Enemy()/Attack(..)/RunAwayFrom(..) in a .d -> ActionOverride(Player1,..): the dialog's owner was
+    Player1 and is now a helper, so they keep acting on Player1 (comments and ActionOverride bodies kept)."""
+    out, i, n = [], 0, 0
+    while True:
+        hits = [(text.find(a, i), a) for a in OWNER_ACTIONS + ('ActionOverride(', '//')]
+        hits = [(j, a) for j, a in hits if j >= 0]
+        if not hits:
+            return ''.join(out) + text[i:], n
+        j, a = min(hits)
+        if a == '//':                                    # a comment: to the end of its line
+            k = text.find('\n', j); k = len(text) if k < 0 else k
+            out.append(text[i:k]); i = k; continue
+        if a != 'ActionOverride(' and j > 0 and (text[j - 1].isalnum() or text[j - 1] == '_'):
+            out.append(text[i:j + 1]); i = j + 1; continue  # part of a longer name
+        k, depth = j + text[j:].index('(') + 1, 1
+        while depth:
+            depth += {'(': 1, ')': -1}.get(text[k], 0); k += 1
+        call = text[j:k]
+        if a == 'ActionOverride(':
+            out.append(text[i:k])
+        else:
+            out.append(text[i:j] + f'ActionOverride(Player1,{call})'); n += 1
+        i = k
+
+
+def narrator_dialogs(ctx, src_dir, have):
+    """Stage A, after every translator: each script dialog (ctx.dialog_hosts) starts on a helper owner made at
+    Player1, so the dialog panel shows the DS portrait (or no face and no name) instead of Player1's.
+    In <src>/baf: DIALOG_START -> CreateCreatureObjectOffset(helper CRE, Player1) + StartDialogOverride(dlg,
+    helper). Player1 still speaks (the replies); BeginDialog swaps nothing (Player1 is the protagonist).
+    Returns {PORT id: dialogs} for actors.write_narrators, and the count of owner actions wrapped."""
+    import re
+    chosen = {d: narrator_choice(ctx.pics.get(d, {}), have) for d in ctx.dialog_hosts}
+    start = re.compile(r'^([ \t]*)ActionOverride\(Player1,StartDialogOverride\("(\w+)",Player1\)\)[ \t]*$', re.M)
+
+    def sub(m):
+        if m.group(2) not in chosen:
+            return m.group(0)
+        pid = chosen[m.group(2)]
+        return (f'{m.group(1)}CreateCreatureObjectOffset("{NARRATOR_CRE.format(pid)}",Player1,[0.0])\n'
+                f'{m.group(1)}ActionOverride(Player1,StartDialogOverride("{m.group(2)}","{NARRATOR_NAME.format(pid)}"))')
+    bdir = os.path.join(src_dir, 'baf')
+    for f in sorted(os.listdir(bdir)):
+        if f.lower().endswith('.baf'):
+            p = os.path.join(bdir, f)
+            t = open(p, encoding='utf-8', newline='').read()
+            t2 = start.sub(sub, t)
+            if t2 != t:
+                open(p, 'w', encoding='utf-8', newline='').write(t2)
+    wrapped = 0
+    for d in chosen:
+        p = os.path.join(src_dir, 'dlg', d + '.d')
+        if os.path.exists(p):
+            t = open(p, encoding='utf-8', newline='').read()
+            t2, n = _wrap_owner_actions(t)
+            if n:
+                open(p, 'w', encoding='utf-8', newline='').write(t2); wrapped += n
+    by_id = collections.defaultdict(list)
+    for d, pid in sorted(chosen.items()):
+        by_id[pid].append(d)
+    return dict(by_id), wrapped
