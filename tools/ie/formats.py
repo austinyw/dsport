@@ -3,6 +3,7 @@ ref/gemrb-src/gemrb/plugins/*Importer; IESDP for field meaning).
 
 All images handled here are paletted numpy arrays (uint8 HxW) plus a 256-entry RGB palette.
 """
+import re
 import struct
 import numpy as np
 
@@ -312,14 +313,19 @@ def write_bam(frames, cycles, pal, transparent=0) -> bytes:
 
 
 # ---------------------------------------------------------------- TLK V1
+TLK_TOKEN = re.compile(rb'<[A-Z0-9_]+>')
+
+
 def write_tlk(strings) -> bytes:
-    """strings: list of str (index = strref)."""
+    """strings: list of str (index = strref). An entry holding a <TOKEN> gets flag 4, so GemRB resolves its
+    tokens wherever it is shown (dialog replies are fetched without RESOLVE_TAGS)."""
     enc = [s.encode('cp1252', 'replace') for s in strings]
     n = len(enc)
     off0 = 18 + 26 * n
     entries, blob = b'', b''
     for e in enc:
-        entries += struct.pack('<H8sIIII', 1 if e else 0, b'\0' * 8, 0, 0, len(blob), len(e))
+        fl = (1 | (4 if TLK_TOKEN.search(e) else 0)) if e else 0
+        entries += struct.pack('<H8sIIII', fl, b'\0' * 8, 0, 0, len(blob), len(e))
         blob += e
     return b'TLK V1  ' + struct.pack('<HII', 0, n, off0) + entries + blob
 
