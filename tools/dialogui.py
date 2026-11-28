@@ -20,8 +20,12 @@ import dsimg
 BMP, TOP, ROWS = 3007, 142, 58      # the panel inside BMP 3007
 SCALE = 3                           # 320x200 -> 960 px, the font uses 2 (fonts.SCALE)
 RIM = 8                             # unscaled corner/rim size kept as is by the nine-slice
-# resref -> (w, h): the message window's sizes, see DSDialogUI.SIZES
-SIZES = {'DSPANEL': (1024, 156), 'DSPANELD': (1024, 300)}
+# The message window's heights (closed, dialog open), see DSDialogUI.SIZES. GemRB blits a window
+# background unscaled, so there is one panel per screen width: DSP<w> and DSPD<w> (task widescreen);
+# DSDialogUI takes the widest that fits the screen and centres it.
+HEIGHTS = {'DSP': 156, 'DSPD': 300}
+WIDTHS = (1024, 1280, 1366, 1600, 1920, 2560)
+SIZES = {f'{p}{w}': (w, h) for p, h in HEIGHTS.items() for w in WIDTHS}
 
 
 def panel_art(game_dir):

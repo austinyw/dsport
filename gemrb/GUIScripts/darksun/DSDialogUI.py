@@ -4,7 +4,7 @@
 # orange, the "WHAT DO YOU SAY?" header yellow. GemRB writes the speaker's portrait, words and the
 # replies into one TextArea (MsgSys), so we show one panel at the bottom of the screen: the demo's
 # message window (GUIW window 0) is laid out again here over DS panel art (tools/dialogui.py writes
-# DSPANEL*.png, nine-sliced to the SIZES below), and grows while a dialog is open.
+# DSP<w>.png / DSPD<w>.png, nine-sliced to the SIZES and WIDTHS below), and grows while a dialog is open.
 #
 # Continue/end button: GUIWORLD.OpenDialogButton positions the continue window once, in DialogStarted,
 # from the message window's frame at that moment; the window grows afterwards, so the button ended up
@@ -17,7 +17,10 @@ from GUIDefines import *
 _orig = {}
 
 RIM = 24                      # the panel's rim at dialogui.SCALE 3
-SIZES = {False: ('DSPANEL', 156), True: ('DSPANELD', 300)}   # dialog open -> (background, height)
+SIZES = {False: ('DSP', 156), True: ('DSPD', 300)}   # dialog open -> (background prefix, height)
+# panel widths built by tools/dialogui.py (WIDTHS): GemRB blits a background unscaled, so the window
+# takes the widest panel that fits the screen, centred (task widescreen)
+WIDTHS = (1024, 1280, 1366, 1600, 1920, 2560)
 CONT_H = 50                   # the continue window (GUIW 9): its button is 279x50 at x 200
 ORANGE = {'r': 255, 'g': 166, 'b': 0}     # DS speaker text and replies (colors.2da DIALOG too)
 YELLOW = {'r': 231, 'g': 235, 'b': 24}    # DS header colour: reply numbers and the hovered reply
@@ -33,10 +36,12 @@ def _layout(dialog):
 		return
 	sw, sh = _screen()
 	bg, h = SIZES[dialog]
-	msg.SetFrame({'x': 0, 'y': sh - h, 'w': sw, 'h': h})
-	msg.SetBackground(bg)
+	pw = max([x for x in WIDTHS if x <= sw], default=WIDTHS[0])   # below 1024 the panel is clipped
+	w = min(pw, sw)
+	msg.SetFrame({'x': (sw - w) // 2, 'y': sh - h, 'w': w, 'h': h})
+	msg.SetBackground(bg + str(pw))
 	# right column: scrollbar, then the demo's pause/map/centre/inventory buttons in a 2x2 grid
-	bx = sw - RIM - 2 * 42 - 8
+	bx = w - RIM - 2 * 42 - 8
 	sbx = bx - 12 - 20
 	tah = h - 2 * RIM - (CONT_H if dialog else 0)
 	ta = msg.GetControl(0)
