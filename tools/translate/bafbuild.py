@@ -967,6 +967,20 @@ def follow_blocks(ctx, oid):
     return out
 
 
+def allegiance_blocks(ctx, oid):
+    """Blocks of template oid's CRE script (shared by its TRANSFORM/CLONE copies): DS's SET_ALLEGIANCE sets
+    every object of the id, ChangeEnemyAlly only one, so each instance applies the EA in AL<oid> (GLOBAL) once,
+    noting it in its own AL<oid> (LOCALS). A copy made after the change gets it too."""
+    from translate.actions import allegiance_var
+    v = allegiance_var(oid)
+    out = ''
+    for ea in sorted(ctx.allegiances.get(oid, ())):
+        out += (f'\n// SET_ALLEGIANCE of object {oid} reaches all its copies\n'
+                f'IF\n  Global("{v}","GLOBAL",{ea})\n  !Global("{v}","LOCALS",{ea})\n'
+                f'THEN\n  RESPONSE #100\n    SetGlobal("{v}","LOCALS",{ea})\n    ChangeEnemyAlly(Myself,{ea})\nEND\n')
+    return out
+
+
 def toggle_blocks(ctx, area):
     """Area-script blocks for toggled scenery (REQUEST 5 on a hidden scenery door, actions sets TQ<oid> = 1):
     close it when open, open it when closed. Open = DS's resting state, closed = object flag 0x40 set."""
@@ -1145,6 +1159,8 @@ def translate_inits(ctx, regions, src_dir):
             todo.setdefault(255, []).append(('follow', ('FOLLOW', f'object {oid}', 'the follower is no actor: '
                                                         'placed in no built area, and no translated CLONE/TRANSFORM '
                                                         'creates it')))
+    for oid in ctx.allegiances:     # first: an instance takes its side before it acts on a handler
+        blocks.setdefault(('actor', oid), []).append((-3, allegiance_blocks(ctx, oid)))
     out = {}
     written = set(ctx.dialogs)
     for (host, k), bl in blocks.items():
