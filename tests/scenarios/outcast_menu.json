@@ -1,0 +1,68 @@
+{
+  "name": "outcast_menu",
+  "about": "The Outcast (object 39, D1RG1E, GPL 201 talk handler -> G2010001) was TOO BIG from talk-range-guards on, so the NPC could not be talked to (task outcast-dialog-explosion). Its menu loop @0x0b78 shows 16 replies, each gated by an lflag the replies set; widening now drops the flags written by SetGlobal-only transitions too (compiled IE_DLG_IMMEDIATE, so GemRB runs them before the next menu's triggers), and a menu inside a recursive call of its own loop shares the outer states. First meeting (GF687 = 0, Cheee-smak-tunk! DS40 in the area): 'What are you cutthroats doing...', 'I mean you no harm.' sets GF687 and opens the main menu; 'Can you help me into the castle?' clears L201F20 and sets L201F24, so back at the menu that reply is gone and 'Please, I must stop the bandits.' is offered. The shot shows the Outcast's DS portrait (SHOW_PIC 96).",
+  "start": {
+    "area": "D1RG1E",
+    "pos": [
+      420,
+      3420
+    ],
+    "globals": {
+      "GF699": 0,
+      "GF674": 0,
+      "GF687": 0,
+      "GF707": 0,
+      "GF672": 0,
+      "GF666": 0
+    },
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "watch": [
+    "GF687",
+    "L201F20",
+    "L201F24",
+    "L201F25"
+  ],
+  "timeout": 60,
+  "steps": [
+    {
+      "talk": "DS39"
+    },
+    {
+      "shot": "outcast"
+    },
+    {
+      "say": "I mean you no harm"
+    },
+    {
+      "say": "Can you help me into the castle"
+    },
+    {
+      "no_reply": "Can you help me into the castle",
+      "label": "the castle reply is gone after L201F20 = 0 (immediate transition)"
+    },
+    {
+      "say": "Please, I must stop the bandits"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 500
+    },
+    {
+      "expect": "Global(\"GF687\",\"GLOBAL\",1)",
+      "label": "'I mean you no harm.' set GF687"
+    },
+    {
+      "expect": "Global(\"L201F24\",\"GLOBAL\",0)",
+      "label": "'Please, I must stop the bandits.' ran (cleared L201F24)"
+    },
+    {
+      "expect": "Global(\"L201F25\",\"GLOBAL\",1)",
+      "label": "... and offered the spiders reply (L201F25 = 1 with GF672 = 0)"
+    }
+  ]
+}
