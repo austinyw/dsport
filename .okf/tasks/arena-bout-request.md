@@ -19,7 +19,7 @@ generated:
 ## Goal
 The one ARENA_BOUT TODO (GPL 2, region 42 = D1RG2A) starts the bout: Celgor and the other fighters appear and fight the party.
 
-Result (2026-11-28): done. The announcer's first dialog ends at the bout: Celgor (ALLY) and the rampager and two of 269 (ENEMY) appear in the arena and fight each other; script dialogs wait while `DSBOUT` = 1, and once one side is dead "Step forward" follows (S002C980). `arena_opening` covers it (19/19); details in [translator internals](/translation/translator-internals.md) and [allegiance](/gameplay/allegiance-hostility.md). Not done: Celgor's Dex 25 / AC -9 ([task](/tasks/arena-celgor-stats.md)); the view on Celgor is black fog ([task](/tasks/arena-bout-view.md)). The user's "party won't move after Jora's lines" report is not reproduced in the harness (it moves the party after the bout); needs a check in play.
+Result (2026-11-28): done. The announcer's first dialog ends at the bout: Celgor (ALLY) and the rampager and two of 269 (ENEMY) appear in the arena and fight each other; script dialogs wait while `DSBOUT` = 1, and once one side is dead "Step forward" follows (S002C980). `arena_opening` covers it (19/19); details in [translator internals](/translation/translator-internals.md) and [allegiance](/gameplay/allegiance-hostility.md). Not done: Celgor's Dex 25 / AC -9 ([task](/tasks/arena-celgor-stats.md)); the view on Celgor was black fog (fixed: [task](/tasks/arena-bout-view.md)). The user's "party won't move after Jora's lines" report is not reproduced in the harness (it moves the party after the bout); needs a check in play.
 
 ## Context
 - Split off [Remaining REQUEST codes](/tasks/request-codes.md).
