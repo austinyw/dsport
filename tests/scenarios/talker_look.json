@@ -1,0 +1,29 @@
+{
+  "name": "talker_look",
+  "about": "A creature with a talk dialog and a LOOK handler (.okf/tasks/creature-talk-and-use.md). D1RG22's init registers LOOK (GPL 169@0x0072, TK193=1) on Toonuu (193), whose click talks (G0650001; the scenario uses `talk`: a click cannot path to him, see talk-unreachable-npc). The root usewith193 offers [Look] (sets UC193=101; his script DS193 runs the handler: with GF291/GF615/GF289 clear, the narration S1696164 sets GF615=1), [Talk] (3 s DW193 pause, then his normal talk) and [Leave]. TL193 is cleared so his in-sight greeting does not open first.",
+  "start": {
+    "area": "D1RG22",
+    "pos": [3168, 1980],
+    "globals": {"TK193": 1, "TU193": 0, "TL193": 0, "GF291": 0, "GF615": 0, "GF289": 0, "UC193": 0},
+    "pre_globals": {"DS_AREA": 1034}
+  },
+  "watch": ["TK193", "UC193", "GF615"],
+  "timeout": 60,
+  "steps": [
+    {"wait": 500},
+    {"expect": "Global(\"TK193\",\"GLOBAL\",1)", "label": "LOOK handler of 193 registered"},
+    {"talk": "DS193"},
+    {"shot": "talker_root"},
+    {"say": "[Look]"},
+    {"dialog": "S1696164"},
+    {"continue": true},
+    {"wait": 800},
+    {"expect": "Global(\"GF615\",\"GLOBAL\",1)", "label": "LOOK handler ran (GF615=1)"},
+    {"expect": "Global(\"UC193\",\"GLOBAL\",0)", "label": "UC193 reset by the handler block"},
+    {"wait": 3500},
+    {"talk": "DS193"},
+    {"say": "[Talk]"},
+    {"dialog": "G0650001"},
+    {"shot": "talker_talk"}
+  ]
+}
