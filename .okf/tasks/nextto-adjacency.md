@@ -21,7 +21,7 @@ sources:
 # Adjacency tests for clicks
 
 ## Goal
-Clicks on far objects make the PC walk there first (or the handler checks Range), as DS required.
+Clicks on far objects make the PC walk there first, then the handler runs on arrival: the GemRB way (user decision 2026-11-27, [Dark Sun way or GemRB way](/decisions/ds-vs-gemrb.md)), not DS's refusal when far.
 
 ## Done when
 A scenario clicks a far object and the effect waits until the PC is adjacent.
