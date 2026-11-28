@@ -300,6 +300,10 @@ class DialogBuilder:
             actions.extend(acts)
             if why:
                 self.note(chunk, ins, why)
+            if n == 'REQUEST' and C.static(ins.args[0], env, chunk) == 14 and not why:
+                # ARENA_BOUT: DS goes on after the fight, a dialog can't wait. It ends here; the script that
+                # started it runs again once the bout is over (actions.arena_bout, bafbuild.bout_blocks)
+                return [Alt(('const', True), actions, END)]
             addr = nxt
 
     WRITES = {'SET', 'STRING_COPY', 'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
