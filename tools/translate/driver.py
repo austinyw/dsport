@@ -288,7 +288,10 @@ def drain(ctx, src_dir, stats, reasons):
             # too big: retry with less path sensitivity, then without forking on text-free IFs, then
             # without forking on SEARCH / RAND assignments (several independent flags fork 2^n variants)
             tries = ((WIDEN, False, True), (1, False, True), (0, False, True), (0, True, True), (0, True, False))
+            moot = None                  # (collapse, forks) of a too-big try the widen limit did not affect
             for widen, collapse, forks in tries:
+                if moot == (collapse, forks):
+                    continue             # a lower widen limit would rebuild it identically and fail again
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets = forks
                 try:
@@ -296,6 +299,7 @@ def drain(ctx, src_dir, stats, reasons):
                 except TooBig:
                     if not forks:
                         raise
+                    moot = (collapse, forks) if b.widen_moot else None
         except TooBig:
             stats['too_big'] += 1
             todo_lines.append(f'{name}: TOO BIG ({len(b.states)} states, {b.runs} runs, {b.copies} copies; '
