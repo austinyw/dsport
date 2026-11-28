@@ -1,0 +1,66 @@
+---
+type: reference
+title: "Profiling with Tracy"
+description: "How to build GemRB with Tracy, profile a harness scenario, and what the first D1RG27 profile showed: area load is dominated by byte-wise BCS parsing."
+status: draft
+tags: [performance, tooling, gemrb, tracy]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-28T17:00:00Z
+sources:
+  - id: tracy
+    resource: https://github.com/wolfpld/tracy
+    title: "Tracy profiler (v0.12.2, the version GemRB fetches)"
+  - id: add-zones
+    resource: tools/tracy/add_zones.py
+    title: "dsport's extra zones and MSVC fixes for the GemRB source"
+---
+
+# Profiling with Tracy
+
+GemRB has Tracy hooks behind the CMake option `USE_TRACY` (GemRB `CMakeLists.txt`). It fetches Tracy v0.12.2 with FetchContent and builds `Tracy.dll`. Zones are written `TRACY(ZoneScoped);` (macro in `core/Platform.h`, empty without Tracy). Our shipped `gemrb.exe` is a prebuilt binary without Tracy, so profiling needs a separate GemRB build from source. Never build over the shipped install.
+
+## Layout (all outside the repo)
+`D:\Downloads\gemrb-win32-b33f0e7\gemrb-tracy\`:
+- `src/`: a copy of `ref/gemrb-src` (same commit as the shipped binary; its GUIScripts, unhardcoded and override match the shipped ones byte for byte), patched by `tools/tracy/add_zones.py`.
+- `build2/`: the CMake build. `install/`: the installed result. It has its own `plugins/` and junctions `Dark Sun`, `Dark Sun 2` and `Shaders` to the shipped root.
+- `viewer/`: Tracy 0.12.2 Windows tools (`tracy-profiler.exe` GUI, `tracy-capture.exe`, `tracy-csvexport.exe`) from the Tracy release zip.
+- `vcpkg_installed/`: the vcpkg dependencies (x64-windows, python 3.10), about 2 GB.
+
+## Build recipe
+Toolchain: VS 2022 BuildTools (MSVC 14.44) with its bundled vcpkg, and **`C:\Program Files\CMake\bin\cmake.exe` (3.25)**. Configure and build with the same cmake. VS's bundled cmake 3.31 fails on a tree configured by 3.25 with "No preprocessor test for CrayClang".
+```
+python tools/tracy/add_zones.py <gemrb-tracy>/src/gemrb
+cmake -S src -B build2 -G "Visual Studio 17 2022" -DUSE_TRACY=ON -DSDL_BACKEND=SDL2 -DOPENGL_BACKEND=None ^
+  -DCMAKE_TOOLCHAIN_FILE="C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/vcpkg/scripts/buildsystems/vcpkg.cmake" ^
+  -DVCPKG_TARGET_TRIPLET=x64-windows -DVCPKG_INSTALLED_DIR=<gemrb-tracy>/vcpkg_installed -DCMAKE_INSTALL_PREFIX=<gemrb-tracy>/install
+cmake --build build2 --config Release -- /m
+cmake --install build2 --config Release
+```
+- Pass `VCPKG_INSTALLED_DIR` as an absolute path. The first configure used an unexpanded shell variable, and its vcpkg tree landed in a worktree's `.okf/$T/`. The current `build2` cache still points there (that tree is gone), so reconfigure with the line above before the next rebuild. `install/` is not affected because the DLLs were copied into it.
+- Two MSVC fixes are in `add_zones.py`. A SHARED Tracy client exports nothing on MSVC, so it is built with `TRACY_EXPORTS` and passes `TRACY_IMPORTS` to its consumers. SDLVideo's GPU zones are dropped because `TracyOpenGL.hpp` is included before the GL declarations. CPU zones and `FrameMark` stay.
+- A plugin that gets zones must link Tracy (`add_zones.py` appends it to that plugin's CMakeLists).
+
+## Running a profile
+1. Point the worktree's cfgs at the Tracy install: with `DS_GEMRB=<gemrb-tracy>\install`, call `build_game.write_cfgs()`. `GemRBPath` and `PluginsPath` are written into `build/darksun-ds1*.cfg`, and stale ones silently load the shipped (non-Tracy) plugins. Check run.log for `Loading Plugins from ...gemrb-tracy\install\plugins`. Run `write_cfgs()` again without `DS_GEMRB` afterwards.
+2. Start the capture, then the scenario (Tracy keeps all data until a client connects, so the order does not matter much):
+   `tracy-capture.exe -o d1rg27.tracy -f` and, with `DS_GEMRB` set, `tools/harness.py <scenario>`. The capture ends when GemRB exits. For an interactive look, open `tracy-profiler.exe` and connect to localhost while the game runs (or open the `.tracy` file).
+3. Statistics without the GUI: `tracy-csvexport.exe x.tracy` (one row per zone name: count, total, mean, max) and `-u` (one row per zone instance with start time and `ZoneValue`/`ZoneText` in `value`). Nesting is not exported. Attribute child zones by start time inside the parent's span.
+4. For a cold load, empty `build/cache/` first. It holds the decompressed BIFs (`*.cbf`), but they barely mattered here.
+
+Zones dsport adds: `Game::LoadMap` (area resref as text), `AREImporter::GetMap` plus sequential phase zones inside it (`wed`, `minimap`, `new Map`, `area script`, `Loading regions/actors/doors/...`, via the Tracy C API so that one phase ends where the next begins), `WEDImporter::GetTileMap`, `TISImporter::GetTile`, `AREImporter::GetActor/GetDoor/GetAreaAnimation`, `Game/Map::UpdateScripts`, `GameScript::Update`, `Condition/Trigger::Evaluate` (trigger id as value), `Response::Execute`, `GameScript::ExecuteAction` (action id as value), `Map::DrawMap`, `DialogHandler::InitDialog`.
+
+## First profile: entering D1RG27 (2026-11-28)
+Scenario: start in D1RG27 and idle for 15 s (Mow's greeting dialog opens, so script rounds stop and the idle part shows drawing only). A harness run always loads the new-game start area **D1RG2A** first and then moves to the scenario's area.
+
+| | before | buffered BCS read (experiment) |
+|---|---|---|
+| LoadMap D1RG2A | 2271 ms, of which the area script is 2077 ms | 239 ms (area script 86 ms) |
+| LoadMap D1RG27 | 669 ms: regions 291, actors 268, WED 132 | 251 ms: regions 16, actors 40, WED 129 |
+
+- **Area load is BCS parsing.** `D1RG2A.BCS` is 2.77 MB (3378 blocks). D1RG0B, D1RG1D, D1RG0A and D1RG28 are 0.9 to 1.8 MB, and actor/infopoint scripts add more. `GameScript::CacheScript` parses the BCS straight from a `FileStream`. `DataStream::ReadLine` reads one byte per virtual `Read()`, and each read is an `fread` call, about 0.7 µs each. Reading the whole resource into a `MemoryStream` first (`tools/tracy/buffered-bcs.patch`, 7 lines in `CacheScript`) makes it about 10 times faster, and the scenario still passed. Parsed scripts stay in `BcsCache` while referenced, so this is mostly a first-entry cost.
+- After that: WED/TIS tilemap 130 ms for D1RG27, of which TIS tile decoding is 66 ms over 8653 tiles. Doors, spawn points and MakeTileProps each take only a few ms.
+- Drawing is not a hot spot: about 115 fps in a 1280×720 window. The frame time is mostly `SDL_RenderPresent` waiting (6.5 ms per frame). `Map::DrawMap` averages 0.26 ms and `View::Draw` 0.07 ms.
+- Script rounds were not measured (the dialog paused them). Profile them in a scenario without an opening dialog when [script-round cost](/tasks/script-round-profile.md) is looked at.
+
+Follow-ups: [Buffered BCS loading](/tasks/bcs-buffered-read.md) (engine fix, needs a decision), [Giant area scripts](/tasks/area-script-size.md) (port-side size), [Script round profile](/tasks/script-round-profile.md).

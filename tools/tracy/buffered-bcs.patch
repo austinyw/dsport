@@ -1,0 +1,24 @@
+--- a/gemrb/core/GameScript/GameScript.cpp	2026-11-28 11:43:46.223084200 -0500
++++ b/gemrb/core/GameScript/GameScript.cpp	2026-11-28 11:43:46.184013700 -0500
+@@ -53,6 +53,7 @@
+ #include "GUI/GameControl.h"
+ #include "GameScript/GSUtils.h"
+ #include "GameScript/Matching.h"
++#include "Streams/MemoryStream.h" // DSPORT EXPERIMENT
+ 
+ namespace GemRB {
+ 
+@@ -1841,6 +1842,13 @@
+ 	if (!stream) {
+ 		return NULL;
+ 	}
++	{ // DSPORT EXPERIMENT: parse from memory instead of byte-wise FileStream reads
++		strpos_t len = stream->Remains();
++		void* buf = malloc(len);
++		stream->Read(buf, len);
++		delete stream;
++		stream = new MemoryStream(resRef.c_str(), buf, len);
++	}
+ 
+ 	std::string line;
+ 	stream->ReadLine(line, 10);
