@@ -813,6 +813,12 @@ def uw_var(oid):
     return f'UW{oid}'
 
 
+def uc_var(oid):
+    """A talker's USE/LOOK request: the [Use]/[Look] reply chosen in its talk root (U: handler number,
+    K: 100 + handler number; 0 = none)."""
+    return f'UC{oid}'
+
+
 def dw_var(oid):
     """Real-time timer: the item root of a creature's dialog stays off while it runs ([Talk] restarts the talk)."""
     return f'DW{oid}'
@@ -847,11 +853,24 @@ def write_usewith_dialogs(ctx, src_dir, assign):
     dialog assignments to `assign` ({rid: {oid: dlg}}). Returns (creature dialogs changed, W dialogs written)."""
     ddir = os.path.join(src_dir, 'dlg')
     n_changed, n_written = 0, 0
-    for oid, hs in sorted(ctx.usewith_handlers.items()):
+    clicks_of = getattr(ctx, 'talker_clicks', {})
+    for oid in sorted(set(ctx.usewith_handlers) | set(clicks_of)):
+        hs = ctx.usewith_handlers.get(oid, [])
+        clicks = clicks_of.get(oid, [])
         uses = _use_replies(oid, hs)
-        if any(h[2] == 'actor' for h in hs):
-            have = C.simplify(('or', [('and', [('lit', f'Global("{A.trig_var("W", oid)}","GLOBAL",{k})'),
-                                               ('lit', f'PartyHasItem("{C.item_res(item)}")')]) for k, item, *_ in hs]))
+        if any(h[2] == 'actor' for h in hs) or clicks:
+            conds = [('and', [('lit', f'Global("{A.trig_var("W", oid)}","GLOBAL",{k})'),
+                              ('lit', f'PartyHasItem("{C.item_res(item)}")')]) for k, item, *_ in hs]
+            # a talker's USE/LOOK (DS had separate commands; GemRB's click talks): [Use]/[Look] replies,
+            # LOOK only while no USE handler is set (as an info point's click, CLICK_ORDER)
+            for letter, k, mark in clicks:
+                g = [('lit', f'Global("{A.trig_var(letter, oid)}","GLOBAL",{k})')]
+                if letter == 'K':
+                    g.append(('lit', f'Global("{A.trig_var("U", oid)}","GLOBAL",0)'))
+                conds.append(('and', g))
+                uses += [f'  IF ~{" ".join(x[1] for x in g)}~ THEN',
+                         f'    REPLY ~[{"Use" if letter == "U" else "Look"}]~ DO ~SetGlobal("{uc_var(oid)}","GLOBAL",{mark})~ EXIT']
+            have = C.simplify(('or', conds))
             # Name(..., Myself): a dialog can be shared by several objects (doors 2151/2152 both use G1380362),
             # and each object's root must only open for that object (dialog triggers run on the speaker)
             trig = C.to_triggers(('and', [('lit', f'Name("{C.obj_script_name(oid)}",Myself)'),
@@ -1171,13 +1190,11 @@ def translate_inits(ctx, regions, src_dir):
             ctx.region = rid
             a = ctx.areas.get(rid)
             where = f'{C.obj_script_name(oid)}.baf' if host == 'actor' else f'{a.name if a else rid}.baf'
-            if host == 'actor' and letter in CLICK_ORDER:
+            talker_click = host == 'actor' and letter in CLICK_ORDER and oid in ctx.talkers
+            if host == 'actor' and letter in CLICK_ORDER and not talker_click:
                 # BG2-style click on a creature: talk if it has a talk handler, else use, else look. The handler
                 # becomes the creature's dialog (built like a talk handler); its script switches the dialog.
-                if oid in ctx.talkers:
-                    add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
-                                                             f'object {oid} has a talk dialog: a click talks')))
-                    continue
+                # A talker's USE/LOOK is a [Use]/[Look] reply in its dialog's root instead (below).
                 d = ctx.request_dialog(ch, off)
                 ctx.click_dialogs.setdefault(oid, set()).add(d)
                 mark = (0 if letter == 'U' else 100) + i + 1
@@ -1193,7 +1210,12 @@ def translate_inits(ctx, regions, src_dir):
             click = host == 'area' and letter in CLICK_ORDER + 'W' and a is not None and hasattr(a, 'region') \
                 and object_boxes(a, ctx.scale, oid)
             tail = []
-            if letter == 'W':                     # runs when an item dialog's reply asks for handler i + 1
+            if talker_click:                      # runs when the talk root's [Use]/[Look] reply asks for it
+                mark = (0 if letter == 'U' else 100) + i + 1
+                guard = [f'Global("{uc_var(oid)}","GLOBAL",{mark})']
+                tail = [f'SetGlobal("{uc_var(oid)}","GLOBAL",0)']
+                ctx.talker_clicks.setdefault(oid, []).append((letter, i + 1, mark))
+            elif letter == 'W':                   # runs when an item dialog's reply asks for handler i + 1
                 if C.item_res(rng) is None:
                     add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
                                                              f'USEWITH of object {rng}, which is no converted item')))
@@ -1238,12 +1260,12 @@ def translate_inits(ctx, regions, src_dir):
             # an actor's resumed block must not interrupt what the handler ordered (GOXY, ...)
             text = units_baf(hu, h.pc, [var] + guard, head, start_tail=tail,
                              resume_guard=['ActionListEmpty()'] if host == 'actor' else [],
-                             dlg_guard=letter in 'NLW')
+                             dlg_guard=letter in 'NLW' or talker_click)
             if click:
                 hkey, order = ('click', (rid, oid)), -2 if letter == 'W' else CLICK_ORDER.index(letter)
             else:
                 hkey = ('actor', oid) if host == 'actor' else ('area', rid)
-                order = -2 if letter == 'W' else DISPATCH_ORDER.index(letter)
+                order = -2 if letter == 'W' or talker_click else DISPATCH_ORDER.index(letter)
             add(blocks, hkey, (order, text))
             for t in h.todo:
                 add(todo, rid, (where, t))

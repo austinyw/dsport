@@ -34,6 +34,7 @@ sources:
 - Move-tile and move-box triggers become ARE proximity regions with `<AREA><nn>` handler scripts ([Area conversion](/conversion/area-conversion.md)).
 - USE/LOOK on non-actor objects become ARE info points over the sprites, run on click (USE if set, else LOOK), with TODOs for failed cases (`object_boxes`, `click_guard`, `CLICK_ORDER`).
 - USE/LOOK on creatures with no talk handler become their dialog ([Creature dialogue](/gameplay/creature-dialogue.md)).
+- USE/LOOK on creatures that also talk (2026-11-28, task [Talkers with USE/LOOK handlers](/tasks/creature-talk-and-use.md)): the handler is a `DS<oid>` block guarded by `UC<oid>` (`bafbuild.uc_var`: U = k, K = 100 + k) that resets it; the `usewith<oid>` root (below) also offers `[Use]` (`TU<oid> = k`) / `[Look]` (`TK<oid> = k` and `TU<oid> = 0`) replies that set `UC<oid>`, and is built for such talkers even with no USEWITH handler. Verified by `talker_look` (Toonuu, 193). In DS1 this covers objects 85, 1364 and 193 (all LOOK).
 - Reported done as of 2026-11-24 ([Dark Sun port to GemRB](/project/darksun-port-project.md)).
 
 ## USEWITH: item-gated replies
