@@ -625,14 +625,23 @@ def _rand(e):
     return None
 
 
+class _Simple(tuple):
+    """A formula node simplify() already returned: equal to, hashed and printed like the plain tuple, and
+    returned as is when simplified again. Path conditions are built as simplify(('and', [path, g])) over and
+    over, and re-walking the simplified path each time was most of the build's time (faster-builds)."""
+    __slots__ = ()
+
+
 def simplify(f):
+    if type(f) is _Simple:
+        return f
     k = f[0]
     if k in ('and', 'or'):
         parts = []
         for p in map(simplify, f[1]):
             if p[0] == 'const':
                 if (k == 'and') != p[1]:      # and+False / or+True short-circuit
-                    return ('const', k == 'or')
+                    return _Simple(('const', k == 'or'))
                 continue
             parts.extend(p[1] if p[0] == k else [p])
         uniq = []
@@ -642,19 +651,19 @@ def simplify(f):
         parts = uniq
         for p in parts:                   # x & !x -> False ; x | !x -> True
             if p[0] == 'not' and p[1] in parts:
-                return ('const', k == 'or')
+                return _Simple(('const', k == 'or'))
         if not parts:
-            return ('const', k == 'and')
-        return parts[0] if len(parts) == 1 else (k, parts)
+            return _Simple(('const', k == 'and'))
+        return simplify(parts[0]) if len(parts) == 1 else _Simple((k, parts))
     if k == 'not':
         p = simplify(f[1])
         if p[0] == 'const':
-            return ('const', not p[1])
+            return _Simple(('const', not p[1]))
         if p[0] == 'not':
-            return p[1]
+            return simplify(p[1])
         if p[0] in ('and', 'or'):         # De Morgan
             return simplify(('or' if p[0] == 'and' else 'and', [('not', q) for q in p[1]]))
-        return ('not', p)
+        return _Simple(('not', p))
     return f
 
 
