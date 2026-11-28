@@ -69,11 +69,11 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Done
 
-* [Dark Sun behaviour or GemRB behaviour? Review the choices](ds-way-vs-gemrb-way.md) - Review the decisions and done tasks: where did the port keep the original Dark Sun way of doing things and where did it take the GemRB/Infinity Engine way, and is each choice deliberate? (P1, M, done)
 * [ARE door entries](are-door-entries.md) - Write ARE door entries with DS state, impeded cells and script names, so closed doors block and open doors let the party through. (P1, M)
 * [Door records per region](door-records.md) - A tool that lists every DS1 door (leaves, state, size, cells, closed/open frames) for the area converter. (P1, S)
 * [Door toggles and door cells](door-toggle-and-cells.md) - TOGGLE_STATE on a door and the BLOCK/UNBLOCK_CELL calls on its cells become OpenDoor/CloseDoor; other cells become their own task. (P1, M)
 * [Doors as IE doors](doors-as-ie-doors.md) - Doors are baked into the background, so the arena gates block exits; make them IE doors and translate SET_DOOR/UNBLOCK_CELL. (P1, L)
+* [Dark Sun behaviour or GemRB behaviour? Review the choices](ds-way-vs-gemrb-way.md) - Review the decisions and done tasks: where did the port keep the original Dark Sun way of doing things and where did it take the GemRB/Infinity Engine way, and is each choice deliberate? (P1, M)
 * [Convert DS items to ITM with icons](item-itm-conversion.md) - Every DS1 item record becomes an ITM with its Dark Sun stats and a 2x-upscaled sprite icon; add a LEGS slot. (P1, L)
 * [Translate GIVE/TAKE/SEARCH/DROP](item-script-actions.md) - Map the GPL item operations to IE actions and triggers in dialogs and scripts. (P1, M)
 * [read_orders fails since the 2026-11-27 merges](read-orders-regression.md) - read_orders passed 4/4 before main merged build-size, continue-button-label and freed-prisoner-talk-delay, and 2 of 9 after (also run alone): Mow opens on the "Oh joy" page although the scenario sets OR25 = 11. (P1, S)
