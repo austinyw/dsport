@@ -1,0 +1,52 @@
+{
+  "name": "talk_click_serf",
+  "about": "The serfs (object 66) in D1RG26 stand inside the crop rows (GMAP blocked, see-through), where neither DS nor GemRB lets the party walk. DS talks from up to 7 cells (GPL 60@0x000e). Clicking DS66_4 used to walk the PC to the ledge and stop with no talk: GemRB starts a click-talk only within 40 px + the talker's IE_DIALOGRANGE. Game.SetTalkRange gives the party a 200 px range, so the click opens 'Who are you?' (G0600001), not 'too far away'; 'Never mind' sets GF254.",
+  "start": {
+    "area": "D1RG26",
+    "pos": [
+      1150,
+      1600
+    ],
+    "globals": {
+      "GF261": 0,
+      "GF254": 0
+    },
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "watch": [
+    "GF254"
+  ],
+  "timeout": 40,
+  "steps": [
+    {
+      "click": "DS66_4"
+    },
+    {
+      "dialog": "G0600001"
+    },
+    {
+      "shot": "serf"
+    },
+    {
+      "say": "Where am I"
+    },
+    {
+      "continue": true
+    },
+    {
+      "say": "Never mind"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 500
+    },
+    {
+      "expect": "Global(\"GF254\",\"GLOBAL\",1)",
+      "label": "the clicked talk ran to its end (GF254 set by 'Never mind')"
+    }
+  ]
+}
