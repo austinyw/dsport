@@ -241,6 +241,17 @@ def accum_effects(e, env, chunk, ctx):
     return walk(e), acts, whys
 
 
+def set_call(val, env, chunk, ctx):
+    """SET v = CLONE(..): the copy is made (its actions, gname[8] = the copy) and v holds a value > 0 (GPL 47
+    tests `lnum[1] > 0` after it; what exactly CLONE returns is unknown, 1 stands for "made").
+    -> (static value, actions, todo reason) or None when `val` is no such call."""
+    e = C.unwrap(val)
+    if e[0] != 'call' or e[1].name != 'CLONE':
+        return None
+    acts, why = map_action(e[1], env, chunk, ctx)
+    return (None if why else 1), acts, why
+
+
 def map_action(ins, env, chunk, ctx):
     n = ins.name
     C.clobber_registers(ins.args, env)

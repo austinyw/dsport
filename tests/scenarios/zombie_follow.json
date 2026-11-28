@@ -1,0 +1,25 @@
+{
+  "name": "zombie_follow",
+  "about": "OTHER (gname[8]) set by CLONE inside a random switch (task runtime-other-register). D1RG27's steam tank (info point 2013, GPL 47@0x02fb): lnum[0] = RAND(20), then a 21-case switch; the lflag[2] cases CLONE a zombie (266) or a Dagolar slime (157) and, at 47@0x066d/0x0676, SET_ALLEGIANCE(gname[8], 1) + FOLLOW(gname[5], gname[8]). Before, RAND(20) was too wide to split (SetGlobalRandom), the switch was skipped, FOLLOW of gname[8] was a TODO, and DS266.baf had no follow block. Now each case is a RandomNum(21,k) block that sets ChangeEnemyAlly(DS266,4), OR266 = 11, OF266 = 0, and DS266.baf walks after Player1. The roll can't be forced, so this sets the state that case leaves and checks that a zombie (the placed ones in the north room share the copy's script) walks up to the party. The slimes (157) can't move at all, even with a direct MoveToObject. Range via tests/baf/zombiepos.baf.",
+  "baf": {"SPOS": "tests/baf/zombiepos.baf"},
+  "start": {
+    "area": "D1RG27",
+    "pos": [2400, 600],
+    "globals": {"OR266": 0, "OF266": 0, "FTNEAR": 0, "FTFAR": 0}
+  },
+  "watch": ["OR266", "OF266", "FTNEAR", "FTFAR"],
+  "timeout": 120,
+  "steps": [
+    {"do": "ChangeAIScript(\"SPOS\",0)", "who": 1, "time": 500},
+    {"until": "Global(\"FTFAR\",\"GLOBAL\",1)", "timeout": 3000},
+    {"expect": "Global(\"FTFAR\",\"GLOBAL\",1)", "label": "the party starts away from the zombies (out of range 20)"},
+    {"do": "ChangeEnemyAlly(\"DS266\",4)", "who": 1, "time": 100},
+    {"do": "ChangeEnemyAlly(\"DS266_2\",4)", "who": 1, "time": 100},
+    {"do": "ChangeEnemyAlly(\"DS266_3\",4)", "who": 1, "time": 100},
+    {"expect": "Global(\"FTNEAR\",\"GLOBAL\",0)", "label": "no zombie near before the order"},
+    {"do": "SetGlobal(\"OR266\",\"GLOBAL\",11)", "who": 1, "time": 200},
+    {"until": "Global(\"FTNEAR\",\"GLOBAL\",1)", "timeout": 40000},
+    {"shot": "zombie_follows"},
+    {"expect": "Global(\"FTNEAR\",\"GLOBAL\",1)", "label": "a zombie walked up to the party (DS266.baf follow block)"}
+  ]
+}

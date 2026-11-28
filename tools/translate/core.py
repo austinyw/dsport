@@ -71,6 +71,7 @@ GNAME_OBJECT = {5: 'LastTalkedToBy', 6: 'Myself', 7: 'Myself'}
 # combat, so any engine call forgets it. Tracked in env['_reg<k>'] as IE object text.
 REG_OTHER, REG_OTHER1 = 8, 12
 REG_CLOBBERED_BY_CALLS = (REG_OTHER,)
+REG_KEEPING_CALLS = {'READORDERS', 'RAND', 'ASK_YES_NO'}   # read state only: gname[8] stays (GPL 47@0x0021)
 
 
 def set_register(env, k, ref, oid=None):
@@ -88,7 +89,8 @@ def clobber_registers(e, env):
     """An engine call inside expression/args `e` (GETPARTY, RANGE, SEARCH, ...) may rewrite gname[8]."""
     def has_call(x):
         if isinstance(x, (list, tuple)):
-            return (len(x) > 0 and x[0] == 'call') or any(has_call(y) for y in x)
+            return ((len(x) > 1 and x[0] == 'call' and x[1].name not in REG_KEEPING_CALLS)
+                    or any(has_call(y) for y in x))
         return False
     if has_call(e):
         for k in REG_CLOBBERED_BY_CALLS:
@@ -258,9 +260,10 @@ def name_value(v):
 
 
 RAND_FORK = 5        # SET v = RAND(m) with at most this many outcomes splits the path; more: SetGlobalRandom
+RAND_SWITCH_FORK = 24  # ... when a random switch (COMPARE v) follows at once (scripts: bafbuild.switch_follows)
 
 
-def set_alternatives(val, env, chunk, last_true=False):
+def set_alternatives(val, env, chunk, last_true=False, fork=RAND_FORK):
     """SET v = val that is no static value but splits into cases -> [(formula, value)], or None.
     SEARCH (boolean): its trigger -> 1, else 0. RAND(m), m + 1 <= RAND_FORK outcomes: RandomNum(m+1, k+1) -> k.
     GemRB rolls RandomNumValue once per script pass (GameScript::Update), and every RandomNum of that pass
@@ -271,7 +274,7 @@ def set_alternatives(val, env, chunk, last_true=False):
         f = search_formula(e[1], env, chunk)
         return [(f, 1), (('not', f), 0)]
     n = _rand(e)
-    if n and 1 < n <= RAND_FORK:
+    if n and 1 < n <= fork:
         alts = [(('lit', f'RandomNum({n},{k + 1})'), k) for k in range(n)]
         if last_true:
             alts[-1] = (('const', True), n - 1)
@@ -414,7 +417,10 @@ def field_formula(l, op, r, env, chunk):
     neg = op == '!='
     if path == F_ID:
         r = unwrap(r)
-        if r[0] == 'name':
+        rid = env.get(f'_regid{l[1][1] - 0x20}') if l[1][0] == 'special' else None
+        if r[0] == 'name' and o[0] == 'ref' and rid is not None:
+            f = ('const', rid == r[1])                # a register holding a known object (GPL 47@0x067b)
+        elif r[0] == 'name':
             f = ('const', o[1] == r[1]) if o[0] == 'id' else ('lit', f'Name("{obj_script_name(r[1])}",{obj})')
         elif r[0] == 'field' and tuple(r[2]) == F_ID and field_obj(r[1], env) == o:
             f = ('const', True)                       # an object compared with itself
