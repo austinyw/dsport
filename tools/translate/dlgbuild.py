@@ -444,6 +444,18 @@ class DialogBuilder:
 
     def do_set(self, ins, env, actions, chunk):
         tgt, val = ins.args
+        sc = A.set_call(val, env, chunk, self.ctx)
+        if sc:                                        # v = CLONE(..): make the copy, v = "made"
+            v, acts, why = sc
+            actions.extend(acts)
+            if why:
+                self.note(chunk, ins, why)
+            name = C.var_name(tgt[1], tgt[2], chunk) if tgt[0] == 'var' else None
+            if name and v is not None:
+                actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[C.var_key(tgt, chunk)] = v
+            elif tgt[0] == 'var':
+                env[C.var_key(tgt, chunk)] = C.OPAQUE
+            return
         C.clobber_registers(val, env)
         v = C.static(val, env, chunk)
         if tgt[0] == 'var':
