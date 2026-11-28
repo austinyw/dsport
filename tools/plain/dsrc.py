@@ -262,6 +262,31 @@ def trace_var(name):
     return 'DT' + name.upper()
 
 
+RAND_PIN = 'DSRAND'
+_RANDOMNUM = re.compile(r'\s*RandomNum\(\s*\d+\s*,\s*(\d+)\s*\)\s*', re.I)
+
+
+def pin_random(lines):
+    """Traced builds: a top-level RandomNum(n,k) becomes (DSRAND = k) or (DSRAND = 0 and RandomNum(n,k)),
+    as two OR groups. Play leaves DSRAND at 0 (random as before); the test harness sets it so the engine and
+    its own dialog model take the same random branch (they roll separately otherwise)."""
+    out, in_or = [], 0
+    for ln in lines:
+        s = ln.strip()
+        if in_or:
+            in_or -= 1
+        elif s.upper().startswith('OR('):
+            in_or = int(s[3:s.index(')')])
+        else:
+            m = _RANDOMNUM.fullmatch(ln)
+            if m:
+                pin = f'Global("{RAND_PIN}","GLOBAL",{m.group(1)})'
+                out += ['OR(2)', pin, f'Global("{RAND_PIN}","GLOBAL",0)', 'OR(2)', pin, s]
+                continue
+        out.append(ln)
+    return out
+
+
 def compile_d(src: str, tra: TraTable, strref, where='', trace=False):
     """D source -> (name, states for ie.formats.write_dlg). strref(text) -> TLK index.
     trace: every transition first sets GLOBAL DT<name> = state*1000 + transition + 1 (0 = never ran), so a GemRB log
@@ -290,7 +315,8 @@ def compile_d(src: str, tra: TraTable, strref, where='', trace=False):
         trans = []
         for ti, t in enumerate(s['trans']):
             if trace:
-                t = dict(t, actions=[f'SetGlobal("{trace_var(name)}","GLOBAL",{si * 1000 + ti + 1})'] + t['actions'])
+                t = dict(t, actions=[f'SetGlobal("{trace_var(name)}","GLOBAL",{si * 1000 + ti + 1})'] + t['actions'],
+                         trigger=pin_random(t['trigger']))
             nxt = None
             if t['next'] is not None:
                 if t['dlg'] and t['dlg'].upper() != name.upper():
@@ -302,7 +328,8 @@ def compile_d(src: str, tra: TraTable, strref, where='', trace=False):
                           'trigger': code(t['trigger']),
                           'actions': code(t['actions']),
                           'next': nxt})
-        out.append({'text': sref(s['text']), 'trigger': code(s['trigger']), 'trans': trans})
+        out.append({'text': sref(s['text']), 'trigger': code(pin_random(s['trigger']) if trace else s['trigger']),
+                    'trans': trans})
     return name, out
 
 
