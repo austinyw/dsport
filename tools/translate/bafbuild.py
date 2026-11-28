@@ -984,16 +984,48 @@ def translate_inits(ctx, regions, src_dir):
     from translate import driver               # (driver imports dlgbuild; no cycle at module load)
     dstats, dreasons, dtodo = collections.Counter(), collections.Counter(), []
     calls_done, call_text = set(), {}
+    # A CLONE/TRANSFORM in one handler makes its object a creature (ctx.creatures), whose handlers belong in its
+    # DS<oid>. A handler of that object may already have run hosted on the area: what each area-hosted handler
+    # added (blocks, TODOs) is kept in area_hosted, so it can be taken back and the handler run again as actor.
+    area_hosted = {}                           # ((letter, oid), i) -> [(dict, key, entry)] it added
+    made = None                                # the current handler's list in area_hosted (None: actor host)
+
+    def creature_actors():                     # an item's CLONE also lands in ctx.creatures: it runs no DS<oid>
+        return {o for o in ctx.creatures if C.item_res(o) is None}
+
+    def add(d, k, entry):
+        d.setdefault(k, []).append(entry)
+        if made is not None:
+            made.append((d, k, entry))
     while True:
+        actors |= creature_actors()
         dtodo += driver.drain(ctx, src_dir, dstats, dreasons)   # dialogs handlers start may register more
         dialog_calls(ctx, actors, placed_in, blocks, todo, calls_done, call_text)
         pending = [(lk, i) for lk, hs in list(ctx.handlers.items()) for i in range(len(hs)) if (lk, i) not in done]
         if not pending:
-            break
+            redo = [hk for hk in area_hosted if hk[0][1] in creature_actors()]
+            if not redo:
+                break
+            for hk in redo:                    # take the area version back; the next pass hosts it on the actor
+                for d, k, entry in area_hosted.pop(hk):
+                    d[k].remove(entry)
+                (letter, oid), i = hk
+                uw = ctx.usewith_handlers.get(oid, [])
+                uw[:] = [u for u in uw if u[0] != i + 1]
+                done.discard(hk)
+                for dlg, hs in ctx.dialog_hosts.items():   # its dialogs' calls run in DS<oid>, not the area
+                    for h in [h for h in hs if h[:2] == ('area', oid)]:
+                        hs.discard(h)
+                        if any(c['var'] for c in ctx.dialog_calls.values() if dlg in c['dialogs']
+                               and (c['var'], ('area', h[2])) in calls_done):
+                            print(f'[bafbuild] redo of {letter}{oid}: area call blocks of {dlg} already written')
+            continue
         for (letter, oid), i in pending:
             done.add(((letter, oid), i))
             ch, off, rng, kind, rid = ctx.handlers[(letter, oid)][i]
-            host = 'actor' if oid in actors else 'area'
+            # ctx.creatures grows while handlers run (CLONE/TRANSFORM): read it live, not the set taken above
+            host = 'actor' if oid in actors or oid in creature_actors() else 'area'
+            made = area_hosted.setdefault(((letter, oid), i), []) if host == 'area' else None
             ctx.region = rid
             a = ctx.areas.get(rid)
             where = f'{C.obj_script_name(oid)}.baf' if host == 'actor' else f'{a.name if a else rid}.baf'
@@ -1001,7 +1033,7 @@ def translate_inits(ctx, regions, src_dir):
                 # BG2-style click on a creature: talk if it has a talk handler, else use, else look. The handler
                 # becomes the creature's dialog (built like a talk handler); its script switches the dialog.
                 if oid in ctx.talkers:
-                    todo.setdefault(rid, []).append((where, (f'GPL{ch}@{off:#06x}', kind,
+                    add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
                                                              f'object {oid} has a talk dialog: a click talks')))
                     continue
                 d = ctx.request_dialog(ch, off)
@@ -1014,21 +1046,21 @@ def translate_inits(ctx, regions, src_dir):
                 text = (f'// {kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} -> its dialog {d} '
                         f'(a click talks)\n\nIF\n' + ''.join(f'  {x}\n' for x in g) +
                         f'THEN\n  RESPONSE #100\n    SetDialog("{d}")\n    SetGlobal("D{oid}","GLOBAL",{mark})\nEND\n')
-                blocks.setdefault(('actor', oid), []).append((-1, text))
+                add(blocks, ('actor', oid), (-1, text))
                 continue
             click = host == 'area' and letter in CLICK_ORDER + 'W' and a is not None and hasattr(a, 'region') \
                 and object_boxes(a, ctx.scale, oid)
             tail = []
             if letter == 'W':                     # runs when an item dialog's reply asks for handler i + 1
                 if C.item_res(rng) is None:
-                    todo.setdefault(rid, []).append((where, (f'GPL{ch}@{off:#06x}', kind,
+                    add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
                                                              f'USEWITH of object {rng}, which is no converted item')))
                     continue
                 guard = [f'Global("{uw_var(oid)}","GLOBAL",{i + 1})']
                 tail = [f'SetGlobal("{uw_var(oid)}","GLOBAL",0)']
                 ctx.usewith_handlers.setdefault(oid, []).append((i + 1, rng, host, rid, bool(click)))
                 if click:
-                    blocks.setdefault(('click', (rid, oid)), []).append((-3, usewith_entry(oid, i + 1, rng)))
+                    add(blocks, ('click', (rid, oid)), (-3, usewith_entry(oid, i + 1, rng)))
             elif click:
                 guard = click_guard(letter, oid, usewith=oid in ctx.usewith)
                 if oid in ctx.usewith:
@@ -1036,13 +1068,13 @@ def translate_inits(ctx, regions, src_dir):
             elif letter == 'P':
                 det = pickup_detectors(a, oid) if a is not None else None
                 if det is None:
-                    todo.setdefault(rid, []).append((where, (f'GPL{ch}@{off:#06x}', kind,
+                    add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
                                                              f'PICKUP of object {oid}, which is no converted item')))
                     continue
                 hkey = ('actor', oid) if host == 'actor' else ('area', rid)
                 if (hkey, oid) not in pickup_done:
                     pickup_done.add((hkey, oid))
-                    blocks.setdefault(hkey, []).append((-4, det))
+                    add(blocks, hkey, (-4, det))
                 guard = [f'Global("{pk_var(oid)}","GLOBAL",1)']
                 tail = [f'SetGlobal("{pk_var(oid)}","GLOBAL",0)']
             else:
@@ -1052,7 +1084,7 @@ def translate_inits(ctx, regions, src_dir):
             if click:
                 where = f'{a.name} info point of object {oid}'
             if guard is None or (host == 'area' and a is None):
-                todo.setdefault(rid, []).append((where, (f'GPL{ch}@{off:#06x}', kind,
+                add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
                                                          f'object {oid}: no GemRB event for this trigger on a {host}')))
                 continue
             h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
@@ -1070,8 +1102,17 @@ def translate_inits(ctx, regions, src_dir):
             else:
                 hkey = ('actor', oid) if host == 'actor' else ('area', rid)
                 order = -2 if letter == 'W' else DISPATCH_ORDER.index(letter)
-            blocks.setdefault(hkey, []).append((order, text))
-            todo.setdefault(rid, []).extend((where, t) for t in h.todo)
+            add(blocks, hkey, (order, text))
+            for t in h.todo:
+                add(todo, rid, (where, t))
+    made = None
+    # check: no handler of a creature is left hosted on the area (the redo above should leave none)
+    late = sorted(hk for hk in area_hosted if hk[0][1] in creature_actors())
+    for (letter, oid), i in late:
+        todo.setdefault(255, []).append(('late host', (f'{letter}{oid}', f'handler {i + 1}',
+                                                       'hosted on the area, but its object is a creature')))
+    ctx.late_creature_hosts = late
+    print(f'[bafbuild] handlers of creatures hosted on the area: {len(late)}')
     # `actors` was taken before the handlers ran: creatures their CLONE/TRANSFORM made (e.g. 209, 232, kept
     # in region 255 and cloned in by story scripts) are actors too, and their CRE runs DS<oid>
     for oid in getattr(ctx, 'followers', {}):
