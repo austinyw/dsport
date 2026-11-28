@@ -1,6 +1,6 @@
 """Run a scripted play-test scenario in GemRB and print a compact, structured report.
 
-usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--raw] [--log-all] [--foreground]
+usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--raw] [--log-all] [--foreground] [--res WxH]
        harness.py --all [-j N] [--retry N] [name ...]
   The game runs on a private, never-shown desktop (no window, no flash, no focus change) unless
   --foreground (or --keep-open) is given.
@@ -362,9 +362,11 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
         shutil.rmtree(cur)
     os.makedirs(os.path.join(cur, 'shots'))
     json.dump(sc, open(os.path.join(cur, 'scenario.json'), 'w', encoding='utf-8'), ensure_ascii=False)
-    own = r'DSAutoTest|DSHarness' + ('' if slot is None else r'|CachePath|SavePath')
+    over = sc.get('cfg', {})   # scenario cfg overrides, e.g. {"Width": 1280, "Height": 720}
+    own = '|'.join(['DSAutoTest', 'DSHarness'] + list(over) + ([] if slot is None else ['CachePath', 'SavePath']))
     cfg = [l for l in open(BASE_CFG, encoding='utf-8').read().splitlines() if not re.match(rf'\s*({own})\s*=', l)]
     cfg.append('DSHarness=1')
+    cfg += [f'{k}={v}' for k, v in over.items()]
     if slot is not None:
         for key, sub in (('CachePath', 'cache'), ('SavePath', 'saves')):
             os.makedirs(os.path.join(cur, sub))
@@ -610,10 +612,14 @@ def main(argv):
         vals = {a for i, a in enumerate(argv) if i and argv[i - 1] in ('-j', '--retry')}
         names = [a for a in argv if not a.startswith('-') and a not in vals]
         return run_all(names, opt(argv, '-j', 4), opt(argv, '--retry', 1))
-    args = [a for a in argv if not a.startswith('--')]
+    res = next((argv[i + 1] for i, a in enumerate(argv[:-1]) if a == '--res'), None)
+    args = [a for a in argv if not a.startswith('--') and a != res]
     if not args:
         print(__doc__); return 2
     sc = prepare(load_scenario(args[0]))
+    if res:   # --res WxH: run this scenario at another screen size
+        w, h = res.lower().split('x')
+        sc.setdefault('cfg', {}).update(Width=int(w), Height=int(h))
     events, rc, secs = run(sc, '--keep-open' in argv, background='--foreground' not in argv)
     text, ok = report(sc, events, rc, secs, '--raw' in argv, '--log-all' in argv)
     dst = archive(CUR, sc['name'], text)

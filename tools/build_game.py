@@ -86,7 +86,7 @@ def extract(regions=None):
     # portraits: DS1 and DS2 sets, both offered even in the DS1 game (art-sets decision)
     portraits.main(bino, DS1_DATA, DS2_DATA)
     fonts.main(DS1_DATA, bino)                             # DSFONT.bam (mapped in override/fonts.2da)
-    dialogui.main(DS1_DATA, bino)                          # DSPANEL*.png, the message window (DSDialogUI.py)
+    dialogui.main(DS1_DATA, bino)                          # DSP<w>/DSPD<w>.png, the message window (DSDialogUI.py)
     g = Game(DS1_DATA)
     strref = Tlk(os.path.join(DEMO, 'dialog.tlk'))         # strings of the binaries -> bin/dialog.tlk
     avatars = open(os.path.join(DEMO, 'override', 'avatars.2da')).read().rstrip('\n').split('\n')
