@@ -466,13 +466,17 @@ def write_dlg(states, flags=0) -> bytes:
     trt_off = stt_off + 8 * len(st_trig)
     ac_off = trt_off + 8 * len(tr_trig)
     blob_off = ac_off + 8 * len(acts)
-    blob, tables = b'', []
+    # identical strings are stored once and share an offset (GemRB reads each entry by offset and length)
+    blob, tables, seen, size = [], [], {}, 0
     for group in (st_trig, tr_trig, acts):
-        tab = b''
+        tab = []
         for s in group:
             e = s.encode('cp1252', 'replace')
-            tab += struct.pack('<II', blob_off + len(blob), len(e)); blob += e
-        tables.append(tab)
+            if e not in seen:
+                seen[e] = blob_off + size; blob.append(e); size += len(e)
+            tab.append(struct.pack('<II', seen[e], len(e)))
+        tables.append(b''.join(tab))
+    blob = b''.join(blob)
     hdr = b'DLG V1.0' + struct.pack('<IIIIIIIIIII', len(states), st_off, ntrans, tr_off, stt_off, len(st_trig),
                                     trt_off, len(tr_trig), ac_off, len(acts), flags)
     assert len(hdr) == hdr_len

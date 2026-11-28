@@ -29,3 +29,9 @@ sources:
 - Sizes: area art 577 MB (160 files) -> 44 MB in 32 archives; override 815 MB -> 239 MB + data 44 MB.
 - Runtime: GemRB empties CachePath at every start (Interface.cpp, unless KeepCache) and decompresses a BIFC there on first access, so the cache holds only the areas visited this session (2 areas: 24 MB; all 32: 604 MB). Decompressing all 32 takes 0.7 s in zlib, the largest area (29 MB) 35 ms: no noticeable area load cost. The harness gives each parallel slot its own CachePath.
 - Other big parts of the override (2026-11-27): MOS minimaps 123 MB ([task](/tasks/minimap-mos-size.md)), DLG 117 MB ([task](/tasks/dlg-size.md)), BAM 56 MB.
+
+## DLG size (dlg-size, 2026-11-27)
+- `write_dlg` stores each distinct trigger/action string once; table entries share the offset (GemRB's DLGImporter reads every entry by offset and length). Transition triggers repeat a lot: G1570001 9.4 MB of trigger text, 2.7 MB distinct.
+- The trace line (`SetGlobal("DT<dlg>",…)`, [Scenario format](/testing/scenario-format.md)) makes every action string unique, so in a traced build only triggers dedupe. Untraced (`DS_TRACE=0`) the actions dedupe too.
+- Measured on one Stage A run, 1,179 DLGs: traced 117.8 MB → 83.6 MB (with [merged transitions](/translation/translator-internals.md)); untraced 108.5 MB → about 33 MB (computed from the traced files with the trace line removed). G1570001 16.1 → 9.5 MB, G2010001 4.8 → 3.5 MB, S0085710 4.2 MB → 433 bytes. Stage A `.d` sources 120 → 106 MB. 1,122 DLGs came out identical, the other 57 differ only by the merges (checked by decoding both builds).
+- The main checkout's build/ds1/override held 2,322 DLGs on 2026-11-27 (files dated 11-23 to 11-26; a fresh build makes 1,179): measure a fresh build, not that folder.
