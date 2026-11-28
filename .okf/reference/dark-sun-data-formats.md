@@ -43,6 +43,7 @@ Verified against our files with `tools/gff.py`. Deeper specs: `ref/opends/docs/r
 - **RESOURCE**:
   - UI: `WIND`, `BUTN`, `EBOX`, `APFM`, `ICON`, `BMP `.
   - Text and sound: `FONT`, `TEXT`, `SPIN` (spell text), `BVOC` (= Creative VOC).
+  - `FONT` 100 is the only font (DS1 = DS2, 8299 bytes): 264-byte header (+2 glyph height 9, +8..263 identity byte map), 256 u16 glyph offsets at 264, each glyph u16 width + width x 9 bytes. Pixels: 0 clear, 254 ink (recoloured by the engine: white/yellow/orange text), 20 shadow (PAL 1000: 56,56,84). Codes 128+ are CP437 accents; game text is 7-bit. Converted by `tools/fonts.py` to a GemRB BAM font (cycle k = char k+1; cycles 0/1 heights = baseline/line height; GemRB has no tab handling, so tab needs its own blank glyph; BAM fonts can't scale, so glyphs are pre-scaled 2x: ~12 px a letter, wider than the demo's Lato 14, so short button labels).
   - Music: `GSEQ`/`LSEQ`/`PSEQ` (XMI), `PAL ` 1000.
 - **CINE (DS1)**: `BMA `/`ACF ` cinematics. DS2 uses external `.FLI` files.
 - **Saves**: `CHARSAVE` = `CHAR`, `PSIN`, `PSST`, `SPST`, `CACT`, `PREF`. `DARKRUN` = `SAVE`, `RGxx`.

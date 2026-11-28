@@ -1,7 +1,7 @@
 # Dark Sun port: the Esc pause menu (opened by DSEscGuard._OnEsc).
 #
 # Placeholder look: the demo's small three-button window (GUIINV window 9: a text area and three
-# BTNHOR buttons) shown modal over the paused game. Esc or "Return to game" closes it and unpauses
+# BTNHOR buttons) shown modal over the paused game. Esc or "Resume" closes it and unpauses
 # (only if the menu paused the game); "Quit to main menu" ends the game and goes to Start;
 # "Exit game" quits GemRB. Save/load entries come with the start menu (task startup-menu).
 import GemRB
@@ -32,7 +32,8 @@ def Open():
 	win.GetControl(3).SetVisible(False)
 	win.CreateLabel(0x10000001, 20, 50, 163, 24, "NORMAL", "Game paused",
 	                IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE)
-	for cid, (text, fn) in enumerate((("Return to game", Close), ("Quit to main menu", QuitToMenu),
+	# short labels: the Dark Sun font (DSFONT, 2x) is ~12 px a letter and the BTNHOR buttons 156 px wide
+	for cid, (text, fn) in enumerate((("Resume", Close), ("Main menu", QuitToMenu),
 	                                  ("Exit game", ExitGame))):
 		btn = win.GetControl(cid)
 		bx, by = btn.GetPos()
