@@ -178,6 +178,35 @@ def scan_returning(gpldata, field_types):
     return out
 
 
+def scan_templates(gpldata, field_types):
+    """Object ids that TRANSFORM (REQUEST 9) or CLONE make copies of. The copies run the template's CRE
+    script and answer to its script name, so an IE action on that name reaches only one of them."""
+    import gplir
+
+    def oid(e):
+        while e[0] == 'bin' and len(e[1]) == 1:
+            e = e[1][0]
+        if e[0] == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
+            return oid(e[1].args[0])
+        return abs(e[1]) if e[0] == 'name' else None
+    out = set()
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpldata.get(tag, num), field_types)
+            except Exception:
+                continue
+            for ins in ins_list:
+                t = None
+                if ins.name == 'CLONE':
+                    t = oid(ins.args[0])
+                elif ins.name == 'REQUEST' and len(ins.args) > 2 and tuple(ins.args[0]) == ('num', 9):
+                    t = oid(ins.args[2])
+                if t is not None:
+                    out.add(t)
+    return out
+
+
 # ------------------------------------------------------------------ static evaluation
 UNKNOWN = None
 

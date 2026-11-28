@@ -55,6 +55,8 @@ def owner_id(e, ctx, env=None):
         return env[f'_regid{e[2]}']
     if e[0] == 'var' and e[1] == 'gname' and e[2] in (6, 7) and ctx.owner is not None:
         return ctx.owner
+    if e[0] == 'field' and e[1][0] == 'special' and tuple(e[2]) == C.F_ID:   # obj_special(0x20 + k).72
+        return owner_id(('var', 'gname', e[1][1] - 0x20), ctx, env)
     return None
 
 
@@ -353,6 +355,8 @@ def map_action(ins, env, chunk, ctx):
                 # at the object's current place; "at its start" (b != 0) is the same unless it moved
                 if who == 'Myself':
                     env['_transformed_self'] = True
+                # the new object becomes "other" (gname[8]), as with CLONE; its CRE has the script name DS<oid>
+                C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
                 return [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",{who},[0.0])'] + \
                     _who_actions(who, 'DestroySelf()'), None
             return [], 'TRANSFORM of a computed object'
@@ -394,7 +398,15 @@ def map_action(ins, env, chunk, ctx):
         if code == 18:                      # SET_ALLEGIANCE(who, a): combat-record allegiance of the matches
             who, a = C.obj_ref(ins.args[1], env, chunk), C.static(ins.args[2], env, chunk)
             if who and isinstance(a, int):
-                return [f'ChangeEnemyAlly({who},{allegiance_ea(a)})'], None
+                ea, oid = allegiance_ea(a), owner_id(ins.args[1], ctx, env)
+                acts = [f'ChangeEnemyAlly({who},{ea})']
+                if oid is not None and abs(oid) in ctx.templates:
+                    # DS sets every match; ChangeEnemyAlly reaches one object of the name. The template's CRE
+                    # script, which its TRANSFORM/CLONE copies share, applies AL<oid> to each of them
+                    # (bafbuild.allegiance_blocks)
+                    ctx.allegiances.setdefault(abs(oid), set()).add(ea)
+                    acts.append(f'SetGlobal("{allegiance_var(abs(oid))}","GLOBAL",{ea})')
+                return acts, None
             return [], 'SET_ALLEGIANCE of a computed object/allegiance'
         if code in (15, 16):                # MOVE_CURSOR (DS pointer mode), MUSIC_LEVEL (music-and-sound task)
             return [], None
@@ -485,6 +497,11 @@ def door_actions(door, open_it):
 
 # DS allegiance (combat record +0x1D): bit 0 the party's side, bit 1 the monsters' (2 = hostile); the arena sets
 # the party to 4 (a side of its own). -> GemRB EA (ea.ids): ALLY 4, ENEMY 255, NEUTRAL 128.
+def allegiance_var(oid):
+    """GLOBAL: the EA the last SET_ALLEGIANCE gave template `oid`; LOCALS: the EA a copy has applied."""
+    return f'AL{oid}'
+
+
 def allegiance_ea(a):
     if a & 2:
         return 255
