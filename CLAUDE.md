@@ -2,6 +2,9 @@
 
 Start every session at `.okf/index.md` (project status, working rules, task workflow, task board, ideas inbox).
 
+## Ownership (user instruction, 2026-11-28)
+Claude is responsible for maintaining the dsport code base: tools, port content, scenarios and the OKF bundle. Keep it healthy without being asked: fix what you break, clean up or refactor what has grown hard to work with, keep docs and tasks current, and file tasks for problems you notice. GemRB is not ours. Never modify the shipped engine or `ref/gemrb-src`. An engine change becomes a task: an upstream PR or a custom build, decided by the user.
+
 ## How to work (user instruction, 2026-11-24; revised: no subagents)
 - Even when the user asks for a task directly, it should usually go into OKF first: plan it and break it into discrete, atomic task concepts in `.okf/tasks/` (honest `depends_on` and `touches`), then work them one at a time in this session.
 - Each task follows `.okf/project/task-workflow.md` and `.okf/project/working-rules.md` (run scenarios, record lessons in concepts, set `task_state`, one commit per task).
