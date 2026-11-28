@@ -17,4 +17,3 @@ Start here: [Shared session notes](project/resume.md) (questions, pitfalls; the 
 * [Engine](engine/index.md)
 * [Gameplay](gameplay/index.md)
 * [Testing](testing/index.md)
-* [Update log](log.md)
