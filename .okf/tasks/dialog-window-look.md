@@ -3,7 +3,7 @@ type: task
 title: 'Dialog window: Dark Sun look'
 description: 'Compare dsun_dialogue.png with bg1_dialogue.jpg and make the GemRB dialog window look as close to the Dark Sun one as GemRB allows.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 User request (2026-11-26): the dialog window should look close to Dark Sun's. Reference pictures in the dsport root: `dsun_dialogue.png` (Dark Sun) and `bg1_dialogue.jpg` (the IE/GemRB style).
+
+**Result (2026-11-27):** the message window is a full-width DS stone panel (BMP 3007, nine-sliced by tools/dialogui.py) that grows from 156 to 300 px while a dialog is open, with DS orange text and replies and yellow reply numbers/hover; the continue button sits inside the panel. `big_dialog` shot `cragg` now shows all five replies. What GemRB cannot match (one TextArea, so no two panels or "WHAT DO YOU SAY?"; the hardcoded "Name - " prefix) is listed in [Dialog continue window](/engine/dialog-continue-window.md).
 
 ## Approach
 - Compare the two: layout (portrait, text box, reply list), frame art, fonts, colours, where the window sits.

@@ -1,7 +1,7 @@
 ---
 type: architecture
 title: "Dialog continue window"
-description: "DSDialogUI re-anchors the continue/end window to the bottom of the message window on every open."
+description: "DSDialogUI lays the message window out as a Dark Sun stone panel (taller while a dialog is open) and re-anchors the continue/end window inside it on every open."
 status: draft
 tags: [dialog, ui, guiscripts]
 generated:
@@ -19,3 +19,19 @@ sources:
 
 ## Button label
 The stock `OpenContinueMessageWindow`/`OpenEndMessageWindow` label the button with strrefs 9372/9371 (66/67 only when the game type is the GemRB demo). Those were empty TLK padding entries, so the button had no label. `build_game.py` now writes the demo's texts into them (9371 = 67 "End dialog", 9372 = 66 "Continue"): a data fix, no script change. Shown by `click_look`'s `statue_look` and `statue_end` shots.
+
+## Dark Sun look (task dialog-window-look, 2026-11-27)
+Dark Sun's dialog window is WIND/BMP 3007 (RESOURCE.GFF, PAL 1000): a 320x58 stone panel with a dark bevelled rim (rows 142-199 of the 320x200 bitmap, index 0 transparent). The original shows it twice: speaker portrait and words at the top of the screen, "WHAT DO YOU SAY?" (yellow 231,235,24) and the replies at the bottom; speaker text and replies are orange (255,166,0). Reference: `dsun_dialogue.png` (user's capture, not committed).
+
+- `tools/dialogui.py` (run by `build_game.extract`) nine-slices the panel at scale 3 into `DSPANEL.png` (1024x156, message log) and `DSPANELD.png` (1024x300, dialog open). GemRB blits a window background unscaled, so every size needs its own image.
+- `DSDialogUI.Install()` lays out the demo's GUIW window 0 again (full width, text area inside the rim, scrollbar and the demo's four buttons at the right) and wraps `GUIWORLD.DialogStarted`/`DialogEnded` to switch between the two sizes. The continue window's own background is cleared and its button sits inside the panel above the bottom rim.
+- Colours: `gemrb/override/colors.2da` (GemRB's shared table) sets DIALOG to the DS orange; the TextArea's option colour is orange, hover and SELECTED yellow (SELECTED also colours the `1. - ` reply numbers, TextArea.cpp).
+- Shown by `big_dialog`'s `cragg` shot (five replies, all visible; before, the 800x240 demo box cut the fifth off) and `click_look`'s `statue_look`.
+
+What GemRB cannot do without engine changes (we ship a stock GemRB):
+- Two panels: DialogHandler writes the speaker portrait (`TextArea::SetSpeakerPicture`, drawn at the TextArea's top left), the speaker's words and the replies into the one TextArea `MsgSys`, so text and replies cannot sit in separate windows.
+- No "WHAT DO YOU SAY?" header: the replies follow the text directly.
+- The speaker's name is printed before the text (`DisplayFormatName` "Name - text", hardcoded), in the actor's major colour; DS shows no name. Reply numbers `1. - ` are hardcoded too.
+- The message window keeps its history (earlier lines scroll above); DS shows only the current page.
+- A speaker portrait shows only for actors that have one ([DS portraits](/tasks/ds-portraits.md)); Cragg and the statue show none.
+- The continue button is still the demo's art.
