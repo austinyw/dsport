@@ -138,6 +138,8 @@ def monster_stars(classes, profs):
     if w in stars:
         stars[w] += min(slots, min(2, cap) - 1)
         stars[w] = min(cap, stars[w] + later)
+    if any(c == 10 for c, _lv in classes):           # gladiators: proficient with every weapon (rules.GLAD_ABILITIES)
+        stars.update({st: 1 for st in profs if st and not stars.get(st)})
     return stars
 
 
