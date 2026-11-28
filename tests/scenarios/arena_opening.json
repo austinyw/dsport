@@ -1,6 +1,6 @@
 {
   "name": "arena_opening",
-  "about": "Object triggers: MAS 42 registers NOORDERS(1, GPL 2, gate 2059). The gate is no actor, so its idle handler (the arena stage machine) runs in the area script as resumable units (PN2059_1). Stage 0 starts the announcer's opening as a script-started dialog: 'This day the mage Celgor...' then 'Gladiators: Step forward', which sets gflag[16] and gnum[3] = 1. Stage 1 (GPL 2@0x2bd) walks the party (GETPARTY loop + GETXY cell test y < 23 = the holding pen): translated to Exists([PC][rect]) (object rectangles). It waits while someone is in the pen and advances (gflag[5], gnum[3] = 2) once the party is out in the arena. The party starts in the pen, as in DS1 (488,152). The gate is an ARE door (DR2059): closed at the start, opened by stage 1 so the party can walk out (it blocks while closed, see door_blocks), closed again behind it. REQUEST 14 (ARENA_BOUT) ends the first dialog: Celgor (ALLY), the rampager and two of 269 (hostile) appear in the arena and fight; script dialogs wait (DSBOUT = 1) until one side is dead, then the handler runs again and 'Step forward' opens as its own dialog (S002C980).",
+  "about": "Object triggers: MAS 42 registers NOORDERS(1, GPL 2, gate 2059). The gate is no actor, so its idle handler (the arena stage machine) runs in the area script as resumable units (PN2059_1). Stage 0 starts the announcer's opening as a script-started dialog: 'This day the mage Celgor...' then 'Gladiators: Step forward', which sets gflag[16] and gnum[3] = 1. Stage 1 (GPL 2@0x2bd) walks the party (GETPARTY loop + GETXY cell test y < 23 = the holding pen): translated to Exists([PC][rect]) (object rectangles). It waits while someone is in the pen and advances (gflag[5], gnum[3] = 2) once the party is out in the arena. The party starts in the pen, as in DS1 (488,152). The gate is an ARE door (DR2059): closed at the start, opened by stage 1 so the party can walk out (it blocks while closed, see door_blocks), closed again behind it. REQUEST 14 (ARENA_BOUT) ends the first dialog: Celgor (ALLY, Dexterity 25 and AC -9 through DSCELGOR.SPL), the rampager and two of 269 (hostile) appear in the arena and fight; script dialogs wait (DSBOUT = 1) until one side is dead, then the handler runs again and 'Step forward' opens as its own dialog (S002C980).",
   "start": {
     "area": "D1RG2A",
     "pos": [
@@ -15,7 +15,10 @@
     "GF016",
     "GN003",
     "GF005",
-    "DSBOUT"
+    "DSBOUT",
+    "SPRITE_IS_DEADDS171",
+    "SPRITE_IS_DEADDS269",
+    "SPRITE_IS_DEADDS296"
   ],
   "timeout": 120,
   "steps": [
@@ -67,6 +70,14 @@
       "label": "Celgor is on the party's side (allegiance 1 -> ALLY)"
     },
     {
+      "expect": "CheckStat(\"DS296\",25,DEX)",
+      "label": "REQUEST 14 set Celgor's Dexterity to 25"
+    },
+    {
+      "expect": "CheckStatLT(\"DS296\",-8,ARMORCLASS)",
+      "label": "REQUEST 14 set Celgor's AC to -9 (DSCELGOR.SPL)"
+    },
+    {
       "expect": "Allegiance(\"DS171\",255)",
       "label": "the rampager is hostile"
     },
@@ -86,17 +97,17 @@
       "label": "'Step forward' waits while the bout runs"
     },
     {
-      "do": "Kill(\"DS171\")",
+      "do": "Kill([ENEMY])",
       "who": 0,
       "time": 300
     },
     {
-      "do": "Kill(\"DS269\")",
+      "do": "Kill([ENEMY])",
       "who": 0,
       "time": 300
     },
     {
-      "do": "Kill(\"DS269\")",
+      "do": "Kill([ENEMY])",
       "who": 0,
       "time": 300
     },
@@ -107,6 +118,10 @@
     {
       "expect": "Global(\"DSBOUT\",\"GLOBAL\",2)",
       "label": "the bout is over once the rampager and both of 269 are dead"
+    },
+    {
+      "expect": "GlobalGT(\"SPRITE_IS_DEADDS269\",\"GLOBAL\",1)",
+      "label": "both copies of 269 died (a name-based Kill would hit the first one's corpse again)"
     },
     {
       "wait": 1500
