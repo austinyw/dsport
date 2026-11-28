@@ -1,15 +1,61 @@
-# Dark Sun port: dialog continue/end button placement.
+# Dark Sun port: the message/dialog window in Dark Sun's look (task dialog-window-look).
 #
-# GUIWORLD.OpenDialogButton positions the continue window once, in DialogStarted, from the message
-# window's frame at that moment. With our 1024x768 layout the message window is resized for dialog
-# afterwards, so the continue window ended up at y=768 (off screen): the dialog seemed stuck.
-# The core calls GUIWORLD.OpenContinueMessageWindow / OpenEndMessageWindow by name each time a
-# button is needed, so wrapping them lets us re-anchor the window to the message window's
-# bottom edge every time.
+# Dark Sun's dialog window (WIND/BMP 3007) is a full-width stone panel; speaker text and replies are
+# orange, the "WHAT DO YOU SAY?" header yellow. GemRB writes the speaker's portrait, words and the
+# replies into one TextArea (MsgSys), so we show one panel at the bottom of the screen: the demo's
+# message window (GUIW window 0) is laid out again here over DS panel art (tools/dialogui.py writes
+# DSPANEL*.png, nine-sliced to the SIZES below), and grows while a dialog is open.
+#
+# Continue/end button: GUIWORLD.OpenDialogButton positions the continue window once, in DialogStarted,
+# from the message window's frame at that moment; the window grows afterwards, so the button ended up
+# off screen. The core calls GUIWORLD.OpenContinueMessageWindow / OpenEndMessageWindow /
+# DialogStarted / DialogEnded by name each time, so wrapping them lets us re-anchor every time.
 import GemRB
 import GUIWORLD
+from GUIDefines import *
 
 _orig = {}
+
+RIM = 24                      # the panel's rim at dialogui.SCALE 3
+SIZES = {False: ('DSPANEL', 156), True: ('DSPANELD', 300)}   # dialog open -> (background, height)
+CONT_H = 50                   # the continue window (GUIW 9): its button is 279x50 at x 200
+ORANGE = {'r': 255, 'g': 166, 'b': 0}     # DS speaker text and replies (colors.2da DIALOG too)
+YELLOW = {'r': 231, 'g': 235, 'b': 24}    # DS header colour: reply numbers and the hovered reply
+
+
+def _screen():
+	return GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
+
+
+def _layout(dialog):
+	msg = GemRB.GetView("MSGWIN")
+	if not msg:
+		return
+	sw, sh = _screen()
+	bg, h = SIZES[dialog]
+	msg.SetFrame({'x': 0, 'y': sh - h, 'w': sw, 'h': h})
+	msg.SetBackground(bg)
+	# right column: scrollbar, then the demo's pause/map/centre/inventory buttons in a 2x2 grid
+	bx = sw - RIM - 2 * 42 - 8
+	sbx = bx - 12 - 20
+	tah = h - 2 * RIM - (CONT_H if dialog else 0)
+	ta = msg.GetControl(0)
+	ta.SetFrame({'x': RIM + 12, 'y': RIM, 'w': sbx - RIM - 24, 'h': tah})
+	sb = msg.GetControl(1)
+	if sb:
+		sb.SetFrame({'x': sbx, 'y': RIM, 'w': 20, 'h': tah})
+	for i, cid in enumerate((2, 3, 4, 5)):
+		b = msg.GetControl(cid)
+		if b:
+			b.SetPos(bx + (i % 2) * 50, RIM + (i // 2) * 50)
+
+
+def _style():
+	ta = GemRB.GetView("MsgSys", 0)
+	if ta:
+		ta.SetColor(ORANGE, TA_COLOR_OPTIONS)
+		ta.SetColor(YELLOW, TA_COLOR_HOVER)
+		ta.SetColor(YELLOW, TA_COLOR_SELECTED)   # also the "1. - " reply numbers (TextArea.cpp)
 
 
 def _place():
@@ -18,19 +64,37 @@ def _place():
 	if not cw or not msg:
 		return
 	f = msg.GetFrame()
-	h = cw.GetFrame()['h']
-	cw.SetPos(f['x'], f['y'] + f['h'] - h)
+	cw.SetBackground(None)
+	# centre the button (x 200..479 in its window) on the panel, above the bottom rim
+	cw.SetPos(f['x'] + f['w'] // 2 - 340, f['y'] + f['h'] - RIM - CONT_H)
 
 
-def _wrap(name):
+def _wrap(name, before=None, after=None):
 	def wrapped():
-		_place()
+		if before:
+			before()
 		_orig[name]()
+		if after:
+			after()
 	return wrapped
 
 
+def _dialog_started():
+	_layout(True)
+	_place()
+
+
 def Install():
-	for name in ("OpenContinueMessageWindow", "OpenEndMessageWindow"):
+	"""Called by Game.EnterGame after MessageWindow.OnLoad."""
+	_layout(False)
+	_style()
+	hooks = {
+		"OpenContinueMessageWindow": (_place, None),
+		"OpenEndMessageWindow": (_place, None),
+		"DialogStarted": (None, _dialog_started),
+		"DialogEnded": (None, lambda: _layout(False)),
+	}
+	for name, (before, after) in hooks.items():
 		if name not in _orig:
 			_orig[name] = getattr(GUIWORLD, name)
-			setattr(GUIWORLD, name, _wrap(name))
+			setattr(GUIWORLD, name, _wrap(name, before, after))
