@@ -137,3 +137,4 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Continue button label](continue-button-label.md) - The dialog continue/end button shows no label although TLK 66/67 = "Continue"/"End dialog". (P3, S)
 * [DLG size](dlg-size.md) - DLG files take 117 MB; G1570001.DLG alone is 16 MB. (P3, M)
 * [DS2 GPL disassembly](ds2-gpl-disassembly.md) - DS2 GPL disassembles 258/350 chunks; fix the rest before Phase 5. (P3, M)
+* [DS2 GPL 37 bytecode fix](ds2-gpl37-fix.md) - Patch the one bad operand byte in DS2 GPL 37 so its after-talk state save runs. (P3, S)

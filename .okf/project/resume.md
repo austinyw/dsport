@@ -42,3 +42,4 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 - Exits are scripted travel regions now: a scenario that leaves an area clicks the exit (`click`), and only an exit away from the map edge can be clicked (the view cannot centre on an edge point). See `exit_side_effects`.
 - `usewith_creature` failed 3 runs in a row (2026-11-27, computed-teleport-destinations; its dialogs byte-identical to the baseline build) and passed on the 4th: the random greeting can lose several times running.
 - `exit_side_effects` failed once in a full run (4/7, 2026-11-27, movement-orders) and passed alone: a timing flake, rerun before investigating.
+- `pickup_pile` failed once in a full run (2026-11-27, ds2-gpl37-fix, DS1 output unchanged) and passed on rerun: a timing flake.
