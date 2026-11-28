@@ -179,7 +179,7 @@ def talk_triggers(gpldata, rid):
     out = []
     if rid not in gpldata.types.get('MAS ', {}):
         return out
-    for ins in gplir.decode(gpldata.get('MAS ', rid), gpl.field_types(gpldata)):
+    for ins in gplir.decode(gpl.chunk(gpldata, 'MAS ', rid), gpl.field_types(gpldata)):
         if ins.name == 'CREATE_TALKTO_TRIGGER':
             off, ch, who = ins.args
             if off[0] == 'num' and ch[0] == 'num' and who[0] == 'name':
