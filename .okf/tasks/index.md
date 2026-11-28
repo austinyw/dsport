@@ -9,6 +9,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Script dialog portraits](script-dialog-portraits.md) - Script-started dialogs run on Player1, so GemRB shows the PC's face; show the portrait DS gives them (SHOW_PIC), or none for narration. (P2, M)
 * [Fresh GPL locals in script handlers](script-fresh-locals.md) - Talk dialogs now start GPL locals at 0 (dlgbuild fresh_locals); check whether bafbuild handlers need the same. (P2, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P2, S)
+* [Find out whether GemRB can scale the GUI](ui-scaling-research.md) - Research: can stock GemRB draw the GUI (CHU windows, fonts, cursor) larger than its pixel size, separately from the area view, so a high-resolution game screen does not make the interface tiny? (P2, S)
 * [Widescreen resolutions](widescreen.md) - The game runs at 16:9 resolutions (1280x720, 1920x1080) with the Dark Sun GUI placed sensibly, not only at the 1024x768 the cfg uses now. (P2, M)
 * [Arena bout (REQUEST 14)](arena-bout-request.md) - Translate the arena bout with Celgor (REQUEST 14, GPL 2, region 42): clone the fighters, set allegiances, start the fight. (P3, M)
 * [BLOCK/UNBLOCK_SIGHT on cells](block-sight-cells.md) - REQUEST 12/13 (19 UNBLOCK_SIGHT TODOs) change only line of sight; hidden cell doors cannot do that without blocking movement. (P3, M)
