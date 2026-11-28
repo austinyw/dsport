@@ -3,7 +3,7 @@ type: task
 title: 'Stale reads in the fortune teller'
 description: 'G0260001 has 18 stale reads: a self-looping state over a computed value.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
@@ -28,3 +28,9 @@ dlint reports no stale reads for G0260001.
 
 ## Depends on
 - Nothing: this task can start now.
+
+## Result (2026-11-28)
+- Already fixed by earlier translator work (the size fixes of 2026-11-26, see [Translator internals](/translation/translator-internals.md)): a fresh worktree build gives `dlint.py work/ds1/src/dlg` 0 issues, G0260001 included. No code change.
+
+## Lessons
+- Before starting an old task, re-run its "Done when" check: other work may already have met it.
