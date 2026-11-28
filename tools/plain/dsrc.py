@@ -17,6 +17,15 @@ import os
 import re
 
 DELIMS = ('~', '"', '%')
+_INSTANT = re.compile(r'SetGlobal\("[^"]+","\w+",-?\d+\)')
+
+
+def immediate(actions):
+    """True for a transition whose actions are all SetGlobal (instant.ids). Compiled with IE_DLG_IMMEDIATE: GemRB
+    then skips the BreakInstants() it queues in front of transition actions, so the SetGlobals run at once, before
+    the next state's triggers are evaluated (DialogHandler::DialogChooseTransition, Scriptable::AddAction). The
+    dialog translator relies on it (translate/dlgbuild.stale_writes). Other actions keep the delayed default."""
+    return bool(actions) and all(_INSTANT.fullmatch(a.strip()) for a in actions)
 
 
 def quote(s: str) -> str:
@@ -327,6 +336,7 @@ def compile_d(src: str, tra: TraTable, strref, where='', trace=False):
             trans.append({'text': sref(t['reply']) if t['reply'] is not None else None,
                           'trigger': code(t['trigger']),
                           'actions': code(t['actions']),
+                          'immediate': immediate(t['actions']),
                           'next': nxt})
         out.append({'text': sref(s['text']), 'trigger': code(pin_random(s['trigger']) if trace else s['trigger']),
                     'trans': trans})

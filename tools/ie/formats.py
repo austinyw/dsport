@@ -436,6 +436,7 @@ def write_sto(name_ref, items, sell_markup=100, buy_markup=50, flags=STO_BUY | S
 
 # ---------------------------------------------------------------- DLG V1.0 (BG2 layout, 0x34 header)
 TR_TEXT, TR_TRIGGER, TR_ACTION, TR_FINAL = 0x01, 0x02, 0x04, 0x08
+TR_IMMEDIATE = 0x200      # GemRB IE_DLG_IMMEDIATE: no BreakInstants() before the actions (plain/dsrc.immediate)
 
 
 def write_dlg(states, flags=0) -> bytes:
@@ -458,6 +459,8 @@ def write_dlg(states, flags=0) -> bytes:
                 fl |= TR_TRIGGER; tti = len(tr_trig); tr_trig.append(t['trigger'])
             if t.get('actions'):
                 fl |= TR_ACTION; ai = len(acts); acts.append(t['actions'])
+                if t.get('immediate'):
+                    fl |= TR_IMMEDIATE
             if t.get('next') is None:
                 fl |= TR_FINAL
             nxt = t.get('next')
