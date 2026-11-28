@@ -1,0 +1,213 @@
+# Dark Sun port: the pre-generated DS1 parties (task ds1-party-chargen). Compiled by tools/pregens.py in Stage B
+# into DSPGpm.CRE (p = party 1-5, m = member 1-4), stub psionic SPLs and pregens.2da; checked against the rule
+# tables (tools/rules.py) on every build.
+#
+# party: "<title>" starts a party; "- name:" starts a member; every other line is  key: <JSON>.
+#   sex      "M" | "F" (mul male only, thri-kreen female only)
+#   race     human elf half-elf dwarf halfling half-giant mul thri-kreen
+#   class    one to three of: cleric druid fighter gladiator preserver psionicist ranger thief
+#            (several = multi-class, DS1 creation: level 2 in each; one = level 3)
+#   dual     [old class, old level]: human only, the old class's level is kept and the class list is the new one
+#   align    LG LN LE NG TN NE CG CN CE
+#   stats    [STR, DEX, CON, INT, WIS, CHA] after the racial modifier (rolls 8-20 before it)
+#   portrait a D1Pnnn / D2Pnnn base name (tools/portraits.py)
+#   profs    {"WEAPPROF row": stars}: at most 2 stars, cost = stars, total = the class's slots
+#   skills   {"SKILLS row": points}: the thief's points (40 + 25 per level after 1), all spent
+#   psionics DS1 power names (tools/pregens.py PSI_POWERS): 1 wild talent, a psionicist 3 powers
+
+party: "Slaves of the Pens"
+- name: "Torvak"
+  sex: "M"
+  race: "mul"
+  class: ["gladiator"]
+  align: "CG"
+  stats: [20, 14, 19, 9, 10, 8]
+  portrait: "D1P061"
+  profs: {"AXE": 2, "LONG_SWORD": 2}
+  psionics: ["ENHANCED STRENGTH"]
+- name: "Seline"
+  sex: "F"
+  race: "human"
+  class: ["preserver"]
+  align: "CN"
+  stats: [10, 15, 13, 18, 12, 14]
+  portrait: "D1P057"
+  profs: {"DAGGER": 1}
+  psionics: ["DISPLACEMENT"]
+- name: "Navo"
+  sex: "M"
+  race: "half-elf"
+  class: ["cleric", "thief"]
+  align: "TN"
+  stats: [13, 17, 12, 11, 15, 10]
+  portrait: "D1P047"
+  profs: {"BLUNT": 1, "SLING": 1}
+  skills: {"OPEN_LOCKS": 25, "FIND_TRAPS": 20, "MOVE_SILENTLY": 10, "HIDE_IN_SHADOWS": 10}
+  psionics: ["MIND BAR"]
+- name: "Kitik"
+  sex: "F"
+  race: "thri-kreen"
+  class: ["psionicist"]
+  align: "LN"
+  stats: [14, 15, 16, 12, 17, 8]
+  portrait: "D1P065"
+  profs: {"POLEARM": 1, "THROWN": 1}
+  psionics: ["PSIONIC BLAST", "EGO WHIP", "MIND BLANK"]
+
+party: "Desert Raiders"
+- name: "Gorrum"
+  sex: "M"
+  race: "half-giant"
+  class: ["fighter"]
+  align: "NG"
+  stats: [21, 9, 20, 8, 8, 8]
+  portrait: "D1P083"
+  profs: {"BLUNT": 2, "SPEAR": 1, "THROWN": 1}
+  psionics: ["BODY WEAPONRY"]
+- name: "Lyra"
+  sex: "F"
+  race: "elf"
+  class: ["ranger", "thief"]
+  align: "CN"
+  stats: [14, 19, 14, 12, 14, 10]
+  portrait: "D2P030"
+  profs: {"BOW": 2, "LONG_SWORD": 1, "DAGGER": 1}
+  skills: {"PICK_POCKETS": 10, "OPEN_LOCKS": 15, "MOVE_SILENTLY": 20, "HIDE_IN_SHADOWS": 20}
+  psionics: ["ANIMAL AFFINITY"]
+- name: "Borst"
+  sex: "M"
+  race: "dwarf"
+  class: ["cleric", "fighter"]
+  align: "LG"
+  stats: [17, 10, 18, 10, 15, 9]
+  portrait: "D1P017"
+  profs: {"AXE": 2, "BLUNT": 1, "CROSSBOW": 1}
+  psionics: ["CELL ADJUSTMENT"]
+- name: "Pipa"
+  sex: "F"
+  race: "halfling"
+  class: ["druid"]
+  align: "TN"
+  stats: [9, 17, 12, 13, 16, 15]
+  portrait: "D2P024"
+  profs: {"SLING": 1, "QUARTERSTAFF": 1}
+  psionics: ["ABSORB DISEASE"]
+
+party: "Rebels of Tyr"
+- name: "Arren"
+  sex: "M"
+  race: "human"
+  dual: ["fighter", 2]
+  class: ["thief"]
+  align: "NG"
+  stats: [16, 17, 14, 12, 11, 13]
+  portrait: "D2P012"
+  profs: {"LONG_SWORD": 2, "BOW": 2}
+  skills: {"PICK_POCKETS": 15, "OPEN_LOCKS": 30, "FIND_TRAPS": 25, "MOVE_SILENTLY": 10, "HIDE_IN_SHADOWS": 10}
+  psionics: ["DOMINATION"]
+- name: "Tessaly"
+  sex: "F"
+  race: "elf"
+  class: ["fighter", "preserver", "thief"]
+  align: "CG"
+  stats: [14, 18, 12, 16, 10, 12]
+  portrait: "D2P054"
+  profs: {"LONG_SWORD": 2, "DAGGER": 1, "BOW": 1}
+  skills: {"OPEN_LOCKS": 30, "FIND_TRAPS": 25, "MOVE_SILENTLY": 20, "HIDE_IN_SHADOWS": 15}
+  psionics: ["INERTIAL BARRIER"]
+- name: "Joran"
+  sex: "M"
+  race: "mul"
+  class: ["fighter", "psionicist"]
+  align: "TN"
+  stats: [19, 13, 18, 12, 15, 8]
+  portrait: "D1P067"
+  profs: {"BLUNT": 2, "AXE": 2}
+  psionics: ["PROJECT FORCE", "BALLISTIC ATTACK", "DETONATE"]
+- name: "Mira"
+  sex: "F"
+  race: "half-elf"
+  class: ["druid", "preserver"]
+  align: "NG"
+  stats: [10, 14, 12, 16, 15, 16]
+  portrait: "D2P063"
+  profs: {"QUARTERSTAFF": 1, "SLING": 1}
+  psionics: ["LIFE DRAINING"]
+
+party: "The Veiled Alliance"
+- name: "Daro"
+  sex: "M"
+  race: "human"
+  class: ["ranger"]
+  align: "CG"
+  stats: [16, 15, 15, 11, 15, 10]
+  portrait: "D1P020"
+  profs: {"BOW": 2, "SPEAR": 1, "SHORT_SWORD": 1}
+  psionics: ["BIOFEEDBACK"]
+- name: "Kalea"
+  sex: "F"
+  race: "half-elf"
+  class: ["preserver", "psionicist"]
+  align: "LG"
+  stats: [9, 15, 13, 17, 16, 12]
+  portrait: "D1P041"
+  profs: {"QUARTERSTAFF": 1, "DAGGER": 1}
+  psionics: ["ID INSINUATION", "THOUGHT SHIELD", "INTELLECT FORTRESS"]
+- name: "Pell"
+  sex: "M"
+  race: "halfling"
+  class: ["thief"]
+  align: "NE"
+  stats: [10, 20, 13, 13, 14, 10]
+  portrait: "D2P015"
+  profs: {"DAGGER": 1, "SLING": 1}
+  skills: {"PICK_POCKETS": 25, "OPEN_LOCKS": 20, "FIND_TRAPS": 15, "MOVE_SILENTLY": 15, "HIDE_IN_SHADOWS": 15}
+  psionics: ["SUPERIOR INVISIBILITY"]
+- name: "Hrona"
+  sex: "F"
+  race: "dwarf"
+  class: ["gladiator"]
+  align: "LN"
+  stats: [19, 13, 20, 9, 11, 7]
+  portrait: "D2P014"
+  profs: {"BLUNT": 2, "SPEAR": 2}
+  psionics: ["FLESH ARMOR"]
+
+party: "Templar's Bane"
+- name: "Tik-Tak"
+  sex: "F"
+  race: "thri-kreen"
+  class: ["cleric", "ranger"]
+  align: "TN"
+  stats: [16, 16, 15, 10, 16, 9]
+  portrait: "D1P095"
+  profs: {"POLEARM": 2, "THROWN": 2}
+  psionics: ["ADRENALIN CONTROL"]
+- name: "Ysanne"
+  sex: "F"
+  race: "human"
+  class: ["druid"]
+  align: "NG"
+  stats: [11, 14, 14, 13, 17, 16]
+  portrait: "D1P048"
+  profs: {"SPEAR": 1, "SLING": 1}
+  psionics: ["LEND HEALTH"]
+- name: "Brakk"
+  sex: "M"
+  race: "half-giant"
+  class: ["cleric", "fighter"]
+  align: "LN"
+  stats: [21, 8, 19, 8, 12, 8]
+  portrait: "D1P085"
+  profs: {"BLUNT": 2, "POLEARM": 1, "THROWN": 1}
+  psionics: ["SHARE STRENGTH"]
+- name: "Elandra"
+  sex: "M"
+  race: "elf"
+  class: ["psionicist", "thief"]
+  align: "CN"
+  stats: [12, 18, 13, 14, 16, 11]
+  portrait: "D1P050"
+  profs: {"SHORT_SWORD": 1, "BOW": 1}
+  skills: {"PICK_POCKETS": 15, "OPEN_LOCKS": 20, "MOVE_SILENTLY": 15, "HIDE_IN_SHADOWS": 15}
+  psionics: ["PSYCHIC CRUSH", "SYNAPTIC STATIC", "TOWER OF IRON WILL"]

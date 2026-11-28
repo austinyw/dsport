@@ -18,7 +18,7 @@ Usage: build_game.py [a|b]   (default: both). See .okf/pipeline/plaintext-source
 import json, os, shutil, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region
-import actors, dialogui, exits, fonts, items, portraits, rules, sprites, traps
+import actors, dialogui, exits, fonts, items, portraits, pregens, rules, sprites, traps
 from translate import driver, bafbuild, instances, stores
 from translate.core import cre_name, effect_name
 from plain import dsrc, baf, areasrc, storesrc
@@ -292,6 +292,9 @@ def compile_game():
     if BIFC:
         print(f'  packed area art into {pack_area_art(anames)} BIFC archives')
     print(f"  compiled {len(storesrc.compile_dir(os.path.join(src, 'stores'), OVR, tra_ref))} stores")
+    # DS1 pre-generated parties (gemrb/pregens/parties.txt), checked against the rule tables now in OVR
+    protagon = open(os.path.join(DEMO, 'override', 'protagon.cre'), 'rb').read()
+    print(f"  {pregens.compile(os.path.join(SRC, 'pregens', 'parties.txt'), OVR, protagon, strref)} pregens")
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string
     # text as an entry header ("Invalid seek position" errors). Pad with empty entries past it.
     strref.strings += [''] * max(0, 9400 - len(strref.strings))
