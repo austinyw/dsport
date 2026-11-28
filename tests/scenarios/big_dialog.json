@@ -1,6 +1,6 @@
 {
   "name": "big_dialog",
-  "about": "Dialogs that used to exceed the translator's budgets now build (task oversized-dialogs: run() memo, folded recursive menu stacks, widening retries, text-free loops not run). Cragg (object 31, D1RG2B, GPL 168@0x0001 -> G1680001) was TOO BIG: his menu functions call each other back. With GF612 = 1 he says 'We have nothing further to discuss...' with four apologies, and 'Goodbye' (GF611 = 0) sets L168F07 and ends the talk. The area init registers Cragg's sight trigger (TL31 = 2), whose handler starts another dialog when the party comes near; the scenario starts out of range and clears TL31 (scenario-format: in-sight greetings).",
+  "about": "Dialogs that used to exceed the translator's budgets now build (task oversized-dialogs: run() memo, folded recursive menu stacks, widening retries, text-free loops not run). Cragg (object 31, D1RG2B, GPL 168@0x0001 -> G1680001) was TOO BIG: his menu functions call each other back. With GF612 = 1 he says 'We have nothing further to discuss...' with four apologies, and 'Goodbye' (GF611 = 0) sets L168F07 and ends the talk. The area init registers Cragg's sight trigger (TL31 = 2), whose handler starts another dialog when the party comes near; the scenario starts out of range and clears TL31 (scenario-format: in-sight greetings). The shot shows Cragg's DS portrait (SHOW_PIC 120 -> D1P120L) at the dialog panel's top left (task dialog-speaker-portraits).",
   "start": {
     "area": "D1RG2B",
     "pos": [

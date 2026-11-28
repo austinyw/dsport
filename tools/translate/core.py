@@ -6,7 +6,7 @@ hand-ported; generated IE text stays readable and editable.
 import os, re, sys
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import gplir
+import gpl, gplir
 
 # An ARE door (rgn2area door group): script name DR<lowest oid>, region, GMAP cells of all leaves,
 # toggle (worked by REQUEST 5), stuck (DS won't move it when used: written locked, see rgn2area.are_door).
@@ -109,7 +109,7 @@ def scan_constants(gpldata, field_types):
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
-                ins_list = gplir.decode(gpldata.get(tag, num), field_types)
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
             except Exception:
                 continue
             for ins in ins_list:
@@ -129,7 +129,7 @@ def scan_talkers(gpldata, field_types):
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
-                ins_list = gplir.decode(gpldata.get(tag, num), field_types)
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
             except Exception:
                 continue
             for ins in ins_list:
@@ -151,7 +151,7 @@ def scan_usewith(gpldata, field_types):
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
-                ins_list = gplir.decode(gpldata.get(tag, num), field_types)
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
             except Exception:
                 continue
             for ins in ins_list:
@@ -169,12 +169,41 @@ def scan_returning(gpldata, field_types):
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
-                ins_list = gplir.decode(gpldata.get(tag, num), field_types)
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
             except Exception:
                 continue
             for ins in ins_list:
                 if ins.name == 'TELEPORT' and ins.args[0][0] == 'name' and ins.args[1] != ('num', 255):
                     out.add(abs(ins.args[0][1]))
+    return out
+
+
+def scan_templates(gpldata, field_types):
+    """Object ids that TRANSFORM (REQUEST 9) or CLONE make copies of. The copies run the template's CRE
+    script and answer to its script name, so an IE action on that name reaches only one of them."""
+    import gplir
+
+    def oid(e):
+        while e[0] == 'bin' and len(e[1]) == 1:
+            e = e[1][0]
+        if e[0] == 'call' and e[1].name == 'NAMETONUM' and e[1].args:
+            return oid(e[1].args[0])
+        return abs(e[1]) if e[0] == 'name' else None
+    out = set()
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpldata.get(tag, num), field_types)
+            except Exception:
+                continue
+            for ins in ins_list:
+                t = None
+                if ins.name == 'CLONE':
+                    t = oid(ins.args[0])
+                elif ins.name == 'REQUEST' and len(ins.args) > 2 and tuple(ins.args[0]) == ('num', 9):
+                    t = oid(ins.args[2])
+                if t is not None:
+                    out.add(t)
     return out
 
 

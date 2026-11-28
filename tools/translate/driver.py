@@ -23,6 +23,8 @@ class Ctx:
         C.ITEMS = items.converted_ids(gpldata, recs)
         C.ITEM_NAMES = {r['rdff']: r['name'] or r['base_name'] for r in recs}
         self.usewith = C.scan_usewith(gpldata, self.ft)       # object -> items it reacts to (USEWITH)
+        self.templates = C.scan_templates(gpldata, self.ft)   # objects TRANSFORM/CLONE copy
+        self.allegiances = {}         # template oid -> {EA} SET_ALLEGIANCE gives it (bafbuild.allegiance_blocks)
         self.click_dialogs = {}       # creature oid -> dialogs its USE/LOOK clicks switch to (bafbuild)
         self.usewith_handlers = {}    # oid -> [(handler number, item, host, region, info point?)] (bafbuild)
         self._chunks = {}
@@ -30,6 +32,7 @@ class Ctx:
         self.scale = scale
         self.tra = tra if tra is not None else dsrc.TraTable()
         self.dialogs = []             # names of the .d files written
+        self.pics = {}                # dialog name -> {PORT id: times reached} of its SHOW_PICs (speaker portraits)
         self.queue = collections.deque()
         self.requested = set()
         self.region = None
@@ -179,7 +182,7 @@ def talk_triggers(gpldata, rid):
     out = []
     if rid not in gpldata.types.get('MAS ', {}):
         return out
-    for ins in gplir.decode(gpldata.get('MAS ', rid), gpl.field_types(gpldata)):
+    for ins in gplir.decode(gpl.chunk(gpldata, 'MAS ', rid), gpl.field_types(gpldata)):
         if ins.name == 'CREATE_TALKTO_TRIGGER':
             off, ch, who = ins.args
             if off[0] == 'num' and ch[0] == 'num' and who[0] == 'name':
@@ -310,6 +313,8 @@ def drain(ctx, src_dir, stats, reasons):
             stats['no_text'] += 1; todo_lines.append(f'{name}: no text (needs BCS)'); continue
         todo = write_dialog(b, ctx, src_dir, f'{name}: GPL chunk {ch} {what}')
         ctx.dialogs.append(name)
+        if b.pics:
+            ctx.pics[name] = b.pics
         stats['dialogs'] += 1; stats['states'] += len(b.states); stats['todo'] += len(todo)
         for c, a, txt, why in dict.fromkeys(b.todo):
             reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
