@@ -94,6 +94,9 @@ class DialogBuilder:
         self.todo = []
         self.roots = []             # (cond formula, state)
         self.variants = {}          # (kind, chunk, addr, stack) -> count
+        # True while no widen() call could have changed its environment: then the build is the same at any
+        # widen limit, and the driver skips retrying a too-big dialog with a lower one (faster-builds)
+        self.widen_moot = True
         self.runs = 0
         self.copies = 0
         self.depth = 0              # >0 while building a state's transitions (0 = at the dialog root)
@@ -126,12 +129,15 @@ class DialogBuilder:
         key = (kind, chunk, addr, stack, self.fz(env))
         if key in self.memo:
             return env, key
+        written = {m for a in pending for m in _SETGLOBAL.findall(a)}
+        # object registers (gname[8]/[12], core.set_register) are kept: no runtime variable holds them
+        kept = {k: v for k, v in env.items() if (isinstance(k, str) and k.startswith('_reg')) or
+                isinstance(k, tuple) and
+                (k[0] == 'cmp' or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in written)}
+        if len(kept) != len(env):                          # kept is a subset: dropping would change env
+            self.widen_moot = False
         if self.variants.get(loc, 0) >= self.widen_limit:
-            written = {m for a in pending for m in _SETGLOBAL.findall(a)}
-            # object registers (gname[8]/[12], core.set_register) are kept: no runtime variable holds them
-            env = {k: v for k, v in env.items() if (isinstance(k, str) and k.startswith('_reg')) or
-                   isinstance(k, tuple) and
-                   (k[0] == 'cmp' or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in written)}
+            env = kept
             key = (kind, chunk, addr, stack, self.fz(env))
             return env, key
         self.variants[loc] = self.variants.get(loc, 0) + 1
