@@ -38,8 +38,10 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
     "globals": {"GF026": 0},       // SetGlobal(..., "GLOBAL", n) before the first step
     "items": ["ITEMRES"],          // CreateItem on Player1
     "actions": ["IE action"],      // anything else, run as Player1
-    "pre_globals": {"DS_AREA": 1042}  // set before any game script runs (1042: skip the start area's
+    "pre_globals": {"DS_AREA": 1042}, // set before any game script runs (1042: skip the start area's
                                       // init and with it the arena opening)
+    "party": 3                     // a pregen party 1-5 (SetupGame.py, tools/pregens.py) as Player1-4;
+                                   // default 0: the demo's protagonist alone (all older scenarios)
   },
   "baf": {"DSTEST": "tests/baf/dstest.baf"},   // compiled to build/ds1/override/DSTEST.BCS first
   "watch": ["EXTRA_GLOBAL"],       // globals to diff; dialog globals are added automatically
