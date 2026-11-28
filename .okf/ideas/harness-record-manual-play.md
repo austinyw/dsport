@@ -3,8 +3,8 @@ type: idea
 title: 'Record manual play in the harness'
 description: 'When the user plays by hand in a harness session, record dialogs, chosen replies, variable changes and area changes so the test leaves a transcript.'
 status: draft
-idea_state: open
-tasks: []
+idea_state: accepted
+tasks: [/tasks/harness-manual-mode.md, /tasks/harness-record-play.md, /tasks/harness-play-to-scenario.md]
 tags: [tools]
 generated:
   by: claude-code/claude-opus-5-5
@@ -20,3 +20,8 @@ Wanted: a manual mode (e.g. `harness.py <scenario> --manual`) that
 - records every dialog opened, the replies offered and the one chosen, global/local variable changes, area changes, and actor creation/removal (CLONE/TRANSFORM) to events.jsonl,
 - writes the same compact report as scripted runs when the window closes (including on Alt+F4),
 - can turn the recorded session into a draft scenario JSON so a manual repro becomes a regression test.
+
+## Tasks
+- [Harness: manual mode](/tasks/harness-manual-mode.md)
+- [Harness: record manual play](/tasks/harness-record-play.md)
+- [Harness: turn a recorded session into a scenario](/tasks/harness-play-to-scenario.md)
