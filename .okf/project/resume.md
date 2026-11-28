@@ -42,4 +42,5 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 - Exits are scripted travel regions now: a scenario that leaves an area clicks the exit (`click`), and only an exit away from the map edge can be clicked (the view cannot centre on an edge point). See `exit_side_effects`.
 - `usewith_creature` failed 3 runs in a row (2026-11-27, computed-teleport-destinations; its dialogs byte-identical to the baseline build) and passed on the 4th: the random greeting can lose several times running.
 - `exit_side_effects` failed once in a full run (4/7, 2026-11-27, movement-orders) and passed alone: a timing flake, rerun before investigating.
+- Two sessions once resumed the same orphaned worktree (faster-builds, 2026-11-28: the first was only paused, idle > 2 h) and built in the same `work/` at once: Stage A outputs got doubled (a usewith root twice in G0050304.d -> "duplicate state label"). A Stage B error that a clean rerun does not reproduce: check `session.py status` / other sessions before debugging.
 - `pickup_pile` failed once in a full run (2026-11-27, ds2-gpl37-fix, DS1 output unchanged) and passed on rerun: a timing flake.
