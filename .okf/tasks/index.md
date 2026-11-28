@@ -4,7 +4,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [Script dialog portraits](script-dialog-portraits.md) - Script-started dialogs run on Player1, so GemRB shows the PC's face; show the portrait DS gives them (SHOW_PIC), or none for narration. (P2, M)
 * [Talk to NPCs the party cannot walk up to](talk-unreachable-npc.md) - Clicking a serf in the D1RG26 fields never opens its talk: the PC walks to the edge of the crop rows and stops. DS talks from up to 7 cells away. (P2, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P2, S)
@@ -14,11 +13,13 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Cinematics (REQUEST 6)](cinematic-requests.md) - Show DS cinematic pictures (CMAT/CPAL 200, 300) and the ending (100) from scripts. (P3, M)
 * [Talkers with USE/LOOK handlers](creature-talk-and-use.md) - Creatures that have a talk handler and USE/LOOK handlers (7 TODO) need both reachable from one click. (P3, M)
 * [Dialog portrait switching](dialog-portrait-switch.md) - Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker's dialog uses several, not only the speaker's main portrait. (P3, M)
+* [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L)
 * [DS time guards as GemRB timers](ds-time-guards.md) - Handlers that wait on the DS clock (gname[9], e.g. 248 attacks 30 minutes after its warning) now wait forever (bafbuild.clock_wait): translate them to GemRB global timers. (P3, M)
 * [Engine-set OTHER (gname[8])](engine-set-other.md) - gname[8] written by the engine (GETPARTY loops, nearest-object searches, combat) is unknown at translation time: 358 TODO lines act on it (REQUEST 20, TAKE, GETXY, HUNT, SET_ALLEGIANCE). (P3, M)
 * [G1570001 transition explosion](g1570001-forks.md) - G1570001 has 1,416 states and 33,199 transitions (9.5 MB), one state with 2,032: the translator forks on many variable values. (P3, M)
 * [Harness click hits a creature at its real screen position](harness-click-actor.md) - The scenario `click` step clicks the window centre after MoveViewObject; after a dialog (EndDialog pans back) or near some spots it misses the creature. Click at its screen position instead. (P3, S)
 * [Harness: combat outcomes](harness-combat-outcomes.md) - Scenarios cannot report combat results (deaths, HP, who attacked whom). (P3, S)
+* [Harness: custom parties](harness-custom-party.md) - Scenarios should create specific parties (classes, items) for tests. (P3, M)
 * [Harness: journal and quest checks](harness-journal-checks.md) - Scenarios cannot check journal/quest state yet. (P3, S)
 * [Harness: start from a save](harness-start-from-save.md) - Scenarios can only start from a new game. (P3, S)
 * [Installer picks Width/Height from the desktop resolution](installer-resolution-default.md) - install.py detects the desktop resolution and writes a cfg Width/Height with the desktop aspect ratio and a moderate height, so SDL enlarges GUI and area together in fullscreen. (P3, S)
@@ -32,7 +33,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Area init after loading a save](save-load-area-init.md) - Loading a save inside an area does not re-run the init (DS_AREA is saved); check what DS did. (P3, S)
 * [Scenario-requested DebugMode](scenario-debugmode.md) - A scenario can name the GemRB DebugMode bits it needs ("debugmode": n); the harness sets them for that run only. (P3, S)
+* [Scenarios on a pregen party](scenarios-on-pregens.md) - Harness scenarios still start with the demo protagonist (Player1 alone, human, class 155); move the default to a DS pregen so dialogs that test Race/Class see a real DS PC. (P3, M)
 * [Sight and attack triggers on area objects](sight-attack-area-objects.md) - INLOS/NOTINLOS/ATTACK handlers registered on objects that are not actors have no GemRB event yet. (P3, M)
+* [Skill checks](skill-checks.md) - Use IE skill checks where DS scripts and objects allow them, so skill points matter in the port. (P3, L)
 * [Region-tinted and cycling sprite palettes](sprite-palettes.md) - Sprites use PAL 1 colours for the region-tinted (96-111) and palette-cycling (240-252) ranges. (P3, M)
 * [Start menu like the original](startup-menu.md) - A start menu matching the original DS1 screen, with BG-style clickable buttons. (P3, M)
 * [Store window: item info on right-click](store-item-info.md) - Right-clicking an item row in the store window shows the item description window, as in BG2 shops. (P3, S)
@@ -49,9 +52,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Blocked (waiting on another task)
 
 * [Dialog portrait gaps: user review](dialog-portrait-gaps.md) - List every dialog speaker that DS gives no portrait, with a screenshot each, so the user can pick a new portrait or reuse an existing one. (P2, M) - waits for [Script dialog portraits](script-dialog-portraits.md)
-* [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
-* [Harness: custom parties](harness-custom-party.md) - Scenarios should create specific parties (classes, items) for tests. (P3, M) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
-* [Skill checks](skill-checks.md) - Use IE skill checks where DS scripts and objects allow them, so skill points matter in the port. (P3, L) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
 * [Multi-platform builds (Windows, macOS, Linux)](multi-platform-builds.md) - Eventually: the install and build tools run on Windows, macOS and Linux, so an end user on any of them can port their own copy of Dark Sun and play it with that platform's GemRB. (P7, L) - waits for [Install/build: find GemRB in its Linux and macOS layouts](portable-gemrb-layout.md), [Install/build: game file names in any case; CaseSensitive=1 in the cfg](case-insensitive-inputs.md), [Tools: requirements.txt, explicit text encodings, OS-neutral run instructions](portable-python-env.md)
 
 ## Needs the user
@@ -103,6 +103,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Portraits (DS1 and DS2 sets)](ds-portraits.md) - Extract DS1 and DS2 portrait art to GemRB portrait BMPs, both sets selectable, even in the DS1 game. (P2, M)
 * [Proficiencies and thief skills](ds-proficiencies-skills.md) - BG1/BG2 skill model for the darksun game type: weapon proficiency slots per class and thief skill points for thief classes only. (P2, M)
 * [DS rule tables (races, classes, abilities)](ds-rule-tables.md) - Native 2DAs for DS1 races and classes (incl. multi-class combos), racial ability limits and BG2-style stat rolling. (P2, M)
+* [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [Esc pauses and opens a menu](esc-pause-menu.md) - Esc should pause the game and open a menu instead of doing nothing (the crash is fixed). (P2, S)
 * [Exits behind deeper logic](exits-behind-logic.md) - 12 regions have exits whose handlers do more than TELEPORT; find and connect them. (P2, M)
 * [Faster builds](faster-builds.md) - Find where tools/build_game.py spends its time (a worktree build took 5 min 15 s on 2026-11-27; the docs say ~70 s) and speed it up. (P2, M)

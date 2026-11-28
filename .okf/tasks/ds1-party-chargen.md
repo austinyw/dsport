@@ -3,11 +3,11 @@ type: task
 title: 'DS1 party creation (pregens)'
 description: 'Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds).'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: [/tasks/ds-rule-tables.md, /tasks/ds-proficiencies-skills.md, /tasks/ds-portraits.md]
-touches: [gemrb/GUIScripts/darksun/, gemrb/override/*.cre, tools/]
+touches: [gemrb/GUIScripts/darksun/, gemrb/pregens/, tools/pregens.py, tools/build_game.py, tests/scenarios/]
 tags: [chargen, rules]
 generated:
   by: claude-code/claude-opus-5-5
@@ -21,6 +21,8 @@ sources:
 # DS1 party creation (pregens)
 
 ## Goal
+Result (2026-11-28): `gemrb/pregens/parties.txt` holds five parties of four (all eight races, singles, multis up to F/M/T, a human fighter-to-thief dual, two gladiators, three psionicists; DS1 and DS2 portraits; original names). Stage B `tools/pregens.py` checks them against the rule tables and writes DSPGpm.CRE, stub psionic SPLs, dsparty/dspregen.2da; the darksun `Start.py` picker (New game -> Next party / Begin) and `SetupGame.py` start the game in the arena pen with that party. Scenarios `pregen_party` (party 3: races, classes, dual, levels, portraits, psionics, skills, stars) and `pregen_gladiator` (party 1: kit abilities, the picker window) pass. Harness scenarios keep the demo protagonist unless they set `start.party` ([follow-up](/tasks/scenarios-on-pregens.md)). Details: [Character rules](/gameplay/character-rules.md).
+
 A new game starts with a DS party ([idea](/ideas/four-character-party.md)) built from pre-generated characters. User answers (2026-11-26, see [Port decisions](/decisions/port-decisions.md)):
 1. Pre-generated parties first: five parties of four characters (clarified 2026-11-26). Mix and match across them: races, stat spreads, single/multi/dual-class combos, equipment. A full chargen comes later ([DS chargen screens](/tasks/ds-chargen-ui.md)).
 2. Rules: DS1 options built the BG2 way ([DS rule tables](/tasks/ds-rule-tables.md)).

@@ -45,6 +45,17 @@ def Emit(ev, **kw):
 		f.write(json.dumps(kw, ensure_ascii=False) + "\n")
 
 
+def ScenarioParty():
+	"""SetupGame.py asks before the game starts: the scenario's start "party" (1-5, a pregen party,
+	tools/pregens.py), or 0 (default) for the demo's protagonist alone, as all older scenarios expect."""
+	try:
+		with open(os.path.join(DIR, "scenario.json"), encoding="utf-8") as f:
+			return int(json.load(f).get("start", {}).get("party", 0))
+	except Exception as e:
+		print("[DSHarness] cannot read scenario party: %r" % (e,))
+		return 0
+
+
 def Start():
 	S.clear()
 	S["t0"] = time.time()
