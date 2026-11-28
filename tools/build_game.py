@@ -175,6 +175,11 @@ def extract(regions=None):
         for act in a.actors:
             if act['oid'] in assign.get(r, {}):
                 act['dialog'] = assign[r][act['oid']]
+    # speaker portraits: the PORT id each talk dialog shows (SHOW_PIC) -> its speaker's CRE
+    chosen, seen = actors.speaker_portraits(ctx.speakers, ctx.pics)
+    multi = {o: list(d) for o, d in sorted(seen.items()) if len(d) > 1}
+    print(f'  {actors.set_portraits(bino, chosen)} speakers got a portrait '
+          f'({len(set().union(*ctx.speakers.values()))} speakers); several ids: {multi}')
     # every .baf compiles in Stage B (baf.compile_dir raises otherwise): <AREA>.baf is the area script
     scripts = {os.path.splitext(f)[0].upper() for f in os.listdir(os.path.join(src, 'baf')) if f.lower().endswith('.baf')}
     for a in areas.values():

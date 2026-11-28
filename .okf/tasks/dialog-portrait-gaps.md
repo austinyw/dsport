@@ -19,6 +19,9 @@ generated:
 ## Goal
 User (2026-11-27): "we'll make a portrait for all the ones missing one or reuse a different one". The user reviews each one.
 
+## Context
+- From [Dialog speaker portraits](/tasks/dialog-speaker-portraits.md) (2026-11-27): 159 of 169 talk speakers get a DS portrait. Of the speakers placed in an area, only the Serf (D1C00066, dialog G0600001, D1RG26) has none; the other 9 are speakers placed in no area. Script-started dialogs (no talk handler) are not counted yet: their speaker may also lack one.
+
 ## Approach
 - After [Dialog speaker portraits](/tasks/dialog-speaker-portraits.md): list every creature/object that starts a dialog and has no portrait (name, region, object id, dialog, first line).
 - Give the user a review page: one row per speaker with a harness screenshot of the talk and a column for the choice (a PORT id to reuse, or "new").

@@ -3,11 +3,11 @@ type: task
 title: 'Dialog speaker portraits from DS'
 description: 'Show the portrait DS dialogs set (GPL print command 1, PORTRAIT) on the speaking creature, so the dialog panel shows it the GemRB way.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: []
-touches: [tools/translate/, tools/actors.py]
+touches: [tools/translate/, tools/actors.py, tools/build_game.py, tests/scenarios/big_dialog.json]
 tags: [dialog, portraits]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 User (2026-11-27): every speaker should have a portrait in the dialog window. Today none does: the translator ignores DS's PORTRAIT command, so GemRB's `TextArea::SetSpeakerPicture` (drawn at the dialog text's top left from the speaker's portrait) gets nothing.
+
+Result (2026-11-27): the PORTRAIT command is GPL `SHOW_PIC id` (id = PORT chunk). DialogBuilder records the ids a talk dialog reaches; build_game gives each speaker's CRE the id its dialogs show most (`D1PnnnL`, small and large portrait fields): 159 of 169 speakers. Shot: `big_dialog` (Cragg, D1P120). Placed speakers with none: only the Serf (D1C00066, G0600001, D1RG26); 32 speakers' dialogs show several ids, switching moves to [Dialog portrait switching](/tasks/dialog-portrait-switch.md).
 
 ## Context
 - [Dialog continue window](/engine/dialog-continue-window.md) (Dark Sun look, what GemRB draws).
