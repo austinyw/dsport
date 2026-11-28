@@ -6,15 +6,14 @@ The user's ideas. New ones go into the [inbox](inbox.md); see [Task workflow](/p
 
 ## New
 
-* [Difficulty raises monster to-hit](difficulty-monster-tohit.md) - User note (2026-11-26): on harder difficulty settings monsters should hit more often. Open; not yet designed.
-* [Record manual play in the harness](harness-record-manual-play.md) - When the user plays by hand in a harness session, record dialogs, chosen replies, variable changes and area changes so the test leaves a transcript.
-
+* [Difficulty raises monster to-hit](difficulty-monster-tohit.md) - User note (2026-11-26): on harder difficulty settings monsters should hit more often. Open; research first: [difficulty-tohit-options](/tasks/difficulty-tohit-options.md).
 ## Needs the user
 
 * [Tools for basic art from DS1](art-tools.md) - Which tools exist to make basic art from DS1, and does anything need installing? Answered; the choice waits for Phase 6.
 
 ## Accepted (tasks linked)
 
+* [Record manual play in the harness](harness-record-manual-play.md) - When the user plays by hand in a harness session, record dialogs, chosen replies, variable changes and area changes so the test leaves a transcript.
 * [Rules closer to BG1/BG2](bg2-like-rules.md) - Where AD&D 2e interpretations differ, follow BG1/BG2 rules (e.g. skill-point choices on level-up).
 * [BG2-style shops](bg2-style-shops.md) - Shops should use a UI like Baldur's Gate 2 shops.
 * [Jump to scenes with preset state](debug-scene-jump.md) - Instantly jump to scenes and decision points with a default party, or with parameter objects that create specific parties, items or quest logs.
