@@ -1,0 +1,25 @@
+// Range probe for tests/scenarios/zombie_follow.json, run as Player1's override script
+// (ChangeAIScript("SPOS",0) as Player1; the party stands still). Same pattern as followpos.baf.
+// The three zombies in the north room (DS266, DS266_2, DS266_3) run the same DS266.baf.
+// FTNEAR: 1 while one of them is within range 8 of Player1, else 0.
+// FTFAR:  1 once all were seen out of range 20 (the start really is away from them).
+IF
+  !Range("DS266",20)
+  !Range("DS266_2",20)
+  !Range("DS266_3",20)
+  !Global("FTFAR","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("FTFAR","GLOBAL",1)
+END
+
+IF
+  OR(3)
+    Range("DS266",8)
+    Range("DS266_2",8)
+    Range("DS266_3",8)
+  !Global("FTNEAR","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("FTNEAR","GLOBAL",1)
+END
