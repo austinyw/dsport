@@ -9,7 +9,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [Faster builds](faster-builds.md) - Find where tools/build_game.py spends its time (a worktree build took 5 min 15 s on 2026-11-27; the docs say ~70 s) and speed it up. (P2, M)
 * [Fullscreen and switching fullscreen/windowed](fullscreen-toggle.md) - The game runs fullscreen, and switching between fullscreen and windowed keeps the display, GUI and mouse working. (P2, S)
-* [Mac and Linux: what the port needs](mac-linux-support.md) - Work out what the port needs on macOS and Linux: GemRB itself builds there, but our install, build and test tools may be Windows-only, and the end user runs them to port their own copy of the game. (P2, M)
 * [OTHER register set at runtime](runtime-other-register.md) - gname[8] (OTHER) set by engine calls (GETPARTY, nearest-object searches, combat) is unknown at translation time: 52 FOLLOW TODOs in GPL 47@0x0676 plus the HUNT/SET_ALLEGIANCE/GETXY leftovers of other-object-register. (P2, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P2, S)
 * [TRANSFORM copies keep the template allegiance](transform-allegiance.md) - Creatures made by TRANSFORM (REQUEST 9) come from the template CRE with its default allegiance and script name, so the hostile drummers in D1RG02 come out neutral. (P2, M)
@@ -50,6 +49,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Using a toggle object toggles it (IT1R flag 1)](use-toggle-scenery.md) - In DS, using a non-door object whose item type has IT1R flag 1 toggles object flag 0x40 like REQUEST 5. Find those objects and make them toggle when used. (P3, M)
 * [Walk/jog toggle](walk-jog-toggle.md) - Jog is the default; add a UI toggle (GemRB.GameControlToggleAlwaysRun). (P3, S)
 * [Wall occlusion polygons](wall-occlusion.md) - Actors walk over baked-in walls; add WED wall polygons from the GMAP wall data. (P3, M)
+* [Install/build: game file names in any case; CaseSensitive=1 in the cfg](case-insensitive-inputs.md) - The converter opens GPLDATA.GFF, RESOURCE.GFF, SEGOBJEX.GFF, RGN*.GFF, DSUN.EXE by upper-case name, which fails on Linux for a lower-case copy; and GemRB needs CaseSensitive=1 to find our mixed-case output there. (P7, S)
+* [Install/build: find GemRB in its Linux and macOS layouts](portable-gemrb-layout.md) - install.py, paths.py and the cfg writer assume the Windows zip (one folder with gemrb.exe, plugins/, GUIScripts/, demo/); accept the split layouts of an installed GemRB on Linux and the macOS app bundle. (P7, S)
+* [Tools: requirements.txt, explicit text encodings, OS-neutral run instructions](portable-python-env.md) - Pin the Python dependencies, give every text-mode open() an encoding and newline so builds are identical on every OS, and stop telling users to run .venv/Scripts/python.exe. (P7, S)
 
 ## Blocked (waiting on another task)
 
@@ -57,7 +59,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
 * [Harness: custom parties](harness-custom-party.md) - Scenarios should create specific parties (classes, items) for tests. (P3, M) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
 * [Skill checks](skill-checks.md) - Use IE skill checks where DS scripts and objects allow them, so skill points matter in the port. (P3, L) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
-* [Multi-platform builds (Windows, macOS, Linux)](multi-platform-builds.md) - Eventually: the install and build tools run on Windows, macOS and Linux, so an end user on any of them can port their own copy of Dark Sun and play it with that platform's GemRB. (P7, L) - waits for [Mac and Linux: what the port needs](mac-linux-support.md)
+* [Multi-platform builds (Windows, macOS, Linux)](multi-platform-builds.md) - Eventually: the install and build tools run on Windows, macOS and Linux, so an end user on any of them can port their own copy of Dark Sun and play it with that platform's GemRB. (P7, L) - waits for [Install/build: find GemRB in its Linux and macOS layouts](portable-gemrb-layout.md), [Install/build: game file names in any case; CaseSensitive=1 in the cfg](case-insensitive-inputs.md), [Tools: requirements.txt, explicit text encodings, OS-neutral run instructions](portable-python-env.md)
 
 ## Later (epics)
 
@@ -102,6 +104,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Harness dialog model drifts from the engine](harness-dialog-drift.md) - DSHarness evaluates dialog root/next-state triggers itself (RandomNum roots roll separately from the engine), so it can be on a different state than the engine and later choices land on the wrong page (the prisoner_free / usewith_creature flakes). (P2, M)
 * [Harness: check the open dialog's resref in talk/dialog steps](harness-dialog-resref.md) - A "dialog" step accepts whatever dialog is open and labels it with the expected name, so a wrong dialog can pass unnoticed. (P2, S)
 * [Stage A/B split and install.py](installer-stage-split.md) - Plaintext-pipeline step 3: build_game.py becomes Stage B; install.py wraps extract + compile + deploy. (P2, M)
+* [Mac and Linux: what the port needs](mac-linux-support.md) - Work out what the port needs on macOS and Linux: GemRB itself builds there, but our install, build and test tools may be Windows-only, and the end user runs them to port their own copy of the game. (P2, M)
 * [Monster proficiency by class and level](monster-proficiency-levels.md) - Classed monsters get weapon stars from their DS class and level (profs.2da rules, fighters specialise); THAC0 is raised by the stars to-hit bonus so the chance to hit stays DS1s; the damage bonus is kept. (P2, M)
 * [Monsters as full CREs](monsters-full-cre.md) - CREs are patched from the demo rabbit; carry DS stats, attacks, saves, level and allegiance properly. (P2, L)
 * [Movement orders: FOLLOW, GO, FLEE](movement-orders.md) - Translate the DS order opcodes FOLLOW/GO/FLEE (and record every order in its order variable, so READORDERS tests see it). (P2, M)

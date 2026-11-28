@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 7
 size: L
-depends_on: [/tasks/mac-linux-support.md]
+depends_on: [/tasks/mac-linux-support.md, /tasks/portable-gemrb-layout.md, /tasks/case-insensitive-inputs.md, /tasks/portable-python-env.md]
 touches: [tools/install.py, tools/build_game.py, tools/paths.py]
 tags: [platform, install, build]
 generated:
@@ -25,7 +25,7 @@ A user on Windows, macOS or Linux runs the install/build from their own Dark Sun
 - GemRB itself builds on all three platforms; the port ships data and GUIScripts plus the conversion tools.
 
 ## Approach
-1. Fix the gaps the audit lists: path handling, venv/interpreter lookup, the GemRB binary name and folder layout, line endings, the cfg paths `write_cfgs()` writes.
+1. The audit gaps are their own tasks: [portable-gemrb-layout](/tasks/portable-gemrb-layout.md), [case-insensitive-inputs](/tasks/case-insensitive-inputs.md), [portable-python-env](/tasks/portable-python-env.md) (see [platform-support](/project/platform-support.md)). The harness stays Windows-only.
 2. Run install + build on Linux (CI container or WSL) and on macOS, if a Mac is available, against that platform's GemRB.
 3. Consider CI that builds on all three platforms (needs the game files, so probably a smoke test on a tiny fixture instead).
 4. Write the per-OS install instructions.

@@ -3,7 +3,7 @@ type: task
 title: 'Mac and Linux: what the port needs'
 description: 'Work out what the port needs on macOS and Linux: GemRB itself builds there, but our install, build and test tools may be Windows-only, and the end user runs them to port their own copy of the game.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 A written answer to "will this work on Mac and Linux?", backed by an audit of the tools, and tasks for the gaps.
+
+Result: yes, the game needs no porting; install/build need three small fixes (GemRB layout, file-name case, encodings/requirements), the harness stays Windows-only. Audit and answer in [platform-support](/project/platform-support.md); the Linux trial was blocked (WSL would not start) and moved to multi-platform-builds.
 
 ## Context
 - The game side is converted data plus GUIScripts (Python) run by GemRB, which builds on macOS and Linux: that part should need no porting.
