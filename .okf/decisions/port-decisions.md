@@ -46,6 +46,8 @@ Decisions made by the user. Change them only when the user does.
 | Party display | Every party member is shown on the map (GemRB), not DS's single leader figure | 2026-11-27 |
 | DS bugs | Clear DS1 bugs in rules data or scripts are fixed and noted in their concept | 2026-11-27 |
 | Click distance | A click on a far object walks the PC there, then the handler runs (GemRB way) | 2026-11-27 |
+| Dialog history | DS1/DS2 show only the current dialog page; the port keeps GemRB's scroll-back history in the dialog panel (user, 2026-11-27) ([Dialog continue window](/engine/dialog-continue-window.md)) | 2026-11-27 |
+| Dialog portraits | Every dialog speaker gets a portrait: DS's own where its dialog sets one, else a new one or a reused one the user picks ([Dialog portrait gaps](/tasks/dialog-portrait-gaps.md)) | 2026-11-27 |
 
 ## Licensing
 Never ship SSI data: `build/`, `work/` and `extract/` stay local. The demo placeholder UI is CC-BY-SA/OFL. OpenDS and yuan-ti code reused here is MIT (vendored in `tools/vendor`, with its licence). darksun-recompiled has no licence: reference only.

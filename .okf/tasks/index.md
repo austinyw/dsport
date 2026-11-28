@@ -4,6 +4,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
+* [Dialog speaker portraits from DS](dialog-speaker-portraits.md) - Show the portrait DS dialogs set (GPL print command 1, PORTRAIT) on the speaking creature, so the dialog panel shows it the GemRB way. (P2, M)
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [Faster builds](faster-builds.md) - Find where tools/build_game.py spends its time (a worktree build took 5 min 15 s on 2026-11-27; the docs say ~70 s) and speed it up. (P2, M)
 * [Fullscreen and switching fullscreen/windowed](fullscreen-toggle.md) - The game runs fullscreen, and switching between fullscreen and windowed keeps the display, GUI and mouse working. (P2, S)
@@ -51,14 +52,21 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Blocked (waiting on another task)
 
+* [Dialog portrait gaps: user review](dialog-portrait-gaps.md) - List every dialog speaker that DS gives no portrait, with a screenshot each, so the user can pick a new portrait or reuse an existing one. (P2, M) - waits for [Dialog speaker portraits from DS](dialog-speaker-portraits.md)
 * [Ultrawide resolutions (21:9 and wider)](ultrawide.md) - The game works on an ultrawide monitor (e.g. 2560x1080, 3440x1440); the user plays on one. (P2, S) - waits for [Widescreen resolutions](widescreen.md)
 * [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
 * [Harness: custom parties](harness-custom-party.md) - Scenarios should create specific parties (classes, items) for tests. (P3, M) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
 * [Skill checks](skill-checks.md) - Use IE skill checks where DS scripts and objects allow them, so skill points matter in the port. (P3, L) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
 * [Multi-platform builds (Windows, macOS, Linux)](multi-platform-builds.md) - Eventually: the install and build tools run on Windows, macOS and Linux, so an end user on any of them can port their own copy of Dark Sun and play it with that platform's GemRB. (P7, L) - waits for [Install/build: find GemRB in its Linux and macOS layouts](portable-gemrb-layout.md), [Install/build: game file names in any case; CaseSensitive=1 in the cfg](case-insensitive-inputs.md), [Tools: requirements.txt, explicit text encodings, OS-neutral run instructions](portable-python-env.md)
 
+## Needs the user
+
+* [Dialog: speaker name prefix and reply numbers](dialog-name-prefix.md) - Decide about GemRB printing "Name - " before the speaker text and "1. - " before replies; DS shows neither. (P3, S)
+* [Dialog: two panels and WHAT DO YOU SAY? header](dialog-two-panels.md) - Decide whether to imitate the DS split dialog (speaker panel on top, WHAT DO YOU SAY? and the replies at the bottom), which stock GemRB cannot do. (P3, M)
+
 ## Later (epics)
 
+* [Dialog continue button: Dark Sun art](dialog-continue-button-art.md) - Replace the demo continue/end dialog button with art in the Dark Sun style. (P3, S)
 * [Phase 4: Dark Sun rules and UI](phase-4-rules-ui.md) - Epic: DS rules under BG2-style interpretation, the mixed original/BG2 UI, sidebars, action bar, hotkeys. (P3, L)
 * [Phase 5: Dark Sun 2](phase-5-ds2.md) - Epic: port DS2, including importing characters from a finished DS1 game. (P3, L)
 * [Phase 6: new art](phase-6-art.md) - Epic: replace placeholder upscaled art. (P3, L)
@@ -135,6 +143,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [CHARNAME in replies](charname-reply-token.md) - Reply text shows <CHARNAME> literally; DS used the player name as a reply. (P3, S)
 * [Continue button label](continue-button-label.md) - The dialog continue/end button shows no label although TLK 66/67 = "Continue"/"End dialog". (P3, S)
 * [Handlers of creatures made by handlers](creature-handler-hosts.md) - translate_inits fixes its actor set before the handler loop, so a handler owned by a creature that a later handler CLONEs/TRANSFORMs may be hosted on the area instead of the creature: check and fix. (P3, S)
+* [Plan the dialog-window follow-ups](dialog-review-plan.md) - Turn the user review of the Dark Sun dialog look into tasks and decisions. (P3, S)
 * [Dialog window: Dark Sun look](dialog-window-look.md) - Compare dsun_dialogue.png with bg1_dialogue.jpg and make the GemRB dialog window look as close to the Dark Sun one as GemRB allows. (P3, M)
 * [DLG size](dlg-size.md) - DLG files take 117 MB; G1570001.DLG alone is 16 MB. (P3, M)
 * [DS2 GPL disassembly](ds2-gpl-disassembly.md) - DS2 GPL disassembles 258/350 chunks; fix the rest before Phase 5. (P3, M)
