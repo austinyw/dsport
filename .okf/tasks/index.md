@@ -38,6 +38,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Review conditions assumed true](review-assumed-true-paths.md) - Over 32 paths, area-script conditions are assumed true (43 cases); check each. (P3, S)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Area init after loading a save](save-load-area-init.md) - Loading a save inside an area does not re-run the init (DS_AREA is saved); check what DS did. (P3, S)
+* [Scenario-requested DebugMode](scenario-debugmode.md) - A scenario can name the GemRB DebugMode bits it needs ("debugmode": n); the harness sets them for that run only. (P3, S)
 * [Sight and attack triggers on area objects](sight-attack-area-objects.md) - INLOS/NOTINLOS/ATTACK handlers registered on objects that are not actors have no GemRB event yet. (P3, M)
 * [Region-tinted and cycling sprite palettes](sprite-palettes.md) - Sprites use PAL 1 colours for the region-tinted (96-111) and palette-cycling (240-252) ranges. (P3, M)
 * [Start menu like the original](startup-menu.md) - A start menu matching the original DS1 screen, with BG-style clickable buttons. (P3, M)
