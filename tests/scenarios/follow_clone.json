@@ -1,11 +1,11 @@
 {
   "name": "follow_clone",
-  "about": "A FOLLOW whose follower only exists as a CLONE/TRANSFORM creature (non-actor-followers): object 232 is kept in region 255 and cloned into D1RG27 by GPL 48/54 (D1C00232); GPL 51 orders it to FOLLOW. Its CRE runs DS232, which must hold the follow loop (bafbuild.follow_blocks). The creature is made directly on the party's strip of the map (its story spot, cell 63,77, cannot be reached from there), its order set (OR232 = 11, OF232 = 0 = Player1), and the party jumps twice: each time 232 must walk up again, so the follow lasts. Range via tests/baf/followclone.baf on Player1.",
+  "about": "A FOLLOW whose follower only exists as a CLONE/TRANSFORM creature (non-actor-followers): object 232 is kept in region 255 and cloned into D1RG27 by GPL 48/54 (D1C00232); GPL 51 orders it to FOLLOW. Its CRE runs DS232, which must hold the follow loop (bafbuild.follow_blocks). The creature is made directly on the party's strip of the map (its story spot, cell 63,77, cannot be reached from there), its order set (OR232 = 11, OF232 = 0 = Player1), and the party jumps twice: each time 232 must walk up again, so the follow lasts. Its sight/attack/no-orders handlers run in DS232 too (creature-handler-hosts): TA/TL/TN/TO232 are cleared so its greeting does not stop the walk. Range via tests/baf/followclone.baf on Player1.",
   "baf": {"FCLN": "tests/baf/followclone.baf"},
   "start": {
     "area": "D1RG27",
     "pos": [2200, 4400],
-    "globals": {"TL25": 0, "OR232": 11, "OF232": 0, "FTNEAR": 0, "FTFAR": 0}
+    "globals": {"TL25": 0, "TA232": 0, "TL232": 0, "TN232": 0, "TO232": 0, "OR232": 11, "OF232": 0, "FTNEAR": 0, "FTFAR": 0}
   },
   "watch": ["OR232", "OF232", "FTNEAR", "FTFAR"],
   "timeout": 150,
