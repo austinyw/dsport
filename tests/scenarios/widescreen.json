@@ -1,6 +1,6 @@
 {
  "name": "widescreen",
- "about": "16:9 screen (task widescreen): the scenario's cfg runs GemRB at 1920x1080 (the build default is 1280x720; harness.py widescreen --res WxH for another size). Area view, Jark's dialog, his store, the inventory and the Esc menu: each window lies inside the screen, the store, inventory and menu centred; a screenshot of each.",
+ "about": "16:9 screen (task widescreen): the scenario's cfg runs GemRB at 1920x1080 (the build default is 1280x720; harness.py widescreen --res WxH for another size 16:9 or wider, e.g. 2560x1080, 3440x1440, 5120x1440: task ultrawide). Area view, Jark's dialog, his store, the inventory and the Esc menu: each window lies inside the screen, the store, inventory and menu centred; a screenshot of each.",
  "cfg": {
   "Width": 1920,
   "Height": 1080
@@ -24,8 +24,8 @@
    "wait": 1500
   },
   {
-   "py": "from GUIDefines import SV_WIDTH, SV_HEIGHT\nimport os\nW, H = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)\nassert W * 9 == H * 16, ('not 16:9', W, H)",
-   "label": "screen is 16:9"
+   "py": "from GUIDefines import SV_WIDTH, SV_HEIGHT\nimport os\nW, H = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)\nassert W * 9 >= H * 16, ('narrower than 16:9', W, H)",
+   "label": "screen is 16:9 or wider"
   },
   {
    "shot": "area"
