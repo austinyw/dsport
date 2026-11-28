@@ -1,0 +1,50 @@
+{
+  "name": "talk_range_guard",
+  "about": "A talk handler whose 'too far' guard prints a line before EXIT_GPL (GPL 60@0x000e: IF RANGE(gname[5], gname[7]) > 7, 'You are too far away to talk to the serf.') used to cut the whole talk to that line: the RANGE was untranslatable and assumed true. RANGE comparisons now become Range/InMyArea triggers (core.range_formula); GemRB walks the talker into range first, so the guard is false. Talking to a serf (object 66, the `talk` step: a click can't reach the serfs in the crop rows, task talk-unreachable-npc) in D1RG26 with GF261/GF254 = 0 opens 'Who are you?' and its menu (G0600001); 'Never mind' sets GF254.",
+  "start": {
+    "area": "D1RG26",
+    "pos": [
+      1150,
+      1820
+    ],
+    "globals": {
+      "GF261": 0,
+      "GF254": 0
+    },
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "watch": [
+    "GF254"
+  ],
+  "timeout": 40,
+  "steps": [
+    {
+      "talk": "DS66_4",
+      "dlg": "G0600001"
+    },
+    {
+      "shot": "serf"
+    },
+    {
+      "say": "Where am I"
+    },
+    {
+      "continue": true
+    },
+    {
+      "say": "Never mind"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 500
+    },
+    {
+      "expect": "Global(\"GF254\",\"GLOBAL\",1)",
+      "label": "the real talk ran to its end (GF254 set by 'Never mind')"
+    }
+  ]
+}
