@@ -24,6 +24,8 @@ class Ctx:
         C.ITEM_NAMES = {r['rdff']: r['name'] or r['base_name'] for r in recs}
         self.usewith = C.scan_usewith(gpldata, self.ft)       # object -> items it reacts to (USEWITH)
         self.templates = C.scan_templates(gpldata, self.ft)   # objects TRANSFORM/CLONE copy
+        from translate import actions as A                     # and ARENA_BOUT's fighters
+        self.templates |= {A.BOUT_CELGOR} | {oid for oid, _, _ in A.BOUT_FOES}
         self.allegiances = {}         # template oid -> {EA} SET_ALLEGIANCE gives it (bafbuild.allegiance_blocks)
         self.click_dialogs = {}       # creature oid -> dialogs its USE/LOOK clicks switch to (bafbuild)
         self.usewith_handlers = {}    # oid -> [(handler number, item, host, region, info point?)] (bafbuild)
