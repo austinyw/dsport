@@ -3,7 +3,7 @@ type: task
 title: 'Find out whether GemRB can scale the GUI'
 description: 'Research: can stock GemRB draw the GUI (CHU windows, fonts, cursor) larger than its pixel size, separately from the area view, so a high-resolution game screen does not make the interface tiny?'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: S
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Know which ways stock GemRB offers to make the interface readable on a large screen, so the installer can pick a good default `Width`/`Height` from the user's desktop resolution (user idea, 2026-11-28).
+
+Result: no GUI-only scale exists; SDL stretches the whole logical screen, and GemRB has an EE-style wheel zoom (25%..155%) for the area. Default = moderate logical height with the desktop aspect: [installer-resolution-default](/tasks/installer-resolution-default.md).
 
 ## Context
 - The cfg's `Width`/`Height` set GemRB's logical game screen; in fullscreen SDL2 scales that screen to the desktop height (SDL_WINDOW_FULLSCREEN_DESKTOP, see [GemRB reference](/reference/gemrb-reference.md) "Fullscreen"). The GUI is drawn at its pixel size within it, so at the desktop's native 5120x1440 the windows would be tiny.
