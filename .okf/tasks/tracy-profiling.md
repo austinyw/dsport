@@ -3,11 +3,11 @@ type: task
 title: 'Profiling with Tracy'
 description: 'Build GemRB with its Tracy profiler support and document how to profile the Dark Sun port (area load, script rounds, rendering).'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 depends_on: []
-touches: [.okf/reference/tracy-profiling.md]
+touches: [.okf/reference/tracy-profiling.md, tools/tracy/add_zones.py, tools/tracy/buffered-bcs.patch]
 tags: [performance, tooling]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 A documented way to profile the port with Tracy (https://github.com/wolfpld/tracy): which GemRB build option turns it on, how to attach the Tracy viewer to a running game, and a first profile of the slow spots.
+
+Result (2026-11-28): recipe and first profile in [Profiling with Tracy](/reference/tracy-profiling.md). Area load is dominated by byte-wise BCS parsing (D1RG2A 2.3 s, 0.24 s buffered); follow-ups bcs-buffered-read, area-script-size, script-round-profile.
 
 ## Context
 - GemRB has Tracy hooks behind a CMake option (look for `TRACY` in the GemRB source's `CMakeLists.txt` / `cmake/`). Our `gemrb.exe` is a prebuilt win32 binary, so this needs a GemRB build from source with the option on.
