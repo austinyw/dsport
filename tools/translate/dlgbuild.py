@@ -444,6 +444,18 @@ class DialogBuilder:
 
     def do_set(self, ins, env, actions, chunk):
         tgt, val = ins.args
+        sc = A.set_call(val, env, chunk, self.ctx)
+        if sc:                                        # v = CLONE(..): make the copy, v = "made"
+            v, acts, why = sc
+            actions.extend(acts)
+            if why:
+                self.note(chunk, ins, why)
+            name = C.var_name(tgt[1], tgt[2], chunk) if tgt[0] == 'var' else None
+            if name and v is not None:
+                actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[C.var_key(tgt, chunk)] = v
+            elif tgt[0] == 'var':
+                env[C.var_key(tgt, chunk)] = C.OPAQUE
+            return
         C.clobber_registers(val, env)
         v = C.static(val, env, chunk)
         if tgt[0] == 'var':
@@ -626,11 +638,12 @@ class DialogBuilder:
                 if t['actions'][:len(resets)] == resets:
                     t['actions'] = keep + t['actions'][len(resets):]
 
-    def build(self, chunk, addr, stack=(), fresh=False):
+    def build(self, chunk, addr, stack=(), fresh=False, regs=None):
         """stack: GPL calls the entry point is inside [(chunk, return address)], for dialogs started from
         the middle of a script (the text returns into the caller). fresh: a talk handler (a new GPL call):
-        its chunk's locals start at 0 (fresh_locals)."""
+        its chunk's locals start at 0 (fresh_locals). regs: object registers the starting script knew."""
         env, resets = self.fresh_locals(chunk) if fresh and not stack else ({}, [])
+        env.update(regs or {})
         alts = self.run(chunk, addr, tuple(stack), env, list(resets))
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
