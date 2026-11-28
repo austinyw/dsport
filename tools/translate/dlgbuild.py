@@ -504,6 +504,9 @@ class DialogBuilder:
             m = C.rand_range(val)
             if name and m is not None:                # a RAND too wide to split on: a random value, unknown here
                 actions.append(f'SetGlobalRandom("{name}","GLOBAL",0,{m})'); env[key] = C.OPAQUE; return
+            acts = C.clock_set(tgt, val, env, chunk, self.ctx.clock)
+            if acts is not None:                      # v = the time: its timers (core.CLOCK)
+                actions.extend(acts); return
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[key] = v; return

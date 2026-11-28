@@ -23,6 +23,7 @@ class Ctx:
         C.ITEMS = items.converted_ids(gpldata, recs)
         C.ITEM_NAMES = {r['rdff']: r['name'] or r['base_name'] for r in recs}
         self.usewith = C.scan_usewith(gpldata, self.ft)       # object -> items it reacts to (USEWITH)
+        self.clock = C.scan_clock(gpldata, self.ft)           # variable -> offsets compared with the time
         self.templates = C.scan_templates(gpldata, self.ft)   # objects TRANSFORM/CLONE copy
         from translate import actions as A                     # and ARENA_BOUT's fighters
         self.templates |= {A.BOUT_CELGOR} | {oid for oid, _, _ in A.BOUT_FOES}
