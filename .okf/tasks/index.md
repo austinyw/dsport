@@ -28,7 +28,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Adjacency tests for clicks](nextto-adjacency.md) - DS handlers test NEXTTO(gname[5], obj); today a click works from any distance. (P3, M)
 * [Portrait gender tags](portrait-gender-tags.md) - Fill the GENDER column of pictures.2da for the 290 DS1/DS2 portraits so chargen can offer male and female sets. (P3, S)
 * [Arithmetic assignments with RAND](rand-arithmetic.md) - WORD+=/LONG+= with a RAND amount (arena announcer GPL 2, 39 TODOs): split like SET v = RAND. (P3, S)
-* [Review conditions assumed true](review-assumed-true-paths.md) - Over 32 paths, area-script conditions are assumed true (43 cases); check each. (P3, S)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Area init after loading a save](save-load-area-init.md) - Loading a save inside an area does not re-run the init (DS_AREA is saved); check what DS did. (P3, S)
 * [Scenario-requested DebugMode](scenario-debugmode.md) - A scenario can name the GemRB DebugMode bits it needs ("debugmode": n); the harness sets them for that run only. (P3, S)
@@ -157,3 +156,4 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Stale reads in the fortune teller](fortune-teller-stale-reads.md) - G0260001 has 18 stale reads: a self-looping state over a computed value. (P3, S)
 * [Malformed BashDoor line in action.ids](gen-ids-bashdoor-fix.md) - gen_ids.py writes a malformed BashDoor('0':Object*) line (baf.py skips it). (P3, S)
 * [Gladiator weapon mastery](gladiator-weapon-mastery.md) - Model the Dark Sun gladiator benefits the port lacks: no non-proficiency penalty with any weapon, and check DS1 for the armor-optimization AC bonus and unarmed bonus. (P3, S)
+* [Review conditions assumed true](review-assumed-true-paths.md) - Over 32 paths, area-script conditions are assumed true (43 cases); check each. (P3, S)
