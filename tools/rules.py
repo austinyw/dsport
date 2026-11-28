@@ -125,7 +125,9 @@ GLAD_ABILITIES = [('DSGLADPF', 1, [(233, 1, stat) for _r, stat, *_x in WEAPON_PR
 
 # ARENA_BOUT (REQUEST 14, DSUN.EXE) sets Celgor's Dexterity to 25 and his AC to -9 for the bout: opcode 15 type 1
 # (set DEX), opcode 0 type 16 (natural AC, lowered to -9). translate.actions.arena_bout applies it (ApplySpellRES).
-BOUT_CELGOR_SPL, BOUT_CELGOR_FX = 'DSCELGOR', [(15, 25, 1), (0, -9, 16)]
+# DS shows the arena from the pen (the view centres on Celgor); in GemRB only explorers lift the fog
+# (Map::UpdateFog), so opcode 268 (ExploreModifier) makes Celgor one: the party can watch the bout.
+BOUT_CELGOR_SPL, BOUT_CELGOR_FX = 'DSCELGOR', [(15, 25, 1), (0, -9, 16), (268, 1, 1)]
 
 
 def spl(effects, target=1):
