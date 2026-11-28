@@ -42,6 +42,7 @@ MAX_SWITCH_PATHS = 160  # ... of a unit that starts with a wide random switch (o
 MAX_DEPTH = 5           # nested splits in one block (more: cut, continue next tick)
 MAX_UNITS = 400         # resume points per script
 MAX_CALLS = 12          # GPL call depth (recursive GPL functions)
+MAX_LOCAL_VARIANTS = 4  # resume points per address that differ only in carried lflag values (cut)
 INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
           'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
 AREA_VAR = 'DS_AREA'
@@ -79,6 +80,7 @@ class InitBuilder:
         self.scope = scope       # its scope: GLOBAL, or LOCALS for a call that a talk dialog makes (per speaker)
         self.stop = None         # build_call: (key, addr) where the called code ends (at the caller's stack)
         self.seed = {}           # build_call: static values every unit starts from
+        self.resets = set()      # handler entry: SetGlobal(local, 0) actions (fresh_locals)
         self.gname, self.dlg_gname = gname_maps(host, owner)
         if gname is not None:
             self.gname = dict(gname)
@@ -207,31 +209,76 @@ class InitBuilder:
     # cut: it sets the PC variable to a resume point, and the next tick continues there from the real
     # (now written) globals. Unit 0 starts from the trigger (PC = 0); unit n runs while PC = n.
     def build_units(self, key, addr, first=0):
-        self.units, self.resume_ids, self.pending = [], {}, [(first, key, addr, ())]
+        self.units, self.resume_ids, self.pending = [], {}, [(first, key, addr, (), ())]
         if first:
-            self.resume_ids[(key, addr, ())] = first
+            self.resume_ids[(key, addr, (), ())] = first
         ar = self.ctx.areas.get(self.rid)
         env0 = {'_geom': (ar.crop, self.ctx.scale)} if ar is not None and hasattr(ar, 'crop') else {}
         if self.handler and self.owner is not None and self.host != 'region':
             env0['_owner'] = (self.owner, self.host == 'actor')     # gname[6]/[7]: object fields fold (core)
         env0.update(self.seed)
+        fresh, resets = {}, []
+        if self.handler and not first and key[0] == 'GPL ':
+            fresh, resets = self.fresh_locals(key[1])
+        self.resets = set(resets)
         while self.pending:
-            uid, k, a, st = self.pending.pop(0)
+            uid, k, a, st, locs = self.pending.pop(0)
             self.unit, self.paths, self.max_paths, self.max_depth = uid, [], MAX_PATHS, MAX_DEPTH
-            self.run(k, a, st, dict(env0), ('const', True), [])
+            env = dict(env0); env.update(fresh if uid == 0 else locs)
+            self.run(k, a, st, env, ('const', True), list(resets) if uid == 0 else [])
             self.units.append((uid, self.paths))
             if len(self.units) > MAX_UNITS:
                 self.note(k, None, f'more than {MAX_UNITS} resume points; rest not translated')
                 break
+        if resets:
+            self.keep_read_resets(resets)
         return self.units
 
+    @staticmethod
+    def is_local(k):
+        return isinstance(k, tuple) and len(k) == 3 and k[0] in ('lflag', 'lnum', 'lbignum')
+
+    def fresh_locals(self, chunk):
+        """GPL locals (lflag/lnum/lbignum) are per-call stack state that start at 0 (GPL semantics), but they
+        are GLOBALs here (core.var_name): an earlier run of the handler leaves its values. A handler's entry
+        (unit 0, never a resume) starts with its chunk's locals at 0, statically and at runtime (resets).
+        GPL 47@0x02fb: the random switch sets lflag[1] or [2]; the stale other flag made impossible paths."""
+        from translate.dlgbuild import DialogBuilder
+        keys = set()
+        for ins in self.chunk(('GPL ', chunk)).ins:
+            DialogBuilder._reads(ins.args, chunk, keys)
+        keys = sorted(k for k in keys if self.is_local(k) and k[2] == chunk)
+        return {k: 0 for k in keys}, [f'SetGlobal("{C.var_name(*k)}","GLOBAL",0)' for k in keys]
+
+    def keep_read_resets(self, resets):
+        """Drop the entry resets of locals that nothing reads at runtime (every read folded statically). A
+        dialog the handler starts reads its chunk's locals at runtime: then all resets stay."""
+        paths = [p for _, ps in self.units for p in ps]
+        if any(a.startswith(DIALOG_START[:40]) for _, acts in paths for a in acts):
+            return
+        text = repr([f for f, _ in paths]) + repr([[a for a in acts if a not in resets] for _, acts in paths])
+        keep = [r for r in resets if f'"{r.split(chr(34))[1]}"' in text]
+        drop = set(resets) - set(keep)
+        if drop:
+            self.units = [(uid, [(f, [a for a in acts if a not in drop]) for f, acts in ps])
+                          for uid, ps in self.units]
+
     def cut(self, key, addr, stack, env, path, actions, why):
-        """End this path here; the next tick resumes at (key, addr, stack)."""
+        """End this path here; the next tick resumes at (key, addr, stack). The static values of GPL locals
+        go with it (part of the resume point): they are per-call state, and the runtime GLOBALs may have
+        been changed by another run of the same chunk meanwhile."""
         self.flush(env, actions)
-        rk = (key, addr, stack)
+        # not across a loop's back edge: a counter would unroll the loop (BAF 6 -> 241 MB), and only flags:
+        # carried lnum counters split one handler's resume points 28 -> 165
+        locs = () if why == 'loop' else tuple(sorted(
+            (k, v) for k, v in env.items() if self.is_local(k) and k[0] == 'lflag' and type(v) is int))
+        if locs and (key, addr, stack, locs) not in self.resume_ids and \
+                sum(r[:3] == (key, addr, stack) for r in self.resume_ids) >= MAX_LOCAL_VARIANTS:
+            locs = ()
+        rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
-            self.pending.append((self.resume_ids[rk], key, addr, stack))
+            self.pending.append((self.resume_ids[rk], key, addr, stack, locs))
         actions.append(f'SetGlobal("{self.pc}","{self.scope}",{self.resume_ids[rk]})  // resume: {why}')
         self.finish(path, actions, reset=False)
 
@@ -272,7 +319,7 @@ class InitBuilder:
                     # rather than act at once (GPL 96@0x00ce: 248 attacks only after 30 minutes)
                     self.note(key, ins, 'condition on the time (gname[9]) before EXIT_GPL; assumed true '
                               '(waits forever)', actions)
-                    if any(not a.startswith('//') for a in actions):
+                    if any(not a.startswith('//') and a not in self.resets for a in actions):
                         break
                     return                                # nothing done yet: no block (an empty true block
                                                           # would fire every pass and starve the later ones)
