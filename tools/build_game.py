@@ -384,7 +384,7 @@ def write_cfgs():
             f'PluginsPath={os.path.join(GEMRB, "plugins")}\n'
             f'CachePath={paths.CACHE}\n'
             f'SavePath={paths.SAVES}\n'
-            'Width=1024\nHeight=768\nBpp=32\nFullscreen=0\nSkipIntroVideos=1\n'
+            'Width=1280\nHeight=720\nBpp=32\nFullscreen=0\nSkipIntroVideos=1\n'
             'MaxPartySize=4\n')   # Dark Sun's four party slots; darksun Game.py passes it to GameSetPartySize
     open(paths.CFG, 'w').write(text + ('DebugMode=4\n' if TRACE else ''))   # 4: variable writes, for dlgtrace.py
     open(paths.TEST_CFG, 'w').write(text + 'DSAutoTest=1\n')
