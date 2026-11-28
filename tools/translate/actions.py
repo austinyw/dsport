@@ -6,6 +6,7 @@ import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
 import paths
+import rules
 
 _REQ = {}
 _reqf = os.path.join(paths.REF, 'opends', 'tools', 'gpl-disasm', 'syms', 'requests.toml')
@@ -503,6 +504,7 @@ def arena_bout(ctx):
     acts = [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Player1,[{dx * cell}.{dy * cell}])'
             for oid, dx, dy in ((BOUT_CELGOR, -3, 18),) + BOUT_FOES]
     celgor = f'"{C.obj_script_name(BOUT_CELGOR)}"'
+    acts.append(f'ApplySpellRES("{rules.BOUT_CELGOR_SPL}",{celgor})')      # DEX 25, AC -9 (rules.py)
     acts += set_allegiance(celgor, BOUT_CELGOR, allegiance_ea(1), ctx)
     for oid in dict.fromkeys(oid for oid, _, _ in BOUT_FOES):     # FIGHT: Celgor's foes turn hostile
         acts += set_allegiance(f'"{C.obj_script_name(oid)}"', oid, allegiance_ea(2), ctx)

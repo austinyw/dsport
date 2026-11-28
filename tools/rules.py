@@ -123,10 +123,16 @@ WSPATCK = lambda stars, lv: 0 if stars == 0 else (-1 if lv >= 7 else 0) if stars
 GLAD_ABILITIES = [('DSGLADPF', 1, [(233, 1, stat) for _r, stat, *_x in WEAPON_PROFS]),
                   ('DSGLADAC', 5, [(0, 1, 0)])]
 
+# ARENA_BOUT (REQUEST 14, DSUN.EXE) sets Celgor's Dexterity to 25 and his AC to -9 for the bout: opcode 15 type 1
+# (set DEX), opcode 0 type 16 (natural AC, lowered to -9). translate.actions.arena_bout applies it (ApplySpellRES).
+BOUT_CELGOR_SPL, BOUT_CELGOR_FX = 'DSCELGOR', [(15, 25, 1), (0, -9, 16)]
 
-def spl(effects):
+
+def spl(effects, target=1):
     """A minimal SPL V1: one extended header (innate, self) whose feature blocks are `effects` [(opcode, param1,
-    param2)], each permanent (timing 1) on the caster. GemRB.ApplySpell applies them (Interface::ApplySpell)."""
+    param2)], each permanent (timing 1) on the caster (feature target 1), or with `target` 2 on the preset target:
+    a script's ApplySpellRES casts as its Sender, so target 1 would hit the speaker, not the creature named.
+    GemRB.ApplySpell applies them (Interface::ApplySpell)."""
     import struct
     hdr = bytearray(0x72)
     hdr[0:8] = b'SPL V1  '
@@ -139,7 +145,7 @@ def spl(effects):
     struct.pack_into('<HH', ext, 0x02, 4, 0)                  # location innate, range 0
     struct.pack_into('<H', ext, 0x10, 1)                      # level required
     struct.pack_into('<HH', ext, 0x1e, len(effects), 0)
-    feats = b''.join(struct.pack('<HBBiiBBIBB8siiii4x', op, 1, 0, p1, p2, 1, 2, 0, 100, 0, b'', 0, 0, 0, 0)
+    feats = b''.join(struct.pack('<HBBiiBBIBB8siiii4x', op, target, 0, p1, p2, 1, 2, 0, 100, 0, b'', 0, 0, 0, 0)
                      for op, p1, p2 in effects)
     return bytes(hdr + ext) + feats
 
@@ -475,6 +481,7 @@ def tables(grid, strref):
         for i, (ref, lv, _fx) in enumerate(GLAD_ABILITIES)], '****')
     for ref, _lv, fx in GLAD_ABILITIES:
         out[ref + '.SPL'] = spl(fx)
+    out[BOUT_CELGOR_SPL + '.SPL'] = spl(BOUT_CELGOR_FX, target=2)
 
     # races.2da: column 3 is ID (engine), 4 USABILITY (itemuse.2da), 8 the favoured class (iwd2 only: 0)
     rrows = []
