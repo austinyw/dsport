@@ -59,6 +59,7 @@ def Start():
 	# TN2059=0 keeps the arena stage machine and its opening dialog quiet)
 	for name, val in S["sc"].get("start", {}).get("pre_globals", {}).items():
 		GemRB.SetGlobal(name, "GLOBAL", int(val))
+	PinRandom()
 	open(os.path.join(DIR, "events.jsonl"), "w").close()
 	Emit("start", name=S["sc"].get("name"))
 	GemRB.SetTimer(Tick, TICK, -1)
@@ -66,11 +67,25 @@ def Start():
 
 # ---------------------------------------------------------------- triggers
 
+RAND_PIN = "DSRAND"  # tools/plain/dsrc.py pin_random
+_RANDOMNUM = re.compile(r"^\s*RandomNum\(\s*\d+\s*,\s*(\d+)\s*\)\s*$", re.I)
+
+
+def PinRandom():
+	"""Traced builds compile a dialog RandomNum(n,k) as (DSRAND = k) or (DSRAND = 0 and RandomNum(n,k)).
+	The scenario's "random" (default 1; 0 = really random) sets DSRAND, so the engine takes the same
+	random root and reply branch that Eval predicts instead of rolling separately."""
+	S["pin"] = int(S["sc"].get("random", 1))
+	GemRB.SetGlobal(RAND_PIN, "GLOBAL", S["pin"])
+
+
 def Eval(lines):
 	"""AND of IE trigger lines, with OR(n) groups; evaluated in the area script context. GemRB runs dialog
 	triggers on the speaker, so Myself becomes the speaker's script name (last talk/click target)."""
 	if S.get("speaker"):
 		lines = [re.sub(r"\bMyself\b", '"%s"' % S["speaker"], ln, flags=re.I) for ln in lines]
+	if S.get("pin"):  # the engine sees the pinned outcome (PinRandom)
+		lines = [_RANDOMNUM.sub(r'Global("%s","GLOBAL",\1)' % RAND_PIN, ln) for ln in lines]
 	i = 0
 	while i < len(lines):
 		ln = lines[i].strip()
@@ -225,6 +240,7 @@ def Setup():
 		return False
 	for name, val in st.get("globals", {}).items():
 		GemRB.SetGlobal(name, "GLOBAL", int(val))
+	PinRandom()  # again: starting the game may have reset the globals
 	for item in st.get("items", []):
 		GemRB.ExecuteString('CreateItem("%s",1,0,0)' % item, 1)
 	for a in st.get("actions", []):
