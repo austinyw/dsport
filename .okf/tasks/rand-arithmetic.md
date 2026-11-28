@@ -4,7 +4,7 @@ title: 'Arithmetic assignments with RAND'
 description: 'WORD+=/LONG+= with a RAND amount (arena announcer GPL 2, 39 TODOs): split like SET v = RAND.'
 status: draft
 task_state: open
-priority: 3
+priority: 2
 size: S
 depends_on: [/tasks/rand-assignments.md]
 touches: [tools/translate/actions.py]

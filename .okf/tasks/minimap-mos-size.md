@@ -4,7 +4,7 @@ title: 'Minimap MOS size'
 description: 'The minimap MOS files take 123 MB (about 2000x1500 px each, 1x DS scale).'
 status: draft
 task_state: open
-priority: 3
+priority: 4
 size: S
 depends_on: [/tasks/build-size.md]
 touches: [tools/rgn2area.py, tools/plain/areasrc.py]

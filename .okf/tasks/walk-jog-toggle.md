@@ -4,7 +4,7 @@ title: 'Walk/jog toggle'
 description: 'Jog is the default; add a UI toggle (GemRB.GameControlToggleAlwaysRun).'
 status: draft
 task_state: open
-priority: 3
+priority: 4
 size: S
 depends_on: []
 touches: [gemrb/GUIScripts/darksun/]

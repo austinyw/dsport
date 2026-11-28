@@ -4,7 +4,7 @@ title: 'Harness: manual mode'
 description: 'harness.py <scenario> --manual starts the scenario, then leaves the game to the user: no steps, no quit, no timeout kill; the report is written when the window closes (Alt+F4 too).'
 status: draft
 task_state: open
-priority: 3
+priority: 4
 size: S
 depends_on: []
 touches: [tools/harness.py, gemrb/GUIScripts/darksun/DSHarness.py]

@@ -4,7 +4,7 @@ title: 'TRANSFORM reaches every placed instance'
 description: 'REQUEST 9 on a multiply placed object (drummers DS322, DS322_2, DS322_3 in D1RG02) transforms only the instance named DS322.'
 status: draft
 task_state: open
-priority: 3
+priority: 2
 size: M
 depends_on: []
 touches: [tools/translate/actions.py, tests/scenarios/hostile_turn.json]

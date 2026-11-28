@@ -4,7 +4,7 @@ title: 'Giant area scripts'
 description: 'D1RG2A.BCS is 2.77 MB (D1RG0B 1.8, D1RG1D 1.4, D1RG0A 1.2 MB); find what bafbuild.py emits that makes them so big and shrink them.'
 status: draft
 task_state: open
-priority: 3
+priority: 4
 size: M
 depends_on: []
 touches: [tools/translate/bafbuild.py]

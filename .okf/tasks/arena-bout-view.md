@@ -4,7 +4,7 @@ title: 'Arena bout: the view on Celgor shows only fog'
 description: 'REQUEST 14 centres the view on Celgor, but the arena is unexplored from the pen: the screen is black during the bout.'
 status: draft
 task_state: open
-priority: 3
+priority: 1
 size: S
 depends_on: [/tasks/arena-bout-request.md]
 touches: [tools/translate/actions.py, tests/scenarios/arena_opening.json]

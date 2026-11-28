@@ -4,7 +4,7 @@ title: 'Store window: Dark Sun look'
 description: 'Replace the store window placeholder panel with Dark Sun-style art, the way the dialog window is being matched to the original.'
 status: draft
 task_state: open
-priority: 3
+priority: 5
 size: M
 depends_on: [/tasks/store-window.md]
 touches: [tools/storeui.py, gemrb/override/guistore.chu, gemrb/override/storewin.png]

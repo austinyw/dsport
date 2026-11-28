@@ -4,7 +4,7 @@ title: 'DS time guards as GemRB timers'
 description: 'Handlers that wait on the DS clock (gname[9], e.g. 248 attacks 30 minutes after its warning) now wait forever (bafbuild.clock_wait): translate them to GemRB global timers.'
 status: draft
 task_state: open
-priority: 3
+priority: 2
 size: M
 depends_on: [/tasks/runtime-other-register.md]
 touches: [tools/translate/bafbuild.py, tools/translate/core.py]

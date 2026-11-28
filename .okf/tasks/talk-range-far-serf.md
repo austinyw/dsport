@@ -4,7 +4,7 @@ title: 'Talk range for far field NPCs'
 description: 'Serf DS66_10 in D1RG26 stands 312 px from walkable ground: the party talk range (200) cannot reach it, and a larger one would trip the 7-cell guard on vertical approaches.'
 status: draft
 task_state: open
-priority: 3
+priority: 2
 size: M
 depends_on: [/tasks/talk-unreachable-npc.md]
 touches: [tools/translate/core.py, gemrb/GUIScripts/darksun/Game.py]
