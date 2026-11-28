@@ -158,11 +158,27 @@ class InitBuilder:
         if not self.handler or key[0] != 'GPL ' or any(k[0] != 'GPL ' for k, _ in stack):
             return False
         self.flush(env, actions)
+        # the known object registers too (GPL 47: the zombie a CLONE made is OTHER when the text returns)
         regs = {k: v for k, v in env.items() if isinstance(k, str) and k.startswith('_reg')}
         name = self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
-                                      host=(self.host, self.owner, self.rid), regs=regs)
+                                      host=(self.host, self.owner, self.rid),
+                                      seed={**self.dialog_seed(key[1], stack, env), **regs})
         actions.append(DIALOG_START.format(name))
         return True
+
+    def dialog_seed(self, chunk, stack, env):
+        """The static values on this path that a TELEPORT of the dialog's code may read (in its chunk and the
+        chunks it returns into): e.g. GPL 195@0x03d8 sets gnum[120..122] to a destination, then opens a
+        dialog that ends in TELEPORT(32766, gnum[120], gnum[121], gnum[122]). The script set them before
+        the dialog opens, so they hold at its start. Only TELEPORT arguments: seeding every variable the
+        code reads made a copy per path (script dialogs 960 -> 1528, states 38k -> 98k)."""
+        from translate.dlgbuild import DialogBuilder
+        reads = set()
+        for c in {chunk} | {k[1] for k, _ in stack}:
+            for ins in self.ctx.chunk(c).ins:
+                if ins.name == 'TELEPORT':
+                    DialogBuilder._reads(ins.args, c, reads)
+        return {k: v for k, v in env.items() if k in reads and type(v) in (int, str)}
 
     def text_of(self, e, env, cid):
         return C.print_text(e, env, cid)
@@ -1120,11 +1136,15 @@ def translate_inits(ctx, regions, src_dir):
                 order = -2 if letter == 'W' else DISPATCH_ORDER.index(letter)
             blocks.setdefault(hkey, []).append((order, text))
             todo.setdefault(rid, []).extend((where, t) for t in h.todo)
+    # `actors` was taken before the handlers ran: creatures their CLONE/TRANSFORM made (e.g. 209, 232, kept
+    # in region 255 and cloned in by story scripts) are actors too, and their CRE runs DS<oid>
     for oid in getattr(ctx, 'followers', {}):
-        if oid in actors:
+        if oid in actors or oid in ctx.creatures:
             blocks.setdefault(('actor', oid), []).append((len(DISPATCH_ORDER), follow_blocks(ctx, oid)))
         else:
-            todo.setdefault(255, []).append(('follow', ('FOLLOW', f'object {oid}', 'the follower is no actor')))
+            todo.setdefault(255, []).append(('follow', ('FOLLOW', f'object {oid}', 'the follower is no actor: '
+                                                        'placed in no built area, and no translated CLONE/TRANSFORM '
+                                                        'creates it')))
     out = {}
     written = set(ctx.dialogs)
     for (host, k), bl in blocks.items():

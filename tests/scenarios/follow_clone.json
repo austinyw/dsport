@@ -1,0 +1,31 @@
+{
+  "name": "follow_clone",
+  "about": "A FOLLOW whose follower only exists as a CLONE/TRANSFORM creature (non-actor-followers): object 232 is kept in region 255 and cloned into D1RG27 by GPL 48/54 (D1C00232); GPL 51 orders it to FOLLOW. Its CRE runs DS232, which must hold the follow loop (bafbuild.follow_blocks). The creature is made directly on the party's strip of the map (its story spot, cell 63,77, cannot be reached from there), its order set (OR232 = 11, OF232 = 0 = Player1), and the party jumps twice: each time 232 must walk up again, so the follow lasts. Range via tests/baf/followclone.baf on Player1.",
+  "baf": {"FCLN": "tests/baf/followclone.baf"},
+  "start": {
+    "area": "D1RG27",
+    "pos": [2200, 4400],
+    "globals": {"TL25": 0, "OR232": 11, "OF232": 0, "FTNEAR": 0, "FTFAR": 0}
+  },
+  "watch": ["OR232", "OF232", "FTNEAR", "FTFAR"],
+  "timeout": 150,
+  "steps": [
+    {"do": "CreateCreature(\"D1C00232\",[2650.4450],0)", "who": 0, "time": 500},
+    {"do": "ChangeAIScript(\"FCLN\",0)", "who": 1, "time": 500},
+    {"expect": "!Global(\"FTNEAR\",\"GLOBAL\",1)", "label": "232 starts away from the party (out of range 8)"},
+    {"until": "Global(\"FTNEAR\",\"GLOBAL\",1)", "timeout": 30000},
+    {"expect": "Global(\"FTNEAR\",\"GLOBAL\",1)", "label": "232 walked up to the party (follow 1)"},
+    {"jump": [1850, 4420]},
+    {"until": "Global(\"FTNEAR\",\"GLOBAL\",0)", "timeout": 3000},
+    {"expect": "Global(\"FTNEAR\",\"GLOBAL\",0)", "label": "the party jumped away from 232"},
+    {"until": "Global(\"FTNEAR\",\"GLOBAL\",1)", "timeout": 30000},
+    {"expect": "Global(\"FTNEAR\",\"GLOBAL\",1)", "label": "232 followed again (follow 2)"},
+    {"jump": [2550, 4420]},
+    {"until": "Global(\"FTNEAR\",\"GLOBAL\",0)", "timeout": 3000},
+    {"expect": "Global(\"FTNEAR\",\"GLOBAL\",0)", "label": "the party jumped away again"},
+    {"until": "Global(\"FTNEAR\",\"GLOBAL\",1)", "timeout": 30000},
+    {"shot": "after_follow"},
+    {"expect": "Global(\"FTNEAR\",\"GLOBAL\",1)", "label": "232 followed a third time (follow 3)"},
+    {"expect": "Global(\"OR232\",\"GLOBAL\",11)", "label": "its order is still FOLLOW"}
+  ]
+}

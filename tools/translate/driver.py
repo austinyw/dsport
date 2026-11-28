@@ -72,24 +72,24 @@ class Ctx:
         c['dialogs'].add(dlg)
         return c['var'], scope
 
-    def script_dialog(self, chunk, off, stack, gname, host=None, regs=None):
+    def script_dialog(self, chunk, off, stack, gname, host=None, seed=None):
         """A dialog that a script starts at GPL (chunk, off) inside the calls `stack` [(chunk, return addr)],
         with gname objects `gname` ({n: object text}) -> dialog name. Plain talk-handler names when possible.
         `host` (kind, owner, region) of the script, recorded in dialog_hosts (it runs the dialog's calls).
-        `regs`: the script's known object registers (env '_reg<k>'/'_regid<k>', core.set_register); the
-        dialog starts from them (GPL 47: the zombie a CLONE made is OTHER when the text returns to FOLLOW)."""
-        regs = dict(regs or {})
-        base = (chunk, off, tuple(stack), tuple(sorted(gname.items())))
-        key = base + ((tuple(sorted(regs.items())),) if regs else ())
+        `seed`: static values {var key: value} the starting script set (e.g. a TELEPORT destination written
+        just before the dialog); the dialog starts from them, and a start with other values is another copy."""
+        site = (chunk, off, tuple(stack), tuple(sorted(gname.items())))
+        seed = tuple(sorted((seed or {}).items(), key=repr))
+        key = site + (seed,) if seed else site
         if key not in self.script_dialogs:
             # stable name (scenarios refer to it): S<chunk><16-bit hash of the entry point>, probing on a clash
-            h = zlib.crc32(repr(base).encode()) & 0xFFFF   # without regs: names stay as before
+            h = zlib.crc32(repr(site).encode()) & 0xFFFF
             name = f'S{chunk:03d}{h:04X}'
             while name in self.requested:
                 h = (h + 1) & 0xFFFF; name = f'S{chunk:03d}{h:04X}'
             self.script_dialogs[key] = name
             self.requested.add(name)
-            self.queue.append((chunk, off, tuple(stack), dict(gname), name, self.region, regs))
+            self.queue.append((chunk, off, tuple(stack), dict(gname), name, self.region, dict(seed)))
         hosts = self.dialog_hosts.setdefault(self.script_dialogs[key], set())
         if host is not None:
             hosts.add(host)
@@ -266,12 +266,11 @@ def drain(ctx, src_dir, stats, reasons):
     region = ctx.region
     while ctx.queue:
         item = ctx.queue.popleft()
-        regs = {}
         if len(item) == 2:
-            (ch, off), stack, gname, name = item, (), None, C.dlg_name(*item)
+            (ch, off), stack, gname, name, seed = item, (), None, C.dlg_name(*item), {}
             what = f'talk handler @{off:#06x} (region {ctx.region:02X})'
         else:
-            ch, off, stack, gname, name, ctx.region, regs = item
+            ch, off, stack, gname, name, ctx.region, seed = item
             what = (f'started by a script @{off:#06x} (region {ctx.region:02X})'
                     + (f', inside calls {[(c, hex(a)) for c, a in stack]}' if stack else ''))
         if ONLY and name not in ONLY:
@@ -290,7 +289,7 @@ def drain(ctx, src_dir, stats, reasons):
                 b = DialogBuilder(ctx, name, widen, collapse)
                 b.fork_sets = forks
                 try:
-                    ok = b.build(ch, off, stack, fresh=len(item) == 2, regs=regs); break
+                    ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
                 except TooBig:
                     if not forks:
                         raise
