@@ -1,7 +1,8 @@
 """DS1 character rules as GemRB's native BG2-style chargen tables.
 
 One data spec here -> classes.2da, clskills.2da, races.2da, kitlist.2da, xplevel.2da, xpcap.2da, the HP tables,
-ability.2da, abracead/abracerq/abclasrq, abdcscrq/abdcdsrq, dualclas.2da, itemuse.2da, class.ids, race.ids, kit.ids.
+ability.2da, abracead/abracerq/abclasrq, abdcscrq/abdcdsrq, dualclas.2da, itemuse.2da, class.ids, race.ids, kit.ids,
+and the gladiator kit's abilities (clabglad.2da, dsgladpf.spl, dsgladac.spl).
 Names and descriptions need strrefs, so build_game.py calls write(OVR, strref) before it writes dialog.tlk.
 
 Sources (see the OKF concept /rules/character-rules.md): DSUN.EXE (race/class masks, racial modifiers, XP rows and
@@ -114,6 +115,33 @@ PROF_SLOTS = {'fighter': (4, 3, 5), 'ranger': (4, 3, 2), 'cleric': (2, 4, 1), 'd
 # warrior level: 3/2 at 7 (2e PHB), a specialist one step ahead
 WSPECIAL = [(0, 0, 0), (0, 0, 0), (1, 2, 0), (2, 2, 0), (2, 3, 0), (3, 4, 0)]
 WSPATCK = lambda stars, lv: 0 if stars == 0 else (-1 if lv >= 7 else 0) if stars == 1 else (1 if lv >= 7 else -1)
+
+# gladiator kit abilities (kitlist ABILITIES -> CLABGLAD.2DA, applied by GUICommon.AddClassAbilities at chargen and
+# level-up): level 1 = 1 star in every weapon (2e: proficient with all weapons, so never the NO_PROF penalty;
+# opcode 233 only raises a stat), level 5 = AC -1 (DS1: the gladiator AC bonus, -1 at level 5, also without
+# armor; 2e gives 1 per 5 levels, so with the level-9 cap only level 5). DS1 has no unarmed bonus for gladiators.
+GLAD_ABILITIES = [('DSGLADPF', 1, [(233, 1, stat) for _r, stat, *_x in WEAPON_PROFS]),
+                  ('DSGLADAC', 5, [(0, 1, 0)])]
+
+
+def spl(effects):
+    """A minimal SPL V1: one extended header (innate, self) whose feature blocks are `effects` [(opcode, param1,
+    param2)], each permanent (timing 1) on the caster. GemRB.ApplySpell applies them (Interface::ApplySpell)."""
+    import struct
+    hdr = bytearray(0x72)
+    hdr[0:8] = b'SPL V1  '
+    struct.pack_into('<ii', hdr, 0x08, -1, -1)
+    struct.pack_into('<H', hdr, 0x1c, 4)                       # innate
+    struct.pack_into('<ii', hdr, 0x50, -1, -1)
+    struct.pack_into('<IHIHH', hdr, 0x64, 0x72, 1, 0x72 + 0x28, 0, 0)
+    ext = bytearray(0x28)
+    ext[0], ext[0x0c] = 1, 5                                  # standard form, target caster
+    struct.pack_into('<HH', ext, 0x02, 4, 0)                  # location innate, range 0
+    struct.pack_into('<H', ext, 0x10, 1)                      # level required
+    struct.pack_into('<HH', ext, 0x1e, len(effects), 0)
+    feats = b''.join(struct.pack('<HBBiiBBIBB8siiii4x', op, 1, 0, p1, p2, 1, 2, 0, 100, 0, b'', 0, 0, 0, 0)
+                     for op, p1, p2 in effects)
+    return bytes(hdr + ext) + feats
 
 # thief skills (BG2 skills.2da layout; BG2 points: 40 at level 1, 25 per level). DS1 has no detect illusion or
 # set traps. skilldex = DS Campaign Setting Table XXI (p35; 9..24, below 9 as 9, 25 as 24); skillrac = Table XX
@@ -439,9 +467,14 @@ def tables(grid, strref):
     # PROFICIENCY = its weapprof.2da column)
     out['KITLIST.2DA'] = _table(['ROWNAME', 'LOWER', 'MIXED', 'HELP', 'ABILITIES', 'PROFICIENCY', 'UNUSABLE', 'CLASS'], [
         ('0', ['RESERVE', 0, 0, 0, '*', 0, '0x00000000', 0]),
-        ('1', [g['row'], s(g['name']), s(g['name']), s(DESC['Gladiator']), '*', wcols.index(g['row']), f"0x{g['kit']:08X}",
-               BASE['fighter']['id']]),
+        ('1', [g['row'], s(g['name']), s(g['name']), s(DESC['Gladiator']), 'CLABGLAD', wcols.index(g['row']),
+               f"0x{g['kit']:08X}", BASE['fighter']['id']]),
     ], '*')
+    out['CLABGLAD.2DA'] = _table([str(i) for i in range(1, LEVEL_CAP + 1)], [
+        (f'ABILITY{i + 1}', ['AP_' + ref if lv == col else '****' for col in range(1, LEVEL_CAP + 1)])
+        for i, (ref, lv, _fx) in enumerate(GLAD_ABILITIES)], '****')
+    for ref, _lv, fx in GLAD_ABILITIES:
+        out[ref + '.SPL'] = spl(fx)
 
     # races.2da: column 3 is ID (engine), 4 USABILITY (itemuse.2da), 8 the favoured class (iwd2 only: 0)
     rrows = []
@@ -494,7 +527,10 @@ def tables(grid, strref):
 def write(ovr, strref, exe_path):
     out = tables(read_grid(exe_path), strref)
     for name, text in out.items():
-        open(os.path.join(ovr, name.lower()), 'w', newline='\r\n').write(text)
+        if isinstance(text, bytes):
+            open(os.path.join(ovr, name.lower()), 'wb').write(text)
+        else:
+            open(os.path.join(ovr, name.lower()), 'w', newline='\r\n').write(text)
     return sorted(out)
 
 
@@ -507,4 +543,4 @@ if __name__ == '__main__':
     for name, text in tables(read_grid(exe), fake).items():
         if len(sys.argv) > 2 and sys.argv[2].upper() not in name:
             continue
-        print('==', name); print(text)
+        print('==', name); print(text.hex(' ', 16) if isinstance(text, bytes) else text)
