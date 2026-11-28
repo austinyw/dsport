@@ -38,7 +38,7 @@ See also [Port decisions](/decisions/port-decisions.md), [Click interaction mode
 | Journal | No quest journal | BG2 journal entries | Deliberate addition ([journal-quest-tracking](/tasks/journal-quest-tracking.md)) |
 | Stores | DS SHOP screen | IE STO + BG2-layout store window | Deliberate; look to match DS ([store-window-look](/tasks/store-window-look.md)) |
 | Dialog window | DS look and fonts | GemRB/demo look | To fix ([dialog-window-look](/tasks/dialog-window-look.md), [darksun-fonts](/tasks/darksun-fonts.md)) |
-| Player name in replies | DS used the player name as a reply | `<CHARNAME>` shown literally | To fix ([charname-reply-token](/tasks/charname-reply-token.md)) |
+| Player name in replies | DS used the player name as a reply | Same: `<CHARNAME>` is the talking PC's name | Fixed ([charname-reply-token](/tasks/charname-reply-token.md)) |
 | Start menu | DS1 start screen | Demo menu | To fix ([startup-menu](/tasks/startup-menu.md)) |
 | Overall UI | DS panels | Demo placeholder UI | Deliberate goal: a DS/BG2 mix ([ui-mix](/ideas/ui-mix.md), Phase 4) |
 | Art | Original resolution | 3x upscaled placeholders | Deliberate (user, 2026-11-23); replaced in [Phase 6](/tasks/phase-6-art.md) |
