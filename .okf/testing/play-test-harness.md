@@ -95,6 +95,8 @@ sources:
 
 The user requires that runs never show a window or take focus. Today `harness.py` launches GemRB on a private Windows desktop that is never displayed; screenshots use PrintWindow (PIL is no longer needed). `--foreground` is the opt-out.
 
+Fullscreen (`GemRB.SetFullScreen(1)` in a `py` step, 2026-11-28, scenario `fullscreen_toggle`) works on the hidden desktop: screenshots come out at the monitor's size (5120x1440 here). Don't `click` while fullscreen: the driver moves the window so its client centre sits on the hidden desktop's cursor, a fullscreen window can't be moved there, the click misses, and later windowed clicks missed too in that run. Each fullscreen->windowed round trip shrinks the window by the frame size (16x14 px) and the picture scales down with it; clicks still hit. A `shot` as the last step can be lost (the run ends before the driver takes it): add a `wait` after it.
+
 ## History
 
 - 2026-11-24 (earlier): the game window was moved off-screen and focus returned to the previous window. Replaced the same day by the private desktop, because SDL shows a blank white window for about 200 ms at launch, before any poll or WinEvent hook can move it, so the off-screen approach still flashed (the user reported the white window appearing and vanishing).
