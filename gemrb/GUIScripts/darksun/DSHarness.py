@@ -69,6 +69,7 @@ def Start():
 
 RAND_PIN = "DSRAND"  # tools/plain/dsrc.py pin_random
 _RANDOMNUM = re.compile(r"^\s*RandomNum\(\s*\d+\s*,\s*(\d+)\s*\)\s*$", re.I)
+_RANGE = re.compile(r"\bRange\(\s*[^,()]+\s*,\s*\d+\s*\)", re.I)
 
 
 def PinRandom():
@@ -84,6 +85,11 @@ def Eval(lines):
 	triggers on the speaker, so Myself becomes the speaker's script name (last talk/click target)."""
 	if S.get("speaker"):
 		lines = [re.sub(r"\bMyself\b", '"%s"' % S["speaker"], ln, flags=re.I) for ln in lines]
+		# Range() measures from the trigger's owner (the speaker), which EvaluateString can't be (area
+		# context only; NextTriggerObject works in compiled scripts only). Assume every range holds: the
+		# talker is beside the speaker (core.range_formula assumes the same). The engine still decides
+		# which state really opens; a wrong guess shows as a trace var mismatch.
+		lines = [_RANGE.sub("True()", ln) for ln in lines]
 	if S.get("pin"):  # the engine sees the pinned outcome (PinRandom)
 		lines = [_RANDOMNUM.sub(r'Global("%s","GLOBAL",\1)' % RAND_PIN, ln) for ln in lines]
 	i = 0
