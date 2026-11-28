@@ -1,0 +1,60 @@
+---
+type: task
+title: 'Offer the buffered BCS read to GemRB upstream'
+description: 'Option (a) of bcs-buffered-read: rebase the 8-line CacheScript fix on GemRB master and submit it as a PR (outward-facing, under the user''s name).'
+status: draft
+task_state: open
+priority: 7
+size: S
+depends_on: []
+touches: [tools/tracy/buffered-bcs.patch]
+tags: [performance, gemrb, upstream]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-28T18:00:00Z
+---
+
+# Offer the buffered BCS read to GemRB upstream
+
+## Goal
+GemRB parses scripts from memory instead of byte-wise `FileStream` reads, in an upstream release, so the stock binary loads big areas fast.
+
+## Context
+- Measurements and cause: [Profiling with Tracy](/reference/tracy-profiling.md). D1RG2A load went from 2271 to 239 ms and D1RG27 from 669 to 251 ms, and the scenario still passed.
+- This is option (a) of [Buffered BCS loading](/tasks/bcs-buffered-read.md). Submitting is outward-facing and goes out under the user's name: confirm with the user before opening the PR.
+- The proposed change, against `ref/gemrb-src` (the shipped binary's version). Check it against GemRB master first, and apply their clang-format and commit style:
+
+```diff
+--- a/gemrb/core/GameScript/GameScript.cpp
++++ b/gemrb/core/GameScript/GameScript.cpp
+@@ -53,6 +53,7 @@
+ #include "GUI/GameControl.h"
+ #include "GameScript/GSUtils.h"
+ #include "GameScript/Matching.h"
++#include "Streams/MemoryStream.h"
+ 
+ namespace GemRB {
+ 
+@@ -1841,6 +1842,14 @@
+ 	if (!stream) {
+ 		return NULL;
+ 	}
++	// ReadLine reads one byte per Read() call, which is slow on a FileStream
++	// (an fread per byte): parse the script from memory instead
++	strpos_t len = stream->Remains();
++	void* buf = malloc(len);
++	stream->Read(buf, len);
++	delete stream;
++	stream = new MemoryStream(resRef.c_str(), buf, len);
+ 
+ 	std::string line;
+ 	stream->ReadLine(line, 10);
+```
+- Upstream may prefer a broader fix: a read buffer in `FileStream`, or a block-reading `DataStream::ReadLine`. That would also speed up 2DA and IDS loading. Mention it in the PR as an alternative.
+- Replace `tools/tracy/buffered-bcs.patch` (the experiment, with `DSPORT EXPERIMENT` markers) with the clean version.
+
+## Done when
+The PR is open on github.com/gemrb/gemrb (with the Tracy numbers), and its link is recorded in [GemRB reference](/reference/gemrb-reference.md).
+
+## Depends on
+- Nothing (the user's go-ahead before submitting).
