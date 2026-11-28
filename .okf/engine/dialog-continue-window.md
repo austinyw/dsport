@@ -33,5 +33,5 @@ What GemRB cannot do without engine changes (we ship a stock GemRB):
 - No "WHAT DO YOU SAY?" header: the replies follow the text directly.
 - The speaker's name is printed before the text (`DisplayFormatName` "Name - text", hardcoded), in the actor's major colour; DS shows no name. Reply numbers `1. - ` are hardcoded too.
 - The message window keeps its history (earlier lines scroll above); DS shows only the current page.
-- A speaker portrait shows only for actors that have one ([DS portraits](/tasks/ds-portraits.md)); Cragg and the statue show none.
+- The portrait is the speaker's own (its CRE SmallPortrait), read at every state; DS instead sets it per line with GPL `SHOW_PIC id` (PORT chunk id, dialog print command 1). The build gives each speaker the id its dialogs show most, as `D1PnnnL` (3x, matching the panel) ([Dialog speaker portraits](/tasks/dialog-speaker-portraits.md)); dialogs that show several ids get one ([Dialog portrait switching](/tasks/dialog-portrait-switch.md)).
 - The continue button is still the demo's art.

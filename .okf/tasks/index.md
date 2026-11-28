@@ -4,7 +4,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Dialog speaker portraits from DS](dialog-speaker-portraits.md) - Show the portrait DS dialogs set (GPL print command 1, PORTRAIT) on the speaking creature, so the dialog panel shows it the GemRB way. (P2, M)
+* [Dialog portrait gaps: user review](dialog-portrait-gaps.md) - List every dialog speaker that DS gives no portrait, with a screenshot each, so the user can pick a new portrait or reuse an existing one. (P2, M)
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [Faster builds](faster-builds.md) - Find where tools/build_game.py spends its time (a worktree build took 5 min 15 s on 2026-11-27; the docs say ~70 s) and speed it up. (P2, M)
 * [Fullscreen and switching fullscreen/windowed](fullscreen-toggle.md) - The game runs fullscreen, and switching between fullscreen and windowed keeps the display, GUI and mouse working. (P2, S)
@@ -16,6 +16,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [BLOCK/UNBLOCK_SIGHT on cells](block-sight-cells.md) - REQUEST 12/13 (19 UNBLOCK_SIGHT TODOs) change only line of sight; hidden cell doors cannot do that without blocking movement. (P3, M)
 * [Cinematics (REQUEST 6)](cinematic-requests.md) - Show DS cinematic pictures (CMAT/CPAL 200, 300) and the ending (100) from scripts. (P3, M)
 * [Talkers with USE/LOOK handlers](creature-talk-and-use.md) - Creatures that have a talk handler and USE/LOOK handlers (7 TODO) need both reachable from one click. (P3, M)
+* [Dialog portrait switching](dialog-portrait-switch.md) - Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker's dialog uses several, not only the speaker's main portrait. (P3, M)
 * [DS time guards as GemRB timers](ds-time-guards.md) - Handlers that wait on the DS clock (gname[9], e.g. 248 attacks 30 minutes after its warning) now wait forever (bafbuild.clock_wait): translate them to GemRB global timers. (P3, M)
 * [Engine-set OTHER (gname[8])](engine-set-other.md) - gname[8] written by the engine (GETPARTY loops, nearest-object searches, combat) is unknown at translation time: 358 TODO lines act on it (REQUEST 20, TAKE, GETXY, HUNT, SET_ALLEGIANCE). (P3, M)
 * [Stale reads in the fortune teller](fortune-teller-stale-reads.md) - G0260001 has 18 stale reads: a self-looping state over a computed value. (P3, S)
@@ -52,7 +53,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Blocked (waiting on another task)
 
-* [Dialog portrait gaps: user review](dialog-portrait-gaps.md) - List every dialog speaker that DS gives no portrait, with a screenshot each, so the user can pick a new portrait or reuse an existing one. (P2, M) - waits for [Dialog speaker portraits from DS](dialog-speaker-portraits.md)
 * [Ultrawide resolutions (21:9 and wider)](ultrawide.md) - The game works on an ultrawide monitor (e.g. 2560x1080, 3440x1440); the user plays on one. (P2, S) - waits for [Widescreen resolutions](widescreen.md)
 * [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
 * [Harness: custom parties](harness-custom-party.md) - Scenarios should create specific parties (classes, items) for tests. (P3, M) - waits for [DS1 party creation (pregens)](ds1-party-chargen.md)
@@ -97,6 +97,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Dark Sun fonts](darksun-fonts.md) - Use the Dark Sun fonts in GemRB: convert the original FONT resources to a format GemRB reads (BAM fonts or TTF), or find existing ones (https://gemrb.org/Fonts.html). (P2, M)
 * [DebugMode flags in tests](debugmode-flags.md) - Learn what each GemRB DebugMode bit does (https://gemrb.org/Manpage.html) and use the right ones for scenario runs and for normal builds. (P2, S)
 * [Text-free dialog code run by a script](dialog-code-to-bcs.md) - Loops and branches with no text that dialogs skip or collapse (94 loops in 76 dialogs, 3 last-resort collapses) run as BCS started by the dialog. (P2, L)
+* [Dialog speaker portraits from DS](dialog-speaker-portraits.md) - Show the portrait DS dialogs set (GPL print command 1, PORTRAIT) on the speaking creature, so the dialog panel shows it the GemRB way. (P2, M)
 * [Using doors](door-use-semantics.md) - DS door use (locked, stuck, secret messages) and doors that host USE/LOOK/USEWITH handlers move to IE doors. (P2, M)
 * [Class progression tables (saves, THAC0, spell slots)](ds-class-progression.md) - The per-level tables classes.2da and clskills.2da name but tools/rules.py does not write yet: SAVE*, THAC0, MXSPL*, racial save bonuses. (P2, M)
 * [DS1 hit points and Constitution](ds-hp-con-rule.md) - DS1 has no additive per-level CON hit-point bonus; CON only sets a minimum level-up roll (rules block +0x38). GemRB uses the generic 2e hpconbon.2da from its shared override. (P2, S)

@@ -261,6 +261,33 @@ class ActorBuilder:
             area.actors.append(act)
 
 
+def speaker_portraits(speakers, pics):
+    """{oid: PORT id} for speakers: the id their talk dialogs show most (SHOW_PIC), first reached on a tie.
+    speakers: {dialog: {oid}}; pics: {dialog: {PORT id: count}}. Returns (chosen, {oid: {id: count}})."""
+    seen = {}
+    for dlg, oids in sorted(speakers.items()):
+        for oid in oids:
+            for pid, n in pics.get(dlg, {}).items():
+                d = seen.setdefault(oid, {})
+                d[pid] = d.get(pid, 0) + n
+    chosen = {oid: max(d, key=lambda p, d=d, o=list(d): (d[p], -o.index(p))) for oid, d in seen.items()}
+    return chosen, seen
+
+
+def set_portraits(out_dir, chosen, prefix='D1P'):
+    """Small and large portrait (CRE 0x34, 0x3C) of each speaker's D1C CRE -> <prefix><id>L, the 3x image
+    (the dialog panel is 3x). GemRB's DialogHandler draws the speaker's small portrait. Returns the count."""
+    n = 0
+    for oid, pid in sorted(chosen.items()):
+        p, img = os.path.join(out_dir, f'D1C{oid:05d}.CRE'), f'{prefix}{pid:03d}L'
+        if not (os.path.exists(p) and os.path.exists(os.path.join(out_dir, img + '.bmp'))):
+            continue
+        b = bytearray(open(p, 'rb').read())
+        b[0x34:0x3C] = b[0x3C:0x44] = img.encode('ascii').ljust(8, bytes(1))
+        open(p, 'wb').write(b); n += 1
+    return n
+
+
 def set_names(path, out_dir, strref):
     """Stage B: names.yaml -> the name strrefs (0x08, 0x0C) of <out_dir>/<CRE>.CRE; strref: @id -> strref."""
     from plain import areasrc
