@@ -3,7 +3,7 @@ type: task
 title: 'Ultrawide resolutions (21:9 and wider)'
 description: 'The game works on an ultrawide monitor (e.g. 2560x1080, 3440x1440); the user plays on one.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 2
 size: S
 depends_on: [/tasks/widescreen.md]
@@ -32,3 +32,10 @@ Screenshots at 21:9 look right and the user has confirmed on their monitor (`nee
 
 ## Depends on
 - [widescreen](/tasks/widescreen.md)
+
+## Outcome (2026-11-28)
+- No code change needed: `widescreen` passes at 2560x1080, 3440x1440 and 5120x1440 (`harness.py widescreen --res WxH`; its aspect check is now "16:9 or wider"). The store, inventory and Esc menu are centred, and the area beyond the map or its explored part is black (no garbage).
+- The dialog panel stays capped at 2560 wide, centred (user's choice, 2026-11-28): a full-width 5120 panel was tried, and it made text lines about 5000 px long.
+- The user's desktop is 5120x1440 (32:9). In windowed mode at 5120x1440 the window is clamped to 5120x1416 (the desktop has no room for the title bar); fullscreen does not have this.
+- At 1:1 everything is small at 1440 px high; making the GUI bigger is [installer-resolution-default](/tasks/installer-resolution-default.md) (a lower logical resolution that SDL stretches).
+- Left for the user: check it on their monitor (`needs-user`).
