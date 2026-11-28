@@ -18,7 +18,7 @@ Usage: build_game.py [a|b]   (default: both). See .okf/pipeline/plaintext-source
 import json, os, shutil, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region
-import actors, dialogui, exits, fonts, items, portraits, rules, sprites
+import actors, dialogui, exits, fonts, items, portraits, rules, sprites, traps
 from translate import driver, bafbuild, instances, stores
 from translate.core import cre_name, effect_name
 from plain import dsrc, baf, areasrc, storesrc
@@ -150,6 +150,11 @@ def extract(regions=None):
     print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
     # creatures that scripts create (CLONE/TRANSFORM) but no region places
     missing = []
+    # trap helpers (REQUEST 7): invisible, with their trap script and damage SPL
+    trap_ids = getattr(ctx, 'traps', set())
+    ab.invisible.update(trap_ids)
+    obj_scripts.update(traps.write(trap_ids, recs, bino, os.path.join(src, 'baf')))
+    print(f'  {len(trap_ids)} trap objects: {sorted(trap_ids)}')
     for oid in sorted(ctx.creatures):
         try:
             ab.build(oid)
