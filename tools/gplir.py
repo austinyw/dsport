@@ -17,6 +17,7 @@ Instructions: Instr(addr, op, name, args, extra)
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from vendor import gpl_parser as V
+import gpl
 
 
 class Instr:
@@ -244,7 +245,7 @@ class Chunk:
 
     def __init__(self, gpldata, tag, num, field_types=b''):
         self.tag, self.num = tag, num
-        self.ins = decode(gpldata.get(tag, num), field_types)
+        self.ins = decode(gpl.chunk(gpldata, tag, num), field_types)
         self.at = {i.addr: k for k, i in enumerate(self.ins)}
 
     def index(self, addr):

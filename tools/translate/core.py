@@ -6,7 +6,7 @@ hand-ported; generated IE text stays readable and editable.
 import os, re, sys
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import gplir
+import gpl, gplir
 
 # An ARE door (rgn2area door group): script name DR<lowest oid>, region, GMAP cells of all leaves,
 # toggle (worked by REQUEST 5), stuck (DS won't move it when used: written locked, see rgn2area.are_door).
@@ -109,7 +109,7 @@ def scan_constants(gpldata, field_types):
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
-                ins_list = gplir.decode(gpldata.get(tag, num), field_types)
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
             except Exception:
                 continue
             for ins in ins_list:
@@ -129,7 +129,7 @@ def scan_talkers(gpldata, field_types):
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
-                ins_list = gplir.decode(gpldata.get(tag, num), field_types)
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
             except Exception:
                 continue
             for ins in ins_list:
@@ -151,7 +151,7 @@ def scan_usewith(gpldata, field_types):
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
-                ins_list = gplir.decode(gpldata.get(tag, num), field_types)
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
             except Exception:
                 continue
             for ins in ins_list:
@@ -169,7 +169,7 @@ def scan_returning(gpldata, field_types):
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
-                ins_list = gplir.decode(gpldata.get(tag, num), field_types)
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
             except Exception:
                 continue
             for ins in ins_list:
