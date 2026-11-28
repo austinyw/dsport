@@ -4,7 +4,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Arena bout: the view on Celgor shows only fog](arena-bout-view.md) - REQUEST 14 centres the view on Celgor, but the arena is unexplored from the pen: the screen is black during the bout. (P1, S)
 * [search_flag fails on main: wrong state after "Goodbye." in Cragg's body dialog](search-flag-regression.md) - Scenario search_flag fails every run since script-fresh-locals: trace var mismatch on S1686355 (s1 -> s421 on "Goodbye."). (P1, M)
 * [DS time guards as GemRB timers](ds-time-guards.md) - Handlers that wait on the DS clock (gname[9], e.g. 248 attacks 30 minutes after its warning) now wait forever (bafbuild.clock_wait): translate them to GemRB global timers. (P2, M)
 * [Engine-set OTHER (gname[8])](engine-set-other.md) - gname[8] written by the engine (GETPARTY loops, nearest-object searches, combat) is unknown at translation time: 358 TODO lines act on it (REQUEST 20, TAKE, GETXY, HUNT, SET_ALLEGIANCE). (P2, M)
@@ -78,6 +77,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Done
 
 * [ARE door entries](are-door-entries.md) - Write ARE door entries with DS state, impeded cells and script names, so closed doors block and open doors let the party through. (P1, M)
+* [Arena bout: the view on Celgor shows only fog](arena-bout-view.md) - REQUEST 14 centres the view on Celgor, but the arena is unexplored from the pen: the screen is black during the bout. (P1, S)
 * [Door records per region](door-records.md) - A tool that lists every DS1 door (leaves, state, size, cells, closed/open frames) for the area converter. (P1, S)
 * [Door toggles and door cells](door-toggle-and-cells.md) - TOGGLE_STATE on a door and the BLOCK/UNBLOCK_CELL calls on its cells become OpenDoor/CloseDoor; other cells become their own task. (P1, M)
 * [Doors as IE doors](doors-as-ie-doors.md) - Doors are baked into the background, so the arena gates block exits; make them IE doors and translate SET_DOOR/UNBLOCK_CELL. (P1, L)
