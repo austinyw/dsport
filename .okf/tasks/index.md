@@ -6,7 +6,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 * [Talk range guards](talk-range-guards.md) - Translate GPL RANGE conditions in dialogs instead of assuming them true, so "too far away" guards no longer cut whole talks to one line. (P1, M)
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
-* [Fullscreen and switching fullscreen/windowed](fullscreen-toggle.md) - The game runs fullscreen, and switching between fullscreen and windowed keeps the display, GUI and mouse working. (P2, S)
 * [Script dialog portraits](script-dialog-portraits.md) - Script-started dialogs run on Player1, so GemRB shows the PC's face; show the portrait DS gives them (SHOW_PIC), or none for narration. (P2, M)
 * [Fresh GPL locals in script handlers](script-fresh-locals.md) - Talk dialogs now start GPL locals at 0 (dlgbuild fresh_locals); check whether bafbuild handlers need the same. (P2, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P2, S)
@@ -59,6 +58,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Needs the user
 
+* [Fullscreen and switching fullscreen/windowed](fullscreen-toggle.md) - The game runs fullscreen, and switching between fullscreen and windowed keeps the display, GUI and mouse working. (P2, S)
 * [Dialog: speaker name prefix and reply numbers](dialog-name-prefix.md) - Decide about GemRB printing "Name - " before the speaker text and "1. - " before replies; DS shows neither. (P3, S)
 * [Dialog: two panels and WHAT DO YOU SAY? header](dialog-two-panels.md) - Decide whether to imitate the DS split dialog (speaker panel on top, WHAT DO YOU SAY? and the replies at the bottom), which stock GemRB cannot do. (P3, M)
 

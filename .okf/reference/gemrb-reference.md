@@ -71,3 +71,4 @@ The source is cloned to `ref/iesdp` (action yml in `_data/actions`, triggers in 
 - **IE `RandomNum()`** re-rolls on each evaluation.
 - **Python API:** `ExecuteString(action, slot)` runs an IE action. `GameControlSetScreenFlags(SF_CENTERONACTOR)` centres the camera. `GetAreaInfo()` PositionX/Y = **mouse**, not the view. `SetTimer(cb, ms, repeats)`, where repeats=0 fires once. `Window.CreateButton(id, x, y, w, h)` adds a control at runtime.
 - **No generic "call Python" action exists.** `FixEngineRoom()` → `Maze.CustomizeArea` is the only stock bridge.
+- **Fullscreen:** Ctrl+F (a WindowManager hotkey, also flips the `Full Screen` var) and `GemRB.SetFullScreen(0|1)` call `SetFullscreenMode`; `-1` does not toggle (it is cast to bool = on). SDL2 uses `SDL_WINDOW_FULLSCREEN_DESKTOP`: no mode change, the Width x Height logical screen is scaled to the desktop height and pillarboxed. `Fullscreen=1` in the cfg starts that way (scenario `fullscreen_toggle`, 2026-11-28).
