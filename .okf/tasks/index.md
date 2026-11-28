@@ -6,6 +6,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 * [Outcast dialog explosion (G2010001)](outcast-dialog-explosion.md) - Since talk-range-guards the Outcast's talk G2010001 exceeds the 1500-state budget and is not built: the NPC cannot be talked to. (P1, M)
 * [search_flag fails on main: wrong state after "Goodbye." in Cragg's body dialog](search-flag-regression.md) - Scenario search_flag fails every run since script-fresh-locals: trace var mismatch on S1686355 (s1 -> s421 on "Goodbye."). (P2, M)
+* [session.py finish/drop: survive a half-removed worktree](session-finish-half-removed.md) - When git unregisters a worktree but Windows cannot delete its folder (a shell still in it), finish exits after the merge and every retry fails, so the branch and claim stay behind. (P2, S)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P2, S)
 * [Giant area scripts](area-script-size.md) - D1RG2A.BCS is 2.77 MB (D1RG0B 1.8, D1RG1D 1.4, D1RG0A 1.2 MB); find what bafbuild.py emits that makes them so big and shrink them. (P3, M)
 * [Arena bout: the view on Celgor shows only fog](arena-bout-view.md) - REQUEST 14 centres the view on Celgor, but the arena is unexplored from the pen: the screen is black during the bout. (P3, S)
