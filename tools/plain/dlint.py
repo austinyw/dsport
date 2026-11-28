@@ -2,7 +2,8 @@
 
 stale-read: a transition's DO sets a variable that the target state's transition triggers read.
   GemRB evaluates the next state's triggers before the queued DO actions run, so the trigger sees
-  the old value.
+  the old value. Not for a transition of SetGlobals only: it is compiled IE_DLG_IMMEDIATE and they run
+  first (dsrc.immediate).
 dead-end:   a non-final state where no transition can be taken because every one has a trigger
   (reported only when no unconditional transition exists; exhaustiveness is not checked).
 
@@ -25,7 +26,7 @@ def lint(path):
             if t['next'] is None or (t['dlg'] and t['dlg'] != name):
                 continue
             written = {m for a in t['actions'] for m in SET.findall(a)}
-            if not written:
+            if not written or dsrc.immediate(t['actions']):     # IE_DLG_IMMEDIATE: SetGlobals run first
                 continue
             tgt = by_label[t['next']]
             read = {m for tt in tgt['trans'] for line in tt['trigger'] for m in READ.findall(line)}
