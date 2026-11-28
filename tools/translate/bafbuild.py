@@ -38,6 +38,7 @@ NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SU
         'WAIT', 'CONTINUE', 'STRING_END'}
 MAX_STEPS = 4000
 MAX_PATHS = 32
+MAX_SWITCH_PATHS = 160  # ... of a unit that starts with a wide random switch (one path per case and more)
 MAX_DEPTH = 5           # nested splits in one block (more: cut, continue next tick)
 MAX_UNITS = 400         # resume points per script
 MAX_CALLS = 12          # GPL call depth (recursive GPL functions)
@@ -83,6 +84,8 @@ class InitBuilder:
             self.gname = dict(gname)
         self.chunks = {}
         self.paths = []          # (formula, [action or '// TODO ...'])
+        self.max_paths = MAX_PATHS   # branch budget of the current unit (a random switch's is larger)
+        self.max_depth = MAX_DEPTH
         self.moves = []          # init only: (box (x,y,w,h), offset, chunk, gate, path formula)
         self.todo = []           # (where, instr text, reason)
 
@@ -155,8 +158,9 @@ class InitBuilder:
         if not self.handler or key[0] != 'GPL ' or any(k[0] != 'GPL ' for k, _ in stack):
             return False
         self.flush(env, actions)
+        regs = {k: v for k, v in env.items() if isinstance(k, str) and k.startswith('_reg')}
         name = self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
-                                      host=(self.host, self.owner, self.rid))
+                                      host=(self.host, self.owner, self.rid), regs=regs)
         actions.append(DIALOG_START.format(name))
         return True
 
@@ -197,7 +201,7 @@ class InitBuilder:
         env0.update(self.seed)
         while self.pending:
             uid, k, a, st = self.pending.pop(0)
-            self.unit, self.paths = uid, []
+            self.unit, self.paths, self.max_paths, self.max_depth = uid, [], MAX_PATHS, MAX_DEPTH
             self.run(k, a, st, dict(env0), ('const', True), [])
             self.units.append((uid, self.paths))
             if len(self.units) > MAX_UNITS:
@@ -247,6 +251,15 @@ class InitBuilder:
             if n in ('IF', 'WHILE'):
                 tgt = self.false_target(key, gplir.addr_of(ins.args[0]))
                 e = env.get('accum', ('num', 0))
+                if n == 'IF' and self.clock_wait(e, key, nxt):
+                    # `IF <time not up> EXIT_GPL`: DS time (gname[9]) isn't translated, so keep waiting
+                    # rather than act at once (GPL 96@0x00ce: 248 attacks only after 30 minutes)
+                    self.note(key, ins, 'condition on the time (gname[9]) before EXIT_GPL; assumed true '
+                              '(waits forever)', actions)
+                    if any(not a.startswith('//') for a in actions):
+                        break
+                    return                                # nothing done yet: no block (an empty true block
+                                                          # would fire every pass and starve the later ones)
                 f = self.cond(e, env, key, ins, actions)
                 if f is None:                             # reads a value written earlier in this block
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'fresh values')
@@ -264,7 +277,7 @@ class InitBuilder:
                         if g == ('const', True):
                             env[C.var_key(var, cid)] = val
                             actions.append(f'SetGlobal("{name}","GLOBAL",{val})'); addr = tgt; continue
-                        if len(self.paths) + 1 >= MAX_PATHS or depth >= MAX_DEPTH:
+                        if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                             return self.cut(key, env.get('accum_at', addr), stack, env, path, actions,
                                             'branch budget')
                         t_env = dict(env); t_env[C.var_key(var, cid)] = val
@@ -273,7 +286,7 @@ class InitBuilder:
                         path = C.simplify(('and', [path, C.negate(g)])); addr = tgt; continue
                 if f[0] == 'const':
                     addr = nxt if f[1] else tgt; continue
-                if len(self.paths) + 1 >= MAX_PATHS or depth >= MAX_DEPTH:
+                if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'branch budget')
                 t_env = dict(env); self.refine(e, t_env, cid, True)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
@@ -318,7 +331,7 @@ class InitBuilder:
                     else:
                         addr = nxt_case
                     continue
-                if len(self.paths) + 1 >= MAX_PATHS or depth >= MAX_DEPTH:
+                if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     # the cases tested so far had no effects, so the switch can be re-run from COMPARE
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'branch budget')
                 t_env = dict(env); t_env[ck] = (cexpr, True); self.refine(test, t_env, cid, True)
@@ -330,10 +343,16 @@ class InitBuilder:
             if n == 'CMPEND':
                 env.pop(('cmp', len(stack)), None); addr = nxt; continue
             if n == 'SET':
-                alts = self.set_forks(ins, env, cid)
+                alts = self.set_forks(ins, env, cid, key, nxt)
                 if alts:                                  # SEARCH / RAND: one path per value
-                    if len(self.paths) + len(alts) >= MAX_PATHS or depth >= MAX_DEPTH:
+                    if len(self.paths) + len(alts) >= self.max_paths or depth >= self.max_depth:
                         return self.cut(key, addr, stack, env, path, actions, 'branch budget')
+                    if len(alts) > C.RAND_FORK and (self.paths or depth):
+                        # a wide random switch gets a unit of its own: its cases branch further, and a
+                        # budget cut inside a case would lose what the case knows (the GETXY cell of a CLONE)
+                        return self.cut(key, addr, stack, env, path, actions, 'random switch')
+                    if len(alts) > C.RAND_FORK:
+                        self.max_paths, self.max_depth = MAX_SWITCH_PATHS, MAX_DEPTH + 3
                     C.clobber_registers(ins.args[1], env)
                     vk, name = C.var_key(ins.args[0], cid), C.var_name(ins.args[0][1], ins.args[0][2], cid)
                     for f, v in alts[:-1]:
@@ -490,20 +509,64 @@ class InitBuilder:
         except (Fail, AttributeError, IndexError, TypeError):
             return None
 
-    def set_forks(self, ins, env, cid):
-        """SET of a variable to SEARCH / a small RAND -> [(formula, value)] (core.set_alternatives), else None."""
+    def set_forks(self, ins, env, cid, key=None, nxt=None):
+        """SET of a variable to SEARCH / a small RAND -> [(formula, value)] (core.set_alternatives), else None.
+        A wider RAND splits too when a random switch on the variable follows (`switch_follows`)."""
         tgt, val = ins.args
         if tgt[0] != 'var' or tgt[1] == 'gname' or not C.var_name(tgt[1], tgt[2], cid):
             return None
+        fork = C.RAND_SWITCH_FORK if key is not None and self.switch_follows(key, nxt, tgt) else C.RAND_FORK
         try:
-            return C.set_alternatives(val, env, cid)
+            return C.set_alternatives(val, env, cid, fork=fork)
         except C.Untranslatable:
             return None
 
+    def clock_wait(self, e, key, then_addr):
+        """The condition reads the time (gname[9]) and its THEN body is just EXIT_GPL."""
+        def clock(x):
+            if isinstance(x, (list, tuple)):
+                return tuple(x[:3]) == ('var', 'gname', 9) or any(clock(y) for y in x)
+            return False
+        ch = self.chunk(key); k = ch.index(then_addr)
+        return clock(e) and k is not None and ch.ins[k].name == 'EXIT_GPL'
+
+    SWITCH_GAP = NOOP | {'GETXY', 'SOUND'}     # may sit between `v = RAND(m)` and `COMPARE(v)`
+
+    def switch_follows(self, key, addr, var):
+        """`COMPARE(var)` comes next (after at most 3 GETXY/SOUND/no-ops): the RAND picks one case of a switch
+        (GPL 47@0x02fb: RAND(20) picks what the zombie powder does). Each case then folds statically (its
+        CLONE, the copy in gname[8]), while SetGlobalRandom would leave the cases unreadable this pass."""
+        ch = self.chunk(key)
+        for _ in range(4):
+            k = ch.index(addr)
+            if k is None:
+                return False
+            ins = ch.ins[k]
+            if ins.name == 'COMPARE':
+                return C.unwrap(ins.args[0]) == var
+            if ins.name not in self.SWITCH_GAP:
+                return False
+            addr += ins.size
+        return False
+
     def do_set(self, ins, env, actions, key):
         tgt, val = ins.args
-        C.clobber_registers(val, env)
         cid = self.cid(key)
+        sc = A.set_call(val, env, cid, self.ctx)
+        if sc:                                        # v = CLONE(..): make the copy, v = "made"
+            v, acts, why = sc
+            if acts:
+                self.flush(env, actions)
+            actions.extend(acts)
+            if why:
+                self.note(key, ins, why, actions)
+            name = C.var_name(tgt[1], tgt[2], cid) if tgt[0] == 'var' else None
+            if name and v is not None:
+                actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[C.var_key(tgt, cid)] = v
+            elif tgt[0] == 'var':
+                env[C.var_key(tgt, cid)] = C.OPAQUE
+            return
+        C.clobber_registers(val, env)
         v = C.static(val, env, cid)
         if tgt[0] == 'var':
             name = C.var_name(tgt[1], tgt[2], cid)
