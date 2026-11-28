@@ -101,6 +101,7 @@ class DialogBuilder:
         self.copies = 0
         self.depth = 0              # >0 while building a state's transitions (0 = at the dialog root)
         self.script_reads = set()   # static keys read by text-free code run as scripts (call_script)
+        self.pics = {}              # SHOW_PIC PORT id -> times reached, in first-reached order (speaker portrait)
 
     # ---------------------------------------------------------------- helpers
     def chunk(self, num):
@@ -198,7 +199,7 @@ class DialogBuilder:
                 return [Alt(('const', True), [] if root else actions,
                             self.menu_state(chunk, addr, stack, env, None, [], actions, carry=root))]
             if n in NOOP:
-                addr = nxt; continue
+                self.show_pic(ins, env, chunk); addr = nxt; continue
             if n == 'ACCUM':
                 e, acts, whys = A.accum_effects(ins.args[0], env, chunk, self.ctx)
                 actions.extend(acts)
@@ -496,6 +497,14 @@ class DialogBuilder:
         v = C.static(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk)
         return v if v in ('END', 'CLOSE') else None
 
+    def show_pic(self, ins, env, chunk):
+        """SHOW_PIC id: DS shows PORT chunk `id` in the dialog window's face slot (dialog print command 1,
+        opends asset-bindings §3). GemRB draws the speaker's own portrait, so the ids only feed the CRE."""
+        if ins.name == 'SHOW_PIC':
+            v = C.static(ins.args[0], env, chunk)
+            if isinstance(v, int) and v > 0:
+                self.pics[v] = self.pics.get(v, 0) + 1
+
     def text_of(self, e, env, chunk):
         """One PRINT_STRING piece, unstripped: DS appends pieces to one buffer (yuan-ti: a bounded strcat,
         no separator), so 'Do not worry, ' + name + '. Your turn' joins as written."""
@@ -531,7 +540,7 @@ class DialogBuilder:
             if n == 'PRINT_NEWLINE':
                 lines.append('\n'); addr = nxt; continue
             if n in NOOP:
-                addr = nxt; continue
+                self.show_pic(ins, env, chunk); addr = nxt; continue
             if n == 'SET':
                 if self.set_forks(ins, env, chunk):
                     break                                  # splits the transitions: run() takes it from here

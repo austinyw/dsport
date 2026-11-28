@@ -18,7 +18,7 @@ Usage: build_game.py [a|b]   (default: both). See .okf/pipeline/plaintext-source
 import json, os, shutil, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region
-import actors, exits, fonts, items, portraits, rules, sprites
+import actors, dialogui, exits, fonts, items, portraits, rules, sprites
 from translate import driver, bafbuild, instances, stores
 from translate.core import cre_name, effect_name
 from plain import dsrc, baf, areasrc, storesrc
@@ -86,6 +86,7 @@ def extract(regions=None):
     # portraits: DS1 and DS2 sets, both offered even in the DS1 game (art-sets decision)
     portraits.main(bino, DS1_DATA, DS2_DATA)
     fonts.main(DS1_DATA, bino)                             # DSFONT.bam (mapped in override/fonts.2da)
+    dialogui.main(DS1_DATA, bino)                          # DSPANEL*.png, the message window (DSDialogUI.py)
     g = Game(DS1_DATA)
     strref = Tlk(os.path.join(DEMO, 'dialog.tlk'))         # strings of the binaries -> bin/dialog.tlk
     avatars = open(os.path.join(DEMO, 'override', 'avatars.2da')).read().rstrip('\n').split('\n')
@@ -174,6 +175,12 @@ def extract(regions=None):
         for act in a.actors:
             if act['oid'] in assign.get(r, {}):
                 act['dialog'] = assign[r][act['oid']]
+    # speaker portraits: the PORT id each talk dialog shows (SHOW_PIC) -> its speaker's CRE
+    chosen, seen = actors.speaker_portraits(ctx.speakers, ctx.pics)
+    multi = {o: list(d) for o, d in sorted(seen.items()) if len(d) > 1}
+    print(f'  {actors.set_portraits(bino, chosen)} speakers got a portrait '
+          f'({len(set().union(*ctx.speakers.values()))} speakers); several ids: {multi}')
+    actors.write_portrait_report(os.path.join(src, 'todo', 'portraits.json'), ctx, chosen)   # portrait_gaps.py
     # every .baf compiles in Stage B (baf.compile_dir raises otherwise): <AREA>.baf is the area script
     scripts = {os.path.splitext(f)[0].upper() for f in os.listdir(os.path.join(src, 'baf')) if f.lower().endswith('.baf')}
     for a in areas.values():
