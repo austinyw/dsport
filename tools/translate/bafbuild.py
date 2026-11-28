@@ -637,7 +637,9 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=()):
     """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
     `tail` actions last.
     dlg_guard: a block that starts a dialog also waits for Player1 to be idle (scripts that run every
-    tick would otherwise queue the dialog again before it opens; an open dialog freezes scripts)."""
+    tick would otherwise queue the dialog again before it opens; an open dialog freezes scripts), and for
+    the end of an arena bout (DS's ARENA_BOUT holds the script that ran it: GPL 2 would start its next line
+    at once; actions.arena_bout)."""
     out = [f'// {line}' for line in header.splitlines()]
     for f, acts in merge_paths(paths):
         try:
@@ -647,7 +649,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=()):
             continue
         g = list(guard)
         if dlg_guard and any('StartDialogOverride' in a for a in acts):
-            g.append('ObjectActionListEmpty(Player1)')
+            g += ['ObjectActionListEmpty(Player1)', f'!Global("{A.BOUT_VAR}","GLOBAL",1)']
         out += ['', 'IF'] + ['  ' + x for x in g]
         out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
         out += ['THEN', '  RESPONSE #100']
@@ -981,6 +983,16 @@ def allegiance_blocks(ctx, oid):
     return out
 
 
+def bout_blocks(ctx, rid):
+    """Area-script block ending an arena bout (REQUEST 14, actions.arena_bout): once one side is dead the
+    held handlers run again (GPL 2 goes on to 'Gladiators: Step forward'). First in the script: it fires once."""
+    if rid not in getattr(ctx, 'bout_regions', ()):
+        return ''
+    return ('// REQUEST 14 (ARENA_BOUT): the bout is over once one side is dead\nIF\n'
+            f'  Global("{A.BOUT_VAR}","GLOBAL",1)\n' + ''.join(f'  {l}\n' for l in A.bout_over()) +
+            f'THEN\n  RESPONSE #100\n    SetGlobal("{A.BOUT_VAR}","GLOBAL",2)\nEND\n\n')
+
+
 def toggle_blocks(ctx, area):
     """Area-script blocks for toggled scenery (REQUEST 5 on a hidden scenery door, actions sets TQ<oid> = 1):
     close it when open, open it when closed. Open = DS's resting state, closed = object flag 0x40 set."""
@@ -1226,7 +1238,7 @@ def translate_inits(ctx, regions, src_dir):
             area_extra[k] = text
     for rid, text in area_text.items():
         extra = area_extra.get(rid, '')
-        _write(bdir, ctx.areas[rid].name, text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
+        _write(bdir, ctx.areas[rid].name, bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
                                                   + extra if extra else '') + toggle_blocks(ctx, ctx.areas[rid]))
     with open(os.path.join(src_dir, 'todo', 'todo_script_dialogs.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'// dialogs started by scripts: {dict(dstats)}\n' + '\n'.join(dtodo) + '\n')
