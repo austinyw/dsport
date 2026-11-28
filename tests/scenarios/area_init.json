@@ -1,6 +1,6 @@
 {
   "name": "area_init",
-  "about": "MAS region init -> area script (tools/translate/bafbuild.py): runs once per party entry, guarded by DS_AREA = 1000+region. D1RG2A's init (MAS 42) ends with gflag[5] = 1 (after GPL 74 resets it to 0). The arena opening (S002E051) plays at the start and is clicked through first.",
+  "about": "MAS region init -> area script (tools/translate/bafbuild.py): runs once per party entry, guarded by DS_AREA = 1000+region. D1RG2A's init (MAS 42) ends with gflag[5] = 1 (after GPL 74 resets it to 0). The arena opening (S002E051) plays at the start and is clicked through first (one line: it ends at the arena bout, REQUEST 14).",
   "start": {
     "area": "D1RG2A",
     "pos": [
@@ -25,9 +25,6 @@
     },
     {
       "dialog": "S002E051"
-    },
-    {
-      "continue": true
     },
     {
       "continue": true
