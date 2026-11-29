@@ -134,6 +134,20 @@ class DialogBuilder:
     def fz(env):
         return frozenset((k, v) for k, v in env.items() if k not in ('accum', 'accumv'))
 
+    def live_registers(self, chunk, addr, stack, env):
+        """env without the OTHER register when nothing reachable from `(chunk, addr, stack)` can read it
+        before overwriting it: RANGE/NEXTTO/GET_LOS set it on every call, and dead values would split states
+        that differ in nothing the dialog uses (Outcast G2010001 went over budget, S184E627 doubled)."""
+        k = C.REG_OTHER
+        if f'_reg{k}' not in env:
+            return env
+        if any(C.uses_register(v, k) for key, v in env.items()
+               if key == 'accum' or (isinstance(key, tuple) and key[0] == 'cmp')):
+            return env
+        if C.reads_reg_from(self.ctx, chunk, addr, k, stack):
+            return env
+        return {x: v for x, v in env.items() if x not in (f'_reg{k}', f'_regid{k}')}
+
     def widen(self, kind, chunk, addr, stack, env, pending=()):
         """Limit path sensitivity: after WIDEN distinct environments at one location, drop the
         environment there (conditions then become runtime Global() checks). Variables written by the
@@ -143,6 +157,7 @@ class DialogBuilder:
         are kept too for another WIDEN variants (they are known, and keep later IFs static), then dropped as
         well (Outcast G2010001: its menu replies set 10-18 flags each, every combination was a state)."""
         loc = (kind, chunk, addr, stack)
+        env = self.live_registers(chunk, addr, stack, env)
         key = (kind, chunk, addr, stack, self.fz(env))
         if key in self.memo:
             return env, key
@@ -178,6 +193,7 @@ class DialogBuilder:
         At the root the pending actions are part of the state key (carry), so no memo there."""
         if self.depth == 0:
             return self._run(chunk, addr, stack, env, actions)
+        env = self.live_registers(chunk, addr, stack, env)
         try:
             key = (chunk, addr, stack, frozenset(env.items()),
                    frozenset(m for a in actions for m in _SETGLOBAL.findall(a)), not stale_writes(actions))
@@ -201,6 +217,7 @@ class DialogBuilder:
         if self.runs > MAX_RUNS:
             raise TooBig(self.name)
         steps = 0
+        passes = set()                                     # WHILE addresses passed with a constant-true test
         while True:
             steps += 1
             if steps > MAX_STEPS:
@@ -235,6 +252,14 @@ class DialogBuilder:
             if n in ('IF', 'WHILE'):
                 tgt = self.false_target(chunk, gplir.addr_of(ins.args[0]))
                 f = self.cond_of(env.get('accum', ('num', 0)), env, chunk, ins, quiet=True)
+                if n == 'WHILE' and f == ('const', True):
+                    if (chunk, addr, stack) in passes:
+                        # still true after a pass that changed nothing it reads: the test is one we can't
+                        # evaluate (GPL 14@0x06f8 ends when the body renames OTHER). One pass, not one per
+                        # step up to MAX_STEPS with the body's actions each time.
+                        self.note(chunk, ins, 'loop condition assumed true: one pass')
+                        addr = tgt; continue
+                    passes.add((chunk, addr, stack))
                 if n == 'WHILE' and f != ('const', False):
                     written, forks, reads = self.silent_body(chunk, nxt, addr, tgt)
                     if written is not None and (forks or f[0] != 'const'):

@@ -1,0 +1,23 @@
+{
+  "name": "range_other",
+  "about": "Engine-set OTHER (gname[8]): GPL 217@0x02da RANGE(gname[6], name(-68)) > 400 sets gname[8] = DS68, so the ELSE branch runs GETXY(gname[8]) and REQUEST(9, gname[8], NAMETONUM(name(-138)), 0) (TRANSFORM DS68 -> DS138). Script-started dialog S2179748 in D1RG0E: picking 'I have things to do. I'll come back.' with GN063 = 0 reaches s4 ('Who wants to be healed? Come forward.') and transforms Slave DS68 into DS138. Before RANGE set gname[8], GETXY and TRANSFORM on gname[8] were TODOs, DS68 stayed alive, and DS138 was never created.",
+  "start": {
+    "area": "D1RG0E",
+    "pos": [1668, 940],
+    "globals": {"GN063": 0}
+  },
+  "watch": ["GF050", "OR138", "TN138"],
+  "timeout": 60,
+  "steps": [
+    {"expect": "Exists(\"DS68\")", "label": "Slave DS68 exists before transform"},
+    {"expect": "!Exists(\"DS138\")", "label": "Transformed slave DS138 does not exist yet"},
+    {"do": "StartDialogOverride(\"S2179748\",Player1)", "who": 1, "time": 500},
+    {"dialog": "S2179748"},
+    {"say": "come back"},
+    {"continue": true},
+    {"continue": true},
+    {"wait": 500},
+    {"expect": "!Exists(\"DS68\")", "label": "Slave DS68 destroyed by TRANSFORM(gname[8])"},
+    {"expect": "Exists(\"DS138\")", "label": "Slave DS138 created by TRANSFORM(gname[8])"}
+  ]
+}
