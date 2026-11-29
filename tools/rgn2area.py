@@ -101,7 +101,7 @@ def search_cells(gm_cells, origin, sr):
     return out
 
 
-def are_door(game, wed_name, grp, origin, sr):
+def are_door(game, wed_name, grp, origin, sr, gmap=None):
     """ARE door dict for a door group (doors.Door list, lowest oid first)."""
     x0, y0 = origin
     to_area = lambda px, py: (int(px - x0) * SCALE, int(py - y0) * SCALE)
@@ -127,6 +127,8 @@ def are_door(game, wed_name, grp, origin, sr):
         flags |= F.DOOR_OPEN
     if state & (D.LOCKED | D.STUCK | D.SECRET):
         flags |= F.DOOR_LOCKED
+    if gmap is not None and not any(gmap[cy * W + cx] & GM_LOS for cx, cy in cells):
+        flags |= F.DOOR_TRANSPARENT
     # DS stuck/secret (0x0C): unpickable (lock 100, opened by lever/key/dialog); DS locked (0x02) alone: native
     # pickable lock (D.LOCK_DIFF), so Open Locks skill points unlock doors via GemRB's TryPickLock.
     lock = 100 if state & (D.STUCK | D.SECRET) else (D.LOCK_DIFF if state & D.LOCKED else 0)
@@ -145,27 +147,33 @@ def cell_door_name(rid: int, x: int, y: int) -> str:
     return f'C{rid:02X}{x:02X}{y:02X}'     # hidden ARE/WED door over one GMAP cell (BLOCK/UNBLOCK_CELL)
 
 
-def add_cell_doors(area, rid, cells):
-    """Hidden ARE doors (no tiles, not clickable) for GMAP cells that scripts block or unblock (REQUEST 10/11).
-    Closed = the cell's search-map cells are DOOR_IMPASSABLE. A cell blocked in the GMAP at load starts closed
-    and its SR cells are made walkable, so opening it frees them (GemRB keeps the SR terrain bits). Rewrites
-    area.wed_spec (WED door entries without tiles) and area.sr; areasrc.dump writes them."""
+def add_cell_doors(area, rid, cells, sight_cells=()):
+    """Hidden ARE doors (no tiles, not clickable) for GMAP cells that scripts block or unblock (REQUEST 10-13).
+    Closed = the cell's search-map cells are DOOR_IMPASSABLE, plus DOOR_OPAQUE unless DOOR_TRANSPARENT (set
+    when neither GMAP nor scripts block sight on the cell). A cell blocked in the GMAP at load (or opaque and
+    sight-controlled) has its SR cells made walkable/clear so opening it frees them (GemRB keeps SR terrain
+    bits). Rewrites area.wed_spec (WED door entries without tiles) and area.sr; areasrc.dump writes them."""
     x0, y0 = area.crop[:2]
     gm = area.region.gmap
     sr = area.sr
+    sight_cells = set(sight_cells)
     for cx, cy in sorted(cells):
         name = cell_door_name(rid, cx, cy)
         ib = search_cells([(cx, cy)], (x0, y0), sr)
         if not ib:
             continue                                   # outside the cropped area
-        blocked = bool(gm[cy * W + cx] & GM_BLOCK)
-        if blocked:
+        g = gm[cy * W + cx]
+        blocked = bool(g & GM_BLOCK)
+        opaque = bool(g & GM_LOS)
+        has_sight = opaque or (cx, cy) in sight_cells
+        if blocked or (opaque and (cx, cy) in sight_cells):
             for sx, sy in ib:
                 sr[sy, sx] = 1
         px, py = (cx * 16 - x0) * SCALE, (cy * 16 - y0) * SCALE
         box = [(px, py), (px + 16 * SCALE, py), (px + 16 * SCALE, py + 16 * SCALE), (px, py + 16 * SCALE)]
         mid = (px + 8 * SCALE, py + 8 * SCALE)
-        area.doors.append({'name': name, 'wed': name, 'flags': F.DOOR_HIDDEN | (0 if blocked else F.DOOR_OPEN),
+        flags = F.DOOR_HIDDEN | (0 if blocked else F.DOOR_OPEN) | (0 if has_sight else F.DOOR_TRANSPARENT)
+        area.doors.append({'name': name, 'wed': name, 'flags': flags,
                            'open': box, 'closed': box, 'open_ib': [], 'closed_ib': ib, 'use': [mid, mid]})
         area.wed_spec[2].append((name, []))
 
@@ -409,7 +417,7 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     a.crop = (x0, y0, x1, y1)
     add_piles(a, r, x0, y0, x1, y1, piles)
     a.door_groups = door_groups              # [(WED door name, [doors.Door], tilemap indexes)]
-    a.doors = [are_door(game, wname, grp, (x0, y0), sr) for wname, grp, _cells in door_groups]
+    a.doors = [are_door(game, wname, grp, (x0, y0), sr, r.gmap) for wname, grp, _cells in door_groups]
     # the art stays in memory: add_cell_doors still edits the SR map and WED doors (cell doors are found
     # while translating), then areasrc.dump writes it as png + the yaml's wed spec and Stage B compiles it
     a.sr = sr
