@@ -20,6 +20,9 @@ import scmd
 import paths
 RECORDS = os.path.join(paths.RECORDS, 'item_records.json')
 CLOSED, LOCKED, STUCK, SECRET = 0x01, 0x02, 0x04, 0x08
+# Lock difficulty for DS LOCKED (0x02) doors that are not STUCK/SECRET (0x0C, unpickable 100): pickable via GemRB's
+# native PickLock (actor IE_LOCKPICKING >= LOCK_DIFF); all five pregen parties' thieves start at 30-50 Open Locks.
+LOCK_DIFF = 25
 # toggle doors whose toggled (0x44) frame is the closed one; the others rest closed in slot 0
 TOGGLED_IS_CLOSED = {2059}
 
