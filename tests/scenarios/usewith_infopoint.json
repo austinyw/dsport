@@ -1,6 +1,6 @@
 {
   "name": "usewith_infopoint",
-  "about": "USEWITH on an object that is no actor (.okf/tasks/usewith-dialogue-replies.md). D1RG29's init registers USEWITH(Empty Water Pot DI30119) on the well 1250 (GPL 137), an info point (Obj1250_0, script D1RG2916). A click while the party carries the pot opens W1250 as Player1; [Use Empty Water Pot] sets UW1250=1 and the info-point script runs the handler (S137A2F8: the empty pot becomes a Pot of Water DI01095). GF522=1 skips the first-fill XP pages.",
+  "about": "USEWITH on an object that is no actor (.okf/tasks/usewith-dialogue-replies.md). D1RG29's init registers USEWITH(Empty Water Pot DI30119) on the well 1250 (GPL 137), an info point (Obj1250_0, script D1RG2917). A click while the party carries the pot opens W1250 as Player1; [Use Empty Water Pot] sets UW1250=1 and the info-point script runs the handler (S137A2F8: the empty pot becomes a Pot of Water DI01095). GF521=1 in pre_globals suppresses the well's automatic INLOS prompt (S1371919, tested in area_object_sight) and GF522=1 skips the first-fill XP pages.",
   "start": {
     "area": "D1RG29",
     "pos": [
@@ -8,7 +8,8 @@
       4330
     ],
     "pre_globals": {
-      "DS_AREA": 1042
+      "DS_AREA": 1042,
+      "GF521": 1
     },
     "globals": {
       "GF522": 1
