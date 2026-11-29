@@ -68,10 +68,14 @@ def order_actions(acts):
 GNAME_OBJECT = {5: 'LastTalkedToBy', 6: 'Myself', 7: 'Myself'}
 # Object registers set by the script itself (ref/opends gff-data-reference): gname[12] (OTHER1, VM 0x361)
 # by SET_OTHER; gname[8] (OTHER, VM 0x363) by CLONE (the copy) and also by GETPARTY, nearest-search and
-# combat, so any engine call forgets it. Tracked in env['_reg<k>'] as IE object text.
+# combat, so any other engine call forgets it. Tracked in env['_reg<k>'] as IE object text.
 REG_OTHER, REG_OTHER1 = 8, 12
 REG_CLOBBERED_BY_CALLS = (REG_OTHER,)
-REG_KEEPING_CALLS = {'READORDERS', 'RAND', 'ASK_YES_NO'}   # read state only: gname[8] stays (GPL 47@0x0021)
+# read state, convert names or move items: gname[8] stays (GPL 47@0x0021; GPL 183@0x0e77 gives to the OTHER
+# that the RANGE before it found)
+REG_KEEPING_CALLS = {'READORDERS', 'RAND', 'ASK_YES_NO', 'NAMETONUM', 'NUMTONAME', 'GIVE', 'TAKE'}
+# RANGE(a, b) / NEXTTO(a, b) / GET_LOS(a, b, r) make b's nearest match "other" (yuan-ti dsun-exe-reference, Queries)
+REG_SETTING_CALLS = {'RANGE': 1, 'NEXTTO': 1, 'GET_LOS': 1}
 
 
 def set_register(env, k, ref, oid=None):
@@ -85,16 +89,210 @@ def set_register(env, k, ref, oid=None):
         env.pop(f'_reg{k}', None)
 
 
-def clobber_registers(e, env):
-    """An engine call inside expression/args `e` (GETPARTY, RANGE, SEARCH, ...) may rewrite gname[8]."""
-    def has_call(x):
-        if isinstance(x, (list, tuple)):
-            return ((len(x) > 1 and x[0] == 'call' and x[1].name not in REG_KEEPING_CALLS)
-                    or any(has_call(y) for y in x))
+def uses_register(x, k):
+    """Does instruction or expression `x` read gname[k] or obj_special(0x20+k)?"""
+    if hasattr(x, 'args'):
+        return any(uses_register(a, k) for a in x.args)
+    if isinstance(x, (list, tuple)):
+        return (tuple(x[:3]) == ('var', 'gname', k) or tuple(x[:2]) == ('special', 0x20 + k)
+                or any(uses_register(y, k) for y in x))
+    return False
+
+
+def _kills_register(ins, k):
+    """Does executing `ins` unconditionally overwrite register `k` (checked only after `uses_register`)?"""
+    if k != REG_OTHER:
         return False
-    if has_call(e):
-        for k in REG_CLOBBERED_BY_CALLS:
-            set_register(env, k, None)
+    if ins.name == 'CLONE' or (ins.name == 'REQUEST' and ins.args and ins.args[0] == ('num', 9)):
+        return True
+    def has_clobber(x):
+        if isinstance(x, (list, tuple)):
+            if len(x) > 1 and x[0] == 'call':
+                return x[1].name not in REG_KEEPING_CALLS or any(has_clobber(a) for a in x[1].args)
+            return any(has_clobber(y) for y in x)
+        return False
+    return has_clobber(ins.args)
+
+
+def _chunk_reads_or_calls(ctx, cid, k):
+    """Cached per-chunk summary: (uses_reg_directly, set of static CALL_GLOBAL target chunks, has_computed_call)."""
+    info = getattr(ctx, '_reg_chunk_info', None)
+    if info is None:
+        info = ctx._reg_chunk_info = {}
+    key = (cid, k)
+    if key not in info:
+        try:
+            ch = ctx.chunk(cid)
+        except Exception:
+            info[key] = (True, (), True)
+            return info[key]
+        reads, calls, comp = False, set(), False
+        for ins in ch.ins:
+            if uses_register(ins, k):
+                reads = True
+            if ins.name == 'CALL_GLOBAL':
+                if len(ins.args) >= 2 and ins.args[1][0] == 'num':
+                    calls.add(ins.args[1][1])
+                else:
+                    comp = True
+        info[key] = (reads, tuple(calls), comp)
+    return info[key]
+
+
+def _graph_reads_reg(ctx, cid, k):
+    """Can GPL chunk `cid` or any chunk reachable from it via CALL_GLOBAL ever read register `k`?"""
+    gcache = getattr(ctx, '_reg_graph_reads', None)
+    if gcache is None:
+        gcache = ctx._reg_graph_reads = {}
+    key = (cid, k)
+    if key not in gcache:
+        todo, seen, ans = [cid], set(), False
+        while todo:
+            c = todo.pop()
+            if c in seen:
+                continue
+            seen.add(c)
+            reads, calls, comp = _chunk_reads_or_calls(ctx, c, k)
+            if reads or comp:
+                ans = True
+                break
+            todo.extend(calls)
+        gcache[key] = ans
+    return gcache[key]
+
+
+def reads_reg_from(ctx, chunk, addr, k, stack=()):
+    """Can execution starting at GPL `(chunk, addr)` (returning through `stack`) read gname[k] or
+    obj_special(0x20+k) before overwriting it? Memoized per `(ctx, chunk, addr, k)`."""
+    if not _graph_reads_reg(ctx, chunk, k) and not any(_graph_reads_reg(ctx, rc, k) for rc, _ in stack):
+        return False
+    import gplir
+    cache = getattr(ctx, '_reg_live', None)
+    if cache is None:
+        cache = ctx._reg_live = {}
+    local = {}
+
+    def walk(cid, start, active):
+        ck = (cid, start, k)
+        if ck in cache:
+            r, ret = cache[ck]
+            return r, ret, False
+        if (cid, start) in local:
+            return local[(cid, start)]
+        if (cid, start) in active:
+            return False, True, True
+        try:
+            ch = ctx.chunk(cid)
+        except Exception:
+            return True, False, False
+        todo, seen, ret, cyc = [start], set(), False, False
+        nxt_active = active | {(cid, start)}
+        while todo:
+            a = todo.pop()
+            if a in seen:
+                continue
+            seen.add(a)
+            idx = ch.index(a)
+            if idx is None:
+                ret = True
+                continue
+            ins = ch.ins[idx]
+            n, nxt = ins.name, a + ins.size
+            if uses_register(ins, k):
+                cache[ck] = (True, False)
+                local[(cid, start)] = (True, False, False)
+                return True, False, False
+            if _kills_register(ins, k):
+                continue
+            if n in ('EXIT_GPL', 'SHOP'):
+                continue
+            if n in ('LOCAL_RET', 'END_FUNCTION'):
+                ret = True
+                continue
+            if n in ('ELSE', 'WEND', 'JUMP'):
+                todo.append(gplir.addr_of(ins.args[0]))
+                continue
+            if n in ('IF', 'WHILE'):
+                t = gplir.addr_of(ins.args[0])
+                ti = ch.index(t)
+                ft = t + ch.ins[ti].size if ti is not None and ch.ins[ti].name == 'ELSE' else t
+                todo.append(nxt); todo.append(ft)
+                continue
+            if n == 'IFCOMPARE':
+                todo.append(nxt); todo.append(gplir.addr_of(ins.args[1]))
+                continue
+            if n == 'ORELSE':
+                todo.append(nxt); todo.append(gplir.addr_of(ins.args[0]))
+                continue
+            if n == 'CALL_LOCAL':
+                cr, cret, ccyc = walk(cid, gplir.addr_of(ins.args[0]), nxt_active)
+                if cr:
+                    cache[ck] = (True, False)
+                    local[(cid, start)] = (True, False, False)
+                    return True, False, False
+                cyc = cyc or ccyc
+                if cret:
+                    todo.append(nxt)
+                continue
+            if n == 'CALL_GLOBAL':
+                if len(ins.args) < 2 or ins.args[1][0] != 'num':
+                    cache[ck] = (True, False)
+                    local[(cid, start)] = (True, False, False)
+                    return True, False, False
+                cr, cret, ccyc = walk(ins.args[1][1], gplir.addr_of(ins.args[0]), nxt_active)
+                if cr:
+                    cache[ck] = (True, False)
+                    local[(cid, start)] = (True, False, False)
+                    return True, False, False
+                cyc = cyc or ccyc
+                if cret:
+                    todo.append(nxt)
+                continue
+            todo.append(nxt)
+        res = (False, ret, cyc)
+        local[(cid, start)] = res
+        if not cyc:
+            cache[ck] = (False, ret)
+        return res
+
+    r, ret, _ = walk(chunk, addr, frozenset())
+    if r:
+        return True
+    for rc, ra in reversed(stack):
+        if not ret:
+            return False
+        r, ret, _ = walk(rc, ra, frozenset())
+        if r:
+            return True
+    return False
+
+
+def clobber_registers(e, env):
+    """An engine call inside expression/args `e` (GETPARTY, RANGE, SEARCH, ...) may rewrite gname[8].
+    RANGE(a, b) / GET_LOS(a, b, r) with b a fixed object (name(-id), or a register holding one) set it to b:
+    the nearest of b's matches, which for an object placed once is that object. They return 999 / 0 and
+    leave gname[8] alone when b has no match, but a script tests for that before it uses gname[8]."""
+    def walk(x):
+        if not isinstance(x, (list, tuple)):
+            return
+        if len(x) > 1 and x[0] == 'call':
+            n, args = x[1].name, x[1].args
+            for a in args:
+                walk(a)
+            if n in REG_SETTING_CALLS and len(args) > REG_SETTING_CALLS[n]:
+                b = unwrap(args[REG_SETTING_CALLS[n]])
+                oid = (b[1] if b[0] == 'name' else
+                       env.get(f'_regid{b[2]}') if b[0] == 'var' and b[1] == 'gname' else None)
+                ref = obj_ref(b, env, None) if b[0] in ('name', 'var') and (b[0] == 'name' or b[1] == 'gname') \
+                    else None
+                set_register(env, REG_OTHER, ref if oid is not None else None, oid)
+            elif n not in REG_KEEPING_CALLS:
+                for k in REG_CLOBBERED_BY_CALLS:
+                    set_register(env, k, None)
+            return
+        for y in x:
+            walk(y)
+    walk(e)
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
 REG_REGION = 4                    # gname[4], the current region: static while translating code that can only
                                   # run in one region (move-trigger handlers and the dialogs only they start)
