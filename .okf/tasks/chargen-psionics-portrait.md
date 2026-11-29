@@ -3,7 +3,7 @@ type: task
 title: 'Chargen screens: psionics, portraits (DS1/DS2), name and full party'
 description: 'Implement the Psionics picker (wild talent / disciplines), Portrait picker (DS1 and DS2 sets), Name entry, and end-to-end custom-party-of-four scenario.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 depends_on: [/tasks/chargen-abilities-skills.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Complete Dark Sun character creation with the Psionics picker (wild talent for non-psionicists, 3 powers across disciplines for psionicists), Portrait picker offering both DS1 and DS2 sets, Name input, and an end-to-end scenario building a custom party of four into the arena pen.
+
+**Result (2026-11-29):** Implemented the Psionics picker on `guicg.chu` `WIN_LIST` (`dspsion.2da`, discipline filters All / Psychokinesis / Psychometabolism / Telepathy, 1 wild talent or 3 psionicist powers) and the Portrait & Name picker on `WIN_PORTRAIT` (`pictures.2da`, All / DS1 112 / DS2 178 filter, Prev/Next with Large preview, `TextEdit` name entry) in `DSCharGenScreens.py`, updated `HubQuickFillPressed` in `DSCharGen.py` to preserve chosen psionics, added `tests/scenarios/custom_party_chargen.json` driving all 8 chargen screens for a 4-PC party into `D1RG2A` (9/9 expects, 4 screenshots verified), and closed umbrella task `ds-chargen-ui`.
 
 ## Context
 - [DS chargen screens](/tasks/ds-chargen-ui.md)
