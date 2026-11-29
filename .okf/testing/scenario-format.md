@@ -60,7 +60,8 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
     {"move": [x, y], "time": 3000},
     {"jump": [x, y]},
     {"click": [x, y]},             // left click on that area point (an info point), or a creature's
-    {"click": "DS2002"},           //   script name (view centred on it; GemRB hit-tests the feet circle)
+    {"click": "DS2002"},           //   script name (view centred on it; the click is aimed at its feet circle;
+                                   //   "center": false leaves the view as it is, e.g. right after a dialog)
     {"do": "IE action", "who": 1, "time": 500},   // who 0 = the area (when nothing is hovered)
     {"key": "esc", "time": 1000},  // the driver posts a key press (esc, space, enter, tab: harness.KEYS)
     {"until": "<trigger>", "timeout": 10000},

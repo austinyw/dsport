@@ -18,7 +18,7 @@ sources:
 
 # Prisoner freeing
 
-The tied-up prisoner (object 318) is talked to, asked the water question, and freed; the scenario expects global `L005F08` = 1. The release uses TRANSFORM/CLONE ([GPL script translation](/translation/gpl-script-translation.md)): DS319 and DS2603 are created, DS318 is removed, and talking to DS319 is checked. The scenario passes in game ([Play-test harness](/testing/play-test-harness.md)).
+The tied-up prisoner (object 318) is talked to, asked the water question, and freed; the scenario expects global `L005F08` = 1. The release uses TRANSFORM/CLONE ([GPL script translation](/translation/gpl-script-translation.md)): DS319 and DS2603 are created, DS318 is removed, and a player's click on DS319 straight after the free (aimed at his screen position, view left as the dialog's end put it) must start his dialog G0051982. The scenario passes in game ([Play-test harness](/testing/play-test-harness.md)).
 
 ## History
 
