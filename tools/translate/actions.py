@@ -5,6 +5,7 @@ Extend this table as hand-porting reveals the right IE equivalent; keep each map
 import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
+import gplir
 import paths
 import rules
 
@@ -235,12 +236,40 @@ def _drop(ins, env, chunk):
 ITEM_OPS = {'GIVE': _give, 'TAKE': _take, 'DROP': _drop}
 
 
+def _reads_reg(x, k):
+    if isinstance(x, gplir.Instr):
+        return any(_reads_reg(a, k) for a in x.args)
+    if isinstance(x, (list, tuple)):
+        return tuple(x[:3]) == ('var', 'gname', k) or any(_reads_reg(y, k) for y in x)
+    return False
+
+
+def _subst_reg(x, k, by):
+    """Expression x with every gname[k] replaced by `by`."""
+    if isinstance(x, gplir.Instr):
+        y = gplir.Instr(x.addr, x.op, x.name, [_subst_reg(a, k, by) for a in x.args], x.extra)
+        y.size = x.size
+        return y
+    if isinstance(x, tuple):
+        return by if x[:3] == ('var', 'gname', k) else tuple(_subst_reg(y, k, by) for y in x)
+    if isinstance(x, list):
+        return [_subst_reg(y, k, by) for y in x]
+    return x
+
+
 def accum_effects(e, env, chunk, ctx):
     """ACCUM <= expr runs the commands inside expr. GIVE always succeeds in the port (GiveItemCreate drops
     what does not fit), so a GIVE call is replaced by its count after its actions are emitted; the
     `GIVE(..) == 0` (inventory full) branches then fold away. Returns (expr, actions, [todo reasons])."""
     acts, whys = [], []
+    # the condition is translated later (at the IF), after a RANGE in it has set gname[8]: reads of gname[8]
+    # in e must see the value from before (GPL 14@0x06eb: RANGE(gname[8], name(-55)))
+    pre, reads = env.get(f'_regid{C.REG_OTHER}'), _reads_reg(e, C.REG_OTHER)
+    if reads and pre is not None:
+        e = _subst_reg(e, C.REG_OTHER, ('name', pre))
     C.clobber_registers(e, env)
+    if reads and pre is None:
+        C.set_register(env, C.REG_OTHER, None)
 
     def walk(x):
         if x[0] == 'call' and x[1].name == 'SET_OTHER':     # sets gname[12]; its 0/1 result stays a test

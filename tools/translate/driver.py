@@ -86,7 +86,11 @@ class Ctx:
         `seed`: static values {var key: value} the starting script set (e.g. a TELEPORT destination written
         just before the dialog); the dialog starts from them, and a start with other values is another copy."""
         site = (chunk, off, tuple(stack), tuple(sorted(gname.items())))
-        seed = tuple(sorted((seed or {}).items(), key=repr))
+        sd = dict(seed or {})
+        k = C.REG_OTHER
+        if f'_reg{k}' in sd and not C.reads_reg_from(self, chunk, off, k, stack):
+            sd.pop(f'_reg{k}', None); sd.pop(f'_regid{k}', None)
+        seed = tuple(sorted(sd.items(), key=repr))
         key = site + (seed,) if seed else site
         if key not in self.script_dialogs:
             # stable name (scenarios refer to it): S<chunk><16-bit hash of the entry point>, probing on a clash
