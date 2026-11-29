@@ -4,7 +4,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Arithmetic assignments with RAND](rand-arithmetic.md) - WORD+=/LONG+= with a RAND amount (arena announcer GPL 2, 39 TODOs): split like SET v = RAND. (P2, S)
 * [Area init after loading a save](save-load-area-init.md) - Loading a save inside an area does not re-run the init (DS_AREA is saved); check what DS did. (P2, S)
 * [session.py finish/drop: survive a half-removed worktree](session-finish-half-removed.md) - When git unregisters a worktree but Windows cannot delete its folder (a shell still in it), finish exits after the merge and every retry fails, so the branch and claim stay behind. (P2, S)
 * [Sight and attack triggers on area objects](sight-attack-area-objects.md) - INLOS/NOTINLOS/ATTACK handlers registered on objects that are not actors have no GemRB event yet. (P2, M)
@@ -137,6 +136,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [PICKUP triggers](pickup-triggers.md) - Map DS PICKUP handlers (8 registrations, 7 TODO) once items exist on the ground. (P2, M)
 * [Area art as png sources](plaintext-area-art.md) - Plaintext-pipeline step 2b: Stage A writes each area's tiles, door tiles, minimap and search map as png + the WED spec in the area yaml; Stage B compiles TIS/WED/MOS/SR/HT/LM. (P2, M)
 * [Areas, actors and exits as plaintext sources](plaintext-areas.md) - Plaintext-pipeline step 2a: Stage A writes each area's ARE fields (entrances, actors, exits, trigger regions, doors, containers) as work/<game>/src/areas/<AREA>.yaml; Stage B compiles the ARE. (P2, M)
+* [Arithmetic assignments with RAND](rand-arithmetic.md) - WORD+=/LONG+= with a RAND amount (arena announcer GPL 2, 39 TODOs): split like SET v = RAND. (P2, S)
 * [Assignments from RAND, SEARCH, NAMETONUM](rand-assignments.md) - Express "assignment not expressible" cases: variables set from RAND, SEARCH or NAMETONUM. (P2, M)
 * [READORDERS conditions](readorders-conditions.md) - Translate READORDERS(obj) tests (an object's current DS orders), now that the object registers resolve. (P2, M)
 * [Remaining REQUEST codes](request-codes.md) - Map the other GPL REQUEST codes (rest, activate, set state, coordinate place, set quantity, ...). (P2, M)

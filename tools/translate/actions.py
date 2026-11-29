@@ -128,8 +128,11 @@ def _inc(ins, env, chunk, delta):
     return [], 'increment target not a variable'
 
 
-def _addsub(ins, env, chunk, sign):
+def _addsub(ins, env, chunk, sign, ctx=None):
     v, amt = ins.args
+    acts = C.clock_add(v, amt, sign, env, chunk, getattr(ctx, 'clock', None))
+    if acts is not None:
+        return acts, None
     a = C.static(amt, env, chunk)
     if v[0] == 'var' and isinstance(a, int):
         name = C.var_name(v[1], v[2], chunk)
@@ -138,6 +141,13 @@ def _addsub(ins, env, chunk, sign):
             if isinstance(env.get(key), int):
                 env[key] += sign * a
             return [f'IncrementGlobal("{name}","GLOBAL",{sign * a})'], None
+    if v[0] == 'var' and sign == 1:
+        rl = C.rand_linear(amt, env, chunk)
+        name = C.var_name(v[1], v[2], chunk) if rl else None
+        if rl and name and rl[1] >= 0:
+            n, base = rl
+            env[C.var_key(v, chunk)] = C.OPAQUE
+            return [f'SetGlobalRandom("DSRND","GLOBAL",{base},{base + n - 1})', f'AddGlobals("{name}","DSRND")'], None
     return [], 'arithmetic assignment not expressible'
 
 
@@ -325,9 +335,9 @@ def map_action(ins, env, chunk, ctx):
     if n in ('BYTE_DEC', 'WORD_DEC', 'LONG_DEC'):
         return _inc(ins, env, chunk, -1)
     if n in ('BYTE+=', 'WORD+=', 'LONG+='):
-        return _addsub(ins, env, chunk, 1)
+        return _addsub(ins, env, chunk, 1, ctx)
     if n in ('BYTE-=', 'WORD-=', 'LONG-='):
-        return _addsub(ins, env, chunk, -1)
+        return _addsub(ins, env, chunk, -1, ctx)
     if n == 'STRING_COPY':
         dst, src = ins.args
         v = C.static(src, env, chunk)
