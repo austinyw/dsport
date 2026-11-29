@@ -15,7 +15,7 @@ sources:
 
 # GemRB reference
 
-Our binary is **GemRB 0.9.5 (commit b33f0e7)**; its source is in `ref/gemrb-src`. The local GUIScripts, `doc/en/gemrb_ini.txt` and that source are authoritative. The web docs track master. Operational lessons: [GemRB practicalities](/engine/gemrb-practicalities.md).
+Our binary is **GemRB 0.9.5 (commit b33f0e7)**; its source is in `ref/gemrb-src`. The local GUIScripts, `doc/en/gemrb_ini.txt` and that source are authoritative. The web docs track master. Operational lessons: [GemRB practicalities](/engine/gemrb-practicalities.md). Upstream PR standards: [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md).
 
 ## Local docs (`D:/Downloads/gemrb-win32-b33f0e7/doc/en`, matches our binary)
 Read these before the web docs, which track master. Check here for an engine feature before building one.

@@ -33,7 +33,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Walk/jog toggle](walk-jog-toggle.md) - Jog is the default; add a UI toggle (GemRB.GameControlToggleAlwaysRun). (P4, S)
 * [Dialog portrait switching](dialog-portrait-switch.md) - Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker's dialog uses several, not only the speaker's main portrait. (P5, M)
 * [Difficulty and monster to-hit: options](difficulty-tohit-options.md) - Find how harder difficulty settings can make monsters hit more often in GemRB 0.9.5 (difflvls.2da luck and damage, or a difficulty-gated script effect), with source evidence, and put the choice to the user. (P5, S)
-* [Review GemRB MRs and CONTRIBUTING.md for upstream standards](gemrb-mr-conventions.md) - Review every MR/PR in the GemRB repo and CONTRIBUTING.md to learn commit style, review comments, descriptions, and what succeeds vs. fails when submitting upstream MRs. (P5, M)
 * [Portrait gender tags](portrait-gender-tags.md) - Fill the GENDER column of pictures.2da for the 290 DS1/DS2 portraits so chargen can offer male and female sets. (P5, S)
 * [Scenario-requested DebugMode](scenario-debugmode.md) - A scenario can name the GemRB DebugMode bits it needs ("debugmode": n); the harness sets them for that run only. (P5, S)
 * [Region-tinted and cycling sprite palettes](sprite-palettes.md) - Sprites use PAL 1 colours for the region-tinted (96-111) and palette-cycling (240-252) ranges. (P5, M)
@@ -186,3 +185,4 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Review conditions assumed true](review-assumed-true-paths.md) - Over 32 paths, area-script conditions are assumed true (43 cases); check each. (P3, S)
 * [Profiling with Tracy](tracy-profiling.md) - Build GemRB with its Tracy profiler support and document how to profile the Dark Sun port (area load, script rounds, rendering). (P3, M)
 * [Create README and bundle asset license](readme-and-licenses.md) - Write README.md referencing COPYING (GPL v2, matching GemRB), noting Dark Sun assets belong to their respective owners, and licensing bundled repo assets under CC BY-SA 4.0 with the license text in LICENSES/. (P4, S)
+* [Review GemRB MRs and CONTRIBUTING.md for upstream standards](gemrb-mr-conventions.md) - Review every MR/PR in the GemRB repo and CONTRIBUTING.md to learn commit style, review comments, descriptions, and what succeeds vs. fails when submitting upstream MRs. (P5, M)

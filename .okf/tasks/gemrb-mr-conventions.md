@@ -3,7 +3,7 @@ type: task
 title: 'Review GemRB MRs and CONTRIBUTING.md for upstream standards'
 description: 'Review every MR/PR in the GemRB repo and CONTRIBUTING.md to learn commit style, review comments, descriptions, and what succeeds vs. fails when submitting upstream MRs.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Review every MR/PR in the GemRB repository (`github.com/gemrb/gemrb` and/or local checkout at `..\gemrb`) together with `CONTRIBUTING.md`, and distill what makes an acceptable upstream GemRB MR — commit style, PR/MR descriptions, review comments, code/formatting expectations, and especially what succeeds (gets merged) vs. what fails (gets rejected or stalls).
+
+**Result:** Reviewed `CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md`, `.clang-format`, CI workflows, commit history, and all 648 PRs in `github.com/gemrb/gemrb` (508 merged, 136 closed-unmerged, 4 open); documented the distilled guide in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) and linked it from `gemrb-reference.md` and `reference/index.md`.
 
 ## Context
 - [GemRB reference](/reference/gemrb-reference.md)
