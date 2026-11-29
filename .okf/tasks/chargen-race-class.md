@@ -3,7 +3,7 @@ type: task
 title: 'Chargen screens: gender, race, class and alignment'
 description: 'Implement the BG2-style Gender/Race (mul male, thri-kreen female), Class/Gladiator kit/Multi-class, and Alignment subscreens.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 depends_on: [/tasks/chargen-hub.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Implement the Gender & Race, Class / Kit / Multi-class, and Alignment subscreens plugged into `DSCharGen`'s hub, enforcing all DS1 race/sex/class/alignment rules from the 2DAs.
+
+**Result (2026-11-29):** Implemented `gemrb/GUIScripts/darksun/DSCharGenScreens.py` (Gender & Race, Class / Gladiator kit / Multi-class, and Alignment on `guicg.chu` `WIN_LIST`), registered it in `DSCharGen.py` (preserving chosen alignment in Quick Fill), and added `tests/scenarios/chargen_race_class.json` (screenshots visually verified; `chargen_race_class`, `chargen_hub`, and `chargen_rules` all pass).
 
 ## Context
 - [DS chargen screens](/tasks/ds-chargen-ui.md)

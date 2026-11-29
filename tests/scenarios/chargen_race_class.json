@@ -1,0 +1,39 @@
+{
+  "name": "chargen_race_class",
+  "about": "Chargen Gender/Race, Class/Kit/Multi-class, and Alignment subscreens (task chargen-race-class): verifies Mul male-only and Thri-Kreen female-only enforcement, Human single-class-only restriction, Elf multi-class + Druid True-Neutral-only alignment restriction, invalidation when changing earlier steps, Gladiator kit selection + Chaotic Good alignment, and entering D1RG2A with the resulting PC.",
+  "start": {
+    "area": "D1RG2A",
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "menu_steps": [
+    {"wait": 400},
+    {
+      "py": "import Start, DSCharGen, DSCharGenScreens as Sc\nStart.ShowParties()\nStart.OpenCustomParty()\nDSCharGen.OpenHub(0)\n# Open Gender & Race via step 0\nDSCharGen.STEP_HANDLERS['gender_race'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nassert Sc.L['mode'] == 'gender_race' and Sc.L['sex'] == 'M'\nby_row = {it['data']['row']: (i, it) for i, it in enumerate(Sc.L['items'])}\nassert by_row['MUL'][1]['enabled'] is True, 'Mul allowed for Male'\nassert by_row['THRI_KREEN'][1]['enabled'] is False, 'Thri-Kreen blocked for Male'\nassert Sc.SelectIndex(by_row['THRI_KREEN'][0]) is False\n# Switch to Female: Thri-Kreen allowed, Mul blocked\nSc.SetGender('F')\nby_row = {it['data']['row']: (i, it) for i, it in enumerate(Sc.L['items'])}\nassert by_row['THRI_KREEN'][1]['enabled'] is True, 'Thri-Kreen allowed for Female'\nassert by_row['MUL'][1]['enabled'] is False, 'Mul blocked for Female'\nassert Sc.SelectIndex(by_row['MUL'][0]) is False\nassert Sc.SelectIndex(by_row['THRI_KREEN'][0]) is True\nassert Sc.L['race'] == 'THRI_KREEN'\n# Switching back to Male must clear Thri-Kreen\nSc.SetGender('M')\nassert Sc.L['race'] is None, 'Thri-Kreen cleared when switching to Male'\n# Pick Male Mul\nby_row = {it['data']['row']: (i, it) for i, it in enumerate(Sc.L['items'])}\nassert Sc.SelectIndex(by_row['MUL'][0]) is True",
+      "time": 400
+    },
+    {"shot": "gender_race_mul"},
+    {
+      "py": "import DSCharGen, DSCharGenScreens as Sc\nSc.DonePressed()\nassert DSCharGen.S['draft']['race'] == 'MUL' and DSCharGen.S['draft']['sex'] == 'M'\n# Open Class for Mul: check Gladiator kit + no Preserver (MAGE)\nDSCharGen.STEP_HANDLERS['class'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nassert Sc.L['mode'] == 'class' and Sc.L['cls_tab'] == 'single'\nsingles = {(it['data']['row'], it['data']['kit_row']): i for i, it in enumerate(Sc.L['items'])}\nassert ('FIGHTER', 'GLADIATOR') in singles, singles\nassert ('MAGE', None) not in singles, 'Mul cannot be Preserver'\nassert Sc.SelectIndex(singles[('FIGHTER', 'GLADIATOR')]) is True",
+      "time": 400
+    },
+    {"shot": "class_gladiator"},
+    {
+      "py": "import DSCharGen, DSCharGenScreens as Sc\nSc.DonePressed()\nassert DSCharGen.S['draft']['class'] == 'FIGHTER' and DSCharGen.S['draft']['kit_row'] == 'GLADIATOR'\n# Switch to Human and verify Multi-Class tab is blocked\nDSCharGen.STEP_HANDLERS['gender_race'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nby_row = {it['data']['row']: i for i, it in enumerate(Sc.L['items'])}\nSc.SelectIndex(by_row['HUMAN'])\nSc.DonePressed()\nDSCharGen.STEP_HANDLERS['class'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nSc.SetClassTab('multi')\nassert Sc.L['cls_tab'] == 'single', 'Humans see single classes only'\nSc.BackPressed()\n# Switch to Female Half-Elf and pick Fighter/Druid multi-class\nDSCharGen.STEP_HANDLERS['gender_race'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nSc.SetGender('F')\nby_row = {it['data']['row']: i for i, it in enumerate(Sc.L['items'])}\nSc.SelectIndex(by_row['HALF_ELF'])\nSc.DonePressed()\nDSCharGen.STEP_HANDLERS['class'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nSc.SetClassTab('multi')\nassert Sc.L['cls_tab'] == 'multi'\nmultis = {it['data']['row']: i for i, it in enumerate(Sc.L['items'])}\nassert 'FIGHTER_DRUID' in multis, multis\nSc.SelectIndex(multis['FIGHTER_DRUID'])\nSc.DonePressed()\nassert DSCharGen.S['draft']['class'] == 'FIGHTER_DRUID' and DSCharGen.S['draft']['kit_row'] is None\n# Open Alignment for Fighter/Druid: True Neutral only\nDSCharGen.STEP_HANDLERS['alignment'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nby_a = {it['data']['row']: (i, it) for i, it in enumerate(Sc.L['items'])}\nassert by_a['TRUE_NEUTRAL'][1]['enabled'] is True\nassert by_a['LAWFUL_GOOD'][1]['enabled'] is False\nassert sum(1 for it in Sc.L['items'] if it['enabled']) == 1, 'Druid combo is True Neutral only'\nassert Sc.SelectIndex(by_a['LAWFUL_GOOD'][0]) is False\nassert Sc.SelectIndex(by_a['TRUE_NEUTRAL'][0]) is True",
+      "time": 400
+    },
+    {"shot": "alignment_druid"},
+    {
+      "py": "import DSCharGen, DSCharGenScreens as Sc\nSc.DonePressed()\nassert DSCharGen.S['draft']['alignment'] == 0x22\n# Change to Dwarf -> Dwarf cannot be Fighter/Druid, so class + alignment are invalidated\nDSCharGen.STEP_HANDLERS['gender_race'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nSc.SetGender('M')\nby_row = {it['data']['row']: i for i, it in enumerate(Sc.L['items'])}\nSc.SelectIndex(by_row['DWARF'])\nSc.DonePressed()\nassert 'class' not in DSCharGen.S['draft'] and 'alignment' not in DSCharGen.S['draft'], DSCharGen.S['draft']\n# Switch to Male Mul, pick Gladiator + Chaotic Good\nDSCharGen.STEP_HANDLERS['gender_race'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nby_row = {it['data']['row']: i for i, it in enumerate(Sc.L['items'])}\nSc.SelectIndex(by_row['MUL'])\nSc.DonePressed()\nDSCharGen.STEP_HANDLERS['class'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nsingles = {(it['data']['row'], it['data']['kit_row']): i for i, it in enumerate(Sc.L['items'])}\nSc.SelectIndex(singles[('FIGHTER', 'GLADIATOR')])\nSc.DonePressed()\nDSCharGen.STEP_HANDLERS['alignment'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nassert sum(1 for it in Sc.L['items'] if it['enabled']) == 9, 'Gladiator allows all 9 alignments'\nby_a = {it['data']['row']: i for i, it in enumerate(Sc.L['items'])}\nSc.SelectIndex(by_a['CHAOTIC_GOOD'])\nSc.DonePressed()\nassert DSCharGen.S['draft']['alignment'] == 0x31\n# Quick Fill remaining unimplemented steps (abilities/profs/psionics/portrait/name), keeping our choices\nDSCharGen.HubQuickFillPressed()\nassert DSCharGen.S['draft']['race'] == 'MUL' and DSCharGen.S['draft']['kit_row'] == 'GLADIATOR' and DSCharGen.S['draft']['alignment'] == 0x31\nDSCharGen.HubAcceptPressed()\nDSCharGen.PartyBeginPressed()",
+      "time": 400
+    }
+  ],
+  "steps": [
+    {"wait": 800},
+    {"expect": "Gender(Player1,1)", "label": "Player1 is male (1)"},
+    {"expect": "Race(Player1,MUL)", "label": "Player1 is mul"},
+    {"expect": "Class(Player1,FIGHTER)", "label": "Player1 is fighter"},
+    {"expect": "Kit(Player1,GLADIATOR)", "label": "Player1 has gladiator kit"},
+    {"expect": "Alignment(Player1,49)", "label": "Player1 is chaotic good (0x31 = 49)"}
+  ]
+}
