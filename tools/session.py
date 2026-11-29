@@ -49,14 +49,60 @@ class Lock:
         os.remove(LOCK)
 
 
-def load():
+def load(prune_missing=True):
     claims = json.load(open(CLAIMS, encoding='utf-8')) if os.path.exists(CLAIMS) else {}
+    if not prune_missing:
+        return claims
     return {s: c for s, c in claims.items() if os.path.isdir(paths.local_path(c['worktree']))}   # worktree gone: claim gone
 
 
 def save(claims):
     with open(CLAIMS, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(claims, f, indent=1)
+
+
+def _norm(p):
+    return os.path.normcase(os.path.normpath(paths.local_path(p)))
+
+
+def _is_wsl():
+    return os.name == 'posix' and ('WSL_DISTRO_NAME' in os.environ or os.path.exists('/proc/sys/fs/binfmt_misc/WSLInterop'))
+
+
+def registered_worktrees():
+    """Normalized local paths of worktrees currently registered with git."""
+    if _is_wsl():
+        # Linux git treats Windows D:/... gitdir paths as relative; inspect .git/worktrees/*/gitdir directly.
+        out = set()
+        wt_dir = os.path.join(GITDIR, 'worktrees')
+        if os.path.isdir(wt_dir):
+            for name in os.listdir(wt_dir):
+                gd = os.path.join(wt_dir, name, 'gitdir')
+                if os.path.isfile(gd):
+                    wt = os.path.dirname(paths.local_path(open(gd, encoding='utf-8').read().strip()))
+                    if os.path.isfile(os.path.join(wt, '.git')):
+                        out.add(_norm(wt))
+        return out
+    r = git('worktree', 'list', '--porcelain', check=False)
+    if r.returncode:
+        return set()
+    return {_norm(line[9:].strip()) for line in r.stdout.splitlines() if line.startswith('worktree ')}
+
+
+def branch_exists(branch):
+    return git('rev-parse', '--verify', '--quiet', 'refs/heads/' + branch, check=False).returncode == 0
+
+
+def is_merged_branch(branch):
+    """True if branch does not exist or its tip was merged into HEAD via a merge commit (--no-ff)."""
+    r = git('rev-parse', '--verify', '--quiet', 'refs/heads/' + branch, check=False)
+    if r.returncode:
+        return True
+    tip = r.stdout.strip()
+    has_parent = git('rev-parse', '--verify', '--quiet', tip + '~1', check=False).returncode == 0
+    rev_range = f'{tip}~1..HEAD' if has_parent else 'HEAD'
+    merges = git('log', '--merges', '--format=%P', rev_range, check=False).stdout.splitlines()
+    return any(tip in line.split()[1:] for line in merges)
 
 
 def last_activity(c):
@@ -89,7 +135,7 @@ def held_touches(claims):
 
 
 def need_main():
-    if os.name == 'posix' and ('WSL_DISTRO_NAME' in os.environ or os.path.exists('/proc/sys/fs/binfmt_misc/WSLInterop')):
+    if _is_wsl():
         sys.exit('on WSL, run mutating session.py commands with Windows Python so git worktrees and claims keep '
                  'Windows paths:\n  .venv/Scripts/python.exe tools/session.py ... < /dev/null')
     if paths.IS_WORKTREE:
@@ -109,8 +155,10 @@ def start(args):
     with Lock():
         claims = load()
         now = time.time()
+        reg = registered_worktrees()
         if '--task' not in args and '--new' not in args:
-            orphans = sorted((now - last_activity(c), s) for s, c in claims.items())
+            orphans = sorted((now - last_activity(c), s) for s, c in claims.items()
+                             if _norm(c['worktree']) in reg)
             orphans = [(age, s) for age, s in orphans if age > ORPHAN_H * 3600]
             if orphans:
                 age, slug = orphans[-1]
@@ -141,8 +189,14 @@ def start(args):
                 t = free[0]; slug = t['slug']
             touches = t['touches']
         wt = os.path.join(WT_ROOT, slug)
+        if os.path.isdir(wt) and _norm(wt) not in reg and not os.listdir(wt):
+            try:
+                os.rmdir(wt)
+            except OSError:
+                pass
         if os.path.exists(wt):
-            sys.exit(f'{wt} exists but is not claimed: inspect it, then `git worktree remove` it')
+            sys.exit(f'{wt} exists but is not claimed: inspect it, then remove it '
+                     f'(if empty, a shell or a background task started in it may still hold it as cwd)')
         git('worktree', 'add', '-q', '-b', 'task/' + slug, wt, 'HEAD')
         set_in_progress(wt, slug)
         claims[slug] = {'worktree': wt, 'branch': 'task/' + slug, 'touches': touches, 'started': now}
@@ -153,75 +207,120 @@ def start(args):
 
 
 def remove_worktree(c):
+    """Unregister and remove a worktree. Returns True if the folder is gone, False if a leftover folder remains."""
     wt = c['worktree']
-    out = os.path.join(wt, 'build')
-    if os.path.isdir(out):
-        shutil.rmtree(out, ignore_errors=True)
-    shutil.rmtree(os.path.join(wt, 'work'), ignore_errors=True)
-    r = git('worktree', 'remove', '--force', wt, check=False)
-    if r.returncode:
-        sys.exit(f'could not remove {wt} (leave the worktree and stop any background process holding it as its '
-                 f'working directory):\n{r.stderr}')
+    if os.path.isdir(wt):
+        for sub in ('build', 'work'):
+            p = os.path.join(wt, sub)
+            if os.path.isdir(p):
+                shutil.rmtree(p, ignore_errors=True)
+    git('worktree', 'prune', check=False)
+    if _norm(wt) in registered_worktrees():
+        r = git('worktree', 'remove', '--force', wt, check=False)
+        if r.returncode:
+            still_reg = _norm(wt) in registered_worktrees()
+            not_wt = 'is not a working tree' in (r.stderr or '').lower()
+            if still_reg and not not_wt:
+                sys.exit(f'could not remove {wt} (leave the worktree and stop any background task started in it — '
+                         f'a background task started in the worktree is still running):\n{r.stderr}')
+    if os.path.exists(wt):
+        shutil.rmtree(wt, ignore_errors=True)
+    if os.path.exists(wt):
+        print(f'WARNING: worktree unregistered, but folder left on disk: {wt}\n'
+              f'  Likely cause: a shell or a background task started in the worktree is still running.\n'
+              f'  Stop it and delete the empty folder once nothing holds it open.', file=sys.stderr)
+        return False
+    return True
 
 
 def finish(args):
     need_main()
     slug = args[0]
     with Lock():
-        claims = load()
+        claims = load(prune_missing=False)
         c = claims.get(slug) or sys.exit(f'no claim {slug}')
-        dirty = git('status', '--porcelain', '--untracked-files=no', cwd=c['worktree']).stdout.strip()
-        if dirty:
-            sys.exit(f'{slug}: uncommitted changes in the worktree:\n{dirty}')
-        if not git('log', '--oneline', 'HEAD..' + c['branch']).stdout.strip():
+        reg = registered_worktrees()
+        is_reg = _norm(c['worktree']) in reg and os.path.isdir(c['worktree'])
+        if is_reg:
+            dirty = git('status', '--porcelain', '--untracked-files=no', cwd=c['worktree']).stdout.strip()
+            if dirty:
+                sys.exit(f'{slug}: uncommitted changes in the worktree:\n{dirty}')
+        has_branch = branch_exists(c['branch'])
+        ahead = git('log', '--oneline', 'HEAD..' + c['branch']).stdout.strip() if has_branch else ''
+        already_merged = (not has_branch) or (not ahead and (is_merged_branch(c['branch']) or not is_reg))
+        if not ahead and not already_merged:
             sys.exit(f'{slug}: {c["branch"]} has no commits beyond main (nothing to merge; use drop)')
-        # the board is generated: a stale copy in main must not block the merge (it is regenerated below)
-        git('restore', '--source=HEAD', '--worktree', '--', '.okf/tasks/index.md', check=False)
-        r = git('merge', '--no-ff', '--no-edit', c['branch'], check=False)
-        if r.returncode:
-            bad = [f for f in git('diff', '--name-only', '--diff-filter=U').stdout.split() if f]
-            if not bad:
-                sys.exit(f'{slug}: merge refused (nothing merged): main has uncommitted changes in files the branch '
-                         f'changes. Ask the user to commit or drop them, then finish again.\n{r.stdout}{r.stderr}')
-            if bad and all(f == '.okf/tasks/index.md' for f in bad):
-                subprocess.run([sys.executable, os.path.join(paths.HERE, 'okf_tasks.py')], cwd=paths.MAIN,
-                               capture_output=True)
-                git('add', '.okf/tasks/index.md')
-                git('commit', '--no-edit', '-q')
-            else:
-                git('merge', '--abort', check=False)
-                sys.exit(f'{slug}: merge conflict in {", ".join(bad) or "?"}: aborted. In the worktree run '
-                         f'`git merge main`, resolve, retest, commit, then finish again.\n{r.stdout}{r.stderr}')
-        # the board in main: regenerate so it reflects the merged task states
-        subprocess.run([sys.executable, os.path.join(paths.HERE, 'okf_tasks.py')], cwd=paths.MAIN, capture_output=True)
-        if git('status', '--porcelain', '--', '.okf/tasks/index.md').stdout.strip():
-            git('commit', '-q', '-m', f'task board after merging {slug}', '--', '.okf/tasks/index.md')
-        remove_worktree(c)
-        git('branch', '-d', c['branch'], check=False)
-        del claims[slug]; save(claims)
-    print(f'MERGED {slug} into main; worktree and branch removed')
+        if not already_merged:
+            # the board is generated: a stale copy in main must not block the merge (it is regenerated below)
+            git('restore', '--source=HEAD', '--worktree', '--', '.okf/tasks/index.md', check=False)
+            r = git('merge', '--no-ff', '--no-edit', c['branch'], check=False)
+            if r.returncode:
+                bad = [f for f in git('diff', '--name-only', '--diff-filter=U').stdout.split() if f]
+                if not bad:
+                    sys.exit(f'{slug}: merge refused (nothing merged): main has uncommitted changes in files the branch '
+                             f'changes. Ask the user to commit or drop them, then finish again.\n{r.stdout}{r.stderr}')
+                if bad and all(f == '.okf/tasks/index.md' for f in bad):
+                    subprocess.run([sys.executable, os.path.join(paths.HERE, 'okf_tasks.py')], cwd=paths.MAIN,
+                                   capture_output=True)
+                    git('add', '.okf/tasks/index.md')
+                    git('commit', '--no-edit', '-q')
+                else:
+                    git('merge', '--abort', check=False)
+                    sys.exit(f'{slug}: merge conflict in {", ".join(bad) or "?"}: aborted. In the worktree run '
+                             f'`git merge main`, resolve, retest, commit, then finish again.\n{r.stdout}{r.stderr}')
+            # the board in main: regenerate so it reflects the merged task states
+            subprocess.run([sys.executable, os.path.join(paths.HERE, 'okf_tasks.py')], cwd=paths.MAIN, capture_output=True)
+            if git('status', '--porcelain', '--', '.okf/tasks/index.md').stdout.strip():
+                git('commit', '-q', '-m', f'task board after merging {slug}', '--', '.okf/tasks/index.md')
+        removed = remove_worktree(c)
+        if has_branch:
+            br = git('branch', '-d', c['branch'], check=False)
+            if br.returncode:
+                print(f'WARNING: could not delete branch {c["branch"]}: {br.stderr.strip()}', file=sys.stderr)
+        del claims[slug]
+        claims = {s: v for s, v in claims.items() if os.path.isdir(paths.local_path(v['worktree']))}
+        save(claims)
+    tail = 'worktree and branch removed' if removed else f'branch removed; leftover folder remains: {c["worktree"]}'
+    if already_merged:
+        print(f'CLEANED UP {slug} (already merged into main); {tail}')
+    else:
+        print(f'MERGED {slug} into main; {tail}')
 
 
 def drop(args):
     need_main()
     slug = args[0]
     with Lock():
-        claims = load()
+        claims = load(prune_missing=False)
         c = claims.get(slug) or sys.exit(f'no claim {slug}')
-        if git('log', '--oneline', 'HEAD..' + c['branch']).stdout.strip() and '--force' not in args:
+        has_branch = branch_exists(c['branch'])
+        if has_branch and git('log', '--oneline', 'HEAD..' + c['branch']).stdout.strip() and '--force' not in args:
             sys.exit(f'{slug}: {c["branch"]} has unmerged commits; pass --force to throw them away')
-        remove_worktree(c)
-        git('branch', '-D', c['branch'], check=False)
-        del claims[slug]; save(claims)
-    print(f'DROPPED {slug}')
+        removed = remove_worktree(c)
+        if has_branch:
+            br = git('branch', '-D', c['branch'], check=False)
+            if br.returncode:
+                print(f'WARNING: could not delete branch {c["branch"]}: {br.stderr.strip()}', file=sys.stderr)
+        del claims[slug]
+        claims = {s: v for s, v in claims.items() if os.path.isdir(paths.local_path(v['worktree']))}
+        save(claims)
+    tail = '' if removed else f' (leftover folder remains: {c["worktree"]})'
+    print(f'DROPPED {slug}{tail}')
 
 
 def status(args):
     claims = load()
+    reg = registered_worktrees()
     now = time.time()
     for s, c in sorted(claims.items()):
         age = (now - last_activity(c)) / 3600
-        print(f'{s}: {c["worktree"]}  idle {age:.1f} h{"  (orphan: next start resumes it)" if age > ORPHAN_H else ""}')
+        if _norm(c['worktree']) not in reg:
+            note = '  (unregistered worktree: run finish or drop)'
+        elif age > ORPHAN_H:
+            note = '  (orphan: next start resumes it)'
+        else:
+            note = ''
+        print(f'{s}: {c["worktree"]}  idle {age:.1f} h{note}')
     print(f'{len(claims)} claim(s)')
 
 
