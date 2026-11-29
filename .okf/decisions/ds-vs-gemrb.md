@@ -26,7 +26,7 @@ See also [Port decisions](/decisions/port-decisions.md), [Click interaction mode
 | Combat | Turn-based tactical combat | GemRB real time with pause | Deliberate (user, 2026-11-23): GemRB plays this way natively |
 | Magic and psionics | DS spell and psionic systems | GemRB spells + innate SPLs and variables | Deliberate stand-in; real systems in [Phase 4](/tasks/phase-4-rules-ui.md) |
 | Interaction | Separate USE, LOOK, TALK commands; use-item cursor | One BG2 click (talk, else USE, else LOOK); USEWITH as item-gated replies | Deliberate (user, 2026-11-24): no new UI modes |
-| Interaction distance | Handlers test NEXTTO: the party must stand next to the object | Handler runs from any distance | To fix the GemRB way: walk up, then act ([nextto-adjacency](/tasks/nextto-adjacency.md)) |
+| Interaction distance | Handlers test NEXTTO: the party must stand next to the object | Walk up on click, then act (info points via `TRAP_USEPOINT` + `WalkedToTrigger`; `NEXTTO` translated) | Fixed (2026-11-29, [nextto-adjacency](/tasks/nextto-adjacency.md)) |
 | Party on the map | One leader figure while exploring, all members in combat | Every member always shown | Deliberate (user, 2026-11-27): GemRB way |
 | Party size | At most 4 | GemRB default 6 | To fix ([max-party-size-4](/tasks/max-party-size-4.md)) |
 | Movement | Walk | Jog by default | Deliberate (user, 2026-11-24); toggle in [walk-jog-toggle](/tasks/walk-jog-toggle.md) |

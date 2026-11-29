@@ -1,0 +1,62 @@
+{
+  "name": "click_far_object",
+  "about": "Clicking a far non-actor info point makes the PC walk there first (TRAP_USEPOINT -> TriggerWalkTo -> WalkedToTrigger + Range), and the handler runs only on arrival (.okf/tasks/nextto-adjacency.md). Starts in D1RG03 408 px south of statue 2014 (Obj2014_0, use point 3032,3942), clicks the statue, verifies no dialog opened mid-walk, waits for S067E77F on arrival, closes it, and verifies Player1 walked up adjacent to the statue.",
+  "start": {
+    "area": "D1RG03",
+    "pos": [
+      3012,
+      4350
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    },
+    "actions": [
+      "Explore()"
+    ]
+  },
+  "watch": [
+    "TK2014",
+    "TU2014"
+  ],
+  "timeout": 40,
+  "steps": [
+    {
+      "until": "Global(\"TK2014\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Global(\"TK2014\",\"GLOBAL\",1)",
+      "label": "D1RG03 init registered statue 2014 LOOK handler"
+    },
+    {
+      "click": [
+        3012,
+        3939
+      ],
+      "time": 1200,
+      "recenter": false
+    },
+    {
+      "py": "import DSHarness\nassert not DSHarness.InDialog(), 'dialog opened before PC arrived at statue'",
+      "time": 100
+    },
+    {
+      "dialog": "S067E77F"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 300
+    },
+    {
+      "do": "SaveObjectLocation(\"GLOBALDSHPOS\",\"\",Player1)",
+      "who": 1,
+      "time": 200
+    },
+    {
+      "py": "p = GemRB.GetGameVar('DSHPOS'); x, y = p & 0xFFFF, p >> 16\nassert abs(x - 3012) <= 180 and abs(y - 3939) <= 180, f'PC not adjacent to statue: ({x},{y})'",
+      "time": 100
+    }
+  ]
+}
