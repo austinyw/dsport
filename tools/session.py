@@ -1,15 +1,18 @@
 """One session = one task = one git worktree. Sessions call this themselves; the user never runs git.
 
-Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe:
-  session.py start [--task SLUG | --new SLUG]  claim a task and create its worktree; prints WORKTREE <path>.
+Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, append < /dev/null):
+  session.py start [--task SLUG | --new SLUG]  claim a task and create its worktree; prints WORKTREE and VENV paths.
                      No option: resume an orphaned worktree (idle > 2 h, its session stopped), else claim the first
                      ready task (okf_tasks order) that no session holds and whose `touches` overlap no held task.
                      --task: that task (refused if held or overlapping); --new: a task the session will write itself.
   session.py finish SLUG    merge task/SLUG into main (index.md conflicts regenerated), remove the worktree + branch,
-                            release the claim. Leave the worktree first (ExitWorktree keep): a cwd cannot be deleted.
+                            release the claim. Leave the worktree and stop any background process holding it as its
+                            working directory first: Windows cannot delete a folder held open as a cwd.
   session.py drop SLUG [--force]   give a claim up without merging (--force if the branch has unmerged commits).
-  session.py status         claims, their worktrees and idle time.
+  session.py status         claims, their worktrees and idle time (also safe under WSL Linux python3).
 Claims live in <main>/.git/dsport-claims.json: shared by every worktree, never committed.
+Worktrees default to <main>/.claude/worktrees/<slug> (compatible with Claude Code's worktree tooling); set
+DS_WORKTREES to place new worktrees elsewhere (e.g. .worktrees).
 """
 import json, os, re, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -19,7 +22,7 @@ import okf_tasks
 GITDIR = os.path.join(paths.MAIN, '.git')
 CLAIMS = os.path.join(GITDIR, 'dsport-claims.json')
 LOCK = os.path.join(GITDIR, 'dsport-claims.lock')
-WT_ROOT = os.path.join(paths.MAIN, '.claude', 'worktrees')
+WT_ROOT = os.path.abspath(os.environ.get('DS_WORKTREES') or os.path.join(paths.MAIN, '.claude', 'worktrees'))
 ORPHAN_H = 2.0
 SKIP_DIRS = {'build', 'work', '__pycache__', '.git', '.venv'}
 
@@ -48,17 +51,18 @@ class Lock:
 
 def load():
     claims = json.load(open(CLAIMS, encoding='utf-8')) if os.path.exists(CLAIMS) else {}
-    return {s: c for s, c in claims.items() if os.path.isdir(c['worktree'])}   # worktree gone: claim gone
+    return {s: c for s, c in claims.items() if os.path.isdir(paths.local_path(c['worktree']))}   # worktree gone: claim gone
 
 
 def save(claims):
-    json.dump(claims, open(CLAIMS, 'w', encoding='utf-8'), indent=1)
+    with open(CLAIMS, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(claims, f, indent=1)
 
 
 def last_activity(c):
     """Newest mtime of the worktree's own files (sources, SESSION.md, harness run, GemRB.log), its git index, or
     the claim/adoption time."""
-    wt, t = c['worktree'], c.get('adopted', c['started'])
+    wt, t = paths.local_path(c['worktree']), c.get('adopted', c['started'])
     name = os.path.basename(wt)
     for p in (os.path.join(GITDIR, 'worktrees', name, 'index'), os.path.join(wt, 'build', 'harness', 'current'),
               os.path.join(wt, 'build', 'ds1', 'GemRB.log'), os.path.join(wt, 'build', 'build_last.txt')):
@@ -85,6 +89,9 @@ def held_touches(claims):
 
 
 def need_main():
+    if os.name == 'posix' and ('WSL_DISTRO_NAME' in os.environ or os.path.exists('/proc/sys/fs/binfmt_misc/WSLInterop')):
+        sys.exit('on WSL, run mutating session.py commands with Windows Python so git worktrees and claims keep '
+                 'Windows paths:\n  .venv/Scripts/python.exe tools/session.py ... < /dev/null')
     if paths.IS_WORKTREE:
         sys.exit(f'run session.py from the main checkout ({paths.MAIN}); this is a worktree')
 
@@ -93,7 +100,8 @@ def set_in_progress(wt, slug):
     p = os.path.join(wt, '.okf', 'tasks', slug + '.md')
     if os.path.exists(p):
         b = open(p, encoding='utf-8').read()
-        open(p, 'w', encoding='utf-8').write(re.sub(r'(?m)^task_state: \S+', 'task_state: in-progress', b, count=1))
+        with open(p, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(re.sub(r'(?m)^task_state: \S+', 'task_state: in-progress', b, count=1))
 
 
 def start(args):
@@ -109,6 +117,7 @@ def start(args):
                 claims[slug]['adopted'] = now; save(claims)
                 print(f'RESUME {slug} (idle {age / 3600:.1f} h): continue from its SESSION.md')
                 print(f'WORKTREE {claims[slug]["worktree"]}')
+                print(f'VENV {paths.VENV}')
                 return
         tasks = okf_tasks.load()
         if '--new' in args:
@@ -140,6 +149,7 @@ def start(args):
         save(claims)
     print(f'CLAIMED {slug}' + (f': {tasks[slug]["title"]}' if slug in tasks else ' (new task: write its file)'))
     print(f'WORKTREE {wt}')
+    print(f'VENV {paths.VENV}')
 
 
 def remove_worktree(c):
@@ -150,7 +160,8 @@ def remove_worktree(c):
     shutil.rmtree(os.path.join(wt, 'work'), ignore_errors=True)
     r = git('worktree', 'remove', '--force', wt, check=False)
     if r.returncode:
-        sys.exit(f'could not remove {wt} (is it a shell\'s cwd? ExitWorktree keep first):\n{r.stderr}')
+        sys.exit(f'could not remove {wt} (leave the worktree and stop any background process holding it as its '
+                 f'working directory):\n{r.stderr}')
 
 
 def finish(args):

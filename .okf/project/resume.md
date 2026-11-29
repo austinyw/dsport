@@ -11,7 +11,7 @@ generated:
 
 # Shared session notes
 
-Read at session start (after CLAUDE.md's session loop). Since 2026-11-26 every task runs in its own worktree via `tools/session.py`; where a session stopped is in that worktree's `SESSION.md` (gitignored), and an orphaned worktree is resumed by the next `session.py start`. Add to this file only in a task commit (a question or a pitfall), never rewrite it whole: several branches merge into it.
+Read at session start (after `AGENTS.md`'s session loop, plus `CLAUDE.md` or `GEMINI.md` for your harness). Since 2026-11-26 every task runs in its own worktree via `tools/session.py`; where a session stopped is in that worktree's `SESSION.md` (gitignored), and an orphaned worktree is resumed by the next `session.py start`. Add to this file only in a task commit (a question or a pitfall), never rewrite it whole: several branches merge into it.
 
 ## State of main
 All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in main and not ours: bg1_dialogue.jpg, dsun_dialogue.png.
@@ -50,3 +50,4 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 - A translator change can push a dialog over the budget with no failing scenario: talk-range-guards made the Outcast's G2010001 TOO BIG (not built, the NPC can't talk). After a translator change, compare `grep -h "TOO BIG\|RECURSION" work/ds1/src/todo/todo_rgn*.txt` with main's build.
 - Bisecting one dialog without a build: `git archive <rev> tools | tar -x -C <dir>/<rev>`, then from `<dir>/<rev>/tools` run `translate/try_dialog.py 1E G2010001` with `DS_DS1`, `DS_EXTRACT` set; older revs find the game as `<dir>/Dark Sun`, so put a junction to it there.
 - A translator change that frees a dialog from the state budget can blow up its transitions (outcast-dialog-explosion: S211067A 17 KB -> 36 MB, one state with 32,860 transitions; the build took > 10 min). Besides the TOO BIG list, compare .d sizes against a baseline build (`MAX_TRANS` now caps a state at 4096).
+- On WSL (Antigravity), Windows `.exe` binaries (`.venv/Scripts/python.exe`, `git.exe`) launched over WSL interop hang on the Linux PTY stdin unless `< /dev/null` is passed; see `GEMINI.md`. Also fixed in `workflow-harness-agnostic`: `session.py` now writes LF (`newline='\n'`) in `set_in_progress`/`save`, and `paths.local_path` lets WSL `python3` read Windows worktree paths in `session.py status` and `okf_tasks.py`.

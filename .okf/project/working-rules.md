@@ -31,9 +31,9 @@ The port must run on other people's stock GemRB installs. Never edit GemRB's bin
 - Never commit `build/`, `work/`, `extract/` or `ref/` (SSI data or clones).
 
 ## Editing
-- **Never** put `\n`/`\0` escapes in Python code passed through bash heredocs/`sed`/`-c`: it corrupted files five times. Edit Python with the Edit/Write tools only.
-- Heredocs mangle non-ASCII characters (e.g. §) on this Windows shell: write such text with Edit/Write.
-- Run Python with `.venv/Scripts/python.exe` (numpy, PIL); the system Python lacks them.
+- **Never** write or edit Python or non-ASCII files through shell heredocs, `sed`, `-c`, or shell redirection: both Bash heredocs and Windows shells mangle `\n`/`\0` escapes and non-ASCII characters (e.g. §) — it corrupted files five times. Use your file-editing tools (`Edit`/`Write`) only.
+- Run Python tools that need numpy/PIL or GemRB with `.venv/Scripts/python.exe` (under WSL, redirect `< /dev/null` so Windows `.exe` interop does not stall on the PTY stdin); system Python lacks numpy/PIL.
+- Keep shell commands portable across Windows PowerShell and WSL bash where possible, and prefer Python stdlib or `git` over Unix-only text utilities when documenting shared commands.
 
 ## Testing
 - Write a harness scenario for each translated behaviour or bug and read its report, never raw GemRB logs ([Play-test harness](/testing/play-test-harness.md), [Scenario format](/testing/scenario-format.md)). Logs are expensive to read.
