@@ -137,7 +137,7 @@ class Ctx:
             for r, a in self.areas.items():
                 for _wed, grp, _tiles in getattr(a, 'door_groups', []):
                     ref = C.DoorRef(f'DR{grp[0].oid}', r, [c for d in grp for c in d.cells],
-                                    any(d.toggle for d in grp), bool(grp[0].state & 0x0C))
+                                    any(d.toggle for d in grp), bool(grp[0].state & 0x0E))
                     for d in grp:
                         self._doors[d.oid] = ref
         return self._doors.get(oid)
