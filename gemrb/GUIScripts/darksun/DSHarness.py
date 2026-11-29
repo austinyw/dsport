@@ -57,9 +57,88 @@ def ScenarioParty():
 		return 0
 
 
-def Start():
+def HasMenuSteps():
+	"""Start.py asks before SkipIntroVideos: does the scenario drive Start/CharGen menu_steps first?"""
+	try:
+		with open(os.path.join(DIR, "scenario.json"), encoding="utf-8") as f:
+			return bool(json.load(f).get("menu_steps"))
+	except Exception:
+		return False
+
+
+def StartMenu():
+	"""Run scenario menu_steps on the Start / CharGen screens before Game.EnterGame()."""
 	S.clear()
 	S["t0"] = time.time()
+	try:
+		with open(os.path.join(DIR, "scenario.json"), encoding="utf-8") as f:
+			S["sc"] = json.load(f)
+	except Exception as e:
+		print("[DSHarness] cannot read scenario: %r" % (e,))
+		return
+	S.update(menu_started=True, in_game=False, menu_idx=-1, wait_until=0, phase="menu")
+	open(os.path.join(DIR, "events.jsonl"), "w").close()
+	Emit("start", name=S["sc"].get("name"))
+	GemRB.SetTimer(MenuTick, TICK, 1)
+
+
+def MenuTick():
+	try:
+		_MenuTick()
+	except Exception as e:
+		import traceback
+		Emit("error", where="harness_menu", msg=repr(e), tb=traceback.format_exc()[-600:])
+		Finish("harness error")
+
+
+def _MenuTick():
+	if S.get("in_game") or S.get("phase") == "done":
+		return
+	now = time.time()
+	if now - S["t0"] > S["sc"].get("timeout", 120):
+		Finish("timeout")
+		return
+	if now < S["wait_until"]:
+		GemRB.SetTimer(MenuTick, TICK, 1)
+		return
+	steps = S["sc"].get("menu_steps", [])
+	S["menu_idx"] += 1
+	if S["menu_idx"] >= len(steps):
+		# menu_steps done; wait for Game.EnterGame() -> Start(), keeping timeout active
+		GemRB.SetTimer(MenuTick, TICK, 1)
+		return
+	st = steps[S["menu_idx"]]
+	k = next(iter(st))
+	if k == "py":
+		try:
+			exec(st["py"], {"GemRB": GemRB, "__name__": "dsharness_menu_py"})
+			Emit("py", code=st["py"][:120])
+		except Exception as e:
+			import traceback
+			where = " / ".join("%s:%d" % (f.filename.split("/")[-1].split("\\")[-1], f.lineno)
+			                   for f in traceback.extract_tb(e.__traceback__)[1:])
+			Emit("fail", step=S["menu_idx"], msg="menu py: %s: %s (at %s)" % (type(e).__name__, e, where))
+		S["wait_until"] = now + st.get("time", 600) / 1000.0
+	elif k == "shot":
+		Emit("shot", name=st["shot"])
+		S["wait_until"] = now + 0.8
+	elif k == "wait":
+		S["wait_until"] = now + st["wait"] / 1000.0
+	elif k == "key":
+		Emit("key", key=st["key"], delay=st.get("delay", 300))
+		S["wait_until"] = now + st.get("time", 1000) / 1000.0
+	else:
+		Emit("fail", step=S["menu_idx"], msg="unknown menu step " + k)
+	if not S.get("in_game") and S.get("phase") != "done":
+		GemRB.SetTimer(MenuTick, TICK, 1)
+
+
+def Start():
+	was_menu = bool(S.get("menu_started"))
+	prev_t0 = S.get("t0")
+	S.clear()
+	S["t0"] = prev_t0 if (was_menu and prev_t0) else time.time()
+	S["in_game"] = True
 	try:
 		with open(os.path.join(DIR, "scenario.json"), encoding="utf-8") as f:
 			S["sc"] = json.load(f)
@@ -72,8 +151,9 @@ def Start():
 	for name, val in S["sc"].get("start", {}).get("pre_globals", {}).items():
 		GemRB.SetGlobal(name, "GLOBAL", int(val))
 	PinRandom()
-	open(os.path.join(DIR, "events.jsonl"), "w").close()
-	Emit("start", name=S["sc"].get("name"))
+	if not was_menu:
+		open(os.path.join(DIR, "events.jsonl"), "w").close()
+		Emit("start", name=S["sc"].get("name"))
 	GemRB.SetTimer(Tick, TICK, -1)
 
 

@@ -1,0 +1,47 @@
+{
+  "name": "chargen_hub",
+  "about": "Chargen UI shell, party formation and BG2-style hub (task chargen-hub): opens Start -> Custom party -> Party Formation (4 slots), opens the Character Hub for slot 1, Quick Fills + Accepts slot 1, uses Quick Party to fill remaining slots, captures screenshots of both screens, clicks Begin -> SetupGame enters D1RG2A with the 4-member custom party and verifies every PC in-engine.",
+  "start": {
+    "area": "D1RG2A",
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "menu_steps": [
+    {"wait": 400},
+    {
+      "py": "import Start, DSCharGen\nStart.ShowParties()\nStart.OpenCustomParty()\nassert DSCharGen.S['win_party'] is not None, 'party formation window open'\nassert DSCharGen.S['slots'] == [None, None, None, None], 'slots start empty'",
+      "time": 400
+    },
+    {"shot": "party_formation_empty"},
+    {
+      "py": "import DSCharGen\nDSCharGen.OpenHub(0)\nassert DSCharGen.S['win_hub'] is not None, 'hub window open'\nDSCharGen.HubQuickFillPressed()\nassert DSCharGen.S['draft'].get('name') == 'Aric', DSCharGen.S['draft']",
+      "time": 400
+    },
+    {"shot": "chargen_hub"},
+    {
+      "py": "import DSCharGen\nDSCharGen.HubAcceptPressed()\nassert DSCharGen.S['win_hub'] is None and DSCharGen.S['slots'][0] is not None, 'slot 0 accepted'\nDSCharGen.QuickPartyPressed()\nassert all(DSCharGen.S['slots']), 'all 4 slots filled'",
+      "time": 400
+    },
+    {"shot": "party_formation_full"},
+    {
+      "py": "import DSCharGen\nDSCharGen.PartyBeginPressed()",
+      "time": 400
+    }
+  ],
+  "steps": [
+    {"wait": 800},
+    {
+      "py": "from ie_stats import *\nimport GUICommon\nassert GemRB.GetPartySize() == 4, GemRB.GetPartySize()\nnames = [GemRB.GetPlayerName(i, 0) for i in range(1, 5)]\nassert names == ['Aric', 'Korrak', 'Lyris', 'Chikra'], names\nassert GemRB.GetPlayerStat(1, IE_KIT) == 0\nassert GemRB.GetPlayerStat(2, IE_KIT) == 0x40000\nassert GemRB.GetPlayerStat(3, IE_KIT) == 0\nassert GemRB.GetPlayerStat(4, IE_KIT) == 0\nassert GemRB.GetPlayerPortrait(1, 1)['ResRef'] == 'D1P001S'\nassert GemRB.GetPlayerPortrait(2, 1)['ResRef'] == 'D1P061S'\nassert GemRB.GetPlayerPortrait(3, 1)['ResRef'] == 'D2P054S'\nassert GemRB.GetPlayerPortrait(4, 1)['ResRef'] == 'D2P030S'\nassert sum(GemRB.GetKnownSpellsCount(4, 2, lv) for lv in range(9)) == 3, 'psionicist 3 powers'\nprint('custom party verified in D1RG2A')",
+      "time": 400
+    },
+    {"shot": "in_game_party"},
+    {"expect": "Race(Player1,HUMAN)", "label": "Player1 is human"},
+    {"expect": "Class(Player1,FIGHTER)", "label": "Player1 is fighter"},
+    {"expect": "Race(Player2,MUL)", "label": "Player2 is mul"},
+    {"expect": "Kit(Player2,GLADIATOR)", "label": "Player2 has gladiator kit"},
+    {"expect": "Race(Player3,ELF)", "label": "Player3 is elf"},
+    {"expect": "Class(Player3,FIGHTER_MAGE_THIEF)", "label": "Player3 is fighter/preserver/thief"},
+    {"expect": "Race(Player4,THRI_KREEN)", "label": "Player4 is thri-kreen"},
+    {"expect": "Class(Player4,CLASS13)", "label": "Player4 is psionicist"}
+  ]
+}
