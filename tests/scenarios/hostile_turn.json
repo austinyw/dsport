@@ -58,6 +58,15 @@
       "label": "the hit did DS damage (1d8+8 natural attack, at least 9)"
     },
     {
+      "combat": {
+        "attacker": "Guard",
+        "target": "Jora",
+        "result": "hit",
+        "min_damage": 9
+      },
+      "label": "combat outcome: Guard hit Jora for at least 9 damage"
+    },
+    {
       "expect": "Allegiance(\"DS248_2\",255)",
       "label": "248 turned hostile (SET_ALLEGIANCE; checked on DS248_2: the drummers TRANSFORM into copies of 248 that also answer to DS248)"
     },
