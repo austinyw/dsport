@@ -3,7 +3,7 @@ type: task
 title: 'Document the local GemRB repo at ..\gemrb'
 description: 'Note in project/agent docs that the local GemRB git repo lives at ..\gemrb, where we can inspect upstream code when needed and stage commits to turn into MRs.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Record in the repo's agent instructions and OKF reference docs that a local GemRB git repository is located at `..\gemrb` (relative to `dsport/`), where sessions can read upstream GemRB code if necessary and stage commits on branches to turn into upstream MRs.
+
+**Result:** Documented `..\gemrb` (and its distinction from read-only `ref/gemrb-src`) in `AGENTS.md`, `.okf/reference/gemrb-reference.md`, and `.okf/project/working-rules.md`.
 
 ## Context
 - `AGENTS.md` currently notes that GemRB is not ours and never to modify the shipped engine or `ref/gemrb-src`, and that an engine change becomes an upstream PR or custom build.
