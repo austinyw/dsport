@@ -3,11 +3,11 @@ type: task
 title: 'Make the session and task workflow harness-agnostic'
 description: 'Remove Claude Code-specific assumptions (worktree path, EnterWorktree/ExitWorktree/TaskStop, CLAUDE.md-only links, Git Bash idioms) from tools/session.py, agent instruction files, and OKF workflow docs so any agent harness can work on dsport.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: []
-touches: [tools/session.py, tools/paths.py, .gitignore, CLAUDE.md, GEMINI.md, AGENTS.md, .okf/index.md, .okf/project/task-workflow.md, .okf/project/working-rules.md, .okf/project/resume.md, .okf/ideas/inbox.md, .okf/tasks/session-finish-half-removed.md]
+touches: [tools/session.py, tools/paths.py, tools/okf_tasks.py, .gitignore, CLAUDE.md, GEMINI.md, AGENTS.md, .okf/index.md, .okf/project/task-workflow.md, .okf/project/working-rules.md, .okf/project/resume.md, .okf/ideas/inbox.md, .okf/tasks/session-finish-half-removed.md]
 tags: [workflow, worktrees, session, tooling]
 generated:
   by: antigravity/gemini
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Any coding-agent harness (Antigravity, Claude Code, Codex, etc.) can follow the dsport session loop, worktree claims, OKF workflow, and shell conventions without hitting Claude-specific tool names, paths, shell assumptions, or drifting instruction files.
+
+**Result (2026-11-28):** Moved shared rules into `AGENTS.md` with thin harness shims in `CLAUDE.md` (Windows PowerShell CLI) and tracked `GEMINI.md` (WSL under Windows); added `paths.local_path`/`paths.VENV` so WSL Linux `python3` reads Windows claims and `.git` pointers; updated `session.py` (`DS_WORKTREES` env override keeping `.claude/worktrees` default for Claude compatibility, LF writes in `set_in_progress`/`save`, `VENV` output, neutral messages, WSL Linux guard on mutating commands) and `okf_tasks.py`/`claimed()`; added `.worktrees/` to `.gitignore`; updated OKF workflow docs (`index.md`, `task-workflow.md`, `working-rules.md`, `resume.md`, `ideas/inbox.md`, `session-finish-half-removed.md`). Verified with throwaway `start` → `finish`, `DS_WORKTREES` `start --new` → `drop`, WSL `python3` tests, and `okf_tasks.py --check`.
 
 ## Context
 - [Task workflow](/project/task-workflow.md) "Parallel sessions (worktrees)" and [Working rules](/project/working-rules.md).

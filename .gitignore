@@ -7,4 +7,5 @@ __pycache__/
 *.pyc
 2e pdfs/
 .claude/worktrees/
+.worktrees/
 SESSION.md

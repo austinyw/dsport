@@ -69,7 +69,7 @@ def claimed():
     import json, paths
     f = os.path.join(paths.MAIN, '.git', 'dsport-claims.json')
     claims = json.load(open(f, encoding='utf-8')) if os.path.exists(f) else {}
-    return {s for s, c in claims.items() if os.path.isdir(c['worktree'])}
+    return {s for s, c in claims.items() if os.path.isdir(paths.local_path(c['worktree']))}
 
 
 def bucket(t, tasks):
