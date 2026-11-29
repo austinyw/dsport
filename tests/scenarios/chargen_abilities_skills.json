@@ -1,0 +1,40 @@
+{
+  "name": "chargen_abilities_skills",
+  "about": "Chargen Abilities, Weapon Proficiencies, and Thief Skills subscreens (task chargen-abilities-skills): verifies DS1 ability rolling, Store/Reroll/Recall, +/- point pool redistribution and bounds clamping, Preserver vs Fighter/Preserver/Thief proficiency caps and Reset, Thief skill allocation with Elf + DEX bonus preview, Quick Fill preservation, and resulting PC stats in D1RG2A.",
+  "start": {
+    "area": "D1RG2A",
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "menu_steps": [
+    {"wait": 400},
+    {
+      "py": "import random, Start, DSCharGen, DSCharGenScreens as Sc, DSCharGenRules as Rules\nStart.ShowParties()\nStart.OpenCustomParty()\nDSCharGen.OpenHub(0)\n# Pick Female Elf + Preserver first to verify Preserver weapon caps (only dagger/staff/thrown/sling, 1 slot)\nDSCharGen.STEP_HANDLERS['gender_race'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nSc.SetGender('F')\nSc.SelectIndex({it['data']['row']: i for i, it in enumerate(Sc.L['items'])}['ELF'])\nSc.DonePressed()\nDSCharGen.STEP_HANDLERS['class'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nSc.SelectIndex({(it['data']['row'], it['data']['kit_row']): i for i, it in enumerate(Sc.L['items'])}[('MAGE', None)])\nSc.DonePressed()\nDSCharGen.STEP_HANDLERS['proficiencies'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nassert Sc.A['mode'] == 'proficiencies' and Sc.A['total'] == 1 and Sc.A['pool'] == 1\nby_w = {it['key']: (i, it) for i, it in enumerate(Sc.A['items'])}\nassert by_w['LONG_SWORD'][1]['max'] == 0 and Sc.AdjustAlloc(by_w['LONG_SWORD'][0], 1) is False\nassert by_w['DAGGER'][1]['max'] == 1 and Sc.AdjustAlloc(by_w['DAGGER'][0], 1) is True\nassert Sc.A['pool'] == 0\nSc.AllocBackPressed()\n# Switch to Fighter/Preserver/Thief (levels 2/2/3 -> 4 prof slots, 90 thief skill points)\nDSCharGen.STEP_HANDLERS['class'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nSc.SetClassTab('multi')\nSc.SelectIndex({it['data']['row']: i for i, it in enumerate(Sc.L['items'])}['FIGHTER_MAGE_THIEF'])\nSc.DonePressed()\nDSCharGen.STEP_HANDLERS['alignment'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nSc.SelectIndex({it['data']['row']: i for i, it in enumerate(Sc.L['items'])}['CHAOTIC_GOOD'])\nSc.DonePressed()\n# Open Abilities: test Store, Reroll, Recall, redistribution, and pool>0 Done guard\nDSCharGen.STEP_HANDLERS['abilities'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nassert Sc.A['mode'] == 'abilities' and len(Sc.A['items']) == 6 and Sc.A['pool'] == 0\nSc.RerollAbilities(random.Random(7))\nsaved_vals = [it['val'] for it in Sc.A['items']]\nsaved_tot = Sc.A['total']\nSc.StoreAbilities()\nSc.RerollAbilities(random.Random(99))\nassert [it['val'] for it in Sc.A['items']] != saved_vals\nSc.RecallAbilities()\nassert [it['val'] for it in Sc.A['items']] == saved_vals and Sc.A['total'] == saved_tot\n# Redistribute: lower CHA (idx 5) by 2, verify Done is blocked while pool > 0, then raise DEX (idx 1) or STR (idx 0)\nassert Sc.AdjustAlloc(5, -2) is True and Sc.A['pool'] == 2\nSc.AllocDonePressed()\nassert Sc.A['win'] is not None, 'Done must not close while pool > 0'\n# Spend pool onto DEX (idx 1), spillover to STR (idx 0)\nSc.AdjustAlloc(1, 2)\nif Sc.A['pool'] > 0:\n    Sc.AdjustAlloc(0, Sc.A['pool'])\nassert Sc.A['pool'] == 0 and sum(it['val'] for it in Sc.A['items']) == saved_tot\nSc.SelectAllocRow(1)\nDSCharGen._test_stats = [it['val'] for it in Sc.A['items']]",
+      "time": 400
+    },
+    {"shot": "abilities_elf_fmt"},
+    {
+      "py": "import DSCharGen, DSCharGenScreens as Sc\nSc.AllocDonePressed()\nassert DSCharGen.S['draft']['stats'] == DSCharGen._test_stats\n# Open Proficiencies: 4 slots, cap 2 per weapon\nDSCharGen.STEP_HANDLERS['proficiencies'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nassert Sc.A['mode'] == 'proficiencies' and Sc.A['total'] == 4 and Sc.A['pool'] == 4\nby_w = {it['key']: i for i, it in enumerate(Sc.A['items'])}\nassert Sc.AdjustAlloc(by_w['LONG_SWORD'], 1) is True\nassert Sc.AdjustAlloc(by_w['LONG_SWORD'], 1) is True\nassert Sc.AdjustAlloc(by_w['LONG_SWORD'], 1) is False, 'profsmax cap 2 enforced'\nassert Sc.AdjustAlloc(by_w['BOW'], 2) is True and Sc.A['pool'] == 0\nSc.ResetAlloc()\nassert Sc.A['pool'] == 4 and all(it['val'] == 0 for it in Sc.A['items'])\nassert Sc.AdjustAlloc(by_w['LONG_SWORD'], 2) is True\nassert Sc.AdjustAlloc(by_w['BOW'], 1) is True\nassert Sc.AdjustAlloc(by_w['DAGGER'], 1) is True\nassert Sc.A['pool'] == 0\nSc.SelectAllocRow(by_w['LONG_SWORD'])",
+      "time": 400
+    },
+    {"shot": "proficiencies_elf_fmt"},
+    {
+      "py": "import DSCharGen, DSCharGenScreens as Sc\nSc.AllocDonePressed()\nassert DSCharGen.S['draft']['profs'] == {'LONG_SWORD': 2, 'BOW': 1, 'DAGGER': 1}\n# Open Thief Skills: Elf F/M/T (Thief lv 3) gets 40 + 25*2 = 90 points\nDSCharGen.STEP_HANDLERS['thief_skills'](DSCharGen.S['draft'], DSCharGen._SubscreenDone)\nassert Sc.A['mode'] == 'thief_skills' and Sc.A['total'] == 90 and Sc.A['pool'] == 90\nby_s = {it['key']: i for i, it in enumerate(Sc.A['items'])}\nassert Sc.AdjustAlloc(by_s['HIDE_IN_SHADOWS'], 30) is True\nassert Sc.AdjustAlloc(by_s['MOVE_SILENTLY'], 25) is True\nassert Sc.AdjustAlloc(by_s['FIND_TRAPS'], 20) is True\nassert Sc.AdjustAlloc(by_s['OPEN_LOCKS'], 10) is True\nassert Sc.AdjustAlloc(by_s['PICK_POCKETS'], 5) is True\nassert Sc.A['pool'] == 0\nSc.SelectAllocRow(by_s['HIDE_IN_SHADOWS'])\nhide_it = Sc.A['items'][by_s['HIDE_IN_SHADOWS']]\nassert hide_it['rac_bonus'] == 10, 'Elf +10 Hide in Shadows'\nassert hide_it['effective'] == hide_it['val'] + hide_it['rac_bonus'] + hide_it['dex_bonus']\nDSCharGen._test_hide_eff = hide_it['effective']",
+      "time": 400
+    },
+    {"shot": "thief_skills_elf_fmt"},
+    {
+      "py": "import DSCharGen, DSCharGenScreens as Sc\nSc.AllocDonePressed()\nassert DSCharGen.S['draft']['skills'] == {'HIDE_IN_SHADOWS': 30, 'MOVE_SILENTLY': 25, 'FIND_TRAPS': 20, 'OPEN_LOCKS': 10, 'PICK_POCKETS': 5}\n# Quick Fill fills only psionics/portrait/name, preserving our stats/profs/skills\nDSCharGen.HubQuickFillPressed()\nassert DSCharGen.S['draft']['stats'] == DSCharGen._test_stats\nassert DSCharGen.S['draft']['profs'] == {'LONG_SWORD': 2, 'BOW': 1, 'DAGGER': 1}\nassert DSCharGen.S['draft']['skills']['HIDE_IN_SHADOWS'] == 30\nDSCharGen.HubAcceptPressed()\nDSCharGen.PartyBeginPressed()",
+      "time": 400
+    }
+  ],
+  "steps": [
+    {"wait": 800},
+    {
+      "py": "import DSCharGen, DSCharGenRules as Rules\nfrom ie_stats import IE_STEALTH, IE_HIDEINSHADOWS, IE_TRAPS, IE_LOCKPICKING, IE_PICKPOCKET\nactual_stats = [GemRB.GetPlayerStat(1, sid, 1) for sid in Rules.STAT_IDS]\nassert actual_stats == DSCharGen._test_stats, (actual_stats, DSCharGen._test_stats)\n# Check weapon proficiencies via weapprof.2da stat IDs\npr = Rules.GetProficiencyRules('FIGHTER_MAGE_THIEF')\nstat_by_row = {w['row']: w['stat'] for w in pr['weapons']}\nassert GemRB.GetPlayerStat(1, stat_by_row['LONG_SWORD']) == 2\nassert GemRB.GetPlayerStat(1, stat_by_row['BOW']) == 1\nassert GemRB.GetPlayerStat(1, stat_by_row['DAGGER']) == 1\nassert GemRB.GetPlayerStat(1, stat_by_row['AXE']) == 0\n# Check thief skills (base + engine-applied racial/DEX bonus)\nassert GemRB.GetPlayerStat(1, IE_HIDEINSHADOWS, 1) == 30\nassert GemRB.GetPlayerStat(1, IE_HIDEINSHADOWS) == DSCharGen._test_hide_eff\nassert GemRB.GetPlayerStat(1, IE_STEALTH, 1) == 25\nassert GemRB.GetPlayerStat(1, IE_TRAPS, 1) == 20\nassert GemRB.GetPlayerStat(1, IE_LOCKPICKING, 1) == 10\nassert GemRB.GetPlayerStat(1, IE_PICKPOCKET, 1) == 5\nprint('abilities, proficiencies, and thief skills verified in D1RG2A')",
+      "time": 400
+    },
+    {"expect": "Race(Player1,ELF)", "label": "Player1 is elf"},
+    {"expect": "Class(Player1,FIGHTER_MAGE_THIEF)", "label": "Player1 is fighter/preserver/thief"}
+  ]
+}

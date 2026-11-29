@@ -3,7 +3,7 @@ type: task
 title: 'Chargen screens: abilities, proficiencies and thief skills'
 description: 'Implement DS1 ability rolling (best of 4 x 4d4+4 + racial mod) with BG2 redistribution, weapon proficiency selection, and thief skill point allocation.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 depends_on: [/tasks/chargen-race-class.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Implement the Abilities, Weapon Proficiencies, and Thief Skills subscreens in `DSCharGen`, using DS1's stat-rolling rule and BG2-style point allocation from the native 2DAs.
+
+**Result (2026-11-29):** Added Abilities (DS1 best of 4 x 4d4+4 + racial mod, `+`/`-` pool, Total Roll, Reroll/Store/Recall), Weapon Proficiencies (`weapprof`/`profs`/`profsmax` caps for starting levels, Reset), and Thief Skills (`skills.2da` points in steps of 5 with `skillrac`/`skilldex` bonus preview, Reset) on `guicg.chu` `WIN_ALLOC` in `DSCharGenScreens.py`, updated `HubQuickFillPressed` in `DSCharGen.py` to preserve valid chosen stats/proficiencies/skills, and added `tests/scenarios/chargen_abilities_skills.json` (all 3 screenshots verified; `chargen_abilities_skills`, `chargen_race_class`, `chargen_hub`, and `chargen_rules` pass).
 
 ## Context
 - [DS chargen screens](/tasks/ds-chargen-ui.md)
