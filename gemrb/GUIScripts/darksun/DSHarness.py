@@ -656,6 +656,9 @@ def _Tick():
 	if k == "combat":
 		Emit("combat_expect", spec=st["combat"], label=st.get("label") or ("combat " + json.dumps(st["combat"])))
 		return
+	if k == "log":
+		Emit("log_expect", pat=st["log"], label=st.get("label") or ("log " + st["log"]))
+		return
 	if k == "shot":
 		Emit("shot", name=st["shot"])
 		S["wait_until"] = now + 0.8

@@ -1,0 +1,45 @@
+{
+  "name": "music_sound",
+  "about": "Verify area music (ARE songs -> songlist.2da -> .mus), scripted GPL SOUND -> PlaySound, and MUSIC_LEVEL / PlaySong switching.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312]
+  },
+  "watch": ["GF009", "DSBOUT"],
+  "timeout": 45,
+  "steps": [
+    {
+      "until": "Global(\"GF009\",\"GLOBAL\",1)",
+      "timeout": 10000
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "dialog": "S002E051"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "log": "MUSImporter.*Loading .*dm02_1\\.mus",
+      "label": "D1RG2A loaded its area music playlist (track 2 section 1) from ARE songs"
+    },
+    {
+      "log": "Actions.*PlaySound\\(d1s058\\)",
+      "label": "arena opening script played GPL SOUND 58 (PlaySound d1s058)"
+    },
+    {
+      "do": "PlaySong(7)",
+      "who": 0,
+      "time": 1000
+    },
+    {
+      "log": "MUSImporter.*Loading .*dm02_3\\.mus",
+      "label": "PlaySong(7) switched to track 2 section 3 (dm02_3.mus)"
+    }
+  ]
+}
