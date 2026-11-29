@@ -59,13 +59,20 @@ OWNER_ACTIONS = ('Enemy()', 'Attack(', 'RunAwayFrom(')   # bare in a script dial
 EXIT_RELEASE = tuple(f'ActionOverride(Player{i},MoveToObjectFollow(Myself))' for i in range(1, 7))
 
 
+# Invisible host actors for placed non-actor objects with INLOS/NOTINLOS/ATTACK triggers: reuse NARRATOR_ANIM
+# (1x1 transparent BAM written by actors.write_narrators), off the search map, wide visual range so See(Player1)
+# covers DS sight distances (up to 30 DS cells = 90 search-map units).
+IE_VISUALRANGE = 147
+SENSOR_RANGE = 100
+
+
 def gname_maps(host, owner):
     """Engine object registers for a handler hosted by `host` -> (in its script, in a dialog it starts).
     gname[5] = active party member, gname[6]/[7] = the object the trigger belongs to. A script-started
     dialog is Player1 talking to itself, so Myself there is Player1."""
     if host == 'region':                      # proximity region (move trigger): the one who stepped on it
         return {5: 'LastTrigger', 6: 'LastTrigger', 7: 'LastTrigger'}, {5: 'Player1', 6: 'Player1', 7: 'Player1'}
-    if host == 'actor':
+    if host in ('actor', 'sensor'):
         me = C.obj_script_name(owner)
         return {5: 'Player1', 6: 'Myself', 7: 'Myself'}, {5: 'Player1', 6: f'"{me}"', 7: f'"{me}"'}
     return {5: 'Player1'}, {5: 'Player1'}     # area-hosted (object not an actor): no object for it
@@ -220,7 +227,7 @@ class InitBuilder:
         ar = self.ctx.areas.get(self.rid)
         env0 = {'_geom': (ar.crop, self.ctx.scale)} if ar is not None and hasattr(ar, 'crop') else {}
         if self.handler and self.owner is not None and self.host != 'region':
-            env0['_owner'] = (self.owner, self.host == 'actor')     # gname[6]/[7]: object fields fold (core)
+            env0['_owner'] = (self.owner, self.host in ('actor', 'sensor'))  # gname[6]/[7]: id + Range (core)
         env0.update(self.seed)
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
@@ -759,7 +766,7 @@ def _write(bdir, name, text):
 def dispatch_guard(letter, kind, rng, host):
     if letter == 'N':                         # no orders: the creature is idle (an area runs blocks only when idle)
         return ['ActionListEmpty()'] if host == 'actor' else []
-    if host != 'actor':
+    if host not in ('actor', 'sensor'):
         return None
     if letter == 'L':                         # range in DS cells (16 px) -> search-map units (16 px of the 3x map)
         r = 3 * max(rng or 0, 0)
@@ -947,6 +954,56 @@ def object_boxes(a, scale, oid):
     return out
 
 
+def object_points(a, scale, oid):
+    """Area pixel positions of the placements of object `oid` in area `a`, nudged off sight-blocking
+    search-map cells (SR 0/3 = SIDEWALL in terrain.2da) so an invisible sensor actor placed there can See()."""
+    x0, y0, x1, y1 = a.crop
+    sr = getattr(a, 'sr', None)
+    out = []
+    for x, y, z, _fl, o in a.region.etab:
+        if abs(o) != oid or not (x0 <= x < x1 and y0 <= y < y1):
+            continue
+        px, py = max(0, (x - x0) * scale), max(0, (y - y0 - z) * scale)
+        if sr is not None:
+            sh, sw = sr.shape
+            sx, sy = min(max(px // 16, 0), sw - 1), min(max(py // 12, 0), sh - 1)
+            if sr[sy, sx] not in (1, 2):       # SIDEWALL on the host's own cell blocks IsVisibleLOS
+                best = None
+                for r in range(1, 6):
+                    for dy in range(-r, r + 1):
+                        for dx in range(-r, r + 1):
+                            nx, ny = sx + dx, sy + dy
+                            if 0 <= nx < sw and 0 <= ny < sh and sr[ny, nx] in (1, 2):
+                                d = dx * dx + dy * dy
+                                if best is None or d < best[0]:
+                                    best = (d, nx * 16 + 8, ny * 12 + 6)
+                    if best is not None:
+                        px, py = best[1], best[2]
+                        break
+        out.append((px, py))
+    return out
+
+
+def write_sensor_cre(out_dir, cre_ref, script_name, script_override, attack=False):
+    """Invisible host CRE for a placed non-actor object with INLOS/NOTINLOS/ATTACK triggers: reuses
+    NARRATOR_ANIM (1x1 transparent BAM from actors.write_narrators), off the search map (DNJ_UNHINDERED),
+    no name, no combat script, wide visual range for DS sight distances. Sight-only sensors carry
+    STATE_INVISIBLE (unclickable, so they never intercept clicks on the object's info point or door);
+    an attack host stays targetable."""
+    import struct
+    import actors, paths
+    from ie import formats as F
+    tpl = open(os.path.join(paths.DEMO, 'override', 'rabbit.cre'), 'rb').read()
+    effects = [F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP),
+               F.eff_v1(F.FX_SET_STAT, SENSOR_RANGE, (1 << 16) | IE_VISUALRANGE)]
+    b = bytearray(F.make_cre(tpl, -1, actors.NARRATOR_ANIM, script_name=script_name,
+                             script_override=script_override, effects=effects))
+    if not attack:
+        struct.pack_into('<I', b, 0x20, struct.unpack_from('<I', b, 0x20)[0] | actors.STATE_INVISIBLE)
+    os.makedirs(out_dir, exist_ok=True)
+    open(os.path.join(out_dir, cre_ref + '.CRE'), 'wb').write(b)
+
+
 TALK_GNAME = {5: 'LastTalkedToBy', 6: 'Myself', 7: 'Myself'}     # a talk dialog's objects, also in its speaker's script
 
 
@@ -959,6 +1016,8 @@ def call_targets(ctx, dlg, actors, placed_in):
         for host, owner, rid in sorted(ctx.dialog_hosts[dlg], key=repr):
             if host == 'actor':
                 out.append((('actor', owner), gname_maps('actor', owner)[0], owner, rid))
+            elif host == 'sensor':
+                out.append((('sensor', (rid, owner)), gname_maps('sensor', owner)[0], owner, rid))
             elif host == 'area':
                 out.append((('area', rid), {5: 'Player1'}, owner, rid))
             else:
@@ -1027,11 +1086,13 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
                             f'GPL {c["chunk"]}@{c["entry"]:#06x} to {c["stop"]:#06x}; {len(units)} unit(s), '
                             f'{len(h.todo)} TODO(s).')
                     text = call_baf(units, c['var'], c['scope'], head,
-                                    ['ActionListEmpty()'] if hkey[0] == 'actor' else [])
+                                    ['ActionListEmpty()'] if hkey[0] in ('actor', 'sensor') else [])
                     cache[ck] = (text, h.todo)
                 text, todos = cache[ck]
                 blocks.setdefault(hkey, []).append((-5, text))
-                where = f'{C.obj_script_name(hkey[1])}.baf' if hkey[0] == 'actor' else f'area script {rid}'
+                where = (f'{C.obj_script_name(hkey[1])}.baf' if hkey[0] == 'actor'
+                         else f'sensor {hkey[1][1]} in region {rid}' if hkey[0] == 'sensor'
+                         else f'area script {rid}')
                 todo.setdefault(rid, []).extend((where, t) for t in todos)
 
 
@@ -1185,12 +1246,13 @@ def translate_inits(ctx, regions, src_dir):
                 uw = ctx.usewith_handlers.get(oid, [])
                 uw[:] = [u for u in uw if u[0] != i + 1]
                 done.discard(hk)
-                for dlg, hs in ctx.dialog_hosts.items():   # its dialogs' calls run in DS<oid>, not the area
-                    for h in [h for h in hs if h[:2] == ('area', oid)]:
+                for dlg, hs in ctx.dialog_hosts.items():   # its dialogs' calls run in DS<oid>, not the area/sensor
+                    for h in [h for h in hs if h[0] in ('area', 'sensor') and h[1] == oid]:
                         hs.discard(h)
+                        ckey = ('sensor', (h[2], oid)) if h[0] == 'sensor' else ('area', h[2])
                         if any(c['var'] for c in ctx.dialog_calls.values() if dlg in c['dialogs']
-                               and (c['var'], ('area', h[2])) in calls_done):
-                            print(f'[bafbuild] redo of {letter}{oid}: area call blocks of {dlg} already written')
+                               and (c['var'], ckey) in calls_done):
+                            print(f'[bafbuild] redo of {letter}{oid}: {h[0]} call blocks of {dlg} already written')
             continue
         for (letter, oid), i in pending:
             done.add(((letter, oid), i))
@@ -1220,6 +1282,9 @@ def translate_inits(ctx, regions, src_dir):
                 continue
             click = host == 'area' and letter in CLICK_ORDER + 'W' and a is not None and hasattr(a, 'region') \
                 and object_boxes(a, ctx.scale, oid)
+            sensor = host == 'area' and letter in 'LA' and a is not None and hasattr(a, 'region') \
+                and object_points(a, ctx.scale, oid)
+            eff_host = 'sensor' if sensor else host
             tail = []
             if talker_click:                      # runs when the talk root's [Use]/[Look] reply asks for it
                 mark = (0 if letter == 'U' else 100) + i + 1
@@ -1253,27 +1318,31 @@ def translate_inits(ctx, regions, src_dir):
                 guard = [f'Global("{pk_var(oid)}","GLOBAL",1)']
                 tail = [f'SetGlobal("{pk_var(oid)}","GLOBAL",0)']
             else:
-                guard = dispatch_guard(letter, kind, rng, host)
+                guard = dispatch_guard(letter, kind, rng, eff_host)
                 if letter == 'N' and host == 'actor':     # a DS follower always has orders (FOLLOW never ends)
                     guard = guard + [f'!Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})']
             if click:
                 where = f'{a.name} info point of object {oid}'
+            elif sensor:
+                where = f'{a.name} sensor of object {oid}'
             if guard is None or (host == 'area' and a is None):
                 add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind,
                                                          f'object {oid}: no GemRB event for this trigger on a {host}')))
                 continue
             h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
-                            host=host, owner=oid, pc=f'P{letter}{oid}_{i + 1}')
+                            host=eff_host, owner=oid, pc=f'P{letter}{oid}_{i + 1}')
             hu = h.build_handler(ch, off)
             var = f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})'
             head = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '
                     f'{len(hu)} unit(s), {len(h.todo)} TODO(s).')
             # an actor's resumed block must not interrupt what the handler ordered (GOXY, ...)
             text = units_baf(hu, h.pc, [var] + guard, head, start_tail=tail,
-                             resume_guard=['ActionListEmpty()'] if host == 'actor' else [],
+                             resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
                              dlg_guard=letter in 'NLW' or talker_click)
             if click:
                 hkey, order = ('click', (rid, oid)), -2 if letter == 'W' else CLICK_ORDER.index(letter)
+            elif sensor:
+                hkey, order = ('sensor', (rid, oid)), DISPATCH_ORDER.index(letter)
             else:
                 hkey = ('actor', oid) if host == 'actor' else ('area', rid)
                 order = -2 if letter == 'W' or talker_click else DISPATCH_ORDER.index(letter)
@@ -1302,6 +1371,8 @@ def translate_inits(ctx, regions, src_dir):
     out = {}
     written = set(ctx.dialogs)
     for (host, k), bl in blocks.items():
+        if not bl:
+            continue
         # a creature's USE/LOOK dialog that has no text was not written (it needs a script): leave the block out
         bl = [(o, t) if not (o == -1 and t.split('-> its dialog ')[1].split()[0] not in written) else
               (o, '// TODO ' + t.splitlines()[0][3:] + ': that handler has no text, no dialog was made\n')
@@ -1315,6 +1386,19 @@ def translate_inits(ctx, regions, src_dir):
             _write(bdir, name, f'// {name}: USE/LOOK of object {oid} (info point; T<kind>{oid} = handler)\n' + text)
             for j, poly in enumerate(object_boxes(a, ctx.scale, oid)):
                 a.regions.append({'name': f'Obj{oid}_{j}', 'type': 1, 'poly': poly, 'script': name})
+        elif host == 'sensor':                  # invisible host actor(s) at the object's placements in its region
+            rid, oid = k
+            a = ctx.areas[rid]
+            n = n_scripts.get(rid, 0); n_scripts[rid] = n + 1
+            name = f'{a.name}{n:02X}'
+            _write(bdir, name, f'// {name}: sight/attack host of object {oid} (T<kind>{oid} = handler)\n' + text)
+            write_sensor_cre(os.path.join(src_dir, 'bin', 'override'), name, C.obj_script_name(oid), name,
+                             attack='AttackedBy(' in text)
+            for j, (px, py) in enumerate(object_points(a, ctx.scale, oid), 1):
+                act = {'oid': -oid, 'name': f'Sensor{oid}', 'x': px, 'y': py, 'cre': name, 'orient': 0}
+                if j > 1:
+                    act['script_name'] = f'{C.obj_script_name(oid)}_{j}'
+                a.actors.append(act)
         elif host == 'actor':
             name = C.obj_script_name(k)
             _write(bdir, name, f'// {name}: object-trigger dispatch of object {k} (T<kind>{k} = handler)\n' + text)

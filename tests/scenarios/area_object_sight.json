@@ -1,0 +1,118 @@
+{
+  "name": "area_object_sight",
+  "about": "INLOS/NOTINLOS triggers on a placed non-actor area object (.okf/tasks/sight-attack-area-objects.md). Well 1250 in D1RG29 has an invisible sensor host actor (Sensor1250, D1RG290F) at (3294,4134). Starting out of range at Entry (2920,2634), TL1250=1 stays armed and GF520=0. Moving into sight fires INLOS (TL1250->2, GF520=1, TN1250=1) and opens the well's auto-prompt S1371919; saying No sets GF521=1. Leaving sight fires NOTINLOS (TL1250->3, GF520=0, GF521=0). Finally, walking from outside Range(21) into sight of the well re-triggers INLOS (handler 3, TL1250->2, GF520=1).",
+  "start": {
+    "area": "D1RG29",
+    "pos": [
+      2920,
+      2634
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    },
+    "items": [
+      "DI30119"
+    ]
+  },
+  "watch": [
+    "TL1250",
+    "TN1250",
+    "GF520",
+    "GF521"
+  ],
+  "timeout": 50,
+  "steps": [
+    {
+      "until": "Global(\"TL1250\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "wait": 800
+    },
+    {
+      "expect": "Global(\"TL1250\",\"GLOBAL\",1)",
+      "label": "well INLOS stays armed while party is out of sight"
+    },
+    {
+      "expect": "Global(\"GF520\",\"GLOBAL\",0)",
+      "label": "well sight flag still 0 out of range"
+    },
+    {
+      "jump": [
+        3312,
+        4330
+      ]
+    },
+    {
+      "dialog": "S1371919"
+    },
+    {
+      "say": "No"
+    },
+    {
+      "wait": 800
+    },
+    {
+      "expect": "Global(\"TL1250\",\"GLOBAL\",2)",
+      "label": "INLOS handler 1 fired and armed NOTINLOS (TL1250=2)"
+    },
+    {
+      "expect": "Global(\"GF520\",\"GLOBAL\",1)",
+      "label": "well sight flag set by Sensor1250 INLOS"
+    },
+    {
+      "expect": "Global(\"GF521\",\"GLOBAL\",1)",
+      "label": "declining S1371919 set GF521=1"
+    },
+    {
+      "jump": [
+        2920,
+        2634
+      ]
+    },
+    {
+      "until": "Global(\"TL1250\",\"GLOBAL\",3)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Global(\"GF520\",\"GLOBAL\",0)",
+      "label": "NOTINLOS cleared GF520 when party left sight"
+    },
+    {
+      "expect": "Global(\"GF521\",\"GLOBAL\",0)",
+      "label": "NOTINLOS cleared GF521 so prompt can re-arm"
+    },
+    {
+      "jump": [
+        3312,
+        4450
+      ]
+    },
+    {
+      "wait": 800
+    },
+    {
+      "expect": "Global(\"TL1250\",\"GLOBAL\",3)",
+      "label": "outside Range(21): handler 3 has not fired yet"
+    },
+    {
+      "move": [
+        3312,
+        4220
+      ],
+      "time": 4000
+    },
+    {
+      "until": "Global(\"TL1250\",\"GLOBAL\",2)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Global(\"TL1250\",\"GLOBAL\",2)",
+      "label": "walking into Range(21) fired INLOS handler 3"
+    },
+    {
+      "expect": "Global(\"GF520\",\"GLOBAL\",1)",
+      "label": "INLOS handler 3 set well sight flag GF520=1 again"
+    }
+  ]
+}
