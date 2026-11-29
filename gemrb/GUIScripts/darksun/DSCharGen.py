@@ -435,6 +435,23 @@ def HubQuickFillPressed():
 	filled = Rules.MakeDefaultDraft(use_race, use_sex, use_cls, use_kit, use_name, use_port, rng=random.Random(200 + slot))
 	if d.get("alignment") in {a["value"] for a in Rules.GetAlignmentsForClass(use_cls, use_kit) if a["allowed"]}:
 		filled["alignment"] = d["alignment"]
+	stats = d.get("stats")
+	if stats and len(stats) == 6:
+		mins, maxs, _ = Rules.GetAbilityBounds(use_race, use_cls, use_kit)
+		if all(mins[i] <= stats[i] <= maxs[i] for i in range(6)):
+			filled["stats"] = list(stats)
+	profs = d.get("profs")
+	if profs:
+		pr = Rules.GetProficiencyRules(use_cls, use_kit)
+		caps = {w["row"]: w["cap"] for w in pr["weapons"]}
+		if sum(profs.values()) == pr["slots"] and all(k in caps and 0 <= v <= caps[k] for k, v in profs.items()):
+			filled["profs"] = dict(profs)
+	skills = d.get("skills")
+	if skills:
+		sr = Rules.GetThiefSkillRules(use_cls)
+		valid_sk = {sk["row"] for sk in sr["skills"]}
+		if sr["points"] > 0 and sum(skills.values()) == sr["points"] and all(k in valid_sk and v >= 0 for k, v in skills.items()):
+			filled["skills"] = dict(skills)
 	S["draft"] = filled
 	S["note"] = ""
 	RedrawHub()
