@@ -4,7 +4,7 @@ Start every session at `.okf/index.md` (project status, working rules, task work
 Harness-specific notes live in `CLAUDE.md` (Claude Code on Windows PowerShell CLI) and `GEMINI.md` (Antigravity on WSL under Windows).
 
 ## Ownership (user instruction, 2026-11-28)
-You are responsible for maintaining the dsport code base: tools, port content, scenarios and the OKF bundle. Keep it healthy without being asked: fix what you break, clean up or refactor what has grown hard to work with, keep docs and tasks current, and file tasks for problems you notice. GemRB is not ours. Never modify the shipped engine or `ref/gemrb-src`. An engine change becomes a task: an upstream PR or a custom build, decided by the user.
+You are responsible for maintaining the dsport code base: tools, port content, scenarios and the OKF bundle. Keep it healthy without being asked: fix what you break, clean up or refactor what has grown hard to work with, keep docs and tasks current, and file tasks for problems you notice. GemRB is not ours. Never modify the shipped engine or `ref/gemrb-src`. An engine change becomes a task: an upstream PR or a custom build, decided by the user. A local upstream GemRB git checkout lives at `..\gemrb` (relative to `dsport/`) for reading upstream code when needed and staging commits on branches to turn into upstream MRs (see `.okf/reference/gemrb-upstream-mrs.md`).
 
 ## How to work (user instruction, 2026-11-24; revised: no subagents)
 - Even when the user asks for a task directly, it should usually go into OKF first: plan it and break it into discrete, atomic task concepts in `.okf/tasks/` (honest `depends_on` and `touches`), then work them one at a time in this session.
