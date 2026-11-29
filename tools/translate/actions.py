@@ -464,7 +464,21 @@ def map_action(ins, env, chunk, ctx):
             # any other cell: a hidden cell door (rgn2area.add_cell_doors)
             if isinstance(x, int) and isinstance(y, int) and 0 <= x < 128 and 0 <= y < 98 and \
                     ctx.region is not None and ctx.has_region(ctx.region):
+                key = (ctx.region, x, y)
+                env['cell_ops'] = frozenset(p for p in env.get('cell_ops', ()) if p[0] != key) | {(key, code == 11)}
                 return door_actions(ctx.cell_door(ctx.region, x, y), code == 11), None
+        if code in (12, 13):                # BLOCK_SIGHT / UNBLOCK_SIGHT(who, x, y)
+            door = env.get('door_toggle')
+            x, y = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
+            if door and isinstance(x, int) and isinstance(y, int) and \
+                    any(abs(x - cx) <= 1 and abs(y - cy) <= 1 for cx, cy in door.cells):
+                return [], None             # covered by the toggle door
+            if isinstance(x, int) and isinstance(y, int) and 0 <= x < 128 and 0 <= y < 98 and \
+                    ctx.region is not None and ctx.has_region(ctx.region):
+                if ((ctx.region, x, y), code == 13) in env.get('cell_ops', ()):
+                    ctx.cell_sight(ctx.region, x, y)
+                    return [], None         # paired with BLOCK/UNBLOCK_CELL: opaque cell door covers both
+                return [], 'BLOCK/UNBLOCK_SIGHT without BLOCK/UNBLOCK_CELL (GemRB doors cannot block sight alone)'
         if code == 18:                      # SET_ALLEGIANCE(who, a): combat-record allegiance of the matches
             who, a = C.obj_ref(ins.args[1], env, chunk), C.static(ins.args[2], env, chunk)
             if who and isinstance(a, int):

@@ -1,0 +1,29 @@
+{
+  "name": "cell_sight",
+  "about": "BLOCK/UNBLOCK_SIGHT (REQUEST 12/13) paired with BLOCK/UNBLOCK_CELL on opaque hidden cell doors. In D1RG1E, cells (34..39,6..7) are 0xC0 (blocked + opaque) at load and seal a room to the north; DS2639/DS2640 open them (UNBLOCK_CELL + UNBLOCK_SIGHT -> OpenDoor(\"C1E2206\") / OpenDoor(\"C1E2306\")). Because AT_OUTDOOR is no longer set on areas, closed cell doors without DOOR_TRANSPARENT paint DOOR_OPAQUE | DOOR_IMPASSABLE, blocking both LOS (See) and fog of war until opened, and re-blocking LOS when closed.",
+  "baf": {"CSIGHT": "tests/baf/cellsight.baf"},
+  "start": {
+    "area": "D1RG1E",
+    "pos": [1704, 408],
+    "pre_globals": {"DS_AREA": 1030}
+  },
+  "watch": ["DTSEE"],
+  "timeout": 60,
+  "steps": [
+    {"do": "CreateCreature(\"D1C00318\",[1704.216],0)", "who": 0, "time": 1000},
+    {"do": "ActionOverride(\"DS318\",ChangeAIScript(\"CSIGHT\",1))", "who": 0, "time": 1500},
+    {"expect": "OpenState(\"C1E2206\",FALSE)", "label": "cell door (34,6) starts closed and opaque"},
+    {"expect": "OpenState(\"C1E2306\",FALSE)", "label": "cell door (35,6) starts closed and opaque"},
+    {"shot": "fog_closed"},
+    {"expect": "Global(\"DTSEE\",\"GLOBAL\",0)", "label": "closed opaque cell wall blocks LOS into the north room"},
+    {"do": "OpenDoor(\"C1E2206\")", "who": 0, "time": 300},
+    {"do": "OpenDoor(\"C1E2306\")", "who": 0, "time": 500},
+    {"until": "Global(\"DTSEE\",\"GLOBAL\",1)", "timeout": 8000},
+    {"expect": "Global(\"DTSEE\",\"GLOBAL\",1)", "label": "opening the cell doors clears DOOR_OPAQUE and restores LOS"},
+    {"shot": "fog_open"},
+    {"do": "CloseDoor(\"C1E2206\")", "who": 0, "time": 300},
+    {"do": "CloseDoor(\"C1E2306\")", "who": 0, "time": 500},
+    {"until": "Global(\"DTSEE\",\"GLOBAL\",0)", "timeout": 8000},
+    {"expect": "Global(\"DTSEE\",\"GLOBAL\",0)", "label": "closing the cell doors re-blocks LOS"}
+  ]
+}
