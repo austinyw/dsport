@@ -620,6 +620,20 @@ def range_formula(ins, op, n, env, chunk):
         return ('not', near(n - 1)) if n > 0 else ('const', True)
     raise Untranslatable(f'comparison of RANGE with {op} {n}')
 
+
+def nextto_formula(ins, env, chunk):
+    """NEXTTO(a, b) -> True if adjacent (<= 1 DS cell). For an info-point click handler (or a script dialog
+    started by one), the PC walked up to the clicked object before the handler ran (GemRB way), so
+    NEXTTO(party, clicked_obj) is True; otherwise translate as RANGE(a, b) <= 1."""
+    click_oid = env.get('_click_owner')
+    if click_oid is not None:
+        a, b = (unwrap(x) for x in ins.args[:2])
+        is_owner = lambda e: (e[0] == 'name' and e[1] == click_oid) or obj_ref(e, env, chunk) == 'Myself'
+        is_party = lambda e: obj_ref(e, env, chunk) in ('Player1', 'LastTalkedToBy', 'LastTrigger')
+        if (is_party(a) and is_owner(b)) or (is_owner(a) and is_party(b)):
+            return ('const', True)
+    return range_formula(ins, '<=', 1, env, chunk)
+
 # ------------------------------------------------------------------ positions (GETXY cell tests)
 # GETXY(obj) puts obj's cell in gname[1] (x) / gname[2] (y). A comparison of those with a constant is a box
 # of cells; in a BCS it becomes Exists(<obj>[l.t.r.b]) with an object rectangle (script.2da ADDITIONAL_RECT,
@@ -1223,7 +1237,8 @@ def orders_formula(ins, op, c, env, chunk):
 
 
 BOOL_CALLS = {'SEARCH': lambda i, env, chunk: search_formula(i, env, chunk), 'SET_OTHER': set_other_formula,
-              'REQUEST': skill_check_formula, 'STAT_ROLL': stat_roll_formula, 'BITSNOOP': bitsnoop_formula}
+              'REQUEST': skill_check_formula, 'STAT_ROLL': stat_roll_formula, 'BITSNOOP': bitsnoop_formula,
+              'NEXTTO': nextto_formula}
 PARTY_WHO = {('num', 32766), ('var', 'gname', 5)}    # SEARCH over the party / the active member
 
 
