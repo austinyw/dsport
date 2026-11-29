@@ -18,14 +18,44 @@ import rules
 from ie import formats as F
 
 PARTY_SIZE, PSI_MAX = 4, 3
-# DS1 psionic powers (opends spell-catalogue-ds1: SPIN ids 139-172, level P)
-PSI_POWERS = {n: 139 + i for i, n in enumerate([
-    'DETONATE', 'DISINTEGRATE', 'PROJECT FORCE', 'BALLISTIC ATTACK', 'CONTROL BODY', 'INERTIAL BARRIER',
-    'ANIMAL AFFINITY', 'ENERGY CONTAINMENT', 'LIFE DRAINING', 'ABSORB DISEASE', 'ADRENALIN CONTROL', 'BIOFEEDBACK',
-    'BODY WEAPONRY', 'CELL ADJUSTMENT', 'DISPLACEMENT', 'ENHANCED STRENGTH', 'FLESH ARMOR', 'GRAFT WEAPON',
-    'LEND HEALTH', 'SHARE STRENGTH', 'DOMINATION', 'MASS DOMINATION', 'PSYCHIC CRUSH', 'SUPERIOR INVISIBILITY',
-    'TOWER OF IRON WILL', 'EGO WHIP', 'ID INSINUATION', 'INTELLECT FORTRESS', 'MENTAL BARRIER', 'MIND BAR',
-    'MIND BLANK', 'PSIONIC BLAST', 'SYNAPTIC STATIC', 'THOUGHT SHIELD'])}
+# DS1 psionic powers (opends spell-catalogue-ds1: SPIN ids 139-172, level P), grouped by DS1 discipline
+PSI_LIST = [
+    (139, 'DETONATE',              'PSYCHOKINESIS',    'Triggers an explosive burst of kinetic energy at the target.'),
+    (140, 'DISINTEGRATE',          'PSYCHOKINESIS',    'Rends matter apart with telekinetic force.'),
+    (141, 'PROJECT FORCE',         'PSYCHOKINESIS',    'Strikes a distant foe with a concentrated telekinetic blow.'),
+    (142, 'BALLISTIC ATTACK',      'PSYCHOKINESIS',    'Hurls a small object at lethal speed.'),
+    (143, 'CONTROL BODY',          'PSYCHOKINESIS',    'Seizes telekinetic control of an enemy creature\'s limbs.'),
+    (144, 'INERTIAL BARRIER',      'PSYCHOKINESIS',    'Surrounds the user with a field that blunts blows and missiles.'),
+    (145, 'ANIMAL AFFINITY',       'PSYCHOMETABOLISM', 'Takes on the physical traits of an Athasian beast.'),
+    (146, 'ENERGY CONTAINMENT',    'PSYCHOMETABOLISM', 'Absorbs incoming energy attacks into the body safely.'),
+    (147, 'LIFE DRAINING',         'PSYCHOMETABOLISM', 'Siphons vitality from a touched foe to heal the user.'),
+    (148, 'ABSORB DISEASE',        'PSYCHOMETABOLISM', 'Draws sickness out of an ally and neutralizes it.'),
+    (149, 'ADRENALIN CONTROL',     'PSYCHOMETABOLISM', 'Floods the body with adrenaline to boost physical prowess.'),
+    (150, 'BIOFEEDBACK',           'PSYCHOMETABOLISM', 'Deadens pain and toughens the body against wounds.'),
+    (151, 'BODY WEAPONRY',         'PSYCHOMETABOLISM', 'Transforms an arm into a natural slashing or bludgeoning weapon.'),
+    (152, 'CELL ADJUSTMENT',       'PSYCHOMETABOLISM', 'Accelerates healing to close wounds and mend flesh.'),
+    (153, 'DISPLACEMENT',          'PSYCHOMETABOLISM', 'Shifts the user\'s perceived position to evade strikes.'),
+    (154, 'ENHANCED STRENGTH',     'PSYCHOMETABOLISM', 'Augments muscular power far beyond normal limits.'),
+    (155, 'FLESH ARMOR',           'PSYCHOMETABOLISM', 'Hardens the skin into tough, resilient armour.'),
+    (156, 'GRAFT WEAPON',          'PSYCHOMETABOLISM', 'Fuses a held weapon to the hand for stronger strikes.'),
+    (157, 'LEND HEALTH',           'PSYCHOMETABOLISM', 'Transfers the user\'s own hit points to mend an ally.'),
+    (158, 'SHARE STRENGTH',        'PSYCHOMETABOLISM', 'Lends a portion of the user\'s physical strength to an ally.'),
+    (159, 'DOMINATION',            'TELEPATHY',        'Overrides a creature\'s will to command its actions.'),
+    (160, 'MASS DOMINATION',       'TELEPATHY',        'Bends the minds of several foes at once.'),
+    (161, 'PSYCHIC CRUSH',         'TELEPATHY',        'Shatters a victim\'s mind with a crushing telepathic assault.'),
+    (162, 'SUPERIOR INVISIBILITY', 'TELEPATHY',        'Erases the user from the perceptions of nearby minds.'),
+    (163, 'TOWER OF IRON WILL',    'TELEPATHY',        'Erects a fortress of mental defence around the party.'),
+    (164, 'EGO WHIP',              'TELEPATHY',        'Lashes a foe\'s self-confidence, leaving them dazed and weak.'),
+    (165, 'ID INSINUATION',        'TELEPATHY',        'Unleashes primal impulses to confuse an enemy.'),
+    (166, 'INTELLECT FORTRESS',    'TELEPATHY',        'Shields nearby allies against mental attacks.'),
+    (167, 'MENTAL BARRIER',        'TELEPATHY',        'Focuses thoughts into a disciplined psychic ward.'),
+    (168, 'MIND BAR',              'TELEPATHY',        'Blocks telepathic intrusion and charm effects.'),
+    (169, 'MIND BLANK',            'TELEPATHY',        'Hides the user\'s mind from psychic detection and attack.'),
+    (170, 'PSIONIC BLAST',         'TELEPATHY',        'Unleashes a wave of raw telepathic force.'),
+    (171, 'SYNAPTIC STATIC',       'TELEPATHY',        'Disrupts psionic activity across the battlefield.'),
+    (172, 'THOUGHT SHIELD',        'TELEPATHY',        'Clouds the mind to deflect psionic assaults.'),
+]
+PSI_POWERS = {name: sid for sid, name, _disc, _desc in PSI_LIST}
 ALIGN = {'LG': 0x11, 'LN': 0x12, 'LE': 0x13, 'NG': 0x21, 'TN': 0x22, 'NE': 0x23, 'CG': 0x31, 'CN': 0x32, 'CE': 0x33}
 ROW_KEY = {b['row']: k for k, b in rules.BASE.items()}           # MAGE -> preserver, CLASS13 -> psionicist
 RACE = {r[0]: r for r in rules.RACES}
@@ -236,6 +266,25 @@ def make_cre(template, m, f, name_ref, script_name):
     return bytes(b + b''.join(effects))
 
 
+def make_base_cre(template):
+    """Clean empty PC template (DSBASE.CRE) for custom chargen: protagon without the demo ruby, kit 0."""
+    b = bytearray(template)
+    struct.pack_into('<I', b, 0x10, 0)                      # IE_MC_FLAGS
+    struct.pack_into('<II', b, 0x14, 0, 0)                  # XPVALUE, XP
+    struct.pack_into('<HH', b, 0x24, 1, 1)                  # HP
+    b[0x33] = 0                                             # EFF v1
+    b[0x234], b[0x235], b[0x236] = 1, 0, 0                  # levels
+    struct.pack_into('<I', b, 0x244, 0)                     # kitless = 0 (not 0x4000)
+    b[0x270] = 2                                            # EA = PC
+    slots, = struct.unpack_from('<I', b, 0x2B8)
+    struct.pack_into('<I', b, 0x2C0, 0)                     # no items
+    for w in range(38):
+        struct.pack_into('<h', b, slots + 2 * w, -1)
+    struct.pack_into('<hh', b, slots + 2 * 38, 1000, 0)     # fist selected
+    struct.pack_into('<II', b, 0x2C4, len(b), 0)            # no effects
+    return bytes(b)
+
+
 def psi_spl(name_ref):
     s = bytearray(rules.spl([]))
     struct.pack_into('<ii', s, 0x08, name_ref, name_ref)
@@ -243,13 +292,12 @@ def psi_spl(name_ref):
 
 
 def compile(src, ovr, template, strref):
-    """Writes the CREs, SPLs and 2DAs into ovr; returns the number of members."""
+    """Writes the CREs, DSBASE.CRE, all 34 stub psionic SPLs, DSPSION.2DA and pregen 2DAs into ovr."""
     parties = read(src)
     R = Rules(ovr)
     assert len(parties) == 5, f'{len(parties)} parties'
     prow = ['2DA V1.0', '-1', ' ' * 8 + 'NAME_REF']
     mrow = ['2DA V1.0', '*', ' ' * 8 + 'PARTY  CRE       DESC_REF  ' + '  '.join(f'PSI{i + 1}    ' for i in range(PSI_MAX))]
-    psis = set()
     for p, (title, members) in enumerate(parties, 1):
         assert len(members) == PARTY_SIZE, f'party {p}: {len(members)} members'
         prow.append(f'{p:<8}{strref(title)}')
@@ -258,12 +306,20 @@ def compile(src, ovr, template, strref):
             cre = f'DSPG{p}{i}'
             open(os.path.join(ovr, cre + '.CRE'), 'wb').write(make_cre(template, m, f, strref(m['name']), cre))
             psi = [f'DSPS{x}' for x in f['psi']] + ['*'] * (PSI_MAX - len(f['psi']))
-            psis.update(f['psi'])
             mrow.append(f'P{p}M{i:<6}{p:<7}{cre:<10}{strref(describe(m, f, strref)):<10}' +
                         ''.join(f'{x:<9}' for x in psi))
-    for name, sid in PSI_POWERS.items():
-        if sid in psis:
-            open(os.path.join(ovr, f'DSPS{sid}.SPL'), 'wb').write(psi_spl(strref(name.title())))
+    # clean empty PC template for custom chargen
+    open(os.path.join(ovr, 'DSBASE.CRE'), 'wb').write(make_base_cre(template))
+    # all 34 DS1 psionic powers as stub innate SPLs + DSPSION.2DA for chargen
+    psi_rows = []
+    for sid, name, disc, desc in PSI_LIST:
+        spl_name = f'DSPS{sid}'
+        nref = strref(name.title())
+        dref = strref(desc)
+        open(os.path.join(ovr, spl_name + '.SPL'), 'wb').write(psi_spl(nref))
+        psi_rows.append((name.replace(' ', '_'), [spl_name, nref, disc, dref]))
+    open(os.path.join(ovr, 'DSPSION.2DA'), 'w', newline='\r\n').write(
+        rules._table(['SPL', 'NAME_REF', 'DISCIPLINE', 'DESC_REF'], psi_rows, '*'))
     open(os.path.join(ovr, 'DSPARTY.2DA'), 'w').write('\n'.join(prow) + '\n')
     open(os.path.join(ovr, 'DSPREGEN.2DA'), 'w').write('\n'.join(mrow) + '\n')
     return sum(len(ms) for _t, ms in parties)
