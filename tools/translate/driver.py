@@ -175,6 +175,12 @@ class Ctx:
         self.cell_doors.setdefault(r, set()).add((x, y))
         return C.DoorRef(f'C{r:02X}{x:02X}{y:02X}', r, [(x, y)], False, False)   # = rgn2area.cell_door_name
 
+    def cell_sight(self, r, x, y):
+        """Record that scripts also BLOCK/UNBLOCK_SIGHT on cell door (x, y) of region r so it is built opaque."""
+        if not hasattr(self, 'cell_sights'):
+            self.cell_sights = {}
+        self.cell_sights.setdefault(r, set()).add((x, y))
+
     def follow(self, oid, target):
         """Record a FOLLOW of `target` (IE object text) by object `oid` -> the target's index (follow_var).
         bafbuild.follow_blocks writes the follow loop into oid's script; index 0 is always Player1."""

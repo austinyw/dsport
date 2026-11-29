@@ -1,0 +1,18 @@
+// LOS probe for tests/scenarios/cell_sight.json, installed on the actor (DS318) placed
+// behind the opaque cell wall in D1RG1E (ActionOverride("DS318",ChangeAIScript("CSIGHT",1))).
+// DTSEE: DS318 has line of sight to Player1 across the cell wall.
+IF
+  See(Player1)
+  !Global("DTSEE","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("DTSEE","GLOBAL",1)
+END
+
+IF
+  !See(Player1)
+  Global("DTSEE","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("DTSEE","GLOBAL",0)
+END

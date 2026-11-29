@@ -220,10 +220,11 @@ def extract(regions=None):
             open(p, 'wb').write(b); nset += 1
     print(f'  {nset}/{len(obj_scripts)} creatures got their trigger-dispatch script; '
           f'script dialogs: {dict(getattr(ctx, "script_dialog_stats", {}))}')
-    # hidden cell doors for BLOCK/UNBLOCK_CELL the scripts use (edits those areas' WED and SR map)
+    # hidden cell doors for BLOCK/UNBLOCK_CELL (and paired SIGHT) the scripts use (edits WED and SR map)
     cell_doors = getattr(ctx, 'cell_doors', {})
+    cell_sights = getattr(ctx, 'cell_sights', {})
     for r, cells in cell_doors.items():
-        rgn2area.add_cell_doors(areas[r], r, cells)
+        rgn2area.add_cell_doors(areas[r], r, cells, cell_sights.get(r, ()))
     print(f'  {sum(len(c) for c in cell_doors.values())} cell doors in {len(cell_doors)} areas')
     # area sources: <src>/areas/<AREA>.yaml + png
     for r, a in areas.items():
