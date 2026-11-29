@@ -2,21 +2,27 @@
 #
 # "New game" turns the start window into the party picker (task ds1-party-chargen): the title and the four
 # members of one pre-generated party (dsparty.2da / dspregen.2da, tools/pregens.py), "Next party" cycles
-# through the five, "Begin" starts the game with that party (SetupGame.py reads Start.Party).
+# through the five, "Begin" starts the game with that party (SetupGame.py reads Start.Party), and
+# "Custom party" opens DSCharGen (task chargen-hub; SetupGame.py reads Start.CustomParty).
 # Placeholder look: the demo's START window, its BTNHOR buttons and the NORMAL font.
 import GemRB
 from GUIDefines import *
 
 Name = "Jora the Seeker"   # the demo protagonist's name (harness scenarios without a "party", SetupGame.py)
 Party = 1                  # the chosen pregen party (dsparty.2da row)
+CustomParty = None         # list of DSCharGenRules draft dicts when starting a custom party
 
-NEXT_ID, TITLE_ID, LINE_ID = 4, 0x10000010, 0x10000011
+NEXT_ID, CUSTOM_ID, TITLE_ID, LINE_ID = 4, 5, 0x10000010, 0x10000011
 _win = {}
 
 
 def OnLoad():
-	# shortcircuiting support for easier development (and the test harness)
-	if GemRB.GetVar("SkipIntroVideos"):
+	menu_harness = False
+	if GemRB.GetVar("DSHarness"):
+		import DSHarness
+		menu_harness = DSHarness.HasMenuSteps()
+	# shortcircuiting support for easier development (and non-menu harness scenarios)
+	if GemRB.GetVar("SkipIntroVideos") and not menu_harness:
 		NewGame()
 		return
 
@@ -30,6 +36,9 @@ def OnLoad():
 	quit.MakeEscape()
 	win.GetControl(0x10000002).SetText(GemRB.Version)
 	GemRB.LoadMusicPL("theme.mus")
+	if menu_harness:
+		import DSHarness
+		DSHarness.StartMenu()
 
 
 def ShowParties():
@@ -43,9 +52,14 @@ def ShowParties():
 	nxt.SetFont("NORMAL")
 	nxt.SetText("Next party")
 	nxt.OnPress(NextParty)
+	custom = win.CreateButton(CUSTOM_ID, 260, 420, 279, 50)
+	custom.SetSprites("BTNHOR", 0, 0, 1, 2, 3)
+	custom.SetFont("NORMAL")
+	custom.SetText("Custom party")
+	custom.OnPress(OpenCustomParty)
 	begin = win.GetControl(0)
 	begin.SetText("Begin")
-	begin.OnPress(NewGame)
+	begin.OnPress(BeginPregen)
 	ShowParty()
 
 
@@ -63,6 +77,36 @@ def ShowParty():
 	         if members.GetValue(r, 0) == Party]
 	for i in range(4):
 		win.GetControl(LINE_ID + i).SetText(lines[i] if i < len(lines) else "")
+
+
+def BeginPregen():
+	global CustomParty
+	CustomParty = None
+	NewGame()
+
+
+def OpenCustomParty():
+	import DSCharGen
+	win = _win.get("w")
+	if win:
+		win.SetVisible(False)
+	DSCharGen.OpenPartyFormation(on_back=ReturnFromCharGen, on_begin=BeginCustomParty)
+
+
+def ReturnFromCharGen():
+	win = _win.get("w")
+	if win:
+		win.SetVisible(True)
+		win.Focus()
+
+
+def BeginCustomParty(drafts):
+	global CustomParty
+	CustomParty = list(drafts)
+	win = _win.pop("w", None)
+	if win:
+		win.Close()
+	NewGame()
 
 
 def NewGame():
