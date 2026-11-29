@@ -452,6 +452,12 @@ def HubQuickFillPressed():
 		valid_sk = {sk["row"] for sk in sr["skills"]}
 		if sr["points"] > 0 and sum(skills.values()) == sr["points"] and all(k in valid_sk and v >= 0 for k, v in skills.items()):
 			filled["skills"] = dict(skills)
+	psis = d.get("psionics")
+	if psis:
+		psi_r = Rules.GetPsionicRules(use_cls)
+		valid_psi = {p["spl"] for p in psi_r["powers"]}
+		if len(psis) == psi_r["count"] and len(set(psis)) == len(psis) and all(s in valid_psi for s in psis):
+			filled["psionics"] = list(psis)
 	S["draft"] = filled
 	S["note"] = ""
 	RedrawHub()

@@ -3,7 +3,7 @@ type: task
 title: 'DS chargen screens'
 description: 'Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets).'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: L
 depends_on: [/tasks/ds1-party-chargen.md, /tasks/chargen-tables.md, /tasks/chargen-hub.md, /tasks/chargen-race-class.md, /tasks/chargen-abilities-skills.md, /tasks/chargen-psionics-portrait.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 After the pregens work: let the player build the party themselves, BG2-style, with DS1 options ([Port decisions](/decisions/port-decisions.md)). Psionics must be choosable here (wild talent, disciplines) even while their effects are stubbed; the full psionics build is Phase 4 ([Phase 4](/tasks/phase-4-rules-ui.md)). Portrait picker offers the DS1 and DS2 sets.
+
+**Result (2026-11-29):** All five subtasks (`chargen-tables`, `chargen-hub`, `chargen-race-class`, `chargen-abilities-skills`, `chargen-psionics-portrait`) are complete. End-to-end scenario `custom_party_chargen` builds a diverse custom party of four across all 8 chargen subscreens from `Start.py` -> Custom party and enters `D1RG2A`.
 
 ## Approach
 - Rule tables and their limits: [Character rules](/gameplay/character-rules.md) (DS1 roll best of 4 x 4d4+4 + racial mod; mul male / thri-kreen female only; override GUICommon multi-bit scans past bit 15 for the psionicist; kitless PCs get IE_KIT 0).

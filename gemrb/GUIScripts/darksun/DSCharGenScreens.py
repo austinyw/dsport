@@ -1,8 +1,9 @@
-# Dark Sun port: character creation subscreens (tasks chargen-race-class, chargen-abilities-skills).
+# Dark Sun port: character creation subscreens (tasks chargen-race-class, chargen-abilities-skills, chargen-psionics-portrait).
 #
-# Registers the Gender & Race, Class / Kit / Multi-class, and Alignment subscreens (WIN_LIST),
-# plus the Abilities, Weapon Proficiencies, and Thief Skills subscreens (WIN_ALLOC) on DSCharGen's hub,
-# reading all rules from DSCharGenRules (native 2DAs).
+# Registers all 8 subscreens on DSCharGen's hub, reading all rules from DSCharGenRules (native 2DAs):
+#   WIN_LIST:     Gender & Race, Class / Kit / Multi-class, Alignment, Psionics
+#   WIN_ALLOC:    Abilities, Weapon Proficiencies, Thief Skills
+#   WIN_PORTRAIT: Portrait (DS1 / DS2 sets) & Name
 import GemRB
 from GUIDefines import *
 
@@ -31,10 +32,23 @@ THIEF_SHORT_LABELS = {
 	"HIDE_IN_SHADOWS": "Hide Shadows",
 }
 
+PSI_FILTERS = (
+	(None, "All"),
+	("PSYCHOKINESIS", "Psychokin."),
+	("PSYCHOMETABOLISM", "Psychomet."),
+	("TELEPATHY", "Telepathy"),
+)
+
+PORTRAIT_SERIES = (
+	(None, "All"),
+	("DS1", "DS1"),
+	("DS2", "DS2"),
+)
+
 # Active list-picker state (also inspectable by harness scenarios)
 L = {
 	"win": None,
-	"mode": None,       # "gender_race" | "class" | "alignment"
+	"mode": None,       # "gender_race" | "class" | "alignment" | "psionics"
 	"draft": None,
 	"on_done": None,
 	"sex": None,        # gender_race: "M" | "F"
@@ -43,6 +57,10 @@ L = {
 	"cls_row": None,    # class: class row
 	"kit_row": None,    # class: kit row or None
 	"align": None,      # alignment: int value
+	"psi_disc": None,   # psionics: None (All) | discipline key
+	"psi_sel": [],      # psionics: chosen SPL resrefs (1 wild talent or 3 psionicist powers)
+	"psi_count": 1,     # psionics: required selection count
+	"psi_focus": None,  # psionics: SPL shown in right-hand description
 	"items": [],        # current list rows: [{"label", "enabled", "selected", "data", ...}]
 }
 
@@ -59,6 +77,17 @@ A = {
 	"stored": None,     # abilities only: (list_of_vals, pool)
 }
 
+# Active portrait & name picker state (also inspectable by harness scenarios)
+P = {
+	"win": None,
+	"draft": None,
+	"on_done": None,
+	"series": None,     # None (All) | "DS1" | "DS2"
+	"portraits": [],    # portrait base names for current filter
+	"index": 0,         # current index in portraits
+	"counts": {},       # total counts for All / DS1 / DS2
+}
+
 
 def Register():
 	DSCharGen.RegisterStep("gender_race", OpenGenderRace)
@@ -67,6 +96,8 @@ def Register():
 	DSCharGen.RegisterStep("abilities", OpenAbilities)
 	DSCharGen.RegisterStep("proficiencies", OpenProficiencies)
 	DSCharGen.RegisterStep("thief_skills", OpenThiefSkills)
+	DSCharGen.RegisterStep("psionics", OpenPsionics)
+	DSCharGen.RegisterStep("portrait_name", OpenPortraitName)
 
 
 def _ClosePicker():
@@ -180,6 +211,16 @@ def SelectIndex(idx):
 	elif mode == "alignment":
 		L["align"] = it["data"]["value"]
 		_RedrawAlignment()
+	elif mode == "psionics":
+		spl = it["data"]["spl"]
+		L["psi_focus"] = spl
+		if spl in L["psi_sel"]:
+			L["psi_sel"].remove(spl)
+		elif L["psi_count"] == 1:
+			L["psi_sel"] = [spl]
+		elif len(L["psi_sel"]) < L["psi_count"]:
+			L["psi_sel"].append(spl)
+		_RedrawPsionics()
 	return True
 
 
@@ -223,6 +264,13 @@ def DonePressed():
 			return
 		if draft.get("alignment") != L["align"]:
 			draft["alignment"] = L["align"]
+			changed = True
+	elif mode == "psionics":
+		if len(L["psi_sel"]) != L["psi_count"]:
+			return
+		chosen = list(L["psi_sel"])
+		if list(draft.get("psionics") or []) != chosen:
+			draft["psionics"] = chosen
 			changed = True
 	cb = L["on_done"]
 	_ClosePicker()
@@ -1006,3 +1054,285 @@ def _RedrawThiefSkills():
 	]
 	win.GetControl(50).SetText("\n".join(lines))
 	win.GetControl(1).SetState(IE_GUI_BUTTON_ENABLED if A["pool"] == 0 else IE_GUI_BUTTON_DISABLED)
+
+
+# ------------------------------------------------------------------ 7. Psionics (WIN_LIST)
+
+def OpenPsionics(draft, on_done=None):
+	cls = draft.get("class")
+	if not cls:
+		if on_done:
+			on_done(changed=False)
+		return
+	psi_r = Rules.GetPsionicRules(cls)
+	valid_spls = {p["spl"] for p in psi_r["powers"]}
+	sel = []
+	for s in (draft.get("psionics") or []):
+		if s in valid_spls and s not in sel and len(sel) < psi_r["count"]:
+			sel.append(s)
+
+	L["psi_disc"] = None
+	L["psi_sel"] = sel
+	L["psi_count"] = psi_r["count"]
+	L["psi_focus"] = sel[0] if sel else None
+
+	title = "Psionics" if psi_r["is_psionicist"] else "Psionic Wild Talent"
+	win = _OpenBase("psionics", title, draft, on_done, [
+		(label, _PsiFilterPressed) for _, label in PSI_FILTERS
+	])
+	_RedrawPsionics()
+	win.Focus()
+	print("[DSCharGen] psionics open (need %d)" % psi_r["count"])
+
+
+def _PsiFilterPressed(btn):
+	SetPsionicDiscipline(PSI_FILTERS[btn.Value][0])
+
+
+def SetPsionicDiscipline(disc):
+	"""Filter the psionics list by discipline (None for All, or a key from Rules.DISCIPLINES)."""
+	if L["mode"] != "psionics":
+		return
+	if disc is not None and disc not in Rules.DISCIPLINES:
+		return
+	L["psi_disc"] = disc
+	GemRB.SetVar(SCROLL_VAR, 0)
+	_RedrawPsionics()
+
+
+def _RedrawPsionics():
+	win = L["win"]
+	if not win:
+		return
+	draft = L["draft"]
+	psi_r = Rules.GetPsionicRules(draft["class"])
+	powers = psi_r["powers"]
+	by_spl = {p["spl"]: p for p in powers}
+
+	for i, (disc_key, label) in enumerate(PSI_FILTERS):
+		fb = win.GetControl(40 + i)
+		active = (L["psi_disc"] == disc_key)
+		fb.SetText(("* " if active else "") + label)
+		fb.SetState(IE_GUI_BUTTON_SELECTED if active else IE_GUI_BUTTON_ENABLED)
+
+	shown = [p for p in powers if L["psi_disc"] is None or p["discipline"] == L["psi_disc"]]
+	items = []
+	for p in shown:
+		items.append({
+			"label": p["name"],
+			"enabled": True,
+			"selected": p["spl"] in L["psi_sel"],
+			"data": p,
+		})
+	L["items"] = items
+	_SyncScroll()
+	RedrawRows()
+
+	role = "Psionicist" if psi_r["is_psionicist"] else "Wild Talent"
+	win.GetControl(LBL + 1).SetText("Selected: %d / %d (%s)" % (len(L["psi_sel"]), L["psi_count"], role))
+
+	lines = []
+	focus = by_spl.get(L["psi_focus"])
+	if focus:
+		dname = Rules.DISCIPLINE_NAMES.get(focus["discipline"], focus["discipline"])
+		lines.append("%s (%s)" % (focus["name"], dname))
+		lines.append("")
+		if focus["desc"]:
+			lines.append(focus["desc"])
+	else:
+		if psi_r["is_psionicist"]:
+			lines.append("Psionicists begin with 3 psionic powers across any disciplines.")
+		else:
+			lines.append("Every Dark Sun character begins with 1 psionic wild talent.")
+		lines.append("Use the discipline filters above to browse powers.")
+
+	if L["psi_count"] > 1 and len(L["psi_sel"]) >= L["psi_count"]:
+		lines.append("")
+		lines.append("Maximum powers selected. Click a selected power to deselect it.")
+
+	lines.append("")
+	if L["psi_sel"]:
+		lines.append("Chosen powers:")
+		for spl in L["psi_sel"]:
+			p = by_spl.get(spl)
+			if p:
+				dname = Rules.DISCIPLINE_NAMES.get(p["discipline"], p["discipline"])
+				lines.append("  - %s (%s)" % (p["name"], dname))
+	else:
+		lines.append("Chosen powers: (none)")
+
+	win.GetControl(20).SetText("\n".join(lines))
+	can_done = (len(L["psi_sel"]) == L["psi_count"])
+	win.GetControl(1).SetState(IE_GUI_BUTTON_ENABLED if can_done else IE_GUI_BUTTON_DISABLED)
+
+
+# ------------------------------------------------------------------ 8. Portrait & Name (WIN_PORTRAIT)
+
+def _ClosePortrait():
+	win = P["win"]
+	P["win"] = None
+	if win:
+		win.Close()
+
+
+def OpenPortraitName(draft, on_done=None):
+	_ClosePortrait()
+	P["draft"] = draft
+	P["on_done"] = on_done
+
+	all_p = Rules.GetPortraits(None)
+	ds1_p = Rules.GetPortraits("DS1")
+	ds2_p = Rules.GetPortraits("DS2")
+	P["counts"] = {None: len(all_p), "DS1": len(ds1_p), "DS2": len(ds2_p)}
+	P["series"] = None
+	P["portraits"] = all_p
+	cur_port = draft.get("portrait")
+	P["index"] = all_p.index(cur_port) if cur_port in all_p else 0
+
+	win = P["win"] = GemRB.LoadWindow(DSCharGen.WIN_PORTRAIT, "GUICG", WINDOW_CENTER)
+	win.AddAlias("WIN_CG_PORTRAIT")
+	win.GetControl(LBL + 0).SetText("Portrait & Name")
+	win.GetControl(LBL + 2).SetText("Name:")
+
+	b_back = win.GetControl(0)
+	b_back.SetText("Back")
+	b_back.OnPress(PortraitBackPressed)
+	b_back.MakeEscape()
+
+	b_done = win.GetControl(1)
+	b_done.SetText("Done")
+	b_done.OnPress(PortraitDonePressed)
+
+	for i, (_, label) in enumerate(PORTRAIT_SERIES):
+		fb = win.GetControl(10 + i)
+		fb.SetText(label)
+		fb.SetValue(i)
+		fb.OnPress(_PortraitFilterPressed)
+
+	b_prev = win.GetControl(13)
+	b_prev.SetText("Prev")
+	b_prev.OnPress(PrevPortrait)
+
+	b_next = win.GetControl(14)
+	b_next.SetText("Next")
+	b_next.OnPress(NextPortrait)
+
+	ed = win.GetControl(30)
+	ed.SetText(draft.get("name") or "")
+	ed.OnChange(_PortraitNameChanged)
+
+	_RedrawPortrait()
+	win.Focus()
+	ed.Focus()
+	print("[DSCharGen] portrait_name open (%d portraits)" % len(all_p))
+
+
+def _PortraitFilterPressed(btn):
+	SetPortraitSeries(PORTRAIT_SERIES[btn.Value][0])
+
+
+def SetPortraitSeries(series):
+	"""Switch portrait set filter (None for All, 'DS1', or 'DS2')."""
+	if not P["win"] or series not in (None, "DS1", "DS2"):
+		return
+	cur_base = P["portraits"][P["index"]] if P["portraits"] else None
+	P["series"] = series
+	P["portraits"] = Rules.GetPortraits(series)
+	if cur_base in P["portraits"]:
+		P["index"] = P["portraits"].index(cur_base)
+	else:
+		P["index"] = 0
+	_RedrawPortrait()
+
+
+def PrevPortrait():
+	if not P["win"] or not P["portraits"]:
+		return
+	P["index"] = (P["index"] - 1) % len(P["portraits"])
+	_RedrawPortrait()
+
+
+def NextPortrait():
+	if not P["win"] or not P["portraits"]:
+		return
+	P["index"] = (P["index"] + 1) % len(P["portraits"])
+	_RedrawPortrait()
+
+
+def SelectPortrait(base):
+	"""Select a portrait by base resref (e.g. 'D1P061' or 'D2P030'); switches filter to All if needed."""
+	if not P["win"] or not base:
+		return False
+	if base not in P["portraits"]:
+		all_p = Rules.GetPortraits(None)
+		if base not in all_p:
+			return False
+		P["series"] = None
+		P["portraits"] = all_p
+	P["index"] = P["portraits"].index(base)
+	_RedrawPortrait()
+	return True
+
+
+def SetCharacterName(name):
+	"""Set the name in the TextEdit control (callable from harness)."""
+	win = P["win"]
+	if not win:
+		return
+	win.GetControl(30).SetText(name or "")
+	_RedrawPortrait()
+
+
+def _PortraitNameChanged():
+	_RedrawPortrait()
+
+
+def _RedrawPortrait():
+	win = P["win"]
+	if not win:
+		return
+	for i, (skey, label) in enumerate(PORTRAIT_SERIES):
+		fb = win.GetControl(10 + i)
+		active = (P["series"] == skey)
+		cnt = P["counts"].get(skey, 0)
+		fb.SetText(("%s%s (%d)" % ("* " if active else "", label, cnt)))
+		fb.SetState(IE_GUI_BUTTON_SELECTED if active else IE_GUI_BUTTON_ENABLED)
+
+	ports = P["portraits"]
+	if ports:
+		base = ports[P["index"]]
+		DSCharGen._SetPortrait(win.GetControl(20), base, "L")
+		src = "Dark Sun 1" if base.startswith("D1P") else "Dark Sun 2"
+		win.GetControl(LBL + 1).SetText("%s  (%d / %d) - %s" % (base, P["index"] + 1, len(ports), src))
+	else:
+		DSCharGen._SetPortrait(win.GetControl(20), None, "L")
+		win.GetControl(LBL + 1).SetText("No portraits available")
+
+	name = (win.GetControl(30).QueryText() or "").strip()
+	can_done = bool(name and ports)
+	win.GetControl(1).SetState(IE_GUI_BUTTON_ENABLED if can_done else IE_GUI_BUTTON_DISABLED)
+
+
+def PortraitBackPressed():
+	cb = P["on_done"]
+	_ClosePortrait()
+	if cb:
+		cb(changed=False)
+
+
+def PortraitDonePressed():
+	win = P["win"]
+	if not win or not P["portraits"]:
+		return
+	name = (win.GetControl(30).QueryText() or "").strip()
+	if not name:
+		return
+	port = P["portraits"][P["index"]]
+	draft = P["draft"]
+	changed = (draft.get("name") != name or draft.get("portrait") != port)
+	draft["name"] = name
+	draft["portrait"] = port
+	cb = P["on_done"]
+	_ClosePortrait()
+	if cb:
+		cb(changed=changed)
