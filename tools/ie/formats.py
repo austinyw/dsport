@@ -65,9 +65,13 @@ def write_mos(img: np.ndarray, pal) -> bytes:
 
 
 # ---------------------------------------------------------------- WED V1.3
+WF_BASELINE, WF_DITHER, WF_HOVER, WF_COVERANIMS = 1, 2, 4, 8
+
+
 def write_wed(tis_ref: str, w_tiles: int, h_tiles: int, polygons=(), secondary=None, doors=(),
               tile_ids=None) -> bytes:
     """One overlay. polygons: list of (points[(x,y)...], flags) wall polygons (optional).
+    When WF_HOVER is set, points[:2] are the baseline (base0, base1) and points[2:] are the outline.
     Every polygon is placed in every wall group it overlaps (groups are 640x480 px cells).
     secondary: {tilemap index: TIS tile} shown while a door over it is closed.
     doors: list of (name, tilemap indexes); primary tiles are open, so each door is written 'closed'
@@ -92,8 +96,9 @@ def write_wed(tis_ref: str, w_tiles: int, h_tiles: int, polygons=(), secondary=N
     gw = -(-w_tiles // 10); gh = -(-(h_tiles * 2) // 15)
     groups = [[] for _ in range(gw * gh)]
     polys = list(polygons)
-    for pi, (pts, _fl) in enumerate(polys):
-        xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
+    for pi, (pts, fl) in enumerate(polys):
+        outline = pts[2:] if fl & WF_HOVER else pts
+        xs = [p[0] for p in outline]; ys = [p[1] for p in outline]
         for gy in range(max(0, min(ys) // 480), min(gh, max(ys) // 480 + 1)):
             for gx in range(max(0, min(xs) // 640), min(gw, max(xs) // 640 + 1)):
                 groups[gy * gw + gx].append(pi)
@@ -104,8 +109,11 @@ def write_wed(tis_ref: str, w_tiles: int, h_tiles: int, polygons=(), secondary=N
     poly_off = wg_off + len(wg)
     verts, ph = [], b''
     for pts, fl in polys:
-        xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
-        ph += struct.pack('<IIBBHHHH', len(verts), len(pts), fl, 0xFF, min(xs), max(xs), min(ys), max(ys))
+        outline = pts[2:] if fl & WF_HOVER else pts
+        xs = [p[0] for p in outline]; ys = [p[1] for p in outline]
+        # Gem_Polygon::Rasterize resizes rasterData to BBox.h - 1 and clips y_bot to BBox.h - 1,
+        # so maxY + 1 keeps the bottom scanline rasterized.
+        ph += struct.pack('<IIBBHHHH', len(verts), len(pts), fl, 0xFF, min(xs), max(xs), min(ys), max(ys) + 1)
         verts += pts
     plt_off = poly_off + len(ph)
     pltb = struct.pack(f'<{len(plt)}H', *plt)

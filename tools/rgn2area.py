@@ -9,10 +9,10 @@ Search-map values (must match override/terrain.2da of the darksun game type):
   3 = walkable, opaque     (GMAP 0x80: overhang)
   0 = blocked + opaque     (GMAP 0xC0)
 """
-import argparse, os, sys
+import argparse, math, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-from region import Game, Region, W, H, T, GM_BLOCK, GM_LOS
+from region import Game, Region, W, H, T, GM_WALLMASK, GM_BLOCK, GM_LOS
 from ie import formats as F
 from plain.areasrc import write_art
 import doors as D
@@ -170,6 +170,157 @@ def add_cell_doors(area, rid, cells):
         area.wed_spec[2].append((name, []))
 
 
+def _signed_area2(pts):
+    n = len(pts)
+    return sum(pts[i][0] * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * pts[i][1] for i in range(n))
+
+
+def _outer_loop(pts_set):
+    """Outer boundary polygon (CW in y-down coords, collinear vertices dropped) of a 4-connected pixel set."""
+    nxt = {}
+    for x, y in pts_set:
+        if (x, y - 1) not in pts_set:
+            nxt.setdefault((x, y), []).append((x + 1, y))
+        if (x + 1, y) not in pts_set:
+            nxt.setdefault((x + 1, y), []).append((x + 1, y + 1))
+        if (x, y + 1) not in pts_set:
+            nxt.setdefault((x + 1, y + 1), []).append((x, y + 1))
+        if (x - 1, y) not in pts_set:
+            nxt.setdefault((x, y + 1), []).append((x, y))
+    loops, used = [], set()
+    for u, vs in nxt.items():
+        for v in vs:
+            if (u, v) in used:
+                continue
+            loop = [u]
+            cur_u, cur_v = u, v
+            while True:
+                used.add((cur_u, cur_v))
+                if cur_v == u:
+                    break
+                loop.append(cur_v)
+                cands = [w for w in nxt[cur_v] if (cur_v, w) not in used]
+                if len(cands) == 1:
+                    nv = cands[0]
+                else:
+                    dx, dy = cur_v[0] - cur_u[0], cur_v[1] - cur_u[1]
+                    # Keep the interior on the right by preferring a right turn at pinch corners
+                    order = [(-dy, dx), (dx, dy), (dy, -dx)]
+                    nv = next(w for odx, ody in order for w in cands
+                              if (w[0] - cur_v[0], w[1] - cur_v[1]) == (odx, ody))
+                cur_u, cur_v = cur_v, nv
+            n = len(loop)
+            simp = [loop[i] for i in range(n)
+                    if (loop[i][0] - loop[i - 1][0]) * (loop[(i + 1) % n][1] - loop[i][1]) !=
+                       (loop[i][1] - loop[i - 1][1]) * (loop[(i + 1) % n][0] - loop[i][0])]
+            loops.append(simp)
+    return max(loops, key=_signed_area2)
+
+
+def _rdp_open(pts, eps):
+    if len(pts) <= 2:
+        return list(pts)
+    ax, ay = pts[0]
+    bx, by = pts[-1]
+    dx, dy = bx - ax, by - ay
+    d2 = dx * dx + dy * dy
+    best_i, best_d = 0, -1.0
+    for i in range(1, len(pts) - 1):
+        px, py = pts[i]
+        dist = math.hypot(px - ax, py - ay) if d2 == 0 else abs(dx * (py - ay) - dy * (px - ax)) / math.sqrt(d2)
+        if dist > best_d:
+            best_d, best_i = dist, i
+    if best_d > eps:
+        return _rdp_open(pts[:best_i + 1], eps)[:-1] + _rdp_open(pts[best_i:], eps)
+    return [pts[0], pts[-1]]
+
+
+def _simplify_poly(pts, eps=1.0):
+    """Closed Ramer-Douglas-Peucker simplification (collapses pixel staircases into clean edges)."""
+    if len(pts) <= 4:
+        return list(pts)
+    i0 = min(range(len(pts)), key=lambda i: (pts[i][0], pts[i][1]))
+    rot = pts[i0:] + pts[:i0]
+    i1 = max(range(len(rot)), key=lambda i: (rot[i][0] - rot[0][0]) ** 2 + (rot[i][1] - rot[0][1]) ** 2)
+    out = _rdp_open(rot[:i1 + 1], eps)[:-1] + _rdp_open(rot[i1:] + [rot[0]], eps)[:-1]
+    if len(out) >= 3 and _signed_area2(out) > 0:
+        xs = [p[0] for p in out]; ys = [p[1] for p in out]
+        if max(xs) > min(xs) and max(ys) > min(ys):
+            return out
+    return list(pts)
+
+
+def wall_polygons(region: Region, crop, scale=SCALE):
+    """WED wall occlusion polygons from DS1 GMAP wall sprites inside `crop` (orig px).
+
+    In DS1 (`draw_objects_and_walls`), every wall on tile row `cy` lies over actors with y < (cy+1)*16
+    and under those at or below that line. Adjacent walls on the same row share that baseline, so we
+    merge each row's opaque wall pixels, trace connected components, and simplify to (base_y, poly)
+    in area coordinates.
+    """
+    if region.game.ds2:
+        return []
+    x0, y0, x1, y1 = crop
+    out = []
+    for cy in range(H):
+        y_base = (cy + 1) * T
+        if y_base <= y0:
+            continue
+        frames = []
+        for cx in range(W):
+            w = region.gmap[cy * W + cx] & GM_WALLMASK
+            if not w:
+                continue
+            f = region.wall_frame(w)
+            if f is not None:
+                frames.append((cx, f))
+        if not frames:
+            continue
+        y_top = min(y_base - f.h for _, f in frames)
+        if y_top >= y1:
+            continue
+        by0, by1 = max(y_top, y0), min(y_base, y1)
+        bx0 = max(min(cx * T for cx, _ in frames), x0)
+        bx1 = min(max(cx * T + f.w for cx, f in frames), x1)
+        if bx1 <= bx0 or by1 <= by0:
+            continue
+        bw, bh = bx1 - bx0, by1 - by0
+        mask = bytearray(bw * bh)
+        for cx, f in frames:
+            ox, oy = cx * T - bx0, y_base - f.h - by0
+            for fy in range(f.h):
+                yy = oy + fy
+                if not 0 <= yy < bh:
+                    continue
+                ro, do = fy * f.w, yy * bw + ox
+                for fx in range(f.w):
+                    xx = ox + fx
+                    if f.px[ro + fx] and 0 <= xx < bw:
+                        mask[do + fx] = 1
+        vis = bytearray(bw * bh)
+        base_y = (y_base - y0) * scale
+        for py in range(bh):
+            row_off = py * bw
+            for px in range(bw):
+                if not mask[row_off + px] or vis[row_off + px]:
+                    continue
+                stack = [(px, py)]
+                vis[row_off + px] = 1
+                comp = set()
+                while stack:
+                    sx, sy = stack.pop()
+                    comp.add((sx, sy))
+                    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nx, ny = sx + dx, sy + dy
+                        if 0 <= nx < bw and 0 <= ny < bh and mask[ny * bw + nx] and not vis[ny * bw + nx]:
+                            vis[ny * bw + nx] = 1
+                            stack.append((nx, ny))
+                pts = _simplify_poly(_outer_loop(comp))
+                poly = [((bx0 + vx - x0) * scale, (by0 + vy - y0) * scale) for vx, vy in pts]
+                out.append((base_y, poly))
+    return out
+
+
 def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_ids=(), write_are=True, piles=None):
     """piles: {oid: (ITM resref, charges)} of items that become ground piles instead of background sprites."""
     piles = piles or {}
@@ -264,12 +415,14 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
     a.sr = sr
     a.art = {'pal': r.pal, 'tiles': canvas, 'doors': doors_canvas, 'mini': mini}
     a.wed_spec = (w_t, h_t, wed_doors)
+    a.wed_walls = wall_polygons(r, (x0, y0, x1, y1))
     if write_are:
         write_art(a, out)
         wr('.ARE', a.build())
     print(f'{name}: {pw}x{ph}px ({w_t}x{h_t} tiles), crop orig {x0},{y0}-{x1},{y1}, entry {ex},{ey}, '
           f'walkable {int((sr == 1).sum())}/{sr.size} cells'
-          + (f', {len(door_groups)} doors ({len(extra)} door tiles)' if door_groups else ''))
+          + (f', {len(door_groups)} doors ({len(extra)} door tiles)' if door_groups else '')
+          + (f', {len(a.wed_walls)} walls' if a.wed_walls else ''))
     return name, (ex, ey), a
 
 
