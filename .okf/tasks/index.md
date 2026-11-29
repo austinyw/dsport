@@ -4,7 +4,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Sight and attack triggers on area objects](sight-attack-area-objects.md) - INLOS/NOTINLOS/ATTACK handlers registered on objects that are not actors have no GemRB event yet. (P2, M)
 * [Talk range for far field NPCs](talk-range-far-serf.md) - Serf DS66_10 in D1RG26 stands 312 px from walkable ground: the party talk range (200) cannot reach it, and a larger one would trip the 7-cell guard on vertical approaches. (P2, M)
 * [TRANSFORM reaches every placed instance](transform-all-instances.md) - REQUEST 9 on a multiply placed object (drummers DS322, DS322_2, DS322_3 in D1RG02) transforms only the instance named DS322. (P2, M)
 * [Chargen UI shell, party formation and hub](chargen-hub.md) - Generate guicg.chu/cgwin.png on demo widgets, add Custom party to Start.py and SetupGame.py, and implement the 4-slot party formation and BG2-style chargen hub. (P3, M)
@@ -148,6 +147,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [session.py finish/drop: survive a half-removed worktree](session-finish-half-removed.md) - When git unregisters a worktree but Windows cannot delete its folder (a shell still in it), finish exits after the merge and every retry fails, so the branch and claim stay behind. (P2, S)
 * [Sessions manage their own worktrees and claim tasks](session-worktrees.md) - tools/session.py start/finish: each session claims a free task (shared claims file, no touches overlap), works it in its own worktree, merges into main and cleans up, without the user running git. (P2, M)
 * [Merchants as STO stores](shops-to-sto.md) - Turn DS merchants (SHOP) into IE stores: STO files with their stock, StartStore in their dialogs. (P2, L)
+* [Sight and attack triggers on area objects](sight-attack-area-objects.md) - INLOS/NOTINLOS/ATTACK handlers registered on objects that are not actors have no GemRB event yet. (P2, M)
 * [Skill checks](skill-checks.md) - Use IE skill checks where DS scripts and objects allow them, so skill points matter in the port. (P2, L)
 * [Store window (BG2-style shop UI)](store-window.md) - A store window for the STO stores merchants open: GUISTORE.chu (or a darksun window) and its GUIScript, BG2 layout. (P2, M)
 * [Talk to NPCs the party cannot walk up to](talk-unreachable-npc.md) - Clicking a serf in the D1RG26 fields never opens its talk: the PC walks to the edge of the crop rows and stops. DS talks from up to 7 cells away. (P2, M)
