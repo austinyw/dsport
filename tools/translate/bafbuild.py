@@ -84,10 +84,11 @@ def area_value(rid):
 
 class InitBuilder:
     def __init__(self, ctx, rid, area, placed, handler=False, host='region', owner=None, pc='PC', scope='GLOBAL',
-                 gname=None):
+                 gname=None, click_owner=None):
         self.ctx, self.rid, self.area, self.placed = ctx, rid, area, placed
         self.handler = handler   # translating a trigger handler (not the region init)
         self.host, self.owner = host, owner
+        self.click_owner = click_owner   # non-actor info point oid when translating a click handler
         self.pc = pc             # resume variable of this script unit (0 = idle)
         self.scope = scope       # its scope: GLOBAL, or LOCALS for a call that a talk dialog makes (per speaker)
         self.stop = None         # build_call: (key, addr) where the called code ends (at the caller's stack)
@@ -174,6 +175,8 @@ class InitBuilder:
         self.flush(env, actions)
         # the known object registers too (GPL 47: the zombie a CLONE made is OTHER when the text returns)
         regs = {k: v for k, v in env.items() if isinstance(k, str) and k.startswith('_reg')}
+        if '_click_owner' in env and any(i.name == 'NEXTTO' for i in self.chunk(key).ins):
+            regs['_click_owner'] = env['_click_owner']
         name = self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid),
                                       seed={**self.dialog_seed(key[1], stack, env), **regs})
@@ -228,6 +231,8 @@ class InitBuilder:
         env0 = {'_geom': (ar.crop, self.ctx.scale)} if ar is not None and hasattr(ar, 'crop') else {}
         if self.handler and self.owner is not None and self.host != 'region':
             env0['_owner'] = (self.owner, self.host in ('actor', 'sensor'))  # gname[6]/[7]: id + Range (core)
+        if self.click_owner is not None:
+            env0['_click_owner'] = self.click_owner
         env0.update(self.seed)
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
@@ -814,16 +819,31 @@ def pickup_detectors(a, oid):
     out.append(blk([f'Global("{pk}","GLOBAL",1)', f'Global("{tp}","GLOBAL",0)'], [f'SetGlobal("{pk}","GLOBAL",0)']))
     return '\n'.join(out)
 CLICK_ORDER = 'UK'                             # clickable objects: USE first, LOOK if no USE handler is set
+INFO_USEPOINT = 0x400                          # ARE info-point flag (_TRAP_USEPOINT; gemrb.ini HasNoNPCFlag=1)
+CLICK_ARRIVE = ('WalkedToTrigger([ANYONE])', 'ObjectActionListEmpty(LastTrigger)', 'Range(LastTrigger,5)')
 
 
 def click_guard(letter, oid, usewith=False):
-    """USE / LOOK on an object that is no actor: an info point over its sprite, run by a click. GemRB has one
-    click, DS had separate commands: the click uses the object if it has a USE handler, else looks at it.
-    usewith: the object also takes items (USEWITH); its item dialog's [Use]/[Look] reply sets UW<oid> = -1."""
-    g = ['OR(2)', 'Clicked([ANYONE])', f'Global("{uw_var(oid)}","GLOBAL",-1)'] if usewith else ['Clicked([ANYONE])']
+    """USE / LOOK on an object that is no actor: an info point over its sprite, run on arrival after a click
+    (TRAP_USEPOINT -> TriggerWalkTo -> WalkedToTrigger). GemRB has one click, DS had separate commands: the
+    click uses the object if it has a USE handler, else looks at it. usewith: the object also takes items
+    (USEWITH); both its item dialog's [Use/Look] reply and a no-item arrival set UW<oid> = -1."""
+    g = [f'Global("{uw_var(oid)}","GLOBAL",-1)'] if usewith else list(CLICK_ARRIVE)
     if letter == 'K':
         g.append(f'Global("{A.trig_var("U", oid)}","GLOBAL",0)')
     return g
+
+
+def click_usewith_fallback(oid):
+    """Info-point block (order -2.5, after usewith_entry): when clicked without a matching item, route arrival
+    to the normal USE/LOOK handler via UW<oid> = -1."""
+    lines = [f'// Click arrival on object {oid} without a USEWITH item -> run normal USE/LOOK', '',
+             'IF'] + [f'  {c}' for c in CLICK_ARRIVE] + [
+             '  ObjectActionListEmpty(Player1)', '  OR(2)',
+             f'    !Global("{A.trig_var("U", oid)}","GLOBAL",0)',
+             f'    !Global("{A.trig_var("K", oid)}","GLOBAL",0)',
+             'THEN', '  RESPONSE #100', f'    SetGlobal("{uw_var(oid)}","GLOBAL",-1)', 'END', '']
+    return '\n'.join(lines)
 
 
 def uw_var(oid):
@@ -843,9 +863,10 @@ def dw_var(oid):
 
 
 def usewith_entry(oid, k, item):
-    """Info-point block: a click with the registered item in the party opens the object's item dialog."""
+    """Info-point block: arriving after a click with the registered item in the party opens the item dialog."""
     lines = [f'// USEWITH handler {k} of object {oid} (item {item}): a click with the item opens W{oid}', '',
-             'IF', '  Clicked([ANYONE])', f'  Global("{A.trig_var("W", oid)}","GLOBAL",{k})',
+             'IF'] + [f'  {c}' for c in CLICK_ARRIVE] + [
+             f'  Global("{A.trig_var("W", oid)}","GLOBAL",{k})',
              f'  PartyHasItem("{C.item_res(item)}")', '  ObjectActionListEmpty(Player1)', 'THEN',
              '  RESPONSE #100', f'    ActionOverride(Player1,StartDialogOverride("W{oid}",Player1))', 'END', '']
     return '\n'.join(lines)
@@ -982,6 +1003,38 @@ def object_points(a, scale, oid):
                         break
         out.append((px, py))
     return out
+
+
+def use_point(a, poly):
+    """Walkable (SR 1 or 3) area pixel point nearest the center of info-point polygon `poly`, outside `poly`
+    (with 16 px margin for the PC's feet circle) so the PC stands beside the object instead of covering it."""
+    xs, ys = [p[0] for p in poly], [p[1] for p in poly]
+    l, r, t, b = min(xs), max(xs), min(ys), max(ys)
+    cx, cy = (l + r) // 2, (t + b) // 2
+    sr = getattr(a, 'sr', None)
+    if sr is None:
+        return cx, cy
+    sh, sw = sr.shape
+    sx, sy = min(max(cx // 16, 0), sw - 1), min(max(cy // 12, 0), sh - 1)
+    best_out, best_any = None, None
+    for rad in range(0, 24):
+        if best_out is not None and (rad * 12) ** 2 >= best_out[0]:
+            break
+        for dy in range(-rad, rad + 1):
+            for dx in range(-rad, rad + 1):
+                if rad and abs(dx) != rad and abs(dy) != rad:
+                    continue
+                nx, ny = sx + dx, sy + dy
+                if 0 <= nx < sw and 0 <= ny < sh and sr[ny, nx] in (1, 3):
+                    px, py = nx * 16 + 8, ny * 12 + 6
+                    d = (px - cx) ** 2 + (py - cy) ** 2
+                    if best_any is None or d < best_any[0]:
+                        best_any = (d, px, py)
+                    if not (l - 16 <= px <= r + 16 and t - 16 <= py <= b + 16):
+                        if best_out is None or d < best_out[0]:
+                            best_out = (d, px, py)
+    best = best_out or best_any
+    return (best[1], best[2]) if best is not None else (cx, cy)
 
 
 def write_sensor_cre(out_dir, cre_ref, script_name, script_override, attack=False):
@@ -1214,6 +1267,7 @@ def translate_inits(ctx, regions, src_dir):
     actors = set().union(*placed_in.values()) | set(ctx.creatures) if placed_in else set(ctx.creatures)
     done, blocks = set(), {}                   # blocks: (host, key) -> [(order, text)]
     pickup_done = set()                        # (host key, oid) whose PICKUP detector blocks are written
+    click_uw_fallback = set()                  # (rid, oid) whose no-item click fallback block is written
     from translate import driver               # (driver imports dlgbuild; no cycle at module load)
     dstats, dreasons, dtodo = collections.Counter(), collections.Counter(), []
     calls_done, call_text = set(), {}
@@ -1305,6 +1359,9 @@ def translate_inits(ctx, regions, src_dir):
                 guard = click_guard(letter, oid, usewith=oid in ctx.usewith)
                 if oid in ctx.usewith:
                     tail = [f'SetGlobal("{uw_var(oid)}","GLOBAL",0)']
+                    if (rid, oid) not in click_uw_fallback:
+                        click_uw_fallback.add((rid, oid))
+                        add(blocks, ('click', (rid, oid)), (-2.5, click_usewith_fallback(oid)))
             elif letter == 'P':
                 det = pickup_detectors(a, oid) if a is not None else None
                 if det is None:
@@ -1330,7 +1387,8 @@ def translate_inits(ctx, regions, src_dir):
                                                          f'object {oid}: no GemRB event for this trigger on a {host}')))
                 continue
             h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
-                            host=eff_host, owner=oid, pc=f'P{letter}{oid}_{i + 1}')
+                            host=eff_host, owner=oid, pc=f'P{letter}{oid}_{i + 1}',
+                            click_owner=oid if click else None)
             hu = h.build_handler(ch, off)
             var = f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})'
             head = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '
@@ -1385,7 +1443,9 @@ def translate_inits(ctx, regions, src_dir):
             name = f'{a.name}{n:02X}'
             _write(bdir, name, f'// {name}: USE/LOOK of object {oid} (info point; T<kind>{oid} = handler)\n' + text)
             for j, poly in enumerate(object_boxes(a, ctx.scale, oid)):
-                a.regions.append({'name': f'Obj{oid}_{j}', 'type': 1, 'poly': poly, 'script': name})
+                ux, uy = use_point(a, poly)
+                a.regions.append({'name': f'Obj{oid}_{j}', 'type': 1, 'poly': poly, 'script': name,
+                                  'flags': INFO_USEPOINT, 'use_x': ux, 'use_y': uy})
         elif host == 'sensor':                  # invisible host actor(s) at the object's placements in its region
             rid, oid = k
             a = ctx.areas[rid]
