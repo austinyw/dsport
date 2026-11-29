@@ -21,8 +21,9 @@ Art (8-bit palette pngs next to the yaml, all with the region palette except the
     <AREA>_mini.png    minimap (1x DS pixels) -> MOS
     <AREA>_sr.png      search map (16x12 area px per cell, index = terrain.2da value) -> SR.BMP;
                        HT.BMP (flat 128) and LM.BMP (neutral) are made at its size
-The yaml's wed_tiles ([w, h] in tiles) and wed_doors (["name", [tilemap indexes]] per WED door) give the
-WED. Paint over the pngs in any editor that keeps the image paletted.
+The yaml's wed_tiles ([w, h] in tiles), wed_doors (["name", [tilemap indexes]] per WED door) and
+wed_walls ([baseline_y, [[x, y], ...]] per wall occlusion polygon) give the WED. Paint over the pngs
+in any editor that keeps the image paletted.
 """
 import json
 import os
@@ -72,6 +73,8 @@ def dump(area, path):
         out += ['# WED: tilemap size in 64 px tiles, then one door per line: name, tilemap indexes it covers',
                 f'wed_tiles: {_json([w_t, h_t])}']
         out += ['wed_doors:'] + [f'  - {_json([n, list(c)])}' for n, c in wed_doors] if wed_doors else ['wed_doors: []']
+        wed_walls = getattr(area, 'wed_walls', ()) or ()
+        out += ['wed_walls:'] + [f'  - {_json([y, [list(p) for p in pts]])}' for y, pts in wed_walls] if wed_walls else ['wed_walls: []']
         base = os.path.splitext(path)[0]
         for k, suffix in ART.items():
             img = area.sr if k == 'sr' else area.art[k]
@@ -108,13 +111,19 @@ def load_art(path, area, vals):
     area.art = {'pal': pal, 'tiles': tiles, 'doors': imgs['doors'][0], 'mini': imgs['mini'][0]}
     area.sr = imgs['sr'][0]
     area.wed_spec = (w_t, h_t, [(n, list(c)) for n, c in vals.get('wed_doors', [])])
+    area.wed_walls = [(int(y), [tuple(p) for p in pts]) for y, pts in vals.get('wed_walls', [])]
     return True
 
 
 def write_art(area, out_dir):
-    """area.art + .sr + .wed_spec -> <NAME>.TIS/.WED/.MOS/SR.BMP/HT.BMP/LM.BMP in out_dir."""
+    """area.art + .sr + .wed_spec + .wed_walls -> <NAME>.TIS/.WED/.MOS/SR.BMP/HT.BMP/LM.BMP in out_dir."""
     art, sr, name = area.art, area.sr, area.name
     w_t, h_t, wed_doors = area.wed_spec
+    wed_walls = getattr(area, 'wed_walls', ()) or ()
+    polys = []
+    for base_y, pts in wed_walls:
+        xs = [p[0] for p in pts]
+        polys.append(([(min(xs), base_y), (max(xs), base_y)] + list(pts), F.WF_HOVER))
     cells, extra = [], []
     for _n, dcells in wed_doors:                       # a tile shared by two doors belongs to the first
         for c in dcells:
@@ -127,7 +136,7 @@ def write_art(area, out_dir):
     grey = [(i, i, i) for i in range(256)]
     sh, sw = sr.shape
     files = {'.TIS': F.write_tis(tiles, art['pal']),
-             '.WED': F.write_wed(name, w_t, h_t, secondary=secondary, doors=wed_doors, tile_ids=grid),
+             '.WED': F.write_wed(name, w_t, h_t, polygons=polys, secondary=secondary, doors=wed_doors, tile_ids=grid),
              '.MOS': F.write_mos(art['mini'], art['pal']),
              'SR.BMP': F.write_bmp8(sr, [(0, 0, 0)] * 256),
              'HT.BMP': F.write_bmp8(np.full((sh, sw), 128, np.uint8), grey),
