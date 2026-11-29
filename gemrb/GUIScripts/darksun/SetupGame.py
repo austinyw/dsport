@@ -1,10 +1,12 @@
-# Dark Sun port: a new game's party (replaces the demo's SetupGame.py; task ds1-party-chargen).
+# Dark Sun port: a new game's party (replaces the demo's SetupGame.py; tasks ds1-party-chargen, chargen-hub).
 #
-# The party is one of the five pregen parties (dspregen.2da rows of that PARTY, tools/pregens.py): each
-# member's CRE carries race, class, levels, stats, HP, THAC0, saves, portraits, thief skills and weapon
-# stars; here it joins as Player1-4, learns its psionic powers (stub innate SPLs, PSI1-3) and, for a kit
-# (gladiator), gets the kit's abilities (CLABGLAD via GUICommon.ResolveClassAbilities, as BG2 chargen does).
-# Party 0 is the demo's protagonist alone: harness scenarios without "party" (DSHarness.ScenarioParty).
+# The party is either:
+# - a custom party built in DSCharGen (Start.CustomParty: list of draft dicts finalized via DSCharGenRules),
+# - one of the five pregen parties (dspregen.2da rows of that PARTY, tools/pregens.py): each member's CRE
+#   carries race, class, levels, stats, HP, THAC0, saves, portraits, thief skills and weapon stars; here it
+#   joins as Player1-4, learns its psionic powers (stub innate SPLs, PSI1-3) and, for a kit (gladiator), gets
+#   the kit's abilities (CLABGLAD via GUICommon.ResolveClassAbilities, as BG2 chargen does), or
+# - Party 0, the demo's protagonist alone: harness scenarios without "party" (DSHarness.ScenarioParty).
 import GemRB
 import Start
 from GUIDefines import *
@@ -16,6 +18,13 @@ def Party():
 		import DSHarness
 		return DSHarness.ScenarioParty()
 	return Start.Party
+
+
+def CreateCustomParty(drafts):
+	import DSCharGenRules
+	for slot, draft in enumerate(drafts, 1):
+		DSCharGenRules.FinalizePC(slot, draft)
+	print("[SetupGame] custom party: %d members" % len(drafts))
 
 
 def CreateParty(party):
@@ -38,15 +47,18 @@ def CreateParty(party):
 
 
 def OnLoad():
-	party = Party()
-	if party:
-		CreateParty(party)
+	if Start.CustomParty:
+		CreateCustomParty(Start.CustomParty)
 	else:
-		GemRB.CreatePlayer("protagon", 1 | 0x8000)   # exportable
-		GemRB.SetPlayerName(1, Start.Name, 0)
-		GemRB.SetPlayerSound(1, "male001")
-		# set strength, so items can be picked up (currently needed for encumbrance labels)
-		GemRB.SetPlayerStat(1, IE_STR, 14)
+		party = Party()
+		if party:
+			CreateParty(party)
+		else:
+			GemRB.CreatePlayer("protagon", 1 | 0x8000)   # exportable
+			GemRB.SetPlayerName(1, Start.Name, 0)
+			GemRB.SetPlayerSound(1, "male001")
+			# set strength, so items can be picked up (currently needed for encumbrance labels)
+			GemRB.SetPlayerStat(1, IE_STR, 14)
 
 	GemRB.GameSetScreenFlags(GS_PARTYAI, OP_OR)
 	GemRB.SetVar("CHAPTER", 1)
