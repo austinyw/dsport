@@ -247,6 +247,33 @@ def VarDiff():
 	return diff
 
 
+# ---------------------------------------------------------------- combat tracking
+
+def TrackCombat(init=False):
+	"""Poll party HP/deaths (and optional watch_actors deaths) and emit hp/death events on change."""
+	from ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS, IE_STATE_ID
+	STATE_DEAD = 0x800
+	prev = S.setdefault("hp", {})
+	for pc in range(1, GemRB.GetPartySize() + 1):
+		name = GemRB.GetPlayerName(pc, 0)
+		hp = GemRB.GetPlayerStat(pc, IE_HITPOINTS)
+		max_hp = GemRB.GetPlayerStat(pc, IE_MAXHITPOINTS)
+		dead = bool(GemRB.GetPlayerStat(pc, IE_STATE_ID) & STATE_DEAD)
+		if not init and pc in prev:
+			_, old_hp, _, old_dead = prev[pc]
+			if hp != old_hp:
+				Emit("hp", pc=pc, who=name, old=old_hp, hp=hp, max=max_hp, delta=hp - old_hp)
+			if dead and not old_dead:
+				Emit("death", pc=pc, who=name)
+		prev[pc] = (name, hp, max_hp, dead)
+	dprev = S.setdefault("dead_actors", {})
+	for actor in S["sc"].get("watch_actors", []):
+		dead = bool(GemRB.EvaluateString('Dead("%s")' % actor, True))
+		if not init and dead and not dprev.get(actor):
+			Emit("death", who=actor)
+		dprev[actor] = dead
+
+
 # ---------------------------------------------------------------- dialog model
 
 def InDialog():
@@ -380,6 +407,7 @@ def Setup():
 	from GUIDefines import SF_CENTERONACTOR, OP_OR
 	GemRB.GameControlSetScreenFlags(SF_CENTERONACTOR, OP_OR)
 	S["vars"] = Snapshot()
+	TrackCombat(init=True)
 	info = GemRB.GetAreaInfo()
 	Emit("ready", area=info["CurrentArea"], pos=pos, party=GemRB.GetPartySize(), vars=S["vars"])
 	return True
@@ -391,6 +419,11 @@ def Finish(reason):
 	if S.get("phase") == "done":
 		return
 	S["phase"] = "done"
+	if S.get("in_game") and S.get("hp") is not None:
+		try:
+			TrackCombat()
+		except Exception:
+			pass
 	CheckEffects(final=True)
 	Emit("done", reason=reason)
 	GemRB.Quit()
@@ -424,6 +457,7 @@ def _Tick():
 			S["wait_until"] = now + 1.0
 		return
 	CheckEffects()
+	TrackCombat()
 
 	if "pending" in S:
 		if GemRB.GetVar("DialogChoose") not in (-3, 0xFFFFFFFD, None):
@@ -618,6 +652,9 @@ def _Tick():
 	if k == "expect":
 		ok = Eval([st["expect"]] if isinstance(st["expect"], str) else st["expect"])
 		Emit("expect", label=st.get("label", st["expect"]), ok=bool(ok))
+		return
+	if k == "combat":
+		Emit("combat_expect", spec=st["combat"], label=st.get("label") or ("combat " + json.dumps(st["combat"])))
 		return
 	if k == "shot":
 		Emit("shot", name=st["shot"])
