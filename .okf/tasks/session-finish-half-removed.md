@@ -3,7 +3,7 @@ type: task
 title: 'session.py finish/drop: survive a half-removed worktree'
 description: 'When git unregisters a worktree but Windows cannot delete its folder (a shell still in it), finish exits after the merge and every retry fails, so the branch and claim stay behind.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: S
 depends_on: []
@@ -20,6 +20,8 @@ generated:
 Seen 2026-11-28 (talk-unreachable-npc): `session.py finish` merged into main, then `remove_worktree` ran `git worktree remove --force`. Git unregistered the worktree, but the folder could not be deleted ("Permission denied": some shell still had it as cwd, although ExitWorktree keep had run). `remove_worktree` then `sys.exit`s, so the branch delete and the claim release never ran. Retries fail too: `finish` says "no commits beyond main (use drop)", and `drop` fails in `remove_worktree` with "is not a working tree". The session had to delete the branch and pop the claim by hand.
 
 **Cause (found later the same day):** a background Bash task the session had started inside the worktree, a `until grep -q ...; do sleep 2; done` wait for the build whose patterns the build output never printed. It kept polling long after the build was done and held the folder as its cwd. ExitWorktree only moves the session's own shell; background tasks keep the cwd they started in. After TaskStop on it, the empty folder deleted at once.
+
+**Result (2026-11-28):** `tools/session.py` now checks `registered_worktrees()` (using `git worktree list --porcelain` on Windows and `.git/worktrees/*/gitdir` under WSL), prunes worktrees before removal, treats an unregistered worktree folder as removed (`shutil.rmtree` + warning naming background tasks instead of exiting), lets `finish` clean up an already-merged branch/claim (even if the folder is held open or already deleted), skips unregistered worktrees in orphan adoption (and removes now-free empty leftover folders in `start`), and flags unregistered claims in `status`. Updated `AGENTS.md` and `.okf/project/task-workflow.md` with background-task stop and wait-loop rules. Verified all 8 simulated + normal scenarios in a throwaway Windows git repo and `status` under both Windows Python and WSL `python3`.
 
 ## Context
 - [Task workflow](/project/task-workflow.md) "Parallel sessions (worktrees)"; [Parallel worktree sessions](/tasks/session-worktrees.md).
