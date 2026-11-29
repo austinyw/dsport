@@ -73,7 +73,7 @@ REG_OTHER, REG_OTHER1 = 8, 12
 REG_CLOBBERED_BY_CALLS = (REG_OTHER,)
 # read state, convert names or move items: gname[8] stays (GPL 47@0x0021; GPL 183@0x0e77 gives to the OTHER
 # that the RANGE before it found)
-REG_KEEPING_CALLS = {'READORDERS', 'RAND', 'ASK_YES_NO', 'NAMETONUM', 'NUMTONAME', 'GIVE', 'TAKE'}
+REG_KEEPING_CALLS = {'READORDERS', 'RAND', 'ASK_YES_NO', 'NAMETONUM', 'NUMTONAME', 'GIVE', 'TAKE', 'STAT_ROLL', 'BITSNOOP'}
 # RANGE(a, b) / NEXTTO(a, b) / GET_LOS(a, b, r) make b's nearest match "other" (yuan-ti dsun-exe-reference, Queries)
 REG_SETTING_CALLS = {'RANGE': 1, 'NEXTTO': 1, 'GET_LOS': 1}
 
@@ -684,8 +684,150 @@ def _pos_cmp(l, op, r, env, chunk):
 # target, 0x28 "other", 0x2C SET_OTHER. Fields (GPLX 1, ref/opends gplx-field-map): 72 id, 73 status (> 2:
 # down or dead), 74 allegiance (DS bit 1 = monsters' side), 71.21 sex (1 male, 2 female, as IE GENDER).
 F_ID, F_STATUS, F_ALLEGIANCE, F_SEX = (72,), (73,), (74,), (71, 21)
+F_CLASS_BITS = (71, 17)
+# GPLX 1 combat-record ability fields 23-28 (Str, Dex, Con, Int, Wis, Cha) -> GemRB ie_stats.h stat numbers
+ABILITY_STAT = {(23,): 36, (24,): 40, (25,): 41, (26,): 38, (27,): 39, (28,): 42}
+PC_SPECIAL = (('special', 0x25), ('special', 0x26))      # active party member / acting PC in handlers
+PARTY_SLOTS = (1, 2, 3, 4)                                # DS1 MaxPartySize = 4
+# DS1 character +0x12 usable-class bitmask (ref/opends gplx-field-map) -> GemRB class.ids (tools/rules.py)
+CLASS_BIT_IDS = ((0x00F, 3), (0x010, 11), (0x020, 2), (0x040, 2), (0x080, 1), (0x100, 22), (0x200, 12), (0x400, 4))
+# DS1 REQUEST(3, who, skill, situation) -> (GemRB stat, requires thief class). Dark Sun uses BG2-style rules
+# (no IWD2 skillsta.2da, so CheckSkill always returns 0): thief skills are stats tested with CheckStatGT, paired
+# with LevelInClassGT(PlayerK,0,4) because GemRB adds skilldex/skillrac bonuses to non-thieves too (Actor.cpp).
+DS_SKILL_STAT = {
+    0: (29, True),   # Pick Pockets -> IE_PICKPOCKET
+    1: (26, True),   # Open Locks -> IE_LOCKPICKING
+    2: (28, True),   # Find/Remove Traps -> IE_TRAPS
+    3: (27, True),   # Move Silently -> IE_STEALTH
+    4: (135, True),  # Hide in Shadows -> IE_HIDEINSHADOWS
+    5: (28, True),   # Hear Noise -> IE_TRAPS (thief detection; BG2 has no Hear Noise)
+    6: (27, True),   # Climb Walls -> IE_STEALTH (thief agility; BG2 has no Climb Walls)
+    7: (25, False),  # Read Languages -> IE_LORE
+}
+SKILL_BASE_DC = 35                                        # DC = clamp(35 - 2 * situation, 15, 95)
+STAT_ROLL_MOD = (5, 0, -5, -10)                           # STAT_ROLL difficulties 0..3 (yuan-ti CharacterRules)
+STAT_ROLL_STAT = (36, 40, 41, 38, 39, 42)                 # STAT_ROLL ability 0..5: STR, DEX, CON, INT, WIS, CHA
+PARTY_CHECK_WHO = (('num', 32766), ('var', 'gname', 5), ('var', 'gname', 6))
 ALLEGIANCE_EA = {0: 'NEUTRAL', 1: 'GOODCUTOFF', 2: 'EVILCUTOFF'}   # Allegiance() trigger: EA range of a side
 DIALOG_PARTIES = ('Myself', 'LastTalkedToBy')   # only talk dialogs map registers to these (bafbuild: owner/LastTrigger)
+
+
+def party_stat_ge(stat, k):
+    """Formula: at least one party member (Player1..4) has GemRB stat `stat` >= k."""
+    if k <= 0:
+        return ('const', True)
+    return ('or', [('lit', f'CheckStatGT(Player{p},{k - 1},{stat})') for p in PARTY_SLOTS])
+
+
+def party_ability_formula(stat, op, c):
+    """Formula: the party's best member passes `stat op c` (exact complement for `<`/`<=`)."""
+    if op == '>':
+        return party_stat_ge(stat, c + 1)
+    if op == '>=':
+        return party_stat_ge(stat, c)
+    if op == '<':
+        return ('not', party_stat_ge(stat, c))
+    if op == '<=':
+        return ('not', party_stat_ge(stat, c + 1))
+    eq = ('or', [('lit', f'CheckStat(Player{p},{c},{stat})') for p in PARTY_SLOTS])
+    return eq if op == '==' else ('not', eq)
+
+
+def party_class_formula(mask):
+    """Formula: at least one party member has a class matching DS1 class bitmask `mask`."""
+    cids = list(dict.fromkeys(cid for bit, cid in CLASS_BIT_IDS if mask & bit))
+    if not cids:
+        return ('const', False)
+    return ('or', [('lit', f'LevelInClassGT(Player{p},0,{cid})') for p in PARTY_SLOTS for cid in cids])
+
+
+def _ability_linear(e, env, chunk):
+    """`obj_special(0x25|0x26).<ability>` (+/- constant) -> (stat, offset), else None."""
+    e = unwrap(e)
+    if e[0] == 'field' and e[1] in PC_SPECIAL and tuple(e[2]) in ABILITY_STAT:
+        return ABILITY_STAT[tuple(e[2])], 0
+    if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in ('+', '-'):
+        l, op, r = unwrap(e[1][0]), e[1][1], unwrap(e[1][2])
+        if l[0] == 'field' and l[1] in PC_SPECIAL and tuple(l[2]) in ABILITY_STAT:
+            c = static(r, env, chunk)
+            if isinstance(c, int) and not isinstance(c, bool):
+                return ABILITY_STAT[tuple(l[2])], c if op == '+' else -c
+        if op == '+' and r[0] == 'field' and r[1] in PC_SPECIAL and tuple(r[2]) in ABILITY_STAT:
+            c = static(l, env, chunk)
+            if isinstance(c, int) and not isinstance(c, bool):
+                return ABILITY_STAT[tuple(r[2])], c
+    return None
+
+
+def _class_mask_cmp(l, op, r, env, chunk):
+    """`(obj_special(0x25|0x26).71.17 & mask) op 0` -> party class formula, else None."""
+    for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
+        a = unwrap(a)
+        if a[0] == 'bin' and len(a[1]) == 3 and a[1][1] == '&':
+            f, m = unwrap(a[1][0]), static(a[1][2], env, chunk)
+            c = static(b, env, chunk)
+            if (f[0] == 'field' and f[1] in PC_SPECIAL and tuple(f[2]) == F_CLASS_BITS
+                    and isinstance(m, int) and isinstance(c, int) and c == 0):
+                cls = party_class_formula(m)
+                if o in ('>', '!='):
+                    return cls
+                if o in ('==', '<='):
+                    return ('not', cls)
+    return None
+
+
+def _ability_roll_cmp(l, op, r, env, chunk):
+    """`(RAND(m) +/- b) op (obj_special(0x25|0x26).<ability> +/- c)` -> deterministic CheckStatGT at the
+    distribution median (`base + (n - 1) // 2`), else None."""
+    for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
+        ab = _ability_linear(a, env, chunk)
+        rl = rand_linear(b, env, chunk) if ab else None
+        if ab and rl:
+            stat, off = ab
+            n, base = rl
+            mid = base + (n - 1) // 2
+            return party_ability_formula(stat, o, mid - off)
+    return None
+
+
+def skill_check_formula(ins, env, chunk):
+    """REQUEST(3, who, skill, situation) -> party thief skill check (CheckStatGT + LevelInClassGT THIEF)."""
+    if len(ins.args) < 4 or static(ins.args[0], env, chunk) != 3:
+        raise Untranslatable(f'condition on command {ins.name}')
+    who = unwrap(ins.args[1])
+    skill = static(ins.args[2], env, chunk)
+    sit = static(ins.args[3], env, chunk)
+    if who not in PARTY_CHECK_WHO or not isinstance(skill, int) or skill not in DS_SKILL_STAT or not isinstance(sit, int):
+        raise Untranslatable(f'skill check {instr_text(ins)}')
+    stat, needs_thief = DS_SKILL_STAT[skill]
+    dc = max(15, min(95, SKILL_BASE_DC - 2 * sit))
+    if not needs_thief:
+        return party_stat_ge(stat, dc)
+    return ('or', [('and', [('lit', f'LevelInClassGT(Player{p},0,4)'),
+                            ('lit', f'CheckStatGT(Player{p},{dc - 1},{stat})')]) for p in PARTY_SLOTS])
+
+
+def stat_roll_formula(ins, env, chunk):
+    """STAT_ROLL(who, difficulty, ability): DS rolls d20 (0-19) < ability + mod -> party CheckStatGT at >50%
+    threshold (`11 - mod`: difficulty 0 -> 6, 1 -> 11, 2 -> 16, 3 -> 21)."""
+    if len(ins.args) < 3:
+        raise Untranslatable(f'STAT_ROLL {instr_text(ins)}')
+    who = unwrap(ins.args[0])
+    diff = static(ins.args[1], env, chunk)
+    abil = static(ins.args[2], env, chunk)
+    if (who not in PARTY_CHECK_WHO or not isinstance(diff, int) or not (0 <= diff < len(STAT_ROLL_MOD))
+            or not isinstance(abil, int) or not (0 <= abil < len(STAT_ROLL_STAT))):
+        raise Untranslatable(f'STAT_ROLL {instr_text(ins)}')
+    return party_stat_ge(STAT_ROLL_STAT[abil], 11 - STAT_ROLL_MOD[diff])
+
+
+def bitsnoop_formula(ins, env, chunk):
+    """BITSNOOP(obj_special(0x25|0x26).71.17, mask) -> party class check; other BITSNOOPs stay Untranslatable."""
+    if len(ins.args) >= 2:
+        a, b = unwrap(ins.args[0]), static(ins.args[1], env, chunk)
+        if a[0] == 'field' and a[1] in PC_SPECIAL and tuple(a[2]) == F_CLASS_BITS and isinstance(b, int):
+            return party_class_formula(b)
+    raise Untranslatable('condition on command BITSNOOP')
 
 
 def field_obj(base, env):
@@ -717,6 +859,14 @@ def field_formula(l, op, r, env, chunk):
         return None
     text = gpl_text(('bin', [l, op, r]))
     o, path = field_obj(l[1], env), tuple(l[2])
+    if l[1] in PC_SPECIAL and (path in ABILITY_STAT or path == F_CLASS_BITS):
+        c = static(r, env, chunk)
+        if isinstance(c, int) and not isinstance(c, bool):
+            if path in ABILITY_STAT:
+                return party_ability_formula(ABILITY_STAT[path], op, c)
+            if op in ('==', '!=') and c > 0:
+                f = party_class_formula(c)
+                return f if op == '==' else ('not', f)
     if o is None:
         raise Untranslatable(f'field of {gpl_text(("field", l[1], []))[:-1]}: {text}')
     obj = o[1] if o[0] == 'ref' else 'Myself'
@@ -963,6 +1113,12 @@ def formula(e, env, chunk):
             pos = _pos_cmp(l, op, r, env, chunk)
             if pos is not None:
                 return pos
+            cls = _class_mask_cmp(l, op, r, env, chunk)
+            if cls is not None:
+                return cls
+            abr = _ability_roll_cmp(l, op, r, env, chunk)
+            if abr is not None:
+                return abr
             fld = field_formula(unwrap(l), op, unwrap(r), env, chunk)
             if fld is not None:
                 return fld
@@ -1063,7 +1219,8 @@ def orders_formula(ins, op, c, env, chunk):
             '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
 
 
-BOOL_CALLS = {'SEARCH': lambda i, env, chunk: search_formula(i, env, chunk), 'SET_OTHER': set_other_formula}
+BOOL_CALLS = {'SEARCH': lambda i, env, chunk: search_formula(i, env, chunk), 'SET_OTHER': set_other_formula,
+              'REQUEST': skill_check_formula, 'STAT_ROLL': stat_roll_formula, 'BITSNOOP': bitsnoop_formula}
 PARTY_WHO = {('num', 32766), ('var', 'gname', 5)}    # SEARCH over the party / the active member
 
 
