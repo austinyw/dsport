@@ -198,6 +198,21 @@ RACE_DESC = {
     'Thri-Kreen': 'Thri-kreen are insectoid hunters with a hard shell; they cannot wear armour and are always female.',
 }
 
+# alignments (BG2 aligns.2da / alignmnt.2da layout; itemuse.2da reads VALUE col 3 and USABILITY col 5).
+# DS1 (DSUN.EXE, screen-flow 8.2) forces druids to True Neutral and allows all 9 alignments for other classes.
+ALIGNS = [   # row, name, value, colname, usability, desc
+    ('LAWFUL_GOOD',     'Lawful Good',     '0x11', 'L_G', '0x14', 'Honourable, compassionate and bound by duty and law.'),
+    ('NEUTRAL_GOOD',    'Neutral Good',    '0x21', 'N_G', '0x24', 'Devoted to doing good without bias toward law or chaos.'),
+    ('CHAOTIC_GOOD',    'Chaotic Good',    '0x31', 'C_G', '0x05', 'Kind-hearted rebel who values freedom and conscience over law.'),
+    ('LAWFUL_NEUTRAL',  'Lawful Neutral',  '0x12', 'L_N', '0x18', 'Guided by order, tradition or a personal code above good or evil.'),
+    ('TRUE_NEUTRAL',    'True Neutral',    '0x22', 'N_N', '0x28', 'Seeks balance in all things; the natural alignment of druids.'),
+    ('CHAOTIC_NEUTRAL', 'Chaotic Neutral', '0x32', 'C_N', '0x09', 'Follows whim and survival above all rules or causes.'),
+    ('LAWFUL_EVIL',     'Lawful Evil',     '0x13', 'L_E', '0x12', 'Methodical, ruthless and willing to use law and hierarchy for power.'),
+    ('NEUTRAL_EVIL',    'Neutral Evil',    '0x23', 'N_E', '0x22', 'Self-serving and merciless, doing whatever it takes to prosper.'),
+    ('CHAOTIC_EVIL',    'Chaotic Evil',    '0x33', 'C_E', '0x03', 'Cruel, destructive and answerable to no authority.'),
+]
+ALIGN_COLS = ['L_G', 'L_N', 'L_E', 'N_G', 'N_N', 'N_E', 'C_G', 'C_N', 'C_E']
+
 
 def read_grid(exe_path):
     exe = open(exe_path, 'rb').read()
@@ -520,6 +535,20 @@ def tables(grid, strref):
         src = 'psionicist' if r == 'CLASS13' else None
         drows.append((r, [0 if (src or col == r or (r == 'GLADIATOR' and col == 'FIGHTER')) else 1 for col in dcols]))
     out['DUALCLAS.2DA'] = _table(dcols, drows, '0')
+
+    # alignments: aligns.2da (CommonTables.Aligns + itemuse.2da) and alignmnt.2da (class legality)
+    out['ALIGNS.2DA'] = _table(['NAME_REF', 'DESC_REF', 'CAP_REF', 'VALUE', 'COLNAME', 'USABILITY'], [
+        (row, [s(name), s(desc), s(name.upper()), val, col, use])
+        for row, name, val, col, use, desc in ALIGNS], '-1')
+    arows = []
+    for c in classes:
+        druid = 'druid' in c['members']
+        arows.append((c['row'], [int(col == 'N_N') if druid else 1 for col in ALIGN_COLS]))
+    arows.insert(2, (g['row'], [1] * len(ALIGN_COLS)))
+    out['ALIGNMNT.2DA'] = _table(ALIGN_COLS, arows, '0')
+
+    # avprefix.2da: avBase = 0 disables BG2 stat-derived animation lookup so FillPlayerInfo keeps the CRE animation
+    out['AVPREFIX.2DA'] = _table(['RESOURCE'], [('0', [0])], '*')
 
     # itemuse.2da (BG2's: kit, alignment, race, class bits)
     out['ITEMUSE.2DA'] = ('2DA V1.0\n0\n        STAT       FILE     MCOL VCOL WHICH\n'
