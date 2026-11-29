@@ -4,7 +4,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Chargen screens: gender, race, class and alignment](chargen-race-class.md) - Implement the BG2-style Gender/Race (mul male, thri-kreen female), Class/Gladiator kit/Multi-class, and Alignment subscreens. (P3, M)
+* [Chargen screens: abilities, proficiencies and thief skills](chargen-abilities-skills.md) - Implement DS1 ability rolling (best of 4 x 4d4+4 + racial mod) with BG2 redistribution, weapon proficiency selection, and thief skill point allocation. (P3, M)
 * [Cinematics (REQUEST 6)](cinematic-requests.md) - Show DS cinematic pictures (CMAT/CPAL 200, 300) and the ending (100) from scripts. (P3, M)
 * [Harness: combat outcomes](harness-combat-outcomes.md) - Scenarios cannot report combat results (deaths, HP, who attacked whom). (P3, S)
 * [Music and sound](music-and-sound.md) - Convert DS music (XMI) and sound effects (VOC) and translate MUSIC/SOUND/MUSIC_LEVEL. (P3, L)
@@ -42,9 +42,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Blocked (waiting on another task)
 
 * [DS picture on the area load screen](area-load-picture.md) - A darksun LoadScreen.py that shows the DS transition picture (converted to MOS) while GemRB loads an area. (P3, S) - waits for [Confirm what DS1/DS2 show and play on a region change](area-transition-confirm.md)
-* [Chargen screens: abilities, proficiencies and thief skills](chargen-abilities-skills.md) - Implement DS1 ability rolling (best of 4 x 4d4+4 + racial mod) with BG2 redistribution, weapon proficiency selection, and thief skill point allocation. (P3, M) - waits for [Chargen screens: gender, race, class and alignment](chargen-race-class.md)
 * [Chargen screens: psionics, portraits (DS1/DS2), name and full party](chargen-psionics-portrait.md) - Implement the Psionics picker (wild talent / disciplines), Portrait picker (DS1 and DS2 sets), Name entry, and end-to-end custom-party-of-four scenario. (P3, M) - waits for [Chargen screens: abilities, proficiencies and thief skills](chargen-abilities-skills.md)
-* [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L) - waits for [Chargen screens: gender, race, class and alignment](chargen-race-class.md), [Chargen screens: abilities, proficiencies and thief skills](chargen-abilities-skills.md), [Chargen screens: psionics, portraits (DS1/DS2), name and full party](chargen-psionics-portrait.md)
+* [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L) - waits for [Chargen screens: abilities, proficiencies and thief skills](chargen-abilities-skills.md), [Chargen screens: psionics, portraits (DS1/DS2), name and full party](chargen-psionics-portrait.md)
 * [DS2 region entry speech](ds2-region-entry-speech.md) - Convert DS2 SPCHnn.VOC to WAV and play the destination region's line when the party enters it. (P4, M) - waits for [Confirm what DS1/DS2 show and play on a region change](area-transition-confirm.md), [Music and sound](music-and-sound.md)
 * [Harness: turn a recorded session into a scenario](harness-play-to-scenario.md) - A tool turns a manual run's events.jsonl into a draft scenario JSON (start, talk/reply/click steps, expects from the recorded variable changes), so a manual repro becomes a regression test. (P5, S) - waits for [Harness: record manual play](harness-record-play.md)
 * [Harness: record manual play](harness-record-play.md) - In manual mode, DSHarness records each dialog opened, the replies offered and chosen, variable changes, area changes and actors created or removed to events.jsonl, and the report lists them. (P5, M) - waits for [Harness: manual mode](harness-manual-mode.md)
@@ -165,6 +164,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [BIFC packaging](bifc-packaging.md) - The deduped TIS compress from 468 MB to 30 MB; GemRB reads compressed BIFC archives listed in chitin.key. (P3, M)
 * [Build size](build-size.md) - The build is 1.2 GB of uncompressed TIS. (P3, M)
 * [Chargen UI shell, party formation and hub](chargen-hub.md) - Generate guicg.chu/cgwin.png on demo widgets, add Custom party to Start.py and SetupGame.py, and implement the 4-slot party formation and BG2-style chargen hub. (P3, M)
+* [Chargen screens: gender, race, class and alignment](chargen-race-class.md) - Implement the BG2-style Gender/Race (mul male, thri-kreen female), Class/Gladiator kit/Multi-class, and Alignment subscreens. (P3, M)
 * [Chargen tables, psionic SPLs and rules helper](chargen-tables.md) - Add ALIGNS/ALIGNMNT/DSPSION 2DAs, all 34 stub psionic SPLs, clean DSBASE.CRE template, GUICommon psionicist multi-bit fix, and DSCharGenRules.py PC finalizer. (P3, M)
 * [CHARNAME in replies](charname-reply-token.md) - Reply text shows <CHARNAME> literally; DS used the player name as a reply. (P3, S)
 * [Continue button label](continue-button-label.md) - The dialog continue/end button shows no label although TLK 66/67 = "Continue"/"End dialog". (P3, S)

@@ -432,7 +432,10 @@ def HubQuickFillPressed():
 		use_cls, use_kit = singles[0]["row"], singles[0]["kit_row"]
 	use_name = (d.get("name") or "").strip() or name
 	use_port = d.get("portrait") or port
-	S["draft"] = Rules.MakeDefaultDraft(use_race, use_sex, use_cls, use_kit, use_name, use_port, rng=random.Random(200 + slot))
+	filled = Rules.MakeDefaultDraft(use_race, use_sex, use_cls, use_kit, use_name, use_port, rng=random.Random(200 + slot))
+	if d.get("alignment") in {a["value"] for a in Rules.GetAlignmentsForClass(use_cls, use_kit) if a["allowed"]}:
+		filled["alignment"] = d["alignment"]
+	S["draft"] = filled
 	S["note"] = ""
 	RedrawHub()
 
@@ -461,3 +464,7 @@ def HubAcceptPressed():
 		return
 	S["slots"][S["editing"]] = _CopyDraft(S["draft"])
 	HubBackPressed()
+
+
+import DSCharGenScreens
+DSCharGenScreens.Register()
