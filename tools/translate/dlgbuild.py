@@ -345,6 +345,21 @@ class DialogBuilder:
                             out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
                     return out
                 self.do_set(ins, env, actions, chunk); addr = nxt; continue
+            if n in ('BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='):
+                alts = self.addsub_forks(ins, env, chunk)
+                if alts:                                   # static int += / -= small RAND: split to keep value exact
+                    C.clobber_registers(ins.args[1], env)
+                    sign = 1 if n.endswith('+=') else -1
+                    key, name = C.var_key(ins.args[0], chunk), C.var_name(ins.args[0][1], ins.args[0][2], chunk)
+                    cur = env[key]
+                    out = []
+                    for f, dv in alts:
+                        delta = sign * dv
+                        t_env = dict(env); t_env[key] = cur + delta
+                        act = [f'SetGlobal("{name}","GLOBAL",{cur + delta})'] if delta else []
+                        for a in self.run(chunk, nxt, stack, t_env, actions + act):
+                            out.append(Alt(C.simplify(('and', [f, a.cond])), a.actions, a.target))
+                    return out
             # everything else: action mapping
             acts, why = A.map_action(ins, env, chunk, self.ctx)
             actions.extend(acts)
@@ -503,6 +518,17 @@ class DialogBuilder:
         except C.Untranslatable:
             return None
 
+    def addsub_forks(self, ins, env, chunk):
+        """+= / -= by a small RAND on a variable whose current value is a static int -> [(formula, delta)],
+        so subsequent bounds checks (GPL 2@0x1923 lnum[14] > 20) still fold instead of assuming true.
+        Runtime/OPAQUE targets use actions._addsub (SetGlobalRandom + AddGlobals) without forking."""
+        tgt, val = ins.args
+        if (not self.fork_sets or tgt[0] != 'var' or tgt[1] == 'gname'
+                or not C.var_name(tgt[1], tgt[2], chunk)
+                or not isinstance(env.get(C.var_key(tgt, chunk)), int)):
+            return None
+        return C.rand_alternatives(val, env, chunk, last_true=True)
+
     def do_set(self, ins, env, actions, chunk):
         tgt, val = ins.args
         sc = A.set_call(val, env, chunk, self.ctx)
@@ -602,6 +628,8 @@ class DialogBuilder:
                 if self.set_forks(ins, env, chunk):
                     break                                  # splits the transitions: run() takes it from here
                 self.do_set(ins, env, post, chunk); addr = nxt; continue
+            if n in ('BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-=') and self.addsub_forks(ins, env, chunk):
+                break                                      # splits the transitions: run() takes it from here
             if n == 'ACCUM':
                 e, acts, whys = A.accum_effects(ins.args[0], env, chunk, self.ctx)
                 post.extend(acts)
