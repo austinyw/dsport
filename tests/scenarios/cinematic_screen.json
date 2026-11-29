@@ -1,0 +1,82 @@
+{
+  "name": "cinematic_screen",
+  "about": "REQUEST(6, who, n) cinematics -> TextScreen(\"DSCIN<n>\") (.okf/tasks/cinematic-requests.md). In D1RG0B, resume point 10 of D1RG0B.BCS (GPL 177@0x0286, GF278=1, GF636=0) sets GF636=1, TL114=1, runs TextScreen(\"DSCIN200\") (ruined temple CMAT/CPAL 200), and clears PD1RG0B=0. Esc dismisses the modal screen and unpauses the game; then TextScreen(\"DSCIN300\") (Kraxis CMAT/CPAL 300) is shown, screenshotted, dismissed with Esc, and a follow-up script action confirms the game continues.",
+  "start": {
+    "area": "D1RG0B",
+    "pos": [
+      3048,
+      2406
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    },
+    "globals": {
+      "PD1RG0B": 10,
+      "GF278": 1,
+      "GF636": 0
+    }
+  },
+  "watch": [
+    "PD1RG0B",
+    "GF636",
+    "TL114",
+    "DSCINE_OK"
+  ],
+  "timeout": 40,
+  "steps": [
+    {
+      "until": "Global(\"GF636\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "wait": 800
+    },
+    {
+      "shot": "cinematic_200"
+    },
+    {
+      "key": "esc"
+    },
+    {
+      "wait": 600
+    },
+    {
+      "expect": "Global(\"GF636\",\"GLOBAL\",1)",
+      "label": "D1RG0B cinematic block ran (GF636=1)"
+    },
+    {
+      "expect": "Global(\"TL114\",\"GLOBAL\",1)",
+      "label": "D1RG0B cinematic block armed TL114=1"
+    },
+    {
+      "expect": "Global(\"PD1RG0B\",\"GLOBAL\",0)",
+      "label": "D1RG0B cinematic block finished and cleared PD1RG0B=0"
+    },
+    {
+      "do": "TextScreen(\"DSCIN300\")"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "shot": "cinematic_300"
+    },
+    {
+      "key": "esc"
+    },
+    {
+      "wait": 600
+    },
+    {
+      "do": "SetGlobal(\"DSCINE_OK\",\"GLOBAL\",1)"
+    },
+    {
+      "until": "Global(\"DSCINE_OK\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Global(\"DSCINE_OK\",\"GLOBAL\",1)",
+      "label": "game unpaused and continued running actions after DSCIN300"
+    }
+  ]
+}
