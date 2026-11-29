@@ -584,9 +584,11 @@ STATE_DEAD = 0x800     # GemRB state bit; the port ships no state.ids, so the nu
 def range_formula(ins, op, n, env, chunk):
     """RANGE(a, b) op n (distance in DS cells; 999 = not in the area) -> Range / InMyArea triggers.
     IE's Range(o, r) measures from the script's owner (Myself) to o, true when within r search-map units
-    (3 per DS cell, as the sight guards). One side must be Myself, or (in a talk) the talker: the owner
-    stands next to the talker, so the talker's distance to o is the owner's. In a script (bafbuild sets
-    _owner/_geom) the owner must be one side; an area owner has no position, so only presence tests."""
+    (3 per DS cell, as the sight guards; 4 per DS cell for talker-side guards in dialogs so a vertical
+    approach at 12 px/search-cell is never stricter than DS's 48x48 px cell). One side must be Myself,
+    or (in a talk) the talker: the owner stands next to the talker, so the talker's distance to o is the
+    owner's. In a script (bafbuild sets _owner/_geom) the owner must be one side; an area owner has no
+    position, so only presence tests."""
     script = '_owner' in env or '_geom' in env
     area_host = script and not (env.get('_owner') or (None, False))[1]
     a, b = (obj_ref(unwrap(x), env, chunk) for x in ins.args[:2])
@@ -606,7 +608,8 @@ def range_formula(ins, op, n, env, chunk):
             return here
         if op in ('==', '>=', '>'):
             return ('not', here)
-    near = lambda c: ('lit', f'Range({a},{3 * c})')           # distance <= 3c units, i.e. within c cells
+    unit = 4 if (not script and a in TALKER_SIDE and b == 'Myself') else 3
+    near = lambda c: ('lit', f'Range({a},{unit * c})')        # distance <= unit*c search-map units
     if op == '<':
         return near(n - 1) if n > 0 else ('const', False)
     if op == '<=':

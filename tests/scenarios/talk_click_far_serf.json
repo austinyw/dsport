@@ -1,0 +1,52 @@
+{
+  "name": "talk_click_far_serf",
+  "about": "Clicking far field serf DS66_10 (4512,3984) in D1RG26 (.okf/tasks/talk-range-far-serf.md). Its nearest walkable edge south is (4504,4280), 296 px vertically (and 288 px east at 4800,3984). With 4 search cells per DS cell on talker-side Range guards (core.range_formula -> Range(LastTalkedToBy,28), 348 px vertical reach) and TALK_RANGE=275 (Game.SetTalkRange), clicking DS66_10 from (4504,4280) opens 'Who are you?' (G0600001) instead of stopping short or tripping 'too far away'; 'Never mind' sets GF254.",
+  "start": {
+    "area": "D1RG26",
+    "pos": [
+      4504,
+      4280
+    ],
+    "globals": {
+      "GF261": 0,
+      "GF254": 0
+    },
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "watch": [
+    "GF254"
+  ],
+  "timeout": 40,
+  "steps": [
+    {
+      "click": "DS66_10"
+    },
+    {
+      "dialog": "G0600001"
+    },
+    {
+      "shot": "far_serf"
+    },
+    {
+      "say": "Where am I"
+    },
+    {
+      "continue": true
+    },
+    {
+      "say": "Never mind"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 500
+    },
+    {
+      "expect": "Global(\"GF254\",\"GLOBAL\",1)",
+      "label": "clicking DS66_10 opened the real talk and set GF254"
+    }
+  ]
+}
