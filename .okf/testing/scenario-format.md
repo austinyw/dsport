@@ -48,6 +48,10 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
   "auto_continue": true,           // a "say" passes reply-less pages first (default true)
   "random": 1,                     // dialog RandomNum(n,k) is true only for k = this (default 1; 0 = really random)
   "cfg": {"Width": 1280, "Height": 720},   // GemRB cfg keys that replace the build cfg's for this run (widescreen)
+  "menu_steps": [                  // optional: runs on Start.py / DSCharGen before Game.EnterGame() (bypasses SkipIntroVideos);
+    {"py": "...", "time": 400},    // supports py, shot, wait, key; when they enter the game, normal "steps" continue
+    {"shot": "chargen_hub"}
+  ],
   "steps": [
     {"talk": "DS318"},             // actor script name; dialog resolved from the ARE/CRE ("dlg" to override)
     {"dialog": "S002E051"},        // wait for a dialog a script starts, then follow it like a talk

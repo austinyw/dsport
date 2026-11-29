@@ -3,11 +3,11 @@ type: task
 title: 'Chargen UI shell, party formation and hub'
 description: 'Generate guicg.chu/cgwin.png on demo widgets, add Custom party to Start.py and SetupGame.py, and implement the 4-slot party formation and BG2-style chargen hub.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 depends_on: [/tasks/chargen-tables.md]
-touches: [tools/chargenui.py, gemrb/override/guicg.chu, gemrb/override/cgwin.png, gemrb/GUIScripts/darksun/Start.py, gemrb/GUIScripts/darksun/SetupGame.py, gemrb/GUIScripts/darksun/DSCharGen.py, tests/scenarios/chargen_hub.json]
+touches: [tools/chargenui.py, gemrb/override/guicg.chu, gemrb/override/cgwin.png, gemrb/GUIScripts/darksun/Start.py, gemrb/GUIScripts/darksun/SetupGame.py, gemrb/GUIScripts/darksun/DSCharGen.py, gemrb/GUIScripts/darksun/DSHarness.py, tests/scenarios/chargen_hub.json]
 tags: [chargen, ui]
 generated:
   by: antigravity/gemini
@@ -17,6 +17,8 @@ generated:
 # Chargen UI shell, party formation and hub
 
 ## Goal
+Result (2026-11-29): done. `tools/chargenui.py` generates `gemrb/override/guicg.chu` (5 reusable windows: Party Formation, Character Hub, List Picker, Points Allocator, Portrait/Name Picker) and `cgwin.png` on demo widgets (`BTNHOR`, `BTNPLSMN`, `INVSLOTB`, `SCRLBAR1`, `CAROT`); `Start.py` adds "Custom party" alongside the pregen picker and `SetupGame.py` finalizes `Start.CustomParty` via `DSCharGenRules.FinalizePC`; `DSCharGen.py` implements the 4-slot Party Formation screen and BG2-style Character Hub (with `RegisterStep` hooks for subscreens); `DSHarness.py` gained `menu_steps` for pre-game UI scenarios. Scenario `chargen_hub` passes (8/8 expects, screenshots verified); full suite 65/65 passed.
+
 Build the reusable Dark Sun chargen window pack (`guicg.chu` + `cgwin.png`) and the entry flow: `Start.py` -> Custom party -> 4-slot Party Formation screen -> BG2-style Character Hub -> `SetupGame.py` entering the arena pen with the custom party.
 
 ## Context
