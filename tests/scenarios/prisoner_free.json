@@ -1,6 +1,6 @@
 {
   "name": "prisoner_free",
-  "about": "Arena region 0x2A: talk to the tied-up prisoner, ask about water, then free him; freed (319) he must not offer to be untied again. 319 is talked to straight after the free (no wait). He now takes 318's exact spot; adjusted outward he used to land on the PC, so a player's click selected the PC (checked by hand: the harness click can't hit him here).",
+  "about": "Arena region 0x2A: talk to the tied-up prisoner, ask about water, then free him; freed (319) he must not offer to be untied again. 319 is clicked straight after the free (no wait), as a player would: the harness aims the click at his screen position, with the view left where the dialog's end panned it. He takes 318's exact spot; adjusted outward he used to land on the PC, so a player's click selected the PC.",
   "start": {
     "area": "D1RG2A",
     "pos": [
@@ -36,8 +36,11 @@
       "shot": "after_free"
     },
     {
-      "talk": "DS319",
-      "dlg": "G0051982"
+      "click": "DS319",
+      "center": false
+    },
+    {
+      "dialog": "G0051982"
     },
     {
       "expect": "Global(\"L005F08\",\"GLOBAL\",1)",

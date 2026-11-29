@@ -11,7 +11,8 @@
 #   {"jump": [x, y]}                 party teleports there (same area)
 #   {"click": [x, y] | "DS318"}      left click on that area point (view centred there; camera
 #                                    stops following the party), e.g. an info point; or on a
-#                                    creature (its feet: GemRB hit-tests the selection circle)
+#                                    creature (its feet: GemRB hit-tests the selection circle),
+#                                    aimed at its screen position (Aim); "center": false keeps the view
 #   {"do": "IE action", "who": 1}    run an action as party member `who` (default 1; 0 = the area)
 #   {"key": "esc"}                   the driver posts a key press to the game window
 #   {"talk": "DS318", "dlg": "G..."} the actor starts its dialog with Player1
@@ -74,6 +75,40 @@ def Start():
 	open(os.path.join(DIR, "events.jsonl"), "w").close()
 	Emit("start", name=S["sc"].get("name"))
 	GemRB.SetTimer(Tick, TICK, -1)
+
+
+# ---------------------------------------------------------------- clicks
+
+AIM_VAR = "DSHCLK"  # the clicked creature's Pos, (y << 16) | x (SaveObjectLocation)
+
+
+def Aim(cur, now):
+	"""Blocking part of a creature click: once its Pos is known and the view has stood still for a tick
+	(the mouse rests on the window centre, so the area point under it only moves with the view), post the
+	click at centre + (Pos - that point). The driver scales by its client width over the game width."""
+	from GUIDefines import SV_WIDTH, SV_HEIGHT
+	a = S["aim"]
+	pos = GemRB.GetGameVar(AIM_VAR)
+	info = GemRB.GetAreaInfo()
+	m = (info["PositionX"], info["PositionY"])
+	still, a["m"] = m == a.get("m"), m
+	if not (pos and still):
+		if now > a["deadline"]:
+			del S["aim"]
+			Emit("fail", step=S["step"], msg="click: cannot aim at the creature", who=cur["click"], pos=pos, mouse=m)
+		return
+	del S["aim"]
+	x, y = pos & 0xFFFF, pos >> 16
+	w, h = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
+	dx, dy = x - m[0], y - m[1]
+	if abs(dx) * 2 >= w or abs(dy) * 2 >= h:
+		Emit("fail", step=S["step"], msg="click: the creature is off screen", who=cur["click"], pos=[x, y], mouse=m)
+		return
+	# GemRB acts on clicks for the selected party members only
+	Emit("click", at=cur["click"], pos=[x, y], dx=dx, dy=dy, w=w, delay=100, selected=GemRB.GetSelectedSize())
+	S["wait_until"] = now + cur.get("time", 2000) / 1000.0
+	if cur.get("recenter", True):
+		S["recenter"] = S["wait_until"]       # follow the party again once the click is done
 
 
 # ---------------------------------------------------------------- triggers
@@ -366,6 +401,10 @@ def _Tick():
 		else:
 			return
 
+	if cur and "click" in cur and "aim" in S:
+		Aim(cur, now)
+		return
+
 	S["step"] += 1
 	if S["step"] >= len(steps):
 		if InDialog():
@@ -455,8 +494,19 @@ def _Tick():
 		from GUIDefines import SF_CENTERONACTOR, OP_NAND
 		GemRB.GameControlSetScreenFlags(SF_CENTERONACTOR, OP_NAND)
 		if isinstance(st["click"], str):          # a creature by script name: its actual position (feet circle)
+			# the window centre is not always on it (EndDialog pans the view back after a dialog; the
+			# centring offsets for the message window), so aim: read its Pos and where the mouse, resting
+			# on the window centre, points in the area; the click goes to centre + (Pos - that point)
 			S["speaker"] = st["click"]
-			GemRB.ExecuteString('MoveViewObject("%s",0)' % st["click"], 1)
+			GemRB.SetGlobal(AIM_VAR, "GLOBAL", 0)
+			if st.get("center", True):         # false: click him where he is on screen, as a player would
+				GemRB.ExecuteString('MoveViewObject("%s",0)' % st["click"], 1)
+			# SaveObjectLocation has no merged strings: the engine names the variable by its first string alone
+			GemRB.ExecuteString('SaveObjectLocation("GLOBAL%s","","%s")' % (AIM_VAR, st["click"]), 1)
+			S["aim"] = {"deadline": now + st.get("aim_timeout", 5000) / 1000.0}
+			Emit("hover", delay=300)              # driver: rest the mouse on the window centre
+			S["wait_until"] = now + 1.0            # then the aim (a blocking step, above) posts the click
+			return
 		else:
 			GemRB.ExecuteString("MoveViewPoint([%d.%d],0)" % tuple(st["click"]), 1)
 		# GemRB acts on clicks for the selected party members only
