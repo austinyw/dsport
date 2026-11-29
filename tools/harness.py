@@ -272,27 +272,42 @@ def screenshot(hwnd, path):
     return True
 
 
-def center_on_cursor(hwnd):
-    """Hidden desktop only: move the window so its client centre is at screen (0, 0), where that desktop's
-    cursor sits. SDL resets its mouse to the real cursor on WM_MOUSELEAVE; there it lands in the middle
-    of the view (no edge scrolling) and on the point post_click() clicks."""
+def center_on_cursor(hwnd, x=None, y=None):
+    """Hidden desktop only: move the window so its client point (x, y), default the centre, is at screen
+    (0, 0), where that desktop's cursor sits. SDL resets its mouse to the real cursor on WM_MOUSELEAVE and
+    button events use that position, not lParam: so the point post_click() clicks must sit on the cursor
+    (the centre also keeps the mouse off the view's edges: no edge scrolling)."""
     r, o = wt.RECT(), wt.POINT(0, 0)
     user32.GetClientRect(hwnd, ctypes.byref(r))
     user32.ClientToScreen(hwnd, ctypes.byref(o))
     w = wt.RECT()
     user32.GetWindowRect(hwnd, ctypes.byref(w))
-    dx, dy = -(o.x + r.right // 2), -(o.y + r.bottom // 2)
+    if x is None:
+        x, y = r.right // 2, r.bottom // 2
+    dx, dy = -(o.x + x), -(o.y + y)
     if dx or dy:
         user32.SetWindowPos(hwnd, None, w.left + dx, w.top + dy, 0, 0, 0x0001 | 0x0004 | 0x0010)  # NOSIZE|NOZORDER|NOACTIVATE
+
+
+def client_centre(hwnd):
+    """(x, y, width) of the client area's centre."""
+    r = wt.RECT()
+    user32.GetClientRect(hwnd, ctypes.byref(r))
+    return r.right // 2, r.bottom // 2, r.right
+
+
+def post_move(hwnd, x=None, y=None):
+    """Posted mouse move to client (x, y), default the centre."""
+    if x is None:
+        x, y, _ = client_centre(hwnd)
+    user32.PostMessageW(hwnd, 0x0200, 0, (y << 16) | (x & 0xFFFF))
 
 
 def post_click(hwnd, x=None, y=None):
     """Posted left click at client (x, y), default the centre (no real cursor involved, works on the
     hidden desktop). SDL takes the position from lParam."""
     if x is None:
-        r = wt.RECT()
-        user32.GetClientRect(hwnd, ctypes.byref(r))
-        x, y = r.right // 2, r.bottom // 2
+        x, y, _ = client_centre(hwnd)
     lp = (y << 16) | (x & 0xFFFF)
     # back to back: SDL answers WM_MOUSELEAVE by moving its mouse to the real cursor (off the window on the
     # hidden desktop), and button events use SDL's stored position, not lParam
@@ -398,17 +413,27 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
             except ValueError:
                 break
             seen += 1
-            if ev['ev'] in ('shot', 'click', 'key'):
+            if ev['ev'] in ('shot', 'click', 'key', 'hover'):
                 h = find_window(p.pid, desk)
                 if not h:   # reported: a silently skipped click looks like a game bug
                     missed.append({'ev': 'note', 'msg': f"driver: no game window for {ev['ev']}", 't': ev.get('t')})
                 elif ev['ev'] == 'shot':
                     screenshot(h, os.path.join(cur, 'shots', ev['name'] + '.png'))
-                elif ev['ev'] == 'click':
+                elif ev['ev'] == 'hover':   # rest the mouse on the centre: the game reads the area point under it
                     if desk:
                         center_on_cursor(h)
+                    time.sleep(ev.get('delay', 300) / 1000.0)
+                    post_move(h)
+                elif ev['ev'] == 'click':
+                    x = y = None
+                    if 'dx' in ev:          # aimed (a creature): centre + offset, in game pixels
+                        cx, cy, cw = client_centre(h)
+                        s = cw / ev['w'] if ev.get('w') else 1.0
+                        x, y = cx + round(ev['dx'] * s), cy + round(ev['dy'] * s)
+                    if desk:
+                        center_on_cursor(h, x, y)
                     time.sleep(ev.get('delay', 600) / 1000.0)
-                    post_click(h)
+                    post_click(h, x, y)
                 else:
                     time.sleep(ev.get('delay', 300) / 1000.0)
                     post_key(h, ev['key'])
