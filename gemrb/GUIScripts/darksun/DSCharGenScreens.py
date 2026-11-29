@@ -1,7 +1,8 @@
-# Dark Sun port: character creation subscreens (task chargen-race-class).
+# Dark Sun port: character creation subscreens (tasks chargen-race-class, chargen-abilities-skills).
 #
-# Registers the Gender & Race, Class / Kit / Multi-class, and Alignment subscreens on DSCharGen's hub,
-# reusing guicg.chu Window 2 (WIN_LIST) and reading all rules from DSCharGenRules (native 2DAs).
+# Registers the Gender & Race, Class / Kit / Multi-class, and Alignment subscreens (WIN_LIST),
+# plus the Abilities, Weapon Proficiencies, and Thief Skills subscreens (WIN_ALLOC) on DSCharGen's hub,
+# reading all rules from DSCharGenRules (native 2DAs).
 import GemRB
 from GUIDefines import *
 
@@ -10,7 +11,25 @@ import DSCharGenRules as Rules
 
 LBL = DSCharGen.LBL
 LIST_ROWS = 10
+ALLOC_ROWS = 8
 SCROLL_VAR = "DSCGListTop"
+ALLOC_SCROLL_VAR = "DSCGAllocTop"
+THIEF_STEP = 5
+
+ABILITY_DESC = {
+	"STR": "Governs melee attack and damage bonuses, carrying capacity, and forcing doors.",
+	"DEX": "Governs Armor Class, ranged attack bonus, initiative, and thief skill bonuses.",
+	"CON": "Governs hit point roll floor (CON 20+) and dwarven/mul saving throw bonuses.",
+	"INT": "Governs Preserver spellcasting, maximum spell level, and bonus proficiencies.",
+	"WIS": "Governs Cleric/Druid bonus spells, Psionicist power, and saving throws vs. mental effects.",
+	"CHR": "Governs NPC reactions, loyalty, and leadership.",
+}
+
+# Short button labels so long skill names fit on one line inside WIN_ALLOC's 180px row buttons
+THIEF_SHORT_LABELS = {
+	"FIND_TRAPS": "Find Traps",
+	"HIDE_IN_SHADOWS": "Hide Shadows",
+}
 
 # Active list-picker state (also inspectable by harness scenarios)
 L = {
@@ -27,11 +46,27 @@ L = {
 	"items": [],        # current list rows: [{"label", "enabled", "selected", "data", ...}]
 }
 
+# Active points-allocator state (also inspectable by harness scenarios)
+A = {
+	"win": None,
+	"mode": None,       # "abilities" | "proficiencies" | "thief_skills"
+	"draft": None,
+	"on_done": None,
+	"items": [],        # [{"key", "label", "val", "min", "max", "desc", ...}]
+	"sel": 0,           # selected row index for right-hand description
+	"pool": 0,          # unallocated points / slots remaining
+	"total": 0,         # total points / slots
+	"stored": None,     # abilities only: (list_of_vals, pool)
+}
+
 
 def Register():
 	DSCharGen.RegisterStep("gender_race", OpenGenderRace)
 	DSCharGen.RegisterStep("class", OpenClass)
 	DSCharGen.RegisterStep("alignment", OpenAlignment)
+	DSCharGen.RegisterStep("abilities", OpenAbilities)
+	DSCharGen.RegisterStep("proficiencies", OpenProficiencies)
+	DSCharGen.RegisterStep("thief_skills", OpenThiefSkills)
 
 
 def _ClosePicker():
@@ -447,3 +482,527 @@ def _RedrawAlignment():
 			win.GetControl(20).SetText("Choose an alignment for your %s." % cname)
 
 	win.GetControl(1).SetState(IE_GUI_BUTTON_ENABLED if sel_entry else IE_GUI_BUTTON_DISABLED)
+
+
+# ------------------------------------------------------------------ Points Allocator base (WIN_ALLOC)
+
+def _CloseAlloc():
+	win = A["win"]
+	A["win"] = None
+	A["mode"] = None
+	if win:
+		win.Close()
+
+
+def _OpenAllocBase(mode, title, draft, on_done, actions):
+	"""Open guicg.chu WIN_ALLOC with up to 3 bottom action buttons (IDs 2, 3, 4)."""
+	_CloseAlloc()
+	A["mode"] = mode
+	A["draft"] = draft
+	A["on_done"] = on_done
+	A["sel"] = 0
+
+	win = A["win"] = GemRB.LoadWindow(DSCharGen.WIN_ALLOC, "GUICG", WINDOW_CENTER)
+	win.AddAlias("WIN_CG_ALLOC")
+	win.GetControl(LBL + 0).SetText(title)
+
+	b_back = win.GetControl(0)
+	b_back.SetText("Back")
+	b_back.OnPress(AllocBackPressed)
+	b_back.MakeEscape()
+
+	b_done = win.GetControl(1)
+	b_done.SetText("Done")
+	b_done.OnPress(AllocDonePressed)
+
+	for i in range(3):
+		ab = win.GetControl(2 + i)
+		if i < len(actions):
+			text, cb = actions[i]
+			ab.SetVisible(True)
+			ab.SetText(text)
+			ab.OnPress(cb)
+		else:
+			ab.SetVisible(False)
+
+	for i in range(ALLOC_ROWS):
+		rb = win.GetControl(10 + i)
+		rb.SetValue(i)
+		rb.OnPress(_AllocRowPressed)
+		mb = win.GetControl(20 + i)
+		mb.SetValue(i)
+		mb.OnPress(_AllocMinusPressed)
+		pb = win.GetControl(30 + i)
+		pb.SetValue(i)
+		pb.OnPress(_AllocPlusPressed)
+
+	GemRB.SetVar(ALLOC_SCROLL_VAR, 0)
+	sb = win.GetControl(40)
+	sb.SetVarAssoc(ALLOC_SCROLL_VAR, 0, 0, 0)
+	sb.OnChange(RedrawAllocRows)
+	return win
+
+
+def _SyncAllocScroll():
+	win = A["win"]
+	if not win:
+		return
+	max_top = max(0, len(A["items"]) - ALLOC_ROWS)
+	cur = GemRB.GetVar(ALLOC_SCROLL_VAR) or 0
+	top = max(0, min(cur, max_top))
+	GemRB.SetVar(ALLOC_SCROLL_VAR, top)
+	sb = win.GetControl(40)
+	sb.SetVarAssoc(ALLOC_SCROLL_VAR, top, 0, max_top)
+	sb.SetVisible(max_top > 0)
+
+
+def _CanDec(it):
+	return it["val"] > it["min"]
+
+
+def _CanInc(it):
+	if A["pool"] <= 0:
+		return False
+	if it["max"] is not None and it["val"] >= it["max"]:
+		return False
+	return True
+
+
+def RedrawAllocRows():
+	win = A["win"]
+	if not win:
+		return
+	items = A["items"]
+	top = GemRB.GetVar(ALLOC_SCROLL_VAR) or 0
+	for i in range(ALLOC_ROWS):
+		idx = top + i
+		rb = win.GetControl(10 + i)
+		vl = win.GetControl(LBL + 10 + i)
+		mb = win.GetControl(20 + i)
+		pb = win.GetControl(30 + i)
+		if idx < len(items):
+			it = items[idx]
+			sel = (idx == A["sel"])
+			rb.SetVisible(True)
+			rb.SetText(("> " if sel else "") + it["label"])
+			rb.SetState(IE_GUI_BUTTON_SELECTED if sel else IE_GUI_BUTTON_ENABLED)
+			vl.SetVisible(True)
+			vl.SetText(it["val_text"])
+			mb.SetVisible(True)
+			mb.SetState(IE_GUI_BUTTON_ENABLED if _CanDec(it) else IE_GUI_BUTTON_DISABLED)
+			pb.SetVisible(True)
+			pb.SetState(IE_GUI_BUTTON_ENABLED if _CanInc(it) else IE_GUI_BUTTON_DISABLED)
+		else:
+			rb.SetVisible(False)
+			vl.SetText("")
+			vl.SetVisible(False)
+			mb.SetVisible(False)
+			pb.SetVisible(False)
+
+
+def _AllocRowPressed(btn):
+	top = GemRB.GetVar(ALLOC_SCROLL_VAR) or 0
+	SelectAllocRow(top + btn.Value)
+
+
+def _AllocMinusPressed(btn):
+	top = GemRB.GetVar(ALLOC_SCROLL_VAR) or 0
+	step = THIEF_STEP if A["mode"] == "thief_skills" else 1
+	AdjustAlloc(top + btn.Value, -step)
+
+
+def _AllocPlusPressed(btn):
+	top = GemRB.GetVar(ALLOC_SCROLL_VAR) or 0
+	step = THIEF_STEP if A["mode"] == "thief_skills" else 1
+	AdjustAlloc(top + btn.Value, step)
+
+
+def SelectAllocRow(idx):
+	"""Select allocator row at absolute index idx to show its description."""
+	if not (0 <= idx < len(A["items"])):
+		return False
+	A["sel"] = idx
+	_RedrawAlloc()
+	return True
+
+
+def AdjustAlloc(idx, delta):
+	"""Adjust allocator row at absolute index idx by delta (clamped to bounds and pool)."""
+	if not (0 <= idx < len(A["items"])) or not delta:
+		return False
+	it = A["items"][idx]
+	A["sel"] = idx
+	if delta > 0:
+		room = A["pool"]
+		if it["max"] is not None:
+			room = min(room, it["max"] - it["val"])
+		take = min(delta, room)
+		if take <= 0:
+			return False
+		it["val"] += take
+		A["pool"] -= take
+	else:
+		give = min(-delta, it["val"] - it["min"])
+		if give <= 0:
+			return False
+		it["val"] -= give
+		A["pool"] += give
+	_RedrawAlloc()
+	return True
+
+
+def _RedrawAlloc():
+	mode = A["mode"]
+	if mode == "abilities":
+		_RedrawAbilities()
+	elif mode == "proficiencies":
+		_RedrawProficiencies()
+	elif mode == "thief_skills":
+		_RedrawThiefSkills()
+
+
+def AllocBackPressed():
+	cb = A["on_done"]
+	_CloseAlloc()
+	if cb:
+		cb(changed=False)
+
+
+def AllocDonePressed():
+	mode = A["mode"]
+	draft = A["draft"]
+	if A["pool"] != 0:
+		return
+	changed = False
+	if mode == "abilities":
+		vals = [it["val"] for it in A["items"]]
+		if draft.get("stats") != vals:
+			draft["stats"] = vals
+			changed = True
+	elif mode == "proficiencies":
+		profs = {it["key"]: it["val"] for it in A["items"] if it["val"] > 0}
+		if (draft.get("profs") or {}) != profs:
+			draft["profs"] = profs
+			changed = True
+	elif mode == "thief_skills":
+		skills = {it["key"]: it["val"] for it in A["items"]}
+		if (draft.get("skills") or {}) != skills:
+			draft["skills"] = skills
+			changed = True
+	cb = A["on_done"]
+	_CloseAlloc()
+	if cb:
+		cb(changed=changed)
+
+
+def ResetAlloc():
+	"""Clear all allocated points back into the pool (proficiencies / thief skills)."""
+	if A["mode"] not in ("proficiencies", "thief_skills"):
+		return
+	for it in A["items"]:
+		it["val"] = 0
+	A["pool"] = A["total"]
+	_RedrawAlloc()
+
+
+# ------------------------------------------------------------------ 4. Abilities
+
+def OpenAbilities(draft, on_done=None):
+	race = draft.get("race")
+	cls = draft.get("class")
+	if not (race and cls):
+		if on_done:
+			on_done(changed=False)
+		return
+	kit = draft.get("kit_row")
+	mins, maxs, mods = Rules.GetAbilityBounds(race, cls, kit)
+	ab_tbl = GemRB.LoadTable("ability")
+	cr_tbl = GemRB.LoadTable("abclasrq")
+	req_row = kit or cls
+
+	cur = draft.get("stats")
+	if cur and len(cur) == 6 and all(mins[i] <= cur[i] <= maxs[i] for i in range(6)):
+		vals = list(cur)
+	else:
+		vals, _ = Rules.RollAbilities(race, cls, kit)
+
+	items = []
+	for i, s in enumerate(Rules.STATS):
+		name = GemRB.GetString(ab_tbl.GetValue(ab_tbl.GetRowName(i), "NAME_REF", GTV_INT))
+		cmin = cr_tbl.GetValue(req_row, "MIN_" + s, GTV_INT)
+		items.append({
+			"key": s,
+			"label": name,
+			"val": vals[i],
+			"min": mins[i],
+			"max": maxs[i],
+			"mod": mods[i],
+			"cmin": cmin,
+			"val_text": str(vals[i]),
+		})
+
+	A["items"] = items
+	A["pool"] = 0
+	A["total"] = sum(vals)
+	A["stored"] = None
+
+	win = _OpenAllocBase("abilities", "Abilities", draft, on_done, [
+		("Reroll", RerollAbilities),
+		("Store", StoreAbilities),
+		("Recall", RecallAbilities),
+	])
+	_RedrawAbilities()
+	win.Focus()
+	print("[DSCharGen] abilities open (total %d)" % A["total"])
+
+
+def RerollAbilities(rng=None):
+	"""Roll fresh DS1 abilities (best of 4 x 4d4+4 + racial mod) and clear pool."""
+	if A["mode"] != "abilities":
+		return
+	draft = A["draft"]
+	vals, total = Rules.RollAbilities(draft["race"], draft["class"], draft.get("kit_row"), rng=rng)
+	for it, v in zip(A["items"], vals):
+		it["val"] = v
+	A["pool"] = 0
+	A["total"] = total
+	_RedrawAbilities()
+
+
+def StoreAbilities():
+	"""Store the current ability scores and unallocated pool for later recall."""
+	if A["mode"] != "abilities":
+		return
+	A["stored"] = ([it["val"] for it in A["items"]], A["pool"])
+	_RedrawAbilities()
+
+
+def RecallAbilities():
+	"""Restore the previously stored ability scores and pool."""
+	if A["mode"] != "abilities" or A["stored"] is None:
+		return
+	vals, pool = A["stored"]
+	for it, v in zip(A["items"], vals):
+		it["val"] = v
+	A["pool"] = pool
+	A["total"] = sum(vals) + pool
+	_RedrawAbilities()
+
+
+def _RedrawAbilities():
+	win = A["win"]
+	if not win:
+		return
+	for it in A["items"]:
+		it["val_text"] = str(it["val"])
+	_SyncAllocScroll()
+	RedrawAllocRows()
+
+	A["total"] = sum(it["val"] for it in A["items"]) + A["pool"]
+	win.GetControl(LBL + 1).SetText("Pool: %d  -  Total Roll: %d" % (A["pool"], A["total"]))
+	if A["stored"] is not None:
+		svals, spool = A["stored"]
+		win.GetControl(LBL + 2).SetText("Stored Roll: %d" % (sum(svals) + spool))
+		win.GetControl(4).SetState(IE_GUI_BUTTON_ENABLED)
+	else:
+		win.GetControl(LBL + 2).SetText("No Roll Stored")
+		win.GetControl(4).SetState(IE_GUI_BUTTON_DISABLED)
+
+	it = A["items"][A["sel"]]
+	mod_str = "%+d" % it["mod"] if it["mod"] else "0"
+	lines = [
+		"%s (%s): %d" % (it["label"], it["key"], it["val"]),
+		"",
+		ABILITY_DESC.get(it["key"], ""),
+		"",
+		"Allowed range: %d - %d" % (it["min"], it["max"]),
+		"Racial modifier: %s" % mod_str,
+		"Class minimum: %d" % it["cmin"],
+		"",
+		"Dark Sun roll: best of 4 x (4d4 + 4) + racial mod, floored at class minimum.",
+		"Use - / + to redistribute points, or Reroll / Store / Recall below.",
+	]
+	win.GetControl(50).SetText("\n".join(lines))
+	win.GetControl(1).SetState(IE_GUI_BUTTON_ENABLED if A["pool"] == 0 else IE_GUI_BUTTON_DISABLED)
+
+
+# ------------------------------------------------------------------ 5. Weapon Proficiencies
+
+def OpenProficiencies(draft, on_done=None):
+	cls = draft.get("class")
+	if not cls:
+		if on_done:
+			on_done(changed=False)
+		return
+	kit = draft.get("kit_row")
+	_, levels = Rules.GetStartingXPAndLevels(cls)
+	pr = Rules.GetProficiencyRules(cls, kit, levels)
+	slots = pr["slots"]
+	existing = draft.get("profs") or {}
+
+	# Load existing proficiencies if still valid for this class/kit
+	caps = {w["row"]: w["cap"] for w in pr["weapons"]}
+	use_existing = (
+		sum(existing.values()) <= slots
+		and all(k in caps and 0 <= v <= caps[k] for k, v in existing.items())
+	)
+
+	items = []
+	for w in pr["weapons"]:
+		val = existing.get(w["row"], 0) if use_existing else 0
+		items.append({
+			"key": w["row"],
+			"label": w["name"],
+			"val": val,
+			"min": 0,
+			"max": w["cap"],
+			"desc": w["desc"],
+			"stat": w["stat"],
+			"val_text": "%d / %d" % (val, w["cap"]),
+		})
+
+	A["items"] = items
+	A["total"] = slots
+	A["pool"] = slots - sum(it["val"] for it in items)
+	A["stored"] = None
+
+	win = _OpenAllocBase("proficiencies", "Weapon Proficiencies", draft, on_done, [
+		("Reset", ResetAlloc),
+	])
+	_RedrawProficiencies()
+	win.Focus()
+	print("[DSCharGen] proficiencies open (%d slots)" % slots)
+
+
+def _RedrawProficiencies():
+	win = A["win"]
+	if not win:
+		return
+	for it in A["items"]:
+		it["val_text"] = "%d / %d" % (it["val"], it["max"])
+	_SyncAllocScroll()
+	RedrawAllocRows()
+
+	draft = A["draft"]
+	_, levels = Rules.GetStartingXPAndLevels(draft["class"])
+	lv_str = "/".join(str(x) for x in levels)
+	win.GetControl(LBL + 1).SetText("Slots left: %d / %d" % (A["pool"], A["total"]))
+	win.GetControl(LBL + 2).SetText("Starting level: %s" % lv_str)
+
+	it = A["items"][A["sel"]]
+	lines = [
+		"%s  (%d / %d stars)" % (it["label"], it["val"], it["max"]),
+		"",
+		it["desc"],
+		"",
+	]
+	if it["max"] == 0:
+		lines.append("Not available to this class.")
+	else:
+		lines.append("Starting cap for this class: %d star%s." % (it["max"], "" if it["max"] == 1 else "s"))
+	if draft.get("kit_row") == "GLADIATOR":
+		lines.append("Gladiator kit: automatically proficient (1 star) in all weapons; stars here add specialization.")
+	win.GetControl(50).SetText("\n".join(lines))
+	win.GetControl(1).SetState(IE_GUI_BUTTON_ENABLED if A["pool"] == 0 else IE_GUI_BUTTON_DISABLED)
+
+
+# ------------------------------------------------------------------ 6. Thief Skills
+
+def _ThiefBonuses(draft, srow):
+	"""Return (racial_bonus, dex_bonus, dex_val_or_None) from skillrac.2da and skilldex.2da."""
+	race_row = draft.get("race")
+	rac = GemRB.LoadTable("skillrac").GetValue(race_row, srow, GTV_INT) if race_row else 0
+	stats = draft.get("stats")
+	if stats and len(stats) == 6:
+		dex = stats[1]
+		dkey = str(max(0, min(25, dex)))
+		dbon = GemRB.LoadTable("skilldex").GetValue(dkey, srow, GTV_INT)
+		return rac, dbon, dex
+	return rac, 0, None
+
+
+def OpenThiefSkills(draft, on_done=None):
+	cls = draft.get("class")
+	if not cls:
+		if on_done:
+			on_done(changed=False)
+		return
+	_, levels = Rules.GetStartingXPAndLevels(cls)
+	sr = Rules.GetThiefSkillRules(cls, levels)
+	if sr["points"] <= 0:
+		if on_done:
+			on_done(changed=False)
+		return
+	points = sr["points"]
+	existing = draft.get("skills") or {}
+	valid_keys = {sk["row"] for sk in sr["skills"]}
+	use_existing = (
+		sum(existing.values()) <= points
+		and all(k in valid_keys and v >= 0 for k, v in existing.items())
+	)
+
+	items = []
+	for sk in sr["skills"]:
+		val = existing.get(sk["row"], 0) if use_existing else 0
+		items.append({
+			"key": sk["row"],
+			"label": THIEF_SHORT_LABELS.get(sk["row"], sk["name"]),
+			"full_name": sk["name"],
+			"val": val,
+			"min": 0,
+			"max": None,
+			"desc": sk["desc"],
+			"stat": sk["stat"],
+			"val_text": "0%",
+		})
+
+	A["items"] = items
+	A["total"] = points
+	A["pool"] = points - sum(it["val"] for it in items)
+	A["stored"] = None
+
+	win = _OpenAllocBase("thief_skills", "Thief Skills", draft, on_done, [
+		("Reset", ResetAlloc),
+	])
+	_RedrawThiefSkills()
+	win.Focus()
+	print("[DSCharGen] thief_skills open (%d points)" % points)
+
+
+def _RedrawThiefSkills():
+	win = A["win"]
+	if not win:
+		return
+	draft = A["draft"]
+	dex_val = None
+	for it in A["items"]:
+		rac, dbon, dex_val = _ThiefBonuses(draft, it["key"])
+		it["rac_bonus"] = rac
+		it["dex_bonus"] = dbon
+		it["effective"] = max(0, it["val"] + rac + dbon)
+		it["val_text"] = "%d%%" % it["effective"]
+	_SyncAllocScroll()
+	RedrawAllocRows()
+
+	rname = DSCharGen._RaceName(draft.get("race"))
+	win.GetControl(LBL + 1).SetText("Points left: %d / %d" % (A["pool"], A["total"]))
+	if dex_val is not None:
+		win.GetControl(LBL + 2).SetText("%s / DEX %d" % (rname, dex_val))
+	else:
+		win.GetControl(LBL + 2).SetText("%s / DEX not rolled" % rname)
+
+	it = A["items"][A["sel"]]
+	dex_str = "%+d%% (DEX %d)" % (it["dex_bonus"], dex_val) if dex_val is not None else "n/a (roll Abilities)"
+	lines = [
+		"%s: %d%%" % (it["full_name"], it["effective"]),
+		"",
+		it["desc"],
+		"",
+		"Allocated: %d%%" % it["val"],
+		"Racial (%s): %+d%%" % (rname, it["rac_bonus"]),
+		"Dexterity: %s" % dex_str,
+		"",
+		"Each +/- adjusts by %d points. Bonuses from race and DEX are applied automatically by the engine." % THIEF_STEP,
+	]
+	win.GetControl(50).SetText("\n".join(lines))
+	win.GetControl(1).SetState(IE_GUI_BUTTON_ENABLED if A["pool"] == 0 else IE_GUI_BUTTON_DISABLED)
