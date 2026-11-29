@@ -125,8 +125,11 @@ def are_door(game, wed_name, grp, origin, sr):
     flags = 0
     if not grp[0].closed:
         flags |= F.DOOR_OPEN
-    if state & (D.STUCK | D.SECRET):               # DS won't move it when used (6BB8:0D13 without force)
+    if state & (D.LOCKED | D.STUCK | D.SECRET):
         flags |= F.DOOR_LOCKED
+    # DS stuck/secret (0x0C): unpickable (lock 100, opened by lever/key/dialog); DS locked (0x02) alone: native
+    # pickable lock (D.LOCK_DIFF), so Open Locks skill points unlock doors via GemRB's TryPickLock.
+    lock = 100 if state & (D.STUCK | D.SECRET) else (D.LOCK_DIFF if state & D.LOCKED else 0)
     # use points: one cell either side of the door's middle cell, across its run (south/north or east/west)
     mx, my = cells[len(cells) // 2]
     horizontal = grp[0].size < 10
@@ -135,7 +138,7 @@ def are_door(game, wed_name, grp, origin, sr):
     return {'name': door_script_name(grp[0].oid), 'wed': wed_name, 'flags': flags,
             'open': poly(False), 'closed': poly(True),
             'open_ib': search_cells(hinges, origin, sr), 'closed_ib': search_cells(cells, origin, sr),
-            'use': use, 'lock': 100 if flags & F.DOOR_LOCKED else 0}
+            'use': use, 'lock': lock}
 
 
 def cell_door_name(rid: int, x: int, y: int) -> str:
