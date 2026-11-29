@@ -5,7 +5,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Ready (no open dependencies)
 
 * [Talk range for far field NPCs](talk-range-far-serf.md) - Serf DS66_10 in D1RG26 stands 312 px from walkable ground: the party talk range (200) cannot reach it, and a larger one would trip the 7-cell guard on vertical approaches. (P2, M)
-* [TRANSFORM reaches every placed instance](transform-all-instances.md) - REQUEST 9 on a multiply placed object (drummers DS322, DS322_2, DS322_3 in D1RG02) transforms only the instance named DS322. (P2, M)
 * [Chargen UI shell, party formation and hub](chargen-hub.md) - Generate guicg.chu/cgwin.png on demo widgets, add Custom party to Start.py and SetupGame.py, and implement the 4-slot party formation and BG2-style chargen hub. (P3, M)
 * [Cinematics (REQUEST 6)](cinematic-requests.md) - Show DS cinematic pictures (CMAT/CPAL 200, 300) and the ending (100) from scripts. (P3, M)
 * [Harness: combat outcomes](harness-combat-outcomes.md) - Scenarios cannot report combat results (deaths, HP, who attacked whom). (P3, S)
@@ -152,6 +151,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Talk to NPCs the party cannot walk up to](talk-unreachable-npc.md) - Clicking a serf in the D1RG26 fields never opens its talk: the PC walks to the edge of the crop rows and stops. DS talks from up to 7 cells away. (P2, M)
 * [Re-rank open tasks by real priority](task-reprioritize.md) - User request (2026-11-28): reorder the P2-P7 tasks by what really matters; applied as proposed. (P2, S)
 * [TOGGLE_STATE on non-door objects (REQUEST 5)](toggle-state-objects.md) - Translate REQUEST 5 on objects that are no toggle door (levers, fountains, ...): switch their second SCMD state and picture. (P2, M)
+* [TRANSFORM reaches every placed instance](transform-all-instances.md) - REQUEST 9 on a multiply placed object (drummers DS322, DS322_2, DS322_3 in D1RG02) transforms only the instance named DS322. (P2, M)
 * [TRANSFORM copies keep the template allegiance](transform-allegiance.md) - Creatures made by TRANSFORM (REQUEST 9) come from the template CRE with its default allegiance and script name, so the hostile drummers in D1RG02 come out neutral. (P2, M)
 * [Trap requests (REQUEST 7)](trap-requests.md) - Translate DS scripted traps (REQUEST 7, items 2030-2040 at a cell): avoided by find/remove traps or Detect Traps, else damage around the cell. (P2, M)
 * [Side effects of travel-region handlers](travel-region-side-effects.md) - Move handlers that exits.py made into travel regions are skipped, so their text/flags/conditions are lost. (P2, M)
