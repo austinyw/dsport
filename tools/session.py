@@ -27,10 +27,12 @@ ORPHAN_H = 2.0
 SKIP_DIRS = {'build', 'work', '__pycache__', '.git', '.venv'}
 
 
-def git(*args, cwd=paths.MAIN, check=True):
-    r = subprocess.run(['git', *args], cwd=cwd, capture_output=True, text=True)
+def git(*args, cwd=paths.MAIN, check=True, wsl=False):
+    cmd = ['wsl.exe', 'git', *args] if (wsl and os.name == 'nt') else ['git', *args]
+    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
     if check and r.returncode:
-        sys.exit(f'git {" ".join(args)} failed:\n{r.stdout}{r.stderr}')
+        prefix = 'wsl.exe git' if (wsl and os.name == 'nt') else 'git'
+        sys.exit(f'{prefix} {" ".join(args)} failed:\n{r.stdout}{r.stderr}')
     return r
 
 
@@ -67,6 +69,56 @@ def _norm(p):
 
 def _is_wsl():
     return os.name == 'posix' and ('WSL_DISTRO_NAME' in os.environ or os.path.exists('/proc/sys/fs/binfmt_misc/WSLInterop'))
+
+
+def _launched_from_wsl():
+    """True on WSL Linux Python or when Windows Python was invoked from WSL (e.g. Antigravity)."""
+    if _is_wsl():
+        return True
+    if os.name != 'nt':
+        return False
+    if 'ANTIGRAVITY_AGENT' in os.environ:
+        return True
+    try:
+        import ctypes
+
+        class PE32(ctypes.Structure):
+            _fields_ = [
+                ('dwSize', ctypes.c_ulong), ('cntUsage', ctypes.c_ulong),
+                ('th32ProcessID', ctypes.c_ulong), ('th32DefaultHeapID', ctypes.c_void_p),
+                ('th32ModuleID', ctypes.c_ulong), ('cntThreads', ctypes.c_ulong),
+                ('th32ParentProcessID', ctypes.c_ulong), ('pcPriClassBase', ctypes.c_long),
+                ('dwFlags', ctypes.c_ulong), ('szExeFile', ctypes.c_char * 260),
+            ]
+
+        k = ctypes.windll.kernel32
+        snap = k.CreateToolhelp32Snapshot(2, 0)
+        if snap == ctypes.c_void_p(-1).value:
+            return False
+        try:
+            e = PE32()
+            e.dwSize = ctypes.sizeof(PE32)
+            procs = {}
+            if k.Process32First(snap, ctypes.byref(e)):
+                while True:
+                    procs[e.th32ProcessID] = (e.th32ParentProcessID, e.szExeFile.decode(errors='replace').lower())
+                    if not k.Process32Next(snap, ctypes.byref(e)):
+                        break
+        finally:
+            k.CloseHandle(snap)
+        pid = os.getpid()
+        for _ in range(12):
+            if pid not in procs:
+                break
+            ppid, name = procs[pid]
+            if name in ('wsl.exe', 'wslhost.exe'):
+                return True
+            if ppid == pid:
+                break
+            pid = ppid
+    except Exception:
+        pass
+    return False
 
 
 def registered_worktrees():
@@ -251,27 +303,28 @@ def finish(args):
         if not ahead and not already_merged:
             sys.exit(f'{slug}: {c["branch"]} has no commits beyond main (nothing to merge; use drop)')
         if not already_merged:
+            use_wsl_git = _launched_from_wsl()
             # the board is generated: a stale copy in main must not block the merge (it is regenerated below)
-            git('restore', '--source=HEAD', '--worktree', '--', '.okf/tasks/index.md', check=False)
-            r = git('merge', '--no-ff', '--no-edit', c['branch'], check=False)
+            git('restore', '--source=HEAD', '--worktree', '--', '.okf/tasks/index.md', check=False, wsl=use_wsl_git)
+            r = git('merge', '--no-ff', '--no-edit', c['branch'], check=False, wsl=use_wsl_git)
             if r.returncode:
-                bad = [f for f in git('diff', '--name-only', '--diff-filter=U').stdout.split() if f]
+                bad = [f for f in git('diff', '--name-only', '--diff-filter=U', wsl=use_wsl_git).stdout.split() if f]
                 if not bad:
                     sys.exit(f'{slug}: merge refused (nothing merged): main has uncommitted changes in files the branch '
                              f'changes. Ask the user to commit or drop them, then finish again.\n{r.stdout}{r.stderr}')
                 if bad and all(f == '.okf/tasks/index.md' for f in bad):
                     subprocess.run([sys.executable, os.path.join(paths.HERE, 'okf_tasks.py')], cwd=paths.MAIN,
                                    capture_output=True)
-                    git('add', '.okf/tasks/index.md')
-                    git('commit', '--no-edit', '-q')
+                    git('add', '.okf/tasks/index.md', wsl=use_wsl_git)
+                    git('commit', '--no-edit', '-q', wsl=use_wsl_git)
                 else:
-                    git('merge', '--abort', check=False)
+                    git('merge', '--abort', check=False, wsl=use_wsl_git)
                     sys.exit(f'{slug}: merge conflict in {", ".join(bad) or "?"}: aborted. In the worktree run '
                              f'`git merge main`, resolve, retest, commit, then finish again.\n{r.stdout}{r.stderr}')
             # the board in main: regenerate so it reflects the merged task states
             subprocess.run([sys.executable, os.path.join(paths.HERE, 'okf_tasks.py')], cwd=paths.MAIN, capture_output=True)
-            if git('status', '--porcelain', '--', '.okf/tasks/index.md').stdout.strip():
-                git('commit', '-q', '-m', f'task board after merging {slug}', '--', '.okf/tasks/index.md')
+            if git('status', '--porcelain', '--', '.okf/tasks/index.md', wsl=use_wsl_git).stdout.strip():
+                git('commit', '-q', '-m', f'task board after merging {slug}', '--', '.okf/tasks/index.md', wsl=use_wsl_git)
         removed = remove_worktree(c)
         if has_branch:
             br = git('branch', '-d', c['branch'], check=False)
