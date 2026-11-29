@@ -488,6 +488,11 @@ def map_action(ins, env, chunk, ctx):
             return acts, why and f'TRAP {oid}: {why}'
         if code == 14:                      # ARENA_BOUT (GPL 2, the arena announcer): see arena_bout
             return arena_bout(ctx), None
+        if code == 6:                       # CINEMATIC(who, n): CMAT/CPAL 200, 300 or ending 100 (TextScreen)
+            cid = C.static(ins.args[2], env, chunk)
+            if cid in (100, 200, 300):
+                return [f'TextScreen("DSCIN{cid}")'], None
+            return [], f'CINEMATIC {cid}'
         nm, doc = _REQ.get(code, (f'REQUEST {code}', ''))
         return [], f'{nm}: {doc}'
     if n == 'HUNT':                         # HUNT(who): who goes after the active party member

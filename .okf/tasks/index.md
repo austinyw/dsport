@@ -5,7 +5,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Ready (no open dependencies)
 
 * [Chargen screens: abilities, proficiencies and thief skills](chargen-abilities-skills.md) - Implement DS1 ability rolling (best of 4 x 4d4+4 + racial mod) with BG2 redistribution, weapon proficiency selection, and thief skill point allocation. (P3, M)
-* [Cinematics (REQUEST 6)](cinematic-requests.md) - Show DS cinematic pictures (CMAT/CPAL 200, 300) and the ending (100) from scripts. (P3, M)
 * [Music and sound](music-and-sound.md) - Convert DS music (XMI) and sound effects (VOC) and translate MUSIC/SOUND/MUSIC_LEVEL. (P3, L)
 * [Adjacency tests for clicks](nextto-adjacency.md) - DS handlers test NEXTTO(gname[5], obj); today a click works from any distance. (P3, M)
 * [Resting advances the DS clock by DS hours](rest-advances-ds-clock.md) - GemRB rest adds 8 IE hours = 36,000 ticks = 1 DS hour on the DS clock timers; DS rest adds 8 DS hours. Long DS waits (GPL 136: 8 h 05 min) need eight rests. (P3, S)
@@ -166,6 +165,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Chargen screens: gender, race, class and alignment](chargen-race-class.md) - Implement the BG2-style Gender/Race (mul male, thri-kreen female), Class/Gladiator kit/Multi-class, and Alignment subscreens. (P3, M)
 * [Chargen tables, psionic SPLs and rules helper](chargen-tables.md) - Add ALIGNS/ALIGNMNT/DSPSION 2DAs, all 34 stub psionic SPLs, clean DSBASE.CRE template, GUICommon psionicist multi-bit fix, and DSCharGenRules.py PC finalizer. (P3, M)
 * [CHARNAME in replies](charname-reply-token.md) - Reply text shows <CHARNAME> literally; DS used the player name as a reply. (P3, S)
+* [Cinematics (REQUEST 6)](cinematic-requests.md) - Show DS cinematic pictures (CMAT/CPAL 200, 300) and the ending (100) from scripts. (P3, M)
 * [Continue button label](continue-button-label.md) - The dialog continue/end button shows no label although TLK 66/67 = "Continue"/"End dialog". (P3, S)
 * [Handlers of creatures made by handlers](creature-handler-hosts.md) - translate_inits fixes its actor set before the handler loop, so a handler owned by a creature that a later handler CLONEs/TRANSFORMs may be hosted on the area instead of the creature: check and fix. (P3, S)
 * [Talkers with USE/LOOK handlers](creature-talk-and-use.md) - Creatures that have a talk handler and USE/LOOK handlers (7 TODO) need both reachable from one click. (P3, M)
