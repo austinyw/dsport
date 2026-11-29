@@ -480,6 +480,95 @@ def log_errors(path, show_all=False):
     return c, tb
 
 
+RE_ATTACK = re.compile(r'\[Actor/DEBUG\]: Performattack for (.+?), target is: (.+)')
+RE_RESULT = re.compile(r'\[Attack/COMBAT\]: .*?\[([^\]]+)\]')
+RE_DAMAGE = re.compile(r'\[Actor/COMBAT\]: (\d+) (.+?) damage taken\.')
+RE_IMMUNE = re.compile(r'\[Actor/COMBAT\]: is immune to damage type (.+?) from (.+?)\.')
+
+
+def parse_combat(path):
+    """Parse GemRB combat log lines (run.log) into attack dicts:
+    {attacker, target, result, damage, damage_type}."""
+    if not os.path.exists(path):
+        return []
+    out, cur = [], None
+    for raw in open(path, encoding='utf-8', errors='replace'):
+        ln = ANSI.sub('', raw).strip()
+        m = RE_ATTACK.search(ln)
+        if m:
+            if cur is not None:
+                out.append(cur)
+            cur = {'attacker': m.group(1), 'target': m.group(2), 'result': None, 'damage': 0, 'damage_type': None}
+            continue
+        m = RE_RESULT.search(ln)
+        if m:
+            if cur is None:
+                cur = {'attacker': None, 'target': None, 'result': None, 'damage': 0, 'damage_type': None}
+            cur['result'] = m.group(1)
+            if 'hit' not in cur['result'].lower():
+                out.append(cur)
+                cur = None
+            continue
+        m = RE_DAMAGE.search(ln)
+        if m:
+            dmg, dtype = int(m.group(1)), m.group(2)
+            if cur is not None:
+                cur['damage'] += dmg
+                cur['damage_type'] = dtype
+            else:
+                out.append({'attacker': None, 'target': None, 'result': 'Damage', 'damage': dmg, 'damage_type': dtype})
+            continue
+        m = RE_IMMUNE.search(ln)
+        if m:
+            dtype, damager = m.group(1), m.group(2)
+            if cur is not None:
+                cur['result'] = 'Immune'
+                cur['damage_type'] = dtype
+                out.append(cur)
+                cur = None
+            else:
+                out.append({'attacker': damager, 'target': None, 'result': 'Immune', 'damage': 0, 'damage_type': dtype})
+            continue
+        if '[Attack/COMBAT]: (Leaving attack)' in ln and cur is not None:
+            out.append(cur)
+            cur = None
+    if cur is not None:
+        out.append(cur)
+    return out
+
+
+def eval_combat_expect(spec, attacks, deaths):
+    """Evaluate a scenario {"combat": {...}} expect against parsed attacks and death events."""
+    if 'death' in spec:
+        want = spec['death'].lower()
+        if not any(want in (d.get('who') or '').lower() for d in deaths):
+            return False
+    atk_keys = ('attacker', 'target', 'result', 'min_damage', 'max_damage', 'min_count', 'max_count')
+    if not any(k in spec for k in atk_keys):
+        return 'death' in spec
+    matched = []
+    for a in attacks:
+        if 'attacker' in spec and spec['attacker'].lower() not in (a.get('attacker') or '').lower():
+            continue
+        if 'target' in spec and spec['target'].lower() not in (a.get('target') or '').lower():
+            continue
+        if 'result' in spec:
+            res = spec['result']
+            wants = [res] if isinstance(res, str) else list(res)
+            if not any(w.lower() in (a.get('result') or '').lower() for w in wants):
+                continue
+        if 'min_damage' in spec and a.get('damage', 0) < spec['min_damage']:
+            continue
+        if 'max_damage' in spec and a.get('damage', 0) > spec['max_damage']:
+            continue
+        matched.append(a)
+    if len(matched) < spec.get('min_count', 1):
+        return False
+    if 'max_count' in spec and len(matched) > spec['max_count']:
+        return False
+    return True
+
+
 def short(s, n=90):
     s = (s or '').replace('\n', ' ')
     return s if len(s) <= n else s[:n - 3] + '...'
@@ -487,7 +576,15 @@ def short(s, n=90):
 
 def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
     out = []
-    expects = [e for e in events if e['ev'] == 'expect']
+    attacks = parse_combat(os.path.join(cur, 'run.log'))
+    deaths = [e for e in events if e['ev'] == 'death']
+    expects = []
+    for e in events:
+        if e['ev'] == 'expect':
+            expects.append(e)
+        elif e['ev'] == 'combat_expect':
+            e['ok'] = eval_combat_expect(e['spec'], attacks, deaths)
+            expects.append(e)
     fails = [e for e in events if e['ev'] in ('fail', 'error', 'dialog_unknown')]
     untils = [e for e in events if e['ev'] == 'until' and not e['ok']]
     done = next((e for e in events if e['ev'] == 'done'), None)
@@ -519,14 +616,28 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
                        + ('' if e.get('trace_ok') else '   (trace var mismatch!)'))
         elif k == 'auto_continue':
             pass
-        elif k == 'expect':
+        elif k in ('expect', 'combat_expect'):
             out.append(f"expect {'ok  ' if e['ok'] else 'FAIL'} {e['label']}")
+        elif k == 'hp':
+            sign = '+' if e['delta'] > 0 else ''
+            out.append(f"hp     {e['who']} {e['old']}->{e['hp']}/{e['max']} ({sign}{e['delta']})")
+        elif k == 'death':
+            out.append(f"death  {e['who']}")
         elif k in ('fail', 'error', 'dialog_unknown', 'note'):
             out.append(f"{k.upper():6} " + json.dumps({x: y for x, y in e.items() if x not in ('ev', 't')})[:400])
         elif k == 'until' and not e['ok']:
             out.append(f"UNTIL timeout: {e['cond']}")
         elif k in ('move', 'jump', 'do', 'shot'):
             out.append(f"{k:6} {e.get('to') or e.get('action') or e.get('name')}")
+    if attacks:
+        out.append(f'combat {len(attacks)} attack(s):')
+        for a in attacks[:20]:
+            who = f"{a['attacker'] or '?'} -> {a['target'] or '?'}"
+            res = a['result'] or '?'
+            dmg = f" ({a['damage']} {a['damage_type']})" if a.get('damage') else ''
+            out.append(f'     {who}: {res}{dmg}')
+        if len(attacks) > 20:
+            out.append(f'     ... ({len(attacks) - 20} more)')
     c, tb = log_errors(os.path.join(cur, 'run.log'), log_all)
     if c:
         out.append(f'log: {sum(c.values())} errors/warnings ({len(c)} distinct)')

@@ -45,6 +45,7 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
   },
   "baf": {"DSTEST": "tests/baf/dstest.baf"},   // compiled to build/ds1/override/DSTEST.BCS first
   "watch": ["EXTRA_GLOBAL"],       // globals to diff; dialog globals are added automatically
+  "watch_actors": ["DS248"],       // optional: emit a death event when Dead(actor) becomes true
   "auto_continue": true,           // a "say" passes reply-less pages first (default true)
   "random": 1,                     // dialog RandomNum(n,k) is true only for k = this (default 1; 0 = really random)
   "cfg": {"Width": 1280, "Height": 720},   // GemRB cfg keys that replace the build cfg's for this run (widescreen)
@@ -70,6 +71,9 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
     {"key": "esc", "time": 1000},  // the driver posts a key press (esc, space, enter, tab: harness.KEYS)
     {"until": "<trigger>", "timeout": 10000},
     {"expect": "<trigger>", "label": "what it means"},
+    {"combat": {"attacker": "Guard", "target": "Jora", "result": "hit", "min_damage": 9}, "label": "..."},
+                                   // expect on parsed combat log (attacker, target, result, min_damage,
+                                   // max_damage, min_count, max_count) and/or death events ("death": "name")
     {"shot": "name"},              // screenshot to shots/name.png
     {"py": "import GUIINV\nGUIINV.OpenInventoryWindow()", "time": 800},
                                    // Python run in-game (GemRB in scope): open windows, equip into a slot
@@ -90,4 +94,4 @@ Existing scenarios (all pass as of 2026-11-24): `prisoner_free`, `door_blocks`, 
 
 `pre_globals` `DS_AREA` only skips the init of the area the game *starts* in (each area's init sets DS_AREA on entry). A scenario in another area gets that area's init: if it arms an in-sight greeting (e.g. `TL13` in D1RG2C), start out of range and clear the trigger variable in `globals`, or the greeting dialog opens on arrival and freezes the queued actions. Clearing it in `globals` is a race: `globals` are set 1.5 s after the jump, and the greeting can fire first (more often since build-size changed area-load timing). A greeting that is out of range or can't be avoided is safest blocked from `pre_globals` by a variable its guard tests: in `read_orders`, Mow's greeting (`TL25` = 2) needs `!OR25 = 11`, so `"pre_globals": {"OR25": 11}`. The greeting that slipped through had run the offer's actions (`TN25` = 1), and a NOORDERS handler then put OR25 back after the scenario cleared it.
 
-Not yet: custom party creation, journal/quest state, combat outcomes, starting from a save ([open tasks](/tasks/index.md)).
+Not yet: journal/quest state, starting from a save ([open tasks](/tasks/index.md)).
