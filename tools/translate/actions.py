@@ -16,7 +16,6 @@ if os.path.exists(_reqf):
     for m in re.finditer(r'code = (\d+)\s+name = "([^"]+)"\s+doc = "([^"]*)"', txt):
         _REQ[int(m.group(1))] = (m.group(2), m.group(3))
 
-COSMETIC = {'SOUND', 'MUSIC'}                            # no-ops for now (sound/music come later)
 CELL = (('var', 'gname', 1), ('var', 'gname', 2))        # the cell GETXY(obj) wrote
 
 
@@ -313,8 +312,20 @@ def set_call(val, env, chunk, ctx):
 def map_action(ins, env, chunk, ctx):
     n = ins.name
     C.clobber_registers(ins.args, env)
-    if n in COSMETIC:
-        return [], None
+    if n == 'SOUND':
+        v = C.static(ins.args[0], env, chunk) if ins.args else None
+        if isinstance(v, int):
+            sid = 1 if v == 0 else v
+            if sid in ctx.sounds:
+                return [f'PlaySound("D1S{sid:03d}")'], None
+            return [], None                 # missing BVOC is silent in DS1
+        return [], 'SOUND of a computed id'
+    if n == 'MUSIC':
+        v = C.static(ins.args[0], env, chunk) if ins.args else None
+        if isinstance(v, int):
+            idx = ctx.song_for_track(v)
+            return ([f'PlaySong({idx})'], None) if idx else ([], None)
+        return [], 'MUSIC of a computed id'
     if n == 'SHOP':
         from translate import stores
         return stores.shop_action(ins, ctx)
@@ -459,8 +470,15 @@ def map_action(ins, env, chunk, ctx):
             if who and isinstance(a, int):
                 return set_allegiance(who, owner_id(ins.args[1], ctx, env), allegiance_ea(a), ctx), None
             return [], 'SET_ALLEGIANCE of a computed object/allegiance'
-        if code in (15, 16):                # MOVE_CURSOR (DS pointer mode), MUSIC_LEVEL (music-and-sound task)
+        if code == 15:                      # MOVE_CURSOR (DS pointer mode)
             return [], None
+        if code == 16:                      # MUSIC_LEVEL(who, level, ?): XMIDI intensity section
+            lvl = C.static(ins.args[2], env, chunk) if len(ins.args) > 2 else None
+            if isinstance(lvl, int) and lvl > 0:
+                idx = ctx.song_for_level(lvl)
+                if idx:
+                    return [f'PlaySong({idx})'], None
+            return [], None                 # level 0 or dynamic level leaves music as is
         if code in (1, 4):                  # REST_RAISE / REST: the party rests (fire pits)
             # GemRB has no action that raises the dead; DS's fallen (status 2/3) are at 0 HP, dead in GemRB
             return ['RestParty()'], None
