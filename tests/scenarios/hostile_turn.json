@@ -66,8 +66,16 @@
       "label": "drummer 322 transformed (TRANSFORM: DestroySelf)"
     },
     {
-      "expect": "NumCreature([ENEMY],12)",
-      "label": "the 8 placed guards and the 4 drummer copies of 248 are all hostile (AL248 applied by the shared DS248 script; without it 9)"
+      "expect": "!Exists(\"DS322_2\")",
+      "label": "extra drummer instance DS322_2 transformed"
+    },
+    {
+      "expect": "!Exists(\"DS322_3\")",
+      "label": "extra drummer instance DS322_3 transformed"
+    },
+    {
+      "expect": "NumCreature([ENEMY],18)",
+      "label": "the 8 placed guards and all 10 drummer copies of 248 are hostile (AL248 applied by the shared DS248 script; 4 copies before transform-all-instances)"
     }
   ]
 }

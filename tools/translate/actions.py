@@ -413,7 +413,10 @@ def map_action(ins, env, chunk, ctx):
                     env['_transformed_self'] = True
                 # the new object becomes "other" (gname[8]), as with CLONE; its CRE has the script name DS<oid>
                 C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
-                return [f'CreateCreatureObjectOffset("{ctx.creature(oid)}",{who},[0.0])'] + \
+                # run create through ActionOverride on `who` so instances.py expands it across every placed
+                # instance (matching DestroySelf) and non-existent instances do nothing instead of falling
+                # back to Sender->Pos in GemRB's CreateCreatureCore
+                return _who_actions(who, f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Myself,[0.0])') + \
                     _who_actions(who, 'DestroySelf()'), None
             return [], 'TRANSFORM of a computed object'
         if code == 2:                       # SET_DOOR(door, a): a = 0 opens, 1 closes (forced: locks don't matter)
