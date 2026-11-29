@@ -18,6 +18,14 @@ def UseOwnStore():
 
 UseOwnStore()
 
+def FixGUICommon():
+	"""Patch GUICommon.IsDualClassed so its multi-class bit scan reaches CLASS13 (psionicist, ID 22,
+	bit 21) instead of stopping at bit 15 (task chargen-tables)."""
+	import DSCharGenRules
+	DSCharGenRules.PatchGUICommon()
+
+FixGUICommon()
+
 # DS talks from a distance (a talk handler refuses only beyond its RANGE guard, e.g. 7 cells for the serfs
 # in D1RG26's crop rows, who stand up to ~300 px inside blocked ground). A click-talk starts once the PC is
 # within 40 px + its IE_DIALOGRANGE (GSUtils BeginDialog, edge to edge), so the PC can talk from the field's
