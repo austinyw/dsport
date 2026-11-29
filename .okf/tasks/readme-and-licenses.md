@@ -3,7 +3,7 @@ type: task
 title: 'Create README and bundle asset license'
 description: 'Write README.md referencing COPYING (GPL v2, matching GemRB), noting Dark Sun assets belong to their respective owners, and licensing bundled repo assets under CC BY-SA 4.0 with the license text in LICENSES/.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 depends_on: []
@@ -21,6 +21,8 @@ Add a repository `README.md` that explains the project and documents licensing c
 - Code is licensed under `COPYING` (GNU GPL v2), matching what GemRB uses.
 - Any assets ported from Dark Sun remain the property of their respective owners (not redistributed in this repo; users supply their own game files).
 - Any assets bundled with this repo are licensed under CC BY-SA 4.0, with the full license text included under `LICENSES/` (e.g., `LICENSES/CC-BY-SA-4.0.txt`).
+
+**Result:** Added `README.md` (overview, quick start, layout, and all three licensing terms) and the official CC BY-SA 4.0 legal text in `LICENSES/CC-BY-SA-4.0.txt`.
 
 ## Context
 - `COPYING` at the repo root (GNU GPL v2).
