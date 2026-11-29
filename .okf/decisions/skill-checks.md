@@ -1,0 +1,33 @@
+---
+type: decision
+title: "Skill, ability, class and lock checks"
+description: "How DS1 thief skill checks (REQUEST 3), STAT_ROLL, class-bit/ability field tests and LOCKED doors map onto GemRB's BG2-style engine."
+status: draft
+tags: [decisions, rules, skills, translator, doors]
+generated:
+  by: antigravity/gemini
+  at: 2026-11-29T05:23:00Z
+---
+
+# Skill, ability, class and lock checks
+
+Task: [Skill checks](/tasks/skill-checks.md). Fits [Rules closer to BG1/BG2](/ideas/bg2-like-rules.md) and [Native engine features first](/project/working-rules.md).
+
+## Engine constraints (verified in GemRB 0.9.5 source)
+- **`CheckSkill`/`CheckSkillGT` do not work in `darksun`**: `Actor::GetSkill` reads IWD2's `skillsta.2da` (`skillstats`), which BG2-style games lack (always returns -1 / false). Thief skills and ability scores are standard stats checked with `CheckStat`/`CheckStatGT`/`CheckStatLT` (`trigger.ids` 0x4044–0x4046): `25` Lore, `26` Open Locks, `27` Move Silently, `28` Find/Remove Traps, `29` Pick Pockets, `135` Hide in Shadows, `36` STR, `38` INT, `39` WIS, `40` DEX, `41` CON, `42` CHA.
+- **`Actor::GetSkillBonus` applies to non-thieves**: `Actor::RefreshPCStats` (`Actor.cpp:3080`) adds `skilldex` and `skillrac` bonuses to every actor's modified thief-skill stats, even with 0 thief levels (a DEX-20 halfling non-thief gets +30 Open Locks). Therefore every thief-skill check pairs `CheckStatGT` with `LevelInClassGT(PlayerK, 0, 4)` (THIEF = 4; works for single-, multi-, and dual-class thieves), matching DS1's `ThiefSkills.Eligible`.
+- **Native ARE door locks**: `Highlightable::TryPickLock` checks `actor->GetStat(IE_LOCKPICKING) >= LockDifficulty` (100 = unpickable). `Door::TryPickLock` unlocks the door and grants lockpick XP.
+
+## Mapping
+
+| DS1 mechanism | Sites in DS1 | GemRB mapping | Notes / no-dead-end guarantee |
+|---|---|---|---|
+| `REQUEST(3, who, skill, situation)` | 13 sites (10 GPL chunks) | Party best (`Player1..4`): `LevelInClassGT(PlayerK, 0, 4)` + `CheckStatGT(PlayerK, dc - 1, stat)` with `dc = clamp(35 - 2 * situation, 15, 95)` | Skills 0–4 map 1:1 (PP/OL/FT/MS/HS); Hear Noise (5) → `IE_TRAPS` (28, detection); Climb Walls (6) → `IE_STEALTH` (27, agility); Read Languages (7) → `IE_LORE` (25, no thief requirement). DCs span 19–35 in Slave Pens (`gpl137`/`138`/`146`), 29 at Lava Dome trap (`gpl164`), 39–43 in Teaquetzl (`gpl069`/`071`), 55 at mountain secret (`gpl038`). Every site has a non-thief fallback (keys/bashing, INT roll, rope, optional shortcut/bonus). |
+| `BITSNOOP(obj.71.17, mask)` / `(obj.71.17 & mask)` / `== mask` | 12 sites | `OR` of `LevelInClassGT(Player1..4, 0, cid)` over matching classes (`0x00F` Cleric 3, `0x010` Druid 11, `0x020`/`0x040` Fighter 2, `0x080` Preserver 1, `0x100` Psionicist 22, `0x200` Ranger 12, `0x400` Thief 4) | Gates thief-only options (Trustee pickpocket `G146000C`, Slave Pens door lock-picking `G138xxxx`, sewer grate `G137029B`, Teaquetzl safe/secret door `gpl069`/`071`) plus Preserver/Psionicist/arcane checks. |
+| `STAT_ROLL(who, difficulty, ability)` | 3 sites (`gpl031`, `135`, `151`) | Party best `CheckStatGT(Player1..4, dc - 1, stat)` with `dc = 11 - mod` (`mod = +5, 0, -5, -10` → DC 6, 11, 16, 21) | Exact >50% pass threshold of DS1's `d20 (0..19) < ability + mod`. No dead ends (persuasion/bluff/intimidation branches). |
+| `obj.23..28 op c` and `(RAND(m)+b) op (obj.23..28+c)` | ~30 sites | Direct `CheckStatGT` / exact complement `!CheckStatGT` over `Player1..4`; rolled checks evaluated at the roll's median `b + m // 2` | Covers STR/DEX/CON/INT/WIS/CHA checks across dialogs and scripts (e.g. Chaya CHA > 14, Teaquetzl INT fallback, Keldar STR/INT). |
+| DS `LOCKED` doors (`flags = 0x03`, not `STUCK\|SECRET`) | 19 door pairs (`D1RG26`, `D1RG27`, `D1RG29`) | Native `DOOR_LOCKED` with `LockDifficulty = 25` (`doors.LOCK_DIFF`); `DoorRef.stuck` covers `0x0E` so `SET_DOOR` still emits `Unlock` + `OpenDoor` | `STUCK\|SECRET` (`0x0C`) doors stay `LockDifficulty = 100` (unpickable; opened by key/lever/dialog). Caveat: the demo HUD has no Pick Lock / Bash action-bar button yet (Phase 4 UI) and `strmod.2da` is still the demo stub (`BEND_BARS_LIFT_GATES = 0`). |
+
+## Why party-best (`Player1..4`) and deterministic thresholds
+- **Party-best**: All five pregen parties place their thief in different slots (`Player1`–`Player4`), and in DS1 the party moves as one unit (matching `tools/traps.py` for `REQUEST 7`). Checking `Player1..4` lets the party's thief or face step up without manual single-character selection, and avoids ambiguity in DS1 USE dialogs (`G138xxxx`, `G137029B`) where `gname[6]` is the PC rather than the door actor `Myself`.
+- **Deterministic thresholds**: Match GemRB's native `TryPickLock` (`skill >= DC`), make skill-point investment predictable rather than save-scummed, and avoid IE `RandomNum` re-roll hazards and 20x bucket bloat in dialogs.
