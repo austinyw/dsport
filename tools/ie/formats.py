@@ -150,7 +150,7 @@ def write_bmp8(img: np.ndarray, pal) -> bytes:
 # ---------------------------------------------------------------- ARE V1.0
 ARE_HDR = 0x11C
 ACTOR_LEN, INFO_LEN, ENTR_LEN, AMBI_LEN, DOOR_LEN = 0x110, 0xC4, 0x68, 0xD4, 0xC8
-DOOR_OPEN, DOOR_LOCKED, DOOR_HIDDEN, DOOR_LOCKEDINFOTEXT = 0x1, 0x2, 0x2000, 0x8000
+DOOR_OPEN, DOOR_LOCKED, DOOR_TRANSPARENT, DOOR_HIDDEN, DOOR_LOCKEDINFOTEXT = 0x1, 0x2, 0x200, 0x2000, 0x8000
 SONG_LEN, REST_LEN = 0x90, 0xE4
 CONT_LEN, ITEM_LEN = 0xC0, 0x14
 CONTAINER_PILE = 4
@@ -160,7 +160,7 @@ class Area:
     def __init__(self, name, w, h):
         self.name, self.w, self.h = name, w, h
         self.flags = 0
-        self.area_type = 0x1 | 0x8          # outdoor | city? (bit0 outdoor, bit1 day/night, bit3 city)
+        self.area_type = 0x8 | 0x80         # city | can-rest-indoors (no AT_OUTDOOR: AREImporter forces DOOR_TRANSPARENT on outdoor doors)
         self.script = ''
         self.actors = []    # dicts: oid, name, x, y, cre, orient, dialog
         self.entrances = []  # (name, x, y, orient)
