@@ -5,7 +5,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Ready (no open dependencies)
 
 * [Chargen screens: psionics, portraits (DS1/DS2), name and full party](chargen-psionics-portrait.md) - Implement the Psionics picker (wild talent / disciplines), Portrait picker (DS1 and DS2 sets), Name entry, and end-to-end custom-party-of-four scenario. (P3, M)
-* [Music and sound](music-and-sound.md) - Convert DS music (XMI) and sound effects (VOC) and translate MUSIC/SOUND/MUSIC_LEVEL. (P3, L)
 * [Adjacency tests for clicks](nextto-adjacency.md) - DS handlers test NEXTTO(gname[5], obj); today a click works from any distance. (P3, M)
 * [Resting advances the DS clock by DS hours](rest-advances-ds-clock.md) - GemRB rest adds 8 IE hours = 36,000 ticks = 1 DS hour on the DS clock timers; DS rest adds 8 DS hours. Long DS waits (GPL 136: 8 h 05 min) need eight rests. (P3, S)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
@@ -41,7 +40,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 * [DS picture on the area load screen](area-load-picture.md) - A darksun LoadScreen.py that shows the DS transition picture (converted to MOS) while GemRB loads an area. (P3, S) - waits for [Confirm what DS1/DS2 show and play on a region change](area-transition-confirm.md)
 * [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L) - waits for [Chargen screens: psionics, portraits (DS1/DS2), name and full party](chargen-psionics-portrait.md)
-* [DS2 region entry speech](ds2-region-entry-speech.md) - Convert DS2 SPCHnn.VOC to WAV and play the destination region's line when the party enters it. (P4, M) - waits for [Confirm what DS1/DS2 show and play on a region change](area-transition-confirm.md), [Music and sound](music-and-sound.md)
+* [DS2 region entry speech](ds2-region-entry-speech.md) - Convert DS2 SPCHnn.VOC to WAV and play the destination region's line when the party enters it. (P4, M) - waits for [Confirm what DS1/DS2 show and play on a region change](area-transition-confirm.md)
 * [Harness: turn a recorded session into a scenario](harness-play-to-scenario.md) - A tool turns a manual run's events.jsonl into a draft scenario JSON (start, talk/reply/click steps, expects from the recorded variable changes), so a manual repro becomes a regression test. (P5, S) - waits for [Harness: record manual play](harness-record-play.md)
 * [Harness: record manual play](harness-record-play.md) - In manual mode, DSHarness records each dialog opened, the replies offered and chosen, variable changes, area changes and actors created or removed to events.jsonl, and the report lists them. (P5, M) - waits for [Harness: manual mode](harness-manual-mode.md)
 * [Support difficulty settings](difficulty-settings.md) - Implement Easy, Balanced, Hard, and Hideous difficulty levels (hit/spell accuracy, enemy HP, non-magical wood/bone/obsidian weapon and leather armor degradation/breakage, smarter enemy AI, and original game audio cues on change). (P7, L) - waits for [Difficulty and monster to-hit: options](difficulty-tohit-options.md)
@@ -182,6 +181,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Gladiator weapon mastery](gladiator-weapon-mastery.md) - Model the Dark Sun gladiator benefits the port lacks: no non-proficiency penalty with any weapon, and check DS1 for the armor-optimization AC bonus and unarmed bonus. (P3, S)
 * [Harness click hits a creature at its real screen position](harness-click-actor.md) - The scenario `click` step clicks the window centre after MoveViewObject; after a dialog (EndDialog pans back) or near some spots it misses the creature. Click at its screen position instead. (P3, S)
 * [Harness: combat outcomes](harness-combat-outcomes.md) - Scenarios cannot report combat results (deaths, HP, who attacked whom). (P3, S)
+* [Music and sound](music-and-sound.md) - Convert DS music (XMI) and sound effects (VOC) and translate MUSIC/SOUND/MUSIC_LEVEL. (P3, L)
 * [Remove the OKF update log](remove-okf-log.md) - log.md stopped on 2026-11-24 and nothing reads it; change history lives in git and the task concepts. (P3, S)
 * [Review conditions assumed true](review-assumed-true-paths.md) - Over 32 paths, area-script conditions are assumed true (43 cases); check each. (P3, S)
 * [Profiling with Tracy](tracy-profiling.md) - Build GemRB with its Tracy profiler support and document how to profile the Dark Sun port (area load, script rounds, rendering). (P3, M)

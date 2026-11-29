@@ -18,7 +18,7 @@ Usage: build_game.py [a|b]   (default: both). See .okf/pipeline/plaintext-source
 import json, os, shutil, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region
-import actors, cinematics, dialogui, exits, fonts, items, portraits, pregens, rules, sprites, traps
+import actors, cinematics, dialogui, exits, fonts, items, music, portraits, pregens, rules, sprites, traps
 from translate import driver, bafbuild, instances, stores
 from translate.core import cre_name, effect_name
 from plain import dsrc, baf, areasrc, storesrc
@@ -82,12 +82,15 @@ def extract(regions=None):
     if os.path.isdir(src):
         shutil.rmtree(src)
     bino = os.path.join(src, 'bin', 'override')           # binaries without a plaintext source yet
+    binm = os.path.join(src, 'bin', 'music')              # rendered music playlists (.mus + .wav)
     os.makedirs(bino)
     # portraits: DS1 and DS2 sets, both offered even in the DS1 game (art-sets decision)
     portraits.main(bino, DS1_DATA, DS2_DATA)
     fonts.main(DS1_DATA, bino)                             # DSFONT.bam (mapped in override/fonts.2da)
     dialogui.main(DS1_DATA, bino)                          # DSP<w>/DSPD<w>.png, the message window (DSDialogUI.py)
     cinematics.main(DS1_DATA, bino)                        # DSCIN200/300.png (+ 2x DSC*S.png) for TextScreen.py
+    sound_ids, song_idx, region_tracks, region_songs = music.build_audio(DS1_DATA, bino, binm)
+    print(f'  audio: {len(sound_ids)} sounds, {len(song_idx)} music sections')
     g = Game(DS1_DATA)
     strref = Tlk(os.path.join(DEMO, 'dialog.tlk'))         # strings of the binaries -> bin/dialog.tlk
     avatars = open(os.path.join(DEMO, 'override', 'avatars.2da')).read().rstrip('\n').split('\n')
@@ -105,6 +108,7 @@ def extract(regions=None):
         piles = {o: (f'DI{o:05d}', charges.get(o, 0)) for o in rgn2area.pickup_ids(g.gpldata, r)
                  if o in itm_ids and o not in ids}
         name, entry, area = rgn2area.convert(g, r, bino, actor_ids=ids, write_are=False, piles=piles)
+        area.songs = region_songs.get(r, [0, 0, 0, 0, 0])
         ab.add_to_area(area)
         areas[r] = area
         conv.append((name, entry))
@@ -142,7 +146,7 @@ def extract(regions=None):
             n_exits += 1
     # dialogs: GPL talk handlers -> <src>/dlg/*.d, text/strings.tra, todo/
     sys.setrecursionlimit(20000)
-    ctx = driver.Ctx(g.gpldata, areas, S)
+    ctx = driver.Ctx(g.gpldata, areas, S, audio=(sound_ids, song_idx, region_tracks))
     assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
     print(f'  dialogs: {dict(tstats)}')
     # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)
@@ -280,6 +284,9 @@ def compile_game():
     bino = os.path.join(src, 'bin', 'override')
     for f in os.listdir(bino):
         shutil.copy2(os.path.join(bino, f), os.path.join(OVR, f))
+    binm = os.path.join(src, 'bin', 'music')
+    if os.path.isdir(binm):
+        shutil.copytree(binm, os.path.join(GAME, 'music'), dirs_exist_ok=True)
     strref = Tlk(os.path.join(src, 'bin', 'dialog.tlk'))
     # 2. dialogs: .d -> DLG (+ strings appended to the TLK)
     names = dsrc.compile_dir(src, OVR, strref, F.write_dlg, trace=TRACE)

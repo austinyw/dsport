@@ -12,8 +12,13 @@ from plain import dsrc
 
 
 class Ctx:
-    def __init__(self, gpldata, areas, scale, tra=None):
+    def __init__(self, gpldata, areas, scale, tra=None, audio=None):
         self.g = gpldata
+        self.sounds, self.song_idx, self.region_tracks = audio if audio else (set(), {}, {})
+        self._track_max = {}
+        for t, s in self.song_idx:
+            if s > self._track_max.get(t, 0):
+                self._track_max[t] = s
         self.ft = gpl.field_types(gpldata)
         self.consts = C.scan_constants(gpldata, self.ft)
         self.returning = C.scan_returning(gpldata, self.ft)   # objects that come back from region 255
@@ -48,6 +53,19 @@ class Ctx:
         self.speakers = {}            # talk dialog name -> {oid} of the actors it is set on (translate_regions)
         self.dialog_calls = {}        # see dialog_call
         self.call_names = set()
+
+    def song_for_track(self, track):
+        return self.song_idx.get((track, 1))
+
+    def song_for_level(self, level):
+        trk = self.region_tracks.get(self.region)
+        if not trk or level <= 0:
+            return None
+        mx = self._track_max.get(trk, 0)
+        if mx <= 0:
+            return None
+        lvl = min(level, mx)
+        return self.song_idx.get((trk, lvl)) or self.song_idx.get((trk, 1))
 
     def entity_handler(self, letter, oid, chunk, off, rng, kind):
         """Register an object trigger handler -> its number (value of the T<letter><oid> variable)."""
