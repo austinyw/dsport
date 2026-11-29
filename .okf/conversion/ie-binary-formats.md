@@ -35,3 +35,7 @@ sources:
 - The trace line (`SetGlobal("DT<dlg>",…)`, [Scenario format](/testing/scenario-format.md)) makes every action string unique, so in a traced build only triggers dedupe. Untraced (`DS_TRACE=0`) the actions dedupe too.
 - Measured on one Stage A run, 1,179 DLGs: traced 117.8 MB → 83.6 MB (with [merged transitions](/translation/translator-internals.md)); untraced 108.5 MB → about 33 MB (computed from the traced files with the trace line removed). G1570001 16.1 → 9.5 MB, G2010001 4.8 → 3.5 MB, S0085710 4.2 MB → 433 bytes. Stage A `.d` sources 120 → 106 MB. 1,122 DLGs came out identical, the other 57 differ only by the merges (checked by decoding both builds).
 - The main checkout's build/ds1/override held 2,322 DLGs on 2026-11-27 (files dated 11-23 to 11-26; a fresh build makes 1,179): measure a fresh build, not that folder.
+
+## WED wall polygons (wall-occlusion, 2026-11-29)
+- `write_wed` supports `WF_BASELINE` (1), `WF_DITHER` (2), `WF_HOVER` (4), and `WF_COVERANIMS` (8). When `WF_HOVER` is set, `pts[:2]` is the baseline segment and `pts[2:]` is the polygon outline; wall-group binning and the polygon bounding box are computed from `pts[2:]`.
+- `Gem_Polygon::Rasterize` allocates `BBox.h - 1` scanlines and clips `y_bot` to `BBox.h - 1`, so `write_wed` writes `max(ys) + 1` as `maxY` in the polygon header to keep the bottom scanline rasterized.

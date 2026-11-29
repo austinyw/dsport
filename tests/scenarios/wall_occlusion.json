@@ -1,0 +1,54 @@
+{
+  "name": "wall_occlusion",
+  "about": "WED wall occlusion polygons (rgn2area.wall_polygons, WF_HOVER with baseline at the wall row's bottom edge): in D1RG0F, wall #596 spans x=1488..1536, y=4296..4464 with baseline y=4464. Standing behind it at (1512, 4356) occludes Player1's sprite; stepping in front of the baseline to (1512, 4488) draws Player1 over the wall.",
+  "start": {
+    "area": "D1RG0F",
+    "pos": [
+      1512,
+      4356
+    ],
+    "pre_globals": {
+      "DS_AREA": 1015
+    }
+  },
+  "timeout": 40,
+  "steps": [
+    {
+      "expect": "AreaCheck(\"D1RG0F\")",
+      "label": "loaded D1RG0F for wall occlusion check"
+    },
+    {
+      "do": "Explore()",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "do": "MoveViewPoint([1512.4400],0)",
+      "who": 0,
+      "time": 400
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "behind"
+    },
+    {
+      "jump": [
+        1512,
+        4488
+      ]
+    },
+    {
+      "do": "MoveViewPoint([1512.4400],0)",
+      "who": 0,
+      "time": 400
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "front"
+    }
+  ]
+}

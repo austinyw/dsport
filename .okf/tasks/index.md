@@ -17,7 +17,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P3, S)
 * [Using a toggle object toggles it (IT1R flag 1)](use-toggle-scenery.md) - In DS, using a non-door object whose item type has IT1R flag 1 toggles object flag 0x40 like REQUEST 5. Find those objects and make them toggle when used. (P3, M)
-* [Wall occlusion polygons](wall-occlusion.md) - Actors walk over baked-in walls; add WED wall polygons from the GMAP wall data. (P3, M)
 * [Giant area scripts](area-script-size.md) - D1RG2A.BCS is 2.77 MB (D1RG0B 1.8, D1RG1D 1.4, D1RG0A 1.2 MB); find what bafbuild.py emits that makes them so big and shrink them. (P4, M)
 * [BLOCK/UNBLOCK_SIGHT on cells](block-sight-cells.md) - REQUEST 12/13 (19 UNBLOCK_SIGHT TODOs) change only line of sight; hidden cell doors cannot do that without blocking movement. (P4, M)
 * [G1570001 transition explosion](g1570001-forks.md) - G1570001 has 1,416 states and 33,199 transitions (9.5 MB), one state with 2,032: the translator forks on many variable values. (P4, M)
@@ -183,3 +182,4 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Remove the OKF update log](remove-okf-log.md) - log.md stopped on 2026-11-24 and nothing reads it; change history lives in git and the task concepts. (P3, S)
 * [Review conditions assumed true](review-assumed-true-paths.md) - Over 32 paths, area-script conditions are assumed true (43 cases); check each. (P3, S)
 * [Profiling with Tracy](tracy-profiling.md) - Build GemRB with its Tracy profiler support and document how to profile the Dark Sun port (area load, script rounds, rendering). (P3, M)
+* [Wall occlusion polygons](wall-occlusion.md) - Actors walk over baked-in walls; add WED wall polygons from the GMAP wall data. (P3, M)
