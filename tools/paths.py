@@ -1,7 +1,9 @@
 """Where dsport reads and writes, in one place, so two checkouts (git worktrees) can build and test side by side.
 
-CHECKOUT  this checkout: the main dsport folder, or a worktree under dsport/.claude/worktrees/<name>
+CHECKOUT  this checkout: the main dsport folder, or a worktree (default dsport/.claude/worktrees/<name>,
+          or $DS_WORKTREES/<name>)
 MAIN      the main checkout (= CHECKOUT outside a worktree)
+VENV      the main checkout's Windows Python venv (.venv/Scripts/python.exe)
 GEMRB     the GemRB install (read only: gemrb.exe, plugins, demo/, GUIScripts/, the DS game folders)
           $DS_GEMRB, default: the folder above MAIN
 OUT       everything a build or a test run writes: $DS_OUT, default CHECKOUT/build
@@ -17,13 +19,22 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CHECKOUT = os.path.dirname(HERE)
 
 
+def local_path(p):
+    """Translate a Windows drive path (D:\\foo or D:/foo) to WSL /mnt/d/foo when running on POSIX under WSL."""
+    if os.name == 'posix' and len(p) >= 3 and p[1] == ':' and p[2] in ('\\', '/') and p[0].isalpha():
+        drive = p[0].lower()
+        if os.path.exists(f'/mnt/{drive}'):
+            return os.path.normpath(f'/mnt/{drive}/' + p[3:].replace('\\', '/'))
+    return p
+
+
 def _main_checkout(path):
     """A worktree's .git is a file 'gitdir: <main>/.git/worktrees/<name>'; the main checkout's is a folder."""
     g = os.path.join(path, '.git')
     if os.path.isfile(g):
         line = open(g, encoding='utf-8').read().strip()
         if line.startswith('gitdir:'):
-            gitdir = os.path.normpath(os.path.join(path, line[7:].strip()))
+            gitdir = os.path.normpath(os.path.join(path, local_path(line[7:].strip())))
             parts = gitdir.replace('\\', '/').split('/')
             if 'worktrees' in parts:
                 return os.path.dirname(os.path.normpath(os.sep.join(parts[:len(parts) - parts[::-1].index('worktrees') - 1])))
@@ -38,6 +49,7 @@ def _first(env, name):
 
 
 MAIN = _main_checkout(CHECKOUT)
+VENV = os.path.join(MAIN, '.venv', 'Scripts', 'python.exe')
 IS_WORKTREE = os.path.normcase(MAIN) != os.path.normcase(CHECKOUT)
 GEMRB = os.path.abspath(os.environ.get('DS_GEMRB') or os.path.dirname(MAIN))
 DEMO = os.path.join(GEMRB, 'demo')
