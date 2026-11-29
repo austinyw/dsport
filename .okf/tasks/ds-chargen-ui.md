@@ -6,8 +6,8 @@ status: draft
 task_state: open
 priority: 3
 size: L
-depends_on: [/tasks/ds1-party-chargen.md]
-touches: [gemrb/GUIScripts/darksun/]
+depends_on: [/tasks/ds1-party-chargen.md, /tasks/chargen-tables.md, /tasks/chargen-hub.md, /tasks/chargen-race-class.md, /tasks/chargen-abilities-skills.md, /tasks/chargen-psionics-portrait.md]
+touches: []
 tags: [chargen, ui]
 generated:
   by: claude-code/claude-opus-5-5
@@ -26,5 +26,13 @@ Reuse GemRB's BG2 chargen GUIScripts logic where it only needs 2DAs; the demo ga
 ## Done when
 New game → custom party of four → the arena pen; a scenario drives chargen once.
 
+## Split (2026-11-28)
+Umbrella task: done when its five subtasks are:
+1. [Chargen tables, psionic SPLs and rules helper](/tasks/chargen-tables.md)
+2. [Chargen UI shell, party formation and hub](/tasks/chargen-hub.md)
+3. [Chargen screens: gender, race, class and alignment](/tasks/chargen-race-class.md)
+4. [Chargen screens: abilities, proficiencies and thief skills](/tasks/chargen-abilities-skills.md)
+5. [Chargen screens: psionics, portraits (DS1/DS2), name and full party](/tasks/chargen-psionics-portrait.md)
+
 ## Depends on
-- [DS1 party creation (pregens)](/tasks/ds1-party-chargen.md).
+- [DS1 party creation (pregens)](/tasks/ds1-party-chargen.md) and the five subtasks above.
