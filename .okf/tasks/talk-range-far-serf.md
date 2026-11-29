@@ -3,11 +3,11 @@ type: task
 title: 'Talk range for far field NPCs'
 description: 'Serf DS66_10 in D1RG26 stands 312 px from walkable ground: the party talk range (200) cannot reach it, and a larger one would trip the 7-cell guard on vertical approaches.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: [/tasks/talk-unreachable-npc.md]
-touches: [tools/translate/core.py, gemrb/GUIScripts/darksun/Game.py]
+touches: [tools/translate/core.py, gemrb/GUIScripts/darksun/Game.py, tests/scenarios/talk_click_far_serf.json, .okf/decisions/click-interaction-model.md, .okf/translation/translator-internals.md]
 tags: [dialog, click, range]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Clicking serf DS66_10 (D1RG26, 4512,3984) opens G0600001 like the other serfs.
+
+Result (2026-11-29): `core.range_formula` now uses 4 search cells per DS cell for talker-side dialog `Range` guards (`not script and a in TALKER_SIDE and b == 'Myself'`, giving `Range(LastTalkedToBy,28)` = 348 px vertical reach for 7 cells; script sight guards and third-party ranges stay 3x, only 5 dialogs affected including `G146000C` 9→12), and `Game.TALK_RANGE` is raised 200→275 (315 px edge-to-edge, <=347 px center-to-center). Recorded in [Click interaction model](/decisions/click-interaction-model.md) and [Translator internals](/translation/translator-internals.md); `dlint` 0 issues, 0 `TOO BIG`/recursion; added `talk_click_far_serf` (clicking `DS66_10` from `[4504, 4280]`, 296 px south); 65/65 scenarios pass.
 
 ## Context
 - [Talk to NPCs the party cannot walk up to](/tasks/talk-unreachable-npc.md): the party's `IE_DIALOGRANGE` is 200 (`Game.SetTalkRange`), a click-talk starts within 40 + 200 px edge to edge. DS66_10's nearest walkable cell is 312 px away (horizontally).

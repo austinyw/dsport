@@ -27,12 +27,14 @@ def FixGUICommon():
 FixGUICommon()
 
 # DS talks from a distance (a talk handler refuses only beyond its RANGE guard, e.g. 7 cells for the serfs
-# in D1RG26's crop rows, who stand up to ~300 px inside blocked ground). A click-talk starts once the PC is
+# in D1RG26's crop rows, who stand up to ~312 px inside blocked ground). A click-talk starts once the PC is
 # within 40 px + its IE_DIALOGRANGE (GSUtils BeginDialog, edge to edge), so the PC can talk from the field's
-# edge. Kept under the vertical reach of the translated 7-cell guard (Range 21 search cells = 264 px at
-# 12 px/cell), or a vertical approach would start the talk on "too far away". v1 CREs do not store the
-# stat, so it is set on every EnterGame (new and loaded games). Task talk-unreachable-npc.
-TALK_RANGE = 200
+# edge. Talker-side Range guards use 4 search cells per DS cell (core.range_formula), giving a 7-cell guard
+# Range(LastTalkedToBy,28) = (28+1)*12 = 348 px vertical reach; TALK_RANGE = 275 (315 px edge-to-edge, <=347
+# center-to-center) reaches DS66_10 (~294-312 px) while staying inside the vertical guard. v1 CREs do not
+# store the stat, so it is set on every EnterGame (new and loaded games). Tasks talk-unreachable-npc,
+# talk-range-far-serf.
+TALK_RANGE = 275
 
 def SetTalkRange():
 	from ie_stats import IE_DIALOGRANGE
