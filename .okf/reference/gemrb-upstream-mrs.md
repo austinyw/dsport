@@ -1,0 +1,82 @@
+---
+type: reference
+title: "GemRB upstream MR conventions"
+description: "Distilled standards for submitting upstream PRs to github.com/gemrb/gemrb, from CONTRIBUTING.md, CI configs, and all 648 PRs."
+status: draft
+tags: [gemrb, upstream, conventions, pr, review]
+generated:
+  by: antigravity
+  at: 2026-11-29T15:03:00Z
+sources:
+  - id: gemrb-contributing
+    resource: https://github.com/gemrb/gemrb/blob/master/CONTRIBUTING.md
+    title: "GemRB CONTRIBUTING.md (verified identical to ref/gemrb-src @ b33f0e7)"
+  - id: gemrb-pr-template
+    resource: https://github.com/gemrb/gemrb/blob/master/.github/PULL_REQUEST_TEMPLATE.md
+    title: "GemRB PULL_REQUEST_TEMPLATE.md"
+  - id: gemrb-prs
+    resource: https://github.com/gemrb/gemrb/pulls
+    title: "All 648 PRs in github.com/gemrb/gemrb reviewed 2026-11-29"
+---
+
+# GemRB upstream MR conventions
+
+Distilled from `CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md`, `.clang-format`, `.editorconfig`, `.github/workflows/{style,builder}.yml`, commit history, and a review of all **648 PRs** in `github.com/gemrb/gemrb` as of 2026-11-29 (**508 merged / 78.4%**, **136 closed-unmerged / 21.0%**, **4 open**).
+
+External contributors have a **74.1% merge rate** (235 merged vs. 82 closed-unmerged), and many "closed-unmerged" PRs were actually manually cherry-picked or partially merged by maintainers (`lynxlynxlynx`, `MarcelHB`, `bradallred`).
+
+## Commit style & git hygiene
+- **One logical unit per commit** (`CONTRIBUTING.md`). Split refactors from bug fixes so a fix can be reverted without losing the refactor (#2061: *"If your commit message lists 7 different changes, that should already raise an internal alarm"*). Multi-fix single commits regularly draw split requests (#2362, #2525, #2580).
+- **Every commit must compile and run** so `git bisect` stays usable.
+- **Message format:** GemRB does **not** use Conventional Commits (`feat:`, `fix:`). Use `<Class/Method/Subsystem/Game>: <concise summary>` (mostly lowercase after the colon), e.g.:
+  - `GameScript::InMyArea: shortcircuit if the area is not set yet`
+  - `GUISTORE: fixed wrong item index when selecting a stack`
+  - `pst: fixed dustman robes appearance detection`
+  Explain **why** more than **what**, and include area/creature/script names or `#issue` numbers where relevant.
+- **Rebase, never merge `master` into your PR branch.** Rebasing and force-pushing PR branches is explicitly encouraged (`CONTRIBUTING.md`). Merge commits in PR branches are rejected as too noisy to review (#1669).
+- **Squashing:** Maintainers preserve individual commits by default and only squash if history is messy.
+
+## PR descriptions & AI policy
+- **Use `.github/PULL_REQUEST_TEMPLATE.md`** (`## Description` + `## Checklist`; used in ~81% of 2023–2026 merged PRs).
+- **Show concise evidence:**
+  - Performance PRs: provide a concise before/after summary (not just raw dumps — `lynxlynxlynx` appreciates compact summaries and negative diffstats, #2362, #2509, #2529).
+  - Visual/UI/gameplay PRs: include screenshots and comparison against original IE behavior (#2505, #2579).
+- **Disclose AI assistance openly.** `PULL_REQUEST_TEMPLATE.md` explicitly welcomes it:
+  > *"If you've used AI tools to create the PR, there's no shame, just please be open about it. You are responsible for your contributions, so make sure you understand everything you are proposing. Otherwise you're creating an unfair review burden on the project."*
+  - PRs that disclosed AI use and were clean, tested, and understood merged without friction (#2434, #2441).
+  - **No AI narration ("Claude-isms") in code comments.** `MarcelHB` (#2504): *"What _was_ is Ok to have in the commit description, but this is pointless and even incomplete bloat."* Comments should explain *why the current code does what it does*, not narrate the diff or old bugs.
+
+## Formatting, style & CI checks
+- **C++ (`style.yml`):** Enforces `clang-format` **v17** via `cpp-linter-action` on **changed lines only** (`lines-changed-only: true`); non-conformance fails CI. Run `git clang-format` before pushing.
+  - Key `.clang-format` / `.editorconfig` settings: **tabs** (`IndentWidth: 8`, `TabWidth: 8`, `UseTab: ForContinuationAndIndentation`), LF line endings, `ColumnLimit: 0`, `PointerAlignment: Left` (`void* buf`), opening brace on new line for functions / same line for control statements, regrouped & case-sensitively sorted `#include`s (`IncludeBlocks: Regroup`).
+- **Python (`gemrb/GUIScripts`, `style.yml`):** Runs `pycodestyle --select=E1,E201,E202,E203,E225 --diff` on changed lines (tabs for indentation).
+- **Build & test (`builder.yml`, AppVeyor, Cirrus, SonarCloud):**
+  - Must build cleanly on Linux (`g++-9`, `-DUSE_TESTS=ON`, `xvfb-run make test`), macOS (`clang`, `make test`), and Windows (MSVC), plus pass the minimal/demo runtime smoke run.
+  - **SonarCloud** comments on every PR; maintainers check Reliability/Quality Gate failures (#2249, #2265). Avoid shadowing warnings, unused variables, and uninitialized reads.
+
+## What succeeds (gets merged)
+1. **Focused, well-scoped PRs** (or a clean series of dependent commits / stacked PRs, e.g. #2505, #2509–#2570).
+2. **Using existing GemRB idioms and helpers** instead of ad-hoc code: e.g. `core->HasFeature(GFFlags::...)` (#2502), `SquaredDistance()` (#2505), `Clamp<>()` (#2509), data-driven 2DA/INI flags rather than hardcoded game checks.
+3. **Cross-game awareness:** Checking how a shared C++ or GUIScript change behaves across BG1/BG2/IWD/IWD2/PST/EEs (or clearly noting which games were tested).
+4. **Verified builds and real testing** (`make test`, in-game verification, or benchmarks) without adding unnecessary/bogus test scaffolding.
+5. **Constructive responsiveness:** Addressing review comments promptly, or honestly stating scope limits (even a clean draft handed off with clear caveats can be merged once verified, #2534).
+
+## What fails (gets rejected, closed, or stalls)
+1. **`resolution: AI slop` (5 closed PRs: #2178, #2249, #2265, #2380, #2525):**
+   - Submitting code that does not compile or was never actually run (#2178, #2380).
+   - Hallucinated symbols/APIs or missing CMake wiring (#2380).
+   - Ignoring SonarCloud bugs/typos or pushing to the wrong branch (#2249, #2265).
+   - Bundling multiple unrelated fixes with bogus tests and going unresponsive (#2525).
+2. **One-game hacks in shared code:** Modifying shared loaders/UI (`BAMImporter`, `BAMFontManager`, `InventoryCommon`) in ways that regress or mis-assume other IE games (#2504, #2052).
+3. **Noisy history:** Merge commits from `master` (#1669) or monolithic multi-change commits (#2061).
+4. **Duplicated or ad-hoc architecture:** When a cleaner engine-wide mechanism exists (e.g. search paths/unhardcoding in #2430), maintainers prefer closing and reimplementing cleanly.
+5. **Unchecked collisions with active refactors:** Check open PRs/branches (e.g. `bradallred`'s GUIScript refactor #1788) before editing heavily refactored areas (#2052, #2061).
+6. **Going unresponsive:** Maintainers typically ping once or twice, then close or manually cherry-pick the valid subset (#2068, #2504, #2525).
+
+## Pre-submission checklist for `dsport` upstream PRs
+Before opening an upstream PR (such as [Offer the buffered BCS read to GemRB upstream](/tasks/bcs-upstream-patch.md)):
+1. Rebase onto current `gemrb/master` with clean, atomic commits using `<Class::Method>: <summary>` messages.
+2. Run `git clang-format` (clang-format 17) and verify zero AI-narration comments in the diff.
+3. Build with `-DUSE_TESTS=ON` and run `make test` plus a real in-game check.
+4. Fill out `PULL_REQUEST_TEMPLATE.md` with concise numbers/evidence, note broader alternatives neutrally if relevant, and disclose AI assistance openly.
+5. Watch the GitHub Actions (`style.yml`, `builder.yml`), AppVeyor, and SonarCloud checks after submission.
