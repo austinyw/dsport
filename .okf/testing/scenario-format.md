@@ -74,6 +74,8 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
     {"combat": {"attacker": "Guard", "target": "Jora", "result": "hit", "min_damage": 9}, "label": "..."},
                                    // expect on parsed combat log (attacker, target, result, min_damage,
                                    // max_damage, min_count, max_count) and/or death events ("death": "name")
+    {"log": "Actions.*PlaySound\\(d1s058\\)", "label": "..."},
+                                   // expect a regex match in GemRB's run.log (sounds, music playlists, etc.)
     {"shot": "name"},              // screenshot to shots/name.png
     {"py": "import GUIINV\nGUIINV.OpenInventoryWindow()", "time": 800},
                                    // Python run in-game (GemRB in scope): open windows, equip into a slot

@@ -576,7 +576,9 @@ def short(s, n=90):
 
 def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
     out = []
-    attacks = parse_combat(os.path.join(cur, 'run.log'))
+    log_path = os.path.join(cur, 'run.log')
+    log_txt = open(log_path, encoding='utf-8', errors='replace').read() if os.path.exists(log_path) else ''
+    attacks = parse_combat(log_path)
     deaths = [e for e in events if e['ev'] == 'death']
     expects = []
     for e in events:
@@ -584,6 +586,9 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
             expects.append(e)
         elif e['ev'] == 'combat_expect':
             e['ok'] = eval_combat_expect(e['spec'], attacks, deaths)
+            expects.append(e)
+        elif e['ev'] == 'log_expect':
+            e['ok'] = bool(re.search(e['pat'], log_txt))
             expects.append(e)
     fails = [e for e in events if e['ev'] in ('fail', 'error', 'dialog_unknown')]
     untils = [e for e in events if e['ev'] == 'until' and not e['ok']]
@@ -616,7 +621,7 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
                        + ('' if e.get('trace_ok') else '   (trace var mismatch!)'))
         elif k == 'auto_continue':
             pass
-        elif k in ('expect', 'combat_expect'):
+        elif k in ('expect', 'combat_expect', 'log_expect'):
             out.append(f"expect {'ok  ' if e['ok'] else 'FAIL'} {e['label']}")
         elif k == 'hp':
             sign = '+' if e['delta'] > 0 else ''
