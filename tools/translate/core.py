@@ -490,6 +490,46 @@ RAND_FORK = 5        # SET v = RAND(m) with at most this many outcomes splits th
 RAND_SWITCH_FORK = 24  # ... when a random switch (COMPARE v) follows at once (scripts: bafbuild.switch_follows)
 
 
+def rand_linear(val, env, chunk):
+    """RAND(m) or RAND(m) +/- constant -> (n_outcomes, base), representing uniform base..base+n-1, else None."""
+    e = unwrap(val)
+    n = _rand(e)
+    if n:
+        return n, 0
+    if e[0] == 'bin' and len(e[1]) == 3:
+        l, op, r = e[1]
+        if op == '+':
+            nl = _rand(unwrap(l))
+            if nl:
+                c = static(r, env, chunk)
+                if isinstance(c, int):
+                    return nl, c
+            nr = _rand(unwrap(r))
+            if nr:
+                c = static(l, env, chunk)
+                if isinstance(c, int):
+                    return nr, c
+        elif op == '-':
+            nl = _rand(unwrap(l))
+            if nl:
+                c = static(r, env, chunk)
+                if isinstance(c, int):
+                    return nl, -c
+    return None
+
+
+def rand_alternatives(val, env, chunk, last_true=False, fork=RAND_FORK):
+    """RAND(m) (+/- c) with m + 1 <= fork outcomes -> [(formula, value)], else None."""
+    rl = rand_linear(val, env, chunk)
+    if rl and 1 < rl[0] <= fork:
+        n, base = rl
+        alts = [(('lit', f'RandomNum({n},{k + 1})'), base + k) for k in range(n)]
+        if last_true:
+            alts[-1] = (('const', True), base + n - 1)
+        return alts
+    return None
+
+
 def set_alternatives(val, env, chunk, last_true=False, fork=RAND_FORK):
     """SET v = val that is no static value but splits into cases -> [(formula, value)], or None.
     SEARCH (boolean): its trigger -> 1, else 0. RAND(m), m + 1 <= RAND_FORK outcomes: RandomNum(m+1, k+1) -> k.
@@ -827,11 +867,45 @@ def clock_set(tgt, val, env, chunk, offsets):
     vk = var_key(tgt, chunk)
     env[vk] = OPAQUE
     env[f'_clock{vk}'] = off
+    env[f'_clockd{vk}'] = 1.0 / lin[2]            # DS seconds per unit of v (for LONG+= on the clock var)
     acts = []
     for K in sorted(offsets.get(name, ())):
         secs = max(0, round((off + K) * CLOCK_TICKS / TICKS_PER_SEC))   # in the past: expired at once
         acts.append(f'SetGlobalTimer("{clock_timer(name, K)}","GLOBAL",{secs})')
     return acts
+
+
+def clock_add(tgt, amt, sign, env, chunk, offsets):
+    """LONG+= / -= on a variable just set from gname[9] (env '_clock<vk>', '_clockd<vk>'): update its
+    GemRB timers with SetGlobalTimer (constant) or SetGlobalTimerRandom (RAND), else None."""
+    if tgt[0] != 'var' or not offsets:
+        return None
+    name = var_name(tgt[1], tgt[2], chunk)
+    vk = var_key(tgt, chunk)
+    if not name or f'_clock{vk}' not in env or f'_clockd{vk}' not in env:
+        return None
+    off, unit = env[f'_clock{vk}'], env[f'_clockd{vk}']
+    a = static(amt, env, chunk)
+    if isinstance(a, int):
+        new_off = off + sign * a * unit
+        env[f'_clock{vk}'] = new_off
+        return [f'SetGlobalTimer("{clock_timer(name, K)}","GLOBAL",{max(0, round((new_off + K) * CLOCK_TICKS / TICKS_PER_SEC))})'
+                for K in sorted(offsets.get(name, ()))]
+    rl = rand_linear(amt, env, chunk)
+    if rl:
+        n, base = rl
+        d0, d1 = sign * base, sign * (base + n - 1)
+        lo, hi = off + min(d0, d1) * unit, off + max(d0, d1) * unit
+        env.pop(f'_clock{vk}', None); env.pop(f'_clockd{vk}', None)
+        acts = []
+        for K in sorted(offsets.get(name, ())):
+            s_lo = max(0, round((lo + K) * CLOCK_TICKS / TICKS_PER_SEC))
+            s_hi = max(0, round((hi + K) * CLOCK_TICKS / TICKS_PER_SEC))
+            t = clock_timer(name, K)
+            acts.append(f'SetGlobalTimer("{t}","GLOBAL",{s_lo})' if s_lo == s_hi
+                        else f'SetGlobalTimerRandom("{t}","GLOBAL",{s_lo},{s_hi})')
+        return acts
+    return None
 
 
 def scan_clock(gpldata, field_types):

@@ -377,3 +377,4 @@
 401 SetDialogueRange(I:Range*)
 402 DestroyPartyItem(S:ResRef*,I:All*Boolean)
 403 SetGlobalRandom(S:Name*,S:Area*,I:Min*,I:Max*)
+404 SetGlobalTimerRandom(S:Name*,S:Area*,I:Min*,I:Max*)
