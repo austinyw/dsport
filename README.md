@@ -1,14 +1,16 @@
 # dsport — Dark Sun on GemRB
 
-A port of SSI's *Dark Sun: Shattered Lands* (with *Dark Sun: Wake of the Ravager* planned later) to run on stock [GemRB](https://gemrb.org/) as a custom `darksun` game type.
+A port of SSI's *Dark Sun: Shattered Lands* and *Dark Sun: Wake of the Ravager* to run on [GemRB](https://gemrb.org/) as a custom `darksun/darksun2` game type.
 
-Because the original Dark Sun engine is not an Infinity Engine game, `dsport` reads your local Dark Sun game files and translates their regions, sprites, actors, items, dialogs, and GPL scripts into GemRB-native formats (ARE, WED, TIS, BAM, CRE, ITM, DLG, BCS, and GUIScripts).
+Because the original Dark Sun engine is not an Infinity Engine game, `dsport` reads your local Dark Sun game files and translates them into GemRB-native formats.
 
 ## Requirements
 
-- A stock GemRB install (this port does not modify GemRB).
-- Your own legal copy of *Dark Sun: Shattered Lands* (e.g., GOG release).
+- A GemRB install (0.9.5 tested).
+- Your own legal copy of *Dark Sun: Shattered Lands* or *Dark Sun: Wake of the Ravager* (e.g., GOG release).
 - Python 3 with the project's virtual environment (`.venv`, containing `numpy` and `Pillow`).
+- - `python -m venv .venv`
+- - `.venv/Scripts/python.exe -m pip install numpy pillow`
 
 ## Quick start
 
@@ -18,7 +20,7 @@ From the `dsport/` directory (Windows PowerShell example):
    ```powershell
    .venv\Scripts\python.exe tools\dump_records.py "..\Dark Sun" extract\ds1\records
    ```
-2. Build the GemRB game directory (`build/ds1/`, never committed or redistributed):
+2. Build the GemRB game directory (`build/ds1/`):
    ```powershell
    .venv\Scripts\python.exe tools\build_game.py
    ```
@@ -26,6 +28,8 @@ From the `dsport/` directory (Windows PowerShell example):
    ```powershell
    gemrb.exe -c dsport\build\darksun-ds1.cfg
    ```
+
+## For agents
 
 For detailed architecture notes, build/test commands, and the task board, see [.okf/index.md](.okf/index.md) and [.okf/reference/repository-layout.md](.okf/reference/repository-layout.md).
 

@@ -55,7 +55,12 @@ def load(prune_missing=True):
     claims = json.load(open(CLAIMS, encoding='utf-8')) if os.path.exists(CLAIMS) else {}
     if not prune_missing:
         return claims
-    return {s: c for s, c in claims.items() if os.path.isdir(paths.local_path(c['worktree']))}   # worktree gone: claim gone
+    now = time.time()
+    return {
+        s: c for s, c in claims.items()
+        if os.path.isdir(paths.local_path(c['worktree']))
+        or (c.get('creating') and now - c['started'] < 120)
+    }
 
 
 def save(claims):
@@ -249,10 +254,29 @@ def start(args):
         if os.path.exists(wt):
             sys.exit(f'{wt} exists but is not claimed: inspect it, then remove it '
                      f'(if empty, a shell or a background task started in it may still hold it as cwd)')
-        git('worktree', 'add', '-q', '-b', 'task/' + slug, wt, 'HEAD')
-        set_in_progress(wt, slug)
-        claims[slug] = {'worktree': wt, 'branch': 'task/' + slug, 'touches': touches, 'started': now}
+        claims[slug] = {
+            'worktree': wt,
+            'branch': 'task/' + slug,
+            'touches': touches,
+            'started': now,
+            'creating': True,
+        }
         save(claims)
+
+    r = git('worktree', 'add', '-q', '-b', 'task/' + slug, wt, 'HEAD', check=False)
+    if r.returncode:
+        with Lock():
+            claims = load(prune_missing=False)
+            claims.pop(slug, None)
+            save(claims)
+        sys.exit(f'git worktree add failed:\n{r.stdout}{r.stderr}')
+
+    set_in_progress(wt, slug)
+    with Lock():
+        claims = load(prune_missing=False)
+        if slug in claims:
+            claims[slug].pop('creating', None)
+            save(claims)
     print(f'CLAIMED {slug}' + (f': {tasks[slug]["title"]}' if slug in tasks else ' (new task: write its file)'))
     print(f'WORKTREE {wt}')
     print(f'VENV {paths.VENV}')
@@ -367,7 +391,9 @@ def status(args):
     now = time.time()
     for s, c in sorted(claims.items()):
         age = (now - last_activity(c)) / 3600
-        if _norm(c['worktree']) not in reg:
+        if c.get('creating'):
+            note = '  (creating worktree...)'
+        elif _norm(c['worktree']) not in reg:
             note = '  (unregistered worktree: run finish or drop)'
         elif age > ORPHAN_H:
             note = '  (orphan: next start resumes it)'
