@@ -1,0 +1,80 @@
+{
+  "name": "bout_pacing",
+  "about": "Combat pace (combat-pacing): the first arena bout (REQUEST 14, see arena_opening) runs to its own end, nobody is killed by the scenario. It used to be over in about 1.5 rounds (9 s): GemRB ran at Hard (defaults.ini Difficulty Level 3 -> enemies +50% damage: the rampager's 2d6 hit for 15-18, Celgor has 18 HP), and the rampager's AC -4 was read as 252 (ds1_parsers read the signed AC byte unsigned), so every attack on it hit. Now the build sets Suppress Extra Difficulty Damage (2e damage: no rampager hit above 2d6 = 12) and the AC is signed: after two 6 s rounds the bout is still on, and it ends by deaths after several exchanges.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      1416,
+      312
+    ]
+  },
+  "watch": [
+    "DSBOUT",
+    "SPRITE_IS_DEADDS171",
+    "SPRITE_IS_DEADDS269",
+    "SPRITE_IS_DEADDS296"
+  ],
+  "timeout": 200,
+  "steps": [
+    {
+      "until": "Global(\"GF009\",\"GLOBAL\",1)",
+      "timeout": 10000
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "dialog": "S002E051"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "expect": "Global(\"DSBOUT\",\"GLOBAL\",1)",
+      "label": "REQUEST 14 started the bout"
+    },
+    {
+      "expect": "CheckStatLT(\"DS171\",0,ARMORCLASS)",
+      "label": "the rampager has its DS AC -4 (was 252: every attack hit it)"
+    },
+    {
+      "wait": 12000
+    },
+    {
+      "expect": "Global(\"DSBOUT\",\"GLOBAL\",1)",
+      "label": "two rounds (12 s) later the bout is still on"
+    },
+    {
+      "expect": "!Dead(\"DS296\")",
+      "label": "Celgor still stands after two rounds (he died in 1.5 rounds before)"
+    },
+    {
+      "until": "Global(\"DSBOUT\",\"GLOBAL\",2)",
+      "timeout": 150000
+    },
+    {
+      "expect": "Global(\"DSBOUT\",\"GLOBAL\",2)",
+      "label": "the bout ends by itself (one side dead)"
+    },
+    {
+      "combat": {
+        "attacker": "Rampager",
+        "target": "Defiler",
+        "min_count": 4
+      },
+      "label": "the rampager attacked Celgor at least 4 times (2 a round): a fight of several rounds"
+    },
+    {
+      "combat": {
+        "attacker": "Rampager",
+        "min_damage": 13,
+        "min_count": 0,
+        "max_count": 0
+      },
+      "label": "no rampager hit does more than its 2d6 (GemRB's Hard +50% is off: hits were 15-18)"
+    }
+  ]
+}

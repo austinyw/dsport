@@ -47,7 +47,7 @@ _ITEM1R_FIELDS = [
 # (33 values: indices 0–6 hp/psp/.../pack, 7–14 data_block, 15 spc_atk,
 #  16 spc_def, 17 icon, 18 ac, 19 move, 20 status, 21 allegiance, 22 data,
 #  23 thac0, 24 priority, 25 flags, 26–31 stats, 32 name)
-_COMBAT_FMT  = '<7h8BBhbBBBBBbBB6B18s'
+_COMBAT_FMT  = '<7h8BBBhbBBBBbBB6B18s'   # was '...8BBhbBBBBB...': ac read unsigned (AC -4 -> 252)
 _COMBAT_SIZE = struct.calcsize(_COMBAT_FMT)   # 58
 
 # gff_rdff_header_t  (10 bytes)
