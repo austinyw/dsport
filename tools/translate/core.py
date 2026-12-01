@@ -935,6 +935,11 @@ def field_formula(l, op, r, env, chunk):
 CLOCK = ('var', 'gname', 9)
 CLOCK_TICKS = 10                  # GemRB ticks per DS second
 TICKS_PER_SEC = 15                # SetGlobalTimer's unit: seconds of 15 ticks
+# A GemRB rest adds 8 IE hours of 300 s (hardcoded: Game::RestParty, Interface Time.hour_sec), 36,000 ticks =
+# 1 DS hour; a DS rest adds 8 DS hours (hours rested x 3,600 DS seconds). bafbuild.rest_baf moves the clock
+# timers on by the difference after each rest.
+IE_REST_TICKS = 8 * 300 * TICKS_PER_SEC
+DS_REST_TICKS = 8 * 3600 * CLOCK_TICKS
 
 
 def clock_lin(e, env, chunk):

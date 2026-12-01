@@ -198,6 +198,8 @@ def extract(regions=None):
     print(f'  script dialogs: {sum(map(len, by_id.values()))} on helper owners '
           f'({len(by_id.get(0, []))} narration, {len(by_id) - (0 in by_id)} portraits); '
           f'{wrapped} owner actions kept on Player1')
+    # global script: a rest moves the DS clock timers on by 8 DS hours, not GemRB's 1
+    print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {bafbuild.rest_baf(ctx, src)} DS clock timers')
     # every .baf compiles in Stage B (baf.compile_dir raises otherwise): <AREA>.baf is the area script
     scripts = {os.path.splitext(f)[0].upper() for f in os.listdir(os.path.join(src, 'baf')) if f.lower().endswith('.baf')}
     for a in areas.values():
