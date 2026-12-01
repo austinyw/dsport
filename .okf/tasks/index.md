@@ -30,6 +30,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Installer picks Width/Height from the desktop resolution](installer-resolution-default.md) - install.py detects the desktop resolution and writes a cfg Width/Height with the desktop aspect ratio and a moderate height, so SDL enlarges GUI and area together in fullscreen. (P4, S)
 * [Journal tracks quests and decisions](journal-quest-tracking.md) - Record important decisions and quests in the journal as BG2 does. (P4, L)
 * [Map note flags BAM](map-note-flags.md) - Opening the area map logs "Couldn't find FLAG1.bam": GemRB loads it for map-note markers and the demo data has none. (P4, S)
+* [Music: close the sound gap to the Y: references (instruments missing)](music-sound-match.md) - After the 2x speed fix, the user A/Bs our OPL2 render with the Y: reference renders. If they still prefer the reference sound, improve the OPL2 model or, with the user's OK, add a General MIDI render route. (P4, M)
 * [Scenarios on a pregen party](scenarios-on-pregens.md) - Harness scenarios still start with the demo protagonist (Player1 alone, human, class 155); move the default to a DS pregen so dialogs that test Race/Class see a real DS PC. (P4, M)
 * [Script round profile](script-round-profile.md) - Profile area/creature script rounds with Tracy in a busy area with no opening dialog; find the costly triggers. (P4, S)
 * [Walk/jog toggle](walk-jog-toggle.md) - Jog is the default; add a UI toggle (GemRB.GameControlToggleAlwaysRun). (P4, S)
@@ -59,7 +60,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Blocked (waiting on another task)
 
 * [Fullscreen and switching fullscreen/windowed](fullscreen-toggle.md) - The game runs fullscreen, and switching between fullscreen and windowed keeps the display, GUI and mouse working. (P2, S) - waits for [Upstream PR: window shrinks after leaving fullscreen](upstream-fullscreen-window-size.md), [Upstream PR: cursor lands outside the game after a fullscreen switch](upstream-fullscreen-cursor.md)
-* [Music: close the sound gap to the Y: references (if the user still hears one)](music-sound-match.md) - After the 2x speed fix, the user A/Bs our OPL2 render with the Y: reference renders. If they still prefer the reference sound, improve the OPL2 model or, with the user's OK, add a General MIDI render route. (P4, M) - waits for [Music plays WAY too fast and sounds worse after the OPL2 rewrite](music-too-fast.md)
 * [Harness: turn a recorded session into a scenario](harness-play-to-scenario.md) - A tool turns a manual run's events.jsonl into a draft scenario JSON (start, talk/reply/click steps, expects from the recorded variable changes), so a manual repro becomes a regression test. (P5, S) - waits for [Harness: record manual play](harness-record-play.md)
 * [Harness: record manual play](harness-record-play.md) - In manual mode, DSHarness records each dialog opened, the replies offered and chosen, variable changes, area changes and actors created or removed to events.jsonl, and the report lists them. (P5, M) - waits for [Harness: manual mode](harness-manual-mode.md)
 * [Support difficulty settings](difficulty-settings.md) - Implement Easy, Balanced, Hard, and Hideous difficulty levels (hit/spell accuracy, enemy HP, non-magical wood/bone/obsidian weapon and leather armor degradation/breakage, smarter enemy AI, and original game audio cues on change). (P7, L) - waits for [Difficulty and monster to-hit: options](difficulty-tohit-options.md)
@@ -68,7 +68,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Needs the user
 
-* [Music plays WAY too fast and sounds worse after the OPL2 rewrite](music-too-fast.md) - User ear check of music-conversion-quality failed (2026-12-01): "if anything, it's worse. WAY too fast." The target is the user's Y: drive reference renders, which match what they heard on a Sound Blaster in 1993. (P1, M)
 * [Code and test audit of Claude/Opus work (Gemini/Antigravity only)](review-claude-work-gemini.md) - Gemini/Antigravity only — do not take in Claude Code/Opus. Audit code, commits, and harness scenarios written by Claude/Opus for bugs, sloppy or lazy implementations, and weak or misleading tests. (P2, M)
 * [Ultrawide resolutions (21:9 and wider)](ultrawide.md) - The game works on an ultrawide monitor (e.g. 2560x1080, 3440x1440); the user plays on one. (P2, S)
 
@@ -95,6 +94,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [The game in main's build/ goes stale after merges](main-build-stale.md) - Sessions build in their worktrees; session.py finish merges code but never rebuilds dsport/build, and harness runs in main sync new GUIScripts over old game data. The user then plays a mismatched game. (P1, S)
 * [Main's rebuild doubles Stage A output under concurrent sessions](main-rebuild-race.md) - Every build of main fails: Stage A writes the usewith state of object 1202 into G0050304.d twice (duplicate state label). Fix the regression; also make main's builds exclusive. (P1, M)
 * [Party size 4](max-party-size-4.md) - Dark Sun has at most 4 party members: set the maximum party size to 4 in the game config and check that the GUI and scripts agree. (P1, S)
+* [Music plays WAY too fast and sounds worse after the OPL2 rewrite](music-too-fast.md) - User ear check of music-conversion-quality failed (2026-12-01): "if anything, it's worse. WAY too fast." The target is the user's Y: drive reference renders, which match what they heard on a Sound Blaster in 1993. (P1, M)
 * [Outcast dialog explosion (G2010001)](outcast-dialog-explosion.md) - Since talk-range-guards the Outcast's talk G2010001 exceeds the 1500-state budget and is not built: the NPC cannot be talked to. (P1, M)
 * [read_orders fails since the 2026-11-27 merges](read-orders-regression.md) - read_orders passed 4/4 before main merged build-size, continue-button-label and freed-prisoner-talk-delay, and 2 of 9 after (also run alone): Mow opens on the "Oh joy" page although the scenario sets OR25 = 11. (P1, S)
 * [Replace the old root name gemrb-win32-b33f0e7 after the rename](root-rename-paths.md) - The workspace root was renamed to D:\Downloads\gemrb; docs still named D:\Downloads\gemrb-win32-b33f0e7. (P1, S)
