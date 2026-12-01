@@ -24,6 +24,9 @@
 #   {"wait": ms}                     do nothing for a while
 #   {"until": "<trigger>", "timeout": ms}     wait until a trigger is true
 # Pages without replies are passed automatically when the next step is a "say" (auto_continue).
+# menu_steps (Start / CharGen screens, before the game) take "py", "shot", "wait", "key" and:
+#   {"press": ["WIN_CG_HUB", 10]}    real click on a control (by ID, or by button text), see Press
+#   {"type": "Kai"}                  the driver types text into the focused control
 import json
 import os
 import re
@@ -127,10 +130,68 @@ def _MenuTick():
 	elif k == "key":
 		Emit("key", key=st["key"], delay=st.get("delay", 300))
 		S["wait_until"] = now + st.get("time", 1000) / 1000.0
+	elif k == "press":
+		err = Press(st["press"])
+		if err:
+			Emit("fail", step=S["menu_idx"], msg="press %s: %s" % (st["press"], err))
+			Finish("press failed")
+			return
+		S["wait_until"] = now + st.get("time", 1200) / 1000.0
+	elif k == "type":
+		Emit("type", text=st["type"], delay=st.get("delay", 200))
+		S["wait_until"] = now + st.get("time", 400 + 60 * len(st["type"])) / 1000.0
 	else:
 		Emit("fail", step=S["menu_idx"], msg="unknown menu step " + k)
 	if not S.get("in_game") and S.get("phase") != "done":
 		GemRB.SetTimer(MenuTick, TICK, 1)
+
+
+_PRESS_IDS = range(100)  # control IDs searched for a press by text (GUICG.CHU buttons stay below 100)
+
+
+def _ButtonText(c):
+	"""A button's text without the "> " (selected row) / "* " (done step, active filter) markers."""
+	t = (c.QueryText() or "").strip()
+	while t[:2] in ("> ", "* "):
+		t = t[2:]
+	return t
+
+
+def Press(target):
+	"""Menu step {"press": [window alias, control ID | button text]}: post a real left click at the
+	control's centre, so GemRB's own hit test and OnPress binding run. Returns an error string (step fails)
+	when the window or control is missing, hidden or disabled; a text must match exactly one visible
+	button (case-insensitive, markers ignored)."""
+	from GUIDefines import SV_WIDTH, SV_HEIGHT, IE_GUI_VIEW_INVISIBLE, IE_GUI_VIEW_DISABLED
+	alias, which = target
+	win = GemRB.GetView(alias)
+	if not win:
+		return "no window " + alias
+	if win.Flags & IE_GUI_VIEW_INVISIBLE:
+		return "window %s is hidden" % alias
+	if isinstance(which, int):
+		ctrl = win.GetControl(which)
+		if not ctrl:
+			return "no control %d in %s" % (which, alias)
+	else:
+		want = which.lower()
+		hits = []
+		for cid in _PRESS_IDS:
+			c = win.GetControl(cid)
+			if c and not (c.Flags & IE_GUI_VIEW_INVISIBLE) and _ButtonText(c).lower() == want:
+				hits.append(c)
+		if len(hits) != 1:
+			return "%d visible buttons say %r" % (len(hits), which)
+		ctrl = hits[0]
+	if ctrl.Flags & IE_GUI_VIEW_INVISIBLE:
+		return "control is hidden"
+	if ctrl.Flags & IE_GUI_VIEW_DISABLED:
+		return "control is disabled"
+	wf, cf = win.GetFrame(), ctrl.GetFrame()
+	x, y = wf["x"] + cf["x"] + cf["w"] // 2, wf["y"] + cf["y"] + cf["h"] // 2
+	w, h = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
+	Emit("click", at="%s/%s" % (alias, which), pos=[x, y], dx=x - w // 2, dy=y - h // 2, w=w, delay=300, quick=True)
+	return None
 
 
 def Start():

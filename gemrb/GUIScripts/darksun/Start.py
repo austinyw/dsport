@@ -27,6 +27,7 @@ def OnLoad():
 		return
 
 	win = _win["w"] = GemRB.LoadWindow(0, "START")
+	win.AddAlias("WIN_START")                # harness "press" steps find the window by this name
 	win.GetControl(3).SetVisible(False)      # the demo's name field: names come with the pregens
 	new, quit = win.GetControl(0), win.GetControl(1)
 	new.SetText("New game")
