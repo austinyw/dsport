@@ -1,6 +1,6 @@
 {
   "name": "fullscreen_toggle",
-  "about": "Fullscreen on and off (GemRB.SetFullScreen, the same Video::SetFullscreenMode as Ctrl+F) in the area, with a dialog open and with the inventory open; afterwards a posted click must still hit the statue and the dialog must still follow. Clicks only while windowed: the driver moves the window onto the hidden desktop's cursor, which a fullscreen window cannot follow. Each round trip shrinks the window by the frame size (16x14) on the hidden desktop; the picture scales with it.",
+  "about": "Fullscreen on and off (GemRB.SetFullScreen, the same Video::SetFullscreenMode as Ctrl+F) in the area, with a dialog open and with the inventory open; afterwards a posted click must still hit the statue and the dialog must still follow. Clicks only while windowed: the driver moves the window onto the hidden desktop's cursor, which a fullscreen window cannot follow. On this PC each round trip shrinks the window by 16x14 px (WindowBlinds' frame is larger than Windows reports, see upstream-fullscreen-window-size); the picture scales with it.",
   "start": {
     "area": "D1RG03",
     "pos": [3012, 4150],
