@@ -576,6 +576,9 @@ def short(s, n=90):
     return s if len(s) <= n else s[:n - 3] + '...'
 
 
+RE_ID_CLASH = re.compile(r'(\w+)\([^\n]*?\) overrides existing (?:action|trigger) \d+ (\w+)\([^\n]*')
+
+
 def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
     out = []
     log_path = os.path.join(cur, 'run.log')
@@ -597,10 +600,18 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
     done = next((e for e in events if e['ev'] == 'done'), None)
     effects = {e['seq']: e for e in events if e['ev'] == 'effects'}
     trace_bad = [e for e in events if e['ev'] == 'effects' and not e.get('trace_ok')]
-    ok = done and done['reason'] == 'steps done' and all(e['ok'] for e in expects) and not fails and not untils and not trace_bad
+    # GemRB merges gemtrig.ids/gemact.ids over our ids by code: a clash makes a compiled trigger/action run as
+    # another (logged at MESSAGE level, so log_errors misses it); see gemrb-id-tables, hplost-trigger-id-clash.
+    # Same-name lines are GemRB's false alarm (it compares flags before adding TF_HAS_OBJECT): skip them.
+    id_clash = sorted({m.group(0) for m in RE_ID_CLASH.finditer(ANSI.sub('', log_txt))
+                       if m.group(1).lower() != m.group(2).lower()})
+    ok = (done and done['reason'] == 'steps done' and all(e['ok'] for e in expects) and not fails and not untils
+          and not trace_bad and not id_clash)
     out.append(f"scenario {sc.get('name', '?')}: {'PASS' if ok else 'FAIL'}  "
                f"expects {sum(e['ok'] for e in expects)}/{len(expects)}, {secs:.0f}s, "
                f"end: {done['reason'] if done else 'no done event (crash? exit code %s)' % rc}")
+    for ln in id_clash:
+        out.append(f'FAIL id table clash: {short(ln, 160)}')
     for e in events:
         k = e['ev']
         if k == 'ready':

@@ -1,0 +1,31 @@
+---
+type: task
+title: 'Upstream PR: false "overrides existing trigger" for identical object triggers'
+description: 'SetupOverrideTriggers compares the base trigger''s flags (which include TF_HAS_OBJECT) with the override''s flags before TF_HAS_OBJECT is added, so a trigger with an object parameter that trigger.ids and gemtrig.ids define identically logs a bogus "X overrides existing trigger N X".'
+status: draft
+task_state: open
+priority: 8
+size: S
+depends_on: [/tasks/gemrb-source-build.md]
+touches: [gemrb-wt/pr-trigger-override-flags]
+tags: [gemrb, upstream, scripts, ids, claude-only]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-01T06:00:00Z
+---
+
+# Upstream PR: false "overrides existing trigger" for identical object triggers
+
+**Upstream workflow (user decision, 2026-12-01):** do the change, test it, and commit it on `pr-<slug>` ready to push to `origin` (`austinyw/gemrb`), with the adversarial self-review in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Perfect commits"). Then set `needs-user`: the user pushes and opens the PR.
+
+## Goal
+GemRB logs an override only when the trigger at that code actually changes.
+
+## Context
+- Found by [hplost-trigger-id-clash](/tasks/hplost-trigger-id-clash.md) (2026-12-01): after our trigger.ids put HPLost/GT/LT at gemtrig.ids' own 0x4117-0x4119, every run logs `hplost(o:object*,i:hit points*) overrides existing trigger 16663 hplost(o:object*,i:hit points*)` (and GT/LT).
+- Cause: `core/GameScript/GameScript.cpp` `SetupOverrideTriggers` computes `tf = poi->Flags | (wasCondition ? TF_CONDITION : 0)` and tests `triggerflags[i] != tf`, but the base loader (around line 1424) already OR-ed `TF_HAS_OBJECT` into `triggerflags[i]` for names containing `o:`; the override path adds it only after the comparison (line ~1633). The actions path (`SetupOverrideActions`) masks with `AF_FILE_MASK`, so check whether it has the same problem with `AF_HAS_OBJECT`.
+- Fix: add `TF_HAS_OBJECT` to `tf` before the comparison when `trName` contains `o:`. Harmless today (same function), only log noise; our harness ignores same-name lines (`RE_ID_CLASH` in `tools/harness.py`).
+- Work in a worktree of `..\gemrb` from upstream master; check master first.
+
+## Done when
+The commit is ready on `pr-trigger-override-flags` after the self-review, and a run with our trigger.ids logs no same-name override line.
