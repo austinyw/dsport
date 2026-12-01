@@ -233,6 +233,9 @@ class InitBuilder:
             env0['_owner'] = (self.owner, self.host in ('actor', 'sensor'))  # gname[6]/[7]: id + Range (core)
         if self.click_owner is not None:
             env0['_click_owner'] = self.click_owner
+        here = {d.oid for _w, grp, _t in getattr(ar, 'door_groups', []) for d in grp}
+        # core.door_of: object id -> (its ARE door, placed in this region), or None
+        env0['_door'] = lambda oid: (lambda ref: ref and (ref, oid in here))(self.ctx.door(oid))
         env0.update(self.seed)
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
