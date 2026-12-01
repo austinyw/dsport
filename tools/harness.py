@@ -271,7 +271,24 @@ def screenshot(hwnd, path):
     gdi32.GetDIBits(mdc, bmp, 0, h, buf, ctypes.byref(bi), 0)
     gdi32.DeleteObject(bmp); gdi32.DeleteDC(mdc); user32.ReleaseDC(hwnd, hdc)
     write_png(path, w, h, buf.raw)
-    return True
+    return w, h, buf.raw
+
+
+def shots_differ(a, b, rect, gw):
+    """Count the pixels that differ between two screenshots (w, h, bgra) inside rect [x, y, w, h], given in
+    game pixels of a gw wide screen. None when the shots do not match in size."""
+    if not a or not b or a[:2] != b[:2]:
+        return None
+    w, h = a[:2]
+    s = w / gw if gw else 1.0
+    x0, y0 = max(0, round(rect[0] * s)), max(0, round(rect[1] * s))
+    x1, y1 = min(w, round((rect[0] + rect[2]) * s)), min(h, round((rect[1] + rect[3]) * s))
+    n = 0
+    for y in range(y0, y1):
+        ra, rb = a[2][(y * w + x0) * 4:(y * w + x1) * 4], b[2][(y * w + x0) * 4:(y * w + x1) * 4]
+        if ra != rb:
+            n += sum(1 for i in range(0, len(ra), 4) if ra[i:i + 3] != rb[i:i + 3])
+    return n
 
 
 def center_on_cursor(hwnd, x=None, y=None):
@@ -411,7 +428,7 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
         p = subprocess.Popen(argv, cwd=GEMRB, stdout=log, stderr=subprocess.STDOUT, env=env)
     desk = getattr(p, 'desktop', None)
     evp = os.path.join(cur, 'events.jsonl')
-    seen, limit, missed = 0, sc.get('timeout', 120) + 40, []
+    seen, limit, missed, shots = 0, sc.get('timeout', 120) + 40, [], {}
     while p.poll() is None and time.time() - t0 < limit:
         time.sleep(0.2)
         if not os.path.exists(evp):
@@ -428,7 +445,7 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                 if not h:   # reported: a silently skipped click looks like a game bug
                     missed.append({'ev': 'note', 'msg': f"driver: no game window for {ev['ev']}", 't': ev.get('t')})
                 elif ev['ev'] == 'shot':
-                    screenshot(h, os.path.join(cur, 'shots', ev['name'] + '.png'))
+                    shots[ev['name']] = screenshot(h, os.path.join(cur, 'shots', ev['name'] + '.png'))
                 elif ev['ev'] == 'hover':   # rest the mouse on the centre: the game reads the area point under it
                     if desk:
                         center_on_cursor(h)
@@ -462,6 +479,10 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                         break
                     except PermissionError:   # the game is reading it right now
                         time.sleep(0.01)
+            if ev['ev'] == 'shots_differ':   # an expect the driver answers: two shots differ inside a rect
+                n = shots_differ(shots.get(ev['a']), shots.get(ev['b']), ev['rect'], ev.get('w'))
+                missed.append({'ev': 'expect', 'label': ev['label'], 'ok': bool(n), 'differing_pixels': n,
+                               't': ev.get('t')})
             if ev['ev'] == 'done' and keep_open:
                 pass
     if p.poll() is None:

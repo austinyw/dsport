@@ -3,7 +3,7 @@ type: task
 title: 'Dialog: speaker name prefix and reply numbers'
 description: 'Decide about GemRB printing "Name - " before the speaker text and "1. - " before replies; DS shows neither.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 3
 size: S
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 GemRB prints the speaker's name before each line ("Cragg - We have ...", `DisplayFormatName`, in the actor's major colour) and numbers the replies ("1. - "). Both are hardcoded in the engine; DS shows neither ([Dialog continue window](/engine/dialog-continue-window.md)).
+
+**Result (user decision, 2026-12-01): option 1, keep both.** No engine patch, no follow-up task.
 
 ## Question for the user
 1. Keep both (current). The name helps in the scroll-back history the port keeps (decision 2026-11-27).

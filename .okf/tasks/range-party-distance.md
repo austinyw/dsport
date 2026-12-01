@@ -3,11 +3,11 @@ type: task
 title: 'RANGE distance between the party and another object'
 description: 'About 65 DS1 script sites test RANGE(gname[5], X) < n (or > n) where the script owner is neither side; IE''s Range() measures only from Myself, so the bodies are skipped. GemRB''s NextTriggerObject does not change the Sender, so a route needs the user''s choice.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 2
 size: M
 depends_on: []
-touches: [tools/translate/core.py]
+touches: [tools/translate/core.py, .okf/tasks/range-party-distance-port.md]
 tags: [conditions, translator, range]
 generated:
   by: claude-code/claude-opus-5-5
@@ -20,6 +20,8 @@ generated:
 `RANGE(a, b) < n` (and `<=`, `>`, `>=`) translates when neither side is the script's owner, so these handler bodies run instead of being skipped.
 
 **Result (2026-12-01, needs-user):** not translatable with stock GemRB triggers; the suggested `NextTriggerObject` route does not work (see below). Nothing in the translator changed. The question for the user is below; the work that follows the answer is [range-party-distance-port](/tasks/range-party-distance-port.md), and the engine fix is [upstream-next-trigger-object](/tasks/upstream-next-trigger-object.md).
+
+**Answer (user decision, 2026-12-01): route A, the mirror global in X's own script.** The user asked what the NextTriggerObject fix would bring (a native one-trigger translation, exact per copy, but only on a GemRB newer than 0.9.5 and only once upstream accepts it) and stayed with A. The mirror can be swapped for the native trigger if the fix reaches a release; [upstream-next-trigger-object](/tasks/upstream-next-trigger-object.md) stays open for that. Build step: [range-party-distance-port](/tasks/range-party-distance-port.md).
 
 ## Question for the user
 The ~65 bodies measure the party's distance to a **creature** (`D1C<oid>.CRE`; e.g. D1RG1A02 GPL 28@0x0672 `RANGE(gname[5], name(-105)) < 20` -> `REQUEST(18, gname[8], ...)`: 105 turns on the party when they come near). No GemRB 0.9.5 trigger measures between two objects when neither is the script's owner. Which route?

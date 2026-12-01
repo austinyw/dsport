@@ -3,7 +3,7 @@ type: task
 title: 'Music plays WAY too fast and sounds worse after the OPL2 rewrite'
 description: 'User ear check of music-conversion-quality failed (2026-12-01): "if anything, it''s worse. WAY too fast." The target is the user''s Y: drive reference renders, which match what they heard on a Sound Blaster in 1993.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 1
 size: M
 depends_on: []
@@ -27,6 +27,11 @@ After main is rebuilt (`session.py finish` does it), start a DS1 game and listen
 2. How close is the sound to the Y: `.ogg` renders? If you still prefer theirs, say what differs most (instruments, brightness, drums, loudness). That answer drives [music-sound-match](/tasks/music-sound-match.md), which may bring back the General MIDI (FluidSynth + soundfont) option.
 
 Answer either here or in chat; then set this task `done`.
+
+## User's ear check (2026-12-01, main's build, arena D1RG2A): done
+- Speed: "now mostly at the correct tempo"; the user may file a task for small tempo adjustments later.
+- Sound: "the instruments don't seem like they're all fully there." The user doubts Claude can judge music and may do that part more by hand. Carried to [music-sound-match](/tasks/music-sound-match.md).
+- The menu theme could not be checked: the game loads straight into the arena (no start menu yet, [startup-menu](/tasks/startup-menu.md)).
 
 ## User feedback (2026-12-01, after listening to main's build of music-conversion-quality)
 > oof, if anything, it's worse. WAY too fast. i played it in 1993 on a sound blaster, and it sounds pretty close to the Y: drive files I pointed to earlier.

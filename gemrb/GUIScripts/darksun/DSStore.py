@@ -27,6 +27,11 @@ S = {"win": None, "store": None, "pc": 0, "slots": [], "paused": False, "buy": 0
 
 def OpenStoreWindow():
 	if S["win"]:
+		# opened again while still on screen (a second StartStore): start clean, like a new visit
+		for p in range(1, GemRB.GetPartySize() + 1):
+			Unselect(p)
+		S["win"].Focus()
+		Update()
 		return
 	S["store"] = GemRB.GetStore()
 	# pause quietly while shopping, and restore the old state on close
@@ -35,6 +40,10 @@ def OpenStoreWindow():
 		GemRB.GamePause(1, 3)
 	GemRB.SetVar("DSStoreLeftTop", 0)
 	GemRB.SetVar("DSStoreRightTop", 0)
+	# every visit starts with nothing marked, however the last one ended (Done and Esc clear the marks
+	# on the way out; this covers any other way of leaving; task store-selection-reset)
+	for p in range(1, GemRB.GetPartySize() + 1):
+		Unselect(p)
 
 	win = S["win"] = GemRB.LoadWindow(0, "GUISTORE", WINDOW_CENTER)
 	win.AddAlias("WIN_STORE")
@@ -276,6 +285,13 @@ def Find(resref, stock=True):
 	GemRB.SetVar(var, top)
 	Redraw()
 	return S["win"].GetControl(first + j - top)
+
+
+def Selected():
+	"""How many stock entries and backpack items are marked for a trade."""
+	pc = S["pc"]
+	n = sum(1 for i in range(GemRB.GetStore()["StoreItemCount"]) if GemRB.IsValidStoreItem(pc, i, ITEM_STORE) & SHOP_SELECT)
+	return n + sum(1 for s in GemRB.GetSlots(pc, SLOT_INVENTORY) if GemRB.IsValidStoreItem(pc, s, ITEM_PC) & SHOP_SELECT)
 
 
 def HarnessTrade(resref, stock=True):

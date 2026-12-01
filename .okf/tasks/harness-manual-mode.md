@@ -30,6 +30,8 @@ First of three tasks for [Record manual play in the harness](/ideas/harness-reco
 - `--keep-open` exists but only runs the game in the foreground and skips the final kill. DSHarness still quits after the last step, and the host still stops at `timeout + 40` s (`harness.run`).
 - The scenario JSON reaches DSHarness through `scenario.json` in the run folder, so a `"manual": true` flag written by the host there is enough for the game side.
 
+- Why the user needs it (2026-12-01, ultrawide check): getting to Jark by hand took three tries through GemRB's console. `Console.Exec` runs `eval`, so only one expression per line works (`import x` and `for` loops are syntax errors); a helper module called as `jark.go()` did not move the party; what worked was `GemRB.ExecuteString('LeaveAreaLUA("D1RG1A","",[2300.1680],0)', 1)`. A manual start at a scenario's `start` (area, pos, globals) removes all of that.
+
 ## Approach
 1. Host: `--manual` implies the foreground, writes `manual: true` into the run's scenario, and waits with no time limit until the process exits.
 2. DSHarness: in manual mode skip the steps and never call Finish/Quit. Emit `ready` as now.
