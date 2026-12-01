@@ -40,7 +40,7 @@ Body: Goal, Context (links to the concepts to read first), Approach (a suggested
 3. Work. Edit only what the task needs; if you must touch a file outside `touches`, add it to the list.
 4. Prove it: add or extend a scenario that shows the behaviour (the "Done when" line).
 5. Write what you learned into the relevant concept (not into the task), set `task_state: done`, add a one-line result under the task's Goal, regenerate the board, commit (one commit per task, message names the task slug).
-6. New work you discover becomes a new task file with honest `depends_on` and `touches`; a decision only the user can make becomes `needs-user`, with the question in the body.
+6. New work you discover becomes a new task file with honest `depends_on` and `touches`, written without asking the user, in this task's commit (AGENTS.md, "File follow-up tasks yourself"); a decision only the user can make becomes `needs-user`, with the question in the body, and the work that waits for it is filed as a task depending on it.
 
 ## Planning
 - Each session works one task at a time in its own worktree; several sessions may run in parallel (see below). Subagents are not used (user instruction, 2026-11-24).
@@ -57,6 +57,13 @@ Every task is worked in its own git worktree (default `dsport/.claude/worktrees/
 - Worktrees are created by `session.py start` (`git worktree add` from main's HEAD, since this repo has no remote). Always run mutating `session.py` commands (`start`, `finish`, `drop`) with Windows `.venv/Scripts/python.exe` so `.git/worktrees` and `dsport-claims.json` keep Windows paths shared by both WSL and Windows harnesses.
 - Every build, test run and log goes to the worktree's own `build/` (`tools/paths.py`; GUIScripts deploy to `build/gui`, not the GemRB folder). `extract/`, `ref/` and `.venv/` come from the main checkout (`session.py start` prints `VENV <path>`). A worktree build is a full one (~105 s, ~1.5 GB): build before running scenarios.
 - Timing flakes (hostile_turn, set_door) may show up more often while two games run: rerun before investigating.
+
+## Unattended workers (worker-supervisor, 2026-12-01)
+`tools/workers.py` runs the session loop without the user: from the main checkout in a plain PowerShell window, `.venv/Scripts/python.exe tools/workers.py -n 3` starts 3 workers (20 s apart). Each worker loops: `session.py start --dry-run --agent claude`; when a task or an orphan is free it runs `claude -p --permission-mode auto --output-format json` in the main checkout with a fixed prompt: do ONE task through the AGENTS.md loop, turn a blocker into `needs-user` (questions in the task file) instead of waiting, finish, stop. Every task therefore gets a fresh context (the manual `/clear`). Nothing free: the worker sleeps `--idle-min` (15) and looks again; a failed run (a usage limit, a crash) backs off, doubling up to 60 min.
+- `--once`: each worker does at most one task. `--task <slug>`: one worker does that task once (testing, a hand-picked task).
+- Stop gently: `New-Item D:\Downloads\gemrb\dsport\work\workers.stop` (workers exit after their task). Ctrl+C kills the running sessions; their claims and `SESSION.md` stay and are adopted as orphans after 2 h.
+- Logs: `work/worker-logs/summary.log` (one line per session: worker, ok/ERROR, minutes, turns, the session's slug/outcome/why) and `w<N>-<stamp>.json` (the full JSON result). What needs the user shows on the board's "Needs the user" section; `session.py status` shows what is in flight.
+- The child environment drops `CLAUDECODE`, so `workers.py` also runs from inside a Claude session (the smoke test did), but a separate window is the normal way.
 
 ## Ideas
 The user drops ideas into [the ideas inbox](/ideas/inbox.md). At the start of a session, turn each into an idea concept in `/ideas/` (`idea_state: open`); when accepted, link or create the tasks and set `idea_state: accepted`; when rejected, set `rejected` with the reason. Remove handled bullets from the inbox.

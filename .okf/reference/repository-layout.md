@@ -29,7 +29,8 @@ D:\Downloads\gemrb\                    the root (paths.ROOT); still holds the do
     pr-<slug>\                         one per upstream-PR task, branched from upstream/master
   gemrb-build\                         only build output, never edited by hand
     vcpkg_installed\, vcpkg.json       shared vcpkg dependencies (x64-windows)
-    ship\, ship-install\               planned (/tasks/gemrb-source-build.md); DS_GEMRB moves here (/tasks/ship-own-gemrb-build.md)
+    ship\, ship-install\, ship.log     tools/gemrb_build.py build of gemrb-wt\ship, with .pdb files (/reference/gemrb-source-build.md); DS_GEMRB moves here (/tasks/ship-own-gemrb-build.md)
+    runtime\SDL2.dll                   the shipped binary's SDL2.dll, put into every install (vcpkg's breaks harness clicks)
     pr-<slug>\, pr-<slug>-install\     per PR, for testing a fix in game
     tracy-install\, tracy-viewer\      the Tracy profiling build and Tracy's tools (/reference/tracy-profiling.md)
   profiles\                            .tracy captures, their CSV exports, Tracy build logs
