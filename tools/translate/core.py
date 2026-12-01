@@ -7,6 +7,7 @@ import os, re, sys
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gpl, gplir
+import rules
 
 # An ARE door (rgn2area door group): script name DR<lowest oid>, region, GMAP cells of all leaves,
 # toggle (worked by REQUEST 5), stuck (DS won't move it when used: written locked, see rgn2area.are_door).
@@ -740,6 +741,11 @@ ABILITY_STAT = {(23,): 36, (24,): 40, (25,): 41, (26,): 38, (27,): 39, (28,): 42
 PC_SPECIAL = (('special', 0x25), ('special', 0x26))      # active party member / acting PC in handlers
 PARTY_SLOTS = (1, 2, 3, 4)                                # DS1 MaxPartySize = 4
 # DS1 character +0x12 usable-class bitmask (ref/opends gplx-field-map) -> GemRB class.ids (tools/rules.py)
+# Race: character +0x18 (`.71.20`). DS1 scripts read `.20` off the combat record, which has no race (always 0;
+# opends known-bugs 3.6.1, yuan-ti fix `fix.ds1.halfling-race`); the port reads the race the script means.
+# DS race code (DSUN.EXE race index) -> GemRB race.ids, both from tools/rules.py RACES.
+F_RACE = ((20,), (71, 20))
+RACE_IDS = {r[4]: r[2] for r in rules.RACES}
 CLASS_BIT_IDS = ((0x00F, 3), (0x010, 11), (0x020, 2), (0x040, 2), (0x080, 1), (0x100, 22), (0x200, 12), (0x400, 4))
 # DS1 REQUEST(3, who, skill, situation) -> GemRB stat. Dark Sun uses BG2-style rules (no IWD2 skillsta.2da,
 # so CheckSkill always returns 0): thief skills are stats tested with CheckStatGT, paired with
@@ -794,6 +800,24 @@ def party_class_formula(mask):
     if not cids:
         return ('const', False)
     return ('or', [('lit', f'LevelInClassGT(Player{p},0,{cid})') for p in PARTY_SLOTS for cid in cids])
+
+
+def party_race_formula(op, c):
+    """Formula: the party passes `race op c` (DS1 sites: gpl031 `== 6` halfling, gpl080 `== 8` thri-kreen,
+    gpl203 `< 8` not a kreen). The smaller side is tested: when the races passing `op` are fewer than those
+    failing it, some member is one of them (OR of `Race(PlayerK, id)`); else no member is one of the failing
+    races. So each op is the exact complement of its negation (`!= 6` = not `== 6`, `< 8` = not `>= 8`), as
+    the ability tests are, and a trigger holds at most half the races."""
+    test = {'==': c.__eq__, '!=': c.__ne__, '<': c.__gt__, '<=': c.__ge__, '>': c.__lt__, '>=': c.__le__}[op]
+    codes = sorted(RACE_IDS)
+    yes = [RACE_IDS[k] for k in codes if test(k)]
+    no = [RACE_IDS[k] for k in codes if not test(k)]
+    any_of = lambda ids: ('or', [('lit', f'Race(Player{p},{rid})') for p in PARTY_SLOTS for rid in ids]) \
+        if ids else ('const', False)
+    # a tie tests the side without the first code, so an op and its negation still pick the same side
+    if len(yes) < len(no) or (len(yes) == len(no) and not test(codes[0])):
+        return any_of(yes)
+    return ('not', any_of(no))
 
 
 def party_single_class_formula(mask):
@@ -930,9 +954,11 @@ def field_formula(l, op, r, env, chunk):
         return None
     text = gpl_text(('bin', [l, op, r]))
     o, path = field_obj(l[1], env), tuple(l[2])
-    if l[1] in PC_SPECIAL and (path in ABILITY_STAT or path == F_CLASS_BITS):
+    if l[1] in PC_SPECIAL and (path in ABILITY_STAT or path == F_CLASS_BITS or path in F_RACE):
         c = static(r, env, chunk)
         if isinstance(c, int) and not isinstance(c, bool):
+            if path in F_RACE:
+                return party_race_formula(op, c)
             if path in ABILITY_STAT:
                 return party_ability_formula(ABILITY_STAT[path], op, c)
             if op in ('==', '!=') and c > 0:
