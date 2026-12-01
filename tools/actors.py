@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import doors, gpl, items, rules, sprites, paths
 from ie import formats as F
 from vendor.ds1_parsers import rdff_entries
+from translate.actions import mind_script     # the AI script for the DS mind (combat record +0x1E)
 
 ACTOR_TRIGGERS = ('CREATE_TALKTO_TRIGGER', 'CREATE_ATTACK_TRIGGER')
 ANIM_BASE = 0x7000          # our animation IDs: 0x7000 + n (TYPE 3 rows appended to avatars.2da)
@@ -243,7 +244,7 @@ class ActorBuilder:
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
                          if oid in self.invisible else [F.eff_v1(F.FX_PROFICIENCY, n, st) for st, n in stars.items() if n],
                          items=pack, slot_words=self.backpack, worn=worn,
-                         default_script='' if oid in self.invisible else 'DSCOMBAT',
+                         default_script='' if oid in self.invisible else mind_script(m.get('mind', 2)),
                          attacks=F.apr_code(halves), saves=m.get('saves') or (),
                          levels=[lv for _c, lv in m.get('classes') or []], alignment=ds_alignment(m.get('alignment')),
                          weapon=weapon)
