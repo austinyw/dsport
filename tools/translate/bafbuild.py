@@ -733,9 +733,93 @@ def drop_dead_sets(acts):
     return out
 
 
-def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=()):
+_ARM = re.compile(r'SetGlobal\("(T[A-Z]\d+)","GLOBAL",-?\d+\)$')
+MIN_ARMS = 4            # trigger arms a path must set before they move into a shared arm set (ArmSets)
+# actions that finish within the tick they are queued in: an arm block on the next tick interrupts nothing
+ONE_TICK = {'SetGlobal', 'IncrementGlobal', 'SetGlobalTimer', 'SetGlobalRandom', 'SetGlobalTimerRandom',
+            'AddGlobals', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
+            'PlaySound', 'PlaySong', 'SetToken', 'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor',
+            'CloseDoor', 'Lock', 'Unlock'}
+
+
+class ArmSets:
+    """Shared trigger arms of one script (task init-shared-tail). Nearly every path of an area init arms the
+    same handlers (D1RG0B: 12,188 actions, 146 distinct; TA115 set in 280 of 345 blocks), in no common order,
+    so no shared tail exists to cut at. Instead the arms are grouped into atoms (arms that occur in exactly the
+    same paths: 6-10 per area), a path sets `var` to the bitmask of its atoms, and at the top of the script
+    one block per atom (`BitCheck`) sets its arms and a last one clears `var`. They run at the start of the
+    next tick and end in Continue(): GemRB then goes on to the next matching block in the same tick, so the
+    resume block a cut path set up still runs on that tick (no tick is lost).
+    Moved only where that delay is safe: the arm's variable appears in no other action of the path, the
+    path starts no dialog (it freezes scripts, and the dialog's own writes would be overwritten), and either
+    the path cuts to a resume point (a block runs on the next tick anyway) or all its actions finish in one
+    tick (a new block would Stop() a longer queued action)."""
+    BITS = 31
+
+    def __init__(self, var, pc):
+        self.var, self.pc, self.paths = var, pc, []   # paths: [arms moved out of path i]
+
+    def apply(self, acts):
+        real = [a for a in acts if not a.startswith('//')]
+        if any('StartDialog' in a for a in real):
+            return acts
+        cuts = any(re.match(rf'SetGlobal\("{re.escape(self.pc)}","GLOBAL",[1-9]', a) for a in real)
+        if not cuts and any(a.split('(')[0] not in ONE_TICK for a in real):
+            return acts
+        arms = [a for a in real if _ARM.match(a)]
+        rest = '\n'.join(a for a in real if not _ARM.match(a))
+        names = collections.Counter(_ARM.match(a).group(1) for a in arms)
+        arms = [a for a in arms if names[_ARM.match(a).group(1)] == 1
+                and f'"{_ARM.match(a).group(1)}"' not in rest]
+        if len(arms) < MIN_ARMS:
+            return acts
+        self.paths.append(arms)
+        moved, out = set(arms), []
+        for a in acts:
+            if a in moved:
+                if a == arms[0]:
+                    out.append(f'SetGlobal("{self.var}","GLOBAL",@{len(self.paths) - 1})')   # resolve()
+                continue
+            out.append(a)
+        return out
+
+    def resolve(self, text):
+        """Placeholders -> masks (+ the arms of atoms left out, inline); arm blocks first."""
+        occ = {}
+        for i, arms in enumerate(self.paths):
+            for a in arms:
+                occ.setdefault(a, set()).add(i)
+        atoms = {}
+        for a, ps in occ.items():
+            atoms.setdefault(frozenset(ps), []).append(a)
+        # an atom saves one action per arm in each of its paths but costs a block (its arms + 2)
+        gain = {ps: len(arms) * (len(ps) - 1) - 2 for ps, arms in atoms.items()}
+        kept = sorted((ps for ps in atoms if gain[ps] > 0), key=lambda ps: -gain[ps])[:self.BITS]
+        kept.sort(key=lambda ps: min(ps))
+        bit = {ps: 1 << b for b, ps in enumerate(kept)}
+
+        def sub(m):
+            i = int(m.group(2))
+            mask = sum(b for ps, b in bit.items() if i in ps)
+            lines = [f'SetGlobal("{self.var}","GLOBAL",{mask})'] if mask else []
+            lines += [a for a in self.paths[i] if not any(i in ps and a in atoms[ps] for ps in kept)]
+            return '\n'.join(m.group(1) + x for x in lines)
+        text = re.sub(rf'^( *)SetGlobal\("{re.escape(self.var)}","GLOBAL",@(\d+)\)$', sub, text, flags=re.M)
+        if not kept:
+            return text
+        out = [f'// trigger arms of {self.pc} (bafbuild ArmSets): a path sets the bits of its arm groups in '
+               f'{self.var}; they are armed at the start of the next tick']
+        for ps in kept:
+            out += ['', 'IF', f'  BitCheck("{self.var}","GLOBAL",{bit[ps]})', 'THEN', '  RESPONSE #100']
+            out += ['    ' + a for a in atoms[ps]] + ['    Continue()', 'END']
+        out += ['', 'IF', f'  !Global("{self.var}","GLOBAL",0)', 'THEN', '  RESPONSE #100',
+                f'    SetGlobal("{self.var}","GLOBAL",0)', '    Continue()', 'END', '']
+        return '\n'.join(out) + '\n' + text
+
+
+def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None):
     """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
-    `tail` actions last.
+    `tail` actions last; `arms` (ArmSets) moves shared trigger arms out of the paths.
     dlg_guard: a block that starts a dialog also waits for Player1 to be idle (scripts that run every
     tick would otherwise queue the dialog again before it opens; an open dialog freezes scripts), and for
     the end of an arena bout (DS's ARENA_BOUT holds the script that ran it: GPL 2 would start its next line
@@ -753,7 +837,8 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=()):
         out += ['', 'IF'] + ['  ' + x for x in g]
         out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
         out += ['THEN', '  RESPONSE #100']
-        out += ['    ' + a for a in drop_dead_sets(list(head) + list(acts) + list(tail))]
+        acts = drop_dead_sets(list(head) + list(acts) + list(tail))
+        out += ['    ' + a for a in (arms.apply(acts) if arms else acts)]
         out += ['END']
     return '\n'.join(out) + '\n'
 
@@ -775,16 +860,18 @@ def box_poly(area, scale, box):
     return [(ax, ay), (bx1, ay), (bx1, by1), (ax, by1)]
 
 
-def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False, start_head=()):
+def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False, start_head=(),
+              arm_sets=False):
     """Units -> BAF: unit 0 under `start_guard` while PC = 0 (its paths also get `start_head` / `start_tail`),
-    unit n while PC = n (+ `resume_guard`)."""
+    unit n while PC = n (+ `resume_guard`). `arm_sets`: shared trigger arms (ArmSets), blocks first."""
+    arms = ArmSets(f'{pc}_ARM', pc) if arm_sets else None
     out = [blocks_baf(paths, list(start_guard) + [f'Global("{pc}","GLOBAL",0)'], start_tail, header, dlg_guard,
-                      start_head)
+                      start_head, arms)
            if uid == 0 else
            blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + list(resume_guard), (),
-                      f'resume point {uid} of {pc}', dlg_guard)
+                      f'resume point {uid} of {pc}', dlg_guard, arms=arms)
            for uid, paths in units]
-    return '\n'.join(out)
+    return arms.resolve('\n'.join(out)) if arms else '\n'.join(out)
 
 
 def _write(bdir, name, text):
@@ -1315,7 +1402,7 @@ def translate_inits(ctx, regions, src_dir):
                 f'{len(units)} unit(s), {len(b.todo)} TODO(s).')
         area_text[rid] = units_baf(units, b.pc, [f'!Global("{AREA_VAR}","GLOBAL",{v})',
                                                  f'AreaCheckObject("{a.name}",Player1)'],
-                                   head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'])
+                                   head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'], arm_sets=True)
         todo.setdefault(rid, []).extend((f'{a.name}.baf', t) for t in b.todo)
         # move-trigger handlers -> proximity regions; exits (travel regions, exits.py) -> scripted travel regions
         scripts = {}
