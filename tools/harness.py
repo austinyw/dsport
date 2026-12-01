@@ -163,9 +163,6 @@ def find_window(pid, desktop=None):
         user32.GetWindowThreadProcessId(h, ctypes.byref(p))
         if p.value == pid and user32.IsWindowVisible(h):
             found.append(h)
-            _b = ctypes.create_unicode_buffer(256); user32.GetClassNameW(h, _b, 256)  # DEBUG
-            _r = wt.RECT(); user32.GetWindowRect(h, ctypes.byref(_r))
-            print('DEBUGWIN', h, _b.value, _r.left, _r.top, _r.right, _r.bottom, flush=True)
         return True
     if desktop:
         user32.EnumDesktopWindows(desktop, cb, 0)
@@ -308,17 +305,12 @@ def post_move(hwnd, x=None, y=None):
     user32.PostMessageW(hwnd, 0x0200, 0, (y << 16) | (x & 0xFFFF))
 
 
-def post_click(hwnd, x=None, y=None, quick=False):
+def post_click(hwnd, x=None, y=None):
     """Posted left click at client (x, y), default the centre (no real cursor involved, works on the
-    hidden desktop). SDL takes the position from lParam. quick (GUI buttons, menu "press"): move, down and
-    up back to back, no hover pause, so a WM_MOUSELEAVE cannot move SDL's mouse off the button in between."""
+    hidden desktop). SDL takes the position from lParam."""
     if x is None:
         x, y, _ = client_centre(hwnd)
     lp = (y << 16) | (x & 0xFFFF)
-    if quick:
-        for msg, wp in ((0x0200, 0), (0x0201, 1), (0x0202, 0)):   # move, ldown, lup
-            user32.PostMessageW(hwnd, msg, wp, lp)
-        return
     # back to back: SDL answers WM_MOUSELEAVE by moving its mouse to the real cursor (off the window on the
     # hidden desktop), and button events use SDL's stored position, not lParam
     # GameControl picks the object under the mouse once per frame (UpdateCursor), so one frame must pass
@@ -332,7 +324,8 @@ def post_click(hwnd, x=None, y=None, quick=False):
 
 
 # key name -> (virtual-key code, scan code); SDL reads the scan code from lParam bits 16-23
-KEYS = {'esc': (0x1B, 0x01), 'space': (0x20, 0x39), 'enter': (0x0D, 0x1C), 'tab': (0x09, 0x0F)}
+KEYS = {'esc': (0x1B, 0x01), 'space': (0x20, 0x39), 'enter': (0x0D, 0x1C), 'tab': (0x09, 0x0F),
+        'f11': (0x7A, 0x57), 'f12': (0x7B, 0x58)}   # DSHarness menu "press": f12 the button, f11 its sentinel
 
 
 def post_key(hwnd, name):
@@ -450,13 +443,25 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                     if desk:
                         center_on_cursor(h, x, y)
                     time.sleep(ev.get('delay', 600) / 1000.0)
-                    post_click(h, x, y, ev.get('quick', False))
+                    post_click(h, x, y)
                 elif ev['ev'] == 'type':
                     time.sleep(ev.get('delay', 200) / 1000.0)
                     post_text(h, ev['text'])
                 else:
                     time.sleep(ev.get('delay', 300) / 1000.0)
                     post_key(h, ev['key'])
+                    if ev.get('then'):   # a menu "press": the sentinel key DSHarness waits for
+                        post_key(h, ev['then'])
+                # tell the game how many events are handled: menu steps wait for it (DSHarness._DriverAck),
+                # since a screenshot can keep the driver a second or more behind the game
+                tmp = os.path.join(cur, 'driver.ack.tmp')
+                open(tmp, 'w', encoding='ascii').write(str(seen))
+                for _ in range(20):
+                    try:
+                        os.replace(tmp, os.path.join(cur, 'driver.ack'))
+                        break
+                    except PermissionError:   # the game is reading it right now
+                        time.sleep(0.01)
             if ev['ev'] == 'done' and keep_open:
                 pass
     if p.poll() is None:

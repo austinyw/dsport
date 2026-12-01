@@ -50,12 +50,10 @@
   "steps": [
     {"wait": 800},
     {
-      "py": "import DSCharGenRules as Rules\nassert GemRB.GetPartySize() == 1, GemRB.GetPartySize()\nassert GemRB.GetPlayerName(1, 0) == 'Kai', GemRB.GetPlayerName(1, 0)\nport = Rules.GetPortraits(None)[1]\nassert GemRB.GetPlayerPortrait(1, 0)['ResRef'].upper() == port + 'L', (GemRB.GetPlayerPortrait(1, 0), port)\nassert GemRB.GetKnownSpellsCount(1, 2, 0) == 1, 'one wild talent'\nprint('clicked PC verified in D1RG2A')",
+      "py": "import DSCharGenRules as Rules\nassert GemRB.GetPartySize() == 1, GemRB.GetPartySize()\nassert GemRB.GetPlayerName(1, 0) == 'Kai', GemRB.GetPlayerName(1, 0)\nport = Rules.GetPortraits(None)[1]\nassert GemRB.GetPlayerPortrait(1, 0)['ResRef'].upper() == port + 'L', (GemRB.GetPlayerPortrait(1, 0), port)\nassert GemRB.GetKnownSpellsCount(1, 2, 0) == 1, 'one wild talent'\nassert GemRB.GetPlayerStat(1, 35) == 1, ('IE_SEX', GemRB.GetPlayerStat(1, 35))\nprint('clicked PC verified in D1RG2A')",
       "time": 400
     },
     {"shot": "in_game"},
     {"expect": "Race(Player1,HUMAN)", "label": "Player1 is human"},
-    {"expect": "Class(Player1,FIGHTER)", "label": "Player1 is fighter"},
-    {"expect": "Gender(Player1,MALE)", "label": "Player1 is male"}
-  ]
+    {"expect": "Class(Player1,FIGHTER)", "label": "Player1 is fighter"}  ]
 }
