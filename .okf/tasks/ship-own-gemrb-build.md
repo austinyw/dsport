@@ -24,5 +24,8 @@ generated:
 - End users get a released GemRB, never our build. "Our fixes are going upstream or going to be lost": every engine fix is an upstream-PR task, and the port must not depend on a fix upstream has not released.
 - Delete the downloaded binary once our build passes the suite (confirm the delete with the user).
 
+## Notes from gemrb-source-build (2026-12-01)
+`gemrb-build\ship-install` exists and passes the suite 74/74. It runs on the shipped binary's SDL2.dll (`gemrb-build\runtime\SDL2.dll`, copied before the binary goes); see [Building GemRB from source](/reference/gemrb-source-build.md).
+
 ## Done when
 Paths default to our install, the suite passes on it, and the binary is deleted (after the user confirms the delete).
