@@ -492,12 +492,17 @@ def render_segment(parsed: dict, patches: dict, t0: int, t1: int, wrap: bool = F
 
 
 def _pcm_to_wav(pcm: np.ndarray, sr: int = SAMPLE_RATE) -> bytes:
+    """Mono int16 PCM -> 16-bit stereo WAV (both channels the same).
+
+    Must be stereo: GemRB's MusicLoop::Load hard-codes 2 channels for every music stream
+    ("GetChannels may report garbage"), so a mono WAV plays at twice its rate, an octave high.
+    """
     bio = io.BytesIO()
     with wave.open(bio, 'wb') as w:
-        w.setnchannels(1)
+        w.setnchannels(2)
         w.setsampwidth(2)
         w.setframerate(sr)
-        w.writeframes(pcm.tobytes())
+        w.writeframes(np.repeat(pcm.astype('<i2'), 2).tobytes())
     return bio.getvalue()
 
 
