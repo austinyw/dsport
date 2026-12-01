@@ -26,7 +26,7 @@ from ie import formats as F
 import rgn2area
 
 from paths import CHECKOUT as DSPORT, GEMRB, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
-import paths
+import paths, buildstamp
 
 DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
 START_REGION = 0x2A                                     # DS1 opens in the arena
@@ -79,6 +79,7 @@ def read_kv(path):
 def extract(regions=None):
     """Stage A: game files -> SRCDIR (removed and written anew)."""
     src = SRCDIR
+    buildstamp.clear(buildstamp.STAMP_A)                  # a failed Stage A leaves no stamp
     if os.path.isdir(src):
         shutil.rmtree(src)
     bino = os.path.join(src, 'bin', 'override')           # binaries without a plaintext source yet
@@ -245,6 +246,7 @@ def extract(regions=None):
     with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
         f.write(f'# new game start (Stage A)\nstart_area: {json.dumps(start)}\nstart_pos: {json.dumps([int(ex), int(ey)])}\n')
     print(f'  {len(areas)} areas, {len(ab.done)} actor types, {n_exits} exits')
+    buildstamp.write_a()
     print('extracted', src)
 
 
@@ -267,6 +269,7 @@ def compile_game():
     """Stage B: SRCDIR + PATCHES + port content -> the game in OUT (no game files read)."""
     if not os.path.isfile(os.path.join(SRCDIR, 'game.yaml')):
         sys.exit(f'{SRCDIR} has no game.yaml: run Stage A (install.py, or build_game.py a) first')
+    buildstamp.clear(buildstamp.STAMP_B)                  # a failed Stage B leaves no stamp
     print(f'  {merge_patches()} patch files from {PATCHES}')
     src = MERGED
     if os.path.isdir(GAME):
@@ -347,6 +350,7 @@ def compile_game():
     deploy_guiscripts()
     # 6. launch configs
     write_cfgs()
+    buildstamp.write_b()                                  # which sources this game was built from
     print('built', GAME, '| start area', start, '| cfg', paths.CFG)
 
 

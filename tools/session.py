@@ -5,9 +5,12 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      No option: resume an orphaned worktree (idle > 2 h, its session stopped), else claim the first
                      ready task (okf_tasks order) that no session holds and whose `touches` overlap no held task.
                      --task: that task (refused if held or overlapping); --new: a task the session will write itself.
-  session.py finish SLUG    merge task/SLUG into main (index.md conflicts regenerated), remove the worktree + branch,
-                            release the claim. Leave the worktree and stop any background process holding it as its
-                            working directory first: Windows cannot delete a folder held open as a cwd.
+  session.py finish SLUG [--no-build]   merge task/SLUG into main (index.md conflicts regenerated), remove the
+                            worktree + branch, release the claim, then rebuild main's game if its sources changed
+                            (tools/buildstamp.py: Stage A+B when tools/ changed, else B; log in build/build_last.txt),
+                            so the game the user launches from main matches main. Leave the worktree and stop any
+                            background process holding it as its working directory first: Windows cannot delete a
+                            folder held open as a cwd.
   session.py drop SLUG [--force]   give a claim up without merging (--force if the branch has unmerged commits).
   session.py status         claims, their worktrees and idle time (also safe under WSL Linux python3).
 Claims live in <main>/.git/dsport-claims.json: shared by every worktree, never committed.
@@ -362,6 +365,61 @@ def finish(args):
         print(f'CLEANED UP {slug} (already merged into main); {tail}')
     else:
         print(f'MERGED {slug} into main; {tail}')
+    if '--no-build' not in args:
+        rebuild_main()
+
+
+def main_game_running():
+    """A GemRB launched with one of main's cfgs: rebuilding under it would fail halfway on locked files."""
+    r = subprocess.run(['powershell', '-NoProfile', '-Command',
+                        "Get-CimInstance Win32_Process -Filter \"name='gemrb.exe'\" | % CommandLine"],
+                       capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    out = os.path.normcase(paths.OUT) + os.sep
+    return any(out in os.path.normcase(line) for line in r.stdout.splitlines())
+
+
+def rebuild_main():
+    """Rebuild main's game if it no longer matches main's sources (main-build-stale). One rebuild at a time:
+    a second finish waits, then rebuilds only if the first did not already cover its merge."""
+    import msvcrt, buildstamp
+    os.makedirs(paths.OUT, exist_ok=True)
+    with open(os.path.join(paths.OUT, '.rebuild.lock'), 'a+') as f:
+        waited = False
+        while True:
+            try:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                if not waited:
+                    print("waiting for another session's rebuild of main ...", flush=True)
+                    waited = True
+                time.sleep(2)
+        try:
+            s = buildstamp.stale()
+            if not s:
+                print('main build is up to date')
+                return
+            again = f'{paths.VENV} tools/build_game.py {s["stage"]}'
+            if main_game_running():
+                print(f'WARNING: main build is stale ({s["why"]}) but the game is running from it: not rebuilt. '
+                      f'After closing it, in {paths.MAIN}: {again}')
+                return
+            print(f'rebuilding main (build_game.py {s["stage"]}): {s["why"]}', flush=True)
+            log = os.path.join(paths.OUT, 'build_last.txt')
+            t = time.time()
+            with open(log, 'w', encoding='utf-8') as lf:
+                r = subprocess.run([sys.executable, os.path.join(paths.HERE, 'build_game.py'), s['stage']],
+                                   cwd=paths.MAIN, stdout=lf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+            if r.returncode:
+                tail = open(log, encoding='utf-8', errors='replace').read().splitlines()[-5:]
+                print(f"WARNING: rebuilding main failed (exit {r.returncode}, log {log}); main's game is stale. "
+                      f'Fix, then in {paths.MAIN}: {again}\n  ' + '\n  '.join(tail))
+            else:
+                print(f'REBUILT main ({s["stage"]}) in {time.time() - t:.0f} s')
+        finally:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def drop(args):
