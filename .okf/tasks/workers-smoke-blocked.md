@@ -3,7 +3,7 @@ type: task
 title: 'Unattended workers for Antigravity?'
 description: 'Find out whether the Gemini/Antigravity harness should get an unattended worker loop like tools/workers.py, and how it would run headless.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 9
 size: S
 depends_on: [/tasks/worker-followups.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 [Unattended worker supervisor](/tasks/worker-supervisor.md) runs Claude Code headless. `GEMINI.md` describes a second harness (Antigravity on WSL). Should it get the same loop? That depends on whether the user runs Antigravity unattended at all and which command starts a headless, one-prompt Antigravity session on their machine: neither is in the repo. Read `GEMINI.md` and `tools/workers.py`, write down what a Gemini worker loop would need, and get the open points answered.
+
+Result (2026-12-01): the user answered "no, just for claude": unattended workers are Claude Code only. No Gemini loop; `gemini-workers` was deleted. This also proved the needs-user path of `workers.py`: the worker wrote the questions below, set needs-user and filed the waiting work on its own.
 
 ## Done when
 Either the questions are answered and the work is planned, or the questions are written down for the user.
@@ -35,4 +37,4 @@ Either the questions are answered and the work is planned, or the questions are 
 - Result parsing (`slug/outcome/why/filed` lines, error/back-off detection) depends on the headless command's output format (question 3).
 
 ## What I tried
-Read `GEMINI.md`, `tools/workers.py` and the "Unattended workers" section of `task-workflow.md`. The repo has no headless Antigravity command, so I could not plan the work any further. The work that waits for the answers is filed as [Gemini unattended workers](/tasks/gemini-workers.md).
+Read `GEMINI.md`, `tools/workers.py` and the "Unattended workers" section of `task-workflow.md`. The repo has no headless Antigravity command, so I could not plan the work any further. The work that waited for the answers was filed as `gemini-workers` (deleted after the answer).

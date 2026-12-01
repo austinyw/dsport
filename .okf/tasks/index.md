@@ -6,8 +6,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 * [Build stamp taken at the start of a stage, not the end](buildstamp-stage-start.md) - buildstamp.write_a/write_b hash the sources on disk when a stage ends; a merge that lands mid-build is stamped as built, so main's stale build reads "fresh" and session.py finish skips the rebuild. (P1, S)
 * [Combat ends almost instantly: no pacing a human can follow](combat-pacing.md) - User play-test (2026-12-01): a fight ended almost instantly. Find why (round length, game speed, damage/HP, instant deaths) and give combat a pace a human can play. (P1, M)
+* [Main's rebuild doubles Stage A output under concurrent sessions](main-rebuild-race.md) - Every build of main fails: Stage A writes the usewith state of object 1202 into G0050304.d twice (duplicate state label). Fix the regression; also make main's builds exclusive. (P1, M)
 * [A party member vanishes after a dialog and comes back later](party-member-vanishes.md) - User play-test (2026-12-01): when the opening dialog ended, one party member disappeared and reappeared later. Find which script or dialog action hides or moves them and fix it. (P1, M)
-* [Main's rebuild doubles Stage A output under concurrent sessions](main-rebuild-race.md) - finish's rebuild of main failed with a duplicate dialog state label: something writes main's work/ outside build/.rebuild.lock. Find it and make main's builds exclusive. (P2, M)
 * [Music sounds wrong: fix the XMI conversion](music-conversion-quality.md) - The converted area and menu music sounds terrible (user, 2026-12-01). Find whether the XMI parse, the home-made OPL2 synth or the slicing is at fault, and render music that sounds like the original. (P2, M)
 * [Translate PC race field tests](race-field-tests.md) - GPL tests on the active PC's race field (obj_special(0x25).20) are untranslatable and assumed true, so the other branch is never built; map them to party race triggers. (P2, M)
 * [RANGE distance between the party and another object](range-party-distance.md) - About 150 DS1 sites test RANGE(gname[5], X) < n where the script owner is neither side (and ~20 RANGE(gname[6], gname[7])); IE's Range() measures only from Myself, so the bodies are skipped. NextTriggerObject(X) may fix it. (P2, M)
@@ -61,7 +61,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Support difficulty settings](difficulty-settings.md) - Implement Easy, Balanced, Hard, and Hideous difficulty levels (hit/spell accuracy, enemy HP, non-magical wood/bone/obsidian weapon and leather armor degradation/breakage, smarter enemy AI, and original game audio cues on change). (P7, L) - waits for [Difficulty and monster to-hit: options](difficulty-tohit-options.md)
 * [DS2 area transition progression cinematics](ds2-area-transition-cinematics.md) - Turn Dark Sun 2 area-transition voicelines and static images into brief one-shot cinematics that play at specific progression intervals instead of repeating on every transition. (P7, M) - waits for [DS2 region entry speech](ds2-region-entry-speech.md)
 * [Multi-platform builds (Windows, macOS, Linux)](multi-platform-builds.md) - Eventually: the install and build tools run on Windows, macOS and Linux, so an end user on any of them can port their own copy of Dark Sun and play it with that platform's GemRB. (P7, L) - waits for [Install/build: find GemRB in its Linux and macOS layouts](portable-gemrb-layout.md), [Install/build: game file names in any case; CaseSensitive=1 in the cfg](case-insensitive-inputs.md), [Tools: requirements.txt, explicit text encodings, OS-neutral run instructions](portable-python-env.md)
-* [Gemini unattended workers](gemini-workers.md) - Let tools/workers.py (or a sibling) run headless Antigravity sessions with --agent gemini, once the user has named the headless command. (P9, S) - waits for [Unattended workers for Antigravity?](workers-smoke-blocked.md)
 
 ## Needs the user
 
@@ -71,7 +70,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Confirm what DS1/DS2 show and play on a region change](area-transition-confirm.md) - Check by ear and eye the static findings: SPCHnn = region nn entry line in DS2, BMP 11004/PAL 1002 as the DS2 picture, and what DS1 shows. (P3, S)
 * [Dialog: speaker name prefix and reply numbers](dialog-name-prefix.md) - Decide about GemRB printing "Name - " before the speaker text and "1. - " before replies; DS shows neither. (P3, S)
 * [Dialog: two panels and WHAT DO YOU SAY? header](dialog-two-panels.md) - Decide whether to imitate the DS split dialog (speaker panel on top, WHAT DO YOU SAY? and the replies at the bottom), which stock GemRB cannot do. (P3, M)
-* [Unattended workers for Antigravity?](workers-smoke-blocked.md) - Find out whether the Gemini/Antigravity harness should get an unattended worker loop like tools/workers.py, and how it would run headless. (P9, S)
 
 ## Later (epics)
 
@@ -239,3 +237,4 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [session.py start skips tasks meant for the other harness](session-harness-filter.md) - A plain `session.py start` claims the first ready task even when it is marked Gemini/Antigravity-only (or Claude Code-only); the session then has to drop it and name another task by hand. (P4, S)
 * [Review GemRB MRs and CONTRIBUTING.md for upstream standards](gemrb-mr-conventions.md) - Review every MR/PR in the GemRB repo and CONTRIBUTING.md to learn commit style, review comments, descriptions, and what succeeds vs. fails when submitting upstream MRs. (P5, M)
 * [Workers smoke test](workers-smoke.md) - A tiny task for testing tools/workers.py end to end: check the task board and record the result. (P9, S)
+* [Unattended workers for Antigravity?](workers-smoke-blocked.md) - Find out whether the Gemini/Antigravity harness should get an unattended worker loop like tools/workers.py, and how it would run headless. (P9, S)
