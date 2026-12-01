@@ -3,11 +3,11 @@ type: task
 title: 'Skill checks: source the REQUEST 3 DC and fix class-bit equality'
 description: 'The REQUEST 3 DC formula (35 - 2 * situation) and the STAT_ROLL/BITSNOOP register-keeping claims in core.py have no cited source, and `.71.17 == mask` (pure single class) is translated as "any member has that class".'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 depends_on: []
-touches: [tools/translate/core.py, .okf/decisions/skill-checks.md]
+touches: [tools/translate/core.py, .okf/decisions/skill-checks.md, tests/scenarios/skill_dialog_pickpocket.json, tests/scenarios/skill_dialog_trap.json, tests/scenarios/skill_lockpick.json]
 tags: [translator, rules, skills, audit]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Make the skill-checks translation (commit 5d65dee) match what DSUN.EXE does, or record exactly where and why it deviates.
+
+**Result (2026-12-01):** REQUEST 3 now passes at `skill >= 51 - situation` (the >50% point of DSUN.EXE's `rand() % 100 < chance + situation`, yuan-ti `87B3:0488`), all eight skills need thief levels; STAT_ROLL left the register-keeping list (BITSNOOP stays: VM-only, opends `0xa5a3`); `obj.71.17 == c` is `Class(PlayerK, cid)`; sources and deviations are in [the decision](/decisions/skill-checks.md).
 
 ## Context
 Found by [review-gemini-work-claude](/tasks/review-gemini-work-claude.md). Read [Skill, ability, class and lock checks](/decisions/skill-checks.md) first.
