@@ -21,7 +21,7 @@ sources:
 GemRB has Tracy hooks behind the CMake option `USE_TRACY` (GemRB `CMakeLists.txt`). It fetches Tracy v0.12.2 with FetchContent and builds `Tracy.dll`. Zones are written `TRACY(ZoneScoped);` (macro in `core/Platform.h`, empty without Tracy). Our shipped `gemrb.exe` is a prebuilt binary without Tracy, so profiling needs a separate GemRB build from source. Never build over the shipped install.
 
 ## Layout (all outside the repo)
-`D:\Downloads\gemrb-win32-b33f0e7\gemrb-tracy\`:
+`D:\Downloads\gemrb\gemrb-tracy\`:
 - `src/`: a copy of `ref/gemrb-src` (same commit as the shipped binary; its GUIScripts, unhardcoded and override match the shipped ones byte for byte), patched by `tools/tracy/add_zones.py`.
 - `build2/`: the CMake build. `install/`: the installed result. It has its own `plugins/` and junctions `Dark Sun`, `Dark Sun 2` and `Shaders` to the shipped root.
 - `viewer/`: Tracy 0.12.2 Windows tools (`tracy-profiler.exe` GUI, `tracy-capture.exe`, `tracy-csvexport.exe`) from the Tracy release zip.

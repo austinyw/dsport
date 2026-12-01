@@ -54,6 +54,8 @@ D:\Downloads\gemrb\                    (the root, renamed by the user)
 ## User's decision (2026-12-01)
 Layout approved. The root becomes `D:\Downloads\gemrb` (renamed by the user, with no session running), so the clone is `D:\Downloads\gemrb\gemrb`: always write such paths in full in docs and tools. After the rename and moves, run `git worktree repair` in dsport.
 
+Progress (2026-12-01): the root is renamed to `D:\Downloads\gemrb`; `git worktree list`, the worktrees' `.git` links and `.git/dsport-claims.json` already use it. [root-rename-paths](/tasks/root-rename-paths.md) replaced the old root name in AGENTS.md, GEMINI.md and the two reference concepts. The moves (games\, gemrb-wt\, gemrb-build\) are still to do.
+
 ## OKF bundle
 Many concepts cite the old places (`ref/gemrb-src`, `gemrb-tracy`, the binary in the root). Update them in this task (search the bundle for the old paths) and run the `okf:validate` check; no full re-run of the bundle is needed.
 
