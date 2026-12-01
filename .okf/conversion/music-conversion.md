@@ -11,6 +11,8 @@ generated:
 
 # Music conversion (XMI -> OPL2 -> .mus)
 
+> **In doubt (2026-12-01):** the user heard this version in game and it plays "WAY too fast" and sounds worse; their 1993 Sound Blaster sounded close to the Y: reference renders. The timing and sound claims below are unconfirmed until [music-too-fast](/tasks/music-too-fast.md) is resolved.
+
 GemRB has no MIDI playback, so `tools/music.py` (`build_audio`, called by `build_game.py`) renders every DS1 `GSEQ` track to WAV and writes GemRB `.mus` playlists plus `songlist.2da`. Script use (`MUSIC`, `MUSIC_LEVEL`) is in [translator internals](/translation/translator-internals.md). Render one whole track for listening: `python tools/music.py <track> [out.wav]`.
 
 ## Sound choice
