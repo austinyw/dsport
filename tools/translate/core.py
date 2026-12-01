@@ -583,6 +583,32 @@ TALKER_SIDE = ('LastTalkedToBy', 'Player1')
 STATE_DEAD = 0x800     # GemRB state bit; the port ships no state.ids, so the number
 
 
+PARTY_SIDE = ('Myself',) + TALKER_SIDE    # objects always in the area a script runs in (the party's)
+
+
+def door_of(ref, env):
+    """IE object text '"DS<oid>"' of a DS door -> (doors.DoorRef, placed in this script's region), else None.
+    Only in scripts: bafbuild sets env['_door']."""
+    m = re.fullmatch(r'"DS(\d+)"', ref or '')
+    return env['_door'](int(m.group(1))) if m and '_door' in env else None
+
+
+def presence_formula(a, b, env):
+    """RANGE(a, b) != 999 in a script ("are both in this region"), where one side is the owner or the party
+    and the other is not Myself: a door is placed in one region and never removed, so it is a constant;
+    another object X is InMyArea(X) and alive. None: not such a test."""
+    if b not in PARTY_SIDE:
+        a, b = b, a
+    if b not in PARTY_SIDE or a is None or a in PARTY_SIDE:
+        return None
+    door = door_of(a, env)
+    if door is not None:
+        return ('const', door[1])
+    if b == 'Myself':
+        return None                      # range_formula's own InMyArea case (and its area-host check)
+    return ('and', [('lit', f'InMyArea({a})'), ('not', ('lit', f'StateCheck({a},{STATE_DEAD})'))])
+
+
 def range_formula(ins, op, n, env, chunk):
     """RANGE(a, b) op n (distance in DS cells; 999 = not in the area) -> Range / InMyArea triggers.
     IE's Range(o, r) measures from the script's owner (Myself) to o, true when within r search-map units
@@ -598,6 +624,10 @@ def range_formula(ins, op, n, env, chunk):
         a = 'LastTalkedToBy'             # gname[6] vs gname[7]: the two sides of the talk (GNAME_OBJECT)
     if a == 'Myself' or (not script and b != 'Myself' and a in TALKER_SIDE):
         a, b = b, a
+    if script and n >= RANGE_ABSENT:
+        pres = presence_formula(a, b, env)
+        if pres is not None:
+            return pres if op in ('<', '<=', '!=') else ('not', pres)
     if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
         raise Untranslatable(f'RANGE between objects the owner is not one of: {instr_text(ins)}')
     if area_host and n < RANGE_ABSENT:
@@ -704,6 +734,7 @@ def _pos_cmp(l, op, r, env, chunk):
 # down or dead), 74 allegiance (DS bit 1 = monsters' side), 71.21 sex (1 male, 2 female, as IE GENDER).
 F_ID, F_STATUS, F_ALLEGIANCE, F_SEX = (72,), (73,), (74,), (71, 21)
 F_CLASS_BITS = (71, 17)
+F_FLAGS = (0,)         # item flags (+0x0F); a door's state: doors.CLOSED 1, LOCKED 2, STUCK 4, SECRET 8
 # GPLX 1 combat-record ability fields 23-28 (Str, Dex, Con, Int, Wis, Cha) -> GemRB ie_stats.h stat numbers
 ABILITY_STAT = {(23,): 36, (24,): 40, (25,): 41, (26,): 38, (27,): 39, (28,): 42}
 PC_SPECIAL = (('special', 0x25), ('special', 0x26))      # active party member / acting PC in handlers
@@ -861,6 +892,12 @@ def bitsnoop_formula(ins, env, chunk):
         a, b = unwrap(ins.args[0]), static(ins.args[1], env, chunk)
         if a[0] == 'field' and a[1] in PC_SPECIAL and tuple(a[2]) == F_CLASS_BITS and isinstance(b, int):
             return party_class_formula(b)
+        # BITSNOOP(door.0, 1): field 0 is the item flags, a door's state (doors.CLOSED = 1); GPL 17@0x03cd
+        # opens a lever's door when closed, else closes it. Not for toggled scenery (closed = flag 0x40).
+        fo = field_obj(a[1], env) if a[0] == 'field' and tuple(a[2]) == F_FLAGS else None
+        door = door_of(fo[1], env) if fo and fo[0] == 'ref' else None
+        if door is not None and door[1] and door[0].cells and b == 1:
+            return ('lit', f'OpenState("{door[0].name}",FALSE)')
     raise Untranslatable('condition on command BITSNOOP')
 
 
