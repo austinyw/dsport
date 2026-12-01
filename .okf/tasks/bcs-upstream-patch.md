@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 7
 size: S
-depends_on: []
+depends_on: [/tasks/gemrb-source-build.md]
 touches: [tools/tracy/buffered-bcs.patch]
 tags: [performance, gemrb, upstream]
 generated:
@@ -57,4 +57,4 @@ GemRB parses scripts from memory instead of byte-wise `FileStream` reads, in an 
 The PR is open on github.com/gemrb/gemrb (with the Tracy numbers), and its link is recorded in [GemRB reference](/reference/gemrb-reference.md).
 
 ## Depends on
-- Nothing (the user's go-ahead before submitting).
+- [gemrb-source-build](/tasks/gemrb-source-build.md) (to build and test the fix against master in its own worktree), and the user's go-ahead before submitting.
