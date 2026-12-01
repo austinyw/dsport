@@ -1,15 +1,17 @@
-"""Where dsport reads and writes, in one place, so two checkouts (git worktrees) can build and test side by side.
+r"""Where dsport reads and writes, in one place, so two checkouts (git worktrees) can build and test side by side.
 
 CHECKOUT  this checkout: the main dsport folder, or a worktree (default dsport/.claude/worktrees/<name>,
           or $DS_WORKTREES/<name>)
 MAIN      the main checkout (= CHECKOUT outside a worktree)
 VENV      the main checkout's Windows Python venv (.venv/Scripts/python.exe)
-GEMRB     the GemRB install (read only: gemrb.exe, plugins, demo/, GUIScripts/, the DS game folders)
-          $DS_GEMRB, default: the folder above MAIN
+ROOT      the workspace root, the folder above MAIN (D:\Downloads\gemrb): games\, gemrb\ (the GemRB clone),
+          gemrb-wt\ (its worktrees), gemrb-build\ (GemRB builds), profiles\ (layout: .okf/reference/repository-layout.md)
+GEMRB     the GemRB install (read only: gemrb.exe, plugins, demo/, GUIScripts/)
+          $DS_GEMRB, default: ROOT (the downloaded binary, until ship-own-gemrb-build moves it to gemrb-build\ship-install)
 OUT       everything a build or a test run writes: $DS_OUT, default CHECKOUT/build
           OUT/ds1 game (GemRB.log lands here), cache, saves, playlogs, harness, gui/GUIScripts, both cfg files
 WORK      intermediate sources (work/ds1/src): $DS_WORK, default CHECKOUT/work
-DS1_DATA, DS2_DATA  the original games: $DS_DS1 / $DS_DS2, default GEMRB/Dark Sun, GEMRB/Dark Sun 2
+DS1_DATA, DS2_DATA  the original games: $DS_DS1 / $DS_DS2, default ROOT/games/Dark Sun, ROOT/games/Dark Sun 2
 EXTRACT   extracted SSI data, REF reference clones: $DS_EXTRACT / $DS_REF, default this checkout's folder
           if it exists, else the main checkout's (both are gitignored, so a new worktree has neither)
 """
@@ -51,10 +53,12 @@ def _first(env, name):
 MAIN = _main_checkout(CHECKOUT)
 VENV = os.path.join(MAIN, '.venv', 'Scripts', 'python.exe')
 IS_WORKTREE = os.path.normcase(MAIN) != os.path.normcase(CHECKOUT)
-GEMRB = os.path.abspath(os.environ.get('DS_GEMRB') or os.path.dirname(MAIN))
+ROOT = os.path.dirname(MAIN)
+GEMRB = os.path.abspath(os.environ.get('DS_GEMRB') or ROOT)
 DEMO = os.path.join(GEMRB, 'demo')
-DS1_DATA = os.path.abspath(os.environ.get('DS_DS1') or os.path.join(GEMRB, 'Dark Sun'))   # the original games (read only)
-DS2_DATA = os.path.abspath(os.environ.get('DS_DS2') or os.path.join(GEMRB, 'Dark Sun 2'))
+GAMES = os.path.join(ROOT, 'games')
+DS1_DATA = os.path.abspath(os.environ.get('DS_DS1') or os.path.join(GAMES, 'Dark Sun'))   # the original games (read only)
+DS2_DATA = os.path.abspath(os.environ.get('DS_DS2') or os.path.join(GAMES, 'Dark Sun 2'))
 SRC = os.path.join(CHECKOUT, 'gemrb')                  # our hand-written port content
 OUT = os.path.abspath(os.environ.get('DS_OUT') or os.path.join(CHECKOUT, 'build'))
 GAME = os.path.join(OUT, 'ds1')
@@ -74,5 +78,5 @@ RECORDS = os.path.join(EXTRACT, 'ds1', 'records')
 
 
 if __name__ == '__main__':
-    for k in ('CHECKOUT', 'MAIN', 'IS_WORKTREE', 'GEMRB', 'OUT', 'GUI', 'CFG', 'WORK', 'EXTRACT', 'REF'):
+    for k in ('CHECKOUT', 'MAIN', 'IS_WORKTREE', 'ROOT', 'GEMRB', 'DS1_DATA', 'DS2_DATA', 'OUT', 'GUI', 'CFG', 'WORK', 'EXTRACT', 'REF'):
         print(f'{k:11} {globals()[k]}')
