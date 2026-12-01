@@ -75,9 +75,9 @@ External contributors have a **74.1% merge rate** (235 merged vs. 82 closed-unme
 
 ## Pre-submission checklist for `dsport` upstream PRs
 Before opening an upstream PR (such as [Offer the buffered BCS read to GemRB upstream](/tasks/bcs-upstream-patch.md)):
-0. Work in its own worktree of the clone, never in `ship` or a copy: `git -C D:\Downloads\gemrb\gemrb fetch upstream`, then `git -C D:\Downloads\gemrb\gemrb worktree add -b pr-<slug> D:\Downloads\gemrb\gemrb-wt\pr-<slug> upstream/master`; build into `D:\Downloads\gemrb\gemrb-build\pr-<slug>` (install: `pr-<slug>-install`) with the shared `D:\Downloads\gemrb\gemrb-build\vcpkg_installed`. Push the branch to `origin` (the user's fork) for the PR.
+0. Work in its own worktree of the clone, never in `ship` or a copy: `git -C D:\Downloads\gemrb\gemrb fetch upstream`, then `git -C D:\Downloads\gemrb\gemrb worktree add -b pr-<slug> D:\Downloads\gemrb\gemrb-wt\pr-<slug> upstream/master`; build it with `tools/gemrb_build.py D:\Downloads\gemrb\gemrb-wt\pr-<slug> pr-<slug>` (into `D:\Downloads\gemrb\gemrb-build\pr-<slug>`, install `pr-<slug>-install`, shared vcpkg tree; [Building GemRB from source](/reference/gemrb-source-build.md)). Don't run CMake by hand: the tool also puts the shipped SDL2.dll into the install, and with vcpkg's the harness's 13 click scenarios fail for reasons unrelated to the fix. Push the branch to `origin` (the user's fork) for the PR.
 1. Rebase onto current `gemrb/master` with clean, atomic commits using `<Class::Method>: <summary>` messages.
 2. Run `git clang-format` (clang-format 17) and verify zero AI-narration comments in the diff.
-3. Build with `-DUSE_TESTS=ON` and run `make test` plus a real in-game check.
+3. Build with `-DUSE_TESTS=ON` (`tools/gemrb_build.py ... pr-<slug> -DUSE_TESTS=ON`) and run the tests (`ctest -C RelWithDebInfo --test-dir D:\Downloads\gemrb\gemrb-build\pr-<slug>`), plus a real in-game check (the harness suite with `DS_GEMRB` on `pr-<slug>-install`).
 4. Fill out `PULL_REQUEST_TEMPLATE.md` with concise numbers/evidence, note broader alternatives neutrally if relevant, and disclose AI assistance openly.
 5. Watch the GitHub Actions (`style.yml`, `builder.yml`), AppVeyor, and SonarCloud checks after submission.
