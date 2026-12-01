@@ -1,0 +1,32 @@
+---
+type: architecture
+title: "Music conversion (XMI -> OPL2 -> .mus)"
+description: "How tools/music.py turns DS1's 23 GSEQ XMI tracks into AdLib-sounding WAV playlists: XMI parse checks, the OPL2 model as the Miles AIL driver drove it, and loop slicing."
+status: draft
+tags: [audio, music, opl2, xmi]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-01T09:00:00Z
+---
+
+# Music conversion (XMI -> OPL2 -> .mus)
+
+GemRB has no MIDI playback, so `tools/music.py` (`build_audio`, called by `build_game.py`) renders every DS1 `GSEQ` track to WAV and writes GemRB `.mus` playlists plus `songlist.2da`. Script use (`MUSIC`, `MUSIC_LEVEL`) is in [translator internals](/translation/translator-internals.md). Render one whole track for listening: `python tools/music.py <track> [out.wav]`.
+
+## Sound choice
+The user chose the **AdLib sound** (2026-12-01): an OPL2 (YM3812) model in pure numpy driven like DS1's Miles AIL AdLib driver with DS1's own `STDPATCH.AD`. No new build dependency (the install/build must stay Python + numpy, see [platform support](/project/platform-support.md)). Rejected: a General MIDI render with FluidSynth + soundfont (DS1 ships `GM1.BNK`/`GM2.BNK` too; it would sound orchestral, like the user's reference renders, but needs fluidsynth and a soundfont on every user's machine) and a compiled emulator (Nuked-OPL3; exact, but needs per-platform binaries).
+
+## XMI parse: verified correct
+- Reference: the user's `Y:\Music\Video Game Soundtracks\Dark Sun MIDI\MIDI\*.MID`, made by `XMI2MID.EXE` (Markus Hein). They are mostly DS2 (Wake of the Ravager) music; the GOG DS2 has only CD audio (`MUSIC\Track*.ogg`), no XMI. Three match DS1 tracks: `08 - Ravager` = GSEQ 4 (98 % note match), `02` ~ GSEQ 14, `12` ~ GSEQ 1.
+- Timing: XMI runs at a fixed **120 ticks/s**; the tempo meta events (FF 51) are informational, the tempo is already baked into the tick deltas (GSEQ 1: 53 ticks per beat at 444444 us, 50 at 416666). Ignoring them is right. The reference files use division 255 where 240 would match, so they run ~6 % fast.
+- Controllers DS1 uses: cc7 (176), cc1 mod wheel (92), cc91, XMIDI cc115/116/117/119/120. No pitch bend, sustain pedal, expression or cc114 bank select (bank 0 melodic, bank 127 drums by note). Peak polyphony 8..19 notes, above AIL's 9 OPL2 voices.
+
+## The OPL2 model (render_segment / _render_note)
+The old synth was a guess (made-up ADSR tables, arbitrary FM depth, linear volume); that is what sounded wrong. Now, per note:
+- **AIL driving**: melodic patch `(0, program)` with signed transpose; drums `(127, note)` at the patch's fixed note. Composite volume `vel_graph[vel >> 3] * vol * expr` (vel_graph 82..127 in steps of 3); the carrier's output level (63 - TL) scales linearly with it, the modulator's too in additive mode. cc1 >= 64 turns chip vibrato on. **9 voices**: a keyed-off voice is reused (released longest ago), else the oldest note is stolen; a retaken voice fades over 1 ms.
+- **Envelopes** in dB, at the datasheet rates (attack 2826 ms, decay/release 39281 ms 0-96 dB at rate 1, halving per rate step, effective rate 4R + key-scale offset), attack as the chip's geometric (att+1)/8 steps, linear-dB decay to SL (3 dB steps), EG type 0 keeps decaying at the release rate. KSL from the chip's ROM table, TL 0.75 dB steps, tremolo 1 dB / 3.7 Hz, vibrato 7 cents / 6.07 Hz (shallow, reg 0xBD bits clear).
+- **FM**: a full-scale modulator shifts the carrier's phase by 4095/1024 cycles (Nuked-OPL3/MAME). **Feedback** `(out[n-1] + out[n-2]) >> (9 - fb)`: drum patches use a full-level modulator with fb 5..7, which the chip turns into noise (hi-hats, snares). While the loop gain is >= 1 that is run sample by sample (`_feedback_seq`, integer phase/output, cached by envelope); quieter feedback uses steady-state tables per (fb, waveform, level).
+- Synthesis at 44.1 kHz, low-passed at 10 kHz and decimated to 22,050 Hz mono. Fixed `GAIN` 0.22 keeps the tracks' relative loudness (loudest, GSEQ 12, peaks near 0.9; no clipping). All 23 tracks render in ~35 s.
+
+## Slicing and loops
+Each XMIDI branch section (cc120) becomes `DM<tt>_<s>.mus`: an intro WAV (A) from the section start to its longest FOR/NEXT loop, then the loop WAV (B) repeated. Each slice is rendered from only the notes starting in it; for a loop, release tails past its end are added onto its start, so a repeat sounds like the original. The intro's tails are cut at the A -> B change (a held note there stops). `THEME.mus` is GSEQ 17 section 1.

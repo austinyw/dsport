@@ -3,11 +3,11 @@ type: task
 title: 'Music sounds wrong: fix the XMI conversion'
 description: 'The converted area and menu music sounds terrible (user, 2026-12-01). Find whether the XMI parse, the home-made OPL2 synth or the slicing is at fault, and render music that sounds like the original.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 2
 size: M
 depends_on: []
-touches: [tools/music.py, tools/build_game.py]
+touches: [tools/music.py, tools/build_game.py, .okf/conversion/]
 tags: [audio, music]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 The music GemRB plays sounds like the original game's. User report (2026-12-01): "it sounds terrible, it was not converted correctly."
+
+Result (2026-12-01): the XMI parse was right (checked against XMI2MID references; tempo is baked into the 120 Hz ticks); the home-made synth was wrong. User chose the AdLib sound in pure Python: `tools/music.py` now models the OPL2 as the Miles AIL driver drove it (datasheet envelopes, KSL, FM depth, chaotic feedback for drums, 9 voices, AIL volume scaling) and wraps loop tails onto loop starts. All music renders in ~35 s; `music_sound` passes. Details: [music conversion](/conversion/music-conversion.md). Waiting on the user's ear check (below).
 
 ## Context
 - Current converter: `tools/music.py` (from [music-and-sound](/tasks/music-and-sound.md)). It parses the 23 DS1 `GSEQ` XMI tracks, synthesizes them with a hand-written, approximate numpy 2-operator FM model (made-up ADSR tables `_ATTACK_S`/`_DECAY_S`, no real OPL2 emulation) using `STDPATCH.AD`, renders 22,050 Hz WAV, and cuts them into `.mus` playlists at XMIDI branch/loop points. Any of these steps can be wrong: the parse (timing at `XMI_HZ = 120`, note durations, controllers, pitch bend, the XMIDI FOR/NEXT loops), the synth, or the slice points.
@@ -36,3 +38,6 @@ The music GemRB plays sounds like the original game's. User report (2026-12-01):
 
 ## Depends on
 - Nothing: this task can start now.
+
+## Questions for the user (needs-user, 2026-12-01)
+- Listen to area music in a game launched from main (e.g. the arena, D1RG2A) and the title theme: does it sound like DS1 on an AdLib/Sound Blaster? If something specific still sounds off (drums, a lead instrument, too much vibrato, loops), say which track or place; tuning is a follow-up.
