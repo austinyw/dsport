@@ -58,5 +58,12 @@ Every task is worked in its own git worktree (default `dsport/.claude/worktrees/
 - Every build, test run and log goes to the worktree's own `build/` (`tools/paths.py`; GUIScripts deploy to `build/gui`, not the GemRB folder). `extract/`, `ref/` and `.venv/` come from the main checkout (`session.py start` prints `VENV <path>`). A worktree build is a full one (~105 s, ~1.5 GB): build before running scenarios.
 - Timing flakes (hostile_turn, set_door) may show up more often while two games run: rerun before investigating.
 
+## Unattended workers (worker-supervisor, 2026-12-01)
+`tools/workers.py` runs the session loop without the user: from the main checkout in a plain PowerShell window, `.venv/Scripts/python.exe tools/workers.py -n 3` starts 3 workers (20 s apart). Each worker loops: `session.py start --dry-run --agent claude`; when a task or an orphan is free it runs `claude -p --permission-mode auto --output-format json` in the main checkout with a fixed prompt: do ONE task through the AGENTS.md loop, turn a blocker into `needs-user` (questions in the task file) instead of waiting, finish, stop. Every task therefore gets a fresh context (the manual `/clear`). Nothing free: the worker sleeps `--idle-min` (15) and looks again; a failed run (a usage limit, a crash) backs off, doubling up to 60 min.
+- `--once`: each worker does at most one task. `--task <slug>`: one worker does that task once (testing, a hand-picked task).
+- Stop gently: `New-Item D:\Downloads\gemrb\dsport\work\workers.stop` (workers exit after their task). Ctrl+C kills the running sessions; their claims and `SESSION.md` stay and are adopted as orphans after 2 h.
+- Logs: `work/worker-logs/summary.log` (one line per session: worker, ok/ERROR, minutes, turns, the session's slug/outcome/why) and `w<N>-<stamp>.json` (the full JSON result). What needs the user shows on the board's "Needs the user" section; `session.py status` shows what is in flight.
+- The child environment drops `CLAUDECODE`, so `workers.py` also runs from inside a Claude session (the smoke test did), but a separate window is the normal way.
+
 ## Ideas
 The user drops ideas into [the ideas inbox](/ideas/inbox.md). At the start of a session, turn each into an idea concept in `/ideas/` (`idea_state: open`); when accepted, link or create the tasks and set `idea_state: accepted`; when rejected, set `rejected` with the reason. Remove handled bullets from the inbox.
