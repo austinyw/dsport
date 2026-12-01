@@ -1,10 +1,14 @@
 """One session = one task = one git worktree. Sessions call this themselves; the user never runs git.
 
 Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, append < /dev/null):
-  session.py start [--task SLUG | --new SLUG]  claim a task and create its worktree; prints WORKTREE and VENV paths.
+  session.py start [--task SLUG | --new SLUG] [--agent claude|gemini] [--dry-run]
+                     claim a task and create its worktree; prints WORKTREE and VENV paths.
                      No option: resume an orphaned worktree (idle > 2 h, its session stopped), else claim the first
                      ready task (okf_tasks order) that no session holds and whose `touches` overlap no held task.
                      --task: that task (refused if held or overlapping); --new: a task the session will write itself.
+                     Tasks tagged `claude-only` / `gemini-only` go only to that harness: --agent names the caller,
+                     else it is detected (CLAUDECODE env = Claude Code; ANTIGRAVITY_AGENT env or launched from WSL =
+                     Antigravity). --dry-run prints what start would do and changes nothing.
   session.py finish SLUG [--no-build]   merge task/SLUG into main (index.md conflicts regenerated), remove the
                             worktree + branch, release the claim, then rebuild main's game if its sources changed
                             (tools/buildstamp.py: Stage A+B when tools/ changed, else B; log in build/build_last.txt),
@@ -202,6 +206,45 @@ def need_main():
         sys.exit(f'run session.py from the main checkout ({paths.MAIN}); this is a worktree')
 
 
+def agent(opts):
+    """The calling harness: 'claude' (Claude Code), 'gemini' (Antigravity) or None (unknown: no task is skipped)."""
+    if opts.get('--agent'):
+        return opts['--agent']
+    if os.environ.get('CLAUDECODE'):
+        return 'claude'
+    if 'ANTIGRAVITY_AGENT' in os.environ or _launched_from_wsl():
+        return 'gemini'
+    return None
+
+
+def parse(args, flags=(), values=(), choices=None, positional=0):
+    """Options of a subcommand: an unknown option, -h/--help or a missing value prints the usage and exits 2."""
+    opts, pos, i = {}, [], 0
+    while i < len(args):
+        a = args[i]
+        if a in flags:
+            opts[a] = True
+        elif a in values and i + 1 < len(args) and not args[i + 1].startswith('-'):
+            opts[a] = args[i + 1]; i += 1
+            if choices and a in choices and opts[a] not in choices[a]:
+                usage(f'{a} must be one of {", ".join(choices[a])}')
+        elif not a.startswith('-') and len(pos) < positional:
+            pos.append(a)
+        else:
+            usage(None if a in ('-h', '--help') else f'unexpected or incomplete argument: {a}')
+        i += 1
+    if len(pos) < positional:
+        usage('missing task slug')
+    return opts, pos
+
+
+def usage(err=None):
+    print(__doc__, file=sys.stderr)
+    if err:
+        print(f'error: {err}', file=sys.stderr)
+    sys.exit(2)
+
+
 def set_in_progress(wt, slug):
     p = os.path.join(wt, '.okf', 'tasks', slug + '.md')
     if os.path.exists(p):
@@ -211,43 +254,59 @@ def set_in_progress(wt, slug):
 
 
 def start(args):
-    need_main()
+    opts, _ = parse(args, flags=('--dry-run',), values=('--task', '--new', '--agent'),
+                    choices={'--agent': ('claude', 'gemini')})
+    if '--task' in opts and '--new' in opts:
+        usage('--task and --new exclude each other')
+    dry = '--dry-run' in opts
+    me = agent(opts)
+    if not dry:                                     # a dry run changes nothing: fine from a worktree too
+        need_main()
     with Lock():
         claims = load()
         now = time.time()
         reg = registered_worktrees()
-        if '--task' not in args and '--new' not in args:
+        tasks = okf_tasks.load()
+        mine = lambda slug: me is None or tasks.get(slug, {}).get('harness') in (None, me)
+        if '--task' not in opts and '--new' not in opts:
             orphans = sorted((now - last_activity(c), s) for s, c in claims.items()
-                             if _norm(c['worktree']) in reg)
+                             if _norm(c['worktree']) in reg and mine(s))
             orphans = [(age, s) for age, s in orphans if age > ORPHAN_H * 3600]
             if orphans:
                 age, slug = orphans[-1]
+                if dry:
+                    print(f'WOULD RESUME {slug} (idle {age / 3600:.1f} h; agent {me or "unknown"})'); return
                 claims[slug]['adopted'] = now; save(claims)
                 print(f'RESUME {slug} (idle {age / 3600:.1f} h): continue from its SESSION.md')
                 print(f'WORKTREE {claims[slug]["worktree"]}')
                 print(f'VENV {paths.VENV}')
                 return
-        tasks = okf_tasks.load()
-        if '--new' in args:
-            slug = args[args.index('--new') + 1]
+        if '--new' in opts:
+            slug = opts['--new']
             if slug in tasks or slug in claims:
                 sys.exit(f'{slug} exists already: use --task')
             touches = []
         else:
             used = held_touches(claims)
-            if '--task' in args:
-                slug = args[args.index('--task') + 1]
+            if '--task' in opts:
+                slug = opts['--task']
                 t = tasks.get(slug) or sys.exit(f'no task {slug}')
+                if not mine(slug):
+                    sys.exit(f'{slug} is tagged {t["harness"]}-only; this session is {me} (--agent overrides detection)')
                 if slug in claims:
                     sys.exit(f'{slug} is held by {claims[slug]["worktree"]}')
                 if clash(t['touches'], used):
                     sys.exit(f'{slug} touches files a held task touches: {", ".join(sorted(claims))}')
             else:
-                free = [t for t in okf_tasks.ready(tasks) if t['slug'] not in claims and not clash(t['touches'], used)]
+                free = [t for t in okf_tasks.ready(tasks) if t['slug'] not in claims and not clash(t['touches'], used)
+                        and mine(t['slug'])]
                 if not free:
-                    sys.exit('no free ready task (all held or overlapping): ' + ', '.join(sorted(claims)))
+                    sys.exit(f'no free ready task for agent {me or "unknown"} (all held, overlapping or for the other '
+                             'harness): ' + ', '.join(sorted(claims)))
                 t = free[0]; slug = t['slug']
             touches = t['touches']
+        if dry:
+            print(f'WOULD CLAIM {slug} (agent {me or "unknown"})'); return
         wt = os.path.join(WT_ROOT, slug)
         if os.path.isdir(wt) and _norm(wt) not in reg and not os.listdir(wt):
             try:
@@ -313,8 +372,8 @@ def remove_worktree(c):
 
 
 def finish(args):
+    opts, (slug,) = parse(args, flags=('--no-build',), positional=1)
     need_main()
-    slug = args[0]
     with Lock():
         claims = load(prune_missing=False)
         c = claims.get(slug) or sys.exit(f'no claim {slug}')
@@ -365,7 +424,7 @@ def finish(args):
         print(f'CLEANED UP {slug} (already merged into main); {tail}')
     else:
         print(f'MERGED {slug} into main; {tail}')
-    if '--no-build' not in args:
+    if '--no-build' not in opts:
         rebuild_main()
 
 
@@ -423,13 +482,13 @@ def rebuild_main():
 
 
 def drop(args):
+    opts, (slug,) = parse(args, flags=('--force',), positional=1)
     need_main()
-    slug = args[0]
     with Lock():
         claims = load(prune_missing=False)
         c = claims.get(slug) or sys.exit(f'no claim {slug}')
         has_branch = branch_exists(c['branch'])
-        if has_branch and git('log', '--oneline', 'HEAD..' + c['branch']).stdout.strip() and '--force' not in args:
+        if has_branch and git('log', '--oneline', 'HEAD..' + c['branch']).stdout.strip() and '--force' not in opts:
             sys.exit(f'{slug}: {c["branch"]} has unmerged commits; pass --force to throw them away')
         removed = remove_worktree(c)
         if has_branch:
@@ -444,6 +503,7 @@ def drop(args):
 
 
 def status(args):
+    parse(args)
     claims = load()
     reg = registered_worktrees()
     now = time.time()
@@ -463,4 +523,7 @@ def status(args):
 
 if __name__ == '__main__':
     cmd, rest = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ('status', [])
-    {'start': start, 'finish': finish, 'drop': drop, 'status': status}.get(cmd, lambda a: sys.exit(__doc__))(rest)
+    cmds = {'start': start, 'finish': finish, 'drop': drop, 'status': status}
+    if cmd not in cmds:
+        usage(None if cmd in ('-h', '--help') else f'unknown command: {cmd}')
+    cmds[cmd](rest)
