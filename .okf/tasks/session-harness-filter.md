@@ -3,7 +3,7 @@ type: task
 title: 'session.py start skips tasks meant for the other harness'
 description: 'A plain `session.py start` claims the first ready task even when it is marked Gemini/Antigravity-only (or Claude Code-only); the session then has to drop it and name another task by hand.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 depends_on: []
@@ -17,6 +17,7 @@ generated:
 # session.py start skips tasks meant for the other harness
 
 ## Goal
+**Result (2026-12-01):** done as part of [session-start-agent-filter](/tasks/session-start-agent-filter.md) (duplicate task).
 `session.py start` with no task never claims a task that the calling harness must not take.
 
 ## Context
