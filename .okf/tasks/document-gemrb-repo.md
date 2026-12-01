@@ -10,7 +10,7 @@ depends_on: []
 touches: [AGENTS.md, .okf/reference/gemrb-reference.md, .okf/project/working-rules.md]
 tags: [docs, gemrb, upstream, workflow]
 generated:
-  by: antigravity
+  by: antigravity/gemini
   at: 2026-11-29T14:46:00Z
 ---
 

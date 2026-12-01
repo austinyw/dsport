@@ -94,6 +94,8 @@ sources:
 
 ## Window handling (hidden by rule)
 
+Screen size: `build_game.write_cfgs` writes `Width=1280`, `Height=720` (windowed, task default-720p) into both the play cfg and the harness cfg. A run can use another size with `harness.py --res WxH` or a scenario's `cfg` key (`widescreen` scenario); the hidden desktop is 1920x1080, so larger windows don't fit. 16:9 needs a widened dialog panel per width ([Dialog continue window](/engine/dialog-continue-window.md)).
+
 The user requires that runs never show a window or take focus. Today `harness.py` launches GemRB on a private Windows desktop that is never displayed; screenshots use PrintWindow (PIL is no longer needed). `--foreground` is the opt-out.
 
 Fullscreen (`GemRB.SetFullScreen(1)` in a `py` step, 2026-11-28, scenario `fullscreen_toggle`) works on the hidden desktop: screenshots come out at the monitor's size (5120x1440 here). Don't `click` while fullscreen: the driver moves the window so its client centre sits on the hidden desktop's cursor, a fullscreen window can't be moved there, the click misses, and later windowed clicks missed too in that run. Each fullscreen->windowed round trip shrinks the window by the frame size (16x14 px) and the picture scales down with it; clicks still hit. A `shot` as the last step can be lost (the run ends before the driver takes it): add a `wait` after it.
