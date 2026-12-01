@@ -1,16 +1,20 @@
 {
   "name": "use_toggle",
-  "about": "Using an object whose IT1R item type has flag 1 toggles it before its USE trigger runs (DSUN.EXE 6BB8:0B56, doors.used_toggle_ids). Lever 2254 in D1RG1D (MAS 29 registers USE -> GPL 17@0x0261) is a hidden scenery door DR2254; clicking its info point runs the USE handler, whose first action sets TQ2254, and the area script closes the door (lever pulled = flag 0x40). A second click switches it back. The handler body (RANGE(party, gate) != 999, then BITSNOOP(gate.0, 1) = closed) opens the lever's gate DR2177 when closed and closes it when open (GPL 17@0x03cd).",
+  "about": "Using an object whose IT1R item type has flag 1 toggles it before its USE trigger runs (DSUN.EXE 6BB8:0B56, doors.used_toggle_ids). Lever 2254 in D1RG1D (MAS 29 registers USE -> GPL 17@0x0261) is a hidden scenery door DR2254; clicking its info point runs the USE handler, whose first action sets TQ2254, and the area script closes the door (lever pulled = flag 0x40). A second click switches it back. The handler body (RANGE(party, gate) != 999, then BITSNOOP(gate.0, 1) = closed) opens the lever's gate DR2177 when closed and closes it when open (GPL 17@0x03cd). NPC 108's in-sight greeting (TL108 = 2, armed by the long init) is held off by DSBOUT = 1 from pre_globals until the init is done (clearing TL108 in globals alone is a race), then TL108 and DSBOUT are cleared.",
   "start": {
     "area": "D1RG1D",
     "pos": [3976, 650],
-    "globals": {"TQ2254": 0, "TL108": 0}
+    "globals": {"TQ2254": 0, "TL108": 0},
+    "pre_globals": {"DSBOUT": 1}
   },
   "watch": ["TU2254", "TQ2254"],
   "timeout": 60,
   "steps": [
-    {"until": "Global(\"TU2254\",\"GLOBAL\",1)", "timeout": 5000},
+    {"until": "Global(\"TU2254\",\"GLOBAL\",1)", "timeout": 8000},
     {"expect": "Global(\"TU2254\",\"GLOBAL\",1)", "label": "MAS 29 registered lever 2254's USE handler"},
+    {"until": "Global(\"PD1RG1D\",\"GLOBAL\",0)", "timeout": 8000},
+    {"do": "SetGlobal(\"TL108\",\"GLOBAL\",0)"},
+    {"do": "SetGlobal(\"DSBOUT\",\"GLOBAL\",0)"},
     {"expect": "OpenState(\"DR2254\",TRUE)", "label": "lever door DR2254 starts at its rest frame (open)"},
     {"expect": "OpenState(\"DR2177\",FALSE)", "label": "gate DR2177 starts closed"},
     {"shot": "before"},
