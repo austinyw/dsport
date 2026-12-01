@@ -1,6 +1,6 @@
 {
   "name": "set_door",
-  "about": "SET_DOOR (REQUEST 2): the lever 2268 in region 1D (info point, USE handler GPL 17@0x030e, script D1RG1D11) opens door 2181 with REQUEST(2, name(-2181), 0, 1) when gflag[95] is 0 and closes it when it is 1. Translated to Unlock+OpenDoor / CloseDoor+Lock on the ARE door DR2181 (stuck in DS, so written locked). L017F01 = 0 takes the branch without the guard fight.",
+  "about": "SET_DOOR (REQUEST 2): the lever 2268 in region 1D (info point, USE handler GPL 17@0x030e, script D1RG1D11) opens door 2181 with REQUEST(2, name(-2181), 0, 1) when gflag[95] is 0 and closes it when it is 1. Translated to Unlock+OpenDoor / CloseDoor+Lock on the ARE door DR2181 (stuck in DS, so written locked). L017F01 = 0 takes the branch without the guard fight. Opening the door also turns guards 260 and 108 hostile when they are in the region (RANGE(gname[5], name(-260)) < 999, range-placed-object), so the scenario removes DS260 and DS108 first (InMyArea tests the first instance by name).",
   "start": {
     "area": "D1RG1D",
     "pos": [
@@ -29,6 +29,19 @@
     {
       "expect": "OpenState(\"DR2181\",FALSE)",
       "label": "door 2181 starts closed"
+    },
+    {
+      "do": "ActionOverride(\"DS260\",DestroySelf())"
+    },
+    {
+      "do": "ActionOverride(\"DS108\",DestroySelf())"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "expect": "!InMyArea(\"DS260\")",
+      "label": "guards 260 and 108 removed, so the opening pull starts no guard fight"
     },
     {
       "click": [

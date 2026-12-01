@@ -1,21 +1,39 @@
-"""DS1 audio conversion: BVOC sound effects -> WAV, GSEQ XMI music -> OPL2 FM WAV + GemRB MUS + songlist.2da.
+"""DS1 audio conversion: BVOC sound effects -> WAV, GSEQ XMI music -> OPL2 (AdLib) WAV + GemRB MUS + songlist.2da.
 
-Pure Python + numpy, using DS1's own STDPATCH.AD (Miles AIL OPL2 FM timbre bank) so builds need no
-external synthesizer or soundfont. Each GSEQ track is parsed once (preserving channel state across
-sections), synthesized via vectorized 2-op FM, and sliced at its XMIDI branch/loop boundaries into
-GemRB .mus playlists (one songlist.2da row per (track, intensity level)).
+Pure Python + numpy, using DS1's own STDPATCH.AD (Miles AIL OPL2 timbre bank) so builds need no
+external synthesizer or soundfont. The synth models the YM3812 the way DS1's Miles AIL AdLib driver
+drove it: 9 two-operator voices, envelopes in 0.1875 dB steps at the datasheet rates (with key scaling),
+key-scale level, waveform select, FM depth and operator feedback as in the chip, and AIL's
+velocity/volume -> total-level scaling. Each GSEQ track is sliced at its XMIDI branch/loop points; each
+slice is rendered on its own and a loop's release tail is wrapped onto its start, so the loop repeats
+without a cut. Run `python tools/music.py <track> [out.wav]` to render one whole track for listening.
 """
-import io, os, struct, wave
+import io, os, struct, sys, wave
 import numpy as np
 import gff, voc
 
-XMI_HZ = 120.0
-SAMPLE_RATE = 22050
-# OPL2 frequency multiplier table (reg 0x20 bits 0..3)
-_MULT = (0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 10.0, 12.0, 12.0, 15.0, 15.0)
-# Approximate OPL2 ADSR times in seconds for 4-bit rate values 0..15 (0 = infinite/instant-off)
-_ATTACK_S = (10.0, 3.0, 1.8, 1.0, 0.55, 0.30, 0.16, 0.085, 0.045, 0.024, 0.013, 0.007, 0.004, 0.002, 0.001, 0.0005)
-_DECAY_S = (30.0, 12.0, 7.0, 4.0, 2.2, 1.2, 0.65, 0.35, 0.19, 0.10, 0.055, 0.030, 0.016, 0.009, 0.005, 0.0025)
+XMI_HZ = 120.0           # XMIDI ticks per second (tempo changes are baked into the tick deltas)
+SAMPLE_RATE = 22050      # output WAV rate
+FS = 44100               # internal synthesis rate (2x, then low-passed and decimated)
+OPL_RATE = 49716.0       # YM3812 sample rate (3.579545 MHz / 72): sets the F-number/block split
+VOICES = 9               # AIL OPL2 driver: 9 melodic two-operator voices
+GAIN = 0.22              # mix level of one full-scale voice; loudest DS1 track (12) peaks near 0.9
+
+# OPL2 frequency multiplier (reg 0x20 bits 0..3)
+_MULT = np.array((0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 12, 12, 15, 15), dtype=np.float64)
+# Datasheet times at rate value 1 with no key scaling: attack 0 -> max, decay/release 0 dB -> 96 dB
+_ATTACK_S_R1 = 2.82624
+_DECAY_S_R1 = 39.28064
+_MAX_DB = 96.0
+_KSL_ROM = (0, 32, 40, 45, 48, 51, 53, 55, 56, 58, 59, 60, 61, 62, 63, 64)
+_KSL_SHIFT = (8, 1, 2, 0)
+# Miles AIL velocity sensitivity (velocity >> 3 -> 0..127)
+_VEL_GRAPH = (82, 85, 88, 91, 94, 97, 100, 103, 106, 109, 112, 115, 118, 121, 124, 127)
+_FM_DEPTH = 4095.0 / 1024.0 * 2.0 * np.pi   # full-scale modulator output -> phase offset (radians)
+_TAIL_MAX_S = 6.0        # cap on a release tail (rate 0 never releases; the voice is reused first)
+_TRI_TREM_HZ, _TRI_VIB_HZ = 3.7, 6.07
+_TREM_DB, _VIB_CENTS = 1.0, 7.0   # shallow AM/vibrato depth (reg 0xBD bits 7/6 clear)
+_TBL = 1024              # waveform/feedback table length per cycle
 
 
 def _read_vlq(data, pos):
@@ -40,7 +58,11 @@ def _iter_iff(data, start, end):
 
 
 def parse_xmi(data: bytes) -> dict:
-    """Parse a DS1 XMI chunk (FORM XDIR / CAT XMID / FORM XMID / EVNT) into notes, branches, and loops."""
+    """Parse a DS1 XMI chunk (FORM XDIR / CAT XMID / FORM XMID / EVNT) into notes, branches, and loops.
+
+    Notes are (tick, dur, ch, note, vel, prog, eff_vol, bend, modwheel). Checked against XMI2MID
+    conversions of the same music: note content matches and 120 ticks/s gives the right tempo.
+    """
     evnt = None
     # DS1's FORM XDIR declares size covering only INFO; CAT XMID follows as a sibling.
     for tag, s, e in _iter_iff(data, 0, len(data)):
@@ -61,8 +83,9 @@ def parse_xmi(data: bytes) -> dict:
     prog = [0] * 16
     vol = [100] * 16
     expr = [127] * 16
+    modw = [0] * 16
     bend = [0.0] * 16   # semitones
-    notes = []          # (tick, dur, ch, note, vel, prog, eff_vol, bend)
+    notes = []
     branches = []       # (branch_id, tick)
     loops = []          # (start_tick, end_tick)
     loop_stack = []
@@ -97,19 +120,21 @@ def parse_xmi(data: bytes) -> dict:
                 dur, pos = _read_vlq(evnt, pos)
                 if vel > 0 and dur > 0:
                     eff_vol = (vol[ch] * expr[ch]) / (127.0 * 127.0)
-                    notes.append((tick, dur, ch, note, vel, prog[ch], eff_vol, bend[ch]))
+                    notes.append((tick, dur, ch, note, vel, prog[ch], eff_vol, bend[ch], modw[ch]))
             elif hi == 0xC0:
                 prog[ch] = evnt[pos]; pos += 1
             elif hi == 0xD0:
                 pos += 1
             elif hi == 0xB0:
                 cc, val = evnt[pos], evnt[pos + 1]; pos += 2
-                if cc == 7:
+                if cc == 1:
+                    modw[ch] = val
+                elif cc == 7:
                     vol[ch] = val
                 elif cc == 11:
                     expr[ch] = val
                 elif cc == 121:
-                    vol[ch] = 100; expr[ch] = 127; bend[ch] = 0.0
+                    vol[ch] = 100; expr[ch] = 127; bend[ch] = 0.0; modw[ch] = 0
                 elif cc == 116:   # XMIDI FOR loop start
                     loop_stack.append(tick)
                 elif cc == 117:   # XMIDI NEXT loop end
@@ -149,124 +174,321 @@ def load_stdpatch(path: str) -> dict:
     return out
 
 
-def _adsr(t: np.ndarray, dur: float, ave: int, ad: int, sr_byte: int) -> np.ndarray:
-    """Vectorized OPL2-like ADSR envelope over time array t (seconds)."""
-    ar, dr = (ad >> 4) & 0xF, ad & 0xF
-    sl, rr = (sr_byte >> 4) & 0xF, sr_byte & 0xF
-    sustain_hold = bool(ave & 0x20)
-    t_a = _ATTACK_S[ar]
-    t_d = _DECAY_S[dr]
-    t_r = _DECAY_S[rr]
-    s_lvl = 10.0 ** (-3.0 * sl / 20.0) if sl < 15 else 0.0
+# ---------------------------------------------------------------- OPL2 model
 
-    # Attack phase: linear ramp 0 -> 1 over [0, t_a]
-    env = np.clip(t / t_a, 0.0, 1.0)
-    # Decay phase: exponential from 1 -> s_lvl starting at t_a
-    after_a = np.maximum(0.0, t - t_a)
-    if sustain_hold:
-        dec = s_lvl + (1.0 - s_lvl) * np.exp(-3.0 * after_a / t_d)
-    else:
-        # Percussive (EG_TYP=0): decays to s_lvl, then releases immediately
-        dec = np.exp(-3.0 * after_a / max(t_d, 0.005))
-    env = np.where(t < t_a, env, dec)
-    # Release phase after note-off (t > dur)
-    after_off = np.maximum(0.0, t - dur)
-    if rr > 0:
-        env = np.where(t > dur, env * np.exp(-4.0 * after_off / t_r), env)
-    else:
-        env = np.where(t > dur, env * np.exp(-4.0 * after_off / 0.5), env)
-    return env
+def _wave_tables() -> np.ndarray:
+    """OPL2 waveforms 0..3 over one cycle (_TBL points): sine, half sine, abs sine, pulse (quarter) sine."""
+    ph = np.arange(_TBL) * (2.0 * np.pi / _TBL)
+    s = np.sin(ph)
+    q = (np.arange(_TBL) * 4 // _TBL) & 1          # quarter 1 and 3 of the cycle
+    return np.stack([s, np.maximum(s, 0.0), np.abs(s), np.where(q == 0, np.abs(s), 0.0)]).astype(np.float32)
 
 
-def _opl_wave(ws: int, phase: np.ndarray) -> np.ndarray:
-    """OPL2 waveform select 0..3."""
-    s = np.sin(phase)
-    w = ws & 3
-    if w == 0:
-        return s
-    if w == 1:
-        return np.maximum(0.0, s)
-    if w == 2:
-        return np.abs(s)
-    # w == 3: quarter-sine pulse (positive only on [0, pi/2) mod pi)
-    p = np.mod(phase, np.pi)
-    return np.where(p < (0.5 * np.pi), np.abs(s), 0.0)
+_WAVES = _wave_tables()
+_FB_LEVELS = np.arange(0.0, _MAX_DB + 0.75, 0.75)   # modulator attenuation steps for the feedback tables
+_FB_TABLES = {}
 
 
-def render_track(parsed: dict, patches: dict, sr: int = SAMPLE_RATE) -> np.ndarray:
-    """Synthesize a parsed XMI track to mono int16 PCM using STDPATCH.AD OPL2 FM patches."""
-    total_s = parsed['total_ticks'] / XMI_HZ
-    buf = np.zeros(int((total_s + 2.0) * sr), dtype=np.float32)
-    two_pi = np.float32(2.0 * np.pi)
+def _feedback_table(fb: int, ws: int) -> np.ndarray:
+    """Steady-state output of a self-feedback operator: [attenuation step, phase] -> output.
 
-    for tick, dur_t, ch, note, vel, prog, eff_vol, bend in parsed['notes']:
-        is_drum = (ch == 9)
-        p = patches.get((127, note)) if is_drum else patches.get((0, prog))
+    The chip feeds (out[n-1] + out[n-2]) >> (9 - fb) back into the operator's phase. That recurrence
+    cannot be vectorised over time, so it is run once per (fb, waveform) for every attenuation step,
+    over one cycle sampled _TBL times, until it settles; notes then read it like a waveform table.
+    """
+    key = (fb, ws)
+    if key not in _FB_TABLES:
+        amp = (10.0 ** (-_FB_LEVELS / 20.0))[:, None]
+        beta = _FM_DEPTH / (2 ** (9 - fb))
+        wave = _WAVES[ws].astype(np.float64)
+        o1 = np.zeros((len(amp), 1)); o2 = np.zeros_like(o1)
+        out = np.zeros((len(amp), _TBL))
+        two_pi = 2.0 * np.pi
+        for cyc in range(4):
+            for k in range(_TBL):
+                ph = k * two_pi / _TBL + beta * (o1 + o2)
+                idx = (np.floor(ph * (_TBL / two_pi)).astype(np.int64)) % _TBL
+                o = amp * wave[idx]
+                o2, o1 = o1, o
+                if cyc == 3:
+                    out[:, k] = o[:, 0]
+        _FB_TABLES[key] = out.astype(np.float32)
+    return _FB_TABLES[key]
+
+
+_FB_SEQ_CACHE = {}
+_FB_CHAOS_GAIN = 1.0     # loop gain above which feedback turns noisy and must be run sample by sample
+
+
+def _feedback_seq(fb: int, ws: int, att_db: np.ndarray, step: float) -> np.ndarray:
+    """Run a self-feedback operator sample by sample (phase step in 1/1024 cycles per sample).
+
+    Needed where the loop gain is high: drum patches use a full-level modulator with feedback 5..7,
+    which the chip turns into noise (hi-hats, snares). Integer phase/output as in the chip.
+    """
+    amp = (4084.0 * 10.0 ** (-att_db / 20.0)).tolist()
+    w = _WAVES[ws].tolist()
+    shift = 9 - fb
+    o1 = o2 = 0
+    ph = 0.0
+    out = [0] * len(amp)
+    for k, a in enumerate(amp):
+        o = int(a * w[(int(ph) + ((o1 + o2) >> shift)) & 1023])
+        out[k] = o
+        o2 = o1; o1 = o
+        ph += step
+    return np.array(out, dtype=np.float32) * np.float32(1.0 / 4084.0)
+
+
+def _freq_block(f: float):
+    """F-number and block AIL would program for frequency f (F-number kept in its top octave half)."""
+    base = f * (1 << 20) / OPL_RATE
+    block = int(np.clip(np.floor(np.log2(max(base, 1e-9) / 343.0)), 0, 7))
+    fnum = int(min(1023, round(base / (1 << block))))
+    return fnum, block
+
+
+def _rate_speed(r_eff: int) -> float:
+    """Envelope speed relative to rate value 1 for an effective rate 4*R + key-scale offset (0..63)."""
+    return (2.0 ** ((r_eff >> 2) - 1)) * (4 + (r_eff & 3)) / 4.0
+
+
+def _envelope_db(n: int, kon: int, ave: int, ad: int, sr_b: int, keycode: int):
+    """Attenuation in dB over n samples for one operator keyed on for kon samples, and the sample
+    count after which it stays silent (>= 96 dB)."""
+    rof = keycode if (ave & 0x10) else keycode >> 2
+    ar, dr = ad >> 4, ad & 15
+    sl, rr = sr_b >> 4, sr_b & 15
+    if ar == 0:                      # attack rate 0: the operator never sounds
+        return np.zeros(0, dtype=np.float32), 0
+
+    def slope(r):                    # decay/release dB per second (0 = holds)
+        return 0.0 if r == 0 else _MAX_DB * _rate_speed(min(63, 4 * r + rof)) / _DECAY_S_R1
+
+    ra = min(63, 4 * ar + rof)
+    t_a = 0.0 if ra >= 60 else _ATTACK_S_R1 / _rate_speed(ra)
+    sl_db = 93.0 if sl == 15 else 3.0 * sl
+    d_sl, r_sl = slope(dr), slope(rr)
+
+    def key_on(t):
+        # Attack: the chip steps attenuation by (att + 1) / 8 per tick, so (att + 1) falls geometrically
+        # from 512 units (96 dB) to 1 unit over the attack time.
+        # t is ascending: split it at the end of the attack instead of computing both curves everywhere
+        k = int(np.searchsorted(t, t_a))
+        out = np.empty(len(t), dtype=np.float32)
+        if k:
+            out[:k] = (512.0 * np.exp(np.float32(-np.log(512.0) / t_a) * t[:k]) - 1.0) * 0.1875
+        u = t[k:] - np.float32(t_a)
+        if d_sl > 0.0:
+            t_d = sl_db / d_sl
+            att_d = np.minimum(u * np.float32(d_sl), np.float32(sl_db))
+            if not (ave & 0x20) and r_sl > 0.0:
+                # EG type 0 (percussive): after reaching the sustain level it keeps falling at the release rate
+                att_d += np.maximum(u - np.float32(t_d), 0.0) * np.float32(r_sl)
+            out[k:] = att_d
+        else:
+            out[k:] = 0.0
+        return out
+
+    kon_s = np.float32(kon / FS)
+    lvl_off = float(key_on(np.array([kon_s], dtype=np.float32))[0])
+
+    def curve(t):                     # release from wherever the key-off found the envelope
+        k = int(np.searchsorted(t, kon_s))
+        out = np.empty(len(t), dtype=np.float32)
+        out[:k] = key_on(t[:k])
+        out[k:] = np.float32(lvl_off) + (t[k:] - kon_s) * np.float32(r_sl)
+        return np.clip(out, 0.0, _MAX_DB, out=out)
+
+    # Find where it falls silent on a 1 ms grid first, then evaluate per sample only up to there.
+    step = FS // 1000
+    coarse = curve(np.arange(0, n, step, dtype=np.float32) / np.float32(FS))
+    loud = np.nonzero(coarse < _MAX_DB - 0.01)[0]
+    end = min(n, (int(loud[-1]) + 2) * step) if len(loud) else 0
+    att = curve(np.arange(end, dtype=np.float32) / np.float32(FS))
+    loud = np.nonzero(att < _MAX_DB - 0.01)[0]
+    end = int(loud[-1]) + 1 if len(loud) else 0
+    return att[:end], end
+
+
+def _ksl_db(ksl_reg: int, fnum: int, block: int) -> float:
+    ksl = (_KSL_ROM[fnum >> 6] << 2) - ((8 - block) << 5)
+    if ksl <= 0:
+        return 0.0
+    return (ksl >> _KSL_SHIFT[ksl_reg & 3]) * 0.1875
+
+
+def _phase_index(n, f_hz, vib, t0):
+    """Phase (in table steps) of an operator starting at 0 on key-on, with optional chip vibrato."""
+    step = f_hz * _TBL / FS
+    if not vib:
+        return np.arange(n, dtype=np.float64) * step
+    t = (t0 + np.arange(n)) / FS
+    tri = 2.0 * np.abs(2.0 * ((t * _TRI_VIB_HZ) % 1.0) - 1.0) - 1.0
+    ratio = 2.0 ** (_VIB_CENTS * tri / 1200.0)
+    return np.concatenate(([0.0], np.cumsum(step * ratio[:-1])))
+
+
+def _tremolo_db(n, t0):
+    t = (t0 + np.arange(n)) / FS
+    return (_TREM_DB * np.abs(2.0 * ((t * _TRI_TREM_HZ) % 1.0) - 1.0)).astype(np.float32)
+
+
+def _scaled_tl(tl: int, vol127: int) -> int:
+    """AIL: output level (63 - TL) scales linearly with the composite channel volume."""
+    return 63 - ((63 - tl) * vol127) // 127
+
+
+def _allocate(events):
+    """AIL-style voice allocation over (start, end) sample pairs sorted by start.
+
+    A keyed-off voice is reused first (the one released longest ago); with none free the oldest
+    sounding note is stolen. Returns, per note, the sample where its voice is taken (or None).
+    """
+    voices = []              # [key_off, start, note_index]
+    cut = [None] * len(events)
+    for i, (s, e) in enumerate(events):
+        free = [v for v in voices if v[0] <= s]
+        if free:
+            v = min(free, key=lambda v: v[0])
+        elif len(voices) < VOICES:
+            v = None
+        else:
+            v = min(voices, key=lambda v: v[1])
+        if v is not None:
+            cut[v[2]] = s
+            voices.remove(v)
+        voices.append([e, s, i])
+    return cut
+
+
+def _render_note(note, patches, n_max, t0):
+    """Render one note (sample-aligned to t0 = its start sample) for at most n_max samples."""
+    tick, dur_t, ch, key, vel, prog, eff_vol, bend, modw = note
+    is_drum = ch == 9
+    p = patches.get((127, key)) if is_drum else patches.get((0, prog))
+    if p is None:
+        p = patches.get((0, 0))
         if p is None:
-            p = patches.get((0, 0))
-            if p is None:
-                continue
-        trans, m_ave, m_ksl, m_ad, m_sr, m_ws, fb_cnt, c_ave, c_ksl, c_ad, c_sr, c_ws = p
+            return None
+    trans, m_ave, m_ksl, m_ad, m_sr, m_ws, fb_cnt, c_ave, c_ksl, c_ad, c_sr, c_ws = p
+    if is_drum:
+        midi_note = float(trans if trans > 0 else key)
+    else:
+        midi_note = key + (trans - 256 if trans >= 128 else trans) + bend
+    f0 = 440.0 * 2.0 ** ((midi_note - 69.0) / 12.0)
+    fnum, block = _freq_block(f0)
+    keycode = (block << 1) | ((fnum >> 9) & 1)
 
-        if is_drum:
-            midi_note = float(trans if trans > 0 else note)
-        else:
-            st = trans - 256 if trans >= 128 else trans
-            midi_note = float(note + st) + bend
-        f0 = 440.0 * (2.0 ** ((midi_note - 69.0) / 12.0))
-        f_m = f0 * _MULT[m_ave & 0x0F]
-        f_c = f0 * _MULT[c_ave & 0x0F]
+    vol = (_VEL_GRAPH[vel >> 3] * eff_vol)          # 0..127, AIL composite volume
+    vol127 = int(round(vol))
+    additive = bool(fb_cnt & 1)
+    tl_m = m_ksl & 0x3F
+    tl_c = _scaled_tl(c_ksl & 0x3F, vol127)
+    if additive:
+        tl_m = _scaled_tl(tl_m, vol127)
+    if tl_c >= 63 and (not additive or tl_m >= 63):
+        return None
+    if modw >= 64:                       # AIL: mod wheel switches chip vibrato on
+        m_ave |= 0x40; c_ave |= 0x40
 
-        dur_s = dur_t / XMI_HZ
-        rr = c_sr & 0x0F
-        rel_s = min(1.5, _DECAY_S[rr] * 1.5 if rr > 0 else 0.4)
-        if not (c_ave & 0x20):
-            # Percussive envelope dies on its own; cap tail
-            dur_s = min(dur_s, 0.8)
-            rel_s = min(rel_s, 0.6)
-        tot_note_s = dur_s + rel_s
+    kon = int(round(dur_t / XMI_HZ * FS))
+    n = kon + int(_TAIL_MAX_S * FS)
+    env_c, end_c = _envelope_db(n, kon, c_ave, c_ad, c_sr, keycode)
+    env_m, end_m = _envelope_db(n, kon, m_ave, m_ad, m_sr, keycode)
+    n_nat = max(end_c, end_m if additive else 0)       # natural length, before the voice is retaken
+    n = min(n_max, n_nat)
+    if n <= 0:
+        return None
+    pad = lambda e: np.pad(e[:n_nat], (0, n_nat - min(len(e), n_nat)), constant_values=_MAX_DB)
+    env_c, env_m = pad(env_c), pad(env_m)
 
-        i0 = int(tick / XMI_HZ * sr)
-        n_samp = int(tot_note_s * sr)
-        if n_samp <= 0 or i0 >= len(buf):
-            continue
-        i1 = min(len(buf), i0 + n_samp)
-        n_samp = i1 - i0
-        t = np.arange(n_samp, dtype=np.float32) / np.float32(sr)
+    att_c = env_c[:n] + np.float32(tl_c * 0.75 + _ksl_db(c_ksl >> 6, fnum, block))
+    att_m = env_m + np.float32(tl_m * 0.75 + _ksl_db(m_ksl >> 6, fnum, block))
+    if c_ave & 0x80:
+        att_c = att_c + _tremolo_db(n, t0)
+    if m_ave & 0x80:
+        att_m = att_m + _tremolo_db(n_nat, t0)
 
-        a_m = np.float32(10.0 ** (-0.75 * (m_ksl & 0x3F) / 20.0))
-        a_c = np.float32(10.0 ** (-0.75 * (c_ksl & 0x3F) / 20.0) * (vel / 127.0) * eff_vol)
-        if a_c < 1e-4:
-            continue
-
-        env_m = _adsr(t, dur_s, m_ave, m_ad, m_sr).astype(np.float32)
-        env_c = _adsr(t, dur_s, c_ave, c_ad, c_sr).astype(np.float32)
-
-        ph_m = (two_pi * np.float32(f_m)) * t
-        fb = (fb_cnt >> 1) & 7
+    f_m = f0 * _MULT[m_ave & 15]
+    ph_c = _phase_index(n, f0 * _MULT[c_ave & 15], c_ave & 0x40, t0)
+    fb = (fb_cnt >> 1) & 7
+    loop_gain = 2.0 * _FM_DEPTH / (2 ** (9 - fb)) * 10.0 ** (-tl_m * 0.75 / 20.0) if fb else 0.0
+    if loop_gain >= _FB_CHAOS_GAIN and not (m_ave & 0xC0):
+        # Same feedback, pitch and modulator envelope always give the same output: cache it (drums
+        # repeat; a hit whose envelope dies before key-off is the same whatever the note length).
+        key = (fb, m_ws & 3, round(f_m, 3), hash(att_m.tobytes()))
+        mod = _FB_SEQ_CACHE.get(key)
+        if mod is None:
+            # Sample by sample only while the loop gain stays >= 1; the quieter rest is periodic,
+            # so the steady-state table (indexed by the same phase) is exact enough there.
+            hot = np.nonzero(att_m <= 20.0 * np.log10(loop_gain / _FB_CHAOS_GAIN) + tl_m * 0.75)[0]
+            k = int(hot[-1]) + 1 if len(hot) else 0
+            m_idx = _phase_index(n_nat, f_m, 0, t0).astype(np.int64) & (_TBL - 1)
+            lvl = np.minimum((att_m / 0.75 + 0.5).astype(np.int64), len(_FB_LEVELS) - 1)
+            mod = _feedback_table(fb, m_ws & 3)[lvl, m_idx]
+            if k:
+                mod[:k] = _feedback_seq(fb, m_ws & 3, att_m[:k], f_m * _TBL / FS)
+            _FB_SEQ_CACHE[key] = mod
+        mod = mod[:n]
+    else:
+        att_m = att_m[:n]
+        m_idx = _phase_index(n, f_m, m_ave & 0x40, t0).astype(np.int64) & (_TBL - 1)
         if fb:
-            fb_amt = np.float32(0.06 * (2 ** (fb - 1)))
-            mod = a_m * env_m * _opl_wave(m_ws, ph_m + fb_amt * np.sin(ph_m))
+            lvl = np.minimum((att_m / 0.75 + 0.5).astype(np.int64), len(_FB_LEVELS) - 1)
+            mod = _feedback_table(fb, m_ws & 3)[lvl, m_idx]
         else:
-            mod = a_m * env_m * _opl_wave(m_ws, ph_m)
+            mod = _WAVES[m_ws & 3][m_idx] * (10.0 ** (-att_m / 20.0)).astype(np.float32)
+    amp_c = (10.0 ** (-att_c / 20.0)).astype(np.float32)
+    if additive:
+        out = amp_c * _WAVES[c_ws & 3][ph_c.astype(np.int64) & (_TBL - 1)] + mod
+    else:
+        c_idx = (ph_c + mod * (_FM_DEPTH * _TBL / (2.0 * np.pi))).astype(np.int64) & (_TBL - 1)
+        out = amp_c * _WAVES[c_ws & 3][c_idx]
+    return out.astype(np.float32)
 
-        ph_c = (two_pi * np.float32(f_c)) * t
-        if fb_cnt & 1:   # additive
-            out = (a_c * env_c) * _opl_wave(c_ws, ph_c) + (np.float32(0.5 * (vel / 127.0) * eff_vol)) * mod
-        else:            # FM
-            out = (a_c * env_c) * _opl_wave(c_ws, ph_c + np.float32(4.0) * mod)
 
-        buf[i0:i1] += out
+def _decimate(buf: np.ndarray) -> np.ndarray:
+    """Low-pass (windowed sinc at 10 kHz) and halve the sample rate FS -> SAMPLE_RATE."""
+    k = np.arange(-48, 49)
+    h = np.sinc(2.0 * 10000.0 / FS * k) * np.blackman(len(k))
+    h /= h.sum()
+    return np.convolve(buf, h.astype(np.float32), mode='same')[::2]
 
-    # Trim to track length + short tail, normalize cleanly to int16
-    end_idx = min(len(buf), int((total_s + 0.5) * sr))
-    buf = buf[:end_idx]
-    peak = float(np.max(np.abs(buf))) if len(buf) else 0.0
-    if peak > 1e-6:
-        # Soft-limit loud peaks while preserving dynamics
-        scale = 0.85 / peak if peak > 1.0 else min(0.85 / peak, 1.5)
-        buf = np.tanh(buf * np.float32(scale))
-    return (buf * 30000.0).astype(np.int16)
+
+def render_segment(parsed: dict, patches: dict, t0: int, t1: int, wrap: bool = False) -> np.ndarray:
+    """Render the notes starting in ticks [t0, t1) to int16 PCM at SAMPLE_RATE.
+
+    wrap=True treats the segment as a loop: release tails that run past t1 are added onto its start,
+    as they would sound when the loop repeats. Otherwise the tails are cut at t1.
+    """
+    notes = sorted((nt for nt in parsed['notes'] if t0 <= nt[0] < t1), key=lambda x: x[0])
+    length = max(1, int(round((t1 - t0) / XMI_HZ * FS)))
+    starts = [int(round((nt[0] - t0) / XMI_HZ * FS)) for nt in notes]
+    offs = [s + int(round(nt[1] / XMI_HZ * FS)) for s, nt in zip(starts, notes)]
+    cuts = _allocate(list(zip(starts, offs)))
+    buf = np.zeros(length + int(_TAIL_MAX_S * FS) + 1, dtype=np.float32)
+    for nt, s, c in zip(notes, starts, cuts):
+        n_max = (c - s) if c is not None else len(buf) - s
+        if n_max <= 0:
+            continue
+        out = _render_note(nt, patches, n_max, s + int(round(t0 / XMI_HZ * FS)))
+        if out is None:
+            continue
+        if c is not None and len(out) >= c - s:
+            # The voice is retaken here: the chip would re-attack from this level; fade over 1 ms
+            # instead of jumping to silence.
+            f = min(len(out), int(0.001 * FS))
+            out[len(out) - f:] *= np.linspace(1.0, 0.0, f, dtype=np.float32)
+        buf[s:s + len(out)] += out
+    seg = buf[:length].copy()
+    if wrap:
+        tail = buf[length:]
+        for k in range(0, len(tail), length):
+            part = tail[k:k + length]
+            seg[:len(part)] += part
+    pcm = _decimate(seg * np.float32(GAIN))
+    return (np.clip(pcm, -1.0, 1.0) * 32767.0).astype(np.int16)
 
 
 def _pcm_to_wav(pcm: np.ndarray, sr: int = SAMPLE_RATE) -> bytes:
@@ -279,32 +501,27 @@ def _pcm_to_wav(pcm: np.ndarray, sr: int = SAMPLE_RATE) -> bytes:
     return bio.getvalue()
 
 
-def _write_mus(binm: str, pl_name: str, pcm: np.ndarray, intro_range, loop_range, sr: int = SAMPLE_RATE):
+def _write_mus(binm: str, pl_name: str, intro_pcm, loop_pcm):
     """Write music/<pl_name>.mus and music/<pl_name>/<pl_name>{A,B}.wav."""
     sub = os.path.join(binm, pl_name)
     os.makedirs(sub, exist_ok=True)
     lines = [pl_name]
-    if intro_range is not None:
-        i0, i1 = intro_range
-        l0, l1 = loop_range
-        open(os.path.join(sub, f'{pl_name}A.wav'), 'wb').write(_pcm_to_wav(pcm[i0:i1], sr))
-        open(os.path.join(sub, f'{pl_name}B.wav'), 'wb').write(_pcm_to_wav(pcm[l0:l1], sr))
+    if intro_pcm is not None:
+        open(os.path.join(sub, f'{pl_name}A.wav'), 'wb').write(_pcm_to_wav(intro_pcm))
+        open(os.path.join(sub, f'{pl_name}B.wav'), 'wb').write(_pcm_to_wav(loop_pcm))
         lines += ['2', 'A', 'B   B   @TAG end']
     else:
-        l0, l1 = loop_range
-        open(os.path.join(sub, f'{pl_name}A.wav'), 'wb').write(_pcm_to_wav(pcm[l0:l1], sr))
+        open(os.path.join(sub, f'{pl_name}A.wav'), 'wb').write(_pcm_to_wav(loop_pcm))
         lines += ['1', 'A   A   @TAG end']
     open(os.path.join(binm, f'{pl_name.lower()}.mus'), 'w', encoding='ascii', newline='\n').write('\n'.join(lines) + '\n')
 
 
-def _section_slices(parsed: dict, total_samples: int, sr: int = SAMPLE_RATE):
-    """Return [(branch_id, intro_slice_or_None, loop_slice)] for a parsed track."""
-    def t2s(t):
-        return min(total_samples, max(0, int(t / XMI_HZ * sr)))
-
+def _section_ranges(parsed: dict):
+    """Return [(branch_id, intro_ticks_or_None, loop_ticks)] for a parsed track."""
     branches = parsed['branches']
     loops = parsed['loops']
     tot = parsed['total_ticks']
+    min_loop = int(XMI_HZ / 4)
     out = []
     if branches:
         for idx, (bid, t0) in enumerate(branches):
@@ -316,17 +533,15 @@ def _section_slices(parsed: dict, total_samples: int, sr: int = SAMPLE_RATE):
             else:
                 ls, le = t0, t1
             intro_start = 0 if idx == 0 else t0
-            intro = (t2s(intro_start), t2s(ls)) if (ls - intro_start) >= 24 else None
-            loop = (t2s(ls), max(t2s(ls) + sr // 4, t2s(le)))
-            out.append((bid, intro, loop))
+            intro = (intro_start, ls) if (ls - intro_start) >= 24 else None
+            out.append((bid, intro, (ls, max(ls + min_loop, le))))
     else:
         if loops:
             ls, le = max(loops, key=lambda x: x[1] - x[0])
         else:
             ls, le = 0, tot
-        intro = (0, t2s(ls)) if ls >= 24 else None
-        loop = (t2s(ls), max(t2s(ls) + sr // 4, t2s(le)))
-        out.append((1, intro, loop))
+        intro = (0, ls) if ls >= 24 else None
+        out.append((1, intro, (ls, max(ls + min_loop, le))))
     return out
 
 
@@ -350,23 +565,24 @@ def build_audio(ds1_data: str, bino: str, binm: str):
         open(os.path.join(bino, f'D1S{sid:03d}.WAV'), 'wb').write(wav)
         sound_ids.add(sid)
 
-    # 2. Music: GSEQ -> OPL2 FM WAV + .MUS + songlist.2da
+    # 2. Music: GSEQ -> OPL2 WAV + .MUS + songlist.2da
     patches = load_stdpatch(os.path.join(ds1_data, 'STDPATCH.AD'))
     song_idx = {}
     rows = ['2DA V1.0', '*', '        Name            RESOURCE', '0       no_music        *']
     row_num = 1
     for tid in sorted(res.types.get('GSEQ', {})):
         parsed = parse_xmi(res.get('GSEQ', tid))
-        pcm = render_track(parsed, patches)
-        for bid, intro, loop in _section_slices(parsed, len(pcm)):
+        for bid, intro, loop in _section_ranges(parsed):
+            intro_pcm = render_segment(parsed, patches, *intro) if intro else None
+            loop_pcm = render_segment(parsed, patches, *loop, wrap=True)
             pl = f'DM{tid:02d}_{bid}'
-            _write_mus(binm, pl, pcm, intro, loop)
+            _write_mus(binm, pl, intro_pcm, loop_pcm)
             song_idx[(tid, bid)] = row_num
             rows.append(f'{row_num:<8}d1_t{tid:02d}_s{bid:<8}{pl.lower()}.mus')
             row_num += 1
             if tid == 17 and bid == 1:
                 # DS1 main menu theme (Start.py loads theme.mus)
-                _write_mus(binm, 'THEME', pcm, intro, loop)
+                _write_mus(binm, 'THEME', intro_pcm, loop_pcm)
 
     open(os.path.join(bino, 'songlist.2da'), 'w', encoding='ascii', newline='\n').write('\n'.join(rows) + '\n')
 
@@ -385,3 +601,20 @@ def build_audio(ds1_data: str, bino: str, binm: str):
         region_songs[rid] = [day, day, 0, battle, 0]
 
     return sound_ids, song_idx, region_tracks, region_songs
+
+
+def main(argv):
+    """Render one whole GSEQ track to a WAV for listening: music.py <track> [out.wav] [ds1_dir]."""
+    import paths
+    tid = int(argv[0])
+    out = argv[1] if len(argv) > 1 else f'dm{tid:02d}.wav'
+    ds1 = argv[2] if len(argv) > 2 else paths.DS1_DATA
+    res = gff.GFF(os.path.join(ds1, 'RESOURCE.GFF'))
+    parsed = parse_xmi(res.get('GSEQ', tid))
+    pcm = render_segment(parsed, load_stdpatch(os.path.join(ds1, 'STDPATCH.AD')), 0, parsed['total_ticks'])
+    open(out, 'wb').write(_pcm_to_wav(pcm))
+    print(f'track {tid}: {len(pcm) / SAMPLE_RATE:.1f} s, peak {int(np.abs(pcm).max())} -> {out}')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

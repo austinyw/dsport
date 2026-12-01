@@ -1,12 +1,14 @@
 """Run a scripted play-test scenario in GemRB and print a compact, structured report.
 
-usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--raw] [--log-all] [--foreground] [--res WxH]
+usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--raw] [--log-all] [--foreground] [--res WxH] [--stale-ok]
        harness.py --all [-j N] [--retry N] [name ...]
   The game runs on a private, never-shown desktop (no window, no flash, no focus change) unless
   --foreground (or --keep-open) is given.
   --all runs every scenario (or the named ones), N GemRB instances at once (default 4), each with its own
   folder, cache and desktop (build/harness/slot<n>); one line per scenario, failures rerun one at a time
   (default once; passing then = flaky), then a summary. Exit 1 if any scenario still fails.
+  A build older than this checkout's sources (tools/buildstamp.py; GUIScripts changes excepted, they are synced)
+  is refused with exit 2 unless --stale-ok is given.
 
 The scenario (format: .okf/testing/scenario-format.md) names a start state (area, position, globals, items)
 and steps (move, talk, say, continue, expect, shot, ...). This driver:
@@ -766,7 +768,20 @@ def opt(argv, name, default):
     return default
 
 
+def check_build(argv):
+    """The build must match this checkout's sources: GUIScripts synced over an older game crash it (main-build-stale)."""
+    import buildstamp
+    s = buildstamp.stale(ignore_gui=True)
+    if s and '--stale-ok' not in argv:
+        print(f'STALE BUILD: {s["why"]}\n  rebuild: {paths.VENV} tools/build_game.py {s["stage"]}'
+              f'   (or pass --stale-ok to run anyway)')
+        return False
+    return True
+
+
 def main(argv):
+    if not check_build(argv):
+        return 2
     if '--all' in argv:
         vals = {a for i, a in enumerate(argv) if i and argv[i - 1] in ('-j', '--retry')}
         names = [a for a in argv if not a.startswith('-') and a not in vals]

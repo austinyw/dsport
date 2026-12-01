@@ -26,7 +26,7 @@ from ie import formats as F
 import rgn2area
 
 from paths import CHECKOUT as DSPORT, GEMRB, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
-import paths
+import paths, buildstamp, buildlock
 
 DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
 START_REGION = 0x2A                                     # DS1 opens in the arena
@@ -44,6 +44,15 @@ AREA_ART = (('.TIS', F.TYPE_TIS), ('.MOS', F.TYPE_MOS), ('SR.BMP', F.TYPE_BMP), 
 SRCDIR = os.path.join(WORK, 'ds1', 'src')              # Stage A output
 MERGED = os.path.join(WORK, 'ds1', 'merged')           # Stage B input: src + patches
 PATCHES = os.path.join(DSPORT, 'patches', 'ds1')
+
+
+def exclusive(stage):
+    """Run the stage holding WORK's build lock (buildlock.py): two builds sharing one WORK wait for each other."""
+    def wrap(*a, **k):
+        with buildlock.held(WORK, 'build'):
+            return stage(*a, **k)
+    wrap.__name__, wrap.__doc__ = stage.__name__, stage.__doc__
+    return wrap
 
 
 def empty_key():
@@ -76,9 +85,11 @@ def read_kv(path):
     return out
 
 
+@exclusive
 def extract(regions=None):
     """Stage A: game files -> SRCDIR (removed and written anew)."""
     src = SRCDIR
+    buildstamp.clear(buildstamp.STAMP_A)                  # a failed Stage A leaves no stamp
     if os.path.isdir(src):
         shutil.rmtree(src)
     bino = os.path.join(src, 'bin', 'override')           # binaries without a plaintext source yet
@@ -198,6 +209,8 @@ def extract(regions=None):
     print(f'  script dialogs: {sum(map(len, by_id.values()))} on helper owners '
           f'({len(by_id.get(0, []))} narration, {len(by_id) - (0 in by_id)} portraits); '
           f'{wrapped} owner actions kept on Player1')
+    # global script: a rest moves the DS clock timers on by 8 DS hours, not GemRB's 1
+    print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {bafbuild.rest_baf(ctx, src)} DS clock timers')
     # every .baf compiles in Stage B (baf.compile_dir raises otherwise): <AREA>.baf is the area script
     scripts = {os.path.splitext(f)[0].upper() for f in os.listdir(os.path.join(src, 'baf')) if f.lower().endswith('.baf')}
     for a in areas.values():
@@ -243,6 +256,7 @@ def extract(regions=None):
     with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
         f.write(f'# new game start (Stage A)\nstart_area: {json.dumps(start)}\nstart_pos: {json.dumps([int(ex), int(ey)])}\n')
     print(f'  {len(areas)} areas, {len(ab.done)} actor types, {n_exits} exits')
+    buildstamp.write_a()
     print('extracted', src)
 
 
@@ -261,10 +275,12 @@ def merge_patches():
     return n
 
 
+@exclusive
 def compile_game():
     """Stage B: SRCDIR + PATCHES + port content -> the game in OUT (no game files read)."""
     if not os.path.isfile(os.path.join(SRCDIR, 'game.yaml')):
         sys.exit(f'{SRCDIR} has no game.yaml: run Stage A (install.py, or build_game.py a) first')
+    buildstamp.clear(buildstamp.STAMP_B)                  # a failed Stage B leaves no stamp
     print(f'  {merge_patches()} patch files from {PATCHES}')
     src = MERGED
     if os.path.isdir(GAME):
@@ -345,6 +361,7 @@ def compile_game():
     deploy_guiscripts()
     # 6. launch configs
     write_cfgs()
+    buildstamp.write_b()                                  # which sources this game was built from
     print('built', GAME, '| start area', start, '| cfg', paths.CFG)
 
 
@@ -377,6 +394,7 @@ def pack_area_art(names):
     return len(bifs)
 
 
+@exclusive
 def main(regions=None):
     extract(regions)
     compile_game()
@@ -405,7 +423,11 @@ def write_cfgs():
             f'SavePath={paths.SAVES}\n'
             'Width=1280\nHeight=720\nBpp=32\nFullscreen=0\nSkipIntroVideos=1\n'
             'MaxPartySize=4\n')   # Dark Sun's four party slots; darksun Game.py passes it to GameSetPartySize
-    open(paths.CFG, 'w').write(text + ('DebugMode=4\n' if TRACE else ''))   # 4: variable writes, for dlgtrace.py
+    # GUIEnhancements: GemRB's default 23 plus 8 (the area view ignores input, so stops edge
+    # scrolling, while the pointer is outside the window). Not in the test cfg: the harness posts
+    # clicks to the window while the real pointer may be elsewhere, and those would be ignored.
+    open(paths.CFG, 'w').write(text + 'GUIEnhancements=31\n'
+                               + ('DebugMode=4\n' if TRACE else ''))   # 4: variable writes, for dlgtrace.py
     open(paths.TEST_CFG, 'w').write(text + 'DSAutoTest=1\n')
     os.makedirs(paths.CACHE, exist_ok=True)
     os.makedirs(paths.SAVES, exist_ok=True)
@@ -413,7 +435,8 @@ def write_cfgs():
 
 if __name__ == '__main__':
     stage = sys.argv[1] if len(sys.argv) > 1 else 'ab'
-    if 'a' in stage:
-        extract()
-    if 'b' in stage:
-        compile_game()
+    with buildlock.held(WORK, 'build'):                   # A and B as one: no other build slips in between
+        if 'a' in stage:
+            extract()
+        if 'b' in stage:
+            compile_game()

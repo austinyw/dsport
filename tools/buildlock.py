@@ -1,0 +1,73 @@
+"""One build at a time per work folder (main-rebuild-race, 2026-12-01).
+
+Stage A edits some files in place after writing them (bafbuild.write_usewith_dialogs inserts a state into a
+dialog it wrote earlier), so two builds sharing one WORK interleave and double that state ("duplicate state
+label usewith1202" in Stage B). build_game.py's stages hold an exclusive, waiting lock on WORK/.build.lock
+for their whole run; a second build in the same checkout (a manual run, finish's rebuild of main, a session
+with DS_WORK pointing elsewhere) waits for the first. Reentrant within a process (main() runs both stages).
+Windows: msvcrt; WSL/Linux: fcntl. The OS drops the lock when the process dies, so no stale lock files.
+"""
+import contextlib, os, sys, time
+
+_held = {}            # lock path -> [open file, depth]
+
+
+def _try_lock(f):
+    if sys.platform == 'win32':
+        import msvcrt
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def _unlock(f):
+    if sys.platform == 'win32':
+        import msvcrt
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def held(folder, what='build', poll=2.0, out=sys.stdout):
+    """Hold `folder`/.build.lock exclusively for the block, waiting (with one notice) while another process holds it."""
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.normcase(os.path.abspath(os.path.join(folder, '.build.lock')))
+    if path in _held:
+        _held[path][1] += 1
+        try:
+            yield
+        finally:
+            _held[path][1] -= 1
+        return
+    f = open(path, 'a+')
+    waited = False
+    while True:
+        try:
+            _try_lock(f)
+            break
+        except OSError:
+            if not waited:
+                print(f'waiting for another {what} using {folder} ...', file=out, flush=True)
+                waited = True
+            time.sleep(poll)
+    _held[path] = [f, 1]
+    try:
+        yield
+    finally:
+        del _held[path]
+        try:
+            _unlock(f)
+        finally:
+            f.close()
+
+
+if __name__ == '__main__':
+    # tools/buildlock.py <folder> <seconds>: hold the lock that long (to test that builds wait)
+    with held(sys.argv[1], 'holder'):
+        print('holding', flush=True)
+        time.sleep(float(sys.argv[2]))

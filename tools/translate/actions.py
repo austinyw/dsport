@@ -33,6 +33,17 @@ def _object_id(e):
     return e[1] if e[0] == 'name' else None
 
 
+def _static_object_id(e, env, chunk):
+    """_object_id, or NUMTONAME(v) of a variable v statically holding an id (GPL 17@0x03dc: lnum[0] =
+    NAMETONUM(name(-2177)) before a shared CALL_LOCAL) -> id, else None."""
+    oid = _object_id(e)
+    u = _unwrap(e)
+    if oid is None and u[0] == 'call' and u[1].name == 'NUMTONAME' and u[1].args:
+        v = C.static(u[1].args[0], env, chunk)
+        oid = C.name_value(v) if isinstance(v, tuple) else v
+    return oid if isinstance(oid, int) else None
+
+
 # Object triggers (yuan-ti dsun-exe-reference "Trigger lists" / "Per-creature scripts"): registering one
 # sets T<letter><oid> = handler number; bafbuild writes the dispatch blocks. In/not-in LOS share one slot.
 ENTITY = {  # command: (letter, index of the object arg, index of offset, index of chunk, index of range)
@@ -431,7 +442,7 @@ def map_action(ins, env, chunk, ctx):
                     _who_actions(who, 'DestroySelf()'), None
             return [], 'TRANSFORM of a computed object'
         if code == 2:                       # SET_DOOR(door, a): a = 0 opens, 1 closes (forced: locks don't matter)
-            oid = _object_id(ins.args[1])
+            oid = _static_object_id(ins.args[1], env, chunk)
             door = ctx.door(oid) if oid is not None else None
             a = C.static(ins.args[2], env, chunk)
             if door and a in (0, 1):
@@ -497,11 +508,7 @@ def map_action(ins, env, chunk, ctx):
             # GemRB has no action that raises the dead; DS's fallen (status 2/3) are at 0 HP, dead in GemRB
             return ['RestParty()'], None
         if code == 17:                      # PLACE_OBJECT(-who, x, y): a one-shot effect object at cell (x, y)
-            oid = _object_id(ins.args[1])
-            if oid is None:
-                e = _unwrap(ins.args[1])
-                if e[0] == 'call' and e[1].name == 'NUMTONAME' and e[1].args:
-                    oid = C.static(e[1].args[0], env, chunk)
+            oid = _static_object_id(ins.args[1], env, chunk)
             if not isinstance(oid, int) or oid <= 0:
                 return [], 'PLACE_OBJECT of a computed object'
             eff = ctx.effect(oid)
