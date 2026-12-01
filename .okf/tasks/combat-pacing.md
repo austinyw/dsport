@@ -3,7 +3,7 @@ type: task
 title: 'Combat ends almost instantly: no pacing a human can follow'
 description: 'User play-test (2026-12-01): a fight ended almost instantly. Find why (round length, game speed, damage/HP, instant deaths) and give combat a pace a human can play.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 1
 size: M
 depends_on: []

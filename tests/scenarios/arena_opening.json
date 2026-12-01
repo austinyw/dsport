@@ -85,12 +85,14 @@
       "shot": "bout"
     },
     {
-      "until": "HPPercentLT(\"DS171\",100)",
-      "timeout": 15000
+      "wait": 8000
     },
     {
-      "expect": "HPPercentLT(\"DS171\",100)",
-      "label": "Celgor fights the rampager"
+      "combat": {
+        "attacker": "Defiler",
+        "target": "Rampager"
+      },
+      "label": "Celgor fights the rampager (he attacks it; with its AC -4 his fist rarely hits: bout_pacing)"
     },
     {
       "expect": "Global(\"GF016\",\"GLOBAL\",0)",
