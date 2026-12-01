@@ -48,6 +48,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Offer the IsDualClassed bit-scan fix to GemRB upstream](dualclass-upstream-mr.md) - GUICommon.IsDualClassed scans multi-class bits 1..15 only; DSCharGenRules monkey-patches it with a 40-line copy so the psionicist (bit 21) is found. Fix it upstream, then drop the copy. (P7, S)
 * [Install/build: find GemRB in its Linux and macOS layouts](portable-gemrb-layout.md) - install.py, paths.py and the cfg writer assume the Windows zip (one folder with gemrb.exe, plugins/, GUIScripts/, demo/); accept the split layouts of an installed GemRB on Linux and the macOS app bundle. (P7, S)
 * [Tools: requirements.txt, explicit text encodings, OS-neutral run instructions](portable-python-env.md) - Pin the Python dependencies, give every text-mode open() an encoding and newline so builds are identical on every OS, and stop telling users to run .venv/Scripts/python.exe. (P7, S)
+* [Unattended workers for Antigravity?](workers-smoke-blocked.md) - Find out whether the Gemini/Antigravity harness should get an unattended worker loop like tools/workers.py, and how it would run headless. (P9, S)
 
 ## Blocked (waiting on another task)
 
@@ -184,6 +185,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Find out whether GemRB can scale the GUI](ui-scaling-research.md) - Research: can stock GemRB draw the GUI (CHU windows, fonts, cursor) larger than its pixel size, separately from the area view, so a high-resolution game screen does not make the interface tiny? (P2, S)
 * [Upstream-PR playbook builds with tools/gemrb_build.py](upstream-pr-build-tool.md) - The upstream-PR checklist told sessions to build pr-<slug> by hand, which installs vcpkg's SDL2.dll and breaks the harness's click scenarios; point it at gemrb_build.py. (P2, S)
 * [Widescreen resolutions](widescreen.md) - The game runs at 16:9 resolutions (1280x720, 1920x1080) with the Dark Sun GUI placed sensibly, not only at the 1024x768 the cfg uses now. (P2, M)
+* [Sessions file follow-up tasks without asking](worker-followups.md) - Standing rule for every session and the unattended worker prompt: follow-up work becomes task files in the same commit, never a question; test the needs-user path of tools/workers.py. (P2, S)
 * [Unattended worker supervisor](worker-supervisor.md) - tools/workers.py runs N headless Claude Code sessions that each take one task off the board, then exit, in a loop. (P2, S)
 * [Make the session and task workflow harness-agnostic](workflow-harness-agnostic.md) - Remove Claude Code-specific assumptions (worktree path, EnterWorktree/ExitWorktree/TaskStop, CLAUDE.md-only links, Git Bash idioms) from tools/session.py, agent instruction files, and OKF workflow docs so any agent harness can work on dsport. (P2, M)
 * [2e monsters reference](2e-monsters-reference.md) - Index the two Dark Sun Monstrous Compendia by monster name and page so creature conversion can cite stats without reading the books. (P3, S)

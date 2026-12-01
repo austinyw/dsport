@@ -40,7 +40,7 @@ Body: Goal, Context (links to the concepts to read first), Approach (a suggested
 3. Work. Edit only what the task needs; if you must touch a file outside `touches`, add it to the list.
 4. Prove it: add or extend a scenario that shows the behaviour (the "Done when" line).
 5. Write what you learned into the relevant concept (not into the task), set `task_state: done`, add a one-line result under the task's Goal, regenerate the board, commit (one commit per task, message names the task slug).
-6. New work you discover becomes a new task file with honest `depends_on` and `touches`; a decision only the user can make becomes `needs-user`, with the question in the body.
+6. New work you discover becomes a new task file with honest `depends_on` and `touches`, written without asking the user, in this task's commit (AGENTS.md, "File follow-up tasks yourself"); a decision only the user can make becomes `needs-user`, with the question in the body, and the work that waits for it is filed as a task depending on it.
 
 ## Planning
 - Each session works one task at a time in its own worktree; several sessions may run in parallel (see below). Subagents are not used (user instruction, 2026-11-24).
