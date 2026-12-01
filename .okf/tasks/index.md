@@ -48,7 +48,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Offer the IsDualClassed bit-scan fix to GemRB upstream](dualclass-upstream-mr.md) - GUICommon.IsDualClassed scans multi-class bits 1..15 only; DSCharGenRules monkey-patches it with a 40-line copy so the psionicist (bit 21) is found. Fix it upstream, then drop the copy. (P7, S)
 * [Install/build: find GemRB in its Linux and macOS layouts](portable-gemrb-layout.md) - install.py, paths.py and the cfg writer assume the Windows zip (one folder with gemrb.exe, plugins/, GUIScripts/, demo/); accept the split layouts of an installed GemRB on Linux and the macOS app bundle. (P7, S)
 * [Tools: requirements.txt, explicit text encodings, OS-neutral run instructions](portable-python-env.md) - Pin the Python dependencies, give every text-mode open() an encoding and newline so builds are identical on every OS, and stop telling users to run .venv/Scripts/python.exe. (P7, S)
-* [Unattended workers for Antigravity?](workers-smoke-blocked.md) - Find out whether the Gemini/Antigravity harness should get an unattended worker loop like tools/workers.py, and how it would run headless. (P9, S)
 
 ## Blocked (waiting on another task)
 
@@ -62,6 +61,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Support difficulty settings](difficulty-settings.md) - Implement Easy, Balanced, Hard, and Hideous difficulty levels (hit/spell accuracy, enemy HP, non-magical wood/bone/obsidian weapon and leather armor degradation/breakage, smarter enemy AI, and original game audio cues on change). (P7, L) - waits for [Difficulty and monster to-hit: options](difficulty-tohit-options.md)
 * [DS2 area transition progression cinematics](ds2-area-transition-cinematics.md) - Turn Dark Sun 2 area-transition voicelines and static images into brief one-shot cinematics that play at specific progression intervals instead of repeating on every transition. (P7, M) - waits for [DS2 region entry speech](ds2-region-entry-speech.md)
 * [Multi-platform builds (Windows, macOS, Linux)](multi-platform-builds.md) - Eventually: the install and build tools run on Windows, macOS and Linux, so an end user on any of them can port their own copy of Dark Sun and play it with that platform's GemRB. (P7, L) - waits for [Install/build: find GemRB in its Linux and macOS layouts](portable-gemrb-layout.md), [Install/build: game file names in any case; CaseSensitive=1 in the cfg](case-insensitive-inputs.md), [Tools: requirements.txt, explicit text encodings, OS-neutral run instructions](portable-python-env.md)
+* [Gemini unattended workers](gemini-workers.md) - Let tools/workers.py (or a sibling) run headless Antigravity sessions with --agent gemini, once the user has named the headless command. (P9, S) - waits for [Unattended workers for Antigravity?](workers-smoke-blocked.md)
 
 ## Needs the user
 
@@ -71,6 +71,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Confirm what DS1/DS2 show and play on a region change](area-transition-confirm.md) - Check by ear and eye the static findings: SPCHnn = region nn entry line in DS2, BMP 11004/PAL 1002 as the DS2 picture, and what DS1 shows. (P3, S)
 * [Dialog: speaker name prefix and reply numbers](dialog-name-prefix.md) - Decide about GemRB printing "Name - " before the speaker text and "1. - " before replies; DS shows neither. (P3, S)
 * [Dialog: two panels and WHAT DO YOU SAY? header](dialog-two-panels.md) - Decide whether to imitate the DS split dialog (speaker panel on top, WHAT DO YOU SAY? and the replies at the bottom), which stock GemRB cannot do. (P3, M)
+* [Unattended workers for Antigravity?](workers-smoke-blocked.md) - Find out whether the Gemini/Antigravity harness should get an unattended worker loop like tools/workers.py, and how it would run headless. (P9, S)
 
 ## Later (epics)
 
