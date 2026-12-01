@@ -1,0 +1,32 @@
+---
+type: task
+title: 'Offer the IsDualClassed bit-scan fix to GemRB upstream'
+description: 'GUICommon.IsDualClassed scans multi-class bits 1..15 only; DSCharGenRules monkey-patches it with a 40-line copy so the psionicist (bit 21) is found. Fix it upstream, then drop the copy.'
+status: draft
+task_state: open
+priority: 7
+size: S
+depends_on: []
+touches: [gemrb/GUIScripts/darksun/DSCharGenRules.py, gemrb/GUIScripts/darksun/Game.py]
+tags: [upstream, gemrb, chargen, audit]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-11-30T12:00:00Z
+---
+
+# Offer the IsDualClassed bit-scan fix to GemRB upstream
+
+## Goal
+Remove dsport's runtime patch of a shared GemRB GUIScript by fixing the bug at its source.
+
+## Context
+Found by [review-gemini-work-claude](/tasks/review-gemini-work-claude.md) (commit c46a2b6). `ref/gemrb-src/gemrb/GUIScripts/GUICommon.py:422` loops `for i in range (1,16)`. `DSCharGenRules._IsDualClassedDS` copies the whole function with an unbounded loop over `Multi`, and `PatchGUICommon()` (run on import and from `Game.py`) assigns it to `GUICommon.IsDualClassed`. The copy will drift from upstream. Follow [GemRB upstream MRs](/reference/gemrb-upstream-mrs.md).
+
+## Approach
+In `..\gemrb`, branch and change the loop to scan every set bit of `Multi` (`while (1 << (i - 1)) <= Multi`), then stage it as an MR. Once a GemRB release has it, delete `_IsDualClassedDS`, `PatchGUICommon` and `Game.FixGUICommon`.
+
+## Done when
+An upstream MR branch exists and its link is recorded here. The dsport copy is removed once the fix ships, and `chargen_rules` passes without the patch.
+
+## Depends on
+- None
