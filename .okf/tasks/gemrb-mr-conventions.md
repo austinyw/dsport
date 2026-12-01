@@ -10,7 +10,7 @@ depends_on: []
 touches: [.okf/reference/]
 tags: [gemrb, upstream, research, conventions]
 generated:
-  by: antigravity
+  by: antigravity/gemini
   at: 2026-11-29T14:46:00Z
 ---
 

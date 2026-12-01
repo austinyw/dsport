@@ -42,6 +42,13 @@ GemRB reads a fixed 38 item slots from a V1.0 CRE, so a slottype row cannot be a
 - Harness: `GemRB.ChangeContainerItem(1, slot, 1)` takes from the pile at Player1's feet (`TileMap::GetContainer` tests the pile's bounding box), so a scenario jumps onto the pile first.
 - Known gap: handlers that act on the item as an object (Elder's Bowl 1309: `ActionOverride("DS1309",...)`, REQUEST 9 replace) find no actor now that it is a pile.
 
+## Merchants as STO stores (shops-to-sto)
+- A DS merchant is an object that `SHOP(obj)` opens; its trade screen lists that object's own items, given beforehand by `GIVE(n, item, merchant, 9999)` (often a random stocking loop, GPL 71/185). The port writes one STO per merchant, `ST<oid:06d>` (`tools/translate/stores.py`).
+- Merchants and stock are found statically before translation (`stores.scan`): `SHOP(name(-id))` anywhere marks a merchant and `GIVE(..., name(-id), NEW)` anywhere is its stock; `SHOP(gname[6|7])` (the object running the code) reached from an object's talk entry marks that object, with the GIVEs reached from the same entry. A random loop's GIVE sites each count once, so the stock is the union of what the loop can draw. `stores.add_carried` adds each merchant's RDFF pack: most merchants (Jark, Kel, Maris, the Weapon Merchant) are stocked only that way. The GIVEs still run (the CRE gets the items); the STO is what the party trades with.
+- `SHOP(merchant)` becomes `StartStore("ST<oid>",LastTalkedToBy(Myself))` (`stores.shop_action`). In a dialog (`dlgbuild`) the store opens when the dialog ends, as in BG2 store dialogs, so the DS lines after SHOP (a remark on what was bought) are dropped. A SHOP of a computed object or of an object without a store is noted in the todo report and skipped.
+- Stage A writes `<src>/stores/<STO>.yaml` (`stores.write_sources` -> `plain/storesrc.dump`: name, merchant id, title `@id`, `sell_markup` 100, `buy_markup` 50, `buys` = all 40 `itemtype.2da` rows, stock `[resref, amount]`); Stage B compiles them to STO (`storesrc.compile_dir`). Prices are the ITM prices; the markups are a port choice (DS1's trade rules are not decoded) and stay editable in the YAML.
+- Verified by scenarios `merchant_store` and `store_window`.
+
 ## Verified by
 Scenario `items_inventory`: CreateItem of a long sword, chain chest armour, arrows and a chatkcha; chain leg armour created into the LEGS slot (`HasItemEquiped`), AC below 10, inventory screenshot with the icons.
 

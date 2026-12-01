@@ -3,11 +3,11 @@ type: task
 title: 'OKF catch-up: close the gaps since the backfill and validate the bundle'
 description: 'Instead of a full /okf re-run: fill the few concept gaps left by commits since the 2026-11-24 backfill (stores, default resolution, gen_ids BashDoor) and run okf:validate over the whole bundle.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
-touches: [.okf/conversion/item-conversion.md, .okf/testing/play-test-harness.md, .okf/engine/gemrb-id-tables.md, .okf/index.md]
+touches: [.okf/conversion/item-conversion.md, .okf/testing/play-test-harness.md, .okf/engine/gemrb-id-tables.md, .okf/index.md, .okf/reference/gemrb-upstream-mrs.md, .okf/tasks/document-gemrb-repo.md, .okf/tasks/gemrb-mr-conventions.md, .okf/tasks/readme-and-licenses.md]
 tags: [okf, docs]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 The concepts describe the code as it is on main, and the bundle passes `okf:validate`, without a full backfill.
+
+Result (2026-12-01): stores (SHOP -> StartStore, STO sources) added to `item-conversion`, the 1280x720 default and `--res` to `play-test-harness`, the BashDoor `'0'` fix to `gemrb-id-tables`; `okf:validate --strict` passes (276 concepts) after four `generated.by: antigravity` became `antigravity/gemini`.
 
 ## Context
 - Audit (2026-12-01): since the backfill (`92982c1`, 2026-11-24), 112 of 121 commits that changed `tools/`, `gemrb/` or `tests/` also updated a concept; 46 concepts were added. Of the 9 that did not, 4 are covered elsewhere (AGENTS.md/GEMINI.md/README, `play-test-harness`, `port-decisions`, `platform-support`) and 3 were WIP commits whose later commits updated concepts.

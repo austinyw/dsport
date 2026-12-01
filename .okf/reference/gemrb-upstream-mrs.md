@@ -5,7 +5,7 @@ description: "Distilled standards for submitting upstream PRs to github.com/gemr
 status: draft
 tags: [gemrb, upstream, conventions, pr, review]
 generated:
-  by: antigravity
+  by: antigravity/gemini
   at: 2026-11-29T15:03:00Z
 sources:
   - id: gemrb-contributing
