@@ -6,7 +6,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 * [Combat ends almost instantly: no pacing a human can follow](combat-pacing.md) - User play-test (2026-12-01): a fight ended almost instantly. Find why (round length, game speed, damage/HP, instant deaths) and give combat a pace a human can play. (P1, M)
 * [A party member vanishes after a dialog and comes back later](party-member-vanishes.md) - User play-test (2026-12-01): when the opening dialog ended, one party member disappeared and reappeared later. Find which script or dialog action hides or moves them and fix it. (P1, M)
-* [No edge scrolling while the pointer is outside the window (GUIEnhancements bit 8)](cfg-gui-enhancements.md) - Write GUIEnhancements=31 (GemRB default 23 plus bit 8) in the game cfg, so the area view stops edge-scrolling when the pointer leaves the window. (P2, S)
 * [Build GemRB b33f0e7 from source with debug symbols](gemrb-source-build.md) - A repeatable RelWithDebInfo build of the shipped GemRB commit (with .pdb files) in its own folder, so crash dumps give real stacks and engine fixes can be tested in-game. (P2, M)
 * [RANGE(party, placed object) != 999: "is it in this region"](range-placed-object.md) - Lever handlers in D1RG1D (GPL 17) test RANGE(gname[5], name(-door)) != 999 before working their door; the translator skips the body, so the levers move but open nothing. (P2, S)
 * [session.py start: skip other harnesses' tasks, reject unknown options](session-start-agent-filter.md) - session.py start claimed the Gemini-only review task for a Claude Code session, and "start --help" claimed a task instead of printing help. (P2, S)
@@ -62,6 +61,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Needs the user
 
 * [Buffered BCS loading in GemRB](bcs-buffered-read.md) - GemRB parses BCS byte-by-byte from a FileStream; reading it into memory first cuts D1RG2A entry from 2.3 s to 0.24 s. Decide how to get the fix into the shipped engine. (P2, S)
+* [No edge scrolling while the pointer is outside the window (GUIEnhancements bit 8)](cfg-gui-enhancements.md) - Write GUIEnhancements=31 (GemRB default 23 plus bit 8) in the game cfg, so the area view stops edge-scrolling when the pointer leaves the window. (P2, S)
 * [Code and test audit of Claude/Opus work (Gemini/Antigravity only)](review-claude-work-gemini.md) - Gemini/Antigravity only — do not take in Claude Code/Opus. Audit code, commits, and harness scenarios written by Claude/Opus for bugs, sloppy or lazy implementations, and weak or misleading tests. (P2, M)
 * [Ultrawide resolutions (21:9 and wider)](ultrawide.md) - The game works on an ultrawide monitor (e.g. 2560x1080, 3440x1440); the user plays on one. (P2, S)
 * [Confirm what DS1/DS2 show and play on a region change](area-transition-confirm.md) - Check by ear and eye the static findings: SPCHnn = region nn entry line in DS2, BMP 11004/PAL 1002 as the DS2 picture, and what DS1 shows. (P3, S)
