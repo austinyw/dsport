@@ -272,6 +272,8 @@ def Eval(lines):
 	triggers on the speaker, so Myself becomes the speaker's script name (last talk/click target)."""
 	if S.get("speaker"):
 		lines = [re.sub(r"\bMyself\b", '"%s"' % S["speaker"], ln, flags=re.I) for ln in lines]
+		# The harness talks as Player1; in the area context LastTalkedToBy is nobody (Gender(...) false).
+		lines = [re.sub(r"\bLastTalkedToBy(\(\))?", "Player1", ln, flags=re.I) for ln in lines]
 		# Range() measures from the trigger's owner (the speaker), which EvaluateString can't be (area
 		# context only; NextTriggerObject works in compiled scripts only). Assume every range holds: the
 		# talker is beside the speaker (core.range_formula assumes the same). The engine still decides

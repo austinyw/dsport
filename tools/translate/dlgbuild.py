@@ -85,6 +85,10 @@ class TooBig(Exception):
     pass
 
 
+class _NoChoice(Exception):
+    """string_switch: the region does more than pick constant reply texts."""
+
+
 def push(stack, frame):
     """Call stack + return address `frame`. A return address already on the stack means recursion (DS menu
     functions call each other back, e.g. 'go back' is a call, not a return): the stack is folded back to
@@ -114,6 +118,8 @@ class DialogBuilder:
         self.copies = 0
         self.depth = 0              # >0 while building a state's transitions (0 = at the dialog root)
         self.script_reads = set()   # static keys read by text-free code run as scripts (call_script)
+        self.choices = []           # string_switch: [(cond, text)] lists; env holds ('choice', index)
+        self.choice_ids = {}        # repr of a list -> its index (equal switches share one)
         self.pics = {}              # SHOW_PIC PORT id -> times reached, in first-reached order (speaker portrait)
 
     # ---------------------------------------------------------------- helpers
@@ -166,8 +172,9 @@ class DialogBuilder:
 
         def keep(names):
             # object registers (gname[8]/[12], core.set_register) are kept: no runtime variable holds them
+            # so are string_switch choices: no token holds them at runtime
             return {k: v for k, v in env.items() if (isinstance(k, str) and k.startswith('_reg')) or
-                    isinstance(k, tuple) and
+                    (isinstance(v, tuple) and v[:1] == ('choice',)) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
         kept = keep(written)
         if len(keep(stale)) != len(env):                   # a subset: dropping would change env
@@ -274,6 +281,11 @@ class DialogBuilder:
                         # present) fork 2^n transitions; a script runs the IF instead
                         self.call_script(chunk, k, tgt, env, actions, written, reads)
                         addr = tgt; continue
+                if n == 'IF' and f[0] != 'const':
+                    sw = self.string_switch(chunk, k, stack, env)
+                    if sw:                                 # menu reply texts picked by a switch: no fork
+                        end, vals = sw
+                        env.update(vals); addr = end; continue
                 guard = n == 'IF' and self.exit_guard(chunk, nxt)
                 alts = self.branch(chunk, nxt, tgt, stack, env, actions, env.get('accum', ('num', 0)), ins,
                                    guard=guard)
@@ -304,6 +316,10 @@ class DialogBuilder:
                     self.note(chunk, ins, why); addr = nxt; continue
                 return [Alt(('const', True), actions + acts, END)]
             if n == 'COMPARE':
+                sw = self.string_switch(chunk, k, stack, env)
+                if sw:                                     # menu reply texts picked by a switch: no fork
+                    end, vals = sw
+                    env.update(vals); addr = end; continue
                 env[('cmp', len(stack))] = (ins.args[0], False)
                 addr = nxt; continue
             if n == 'IFCOMPARE':
@@ -505,6 +521,155 @@ class DialogBuilder:
             if l[0] == 'var' and r[0] == 'num' and l[1] != 'gname':
                 env[C.var_key(l, chunk)] = r[1]
 
+    # ---------------------------------------------------------------- menu texts picked by a switch
+    MAX_CHOICE_PATHS = 64
+    SW_FLOW = {'IF', 'ELSE', 'ENDIF', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'STRING_COPY', 'ACCUM'}
+
+    def string_switch(self, chunk, k, stack, env):
+        """A dynamic IF or COMPARE whose region (up to its ENDIF / CMPEND) only copies constant strings into
+        lstr variables that this chunk shows only as MENU reply texts, and that runs straight on to that MENU
+        (GPL 157@0x03d8: lstr[0..2] from switches on gnum[57], gnum[13], gnum[3]). Forking it made every
+        transition into the menu split 5 x 6 x 4 ways (G1570001: states with 2,032 transitions). Instead each
+        lstr gets a choice ('choice', i), self.choices[i] = [(cond, text)], and menu_trans splits the reply
+        into one reply per text, its cond added to the trigger. -> (end address, {key: value}) or None."""
+        ch = self.chunk(chunk); ins = ch.ins[k]
+        if ins.name == 'IF':
+            a = gplir.addr_of(ins.args[0]); j = ch.index(a)
+            if j is None:
+                return None
+            end = gplir.addr_of(ch.ins[j].args[0]) if ch.ins[j].name == 'ELSE' else a
+        else:                                              # COMPARE: up to after its CMPEND
+            depth, j = 0, k
+            while j < len(ch.ins):
+                nm = ch.ins[j].name
+                depth += nm == 'COMPARE'
+                depth -= nm == 'CMPEND'
+                if depth == 0:
+                    break
+                j += 1
+            if j >= len(ch.ins):
+                return None
+            end = ch.ins[j].addr + ch.ins[j].size
+        if ch.index(end) is None or not self.feeds_menu(chunk, end, stack):
+            return None
+        try:
+            paths = self._choice_paths(chunk, ins.addr, end, dict(env), {}, ('const', True), len(stack))
+        except _NoChoice:
+            return None
+        keys = {key for _, w in paths for key in w}
+        if not keys or len(paths) < 2:
+            return None
+        for key in keys:
+            if key[0] != 'lstr' or not self.menu_only(chunk, key[1]):
+                return None
+        vals = {}
+        for key in keys:
+            cur = env.get(key)
+            opts = []
+            for cond, w in paths:
+                text = w.get(key, cur)
+                if isinstance(text, tuple) and text and text[0] == 'choice':
+                    return None                            # a choice over a choice: not supported
+                if text is not None and not isinstance(text, str):
+                    return None
+                opts.append((cond, text))                  # None: left unset (the entry's own cond excludes it)
+            r = repr(opts)
+            if r not in self.choice_ids:
+                self.choice_ids[r] = len(self.choices); self.choices.append(opts)
+            vals[key] = ('choice', self.choice_ids[r])
+        return end, vals
+
+    def _choice_paths(self, chunk, addr, end, env, writes, cond, level):
+        """Paths of a string_switch region -> [(cond, {lstr key: text})]; raises _NoChoice on anything else."""
+        ch = self.chunk(chunk)
+        while addr != end:
+            k = ch.index(addr)
+            if k is None:
+                raise _NoChoice
+            ins = ch.ins[k]; n = ins.name; nxt = addr + ins.size
+            if n in NOOP:
+                addr = nxt; continue
+            if n not in self.SW_FLOW:
+                raise _NoChoice
+            if n == 'ACCUM':
+                if "('call'" in repr(ins.args):
+                    raise _NoChoice
+                env['accum'] = ins.args[0]; env.pop('accumv', None); addr = nxt; continue
+            if n == 'STRING_COPY':
+                dst, src = ins.args
+                if dst[0] != 'var' or dst[1] != 'lstr' or src[0] != 'str':
+                    raise _NoChoice
+                writes = dict(writes); writes[C.var_key(dst, chunk)] = src[1]; addr = nxt; continue
+            if n in ('ELSE', 'JUMP'):
+                addr = gplir.addr_of(ins.args[0]); continue
+            if n == 'COMPARE':
+                env[('cmp', level)] = (ins.args[0], False); addr = nxt; continue
+            if n == 'ORELSE':
+                addr = gplir.addr_of(ins.args[0]) if env.get(('cmp', level), (None, False))[1] else nxt
+                continue
+            if n == 'CMPEND':
+                env.pop(('cmp', level), None); addr = nxt; continue
+            if n == 'IF':
+                test, t_addr, f_addr = env.get('accum', ('num', 0)), nxt, self.false_target(chunk, gplir.addr_of(ins.args[0]))
+                t_env, f_env = dict(env), dict(env)
+            else:                                          # IFCOMPARE
+                cexpr, matched = env.get(('cmp', level), (('num', 0), False))
+                if matched:
+                    addr = gplir.addr_of(ins.args[1]); continue
+                test, t_addr, f_addr = ('bin', (cexpr, '==', ins.args[0])), nxt, gplir.addr_of(ins.args[1])
+                t_env, f_env = dict(env), dict(env); t_env[('cmp', level)] = (cexpr, True)
+            f = self.cond_of(test, env, chunk, ins, quiet=True)
+            if f[0] == 'const':
+                env = t_env if f[1] else f_env; addr = t_addr if f[1] else f_addr; continue
+            self.refine(test, t_env, chunk)
+            out = []
+            for g, e, a in ((f, t_env, t_addr), (C.negate(f), f_env, f_addr)):
+                c = C.simplify(('and', [cond, g]))
+                if c != ('const', False):
+                    out += self._choice_paths(chunk, a, end, e, writes, c, level)
+            if len(out) > self.MAX_CHOICE_PATHS:
+                raise _NoChoice
+            return out
+        return [(cond, writes)]
+
+    def feeds_menu(self, chunk, addr, stack):
+        """From (chunk, addr), only string-switch code (no writes to anything a trigger reads) and returns
+        lead to a MENU: the choice's conditions still hold when the menu is shown."""
+        for _ in range(400):
+            ch = self.chunk(chunk); k = ch.index(addr)
+            if k is None:
+                return False
+            ins = ch.ins[k]; n = ins.name
+            if n == 'MENU':
+                return True
+            if n == 'LOCAL_RET':
+                if not stack:
+                    return False
+                (chunk, addr), stack = stack[-1], stack[:-1]; continue
+            if n == 'STRING_COPY' and ins.args[0][:2] != ('var', 'lstr'):
+                return False
+            if n not in NOOP and (n not in self.SW_FLOW or (n == 'ACCUM' and "('call'" in repr(ins.args))):
+                return False
+            addr += ins.size                               # linear: bodies hold only switch code too
+        return False
+
+    def menu_only(self, chunk, idx):
+        """lstr[idx] of `chunk` is read nowhere but as a MENU reply text (so no token is needed)."""
+        memo = self.__dict__.setdefault('_menu_only', {})
+        if (chunk, idx) not in memo:
+            var = repr(('var', 'lstr', idx))
+            ok = True
+            for ins in self.chunk(chunk).ins:
+                if ins.name == 'STRING_COPY' and ins.args[0] == ('var', 'lstr', idx):
+                    ok = ok and var not in repr(ins.args[1:])
+                elif ins.name == 'MENU':
+                    ok = ok and var not in repr(ins.args) and all(
+                        var not in repr(c) and var not in repr(f) for _, f, c in ins.extra['entries'])
+                elif var in repr(ins.args):
+                    ok = False
+            memo[(chunk, idx)] = ok
+        return memo[(chunk, idx)]
+
     fork_sets = True     # driver's last retry for a too-big dialog turns it off
 
     def set_forks(self, ins, env, chunk):
@@ -687,23 +852,36 @@ class DialogBuilder:
         ch = self.chunk(chunk); ins = ch.ins[ch.index(addr)]
         after = addr + ins.size
         out = []
+        # the replies run without the string_switch choices: they only pick this menu's texts, and kept on
+        # they would split every later state (the loop sets them again before it shows the menu again)
+        renv = {k: v for k, v in env.items() if not (isinstance(v, tuple) and v[:1] == ('choice',))}
         for text, func, cond in ins.extra['entries']:
             f = self.cond_of(cond, env, chunk, ins)
             if f == ('const', False):
                 continue
-            label = self.text_of(text, env, chunk).strip()
+            v = env.get(C.var_key(text, chunk)) if text[0] == 'var' and text[1] == 'lstr' else None
+            if isinstance(v, tuple) and v[:1] == ('choice',):  # string_switch: one reply per text
+                tok = '<' + C.token_name('lstr', text[2], chunk) + '>'
+                labels = [(C.simplify(('and', [f, c])), (t if t is not None else tok).strip())
+                          for c, t in self.choices[v[1]]]
+                labels = [(c, t) for c, t in labels if c != ('const', False)]
+            else:
+                labels = [(f, self.text_of(text, env, chunk).strip())]
+            if not labels:
+                continue
             fa = gplir.addr_of(func)
-            alts = self.run(chunk, fa, push(stack, (chunk, after)), env, post)
+            alts = self.run(chunk, fa, push(stack, (chunk, after)), renv, post)
             if len(alts) > 1 and any(self.has_random(a.cond) for a in alts):
                 # a player reply cannot branch randomly in IE: keep the default (non-random) case
                 det = [a for a in alts if not self.has_random(a.cond)] or alts[:1]
-                self.note(chunk, ins, f'random outcome after reply {label!r} collapsed to one case')
+                self.note(chunk, ins, f'random outcome after reply {labels[0][1]!r} collapsed to one case')
                 alts = det
-            for a in alts:
-                g = C.simplify(('and', [f, a.cond]))
-                if g == ('const', False):
-                    continue
-                out.append({'text': label, 'cond': g, 'actions': a.actions, 'next': a.target})
+            for lf, label in labels:
+                for a in alts:
+                    g = C.simplify(('and', [lf, a.cond]))
+                    if g == ('const', False):
+                        continue
+                    out.append({'text': label, 'cond': g, 'actions': a.actions, 'next': a.target})
         return self.capped(out)
 
     def capped(self, trans):
