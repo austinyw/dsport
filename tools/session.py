@@ -10,13 +10,16 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      else it is detected (CLAUDECODE env = Claude Code; ANTIGRAVITY_AGENT env or launched from WSL =
                      Antigravity). --dry-run prints what start would do and changes nothing.
   session.py finish SLUG [--no-build]   merge task/SLUG into main (index.md conflicts regenerated), remove the
-                            worktree + branch, release the claim, then rebuild main's game if its sources changed
-                            (tools/buildstamp.py: Stage A+B when tools/ changed, else B; log in build/build_last.txt),
-                            so the game the user launches from main matches main. Leave the worktree and stop any
+                            worktree + branch, release the claim, then queue a rebuild of main's game and return
+                            (tools/mainbuild.py: one detached rebuilder builds main's latest sources into build/.next,
+                            Stage A+B when tools/ changed, else B, log build/build_last.txt, and swaps the game in;
+                            concurrent finishes coalesce into one more build). Leave the worktree and stop any
                             background process holding it as its working directory first: Windows cannot delete a
                             folder held open as a cwd.
   session.py drop SLUG [--force]   give a claim up without merging (--force if the branch has unmerged commits).
-  session.py status         claims, their worktrees and idle time (also safe under WSL Linux python3).
+  session.py rebuild [--wait]   queue a rebuild of main's game, as finish does (--wait: build in this process).
+  session.py status         claims, their worktrees and idle time, and main's rebuild state (Windows)
+                            (also safe under WSL Linux python3).
 Claims live in <main>/.git/dsport-claims.json: shared by every worktree, never committed.
 Worktrees default to <main>/.claude/worktrees/<slug> (compatible with Claude Code's worktree tooling); set
 DS_WORKTREES to place new worktrees elsewhere (e.g. .worktrees).
@@ -428,57 +431,30 @@ def finish(args):
         rebuild_main()
 
 
-def main_game_running():
-    """A GemRB launched with one of main's cfgs: rebuilding under it would fail halfway on locked files."""
-    r = subprocess.run(['powershell', '-NoProfile', '-Command',
-                        "Get-CimInstance Win32_Process -Filter \"name='gemrb.exe'\" | % CommandLine"],
-                       capture_output=True, text=True, stdin=subprocess.DEVNULL)
-    out = os.path.normcase(paths.OUT) + os.sep
-    return any(out in os.path.normcase(line) for line in r.stdout.splitlines())
-
-
 def rebuild_main():
-    """Rebuild main's game if it no longer matches main's sources (main-build-stale). One rebuild at a time:
-    a second finish waits, then rebuilds only if the first did not already cover its merge."""
-    import msvcrt, buildstamp
+    """Queue a rebuild of main's game and return at once (tools/mainbuild.py: one detached rebuilder builds main's
+    latest HEAD into build/.next and swaps it in; merges during its build coalesce into one more build)."""
+    import mainbuild
+    prev = mainbuild.request()
+    print(f'main rebuild queued in the background (last: {mainbuild.describe(prev)}). '
+          f'Progress: session.py status; build log {mainbuild.BUILD_LOG}')
+    if prev.get('state') in ('failed', 'swap-failed', 'waiting-for-game'):
+        print(f"NOTE: the last main rebuild is {prev['state']}; main's previous game is still in place.")
+
+
+def rebuild(args):
+    """Queue a main rebuild (as finish does); --wait runs the rebuilder here instead of in the background."""
+    opts, _ = parse(args, flags=('--wait',))
+    need_main()
+    import mainbuild
+    if '--wait' not in opts:
+        return rebuild_main()
     os.makedirs(paths.OUT, exist_ok=True)
-    with open(os.path.join(paths.OUT, '.rebuild.lock'), 'a+') as f:
-        waited = False
-        while True:
-            try:
-                f.seek(0)
-                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
-                break
-            except OSError:
-                if not waited:
-                    print("waiting for another session's rebuild of main ...", flush=True)
-                    waited = True
-                time.sleep(2)
-        try:
-            s = buildstamp.stale()
-            if not s:
-                print('main build is up to date')
-                return
-            again = f'{paths.VENV} tools/build_game.py {s["stage"]}'
-            if main_game_running():
-                print(f'WARNING: main build is stale ({s["why"]}) but the game is running from it: not rebuilt. '
-                      f'After closing it, in {paths.MAIN}: {again}')
-                return
-            print(f'rebuilding main (build_game.py {s["stage"]}): {s["why"]}', flush=True)
-            log = os.path.join(paths.OUT, 'build_last.txt')
-            t = time.time()
-            with open(log, 'w', encoding='utf-8') as lf:
-                r = subprocess.run([sys.executable, os.path.join(paths.HERE, 'build_game.py'), s['stage']],
-                                   cwd=paths.MAIN, stdout=lf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
-            if r.returncode:
-                tail = open(log, encoding='utf-8', errors='replace').read().splitlines()[-5:]
-                print(f"WARNING: rebuilding main failed (exit {r.returncode}, log {log}); main's game is stale. "
-                      f'Fix, then in {paths.MAIN}: {again}\n  ' + '\n  '.join(tail))
-            else:
-                print(f'REBUILT main ({s["stage"]}) in {time.time() - t:.0f} s')
-        finally:
-            f.seek(0)
-            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+    with open(mainbuild.PENDING, 'w') as f:
+        f.write('wait\n')
+    if not mainbuild.serve():
+        print('another rebuilder is running; it picks up this request (session.py status)')
+    print(f'main build: {mainbuild.describe()}')
 
 
 def drop(args):
@@ -519,11 +495,14 @@ def status(args):
             note = ''
         print(f'{s}: {c["worktree"]}  idle {age:.1f} h{note}')
     print(f'{len(claims)} claim(s)')
+    if os.name == 'nt':
+        import mainbuild
+        print(f'main build: {mainbuild.describe()}')
 
 
 if __name__ == '__main__':
     cmd, rest = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ('status', [])
-    cmds = {'start': start, 'finish': finish, 'drop': drop, 'status': status}
+    cmds = {'start': start, 'finish': finish, 'drop': drop, 'status': status, 'rebuild': rebuild}
     if cmd not in cmds:
         usage(None if cmd in ('-h', '--help') else f'unknown command: {cmd}')
     cmds[cmd](rest)
