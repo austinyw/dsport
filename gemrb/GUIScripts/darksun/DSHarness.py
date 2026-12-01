@@ -18,6 +18,9 @@
 #   {"talk": "DS318", "dlg": "G..."} the actor starts its dialog with Player1
 #   {"say": "text" | 3}              choose a reply by text substring or transition index
 #   {"continue": true}               press continue/end on a page without replies
+#   {"continue": "mouse"}            the same by a real left click on the continue/end button
+#   {"continue_shown": "shotname"}   expect: the continue/end button is drawn (two shots, with it and with its
+#                                    window moved off screen, differ inside the button's frame)
 #   {"no_reply": "text"}             expect: no offered reply contains the text (auto-continues first)
 #   {"expect": "<trigger>", "label": "..."}   evaluate a trigger, record pass/fail
 #   {"shot": "name"}                 ask the driver for a screenshot
@@ -669,6 +672,18 @@ def _Tick():
 			if S["cont"] is None:
 				Emit("fail", step=S["step"], msg="no continue/end on this page")
 				return
+			if st["continue"] == "mouse":   # a real left click on the button, as a player does it
+				import GUIWORLD
+				from GUIDefines import SV_WIDTH, SV_HEIGHT
+				cw = GUIWORLD.ContinueWindow
+				if not cw:
+					Emit("fail", step=S["step"], msg="continue: no continue window")
+					return
+				f, b = cw.GetFrame(), cw.GetControl(0).GetFrame()
+				sw, sh = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
+				Emit("click", at="continue button", dx=f["x"] + b["x"] + b["w"] // 2 - sw // 2,
+				     dy=f["y"] + b["y"] + b["h"] // 2 - sh // 2, w=sw, delay=300)
+				return
 			Choose(S["cont"])
 			return
 		d = Dlg(S["dlg"])["states"][S["state"]]
@@ -792,6 +807,37 @@ def _Tick():
 		return
 	if k == "wait":
 		S["wait_until"] = now + st["wait"] / 1000.0
+		return
+	if k == "continue_shown":
+		# expect: the continue/end button is drawn (not covered by the dialog panel). Two shots, with the
+		# button and with it hidden, must differ inside the button's frame; the driver compares them.
+		import GUIWORLD
+		from GUIDefines import SV_WIDTH
+		cw = GUIWORLD.ContinueWindow
+		btn = cw.GetControl(0) if cw else None
+		if not btn:
+			Emit("fail", step=S["step"], msg="continue_shown: no continue window")
+			return
+		ph = S.get("cs_phase", 0)
+		name = st["continue_shown"]
+		if ph == 0:
+			Emit("shot", name=name)
+		elif ph == 1:   # move the window off screen (Button.SetVisible(False) leaves the old picture drawn)
+			S["cs_pos"] = cw.GetFrame()
+			cw.SetPos(-4000, -4000)
+		elif ph == 2:
+			Emit("shot", name=name + "_hidden")
+		else:
+			f, b = S.pop("cs_pos"), btn.GetFrame()
+			cw.SetPos(f["x"], f["y"])
+			Emit("shots_differ", a=name, b=name + "_hidden", w=GemRB.GetSystemVariable(SV_WIDTH),
+			     rect=[f["x"] + b["x"], f["y"] + b["y"], b["w"], b["h"]],
+			     label=st.get("label", "continue/end button is visible"))
+			S.pop("cs_phase", None)
+			return
+		S["cs_phase"] = ph + 1
+		S["step"] -= 1   # come back for the next phase
+		S["wait_until"] = now + 0.8
 		return
 	if k == "until":
 		S["until_wait"] = True
