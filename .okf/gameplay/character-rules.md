@@ -9,7 +9,7 @@ generated:
   at: 2026-11-26T16:30:00Z
 sources:
   - id: ds1-manual
-    resource: "file:../Dark Sun/Manual.pdf"
+    resource: "file:D:/Downloads/gemrb/games/Dark Sun/Manual.pdf"
     title: "DS1 manual: races, classes (ability requirements, prime requisites), level advancement tables"
   - id: opends-chargen
     resource: "file:ref/opends/docs/reference/chargen-flow.md"

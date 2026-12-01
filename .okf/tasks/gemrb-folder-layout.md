@@ -1,13 +1,13 @@
 ---
 type: task
 title: 'Folder layout: GemRB built from source, kept apart from the downloaded binary'
-description: 'Approved 2026-12-01. Reorganise the workspace so GemRB is one git clone with a worktree per line of work (shipped commit, each upstream PR), all builds land in one build folder, and the downloaded win32 binary can be deleted. Proposal below; needs the user''s OK before anything moves.'
+description: 'Done 2026-12-01. The workspace is reorganised: games in games\, one GemRB clone with worktrees in gemrb-wt\ (ship = b33f0e7), GemRB builds in gemrb-build\, Tracy captures in profiles\. The downloaded binary stays in the root until ship-own-gemrb-build.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: []
-touches: [tools/paths.py, tools/install.py, AGENTS.md, .okf/reference/tracy-profiling.md, .okf/reference/gemrb-reference.md]
+touches: [tools/paths.py, tools/install.py, tools/rules.py, tools/ie/formats.py, AGENTS.md, .okf/reference/tracy-profiling.md, .okf/reference/gemrb-reference.md, .okf/reference/repository-layout.md, .okf/reference/gemrb-upstream-mrs.md, .okf/project/working-rules.md]
 tags: [gemrb, workflow, build]
 generated:
   by: claude-code/claude-opus-5-5
@@ -19,7 +19,9 @@ generated:
 ## Goal
 One obvious place for GemRB source, one for GemRB builds, and nothing that can be mistaken for the downloaded binary. dsport keeps working through `tools/paths.py` (`DS_GEMRB`, `DS_DS1`, `DS_DS2`).
 
-## Today (2026-12-01)
+**Result (2026-12-01):** games moved to `D:\Downloads\gemrb\games` (junctions left at the old paths for older branches: [remove-game-junctions](/tasks/remove-game-junctions.md)); the clone `D:\Downloads\gemrb\gemrb` got the `upstream` remote and the worktree `D:\Downloads\gemrb\gemrb-wt\ship` (branch `ship` = b33f0e7, verified identical to the deleted `dsport\ref` copy); `gemrb-tracy` split into `D:\Downloads\gemrb\gemrb-build` (vcpkg_installed, tracy-install, tracy-viewer) and `D:\Downloads\gemrb\profiles`, its stale CMake folders and patched source copy deleted (user's choice). `paths.py` has `ROOT` and `GAMES`; `DS_GEMRB` still defaults to the root binary until [ship-own-gemrb-build](/tasks/ship-own-gemrb-build.md). `install.py` needed no change (it takes `--gemrb`/`--source`). Layout documented in [Repository layout](/reference/repository-layout.md#workspace-outside-the-repo-since-2026-12-01).
+
+## Before (2026-12-01)
 ```
 D:\Downloads\gemrb-win32-b33f0e7\      the downloaded GemRB zip AND the workspace root
   gemrb.exe, *.dll, plugins\, GUIScripts\, demo\, unhardcoded\, override\ ...

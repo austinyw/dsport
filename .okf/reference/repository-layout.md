@@ -15,7 +15,26 @@ sources:
 
 # Repository layout and commands
 
-Inputs: GemRB 0.9.5 win32 binary in the GemRB root (source: `ref/gemrb-src` @ b33f0e7). DS1 GOG in `Dark Sun/`, DS2 GOG in `Dark Sun 2/` ([Reference games](/reference/reference-games.md)). dsport is a local git repo with no remote.
+Inputs: GemRB 0.9.5 win32 binary in the workspace root (source: the `ship` worktree @ b33f0e7). DS1 GOG in `games\Dark Sun`, DS2 GOG in `games\Dark Sun 2` ([Reference games](/reference/reference-games.md)). dsport is a local git repo with no remote.
+
+## Workspace (outside the repo, since 2026-12-01)
+```
+D:\Downloads\gemrb\                    the root (paths.ROOT); still holds the downloaded GemRB binary (paths.GEMRB)
+  dsport\                              this repo
+  games\Dark Sun\, games\Dark Sun 2\   the original games, read only (paths.DS1_DATA / DS2_DATA)
+  Dark Sun, Dark Sun 2                 junctions to games\, only for branches older than the move (/tasks/remove-game-junctions.md)
+  gemrb\                               the one GemRB clone: origin = the user's fork, upstream = gemrb/gemrb
+  gemrb-wt\                            git worktrees of gemrb\, never copies:
+    ship\                              branch `ship` = b33f0e7, the commit we run (read only; replaces dsport\ref\gemrb-src)
+    pr-<slug>\                         one per upstream-PR task, branched from upstream/master
+  gemrb-build\                         only build output, never edited by hand
+    vcpkg_installed\, vcpkg.json       shared vcpkg dependencies (x64-windows)
+    ship\, ship-install\               planned (/tasks/gemrb-source-build.md); DS_GEMRB moves here (/tasks/ship-own-gemrb-build.md)
+    pr-<slug>\, pr-<slug>-install\     per PR, for testing a fix in game
+    tracy-install\, tracy-viewer\      the Tracy profiling build and Tracy's tools (/reference/tracy-profiling.md)
+  profiles\                            .tracy captures, their CSV exports, Tracy build logs
+```
+Write these paths in full in docs and tools. The binary in the root is deleted once a source build passes the scenario suite.
 
 ## Layout
 ```
@@ -44,7 +63,7 @@ dsport/
                              DSEscGuard.py (Esc crash guard) DSHarness.py (in-game half of tools/harness.py)
   tests/scenarios/  harness scenarios (*.json); format: /testing/scenario-format.md
   tests/baf/        hand-written BAF used by scenarios
-  ref/              opends yuan-ti gemrb-src iesdp gemrb-assets (reference clones, read-only)
+  ref/              opends yuan-ti iesdp gemrb-assets (reference clones, read-only; GemRB source: D:\Downloads\gemrb\gemrb-wt\ship)
   extract/          browsing dumps (regions PNG, gpl listings, img, sound, records json)
   work/ds1/src/     GENERATED Stage A sources: dlg/*.d, baf/*.baf, text/strings.tra, todo/todo_rgnXX.txt
   build/            GENERATED, never redistribute (OUT: ds1 game dir + GemRB.log, gui/GUIScripts, the two cfgs,
@@ -53,7 +72,7 @@ dsport/
 `.gitignore`: build/ work/ extract/ ref/ .venv/ __pycache__.
 
 ## Commands
-- Records (needed by the build): `.venv/Scripts/python.exe tools/dump_records.py "../Dark Sun" extract/ds1/records`
+- Records (needed by the build): `.venv/Scripts/python.exe tools/dump_records.py "D:\Downloads\gemrb\games\Dark Sun" extract/ds1/records`
 - Build: `.venv/Scripts/python.exe tools/build_game.py` (about 70 s). It deploys GUIScripts to `build/gui/GUIScripts` (GemRB's common modules + `darksun/`, found through `GUIScriptsPath` in the cfg; nothing is written into the GemRB folder); after editing only GUIScripts, rebuild or run a scenario (the harness syncs `darksun/` itself).
 - Play: `gemrb.exe -c dsport\build\darksun-ds1.cfg`
 - **Scenario test (preferred):** `.venv/Scripts/python.exe tools/harness.py <scenario>` → PASS/FAIL report ([Play-test harness](/testing/play-test-harness.md), [Scenario format](/testing/scenario-format.md)). Write a scenario for each bug/feature instead of reading raw logs.

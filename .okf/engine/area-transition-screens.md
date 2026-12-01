@@ -18,7 +18,7 @@ sources:
     resource: ref/opends/docs/reference/install-variants.md
     title: 'OpenDS: CD line plays unskippable audio during loading screens'
   - id: gemrb-loadmap
-    resource: ref/gemrb-src/gemrb/core/Game.cpp
+    resource: file:D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/Game.cpp
     title: 'GemRB Game::LoadMap calls LoadScreen.StartLoadScreen/SetLoadScreen'
 ---
 
