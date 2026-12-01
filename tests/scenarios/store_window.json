@@ -27,7 +27,14 @@
       "say": "Show me what you have"
     },
     {
-      "continue": true
+      "wait": 600
+    },
+    {
+      "continue_shown": "browse_end",
+      "label": "the End dialog button shows on Jark's last page (after a reply was picked)"
+    },
+    {
+      "continue": "mouse"
     },
     {
       "wait": 1000
