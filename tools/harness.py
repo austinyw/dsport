@@ -161,6 +161,9 @@ def find_window(pid, desktop=None):
         user32.GetWindowThreadProcessId(h, ctypes.byref(p))
         if p.value == pid and user32.IsWindowVisible(h):
             found.append(h)
+            _b = ctypes.create_unicode_buffer(256); user32.GetClassNameW(h, _b, 256)  # DEBUG
+            _r = wt.RECT(); user32.GetWindowRect(h, ctypes.byref(_r))
+            print('DEBUGWIN', h, _b.value, _r.left, _r.top, _r.right, _r.bottom, flush=True)
         return True
     if desktop:
         user32.EnumDesktopWindows(desktop, cb, 0)
@@ -303,12 +306,17 @@ def post_move(hwnd, x=None, y=None):
     user32.PostMessageW(hwnd, 0x0200, 0, (y << 16) | (x & 0xFFFF))
 
 
-def post_click(hwnd, x=None, y=None):
+def post_click(hwnd, x=None, y=None, quick=False):
     """Posted left click at client (x, y), default the centre (no real cursor involved, works on the
-    hidden desktop). SDL takes the position from lParam."""
+    hidden desktop). SDL takes the position from lParam. quick (GUI buttons, menu "press"): move, down and
+    up back to back, no hover pause, so a WM_MOUSELEAVE cannot move SDL's mouse off the button in between."""
     if x is None:
         x, y, _ = client_centre(hwnd)
     lp = (y << 16) | (x & 0xFFFF)
+    if quick:
+        for msg, wp in ((0x0200, 0), (0x0201, 1), (0x0202, 0)):   # move, ldown, lup
+            user32.PostMessageW(hwnd, msg, wp, lp)
+        return
     # back to back: SDL answers WM_MOUSELEAVE by moving its mouse to the real cursor (off the window on the
     # hidden desktop), and button events use SDL's stored position, not lParam
     # GameControl picks the object under the mouse once per frame (UpdateCursor), so one frame must pass
@@ -331,6 +339,13 @@ def post_key(hwnd, name):
     user32.PostMessageW(hwnd, 0x0100, vk, 1 | (sc << 16))                          # WM_KEYDOWN
     time.sleep(0.1)
     user32.PostMessageW(hwnd, 0x0101, vk, 1 | (sc << 16) | (1 << 30) | (1 << 31))  # WM_KEYUP
+
+
+def post_text(hwnd, text):
+    """Posted WM_CHAR per character: SDL turns them into text input for the focused TextEdit."""
+    for ch in text:
+        user32.PostMessageW(hwnd, 0x0102, ord(ch), 1)
+        time.sleep(0.05)
 
 
 def write_png(path, w, h, bgra):
@@ -413,7 +428,7 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
             except ValueError:
                 break
             seen += 1
-            if ev['ev'] in ('shot', 'click', 'key', 'hover'):
+            if ev['ev'] in ('shot', 'click', 'key', 'hover', 'type'):
                 h = find_window(p.pid, desk)
                 if not h:   # reported: a silently skipped click looks like a game bug
                     missed.append({'ev': 'note', 'msg': f"driver: no game window for {ev['ev']}", 't': ev.get('t')})
@@ -433,7 +448,10 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                     if desk:
                         center_on_cursor(h, x, y)
                     time.sleep(ev.get('delay', 600) / 1000.0)
-                    post_click(h, x, y)
+                    post_click(h, x, y, ev.get('quick', False))
+                elif ev['ev'] == 'type':
+                    time.sleep(ev.get('delay', 200) / 1000.0)
+                    post_text(h, ev['text'])
                 else:
                     time.sleep(ev.get('delay', 300) / 1000.0)
                     post_key(h, ev['key'])

@@ -50,8 +50,15 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
   "random": 1,                     // dialog RandomNum(n,k) is true only for k = this (default 1; 0 = really random)
   "cfg": {"Width": 1280, "Height": 720},   // GemRB cfg keys that replace the build cfg's for this run (widescreen)
   "menu_steps": [                  // optional: runs on Start.py / DSCharGen before Game.EnterGame() (bypasses SkipIntroVideos);
-    {"py": "...", "time": 400},    // supports py, shot, wait, key; when they enter the game, normal "steps" continue
-    {"shot": "chargen_hub"}
+    {"py": "...", "time": 400},    // supports py, shot, wait, key, press, type; when they enter the game, normal "steps" continue
+    {"shot": "chargen_hub"},
+    {"press": ["WIN_CG_HUB", 10]}, // a real left click (driver) on a control's centre: [window alias, control ID or button
+                                   //   text]; fails the run if the window is missing/hidden or the control is missing,
+                                   //   hidden or disabled. Text matches exactly one visible button (case-insensitive,
+                                   //   "> "/"* " markers ignored); use it for data rows, IDs for fixed buttons.
+                                   //   Aliases: WIN_START, WIN_CG_PARTY, WIN_CG_HUB, WIN_CG_LIST, WIN_CG_ALLOC, WIN_CG_PORTRAIT.
+                                   //   "time" (default 1200 ms) before the next step.
+    {"type": "Kai"}                // the driver types text (WM_CHAR) into the focused control, e.g. the name TextEdit
   ],
   "steps": [
     {"talk": "DS318"},             // actor script name; dialog resolved from the ARE/CRE ("dlg" to override)

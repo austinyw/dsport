@@ -3,11 +3,11 @@ type: task
 title: 'Chargen scenarios press the real buttons'
 description: 'All chargen scenarios call DSCharGen/DSCharGenScreens functions directly (STEP_HANDLERS, SelectIndex, DonePressed), so a wrong GUICG.CHU control ID or OnPress binding goes unnoticed; menu_steps have no press step.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 3
 size: M
 depends_on: []
-touches: [gemrb/GUIScripts/darksun/DSHarness.py, .okf/testing/scenario-format.md, tests/scenarios/chargen_hub.json, tests/scenarios/custom_party_chargen.json]
+touches: [gemrb/GUIScripts/darksun/DSHarness.py, gemrb/GUIScripts/darksun/Start.py, tools/harness.py, .okf/testing/scenario-format.md, tests/scenarios/chargen_clicks.json]
 tags: [testing, harness, chargen, audit]
 generated:
   by: claude-code/claude-opus-5-5

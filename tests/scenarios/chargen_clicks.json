@@ -1,0 +1,61 @@
+{
+  "name": "chargen_clicks",
+  "about": "Chargen through real clicks only (task chargen-ui-press-coverage): Start -> New game -> Custom party -> slot 1 -> every enabled hub step (Gender & Race, Class, Alignment, Abilities with Reroll, Proficiencies with +, Psionics, Portrait & Name with Next and a typed name) -> Accept -> Begin, all by press steps on GUICG.CHU control IDs (list rows by text), so a wrong control ID, a missing OnPress or a button left disabled fails the run. Then checks the Human Fighter 'Kai' in D1RG2A.",
+  "start": {
+    "area": "D1RG2A",
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 120,
+  "menu_steps": [
+    {"wait": 600},
+    {"press": ["WIN_START", 0]},
+    {"press": ["WIN_START", 5]},
+    {"press": ["WIN_CG_PARTY", 20]},
+    {"shot": "hub_empty"},
+    {"press": ["WIN_CG_HUB", 10]},
+    {"press": ["WIN_CG_LIST", "Female"]},
+    {"press": ["WIN_CG_LIST", "Male"]},
+    {"press": ["WIN_CG_LIST", "Human"]},
+    {"shot": "gender_race"},
+    {"press": ["WIN_CG_LIST", 1]},
+    {"press": ["WIN_CG_HUB", 11]},
+    {"press": ["WIN_CG_LIST", "Fighter"]},
+    {"press": ["WIN_CG_LIST", 1]},
+    {"press": ["WIN_CG_HUB", 12]},
+    {"press": ["WIN_CG_LIST", 10]},
+    {"press": ["WIN_CG_LIST", 1]},
+    {"press": ["WIN_CG_HUB", 13]},
+    {"press": ["WIN_CG_ALLOC", 2]},
+    {"press": ["WIN_CG_ALLOC", 1]},
+    {"press": ["WIN_CG_HUB", 14]},
+    {"press": ["WIN_CG_ALLOC", 30]},
+    {"press": ["WIN_CG_ALLOC", 30]},
+    {"press": ["WIN_CG_ALLOC", 31]},
+    {"press": ["WIN_CG_ALLOC", 31]},
+    {"shot": "proficiencies"},
+    {"press": ["WIN_CG_ALLOC", 1]},
+    {"press": ["WIN_CG_HUB", 16]},
+    {"press": ["WIN_CG_LIST", 10]},
+    {"press": ["WIN_CG_LIST", 1]},
+    {"press": ["WIN_CG_HUB", 17]},
+    {"press": ["WIN_CG_PORTRAIT", 14]},
+    {"type": "Kai"},
+    {"shot": "portrait_name"},
+    {"press": ["WIN_CG_PORTRAIT", 1]},
+    {"shot": "hub_complete"},
+    {"press": ["WIN_CG_HUB", 1]},
+    {"shot": "party_one"},
+    {"press": ["WIN_CG_PARTY", 1]}
+  ],
+  "steps": [
+    {"wait": 800},
+    {
+      "py": "import DSCharGenRules as Rules\nassert GemRB.GetPartySize() == 1, GemRB.GetPartySize()\nassert GemRB.GetPlayerName(1, 0) == 'Kai', GemRB.GetPlayerName(1, 0)\nport = Rules.GetPortraits(None)[1]\nassert GemRB.GetPlayerPortrait(1, 0)['ResRef'].upper() == port + 'L', (GemRB.GetPlayerPortrait(1, 0), port)\nassert GemRB.GetKnownSpellsCount(1, 2, 0) == 1, 'one wild talent'\nprint('clicked PC verified in D1RG2A')",
+      "time": 400
+    },
+    {"shot": "in_game"},
+    {"expect": "Race(Player1,HUMAN)", "label": "Player1 is human"},
+    {"expect": "Class(Player1,FIGHTER)", "label": "Player1 is fighter"},
+    {"expect": "Gender(Player1,MALE)", "label": "Player1 is male"}
+  ]
+}
