@@ -675,6 +675,12 @@ class InitBuilder:
             env[vk] = C.OPAQUE                      # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[vk] = v; return
+        r = A.mind_actions(tgt, val, env, cid)       # obj.75 = v: the AI disposition
+        if r is not None:
+            actions.extend(r[0])
+            if r[1]:
+                self.note(key, ins, r[1], actions)
+            return
         self.note(key, ins, 'assignment not expressible', actions)
 
 
