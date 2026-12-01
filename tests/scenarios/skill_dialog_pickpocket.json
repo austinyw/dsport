@@ -1,6 +1,6 @@
 {
   "name": "skill_dialog_pickpocket",
-  "about": "Dialog Pick Pockets skill check (task skill-checks): Trustee DS89 (D1RG29, G146000C) gates '(PICK THE TRUSTEE'S POCKETS)' on a party thief (BITSNOOP .71.17, 1024 -> LevelInClassGT THIEF) and resolves it with REQUEST(3, gname[5], 0, 0) (DC 35). Party 1's Navo starts with Pick Pockets 15 (< 35) and fails (GF055=0); raising Navo's Pick Pockets to 50 (>= 35) steals the key (GF055=1).",
+  "about": "Dialog Pick Pockets skill check (task skill-checks; negatives: skill-check-scenario-gaps): Trustee DS89 (D1RG29, G146000C) gates '(PICK THE TRUSTEE'S POCKETS)' on a party thief (BITSNOOP .71.17, 1024 -> LevelInClassGT THIEF) and resolves it with REQUEST(3, gname[5], 0, 0) (DC 35), paired per member with LevelInClassGT THIEF. (1) Navo (Player3, the only thief) has Pick Pockets < 35 and non-thief Torvak (Player1) is raised to 60: the attempt still fails (GF055=0), so a non-thief's skill does not count. (2) Navo at 50 steals the key (GF055=1). (3) With Navo out of the party (no thief left) the Trustee's menu offers no pick-pockets reply at all.",
   "start": {
     "area": "D1RG29",
     "pos": [5130, 2480],
@@ -9,18 +9,18 @@
     "globals": {"GF020": 0, "GN136": 0, "GN020": 0, "GF052": 0, "GF051": 0, "GF055": 0, "GF558": 0}
   },
   "watch": ["GF055", "L146F13"],
-  "timeout": 75,
+  "timeout": 90,
   "steps": [
     {"do": "Explore()", "who": 0, "time": 300},
-    {"py": "v = GemRB.GetPlayerStat(3, 29)\nassert v < 35, 'expected Navo PP < 35, got %d' % v", "time": 200},
+    {"py": "GemRB.SetPlayerStat(1, 29, 60)\nfor pc, ok in ((1, True), (2, False), (3, False), (4, False)):\n    v = GemRB.GetPlayerStat(pc, 29)\n    assert (v >= 35) == ok, 'Player%d PP %d' % (pc, v)", "time": 200},
     {"talk": "DS89"},
     {"say": "PICK THE TRUSTEE"},
     {"say": "Goodbye"},
     {"continue": true},
     {"wait": 500},
-    {"expect": "Global(\"GF055\",\"GLOBAL\",0)", "label": "low Pick Pockets (15 < 35) fails to steal the Trustee's key"},
+    {"expect": "Global(\"GF055\",\"GLOBAL\",0)", "label": "thief Navo (PP < 35) fails even though non-thief Torvak has PP 60"},
     {"do": "SetGlobal(\"GF051\",\"GLOBAL\",0)", "who": 0, "time": 200},
-    {"py": "GemRB.SetPlayerStat(3, 29, 50)\nassert GemRB.GetPlayerStat(3, 29) >= 35", "time": 200},
+    {"py": "GemRB.SetPlayerStat(1, 29, 0)\nGemRB.SetPlayerStat(3, 29, 50)\nassert GemRB.GetPlayerStat(3, 29) >= 35", "time": 200},
     {"talk": "DS89"},
     {"say": "PICK THE TRUSTEE"},
     {"say": "Goodbye"},
@@ -30,6 +30,15 @@
     {"wait": 500},
     {"expect": "Global(\"GF055\",\"GLOBAL\",1)", "label": "high Pick Pockets (>= 35) steals the Trustee's key (GF055=1)"},
     {"expect": "PartyHasItem(\"DI30032\")", "label": "party receives the stolen Slavepen key DI30032"},
+    {"do": "SetGlobal(\"GF055\",\"GLOBAL\",0)", "who": 0, "time": 200},
+    {"do": "SetGlobal(\"GF051\",\"GLOBAL\",0)", "who": 0, "time": 200},
+    {"py": "GemRB.LeaveParty(3)\nassert GemRB.GetPartySize() == 3, GemRB.GetPartySize()", "time": 500},
+    {"talk": "DS89"},
+    {"no_reply": "PICK THE TRUSTEE", "label": "without a thief in the party the pick-pockets reply is not offered"},
+    {"say": "Goodbye"},
+    {"continue": true},
+    {"wait": 300},
+    {"expect": "Global(\"GF055\",\"GLOBAL\",0)", "label": "no theft without a thief"},
     {"shot": "skill_dialog_pickpocket"}
   ]
 }

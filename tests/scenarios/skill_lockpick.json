@@ -1,6 +1,6 @@
 {
   "name": "skill_lockpick",
-  "about": "Skill checks on locks (task skill-checks): (1) native ARE door lock DR2171 in D1RG29 (DS LOCKED 0x02 -> DOOR_LOCKED, lock=25) fails PickLock for non-thief Player1 and low-skill thief Player3 (Navo OL=10), and unlocks+opens when Navo has OL=50; (2) scripted lock-pick dialog G1380362 on DS2151 (REQUEST 3 Open Locks, DC 19) offers 'Try to pick the lock?' because Party 1 has a thief, fails at OL=10 ('The door remains locked.', GF053=0), and succeeds at OL=45 ('You successfully pick the lock.', DR2151 open, GF053=1).",
+  "about": "Skill checks on locks (task skill-checks): (1) native ARE door lock DR2171 in D1RG29 (DS LOCKED 0x02 -> DOOR_LOCKED, lock=25) fails PickLock for non-thief Player1 (Torvak, OL asserted < 25: GemRB gives non-thieves skilldex/skillrac bonuses, see decision skill-checks) and for thief Player3 (Navo) with OL set to 0, and unlocks+opens once Navo's OL is set to 40; (2) scripted lock-pick dialog G1380362 on DS2151 (REQUEST 3 Open Locks, DC 19) offers 'Try to pick the lock?' because Party 1 has a thief, fails with Navo's OL set to 0 ('The door remains locked.', GF053=0), and succeeds with OL 35 ('You successfully pick the lock.', DR2151 open, GF053=1).",
   "start": {
     "area": "D1RG29",
     "pos": [2520, 2480],
@@ -14,9 +14,10 @@
     {"do": "Explore()", "who": 0, "time": 300},
     {"expect": "OpenState(\"DR2171\",FALSE)", "label": "native locked door DR2171 starts closed"},
     {"do": "JumpToPoint([2520.2376])", "who": 1, "time": 200},
+    {"py": "v = GemRB.GetPlayerStat(1, 26)\nassert v < 25, 'expected Player1 OL < 25, got %d' % v", "time": 200},
     {"do": "PickLock(\"DR2171\")", "who": 1, "time": 1000},
     {"do": "OpenDoor(\"DR2171\")", "who": 1, "time": 600},
-    {"expect": "OpenState(\"DR2171\",FALSE)", "label": "non-thief Player1 (OL 0) cannot pick DR2171 (lock 25)"},
+    {"expect": "OpenState(\"DR2171\",FALSE)", "label": "non-thief Player1 (OL < 25) cannot pick DR2171 (lock 25)"},
     {"do": "JumpToPoint([2420.2480])", "who": 1, "time": 200},
     {"do": "JumpToPoint([2520.2376])", "who": 3, "time": 200},
     {"py": "GemRB.SetPlayerStat(3, 26, 0)\nassert GemRB.GetPlayerStat(3, 26) < 25, GemRB.GetPlayerStat(3, 26)", "time": 200},
