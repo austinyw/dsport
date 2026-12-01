@@ -4,7 +4,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Build stamp taken at the start of a stage, not the end](buildstamp-stage-start.md) - buildstamp.write_a/write_b hash the sources on disk when a stage ends; a merge that lands mid-build is stamped as built, so main's stale build reads "fresh" and session.py finish skips the rebuild. (P1, S)
 * [Combat ends almost instantly: no pacing a human can follow](combat-pacing.md) - User play-test (2026-12-01): a fight ended almost instantly. Find why (round length, game speed, damage/HP, instant deaths) and give combat a pace a human can play. (P1, M)
 * [Music plays WAY too fast and sounds worse after the OPL2 rewrite](music-too-fast.md) - User ear check of music-conversion-quality failed (2026-12-01): "if anything, it's worse. WAY too fast." The target is the user's Y: drive reference renders, which match what they heard on a Sound Blaster in 1993. (P1, M)
 * [A party member vanishes after a dialog and comes back later](party-member-vanishes.md) - User play-test (2026-12-01): when the opening dialog ended, one party member disappeared and reappeared later. Find which script or dialog action hides or moves them and fix it. (P1, M)
@@ -83,6 +82,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 * [ARE door entries](are-door-entries.md) - Write ARE door entries with DS state, impeded cells and script names, so closed doors block and open doors let the party through. (P1, M)
 * [Arena bout: the view on Celgor shows only fog](arena-bout-view.md) - REQUEST 14 centres the view on Celgor, but the arena is unexplored from the pen: the screen is black during the bout. (P1, S)
+* [Build stamp taken at the start of a stage, not the end](buildstamp-stage-start.md) - buildstamp.write_a/write_b hash the sources on disk when a stage ends; a merge that lands mid-build is stamped as built, so main's stale build reads "fresh" and session.py finish skips the rebuild. (P1, S)
 * [Door records per region](door-records.md) - A tool that lists every DS1 door (leaves, state, size, cells, closed/open frames) for the area converter. (P1, S)
 * [Door toggles and door cells](door-toggle-and-cells.md) - TOGGLE_STATE on a door and the BLOCK/UNBLOCK_CELL calls on its cells become OpenDoor/CloseDoor; other cells become their own task. (P1, M)
 * [Doors as IE doors](doors-as-ie-doors.md) - Doors are baked into the background, so the arena gates block exits; make them IE doors and translate SET_DOOR/UNBLOCK_CELL. (P1, L)
