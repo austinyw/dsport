@@ -22,6 +22,8 @@ Area and menu music play at the right speed and sound close to the user's refere
 ## User feedback (2026-12-01, after listening to main's build of music-conversion-quality)
 > oof, if anything, it's worse. WAY too fast. i played it in 1993 on a sound blaster, and it sounds pretty close to the Y: drive files I pointed to earlier.
 
+Asked where they heard it (2026-12-01): "i did hear the music in game, it was just very hard to listen to." Nobody has played the WAV files outside GemRB yet, so step 1 (playback rate in GemRB) is the first suspect.
+
 So the target is `Y:\Music\Video Game Soundtracks\Dark Sun MIDI\*.ogg` (and the `MIDI\*.MID` they were rendered from), not my idea of a "raw" OPL2 sound. Read them from Y:, never copy them into the repo.
 
 ## Context
