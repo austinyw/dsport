@@ -18,7 +18,7 @@ Art (8-bit palette pngs next to the yaml, all with the region palette except the
     <AREA>.png         tilemap canvas (64 px tiles, row-major) -> TIS primary tiles
     <AREA>_doors.png   same size; closed look of each door tile at its place (the rest is ignored)
                        -> TIS secondary tiles, in order of first appearance in wed_doors
-    <AREA>_mini.png    minimap (1x DS pixels) -> MOS
+    <AREA>_mini.png    minimap (1x DS pixels) -> MOS, shrunk to fit the map window (MAP_CONTROL)
     <AREA>_sr.png      search map (16x12 area px per cell, index = terrain.2da value) -> SR.BMP;
                        HT.BMP (flat 128) and LM.BMP (neutral) are made at its size
 The yaml's wed_tiles ([w, h] in tiles), wed_doors (["name", [tilemap indexes]] per WED door) and
@@ -36,6 +36,24 @@ from ie import formats as F
 ART = {'tiles': '.png', 'doors': '_doors.png', 'mini': '_mini.png', 'sr': '_sr.png'}
 # search map palette for viewing only (SR.BMP itself is written with an all-black palette, as before)
 SR_PAL = [(0, 0, 0), (255, 255, 255), (128, 128, 128), (96, 160, 255)] + [(0, 0, 0)] * 252
+# GemRB's MapControl blits the minimap MOS unscaled, centred and clipped in the area map control
+# (GUIMAP.chu window 0, control 4: 672x582) and places markers by the MOS/area size ratio.
+MAP_CONTROL = (672, 582)
+
+
+def fit_minimap(img, pal, box=MAP_CONTROL):
+    """Shrink a paletted minimap to fit box (aspect kept, area-averaged, back to pal without dither)."""
+    h, w = img.shape
+    s = min(1.0, box[0] / w, box[1] / h)
+    if s >= 1.0:
+        return img
+    flat = [c for rgb in pal for c in rgb]
+    im = Image.fromarray(np.ascontiguousarray(img, np.uint8))
+    im.putpalette(flat)
+    small = im.convert('RGB').resize((max(1, round(w * s)), max(1, round(h * s))), Image.BOX)
+    ref = Image.new('P', (1, 1))
+    ref.putpalette(flat)
+    return np.array(small.quantize(palette=ref, dither=Image.Dither.NONE), np.uint8)
 
 # fields that hold a string: "@id" in the source, a strref in the ARE
 TEXT_FIELDS = {'doors': 'locked_str', 'regions': 'strref'}
@@ -137,7 +155,7 @@ def write_art(area, out_dir):
     sh, sw = sr.shape
     files = {'.TIS': F.write_tis(tiles, art['pal']),
              '.WED': F.write_wed(name, w_t, h_t, polygons=polys, secondary=secondary, doors=wed_doors, tile_ids=grid),
-             '.MOS': F.write_mos(art['mini'], art['pal']),
+             '.MOS': F.write_mos(fit_minimap(art['mini'], art['pal']), art['pal']),
              'SR.BMP': F.write_bmp8(sr, [(0, 0, 0)] * 256),
              'HT.BMP': F.write_bmp8(np.full((sh, sw), 128, np.uint8), grey),
              'LM.BMP': F.write_bmp8(np.zeros((sh, sw), np.uint8), [(255, 255, 255)] + grey[1:])}
