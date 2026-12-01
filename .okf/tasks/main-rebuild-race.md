@@ -7,7 +7,7 @@ task_state: open
 priority: 1
 size: M
 depends_on: []
-touches: [tools/session.py, tools/build_game.py]
+touches: [tools/translate/bafbuild.py, tools/build_game.py, tools/session.py]
 tags: [build, sessions, concurrency, workers]
 generated:
   by: claude-code/claude-opus-5-5
