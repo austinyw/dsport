@@ -23,7 +23,7 @@ sources:
 Research for [Difficulty raises monster to-hit](/ideas/difficulty-monster-tohit.md): at normal difficulty monsters hit as often as in DS1; harder settings should make them hit more often.
 
 ## Questions
-1. In `ref/gemrb-src` (0.9.5), how does difficulty enter combat? Read `GameData::GetDifficultyMod` and its callers in `Actor.cpp`: which difflvls.2da columns exist, and does party luck change enemies' attack rolls at all? Cite file:line.
+1. In `D:\Downloads\gemrb\gemrb-wt\ship` (0.9.5), how does difficulty enter combat? Read `GameData::GetDifficultyMod` and its callers in `Actor.cpp`: which difflvls.2da columns exist, and does party luck change enemies' attack rolls at all? Cite file:line.
 2. Native route: can a difflvls.2da setup, for example negative party luck at hard difficulty, make enemies hit more? If so, by how much per level.
 3. Script route: a difficulty-gated to-hit bonus on monsters (`DifficultyGT` trigger plus an effect or a baked CRE THAC0 change). What would it cost in the translator or the build, and does it interact with [Monster proficiency by class and level](/tasks/monster-proficiency-levels.md)?
 4. What BG2 does at each difficulty, for the [rules direction](/decisions/ds-vs-gemrb.md).

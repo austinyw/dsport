@@ -22,7 +22,7 @@ GemRB parses scripts from memory instead of byte-wise `FileStream` reads, in an 
 ## Context
 - Measurements and cause: [Profiling with Tracy](/reference/tracy-profiling.md). D1RG2A load went from 2271 to 239 ms and D1RG27 from 669 to 251 ms, and the scenario still passed.
 - This is option (a) of [Buffered BCS loading](/tasks/bcs-buffered-read.md). Submitting is outward-facing and goes out under the user's name: confirm with the user before opening the PR.
-- The proposed change, against `ref/gemrb-src` (the shipped binary's version). Check it against GemRB master first, and apply their clang-format and commit style:
+- The proposed change, against `D:\Downloads\gemrb\gemrb-wt\ship` (the shipped binary's version). Check it against GemRB master first, and apply their clang-format and commit style:
 
 ```diff
 --- a/gemrb/core/GameScript/GameScript.cpp

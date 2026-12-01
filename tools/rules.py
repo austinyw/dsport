@@ -577,7 +577,8 @@ if __name__ == '__main__':
     seen = {}
     def fake(t):
         return seen.setdefault(t, 100000 + len(seen))
-    exe = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..', '..', 'Dark Sun', 'DSUN.EXE')
+    import paths
+    exe = sys.argv[1] if len(sys.argv) > 1 else os.path.join(paths.DS1_DATA, 'DSUN.EXE')
     for name, text in tables(read_grid(exe), fake).items():
         if len(sys.argv) > 2 and sys.argv[2].upper() not in name:
             continue

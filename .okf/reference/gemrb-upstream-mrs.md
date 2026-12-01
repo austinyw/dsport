@@ -10,7 +10,7 @@ generated:
 sources:
   - id: gemrb-contributing
     resource: https://github.com/gemrb/gemrb/blob/master/CONTRIBUTING.md
-    title: "GemRB CONTRIBUTING.md (verified identical to ref/gemrb-src @ b33f0e7)"
+    title: "GemRB CONTRIBUTING.md (verified identical to D:/Downloads/gemrb/gemrb-wt/ship @ b33f0e7)"
   - id: gemrb-pr-template
     resource: https://github.com/gemrb/gemrb/blob/master/.github/PULL_REQUEST_TEMPLATE.md
     title: "GemRB PULL_REQUEST_TEMPLATE.md"
@@ -75,6 +75,7 @@ External contributors have a **74.1% merge rate** (235 merged vs. 82 closed-unme
 
 ## Pre-submission checklist for `dsport` upstream PRs
 Before opening an upstream PR (such as [Offer the buffered BCS read to GemRB upstream](/tasks/bcs-upstream-patch.md)):
+0. Work in its own worktree of the clone, never in `ship` or a copy: `git -C D:\Downloads\gemrb\gemrb fetch upstream`, then `git -C D:\Downloads\gemrb\gemrb worktree add -b pr-<slug> D:\Downloads\gemrb\gemrb-wt\pr-<slug> upstream/master`; build into `D:\Downloads\gemrb\gemrb-build\pr-<slug>` (install: `pr-<slug>-install`) with the shared `D:\Downloads\gemrb\gemrb-build\vcpkg_installed`. Push the branch to `origin` (the user's fork) for the PR.
 1. Rebase onto current `gemrb/master` with clean, atomic commits using `<Class::Method>: <summary>` messages.
 2. Run `git clang-format` (clang-format 17) and verify zero AI-narration comments in the diff.
 3. Build with `-DUSE_TESTS=ON` and run `make test` plus a real in-game check.
