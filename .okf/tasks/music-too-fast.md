@@ -3,7 +3,7 @@ type: task
 title: 'Music plays WAY too fast and sounds worse after the OPL2 rewrite'
 description: 'User ear check of music-conversion-quality failed (2026-12-01): "if anything, it''s worse. WAY too fast." The target is the user''s Y: drive reference renders, which match what they heard on a Sound Blaster in 1993.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 1
 size: M
 depends_on: []
@@ -18,6 +18,15 @@ generated:
 
 ## Goal
 Area and menu music play at the right speed and sound close to the user's reference renders.
+
+**Result (2026-12-01):** speed fixed, waiting for the user's ear check. GemRB's `MusicLoop::Load` hard-codes 2 channels for every music stream, so our mono WAVs played at twice their rate (an octave high); `tools/music.py` now writes stereo WAVs. Tempo re-checked over whole tracks against six matching reference MIDIs: 120 ticks/s is right (the references run a uniform 255/240 = 6 % fast). Details in [music conversion](/conversion/music-conversion.md). Upstream fix filed as [upstream-music-channels](/tasks/upstream-music-channels.md); any remaining sound gap as [music-sound-match](/tasks/music-sound-match.md).
+
+## Questions for the user (needs-user)
+After main is rebuilt (`session.py finish` does it), start a DS1 game and listen to the menu theme and an area (the arena, D1RG2A):
+1. Is the speed right now (no longer "WAY too fast", not an octave high)?
+2. How close is the sound to the Y: `.ogg` renders? If you still prefer theirs, say what differs most (instruments, brightness, drums, loudness). That answer drives [music-sound-match](/tasks/music-sound-match.md), which may bring back the General MIDI (FluidSynth + soundfont) option.
+
+Answer either here or in chat; then set this task `done`.
 
 ## User feedback (2026-12-01, after listening to main's build of music-conversion-quality)
 > oof, if anything, it's worse. WAY too fast. i played it in 1993 on a sound blaster, and it sounds pretty close to the Y: drive files I pointed to earlier.
