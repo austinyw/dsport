@@ -1,6 +1,6 @@
 {
   "name": "use_toggle",
-  "about": "Using an object whose IT1R item type has flag 1 toggles it before its USE trigger runs (DSUN.EXE 6BB8:0B56, doors.used_toggle_ids). Lever 2254 in D1RG1D (MAS 29 registers USE -> GPL 17@0x0261) is a hidden scenery door DR2254; clicking its info point runs the USE handler, whose first action sets TQ2254, and the area script closes the door (lever pulled = flag 0x40). A second click switches it back.",
+  "about": "Using an object whose IT1R item type has flag 1 toggles it before its USE trigger runs (DSUN.EXE 6BB8:0B56, doors.used_toggle_ids). Lever 2254 in D1RG1D (MAS 29 registers USE -> GPL 17@0x0261) is a hidden scenery door DR2254; clicking its info point runs the USE handler, whose first action sets TQ2254, and the area script closes the door (lever pulled = flag 0x40). A second click switches it back. The handler body (RANGE(party, gate) != 999, then BITSNOOP(gate.0, 1) = closed) opens the lever's gate DR2177 when closed and closes it when open (GPL 17@0x03cd).",
   "start": {
     "area": "D1RG1D",
     "pos": [3976, 650],
@@ -12,15 +12,20 @@
     {"until": "Global(\"TU2254\",\"GLOBAL\",1)", "timeout": 5000},
     {"expect": "Global(\"TU2254\",\"GLOBAL\",1)", "label": "MAS 29 registered lever 2254's USE handler"},
     {"expect": "OpenState(\"DR2254\",TRUE)", "label": "lever door DR2254 starts at its rest frame (open)"},
+    {"expect": "OpenState(\"DR2177\",FALSE)", "label": "gate DR2177 starts closed"},
     {"shot": "before"},
     {"click": [3981, 588]},
     {"until": "OpenState(\"DR2254\",FALSE)", "timeout": 6000},
     {"expect": "OpenState(\"DR2254\",FALSE)", "label": "using the lever toggled it (door closed = flag 0x40)"},
     {"expect": "Global(\"TQ2254\",\"GLOBAL\",0)", "label": "the area script took the toggle request"},
+    {"until": "OpenState(\"DR2177\",TRUE)", "timeout": 4000},
+    {"expect": "OpenState(\"DR2177\",TRUE)", "label": "pulling lever 2254 opened its gate DR2177"},
     {"shot": "pulled"},
     {"wait": 1000},
     {"click": [3981, 588]},
     {"until": "OpenState(\"DR2254\",TRUE)", "timeout": 6000},
-    {"expect": "OpenState(\"DR2254\",TRUE)", "label": "using it again switches it back"}
+    {"expect": "OpenState(\"DR2254\",TRUE)", "label": "using it again switches it back"},
+    {"until": "OpenState(\"DR2177\",FALSE)", "timeout": 4000},
+    {"expect": "OpenState(\"DR2177\",FALSE)", "label": "and closes the gate again"}
   ]
 }
