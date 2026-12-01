@@ -22,7 +22,6 @@ Inputs: GemRB 0.9.5 win32 binary in the workspace root (source: the `ship` workt
 D:\Downloads\gemrb\                    the root (paths.ROOT); still holds the downloaded GemRB binary (paths.GEMRB)
   dsport\                              this repo
   games\Dark Sun\, games\Dark Sun 2\   the original games, read only (paths.DS1_DATA / DS2_DATA)
-  Dark Sun, Dark Sun 2                 junctions to games\, only for branches older than the move (/tasks/remove-game-junctions.md)
   gemrb\                               the one GemRB clone: origin = the user's fork, upstream = gemrb/gemrb
   gemrb-wt\                            git worktrees of gemrb\, never copies:
     ship\                              branch `ship` = b33f0e7, the commit we run (read only; replaces dsport\ref\gemrb-src)
