@@ -10,6 +10,7 @@ You are responsible for maintaining the dsport code base: tools, port content, s
 - Even when the user asks for a task directly, it should usually go into OKF first: plan it and break it into discrete, atomic task concepts in `.okf/tasks/` (honest `depends_on` and `touches`), then work them one at a time in this session.
 - Each task follows `.okf/project/task-workflow.md` and `.okf/project/working-rules.md` (run scenarios, record lessons in concepts, set `task_state`, one commit per task).
 - Keep token use down: prefer local tools with compact output over reading large files, logs or diffs.
+- **File follow-up tasks yourself, never ask** (user instruction, 2026-12-01): any follow-up work you find (a bug, a gap, a cleanup, the build step after a decision, the part of a task you split off) becomes a task file in `.okf/tasks/` in the current task's commit, with honest `depends_on` (a `needs-user` task it waits for counts) and `touches`. Do not ask "should I file a task?" and do not leave it as a suggestion in the summary: list the new slugs there instead. Only the choice itself goes to the user, as a `needs-user` task.
 
 ## Session loop: every task in its own worktree (user instruction, 2026-11-26)
 Several sessions may run at once. The user never manages git or worktrees; each session does it itself:
