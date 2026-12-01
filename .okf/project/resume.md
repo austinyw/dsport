@@ -18,6 +18,7 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 
 ## Questions for the user
 - Area transitions (2026-11-28): confirm by ear/eye what DS1/DS2 show and play on a region change: [area-transition-confirm](/tasks/area-transition-confirm.md).
+- Party-to-creature RANGE (2026-12-01): mirror globals in the creature's script, wait for an upstream NextTriggerObject fix, or leave ~65 bodies skipped: [range-party-distance](/tasks/range-party-distance.md). Pitfall: GemRB's `NextTriggerObject` does not change the Sender (it only swaps the next trigger's object parameter).
 
 ## Pitfalls seen this session
 - Fixed (read-orders-regression): `read_orders` failed because Mow's in-sight greeting fired before `start.globals` were applied. Block a greeting with `pre_globals` (see scenario-format). `session.py start` left the claimed task file with CRLF line endings, and Python `open(..., "w")` writes CRLF too: check `git diff --stat` for whole-file diffs before committing.
@@ -51,3 +52,4 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 - Bisecting one dialog without a build: `git archive <rev> tools | tar -x -C <dir>/<rev>`, then from `<dir>/<rev>/tools` run `translate/try_dialog.py 1E G2010001` with `DS_DS1`, `DS_EXTRACT` set; older revs find the game as `<dir>/Dark Sun`, so put a junction to it there.
 - A translator change that frees a dialog from the state budget can blow up its transitions (outcast-dialog-explosion: S211067A 17 KB -> 36 MB, one state with 32,860 transitions; the build took > 10 min). Besides the TOO BIG list, compare .d sizes against a baseline build (`MAX_TRANS` now caps a state at 4096).
 - On WSL (Antigravity), Windows `.exe` binaries (`.venv/Scripts/python.exe`, `git.exe`) launched over WSL interop hang on the Linux PTY stdin unless `< /dev/null` is passed; see `GEMINI.md`. Also fixed in `workflow-harness-agnostic`: `session.py` now writes LF (`newline='\n'`) in `set_in_progress`/`save`, and `paths.local_path` lets WSL `python3` read Windows worktree paths in `session.py status` and `okf_tasks.py`.
+- `GemRB.SetPlayerStat`/`GetPlayerStat` take ie_stats.h numbers: race is `IE_RACE` = **231** (201 is another stat, and setting it changes nothing `Race()` sees); check numbers in `D:\Downloads\gemrb\gemrb\gemrb\GUIScripts\ie_stats.py` (race-field-tests).

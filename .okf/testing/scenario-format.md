@@ -71,7 +71,11 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   ("speaker": "DS2151" sets whom Myself means in triggers; talk/click set it).
                                    //   a talk/dialog step first waits for a dialog the harness still follows to close
     {"say": "water"},              // reply by case-insensitive substring, or a transition index
-    {"continue": true},            // press continue / end
+    {"continue": true},            // press continue / end ("mouse": by a real left click on the button)
+    {"continue_shown": "shotname", "label": "..."},   // expect: the continue/end button is drawn. Takes shots
+                                   //   shotname and shotname_hidden (its window moved off screen); the driver
+                                   //   fails the expect when they are equal inside the button's frame. A click
+                                   //   reaches a button the dialog panel covers, so only a picture shows it.
     {"no_reply": "untie", "label": "..."},   // expect: no offered reply contains the text (passes reply-less
                                    //   pages first, like say; the page stays open)
     {"move": [x, y], "time": 3000},

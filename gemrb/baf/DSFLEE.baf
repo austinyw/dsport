@@ -1,0 +1,9 @@
+// Creature AI for DS mind 1 (combat record +0x1E, GPL field 75: civilians, the afraid): DSUN.EXE's AI (612E:0BAD)
+// gives such a creature no attacks, spells or psionics and moves it away from its target. Set as the CRE default
+// script by actors.py, or by ForceAIScript when a script sets field 75 to 1 (actions.mind_actions).
+IF
+  See(NearestEnemyOf(Myself))
+THEN
+  RESPONSE #100
+    RunAwayFrom(NearestEnemyOf(Myself),45)
+END
