@@ -51,6 +51,8 @@ through the AGENTS.md session loop, then stop.
    in .okf/tasks/ in this task's commit, without asking (AGENTS.md, "File follow-up tasks yourself").
 5. Finish: stop every background task (TaskStop), ExitWorktree with keep, then in the main checkout
    `.venv/Scripts/python.exe tools/session.py finish <slug>`.
+6. Don't spawn subagents or tasks. It will be blocked anyway.
+7. max-turns is set to 35. Don't retry failed commands, be smart about what you need to accomplish your task.
 Do not start a second task. End with exactly four lines: `slug: <slug>`, `outcome: done | needs-user |
 failed`, `why: <one sentence>`, `filed: <new task slugs, or none>`."""
 
@@ -151,10 +153,19 @@ def run_session(wid, claude, task):
     prompt = PROMPT.replace('{start_args}', f' --task {task}' if task else '')
     t0 = time.time()
     with open(out, 'w', encoding='utf-8') as f:
-        p = subprocess.Popen([claude, '-p', '--permission-mode', 'auto', '--output-format', 'stream-json',
-                              '--verbose'],
-                             cwd=MAIN, env=child_env(), stdin=subprocess.PIPE, stdout=f,
-                             stderr=subprocess.STDOUT, text=True, encoding='utf-8')
+        p = subprocess.Popen(
+            [
+                claude, '-p',
+                '--permission-mode', 'auto',
+                '--disallowedTools', 'Agent,Task',
+                '--max-turns', '35',
+                '--effort', 'medium',          # Cuts the 1M+ thinkingTokens burn on Opus
+                '--output-format', 'stream-json',
+                '--verbose',
+            ],
+            cwd=MAIN, env=child_env(), stdin=subprocess.PIPE, stdout=f,
+            stderr=subprocess.STDOUT, text=True, encoding='utf-8'
+        )
         with _lock:
             _procs.add(p)
         p.communicate(prompt)
