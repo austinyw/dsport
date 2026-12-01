@@ -3,7 +3,7 @@ type: task
 title: 'Music sounds wrong: fix the XMI conversion'
 description: 'The converted area and menu music sounds terrible (user, 2026-12-01). Find whether the XMI parse, the home-made OPL2 synth or the slicing is at fault, and render music that sounds like the original.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 2
 size: M
 depends_on: []
@@ -39,5 +39,8 @@ Result (2026-12-01): the XMI parse was right (checked against XMI2MID references
 ## Depends on
 - Nothing: this task can start now.
 
-## Questions for the user (needs-user, 2026-12-01)
+## User check (2026-12-01): failed
+The user heard it in game: "oof, if anything, it's worse. WAY too fast." Their 1993 Sound Blaster sounded close to the Y: drive reference renders. Closed here; the fix continues in [music-too-fast](/tasks/music-too-fast.md).
+
+## Questions for the user (answered above)
 - Listen to area music in a game launched from main (e.g. the arena, D1RG2A) and the title theme: does it sound like DS1 on an AdLib/Sound Blaster? If something specific still sounds off (drums, a lead instrument, too much vibrato, loops), say which track or place; tuning is a follow-up.
