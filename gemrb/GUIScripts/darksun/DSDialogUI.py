@@ -75,6 +75,16 @@ def _place():
 	cw.SetPos(f['x'] + f['w'] // 2 - 340, f['y'] + f['h'] - RIM - CONT_H)
 
 
+def _front():
+	# the stock OpenEndMessageWindow, unlike OpenContinueMessageWindow, does not focus the continue
+	# window, and NextDialogState has just focused MSGWIN: our button sits inside that panel, so the
+	# panel covered it and a dialog ending on a text page could not be closed by mouse
+	# (task ultrawide-store-missing)
+	cw = GUIWORLD.ContinueWindow
+	if cw:
+		cw.Focus()
+
+
 def _wrap(name, before=None, after=None):
 	def wrapped():
 		if before:
@@ -96,7 +106,7 @@ def Install():
 	_style()
 	hooks = {
 		"OpenContinueMessageWindow": (_place, None),
-		"OpenEndMessageWindow": (_place, None),
+		"OpenEndMessageWindow": (_place, _front),
 		"DialogStarted": (None, _dialog_started),
 		"DialogEnded": (None, lambda: _layout(False)),
 	}

@@ -1,0 +1,68 @@
+{
+  "name": "mind_flee",
+  "about": "SETRECORD obj.75 (the DS mind, combat record +0x1E) -> ForceAIScript. D1RG1D: Chaero (41, mind 2) agrees to help for a wyvern (GPL 11@0x09df): REQUEST(18, 41, 2) makes him hostile, then SETRECORD obj(41).75 = 1 makes him a fleer, so he never attacks. Before the mapping his CRE kept DSCOMBAT and the hostile Chaero attacked the party standing next to him.",
+  "start": {
+    "area": "D1RG1D",
+    "pos": [
+      2620,
+      2388
+    ],
+    "pre_globals": {
+      "DS_AREA": 1029
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "expect": "!Allegiance(\"DS41\",255)",
+      "label": "Chaero not hostile before"
+    },
+    {
+      "talk": "DS41"
+    },
+    {
+      "say": "ridding Athas"
+    },
+    {
+      "say": "get you a wyvern"
+    },
+    {
+      "say": "yes"
+    },
+    {
+      "continue": true
+    },
+    {
+      "say": "get going"
+    },
+    {
+      "continue": true
+    },
+    {
+      "until": "Allegiance(\"DS41\",255)",
+      "timeout": 3000
+    },
+    {
+      "expect": "Allegiance(\"DS41\",255)",
+      "label": "Chaero hostile (REQUEST 18 -> ChangeEnemyAlly)"
+    },
+    {
+      "wait": 8000
+    },
+    {
+      "shot": "after"
+    },
+    {
+      "expect": "HPPercent(Player1,100)",
+      "label": "Player1 not hit: the hostile Chaero does not fight (mind 1 -> DSFLEE)"
+    },
+    {
+      "combat": {
+        "attacker": "Chaero",
+        "min_count": 0,
+        "max_count": 0
+      },
+      "label": "Chaero made no attack"
+    }
+  ]
+}

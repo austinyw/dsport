@@ -337,6 +337,10 @@ def map_action(ins, env, chunk, ctx):
             idx = ctx.song_for_track(v)
             return ([f'PlaySong({idx})'], None) if idx else ([], None)
         return [], 'MUSIC of a computed id'
+    if n == 'SETRECORD' and len(ins.args) == 2:
+        r = mind_actions(ins.args[0], ins.args[1], env, chunk)
+        if r is not None:
+            return r
     if n == 'SHOP':
         from translate import stores
         return stores.shop_action(ins, ctx)
@@ -649,6 +653,45 @@ def set_allegiance(who, oid, ea, ctx):
         ctx.allegiances.setdefault(abs(oid), set()).add(ea)
         acts.append(f'SetGlobal("{allegiance_var(abs(oid))}","GLOBAL",{ea})')
     return acts
+
+
+# DS mind (combat record +0x1E, GPL field 75; yuan-ti dsun-exe-reference "The AI", 8053:000E): what the AI does
+# in combat. 1 flees from its target, 8 skips its turn (stands by); every other value (0, 2, 4, 9, 10) fights.
+# -> the CRE default script (slot 0x268, SCR_DEFAULT 7): '' is no AI script at all.
+MIND_SCRIPT = {1: 'DSFLEE', 8: ''}
+SCR_DEFAULT = 7
+
+
+def mind_script(mind):
+    return MIND_SCRIPT.get(mind, 'DSCOMBAT')
+
+
+def _field_object(base, env):
+    """The object a field reference ('obj', id) / ('special', n) is on -> IE object text, '' for a non-creature
+    owner (the field means nothing there), None if unknown."""
+    if base[0] == 'obj':
+        return f'"{C.obj_script_name(abs(base[1]))}"'
+    fo = C.field_obj(base, env)
+    if fo is None:
+        return None
+    if fo[0] == 'id':
+        return f'"{C.obj_script_name(fo[1])}"' if fo[2] else ''
+    return fo[1]
+
+
+def mind_actions(ref, value, env, chunk):
+    """obj.75 = v (SETRECORD or SET) -> (actions, None) or ([], why); None if `ref` is not field 75.
+    `.72.75` is field 75 of the object whose id `.72` holds: the same object."""
+    if ref[0] != 'field' or tuple(ref[2]) not in ((75,), (C.F_ID[0], 75)):
+        return None
+    v = C.static(value, env, chunk)
+    who = _field_object(ref[1], env)
+    if who is None or not isinstance(v, int):
+        return [], 'AI disposition (field 75) of a computed object/value'
+    if not who:
+        return [], None
+    res = mind_script(v) or 'NONE'          # ForceAIScript "NONE" clears the slot (Scriptable::SetScript)
+    return [f'ForceAIScript("{res}",{who},{SCR_DEFAULT})'], None
 
 
 def allegiance_ea(a):

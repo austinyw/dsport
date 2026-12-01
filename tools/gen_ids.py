@@ -59,10 +59,13 @@ def actions():
 # SetGlobalRandom (IWD2 signature): GPL v = RAND(m) too wide to split on; GemRB stores RandomNumValue % (Max-Min+1)
 # + Min (Actions.cpp SetGlobalRandom, third int 0).
 # SetGlobalTimerRandom (IWD2/BGEE): GPL clock variable += RAND(m) (e.g. GPL 55@0x0617 LONG+=(gbignum[4], RAND(5))).
+# ForceAIScript (BG1/IWD): GPL obj.75 = v (the DS mind) swaps the object's default AI script (actions.mind_actions);
+# it takes its target itself, so no ActionOverride clears the target's queue (a GOXY right after keeps running).
 EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)',
                  402: 'DestroyPartyItem(S:ResRef*,I:All*Boolean)',
                  403: 'SetGlobalRandom(S:Name*,S:Area*,I:Min*,I:Max*)',
-                 404: 'SetGlobalTimerRandom(S:Name*,S:Area*,I:Min*,I:Max*)'}
+                 404: 'SetGlobalTimerRandom(S:Name*,S:Area*,I:Min*,I:Max*)',
+                 405: 'ForceAIScript(S:ScriptFile*,O:Target*,I:Level*)'}
 
 
 def triggers():
