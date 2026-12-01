@@ -75,12 +75,13 @@ def triggers():
     return out + EXTRA_TRIGGERS
 
 
-# GemRB triggers (GameScript.cpp, bound by name) that BG2's list lacks; IWD2 numbers them 0x40DB-0x40DD, which
-# BG2 uses for InWatchersKeep, so they get free codes here.
+# GemRB triggers (GameScript.cpp, bound by name) that BG2's list lacks. GemRB merges
+# unhardcoded/shared/gemtrig.ids over trigger.ids, so every code here must either be free there or carry the
+# same trigger: HPLost* take gemtrig's 0x4117-0x4119 (0x40E0 is its NextTriggerObject, which shadowed HPLost).
 EXTRA_TRIGGERS = [
-    '0x40E0 HPLost(O:Object*,I:Hit Points*)',
-    '0x40E1 HPLostGT(O:Object*,I:Hit Points*)',
-    '0x40E2 HPLostLT(O:Object*,I:Hit Points*)',
+    '0x4117 HPLost(O:Object*,I:Hit Points*)',
+    '0x4118 HPLostGT(O:Object*,I:Hit Points*)',
+    '0x4119 HPLostLT(O:Object*,I:Hit Points*)',
     # IWD2's (0x40E9-0x40EB there); GemRB evaluates them for BG2-style classes too (class.ids from tools/rules.py)
     '0x40E3 LevelInClass(O:Object*,I:Level,I:Class*Class)',
     '0x40E4 LevelInClassGT(O:Object*,I:Level,I:Class*Class)',
