@@ -3,11 +3,11 @@ type: task
 title: 'Translate PC race field tests'
 description: 'GPL tests on the active PC''s race field (obj_special(0x25).20) are untranslatable and assumed true, so the other branch is never built; map them to party race triggers.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: []
-touches: [tools/translate/core.py]
+touches: [tools/translate/core.py, tests/scenarios/race_halfling.json, .okf/decisions/skill-checks.md]
 tags: [translator, conditions, races]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Translate `obj_special(0x25).20 op n` (the active PC's race) into IE race triggers, so both branches of a race test are built.
+
+**Result (2026-12-01)**: `core.party_race_formula` maps `.20` / `.71.20` on the active PC to party-wide `Race(PlayerK, id)` (DS race code -> race.ids via `rules.RACES`; `< 8` becomes "no thri-kreen in the party"), following the scripts' intent where DSUN.EXE reads a race-less combat record (decision row in [Skill checks](/decisions/skill-checks.md)). All 10 DS1 race TODOs are gone; scenario `race_halfling` takes both branches of the halfling greeting. Follow-up: [dialog-switch-print-merge](/tasks/dialog-switch-print-merge.md).
 
 ## Context
 Found by [stat-roll-scenarios](/tasks/stat-roll-scenarios.md): `core.py` has no race mapping (only `ABILITY_STAT` and `F_CLASS_BITS`), so the test is a TODO "field comparison ... assumed true" and the false branch is dropped.
