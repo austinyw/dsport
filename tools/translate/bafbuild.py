@@ -1204,7 +1204,20 @@ def toggle_blocks(ctx, area):
     return out
 
 
-REST_SCRIPT = 'BALDUR'      # GemRB's global script (Interface::GlobalScript), run every AI update by the Game
+def use_toggle(ctx, area, oid):
+    """Start actions of a USE click on object `oid` in `area`: DS toggles an object whose item type has IT1R flag 1
+    before its USE trigger runs (doors.used_toggle_ids), so ask the area script to toggle its scenery door, if the
+    region has one (placed once there with two resting frames)."""
+    from translate.actions import toggle_var
+    grp = next((g for _w, g, _t in getattr(area, 'door_groups', []) if g[0].used and g[0].oid == oid), None)
+    if grp is None:
+        return []
+    ref = C.DoorRef(f'DR{oid}', None, [], True, False)
+    ctx.toggle(ref)
+    return [f'SetGlobal("{toggle_var(ref)}","GLOBAL",1)']
+
+
+REST_SCRIPT = 'BALDUR'     # GemRB's global script (Interface::GlobalScript), run every AI update by the Game
 
 
 def rest_baf(ctx, src_dir):
@@ -1363,7 +1376,7 @@ def translate_inits(ctx, regions, src_dir):
             sensor = host == 'area' and letter in 'LA' and a is not None and hasattr(a, 'region') \
                 and object_points(a, ctx.scale, oid)
             eff_host = 'sensor' if sensor else host
-            tail = []
+            tail, head = [], []
             if talker_click:                      # runs when the talk root's [Use]/[Look] reply asks for it
                 mark = (0 if letter == 'U' else 100) + i + 1
                 guard = [f'Global("{uc_var(oid)}","GLOBAL",{mark})']
@@ -1381,6 +1394,8 @@ def translate_inits(ctx, regions, src_dir):
                     add(blocks, ('click', (rid, oid)), (-3, usewith_entry(oid, i + 1, rng)))
             elif click:
                 guard = click_guard(letter, oid, usewith=oid in ctx.usewith)
+                if letter == 'U':
+                    head = use_toggle(ctx, a, oid)
                 if oid in ctx.usewith:
                     tail = [f'SetGlobal("{uw_var(oid)}","GLOBAL",0)']
                     if (rid, oid) not in click_uw_fallback:
@@ -1415,10 +1430,10 @@ def translate_inits(ctx, regions, src_dir):
                             click_owner=oid if click else None)
             hu = h.build_handler(ch, off)
             var = f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})'
-            head = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '
+            head_text = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '
                     f'{len(hu)} unit(s), {len(h.todo)} TODO(s).')
             # an actor's resumed block must not interrupt what the handler ordered (GOXY, ...)
-            text = units_baf(hu, h.pc, [var] + guard, head, start_tail=tail,
+            text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
                              dlg_guard=letter in 'NLW' or talker_click)
             if click:
