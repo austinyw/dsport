@@ -70,7 +70,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Needs the user
 
 * [Code and test audit of Claude/Opus work (Gemini/Antigravity only)](review-claude-work-gemini.md) - Gemini/Antigravity only — do not take in Claude Code/Opus. Audit code, commits, and harness scenarios written by Claude/Opus for bugs, sloppy or lazy implementations, and weak or misleading tests. (P2, M)
-* [Ultrawide resolutions (21:9 and wider)](ultrawide.md) - The game works on an ultrawide monitor (e.g. 2560x1080, 3440x1440); the user plays on one. (P2, S)
 
 ## Later (epics)
 
@@ -183,6 +182,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Merchants as STO stores](shops-to-sto.md) - Turn DS merchants (SHOP) into IE stores: STO files with their stock, StartStore in their dialogs. (P2, L)
 * [Sight and attack triggers on area objects](sight-attack-area-objects.md) - INLOS/NOTINLOS/ATTACK handlers registered on objects that are not actors have no GemRB event yet. (P2, M)
 * [Skill checks](skill-checks.md) - Use IE skill checks where DS scripts and objects allow them, so skill points matter in the port. (P2, L)
+* [Store: every visit starts with nothing marked; Esc closes the store](store-selection-reset.md) - User report: opening the shop a second time still showed the items marked for buying in the first visit. Also found: Esc opened the pause menu over the store instead of closing it. (P2, S)
 * [Store window (BG2-style shop UI)](store-window.md) - A store window for the STO stores merchants open: GUISTORE.chu (or a darksun window) and its GUIScript, BG2 layout. (P2, M)
 * [Talk range for far field NPCs](talk-range-far-serf.md) - Serf DS66_10 in D1RG26 stands 312 px from walkable ground: the party talk range (200) cannot reach it, and a larger one would trip the 7-cell guard on vertical approaches. (P2, M)
 * [Talk to NPCs the party cannot walk up to](talk-unreachable-npc.md) - Clicking a serf in the D1RG26 fields never opens its talk: the PC walks to the edge of the crop rows and stops. DS talks from up to 7 cells away. (P2, M)
@@ -194,6 +194,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Side effects of travel-region handlers](travel-region-side-effects.md) - Move handlers that exits.py made into travel regions are skipped, so their text/flags/conditions are lost. (P2, M)
 * [Box conditions on LastTrigger](trigger-box-condition.md) - D1RG2601 tests Exists(LastTrigger[x1.y1.x2.y2]) to pick the hole or the stench text; in GemRB it is false with the party inside the box. (P2, S)
 * [Find out whether GemRB can scale the GUI](ui-scaling-research.md) - Research: can stock GemRB draw the GUI (CHU windows, fonts, cursor) larger than its pixel size, separately from the area view, so a high-resolution game screen does not make the interface tiny? (P2, S)
+* [Ultrawide resolutions (21:9 and wider)](ultrawide.md) - The game works on an ultrawide monitor (e.g. 2560x1080, 3440x1440); the user plays on one. (P2, S)
 * [Upstream-PR playbook builds with tools/gemrb_build.py](upstream-pr-build-tool.md) - The upstream-PR checklist told sessions to build pr-<slug> by hand, which installs vcpkg's SDL2.dll and breaks the harness's click scenarios; point it at gemrb_build.py. (P2, S)
 * [Widescreen resolutions](widescreen.md) - The game runs at 16:9 resolutions (1280x720, 1920x1080) with the Dark Sun GUI placed sensibly, not only at the 1024x768 the cfg uses now. (P2, M)
 * [Sessions file follow-up tasks without asking](worker-followups.md) - Standing rule for every session and the unattended worker prompt: follow-up work becomes task files in the same commit, never a question; test the needs-user path of tools/workers.py. (P2, S)
