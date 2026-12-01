@@ -3,11 +3,11 @@ type: task
 title: 'session.py start: skip other harnesses'' tasks, reject unknown options'
 description: 'session.py start claimed the Gemini-only review task for a Claude Code session, and "start --help" claimed a task instead of printing help.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: S
 depends_on: []
-touches: [tools/session.py, .okf/project/task-workflow.md]
+touches: [tools/session.py, tools/okf_tasks.py, .okf/project/task-workflow.md, .okf/tasks/session-harness-filter.md, .okf/tasks/windows-commit-signing.md, AGENTS.md, CLAUDE.md, GEMINI.md]
 tags: [workflow, tooling]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 `session.py start` never hands a session a task reserved for another harness, and a mistyped option fails instead of claiming work.
+
+**Result (2026-12-01):** tasks carry a harness from their `claude-only`/`gemini-only` tag (`okf_tasks.py`); `start` detects the caller (`--agent`, else `CLAUDECODE` / `ANTIGRAVITY_AGENT` / launched from WSL) and skips the other's tasks for orphan adoption, picking and `--task`. All subcommands reject unknown options and `--help` with the usage and exit 2. New `start --dry-run`. Verified: with `cfg-gui-enhancements` temporarily tagged `gemini-only`, a Claude dry run picked the next task, `--agent gemini` picked it, `--task` refused; `start --help` left the claims file byte-identical. Also covers [session-harness-filter](/tasks/session-harness-filter.md); [windows-commit-signing](/tasks/windows-commit-signing.md) is now tagged `claude-only`.
 
 ## Context
 Seen 2026-12-01 (chargen-ui-press-coverage session, Claude Code):
