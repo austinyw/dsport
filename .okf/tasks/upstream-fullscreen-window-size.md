@@ -26,6 +26,7 @@ Toggling fullscreen any number of times leaves the window at its original size, 
 - Work in a worktree of `..\gemrb` branched from upstream master ([gemrb-folder-layout](/tasks/gemrb-folder-layout.md)); follow [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md).
 - Submitting is outward-facing and goes out under the user's name: confirm with the user before opening the PR.
 - Until upstream releases it, the fix only reaches the game through our own build ([ship-own-gemrb-build](/tasks/ship-own-gemrb-build.md)).
+- Upstream status: No open PR or master commit since b33f0e7 touches the fullscreen code; the 2026 `Video.cpp` commits are elsewhere (check 2026-12-01, [check-gemrb-prs](/tasks/check-gemrb-prs.md)).
 
 ## Done when
 Tested in-game on our build (scenario `fullscreen_toggle`: window size unchanged after the round trips), PR open on github.com/gemrb/gemrb, link recorded in [GemRB reference](/reference/gemrb-reference.md).

@@ -21,6 +21,7 @@ Remove dsport's runtime patch of a shared GemRB GUIScript by fixing the bug at i
 
 ## Context
 Found by [review-gemini-work-claude](/tasks/review-gemini-work-claude.md) (commit c46a2b6). `D:\Downloads\gemrb\gemrb-wt\ship\gemrb\GUIScripts\GUICommon.py:422` loops `for i in range (1,16)`. `DSCharGenRules._IsDualClassedDS` copies the whole function with an unbounded loop over `Multi`, and `PatchGUICommon()` (run on import and from `Game.py`) assigns it to `GUICommon.IsDualClassed`. The copy will drift from upstream. Follow [GemRB upstream MRs](/reference/gemrb-upstream-mrs.md).
+- Upstream status: Still unfixed on master (`range (1,16)` in `IsDualClassedDetailed`), but `GUICommon.py` was reworked 2026-03-31 to 04-01: write the fix against master, not the shipped b33f0e7 (check 2026-12-01, [check-gemrb-prs](/tasks/check-gemrb-prs.md)).
 
 ## Approach
 In `..\gemrb`, branch and change the loop to scan every set bit of `Multi` (`while (1 << (i - 1)) <= Multi`), then stage it as an MR. Once a GemRB release has it, delete `_IsDualClassedDS`, `PatchGUICommon` and `Game.FixGUICommon`.
