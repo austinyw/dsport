@@ -64,4 +64,14 @@ Scenario: start in D1RG27 and idle for 15 s (Mow's greeting dialog opens, so scr
 - Drawing is not a hot spot: about 115 fps in a 1280×720 window. The frame time is mostly `SDL_RenderPresent` waiting (6.5 ms per frame). `Map::DrawMap` averages 0.26 ms and `View::Draw` 0.07 ms.
 - Script rounds were not measured (the dialog paused them). Profile them in a scenario without an opening dialog when [script-round cost](/tasks/script-round-profile.md) is looked at.
 
+## Smaller D1RG2A script (area-script-size, 2026-12-01)
+Scenario `area_init` (starts in D1RG2A, goes to D1RG2B and back) on the Tracy build, stock byte-wise BCS reading. "Before" is main's D1RG2A.BCS (3.65 MB by then) copied into the same build; "after" is the shared dialog-call units (0.66 MB; [translator internals](/translation/translator-internals.md), dialog calls).
+
+| | before | after |
+|---|---|---|
+| LoadMap D1RG2A (new game) | 3151 ms, area script 2823 ms | 853 ms, area script 533 ms |
+| LoadMap d1rg2a (back from 2B) | 3282 ms, area script 2810 ms | 1042 ms, area script 539 ms |
+
+Captures: `D:\Downloads\gemrb\profiles\area-script-size-{before,after}.tracy`. The cost stays proportional to BCS bytes; the next largest scripts are responses-heavy ([init-shared-tail](/tasks/init-shared-tail.md)).
+
 Follow-ups: [Buffered BCS loading](/tasks/bcs-buffered-read.md) (engine fix, needs a decision), [Giant area scripts](/tasks/area-script-size.md) (port-side size), [Script round profile](/tasks/script-round-profile.md).
