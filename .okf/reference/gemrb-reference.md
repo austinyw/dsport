@@ -17,7 +17,7 @@ sources:
 
 Our binary is **GemRB 0.9.5 (commit b33f0e7)**; its read-only source is in `ref/gemrb-src`. The local GUIScripts, `doc/en/gemrb_ini.txt` and `ref/gemrb-src` are authoritative for our shipped binary. A separate local upstream GemRB git checkout lives at `..\gemrb` (relative to `dsport/`): use it to inspect current upstream code when needed and to stage commits on branches for upstream MRs (never modify the shipped binary or `ref/gemrb-src`). The web docs track master. Operational lessons: [GemRB practicalities](/engine/gemrb-practicalities.md). Upstream PR standards: [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md).
 
-## Local docs (`D:/Downloads/gemrb-win32-b33f0e7/doc/en`, matches our binary)
+## Local docs (`D:/Downloads/gemrb/doc/en`, matches our binary)
 Read these before the web docs, which track master. Check here for an engine feature before building one.
 - `Engine/`: Charcolors, Containers, Doors, Effects, Projectile, Triggers, Usability (engine behaviour notes).
 - `Tables/`: one file per engine 2DA (format and meaning): HPBARB ability aligns areapro avatars avprefix cgtable classes clowncol comment containr damage defsound dmginfo fistweap fonts formatio guibtact item_use itemsnd itemspec itemtype itemuse magesch modal overlay pathfind pdolls pictures polystat proftype qslots races randitem restmov savegame script shtable skills skillsta slottype spells splprot splspec stances start states storespl strings table_template textscrn wildmag.
