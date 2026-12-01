@@ -23,6 +23,7 @@ Stock GemRB does not crash on rest when a game type has no `drmtxt2.2da`, so the
 - Found by [rest-advances-ds-clock](/tasks/rest-advances-ds-clock.md): `RestParty()` (dream 0) and the shipped rest button (`GUICommonWindows`, dream 2) crashed the DS port with an access violation in `Game::RestParty` ([GemRB reference](/reference/gemrb-reference.md), "Rest").
 - Upstream master (`..\gemrb`, 5cc50149b, 2026-11-28) `gemrb/core/Game.cpp:1977`: `} else if (gamedata->GetResourceStream("drmtxt2", IE_2DA_CLASS_ID, true)->Size() > 0) {`. The stream is null when the table is missing, and it is never deleted when present.
 - Workflow for upstream MRs: [GemRB upstream MRs](/reference/gemrb-upstream-mrs.md). It is outward-facing and goes out under the user's name: confirm with the user before opening it.
+- Upstream status: Still unfixed on master, and no open PR touches it (check 2026-12-01, [check-gemrb-prs](/tasks/check-gemrb-prs.md)).
 
 ## Approach
 - In `..\gemrb`, on a branch: hold the stream in a `std::unique_ptr<DataStream>` (or use `gamedata->Exists("drmtxt2", IE_2DA_CLASS_ID, true)` and then check the size), keep the behaviour for a present, non-empty table.

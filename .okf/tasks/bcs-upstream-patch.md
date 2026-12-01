@@ -52,6 +52,7 @@ GemRB parses scripts from memory instead of byte-wise `FileStream` reads, in an 
 ```
 - Upstream may prefer a broader fix: a read buffer in `FileStream`, or a block-reading `DataStream::ReadLine`. That would also speed up 2DA and IDS loading. Mention it in the PR as an alternative.
 - Replace `tools/tracy/buffered-bcs.patch` (the experiment, with `DSPORT EXPERIMENT` markers) with the clean version.
+- Upstream status: Still needed on master (`CacheScript` reads with `ReadLine`), but the September 2026 `Holder` refactor changed the surrounding code: rebase onto master (check 2026-12-01, [check-gemrb-prs](/tasks/check-gemrb-prs.md)).
 
 ## Done when
 The PR is open on github.com/gemrb/gemrb (with the Tracy numbers), and its link is recorded in [GemRB reference](/reference/gemrb-reference.md).

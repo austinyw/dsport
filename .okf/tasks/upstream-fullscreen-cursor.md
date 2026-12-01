@@ -25,6 +25,7 @@ After a fullscreen switch the mouse pointer is over the same game point it was b
 - Likely fix: remember the pointer's game coordinates before the switch and `SDL_WarpMouseInWindow` to the same game point after it (window events settle asynchronously: may need to warp on the resize event). Check GemRB master first.
 - Our side, no engine change: [cfg-gui-enhancements](/tasks/cfg-gui-enhancements.md) stops edge scrolling while the pointer is outside the window (windowed only).
 - Work in a worktree of `..\gemrb` from upstream master; [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Confirm with the user before opening the PR.
+- Upstream status: No open PR or master commit since b33f0e7 touches the fullscreen code (check 2026-12-01, [check-gemrb-prs](/tasks/check-gemrb-prs.md)).
 
 ## Done when
 Tested in-game on our build (the user checks both directions on their monitor), PR open on github.com/gemrb/gemrb, link recorded in [GemRB reference](/reference/gemrb-reference.md).
