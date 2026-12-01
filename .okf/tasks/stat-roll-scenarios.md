@@ -3,11 +3,11 @@ type: task
 title: 'Scenarios for STAT_ROLL and rolled ability checks'
 description: 'STAT_ROLL (stat_roll_formula) and rolled ability checks (_ability_roll_cmp) have no scenario; add one site of each, starting with Dagger''s STR check in G1350001.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 depends_on: []
-touches: [tests/scenarios/stat_roll_dagger.json]
+touches: [tests/scenarios/stat_roll_dagger.json, tests/scenarios/ability_roll_chains.json, gemrb/GUIScripts/darksun/DSHarness.py]
 tags: [testing, skills, audit]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Make a scenario fail when the STAT_ROLL or rolled-ability translation in [Skill checks](/decisions/skill-checks.md) breaks.
+
+**Result (2026-12-01):** `stat_roll_dagger` (G1350001, STR DC 11) and `ability_roll_chains` (Jasmine's chains G0760063, rolled STR, DC 10) pass, and both fail with either DC raised by one (mutation). Dagger is spawned by the scenario (D1C00198/D1C00202 + SetDialog, as GPL 133's encounter does). The harness's trigger evaluation now maps `LastTalkedToBy` to Player1 (DSHarness.Eval), which Dagger's gendered greeting needed.
 
 ## Context
 Split from [skill-check-scenario-gaps](/tasks/skill-check-scenario-gaps.md) (item 3); found by [review-gemini-work-claude](/tasks/review-gemini-work-claude.md).
