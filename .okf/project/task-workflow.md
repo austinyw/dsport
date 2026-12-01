@@ -21,7 +21,7 @@ All open work lives in [/tasks/](/tasks/index.md), one concept per task. The boa
 | Field | Meaning |
 |---|---|
 | `task_state` | `open`, `in-progress`, `done`, `needs-user` (a decision or check only the user can give), `later` (epic, to be split) |
-| `priority` | 1 first … 3 |
+| `priority` | 1 first … 10 last (user decision, 2026-12-01; was 1–3). 1: breaks the game or the workflow now; 2–3: next up; 4–6: planned; 7–10: someday. |
 | `size` | S (under an hour), M (a session), L (several sessions; split if you can) |
 | `depends_on` | tasks that must be `done` first. A task with none open is **ready**. |
 | `touches` | the repo files/directories it mainly edits. Two tasks may run in parallel only if their `touches` do not overlap. |

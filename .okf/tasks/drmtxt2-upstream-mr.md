@@ -3,12 +3,12 @@ type: task
 title: 'Offer the rest-dream null check to GemRB upstream'
 description: 'Game::RestParty dereferences GetResourceStream("drmtxt2") without a null check (and leaks the stream), so any rest with a dream crashes a game type without drmtxt2.2da. The port works around it with an empty override/drmtxt2.2da.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 7
 size: S
 depends_on: []
 touches: [.okf/tasks/drmtxt2-upstream-mr.md]
-tags: [gemrb, upstream, rest]
+tags: [gemrb, upstream, rest, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-01T00:30:00Z
@@ -16,7 +16,7 @@ generated:
 
 # Offer the rest-dream null check to GemRB upstream
 
-**Needs the user (2026-12-01):** every upstream MR/PR task waits for the user (user instruction): the user decides when and whether it is offered to GemRB and submits it. Workers must not take it.
+**Upstream workflow (user decision, 2026-12-01):** do the change, test it, and commit it on `pr-<slug>` ready to push to `origin` (`austinyw/gemrb`), with the adversarial self-review in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Perfect commits"). Then set `needs-user`: the user pushes and opens the PR.
 
 
 ## Goal

@@ -3,12 +3,12 @@ type: task
 title: 'Offer the IsDualClassed bit-scan fix to GemRB upstream'
 description: 'GUICommon.IsDualClassed scans multi-class bits 1..15 only; DSCharGenRules monkey-patches it with a 40-line copy so the psionicist (bit 21) is found. Fix it upstream, then drop the copy.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 7
 size: S
 depends_on: []
 touches: [gemrb/GUIScripts/darksun/DSCharGenRules.py, gemrb/GUIScripts/darksun/Game.py]
-tags: [upstream, gemrb, chargen, audit]
+tags: [upstream, gemrb, chargen, audit, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-11-30T12:00:00Z
@@ -16,7 +16,7 @@ generated:
 
 # Offer the IsDualClassed bit-scan fix to GemRB upstream
 
-**Needs the user (2026-12-01):** every upstream MR/PR task waits for the user (user instruction): the user decides when and whether it is offered to GemRB and submits it. Workers must not take it.
+**Upstream workflow (user decision, 2026-12-01):** do the change, test it, and commit it on `pr-<slug>` ready to push to `origin` (`austinyw/gemrb`), with the adversarial self-review in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Perfect commits"). Then set `needs-user`: the user pushes and opens the PR.
 
 
 ## Goal

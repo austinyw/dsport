@@ -2,7 +2,7 @@
 
 Each task concept carries in its frontmatter:
   task_state: open | in-progress | done | needs-user | later
-  priority: 1 (first) .. 3      size: S | M | L
+  priority: 1 (first) .. 10     size: S | M | L
   depends_on: [/tasks/<slug>.md, ...]   tasks that must be done first
   touches: [repo paths ...]            files it will mainly edit (for parallel planning)
 

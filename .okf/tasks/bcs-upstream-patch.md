@@ -3,12 +3,12 @@ type: task
 title: 'Offer the buffered BCS read to GemRB upstream'
 description: 'Option (a) of bcs-buffered-read: rebase the 8-line CacheScript fix on GemRB master and submit it as a PR (outward-facing, under the user''s name).'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 7
 size: S
 depends_on: [/tasks/gemrb-source-build.md]
 touches: [tools/tracy/buffered-bcs.patch]
-tags: [performance, gemrb, upstream]
+tags: [performance, gemrb, upstream, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-11-28T18:00:00Z
@@ -16,7 +16,7 @@ generated:
 
 # Offer the buffered BCS read to GemRB upstream
 
-**Needs the user (2026-12-01):** every upstream MR/PR task waits for the user (user instruction): the user decides when and whether it is offered to GemRB and submits it. Workers must not take it.
+**Upstream workflow (user decision, 2026-12-01):** do the change, test it, and commit it on `pr-<slug>` ready to push to `origin` (`austinyw/gemrb`), with the adversarial self-review in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Perfect commits"). Then set `needs-user`: the user pushes and opens the PR.
 
 
 ## Goal
