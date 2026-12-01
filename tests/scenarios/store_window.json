@@ -68,7 +68,47 @@
       "label": "sold DI01010 with the Sell button"
     },
     {
+      "py": "import GUISTORE; GUISTORE.SelectBuy(GUISTORE.Find('DI01010')); assert GUISTORE.Selected() == 1, 'row click did not mark the item'"
+    },
+    {
       "py": "import GUISTORE; GUISTORE.CloseStoreWindow(); assert not GemRB.GetView('WIN_STORE'), 'window still open'"
+    },
+    {
+      "talk": "DS106",
+      "dlg": "G0230001"
+    },
+    {
+      "say": "Show me what you have"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import GUISTORE; assert GemRB.GetView('WIN_STORE'), 'no store window on the second visit'; assert GUISTORE.Selected() == 0, 'an item is still marked from the last visit'",
+      "label": "second visit: nothing is marked"
+    },
+    {
+      "py": "import GUISTORE; GemRB.GameSetPartyGold(0); n = GemRB.GetStore()['StoreItemCount']; GUISTORE.HarnessTrade('DI01010'); assert GemRB.GetStore()['StoreItemCount'] == n and GemRB.GameGetPartyGold() == 0, 'bought without gold'; GUISTORE.SelectBuy(GUISTORE.Find('DI01010')); assert GUISTORE.Selected() == 0",
+      "label": "with no gold the Buy press buys nothing"
+    },
+    {
+      "expect": "!PartyHasItem(\"DI01010\")",
+      "label": "nothing bought without gold"
+    },
+    {
+      "py": "import GUISTORE; GUISTORE.SelectBuy(GUISTORE.Find('DI01010')); assert GUISTORE.Selected() == 1; GUISTORE.OpenStoreWindow(); assert GUISTORE.Selected() == 0, 'opening the store again kept the mark'",
+      "label": "the store opened again while on screen (a second StartStore) starts with nothing marked"
+    },
+    {
+      "key": "esc",
+      "time": 1000
+    },
+    {
+      "py": "import GUISTORE, DSPauseMenu; assert not GemRB.GetView('WIN_STORE'), 'Esc did not close the store'; assert not DSPauseMenu.IsOpen(), 'Esc opened the pause menu over the store'",
+      "label": "Esc closes the store"
     }
   ]
 }
