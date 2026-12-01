@@ -18,6 +18,7 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 
 ## Questions for the user
 - Area transitions (2026-11-28): confirm by ear/eye what DS1/DS2 show and play on a region change: [area-transition-confirm](/tasks/area-transition-confirm.md).
+- Party-to-creature RANGE (2026-12-01): mirror globals in the creature's script, wait for an upstream NextTriggerObject fix, or leave ~65 bodies skipped: [range-party-distance](/tasks/range-party-distance.md). Pitfall: GemRB's `NextTriggerObject` does not change the Sender (it only swaps the next trigger's object parameter).
 
 ## Pitfalls seen this session
 - Fixed (read-orders-regression): `read_orders` failed because Mow's in-sight greeting fired before `start.globals` were applied. Block a greeting with `pre_globals` (see scenario-format). `session.py start` left the claimed task file with CRLF line endings, and Python `open(..., "w")` writes CRLF too: check `git diff --stat` for whole-file diffs before committing.
