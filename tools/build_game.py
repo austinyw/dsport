@@ -17,6 +17,8 @@ Usage: build_game.py [a|b]   (default: both). See .okf/pipeline/plaintext-source
 """
 import json, os, shutil, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
+import buildstamp
+SOURCES = buildstamp.snapshot()     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
 import actors, cinematics, dialogui, exits, fonts, items, music, portraits, pregens, rules, sprites, traps
 from translate import driver, bafbuild, instances, stores
@@ -26,7 +28,7 @@ from ie import formats as F
 import rgn2area
 
 from paths import CHECKOUT as DSPORT, GEMRB, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
-import paths, buildstamp, buildlock
+import paths, buildlock
 
 DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
 START_REGION = 0x2A                                     # DS1 opens in the arena
@@ -256,7 +258,7 @@ def extract(regions=None):
     with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
         f.write(f'# new game start (Stage A)\nstart_area: {json.dumps(start)}\nstart_pos: {json.dumps([int(ex), int(ey)])}\n')
     print(f'  {len(areas)} areas, {len(ab.done)} actor types, {n_exits} exits')
-    buildstamp.write_a()
+    buildstamp.write_a(SOURCES)
     print('extracted', src)
 
 
@@ -361,7 +363,7 @@ def compile_game():
     deploy_guiscripts()
     # 6. launch configs
     write_cfgs()
-    buildstamp.write_b()                                  # which sources this game was built from
+    buildstamp.write_b(SOURCES)                           # which sources this game was built from
     print('built', GAME, '| start area', start, '| cfg', paths.CFG)
 
 
