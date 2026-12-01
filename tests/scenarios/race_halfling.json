@@ -1,0 +1,38 @@
+{
+  "name": "race_halfling",
+  "about": "Race field test (core.party_race_formula; task race-field-tests). The Slave Pens halfling Makhlad (DS206, G0310001, GPL 31 talk handler, region 1A) greets with obj_special(0x25).20 == 6 -> OR Race(PlayerK,5) (s5) or its complement (s6). DS206 is created by D1RG1A02 (GPL 28) on a quest flag, so the scenario spawns D1C00206 next to the party and sets the dialog itself. (1) Player2 alone a halfling: s5 'Oh, it is a relief to see a fellow halfling.' (DTG0310001 = 5001). (2) GF168 reset and Player2 human again (no halfling): s6 'Go away!' (6001), the branch that was never built while the race test was assumed true; it leads to 'I assure you that I mean no harm.' (the CHA STAT_ROLL, task stat-roll-gpl031-scenario).",
+  "start": {
+    "area": "D1RG1A",
+    "pos": [2300, 1680],
+    "party": 1,
+    "pre_globals": {"DS_AREA": 1042},
+    "globals": {"GF123": 0, "GF168": 0}
+  },
+  "timeout": 90,
+  "steps": [
+    {"do": "CreateCreatureObjectOffset(\"D1C00206\",Player1,[120.48])", "who": 1, "time": 600},
+    {"do": "ActionOverride(\"DS206\",SetDialog(\"G0310001\"))", "who": 1, "time": 300},
+    {"expect": "InMyArea(\"DS206\")", "label": "the halfling (DS206) is in the area"},
+    {"expect": "!Race(Player1,5)", "label": "party 1 has no halfling (mul, human, half-elf, thri-kreen)"},
+    {"py": "assert [GemRB.GetPlayerStat(pc, 231) for pc in range(1, 5)] == [7, 1, 3, 8]\nGemRB.SetPlayerStat(2, 231, 5)\nassert GemRB.GetPlayerStat(2, 231) == 5", "time": 200},
+    {"expect": "Race(Player2,5)", "label": "Player2 is now a halfling (IE_RACE 231 = race.ids 5)"},
+    {"talk": "DS206", "dlg": "G0310001"},
+    {"continue": true},
+    {"wait": 300},
+    {"expect": "Global(\"DTG0310001\",\"GLOBAL\",5001)", "label": "a halfling in the party: the fellow-halfling greeting (s5)"},
+    {"say": "Goodbye"},
+    {"continue": true},
+    {"continue": true},
+    {"wait": 500},
+    {"expect": "Global(\"GF168\",\"GLOBAL\",1)", "label": "the greeting set GF168"},
+    {"do": "SetGlobal(\"GF168\",\"GLOBAL\",0)", "who": 1, "time": 300},
+    {"py": "GemRB.SetPlayerStat(2, 231, 1)\nassert [GemRB.GetPlayerStat(pc, 231) for pc in range(1, 5)] == [7, 1, 3, 8]", "time": 200},
+    {"expect": "!Race(Player2,5)", "label": "no halfling left in the party"},
+    {"talk": "DS206", "dlg": "G0310001"},
+    {"continue": true},
+    {"wait": 300},
+    {"expect": "Global(\"DTG0310001\",\"GLOBAL\",6001)", "label": "no halfling: 'Go away!' (s6)"},
+    {"say": "mean no harm"},
+    {"shot": "race_halfling"}
+  ]
+}
