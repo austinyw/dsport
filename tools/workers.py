@@ -2,9 +2,10 @@
 
 Usage (from the main checkout, in a plain PowerShell window, not inside a Claude session):
   .venv/Scripts/python.exe tools/workers.py [-n N] [--idle-min M] [--once] [--task SLUG]
+  .venv/Scripts/python.exe tools/workers.py --watch [LOG]
 
 Each worker loops: `session.py start --dry-run --agent claude`; if a task (or an orphan) is free, run
-`claude -p <prompt> --permission-mode auto --output-format json` in the main checkout. That session does one
+`claude -p <prompt> --permission-mode auto --output-format stream-json --verbose` in the main checkout. That session does one
 task through the AGENTS.md session loop (start, work, finish; a blocker becomes task_state: needs-user)
 and exits, so every task starts with an empty context (the /clear of the manual loop). Nothing free:
 sleep --idle-min minutes and look again. A failed run backs off (doubling, at most 60 min).
@@ -13,11 +14,14 @@ sleep --idle-min minutes and look again. A failed run backs off (doubling, at mo
   --idle-min M  minutes to wait when no task is free (default 15)
   --once        each worker runs at most one task, then exits
   --task SLUG   one worker runs exactly that task once (a test or a hand-picked task)
+  --watch [LOG] follow a running session (default: the newest log) as one line per tool call or text,
+                until it ends; run it in a second window
 
 Stop: create work/workers.stop in the main checkout; workers exit after their current task (the file is
 removed on the next launch). Ctrl+C kills the running sessions at once: their claims and SESSION.md stay,
 and a later `start` adopts them after 2 h idle.
-Logs: work/worker-logs/w<N>-<stamp>.json (the session's JSON result) and work/worker-logs/summary.log.
+Logs: work/worker-logs/w<N>-<stamp>.jsonl (the session's stream-json events, written live; the last one
+is the result) and work/worker-logs/summary.log.
 """
 import json
 import os
@@ -78,13 +82,77 @@ def child_env():
     return env
 
 
+def events(path):
+    """The stream-json events in a worker log (lines that are not JSON, e.g. a crash message, are skipped)."""
+    with open(path, encoding='utf-8') as f:
+        for line in f:
+            try:
+                yield json.loads(line)
+            except ValueError:
+                pass
+
+
+def final_result(path):
+    """The closing `result` event of a stream-json log (the same fields `--output-format json` gave)."""
+    for e in events(path):
+        if e.get('type') == 'result':
+            return e
+    raise ValueError(f'no result event in {path}')
+
+
+def describe(e):
+    """One readable line per assistant text or tool call in a stream-json event, for --watch."""
+    if e.get('type') != 'assistant':
+        return []
+    lines = []
+    for c in e.get('message', {}).get('content', []):
+        if c.get('type') == 'text' and c.get('text', '').strip():
+            lines.append('TEXT  ' + ' '.join(c['text'].split())[:300])
+        elif c.get('type') == 'tool_use':
+            inp = c.get('input', {})
+            arg = inp.get('command') or inp.get('file_path') or inp.get('pattern') or inp.get('path') \
+                or inp.get('description') or json.dumps(inp, ensure_ascii=False)
+            lines.append(f'TOOL  {c.get("name")}: ' + ' '.join(str(arg).split())[:250])
+    return lines
+
+
+def watch(path=None):
+    """Follow a worker log (default: the newest) and print what the session does, until it ends."""
+    if not path:
+        logs = [os.path.join(LOGS, n) for n in os.listdir(LOGS) if n.endswith('.jsonl')]
+        path = max(logs, key=os.path.getmtime) if logs else sys.exit(f'no worker logs in {LOGS}')
+    print(f'watching {path} (Ctrl+C to stop)', flush=True)
+    with open(path, encoding='utf-8') as f:
+        buf = ''
+        while True:
+            chunk = f.readline()
+            if not chunk:
+                time.sleep(1)
+                continue
+            buf += chunk
+            if not buf.endswith('\n'):
+                continue                    # a line still being written
+            line, buf = buf, ''
+            try:
+                e = json.loads(line)
+            except ValueError:
+                print('RAW   ' + line.strip()[:300], flush=True)
+                continue
+            for l in describe(e):
+                print(l, flush=True)
+            if e.get('type') == 'result':
+                print('END   ' + ' | '.join((e.get('result') or '').strip().splitlines()[-4:]), flush=True)
+                return
+
+
 def run_session(wid, claude, task):
     stamp = time.strftime('%Y%m%d-%H%M%S')
-    out = os.path.join(LOGS, f'w{wid}-{stamp}.json')
+    out = os.path.join(LOGS, f'w{wid}-{stamp}.jsonl')
     prompt = PROMPT.replace('{start_args}', f' --task {task}' if task else '')
     t0 = time.time()
     with open(out, 'w', encoding='utf-8') as f:
-        p = subprocess.Popen([claude, '-p', '--permission-mode', 'auto', '--output-format', 'json'],
+        p = subprocess.Popen([claude, '-p', '--permission-mode', 'auto', '--output-format', 'stream-json',
+                              '--verbose'],
                              cwd=MAIN, env=child_env(), stdin=subprocess.PIPE, stdout=f,
                              stderr=subprocess.STDOUT, text=True, encoding='utf-8')
         with _lock:
@@ -95,8 +163,7 @@ def run_session(wid, claude, task):
     mins = (time.time() - t0) / 60
     text = []
     try:
-        with open(out, encoding='utf-8') as f:
-            res = json.load(f)
+        res = final_result(out)
         text = (res.get('result') or '').strip().splitlines()
         ok = p.returncode == 0 and not res.get('is_error')
         fields = dict(l.strip().split(':', 1) for l in text if l.strip().split(':', 1)[0] in SUMMARY)
@@ -141,6 +208,8 @@ def worker(wid, claude, idle, once, task):
 
 
 def main(args):
+    if args[:1] == ['--watch']:
+        return watch(args[1] if len(args) > 1 else None)
     n, idle, once, task = 3, 15, False, None
     it = iter(args)
     for a in it:
