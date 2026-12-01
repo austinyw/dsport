@@ -52,6 +52,7 @@ class Door:
     cells: list = field(default_factory=list)   # GMAP cells blocked while closed
     hinge: tuple | None = None  # cell that stays blocked while open
     scenery: bool = False       # a toggled non-door object (is_toggle_scenery): hidden, blocks no cells
+    used: bool = False          # scenery that DS also toggles when used (used_toggle_ids)
 
     @property
     def closed(self):
@@ -123,6 +124,37 @@ def toggled_ids(game: Game):
     return _toggled
 
 
+_used = None
+
+
+def used_toggle_ids(game: Game):
+    """Non-door objects that toggle when used: DSUN.EXE Use (6BB8:0B56) toggles object flag 0x40 and plays the
+    SCMD header byte 0x44 sequence, as REQUEST 5 does, when the object's IT1R item type has flag 1 (+0x0F),
+    then runs its USE trigger. Only objects with a literal CREATE_USE_TRIGGER: a GemRB click reaches no other
+    object (its info point is the use handler's). DS1 records only."""
+    global _used
+    if _used is None:
+        import re, gpl, items
+        _used = set()
+        if game.ds2:
+            return _used
+        types = items.read_it1r(game.gpldata)
+        flagged = {oid for oid, r in records().items() if not is_door(oid)
+                   and 0 <= r.get('item_index', -1) < len(types) and types[r['item_index']].flags & 1}
+        for tag in ('GPL ', 'MAS '):
+            for num in game.gpldata.types.get(tag, {}):
+                try:
+                    insts = gpl.disasm(game.gpldata, tag, num)
+                except Exception:
+                    continue
+                for ins in insts:
+                    if ins['op'] == 'CREATE_USE_TRIGGER':
+                        m = re.search(r'name\(-(\d+)', ins['args'])
+                        if m and int(m.group(1)) in flagged:
+                            _used.add(int(m.group(1)))
+    return _used
+
+
 def scenery_frames(game: Game, oid: int):
     """(bmp, rest frame, toggled frame) of a non-door object REQUEST 5 toggles (SCMD header byte 0x44 set), or
     None. DS shows slot 0 until the toggle sets object flag 0x40 and plays the 0x44 sequence."""
@@ -142,8 +174,9 @@ def scenery_frames(game: Game, oid: int):
 
 
 def is_toggle_scenery(game: Game, oid: int, region: Region | None = None) -> bool:
-    """A toggled non-door object that becomes a hidden toggle door (placed once in `region`, if given)."""
-    if oid not in toggled_ids(game) or scenery_frames(game, oid) is None:
+    """A toggled non-door object (by script or by use) that becomes a hidden toggle door (placed once in
+    `region`, if given)."""
+    if (oid not in toggled_ids(game) and oid not in used_toggle_ids(game)) or scenery_frames(game, oid) is None:
         return False
     return region is None or sum(1 for e in region.etab if abs(e[4]) == oid) == 1
 
@@ -191,7 +224,8 @@ def region_doors(game: Game, region: Region):
         oid = abs(oid)
         if is_toggle_scenery(game, oid, region):
             bmp, rest, toggled = scenery_frames(game, oid)
-            out.append(Door(oid, x, y, z, bool(fl & 0x80), 0, 0, bmp, toggled, rest, True, scenery=True))
+            out.append(Door(oid, x, y, z, bool(fl & 0x80), 0, 0, bmp, toggled, rest, True, scenery=True,
+                            used=oid in used_toggle_ids(game)))
     placed = {d.oid for d in out if not d.scenery}
     for d in out:
         o = other_leaf_number(d.oid)
