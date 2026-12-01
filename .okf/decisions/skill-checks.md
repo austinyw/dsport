@@ -31,3 +31,9 @@ Task: [Skill checks](/tasks/skill-checks.md). Fits [Rules closer to BG1/BG2](/id
 ## Why party-best (`Player1..4`) and deterministic thresholds
 - **Party-best**: All five pregen parties place their thief in different slots (`Player1`–`Player4`), and in DS1 the party moves as one unit (matching `tools/traps.py` for `REQUEST 7`). Checking `Player1..4` lets the party's thief or face step up without manual single-character selection, and avoids ambiguity in DS1 USE dialogs (`G138xxxx`, `G137029B`) where `gname[6]` is the PC rather than the door actor `Myself`.
 - **Deterministic thresholds**: Match GemRB's native `TryPickLock` (`skill >= DC`), make skill-point investment predictable rather than save-scummed, and avoid IE `RandomNum` re-roll hazards and 20x bucket bloat in dialogs.
+
+## Scenario coverage
+- `skill_dialog_pickpocket` and `skill_dialog_trap` raise non-thief Torvak (Player1, party 1) above the DC while Navo (the thief) stays below it, and expect failure: they fail if the `LevelInClassGT` pairing in `skill_check_formula` is dropped (checked by mutation, 2026-12-01).
+- `skill_dialog_pickpocket` then removes Navo with `GemRB.LeaveParty(3)` and expects no pick-pockets reply (`no_reply`): it fails if `bitsnoop_formula` stops translating, since an untranslatable condition is assumed true.
+- `skill_lockpick` covers native door locks and a dialog lock (G1380362).
+- STAT_ROLL and rolled ability checks have no scenario yet: [stat-roll-scenarios](/tasks/stat-roll-scenarios.md). The gpl031 STAT_ROLL site is never built (its non-halfling branch sits behind a race test assumed true).
