@@ -1,7 +1,8 @@
 r"""Which sources a build was made from, so a stale build says so instead of crashing in the user's hands.
 
 A stamp maps each build input file (tools/, gemrb/, patches/, working-tree content, untracked files included,
-ignored ones not) to its git blob id. build_game.py writes one per stage:
+ignored ones not) to its git blob id. build_game.py writes one per stage, from a snapshot
+taken when it starts (before its imports), so the stamp names what the build read, not what is on disk at its end:
   WORK/ds1/buildstamp-a.json      Stage A (the extracted sources: depend on tools/ only)
   OUT/BUILD_STAMP.json            Stage B (the game: all inputs now, plus Stage A's stamp under "a")
 stale() compares them with this checkout; harness.py refuses a stale build and session.py finish rebuilds main.
@@ -77,12 +78,18 @@ def clear(p):
         os.remove(p)
 
 
-def write_a():
-    _write(STAMP_A, {'commit': head(), 'files': current()})
+def snapshot():
+    """The sources as they are now. build_game.py takes one before it imports the translator and stamps each stage
+    with it: a file changed while the build runs (a merge into main mid-build) then leaves the build STALE."""
+    return {'commit': head(), 'files': current()}
 
 
-def write_b():
-    _write(STAMP_B, {'commit': head(), 'files': current(), 'a': _read(STAMP_A)})
+def write_a(snap=None):
+    _write(STAMP_A, dict(snap or snapshot()))
+
+
+def write_b(snap=None):
+    _write(STAMP_B, dict(snap or snapshot(), a=_read(STAMP_A)))
 
 
 def _diff(old, new, prefix=''):
