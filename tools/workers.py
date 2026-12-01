@@ -43,10 +43,12 @@ through the AGENTS.md session loop, then stop.
 3. If you are blocked on something only the user can decide or check, do not wait: write the open
    questions and what you tried into the task file (shared pitfalls into .okf/project/resume.md), set
    task_state: needs-user, regenerate the board, commit, and finish as below.
-4. Finish: stop every background task (TaskStop), ExitWorktree with keep, then in the main checkout
+4. Every follow-up you find (including the work that waits for a needs-user answer) becomes a task file
+   in .okf/tasks/ in this task's commit, without asking (AGENTS.md, "File follow-up tasks yourself").
+5. Finish: stop every background task (TaskStop), ExitWorktree with keep, then in the main checkout
    `.venv/Scripts/python.exe tools/session.py finish <slug>`.
-Do not start a second task. End with exactly three lines: `slug: <slug>`, `outcome: done | needs-user |
-failed`, `why: <one sentence>`."""
+Do not start a second task. End with exactly four lines: `slug: <slug>`, `outcome: done | needs-user |
+failed`, `why: <one sentence>`, `filed: <new task slugs, or none>`."""
 
 _procs, _lock, _out = set(), threading.Lock(), threading.Lock()
 
@@ -92,9 +94,9 @@ def run_session(wid, claude, task):
         with open(out, encoding='utf-8') as f:
             res = json.load(f)
         text = (res.get('result') or '').strip().splitlines()
-        tail = ' | '.join(l.strip() for l in text[-3:])
+        tail = ' | '.join(l.strip() for l in text[-4:])
         ok = p.returncode == 0 and not res.get('is_error')
-        log(f'w{wid} {"ok" if ok else "ERROR"} {mins:.0f} min, {res.get("num_turns", "?")} turns: {tail}  ({out})')
+        log(f'w{wid} {"ok" if ok else "ERROR"} {mins:.1f} min, {res.get("num_turns", "?")} turns: {tail}  ({out})')
     except (OSError, ValueError):
         ok = False
         log(f'w{wid} ERROR {mins:.0f} min, exit {p.returncode}, no JSON result: see {out}')
