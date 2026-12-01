@@ -38,7 +38,7 @@ PROMPT = f"""You are an unattended worker: nobody reads this session while it ru
 through the AGENTS.md session loop, then stop.
 1. In the main checkout run `.venv/Scripts/python.exe tools/session.py start{{start_args}}`. If it exits
    non-zero because another session claimed the task first, run it again (at most 3 times). If it says no
-   task is free, stop at once and answer `NO TASK`. Then call EnterWorktree with the printed WORKTREE path.
+   task is free (or it cannot be claimed), stop at once and answer `NO TASK` plus one line `why: <reason>`. Then call EnterWorktree with the printed WORKTREE path.
 2. Work the task by .okf/project/task-workflow.md and working-rules.md (VENV: {paths.VENV}).
 3. If you are blocked on something only the user can decide or check, do not wait: write the open
    questions and what you tried into the task file (shared pitfalls into .okf/project/resume.md), set
@@ -50,6 +50,7 @@ through the AGENTS.md session loop, then stop.
 Do not start a second task. End with exactly four lines: `slug: <slug>`, `outcome: done | needs-user |
 failed`, `why: <one sentence>`, `filed: <new task slugs, or none>`."""
 
+SUMMARY = ('slug', 'outcome', 'why', 'filed')      # the session's closing lines, parsed for summary.log
 _procs, _lock, _out = set(), threading.Lock(), threading.Lock()
 
 
@@ -94,9 +95,17 @@ def run_session(wid, claude, task):
         with open(out, encoding='utf-8') as f:
             res = json.load(f)
         text = (res.get('result') or '').strip().splitlines()
-        tail = ' | '.join(l.strip() for l in text[-4:])
         ok = p.returncode == 0 and not res.get('is_error')
-        log(f'w{wid} {"ok" if ok else "ERROR"} {mins:.1f} min, {res.get("num_turns", "?")} turns: {tail}  ({out})')
+        fields = dict(l.strip().split(':', 1) for l in text if l.strip().split(':', 1)[0] in SUMMARY)
+        if not ok:
+            label = 'ERROR'
+        elif 'NO TASK' in ' '.join(text):
+            label = 'NO-TASK'                       # the session claimed nothing: not a finished task
+        else:
+            label = fields.get('outcome', '').strip().upper() or 'NO-SUMMARY'
+        tail = ' | '.join(f'{k}: {fields[k].strip()}' for k in SUMMARY if k in fields) \
+            or ' '.join(l.strip() for l in text)[-400:]
+        log(f'w{wid} {label} {mins:.1f} min, {res.get("num_turns", "?")} turns: {tail}  ({out})')
     except (OSError, ValueError):
         ok = False
         log(f'w{wid} ERROR {mins:.0f} min, exit {p.returncode}, no JSON result: see {out}')
