@@ -1033,6 +1033,8 @@ def write_usewith_dialogs(ctx, src_dir, assign):
             pause = f'RealSetGlobalTimer("{dw_var(oid)}","GLOBAL",3)'
             dialogs = {d for r in assign.values() for o, d in r.items() if o == oid} | ctx.click_dialogs.get(oid, set())
             dialogs = sorted(d for d in dialogs if os.path.exists(os.path.join(ddir, d + '.d')))
+            # one insert per file: names differing only in case are one file on Windows (main-rebuild-race)
+            dialogs = sorted({d.upper(): d for d in dialogs}.values())
             talk = [f'  IF ~~ THEN REPLY ~[Talk]~ DO ~{pause} StartDialogNoSet(LastTalkedToBy)~ EXIT'] if dialogs else []
             state = '\n'.join([f'// USEWITH (object {oid}): item replies; tools/translate/bafbuild.py write_usewith_dialogs',
                                f'IF ~\n    {trig}\n  ~ THEN BEGIN usewith{oid}', '  SAY ~...~'] + uses + talk +
@@ -1049,6 +1051,11 @@ def write_usewith_dialogs(ctx, src_dir, assign):
             for d in dialogs:
                 p = os.path.join(ddir, d + '.d')
                 src = open(p, encoding='utf-8').read()
+                if f'THEN BEGIN usewith{oid}\n' in src:
+                    # inserted by read-modify-write: a second insert means another build wrote this WORK at the
+                    # same time (build_game.py holds WORK/.build.lock, buildlock.py) or a dialog listed twice
+                    raise RuntimeError(f'{p}: state usewith{oid} is already there (dialogs of object {oid}: '
+                                       f'{dialogs}); is another build writing {src_dir}?')
                 head = f'BEGIN ~{d}~\n'
                 i = src.index(head) + len(head)
                 with open(p, 'w', encoding='utf-8', newline='\n') as f:

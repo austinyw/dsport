@@ -26,7 +26,7 @@ from ie import formats as F
 import rgn2area
 
 from paths import CHECKOUT as DSPORT, GEMRB, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
-import paths, buildstamp
+import paths, buildstamp, buildlock
 
 DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
 START_REGION = 0x2A                                     # DS1 opens in the arena
@@ -44,6 +44,15 @@ AREA_ART = (('.TIS', F.TYPE_TIS), ('.MOS', F.TYPE_MOS), ('SR.BMP', F.TYPE_BMP), 
 SRCDIR = os.path.join(WORK, 'ds1', 'src')              # Stage A output
 MERGED = os.path.join(WORK, 'ds1', 'merged')           # Stage B input: src + patches
 PATCHES = os.path.join(DSPORT, 'patches', 'ds1')
+
+
+def exclusive(stage):
+    """Run the stage holding WORK's build lock (buildlock.py): two builds sharing one WORK wait for each other."""
+    def wrap(*a, **k):
+        with buildlock.held(WORK, 'build'):
+            return stage(*a, **k)
+    wrap.__name__, wrap.__doc__ = stage.__name__, stage.__doc__
+    return wrap
 
 
 def empty_key():
@@ -76,6 +85,7 @@ def read_kv(path):
     return out
 
 
+@exclusive
 def extract(regions=None):
     """Stage A: game files -> SRCDIR (removed and written anew)."""
     src = SRCDIR
@@ -265,6 +275,7 @@ def merge_patches():
     return n
 
 
+@exclusive
 def compile_game():
     """Stage B: SRCDIR + PATCHES + port content -> the game in OUT (no game files read)."""
     if not os.path.isfile(os.path.join(SRCDIR, 'game.yaml')):
@@ -383,6 +394,7 @@ def pack_area_art(names):
     return len(bifs)
 
 
+@exclusive
 def main(regions=None):
     extract(regions)
     compile_game()
@@ -423,7 +435,8 @@ def write_cfgs():
 
 if __name__ == '__main__':
     stage = sys.argv[1] if len(sys.argv) > 1 else 'ab'
-    if 'a' in stage:
-        extract()
-    if 'b' in stage:
-        compile_game()
+    with buildlock.held(WORK, 'build'):                   # A and B as one: no other build slips in between
+        if 'a' in stage:
+            extract()
+        if 'b' in stage:
+            compile_game()
