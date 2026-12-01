@@ -72,6 +72,9 @@ def child_env():
     env = dict(os.environ)
     for k in ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT'):
         env.pop(k, None)                    # a session launched from inside Claude Code must not look nested
+    # headless: `claude -p` still runs the user's hooks; their ding/tab-attention hooks exit when this is set
+    # (user instruction, 2026-12-01: unattended sessions must not ding). The repo's guard hooks still run.
+    env['CLAUDE_HEADLESS_WORKER'] = '1'
     return env
 
 
