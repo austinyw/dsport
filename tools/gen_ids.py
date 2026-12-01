@@ -85,6 +85,8 @@ EXTRA_TRIGGERS = [
     '0x40E3 LevelInClass(O:Object*,I:Level,I:Class*Class)',
     '0x40E4 LevelInClassGT(O:Object*,I:Level,I:Class*Class)',
     '0x40E5 LevelInClassLT(O:Object*,I:Level,I:Class*Class)',
+    # IWD2's/BG1's (GemRB: variable & Value != 0; merges Name+Area like Global): bafbuild.ArmSets' atom bits
+    '0x40E6 BitCheck(S:Name*,S:Area*,I:Value*)',
 ]
 
 
