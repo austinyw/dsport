@@ -24,6 +24,9 @@
 #   {"wait": ms}                     do nothing for a while
 #   {"until": "<trigger>", "timeout": ms}     wait until a trigger is true
 # Pages without replies are passed automatically when the next step is a "say" (auto_continue).
+# menu_steps (Start / CharGen screens, before the game) take "py", "shot", "wait", "key" and:
+#   {"press": ["WIN_CG_HUB", 10]}    press a button (by ID, or by button text) through GemRB's events, see Press
+#   {"type": "Kai"}                  the driver types text into the focused control
 import json
 import os
 import re
@@ -32,6 +35,12 @@ import time
 import GemRB
 
 TICK = 250
+# MenuTick runs on one repeating timer. It used to re-arm itself with GemRB.SetTimer(MenuTick, TICK, 1), but
+# SetTimer(f, ms, n) fires n + 1 times (Timer::Update counts repeats down to 0, then fires once more), so
+# every tick started two: the ticks doubled and GemRB stalled about 8 s into the menus (frames seconds
+# apart, posted input handled late). Re-arming with n = 0 is no cure either: it adds a timer to
+# Interface::timers (a deque) while GemRB iterates it, and the chain once stopped.
+_menu_timer = []
 _here = os.path.dirname(os.path.abspath(__file__))
 # the driver passes each run's own folder (parallel runs, harness.py --all); default: <OUT>/harness/current
 DIR = os.environ.get("DS_HARNESS_DIR") or os.path.normpath(os.path.join(_here, "..", "..", "..", "harness", "current"))
@@ -79,7 +88,9 @@ def StartMenu():
 	S.update(menu_started=True, in_game=False, menu_idx=-1, wait_until=0, phase="menu")
 	open(os.path.join(DIR, "events.jsonl"), "w").close()
 	Emit("start", name=S["sc"].get("name"))
-	GemRB.SetTimer(MenuTick, TICK, 1)
+	if not _menu_timer:   # one repeating timer for the whole run; MenuTick returns at once in the game
+		_menu_timer.append(1)
+		GemRB.SetTimer(MenuTick, TICK)
 
 
 def MenuTick():
@@ -99,14 +110,26 @@ def _MenuTick():
 		Finish("timeout")
 		return
 	if now < S["wait_until"]:
-		GemRB.SetTimer(MenuTick, TICK, 1)
+		return
+	if S.get("ack_need"):   # a driver step: its "time" counts from when the driver has done it
+		if _DriverAck() < S["ack_need"] and now < S["ack_deadline"]:
+			return
+		S["ack_need"] = 0
+		S["wait_until"] = now + S["ack_time"]
+		return
+	if S.get("press_wait"):   # a press: wait until GemRB has dispatched the key (see Press)
+		need, alias, deadline, ms = S["press_wait"]
+		win = GemRB.GetView(alias)
+		gone = not win or (win.Flags & 0x40000000)   # IE_GUI_VIEW_INVISIBLE: the press hid or closed it
+		if S.get("sentinel", 0) < need and not gone and now < deadline:
+			return
+		S["press_wait"] = None
+		S["wait_until"] = now + ms / 1000.0
 		return
 	steps = S["sc"].get("menu_steps", [])
 	S["menu_idx"] += 1
 	if S["menu_idx"] >= len(steps):
-		# menu_steps done; wait for Game.EnterGame() -> Start(), keeping timeout active
-		GemRB.SetTimer(MenuTick, TICK, 1)
-		return
+		return   # menu_steps done; wait for Game.EnterGame() -> Start(), keeping timeout active
 	st = steps[S["menu_idx"]]
 	k = next(iter(st))
 	if k == "py":
@@ -121,16 +144,118 @@ def _MenuTick():
 		S["wait_until"] = now + st.get("time", 600) / 1000.0
 	elif k == "shot":
 		Emit("shot", name=st["shot"])
-		S["wait_until"] = now + 0.8
+		_AwaitDriver(now, 200)
 	elif k == "wait":
 		S["wait_until"] = now + st["wait"] / 1000.0
 	elif k == "key":
 		Emit("key", key=st["key"], delay=st.get("delay", 300))
-		S["wait_until"] = now + st.get("time", 1000) / 1000.0
+		_AwaitDriver(now, st.get("time", 1000))
+	elif k == "press":
+		err = Press(st["press"])
+		if err:
+			Emit("fail", step=S["menu_idx"], msg="press %s: %s" % (st["press"], err))
+			Finish("press failed")
+			return
+		S["press_wait"] = (S.get("sentinel", 0) + 1, st["press"][0], now + 15, st.get("time", 300))
+	elif k == "type":
+		Emit("type", text=st["type"], delay=st.get("delay", 200))
+		_AwaitDriver(now, st.get("time", 300))
 	else:
 		Emit("fail", step=S["menu_idx"], msg="unknown menu step " + k)
-	if not S.get("in_game") and S.get("phase") != "done":
-		GemRB.SetTimer(MenuTick, TICK, 1)
+
+
+def _AwaitDriver(now, ms):
+	"""After a menu step the driver carries out (shot, key, press, type): wait until the driver has handled
+	every event written so far (tools/harness.py writes driver.ack), then ms more for the game to react.
+	The driver can lag a second or more behind (a screenshot), and a step that checks a window the last
+	press opened must not run before that press. Gives up waiting after 15 s."""
+	with open(os.path.join(DIR, "events.jsonl"), encoding="utf-8") as f:
+		S["ack_need"] = sum(1 for _ in f)
+	S.update(ack_deadline=now + 15, ack_time=ms / 1000.0, wait_until=0)
+
+
+def _DriverAck():
+	try:
+		with open(os.path.join(DIR, "driver.ack"), encoding="ascii") as f:
+			return int(f.read() or 0)
+	except (OSError, ValueError):
+		return 0
+
+
+_PRESS_IDS = range(100)  # control IDs searched for a press by text (GUICG.CHU buttons stay below 100)
+
+
+def _ButtonText(c):
+	"""A button's text without the "> " (selected row) / "* " (done step, active filter) markers."""
+	t = (c.QueryText() or "").strip()
+	while t[:2] in ("> ", "* "):
+		t = t[2:]
+	return t
+
+
+def Press(target):
+	"""Menu step {"press": [window alias, control ID | button text]}: bind F12 as the button's window
+	hotkey and have the driver press F12, so GemRB's own key dispatch runs the button's action (the
+	OnPress binding); GemRB ignores it unless the window has the key focus and the button is visible and
+	enabled. Returns an error string (step fails) when the window or control is missing, hidden or disabled,
+	or not a button; a text must match exactly one visible button (case-insensitive, markers ignored).
+	Not a mouse click: posted clicks in the menus get lost on the hidden desktop after a few seconds
+	(task chargen-ui-press-coverage), so the CHU frame and hit test stay unchecked."""
+	from GUIDefines import IE_GUI_VIEW_INVISIBLE, IE_GUI_VIEW_DISABLED
+	from GUIClasses import GButton
+	alias, which = target
+	win = GemRB.GetView(alias)
+	if not win:
+		return "no window " + alias
+	if win.Flags & IE_GUI_VIEW_INVISIBLE:
+		return "window %s is hidden" % alias
+	if isinstance(which, int):
+		ctrl = win.GetControl(which)
+		if not ctrl:
+			return "no control %d in %s" % (which, alias)
+	else:
+		want = which.lower()
+		hits = []
+		for cid in _PRESS_IDS:
+			c = win.GetControl(cid)
+			if c and isinstance(c, GButton) and not (c.Flags & IE_GUI_VIEW_INVISIBLE) and _ButtonText(c).lower() == want:
+				hits.append(c)
+		if len(hits) != 1:
+			return "%d visible buttons say %r" % (len(hits), which)
+		ctrl = hits[0]
+	if ctrl.Flags & IE_GUI_VIEW_INVISIBLE:
+		return "control is hidden"
+	if ctrl.Flags & IE_GUI_VIEW_DISABLED:
+		return "control is disabled"
+	if not isinstance(ctrl, GButton):
+		return "control is not a button"
+	# GEM_FUNCTIONX(12): window hotkeys run before the focused control (a TextEdit) sees the key; binding
+	# it again in the same window replaces the old one, stale ones in other windows never get the key
+	ctrl.SetHotKey(chr(0x8F + 12), 0, False)
+	win.Focus()   # keys go to the focused window only; a mouse click would focus the window it hits
+	_Sentinel(win)
+	Emit("key", key="f12", then="f11", at="%s/%s" % (alias, which), delay=100)
+	return None
+
+
+_SENTINEL_ID = 9999
+
+
+def _Sentinel(win):
+	"""GemRB can take a second or more to dispatch a posted key (seen after a CharGen window opens), so a
+	fixed delay after a press is not enough. The driver posts F11 right after F12; F11 is a global hotkey
+	on an empty 1x1 button in the pressed window, and GemRB dispatches keys in order: once it has fired,
+	the press has been handled. (When the press hides or closes the window, the sentinel cannot fire;
+	_MenuTick then takes the hidden window as the sign.)"""
+	if win.GetControl(_SENTINEL_ID):
+		return
+	s = win.CreateButton(_SENTINEL_ID, 0, 0, 1, 1)
+	s.OnPress(_SentinelPressed)
+	s.SetHotKey(chr(0x8F + 11), 0, True)
+
+
+def _SentinelPressed(*_):
+	S["sentinel"] = S.get("sentinel", 0) + 1
 
 
 def Start():

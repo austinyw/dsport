@@ -324,7 +324,8 @@ def post_click(hwnd, x=None, y=None):
 
 
 # key name -> (virtual-key code, scan code); SDL reads the scan code from lParam bits 16-23
-KEYS = {'esc': (0x1B, 0x01), 'space': (0x20, 0x39), 'enter': (0x0D, 0x1C), 'tab': (0x09, 0x0F)}
+KEYS = {'esc': (0x1B, 0x01), 'space': (0x20, 0x39), 'enter': (0x0D, 0x1C), 'tab': (0x09, 0x0F),
+        'f11': (0x7A, 0x57), 'f12': (0x7B, 0x58)}   # DSHarness menu "press": f12 the button, f11 its sentinel
 
 
 def post_key(hwnd, name):
@@ -333,6 +334,13 @@ def post_key(hwnd, name):
     user32.PostMessageW(hwnd, 0x0100, vk, 1 | (sc << 16))                          # WM_KEYDOWN
     time.sleep(0.1)
     user32.PostMessageW(hwnd, 0x0101, vk, 1 | (sc << 16) | (1 << 30) | (1 << 31))  # WM_KEYUP
+
+
+def post_text(hwnd, text):
+    """Posted WM_CHAR per character: SDL turns them into text input for the focused TextEdit."""
+    for ch in text:
+        user32.PostMessageW(hwnd, 0x0102, ord(ch), 1)
+        time.sleep(0.05)
 
 
 def write_png(path, w, h, bgra):
@@ -415,7 +423,7 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
             except ValueError:
                 break
             seen += 1
-            if ev['ev'] in ('shot', 'click', 'key', 'hover'):
+            if ev['ev'] in ('shot', 'click', 'key', 'hover', 'type'):
                 h = find_window(p.pid, desk)
                 if not h:   # reported: a silently skipped click looks like a game bug
                     missed.append({'ev': 'note', 'msg': f"driver: no game window for {ev['ev']}", 't': ev.get('t')})
@@ -436,9 +444,24 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                         center_on_cursor(h, x, y)
                     time.sleep(ev.get('delay', 600) / 1000.0)
                     post_click(h, x, y)
+                elif ev['ev'] == 'type':
+                    time.sleep(ev.get('delay', 200) / 1000.0)
+                    post_text(h, ev['text'])
                 else:
                     time.sleep(ev.get('delay', 300) / 1000.0)
                     post_key(h, ev['key'])
+                    if ev.get('then'):   # a menu "press": the sentinel key DSHarness waits for
+                        post_key(h, ev['then'])
+                # tell the game how many events are handled: menu steps wait for it (DSHarness._DriverAck),
+                # since a screenshot can keep the driver a second or more behind the game
+                tmp = os.path.join(cur, 'driver.ack.tmp')
+                open(tmp, 'w', encoding='ascii').write(str(seen))
+                for _ in range(20):
+                    try:
+                        os.replace(tmp, os.path.join(cur, 'driver.ack'))
+                        break
+                    except PermissionError:   # the game is reading it right now
+                        time.sleep(0.01)
             if ev['ev'] == 'done' and keep_open:
                 pass
     if p.poll() is None:
