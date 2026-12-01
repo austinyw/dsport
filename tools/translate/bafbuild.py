@@ -28,7 +28,7 @@ Move triggers (session 4)
 - In a handler, gname[5..7] (active member / trigger object) -> LastTrigger. Text pages ->
   DisplayStringNoName(Myself,@id). A MENU needs a dialog: TODO, the path ends there.
 """
-import collections, os, sys
+import collections, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gpl, gplir, exits
 from translate import core as C
@@ -708,6 +708,31 @@ def merge_paths(paths):
     return out
 
 
+_SET = re.compile(r'(Set|Increment)Global\("([^"]+)","([^"]+)",-?\d+\)')
+
+
+def drop_dead_sets(acts):
+    """Drop a SetGlobal that a later SetGlobal of the same variable overwrites, when only writes of other
+    variables (or comments) come between: no action can read the first value. An init path re-arms the same
+    trigger handlers once per registration: D1RG0B set 1996 of its 12184 actions twice."""
+    out = []
+    for i, a in enumerate(acts):
+        m = _SET.match(a)
+        if m and m.group(1) == 'Set':
+            for b in acts[i + 1:]:
+                if b.startswith('//'):
+                    continue
+                n = _SET.match(b)
+                if not n or n.group(2, 3) == m.group(2, 3):
+                    break
+            else:
+                n = None
+            if n and n.group(1) == 'Set' and n.group(2, 3) == m.group(2, 3):
+                continue
+        out.append(a)
+    return out
+
+
 def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=()):
     """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
     `tail` actions last.
@@ -728,7 +753,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=()):
         out += ['', 'IF'] + ['  ' + x for x in g]
         out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
         out += ['THEN', '  RESPONSE #100']
-        out += ['    ' + a for a in list(head) + list(acts) + list(tail)]
+        out += ['    ' + a for a in drop_dead_sets(list(head) + list(acts) + list(tail))]
         out += ['END']
     return '\n'.join(out) + '\n'
 
@@ -1086,29 +1111,39 @@ def call_targets(ctx, dlg, actors, placed_in):
     return out, bad
 
 
-def call_baf(units, var, scope, header, resume_guard):
-    """A dialog call's units -> BAF: unit n runs while the host's LOCALS var = n (the dialog sets it to 1).
-    A script dialog sets the GLOBAL var instead (its Myself is Player1): the first idle host claims the call
-    by moving it to its LOCALS. SetGlobal is instant (instant.ids), so the other copies of a multiply placed
-    host (they share the CRE script) see 0 in the same pass; without the claim each would run an iteration
-    per pass, and IncrementGlobal is queued, so they would all read the same counter."""
-    out = []
-    if scope == 'GLOBAL':
-        out.append('\n'.join([f'// {header}', f'// claim: the first idle host runs it', '', 'IF',
-                              f'  Global("{var}","GLOBAL",1)'] + ['  ' + g for g in resume_guard] +
-                             ['THEN', '  RESPONSE #100', f'    SetGlobal("{var}","GLOBAL",0)',
-                              f'    SetGlobal("{var}","LOCALS",1)', 'END', '']))
-        header = f'units of {var}'
-    out += [blocks_baf(paths, [f'Global("{var}","LOCALS",{uid})'] + list(resume_guard), (),
-                       header if uid == 1 else f'resume point {uid} of {var}')
-            for uid, paths in units]
-    return '\n'.join(out)
+CALL_PC = 'PW@CALL'                            # placeholder PC of a call's units until a host names it
+
+
+def call_claim(var, local, header, resume_guard):
+    """A script dialog sets the GLOBAL call var (its Myself is Player1): the first idle host claims the call
+    by moving it to its LOCALS var `local`. SetGlobal is instant (instant.ids), so the other copies of a
+    multiply placed host (they share the CRE script) see 0 in the same pass; without the claim each would run
+    an iteration per pass, and IncrementGlobal is queued, so they would all read the same counter. `local` may
+    be another call's var whose units are the same code (dialog_calls shares them): the claim waits until
+    that call is idle (LOCALS 0), so a run in progress is never restarted."""
+    return '\n'.join([f'// {header}', f'// claim: the first idle host runs it', '', 'IF',
+                      f'  Global("{var}","GLOBAL",1)', f'  Global("{local}","LOCALS",0)'] +
+                     ['  ' + g for g in resume_guard] +
+                     ['THEN', '  RESPONSE #100', f'    SetGlobal("{var}","GLOBAL",0)',
+                      f'    SetGlobal("{local}","LOCALS",1)', 'END', ''])
+
+
+def call_baf(units, var, header, resume_guard):
+    """A dialog call's units -> BAF: unit n runs while the host's LOCALS var = n (the dialog, or a claim,
+    sets it to 1)."""
+    return '\n'.join(blocks_baf(paths, [f'Global("{var}","LOCALS",{uid})'] + list(resume_guard), (),
+                                header if uid == 1 else f'resume point {uid} of {var}')
+                     for uid, paths in units)
 
 
 def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
     """Translate the text-free code dialogs call (driver.Ctx.dialog_call) into the scripts of their hosts:
     blocks first in that script (ordered -5), guarded by the call variable. done: {(var, blocks key)};
-    cache: (var, gname, owner, region) -> (text, TODOs)."""
+    cache: (code, gname, owner, region) -> (units text with CALL_PC, TODOs), and ('shared', blocks key, code
+    ...) -> the var whose units that script already holds.
+    Script dialogs each have their own GLOBAL call var (driver.dialog_call), but many of them call the same
+    code: D1RG2A held 15 copies each of two GPL 2 calls, 93% of its 3.6 MB BCS. A host script holds the units
+    of one code once; the claim of every GLOBAL call that runs that code moves it to the first one's LOCALS."""
     for c in list(ctx.dialog_calls.values()):
         for dlg in sorted(c['dialogs']):
             targets, bad = call_targets(ctx, dlg, actors, placed_in)
@@ -1126,23 +1161,34 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
                 if (c['var'], hkey) in done:
                     continue
                 done.add((c['var'], hkey))
-                ck = (c['var'], tuple(sorted(gname.items())), owner, rid)
+                guard = ['ActionListEmpty()'] if hkey[0] in ('actor', 'sensor') else []
+                code = (c['chunk'], c['entry'], c['stop'], tuple(sorted(c['seed'].items(), key=repr)))
+                ck = (code, tuple(sorted(gname.items())), owner, rid, hkey[0])
                 if ck not in cache:
                     region = ctx.region
                     ctx.region = rid
                     a = ctx.areas.get(rid)
                     h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
-                                    host=hkey[0] if owner is not None else 'area', owner=owner, pc=c['var'], scope='LOCALS', gname=gname)
+                                    host=hkey[0] if owner is not None else 'area', owner=owner, pc=CALL_PC, scope='LOCALS', gname=gname)
                     units = h.build_handler(c['chunk'], c['entry'], stop=c['stop'], seed=c['seed'])
                     ctx.region = region
-                    head = (f'dialog call {c["var"]} ({c["scope"]}) from {", ".join(sorted(c["dialogs"]))}: '
-                            f'GPL {c["chunk"]}@{c["entry"]:#06x} to {c["stop"]:#06x}; {len(units)} unit(s), '
-                            f'{len(h.todo)} TODO(s).')
-                    text = call_baf(units, c['var'], c['scope'], head,
-                                    ['ActionListEmpty()'] if hkey[0] in ('actor', 'sensor') else [])
-                    cache[ck] = (text, h.todo)
-                text, todos = cache[ck]
-                blocks.setdefault(hkey, []).append((-5, text))
+                    cache[ck] = (call_baf(units, CALL_PC, '{head}', guard), h.todo, len(units))
+                text, todos, n_units = cache[ck]
+                head = (f'dialog call {c["var"]} ({c["scope"]}) from {", ".join(sorted(c["dialogs"]))}: '
+                        f'GPL {c["chunk"]}@{c["entry"]:#06x} to {c["stop"]:#06x}; {n_units} unit(s), '
+                        f'{len(todos)} TODO(s).')
+                sk = ('shared', hkey, ck)
+                if c['scope'] == 'GLOBAL' and sk in cache:          # the script holds these units already
+                    blocks.setdefault(hkey, []).append(
+                        (-5, call_claim(c['var'], cache[sk], f'{head} Runs the units of {cache[sk]}.', guard)))
+                    continue
+                if c['scope'] == 'GLOBAL':
+                    cache[sk] = c['var']
+                    text = call_claim(c['var'], c['var'], head, guard) + '\n' + \
+                        text.replace('{head}', f'units of {c["var"]}')
+                else:
+                    text = text.replace('{head}', head)
+                blocks.setdefault(hkey, []).append((-5, text.replace(CALL_PC, c['var'])))
                 where = (f'{C.obj_script_name(hkey[1])}.baf' if hkey[0] == 'actor'
                          else f'sensor {hkey[1][1]} in region {rid}' if hkey[0] == 'sensor'
                          else f'area script {rid}')
