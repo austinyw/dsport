@@ -44,7 +44,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Offer the IsDualClassed bit-scan fix to GemRB upstream](dualclass-upstream-mr.md) - GUICommon.IsDualClassed scans multi-class bits 1..15 only; DSCharGenRules monkey-patches it with a 40-line copy so the psionicist (bit 21) is found. Fix it upstream, then drop the copy. (P7, S)
 * [Install/build: find GemRB in its Linux and macOS layouts](portable-gemrb-layout.md) - install.py, paths.py and the cfg writer assume the Windows zip (one folder with gemrb.exe, plugins/, GUIScripts/, demo/); accept the split layouts of an installed GemRB on Linux and the macOS app bundle. (P7, S)
 * [Tools: requirements.txt, explicit text encodings, OS-neutral run instructions](portable-python-env.md) - Pin the Python dependencies, give every text-mode open() an encoding and newline so builds are identical on every OS, and stop telling users to run .venv/Scripts/python.exe. (P7, S)
-* [Workers smoke test](workers-smoke.md) - A tiny task for testing tools/workers.py end to end: check the task board and record the result. (P9, S)
 
 ## Blocked (waiting on another task)
 
@@ -229,3 +228,4 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Create README and bundle asset license](readme-and-licenses.md) - Write README.md referencing COPYING (GPL v2, matching GemRB), noting Dark Sun assets belong to their respective owners, and licensing bundled repo assets under CC BY-SA 4.0 with the license text in LICENSES/. (P4, S)
 * [session.py start skips tasks meant for the other harness](session-harness-filter.md) - A plain `session.py start` claims the first ready task even when it is marked Gemini/Antigravity-only (or Claude Code-only); the session then has to drop it and name another task by hand. (P4, S)
 * [Review GemRB MRs and CONTRIBUTING.md for upstream standards](gemrb-mr-conventions.md) - Review every MR/PR in the GemRB repo and CONTRIBUTING.md to learn commit style, review comments, descriptions, and what succeeds vs. fails when submitting upstream MRs. (P5, M)
+* [Workers smoke test](workers-smoke.md) - A tiny task for testing tools/workers.py end to end: check the task board and record the result. (P9, S)
