@@ -29,6 +29,14 @@ def _OnEsc():
 		print("[DSEscGuard] Esc caught: target mode cancelled")
 		GemRB.GameControlSetTargetMode(TARGET_MODE_NONE)
 		return
+	# the store window does not disable GAMEWIN either, so its Done button never got the Esc and the
+	# pause menu opened over the store: Esc leaves the store, like Done (task store-selection-reset)
+	import sys
+	store = sys.modules.get("GUISTORE")
+	if store and getattr(store, "S", {}).get("win"):
+		print("[DSEscGuard] Esc caught: close the store")
+		store.CloseStoreWindow()
+		return
 	# the modal menu does not disable GAMEWIN's hotkeys, so this guard also gets the Esc that closes it
 	import DSPauseMenu
 	if DSPauseMenu.IsOpen():
