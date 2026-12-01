@@ -100,6 +100,10 @@ The user requires that runs never show a window or take focus. Today `harness.py
 
 Fullscreen (`GemRB.SetFullScreen(1)` in a `py` step, 2026-11-28, scenario `fullscreen_toggle`) works on the hidden desktop: screenshots come out at the monitor's size (5120x1440 here). Don't `click` while fullscreen: the driver moves the window so its client centre sits on the hidden desktop's cursor, a fullscreen window can't be moved there, the click misses, and later windowed clicks missed too in that run. Each fullscreen->windowed round trip shrinks the window by the frame size (16x14 px) and the picture scales down with it; clicks still hit. A `shot` as the last step can be lost (the run ends before the driver takes it): add a `wait` after it.
 
+Menu steps (task chargen-ui-press-coverage, 2026-12-01): `press` uses a temporary F12 window hotkey on the button, not a posted mouse click, so the press goes through GemRB's key dispatch and the button's own OnPress binding. The driver writes `driver.ack` (events handled so far) and posts an F11 sentinel after F12, so menu steps wait for the driver and for GemRB instead of fixed delays (a screenshot can keep the driver a second behind). Two traps found on the way:
+- `GemRB.SetTimer(f, ms, n)` fires `n + 1` times. `MenuTick` re-armed itself with `n = 1`, so the ticks doubled every 250 ms and GemRB stalled about 8 s into the menus (one frame every 1-15 s, posted input handled seconds late). It looked like lost mouse clicks. Use one repeating timer; re-arming from inside a timer callback adds to `Interface::timers` while GemRB iterates it.
+- Python handlers with a default argument (`def RerollAbilities(rng=None)`) get the button as that argument when bound with `OnPress(f)`; bind `lambda: f()`.
+
 ## History
 
 - 2026-11-24 (earlier): the game window was moved off-screen and focus returned to the previous window. Replaced the same day by the private desktop, because SDL shows a blank white window for about 200 ms at launch, before any poll or WinEvent hook can move it, so the off-screen approach still flashed (the user reported the white window appearing and vanishing).

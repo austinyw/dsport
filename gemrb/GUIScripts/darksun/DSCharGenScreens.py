@@ -795,7 +795,7 @@ def OpenAbilities(draft, on_done=None):
 	A["stored"] = None
 
 	win = _OpenAllocBase("abilities", "Abilities", draft, on_done, [
-		("Reroll", RerollAbilities),
+		("Reroll", lambda: RerollAbilities()),   # bound directly, GemRB passes the button as rng
 		("Store", StoreAbilities),
 		("Recall", RecallAbilities),
 	])
