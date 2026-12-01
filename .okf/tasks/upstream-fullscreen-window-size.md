@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: window shrinks after leaving fullscreen'
 description: 'Each fullscreen->windowed switch (Ctrl+F) shrinks the GemRB window by its frame size (16x14 px on Windows). Fix SDL20VideoDriver::SetFullscreenMode to restore the windowed size and submit it to gemrb/gemrb.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 2
 size: M
 depends_on: [/tasks/gemrb-source-build.md]
@@ -15,6 +15,9 @@ generated:
 ---
 
 # Upstream PR: window shrinks after leaving fullscreen
+
+**Needs the user (2026-12-01):** every upstream MR/PR task waits for the user (user instruction): the user decides when and whether it is offered to GemRB and submits it. Workers must not take it.
+
 
 ## Goal
 Toggling fullscreen any number of times leaves the window at its original size, in an upstream GemRB PR.

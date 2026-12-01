@@ -3,7 +3,7 @@ type: task
 title: 'Offer the IsDualClassed bit-scan fix to GemRB upstream'
 description: 'GUICommon.IsDualClassed scans multi-class bits 1..15 only; DSCharGenRules monkey-patches it with a 40-line copy so the psionicist (bit 21) is found. Fix it upstream, then drop the copy.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 7
 size: S
 depends_on: []
@@ -15,6 +15,9 @@ generated:
 ---
 
 # Offer the IsDualClassed bit-scan fix to GemRB upstream
+
+**Needs the user (2026-12-01):** every upstream MR/PR task waits for the user (user instruction): the user decides when and whether it is offered to GemRB and submits it. Workers must not take it.
+
 
 ## Goal
 Remove dsport's runtime patch of a shared GemRB GUIScript by fixing the bug at its source.

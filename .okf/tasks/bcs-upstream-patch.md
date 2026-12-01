@@ -3,7 +3,7 @@ type: task
 title: 'Offer the buffered BCS read to GemRB upstream'
 description: 'Option (a) of bcs-buffered-read: rebase the 8-line CacheScript fix on GemRB master and submit it as a PR (outward-facing, under the user''s name).'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 7
 size: S
 depends_on: [/tasks/gemrb-source-build.md]
@@ -15,6 +15,9 @@ generated:
 ---
 
 # Offer the buffered BCS read to GemRB upstream
+
+**Needs the user (2026-12-01):** every upstream MR/PR task waits for the user (user instruction): the user decides when and whether it is offered to GemRB and submits it. Workers must not take it.
+
 
 ## Goal
 GemRB parses scripts from memory instead of byte-wise `FileStream` reads, in an upstream release, so the stock binary loads big areas fast.

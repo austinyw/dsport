@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: cursor lands outside the game after a fullscreen switch'
 description: 'After Ctrl+F (either direction) the OS cursor is left outside the game picture (beside the window, or in the fullscreen black bars), so the view edge-scrolls for seconds. Keep the cursor over the same game point across the switch and submit it to gemrb/gemrb.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 2
 size: M
 depends_on: [/tasks/gemrb-source-build.md]
@@ -15,6 +15,9 @@ generated:
 ---
 
 # Upstream PR: cursor lands outside the game after a fullscreen switch
+
+**Needs the user (2026-12-01):** every upstream MR/PR task waits for the user (user instruction): the user decides when and whether it is offered to GemRB and submits it. Workers must not take it.
+
 
 ## Goal
 After a fullscreen switch the mouse pointer is over the same game point it was before (or the centre), and the view does not scroll by itself.

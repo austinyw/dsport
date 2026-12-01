@@ -3,7 +3,7 @@ type: task
 title: 'Offer the rest-dream null check to GemRB upstream'
 description: 'Game::RestParty dereferences GetResourceStream("drmtxt2") without a null check (and leaks the stream), so any rest with a dream crashes a game type without drmtxt2.2da. The port works around it with an empty override/drmtxt2.2da.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 7
 size: S
 depends_on: []
@@ -15,6 +15,9 @@ generated:
 ---
 
 # Offer the rest-dream null check to GemRB upstream
+
+**Needs the user (2026-12-01):** every upstream MR/PR task waits for the user (user instruction): the user decides when and whether it is offered to GemRB and submits it. Workers must not take it.
+
 
 ## Goal
 Stock GemRB does not crash on rest when a game type has no `drmtxt2.2da`, so the port's empty placeholder can go.
