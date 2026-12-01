@@ -30,6 +30,12 @@ sources:
 - Runtime: GemRB empties CachePath at every start (Interface.cpp, unless KeepCache) and decompresses a BIFC there on first access, so the cache holds only the areas visited this session (2 areas: 24 MB; all 32: 604 MB). Decompressing all 32 takes 0.7 s in zlib, the largest area (29 MB) 35 ms: no noticeable area load cost. The harness gives each parallel slot its own CachePath.
 - Other big parts of the override (2026-11-27): MOS minimaps 123 MB ([task](/tasks/minimap-mos-size.md)), DLG 117 MB ([task](/tasks/dlg-size.md)), BAM 56 MB.
 
+## Minimap MOS fits the map control (minimap-mos-size, 2026-12-01)
+- GemRB's `MapControl` does not scale the minimap: it blits the MOS at its own size, centred in the control and clipped (`MapControl::WillDraw/DrawSelf`). Only markers, fog, viewport box and clicks are converted, by the MOS/area size ratio per axis (`ConvertPointFromGame/ToGame`), so any MOS size lines up; a MOS bigger than the control just loses its edges.
+- The port's area map is the demo's `GUIMAP.chu` window 0, control 4 (672x582 at 9,9; `GUIMA.py` replaces it with an `IE_GUI_MAP`). The 1x DS minimaps (about 2048x1578, 1/3 of the area) showed only their middle ~11%.
+- `areasrc.fit_minimap` (Stage B, `write_art`) now shrinks the minimap to fit `MAP_CONTROL` (aspect kept, Pillow `BOX` average in RGB, quantized back to the region palette without dither); the source `<AREA>_mini.png` stays 1x. Typical result 672x518. MOS total 122.6 MB -> 14.3 MB raw, 13.3 -> 3.0 MB zlib (in the BIFCs). Scenario `map_window`.
+- If the map window ever gets a different size (own CHU, other resolution), change `MAP_CONTROL`.
+
 ## DLG size (dlg-size, 2026-11-27)
 - `write_dlg` stores each distinct trigger/action string once; table entries share the offset (GemRB's DLGImporter reads every entry by offset and length). Transition triggers repeat a lot: G1570001 9.4 MB of trigger text, 2.7 MB distinct.
 - The trace line (`SetGlobal("DT<dlg>",…)`, [Scenario format](/testing/scenario-format.md)) makes every action string unique, so in a traced build only triggers dedupe. Untraced (`DS_TRACE=0`) the actions dedupe too.

@@ -3,12 +3,12 @@ type: task
 title: 'Make sure Windows work correctly signs commits'
 description: 'Verify and fix git commit signing for Windows-side sessions (Claude Code on PowerShell CLI and session.py finish on Windows). Claude Code only — do not take in Gemini/Antigravity (WSL).'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
 touches: [CLAUDE.md, tools/session.py]
-tags: [workflow, git, windows]
+tags: [workflow, git, windows, claude-only]
 generated:
   by: antigravity/gemini
   at: 2026-11-29T22:38:00Z
@@ -31,3 +31,6 @@ Ensure commits created from Windows sessions — both task commits inside worktr
 
 ## Depends on
 - None
+
+## Outcome (2026-12-01)
+Already working; no code change needed. The global `~/.gitconfig` SSH-signs every commit through the Windows OpenSSH `ssh-keygen.exe` and `ssh-agent` service. The last 300 commits on main all verify (`%G?` = `G`), including `session.py finish` merges made from Windows. `session.py` passes no signing overrides. Setup and troubleshooting are in `CLAUDE.md` ("Commit signing").

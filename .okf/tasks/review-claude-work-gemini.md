@@ -3,7 +3,7 @@ type: task
 title: 'Code and test audit of Claude/Opus work (Gemini/Antigravity only)'
 description: 'Gemini/Antigravity only — do not take in Claude Code/Opus. Audit code, commits, and harness scenarios written by Claude/Opus for bugs, sloppy or lazy implementations, and weak or misleading tests.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 2
 size: M
 depends_on: []
@@ -17,6 +17,9 @@ generated:
 # Code and test audit of Claude/Opus work (Gemini/Antigravity only)
 
 > **Agent/harness restriction:** Only **Gemini / Antigravity** should take on this task. Do **not** claim or work this task in Claude Code / Opus.
+
+## Needs the user (2026-12-01)
+Parked as `needs-user` by the user's request: `session.py start` cannot tell harnesses apart yet and kept handing this task to Claude Code sessions (twice on 2026-12-01). Question: when should this run? The user sets it back to `open` (or starts it in Antigravity with `session.py start --task review-claude-work-gemini`) once [session-start-agent-filter](/tasks/session-start-agent-filter.md) is done or a Gemini session is ready to take it.
 
 ## Goal
 Independently review work produced by the Claude Code / Opus sessions across `tools/`, `gemrb/`, `tests/scenarios/`, and `.okf/` to catch bugs, sloppy or lazy code, non-native workarounds, and weak or misleading tests.

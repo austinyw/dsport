@@ -21,30 +21,31 @@ sources:
 GemRB has Tracy hooks behind the CMake option `USE_TRACY` (GemRB `CMakeLists.txt`). It fetches Tracy v0.12.2 with FetchContent and builds `Tracy.dll`. Zones are written `TRACY(ZoneScoped);` (macro in `core/Platform.h`, empty without Tracy). Our shipped `gemrb.exe` is a prebuilt binary without Tracy, so profiling needs a separate GemRB build from source. Never build over the shipped install.
 
 ## Layout (all outside the repo)
-`D:\Downloads\gemrb-win32-b33f0e7\gemrb-tracy\`:
-- `src/`: a copy of `ref/gemrb-src` (same commit as the shipped binary; its GUIScripts, unhardcoded and override match the shipped ones byte for byte), patched by `tools/tracy/add_zones.py`.
-- `build2/`: the CMake build. `install/`: the installed result. It has its own `plugins/` and junctions `Dark Sun`, `Dark Sun 2` and `Shaders` to the shipped root.
-- `viewer/`: Tracy 0.12.2 Windows tools (`tracy-profiler.exe` GUI, `tracy-capture.exe`, `tracy-csvexport.exe`) from the Tracy release zip.
-- `vcpkg_installed/`: the vcpkg dependencies (x64-windows, python 3.10), about 2 GB.
+Workspace layout: [Repository layout](/reference/repository-layout.md#workspace-outside-the-repo-since-2026-12-01). Since 2026-12-01 (gemrb-folder-layout):
+- Source: a worktree of the GemRB clone, `D:\Downloads\gemrb\gemrb-wt\tracy` (branch `tracy` from `ship`, i.e. b33f0e7, the shipped binary's commit), patched by `tools/tracy/add_zones.py`. Not created yet: create it with `git -C D:\Downloads\gemrb\gemrb worktree add -b tracy D:\Downloads\gemrb\gemrb-wt\tracy ship` before the next rebuild. (The old patched copy, `gemrb-tracy\src`, and its CMake folders were deleted in the move.)
+- `D:\Downloads\gemrb\gemrb-build\tracy\`: the CMake build (not there yet, see above). `D:\Downloads\gemrb\gemrb-build\tracy-install\`: the installed result, still usable. It has its own `plugins/` and junctions `Dark Sun`, `Dark Sun 2` (to `D:\Downloads\gemrb\games\...`) and `Shaders` (to `D:\Downloads\gemrb\Shaders`). Until 2026-12-01 they pointed at the long-gone `D:\Downloads\gemrb-win32-b33f0e7`: check them with `Get-ChildItem -Force | Where-Object LinkType` after moving a folder.
+- `D:\Downloads\gemrb\gemrb-build\tracy-viewer\`: Tracy 0.12.2 Windows tools (`tracy-profiler.exe` GUI, `tracy-capture.exe`, `tracy-csvexport.exe`) from the Tracy release zip.
+- `D:\Downloads\gemrb\gemrb-build\vcpkg_installed\` (manifest `..\vcpkg.json`): the vcpkg dependencies (x64-windows, python 3.10), about 2 GB, shared by every GemRB build.
+- `D:\Downloads\gemrb\profiles\`: the `.tracy` captures, their CSV exports and the old build logs.
 
 ## Build recipe
 Toolchain: VS 2022 BuildTools (MSVC 14.44) with its bundled vcpkg, and **`C:\Program Files\CMake\bin\cmake.exe` (3.25)**. Configure and build with the same cmake. VS's bundled cmake 3.31 fails on a tree configured by 3.25 with "No preprocessor test for CrayClang".
 ```
-python tools/tracy/add_zones.py <gemrb-tracy>/src/gemrb
-cmake -S src -B build2 -G "Visual Studio 17 2022" -DUSE_TRACY=ON -DSDL_BACKEND=SDL2 -DOPENGL_BACKEND=None ^
+python tools/tracy/add_zones.py D:/Downloads/gemrb/gemrb-wt/tracy/gemrb
+cmake -S D:/Downloads/gemrb/gemrb-wt/tracy -B D:/Downloads/gemrb/gemrb-build/tracy -G "Visual Studio 17 2022" -DUSE_TRACY=ON -DSDL_BACKEND=SDL2 -DOPENGL_BACKEND=None ^
   -DCMAKE_TOOLCHAIN_FILE="C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/vcpkg/scripts/buildsystems/vcpkg.cmake" ^
-  -DVCPKG_TARGET_TRIPLET=x64-windows -DVCPKG_INSTALLED_DIR=<gemrb-tracy>/vcpkg_installed -DCMAKE_INSTALL_PREFIX=<gemrb-tracy>/install
-cmake --build build2 --config Release -- /m
-cmake --install build2 --config Release
+  -DVCPKG_TARGET_TRIPLET=x64-windows -DVCPKG_INSTALLED_DIR=D:/Downloads/gemrb/gemrb-build/vcpkg_installed -DCMAKE_INSTALL_PREFIX=D:/Downloads/gemrb/gemrb-build/tracy-install
+cmake --build D:/Downloads/gemrb/gemrb-build/tracy --config Release -- /m
+cmake --install D:/Downloads/gemrb/gemrb-build/tracy --config Release
 ```
-- Pass `VCPKG_INSTALLED_DIR` as an absolute path. The first configure used an unexpanded shell variable, and its vcpkg tree landed in a worktree's `.okf/$T/`. The current `build2` cache still points there (that tree is gone), so reconfigure with the line above before the next rebuild. `install/` is not affected because the DLLs were copied into it.
+- Pass `VCPKG_INSTALLED_DIR` as an absolute path. The first configure used an unexpanded shell variable, and its vcpkg tree landed in a worktree's `.okf/$T/`. `tracy-install` is not affected because the DLLs were copied into it.
 - Two MSVC fixes are in `add_zones.py`. A SHARED Tracy client exports nothing on MSVC, so it is built with `TRACY_EXPORTS` and passes `TRACY_IMPORTS` to its consumers. SDLVideo's GPU zones are dropped because `TracyOpenGL.hpp` is included before the GL declarations. CPU zones and `FrameMark` stay.
 - A plugin that gets zones must link Tracy (`add_zones.py` appends it to that plugin's CMakeLists).
 
 ## Running a profile
-1. Point the worktree's cfgs at the Tracy install: with `DS_GEMRB=<gemrb-tracy>\install`, call `build_game.write_cfgs()`. `GemRBPath` and `PluginsPath` are written into `build/darksun-ds1*.cfg`, and stale ones silently load the shipped (non-Tracy) plugins. Check run.log for `Loading Plugins from ...gemrb-tracy\install\plugins`. Run `write_cfgs()` again without `DS_GEMRB` afterwards.
+1. Point the worktree's cfgs at the Tracy install: with `DS_GEMRB=D:\Downloads\gemrb\gemrb-build\tracy-install`, call `build_game.write_cfgs()`. `GemRBPath` and `PluginsPath` are written into `build/darksun-ds1*.cfg`, and stale ones silently load the shipped (non-Tracy) plugins. Check run.log for `Loading Plugins from ...gemrb-build\tracy-install\plugins`. Run `write_cfgs()` again without `DS_GEMRB` afterwards.
 2. Start the capture, then the scenario (Tracy keeps all data until a client connects, so the order does not matter much):
-   `tracy-capture.exe -o d1rg27.tracy -f` and, with `DS_GEMRB` set, `tools/harness.py <scenario>`. The capture ends when GemRB exits. For an interactive look, open `tracy-profiler.exe` and connect to localhost while the game runs (or open the `.tracy` file).
+   `tracy-capture.exe -o D:\Downloads\gemrb\profiles\d1rg27.tracy -f` and, with `DS_GEMRB` set, `tools/harness.py <scenario>`. The capture ends when GemRB exits. For an interactive look, open `tracy-profiler.exe` and connect to localhost while the game runs (or open the `.tracy` file).
 3. Statistics without the GUI: `tracy-csvexport.exe x.tracy` (one row per zone name: count, total, mean, max) and `-u` (one row per zone instance with start time and `ZoneValue`/`ZoneText` in `value`). Nesting is not exported. Attribute child zones by start time inside the parent's span.
 4. For a cold load, empty `build/cache/` first. It holds the decompressed BIFs (`*.cbf`), but they barely mattered here.
 
@@ -62,5 +63,15 @@ Scenario: start in D1RG27 and idle for 15 s (Mow's greeting dialog opens, so scr
 - After that: WED/TIS tilemap 130 ms for D1RG27, of which TIS tile decoding is 66 ms over 8653 tiles. Doors, spawn points and MakeTileProps each take only a few ms.
 - Drawing is not a hot spot: about 115 fps in a 1280×720 window. The frame time is mostly `SDL_RenderPresent` waiting (6.5 ms per frame). `Map::DrawMap` averages 0.26 ms and `View::Draw` 0.07 ms.
 - Script rounds were not measured (the dialog paused them). Profile them in a scenario without an opening dialog when [script-round cost](/tasks/script-round-profile.md) is looked at.
+
+## Smaller D1RG2A script (area-script-size, 2026-12-01)
+Scenario `area_init` (starts in D1RG2A, goes to D1RG2B and back) on the Tracy build, stock byte-wise BCS reading. "Before" is main's D1RG2A.BCS (3.65 MB by then) copied into the same build; "after" is the shared dialog-call units (0.66 MB; [translator internals](/translation/translator-internals.md), dialog calls).
+
+| | before | after |
+|---|---|---|
+| LoadMap D1RG2A (new game) | 3151 ms, area script 2823 ms | 853 ms, area script 533 ms |
+| LoadMap d1rg2a (back from 2B) | 3282 ms, area script 2810 ms | 1042 ms, area script 539 ms |
+
+Captures: `D:\Downloads\gemrb\profiles\area-script-size-{before,after}.tracy`. The cost stays proportional to BCS bytes; the next largest scripts are responses-heavy ([init-shared-tail](/tasks/init-shared-tail.md)).
 
 Follow-ups: [Buffered BCS loading](/tasks/bcs-buffered-read.md) (engine fix, needs a decision), [Giant area scripts](/tasks/area-script-size.md) (port-side size), [Script round profile](/tasks/script-round-profile.md).

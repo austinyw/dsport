@@ -2,7 +2,7 @@
 
 Each task concept carries in its frontmatter:
   task_state: open | in-progress | done | needs-user | later
-  priority: 1 (first) .. 3      size: S | M | L
+  priority: 1 (first) .. 10     size: S | M | L
   depends_on: [/tasks/<slug>.md, ...]   tasks that must be done first
   touches: [repo paths ...]            files it will mainly edit (for parallel planning)
 
@@ -40,6 +40,14 @@ def _list(v):
     return [_scalar(x) for x in re.split(r',\s*(?![^()]*\))', v[1:-1]) if x.strip()]
 
 
+HARNESS_TAGS = {'claude-only': 'claude', 'gemini-only': 'gemini'}
+
+
+def _harness(tags):
+    """The one harness allowed to take the task ('claude' = Claude Code, 'gemini' = Antigravity), or None."""
+    return next((HARNESS_TAGS[t] for t in tags if t in HARNESS_TAGS), None)
+
+
 def load():
     tasks = {}
     for f in sorted(os.listdir(TASKS)):
@@ -59,6 +67,7 @@ def load():
             'size': _scalar(fm.get('size', 'M')),
             'deps': [os.path.basename(d)[:-3] for d in _list(fm.get('depends_on', '[]'))],
             'touches': _list(fm.get('touches', '[]')),
+            'harness': _harness(_list(fm.get('tags', '[]'))),
         }
     return tasks
 
@@ -152,7 +161,8 @@ if __name__ == '__main__':
     if '--ready' in args or '--plan' in args:
         sel = plan(tasks, int(args[args.index('--plan') + 1])) if '--plan' in args else ready(tasks)
         for t in sel:
-            print(f'P{t["prio"]} {t["size"]} {t["slug"]}: {t["title"]}  [touches: {", ".join(t["touches"]) or "-"}]')
+            only = f' ({t["harness"]} only)' if t['harness'] else ''
+            print(f'P{t["prio"]} {t["size"]} {t["slug"]}{only}: {t["title"]}  [touches: {", ".join(t["touches"]) or "-"}]')
         sys.exit(0)
     counts = write_index(tasks)
     print(', '.join(f'{k} {v}' for k, v in counts.items()) + (('\n' + '\n'.join(errs)) if errs else ''))

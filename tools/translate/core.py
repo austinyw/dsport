@@ -72,8 +72,10 @@ GNAME_OBJECT = {5: 'LastTalkedToBy', 6: 'Myself', 7: 'Myself'}
 REG_OTHER, REG_OTHER1 = 8, 12
 REG_CLOBBERED_BY_CALLS = (REG_OTHER,)
 # read state, convert names or move items: gname[8] stays (GPL 47@0x0021; GPL 183@0x0e77 gives to the OTHER
-# that the RANGE before it found)
-REG_KEEPING_CALLS = {'READORDERS', 'RAND', 'ASK_YES_NO', 'NAMETONUM', 'NUMTONAME', 'GIVE', 'TAKE', 'STAT_ROLL', 'BITSNOOP'}
+# that the RANGE before it found). BITSNOOP is computed in the VM (ref/opends gpl-opcodes, DS1 handler at file
+# 0xa5a3: (a & b) == b into DGROUP 0x31b), so it cannot touch gname[8]. STAT_ROLL is not listed: its EXE body
+# (7372:067D) is unread and no GPL site reads gname[8] after one.
+REG_KEEPING_CALLS = {'READORDERS', 'RAND', 'ASK_YES_NO', 'NAMETONUM', 'NUMTONAME', 'GIVE', 'TAKE', 'BITSNOOP'}
 # RANGE(a, b) / NEXTTO(a, b) / GET_LOS(a, b, r) make b's nearest match "other" (yuan-ti dsun-exe-reference, Queries)
 REG_SETTING_CALLS = {'RANGE': 1, 'NEXTTO': 1, 'GET_LOS': 1}
 
@@ -581,6 +583,32 @@ TALKER_SIDE = ('LastTalkedToBy', 'Player1')
 STATE_DEAD = 0x800     # GemRB state bit; the port ships no state.ids, so the number
 
 
+PARTY_SIDE = ('Myself',) + TALKER_SIDE    # objects always in the area a script runs in (the party's)
+
+
+def door_of(ref, env):
+    """IE object text '"DS<oid>"' of a DS door -> (doors.DoorRef, placed in this script's region), else None.
+    Only in scripts: bafbuild sets env['_door']."""
+    m = re.fullmatch(r'"DS(\d+)"', ref or '')
+    return env['_door'](int(m.group(1))) if m and '_door' in env else None
+
+
+def presence_formula(a, b, env):
+    """RANGE(a, b) != 999 in a script ("are both in this region"), where one side is the owner or the party
+    and the other is not Myself: a door is placed in one region and never removed, so it is a constant;
+    another object X is InMyArea(X) and alive. None: not such a test."""
+    if b not in PARTY_SIDE:
+        a, b = b, a
+    if b not in PARTY_SIDE or a is None or a in PARTY_SIDE:
+        return None
+    door = door_of(a, env)
+    if door is not None:
+        return ('const', door[1])
+    if b == 'Myself':
+        return None                      # range_formula's own InMyArea case (and its area-host check)
+    return ('and', [('lit', f'InMyArea({a})'), ('not', ('lit', f'StateCheck({a},{STATE_DEAD})'))])
+
+
 def range_formula(ins, op, n, env, chunk):
     """RANGE(a, b) op n (distance in DS cells; 999 = not in the area) -> Range / InMyArea triggers.
     IE's Range(o, r) measures from the script's owner (Myself) to o, true when within r search-map units
@@ -596,6 +624,10 @@ def range_formula(ins, op, n, env, chunk):
         a = 'LastTalkedToBy'             # gname[6] vs gname[7]: the two sides of the talk (GNAME_OBJECT)
     if a == 'Myself' or (not script and b != 'Myself' and a in TALKER_SIDE):
         a, b = b, a
+    if script and n >= RANGE_ABSENT:
+        pres = presence_formula(a, b, env)
+        if pres is not None:
+            return pres if op in ('<', '<=', '!=') else ('not', pres)
     if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
         raise Untranslatable(f'RANGE between objects the owner is not one of: {instr_text(ins)}')
     if area_host and n < RANGE_ABSENT:
@@ -702,26 +734,32 @@ def _pos_cmp(l, op, r, env, chunk):
 # down or dead), 74 allegiance (DS bit 1 = monsters' side), 71.21 sex (1 male, 2 female, as IE GENDER).
 F_ID, F_STATUS, F_ALLEGIANCE, F_SEX = (72,), (73,), (74,), (71, 21)
 F_CLASS_BITS = (71, 17)
+F_FLAGS = (0,)         # item flags (+0x0F); a door's state: doors.CLOSED 1, LOCKED 2, STUCK 4, SECRET 8
 # GPLX 1 combat-record ability fields 23-28 (Str, Dex, Con, Int, Wis, Cha) -> GemRB ie_stats.h stat numbers
 ABILITY_STAT = {(23,): 36, (24,): 40, (25,): 41, (26,): 38, (27,): 39, (28,): 42}
 PC_SPECIAL = (('special', 0x25), ('special', 0x26))      # active party member / acting PC in handlers
 PARTY_SLOTS = (1, 2, 3, 4)                                # DS1 MaxPartySize = 4
 # DS1 character +0x12 usable-class bitmask (ref/opends gplx-field-map) -> GemRB class.ids (tools/rules.py)
 CLASS_BIT_IDS = ((0x00F, 3), (0x010, 11), (0x020, 2), (0x040, 2), (0x080, 1), (0x100, 22), (0x200, 12), (0x400, 4))
-# DS1 REQUEST(3, who, skill, situation) -> (GemRB stat, requires thief class). Dark Sun uses BG2-style rules
-# (no IWD2 skillsta.2da, so CheckSkill always returns 0): thief skills are stats tested with CheckStatGT, paired
-# with LevelInClassGT(PlayerK,0,4) because GemRB adds skilldex/skillrac bonuses to non-thieves too (Actor.cpp).
+# DS1 REQUEST(3, who, skill, situation) -> GemRB stat. Dark Sun uses BG2-style rules (no IWD2 skillsta.2da,
+# so CheckSkill always returns 0): thief skills are stats tested with CheckStatGT, paired with
+# LevelInClassGT(PlayerK,0,4): DS gives every skill chance 0 without thief levels, and GemRB adds
+# skilldex/skillrac bonuses to non-thieves too (Actor.cpp).
 DS_SKILL_STAT = {
-    0: (29, True),   # Pick Pockets -> IE_PICKPOCKET
-    1: (26, True),   # Open Locks -> IE_LOCKPICKING
-    2: (28, True),   # Find/Remove Traps -> IE_TRAPS
-    3: (27, True),   # Move Silently -> IE_STEALTH
-    4: (135, True),  # Hide in Shadows -> IE_HIDEINSHADOWS
-    5: (28, True),   # Hear Noise -> IE_TRAPS (thief detection; BG2 has no Hear Noise)
-    6: (27, True),   # Climb Walls -> IE_STEALTH (thief agility; BG2 has no Climb Walls)
-    7: (25, False),  # Read Languages -> IE_LORE
+    0: 29,   # Pick Pockets -> IE_PICKPOCKET
+    1: 26,   # Open Locks -> IE_LOCKPICKING
+    2: 28,   # Find/Remove Traps -> IE_TRAPS
+    3: 27,   # Move Silently -> IE_STEALTH
+    4: 135,  # Hide in Shadows -> IE_HIDEINSHADOWS
+    5: 28,   # Hear Noise -> IE_TRAPS (thief detection; BG2 has no Hear Noise)
+    6: 27,   # Climb Walls -> IE_STEALTH (thief agility; BG2 has no Climb Walls)
+    7: 25,   # Read Languages -> IE_LORE (no GPL site uses it)
 }
-SKILL_BASE_DC = 35                                        # DC = clamp(35 - 2 * situation, 15, 95)
+# DSUN.EXE REQUEST 3 (yuan-ti dsun-exe-reference "Thief skills", 87B3:030B/04F5/0488): success when
+# rand() % 100 < chance + situation, chance 0 without thief levels. The port passes when that is > 50%:
+# skill stat >= SKILL_PASS - situation (a GemRB thief skill stat is a percentage chance like DS's).
+# DSUN.EXE rolls a party check (32766) for slot 0 only (a search bug); the port takes the best thief.
+SKILL_PASS = 51
 STAT_ROLL_MOD = (5, 0, -5, -10)                           # STAT_ROLL difficulties 0..3 (yuan-ti CharacterRules)
 STAT_ROLL_STAT = (36, 40, 41, 38, 39, 42)                 # STAT_ROLL ability 0..5: STR, DEX, CON, INT, WIS, CHA
 PARTY_CHECK_WHO = (('num', 32766), ('var', 'gname', 5), ('var', 'gname', 6))
@@ -756,6 +794,16 @@ def party_class_formula(mask):
     if not cids:
         return ('const', False)
     return ('or', [('lit', f'LevelInClassGT(Player{p},0,{cid})') for p in PARTY_SLOTS for cid in cids])
+
+
+def party_single_class_formula(mask):
+    """Formula: a party member's DS1 class bits are exactly `mask` (`obj.71.17 == mask`, e.g. DS1
+    gpl142@0x14b0 `== 128`): a single-class member, GemRB `Class(PlayerK, cid)`. Only masks that name one
+    GemRB class are exact (fighter 0x20 and gladiator 0x40 share class 2); others raise Untranslatable."""
+    ent = [(bit, cid) for bit, cid in CLASS_BIT_IDS if mask & bit]
+    if len(ent) != 1 or mask & ~ent[0][0] or ent[0][1] == 2:
+        raise Untranslatable(f'class bits == {mask}')
+    return ('or', [('lit', f'Class(Player{p},{ent[0][1]})') for p in PARTY_SLOTS])
 
 
 def _ability_linear(e, env, chunk):
@@ -816,10 +864,10 @@ def skill_check_formula(ins, env, chunk):
     sit = static(ins.args[3], env, chunk)
     if who not in PARTY_CHECK_WHO or not isinstance(skill, int) or skill not in DS_SKILL_STAT or not isinstance(sit, int):
         raise Untranslatable(f'skill check {instr_text(ins)}')
-    stat, needs_thief = DS_SKILL_STAT[skill]
-    dc = max(15, min(95, SKILL_BASE_DC - 2 * sit))
-    if not needs_thief:
-        return party_stat_ge(stat, dc)
+    stat = DS_SKILL_STAT[skill]
+    if sit >= SKILL_PASS:                        # DS: even chance 0 rolls under the situation alone
+        return ('const', True)
+    dc = SKILL_PASS - sit
     return ('or', [('and', [('lit', f'LevelInClassGT(Player{p},0,4)'),
                             ('lit', f'CheckStatGT(Player{p},{dc - 1},{stat})')]) for p in PARTY_SLOTS])
 
@@ -844,6 +892,12 @@ def bitsnoop_formula(ins, env, chunk):
         a, b = unwrap(ins.args[0]), static(ins.args[1], env, chunk)
         if a[0] == 'field' and a[1] in PC_SPECIAL and tuple(a[2]) == F_CLASS_BITS and isinstance(b, int):
             return party_class_formula(b)
+        # BITSNOOP(door.0, 1): field 0 is the item flags, a door's state (doors.CLOSED = 1); GPL 17@0x03cd
+        # opens a lever's door when closed, else closes it. Not for toggled scenery (closed = flag 0x40).
+        fo = field_obj(a[1], env) if a[0] == 'field' and tuple(a[2]) == F_FLAGS else None
+        door = door_of(fo[1], env) if fo and fo[0] == 'ref' else None
+        if door is not None and door[1] and door[0].cells and b == 1:
+            return ('lit', f'OpenState("{door[0].name}",FALSE)')
     raise Untranslatable('condition on command BITSNOOP')
 
 
@@ -882,7 +936,7 @@ def field_formula(l, op, r, env, chunk):
             if path in ABILITY_STAT:
                 return party_ability_formula(ABILITY_STAT[path], op, c)
             if op in ('==', '!=') and c > 0:
-                f = party_class_formula(c)
+                f = party_single_class_formula(c)
                 return f if op == '==' else ('not', f)
     if o is None:
         raise Untranslatable(f'field of {gpl_text(("field", l[1], []))[:-1]}: {text}')
@@ -935,6 +989,11 @@ def field_formula(l, op, r, env, chunk):
 CLOCK = ('var', 'gname', 9)
 CLOCK_TICKS = 10                  # GemRB ticks per DS second
 TICKS_PER_SEC = 15                # SetGlobalTimer's unit: seconds of 15 ticks
+# A GemRB rest adds 8 IE hours of 300 s (hardcoded: Game::RestParty, Interface Time.hour_sec), 36,000 ticks =
+# 1 DS hour; a DS rest adds 8 DS hours (hours rested x 3,600 DS seconds). bafbuild.rest_baf moves the clock
+# timers on by the difference after each rest.
+IE_REST_TICKS = 8 * 300 * TICKS_PER_SEC
+DS_REST_TICKS = 8 * 3600 * CLOCK_TICKS
 
 
 def clock_lin(e, env, chunk):

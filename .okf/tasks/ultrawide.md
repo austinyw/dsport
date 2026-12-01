@@ -39,3 +39,4 @@ Screenshots at 21:9 look right and the user has confirmed on their monitor (`nee
 - The user's desktop is 5120x1440 (32:9). In windowed mode at 5120x1440 the window is clamped to 5120x1416 (the desktop has no room for the title bar); fullscreen does not have this.
 - At 1:1 everything is small at 1440 px high; making the GUI bigger is [installer-resolution-default](/tasks/installer-resolution-default.md) (a lower logical resolution that SDL stretches).
 - Left for the user: check it on their monitor (`needs-user`).
+- User's check (2026-12-01, fullscreen 5120x1440, on a stale build without the `DSP<w>` panels): everything centred, small but playable; vertical scrolling works, horizontal does not. Expected: the start area D1RG2A is 3008x2240, narrower than 5120 (most areas are 6144 wide). Store panels not checked. Still to recheck on a fresh build: the dialog panel (2560 wide, centred) and horizontal scrolling in a 6144-wide area.

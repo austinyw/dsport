@@ -28,7 +28,7 @@ Move triggers (session 4)
 - In a handler, gname[5..7] (active member / trigger object) -> LastTrigger. Text pages ->
   DisplayStringNoName(Myself,@id). A MENU needs a dialog: TODO, the path ends there.
 """
-import collections, os, sys
+import collections, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gpl, gplir, exits
 from translate import core as C
@@ -233,6 +233,9 @@ class InitBuilder:
             env0['_owner'] = (self.owner, self.host in ('actor', 'sensor'))  # gname[6]/[7]: id + Range (core)
         if self.click_owner is not None:
             env0['_click_owner'] = self.click_owner
+        here = {d.oid for _w, grp, _t in getattr(ar, 'door_groups', []) for d in grp}
+        # core.door_of: object id -> (its ARE door, placed in this region), or None
+        env0['_door'] = lambda oid: (lambda ref: ref and (ref, oid in here))(self.ctx.door(oid))
         env0.update(self.seed)
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
@@ -708,9 +711,118 @@ def merge_paths(paths):
     return out
 
 
-def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=()):
+_SET = re.compile(r'(Set|Increment)Global\("([^"]+)","([^"]+)",-?\d+\)')
+
+
+def drop_dead_sets(acts):
+    """Drop a SetGlobal that a later SetGlobal of the same variable overwrites, when only writes of other
+    variables (or comments) come between: no action can read the first value. An init path re-arms the same
+    trigger handlers once per registration: D1RG0B set 1996 of its 12184 actions twice."""
+    out = []
+    for i, a in enumerate(acts):
+        m = _SET.match(a)
+        if m and m.group(1) == 'Set':
+            for b in acts[i + 1:]:
+                if b.startswith('//'):
+                    continue
+                n = _SET.match(b)
+                if not n or n.group(2, 3) == m.group(2, 3):
+                    break
+            else:
+                n = None
+            if n and n.group(1) == 'Set' and n.group(2, 3) == m.group(2, 3):
+                continue
+        out.append(a)
+    return out
+
+
+_ARM = re.compile(r'SetGlobal\("(T[A-Z]\d+)","GLOBAL",-?\d+\)$')
+MIN_ARMS = 4            # trigger arms a path must set before they move into a shared arm set (ArmSets)
+# actions that finish within the tick they are queued in: an arm block on the next tick interrupts nothing
+ONE_TICK = {'SetGlobal', 'IncrementGlobal', 'SetGlobalTimer', 'SetGlobalRandom', 'SetGlobalTimerRandom',
+            'AddGlobals', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
+            'PlaySound', 'PlaySong', 'SetToken', 'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor',
+            'CloseDoor', 'Lock', 'Unlock'}
+
+
+class ArmSets:
+    """Shared trigger arms of one script (task init-shared-tail). Nearly every path of an area init arms the
+    same handlers (D1RG0B: 12,188 actions, 146 distinct; TA115 set in 280 of 345 blocks), in no common order,
+    so no shared tail exists to cut at. Instead the arms are grouped into atoms (arms that occur in exactly the
+    same paths: 6-10 per area), a path sets `var` to the bitmask of its atoms, and at the top of the script
+    one block per atom (`BitCheck`) sets its arms and a last one clears `var`. They run at the start of the
+    next tick and end in Continue(): GemRB then goes on to the next matching block in the same tick, so the
+    resume block a cut path set up still runs on that tick (no tick is lost).
+    Moved only where that delay is safe: the arm's variable appears in no other action of the path, the
+    path starts no dialog (it freezes scripts, and the dialog's own writes would be overwritten), and either
+    the path cuts to a resume point (a block runs on the next tick anyway) or all its actions finish in one
+    tick (a new block would Stop() a longer queued action)."""
+    BITS = 31
+
+    def __init__(self, var, pc):
+        self.var, self.pc, self.paths = var, pc, []   # paths: [arms moved out of path i]
+
+    def apply(self, acts):
+        real = [a for a in acts if not a.startswith('//')]
+        if any('StartDialog' in a for a in real):
+            return acts
+        cuts = any(re.match(rf'SetGlobal\("{re.escape(self.pc)}","GLOBAL",[1-9]', a) for a in real)
+        if not cuts and any(a.split('(')[0] not in ONE_TICK for a in real):
+            return acts
+        arms = [a for a in real if _ARM.match(a)]
+        rest = '\n'.join(a for a in real if not _ARM.match(a))
+        names = collections.Counter(_ARM.match(a).group(1) for a in arms)
+        arms = [a for a in arms if names[_ARM.match(a).group(1)] == 1
+                and f'"{_ARM.match(a).group(1)}"' not in rest]
+        if len(arms) < MIN_ARMS:
+            return acts
+        self.paths.append(arms)
+        moved, out = set(arms), []
+        for a in acts:
+            if a in moved:
+                if a == arms[0]:
+                    out.append(f'SetGlobal("{self.var}","GLOBAL",@{len(self.paths) - 1})')   # resolve()
+                continue
+            out.append(a)
+        return out
+
+    def resolve(self, text):
+        """Placeholders -> masks (+ the arms of atoms left out, inline); arm blocks first."""
+        occ = {}
+        for i, arms in enumerate(self.paths):
+            for a in arms:
+                occ.setdefault(a, set()).add(i)
+        atoms = {}
+        for a, ps in occ.items():
+            atoms.setdefault(frozenset(ps), []).append(a)
+        # an atom saves one action per arm in each of its paths but costs a block (its arms + 2)
+        gain = {ps: len(arms) * (len(ps) - 1) - 2 for ps, arms in atoms.items()}
+        kept = sorted((ps for ps in atoms if gain[ps] > 0), key=lambda ps: -gain[ps])[:self.BITS]
+        kept.sort(key=lambda ps: min(ps))
+        bit = {ps: 1 << b for b, ps in enumerate(kept)}
+
+        def sub(m):
+            i = int(m.group(2))
+            mask = sum(b for ps, b in bit.items() if i in ps)
+            lines = [f'SetGlobal("{self.var}","GLOBAL",{mask})'] if mask else []
+            lines += [a for a in self.paths[i] if not any(i in ps and a in atoms[ps] for ps in kept)]
+            return '\n'.join(m.group(1) + x for x in lines)
+        text = re.sub(rf'^( *)SetGlobal\("{re.escape(self.var)}","GLOBAL",@(\d+)\)$', sub, text, flags=re.M)
+        if not kept:
+            return text
+        out = [f'// trigger arms of {self.pc} (bafbuild ArmSets): a path sets the bits of its arm groups in '
+               f'{self.var}; they are armed at the start of the next tick']
+        for ps in kept:
+            out += ['', 'IF', f'  BitCheck("{self.var}","GLOBAL",{bit[ps]})', 'THEN', '  RESPONSE #100']
+            out += ['    ' + a for a in atoms[ps]] + ['    Continue()', 'END']
+        out += ['', 'IF', f'  !Global("{self.var}","GLOBAL",0)', 'THEN', '  RESPONSE #100',
+                f'    SetGlobal("{self.var}","GLOBAL",0)', '    Continue()', 'END', '']
+        return '\n'.join(out) + '\n' + text
+
+
+def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None):
     """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
-    `tail` actions last.
+    `tail` actions last; `arms` (ArmSets) moves shared trigger arms out of the paths.
     dlg_guard: a block that starts a dialog also waits for Player1 to be idle (scripts that run every
     tick would otherwise queue the dialog again before it opens; an open dialog freezes scripts), and for
     the end of an arena bout (DS's ARENA_BOUT holds the script that ran it: GPL 2 would start its next line
@@ -728,7 +840,8 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=()):
         out += ['', 'IF'] + ['  ' + x for x in g]
         out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
         out += ['THEN', '  RESPONSE #100']
-        out += ['    ' + a for a in list(head) + list(acts) + list(tail)]
+        acts = drop_dead_sets(list(head) + list(acts) + list(tail))
+        out += ['    ' + a for a in (arms.apply(acts) if arms else acts)]
         out += ['END']
     return '\n'.join(out) + '\n'
 
@@ -750,16 +863,18 @@ def box_poly(area, scale, box):
     return [(ax, ay), (bx1, ay), (bx1, by1), (ax, by1)]
 
 
-def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False, start_head=()):
+def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False, start_head=(),
+              arm_sets=False):
     """Units -> BAF: unit 0 under `start_guard` while PC = 0 (its paths also get `start_head` / `start_tail`),
-    unit n while PC = n (+ `resume_guard`)."""
+    unit n while PC = n (+ `resume_guard`). `arm_sets`: shared trigger arms (ArmSets), blocks first."""
+    arms = ArmSets(f'{pc}_ARM', pc) if arm_sets else None
     out = [blocks_baf(paths, list(start_guard) + [f'Global("{pc}","GLOBAL",0)'], start_tail, header, dlg_guard,
-                      start_head)
+                      start_head, arms)
            if uid == 0 else
            blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + list(resume_guard), (),
-                      f'resume point {uid} of {pc}', dlg_guard)
+                      f'resume point {uid} of {pc}', dlg_guard, arms=arms)
            for uid, paths in units]
-    return '\n'.join(out)
+    return arms.resolve('\n'.join(out)) if arms else '\n'.join(out)
 
 
 def _write(bdir, name, text):
@@ -918,6 +1033,8 @@ def write_usewith_dialogs(ctx, src_dir, assign):
             pause = f'RealSetGlobalTimer("{dw_var(oid)}","GLOBAL",3)'
             dialogs = {d for r in assign.values() for o, d in r.items() if o == oid} | ctx.click_dialogs.get(oid, set())
             dialogs = sorted(d for d in dialogs if os.path.exists(os.path.join(ddir, d + '.d')))
+            # one insert per file: names differing only in case are one file on Windows (main-rebuild-race)
+            dialogs = sorted({d.upper(): d for d in dialogs}.values())
             talk = [f'  IF ~~ THEN REPLY ~[Talk]~ DO ~{pause} StartDialogNoSet(LastTalkedToBy)~ EXIT'] if dialogs else []
             state = '\n'.join([f'// USEWITH (object {oid}): item replies; tools/translate/bafbuild.py write_usewith_dialogs',
                                f'IF ~\n    {trig}\n  ~ THEN BEGIN usewith{oid}', '  SAY ~...~'] + uses + talk +
@@ -934,6 +1051,11 @@ def write_usewith_dialogs(ctx, src_dir, assign):
             for d in dialogs:
                 p = os.path.join(ddir, d + '.d')
                 src = open(p, encoding='utf-8').read()
+                if f'THEN BEGIN usewith{oid}\n' in src:
+                    # inserted by read-modify-write: a second insert means another build wrote this WORK at the
+                    # same time (build_game.py holds WORK/.build.lock, buildlock.py) or a dialog listed twice
+                    raise RuntimeError(f'{p}: state usewith{oid} is already there (dialogs of object {oid}: '
+                                       f'{dialogs}); is another build writing {src_dir}?')
                 head = f'BEGIN ~{d}~\n'
                 i = src.index(head) + len(head)
                 with open(p, 'w', encoding='utf-8', newline='\n') as f:
@@ -1086,29 +1208,39 @@ def call_targets(ctx, dlg, actors, placed_in):
     return out, bad
 
 
-def call_baf(units, var, scope, header, resume_guard):
-    """A dialog call's units -> BAF: unit n runs while the host's LOCALS var = n (the dialog sets it to 1).
-    A script dialog sets the GLOBAL var instead (its Myself is Player1): the first idle host claims the call
-    by moving it to its LOCALS. SetGlobal is instant (instant.ids), so the other copies of a multiply placed
-    host (they share the CRE script) see 0 in the same pass; without the claim each would run an iteration
-    per pass, and IncrementGlobal is queued, so they would all read the same counter."""
-    out = []
-    if scope == 'GLOBAL':
-        out.append('\n'.join([f'// {header}', f'// claim: the first idle host runs it', '', 'IF',
-                              f'  Global("{var}","GLOBAL",1)'] + ['  ' + g for g in resume_guard] +
-                             ['THEN', '  RESPONSE #100', f'    SetGlobal("{var}","GLOBAL",0)',
-                              f'    SetGlobal("{var}","LOCALS",1)', 'END', '']))
-        header = f'units of {var}'
-    out += [blocks_baf(paths, [f'Global("{var}","LOCALS",{uid})'] + list(resume_guard), (),
-                       header if uid == 1 else f'resume point {uid} of {var}')
-            for uid, paths in units]
-    return '\n'.join(out)
+CALL_PC = 'PW@CALL'                            # placeholder PC of a call's units until a host names it
+
+
+def call_claim(var, local, header, resume_guard):
+    """A script dialog sets the GLOBAL call var (its Myself is Player1): the first idle host claims the call
+    by moving it to its LOCALS var `local`. SetGlobal is instant (instant.ids), so the other copies of a
+    multiply placed host (they share the CRE script) see 0 in the same pass; without the claim each would run
+    an iteration per pass, and IncrementGlobal is queued, so they would all read the same counter. `local` may
+    be another call's var whose units are the same code (dialog_calls shares them): the claim waits until
+    that call is idle (LOCALS 0), so a run in progress is never restarted."""
+    return '\n'.join([f'// {header}', f'// claim: the first idle host runs it', '', 'IF',
+                      f'  Global("{var}","GLOBAL",1)', f'  Global("{local}","LOCALS",0)'] +
+                     ['  ' + g for g in resume_guard] +
+                     ['THEN', '  RESPONSE #100', f'    SetGlobal("{var}","GLOBAL",0)',
+                      f'    SetGlobal("{local}","LOCALS",1)', 'END', ''])
+
+
+def call_baf(units, var, header, resume_guard):
+    """A dialog call's units -> BAF: unit n runs while the host's LOCALS var = n (the dialog, or a claim,
+    sets it to 1)."""
+    return '\n'.join(blocks_baf(paths, [f'Global("{var}","LOCALS",{uid})'] + list(resume_guard), (),
+                                header if uid == 1 else f'resume point {uid} of {var}')
+                     for uid, paths in units)
 
 
 def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
     """Translate the text-free code dialogs call (driver.Ctx.dialog_call) into the scripts of their hosts:
     blocks first in that script (ordered -5), guarded by the call variable. done: {(var, blocks key)};
-    cache: (var, gname, owner, region) -> (text, TODOs)."""
+    cache: (code, gname, owner, region) -> (units text with CALL_PC, TODOs), and ('shared', blocks key, code
+    ...) -> the var whose units that script already holds.
+    Script dialogs each have their own GLOBAL call var (driver.dialog_call), but many of them call the same
+    code: D1RG2A held 15 copies each of two GPL 2 calls, 93% of its 3.6 MB BCS. A host script holds the units
+    of one code once; the claim of every GLOBAL call that runs that code moves it to the first one's LOCALS."""
     for c in list(ctx.dialog_calls.values()):
         for dlg in sorted(c['dialogs']):
             targets, bad = call_targets(ctx, dlg, actors, placed_in)
@@ -1126,23 +1258,34 @@ def dialog_calls(ctx, actors, placed_in, blocks, todo, done, cache):
                 if (c['var'], hkey) in done:
                     continue
                 done.add((c['var'], hkey))
-                ck = (c['var'], tuple(sorted(gname.items())), owner, rid)
+                guard = ['ActionListEmpty()'] if hkey[0] in ('actor', 'sensor') else []
+                code = (c['chunk'], c['entry'], c['stop'], tuple(sorted(c['seed'].items(), key=repr)))
+                ck = (code, tuple(sorted(gname.items())), owner, rid, hkey[0])
                 if ck not in cache:
                     region = ctx.region
                     ctx.region = rid
                     a = ctx.areas.get(rid)
                     h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
-                                    host=hkey[0] if owner is not None else 'area', owner=owner, pc=c['var'], scope='LOCALS', gname=gname)
+                                    host=hkey[0] if owner is not None else 'area', owner=owner, pc=CALL_PC, scope='LOCALS', gname=gname)
                     units = h.build_handler(c['chunk'], c['entry'], stop=c['stop'], seed=c['seed'])
                     ctx.region = region
-                    head = (f'dialog call {c["var"]} ({c["scope"]}) from {", ".join(sorted(c["dialogs"]))}: '
-                            f'GPL {c["chunk"]}@{c["entry"]:#06x} to {c["stop"]:#06x}; {len(units)} unit(s), '
-                            f'{len(h.todo)} TODO(s).')
-                    text = call_baf(units, c['var'], c['scope'], head,
-                                    ['ActionListEmpty()'] if hkey[0] in ('actor', 'sensor') else [])
-                    cache[ck] = (text, h.todo)
-                text, todos = cache[ck]
-                blocks.setdefault(hkey, []).append((-5, text))
+                    cache[ck] = (call_baf(units, CALL_PC, '{head}', guard), h.todo, len(units))
+                text, todos, n_units = cache[ck]
+                head = (f'dialog call {c["var"]} ({c["scope"]}) from {", ".join(sorted(c["dialogs"]))}: '
+                        f'GPL {c["chunk"]}@{c["entry"]:#06x} to {c["stop"]:#06x}; {n_units} unit(s), '
+                        f'{len(todos)} TODO(s).')
+                sk = ('shared', hkey, ck)
+                if c['scope'] == 'GLOBAL' and sk in cache:          # the script holds these units already
+                    blocks.setdefault(hkey, []).append(
+                        (-5, call_claim(c['var'], cache[sk], f'{head} Runs the units of {cache[sk]}.', guard)))
+                    continue
+                if c['scope'] == 'GLOBAL':
+                    cache[sk] = c['var']
+                    text = call_claim(c['var'], c['var'], head, guard) + '\n' + \
+                        text.replace('{head}', f'units of {c["var"]}')
+                else:
+                    text = text.replace('{head}', head)
+                blocks.setdefault(hkey, []).append((-5, text.replace(CALL_PC, c['var'])))
                 where = (f'{C.obj_script_name(hkey[1])}.baf' if hkey[0] == 'actor'
                          else f'sensor {hkey[1][1]} in region {rid}' if hkey[0] == 'sensor'
                          else f'area script {rid}')
@@ -1204,6 +1347,43 @@ def toggle_blocks(ctx, area):
     return out
 
 
+def use_toggle(ctx, area, oid):
+    """Start actions of a USE click on object `oid` in `area`: DS toggles an object whose item type has IT1R flag 1
+    before its USE trigger runs (doors.used_toggle_ids), so ask the area script to toggle its scenery door, if the
+    region has one (placed once there with two resting frames)."""
+    from translate.actions import toggle_var
+    grp = next((g for _w, g, _t in getattr(area, 'door_groups', []) if g[0].used and g[0].oid == oid), None)
+    if grp is None:
+        return []
+    ref = C.DoorRef(f'DR{oid}', None, [], True, False)
+    ctx.toggle(ref)
+    return [f'SetGlobal("{toggle_var(ref)}","GLOBAL",1)']
+
+
+REST_SCRIPT = 'BALDUR'     # GemRB's global script (Interface::GlobalScript), run every AI update by the Game
+
+
+def rest_baf(ctx, src_dir):
+    """Stage A: <src>/baf/BALDUR.baf moves the DS clock timers (core.CLOCK) on by 7 DS hours after a rest.
+    GemRB's rest (hardcoded 8 IE hours, 36,000 ticks) advances them by 1 DS hour; DS's by 8. Game::RestParty
+    raises PartyRested on the Game (and the area) as well as on PC scripts (DS PCs have none), so the global
+    script sees it. Every running timer moves back by the difference; one with less left than that expires
+    (set to 1: timer values are unsigned, a subtraction below 0 would wrap). The two blocks of a timer test
+    its value before the rest, so they exclude each other. Expired and unset timers stay as they are. A rest
+    repeated until healed ("Heal Party on Rest", off by default) counts once. Returns the number of timers."""
+    shift = C.DS_REST_TICKS - C.IE_REST_TICKS
+    timers = sorted({C.clock_timer(n, k) for n, ks in getattr(ctx, 'clock', {}).items() for k in ks})
+    out = [f'// DS rest = 8 DS hours ({C.DS_REST_TICKS} ticks); GemRB\'s adds {C.IE_REST_TICKS}: after a rest move\n'
+           f'// every running DS clock timer on by the other {shift} ticks (bafbuild.rest_baf).\n']
+    for t in timers:
+        for test, act in ((f'GlobalGT("{t}","GLOBAL",{shift})', f'IncrementGlobal("{t}","GLOBAL",-{shift})'),
+                          (f'GlobalLT("{t}","GLOBAL",{shift + 1})', f'SetGlobal("{t}","GLOBAL",1)')):
+            out.append(f'IF\n  PartyRested()\n  GlobalTimerNotExpired("{t}","GLOBAL")\n  {test}\n'
+                       f'THEN\n  RESPONSE #100\n    {act}\n    Continue()\nEND\n')
+    _write(os.path.join(src_dir, 'baf'), REST_SCRIPT, '\n'.join(out))
+    return len(timers)
+
+
 def translate_inits(ctx, regions, src_dir):
     """Stage A for scripts, for every region with a MAS chunk:
       <AREA>.baf      region init (+ dispatch blocks of object triggers whose object is no actor)
@@ -1232,7 +1412,7 @@ def translate_inits(ctx, regions, src_dir):
                 f'{len(units)} unit(s), {len(b.todo)} TODO(s).')
         area_text[rid] = units_baf(units, b.pc, [f'!Global("{AREA_VAR}","GLOBAL",{v})',
                                                  f'AreaCheckObject("{a.name}",Player1)'],
-                                   head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'])
+                                   head, start_tail=[f'SetGlobal("{AREA_VAR}","GLOBAL",{v})'], arm_sets=True)
         todo.setdefault(rid, []).extend((f'{a.name}.baf', t) for t in b.todo)
         # move-trigger handlers -> proximity regions; exits (travel regions, exits.py) -> scripted travel regions
         scripts = {}
@@ -1339,7 +1519,7 @@ def translate_inits(ctx, regions, src_dir):
             sensor = host == 'area' and letter in 'LA' and a is not None and hasattr(a, 'region') \
                 and object_points(a, ctx.scale, oid)
             eff_host = 'sensor' if sensor else host
-            tail = []
+            tail, head = [], []
             if talker_click:                      # runs when the talk root's [Use]/[Look] reply asks for it
                 mark = (0 if letter == 'U' else 100) + i + 1
                 guard = [f'Global("{uc_var(oid)}","GLOBAL",{mark})']
@@ -1357,6 +1537,8 @@ def translate_inits(ctx, regions, src_dir):
                     add(blocks, ('click', (rid, oid)), (-3, usewith_entry(oid, i + 1, rng)))
             elif click:
                 guard = click_guard(letter, oid, usewith=oid in ctx.usewith)
+                if letter == 'U':
+                    head = use_toggle(ctx, a, oid)
                 if oid in ctx.usewith:
                     tail = [f'SetGlobal("{uw_var(oid)}","GLOBAL",0)']
                     if (rid, oid) not in click_uw_fallback:
@@ -1391,10 +1573,10 @@ def translate_inits(ctx, regions, src_dir):
                             click_owner=oid if click else None)
             hu = h.build_handler(ch, off)
             var = f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})'
-            head = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '
+            head_text = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '
                     f'{len(hu)} unit(s), {len(h.todo)} TODO(s).')
             # an actor's resumed block must not interrupt what the handler ordered (GOXY, ...)
-            text = units_baf(hu, h.pc, [var] + guard, head, start_tail=tail,
+            text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
                              resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
                              dlg_guard=letter in 'NLW' or talker_click)
             if click:

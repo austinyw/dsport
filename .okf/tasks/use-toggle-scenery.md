@@ -3,11 +3,11 @@ type: task
 title: 'Using a toggle object toggles it (IT1R flag 1)'
 description: 'In DS, using a non-door object whose item type has IT1R flag 1 toggles object flag 0x40 like REQUEST 5. Find those objects and make them toggle when used.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 depends_on: [/tasks/toggle-state-objects.md]
-touches: [tools/doors.py, tools/rgn2area.py, tools/translate/bafbuild.py]
+touches: [tools/doors.py, tools/rgn2area.py, tools/translate/bafbuild.py, CLAUDE.md]
 tags: [objects, doors]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Objects that DS toggles when the player uses them (not only by script) switch state in GemRB too.
+
+Result (2026-12-01): done. 12 objects with IT1R flag 1, a USE trigger and two resting frames now toggle on use (7 levers in D1RG1D, knuckle bones in D1RG0B, 4 wardrobes in D1RG29); details and limits in [Translator internals](/translation/translator-internals.md) "Toggled by use". Scenario `use_toggle`. The levers still open no door: [range-placed-object](/tasks/range-placed-object.md). Also added CLAUDE.md "Commands in a worktree" (user request).
 
 ## Context
 - dsun-exe-reference, Use (`6BB8:0B56`): "A non-door whose item type has flag 1 (`IT1R` +0x0F) toggles object flag 0x40 and plays the header word 0x44 start, as `REQUEST(5)`." The object's use trigger runs next.

@@ -1,0 +1,51 @@
+---
+type: reference
+title: "Building GemRB from source"
+description: "tools/gemrb_build.py: a RelWithDebInfo GemRB build with .pdb files from a gemrb-wt worktree into gemrb-build\\<name>-install, and how to read crash dumps with it."
+status: draft
+tags: [gemrb, build, debugging, tooling]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-01T09:00:00Z
+sources:
+  - id: tool
+    resource: tools/gemrb_build.py
+    title: "The build script"
+  - id: tracy
+    resource: /reference/tracy-profiling.md
+    title: "The first source build (Tracy), whose recipe this reuses"
+---
+
+# Building GemRB from source
+
+`tools/gemrb_build.py <source> <name>` configures, builds and installs a GemRB source tree. The build goes to `D:\Downloads\gemrb\gemrb-build\<name>`, the install to `D:\Downloads\gemrb\gemrb-build\<name>-install`, and the full log to `D:\Downloads\gemrb\gemrb-build\<name>.log`. The console gets one line per step and, on failure, the error lines. The default config is RelWithDebInfo, and the linker `.pdb` of each `.exe`/`.dll` is copied next to it in the install. Layout: [Repository layout](/reference/repository-layout.md#workspace-outside-the-repo-since-2026-12-01).
+
+```
+& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/gemrb_build.py D:\Downloads\gemrb\gemrb-wt\ship ship
+```
+- `--only configure|build|install` runs one step; extra `-D...` arguments go to configure (e.g. `-DUSE_TRACY=ON`).
+- Fixed settings: VS 2022 generator, x64, `-DSDL_BACKEND=SDL2 -DOPENGL_BACKEND=OpenGL` (as the shipped binary: its log says `Renderer: opengl`; with `None` SDL picks direct3d11), the VS BuildTools vcpkg toolchain, triplet x64-windows, and the shared `D:\Downloads\gemrb\gemrb-build\vcpkg_installed` (GemRB's CMake runs `vcpkg install` from `platforms/windows`; with the tree present it only checks it, a few seconds). `C:\Program Files\CMake\bin\cmake.exe` 3.25, not VS's bundled 3.31 ([Profiling with Tracy](/reference/tracy-profiling.md#build-recipe)).
+- The build is out of tree: the source worktree stays clean, so the read-only `gemrb-wt\ship` can be built directly.
+- It refuses to install into the workspace root (the shipped binary).
+- **SDL2.dll comes from the shipped binary, not vcpkg.** After install the tool replaces vcpkg's `SDL2.dll` with the shipped one, kept in `D:\Downloads\gemrb\gemrb-build\runtime\SDL2.dll` (copied from the workspace root on the first run, so it survives the binary's deletion); vcpkg's stays next to it as `SDL2.dll.vcpkg`. Both are SDL 2.0.22 built with MSVC, but with vcpkg's the same 13 click scenarios fail on every run: the cursor stays at the window's top left on the harness's hidden desktop, so every posted click misses ("click: the creature is off screen", "dialog did not start"). It was not the renderer (same failures with direct3d11 and opengl). Why: [sdl2-vcpkg-clicks](/tasks/sdl2-vcpkg-clicks.md). The other vcpkg DLLs differ from the shipped ones too, but the suite passes with them.
+
+## The ship build (2026-12-01)
+`gemrb-wt\ship` (b33f0e7) as `ship`: configure 18 s (first run), build 125 s, install 3 s; 46 `.pdb` files (gemrb.exe, gemrb_core.dll, 44 plugins), install 370 MB with its own `Shaders\`. No junctions to the game folders are needed (the cfg names GamePath).
+
+Full scenario suite on the worktree's game build: shipped binary 74/74 (`pickup_pile` flaky once); `ship-install` 74/74 with no flakes. Moving `DS_GEMRB`'s default there is [ship-own-gemrb-build](/tasks/ship-own-gemrb-build.md).
+
+## Running a build
+`DS_GEMRB` must be set both when the cfgs are written (`GemRBPath`/`PluginsPath` in `build/darksun-ds1*.cfg`) and when the harness runs (it launches `<GEMRB>\gemrb.exe` with that cwd):
+```
+$env:DS_GEMRB='D:\Downloads\gemrb\gemrb-build\ship-install'
+& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" -c "import sys; sys.path.insert(0,'tools'); import build_game; build_game.write_cfgs()"
+& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all
+```
+Afterwards run `write_cfgs()` again without `DS_GEMRB`, or the next plain run silently loads this build's plugins. Check `run.log` for `Loading Plugins from ...gemrb-build\<name>-install\plugins`. The [Tracy build](/reference/tracy-profiling.md) was made with `OPENGL_BACKEND=None` and vcpkg's SDL2: fine for a profile without clicks, but expect the click scenarios to fail on it.
+
+## Reading a crash dump
+Windows writes dumps to `%LOCALAPPDATA%\CrashDumps`; WinDbg's cdb is `%LOCALAPPDATA%\Microsoft\WindowsApps\cdbX64.exe`.
+```
+& "$env:LOCALAPPDATA\Microsoft\WindowsApps\cdbX64.exe" -z <dump> -c ".ecxr; kn; q"
+```
+With a source build each frame shows the function and `file(line)` in the `gemrb-wt` source. The binary records its pdb's absolute path, and the copy in the install is found too. A dump of the shipped prebuilt binary has no pdb anywhere, so it only shows nearest exports: reproduce the crash with a source build. Checked without a crash: `cdbX64 -z ...\ship-install\gemrb_core.dll -c "lm m gemrb_core; ln gemrb_core!GemRB::Game::LoadMap; q"` reports `private pdb symbols` and `gemrb-wt\ship\gemrb\core\Game.cpp(857)`.
