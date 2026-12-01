@@ -1,0 +1,30 @@
+{
+  "name": "ability_roll_chains",
+  "about": "Rolled ability check translation (core._ability_roll_cmp; task stat-roll-scenarios): Jasmine (DS249, D1RG02, G0760063) asks to be freed; 'Yes' leads to '<CHARNAME> yanks at the chains' (s8), GPL 76@0x0347 `obj_special(0x25).23 < RAND(19) + 1` = STR against a roll with median 10 -> party best CheckStatGT(PlayerN, 9, 36). (1) Every member at STR 9: s8 -> s9 'unable to break them' (DTG0760063 = 8001). (2) Player2 alone at STR 10: s8 -> s10 'snapping them like twigs' (8002).",
+  "start": {
+    "area": "D1RG02",
+    "pos": [4698, 330],
+    "party": 1,
+    "pre_globals": {"DS_AREA": 1042},
+    "globals": {"GF328": 0, "GF327": 0, "GF277": 0, "GF326": 0}
+  },
+  "watch": ["TN19"],
+  "timeout": 90,
+  "steps": [
+    {"py": "for pc in range(1, 5):\n    GemRB.SetPlayerStat(pc, 36, 9)\n    assert GemRB.GetPlayerStat(pc, 36) == 9, 'Player%d STR %d' % (pc, GemRB.GetPlayerStat(pc, 36))", "time": 200},
+    {"talk": "DS249"},
+    {"say": "Yes"},
+    {"continue": true},
+    {"wait": 300},
+    {"expect": "Global(\"DTG0760063\",\"GLOBAL\",8001)", "label": "STR 9 (DC 10 - 1) everywhere: the chains hold (s8 -> s9)"},
+    {"continue": true},
+    {"wait": 500},
+    {"py": "GemRB.SetPlayerStat(2, 36, 10)\nassert GemRB.GetPlayerStat(2, 36) == 10", "time": 200},
+    {"talk": "DS249"},
+    {"say": "Yes"},
+    {"continue": true},
+    {"wait": 300},
+    {"expect": "Global(\"DTG0760063\",\"GLOBAL\",8002)", "label": "Player2 at STR 10 (= DC): the chains snap (s8 -> s10)"},
+    {"shot": "ability_roll_chains"}
+  ]
+}
