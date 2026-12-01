@@ -1,9 +1,9 @@
 ---
 type: task
 title: 'Folder layout: GemRB built from source, kept apart from the downloaded binary'
-description: 'Reorganise the workspace so GemRB is one git clone with a worktree per line of work (shipped commit, each upstream PR), all builds land in one build folder, and the downloaded win32 binary can be deleted. Proposal below; needs the user''s OK before anything moves.'
+description: 'Approved 2026-12-01. Reorganise the workspace so GemRB is one git clone with a worktree per line of work (shipped commit, each upstream PR), all builds land in one build folder, and the downloaded win32 binary can be deleted. Proposal below; needs the user''s OK before anything moves.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 2
 size: M
 depends_on: []
@@ -33,7 +33,7 @@ Three copies of GemRB source, and `paths.GEMRB` defaults to the folder above dsp
 
 ## Proposal
 ```
-D:\Downloads\gemrb-win32-b33f0e7\      (optionally renamed, e.g. D:\darksun\, once no session runs)
+D:\Downloads\gemrb\                    (the root, renamed by the user)
   dsport\                              unchanged
   games\Dark Sun\, games\Dark Sun 2\   original games, read only
   gemrb\                               the one clone: origin = user's fork, upstream = gemrb/gemrb
@@ -51,8 +51,11 @@ D:\Downloads\gemrb-win32-b33f0e7\      (optionally renamed, e.g. D:\darksun\, on
 - The downloaded binary is deleted once `ship-install` passes the full scenario suite ([gemrb-source-build](/tasks/gemrb-source-build.md), [ship-own-gemrb-build](/tasks/ship-own-gemrb-build.md)).
 - Renaming the root or moving dsport breaks every git worktree path and the claims file: do it with no session running, then `git worktree repair`.
 
-## Question for the user
-Approve the layout (or change it), and say whether to rename the root folder now or keep the current path.
+## User's decision (2026-12-01)
+Layout approved. The root becomes `D:\Downloads\gemrb` (renamed by the user, with no session running), so the clone is `D:\Downloads\gemrb\gemrb`: always write such paths in full in docs and tools. After the rename and moves, run `git worktree repair` in dsport.
+
+## OKF bundle
+Many concepts cite the old places (`ref/gemrb-src`, `gemrb-tracy`, the binary in the root). Update them in this task (search the bundle for the old paths) and run the `okf:validate` check; no full re-run of the bundle is needed.
 
 ## Done when
-Folders moved, `paths.py`/`install.py` defaults follow them, AGENTS.md and the reference concepts name the new places, and the full scenario suite passes.
+Folders moved, `paths.py`/`install.py` defaults follow them, AGENTS.md and the OKF concepts name the new places (no old path left in the bundle, `okf:validate` passes), and the full scenario suite passes.

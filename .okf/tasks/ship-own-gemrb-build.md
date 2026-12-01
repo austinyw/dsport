@@ -1,9 +1,9 @@
 ---
 type: task
-title: 'Run our own GemRB build instead of the downloaded binary'
-description: 'Decide whether dsport runs and ships its own GemRB build (b33f0e7 plus our fixes) and delete the downloaded win32 binary.'
+title: 'Develop against our own GemRB build; delete the downloaded binary'
+description: 'dsport development runs our own GemRB build (a ship branch: the shipped commit plus our pending fixes); end users get a released GemRB. Delete the downloaded win32 binary.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 3
 size: S
 depends_on: [/tasks/gemrb-source-build.md]
@@ -19,10 +19,10 @@ generated:
 ## Goal
 `DS_GEMRB` defaults to our build (`gemrb-build\ship-install`) and the downloaded binary is gone, so there is one GemRB on disk.
 
-## Question for the user
-- Switch to our build of the same commit (no behaviour change, debug symbols) and delete the binary?
-- Later, carry our own fixes on a `ship` branch (e.g. the fullscreen fixes before upstream merges them), or only ever ship unmodified upstream commits?
-- End users of the port need a GemRB too: our build, or tell them to get an official release (which lacks our fixes until upstream merges them)?
+## User's decision (2026-12-01)
+- Development may carry our fixes on a `ship` branch of the GemRB clone until upstream merges them.
+- End users get a released GemRB, never our build. "Our fixes are going upstream or going to be lost": every engine fix is an upstream-PR task, and the port must not depend on a fix upstream has not released.
+- Delete the downloaded binary once our build passes the suite (confirm the delete with the user).
 
 ## Done when
-The user has decided; if yes, paths default to our install, the suite passes, and the binary is deleted (after the user confirms the delete).
+Paths default to our install, the suite passes on it, and the binary is deleted (after the user confirms the delete).
