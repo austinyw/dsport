@@ -1,0 +1,32 @@
+---
+type: task
+title: 'DS2 music from the CD tracks'
+description: 'Play DS2''s CD tracks in the port as the original does: exploration and combat pools from DJ.DAT, region 1''s own track, and the FLI cinematics'' tracks.'
+status: draft
+task_state: open
+priority: 4
+size: M
+depends_on: [/tasks/music-and-sound.md]
+touches: [tools/music.py, tools/build_game.py]
+tags: [audio, ds2]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-01T12:00:00Z
+---
+
+# DS2 music from the CD tracks
+
+## Goal
+DS2 areas play the original's music: from the user's GOG `MUSIC\TrackNN.ogg` (track = song + 1), exploration songs 11-20 (region 1 always track 19), combat songs 1-10 by intensity, and tracks 37-40 with the cinematics `1.FLI`-`4.FLI`.
+
+## Context
+- The mapping and DJ rules: [DS2 CD audio tracks](/engine/ds2-cd-audio.md). Tracks loop until something else plays.
+- DS1's path ([Music and sound](/tasks/music-and-sound.md), `tools/music.py`) renders XMI to WAV playlists with `songlist.2da` and ARE song slots; DS2 needs no synthesis, only OGG to the format GemRB plays, and a per-region choice (GemRB has day/night/battle slots per area, not a random pool, so pick one exploration track per region or rotate through `.mus` playlists).
+- Tracks 22-36 wait for [ds2-cd-class2-trigger](/tasks/ds2-cd-class2-trigger.md).
+
+## Done when
+A DS2 scenario entering a region logs its music starting and a battle switches to a combat track.
+
+## Depends on
+- [Music and sound](/tasks/music-and-sound.md)
+- The DS2 port as a whole: DS1 comes first ([Port decisions](/decisions/port-decisions.md)).
