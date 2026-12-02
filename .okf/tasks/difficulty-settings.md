@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 7
 size: L
-depends_on: [/tasks/difficulty-tohit-options.md]
+depends_on: [/tasks/difficulty-tohit-options.md, /tasks/difficulty-tohit-choice.md]
 touches: [gemrb/override/difflvls.2da, gemrb/GUIScripts/darksun/GUIOPT.py, tools/items.py, tools/creatures.py, tools/build_game.py]
 tags: [rules, combat, ui, audio]
 generated:

@@ -3,7 +3,7 @@ type: task
 title: 'Why vcpkg''s SDL2.dll breaks the harness''s clicks'
 description: 'Our GemRB source build with vcpkg''s SDL 2.0.22 fails all 13 click scenarios (mouse stuck at the window''s top left on the hidden desktop); the shipped SDL2.dll of the same version passes. Find the difference and whether real play is affected.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 depends_on: [/tasks/gemrb-source-build.md]
@@ -29,3 +29,10 @@ Compare the two builds' behaviour on WM_MOUSELEAVE / WM_MOUSEMOVE (vcpkg port pa
 
 ## Done when
 The cause is written into [Building GemRB from source](/reference/gemrb-source-build.md), and the suite passes with whichever SDL2.dll `gemrb_build.py` installs.
+
+## Result (2026-12-01)
+- Cause found and written into [Building GemRB from source](/reference/gemrb-source-build.md) (SDL2.dll bullet): on the hidden desktop `GetCursorPos` fails with `ERROR_ACCESS_DENIED`; SDL 2.0.22's `WM_MOUSELEAVE` handler ignores the failure and sends a motion to an uninitialised `POINT`, clamped to a window edge. Each posted move triggers such a leave. Both DLLs are vcpkg builds (vcpkg's port patches only touch pkg-config, ibus, UWP and CRT macros); the shipped one's exact source revision is unknown (it lacks an EGL error string vcpkg's has), but both show the same bug, and only the stack garbage differs.
+- Evidence: `tools/sdl_hidden_probe.py` (new) loads either DLL by ctypes on a hidden desktop. `GetCursorPos` returns 0 with error 5, and after each leave both DLLs put the mouse at (0,479) or (639,479) of a 640x480 window, varying between runs. The `down` posted right after a move is at the right point in both.
+- Real play: not affected, because `GetCursorPos` succeeds on the input desktop. This was not run with a visible session; it follows from the code path.
+- `gemrb_build.py` keeps installing the shipped SDL2.dll (the suite passed with it in [gemrb-source-build](/tasks/gemrb-source-build.md); this task changed only comments, the reference, and a probe script). The reason is now stated in its docstring and in `harness.py`'s `center_on_cursor`/`post_click` comments, whose old premise ("SDL resets its mouse to the real cursor") was wrong. Making the clicks robust for any DLL: [harness-mouseleave-garbage](/tasks/harness-mouseleave-garbage.md).
+- Finish was blocked: main had a staged, unrelated `tools/workers.py` (the user's). The branch is committed and ready; run `session.py finish sdl2-vcpkg-clicks` once main's index is clean ([session-finish-staged-index](/tasks/session-finish-staged-index.md)).

@@ -19,17 +19,16 @@ Inputs: GemRB 0.9.5 win32 binary in the workspace root (source: the `ship` workt
 
 ## Workspace (outside the repo, since 2026-12-01)
 ```
-D:\Downloads\gemrb\                    the root (paths.ROOT); still holds the downloaded GemRB binary (paths.GEMRB)
+D:\Downloads\gemrb\                    the root (paths.ROOT); still holds the downloaded GemRB binary until the user confirms its delete (/tasks/delete-downloaded-gemrb.md)
   dsport\                              this repo
   games\Dark Sun\, games\Dark Sun 2\   the original games, read only (paths.DS1_DATA / DS2_DATA)
-  Dark Sun, Dark Sun 2                 junctions to games\, only for branches older than the move (/tasks/remove-game-junctions.md)
   gemrb\                               the one GemRB clone: origin = the user's fork, upstream = gemrb/gemrb
   gemrb-wt\                            git worktrees of gemrb\, never copies:
     ship\                              branch `ship` = b33f0e7, the commit we run (read only; replaces dsport\ref\gemrb-src)
     pr-<slug>\                         one per upstream-PR task, branched from upstream/master
   gemrb-build\                         only build output, never edited by hand
     vcpkg_installed\, vcpkg.json       shared vcpkg dependencies (x64-windows)
-    ship\, ship-install\, ship.log     tools/gemrb_build.py build of gemrb-wt\ship, with .pdb files (/reference/gemrb-source-build.md); DS_GEMRB moves here (/tasks/ship-own-gemrb-build.md)
+    ship\, ship-install\, ship.log     tools/gemrb_build.py build of gemrb-wt\ship, with .pdb files (/reference/gemrb-source-build.md); paths.GEMRB, the default DS_GEMRB
     runtime\SDL2.dll                   the shipped binary's SDL2.dll, put into every install (vcpkg's breaks harness clicks)
     pr-<slug>\, pr-<slug>-install\     per PR, for testing a fix in game
     tracy-install\, tracy-viewer\      the Tracy profiling build and Tracy's tools (/reference/tracy-profiling.md)

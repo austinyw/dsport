@@ -1,13 +1,13 @@
 ---
 type: task
 title: 'Upstream PR: window shrinks after leaving fullscreen'
-description: 'Each fullscreen->windowed switch (Ctrl+F) shrinks the GemRB window by its frame size (16x14 px on Windows). Fix SDL20VideoDriver::SetFullscreenMode to restore the windowed size and submit it to gemrb/gemrb.'
+description: 'Each fullscreen->windowed switch (Ctrl+F) shrinks the GemRB window by 16x14 px on the user''s PC. Cause found: WindowBlinds skins the window frame, and SDL restores the window by the unskinned frame size. A fix is committed on pr-upstream-fullscreen-window-size; the user decides whether it is worth an upstream PR.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 2
 size: M
 depends_on: [/tasks/gemrb-source-build.md]
-touches: [gemrb-wt/pr-fullscreen-window-size]
+touches: [gemrb-wt/pr-upstream-fullscreen-window-size, tools/gemrb_fullscreen_probe.py]
 tags: [gemrb, upstream, display, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
@@ -22,14 +22,74 @@ generated:
 ## Goal
 Toggling fullscreen any number of times leaves the window at its original size, in an upstream GemRB PR.
 
+Result (2026-12-01): the fix works and is committed, but the shrink is very likely not a stock-Windows bug: it comes from WindowBlinds on this PC. Not handed over as a ready PR; the user decides below.
+
+## Needs the user (2026-12-01)
+**What was found.** Stardock WindowBlinds is loaded into `gemrb.exe` on this PC (`WBLIND64.dll`, `wbhelp64.dll`; service `WBSrv`) and draws a larger window frame than Windows reports: the real frame is 12/36/12/14 px (left/top/right/bottom), `AdjustWindowRectEx` reports 4/32/4/4. When SDL 2.0.22 leaves desktop fullscreen it sizes the restored window by the reported frame (`WIN_SetWindowFullscreen` in `SDL_windowswindow.c`), so the client area comes back 16x14 px smaller and 8x4 px further right/down. That difference is exactly the shrink the harness and the user saw. On a PC without a window skinner the two frames are the same and SDL's restore should be exact, so GemRB's maintainers will most likely not be able to reproduce the bug. This was not checked on a stock Windows: none is available here.
+
+**Questions.**
+1. Does the shrink go away without WindowBlinds? Add `gemrb.exe` to WindowBlinds' per-application exclusions (or pause WindowBlinds), start the game, press Ctrl+F a few times. If the window keeps its size, that is also the fix for your own play, with no engine change.
+2. Then choose:
+   - **(a) No upstream PR (recommended if 1 confirms it).** The first PR to GemRB should not be a workaround for a third-party skinner that maintainers cannot reproduce. Close this task and [upstream-fullscreen-window-size-submit](/tasks/upstream-fullscreen-window-size-submit.md).
+   - **(b) Submit it anyway** as a small robustness fix, with the honest description below. Risk: closed as "not a GemRB bug".
+   - **(c) Keep it only in our own build** ([ship-own-gemrb-build](/tasks/ship-own-gemrb-build.md)) for players who run a skinner. The 0.9.5 backport is on branch `test-fullscreen-window-size`.
+3. If the shrink is still there without WindowBlinds, say so: then it is a real SDL/Windows bug, the commit message needs a new first paragraph, and (b) becomes the clear choice.
+
+**FYI.**
+- The fix only restores the size. With WindowBlinds the window still moves 8x4 px per round trip (with and without the fix). Also restoring the position was tried and dropped: `SDL_SetWindowPosition` only took effect on every second round trip.
+- A newer SDL was not tested: both local SDL2.dll copies are 2.0.22, and running a downloaded 2.32.10 was blocked by the permission classifier. The restore code path would need the same check.
+- The sibling PR [upstream-fullscreen-cursor](/tasks/upstream-fullscreen-cursor.md) edits the same function: whichever is merged second needs a rebase.
+- `/code-review max` and the final PR text review were not run; they wait in [upstream-fullscreen-window-size-submit](/tasks/upstream-fullscreen-window-size-submit.md) for the answer.
+
+## What is ready
+- Branch `pr-upstream-fullscreen-window-size` in `D:\Downloads\gemrb\gemrb-wt\pr-upstream-fullscreen-window-size`, one signed commit `cb261da6d` on `upstream/master` 1900789bd: `SDL20VideoDriver: keep the window size when leaving fullscreen` (15 lines in `SDL20Video.cpp`/`.h`, Windows only: remember the window size when entering desktop fullscreen, `SDL_SetWindowSize` after leaving unless maximized). Not pushed.
+- Build `gemrb-build\pr-upstream-fullscreen-window-size-install` is that commit. clang-format (19.1.5, the only one installed; CI uses 17) leaves the changed lines alone.
+- Tested on the master build with GemRB's demo game and real Ctrl+F presses (`tools/gemrb_fullscreen_probe.py`, hidden and visible desktop give the same numbers):
+
+| case | without the fix | with the fix |
+|---|---|---|
+| 800x600, 5 round trips | 720x530 | 800x600 |
+| window resized to 976x650, 2 round trips | 944x622 | 976x650 |
+| maximized | stays maximized | stays maximized |
+| `Fullscreen=1`, then 3 times to windowed | 752x558 | 800x600 |
+
+  "Without" is `gemrb-build\pr-upstream-fullscreen-cursor-install` (master plus the cursor fix only).
+- Tested on 0.9.5 with Dark Sun (branch `test-fullscreen-window-size`, the same change without the `#ifdef`): scenario `fullscreen_toggle` ends with a 1280x720 window instead of 1200x650, 82/82 scenarios pass.
+- GemRB's unit tests: 6 of 7 ctest entries pass. `Test_gemrb_core` does not start under ctest and has 2 failing VFS tests when run by hand, the same on the build without this change: [gemrb-ctest-local](/tasks/gemrb-ctest-local.md).
+- Dark Sun does not start on a master build (crash while loading `classes.2da`), so the in-game check of the master build uses the demo: [ds-on-gemrb-master](/tasks/ds-on-gemrb-master.md).
+
+## PR text draft (for choice b)
+```
+## Description
+With a window skinner that draws a larger frame than Windows reports (seen with Stardock WindowBlinds on Windows 10:
+real frame 12/36/12/14 px, AdjustWindowRectEx says 4/32/4/4), the window gets smaller on every fullscreen -> windowed
+switch (Ctrl+F twice): SDL 2.0.22 sizes the restored window by the reported frame. An 800x600 window is 720x530 after
+five round trips.
+
+This remembers the window size when entering desktop fullscreen and sets it again after leaving (Windows only; a
+maximized window is left to SDL). Tested with the demo on Windows 10, SDL 2.0.22: 800x600 stays 800x600 after five
+round trips; a resized window, a maximized one and Fullscreen=1 keep their size too. Not tested with a newer SDL or
+without the skinner, where I expect no change in behaviour. The window still moves by the frame difference (8x4 px)
+per round trip; I left that alone.
+
+AI assistance: the change and its tests were written with Claude Code; I have read and understood them.
+
+## Checklist
+- [x] Commit messages are descriptive and explain the rationale for changes
+- [x] I used the same coding style as the surrounding code
+- [x] I have tested the proposed changes
+- [ ] I extended the documentation, if necessary
+- [ ] The proposed change builds also on our build bots (check after submission)
+```
+
 ## Context
 - Seen on the harness desktop and confirmed by the user on their monitor (2026-12-01): "that is unacceptable. It will need to be fixed."
-- `gemrb/plugins/SDLVideo/SDL20Video.cpp`, `SetFullscreenMode`: with no custom fullscreen size it only calls `SDL_SetWindowFullscreen(window, 0)` and never restores the size; SDL then gives back a window whose client area is the old outer size. The soft-fullscreen branch already calls `SDL_SetWindowSize(window, screenSize.w, screenSize.h)`; doing the same (and re-centring) after leaving desktop fullscreen is the likely fix. Check GemRB master first: it may be fixed already.
-- No cfg key or GUIScript call avoids it: it needs an engine change.
+- `gemrb/plugins/SDLVideo/SDL20Video.cpp`, `SetFullscreenMode`: with no custom fullscreen size it only calls `SDL_SetWindowFullscreen(window, 0)` and never restores the size. The soft-fullscreen branch already calls `SDL_SetWindowSize(window, screenSize.w, screenSize.h)`.
+- No cfg key or GUIScript call avoids it: it needs an engine change (or the WindowBlinds exclusion).
 - Work in a worktree of `..\gemrb` branched from upstream master ([gemrb-folder-layout](/tasks/gemrb-folder-layout.md)); follow [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md).
 - Submitting is outward-facing and goes out under the user's name: the user pushes and opens the PR.
 - Until upstream releases it, the fix only reaches the game through our own build ([ship-own-gemrb-build](/tasks/ship-own-gemrb-build.md)).
 - Upstream status: No open PR or master commit since b33f0e7 touches the fullscreen code; the 2026 `Video.cpp` commits are elsewhere (check 2026-12-01, [check-gemrb-prs](/tasks/check-gemrb-prs.md)).
 
 ## Done when
-Tested in-game on our build (scenario `fullscreen_toggle`: window size unchanged after the round trips), PR open on github.com/gemrb/gemrb, link recorded in [GemRB reference](/reference/gemrb-reference.md).
+The user has answered the questions above. If (b): PR open on github.com/gemrb/gemrb, link recorded in [GemRB reference](/reference/gemrb-reference.md) (task [upstream-fullscreen-window-size-submit](/tasks/upstream-fullscreen-window-size-submit.md)).

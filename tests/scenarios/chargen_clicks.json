@@ -1,6 +1,6 @@
 {
   "name": "chargen_clicks",
-  "about": "Chargen through real clicks only (task chargen-ui-press-coverage): Start -> New game -> Custom party -> slot 1 -> every enabled hub step (Gender & Race, Class, Alignment, Abilities with Reroll, Proficiencies with +, Psionics, Portrait & Name with Next and a typed name) -> Accept -> Begin, all by press steps on GUICG.CHU control IDs (list rows by text), so a wrong control ID, a missing OnPress or a button left disabled fails the run. Then checks the Human Fighter 'Kai' in D1RG2A.",
+  "about": "Chargen through real clicks only (task chargen-ui-press-coverage): Start -> Create characters -> slot 1 -> every enabled hub step (Gender & Race, Class, Alignment, Abilities with Reroll, Proficiencies with +, Psionics, Portrait & Name with Next and a typed name) -> Accept -> Begin, all by press steps on GUICG.CHU control IDs (list rows by text), so a wrong control ID, a missing OnPress or a button left disabled fails the run. Then checks the Human Fighter 'Kai' in D1RG2A.",
   "start": {
     "area": "D1RG2A",
     "pre_globals": {"DS_AREA": 1042}
@@ -8,7 +8,6 @@
   "timeout": 120,
   "menu_steps": [
     {"wait": 600},
-    {"press": ["WIN_START", 0]},
     {"press": ["WIN_START", 5]},
     {"press": ["WIN_CG_PARTY", 20]},
     {"shot": "hub_empty"},

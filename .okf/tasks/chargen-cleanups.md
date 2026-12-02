@@ -3,7 +3,7 @@ type: task
 title: 'Chargen cleanups: dead branch, voice by sex, finalizer side effect, skill caps'
 description: 'Small issues in the chargen code: an unreachable "not yet wired" branch, every PC gets the male001 voice, FinalizePC sets a global difficulty var, and thief skills have no per-skill cap.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Tidy the chargen code from commits e545b95–1f56006.
+
+**Result (2026-12-02):** (1) `HubStepPressed` dropped the dead "not yet wired" branch; a missing handler is now a KeyError. (2) `FinalizePC` gives men `male001` and women no voice (the demo ships no female set); follow-up [PC voice sets](/tasks/pc-voice-sets.md). (3) The `Difficulty Level` guard is gone: GemRB fills the var from `unhardcoded/shared/defaults.ini` (3) before GUIScripts run, so nothing needs to move to `SetupGame`. (4) No per-skill thief cap, recorded as intended (BG2 model) in [Character rules](/gameplay/character-rules.md). `chargen_rules` now asserts the voice by sex and the difficulty default; chargen_rules, chargen_hub, chargen_clicks, chargen_race_class, chargen_abilities_skills, custom_party_chargen and pregen_party pass.
 
 ## Context
 Found by [review-gemini-work-claude](/tasks/review-gemini-work-claude.md).

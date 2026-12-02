@@ -287,6 +287,52 @@ def make_base_cre(template):
     return bytes(b)
 
 
+# The PC template (demo protagon.cre) uses animation 0xC800 = CHMB1, IE_ANI_CODE_MIRROR, but the demo ships
+# only CHMB1G11 (stand/walk) and CHMB1G17 (awake). Every other stance asks GemRB for a missing BAM and logs
+# "Couldn't create animationfactory" each frame (READY -> CHMB1G1, e.g. in dialog). Until the PCs get real
+# Dark Sun sprites, each missing file is a copy of G11 whose cycle c shows G11's cycle c % 9 (all VHR stance
+# offsets are multiples of 9, so the orientation is right; every stance looks like standing).
+PC_ANIM = 'CHMB1'
+PC_ANIM_SUFFIXES = ('G1', 'G12', 'G13', 'G14', 'G15', 'G16', 'G18', 'G19', 'CA',
+                    'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'SA', 'SX', 'SS')
+PC_ANIM_CYCLES = 99                                         # highest VHR cycle: get-up 81 + 8 orientations
+
+
+def stand_placeholder_bam(g11):
+    """G11 (9 cycles, BAM V1) -> the same frames with PC_ANIM_CYCLES cycles, cycle c = G11 cycle c % 9."""
+    assert g11[:8] == b'BAM V1  ', g11[:8]
+    nf, nc, ck, fo, po, lo = struct.unpack_from('<HBBIII', g11, 8)
+    ct = fo + nf * 12                                       # cycle table follows the frame entries
+    cycles = [struct.unpack_from('<HH', g11, ct + 4 * c) for c in range(nc)]
+    end = ct + 4 * nc
+    grow = 4 * (PC_ANIM_CYCLES - nc)
+    assert po >= end and lo >= end, 'palette/lookup table before the cycle table'
+    out = bytearray(g11[:ct])
+    struct.pack_into('<HBBIII', out, 8, nf, PC_ANIM_CYCLES, ck, fo, po + grow, lo + grow)
+    for f in range(nf):                                     # frame data offsets (bit 31 = not RLE) move too
+        v, = struct.unpack_from('<I', out, fo + f * 12 + 8)
+        if (v & 0x7FFFFFFF) >= end:
+            struct.pack_into('<I', out, fo + f * 12 + 8, v + grow)
+    for c in range(PC_ANIM_CYCLES):
+        out += struct.pack('<HH', *cycles[c % nc])
+    return bytes(out + g11[end:])
+
+
+def pc_anim_placeholders(ovr):
+    """Writes the missing CHMB1 stance BAMs (see PC_ANIM) into ovr; returns how many."""
+    names = {f.upper(): f for f in os.listdir(ovr)}
+    g11 = names.get(f'{PC_ANIM}G11.BAM')
+    if not g11:
+        return 0
+    bam = stand_placeholder_bam(open(os.path.join(ovr, g11), 'rb').read())
+    n = 0
+    for s in PC_ANIM_SUFFIXES:
+        if f'{PC_ANIM}{s}.BAM' not in names:
+            open(os.path.join(ovr, f'{PC_ANIM}{s}.BAM'), 'wb').write(bam)
+            n += 1
+    return n
+
+
 def psi_spl(name_ref):
     s = bytearray(rules.spl([]))
     struct.pack_into('<ii', s, 0x08, name_ref, name_ref)
@@ -312,6 +358,7 @@ def compile(src, ovr, template, strref):
                         ''.join(f'{x:<9}' for x in psi))
     # clean empty PC template for custom chargen
     open(os.path.join(ovr, 'DSBASE.CRE'), 'wb').write(make_base_cre(template))
+    pc_anim_placeholders(ovr)
     # all 34 DS1 psionic powers as stub innate SPLs + DSPSION.2DA for chargen
     psi_rows = []
     for sid, name, disc, desc in PSI_LIST:

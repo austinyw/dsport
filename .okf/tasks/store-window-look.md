@@ -3,11 +3,11 @@ type: task
 title: 'Store window: Dark Sun look'
 description: 'Replace the store window placeholder panel with Dark Sun-style art, the way the dialog window is being matched to the original.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: [/tasks/store-window.md]
-touches: [tools/storeui.py, gemrb/override/guistore.chu, gemrb/override/storewin.png]
+touches: [tools/storeui.py, tools/build_game.py, gemrb/override/guistore.chu, gemrb/override/storewin.png]
 tags: [shops, ui, art]
 generated:
   by: claude-code/claude-opus-5-5
@@ -22,6 +22,8 @@ sources:
 
 ## Goal
 The [store window](/tasks/store-window.md) uses a plain brown placeholder background (`storewin.png`) and the demo's slot, button and scrollbar BAMs. Make it look like Dark Sun's UI.
+
+**Result (2026-12-01):** DS1 has no separate shop screen: it trades in its inventory screen (WIND 13500, title "SELL"). The store window keeps the BG2 layout and is dressed in that screen's art, built from RESOURCE.GFF by `storeui.art` in Stage A (backdrop BMP 13001, dialog stone panes, BMP 10001 title bar, BMP 5016 button BAM `DSSTBTN`, DS orange/yellow text); the committed placeholder `storewin.png` is gone. Differences left (demo slots and scrollbars, no DS item grid, no reference capture of the original) are in [GemRB custom GameType](/engine/gemrb-custom-gametype.md); follow-up [store-window-ds-slots](/tasks/store-window-ds-slots.md).
 
 ## Context
 - `tools/storeui.py` writes the layout (`guistore.chu`) and the background; rerun it after changes. The controls are positioned in that script, `DSStore.py` only fills them.
