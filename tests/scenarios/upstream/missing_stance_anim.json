@@ -1,0 +1,21 @@
+{
+  "name": "missing_stance_anim",
+  "about": "GemRB must survive PlaySequence/SetSequence on an actor whose stance BAM is missing (gemrb-crash-missing-animation): Player1 is polymorphed to 0x0400 (avatars.2da SKLH, no SKLH*.BAM in the port), then plays READY. Stock 0.9.5 and master dereference the null GetAnimation() result in PlaySequenceCore and crash (0xC0000005); with the fix it only logs the missing BAM. Kept out of --all (tests/scenarios/upstream/) until the shipped GemRB has the fix: run it with DS_GEMRB pointing at a patched install.",
+  "start": {"area": "D1RG2A", "pos": [2100, 1060]},
+  "timeout": 40,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1042)", "timeout": 5000},
+    {"dialog": "S002E051"},
+    {"wait": 600},
+    {"continue": true},
+    {"wait": 500},
+    {"do": "Polymorph(1024)"}, {"wait": 500},
+    {"do": "SetSequence(7)"}, {"wait": 600},
+    {"do": "SetSequence(4)"}, {"wait": 600},
+    {"do": "SetGlobal(\"DS_SEQ_ALIVE\",\"GLOBAL\",1)"},
+    {"until": "Global(\"DS_SEQ_ALIVE\",\"GLOBAL\",1)", "timeout": 3000},
+    {"expect": "Global(\"DS_SEQ_ALIVE\",\"GLOBAL\",1)", "label": "GemRB still runs after SetSequence on a missing stance BAM"},
+    {"log": "Couldn't create animationfactory: SKLH", "label": "the missing BAM is only logged"}
+  ],
+  "dialogs": {}
+}
