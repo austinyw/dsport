@@ -3,7 +3,7 @@ type: task
 title: 'Offer the buffered BCS read to GemRB upstream'
 description: 'Option (a) of bcs-buffered-read: rebase the 8-line CacheScript fix on GemRB master and submit it as a PR (outward-facing, under the user''s name).'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 3
 size: S
 depends_on: [/tasks/gemrb-source-build.md]
@@ -59,6 +59,26 @@ GemRB parses scripts from memory instead of byte-wise `FileStream` reads, in an 
 
 ## Done when
 The PR is open on github.com/gemrb/gemrb (with the Tracy numbers), and its link is recorded in [GemRB reference](/reference/gemrb-reference.md).
+
+## Status (2026-12-01): ready to push, `/code-review max` still owed
+- **Commit:** `75ffdbe86` on `pr-bcs-upstream-patch` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-bcs-upstream-patch`, on upstream/master `1900789bd`), SSH-signed, 10 lines in `CacheScript`: read `stream->Size()` bytes into a `malloc` buffer, wrap it in a `MemoryStream` with the file's `originalfile`, delete the file stream. Same idiom as `SliceStream` (SlicedStream.cpp). Build: `gemrb-build\pr-bcs-upstream-patch-install` (`-DUSE_TESTS=ON`).
+- **0.9.5 backport:** `b01734ee5` on `test-bcs-upstream-patch` (from `ship`), built at `gemrb-build\test-bcs-upstream-patch-install`. Scenario suite on it (`DS_GEMRB` set, run.log confirms its plugins): 83/83 pass; cfgs rewritten without `DS_GEMRB` afterwards. Master build: GemRB demo starts and runs (`tools/gemrb_fullscreen_probe.py ...\pr-bcs-upstream-patch-install 800x600 1`, exit 0). The core tests on master were run by the previous session (commit message); not rerun here.
+- `tools/tracy/buffered-bcs.patch` now holds the clean master diff (no `DSPORT EXPERIMENT` markers).
+- **Own review (one pass, this session):** `Size()` is the decrypted size (`CheckEncrypted` subtracts the 2-byte header) and the `MemoryStream` gets the decrypted bytes with `Encrypted = false`, so encrypted BCS files still parse. `malloc(0)` on an empty file: `ReadLine` fails as before, "Not a Compiled Script file". The `Read` return value is not checked (a short read would leave the buffer tail uninitialised); `SliceStream` does the same, so it matches house style, but a reviewer may ask for `if (stream->Read(data, size) != size)` handling.
+- **Owed:** the adversarial `/code-review max` from [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Perfect commits"). Unattended workers may not run it, so this task stops at `needs-user`: [bcs-upstream-patch-submit](/tasks/bcs-upstream-patch-submit.md) carries the rest.
+
+### PR text draft
+Title: `GameScript::CacheScript: parse scripts from a memory buffer`
+
+> The script parser reads with `DataStream::ReadLine`, one `Read` per byte. On a `FileStream` each is a `ReadFile` (Windows) or `fread`, so scripts loaded from loose files (override) cost ~0.75 us per byte: a 2.5 MB area script took 1.9 s to read line by line, 14 ms from a `MemoryStream`. Measured with Tracy on a total conversion: area load 2271 -> 239 ms and 669 -> 251 ms. This reads the resource once and parses the copy, like `SliceStream` does for small biffed resources.
+>
+> Alternative, if preferred: a read buffer in `FileStream` or a block-reading `ReadLine`, which would also speed up 2DA/IDS loading from loose files. Happy to rework it that way.
+>
+> Tested on Windows 10 (MSVC): demo runs, core tests match master.
+
+## Questions for the user
+1. Run `/code-review max` on `pr-bcs-upstream-patch` (or accept the one-pass review above)?
+2. Then push `pr-bcs-upstream-patch` to `austinyw/gemrb` and open the PR with the text above (goes out under your name).
 
 ## Depends on
 - [gemrb-source-build](/tasks/gemrb-source-build.md) (to build and test the fix against master in its own worktree), and the user's go-ahead before submitting.
