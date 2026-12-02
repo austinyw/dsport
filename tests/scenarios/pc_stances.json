@@ -1,0 +1,30 @@
+{
+  "name": "pc_stances",
+  "about": "Every PC stance has sprites: the PCs use the demo animation 0xC800 (CHMB1, CODE_MIRROR), of which the demo ships only G11/G17; tools/pregens.py fills the other stances with stand placeholders. Player1 plays ready, damage, head turn, cast, attack and sleep in the arena and in D1RG1A; no 'Couldn't create animationfactory' line may appear (missing-animation-chmb1).",
+  "start": {"area": "D1RG2A", "pos": [2100, 1060]},
+  "timeout": 60,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1042)", "timeout": 5000},
+    {"dialog": "S002E051"},
+    {"wait": 600},
+    {"shot": "arena_dialog_ready"},
+    {"continue": true},
+    {"wait": 500},
+    {"do": "SetSequence(7)"}, {"wait": 600},
+    {"do": "SetSequence(4)"}, {"wait": 600},
+    {"do": "SetSequence(6)"}, {"wait": 600},
+    {"do": "SetSequence(2)"}, {"wait": 600},
+    {"do": "SetSequence(11)"}, {"wait": 600},
+    {"shot": "arena_stances"},
+    {"do": "LeaveAreaLUA(\"D1RG1A\",\"\",[2300.1680],0)"},
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1026)", "timeout": 8000},
+    {"wait": 1000},
+    {"do": "SetSequence(7)"}, {"wait": 600},
+    {"do": "SetSequence(4)"}, {"wait": 600},
+    {"do": "SetSequence(16)"}, {"wait": 600},
+    {"do": "SetSequence(7)"}, {"wait": 600},
+    {"shot": "d1rg1a_stances"},
+    {"no_log": "Couldn't create animationfactory", "label": "no PC stance is missing its BAM"}
+  ],
+  "dialogs": {}
+}
