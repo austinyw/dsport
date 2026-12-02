@@ -738,6 +738,12 @@ class DialogBuilder:
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[key] = v; return
+        r = A.rename_actions(tgt, val, env, chunk)  # obj.72 = name(-N): the object is renamed
+        if r is not None:
+            actions.extend(r[0])
+            if r[1]:
+                self.note(chunk, ins, r[1])
+            return
         r = A.mind_actions(tgt, val, env, chunk)     # obj.75 = v: the AI disposition
         if r is not None:
             actions.extend(r[0])
