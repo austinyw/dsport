@@ -2,7 +2,8 @@
 
 One data spec here -> classes.2da, clskills.2da, races.2da, kitlist.2da, xplevel.2da, xpcap.2da, the HP tables,
 ability.2da, abracead/abracerq/abclasrq, abdcscrq/abdcdsrq, dualclas.2da, itemuse.2da, class.ids, race.ids, kit.ids,
-and the gladiator kit's abilities (clabglad.2da, dsgladpf.spl, dsgladac.spl).
+strmod/strmodex.2da (DSUN.EXE's STR tables), and the gladiator kit's abilities (clabglad.2da, dsgladpf.spl,
+dsgladac.spl).
 Names and descriptions need strrefs, so build_game.py calls write(OVR, strref) before it writes dialog.tlk.
 
 Sources (see the OKF concept /rules/character-rules.md): DSUN.EXE (race/class masks, racial modifiers, XP rows and
@@ -217,6 +218,28 @@ ALIGN_COLS = ['L_G', 'L_N', 'L_E', 'N_G', 'N_N', 'N_E', 'C_G', 'C_N', 'C_E']
 def read_grid(exe_path):
     exe = open(exe_path, 'rb').read()
     return exe[GRID_OFFSET:GRID_OFFSET + GRID_SIZE]
+
+
+# Strength (strmod.2da, rows = STR 0..25, read by row position): to-hit and damage are DSUN.EXE's own
+# 26-byte tables (DGROUP 0x7c2 / 0x7a8, file 0x49122 / 0x49108; ref rules-tables.md section 4), which
+# match the 2e PHB and go on to STR 25 (+7 hit, +14 damage). Bend bars (%) and weight allowance (lb)
+# are the PHB Table 1 columns (the exe has no such table). DS1 has no exceptional (18/xx) Strength
+# (classes.2da STREXTRA 0), so strmodex.2da is all zeros.
+STR_DAMAGE_OFFSET, STR_HIT_OFFSET = 0x49108, 0x49122
+STR_BEND_BARS = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 4, 4, 7, 7, 10, 13, 16, 50, 60, 70, 80, 90, 95, 99]
+STR_WEIGHT = [0, 1, 1, 5, 10, 10, 20, 20, 35, 35, 40, 40, 45, 45, 55, 55, 70, 85, 110,
+              485, 535, 635, 785, 935, 1235, 1535]
+
+
+def str_tables(exe_path):
+    exe = open(exe_path, 'rb').read()
+    sb = lambda off: [b - 256 if b > 127 else b for b in exe[off:off + 26]]
+    hit, dmg = sb(STR_HIT_OFFSET), sb(STR_DAMAGE_OFFSET)
+    assert hit[18] == 2 and dmg[18] == 4 and hit[25] == 7 and dmg[25] == 14, ('not the DS1 STR tables', hit, dmg)
+    cols = ['TO_HIT', 'DAMAGE', 'BEND_BARS_LIFT_GATES', 'WEIGHT_ALLOWANCE']
+    return {'STRMOD.2DA': _table(cols, [(str(i), [hit[i], dmg[i], STR_BEND_BARS[i], STR_WEIGHT[i]])
+                                        for i in range(26)], '0'),
+            'STRMODEX.2DA': _table(cols, [(str(i), [0, 0, 0, 0]) for i in range(101)], '0')}
 
 
 def legal_sets(grid, ds_race):
@@ -582,6 +605,7 @@ def tables(grid, strref):
 
 def write(ovr, strref, exe_path):
     out = tables(read_grid(exe_path), strref)
+    out.update(str_tables(exe_path))
     for name, text in out.items():
         if isinstance(text, bytes):
             open(os.path.join(ovr, name.lower()), 'wb').write(text)
@@ -597,7 +621,7 @@ if __name__ == '__main__':
         return seen.setdefault(t, 100000 + len(seen))
     import paths
     exe = sys.argv[1] if len(sys.argv) > 1 else os.path.join(paths.DS1_DATA, 'DSUN.EXE')
-    for name, text in tables(read_grid(exe), fake).items():
+    for name, text in {**tables(read_grid(exe), fake), **str_tables(exe)}.items():
         if len(sys.argv) > 2 and sys.argv[2].upper() not in name:
             continue
         print('==', name); print(text.hex(' ', 16) if isinstance(text, bytes) else text)
