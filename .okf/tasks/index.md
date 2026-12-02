@@ -4,7 +4,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [obj_special(0x20+k).72 = name(-N) sets register k; lever 2268 guard fight](other-id-assignment.md) - GPL 17@0x0350 assigns OTHER's id (obj_special(0x28).72 = name(-160)) to point gname[8] at object 160; the translator says "assignment not expressible". Model it as a register set and prove lever 2268's guard fight. (P3, S)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Strength gives no to-hit or damage bonus (demo strmod.2da)](strength-bonus-table.md) - The build copies the GemRB demo's strmod.2da, which has a single row: no creature or PC gets the 2e Strength to-hit/damage bonus. Write the 2e (DS) tables. (P3, S)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P3, S)
@@ -19,6 +18,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Journal tracks quests and decisions](journal-quest-tracking.md) - Record important decisions and quests in the journal as BG2 does. (P4, L)
 * [Map note flags BAM](map-note-flags.md) - Opening the area map logs "Couldn't find FLAG1.bam": GemRB loads it for map-note markers and the demo data has none. (P4, S)
 * [Music: render the General MIDI score with Windows' GM set instead of the OPL2 model](music-gm-render.md) - The user picked the sound of DS1's GSEQ score on the Microsoft GS Wavetable Synth (general_midi_mid in Windows Media Player). Render GSEQ at build time with FluidSynth and the PC's own gm.dls, reverb dialed back; a free soundfont where gm.dls is missing. (P4, L)
+* [RANGE between two non-party creatures, neither the owner](range-creature-pair.md) - RANGE(name(-A), name(-B)) op n where neither side is the owner or the party still raises "RANGE between objects the owner is not one of" (133 TODO lines in the DS1 BAFs, e.g. GPL 17@0x036b, lever 2268). (P4, M)
 * [Keep RANGE mirror counts right when the party leaves the creature's area](range-mirror-stale-count.md) - A DSRG<oid>_<r> count of a multiply placed creature stays at 1 after the party leaves its area (its script stops), and readers of such creatures have no InMyArea guard. (P4, S)
 * [Treat the owner's own name as Myself in RANGE](range-owner-self-name.md) - RANGE(gname[5], name(-2013)) in DS2013's own script still raises "RANGE between objects the owner is not one of": obj_ref gives "DS2013", not Myself. (P4, S)
 * [Scenarios on a pregen party](scenarios-on-pregens.md) - Harness scenarios still start with the demo protagonist (Player1 alone, human, class 155); move the default to a DS pregen so dialogs that test Race/Class see a real DS PC. (P4, M)
@@ -257,6 +257,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Music and sound](music-and-sound.md) - Convert DS music (XMI) and sound effects (VOC) and translate MUSIC/SOUND/MUSIC_LEVEL. (P3, L)
 * [Adjacency tests for clicks](nextto-adjacency.md) - DS handlers test NEXTTO(gname[5], obj); today a click works from any distance. (P3, M)
 * [OKF catch-up: close the gaps since the backfill and validate the bundle](okf-catch-up.md) - Instead of a full /okf re-run: fill the few concept gaps left by commits since the 2026-11-24 backfill (stores, default resolution, gen_ids BashDoor) and run okf:validate over the whole bundle. (P3, S)
+* [obj_special(0x20+k).72 = name(-N) sets register k; lever 2268 guard fight](other-id-assignment.md) - GPL 17@0x0350 assigns OTHER's id (obj_special(0x28).72 = name(-160)) to point gname[8] at object 160; the translator says "assignment not expressible". Model it as a register set and prove lever 2268's guard fight. (P3, S)
 * [Give the party characters real Dark Sun sprites](pc-animation.md) - The PCs still use the GemRB demo animation 0xC800 (CHMB1) with stand-only placeholders for every other stance, so a dead or sleeping PC stands upright; convert the DS1 party sprites into a PC animation. (P3, L)
 * [Translate party-to-creature RANGE distances by the chosen route](range-party-distance-port.md) - Build step after range-party-distance: translate the ~65 RANGE(gname[5], X) op n script sites (X a creature, owner neither side) by the route the user picks there (mirror global in X's CRE script, or NextTriggerObject on a fixed GemRB). (P3, L)
 * [Remove the Dark Sun junctions left in the workspace root](remove-game-junctions.md) - gemrb-folder-layout moved the games to D:\Downloads\gemrb\games and left junctions at the old paths for branches made before the move. Remove them once no such branch is left. (P3, S)

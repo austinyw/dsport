@@ -58,8 +58,30 @@ def unwrap(e):
     return e
 
 
+ALIAS = '// ALIAS'       # `// ALIAS "DS<N>" <obj>`: <obj> was renamed to N (actions.rename_actions)
+
+
+def resolve_aliases(acts):
+    """After an ALIAS marker, every action naming "DS<N>" is repeated for the renamed object; markers go."""
+    out, alias = [], {}
+    for a in acts:
+        if a.startswith(ALIAS):
+            name, obj = a[len(ALIAS):].split(None, 1)
+            alias.setdefault(name, [])
+            if obj not in alias[name]:
+                alias[name].append(obj)
+            continue
+        out.append(a)
+        if not a.lstrip().startswith('//'):
+            for name, objs in alias.items():
+                if name in a:
+                    out.extend(a.replace(name, o) for o in objs)
+    return out
+
+
 def order_actions(acts):
     """DestroySelf() ends the actor's queue: nothing queued after it runs. Move it last."""
+    acts = resolve_aliases(acts)
     return [a for a in acts if 'DestroySelf()' not in a] + [a for a in acts if 'DestroySelf()' in a]
 
 
