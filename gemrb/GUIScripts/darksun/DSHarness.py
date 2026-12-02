@@ -156,7 +156,7 @@ def _MenuTick():
 	if S.get("in_game") or S.get("phase") == "done":
 		return
 	now = time.time()
-	if now - S["t0"] > S["sc"].get("timeout", 120):
+	if not S["sc"].get("manual") and now - S["t0"] > S["sc"].get("timeout", 120):
 		Finish("timeout")
 		return
 	if S.get("phase") != "menu" or now < S["wait_until"]:
@@ -671,7 +671,8 @@ def Finish(reason):
 			pass
 	CheckEffects(final=True)
 	Emit("done", reason=reason)
-	GemRB.Quit()
+	if not S["sc"].get("manual"):   # manual mode: the user closes the game, never the harness
+		GemRB.Quit()
 
 
 def Tick():
@@ -687,7 +688,8 @@ def _Tick():
 	if S.get("phase") == "done" or not S.get("in_game"):
 		return   # back on the start menu (to_menu): MenuTick runs the return_steps
 	now = time.time()
-	if now - S["t0"] > S["sc"].get("timeout", 120):
+	manual = S["sc"].get("manual")   # harness.py --manual: no steps, no timeout; the user plays until closing
+	if not manual and now - S["t0"] > S["sc"].get("timeout", 120):
 		Finish("timeout")
 		return
 	if now < S["wait_until"]:
@@ -711,6 +713,11 @@ def _Tick():
 		return
 	CheckEffects()
 	TrackCombat()
+	if manual:   # hand the game to the user: keep recording hp/deaths, run no steps
+		if S["phase"] != "manual":
+			S["phase"] = "manual"
+			Emit("manual", msg="steps skipped; the game stays open until the user closes it")
+		return
 
 	if "pending" in S:
 		if GemRB.GetVar("DialogChoose") not in (-3, 0xFFFFFFFD, None):
