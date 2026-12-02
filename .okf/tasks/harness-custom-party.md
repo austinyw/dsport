@@ -3,7 +3,7 @@ type: task
 title: 'Harness: custom parties'
 description: 'Scenarios should create specific parties (classes, items) for tests.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: [/tasks/ds1-party-chargen.md]
@@ -28,6 +28,9 @@ sources:
 
 ## Done when
 A scenario uses a custom party.
+
+## Result
+Done: `start.party` accepts a list of member specs (DSHarness.PartyDrafts -> SetupGame.CreateCustomParty -> DSCharGenRules.FinalizePC); per-member `items`. `tests/scenarios/custom_party.json` passes 8/8 (2026-12-02); `stat_roll_halfling` (pregen party) still passes.
 
 ## Depends on
 - [DS1 party creation](/tasks/ds1-party-chargen.md)

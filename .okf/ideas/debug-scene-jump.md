@@ -17,7 +17,7 @@ sources:
 
 # Jump to scenes with preset state
 
-Instantly jump to scenes and decision points with a default party, or with parameter objects that create specific parties, items or quest logs. Done for area/pos/globals/items/actions ([Scenario format](/testing/scenario-format.md)); custom parties remain.
+Instantly jump to scenes and decision points with a default party, or with parameter objects that create specific parties, items or quest logs. Done for area/pos/globals/items/actions ([Scenario format](/testing/scenario-format.md)) and for custom parties (start "party" as a list of member specs, task harness-custom-party). Quest logs remain.
 
 ## Tasks
 - [Harness: custom parties](/tasks/harness-custom-party.md)

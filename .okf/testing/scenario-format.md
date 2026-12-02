@@ -43,7 +43,16 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
     "pre_globals": {"DS_AREA": 1042}, // set before any game script runs (1042: skip the start area's
                                       // init and with it the arena opening)
     "party": 3                     // a pregen party 1-5 (SetupGame.py, tools/pregens.py) as Player1-4;
-                                   // default 0: the demo's protagonist alone (all older scenarios)
+                                   // default 0: the demo's protagonist alone (all older scenarios).
+                                   // Or a custom party, a list of member specs (Player1-N, custom_party):
+                                   // [{"name": "Pip", "race": "HALFLING", "sex": "F", "class": "THIEF",
+                                   //   "kit": "GLADIATOR", "stats": {"CHA": 15} or [STR,DEX,CON,INT,WIS,CHA],
+                                   //   "alignment", "profs", "skills", "psionics", "portrait",
+                                   //   "items": ["DI01013"]}]  -- every key optional (HUMAN FIGHTER "PC<n>");
+                                   // DSHarness.PartyDrafts fills the rest like chargen's quick fill (abilities
+                                   // from a fixed seed per slot) and FinalizePC builds them as chargen does;
+                                   // an illegal draft (a class the race can't take) raises in SetupGame.py.
+                                   // "items" are created on that member at setup.
   },
   "baf": {"DSTEST": "tests/baf/dstest.baf"},   // compiled to build/ds1/override/DSTEST.BCS first
   "watch": ["EXTRA_GLOBAL"],       // globals to diff; dialog globals are added automatically
