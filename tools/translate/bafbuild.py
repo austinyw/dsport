@@ -795,6 +795,12 @@ class ArmSets:
 
     def resolve(self, text):
         """Placeholders -> masks (+ the arms of atoms left out, inline); arm blocks first."""
+        blocks, text = self.split(text)
+        return blocks + text
+
+    def split(self, text):
+        """resolve() as (arm blocks, script text): a dispatch script puts the arm blocks of all its handlers at
+        its top, above every block that could match without Continue() and hold them off."""
         occ = {}
         for i, arms in enumerate(self.paths):
             for a in arms:
@@ -816,7 +822,7 @@ class ArmSets:
             return '\n'.join(m.group(1) + x for x in lines)
         text = re.sub(rf'^( *)SetGlobal\("{re.escape(self.var)}","GLOBAL",@(\d+)\)$', sub, text, flags=re.M)
         if not kept:
-            return text
+            return '', text
         out = [f'// trigger arms of {self.pc} (bafbuild ArmSets): a path sets the bits of its arm groups in '
                f'{self.var}; they are armed at the start of the next tick']
         for ps in kept:
@@ -824,7 +830,7 @@ class ArmSets:
             out += ['    ' + a for a in atoms[ps]] + ['    Continue()', 'END']
         out += ['', 'IF', f'  !Global("{self.var}","GLOBAL",0)', 'THEN', '  RESPONSE #100',
                 f'    SetGlobal("{self.var}","GLOBAL",0)', '    Continue()', 'END', '']
-        return '\n'.join(out) + '\n' + text
+        return '\n'.join(out) + '\n', text
 
 
 def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None):
@@ -871,9 +877,10 @@ def box_poly(area, scale, box):
 
 
 def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False, start_head=(),
-              arm_sets=False):
+              arm_sets=False, arm_out=None):
     """Units -> BAF: unit 0 under `start_guard` while PC = 0 (its paths also get `start_head` / `start_tail`),
-    unit n while PC = n (+ `resume_guard`). `arm_sets`: shared trigger arms (ArmSets), blocks first."""
+    unit n while PC = n (+ `resume_guard`). `arm_sets`: shared trigger arms (ArmSets), blocks first; with
+    `arm_out` (a list) the arm blocks are appended to it instead (the caller puts them at the script's top)."""
     arms = ArmSets(f'{pc}_ARM', pc) if arm_sets else None
     out = [blocks_baf(paths, list(start_guard) + [f'Global("{pc}","GLOBAL",0)'], start_tail, header, dlg_guard,
                       start_head, arms)
@@ -881,7 +888,14 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
            blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + list(resume_guard), (),
                       f'resume point {uid} of {pc}', dlg_guard, arms=arms)
            for uid, paths in units]
-    return arms.resolve('\n'.join(out)) if arms else '\n'.join(out)
+    if not arms:
+        return '\n'.join(out)
+    blocks, text = arms.split('\n'.join(out))
+    if arm_out is None:
+        return blocks + text
+    if blocks:
+        arm_out.append(blocks)
+    return text
 
 
 def _write(bdir, name, text):
@@ -1452,8 +1466,10 @@ def translate_inits(ctx, regions, src_dir):
                 hu = h.build_handler(ch, off)
                 hhead = (f'{name}: move-trigger handler GPL {ch}@{off:#06x} (region {rid:02X}), '
                          f'{kind} script; {len(hu)} unit(s), {len(h.todo)} TODO(s).')
+                # region scripts run every tick (Map::UpdateScripts -> InfoPoint::Update), so arm blocks do too
                 _write(bdir, name, units_baf(hu, h.pc, ['Entered([ANYONE])'], hhead,
-                                             start_head=EXIT_RELEASE if kind == 'travel region' else ()))
+                                             start_head=EXIT_RELEASE if kind == 'travel region' else (),
+                                             arm_sets=True))
                 scripts[(ch, off)] = name
                 todo[rid] += [(f'{name}.baf', t) for t in h.todo]
             return scripts[(ch, off)]
@@ -1476,6 +1492,7 @@ def translate_inits(ctx, regions, src_dir):
     done, blocks = set(), {}                   # blocks: (host, key) -> [(order, text)]
     pickup_done = set()                        # (host key, oid) whose PICKUP detector blocks are written
     click_uw_fallback = set()                  # (rid, oid) whose no-item click fallback block is written
+    arm_blocks = {}                            # host key -> ArmSets blocks of its handlers (at the script's top)
     from translate import driver               # (driver imports dlgbuild; no cycle at module load)
     dstats, dreasons, dtodo = collections.Counter(), collections.Counter(), []
     calls_done, call_text = set(), {}
@@ -1604,9 +1621,6 @@ def translate_inits(ctx, regions, src_dir):
             head_text = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '
                     f'{len(hu)} unit(s), {len(h.todo)} TODO(s).')
             # an actor's resumed block must not interrupt what the handler ordered (GOXY, ...)
-            text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
-                             resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
-                             dlg_guard=letter in 'NLW' or talker_click)
             if click:
                 hkey, order = ('click', (rid, oid)), -2 if letter == 'W' else CLICK_ORDER.index(letter)
             elif sensor:
@@ -1614,6 +1628,12 @@ def translate_inits(ctx, regions, src_dir):
             else:
                 hkey = ('actor', oid) if host == 'actor' else ('area', rid)
                 order = -2 if letter == 'W' or talker_click else DISPATCH_ORDER.index(letter)
+            # shared trigger arms (ArmSets) only where no action queue is interrupted: an arm block on a busy
+            # actor (or sensor) would Stop() its queue, so those keep their arms inline
+            text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, start_head=head,
+                             resume_guard=['ActionListEmpty()'] if eff_host in ('actor', 'sensor') else [],
+                             dlg_guard=letter in 'NLW' or talker_click,
+                             arm_sets=hkey[0] in ('click', 'area'), arm_out=arm_blocks.setdefault(hkey, []))
             add(blocks, hkey, (order, text))
             for t in h.todo:
                 add(todo, rid, (where, t))
@@ -1654,6 +1674,7 @@ def translate_inits(ctx, regions, src_dir):
               for o, t in bl]
         text = '\n'.join(t for _, t in sorted(bl, key=lambda x: x[0]))
         if host == 'click':                     # info point(s) over the object's placements in its region
+            text = ''.join(arm_blocks.get((host, k), ())) + text    # arm blocks above all its handlers' blocks
             rid, oid = k
             a = ctx.areas[rid]
             n = n_scripts.get(rid, 0); n_scripts[rid] = n + 1
@@ -1684,7 +1705,9 @@ def translate_inits(ctx, regions, src_dir):
             area_extra[k] = text
     for rid, text in area_text.items():
         extra = area_extra.get(rid, '')
-        _write(bdir, ctx.areas[rid].name, bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
+        # arm blocks of the area's object-trigger handlers first: above the bout's and the init's blocks (which
+        # end without Continue() and would hold them off while they match)
+        _write(bdir, ctx.areas[rid].name, ''.join(arm_blocks.get(('area', rid), ())) + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
                                                   + extra if extra else '') + toggle_blocks(ctx, ctx.areas[rid]))
     with open(os.path.join(src_dir, 'todo', 'todo_script_dialogs.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'// dialogs started by scripts: {dict(dstats)}\n' + '\n'.join(dtodo) + '\n')
