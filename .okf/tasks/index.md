@@ -4,7 +4,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [A party member vanishes after a dialog and comes back later](party-member-vanishes.md) - User play-test (2026-12-01): when the opening dialog ended, one party member disappeared and reappeared later. Find which script or dialog action hides or moves them and fix it. (P1, M)
 * [Sligs attack Celgor during the first arena bout](arena-bout-sligs.md) - In scenario bout_pacing, creatures named Slig make about 40 attacks on Celgor ("Defiler") during his bout with the rampager. Find out whether DS1 puts sligs in that fight or whether bystanders turn hostile by mistake. (P2, S)
 * [obj_special(0x20+k).72 = name(-N) sets register k; lever 2268 guard fight](other-id-assignment.md) - GPL 17@0x0350 assigns OTHER's id (obj_special(0x28).72 = name(-160)) to point gname[8] at object 160; the translator says "assignment not expressible". Model it as a register set and prove lever 2268's guard fight. (P3, S)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
@@ -112,6 +111,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Party size 4](max-party-size-4.md) - Dark Sun has at most 4 party members: set the maximum party size to 4 in the game config and check that the GUI and scripts agree. (P1, S)
 * [Music plays WAY too fast and sounds worse after the OPL2 rewrite](music-too-fast.md) - User ear check of music-conversion-quality failed (2026-12-01): "if anything, it's worse. WAY too fast." The target is the user's Y: drive reference renders, which match what they heard on a Sound Blaster in 1993. (P1, M)
 * [Outcast dialog explosion (G2010001)](outcast-dialog-explosion.md) - Since talk-range-guards the Outcast's talk G2010001 exceeds the 1500-state budget and is not built: the NPC cannot be talked to. (P1, M)
+* [A party member vanishes after a dialog and comes back later](party-member-vanishes.md) - User play-test (2026-12-01): when the opening dialog ended, one party member disappeared and reappeared later. Find which script or dialog action hides or moves them and fix it. (P1, M)
 * [read_orders fails since the 2026-11-27 merges](read-orders-regression.md) - read_orders passed 4/4 before main merged build-size, continue-button-label and freed-prisoner-talk-delay, and 2 of 9 after (also run alone): Mow opens on the "Oh joy" page although the scenario sets OR25 = 11. (P1, S)
 * [Replace the old root name gemrb-win32-b33f0e7 after the rename](root-rename-paths.md) - The workspace root was renamed to D:\Downloads\gemrb; docs still named D:\Downloads\gemrb-win32-b33f0e7. (P1, S)
 * [search_flag fails on main: wrong state after "Goodbye." in Cragg's body dialog](search-flag-regression.md) - Scenario search_flag fails every run since script-fresh-locals: trace var mismatch on S1686355 (s1 -> s421 on "Goodbye."). (P1, M)
