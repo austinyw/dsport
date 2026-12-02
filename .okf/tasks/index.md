@@ -29,7 +29,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Journal tracks quests and decisions](journal-quest-tracking.md) - Record important decisions and quests in the journal as BG2 does. (P4, L)
 * [Map note flags BAM](map-note-flags.md) - Opening the area map logs "Couldn't find FLAG1.bam": GemRB loads it for map-note markers and the demo data has none. (P4, S)
 * [Missing animation CHMB1G1 (0xc800) floods the log in manual play](missing-animation-chmb1.md) - A manual session (arena, then D1RG1A) logged "Couldn't create animationfactory: CHMB1g1 (0xc800)" 26,940 times (3 MB of GemRB.log): some creature uses animation id 0xC800, which the port has no BAM for. (P4, S)
-* [Music: close the sound gap to the Y: references (instruments missing)](music-sound-match.md) - After the 2x speed fix, the user A/Bs our OPL2 render with the Y: reference renders. If they still prefer the reference sound, improve the OPL2 model or, with the user's OK, add a General MIDI render route. (P4, M)
 * [Scenarios on a pregen party](scenarios-on-pregens.md) - Harness scenarios still start with the demo protagonist (Player1 alone, human, class 155); move the default to a DS pregen so dialogs that test Race/Class see a real DS PC. (P4, M)
 * [Script round profile](script-round-profile.md) - Profile area/creature script rounds with Tracy in a busy area with no opening dialog; find the costly triggers. (P4, S)
 * [Walk/jog toggle](walk-jog-toggle.md) - Jog is the default; add a UI toggle (GemRB.GameControlToggleAlwaysRun). (P4, S)
@@ -62,6 +61,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Blocked (waiting on another task)
 
 * [Fullscreen and switching fullscreen/windowed](fullscreen-toggle.md) - The game runs fullscreen, and switching between fullscreen and windowed keeps the display, GUI and mouse working. (P2, S) - waits for [Upstream PR: window shrinks after leaving fullscreen](upstream-fullscreen-window-size.md), [Upstream PR: cursor lands outside the game after a fullscreen switch](upstream-fullscreen-cursor.md)
+* [Music: render at 44,100 Hz with a gentler low-pass (if the user picks B or C)](music-render-44k.md) - Brighten the OPL2 music: output at 44,100 Hz (the internal FS) with a 14 kHz low-pass, or none, instead of 22,050 Hz with a 10 kHz low-pass. Waits for the user's A/B pick in music-sound-match. (P4, S) - waits for [Music: close the sound gap to the Y: references (instruments missing)](music-sound-match.md)
 * [Fullscreen window size fix: carry out the user's choice](upstream-fullscreen-window-size-submit.md) - After the user answers upstream-fullscreen-window-size (no PR, PR anyway, or own build only): final review and hand-over of branch pr-upstream-fullscreen-window-size, or clean-up of its worktrees and builds. (P4, S) - waits for [Upstream PR: window shrinks after leaving fullscreen](upstream-fullscreen-window-size.md)
 * [Harness: turn a recorded session into a scenario](harness-play-to-scenario.md) - A tool turns a manual run's events.jsonl into a draft scenario JSON (start, talk/reply/click steps, expects from the recorded variable changes), so a manual repro becomes a regression test. (P5, S) - waits for [Harness: record manual play](harness-record-play.md)
 * [Harness: record manual play](harness-record-play.md) - In manual mode, DSHarness records each dialog opened, the replies offered and chosen, variable changes, area changes and actors created or removed to events.jsonl, and the report lists them. (P5, M) - waits for [Harness: manual mode](harness-manual-mode.md)
@@ -73,6 +73,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 * [Code and test audit of Claude/Opus work (Gemini/Antigravity only)](review-claude-work-gemini.md) - Gemini/Antigravity only — do not take in Claude Code/Opus. Audit code, commits, and harness scenarios written by Claude/Opus for bugs, sloppy or lazy implementations, and weak or misleading tests. (P2, M)
 * [Upstream PR: window shrinks after leaving fullscreen](upstream-fullscreen-window-size.md) - Each fullscreen->windowed switch (Ctrl+F) shrinks the GemRB window by 16x14 px on the user's PC. Cause found: WindowBlinds skins the window frame, and SDL restores the window by the unskinned frame size. A fix is committed on pr-upstream-fullscreen-window-size; the user decides whether it is worth an upstream PR. (P2, M)
+* [Music: close the sound gap to the Y: references (instruments missing)](music-sound-match.md) - After the 2x speed fix, the user A/Bs our OPL2 render with the Y: reference renders. If they still prefer the reference sound, improve the OPL2 model or, with the user's OK, add a General MIDI render route. (P4, M)
 
 ## Later (epics)
 
