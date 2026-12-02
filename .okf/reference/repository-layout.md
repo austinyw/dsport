@@ -15,11 +15,11 @@ sources:
 
 # Repository layout and commands
 
-Inputs: GemRB 0.9.5 win32 binary in the workspace root (source: the `ship` worktree @ b33f0e7). DS1 GOG in `games\Dark Sun`, DS2 GOG in `games\Dark Sun 2` ([Reference games](/reference/reference-games.md)). dsport is a local git repo with no remote.
+Inputs: GemRB built from source (`gemrb-build\ship-install`, from the `ship` worktree @ b33f0e7). DS1 GOG in `games\Dark Sun`, DS2 GOG in `games\Dark Sun 2` ([Reference games](/reference/reference-games.md)). dsport is a local git repo with no remote.
 
 ## Workspace (outside the repo, since 2026-12-01)
 ```
-D:\Downloads\gemrb\                    the root (paths.ROOT); still holds the downloaded GemRB binary until the user confirms its delete (/tasks/delete-downloaded-gemrb.md)
+D:\Downloads\gemrb\                    the root (paths.ROOT); no GemRB files since 2026-12-02 (the downloaded win32 binary was deleted)
   dsport\                              this repo
   games\Dark Sun\, games\Dark Sun 2\   the original games, read only (paths.DS1_DATA / DS2_DATA)
   gemrb\                               the one GemRB clone: origin = the user's fork, upstream = gemrb/gemrb
@@ -34,7 +34,7 @@ D:\Downloads\gemrb\                    the root (paths.ROOT); still holds the do
     tracy-install\, tracy-viewer\      the Tracy profiling build and Tracy's tools (/reference/tracy-profiling.md)
   profiles\                            .tracy captures, their CSV exports, Tracy build logs
 ```
-Write these paths in full in docs and tools. The binary in the root is deleted once a source build passes the scenario suite.
+Write these paths in full in docs and tools. Also in the root, not ours to touch: `Cache2\`, `rbtest\`, `tools-cf17\`, `2e pdfs\`, `extend2da.py`, `bg1_dialogue.jpg`, `dsun_dialogue.png`, `GemRB.cfg` (the user's).
 
 ## Layout
 ```
@@ -75,7 +75,7 @@ dsport/
 - Records (needed by the build): `.venv/Scripts/python.exe tools/dump_records.py "D:\Downloads\gemrb\games\Dark Sun" extract/ds1/records`
 - Build: `.venv/Scripts/python.exe tools/build_game.py` (about 70 s). It deploys GUIScripts to `build/gui/GUIScripts` (GemRB's common modules + `darksun/`, found through `GUIScriptsPath` in the cfg; nothing is written into the GemRB folder); after editing only GUIScripts, rebuild or run a scenario (the harness syncs `darksun/` itself).
 - Build stamps (`tools/buildstamp.py`): Stage A writes `work/ds1/buildstamp-a.json`, Stage B `build/BUILD_STAMP.json`, each the git blob ids of the build inputs (`tools/`, `gemrb/`, `patches/` as on disk, minus non-build tools such as harness.py and session.py). Both stamps hold the snapshot `build_game.py` takes when it starts, before it imports the translator (buildstamp-stage-start): a file changed while the build runs (a merge into main mid-build) leaves the build STALE, so the next check rebuilds it. `buildstamp.py` prints `build fresh` or `STALE: <why> -> rebuild: build_game.py <stage>` (exit 1). `harness.py` refuses a stale build (exit 2; GUIScripts-only changes are fine, it syncs them; `--stale-ok` overrides), and `session.py finish` queues a background rebuild of main's (`tools/mainbuild.py`: builds into `build/.next`, swaps it in).
-- Play: `gemrb.exe -c dsport\build\darksun-ds1.cfg`
+- Play: from `D:\Downloads\gemrb\gemrb-build\ship-install`, run `gemrb.exe -c D:\Downloads\gemrb\dsport\build\darksun-ds1.cfg`
 - **Scenario test (preferred):** `.venv/Scripts/python.exe tools/harness.py <scenario>` → PASS/FAIL report ([Play-test harness](/testing/play-test-harness.md), [Scenario format](/testing/scenario-format.md)). Write a scenario for each bug/feature instead of reading raw logs.
 - Smoke test (run from the GemRB root; `-Keys` also takes `CLICK@x.y`/`MOVE@x.y`; archives the previous GemRB.log first): `powershell -ExecutionPolicy Bypass -File dsport\tools\run_capture.ps1 -Cfg dsport\build\darksun-ds1-test.cfg -Out dsport\build\<dir> [-ClickX x -ClickY y -ClickShot n] [-Keys "1:RETURN"]`. Scripted steps are `Points` in `gemrb/GUIScripts/darksun/DSAutoTest.py` (a point = move the party; a function name in that module = call it; any other string = an IE action run by Player1; one step per 3 s tick). The harness replaced this for most uses.
 - Play-test transcript: after playing, `.venv/Scripts/python.exe tools/plain/dlgtrace.py` (reads build/ds1/GemRB.log, archives it to build/playlogs/). Traced builds are the default (`DS_TRACE=0` disables) ([Dialog path tracing](/testing/dialog-path-tracing.md)).
