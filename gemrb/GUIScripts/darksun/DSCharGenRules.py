@@ -468,7 +468,8 @@ def FinalizePC(slot, draft):
 
 	GemRB.CreatePlayer("dsbase", slot | 0x8000)   # clean empty template, exportable
 	GemRB.SetPlayerName(slot, draft["name"].strip(), 0)
-	GemRB.SetPlayerSound(slot, "male001")          # placeholder voice (demo)
+	if draft["sex"] == "M":
+		GemRB.SetPlayerSound(slot, "male001")      # placeholder voice (demo); the demo has no female set
 
 	GemRB.SetPlayerStat(slot, IE_EA, 2)
 	GemRB.SetPlayerStat(slot, IE_SEX, 1 if draft["sex"] == "M" else 2)
@@ -488,9 +489,8 @@ def FinalizePC(slot, draft):
 	GemRB.SetPlayerStat(slot, IE_LEVEL2, levels[1] if len(levels) > 1 else 0)
 	GemRB.SetPlayerStat(slot, IE_LEVEL3, levels[2] if len(levels) > 2 else 0)
 
-	# native GemRB progression: saves, THAC0, HP
-	if GemRB.GetVar("Difficulty Level") is None:
-		GemRB.SetVar("Difficulty Level", 2)
+	# native GemRB progression: saves, THAC0, HP ("Difficulty Level", read by SetupHP,
+	# comes from GemRB's unhardcoded/shared/defaults.ini or the player's darksun.ini)
 	GemRB.SetPlayerStat(slot, IE_TOHIT, 20)
 	GemRB.SetPlayerStat(slot, IE_MAXHITPOINTS, 0)
 	GemRB.SetPlayerStat(slot, IE_HITPOINTS, 0)

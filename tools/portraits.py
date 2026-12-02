@@ -9,7 +9,9 @@ Output per portrait, nearest-neighbour upscaled per the art decision (3x):
   D1Pnnn{L,M,S}.bmp / D2Pnnn{L,M,S}.bmp   L = 3x, M = 2x, S = original size; nnn = PORT chunk id
   pictures.2da                          one row per portrait base name (native GemRB chargen table,
                                         bg2 GUICG12 reads it and appends L/M/S)
-GENDER is not known yet (1 for every row); HAIR/SKIN/MAJOR/MINOR default to 0.
+GENDER comes from portrait_genders.txt (tagged by eye; M=1, F=2, X=0 never offered); rows are written
+male, then female, then X, and the build fails if a set lacks either gender or a portrait is untagged.
+HAIR/SKIN/MAJOR/MINOR default to 0.
 Usage: portraits.py <out override dir> [DS1 dir] [DS2 dir]; a missing install is skipped with a note.
 """
 import os, sys
@@ -51,10 +53,45 @@ def extract(game_dir, prefix, out):
     return names
 
 
-def pictures_2da(names):
-    rows = ['2DA V1.0', '-1', ' ' * 14 + 'GENDER     HAIR     SKIN     MAJOR    MINOR']
-    rows += [n.ljust(14) + '1          0        0        0        0' for n in names]
-    return '\n'.join(rows) + '\n'
+GENDER_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'portrait_genders.txt')
+GENDER_CODE = {'M': 1, 'F': 2, 'X': 0}
+
+
+def load_genders(path=GENDER_FILE):
+    """portrait_genders.txt -> {base name: GENDER}; pairs `D1P001 M`, any number per line, # comments."""
+    tags = {}
+    for line in open(path, encoding='utf-8'):
+        words = line.split('#', 1)[0].split()
+        if len(words) % 2:
+            raise ValueError(f'{path}: odd token count in {line!r}')
+        for name, tag in zip(words[::2], words[1::2]):
+            tags[name.upper()] = GENDER_CODE[tag.upper()]
+    return tags
+
+
+def gender_rows(names, tags):
+    """Sort names male, female, then untagged-for-chargen (0), each in input order; check the counts.
+
+    bg2 GUICG12 finds the first GENDER 2 row as the female start and only offers rows whose GENDER
+    equals the PC's, so GENDER 0 rows (creatures, masks) are never shown. Every set with portraits must
+    offer both genders, and every portrait must be tagged."""
+    missing = [n for n in names if n not in tags]
+    if missing:
+        raise ValueError(f'portraits without a gender tag in {GENDER_FILE}: {" ".join(missing)}')
+    for prefix in sorted({n[:3] for n in names}):
+        g = [tags[n] for n in names if n.startswith(prefix)]
+        m, f, x = g.count(1), g.count(2), g.count(0)
+        print(f'portraits: {prefix} {m} male, {f} female, {x} not offered')
+        if not m or not f:
+            raise ValueError(f'portraits: {prefix} must offer male and female faces')
+    order = {1: 0, 2: 1, 0: 2}
+    return sorted(((n, tags[n]) for n in names), key=lambda r: order[r[1]])
+
+
+def pictures_2da(rows):
+    out = ['2DA V1.0', '-1', ' ' * 14 + 'GENDER     HAIR     SKIN     MAJOR    MINOR']
+    out += [n.ljust(14) + str(g).ljust(11) + '0        0        0        0' for n, g in rows]
+    return '\n'.join(out) + '\n'
 
 
 def main(out, ds1_dir, ds2_dir):
@@ -66,7 +103,7 @@ def main(out, ds1_dir, ds2_dir):
             names += n
         else:
             print(f'portraits: {prefix} skipped, no GPLDATA.GFF in {d}')
-    open(os.path.join(out, 'pictures.2da'), 'w').write(pictures_2da(names))
+    open(os.path.join(out, 'pictures.2da'), 'w').write(pictures_2da(gender_rows(names, load_genders())))
     return names
 
 
