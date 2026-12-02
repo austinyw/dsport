@@ -1,0 +1,27 @@
+---
+type: task
+title: 'Move missing_stance_anim into the suite once GemRB ships the fix'
+description: 'tests/scenarios/upstream/missing_stance_anim.json crashes the shipped GemRB 0.9.5; when the PlaySequenceCore fix is merged upstream and in the GemRB the port targets, move it to tests/scenarios/ so --all runs it.'
+status: draft
+task_state: open
+priority: 9
+size: S
+depends_on: [/tasks/gemrb-crash-missing-animation.md]
+touches: [tests/scenarios/upstream/missing_stance_anim.json]
+tags: [animation, gemrb, testing]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-02T02:40:00Z
+---
+
+# Move missing_stance_anim into the suite once GemRB ships the fix
+
+## Goal
+`harness.py --all` covers "a missing stance BAM does not crash GemRB".
+
+## Context
+- [gemrb-crash-missing-animation](/tasks/gemrb-crash-missing-animation.md): the fix is on `pr-playsequence-missing-anim`, waiting for the user's push and the upstream merge. Until the port's target GemRB (`ship-install`, 0.9.5 today) has it, the scenario crashes there, so it lives in `tests/scenarios/upstream/` ([Scenario format](/testing/scenario-format.md)).
+- Only take this once the upstream PR is merged and the port targets a GemRB release (or build) that contains it; otherwise leave it open.
+
+## Done when
+`git mv tests/scenarios/upstream/missing_stance_anim.json tests/scenarios/`, and `harness.py --all` passes on the target GemRB.
