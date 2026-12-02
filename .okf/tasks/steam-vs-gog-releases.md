@@ -3,7 +3,7 @@ type: task
 title: 'Do the Steam and GOG releases of DS1 and DS2 differ?'
 description: 'Compare the Steam "Dark Sun Series" install with the GOG installs the port is built from, file by file, and record whether the installer has to handle both.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Know whether the Steam release of the two games has the same game data as the GOG release the port is developed against, and what the installer needs if it does not.
+
+Result (2026-12-01): DS1 English and DS2 game data are byte-identical to GOG; only the folder layout and the CD image name (`game.bin`/`game.cue` vs `game.gog`/`game.ins`) differ. The German DS1 is a localized build (text, font, icons, shorter cinematics). Details in [Reference games](/reference/reference-games.md); follow-ups: installer-steam-layout, ds1-german-version.
 
 ## Context
 - Asked by the user, 2026-12-01.

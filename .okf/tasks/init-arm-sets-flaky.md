@@ -1,0 +1,30 @@
+---
+type: task
+title: 'Scenario init_arm_sets is flaky under parallel runs'
+description: 'init_arm_sets fails "arm bits consumed after the init" in harness --all -j4 (twice on 2026-12-01/02) and passes alone: its fixed 500 ms wait is likely too short under load.'
+status: draft
+task_state: open
+priority: 5
+size: S
+depends_on: []
+touches: [tests/scenarios/init_arm_sets.json]
+tags: [testing, harness, flaky]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-02T00:00:00Z
+sources:
+  - id: init-shared-tail
+    resource: /tasks/init-shared-tail.md
+    title: 'Init shared tail'
+---
+
+# Scenario init_arm_sets is flaky under parallel runs
+
+## Goal
+`harness.py --all` (-j4) failed `init_arm_sets` at "arm bits consumed after the init" (`Global("PD1RG28_ARM","GLOBAL",0)`) in two runs during task store-window-ds-slots (once it passed on the automatic rerun, once the rerun failed too); run alone it passes 3/3. The scenario waits a fixed 500 ms before the expect, and the `BitCheck` blocks clear the arm bits a script tick later ([Init shared tail](/tasks/init-shared-tail.md)), so a slow, loaded GemRB can miss it.
+
+## Approach
+Replace the fixed wait with a polling expect (if the harness has one; see [Scenario format](/testing/scenario-format.md)) or a longer wait, then run `--all` a few times to confirm.
+
+## Done when
+`init_arm_sets` passes in three `harness.py --all` runs in a row without reruns.

@@ -3,11 +3,11 @@ type: task
 title: 'Develop against our own GemRB build; delete the downloaded binary'
 description: 'dsport development runs our own GemRB build (a ship branch: the shipped commit plus our pending fixes); end users get a released GemRB. Delete the downloaded win32 binary.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: [/tasks/gemrb-source-build.md]
-touches: [tools/paths.py, tools/install.py]
+touches: [tools/paths.py, tools/install.py, tools/gemrb_build.py]
 tags: [gemrb, build]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 `DS_GEMRB` defaults to our build (`gemrb-build\ship-install`) and the downloaded binary is gone, so there is one GemRB on disk.
+
+Result (2026-12-01): `tools/paths.py` defaults `GEMRB` to `ROOT\gemrb-build\ship-install`; the generated cfg's `GemRBPath`/`PluginsPath` name it and the full suite passes on it 84/84 (352 s, -j4). `gemrb_build.py` no longer silently needs the root's `SDL2.dll` (exits with a message if `runtime\SDL2.dll` is missing). The delete waits for the user's confirmation: [delete-downloaded-gemrb](/tasks/delete-downloaded-gemrb.md) (needs-user).
 
 ## User's decision (2026-12-01)
 - Development may carry our fixes on a `ship` branch of the GemRB clone until upstream merges them.
