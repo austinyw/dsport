@@ -1,0 +1,16 @@
+{
+  "name": "talk_lasttalkedtoby",
+  "about": "A harness talk sets LastTalkedToBy as a player's click does (task harness-talk-lasttalkedtoby). The talk runs ActionOverride(npc,StartDialogNoSet(Player1)); BeginDialog swaps speaker and target when the target is the protagonist, and InitDialog sets each side's LastTalker to the other, so Notaku's (DS264, D1RG07, G1570001) LastTalkedToBy is Player1. Checked with raw GemRB.EvaluateString, since Eval() rewrites LastTalkedToBy: Player1's LastTalker is Notaku (not in the party), and LastTalkedToBy(LastTalkedToBy(Player1)), i.e. Notaku's, is the male Player1. Also checks that Eval() leaves LastTalkedToBy(<object>) alone (it used to turn it into Player1(<object>)).",
+  "start": {
+    "area": "D1RG07",
+    "pos": [3000, 3900],
+    "globals": {"GF586": 1}
+  },
+  "timeout": 60,
+  "steps": [
+    {"talk": "DS264"},
+    {"py": "ok = [GemRB.EvaluateString(t) for t in ('InParty(LastTalkedToBy(LastTalkedToBy(Player1)))', 'Gender(LastTalkedToBy(LastTalkedToBy(Player1)),1)', 'Gender(Player1,1)', '!InParty(LastTalkedToBy(Player1))')]\nif not all(ok):\n\traise Exception('LastTalkedToBy checks (Notaku->PC, PC male, Player1 male, Player1->not PC): %r' % ok)", "time": 300},
+    {"expect": "InParty(LastTalkedToBy(LastTalkedToBy(Player1)))", "label": "Eval keeps LastTalkedToBy(<object>): Notaku's talker is in the party"},
+    {"expect": "!InParty(LastTalkedToBy(Player1))", "label": "Eval keeps LastTalkedToBy(<object>): Player1's talker is Notaku"}
+  ]
+}
