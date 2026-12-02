@@ -55,9 +55,26 @@ The area music sounds close to `Y:\Music\Video Game Soundtracks\Dark Sun MIDI\*.
 - **b. MT-32 emulation**: `libmt32emu` (Munt, LGPL) is free to ship or call. Roland's ROM images (MT-32 or CM-32L control and PCM ROM) are Roland's copyright and cannot ship with the port; Munt, ScummVM and DOSBox all make the user supply them. So b means an optional `--mt32-roms <dir>`; without ROMs another route is needed. New dependencies: a native Munt binary per platform (the `mt32emu-smf2wav` tool or the library), only at build time.
 - **d. General MIDI**: FluidSynth (LGPL, a native binary per platform, with its own DLLs on Windows) plus a GM soundfont file (GeneralUser GS about 30 MB, FluidR3_GM about 140 MB, TimGM6mb about 6 MB; all free to redistribute, licences differ), only at build time. Without FluidSynth: our own small SF2 sample player in numpy, then the soundfont file is the only new dependency, at lower fidelity (no reverb or chorus) and more work.
 
+## Third round (2026-12-02): listening files, GOG's DOSBox, the playlist notes
+The user wants to hear every route before choosing. Files in `D:\Downloads\gemrb\dsport\work\music-ab\listen\` (main checkout, not committed; `trackNN` = RESOURCE.GFF id, `cine26-29` = CINE.GFF; every file plays all sections of a track once, in order):
+- `general_midi_windows_gm_dls\*.mp3`: GSEQ through Windows' own General MIDI set (`C:\Windows\System32\drivers\gm.dls`), rendered with FluidSynth. Meant to be what GOG's DOSBox plays (next point).
+- `general_midi_fluidsynth_GeneralUserGS\*.mp3`: GSEQ through FluidSynth 2.6.3 with the free GeneralUser GS soundfont (32 MB). This is route d.
+- `general_midi_mid\*.mid`, `roland_mt32_mid\*.mid`, `pc_speaker_mid\*.mid`: the three scores as standard MIDI files (120 ticks/s, XMIDI-only controllers dropped). The LSEQ files need an MT-32 synth; on a General MIDI synth they play with wrong instruments.
+- `pc_speaker_wav\*.wav`: PSEQ as a plain square wave (22 tracks; PSEQ 17 and the cinematics are empty).
+- Roland LA: the user's CM-64 MP3s in `work\music-ab\` are that version.
+- Made with a scratch script (XMI -> SMF, square-wave render) and downloaded FluidSynth; nothing of it is in the repo. Not checked by ear (Claude cannot listen); only that every file rendered with sound.
+
+**How GOG's DOSBox gets its sound** (`games\Dark Sun\dosbox_darksun.conf`, `SOUND.CFG`): `mpu401=intelligent`, `mididevice=default`, `midiconfig=` empty, and the game's music driver set to `mt32mpu.adv` (the MPU-401 driver, used for both Roland and General MIDI). DOSBox passes the MIDI to the Windows default MIDI device, the Microsoft GS Wavetable Synth, which is part of Windows (`gm.dls`, Roland-licensed). GOG ships no ROM and no soundfont. Not checked: which score the `SOUND.CFG` setting selects (GSEQ is assumed, since a GM synth is behind it).
+
+**The playlist's notes** (user paste, by the uploader who recorded it): GSEQ is for General MIDI **and FM** devices, LSEQ for Roland LA, PSEQ for the PC speaker; `Rnn` = RESOURCE.GFF track, `Cn` = CINE.GFF; a track has about 5 (up to 8) subsequences (exploration, combat, plot events) and the sound system loops one until the game switches. The LA score uses MT-32 percussion effects (whistle) and sounds only later units have (wind, thunder on CM units and LAPC cards): so an emulation needs the **CM-32L** ROMs, not the MT-32's. An FM playlist exists too: https://www.youtube.com/playlist?list=PLNXHw_ipV81hhOjy3NK5cLVxYhg19g6kz (LA: https://www.youtube.com/playlist?list=PLNXHw_ipV81jl35mmyF7-zvx1m2OWMaG5). Music: Cooksey.
+
+**ROMs for route b** (the user has no hardware or CDs): Munt wants `CM32L_CONTROL.ROM` (64 KB) and `CM32L_PCM.ROM` (1 MB), or `MT32_CONTROL.ROM` (64 KB) and `MT32_PCM.ROM` (512 KB) without the CM-only effects. They were never on the game CDs: they are dumps of the chips in a Roland unit, and Roland does not license them for download.
+
+**A new route, e: Windows' own GM set at build time.** On Windows the build could render GSEQ with `gm.dls` (already on the user's PC, nothing shipped); other platforms would need route d or a.
+
 ## Questions for the user
-1. Do you own, or can you dump, the MT-32 / CM-32L ROMs? If yes: build b as an optional `--mt32-roms` route?
-2. What do builds without ROMs and without DS2 play: the current OPL2 render (a), or General MIDI (d: FluidSynth, or our own SF2 player)?
+1. After listening: which should DS1-only builds play: (a) OPL2 as now, (d) General MIDI with a shipped free soundfont, (e) Windows' own GM set (Windows only), (b) MT-32 emulation for users who bring ROMs?
+2. If d or e: FluidSynth as a build-time dependency (9 MB of binaries per platform), or our own soundfont player in numpy (no binary, lower fidelity)?
 ## Done when
 `music_sound` passes and the user confirms by ear that the music sounds close to the references.
 
