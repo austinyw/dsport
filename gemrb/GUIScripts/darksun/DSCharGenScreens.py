@@ -998,7 +998,7 @@ def OpenThiefSkills(draft, on_done=None):
 			"full_name": sk["name"],
 			"val": val,
 			"min": 0,
-			"max": None,
+			"max": None,   # no per-skill cap: BG2 model (see character-rules)
 			"desc": sk["desc"],
 			"stat": sk["stat"],
 			"val_text": "0%",
