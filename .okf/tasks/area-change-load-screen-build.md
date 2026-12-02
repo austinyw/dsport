@@ -3,7 +3,7 @@ type: task
 title: 'Show the DS load screen on area changes (the chosen route)'
 description: 'Build whichever route the user picks in area-change-load-screen so a region change shows DS2''s clawed hand and orb, with a scenario that leaves an area.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: [/tasks/area-change-load-screen.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 A region change shows the load picture, done the way the user chose in [area-change-load-screen](/tasks/area-change-load-screen.md).
+
+**Result (2026-12-02): not built.** The user chose "first load only" in [area-change-load-screen](/tasks/area-change-load-screen.md).
 
 ## Context
 - [Area transition screens](/engine/area-transition-screens.md), "What the port does"; `gemrb/GUIScripts/darksun/LoadScreen.py`, `tools/loadui.py`.
