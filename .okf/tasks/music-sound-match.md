@@ -3,7 +3,7 @@ type: task
 title: 'Music: close the sound gap to the Y: references (instruments missing)'
 description: 'After the 2x speed fix, the user A/Bs our OPL2 render with the Y: reference renders. If they still prefer the reference sound, improve the OPL2 model or, with the user''s OK, add a General MIDI render route.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 4
 size: M
 depends_on: [/tasks/music-too-fast.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 The area music sounds close to `Y:\Music\Video Game Soundtracks\Dark Sun MIDI\*.ogg` (what the user heard on a Sound Blaster in 1993).
+
+**Result (2026-12-02):** the OPL2 model cannot be tuned to what the user wants. The user picked DS1's General MIDI score (GSEQ) on Windows' own GM set (`gm.dls`), rendered at build time with FluidSynth, reverb dialed back. Build: [music-gm-render](/tasks/music-gm-render.md).
 
 ## Context
 - [music-too-fast](/tasks/music-too-fast.md) fixed the speed (mono WAVs played 2x fast in GemRB). The user's answer in that task decides whether this task has work left: if they say the sound is fine, set this task `done` with that note.
@@ -77,10 +79,10 @@ The user wants to hear every route before choosing. Files in `D:\Downloads\gemrb
 - "The more I think about it, the more I think you should drop my instructions about DS2 music being used in DS1." [music-ds2-cd-tracks](/tasks/music-ds2-cd-tracks.md) is closed unbuilt.
 - What else is needed (told to the user): GemRB cannot play MIDI, so the build must render the files to audio; Media Player's synth only plays live to the sound card, so the build needs another renderer that reads `gm.dls`; `gm.dls` exists only on Windows and cannot ship.
 
-## Questions for the user
-1. Does `listen\general_midi_windows_gm_dls\trackNN.mp3` (FluidSynth reading `gm.dls`) sound the same as `general_midi_mid\trackNN.mid` in Media Player? If yes, FluidSynth's rendering is good enough as the target; if no, say what differs.
-2. Renderer: our own `gm.dls` player in numpy (no new dependency, more work, proposed because the build is plain Python today), or FluidSynth as a build-time binary (about 9 MB per platform)?
-3. macOS and Linux have no `gm.dls`: there, a free soundfont (GeneralUser GS, the `general_midi_fluidsynth_GeneralUserGS` sound) or the current OPL2 render?
+## Fifth round (2026-12-02): the route is chosen
+- The FluidSynth + `gm.dls` MP3s "DO sound like it though they have a LOT of echo. That would have to be dialed back. They sound like they're recorded feet away from each instrument instead of close by." Cause: FluidSynth's reverb and chorus are on by default. Re-rendered in `listen\general_midi_windows_gm_dls_dry\` (reverb and chorus off) and `..._light_reverb\` (reverb level 0.25, room 0.2, damp 0.5, chorus off).
+- "Are 2 or 3 necessary if 1 can be tweaked to sound a little better?" No: liking the FluidSynth render settles the renderer (FluidSynth at build time), and with FluidSynth the non-Windows fallback is a free soundfont by default. Both are defaults taken by Claude, not the user's words; the user can overrule them.
+- Which of dry / light reverb, and the in-game ear check, belong to [music-gm-render](/tasks/music-gm-render.md), which no longer waits for this task.
 ## Done when
 `music_sound` passes and the user confirms by ear that the music sounds close to the references.
 
