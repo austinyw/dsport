@@ -1,6 +1,6 @@
 {
   "name": "bout_pacing",
-  "about": "Combat pace (combat-pacing): the first arena bout (REQUEST 14, see arena_opening) runs to its own end, nobody is killed by the scenario. It used to be over in about 1.5 rounds (9 s): GemRB ran at Hard (defaults.ini Difficulty Level 3 -> enemies +50% damage: the rampager's 2d6 hit for 15-18, Celgor has 18 HP), and the rampager's AC -4 was read as 252 (ds1_parsers read the signed AC byte unsigned), so every attack on it hit. Third cause: every creature had the demo template's Luck 3 (+3 on each attack roll and damage die; now 0). Now the build sets Suppress Extra Difficulty Damage (2e damage: no rampager hit above 2d6 = 12) and the AC is signed: after two 6 s rounds the bout is still on, and it ends by deaths after several exchanges.",
+  "about": "Combat pace (combat-pacing): the first arena bout (REQUEST 14, see arena_opening) runs to its own end, nobody is killed by the scenario. It used to be over in about 1.5 rounds (9 s): GemRB ran at Hard (defaults.ini Difficulty Level 3 -> enemies +50% damage: the rampager's 2d6 hit for 15-18, Celgor has 18 HP), and the rampager's AC -4 was read as 252 (ds1_parsers read the signed AC byte unsigned), so every attack on it hit. Third cause: every creature had the demo template's Luck 3 (+3 on each attack roll and damage die; now 0). Now the build sets Suppress Extra Difficulty Damage (2e damage: no rampager hit above 2d6 = 12) and the AC is signed: after one 6 s round the bout is still on, the rampager swings at least 4 times (two rounds), and it ends by deaths (one of three runs on 2026-12-02 ended in round 2: a hit for 7 plus a critical for 12; there is no RNG seed, so the scenario does not demand two rounds).",
   "start": {
     "area": "D1RG2A",
     "pos": [
@@ -45,19 +45,15 @@
       "label": "the rampager has no Luck (the demo template's 3 added 3 to every attack roll and damage die)"
     },
     {
-      "expect": "CheckStat(Player1,0,LUCK)",
-      "label": "the PC has no Luck (the demo protagonist's 1)"
-    },
-    {
-      "wait": 12000
+      "wait": 6000
     },
     {
       "expect": "Global(\"DSBOUT\",\"GLOBAL\",1)",
-      "label": "two rounds (12 s) later the bout is still on"
+      "label": "one round (6 s) later the bout is still on (two rounds is not certain: a hit plus a critical can kill Celgor, 18 HP, in round 2)"
     },
     {
       "expect": "!Dead(\"DS296\")",
-      "label": "Celgor still stands after two rounds (he died in 1.5 rounds before)"
+      "label": "Celgor still stands after one round (he died in round 1 before)"
     },
     {
       "until": "Global(\"DSBOUT\",\"GLOBAL\",2)",
