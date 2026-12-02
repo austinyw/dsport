@@ -536,6 +536,14 @@ def map_action(ins, env, chunk, ctx):
             if cid in (100, 200, 300):
                 return [f'TextScreen("DSCIN{cid}")'], None
             return [], f'CINEMATIC {cid}'
+        if code == 39:                      # DS2 TRANSITION_LINE(who, ?, n): INTRn.VOC plays at the next region change
+            # DSUN.EXE ovr35 case 39 stores n; the region change (ovr18+0x206e) plays it from the CD while loading.
+            # Scripts set it right before their TELEPORT, so start it now, unpositioned: GemRB keeps it playing
+            # across the area change (only ambients reset), over the new region rather than blocking it.
+            line = C.static(ins.args[3], env, chunk) if len(ins.args) > 3 else None
+            if isinstance(line, int) and 0 < line < 50:
+                return [f'PlaySoundNotRanged("INTR{line}")'], None
+            return [], 'TRANSITION_LINE with a computed line'
         nm, doc = _REQ.get(code, (f'REQUEST {code}', ''))
         return [], f'{nm}: {doc}'
     if n == 'HUNT':                         # HUNT(who): who goes after the active party member
