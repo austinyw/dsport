@@ -244,6 +244,7 @@ def make_cre(template, m, f, name_ref, script_name):
     b[0x52] = f['thac0']
     for k, v in enumerate(f['saves']):
         b[0x54 + k] = v
+    b[0x6D] = 0                                             # luck: the demo's protagon.cre has 1 (combat-pacing)
     for k, off in SKILL_OFF.items():
         b[off] = f['skills'].get(k, 0)
     for k in range(3):
@@ -273,6 +274,7 @@ def make_base_cre(template):
     struct.pack_into('<II', b, 0x14, 0, 0)                  # XPVALUE, XP
     struct.pack_into('<HH', b, 0x24, 1, 1)                  # HP
     b[0x33] = 0                                             # EFF v1
+    b[0x6D] = 0                                             # luck (protagon.cre has 1: +1 on every roll)
     b[0x234], b[0x235], b[0x236] = 1, 0, 0                  # levels
     struct.pack_into('<I', b, 0x244, 0)                     # kitless = 0 (not 0x4000)
     b[0x270] = 2                                            # EA = PC
