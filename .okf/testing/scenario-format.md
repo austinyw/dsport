@@ -24,6 +24,8 @@ Options: `--raw` (also dump all events), `--log-all` (no noise filter on the Gem
 
 **Full suite**: `.venv/Scripts/python.exe tools/harness.py --all [-j N] [--retry N] [name ...]` runs every scenario (or the named ones) N GemRB instances at once (default 4), prints one line per scenario as it ends, reruns each failure alone (default once; one that passes then is listed as *flaky*), then a summary with each remaining failure's failing lines and report path. Exit status 1 if any scenario still fails. Each instance works in `build/harness/slot<n>/` (own cache, saves and hidden desktop); runs are archived as above. Measured 2026-11-27 (41 scenarios, other sessions' games running too): `-j1` 658 s, `-j4` 176 s, `-j6` 128 s but more dialog flakes (see [Play-test harness](/testing/play-test-harness.md) "Parallel runs").
 
+**Engine-fix scenarios** live in `tests/scenarios/upstream/`, which `--all` does not glob: each one fails (often crashes) on the shipped GemRB and passes only on a GemRB with an upstream fix not yet released. Run one by path with `DS_GEMRB` set to the patched install (`$env:DS_GEMRB='D:\Downloads\gemrb\gemrb-build\<build>-install'`), and move it into `tests/scenarios/` once the shipped GemRB has the fix. First one: `missing_stance_anim` ([gemrb-crash-missing-animation](/tasks/gemrb-crash-missing-animation.md)).
+
 The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUIScripts before each run). It needs a traced build (the default) to attribute variable changes to dialog choices.
 
 ## Format
