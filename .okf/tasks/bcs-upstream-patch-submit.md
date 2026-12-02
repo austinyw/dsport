@@ -3,7 +3,7 @@ type: task
 title: 'Buffered BCS read: review and hand over the upstream PR'
 description: 'After the user answers bcs-upstream-patch: run the owed /code-review medium on pr-bcs-upstream-patch, fix findings, and hand the branch and PR text over; record the PR link.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 3
 size: S
 depends_on: [/tasks/bcs-upstream-patch.md]
@@ -49,3 +49,6 @@ Cleared by single reviewers: encrypted scripts still parse; no leak on the early
 
 ## Done when
 The PR link is recorded in GemRB reference.
+
+## Waiting on the user (2026-12-02)
+The user set every upstream MR task to needs-user: they take these up themselves. Workers leave it alone; reopen only when the user says so.

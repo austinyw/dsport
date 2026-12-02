@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: false "overrides existing trigger" for identical object triggers'
 description: 'SetupOverrideTriggers compares the base trigger''s flags (which include TF_HAS_OBJECT) with the override''s flags before TF_HAS_OBJECT is added, so a trigger with an object parameter that trigger.ids and gemtrig.ids define identically logs a bogus "X overrides existing trigger N X".'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 8
 size: S
 depends_on: [/tasks/gemrb-source-build.md]
@@ -29,3 +29,6 @@ GemRB logs an override only when the trigger at that code actually changes.
 
 ## Done when
 The commit is ready on `pr-trigger-override-flags` after the self-review, and a run with our trigger.ids logs no same-name override line.
+
+## Waiting on the user (2026-12-02)
+The user set every upstream MR task to needs-user: they take these up themselves. Workers leave it alone; reopen only when the user says so.

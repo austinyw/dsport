@@ -3,7 +3,7 @@ type: task
 title: 'Offer the IsDualClassed bit-scan fix to GemRB upstream'
 description: 'GUICommon.IsDualClassed scans multi-class bits 1..15 only; DSCharGenRules monkey-patches it with a 40-line copy so the psionicist (bit 21) is found. Fix it upstream, then drop the copy.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 7
 size: S
 depends_on: []
@@ -34,3 +34,6 @@ An upstream MR branch exists and its link is recorded here. The dsport copy is r
 
 ## Depends on
 - None
+
+## Waiting on the user (2026-12-02)
+The user set every upstream MR task to needs-user: they take these up themselves. Workers leave it alone; reopen only when the user says so.

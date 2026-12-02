@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: NextTriggerObject in text-compiled triggers (dialogs, EvaluateString)'
 description: 'GemRB handles NextTriggerObject only in ReadCondition (compiled BCS); triggers compiled from text (DLG state triggers, GemRB.EvaluateString) look it up as a trigger with no function, which logs "Unhandled trigger" and is false, so a dialog condition using it always fails.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 3
 size: S
 depends_on: [/tasks/upstream-next-trigger-object.md]
@@ -27,3 +27,6 @@ generated:
 
 ## Done when
 A commit on `pr-next-trigger-object-text` with a demo-game test (see `tools/gemrb_next_trigger_object_test.py`) showing a text-compiled `NextTriggerObject(X) <trigger>` evaluated with X as the Sender.
+
+## Waiting on the user (2026-12-02)
+The user set every upstream MR task to needs-user: they take these up themselves. Workers leave it alone; reopen only when the user says so.

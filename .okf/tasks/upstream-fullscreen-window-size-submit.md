@@ -3,7 +3,7 @@ type: task
 title: 'Fullscreen window size fix: carry out the user''s choice'
 description: 'After the user answers upstream-fullscreen-window-size (no PR, PR anyway, or own build only): final review and hand-over of branch pr-upstream-fullscreen-window-size, or clean-up of its worktrees and builds.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 4
 size: S
 depends_on: [/tasks/upstream-fullscreen-window-size.md]
@@ -30,3 +30,6 @@ The answer to [upstream-fullscreen-window-size](/tasks/upstream-fullscreen-windo
 
 ## Done when
 The chosen route is finished: either the worktrees and builds are gone, or the PR link is recorded, or the patch is listed for our own build.
+
+## Waiting on the user (2026-12-02)
+The user set every upstream MR task to needs-user: they take these up themselves. Workers leave it alone; reopen only when the user says so.

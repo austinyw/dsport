@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: music streams ignore the file''s channel count (mono plays 2x fast)'
 description: 'GemRB MusicLoop::Load hard-codes 2 channels for every music stream, so a mono WAV/OGG music file plays at double speed, an octave high. Use the reader''s channel count (guarding against the "garbage" the comment mentions) and submit it to gemrb/gemrb.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 8
 size: S
 depends_on: []
@@ -34,3 +34,6 @@ A commit on `pr-music-channels` is ready to push; `task_state: needs-user` for t
 
 ## Depends on
 - Nothing.
+
+## Waiting on the user (2026-12-02)
+The user set every upstream MR task to needs-user: they take these up themselves. Workers leave it alone; reopen only when the user says so.
