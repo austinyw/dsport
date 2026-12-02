@@ -39,7 +39,7 @@ See also [Port decisions](/decisions/port-decisions.md), [Click interaction mode
 | Stores | DS SHOP screen | IE STO + BG2-layout store window | Deliberate; look to match DS ([store-window-look](/tasks/store-window-look.md)) |
 | Dialog window | DS look and fonts | GemRB/demo look | To fix ([dialog-window-look](/tasks/dialog-window-look.md), [darksun-fonts](/tasks/darksun-fonts.md)) |
 | Player name in replies | DS used the player name as a reply | Same: `<CHARNAME>` is the talking PC's name | Fixed ([charname-reply-token](/tasks/charname-reply-token.md)) |
-| Start menu | DS1 start screen | Demo menu | To fix ([startup-menu](/tasks/startup-menu.md)) |
+| Start menu | DS1 menu (WIND 3000): START GAME / CREATE CHARACTERS / LOAD SAVED GAME / EXIT TO DOS in fiery lettering | Same entries and lettering on BG-style stone buttons under the DS1 title card; Start game opens the pregen party picker; Load disabled | Fixed ([startup-menu](/tasks/startup-menu.md)); load screen still to do ([start-menu-load-game](/tasks/start-menu-load-game.md)) |
 | Overall UI | DS panels | Demo placeholder UI | Deliberate goal: a DS/BG2 mix ([ui-mix](/ideas/ui-mix.md), Phase 4) |
 | Art | Original resolution | 3x upscaled placeholders | Deliberate (user, 2026-11-23); replaced in [Phase 6](/tasks/phase-6-art.md) |
 | Sprite colours | Region tint and palette cycling | PAL 1 colours only | To fix ([sprite-palettes](/tasks/sprite-palettes.md)) |

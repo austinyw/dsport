@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import buildstamp
 SOURCES = buildstamp.snapshot()     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import actors, cinematics, dialogui, exits, fonts, items, music, portraits, pregens, rules, sprites, storeui, traps
+import actors, cinematics, dialogui, exits, fonts, items, music, portraits, pregens, rules, sprites, startui, storeui, traps
 from translate import driver, bafbuild, instances, stores
 from translate.core import cre_name, effect_name
 from plain import dsrc, baf, areasrc, storesrc
@@ -102,6 +102,7 @@ def extract(regions=None):
     fonts.main(DS1_DATA, bino)                             # DSFONT.bam (mapped in override/fonts.2da)
     dialogui.main(DS1_DATA, bino)                          # DSP<w>/DSPD<w>.png, the message window (DSDialogUI.py)
     storeui.art(DS1_DATA, bino)                            # storewin.png, dsstbtn/dsslot/dsscrl.bam: the store window (DSStore.py)
+    startui.art(DS1_DATA, bino)                            # dstitle.png, dsstart.bam: the start menu (Start.py)
     cinematics.main(DS1_DATA, bino)                        # DSCIN200/300.png (+ 2x DSC*S.png) for TextScreen.py
     sound_ids, song_idx, region_tracks, region_songs = music.build_audio(DS1_DATA, bino, binm)
     print(f'  audio: {len(sound_ids)} sounds, {len(song_idx)} music sections')

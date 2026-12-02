@@ -7,7 +7,8 @@ VENV      the main checkout's Windows Python venv (.venv/Scripts/python.exe)
 ROOT      the workspace root, the folder above MAIN (D:\Downloads\gemrb): games\, gemrb\ (the GemRB clone),
           gemrb-wt\ (its worktrees), gemrb-build\ (GemRB builds), profiles\ (layout: .okf/reference/repository-layout.md)
 GEMRB     the GemRB install (read only: gemrb.exe, plugins, demo/, GUIScripts/)
-          $DS_GEMRB, default: ROOT (the downloaded binary, until ship-own-gemrb-build moves it to gemrb-build\ship-install)
+          $DS_GEMRB, default: ROOT\gemrb-build\ship-install (our build of the ship branch: the shipped
+          commit plus our pending fixes; end users run a released GemRB instead)
 OUT       everything a build or a test run writes: $DS_OUT, default CHECKOUT/build
           OUT/ds1 game (GemRB.log lands here), cache, saves, playlogs, harness, gui/GUIScripts, both cfg files
 WORK      intermediate sources (work/ds1/src): $DS_WORK, default CHECKOUT/work
@@ -54,7 +55,7 @@ MAIN = _main_checkout(CHECKOUT)
 VENV = os.path.join(MAIN, '.venv', 'Scripts', 'python.exe')
 IS_WORKTREE = os.path.normcase(MAIN) != os.path.normcase(CHECKOUT)
 ROOT = os.path.dirname(MAIN)
-GEMRB = os.path.abspath(os.environ.get('DS_GEMRB') or ROOT)
+GEMRB = os.path.abspath(os.environ.get('DS_GEMRB') or os.path.join(ROOT, 'gemrb-build', 'ship-install'))
 DEMO = os.path.join(GEMRB, 'demo')
 GAMES = os.path.join(ROOT, 'games')
 DS1_DATA = os.path.abspath(os.environ.get('DS_DS1') or os.path.join(GAMES, 'Dark Sun'))   # the original games (read only)
