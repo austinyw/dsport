@@ -1,0 +1,157 @@
+{
+  "name": "party_member_vanishes",
+  "about": "A new game with a full pregen party (party 3, four members) in the arena pen (D1RG2A), through the opening dialog, the bout and 'Step forward'. Before party-member-vanishes, STARTPOS put Players 1-3 on blocked search-map cells (SR 2, the pen's tunnel mouth, from DS1's one-icon start point 488,152): they never moved, so the user saw members missing and the arena's stage 1 (waits until nobody is in the pen) never advanced. build_game.start_slots now moves each slot to the nearest walkable cell. Checks: all four exist before and after the opening dialog, every member walks when ordered (none left at its slot), and all four leave the pen so stage 1 closes the gate (GN003 = 2).",
+  "start": {
+    "area": "D1RG2A",
+    "party": 3
+  },
+  "watch": [
+    "DSBOUT",
+    "GF016",
+    "GN003",
+    "GF005"
+  ],
+  "timeout": 120,
+  "steps": [
+    {
+      "until": "Global(\"GF009\",\"GLOBAL\",1)",
+      "timeout": 10000
+    },
+    {
+      "expect": "Exists(Player4)",
+      "label": "the pregen party has four members"
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "dialog": "S002E051"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "expect": "Global(\"DSBOUT\",\"GLOBAL\",1)",
+      "label": "the opening dialog ended and started the bout"
+    },
+    {
+      "expect": "Exists(Player1)",
+      "label": "Player1 is still in the area after the opening dialog"
+    },
+    {
+      "expect": "Exists(Player2)",
+      "label": "Player2 is still in the area after the opening dialog"
+    },
+    {
+      "expect": "Exists(Player3)",
+      "label": "Player3 is still in the area after the opening dialog"
+    },
+    {
+      "expect": "Exists(Player4)",
+      "label": "Player4 is still in the area after the opening dialog"
+    },
+    {
+      "move": [
+        1416,
+        600
+      ],
+      "time": 5000
+    },
+    {
+      "py": "for i in range(1, 5):\n\tGemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (i, i), i)",
+      "time": 1000
+    },
+    {
+      "py": "P = [GemRB.GetGameVar('DSPP%d' % i) for i in range(1, 5)]\nXY = [(p & 0xFFFF, p >> 16) for p in P]\nstuck = [i + 1 for i in range(4) if XY[i][1] < 500]\nassert not stuck, 'Player%s did not walk from the start slots (y <= 390) towards y 600: %s' % (stuck, XY)",
+      "time": 300,
+      "label": "every member walks when ordered (Players 1-3 had stood on blocked cells)"
+    },
+    {
+      "shot": "moved_in_pen"
+    },
+    {
+      "do": "Kill([ENEMY])",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "do": "Kill([ENEMY])",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "do": "Kill([ENEMY])",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "until": "Global(\"DSBOUT\",\"GLOBAL\",2)",
+      "timeout": 5000
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "dialog": "S002C980"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "expect": "Global(\"GN003\",\"GLOBAL\",1)",
+      "label": "'Step forward': arena stage 1"
+    },
+    {
+      "wait": 3000
+    },
+    {
+      "expect": "OpenState(\"DR2059\",TRUE)",
+      "label": "stage 1 opened the pen gate (move only once it is open: a move ordered while it is closed stops short and is not retried)"
+    },
+    {
+      "move": [
+        1446,
+        1100
+      ],
+      "time": 8000
+    },
+    {
+      "until": "Global(\"GN003\",\"GLOBAL\",2)",
+      "timeout": 15000
+    },
+    {
+      "expect": "Global(\"GN003\",\"GLOBAL\",2)",
+      "label": "stage 1 advanced once the whole party was out (gate closed)"
+    },
+    {
+      "shot": "out_of_pen"
+    },
+    {
+      "py": "for i in range(1, 5):\n\tGemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (i, i), i)",
+      "time": 1000
+    },
+    {
+      "py": "P = [GemRB.GetGameVar('DSPP%d' % i) for i in range(1, 5)]\nXY = [(p & 0xFFFF, p >> 16) for p in P]\npen = [i + 1 for i in range(4) if XY[i][1] < 960]\nassert not pen, 'Player%s still in the pen (y < 960): %s' % (pen, XY)",
+      "time": 300,
+      "label": "all four members left the pen"
+    },
+    {
+      "expect": "Exists(Player2)",
+      "label": "Player2 is still in the area in the arena"
+    },
+    {
+      "expect": "Exists(Player3)",
+      "label": "Player3 is still in the area in the arena"
+    },
+    {
+      "expect": "Exists(Player4)",
+      "label": "Player4 is still in the area in the arena"
+    }
+  ]
+}
