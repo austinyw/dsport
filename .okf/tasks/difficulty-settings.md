@@ -26,6 +26,7 @@ Support four difficulty levels in-game, using native GemRB difficulty hooks wher
 - **Audio feedback:** play sounds from the original game when changing difficulty (e.g., `"Make way for the queen's garbage!"` when selecting Easy).
 
 ## Context
+- Current state ([combat-pacing](/tasks/combat-pacing.md), 2026-12-01): no Dark Sun ini sets `Difficulty Level`, so GemRB's shared `defaults.ini` value 3 applies, which GemRB reads as **Hard** (slider 0-4 = Easy..Insane; `Difficulty(4)` in scripts; `difflvls.2da` DMG +50% for enemies). The build adds `Suppress Extra Difficulty Damage = 1` to `darksun.ini` so enemies deal 2e damage; level 3 is kept because lower levels change PC HP rolls (`LUCommon.SetupHP` gives maximum HP below 3). Revisit both when the levels are defined here.
 - [Difficulty and monster to-hit: options](/tasks/difficulty-tohit-options.md) — research on how GemRB 0.9.5's `difflvls.2da`, `GameData::GetDifficultyMod`, and difficulty-gated script triggers/effects work.
 - [Rules direction](/decisions/ds-vs-gemrb.md) — native engine features first; check `difflvls.2da` and item-breakage / on-hit / on-struck opcode support in GemRB before scripting custom logic.
 - [Music and sound](/tasks/music-and-sound.md) — VOC-to-WAV audio pipeline for original game voice lines.

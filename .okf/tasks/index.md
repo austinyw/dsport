@@ -8,8 +8,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Combat ends almost instantly: no pacing a human can follow](combat-pacing.md) - User play-test (2026-12-01): a fight ended almost instantly. Find why (round length, game speed, damage/HP, instant deaths) and give combat a pace a human can play. (P1, M)
 * [A party member vanishes after a dialog and comes back later](party-member-vanishes.md) - User play-test (2026-12-01): when the opening dialog ended, one party member disappeared and reappeared later. Find which script or dialog action hides or moves them and fix it. (P1, M)
+* [Sligs attack Celgor during the first arena bout](arena-bout-sligs.md) - In scenario bout_pacing, creatures named Slig make about 40 attacks on Celgor ("Defiler") during his bout with the rampager. Find out whether DS1 puts sligs in that fight or whether bystanders turn hostile by mistake. (P2, S)
 * [Upstream PR: cursor lands outside the game after a fullscreen switch](upstream-fullscreen-cursor.md) - After Ctrl+F (either direction) the OS cursor is left outside the game picture (beside the window, or in the fullscreen black bars), so the view edge-scrolls for seconds. Keep the cursor over the same game point across the switch and submit it to gemrb/gemrb. (P2, M)
 * [DS picture on the area load screen](area-load-picture.md) - A darksun LoadScreen.py that shows the DS transition picture (converted to MOS) while GemRB loads an area. (P3, S)
 * [Offer the buffered BCS read to GemRB upstream](bcs-upstream-patch.md) - Option (a) of bcs-buffered-read: rebase the 8-line CacheScript fix on GemRB master and submit it as a PR (outward-facing, under the user's name). (P3, S)
@@ -22,7 +22,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Show the start menu in the play cfg](start-menu-skipintro.md) - The build cfg sets SkipIntroVideos=1, and Start.py then skips the start menu and starts a new game; players never see the menu or LOAD SAVED GAME. (P3, S)
 * [Scenario for the gpl031 STAT_ROLL (halfling, CHA)](stat-roll-gpl031-scenario.md) - The halfling's CHA STAT_ROLL in G0310001 sits in the non-halfling branch, which is only built once race tests translate. (P3, S)
+* [Strength gives no to-hit or damage bonus (demo strmod.2da)](strength-bonus-table.md) - The build copies the GemRB demo's strmod.2da, which has a single row: no creature or PC gets the 2e Strength to-hit/damage bonus. Write the 2e (DS) tables. (P3, S)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P3, S)
+* [Creatures with a DS spell set cast nothing (Celgor only punches)](creature-spellcasting.md) - Monster CREs are class 0 and their DS spell sets (character record +0x3E) are not converted, so spell-casting creatures fight with their 1d2 natural attack. Celgor, a level-9 defiler, cannot hurt the rampager and loses the arena bout DS has him win. (P4, L)
 * [Dialog actions that move their own speaker stall the rest of the dialog](dialog-self-move-stalls-actions.md) - Notaku's dialog (G1570001) runs ActionOverride("DS264",MoveToPoint(..)) on himself; no one walks while a dialog freezes scripts, so every later transition's actions (and their DT trace) wait until the dialog ends, and triggers read stale variables meanwhile. (P4, M)
 * [DS2 music from the CD tracks](ds2-music-director.md) - Play DS2's CD tracks in the port as the original does: exploration and combat pools from DJ.DAT, region 1's own track, and the FLI cinematics' tracks. (P4, M)
 * [DS2 region entry speech](ds2-region-entry-speech.md) - Extract Dregoth's INTRn.VOC transition lines from the DS2 CD image, convert to WAV and play the destination region's line on entry. (P4, M)
@@ -95,6 +97,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [ARE door entries](are-door-entries.md) - Write ARE door entries with DS state, impeded cells and script names, so closed doors block and open doors let the party through. (P1, M)
 * [Arena bout: the view on Celgor shows only fog](arena-bout-view.md) - REQUEST 14 centres the view on Celgor, but the arena is unexplored from the pen: the screen is black during the bout. (P1, S)
 * [Build stamp taken at the start of a stage, not the end](buildstamp-stage-start.md) - buildstamp.write_a/write_b hash the sources on disk when a stage ends; a merge that lands mid-build is stamped as built, so main's stale build reads "fresh" and session.py finish skips the rebuild. (P1, S)
+* [Combat ends almost instantly: no pacing a human can follow](combat-pacing.md) - User play-test (2026-12-01): a fight ended almost instantly. Find why (round length, game speed, damage/HP, instant deaths) and give combat a pace a human can play. (P1, M)
 * [Door records per region](door-records.md) - A tool that lists every DS1 door (leaves, state, size, cells, closed/open frames) for the area converter. (P1, S)
 * [Door toggles and door cells](door-toggle-and-cells.md) - TOGGLE_STATE on a door and the BLOCK/UNBLOCK_CELL calls on its cells become OpenDoor/CloseDoor; other cells become their own task. (P1, M)
 * [Doors as IE doors](doors-as-ie-doors.md) - Doors are baked into the background, so the arena gates block exits; make them IE doors and translate SET_DOOR/UNBLOCK_CELL. (P1, L)

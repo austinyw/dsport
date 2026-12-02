@@ -368,6 +368,7 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
     b[0x53] = max(1, min(10, attacks))                      # attacks per round (0: never swings; 6-10 = n+1/2)
     for k, v in enumerate(saves[:5]):
         b[0x54 + k] = max(0, min(20, v))
+    b[0x6D] = 0     # luck: the demo's rabbit.cre has 3 = +3 on every attack roll and damage die (combat-pacing)
     for k, v in enumerate(levels[:3] or [level]):
         b[0x234 + k] = max(1, min(255, v))
     if alignment:
