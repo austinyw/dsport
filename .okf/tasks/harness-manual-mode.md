@@ -3,7 +3,7 @@ type: task
 title: 'Harness: manual mode'
 description: 'harness.py <scenario> --manual starts the scenario, then leaves the game to the user: no steps, no quit, no timeout kill; the report is written when the window closes (Alt+F4 too).'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 depends_on: []
@@ -23,6 +23,8 @@ sources:
 First of three tasks for [Record manual play in the harness](/ideas/harness-record-manual-play.md).
 
 ## Goal
+Result (2026-12-02): done. `--manual` sets `"manual": true` in the run's scenario; DSHarness skips steps, timeout and Quit, emits a `manual` event; the host waits without limit and reports/archives on exit (PASS = `ready` + no fails). Checked hidden (agents may not run visibly): `read_orders` in manual mode stayed open 205 s (scripted limit 130 s), WM_CLOSE (what Alt+F4 sends) exited it with code 0, report `PASS ... end: manual, closed by the user`; `harness.py --all` passes. The visible run with a real Alt+F4 is left to the user: [harness-manual-mode-user-check](/tasks/harness-manual-mode-user-check.md).
+
 `harness.py <scenario> --manual` applies the scenario's `start` (area, party, globals, items) and then hands the game to the user.
 
 ## Context
