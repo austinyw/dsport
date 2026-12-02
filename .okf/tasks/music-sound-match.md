@@ -3,7 +3,7 @@ type: task
 title: 'Music: close the sound gap to the Y: references (instruments missing)'
 description: 'After the 2x speed fix, the user A/Bs our OPL2 render with the Y: reference renders. If they still prefer the reference sound, improve the OPL2 model or, with the user''s OK, add a General MIDI render route.'
 status: draft
-task_state: needs-user
+task_state: in-progress
 priority: 4
 size: M
 depends_on: [/tasks/music-too-fast.md]
@@ -72,9 +72,15 @@ The user wants to hear every route before choosing. Files in `D:\Downloads\gemrb
 
 **A new route, e: Windows' own GM set at build time.** On Windows the build could render GSEQ with `gm.dls` (already on the user's PC, nothing shipped); other platforms would need route d or a.
 
+## Fourth round (2026-12-02): the user's pick
+- "The stuff in general_midi_mid\ is what sounds the most perfect when I play it in Windows Media Player." That is the GSEQ score on the Microsoft GS Wavetable Synth (`gm.dls`): route e. Build task: [music-gm-render](/tasks/music-gm-render.md), which waits for the questions below.
+- "The more I think about it, the more I think you should drop my instructions about DS2 music being used in DS1." [music-ds2-cd-tracks](/tasks/music-ds2-cd-tracks.md) is closed unbuilt.
+- What else is needed (told to the user): GemRB cannot play MIDI, so the build must render the files to audio; Media Player's synth only plays live to the sound card, so the build needs another renderer that reads `gm.dls`; `gm.dls` exists only on Windows and cannot ship.
+
 ## Questions for the user
-1. After listening: which should DS1-only builds play: (a) OPL2 as now, (d) General MIDI with a shipped free soundfont, (e) Windows' own GM set (Windows only), (b) MT-32 emulation for users who bring ROMs?
-2. If d or e: FluidSynth as a build-time dependency (9 MB of binaries per platform), or our own soundfont player in numpy (no binary, lower fidelity)?
+1. Does `listen\general_midi_windows_gm_dls\trackNN.mp3` (FluidSynth reading `gm.dls`) sound the same as `general_midi_mid\trackNN.mid` in Media Player? If yes, FluidSynth's rendering is good enough as the target; if no, say what differs.
+2. Renderer: our own `gm.dls` player in numpy (no new dependency, more work, proposed because the build is plain Python today), or FluidSynth as a build-time binary (about 9 MB per platform)?
+3. macOS and Linux have no `gm.dls`: there, a free soundfont (GeneralUser GS, the `general_midi_fluidsynth_GeneralUserGS` sound) or the current OPL2 render?
 ## Done when
 `music_sound` passes and the user confirms by ear that the music sounds close to the references.
 
