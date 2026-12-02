@@ -3,7 +3,7 @@ type: task
 title: 'Make the harness''s clicks independent of SDL''s WM_MOUSELEAVE garbage'
 description: 'On the hidden desktop every posted mouse move is followed by a WM_MOUSELEAVE that moves SDL 2.0.22''s mouse to an uninitialised POINT; the click scenarios pass with the shipped SDL2.dll only by luck. Make post_click robust so any SDL2.dll (vcpkg''s, a newer SDL) passes.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 3
 size: M
 depends_on: [/tasks/sdl2-vcpkg-clicks.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 The 13 click scenarios (list in [sdl2-vcpkg-clicks](/tasks/sdl2-vcpkg-clicks.md)) pass with vcpkg's SDL2.dll as well as the shipped one, so `tools/gemrb_build.py` can drop `use_shipped_runtime` (or keep it for another stated reason).
+
+**Result (2026-12-02): options 1 and 2 together.** The user: "yes to making an upstream MR there, though I don't think we'll rely on it getting merged, and so we'll also keep our current shipped DLL." Source builds keep the shipped `SDL2.dll` (as `gemrb_build.py` does); the SDL fix goes to libsdl-org/SDL through [sdl-mouseleave-upstream-fix](/tasks/sdl-mouseleave-upstream-fix.md).
 
 Result (2026-12-02, needs-user): no harness-side fix exists with posted messages and any SDL2 build; analysis in [Building GemRB from source](/reference/gemrb-source-build.md), "No posted-message click sequence fixes it". Code unchanged except `tools/sdl_hidden_probe.py`, which now also prints SDL's keyboard/mouse focus, capture flag and whether the window is foreground.
 
