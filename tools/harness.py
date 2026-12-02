@@ -1,9 +1,11 @@
 """Run a scripted play-test scenario in GemRB and print a compact, structured report.
 
-usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--raw] [--log-all] [--foreground] [--res WxH] [--stale-ok]
+usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--manual] [--raw] [--log-all] [--foreground] [--res WxH] [--stale-ok]
        harness.py --all [-j N] [--retry N] [name ...]
   The game runs on a private, never-shown desktop (no window, no flash, no focus change) unless
-  --foreground (or --keep-open) is given.
+  --foreground, --keep-open or --manual is given.
+  --manual applies the scenario's start (area, party, globals, items), skips its steps and hands the game
+  to the user: no timeout, no quit; the report is built from the events so far when the window closes.
   --all runs every scenario (or the named ones), N GemRB instances at once (default 4), each with its own
   folder, cache and desktop (build/harness/slot<n>); one line per scenario, failures rerun one at a time
   (default once; passing then = flaky), then a summary. Exit 1 if any scenario still fails.
@@ -443,7 +445,9 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
         p = subprocess.Popen(argv, cwd=GEMRB, stdout=log, stderr=subprocess.STDOUT, env=env)
     desk = getattr(p, 'desktop', None)
     evp = os.path.join(cur, 'events.jsonl')
-    seen, limit, missed, shots = 0, sc.get('timeout', 120) + 40, [], {}
+    # manual (--manual): the user plays and closes the window; no time limit, no kill
+    seen, missed, shots = 0, [], {}
+    limit = float('inf') if sc.get('manual') else sc.get('timeout', 120) + 40
     while p.poll() is None and time.time() - t0 < limit:
         time.sleep(0.2)
         if not os.path.exists(evp):
@@ -666,11 +670,18 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
     # Same-name lines are GemRB's false alarm (it compares flags before adding TF_HAS_OBJECT): skip them.
     id_clash = sorted({m.group(0) for m in RE_ID_CLASH.finditer(ANSI.sub('', log_txt))
                        if m.group(1).lower() != m.group(2).lower()})
-    ok = (done and done['reason'] == 'steps done' and all(e['ok'] for e in expects) and not fails and not untils
-          and not trace_bad and not id_clash)
+    manual = sc.get('manual')   # no done event is expected: the user closed the game
+    ready = any(e['ev'] == 'ready' for e in events)
+    ok = ((ready if manual else done and done['reason'] == 'steps done') and all(e['ok'] for e in expects)
+          and not fails and not untils and not trace_bad and not id_clash)
+    if done:
+        end = done['reason']
+    elif manual:
+        end = f"manual, closed by the user (exit code {rc})" if ready else f"no ready event (exit code {rc})"
+    else:
+        end = 'no done event (crash? exit code %s)' % rc
     out.append(f"scenario {sc.get('name', '?')}: {'PASS' if ok else 'FAIL'}  "
-               f"expects {sum(e['ok'] for e in expects)}/{len(expects)}, {secs:.0f}s, "
-               f"end: {done['reason'] if done else 'no done event (crash? exit code %s)' % rc}")
+               f"expects {sum(e['ok'] for e in expects)}/{len(expects)}, {secs:.0f}s, end: {end}")
     for ln in id_clash:
         out.append(f'FAIL id table clash: {short(ln, 160)}')
     for e in events:
@@ -704,6 +715,8 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
             out.append(f"hp     {e['who']} {e['old']}->{e['hp']}/{e['max']} ({sign}{e['delta']})")
         elif k == 'death':
             out.append(f"death  {e['who']}")
+        elif k == 'manual':
+            out.append(f"manual {e['msg']}")
         elif k in ('fail', 'error', 'dialog_unknown', 'note'):
             out.append(f"{k.upper():6} " + json.dumps({x: y for x, y in e.items() if x not in ('ev', 't')})[:400])
         elif k == 'until' and not e['ok']:
@@ -846,13 +859,18 @@ def main(argv):
     args = [a for a in argv if not a.startswith('--') and a != res]
     if not args:
         print(__doc__); return 2
-    if ('--foreground' in argv or '--keep-open' in argv) and not visible_allowed('--foreground/--keep-open'):
+    manual = '--manual' in argv
+    if (manual or '--foreground' in argv or '--keep-open' in argv) and not visible_allowed(
+            '--manual/--foreground/--keep-open'):
         return 2
     sc = prepare(load_scenario(args[0]))
     if res:   # --res WxH: run this scenario at another screen size
         w, h = res.lower().split('x')
         sc.setdefault('cfg', {}).update(Width=int(w), Height=int(h))
-    events, rc, secs = run(sc, '--keep-open' in argv, background='--foreground' not in argv)
+    if manual:   # DSHarness reads it from the run's scenario.json
+        sc['manual'] = True
+    events, rc, secs = run(sc, manual or '--keep-open' in argv,
+                           background='--foreground' not in argv and not manual)
     text, ok = report(sc, events, rc, secs, '--raw' in argv, '--log-all' in argv)
     dst = archive(CUR, sc['name'], text)
     print(text)
