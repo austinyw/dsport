@@ -35,6 +35,7 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 - A `*` in a 2DA whose default is `0` reads back as `0` with GTV_STR: write `-1` where a GUIScript tests for "no table".
 - Three scenarios in a row once died 1s after launch (exit -1, no done event) during a full run and passed on rerun: rerun before investigating.
 - A full build peaked at 10.8 GB once: memo hits must count against a budget (MAX_COPIES). Watch build memory after translator changes.
+- Concurrent builds need no cap (build-concurrency-cap, 2026-12-02): `build_game.py ab` in separate `DS_OUT`/`DS_WORK` took 660 s alone, 683 s two at once, 711 s four at once (queued: 2640 s); the machine peaked at 45 GB of 64 with four, beside other sessions. Each build is single-threaded Python, so 32 cores absorb them. Re-measure if a build goes multi-process ([faster-builds](/tasks/faster-builds.md)).
 - Copies of a multiply placed object share its CRE script, so all of them run any block whose guard is GLOBAL. SetGlobal is instant but IncrementGlobal is queued, so the copies read the same counter. Claim through LOCALS (see bafbuild call_baf).
 - A scenario's start `items` are created after the first script pass: a sight block that tests PartyHasItem can fire first and see no item. Create the item with a `do` step, then re-arm the trigger variable (search_flag).
 - The report's `[DLG sN]` page labels come from the dialog the scenario names, not from the engine: a different dialog that opened only shows up as a trace var mismatch.
