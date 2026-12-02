@@ -1,6 +1,6 @@
 {
   "name": "pc_stances",
-  "about": "Every PC stance has sprites: the PCs use the demo animation 0xC800 (CHMB1, CODE_MIRROR), of which the demo ships only G11/G17; tools/pregens.py fills the other stances with stand placeholders. Player1 plays ready, damage, head turn, cast, attack and sleep in the arena and in D1RG1A; no 'Couldn't create animationfactory' line may appear (missing-animation-chmb1).",
+  "about": "Every PC shows its Dark Sun figure (OJFF 300-313 as animations 0x6F00-0x6F0D by race and sex, tools/actors.py pc_figures; pc-animation) in every stance: Player1 plays ready, damage, head turn, cast, attack, die and sleep in the arena and in D1RG1A, die and sleep lying down (shots arena_die, arena_sleep); no 'Couldn't create animationfactory' line may appear.",
   "start": {"area": "D1RG2A", "pos": [2100, 1060]},
   "timeout": 60,
   "steps": [
@@ -15,7 +15,13 @@
     {"do": "SetSequence(6)"}, {"wait": 600},
     {"do": "SetSequence(2)"}, {"wait": 600},
     {"do": "SetSequence(11)"}, {"wait": 600},
+    {"py": "a = [GemRB.GetPlayerStat(p, 205) for p in range(1, GemRB.GetPartySize() + 1)]\nassert a and all(0x6F00 <= x < 0x6F0E for x in a), [hex(x) for x in a]", "label": "every PC uses a Dark Sun party figure"},
     {"shot": "arena_stances"},
+    {"do": "SetSequence(5)"}, {"wait": 800},
+    {"shot": "arena_die"},
+    {"do": "SetSequence(16)"}, {"wait": 600},
+    {"shot": "arena_sleep"},
+    {"do": "SetSequence(7)"}, {"wait": 600},
     {"do": "LeaveAreaLUA(\"D1RG1A\",\"\",[2300.1680],0)"},
     {"until": "Global(\"DS_AREA\",\"GLOBAL\",1026)", "timeout": 8000},
     {"wait": 1000},
