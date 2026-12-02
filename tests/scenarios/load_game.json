@@ -1,0 +1,26 @@
+{
+  "name": "load_game",
+  "about": "LOAD SAVED GAME on the start menu (task start-menu-load-game): the game saves (GemRB.SaveGame, global DS_LOADTEST=7), changes the global to 3, quits to the start menu (to_menu step); the return_steps press LOAD SAVED GAME (start.chu control 2), check the load view shows the newest save 'harness load', shoot it, press Load (control 6); the loaded game has DS_LOADTEST back at 7. Shot: load.",
+  "start": {
+    "area": "D1RG2A",
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 120,
+  "steps": [
+    {"wait": 800},
+    {"py": "import GUICommon\nGUICommon.SetSaveDir()\nfor g in GemRB.GetSaveGames():\n  if g.GetName() == 'harness load':\n    GemRB.DeleteSaveGame(g)\nGemRB.SetGlobal('DS_LOADTEST', 'GLOBAL', 7)\nGemRB.SaveGame(None, 'harness load')\nprint('saved')", "time": 1500},
+    {"py": "GemRB.SetGlobal('DS_LOADTEST', 'GLOBAL', 3)", "time": 200},
+    {"expect": "Global(\"DS_LOADTEST\",\"GLOBAL\",3)", "label": "global changed after the save"},
+    {"to_menu": true},
+    {"wait": 500},
+    {"expect": "Global(\"DS_LOADTEST\",\"GLOBAL\",7)", "label": "the loaded save restored DS_LOADTEST=7"}
+  ],
+  "return_steps": [
+    {"wait": 800},
+    {"py": "import Start\nw = Start._win['w']\nassert w.GetControl(Start.LOAD_ID).IsVisible(), 'load button shown'\nprint('menu again')", "time": 200},
+    {"press": ["WIN_START", 2]},
+    {"py": "import Start\nw = Start._win['w']\nname = Start.Saves[Start.SaveIdx].GetName()\nassert name == 'harness load', name\nt = w.GetControl(Start.TITLE_ID).QueryText()\nassert t == '1. harness load', t\nb = w.GetControl(Start.BEGIN_ID).QueryText()\nassert b.lower() == 'load', b\nassert not w.GetControl(Start.START_ID).IsVisible(), 'menu hidden'\nprint('load view ok')", "time": 200},
+    {"shot": "load"},
+    {"press": ["WIN_START", 6]}
+  ]
+}
