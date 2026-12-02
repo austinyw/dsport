@@ -99,8 +99,13 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    // Python run in-game (GemRB in scope): open windows, equip into a slot
                                    // (GemRB.CreateItem(1, res, slot)); an exception fails the step with its
                                    // message, which also makes it a quick probe of in-game state
-    {"wait": 1000}
-  ]
+    {"wait": 1000},
+    {"to_menu": true}              // quit to the start menu (QuitGame + SetNextScript("Start"), as GUISAVE does);
+                                   //   the "return_steps" then run there like menu_steps (e.g. load a save), and once
+                                   //   a game is entered again the steps continue after this one, without the
+                                   //   "start" setup (load_game)
+  ],
+  "return_steps": [ ... ]          // menu steps for the start menu after a to_menu step (same kinds as menu_steps)
 }
 ```
 (JSON has no comments; they are only here for explanation.)
@@ -114,4 +119,4 @@ Existing scenarios (all pass as of 2026-11-24): `prisoner_free`, `door_blocks`, 
 
 `pre_globals` `DS_AREA` only skips the init of the area the game *starts* in (each area's init sets DS_AREA on entry). A scenario in another area gets that area's init: if it arms an in-sight greeting (e.g. `TL13` in D1RG2C), start out of range and clear the trigger variable in `globals`, or the greeting dialog opens on arrival and freezes the queued actions. Clearing it in `globals` is a race: `globals` are set 1.5 s after the jump, and the greeting can fire first (more often since build-size changed area-load timing). A greeting that is out of range or can't be avoided is safest blocked from `pre_globals` by a variable its guard tests: in `read_orders`, Mow's greeting (`TL25` = 2) needs `!OR25 = 11`, so `"pre_globals": {"OR25": 11}`. The greeting that slipped through had run the offer's actions (`TN25` = 1), and a NOORDERS handler then put OR25 back after the scenario cleared it.
 
-Not yet: journal/quest state, starting from a save ([open tasks](/tasks/index.md)).
+Not yet: journal/quest state, starting from a save ([open tasks](/tasks/index.md)). A scenario can save and load within one run: `GemRB.SaveGame(None, "<name>")` in a `py` step (after `GUICommon.SetSaveDir()`), `to_menu`, then press LOAD SAVED GAME in the `return_steps` (`load_game`). Saves go to the harness slot's own save folder and stay there between runs: delete an older save of the same name first.
