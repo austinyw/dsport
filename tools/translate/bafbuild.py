@@ -1636,8 +1636,13 @@ def translate_inits(ctx, regions, src_dir):
                                                         'creates it')))
     for oid in ctx.allegiances:     # first: an instance takes its side before it acts on a handler
         blocks.setdefault(('actor', oid), []).append((-3, allegiance_blocks(ctx, oid)))
-    for oid in getattr(ctx, 'range_mirrors', {}):   # before everything: the count must not wait for a handler
-        blocks.setdefault(('actor', oid), []).append((-6, mirror_blocks(ctx, oid)))
+    # RANGE mirrors that a kept script reads (a formula can be recorded by a translation that was then dropped,
+    # e.g. a retried handler); before everything: the count must not wait for a handler
+    read = set(re.findall(r'GlobalGT\("(DSRG\d+_\d+)"', ''.join(t for bl in blocks.values() for _o, t in bl)))
+    for oid, rs in getattr(ctx, 'range_mirrors', {}).items():
+        rs &= {r for r in set(rs) if C.mirror_var(oid, r) in read}
+        if rs:
+            blocks.setdefault(('actor', oid), []).append((-6, mirror_blocks(ctx, oid)))
     out = {}
     written = set(ctx.dialogs)
     for (host, k), bl in blocks.items():

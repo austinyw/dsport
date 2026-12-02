@@ -584,7 +584,8 @@ TALKER_SIDE = ('LastTalkedToBy', 'Player1')
 STATE_DEAD = 0x800     # GemRB state bit; the port ships no state.ids, so the number
 
 
-PARTY_SIDE = ('Myself',) + TALKER_SIDE    # objects always in the area a script runs in (the party's)
+# objects always in the area a script runs in (the party's; LastTrigger: who entered the trigger region)
+PARTY_SIDE = ('Myself', 'LastTrigger') + TALKER_SIDE
 
 
 def door_of(ref, env):

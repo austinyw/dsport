@@ -28,3 +28,6 @@ Replace the fixed wait with a polling expect (if the harness has one; see [Scena
 
 ## Done when
 `init_arm_sets` passes in three `harness.py --all` runs in a row without reruns.
+
+## Seen again (task range-party-distance-port, 2026-12-02)
+Failed in two `--all` runs (rerun failed too) and 1 of 2 runs alone (`harness.py init_arm_sets`), same expect. That branch adds two `GlobalGT("DSRG...")` reads to handler blocks of D1RG28.baf and nothing to its init or arm blocks, so the fixed 500 ms wait remains the likely cause.
