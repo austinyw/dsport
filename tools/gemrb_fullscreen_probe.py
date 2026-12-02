@@ -1,11 +1,16 @@
 """Press Ctrl+F in GemRB's bundled demo game and print the window's size, place and frame after each switch.
 
-usage: gemrb_fullscreen_probe.py <install dir> [WxH] [trips] [--max] [--resize=WxH] [--startfull] [--fg]
+usage: gemrb_fullscreen_probe.py <install dir> [WxH] [trips] [--max] [--resize=WxH] [--startfull] [--cursor=X,Y] [--cursor-full=X,Y] [--fg]
   <install dir>  a gemrb-build\\<name>-install folder (tools/gemrb_build.py); its demo game is run, so this
                  also works for GemRB master builds, on which the Dark Sun port does not start yet.
   WxH            game size (default 800x600); trips: fullscreen->windowed round trips (default 3).
   --max          maximize the window first; --resize=WxH: resize the window (outer size) first;
   --startfull    start with Fullscreen=1 and leave it first; --fg: on the visible desktop (default: hidden).
+  --cursor=X,Y   put the OS cursor on that game point first and also print, after each switch, where the
+                 cursor is: in the client area and as a game point (GemRB letterboxes the game picture).
+                 With --fg this moves the real mouse pointer.
+  --cursor-full=X,Y  with --cursor: move the cursor to that game point after each switch to fullscreen
+                 (a point outside the game size is in a black bar beside the picture).
 
 Each line: the client area (screen x, y, width, height), the outer window rectangle, whether it is maximized,
 the frame Windows reports for the window's style (AdjustWindowRectEx: left, top, right, bottom) and the real
@@ -16,6 +21,7 @@ import ctypes
 import os
 import subprocess
 import sys
+import threading
 import time
 from ctypes import wintypes as wt
 
@@ -37,6 +43,48 @@ def state(h):
     return ('client', (o.x, o.y, r.right, r.bottom), 'outer', (w.left, w.top, w.right - w.left, w.bottom - w.top),
             'max', bool(user32.IsZoomed(h)), 'reported frame', (-a.left, -a.top, a.right, a.bottom),
             'real frame', (o.x - w.left, o.y - w.top, w.right - o.x - r.right, w.bottom - o.y - r.bottom))
+
+
+def on_desktop(desktop, fn):
+    """fn() on a thread attached to `desktop` (None: this thread). The cursor belongs to a desktop."""
+    if not desktop:
+        return fn()
+    out = []
+
+    def run():
+        user32.SetThreadDesktop(desktop)
+        out.append(fn())
+    t = threading.Thread(target=run)
+    t.start()
+    t.join()
+    return out[0]
+
+
+def picture(h, gw, gh):
+    """(scale, x, y) of the letterboxed gw x gh game picture in the client area."""
+    r = wt.RECT()
+    user32.GetClientRect(h, ctypes.byref(r))
+    s = min(r.right / gw, r.bottom / gh)
+    return s, (r.right - gw * s) / 2, (r.bottom - gh * s) / 2
+
+
+def set_cursor(h, gw, gh, gx, gy):
+    """Put the OS cursor on game point (gx, gy) and tell the window (a posted move: SDL then has the mouse)."""
+    s, ox, oy = picture(h, gw, gh)
+    p = wt.POINT(round(ox + gx * s), round(oy + gy * s))
+    lp = (p.y << 16) | (p.x & 0xFFFF)
+    user32.ClientToScreen(h, ctypes.byref(p))
+    ok = user32.SetCursorPos(p.x, p.y)
+    user32.PostMessageW(h, 0x0200, 0, lp)
+    return bool(ok)
+
+
+def cursor(h, gw, gh):
+    p = wt.POINT()
+    user32.GetCursorPos(ctypes.byref(p))
+    user32.ScreenToClient(h, ctypes.byref(p))
+    s, ox, oy = picture(h, gw, gh)
+    return 'cursor client', (p.x, p.y), 'game', (round((p.x - ox) / s), round((p.y - oy) / s))
 
 
 def ctrl_f(h):
@@ -94,15 +142,34 @@ def main(argv):
                     rw, rh = a[9:].split('x')
                     user32.SetWindowPos(hwnd, None, 0, 0, int(rw), int(rh), 0x0002 | 0x0004 | 0x0010)
                     time.sleep(1)
-            print('start     ', *state(hwnd))
+            gw, gh, spot, full_spot = int(w), int(h), None, None
+            for a in flags:
+                if a.startswith('--cursor='):
+                    spot = [int(v) for v in a[9:].split(',')]
+                if a.startswith('--cursor-full='):
+                    full_spot = [int(v) for v in a[14:].split(',')]
+
+            def show(tag):
+                print(tag, *state(hwnd), *(on_desktop(desktop, lambda: cursor(hwnd, gw, gh)) if spot else ()))
+            if spot and '--startfull' not in flags:
+                print('cursor set:', on_desktop(desktop, lambda: set_cursor(hwnd, gw, gh, *spot)))
+                time.sleep(0.5)
+            show('start     ')
             if '--startfull' in flags:
                 ctrl_f(hwnd)
-                print('windowed 0', *state(hwnd))
+                if spot:
+                    print('cursor set:', on_desktop(desktop, lambda: set_cursor(hwnd, gw, gh, *spot)))
+                    time.sleep(0.5)
+                show('windowed 0')
             for i in range(trips):
                 ctrl_f(hwnd)
-                print(f'full {i + 1}    ', *state(hwnd))
+                show(f'full {i + 1}    ')
+                if spot and full_spot:
+                    on_desktop(desktop, lambda: set_cursor(hwnd, gw, gh, *full_spot))
+                    time.sleep(0.5)
+                    show('  moved to')
                 ctrl_f(hwnd)
-                print(f'windowed {i + 1}', *state(hwnd))
+                show(f'windowed {i + 1}')
             if p.poll() is not None:
                 print('GemRB exited with code', p.poll())
                 return 1
