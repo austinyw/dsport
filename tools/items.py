@@ -123,7 +123,7 @@ def launcher_of(t):
 
 def icon_frame(chunk):
     """World sprite frame 0 -> (32x32 uint8 image, 16, 16)."""
-    f = dsimg.decode(chunk, 0)
+    f = dsimg.decode_object(chunk, 0)
     img = np.frombuffer(bytes(f.px), np.uint8).reshape(f.h, f.w)
     big = max(f.w, f.h)
     k = max(1, min(4, 32 // big)) if big else 1
