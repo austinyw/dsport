@@ -1,0 +1,13 @@
+{
+  "name": "script_rounds",
+  "about": "Tracy profiling only (not in tests/scenarios, so not in --all): idle 20 s in D1RG06, the area with the most actors (101), so script rounds run with no dialog open. See .okf/reference/tracy-profiling.md.",
+  "start": {
+    "area": "D1RG06",
+    "pos": [3762, 1923]
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 20000},
+    {"shot": "d1rg06_idle"}
+  ]
+}
