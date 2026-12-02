@@ -578,7 +578,7 @@ def map_action(ins, env, chunk, ctx):
 FLEE_TIME = 150                             # RunAwayFrom time (AI updates, 15 per second): ten seconds
 
 # ARENA_BOUT (REQUEST 14, DSUN.EXE): around the active member's cell, Celgor (296) at (-3, +18), the rampager (171)
-# at (+3, +18) and two of 269 at (+3, +16) and (+3, +20); Celgor gets allegiance 1 (the party's side), the party 4
+# at (+3, +18) and two of 269 (the Slig) at (+3, +16) and (+3, +20); Celgor gets allegiance 1 (the party's side), the party 4
 # (a side of its own: nobody's target), the view centres on Celgor, FIGHT at his cell; the script goes on when the
 # fight is over. Here: Celgor ALLY, the others keep their own (hostile) EA and DSCOMBAT makes them fight; the
 # party stays PC (GemRB has no "own side" for PCs), behind the closed pen gate. The dialog that reaches it ends
