@@ -61,13 +61,44 @@ def Emit(ev, **kw):
 
 def ScenarioParty():
 	"""SetupGame.py asks before the game starts: the scenario's start "party" (1-5, a pregen party,
-	tools/pregens.py), or 0 (default) for the demo's protagonist alone, as all older scenarios expect."""
+	tools/pregens.py), a list of member specs (a custom party, see PartyDrafts), or 0 (default) for the
+	demo's protagonist alone, as all older scenarios expect."""
 	try:
 		with open(os.path.join(DIR, "scenario.json"), encoding="utf-8") as f:
-			return int(json.load(f).get("start", {}).get("party", 0))
+			party = json.load(f).get("start", {}).get("party", 0)
+		return party if isinstance(party, list) else int(party)
 	except Exception as e:
 		print("[DSHarness] cannot read scenario party: %r" % (e,))
 		return 0
+
+
+STAT_KEYS = ("STR", "DEX", "CON", "INT", "WIS", "CHA")
+
+
+def PartyDrafts(specs):
+	"""A custom party (task harness-custom-party): each spec {"race", "class", "kit", "sex", "name",
+	"portrait", "alignment", "stats", "profs", "skills", "psionics", "items"} becomes a chargen draft
+	(DSCharGenRules.MakeDefaultDraft, abilities rolled from a fixed seed per slot so runs repeat), with the
+	given fields replacing the defaults. "stats" is a list of 6 (STR..CHA) or a dict by STAT_KEYS name
+	({"CHA": 16}). SetupGame.py finalizes the drafts as Player1-N like a party built on the chargen screens
+	(DSCharGenRules.FinalizePC raises on an illegal one); "items" are created in Setup()."""
+	import random
+	import DSCharGenRules as R
+	drafts = []
+	for slot, m in enumerate(specs, 1):
+		d = R.MakeDefaultDraft(m.get("race", "HUMAN"), m.get("sex"), m.get("class", "FIGHTER"), m.get("kit"),
+			m.get("name", "PC%d" % slot), m.get("portrait"), rng=random.Random(slot))
+		for k in ("alignment", "profs", "skills", "psionics"):
+			if k in m:
+				d[k] = m[k]
+		stats = m.get("stats")
+		if isinstance(stats, dict):
+			for k, v in stats.items():
+				d["stats"][STAT_KEYS.index(k.upper())] = int(v)
+		elif stats:
+			d["stats"] = [int(v) for v in stats]
+		drafts.append(d)
+	return drafts
 
 
 def HasMenuSteps():
@@ -577,6 +608,10 @@ def Setup():
 	PinRandom()  # again: starting the game may have reset the globals
 	for item in st.get("items", []):
 		GemRB.ExecuteString('CreateItem("%s",1,0,0)' % item, 1)
+	party = st.get("party")
+	for pc, m in enumerate(party if isinstance(party, list) else [], 1):
+		for item in m.get("items", []):
+			GemRB.ExecuteString('CreateItem("%s",1,0,0)' % item, pc)
 	for a in st.get("actions", []):
 		GemRB.ExecuteString(a, 1)
 	from GUIDefines import SF_CENTERONACTOR, OP_OR

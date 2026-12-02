@@ -5,7 +5,9 @@
 # - one of the five pregen parties (dspregen.2da rows of that PARTY, tools/pregens.py): each member's CRE
 #   carries race, class, levels, stats, HP, THAC0, saves, portraits, thief skills and weapon stars; here it
 #   joins as Player1-4, learns its psionic powers (stub innate SPLs, PSI1-3) and, for a kit (gladiator), gets
-#   the kit's abilities (CLABGLAD via GUICommon.ResolveClassAbilities, as BG2 chargen does), or
+#   the kit's abilities (CLABGLAD via GUICommon.ResolveClassAbilities, as BG2 chargen does),
+# - a harness scenario's custom party: a list of member specs in start "party", made into chargen drafts
+#   by DSHarness.PartyDrafts and finalized like a custom party, or
 # - Party 0, the demo's protagonist alone: harness scenarios without "party" (DSHarness.ScenarioParty).
 import GemRB
 import Start
@@ -51,7 +53,10 @@ def OnLoad():
 		CreateCustomParty(Start.CustomParty)
 	else:
 		party = Party()
-		if party:
+		if isinstance(party, list):   # a harness scenario's custom party (DSHarness.PartyDrafts)
+			import DSHarness
+			CreateCustomParty(DSHarness.PartyDrafts(party))
+		elif party:
 			CreateParty(party)
 		else:
 			GemRB.CreatePlayer("protagon", 1 | 0x8000)   # exportable
