@@ -433,14 +433,16 @@ def write_cfgs():
             f'PluginsPath={os.path.join(GEMRB, "plugins")}\n'
             f'CachePath={paths.CACHE}\n'
             f'SavePath={paths.SAVES}\n'
-            'Width=1280\nHeight=720\nBpp=32\nFullscreen=0\nSkipIntroVideos=1\n'
+            'Width=1280\nHeight=720\nBpp=32\nFullscreen=0\n'
             'MaxPartySize=4\n')   # Dark Sun's four party slots; darksun Game.py passes it to GameSetPartySize
     # GUIEnhancements: GemRB's default 23 plus 8 (the area view ignores input, so stops edge
     # scrolling, while the pointer is outside the window). Not in the test cfg: the harness posts
     # clicks to the window while the real pointer may be elsewhere, and those would be ignored.
     open(paths.CFG, 'w').write(text + 'GUIEnhancements=31\n'
                                + ('DebugMode=4\n' if TRACE else ''))   # 4: variable writes, for dlgtrace.py
-    open(paths.TEST_CFG, 'w').write(text + 'DSAutoTest=1\n')
+    # SkipIntroVideos: Start.py starts a new game at once (no menu); harness scenarios without
+    # menu_steps rely on it. The play cfg leaves it out so players get the start menu.
+    open(paths.TEST_CFG, 'w').write(text + 'SkipIntroVideos=1\nDSAutoTest=1\n')
     os.makedirs(paths.CACHE, exist_ok=True)
     os.makedirs(paths.SAVES, exist_ok=True)
 
