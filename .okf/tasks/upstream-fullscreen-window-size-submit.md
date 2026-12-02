@@ -25,7 +25,7 @@ The answer to [upstream-fullscreen-window-size](/tasks/upstream-fullscreen-windo
 
 ## Approach
 - **(a) no PR:** remove the worktrees `gemrb-wt\pr-upstream-fullscreen-window-size` and `gemrb-wt\test-fullscreen-window-size`, their branches and their `gemrb-build` folders; note the WindowBlinds exclusion in [GemRB reference](/reference/gemrb-reference.md).
-- **(b) PR:** rebase on current `upstream/master`, rebuild, rerun the probe cases, run `/code-review max` on the branch ([GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md), "Perfect commits"), update the commit message if the user saw the shrink without WindowBlinds, then set `needs-user` with the final PR text: the user pushes and opens the PR. Record the link in GemRB reference.
+- **(b) PR (the user's choice, 2026-12-02):** rebase on current `upstream/master`, rebuild, rerun the probe cases, run `/code-review max` on the branch ([GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md), "Perfect commits"), update the commit message if the user saw the shrink without WindowBlinds, then set `needs-user` with the final PR text: the user pushes and opens the PR. Record the link in GemRB reference.
 - **(c) own build only:** add the backport to the list of patches of [ship-own-gemrb-build](/tasks/ship-own-gemrb-build.md), then clean up the `pr-` worktree as in (a).
 
 ## Done when

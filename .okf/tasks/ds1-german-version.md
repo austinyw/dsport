@@ -3,7 +3,7 @@ type: task
 title: 'Support the German DS1 (Steam "Dark Sun-GER")?'
 description: 'Decide whether the port should convert the German DS1 that ships on Steam, and what that would take.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 7
 size: M
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Know whether the port accepts the German DS1 as `--source`, and if so make the converter handle it.
+
+**Result (2026-12-02): no.** The user does not want the German DS1 supported. Nothing built.
 
 ## Context
 - Found by steam-vs-gog-releases; the per-file and per-resource differences are under "Steam release" in [Reference games](/reference/reference-games.md).

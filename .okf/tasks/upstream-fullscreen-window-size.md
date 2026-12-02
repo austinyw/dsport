@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: window shrinks after leaving fullscreen'
 description: 'Each fullscreen->windowed switch (Ctrl+F) shrinks the GemRB window by 16x14 px on the user''s PC. Cause found: WindowBlinds skins the window frame, and SDL restores the window by the unskinned frame size. A fix is committed on pr-upstream-fullscreen-window-size; the user decides whether it is worth an upstream PR.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 2
 size: M
 depends_on: [/tasks/gemrb-source-build.md]
@@ -21,6 +21,8 @@ generated:
 
 ## Goal
 Toggling fullscreen any number of times leaves the window at its original size, in an upstream GemRB PR.
+
+**Result (2026-12-02): route (b), submit it.** The user: "yes it is worth an upstream MR." Question 1 (does the shrink go away without WindowBlinds) was not answered, so the PR text keeps the honest WindowBlinds description. Next: [upstream-fullscreen-window-size-submit](/tasks/upstream-fullscreen-window-size-submit.md), route (b).
 
 Result (2026-12-01): the fix works and is committed, but the shrink is very likely not a stock-Windows bug: it comes from WindowBlinds on this PC. Not handed over as a ready PR; the user decides below.
 

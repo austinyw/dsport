@@ -7,7 +7,7 @@ task_state: open
 priority: 1
 size: M
 depends_on: []
-touches: [tools/translate/, tests/scenarios/]
+touches: [tools/translate/, tests/scenarios/party_member_vanishes.json]
 tags: [dialog, party, bug]
 generated:
   by: claude-code/claude-opus-5-5
