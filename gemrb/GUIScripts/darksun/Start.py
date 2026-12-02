@@ -6,7 +6,8 @@
 # members of one pre-generated party (dsparty.2da / dspregen.2da, tools/pregens.py) under the title card,
 # "Next party" cycles through the five, "Begin" starts the game with that party (SetupGame.py reads
 # Start.Party), "Back" returns to the menu. "Create characters" opens DSCharGen (task chargen-hub;
-# SetupGame.py reads Start.CustomParty). "Load saved game" stays disabled until there is a load screen.
+# SetupGame.py reads Start.CustomParty). "Load saved game" (enabled when GemRB has saves) turns the picker into
+# a load view, one save at a time (task start-menu-load-game).
 import GemRB
 from GUIDefines import *
 
@@ -34,14 +35,12 @@ def OnLoad():
 	win = LoadStartWindow()
 	win.GetControl(START_ID).OnPress(ShowParties)
 	win.GetControl(CUSTOM_ID).OnPress(OpenCustomParty)
-	win.GetControl(LOAD_ID).SetState(IE_GUI_BUTTON_DISABLED)
+	win.GetControl(LOAD_ID).OnPress(ShowSaves)
 	win.GetControl(QUIT_ID).OnPress(lambda: GemRB.Quit())
-	for cid, text, handler in ((NEXT_ID, "Next party", NextParty), (BEGIN_ID, "Begin", BeginPregen),
-	                           (BACK_ID, "Back", ShowMenu)):
-		btn = win.GetControl(cid)
-		btn.SetFont("NORMAL")
-		btn.SetText(text)
-		btn.OnPress(handler)
+	for cid in PICKER_IDS:
+		win.GetControl(cid).SetFont("NORMAL")
+	win.GetControl(BACK_ID).SetText("Back")
+	win.GetControl(BACK_ID).OnPress(ShowMenu)
 	ShowMenu()
 	GemRB.LoadMusicPL("theme.mus")
 	if menu_harness:
@@ -64,14 +63,67 @@ def _show(ids, visible):
 def ShowMenu():
 	_show(PICKER_IDS + (TITLE_ID,) + tuple(LINE_ID + i for i in range(4)), False)
 	_show(MENU_IDS, True)
-	_win["w"].GetControl(QUIT_ID).MakeEscape()
+	win = _win["w"]
+	win.GetControl(QUIT_ID).MakeEscape()
+	win.GetControl(LOAD_ID).SetState(IE_GUI_BUTTON_ENABLED if GemRB.GetSaveGames() else IE_GUI_BUTTON_DISABLED)
+
+
+def _ShowPicker(next_text, next_handler, begin_text, begin_handler):
+	"""The party picker and the load view share the picker controls: title, four lines, Next/Begin/Back."""
+	win = _win["w"]
+	_show(MENU_IDS, False)
+	_show(PICKER_IDS + (TITLE_ID,) + tuple(LINE_ID + i for i in range(4)), True)
+	for cid, text, handler in ((NEXT_ID, next_text, next_handler), (BEGIN_ID, begin_text, begin_handler)):
+		win.GetControl(cid).SetText(text)
+		win.GetControl(cid).OnPress(handler)
+	win.GetControl(BACK_ID).MakeEscape()
 
 
 def ShowParties():
-	_show(MENU_IDS, False)
-	_show(PICKER_IDS + (TITLE_ID,) + tuple(LINE_ID + i for i in range(4)), True)
-	_win["w"].GetControl(BACK_ID).MakeEscape()
+	_ShowPicker("Next party", NextParty, "Begin", BeginPregen)
 	ShowParty()
+
+
+# ---------------------------------------------------------------- load saved game
+# GemRB's own saves (GemRB.GetSaveGames, newest first as GUILOAD.py lists them reversed), one at a time in
+# the picker: "Next save" cycles, "Load" loads it as GUILOAD.LoadGamePress does (LoadGame + EnterGame;
+# SetupGame.py does not run, Game.EnterGame does).
+Saves = []
+SaveIdx = 0
+
+
+def ShowSaves():
+	global Saves, SaveIdx
+	Saves = list(reversed(GemRB.GetSaveGames()))
+	SaveIdx = 0
+	if not Saves:
+		return
+	_ShowPicker("Next save", NextSave, "Load", LoadSave)
+	ShowSave()
+
+
+def NextSave():
+	global SaveIdx
+	SaveIdx = (SaveIdx + 1) % len(Saves)
+	ShowSave()
+
+
+def ShowSave():
+	win, save = _win["w"], Saves[SaveIdx]
+	win.GetControl(TITLE_ID).SetText("%d. %s" % (SaveIdx + 1, save.GetName()))
+	# no GetGameDate(): GemRB builds it from IE strrefs our dialog.tlk lacks (a blank line and a tlk seek error)
+	lines = ["", "Saved %s" % save.GetDate(), "", "%d of %d saved games" % (SaveIdx + 1, len(Saves))]
+	for i in range(4):
+		win.GetControl(LINE_ID + i).SetText(lines[i])
+
+
+def LoadSave():
+	save = Saves[SaveIdx]
+	win = _win.pop("w", None)
+	if win:
+		win.Close()
+	GemRB.LoadGame(save)
+	GemRB.EnterGame()
 
 
 def NextParty():
