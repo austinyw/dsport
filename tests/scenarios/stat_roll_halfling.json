@@ -1,0 +1,43 @@
+{
+  "name": "stat_roll_halfling",
+  "about": "STAT_ROLL translation (core.stat_roll_formula; task stat-roll-gpl031-scenario): the Slave Pens halfling Makhlad (DS206, G0310001, GPL 31 talk handler, region 1A) answers 'I assure you that I mean no harm.' with STAT_ROLL(gname[5], 1, 5), CHA at difficulty 1 -> DC 11 = party best CheckStatGT(PlayerN, 10, 42). The reply sits behind the non-halfling greeting s6 'Go away!' (built since race-field-tests), so the default party (no halfling) reaches the s58 menu. DS206 is spawned and given its dialog as in race_halfling. (1) every member at CHA 10: reply 4 -> s148 'The halfling hesitates...' then EXIT (DTG0310001 = 58004, sets L031F03). (2) GF168 reset, Player3 alone at CHA 11: reply 3 -> s145 -> 'Forgive my rudeness.' (58003), so any party member's CHA counts.",
+  "start": {
+    "area": "D1RG1A",
+    "pos": [2300, 1680],
+    "party": 1,
+    "pre_globals": {"DS_AREA": 1042},
+    "globals": {"GF123": 0, "GF168": 0, "L031F03": 0}
+  },
+  "watch": ["GF168", "L031F03", "L031F02"],
+  "timeout": 90,
+  "steps": [
+    {"do": "CreateCreatureObjectOffset(\"D1C00206\",Player1,[120.48])", "who": 1, "time": 600},
+    {"do": "ActionOverride(\"DS206\",SetDialog(\"G0310001\"))", "who": 1, "time": 300},
+    {"expect": "InMyArea(\"DS206\")", "label": "the halfling (DS206) is in the area"},
+    {"py": "assert [GemRB.GetPlayerStat(pc, 231) for pc in range(1, 5)] == [7, 1, 3, 8]\nfor pc in range(1, 5):\n    GemRB.SetPlayerStat(pc, 42, 10)\n    assert GemRB.GetPlayerStat(pc, 42) == 10, 'Player%d CHA %d' % (pc, GemRB.GetPlayerStat(pc, 42))", "time": 200},
+    {"expect": "!Race(Player2,5)", "label": "no halfling in the party (races mul, human, half-elf, thri-kreen)"},
+    {"talk": "DS206", "dlg": "G0310001"},
+    {"continue": true},
+    {"wait": 300},
+    {"expect": "Global(\"DTG0310001\",\"GLOBAL\",6001)", "label": "no halfling: 'Go away!' (s6 -> s58)"},
+    {"say": "mean no harm"},
+    {"wait": 300},
+    {"expect": "Global(\"DTG0310001\",\"GLOBAL\",58004)", "label": "CHA 10 (DC 11 - 1) everywhere: the halfling is not convinced (s58 -> s148)"},
+    {"continue": true},
+    {"wait": 500},
+    {"expect": "Global(\"L031F03\",\"GLOBAL\",1)", "label": "the unconvinced branch set L031F03 and ended the talk"},
+    {"do": "SetGlobal(\"GF168\",\"GLOBAL\",0)", "who": 1, "time": 300},
+    {"py": "GemRB.SetPlayerStat(3, 42, 11)\nassert GemRB.GetPlayerStat(3, 42) == 11", "time": 200},
+    {"talk": "DS206", "dlg": "G0310001"},
+    {"continue": true},
+    {"wait": 300},
+    {"expect": "Global(\"DTG0310001\",\"GLOBAL\",6001)", "label": "the greeting is 'Go away!' again"},
+    {"say": "mean no harm"},
+    {"wait": 300},
+    {"expect": "Global(\"DTG0310001\",\"GLOBAL\",58003)", "label": "Player3 at CHA 11 (= DC): the halfling is convinced (s58 -> s145)"},
+    {"continue": true},
+    {"wait": 300},
+    {"expect": "Global(\"DTG0310001\",\"GLOBAL\",145001)", "label": "s145 -> s146 'Forgive my rudeness.'"},
+    {"shot": "stat_roll_halfling"}
+  ]
+}
