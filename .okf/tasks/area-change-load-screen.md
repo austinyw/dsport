@@ -3,7 +3,7 @@ type: task
 title: 'Choose how area changes get the DS load screen'
 description: 'Stock GemRB shows the load screen only for the first area of a game: every later area loads with loadscreen = false. The user picks the route: upstream MR, a port-side picture on entering a new area, or first load only.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 5
 size: S
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 The user picks how a region change shows DS2's picture (the clawed hand and orb), now that [area-load-picture](/tasks/area-load-picture.md) shows it only when a game starts or loads.
+
+**Result (2026-12-02): option 3, first load only.** The user keeps things as they are (game start and loading a save), as DS1 does. No engine change, no port-side screen; [area-change-load-screen-build](/tasks/area-change-load-screen-build.md) is closed unbuilt.
 
 ## Context
 - [Area transition screens](/engine/area-transition-screens.md), "What the port does".
