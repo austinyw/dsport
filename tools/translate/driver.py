@@ -191,6 +191,29 @@ class Ctx:
             ts.append(target)
         return ts.index(target)
 
+    def range_mirror(self, oid, r):
+        """A script tests the party's distance to creature `oid` (within `r` search-map units) and is neither
+        of them (core.mirror_formula) -> the formula on the mirror global, recorded so that
+        bafbuild.mirror_blocks keeps the global in the creature's script. None: `oid` is no creature the build
+        makes (no CRE to carry the script). Several copies can exist (placed more than once, or a
+        TRANSFORM/CLONE template): then the count alone decides (a dead copy leaves it, Die()); an object
+        placed once is also tested as in the reader's area and alive (DS: 999 when it is not there)."""
+        if not hasattr(self, 'range_mirrors'):
+            self.range_mirrors = {}       # oid -> {r}
+            self._placed = collections.Counter()
+            for a in self.areas.values():
+                per = collections.Counter(act['oid'] for act in a.actors if act.get('oid', 0) > 0)
+                for o, k in per.items():
+                    self._placed[o] = max(self._placed[o], k)
+        if not self._placed[oid] and oid not in self.creatures:
+            return None
+        self.range_mirrors.setdefault(oid, set()).add(r)
+        near = ('lit', f'GlobalGT("{C.mirror_var(oid, r)}","GLOBAL",0)')
+        if self._placed[oid] > 1 or oid in self.creatures or oid in self.templates:
+            return near
+        name = f'"{C.obj_script_name(oid)}"'
+        return ('and', [near, ('lit', f'InMyArea({name})'), ('not', ('lit', f'StateCheck({name},{C.STATE_DEAD})'))])
+
     def creature(self, oid):
         """CRE resref for object `oid`, recorded so the build writes that CRE."""
         self.creatures.add(oid)
