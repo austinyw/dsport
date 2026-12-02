@@ -45,9 +45,12 @@ def EnterGame():
 	from GameCheck import MAX_PARTY_SIZE
 	GemRB.GameSetPartySize(MAX_PARTY_SIZE)
 	GemRB.GameSetProtagonistMode(1)
-	# jog by default (user idea .okf/ideas/jog-by-default.md: walking is painfully slow); GameControl reads this when it is created,
-	# after EnterGame. Needs RunToPoint in action.ids (tools/gen_ids.py EXTRA_ACTIONS).
-	GemRB.SetVar("Always Run", 1)
+	# jog by default (user idea .okf/ideas/jog-by-default.md: walking is painfully slow). Interface::LoadGame creates the
+	# GameControl (whose constructor copies "Always Run" into its own AlwaysRun flag) *before* it calls EnterGame, so a
+	# SetVar here alone changes nothing; the fresh GameControl holds the var's value, and toggling flips both to jog.
+	# Needs RunToPoint in action.ids (tools/gen_ids.py EXTRA_ACTIONS). The R key toggles back (ToggleAlwaysRun below).
+	if not GemRB.GetVar("Always Run"):
+		GemRB.GameControlToggleAlwaysRun()
 	SetTalkRange()
 
 	import MessageWindow
@@ -66,6 +69,11 @@ def EnterGame():
 	elif GemRB.GetVar("DSAutoTest"):
 		import DSAutoTest
 		DSAutoTest.Start()
+
+def ToggleAlwaysRun():
+	# walk/jog toggle on the R key: override/keymap.ini binds "Toggle Always Run" to r, override/keymap.2da maps it
+	# here (GemRB's KeyMap runs it from GameControl, so only while the area view has the keyboard)
+	GemRB.GameControlToggleAlwaysRun()
 
 def GameExpansion():
 	pass
