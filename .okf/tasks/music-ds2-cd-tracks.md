@@ -3,7 +3,7 @@ type: task
 title: 'Music: play DS2''s CD tracks for the DS1 tunes when the DS2 path is given'
 description: 'DS2 reuses DS1''s music in a nicer arrangement (CD audio). When the user gives both game paths, the DS1 port plays the matching DS2 CD track instead of the OPL2 render; with DS1 alone it keeps the OPL2 render.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 A user who passes both `--source` (DS1) and `--ds2` gets the nicer music: each DS1 tune that DS2 re-arranged plays from DS2's CD audio (`MUSIC\TrackNN.ogg`). Without DS2, or for a tune DS2 has no version of, the OPL2 render stays.
+
+**Result (2026-12-02): dropped, not built.** The user withdrew the instruction after hearing DS1's own General MIDI score: "the more I think about it, the more I think you should drop my instructions about DS2 music being used in DS1." See [music-gm-render](/tasks/music-gm-render.md).
 
 ## Context
 - User instruction (2026-12-02, answering [music-sound-match](/tasks/music-sound-match.md)): the OPL2 renders "still sound awful" in all three A/B variants. "They basically re-used the music from DS1 for DS2, they just made it nicer. So optionally if they provide BOTH the DS1 and DS2 paths when porting, they should end up with the nicer music."
