@@ -37,7 +37,12 @@ if sys.argv[1:2] == ['child']:
         p = wt.POINT(12345, 678)
         ok = user32.GetCursorPos(ctypes.byref(p))
         err = ctypes.get_last_error()
-        print(tag, 'state', x.value, y.value, 'cursor', p.x, p.y, 'ok', ok, 'err', err)
+        sdl.SDL_GetKeyboardFocus.restype = ctypes.c_void_p
+        sdl.SDL_GetMouseFocus.restype = ctypes.c_void_p
+        print(tag, 'state', x.value, y.value, 'cursor', p.x, p.y, 'ok', ok, 'err', err,
+              'kbdfocus', sdl.SDL_GetKeyboardFocus() == win, 'mousefocus', sdl.SDL_GetMouseFocus() == win,
+              'capture', bool(sdl.SDL_GetWindowFlags(ctypes.c_void_p(win)) & 0x4000),
+              'fg', user32.GetForegroundWindow() == user32.FindWindowW(None, 'sdlprobe'))
 
     pump('start', 0.5)
     hwnd = user32.FindWindowW(None, 'sdlprobe')
