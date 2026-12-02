@@ -62,7 +62,7 @@ Scenario: start in D1RG27 and idle for 15 s (Mow's greeting dialog opens, so scr
 - **Area load is BCS parsing.** `D1RG2A.BCS` is 2.77 MB (3378 blocks). D1RG0B, D1RG1D, D1RG0A and D1RG28 are 0.9 to 1.8 MB, and actor/infopoint scripts add more. `GameScript::CacheScript` parses the BCS straight from a `FileStream`. `DataStream::ReadLine` reads one byte per virtual `Read()`, and each read is an `fread` call, about 0.7 µs each. Reading the whole resource into a `MemoryStream` first (`tools/tracy/buffered-bcs.patch`, 7 lines in `CacheScript`) makes it about 10 times faster, and the scenario still passed. Parsed scripts stay in `BcsCache` while referenced, so this is mostly a first-entry cost.
 - After that: WED/TIS tilemap 130 ms for D1RG27, of which TIS tile decoding is 66 ms over 8653 tiles. Doors, spawn points and MakeTileProps each take only a few ms.
 - Drawing is not a hot spot: about 115 fps in a 1280×720 window. The frame time is mostly `SDL_RenderPresent` waiting (6.5 ms per frame). `Map::DrawMap` averages 0.26 ms and `View::Draw` 0.07 ms.
-- Script rounds were not measured (the dialog paused them). Profile them in a scenario without an opening dialog when [script-round cost](/tasks/script-round-profile.md) is looked at.
+- Script rounds were not measured here (the dialog paused them); see [Script rounds in D1RG06](#script-rounds-in-d1rg06-script-round-profile-2026-12-01).
 
 ## Smaller D1RG2A script (area-script-size, 2026-12-01)
 Scenario `area_init` (starts in D1RG2A, goes to D1RG2B and back) on the Tracy build, stock byte-wise BCS reading. "Before" is main's D1RG2A.BCS (3.65 MB by then) copied into the same build; "after" is the shared dialog-call units (0.66 MB; [translator internals](/translation/translator-internals.md), dialog calls).
@@ -73,5 +73,22 @@ Scenario `area_init` (starts in D1RG2A, goes to D1RG2B and back) on the Tracy bu
 | LoadMap d1rg2a (back from 2B) | 3282 ms, area script 2810 ms | 1042 ms, area script 539 ms |
 
 Captures: `D:\Downloads\gemrb\profiles\area-script-size-{before,after}.tracy`. The cost stays proportional to BCS bytes; the next largest scripts are responses-heavy ([init-shared-tail](/tasks/init-shared-tail.md)).
+
+## Script rounds in D1RG06 (script-round-profile, 2026-12-01)
+Scenario `tools/tracy/script_rounds.json` (kept out of `tests/scenarios`, so not in `--all`): start in D1RG06, the built area with the most actors (101 in the ARE; next are D1RG29 with 61 and D1RG28 with 42), at the actors' median position (3762, 1923), and idle 20 s. No dialog opens. Summary: `tools/tracy/script_round_stats.py <capture>-u.csv build/ds1/override d1rg06` counts only zones after D1RG06's LoadMap and names the ids from `trigger.ids`/`action.ids`. Capture: `D:\Downloads\gemrb\profiles\script-rounds-d1rg06.tracy` (with `.csv`, `-u.csv`).
+
+**Script rounds are cheap.** Over 23.2 s (333 AI ticks, about 15 per second):
+
+| zone | count | total | per call |
+|---|---|---|---|
+| `Game::UpdateScripts` (one per tick) | 334 | 81 ms | mean 0.24 ms, p95 0.34 ms, max 7.2 ms |
+| `GameScript::Update` | 4633 (200/s) | 39 ms | 8 µs |
+| `Trigger::Evaluate` | 19329 | 38 ms | 2 µs |
+| `GameScript::ExecuteAction` | 45 | 0.2 ms | 4 µs |
+| `Map::DrawMap` (per frame, for scale) | 3333 | 1952 ms | 0.59 ms |
+
+So scripts take about 3.5 ms per second of game time, under 0.4 % of a core and a twentieth of the map drawing. Nearly all script time is trigger evaluation; actions hardly run while idle (43 SetGlobal, 2 SetDialog).
+
+Top triggers by time: `AttackedBy` 48 % (2107 calls, 8.6 µs each: it matches an object), `Global` 38 % (12409 calls, 1.2 µs), `See` 7.5 % (2252 calls, 1.3 µs), the rest under 2 % each (`WalkedToTrigger`, `InMyArea`, `StateCheck`, `PartyRested`, ...). Nothing here is worth an engine or translator change; if a later area with heavy combat scripts runs slowly, profile it with the same scenario and script.
 
 Follow-ups: [Buffered BCS loading](/tasks/bcs-buffered-read.md) (engine fix, needs a decision), [Giant area scripts](/tasks/area-script-size.md) (port-side size), [Script round profile](/tasks/script-round-profile.md).

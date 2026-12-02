@@ -84,7 +84,7 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
     {"click": "DS2002"},           //   script name (view centred on it; the click is aimed at its feet circle;
                                    //   "center": false leaves the view as it is, e.g. right after a dialog)
     {"do": "IE action", "who": 1, "time": 500},   // who 0 = the area (when nothing is hovered)
-    {"key": "esc", "time": 1000},  // the driver posts a key press (esc, space, enter, tab: harness.KEYS)
+    {"key": "esc", "time": 1000},  // the driver posts a key press (esc, space, enter, tab, r: harness.KEYS)
     {"until": "<trigger>", "timeout": 10000},
     {"expect": "<trigger>", "label": "what it means"},
     {"combat": {"attacker": "Guard", "target": "Jora", "result": "hit", "min_damage": 9}, "label": "..."},
@@ -92,6 +92,8 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    // max_damage, min_count, max_count) and/or death events ("death": "name")
     {"log": "Actions.*PlaySound\\(d1s058\\)", "label": "..."},
                                    // expect a regex match in GemRB's run.log (sounds, music playlists, etc.)
+    {"no_log": "Couldn't create animationfactory", "label": "..."},
+                                   // expect NO match anywhere in run.log (the whole run, checked at the end)
     {"shot": "name"},              // screenshot to shots/name.png
     {"py": "import GUIINV\nGUIINV.OpenInventoryWindow()", "time": 800},
                                    // Python run in-game (GemRB in scope): open windows, equip into a slot

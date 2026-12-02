@@ -3,11 +3,11 @@ type: task
 title: 'Difficulty and monster to-hit: options'
 description: 'Find how harder difficulty settings can make monsters hit more often in GemRB 0.9.5 (difflvls.2da luck and damage, or a difficulty-gated script effect), with source evidence, and put the choice to the user.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
-touches: [.okf/ideas/difficulty-monster-tohit.md]
+touches: [.okf/ideas/difficulty-monster-tohit.md, .okf/tasks/difficulty-settings.md]
 tags: [rules, combat, research]
 generated:
   by: claude-code/claude-opus-5-5
@@ -21,6 +21,8 @@ sources:
 # Difficulty and monster to-hit: options
 
 Research for [Difficulty raises monster to-hit](/ideas/difficulty-monster-tohit.md): at normal difficulty monsters hit as often as in DS1; harder settings should make them hit more often.
+
+Result (2026-12-01): no native route. `difflvls.2da` has DMG/XP/LUCK/SAVES rows only; LUCK reaches only player-class actors (our monsters are class 0) and the enemy attack roll ignores the target's luck, so party luck cannot make enemies hit more. Recommended: a difficulty-gated opcode 54 SPL applied by a shared monster script (+2 Hard, +4 Hideous). Evidence and options are in the idea; the question is [difficulty-tohit-choice](/tasks/difficulty-tohit-choice.md) (needs-user), the build [difficulty-monster-tohit-build](/tasks/difficulty-monster-tohit-build.md).
 
 ## Questions
 1. In `D:\Downloads\gemrb\gemrb-wt\ship` (0.9.5), how does difficulty enter combat? Read `GameData::GetDifficultyMod` and its callers in `Actor.cpp`: which difflvls.2da columns exist, and does party luck change enemies' attack rolls at all? Cite file:line.

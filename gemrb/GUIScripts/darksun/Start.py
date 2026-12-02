@@ -1,10 +1,12 @@
 # Dark Sun port: the start menu (replaces the demo's Start.py).
 #
-# "New game" turns the start window into the party picker (task ds1-party-chargen): the title and the four
-# members of one pre-generated party (dsparty.2da / dspregen.2da, tools/pregens.py), "Next party" cycles
-# through the five, "Begin" starts the game with that party (SetupGame.py reads Start.Party), and
-# "Custom party" opens DSCharGen (task chargen-hub; SetupGame.py reads Start.CustomParty).
-# Placeholder look: the demo's START window, its BTNHOR buttons and the NORMAL font.
+# DS1's main menu (task startup-menu): the title card with START GAME / CREATE CHARACTERS / LOAD SAVED GAME /
+# EXIT TO DOS as stone buttons carrying the original lettering (start.chu, art by tools/startui.py).
+# "Start game" turns the window into the party picker (task ds1-party-chargen): the name and the four
+# members of one pre-generated party (dsparty.2da / dspregen.2da, tools/pregens.py) under the title card,
+# "Next party" cycles through the five, "Begin" starts the game with that party (SetupGame.py reads
+# Start.Party), "Back" returns to the menu. "Create characters" opens DSCharGen (task chargen-hub;
+# SetupGame.py reads Start.CustomParty). "Load saved game" stays disabled until there is a load screen.
 import GemRB
 from GUIDefines import *
 
@@ -12,7 +14,10 @@ Name = "Jora the Seeker"   # the demo protagonist's name (harness scenarios with
 Party = 1                  # the chosen pregen party (dsparty.2da row)
 CustomParty = None         # list of DSCharGenRules draft dicts when starting a custom party
 
-NEXT_ID, CUSTOM_ID, TITLE_ID, LINE_ID = 4, 5, 0x10000010, 0x10000011
+START_ID, QUIT_ID, LOAD_ID, CUSTOM_ID = 0, 1, 2, 5       # the DS1 menu (start.chu)
+NEXT_ID, BEGIN_ID, BACK_ID = 4, 6, 7                     # the party picker
+MENU_IDS, PICKER_IDS = (START_ID, CUSTOM_ID, LOAD_ID, QUIT_ID), (NEXT_ID, BEGIN_ID, BACK_ID)
+TITLE_ID, LINE_ID = 0x10000010, 0x10000011
 _win = {}
 
 
@@ -26,41 +31,46 @@ def OnLoad():
 		NewGame()
 		return
 
-	win = _win["w"] = GemRB.LoadWindow(0, "START")
-	win.AddAlias("WIN_START")                # harness "press" steps find the window by this name
-	win.GetControl(3).SetVisible(False)      # the demo's name field: names come with the pregens
-	new, quit = win.GetControl(0), win.GetControl(1)
-	new.SetText("New game")
-	new.OnPress(ShowParties)
-	quit.SetText("Quit")
-	quit.OnPress(lambda: GemRB.Quit())
-	quit.MakeEscape()
-	win.GetControl(0x10000002).SetText(GemRB.Version)
+	win = LoadStartWindow()
+	win.GetControl(START_ID).OnPress(ShowParties)
+	win.GetControl(CUSTOM_ID).OnPress(OpenCustomParty)
+	win.GetControl(LOAD_ID).SetState(IE_GUI_BUTTON_DISABLED)
+	win.GetControl(QUIT_ID).OnPress(lambda: GemRB.Quit())
+	for cid, text, handler in ((NEXT_ID, "Next party", NextParty), (BEGIN_ID, "Begin", BeginPregen),
+	                           (BACK_ID, "Back", ShowMenu)):
+		btn = win.GetControl(cid)
+		btn.SetFont("NORMAL")
+		btn.SetText(text)
+		btn.OnPress(handler)
+	ShowMenu()
 	GemRB.LoadMusicPL("theme.mus")
 	if menu_harness:
 		import DSHarness
 		DSHarness.StartMenu()
 
 
-def ShowParties():
+def LoadStartWindow():
+	win = _win["w"] = GemRB.LoadWindow(0, "START", WINDOW_CENTER)
+	win.AddAlias("WIN_START")                # harness "press" steps find the window by this name
+	return win
+
+
+def _show(ids, visible):
 	win = _win["w"]
-	win.GetControl(0x10000002).SetVisible(False)
-	win.CreateLabel(TITLE_ID, 20, 30, 760, 30, "NORMAL", "", IE_FONT_ALIGN_CENTER | IE_FONT_SINGLE_LINE)
-	for i in range(4):
-		win.CreateLabel(LINE_ID + i, 20, 80 + 34 * i, 760, 30, "NORMAL", "", IE_FONT_ALIGN_CENTER | IE_FONT_SINGLE_LINE)
-	nxt = win.CreateButton(NEXT_ID, 260, 240, 279, 50)
-	nxt.SetSprites("BTNHOR", 0, 0, 1, 2, 3)
-	nxt.SetFont("NORMAL")
-	nxt.SetText("Next party")
-	nxt.OnPress(NextParty)
-	custom = win.CreateButton(CUSTOM_ID, 260, 420, 279, 50)
-	custom.SetSprites("BTNHOR", 0, 0, 1, 2, 3)
-	custom.SetFont("NORMAL")
-	custom.SetText("Custom party")
-	custom.OnPress(OpenCustomParty)
-	begin = win.GetControl(0)
-	begin.SetText("Begin")
-	begin.OnPress(BeginPregen)
+	for cid in ids:
+		win.GetControl(cid).SetVisible(visible)
+
+
+def ShowMenu():
+	_show(PICKER_IDS + (TITLE_ID,) + tuple(LINE_ID + i for i in range(4)), False)
+	_show(MENU_IDS, True)
+	_win["w"].GetControl(QUIT_ID).MakeEscape()
+
+
+def ShowParties():
+	_show(MENU_IDS, False)
+	_show(PICKER_IDS + (TITLE_ID,) + tuple(LINE_ID + i for i in range(4)), True)
+	_win["w"].GetControl(BACK_ID).MakeEscape()
 	ShowParty()
 
 
