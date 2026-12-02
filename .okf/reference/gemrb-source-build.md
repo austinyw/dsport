@@ -32,7 +32,7 @@ sources:
 ## The ship build (2026-12-01)
 `gemrb-wt\ship` (b33f0e7) as `ship`: configure 18 s (first run), build 125 s, install 3 s; 46 `.pdb` files (gemrb.exe, gemrb_core.dll, 44 plugins), install 370 MB with its own `Shaders\`. No junctions to the game folders are needed (the cfg names GamePath).
 
-Full scenario suite on the worktree's game build: shipped binary 74/74 (`pickup_pile` flaky once); `ship-install` 74/74 with no flakes. Moving `DS_GEMRB`'s default there is [ship-own-gemrb-build](/tasks/ship-own-gemrb-build.md).
+Full scenario suite on the worktree's game build: shipped binary 74/74 (`pickup_pile` flaky once); `ship-install` 74/74 with no flakes. Since [ship-own-gemrb-build](/tasks/ship-own-gemrb-build.md) (2026-12-01) `DS_GEMRB` defaults to `ship-install`: development runs our build of the `ship` branch (the shipped commit plus our pending fixes, each one an upstream-PR task); end users get a released GemRB, so the port must not depend on a fix upstream has not released. Launch the game with `D:\Downloads\gemrb\gemrb-build\ship-install\gemrb.exe -c <dsport>\build\darksun-ds1.cfg`.
 
 ## Running a build
 `DS_GEMRB` must be set both when the cfgs are written (`GemRBPath`/`PluginsPath` in `build/darksun-ds1*.cfg`) and when the harness runs (it launches `<GEMRB>\gemrb.exe` with that cwd):
