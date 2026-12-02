@@ -301,7 +301,14 @@ def compile_game():
     for d in ('music', 'sounds'):
         if os.path.isdir(os.path.join(DEMO, d)):
             shutil.copytree(os.path.join(DEMO, d), os.path.join(GAME, d), dirs_exist_ok=True)
-    shutil.copy2(os.path.join(DEMO, 'gem-demo.ini'), os.path.join(GAME, 'darksun.ini'))
+    # GemRB's shared defaults.ini sets Difficulty Level = 3, which it reads as Hard (slider 0-4 -> Easy..Insane):
+    # enemies did 50% more damage (difflvls.2da) and fights were over in a round or two (combat-pacing). GemRB's
+    # IWD leniency option drops only that extra damage; a lower level would also change PC HP rolls (LUCommon.SetupHP).
+    # GemRB looks the key up in its defaults.ini section, [Game Options].
+    ini = open(os.path.join(DEMO, 'gem-demo.ini')).read()
+    assert '[Game Options]\n' in ini, 'gem-demo.ini has no [Game Options] section'
+    ini = ini.replace('[Game Options]\n', '[Game Options]\nSuppress Extra Difficulty Damage = 1\n', 1)
+    open(os.path.join(GAME, 'darksun.ini'), 'w').write(ini)
     bino = os.path.join(src, 'bin', 'override')
     for f in os.listdir(bino):
         shutil.copy2(os.path.join(bino, f), os.path.join(OVR, f))

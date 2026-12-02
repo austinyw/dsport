@@ -144,6 +144,12 @@ def monster_stars(classes, profs):
     return stars
 
 
+def ds_ac(ac):
+    """The combat record's AC is a signed byte; records dumped before the ds1_parsers fix (combat-pacing) read it
+    unsigned, so AC -4 came out as 252 and GemRB's attackers hit the creature every time."""
+    return ac - 256 if ac > 127 else ac
+
+
 def ds_alignment(a):
     """DS alignment 1-9 (LG LN LE NG N NE CG CN CE; 3, 6, 9 evil) -> alignmen.ids value (0x11 ... 0x33); 0: none."""
     if not a or not 1 <= a <= 9:
@@ -238,7 +244,7 @@ class ActorBuilder:
         self.cre_names[cre_ref] = name
         cre = F.make_cre(self.template, -1, anim_id,                 # name strref: set_names (Stage B)
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
-                         ac=m.get('ac', 10) - ac_off, thac0=(m.get('thac0', 20) or 20) + hit_bonus, stats=stats,
+                         ac=ds_ac(m.get('ac', 10)) - ac_off, thac0=(m.get('thac0', 20) or 20) + hit_bonus, stats=stats,
                          script_name=f'DS{oid}',
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
