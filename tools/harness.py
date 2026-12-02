@@ -697,6 +697,8 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
             pass
         elif k in ('expect', 'combat_expect', 'log_expect'):
             out.append(f"expect {'ok  ' if e['ok'] else 'FAIL'} {e['label']}")
+            if not e['ok'] and 'journal' in e:   # what the journal held instead
+                out += [f"         journal: {j}" for j in e['journal'] or ['(empty)']]
         elif k == 'hp':
             sign = '+' if e['delta'] > 0 else ''
             out.append(f"hp     {e['who']} {e['old']}->{e['hp']}/{e['max']} ({sign}{e['delta']})")
