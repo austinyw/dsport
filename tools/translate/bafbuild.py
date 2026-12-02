@@ -236,6 +236,7 @@ class InitBuilder:
         here = {d.oid for _w, grp, _t in getattr(ar, 'door_groups', []) for d in grp}
         # core.door_of: object id -> (its ARE door, placed in this region), or None
         env0['_door'] = lambda oid: (lambda ref: ref and (ref, oid in here))(self.ctx.door(oid))
+        env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
         env0.update(self.seed)
         fresh, resets = {}, []
         if self.handler and not first and key[0] == 'GPL ':
@@ -1328,6 +1329,27 @@ def allegiance_blocks(ctx, oid):
     return out
 
 
+def mirror_blocks(ctx, oid):
+    """Blocks of creature oid's CRE script that keep its RANGE mirrors (core.mirror_formula, driver.range_mirror):
+    for each tested range r, GLOBAL DSRG<oid>_<r> counts the copies of the creature that have Player1 within r.
+    Its copies share this script, so each one notes in its own LOCALS of the same name that it is counted and
+    adds or takes 1 only when that changes (a 0/1 flag would be fought over by a near and a far copy). A dying
+    copy leaves the count in its last script pass (Die(); Continue() so every range gets its block in that one
+    pass). First in the script. Cost: a block that fires interrupts what the creature was doing (GemRB stops
+    the action queue for a new block), once per crossing of a tested range."""
+    out = ''
+    for r in sorted(ctx.range_mirrors.get(oid, ())):
+        v = C.mirror_var(oid, r)
+        leave = f'    SetGlobal("{v}","LOCALS",0)\n    IncrementGlobal("{v}","GLOBAL",-1)\n'
+        out += (f'\n// RANGE mirror: {v} (GLOBAL) = copies of object {oid} with the party within {r} '
+                f'({r // 3} DS cells); read by scripts that are neither side\n'
+                f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}    Continue()\nEND\n\n'
+                f'IF\n  !Die()\n  Range(Player1,{r})\n  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
+                f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","GLOBAL",1)\nEND\n\n'
+                f'IF\n  !Range(Player1,{r})\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}END\n')
+    return out
+
+
 def bout_blocks(ctx, rid):
     """Area-script block ending an arena bout (REQUEST 14, actions.arena_bout): once one side is dead the
     held handlers run again (GPL 2 goes on to 'Gladiators: Step forward'). First in the script: it fires once."""
@@ -1614,6 +1636,8 @@ def translate_inits(ctx, regions, src_dir):
                                                         'creates it')))
     for oid in ctx.allegiances:     # first: an instance takes its side before it acts on a handler
         blocks.setdefault(('actor', oid), []).append((-3, allegiance_blocks(ctx, oid)))
+    for oid in getattr(ctx, 'range_mirrors', {}):   # before everything: the count must not wait for a handler
+        blocks.setdefault(('actor', oid), []).append((-6, mirror_blocks(ctx, oid)))
     out = {}
     written = set(ctx.dialogs)
     for (host, k), bl in blocks.items():
