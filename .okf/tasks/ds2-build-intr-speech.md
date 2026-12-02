@@ -1,0 +1,35 @@
+---
+type: task
+title: 'DS2 build: install the INTR transition lines and check them in play'
+description: 'Have the DS2 Stage A write intr<n>.wav from the CD image, play INTR49 on a new game''s first area, and prove a region change starts its line in a scenario.'
+status: draft
+task_state: open
+priority: 4
+size: S
+depends_on: [/tasks/ds2-region-entry-speech.md]
+touches: [tools/build_game.py, tools/cdimage_intr.py, tests/scenarios/]
+tags: [audio, ds2]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-02T12:00:00Z
+---
+
+# DS2 build: install the INTR transition lines and check them in play
+
+## Goal
+Entering a DS2 region after a scripted exit plays Dregoth's line over the new region, and a new game's first area plays INTR49, in the built game.
+
+## Context
+- [Area transition screens](/engine/area-transition-screens.md): how DS2 picks the line (`REQUEST 39` before `TELEPORT`), the new-game id 49, and the INTR42 easter egg (not ported).
+- [ds2-region-entry-speech](/tasks/ds2-region-entry-speech.md) left the pieces: the translator emits `PlaySoundNotRanged("INTRn")` for literal ids, and `tools/cdimage_intr.extract_intr(img, out)` writes `intr<n>.wav` (GOG `game.gog`, Steam `game.bin`; both are the same bytes).
+- `tools/build_game.py` builds DS1 only (2026-12-02). If no DS2 Stage A exists when this is picked up, set `needs-user` and say so rather than building the DS2 pipeline here.
+
+## Approach
+In the DS2 Stage A, call `extract_intr` on the CD image beside the install (skip quietly when it is missing: no CD image, no lines) into the override. For the new game, play `INTR49` once from the start-up path (`Start.py` or the first area's entry script, guarded by a global). Add a scenario that runs a scripted exit (e.g. GPL 30's "Continue north?" to region 55) and checks the log for `PlaySound(INTR16)`/`INTR39` and that play continues.
+
+## Done when
+A DS2 scenario crosses a scripted exit, GemRB.log shows the INTR sound starting, and the party acts in the new region while it plays.
+
+## Depends on
+- [ds2-region-entry-speech](/tasks/ds2-region-entry-speech.md)
+- A DS2 build (Stage A + translator run over DS2), which does not exist yet.

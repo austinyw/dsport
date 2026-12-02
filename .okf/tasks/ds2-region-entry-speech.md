@@ -3,11 +3,11 @@ type: task
 title: 'DS2 region entry speech'
 description: 'Extract Dregoth''s INTRn.VOC transition lines from the DS2 CD image, convert to WAV and play the destination region''s line on entry.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: [/tasks/music-and-sound.md]
-touches: [tools/voc.py, tools/build_game.py, tools/rgn2area.py, tools/cdimage_intr.py]
+touches: [tools/cdimage_intr.py, tools/translate/actions.py]
 tags: [audio, ds2]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Entering a DS2 region plays Dregoth's transition line for it, as the original does during its loading screen, but without blocking play (the user finds the original's wait tedious). A new game's first area plays INTR49.
+
+**Result (2026-12-02):** the line is chosen by the scripts, not by the region: DS2 `REQUEST 39, who, ?, n` stores INTRn right before a `TELEPORT`, and the region change plays it (disassembly in [Area transition screens](/engine/area-transition-screens.md)). The translator maps a literal n (26 of 36 sites) to `PlaySoundNotRanged("INTRn")`, and `tools/cdimage_intr.py` has `extract_intr(img, out)` (checked: all 43 lines from the GOG image). No DS2 build exists yet, so the scenario check moved to [ds2-build-intr-speech](/tasks/ds2-build-intr-speech.md). Computed lines: [ds2-transition-line-computed](/tasks/ds2-transition-line-computed.md).
 
 ## Context
 - [Area transition screens](/engine/area-transition-screens.md): the lines are `INTR1.VOC`–`INTR41.VOC` on the GOG CD image `game.gog` (confirmed by ear 2026-12-01; not the SPCH files). `tools/cdimage_intr.py` (a first cut) extracts them from the ISO 9660 data track. A GemRB load is far shorter, so the line plays on area entry, not on the load screen.

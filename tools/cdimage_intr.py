@@ -1,61 +1,66 @@
-"""Extract INTR*.VOC (Dregoth's region transition lines) from DS2's GOG CD image (game.gog, MODE2/2352, a plain
-ISO 9660 data track) and convert them to WAV. A first cut for ds2-region-entry-speech, not yet part of the build.
-usage: cdimage_intr.py <game.gog> <out dir> <dsport tools dir>"""
+"""Extract INTR*.VOC (Dregoth's region transition lines) from DS2's CD image (GOG game.gog / Steam game.bin, MODE2/2352,
+a plain ISO 9660 data track) and convert them to intr<n>.wav, the sounds the translated REQUEST 39 plays
+(tools/translate/actions.py; mapping in .okf/engine/area-transition-screens.md). Not yet called by the build: the DS2
+Stage A will (ds2-build-intr-speech).
+usage: cdimage_intr.py <game.gog> <out dir>"""
 import os, struct, sys
 
-img, out, tools = sys.argv[1:4]
-sys.path.insert(0, tools)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from voc import voc_to_wav
 
 SECTOR, DATA = 2352, 24          # MODE2 Form 1: 12 sync + 4 header + 8 subheader, then 2048 data bytes
-f = open(img, 'rb')
 
 
-def read(lba, n):
-    buf = b''
-    while len(buf) < n:
-        f.seek(lba * SECTOR + DATA)
-        buf += f.read(2048)
-        lba += 1
-    return buf[:n]
+def _files(f):
+    """(path, data) of every file on the image's ISO 9660 track."""
+    def read(lba, n):
+        buf = b''
+        while len(buf) < n:
+            f.seek(lba * SECTOR + DATA)
+            buf += f.read(2048)
+            lba += 1
+        return buf[:n]
+
+    def entries(rec):
+        lba, size = struct.unpack_from('<I', rec, 2)[0], struct.unpack_from('<I', rec, 10)[0]
+        d, i = read(lba, size), 0
+        while i < len(d):
+            n = d[i]
+            if n == 0:
+                i = (i // 2048 + 1) * 2048
+                continue
+            r = d[i:i + n]
+            name = r[33:33 + r[32]].decode('ascii', 'replace').split(';')[0]
+            if name not in ('\x00', '\x01'):
+                yield name, r
+            i += n
+
+    def walk(rec, path=''):
+        for name, r in entries(rec):
+            if r[25] & 2:
+                yield from walk(r, path + name + '/')
+            else:
+                yield path + name, r
+
+    pvd = read(16, 2048)
+    assert pvd[1:6] == b'CD001', pvd[:8]
+    for path, r in walk(pvd[156:190]):
+        yield path, lambda r=r: read(struct.unpack_from('<I', r, 2)[0], struct.unpack_from('<I', r, 10)[0])
 
 
-pvd = read(16, 2048)
-assert pvd[1:6] == b'CD001', pvd[:8]
-root = pvd[156:190]
+def extract_intr(img, out):
+    """Write intr<n>.wav for every INTR<n>.VOC on the image; returns the ids written."""
+    os.makedirs(out, exist_ok=True)
+    ids = []
+    with open(img, 'rb') as f:
+        for path, data in _files(f):
+            base = path.rsplit('/', 1)[-1].upper()
+            if base.startswith('INTR') and base.endswith('.VOC') and base[4:-4].isdigit():
+                open(os.path.join(out, base[:-4].lower() + '.wav'), 'wb').write(voc_to_wav(data()))
+                ids.append(int(base[4:-4]))
+    return sorted(ids)
 
 
-def entries(rec):
-    lba, size = struct.unpack_from('<I', rec, 2)[0], struct.unpack_from('<I', rec, 10)[0]
-    d, i = read(lba, size), 0
-    while i < len(d):
-        n = d[i]
-        if n == 0:
-            i = (i // 2048 + 1) * 2048
-            continue
-        r = d[i:i + n]
-        name = r[33:33 + r[32]].decode('ascii', 'replace').split(';')[0]
-        if name not in ('\x00', '\x01'):
-            yield name, r
-        i += n
-
-
-def walk(rec, path=''):
-    for name, r in entries(rec):
-        if r[25] & 2:
-            yield from walk(r, path + name + '/')
-        else:
-            yield path + name, r
-
-
-os.makedirs(out, exist_ok=True)
-n = 0
-for path, r in walk(root):
-    base = path.rsplit('/', 1)[-1].upper()
-    if base.startswith('INTR') and base.endswith('.VOC'):
-        lba, size = struct.unpack_from('<I', r, 2)[0], struct.unpack_from('<I', r, 10)[0]
-        wav = voc_to_wav(read(lba, size))
-        open(os.path.join(out, base[:-4].lower() + '.wav'), 'wb').write(wav)
-        n += 1
-        print(path, size)
-print(n, 'files ->', out)
+if __name__ == '__main__':
+    ids = extract_intr(*sys.argv[1:3])
+    print(len(ids), 'lines', ids, '->', sys.argv[2])

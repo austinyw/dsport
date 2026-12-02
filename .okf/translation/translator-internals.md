@@ -66,6 +66,7 @@ Overview and action mapping: [GPL script translation](/translation/gpl-script-tr
 | 18 | SET_ALLEGIANCE | `ChangeEnemyAlly`; on a TRANSFORM/CLONE template also `AL<oid>` (see CLONE below) |
 | 19 | GAME_OVER | not reached by any translated path (GPL 20's wrong riddle answer); no TODO |
 | 20 | COUNT_CREATURES | used only as a value (85 assignments): not expressible yet |
+| 39 | TRANSITION_LINE (DS2 only) | `REQUEST 39, who, ?, n` stores the Dregoth line `INTRn` that the next region change plays; scripts call it right before `TELEPORT`. Literal n → `PlaySoundNotRanged("INTRn")` (non-positional, keeps playing across the area change; 26 sites). Computed n (`lnum`, 10 sites) → TODO ([ds2-transition-line-computed](/tasks/ds2-transition-line-computed.md)). See [Area transition screens](/engine/area-transition-screens.md) |
 
 ## Variables and objects
 - gflag n → `GF%03d`, gnum → `GN%03d`, locals → `L<chunk>F<n>`/`L<chunk>N<n>` (all GLOBAL scope).
