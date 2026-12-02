@@ -1,0 +1,68 @@
+{
+  "name": "lever_guards",
+  "about": "Lever 2268 in region 1D (USE handler GPL 17@0x030e, script D1RG1D11) with guards 260 and 108 present: opening door 2181 runs the guard branch. RANGE(gname[5], name(-260)) < 999 puts a guard 260 in OTHER (gname[8]), and obj_special(0x28).72 = name(-160) at 0x0350 writes that guard's id (combat record +6), renaming it to 160; CALL_LOCAL 0x03fb then makes every 160 hostile and hunt, so the renamed guard 260 attacks too (actions.rename_actions: actions on \"DS160\" after the rename are repeated for DS260). 108 turns hostile on its own branch (0x0396). Before, 0x0350 was a TODO and guard 260 stayed neutral. The RANGE(gname[8], name(-55)) < 10 test stays TODO (distance between two non-owner objects).",
+  "start": {
+    "area": "D1RG1D",
+    "pos": [
+      3981,
+      1060
+    ],
+    "globals": {
+      "GF095": 0
+    }
+  },
+  "watch": [
+    "GF095",
+    "TU2268",
+    "L017F01"
+  ],
+  "timeout": 60,
+  "steps": [
+    {
+      "until": "Global(\"TU2268\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "expect": "InMyArea(\"DS260\")",
+      "label": "guard 260 is in the region"
+    },
+    {
+      "expect": "InMyArea(\"DS108\")",
+      "label": "guard 108 is in the region"
+    },
+    {
+      "expect": "!Allegiance(\"DS260\",255)",
+      "label": "guard 260 not hostile before the pull"
+    },
+    {
+      "expect": "!Allegiance(\"DS108\",255)",
+      "label": "guard 108 not hostile before the pull"
+    },
+    {
+      "click": [
+        3981,
+        969
+      ]
+    },
+    {
+      "until": "OpenState(\"DR2181\",TRUE)",
+      "timeout": 6000
+    },
+    {
+      "expect": "Global(\"GF095\",\"GLOBAL\",1)",
+      "label": "the lever handler ran (gflag[95] = 1)"
+    },
+    {
+      "expect": "Global(\"L017F01\",\"GLOBAL\",1)",
+      "label": "the guard branch ran (lflag[1] = 1 after the rename)"
+    },
+    {
+      "expect": "Allegiance(\"DS108\",255)",
+      "label": "guard 108 turned hostile (REQUEST(18, name(-108), 2, 0))"
+    },
+    {
+      "expect": "Allegiance(\"DS260\",255)",
+      "label": "guard 260, renamed to 160 at 0x0350, turned hostile with the 160s (CALL_LOCAL 0x03fb)"
+    }
+  ]
+}
