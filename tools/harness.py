@@ -47,7 +47,7 @@ BASE_CFG = paths.TEST_CFG
 # log lines that are known, understood noise at this stage of the port
 ANSI = re.compile(r'\x1b\[[0-9;]*m')
 NOISE = [r"Couldn't find 'keymap\.ini'", r'keymap', r"Couldn't find 'BALDUR\.bcs'", r'random treasure',
-         r'Bad signature \(\w+\.2da\)', r"Couldn't create animationfactory", r"Couldn't find '[^']+\.2da'", r'Invalid path given',
+         r'Bad signature \(\w+\.2da\)', r"Couldn't find '[^']+\.2da'", r'Invalid path given',
          r"'[^']+\.2da' not found", r'Bad signature \(xplevel', r'proficiency data is incomplete',
          r"Couldn't assign function to action", r"Couldn't find saved trigger symbols"]
 
@@ -293,9 +293,12 @@ def shots_differ(a, b, rect, gw):
 
 def center_on_cursor(hwnd, x=None, y=None):
     """Hidden desktop only: move the window so its client point (x, y), default the centre, is at screen
-    (0, 0), where that desktop's cursor sits. SDL resets its mouse to the real cursor on WM_MOUSELEAVE and
-    button events use that position, not lParam: so the point post_click() clicks must sit on the cursor
-    (the centre also keeps the mouse off the view's edges: no edge scrolling)."""
+    (0, 0), where that desktop's cursor was assumed to sit. Not what makes clicks work: on the hidden desktop
+    GetCursorPos fails (ERROR_ACCESS_DENIED), and SDL 2.0.22's WM_MOUSELEAVE handler ignores that and moves
+    its mouse to an uninitialised POINT, clamped to a window edge; button events use SDL's stored position,
+    not lParam. Where that garbage lands depends on the SDL2.dll build: the shipped one passes, vcpkg's ends
+    at the top left (edge scrolling, missed clicks). See tools/sdl_hidden_probe.py and the reference
+    gemrb-source-build.md, SDL2.dll."""
     r, o = wt.RECT(), wt.POINT(0, 0)
     user32.GetClientRect(hwnd, ctypes.byref(r))
     user32.ClientToScreen(hwnd, ctypes.byref(o))
@@ -328,8 +331,9 @@ def post_click(hwnd, x=None, y=None):
     if x is None:
         x, y, _ = client_centre(hwnd)
     lp = (y << 16) | (x & 0xFFFF)
-    # back to back: SDL answers WM_MOUSELEAVE by moving its mouse to the real cursor (off the window on the
-    # hidden desktop), and button events use SDL's stored position, not lParam
+    # back to back: each posted move makes SDL call TrackMouseEvent, and the WM_MOUSELEAVE that follows moves
+    # SDL's mouse to garbage (GetCursorPos fails on the hidden desktop, see center_on_cursor); button events
+    # use SDL's stored position, not lParam
     # GameControl picks the object under the mouse once per frame (UpdateCursor), so one frame must pass
     # between the move and the button
     user32.PostMessageW(hwnd, 0x0200, 0, lp)                                 # move
@@ -342,7 +346,7 @@ def post_click(hwnd, x=None, y=None):
 
 # key name -> (virtual-key code, scan code); SDL reads the scan code from lParam bits 16-23
 KEYS = {'esc': (0x1B, 0x01), 'space': (0x20, 0x39), 'enter': (0x0D, 0x1C), 'tab': (0x09, 0x0F),
-        'f11': (0x7A, 0x57), 'f12': (0x7B, 0x58)}   # DSHarness menu "press": f12 the button, f11 its sentinel
+        'f11': (0x7A, 0x57), 'f12': (0x7B, 0x58), 'r': (0x52, 0x13)}   # DSHarness menu "press": f12 the button, f11 its sentinel
 
 
 def post_key(hwnd, name):
@@ -637,7 +641,7 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
             e['ok'] = eval_combat_expect(e['spec'], attacks, deaths)
             expects.append(e)
         elif e['ev'] == 'log_expect':
-            e['ok'] = bool(re.search(e['pat'], log_txt))
+            e['ok'] = bool(re.search(e['pat'], log_txt)) != bool(e.get('absent'))
             expects.append(e)
     fails = [e for e in events if e['ev'] in ('fail', 'error', 'dialog_unknown')]
     untils = [e for e in events if e['ev'] == 'until' and not e['ok']]

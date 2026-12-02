@@ -179,7 +179,7 @@ def Redraw():
 
 def SetupRow(win, cid, slot, pc, index, stock):
 	btn, lbl = win.GetControl(cid), win.GetControl(LBL + cid)
-	# empty rows are hidden (a disabled INVSLOTB frame draws a green border)
+	# empty rows are hidden (no empty slot frames in the list)
 	btn.SetVisible(bool(slot))
 	if not slot:
 		btn.SetItemIcon("")

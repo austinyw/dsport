@@ -399,16 +399,12 @@ def RedrawHub():
 
 
 def HubStepPressed(btn):
-	key, title = STEPS[btn.Value]
-	handler = STEP_HANDLERS.get(key)
-	if handler:
-		S["note"] = ""
-		if S["win_hub"]:
-			S["win_hub"].SetVisible(False)
-		handler(S["draft"], on_done=_SubscreenDone)
-	else:
-		S["note"] = "[%s] subscreen is not yet wired; use Quick Fill to test." % title
-		RedrawHub()
+	key = STEPS[btn.Value][0]
+	handler = STEP_HANDLERS[key]   # DSCharGenScreens.Register() wires every step
+	S["note"] = ""
+	if S["win_hub"]:
+		S["win_hub"].SetVisible(False)
+	handler(S["draft"], on_done=_SubscreenDone)
 
 
 def _SubscreenDone(changed=False):

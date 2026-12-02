@@ -173,7 +173,8 @@ class DialogBuilder:
         def keep(names):
             # object registers (gname[8]/[12], core.set_register) are kept: no runtime variable holds them
             # so are string_switch choices: no token holds them at runtime
-            return {k: v for k, v in env.items() if (isinstance(k, str) and k.startswith('_reg')) or
+            # and a carried sentence (split_text): it is text, not a variable
+            return {k: v for k, v in env.items() if (isinstance(k, str) and k.startswith(('_reg', 'prefix'))) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
         kept = keep(written)
@@ -238,10 +239,15 @@ class DialogBuilder:
             ins = ch.ins[k]
             nxt = addr + ins.size
             n = ins.name
+            root = self.depth == 0                         # no state yet: nothing to attach actions to
+            if 'prefix' in env and not self.prefix_flow(ins, env, chunk, stack):
+                return self.flush_prefix(chunk, addr, stack, env, actions, root)
             if n == 'PRINT_STRING' and self.control(ins, env, chunk):
                 addr = nxt; continue                       # END/CLOSE marker with no text before it
-            root = self.depth == 0                         # no state yet: nothing to attach actions to
             if n in ('PRINT_STRING', 'PRINT_NEWLINE'):
+                cut = self.split_text(chunk, addr, env)
+                if cut:                                    # a sentence cut by a switch: carry it into the cases
+                    env['prefix'], addr = env.get('prefix', ()) + cut[0], cut[1]; continue
                 return [Alt(('const', True), [] if root else actions,
                             self.text_state(chunk, addr, stack, env, actions, carry=root))]
             if n == 'MENU':
@@ -286,6 +292,10 @@ class DialogBuilder:
                     if sw:                                 # menu reply texts picked by a switch: no fork
                         end, vals = sw
                         env.update(vals); addr = end; continue
+                if 'prefix' in env and self.has_random(f):
+                    # a random fork stays on the cut text's page: moved up into a menu reply, menu_trans would
+                    # keep only one of its cases
+                    return self.flush_prefix(chunk, addr, stack, env, actions, root)
                 guard = n == 'IF' and self.exit_guard(chunk, nxt)
                 alts = self.branch(chunk, nxt, tgt, stack, env, actions, env.get('accum', ('num', 0)), ins,
                                    guard=guard)
@@ -334,6 +344,8 @@ class DialogBuilder:
                     # last resort (driver): a random switch takes its first case (no player-visible choice)
                     self.note(chunk, ins, 'random switch fixed to its first case (dialog too big)')
                     env = env2; addr = nxt; continue
+                if 'prefix' in env and self.has_random(self.cond_of(test, env, chunk, ins, quiet=True)):
+                    return self.flush_prefix(chunk, addr, stack, env, actions, root)   # see IF
                 alts = self.branch(chunk, nxt, nxt_case, stack, env2, actions, test, ins, else_env=env)
                 if alts is not None:
                     return alts
@@ -764,6 +776,81 @@ class DialogBuilder:
         no separator), so 'Do not worry, ' + name + '. Your turn' joins as written."""
         return C.print_text(e, env, chunk)
 
+    # ---------------------------------------------------------------- a sentence cut by a switch
+    # The halfling's insult (gpl031@0x0254) prints "... too much to expect of a", then a COMPARE on the
+    # speaker's race whose cases print " human", " dwarf", ..., then ".". One page per piece read as a
+    # sentence cut over three pages. Text that ends mid-sentence right before a switch is carried in the
+    # environment ('prefix', a tuple of pieces) through the fork, and each case's text state starts with it:
+    # one page per path. Anything but text and control flow on the way (an action, a menu, the end) first
+    # shows the carried text as its own page (flush_prefix), as before.
+    SPLIT_AT = {'IF', 'IFCOMPARE', 'COMPARE', 'ORELSE', 'CMPEND'}
+    SENTENCE_END = tuple('.!?:;"\')]*-\n') + ('...',)
+
+    def split_text(self, chunk, addr, env):
+        """Text pieces from `addr` (PRINT_STRING / PRINT_NEWLINE, forward ELSE/JUMP) -> (pieces, address where
+        they end) when they stop at a switch (maybe after the effect-free ACCUM of its test) with the sentence
+        (carried prefix + pieces) unfinished; else None. run() goes on from that address."""
+        lines, acc, end = [], env.get('accum'), None
+        while True:
+            ch = self.chunk(chunk); k = ch.index(addr)
+            if k is None:
+                return None
+            ins = ch.ins[k]; n = ins.name
+            if end is not None and n != 'ACCUM':           # after an ACCUM: only the switch itself
+                break
+            if n == 'PRINT_STRING':
+                if self.control(ins, env, chunk):
+                    return None
+                lines.append(self.text_of(ins.args[1] if len(ins.args) > 1 else ins.args[0], env, chunk))
+            elif n == 'PRINT_NEWLINE':
+                lines.append('\n')
+            elif n == 'ACCUM':                             # the test of an IF (G0310001's CHA roll): no effects
+                acc, acts, _ = A.accum_effects(ins.args[0], env, chunk, self.ctx)
+                if acts:
+                    return None
+                end = addr if end is None else end
+            elif n in ('ELSE', 'JUMP') and gplir.addr_of(ins.args[0]) > addr:
+                addr = gplir.addr_of(ins.args[0]); continue
+            else:
+                break
+            addr += ins.size
+        if n not in self.SPLIT_AT or n == 'IF' and (self.collapse or has_yes_no(acc)):
+            return None
+        text = ''.join(env.get('prefix', ()) + tuple(lines))
+        if not text.strip() or text.rstrip(' ').endswith(self.SENTENCE_END):
+            return None
+        return tuple(lines), addr if end is None else end
+
+    def prefix_flow(self, ins, env, chunk, stack):
+        """May run() go on past `ins` with a carried prefix? Text and flow that has no effect: yes."""
+        n = ins.name
+        if n == 'PRINT_STRING':
+            return not self.control(ins, env, chunk)
+        if n in ('LOCAL_RET', 'END_FUNCTION'):
+            return bool(stack)
+        if n == 'IF':
+            return not self.collapse and not has_yes_no(env.get('accum'))
+        if n == 'ACCUM':
+            return not A.accum_effects(ins.args[0], env, chunk, self.ctx)[1]
+        if n in ('ELSE', 'JUMP'):                          # not a loop's back edge: the prefix would grow each pass
+            return gplir.addr_of(ins.args[0]) > ins.addr
+        return n in ('PRINT_NEWLINE', 'IFCOMPARE', 'COMPARE', 'ORELSE', 'CMPEND', 'CALL_LOCAL', 'CALL_GLOBAL')
+
+    def flush_prefix(self, chunk, addr, stack, env, actions, root):
+        """The carried text as its own page, going on from `addr` (where it was cut short)."""
+        env = dict(env); pre = env.pop('prefix')
+        key = ('P', pre, tuple(actions) if root else (), chunk, addr, stack, self.fz(env))
+        idx = self.memo.get(key)
+        if idx is None:
+            idx = self.new_state(key, C.join_text(list(pre)) or '...')
+            self.depth += 1
+            try:
+                self.states[idx]['trans'] = self.capped(self.continue_trans(
+                    self.run(chunk, addr, stack, env, list(actions) if root else [])))
+            finally:
+                self.depth -= 1
+        return [Alt(('const', True), [] if root else actions, idx)]
+
     def text_state(self, chunk, addr, stack, env, pending=(), carry=False):
         """carry: a root state (no incoming transition): the pending pre-actions become this state's
         post-actions, so following states still treat them as not yet executed."""
@@ -778,7 +865,7 @@ class DialogBuilder:
             self.depth -= 1
 
     def _text_state(self, idx, chunk, addr, stack, env, post):
-        env = dict(env); lines = []
+        env = dict(env); lines = list(env.pop('prefix', ()))   # a sentence carried through a switch
         while True:                                       # collect text + trailing silent statements
             ch = self.chunk(chunk); k = ch.index(addr)
             if k is None:
