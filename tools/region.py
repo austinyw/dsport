@@ -108,10 +108,10 @@ class Region:
             oj = o.get('OJFF', oid)
         except KeyError:
             return None, None
-        xo, yo, zo = struct.unpack_from('<hhh', oj, 0)
+        xo, yo = struct.unpack_from('<hh', oj, 2)    # OJFF +2/+4 anchor (+0 is the flags word)
         bmp, = struct.unpack_from('<H', oj, 12)
         try:
-            f = dsimg.decode(o.get('BMP ', bmp))
+            f = dsimg.decode_object(o.get('BMP ', bmp))
         except Exception:
             return None, None
         return f, (xo, yo)
