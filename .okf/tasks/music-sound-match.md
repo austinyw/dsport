@@ -36,13 +36,21 @@ The area music sounds close to `Y:\Music\Video Game Soundtracks\Dark Sun MIDI\*.
 - **Our render drops nothing countable.** Every patch the 23 tracks ask for exists in STDPATCH.AD, so nothing falls back or goes silent. Each GSEQ 18 channel renders at a normal level. The 9-voice limit ends 0-5 % of notes early, about what the real AIL driver does.
 - **Brightness is the clear measurable gap.** Our 22,050 Hz output with its 10 kHz low-pass is duller than the references (spectral centroid 280-350 Hz vs 406-430 Hz; almost nothing above 10 kHz). A 44,100 Hz render with a 14 kHz low-pass comes closest (350-450 Hz). The reference is also about twice as loud (RMS).
 
-## Questions for the user
-A/B files are in `D:\Downloads\gemrb\dsport\work\music-ab\` (arena GSEQ 18 section 1 and GSEQ 4 section 1):
-`*_A_current_22k.wav` (what the game plays now), `*_B_44k_nolowpass.wav`, `*_C_44k_lowpass14k.wav` (closest by measurement). Compare with `Y:\...\Dark Sun MIDI\06 - Ravager.ogg` / `08 - Ravager.ogg`, keeping in mind they are re-arranged.
-1. Does A, B or C sound closest to what you remember? (B or C → [music-render-44k](/tasks/music-render-44k.md) builds it.)
-2. Does "instruments missing" still hold for C? If so, it is the DS1 arrangement itself. Then the choices are to keep the DS1 OPL2 sound, or to add a General MIDI route (FluidSynth + soundfont: a new build dependency, and it would still play DS1's notes, not the DS2 arrangement). Which do you want?
-3. Do you have a real DS1 (Shattered Lands) recording, from a Sound Blaster or DOSBox? That would be a true reference; the `Y:` files are not.
+## User's answer (2026-12-02)
+- A, B and C: "they still sound awful." So brightness is not the fix; [music-render-44k](/tasks/music-render-44k.md) is closed unbuilt.
+- A true DS1 reference is coming: the user is taking the tracks as MP3 from a YouTube playlist, "the music of Dark Sun: Shattered Lands, as played by the game running in DOSBox connected to a Roland CM-64 via a USB MIDI interface" (the CM-64 is an MT-32-family "Linear Arithmetic" synth: PCM samples plus synthesized waveforms). So what the user wants to hear is DS1's MT-32 score, not its AdLib one. MP3 is fine: `ffmpeg` is installed (`C:\Windows\SysWOW64\ffmpeg.exe`) and decodes to WAV for numpy.
+- DS2 reuses DS1's music, "they just made it nicer": with both game paths the port should use DS2's music. Filed as [music-ds2-cd-tracks](/tasks/music-ds2-cd-tracks.md) (open, does not wait for this task).
 
+## What is left here
+What DS1-only builds should sound like. An OPL2 model cannot sound like an LA synth, so tuning `tools/music.py` further will not reach the CM-64 recordings. Not checked yet: whether DS1 ships MT-32 timbre data (SysEx in the XMI `TIMB` chunks or a patch file; DS2 ships `MT32MPU.ADV`), which an MT-32 route would need.
+
+## Questions for the user
+1. Where are the MP3s (folder), and do the file names say which tune or area each is? They become the reference for the track map and for any DS1-only route.
+2. With DS1 alone (no DS2 path), which music?
+   - a. Keep the OPL2 (AdLib) render as it is. No new dependency. (Proposed default, with DS2's CD audio as the nicer route.)
+   - b. An MT-32 emulation (Munt): the closest to the CM-64 recordings, but it needs Roland's ROM files, which the user of the port must supply, and a new build dependency.
+   - c. The installer takes an optional folder of the user's own recordings (such as these MP3s) and uses them as the area music. Exactly the sound you picked, nothing to synthesize; the files cannot ship with the port.
+   - d. General MIDI with FluidSynth and a soundfont (rejected on 2026-12-01 as a new dependency; listed again because the OPL2 sound is now rejected by ear).
 ## Done when
 `music_sound` passes and the user confirms by ear that the music sounds close to the references.
 
