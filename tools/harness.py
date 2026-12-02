@@ -197,6 +197,17 @@ class _PI(ctypes.Structure):
     _fields_ = [('hProcess', wt.HANDLE), ('hThread', wt.HANDLE), ('dwProcessId', wt.DWORD), ('dwThreadId', wt.DWORD)]
 
 
+def visible_allowed(what):
+    """Stop an agent session from starting GemRB on the user's visible desktop: such runs open windows and
+    flash the screen when the game goes fullscreen (user report 2026-12-01, harness-window-flash). Claude Code
+    sets CLAUDECODE=1; set DSPORT_VISIBLE=1 only when the user asked for a visible run."""
+    if os.environ.get('CLAUDECODE') == '1' and os.environ.get('DSPORT_VISIBLE') != '1':
+        print(f'refused: {what} shows GemRB on the visible desktop. Agents run hidden; set DSPORT_VISIBLE=1 '
+              'only when the user asked for a visible run.', file=sys.stderr)
+        return False
+    return True
+
+
 class HiddenProcess:
     """Run GemRB on a private desktop (default; --foreground disables). Windows never shows that desktop,
     so the game window cannot appear, flash or take the focus, while PrintWindow screenshots still work
@@ -827,6 +838,8 @@ def main(argv):
     args = [a for a in argv if not a.startswith('--') and a != res]
     if not args:
         print(__doc__); return 2
+    if ('--foreground' in argv or '--keep-open' in argv) and not visible_allowed('--foreground/--keep-open'):
+        return 2
     sc = prepare(load_scenario(args[0]))
     if res:   # --res WxH: run this scenario at another screen size
         w, h = res.lower().split('x')
