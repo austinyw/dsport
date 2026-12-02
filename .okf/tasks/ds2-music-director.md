@@ -22,7 +22,7 @@ DS2 areas play the original's music: from the user's GOG `MUSIC\TrackNN.ogg` (tr
 ## Context
 - The mapping and DJ rules: [DS2 CD audio tracks](/engine/ds2-cd-audio.md). Tracks loop until something else plays.
 - DS1's path ([Music and sound](/tasks/music-and-sound.md), `tools/music.py`) renders XMI to WAV playlists with `songlist.2da` and ARE song slots; DS2 needs no synthesis, only OGG to the format GemRB plays, and a per-region choice (GemRB has day/night/battle slots per area, not a random pool, so pick one exploration track per region or rotate through `.mus` playlists).
-- Tracks 22-36 wait for [ds2-cd-class2-trigger](/tasks/ds2-cd-class2-trigger.md).
+- Tracks 22-36 are never played by the original 1.10 ([ds2-cd-class2-trigger](/tasks/ds2-cd-class2-trigger.md)); whether to use them is [ds2-class2-songs-decision](/tasks/ds2-class2-songs-decision.md), and does not block this task.
 
 ## Done when
 A DS2 scenario entering a region logs its music starting and a battle switches to a combat track.

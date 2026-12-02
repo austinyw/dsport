@@ -45,7 +45,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Region-tinted and cycling sprite palettes](sprite-palettes.md) - Sprites use PAL 1 colours for the region-tinted (96-111) and palette-cycling (240-252) ranges. (P5, M)
 * [Start menu like the original](startup-menu.md) - A start menu matching the original DS1 screen, with BG-style clickable buttons. (P5, M)
 * [Store window: item info on right-click](store-item-info.md) - Right-clicking an item row in the store window shows the item description window, as in BG2 shops. (P5, S)
-* [DS2 CD tracks 22-36 and 41: find what plays them](ds2-cd-class2-trigger.md) - Find the trigger of DS2's DJ class-2 songs 21-35 (CD tracks 22-36) and of 5.FLI (track 41), which static analysis did not reach. (P6, M)
 * [GemRB unit tests do not pass cleanly on our Windows builds](gemrb-ctest-local.md) - With -DUSE_TESTS=ON, ctest cannot start Test_gemrb_core (it is called by bare name), and run by hand two VFS tests fail (MakeDirectories, RemoveDirectory). Same on unmodified master code, so every upstream PR check reports a failure that is not ours. (P6, S)
 * [Mind change on every copy of an object](mind-all-copies.md) - SETRECORD obj(n).75 maps to ForceAIScript("...","DSn",7), which reaches one object of the name; TRANSFORM/CLONE copies keep their old AI script. (P6, S)
 * [Do the Steam and GOG releases of DS1 and DS2 differ?](steam-vs-gog-releases.md) - Compare the Steam "Dark Sun Series" install with the GOG installs the port is built from, file by file, and record whether the installer has to handle both. (P6, S)
@@ -75,6 +74,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Code and test audit of Claude/Opus work (Gemini/Antigravity only)](review-claude-work-gemini.md) - Gemini/Antigravity only — do not take in Claude Code/Opus. Audit code, commits, and harness scenarios written by Claude/Opus for bugs, sloppy or lazy implementations, and weak or misleading tests. (P2, M)
 * [Upstream PR: window shrinks after leaving fullscreen](upstream-fullscreen-window-size.md) - Each fullscreen->windowed switch (Ctrl+F) shrinks the GemRB window by 16x14 px on the user's PC. Cause found: WindowBlinds skins the window frame, and SDL restores the window by the unskinned frame size. A fix is committed on pr-upstream-fullscreen-window-size; the user decides whether it is worth an upstream PR. (P2, M)
 * [Upstream PR: NextTriggerObject should set the Sender of the next trigger](upstream-next-trigger-object.md) - GemRB's ReadCondition replaces the next trigger's object parameter with NextTriggerObject's object instead of evaluating the next trigger as that object (IESDP), so NextTriggerObject(X) Range(Player1,r) becomes Range(X,r) from the owner and LOCALS checks ignore it. (P5, M)
+* [DS2 tracks 22-36 and 41: use the unplayed music in the port?](ds2-class2-songs-decision.md) - The original 1.10 never plays CD tracks 22-36 (DJ class-2 songs) or 41 (5.FLI); the user decides whether the DS2 port uses them. (P8, S)
 
 ## Later (epics)
 
@@ -264,6 +264,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Walk/jog toggle](walk-jog-toggle.md) - Jog is the default; add a UI toggle (GemRB.GameControlToggleAlwaysRun). (P4, S)
 * [Review GemRB MRs and CONTRIBUTING.md for upstream standards](gemrb-mr-conventions.md) - Review every MR/PR in the GemRB repo and CONTRIBUTING.md to learn commit style, review comments, descriptions, and what succeeds vs. fails when submitting upstream MRs. (P5, M)
 * [Store window: Dark Sun look](store-window-look.md) - Replace the store window placeholder panel with Dark Sun-style art, the way the dialog window is being matched to the original. (P5, M)
+* [DS2 CD tracks 22-36 and 41: find what plays them](ds2-cd-class2-trigger.md) - Find the trigger of DS2's DJ class-2 songs 21-35 (CD tracks 22-36) and of 5.FLI (track 41), which static analysis did not reach. (P6, M)
 * [DS2 CD audio tracks: where each one is played](ds2-cd-track-references.md) - Find in DS2's code and data which event plays each CD audio track (MUSIC\\TrackNN.ogg), so the port knows what to play where. (P6, M)
 * [Workers smoke test](workers-smoke.md) - A tiny task for testing tools/workers.py end to end: check the task board and record the result. (P9, S)
 * [Unattended workers for Antigravity?](workers-smoke-blocked.md) - Find out whether the Gemini/Antigravity harness should get an unattended worker loop like tools/workers.py, and how it would run headless. (P9, S)
