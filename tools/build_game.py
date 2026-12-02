@@ -101,7 +101,7 @@ def extract(regions=None):
     portraits.main(bino, DS1_DATA, DS2_DATA)
     fonts.main(DS1_DATA, bino)                             # DSFONT.bam (mapped in override/fonts.2da)
     dialogui.main(DS1_DATA, bino)                          # DSP<w>/DSPD<w>.png, the message window (DSDialogUI.py)
-    storeui.art(DS1_DATA, bino)                            # storewin.png, dsstbtn.bam: the store window (DSStore.py)
+    storeui.art(DS1_DATA, bino)                            # storewin.png, dsstbtn/dsslot/dsscrl.bam: the store window (DSStore.py)
     startui.art(DS1_DATA, bino)                            # dstitle.png, dsstart.bam: the start menu (Start.py)
     cinematics.main(DS1_DATA, bino)                        # DSCIN200/300.png (+ 2x DSC*S.png) for TextScreen.py
     sound_ids, song_idx, region_tracks, region_songs = music.build_audio(DS1_DATA, bino, binm)
