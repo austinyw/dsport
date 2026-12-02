@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: NextTriggerObject should set the Sender of the next trigger'
 description: 'GemRB''s ReadCondition replaces the next trigger''s object parameter with NextTriggerObject''s object instead of evaluating the next trigger as that object (IESDP), so NextTriggerObject(X) Range(Player1,r) becomes Range(X,r) from the owner and LOCALS checks ignore it.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 5
 size: M
 depends_on: [/tasks/gemrb-source-build.md]
@@ -29,3 +29,33 @@ generated:
 
 ## Done when
 The commit is ready on `pr-next-trigger-object` after the self-review, with a test script showing `NextTriggerObject(X) Range(...)` measured from X.
+
+## Result (2026-12-01, needs-user)
+- **Branch** `pr-next-trigger-object` in `D:\Downloads\gemrb\gemrb-wt\pr-next-trigger-object`, one signed commit on `upstream/master` 1900789bd: `4cb756a1b GameScript: evaluate the trigger after NextTriggerObject as its object` (+9/-2 in `GameScript.h`, `GameScript.cpp`, `ParseBCS.cpp`). `Trigger` gets a `Holder<Object> senderObject`; `ReadCondition` puts NextTriggerObject's object there instead of into `objectParameter`; `Trigger::Evaluate` resolves it with `GetScriptableFromObject(Sender, ...)` and uses it as the Sender, returning 0 (even when negated) when nothing matches. Triggers on `Myself` (Jaka's 2019 example `NextTriggerObject(Player2) Race(Myself,ELF)` in 855365e40) behave as before.
+- **Test** (demo game, master build; runner `tools/gemrb_next_trigger_object_test.py <install> <name>`, output in `build/ntotest/<name>/run.log`): three blocks appended to the demo's `ar0100.bcs` (plus `0x4024 Range(O:Object*,I:Range*)` in its trigger.ids), `DebugMode=24`. With the fix: `NextTriggerObject(Player1) Range(Player1,1)` evaluates with Sender PROTAGON and fires (DayNight logged); control `Range(Player1,1)` from the area never fires; `NextTriggerObject("NoSuchObj") True()` never fires. Without it (`pr-upstream-fullscreen-window-size-install`, master + an unrelated SDL fix): Range always runs with Sender AR0100 and never fires, and the NoSuchObj block fires (SmallWait logged).
+- **Not done here:** `clang-format` 17 is not installed on this PC (`git clang-format` missing); the 9 lines follow the file's style by hand, but run it before pushing. ctest not run (known broken locally, [gemrb-ctest-local](/tasks/gemrb-ctest-local.md)); no Dark Sun 0.9.5 backport run (dsport uses route A, so no scenario uses NextTriggerObject). Upstream issues/PRs were not searched (`gh` was not permitted in the unattended session); `git log -S NextTriggerObject upstream/master` shows only the 2019 implementation and its follow-ups. Shipped EE/IWD scripts using NextTriggerObject were not checked (no EE data here).
+- **Review owed:** the upstream workflow asks for an adversarial `/code-review max`; unattended workers may not run it. One self-review pass was done: the change keeps the original branch order in `ReadCondition` (two NextTriggerObject in a row behave as before), `Eval()` skipping is still not implemented (Eval itself is a stub returning 0), and text-compiled triggers (dialogs, `EvaluateString`) still do not know NextTriggerObject (filed as [upstream-next-trigger-object-text](/tasks/upstream-next-trigger-object-text.md)).
+
+### For the user
+1. Run `/code-review max` on `pr-next-trigger-object` (or accept the single self-review), and `git clang-format upstream/master` with clang-format 17.
+2. Push `pr-next-trigger-object` to `origin` (austinyw/gemrb) and open the PR with the text below.
+
+### PR text draft
+```
+## Description
+NextTriggerObject(O) should make the next trigger evaluate with O as its Sender (IESDP; TobEx and the EEs do so) and make it false when O is not found. GemRB copied O into the next trigger's object parameter instead, so the Sender stayed the script owner: NextTriggerObject(O) Range(Player1,10) measured from the owner to O, and triggers without an object (Global(...,"LOCALS",...), True()) ignored it. Triggers on Myself behave as before.
+
+Tested on the demo game with blocks added to ar0100.bcs (DebugMode=24):
+- NextTriggerObject(Player1) Range(Player1,1): now evaluated with Player1 as Sender and true (was false, Sender AR0100)
+- Range(Player1,1) from the area: false before and after
+- NextTriggerObject("NoSuchObj") True(): now false (was true)
+
+Not covered: Eval() skipping (Eval is still a stub) and NextTriggerObject in text-compiled triggers (dialogs).
+
+I used Claude (an AI assistant) to write this change and the test; I have reviewed and understand it.
+
+## Checklist
+- [x] Code is formatted with clang-format
+- [x] Tested in-game (demo)
+```
+(Check the checklist against the current `.github/PULL_REQUEST_TEMPLATE.md` and tick clang-format only after running it.)
