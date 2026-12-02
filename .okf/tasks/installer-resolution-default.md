@@ -3,11 +3,11 @@ type: task
 title: 'Installer picks Width/Height from the desktop resolution'
 description: 'install.py detects the desktop resolution and writes a cfg Width/Height with the desktop aspect ratio and a moderate height, so SDL enlarges GUI and area together in fullscreen.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 depends_on: [/tasks/widescreen.md]
-touches: [tools/install.py, tools/build_game.py]
+touches: [tools/install.py, tools/build_game.py, tools/resolution.py]
 tags: [display, installer]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 A fresh install starts at a resolution that fills the user's screen without making the interface tiny.
+
+Result: `tools/resolution.py` (`--selftest`: 1920x1080, 2560x1440, 5120x1440 and edge cases) picks the desktop's aspect at height 768; `write_cfgs()` writes it into the play cfg only (test cfg stays 1280x720); `DS_RES` / `install.py --res WxH` override. On the user's 5120x1440 desktop the play cfg gets 2730x768; `harness.py widescreen --res 2730x768` passes (store, dialog, inventory, Esc menu), and `--all` passes (95/95, 2026-12-02). Whether it looks right fullscreen is the user's check: [resolution-default-user-check](/tasks/resolution-default-user-check.md).
 
 ## Context
 - [ui-scaling-research](/tasks/ui-scaling-research.md) found no GUI-only scale in stock GemRB; the only scale is SDL's stretch of the whole logical screen (see [GemRB reference](/reference/gemrb-reference.md) "GUI scaling", "Area zoom"). So the logical height decides how big the GUI looks, and the wheel zoom gives back map space.

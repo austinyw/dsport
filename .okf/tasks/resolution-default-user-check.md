@@ -1,0 +1,35 @@
+---
+type: task
+title: 'User checks the desktop-derived play resolution in fullscreen'
+description: 'The play cfg now gets the desktop aspect at height 768 (2730x768 on a 5120x1440 desktop); the user checks GUI size and map view in fullscreen and picks the height or Fullscreen default.'
+status: draft
+task_state: needs-user
+priority: 5
+size: S
+depends_on: [/tasks/installer-resolution-default.md]
+touches: [tools/resolution.py]
+tags: [display, installer, claude-only]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-02T12:00:00Z
+---
+
+# User checks the desktop-derived play resolution in fullscreen
+
+## Goal
+The user confirms the default play resolution looks right on their monitor, or picks another height.
+
+## Context
+- [installer-resolution-default](/tasks/installer-resolution-default.md): `tools/resolution.py` picks height 768 (or less) at the desktop's aspect; on the user's 5120x1440 desktop the play cfg gets `Width=2730 Height=768`, `Fullscreen=0` unchanged. See [GemRB reference](/reference/gemrb-reference.md) "Default play resolution".
+- Windowed at 2730x768 the window is small on a 5120x1440 desktop; SDL only enlarges it in fullscreen (Ctrl+F or `Fullscreen=1`).
+
+## Questions for the user
+1. In fullscreen (Ctrl+F) at 2730x768, are the GUI and text a good size? Is the area view enough (wheel zoom-out gives more map)?
+2. Keep height 768, or use another (e.g. 900, 1080)? One constant: `HEIGHT` in `tools/resolution.py`.
+3. Should the play cfg default to `Fullscreen=1`?
+
+## Done when
+The user has answered; any change to `HEIGHT` or `Fullscreen` is made and the play cfg rebuilt.
+
+## Depends on
+- [installer-resolution-default](/tasks/installer-resolution-default.md)
