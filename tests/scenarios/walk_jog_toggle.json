@@ -1,0 +1,21 @@
+{
+  "name": "walk_jog_toggle",
+  "about": "Walk/jog toggle: the game starts in Always Run (jog; the GameControl exists before Game.EnterGame, so the var alone did not reach it and the first R used to give jog); a posted R key press in the area runs Game.ToggleAlwaysRun through GemRB's KeyMap (override/keymap.ini + keymap.2da) and switches to walk, a second R back to jog.",
+  "start": {
+    "area": "D1RG03",
+    "pos": [3012, 4150],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "watch": ["TK2014"],
+  "timeout": 45,
+  "steps": [
+    {"until": "Global(\"TK2014\",\"GLOBAL\",1)", "timeout": 5000},
+    {"py": "assert GemRB.GetVar('Always Run') == 1, 'Always Run %r at start, want 1 (jog by default)' % GemRB.GetVar('Always Run')"},
+    {"key": "r", "time": 800},
+    {"log": "RunFunction\\(Game::ToggleAlwaysRun\\)", "label": "R runs the keymap's Toggle Always Run"},
+    {"py": "assert GemRB.GetVar('Always Run') == 0, 'Always Run %r after one R, want 0 (walk)' % GemRB.GetVar('Always Run')"},
+    {"key": "r", "time": 800},
+    {"py": "assert GemRB.GetVar('Always Run') == 1, 'Always Run %r after two R, want 1 (jog)' % GemRB.GetVar('Always Run')"},
+    {"wait": 500}
+  ]
+}
