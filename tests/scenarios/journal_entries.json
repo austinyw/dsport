@@ -1,0 +1,18 @@
+{
+  "name": "journal_entries",
+  "about": "The journal step (DSHarness.JournalHas): AddJournalEntry adds a quest entry, a second AddJournalEntry moves it to the solved section, EraseJournalEntry removes it. Starts in D1RG29 out of the well's sight with its init skipped: D1RG2A's arena opening dialog would hold the queued actions. Checks by strref, by text and by section, and the absent form.",
+  "start": {"area": "D1RG29", "pos": [2920, 2634], "pre_globals": {"DS_AREA": 1042}},
+  "timeout": 40,
+  "steps": [
+    {"wait": 1000},
+    {"journal": 1000, "absent": true, "label": "no entry before it is added"},
+    {"do": "AddJournalEntry(1000,1)", "time": 300},
+    {"journal": 1000, "section": "quest", "label": "entry added as a quest"},
+    {"journal": 1000, "section": "done", "absent": true, "label": "quest not yet solved"},
+    {"do": "AddJournalEntry(1000,2)", "time": 300},
+    {"journal": 1000, "section": "done", "label": "entry moved to the solved section"},
+    {"journal": 1000, "section": "quest", "absent": true, "label": "no longer an open quest"},
+    {"do": "EraseJournalEntry(1000)", "time": 300},
+    {"journal": 1000, "absent": true, "label": "entry erased"}
+  ]
+}
