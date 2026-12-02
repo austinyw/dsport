@@ -11,6 +11,8 @@ from vendor.ds1_parsers import rdff_entries
 from translate.actions import mind_script     # the AI script for the DS mind (combat record +0x1E)
 
 ACTOR_TRIGGERS = ('CREATE_TALKTO_TRIGGER', 'CREATE_ATTACK_TRIGGER')
+PC_SPACE = 2                # avatars.2da SPACE of the party figures (= the demo's 0xC800)
+PC_SPEED = 9                # their moverate.2da speed (build_game.py; = the demo's 0xC800 walk frames)
 ANIM_BASE = 0x7000          # our animation IDs: 0x7000 + n (TYPE 3 rows appended to avatars.2da)
 
 
@@ -202,6 +204,23 @@ class ActorBuilder:
         lines = ['# CRE names (tools/actors.py): @ids in text/strings.tra']
         lines += [f'{cre}: "@{tra.ref(name)}"' for cre, name in sorted(self.cre_names.items())]
         open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
+
+    def pc_figures(self):
+        """Writes the party figures (sprites.PC_FIGURE_OJFF..) as files DPCnn{G1,G1E} and their avatars.2da rows
+        (animation rules.PC_ANIM_BASE + n; the half-elves reuse the humans' files, like DS1); returns the count."""
+        o, by_bmp = self.g.objex, {}
+        for n in range(sprites.PC_FIGURES):
+            oj = o.get('OJFF', sprites.PC_FIGURE_OJFF + n)
+            bmp, _sc = struct.unpack_from('<HH', oj, 12)
+            if bmp not in by_bmp:
+                by_bmp[bmp] = prefix = f'DPC{n:02d}'
+                bam = sprites.creature_bam(o.get('BMP ', bmp), self.pal)
+                for suf in ('G1', 'G1E'):
+                    open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
+            p = by_bmp[bmp]
+            # SPACE (circle size) 2 like the demo's PC animation 0xC800: it sets the PCs' personal space and reach
+            self.avatars.append(f'0x{rules.PC_ANIM_BASE + n:04x}     {p:<10} {p:<10} {p:<10} {p:<10} 3          {PC_SPACE}          1          *')
+        return sprites.PC_FIGURES
 
     def build(self, oid):
         if oid in self.done:
