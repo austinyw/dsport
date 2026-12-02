@@ -1,9 +1,9 @@
 ---
 type: idea
 title: 'Difficulty raises monster to-hit'
-description: 'User note (2026-11-26): on harder difficulty settings monsters should hit more often. Researched (2026-12-01): no native knob raises enemy to-hit; recommended route is a difficulty-gated ToHitModifier spell from a shared monster script. Waiting for the user: [difficulty-tohit-choice](/tasks/difficulty-tohit-choice.md).'
+description: 'User note (2026-11-26): on harder difficulty settings monsters should hit more often. Researched (2026-12-01): no native knob raises enemy to-hit; recommended route is a difficulty-gated ToHitModifier spell from a shared monster script. The user chose it (2026-12-02): to-hit -1/0/+1/+3 and enemy damage -10/0/+25/+50 % for Easy/Balanced/Hard/Hideous.'
 status: draft
-idea_state: open
+idea_state: accepted
 tasks: [/tasks/monster-proficiency-levels.md, /tasks/difficulty-tohit-options.md, /tasks/difficulty-tohit-choice.md, /tasks/difficulty-monster-tohit-build.md]
 tags: [rules, combat]
 generated:
@@ -15,7 +15,7 @@ generated:
 
 User note while deciding [Monster proficiency by class and level](/tasks/monster-proficiency-levels.md): at normal difficulty monsters hit exactly as often as in DS1 (THAC0 offset by their star bonus); harder difficulties should make them more likely to hit.
 
-State: **needs the user** ([difficulty-tohit-choice](/tasks/difficulty-tohit-choice.md)); the build is [difficulty-monster-tohit-build](/tasks/difficulty-monster-tohit-build.md).
+State: **accepted** (user's decision below); the build is [difficulty-monster-tohit-build](/tasks/difficulty-monster-tohit-build.md).
 
 ## How difficulty enters combat in GemRB 0.9.5 (source: `D:\Downloads\gemrb\gemrb-wt\ship`)
 - `GameData::GetDifficultyMod(row, difficulty)` (`gemrb/core/GameData.cpp:1017`) reads `difflvls.2da` row by index, column by the `Difficulty` enum: DEFAULT, EASY, NORMAL, CORE, HARD, INSANE. The GUI slider value `Difficulty Level` 0..4 becomes 1..5 (`Actor.cpp:1597`), so slider 2 (the port's default from chargen `FinalizePC`) is CORE.
@@ -43,5 +43,10 @@ Shipped `unhardcoded/bg2/difflvls.2da`: DMG -50 / -25 / 0 / +50 / +100, XP 0 eve
 ## Recommendation
 Option 4 for monster to-hit (+2 at Hard, +4 at Hideous as a starting proposal), plus the native rows for the rest ([Support difficulty settings](/tasks/difficulty-settings.md): LUCK for the party-side malus/bonus, DMG as GemRB ships it or set to 0 if only to-hit should change).
 
-## Question to the user
-See [difficulty-tohit-choice](/tasks/difficulty-tohit-choice.md).
+## User's decision (2026-12-02)
+- **Route:** option 4, the difficulty-gated to-hit effect from a shared monster script.
+- **Monster to-hit by DS difficulty:** Easy -1, Balanced 0, Hard +1, Hideous +3.
+- **Enemy damage (difflvls.2da DMG row):** Easy -10 %, Balanced 0 %, Hard +25 %, Hideous +50 %, replacing GemRB's -50 / -25 / 0 / +50 / +100 ("double damage seems whack"). The user may come back to both sets of numbers if the difficulty feels wrong: keep them in one place in the build.
+- Not asked: how the four DS levels sit on GemRB's five columns (EASY, NORMAL, CORE, HARD, INSANE; the port's default slider 2 is CORE). That belongs to [Support difficulty settings](/tasks/difficulty-settings.md); the build task proposes a mapping.
+
+## Question to the user (answered)See [difficulty-tohit-choice](/tasks/difficulty-tohit-choice.md).
