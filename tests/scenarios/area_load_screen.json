@@ -1,0 +1,22 @@
+{
+  "name": "area_load_screen",
+  "about": "The area load screen (task area-load-picture): the first area of a game is loaded through Game::LoadMap with loadscreen = true, so darksun/LoadScreen.py shows DS2's clawed hand and orb (BMP 11004, PAL 1002, rendered by tools/loadui.py into DSLD<k>.png frames), the engine's LoadProgress(100) fills the bar through the LOAD_PROG control, and the screen closes HOLD_MS later. Stock GemRB loads every later area with loadscreen = false (Map::MoveToNewArea, MoveBetweenAreasCore), so area changes show nothing (task area-change-load-screen). The second half reopens the screen by hand with a long hold for the screenshot.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 800},
+    {"py": "import LoadScreen\nassert LoadScreen._state['shown'] >= 1, 'no load screen for the first area'\nassert LoadScreen._state['frame'] == LoadScreen.STEPS, 'the bar is not full after the load (frame %d)' % LoadScreen._state['frame']\nassert not LoadScreen.IsOpen(), 'the load screen is still up after HOLD_MS'"},
+    {"log": "\\[LoadScreen\\] show DSLD0", "label": "the load screen opened with the empty bar"},
+    {"log": "\\[LoadScreen\\] loaded, hold 500 ms", "label": "the engine's LoadProgress(100) reached the LOAD_PROG control"},
+    {"log": "\\[LoadScreen\\] close", "label": "the load screen closed"},
+    {"py": "import LoadScreen\nLoadScreen.HOLD_MS = 4000\nLoadScreen.StartLoadScreen()\nGemRB.SetVar('Progress', 100)\nLoadScreen._OnProgress()\nassert LoadScreen.IsOpen(), 'the load screen did not open'", "time": 1000},
+    {"shot": "area_load"},
+    {"wait": 4000},
+    {"py": "import LoadScreen\nassert not LoadScreen.IsOpen(), 'the load screen did not close'\nLoadScreen.HOLD_MS = 500"},
+    {"expect": "AreaCheckObject(\"D1RG2A\",Player1)", "label": "the party is in the start area"}
+  ]
+}
