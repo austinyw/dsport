@@ -342,7 +342,7 @@ def post_click(hwnd, x=None, y=None):
 
 # key name -> (virtual-key code, scan code); SDL reads the scan code from lParam bits 16-23
 KEYS = {'esc': (0x1B, 0x01), 'space': (0x20, 0x39), 'enter': (0x0D, 0x1C), 'tab': (0x09, 0x0F),
-        'f11': (0x7A, 0x57), 'f12': (0x7B, 0x58)}   # DSHarness menu "press": f12 the button, f11 its sentinel
+        'f11': (0x7A, 0x57), 'f12': (0x7B, 0x58), 'r': (0x52, 0x13)}   # DSHarness menu "press": f12 the button, f11 its sentinel
 
 
 def post_key(hwnd, name):
