@@ -48,7 +48,7 @@ Title: `SDL20VideoDriver: keep the pointer in place on fullscreen switches`
 > Tested on Windows 10, SDL 2.0.22, 5120x1440 monitor, demo game at 800x600: the pointer stays on the same game point in both directions.
 
 ### Open questions for the user
-1. **Adversarial `max` review still owed:** unattended workers may not run `/code-review max`. Run it on `pr-upstream-fullscreen-cursor` in an interactive session (or say to skip it).
+1. **Adversarial review still owed:** unattended workers may not run `/code-review medium`. Run it on `pr-upstream-fullscreen-cursor` in an interactive session (or say to skip it).
 2. Check in-game on your monitor, both directions (also from a black bar: the pointer should land in the centre), with the backport install `D:\Downloads\gemrb\gemrb-build\test-upstream-fullscreen-cursor-install` (Dark Sun) or the master install `...\pr-upstream-fullscreen-cursor-install` (demo).
 3. Then push `pr-upstream-fullscreen-cursor` to `origin` and open the PR with the text above; [upstream-fullscreen-cursor-submit](/tasks/upstream-fullscreen-cursor-submit.md) records the link.
 

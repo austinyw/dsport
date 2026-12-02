@@ -41,7 +41,7 @@ Result (2026-12-01): the fix works and is committed, but the shrink is very like
 - The fix only restores the size. With WindowBlinds the window still moves 8x4 px per round trip (with and without the fix). Also restoring the position was tried and dropped: `SDL_SetWindowPosition` only took effect on every second round trip.
 - A newer SDL was not tested: both local SDL2.dll copies are 2.0.22, and running a downloaded 2.32.10 was blocked by the permission classifier. The restore code path would need the same check.
 - The sibling PR [upstream-fullscreen-cursor](/tasks/upstream-fullscreen-cursor.md) edits the same function: whichever is merged second needs a rebase.
-- `/code-review max` and the final PR text review were not run; they wait in [upstream-fullscreen-window-size-submit](/tasks/upstream-fullscreen-window-size-submit.md) for the answer.
+- `/code-review medium` and the final PR text review were not run; they wait in [upstream-fullscreen-window-size-submit](/tasks/upstream-fullscreen-window-size-submit.md) for the answer.
 
 ## What is ready
 - Branch `pr-upstream-fullscreen-window-size` in `D:\Downloads\gemrb\gemrb-wt\pr-upstream-fullscreen-window-size`, one signed commit `cb261da6d` on `upstream/master` 1900789bd: `SDL20VideoDriver: keep the window size when leaving fullscreen` (15 lines in `SDL20Video.cpp`/`.h`, Windows only: remember the window size when entering desktop fullscreen, `SDL_SetWindowSize` after leaving unless maximized). Not pushed.

@@ -19,7 +19,7 @@ generated:
 ## Goal
 Know why GemRB crashes when an actor's stance animation is missing, and fix it upstream (or guard against it in the port) so a missing sprite only logs an error.
 
-Result: `PlaySequenceCore` dereferences a null `GetAnimation()`; fixed on `pr-playsequence-missing-anim`, verified on a 0.9.5 backport; waits for the owed `max` review and the user's push (see Result).
+Result: `PlaySequenceCore` dereferences a null `GetAnimation()`; fixed on `pr-playsequence-missing-anim`, verified on a 0.9.5 backport; waits for the owed `/code-review medium` and the user's push (see Result).
 
 ## Context
 - Found in [missing-animation-chmb1](/tasks/missing-animation-chmb1.md): the `pc_stances` scenario with `build/ds1/override/CHMB1G1.BAM` removed logs 421x `[CharAnimations/ERROR]: Couldn't create animationfactory: CHMB1g1 (0xc800)` and then GemRB exits 3221225477 (0xC0000005) a few seconds after `SetSequence(7)` (READY). The archived run was in that task's worktree, `build/harness/runs/20261201-230027-pc_stances`. The port now ships placeholders for all CHMB1 stances, so to reproduce it you have to delete one again.
@@ -30,7 +30,7 @@ Result: `PlaySequenceCore` dereferences a null `GetAnimation()`; fixed on `pr-pl
 The cause is known; a missing stance BAM no longer crashes GemRB (fix upstream, or a port guard plus an upstream issue); a scenario covers it.
 
 ## Result (2026-12-02, needs-user)
-Cause found and fixed upstream on `pr-playsequence-missing-anim`; the adversarial `max` self-review (`/code-review max`) the upstream workflow asks for is **still owed** (unattended workers may not run it), then the user pushes and opens the PR.
+Cause found and fixed upstream on `pr-playsequence-missing-anim`; the adversarial self-review (`/code-review medium`) the upstream workflow asks for is **still owed** (unattended workers may not run it), then the user pushes and opens the PR.
 
 - **Cause**: `PlaySequenceCore` (`gemrb/core/GameScript/GSUtils.cpp`, shared by `PlaySequence`, `PlaySequenceGlobal` and `SetSequence`) computes a wait from `ca->GetAnimation(value, face)->at(0)`. `CharAnimations::GetAnimation` returns nullptr when the stance BAM can't be loaded (it logs `Couldn't create animationfactory`), so the action dereferences null: 0xC0000005. Drawing a missing stance is safe (`Actor::UpdateDrawingState` checks for nullptr), which is why the user's manual session logged 26,940 errors without crashing: only a scripted stance change crashes. The `pc_stances` repro died at `SetSequence(7)` itself, not later. Same code in 0.9.5 (`ship`) and in upstream master 1900789bd; the comment above it ("interestingly 16==our sleep crashes") is probably this bug.
 - **Fix** (commit 11b16441b on `pr-playsequence-missing-anim`, worktree `D:\Downloads\gemrb\gemrb-wt\pr-playsequence-missing-anim`, from upstream/master 1900789bd, signed): return without a wait when `GetAnims()` or `GetAnimation()` is nullptr. 0.9.5 backport for testing: `test-playsequence-missing-anim` (9d8f16f27), installed at `D:\Downloads\gemrb\gemrb-build\test-playsequence-missing-anim-install`.
@@ -40,7 +40,7 @@ Cause found and fixed upstream on `pr-playsequence-missing-anim`; the adversaria
 - Not checked: clang-format (not installed here; the lines follow the surrounding style).
 
 ### For the user
-1. Run the owed adversarial `max` review of commit 11b16441b (`git -C D:\Downloads\gemrb\gemrb log -p -1 pr-playsequence-missing-anim`).
+1. Run the owed adversarial `/code-review medium` of commit 11b16441b (`git -C D:\Downloads\gemrb\gemrb log -p -1 pr-playsequence-missing-anim`).
 2. Push `pr-playsequence-missing-anim` to `origin` (austinyw/gemrb) and open the PR with the text below.
 
 ### PR text (draft)
