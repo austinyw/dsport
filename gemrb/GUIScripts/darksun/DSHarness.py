@@ -44,6 +44,7 @@ TICK = 250
 # apart, posted input handled late). Re-arming with n = 0 is no cure either: it adds a timer to
 # Interface::timers (a deque) while GemRB iterates it, and the chain once stopped.
 _menu_timer = []
+_game_timer = []   # the same for Tick: a loaded game calls Start() again (to_menu, return_steps)
 _here = os.path.dirname(os.path.abspath(__file__))
 # the driver passes each run's own folder (parallel runs, harness.py --all); default: <OUT>/harness/current
 DIR = os.environ.get("DS_HARNESS_DIR") or os.path.normpath(os.path.join(_here, "..", "..", "..", "harness", "current"))
@@ -70,7 +71,10 @@ def ScenarioParty():
 
 
 def HasMenuSteps():
-	"""Start.py asks before SkipIntroVideos: does the scenario drive Start/CharGen menu_steps first?"""
+	"""Start.py asks before SkipIntroVideos: does the scenario drive Start/CharGen menu_steps first (or
+	return_steps, after a "to_menu" step quit the game)?"""
+	if S.get("phase") == "to_menu":
+		return True
 	try:
 		with open(os.path.join(DIR, "scenario.json"), encoding="utf-8") as f:
 			return bool(json.load(f).get("menu_steps"))
@@ -79,7 +83,15 @@ def HasMenuSteps():
 
 
 def StartMenu():
-	"""Run scenario menu_steps on the Start / CharGen screens before Game.EnterGame()."""
+	"""Run scenario menu_steps on the Start / CharGen screens before Game.EnterGame(). Back on the start
+	menu after a "to_menu" step: run the scenario's return_steps instead (e.g. load the save); the in-game
+	steps resume after the to_menu step once a game is entered again (Start)."""
+	if S.get("phase") == "to_menu":
+		S.update(menu_key="return_steps", in_game=False, menu_idx=-1, wait_until=0, phase="menu",
+		         press_wait=None, ack_need=0)
+		Emit("menu", steps="return_steps")
+		_MenuTimer()
+		return
 	S.clear()
 	S["t0"] = time.time()
 	try:
@@ -91,6 +103,10 @@ def StartMenu():
 	S.update(menu_started=True, in_game=False, menu_idx=-1, wait_until=0, phase="menu")
 	open(os.path.join(DIR, "events.jsonl"), "w").close()
 	Emit("start", name=S["sc"].get("name"))
+	_MenuTimer()
+
+
+def _MenuTimer():
 	if not _menu_timer:   # one repeating timer for the whole run; MenuTick returns at once in the game
 		_menu_timer.append(1)
 		GemRB.SetTimer(MenuTick, TICK)
@@ -112,8 +128,8 @@ def _MenuTick():
 	if now - S["t0"] > S["sc"].get("timeout", 120):
 		Finish("timeout")
 		return
-	if now < S["wait_until"]:
-		return
+	if S.get("phase") != "menu" or now < S["wait_until"]:
+		return   # "to_menu": the game is quitting, Start.py has not called StartMenu yet
 	if S.get("ack_need"):   # a driver step: its "time" counts from when the driver has done it
 		if _DriverAck() < S["ack_need"] and now < S["ack_deadline"]:
 			return
@@ -129,7 +145,7 @@ def _MenuTick():
 		S["press_wait"] = None
 		S["wait_until"] = now + ms / 1000.0
 		return
-	steps = S["sc"].get("menu_steps", [])
+	steps = S["sc"].get(S.get("menu_key", "menu_steps"), [])
 	S["menu_idx"] += 1
 	if S["menu_idx"] >= len(steps):
 		return   # menu_steps done; wait for Game.EnterGame() -> Start(), keeping timeout active
@@ -262,6 +278,11 @@ def _SentinelPressed(*_):
 
 
 def Start():
+	if S.get("resume_step") is not None:
+		# a game entered from the return_steps (a loaded save): continue the in-game steps after to_menu,
+		# without the scenario's start setup (pre_globals, travel, items) that would overwrite the save
+		S.update(in_game=True, step=S.pop("resume_step"), phase="resume", wait_until=0)
+		return
 	was_menu = bool(S.get("menu_started"))
 	prev_t0 = S.get("t0")
 	S.clear()
@@ -282,7 +303,9 @@ def Start():
 	if not was_menu:
 		open(os.path.join(DIR, "events.jsonl"), "w").close()
 		Emit("start", name=S["sc"].get("name"))
-	GemRB.SetTimer(Tick, TICK, -1)
+	if not _game_timer:
+		_game_timer.append(1)
+		GemRB.SetTimer(Tick, TICK, -1)
 
 
 # ---------------------------------------------------------------- clicks
@@ -571,8 +594,8 @@ def Tick():
 
 
 def _Tick():
-	if S.get("phase") == "done":
-		return
+	if S.get("phase") == "done" or not S.get("in_game"):
+		return   # back on the start menu (to_menu): MenuTick runs the return_steps
 	now = time.time()
 	if now - S["t0"] > S["sc"].get("timeout", 120):
 		Finish("timeout")
@@ -583,6 +606,14 @@ def _Tick():
 		GemRB.GetAreaInfo()
 	except Exception:
 		return  # still loading
+	if S["phase"] == "resume":
+		S["vars"] = Snapshot()
+		TrackCombat(init=True)
+		Emit("ready", area=GemRB.GetAreaInfo()["CurrentArea"], pos="loaded", party=GemRB.GetPartySize(),
+		     vars=S["vars"])
+		S["phase"] = "run"
+		S["wait_until"] = now + 1.0
+		return
 	if S["phase"] == "setup":
 		if Setup():
 			S["phase"] = "run"
@@ -809,6 +840,14 @@ def _Tick():
 		return
 	if k == "wait":
 		S["wait_until"] = now + st["wait"] / 1000.0
+		return
+	if k == "to_menu":
+		# quit to the start menu as GUISAVE's quit does; Start.py then runs the scenario's return_steps
+		# (StartMenu), and entering a game again continues with the step after this one (Start)
+		Emit("to_menu", step=S["step"])
+		S.update(resume_step=S["step"], phase="to_menu", in_game=False)
+		GemRB.QuitGame()
+		GemRB.SetNextScript("Start")
 		return
 	if k == "continue_shown":
 		# expect: the continue/end button is drawn (not covered by the dialog panel). Two shots, with the
