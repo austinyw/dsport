@@ -3,7 +3,7 @@ type: task
 title: 'Fullscreen cursor fix: review, hand over and record the PR'
 description: 'After the user answers upstream-fullscreen-cursor: run the owed max review on pr-upstream-fullscreen-cursor (interactive session), fix what it finds, and once the user opened the PR record its link; or clean up if the user drops it.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 3
 size: S
 depends_on: [/tasks/upstream-fullscreen-cursor.md]
@@ -18,6 +18,11 @@ generated:
 
 ## Goal
 The fix from [upstream-fullscreen-cursor](/tasks/upstream-fullscreen-cursor.md) is reviewed, the PR is open on github.com/gemrb/gemrb and its link is in [GemRB reference](/reference/gemrb-reference.md).
+
+## Needs the user (2026-12-02)
+- The user approved `/code-review max` on `pr-upstream-fullscreen-cursor` (commit `b06153845`, `upstream/master..HEAD`), but unattended workers may not run `/code-review` at any level. **This max review is still owed**: run it in an interactive Claude Code session, then continue with the Approach below.
+- Also pending from the user: their in-game check with `D:\Downloads\gemrb\gemrb-build\pr-upstream-fullscreen-cursor-demo.cfg` (demo, master) and `D:\Downloads\gemrb\gemrb-build\test-upstream-fullscreen-cursor-ds1.cfg` (Dark Sun, 0.9.5 backport).
+- Not done by the worker: the `--fg` centre-case probe (it moves the real mouse, so it waits for a session where the user is not using the machine).
 
 ## Context
 - Commit `b06153845` on `pr-upstream-fullscreen-cursor`; backport `9f3bb823d` on `test-upstream-fullscreen-cursor`. Numbers, PR text draft and open questions are in the parent task.
