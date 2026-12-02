@@ -453,6 +453,41 @@ def VarDiff():
 	return diff
 
 
+# ---------------------------------------------------------------- journal
+
+# Game.h JournalSection: Main, Unsolved, Solved, User
+JOURNAL_SECTIONS = {"main": 0, "quest": 1, "done": 2, "user": 3}
+
+
+def JournalEntries():
+	"""Every journal entry as [strref, section name, chapter, text]. An entry's chapter is the CHAPTER global
+	when it was added, so all chapters are read."""
+	names = {v: k for k, v in JOURNAL_SECTIONS.items()}
+	out = []
+	for ch in range(256):
+		for i in range(GemRB.GetJournalSize(ch)):
+			e = GemRB.GetJournalEntry(ch, i)
+			out.append([e["Text"], names.get(e["Section"], e["Section"]), ch, GemRB.GetString(e["Text"])])
+	return out
+
+
+def JournalHas(want, section=None):
+	"""(found, entries): an entry whose strref is want (an int) or whose text contains want (any case),
+	in the named section if one is given."""
+	entries = JournalEntries()
+	if section is not None and section not in JOURNAL_SECTIONS:
+		raise ValueError("journal section %r: one of %s" % (section, ", ".join(JOURNAL_SECTIONS)))
+	hit = any((section is None or e[1] == section) and
+	          (e[0] == want if isinstance(want, int) else want.lower() in (e[3] or "").lower())
+	          for e in entries)
+	return hit, [[e[0], e[1], e[2], short(e[3])] for e in entries]
+
+
+def short(s, n=60):
+	s = (s or "").replace("\n", " ")
+	return s if len(s) <= n else s[:n - 3] + "..."
+
+
 # ---------------------------------------------------------------- combat tracking
 
 def TrackCombat(init=False):
@@ -882,6 +917,15 @@ def _Tick():
 	if k == "expect":
 		ok = Eval([st["expect"]] if isinstance(st["expect"], str) else st["expect"])
 		Emit("expect", label=st.get("label", st["expect"]), ok=bool(ok))
+		return
+	if k == "journal":  # expect: a journal entry (strref, or a text fragment), optionally in a section
+		ok, entries = JournalHas(st["journal"], st.get("section"))
+		if st.get("absent"):
+			ok = not ok
+		label = st.get("label") or "journal %s%s %s" % ("lacks" if st.get("absent") else "has",
+		                                                  " " + st["section"] if st.get("section") else "",
+		                                                  json.dumps(st["journal"]))
+		Emit("expect", label=label, ok=ok, journal=entries)
 		return
 	if k == "combat":
 		Emit("combat_expect", spec=st["combat"], label=st.get("label") or ("combat " + json.dumps(st["combat"])))
