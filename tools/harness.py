@@ -476,6 +476,8 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                         center_on_cursor(h, x, y)
                     time.sleep(ev.get('delay', 600) / 1000.0)
                     post_click(h, x, y)
+                    if ev.get('then'):   # a menu "press" by mouse: the sentinel key DSHarness waits for
+                        post_key(h, ev['then'])
                 elif ev['ev'] == 'type':
                     time.sleep(ev.get('delay', 200) / 1000.0)
                     post_text(h, ev['text'])

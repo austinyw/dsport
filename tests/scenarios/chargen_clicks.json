@@ -1,6 +1,6 @@
 {
   "name": "chargen_clicks",
-  "about": "Chargen through real clicks only (task chargen-ui-press-coverage): Start -> Create characters -> slot 1 -> every enabled hub step (Gender & Race, Class, Alignment, Abilities with Reroll, Proficiencies with +, Psionics, Portrait & Name with Next and a typed name) -> Accept -> Begin, all by press steps on GUICG.CHU control IDs (list rows by text), so a wrong control ID, a missing OnPress or a button left disabled fails the run. Then checks the Human Fighter 'Kai' in D1RG2A.",
+  "about": "Chargen through real clicks only (task chargen-ui-press-coverage): Start -> Create characters -> slot 1 -> every enabled hub step (Gender & Race, Class, Alignment, Abilities with Reroll, Proficiencies with +, Psionics, Portrait & Name with Next and a typed name) -> Accept -> Begin, all by press steps on GUICG.CHU control IDs (list rows by text), so a wrong control ID, a missing OnPress or a button left disabled fails the run. Presses are real mouse clicks at the CHU frame's centre (task chargen-press-mouse-click), so a frame outside its window or covered by another control fails too; the name TextEdit is clicked before typing. Then checks the Human Fighter 'Kai' in D1RG2A.",
   "start": {
     "area": "D1RG2A",
     "pre_globals": {"DS_AREA": 1042}
@@ -38,6 +38,7 @@
     {"press": ["WIN_CG_LIST", 1]},
     {"press": ["WIN_CG_HUB", 17]},
     {"press": ["WIN_CG_PORTRAIT", 14]},
+    {"press": ["WIN_CG_PORTRAIT", 30]},
     {"type": "Kai"},
     {"shot": "portrait_name"},
     {"press": ["WIN_CG_PORTRAIT", 1]},
