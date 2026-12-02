@@ -7,8 +7,8 @@ IE direction d = orient/2: 0 S, 1 SW, 2 W, 3 NW, 4 N, 5 NE, 6 E, 7 SE.
 
 Dark Sun SCMD-2 creatures (15 frames): 0 S-stand, 1 N-stand, 2 E-stand, 3-6 S-walk, 7-10 N-walk,
 11-14 E-walk; west = mirrored east; diagonals use the E/W frames (dsun-exe-reference SCMD notes).
-Their frames decode head-down with dsimg (the RLE row order that is right for scenery and single-image
-objects; pc-animation, 2026-12-02: the walk frames' striding legs are at the top), so creature_bam flips them.
+Like every SEGOBJEX object BMP their rows are stored top-down, so all converters here decode them with
+dsimg.decode_object (sprite-orientation-audit, 2026-12-02).
 DS1 has no die or sleep frames (a dead combatant becomes a corpse scatter), so die is the stand frame then
 a lying one (the stand frame turned 90 degrees, head away from the facing), sleep/twitch the lying one;
 GemRB plays get-up as the die cycle reversed.
@@ -35,11 +35,9 @@ _DIRS = [(0, [3, 4, 5, 6], False),       # S
          (2, [11, 12, 13, 14], False)]   # SE
 
 
-def _frame(f, anchor=None, mirror=False, flip=False):
+def _frame(f, anchor=None, mirror=False):
     img = np.frombuffer(bytes(f.px), np.uint8).reshape(f.h, f.w)
     ax, ay = anchor if anchor else (f.w // 2, f.h)
-    if flip:
-        img = img[::-1, :]
     if mirror:
         img = img[:, ::-1]
         ax = f.w - ax
@@ -49,7 +47,7 @@ def _frame(f, anchor=None, mirror=False, flip=False):
 
 def creature_bam(bmp_chunk: bytes, pal) -> bytes:
     """SCMD-2 style 15-frame creature."""
-    src = dsimg.decode_all(bmp_chunk)
+    src = dsimg.decode_all_objects(bmp_chunk)
     frames, index = [], {}
 
     def fid(n, mirror):
@@ -57,14 +55,14 @@ def creature_bam(bmp_chunk: bytes, pal) -> bytes:
         if k not in index:
             f = src[n] if n < len(src) and not isinstance(src[n], Exception) else src[0]
             index[k] = len(frames)
-            frames.append(_frame(f, mirror=mirror, flip=True))
+            frames.append(_frame(f, mirror=mirror))
         return index[k]
 
     def lying(n, mirror):
         k = (n, mirror, 'lying')
         if k not in index:
             f = src[n] if n < len(src) and not isinstance(src[n], Exception) else src[0]
-            big, _ax, _ay = _frame(f, mirror=mirror, flip=True)
+            big, _ax, _ay = _frame(f, mirror=mirror)
             # feet toward the viewer's facing side: rotate so the head points away (left when facing east)
             rot = np.ascontiguousarray(np.rot90(big, 1 if not mirror else -1))
             index[k] = len(frames)
@@ -87,7 +85,7 @@ PC_FIGURES = 14                 # animation IDs rules.PC_ANIM_BASE + figure (rul
 
 def static_bam(bmp_chunk: bytes, pal, anchor, frame=0) -> bytes:
     """Single-image object (most DS1 NPCs): every cycle shows the same frame."""
-    f = dsimg.decode(bmp_chunk, frame)
+    f = dsimg.decode_object(bmp_chunk, frame)
     frames = [_frame(f, anchor=anchor)]
     return F.write_bam(frames, [[0]] * 48, pal)
 
@@ -99,7 +97,7 @@ def effect_bam(objex, oid: int, pal) -> bytes:
     (1/15 s) per record."""
     import scmd
     oj = objex.get('OJFF', oid)
-    xo, yo = struct.unpack_from('<hh', oj, 0)
+    xo, yo = struct.unpack_from('<hh', oj, 2)        # OJFF +2/+4 anchor (+0 is the flags word)
     bmp, sc = struct.unpack_from('<HH', oj, 12)
     chunk = objex.get('BMP ', bmp)
     seq = []
@@ -108,7 +106,7 @@ def effect_bam(objex, oid: int, pal) -> bytes:
         seq = scmd.sequence(recs, starts[0])
     if not seq:
         seq = [(0, 0, False, xo, yo, 0)]
-    frames = [_frame(dsimg.decode(chunk, fr), anchor=(hx, hy), mirror=mir) for fr, _dl, mir, hx, hy, _fl in seq]
+    frames = [_frame(dsimg.decode_object(chunk, fr), anchor=(hx, hy), mirror=mir) for fr, _dl, mir, hx, hy, _fl in seq]
     return F.write_bam(frames, [list(range(len(frames)))], pal)
 
 

@@ -45,6 +45,26 @@ def decode(chunk: bytes, idx: int = 0) -> Frame:
     return Frame(w, h, 'RLE', _rle(chunk, off + 4, w, h))
 
 
+def flipped(f: Frame) -> Frame:
+    """The frame with its rows in reverse order."""
+    if isinstance(f, Exception):
+        return f
+    rows = [f.px[r*f.w:(r+1)*f.w] for r in range(f.h)]
+    return Frame(f.w, f.h, f.kind, bytearray(b''.join(bytes(r) for r in reversed(rows))))
+
+
+def decode_object(chunk: bytes, idx: int = 0) -> Frame:
+    """A frame of a SEGOBJEX object BMP (scenery, NPCs, creatures, doors, items' ground sprites, effects),
+    upright. Object BMPs store their RLE rows top-down, unlike the RESOURCE/GPLDATA ICON, WALL and the
+    other images `_rle`'s bottom-up order is right for (sprite-orientation-audit, 2026-12-02: every object
+    sheet, scenery included, reads upright only flipped; ref region-render flips all entity sprites too)."""
+    return flipped(decode(chunk, idx))
+
+
+def decode_all_objects(chunk: bytes):
+    return [flipped(f) for f in decode_all(chunk)]
+
+
 def decode_all(chunk: bytes):
     out = []
     for i in range(frame_count(chunk)):
