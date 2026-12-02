@@ -610,14 +610,44 @@ def presence_formula(a, b, env):
     return ('and', [('lit', f'InMyArea({a})'), ('not', ('lit', f'StateCheck({a},{STATE_DEAD})'))])
 
 
+MIRROR_PARTY = ('Player1', 'LastTrigger', 'LastTalkedToBy')   # the party's side of a mirrored RANGE
+
+
+def mirror_var(oid, r):
+    """RANGE mirror of creature `oid` at `r` search-map units: GLOBAL = how many of its copies have Player1
+    within r, LOCALS (same name, per copy) = this copy is counted (bafbuild.mirror_blocks)."""
+    return f'DSRG{oid}_{r}'
+
+
+def mirror_formula(a, b, op, n, env):
+    """RANGE(party, X) op n in a script whose owner is neither side, X a creature: no GemRB 0.9.5 trigger
+    measures between two objects that are not the Sender, so X's own script keeps a mirror global
+    (user decision 2026-12-01, task range-party-distance; bafbuild sets env['_mirror'] and writes the
+    blocks). The party's side is measured as Player1 (the party moves as one). None: not such a test."""
+    if '_mirror' not in env or n >= RANGE_ABSENT:
+        return None
+    if a not in MIRROR_PARTY:
+        a, b = b, a
+    m = re.fullmatch(r'"DS(\d+)"', b or '')
+    if a not in MIRROR_PARTY or not m or op not in ('<', '<=', '>', '>='):
+        return None
+    cells = n if op in ('<=', '>') else n - 1          # near = within `cells` DS cells
+    if cells < 0:
+        return ('const', op == '>=')
+    near = env['_mirror'](int(m.group(1)), 3 * cells)  # 3 search-map units per DS cell (range_formula)
+    if near is None:
+        return None
+    return near if op in ('<', '<=') else ('not', near)
+
+
 def range_formula(ins, op, n, env, chunk):
     """RANGE(a, b) op n (distance in DS cells; 999 = not in the area) -> Range / InMyArea triggers.
     IE's Range(o, r) measures from the script's owner (Myself) to o, true when within r search-map units
     (3 per DS cell, as the sight guards; 4 per DS cell for talker-side guards in dialogs so a vertical
     approach at 12 px/search-cell is never stricter than DS's 48x48 px cell). One side must be Myself,
     or (in a talk) the talker: the owner stands next to the talker, so the talker's distance to o is the
-    owner's. In a script (bafbuild sets _owner/_geom) the owner must be one side; an area owner has no
-    position, so only presence tests."""
+    owner's. In a script (bafbuild sets _owner/_geom) the owner must be one side (an area owner has no
+    position, so only presence tests), or the sides are the party and a creature (mirror_formula)."""
     script = '_owner' in env or '_geom' in env
     area_host = script and not (env.get('_owner') or (None, False))[1]
     a, b = (obj_ref(unwrap(x), env, chunk) for x in ins.args[:2])
@@ -630,6 +660,9 @@ def range_formula(ins, op, n, env, chunk):
         if pres is not None:
             return pres if op in ('<', '<=', '!=') else ('not', pres)
     if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
+        mirror = mirror_formula(a, b, op, n, env)
+        if mirror is not None:
+            return mirror
         raise Untranslatable(f'RANGE between objects the owner is not one of: {instr_text(ins)}')
     if area_host and n < RANGE_ABSENT:
         raise Untranslatable(f'RANGE distance from an area script: {instr_text(ins)}')

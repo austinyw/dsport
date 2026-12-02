@@ -3,7 +3,7 @@ type: task
 title: 'Translate party-to-creature RANGE distances by the chosen route'
 description: 'Build step after range-party-distance: translate the ~65 RANGE(gname[5], X) op n script sites (X a creature, owner neither side) by the route the user picks there (mirror global in X''s CRE script, or NextTriggerObject on a fixed GemRB).'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 3
 size: L
 depends_on: [/tasks/range-party-distance.md]
