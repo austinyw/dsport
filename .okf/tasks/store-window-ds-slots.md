@@ -3,7 +3,7 @@ type: task
 title: 'Store window: DS item slots, scrollbar and a reference capture'
 description: 'Replace the demo INVSLOTB slots and SCRLBAR1 scrollbars in the store window with Dark Sun art, and compare with a capture of the DS1 inventory/SELL screen.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: M
 depends_on: [/tasks/store-window-look.md]
@@ -22,6 +22,8 @@ sources:
 
 ## Goal
 The [Dark Sun look](/tasks/store-window-look.md) dressed the store window in DS1 inventory art (BMP 13001 backdrop, stone panes, BMP 5016 buttons) but the item slots (INVSLOTB) and scrollbars (SCRLBAR1) are still the demo's, and nobody has compared it with the original's screen.
+
+Result (2026-12-01): the slots are DSSLOT (BMP 13007) and the scrollbars DSSCRL (built from BMP 5016 stone; DS1 has no scrollbar or arrow art), built by `storeui.art`; the `store_window` shots show them. The capture of the original needs the user: split into [store-window-ds1-capture](/tasks/store-window-ds1-capture.md).
 
 ## Context
 - DS1 trades in its inventory screen: RESOURCE.GFF WIND 13500 ("SELL"), item grid BMP 13008, buttons BUTN 13300-13304 (DROP/SPLIT/MORE/SELL); see [GemRB custom GameType](/engine/gemrb-custom-gametype.md).
