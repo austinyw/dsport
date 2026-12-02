@@ -3,7 +3,7 @@ type: task
 title: 'Shared trigger arms in handler scripts'
 description: 'bafbuild.ArmSets only covers area inits; handler scripts (D1RG0B03: 0.72 MB, TP1309 47 arms in each of 3 paths) still repeat the same arms per path.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: [/tasks/init-shared-tail.md]
@@ -26,3 +26,10 @@ Handler scripts whose paths no longer each repeat the same trigger arms.
 
 ## Done when
 D1RG0B03 and D1RG28 sizes measured before and after; all scenarios pass.
+
+## Result (2026-12-02)
+- Region scripts `<AREA><nn>` now use ArmSets: GemRB runs a proximity/travel region's script every tick (`Map::UpdateScripts` -> `InfoPoint::Update` -> `TickScripting`), so their arm blocks land on the next tick as in area inits.
+- Dispatch scripts: `units_baf(arm_out=...)` returns a handler's arm blocks separately; the writer puts the blocks of all `click` / `area` hosted handlers at the top of the script (for areas above the bout and init blocks). Actor and sensor hosts keep arms inline (an arm block would `Stop()` the queue their handler ordered).
+- Sizes: D1RG0B03 BAF 261,916 -> 226,560 B, BCS 727,214 -> 587,671 B. D1RG28 unchanged (322,351 B BAF): TP1309's 3 paths no longer carry trigger arms; what they repeat is 46 local-variable resets per path, filed as [handler-local-resets](/tasks/handler-local-resets.md). No other script changed (all BAF 9.80 -> 9.77 MB).
+- Untested edge: a click handler that deactivates its own info point would delay its arms until the point is active again (no current script has click-hosted arm blocks).
+- `tools/harness.py --all`: 96/96 passed (follow_clone, init_arm_sets flaky in parallel, passed on rerun).
