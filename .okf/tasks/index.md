@@ -4,7 +4,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Sligs attack Celgor during the first arena bout](arena-bout-sligs.md) - In scenario bout_pacing, creatures named Slig make about 40 attacks on Celgor ("Defiler") during his bout with the rampager. Find out whether DS1 puts sligs in that fight or whether bystanders turn hostile by mistake. (P2, S)
 * [obj_special(0x20+k).72 = name(-N) sets register k; lever 2268 guard fight](other-id-assignment.md) - GPL 17@0x0350 assigns OTHER's id (obj_special(0x28).72 = name(-160)) to point gname[8] at object 160; the translator says "assignment not expressible". Model it as a register set and prove lever 2268's guard fight. (P3, S)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Strength gives no to-hit or damage bonus (demo strmod.2da)](strength-bonus-table.md) - The build copies the GemRB demo's strmod.2da, which has a single row: no creature or PC gets the 2e Strength to-hit/damage bonus. Write the 2e (DS) tables. (P3, S)
@@ -123,6 +122,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [2e Dark Sun PDFs: text and index](2e-pdf-text-index.md) - Turn the 25 tabletop PDFs in "2e pdfs/" into per-page text under work/ and a compact index of the rules tables in them, without reading the books into context. (P2, S)
 * [2e Dark Sun rules into OKF](2e-rules-extract.md) - Read only the indexed pages of the 2e Dark Sun books that answer open rule questions and record the data in OKF concepts (book + page cited), then fix the tables that used stand-in values. (P2, M)
 * [Area and creature strings through strings.tra](area-strings-tra.md) - Plaintext-pipeline step 2c: creature names and the strrefs an area source holds (door locked text, info-point text) become @ids in strings.tra instead of going straight into the TLK. (P2, M)
+* [Sligs attack Celgor during the first arena bout](arena-bout-sligs.md) - In scenario bout_pacing, creatures named Slig make about 40 attacks on Celgor ("Defiler") during his bout with the rampager. Find out whether DS1 puts sligs in that fight or whether bystanders turn hostile by mistake. (P2, S)
 * [Buffered BCS loading in GemRB](bcs-buffered-read.md) - GemRB parses BCS byte-by-byte from a FileStream; reading it into memory first cuts D1RG2A entry from 2.3 s to 0.24 s. Decide how to get the fix into the shipped engine. (P2, S)
 * [BLOCK/UNBLOCK_CELL on other cells](block-cells-general.md) - Cell blocks that are not a toggle door (8 BLOCK_CELL, 50 UNBLOCK_CELL TODOs) need a search-map mechanism, e.g. invisible ARE doors with impeded cells only. (P2, M)
 * [No edge scrolling while the pointer is outside the window (GUIEnhancements bit 8)](cfg-gui-enhancements.md) - Write GUIEnhancements=31 (GemRB default 23 plus bit 8) in the game cfg, so the area view stops edge-scrolling when the pointer leaves the window. (P2, S)
