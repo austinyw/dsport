@@ -350,11 +350,11 @@ def compile_game():
     # 3. start position + base GAM (demo's, with the area fields pointed at the start area)
     game = read_kv(os.path.join(src, 'game.yaml'))
     start, (ex, ey) = game['start_area'], game['start_pos']
-    offs = [(0, 0), (40, 0), (-40, 0), (0, 36), (40, 36), (-40, 36)]
+    slots = start_slots(os.path.join(asrc, start + '_sr.png'), ex, ey)
     rows = ['2DA V1.0', '0', ' ' * 20 + ''.join(f'{i:<8}' for i in range(1, 7)),
-            'START_XPOS'.ljust(20) + ''.join(f'{ex + dx:<8}' for dx, _ in offs),
-            'START_YPOS'.ljust(20) + ''.join(f'{ey + dy:<8}' for _, dy in offs),
-            'START_ROT'.ljust(20) + ''.join(f'{0:<8}' for _ in offs)]
+            'START_XPOS'.ljust(20) + ''.join(f'{x:<8}' for x, _ in slots),
+            'START_YPOS'.ljust(20) + ''.join(f'{y:<8}' for _, y in slots),
+            'START_ROT'.ljust(20) + ''.join(f'{0:<8}' for _ in slots)]
     open(os.path.join(OVR, 'startpos.2da'), 'w').write('\n'.join(rows) + '\n')
     gam = bytearray(open(os.path.join(DEMO, 'override', 'gem-demo.gam'), 'rb').read())
     for off in (0x40, 0x58):
@@ -375,6 +375,32 @@ def compile_game():
     write_cfgs()
     buildstamp.write_b(SOURCES)                           # which sources this game was built from
     print('built', GAME, '| start area', start, '| cfg', paths.CFG)
+
+
+START_OFFS = [(0, 0), (40, 0), (-40, 0), (0, 36), (40, 36), (-40, 36)]   # party formation around the start point
+START_GAP = 32                                          # min px between two start slots (actors don't overlap)
+
+
+def start_slots(sr_png, ex, ey):
+    """STARTPOS slots 1-6: each formation point (START_OFFS around ex, ey) moved to the nearest walkable search-map
+    cell (SR 1 or 3, rgn2area) at least START_GAP from the slots before it. DS1 places its one party icon at
+    (488, 152), which lands on blocked cells (SR 2, the pen's tunnel mouth): GemRB keeps an actor put there and it
+    never moves, so stage 1 of the arena (waits until nobody is left in the pen) never advanced
+    (party-member-vanishes)."""
+    from PIL import Image
+    import numpy as np
+    sr = np.array(Image.open(sr_png))
+    cys, cxs = np.where((sr == 1) | (sr == 3))
+    px, py = cxs * 16 + 8, cys * 12 + 6                 # cell centres in area px
+    slots = []
+    for dx, dy in START_OFFS:
+        d = (px - (ex + dx)) ** 2 + (py - (ey + dy)) ** 2
+        for k in np.argsort(d, kind='stable'):
+            x, y = int(px[k]), int(py[k])
+            if all((x - sx) ** 2 + (y - sy) ** 2 >= START_GAP ** 2 for sx, sy in slots):
+                slots.append((x, y))
+                break
+    return slots
 
 
 def pack_area_art(names):
