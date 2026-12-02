@@ -3,8 +3,7 @@
 GemRB opens a store with GUISTORE.OpenStoreWindow; darksun's DSStore.py (registered as GUISTORE by
 Game.py) loads window 0 of GUISTORE.chu. The demo data has no store window, so the layout is written
 here: a CHU V1 (layout as CHUImporter.cpp reads it) with BG2-style shopping controls (store stock on
-the left, the selected character's items on the right, prices, buy/sell/done), drawn with the demo's
-INVSLOTB and SCRLBAR1 BAMs.
+the left, the selected character's items on the right, prices, buy/sell/done).
 
 Dark Sun look (task store-window-look): DS1 trades in its inventory screen (RESOURCE.GFF WIND 13500,
 title "SELL", BUTN 13300-13304 DROP/SPLIT/MORE/SELL) drawn over BMP 13001, a 320x200 stone backdrop
@@ -15,6 +14,11 @@ not committed) writes into the build's override:
                 from BMP 10001 (stretched); BMP 13001's outermost ragged band is dark red (index 16) in PAL 1000
   dsstbtn.bam   the Buy/Sell/Done button: BMP 5016 (a 98x32 stone button) nine-sliced to the button
                 size; frames: 0 up, 1 pressed (darker, shifted 1 px), 2 disabled (dimmed)
+  dsslot.bam    the item slot (task store-window-ds-slots): BMP 13007, DS1's 18x18 inventory slot (the
+                cells of the 13008 grid), nine-sliced at scale 2 to 42x42; frame 1 (selected) adds an
+                orange rim
+  dsscrl.bam    the scrollbar: DS1 has none (its inventory pages with MORE), so the arrows and slider are
+                BMP 5016's stone with an orange triangle, the trough the 13007 slot's middle rows, tiled
 Text uses the DS colours of the dialog window: orange (255,166,0), yellow (231,235,24) for the title.
 
 Run: .venv/Scripts/python.exe tools/storeui.py              (rewrites guistore.chu; rerun after layout changes)
@@ -41,6 +45,8 @@ TEXT = (255, 166, 0, 0xFF)          # DS orange (dialog text, dialog-window-look
 TITLE = (231, 235, 24, 0xFF)        # DS yellow ("WHAT DO YOU SAY?")
 BTN = 'DSSTBTN'
 BTN_W, BTN_H = 117, 25
+SLOT, SLOT_W = 'DSSLOT', 42          # item slot BAM (frames: 0 normal, 1 selected)
+SCRL, SCRL_W = 'DSSCRL', 20          # scrollbar BAM (SCRLBAR1's frame order)
 ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT = 0x49, 0x45, 0x51   # RGB flag | h-align | middle
 
 
@@ -61,7 +67,7 @@ def label(cid, x, y, w, h, align, font='NORMAL', color=TEXT):
 
 def scrollbar(cid, x, y, w, h):
     # cycle 0; up, up pressed, down, down pressed, trough, slider (the demo inventory's frame order)
-    return struct.pack('<IHHHHBB', cid, x, y, w, h, 7, 0) + resref('SCRLBAR1') \
+    return struct.pack('<IHHHHBB', cid, x, y, w, h, 7, 0) + resref(SCRL) \
         + struct.pack('<8H', 0, 0, 1, 2, 3, 5, 4, 0xFFFF) + bytes(2)
 
 
@@ -79,7 +85,7 @@ def controls():
     for side, x in ((10, LEFT_X), (20, RIGHT_X)):
         for i in range(ROWS):
             y = ROW_Y + i * ROW_H
-            c.append(button(side + i, x, y, 42, 42, 'INVSLOTB', (0, 1, 1, 0)))   # selected: pressed frame
+            c.append(button(side + i, x, y, SLOT_W, SLOT_W, SLOT, (0, 1, 1, 0)))   # selected: frame 1
             c.append(label(LBL + side + i, x + 48, y, 222, 42, ALIGN_LEFT))
         c.append(scrollbar(30 + side // 10 - 1, x + 276, ROW_Y, 20, ROWS * ROW_H - 6))
     return c
@@ -123,13 +129,11 @@ def stretch_bar(bar, w, h, cap=8):
 
 
 def art(game_dir, out_dir):
-    """Build storewin.png and dsstbtn.bam from the DS1 bitmaps into out_dir."""
-    import numpy as np
+    """Build storewin.png, dsstbtn.bam, dsslot.bam and dsscrl.bam from the DS1 bitmaps into out_dir."""
     from PIL import Image, ImageEnhance
     import dsimg
     from dialogui import nine_slice, panel_art
     from gff import GFF
-    from ie import formats as F
     res = GFF(os.path.join(game_dir, 'RESOURCE.GFF'))
     pal = dsimg.palette(res.get('PAL ', 1000))
 
@@ -144,12 +148,63 @@ def art(game_dir, out_dir):
     bg.convert('RGB').save(os.path.join(out_dir, 'storewin.png'))
 
     up = nine_slice(_bmp(res, pal, 5016), BTN_W, BTN_H, scale=1, rim=8)
-    down = Image.new('RGBA', up.size, (0, 0, 0, 0))
-    down.paste(ImageEnhance.Brightness(up).enhance(0.7), (1, 1))
-    dis = ImageEnhance.Brightness(ImageEnhance.Color(up).enhance(0.3)).enhance(0.6)
-    sheet = Image.new('RGBA', (BTN_W, BTN_H * 3))
-    for i, im in enumerate((up, down, dis)):
-        sheet.paste(im, (0, i * BTN_H))
+    _write_bam(os.path.join(out_dir, BTN.lower() + '.bam'), [up, _pressed(up), _disabled(up)])
+    _write_bam(os.path.join(out_dir, SLOT.lower() + '.bam'), slot_frames(_bmp(res, pal, 13007)))
+    _write_bam(os.path.join(out_dir, SCRL.lower() + '.bam'),
+               scroll_frames(_bmp(res, pal, 5016), _bmp(res, pal, 13007)))
+
+
+def _pressed(im):
+    """Darker and shifted 1 px down-right, as a pressed button."""
+    from PIL import Image, ImageEnhance
+    out = Image.new('RGBA', im.size, (0, 0, 0, 0))
+    out.paste(ImageEnhance.Brightness(im).enhance(0.7), (1, 1))
+    return out
+
+
+def _disabled(im):
+    from PIL import ImageEnhance
+    return ImageEnhance.Brightness(ImageEnhance.Color(im).enhance(0.3)).enhance(0.6)
+
+
+def slot_frames(slot):
+    """BMP 13007 (DS1's 18x18 inventory slot) -> SLOT x SLOT: 0 normal, 1 selected (DS orange rim)."""
+    from PIL import ImageDraw
+    from dialogui import nine_slice
+    up = nine_slice(slot, SLOT_W, SLOT_W, scale=2, rim=2)
+    sel = up.copy()
+    d = ImageDraw.Draw(sel)
+    for i in range(2):
+        d.rectangle((i, i, SLOT_W - 1 - i, SLOT_W - 1 - i), outline=TEXT)
+    return [up, sel]
+
+
+def scroll_frames(stone, slot):
+    """The scrollbar frames in SCRLBAR1's order (0 up, 1 up pressed, 2 down, 3 down pressed, 4 slider,
+    5 trough). DS1 has no scrollbar (it pages with MORE): the arrows and slider are BMP 5016's stone,
+    the arrows carved with a DS orange triangle; the trough is the middle of the 13007 slot, tiled."""
+    from PIL import Image, ImageDraw, ImageEnhance
+    from dialogui import nine_slice
+    w = SCRL_W
+    arrow = nine_slice(stone, w, w, scale=1, rim=4)
+    up = arrow.copy()
+    ImageDraw.Draw(up).polygon([(w // 2, 5), (w - 6, w - 7), (5, w - 7)], fill=TEXT, outline=(90, 40, 0, 255))
+    down = up.transpose(Image.FLIP_TOP_BOTTOM)
+    slider = ImageEnhance.Brightness(nine_slice(stone, w - 4, w, scale=1, rim=4)).enhance(1.15)
+    trough = slot.resize((w, slot.height), Image.NEAREST).crop((0, 6, w, 12))
+    return [up, _pressed(up), down, _pressed(down), slider, trough]
+
+
+def _write_bam(path, ims):
+    """RGBA pictures -> a one-cycle BAM (index 0 transparent, one shared 255-colour palette)."""
+    import numpy as np
+    from PIL import Image
+    from ie import formats as F
+    sheet = Image.new('RGBA', (max(i.width for i in ims), sum(i.height for i in ims)))
+    y = 0
+    for im in ims:
+        sheet.paste(im, (0, y))
+        y += im.height
     alpha = np.array(sheet)[:, :, 3] < 128
     q = sheet.convert('RGB').quantize(255, dither=Image.Dither.NONE)
     idx = np.array(q, dtype=np.uint8) + 1                      # index 0 = transparent
@@ -157,14 +212,16 @@ def art(game_dir, out_dir):
     qp = q.getpalette()[:255 * 3]
     bampal = [(0, 255, 0)] + [tuple(qp[i:i + 3]) for i in range(0, len(qp), 3)]
     bampal += [(0, 0, 0)] * (256 - len(bampal))
-    frames = [(np.ascontiguousarray(idx[i * BTN_H:(i + 1) * BTN_H]), 0, 0) for i in range(3)]
-    open(os.path.join(out_dir, BTN.lower() + '.bam'), 'wb').write(F.write_bam(frames, [[0, 1, 2]], bampal))
-
+    frames, y = [], 0
+    for im in ims:
+        frames.append((np.ascontiguousarray(idx[y:y + im.height, :im.width]), 0, 0))
+        y += im.height
+    open(path, 'wb').write(F.write_bam(frames, [list(range(len(ims)))], bampal))
 
 if __name__ == '__main__':
     if len(sys.argv) == 3:
         art(sys.argv[1], sys.argv[2])
-        print(f'storewin.png {W}x{H}, {BTN.lower()}.bam -> {sys.argv[2]}')
+        print(f'storewin.png {W}x{H}, {BTN.lower()}.bam, {SLOT.lower()}.bam, {SCRL.lower()}.bam -> {sys.argv[2]}')
     else:
         n = write_chu(os.path.join(OUT, 'guistore.chu'))
         print(f'guistore.chu: 1 window, {n} controls')
