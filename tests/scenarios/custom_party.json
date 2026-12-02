@@ -1,0 +1,27 @@
+{
+  "name": "custom_party",
+  "about": "Custom party (task harness-custom-party): start 'party' as a list of member specs builds Player1-3 through the chargen path (DSHarness.PartyDrafts -> DSCharGenRules.FinalizePC), not a pregen CRE. A female halfling thief with CHA set by name and a long sword (DI01013) from her own 'items'; a mul fighter with the gladiator kit (CLABGLAD: 1 star in every weapon); an elf fighter/thief multi-class with all six abilities given as a list.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "party": [
+      {"name": "Pip", "race": "HALFLING", "sex": "F", "class": "THIEF", "stats": {"CHA": 15}, "items": ["DI01013"]},
+      {"name": "Grak", "race": "MUL", "class": "FIGHTER", "kit": "GLADIATOR"},
+      {"name": "Lira", "race": "ELF", "sex": "F", "class": "FIGHTER_THIEF", "stats": [14, 17, 13, 12, 10, 11]}
+    ]
+  },
+  "timeout": 30,
+  "steps": [
+    {"wait": 800},
+    {"py": "from ie_stats import *\nassert GemRB.GetPartySize() == 3, GemRB.GetPartySize()\nassert [GemRB.GetPlayerName(pc, 0) for pc in (1, 2, 3)] == ['Pip', 'Grak', 'Lira']\nassert GemRB.GetPlayerStat(1, IE_SEX) == 2\nassert GemRB.GetPlayerStat(1, IE_CHR) == 15, GemRB.GetPlayerStat(1, IE_CHR)\nassert GemRB.GetPlayerStat(2, IE_KIT) == 0x40000, hex(GemRB.GetPlayerStat(2, IE_KIT))\nassert GemRB.GetPlayerStat(2, 104) >= 1 and GemRB.GetPlayerStat(2, 107) >= 1, 'gladiator: every weapon 1 star'\nassert [GemRB.GetPlayerStat(3, s) for s in (IE_STR, IE_DEX, IE_CON, IE_INT, IE_WIS, IE_CHR)] == [14, 17, 13, 12, 10, 11]\nassert GemRB.GetPlayerStat(3, IE_LEVEL2) > 0, 'multi-class has a second level'\nfor pc in (1, 2, 3):\n    assert GemRB.GetPlayerStat(pc, IE_MAXHITPOINTS) > 0, 'Player%d has no HP' % pc\nprint('custom party ok')", "time": 400},
+    {"expect": "Race(Player1,HALFLING)", "label": "Pip is a halfling"},
+    {"expect": "Class(Player1,THIEF)", "label": "a thief"},
+    {"expect": "HasItem(\"DI01013\",Player1)", "label": "carrying her own start item"},
+    {"expect": "!HasItem(\"DI01013\",Player2)", "label": "which goes to her only"},
+    {"expect": "Race(Player2,MUL)", "label": "Grak is a mul"},
+    {"expect": "Kit(Player2,GLADIATOR)", "label": "with the gladiator kit"},
+    {"expect": "Race(Player3,ELF)", "label": "Lira is an elf"},
+    {"expect": "Class(Player3,FIGHTER_THIEF)", "label": "fighter/thief multi-class"},
+    {"shot": "custom_party"}
+  ]
+}
