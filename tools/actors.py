@@ -227,7 +227,7 @@ class ActorBuilder:
             return self.done[oid]
         o = self.g.objex
         oj = o.get('OJFF', oid)
-        xo, yo = struct.unpack_from('<hh', oj, 0)
+        xo, yo = struct.unpack_from('<hh', oj, 2)    # OJFF +2/+4 anchor (+0 is the flags word)
         bmp, scmd = struct.unpack_from('<HH', oj, 12)
         chunk = o.get('BMP ', bmp)
         n = len(self.done)
