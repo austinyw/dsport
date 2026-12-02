@@ -69,8 +69,12 @@ def use_shipped_runtime(install):
     desktop, and 13 click scenarios fail. vcpkg's copy stays next to it as SDL2.dll.vcpkg."""
     src = os.path.join(RUNTIME, 'SDL2.dll')
     if not os.path.isfile(src):
+        shipped = os.path.join(paths.ROOT, 'SDL2.dll')   # the downloaded binary's, gone once it is deleted
+        if not os.path.isfile(shipped):
+            sys.exit(f'missing {src}: restore the shipped SDL2.dll (2.0.22) there, see '
+                     '.okf/reference/gemrb-source-build.md')
         os.makedirs(RUNTIME, exist_ok=True)
-        shutil.copy2(os.path.join(paths.ROOT, 'SDL2.dll'), src)   # once, while the downloaded binary is there
+        shutil.copy2(shipped, src)
     dest = os.path.join(install, 'SDL2.dll')
     if open(dest, 'rb').read() != open(src, 'rb').read():
         shutil.copy2(dest, dest + '.vcpkg')
