@@ -35,6 +35,7 @@ Links and verified source facts: [GemRB reference](/reference/gemrb-reference.md
 - The demo `effects.ids` maps only opcodes 0xc and 0x96: any other item/spell effect is silently dropped. The port ships GemRB's `unhardcoded/bg2/effects.ids` in `gemrb/override` (GemRB does not load `unhardcoded/bg2` for our game type).
 - A V1.0 CRE has a fixed 38 item slots (`CREImporter`): new inventory slots must reuse a slottype row, not append one. Slot-type bit 15 is `SLOT_INVENTORY`; new slot kinds start at bit 16 ([Item conversion](/conversion/item-conversion.md)).
 - TLK strrefs aren't bounds-checked. The demo UI requests strref 9371: past the end, GemRB reads string text as an entry header ("Invalid seek position"). The build pads the TLK to 9400 entries.
+- Strref -1 is safe for `GetString` (it takes the override branch) but not for `TLKImporter::GetStringBlock`, which seeks to `18 + 26*0xFFFFFFFF` ("Invalid seek position 4294967288 in file dialog.tlk"). Engine strings come from `strings.2da` (rows by `HCStrings` index, blank = -1). `Game::AddJournalEntry` passes `JournalChange` (row 28) to `GetStringBlock` on every journal add, so `gemrb/override/strings.2da` sets that row to 0: strref 0 returns early with no text or sound (d1rg29-tlk-negative-strref).
 - The core calls `GUIWORLD.OpenContinueMessageWindow`/`OpenEndMessageWindow` by name, so they can be wrapped from our scripts ([Dialog continue window](/engine/dialog-continue-window.md)).
 
 ## Esc crash
