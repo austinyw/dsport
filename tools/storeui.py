@@ -1,19 +1,32 @@
-"""Store window resources: writes gemrb/override/guistore.chu and storewin.png (task store-window).
+"""Store window resources: gemrb/override/guistore.chu (committed) and the DS art (built) (task store-window).
 
 GemRB opens a store with GUISTORE.OpenStoreWindow; darksun's DSStore.py (registered as GUISTORE by
 Game.py) loads window 0 of GUISTORE.chu. The demo data has no store window, so the layout is written
 here: a CHU V1 (layout as CHUImporter.cpp reads it) with BG2-style shopping controls (store stock on
 the left, the selected character's items on the right, prices, buy/sell/done), drawn with the demo's
-INVSLOTB/BTNHOR/SCRLBAR1 BAMs and a placeholder background (storewin.png, GemRB reads PNG for MOS).
+INVSLOTB and SCRLBAR1 BAMs.
 
-Run: .venv/Scripts/python.exe tools/storeui.py   (outputs are committed; rerun after layout changes)
+Dark Sun look (task store-window-look): DS1 trades in its inventory screen (RESOURCE.GFF WIND 13500,
+title "SELL", BUTN 13300-13304 DROP/SPLIT/MORE/SELL) drawn over BMP 13001, a 320x200 stone backdrop
+with a ragged rim. `art()` (run by build_game.extract, Stage A; the art is the game's, so it is built,
+not committed) writes into the build's override:
+  storewin.png  the window background (GemRB reads PNG for MOS): BMP 13001 nine-sliced at scale 2, the
+                list panes from the dialog panel stone (BMP 3007, as tools/dialogui.py), the title bar
+                from BMP 10001 (stretched); BMP 13001's outermost ragged band is dark red (index 16) in PAL 1000
+  dsstbtn.bam   the Buy/Sell/Done button: BMP 5016 (a 98x32 stone button) nine-sliced to the button
+                size; frames: 0 up, 1 pressed (darker, shifted 1 px), 2 disabled (dimmed)
+Text uses the DS colours of the dialog window: orange (255,166,0), yellow (231,235,24) for the title.
+
+Run: .venv/Scripts/python.exe tools/storeui.py              (rewrites guistore.chu; rerun after layout changes)
+     .venv/Scripts/python.exe tools/storeui.py <game> <out>  (the art only, as the build does)
 """
 import os
 import struct
-
-from PIL import Image, ImageDraw
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
 OUT = os.path.join(os.path.dirname(HERE), 'gemrb', 'override')
 
 W, H = 640, 440
@@ -21,8 +34,13 @@ ROWS = 6                       # item rows per list (DSStore.ROWS)
 ROW_Y, ROW_H = 70, 48
 LEFT_X, RIGHT_X = 20, 330
 LBL = 0x10000000               # label ids (GemRB's convention: high bit set for labels)
+BUTTONS = ((503, 404), (193, 366), (503, 366))      # Done, Buy, Sell (x, y)
+TITLE_BOX = (20, 12, 600, 26)  # store name label (x, y, w, h), drawn over the title bar
 
-TEXT = (0xE8, 0xD8, 0xB0, 0xFF)
+TEXT = (255, 166, 0, 0xFF)          # DS orange (dialog text, dialog-window-look)
+TITLE = (231, 235, 24, 0xFF)        # DS yellow ("WHAT DO YOU SAY?")
+BTN = 'DSSTBTN'
+BTN_W, BTN_H = 117, 25
 ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT = 0x49, 0x45, 0x51   # RGB flag | h-align | middle
 
 
@@ -36,9 +54,9 @@ def button(cid, x, y, w, h, bam, frames=(0, 0, 0, 0)):
         [0, 0, up, 0, down, 0, sel, 0, dis, 0])
 
 
-def label(cid, x, y, w, h, align, font='NORMAL'):
+def label(cid, x, y, w, h, align, font='NORMAL', color=TEXT):
     return struct.pack('<IHHHHBB', cid, x, y, w, h, 6, 0) + struct.pack('<I', 0xFFFFFFFF) + resref(font) \
-        + bytes(TEXT) + bytes(4) + struct.pack('<H', align)
+        + bytes(color) + bytes(4) + struct.pack('<H', align)
 
 
 def scrollbar(cid, x, y, w, h):
@@ -48,11 +66,11 @@ def scrollbar(cid, x, y, w, h):
 
 
 def controls():
-    text_btn = (1, 2, 0, 3)                                 # BTNHOR: unpressed 1, pressed 2, disabled 3
-    c = [button(0, 503, 404, 117, 25, 'BTNHOR', text_btn),  # Done
-         button(1, 193, 366, 117, 25, 'BTNHOR', text_btn),  # Buy
-         button(2, 503, 366, 117, 25, 'BTNHOR', text_btn),  # Sell
-         label(LBL + 0, 20, 12, 600, 26, ALIGN_CENTER),     # store name
+    text_btn = (0, 1, 0, 2)                                 # DSSTBTN: up 0, pressed 1, disabled 2
+    c = [button(0, *BUTTONS[0], BTN_W, BTN_H, BTN, text_btn),   # Done
+         button(1, *BUTTONS[1], BTN_W, BTN_H, BTN, text_btn),   # Buy
+         button(2, *BUTTONS[2], BTN_W, BTN_H, BTN, text_btn),   # Sell
+         label(LBL + 0, *TITLE_BOX, ALIGN_CENTER, color=TITLE),  # store name
          label(LBL + 1, LEFT_X, 42, 290, 22, ALIGN_LEFT),   # "Store"
          label(LBL + 2, RIGHT_X, 42, 290, 22, ALIGN_LEFT),  # character name
          label(LBL + 0x30, LEFT_X, 366, 168, 25, ALIGN_LEFT),    # cost of the selected stock
@@ -83,18 +101,70 @@ def write_chu(path):
     return len(ctrls)
 
 
-def write_background(path):
-    img = Image.new('RGB', (W, H), (58, 40, 26))
-    d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, W - 1, H - 1], outline=(150, 108, 58), width=3)
-    d.rectangle([6, 6, W - 7, H - 7], outline=(96, 66, 38), width=1)
-    for x in (LEFT_X - 6, RIGHT_X - 6):
-        d.rectangle([x, ROW_Y - 6, x + 306, ROW_Y + ROWS * ROW_H], fill=(34, 24, 16), outline=(110, 78, 44))
-    d.line([20, 36, W - 20, 36], fill=(110, 78, 44), width=1)
-    img.save(path)
+def pane_boxes():
+    """(x0, y0, x1, y1) of the two list panes."""
+    return [(x - 6, ROW_Y - 6, x + 300, ROW_Y + ROWS * ROW_H) for x in (LEFT_X, RIGHT_X)]
+
+
+def _bmp(res, pal, n):
+    import dsimg
+    return dsimg.decode(res.get('BMP ', n)).to_image(pal).convert('RGBA')
+
+
+def stretch_bar(bar, w, h, cap=8):
+    """A bar picture -> w x h: its end caps kept, the middle stretched (its highlight line is not tileable)."""
+    from PIL import Image
+    bar = bar.resize((bar.width, h), Image.NEAREST)
+    out = Image.new('RGBA', (w, h))
+    out.paste(bar.crop((0, 0, cap, h)), (0, 0))
+    out.paste(bar.crop((cap, 0, bar.width - cap, h)).resize((w - 2 * cap, h), Image.NEAREST), (cap, 0))
+    out.paste(bar.crop((bar.width - cap, 0, bar.width, h)), (w - cap, 0))
+    return out
+
+
+def art(game_dir, out_dir):
+    """Build storewin.png and dsstbtn.bam from the DS1 bitmaps into out_dir."""
+    import numpy as np
+    from PIL import Image, ImageEnhance
+    import dsimg
+    from dialogui import nine_slice, panel_art
+    from gff import GFF
+    from ie import formats as F
+    res = GFF(os.path.join(game_dir, 'RESOURCE.GFF'))
+    pal = dsimg.palette(res.get('PAL ', 1000))
+
+    bg = Image.new('RGBA', (W, H), (0, 0, 0, 255))
+    bg.alpha_composite(nine_slice(_bmp(res, pal, 13001), W, H, scale=2, rim=12))
+    stone = panel_art(game_dir)                               # the dialog panel, BMP 3007
+    for x0, y0, x1, y1 in pane_boxes():
+        bg.alpha_composite(ImageEnhance.Brightness(nine_slice(stone, x1 - x0, y1 - y0, scale=2)).enhance(0.55),
+                           (x0, y0))
+    tx, ty, tw, th = TITLE_BOX
+    bg.alpha_composite(stretch_bar(_bmp(res, pal, 10001).crop((0, 10, 188, 28)), tw, th), (tx, ty))
+    bg.convert('RGB').save(os.path.join(out_dir, 'storewin.png'))
+
+    up = nine_slice(_bmp(res, pal, 5016), BTN_W, BTN_H, scale=1, rim=8)
+    down = Image.new('RGBA', up.size, (0, 0, 0, 0))
+    down.paste(ImageEnhance.Brightness(up).enhance(0.7), (1, 1))
+    dis = ImageEnhance.Brightness(ImageEnhance.Color(up).enhance(0.3)).enhance(0.6)
+    sheet = Image.new('RGBA', (BTN_W, BTN_H * 3))
+    for i, im in enumerate((up, down, dis)):
+        sheet.paste(im, (0, i * BTN_H))
+    alpha = np.array(sheet)[:, :, 3] < 128
+    q = sheet.convert('RGB').quantize(255, dither=Image.Dither.NONE)
+    idx = np.array(q, dtype=np.uint8) + 1                      # index 0 = transparent
+    idx[alpha] = 0
+    qp = q.getpalette()[:255 * 3]
+    bampal = [(0, 255, 0)] + [tuple(qp[i:i + 3]) for i in range(0, len(qp), 3)]
+    bampal += [(0, 0, 0)] * (256 - len(bampal))
+    frames = [(np.ascontiguousarray(idx[i * BTN_H:(i + 1) * BTN_H]), 0, 0) for i in range(3)]
+    open(os.path.join(out_dir, BTN.lower() + '.bam'), 'wb').write(F.write_bam(frames, [[0, 1, 2]], bampal))
 
 
 if __name__ == '__main__':
-    n = write_chu(os.path.join(OUT, 'guistore.chu'))
-    write_background(os.path.join(OUT, 'storewin.png'))
-    print(f'guistore.chu: 1 window, {n} controls; storewin.png {W}x{H}')
+    if len(sys.argv) == 3:
+        art(sys.argv[1], sys.argv[2])
+        print(f'storewin.png {W}x{H}, {BTN.lower()}.bam -> {sys.argv[2]}')
+    else:
+        n = write_chu(os.path.join(OUT, 'guistore.chu'))
+        print(f'guistore.chu: 1 window, {n} controls')
