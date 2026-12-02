@@ -181,6 +181,7 @@ def extract(regions=None):
         except KeyError:
             missing.append(oid)
     print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
+    print(f'  {ab.pc_figures()} party figures (pregens.py and chargen pick one by race and sex)')
     # stuck doors (written locked): DS says THE DOOR WON'T OPEN when used (6BB8:0B56), not GemRB's "locked"
     for a in areas.values():
         for d in a.doors:
@@ -253,6 +254,13 @@ def extract(regions=None):
     print(f"  {len(rules.write(bino, strref, os.path.join(DS1_DATA, 'DSUN.EXE')))} rule tables")
     strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
     open(os.path.join(bino, 'avatars.2da'), 'w').write('\n'.join(avatars) + '\n')
+    # moverate.2da: an animation it does not list moves at its walk cycle's frame count (Actor::SetAnimationID),
+    # 4 for the DS figures; the PCs keep the demo PC animation's 9 (CHMB1 walks 9 frames)
+    moverate = open(os.path.join(DEMO, 'override', 'moverate.2da')).read().rstrip('\n').split('\n')
+    n = len(moverate) - 3
+    moverate += [f'{n + k + 1:<4}0x{rules.PC_ANIM_BASE + k:04x}    {actors.PC_SPEED:<13}pc_figure_{k}'
+                 for k in range(sprites.PC_FIGURES)]
+    open(os.path.join(bino, 'moverate.2da'), 'w').write('\n'.join(moverate) + '\n')
     # start: DS1 new game is region 42 at (488, 152) original px (yuan-ti dsun-exe-reference: DS:117E/1180), in the pen
     start, (ex, ey) = conv[0]
     if regions[0] == START_REGION:

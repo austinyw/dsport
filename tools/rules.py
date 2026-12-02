@@ -350,6 +350,23 @@ MXSPLWIS = ['1', '2', '2 1', '2 2', '2 2 1', '2 2 1 1', '3 2 2 1', '3 3 2 2', '3
 # dwarves and muls (exe race 2 and 6): save improvement CON*2//7 (DS1 applies it to the warrior row only)
 SAVE_RACES = ('DWARF', 'MUL')
 
+# The party figures (sprites.py, OJFF 300-313) are animations PC_ANIM_BASE + figure (actors.NARRATOR_ANIM = 0x6FFF)
+PC_ANIM_BASE = 0x6F00
+
+
+def pc_figure(ds_race: int, female: bool) -> int:
+    """Figure index 0-13 for a DS1 exe race index (RACES column 5: 1 human, 2 dwarf, 3 elf, 4 half-elf,
+    5 half-giant, 6 halfling, 7 mul, 8 thri-kreen). Muls have only the male figure, thri-kreen the female."""
+    if ds_race == 7:
+        return 12
+    if ds_race == 8:
+        return 13
+    return 2 * (ds_race - 1) + (1 if female else 0)
+
+
+def pc_anim_id(ds_race: int, female: bool) -> int:
+    return PC_ANIM_BASE + pc_figure(ds_race, female)
+
 
 def save_value(table, cat, level):
     base, step, cap = SAVE_RULE[table][cat]
@@ -500,14 +517,15 @@ def tables(grid, strref):
         out[ref + '.SPL'] = spl(fx)
     out[BOUT_CELGOR_SPL + '.SPL'] = spl(BOUT_CELGOR_FX, target=2)
 
-    # races.2da: column 3 is ID (engine), 4 USABILITY (itemuse.2da), 8 the favoured class (iwd2 only: 0)
+    # races.2da: column 3 is ID (engine), 4 USABILITY (itemuse.2da), 8 the favoured class (iwd2 only: 0);
+    # ANIM_M / ANIM_F: the party figure's animation ID (pc_anim_id), set by DSCharGenRules
     rrows = []
-    for i, (key, row, rid, name, _dsr, use, mods, sexes, dual) in enumerate(races):
+    for i, (key, row, rid, name, dsr, use, mods, sexes, dual) in enumerate(races):
         rrows.append((row, [s(name), s(name.upper()), s(RACE_DESC[name]), rid, f'0x{use:08X}', i + 1,
                             'SAVEDWAR' if row in SAVE_RACES else -1, dual, 0,   # '*' would read as the default 0
-                            sexes]))
+                            sexes, pc_anim_id(dsr, False), pc_anim_id(dsr, True)]))
     out['RACES.2DA'] = _table(['NAME_REF', 'CAP_REF', 'DESC_REF', 'ID', 'USABILITY', 'SKILL_COLUMN', 'SAVE',
-                               'CANDUAL', 'FAVCLASS', 'SEXES'], rrows, '0')
+                               'CANDUAL', 'FAVCLASS', 'SEXES', 'ANIM_M', 'ANIM_F'], rrows, '0')
 
     # abilities
     out['ABILITY.2DA'] = _table(['NAME_REF', 'DESC_REF', 'CAP_REF', 'STAT_ID'], [

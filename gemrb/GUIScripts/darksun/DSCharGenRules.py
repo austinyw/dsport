@@ -25,7 +25,7 @@ import LUCommon
 from GUIDefines import GTV_INT, GTV_STR
 from ie_restype import RES_BMP, RES_SPL
 from ie_stats import (
-	IE_ALIGNMENT, IE_CHR, IE_CLASS, IE_CON, IE_DEX, IE_EA, IE_HITPOINTS, IE_INT, IE_KIT,
+	IE_ALIGNMENT, IE_ANIMATION_ID, IE_CHR, IE_CLASS, IE_CON, IE_DEX, IE_EA, IE_HITPOINTS, IE_INT, IE_KIT,
 	IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_MAXHITPOINTS, IE_MC_FLAGS, IE_NUMBEROFATTACKS,
 	IE_RACE, IE_SEX, IE_STR, IE_STREXTRA, IE_TOHIT, IE_WIS, IE_XP,
 	MC_WAS_ANY_CLASS,
@@ -474,6 +474,9 @@ def FinalizePC(slot, draft):
 	GemRB.SetPlayerStat(slot, IE_EA, 2)
 	GemRB.SetPlayerStat(slot, IE_SEX, 1 if draft["sex"] == "M" else 2)
 	GemRB.SetPlayerStat(slot, IE_RACE, race_id)
+	# the DS1 party figure for race and sex (races.2da ANIM_M / ANIM_F, rules.pc_anim_id)
+	anim = _T("races").GetValue(race_row, "ANIM_" + draft["sex"], GTV_INT)
+	GemRB.SetPlayerStat(slot, IE_ANIMATION_ID, anim)
 	GemRB.SetPlayerStat(slot, IE_CLASS, cls_info["id"])
 	GemRB.SetPlayerStat(slot, IE_KIT, cls_info["kit"])      # 0 for kitless, 0x40000 for Gladiator
 	GemRB.SetPlayerStat(slot, IE_ALIGNMENT, draft["alignment"])
