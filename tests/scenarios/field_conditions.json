@@ -1,6 +1,6 @@
 {
   "name": "field_conditions",
-  "about": "Conditions on object fields (task object-field-conditions). The Tari talk handler (GPL 117, dialog G1170001) opens with IF target.74 == 2 (the NPC's DS allegiance is the monsters' side): it used to be assumed true, so the Chief's Daughter (DS2237, D1RG28; object 8 shares the handler) always said 'Get away from me, brute!'. Now it is Allegiance(Myself,EVILCUTOFF): friendly with GF430 = 1 she gives s1 ('The worshippers are going to destory the Elders...'); made hostile she gives s0, and the active member's sex (field 71.21 -> Gender(LastTalkedToBy,1)) picks 'brute!' (s8) or 'vixen!' (s18). The harness's talk has the NPC start the dialog, so LastTalkedToBy is unset and it shows 'vixen!' even for a male Player1; clicking a hostile creature attacks, so the click route can't reach s0.",
+  "about": "Conditions on object fields (task object-field-conditions). The Tari talk handler (GPL 117, dialog G1170001) opens with IF target.74 == 2 (the NPC's DS allegiance is the monsters' side): it used to be assumed true, so the Chief's Daughter (DS2237, D1RG28; object 8 shares the handler) always said 'Get away from me, brute!'. Now it is Allegiance(Myself,EVILCUTOFF): friendly with GF430 = 1 she gives s2 ('The worshippers are going to destory the Elders...'); made hostile she gives s0, and the active member's sex (field 71.21 -> Gender(LastTalkedToBy,1)) picks 'brute!' (s8) or 'vixen!' (s18). The harness's talk does set LastTalkedToBy to Player1 (task harness-talk-lasttalkedtoby; 'vixen!' for a male Player1 was the harness's page label before 2026-12-01); clicking a hostile creature attacks, so the click route can't reach s0.",
   "start": {
     "area": "D1RG28",
     "pos": [
@@ -28,8 +28,8 @@
       "wait": 500
     },
     {
-      "expect": "Global(\"DTG1170001\",\"GLOBAL\",1001)",
-      "label": "friendly: s1, not the hostile greeting"
+      "expect": "Global(\"DTG1170001\",\"GLOBAL\",2001)",
+      "label": "friendly: s2, not a hostile greeting (s0 brute / s1 vixen since dialog-switch-print-merge)"
     },
     {
       "do": "ChangeEnemyAlly(\"DS2237\",255)",

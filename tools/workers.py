@@ -1,7 +1,7 @@
 """Run N headless Claude Code workers that each take tasks off the board, one task per fresh session.
 
 Usage (from the main checkout, in a plain PowerShell window, not inside a Claude session):
-  .venv/Scripts/python.exe tools/workers.py [-n N] [--idle-min M] [--once] [--task SLUG]
+  .venv/Scripts/python.exe tools/workers.py [-n N] [--idle-min M] [--once] [--task SLUG] [--model M] [--budget USD]
   .venv/Scripts/python.exe tools/workers.py --watch [LOG]
 
 Each worker loops: `session.py start --dry-run --agent claude`; if a task (or an orphan) is free, run
@@ -10,7 +10,13 @@ task through the AGENTS.md session loop (start, work, finish; a blocker becomes 
 and exits, so every task starts with an empty context (the /clear of the manual loop). Nothing free:
 sleep --idle-min minutes and look again. A failed run backs off (doubling, at most 60 min).
 
+Cost guards: the model is pinned, each session is capped in dollars and turns, subagents and the
+/code-review skill are blocked, and when a session reports the 5-hour limit hit (or above 85 %) no worker
+starts another one until the limit resets.
+
   -n N          workers (default 3), started 20 s apart so their claims do not race
+  --model M     model for every session (default opus)
+  --budget USD  spending cap per session at list prices (default 10)
   --idle-min M  minutes to wait when no task is free (default 15)
   --once        each worker runs at most one task, then exits
   --task SLUG   one worker runs exactly that task once (a test or a hand-picked task)
@@ -38,11 +44,13 @@ MAIN = paths.MAIN
 LOGS = os.path.join(MAIN, 'work', 'worker-logs')
 STOP = os.path.join(MAIN, 'work', 'workers.stop')
 SESSION = os.path.join(MAIN, 'tools', 'session.py')
+MAX_TURNS = 150         # a runaway guard only: finished tasks took 26-220 turns (2026-12-01 logs)
 PROMPT = f"""You are an unattended worker: nobody reads this session while it runs. Do exactly ONE task
 through the AGENTS.md session loop, then stop.
 1. In the main checkout run `.venv/Scripts/python.exe tools/session.py start{{start_args}}`. If it exits
    non-zero because another session claimed the task first, run it again (at most 3 times). If it says no
-   task is free (or it cannot be claimed), stop at once and answer `NO TASK` plus one line `why: <reason>`. Then call EnterWorktree with the printed WORKTREE path.
+   task is free (or it cannot be claimed), stop at once and answer `NO TASK` plus one line `why: <reason>`.
+   Then call EnterWorktree with the printed WORKTREE path.
 2. Work the task by .okf/project/task-workflow.md and working-rules.md (VENV: {paths.VENV}).
 3. If you are blocked on something only the user can decide or check, do not wait: write the open
    questions and what you tried into the task file (shared pitfalls into .okf/project/resume.md), set
@@ -51,11 +59,26 @@ through the AGENTS.md session loop, then stop.
    in .okf/tasks/ in this task's commit, without asking (AGENTS.md, "File follow-up tasks yourself").
 5. Finish: stop every background task (TaskStop), ExitWorktree with keep, then in the main checkout
    `.venv/Scripts/python.exe tools/session.py finish <slug>`.
+6. Don't spawn subagents and don't run the /code-review skill at any level: both are blocked here (one
+   max review cost more than ten ordinary tasks). If the task asks for a review, review the diff yourself
+   in this session, once; if it asks for a `max` or adversarial review, say in the task file that this
+   review is still owed and finish as needs-user (step 3).
+7. This session is killed at {MAX_TURNS} turns or ${{budget}} of usage, and a killed session loses its work, so
+   spend on the task, not on reading. Every call re-reads the whole conversation, so keep it small: read
+   the part of a file you need (Grep first, then Read with offset/limit), never a whole large file and
+   never the same file twice; pipe command output through Select-String or `Select-Object -Last N`; send
+   build and test output to a file and read its tail. Don't retry a failed command unchanged.
 Do not start a second task. End with exactly four lines: `slug: <slug>`, `outcome: done | needs-user |
 failed`, `why: <one sentence>`, `filed: <new task slugs, or none>`."""
 
 SUMMARY = ('slug', 'outcome', 'why', 'filed')      # the session's closing lines, parsed for summary.log
+MODEL = 'opus'          # pinned: without --model a worker follows the user's default (Fable: about 2x Opus)
+BUDGET = 10.0           # USD per session at list prices; ordinary tasks cost 1-7, a /code-review max 17-57
+LIMIT_STOP = 0.85       # start no new task above this share of the 5-hour limit: a 429 mid-task loses the work
+# Agent/Task: no subagents. Skill(code-review): its fork spawns its own subagents (12 per run in the logs).
+DISALLOWED = 'Agent,Task,Skill(code-review)'
 _procs, _lock, _out = set(), threading.Lock(), threading.Lock()
+_limit_until = 0.0      # epoch seconds: no worker starts a session before this (the 5-hour limit's reset)
 
 
 def log(msg):
@@ -93,11 +116,35 @@ def events(path):
 
 
 def final_result(path):
-    """The closing `result` event of a stream-json log (the same fields `--output-format json` gave)."""
+    """The last `result` event of a stream-json log, with num_turns summed over all of them.
+
+    A session that waits on a background task writes one result per wake-up: the last one has the final
+    text and the cumulative total_cost_usd, but its num_turns counts only the last wake-up."""
+    res = [e for e in events(path) if e.get('type') == 'result']
+    if not res:
+        raise ValueError(f'no result event in {path}')
+    return dict(res[-1], num_turns=sum(e.get('num_turns') or 0 for e in res))
+
+
+def note_limit(path):
+    """Read the session's last 5-hour rate-limit event; if the limit is hit or nearly hit, hold every
+    worker until it resets. Returns True when the session itself was rejected (a 429)."""
+    global _limit_until
+    info = None
     for e in events(path):
-        if e.get('type') == 'result':
-            return e
-    raise ValueError(f'no result event in {path}')
+        if e.get('type') == 'rate_limit_event':
+            info = e.get('rate_limit_info') or info
+    if not info:
+        return False
+    five = (info.get('unifiedWindows') or {}).get('five_hour') or {}
+    used, reset = five.get('utilization') or 0, five.get('resetsAt') or info.get('resetsAt') or 0
+    rejected = 'rejected' in (info.get('status'), five.get('status'))
+    if (rejected or used >= LIMIT_STOP) and reset > time.time():
+        with _lock:
+            if reset + 60 > _limit_until:
+                _limit_until = reset + 60
+                log(f'5-hour limit at {used:.0%}: no new sessions until {time.strftime("%H:%M", time.localtime(reset))}')
+    return rejected
 
 
 def describe(e):
@@ -145,16 +192,27 @@ def watch(path=None):
                 return
 
 
-def run_session(wid, claude, task):
+def run_session(wid, claude, task, model, budget):
     stamp = time.strftime('%Y%m%d-%H%M%S')
     out = os.path.join(LOGS, f'w{wid}-{stamp}.jsonl')
-    prompt = PROMPT.replace('{start_args}', f' --task {task}' if task else '')
+    prompt = PROMPT.replace('{start_args}', f' --task {task}' if task else '').replace('{budget}', f'{budget:g}')
     t0 = time.time()
     with open(out, 'w', encoding='utf-8') as f:
-        p = subprocess.Popen([claude, '-p', '--permission-mode', 'auto', '--output-format', 'stream-json',
-                              '--verbose'],
-                             cwd=MAIN, env=child_env(), stdin=subprocess.PIPE, stdout=f,
-                             stderr=subprocess.STDOUT, text=True, encoding='utf-8')
+        p = subprocess.Popen(
+            [
+                claude, '-p',
+                '--permission-mode', 'auto',
+                '--model', model,
+                '--disallowedTools', DISALLOWED,
+                '--max-turns', str(MAX_TURNS),
+                '--max-budget-usd', f'{budget:g}',
+                '--effort', 'medium',
+                '--output-format', 'stream-json',
+                '--verbose',
+            ],
+            cwd=MAIN, env=child_env(), stdin=subprocess.PIPE, stdout=f,
+            stderr=subprocess.STDOUT, text=True, encoding='utf-8'
+        )
         with _lock:
             _procs.add(p)
         p.communicate(prompt)
@@ -162,12 +220,15 @@ def run_session(wid, claude, task):
             _procs.discard(p)
     mins = (time.time() - t0) / 60
     text = []
+    limited = note_limit(out)
     try:
         res = final_result(out)
         text = (res.get('result') or '').strip().splitlines()
         ok = p.returncode == 0 and not res.get('is_error')
         fields = dict(l.strip().split(':', 1) for l in text if l.strip().split(':', 1)[0] in SUMMARY)
-        if not ok:
+        if limited:
+            label = 'RATE-LIMIT'
+        elif not ok:
             label = 'ERROR'
         elif 'NO TASK' in ' '.join(text):
             label = 'NO-TASK'                       # the session claimed nothing: not a finished task
@@ -175,17 +236,24 @@ def run_session(wid, claude, task):
             label = fields.get('outcome', '').strip().upper() or 'NO-SUMMARY'
         tail = ' | '.join(f'{k}: {fields[k].strip()}' for k in SUMMARY if k in fields) \
             or ' '.join(l.strip() for l in text)[-400:]
-        log(f'w{wid} {label} {mins:.1f} min, {res.get("num_turns", "?")} turns: {tail}  ({out})')
+        log(f'w{wid} {label} {mins:.1f} min, {res.get("num_turns", "?")} turns, '
+            f'${res.get("total_cost_usd") or 0:.2f}: {tail}  ({out})')
     except (OSError, ValueError):
         ok = False
         log(f'w{wid} ERROR {mins:.0f} min, exit {p.returncode}, no JSON result: see {out}')
-    return ok, ok and 'NO TASK' in ' '.join(text)
+    return ok, ok and 'NO TASK' in ' '.join(text), limited
 
 
-def worker(wid, claude, idle, once, task):
+def worker(wid, claude, idle, once, task, model, budget):
     time.sleep(20 * (wid - 1))
     fails = 0
     while not os.path.exists(STOP):
+        hold = _limit_until - time.time()
+        if hold > 0:                        # the 5-hour limit: wait for its reset, not for a backoff
+            if once or task:
+                return
+            time.sleep(min(hold, 60))       # short naps, so work/workers.stop is still seen
+            continue
         if not task:
             free, why = task_free()
             if not free:
@@ -194,9 +262,11 @@ def worker(wid, claude, idle, once, task):
                     return
                 time.sleep(idle * 60)
                 continue
-        ok, none = run_session(wid, claude, task)
+        ok, none, limited = run_session(wid, claude, task, model, budget)
         if once or task:
             return
+        if limited:
+            continue                        # not a failure of the task: the hold above waits for the reset
         fails = 0 if ok else fails + 1
         if fails:
             wait = min(idle * 2 ** (fails - 1), 60)
@@ -210,11 +280,15 @@ def worker(wid, claude, idle, once, task):
 def main(args):
     if args[:1] == ['--watch']:
         return watch(args[1] if len(args) > 1 else None)
-    n, idle, once, task = 3, 15, False, None
+    n, idle, once, task, model, budget = 3, 15, False, None, MODEL, BUDGET
     it = iter(args)
     for a in it:
         if a == '-n':
             n = int(next(it))
+        elif a == '--model':
+            model = next(it)
+        elif a == '--budget':
+            budget = float(next(it))
         elif a == '--idle-min':
             idle = float(next(it))
         elif a == '--once':
@@ -227,8 +301,9 @@ def main(args):
     os.makedirs(LOGS, exist_ok=True)
     if os.path.exists(STOP):
         os.remove(STOP)
-    log(f'starting {n} worker(s){" for " + task if task else ""}; stop with: New-Item "{STOP}"')
-    threads = [threading.Thread(target=worker, args=(i, claude, idle, once, task), daemon=True)
+    log(f'starting {n} worker(s){" for " + task if task else ""} on {model}, ${budget:g} per session; '
+        f'stop with: New-Item "{STOP}"')
+    threads = [threading.Thread(target=worker, args=(i, claude, idle, once, task, model, budget), daemon=True)
                for i in range(1, n + 1)]
     for t in threads:
         t.start()

@@ -1,0 +1,29 @@
+{
+  "name": "race_halfling_insult",
+  "about": "A sentence cut by a COMPARE switch is one page per case (task dialog-switch-print-merge; dlgbuild.split_text). The Slave Pens halfling Makhlad (DS206, G0310001, GPL 31) answers the insult reply 'You're too ugly to talk to, anyway!' with gpl031@0x0254: 'Decency, I see, is too much to expect of a' then COMPARE(obj_special(0x25).20) whose IFCOMPARE cases print ' human', ' dwarf', ..., then '.'. It used to be three pages (the prefix, the bare race word, the full stop); now the human case (the first that matches) is one page, 'Decency, I see, is too much to expect of a human.' Setup as race_halfling: party 1 (mul, human, half-elf, thri-kreen).",
+  "start": {
+    "area": "D1RG1A",
+    "pos": [2300, 1680],
+    "party": 1,
+    "pre_globals": {"DS_AREA": 1042},
+    "globals": {"GF123": 0, "GF168": 0}
+  },
+  "timeout": 90,
+  "steps": [
+    {"do": "CreateCreatureObjectOffset(\"D1C00206\",Player1,[120.48])", "who": 1, "time": 600},
+    {"do": "ActionOverride(\"DS206\",SetDialog(\"G0310001\"))", "who": 1, "time": 300},
+    {"expect": "InMyArea(\"DS206\")", "label": "the halfling (DS206) is in the area"},
+    {"expect": "Race(Player2,1)", "label": "Player2 is human"},
+    {"talk": "DS206", "dlg": "G0310001"},
+    {"continue": true},
+    {"wait": 300},
+    {"expect": "Global(\"DTG0310001\",\"GLOBAL\",6001)", "label": "no halfling: 'Go away!' (s6)"},
+    {"say": "<CHARNAME>"},
+    {"say": "too ugly"},
+    {"wait": 300},
+    {"shot": "race_halfling_insult"},
+    {"continue": true},
+    {"wait": 300},
+    {"expect": "Global(\"DTG0310001\",\"GLOBAL\",132001)", "label": "one page, then the end: 'Decency, I see, is too much to expect of a human.' (s132, its only transition; was s118 + ' human' + '.')"}
+  ]
+}
