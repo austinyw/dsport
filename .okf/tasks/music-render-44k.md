@@ -3,7 +3,7 @@ type: task
 title: 'Music: render at 44,100 Hz with a gentler low-pass (if the user picks B or C)'
 description: 'Brighten the OPL2 music: output at 44,100 Hz (the internal FS) with a 14 kHz low-pass, or none, instead of 22,050 Hz with a 10 kHz low-pass. Waits for the user''s A/B pick in music-sound-match.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 depends_on: [/tasks/music-sound-match.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 The music's brightness gets close to the reference `.ogg` files, using the variant the user picks by ear in [music-sound-match](/tasks/music-sound-match.md) (B: 44,100 Hz with no low-pass, or C: 44,100 Hz with a 14 kHz low-pass).
+
+**Result (2026-12-02): not built.** The user heard A, B and C: "they still sound awful." Brightness is not what is wrong; see [music-sound-match](/tasks/music-sound-match.md) and [music-ds2-cd-tracks](/tasks/music-ds2-cd-tracks.md).
 
 ## Context
 - Wait for the user's answer in [music-sound-match](/tasks/music-sound-match.md). If they pick A (the current output), set this task `done` with that note.
