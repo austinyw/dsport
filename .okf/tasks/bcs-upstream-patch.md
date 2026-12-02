@@ -77,6 +77,8 @@ Title: `GameScript::CacheScript: parse scripts from a memory buffer`
 > Tested on Windows 10 (MSVC): demo runs, core tests match master.
 
 ## Questions for the user
+**Answered 2026-12-02:** the user wants the `/code-review max` (a first run was cancelled by accident). The review, fixes and hand-over continue in [bcs-upstream-patch-submit](/tasks/bcs-upstream-patch-submit.md), which also holds the recovered review leads. This task stays `needs-user` until the PR is open, so workers leave the submit task alone.
+
 1. Run `/code-review max` on `pr-bcs-upstream-patch` (or accept the one-pass review above)?
 2. Then push `pr-bcs-upstream-patch` to `austinyw/gemrb` and open the PR with the text above (goes out under your name).
 
