@@ -237,7 +237,7 @@ def blit(game: Game, img, door: Door, closed: bool):
     """Draw the door's resting closed/open frame into a render_indexed() image (2048x1568 indices)."""
     fr, hx, hy = door.closed_frame if closed else door.open_frame
     try:
-        f = dsimg.decode(game.objex.get('BMP ', door.bmp), fr)
+        f = dsimg.decode_object(game.objex.get('BMP ', door.bmp), fr)
     except (KeyError, IndexError):
         return
     _blit(img, W * T, H * T, f, door.x - hx, door.y - hy - door.z, mirror=door.mirror)
@@ -247,7 +247,7 @@ def frame_box(game: Game, door: Door, closed: bool):
     """(x0, y0, x1, y1) of the drawn closed/open frame in original pixels, or None."""
     fr, hx, hy = door.closed_frame if closed else door.open_frame
     try:
-        f = dsimg.decode(game.objex.get('BMP ', door.bmp), fr)
+        f = dsimg.decode_object(game.objex.get('BMP ', door.bmp), fr)
     except (KeyError, IndexError):
         return None
     x, y = door.x - hx, door.y - hy - door.z
