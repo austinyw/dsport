@@ -58,6 +58,8 @@ def main(argv):
     if not args or '--help' in flags:
         print(__doc__)
         return 2
+    if '--fg' in flags and not H.visible_allowed('--fg'):
+        return 2
     install = os.path.abspath(args[0])
     w, h = (args[1] if len(args) > 1 else '800x600').split('x')
     trips = int(args[2]) if len(args) > 2 else 3
