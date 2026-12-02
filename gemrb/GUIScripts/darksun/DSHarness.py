@@ -803,6 +803,9 @@ def _Tick():
 	if k == "log":
 		Emit("log_expect", pat=st["log"], label=st.get("label") or ("log " + st["log"]))
 		return
+	if k == "no_log":  # the regex must not match anywhere in run.log (checked once the run ends)
+		Emit("log_expect", pat=st["no_log"], absent=True, label=st.get("label") or ("no log " + st["no_log"]))
+		return
 	if k == "shot":
 		Emit("shot", name=st["shot"])
 		S["wait_until"] = now + 0.8

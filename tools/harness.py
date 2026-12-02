@@ -47,7 +47,7 @@ BASE_CFG = paths.TEST_CFG
 # log lines that are known, understood noise at this stage of the port
 ANSI = re.compile(r'\x1b\[[0-9;]*m')
 NOISE = [r"Couldn't find 'keymap\.ini'", r'keymap', r"Couldn't find 'BALDUR\.bcs'", r'random treasure',
-         r'Bad signature \(\w+\.2da\)', r"Couldn't create animationfactory", r"Couldn't find '[^']+\.2da'", r'Invalid path given',
+         r'Bad signature \(\w+\.2da\)', r"Couldn't find '[^']+\.2da'", r'Invalid path given',
          r"'[^']+\.2da' not found", r'Bad signature \(xplevel', r'proficiency data is incomplete',
          r"Couldn't assign function to action", r"Couldn't find saved trigger symbols"]
 
@@ -637,7 +637,7 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
             e['ok'] = eval_combat_expect(e['spec'], attacks, deaths)
             expects.append(e)
         elif e['ev'] == 'log_expect':
-            e['ok'] = bool(re.search(e['pat'], log_txt))
+            e['ok'] = bool(re.search(e['pat'], log_txt)) != bool(e.get('absent'))
             expects.append(e)
     fails = [e for e in events if e['ev'] in ('fail', 'error', 'dialog_unknown')]
     untils = [e for e in events if e['ev'] == 'until' and not e['ok']]
