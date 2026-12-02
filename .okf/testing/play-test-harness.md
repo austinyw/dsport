@@ -105,6 +105,10 @@ Menu steps (task chargen-ui-press-coverage, 2026-12-01): `press` uses a temporar
 - `GemRB.SetTimer(f, ms, n)` fires `n + 1` times. `MenuTick` re-armed itself with `n = 1`, so the ticks doubled every 250 ms and GemRB stalled about 8 s into the menus (one frame every 1-15 s, posted input handled seconds late). It looked like lost mouse clicks. Use one repeating timer; re-arming from inside a timer callback adds to `Interface::timers` while GemRB iterates it.
 - Python handlers with a default argument (`def RerollAbilities(rng=None)`) get the button as that argument when bound with `OnPress(f)`; bind `lambda: f()`.
 
+Mouse presses (task chargen-press-mouse-click, 2026-12-02): with the MenuTick fix, posted mouse clicks in the menus work, so `press` now defaults to a real click at the control's centre (`win.GetFrame()` + `ctrl.GetFrame()`, sent as the driver `click` with `then: "f11"`); the F12 hotkey path stays as `"mouse": false`. `chargen_clicks` passed 5 runs in a row by mouse and the whole suite passed (90/90, `-j4`); with the portrait window's Done button moved outside its window in `tools/chargenui.py` the step fails ("button frame ... lies outside its window"). Two things to know:
+- A click takes the key focus to the clicked control, unlike the F12 path (which focused the window, leaving its TextEdit focused): a `type` must follow a press on the TextEdit, or the text is lost.
+- Like the other driver clicks, this works with the shipped SDL2.dll only; the trailing `WM_MOUSELEAVE` garbage position decides whether button-up lands ([harness-mouseleave-garbage](/tasks/harness-mouseleave-garbage.md)).
+
 ## History
 
 - 2026-11-24 (earlier): the game window was moved off-screen and focus returned to the previous window. Replaced the same day by the private desktop, because SDL shows a blank white window for about 200 ms at launch, before any poll or WinEvent hook can move it, so the off-screen approach still flashed (the user reported the white window appearing and vanishing).

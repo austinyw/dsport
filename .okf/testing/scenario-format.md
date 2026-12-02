@@ -53,13 +53,19 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
     {"py": "...", "time": 400},    // supports py, shot, wait, key, press, type; when they enter the game, normal "steps" continue
     {"shot": "chargen_hub"},
     {"press": ["WIN_CG_HUB", 10]}, // press a button through GemRB's own events: [window alias, control ID or button text].
-                                   //   DSHarness binds F12 as the button's window hotkey, focuses the window, and the driver
-                                   //   posts F12 (then F11, a sentinel: the step waits until GemRB has dispatched the press).
-                                   //   So the button's OnPress binding runs, and GemRB skips it if the button is hidden or
-                                   //   disabled. Fails the run if the window is missing/hidden or the control is missing,
-                                   //   hidden, disabled or not a button. Text matches exactly one visible button
-                                   //   (case-insensitive, "> "/"* " markers ignored); use it for data rows, IDs for fixed
-                                   //   buttons. Not a mouse click: the CHU frame / hit test is not checked.
+                                   //   Default: a real left click. The driver posts move/down/up at the control's centre
+                                   //   (window frame + CHU frame), then F11 (a sentinel: the step waits until GemRB has
+                                   //   dispatched the press), so GemRB's hit test decides what gets the click: a button
+                                   //   covered by another control fails through what that control does, and the step itself
+                                   //   fails when the CHU frame lies outside its window, has zero size or its centre is off
+                                   //   screen. A click moves the key focus to the clicked control: before a "type", press the
+                                   //   TextEdit (mouse presses may target one), as a player clicks the field.
+                                   //   "mouse": false on the step (or "press_mouse": false on the scenario): bind F12 as the
+                                   //   button's window hotkey, focus the window, post F12 then F11 (no frame/hit test check).
+                                   //   GemRB skips the press if the button is hidden or disabled. Fails the run if the window
+                                   //   is missing/hidden or the control is missing, hidden, disabled or not a button. Text
+                                   //   matches exactly one visible button (case-insensitive, "> "/"* " markers ignored); use
+                                   //   it for data rows, IDs for fixed buttons.
                                    //   Aliases: WIN_START, WIN_CG_PARTY, WIN_CG_HUB, WIN_CG_LIST, WIN_CG_ALLOC, WIN_CG_PORTRAIT.
                                    //   "time" (default 300 ms) after the press was handled, before the next step.
     {"type": "Kai"}                // the driver types text (WM_CHAR) into the focused control, e.g. the name TextEdit

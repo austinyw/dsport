@@ -170,7 +170,7 @@ def _MenuTick():
 		Emit("key", key=st["key"], delay=st.get("delay", 300))
 		_AwaitDriver(now, st.get("time", 1000))
 	elif k == "press":
-		err = Press(st["press"])
+		err = Press(st["press"], st.get("mouse", S["sc"].get("press_mouse", True)))
 		if err:
 			Emit("fail", step=S["menu_idx"], msg="press %s: %s" % (st["press"], err))
 			Finish("press failed")
@@ -212,16 +212,21 @@ def _ButtonText(c):
 	return t
 
 
-def Press(target):
+def Press(target, mouse=False):
 	"""Menu step {"press": [window alias, control ID | button text]}: bind F12 as the button's window
 	hotkey and have the driver press F12, so GemRB's own key dispatch runs the button's action (the
 	OnPress binding); GemRB ignores it unless the window has the key focus and the button is visible and
 	enabled. Returns an error string (step fails) when the window or control is missing, hidden or disabled,
 	or not a button; a text must match exactly one visible button (case-insensitive, markers ignored).
-	Not a mouse click: posted clicks in the menus get lost on the hidden desktop after a few seconds
-	(task chargen-ui-press-coverage), so the CHU frame and hit test stay unchecked."""
+	mouse: the driver posts a real left click at the button's centre instead (window frame + CHU frame),
+	so GemRB's hit test decides what gets it: a button outside its window, zero size or covered by another
+	control fails (the first two here, a covered one by what the wrong control does). F11, the sentinel,
+	follows the click. A mouse press may also click a TextEdit, to give it the key focus before a "type"
+	(clicking a button takes the focus from it, as for a player). Posted clicks once seemed lost in the
+	menus; the cause was the doubled MenuTick timer (task chargen-press-mouse-click). The step's default
+	is mouse; "mouse": false keeps the F12 path."""
 	from GUIDefines import IE_GUI_VIEW_INVISIBLE, IE_GUI_VIEW_DISABLED
-	from GUIClasses import GButton
+	from GUIClasses import GButton, GTextEdit
 	alias, which = target
 	win = GemRB.GetView(alias)
 	if not win:
@@ -246,8 +251,23 @@ def Press(target):
 		return "control is hidden"
 	if ctrl.Flags & IE_GUI_VIEW_DISABLED:
 		return "control is disabled"
-	if not isinstance(ctrl, GButton):
-		return "control is not a button"
+	if not isinstance(ctrl, GButton) and not (mouse and isinstance(ctrl, GTextEdit)):
+		return "control is not a button" + (" or text edit" if mouse else "")
+	if mouse:
+		from GUIDefines import SV_WIDTH, SV_HEIGHT
+		f, b = win.GetFrame(), ctrl.GetFrame()
+		sw, sh = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
+		if b["w"] <= 0 or b["h"] <= 0:
+			return "button has zero size %dx%d" % (b["w"], b["h"])
+		if b["x"] < 0 or b["y"] < 0 or b["x"] + b["w"] > f["w"] or b["y"] + b["h"] > f["h"]:
+			return "button frame %s lies outside its window (%dx%d)" % (
+				[b["x"], b["y"], b["w"], b["h"]], f["w"], f["h"])
+		x, y = f["x"] + b["x"] + b["w"] // 2, f["y"] + b["y"] + b["h"] // 2
+		if not (0 <= x < sw and 0 <= y < sh):
+			return "button centre (%d,%d) is off the screen" % (x, y)
+		_Sentinel(win)
+		Emit("click", at="%s/%s" % (alias, which), dx=x - sw // 2, dy=y - sh // 2, w=sw, delay=100, then="f11")
+		return None
 	# GEM_FUNCTIONX(12): window hotkeys run before the focused control (a TextEdit) sees the key; binding
 	# it again in the same window replaces the old one, stale ones in other windows never get the key
 	ctrl.SetHotKey(chr(0x8F + 12), 0, False)

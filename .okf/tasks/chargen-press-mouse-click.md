@@ -3,7 +3,7 @@ type: task
 title: 'Menu press steps also check the button frame (mouse click)'
 description: 'The menu "press" step fires a button through an F12 window hotkey, so a wrong CHU frame (button off-screen, covered, zero-size) still passes; try a real posted mouse click now that the MenuTick stall is fixed.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 A `press` (or a new `click` menu step) reaches the button through GemRB's mouse hit test, so `chargen_clicks` also fails when a GUICG.CHU frame is wrong (button outside its window, covered by another control, zero size).
+
+Result (2026-12-02, done): `press` now defaults to a real posted left click at the control's centre (window + CHU frame), followed by the F11 sentinel; `"mouse": false` (step) or `"press_mouse": false` (scenario) keeps the F12 hotkey path. The step fails when the frame lies outside its window, has zero size or its centre is off screen. Mouse presses may target a TextEdit: `chargen_clicks` now clicks the name field before typing (a click takes the key focus off it). `chargen_clicks` passed 5 runs in a row, the suite 90/90; with the portrait Done button moved to x=700 in `tools/chargenui.py` it fails at that press. Notes in [Play-test harness](/testing/play-test-harness.md).
 
 ## Context
 Follow-up of [chargen-ui-press-coverage](/tasks/chargen-ui-press-coverage.md). That task first posted real mouse clicks (driver `click` at the control's centre, move/down/up back to back) and they seemed to get lost after about 7.5 s in the menus. The cause was not the mouse: `DSHarness.MenuTick` re-armed itself with `GemRB.SetTimer(..., 1)`, which fires twice, so the ticks doubled until GemRB ran one frame every few seconds ([Play-test harness](/testing/play-test-harness.md)). The press step was switched to an F12 window hotkey before that was found, and the mouse path was never retried with the fix.
