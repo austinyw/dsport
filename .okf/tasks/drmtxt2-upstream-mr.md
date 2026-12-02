@@ -3,11 +3,11 @@ type: task
 title: 'Offer the rest-dream null check to GemRB upstream'
 description: 'Game::RestParty dereferences GetResourceStream("drmtxt2") without a null check (and leaks the stream), so any rest with a dream crashes a game type without drmtxt2.2da. The port works around it with an empty override/drmtxt2.2da.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 7
 size: S
 depends_on: []
-touches: [.okf/tasks/drmtxt2-upstream-mr.md]
+touches: [.okf/tasks/drmtxt2-upstream-mr.md, .okf/tasks/drmtxt2-override-remove.md, .okf/reference/gemrb-upstream-mrs.md, tools/gemrb_rest_dream_test.py]
 tags: [gemrb, upstream, rest, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
@@ -37,3 +37,29 @@ The fix is staged on a branch in `..\gemrb` and the user has decided about submi
 
 ## Depends on
 - None
+
+## Result (2026-12-01, needs-user)
+- **Branch** `pr-drmtxt2-upstream-mr` in `D:\Downloads\gemrb\gemrb-wt\pr-drmtxt2-upstream-mr`, one signed commit on `upstream/master` 1900789bd: `722f3aaf5 Game::RestParty: don't crash on rest without drmtxt2.2da` (+6/-3 in `Game.cpp`). The `else if` becomes an `else` holding the stream in `std::unique_ptr<DataStream>` and checking `textDreams && textDreams->Size() > 0`; a present table behaves as before, a missing one skips the text dream, and the stream is no longer leaked. (GemRB is C++14, so no `if` with initializer.)
+- **Test** (`tools/gemrb_rest_dream_test.py <install> <name>`, log in `build/resttest/<name>/run.log`): the demo has no `drmtxt2.2da`; the runner adds `106 RestParty()` to its `action.ids` and two blocks to `ar0100.bcs` (rest once, then `DayNight` if the script continues). Unfixed master (`pr-next-trigger-object-install`, master + an unrelated change): gemrb.exe dies right after `Action: 106 restparty()`. Fixed (`pr-drmtxt2-upstream-mr-install`): `DayNight` runs and gemrb.exe is alive after 15 s.
+- **Checks:** clang-format 17 on the changed lines: no replacements. `git diff --check` clean, LF, subject 56 chars. ctest not run (known broken locally, [gemrb-ctest-local](/tasks/gemrb-ctest-local.md)); no Dark Sun 0.9.5 backport run (the port's empty `drmtxt2.2da` already avoids the crash, and Dark Sun crashes on master builds, [ds-on-gemrb-master](/tasks/ds-on-gemrb-master.md)).
+- **Review owed:** the upstream workflow asks for an adversarial `/code-review max`; unattended workers may not run it. One self-review pass was done: no behaviour change for games with the table (BG1/IWD leftovers non-empty, as before) or with `player1d.bcs` (BG2, first branch untouched); the comment above the `else` still describes this branch; no new includes needed (`Game.h` already uses `std::unique_ptr`, `DataStream.h` is included); brace-init matches `std::unique_ptr<DataStream> { str }` in `GameData.cpp`.
+- Follow-up filed: [drmtxt2-override-remove](/tasks/drmtxt2-override-remove.md).
+
+### For the user
+1. Run `/code-review max` on `pr-drmtxt2-upstream-mr` (or accept the single self-review).
+2. Push `pr-drmtxt2-upstream-mr` to `origin` (austinyw/gemrb) and open the PR with the text below.
+
+### PR text draft
+```
+## Description
+Game::RestParty dereferenced the drmtxt2 stream without a null check, so resting with a dream crashed in any game data without drmtxt2.2da (the bundled demo crashes on RestParty()). The stream is now checked and also freed; it used to leak on every rest. Games that have the table behave as before.
+
+Tested on the demo game with RestParty() added to ar0100.bcs: master crashes in Game::RestParty, with this change the rest completes and the script goes on.
+
+I used Claude (an AI assistant) to write this change and the test; I have reviewed and understand it.
+
+## Checklist
+- [x] Code is formatted with clang-format
+- [x] Tested in-game (demo)
+```
+(Check the checklist against the current `.github/PULL_REQUEST_TEMPLATE.md`.)
