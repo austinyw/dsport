@@ -36,6 +36,9 @@ Four DOSBox shots, from **DS2**, not DS1 ("the shop interfaces are basically the
 
 The user is open to keeping GemRB's default store window where it is better: write the differences down and fix only what is worth it; put a real choice to the user as its own `needs-user` task.
 
+## BG2 references (user, 2026-12-02)
+Five more shots in the same folder: `bg2shop.PNG` (the shop screen), `bg2drinks.PNG`, `bg2tavern.PNG`, `bg2temple.PNG`, `bg2identify.PNG`. The user: BG2 "has the superior interfaces. Ours should be a mix of the two", usable like BG2 with Dark Sun's look and font. For this task: compare our store window with both the DS2 shots and `bg2shop.PNG`; keep BG2's handling, take the look from DS. The other four screens are their own tasks ([BG2-style shops](/ideas/bg2-style-shops.md)).
+
 ## Then compare (agent)- BMP 13001's outer ragged band: dark red (PAL 1000 index 16) as we draw it, or another colour in the game (a different palette at runtime)?
 - The slot look (BMP 13007 cells of the BMP 13008 grid) and how a selected item shows; our DSSLOT frame 1 uses an orange rim.
 - Text colours of the SELL title and the item names; the MORE paging (we scroll with DSSCRL instead; DS1 has no scrollbar).
