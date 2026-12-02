@@ -1,7 +1,7 @@
 ---
 type: task
 title: 'Items start unidentified; identify them at temples and shops (BG2 identify screen)'
-description: 'In DS every item comes identified. Make magic items start unidentified, usable as their base item without the magic until identified, with identification sold at temples (BG2 identify screen).'
+description: 'In DS every item comes identified. Make magic items start unidentified, behaving as GemRB treats unidentified items natively (as BG2), with identification sold at temples (BG2 identify screen).'
 status: draft
 task_state: open
 priority: 5
@@ -22,7 +22,7 @@ Magic items are found unidentified and can be identified for money (`bg2identify
 ## Context
 - User instruction (2026-12-02) and the BG2 reference shots in `D:\Downloads\gemrb\dsport\ref\captures\` (main checkout, gitignored): [BG2-style shops](/ideas/bg2-style-shops.md). "These all should be used in the port, and should be useable like BG2 with the visual font of Dark Sun."
 - The user: "All items come stock identified in Dark Sun, which really doesn't make sense. In GemRB games, you can usually use unidentified items as their base items with none of the actual bonuses until you identify them."
-- **Check first (Claude's doubt, not verified):** in BG2 an unidentified item, as far as Claude remembers, already gives its full bonuses when equipped; only its name and description are hidden. If GemRB 0.9.5 does the same, "no bonuses until identified" is not native. Then put the choice to the user as a `needs-user` task: BG2's native behaviour, or a custom rule (e.g. the item's effects gated on the identified flag).
+- **Decided (user, 2026-12-02):** if BG2 gives an unidentified item its full bonuses when equipped and hides only the name and description, "then follow that behavior." So: confirm what GemRB 0.9.5 does (Claude's memory of BG2, not verified) and use the native behaviour; build no custom "no bonuses until identified" rule. Only if GemRB turns out to behave otherwise, report what it does in the summary and still follow the native behaviour.
 - Also to settle from the data: which DS items count as magical, their lore values, and how the party identifies without a temple (lore, a spell or psionic power).
 
 ## Approach
@@ -32,4 +32,4 @@ Magic items are found unidentified and can be identified for money (`bg2identify
 4. Scenario: an unidentified item shows its base name, is identified at a temple, then shows its real name.
 
 ## Done when
-Magic items start unidentified, can be identified for money, the base-item question is answered (built or with the user), scenarios pass.
+Magic items start unidentified, can be identified for money, an unidentified item behaves as GemRB does natively (checked and written down), scenarios pass.
