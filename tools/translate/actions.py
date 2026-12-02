@@ -338,7 +338,8 @@ def map_action(ins, env, chunk, ctx):
             return ([f'PlaySong({idx})'], None) if idx else ([], None)
         return [], 'MUSIC of a computed id'
     if n == 'SETRECORD' and len(ins.args) == 2:
-        r = mind_actions(ins.args[0], ins.args[1], env, chunk)
+        r = (rename_actions(ins.args[0], ins.args[1], env, chunk)
+             or mind_actions(ins.args[0], ins.args[1], env, chunk))
         if r is not None:
             return r
     if n == 'SHOP':
@@ -685,6 +686,25 @@ def _field_object(base, env):
     if fo[0] == 'id':
         return f'"{C.obj_script_name(fo[1])}"' if fo[2] else ''
     return fo[1]
+
+
+def rename_actions(ref, value, env, chunk):
+    """obj.72 = name(-N) (SET or SETRECORD) -> (actions, why); None if `ref` is not field 72.
+    Field 72 is the id in the object's combat record (+6, dsun-exe-reference "Fields"): the write renames the
+    object, the register keeps pointing at it. The object now answers to name(-N), so later actions on
+    "DS<N>" in the same response also act on it (core.ALIAS marker, resolved in core.order_actions). It no
+    longer answers to its old name, which IE script names cannot express (GPL 17@0x0350 renames each guard
+    260 to 160 and then makes every 160 hostile)."""
+    if ref[0] != 'field' or tuple(ref[2]) != C.F_ID:
+        return None
+    v = C.static(value, env, chunk)
+    n = C.name_value(v)
+    who = _field_object(ref[1], env)
+    if who is None or n is None:
+        return [], 'id (field 72) write on a computed object/value'
+    if not who:
+        return [], None
+    return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
 
 
 def mind_actions(ref, value, env, chunk):
