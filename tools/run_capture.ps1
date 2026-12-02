@@ -6,6 +6,12 @@
 #                                               or a mouse step CLICK@x.y / MOVE@x.y; steps run in the order given
 # GemRB's log lands in <dir>/run.log (only fully flushed if the game quits cleanly via GemRB.Quit()).
 param([string]$Cfg, [string]$Out, [int]$Shots = 6, [int]$Interval = 4, [int]$Warmup = 6, [int]$ClickX = -1, [int]$ClickY = -1, [int]$ClickShot = -1, [string]$Keys = '')
+# Visible-desktop launch: agent sessions (CLAUDECODE=1) must not use it unless the user asked (DSPORT_VISIBLE=1);
+# use tools/harness.py, which runs GemRB on a hidden desktop (harness-window-flash).
+if ($env:CLAUDECODE -eq '1' -and $env:DSPORT_VISIBLE -ne '1') {
+  Write-Error 'refused: run_capture.ps1 shows GemRB on the visible desktop. Agents use tools/harness.py; set DSPORT_VISIBLE=1 only when the user asked for a visible run.'
+  exit 2
+}
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System; using System.Runtime.InteropServices;
