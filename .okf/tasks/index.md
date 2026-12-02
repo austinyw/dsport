@@ -4,8 +4,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
+* [Check DS1 encumbrance against the strmod.2da weight allowance](ds-encumbrance-rule.md) - strmod.2da now carries the PHB weight allowance (STR 10: 40 lb), and GemRB halves a PC's speed above it and stops them above twice it. Find whether DS1 has encumbrance at all and match it. (P3, S)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
-* [Strength gives no to-hit or damage bonus (demo strmod.2da)](strength-bonus-table.md) - The build copies the GemRB demo's strmod.2da, which has a single row: no creature or PC gets the 2e Strength to-hit/damage bonus. Write the 2e (DS) tables. (P3, S)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P3, S)
 * [Creatures with a DS spell set cast nothing (Celgor only punches)](creature-spellcasting.md) - Monster CREs are class 0 and their DS spell sets (character record +0x3E) are not converted, so spell-casting creatures fight with their 1d2 natural attack. Celgor, a level-9 defiler, cannot hurt the rampager and loses the arena bout DS has him win. (P4, L)
 * [Dialog actions that move their own speaker stall the rest of the dialog](dialog-self-move-stalls-actions.md) - Notaku's dialog (G1570001) runs ActionOverride("DS264",MoveToPoint(..)) on himself; no one walks while a dialog freezes scripts, so every later transition's actions (and their DT trace) wait until the dialog ends, and triggers read stale variables meanwhile. (P4, M)
@@ -271,6 +271,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Scenario for the gpl031 STAT_ROLL (halfling, CHA)](stat-roll-gpl031-scenario.md) - The halfling's CHA STAT_ROLL in G0310001 sits in the non-halfling branch, which is only built once race tests translate. (P3, S)
 * [Scenario for the gpl151 STAT_ROLL (CHA, difficulty 2)](stat-roll-gpl151-scenario.md) - Cover the second built STAT_ROLL site, CHA at difficulty 2 (DC 16) in G1510199, which tests the CHA stat and difficulty-2 entries that stat_roll_dagger does not. (P3, S)
 * [Scenarios for STAT_ROLL and rolled ability checks](stat-roll-scenarios.md) - STAT_ROLL (stat_roll_formula) and rolled ability checks (_ability_roll_cmp) have no scenario; add one site of each, starting with Dagger's STR check in G1350001. (P3, M)
+* [Strength gives no to-hit or damage bonus (demo strmod.2da)](strength-bonus-table.md) - The build copies the GemRB demo's strmod.2da, which has a single row: no creature or PC gets the 2e Strength to-hit/damage bonus. Write the 2e (DS) tables. (P3, S)
 * [Profiling with Tracy](tracy-profiling.md) - Build GemRB with its Tracy profiler support and document how to profile the Dark Sun port (area load, script rounds, rendering). (P3, M)
 * [Using a toggle object toggles it (IT1R flag 1)](use-toggle-scenery.md) - In DS, using a non-door object whose item type has IT1R flag 1 toggles object flag 0x40 like REQUEST 5. Find those objects and make them toggle when used. (P3, M)
 * [Wall occlusion polygons](wall-occlusion.md) - Actors walk over baked-in walls; add WED wall polygons from the GMAP wall data. (P3, M)

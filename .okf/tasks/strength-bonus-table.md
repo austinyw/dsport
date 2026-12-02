@@ -3,7 +3,7 @@ type: task
 title: 'Strength gives no to-hit or damage bonus (demo strmod.2da)'
 description: 'The build copies the GemRB demo''s strmod.2da, which has a single row: no creature or PC gets the 2e Strength to-hit/damage bonus. Write the 2e (DS) tables.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
@@ -26,3 +26,5 @@ Strength adds its 2e to-hit and damage bonus (PHB Table 1; DS allows Strength up
 
 ## Done when
 `rules.py` writes `strmod.2da`/`strmodex.2da` from the 2e table, and a scenario checks a high-Strength attacker's damage bonus (e.g. a `combat` expect with `min_damage` above the weapon's dice) or reads the table back from GUIScript (`rule_tables`).
+
+**Result (2026-12-02):** `rules.str_tables` writes `strmod.2da` from DSUN.EXE's own STR tables (to-hit file 0x49122, damage 0x49108, 26 signed bytes each; they match the PHB: STR 18 +2/+4, 19 +3/+7, 25 +7/+14) plus PHB bend-bars and weight-allowance columns, and an all-zero `strmodex.2da` (DS1 has no 18/xx; STREXTRA 0). Scenario `strength_bonus` reads the table back (`GetAbilityBonus`) and checks Player1's melee `WeaponStrBonus` is 0 at STR 10 and 14 at STR 25. The exe gives STR 6-7 damage 0 (rules-tables.md section 4 lists -1). The weight allowance now drives GemRB encumbrance: follow-up [DS1 encumbrance](/tasks/ds-encumbrance-rule.md).
