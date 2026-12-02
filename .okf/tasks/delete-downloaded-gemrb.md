@@ -3,7 +3,7 @@ type: task
 title: 'Delete the downloaded GemRB binary from the workspace root (user confirmed)'
 description: 'dsport now runs gemrb-build\ship-install by default; the downloaded win32 GemRB in D:\Downloads\gemrb\ goes once no worktree still runs it (the user confirmed the delete, 2026-12-02).'
 status: draft
-task_state: in-progress
+task_state: open
 priority: 3
 size: S
 depends_on: [/tasks/ship-own-gemrb-build.md, /tasks/combat-pacing.md, /tasks/dialog-switch-print-merge.md, /tasks/range-party-distance-port.md, /tasks/start-menu-load-game.md, /tasks/store-window-ds-slots.md]
