@@ -686,6 +686,9 @@ class InitBuilder:
             acts = C.clock_set(tgt, val, env, cid, self.ctx.clock)
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
+            acts = C.bit_set_actions(tgt, val, env, cid, C.STALE)
+            if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
+                actions.extend(acts); return
             env[vk] = C.OPAQUE                      # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[vk] = v; return
