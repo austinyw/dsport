@@ -106,7 +106,7 @@ def OpenSaveName():
 	win.GetControl(LBL_SAVE_TITLE).SetText("Name the save")
 	cancel = win.GetControl(0)
 	cancel.SetText("Cancel")
-	cancel.OnPress(CloseSaveName)
+	cancel.OnPress(lambda: CloseSaveName())
 	cancel.MakeEscape(True)
 	ok = win.GetControl(1)
 	ok.SetText("Save")
@@ -138,6 +138,7 @@ def CloseSaveName():
 		return
 	_state["namewin"] = None
 	win.Close()
+	print("[DSPauseMenu] save name closed")
 	if _state["win"]:
 		_state["win"].Focus()
 
