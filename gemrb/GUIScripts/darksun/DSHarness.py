@@ -15,8 +15,8 @@
 #                                    aimed at its screen position (Aim); "center": false keeps the view
 #   {"do": "IE action", "who": 1}    run an action as party member `who` (default 1; 0 = the area)
 #                                    who 0 clears the hovered actor first (GemRB runs slot 0 on the
-#                                    hover object); a door, container or info point under the mouse
-#                                    still takes the action, so keep the mouse off those for who 0
+#                                    hover object); after a click or hover it also rests the mouse left
+#                                    of the area, so no door, container or info point takes it (OffArea)
 #   {"key": "esc"}                   the driver posts a key press to the game window
 #   {"talk": "DS318", "dlg": "G..."} the actor starts its dialog with Player1
 #   {"say": "text" | 3}              choose a reply by text substring or transition index
@@ -61,6 +61,8 @@ S = {}  # run state
 def Emit(ev, **kw):
 	kw["ev"] = ev
 	kw["t"] = int((time.time() - S["t0"]) * 1000)
+	if ev in ("click", "hover"):   # the mouse may now rest on a door, container or info point (DoOnArea)
+		S["mouse_moved"] = True
 	if Recording():   # a marker in GemRB.log: harness.py play_log puts the event among the log's lines
 		S["evn"] = kw["n"] = S.get("evn", 0) + 1
 		GemRB.Log(3, "DSHarness", "ev %d %s" % (kw["n"], ev))   # 3: LOG_MESSAGE
@@ -463,6 +465,50 @@ def Aim(cur, now):
 	S["wait_until"] = now + cur.get("time", 2000) / 1000.0
 	if cur.get("recenter", True):
 		S["recenter"] = S["wait_until"]       # follow the party again once the click is done
+
+
+OFF_AREA_X = 8   # game pixels from the window's left edge: left of the area once the view is at its west edge
+
+
+def OffArea(now):
+	"""Start a "do" with who 0 after a harness mouse event. ExecuteString with slot 0 runs on GameControl's
+	hover object: the actor under the mouse, else the door, container or info point under it (overMe, picked
+	every frame from the mouse and the view). Only the area as fallback when there is none, and GUIScript
+	cannot clear overMe. So scroll the view to the area's west edge (GameControl lets it go to x -64) and
+	rest the mouse on the window's left edge: the area point under it has x < 0, where nothing lies.
+	DoOnArea runs the action once GetAreaInfo shows that point, then puts the view and the mouse back."""
+	from GUIDefines import SF_CENTERONACTOR, OP_NAND, SV_WIDTH, SV_HEIGHT
+	info = GemRB.GetAreaInfo()
+	back = (info["PositionX"], info["PositionY"])
+	GemRB.GameControlSetScreenFlags(SF_CENTERONACTOR, OP_NAND)
+	S.pop("recenter", None)
+	GemRB.ExecuteString("MoveViewPoint([0.%d],0)" % max(back[1], 0), 1)
+	w = GemRB.GetSystemVariable(SV_WIDTH)
+	Emit("hover", dx=OFF_AREA_X - w // 2, dy=0, w=w, delay=100)
+	cur = S["sc"]["steps"][S["step"]]
+	S["off_area"] = {"deadline": now + cur.get("aim_timeout", 5000) / 1000.0, "back": back}
+	S["wait_until"] = now + 0.5
+
+
+def DoOnArea(cur, now):
+	"""Blocking part of OffArea: wait until the mouse points left of the area, then run the action there."""
+	a = S["off_area"]
+	info = GemRB.GetAreaInfo()
+	m = (info["PositionX"], info["PositionY"])
+	if m[0] >= 0:
+		if now > a["deadline"]:
+			del S["off_area"]
+			Emit("fail", step=S["step"], msg="do: cannot move the mouse off the area's objects", mouse=m)
+		return
+	del S["off_area"]
+	GemRB.GameControlLocateActor(-1)
+	GemRB.ExecuteString(cur["do"], 0)
+	Emit("do", action=cur["do"], mouse=m)
+	back = a["back"]
+	if back[0] >= 0:   # the view and the mouse as they were (the mouse on the window centre)
+		GemRB.ExecuteString("MoveViewPoint([%d.%d],0)" % back, 1)
+	Emit("hover", delay=100)
+	S["wait_until"] = now + cur.get("time", 500) / 1000.0
 
 
 # ---------------------------------------------------------------- triggers
@@ -1061,6 +1107,9 @@ def _Tick():
 	if cur and "click" in cur and "aim" in S:
 		Aim(cur, now)
 		return
+	if cur and "do" in cur and "off_area" in S:
+		DoOnArea(cur, now)
+		return
 
 	S["step"] += 1
 	if S["step"] >= len(steps):
@@ -1196,10 +1245,12 @@ def _Tick():
 		return
 	if k == "do":
 		who = st.get("who", 1)
+		if who == 0 and S.get("mouse_moved"):
+			OffArea(now)   # the mouse may rest on a door: move it off the area first (DoOnArea runs the action)
+			return
 		if who == 0:
 			# ExecuteString with slot 0 runs on GameControl's hover object and falls back to the area only
-			# when nothing is hovered: drop the hovered actor first (doors, containers and info points under
-			# the mouse still win; see the header)
+			# when nothing is hovered: drop the hovered actor first
 			GemRB.GameControlLocateActor(-1)
 		GemRB.ExecuteString(st["do"], who)
 		Emit("do", action=st["do"])
