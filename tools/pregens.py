@@ -9,7 +9,10 @@ HP/THAC0/save tables, profs/profsmax/weapprof, skills), so a pregen is what the 
 The CRE carries race, class (multi = the combo row; dual = the pair's row and MC_WAS of the old class), kit,
 gender, alignment, abilities, levels, XP, HP, THAC0, saves, portraits, thief skills and proficiency stars
 (opcode 233 effects). A rule broken in parties.txt stops the build with the member's name.
-Usage: pregens.py <override dir> checks parties.txt against the tables there (no writes).
+The DS2 game takes gemrb/pregens/parties_ds2.txt instead: DS2's own roster (CHARSAVE.GFF), each member with its
+stored levels and xp, grouped into parties of four.
+Usage: pregens.py <override dir> [parties file] checks parties.txt (or the named file in gemrb/pregens) against the
+tables there (no writes).
 """
 import json, os, struct, sys
 
@@ -171,10 +174,13 @@ def build(m, R, where):
     need(m['align'] in ALIGN, 'align')
     # XP and levels (DS1 creation: STARTXP, shared evenly by a multi-class; a dual's old class keeps its level)
     keys = [rules._engine_key(k) for k in keys]
-    new_row = R.row_of(keys)[0]
-    xp = R.clskills.get(new_row, 'STARTXP')
-    share = xp // len(keys)
-    levels = {k: R.level(k, share) for k in keys}
+    if 'levels' in m:                    # DS2's roster stores its levels and XP (CHARSAVE.GFF CHAR +0, +30..32)
+        need(not dual and len(m['levels']) == len(keys) and 'xp' in m, 'levels: one per class, with xp, no dual')
+        need(all(1 <= n <= 15 for n in m['levels']), 'levels: 1-15 (DS2 cap)')
+        levels, xp = dict(zip(keys, m['levels'])), m['xp']
+    else:
+        xp = R.clskills.get(R.row_of(keys)[0], 'STARTXP')
+        levels = {k: R.level(k, xp // len(keys)) for k in keys}
     if dual:
         levels[dual[0]] = dual[1]
         need(levels[keys[0]] > dual[1], 'the new class must pass the old level (both active)')
@@ -299,7 +305,7 @@ def compile(src, ovr, template, strref):
     """Writes the CREs, DSBASE.CRE, all 34 stub psionic SPLs, DSPSION.2DA and pregen 2DAs into ovr."""
     parties = read(src)
     R = Rules(ovr)
-    assert len(parties) == 5, f'{len(parties)} parties'
+    assert parties, f'{src}: no parties'
     prow = ['2DA V1.0', '-1', ' ' * 8 + 'NAME_REF']
     mrow = ['2DA V1.0', '*', ' ' * 8 + 'PARTY  CRE       DESC_REF  ' + '  '.join(f'PSI{i + 1}    ' for i in range(PSI_MAX))]
     for p, (title, members) in enumerate(parties, 1):
@@ -337,7 +343,8 @@ def compile(src, ovr, template, strref):
 if __name__ == '__main__':
     import paths
     R = Rules(sys.argv[1])
-    for p, (title, ms) in enumerate(read(os.path.join(paths.SRC, 'pregens', 'parties.txt')), 1):
+    for p, (title, ms) in enumerate(read(os.path.join(paths.SRC, 'pregens', sys.argv[2] if len(sys.argv) > 2
+                                                      else 'parties.txt')), 1):
         for m in ms:
             f = build(m, R, f'party {p}')
             print(f'{p} {describe(m, f, None):<55} hp {f["hp"]:<3} thac0 {f["thac0"]} saves {f["saves"]} xp {f["xp"]}')
