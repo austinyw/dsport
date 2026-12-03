@@ -23,6 +23,8 @@ generated:
 - [party-member-vanishes-flaky](/tasks/party-member-vanishes-flaky.md) (done): the earlier fix for stale `DSPP` positions.
 - [Scenario format](/testing/scenario-format.md), the `-j4` load notes.
 
+- Seen again 2026-12-03 (pause-menu-save-quit worktree): --all first run and rerun failed at step 39 (`still in the pen`, all positions (0, 0)) at 121 s; alone it passed in 41 s.
+
 ## Approach
 - Read the failing run's events and shots (path in the `--all` summary under `build/harness/runs/`): is a member stuck in the pen (pathing with four members), or is the walk just slower than the scenario's timeouts?
 - Lengthen the walk's `until`/`timeout`, or move the stuck member by hand, depending on which.
