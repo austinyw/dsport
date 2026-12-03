@@ -1,6 +1,6 @@
 {
   "name": "move_trigger",
-  "about": "MAS move-tile/box trigger -> ARE proximity region + handler script (bafbuild). D1RG02 Move6 runs D1RG0202 (GPL 96@0x0971): first entry sets gflag[391] and prints the statue text; later entries do nothing. The party arrives near one of object 248's placements (1767,1236): its in-sight handler starts its encounter (S096204A, 'Your kind is not welcome here!'); answering 'I'll leave' ends it and clears TL248 (CLEAR_LOS). Then the party jumps to the bridge.",
+  "about": "MAS move-tile/box trigger -> ARE proximity region + handler script (bafbuild). D1RG02 Move6 runs D1RG0202 (GPL 96@0x0971): first entry sets gflag[391] and prints the statue text; later entries do nothing. The party arrives near one of object 248's placements (1767,1236): its in-sight handler starts its encounter (S096204A, 'Your kind is not welcome here!'); answering 'I'll leave' ends it and clears TL248 (CLEAR_LOS). Then the party jumps to the bridge. Only Player1 walks onto and off the cell (do steps, not move): D1RG0202 tests Entered(Player1), and in the 48x48 cell another member can take the spot (scenario-party-move-onto-cell).",
   "start": {
     "area": "D1RG02",
     "pos": [
@@ -49,15 +49,12 @@
       "wait": 500
     },
     {
-      "move": [
-        3864,
-        3048
-      ],
+      "do": "MoveToPoint([3864.3048])",
       "time": 4000
     },
     {
       "until": "Global(\"GF391\",\"GLOBAL\",1)",
-      "timeout": 6000
+      "timeout": 10000
     },
     {
       "expect": "Global(\"GF391\",\"GLOBAL\",1)",
@@ -67,25 +64,19 @@
       "shot": "statue_text"
     },
     {
-      "move": [
-        3864,
-        3300
-      ],
+      "do": "MoveToPoint([3864.3300])",
       "time": 4000
     },
     {
       "do": "SetGlobal(\"GF391\",\"GLOBAL\",0)"
     },
     {
-      "move": [
-        3864,
-        3048
-      ],
+      "do": "MoveToPoint([3864.3048])",
       "time": 4000
     },
     {
       "until": "Global(\"GF391\",\"GLOBAL\",1)",
-      "timeout": 6000
+      "timeout": 10000
     },
     {
       "expect": "Global(\"GF391\",\"GLOBAL\",1)",

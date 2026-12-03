@@ -9,7 +9,8 @@ missing stance only logs `Couldn't create animationfactory`. So the build:
 
 BAM names follow CharAnimations::GetAnimResRef (gemrb/core/CharAnimations.cpp) by avatars.2da TYPE,
 for the types the port uses: 0 CODE_MIRROR (VHR suffixes, unarmed weapon type), 3 TWO_FILES,
-9 TWO_FILES_3 (MMR suffixes, the 3D-rendered animations of tools/sprite3d.py), 11 FOUR_FRAMES, 13 FRAGMENT.
+9 TWO_FILES_3 (MMR suffixes, the 3D-rendered animations of tools/sprite3d.py), 11 FOUR_FRAMES, 13 FRAGMENT,
+21 TWO_FILES_5 (the DS1 creatures and party figures, tools/sprites.py creature_bam).
 Other types are reported as not modelled. The rendered animations in gemrb/sprite3d.json that the build added
 to avatars.2da are checked for every stance even when no CRE or script uses them yet.
 
@@ -27,7 +28,7 @@ STANCE_NAMES = ('ATTACK', 'AWAKE', 'CAST', 'CONJURE', 'DAMAGE', 'DIE', 'HEAD_TUR
                 'TWITCH', 'WALK', 'ATTACK_SLASH', 'ATTACK_BACKSLASH', 'ATTACK_JAB', 'EMERGE', 'HIDE',
                 'SLEEP', 'GET_UP')
 
-CODE_MIRROR, TWO_FILES, TWO_FILES_3, FOUR_FRAMES, FRAGMENT = 0, 3, 9, 11, 13
+CODE_MIRROR, TWO_FILES, TWO_FILES_3, FOUR_FRAMES, FRAGMENT, TWO_FILES_5 = 0, 3, 9, 11, 13, 21
 
 # AddVHRSuffix with WeaponType 0 (1H/unarmed) and RangedType 0; HEAD_TURN picks one of two at random,
 # HIDE appends nothing (the bare prefix)
@@ -39,6 +40,8 @@ _VHR = {ATTACK: ('a1',), ATTACK_SLASH: ('a1',), ATTACK_BACKSLASH: ('a3',), ATTAC
 _MMR = {ATTACK: 'a1', ATTACK_SLASH: 'a1', ATTACK_BACKSLASH: 'a1', SHOOT: 'a4', ATTACK_JAB: 'a2',
         AWAKE: 'sd', READY: 'sd', CONJURE: 'ca', CAST: 'sp', HEAD_TURN: 'sc', DAMAGE: 'gh', DIE: 'de',
         GET_UP: 'gu', EMERGE: 'gu', HIDE: '', SLEEP: 'sl', TWITCH: 'tw', WALK: 'wk'}
+# AddTwoFiles5Suffix: these stances are in <prefix>g2, the rest in g1
+_G2 = {ATTACK, SHOOT, ATTACK_BACKSLASH, ATTACK_JAB, CONJURE, ATTACK_SLASH, CAST}
 # AddFFSuffix: one file group per stance, then the part number 1-4
 _FF = {WALK: 'g1', ATTACK: 'g3', ATTACK_SLASH: 'g3', SHOOT: 'g3', ATTACK_BACKSLASH: 'g3',
        ATTACK_JAB: 'g3', CAST: 'g3', CONJURE: 'g3', HEAD_TURN: 'g2', HIDE: 'g2', AWAKE: 'g2',
@@ -52,6 +55,8 @@ def stance_bams(anim_type, prefix, stance):
         names = [p + s for s in _VHR[stance]]
     elif anim_type == TWO_FILES:                         # AddTwoFileSuffix: g1, plus g1e for the east-facing half
         names = [p + 'G1', p + 'G1E']
+    elif anim_type == TWO_FILES_5:                       # AddTwoFiles5Suffix: g2 for the attack-like stances
+        names = [p + ('G2' if stance in _G2 else 'G1')]
     elif anim_type == TWO_FILES_3:
         names = [p + _MMR[stance], p + _MMR[stance] + 'e']
     elif anim_type == FOUR_FRAMES:
@@ -301,6 +306,8 @@ def selftest():
               ((CODE_MIRROR, 'rabb', CONJURE), ['RABBCA']),
               ((TWO_FILES, 'D0000', DIE), ['D0000G1', 'D0000G1E']),
               ((TWO_FILES, 'DPC00', WALK), ['DPC00G1', 'DPC00G1E']),
+              ((TWO_FILES_5, 'DPC00', WALK), ['DPC00G1']),
+              ((TWO_FILES_5, 'D0001', ATTACK_SLASH), ['D0001G2']),
               ((TWO_FILES_3, 'D3HM', WALK), ['D3HMWK', 'D3HMWKE']),
               ((TWO_FILES_3, 'D3HM', ATTACK_JAB), ['D3HMA2', 'D3HMA2E']),
               ((TWO_FILES_3, 'D3HM', HIDE), ['D3HM', 'D3HME']),
@@ -313,7 +320,7 @@ def selftest():
         got = stance_bams(*args)
         if got != want:
             bad.append(f'{args}: {got} != {want}')
-    for t in (CODE_MIRROR, TWO_FILES, TWO_FILES_3, FOUR_FRAMES, FRAGMENT):  # every stance has a name, every type
+    for t in (CODE_MIRROR, TWO_FILES, TWO_FILES_3, FOUR_FRAMES, FRAGMENT, TWO_FILES_5):  # every stance has a name, every type
         for st in STANCES:
             if not stance_bams(t, 'X', st):
                 bad.append(f'type {t} stance {st}: no name')

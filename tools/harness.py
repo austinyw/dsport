@@ -142,8 +142,37 @@ def compile_scripts(sc):
              newline='\n').write(baf.write_bcs(blocks))
 
 
+def action_names():
+    """Lower-case action names GemRB can parse: the build's action.ids plus GemRB's own gemact.ids."""
+    names = set()
+    for p in (os.path.join(GAME, 'override', 'action.ids'), os.path.join(GEMRB, 'unhardcoded', 'shared', 'gemact.ids')):
+        if os.path.exists(p):
+            for line in open(p, encoding='latin-1'):
+                m = re.match(r'\s*(?:0x)?[0-9a-fA-F]+\s+(\w+)\s*\(', line)
+                if m:
+                    names.add(m.group(1).lower())
+    return names
+
+
+def unknown_do_actions(sc, known=None):
+    """`do` steps whose action (or ActionOverride's inner action) no ids file lists. GemRB's ExecuteString drops
+    such a string without a log line, so the step would silently do nothing."""
+    known = action_names() if known is None else known
+    bad = []
+    for st in sc.get('steps', []):
+        act = st.get('do')
+        if not isinstance(act, str):
+            continue
+        for m in (re.match(r'\s*(\w+)\s*\(', act), re.match(r'\s*ActionOverride\s*\(.*?,\s*(\w+)\s*\(', act, re.I)):
+            if m and m.group(1).lower() not in known:
+                bad.append(act)
+                break
+    return bad if known else []          # no ids file found (no build): nothing to check against
+
+
 def prepare(sc):
     compile_scripts(sc)
+    sc = dict(sc, do_unknown=unknown_do_actions(sc))
     tra = dsrc.TraTable.read(os.path.join(SRC, 'text', 'strings.tra'))
     want = [d.upper() for d in sc.get('dialogs', [])]
     for st in sc.get('steps', []):
@@ -867,6 +896,8 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
             e['ok'] = bool(re.search(e['pat'], log_txt)) != bool(e.get('absent'))
             expects.append(e)
     fails = [e for e in events if e['ev'] in ('fail', 'error', 'dialog_unknown')]
+    for act in sc.get('do_unknown', []):   # unknown_do_actions: GemRB dropped these steps without a word
+        out.append(f'WARN   "do" action not in action.ids/gemact.ids, GemRB ignored it: {act}')
     untils = [e for e in events if e['ev'] == 'until' and not e['ok']]
     done = next((e for e in events if e['ev'] == 'done'), None)
     effects = {e['seq']: e for e in events if e['ev'] == 'effects'}
