@@ -27,6 +27,9 @@ class Ctx:
         recs = json.load(open(recs)) if os.path.exists(recs) else []
         C.ITEMS = items.converted_ids(gpldata, recs)
         C.ITEM_NAMES = {r['rdff']: r['name'] or r['base_name'] for r in recs}
+        mons = os.path.join(paths.RECORDS, 'monsters.json')
+        C.MINDS = ({m['rdff_id']: m.get('mind', 2) for m in json.load(open(mons))}   # actors.py: default 2
+                   if os.path.exists(mons) else {})
         self.usewith = C.scan_usewith(gpldata, self.ft)       # object -> items it reacts to (USEWITH)
         self.clock = C.scan_clock(gpldata, self.ft)           # variable -> offsets compared with the time
         self.templates = C.scan_templates(gpldata, self.ft)   # objects TRANSFORM/CLONE copy
@@ -354,6 +357,7 @@ def drain(ctx, src_dir, stats, reasons):
         if ONLY and name not in ONLY:
             continue
         saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
+        C.DIALOG_SPEAKERS = tuple(sorted(ctx.speakers.get(name, ()))) if len(item) == 2 else ()
         if gname is not None:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
         hosts = ctx.dialog_hosts.get(name)
@@ -386,6 +390,7 @@ def drain(ctx, src_dir, stats, reasons):
             ctx.in_dialog = False
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
             C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
+            C.DIALOG_SPEAKERS = ()
         if not ok:
             stats['no_text'] += 1; todo_lines.append(f'{name}: no text (needs BCS)'); continue
         todo = write_dialog(b, ctx, src_dir, f'{name}: GPL chunk {ch} {what}')
