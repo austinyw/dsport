@@ -4,12 +4,13 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [DS2 build: parse DS2 creature records and place DS2 actors](ds2-build-actors.md) - DS2 monsters.json is read with the DS1 combat layout and is garbage; parse the DS2 (1,2,49)+(3,3,66) creature records, then run ActorBuilder in build_ds2.py and write its avatars rows. (P3, M)
 * [DS2 build: Stage B into build/ds2 and DS2 cfgs](ds2-build-stage-b.md) - Compile work/ds2/src into a DS2 game folder (OUT/ds2) with its own launch cfgs, by parametrising build_game.compile_game by game instead of copying it. (P3, M)
 * [DS2 build: the translator over the DS2 GPL](ds2-build-translator.md) - Run translate.driver and bafbuild over the DS2 GPLDATA in build_ds2.py: dialogs (.d), area and object scripts (.baf), strings.tra, exits, journal and stores into work/ds2/src. (P3, L)
 * [Move boxes retrigger for every party member](move-box-party-retrigger.md) - A move box handler guarded by Entered([ANYONE]) runs again for each member that walks in, so a trailing member restarts its dialog and cancels the Yes teleport of D1RG26's hole. (P3, M)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P3, S)
+* [DS2 build: actor AI mind and door ids for DS2 objects](ds2-actor-mind-doors.md) - DS2 creatures all get mind 2 (DSCOMBAT) because no DS2 mind byte is known, and actors/doors use DS1 door id ranges on DS2 objects. Find both in the DS2 data. (P4, M)
+* [DS2 build: memorised spells for DS2 creatures](ds2-creature-spells.md) - ActorBuilder gives DS2 creatures no spells: creature_spells.CastRules reads DS1 DSUN.EXE spell sets. Find the DS2 EXE spell-set and slot tables and the DS2 SPIN ids, then memorise them like DS1. (P4, M)
 * [Dialog portrait switching](dialog-portrait-switch.md) - Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker's dialog uses several, not only the speaker's main portrait. (P5, M)
 * [DS2 first-visit bit flags (gnum[23] & mask)](ds2-intro-bit-flags.md) - Translate DS2 bit tests and sets on a global (gnum[23] & 256 == 0, gnum[23] |= 256) so the first-visit Dregoth line plays once and the random INTR39-41 line afterwards. (P5, S)
 * [DS2 region 01 scripts take 6.5 minutes (script-started dialogs)](ds2-region01-dialog-cost.md) - translate_inits for DS2 region 01 takes 390 s of the ~10 min full DS2 translation: about 24 script dialogs of GPL 46/47 at ~9 s each, many hitting MAX_STATES before a retry passes. (P5, S)
@@ -279,6 +280,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [DLG size](dlg-size.md) - DLG files take 117 MB; G1570001.DLG alone is 16 MB. (P3, M)
 * [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L)
 * [Check DS1 encumbrance against the strmod.2da weight allowance](ds-encumbrance-rule.md) - strmod.2da now carries the PHB weight allowance (STR 10: 40 lb), and GemRB halves a PC's speed above it and stops them above twice it. Find whether DS1 has encumbrance at all and match it. (P3, S)
+* [DS2 build: parse DS2 creature records and place DS2 actors](ds2-build-actors.md) - DS2 monsters.json is read with the DS1 combat layout and is garbage; parse the DS2 (1,2,49)+(3,3,66) creature records, then run ActorBuilder in build_ds2.py and write its avatars rows. (P3, M)
 * [DS2 build: actors and items from the DS2 records](ds2-build-actors-items.md) - Make tools/actors.py and tools/items.py work on DS2: DS2 GPLDATA has no IT1R item base table, so find where DS2 keeps it, then place DS2 actors and item piles in the build_ds2.py areas and write DI<rdff>.ITM. (P3, M)
 * [DS2 GPL disassembly](ds2-gpl-disassembly.md) - DS2 GPL disassembles 258/350 chunks; fix the rest before Phase 5. (P3, M)
 * [DS2 GPL 37 bytecode fix](ds2-gpl37-fix.md) - Patch the one bad operand byte in DS2 GPL 37 so its after-talk state save runs. (P3, S)

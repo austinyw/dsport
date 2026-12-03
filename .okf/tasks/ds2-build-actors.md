@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: parse DS2 creature records and place DS2 actors'
 description: 'DS2 monsters.json is read with the DS1 combat layout and is garbage; parse the DS2 (1,2,49)+(3,3,66) creature records, then run ActorBuilder in build_ds2.py and write its avatars rows.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 depends_on: []
@@ -29,3 +29,9 @@ generated:
 
 ## Done when
 `build_ds2.py` writes DS2 actors into the area sources with sane names and stats, and DS1 records/builds are unchanged.
+
+## Result (agent, 2026-12-03)
+- `ds1_parsers.parse_ds2_monsters` (+ `ds2_carried_items`, 23-byte item records) reads the (1,2,49) combat block and the (3,3,66) charrec in `parse_monsters`' keys; `dump_records.py` picks it for DS2. `extract/ds2/records/monsters.json` regenerated: 340 creatures, full names (Tarrasque, Draxan, Int.Devourer), sane hp/AC/THAC0/classes. `mind` is 2 for all (no DS2 mind byte known), `special_atk`/`special_def` are the low/high bytes of the +14 word, `icon` 0.
+- `build_ds2.py` runs ActorBuilder: 206 actor types, 362 actors placed in the 19 areas (pile ids exclude actors), `bin/avatars-ds.rows` (build_game.AVATAR_ROWS), `creatures/names.yaml` + `text/strings.tra` (a fresh TraTable; ds2-build-translator should take it over).
+- `ActorBuilder.casts` is None on DS2 (DS1's DSUN.EXE spell sets don't apply): follow-up [ds2-creature-spells](/tasks/ds2-creature-spells.md). DS1 mind byte and DS1 door id ranges still apply to DS2: [ds2-actor-mind-doors](/tasks/ds2-actor-mind-doors.md).
+- DS1: `parse_monsters` is untouched; a fresh DS1 dump differs from main's `extract/ds1/records/monsters.json` only by older parser fixes (signed AC on 10 rows, icon/special_def split), so that stored file is stale, not changed by this task (actors.ds_ac already copes).
