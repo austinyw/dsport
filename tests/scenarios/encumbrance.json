@@ -1,0 +1,31 @@
+{
+  "name": "encumbrance",
+  "about": "DS1 never slows a loaded PC: its only live weight rule refuses an item move above the STR max press (DSUN.EXE carry table, 'Too heavy a load to carry'), so strmod.2da WEIGHT_ALLOWANCE is that max press (STR 10: 115 lb). Player1 (STR 10) gets a 95 lb DS1 load (DI01022 75 lb + DI01036 20 lb): above twice the PHB allowance (40 lb, which made GemRB stop the PC) but inside 115 lb, so GemRB's encumbrance factor (Actor::GetEncumbranceFactor: weight <= allowance 1, <= 2x 2, else cannot move) is 1. Another 40 lb (DI02004 + DI01033) takes the load past what DS1 would let the PC carry; GemRB then halves the speed (factor 2) instead of refusing the item.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      1464,
+      456
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 30,
+  "steps": [
+    {
+      "wait": 800
+    },
+    {
+      "py": "from ie_stats import *\nGemRB.SetPlayerStat(1, IE_STR, 10)\nGemRB.SetPlayerStat(1, IE_STREXTRA, 0)\nw0 = GemRB.GetPlayerStat(1, IE_ENCUMBRANCE)\nGemRB.SetVar('EncW0', w0)\nprint('start weight', w0, 'allowance', GemRB.GetMaxEncumbrance(1))\nassert w0 <= 20, ('Player1 starts loaded', w0)\nGemRB.CreateItem(1, 'DI01022')\nGemRB.CreateItem(1, 'DI01036')",
+      "time": 400
+    },
+    {
+      "py": "from ie_stats import *\nfactor = lambda w, m: 1 if w <= m else 2 if w <= 2 * m else 0\nw0, w, m = GemRB.GetVar('EncW0'), GemRB.GetPlayerStat(1, IE_ENCUMBRANCE), GemRB.GetMaxEncumbrance(1)\nprint('ds1 load', w, 'allowance', m, 'factor', factor(w, m))\nassert m == 115, ('STR 10 allowance is not the DS1 max press', m)\nassert w == w0 + 95, ('load weight', w0, w)\nassert factor(w, 40) == 0 and factor(w, m) == 1, ('a 95 lb load must keep full speed', w, m)\nGemRB.CreateItem(1, 'DI02004')\nGemRB.CreateItem(1, 'DI01033')",
+      "time": 400
+    },
+    {
+      "py": "from ie_stats import *\nfactor = lambda w, m: 1 if w <= m else 2 if w <= 2 * m else 0\nw0, w, m = GemRB.GetVar('EncW0'), GemRB.GetPlayerStat(1, IE_ENCUMBRANCE), GemRB.GetMaxEncumbrance(1)\nprint('over max press', w, 'allowance', m, 'factor', factor(w, m))\nassert w == w0 + 135 and factor(w, m) == 2, ('above the DS1 max press GemRB halves the speed', w, m)\nprint('encumbrance ok')"
+    }
+  ]
+}
