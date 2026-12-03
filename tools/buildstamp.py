@@ -23,6 +23,9 @@ BUILD_ENTRY = 'tools/build_game.py'
 GUI_PREFIX = 'gemrb/GUIScripts/'   # the harness syncs these into a build itself
 STAMP_A = os.path.join(paths.WORK, 'ds1', 'buildstamp-a.json')
 STAMP_B = os.path.join(paths.OUT, 'BUILD_STAMP.json')
+# GemRB demo files Stage A reads (build_game.extract, actors, creature_spells, translate.bafbuild): another GemRB
+# install with other copies of these needs Stage A again; otherwise only Stage B depends on the install.
+DEMO_A_INPUTS = ('dialog.tlk', 'override/rabbit.cre')
 
 
 def _git(*args, env=None):
@@ -136,10 +139,24 @@ def clear(p):
         os.remove(p)
 
 
+def demo_inputs():
+    """{file: sha1 or None} of the GemRB demo files Stage A reads (DEMO_A_INPUTS)."""
+    import hashlib
+    out = {}
+    for f in DEMO_A_INPUTS:
+        try:
+            out[f] = hashlib.sha1(open(os.path.join(paths.DEMO, f), 'rb').read()).hexdigest()
+        except OSError:
+            out[f] = None
+    return out
+
+
 def snapshot():
     """The sources as they are now. build_game.py takes one before it imports the translator and stamps each stage
-    with it: a file changed while the build runs (a merge into main mid-build) then leaves the build STALE."""
-    return {'commit': head(), 'files': current()}
+    with it: a file changed while the build runs (a merge into main mid-build) then leaves the build STALE.
+    gemrb and demo: the GemRB install ($DS_GEMRB) Stage B deployed and the demo files Stage A read, so switching
+    GemRB asks for b alone unless those demo files differ."""
+    return {'commit': head(), 'files': current(), 'gemrb': paths.GEMRB, 'demo': demo_inputs()}
 
 
 def write_a(snap=None):
@@ -170,11 +187,16 @@ def stale(ignore_gui=False):
     da = _diff(a['files'], cur, 'tools/')
     if da:
         return {'stage': 'ab', 'why': f'tools changed since Stage A ({a["commit"]}): {_few(da)}'}
+    if a.get('demo') is not None and a['demo'] != demo_inputs():
+        return {'stage': 'ab', 'why': f'GemRB demo files Stage A read differ in {paths.GEMRB} '
+                                      f'(Stage A used {a.get("gemrb")})'}
     b = _read(STAMP_B)
     if not b:
         return {'stage': 'b', 'why': f'no game stamp {STAMP_B} (built before buildstamp.py, or never built)'}
     if (b.get('a') or {}).get('files') != a['files']:
         return {'stage': 'b', 'why': 'Stage A was rerun after the game was compiled'}
+    if b.get('gemrb') and os.path.normcase(b['gemrb']) != os.path.normcase(paths.GEMRB):
+        return {'stage': 'b', 'why': f'built for GemRB {b["gemrb"]}, $DS_GEMRB is now {paths.GEMRB}'}
     db = [p for p in _diff(b['files'], cur) if not (ignore_gui and p.startswith(GUI_PREFIX))]
     if db:
         return {'stage': 'b', 'why': f'sources changed since the game was built ({b["commit"]}): {_few(db)}'}
