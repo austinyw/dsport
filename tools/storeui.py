@@ -15,13 +15,14 @@ not committed) writes into the build's override:
   dsstbtn.bam   the Buy/Sell/Done button: BMP 5016 (a 98x32 stone button) nine-sliced to the button
                 size; frames: 0 up, 1 pressed (darker, shifted 1 px), 2 disabled (dimmed)
   dsslot.bam    the item slot (task store-window-ds-slots): BMP 13007, DS1's 18x18 inventory slot (the
-                cells of the 13008 grid), nine-sliced at scale 2 to 42x42; frame 1 (selected) adds an
-                orange rim
+                cells of the 13008 grid), nine-sliced at scale 2 to 42x42; frame 1 (selected) adds a
+                gold rim (DS2's carry outline)
   dsscrl.bam    the scrollbar: DS1 has none (its inventory pages with MORE), so the arrows and slider are
                 BMP 5016's stone with an orange triangle, the trough the 13007 slot's middle rows, tiled
 The DS2 build reads DS2's RESOURCE.GFF: the same ids except the panel stone (BMP 12003) and the button
 (BMP 19003), see dialogui.PANELS and BUTTONS (ds2-ui-art-rules).
-Text uses the DS colours of the dialog window: orange (255,166,0), yellow (231,235,24) for the title.
+Text uses the DS colours of the dialog window: orange (255,166,0), yellow (231,235,24) for the title;
+cost, value and party gold use DS2's gold (251,211,69), the colour of its prices and money.
 
 Run: .venv/Scripts/python.exe tools/storeui.py              (rewrites guistore.chu; rerun after layout changes)
      .venv/Scripts/python.exe tools/storeui.py <game> <out>  (the art only, as the build does)
@@ -45,6 +46,7 @@ TITLE_BOX = (20, 12, 600, 26)  # store name label (x, y, w, h), drawn over the t
 
 TEXT = (255, 166, 0, 0xFF)          # DS orange (dialog text, dialog-window-look)
 TITLE = (231, 235, 24, 0xFF)        # DS yellow ("WHAT DO YOU SAY?")
+GOLD = (251, 211, 69, 0xFF)         # DS2's gold: prices, money and the carry outline (ref/captures, task store-window-ds1-capture)
 BTN = 'DSSTBTN'
 BTN_W, BTN_H = 117, 25
 SLOT, SLOT_W = 'DSSLOT', 42          # item slot BAM (frames: 0 normal, 1 selected)
@@ -81,9 +83,9 @@ def controls():
          label(LBL + 0, *TITLE_BOX, ALIGN_CENTER, color=TITLE),  # store name
          label(LBL + 1, LEFT_X, 42, 290, 22, ALIGN_LEFT),   # "Store"
          label(LBL + 2, RIGHT_X, 42, 290, 22, ALIGN_LEFT),  # character name
-         label(LBL + 0x30, LEFT_X, 366, 168, 25, ALIGN_LEFT),    # cost of the selected stock
-         label(LBL + 0x31, RIGHT_X, 366, 168, 25, ALIGN_LEFT),   # value of the selected items
-         label(LBL + 0x40, LEFT_X, 404, 300, 25, ALIGN_LEFT)]    # party gold
+         label(LBL + 0x30, LEFT_X, 366, 168, 25, ALIGN_LEFT, color=GOLD),    # cost of the selected stock
+         label(LBL + 0x31, RIGHT_X, 366, 168, 25, ALIGN_LEFT, color=GOLD),   # value of the selected items
+         label(LBL + 0x40, LEFT_X, 404, 300, 25, ALIGN_LEFT, color=GOLD)]    # party gold
     for side, x in ((10, LEFT_X), (20, RIGHT_X)):
         for i in range(ROWS):
             y = ROW_Y + i * ROW_H
@@ -171,14 +173,15 @@ def _disabled(im):
 
 
 def slot_frames(slot):
-    """BMP 13007 (DS1's 18x18 inventory slot) -> SLOT x SLOT: 0 normal, 1 selected (DS orange rim)."""
+    """BMP 13007 (DS1's 18x18 inventory slot) -> SLOT x SLOT: 0 normal, 1 selected (DS gold rim, as DS2
+    outlines the backpack grid while an item is carried)."""
     from PIL import ImageDraw
     from dialogui import nine_slice
     up = nine_slice(slot, SLOT_W, SLOT_W, scale=2, rim=2)
     sel = up.copy()
     d = ImageDraw.Draw(sel)
     for i in range(2):
-        d.rectangle((i, i, SLOT_W - 1 - i, SLOT_W - 1 - i), outline=TEXT)
+        d.rectangle((i, i, SLOT_W - 1 - i, SLOT_W - 1 - i), outline=GOLD)
     return [up, sel]
 
 
