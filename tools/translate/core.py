@@ -130,13 +130,15 @@ def _kills_register(ins, k):
         return False
     if ins.name == 'CLONE' or (ins.name == 'REQUEST' and ins.args and ins.args[0] == ('num', 9)):
         return True
-    def has_clobber(x):
-        if isinstance(x, (list, tuple)):
-            if len(x) > 1 and x[0] == 'call':
-                return x[1].name not in REG_KEEPING_CALLS or any(has_clobber(a) for a in x[1].args)
-            return any(has_clobber(y) for y in x)
-        return False
-    return has_clobber(ins.args)
+    return _has_clobber(ins.args)
+
+
+def _has_clobber(x):
+    if isinstance(x, (list, tuple)):
+        if len(x) > 1 and x[0] == 'call':
+            return x[1].name not in REG_KEEPING_CALLS or any(_has_clobber(a) for a in x[1].args)
+        return any(_has_clobber(y) for y in x)
+    return False
 
 
 def _chunk_reads_or_calls(ctx, cid, k):
@@ -280,16 +282,19 @@ def reads_reg_from(ctx, chunk, addr, k, stack=()):
             cache[ck] = (False, ret)
         return res
 
-    r, ret, _ = walk(chunk, addr, frozenset())
-    if r:
-        return True
-    for rc, ra in reversed(stack):
-        if not ret:
-            return False
-        r, ret, _ = walk(rc, ra, frozenset())
+    try:
+        r, ret, _ = walk(chunk, addr, frozenset())
         if r:
             return True
-    return False
+        for rc, ra in reversed(stack):
+            if not ret:
+                return False
+            r, ret, _ = walk(rc, ra, frozenset())
+            if r:
+                return True
+        return False
+    finally:
+        del walk                 # frees the function <-> closure cell cycle now (see _clobber_walk)
 
 
 def clobber_registers(e, env):
@@ -297,27 +302,34 @@ def clobber_registers(e, env):
     RANGE(a, b) / GET_LOS(a, b, r) with b a fixed object (name(-id), or a register holding one) set it to b:
     the nearest of b's matches, which for an object placed once is that object. They return 999 / 0 and
     leave gname[8] alone when b has no match, but a script tests for that before it uses gname[8]."""
-    def walk(x):
-        if not isinstance(x, (list, tuple)):
-            return
-        if len(x) > 1 and x[0] == 'call':
-            n, args = x[1].name, x[1].args
-            for a in args:
-                walk(a)
-            if n in REG_SETTING_CALLS and len(args) > REG_SETTING_CALLS[n]:
-                b = unwrap(args[REG_SETTING_CALLS[n]])
-                oid = (b[1] if b[0] == 'name' else
-                       env.get(f'_regid{b[2]}') if b[0] == 'var' and b[1] == 'gname' else None)
-                ref = obj_ref(b, env, None) if b[0] in ('name', 'var') and (b[0] == 'name' or b[1] == 'gname') \
-                    else None
-                set_register(env, REG_OTHER, ref if oid is not None else None, oid)
-            elif n not in REG_KEEPING_CALLS:
-                for k in REG_CLOBBERED_BY_CALLS:
-                    set_register(env, k, None)
-            return
-        for y in x:
-            walk(y)
-    walk(e)
+    _clobber_walk(e, env)
+
+
+# A recursive local function is a reference cycle (function <-> its closure cell) that only the cyclic GC
+# frees: called ~100,000 times per big dialog build, they made GC passes ~18% of DS2 region 01's time
+# (ds2-region01-dialog-cost). Recursive helpers on the dialog hot path are module-level or `del`ed after use.
+def _clobber_walk(x, env):
+    if not isinstance(x, (list, tuple)):
+        return
+    if len(x) > 1 and x[0] == 'call':
+        n, args = x[1].name, x[1].args
+        for a in args:
+            _clobber_walk(a, env)
+        if n in REG_SETTING_CALLS and len(args) > REG_SETTING_CALLS[n]:
+            b = unwrap(args[REG_SETTING_CALLS[n]])
+            oid = (b[1] if b[0] == 'name' else
+                   env.get(f'_regid{b[2]}') if b[0] == 'var' and b[1] == 'gname' else None)
+            ref = obj_ref(b, env, None) if b[0] in ('name', 'var') and (b[0] == 'name' or b[1] == 'gname') \
+                else None
+            set_register(env, REG_OTHER, ref if oid is not None else None, oid)
+        elif n not in REG_KEEPING_CALLS:
+            for k in REG_CLOBBERED_BY_CALLS:
+                set_register(env, k, None)
+        return
+    for y in x:
+        _clobber_walk(y, env)
+
+
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
 REG_REGION = 4                    # gname[4], the current region: static while translating code that can only
                                   # run in one region (move-trigger handlers and the dialogs only they start)
