@@ -1,0 +1,28 @@
+{
+  "name": "journal_alliance",
+  "about": "Quest journal (translate/journal.py), the allies against Draj: meeting each leader (GF192 Chaya of Cedrilte, GF177 Hesutu, GF719 Kalinin) opens a quest entry; the join flag (GF136 Cedrilte sends warriors, GF178 Hesutu supplies weapons, GF268 Kalinin meets us at Teaquetzl) adds a done entry and moves the quest entry to done. Starts in D1RG29 like journal_teaquetzl.",
+  "start": {"area": "D1RG29", "pos": [2920, 2634], "globals": {"GF192": 0, "GF136": 0, "GF177": 0, "GF178": 0, "GF719": 0, "GF268": 0}, "pre_globals": {"DS_AREA": 1042}},
+  "timeout": 60,
+  "steps": [
+    {"wait": 1000},
+    {"journal": "The Warriors of Cedrilte", "absent": true, "label": "no Cedrilte entry before the flag"},
+    {"do": "SetGlobal(\"GF192\",\"GLOBAL\",1)", "time": 300},
+    {"do": "SetGlobal(\"GF177\",\"GLOBAL\",1)", "time": 300},
+    {"do": "SetGlobal(\"GF719\",\"GLOBAL\",1)", "time": 300},
+    {"until": "Global(\"JQKAL1\",\"GLOBAL\",1)", "timeout": 3000},
+    {"journal": "The Warriors of Cedrilte", "section": "quest", "label": "Cedrilte quest open"},
+    {"journal": "Last of Rukdrahch's Tribe", "section": "quest", "label": "Hesutu quest open"},
+    {"journal": "A Band of Travelers", "section": "quest", "label": "Kalinin quest open"},
+    {"do": "SetGlobal(\"GF136\",\"GLOBAL\",1)", "time": 300},
+    {"do": "SetGlobal(\"GF178\",\"GLOBAL\",1)", "time": 300},
+    {"do": "SetGlobal(\"GF268\",\"GLOBAL\",1)", "time": 300},
+    {"until": "Global(\"JQKAL2\",\"GLOBAL\",1)", "timeout": 3000},
+    {"journal": "Cedrilte Joins the Alliance", "section": "done", "label": "Cedrilte joined"},
+    {"journal": "Weapons for Teaquetzl", "section": "done", "label": "Hesutu supplies weapons"},
+    {"journal": "Kalinin Joins the Alliance", "section": "done", "label": "Kalinin joined"},
+    {"journal": "The Warriors of Cedrilte", "section": "done", "label": "Cedrilte quest solved"},
+    {"journal": "Last of Rukdrahch's Tribe", "section": "done", "label": "Hesutu quest solved"},
+    {"journal": "A Band of Travelers", "section": "done", "label": "Kalinin quest solved"},
+    {"journal": "A Band of Travelers", "section": "quest", "absent": true, "label": "Kalinin quest no longer open"}
+  ]
+}
