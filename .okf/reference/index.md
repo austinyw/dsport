@@ -4,6 +4,7 @@
 * [AD&D 2e Dark Sun books](tabletop-books.md) - The 25 tabletop PDFs as a rules source: per-page text and a keyword index from tools/pdf_index.py, and how to query them.
 * [Dark Sun data formats](dark-sun-data-formats.md) - Working notes on the DS1/DS2 GFF container, chunk types, images, SCMD sprites and GPL, verified with tools/gff.py.
 * [DS2 script object-field map](ds2-field-map.md) - DS2's GPL field numbers (OBJEX FNFO 1-3), their DS1 equivalents, and which the translator maps (core.fpath).
+* [DS2 REQUEST codes](ds2-request-codes.md) - What each DS2 GPL REQUEST code does (DSUN.EXE overlay 35), which DS1 codes keep their meaning, and what the translator maps.
 * [GemRB reference](gemrb-reference.md) - Doc/source/IESDP links and the GemRB 0.9.5 engine facts the darksun GameType depends on.
 * [GemRB upstream MR conventions](gemrb-upstream-mrs.md) - Distilled standards for submitting upstream PRs to github.com/gemrb/gemrb, from CONTRIBUTING.md, CI configs, and all 648 PRs.
 * [Building GemRB from source](gemrb-source-build.md) - tools/gemrb_build.py: RelWithDebInfo builds with .pdb files into gemrb-build\<name>-install, running the suite on them, reading crash dumps with cdb.

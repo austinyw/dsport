@@ -16,6 +16,86 @@ if os.path.exists(_reqf):
     for m in re.finditer(r'code = (\d+)\s+name = "([^"]+)"\s+doc = "([^"]*)"', txt):
         _REQ[int(m.group(1))] = (m.group(2), m.group(3))
 
+# DS2 REQUEST codes (DSUN.EXE overlay 35: dispatcher +0x165, jump table +0x6c7, codes 1-53; read with
+# tools/x86dis16.py --ds2-request N; .okf/reference/ds2-request-codes.md). Codes 1-13, 15, 17-20 have DS1's arms
+# (_REQ). 14 (ARENA_BOUT) and 16 (MUSIC_LEVEL) are empty functions in DS2. Only the codes the DS2 scripts call
+# are listed; others keep "REQUEST n".
+DS2_REQ = {
+    29: ('SAVE_LOCALS', "copy the script's locals aside (around CALL_GLOBAL)"),
+    30: ('RESTORE_LOCALS', "copy them back"),
+    31: ('SET_CELL_FLAG', 'cell (a, b) gets map flag 4'),
+    32: ('CLEAR_CELL_FLAG', 'cell (a, b) loses map flag 4'),
+    33: ('MAP_BORDER', 'the view scrolls only inside cells (a/1000, a%1000) + (b/1000, b%1000) (sub-map regions)'),
+    34: ('OVERHEAD_MAP', 'the automap shows BMP region*25 + a + 20100 (sub-map regions)'),
+    37: ('FADE', 'a = 0/1, b = 0: black out the screen; b = 1: fade in from black'),
+    38: ('VIEW_CELL', 'scroll the view to cell (a, b)'),
+    39: ('TRANSITION_LINE', 'INTRb.VOC plays at the next region change'),
+    44: ('SPEECH', 'play voice line SPCHa.VOC (when the CD speech is on)'),
+    49: ('SET_FIELD', 'field a of every matching object = b'),
+    50: ('CD_SPEECH', '1 = CD audio with speech, 2 = CD audio, 0 = none'),
+    52: ('COMBAT_MUSIC_LEVEL', 'combat music intensity a (DJ.DAT bucket: < 4 low, 4-7 mid, > 8 high)'),
+}
+DS2_EMPTY_REQ = (14, 16)            # empty arms in DS2: DS1's ARENA_BOUT and MUSIC_LEVEL must not fire there
+# REQUEST 49 fields on a combat record (ovr35+0x259d): 0 id (+6), 23 allegiance (+0x15), 32 facing (+0x1F, 0-7
+# clockwise from north, then the sprite is redrawn); also 13/14 (words +0/+2), 18/19 (+0xE/+0xF), 25 (flags
+# byte +0x18), 33 (+0x20). Other object kinds take other fields (3, 7).
+F49_ID, F49_ALLEGIANCE, F49_FACING = 0, 23, 32
+
+
+def ds_facing_ie(d):
+    """DS facing 0-7 (clockwise from north) -> IE orientation 0-15 (0 south, 4 west, 8 north, 12 east)."""
+    return (8 + 2 * d) % 16
+
+
+def ds2_request(code, ins, env, chunk, ctx):
+    """DS2-only REQUEST codes -> (actions, why), or None when DS1's mapping applies."""
+    if code in DS2_EMPTY_REQ or code in (29, 30):
+        # 29/30 keep the caller's locals across a CALL_GLOBAL (DS2 shares one local area); IE locals are per chunk
+        # (core.var_name), so a callee never clobbers them
+        return [], None
+    if code == 37:                          # FADE(who, a, b)
+        a, b = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
+        if b == 1:                          # the region's palette back, in steps (ovr35+0x1d2e)
+            return ['FadeFromColor([20.0],0)'], None
+        if b == 0 and a in (0, 1):          # palette zeroed at once (ovr35+0x284d); GemRB un-fades by itself if no
+            return ['FadeToColor([1.0],0)'], None       # FadeFromColor follows (GlobalTimer fadeOutFallback)
+        return [], 'FADE with a computed mode'
+    if code == 38:                          # VIEW_CELL(who, x, y): the view moves to the cell
+        if (ins.args[2], ins.args[3]) == CELL and env.get('getxy'):
+            return [f'MoveViewObject({env["getxy"]},0)'], None
+        x, y = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
+        if isinstance(x, int) and isinstance(y, int) and ctx.has_region(ctx.region):
+            _, px, py = ctx.point(ctx.region, x, y)
+            return [f'MoveViewPoint([{px}.{py}],0)'], None
+        return [], 'VIEW_CELL at a computed cell'
+    if code == 44:                          # SPEECH(who, n): build_ds2.speech_lines writes spch<n>.wav
+        n = C.static(ins.args[2], env, chunk)
+        if isinstance(n, int) and 0 < n < 1000:
+            return [f'PlaySoundNotRanged("SPCH{n}")'], None
+        return [], 'SPEECH with a computed line'
+    if code == 49:                          # SET_FIELD(who, field, value) on every match
+        who = C.obj_ref(ins.args[1], env, chunk)
+        f, v = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
+        if not who:
+            return [], f'SET_FIELD {f} of a computed object'
+        if f == F49_FACING and isinstance(v, int):
+            return _who_actions(who, f'Face({ds_facing_ie(v & 7)})'), None
+        if f == F49_ALLEGIANCE and isinstance(v, int):
+            return set_allegiance(who, owner_id(ins.args[1], ctx, env), allegiance_ea(v, 'ds2'), ctx), None
+        if f == F49_ID:                     # the object takes another id: it answers to that name from now on
+            n = _object_id(ins.args[3])
+            if n is None:
+                n = C.name_value(v)
+            if n is not None:
+                return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
+            return [], 'SET_FIELD 0 (id) to a computed id'
+        return [], f'SET_FIELD {f}: {"field" if isinstance(f, int) else "computed field"} with no IE equivalent'
+    if code in DS2_REQ:
+        nm, doc = DS2_REQ[code]
+        return [], f'{nm}: {doc}'
+    return None
+
+
 CELL = (('var', 'gname', 1), ('var', 'gname', 2))        # the cell GETXY(obj) wrote
 
 
@@ -455,7 +535,11 @@ def map_action(ins, env, chunk, ctx):
         return [], None if who else 'SET_OTHER of a computed object'
     if n == 'REQUEST':
         code = C.static(ins.args[0], env, chunk)
-        if code == 9:                       # TRANSFORM: replace the object with OJFF a (b != 0: at its start)
+        if getattr(ctx, 'game', 'ds1') == 'ds2' and code != 39:     # 39 (TRANSITION_LINE) is mapped below
+            r = ds2_request(code, ins, env, chunk, ctx)
+            if r is not None:
+                return r
+        if code == 9:                      # TRANSFORM: replace the object with OJFF a (b != 0: at its start)
             who, oid = C.obj_ref(ins.args[1], env, chunk), _object_id(ins.args[2])
             if who and oid is not None:
                 # at the object's current place; "at its start" (b != 0) is the same unless it moved

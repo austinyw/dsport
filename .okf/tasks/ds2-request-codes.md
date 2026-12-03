@@ -3,7 +3,7 @@ type: task
 title: 'DS2 REQUEST codes: map the ones DS1 does not have'
 description: 'The DS2 GPL calls REQUEST 29, 30, 33, 34, 37, 38, 44, 49 and 52 (2,300+ TODO lines); find what each does in DS2 DSUN.EXE and translate it, and check that the DS1 codes (14 ARENA_BOUT, 17, 38 ...) mean the same in DS2.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: M
 depends_on: [/tasks/ds2-build-translator.md]
