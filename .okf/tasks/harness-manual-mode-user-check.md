@@ -35,6 +35,7 @@ In a PowerShell window (from `D:\Downloads\gemrb\dsport`):
 2. Talk to the prisoner, ask about water, then free him ("I'll free you!").
 3. Press Alt+F4. The game closes, and the console prints `scenario prisoner_free: PASS ... end: manual, closed by the user` plus `(run archived to ...)`.
 4. The report lists `dialog G00503A3 opened`, the pages with `>` on your replies, `var` lines (e.g. `L005F08 0->1`, `TW319 0->1`), and `actor  DS318 removed` / `actor  DS319 created`, in a few dozen lines.
+5. Optional (added by [harness-play-to-scenario](/tasks/harness-play-to-scenario.md)): `.venv/Scripts/python.exe tools/play2scenario.py <the archived run folder> --stdout` prints a draft scenario: `talk DS318`, the two `say` steps, `continue`, `until Exists("DS319")`, a `dialog` step for 319 only if you talked to him (a manual click is not recorded; its note says so), and expects such as `L005F08 = 1`, `!Exists("DS318")`. A session can turn that draft into a passing scenario; no need to run it yourself.
 
 Answer: works / what went wrong. If Alt+F4 shows a GemRB quit prompt or the host hangs, file a fix task.
 
