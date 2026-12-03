@@ -3,7 +3,7 @@ type: task
 title: 'Scenario bout_pacing is flaky under parallel runs'
 description: 'bout_pacing failed once in harness --all -j4 (Celgor died in round 1, so the "bout still on after one round" expects failed) and passed on the rerun: its expects depend on dice rolls.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
@@ -28,3 +28,6 @@ Recount the attacks in a failing run (`harness.parse_combat(run.log)`, group by 
 
 ## Done when
 `bout_pacing` passes in three `harness.py --all` runs in a row without reruns.
+
+## Result (2026-12-02)
+It is dice, plus a shared seed. GemRB seeds its RNG from `time()`, so the four `--all -j4` copies started in the same second rolled identical dice. With one seed, all four failed the same way: the two sligs (bout fighters, see arena-bout-sligs) hit Celgor with three criticals in a row (8+6+8 = 22 against 18 HP) in round 1, after a single rampager swing (a miss). The rerun one at a time got a new seed and passed. Six sequential runs (six seeds) all passed, lasting 25-53 s, with the sligs nearly always missing. No RNG seed is available, so the scenario now checks only what DS guarantees: the `wait 6000` with "bout still on" and "Celgor still stands" is gone, and the rampager-on-Celgor count is `min_count` 1 (was 4). The checks on the real causes stay: AC signed, Luck 0, no rampager hit above 24. Verified with `harness.py --all -j4 --retry 0` over four copies of bout_pacing, three times in a row: 12/12 PASS, no reruns. These were scenario-only runs on the worktree's own build; a full-suite `--all` was not run, since only this scenario changed. Follow-up: [harness-rng-seed](/tasks/harness-rng-seed.md).
