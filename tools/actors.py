@@ -45,17 +45,22 @@ def instance_counts(areas):
     return out
 
 
+# the slot table the game runs with: ours (gemrb/override, the demo's rows plus master's SAVEORDER column), which
+# Stage B copies over the demo's; reading it here rather than the GemRB install keeps Stage A install-independent
+SLOTTYPE = os.path.join(paths.SRC, 'override', 'slottype.2da')
+
+
 def backpack_words(path=None):
     """Slot-table word indexes of the backpack slots: CRE word i is the slot of slottype.2da row i + 1 (the fist,
     row 0, is not saved; CREImporter::ReadInventory), and backpack rows have SLOTTYPE -1."""
-    path = path or os.path.join(paths.DEMO, 'override', 'slottype.2da')
+    path = path or SLOTTYPE
     rows = [ln.split() for ln in open(path).read().splitlines()[3:] if ln.strip()]
     return [i - 1 for i, r in enumerate(rows) if i > 0 and len(r) > 1 and r[1] == '-1']
 
 
 def slot_words_by_type(path=None):
     """{SLOTTYPE bit: [CRE slot words]} for the equipment rows of slottype.2da (word i = row i + 1, as above)."""
-    path = path or os.path.join(paths.DEMO, 'override', 'slottype.2da')
+    path = path or SLOTTYPE
     rows = [ln.split() for ln in open(path).read().splitlines()[3:] if ln.strip()]
     out = {}
     for i, r in enumerate(rows):
