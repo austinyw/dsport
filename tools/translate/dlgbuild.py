@@ -132,6 +132,7 @@ class DialogBuilder:
         # widen limit, and the driver skips retrying a too-big dialog with a lower one (faster-builds)
         self.widen_moot = True
         self.nest = 0               # run() calls in progress (MAX_NEST)
+        self.active = set()         # (depth, chunk, addr, stack, env) of the run() calls in progress (see run)
         self.runs = 0
         self.copies = 0
         self.depth = 0              # >0 while building a state's transitions (0 = at the dialog root)
@@ -214,13 +215,31 @@ class DialogBuilder:
     def run(self, chunk, addr, stack, env, actions):
         """_memo_run with a nesting budget: a loop whose body branches on runtime values recurses once per
         iteration with ever longer actions (DS2 G2560001: 6659 levels, then RecursionError after 2 minutes)."""
+        try:
+            here = (self.depth, chunk, addr, stack, self.fz(self.live_registers(chunk, addr, stack, env)))
+            hash(here)
+        except TypeError:
+            here = None
+        if here is not None and here in self.active:
+            # back at a location (same state being built, stack and environment) this nested run already
+            # passed: a loop with no text whose body branches on runtime values each pass (DS2 256@0x38d via
+            # 245@0x511). Unrolled it never converges. Its text-free IFs fork 2^n each pass (G2560001: 9436
+            # transitions of ~40 actions), so first the driver retries with them run by a script (collapse);
+            # what still loops is cut like MAX_STEPS does
+            if not self.collapse:
+                raise TooBig(self.name)
+            self.note(chunk, None, f'loop at {addr:#x} branches each pass: ends the dialog')
+            return [Alt(('const', True), actions, END)]
         self.nest += 1
+        if here is not None:
+            self.active.add(here)
         try:
             if self.nest > MAX_NEST:
                 raise TooDeep(self.name)
             return self._memo_run(chunk, addr, stack, env, actions)
         finally:
             self.nest -= 1
+            self.active.discard(here)
 
     def _memo_run(self, chunk, addr, stack, env, actions):
         """Execute from (chunk, addr) until a state is produced or the script ends -> list[Alt].
@@ -501,7 +520,7 @@ class DialogBuilder:
             if n in ('CALL_LOCAL', 'CALL_GLOBAL'):
                 tc = c if n == 'CALL_LOCAL' else C.static(ins.args[1], {}, c)
                 if not isinstance(tc, int) or depth > 8:
-                    return None, forks
+                    return None, forks, reads
                 work += [(tc, gplir.addr_of(ins.args[0]), depth + 1), (c, nxt, depth)]
                 continue
             work.append((c, nxt, depth))
