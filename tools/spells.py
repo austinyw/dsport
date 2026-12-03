@@ -2,7 +2,7 @@
 
   DSSP<id:03>.SPL   one per spell, id = DS1 SPIN id (Magic Missile DSSP009, Fireball DSSP028)
   DSP<shape><size>.PRO, projectl.ids   area projectiles of the area spells (task spell-area-projectiles)
-  damage.2da, FIRE.wav, HIT_07.wav   no damage hit animations, silent hit sounds (task spell-hit-animations)
+  damage.2da, FIRE.wav, HIT_05-07.wav no damage hit animations, silent hit sounds (task spell-hit-animations)
 
 Sources: the DS1 spell catalogue (ref/opends/docs/catalogues/spell-catalogue-ds1.md: range, duration, area,
 damage dice, save, element mask "fx") and the DSUN.EXE reference (yuan-ti dsun-exe-reference.md: element bits,
@@ -243,9 +243,9 @@ def write(ovr, strref):
 # SPDUSTY2, none of which DS1 has (task spell-hit-animations). '*' plays none.
 DAMAGE_ROWS = ['CRIT', 'SMALL', 'MEDIUM', 'LARGE', 'FIRES', 'FIREM', 'FIREL', 'SPARKS', 'SPARKM', 'SPARKL',
                'ICES', 'ICEM', 'ICEL', 'ACIDS', 'ACIDM', 'ACIDL', 'DISINTS', 'DISINTM', 'DISINTL']
-# hit sounds GemRB names in code (Actor::PlayHitSound): FIRE for fire damage, HIT_07 for magic damage (Magic
-# Missile). Short silent stand-ins, so GemRB finds them instead of logging a missing sound.
-HIT_SOUNDS = ['FIRE', 'HIT_07']
+# hit sounds GemRB names in code (Actor::PlayHitSound): FIRE for fire damage, HIT_05 electricity, HIT_06 cold,
+# HIT_07 magic (Magic Missile). Short silent stand-ins, so GemRB finds them instead of logging a missing sound.
+HIT_SOUNDS = ['FIRE', 'HIT_05', 'HIT_06', 'HIT_07']
 
 
 def damage_2da():
