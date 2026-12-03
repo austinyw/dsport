@@ -344,9 +344,9 @@ class DialogBuilder:
                         end, vals = sw
                         env.update(vals); addr = end; continue
                 if 'prefix' in env and self.has_random(f) and self.flush_at_random(env):
-                    # in a player reply a random fork moved up into the reply would keep only one of its cases
-                    # (menu_trans): the finished sentences before the cut become a page whose continue
-                    # transitions fork. Elsewhere the cases are a text state's continue transitions anyway
+                    # in a player reply a random fork moved up into the reply becomes one reply per case
+                    # (menu_trans, exclusive_alts): the finished sentences before the cut become a page whose
+                    # continue transitions fork, so each reply's page stays short. Elsewhere the cases are a text state's continue transitions anyway
                     # (G0220001's "Goodbye, and may your" + "boots be free of sand.")
                     return self.flush_prefix(chunk, addr, stack, env, actions, root, keep_tail=True)
                 guard = n == 'IF' and self.exit_guard(chunk, nxt)
@@ -946,8 +946,8 @@ class DialogBuilder:
     def flush_at_random(self, env):
         """Does a random fork stop the carried sentence? Only in a player reply (in_reply), and only when
         the carried text has a finished sentence to show first: a bare fragment ("Goodbye, and may your"
-        printed right in a reply) goes on into the cases, and menu_trans keeps one of them (one whole
-        sentence reads better than a fragment page)."""
+        printed right in a reply) goes on into the cases, each its own reply (menu_trans, exclusive_alts;
+        one whole sentence reads better than a fragment page)."""
         return self.in_reply() and bool(self.SENTENCE_BREAK.search(''.join(env['prefix'])))
 
     def flush_prefix(self, chunk, addr, stack, env, actions, root, keep_tail=False):
@@ -1089,10 +1089,7 @@ class DialogBuilder:
             fa = gplir.addr_of(func)
             alts = self.reply_run(chunk, fa, push(stack, (chunk, after)), renv, post)
             if len(alts) > 1 and any(self.has_random(a.cond) for a in alts):
-                # a player reply cannot branch randomly in IE: keep the default (non-random) case
-                det = [a for a in alts if not self.has_random(a.cond)] or alts[:1]
-                self.note(chunk, ins, f'random outcome after reply {labels[0][1]!r} collapsed to one case')
-                alts = det
+                alts = self.exclusive_alts(alts)
             for lf, label in labels:
                 for a in alts:
                     g = C.simplify(('and', [lf, a.cond]))
@@ -1100,6 +1097,22 @@ class DialogBuilder:
                         continue
                     out.append({'text': label, 'cond': g, 'actions': a.actions, 'next': a.target})
         return self.capped(out)
+
+    def exclusive_alts(self, alts):
+        """A player reply whose outcome forks on RandomNum: one reply per case, all with the same text.
+        GemRB rolls RandomNumValue once per script pass and GetDialogOptions tests all of a state's reply
+        triggers in one go, so RandomNum(n,k) reads the same roll in every reply: exactly one case shows.
+        The click runs the chosen transition without testing again. branch() expresses the switch by
+        order (an earlier alternative wins, the fall-through has no condition), and every reply is shown,
+        so each alternative gets the negation of the earlier random ones."""
+        out, prev = [], []
+        for a in alts:
+            g = C.simplify(('and', [a.cond] + [C.negate(p) for p in prev]))
+            if self.has_random(a.cond):
+                prev.append(a.cond)
+            if g != ('const', False):
+                out.append(Alt(g, a.actions, a.target))
+        return out
 
     def capped(self, trans):
         """A state's transitions, at most MAX_TRANS (a reply forking on many runtime conditions, e.g. 15
@@ -1115,7 +1128,10 @@ class DialogBuilder:
         for label, v in (('Yes', 1), ('No', 0)):
             e = dict(env)
             e['accum'] = subst_yes_no(env['accum'], v)
-            for a in self.reply_run(chunk, addr, stack, e, post):
+            alts = self.reply_run(chunk, addr, stack, e, post)
+            if len(alts) > 1 and any(self.has_random(a.cond) for a in alts):
+                alts = self.exclusive_alts(alts)
+            for a in alts:
                 if a.cond == ('const', False):
                     continue
                 out.append({'text': label, 'cond': a.cond, 'actions': a.actions, 'next': a.target})

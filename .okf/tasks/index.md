@@ -4,13 +4,14 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Keep the random outcomes of a player reply](dialog-reply-random-outcome.md) - A menu reply whose outcome forks on RandomNum keeps only one case (menu_trans: "random outcome after reply ... collapsed to one case", 68 notes in the DS1 todo files); an IE reply cannot fork randomly. (P3, M)
 * [DS2 build: the translator over the DS2 GPL](ds2-build-translator.md) - Run translate.driver and bafbuild over the DS2 GPLDATA in build_ds2.py: dialogs (.d), area and object scripts (.baf), strings.tra, exits, journal and stores into work/ds2/src. (P3, L)
 * [DS2 build: a first harness scenario that walks in D2RG01](ds2-first-scenario.md) - A tests/scenarios DS2 scenario that starts the DS2 game and walks the party in the first region; teach the harness to use the DS2 cfg. (P3, S)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P3, S)
+* [Rethink the page cut before a random fork in a player reply](dialog-reply-random-flush.md) - flush_at_random cuts a reply's carried sentence into its own page because menu_trans used to keep only one random case; now every case is its own reply, so the cut may be unneeded. (P4, S)
 * [DS2 build: install the INTR transition lines and check them in play](ds2-build-intr-speech.md) - Have the DS2 Stage A write intr<n>.wav from the CD image, play INTR49 on a new game's first area, and prove a region change starts its line in a scenario. (P4, S)
 * [Dialog portrait switching](dialog-portrait-switch.md) - Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker's dialog uses several, not only the speaker's main portrait. (P5, M)
+* [Drop redundant !RandomNum checks from exclusive reply cases](dialog-random-negation-prune.md) - exclusive_alts adds !RandomNum(n,j) for every earlier case, even next to RandomNum(n,k) with the same n, which already implies them; pruning them shrinks the .d files. (P5, S)
 * [DS2 first-visit bit flags (gnum[23] & mask)](ds2-intro-bit-flags.md) - Translate DS2 bit tests and sets on a global (gnum[23] & 256 == 0, gnum[23] |= 256) so the first-visit Dregoth line plays once and the random INTR39-41 line afterwards. (P5, S)
 * [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
 * [Find why SpellRES never casts during the arena bout](spellres-bout-stuck.md) - A scripted or ActionOverride SpellRES by Celgor runs for the whole arena bout without casting; ForceSpellRES works. Find the cause (our data or GemRB) and move DSCOMBAT back to SpellRES if it is ours. (P5, M)
@@ -287,6 +288,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Talkers with USE/LOOK handlers](creature-talk-and-use.md) - Creatures that have a talk handler and USE/LOOK handlers (7 TODO) need both reachable from one click. (P3, M)
 * [Delete the downloaded GemRB binary from the workspace root (user confirmed)](delete-downloaded-gemrb.md) - dsport now runs gemrb-build\ship-install by default; the downloaded win32 GemRB in D:\Downloads\gemrb\ goes once no worktree still runs it (the user confirmed the delete, 2026-12-02). (P3, S)
 * [Dialog: speaker name prefix and reply numbers](dialog-name-prefix.md) - Decide about GemRB printing "Name - " before the speaker text and "1. - " before replies; DS shows neither. (P3, S)
+* [Keep the random outcomes of a player reply](dialog-reply-random-outcome.md) - A menu reply whose outcome forks on RandomNum keeps only one case (menu_trans: "random outcome after reply ... collapsed to one case", 68 notes in the DS1 todo files); an IE reply cannot fork randomly. (P3, M)
 * [Plan the dialog-window follow-ups](dialog-review-plan.md) - Turn the user review of the Dark Sun dialog look into tasks and decisions. (P3, S)
 * [Dialog: two panels and WHAT DO YOU SAY? header](dialog-two-panels.md) - Decide whether to imitate the DS split dialog (speaker panel on top, WHAT DO YOU SAY? and the replies at the bottom), which stock GemRB cannot do. (P3, M)
 * [Dialog window: Dark Sun look](dialog-window-look.md) - Compare dsun_dialogue.png with bg1_dialogue.jpg and make the GemRB dialog window look as close to the Dark Sun one as GemRB allows. (P3, M)
