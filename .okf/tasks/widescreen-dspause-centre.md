@@ -3,7 +3,7 @@ type: task
 title: 'Fix widescreen scenario: DSPAUSE not centred at 1920x1080'
 description: 'harness widescreen fails at step 20 on main (2026-12-03): the pause window sits at x=858,y=421 (278x238) instead of the centre of 1920x1080.'
 status: draft
-task_state: todo
+task_state: done
 priority: 4
 size: S
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 `harness.py widescreen` passes again.
+
+Result (2026-12-03): already fixed on main by cf308a3 (pause-menu-save-name), which changed step 20 to centre the 203 px background image inside the 278 px window (`x*2 + 203 = W`), matching 3743987 (pause-menu-text-centering) that keeps the window at 278 px and moves it only. Re-ran `harness.py widescreen` at 4332d14: pass. No code change.
 
 ## Context
 - Seen 2026-12-03 in [unsat-global-values](/tasks/unsat-global-values.md) (a dialog-only translator change) and in the pc-stances-load-timeout worktree: both fail the same way, also when run alone, so it comes from main (at becc8b2 or a bit earlier), not from either task.
