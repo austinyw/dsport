@@ -171,10 +171,10 @@ class ActorBuilder:
             if m.get('name'):
                 self.names[m['rdff']] = m['name']
         self.item_recs = {r['rdff']: r for r in recs}
-        self.items = items.converted_ids(game.gpldata, recs)   # rdff ids that become DI<rdff>.ITM
+        self.types = items.base_types(game)
+        self.items = items.converted_ids(self.types, recs)     # rdff ids that become DI<rdff>.ITM
         self.backpack = backpack_words()
         self.slot_types = slot_words_by_type()
-        self.types = items.read_it1r(game.gpldata)
         self.monsters = {m['rdff_id']: m for m in json.load(open(os.path.join(records_dir, 'monsters.json')))}
         for i, m in self.monsters.items():
             self.names[i] = m['name'].split('\x04')[0]

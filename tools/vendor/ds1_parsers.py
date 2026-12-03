@@ -181,6 +181,39 @@ def character_record(raw: bytes):
     return None
 
 
+# ds2_item_t (23 bytes, dsport, layout from ref/opends object-formats.md 4.2): id i16, quantity u16, next i16 (9999),
+# value u16, pack_index i16 (9999), item_index i16 (row of OBJEX 'ALL ' 4, the 15-byte base types), icon i16,
+# charges u16, mirror u16, special u8, slot u8, name_idx u8 (1-based line of RESOURCE.GFF TEXT 1000), pad u8, flags u8.
+# DS2 has no instance bonus: enchantment is the base type's +10.
+_DS2_ITEM_FMT = '<hHhHhhhHHBBBBB'
+_DS2_ITEM_FIELDS = ['id', 'quantity', 'next', 'value', 'pack_index', 'item_index', 'icon',
+                    'charges', 'mirror', 'special', 'slot', 'name_idx', '_pad', 'flags']
+
+
+def parse_ds2_item_records(objex, resource) -> list[dict]:
+    """Every DS2 item RDFF in OBJEX.GFF (first entry a 23-byte type-1 record), in the DS1 record's keys
+    (bonus 0, name = base_name from RESOURCE.GFF TEXT 1000)."""
+    names = resource.get_resource_data('TEXT', 1000).decode('latin-1').split('\r\n')
+    items = []
+    for d in objex.describe_resources():
+        if d.tag != 'RDFF':
+            continue
+        raw = objex.get_resource_data('RDFF', d.number)
+        if len(raw) < _RDFF_HDR_SIZE + 23:
+            continue
+        load_action, _bnum, rtype, _idx, _from, rlen = struct.unpack_from(_RDFF_HDR_FMT, raw, 0)
+        if load_action != 1 or rtype != GFF_ITEM_OBJECT or rlen != 23:
+            continue
+        rec = dict(zip(_DS2_ITEM_FIELDS, struct.unpack_from(_DS2_ITEM_FMT, raw, _RDFF_HDR_SIZE)))
+        del rec['_pad']
+        rec['bonus'] = 0
+        rec['rdff'] = d.number
+        n = rec['name_idx']
+        rec['name'] = rec['base_name'] = names[n - 1].strip() if 0 < n <= len(names) else ''
+        items.append(rec)
+    return items
+
+
 def parse_item_records(objex, gpldata) -> list[dict]:
     """Every item RDFF (first entry an inline type-1 record) in SEGOBJEX.GFF, with its name."""
     try:
