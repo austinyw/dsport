@@ -23,7 +23,7 @@ generated:
 ## Goal
 A party with a dead PC ahead of a living one no longer crashes GemRB master.
 
-**Result (2026-12-03):** fix + unit test committed as `c3004f323` on `pr-upstream-getpc-onlyalive`, reviewed at medium, texts in `pr-text`; the push is [upstream-getpc-onlyalive-submit](/tasks/upstream-getpc-onlyalive-submit.md).
+**Result (2026-12-03):** fix + unit test committed as `198c68707` on `pr-upstream-getpc-onlyalive`, reviewed at medium, texts in `pr-text`; the push is [upstream-getpc-onlyalive-submit](/tasks/upstream-getpc-onlyalive-submit.md).
 
 ## Context
 - `gemrb/core/Game.cpp` `Game::GetPC(size_t slot, bool onlyAlive)` (master and 0.9.5 alike):
@@ -47,7 +47,7 @@ A party with a dead PC ahead of a living one no longer crashes GemRB master.
 
 ## Status (2026-12-03, unattended worker)
 - **Cause:** regression from upstream `bc7723a87` (2025-05-03, "fixed several sonar warnings", first in v0.9.5): it turned `IsAlive(pc) && !slot--` into `IsAlive(pc) && !slot` plus an unconditional `--slot`. Before, only living PCs were counted.
-- **Commit** `c3004f323` (SSH-signed, `G`) on `pr-upstream-getpc-onlyalive` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-upstream-getpc-onlyalive`, on upstream/master `5d6d54150`): the fix in `Game.cpp`, plus a new `gemrb/tests/core/Test_Game.cpp` (`GameTest.GetPCOnlyAliveSkipsDeadPCs` on `LiveGameTest`: joins three `protagon`s to the demo game's empty party, kills the first, checks every living slot and `nullptr` past the end) and its line in `gemrb/CMakeLists.txt`. No caller changes: all 20+ `GetPC(i, true)` callers already expect living-PC indices (GameControl's `GetPartySize(false)` loop checks `nullptr`).
+- **Commit** `198c68707` (SSH-signed, `G`) on `pr-upstream-getpc-onlyalive` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-upstream-getpc-onlyalive`, on upstream/master `5d6d54150`): the fix in `Game.cpp`, plus a new `gemrb/tests/core/Test_Game.cpp` (`GameTest.GetPCOnlyAliveSkipsDeadPCs` on `LiveGameTest`: joins three `protagon`s to the demo game's empty party, kills the middle one, checks every living slot and `nullptr` past the end) and its line in `gemrb/CMakeLists.txt`. No caller changes: all 20+ `GetPC(i, true)` callers already expect living-PC indices (GameControl's `GetPartySize(false)` loop checks `nullptr`).
 - **Tests:** `tools/gemrb_build.py ... -DUSE_TESTS=ON` builds; `--only test`: 252 passed, only the 2 known VFS failures. The live-game tests (`MapTest`, `MovementTest`, and the new one) are compiled out of our MSVC build by their `USE_OPENGL_BACKEND || linux` guard even with `OPENGL_BACKEND=OpenGL` (the define does not reach the test target), and the build tree's `tester.cfg` has a single-config `PluginsPath`. To run it anyway: guard removed locally, a scratch `D:\Downloads\gemrb\gemrb-build\gtest-getpc\tester.cfg` pointing at the install's plugins, `Test_gemrb_core.exe --gtest_filter=GameTest.*` from `gtest-getpc\a\b`. Without the fix it fails (nullptr for slot 0, then each slot one PC early, non-null past the end); with it, it passes. This also caught a missing `ie_stats.h` include that the guard had hidden.
 - clang-format 17 clean on the changed lines and the new file; `tools/upstream_check.py lint`: 0 findings.
 - **In game:** the same change on 0.9.5 passed `ds2_pc_death` and `ds2_allegiance` (see Context); not rerun on master (Dark Sun does not run on master).
@@ -62,3 +62,4 @@ The fix is staged on `pr-upstream-getpc-onlyalive` in `D:\Downloads\gemrb\gemrb`
 
 ## Depends on
 - None
+- **`/code-review medium`** on the PR commit (2026-12-03): no bug in the fix. Two test nits fixed (the test now kills the middle PC, the issue's own layout, and uses a `size_t` index; it still fails without the fix and passes with it), commit amended to `198c68707`. Two pre-existing crashes when every PC is dead (`SaveGameIterator.cpp` `GetPC(0, true)->Pos`; `Game::CanPartyRest` leader with only `assert`) are outside this PR: [upstream-all-pcs-dead-null](/tasks/upstream-all-pcs-dead-null.md).
