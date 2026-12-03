@@ -3,11 +3,11 @@ type: task
 title: 'Save game and quit to menu from the pause menu'
 description: 'Add Save game and Quit to menu entries to DSPauseMenu so players can make the saves the start menu loads.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: [/tasks/start-menu-load-game.md]
-touches: [gemrb/GUIScripts/darksun/DSPauseMenu.py]
+touches: [gemrb/GUIScripts/darksun/DSPauseMenu.py, gemrb/GUIScripts/darksun/DSHarness.py, tests/scenarios/pause_save_quit.json]
 tags: [ui]
 generated:
   by: claude-code/claude-opus-5-5
@@ -32,3 +32,6 @@ A scenario presses the pause menu's Save game and Quit to menu, then loads that 
 
 ## Depends on
 - [start-menu-load-game](/tasks/start-menu-load-game.md)
+
+## Result
+The pause menu has two views on its three buttons: Resume / Save game / Quit, and Quit opens Back / Main menu / Exit game (control 0 is always the Esc button). Save game saves at once as `Save N` (the first unused N) and stays open with "Saved: Save N". GemRB GUIScripts cannot create a TextEdit, so a typed name is follow-up [pause-menu-save-name](/tasks/pause-menu-save-name.md). The harness gained an in-game `press` step. Pressing Main menu calls `DSHarness.QuittingToMenu`, so it acts like a `to_menu` step. Scenario `pause_save_quit` saves, quits and loads the save from the start menu. The text-centring offset that was already in the menu is follow-up [pause-menu-text-centering](/tasks/pause-menu-text-centering.md).
