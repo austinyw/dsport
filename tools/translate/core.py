@@ -683,6 +683,7 @@ _FLIP = {'==': '==', '!=': '!=', '>': '<', '<': '>', '>=': '<=', '<=': '>='}
 RANGE_ABSENT = 900     # RANGE(a, b) is 999 when b is not in the area (dead or gone); scripts test < 999, < 900
 TALKER_SIDE = ('LastTalkedToBy', 'Player1')
 STATE_DEAD = 0x800     # GemRB state bit; the port ships no state.ids, so the number
+STATE_STUNNED = 0x8    # GemRB state bit (ie_stats.h STATE_STUNNED)
 
 
 # objects always in the area a script runs in (the party's; LastTrigger: who entered the trigger region)
@@ -956,8 +957,12 @@ DS2_FIELD_DS1 = {(0,): (72,),                                        # id (comba
 # enum (DS2_ALLEGIANCE_EA), not DS1's bits: fpath leaves it ('ds2', n) and field_formula reads it so.
 F_DS2_ALLEGIANCE = (('ds2', 23), ('ds2', 77))
 # DS2 SEARCH: criterion field 0 is the item id (DS1 72); range 16-18 spans combat words +8..+0xE, the ready,
-# weapon and pack lists (fields 16, 17, 4), the whole inventory as DS1's 77-80.
-DS2_SEARCH_RANGE = {(16, 18): (77, 80)}
+# weapon and pack lists (fields 16, 17, 4), the whole inventory as DS1's 77-80. DSUN.EXE (DS1 0826:0344 and
+# its caller 043D:08F8, the same bytes in DS2 at file 0xCE20 / 0xFF77) walks the words from the first field's
+# offset up to, not including, the last field's (a last field 0 ends at 1, the object itself), so 16-17 is the
+# ready list (+8) alone: the equipped items, 'ready'.
+DS2_SEARCH_RANGE = {(16, 18): (77, 80), (16, 17): 'ready'}
+DS2_SEARCH_FIELD = {0: 72, 1: 82}       # item id, quantity (DS1's SEARCH fields; dsun-exe-reference SEARCH)
 
 
 def fpath(e):
@@ -1162,6 +1167,8 @@ def field_obj(base, env):
     if base[0] != 'special':
         return None
     k = base[1] - 0x20
+    if k == 7 and env.get('_usewith_item') is not None:    # USEWITH: gname[7] is the item used (bafbuild)
+        return ('id', env['_usewith_item'], False)
     own = env.get('_owner')
     if k in (6, 7) and own:
         return ('id',) + own
@@ -1237,9 +1244,28 @@ def ds2_allegiance_formula(obj, op, c, text):
     return ('or', [('lit', f'Allegiance({obj},{s})') for s in sorted(yes)])
 
 
-def _status_down(op, c):
-    """'status op c' -> True if it means 'down or dead' (status > 2), False for its negation, else None."""
-    return {('>', 2): True, ('>=', 3): True, ('<', 3): False, ('<=', 2): False}.get((op, c))
+# Status codes (DSUN.EXE condition names, DS1 and DS2): 0 New, 1 Okay, 2 Stunned, > 2 down or dead. A status
+# test splits them at 3 ('down': down or dead, else up) or at 2 ('hurt': not Okay = stunned, down or dead, else
+# Okay). New is a creature not yet placed, never seen by a running script, so it counts as Okay: DS2's `!= 1`
+# (215 tests of the handler's target or SET_OTHER) and DS1's `< 2` are the same split at 2.
+_STATUS_TESTS = {('>', 2): ('down', True), ('>=', 3): ('down', True),
+                 ('<', 3): ('down', False), ('<=', 2): ('down', False),
+                 ('!=', 1): ('hurt', True), ('>', 1): ('hurt', True), ('>=', 2): ('hurt', True),
+                 ('==', 1): ('hurt', False), ('<', 2): ('hurt', False), ('<=', 1): ('hurt', False)}
+
+
+def status_formula(obj, op, c, talking=False):
+    """'obj status op c' -> formula, else None. Below 1 hp is down or dead (GemRB has no 0-hp "down" state);
+    not Okay adds GemRB's stun state. talking: obj is a dialog's speaker or listener."""
+    kind, yes = _STATUS_TESTS.get((op, c), (None, None))
+    if kind is None:
+        return None
+    if talking:
+        return ('const', not yes)                     # a dialog's speaker and listener are up and not stunned
+    f = ('lit', f'HPLT({obj},1)')
+    if kind == 'hurt':
+        f = ('or', [f, ('lit', f'StateCheck({obj},{STATE_STUNNED})')])
+    return f if yes else ('not', f)
 
 
 def field_formula(l, op, r, env, chunk):
@@ -1284,13 +1310,10 @@ def field_formula(l, op, r, env, chunk):
     if not isinstance(c, int) or isinstance(c, bool):
         raise Untranslatable(f'field comparison {text}')
     if path == F_STATUS:
-        down = _status_down(op, c)
-        if down is None:
+        f = status_formula(obj, op, c, talking=o[0] == 'ref' and obj in DIALOG_PARTIES)
+        if f is None:
             raise Untranslatable(f'status test {text}')
-        if o[0] == 'ref' and obj in DIALOG_PARTIES:
-            return ('const', not down)                # a dialog's speaker and listener are up
-        f = ('lit', f'HPLT({obj},1)')                 # GemRB has no 0-hp "down" state: below 1 hp is dead
-        return f if down else ('not', f)
+        return f
     if path in F_DS2_ALLEGIANCE:
         return ds2_allegiance_formula(obj, op, c, text)
     if path == F_ALLEGIANCE and c in ALLEGIANCE_EA:
@@ -1533,6 +1556,8 @@ def formula(e, env, chunk):
             if r[0] == 'var' and isinstance(lv, int) and r[1] != 'gname':
                 return _cmp(r, _FLIP[op], lv, chunk)
             s = unwrap(l)
+            if isinstance(rv, int) and is_count_search(s):
+                return search_count_formula(s[1], op, rv, env, chunk)
             if s[0] == 'call' and s[1].name in BOOL_CALLS and isinstance(rv, int):
                 f = BOOL_CALLS[s[1].name](s[1], env, chunk)     # boolean SEARCH / SET_OTHER: 0 or 1
                 if (op, rv) in (('==', 1), ('!=', 0), ('>', 0), ('>=', 1)):
@@ -1638,34 +1663,79 @@ PARTY_WHO = {('num', 32766), ('var', 'gname', 5)}    # SEARCH over the party / t
 
 def search_formula(ins, env, chunk):
     """Boolean SEARCH (one criterion: field 72 = an object id, op 4 'any equal'; dsun-exe-reference SEARCH)
-    -> trigger formula. Range 77-80 = the inventory: has the item; range 0-0 = the member itself: is in party."""
-    who = unwrap(ins.args[0])
-    lo_hi, crit = ins.extra['range'], ins.extra['crit']
-    if GAME == 'ds2':
-        # DS2's criterion fields in DS1 numbering (fpath: 0 -> 72); only the whole-inventory range is checked
-        crit = [(fpath(('field', None, (k,)))[0], *rest) for k, *rest in crit]
-        lo_hi = DS2_SEARCH_RANGE.get(tuple(lo_hi), ('ds2', *lo_hi))
+    -> trigger formula. Range 77-80 = the inventory: has the item; range 0-0 = the member itself: is in party;
+    DS2's range 16-17 = the ready list: has it equipped."""
+    who, lo_hi, crit = _search_parts(ins)
     if len(crit) != 1 or crit[0][0] != 72 or crit[0][1] != 4 or crit[0][2] is None:
         raise Untranslatable(f'SEARCH with criteria {crit}')
-    target = unwrap(crit[0][2])
-    if target[0] != 'name':
-        raise Untranslatable('SEARCH for a computed object')
-    oid = target[1]
-    if tuple(lo_hi) == (0, 0):
+    oid = _search_oid(crit[0][2])
+    if lo_hi == (0, 0):
         if who == ('num', 32766):
             return ('lit', f'InParty("{obj_script_name(oid)}")')
         raise Untranslatable('SEARCH of one object for itself')
-    if tuple(lo_hi) != (77, 80):
+    if lo_hi not in ((77, 80), 'ready'):
         raise Untranslatable(f'SEARCH over words {lo_hi}')
+    res = _search_res(oid)
+    if lo_hi == 'ready':
+        if who in PARTY_WHO:
+            return ('or', [('lit', f'HasItemEquiped("{res}",Player{p})') for p in PARTY_SLOTS])
+        return ('lit', f'HasItemEquiped("{res}",{_search_who(who, env, chunk)})')
+    if who in PARTY_WHO:
+        return ('lit', f'PartyHasItem("{res}")')
+    return ('lit', f'HasItem("{res}",{_search_who(who, env, chunk)})')
+
+
+def _search_parts(ins):
+    """SEARCH -> (who, range, criteria) in DS1 numbering: range a tuple or 'ready', criteria [(field, op, value)]."""
+    lo_hi, crit = tuple(ins.extra['range']), ins.extra['crit']
+    if GAME == 'ds2':
+        crit = [(DS2_SEARCH_FIELD.get(k, ('ds2', k)), *rest) for k, *rest in crit]
+        lo_hi = DS2_SEARCH_RANGE.get(lo_hi, ('ds2', *lo_hi))
+    return unwrap(ins.args[0]), lo_hi, crit
+
+
+def _search_oid(value):
+    target = unwrap(value)
+    if target[0] != 'name':
+        raise Untranslatable('SEARCH for a computed object')
+    return target[1]
+
+
+def _search_res(oid):
     res = item_res(oid)
     if res is None:
         raise Untranslatable(f'SEARCH for object {oid}, which is no converted item')
-    if who in PARTY_WHO:
-        return ('lit', f'PartyHasItem("{res}")')
+    return res
+
+
+def _search_who(who, env, chunk):
     o = obj_ref(who, env, chunk)
     if o is None:
         raise Untranslatable('SEARCH of a computed object')
-    return ('lit', f'HasItem("{res}",{o})')
+    return o
+
+
+def is_count_search(e):
+    """SEARCH(who, inventory, [id == item, total quantity]): how many of an item someone carries."""
+    if not (e[0] == 'call' and e[1].name == 'SEARCH'):
+        return False
+    _, lo_hi, crit = _search_parts(e[1])
+    return (lo_hi == (77, 80) and len(crit) == 2 and crit[0][0] == 72 and crit[0][2] is not None
+            and crit[1][0] == 82 and crit[1][1] in (2, 3))
+
+
+def search_count_formula(ins, op, c, env, chunk):
+    """Quantity SEARCH (is_count_search) `op` c -> NumItems / NumItemsParty (GemRB counts stacks, as the
+    exe sums field 82 over the matching items; dsun-exe-reference SEARCH)."""
+    who, _, crit = _search_parts(ins)
+    res = _search_res(_search_oid(crit[0][2]))
+    if who in PARTY_WHO:
+        t = lambda sfx, n: ('lit', f'NumItemsParty{sfx}("{res}",{n})')
+    else:
+        o = _search_who(who, env, chunk)
+        t = lambda sfx, n: ('lit', f'NumItems{sfx}("{res}",{o},{n})')
+    return {'==': t('', c), '!=': ('not', t('', c)), '>': t('GT', c), '<': t('LT', c),
+            '>=': t('GT', c - 1), '<=': t('LT', c + 1)}[op]
 
 
 def _rand(e):
@@ -2074,6 +2144,8 @@ def obj_id(e, env, chunk):
             return env[f'_regid{e[2]}']
         if env and env.get(f'_reg{e[2]}'):
             return None                                # a register holding an object we only know as text
+        if e[2] == 7 and env and env.get('_usewith_item') is not None:
+            return env['_usewith_item']
         if e[2] in (6, 7) and env and env.get('_owner'):
             return env['_owner'][0]
     return None

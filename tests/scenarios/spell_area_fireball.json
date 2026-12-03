@@ -1,6 +1,6 @@
 {
   "name": "spell_area_fireball",
-  "about": "Area spells hit everyone in their area (tools/spells.py, task spell-area-projectiles). On the arena floor, Player2 and Player3 jump 100 px apart and Player1 casts DSSP028 Fireball (projectile DSPB080, 120 px radius) at caster level 2 (2d6, below the pregens' HP: a level 5 one killed both) at the point between them: both lose HP, Player1 (300 px away, and spared by PSF_IGNORE_CENTER anyway) does not. The game starts at the arena opening (S002E051), clicked through first; the bout running meanwhile may open a narration dialog, which freezes script triggers, so the HP checks are py steps.",
+  "about": "Area spells hit everyone in their area (tools/spells.py, task spell-area-projectiles). On the arena floor, Player2 jumps 50 px and Player3 200 px (outside the old 120 px guess) from the target point and Player1 casts DSSP028 Fireball (projectile DSPB080, 240 px radius: DS area 80 sixteenths of a cell = 5 cells, task spell-area-size-check) at caster level 2 (2d6, below the pregens' HP: a level 5 one killed both) at that point: both lose HP, Player1 (300 px away, and spared by PSF_IGNORE_CENTER anyway) does not. The game starts at the arena opening (S002E051), clicked through first; the bout running meanwhile may open a narration dialog, which freezes script triggers, so the HP checks are py steps.",
   "start": {
     "area": "D1RG2A",
     "pos": [2100, 1060],
@@ -13,14 +13,14 @@
     {"continue": true},
     {"wait": 1000},
     {"do": "JumpToPoint([2350.1060])", "who": 2},
-    {"do": "JumpToPoint([2450.1060])", "who": 3},
+    {"do": "JumpToPoint([2600.1060])", "who": 3},
     {"wait": 1000},
     {"expect": "!HPLostGT(Player2,0)", "label": "Player2 unhurt before the Fireball"},
     {"expect": "!HPLostGT(Player3,0)", "label": "Player3 unhurt before the Fireball"},
     {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nGemRB.SetVar('DSHP', 0)\nfor pc in (1, 2, 3):\n  GemRB.SetVar('DSHP%d' % pc, GemRB.GetPlayerStat(pc, IE_HITPOINTS))\nprint('hp before', [GemRB.GetPlayerStat(pc, IE_HITPOINTS) for pc in (1, 2, 3)])", "time": 200},
     {"do": "ForceSpellPointRES(\"DSSP028\",[2400.1060],2)", "who": 1},
     {"wait": 3000},
-    {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nnow = [GemRB.GetPlayerStat(pc, IE_HITPOINTS) for pc in (1, 2, 3)]\nwas = [GemRB.GetVar('DSHP%d' % pc) for pc in (1, 2, 3)]\nprint('hp after', now, 'before', was)\nassert now[1] < was[1], 'Fireball missed Player2 (50 px west of the point)'\nassert now[2] < was[2], 'Fireball missed Player3 (50 px east of the point)'\nassert now[0] == was[0], 'Fireball hurt the caster, 300 px away'", "time": 200},
+    {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nnow = [GemRB.GetPlayerStat(pc, IE_HITPOINTS) for pc in (1, 2, 3)]\nwas = [GemRB.GetVar('DSHP%d' % pc) for pc in (1, 2, 3)]\nprint('hp after', now, 'before', was)\nassert now[1] < was[1], 'Fireball missed Player2 (50 px west of the point)'\nassert now[2] < was[2], 'Fireball missed Player3 (200 px east of the point, inside 5 cells)'\nassert now[0] == was[0], 'Fireball hurt the caster, 300 px away'", "time": 200},
     {"shot": "after_fireball"}
   ]
 }

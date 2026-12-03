@@ -2,6 +2,7 @@
 
   DSSP<id:03>.SPL   one per spell, id = DS1 SPIN id (Magic Missile DSSP009, Fireball DSSP028)
   DSP<shape><size>.PRO, projectl.ids   area projectiles of the area spells (task spell-area-projectiles)
+  damage.2da, FIRE.wav, HIT_05-07.wav no damage hit animations, silent hit sounds (task spell-hit-animations)
 
 Sources: the DS1 spell catalogue (ref/opends/docs/catalogues/spell-catalogue-ds1.md: range, duration, area,
 damage dice, save, element mask "fx") and the DSUN.EXE reference (yuan-ti dsun-exe-reference.md: element bits,
@@ -15,11 +16,17 @@ Port choices (see .okf/gameplay/creature-spell-sets.md, "Spell files"):
 - Area spells (AREA below) get a PRO V1.0 area projectile, listed in projectl.ids from 1 up (0 stays GemRB's
   default); their extended headers target a point (4) with projectile = ids value + 1. A burst explodes at the
   target at once (speed 0 puts it on the target point; GemRB's PEF_NO_TRAVEL would explode it at the caster),
-  a line hits everyone from the caster to the target (PEF_LINE), a cone spreads from the caster (PAF_CONE,
-  90 degrees). None hits its caster (PSF_IGNORE_CENTER): without it, Celgor's Fireball at the sligs in melee
-  killed him in the arena bout (bout_pacing). Size: the catalogue area read as a diameter in DS pixels, 3 port
-  px each, so explosion radius = area * 3 / 2 px (a guess: the DS unit is not checked yet).
-- Ranges: DS range / 8, touch (-2) 1, 0 (centred on a target in sight) 30 (also a guess).
+  a line hits everyone from the caster to the target (PEF_LINE), a cone spreads from the caster (PAF_CONE).
+  None hits its caster (PSF_IGNORE_CENTER): without it, Celgor's Fireball at the sligs in melee killed him in
+  the arena bout (bout_pacing); DS1 spares the caster of a cone only (task spell-area-hits-caster).
+- Units (DSUN.EXE, task spell-area-size-check): DS areas and ranges are in sixteenths of a DS cell, and a DS
+  cell is 48 port px, so 3 px each. A circle's radius is its area (8BEB:086F doubles it, 612E:2DCC takes
+  half): Fireball 80 = 5 cells = 240 px. A cone reaches area / 2 and spans 2 * atan2(5, 4) = 103 degrees
+  (Cone of Cold's template 26: width s, length 2s/5; 612E:2982). A line is area / 2 wide (radius = area * 3/2).
+- Ranges (8BEB:07F3): (record range + per level * caster level) * 4 sixteenths; a cone's range is its area
+  (the port uses its reach, area / 2: a cone aimed farther in GemRB hits no one; bout_pacing failed so),
+  touch (-1) 8 and a short reach (-2) 28 sixteenths. GemRB's range unit is 16 px across (Feet2Pixels), so
+  IE range = sixteenths * 3 / 16. GemRB caps a casting range at the caster's visual range.
 
 Usage: spells.py <override dir> writes them (the build calls write()); spells.py --selftest checks the files.
 """
@@ -80,12 +87,20 @@ SPELLS = {
 # SPIN id: (shape, DS area); Cone of Cold's area is 40 per level, one projectile per caster level
 AREA = {23: ('B', 40), 28: ('B', 80), 46: ('B', 80), 132: ('B', 20), 33: ('L', 40), 59: ('C', 40)}
 PAF_CONE, PEF_LINE, PSF_IGNORE_CENTER = 0x800, 0x4000, 16
-CONE_WIDTH = 90
+CONE_WIDTH = 103   # degrees: 2 * atan2(5, 4), Cone of Cold's DS area template 26 (width 5, length 2)
+# SPIN id: DS range added per caster level (the record's byte -0x04; DSUN.EXE 3CB4:0037 + 0x20 * (id - 1))
+RANGE_PER_LEVEL = {9: 120, 28: 80, 33: 40, 46: 20, 54: 10, 59: 20}
+PX_PER_SIXTEENTH = 3   # a DS cell (16 sixteenths) is 48 port px
 
 
 def area_size(sid, level):
     shape, size = AREA[sid]
     return size * level if shape == 'C' else size
+
+
+def explosion_radius(shape, size):
+    """port px: a circle's radius is its DS area, a cone's reach and a line's half width are half of it."""
+    return size * PX_PER_SIXTEENTH // (1 if shape == 'B' else 2)
 
 
 def pro_name(shape, size):
@@ -112,7 +127,7 @@ def pro(shape, size):
     struct.pack_into('<I', b, 0x0c, PSF_IGNORE_CENTER)            # never the caster (as GemRB's cones)
     struct.pack_into('<I', b, 0x2c, ext)                          # GemRB extension flags
     struct.pack_into('<I', b, 0x200, PAF_CONE if shape == 'C' else 0)   # affects everyone, in sight
-    struct.pack_into('<HH', b, 0x204, 0, size * 3 // 2)           # trigger radius, explosion radius (px)
+    struct.pack_into('<HH', b, 0x204, 0, explosion_radius(shape, size))   # trigger radius, explosion radius
     b[0x216], b[0x217] = 1, 0xff                                  # one explosion, no hardcoded explosion type
     struct.pack_into('<H', b, 0x224, CONE_WIDTH if shape == 'C' else 0)
     if shape == 'L':   # GemRB's DrawLine blits the travel BAM's frame at every path node without a null check
@@ -150,8 +165,18 @@ def resref(sid):
     return f'DSSP{sid:03d}'
 
 
-def ie_range(r):
-    return 1 if r < 0 else 30 if r == 0 else max(r // 8, 5)
+def ds_range(sid, level):
+    """the DS range in sixteenths of a cell at caster level `level` (8BEB:07F3)."""
+    rng = SPELLS[sid][3]
+    if sid in AREA and AREA[sid][0] == 'C':   # DS aims a cone as far as its size, but it reaches only half:
+        return area_size(sid, level) // 2   # GemRB casts once in range, so a farther aim hits no one
+    if rng < 0:
+        return {-1: 8, -2: 28}[rng]
+    return (rng + RANGE_PER_LEVEL.get(sid, 0) * level) * 4
+
+
+def ie_range(sid, level):
+    return max(1, round(ds_range(sid, level) * PX_PER_SIXTEENTH / 16))
 
 
 def feature(e, level):
@@ -181,7 +206,8 @@ def spl(sid, name_ref, desc_ref):
         else:
             ext[0], ext[0x0c], ext[0x0d] = 1, 1, 1                # standard, target living actor, 1 target
         struct.pack_into('<H', ext, 0x02, 2)                      # location: spell
-        struct.pack_into('<HHH', ext, 0x0e, ie_range(rng), lv, level)   # range, level required, casting time
+        caster_level = lv if levelled else 2 * level - 1          # one header: the first level that casts it
+        struct.pack_into('<HHH', ext, 0x0e, ie_range(sid, caster_level), lv, level)   # range, level, cast time
         struct.pack_into('<HH', ext, 0x1e, len(fx), nfeat)
         struct.pack_into('<H', ext, 0x26, projectile_value(sid, lv))   # 1: none (instant)
         exts += bytes(ext)
@@ -206,7 +232,38 @@ def write(ovr, strref):
         rows.append(f'{i} {name}')
     open(os.path.join(ovr, 'projectl.ids'), 'w').write('\n'.join(rows) + '\n')
     open(os.path.join(ovr, BOLT_BAM + '.BAM'), 'wb').write(bolt_bam())
+    open(os.path.join(ovr, 'damage.2da'), 'w').write(damage_2da())
+    for name in HIT_SOUNDS:
+        open(os.path.join(ovr, name + '.wav'), 'wb').write(silent_wav())
     return len(SPELLS)
+
+
+# GemRB's damage hit animations (Actor::PlayDamageAnimation), one row per damage level in its order: without a
+# damage.2da (no unhardcoded/darksun) it falls back to BG2's BLOOD*, SPFIRIMP, SPBURN, SPSHKIMP, SPSPARKS, SHACID,
+# SPDUSTY2, none of which DS1 has (task spell-hit-animations). '*' plays none.
+DAMAGE_ROWS = ['CRIT', 'SMALL', 'MEDIUM', 'LARGE', 'FIRES', 'FIREM', 'FIREL', 'SPARKS', 'SPARKM', 'SPARKL',
+               'ICES', 'ICEM', 'ICEL', 'ACIDS', 'ACIDM', 'ACIDL', 'DISINTS', 'DISINTM', 'DISINTL']
+# hit sounds GemRB names in code (Actor::PlayHitSound): FIRE for fire damage, HIT_05 electricity, HIT_06 cold,
+# HIT_07 magic (Magic Missile). Short silent stand-ins, so GemRB finds them instead of logging a missing sound.
+HIT_SOUNDS = ['FIRE', 'HIT_05', 'HIT_06', 'HIT_07']
+
+
+def damage_2da():
+    rows = ['2DA V1.0', '*', '        MAIN      SPARKS    GRADIENT BLEND']
+    rows += [f'{r:<8}*         *         -1       0' for r in DAMAGE_ROWS]
+    return '\n'.join(rows) + '\n'
+
+
+def silent_wav(ms=50, rate=22050):
+    import io
+    import wave
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b'\0\0' * (rate * ms // 1000))
+    return buf.getvalue()
 
 
 def parse(b):
@@ -246,7 +303,11 @@ def selftest():
     f = heads[0][2][0]
     check('MM 1d4+1 magic, no save', (f['op'], f['n'], f['sides'], f['p1'], f['p2'], f['save'], f['target']) ==
           (12, 1, 4, 1, DMG['magic'], 0, 2))
-    check('MM range 90', heads[0][1] == 90)
+    check('MM range (720 + 120) * 4 sixteenths = 630', heads[0][1] == 630)
+    check('Cause Light Wounds short reach 28 sixteenths = 5', parse(spl(73, 1, 2))[2][0][1] == 5)
+    check('Ice Storm range at caster level 7 = 105', [h[1] for h in parse(spl(46, 1, 2))[2]] == [105])
+    check('Cone of Cold range = its reach', [h[1] for h in parse(spl(59, 1, 2))[2]][:3] == [4, 8, 11])
+    check('cone 103 degrees', struct.unpack_from('<H', pro('C', 40), 0x224)[0] == 103)
     kind, level, heads = parse(spl(28, 1, 2))
     check('Fireball wizard level 3', (kind, level) == (WIZARD, 3))
     check('Fireball Ld6 fire, save spells for half',
@@ -255,8 +316,9 @@ def selftest():
     names = [p[0] for p in projectiles()]
     check('Fireball targets a point, projectile DSPB080',
           all(h[3] == 4 and names[h[4] - 2] == 'DSPB080' for h in heads))
-    check('DSPB080 radius 120 px, no travel', struct.unpack_from('<HH', pro('B', 80), 0x08) == (3, 0) and
-          struct.unpack_from('<H', pro('B', 80), 0x206)[0] == 120 and
+    check('DSPB080 radius 240 px (5 cells), no travel', struct.unpack_from('<HH', pro('B', 80), 0x08) == (3, 0) and
+          struct.unpack_from('<H', pro('B', 80), 0x206)[0] == 240 and
+          struct.unpack_from('<H', pro('C', 80), 0x206)[0] == 120 and
           struct.unpack_from('<I', pro('B', 80), 0x2c)[0] == 0 and
           struct.unpack_from('<I', pro('B', 80), 0x0c)[0] == PSF_IGNORE_CENTER)
     cone = [names[h[4] - 2] for h in parse(spl(59, 1, 2))[2]]
@@ -270,6 +332,10 @@ def selftest():
     check('Hold Person priest 2, 2 rounds/level', (kind, level) == (PRIEST, 2) and
           heads[4][2][0]['op'] == 175 and struct.unpack_from('<I', spl(87, 1, 2),
                                                              0x72 + 9 * 0x28 + 4 * 0x30 + 0x0e)[0] == 60)
+    dmg_rows = damage_2da().split('\n')[3:-1]
+    check('damage.2da: 19 levels (Actor DAMAGE_LEVELS), no animations',
+          len(dmg_rows) == 19 and all(r.split()[1:3] == ['*', '*'] for r in dmg_rows))
+    check('silent wav', silent_wav()[:4] == b'RIFF' and len(silent_wav()) == 44 + 2 * 1102)
     print('selftest:', 'FAIL ' + '; '.join(bad) if bad else f'ok ({len(SPELLS)} spells)')
     return 1 if bad else 0
 
