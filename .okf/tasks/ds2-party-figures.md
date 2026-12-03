@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: DS2''s own party figures'
 description: 'The DS2 build writes the party figures (DPCnn BAMs, avatars rows rules.PC_ANIM_BASE + n) from DS1''s OBJEX OJFF 300-313, because DS2''s OJFF 300-313 are other objects. Find where DS2 keeps its party figures (OBJEX ids by race and sex) and write those.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 6
 size: S
 depends_on: []
