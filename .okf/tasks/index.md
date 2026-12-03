@@ -4,7 +4,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [DS2 build: parse DS2 creature records and place DS2 actors](ds2-build-actors.md) - DS2 monsters.json is read with the DS1 combat layout and is garbage; parse the DS2 (1,2,49)+(3,3,66) creature records, then run ActorBuilder in build_ds2.py and write avatars.2da. (P3, M)
+* [DS2 build: parse DS2 creature records and place DS2 actors](ds2-build-actors.md) - DS2 monsters.json is read with the DS1 combat layout and is garbage; parse the DS2 (1,2,49)+(3,3,66) creature records, then run ActorBuilder in build_ds2.py and write its avatars rows. (P3, M)
 * [DS2 build: Stage B into build/ds2 and DS2 cfgs](ds2-build-stage-b.md) - Compile work/ds2/src into a DS2 game folder (OUT/ds2) with its own launch cfgs, by parametrising build_game.compile_game by game instead of copying it. (P3, M)
 * [DS2 build: the translator over the DS2 GPL](ds2-build-translator.md) - Run translate.driver and bafbuild over the DS2 GPLDATA in build_ds2.py: dialogs (.d), area and object scripts (.baf), strings.tra, exits, journal and stores into work/ds2/src. (P3, L)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)

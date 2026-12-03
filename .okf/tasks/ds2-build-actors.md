@@ -1,7 +1,7 @@
 ---
 type: task
 title: 'DS2 build: parse DS2 creature records and place DS2 actors'
-description: 'DS2 monsters.json is read with the DS1 combat layout and is garbage; parse the DS2 (1,2,49)+(3,3,66) creature records, then run ActorBuilder in build_ds2.py and write avatars.2da.'
+description: 'DS2 monsters.json is read with the DS1 combat layout and is garbage; parse the DS2 (1,2,49)+(3,3,66) creature records, then run ActorBuilder in build_ds2.py and write its avatars rows.'
 status: draft
 task_state: open
 priority: 3
@@ -25,7 +25,7 @@ generated:
 
 ## Do
 - A DS2 creature parser in `ds1_parsers` (same output keys as `parse_monsters`), picked by `dump_records.py` for DS2; regenerate `extract/ds2/records/monsters.json`. DS1 `monsters.json` must stay identical.
-- In `build_ds2.py`: `ActorBuilder(g, DS2_RECORDS, bino, strref, avatars)`, `ab.candidates(Region(g, r))` per region (exclude those ids from the piles, as build_game.extract does), `ab.add_to_area(area)`, write `avatars.2da`.
+- In `build_ds2.py`: `ActorBuilder(g, DS2_RECORDS, bino, strref, avatars)`, `ab.candidates(Region(g, r))` per region (exclude those ids from the piles, as build_game.extract does), `ab.add_to_area(area)`, and write the avatars rows as build_game.extract does (main had an uncommitted change on 2026-12-03 moving them to `bin/avatars-ds.rows`, no header, which Stage B appends to the demo's avatars.2da: follow whatever build_game does once that is committed).
 
 ## Done when
 `build_ds2.py` writes DS2 actors into the area sources with sane names and stats, and DS1 records/builds are unchanged.
