@@ -24,6 +24,7 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 ## Pitfalls seen this session
 - Fixed (read-orders-regression): `read_orders` failed because Mow's in-sight greeting fired before `start.globals` were applied. Block a greeting with `pre_globals` (see scenario-format). `session.py start` left the claimed task file with CRLF line endings, and Python `open(..., "w")` writes CRLF too: check `git diff --stat` for whole-file diffs before committing.
 - `prisoner_free` and `usewith_creature` fail now and then on dialog timing in a full run and pass alone: rerun before investigating. `harness.py --all` reruns failures by itself and lists them as flaky; cause: [harness-dialog-drift](/tasks/harness-dialog-drift.md).
+- GemRB seeds its RNG from `time()` (bout-pacing-flaky, 2026-12-02): `harness.py --all` runs that start in the same second roll the same dice, so a combat scenario that fails on a bad roll fails in every parallel copy, then passes on the one-at-a-time rerun. Combat expects must hold for any roll (or wait on [harness-rng-seed](/tasks/harness-rng-seed.md)).
 - Bash heredocs on this shell collapse a doubled backslash to one even with a quoted 'EOF': a Python string `dsport\\build` became `dsport<backspace>uild` in .md files. Write Windows paths with Edit/Write.
 - Don't write scratch files with relative `../` chains from a worktree: one level too many lands in the GemRB folder.
 - A heredoc edit of a CRLF .py file rewrote every line ending and turned \0 into a NUL (formats.py, reverted): Edit tool only, as the rules say.
