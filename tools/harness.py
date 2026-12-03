@@ -10,7 +10,8 @@ usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--man
   (DebugMode=4 for the variable writes; play_log). --record (or "record": true) does the same for a scripted run.
   --all runs every scenario (or the named ones), N GemRB instances at once (default 4), each with its own
   folder, cache and desktop (build/harness/slot<n>); one line per scenario, failures rerun one at a time
-  (default once; passing then = flaky), then a summary. Exit 1 if any scenario still fails.
+  (default once; passing then = flaky), then a summary. Exit 1 if any scenario still fails. --retry 0 while
+  you are still fixing the failures: a rerun of a scenario that fails for a real cause only costs its timeout again.
   A build older than this checkout's sources (tools/buildstamp.py; GUIScripts changes excepted, they are synced)
   is refused with exit 2 unless --stale-ok is given.
 
@@ -1090,4 +1091,5 @@ def main(argv):
 
 
 if __name__ == '__main__':
+    sys.stdout.reconfigure(line_buffering=True)   # redirected to a log: each line lands at once, so a watcher sees it
     sys.exit(main(sys.argv[1:]))

@@ -13,9 +13,12 @@ Stage B, compile_game(): no game files; WORK/ds1/src overlaid with dsport/patche
   OUT/darksun-ds1-test.cfg     same + DSAutoTest=1 (scripted smoke test, see run_capture.ps1)
 
 UI/placeholder assets come from GemRB's demo (CC-BY-SA-4 / OFL, see demo/copyright).
-Usage: build_game.py [a|b]   (default: both). See .okf/pipeline/plaintext-sources-pipeline.md.
+Usage: build_game.py [a|b|ab|r|rb]   (default: ab). See .okf/pipeline/plaintext-sources-pipeline.md.
+  r: Stage A's rule tables only (refresh_rules), after a change to tools/rules.py's table output alone.
+  Another GemRB ($DS_GEMRB) needs only b unless the demo files Stage A reads differ (buildstamp.DEMO_A_INPUTS);
+  `buildstamp.py` (or the harness's STALE BUILD line) names the stage to rerun.
 """
-import json, os, shutil, struct, sys, time
+import json, os, re, shutil, struct, sys, time, types
 sys.path.insert(0, os.path.dirname(__file__))
 import buildstamp
 SOURCES = buildstamp.snapshot()     # before the imports below: the stamps name the sources this build read
@@ -46,6 +49,9 @@ AREA_ART = (('.TIS', F.TYPE_TIS), ('.MOS', F.TYPE_MOS), ('SR.BMP', F.TYPE_BMP), 
 SRCDIR = os.path.join(WORK, 'ds1', 'src')              # Stage A output
 MERGED = os.path.join(WORK, 'ds1', 'merged')           # Stage B input: src + patches
 PATCHES = os.path.join(DSPORT, 'patches', 'ds1')
+# Stage A's avatars.2da rows (no header): Stage B appends them to the GemRB demo's table, so Stage A's output does
+# not depend on which GemRB install built it (a master install's demo adds test rows; buildstamp.DEMO_A_INPUTS)
+AVATAR_ROWS = os.path.join('bin', 'avatars-ds.rows')
 
 
 def exclusive(stage):
@@ -110,7 +116,7 @@ def extract(regions=None):
     print(f'  audio: {len(sound_ids)} sounds, {len(song_idx)} music sections')
     g = Game(DS1_DATA)
     strref = Tlk(os.path.join(DEMO, 'dialog.tlk'))         # strings of the binaries -> bin/dialog.tlk
-    avatars = open(os.path.join(DEMO, 'override', 'avatars.2da')).read().rstrip('\n').split('\n')
+    avatars = []                                           # our avatars.2da rows; Stage B adds the demo's (AVATAR_ROWS)
     # areas, actors, exits
     ab = actors.ActorBuilder(g, RECORDS, bino, strref, avatars)
     if regions is None:                                    # all real regions, start region first
@@ -257,14 +263,7 @@ def extract(regions=None):
     # DS1 races, classes and ability rules as BG2-style chargen tables
     print(f"  {len(rules.write(bino, strref, os.path.join(DS1_DATA, 'DSUN.EXE')))} rule tables")
     strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
-    open(os.path.join(bino, 'avatars.2da'), 'w').write('\n'.join(avatars) + '\n')
-    # moverate.2da: an animation it does not list moves at its walk cycle's frame count (Actor::SetAnimationID),
-    # 4 for the DS figures; the PCs keep the demo PC animation's 9 (CHMB1 walks 9 frames)
-    moverate = open(os.path.join(DEMO, 'override', 'moverate.2da')).read().rstrip('\n').split('\n')
-    n = len(moverate) - 3
-    moverate += [f'{n + k + 1:<4}0x{rules.PC_ANIM_BASE + k:04x}    {actors.PC_SPEED:<13}pc_figure_{k}'
-                 for k in range(sprites.PC_FIGURES)]
-    open(os.path.join(bino, 'moverate.2da'), 'w').write('\n'.join(moverate) + '\n')
+    open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
     # start: DS1 new game is region 42 at (488, 152) original px (yuan-ti dsun-exe-reference: DS:117E/1180), in the pen
     start, (ex, ey) = conv[0]
     if regions[0] == START_REGION:
@@ -276,6 +275,57 @@ def extract(regions=None):
     swap_dir(src, SRCDIR)
     buildstamp.write_a(SOURCES)
     print('extracted', SRCDIR)
+
+
+def _rules_data(mod):
+    """rules.py's module-level data (not its functions) that another tools/ module reads as rules.<NAME>."""
+    used = set()
+    for root, _, files in os.walk(os.path.dirname(os.path.abspath(__file__))):
+        for f in files:
+            if f.endswith('.py') and f != 'rules.py':
+                used.update(re.findall(r'\brules\.([A-Za-z_]\w*)', open(os.path.join(root, f), encoding='utf-8').read()))
+    return {k: v for k, v in vars(mod).items()
+            if k in used and not callable(v) and not isinstance(v, types.ModuleType)}
+
+
+@exclusive
+def refresh_rules():
+    """Stage A, rule tables only (`build_game.py rb`): rerun rules.write() into SRCDIR's bin/override and
+    dialog.tlk, a few seconds instead of a full Stage A. Refused (run `a`) unless tools/rules.py is the only
+    tools/ change since Stage A and the rules.<NAME> data other modules read (RACES, PC_ANIM_BASE, ...) is unchanged:
+    then nothing else Stage A wrote can differ. New strings are appended to the TLK, so strrefs differ from a full
+    Stage A's (old ones stay, unused); the game behaves the same. Writes Stage A's stamp, so the harness sees it fresh."""
+    stamp = buildstamp._read(buildstamp.STAMP_A)
+    if not stamp or not os.path.isfile(os.path.join(SRCDIR, 'game.yaml')):
+        sys.exit(f'no stamped Stage A output in {SRCDIR}: run build_game.py ab')
+    changed = buildstamp._diff(stamp['files'], SOURCES['files'], 'tools/')
+    other = [p for p in changed if p != 'tools/rules.py']
+    if other:
+        sys.exit(f'tools changed besides rules.py since Stage A: {", ".join(other)}: run build_game.py ab')
+    if stamp.get('demo') is not None and stamp['demo'] != SOURCES['demo']:
+        sys.exit(f'the GemRB demo files Stage A read differ in {GEMRB}: run build_game.py ab')
+    bino = os.path.join(SRCDIR, 'bin', 'override')
+    exe = os.path.join(DS1_DATA, 'DSUN.EXE')
+    if changed:
+        blob = stamp['files'].get('tools/rules.py')
+        old = types.ModuleType('rules_at_stage_a')
+        exec(compile(buildstamp._git('cat-file', '-p', blob), 'rules.py (Stage A)', 'exec'), old.__dict__)
+        was, now = _rules_data(old), _rules_data(rules)
+        diff = sorted(k for k in set(was) | set(now) if was.get(k) != now.get(k))
+        if diff:
+            sys.exit(f'rules.py changed data other modules read ({", ".join(diff)}): run build_game.py ab')
+        fake = {}
+        gone = set(old.tables(old.read_grid(exe), lambda t: fake.setdefault(t, len(fake)))) | set(old.str_tables(exe))
+        for name in gone:                                  # a table the new rules.py no longer writes
+            p = os.path.join(bino, name.lower())
+            if os.path.isfile(p):
+                os.remove(p)
+    strref = Tlk(os.path.join(SRCDIR, 'bin', 'dialog.tlk'))
+    print(f"  {len(rules.write(bino, strref, exe))} rule tables")
+    buildstamp.clear(buildstamp.STAMP_A)
+    strref.write(os.path.join(SRCDIR, 'bin', 'dialog.tlk'))
+    buildstamp.write_a(SOURCES)
+    print('refreshed rule tables in', SRCDIR)
 
 
 def swap_dir(new, dest, tries=20):
@@ -345,7 +395,17 @@ def compile_game():
     bino = os.path.join(src, 'bin', 'override')
     for f in os.listdir(bino):
         shutil.copy2(os.path.join(bino, f), os.path.join(OVR, f))
-    binm = os.path.join(src, 'bin', 'music')
+    demo_rows = lambda f: open(os.path.join(DEMO, 'override', f)).read().rstrip('\n').split('\n')
+    open(os.path.join(OVR, 'avatars.2da'), 'w').write(
+        '\n'.join(demo_rows('avatars.2da') + open(os.path.join(src, AVATAR_ROWS)).read().split('\n')).rstrip('\n') + '\n')
+    # moverate.2da: an animation it does not list moves at its walk cycle's frame count (Actor::SetAnimationID),
+    # 4 for the DS figures; the PCs keep the demo PC animation's 9 (CHMB1 walks 9 frames)
+    moverate = demo_rows('moverate.2da')
+    n = len(moverate) - 3
+    moverate += [f'{n + k + 1:<4}0x{rules.PC_ANIM_BASE + k:04x}    {actors.PC_SPEED:<13}pc_figure_{k}'
+                 for k in range(sprites.PC_FIGURES)]
+    open(os.path.join(OVR, 'moverate.2da'), 'w').write('\n'.join(moverate) + '\n')
+    binm =os.path.join(src, 'bin', 'music')
     if os.path.isdir(binm):
         shutil.copytree(binm, os.path.join(GAME, 'music'), dirs_exist_ok=True)
     strref = Tlk(os.path.join(src, 'bin', 'dialog.tlk'))
@@ -514,9 +574,14 @@ def write_cfgs():
 
 
 if __name__ == '__main__':
+    sys.stdout.reconfigure(line_buffering=True)   # redirected to a log: each line lands at once, so a watcher sees it
     stage = sys.argv[1] if len(sys.argv) > 1 else 'ab'
+    if not stage or set(stage) - set('abr') or ('a' in stage and 'r' in stage):
+        sys.exit(f'stage {stage!r}: give a, b, ab, r or rb')
     with buildlock.held(WORK, 'build'):                   # A and B as one: no other build slips in between
         if 'a' in stage:
             extract()
+        if 'r' in stage:
+            refresh_rules()
         if 'b' in stage:
             compile_game()

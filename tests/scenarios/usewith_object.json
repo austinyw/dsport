@@ -1,6 +1,6 @@
 {
   "name": "usewith_object",
-  "about": "USEWITH on an area object (.okf/tasks/usewith-dialogue-replies.md). D1RG29's init registers USE (dialog G1380362, 'The door is locked') and USEWITH(Slavepen key DI30032) on the slave-pen door 2151 (GPL 138), an actor. While the party carries the key, clicking the door opens root usewith2151 first: [Talk] pauses it (DW2151) and restarts the USE dialog (the non-thief demo protagonist sees only s1 'The door is locked' and exits, without the thief lock-pick prompt); [Use Slavepen key] sets UW2151=1 and DS2151 runs the handler (dialog S138FCB9 'A perfect fit', GF053=1, SET_DOOR opens DR2151).",
+  "about": "USEWITH on an area object (.okf/tasks/usewith-dialogue-replies.md). D1RG29's init registers USE (dialog G1380362, 'The door is locked') and USEWITH(Slavepen key DI30032) on the slave-pen door 2151 (GPL 138), an actor. While the party carries the key, clicking the door opens root usewith2151 first: [Talk] pauses it (DW2151) and restarts the USE dialog (pregen party 1 has a thief, so 'The door is locked' is followed by s2 'Try to pick the lock?', answered 'No'); [Use Slavepen key] sets UW2151=1 and DS2151 runs the handler (dialog S138FCB9 'A perfect fit', GF053=1, SET_DOOR opens DR2151).",
   "start": {
     "area": "D1RG29",
     "pos": [
@@ -61,11 +61,14 @@
       "continue": true
     },
     {
+      "say": "No"
+    },
+    {
       "wait": 500
     },
     {
       "expect": "Global(\"GF053\",\"GLOBAL\",0)",
-      "label": "GF053 still 0 after the [Talk] path (non-thief gets no lock-pick prompt)"
+      "label": "GF053 still 0 after the [Talk] path (the thief declines the lock-pick prompt)"
     },
     {
       "expect": "OpenState(\"DR2151\",FALSE)",

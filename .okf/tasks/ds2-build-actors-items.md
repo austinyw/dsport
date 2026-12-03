@@ -26,7 +26,7 @@ generated:
 
 ## Do
 - Give items a DS2 base-type source with the same `BaseType` fields. DS1 output must stay byte-identical (diff a DS1 Stage A before and after).
-- In `build_ds2.py`: `ActorBuilder(g, DS2_RECORDS, ...)`, `candidates`/`add_to_area` per region, pickup piles, `items.convert`, and write `bin/dialog.tlk` + `avatars.2da` as build_game.extract does. Share code with build_game.extract rather than copying it.
+- In `build_ds2.py`: `ActorBuilder(g, DS2_RECORDS, ...)`, `candidates`/`add_to_area` per region, pickup piles, `items.convert`, and write `bin/dialog.tlk` + the avatars rows (`bin/avatars-ds.rows`, no header: Stage B appends them to the demo's avatars.2da) as build_game.extract does. Share code with build_game.extract rather than copying it.
 
 ## Done when
 `build_ds2.py` writes DS2 actors into the area sources and DS2 items into bin/override, and a DS1 build is unchanged.
