@@ -690,8 +690,12 @@ class DialogBuilder:
         tgt, val = ins.args
         if not self.fork_sets or tgt[0] != 'var' or tgt[1] == 'gname' or not C.var_name(tgt[1], tgt[2], chunk):
             return None
+        ch = self.chunk(chunk); k = ch.index(ins.addr + ins.size)
+        nx = ch.ins[k] if k is not None else None   # DS2 `lnum = RAND(6) + 29; REQUEST 39, .., lnum` (GPL 313)
+        line = nx is not None and nx.name == 'REQUEST' and len(nx.args) > 3 and \
+            C.unwrap(nx.args[0]) == ('num', 39) and C.unwrap(nx.args[3]) == tgt
         try:
-            return C.set_alternatives(val, env, chunk, last_true=True)
+            return C.set_alternatives(val, env, chunk, last_true=True, fork=C.RAND_SWITCH_FORK if line else C.RAND_FORK)
         except C.Untranslatable:
             return None
 
