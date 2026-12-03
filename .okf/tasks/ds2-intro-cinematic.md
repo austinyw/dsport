@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: the DS2 intro story, credits and text screens'
 description: 'build_ds2.extract runs no cinematics.main (DS1 reads CINE.GFF, which DS2 lacks). DS2 keeps its intro story stills in RESOURCE.GFF BMP 11150-11164 (each with its own PAL), text pages BMP 11101-11138 and credits BMP 11166-11174. Convert them for the DS2 game''s TextScreen/intro.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 6
 size: M
 depends_on: [/tasks/ds2-ui-art-rules.md]
