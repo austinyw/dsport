@@ -16,7 +16,7 @@
       "label": "with the four members of pregen party 1"
     },
     {
-      "py": "from ie_stats import IE_LEVEL, IE_XP\nassert GemRB.GetPlayerName(1) == 'Borzak', GemRB.GetPlayerName(1)\nassert GemRB.GetPlayerStat(1, IE_LEVEL) == 7 and GemRB.GetPlayerStat(1, IE_XP) == 75000\nassert GemRB.GetPlayerName(4) == 'Zontorra', GemRB.GetPlayerName(4)",
+      "py": "from ie_stats import IE_LEVEL, IE_XP, IE_MAXHITPOINTS\nassert GemRB.GetPlayerName(1) == 'Borzak', GemRB.GetPlayerName(1)\nassert GemRB.GetPlayerStat(1, IE_LEVEL) == 7 and GemRB.GetPlayerStat(1, IE_XP) == 75000\nassert GemRB.GetPlayerStat(1, IE_MAXHITPOINTS, 1) == 112, 'roster hp %d' % GemRB.GetPlayerStat(1, IE_MAXHITPOINTS, 1)\nn = [sum(GemRB.GetKnownSpellsCount(pc, 2, lv) for lv in range(9)) for pc in (1, 2)]\nassert n == [5, 5], 'roster powers %s' % n\nassert GemRB.GetPlayerName(4) == 'Zontorra', GemRB.GetPlayerName(4)",
       "label": "party 1 is DS2's own roster (parties_ds2.txt) at DS2's levels, not DS1's level-3 pregens"
     }
   ]

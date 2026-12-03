@@ -1,0 +1,27 @@
+---
+type: task
+title: 'DS2 pregens: regroup the parties and set the portraits DS2 shows'
+description: 'Apply the DOSBox answer of ds2-roster-dosbox-check to gemrb/pregens/parties_ds2.txt: the party (or parties) DS2 offers and each member''s own D2Pnnn portrait.'
+status: draft
+task_state: open
+priority: 6
+size: S
+depends_on: [/tasks/ds2-roster-dosbox-check.md]
+touches: [gemrb/pregens/parties_ds2.txt, tests/scenarios/ds2_new_game.json]
+tags: [ds2]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-03T00:00:00Z
+---
+
+# DS2 pregens: regroup the parties and set the portraits DS2 shows
+
+**Opened (agent, 2026-12-03):** follow-up of [ds2-roster-fidelity](/tasks/ds2-roster-fidelity.md); waits for [ds2-roster-dosbox-check](/tasks/ds2-roster-dosbox-check.md).
+
+## Do
+- Group `parties_ds2.txt` as DS2's new game does (one default party, or keep three parties if DS2 lets the player pick from the ten; say so in the file header).
+- Set each member's `portrait` to the `D2Pnnn` the user's screenshots show (the portraits are built by `tools/portraits.py` from RESOURCE.GFF `PORT`).
+- Update `ds2_new_game`'s Player1-4 checks.
+
+## Done when
+`parties_ds2.txt` lists portraits and grouping as "from DS2" and `ds2_new_game` passes.
