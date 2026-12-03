@@ -12,7 +12,7 @@ obj = GFF(os.path.join(root, 'OBJEX.GFF' if ds2 else 'SEGOBJEX.GFF'))
 res = GFF(os.path.join(root, 'RESOURCE.GFF'))
 for name, fn in [('items', lambda: P.parse_items(gpl, obj)),
                  ('item_records', lambda: P.parse_ds2_item_records(obj, res) if ds2 else P.parse_item_records(obj, gpl)),
-                 ('monsters', lambda: P.parse_monsters(obj)),
+                 ('monsters', lambda: P.parse_ds2_monsters(obj) if ds2 else P.parse_monsters(obj)),
                  ('spells', lambda: P.parse_spells(res))]:
     try:
         data = fn()
