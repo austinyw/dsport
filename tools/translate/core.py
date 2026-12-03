@@ -1602,6 +1602,12 @@ def _fold_ranges(parts):
 def simplify(f):
     if type(f) is _Simple:
         return f
+    if f[0] in ('and', 'or'):                              # path conditions: see _FORMULA_CACHE
+        return _cached(('simplify', repr(f)), lambda: _simplify(f))
+    return _simplify(f)
+
+
+def _simplify(f):
     k = f[0]
     if k in ('and', 'or'):
         parts = []
@@ -1704,9 +1710,35 @@ def cnf(f):
     return [[f]]
 
 
-def unsat(f):
+def unsat(f, text=None):
     """True if the CNF of f has a clause whose literals all contradict its one-literal clauses
-    (`!A & !B & (A | B)`). Unit resolution only: False means 'not shown contradictory'."""
+    (`!A & !B & (A | B)`). Unit resolution only: False means 'not shown contradictory'.
+    `text`: repr(f), when the caller has it already."""
+    return _cached(('unsat', text or repr(f)), lambda: _unsat(f))
+
+
+def cnf_ok(f):
+    """cnf(f) does not raise Untranslatable."""
+    return _cached(('cnf_ok', repr(f)), lambda: _cnf_ok(f))
+
+
+# unsat / cnf_ok results by formula text: DialogBuilder.merge_alts asks about the same few thousand path
+# conditions hundreds of thousands of times per dialog (DS2 S0465BEF: 288,838 unsat calls, 2,291 distinct;
+# ds2-region01-dialog-cost). Both are pure functions of the formula, so the cache lives across dialogs.
+_FORMULA_CACHE = {}
+FORMULA_CACHE_MAX = 200000
+
+
+def _cached(key, compute):
+    r = _FORMULA_CACHE.get(key)
+    if r is None:
+        if len(_FORMULA_CACHE) >= FORMULA_CACHE_MAX:
+            _FORMULA_CACHE.clear()
+        r = _FORMULA_CACHE[key] = compute()
+    return r
+
+
+def _unsat(f):
     try:
         clauses = cnf(simplify(f))
     except Untranslatable as e:
@@ -1714,6 +1746,14 @@ def unsat(f):
     neg = lambda x: x[1] if x[0] == 'not' else ('not', x)
     units = {neg(c[0]) for c in clauses if len(c) == 1}
     return any(all(x in units for x in c) for c in clauses)
+
+
+def _cnf_ok(f):
+    try:
+        cnf(f)
+    except Untranslatable:
+        return False
+    return True
 
 
 def _lit(f):
