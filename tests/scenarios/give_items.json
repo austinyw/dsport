@@ -4,8 +4,8 @@
   "start": {
     "area": "D1RG2C",
     "pos": [
-      1300,
-      1900
+      1256,
+      1866
     ],
     "pre_globals": {
       "DS_AREA": 1042

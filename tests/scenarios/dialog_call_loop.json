@@ -3,7 +3,7 @@
   "about": "A text-free loop a dialog can't branch on runs as a script (task dialog-code-to-bcs). Arantarl's script dialog S1090BF9 (D1RG12, started when the party attacks an insect DS2210): 'Spare me' -> s12 'I will give you...' runs GPL 109@0x073b, WHILE lnum[2] < 6: GIVE(1, wings 1558, gname[5], 9999). The dialog sets the GLOBAL call variable; the insect's CRE script DS2210 (placed 9 times) claims it on one copy (LOCALS) and gives one wing per pass. Before the task the loop was skipped (TODO 'text-free loop not run') and no wings were given; without the claim each copy would run a pass at once and give too many.",
   "start": {
     "area": "D1RG12",
-    "pos": [4300, 3900],
+    "pos": [4120, 4038],
     "globals": {"L109N02": 0, "GF410": 0, "GF316": 0}
   },
   "watch": ["L109N02"],
