@@ -706,6 +706,12 @@ def parse_combat(path):
         m = RE_DAMAGE.search(ln)
         if m:
             dmg, dtype = int(m.group(1)), m.group(2)
+            if cur is not None and cur['damage']:
+                # A weapon hit is one damage effect (Actor::UseItem); a second damage line before the next
+                # attack is someone else's, e.g. a spell landing in the same tick (bout-pacing-celgor-dies:
+                # the rampager's critical 16 and Celgor's Ice Storm 20 read as one 36-point hit).
+                out.append(cur)
+                cur = None
             if cur is not None:
                 cur['damage'] += dmg
                 cur['damage_type'] = dtype
