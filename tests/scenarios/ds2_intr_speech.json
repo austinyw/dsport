@@ -1,0 +1,27 @@
+{
+  "name": "ds2_intr_speech",
+  "about": "DS2 transition lines (task ds2-build-intr-speech): build_ds2 Stage A writes intr<n>.wav from the CD image (cdimage_intr), and the translator turns REQUEST 39 into PlaySoundNotRanged(\"INTRn\") right before the exit's LeaveAreaLUA. GPL 100's use handler of info point 1911 in D2RG3C (Obj1911_0, use point 696,318) with GN026=4, GF284=1, GF280=1 picks INTR35 or INTR39 at random and leaves for D2RG33 (5880,1032). The line starts, the party arrives in D2RG33 and walks there while it plays (unpositioned sounds survive the area change).",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG3C",
+    "pos": [696, 360]
+  },
+  "timeout": 90,
+  "steps": [
+    {"do": "Explore()", "who": 0, "time": 1000},
+    {"expect": "AreaCheck(\"D2RG3C\")", "label": "the party starts in D2RG3C beside info point 1911"},
+    {"do": "SetGlobal(\"GN026\",\"GLOBAL\",4)", "who": 0, "time": 100},
+    {"do": "SetGlobal(\"GF284\",\"GLOBAL\",1)", "who": 0, "time": 100},
+    {"do": "SetGlobal(\"GF280\",\"GLOBAL\",1)", "who": 0, "time": 100},
+    {"do": "SetGlobal(\"TU1911\",\"GLOBAL\",1)", "who": 0, "time": 300},
+    {"click": [696, 210]},
+    {"until": "AreaCheck(\"D2RG33\")", "timeout": 20000},
+    {"expect": "AreaCheck(\"D2RG33\")", "label": "the scripted exit took the party to D2RG33"},
+    {"log": "(?i)PlaySound\\w*\\(intr3[59]\\)", "label": "Dregoth's line INTR35/INTR39 started at the exit"},
+    {"no_log": "INTR3[59]\\.wav.*not found|Cannot find.*INTR", "label": "the line's wav is installed"},
+    {"move": [5700, 1100], "time": 2000},
+    {"do": "SetGlobal(\"DSTINTR\",\"GLOBAL\",1)", "who": 1, "time": 500},
+    {"expect": "Global(\"DSTINTR\",\"GLOBAL\",1)", "label": "Player1's actions run in D2RG33 while the line plays"},
+    {"shot": "ds2_intr_speech_arrived"}
+  ]
+}
