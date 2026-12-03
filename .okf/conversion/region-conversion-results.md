@@ -31,5 +31,5 @@ How it works: [Area conversion](/conversion/area-conversion.md), [Actor conversi
 | No wall occlusion polygons | [Wall occlusion](/tasks/wall-occlusion.md) |
 | 12 regions had exits behind deeper logic: 30/32 areas reachable since ASK_YES_NO (2026-11-26; `tools/reach.py`); castle 1C/1D wait for the other-object register | [Exits behind logic](/tasks/exits-behind-logic.md) |
 | The party is the demo protagonist | [DS1 party and chargen](/tasks/ds1-party-chargen.md) |
-| Sprites use PAL 1 colours for the region-tinted (96-111) and palette-cycling (240-252) ranges | [Sprite palettes](/tasks/sprite-palettes.md) |
+| Sprites do not cycle the palette-cycling entries (240-252: fire, water); the region tint (80-127, 224-239) is done | [Sprite palette cycling](/tasks/sprite-palette-cycling.md) |
 | The build is 1.2 GB of uncompressed TIS | [Build size](/tasks/build-size.md) |

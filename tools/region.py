@@ -24,7 +24,12 @@ class Game:
         self.resource = GFF(os.path.join(root, 'RESOURCE.GFF'))
         self.gpldata = GFF(os.path.join(root, 'GPLDATA.GFF'))
         self.objex = GFF(os.path.join(root, 'OBJEX.GFF' if self.ds2 else 'SEGOBJEX.GFF'))
-        self.default_pal = dsimg.palette(self.resource.get('PAL ', 1000))
+        self.default_pal = dsimg.palette(self.resource.get('PAL ', 1000))   # UI palette (icons, screens)
+        # world palette: DS1 GPLDATA PAL 1 (the desert regions 2-5 use it unchanged); sprites drawn outside
+        # a known region (PCs, script-created creatures, spell effects) use it. PAL 1000 differs at 80-127
+        # and 224-239, the region-tinted entries, so it drew sprites in UI colours there.
+        gp = self.gpldata.types.get('PAL ', {})
+        self.world_pal = dsimg.palette(self.gpldata.get('PAL ', 1)) if 1 in gp else self.default_pal
 
     def region_files(self):
         out = {}
