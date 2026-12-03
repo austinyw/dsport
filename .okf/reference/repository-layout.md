@@ -56,6 +56,7 @@ dsport/
     ie/formats.py                                  TIS MOS WED BMP ARE BAM TLK CRE DLG writers
     gen_ids.py                                     action/trigger/object.ids from ref/iesdp (BG2 numbering, extras 400+)
     build_game.py                                  current one-shot build (to be split: /tasks/installer-stage-split.md)
+    build_ds2.py                                   DS2 Stage A so far: DS2 regions -> work/ds2/src areas + game.yaml
     run_capture.ps1                                launch + window screenshots + posted clicks/keys/mouse steps
     harness.py                                     scenario play-test driver -> compact report
   gemrb/override/   hand-written: gemrb.ini terrain.2da startare/mastarea templates dsmarker.2da script.2da ea.ids

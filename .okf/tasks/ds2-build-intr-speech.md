@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 4
 size: S
-depends_on: [/tasks/ds2-region-entry-speech.md, /tasks/ds2-build-stage-a.md]
+depends_on: [/tasks/ds2-region-entry-speech.md, /tasks/ds2-start-new-game.md]
 touches: [tools/build_game.py, tools/cdimage_intr.py, tests/scenarios/]
 tags: [audio, ds2]
 generated:
@@ -16,11 +16,11 @@ generated:
 
 # DS2 build: install the INTR transition lines and check them in play
 
-**Answered (user, 2026-12-03): start DS2 now.** [ds2-build-stage-a](/tasks/ds2-build-stage-a.md) is open; this task is back to `open` and waits for it.
+**Answered (user, 2026-12-03): start DS2 now.** [ds2-build-stage-a](/tasks/ds2-start-new-game.md) is open; this task is back to `open` and waits for it.
 
 ## Was needs-user (2026-12-03)
 No DS2 Stage A exists: `tools/build_game.py` still builds DS1 only (DS2_DATA is read just for portraits and load screens), so there is nowhere to install `intr<n>.wav` and no DS2 game to run a scenario in. Per this task's own Context, it stops here instead of building the DS2 pipeline.
-- Question: start the DS2 build now? It is filed as [ds2-build-stage-a](/tasks/ds2-build-stage-a.md) (`later`, under the Phase 5 epic, needs splitting). Set it `open` (after splitting) to go ahead; this task then waits on it and goes back to `open` once a DS2 build runs.
+- Question: start the DS2 build now? It is filed as [ds2-build-stage-a](/tasks/ds2-start-new-game.md) (`later`, under the Phase 5 epic, needs splitting). Set it `open` (after splitting) to go ahead; this task then waits on it and goes back to `open` once a DS2 build runs.
 - Tried: nothing beyond checking `tools/build_game.py`; no code changed.
 
 ## Goal

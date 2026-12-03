@@ -1,0 +1,51 @@
+"""DS2 Stage A: the user's Dark Sun 2 install -> WORK/ds2/src (paths.DS2_SRCDIR), beside the DS1 build.
+
+First piece of the DS2 build (.okf/tasks/ds2-build-stage-a.md): every DS2 region becomes an area source
+(<src>/areas/D2RG<id>.yaml + .png, _mini/_sr/_doors.png, the same layout as DS1's, which Stage B turns into
+TIS, MOS and SR/HT/LM.BMP), and game.yaml names the start area. 19 areas on a GOG install (2026-12-03). Not yet: actors and items (DS2 has no IT1R table in GPLDATA, see ds2-build-actors-items), the
+translator's dialogs and scripts (ds2-build-translator), Stage B and a DS2 GameType (ds2-build-stage-b,
+ds2-start-new-game). The DS1 build (build_game.py) reads nothing written here.
+
+Usage: build_ds2.py [region ids, hex]   (default: every region)
+"""
+import os, shutil, sys
+
+from region import Game
+import rgn2area
+from plain import areasrc
+from paths import DS2_DATA, DS2_SRCDIR, WORK
+import buildlock
+from build_game import swap_dir
+
+START_REGION = 0x01      # DS2's first region; the exact start position is ds2-start-new-game's (the entry for now)
+SKIP = (0xFF,)           # the scratch region, as in DS1
+
+
+def extract(regions=None):
+    """Write DS2_SRCDIR.next, then swap it in (as build_game.extract does for DS1)."""
+    src = DS2_SRCDIR + '.next'
+    if os.path.isdir(src):
+        shutil.rmtree(src)
+    bino = os.path.join(src, 'bin', 'override')
+    os.makedirs(bino)
+    g = Game(DS2_DATA)
+    if not g.ds2:
+        sys.exit(f'{DS2_DATA} has no OBJEX.GFF: not a Dark Sun 2 install (set DS_DS2)')
+    if regions is None:                                    # start region first, as build_game does
+        regions = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION,) + SKIP]
+    conv = []
+    for r in regions:
+        name, entry, area = rgn2area.convert(g, r, bino, tag='D2', write_are=False)
+        area.songs = [0, 0, 0, 0, 0]                       # DS2 music: ds2-music-area-wiring
+        areasrc.dump(area, os.path.join(src, 'areas', area.name + '.yaml'))
+        conv.append((name, entry))
+    start, (ex, ey) = conv[0]
+    with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
+        f.write(f'# new game start (DS2 Stage A)\nstart_area: "{start}"\nstart_pos: [{int(ex)}, {int(ey)}]\n')
+    swap_dir(src, DS2_SRCDIR)
+    print(f'  {len(conv)} areas; extracted {DS2_SRCDIR}')
+
+
+if __name__ == '__main__':
+    with buildlock.held(WORK, 'build'):
+        extract([int(a, 16) for a in sys.argv[1:]] or None)

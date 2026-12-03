@@ -78,6 +78,8 @@ WORK = os.path.abspath(os.environ.get('DS_WORK') or os.path.join(CHECKOUT, 'work
 EXTRACT = _first('DS_EXTRACT', 'extract')
 REF = _first('DS_REF', 'ref')
 RECORDS = os.path.join(EXTRACT, 'ds1', 'records')
+DS2_RECORDS = os.path.join(EXTRACT, 'ds2', 'records')  # dump_records.py over DS2_DATA
+DS2_SRCDIR = os.path.join(WORK, 'ds2', 'src')          # DS2 Stage A output (tools/build_ds2.py)
 FLUIDSYNTH = os.path.abspath(os.environ.get('DS_FLUIDSYNTH_DIR') or os.path.join(ROOT, 'fluidsynth'))
 
 
