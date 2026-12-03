@@ -632,6 +632,7 @@ _FLIP = {'==': '==', '!=': '!=', '>': '<', '<': '>', '>=': '<=', '<=': '>='}
 RANGE_ABSENT = 900     # RANGE(a, b) is 999 when b is not in the area (dead or gone); scripts test < 999, < 900
 TALKER_SIDE = ('LastTalkedToBy', 'Player1')
 STATE_DEAD = 0x800     # GemRB state bit; the port ships no state.ids, so the number
+STATE_STUNNED = 0x8    # GemRB state bit (ie_stats.h STATE_STUNNED)
 
 
 # objects always in the area a script runs in (the party's; LastTrigger: who entered the trigger region)
@@ -1186,9 +1187,28 @@ def ds2_allegiance_formula(obj, op, c, text):
     return ('or', [('lit', f'Allegiance({obj},{s})') for s in sorted(yes)])
 
 
-def _status_down(op, c):
-    """'status op c' -> True if it means 'down or dead' (status > 2), False for its negation, else None."""
-    return {('>', 2): True, ('>=', 3): True, ('<', 3): False, ('<=', 2): False}.get((op, c))
+# Status codes (DSUN.EXE condition names, DS1 and DS2): 0 New, 1 Okay, 2 Stunned, > 2 down or dead. A status
+# test splits them at 3 ('down': down or dead, else up) or at 2 ('hurt': not Okay = stunned, down or dead, else
+# Okay). New is a creature not yet placed, never seen by a running script, so it counts as Okay: DS2's `!= 1`
+# (215 tests of the handler's target or SET_OTHER) and DS1's `< 2` are the same split at 2.
+_STATUS_TESTS = {('>', 2): ('down', True), ('>=', 3): ('down', True),
+                 ('<', 3): ('down', False), ('<=', 2): ('down', False),
+                 ('!=', 1): ('hurt', True), ('>', 1): ('hurt', True), ('>=', 2): ('hurt', True),
+                 ('==', 1): ('hurt', False), ('<', 2): ('hurt', False), ('<=', 1): ('hurt', False)}
+
+
+def status_formula(obj, op, c, talking=False):
+    """'obj status op c' -> formula, else None. Below 1 hp is down or dead (GemRB has no 0-hp "down" state);
+    not Okay adds GemRB's stun state. talking: obj is a dialog's speaker or listener."""
+    kind, yes = _STATUS_TESTS.get((op, c), (None, None))
+    if kind is None:
+        return None
+    if talking:
+        return ('const', not yes)                     # a dialog's speaker and listener are up and not stunned
+    f = ('lit', f'HPLT({obj},1)')
+    if kind == 'hurt':
+        f = ('or', [f, ('lit', f'StateCheck({obj},{STATE_STUNNED})')])
+    return f if yes else ('not', f)
 
 
 def field_formula(l, op, r, env, chunk):
@@ -1233,13 +1253,10 @@ def field_formula(l, op, r, env, chunk):
     if not isinstance(c, int) or isinstance(c, bool):
         raise Untranslatable(f'field comparison {text}')
     if path == F_STATUS:
-        down = _status_down(op, c)
-        if down is None:
+        f = status_formula(obj, op, c, talking=o[0] == 'ref' and obj in DIALOG_PARTIES)
+        if f is None:
             raise Untranslatable(f'status test {text}')
-        if o[0] == 'ref' and obj in DIALOG_PARTIES:
-            return ('const', not down)                # a dialog's speaker and listener are up
-        f = ('lit', f'HPLT({obj},1)')                 # GemRB has no 0-hp "down" state: below 1 hp is dead
-        return f if down else ('not', f)
+        return f
     if path in F_DS2_ALLEGIANCE:
         return ds2_allegiance_formula(obj, op, c, text)
     if path == F_ALLEGIANCE and c in ALLEGIANCE_EA:
