@@ -432,7 +432,7 @@ def compile_game(lay=paths.DS1):
         print(f'  packed area art into {pack_area_art(anames, lay)} BIFC archives')
     print(f"  compiled {len(storesrc.compile_dir(os.path.join(src, 'stores'), lay.ovr, tra_ref))} stores")
     # DS1 pre-generated parties (gemrb/pregens/parties.txt), checked against the rule tables now in lay.ovr.
-    # DS1 only: DS2 has no rule tables yet, and its party is ds2-start-new-game's
+    # DS1 only: DS2's party is ds2-start-new-game's (its Stage A writes the rule tables, DS1's)
     if lay is paths.DS1:
         protagon = open(os.path.join(DEMO, 'override', 'protagon.cre'), 'rb').read()
         print(f"  {pregens.compile(os.path.join(SRC, 'pregens', 'parties.txt'), lay.ovr, protagon, strref)} pregens")

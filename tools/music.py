@@ -732,6 +732,18 @@ def _section_ranges(parsed: dict):
     return out
 
 
+def sound_effects(game_dir: str, bino: str, prefix: str = 'D1S') -> set:
+    """RESOURCE.GFF BVOC sound effects -> bino/<prefix><nnn>.WAV; -> the set of BVOC ids written.
+    DS1 writes D1S<nnn> (translate/actions.py plays those), the DS2 build D2S<nnn> (build_ds2.extract)."""
+    res = gff.GFF(os.path.join(game_dir, 'RESOURCE.GFF'))
+    os.makedirs(bino, exist_ok=True)
+    sound_ids = set()
+    for sid in sorted(res.types.get('BVOC', {})):
+        open(os.path.join(bino, f'{prefix}{sid:03d}.WAV'), 'wb').write(voc.voc_to_wav(res.get('BVOC', sid)))
+        sound_ids.add(sid)
+    return sound_ids
+
+
 def build_audio(ds1_data: str, bino: str, binm: str):
     """Convert DS1 BVOC sound effects and GSEQ music -> bino (WAV + songlist.2da) and binm (MUS + WAV).
 
@@ -746,11 +758,7 @@ def build_audio(ds1_data: str, bino: str, binm: str):
     os.makedirs(binm, exist_ok=True)
 
     # 1. Sound effects: BVOC -> D1S<nnn>.WAV
-    sound_ids = set()
-    for sid in sorted(res.types.get('BVOC', {})):
-        wav = voc.voc_to_wav(res.get('BVOC', sid))
-        open(os.path.join(bino, f'D1S{sid:03d}.WAV'), 'wb').write(wav)
-        sound_ids.add(sid)
+    sound_ids = sound_effects(ds1_data, bino)
 
     # 2. Music: GSEQ -> WAV + .MUS + songlist.2da, through FluidSynth's GM set if there is one, else OPL2
     fs, sf = find_fluidsynth(), find_soundfont()
