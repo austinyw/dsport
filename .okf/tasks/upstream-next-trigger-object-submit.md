@@ -6,7 +6,7 @@ status: draft
 task_state: needs-user
 priority: 3
 size: XS
-depends_on: [/tasks/upstream-next-trigger-object.md]
+depends_on: [/tasks/upstream-next-trigger-object.md, /tasks/upstream-next-trigger-object-ids.md]
 touches: [.okf/reference/gemrb-reference.md]
 tags: [gemrb, upstream, claude-only]
 generated:
@@ -22,5 +22,5 @@ Second half of the two-task shape ([GemRB upstream MR conventions](/reference/ge
 The PR for `pr-next-trigger-object` is open on github.com/gemrb/gemrb, with its issue, and both links are recorded.
 
 ## Steps
-1. Push `pr-next-trigger-object` to `origin` (austinyw/gemrb); open the issue from `D:\Downloads\gemrb\pr-text\issue-next-trigger-object.md`, then the PR from `pr-next-trigger-object.md` with `Fixes #<issue>`.
+1. Push `pr-next-trigger-object` (two commits since 2026-12-03: the Sender fix, then [upstream-next-trigger-object-ids](/tasks/upstream-next-trigger-object-ids.md)) to `origin` (austinyw/gemrb); open the issue from `D:\Downloads\gemrb\pr-text\issue-next-trigger-object.md`, then the PR from `pr-next-trigger-object.md` with `Fixes #<issue>`.
 2. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
