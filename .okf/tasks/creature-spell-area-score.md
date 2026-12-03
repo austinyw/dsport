@@ -26,4 +26,4 @@ Creature casters place area spells as DS does, not always on the nearest enemy.
 - Native first: a GemRB area check may need a new trigger (e.g. counting enemies near a point); check what IE/GemRB triggers can express (`NumCreatureGT` around a target, `Range`) before an engine change.
 
 ## Done when
-A scenario shows a monster caster not casting an area spell where it would mostly hit its own side, and `bout_pacing` / `creature_spell_pick` still pass.
+A scenario shows a monster caster not casting an area spell where it would mostly hit its own side, and `bout_pacing` / `creature_spell_pick` still pass. Also count Celgor's wins in `bout_pacing` (about 2 in 3 before: [bout-pacing-celgor-dies](/tasks/bout-pacing-celgor-dies.md)) and say whether DS's aim changes that; the scenario accepts either winner.
