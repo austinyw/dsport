@@ -162,12 +162,13 @@ def extract(regions=None):
 
 
 def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_types=None, sound_prefix='D1S',
-                   pic_prefix='D1P', journal_entries=journal.ENTRIES, pc_game=None):
+                   pic_prefix='D1P', journal_entries=journal.ENTRIES, pc_game=None, game='ds1'):
     """Stage A for both games (build_ds2.extract too): exits, the translator's dialogs, scripts, stores, journal and
     strings.tra, and what they add to the areas and binaries, up to the hidden cell doors. audio: (sound ids, music
     sections, region tracks); records: the game's RECORDS folder; item_types: items.base_types (DS1: GPLDATA);
     sound_prefix: the BVOC WAV names (music.sound_effects); pic_prefix: the portrait BMPs; journal_entries: in
-    journal.ENTRIES' form; pc_game: the Game whose OBJEX holds the party figures (default g; DS2 passes DS1's).
+    journal.ENTRIES' form; pc_game: the Game whose OBJEX holds the party figures (default g; DS2 passes DS1's);
+    game: 'ds1' or 'ds2' (enums that differ, e.g. actions.allegiance_ea).
     -> (ctx, number of exits)"""
     # exits: travel regions + destination entrances (approximation, see exits.py)
     S = rgn2area.SCALE
@@ -202,7 +203,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     # dialogs: GPL talk handlers -> <src>/dlg/*.d, text/strings.tra, todo/
     sys.setrecursionlimit(20000)
     ctx = driver.Ctx(g.gpldata, areas, S, audio=audio, records=records, item_types=item_types,
-                     sound_prefix=sound_prefix)
+                     sound_prefix=sound_prefix, game=game)
     assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
     print(f'  dialogs: {dict(tstats)}')
     # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)

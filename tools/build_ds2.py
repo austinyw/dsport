@@ -90,7 +90,7 @@ def extract(regions=None):
     itm_ids = items.converted_ids(item_types, recs)
     charges = {r['rdff']: r['charges'] for r in recs}
     avatars = []                                           # our avatars.2da rows (AVATAR_ROWS, as build_game)
-    ab = actors.ActorBuilder(g, DS2_RECORDS, bino, strref, avatars)
+    ab = actors.ActorBuilder(g, DS2_RECORDS, bino, strref, avatars, ea_from_records=True)
     conv, areas, placed = [], {}, 0
     for r in regions:
         reg = Region(g, r)
@@ -110,7 +110,7 @@ def extract(regions=None):
     # (DS1's pregens for now, pregens.py in Stage B) wears DS1's, as an imported DS1 party would
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
                                   item_types=item_types, sound_prefix='D2S', pic_prefix='D2P',
-                                  journal_entries=journal.DS2_ENTRIES, pc_game=Game(DS1_DATA))
+                                  journal_entries=journal.DS2_ENTRIES, pc_game=Game(DS1_DATA), game='ds2')
     intr = intr_lines(bino)
     if START_REGION in areas and 49 in intr:
         new_game_line(src, areas[START_REGION])
