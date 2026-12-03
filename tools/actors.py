@@ -185,7 +185,9 @@ class ActorBuilder:
             self.names[i] = m['name'].split('\x04')[0]
         self.done = {}                               # oid -> cre resref
         self.template = open(os.path.join(paths.DEMO, 'override', 'rabbit.cre'), 'rb').read()
-        self.pal = game.default_pal
+        self.pal = game.world_pal                    # PCs, script-created creatures: no region known
+        self.done_pal = {}                           # oid -> palette its BAM was written with
+        self.pal_clash = set()                       # oids placed in regions whose palettes differ
         self.naturals = {}                           # natural-attack ITM resref -> (dice, sides, bonus)
         self.invisible = set()                       # door leaves drawn by their ARE door (no sprite)
         # DSUN.EXE spell sets and slot rows (memorised spells); DS2's spell sets are its own (ds2-creature-spells)
@@ -229,9 +231,12 @@ class ActorBuilder:
             self.avatars.append(f'0x{rules.PC_ANIM_BASE + n:04x}     {p:<10} {p:<10} {p:<10} {p:<10} 3          {PC_SPACE}          1          *')
         return sprites.PC_FIGURES
 
-    def build(self, oid):
+    def build(self, oid, pal=None):
+        """pal: the palette of the region the object is placed in (None: the world palette, self.pal)."""
         if oid in self.done:
             return self.done[oid]
+        pal = self.pal if pal is None else pal
+        self.done_pal[oid] = pal
         o = self.g.objex
         oj = o.get('OJFF', oid)
         xo, yo = struct.unpack_from('<hh', oj, 2)    # OJFF +2/+4 anchor (+0 is the flags word)
@@ -242,11 +247,11 @@ class ActorBuilder:
         prefix = f'D{n:04X}'                          # 5 chars; files D0000G1 / D0000G1E
         if oid in self.invisible:
             # a door leaf that hosts scripts: the ARE door draws it; the actor only keeps its clickable feet circle
-            bam = F.write_bam([(np.zeros((1, 1), np.uint8), 0, 0)], [[0]] * 48, self.pal)
+            bam = F.write_bam([(np.zeros((1, 1), np.uint8), 0, 0)], [[0]] * 48, pal)
         elif sprites.is_creature_sprite(chunk, scmd):
-            bam = sprites.creature_bam(chunk, self.pal)
+            bam = sprites.creature_bam(chunk, pal)
         else:
-            bam = sprites.static_bam(chunk, self.pal, anchor=(xo, yo))
+            bam = sprites.static_bam(chunk, pal, anchor=(xo, yo))
         for suf in ('G1', 'G1E'):
             open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
         self.avatars.append(f'0x{anim_id:04x}     {prefix:<10} {prefix:<10} {prefix:<10} {prefix:<10} 3          1          1          *')
@@ -284,10 +289,15 @@ class ActorBuilder:
         self.done[oid] = cre_ref
         return cre_ref
 
-    def add_to_area(self, area):
+    def add_to_area(self, area, pal=None):
+        """pal: the region's palette. DS draws a region's sprites with the region's VGA palette, so its
+        tinted (80-127, 224-239) and cycling (240-252) entries differ by region; a sprite placed in several
+        regions keeps the palette of the first one built (one BAM per object; see self.pal_clash)."""
         seen = {}
         for oid, x, y, mirror in area.placements:
-            cre = self.build(oid)
+            if pal is not None and oid in self.done and self.done_pal.get(oid) != pal:
+                self.pal_clash.add(oid)
+            cre = self.build(oid, pal)
             k = seen[oid] = seen.get(oid, 0) + 1
             act = {'oid': oid, 'name': self.names.get(oid, cre), 'x': x, 'y': y, 'cre': cre,
                    'orient': 12 if mirror else 0}
