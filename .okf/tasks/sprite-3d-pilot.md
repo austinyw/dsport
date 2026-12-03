@@ -3,7 +3,7 @@ type: task
 title: 'Sprite pilot: one humanoid rendered from a 3D model in Blender'
 description: 'Model, rig and animate one humanoid in Blender, render its sequences from the IE camera angle, write the BAMs with a script and see it stand, walk, attack, cast, get hit and die in the game: measures the real cost per creature before Phase 6 commits to 3D-rendered sprites.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: L
 depends_on: []
