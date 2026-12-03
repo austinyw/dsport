@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: MakeDirectories fails on Windows for any absolute path on the system drive'
 description: 'MakeDirectories mkdirs each prefix, starting with the drive "C:", and _wmkdir("C:") gives EACCES (not EEXIST), so every absolute C:\ path fails. Breaks VFSTest.MakeDirectories/RemoveDirectory and likely the "Unable to create cache directory" abort when gemrb.exe starts from a C: folder.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: [/tasks/gemrb-ctest-local.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 `MakeDirectories` creates (or accepts) any absolute Windows path, and `VFSTest.MakeDirectories` / `VFSTest.RemoveDirectory` pass with `%TEMP%` on C:.
+
+**Result (2026-12-03):** branch `pr-makedirectories-drive-root` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-makedirectories-drive-root`, on upstream/master `509e080aa`), 2 signed commits: `VFS: don't try to create the drive in MakeDirectories on Windows` (on WIN32, skip a first part `X:`) and `Test_VFS: remove the umlaut directory created by MakeDirectories` (the `newDirectoryPath` typo). With `%TEMP%` on C:, `tools/gemrb_build.py ... --only test`: 7 exes, 254 passed, 0 failures, no test folders left in `%TEMP%`. `upstream_check.py lint`: 0 findings; clang-format 17 clean. The cache-directory abort (`Interface.cpp` `MakeDirectories(config.CachePath)`) goes through the same code, so an absolute CachePath on C: no longer fails; not launched in-game. Drafts: `D:\Downloads\gemrb\pr-text\issue-makedirectories-drive-root.md`, `pr-makedirectories-drive-root.md`. `KNOWN_FAILURES` in `tools/gemrb_build.py` stays until upstream merges it (filed in [the submit task](/tasks/upstream-makedirectories-drive-root-submit.md)).
 
 ## Context
 Found by [gemrb-ctest-local](/tasks/gemrb-ctest-local.md) (2026-12-03), verified on the master-based build `pr-upstream-fullscreen-cursor`:
