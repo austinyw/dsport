@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: map DS2 status, race, class-bit, allegiance fields and SEARCH criteria'
 description: 'core.DS2_FIELD_DS1 maps only DS2 fields whose values match DS1 (id, abilities, name, sex). Status 22, race 41 / 15.41, class bits 15.40, allegiance 23 and SEARCH on field 0 stay untranslatable until their DS2 codes are checked.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: M
 depends_on: [ds2-gpl-field-map.md]

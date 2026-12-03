@@ -39,7 +39,7 @@ field straight off a combat object (gplx-field-map: field 43); DS2's scripts do 
 | 16, 17, 4 | combat +8, +0xA, +0xC | ready / weapon / pack | |
 | 18, 19 | combat +0xE, +0xF | special attack / defense | 89 |
 | 20 / 21 | combat +0x12 / +0x13 | AC / move | |
-| 22 | combat +0x14 | status (1 in 347/352 rows; codes not checked against DS1's) | 73? |
+| 22 | combat +0x14 | status (1 in 347/352 rows; DS1's condition names, ds2-field-codes) | 73 |
 | 23 | combat +0x15 | allegiance (DS2 enum, ds2-allegiance-ea) | 74 (other enum) |
 | 24 | combat +0x16 | THAC0 | |
 | 9 | combat +0x17, item +0x12, mini +4 | priority | |
@@ -49,8 +49,8 @@ field straight off a combat object (gplx-field-map: field 43); DS2's scripts do 
 | 34 | combat +0x21, mini +5 | name (16 bytes) | 19 |
 | 35 / 36 | charrec +0 / +4 | XP / next XP | |
 | 37-39 | charrec +8, +0xA, +0xC | base HP, high HP, base PSP | |
-| 40 | charrec +0x10 | legal-class bits (DS2 adds classes 9-12: 0x2000, 0x4000, 0x8000, 0x1) | 17 (other bits) |
-| 41 / 42 / 43 | charrec +0x12 / +0x13 / +0x14 | race (DS2 codes) / sex (1 male, 2 female) / alignment | 20 / 21 / 22 |
+| 40 | charrec +0x10 | legal-class bits (PC bits as DS1's; object-formats adds 0x2000, 0x4000, 0x8000 for classes 9-11) | 17 |
+| 41 / 42 / 43 | charrec +0x12 / +0x13 / +0x14 | race (DS1's PC codes; 9+ monsters) / sex (1 male, 2 female) / alignment | 20 / 21 / 22 |
 | 44-49 | charrec +0x15..0x1A | Str..Cha | 29-34 |
 | 50-52 / 53-55 | charrec +0x1B.. / +0x1E.. | class codes / levels | 35-40 |
 | 56-71 | charrec +0x21..0x30 | base AC, move, MR, blows, attacks, damage | |
@@ -67,5 +67,23 @@ PC-special reads in the shipped GPL (`obj_special(0x25|0x26)`): `.34` 542 (the n
 equivalent from `core.DS2_FIELD_DS1` (id 0 -> 72, 26-31 -> 23-28, 34 -> 19, 15.42 and 42 -> 71.21) and any other path
 `('ds2', ...)`, which matches no DS1 meaning and stays untranslatable. Before (ds2-gpl-field-map, 2026-12-03), DS2's
 `.25` (flags) became a Con test, `.26 > 21` an Int test, `.0` (id) could pass for a door's flags, and the name and sex
-reads were untranslatable. Not mapped yet (the codes differ or are unchecked): status 22, allegiance 23, race 41,
-class bits 40, SEARCH criteria (DS1's field 72 only).
+reads were untranslatable.
+
+Mapped since ds2-field-codes (2026-12-03):
+- **Race** 15.41 / 41 -> 71.20 and **class bits** 15.40 / 40 -> 71.17: DS2's shipped roster (CHARSAVE.GFF CHAR 34-43,
+  `pregens.ds2_roster`) stores DS1's codes: race 1 human, 3 elf, 5 half-giant, 6 halfling, 7 mul, 8 thri-kreen (2
+  dwarf, 4 half-elf by elimination); class bits 0x40 gladiator, 0x600 ranger/thief, 0x580 preserver/psionicist/thief,
+  0x110 druid/psionicist, 0x30 fighter/druid, 0x82 cleric/preserver. The masks DS2 scripts test are DS1's too (0x400
+  thief, 0x260 warriors, 0x9F priests and preserver, 0x600, 0x180). The extra bits 0x2000/0x4000/0x8000 of
+  object-formats.md are no PC class and no script tests them, so `CLASS_BIT_IDS` serves both games. Race 16
+  (mindflayer, one read) matches no PC race, so `== 16` is false.
+- **Status** 22 -> 73: DS2's DSUN.EXE holds DS1's condition names (file 0x4E4E9: New, Okay, Stunned, Out Cold, Dying,
+  Animated, Petrified, Dead, Gone; the pointer table itself is not decoded), so `> 2` is down or dead as in DS1. DS2's
+  `== 1` / `!= 1` (Okay) tests stay untranslatable, as in DS1.
+- **Allegiance** 23 / 77 stay `('ds2', n)`; `core.ds2_allegiance_formula` reads them as the IE side
+  `actions.allegiance_ea(a, 'ds2')` writes (`core.DS2_ALLEGIANCE_EA`): `== 7` is `Allegiance(o,EVILCUTOFF)` (8..11 too:
+  IE has one enemy side), `== 4` / `== 0` GOODCUTOFF (PCs too), `> 6` / `< 7` exact. Scripts read 77 (60 reads), not 23.
+- **SEARCH**: DS2 criteria all use field 0 (the item id, -> 72) with op 4; range 16-18 spans combat words +8..+0xE
+  (ready, weapon, pack lists), the whole inventory as DS1's 77-80 (`core.DS2_SEARCH_RANGE`). Range 16-17 (4 reads; the
+  ready list, or ready and weapon, as the range end is inclusive or not) and two-criterion searches (`(1, 2)`: total
+  quantity) stay untranslatable.
