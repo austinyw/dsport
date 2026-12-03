@@ -870,6 +870,12 @@ def Setup():
 	TrackCombat(init=True)
 	info = GemRB.GetAreaInfo()
 	Emit("ready", area=info["CurrentArea"], pos=pos, at=S["start_at"], party=GemRB.GetPartySize(), vars=S["vars"])
+	if InDialog():
+		# start.globals come ~1.5 s after the arrival, too late for the area's first rounds: e.g. a "pos" start
+		# in D1RG1F lands within range of DS73, whose look trigger opens a dialog, and no script or "do" step
+		# runs until it closes (task d1rg1f-frozen-start). Globals that keep it quiet belong in pre_globals.
+		Emit("note", msg="a dialog opened during the start setup: scripts and do steps wait until it closes"
+		     " (continue it, or keep it quiet with start.pre_globals)")
 	return True
 
 
