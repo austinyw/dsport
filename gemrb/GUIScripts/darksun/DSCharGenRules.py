@@ -87,13 +87,70 @@ def _IsDualClassedDS(actor, verbose):
 		return (2, FirstClassIndex, SecondClassIndex)
 
 
+def _IsDualClassedDetailedDS(actor, verbose=True):
+	"""GemRB master's GUICommon.IsDualClassedDetailed (6-tuple of row names) with the same unbounded
+	multi-bit scan. Master split the 0.9.5 IsDualClassed(actor, verbose) into IsDualClassed(actor) -> bool,
+	which calls this through the module global, and IsDualClassedDetailed(actor, verbose=True)."""
+	NotDual = (0, -1, -1, -1, -1, -1)
+	Multi = GUICommon.HasMultiClassBits(actor)
+	if Multi == 0:
+		return NotDual
+
+	DualedFrom = GemRB.GetPlayerStat(actor, IE_MC_FLAGS) & MC_WAS_ANY_CLASS
+	if DualedFrom == 0:
+		return NotDual
+
+	if not verbose:
+		return (1, -1, -1, -1, -1, -1)
+
+	KitIndex = GUICommon.GetKitIndex(actor)
+	if KitIndex:
+		KitName = GUICommon.GetKitRowName(actor, True, KitIndex)
+		KittedClass = CommonTables.KitList.GetValue(str(KitIndex), "CLASS", GTV_STR)
+		KittedClassIndex = CommonTables.ClassText.FindValue("CLASSID", KittedClass)
+		KittedClassName = CommonTables.ClassText.GetRowName(KittedClassIndex)
+	else:
+		KittedClassName = ""
+		KitName = ""
+
+	FirstClassIndex = CommonTables.Classes.FindValue("MC_WAS_ID", DualedFrom)
+	FirstClassName = CommonTables.Classes.GetRowName(FirstClassIndex)
+
+	SecondClassName = None
+	i = 1
+	while (1 << (i - 1)) <= Multi:
+		if Multi & (1 << (i - 1)):
+			ClassIndex = CommonTables.ClassText.FindValue("CLASSID", i)
+			if ClassIndex is not None and ClassIndex >= 0:
+				ClassName = CommonTables.ClassText.GetRowName(ClassIndex)
+				if ClassName != FirstClassName:
+					SecondClassName = ClassName
+					break
+		i += 1
+	if SecondClassName is None:
+		return NotDual
+
+	if KittedClassName == FirstClassName and KitIndex:
+		status = 1
+	elif KittedClassName == SecondClassName:
+		status = 3
+	else:
+		status = 2
+	return (status, FirstClassName, SecondClassName, KitName, None, str(KitIndex))
+
+
 def PatchGUICommon():
-	"""Install the unbounded multi-bit scan on GUICommon.IsDualClassed (idempotent)."""
+	"""Install the unbounded multi-bit scan on GUICommon's dual-class check (idempotent). GemRB master
+	has IsDualClassedDetailed(actor, verbose=True) and a one-argument IsDualClassed that calls it; 0.9.5
+	has only IsDualClassed(actor, verbose). Patch whichever API the deployed common modules have."""
 	global _patched_guicommon
 	if _patched_guicommon:
 		return
 	CommonTables.Load()
-	GUICommon.IsDualClassed = _IsDualClassedDS
+	if hasattr(GUICommon, "IsDualClassedDetailed"):
+		GUICommon.IsDualClassedDetailed = _IsDualClassedDetailedDS
+	else:
+		GUICommon.IsDualClassed = _IsDualClassedDS
 	_patched_guicommon = True
 
 

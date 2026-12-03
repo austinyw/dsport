@@ -213,7 +213,9 @@ def RefreshInventoryWindow ():
 	Button.SetPicture ("portr1L")
 
 	# encumbrance
-	GUICommon.SetEncumbranceLabels (Window, 0x10000042, None, pc)
+	# GemRB master moved SetEncumbranceLabels from GUICommon (0.9.5) to InventoryCommon
+	SetEncumbrance = getattr (InventoryCommon, "SetEncumbranceLabels", None) or GUICommon.SetEncumbranceLabels
+	SetEncumbrance (Window, 0x10000042, None, pc)
 
 	# armor class
 	ac = GemRB.GetPlayerStat (pc, IE_ARMORCLASS)
