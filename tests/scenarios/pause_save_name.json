@@ -1,0 +1,44 @@
+{
+  "name": "pause_save_name",
+  "about": "The pause menu's save-name window (task pause-menu-save-name): Esc, Save game opens DSSAVENAME with 'Save N' in the field; clear it, click the field, type 'Kai camp' (hint 'New save'), Save; the menu says 'Saved: Kai camp'. Save game again, type the same name: the hint says it overwrites, Save keeps one 'Kai camp'. Cancel closes only the name window. Quit > Main menu; the return_steps check LOAD SAVED GAME shows 'Kai camp' first and load it (DS_LOADTEST back at 5). Shots: name_typed, overwrite.",
+  "start": {
+    "area": "D1RG2A",
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 180,
+  "steps": [
+    {"wait": 1500},
+    {"py": "import GUICommon\nGUICommon.SetSaveDir()\nfor g in GemRB.GetSaveGames():\n\tif g.GetName() == 'Kai camp':\n\t\tGemRB.DeleteSaveGame(g)\nGemRB.SetGlobal('DS_LOADTEST', 'GLOBAL', 5)", "time": 500},
+    {"key": "esc", "time": 1000},
+    {"press": ["DSPAUSE", "Save game"], "time": 800},
+    {"py": "import DSPauseMenu\nassert DSPauseMenu.IsNaming(), 'name window not open'\nw = GemRB.GetView('DSSAVENAME')\nt = w.GetControl(DSPauseMenu.NAME_ID).QueryText()\nassert t == DSPauseMenu.NextSaveName(), t\nw.GetControl(DSPauseMenu.NAME_ID).SetText('')", "time": 200},
+    {"press": ["DSSAVENAME", 30], "time": 300},
+    {"type": "Kai camp", "time": 500},
+    {"py": "import DSPauseMenu\nw = GemRB.GetView('DSSAVENAME')\nt = w.GetControl(DSPauseMenu.NAME_ID).QueryText()\nassert t == 'Kai camp', repr(t)\nh = w.GetControl(DSPauseMenu.LBL_SAVE_HINT).QueryText()\nassert h == 'New save', h", "time": 200},
+    {"shot": "name_typed"},
+    {"press": ["DSSAVENAME", "Save"], "time": 2000},
+    {"py": "import DSPauseMenu\nassert not DSPauseMenu.IsNaming(), 'name window still open'\nassert DSPauseMenu.IsOpen(), 'menu closed by the save'\nassert DSPauseMenu._state.get('last_save') == 'Kai camp', DSPauseMenu._state.get('last_save')\nnames = [g.GetName() for g in GemRB.GetSaveGames()]\nassert names.count('Kai camp') == 1, names\nt = GemRB.GetView('DSPAUSE').GetControl(DSPauseMenu.LABEL_ID).QueryText()\nassert t == 'Saved: Kai camp', t", "time": 200},
+    {"press": ["DSPAUSE", "Save game"], "time": 800},
+    {"py": "import DSPauseMenu\nGemRB.GetView('DSSAVENAME').GetControl(DSPauseMenu.NAME_ID).SetText('')", "time": 200},
+    {"press": ["DSSAVENAME", 30], "time": 300},
+    {"type": "Kai camp", "time": 500},
+    {"py": "import DSPauseMenu\nh = GemRB.GetView('DSSAVENAME').GetControl(DSPauseMenu.LBL_SAVE_HINT).QueryText()\nassert h == 'Overwrites that save', h", "time": 200},
+    {"shot": "overwrite"},
+    {"press": ["DSSAVENAME", "Save"], "time": 2000},
+    {"py": "import DSPauseMenu\nnames = [g.GetName() for g in GemRB.GetSaveGames()]\nassert names.count('Kai camp') == 1, names\nassert DSPauseMenu._state.get('last_save') == 'Kai camp'\nprint('overwrite ok')", "time": 200},
+    {"press": ["DSPAUSE", "Save game"], "time": 800},
+    {"press": ["DSSAVENAME", "Cancel"], "time": 500},
+    {"py": "import DSPauseMenu\nassert not DSPauseMenu.IsNaming(), 'Cancel left the name window'\nassert DSPauseMenu.IsOpen(), 'Cancel closed the menu'", "time": 200},
+    {"py": "GemRB.SetGlobal('DS_LOADTEST', 'GLOBAL', 3)", "time": 200},
+    {"press": ["DSPAUSE", "Quit"], "time": 800},
+    {"press": ["DSPAUSE", "Main menu"], "time": 1000},
+    {"wait": 500},
+    {"expect": "Global(\"DS_LOADTEST\",\"GLOBAL\",5)", "label": "the loaded 'Kai camp' save restored DS_LOADTEST=5"}
+  ],
+  "return_steps": [
+    {"wait": 800},
+    {"press": ["WIN_START", 2]},
+    {"py": "import Start\nw = Start._win['w']\nname = Start.Saves[Start.SaveIdx].GetName()\nassert name == 'Kai camp', name\nt = w.GetControl(Start.TITLE_ID).QueryText()\nassert t == '1. Kai camp', t\nprint('load view ok')", "time": 200},
+    {"press": ["WIN_START", 6]}
+  ]
+}
