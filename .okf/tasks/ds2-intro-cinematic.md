@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: the DS2 intro story, credits and text screens'
 description: 'build_ds2.extract runs no cinematics.main (DS1 reads CINE.GFF, which DS2 lacks). DS2 keeps its intro story stills in RESOURCE.GFF BMP 11150-11164 (each with its own PAL), text pages BMP 11101-11138 and credits BMP 11166-11174. Convert them for the DS2 game''s TextScreen/intro.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 6
 size: M
 depends_on: [/tasks/ds2-ui-art-rules.md]
@@ -17,6 +17,8 @@ generated:
 # DS2 build: the DS2 intro story, credits and text screens
 
 **Opened (agent, 2026-12-03):** split from [ds2-ui-art-rules](/tasks/ds2-ui-art-rules.md).
+
+**Result (agent, 2026-12-03):** `cinematics.ds2` (called by `build_ds2.extract`) writes the 14 intro stills (BMP/PAL 11150-11163, in id order: their drawn-in captions read as one story; CSEQ 1000 is only a MIDI), 11164, the nine credit cards (PAL 1000) and the 38 text pages, plus the sequence 2DAs `D2INTRO` and `D2CREDIT`. `TextScreen.py` plays a 2DA sequence in one window (7 s per still, click/Enter next, Esc ends). The start area runs `TextScreen("D2INTRO")` once before INTR49. Scenario `ds2_intro`. The text pages turned out to be the Lord Warrior's mid-game monologues, not intro captions: [ds2-lord-warrior-pages](/tasks/ds2-lord-warrior-pages.md). The credits wait for the ending: [ds2-ending-cinematic](/tasks/ds2-ending-cinematic.md).
 
 ## Context
 DS2 has no CINE.GFF. Its RESOURCE.GFF (surveyed 2026-12-03 with a contact sheet of every BMP below 20000) holds:
