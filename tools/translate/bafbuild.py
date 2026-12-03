@@ -20,7 +20,7 @@ Move triggers (session 4)
 - CREATE_MOVE_TILE_TRIGGER(x, y, off, chunk, gate) / CREATE_MOVE_BOX_TRIGGER(x, y, w, h, off, chunk, gate)
   seen while running the init are collected (also from called GPL functions). DS fires the handler
   when a party member steps onto a cell of the box. Each becomes an ARE proximity region (trapped,
-  TRAP_RESET, invisible) whose script is the handler: `Entered([ANYONE])` + path condition.
+  TRAP_RESET, invisible) whose script is the handler: `Entered(Player1)` + path condition.
   GemRB fires Entered once per entry into the polygon (IF_INTRAP), DS once per step: same for a
   one-cell trigger, fewer firings for a box walked across.
 - Handlers that exits.py turned into travel regions (party TELEPORT elsewhere) become those regions' scripts
@@ -1587,8 +1587,11 @@ def translate_inits(ctx, regions, src_dir):
                 hu = h.build_handler(ch, off)
                 hhead = (f'{name}: move-trigger handler GPL {ch}@{off:#06x} (region {rid:02X}), '
                          f'{kind} script; {len(hu)} unit(s), {len(h.todo)} TODO(s).')
-                # region scripts run every tick (Map::UpdateScripts -> InfoPoint::Update), so arm blocks do too
-                _write(bdir, name, units_baf(hu, h.pc, ['Entered([ANYONE])'], hhead,
+                # region scripts run every tick (Map::UpdateScripts -> InfoPoint::Update), so arm blocks do too.
+                # DS moves the party as one figure (the leader's cell): a box fires for Player1 only, else each
+                # member walking in after it restarts the handler (and its dialog cancels a 'Yes' teleport)
+                who = 'Player1' if kind == 'proximity region' else '[ANYONE]'
+                _write(bdir, name, units_baf(hu, h.pc, [f'Entered({who})'], hhead,
                                              start_head=EXIT_RELEASE if kind == 'travel region' else (),
                                              arm_sets=True))
                 scripts[(ch, off)] = name
