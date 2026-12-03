@@ -34,6 +34,10 @@ def _OnEsc():
 	import sys
 	store = sys.modules.get("GUISTORE")
 	if store and getattr(store, "S", {}).get("win"):
+		# an item description over the store goes first (task store-item-info)
+		if store.CloseInfo():
+			print("[DSEscGuard] Esc caught: close the item description")
+			return
 		print("[DSEscGuard] Esc caught: close the store")
 		store.CloseStoreWindow()
 		return
