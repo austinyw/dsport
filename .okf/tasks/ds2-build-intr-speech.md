@@ -3,10 +3,10 @@ type: task
 title: 'DS2 build: install the INTR transition lines and check them in play'
 description: 'Have the DS2 Stage A write intr<n>.wav from the CD image, play INTR49 on a new game''s first area, and prove a region change starts its line in a scenario.'
 status: draft
-task_state: in-progress
+task_state: needs-user
 priority: 4
 size: S
-depends_on: [/tasks/ds2-region-entry-speech.md]
+depends_on: [/tasks/ds2-region-entry-speech.md, /tasks/ds2-build-stage-a.md]
 touches: [tools/build_game.py, tools/cdimage_intr.py, tests/scenarios/]
 tags: [audio, ds2]
 generated:
@@ -15,6 +15,11 @@ generated:
 ---
 
 # DS2 build: install the INTR transition lines and check them in play
+
+## Needs the user (2026-12-03)
+No DS2 Stage A exists: `tools/build_game.py` still builds DS1 only (DS2_DATA is read just for portraits and load screens), so there is nowhere to install `intr<n>.wav` and no DS2 game to run a scenario in. Per this task's own Context, it stops here instead of building the DS2 pipeline.
+- Question: start the DS2 build now? It is filed as [ds2-build-stage-a](/tasks/ds2-build-stage-a.md) (`later`, under the Phase 5 epic, needs splitting). Set it `open` (after splitting) to go ahead; this task then waits on it and goes back to `open` once a DS2 build runs.
+- Tried: nothing beyond checking `tools/build_game.py`; no code changed.
 
 ## Goal
 Entering a DS2 region after a scripted exit plays Dregoth's line over the new region, and a new game's first area plays INTR49, in the built game.
