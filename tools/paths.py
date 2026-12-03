@@ -15,6 +15,8 @@ WORK      intermediate sources (work/ds1/src): $DS_WORK, default CHECKOUT/work
 DS1_DATA, DS2_DATA  the original games: $DS_DS1 / $DS_DS2, default ROOT/games/Dark Sun, ROOT/games/Dark Sun 2
 EXTRACT   extracted SSI data, REF reference clones: $DS_EXTRACT / $DS_REF, default this checkout's folder
           if it exists, else the main checkout's (both are gitignored, so a new worktree has neither)
+FLUIDSYNTH  FluidSynth (bin/) and the fallback GM soundfont, downloaded by tools/fetch_fluidsynth.py, shared by
+          all checkouts: $DS_FLUIDSYNTH_DIR, default ROOT/fluidsynth (never committed)
 """
 import os
 
@@ -76,8 +78,9 @@ WORK = os.path.abspath(os.environ.get('DS_WORK') or os.path.join(CHECKOUT, 'work
 EXTRACT = _first('DS_EXTRACT', 'extract')
 REF = _first('DS_REF', 'ref')
 RECORDS = os.path.join(EXTRACT, 'ds1', 'records')
+FLUIDSYNTH = os.path.abspath(os.environ.get('DS_FLUIDSYNTH_DIR') or os.path.join(ROOT, 'fluidsynth'))
 
 
 if __name__ == '__main__':
-    for k in ('CHECKOUT', 'MAIN', 'IS_WORKTREE', 'ROOT', 'GEMRB', 'DS1_DATA', 'DS2_DATA', 'OUT', 'GUI', 'CFG', 'WORK', 'EXTRACT', 'REF'):
+    for k in ('CHECKOUT', 'MAIN', 'IS_WORKTREE', 'ROOT', 'GEMRB', 'DS1_DATA', 'DS2_DATA', 'OUT', 'GUI', 'CFG', 'WORK', 'EXTRACT', 'REF', 'FLUIDSYNTH'):
         print(f'{k:11} {globals()[k]}')
