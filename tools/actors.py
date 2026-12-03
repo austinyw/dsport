@@ -207,7 +207,7 @@ class ActorBuilder:
             if i not in o.types['OJFF']:
                 continue
             scmd, = struct.unpack_from('<H', o.get('OJFF', i), 14)
-            if scmd == 2 or i in self.monsters:
+            if scmd == 2 or i in self.monsters or (self.g.ds2 and sprites.creature_scmd(o, i, True) is not None):
                 ids.add(i)
         # door leaves and toggled scenery are drawn by their ARE door (doors.region_doors)
         self.invisible.update(i for i in ids if doors.is_door(self.g, i) or doors.is_toggle_scenery(self.g, i, region))
@@ -220,15 +220,15 @@ class ActorBuilder:
         lines += [f'{cre}: "@{tra.ref(name)}"' for cre, name in sorted(self.cre_names.items())]
         open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 
-    def pc_figures(self, game=None):
+    def pc_figures(self):
         """Writes the party figures (sprites.PC_FIGURE_OJFF..) as files DPCnn{G1,G2} and their avatars.2da rows
-        (animation rules.PC_ANIM_BASE + n; the half-elves reuse the humans' files, like DS1); returns the count.
-        game: the Game whose OBJEX holds them (default self.g; the DS2 build passes DS1's, see build_ds2)."""
-        game = game or self.g
-        o, pal, by_bmp = game.objex, game.world_pal, {}
+        (animation rules.PC_ANIM_BASE + n; DS1's half-elves reuse the humans' files); returns the count.
+        DS1 and DS2 both keep them at OJFF 300-313; DS2's SCMD is the one numbered like the BMP (sprites.py)."""
+        o, pal, by_bmp = self.g.objex, self.g.world_pal, {}
         for n in range(sprites.PC_FIGURES):
             oj = o.get('OJFF', sprites.PC_FIGURE_OJFF + n)
             bmp, sc = struct.unpack_from('<HH', oj, 12)
+            sc = sc or bmp                                  # DS2: OJFF +14 is 0, SCMD n belongs to BMP n
             if bmp not in by_bmp:
                 by_bmp[bmp] = prefix = f'DPC{n:02d}'
                 bams = sprites.creature_bam(o.get('BMP ', bmp), pal, sprites.combat_chunk(o, bmp), o.get('SCMD', sc))
@@ -248,7 +248,8 @@ class ActorBuilder:
         o = self.g.objex
         oj = o.get('OJFF', oid)
         xo, yo = struct.unpack_from('<hh', oj, 2)    # OJFF +2/+4 anchor (+0 is the flags word)
-        bmp, scmd = struct.unpack_from('<HH', oj, 12)
+        bmp, _scmd = struct.unpack_from('<HH', oj, 12)
+        scmd = sprites.creature_scmd(o, oid, self.g.ds2)
         chunk = o.get('BMP ', bmp)
         n = len(self.done)
         anim_id = ANIM_BASE + n
@@ -256,7 +257,7 @@ class ActorBuilder:
         if oid in self.invisible:
             # a door leaf that hosts scripts: the ARE door draws it; the actor only keeps its clickable feet circle
             bam = F.write_bam([(np.zeros((1, 1), np.uint8), 0, 0)], [[0]] * 48, pal)
-        elif sprites.is_creature_sprite(chunk, scmd):
+        elif scmd is not None:
             bam = None
             bams = sprites.creature_bam(chunk, pal, sprites.combat_chunk(o, bmp), o.get('SCMD', scmd))
             for suf, b in zip(('G1', 'G2'), bams):

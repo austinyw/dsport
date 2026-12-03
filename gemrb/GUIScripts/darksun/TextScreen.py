@@ -5,6 +5,10 @@
 #   DSCIN200: ruined temple (CMAT/CPAL 200, GPL 177) — 320x200, 3x = 960x600 (2x DSC200S = 640x400)
 #   DSCIN300: Kraxis (CMAT/CPAL 300, GPL 62)         — 318x198, 3x = 954x594 (2x DSC300S = 636x396)
 #   DSCIN100: ending (GPL 62)                        — placeholder victory panel until EndCredits exists
+#   D2INTRO, D2CREDIT (DS2, task ds2-intro-cinematic): sequences, one 2DA row per picture (tools/cinematics.ds2);
+#     each picture holds for its HOLD ms or until click / Enter, Esc ends the whole sequence. D2INTRO is the
+#     new-game intro story (the start area's script, build_ds2.new_game_line); with SkipIntroVideos (the test cfg)
+#     sequences are skipped unless the game global DSSHOWINTRO is set.
 #
 # Shown modal over pure black, auto-dismissing after 14 s (~1000 VGA retraces in DSUN.EXE), or sooner on
 # click / Esc / Enter. Closing unpauses the game so the calling script continues.
@@ -13,12 +17,82 @@ from GUIDefines import *
 
 HOLD_MS = 14000
 IE_GUI_INVALID = 255  # Control.h: creates a top-level Window in GemRB.CreateView
+WIN_ID = 61           # not LoadScreen's 0: a new game's intro opens while the load screen is still up
 PICTURES = {
 	"DSCIN200": ((960, 600), ("DSC200S", 640, 400)),
 	"DSCIN300": ((954, 594), ("DSC300S", 636, 396)),
 }
 
-_state = {"win": None, "name": ""}
+SHOW_INTRO_VAR = "DSSHOWINTRO"  # game global: play sequences even with SkipIntroVideos (harness scenarios)
+
+_state = {"win": None, "name": "", "frames": [], "i": 0, "gen": 0}
+
+
+def _Frames(name):
+	"""The pictures of TextScreen(name): one of PICTURES, or the rows of the 2DA <name> (a sequence such as
+	DS2's D2INTRO/D2CREDIT, tools/cinematics.ds2: BIG W H SMALL W2 H2 HOLD). [] for a text panel."""
+	if name in PICTURES:
+		(w3, h3), (small, w2, h2) = PICTURES[name]
+		return [(name, w3, h3, small, w2, h2, HOLD_MS)]
+	tab = GemRB.LoadTable(name, True, True)
+	if not tab or tab.GetColumnCount() != 7:
+		return []
+	return [tuple(tab.GetValue(r, c, GTV_STR if c in (0, 3) else GTV_INT) for c in range(7))
+	        for r in range(tab.GetRowCount())]
+
+
+def _ShowFrame():
+	"""Show frame i of the current sequence, held for its HOLD ms or until a click. The first frame opens the
+	modal window; later ones resize it and swap its background (closing and reopening a window per frame
+	raced with GemRB's deferred window close)."""
+	big, w3, h3, small, w2, h2, hold = _state["frames"][_state["i"]]
+	sw = GemRB.GetSystemVariable(SV_WIDTH)
+	sh = GemRB.GetSystemVariable(SV_HEIGHT)
+	if sw >= w3 and sh >= h3:
+		res, pw, ph = big, w3, h3
+	else:
+		res, pw, ph = small, w2, h2
+	frame = {"x": max(0, (sw - pw) // 2), "y": max(0, (sh - ph) // 2), "w": pw, "h": ph}
+	win = _state["win"]
+	if win is None:
+		win = GemRB.CreateView(WIN_ID, IE_GUI_INVALID, frame)
+		win.AddAlias("DSCINE")
+		win.OnClose(_OnClose)
+		btn = win.CreateButton(0, 0, 0, pw, ph)   # click / Enter: next picture (the last one ends the screen)
+		btn.OnPress(_Next)
+		btn.MakeDefault(True)
+		skip = win.CreateButton(1, 0, 0, 1, 1)    # Esc: end the whole screen
+		skip.OnPress(EndTextScreen)
+		skip.MakeEscape(True)
+		_state["win"] = win
+		_state["btn"] = btn
+		win.SetBackground(res)
+		win.ShowModal(MODAL_SHADOW_BLACK)
+	else:
+		win.SetFrame(frame)
+		_state["btn"].SetFrame({"x": 0, "y": 0, "w": pw, "h": ph})
+		win.SetBackground(res)
+	_state["gen"] += 1
+	gen = _state["gen"]
+	GemRB.SetTimer(lambda: _Timeout(gen), hold, 0)
+	n = len(_state["frames"])
+	print("[TextScreen] show %s (%s %dx%d%s)" % (_state["name"], res, pw, ph,
+	      " frame %d/%d" % (_state["i"] + 1, n) if n > 1 else ""))
+
+
+def _Timeout(gen):
+	if gen == _state["gen"] and _state["win"] is not None:   # not a timer of an earlier frame or screen
+		_Next()
+
+
+def _Next():
+	if _state["win"] is None:
+		return
+	_state["i"] += 1
+	if _state["i"] < len(_state["frames"]):
+		_ShowFrame()
+	else:
+		EndTextScreen()
 
 
 def IsOpen():
@@ -41,33 +115,29 @@ def StartTextScreen():
 	sw = GemRB.GetSystemVariable(SV_WIDTH)
 	sh = GemRB.GetSystemVariable(SV_HEIGHT)
 
-	if name in PICTURES:
-		(w3, h3), (small_res, w2, h2) = PICTURES[name]
-		if sw >= w3 and sh >= h3:
-			res, pw, ph = name, w3, h3
-		else:
-			res, pw, ph = small_res, w2, h2
-		x = max(0, (sw - pw) // 2)
-		y = max(0, (sh - ph) // 2)
-		win = GemRB.CreateView(0, IE_GUI_INVALID, {"x": x, "y": y, "w": pw, "h": ph})
-		win.AddAlias("DSCINE")
-		win.OnClose(_OnClose)
-		win.SetBackground(res)
-		btn = win.CreateButton(0, 0, 0, pw, ph)
-		btn.OnPress(EndTextScreen)
-		btn.MakeEscape(True)
-		btn.MakeDefault(True)
-		_state["win"] = win
+	frames = _Frames(name)
+	if frames:
+		if len(frames) > 1 and GemRB.GetVar("SkipIntroVideos") and not GemRB.GetGameVar(SHOW_INTRO_VAR):
+			print("[TextScreen] skip %s (SkipIntroVideos)" % name)
+			GemRB.GamePause(0, 3)
+			if gamewin:
+				gamewin.SetDisabled(False)
+			return
 		_state["name"] = name
-		win.ShowModal(MODAL_SHADOW_BLACK)
-		GemRB.SetTimer(EndTextScreen, HOLD_MS, 0)
-		print("[TextScreen] show %s (%s %dx%d)" % (name, res, pw, ph))
+		_state["frames"] = frames
+		_state["i"] = 0
+		try:
+			_ShowFrame()
+		except Exception as e:     # never leave the game paused behind a screen that did not open
+			print("[TextScreen] cannot show %s: %r" % (name, e))
+			_state["win"] = True
+			_OnClose()
 		return
 
 	# DSCIN100 (ending) or any other table name: centred text panel with dismiss button
 	pw, ph = min(640, sw), min(240, sh)
 	x, y = max(0, (sw - pw) // 2), max(0, (sh - ph) // 2)
-	win = GemRB.CreateView(0, IE_GUI_INVALID, {"x": x, "y": y, "w": pw, "h": ph})
+	win = GemRB.CreateView(WIN_ID, IE_GUI_INVALID, {"x": x, "y": y, "w": pw, "h": ph})
 	win.AddAlias("DSCINE")
 	win.OnClose(_OnClose)
 	msg = ("Victory! You have defeated Tectuktitlay's army and completed Dark Sun: Shattered Lands."
@@ -91,6 +161,8 @@ def _OnClose():
 	name = _state["name"]
 	_state["win"] = None
 	_state["name"] = ""
+	_state["frames"] = []
+	_state["gen"] += 1
 	gamewin = GemRB.GetView("GAMEWIN")
 	if gamewin:
 		gamewin.SetDisabled(False)

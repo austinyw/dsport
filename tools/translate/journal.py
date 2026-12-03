@@ -16,7 +16,8 @@ SetGlobal before adding an entry."""
 
 SECTIONS = {'main': 0, 'quest': 1, 'done': 2}
 
-# key: stable id (the seen flag is JQ<key>); var/value: the DS flag write that adds the entry
+# key: stable id (the seen flag is JQ<key>); var/value: the DS flag write that adds the entry, or
+# trigger: a list of BAF triggers used instead (e.g. PartyHasItem for an item, which no flag marks)
 # solves: a key or a list of keys whose entries move to the done section.
 # GF005 is not a quest flag: many unrelated dialogs use it as a scratch value (0/1).
 ENTRIES = [
@@ -95,6 +96,32 @@ DS2_ENTRIES = [
              'of the tarrasque is imprisoned. The Lord Warrior will use it to awaken the beast. We must gather the '
              'four relics of the elements, the Fire Ruby, the Lyre of the Winds, Promere\'s Hammer and the Cup of '
              'Life, and take them into the Lord Warrior\'s crypt to stop the ritual.'},
+    # The relics (task ds2-journal-relics-ending) are items (item_records.json rdff 30000-30003 -> DI3000x), so no
+    # flag marks one found: the trigger is PartyHasItem. Section main: a step of D2URN1, not a quest of its own.
+    {'key': 'D2RUBY', 'trigger': ['PartyHasItem("DI30001")'], 'section': 'main',
+     'text': 'The Fire Ruby\n\nWe have found the Fire Ruby, the relic of the sphere of fire and the first of the four '
+             'relics Matthias told us of.'},
+    {'key': 'D2LYRE', 'trigger': ['PartyHasItem("DI30003")'], 'section': 'main',
+     'text': 'The Lyre of the Winds\n\nWe have found the Lyre of the Winds, the relic of the sphere of air.'},
+    {'key': 'D2HAMR', 'trigger': ['PartyHasItem("DI30000")'], 'section': 'main',
+     # GF216: Wren (G084006F/S084F64F, region 38) identifies Promere's Hammer, but many states set it
+     'text': 'Promere\'s Hammer\n\nWe have found Promere\'s Hammer, the relic of the sphere of earth.'},
+    {'key': 'D2CUP', 'trigger': ['PartyHasItem("DI30002")'], 'section': 'main',
+     'text': 'The Cup of Life\n\nWe have found the Cup of Life, the relic of the sphere of water.'},
+    # The Temple of the Cosmos is region 44 (D2RG44): its area script sets DS_AREA to bafbuild.area_value(0x44)
+    # on every entry. Aravinda (G1270001 s0 @7553, the pyreen there) sets no GF flag. Her @7583: each of the
+    # temple's four statues needs the relic of its sphere.
+    {'key': 'D2TMP1', 'var': 'DS_AREA', 'value': 1000 + 0x44, 'section': 'quest',
+     'text': 'The Temple of the Cosmos\n\nWe have reached the Temple of the Cosmos, where the Lord Warrior means to '
+             'awaken the tarrasque. Aravinda, a dying pyreen, told us to defeat the kaisharga and seal the tarrasque '
+             'in the Urn: each of the four statues at the temple\'s center needs the relic of its sphere.'},
+    # The ending: the statues' USE handlers (D2RG44/45 CREATE_USE_TRIGGER objects 2975/2976) are untranslated and
+    # set no flag, so the end entry watches the Lord Warrior's death (D1C00003, script name DS3, placed in D2RG44;
+    # its death var is SPRITE_IS_DEADDS3) in the temple.
+    {'key': 'D2END1', 'trigger': ['GlobalGT("SPRITE_IS_DEADDS3","GLOBAL",0)', 'Global("DS_AREA","GLOBAL",1068)'],
+     'section': 'done', 'solves': ['D2LW1', 'D2VA1', 'D2URN1', 'D2TMP1'],
+     'text': 'The Lord Warrior Destroyed\n\nThe Lord Warrior is destroyed in the Temple of the Cosmos, and the Urn of '
+             'Utatci is out of his hands. The tarrasque will not walk Athas again.'},
 ]
 
 
@@ -113,6 +140,7 @@ def blocks(ctx, entries=ENTRIES):
         for key in [solves] if isinstance(solves, str) else solves:
             acts.append(f'SetQuestDone({ctx.string_ref(by_key[key]["text"])})')
         acts += [f'SetGlobal("{seen_var(e)}","GLOBAL",1)', 'Continue()']
-        out.append(f'IF\n  Global("{e["var"]}","GLOBAL",{e["value"]})\n  !Global("{seen_var(e)}","GLOBAL",1)\n'
+        trig = e.get('trigger') or [f'Global("{e["var"]}","GLOBAL",{e["value"]})']
+        out.append('IF\n' + ''.join(f'  {t}\n' for t in trig) + f'  !Global("{seen_var(e)}","GLOBAL",1)\n'
                    f'THEN\n  RESPONSE #100\n' + ''.join(f'    {a}\n' for a in acts) + 'END\n')
     return '\n'.join(out)

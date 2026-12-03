@@ -19,6 +19,9 @@ creature_bam builds the attack cycles from the SCMD's action 4 (melee) and 5 (ra
 The party figures: OJFF 300-313, the 14 race and sex figures in the portraits' order (human M, F, dwarf M,
 F, elf, half-elf (= the humans' BMPs), half-giant, halfling, mul M, thri-kreen F), SCMD 174 = the same
 15-frame layout (dsun-exe-reference "The map icon"). Each is a fixed animation rules.PC_ANIM_BASE + figure.
+DS2 keeps its own figures at the same OJFF 300-313 in the same order (half-elves have their own BMPs), but
+with 11-15 frames in another order: its SCMD (keyed by the BMP number, not the OJFF's +14, which is 0)
+gives stand and walk, and its CBMP (same number) is the combat BMP (ds2-party-figures, 2026-12-03).
 """
 import os, struct, sys
 import numpy as np
@@ -57,8 +60,11 @@ COMBAT_FRAMES = (9, 14)               # a combat BMP (BMP + 1) has 9 (melee), 11
 
 
 def combat_chunk(objex, bmp):
-    """The object's combat BMP: BMP number + 1, which SCMD records with flag 0x20 draw from (the melee frames
-    S 0-2, N 3-5, E 6-8, ranged 9-11; checked on all 85 SCMD 2/174 sprites, 2026-12-03), or None."""
+    """The object's combat BMP, which SCMD records with flag 0x20 draw from, or None. DS2: the CBMP chunk with
+    the BMP's number (ds2-party-figures). DS1: BMP number + 1 (the melee frames S 0-2, N 3-5, E 6-8, ranged
+    9-11; checked on all 85 SCMD 2/174 sprites, 2026-12-03)."""
+    if bmp in objex.types.get('CBMP', {}):
+        return objex.get('CBMP', bmp)
     if bmp + 1 not in objex.types['BMP ']:
         return None
     chunk = objex.get('BMP ', bmp + 1)
@@ -98,9 +104,18 @@ def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None):
             frames.append((rot, rot.shape[1] // 2, rot.shape[0] - SCALE))
         return index[k]
 
-    slots = None
-    if combat and scmd_chunk:
-        slots = scmd.parse(scmd_chunk)
+    slots = scmd.parse(scmd_chunk) if scmd_chunk else None
+
+    def plain(d, act):
+        """The SCMD's stand (0) or walk (1) sequence for IE direction d as BAM frames, or None (no slot)."""
+        if slots is None:
+            return None
+        starts, recs = slots
+        st = starts[scmd.FACINGS.index(_FACING[d]) * 8 + act]
+        seq = scmd.sequence(recs, st) if st != 0xFFFF else []
+        if not seq or any(fl & 0x20 for *_x, fl in seq):
+            return None
+        return [fid(fr, mir) for fr, _dl, mir, _hx, _hy, _fl in seq]
 
     def action(d, act):
         """The SCMD sequence of `act` for IE direction d, as BAM frame indexes (flag 0x20: the combat BMP)."""
@@ -116,8 +131,10 @@ def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None):
             out.append(fid(fr, mir, csrc if fl & 0x20 else src))
         return out if any(fl & 0x20 for *_x, fl in seq) else None
 
-    walk8 = [[fid(n, m) for n in w] for _, w, m in _DIRS]
-    stand8 = [[fid(s, m)] for s, _, m in _DIRS]
+    # stand and walk: the SCMD's action 0 / 1 slots (DS2 figures have their own frame order, e.g. SCMD 25's
+    # N walk 6 1 7 1), else the SCMD-2 layout _DIRS; for DS1's SCMD 2 and 174 both give the same frames
+    walk8 = [plain(d, 1) or [fid(n, m) for n in w] for d, (_, w, m) in enumerate(_DIRS)]
+    stand8 = [(plain(d, 0) or [fid(s, m)])[:1] for d, (s, _, m) in enumerate(_DIRS)]
     # N/S figures lie along the facing's side view (the E frame), mirrored for the west half
     flat8 = [lying(2, d in (1, 2, 3)) for d in range(8)]
     die8 = [[s[0], lf] for s, lf in zip(stand8, flat8)]
@@ -168,3 +185,20 @@ def effect_bam(objex, oid: int, pal) -> bytes:
 
 def is_creature_sprite(bmp_chunk: bytes, scmd_id: int) -> bool:
     return scmd_id == 2 and dsimg.frame_count(bmp_chunk) >= 15
+
+
+def creature_scmd(objex, oid: int, ds2: bool):
+    """The SCMD id a creature object animates with (creature_bam), or None (a static or effect object).
+    DS1: SCMD 2 on a 15+ frame BMP. DS2: OJFF +14 is 0 on every record and SCMD n belongs to BMP n
+    (ds2-party-figures); a creature has a walk (action 1) slot in all four facings (131 BMPs; the rest are
+    effects and props with 0-2 walking facings, ds2-creature-animation)."""
+    import scmd
+    bmp, sc = struct.unpack_from('<HH', objex.get('OJFF', oid), 12)
+    if not ds2:
+        return sc if is_creature_sprite(objex.get('BMP ', bmp), sc) else None
+    sc = sc or bmp
+    if sc not in objex.types.get('SCMD', {}):
+        return None
+    starts, recs = scmd.parse(objex.get('SCMD', sc))
+    walks = [starts[f * 8 + 1] for f in range(len(scmd.FACINGS))]
+    return sc if all(st not in (0, 0xFFFF) and scmd.sequence(recs, st) for st in walks) else None
