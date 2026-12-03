@@ -23,6 +23,9 @@ the plan against the user's DJ.DAT ($DS_DS2) without copying audio.
 """
 import os, shutil, struct, sys, tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gamedirs
+
 PL = 'DS2'                     # shared playlist folder / file prefix
 POOL = 0xFF
 
@@ -100,10 +103,11 @@ def write(ds2_dir: str, music_dir: str, copy: bool = True) -> dict:
     os.makedirs(sub, exist_ok=True)
     used = sorted({t for ts in pls.values() for t in ts})
     for t in used:
-        src = os.path.join(ds2_dir, 'MUSIC', f'Track{t:02d}.ogg')
+        name = f'MUSIC/Track{t:02d}.ogg'      # GOG beside the data; Steam TRACKnn.OGG two levels up
+        src = gamedirs.cd_file(ds2_dir, name)
         dst = os.path.join(sub, f'{PL}T{t:02d}.ogg')
-        if not os.path.isfile(src):
-            raise FileNotFoundError(src)
+        if not src or not os.path.isfile(src):
+            raise FileNotFoundError(os.path.join(ds2_dir, name))
         if copy and (not os.path.isfile(dst) or os.path.getsize(dst) != os.path.getsize(src)):
             shutil.copyfile(src, dst)
     for name, ts in pls.items():
