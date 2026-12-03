@@ -636,6 +636,8 @@ class InitBuilder:
             ins = ch.ins[k]
             if ins.name == 'COMPARE':
                 return C.unwrap(ins.args[0]) == var
+            if ins.name == 'REQUEST' and len(ins.args) > 3 and C.unwrap(ins.args[0]) == ('num', 39):
+                return C.unwrap(ins.args[3]) == var   # DS2 TRANSITION_LINE: one PlaySoundNotRanged per line (GPL 313)
             if ins.name not in self.SWITCH_GAP:
                 return False
             addr += ins.size
