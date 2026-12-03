@@ -23,6 +23,7 @@ Creatures with memorised spells cast them in combat through GemRB's own AI (`Hav
 - `gemrb/baf/DSCOMBAT.baf` only attacks the nearest enemy. Native first: BG2-style `HaveSpell(...)` + `Spell(NearestEnemyOf(Myself), ...)` blocks, or a GemRB generic caster script if one fits.
 - DS's AI picks spells by weight (`SpellWeights`, yuan-ti `CreatureRules.cs`) and target type; a fixed order (strongest damage spell first) is enough here. File a task to port the weights if the fights feel off.
 - The bout: [combat-pacing](/tasks/combat-pacing.md), scenario `bout_pacing` (`actions.arena_bout`): Celgor (defiler 9, HP 18) against the rampager (HP 72, AC -4) and two sligs. [arena-celgor-stats](/tasks/arena-celgor-stats.md): DS has Celgor win.
+- Memorised casts (creature-spell-memorize, 2026-12-02): every caster CRE has its set memorised, counted at full HP ([Creature spell and psionic sets](/gameplay/creature-spell-sets.md), "Memorised casts"); scenario `creature_spell_memorize`. DS counts them the first time the AI asks, scaled by current / record HP: a creature hurt before its first cast gets fewer. `creature_spells.CastRules.casts(m, hp=)` has the rule if the script should trim them (e.g. `RemoveSpell` on first combat round); probably not worth it. Rogue Shaman, Vrock and the Wyverns know spells but have 0 casts.
 - History and the original report: [creature-spellcasting](/tasks/creature-spellcasting.md).
 
 ## Done when
