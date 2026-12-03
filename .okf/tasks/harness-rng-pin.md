@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 7
 size: M
-depends_on: [upstream-rng-seed]
+depends_on: [/tasks/upstream-rng-seed.md]
 touches: [tools/harness.py, gemrb/GUIScripts/darksun/DSHarness.py]
 tags: [testing, harness, gemrb, upstream]
 generated:
