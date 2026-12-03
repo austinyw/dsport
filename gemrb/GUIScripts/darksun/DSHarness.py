@@ -433,11 +433,12 @@ def Aim(cur, now):
 	info = GemRB.GetAreaInfo()
 	m = (info["PositionX"], info["PositionY"])
 	still, a["m"] = m == a.get("m"), m
-	if pt and still and now < a["settle"]:
-		# give MoveViewPoint time to run: the point near the centre (within a quarter screen); after
-		# "settle" any still view will do (a point by the area's edge cannot be centred)
-		still = (abs(pt[0] - m[0]) * 4 < GemRB.GetSystemVariable(SV_WIDTH)
-		         and abs(pt[1] - m[1]) * 4 < GemRB.GetSystemVariable(SV_HEIGHT))
+	if pos and still and now < a.get("settle", 0):
+		# give MoveViewPoint / MoveViewObject time to run (actions, late under load: talk-click-serf-flaky):
+		# the point near the centre (within a quarter screen); after "settle" any still view will do (a
+		# point by the area's edge cannot be centred)
+		still = (abs((pos & 0xFFFF) - m[0]) * 4 < GemRB.GetSystemVariable(SV_WIDTH)
+		         and abs((pos >> 16) - m[1]) * 4 < GemRB.GetSystemVariable(SV_HEIGHT))
 	if not (pos and still):
 		if now > a["deadline"]:
 			del S["aim"]
@@ -448,6 +449,9 @@ def Aim(cur, now):
 	w, h = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
 	dx, dy = x - m[0], y - m[1]
 	if abs(dx) * 2 >= w or abs(dy) * 2 >= h:
+		if now <= a["deadline"]:           # the view may still be on its way: aim again next tick
+			S["aim"] = a
+			return
 		Emit("fail", step=S["step"], msg="click: the target is off screen", who=cur["click"], pos=[x, y], mouse=m)
 		return
 	# GemRB acts on clicks for the selected party members only
@@ -1014,6 +1018,8 @@ def _Tick():
 			# SaveObjectLocation has no merged strings: the engine names the variable by its first string alone
 			GemRB.ExecuteString('SaveObjectLocation("GLOBAL%s","","%s")' % (AIM_VAR, st["click"]), 1)
 			S["aim"] = {"deadline": now + st.get("aim_timeout", 5000) / 1000.0}
+			if st.get("center", True):
+				S["aim"]["settle"] = now + 3.0
 			Emit("hover", delay=300)              # driver: rest the mouse on the window centre
 			S["wait_until"] = now + 1.0            # then the aim (a blocking step, above) posts the click
 			return
