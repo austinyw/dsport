@@ -46,6 +46,32 @@ ENTRIES = [
      # G1760001 (Teaquetzl, region 0B): "If you had not turned back the Drajian army, all the slave villages..."
      'text': 'Victory over Draj\n\nThe Drajian army has been turned back. Teaquetzl and the free villages '
              'honor us as the heroes the visionary foretold.'},
+    # Allies against Draj (task journal-alliance-quests): an entry when the party meets each leader, moved to
+    # done when that ally joins. No flag marks a final refusal (Chaya's @3200 sets none).
+    {'key': 'CED1', 'var': 'GF192', 'value': 1, 'section': 'quest',
+     # G0390001 (Chaya, region 1F) @3174 "I am Chaya, the village leader... Are you oppressors, like the bandits?"
+     'text': 'The Warriors of Cedrilte\n\nChaya leads the village of Cedrilte, which suffers from bandit raids. '
+             'If she can be won over, her warriors could stand with Teaquetzl against Draj.'},
+    {'key': 'CED2', 'var': 'GF136', 'value': 1, 'section': 'done', 'solves': 'CED1',
+     # G0390001 @3196 "we gladly agree to your alliance! We will send our warriors" (or @3199, reluctantly)
+     'text': 'Cedrilte Joins the Alliance\n\nChaya has agreed to join the alliance against Draj. Her warriors, '
+             'led by Uskuye, will march to Teaquetzl.'},
+    {'key': 'HES1', 'var': 'GF177', 'value': 1, 'section': 'quest',
+     # G0350001 (Hesutu, region 1A) @2312 "City troops killed my tribe", @2320 "left me without a focus in life"
+     'text': 'The Last of Rukdrahch\'s Tribe\n\nHesutu is the last of Rukdrahch\'s tribe, which the city troops wiped out. He has lost '
+             'his purpose in life; perhaps he could still help the free villages against Draj.'},
+    {'key': 'HES2', 'var': 'GF178', 'value': 1, 'section': 'done', 'solves': 'HES1',
+     # G0350001 @2343 "Will you supply weapons to Teaquetzl?" -> @2345 "Yes, I will do so... a new tribe!"
+     'text': 'Weapons for Teaquetzl\n\nHesutu will supply weapons to Teaquetzl. He means to found a new tribe '
+             'that carries on Rukdrahch\'s purpose, and ours.'},
+    {'key': 'KAL1', 'var': 'GF719', 'value': 1, 'section': 'quest',
+     # G20809E0 (Kalinin, region 08) @724 "I am Kalinin. I speak for all in this group."; set on every exit
+     'text': 'A Band of Travelers\n\nKalinin speaks for a group of travelers with wagons and children. They might '
+             'join our alliance against Draj.'},
+    {'key': 'KAL2', 'var': 'GF268', 'value': 1, 'section': 'done', 'solves': 'KAL1',
+     # G20809E0 @731 "we'll gladly join your alliance... Where shall we meet you?" @732 "Meet me at Teaquetzl." @733
+     'text': 'Kalinin Joins the Alliance\n\nKalinin\'s people will hide their wagons and children in a village, '
+             'then meet us at Teaquetzl to fight Draj.'},
 ]
 
 
