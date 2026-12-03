@@ -26,4 +26,4 @@ The PR for `pr-text-trigger-negate-no-paren` is open on github.com/gemrb/gemrb, 
 2. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
 
 ## Result (2026-12-03)
-Issue https://github.com/gemrb/gemrb/issues/2605 and PR https://github.com/gemrb/gemrb/pull/2606 opened by the user. Both bodies match the drafts (`Fixes #2605`); the PR head is `fafdfe46c`, the same as the local commit and the fork's branch. Actions and AppVeyor were running. Links recorded in [GemRB reference](/reference/gemrb-reference.md).
+Issue https://github.com/gemrb/gemrb/issues/2605 and PR https://github.com/gemrb/gemrb/pull/2606 opened by the user. Both bodies match the drafts (`Fixes #2605`); the PR head is `fafdfe46c`, the same as the local commit and the fork's branch. Actions and AppVeyor were running. Step 0 ran after the push: `gh search` for GenerateTrigger / GenerateAction / find_first_of in gemrb/gemrb finds only our own #2603-#2606, no duplicate. Links recorded in [GemRB reference](/reference/gemrb-reference.md).
