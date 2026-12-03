@@ -16,7 +16,7 @@ Model
   IE RandomNum re-rolls per evaluation, so random switches are expressed by ordering (see branch()).
 Untranslatable statements are recorded in `todo` and skipped.
 """
-import os, re, sys
+import functools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
@@ -28,6 +28,16 @@ END = 'END'
 _SETGLOBAL = re.compile(r'SetGlobal\("([^"]+)"')
 
 
+@functools.lru_cache(maxsize=1 << 16)
+def _sets(a):
+    """The variables one action string SetGlobals (cached: run() scans every pending action per call)."""
+    return tuple(_SETGLOBAL.findall(a))
+
+
+def written(actions):
+    return frozenset(m for a in actions for m in _sets(a))
+
+
 def stale_writes(actions):
     """Variables a transition's `actions` write that the next state's triggers still see with their old value.
     GemRB queues transition actions behind BreakInstants(), so normally every write is stale there; a transition
@@ -35,7 +45,7 @@ def stale_writes(actions):
     the next state's triggers are evaluated: nothing is stale."""
     if not actions or immediate(actions):
         return frozenset()
-    return frozenset(m for a in actions for m in _SETGLOBAL.findall(a))
+    return written(actions)
 NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE', 'ENDIF',
         'WAIT', 'CONTINUE', 'STRING_END'}
 # an exit guard's THEN body ends at the first of these (text, a menu or any control flow): not a guard
@@ -47,6 +57,8 @@ MAX_STATES = 1500
 WIDEN = 3          # variants per location before the static environment is dropped
 MAX_RUNS = 100000  # work budget per dialog
 MAX_COPIES = 1000000  # alternatives copied from run() memo hits per dialog (memory budget)
+MAX_NEST = 1000    # nested run() calls (an unrolled loop that branches each pass): TooDeep, not RecursionError
+                   # (DS1's deepest dialog nests 467)
 MAX_TRANS = 4096   # transitions of one state (G1570001's biggest has 2032)
 
 
@@ -85,6 +97,11 @@ class TooBig(Exception):
     pass
 
 
+class TooDeep(TooBig):
+    """MAX_NEST: a loop that branches on runtime values each pass. Structural, so the driver's retries with
+    less path sensitivity fail the same way (DS2 region 37: 87 dialogs, 5 tries each, none passed)."""
+
+
 class _NoChoice(Exception):
     """string_switch: the region does more than pick constant reply texts."""
 
@@ -114,6 +131,7 @@ class DialogBuilder:
         # True while no widen() call could have changed its environment: then the build is the same at any
         # widen limit, and the driver skips retrying a too-big dialog with a lower one (faster-builds)
         self.widen_moot = True
+        self.nest = 0               # run() calls in progress (MAX_NEST)
         self.runs = 0
         self.copies = 0
         self.depth = 0              # >0 while building a state's transitions (0 = at the dialog root)
@@ -167,7 +185,7 @@ class DialogBuilder:
         key = (kind, chunk, addr, stack, self.fz(env))
         if key in self.memo:
             return env, key
-        written = {m for a in pending for m in _SETGLOBAL.findall(a)}
+        written = {m for a in pending for m in _sets(a)}
         stale = stale_writes(pending)
 
         def keep(names):
@@ -194,6 +212,17 @@ class DialogBuilder:
 
     # ---------------------------------------------------------------- main walker
     def run(self, chunk, addr, stack, env, actions):
+        """_memo_run with a nesting budget: a loop whose body branches on runtime values recurses once per
+        iteration with ever longer actions (DS2 G2560001: 6659 levels, then RecursionError after 2 minutes)."""
+        self.nest += 1
+        try:
+            if self.nest > MAX_NEST:
+                raise TooDeep(self.name)
+            return self._memo_run(chunk, addr, stack, env, actions)
+        finally:
+            self.nest -= 1
+
+    def _memo_run(self, chunk, addr, stack, env, actions):
         """Execute from (chunk, addr) until a state is produced or the script ends -> list[Alt].
         Below the root it is memoized on (location, stack, environment, variables the pending actions
         write): every returned Alt's actions start with `actions`, so a hit swaps that prefix (many paths
@@ -204,7 +233,7 @@ class DialogBuilder:
         env = self.live_registers(chunk, addr, stack, env)
         try:
             key = (chunk, addr, stack, frozenset(env.items()),
-                   frozenset(m for a in actions for m in _SETGLOBAL.findall(a)), not stale_writes(actions))
+                   written(actions), not stale_writes(actions))
             hash(key)
         except TypeError:
             return self._run(chunk, addr, stack, env, actions)
