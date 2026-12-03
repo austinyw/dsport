@@ -470,6 +470,62 @@ def Aim(cur, now):
 RAND_PIN = "DSRAND"  # tools/plain/dsrc.py pin_random
 _RANDOMNUM = re.compile(r"^\s*(!?)\s*RandomNum\(\s*\d+\s*,\s*(\d+)\s*\)\s*$", re.I)
 _RANGE = re.compile(r"\bRange\(\s*[^,()]+\s*,\s*\d+\s*\)", re.I)
+_LOCALS = re.compile(r'(!?)\s*Global(GT|LT)?\(\s*"([^"]+)"\s*,\s*"LOCALS"\s*,\s*(-?\d+)\s*\)', re.I)
+_actor_ids = {}  # script name (lower case) -> global ID, found by SpeakerID
+_last_probed = [10000]  # the highest actor id SpeakerID has seen
+
+
+def SpeakerID(name):
+	"""The global ID of the actor with this script name, or None. No GUIScript API looks an actor up by
+	script name, but GetPlayerName(id, 2) gives the script name of any actor id: IDs count up from 10001
+	(Scriptable.cpp), so probe them and cache every actor found. A miss raises (and logs "Runtime Error:"):
+	a door, container or region id, or a freed one. IDs only count up, so a later scan resumes after the
+	highest actor id seen."""
+	key = name.lower()
+	gid = _actor_ids.pop(key, None)
+	try:
+		if gid and GemRB.GetPlayerName(gid, 2).lower() == key:
+			_actor_ids[key] = gid
+			return gid
+	except RuntimeError:
+		pass  # gone: the scan may find it again under a new id
+	misses = 0
+	for gid in range(_last_probed[0] + 1, 200000):
+		try:
+			found = GemRB.GetPlayerName(gid, 2).lower()
+		except RuntimeError:
+			misses += 1
+			if misses > 3000:  # past the last scriptable made so far
+				break
+			continue
+		misses = 0
+		_last_probed[0] = gid
+		_actor_ids.setdefault(found, gid)
+		if found == key:
+			return gid
+	return None
+
+
+def SpeakerLocal(var):
+	"""The speaker's LOCALS variable: CheckVar reads the GameControl's last actor (the one under the mouse),
+	which GameControlLocateActor sets; it is cleared again afterwards. None when the speaker is not found."""
+	gid = SpeakerID(S["speaker"])
+	if gid is None:
+		return None
+	GemRB.GameControlLocateActor(gid)
+	try:
+		return GemRB.CheckVar(var, "LOCALS")
+	finally:
+		GemRB.GameControlLocateActor(-1)
+
+
+def _speaker_locals(m):
+	val = SpeakerLocal(m.group(3))
+	if val is None:
+		return m.group(0)  # unknown speaker: leave it to the area context, as before
+	want, op = int(m.group(4)), (m.group(2) or "").upper()
+	hit = val > want if op == "GT" else val < want if op == "LT" else val == want
+	return "True()" if hit != bool(m.group(1)) else "False()"
 
 
 _rng_spread = []   # once per process: GemRB's RNG is seeded once, from time()
@@ -512,6 +568,9 @@ def Eval(lines):
 		# talker is beside the speaker (core.range_formula assumes the same). The engine still decides
 		# which state really opens; a wrong guess shows as a trace var mismatch.
 		lines = [_RANGE.sub("True()", ln) for ln in lines]
+		# Global(..,"LOCALS",..) reads the trigger owner's (the speaker's) variables, but the area's here:
+		# read the speaker's and put in the result.
+		lines = [_LOCALS.sub(_speaker_locals, ln) for ln in lines]
 	if S.get("pin"):  # the engine sees the pinned outcome (PinRandom)
 		lines = [_RANDOMNUM.sub(r'\1Global("%s","GLOBAL",\2)' % RAND_PIN, ln) for ln in lines]
 	i = 0
