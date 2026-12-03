@@ -650,6 +650,9 @@ def _bit_test(l, op, rv, env, chunk):
         return some
     if (op, rv) in (('==', 0), ('<=', 0), ('<', 1)) or (op == '!=' and rv == k and k & (k - 1) == 0):
         return ('not', some)
+    if op in ('==', '!=') and rv == k:             # all of several bits (GPL 20@0x057b `(gnum[27] & 15) == 15`)
+        every = ('and', [('lit', f'BitCheck("{n}","GLOBAL",{1 << b})') for b in range(k.bit_length()) if k >> b & 1])
+        return every if op == '==' else ('not', every)
     return None
 
 
@@ -956,6 +959,14 @@ DS2_FIELD_DS1 = {(0,): (72,),                                        # id (comba
 # DS2's allegiance (combat +0x15 = 23, charrec +0x36 = 77, which scripts read off combat objects) is DS2's
 # enum (DS2_ALLEGIANCE_EA), not DS1's bits: fpath leaves it ('ds2', n) and field_formula reads it so.
 F_DS2_ALLEGIANCE = (('ds2', 23), ('ds2', 77))
+# DS2 field 32 (combat +0x1F): the walker's facing, 0-7 clockwise from north (the Tyr west gate GPL 137@0x0cd9
+# fires on `> 4`, SW/W/NW; GPL 20@0x0561's portal on `!= 2 && != 6`, not E/W). Move-box handlers test it; while
+# bafbuild translates one, WALKER_FACING holds the directions the party can walk into its box
+# (bafbuild.walk_in_facing), and a test that holds for all or none of them is constant. None elsewhere.
+F_DS2_FACING = ('ds2', 32)
+WALKER_FACING = None
+_CMP = {'==': lambda a, b: a == b, '!=': lambda a, b: a != b, '<': lambda a, b: a < b, '>': lambda a, b: a > b,
+        '<=': lambda a, b: a <= b, '>=': lambda a, b: a >= b}
 # DS2 SEARCH: criterion field 0 is the item id (DS1 72); range 16-18 spans combat words +8..+0xE, the ready,
 # weapon and pack lists (fields 16, 17, 4), the whole inventory as DS1's 77-80. DSUN.EXE (DS1 0826:0344 and
 # its caller 043D:08F8, the same bytes in DS2 at file 0xCE20 / 0xFF77) walks the words from the first field's
@@ -1286,6 +1297,13 @@ def field_formula(l, op, r, env, chunk):
             if op in ('==', '!=') and c > 0:
                 f = party_single_class_formula(c)
                 return f if op == '==' else ('not', f)
+    if path == F_DS2_FACING and l[1] in PC_SPECIAL:
+        c = static(r, env, chunk)
+        if WALKER_FACING and isinstance(c, int) and not isinstance(c, bool) and op in _CMP:
+            hits = {_CMP[op](d, c) for d in WALKER_FACING}
+            if len(hits) == 1:
+                return ('const', hits.pop())
+        raise Untranslatable(f'walker facing {text}')
     if o is None:
         raise Untranslatable(f'field of {gpl_text(("field", l[1], []))[:-1]}: {text}')
     obj = o[1] if o[0] == 'ref' else 'Myself'
