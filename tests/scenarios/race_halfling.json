@@ -3,7 +3,7 @@
   "about": "Race field test (core.party_race_formula; task race-field-tests). The Slave Pens halfling Makhlad (DS206, G0310001, GPL 31 talk handler, region 1A) greets with obj_special(0x25).20 == 6 -> OR Race(PlayerK,5) (s5) or its complement (s6). DS206 is created by D1RG1A02 (GPL 28) on a quest flag, so the scenario spawns D1C00206 next to the party and sets the dialog itself. (1) Player2 alone a halfling: s5 'Oh, it is a relief to see a fellow halfling.' (DTG0310001 = 5001). (2) GF168 reset and Player2 human again (no halfling): s6 'Go away!' (6001), the branch that was never built while the race test was assumed true; it leads to 'I assure you that I mean no harm.' (the CHA STAT_ROLL, task stat-roll-gpl031-scenario).",
   "start": {
     "area": "D1RG1A",
-    "pos": [2300, 1680],
+    "pos": [2248, 1650],
     "party": 1,
     "pre_globals": {"DS_AREA": 1042},
     "globals": {"GF123": 0, "GF168": 0}
