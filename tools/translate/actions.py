@@ -67,7 +67,7 @@ def owner_id(e, ctx, env=None):
         return env[f'_regid{e[2]}']
     if e[0] == 'var' and e[1] == 'gname' and e[2] in (6, 7) and ctx.owner is not None:
         return ctx.owner
-    if e[0] == 'field' and e[1][0] == 'special' and tuple(e[2]) == C.F_ID:   # obj_special(0x20 + k).72
+    if e[0] == 'field' and e[1][0] == 'special' and C.fpath(e) == C.F_ID:   # obj_special(0x20 + k).72
         return owner_id(('var', 'gname', e[1][1] - 0x20), ctx, env)
     return None
 
@@ -706,7 +706,7 @@ def rename_actions(ref, value, env, chunk):
     "DS<N>" in the same response also act on it (core.ALIAS marker, resolved in core.order_actions). It no
     longer answers to its old name, which IE script names cannot express (GPL 17@0x0350 renames each guard
     260 to 160 and then makes every 160 hostile)."""
-    if ref[0] != 'field' or tuple(ref[2]) != C.F_ID:
+    if ref[0] != 'field' or C.fpath(ref) != C.F_ID:
         return None
     v = C.static(value, env, chunk)
     n = C.name_value(v)
@@ -721,7 +721,7 @@ def rename_actions(ref, value, env, chunk):
 def mind_actions(ref, value, env, chunk):
     """obj.75 = v (SETRECORD or SET) -> (actions, None) or ([], why); None if `ref` is not field 75.
     `.72.75` is field 75 of the object whose id `.72` holds: the same object."""
-    if ref[0] != 'field' or tuple(ref[2]) not in ((75,), (C.F_ID[0], 75)):
+    if ref[0] != 'field' or C.fpath(ref) not in C.F_MIND:
         return None
     v = C.static(value, env, chunk)
     who = _field_object(ref[1], env)
@@ -737,19 +737,10 @@ def mind_actions(ref, value, env, chunk):
     return acts, None
 
 
-# DS2's allegiance (combat +21) is a 12-value enum, not bits (ref/opends object-formats.md 2.2, 2.6): 0 party,
-# 1 placed-neutral (civilians, hostile-later villains), 4 friendly, 5 mercenaries, 6 a party-side ally, 7 hostile.
-# Its hostility matrix (DS2 EXE 0x237dd): {0,4,5,6} fight {7..11}; {2,7,8} fight {3,4,6,8..11}; {3,9,10} fight
-# {2,5,6,8,11}; 1 fights nobody. IE has one ally/enemy axis, so: the party's side {0,4,5,6} -> ALLY, its foes
-# 7..11 -> ENEMY, and 1, 2, 3 (neither fights the party nor is fought by it; 2/3 only join monster infighting,
-# which IE cannot express) -> NEUTRAL.
-DS2_ALLEGIANCE_EA = {0: 4, 4: 4, 5: 4, 6: 4, 7: 255, 8: 255, 9: 255, 10: 255, 11: 255}
-
-
 def allegiance_ea(a, game='ds1'):
     """DS allegiance value `a` -> the GemRB EA (ea.ids) SET_ALLEGIANCE gives."""
     if game == 'ds2':
-        return DS2_ALLEGIANCE_EA.get(a, 128)
+        return C.DS2_ALLEGIANCE_EA.get(a, 128)
     if a & 2:
         return 255
     if a & 1:

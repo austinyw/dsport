@@ -162,13 +162,12 @@ def extract(regions=None):
 
 
 def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_types=None, sound_prefix='D1S',
-                   pic_prefix='D1P', journal_entries=journal.ENTRIES, pc_game=None, game='ds1'):
+                   pic_prefix='D1P', journal_entries=journal.ENTRIES, game='ds1'):
     """Stage A for both games (build_ds2.extract too): exits, the translator's dialogs, scripts, stores, journal and
     strings.tra, and what they add to the areas and binaries, up to the hidden cell doors. audio: (sound ids, music
     sections, region tracks); records: the game's RECORDS folder; item_types: items.base_types (DS1: GPLDATA);
     sound_prefix: the BVOC WAV names (music.sound_effects); pic_prefix: the portrait BMPs; journal_entries: in
-    journal.ENTRIES' form; pc_game: the Game whose OBJEX holds the party figures (default g; DS2 passes DS1's);
-    game: 'ds1' or 'ds2' (enums that differ, e.g. actions.allegiance_ea).
+    journal.ENTRIES' form; game: 'ds1' or 'ds2' (enums that differ, e.g. actions.allegiance_ea).
     -> (ctx, number of exits)"""
     # exits: travel regions + destination entrances (approximation, see exits.py)
     S = rgn2area.SCALE
@@ -225,7 +224,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
     if ab.pal_clash:
         print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes keep the first region\'s')
-    print(f'  {ab.pc_figures(pc_game)} party figures (pregens.py and chargen pick one by race and sex)')
+    print(f'  {ab.pc_figures()} party figures (pregens.py and chargen pick one by race and sex)')
     # stuck doors (written locked): DS says THE DOOR WON'T OPEN when used (6BB8:0B56), not GemRB's "locked"
     for a in areas.values():
         for d in a.doors:

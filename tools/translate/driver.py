@@ -19,6 +19,7 @@ class Ctx:
         'ds2', for enums that differ between the games (actions.allegiance_ea)."""
         self.g = gpldata
         self.game = game
+        C.GAME = game                              # field numbering (core.fpath)
         self.sounds, self.song_idx, self.region_tracks = audio if audio else (set(), {}, {})
         self.sound_prefix = sound_prefix
         self._track_max = {}
@@ -290,7 +291,14 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
             b.todo.append((None, -1, '', f'root condition: {e}')); root_of[s] = 'True()'
     # IE root order = state-trigger order = state index order among roots -> renumber roots first
     order = list(dict.fromkeys(s for _, s in b.roots if s in root_of))
-    rest = [i for i in range(len(b.states)) if i not in root_of]
+    # only states a root reaches: a dropped alternative (core.unsat in merge_alts) or a root cloned with
+    # pre-actions (build) can leave a trigger-less state no transition targets (the builder emits no EXTERN)
+    seen, todo = set(order), list(order)
+    while todo:
+        for t in b.states[todo.pop()]['trans']:
+            if t['next'] != END and t['next'] not in seen:
+                seen.add(t['next']); todo.append(t['next'])
+    rest = [i for i in range(len(b.states)) if i in seen and i not in root_of]
     remap = {old: new for new, old in enumerate(order + rest)}
     out = []
     for old in order + rest:
