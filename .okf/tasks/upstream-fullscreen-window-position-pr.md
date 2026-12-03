@@ -3,7 +3,7 @@ type: task
 title: 'Window-position fix as its own PR (#2598 merged without it)'
 description: 'PR #2598 was merged with only the window-size commit. Put the window-position commit on a new branch from upstream master, retest, and draft a new issue and PR.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
@@ -32,3 +32,10 @@ generated:
 
 ## Done when
 Branch ready to push, texts written, `task_state: done`.
+
+## Outcome (2026-12-03)
+- Worktree `D:\Downloads\gemrb\gemrb-wt\pr-upstream-fullscreen-window-position`, branch `pr-upstream-fullscreen-window-position` from `upstream/master` (`5d6d54150`); `5e74316a8` cherry-picked cleanly onto the merged size fix and reworded to stand alone (refers to #2598, lines under 72): head `ffca9c81f`, signed. clang-format 17 clean on the changed lines, `upstream_check.py lint` 0 findings, `gemrb_build.py` ok. No `.okf/` path in the diff.
+- Probe (hidden desktop, demo, client area top left): 800x600 2168,424 after each of 5 round trips; `--resize=1000x700` 2168,424 and 976x650 kept; `--startfull` 2168,424 every time; `--max` stays maximized. Before (master + size fix, same day on the cursor branch): 2168,424 -> 2176,428 -> 2184,432.
+- `/code-review medium`: no change. Its three "important" findings are speculative: a display change while fullscreen (SDL 2.0.22 restores to its own saved windowed rect, so the correction only adds the 8x4 px it is meant to and is not worse than master), a stale `SDL_GetWindowPosition` (updated synchronously by `WM_WINDOWPOSCHANGED`; the probe lands exactly), mixed DPI (the toggle stays on one monitor; not testable here). The other two: a hypothetical path and pre-existing KMSDRM code.
+- Merges with #2596's branch without conflicts (`git merge-tree`).
+- Texts: `D:\Downloads\gemrb\pr-text\issue-fullscreen-window-position.md` (follow-up to #2597; skinner-only, stated plainly) and `pr-fullscreen-window-position.md` (video backend checkbox from `CMakeCache.txt`: SDL2 + OpenGL). The push command is in step 1 of the -submit task.
