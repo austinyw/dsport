@@ -7,9 +7,10 @@ The run is one that recorded its play: a manual run (harness.py --manual) or a s
 build/harness/runs/, or a .zip of one) holds scenario.json, events.jsonl and run.log.
 
 The draft keeps the run's "start" and, in the order the log shows them:
-  - each dialog the party went through -> a "talk" step (the speaker from a recorded talk event, else the
-    actor of the area that has this dialog, from the ARE actor entries / the CRE) or, if none is found, a
-    "dialog" step (waits for a dialog a script starts); then a "say" per reply taken (the reply's text when
+  - each dialog the party went through -> a "talk" step (the speaker from a recorded talk event or a
+    dialog_open the player ordered, else the actor of the area that has this dialog, from the ARE actor
+    entries / the CRE) or a "dialog" step (waits for a dialog a script starts) for a dialog_open nobody
+    ordered (a script started it) or when no speaker is found; then a "say" per reply taken (the reply's text when
     it names one reply alone, else its transition index) and a "continue" per reply-less page after the last
     reply (a "say" passes the earlier ones itself);
   - an actor created during the run -> an "until Exists()" step where it appeared (later steps may need it);
@@ -137,12 +138,15 @@ def convert(sc, events, log_txt, src=H.SRC):
                 who = None
             if who == 'click':   # the click step just emitted opened it: follow it
                 steps.append({'dialog': dlg})
+            elif who and who[0] == 'open' and who[3] is False:   # no PC had an order queued: a script's
+                steps.append({'dialog': dlg})                    # StartDialog (DSHarness.PollOrders)
             elif who and who[0] == 'open':   # a recorded dialog_open: the actor the dialog was with
                 # an actor made in play (SetDialog) may have a dialog its ARE/CRE entry does not name:
                 # tell the talk step which dialog to follow
                 steps.append({'talk': who[1]} | ({} if known else {'dlg': dlg}))
-                notes.append(f'dialog {dlg}: "talk {who[1]}" assumes the player started it; '
-                             f'use {{"dialog": "{dlg}"}} if a script did, or "click" for a click')
+                if who[3] is None:   # recorded before dialog_open carried "ordered"
+                    notes.append(f'dialog {dlg}: "talk {who[1]}" assumes the player started it; '
+                                 f'use {{"dialog": "{dlg}"}} if a script did, or "click" for a click')
             elif who and who[1] == dlg:   # the talk event's dialog
                 steps.append({'talk': who[0]})
             else:
@@ -189,7 +193,7 @@ def convert(sc, events, log_txt, src=H.SRC):
                 # a dialog the player (or a script) opened with no scripted talk/click before it
                 close()
                 sess['next'] = None
-                talk_who[0] = ('open', e['who'], bool(e.get('same')))
+                talk_who[0] = ('open', e['who'], bool(e.get('same')), e.get('ordered'))
             elif k == 'click' and started:   # a scripted click (manual clicks are not recorded)
                 close()
                 sess['next'] = None
