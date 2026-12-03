@@ -572,7 +572,7 @@ class DialogBuilder:
         with the OR of their conditions (they are mutually exclusive, so order doesn't matter; not with
         RandomNum, whose fall-through relies on order) as long as that stays a small CNF; alternatives whose
         condition contradicts itself (`!A & !B & (A | B)`) are dropped."""
-        texts = [repr(a.cond) for a in alts]
+        texts = [C.formula_text(a.cond) for a in alts]
         if any('RandomNum(' in t for t in texts):          # has_random
             return alts
         out, at = [], {}

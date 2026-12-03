@@ -3,7 +3,7 @@
 Everything the translator cannot express is reported as a TODO (with the original GPL) so it can be
 hand-ported; generated IE text stays readable and editable.
 """
-import os, re, sys
+import functools, os, re, sys
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gpl, gplir
@@ -15,11 +15,16 @@ DoorRef = namedtuple('DoorRef', 'name region cells toggle stuck')
 
 # ------------------------------------------------------------------ naming
 # Variables. All GLOBAL scope (IE names <= 32 chars). GPL locals are per-chunk -> prefixed by chunk.
+_VAR_FORMATS = {
+    'gflag': 'GF{0:03d}', 'gnum': 'GN{0:03d}', 'gbignum': 'GB{0:02d}',
+    'lflag': 'L{1:03d}F{0:02d}', 'lnum': 'L{1:03d}N{0:02d}', 'lbignum': 'L{1:03d}B{0:02d}',
+}
+
+
+@functools.lru_cache(maxsize=1 << 16)          # DialogBuilder.widen asks ~500,000 times per big dialog
 def var_name(kind, idx, chunk):
-    return {
-        'gflag': f'GF{idx:03d}', 'gnum': f'GN{idx:03d}', 'gbignum': f'GB{idx:02d}',
-        'lflag': f'L{chunk:03d}F{idx:02d}', 'lnum': f'L{chunk:03d}N{idx:02d}', 'lbignum': f'L{chunk:03d}B{idx:02d}',
-    }.get(kind)
+    f = _VAR_FORMATS.get(kind)
+    return f.format(idx, chunk) if f else None
 
 
 def token_name(kind, idx, chunk):
@@ -1615,7 +1620,7 @@ def simplify(f):
     if type(f) is _Simple:
         return f
     if f[0] in ('and', 'or'):                              # path conditions: see _FORMULA_CACHE
-        return _cached(('simplify', repr(f)), lambda: _simplify(f))
+        return _cached(('simplify', formula_text(f)), lambda: _simplify(f))
     return _simplify(f)
 
 
@@ -1722,16 +1727,16 @@ def cnf(f):
     return [[f]]
 
 
-def unsat(f, text=None):
+def unsat(f, txt=None):
     """True if the CNF of f has a clause whose literals all contradict its one-literal clauses
     (`!A & !B & (A | B)`). Unit resolution only: False means 'not shown contradictory'.
-    `text`: repr(f), when the caller has it already."""
-    return _cached(('unsat', text or repr(f)), lambda: _unsat(f))
+    `txt`: repr(f), when the caller has it already."""
+    return _cached(('unsat', txt or formula_text(f)), lambda: _unsat(f))
 
 
 def cnf_ok(f):
     """cnf(f) does not raise Untranslatable."""
-    return _cached(('cnf_ok', repr(f)), lambda: _cnf_ok(f))
+    return _cached(('cnf_ok', formula_text(f)), lambda: _cnf_ok(f))
 
 
 # unsat / cnf_ok results by formula text: DialogBuilder.merge_alts asks about the same few thousand path
@@ -1748,6 +1753,27 @@ def _cached(key, compute):
             _FORMULA_CACHE.clear()
         r = _FORMULA_CACHE[key] = compute()
     return r
+
+
+# repr(f) by object identity: the simplify cache hands back the same object for equal path conditions, so
+# merge_alts sees the same few thousand objects again and again. The entry pins f, so its id cannot be reused.
+_TEXT_CACHE = {}
+
+
+def formula_text(f):
+    """repr(f), cached by identity (formulas are never mutated once built)."""
+    e = _TEXT_CACHE.get(id(f))
+    if e is not None and e[0] is f:
+        return e[1]
+    if type(f) is tuple and len(f) == 2 and f[0] in ('and', 'or') and type(f[1]) is list:
+        # a fresh and/or of known parts (cond_of, merge_alts): the same text as repr, from the parts' texts
+        t = f"('{f[0]}', [{', '.join([formula_text(x) for x in f[1]])}])"
+    else:
+        t = repr(f)
+    if len(_TEXT_CACHE) >= FORMULA_CACHE_MAX:
+        _TEXT_CACHE.clear()
+    _TEXT_CACHE[id(f)] = (f, t)
+    return t
 
 
 def _unsat(f):
