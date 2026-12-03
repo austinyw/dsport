@@ -3,7 +3,7 @@ type: task
 title: 'PR #2596 review round 2: mouse position as a Point'
 description: 'Rebase #2596 onto master (it conflicts with the merged #2598) and, as lynx asks, make mouseX/mouseY a Point in SetFullscreenMode; amend, rebuild, retest. lynx also says the touch input concern needs no change.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: XS
 depends_on: []
@@ -33,3 +33,10 @@ generated:
 
 ## Done when
 The amended commit builds and passes lint; reply facts and push command written; `task_state: done`.
+
+## Outcome (2026-12-03)
+- Rebased onto `upstream/master` (`5d6d54150`): only `SDL20Video.h` conflicted (members next to #2598's `windowedSize`); `SetFullscreenMode` merged on its own, size block and cursor block side by side. `Point mouse` filled by `SDL_GetGlobalMouseState`, `winRgn.PointInside(mouse)`.
+- `/code-review medium`: one real finding, fixed: `mouseWarpDeadline` was declared for every SDL version but used only under `SDL_VERSION_ATLEAST(2, 0, 18)`, so Clang (`-Wunused-private-field`, `-Werror` in non-release builds) would fail with older SDL, which GemRB still supports. Both members and the failure-path `Invalidate()` are now under that guard. Not taken: macOS Spaces animation may outlast the 500 ms deadline (no Mac to test; a maintainer can judge), float truncation at -0.5 px (within a pixel of the edge it scrolls either way), and warps from overlapping windows / startup / a mouse move between size steps (round 1 design, accepted).
+- New head `bf9acd63f` (signed, one commit). clang-format 17 clean on changed lines, `upstream_check.py lint` 0 findings, `gemrb_build.py` ok.
+- Probe (hidden desktop, demo 800x600, 2 round trips): window size kept at 800x600 each time. The cursor half is not visible there (`cursor set: False`); the `--fg` re-run is optional step 0 of the -submit task.
+- Reply text and the force-push (lease on `b98d1add4`) are in `D:\Downloads\gemrb\pr-text\`.
