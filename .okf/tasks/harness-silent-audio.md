@@ -3,7 +3,7 @@ type: task
 title: 'Harness: a silent audio driver so music playback shows in the log'
 description: 'The harness starts GemRB with -q (no audio), so MUSImporter never logs "Playing <file>" and a scenario can only check that a playlist was loaded, not that its sound file resolved. Run with a real but silent driver instead.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 6
 size: S
 depends_on: []

@@ -7,6 +7,7 @@
   },
   "watch": ["GF009", "DSBOUT"],
   "timeout": 45,
+  "audio": true,
   "steps": [
     {
       "until": "Global(\"GF009\",\"GLOBAL\",1)",
@@ -27,6 +28,10 @@
     {
       "log": "MUSImporter.*Loading .*dm02_1\\.mus",
       "label": "D1RG2A loaded its area music playlist (track 2 section 1) from ARE songs"
+    },
+    {
+      "log": "MUSImporter.*Playing .*dm02_1A",
+      "label": "the playlist's first entry resolved to its sound file and played (silent SDL dummy driver)"
     },
     {
       "log": "Actions.*PlaySound\\(d1s058\\)",
