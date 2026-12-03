@@ -557,7 +557,7 @@ def rand_alternatives(val, env, chunk, last_true=False, fork=RAND_FORK):
 
 def set_alternatives(val, env, chunk, last_true=False, fork=RAND_FORK):
     """SET v = val that is no static value but splits into cases -> [(formula, value)], or None.
-    SEARCH (boolean): its trigger -> 1, else 0. RAND(m), m + 1 <= RAND_FORK outcomes: RandomNum(m+1, k+1) -> k.
+    SEARCH (boolean): its trigger -> 1, else 0. RAND(m) + c, m + 1 <= fork outcomes: RandomNum(m+1, k+1) -> c + k.
     GemRB rolls RandomNumValue once per script pass (GameScript::Update), and every RandomNum of that pass
     reads it, so the cases are exact and exclusive; last_true leaves the last case unconditioned (dialogs:
     the fall-through, as in a random switch). Raises Untranslatable for a SEARCH it can't express."""
@@ -565,13 +565,7 @@ def set_alternatives(val, env, chunk, last_true=False, fork=RAND_FORK):
     if e[0] == 'call' and e[1].name == 'SEARCH':
         f = search_formula(e[1], env, chunk)
         return [(f, 1), (('not', f), 0)]
-    n = _rand(e)
-    if n and 1 < n <= fork:
-        alts = [(('lit', f'RandomNum({n},{k + 1})'), k) for k in range(n)]
-        if last_true:
-            alts[-1] = (('const', True), n - 1)
-        return alts
-    return None
+    return rand_alternatives(val, env, chunk, last_true, fork)   # RAND(m) (+/- c): DS2 `lnum = RAND(2) + 39`
 
 
 def rand_range(val):
