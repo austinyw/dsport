@@ -79,9 +79,9 @@ def extract(regions=None):
         areas[r] = area
         conv.append((name, entry))
     # exits, dialogs, scripts, stores, journal, strings.tra (CRE names included), cell doors: as build_game.extract;
-    # no music sections yet (ds2-music-area-wiring), DS2's sounds and portraits (D2S, D2P)
+    # no music sections (ds2-music-area-wiring) or journal entries (ds2-journal) yet; DS2's sounds and portraits
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
-                                  item_types=item_types, sound_prefix='D2S', pic_prefix='D2P')
+                                  item_types=item_types, sound_prefix='D2S', pic_prefix='D2P', journal_entries=[])
     for a in areas.values():
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     # the party figures: DS2's OJFF 300-313 are not figures (its own are ds2-party-figures'), so a DS2 party
