@@ -1,6 +1,6 @@
 {
   "name": "ability_roll_chains",
-  "about": "Rolled ability check translation (core._ability_roll_cmp; task stat-roll-scenarios): Jasmine (DS249, D1RG02, G0760063) asks to be freed; 'Yes' leads to '<CHARNAME> yanks at the chains', GPL 76@0x0347 `obj_special(0x25).23 < RAND(19) + 1` = STR against a roll with median 10 -> party best CheckStatGT(PlayerN, 9, 36). Since dialog-switch-print-merge the roll is tested on the 'Yes' reply (the cut sentence is one page per outcome): (1) every member at STR 9: s7 '<CHARNAME> yanks at the chains, but is unable to break them.', the end (DTG0760063 = 7001). (2) Player2 alone at STR 10: s8 '<CHARNAME> yanks at the chains' -> s9 ', snapping them like twigs.' (8001; still two pages: an action sits before the second piece, task dialog-split-sentence-actions).",
+  "about": "Rolled ability check translation (core._ability_roll_cmp; task stat-roll-scenarios): Jasmine (DS249, D1RG02, G0760063) asks to be freed; 'Yes' leads to '<CHARNAME> yanks at the chains', GPL 76@0x0347 `obj_special(0x25).23 < RAND(19) + 1` = STR against a roll with median 10 -> party best CheckStatGT(PlayerN, 9, 36). Since dialog-switch-print-merge the roll is tested on the 'Yes' reply (the cut sentence is one page per outcome): (1) every member at STR 9: s7 '<CHARNAME> yanks at the chains, but is unable to break them.', the end (DTG0760063 = 7001). (2) Player2 alone at STR 10: s8 '<CHARNAME> yanks at the chains, snapping them like twigs.' (8001; one page since dialog-split-sentence-actions: the carried sentence passes the ENDIF of the failure IF), then s9 'Congratulations!'.",
   "start": {
     "area": "D1RG02",
     "pos": [4698, 330],
@@ -23,7 +23,7 @@
     {"say": "Yes"},
     {"continue": true},
     {"wait": 300},
-    {"expect": "Global(\"DTG0760063\",\"GLOBAL\",8001)", "label": "Player2 at STR 10 (= DC): the chains snap (s8 -> s9)"},
+    {"expect": "Global(\"DTG0760063\",\"GLOBAL\",8001)", "label": "Player2 at STR 10 (= DC): the chains snap (s8, one page)"},
     {"shot": "ability_roll_chains"}
   ]
 }

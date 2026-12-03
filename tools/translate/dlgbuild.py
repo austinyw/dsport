@@ -791,6 +791,17 @@ class DialogBuilder:
     # shows the carried text as its own page (flush_prefix), as before.
     SPLIT_AT = {'IF', 'IFCOMPARE', 'COMPARE', 'ORELSE', 'CMPEND'}
     SENTENCE_END = tuple('.!?:;"\')]*-\n') + ('...',)
+    # no-ops a carried sentence passes: the ENDIF an IF without ELSE jumps to (G0760063's STR roll prints
+    # "<CHARNAME> yanks at the chains", IF fail: ... EXIT_GPL, ENDIF, ", snapping them like twigs.")
+    PREFIX_NOOP = {'ENDIF', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SUB_TRACE'}
+
+    def quiet_set(self, ins, env, chunk):
+        """A SET a carried sentence may pass: a named variable = a static number, so do_set writes one
+        SetGlobal (IE_DLG_IMMEDIATE on the transition into the merged page) and keeps the value in the
+        environment, where the switch reads it statically, never as a stale runtime Global() trigger."""
+        tgt, val = ins.args
+        return (tgt[0] == 'var' and bool(C.var_name(tgt[1], tgt[2], chunk)) and C.unwrap(val)[0] != 'call'
+                and not self.set_forks(ins, env, chunk) and isinstance(C.static(val, env, chunk), int))
 
     def split_text(self, chunk, addr, env):
         """Text pieces from `addr` (PRINT_STRING / PRINT_NEWLINE, forward ELSE/JUMP) -> (pieces, address where
@@ -817,6 +828,8 @@ class DialogBuilder:
                 end = addr if end is None else end
             elif n in ('ELSE', 'JUMP') and gplir.addr_of(ins.args[0]) > addr:
                 addr = gplir.addr_of(ins.args[0]); continue
+            elif n in self.PREFIX_NOOP or n == 'SET' and self.quiet_set(ins, env, chunk):
+                pass                                       # run() does the SetGlobal on the way to the switch
             else:
                 break
             addr += ins.size
@@ -840,7 +853,10 @@ class DialogBuilder:
             return not A.accum_effects(ins.args[0], env, chunk, self.ctx)[1]
         if n in ('ELSE', 'JUMP'):                          # not a loop's back edge: the prefix would grow each pass
             return gplir.addr_of(ins.args[0]) > ins.addr
-        return n in ('PRINT_NEWLINE', 'IFCOMPARE', 'COMPARE', 'ORELSE', 'CMPEND', 'CALL_LOCAL', 'CALL_GLOBAL')
+        if n == 'SET':
+            return self.quiet_set(ins, env, chunk)
+        return n in self.PREFIX_NOOP or n in ('PRINT_NEWLINE', 'IFCOMPARE', 'COMPARE', 'ORELSE', 'CMPEND',
+                                              'CALL_LOCAL', 'CALL_GLOBAL')
 
     def flush_prefix(self, chunk, addr, stack, env, actions, root):
         """The carried text as its own page, going on from `addr` (where it was cut short)."""
