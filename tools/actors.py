@@ -188,7 +188,8 @@ class ActorBuilder:
         self.pal = game.default_pal
         self.naturals = {}                           # natural-attack ITM resref -> (dice, sides, bonus)
         self.invisible = set()                       # door leaves drawn by their ARE door (no sprite)
-        self.casts = creature_spells.CastRules()     # DSUN.EXE spell sets and slot rows (memorised spells)
+        # DSUN.EXE spell sets and slot rows (memorised spells); DS2's spell sets are its own (ds2-creature-spells)
+        self.casts = None if game.ds2 else creature_spells.CastRules()
 
     def candidates(self, region):
         ids = trigger_ids(self.g.gpldata, region.id)
@@ -278,7 +279,7 @@ class ActorBuilder:
                          default_script='' if oid in self.invisible else mind_script(m.get('mind', 2)),
                          attacks=F.apr_code(halves), saves=m.get('saves') or (),
                          levels=[lv for _c, lv in m.get('classes') or []], alignment=ds_alignment(m.get('alignment')),
-                         weapon=weapon, spells=self.casts.memorised(m) if m else ())
+                         weapon=weapon, spells=self.casts.memorised(m) if m and self.casts else ())
         open(os.path.join(self.out, cre_ref + '.CRE'), 'wb').write(cre)
         self.done[oid] = cre_ref
         return cre_ref

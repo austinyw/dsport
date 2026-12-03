@@ -5,7 +5,9 @@ First piece of the DS2 build (.okf/tasks/ds2-build-stage-a.md): every DS2 region
 TIS, MOS and SR/HT/LM.BMP), and game.yaml names the start area. 19 areas on a GOG install (2026-12-03).
 Items: the DS2 item records (DS2_RECORDS/item_records.json, dump_records.py) over the base types of OBJEX.GFF
 'ALL ' 4 (items.base_types) -> bin/override/DI<rdff>.ITM + DIB<bmp>.BAM, the items with MAS PICKUP handlers as
-ground piles, their strings in bin/dialog.tlk. Not yet: actors (DS2 creature records, ds2-build-actors), the
+ground piles, their strings in bin/dialog.tlk. Actors: the DS2 creature records (DS2_RECORDS/monsters.json,
+ds1_parsers.parse_ds2_monsters) through actors.ActorBuilder -> bin/override CREs + BAMs, the areas' actor lists,
+bin/avatars-ds.rows, creatures/names.yaml with text/strings.tra (no spells yet: ds2-creature-spells). Not yet: the
 translator's dialogs and scripts (ds2-build-translator), Stage B and a DS2 GameType (ds2-build-stage-b,
 ds2-start-new-game). The DS1 build (build_game.py) reads nothing written here.
 
@@ -13,12 +15,12 @@ Usage: build_ds2.py [region ids, hex]   (default: every region)
 """
 import json, os, shutil, sys
 
-from region import Game
+from region import Game, Region
 import rgn2area
-from plain import areasrc
+from plain import areasrc, dsrc
 from paths import DEMO, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
-import buildlock, items
-from build_game import Tlk, swap_dir
+import actors, buildlock, items
+from build_game import AVATAR_ROWS, Tlk, swap_dir
 
 START_REGION = 0x01      # DS2's first region; the exact start position is ds2-start-new-game's (the entry for now)
 SKIP = (0xFF,)           # the scratch region, as in DS1
@@ -40,14 +42,27 @@ def extract(regions=None):
     recs = json.load(open(os.path.join(DS2_RECORDS, 'item_records.json')))
     itm_ids = items.converted_ids(items.base_types(g), recs)
     charges = {r['rdff']: r['charges'] for r in recs}
-    conv = []
+    avatars = []                                           # our avatars.2da rows (AVATAR_ROWS, as build_game)
+    ab = actors.ActorBuilder(g, DS2_RECORDS, bino, strref, avatars)
+    conv, placed = [], 0
     for r in regions:
-        # items with PICKUP handlers lie on the ground as piles (as build_game.extract; no actors to exclude yet)
-        piles = {o: (items.itm_name(o), charges.get(o, 0)) for o in rgn2area.pickup_ids(g.gpldata, r) if o in itm_ids}
-        name, entry, area = rgn2area.convert(g, r, bino, tag='D2', write_are=False, piles=piles)
+        ids = ab.candidates(Region(g, r))
+        # items with PICKUP handlers lie on the ground as piles (as build_game.extract)
+        piles = {o: (items.itm_name(o), charges.get(o, 0)) for o in rgn2area.pickup_ids(g.gpldata, r)
+                 if o in itm_ids and o not in ids}
+        name, entry, area = rgn2area.convert(g, r, bino, tag='D2', actor_ids=ids, write_are=False, piles=piles)
         area.songs = [0, 0, 0, 0, 0]                       # DS2 music: ds2-music-area-wiring
+        ab.add_to_area(area)
+        placed += len(area.actors)
         areasrc.dump(area, os.path.join(src, 'areas', area.name + '.yaml'))
         conv.append((name, entry))
+    # CRE names -> @ids; the translator (ds2-build-translator) will share this table with its dialogs
+    tra = dsrc.TraTable()
+    ab.name_source(tra, os.path.join(src, 'creatures', 'names.yaml'))
+    os.makedirs(os.path.join(src, 'text'), exist_ok=True)
+    tra.write(os.path.join(src, 'text', 'strings.tra'))
+    open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
+    print(f'  {len(ab.done)} actor types, {placed} actors placed')
     start, (ex, ey) = conv[0]
     with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
         f.write(f'# new game start (DS2 Stage A)\nstart_area: "{start}"\nstart_pos: [{int(ex)}, {int(ey)}]\n')
