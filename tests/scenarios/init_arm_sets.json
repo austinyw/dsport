@@ -26,7 +26,16 @@
       "timeout": 5000
     },
     {
-      "wait": 500
+      "until": "Global(\"TK2266\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "until": "Global(\"TL10\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "until": "Global(\"PD1RG28_ARM\",\"GLOBAL\",0)",
+      "timeout": 5000
     },
     {
       "expect": "Global(\"PD1RG28_ARM\",\"GLOBAL\",0)",
