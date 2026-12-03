@@ -22,6 +22,7 @@ generated:
 Decide (with evidence) whether these two are real upstream bugs, and file an issue or PR for each that is.
 
 ## Context
+- **2026-12-02:** the RPi half is done in [upstream-cmake-rpi-gles-order](/tasks/upstream-cmake-rpi-gles-order.md) (branch `pr-cmake-rpi-gles-order`); only the Apple `CMAKE_FIND_FRAMEWORK` part is left here.
 - Seen while fixing [upstream-cmake-platform-scope](/tasks/upstream-cmake-platform-scope.md), not verified by a build.
 - `CMakeLists.txt` calls `CONFIGURE_SDL` / `CONFIGURE_OPENGL` before `CONFIGURE_TARGET_PLATFORM_SPECIFICS`, whose `CONFIGURE_RPI_SPECIFICS` sets `OPENGL_BACKEND` GLES (internal cache) and forces `SDL_BACKEND` SDL2: on the first configure of an RPi build dir those come too late. Check the pre-553ecf48f top-level `CMakeLists.txt` for the old order.
 - `CONFIGURE_APPLE_SPECIFICS` is a `FUNCTION`; its `SET(CMAKE_FIND_FRAMEWORK FIRST)` is lost on return (and comes after `FindDependencies` anyway). Check whether the old top level had it before the `FIND_PACKAGE`s.
