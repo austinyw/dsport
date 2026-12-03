@@ -861,7 +861,8 @@ def dialog_wait():
 
 
 _RESET = re.compile(r'SetGlobal\("L\d{3}[FNB]\d{2}","GLOBAL",0\)$')
-MAX_COVER_LITS = 12     # shared_resets: literals a truth table may enumerate (2^12 rows)
+MAX_COVER_LITS = 12     # shared_resets: a truth table has at most 2^12 rows
+_GLOBAL_LIT = re.compile(r'(Global|GlobalGT|GlobalLT)\("([^"]+)","GLOBAL",(-?\d+)\)')
 
 
 def _eval(f, val):
@@ -892,9 +893,31 @@ def covers(fs):
     if f[0] == 'const':
         return f[1]
     lits = sorted(_lits(f, set()))
-    if len(lits) > MAX_COVER_LITS:
+    free, cmp = [], {}                      # cmp: variable -> [(literal, op, constant)]
+    for x in lits:
+        m = _GLOBAL_LIT.fullmatch(x)
+        if m:
+            cmp.setdefault(m.group(2), []).append((x, m.group(1), int(m.group(3))))
+        else:
+            free.append(x)
+    # a variable's literals hold the same truth for every value between two of its constants, so the constants
+    # and their neighbours stand for all its values
+    doms = [sorted({c + d for _x, _op, c in cs for d in (-1, 0, 1)}) for cs in cmp.values()]
+    rows = 2 ** len(free)
+    for d in doms:
+        rows *= len(d)
+    if rows > 2 ** MAX_COVER_LITS:
         return False
-    return all(_eval(f, dict(zip(lits, bits))) for bits in itertools.product((False, True), repeat=len(lits)))
+    for vals in itertools.product(*doms):
+        val = {}
+        for v, cs in zip(vals, cmp.values()):
+            for x, op, c in cs:
+                val[x] = v == c if op == 'Global' else v > c if op == 'GlobalGT' else v < c
+        for bits in itertools.product((False, True), repeat=len(free)):
+            val.update(zip(free, bits))
+            if not _eval(f, val):
+                return False
+    return True
 
 
 def shared_resets(paths, guard_len, dlg_guard):
@@ -902,9 +925,11 @@ def shared_resets(paths, guard_len, dlg_guard):
     handler's unit 0 (D1RG28 object 1309: 46 per path, 3 paths), to move into one entry block (units_baf).
     The entry block has the paths' guard and ends in Continue(): GemRB queues its SetGlobals (only IWD2 runs
     them at once, GameScript.cpp Response::Execute) and the next matching block's actions go behind them on
-    the same queue, so the order (resets, then the path) and the tick stay. Shared only when the entry block
-    matches exactly when one of the path blocks does: the path conditions cover every case (`covers`), all
-    translate, and either every path or none waits for a dialog (dlg_guard). [] when nothing is shared."""
+    the same queue, so the order (resets, then the path) and the tick stay. The entry block must match exactly
+    when one of the path blocks does (else it queues resets on ticks no path runs, and ActionListEmpty() fails):
+    its condition is the OR of the path conditions, with the dialog wait (dlg_guard) of the paths that start a
+    dialog; when the paths cover every case (`covers`) that is just the wait, or nothing (task
+    handler-local-resets-rest). Returns (resets, entry trigger lines); ([], []) when nothing is shared."""
     lead = []
     for _f, acts in paths:
         n = 0
@@ -914,15 +939,29 @@ def shared_resets(paths, guard_len, dlg_guard):
     common = [a for a in (lead[0] if lead else []) if all(a in r for r in lead[1:])]
     blocks = len(merge_paths(paths))
     if len(common) * (blocks - 1) <= guard_len + 4:          # the entry block's own cost
-        return []
-    if dlg_guard and len({any('StartDialogOverride' in a for a in acts) for _f, acts in paths}) > 1:
-        return []
+        return [], []
     try:
         for f, _acts in paths:
             C.to_triggers(f)
     except C.Untranslatable:
-        return []
-    return common if covers(f for f, _acts in paths) else []
+        return [], []
+
+    def waits(acts):
+        return dlg_guard and any('StartDialogOverride' in a for a in acts)
+    wait = ('and', [('not', ('lit', x[1:])) if x.startswith('!') else ('lit', x) for x in dialog_wait()])
+    nowait = [f for f, acts in paths if not waits(acts)]
+    if covers(f for f, _acts in paths):     # a path matches whenever the wait holds or a non-waiting path does
+        f = ('const', True) if len(nowait) == len(paths) else ('or', [wait] + nowait)
+    else:
+        f = ('or', [('and', [f, wait]) if waits(acts) else f for f, acts in paths])
+    try:
+        cond = C.to_triggers(f)
+    except C.Untranslatable:                # e.g. the CNF of the OR grows too big
+        return [], []
+    cond = cond.split('\r\n') if cond else []
+    if len(common) * (blocks - 1) <= guard_len + 4 + len(cond):
+        return [], []
+    return common, cond
 
 
 def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None):
@@ -979,13 +1018,13 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
 
     def start(paths):
         """Unit 0, its shared local resets (shared_resets) first in one entry block."""
-        resets = shared_resets(paths, len(guard0), dlg_guard)
+        resets, cond = shared_resets(paths, len(guard0), dlg_guard)
         if not resets:
             return blocks_baf(paths, guard0, start_tail, header, dlg_guard, start_head, arms)
         drop = set(resets)
         paths = [(f, [a for a in acts[:n] if a not in drop] + acts[n:]) for f, acts in paths
                  for n in [next((i for i, a in enumerate(acts) if not _RESET.match(a)), len(acts))]]
-        g = guard0 + (dialog_wait() if dlg_guard and any('StartDialogOverride' in a for a in paths[0][1]) else [])
+        g = guard0 + cond
         entry = [f'// {line}' for line in header.splitlines()]
         entry += ['', '// GPL local resets shared by the blocks below (bafbuild shared_resets)', 'IF']
         entry += ['  ' + x for x in g] + ['THEN', '  RESPONSE #100'] + ['    ' + a for a in resets]

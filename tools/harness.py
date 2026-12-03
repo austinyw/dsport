@@ -588,10 +588,15 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                 elif ev['ev'] == 'shot':
                     shots[ev['name']] = screenshot(h, os.path.join(cur, 'shots', ev['name'] + '.png'))
                 elif ev['ev'] == 'hover':   # rest the mouse on the centre: the game reads the area point under it
+                    x = y = None
+                    if 'dx' in ev:          # off the centre (a "do" with who 0: the window's left edge), game pixels
+                        cx, cy, cw = client_centre(h)
+                        s = cw / ev['w'] if ev.get('w') else 1.0
+                        x, y = cx + round(ev['dx'] * s), cy + round(ev['dy'] * s)
                     if desk:
-                        center_on_cursor(h)
+                        center_on_cursor(h, x, y)
                     time.sleep(ev.get('delay', 300) / 1000.0)
-                    post_move(h)
+                    post_move(h, x, y)
                 elif ev['ev'] == 'click':
                     x = y = None
                     if 'dx' in ev:          # aimed (a creature): centre + offset, in game pixels

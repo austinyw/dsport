@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: map DS2 GPL object field numbers before translating field reads'
 description: 'translate.core reads object fields by DS1 GPLX numbers (23-28 abilities, 72 id, 73 status, 74 allegiance, 75 mind). DS2 numbers its fields differently (OBJEX FNFO 2), so DS2 reads of 25/26/27/29 may be translated as DS1 ability tests.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: []
@@ -17,6 +17,14 @@ generated:
 # DS2 build: map DS2 GPL object field numbers
 
 **Opened (agent, 2026-12-03):** follow-up of [ds2-allegiance-ea](/tasks/ds2-allegiance-ea.md).
+
+**Result (2026-12-03):** DS2's field table (OBJEX FNFO 1-3) is in [DS2 field map](/reference/ds2-field-map.md).
+`core.fpath` reads every field path; a DS2 build maps id 0, Str..Cha 26-31, name 34 and sex 15.42/42 to their DS1
+fields and refuses the rest. DS2's `.25` is the combat flags byte (it had become a Con test, 54 PC reads), `.26 > 21`
+had been an Int test. DS2 Stage A: `G016005A` (GPL 16) now reads `IF ~Gender(LastTalkedToBy,2)~ ... SAY
+"<CHARNAME> examines the wall"`; 426 strings print `<CHARNAME>`; `.25` tests are TODOs (`todo_rgn01.txt`,
+GPL 31). DS1 output is unchanged by construction (fpath returns the path as is). Remaining codes (status, race,
+class bits, allegiance, SEARCH): [ds2-field-codes](/tasks/ds2-field-codes.md).
 
 ## Found
 - A scan of every DS2 GPL/MAS chunk (gplir.decode with gpl.field_types) counts these object field paths:

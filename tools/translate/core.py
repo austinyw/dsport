@@ -936,6 +936,35 @@ def _pos_cmp(l, op, r, env, chunk):
 # target, 0x28 "other", 0x2C SET_OTHER. Fields (GPLX 1, ref/opends gplx-field-map): 72 id, 73 status (> 2:
 # down or dead), 74 allegiance (DS bit 1 = monsters' side), 71.21 sex (1 male, 2 female, as IE GENDER).
 F_ID, F_STATUS, F_ALLEGIANCE, F_SEX = (72,), (73,), (74,), (71, 21)
+# DS2 numbers its fields differently (OBJEX.GFF FNFO 1-3, .okf reference ds2-field-map): every check below reads
+# a path through fpath(), which gives a DS2 path its DS1 (GPLX 1) equivalent when the meaning is the same, else
+# ('ds2', ...) so no DS1 meaning fires (DS2's 25 is the combat flags byte, not Con). driver.Ctx sets GAME.
+GAME = 'ds1'
+DS2_FIELD_DS1 = {(0,): (72,),                                        # id (combat +6, item +0, mini +0)
+                 **{(26 + i,): (23 + i,) for i in range(6)},         # Str..Cha (combat +0x19..0x1E)
+                 (34,): (19,),                                       # name (combat +0x21)
+                 (15, 42): (71, 21), (42,): (71, 21),                # sex (charrec +0x13; 15 = charrec pointer)
+                 # Checked on DS2's shipped roster (CHARSAVE.GFF CHAR 34-43, ds2-field-codes): race codes are DS1's
+                 # (1 human, 3 elf, 5 half-giant, 6 halfling, 7 mul, 8 thri-kreen; 9+ monsters, 16 mindflayer) and
+                 # PC class bits too (0x600 ranger/thief, 0x580 preserver/psionicist/thief, 0x110 druid/psionicist).
+                 (15, 41): (71, 20), (41,): (71, 20),                # race (charrec +0x12)
+                 (15, 40): (71, 17), (40,): (71, 17),                # legal-class bits (charrec +0x10)
+                 # DS2's DSUN.EXE keeps DS1's condition names (file 0x4E4E9: New, Okay, Stunned, Out Cold, Dying,
+                 # ...), so `> 2` is down or dead as in DS1.
+                 (22,): (73,)}                                       # status (combat +0x14)
+# DS2's allegiance (combat +0x15 = 23, charrec +0x36 = 77, which scripts read off combat objects) is DS2's
+# enum (DS2_ALLEGIANCE_EA), not DS1's bits: fpath leaves it ('ds2', n) and field_formula reads it so.
+F_DS2_ALLEGIANCE = (('ds2', 23), ('ds2', 77))
+# DS2 SEARCH: criterion field 0 is the item id (DS1 72); range 16-18 spans combat words +8..+0xE, the ready,
+# weapon and pack lists (fields 16, 17, 4), the whole inventory as DS1's 77-80.
+DS2_SEARCH_RANGE = {(16, 18): (77, 80)}
+
+
+def fpath(e):
+    """A ('field', obj, path) node's path in DS1 numbering (see DS2_FIELD_DS1)."""
+    p = (*e[2],)
+    return p if GAME != 'ds2' else DS2_FIELD_DS1.get(p, ('ds2',) + p)
+
 F_CLASS_BITS = (71, 17)
 F_FLAGS = (0,)         # item flags (+0x0F); a door's state: doors.CLOSED 1, LOCKED 2, STUCK 4, SECRET 8
 # GPLX 1 combat-record ability fields 23-28 (Str, Dex, Con, Int, Wis, Cha) -> GemRB ie_stats.h stat numbers
@@ -1035,18 +1064,18 @@ def party_single_class_formula(mask):
 def _ability_linear(e, env, chunk):
     """`obj_special(0x25|0x26).<ability>` (+/- constant) -> (stat, offset), else None."""
     e = unwrap(e)
-    if e[0] == 'field' and e[1] in PC_SPECIAL and tuple(e[2]) in ABILITY_STAT:
-        return ABILITY_STAT[tuple(e[2])], 0
+    if e[0] == 'field' and e[1] in PC_SPECIAL and fpath(e) in ABILITY_STAT:
+        return ABILITY_STAT[fpath(e)], 0
     if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in ('+', '-'):
         l, op, r = unwrap(e[1][0]), e[1][1], unwrap(e[1][2])
-        if l[0] == 'field' and l[1] in PC_SPECIAL and tuple(l[2]) in ABILITY_STAT:
+        if l[0] == 'field' and l[1] in PC_SPECIAL and fpath(l) in ABILITY_STAT:
             c = static(r, env, chunk)
             if isinstance(c, int) and not isinstance(c, bool):
-                return ABILITY_STAT[tuple(l[2])], c if op == '+' else -c
-        if op == '+' and r[0] == 'field' and r[1] in PC_SPECIAL and tuple(r[2]) in ABILITY_STAT:
+                return ABILITY_STAT[fpath(l)], c if op == '+' else -c
+        if op == '+' and r[0] == 'field' and r[1] in PC_SPECIAL and fpath(r) in ABILITY_STAT:
             c = static(l, env, chunk)
             if isinstance(c, int) and not isinstance(c, bool):
-                return ABILITY_STAT[tuple(r[2])], c
+                return ABILITY_STAT[fpath(r)], c
     return None
 
 
@@ -1057,7 +1086,7 @@ def _class_mask_cmp(l, op, r, env, chunk):
         if a[0] == 'bin' and len(a[1]) == 3 and a[1][1] == '&':
             f, m = unwrap(a[1][0]), static(a[1][2], env, chunk)
             c = static(b, env, chunk)
-            if (f[0] == 'field' and f[1] in PC_SPECIAL and tuple(f[2]) == F_CLASS_BITS
+            if (f[0] == 'field' and f[1] in PC_SPECIAL and fpath(f) == F_CLASS_BITS
                     and isinstance(m, int) and isinstance(c, int) and c == 0):
                 cls = party_class_formula(m)
                 if o in ('>', '!='):
@@ -1116,11 +1145,11 @@ def bitsnoop_formula(ins, env, chunk):
     """BITSNOOP(obj_special(0x25|0x26).71.17, mask) -> party class check; other BITSNOOPs stay Untranslatable."""
     if len(ins.args) >= 2:
         a, b = unwrap(ins.args[0]), static(ins.args[1], env, chunk)
-        if a[0] == 'field' and a[1] in PC_SPECIAL and tuple(a[2]) == F_CLASS_BITS and isinstance(b, int):
+        if a[0] == 'field' and a[1] in PC_SPECIAL and fpath(a) == F_CLASS_BITS and isinstance(b, int):
             return party_class_formula(b)
         # BITSNOOP(door.0, 1): field 0 is the item flags, a door's state (doors.CLOSED = 1); GPL 17@0x03cd
         # opens a lever's door when closed, else closes it. Not for toggled scenery (closed = flag 0x40).
-        fo = field_obj(a[1], env) if a[0] == 'field' and tuple(a[2]) == F_FLAGS else None
+        fo = field_obj(a[1], env) if a[0] == 'field' and fpath(a) == F_FLAGS else None
         door = door_of(fo[1], env) if fo and fo[0] == 'ref' else None
         if door is not None and door[1] and door[0].cells and b == 1:
             return ('lit', f'OpenState("{door[0].name}",FALSE)')
@@ -1181,6 +1210,33 @@ def mind_formula(o, obj, c, text):
     return ('or', [stored, ('lit', f'Global("{name}","{scope}",0)')])
 
 
+# DS2's allegiance enum (ref/opends object-formats.md 2.2, 2.6): 0 party, 1 placed-neutral (civilians, hostile-later
+# villains), 4 friendly, 5 mercenaries, 6 a party-side ally, 7 hostile. Its hostility matrix (DS2 EXE 0x237dd):
+# {0,4,5,6} fight {7..11}; {2,7,8} fight {3,4,6,8..11}; {3,9,10} fight {2,5,6,8,11}; 1 fights nobody. IE has one
+# ally/enemy axis, so: the party's side {0,4,5,6} -> ALLY, its foes 7..11 -> ENEMY, and 1, 2, 3 (neither fights
+# the party nor is fought by it; 2/3 only join monster infighting, which IE cannot express) -> NEUTRAL.
+DS2_ALLEGIANCE_EA = {0: 4, 4: 4, 5: 4, 6: 4, 7: 255, 8: 255, 9: 255, 10: 255, 11: 255}
+_EA_SIDE = {4: 'GOODCUTOFF', 128: 'NEUTRAL', 255: 'EVILCUTOFF'}
+
+
+def ds2_allegiance_formula(obj, op, c, text):
+    """DS2 `allegiance op c` -> Allegiance(obj, side): reads the IE side SET_ALLEGIANCE writes for a DS2 value
+    (actions.allegiance_ea). `== a` / `!= a` test a's side, so `== 7` also holds for 8..11 (IE has one enemy
+    side); an ordered test translates when the values it passes and fails fall on different sides (`> 6`)."""
+    side = lambda v: _EA_SIDE[DS2_ALLEGIANCE_EA.get(v, 128)]
+    if op in ('==', '!='):
+        f = ('lit', f'Allegiance({obj},{side(c)})')
+        return ('not', f) if op == '!=' else f
+    test = {'<': c.__gt__, '<=': c.__ge__, '>': c.__lt__, '>=': c.__le__}[op]
+    yes = {side(v) for v in range(12) if test(v)}
+    no = {side(v) for v in range(12) if not test(v)}
+    if yes & no:
+        raise Untranslatable(f'allegiance test {text}')
+    if not yes or not no:
+        return ('const', bool(yes))
+    return ('or', [('lit', f'Allegiance({obj},{s})') for s in sorted(yes)])
+
+
 def _status_down(op, c):
     """'status op c' -> True if it means 'down or dead' (status > 2), False for its negation, else None."""
     return {('>', 2): True, ('>=', 3): True, ('<', 3): False, ('<=', 2): False}.get((op, c))
@@ -1193,7 +1249,7 @@ def field_formula(l, op, r, env, chunk):
     if l[0] != 'field':
         return None
     text = gpl_text(('bin', [l, op, r]))
-    o, path = field_obj(l[1], env), tuple(l[2])
+    o, path = field_obj(l[1], env), fpath(l)
     if l[1] in PC_SPECIAL and (path in ABILITY_STAT or path == F_CLASS_BITS or path in F_RACE):
         c = static(r, env, chunk)
         if isinstance(c, int) and not isinstance(c, bool):
@@ -1207,7 +1263,7 @@ def field_formula(l, op, r, env, chunk):
     if o is None:
         raise Untranslatable(f'field of {gpl_text(("field", l[1], []))[:-1]}: {text}')
     obj = o[1] if o[0] == 'ref' else 'Myself'
-    if op not in ('==', '!=') and path != F_STATUS:
+    if op not in ('==', '!=') and path != F_STATUS and path not in F_DS2_ALLEGIANCE:
         raise Untranslatable(f'field comparison {text}')
     neg = op == '!='
     if path == F_ID:
@@ -1217,7 +1273,7 @@ def field_formula(l, op, r, env, chunk):
             f = ('const', rid == r[1])                # a register holding a known object (GPL 47@0x067b)
         elif r[0] == 'name':
             f = ('const', o[1] == r[1]) if o[0] == 'id' else ('lit', f'Name("{obj_script_name(r[1])}",{obj})')
-        elif r[0] == 'field' and tuple(r[2]) == F_ID and field_obj(r[1], env) == o:
+        elif r[0] == 'field' and fpath(r) == F_ID and field_obj(r[1], env) == o:
             f = ('const', True)                       # an object compared with itself
         else:
             raise Untranslatable(f'object identity {text}')
@@ -1235,6 +1291,8 @@ def field_formula(l, op, r, env, chunk):
             return ('const', not down)                # a dialog's speaker and listener are up
         f = ('lit', f'HPLT({obj},1)')                 # GemRB has no 0-hp "down" state: below 1 hp is dead
         return f if down else ('not', f)
+    if path in F_DS2_ALLEGIANCE:
+        return ds2_allegiance_formula(obj, op, c, text)
     if path == F_ALLEGIANCE and c in ALLEGIANCE_EA:
         f = ('lit', f'Allegiance({obj},{ALLEGIANCE_EA[c]})')
     elif path == F_SEX and c in (1, 2):
@@ -1583,6 +1641,10 @@ def search_formula(ins, env, chunk):
     -> trigger formula. Range 77-80 = the inventory: has the item; range 0-0 = the member itself: is in party."""
     who = unwrap(ins.args[0])
     lo_hi, crit = ins.extra['range'], ins.extra['crit']
+    if GAME == 'ds2':
+        # DS2's criterion fields in DS1 numbering (fpath: 0 -> 72); only the whole-inventory range is checked
+        crit = [(fpath(('field', None, (k,)))[0], *rest) for k, *rest in crit]
+        lo_hi = DS2_SEARCH_RANGE.get(tuple(lo_hi), ('ds2', *lo_hi))
     if len(crit) != 1 or crit[0][0] != 72 or crit[0][1] != 4 or crit[0][2] is None:
         raise Untranslatable(f'SEARCH with criteria {crit}')
     target = unwrap(crit[0][2])
@@ -1620,14 +1682,18 @@ class _Simple(tuple):
     __slots__ = ()
 
 
-_RANGE_LIT = re.compile(r'(Global|GlobalGT|GlobalLT)\(("[^"]*","[^"]*"),(-?\d+)\)$')
-_RANGE_OP = {'Global': '==', 'GlobalGT': '>', 'GlobalLT': '<'}
+# RandomNum(n,k) is `RandomNumValue % n == k - 1`, and GemRB rolls RandomNumValue once per script pass, so
+# within one conjunction it is an equality fact on the variable "roll mod n" (key: the bare n, never quoted
+# like a Global's key): RandomNum(n,k) implies !RandomNum(n,j), and RandomNum(n,j) & RandomNum(n,k) is
+# false (dialog-random-negation-prune). Different n stay separate variables.
+_RANGE_LIT = re.compile(r'(Global|GlobalGT|GlobalLT|RandomNum)\(("[^"]*","[^"]*"|\d+),(-?\d+)\)$')
+_RANGE_OP = {'Global': '==', 'GlobalGT': '>', 'GlobalLT': '<', 'RandomNum': '=='}
 _RANGE_NOT = {'==': '!=', '!=': '==', '>': '<=', '<=': '>', '<': '>=', '>=': '<'}
 _range_cache = {}
 
 
 def _range_fact(p):
-    """Literal -> (var key, op, int) for a (negated) Global/GlobalGT/GlobalLT trigger, else None."""
+    """Literal -> (var key, op, int) for a (negated) Global/GlobalGT/GlobalLT/RandomNum trigger, else None."""
     neg = p[0] == 'not'
     if neg:
         p = p[1]
@@ -1982,7 +2048,7 @@ def print_text(e, env, chunk):
         return '<CHARNAME>' if v == '<name>' else v
     if e[0] == 'var' and e[1] in ('gstr', 'lstr'):
         return '<' + token_name(e[1], e[2], chunk) + '>'
-    if e[0] == 'field' and e[1] == ('special', 0x25) and tuple(e[2]) == (PLAYER_NAME_FIELD,):
+    if e[0] == 'field' and e[1] == ('special', 0x25) and fpath(e) == (PLAYER_NAME_FIELD,):
         return '<CHARNAME>'
     return '...'
 
@@ -2029,6 +2095,6 @@ def obj_ref(e, env, chunk):
         if oid is not None:
             return f'"{obj_script_name(oid)}"'
     # obj_special(0x20 + k).72 (the id of the object in gname[k]) used as an object: that object
-    if e[0] == 'field' and e[1][0] == 'special' and tuple(e[2]) == F_ID:
+    if e[0] == 'field' and e[1][0] == 'special' and fpath(e) == F_ID:
         return obj_ref(('var', 'gname', e[1][1] - 0x20), env, chunk)
     return None

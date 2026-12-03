@@ -3,7 +3,7 @@ type: task
 title: 'Drop redundant !RandomNum checks from exclusive reply cases'
 description: 'exclusive_alts adds !RandomNum(n,j) for every earlier case, even next to RandomNum(n,k) with the same n, which already implies them; pruning them shrinks the .d files.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Random reply cases carry only the conditions they need: `RandomNum(8,5)` alone, not also `!RandomNum(8,1)` .. `!RandomNum(8,4)`.
+
+Result: `core._fold_ranges` reads `RandomNum(n,k)` as the fact `roll mod n == k` (key n), so same-n negations drop and same-n conflicts become False; `!RandomNum` 22379 -> 7966, dialogs 109.37 -> 108.82 MB, no TOO BIG, 125/125 scenarios pass (`reply_random_outcome` included).
 
 ## Context
 `exclusive_alts` (tools/translate/dlgbuild.py, task [dialog-reply-random-outcome](/tasks/dialog-reply-random-outcome.md)) adds the negation of each earlier random case. With the same n, `RandomNum(n,k)` already rules out every other `RandomNum(n,j)` (one roll per pass), so `C.simplify` could drop those negations, and a conjunction holding `RandomNum(n,j)` and `RandomNum(n,k)` (j ≠ k) is false. The change grew the `.d` files 109 → 111 MB; S186EB32's 8-way case has 7 negations.
