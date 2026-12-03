@@ -26,3 +26,6 @@ Find out whether the arena bout outcome is as DS1 has it: does Celgor reliably w
 
 ## Done when
 `bout_pacing` passes in three `harness.py --all` runs in a row without reruns, with expects that match DS1.
+
+## Seen again (2026-12-03, ship-fullscreen-fixes)
+- Same two expects failed in `harness --all -j4` (and its rerun) on the new `ship-install` (0.9.5 + fullscreen fixes). Single runs: 3 of 7 passed on `ship-install`, 6 of 8 on `test-playsequence-missing-anim-install` (0.9.5 without the fullscreen fixes). Not caused by GemRB's video code; the bout is still dice-dependent on main.

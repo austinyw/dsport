@@ -15,7 +15,7 @@ sources:
 
 # Repository layout and commands
 
-Inputs: GemRB built from source (`gemrb-build\ship-install`, from the `ship` worktree @ b33f0e7). DS1 GOG in `games\Dark Sun`, DS2 GOG in `games\Dark Sun 2` ([Reference games](/reference/reference-games.md)). dsport is a local git repo with no remote.
+Inputs: GemRB built from source (`gemrb-build\ship-install`, from the `ship` worktree: 0.9.5 b33f0e7 plus our fullscreen fixes, b774c087d). DS1 GOG in `games\Dark Sun`, DS2 GOG in `games\Dark Sun 2` ([Reference games](/reference/reference-games.md)). dsport is a local git repo with no remote.
 
 ## Workspace (outside the repo, since 2026-12-01)
 ```
@@ -24,7 +24,7 @@ D:\Downloads\gemrb\                    the root (paths.ROOT); no GemRB files sin
   games\Dark Sun\, games\Dark Sun 2\   the original games, read only (paths.DS1_DATA / DS2_DATA)
   gemrb\                               the one GemRB clone: origin = the user's fork, upstream = gemrb/gemrb
   gemrb-wt\                            git worktrees of gemrb\, never copies:
-    ship\                              branch `ship` = b33f0e7, the commit we run (read only; replaces dsport\ref\gemrb-src)
+    ship\                              branch `ship` = 0.9.5 b33f0e7 + pending fixes (b774c087d), the commit we run (read only; replaces dsport\ref\gemrb-src)
     pr-<slug>\                         one per upstream-PR task, branched from upstream/master
   gemrb-build\                         only build output, never edited by hand
     vcpkg_installed\, vcpkg.json       shared vcpkg dependencies (x64-windows)
