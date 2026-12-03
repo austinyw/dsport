@@ -4,7 +4,7 @@ title: 'Journal of quests and decisions'
 description: 'The journal should track important decisions and quests as in BG2.'
 status: draft
 idea_state: accepted
-tasks: [/tasks/journal-quest-tracking.md]
+tasks: [/tasks/journal-quest-tracking.md, /tasks/journal-quest-table.md]
 tags: [ui]
 generated:
   by: claude-code/claude-opus-5-5
@@ -21,3 +21,4 @@ The journal should track important decisions and quests as in BG2.
 
 ## Tasks
 - [Journal tracks quests and decisions](/tasks/journal-quest-tracking.md)
+- [Fill the quest journal table](/tasks/journal-quest-table.md)
