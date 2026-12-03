@@ -1,6 +1,6 @@
 {
   "name": "stat_roll_dagger",
-  "about": "STAT_ROLL translation (core.stat_roll_formula; task stat-roll-scenarios): Dagger (DS202, G1350001) answers 'No, Dagger! You invade my territory!' with STAT_ROLL(gname[5], 1, 0), STR at difficulty 1 -> DC 11 = party best CheckStatGT(PlayerN, 10, 36). Hototo (DS198) and Dagger are spawned next to the party as GPL 133's encounter does (CreateCreatureObjectOffset, then SetDialog G1350001 as S1332399 does), GF009 = 1 so neither branch turns them hostile. Since dialog-switch-print-merge the roll is tested on the reply (the cut sentence 'Dagger is' + ' unimpressed by your strength.' is one page): (1) every member at STR 10: s8 'Dagger is unimpressed by your strength.' -> s9 (DTG1350001 = 8001, L135F11 = 1). (2) Player3 alone at STR 11: s14 'Dagger is' -> s15 'impressed by your strength.' (14001; still two pages: an action sits before the second piece, task dialog-split-sentence-actions), so any party member's STR counts.",
+  "about": "STAT_ROLL translation (core.stat_roll_formula; task stat-roll-scenarios): Dagger (DS202, G1350001) answers 'No, Dagger! You invade my territory!' with STAT_ROLL(gname[5], 1, 0), STR at difficulty 1 -> DC 11 = party best CheckStatGT(PlayerN, 10, 36). Hototo (DS198) and Dagger are spawned next to the party as GPL 133's encounter does (CreateCreatureObjectOffset, then SetDialog G1350001 as S1332399 does), GF009 = 1 so neither branch turns them hostile. Since dialog-switch-print-merge the roll is tested on the reply (the cut sentence 'Dagger is' + ' unimpressed by your strength.' is one page): (1) every member at STR 10: s8 'Dagger is unimpressed by your strength.' -> s9 (DTG1350001 = 8001, L135F11 = 1). (2) Player3 alone at STR 11: s14 'Dagger is impressed by your strength.' (14001; one page since dialog-split-sentence-actions: the carried sentence passes the ENDIF of the failure IF), then s15 'You dare question my word!', so any party member's STR counts.",
   "start": {
     "area": "D1RG09",
     "pos": [3224, 2454],
@@ -30,8 +30,7 @@
     {"say": "invade my territory"},
     {"continue": true},
     {"wait": 300},
-    {"expect": "Global(\"DTG1350001\",\"GLOBAL\",14001)", "label": "Player3 at STR 11 (= DC): Dagger is impressed (s14 -> s15)"},
-    {"continue": true},
+    {"expect": "Global(\"DTG1350001\",\"GLOBAL\",14001)", "label": "Player3 at STR 11 (= DC): Dagger is impressed (s14, one page)"},
     {"continue": true},
     {"wait": 500},
     {"expect": "Global(\"L135F11\",\"GLOBAL\",0)", "label": "the impressed branch leaves L135F11 cleared (reset by the greeting)"},
