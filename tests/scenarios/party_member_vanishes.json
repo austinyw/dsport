@@ -1,6 +1,6 @@
 {
   "name": "party_member_vanishes",
-  "about": "A new game with a full pregen party (party 3, four members) in the arena pen (D1RG2A), through the opening dialog, the bout and 'Step forward'. Before party-member-vanishes, STARTPOS put Players 1-3 on blocked search-map cells (SR 2, the pen's tunnel mouth, from DS1's one-icon start point 488,152): they never moved, so the user saw members missing and the arena's stage 1 (waits until nobody is in the pen) never advanced. build_game.start_slots now moves each slot to the nearest walkable cell. Checks: all four exist before and after the opening dialog, every member walks when ordered (none left at its slot), and all four leave the pen so stage 1 closes the gate (GN003 = 2).",
+  "about": "A new game with a full pregen party (party 3, four members) in the arena pen (D1RG2A), through the opening dialog, the bout and 'Step forward'. Before party-member-vanishes, STARTPOS put Players 1-3 on blocked search-map cells (SR 2, the pen's tunnel mouth, from DS1's one-icon start point 488,152): they never moved, so the user saw members missing and the arena's stage 1 (waits until nobody is in the pen) never advanced. build_game.start_slots now moves each slot to the nearest walkable cell. Checks: all four exist before and after the opening dialog, every member walks when ordered (none left at its slot), and all four leave the pen so stage 1 closes the gate (GN003 = 2). Out of the pen, GN003 = 2 is the check (the game's own Exists([PC][pen rect]) test): stage 2's announcer dialog opens right after, and SaveObjectLocation queued behind a dialog never runs, so a per-member DSPP read there timed out (party-member-vanishes-load-timeout). The walks use until, not fixed waits, and the overall timeout leaves room for a slowed game.",
   "start": {
     "area": "D1RG2A",
     "party": 3
@@ -11,7 +11,7 @@
     "GN003",
     "GF005"
   ],
-  "timeout": 120,
+  "timeout": 180,
   "steps": [
     {
       "until": "Global(\"GF009\",\"GLOBAL\",1)",
@@ -64,10 +64,10 @@
       "py": "for i in range(1, 5):\n\tGemRB.SetGlobal('DSPP%d' % i, 'GLOBAL', 0)\n\tGemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (i, i), i)",
       "time": 300
     },
-    {"until": "!Global(\"DSPP1\",\"GLOBAL\",0)", "timeout": 20000},
-    {"until": "!Global(\"DSPP2\",\"GLOBAL\",0)", "timeout": 20000},
-    {"until": "!Global(\"DSPP3\",\"GLOBAL\",0)", "timeout": 20000},
-    {"until": "!Global(\"DSPP4\",\"GLOBAL\",0)", "timeout": 20000},
+    {"until": "!Global(\"DSPP1\",\"GLOBAL\",0)", "timeout": 30000},
+    {"until": "!Global(\"DSPP2\",\"GLOBAL\",0)", "timeout": 30000},
+    {"until": "!Global(\"DSPP3\",\"GLOBAL\",0)", "timeout": 30000},
+    {"until": "!Global(\"DSPP4\",\"GLOBAL\",0)", "timeout": 30000},
     {
       "py": "P = [GemRB.GetGameVar('DSPP%d' % i) for i in range(1, 5)]\nXY = [(p & 0xFFFF, p >> 16) for p in P]\nstuck = [i + 1 for i in range(4) if XY[i][1] < 500]\nassert not stuck, 'Player%s did not walk from the start slots (y <= 390) towards y 600: %s' % (stuck, XY)",
       "time": 300,
@@ -93,7 +93,7 @@
     },
     {
       "until": "Global(\"DSBOUT\",\"GLOBAL\",2)",
-      "timeout": 5000
+      "timeout": 15000
     },
     {
       "wait": 1500
@@ -112,6 +112,10 @@
       "label": "'Step forward': arena stage 1"
     },
     {
+      "until": "OpenState(\"DR2059\",TRUE)",
+      "timeout": 15000
+    },
+    {
       "wait": 3000
     },
     {
@@ -127,7 +131,7 @@
     },
     {
       "until": "Global(\"GN003\",\"GLOBAL\",2)",
-      "timeout": 15000
+      "timeout": 45000
     },
     {
       "expect": "Global(\"GN003\",\"GLOBAL\",2)",
@@ -135,19 +139,6 @@
     },
     {
       "shot": "out_of_pen"
-    },
-    {
-      "py": "for i in range(1, 5):\n\tGemRB.SetGlobal('DSPP%d' % i, 'GLOBAL', 0)\n\tGemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (i, i), i)",
-      "time": 300
-    },
-    {"until": "!Global(\"DSPP1\",\"GLOBAL\",0)", "timeout": 20000},
-    {"until": "!Global(\"DSPP2\",\"GLOBAL\",0)", "timeout": 20000},
-    {"until": "!Global(\"DSPP3\",\"GLOBAL\",0)", "timeout": 20000},
-    {"until": "!Global(\"DSPP4\",\"GLOBAL\",0)", "timeout": 20000},
-    {
-      "py": "P = [GemRB.GetGameVar('DSPP%d' % i) for i in range(1, 5)]\nXY = [(p & 0xFFFF, p >> 16) for p in P]\npen = [i + 1 for i in range(4) if XY[i][1] < 960]\nassert not pen, 'Player%s still in the pen (y < 960): %s' % (pen, XY)",
-      "time": 300,
-      "label": "all four members left the pen"
     },
     {
       "expect": "Exists(Player2)",
