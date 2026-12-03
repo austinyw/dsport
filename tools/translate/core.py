@@ -124,14 +124,21 @@ def uses_register(x, k):
     return False
 
 
-def calls_any(x, names):
-    """Does instruction or expression `x` contain a call (or instruction) named in `names`? RANGE/NEXTTO
-    mostly sit inside an expression (ACCUM <= RANGE(...) > 3), not as instructions."""
+def has_call(x, pred):
+    """Does instruction or expression `x` contain a call (or instruction) for which pred(call) holds? RANGE
+    mostly sits inside an expression (ACCUM <= RANGE(...) > 3), not as an instruction."""
     if hasattr(x, 'args'):
-        return getattr(x, 'name', None) in names or any(calls_any(a, names) for a in x.args)
+        return pred(x) or any(has_call(a, pred) for a in x.args)
     if isinstance(x, (list, tuple)):
-        return any(calls_any(y, names) for y in x)
+        return any(has_call(y, pred) for y in x)
     return False
+
+
+def click_range_call(c):
+    """RANGE with the clicked object gname[7] on one side, which range_formula folds in a LOOK/USE handler
+    (_click_gname7; bafbuild passes that flag into a script dialog only for a chunk holding such a call)."""
+    return getattr(c, 'name', None) == 'RANGE' and any(
+        tuple(unwrap(a)[:3]) == ('var', 'gname', 7) for a in c.args[:2])
 
 
 def _kills_register(ins, k):
@@ -724,12 +731,14 @@ def range_formula(ins, op, n, env, chunk):
     if owner and owner[1]:               # an actor host's own name(-oid) is Myself (area hosts have no position)
         a, b = ('Myself' if x == f'"DS{owner[0]}"' else x for x in (a, b))
     click_oid = env.get('_click_owner')
-    if click_oid is not None and n < RANGE_ABSENT and op in ('<', '<=', '>', '>='):
+    g7 = env.get('_click_gname7')
+    if (click_oid is not None or g7) and n < RANGE_ABSENT and op in ('<', '<=', '>', '>='):
         sides = [unwrap(x) for x in ins.args[:2]]
-        # gname[7] is the clicked object; gname[5] (active PC) and gname[6] (the user, in USE) are the party
-        # (RANGE(gname[5|6], gname[7]) > 3 etc. in LOOK/USE handlers, task range-gname7-area-handlers)
-        owner_side = [(e[0] == 'name' and e[1] == click_oid) or tuple(e[:3]) == ('var', 'gname', 7)
-                      for e in sides]
+        # In a LOOK/USE handler (_click_gname7, bafbuild) gname[7] is the clicked object and gname[5] (active
+        # PC) / gname[6] (the user) the party: RANGE(gname[5|6], gname[7]) > 3 etc. (range-gname7-area-handlers).
+        # Not in USEWITH: GPL 149's dig handler says "too far away" when RANGE(gname[5], gname[7]) < 4.
+        owner_side = [(click_oid is not None and e[0] == 'name' and e[1] == click_oid)
+                      or (bool(g7) and tuple(e[:3]) == ('var', 'gname', 7)) for e in sides]
         party_side = [x in MIRROR_PARTY or tuple(e[:3]) in (('var', 'gname', 5), ('var', 'gname', 6))
                       for x, e in zip((a, b), sides)]
         if any(owner_side) and owner_side != [True, True] and party_side[0 if owner_side[1] else 1]:
