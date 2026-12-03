@@ -27,7 +27,13 @@ sources:
 Better art; see the tooling answer in [Art tools](/ideas/art-tools.md).
 
 ## Tasks
-- [Sprite pilot: one humanoid rendered from a 3D model in Blender](/tasks/sprite-3d-pilot.md): 3D-rendered sprites chosen over hand-drawn poses (2026-12-02); the pilot measures the cost per creature.
+- [Sprite pilot: one humanoid rendered from a 3D model in Blender](/tasks/sprite-3d-pilot.md): 3D-rendered sprites chosen over hand-drawn poses (2026-12-02); done 2026-12-03: a MakeHuman body plays every stance in game, 46 s to render a figure; the user: "they look wonderful". Follow-ups:
+  - [Recolourable clothing (clown-colour ranges)](/tasks/sprite3d-clown-colours.md)
+  - [Equipment overlays (weapon, shield, helmet)](/tasks/sprite3d-equipment-overlays.md)
+  - [Rendered sprites in the build](/tasks/sprite3d-build-integration.md)
+  - [Better animation (more keys or motion capture)](/tasks/sprite3d-animation-quality.md)
+  - [Non-human figures (thri-kreen first)](/tasks/sprite3d-nonhuman-rigs.md)
+  - [Match the camera to DS1's perspective](/tasks/sprite3d-camera-angle.md)
 
 ## Done when
 Replaced by concrete tasks.
