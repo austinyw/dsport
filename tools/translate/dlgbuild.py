@@ -563,6 +563,34 @@ class DialogBuilder:
         nf = ('const', True) if self.is_random(f) else C.negate(f)
         for a in self.run(chunk, else_addr, stack, e_env, actions):
             out.append(Alt(C.simplify(('and', [nf, a.cond])), a.actions, a.target))
+        return self.merge_alts(out) if self.collapse and not self.has_random(f) else out
+
+    def merge_alts(self, alts):
+        """Collapse mode: paths are not joined after an IF, so a chain of guards (`IF in area { IF in area ..`,
+        DS2 245@0x6c2) hands the code after it one copy per way out, and the next chain multiplies them
+        (G2540001: 1066 transitions in one state). Alternatives with the same actions and target become one
+        with the OR of their conditions (they are mutually exclusive, so order doesn't matter; not with
+        RandomNum, whose fall-through relies on order) as long as that stays a small CNF; alternatives whose
+        condition contradicts itself (`!A & !B & (A | B)`) are dropped."""
+        if any(self.has_random(a.cond) for a in alts):
+            return alts
+        out, at = [], {}
+        for a in alts:
+            if C.unsat(a.cond):
+                continue
+            key = (tuple(a.actions), a.target)
+            i = at.get(key)
+            if i is not None:
+                f = C.simplify(('or', [out[i].cond, a.cond]))
+                try:
+                    C.cnf(f)
+                except C.Untranslatable:
+                    f = None
+                if f is not None:
+                    out[i] = Alt(f, out[i].actions, out[i].target)
+                    continue
+            at[key] = len(out)
+            out.append(a)
         return out
 
     @staticmethod

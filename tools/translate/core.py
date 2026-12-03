@@ -1704,6 +1704,18 @@ def cnf(f):
     return [[f]]
 
 
+def unsat(f):
+    """True if the CNF of f has a clause whose literals all contradict its one-literal clauses
+    (`!A & !B & (A | B)`). Unit resolution only: False means 'not shown contradictory'."""
+    try:
+        clauses = cnf(simplify(f))
+    except Untranslatable as e:
+        return str(e) == 'condition is statically false'
+    neg = lambda x: x[1] if x[0] == 'not' else ('not', x)
+    units = {neg(c[0]) for c in clauses if len(c) == 1}
+    return any(all(x in units for x in c) for c in clauses)
+
+
 def _lit(f):
     if f[0] == 'lit':
         return f[1]
