@@ -1,0 +1,33 @@
+{
+  "name": "dialog_self_move",
+  "about": "A GOXY on the dialog's own speaker no longer stalls the rest of the dialog (task dialog-self-move-stalls-actions). Notaku's dialog (DS264, D1RG07, G1570001) orders him to walk (OR264 = 15); the dialog now sets WK264 and DS264.baf walks once the talk ends, instead of a MoveToPoint queued on the dialog owner, which no one runs while the dialog freezes scripts and which held back every later transition's actions (the harness reported 'trace var mismatch' on every later page). First talk: its first transition orders the walk; take the pith job (s686/s687, GiveItemCreate DI30111). Second talk (the 'not delivered yet' root): say 0, continue, say 48; every page's actions must run (no trace var mismatch), and after the talk Notaku's own script takes the walk (WK264 back to 0).",
+  "start": {
+    "area": "D1RG07",
+    "pos": [3000, 3900]
+  },
+  "timeout": 150,
+  "steps": [
+    {"talk": "DS264"},
+    {"say": "friends and profit"},
+    {"say": "What are you suggesting"},
+    {"say": "What do you want me to do"},
+    {"say": "pith to Father Garyn"},
+    {"continue": true},
+    {"continue": true},
+    {"say": "Goodbye"},
+    {"continue": true},
+    {"until": "PartyHasItem(\"DI30111\")", "timeout": 5000},
+    {"expect": "PartyHasItem(\"DI30111\")", "label": "taking the pith job gave the party the pith (DI30111)"},
+    {"wait": 3000},
+    {"talk": "DS264"},
+    {"say": 0},
+    {"continue": true},
+    {"say": 48},
+    {"continue": true},
+    {"continue": true},
+    {"continue": true},
+    {"until": "Global(\"WK264\",\"GLOBAL\",0)", "timeout": 10000},
+    {"expect": "Global(\"WK264\",\"GLOBAL\",0)", "label": "after the talk Notaku's own script took the walk the dialog ordered (WK264 reset)"},
+    {"expect": "Global(\"OR264\",\"GLOBAL\",15)", "label": "the walk order (GOXY) is still recorded for READORDERS"}
+  ]
+}
