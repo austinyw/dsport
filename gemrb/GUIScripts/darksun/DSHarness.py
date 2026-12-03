@@ -677,6 +677,10 @@ def CheckEffects(final=False):
 
 # ---------------------------------------------------------------- setup
 
+POS_VAR = "DSHPOS"     # Player1's Pos after the start move, (y << 16) | x (SaveObjectLocation)
+START_POS_SLACK = 32   # px: placement snaps to the 16x12 searchmap; more than this means start.pos was moved
+
+
 def Setup():
 	sc = S["sc"]
 	st = sc.get("start", {})
@@ -695,6 +699,25 @@ def Setup():
 			GemRB.MoveToArea(area)
 		S["wait_until"] = time.time() + 1.5
 		return False
+	if "start_at" not in S:
+		# where Player1 really stands: LeaveAreaLUA places with jump=true, and Actor::SetPosition then runs
+		# Map::AdjustPosition, which moves an actor off an unwalkable or occupied point to the nearest free
+		# one (it can be hundreds of px away). GUIScript has no actor position, so read it by script.
+		S["start_at"] = None
+		S["probe_until"] = time.time() + 3.0
+		GemRB.SetGlobal(POS_VAR, "GLOBAL", 0)
+		GemRB.ExecuteString('SaveObjectLocation("GLOBAL%s","",Player1)' % POS_VAR, 1)
+		return False
+	at = GemRB.GetGameVar(POS_VAR)
+	if not at and time.time() < S.get("probe_until", 0):
+		return False   # the queued action runs on Player1's next script round
+	at = [at & 0xFFFF, at >> 16] if at else None
+	S["start_at"] = at
+	if pos and at and max(abs(at[0] - pos[0]), abs(at[1] - pos[1])) > START_POS_SLACK:
+		Emit("fail", step=-1, msg="start.pos %s is not a free walkable point: the engine placed Player1 at %s"
+		     % (list(pos), at), pos=list(pos), at=at)
+		Finish("start.pos")
+		return False
 	for name, val in st.get("globals", {}).items():
 		GemRB.SetGlobal(name, "GLOBAL", int(val))
 	PinRandom()  # again: starting the game may have reset the globals
@@ -711,7 +734,7 @@ def Setup():
 	S["vars"] = Snapshot()
 	TrackCombat(init=True)
 	info = GemRB.GetAreaInfo()
-	Emit("ready", area=info["CurrentArea"], pos=pos, party=GemRB.GetPartySize(), vars=S["vars"])
+	Emit("ready", area=info["CurrentArea"], pos=pos, at=S["start_at"], party=GemRB.GetPartySize(), vars=S["vars"])
 	return True
 
 
