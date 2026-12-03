@@ -46,4 +46,4 @@ Measured on the full suite (43 scenarios, -j6, all passing in each case):
 | `DebugMode=24` (8+16) | 56 MB | 380k `Executing`, 230k `Compiling:` lines; no new real warnings found |
 | `DebugMode=0` (now) | 1.5 MB | remaining lines: CharAnimations/ResourceManager errors, plugin loading |
 
-To debug a failing scenario's script flow, set `DebugMode=8` (or 24) in the test cfg by hand for that run; expect ~10x log size.
+A scenario whose checks need a bit's log lines says so with `"debugmode": n` ([Scenario format](/testing/scenario-format.md)); the harness writes `DebugMode=n` into that run's own `harness.cfg` only, so parallel slots and other scenarios stay at 0 (2026-12-03, scenario-debugmode). To debug a failing scenario's script flow, run it once with `harness.py <name> --debugmode 8` (or 24); expect ~10x log size.

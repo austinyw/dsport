@@ -1,6 +1,6 @@
 """Run a scripted play-test scenario in GemRB and print a compact, structured report.
 
-usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--manual] [--record] [--raw] [--log-all] [--foreground] [--res WxH] [--stale-ok]
+usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--manual] [--record] [--raw] [--log-all] [--foreground] [--res WxH] [--debugmode N] [--stale-ok]
        harness.py --all [-j N] [--retry N] [name ...]
   The game runs on a private, never-shown desktop (no window, no flash, no focus change) unless
   --foreground, --keep-open or --manual is given.
@@ -485,9 +485,12 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
         shutil.rmtree(cur)
     os.makedirs(os.path.join(cur, 'shots'))
     over = sc.get('cfg', {})   # scenario cfg overrides, e.g. {"Width": 1280, "Height": 720}
+    bits = int(sc.get('debugmode', 0))   # GemRB DebugMode bits this run needs (.okf/testing/debugmode-flags.md)
     if sc.get('manual') or sc.get('record'):   # record the play (DSHarness.TrackPlay, play_log):
-        over = dict({'DebugMode': 4}, **over)       # bit 4 logs every variable write
+        bits |= 4                                   # bit 4 logs every variable write
         sc = dict(sc, actor_names=actor_names())
+    if bits:   # an explicit cfg DebugMode still wins
+        over = dict({'DebugMode': bits}, **over)
     json.dump(sc, open(os.path.join(cur, 'scenario.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     own = '|'.join(['DSAutoTest', 'DSHarness'] + list(over) + ([] if slot is None else ['CachePath', 'SavePath']))
     cfg = [l for l in open(BASE_CFG, encoding='utf-8').read().splitlines() if not re.match(rf'\s*({own})\s*=', l)]
@@ -1058,7 +1061,9 @@ def main(argv):
         names = [a for a in argv if not a.startswith('-') and a not in vals]
         return run_all(names, opt(argv, '-j', 4), opt(argv, '--retry', 1))
     res = next((argv[i + 1] for i, a in enumerate(argv[:-1]) if a == '--res'), None)
-    args = [a for a in argv if not a.startswith('--') and a != res]
+    dm = opt(argv, '--debugmode', None)   # --debugmode N: these DebugMode bits for this one run
+    vals = {argv[i + 1] for i, a in enumerate(argv[:-1]) if a in ('--res', '--debugmode')}
+    args = [a for a in argv if not a.startswith('--') and a not in vals]
     if not args:
         print(__doc__); return 2
     manual = '--manual' in argv
@@ -1069,6 +1074,8 @@ def main(argv):
     if res:   # --res WxH: run this scenario at another screen size
         w, h = res.lower().split('x')
         sc.setdefault('cfg', {}).update(Width=int(w), Height=int(h))
+    if dm is not None:   # replaces the scenario's own "debugmode"
+        sc['debugmode'] = dm
     if manual:   # DSHarness reads it from the run's scenario.json
         sc['manual'] = True
     if '--record' in argv:   # a scripted run that records like a manual one
