@@ -1764,14 +1764,31 @@ def cnf(f):
 
 def unsat(f):
     """True if the CNF of f has a clause whose literals all contradict its one-literal clauses
-    (`!A & !B & (A | B)`). Unit resolution only: False means 'not shown contradictory'."""
+    (`!A & !B & (A | B)`). A unit `Global(X,S,a)` also falsifies `Global(X,S,b)` for b != a, so
+    `Global(X,S,2) & Global(X,S,0)` is caught. Unit resolution only: False means 'not shown
+    contradictory'."""
     try:
         clauses = cnf(simplify(f))
     except Untranslatable as e:
         return str(e) == 'condition is statically false'
     neg = lambda x: x[1] if x[0] == 'not' else ('not', x)
-    units = {neg(c[0]) for c in clauses if len(c) == 1}
-    return any(all(x in units for x in c) for c in clauses)
+    units = [c[0] for c in clauses if len(c) == 1]
+    false = {neg(u) for u in units}
+    value = {}                                             # (var, scope) -> value forced by a unit
+    for u in units:
+        m = u[0] == 'lit' and _GLOBAL_EQ.match(u[1])
+        if m:
+            value.setdefault(m[1].upper(), set()).add(int(m[2]))
+
+    def is_false(x):
+        if x in false:
+            return True
+        m = x[0] == 'lit' and _GLOBAL_EQ.match(x[1])
+        return bool(m) and any(v != int(m[2]) for v in value.get(m[1].upper(), ()))
+    return any(all(is_false(x) for x in c) for c in clauses)
+
+
+_GLOBAL_EQ = re.compile(r'Global\(("[^"]*","[^"]*"),(-?\d+)\)$')
 
 
 def _lit(f):
