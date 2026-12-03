@@ -48,6 +48,7 @@ Read these before the web docs, which track master. Check here for an engine fea
 ## Our upstream issues and PRs
 Opened by the user from `pr-<slug>` branches pushed to austinyw/gemrb ([GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md)).
 - Buffered BCS read (`CacheScript` maps loose scripts; branch `pr-bcs-upstream-patch`, commit `41d4b966d`; [bcs-upstream-patch](/tasks/bcs-upstream-patch.md), SonarCloud rework in [bcs-upstream-sonar](/tasks/bcs-upstream-sonar.md)): issue https://github.com/gemrb/gemrb/issues/2587, PR https://github.com/gemrb/gemrb/pull/2588 (opened 2026-12-02).
+- Music in its real channel count (ACMReader plain ACM = stereo, SDLAudio stream format, MusicLoop channels; branch `pr-music-channels`, commits `5d469c864`, `a3c17a3bb`, `9233ad370`; [upstream-music-channels](/tasks/upstream-music-channels.md)): issue https://github.com/gemrb/gemrb/issues/2590, PR https://github.com/gemrb/gemrb/pull/2589 (opened 2026-12-02).
 
 ## IESDP (target formats)
 The source is cloned to `ref/iesdp` (action yml in `_data/actions`, triggers in `scripting/triggers/bg2triggers.htm`, file-format field tables in `_data/file_formats/<fmt>/*.yml`).
