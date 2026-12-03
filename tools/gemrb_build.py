@@ -4,7 +4,9 @@ Usage: gemrb_build.py <source> <name> [--config RelWithDebInfo] [--only configur
   <source>  a GemRB source tree, normally a worktree of the clone: D:\\Downloads\\gemrb\\gemrb-wt\\<name>
   <name>    build dir ROOT\\gemrb-build\\<name>, install dir ROOT\\gemrb-build\\<name>-install
   -D...     extra CMake cache entries for configure (e.g. -DUSE_TRACY=ON)
---only test runs the unit tests of a build configured with -DUSE_TESTS=ON (not ctest, see run_tests).
+--only test runs the unit tests of a build configured with -DUSE_TESTS=ON (not ctest, see run_tests),
+  including the live-game suites (MapTest, GameTest, ...) that upstream compiles out on Windows
+  (gemrb_live_tests.cmake; builds configured before 2026-12-03 need --only configure and build again).
 Full output goes to ROOT\\gemrb-build\\<name>.log; the console gets one line per step plus errors.
 Recipe and pitfalls: .okf/reference/gemrb-source-build.md. Never installs over the shipped GemRB.
 """
@@ -17,6 +19,10 @@ VCPKG_TOOLCHAIN = r'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildToo
 BUILD_ROOT = os.path.join(paths.ROOT, 'gemrb-build')
 VCPKG_INSTALLED = os.path.join(BUILD_ROOT, 'vcpkg_installed')
 RUNTIME = os.path.join(BUILD_ROOT, 'runtime')   # DLLs taken from the shipped binary (use_shipped_runtime)
+LIVE_TESTS_CMAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gemrb_live_tests.cmake')
+# Suites of the guarded files: all but SaveGameTest load the demo game through ../../tester.cfg; SaveGameTest
+# skips unless tests/resources/saves/saveTesting.ini names real game folders.
+LIVE_SUITES = ('MapTest', 'MovementTest', 'BumpTest', 'TraversabilityLiveTest', 'GameTest', 'SaveGameTest')
 
 
 def run(cmd, log, step):
@@ -93,6 +99,21 @@ KNOWN_FAILURES = {
 }
 
 
+def fix_tester_cfg(build, config):
+    """The live-game suites read ../../tester.cfg from the working folder, i.e. <build>/tester.cfg when run
+    from <build>/gemrb/<config>. CMake writes PluginsPath = <build>/gemrb/plugins there, but a VS build puts
+    the plugins in plugins/<config>, so the suites throw "Plugin Loading Failed". Point it at the config
+    folder (configure rewrites the file, so this runs before every test run)."""
+    cfg = os.path.join(build, 'tester.cfg')
+    if not os.path.isfile(cfg):
+        return
+    plugins = os.path.join(build, 'gemrb', 'plugins', config).replace('\\', '/')
+    text = open(cfg, encoding='utf-8').read()
+    new = re.sub(r'^PluginsPath\s*=.*$', lambda _: f'PluginsPath = {plugins}', text, flags=re.M)
+    if new != text:
+        open(cfg, 'w', encoding='utf-8').write(new)
+
+
 def run_tests(build, config, log):
     """Run every Test_*.exe as ctest would, but by full path. ctest cannot start Test_gemrb_core on a
     multi-config (VS) build: upstream registers it as `cmake -E env PATH=<build>/gemrb Test_gemrb_core`,
@@ -102,6 +123,8 @@ def run_tests(build, config, log):
     exes = sorted(f for f in os.listdir(bindir) if f.startswith('Test_') and f.endswith('.exe'))         if os.path.isdir(bindir) else []
     if not exes:
         sys.exit(f'no Test_*.exe in {bindir}: configure with -DUSE_TESTS=ON and build')
+    fix_tester_cfg(build, config)
+    live = {}
     env = dict(os.environ, PATH=os.pathsep.join([os.path.join(build, 'gemrb'), bindir, os.environ['PATH']]))
     t, passed, failed, bad = time.time(), 0, [], []
     for exe in exes:
@@ -114,6 +137,9 @@ def run_tests(build, config, log):
             f.write(out)
         m = re.search(r'^\[  PASSED  \] (\d+) test', out, re.M)
         passed += int(m.group(1)) if m else 0
+        for n, suite in re.findall(r'^\[----------\] (\d+) tests? from ([\w/]+) \(', out, re.M):
+            if suite.split('/')[-1] in LIVE_SUITES:
+                live[suite] = int(n)
         names = re.findall(r'^\[  FAILED  \] (\S+)\s*$', out, re.M)   # summary lines (no timing)
         failed += names
         if p.returncode and not names or not m:
@@ -124,6 +150,8 @@ def run_tests(build, config, log):
               (f': {KNOWN_FAILURES[n]}' if n in KNOWN_FAILURES else ''))
     for b in bad:
         print(f'  CRASHED or no summary: {b}')
+    print('  live suites: ' + (', '.join(f'{k} {v}' for k, v in sorted(live.items())) if live else
+          'none (compiled out: reconfigure with this script, then build)'))
     ok = not unknown and not bad
     print(f'test {"ok" if ok else "FAILED"} ({len(exes)} exes, {passed} passed, {len(failed) - len(unknown)} '
           f'known failures, {len(unknown)} new, {time.time() - t:.0f}s); log: {log}')
@@ -158,7 +186,9 @@ def main():
             run([CMAKE, '-S', src, '-B', build, '-G', 'Visual Studio 17 2022', '-A', 'x64',
                  '-DSDL_BACKEND=SDL2', '-DOPENGL_BACKEND=OpenGL',   # as the shipped binary (renderer: opengl)
                  f'-DCMAKE_TOOLCHAIN_FILE={VCPKG_TOOLCHAIN}', '-DVCPKG_TARGET_TRIPLET=x64-windows',
-                 f'-DVCPKG_INSTALLED_DIR={VCPKG_INSTALLED}', f'-DCMAKE_INSTALL_PREFIX={install}', *extra], log, step)
+                 f'-DVCPKG_INSTALLED_DIR={VCPKG_INSTALLED}', f'-DCMAKE_INSTALL_PREFIX={install}',
+                 f'-DCMAKE_PROJECT_INCLUDE={LIVE_TESTS_CMAKE}',   # live-game tests on Windows too
+                 *extra], log, step)
         elif step == 'build':
             run([CMAKE, '--build', build, '--config', args.config, '--', '/m', '/v:minimal', '/nologo'], log, step)
         elif step == 'test':
