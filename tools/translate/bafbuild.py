@@ -1372,17 +1372,27 @@ def mirror_blocks(ctx, oid):
     adds or takes 1 only when that changes (a 0/1 flag would be fought over by a near and a far copy). A dying
     copy leaves the count in its last script pass (Die(); Continue() so every range gets its block in that one
     pass). First in the script. Cost: a block that fires interrupts what the creature was doing (GemRB stops
-    the action queue for a new block), once per crossing of a tested range."""
+    the action queue for a new block), once per crossing of a tested range.
+    A key (r, other) measures to creature `other` instead (task range-creature-pair): Range("DS<other>", r),
+    and a dead `other` counts as far (DS: 999)."""
     out = ''
-    for r in sorted(ctx.range_mirrors.get(oid, ())):
-        v = C.mirror_var(oid, r)
+    for key in sorted(ctx.range_mirrors.get(oid, ()), key=lambda k: k if isinstance(k, tuple) else (k, 0)):
+        r, other = key if isinstance(key, tuple) else (key, None)
+        v = C.mirror_var(oid, r, other)
         leave = f'    SetGlobal("{v}","LOCALS",0)\n    IncrementGlobal("{v}","MYAREA",-1)\n'
-        out += (f'\n// RANGE mirror: {v} (MYAREA) = copies of object {oid} in this area with the party within {r} '
+        if other is None:
+            who, near, far = 'the party', f'  Range(Player1,{r})\n', f'  !Range(Player1,{r})\n'
+        else:
+            o = f'"{C.obj_script_name(other)}"'
+            who = f'object {other}'
+            near = f'  Range({o},{r})\n  !StateCheck({o},{C.STATE_DEAD})\n'
+            far = f'  OR(2)\n    !Range({o},{r})\n    StateCheck({o},{C.STATE_DEAD})\n'
+        out += (f'\n// RANGE mirror: {v} (MYAREA) = copies of object {oid} in this area with {who} within {r} '
                 f'({r // 3} DS cells); read by scripts that are neither side\n'
                 f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}    Continue()\nEND\n\n'
-                f'IF\n  !Die()\n  Range(Player1,{r})\n  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
+                f'IF\n  !Die()\n{near}  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
                 f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","MYAREA",1)\nEND\n\n'
-                f'IF\n  !Range(Player1,{r})\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}END\n')
+                f'IF\n{far}  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}END\n')
     return out
 
 
@@ -1687,9 +1697,9 @@ def translate_inits(ctx, regions, src_dir):
         blocks.setdefault(('actor', oid), []).append((-3, allegiance_blocks(ctx, oid)))
     # RANGE mirrors that a kept script reads (a formula can be recorded by a translation that was then dropped,
     # e.g. a retried handler); before everything: the count must not wait for a handler
-    read = set(re.findall(r'GlobalGT\("(DSRG\d+_\d+)"', ''.join(t for bl in blocks.values() for _o, t in bl)))
+    read = set(re.findall(r'GlobalGT\("(DSRG\d+_\d+(?:_\d+)?)"', ''.join(t for bl in blocks.values() for _o, t in bl)))
     for oid, rs in getattr(ctx, 'range_mirrors', {}).items():
-        rs &= {r for r in set(rs) if C.mirror_var(oid, r) in read}
+        rs &= {k for k in set(rs) if C.mirror_key_var(oid, k) in read}
         if rs:
             blocks.setdefault(('actor', oid), []).append((-6, mirror_blocks(ctx, oid)))
     out = {}
