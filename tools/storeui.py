@@ -195,8 +195,9 @@ def scroll_frames(stone, slot):
     return [up, _pressed(up), down, _pressed(down), slider, trough]
 
 
-def _write_bam(path, ims):
-    """RGBA pictures -> a one-cycle BAM (index 0 transparent, one shared 255-colour palette)."""
+def _write_bam(path, ims, cycles=None):
+    """RGBA pictures -> a BAM (index 0 transparent, one shared 255-colour palette); one cycle of all
+    frames unless `cycles` (lists of frame indices) is given."""
     import numpy as np
     from PIL import Image
     from ie import formats as F
@@ -216,7 +217,7 @@ def _write_bam(path, ims):
     for im in ims:
         frames.append((np.ascontiguousarray(idx[y:y + im.height, :im.width]), 0, 0))
         y += im.height
-    open(path, 'wb').write(F.write_bam(frames, [list(range(len(ims)))], bampal))
+    open(path, 'wb').write(F.write_bam(frames, cycles or [list(range(len(ims)))], bampal))
 
 if __name__ == '__main__':
     if len(sys.argv) == 3:
