@@ -3,11 +3,11 @@ type: task
 title: 'Harness: tell a script-started dialog from a player''s talk in recorded play'
 description: 'play2scenario writes "talk X" for every recorded dialog_open with an actor, also when X''s script ran StartDialog; record whether the player ordered the talk so the draft gets a "dialog" step instead, and check dialog_open''s new same flag live.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 depends_on: [/tasks/harness-dialog-open-non-actor.md]
-touches: [gemrb/GUIScripts/darksun/DSHarness.py, tools/play2scenario.py]
+touches: [gemrb/GUIScripts/darksun/DSHarness.py, tools/play2scenario.py, tests/scenarios/record_dialog_starts.json]
 tags: [harness, testing]
 generated:
   by: claude-code/claude-opus-5-5
@@ -24,6 +24,8 @@ Follow-up of [harness-dialog-open-non-actor](/tasks/harness-dialog-open-non-acto
 
 ## Goal
 A recorded dialog that an NPC's script started (`StartDialog`/`StartDialogNoSet`) converts to a `dialog` step, a player's talk to a `talk` step, without the draft note asking the user to choose.
+
+**Result (2026-12-03):** `dialog_open` now carries `ordered` (the speaking PC had an action queued within 0.5 s before the dialog started; `DSHarness.PollOrders`, every frame) and is emitted from a wrapped `GUIWORLD.DialogStarted` (the Tick-polled window missed chained dialogs and came ~1.5 s late). play2scenario drafts `dialog` / `talk` from it with no note. Scenario `record_dialog_starts` (a real click on DS318, then his script-started dialog) asserts true/false; its run with the click event removed converted to a draft that passed 5/5 unedited. Follow-up: [harness-record-click-vs-talk](/tasks/harness-record-click-vs-talk.md).
 
 ## Context
 - After `BeginDialog`'s swap the PC is the speaker either way, and `InitDialog` sets `LastTalker` the same way, so `dialog_open` cannot tell them apart.
