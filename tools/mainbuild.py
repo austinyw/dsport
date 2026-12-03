@@ -220,9 +220,13 @@ def swap_when_free():
 
 
 def serve_locked():
+    import importlib
     import buildstamp
     failed = False
     while True:
+        # serve can run for hours while merges land: judge staleness with buildstamp as main has it now, not as it
+        # was when serve started (a stale input rule kept forcing Stage A+B: build-queue-slow, 2026-12-03)
+        buildstamp = importlib.reload(buildstamp)
         pending = _take_pending()
         if failed and not pending:
             return                            # do not retry a failed build until something new is merged

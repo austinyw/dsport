@@ -15,7 +15,7 @@ Stage B, compile_game(): no game files; WORK/ds1/src overlaid with dsport/patche
 UI/placeholder assets come from GemRB's demo (CC-BY-SA-4 / OFL, see demo/copyright).
 Usage: build_game.py [a|b]   (default: both). See .okf/pipeline/plaintext-sources-pipeline.md.
 """
-import json, os, shutil, struct, sys
+import json, os, shutil, struct, sys, time
 sys.path.insert(0, os.path.dirname(__file__))
 import buildstamp
 SOURCES = buildstamp.snapshot()     # before the imports below: the stamps name the sources this build read
@@ -89,9 +89,9 @@ def read_kv(path):
 
 @exclusive
 def extract(regions=None):
-    """Stage A: game files -> SRCDIR (removed and written anew)."""
-    src = SRCDIR
-    buildstamp.clear(buildstamp.STAMP_A)                  # a failed Stage A leaves no stamp
+    """Stage A: game files -> SRCDIR. Written into SRCDIR.next and swapped in at the end, so readers that take no
+    build lock (the harness, reach.py, dlgtrace.py) see the previous output until then, never a half-written one."""
+    src = SRCDIR + '.next'
     if os.path.isdir(src):
         shutil.rmtree(src)
     bino = os.path.join(src, 'bin', 'override')           # binaries without a plaintext source yet
@@ -272,8 +272,29 @@ def extract(regions=None):
     with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
         f.write(f'# new game start (Stage A)\nstart_area: {json.dumps(start)}\nstart_pos: {json.dumps([int(ex), int(ey)])}\n')
     print(f'  {len(areas)} areas, {len(ab.done)} actor types, {n_exits} exits')
+    buildstamp.clear(buildstamp.STAMP_A)                  # a failed swap leaves no stamp
+    swap_dir(src, SRCDIR)
     buildstamp.write_a(SOURCES)
-    print('extracted', src)
+    print('extracted', SRCDIR)
+
+
+def swap_dir(new, dest, tries=20):
+    """Replace the folder dest by new with two renames. Windows refuses to rename a folder while a file in it is
+    open, so a reader that holds one for a moment gets retried; dest's previous content is removed afterwards."""
+    old = dest + '.old'
+    if os.path.isdir(old):
+        shutil.rmtree(old, ignore_errors=True)
+    for i in range(tries):
+        try:
+            if os.path.isdir(dest):
+                os.replace(dest, old)
+            break
+        except PermissionError:
+            if i == tries - 1:
+                raise
+            time.sleep(0.5)
+    os.replace(new, dest)
+    shutil.rmtree(old, ignore_errors=True)
 
 
 def merge_patches():
