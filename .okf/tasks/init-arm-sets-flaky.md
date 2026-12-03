@@ -3,7 +3,7 @@ type: task
 title: 'Scenario init_arm_sets is flaky under parallel runs'
 description: 'init_arm_sets fails "arm bits consumed after the init" in harness --all -j4 (twice on 2026-12-01/02) and passes alone: its fixed 500 ms wait is likely too short under load.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
@@ -34,3 +34,7 @@ Failed in two `--all` runs (rerun failed too) and 1 of 2 runs alone (`harness.py
 
 - 2026-12-02 (well-click-dead-zone, build of main a780ad5): failed in `--all -j4`, failed its rerun, and failed run alone (`expects 2/3`, `PD1RG28_ARM` not 0 after the wait). No longer only a parallel-load flake; check whether a recent merge (e.g. dialog-self-move-stalls-actions) changed D1RG28's init.
 - 2026-12-02 (harness-record-play): in a fresh worktree build (main at b4c2242) it failed alone too, twice, also with main's unchanged DSHarness.py: not only parallel load.
+
+## Outcome (2026-12-02)
+The fixed 500 ms wait is gone: the scenario now polls (`until`, 5 s each) for TK2266 = 1 and TL10 = 1, then for PD1RG28_ARM = 0, before its expects. Waiting on the arms first matters because the earlier `until PD1RG28 = 0` can pass before the init runs, when PD1RG28_ARM is still 0. `init_arm_sets` passed in three `harness.py --all` runs in a row without reruns (7-8 s each). Other scenarios flaked in those runs and passed on rerun: bout_pacing ([bout-pacing-flaky](/tasks/bout-pacing-flaky.md)), arena_opening ([arena-opening-flaky](/tasks/arena-opening-flaky.md)), party_member_vanishes (already [party-member-vanishes-flaky](/tasks/party-member-vanishes-flaky.md)).
+After merging main at 0b9407f (which includes dialog-self-move-stalls-actions and harness-record-play, the builds where it failed alone), a fresh build passed `harness.py init_arm_sets` alone 3/3, so those failures were the same short wait.
