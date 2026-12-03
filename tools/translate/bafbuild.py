@@ -1427,14 +1427,15 @@ def use_toggle(ctx, area, oid):
 REST_SCRIPT = 'BALDUR'     # GemRB's global script (Interface::GlobalScript), run every AI update by the Game
 
 
-def rest_baf(ctx, src_dir):
+def rest_baf(ctx, src_dir, extra=''):
     """Stage A: <src>/baf/BALDUR.baf moves the DS clock timers (core.CLOCK) on by 7 DS hours after a rest.
     GemRB's rest (hardcoded 8 IE hours, 36,000 ticks) advances them by 1 DS hour; DS's by 8. Game::RestParty
     raises PartyRested on the Game (and the area) as well as on PC scripts (DS PCs have none), so the global
     script sees it. Every running timer moves back by the difference; one with less left than that expires
     (set to 1: timer values are unsigned, a subtraction below 0 would wrap). The two blocks of a timer test
     its value before the rest, so they exclude each other. Expired and unset timers stay as they are. A rest
-    repeated until healed ("Heal Party on Rest", off by default) counts once. Returns the number of timers."""
+    repeated until healed ("Heal Party on Rest", off by default) counts once. `extra`: more blocks for the
+    global script (journal.blocks). Returns the number of timers."""
     shift = C.DS_REST_TICKS - C.IE_REST_TICKS
     timers = sorted({C.clock_timer(n, k) for n, ks in getattr(ctx, 'clock', {}).items() for k in ks})
     out = [f'// DS rest = 8 DS hours ({C.DS_REST_TICKS} ticks); GemRB\'s adds {C.IE_REST_TICKS}: after a rest move\n'
@@ -1444,7 +1445,7 @@ def rest_baf(ctx, src_dir):
                           (f'GlobalLT("{t}","GLOBAL",{shift + 1})', f'SetGlobal("{t}","GLOBAL",1)')):
             out.append(f'IF\n  PartyRested()\n  GlobalTimerNotExpired("{t}","GLOBAL")\n  {test}\n'
                        f'THEN\n  RESPONSE #100\n    {act}\n    Continue()\nEND\n')
-    _write(os.path.join(src_dir, 'baf'), REST_SCRIPT, '\n'.join(out))
+    _write(os.path.join(src_dir, 'baf'), REST_SCRIPT, '\n'.join(out + ([extra] if extra else [])))
     return len(timers)
 
 
