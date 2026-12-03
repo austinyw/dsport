@@ -369,6 +369,8 @@ class InitBuilder:
                                  actions + [f'SetGlobal("{name}","GLOBAL",{val})'], depth + 1)
                         path = C.simplify(('and', [path, C.negate(g)])); addr = tgt; continue
                 if f[0] == 'const':
+                    if f[1] and C.copy_walk(e, env, cid):
+                        env['_copy_walk'] = True          # the next WEND leaves the loop (copy_walk)
                     addr = nxt if f[1] else tgt; continue
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'branch budget')
@@ -377,6 +379,10 @@ class InitBuilder:
                 path = C.simplify(('and', [path, C.negate(f)])); addr = tgt; continue
             if n in ('ELSE', 'WEND', 'JUMP'):
                 tgt = gplir.addr_of(ins.args[0])
+                if tgt <= addr and n == 'WEND' and env.pop('_copy_walk', False):
+                    # a walk over copies: the pass acted on all of them; resume after the loop next tick, as any
+                    # loop does (going on inline grew D1RG1D.baf from 10k to 16k lines)
+                    return self.cut(key, nxt, stack, env, path, actions, 'loop')
                 if tgt <= addr:                           # a loop: one iteration per tick
                     return self.cut(key, tgt, stack, env, path, actions, 'loop')
                 addr = tgt; continue
