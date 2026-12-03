@@ -1,6 +1,6 @@
 {
   "name": "ds2_new_game",
-  "about": "DS2 new game (task ds2-start-new-game): with no start area or position the party (pregen party 1, as on DS1) enters DS2's start, region 50 (D2RG32) at DS2 DSUN.EXE's start position (tools/build_ds2.py START_REGION/START_PX), through startare.2da and darksun.gam as on DS1.",
+  "about": "DS2 new game (task ds2-start-new-game): with no start area or position the party (pregen party 1 of DS2's own roster, gemrb/pregens/parties_ds2.txt, task ds2-new-game-party) enters DS2's start, region 50 (D2RG32) at DS2 DSUN.EXE's start position (tools/build_ds2.py START_REGION/START_PX), through startare.2da and darksun.gam as on DS1.",
   "game": "ds2",
   "timeout": 60,
   "steps": [
@@ -14,6 +14,10 @@
     {
       "expect": "NumInParty(4)",
       "label": "with the four members of pregen party 1"
+    },
+    {
+      "py": "from ie_stats import IE_LEVEL, IE_XP\nassert GemRB.GetPlayerName(1) == 'Borzak', GemRB.GetPlayerName(1)\nassert GemRB.GetPlayerStat(1, IE_LEVEL) == 7 and GemRB.GetPlayerStat(1, IE_XP) == 75000\nassert GemRB.GetPlayerName(4) == 'Zontorra', GemRB.GetPlayerName(4)",
+      "label": "party 1 is DS2's own roster (parties_ds2.txt) at DS2's levels, not DS1's level-3 pregens"
     }
   ]
 }

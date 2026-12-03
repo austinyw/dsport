@@ -2,7 +2,7 @@
 #
 # The party is either:
 # - a custom party built in DSCharGen (Start.CustomParty: list of draft dicts finalized via DSCharGenRules),
-# - one of the five pregen parties (dspregen.2da rows of that PARTY, tools/pregens.py): each member's CRE
+# - one of the pregen parties (DS1: five, DS2: three of its roster; dspregen.2da rows of that PARTY, tools/pregens.py): each member's CRE
 #   carries race, class, levels, stats, HP, THAC0, saves, portraits, thief skills and weapon stars; here it
 #   joins as Player1-4, learns its psionic powers (stub innate SPLs, PSI1-3) and, for a kit (gladiator), gets
 #   the kit's abilities (CLABGLAD via GUICommon.ResolveClassAbilities, as BG2 chargen does),
