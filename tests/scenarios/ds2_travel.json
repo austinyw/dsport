@@ -1,0 +1,22 @@
+{
+  "name": "ds2_travel",
+  "about": "DS2 region travel (task ds2-teleport-regions): D2RG32's south gate (MAS move box, tiles 70-79 x 96) runs GPL 137@0x0c03: while gnum[84] bit 1 is set it asks 'A caravan is ready to leave Tyr. Do you go?'; Yes sets lnum[5..7] = 59, 43, 82 and CALL_LOCALs the shared travel routine @0x0dc6, whose TELEPORT(32766, lnum[5], lnum[6], lnum[7]) takes the party to region 59 (D2RG3B). exits.handler_teleport(follow=True) finds that destination; the translator follows the call with the lnum values into LeaveAreaLUA. Bit 1 clear shows 'The gates are locked.' (not tested here). gnum[29] = 7 (the copy-protection check passed): otherwise Yes first asks GPL 331's manual-word question (dialog states s7-s12).",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG32",
+    "pos": [3576, 4482],
+    "globals": {"GN084": 1, "GN029": 7}
+  },
+  "watch": ["GN084"],
+  "timeout": 90,
+  "steps": [
+    {"wait": 800},
+    {"expect": "AreaCheckObject(\"D2RG32\",Player1)", "label": "the party starts in D2RG32 by the south gate"},
+    {"click": [3576, 4632]},
+    {"dialog": "S137850D"},
+    {"say": "Yes"},
+    {"until": "AreaCheckObject(\"D2RG3B\",Player1)", "timeout": 15000},
+    {"expect": "AreaCheckObject(\"D2RG3B\",Player1)", "label": "'Yes' takes the party to region 59 (D2RG3B)"},
+    {"expect": "Global(\"GN084\",\"GLOBAL\",2)", "label": "side effect: gnum[84] bit 1 cleared, bit 2 set"}
+  ]
+}
