@@ -109,7 +109,9 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
     {"click": [x, y]},             // left click on that area point (an info point; the view is moved there and
                                    //   the click aimed like a creature's, once the view stands still near it or
                                    //   after 3 s: a blind centre click missed while MoveViewPoint ran late), or a creature's
-    {"click": "DS2002"},           //   script name (view centred on it; the click is aimed at its feet circle;
+    {"click": "DS2002"},           //   script name (view centred on it; the click is aimed at its feet circle
+                                   //   with the same 3 s settle, and off screen only fails at aim_timeout (5000):
+                                   //   MoveViewObject runs late under load, talk-click-serf-flaky;
                                    //   "center": false leaves the view as it is, e.g. right after a dialog)
     {"do": "IE action", "who": 1, "time": 500},   // who 0 = the area (the harness drops a hovered actor first)
     {"key": "esc", "time": 1000},  // the driver posts a key press (esc, space, enter, tab, r: harness.KEYS)
