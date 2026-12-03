@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: window shrinks after leaving fullscreen'
 description: 'Each fullscreen->windowed switch (Ctrl+F) shrinks the GemRB window by 16x14 px on the user''s PC. Cause found: WindowBlinds skins the window frame, and SDL restores the window by the unskinned frame size. A fix is committed on pr-upstream-fullscreen-window-size; the user decides whether it is worth an upstream PR.'
 status: draft
-task_state: done
+task_state: open
 priority: 2
 size: M
 depends_on: [/tasks/gemrb-source-build.md]
@@ -95,3 +95,8 @@ AI assistance: the change and its tests were written with Claude Code; I have re
 
 ## Done when
 The user has answered the questions above. If (b): PR open on github.com/gemrb/gemrb, link recorded in [GemRB reference](/reference/gemrb-reference.md) (task [upstream-fullscreen-window-size-submit](/tasks/upstream-fullscreen-window-size-submit.md)).
+
+## Reshaped (2026-12-02): open work task
+Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Who does what", user decision 2026-12-02): this task does everything Claude can do, including the owed `/code-review medium` (unattended workers may now run it, at medium only); the push and PR are [upstream-fullscreen-window-size-submit](/tasks/upstream-fullscreen-window-size-submit.md). Any "for the user" steps above that are review or checks now belong here.
+- The user chose (b), a PR (2026-12-02): rerun the probe cases after the rebase; update the commit message if the user saw the shrink without WindowBlinds (see the -submit task).
+- rebase `pr-upstream-fullscreen-window-size` on current `upstream/master` (it is on 1900789bd or a6e366082), rebuild with `tools/gemrb_build.py`, rerun the test above; clang-format 17 on the changed lines (`D:\Downloads\gemrb\tools-cf17\clang_format\data\bin\clang-format.exe`, see the conventions); `/code-review medium` on the branch (commit first) and fix the real findings; `tools/upstream_check.py lint` exit 0; search open upstream issues/PRs for the same fix (`gh`); write the issue and PR texts to `D:\Downloads\gemrb\pr-text\issue-fullscreen-window-size.md` / `pr-fullscreen-window-size.md` (from the draft below, if any); then set this task `done`.

@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: cursor lands outside the game after a fullscreen switch'
 description: 'After Ctrl+F (either direction) the OS cursor is left outside the game picture (beside the window, or in the fullscreen black bars), so the view edge-scrolls for seconds. Keep the cursor over the same game point across the switch and submit it to gemrb/gemrb.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 2
 size: M
 depends_on: [/tasks/gemrb-source-build.md]
@@ -54,3 +54,8 @@ Title: `SDL20VideoDriver: keep the pointer in place on fullscreen switches`
 
 ## Done when
 Tested in-game on our build (the user checks both directions on their monitor), PR open on github.com/gemrb/gemrb, link recorded in [GemRB reference](/reference/gemrb-reference.md).
+
+## Reshaped (2026-12-02): open work task
+Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Who does what", user decision 2026-12-02): this task does everything Claude can do, including the owed `/code-review medium` (unattended workers may now run it, at medium only); the push and PR are [upstream-fullscreen-cursor-submit](/tasks/upstream-fullscreen-cursor-submit.md). Any "for the user" steps above that are review or checks now belong here.
+- Decide the `mouseWarpPending` case (stays set when a switch causes no `SIZE_CHANGED`; clear it, e.g. on the next mouse motion), amend, and redo the 0.9.5 backport cherry-pick on `test-upstream-fullscreen-cursor`. The `--fg` centre-case probe moves the real mouse: leave it to the user (in the -submit task).
+- rebase `pr-upstream-fullscreen-cursor` on current `upstream/master` (it is on 1900789bd or a6e366082), rebuild with `tools/gemrb_build.py`, rerun the test above; clang-format 17 on the changed lines (`D:\Downloads\gemrb\tools-cf17\clang_format\data\bin\clang-format.exe`, see the conventions); `/code-review medium` on the branch (commit first) and fix the real findings; `tools/upstream_check.py lint` exit 0; search open upstream issues/PRs for the same fix (`gh`); write the issue and PR texts to `D:\Downloads\gemrb\pr-text\issue-fullscreen-cursor.md` / `pr-fullscreen-cursor.md` (from the draft below, if any); then set this task `done`.
