@@ -1,0 +1,18 @@
+{
+  "name": "ds2_journal",
+  "about": "DS2 quest journal (task ds2-journal, translate/journal.py DS2_ENTRIES): on a DS2 new game (D2RG32, Tyr) the journal is empty of DS2 quests; setting GF332 (G1280001 s219: the Lord Warrior means to awaken the tarrasque) makes the global script BALDUR add 'The Lord Warrior' to the quest section, and GF343 (Matthias' welcome, G1720001 s18) adds 'The Veiled Alliance'. GF400 (the Urn of Utatci) stays unset, so its entry is absent.",
+  "game": "ds2",
+  "timeout": 60,
+  "steps": [
+    {"wait": 500},
+    {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
+    {"journal": "The Lord Warrior", "absent": true, "label": "no Lord Warrior entry before GF332"},
+    {"do": "SetGlobal(\"GF332\",\"GLOBAL\",1)", "time": 300},
+    {"until": "Global(\"JQD2LW1\",\"GLOBAL\",1)", "timeout": 3000},
+    {"journal": "The Lord Warrior", "section": "quest", "label": "GF332 added the Lord Warrior quest"},
+    {"do": "SetGlobal(\"GF343\",\"GLOBAL\",1)", "time": 300},
+    {"until": "Global(\"JQD2VA1\",\"GLOBAL\",1)", "timeout": 3000},
+    {"journal": "The Veiled Alliance", "section": "quest", "label": "GF343 added the Veiled Alliance quest"},
+    {"journal": "The Urn of Utatci", "absent": true, "label": "no Urn entry while GF400 is unset"}
+  ]
+}

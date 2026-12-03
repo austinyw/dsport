@@ -74,6 +74,29 @@ ENTRIES = [
              'then meet us at Teaquetzl to fight Draj.'},
 ]
 
+# DS2 (task ds2-journal): the main quest, from the DS2 Stage A dialogs (work/ds2/src/dlg). Keys start with D2 so a
+# seen flag never means a DS1 entry. Each var is set only by the dialogs named below (no scratch use).
+DS2_ENTRIES = [
+    {'key': 'D2LW1', 'var': 'GF332', 'value': 1, 'section': 'quest',
+     # G1280001 (Tyr, region 32; also its handlers S1287AF9/S128BC1E/S128FB08) s219 @718-@721: "the Lord Warrior
+     # ... is a kaisharga ... That's why he's in Tyr ... He's going to awaken the tarrasque!"
+     'text': 'The Lord Warrior\n\nThe Lord Warrior, supreme commander of the Dragon Warriors of Ur Draxa, is a '
+             'kaisharga. He has come to Tyr in defiance of the dragon, and he means to awaken the tarrasque. If he '
+             'succeeds, all of Athas will be at his mercy.'},
+    {'key': 'D2VA1', 'var': 'GF343', 'value': 1, 'section': 'quest',
+     # G1720001 (Matthias, Veiled Alliance headquarters, region 33) s18 @1656: "The Veiled Alliance welcomes you
+     # into our fold. I am Matthias Morthen, the leader of the cells here in Tyr."
+     'text': 'The Veiled Alliance\n\nThe Veiled Alliance of Tyr has welcomed us into its fold. Matthias Morthen, '
+             'the leader of its cells in Tyr, is researching how the Lord Warrior can be stopped.'},
+    {'key': 'D2URN1', 'var': 'GF400', 'value': 1, 'section': 'quest',
+     # G1720001 s9 @1650 "I have discovered the secret of the Urn of Utatci"; @1687 "take all four of the relics
+     # with you"; @1991 names them: the Fire Ruby, the Lyre of the Winds, Promere's Hammer, the Cup of Life
+     'text': 'The Urn of Utatci\n\nMatthias has discovered the secret of the Urn of Utatci, in which the essence '
+             'of the tarrasque is imprisoned. The Lord Warrior will use it to awaken the beast. We must gather the '
+             'four relics of the elements, the Fire Ruby, the Lyre of the Winds, Promere\'s Hammer and the Cup of '
+             'Life, and take them into the Lord Warrior\'s crypt to stop the ritual.'},
+]
+
 
 def seen_var(e):
     return f'JQ{e["key"]}'
