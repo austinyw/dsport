@@ -192,6 +192,7 @@ def StartMenu():
 	S.update(menu_started=True, in_game=False, menu_idx=-1, wait_until=0, phase="menu")
 	open(os.path.join(DIR, "events.jsonl"), "w").close()
 	Emit("start", name=S["sc"].get("name"))
+	SpreadRandom()
 	_MenuTimer()
 
 
@@ -412,6 +413,7 @@ def Start():
 	if not was_menu:
 		open(os.path.join(DIR, "events.jsonl"), "w").close()
 		Emit("start", name=S["sc"].get("name"))
+	SpreadRandom()
 	if not _game_timer:
 		_game_timer.append(1)
 		GemRB.SetTimer(Tick, TICK, -1)
@@ -466,6 +468,24 @@ def Aim(cur, now):
 RAND_PIN = "DSRAND"  # tools/plain/dsrc.py pin_random
 _RANDOMNUM = re.compile(r"^\s*RandomNum\(\s*\d+\s*,\s*(\d+)\s*\)\s*$", re.I)
 _RANGE = re.compile(r"\bRange\(\s*[^,()]+\s*,\s*\d+\s*\)", re.I)
+
+
+_rng_spread = []   # once per process: GemRB's RNG is seeded once, from time()
+
+
+def SpreadRandom():
+	"""GemRB seeds its RNG from time() (core/RNG.cpp) and takes no seed, so runs started in the same second
+	roll the same dice. The driver writes a per-run rng_seed; skipping rng_seed % 4096 rolls here moves each
+	run to a different point of the stream. Runs differ, but a seed cannot replay a run (the time part
+	still varies): see the upstream-rng-seed task."""
+	seed = S["sc"].get("rng_seed")
+	if _rng_spread or seed is None:
+		return
+	_rng_spread.append(1)
+	skip = int(seed) % 4096
+	for _ in range(skip):
+		GemRB.Roll(1, 100, 0)
+	Emit("rng", seed=int(seed), skipped=skip)
 
 
 def PinRandom():
@@ -624,6 +644,9 @@ def TrackDialogOpen(names, present):
 	target, but InitDialog sets the speaker's LastTalker to the target: the speaker is the PlayerN with
 	IsGabber(PlayerN) (BeginDialog makes the party member the speaker), and the target the DS<oid> name X
 	with Name("X",LastTalkedToBy(PlayerN)). who is None when no PC speaks or the target has no known name.
+	InitDialog only sets LastTalker for an actor target: a container, door or region dialog leaves the
+	PC's previous partner there. same=True says who is that PC's partner at its previous dialog_open too,
+	so it may be stale (play2scenario drops it when who's dialog is not the one that ran).
 	Costs at most one check per known name, once per dialog."""
 	open_now = InDialog()
 	if open_now == S.get("dlg_open"):
@@ -636,7 +659,11 @@ def TrackDialogOpen(names, present):
 	if pc:
 		who = next((n for n in names if present.get(n) is not False
 		            and GemRB.EvaluateString('Name("%s",LastTalkedToBy(Player%d))' % (n, pc), True)), None)
-	Emit("dialog_open", who=who, pc=pc, area=S.get("area"))
+	last = S.setdefault("last_talker", {})
+	same = bool(who) and last.get(pc) == who
+	if pc:
+		last[pc] = who
+	Emit("dialog_open", who=who, pc=pc, area=S.get("area"), same=same)
 
 
 # ---------------------------------------------------------------- dialog model

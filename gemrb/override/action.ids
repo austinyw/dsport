@@ -380,4 +380,5 @@
 404 SetGlobalTimerRandom(S:Name*,S:Area*,I:Min*,I:Max*)
 405 ForceAIScript(S:ScriptFile*,O:Target*,I:Level*)
 406 SetAreaScript(S:Script*,I:Level*)
-407 PlaySoundNotRanged(S:Sound*)
+407 StopMoving()
+408 PlaySoundNotRanged(S:Sound*)
