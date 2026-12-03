@@ -33,8 +33,9 @@ def _unlock(f):
 
 
 @contextlib.contextmanager
-def held(folder, what='build', poll=2.0, out=sys.stdout):
-    """Hold `folder`/.build.lock exclusively for the block, waiting (with one notice) while another process holds it."""
+def held(folder, what='build', poll=2.0, out=sys.stdout, timeout=None):
+    """Hold `folder`/.build.lock exclusively for the block, waiting (with one notice) while another process holds it.
+    timeout: seconds to wait at most (0: don't wait), then raise TimeoutError; None waits as long as it takes."""
     os.makedirs(folder, exist_ok=True)
     path = os.path.normcase(os.path.abspath(os.path.join(folder, '.build.lock')))
     if path in _held:
@@ -46,11 +47,15 @@ def held(folder, what='build', poll=2.0, out=sys.stdout):
         return
     f = open(path, 'a+')
     waited = False
+    t0 = time.time()
     while True:
         try:
             _try_lock(f)
             break
         except OSError:
+            if timeout is not None and time.time() - t0 >= timeout:
+                f.close()
+                raise TimeoutError(f'another process holds {path}')
             if not waited:
                 print(f'waiting for another {what} using {folder} ...', file=out, flush=True)
                 waited = True
