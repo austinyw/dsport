@@ -1357,6 +1357,12 @@ def order_var(oid):
     return f'OR{oid}'
 
 
+def walk_var(oid):
+    """Global a dialog sets to k (1-based index into Ctx.dialog_walks[oid]) to have object `oid` walk to that
+    point once the dialog ends (bafbuild.walk_blocks); its script resets it to 0."""
+    return f'WK{oid}'
+
+
 def follow_var(oid):
     """Global holding which target object `oid` follows (index into Ctx.followers[oid]; 0 = Player1)."""
     return f'OF{oid}'
