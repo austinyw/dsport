@@ -207,7 +207,7 @@ class ActorBuilder:
             if i not in o.types['OJFF']:
                 continue
             scmd, = struct.unpack_from('<H', o.get('OJFF', i), 14)
-            if scmd == 2 or i in self.monsters:
+            if scmd == 2 or i in self.monsters or (self.g.ds2 and sprites.creature_scmd(o, i, True) is not None):
                 ids.add(i)
         # door leaves and toggled scenery are drawn by their ARE door (doors.region_doors)
         self.invisible.update(i for i in ids if doors.is_door(self.g, i) or doors.is_toggle_scenery(self.g, i, region))
@@ -248,7 +248,8 @@ class ActorBuilder:
         o = self.g.objex
         oj = o.get('OJFF', oid)
         xo, yo = struct.unpack_from('<hh', oj, 2)    # OJFF +2/+4 anchor (+0 is the flags word)
-        bmp, scmd = struct.unpack_from('<HH', oj, 12)
+        bmp, _scmd = struct.unpack_from('<HH', oj, 12)
+        scmd = sprites.creature_scmd(o, oid, self.g.ds2)
         chunk = o.get('BMP ', bmp)
         n = len(self.done)
         anim_id = ANIM_BASE + n
@@ -256,7 +257,7 @@ class ActorBuilder:
         if oid in self.invisible:
             # a door leaf that hosts scripts: the ARE door draws it; the actor only keeps its clickable feet circle
             bam = F.write_bam([(np.zeros((1, 1), np.uint8), 0, 0)], [[0]] * 48, pal)
-        elif sprites.is_creature_sprite(chunk, scmd):
+        elif scmd is not None:
             bam = None
             bams = sprites.creature_bam(chunk, pal, sprites.combat_chunk(o, bmp), o.get('SCMD', scmd))
             for suf, b in zip(('G1', 'G2'), bams):

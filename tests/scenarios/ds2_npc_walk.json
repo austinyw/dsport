@@ -1,0 +1,24 @@
+{
+  "name": "ds2_npc_walk",
+  "about": "DS2 creature animation (task ds2-creature-animation): DS2 NPCs animate from the SCMD and CBMP numbered like their BMP (sprites.creature_scmd), not as static BAMs. In D2RG32, DS2's start, the townsperson 52 (BMP 2408, placed at original (1370,1490), near the party) is ordered 240 px west; mid-walk the shot ds2_npc_walk shows it in a walk frame, and its position, read by script as ds2_walk does, has moved.",
+  "game": "ds2",
+  "timeout": 60,
+  "steps": [
+    {"wait": 500},
+    {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
+    {"expect": "Exists(\"DS52\")", "label": "NPC 52 exists"},
+    {"do": "SaveObjectLocation(\"GLOBALDSNW0\",\"\",\"DS52\")", "who": 1},
+    {"until": "!Global(\"DSNW0\",\"GLOBAL\",0)", "timeout": 15000},
+    {"py": "v = GemRB.GetGameVar('DSNW0')\nfor pc in range(1, 5):\n    GemRB.ExecuteString('JumpToPoint([%d.%d])' % ((v & 0xFFFF) - 120, (v >> 16) + 60 + 20 * pc), pc)\nGemRB.ExecuteString('MoveViewObject(\"DS52\",0)', 1)"},
+    {"wait": 300},
+    {"py": "v = GemRB.GetGameVar('DSNW0')\nGemRB.ExecuteString('ActionOverride(\"DS52\",MoveToPoint([%d.%d]))' % ((v & 0xFFFF) - 240, v >> 16), 1)"},
+    {"wait": 700},
+    {"shot": "ds2_npc_walk"},
+    {"wait": 200},
+    {"shot": "ds2_npc_walk2"},
+    {"wait": 4000},
+    {"do": "SaveObjectLocation(\"GLOBALDSNW1\",\"\",\"DS52\")", "who": 1},
+    {"until": "!Global(\"DSNW1\",\"GLOBAL\",0)", "timeout": 15000},
+    {"py": "a, b = GemRB.GetGameVar('DSNW0'), GemRB.GetGameVar('DSNW1')\nassert (a & 0xFFFF) - (b & 0xFFFF) >= 96, (a & 0xFFFF, a >> 16, b & 0xFFFF, b >> 16)", "label": "NPC 52 walked west"}
+  ]
+}
