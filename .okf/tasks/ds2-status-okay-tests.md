@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: translate status "Okay" tests (status != 1, == 1, > 1)'
 description: 'DS2 scripts test their own object''s status against 1 (Okay) 215 times; core.field_formula only knows DS1''s `> 2` = down or dead, so `!= 1` / `== 1` / `> 1` stay untranslatable.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 5
 size: S
 depends_on: [ds2-field-codes.md]
