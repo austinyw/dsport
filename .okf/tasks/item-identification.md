@@ -3,7 +3,7 @@ type: task
 title: 'Items start unidentified; identify them at temples and shops (BG2 identify screen)'
 description: 'In DS every item comes identified. Make magic items start unidentified, behaving as GemRB treats unidentified items natively (as BG2), with identification sold at temples (BG2 identify screen).'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: L
 depends_on: [/tasks/store-service-screens.md]
