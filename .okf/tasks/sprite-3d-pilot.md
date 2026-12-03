@@ -1,0 +1,43 @@
+---
+type: task
+title: 'Sprite pilot: one humanoid rendered from a 3D model in Blender'
+description: 'Model, rig and animate one humanoid in Blender, render its sequences from the IE camera angle, write the BAMs with a script and see it stand, walk, attack, cast, get hit and die in the game: measures the real cost per creature before Phase 6 commits to 3D-rendered sprites.'
+status: draft
+task_state: needs-user
+priority: 4
+size: L
+depends_on: []
+touches: [tools/blender/, tools/actors.py, tools/check_anims.py]
+tags: [art, sprites, blender, claude-only]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-02T23:59:00Z
+---
+
+# Sprite pilot: one humanoid rendered from a 3D model in Blender
+
+Part of [Phase 6: new art](/tasks/phase-6-art.md); answers the tooling question in [Art tools](/ideas/art-tools.md).
+
+## Why 3D (user discussion, 2026-12-02)
+The DS1 sprites look poor in GemRB. Drawing every pose by hand does not scale: a BG2-style creature needs about 9 rendered orientations (GemRB mirrors the rest) x 12-18 sequences (stand, ready, walk, 3 attacks, cast, hit, die, twitch, sleep, get up, ...) x 8-15 frames, i.e. 1000-2000 consistent frames per creature, plus weapon/shield/helmet overlays for PCs. A rigged 3D model makes orientations free (a camera loop), lets one humanoid rig and its animations be retargeted to human, elf, dwarf, mul, half-giant (scaled) and most NPCs, and turns changes into re-renders. GemRB's own wiki uses this route: [Production workflow for sprite creation](https://github.com/gemrb/gemrb/wiki/Production-workflow-for-sprite-creation) ("A 3D model is created and animated with Blender"; MakeHuman body, Clint Bellanger's isometric render script, BAMs built by hand in DLTCEP). Hand drawing stays the tool for few-frame art (portraits, icons, UI).
+
+## Needs the user (to start)
+- Install **Blender 4.2 or later** (blender.org/download; not installed on this PC as of 2026-12-02) and say where it is (`blender.exe` path).
+- Optional, for interactive work: the **Blender MCP add-on** (blender.org/lab/mcp-server: drag the install link into Blender, allow the "lab" repository, drag again; Edit > Preferences > Add-ons > BlenderMCP > start MCP server). Claude Desktop is not needed: the [Academy tutorial](https://academy.claude.com/tutorials/using-the-blender-connector-in-claude) says it "works with other MCP clients, including Claude Code" (setup: code.claude.com/docs/en/mcp; the blender.org page refuses automated fetches, so the exact `claude mcp add` line is still to be read there by the user). The batch render does not need MCP at all: `blender.exe --background file.blend --python tools/blender/<script>.py` runs headless and reproducibly from the repo.
+- Pick the base body source: MakeHuman / MPFB (free, CC0 output) is the wiki's choice; Mixamo animations need an Adobe account (decide whether that is acceptable).
+Then set `task_state: open`.
+
+## Goal
+One humanoid (a male human PC or a common DS1 NPC such as a templar guard) shows new rendered sprites in the game: stand, ready, walk, at least one melee attack, cast, hit and die, in every orientation, with no `check_anims` warnings, and a written cost per creature (hours of modelling/rigging/animation, render time, files and size).
+
+## Steps
+1. Read before building: the wiki page above, its linked [IE-AutoSpriter](https://github.com/Incrementis/IE-AutoSpriter-) (Blender add-on that automates render-to-BAM for IWD avatars) and [ArtemiusI/IE-Animations](https://github.com/ArtemiusI/IE-Animations/tree/main); reuse what fits instead of DLTCEP's manual steps.
+2. Choose the avatars.2da animation type: not `IE_ANI_TWO_FILES` (attack shares the stand cycle, see [creature-attack-sequence](/tasks/creature-attack-sequence.md)); a type with separate attack, cast and death cycles (read `CharAnimations.h`/`.cpp` in the shipped GemRB for its suffixes, cycle layout, orientation count and which orientations are mirrored).
+3. Camera: orthographic, the IE angle (wiki TODO: X 45, Y 0, Z 45; compare with a DS1 screenshot and our area tiles so the figure matches the DS perspective and scale: PC height in pixels vs the current upscaled sprites).
+4. Model, rig, animate in Blender (one humanoid rig reusable for the other races).
+5. Render script `tools/blender/render_sprites.py` (headless): per sequence and orientation, frames with transparency; then a Python step writes the BAMs (palette or BAM v2 decision; recolourable clothing via the IE gradient palette ranges for PCs, or note it as a follow-up) and the avatars.2da row, alongside `tools/actors.py`.
+6. In the game: a scenario puts the figure in an area and runs SetSequence for each stance; shots for the user; `check_anims` clean.
+7. Write the cost per creature and the open questions (equipment overlays, thri-kreen rig, palette recolouring) into [Phase 6: new art](/tasks/phase-6-art.md) as follow-up tasks.
+
+## Done when
+The figure plays every listed sequence in all orientations in the game, the user has seen the shots, and the cost per creature is written down.
