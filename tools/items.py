@@ -26,6 +26,13 @@ XBOW, SPEAR, POLEARM, BOLT, CLOAK, WAND, SCROLL, BAG, LEGS = 27, 29, 30, 31, 32,
 PROF_STAT = {BGSWORD: 90, SMSWORD: 91, AXE: 92, DAGGER: 96, SPEAR: 98, POLEARM: 99, MACE: 101, STAFF: 102,
              XBOW: 103, BOW: 104, DART: 106, SLING: 107}
 
+# item type -> ITM animation code (0x22): the equipment overlay a TYPE 6 (IE_ANI_TWENTYTWO) figure draws,
+# WP<size><code><stance> (sprite3d.GEAR renders S1 AX D3 H1; a code without BAMs draws nothing). BG1's codes,
+# so other games' overlays line up; DS animations of other types ignore it. Armour keeps none (its first
+# character would pick the body's armour level).
+ANIM_CODE = {BGSWORD: 'S1', SMSWORD: 'SS', AXE: 'AX', MACE: 'MC', DAGGER: 'DD', SPEAR: 'SP', POLEARM: 'HB',
+             STAFF: 'QS', BOW: 'BW', XBOW: 'CB', SLING: 'SL', SHIELD: 'D3', HELMET: 'H1'}
+
 # IT1R placement (+9) -> item type for non-weapons
 PLACEMENT_TYPE = {1: ARMOR, 2: BELT, 3: BRACER, 4: BOOT, 6: HELMET, 7: AMULET, 8: CLOAK, 9: RING, 10: LEGS}
 
@@ -200,7 +207,8 @@ def write_itm(name_ref, desc_ref, itype, flags, price, icon, weight, enchant, ex
     fx_off = ext_off + 0x38 * len(exts)
     hdr = bytearray(hdr_len)
     hdr[0:8] = b'ITM V1  '
-    struct.pack_into('<II8sIHI', hdr, 8, name_ref, name_ref, b'', flags, itype, 0)
+    struct.pack_into('<II8sIHI2s', hdr, 8, name_ref, name_ref, b'', flags, itype, 0,
+                     ANIM_CODE.get(itype, '').encode())
     hdr[0x31] = PROF_STAT.get(itype, 254 if itype == FIST else 0)    # 254: hand to hand, always proficient
     struct.pack_into('<I', hdr, 0x34, price)
     struct.pack_into('<H8sH8sIII8sI', hdr, 0x38, stack, F.resref(icon), 0, F.resref(icon), weight,
