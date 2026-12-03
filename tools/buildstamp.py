@@ -14,10 +14,12 @@ import json, os, shutil, subprocess, sys, tempfile
 import paths
 
 INPUTS = ('tools', 'gemrb', 'patches')
-# not read by a build: changing them must not mark a build stale (or trigger a rebuild in session.py finish)
-NOT_BUILD = ('tools/harness.py', 'tools/session.py', 'tools/mainbuild.py', 'tools/okf_tasks.py', 'tools/buildstamp.py',
-             'tools/pdf_index.py', 'tools/run_capture.ps1', 'tools/clean_build.py', 'tools/portrait_gaps.py',
-             'tools/gemrb_fullscreen_probe.py', 'tools/visible_watch.py', 'tools/play2scenario.py', 'tools/tracy/')
+# A tools/*.py file is a build input only if build_game.py imports it, directly or through other modules
+# (build_modules(): found from the source, so a new test or dev tool never triggers a rebuild). Other files under
+# tools/ count, except these, which no build reads; the two .py ones are imported but do not shape the output.
+NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/run_capture.ps1', 'tools/tracy/')
+TOOLS = os.path.join(paths.CHECKOUT, 'tools')
+BUILD_ENTRY = 'tools/build_game.py'
 GUI_PREFIX = 'gemrb/GUIScripts/'   # the harness syncs these into a build itself
 STAMP_A = os.path.join(paths.WORK, 'ds1', 'buildstamp-a.json')
 STAMP_B = os.path.join(paths.OUT, 'BUILD_STAMP.json')
@@ -28,6 +30,61 @@ def _git(*args, env=None):
     if r.returncode:
         raise RuntimeError(f'git {" ".join(args)}: {r.stderr.strip()}')
     return r.stdout
+
+
+def _module_file(name, base):
+    """'a.b' -> 'tools/a/b.py' (or its package __init__), looked up under base, then tools/; None if not ours."""
+    for root in (base, TOOLS):
+        p = os.path.join(root, *name.split('.'))
+        for f in (p + '.py', os.path.join(p, '__init__.py')):
+            if os.path.isfile(f):
+                return os.path.relpath(f, paths.CHECKOUT).replace(os.sep, '/')
+    return None
+
+
+def build_modules():
+    """Repo paths of the tools/*.py files build_game.py imports, transitively: every import statement in each file
+    counts (function-local ones too), plus the __init__.py of each package on the way."""
+    import ast
+    todo, seen = [BUILD_ENTRY], set()
+    while todo:
+        rel = todo.pop()
+        if rel in seen:
+            continue
+        seen.add(rel)
+        path = os.path.join(paths.CHECKOUT, rel)
+        base = os.path.dirname(path)
+        try:
+            tree = ast.parse(open(path, encoding='utf-8').read(), rel)
+        except (OSError, SyntaxError, ValueError):
+            continue                          # a missing or broken file: its importer's change already shows
+        names = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names += [(a.name, base) for a in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                b = base
+                for _ in range(max(node.level - 1, 0)):
+                    b = os.path.dirname(b)
+                mod = node.module or ''
+                if mod:
+                    names.append((mod, b))
+                names += [((mod + '.' if mod else '') + a.name, b) for a in node.names]   # from pkg import module
+        for name, b in names:
+            parts = name.split('.')
+            for i in range(1, len(parts) + 1):        # each package on the way runs its __init__
+                f = _module_file('.'.join(parts[:i]), b)
+                if f and f.startswith('tools/'):
+                    todo.append(f)
+    return seen
+
+
+def _is_input(path, modules):
+    if path.startswith(NOT_BUILD):
+        return False
+    if path.startswith('tools/') and path.endswith('.py'):
+        return path in modules
+    return True
 
 
 def current():
@@ -49,9 +106,10 @@ def current():
         if os.path.exists(idx):
             os.remove(idx)
     files = {}
+    modules = build_modules()
     for line in out.splitlines():
         meta, path = line.split('\t', 1)
-        if not path.startswith(NOT_BUILD):
+        if _is_input(path, modules):
             files[path] = meta.split()[2]
     return files
 
@@ -93,8 +151,11 @@ def write_b(snap=None):
 
 
 def _diff(old, new, prefix=''):
+    """Paths whose blob differs. A path only the old stamp has counts if it was deleted, not if it still exists but
+    is no input now: a stamp written under an older input rule must not read as a change."""
     keys = {k for k in set(old) | set(new) if k.startswith(prefix)}
-    return sorted(k for k in keys if old.get(k) != new.get(k))
+    return sorted(k for k in keys if old.get(k) != new.get(k)
+                  and not (k not in new and os.path.exists(os.path.join(paths.CHECKOUT, k))))
 
 
 def stale(ignore_gui=False):
