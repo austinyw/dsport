@@ -3,11 +3,11 @@ type: task
 title: 'Lightning Bolt: no second hit from the explosion at the line end'
 description: 'A PEF_LINE projectile also runs SecondaryTarget at its end point with the PRO explosion radius (60 px for DSPL040), so an actor near the target point may take the bolt twice.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/spell-area-line-cone-scenarios.md]
-touches: [tools/spells.py, tests/scenarios/spell_area_line_cone.json]
+touches: [tools/spells.py, tests/scenarios/spell_area_line_cone.json, .okf/gameplay/creature-spell-sets.md]
 tags: [creatures, spells]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 An actor standing at Lightning Bolt's target point takes the bolt once, not once from `LineTarget` and again from the end explosion.
+
+**Result (2026-12-03):** no double hit, no code change. Player3 moved to the bolt's target point [2500.1060] in `spell_area_line_cone` takes one 2d6 (log: exactly two `damage taken` lines for Player2 and Player3, pinned by a `log` and a `no_log` step). Fallback if it ever regresses: `PEF_NOTIDS` on the line PRO (see the concept).
 
 ## Context
 - [Creature spell and psionic sets](/gameplay/creature-spell-sets.md), "Line and cone".
