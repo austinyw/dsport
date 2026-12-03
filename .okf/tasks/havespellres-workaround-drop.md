@@ -1,0 +1,27 @@
+---
+type: task
+title: 'Drop DSCOMBAT''s ForceMarkedSpell(1) once GemRB ships the HaveSpellRES fix'
+description: 'DSCOMBAT puts ForceMarkedSpell(1) before its HaveSpellRES checks only because GemRB returned false without a marked spell (gemrb#2602). Once the GemRB the port ships has the fix, remove it and rerun the casting scenarios.'
+status: draft
+task_state: later
+priority: 8
+size: XS
+depends_on: [/tasks/upstream-havespellres-marked-submit.md]
+touches: [gemrb/baf/DSCOMBAT.baf, .okf/gameplay/creature-spell-sets.md]
+tags: [gemrb, ai, spells]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-03T19:00:00Z
+---
+
+# Drop DSCOMBAT's ForceMarkedSpell(1) once GemRB ships the HaveSpellRES fix
+
+## Goal
+DSCOMBAT checks `HaveSpellRES` directly, without the `ForceMarkedSpell(1)` workaround.
+
+## Context
+- The fix: https://github.com/gemrb/gemrb/pull/2602 (issue #2601), [upstream-havespellres-marked](/tasks/upstream-havespellres-marked.md). `later` until it is merged **and** in the GemRB build the port ships (0.9.5 does not have it); then set `open`.
+- `gemrb/baf/DSCOMBAT.baf` lines ~11-19 (comment and trigger); concept [Creature spell and psionic sets](/gameplay/creature-spell-sets.md), "HaveSpellRES needs a marked spell".
+
+## Done when
+The workaround and its comment are gone, the concept says HaveSpellRES works as is, and the casting scenarios pass on the shipped GemRB.
