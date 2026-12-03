@@ -1,12 +1,13 @@
-"""Install Dark Sun for GemRB from the user's own copy of the game: verify -> Stage A (extract) -> Stage B (compile).
+r"""Install Dark Sun for GemRB from the user's own copy of the game: verify -> Stage A (extract) -> Stage B (compile).
 
 usage: install.py --game ds1 --source "<DS1 dir>" --gemrb "<GemRB dir>"
                   [--ds2 "<DS2 dir>"] [--work <dir>] [--out <dir>] [--stage all|a|b] [--res WxH] [--no-verify]
                   [--fluidsynth <fluidsynth.exe>] [--opl-music]
 
---source   the DS1 install (GOG: the folder with DSUN.EXE, GPLDATA.GFF, RGN*.GFF)
+--source   the DS1 install (GOG: the folder with DSUN.EXE, GPLDATA.GFF, RGN*.GFF; Steam: games\Dark Sun-ENG or the
+           "Dungeons & Dragons Dark Sun Series" folder, whose GAME\DARKSUN is used)
 --gemrb    a stock GemRB install (gemrb.exe, plugins/, GUIScripts/, demo/); nothing is written into it
---ds2      optional DS2 install: its portraits are offered too
+--ds2      optional DS2 install (GOG folder, Steam games\Dark Sun 2 or the series folder): its portraits are offered too
 --work     intermediate files (default dsport/work): <work>/extract/ds1/records (item/monster records),
            <work>/ds1/src (the plaintext sources, Stage A), <work>/ds1/merged (src + patches, Stage B)
 --out      the playable game and its cfg (default dsport/build); launch: gemrb.exe -c <out>/darksun-ds1.cfg
@@ -47,6 +48,17 @@ def sha256(p):
         for chunk in iter(lambda: f.read(1 << 20), b''):
             h.update(chunk)
     return h.hexdigest()
+
+
+def resolve_source(game, src, opt):
+    """The data folder under src: src itself (GOG) or GAME\\DARKSUN / GAME\\RAVAGER below a Steam game folder or
+    the Steam series root (gamedirs.py). Unchanged when none holds DSUN.EXE: verify_source then says what is missing."""
+    import gamedirs
+    d = gamedirs.data_dir(game, src) if os.path.isdir(src) else None
+    if d and os.path.normcase(os.path.abspath(d)) != os.path.normcase(os.path.abspath(src)):
+        print(f'{opt}: using {d}')
+        return d
+    return src
 
 
 def verify_source(game, src):
@@ -103,6 +115,10 @@ def main(argv):
         ap.error('--source is needed for Stage A')
     if a.res and not (len(a.res.lower().split('x')) == 2 and all(p.isdigit() for p in a.res.lower().split('x'))):
         ap.error('--res must look like 1366x768')
+    if a.stage != 'b':
+        a.source = resolve_source(a.game, a.source, '--source')
+    if a.ds2:
+        a.ds2 = resolve_source('ds2', a.ds2, '--ds2')
     # paths.py reads these at import, so set them before importing the build
     env = {'DS_GEMRB': a.gemrb, 'DS_DS1': a.source, 'DS_DS2': a.ds2 or os.path.join(a.gemrb, '-no-ds2-'),
            'DS_WORK': a.work, 'DS_OUT': a.out, 'DS_FLUIDSYNTH': a.fluidsynth}

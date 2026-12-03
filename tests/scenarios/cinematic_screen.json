@@ -1,6 +1,6 @@
 {
   "name": "cinematic_screen",
-  "about": "REQUEST(6, who, n) cinematics -> TextScreen(\"DSCIN<n>\") (.okf/tasks/cinematic-requests.md). In D1RG0B, resume point 10 of D1RG0B.BCS (GPL 177@0x0286, GF278=1, GF636=0) sets GF636=1, TL114=1, runs TextScreen(\"DSCIN200\") (ruined temple CMAT/CPAL 200), and clears PD1RG0B=0. Esc dismisses the modal screen and unpauses the game; then TextScreen(\"DSCIN300\") (Kraxis CMAT/CPAL 300) is shown, screenshotted, dismissed with Esc, and a follow-up script action confirms the game continues.",
+  "about": "REQUEST(6, who, n) cinematics -> TextScreen(\"DSCIN<n>\") (.okf/tasks/cinematic-requests.md). In D1RG0B, resume point 13 of D1RG0B.BCS (10 before GPL 176 RAND(2) + 1 split into exact paths) (GPL 177@0x0286, GF278=1, GF636=0) sets GF636=1, TL114=1, runs TextScreen(\"DSCIN200\") (ruined temple CMAT/CPAL 200), and clears PD1RG0B=0. Esc dismisses the modal screen and unpauses the game; then TextScreen(\"DSCIN300\") (Kraxis CMAT/CPAL 300) is shown, screenshotted, dismissed with Esc, and a follow-up script action confirms the game continues.",
   "start": {
     "area": "D1RG0B",
     "pos": [
@@ -11,7 +11,7 @@
       "DS_AREA": 1042
     },
     "globals": {
-      "PD1RG0B": 10,
+      "PD1RG0B": 13,
       "GF278": 1,
       "GF636": 0
     }

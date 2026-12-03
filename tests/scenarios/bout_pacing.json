@@ -1,6 +1,6 @@
 {
   "name": "bout_pacing",
-  "about": "Combat pace (combat-pacing): the first arena bout (REQUEST 14, see arena_opening) runs to its own end, nobody is killed by the scenario. It used to be over in about 1.5 rounds (9 s): GemRB ran at Hard (defaults.ini Difficulty Level 3 -> enemies +50% damage: the rampager's 2d6 hit for 15-18, Celgor has 18 HP), and the rampager's AC -4 was read as 252 (ds1_parsers read the signed AC byte unsigned), so every attack on it hit. Third cause: every creature had the demo template's Luck 3 (+3 on each attack roll and damage die; now 0). Now the build sets Suppress Extra Difficulty Damage (2e damage: no rampager hit above 2d6 = 12) and the AC is signed; those causes are checked directly (AC, Luck, the damage cap). How long the bout lasts is dice and is not checked: GemRB seeds its RNG from time(), so harness --all runs that start in the same second roll the same dice, and on 2026-12-02 one seed gave the sligs three criticals in a row (8+6+8 against Celgor's 18 HP) in round 1, so 'still on after one round' and 'the rampager swings at least 4 times' failed in all four parallel runs (bout-pacing-flaky). Six runs with other seeds lasted 25-53 s.",
+  "about": "Combat pace (combat-pacing): the first arena bout (REQUEST 14, see arena_opening) runs to its own end, nobody is killed by the scenario. It used to be over in about 1.5 rounds (9 s): GemRB ran at Hard (defaults.ini Difficulty Level 3 -> enemies +50% damage: the rampager's 2d6 hit for 15-18, Celgor has 18 HP), and the rampager's AC -4 was read as 252 (ds1_parsers read the signed AC byte unsigned), so every attack on it hit. Third cause: every creature had the demo template's Luck 3 (+3 on each attack roll and damage die; now 0). Now the build sets Suppress Extra Difficulty Damage (2e damage: no rampager hit above 2d6 = 12) and the AC is signed; those causes are checked directly (AC, Luck, the damage cap). How long the bout lasts is dice and is not checked: GemRB seeds its RNG from time(), so harness --all runs that start in the same second roll the same dice, and on 2026-12-02 one seed gave the sligs three criticals in a row (8+6+8 against Celgor's 18 HP) in round 1, so 'still on after one round' and 'the rampager swings at least 4 times' failed in all four parallel runs (bout-pacing-flaky). Six runs with other seeds lasted 25-53 s. Since creature-spell-ai (2026-12-02) Celgor casts his memorised set 1 (Cone of Cold, Fireball x3, Ice Storm x2, ...) through DSCOMBAT and wins as in DS: 4 of 4 runs in 28-31 s, so the rampager may die before it swings at him.",
   "start": {
     "area": "D1RG2A",
     "pos": [
@@ -54,11 +54,18 @@
     },
     {
       "combat": {
-        "attacker": "Rampager",
-        "target": "Defiler",
-        "min_count": 1
+        "result": "Damage",
+        "min_count": 2
       },
-      "label": "the rampager attacked Celgor (how often is dice: Celgor fell to three slig criticals after one rampager swing on 2026-12-02)"
+      "label": "Celgor casts his memorised spells (DSCOMBAT, creature-spell-ai): spell damage is logged without an attacker (Cone of Cold 35, Fireball 24-34 on 2026-12-02); before, he only swung his staff"
+    },
+    {
+      "expect": "Dead(\"DS171\")",
+      "label": "the rampager dies (DS: Celgor wins the bout)"
+    },
+    {
+      "expect": "!Dead(\"DS296\")",
+      "label": "Celgor survives (DS: Celgor wins the bout; before he cast, the sligs and the rampager killed him in 18-66 s)"
     },
     {
       "combat": {
