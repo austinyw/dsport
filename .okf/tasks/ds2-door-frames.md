@@ -1,9 +1,9 @@
 ---
 type: task
 title: 'DS2 build: check DS2 door frames and anchors in game'
-description: 'DS2 doors have no SCMD; doors._frames takes BMP frame 0 as closed and the last frame as open, both at the OJFF anchor. Unchecked in game; the DS2 EXE picks the frame from a resident 0x48-byte table (slot 1 closed, 2 open).'
+description: 'Checked in game: DS2 doors drawn with BMP frame 0 closed and the last frame open, both at the OJFF anchor, are right (scenario ds2_door); no code change.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: [/tasks/ds2-build-stamp.md, /tasks/ds2-first-scenario.md]
@@ -32,3 +32,12 @@ generated:
 
 ## Done when
 A harness scenario opens a DS2 door and its open art sits in the doorway.
+
+## Result (2026-12-03)
+No fix needed: the frame pick and the shared anchor are right. Offline renders of D2RG3D and D2RG43 and scenario
+`tests/scenarios/ds2_door.json` (D2RG3D: Explore, Unlock + OpenDoor on DR2453 and DR2449, shots closed/open) show
+it: a door in a N-S wall (bmp 1308/1310: 2445, 2449) is a thin edge-on pole closed (frame 0) and a face-on panel
+swung into the room from the hinge open (frame 1); the 2453/2454 double door (bmp 1312/3489) is two leaves meeting
+closed and two leaves against the jambs open; 2505 (bmp 3369) is a panel filling the doorway closed and a narrow
+leaf open. The differing frame widths are the oblique view of a door turning 90 degrees. The 0x6573 table fill was
+not traced (no disassembler, and the art needs no other pick).

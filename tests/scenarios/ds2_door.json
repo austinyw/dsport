@@ -1,0 +1,23 @@
+{
+  "name": "ds2_door",
+  "about": "DS2 doors (task ds2-door-frames): DS2 door OJFFs have no SCMD, so doors._frames draws BMP frame 0 closed and the last frame open, both at the OJFF anchor. In D2RG3D (crop origin 0,0, area = original px x 3) the double door 2453/2454 (DR2453, closed, not stuck) at original (828,224) and the side door 2449/2450 (DR2449, closed|stuck) at (890,318): OpenDoor opens both and the shots show the open leaves in their doorways (checked by eye, 2026-12-03: the double door's leaves splay, the side door's edge-on pole becomes a panel swung into the room).",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG3D",
+    "pos": [2535, 900]
+  },
+  "timeout": 60,
+  "steps": [
+    {"do": "Explore()", "who": 0, "time": 1500},
+    {"expect": "AreaCheck(\"D2RG3D\")", "label": "the party is in D2RG3D"},
+    {"expect": "OpenState(\"DR2453\",FALSE)", "label": "double door 2453/2454 starts closed"},
+    {"expect": "OpenState(\"DR2449\",FALSE)", "label": "side door 2449/2450 starts closed"},
+    {"shot": "ds2_door_closed"},
+    {"do": "Unlock(\"DR2449\")", "who": 0, "time": 300},
+    {"do": "OpenDoor(\"DR2453\")", "who": 0, "time": 300},
+    {"do": "OpenDoor(\"DR2449\")", "who": 0, "time": 1000},
+    {"expect": "OpenState(\"DR2453\",TRUE)", "label": "OpenDoor opened the double door"},
+    {"expect": "OpenState(\"DR2449\",TRUE)", "label": "OpenDoor opened the side door"},
+    {"shot": "ds2_door_open"}
+  ]
+}
