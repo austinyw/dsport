@@ -28,8 +28,13 @@ def opt(name, default, cast=float):
 
 
 SIZE = opt('--size', 256, int)          # square render, px: a body lying down needs about 110 px beside the feet
-ELEV = opt('--elev', 45.0)              # camera tilt below the horizon, degrees
-PPM = opt('--ppm', 62.0)                # px per metre in the image plane
+# DS1's own view (measured on D1RG02, 2026-12-03, sprite3d-camera-angle): square 16 px tiles and
+# horizontal cliff edges with only south faces showing, so the camera looks straight from the south
+# along the world grid (not the IE diagonal); the painted stone rings on the ground are ellipses of
+# about 0.77 height/width (255x195 and 195x155 area px), sin(elev) = 0.77, so about 50 degrees down.
+ELEV = opt('--elev', 50.0)              # camera tilt below the horizon, degrees
+# 68 px/m keeps a 1.8 m figure at 1.8 * 68 * cos(50) = 79 px, the DS human PC's 78 px (3x upscaled)
+PPM = opt('--ppm', 68.0)                # px per metre in the image plane
 ONLY = set(opt('--seq', '', str).split(',')) - {''}
 BODY = opt('--body', 'mannequin', str)
 
@@ -343,7 +348,7 @@ def setup_scene():
 
     sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
     sun.data.energy = 3.5
-    sun.rotation_euler = (math.radians(40), math.radians(-25), math.radians(-35))   # light from the upper left
+    sun.rotation_euler = (math.radians(40), math.radians(-25), math.radians(-35))   # light from the upper left, as DS1's boulders and statues
     sc.collection.objects.link(sun)
     return sc, cam
 
