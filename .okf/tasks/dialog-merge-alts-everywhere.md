@@ -3,7 +3,7 @@ type: task
 title: 'Merge equal dialog alternatives outside collapse mode too'
 description: 'DialogBuilder.merge_alts (OR of alternatives with the same actions and target) only runs in collapse mode; run everywhere it cuts DS2 G0460001 from 279 MB to 17 MB. Changes DS1 output, so it needs the harness.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: []
@@ -30,3 +30,6 @@ Drop the `self.collapse` gate, compare DS1 `.d` sizes and a sample of merged tra
 
 ## Done when
 `harness.py --all` passes, dlint shows no new issues, and DS2's largest `.d` is under ~20 MB.
+
+## Result (2026-12-03)
+`branch` calls `merge_alts` in every mode (not after a `RandomNum` fork). DS1 (scratch translation of all regions, old vs new translator): same 166 dialogs and 30414 states, 26 dialogs change, `.d` total 45.0 → 39.7 MB (G2010001 9.7 → 5.2 MB), `dlint` 0 issues on both. Sample G055014B checked by hand: same outcomes per GN042 value, transitions reordered; one dead state (`GN042 == 2 && GN042 == 0`) because `core.unsat` cannot see two values of one Global: [unsat-global-values](/tasks/unsat-global-values.md). Full DS2 translation: 4.3 GB → 49 MB in 184 s, no `.d` over 20 MB (largest G0460001 17 MB); the one TOO BIG (G0650001) is the same with the old translator. `harness.py --all`: 112/112 pass (bout_pacing and party_member_vanishes failed under `-j4` and passed on rerun; neither involves dialogs).
