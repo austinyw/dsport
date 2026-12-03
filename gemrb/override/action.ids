@@ -382,3 +382,4 @@
 406 SetAreaScript(S:Script*,I:Level*)
 407 StopMoving()
 408 PlaySoundNotRanged(S:Sound*)
+409 BitGlobal(S:Name*,S:Area*,I:Value*,I:Mode*)

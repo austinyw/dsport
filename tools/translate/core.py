@@ -627,6 +627,57 @@ def _cmp(var_e, op, c, chunk):
             '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
 
 
+def _bit_test(l, op, rv, env, chunk):
+    """`(v & k) op c` (k, c constants; GPL 137@0x0c30 `(gnum[84] & 1) > 0`, the DS2 Tyr caravan gate) -> BitCheck
+    (GemRB: v & k != 0), or None when `l` is no such mask. Only tests GemRB can say: any bit set / none set, and
+    `== k` for a one-bit k."""
+    m = unwrap(l)
+    if m[0] != 'bin' or len(m[1]) != 3 or m[1][1] != '&' or not isinstance(rv, int):
+        return None
+    v, k = unwrap(m[1][0]), static(m[1][2], env, chunk)
+    if v[0] != 'var' or v[1] == 'gname' or not isinstance(k, int) or k <= 0:
+        return None
+    n = var_name(v[1], v[2], chunk)
+    if n is None:
+        return None
+    x = env.get(var_key(v, chunk))
+    if x is OPAQUE:
+        raise Untranslatable(f'{gpl_text(v)} holds a value the engine computed')
+    if x is STALE:
+        raise NeedsCut(gpl_text(v))
+    some = ('lit', f'BitCheck("{n}","GLOBAL",{k})')
+    if (op, rv) in (('>', 0), ('!=', 0), ('>=', 1)) or (op == '==' and rv == k and k & (k - 1) == 0):
+        return some
+    if (op, rv) in (('==', 0), ('<=', 0), ('<', 1)) or (op == '!=' and rv == k and k & (k - 1) == 0):
+        return ('not', some)
+    return None
+
+
+BIT_MODES = {'|': 2, '&~': 4}     # GemRB BitOp OR / NAND (globals.h), for BitGlobal
+
+
+def bit_set_actions(tgt, val, env, chunk, unknown):
+    """`v = v | k` / `v = v &~ k` (k constant; GPL 137@0x0c26 `gnum[84] = gnum[84] | 1`) -> [BitGlobal(...)], or
+    None. A known value of v stays known; else v becomes `unknown` (scripts: STALE, so a later test of v in the
+    same handler cuts to a new block that reads the new value, not the block's entry value; dialogs: OPAQUE)."""
+    e = unwrap(val)
+    if tgt[0] != 'var' or e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in BIT_MODES:
+        return None
+    if unwrap(e[1][0]) != tgt:
+        return None
+    k = static(e[1][2], env, chunk)
+    n = var_name(tgt[1], tgt[2], chunk)
+    if not isinstance(k, int) or n is None:
+        return None
+    key = var_key(tgt, chunk)
+    old = env.get(key, GLOBAL_CONST.get(key))
+    if isinstance(old, int) and not isinstance(old, bool):
+        env[key] = old | k if e[1][1] == '|' else old & ~k
+    else:
+        env[key] = unknown
+    return [f'BitGlobal("{n}","GLOBAL",{k},{BIT_MODES[e[1][1]]})']
+
+
 _FLIP = {'==': '==', '!=': '!=', '>': '<', '<': '>', '>=': '<=', '<=': '>='}
 
 RANGE_ABSENT = 900     # RANGE(a, b) is 999 when b is not in the area (dead or gone); scripts test < 999, < 900
@@ -1497,6 +1548,9 @@ def formula(e, env, chunk):
             if fld is not None:
                 return fld
             lv, rv = static(l, env, chunk), static(r, env, chunk)
+            bit = _bit_test(l, op, rv, env, chunk)
+            if bit is not None:
+                return bit
             if l[0] == 'var' and isinstance(rv, int) and l[1] != 'gname':
                 return _cmp(l, op, rv, chunk)
             if r[0] == 'var' and isinstance(lv, int) and r[1] != 'gname':

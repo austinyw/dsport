@@ -72,7 +72,11 @@ EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)',
                  403: 'SetGlobalRandom(S:Name*,S:Area*,I:Min*,I:Max*,I:Plus*)',
                  404: 'SetGlobalTimerRandom(S:Name*,S:Area*,I:Min*,I:Max*)',
                  405: 'ForceAIScript(S:ScriptFile*,O:Target*,I:Level*)',
-                 406: 'SetAreaScript(S:Script*,I:Level*)', 407: 'StopMoving()'}
+                 406: 'SetAreaScript(S:Script*,I:Level*)', 407: 'StopMoving()',
+                 408: 'PlaySoundNotRanged(S:Sound*)',
+                 # GemRB BitGlobal (Actions.cpp, HandleBitMod): Mode 2 = OR, 4 = NAND (globals.h BitOp).
+                 # GPL `v = v | k` / `v = v &~ k` (C.bit_set_actions; DS2 gate flags like gnum[84])
+                 409: 'BitGlobal(S:Name*,S:Area*,I:Value*,I:Mode*)'}
 
 
 def triggers():

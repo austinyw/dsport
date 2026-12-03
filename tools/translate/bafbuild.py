@@ -690,6 +690,9 @@ class InitBuilder:
             acts = C.clock_set(tgt, val, env, cid, self.ctx.clock)
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
+            acts = C.bit_set_actions(tgt, val, env, cid, C.STALE)
+            if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
+                actions.extend(acts); return
             u = C.unwrap(val)
             if name and u[0] == 'bin' and len(u[1]) == 3 and u[1][1] in ('+', '-') \
                     and tuple(C.unwrap(u[1][0])[:3]) == tuple(tgt[:3]) and isinstance(C.static(u[1][2], env, cid), int):
@@ -1077,6 +1080,63 @@ def dispatch_guard(letter, kind, rng, host):
 
 
 DISPATCH_ORDER = 'APLN'                        # first true block wins: events, then sight, then idle
+
+# DS2 event pseudo-objects: OBJEX records placed in no region but the test region 0xFF, whose USE handlers DS2
+# runs on a game event (ds2-unplaced-use-triggers). 2975 "Olive Branch": the fight is over (registered just
+# before FIGHT: GPL 324@0x08cc, GPL 272@0x0132, GPL 58@0x0379). 2976 "Tombstone": a creature died, gname[6]
+# (obj_special(0x26)) the dead one (GPL 123@0x02a9 drops its loot at GETXY(gname[6]); GPL 272@0x0025).
+DS2_FIGHT_OVER, DS2_DEATH = 2975, 2976
+FIGHT_SEEN = 'DSFIGHT'                         # 1 = a fight ran while a fight-over handler was registered
+
+
+def fight_over_blocks(tv):
+    """Area blocks around the fight-over handlers (trigger variable `tv`): a latch at the top that notes the
+    fight (Continue(), so it holds nothing off), and a reset at the bottom for a fight that ended while no
+    handler of this area was armed."""
+    latch = (f'// DS2 fight-over (object {DS2_FIGHT_OVER}): a fight runs while a handler is registered\n'
+             f'IF\n  GlobalGT("{tv}","GLOBAL",0)\n  CombatCounterGT(0)\n  Global("{FIGHT_SEEN}","GLOBAL",0)\n'
+             f'THEN\n  RESPONSE #100\n    SetGlobal("{FIGHT_SEEN}","GLOBAL",1)\n    Continue()\nEND\n')
+    reset = (f'// DS2 fight-over: the fight ended and no handler here took it\n'
+             f'IF\n  CombatCounter(0)\n  Global("{FIGHT_SEEN}","GLOBAL",1)\n'
+             f'THEN\n  RESPONSE #100\n    SetGlobal("{FIGHT_SEEN}","GLOBAL",0)\nEND\n')
+    return latch, reset
+
+
+def death_compared(chunk, off):
+    """Objects a death handler at `off` compares obj_special(0x26) (the dead creature) with, up to its first
+    EXIT_GPL: COMPARE(obj_special(0x26).id) arms and `obj_special(0x26).id == name(-n)` tests."""
+    dead = ('special', 0x26)
+
+    def is_dead(e):
+        return e[0] == 'field' and e[1] == dead and C.fpath(e) == C.F_ID
+
+    def names(e, out):
+        if isinstance(e, tuple):
+            if e and e[0] == 'bin':
+                t = e[1]
+                for k in range(1, len(t), 2):
+                    if t[k] == '==':
+                        l, r = C.unwrap(t[k - 1]), C.unwrap(t[k + 1])
+                        for x, y in ((l, r), (r, l)):
+                            if is_dead(x) and y[0] == 'name':
+                                out.append(y[1])
+            for x in e:
+                names(x, out)
+        return out
+    out, cmp_dead, k, depth = [], [], chunk.index(off), 0
+    for ins in chunk.ins[k:] if k is not None else []:
+        if ins.name == 'EXIT_GPL' and depth == 0:     # an early EXIT_GPL inside an IF (GPL 325@0x0cc4) goes on
+            break
+        depth += {'IF': 1, 'ENDIF': -1}.get(ins.name, 0)
+        if ins.name == 'COMPARE':
+            cmp_dead.append(is_dead(C.unwrap(ins.args[0])))
+        elif ins.name == 'CMPEND' and cmp_dead:
+            cmp_dead.pop()
+        elif ins.name == 'IFCOMPARE' and cmp_dead and cmp_dead[-1] and ins.args[0][0] == 'name':
+            out.append(ins.args[0][1])
+        for a in ins.args:
+            names(a, out)
+    return list(dict.fromkeys(n for n in out if n > 0))
 
 
 def pk_var(oid):
@@ -1684,6 +1744,7 @@ def translate_inits(ctx, regions, src_dir):
     done, blocks = set(), {}                   # blocks: (host, key) -> [(order, text)]
     pickup_done = set()                        # (host key, oid) whose PICKUP detector blocks are written
     click_uw_fallback = set()                  # (rid, oid) whose no-item click fallback block is written
+    fight_over_done = set()                    # regions whose DS2 fight-over latch/reset blocks are written
     arm_blocks = {}                            # host key -> ArmSets blocks of its handlers (at the script's top)
     from translate import driver               # (driver imports dlgbuild; no cycle at module load)
     dstats, dreasons, dtodo = collections.Counter(), collections.Counter(), []
@@ -1750,6 +1811,42 @@ def translate_inits(ctx, regions, src_dir):
                         f'(a click talks)\n\nIF\n' + ''.join(f'  {x}\n' for x in g) +
                         f'THEN\n  RESPONSE #100\n    SetDialog("{d}")\n    SetGlobal("D{oid}","GLOBAL",{mark})\nEND\n')
                 add(blocks, ('actor', oid), (-1, text))
+                continue
+            if C.GAME == 'ds2' and letter == 'U' and host == 'area' and a is not None \
+                    and oid in (DS2_FIGHT_OVER, DS2_DEATH):
+                tv = A.trig_var(letter, oid)
+                var = f'Global("{tv}","GLOBAL",{i + 1})'
+                if oid == DS2_FIGHT_OVER:
+                    if rid not in fight_over_done:
+                        fight_over_done.add(rid)
+                        latch, reset = fight_over_blocks(tv)
+                        add(blocks, ('area', rid), (-5, latch))
+                        add(blocks, ('area', rid), (len(DISPATCH_ORDER) + 1, reset))
+                    variants = [(oid, ['CombatCounter(0)', f'Global("{FIGHT_SEEN}","GLOBAL",1)'],
+                                 [f'SetGlobal("{FIGHT_SEEN}","GLOBAL",0)'], '', 'the fight is over')]
+                else:
+                    dead = death_compared(ctx.chunk(ch), off)
+                    if not dead:
+                        add(todo, rid, (where, (f'GPL{ch}@{off:#06x}', kind, f'object {oid} (a creature died): '
+                                                'the handler compares the dead creature with no object')))
+                        continue
+                    # one copy per creature it waits for, gname[6] bound to it, run once per death: copies share a
+                    # script name, so SPRITE_IS_DEAD<name> counts their deaths (bout_over) and DH.. the ones handled
+                    # (GPL 325@0x0cbb counts down the umber hulks 404 that GPL 324 clones)
+                    variants = [(n, [f'GlobalsGT("SPRITE_IS_DEAD{C.obj_script_name(n)}","DH{ch}_{off}_{n}")'],
+                                 [f'IncrementGlobal("DH{ch}_{off}_{n}","GLOBAL",1)'], f'_{n}', f'object {n} died')
+                                for n in dead]
+                for owner, guard, tail, sfx, why in variants:
+                    h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
+                                    host='area', owner=owner, pc=f'P{letter}{oid}_{i + 1}{sfx}')
+                    hu = h.build_handler(ch, off)
+                    head_text = (f'{kind} handler {i + 1} of object {oid} (DS2: runs when {why}): GPL {ch}@{off:#06x} '
+                                 f'(region {rid:02X}); {len(hu)} unit(s), {len(h.todo)} TODO(s).')
+                    text = units_baf(hu, h.pc, [var] + guard, head_text, start_tail=tail, arm_sets=True,
+                                     arm_out=arm_blocks.setdefault(('area', rid), []))
+                    add(blocks, ('area', rid), (0.5, text))
+                    for t in h.todo:
+                        add(todo, rid, (where, t))
                 continue
             click = host == 'area' and letter in CLICK_ORDER + 'W' and a is not None and hasattr(a, 'region') \
                 and object_boxes(a, ctx.scale, oid)

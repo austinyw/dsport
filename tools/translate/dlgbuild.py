@@ -60,6 +60,7 @@ MAX_COPIES = 1000000  # alternatives copied from run() memo hits per dialog (mem
 MAX_NEST = 1000    # nested run() calls (an unrolled loop that branches each pass): TooDeep, not RecursionError
                    # (DS1's deepest dialog nests 467)
 MAX_TRANS = 4096   # transitions of one state (G1570001's biggest has 2032)
+MAX_EXCLUSIVE = 256  # alternatives of one reply made exclusive (DlgBuild.exclusive_alts: quadratic formulas)
 
 
 def _is_yes_no(e):
@@ -809,6 +810,9 @@ class DialogBuilder:
             acts = C.clock_set(tgt, val, env, chunk, self.ctx.clock)
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
+            acts = C.bit_set_actions(tgt, val, env, chunk, C.OPAQUE)
+            if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
+                actions.extend(acts); return
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[key] = v; return
@@ -1076,7 +1080,11 @@ class DialogBuilder:
         triggers in one go, so RandomNum(n,k) reads the same roll in every reply: exactly one case shows.
         The click runs the chosen transition without testing again. branch() expresses the switch by
         order (an earlier alternative wins, the fall-through has no condition), and every reply is shown,
-        so each alternative gets the negation of the earlier random ones."""
+        so each alternative gets the negation of the earlier random ones. Past MAX_TRANS alternatives those
+        formulas explode (the S143 travel menu took 16 GB once BitCheck made its gnum[23] tests translatable):
+        TooBig first, so the driver retries without forks."""
+        if len(alts) > MAX_EXCLUSIVE:
+            raise TooBig(self.name)
         out, prev = [], []
         for a in alts:
             g = C.simplify(('and', [a.cond] + [C.negate(p) for p in prev]))
