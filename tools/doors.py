@@ -87,7 +87,8 @@ def _frames(game: Game, oid: int):
     bmp, sc = struct.unpack_from('<Hh', oj, 12)
     if sc <= 0:
         # DS2 doors have no SCMD: their BMP holds the frames, closed first and open last (2 or 3 frames), as in
-        # DS1's slot 1 / slot 2 sequences; drawn at the OJFF anchor (unchecked in game: ds2-door-frames)
+        # DS1's slot 1 / slot 2 sequences; drawn at the OJFF anchor (the hinge). Checked in game (ds2-door-frames,
+        # scenario ds2_door): a door in a N-S wall is an edge-on pole closed and a panel swung into the room open
         n = dsimg.frame_count(game.objex.get('BMP ', bmp)) if game.ds2 else 1
         return bmp, (0, ax, ay), (max(n - 1, 0), ax, ay), False
     b = game.objex.get('SCMD', sc)
