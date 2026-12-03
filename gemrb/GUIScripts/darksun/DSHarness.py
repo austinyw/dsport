@@ -55,6 +55,9 @@ S = {}  # run state
 def Emit(ev, **kw):
 	kw["ev"] = ev
 	kw["t"] = int((time.time() - S["t0"]) * 1000)
+	if Recording():   # a marker in GemRB.log: harness.py play_log puts the event among the log's lines
+		S["evn"] = kw["n"] = S.get("evn", 0) + 1
+		GemRB.Log(3, "DSHarness", "ev %d %s" % (kw["n"], ev))   # 3: LOG_MESSAGE
 	with open(os.path.join(DIR, "events.jsonl"), "a", encoding="utf-8") as f:
 		f.write(json.dumps(kw, ensure_ascii=False) + "\n")
 
@@ -535,6 +538,40 @@ def TrackCombat(init=False):
 		dprev[actor] = dead
 
 
+# ---------------------------------------------------------------- manual play
+
+def Recording():
+	"""harness.py --manual, or --record / "record": true for a scripted run (which tests this recording)."""
+	sc = S.get("sc", {})
+	return bool(sc.get("manual") or sc.get("record"))
+
+
+SWEEP = 48   # actor names checked per tick: the build's ~360 DS<oid> names take about 2 s
+
+
+def TrackPlay():
+	"""Manual runs: emit area changes and actors created or removed (CLONE/TRANSFORM, DestroySelf...).
+	GemRB's Python API lists no area actors, so a slice of the build's DS<oid> names (scenario
+	actor_names) is checked with Exists() each tick. A name's first check in an area only records it.
+	Dialog pages and variable writes come from GemRB.log instead (harness.py play_log)."""
+	area = GemRB.GetAreaInfo()["CurrentArea"].upper()
+	if area != S.get("area"):
+		if S.get("area") is not None:
+			Emit("area", area=area)
+		S["area"], S["present"] = area, {}
+	names = S["sc"].get("actor_names", [])
+	if not names:
+		return
+	i = S.get("sweep", 0) % len(names)
+	S["sweep"] = i + SWEEP
+	present = S["present"]
+	for name in names[i:i + SWEEP]:
+		now = bool(GemRB.EvaluateString('Exists("%s")' % name, True))
+		if name in present and present[name] != now:
+			Emit("actor", who=name, change="created" if now else "removed", area=area)
+		present[name] = now
+
+
 # ---------------------------------------------------------------- dialog model
 
 def InDialog():
@@ -737,7 +774,10 @@ def _Tick():
 		if S["phase"] != "manual":
 			S["phase"] = "manual"
 			Emit("manual", msg="steps skipped; the game stays open until the user closes it")
+		TrackPlay()
 		return
+	if Recording():
+		TrackPlay()
 
 	if "pending" in S:
 		if GemRB.GetVar("DialogChoose") not in (-3, 0xFFFFFFFD, None):
