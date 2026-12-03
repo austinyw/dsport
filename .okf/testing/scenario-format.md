@@ -70,6 +70,8 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   darksun-ds2-test.cfg; same as `harness.py --ds2`; --all runs one game's scenarios)
   "debugmode": 4,                  // optional: GemRB DebugMode bits this run's log-based checks need (default 0, debugmode-flags.md);
                                    //   --manual/--record add 4, `--debugmode N` replaces it, an explicit cfg DebugMode wins
+  "audio": true,                   // optional: a real but silent audio driver (no -q; AudioDriver=SDLAudio, env SDL_AUDIODRIVER=dummy),
+                                   //   so MUSImporter logs "Playing <PL>/<file>" (with -q it logs only "Loading"); default off
   "menu_steps": [                  // optional: runs on Start.py / DSCharGen before Game.EnterGame() (bypasses SkipIntroVideos);
     {"py": "...", "time": 400},    // supports py, shot, wait, key, press, type; when they enter the game, normal "steps" continue
     {"shot": "chargen_hub"},
