@@ -139,9 +139,7 @@ def extract(regions=None):
     # exits: travel regions + destination entrances (approximation, see exits.py)
     S = rgn2area.SCALE
 
-    def to_area(a, px, py):
-        x0, y0, x1, y1 = a.crop
-        return (min(max(px, x0), x1 - 1) - x0) * S, (min(max(py, y0), y1 - 1) - y0) * S
+    to_area = rgn2area.to_area
     n_exits = 0
     for r, a in areas.items():
         for i, ((bx, by, bw, bh), dr, tx, ty, handler) in enumerate(exits.region_exits(g.gpldata, r)):
@@ -435,10 +433,9 @@ def compile_game(lay=paths.DS1):
         print(f'  packed area art into {pack_area_art(anames, lay)} BIFC archives')
     print(f"  compiled {len(storesrc.compile_dir(os.path.join(src, 'stores'), lay.ovr, tra_ref))} stores")
     # DS1 pre-generated parties (gemrb/pregens/parties.txt), checked against the rule tables now in lay.ovr.
-    # DS1 only: DS2's party is ds2-start-new-game's (its Stage A writes the rule tables)
-    if lay is paths.DS1:
-        protagon = open(os.path.join(DEMO, 'override', 'protagon.cre'), 'rb').read()
-        print(f"  {pregens.compile(os.path.join(SRC, 'pregens', 'parties.txt'), lay.ovr, protagon, strref)} pregens")
+    # DS2 starts with them too (DS2 imports a DS1 party; its own new-game party is ds2-new-game-party's)
+    protagon = open(os.path.join(DEMO, 'override', 'protagon.cre'), 'rb').read()
+    print(f"  {pregens.compile(os.path.join(SRC, 'pregens', 'parties.txt'), lay.ovr, protagon, strref)} pregens")
     # DS1 spells the creature spell sets list (DSSP<SPIN id>.SPL; .okf/gameplay/creature-spell-sets.md)
     print(f"  {spells.write(lay.ovr, strref)} creature spells")
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string
