@@ -15,6 +15,7 @@
     {"shot": "area_map"},
     {"key": "esc", "time": 800},
     {"py": "import GUIMA\nassert not GUIMA.AreaMapControl, 'area map still open'", "time": 200},
-    {"no_log": "Couldn't find 'FLAG1","label": "FLAG1.bam found (map-note markers)"}
+    {"no_log": "Couldn't find 'FLAG1","label": "FLAG1.bam found (map-note markers)"},
+    {"no_log": "Couldn't find 'STON10L", "label": "no STON10L window-frame lookup (borderless load screen, map-window-ston10l)"}
   ]
 }
