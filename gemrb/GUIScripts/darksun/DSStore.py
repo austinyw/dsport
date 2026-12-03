@@ -3,8 +3,14 @@
 # GemRB opens a store (StartStore) by calling GUISTORE.OpenStoreWindow. The generic GUISTORE.py needs
 # BG2's GUISTORE.chu windows and strrefs, which the demo data lacks, so Game.py registers this module
 # as GUISTORE. It loads window 0 of our GUISTORE.chu (written by dsport/tools/storeui.py): one BG2-style
-# shopping view (store stock left, the selected character's backpack right, buy/sell/done). DS stores
-# are plain merchants, so there is no identify, steal, heal, donate, rumour or room view.
+# shopping view (store stock left, the selected character's backpack right, buy/sell/done).
+#
+# Services (task store-service-screens): as BG2, a row of buttons under the window switches between the
+# services the STO offers. GemRB digests the STO's type and flags into GetStore()['StoreButtons'] (the
+# store's main service first, then the optional ones its flags allow; GUISTORE.py's store_funcs order),
+# and the store opens on the first. A store with one service (every DS merchant) shows no row. Buy/sell
+# is the shopping view above; each other service draws into the panel through PANELS (a service task
+# adds its function there); until then the panel only names the service.
 #
 # Buying and selling go through the engine's store API the way GUISTORE.py does: SHOP_SELECT marks an
 # entry, SHOP_BUY / SHOP_SELL moves the selected ones, and the script moves the gold.
@@ -21,8 +27,26 @@ LBL = 0x10000000
 BTN_DONE, BTN_BUY, BTN_SELL = 0, 1, 2
 LEFT, RIGHT = 10, 20     # first item button id of each list; its label is LBL + id
 SB_LEFT, SB_RIGHT = 30, 31
+SERVICE, SERVICES = 40, 7  # service buttons (tools/storeui.py SERVICE_ID, SERVICES)
+SERVICE_X, SERVICE_Y, SERVICE_W, SERVICE_H = 20, 442, 117, 25   # their row (storeui LEFT_X, SERVICE_Y, BTN_W/H)
+SERVICE_ROW, SERVICE_GAP = 601, 4
+PANEL = LBL + 0x50         # a service's panel text
+# StoreButtons' action ids (GemRB StoreActionType)
+BUYSELL, IDENTIFY, STEAL, CURE, DONATE, DRINK, RENT = range(7)
+SERVICE_NAMES = {BUYSELL: "Buy & Sell", IDENTIFY: "Identify", STEAL: "Steal", CURE: "Healing",
+                 DONATE: "Donate", DRINK: "Drinks", RENT: "Rooms"}
+SHORT_NAMES = {BUYSELL: "Trade", IDENTIFY: "Ident"}   # the DS font's widest names, for the narrowed row (6-7)
+PANELS = {}                # action -> function(win, store) drawing that service's screen into the panel
 
-S = {"win": None, "store": None, "pc": 0, "slots": [], "paused": False, "buy": 0, "sell": 0}
+
+def ShopControls():
+	"""Ids of the buy/sell view's controls (hidden while another service is shown)."""
+	ids = [BTN_BUY, BTN_SELL, LBL + 1, LBL + 2, LBL + 0x30, LBL + 0x31, SB_LEFT, SB_RIGHT]
+	for side in (LEFT, RIGHT):
+		ids += [side + i for i in range(ROWS)] + [LBL + side + i for i in range(ROWS)]
+	return ids
+
+S = {"win": None, "store": None, "pc": 0, "slots": [], "paused": False, "buy": 0, "sell": 0, "view": BUYSELL}
 
 
 def OpenStoreWindow():
@@ -31,7 +55,7 @@ def OpenStoreWindow():
 		for p in range(1, GemRB.GetPartySize() + 1):
 			Unselect(p)
 		S["win"].Focus()
-		Update()
+		SetupServices()
 		return
 	S["store"] = GemRB.GetStore()
 	# pause quietly while shopping, and restore the old state on close
@@ -70,8 +94,66 @@ def OpenStoreWindow():
 	import GUICommonWindows
 	GUICommonWindows.SetSelectionChangeHandler(Update)
 	win.Focus()
-	Update()
+	SetupServices()
 	print("[DSStore] open %s" % S["store"].get("StoreResRef", ""))
+
+
+def Services():
+	"""The store's services in button order (GetStore's StoreButtons, without the empty ones)."""
+	return [a for a in S["store"]["StoreButtons"] if a is not None]
+
+
+def SetupServices():
+	"""Show one service button per service (none for a single-service store) and open the first."""
+	win = S["win"]
+	S["store"] = GemRB.GetStore()
+	acts = Services()
+	# up to 5 buttons of full width fill the row (storeui SERVICE_ID..); 6-7 services share it narrower
+	w = min(SERVICE_W, (SERVICE_ROW - SERVICE_GAP * (len(acts) - 1)) // max(len(acts), 1))
+	for i in range(SERVICES):
+		b = win.GetControl(SERVICE + i)
+		if len(acts) > 1 and i < len(acts):
+			b.SetSize(w, SERVICE_H)
+			b.SetPos(SERVICE_X + i * (w + SERVICE_GAP), SERVICE_Y)
+			b.SetVisible(True)
+			name = SERVICE_NAMES.get(acts[i], "?")
+			b.SetText(SHORT_NAMES.get(acts[i], name) if w < SERVICE_W else name)
+			b.SetValue(acts[i])
+			b.OnPress(lambda btn: ShowService(btn.Value))
+		else:
+			b.SetVisible(False)
+			b.OnPress(None)
+	ShowService(acts[0] if acts else BUYSELL)
+
+
+def ShowService(action):
+	"""Switch the window to one of the store's services: buy/sell is the shopping view, the others draw
+	into the panel (PANELS) or, without a screen yet, name the service there."""
+	win = S["win"]
+	if not win:
+		return
+	if action != S["view"] and S["pc"]:
+		Unselect(S["pc"])    # marks belong to the shopping view; leaving it drops them
+	S["view"] = action
+	shop = action == BUYSELL
+	for cid in ShopControls():
+		win.GetControl(cid).SetVisible(shop)
+	for i in range(SERVICES):
+		b = win.GetControl(SERVICE + i)
+		b.SetState(IE_GUI_BUTTON_SELECTED if b.Value == action else IE_GUI_BUTTON_ENABLED)
+	panel = win.GetControl(PANEL)
+	panel.SetVisible(not shop)
+	panel.SetText("" if shop else SERVICE_NAMES.get(action, "?"))
+	if not shop and action in PANELS:
+		PANELS[action](win, S["store"])
+	Update()
+
+
+def ShownServices():
+	"""Harness: the service row's actions as shown (empty when hidden) and the current one."""
+	win = S["win"]
+	shown = [win.GetControl(SERVICE + i) for i in range(SERVICES)]
+	return [b.Value for b in shown if b.IsVisible()], S["view"]
 
 
 def CloseStoreWindow():
@@ -150,6 +232,8 @@ def Redraw():
 	win.GetControl(LBL + 0).SetText(GemRB.GetString(name) if name not in (-1, None) else "Store")
 	win.GetControl(LBL + 2).SetText(GemRB.GetPlayerName(pc, 0))
 	win.GetControl(LBL + 0x40).SetText("Party gold: %d" % GemRB.GameGetPartyGold())
+	if S["view"] != BUYSELL:
+		return   # another service's panel is shown: the (hidden) lists stay hidden
 
 	buy = picked = 0
 	for i in range(st["StoreItemCount"]):

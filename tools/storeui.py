@@ -3,7 +3,8 @@
 GemRB opens a store with GUISTORE.OpenStoreWindow; darksun's DSStore.py (registered as GUISTORE by
 Game.py) loads window 0 of GUISTORE.chu. The demo data has no store window, so the layout is written
 here: a CHU V1 (layout as CHUImporter.cpp reads it) with BG2-style shopping controls (store stock on
-the left, the selected character's items on the right, prices, buy/sell/done).
+the left, the selected character's items on the right, prices, buy/sell/done) and, under it, BG2's row of
+service buttons (buy/sell, identify, healing, drinks, rooms...; DSStore shows those the STO offers).
 
 Dark Sun look (task store-window-look): DS1 trades in its inventory screen (RESOURCE.GFF WIND 13500,
 title "SELL", BUTN 13300-13304 DROP/SPLIT/MORE/SELL) drawn over BMP 13001, a 320x200 stone backdrop
@@ -36,13 +37,17 @@ sys.path.insert(0, HERE)
 
 OUT = os.path.join(os.path.dirname(HERE), 'gemrb', 'override')
 
-W, H = 640, 440
+W, H = 640, 480
 ROWS = 6                       # item rows per list (DSStore.ROWS)
 ROW_Y, ROW_H = 70, 48
 LEFT_X, RIGHT_X = 20, 330
 LBL = 0x10000000               # label ids (GemRB's convention: high bit set for labels)
 BUTTONS = ((503, 404), (193, 366), (503, 366))      # Done, Buy, Sell (x, y)
 TITLE_BOX = (20, 12, 600, 26)  # store name label (x, y, w, h), drawn over the title bar
+SERVICES = 7                   # service buttons (GemRB's STORE_BUTTON_COUNT; DSStore.SERVICE)
+SERVICE_ID, SERVICE_Y = 40, 442    # first service button id; their row, under Done (task store-service-screens)
+SERVICE_GAP = 4                # 5 buttons of BTN_W fill the row; DSStore narrows them for 6-7 services
+PANEL = (LEFT_X, ROW_Y, 600, ROWS * ROW_H - 6)   # the text of a service without its own screen yet (DSStore)
 
 TEXT = (255, 166, 0, 0xFF)          # DS orange (dialog text, dialog-window-look)
 TITLE = (231, 235, 24, 0xFF)        # DS yellow ("WHAT DO YOU SAY?")
@@ -85,7 +90,11 @@ def controls():
          label(LBL + 2, RIGHT_X, 42, 290, 22, ALIGN_LEFT),  # character name
          label(LBL + 0x30, LEFT_X, 366, 168, 25, ALIGN_LEFT, color=GOLD),    # cost of the selected stock
          label(LBL + 0x31, RIGHT_X, 366, 168, 25, ALIGN_LEFT, color=GOLD),   # value of the selected items
-         label(LBL + 0x40, LEFT_X, 404, 300, 25, ALIGN_LEFT, color=GOLD)]    # party gold
+         label(LBL + 0x40, LEFT_X, 404, 300, 25, ALIGN_LEFT, color=GOLD),    # party gold
+         label(LBL + 0x50, *PANEL, ALIGN_CENTER)]                            # a service's panel text
+    for i in range(SERVICES):   # BG2's service row: DSStore shows one per service the STO offers
+        c.append(button(SERVICE_ID + i, LEFT_X + i % 5 * (BTN_W + SERVICE_GAP), SERVICE_Y, BTN_W, BTN_H,
+                        BTN, (0, 1, 1, 2)))   # selected (the current service): the pressed frame
     for side, x in ((10, LEFT_X), (20, RIGHT_X)):
         for i in range(ROWS):
             y = ROW_Y + i * ROW_H
