@@ -572,21 +572,18 @@ class DialogBuilder:
         with the OR of their conditions (they are mutually exclusive, so order doesn't matter; not with
         RandomNum, whose fall-through relies on order) as long as that stays a small CNF; alternatives whose
         condition contradicts itself (`!A & !B & (A | B)`) are dropped."""
-        if any(self.has_random(a.cond) for a in alts):
+        texts = [repr(a.cond) for a in alts]
+        if any('RandomNum(' in t for t in texts):          # has_random
             return alts
         out, at = [], {}
-        for a in alts:
-            if C.unsat(a.cond):
+        for a, t in zip(alts, texts):
+            if C.unsat(a.cond, t):
                 continue
             key = (tuple(a.actions), a.target)
             i = at.get(key)
             if i is not None:
                 f = C.simplify(('or', [out[i].cond, a.cond]))
-                try:
-                    C.cnf(f)
-                except C.Untranslatable:
-                    f = None
-                if f is not None:
+                if C.cnf_ok(f):
                     out[i] = Alt(f, out[i].actions, out[i].target)
                     continue
             at[key] = len(out)
