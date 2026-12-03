@@ -1,0 +1,38 @@
+---
+type: task
+title: 'Offer a null-preview fix for GemRB.SaveGame to GemRB upstream'
+description: 'On master GemRB_SaveGame leaves preview = nullptr when no 4th argument is given and calls SpriteFromPy(nullptr), which crashes (0xC0000005); an explicit None then reaches PutImage with an empty sprite.'
+status: draft
+task_state: open
+priority: 7
+size: S
+depends_on: []
+touches: [.okf/tasks/upstream-savegame-preview-null.md, .okf/reference/gemrb-upstream-mrs.md]
+tags: [gemrb, upstream, saves, claude-only]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-03T12:00:00Z
+---
+
+# Offer a null-preview fix for GemRB.SaveGame to GemRB upstream
+
+**Upstream workflow (user decision, 2026-12-01):** do the change, test it, and commit it on `pr-<slug>` ready to push to `origin` (`austinyw/gemrb`), with the adversarial self-review in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Perfect commits"), and one `/code-review medium <target>`. The task ends `done`; [upstream-savegame-preview-null-submit](/tasks/upstream-savegame-preview-null-submit.md) is the user's push.
+
+## Goal
+`GemRB.SaveGame(save, name)` and `GemRB.SaveGame(slot)` without a preview do not crash on master.
+
+## Context
+- Found by [master-save-load-crash](/tasks/master-save-load-crash.md) (2026-12-03): our harness called `GemRB.SaveGame(None, name)` and master (1900789bd) died with 0xC0000005 right after `[LoadScreen] close`. The port now always passes `GemRB.GetGamePreview()` (`DSHarness.SaveAs`), so this is a fix for other callers (mods, old scripts), not for us.
+- `gemrb/plugins/GUIScript/GUIScript.cpp` `GemRB_SaveGame`: `PyObject* preview = nullptr;` and `if (preview != Py_None) areaPic = SpriteFromPy(preview);` — with no 4th argument `SpriteFromPy(nullptr)` runs `PyObject_TypeCheck(nullptr, …)`. Introduced by the preview refactoring (b22935ed2 "SaveGameIterator: resolve fixme about image generation location"); 26efe5a0c (2026-08-08) fixed the quicksave parse but not the default. 0.9.5 made the preview inside `DoSaveGame`, so its `SaveGame` took no preview.
+- With an explicit `None`, `areaPic` stays empty and `DoSaveGame` calls `im->PutImage(&outfile, nullptr)` (`SaveGameIterator.cpp`, "Write the area preview image"): check whether the BMP writer survives that.
+- Upstream status: check open PRs/issues first ([check-gemrb-prs](/tasks/check-gemrb-prs.md)).
+
+## Approach
+- Initialise `preview` to `Py_None` (or test `preview && preview != Py_None`); when no preview is given, either make one with `core->GetGame()`'s area preview as `GemRB_GetGamePreview` does, or skip writing the BMP / write a blank one. Match what the docstring promises.
+- Test on a master build with the demo or the DS harness scenario `save_fixture` changed back to a 2-argument call (scratch only).
+
+## Done when
+The fix is staged on `pr-upstream-savegame-preview-null` in `D:\Downloads\gemrb\gemrb` with issue/PR texts in `D:\Downloads\gemrb\pr-text`, reviewed at `medium`.
+
+## Depends on
+- None

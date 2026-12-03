@@ -1,0 +1,17 @@
+{
+  "name": "harness_who0_hover",
+  "about": "Harness: a \"do\" step with who 0 runs on the area even while an actor is hovered. GemRB.ExecuteString with slot 0 takes GameControl's hover object first; DSHarness clears the hovered actor before the call. GameControlLocateActor(1) stands in for the mouse resting on Player1. SetGlobal LOCALS lands on the Sender's locals, and expect evaluates on the area, so the area local is set only if the area ran it. Arena init skipped (DS_AREA 1042).",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [984, 1450],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 40,
+  "steps": [
+    {"py": "GemRB.GameControlLocateActor(1); GemRB.ExecuteString('SetGlobal(\"DSWHO0R\",\"LOCALS\",1)', 0)", "time": 1000},
+    {"expect": "!Global(\"DSWHO0R\",\"LOCALS\",1)", "label": "control: raw ExecuteString slot 0 with Player1 hovered does not run on the area"},
+    {"py": "GemRB.GameControlLocateActor(1)", "time": 300},
+    {"do": "SetGlobal(\"DSWHO0\",\"LOCALS\",1)", "who": 0, "time": 1000},
+    {"expect": "Global(\"DSWHO0\",\"LOCALS\",1)", "label": "who 0 ran on the area, not on the hovered Player1"}
+  ]
+}

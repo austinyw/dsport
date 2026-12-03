@@ -1,0 +1,33 @@
+---
+type: task
+title: 'Rendered sprites: better colour-role regions (hair, minor, armor)'
+description: 'The MPFB figure paints its clothes and hair by crude height boxes; give it real regions so every clown-colour role (incl. minor and armor) shows and the hair does not cover the face.'
+status: draft
+task_state: open
+priority: 7
+size: S
+depends_on: [/tasks/sprite3d-clown-colours.md]
+touches: [tools/blender/render_sprites.py]
+tags: [art, sprites, blender, palette, claude-only]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-03T06:20:00Z
+---
+
+# Rendered sprites: better colour-role regions (hair, minor, armor)
+
+Follow-up of [sprite3d-clown-colours](/tasks/sprite3d-clown-colours.md).
+
+## Goal
+Every clown-colour role the figure should have is visible and placed sensibly, so a PC's colour choices all show.
+
+## Facts
+- `build_mpfb` in `tools/blender/render_sprites.py` assigns polygons by world-position boxes: belt, tunic, boots (leather), and hair = top 7 cm of the body plus the back of the head above `top - 0.17`. In game (shot `clown_before` of `sprite3d_clown`) the hair reads as a grey cap over the whole head; minor (palette 16-27) and armor (64-75) are unused.
+- Role pass and range layout: [GemRB asset creation](/reference/gemrb-asset-creation.md), "Clown colours".
+
+## Steps
+1. Use the MPFB body's vertex groups (or a hair/clothes asset if one is installed) instead of boxes; give the belt or sleeves the minor role, keep the face skin.
+2. Re-render, `sprite3d.py bam`, run `tests/scenarios/pilot/sprite3d_clown.json` and compare shots with a `SetPlayerStat` on minor (209) and hair (214) added.
+
+## Done when
+The clown scenario's shots show hair, minor and major recolour separately and the face is skin.

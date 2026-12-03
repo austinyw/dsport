@@ -1,6 +1,6 @@
 {
   "name": "click_look",
-  "about": "USE/LOOK on an object that is no actor -> ARE info point over its sprite (bafbuild.object_boxes) whose script runs on a click (Clicked([ANYONE])); a click uses the object if it has a USE handler, else looks at it. D1RG03's init registers LOOK(GPL 67@0x1502) on statue 2014; clicking the statue starts its description (S067E77F; 1 page for the non-Preserver protagonist, since page 2 requires a Preserver).",
+  "about": "USE/LOOK on an object that is no actor -> ARE info point over its sprite (bafbuild.object_boxes) whose script runs on a click (Clicked([ANYONE])); a click uses the object if it has a USE handler, else looks at it. D1RG03's init registers LOOK(GPL 67@0x1502) on statue 2014; clicking the statue starts its description (S067E77F; page 2 requires a Preserver). Pregen party 1 has a preserver, so the second page follows ('Your magical attunings pick up a black field...'); both pages are clicked through.",
   "start": {
     "area": "D1RG03",
     "pos": [
@@ -39,6 +39,9 @@
     },
     {
       "shot": "statue_look"
+    },
+    {
+      "continue": true
     },
     {
       "continue": true

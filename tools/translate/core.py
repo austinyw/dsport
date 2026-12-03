@@ -129,6 +129,23 @@ def uses_register(x, k):
     return False
 
 
+def has_call(x, pred):
+    """Does instruction or expression `x` contain a call (or instruction) for which pred(call) holds? RANGE
+    mostly sits inside an expression (ACCUM <= RANGE(...) > 3), not as an instruction."""
+    if hasattr(x, 'args'):
+        return pred(x) or any(has_call(a, pred) for a in x.args)
+    if isinstance(x, (list, tuple)):
+        return any(has_call(y, pred) for y in x)
+    return False
+
+
+def click_range_call(c):
+    """RANGE with the clicked object gname[7] on one side, which range_formula folds in a LOOK/USE handler
+    (_click_gname7; bafbuild passes that flag into a script dialog only for a chunk holding such a call)."""
+    return getattr(c, 'name', None) == 'RANGE' and any(
+        tuple(unwrap(a)[:3]) == ('var', 'gname', 7) for a in c.args[:2])
+
+
 def _kills_register(ins, k):
     """Does executing `ins` unconditionally overwrite register `k` (checked only after `uses_register`)?"""
     if k != REG_OTHER:
@@ -688,6 +705,34 @@ def mirror_formula(a, b, op, n, env):
     return None
 
 
+_COPY_REF = re.compile(r'"DS\d+"')
+
+
+def copy_walk(e, env, chunk):
+    """True if condition `e` is RANGE(other, name(-X)) op n with other a copy of X (_is_copy_walk; task
+    range-copy-loop): DS measures from one copy to the nearest other copy and makes it "other", so a WHILE
+    around it walks from copy to copy, renaming each (GPL 10@0x00f3, GPL 14@0x06eb). The body acts on every
+    copy at once here, so one pass is the whole walk (bafbuild leaves the loop at its WEND)."""
+    if e[0] != 'bin' or len(e[1]) != 3:
+        return False
+    s = unwrap(e[1][0])
+    return s[0] == 'call' and s[1].name == 'RANGE' and _is_copy_walk(s[1], env, chunk)
+
+
+def _is_copy_walk(ins, env, chunk):
+    """RANGE(gname[8], name(-X)) with "other" (gname[8]) a copy of X; the IR may already hold gname[8] as
+    the name(-X) it was set to. Only that shape: two talk sides that resolve to one object
+    (RANGE(gname[6], gname[7]), GPL 138) are not a walk."""
+    x, y = (unwrap(v) for v in ins.args[:2])
+    if y[0] != 'name' or not (tuple(x[:3]) == ('var', 'gname', 8) or tuple(x[:2]) == tuple(y[:2])):
+        return False
+    try:
+        a, b = obj_ref(x, env, chunk), obj_ref(y, env, chunk)
+    except Untranslatable:
+        return False
+    return a == b and bool(_COPY_REF.fullmatch(a or ''))
+
+
 def range_formula(ins, op, n, env, chunk):
     """RANGE(a, b) op n (distance in DS cells; 999 = not in the area) -> Range / InMyArea triggers.
     IE's Range(o, r) measures from the script's owner (Myself) to o, true when within r search-map units
@@ -703,10 +748,17 @@ def range_formula(ins, op, n, env, chunk):
     if owner and owner[1]:               # an actor host's own name(-oid) is Myself (area hosts have no position)
         a, b = ('Myself' if x == f'"DS{owner[0]}"' else x for x in (a, b))
     click_oid = env.get('_click_owner')
-    if click_oid is not None and n < RANGE_ABSENT and op in ('<', '<=', '>', '>='):
+    g7 = env.get('_click_gname7')
+    if (click_oid is not None or g7) and n < RANGE_ABSENT and op in ('<', '<=', '>', '>='):
         sides = [unwrap(x) for x in ins.args[:2]]
-        owner_side = [e[0] == 'name' and e[1] == click_oid for e in sides]
-        if any(owner_side) and (a if owner_side[1] else b) in MIRROR_PARTY:
+        # In a LOOK/USE handler (_click_gname7, bafbuild) gname[7] is the clicked object and gname[5] (active
+        # PC) / gname[6] (the user) the party: RANGE(gname[5|6], gname[7]) > 3 etc. (range-gname7-area-handlers).
+        # Not in USEWITH: GPL 149's dig handler says "too far away" when RANGE(gname[5], gname[7]) < 4.
+        owner_side = [(click_oid is not None and e[0] == 'name' and e[1] == click_oid)
+                      or (bool(g7) and tuple(e[:3]) == ('var', 'gname', 7)) for e in sides]
+        party_side = [x in MIRROR_PARTY or tuple(e[:3]) in (('var', 'gname', 5), ('var', 'gname', 6))
+                      for x, e in zip((a, b), sides)]
+        if any(owner_side) and owner_side != [True, True] and party_side[0 if owner_side[1] else 1]:
             # the PC walked up to the clicked object before the handler ran (nextto_formula): 0 or 1 DS cell
             at = [{'<': d < n, '<=': d <= n, '>': d > n, '>=': d >= n}[op] for d in (0, 1)]
             if at[0] == at[1]:
@@ -719,6 +771,12 @@ def range_formula(ins, op, n, env, chunk):
         pres = presence_formula(a, b, env)
         if pres is not None:
             return pres if op in ('<', '<=', '!=') else ('not', pres)
+    if n < RANGE_ABSENT and op in ('<', '<=', '>', '>=') and _is_copy_walk(ins, env, chunk):
+        # RANGE(other, name(-X)) with other a copy of X: the nearest other copy (DS skips the source) becomes
+        # "other"; the loop around it walks copy to copy (task range-copy-loop, copy_walk). Taken as true: the
+        # body acts on every copy by name, a no-op on absent ones, and a presence test forked every path of
+        # the area script (D1RG1D.baf 10k -> 19k lines). One pass: bafbuild (WEND), dlgbuild (passes).
+        return ('const', op in ('<', '<='))
     if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
         mirror = mirror_formula(a, b, op, n, env)
         if mirror is not None:
@@ -1744,7 +1802,9 @@ def cnf(f):
 
 def unsat(f, txt=None):
     """True if the CNF of f has a clause whose literals all contradict its one-literal clauses
-    (`!A & !B & (A | B)`). Unit resolution only: False means 'not shown contradictory'.
+    (`!A & !B & (A | B)`). A unit `Global(X,S,a)` also falsifies `Global(X,S,b)` for b != a, so
+    `Global(X,S,2) & Global(X,S,0)` is caught. Unit resolution only: False means 'not shown
+    contradictory'.
     `txt`: repr(f), when the caller has it already."""
     return _cached(('unsat', txt or formula_text(f)), lambda: _unsat(f))
 
@@ -1797,8 +1857,23 @@ def _unsat(f):
     except Untranslatable as e:
         return str(e) == 'condition is statically false'
     neg = lambda x: x[1] if x[0] == 'not' else ('not', x)
-    units = {neg(c[0]) for c in clauses if len(c) == 1}
-    return any(all(x in units for x in c) for c in clauses)
+    units = [c[0] for c in clauses if len(c) == 1]
+    false = {neg(u) for u in units}
+    value = {}                                             # (var, scope) -> value forced by a unit
+    for u in units:
+        m = u[0] == 'lit' and _GLOBAL_EQ.match(u[1])
+        if m:
+            value.setdefault(m[1].upper(), set()).add(int(m[2]))
+
+    def is_false(x):
+        if x in false:
+            return True
+        m = x[0] == 'lit' and _GLOBAL_EQ.match(x[1])
+        return bool(m) and any(v != int(m[2]) for v in value.get(m[1].upper(), ()))
+    return any(all(is_false(x) for x in c) for c in clauses)
+
+
+_GLOBAL_EQ = re.compile(r'Global\(("[^"]*","[^"]*"),(-?\d+)\)$')
 
 
 def _cnf_ok(f):

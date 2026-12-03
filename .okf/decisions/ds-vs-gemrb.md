@@ -42,7 +42,7 @@ See also [Port decisions](/decisions/port-decisions.md), [Click interaction mode
 | Start menu | DS1 menu (WIND 3000): START GAME / CREATE CHARACTERS / LOAD SAVED GAME / EXIT TO DOS in fiery lettering | Same entries and lettering on BG-style stone buttons under the DS1 title card; Start game opens the pregen party picker; Load disabled | Fixed ([startup-menu](/tasks/startup-menu.md)); load screen still to do ([start-menu-load-game](/tasks/start-menu-load-game.md)) |
 | Overall UI | DS panels | Demo placeholder UI | Deliberate goal: a DS/BG2 mix ([ui-mix](/ideas/ui-mix.md), Phase 4) |
 | Art | Original resolution | 3x upscaled placeholders | Deliberate (user, 2026-11-23); replaced in [Phase 6](/tasks/phase-6-art.md) |
-| Sprite colours | Region tint and palette cycling | PAL 1 colours only | To fix ([sprite-palettes](/tasks/sprite-palettes.md)) |
+| Sprite colours | Region tint and palette cycling | Region palette per placed sprite (GPLDATA PAL <region>), PAL 1 for PCs, spawned creatures and effects; no cycling | Tint done ([sprite-palettes](/tasks/sprite-palettes.md)); cycling to fix ([sprite-palette-cycling](/tasks/sprite-palette-cycling.md)) |
 | Walls | Actors drawn behind walls | Actors drawn over baked-in walls | To fix ([wall-occlusion](/tasks/wall-occlusion.md)) |
 | Music and sound | XMI music, VOC effects | None | To fix ([music-and-sound](/tasks/music-and-sound.md)) |
 | Cinematics | CMAT pictures and the ending | None | To fix ([cinematic-requests](/tasks/cinematic-requests.md)) |

@@ -22,6 +22,7 @@ generated:
 - Follow build_game.extract from "exits" to "hidden cell doors": `driver` over `g.gpldata`, `bafbuild.translate_inits`, talk dialogs, USEWITH, name-wide actions, cell doors. Factor the shared steps out of build_game.extract rather than copying them. DS1 output must stay identical.
 - The DS2 GPL disassembly is done ([ds2-gpl-disassembly](/tasks/ds2-gpl-disassembly.md)), and earlier tasks already ran the translator on DS2 scripts ([ds2-script-translation-stall](/tasks/ds2-script-translation-stall.md), [ds2-loop-dialogs-too-deep](/tasks/ds2-loop-dialogs-too-deep.md)). Read their notes first.
 - File a task for each translator gap, with its GPL offset.
+- Sounds: the DS2 build writes DS2's BVOC as `D2S<nnn>.WAV` (`music.sound_effects`, ds2-ui-art-rules), but `translate/actions.py` plays `D1S<nnn>`: pass the prefix with the `audio` context (DS2's sound ids from `sound_effects`' return).
 
 ## Done when
 `build_ds2.py` writes DS2 dialogs and scripts that Stage B compiles without errors (baf.compile_dir raises on any bad .baf).

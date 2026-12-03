@@ -60,11 +60,11 @@
     {
       "combat": {
         "attacker": "Guard",
-        "target": "Jora",
+        "target": "Torvak",
         "result": "hit",
         "min_damage": 9
       },
-      "label": "combat outcome: Guard hit Jora for at least 9 damage"
+      "label": "combat outcome: Guard hit Torvak for at least 9 damage"
     },
     {
       "expect": "Allegiance(\"DS248_2\",255)",

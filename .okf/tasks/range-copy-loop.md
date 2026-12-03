@@ -3,11 +3,11 @@ type: task
 title: 'RANGE(name(-55), name(-55)): the loop over copies of one object'
 description: 'WHILE RANGE(gname[8], name(-55)) < n loops in GPL 10@0x00f3 and GPL 14@0x06eb (5 TODO lines in D1RG1D, D1RG1D01) measure from one Castle Guard copy to the next; find what DS returns and translate the loop.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: []
-touches: [tools/translate/core.py]
+touches: [tools/translate/core.py, tools/translate/bafbuild.py]
 tags: [conditions, translator, range]
 generated:
   by: claude-code/claude-opus-5-5
@@ -17,6 +17,8 @@ generated:
 # RANGE(name(-55), name(-55)): the loop over copies of one object
 
 ## Goal
+Result (2026-12-03): done. `core.copy_walk` takes RANGE(other, name(-X)) with other a copy of X as true and bafbuild runs its loop once (the body already acts on every copy): D1RG1D's GF076 init now sends all DS55 copies hunting (OR55 = 18, Attack), D1RG1D01 turns them hostile; the 5 TODO lines and 3 dialog notes are gone, D1RG1D.baf +3 lines. Scenario `range_copy_loop` passes; the old build lacked OR55 = 18 there (checked by diff, not by a failing run). Details in translator-internals "Copy walks".
+
 The 5 TODO lines "RANGE between objects the owner is not one of: RANGE(name(-55), name(-55))" (D1RG1D GPL 10@0x0100, D1RG1D01 GPL 14@0x06f8) translate.
 
 ## Context

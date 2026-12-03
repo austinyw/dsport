@@ -18,6 +18,11 @@ from gff import GFF
 import dsimg
 
 BMP, TOP, ROWS = 3007, 142, 58      # the panel inside BMP 3007
+# (BMP, top row) of the 320x58 panel per game: DS2's RESOURCE.GFF has no BMP 3007; its grey stone panel is
+# BMP 12003, rows 0-57 of a 320x200 frame (ds2-ui-art-rules). panel_art takes the first one the game has.
+PANELS = ((BMP, TOP), (12003, 0))
+# The 98x32 stone button face (store, start menu): DS1 BMP 5016, DS2 BMP 19003 (the same art)
+BUTTONS = (5016, 19003)
 SCALE = 3                           # 320x200 -> 960 px, the font uses 2 (fonts.SCALE)
 RIM = 8                             # unscaled corner/rim size kept as is by the nine-slice
 # The message window's heights (closed, dialog open), see DSDialogUI.SIZES. GemRB blits a window
@@ -29,11 +34,17 @@ SIZES = {f'{p}{w}': (w, h) for p, h in HEIGHTS.items() for w in WIDTHS}
 
 
 def panel_art(game_dir):
-    """-> RGBA PIL image of the 320x58 panel."""
+    """-> RGBA PIL image of the 320x58 panel (DS1 or DS2, see PANELS)."""
     res = GFF(os.path.join(game_dir, 'RESOURCE.GFF'))
     pal = dsimg.palette(res.get('PAL ', 1000))
-    im = dsimg.decode(res.get('BMP ', BMP)).to_image(pal).convert('RGBA')
-    return im.crop((0, TOP, im.width, TOP + ROWS))
+    bmp, top = next((b, t) for b, t in PANELS if b in res.types['BMP '])
+    im = dsimg.decode(res.get('BMP ', bmp)).to_image(pal).convert('RGBA')
+    return im.crop((0, top, im.width, top + ROWS))
+
+
+def button_bmp(res):
+    """-> the id of the game's stone button face (BUTTONS) in RESOURCE.GFF `res`."""
+    return next(b for b in BUTTONS if b in res.types['BMP '])
 
 
 def nine_slice(art, w, h, scale=SCALE, rim=RIM):

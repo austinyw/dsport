@@ -20,7 +20,7 @@ Move triggers (session 4)
 - CREATE_MOVE_TILE_TRIGGER(x, y, off, chunk, gate) / CREATE_MOVE_BOX_TRIGGER(x, y, w, h, off, chunk, gate)
   seen while running the init are collected (also from called GPL functions). DS fires the handler
   when a party member steps onto a cell of the box. Each becomes an ARE proximity region (trapped,
-  TRAP_RESET, invisible) whose script is the handler: `Entered([ANYONE])` + path condition.
+  TRAP_RESET, invisible) whose script is the handler: `Entered(Player1)` + path condition.
   GemRB fires Entered once per entry into the polygon (IF_INTRAP), DS once per step: same for a
   one-cell trigger, fewer firings for a box walked across.
 - Handlers that exits.py turned into travel regions (party TELEPORT elsewhere) become those regions' scripts
@@ -175,8 +175,11 @@ class InitBuilder:
         self.flush(env, actions)
         # the known object registers too (GPL 47: the zombie a CLONE made is OTHER when the text returns)
         regs = {k: v for k, v in env.items() if isinstance(k, str) and k.startswith('_reg')}
-        if '_click_owner' in env and any(i.name == 'NEXTTO' for i in self.chunk(key).ins):
+        ins = self.chunk(key).ins
+        if '_click_owner' in env and any(i.name == 'NEXTTO' for i in ins):
             regs['_click_owner'] = env['_click_owner']
+        if env.get('_click_gname7') and any(C.has_call(i, C.click_range_call) for i in ins):
+            regs['_click_gname7'] = True
         name = self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid),
                                       seed={**self.dialog_seed(key[1], stack, env), **regs})
@@ -233,6 +236,8 @@ class InitBuilder:
             env0['_owner'] = (self.owner, self.host in ('actor', 'sensor'))  # gname[6]/[7]: id + Range (core)
         if self.click_owner is not None:
             env0['_click_owner'] = self.click_owner
+            if getattr(self, 'click_gname7', False):
+                env0['_click_gname7'] = True
         here = {d.oid for _w, grp, _t in getattr(ar, 'door_groups', []) for d in grp}
         # core.door_of: object id -> (its ARE door, placed in this region), or None
         env0['_door'] = lambda oid: (lambda ref: ref and (ref, oid in here))(self.ctx.door(oid))
@@ -369,6 +374,8 @@ class InitBuilder:
                                  actions + [f'SetGlobal("{name}","GLOBAL",{val})'], depth + 1)
                         path = C.simplify(('and', [path, C.negate(g)])); addr = tgt; continue
                 if f[0] == 'const':
+                    if f[1] and C.copy_walk(e, env, cid):
+                        env['_copy_walk'] = True          # the next WEND leaves the loop (copy_walk)
                     addr = nxt if f[1] else tgt; continue
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'branch budget')
@@ -377,6 +384,10 @@ class InitBuilder:
                 path = C.simplify(('and', [path, C.negate(f)])); addr = tgt; continue
             if n in ('ELSE', 'WEND', 'JUMP'):
                 tgt = gplir.addr_of(ins.args[0])
+                if tgt <= addr and n == 'WEND' and env.pop('_copy_walk', False):
+                    # a walk over copies: the pass acted on all of them; resume after the loop next tick, as any
+                    # loop does (going on inline grew D1RG1D.baf from 10k to 16k lines)
+                    return self.cut(key, nxt, stack, env, path, actions, 'loop')
                 if tgt <= addr:                           # a loop: one iteration per tick
                     return self.cut(key, tgt, stack, env, path, actions, 'loop')
                 addr = tgt; continue
@@ -1587,8 +1598,11 @@ def translate_inits(ctx, regions, src_dir):
                 hu = h.build_handler(ch, off)
                 hhead = (f'{name}: move-trigger handler GPL {ch}@{off:#06x} (region {rid:02X}), '
                          f'{kind} script; {len(hu)} unit(s), {len(h.todo)} TODO(s).')
-                # region scripts run every tick (Map::UpdateScripts -> InfoPoint::Update), so arm blocks do too
-                _write(bdir, name, units_baf(hu, h.pc, ['Entered([ANYONE])'], hhead,
+                # region scripts run every tick (Map::UpdateScripts -> InfoPoint::Update), so arm blocks do too.
+                # DS moves the party as one figure (the leader's cell): a box fires for Player1 only, else each
+                # member walking in after it restarts the handler (and its dialog cancels a 'Yes' teleport)
+                who = 'Player1' if kind == 'proximity region' else '[ANYONE]'
+                _write(bdir, name, units_baf(hu, h.pc, [f'Entered({who})'], hhead,
                                              start_head=EXIT_RELEASE if kind == 'travel region' else (),
                                              arm_sets=True))
                 scripts[(ch, off)] = name
@@ -1737,6 +1751,7 @@ def translate_inits(ctx, regions, src_dir):
             h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
                             host=eff_host, owner=oid, pc=f'P{letter}{oid}_{i + 1}',
                             click_owner=oid if click else None)
+            h.click_gname7 = bool(click) and letter in CLICK_ORDER    # LOOK/USE: gname[7] is the clicked object
             hu = h.build_handler(ch, off)
             var = f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})'
             head_text = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '

@@ -10,7 +10,8 @@ from the MPFB extension (installed in the user's Blender: `blender --online-mode
 Each sequence is keyed on its own stretch of the timeline, and every sequence is rendered in the 8 IE
 directions with an orthographic camera and a transparent background:
   <out dir>/<seq>_d<dir>_<frame>.png   d 0 S, 1 SW, 2 W, 3 NW, 4 N, 5 NE, 6 E, 7 SE (IE orient / 2)
-  <out dir>/frames.json                sequences, frame counts, the feet's pixel position (the BAM centre)
+  <out dir>/<seq>_d<dir>_<frame>_id.png  the role pass: each material flat in its clown-colour role's ID colour
+  <out dir>/frames.json                sequences, frame counts, the feet's pixel position (the BAM centre), roles
 The camera looks from the south (screen down = world -Y), tilted --elev degrees below the horizon; --ppm is
 pixels per metre in the image plane, so a 1.8 m figure is about 1.8 * ppm * cos(elev) px tall plus its foot.
 """
@@ -28,8 +29,13 @@ def opt(name, default, cast=float):
 
 
 SIZE = opt('--size', 256, int)          # square render, px: a body lying down needs about 110 px beside the feet
-ELEV = opt('--elev', 45.0)              # camera tilt below the horizon, degrees
-PPM = opt('--ppm', 62.0)                # px per metre in the image plane
+# DS1's own view (measured on D1RG02, 2026-12-03, sprite3d-camera-angle): square 16 px tiles and
+# horizontal cliff edges with only south faces showing, so the camera looks straight from the south
+# along the world grid (not the IE diagonal); the painted stone rings on the ground are ellipses of
+# about 0.77 height/width (255x195 and 195x155 area px), sin(elev) = 0.77, so about 50 degrees down.
+ELEV = opt('--elev', 50.0)              # camera tilt below the horizon, degrees
+# 68 px/m keeps a 1.8 m figure at 1.8 * 68 * cos(50) = 79 px, the DS human PC's 78 px (3x upscaled)
+PPM = opt('--ppm', 68.0)                # px per metre in the image plane
 ONLY = set(opt('--seq', '', str).split(',')) - {''}
 BODY = opt('--body', 'mannequin', str)
 
@@ -62,9 +68,17 @@ BONES = {
 }
 
 
-def material(name, rgb):
+# IE clown-colour roles in palette order (CharAnimations SetupPaperdollColours); the role pass draws each
+# material flat in its role's colour here, and sprite3d.py maps every pixel to that role's 12-entry range
+ROLES = ('metal', 'minor', 'major', 'skin', 'leather', 'armor', 'hair')
+ROLE_RGB = ((1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0), (1, 0, 1), (0, 1, 1), (1, 1, 1))
+
+
+def material(name, rgb, role):
+    """A lit material (the Principled base colour) whose viewport colour is its role's ID colour, which the
+    Workbench role pass draws."""
     m = bpy.data.materials.new(name)
-    m.diffuse_color = (*rgb, 1)
+    m.diffuse_color = (*ROLE_RGB[ROLES.index(role)], 1)
     m.use_nodes = True
     bsdf = m.node_tree.nodes.get('Principled BSDF')
     if bsdf:
@@ -101,8 +115,10 @@ def build_figure(parts_too=True):
         arm.hide_render = True
         return facing, arm
 
-    skin, cloth, leather, metal = (material('skin', (0.55, 0.32, 0.2)), material('cloth', (0.45, 0.3, 0.12)),
-                                   material('leather', (0.25, 0.15, 0.08)), material('metal', (0.6, 0.6, 0.62)))
+    skin, cloth, leather, metal = (material('skin', (0.55, 0.32, 0.2), 'skin'),
+                                   material('cloth', (0.45, 0.3, 0.12), 'major'),
+                                   material('leather', (0.25, 0.15, 0.08), 'leather'),
+                                   material('metal', (0.6, 0.6, 0.62), 'metal'))
     # part: (bone, primitive, size, centre in world, material)
     parts = [
         ('hips', 'cube', (0.36, 0.2, 0.22), (0, 0, 0.98), cloth),
@@ -160,22 +176,27 @@ def build_mpfb(facing):
     rig = HS.add_builtin_rig(body, 'default')
     rig.parent = facing
     # clothing painted on by region (rest pose, metres; the arms hang out sideways there, so |x| picks the torso)
-    skin, cloth, leather = (material('skin', (0.55, 0.32, 0.2)), material('cloth', (0.62, 0.42, 0.16)),
-                            material('leather', (0.22, 0.12, 0.06)))
-    for m in (skin, cloth, leather):
+    mats = (material('skin', (0.55, 0.32, 0.2), 'skin'), material('cloth', (0.62, 0.42, 0.16), 'major'),
+            material('leather', (0.22, 0.12, 0.06), 'leather'), material('hair', (0.12, 0.08, 0.05), 'hair'))
+    base = len(body.data.materials)                   # MPFB may already have given the body a material
+    for m in mats:
         body.data.materials.append(m)
     mw = body.matrix_world
+    top = max((mw @ v.co).z for v in body.data.vertices)
     for p in body.data.polygons:
         c = mw @ p.center
         torso = abs(c.x) < 0.22
         if torso and 0.90 < c.z < 0.97:
-            p.material_index = 2                      # belt
+            k = 2                                     # belt
         elif torso and 0.72 < c.z < 1.42:
-            p.material_index = 1                      # tunic down to mid-thigh
+            k = 1                                     # tunic down to mid-thigh
         elif c.z < 0.30:
-            p.material_index = 2                      # boots
+            k = 2                                     # boots
+        elif c.z > top - 0.07 or (c.z > top - 0.17 and c.y > 0.0):
+            k = 3                                     # short hair: the crown and the back of the head (face is -Y)
         else:
-            p.material_index = 0
+            k = 0
+        p.material_index = base + k
     body.data.update()
     bpy.context.view_layer.objects.active = body
     bpy.ops.object.shade_smooth()
@@ -185,7 +206,7 @@ def build_mpfb(facing):
     bpy.ops.mesh.primitive_cube_add(size=1, location=wrist + Vector((0, -0.36, 0)))
     sword = bpy.context.active_object
     sword.scale = (0.035, 0.72, 0.05)
-    sword.data.materials.append(material('metal', (0.6, 0.6, 0.62)))
+    sword.data.materials.append(material('metal', (0.6, 0.6, 0.62), 'metal'))
     bpy.context.view_layer.update()
     world = sword.matrix_world.copy()
     pb = rig.pose.bones['wrist.R']
@@ -343,7 +364,7 @@ def setup_scene():
 
     sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
     sun.data.energy = 3.5
-    sun.rotation_euler = (math.radians(40), math.radians(-25), math.radians(-35))   # light from the upper left
+    sun.rotation_euler = (math.radians(40), math.radians(-25), math.radians(-35))   # light from the upper left, as DS1's boulders and statues
     sc.collection.objects.link(sun)
     return sc, cam
 
@@ -362,20 +383,31 @@ def main():
     feet = world_to_camera_view(sc, cam, Vector((0, 0, 0)))
     anchor = (round(feet.x * SIZE), round((1 - feet.y) * SIZE))
     info = {'size': SIZE, 'elev': ELEV, 'ppm': PPM, 'engine': sc.render.engine, 'anchor': anchor,
-            'blender': bpy.app.version_string, 'seqs': {}}
-    for seq, n in SEQS.items():
-        if ONLY and seq not in ONLY:
-            continue
-        info['seqs'][seq] = n
-        for d in range(8):
-            facing.rotation_euler = (0, 0, math.radians(-45 * d))
-            for k in range(n):
-                sc.frame_set(start[seq] + k)
-                sc.render.filepath = os.path.join(OUT, f'{seq}_d{d}_{k:02d}.png')
-                bpy.ops.render.render(write_still=True)
+            'blender': bpy.app.version_string, 'seqs': {},
+            'roles': list(ROLES), 'role_rgb': [[255 * c for c in rgb] for rgb in ROLE_RGB]}
+    seqs = {s: n for s, n in SEQS.items() if not ONLY or s in ONLY}
+    info['seqs'] = seqs
+    lit = sc.render.engine
+    # pass 1 lit (luminance), pass 2 roles: Workbench, flat material (= role ID) colour, no antialiasing or
+    # dithering, so every pixel holds exactly one role colour
+    for engine, tag in ((lit, ''), ('BLENDER_WORKBENCH', '_id')):
+        sc.render.engine = engine
+        if tag:
+            sh = sc.display.shading
+            sh.light, sh.color_type = 'FLAT', 'MATERIAL'
+            sh.show_object_outline = sh.show_cavity = sh.show_shadows = sh.show_specular_highlight = False
+            sc.display.render_aa = 'OFF'
+            sc.render.dither_intensity = 0.0
+        for seq, n in seqs.items():
+            for d in range(8):
+                facing.rotation_euler = (0, 0, math.radians(-45 * d))
+                for k in range(n):
+                    sc.frame_set(start[seq] + k)
+                    sc.render.filepath = os.path.join(OUT, f'{seq}_d{d}_{k:02d}{tag}.png')
+                    bpy.ops.render.render(write_still=True)
     with open(os.path.join(OUT, 'frames.json'), 'w', encoding='utf-8') as f:
         json.dump(info, f, indent=1)
-    print('RENDERED', sum(info['seqs'].values()) * 8, 'frames to', OUT, 'engine', sc.render.engine, 'anchor', anchor)
+    print('RENDERED', sum(info['seqs'].values()) * 8, 'frames (+ role pass) to', OUT, 'engine', lit, 'anchor', anchor)
 
 
 main()

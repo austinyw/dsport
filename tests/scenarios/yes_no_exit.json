@@ -1,6 +1,6 @@
 {
   "name": "yes_no_exit",
-  "about": "Exits behind ASK_YES_NO: region 26's move box Move1 runs GPL 60@0x09bb, which prints 'A hole in the ground leads down into darkness. Do you wish to enter?' and teleports the party to region 28 on yes (dialog S0601469: replies Yes / No). 'No' leaves the party where it is; walking in again and answering 'Yes' takes it to D1RG28.",
+  "about": "Exits behind ASK_YES_NO: region 26's move box Move1 runs GPL 60@0x09bb, which prints 'A hole in the ground leads down into darkness. Do you wish to enter?' and teleports the party to region 28 on yes (dialog S0601469: replies Yes / No). 'No' leaves the party where it is; walking in again and answering 'Yes' takes it to D1RG28. Runs on pregen party 1: the box handler is guarded by Entered(Player1) (bafbuild translate_inits), so trailing members don't restart the dialog and cancel the 'Yes' teleport.",
   "start": {
     "area": "D1RG26",
     "pos": [4896, 3820]
