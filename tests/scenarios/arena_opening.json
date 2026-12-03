@@ -85,7 +85,7 @@
       "shot": "bout"
     },
     {
-      "wait": 8000
+      "wait": 2000
     },
     {
       "combat": {
@@ -120,6 +120,14 @@
     {
       "expect": "Global(\"DSBOUT\",\"GLOBAL\",2)",
       "label": "the bout is over once the rampager and both of 269 are dead"
+    },
+    {
+      "expect": "!Dead(\"DS296\")",
+      "label": "Celgor is alive: the foes' deaths ended the bout, not his (he loses an 8 s fight: arena-opening-flaky)"
+    },
+    {
+      "expect": "GlobalGT(\"SPRITE_IS_DEADDS171\",\"GLOBAL\",0)",
+      "label": "the rampager died"
     },
     {
       "expect": "GlobalGT(\"SPRITE_IS_DEADDS269\",\"GLOBAL\",1)",
