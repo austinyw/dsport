@@ -136,6 +136,37 @@ def extract(regions=None):
         ab.add_to_area(area, reg.pal)                       # sprites take the region's palette
         areas[r] = area
         conv.append((name, entry))
+    to_area = rgn2area.to_area
+    ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sound_ids, song_idx, region_tracks))
+    # area sources: <src>/areas/<AREA>.yaml + png
+    for r, a in areas.items():
+        areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
+    # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)
+    itms, nicons = items.convert(g, recs, bino, strref)
+    print(f'  {len(itms)} items ({len(recs) - len(itms)} scenery records skipped), {nicons} icons')
+    # DS1 races, classes and ability rules as BG2-style chargen tables
+    print(f"  {len(rules.write(bino, strref, os.path.join(DS1_DATA, 'DSUN.EXE')))} rule tables")
+    strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
+    open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
+    # start: DS1 new game is region 42 at (488, 152) original px (yuan-ti dsun-exe-reference: DS:117E/1180), in the pen
+    start, (ex, ey) = conv[0]
+    if regions[0] == START_REGION:
+        ex, ey = to_area(areas[START_REGION], *START_PX)
+    with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
+        f.write(f'# new game start (Stage A)\nstart_area: {json.dumps(start)}\nstart_pos: {json.dumps([int(ex), int(ey)])}\n')
+    print(f'  {len(areas)} areas, {len(ab.done)} actor types, {n_exits} exits')
+    buildstamp.clear(buildstamp.STAMP_A)                  # a failed swap leaves no stamp
+    swap_dir(src, SRCDIR)
+    buildstamp.write_a(SOURCES)
+    print('extracted', SRCDIR)
+
+
+def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_types=None, sound_prefix='D1S',
+                   pic_prefix='D1P'):
+    """Stage A for both games (build_ds2.extract too): exits, the translator's dialogs, scripts, stores, journal and
+    strings.tra, and what they add to the areas and binaries, up to the hidden cell doors. audio: (sound ids, music
+    sections, region tracks); records: the game's RECORDS folder; item_types: items.base_types (DS1: GPLDATA);
+    sound_prefix: the BVOC WAV names (music.sound_effects); pic_prefix: the portrait BMPs. -> (ctx, number of exits)"""
     # exits: travel regions + destination entrances (approximation, see exits.py)
     S = rgn2area.SCALE
 
@@ -168,7 +199,8 @@ def extract(regions=None):
             n_exits += 1
     # dialogs: GPL talk handlers -> <src>/dlg/*.d, text/strings.tra, todo/
     sys.setrecursionlimit(20000)
-    ctx = driver.Ctx(g.gpldata, areas, S, audio=(sound_ids, song_idx, region_tracks))
+    ctx = driver.Ctx(g.gpldata, areas, S, audio=audio, records=records, item_types=item_types,
+                     sound_prefix=sound_prefix)
     assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
     print(f'  dialogs: {dict(tstats)}')
     # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)
@@ -217,13 +249,13 @@ def extract(regions=None):
     # speaker portraits: the PORT id each talk dialog shows (SHOW_PIC) -> its speaker's CRE
     chosen, seen = actors.speaker_portraits(ctx.speakers, ctx.pics)
     multi = {o: list(d) for o, d in sorted(seen.items()) if len(d) > 1}
-    print(f'  {actors.set_portraits(bino, chosen)} speakers got a portrait '
+    print(f'  {actors.set_portraits(bino, chosen, pic_prefix)} speakers got a portrait '
           f'({len(set().union(*ctx.speakers.values()))} speakers); several ids: {multi}')
     actors.write_portrait_report(os.path.join(src, 'todo', 'portraits.json'), ctx, chosen)   # portrait_gaps.py
     # script dialogs: a helper owner shows their DS portrait (or none: narration) instead of Player1's face
-    have = {p for d in ctx.pics.values() for p in d if os.path.exists(os.path.join(bino, f'D1P{p:03d}L.bmp'))}
+    have = {p for d in ctx.pics.values() for p in d if os.path.exists(os.path.join(bino, f'{pic_prefix}{p:03d}L.bmp'))}
     by_id, wrapped = bafbuild.narrator_dialogs(ctx, src, have)
-    actors.write_narrators(ab, bino, os.path.join(src, 'baf'), by_id)
+    actors.write_narrators(ab, bino, os.path.join(src, 'baf'), by_id, pic_prefix)
     print(f'  script dialogs: {sum(map(len, by_id.values()))} on helper owners '
           f'({len(by_id.get(0, []))} narration, {len(by_id) - (0 in by_id)} portraits); '
           f'{wrapped} owner actions kept on Player1')
@@ -255,27 +287,7 @@ def extract(regions=None):
     for r, cells in cell_doors.items():
         rgn2area.add_cell_doors(areas[r], r, cells, cell_sights.get(r, ()))
     print(f'  {sum(len(c) for c in cell_doors.values())} cell doors in {len(cell_doors)} areas')
-    # area sources: <src>/areas/<AREA>.yaml + png
-    for r, a in areas.items():
-        areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
-    # items: DS item records -> DI<rdff>.ITM + DIB<bmp>.BAM icons (+ dsitems.2da)
-    itms, nicons = items.convert(g, recs, bino, strref)
-    print(f'  {len(itms)} items ({len(recs) - len(itms)} scenery records skipped), {nicons} icons')
-    # DS1 races, classes and ability rules as BG2-style chargen tables
-    print(f"  {len(rules.write(bino, strref, os.path.join(DS1_DATA, 'DSUN.EXE')))} rule tables")
-    strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
-    open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
-    # start: DS1 new game is region 42 at (488, 152) original px (yuan-ti dsun-exe-reference: DS:117E/1180), in the pen
-    start, (ex, ey) = conv[0]
-    if regions[0] == START_REGION:
-        ex, ey = to_area(areas[START_REGION], *START_PX)
-    with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
-        f.write(f'# new game start (Stage A)\nstart_area: {json.dumps(start)}\nstart_pos: {json.dumps([int(ex), int(ey)])}\n')
-    print(f'  {len(areas)} areas, {len(ab.done)} actor types, {n_exits} exits')
-    buildstamp.clear(buildstamp.STAMP_A)                  # a failed swap leaves no stamp
-    swap_dir(src, SRCDIR)
-    buildstamp.write_a(SOURCES)
-    print('extracted', SRCDIR)
+    return ctx, n_exits
 
 
 def _rules_data(mod):

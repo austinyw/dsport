@@ -12,9 +12,12 @@ from plain import dsrc
 
 
 class Ctx:
-    def __init__(self, gpldata, areas, scale, tra=None, audio=None):
+    def __init__(self, gpldata, areas, scale, tra=None, audio=None, records=None, item_types=None, sound_prefix='D1S'):
+        """records: the game's RECORDS folder (DS1's by default); item_types: items.base_types (DS1: from gpldata);
+        sound_prefix: the BVOC WAV names SOUND plays (music.sound_effects: D1S, the DS2 build D2S)."""
         self.g = gpldata
         self.sounds, self.song_idx, self.region_tracks = audio if audio else (set(), {}, {})
+        self.sound_prefix = sound_prefix
         self._track_max = {}
         for t, s in self.song_idx:
             if s > self._track_max.get(t, 0):
@@ -23,11 +26,12 @@ class Ctx:
         self.consts = C.scan_constants(gpldata, self.ft)
         self.returning = C.scan_returning(gpldata, self.ft)   # objects that come back from region 255
         self.talkers = C.scan_talkers(gpldata, self.ft)       # objects with a talk handler somewhere
-        recs = os.path.join(paths.RECORDS, 'item_records.json')
+        records = records or paths.RECORDS
+        recs = os.path.join(records, 'item_records.json')
         recs = json.load(open(recs)) if os.path.exists(recs) else []
-        C.ITEMS = items.converted_ids(gpldata, recs)
+        C.ITEMS = items.converted_ids(gpldata if item_types is None else item_types, recs)
         C.ITEM_NAMES = {r['rdff']: r['name'] or r['base_name'] for r in recs}
-        mons = os.path.join(paths.RECORDS, 'monsters.json')
+        mons = os.path.join(records, 'monsters.json')
         C.MINDS = ({m['rdff_id']: m.get('mind', 2) for m in json.load(open(mons))}   # actors.py: default 2
                    if os.path.exists(mons) else {})
         self.usewith = C.scan_usewith(gpldata, self.ft)       # object -> items it reacts to (USEWITH)
