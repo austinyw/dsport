@@ -215,7 +215,22 @@ ALIGNS = [   # row, name, value, colname, usability, desc
 ALIGN_COLS = ['L_G', 'L_N', 'L_E', 'N_G', 'N_N', 'N_E', 'C_G', 'C_N', 'C_E']
 
 
+# DS2 (ds2-ui-art-rules, 2026-12-03): its DSUN.EXE holds the same race masks (file 0x43880) and the same STR
+# tables at DS1's offsets + DS2_STR_SHIFT, but not the grid: that is RESOURCE.GFF DATA 1001 beside it, the
+# same 576 bytes as DS1's. A DS2 install is one with OBJEX.GFF beside DSUN.EXE (as region.Game).
+DS2_GRID_DATA, DS2_STR_SHIFT = 1001, 0x4710
+
+
+def _is_ds2(exe_path):
+    return os.path.exists(os.path.join(os.path.dirname(exe_path), 'OBJEX.GFF'))
+
+
 def read_grid(exe_path):
+    if _is_ds2(exe_path):
+        from gff import GFF
+        grid = GFF(os.path.join(os.path.dirname(exe_path), 'RESOURCE.GFF')).get('DATA', DS2_GRID_DATA)
+        assert len(grid) == GRID_SIZE, ('not the DS2 grid', len(grid))
+        return grid
     exe = open(exe_path, 'rb').read()
     return exe[GRID_OFFSET:GRID_OFFSET + GRID_SIZE]
 
@@ -237,10 +252,11 @@ STR_BEND_BARS = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 4, 4, 7, 7, 10, 13, 16, 50,
 
 def str_tables(exe_path):
     exe = open(exe_path, 'rb').read()
-    sb = lambda off: [b - 256 if b > 127 else b for b in exe[off:off + 26]]
+    shift = DS2_STR_SHIFT if _is_ds2(exe_path) else 0
+    sb = lambda off: [b - 256 if b > 127 else b for b in exe[off + shift:off + shift + 26]]
     hit, dmg = sb(STR_HIT_OFFSET), sb(STR_DAMAGE_OFFSET)
     assert hit[18] == 2 and dmg[18] == 4 and hit[25] == 7 and dmg[25] == 14, ('not the DS1 STR tables', hit, dmg)
-    carry = struct.unpack_from('<52h', exe, STR_CARRY_OFFSET)
+    carry = struct.unpack_from('<52h', exe, STR_CARRY_OFFSET + shift)
     press = [carry[2 * i + 1] // 10 for i in range(26)]
     assert carry[20:22] == (400, 1150) and press[18] == 330 and press[25] == 1750, ('not the DS1 carry table', carry)
     cols = ['TO_HIT', 'DAMAGE', 'BEND_BARS_LIFT_GATES', 'WEIGHT_ALLOWANCE']

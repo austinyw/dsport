@@ -25,7 +25,7 @@ from plain import areasrc, dsrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, items
-import dialogui, fonts, loadui, mapflags, portraits, startui, storeui
+import dialogui, fonts, loadui, mapflags, music, portraits, rules, startui, storeui
 import buildstamp
 from build_game import AVATAR_ROWS, SOURCES, Tlk, compile_game, swap_dir
 
@@ -40,13 +40,14 @@ def extract(regions=None):
         shutil.rmtree(src)
     bino = os.path.join(src, 'bin', 'override')
     os.makedirs(bino)
-    # UI art (as build_game.extract). DS2's RESOURCE.GFF has the font and load screens, but not the DS1 panel BMP 3007
-    # or CINE.GFF, so the message, store and start-menu art are DS1's for now (ds2-ui-art-rules). Not here yet: the
-    # rule tables (no DS2 chargen or pregens), cinematics, sounds and music (ds2-music-area-wiring).
+    # UI art (as build_game.extract), all from DS2's own RESOURCE.GFF but the portraits (both sets, as DS1): DS2 has
+    # no BMP 3007 or CINE.GFF, so the panel, button and title card are other ids (dialogui.PANELS/BUTTONS,
+    # startui.DS2_TITLE; ds2-ui-art-rules). Not here yet: cinematics (ds2-cinematics) and music (ds2-music-area-wiring).
     portraits.main(bino, DS1_DATA, DS2_DATA)
     fonts.main(DS2_DATA, bino)
     for write in (dialogui.main, storeui.art, startui.art):
-        write(DS1_DATA, bino)
+        write(DS2_DATA, bino)
+    print(f'  audio: {len(music.sound_effects(DS2_DATA, bino, "D2S"))} sounds (D2S<nnn>.WAV)')
     mapflags.main(bino)
     loadui.main(DS2_DATA, bino)
     g = Game(DS2_DATA)
@@ -84,6 +85,9 @@ def extract(regions=None):
         f.write(f'# new game start (DS2 Stage A)\nstart_area: "{start}"\nstart_pos: [{int(ex)}, {int(ey)}]\n')
     itms, nicons = items.convert(g, recs, bino, strref)
     print(f'  {len(itms)} items ({nicons} icons)')
+    # Rule tables from DS2's DSUN.EXE + RESOURCE.GFF DATA 1001 (rules.read_grid): the same as DS1's, level cap
+    # included (DS2's own cap is ds2-level-cap's)
+    print(f"  {len(rules.write(bino, strref, os.path.join(DS2_DATA, 'DSUN.EXE')))} rule tables")
     strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
     buildstamp.clear(paths.DS2.stamp_a)                   # a failed swap leaves no stamp
     swap_dir(src, DS2_SRCDIR)
