@@ -114,7 +114,7 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   with the same 3 s settle, and off screen only fails at aim_timeout (5000):
                                    //   MoveViewObject runs late under load, talk-click-serf-flaky;
                                    //   "center": false leaves the view as it is, e.g. right after a dialog)
-    {"do": "IE action", "who": 1, "time": 500},   // who 0 = the area (the harness drops a hovered actor first)
+    {"do": "IE action", "who": 1, "time": 500},   // who 0 = the area (the harness drops a hovered actor first); GemRB drops an action missing from action.ids/gemact.ids silently, so the report prints "WARN ... not in action.ids" for one (harness.unknown_do_actions; add missing GemRB actions to tools/gen_ids.py EXTRA_ACTIONS)
     {"key": "esc", "time": 1000},  // the driver posts a key press (esc, space, enter, tab, r: harness.KEYS)
     {"until": "<trigger>", "timeout": 10000},
     {"expect": "<trigger>", "label": "what it means"},
