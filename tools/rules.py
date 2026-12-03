@@ -433,6 +433,12 @@ def tables(grid, strref):
                                 c['multi'], c['id'], c['hp'], f"0x{c['use']:08X}"] + allowed +
                      [0, conbon, c['mcwas']]))
     out['CLASSES.2DA'] = _table(cols, rows, '0')
+    # clastext.2da: GemRB after 0.9.5 (badf5175b, f87a91874) reads the class IDs and names from here, not from
+    # classes.2da (InitActorTables dereferences it unchecked: a crash without it). Same rows as classes.2da;
+    # CLASSID sits at column 5 like classes.2da's ID, so itemuse.2da's MCOL 5 finds the row on both versions
+    # (master looks MCOL up in clastext, then reads VCOL from classes). 0.9.5 ignores this table.
+    out['CLASTEXT.2DA'] = _table(['LOWER', 'MIXED', 'DESCSTR', 'KITID', 'UNUSED', 'CLASSID'],
+                                 [(r, [v[0], v[1], v[2], '*', '*', v[5]]) for r, v in rows], '0')
 
     # clskills.2da: row i = class ID i
     ccols = ['DRUIDSPELL', 'CLERICSPELL', 'MAGESPELL', 'STARTXP', 'BARDSKILL', 'THIEFSKILL', 'LAYHANDS',
