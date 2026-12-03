@@ -3,7 +3,7 @@ type: task
 title: 'Sprite pilot: one humanoid rendered from a 3D model in Blender'
 description: 'Model, rig and animate one humanoid in Blender, render its sequences from the IE camera angle, write the BAMs with a script and see it stand, walk, attack, cast, get hit and die in the game: measures the real cost per creature before Phase 6 commits to 3D-rendered sprites.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 4
 size: L
 depends_on: []
@@ -21,6 +21,8 @@ Part of [Phase 6: new art](/tasks/phase-6-art.md); answers the tooling question 
 ## Why 3D (user discussion, 2026-12-02)
 The DS1 sprites look poor in GemRB. Drawing every pose by hand does not scale: a BG2-style creature needs about 9 rendered orientations (GemRB mirrors the rest) x 12-18 sequences (stand, ready, walk, 3 attacks, cast, hit, die, twitch, sleep, get up, ...) x 8-15 frames, i.e. 1000-2000 consistent frames per creature, plus weapon/shield/helmet overlays for PCs. A rigged 3D model makes orientations free (a camera loop), lets one humanoid rig and its animations be retargeted to human, elf, dwarf, mul, half-giant (scaled) and most NPCs, and turns changes into re-renders. GemRB's own wiki uses this route: [Production workflow for sprite creation](https://github.com/gemrb/gemrb/wiki/Production-workflow-for-sprite-creation) ("A 3D model is created and animated with Blender"; MakeHuman body, Clint Bellanger's isometric render script, BAMs built by hand in DLTCEP). Hand drawing stays the tool for few-frame art (portraits, icons, UI).
 
+**Result (2026-12-03): done.** The user saw the frame sheet and the in-game shots: "they look wonderful". The follow-ups are tasks under [Phase 6: new art](/tasks/phase-6-art.md): [clown colours](/tasks/sprite3d-clown-colours.md), [equipment overlays](/tasks/sprite3d-equipment-overlays.md), [build integration](/tasks/sprite3d-build-integration.md), [animation quality](/tasks/sprite3d-animation-quality.md), [non-human rigs](/tasks/sprite3d-nonhuman-rigs.md), [camera angle](/tasks/sprite3d-camera-angle.md).
+
 ## User answers (2026-12-02)
 - Blender is installed: `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe` (reports `Blender 5.3.0`, build 2026-11-10). Note: newer than the wiki's era; add-ons such as IE-AutoSpriter or MPFB may need a 5.x-compatible version.
 - No Blender MCP add-on: work headless (`blender.exe --background ... --python ...`).
@@ -30,7 +32,7 @@ The DS1 sprites look poor in GemRB. Drawing every pose by hand does not scale: a
 - Install **Blender 4.2 or later** (blender.org/download; not installed on this PC as of 2026-12-02) and say where it is (`blender.exe` path).
 - Optional, for interactive work: the **Blender MCP add-on** (blender.org/lab/mcp-server: drag the install link into Blender, allow the "lab" repository, drag again; Edit > Preferences > Add-ons > BlenderMCP > start MCP server). Claude Desktop is not needed: the [Academy tutorial](https://academy.claude.com/tutorials/using-the-blender-connector-in-claude) says it "works with other MCP clients, including Claude Code" (setup: code.claude.com/docs/en/mcp; the blender.org page refuses automated fetches, so the exact `claude mcp add` line is still to be read there by the user). The batch render does not need MCP at all: `blender.exe --background file.blend --python tools/blender/<script>.py` runs headless and reproducibly from the repo.
 - Pick the base body source: MakeHuman / MPFB (free, CC0 output) is the wiki's choice; Mixamo animations need an Adobe account (decide whether that is acceptable).
-Then set `task_state: open`.
+Then set `task_state: done`.
 
 ## Progress (2026-12-03, session paused to merge the build-queue fixes)
 - Animation type chosen: **TYPE 9 `IE_ANI_TWO_FILES_3`** (one BAM per stance, 8 rendered directions, no code mirroring): see [GemRB asset creation notes](/reference/gemrb-asset-creation.md).
