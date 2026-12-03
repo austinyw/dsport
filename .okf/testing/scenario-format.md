@@ -100,7 +100,9 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   pages first, like say; the page stays open)
     {"move": [x, y], "time": 3000},
     {"jump": [x, y]},
-    {"click": [x, y]},             // left click on that area point (an info point), or a creature's
+    {"click": [x, y]},             // left click on that area point (an info point; the view is moved there and
+                                   //   the click aimed like a creature's, once the view stands still near it or
+                                   //   after 3 s: a blind centre click missed while MoveViewPoint ran late), or a creature's
     {"click": "DS2002"},           //   script name (view centred on it; the click is aimed at its feet circle;
                                    //   "center": false leaves the view as it is, e.g. right after a dialog)
     {"do": "IE action", "who": 1, "time": 500},   // who 0 = the area (when nothing is hovered)
@@ -123,7 +125,12 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
     {"py": "import GUIINV\nGUIINV.OpenInventoryWindow()", "time": 800},
                                    // Python run in-game (GemRB in scope): open windows, equip into a slot
                                    // (GemRB.CreateItem(1, res, slot)); an exception fails the step with its
-                                   // message, which also makes it a quick probe of in-game state
+                                   // message, which also makes it a quick probe of in-game state.
+                                   // "retry": ms reruns the code every tick (250 ms) while it raises and fails
+                                   //   only when it still raises after ms: use it for code that needs a state
+                                   //   that arrives late, e.g. GemRB.ChangeContainerItem raises "No current
+                                   //   container!" until the clicked pile's container window is open
+                                   //   (pickup_pile keeps it as a guard for a slow walk to the pile)
     {"wait": 1000},
     {"to_menu": true}              // quit to the start menu (QuitGame + SetNextScript("Start"), as GUISAVE does);
                                    //   the "return_steps" then run there like menu_steps (e.g. load a save), and once
