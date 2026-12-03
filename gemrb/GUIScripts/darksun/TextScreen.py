@@ -17,6 +17,7 @@ from GUIDefines import *
 
 HOLD_MS = 14000
 IE_GUI_INVALID = 255  # Control.h: creates a top-level Window in GemRB.CreateView
+WIN_ID = 61           # not LoadScreen's 0: a new game's intro opens while the load screen is still up
 PICTURES = {
 	"DSCIN200": ((960, 600), ("DSC200S", 640, 400)),
 	"DSCIN300": ((954, 594), ("DSC300S", 636, 396)),
@@ -41,32 +42,36 @@ def _Frames(name):
 
 
 def _ShowFrame():
-	"""Show frame i of the current sequence (a new modal window), held for its HOLD ms or until a click."""
+	"""Show frame i of the current sequence, held for its HOLD ms or until a click. The first frame opens the
+	modal window; later ones resize it and swap its background (closing and reopening a window per frame
+	raced with GemRB's deferred window close)."""
 	big, w3, h3, small, w2, h2, hold = _state["frames"][_state["i"]]
-	old = _state["win"]
-	_state["win"] = None          # closing the previous frame must not end the screen (_OnClose)
-	if old:
-		old.Close()
 	sw = GemRB.GetSystemVariable(SV_WIDTH)
 	sh = GemRB.GetSystemVariable(SV_HEIGHT)
 	if sw >= w3 and sh >= h3:
 		res, pw, ph = big, w3, h3
 	else:
 		res, pw, ph = small, w2, h2
-	x = max(0, (sw - pw) // 2)
-	y = max(0, (sh - ph) // 2)
-	win = GemRB.CreateView(0, IE_GUI_INVALID, {"x": x, "y": y, "w": pw, "h": ph})
-	win.AddAlias("DSCINE")
-	win.OnClose(_OnClose)
-	win.SetBackground(res)
-	btn = win.CreateButton(0, 0, 0, pw, ph)       # click / Enter: next picture (the last one ends the screen)
-	btn.OnPress(_Next)
-	btn.MakeDefault(True)
-	skip = win.CreateButton(1, 0, 0, 1, 1)        # Esc: end the whole screen
-	skip.OnPress(EndTextScreen)
-	skip.MakeEscape(True)
-	_state["win"] = win
-	win.ShowModal(MODAL_SHADOW_BLACK)
+	frame = {"x": max(0, (sw - pw) // 2), "y": max(0, (sh - ph) // 2), "w": pw, "h": ph}
+	win = _state["win"]
+	if win is None:
+		win = GemRB.CreateView(WIN_ID, IE_GUI_INVALID, frame)
+		win.AddAlias("DSCINE")
+		win.OnClose(_OnClose)
+		btn = win.CreateButton(0, 0, 0, pw, ph)   # click / Enter: next picture (the last one ends the screen)
+		btn.OnPress(_Next)
+		btn.MakeDefault(True)
+		skip = win.CreateButton(1, 0, 0, 1, 1)    # Esc: end the whole screen
+		skip.OnPress(EndTextScreen)
+		skip.MakeEscape(True)
+		_state["win"] = win
+		_state["btn"] = btn
+		win.SetBackground(res)
+		win.ShowModal(MODAL_SHADOW_BLACK)
+	else:
+		win.SetFrame(frame)
+		_state["btn"].SetFrame({"x": 0, "y": 0, "w": pw, "h": ph})
+		win.SetBackground(res)
 	_state["gen"] += 1
 	gen = _state["gen"]
 	GemRB.SetTimer(lambda: _Timeout(gen), hold, 0)
@@ -121,13 +126,18 @@ def StartTextScreen():
 		_state["name"] = name
 		_state["frames"] = frames
 		_state["i"] = 0
-		_ShowFrame()
+		try:
+			_ShowFrame()
+		except Exception as e:     # never leave the game paused behind a screen that did not open
+			print("[TextScreen] cannot show %s: %r" % (name, e))
+			_state["win"] = True
+			_OnClose()
 		return
 
 	# DSCIN100 (ending) or any other table name: centred text panel with dismiss button
 	pw, ph = min(640, sw), min(240, sh)
 	x, y = max(0, (sw - pw) // 2), max(0, (sh - ph) // 2)
-	win = GemRB.CreateView(0, IE_GUI_INVALID, {"x": x, "y": y, "w": pw, "h": ph})
+	win = GemRB.CreateView(WIN_ID, IE_GUI_INVALID, {"x": x, "y": y, "w": pw, "h": ph})
 	win.AddAlias("DSCINE")
 	win.OnClose(_OnClose)
 	msg = ("Victory! You have defeated Tectuktitlay's army and completed Dark Sun: Shattered Lands."
