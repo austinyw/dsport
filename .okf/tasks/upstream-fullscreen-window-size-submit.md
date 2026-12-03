@@ -22,6 +22,6 @@ Second half of the two-task shape ([GemRB upstream MR conventions](/reference/ge
 The PR for `pr-upstream-fullscreen-window-size` is open on github.com/gemrb/gemrb, with its issue, and both links are recorded.
 
 ## Steps
-1. Before pushing: say whether the shrink also happens without WindowBlinds. If it does, the commit message needs a new first paragraph (a small amend, done in a session before the push).
+1. Before pushing: say whether the shrink also happens without WindowBlinds. If it does, the commit message needs a new first paragraph (a small amend, done in a session before the push). (2026-12-02: a probe run where WindowBlinds did not skin the window kept its size on master, so most likely it does not; the issue text says so.)
 2. Push `pr-upstream-fullscreen-window-size` to `origin` (austinyw/gemrb); open the issue from `D:\Downloads\gemrb\pr-text\issue-fullscreen-window-size.md`, then the PR from `pr-fullscreen-window-size.md` with `Fixes #<issue>`.
 3. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`. The 0.9.5 backport `test-fullscreen-window-size` stays until [ship-own-gemrb-build](/tasks/ship-own-gemrb-build.md) decides on it.
