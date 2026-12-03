@@ -1664,7 +1664,22 @@ def _simplify(f):
 
 
 def to_triggers(f):
-    """Formula -> IE trigger text (CNF with OR(n)); None for 'always'; raises if 'never'."""
+    """Formula -> IE trigger text (CNF with OR(n)); None for 'always'; raises if 'never'.
+    Cached by formula text: writing a big dialog asks for the same few conditions ~100,000 times."""
+    failed, r = _cached(('triggers', formula_text(f)), lambda: _try_triggers(f))
+    if failed:
+        raise Untranslatable(*r)
+    return r
+
+
+def _try_triggers(f):
+    try:
+        return False, _to_triggers(f)
+    except Untranslatable as e:
+        return True, e.args
+
+
+def _to_triggers(f):
     f = simplify(f)
     if f[0] == 'const':
         if f[1]:
