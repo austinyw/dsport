@@ -1,6 +1,7 @@
 """Run GemRB's demo with a trigger.ids entry past MAX_TRIGGERS (300) and compile it from text; report survival.
 
-usage: gemrb_text_trigger_id_test.py <install dir> <out name> [trigger name, default Foo]
+usage: gemrb_text_trigger_id_test.py <install dir> <out name> [trigger name, default Foo] [expression ...]
+Extra expressions are evaluated instead of `<name>()` (e.g. `foo` `!foo`: GenerateTrigger with no "(").
 Adds `0x0200 Foo()` to the demo's override/trigger.ids (InitializeIEScript logs it "too high, ignoring",
 but it stays in the table) and makes the demo's Game.py EnterGame run, one round later:
   GemRB.EvaluateString('Global("BTI","GLOBAL",0)')   (control: a valid text trigger)
@@ -18,7 +19,7 @@ import harness as H
 from paths import CHECKOUT
 
 
-def main(install, name, trig='Foo'):
+def main(install, name, trig='Foo', *exprs):
     d = os.path.join(CHECKOUT, 'build', 'texttrigtest', name)
     shutil.rmtree(d, ignore_errors=True)
     shutil.copytree(os.path.join(install, 'demo'), os.path.join(d, 'demo'))
@@ -36,7 +37,7 @@ def main(install, name, trig='Foo'):
     probe = (marker + '\tGemRB.SetTimedEvent(TTIProbe, 1)\n\n'
              'def TTIProbe():\n'
              '\tprint("TTI control", GemRB.EvaluateString(\'Global("BTI","GLOBAL",0)\'))\n'
-             f'\tprint("TTI bad", GemRB.EvaluateString(\'{trig}()\'))\n')
+             + ''.join(f'\tprint("TTI bad {e}", GemRB.EvaluateString({e!r}))\n' for e in exprs or [f'{trig}()']))
     with open(game, 'w', newline='\n') as f:
         f.write(src.replace(marker, probe, 1))
     cfg = os.path.join(d, 'demo.cfg')
@@ -51,10 +52,10 @@ def main(install, name, trig='Foo'):
         code = p.poll()
         p.kill()
     for line in open(logp, errors='replace'):
-        if any(k in line.lower() for k in ('tti ', 'too high', 'scripting trigger', trig.lower(), 'traceback')):
+        if any(k in line.lower() for k in ('tti ', 'too high', 'scripting trigger', 'compiling', trig.lower(), 'traceback')):
             print(line.rstrip())
     print('SUMMARY: alive after 15s' if code is None else f'SUMMARY: exited with code 0x{code:08x}')
 
 
 if __name__ == '__main__':
-    main(os.path.abspath(sys.argv[1]), sys.argv[2], *sys.argv[3:4])
+    main(os.path.abspath(sys.argv[1]), sys.argv[2], *sys.argv[3:])
