@@ -25,7 +25,7 @@ Decisions made by the user. Change them only when the user does.
 
 | Topic | Decision | Date |
 |---|---|---|
-| Order | DS1 first, then DS2 | 2026-11-23 |
+| Order | DS1 and DS2 in parallel: agents take DS2 tasks now, not after DS1. DS2 is the more advanced game, and what its port teaches should shape the DS1 port (user, 2026-12-03; was "DS1 first, then DS2", 2026-11-23) ([Phase 5](/tasks/phase-5-ds2.md)) | 2026-12-03 |
 | Combat | Real-time with pause ([Combat model](/decisions/combat-model.md)) | 2026-11-23 |
 | Art | Upscaled original art (3x) as placeholders | 2026-11-23 |
 | Psionics | Faked with innate SPLs and variables | 2026-11-23 |

@@ -37,7 +37,7 @@ Dark Sun 1 and 2 ran on a custom SSI engine that is not compatible with GemRB, s
 
 ## Scope and decisions
 
-- DS1 first, DS2 later. New models and new backgrounds are deferred.
+- DS1 and DS2 are ported in parallel (user, 2026-12-03; until then DS1 first): DS2 is the more advanced game, and lessons from it feed back into DS1. New models and new backgrounds are deferred.
 - Combat stays real time with pause, and magic is faked with spells and variables for now ([Combat model](/decisions/combat-model.md)).
 - Game scripts and dialogs are translated into GemRB native BCS and DLG ([GPL script translation](/translation/gpl-script-translation.md)), built from plaintext sources ([Plaintext sources pipeline](/pipeline/plaintext-sources-pipeline.md)).
 - The game loads through its own GameType ([GemRB custom GameType](/engine/gemrb-custom-gametype.md)).
