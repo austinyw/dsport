@@ -6,7 +6,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 * [DS2 build: the translator over the DS2 GPL](ds2-build-translator.md) - Run translate.driver and bafbuild over the DS2 GPLDATA in build_ds2.py: dialogs (.d), area and object scripts (.baf), strings.tra, exits, journal and stores into work/ds2/src. (P3, L)
 * [DS2 build: start a new DS2 game in the first region](ds2-start-new-game.md) - A DS2 GameType or Start.py path that starts a new game, with a party, in D2RG01 at the place DS2 starts, from the DS2 build. (P3, M)
-* [Move boxes retrigger for every party member](move-box-party-retrigger.md) - A move box handler guarded by Entered([ANYONE]) runs again for each member that walks in, so a trailing member restarts its dialog and cancels the Yes teleport of D1RG26's hole. (P3, M)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P3, S)
 * [Let the player name a save from the pause menu](pause-menu-save-name.md) - Pause menu Save game uses a generated "Save N" name; give the player a text field (GUIScripts cannot create a TextEdit: needs a CHU window with one, or a GemRB CreateView change). (P4, M)
@@ -302,6 +301,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Harness click hits a creature at its real screen position](harness-click-actor.md) - The scenario `click` step clicks the window centre after MoveViewObject; after a dialog (EndDialog pans back) or near some spots it misses the creature. Click at its screen position instead. (P3, S)
 * [Harness: combat outcomes](harness-combat-outcomes.md) - Scenarios cannot report combat results (deaths, HP, who attacked whom). (P3, S)
 * [Make the harness's clicks independent of SDL's WM_MOUSELEAVE garbage](harness-mouseleave-garbage.md) - On the hidden desktop every posted mouse move is followed by a WM_MOUSELEAVE that moves SDL 2.0.22's mouse to an uninitialised POINT; the click scenarios pass with the shipped SDL2.dll only by luck. Make post_click robust so any SDL2.dll (vcpkg's, a newer SDL) passes. (P3, M)
+* [Move boxes retrigger for every party member](move-box-party-retrigger.md) - A move box handler guarded by Entered([ANYONE]) runs again for each member that walks in, so a trailing member restarts its dialog and cancels the Yes teleport of D1RG26's hole. (P3, M)
 * [Music and sound](music-and-sound.md) - Convert DS music (XMI) and sound effects (VOC) and translate MUSIC/SOUND/MUSIC_LEVEL. (P3, L)
 * [Adjacency tests for clicks](nextto-adjacency.md) - DS handlers test NEXTTO(gname[5], obj); today a click works from any distance. (P3, M)
 * [OKF catch-up: close the gaps since the backfill and validate the bundle](okf-catch-up.md) - Instead of a full /okf re-run: fill the few concept gaps left by commits since the 2026-11-24 backfill (stores, default resolution, gen_ids BashDoor) and run okf:validate over the whole bundle. (P3, S)
