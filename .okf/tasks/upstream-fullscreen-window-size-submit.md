@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: fullscreen window size fix'
 description: 'The user pushes pr-upstream-fullscreen-window-size and opens the issue and PR prepared by upstream-fullscreen-window-size; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 4
 size: XS
 depends_on: [/tasks/upstream-fullscreen-window-size.md]
@@ -17,6 +17,8 @@ generated:
 # Push and open the PR: fullscreen window size fix
 
 Second half of the two-task shape ([GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md), "Who does what"; reshaped 2026-12-02). The user chose (b), a PR (2026-12-02). The rebase, retest and `/code-review medium` are in [upstream-fullscreen-window-size](/tasks/upstream-fullscreen-window-size.md), reopened for it.
+
+**Result (2026-12-02): done.** The user pushed and opened issue https://github.com/gemrb/gemrb/issues/2597 and PR https://github.com/gemrb/gemrb/pull/2598; the PR carries exactly `7618334c1` and starts with `Fixes #2597`. Links recorded in [GemRB reference](/reference/gemrb-reference.md).
 
 ## Goal
 The PR for `pr-upstream-fullscreen-window-size` is open on github.com/gemrb/gemrb, with its issue, and both links are recorded.
