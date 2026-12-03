@@ -7,7 +7,7 @@ task_state: done
 priority: 6
 size: M
 depends_on: [/tasks/ds2-ui-art-rules.md]
-touches: [tools/cinematics.py, tools/build_ds2.py]
+touches: [tools/cinematics.py, tools/build_ds2.py, gemrb/GUIScripts/darksun/TextScreen.py, tests/scenarios/ds2_intro.json]
 tags: [ds2, cinematics]
 generated:
   by: claude-code/claude-opus-5-5
