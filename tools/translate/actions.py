@@ -91,6 +91,11 @@ def _register(ins, env, chunk, ctx):
         return [], f'{ins.name}: GPL file {ch} does not exist'
     if letter == 'W':
         rng = other if other is not None else -1          # the item/object used: part of the handler key
+        # gname[7] in the handler is the registration's first object: the item in DS2 GPL 124 (statues) and
+        # DS1 GPL 83 (gem sockets), the creature in DS1 GPL 143 (88's allegiance). bafbuild reads this.
+        if not hasattr(ctx, 'usewith_first'):
+            ctx.usewith_first = {}
+        ctx.usewith_first[(oid, ch, off, rng)] = owner_id(ins.args[io], ctx, env)
     k = ctx.entity_handler(letter, oid, ch, off, rng, ins.name)
     return [f'SetGlobal("{trig_var(letter, oid)}","GLOBAL",{k})'], None
 
