@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: text-compiled triggers index triggerflags without a MAX_TRIGGERS check'
 description: 'ParseText.cpp GenerateTriggerCore/GenerateTrigger read triggerflags[triggerID] for an ID from trigger.ids with no bounds check; InitializeIEScript only logs and skips IDS entries >= 300, which stay findable by name.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 5
 size: XS
 depends_on: [/tasks/upstream-bcs-trigger-id-bounds.md]
@@ -28,3 +28,5 @@ Found by `/code-review medium` on [upstream-bcs-trigger-id-bounds](/tasks/upstre
 - clang-format 17 on the changed lines: clean; `tools/upstream_check.py lint`: 0 findings.
 - Texts: `D:\Downloads\gemrb\pr-text\issue-text-trigger-id-bounds.md` / `pr-text-trigger-id-bounds.md`.
 - Fixed hardened install `pr-text-trigger-id-bounds-install` (`CL=/D_MSVC_STL_HARDENING=1`, SDL2 + OpenGL per CMakeCache): alive after 15s; control True; `Foo()` logs "Unsupported (too high) scripting trigger: 'foo()'" and returns False.
+- **Review** (`/code-review medium`, 2026-12-03): no bug in the change. Kept as is: the check stays in `GenerateTrigger` (`GenerateTriggerCore`'s only caller; there it also covers the read at ~488 and keeps the "unknown trigger" error path); no unit test added (upstream has no GameScript parser tests to extend, and `Test_gemrb_core` fails locally, [gemrb-ctest-local](/tasks/gemrb-ctest-local.md)). Filed the pre-existing `"!foo"` over-read as [upstream-text-trigger-negate-no-paren](/tasks/upstream-text-trigger-negate-no-paren.md).
+- **Result:** done. `pr-text-trigger-id-bounds` = signed `3e693993e` on upstream/master; texts in `D:\Downloads\gemrb\pr-text\`. Upstream issues/PRs not searched. Push and PR: [upstream-text-trigger-id-bounds-submit](/tasks/upstream-text-trigger-id-bounds-submit.md).
