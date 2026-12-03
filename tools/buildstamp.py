@@ -17,7 +17,7 @@ INPUTS = ('tools', 'gemrb', 'patches')
 # not read by a build: changing them must not mark a build stale (or trigger a rebuild in session.py finish)
 NOT_BUILD = ('tools/harness.py', 'tools/session.py', 'tools/mainbuild.py', 'tools/okf_tasks.py', 'tools/buildstamp.py',
              'tools/pdf_index.py', 'tools/run_capture.ps1', 'tools/clean_build.py', 'tools/portrait_gaps.py',
-             'tools/gemrb_fullscreen_probe.py', 'tools/visible_watch.py', 'tools/tracy/')
+             'tools/gemrb_fullscreen_probe.py', 'tools/visible_watch.py', 'tools/play2scenario.py', 'tools/tracy/')
 GUI_PREFIX = 'gemrb/GUIScripts/'   # the harness syncs these into a build itself
 STAMP_A = os.path.join(paths.WORK, 'ds1', 'buildstamp-a.json')
 STAMP_B = os.path.join(paths.OUT, 'BUILD_STAMP.json')
