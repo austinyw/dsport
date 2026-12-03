@@ -14,6 +14,9 @@
 #                                    creature (its feet: GemRB hit-tests the selection circle),
 #                                    aimed at its screen position (Aim); "center": false keeps the view
 #   {"do": "IE action", "who": 1}    run an action as party member `who` (default 1; 0 = the area)
+#                                    who 0 clears the hovered actor first (GemRB runs slot 0 on the
+#                                    hover object); a door, container or info point under the mouse
+#                                    still takes the action, so keep the mouse off those for who 0
 #   {"key": "esc"}                   the driver posts a key press to the game window
 #   {"talk": "DS318", "dlg": "G..."} the actor starts its dialog with Player1
 #   {"say": "text" | 3}              choose a reply by text substring or transition index
@@ -1027,7 +1030,13 @@ def _Tick():
 		S["wait_until"] = now + st.get("time", 1000) / 1000.0
 		return
 	if k == "do":
-		GemRB.ExecuteString(st["do"], st.get("who", 1))
+		who = st.get("who", 1)
+		if who == 0:
+			# ExecuteString with slot 0 runs on GameControl's hover object and falls back to the area only
+			# when nothing is hovered: drop the hovered actor first (doors, containers and info points under
+			# the mouse still win; see the header)
+			GemRB.GameControlLocateActor(-1)
+		GemRB.ExecuteString(st["do"], who)
 		Emit("do", action=st["do"])
 		S["wait_until"] = now + st.get("time", 500) / 1000.0
 		return
