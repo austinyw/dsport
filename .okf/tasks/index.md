@@ -4,7 +4,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Fullscreen and switching fullscreen/windowed](fullscreen-toggle.md) - The game runs fullscreen, and switching between fullscreen and windowed keeps the display, GUI and mouse working. (P2, S)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P3, S)
 * [DS2 build: install the INTR transition lines and check them in play](ds2-build-intr-speech.md) - Have the DS2 Stage A write intr<n>.wav from the CD image, play INTR49 on a new game's first area, and prove a region change starts its line in a scenario. (P4, S)
@@ -71,6 +70,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Blocked (waiting on another task)
 
 * [Drop the empty drmtxt2.2da once GemRB ships the rest-dream null check](drmtxt2-override-remove.md) - The port ships an empty gemrb/override/drmtxt2.2da only so Game::RestParty does not crash; once the upstream fix is in the GemRB the port ships, remove it and rerun rest_clock. (P3, S) - waits for [Offer the rest-dream null check to GemRB upstream](drmtxt2-upstream-mr.md)
+* [Put the fullscreen fixes on the ship GemRB build](ship-fullscreen-fixes.md) - Cherry-pick the pointer and window-size fullscreen fixes onto the ship branch and rebuild ship-install, so the normal dev build has them. (P3, S) - waits for [Fullscreen and switching fullscreen/windowed](fullscreen-toggle.md)
 * [Upstream PR: NextTriggerObject in text-compiled triggers (dialogs, EvaluateString)](upstream-next-trigger-object-text.md) - GemRB handles NextTriggerObject only in ReadCondition (compiled BCS); triggers compiled from text (DLG state triggers, GemRB.EvaluateString) look it up as a trigger with no function, which logs "Unhandled trigger" and is false, so a dialog condition using it always fails. (P3, S) - waits for [Upstream PR: NextTriggerObject should set the Sender of the next trigger](upstream-next-trigger-object.md)
 * [DS2 music: give each DS2 area its playlists](ds2-music-area-wiring.md) - Once DS2 areas are built, run tools/ds2music.py in the DS2 build and point each area's day/night and battle song slots at its ds2r/ds2x and ds2b playlists; prove it with a scenario. (P5, S) - waits for [Phase 5: Dark Sun 2](phase-5-ds2.md), [Harness: a silent audio driver so music playback shows in the log](harness-silent-audio.md)
 * [Items start unidentified; identify them at temples and shops (BG2 identify screen)](item-identification.md) - In DS every item comes identified. Make magic items start unidentified, behaving as GemRB treats unidentified items natively (as BG2), with identification sold at temples (BG2 identify screen). (P5, L) - waits for [Store window: BG2-style service screens (frame for drinks, rooms, healing, identify)](store-service-screens.md)
@@ -85,6 +85,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Needs the user
 
+* [Fullscreen and switching fullscreen/windowed](fullscreen-toggle.md) - The game runs fullscreen, and switching between fullscreen and windowed keeps the display, GUI and mouse working. (P2, S)
 * [Code and test audit of Claude/Opus work (Gemini/Antigravity only)](review-claude-work-gemini.md) - Gemini/Antigravity only — do not take in Claude Code/Opus. Audit code, commits, and harness scenarios written by Claude/Opus for bugs, sloppy or lazy implementations, and weak or misleading tests. (P2, M)
 * [Push and open the PR: Offer the rest-dream null check to GemRB upstream](drmtxt2-upstream-mr-submit.md) - The user pushes pr-drmtxt2-upstream-mr and opens the issue and PR prepared by drmtxt2-upstream-mr; a short session records the links. (P3, XS)
 * [Push and open the PR: GemRB crashes when an actor stance has no animation BAM](gemrb-crash-missing-animation-submit.md) - The user pushes pr-playsequence-missing-anim and opens the issue and PR prepared by gemrb-crash-missing-animation; a short session records the links. (P3, XS)
