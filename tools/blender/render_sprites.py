@@ -178,10 +178,12 @@ def animate(arm):
             buckle = {'spine': (25, 0, 0), 'head': (20, 0, 0), 'thigh.L': (-20, 0, 0), 'shin.L': (40, 0, 0),
                       'upper_arm.L': (-40, 0, 30), 'upper_arm.R': (-40, 0, -30)}
             flat = {'upper_arm.L': (-160, 0, 20), 'upper_arm.R': (-160, 0, -20), 'head': (-10, 0, 0)}
+            # falls onto its right side: a body lying along the view axis (falling backward or forward) is
+            # foreshortened at the IE camera angle and reads as standing with raised arms (pilot shots, 2026-12-03)
             key_pose(arm, f0, rest)
-            key_pose(arm, f0 + 3, buckle, obj_rot=(-10, 0, 0))
-            key_pose(arm, f0 + n - 2, flat, obj_rot=(-88, 0, 0), obj_z=0.12)
-            key_pose(arm, f0 + n, flat, obj_rot=(-88, 0, 0), obj_z=0.12)
+            key_pose(arm, f0 + 3, buckle, obj_rot=(0, -12, 0))
+            key_pose(arm, f0 + n - 2, flat, obj_rot=(0, -88, 0), obj_z=0.12)
+            key_pose(arm, f0 + n, flat, obj_rot=(0, -88, 0), obj_z=0.12)
     return start
 
 
