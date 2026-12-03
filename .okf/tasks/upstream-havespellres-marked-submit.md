@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream: HaveSpellRES is false while no spell is marked'
 description: 'The user pushes pr-havespellres-marked and opens the issue and PR prepared by upstream-havespellres-marked; a short session records the links.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 6
 size: XS
 depends_on: [/tasks/upstream-havespellres-marked.md]
