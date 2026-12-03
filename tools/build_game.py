@@ -223,7 +223,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
     if ab.pal_clash:
         print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes keep the first region\'s')
-    print(f'  {ab.pc_figures()} party figures (pregens.py and chargen pick one by race and sex)')
+    if not g.ds2:       # DS2's OJFF 300-313 are not figures: build_ds2.extract writes DS1's (ds2-party-figures)
+        print(f'  {ab.pc_figures()} party figures (pregens.py and chargen pick one by race and sex)')
     # stuck doors (written locked): DS says THE DOOR WON'T OPEN when used (6BB8:0B56), not GemRB's "locked"
     for a in areas.values():
         for d in a.doors:
