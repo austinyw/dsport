@@ -1628,14 +1628,18 @@ class _Simple(tuple):
     __slots__ = ()
 
 
-_RANGE_LIT = re.compile(r'(Global|GlobalGT|GlobalLT)\(("[^"]*","[^"]*"),(-?\d+)\)$')
-_RANGE_OP = {'Global': '==', 'GlobalGT': '>', 'GlobalLT': '<'}
+# RandomNum(n,k) is `RandomNumValue % n == k - 1`, and GemRB rolls RandomNumValue once per script pass, so
+# within one conjunction it is an equality fact on the variable "roll mod n" (key: the bare n, never quoted
+# like a Global's key): RandomNum(n,k) implies !RandomNum(n,j), and RandomNum(n,j) & RandomNum(n,k) is
+# false (dialog-random-negation-prune). Different n stay separate variables.
+_RANGE_LIT = re.compile(r'(Global|GlobalGT|GlobalLT|RandomNum)\(("[^"]*","[^"]*"|\d+),(-?\d+)\)$')
+_RANGE_OP = {'Global': '==', 'GlobalGT': '>', 'GlobalLT': '<', 'RandomNum': '=='}
 _RANGE_NOT = {'==': '!=', '!=': '==', '>': '<=', '<=': '>', '<': '>=', '>=': '<'}
 _range_cache = {}
 
 
 def _range_fact(p):
-    """Literal -> (var key, op, int) for a (negated) Global/GlobalGT/GlobalLT trigger, else None."""
+    """Literal -> (var key, op, int) for a (negated) Global/GlobalGT/GlobalLT/RandomNum trigger, else None."""
     neg = p[0] == 'not'
     if neg:
         p = p[1]
