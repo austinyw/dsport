@@ -4,7 +4,7 @@ DS (yuan-ti Battle.Ai.cs TrySpells, DSUN.EXE 6466:00B8): once a turn, each spell
 0 .. weight - 1 (SpellWeights, 37E5:0000; weight <= 0 or missing: never) and the highest roll is cast, if
 AreaTarget (6466:0179) finds a cell for it: a touch spell only at a target within one cell. Ties keep the
 earlier spell. The script does this natively, in one script pass (all actions instant, gemrb/override/instant.ids):
-  R   once a round (LOCALS timer DSCASTRD, 6 s) for a creature with spells and an enemy in sight: zero the
+  R   once a round (LOCALS timer DSCASTRD, 6 s) for a creature with a set spell and an enemy in sight: zero the
       scratch rolls (GLOBAL DSRnnn: GlobalsGT reads GLOBAL only; the pass is single-threaded, so creatures
       cannot mix them up), clear DSPICK, set DSROLL, Continue.
   S   per spell it has (and, for touch spells, an enemy in reach): DSRnnn = 1d<weight>+1 (2 .. weight + 1, so
@@ -85,7 +85,10 @@ def baf():
     sids = castable()
     enemy = 'NearestEnemyOf(Myself)'
     out = [HEAD]
-    out.append(block([f'See({enemy})', f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', 'HaveAnySpells()'],
+    # not HaveAnySpells(): GemRB's (Spellbook::HaveSpell("", 0)) matches memorised spells against an empty resref,
+    # so it is always false (upstream-haveanyspells)
+    out.append(block([f'See({enemy})', f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', 'ForceMarkedSpell(1)',
+                      f'OR({len(sids)})'] + [f'  HaveSpellRES("{res(s)}")' for s in sids],
                      [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'SetGlobal("DSPICK","LOCALS",0)']
                      + [f'SetGlobal("{roll(s)}","GLOBAL",0)' for s in sids]
                      + ['SetGlobal("DSROLL","LOCALS",1)', 'Continue()']))
