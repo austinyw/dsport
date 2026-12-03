@@ -25,7 +25,7 @@ from translate import driver, bafbuild, instances, stores
 from translate.core import cre_name, effect_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
-import rgn2area, resolution
+import rgn2area, resolution, check_anims
 
 from paths import CHECKOUT as DSPORT, GEMRB, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock
@@ -384,6 +384,9 @@ def compile_game():
     deploy_guiscripts()
     # 6. launch configs
     write_cfgs()
+    # every creature animation's stance BAMs (stock GemRB crashes on a scripted stance change without one)
+    if check_anims.report(GAME):
+        sys.exit('build failed: a scripted stance change reaches a missing animation BAM (see anims: ERROR)')
     buildstamp.write_b(SOURCES)                           # which sources this game was built from
     print('built', GAME, '| start area', start, '| cfg', paths.CFG)
 
