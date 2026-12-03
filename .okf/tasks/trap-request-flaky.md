@@ -21,6 +21,7 @@ In talk-click-serf-flaky (2026-12-03), `harness.py --all -j4` failed `trap_reque
 
 ## Context
 [Trap requests](/tasks/trap-requests.md), [harness-start-pos-drift](/tasks/harness-start-pos-drift.md) (start positions moved by `AdjustPosition`), [Scenario format](/testing/scenario-format.md).
+- Seen again 2026-12-03 in spell-area-cone-flaky's `--all -j4` runs: failed in 1 of 4 runs, and its rerun alone failed too (`UNTIL timeout: HPPercentLT(Player1,100)`, `expect FAIL skill 0: the trap went off on Player1`). Failing on the rerun as well suggests a random cause (e.g. a damage or save roll), not load alone.
 
 ## Approach
 Run `harness.py --all -j4 trap_request trap_request trap_request trap_request` on an idle and a loaded machine; read the failing run's `events.jsonl`: did the skill-0 case trigger the trap on time, or did a timing wait run out?
