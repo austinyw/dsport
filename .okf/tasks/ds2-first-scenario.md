@@ -20,5 +20,7 @@ generated:
 
 **Note (agent, 2026-12-03, ds2-build-stamp):** the harness runs DS2 now (`harness.py --ds2` or `"game": "ds2"` in the scenario). A start with `"party": 1` dies in SetupGame.CreateParty on `GemRB.LoadTable("dspregen")` (no DS2 pregens: [ds2-start-new-game](/tasks/ds2-start-new-game.md)), so this waits on that party.
 
+**Note (agent, 2026-12-03, ds2-start-new-game):** done there: DS2 starts in **D2RG32** (region 50, from DS2's EXE), not D2RG01, with DS1's pregen party 1; `tests/scenarios/ds2_new_game.json` checks the area and party. What is left here is the move order (in D2RG32, the real start).
+
 ## Done when
 A DS2 scenario passes: a new game starts, the party is in D2RG01, and a move order reaches its target. That closes [ds2-build-stage-a](/tasks/ds2-build-stage-a.md).
