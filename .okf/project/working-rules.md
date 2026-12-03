@@ -41,6 +41,15 @@ The port must run on other people's stock GemRB installs. Never edit GemRB's bin
 - A test that passes may pass by accident (`move_trigger` once did): check that the setup really puts the party where the scenario says.
 - Don't run smoke tests before archiving the user's GemRB.log (run_capture and the harness archive it to build/playlogs/ first).
 - All scenarios must pass before a commit that touches the translator or build: `tools/harness.py --all` (4 at a time, ~3 min; see [Scenario format](/testing/scenario-format.md)).
+- While still fixing failures, run them with `--retry 0`: the default rerun of a real failure only waits out its timeout again (430 s of one 10-minute run in master-guiscripts-api-drift).
+
+## Building
+A full `build_game.py ab` takes 11 min alone and up to ~18 with other sessions running; most of it is Stage A. Rebuild only the stage you need (`tools/buildstamp.py`, or the harness's `STALE BUILD` line, names it):
+- A new worktree: `session.py start` copies main's Stage A output into it when main's Stage A was extracted from the same tools/ (it prints `SEEDED ...`), so the first build is `build_game.py b` (~1 min). Otherwise it prints why, and the first build is `ab`.
+- A change to the rule tables alone (`tools/rules.py`'s output): `build_game.py rb` refreshes Stage A's rule tables in about a second, then runs Stage B. It refuses, and says to run `ab`, if another tools/ file changed or rules.py changed data other modules read (`RACES`, `PC_ANIM_BASE`, ...).
+- Another GemRB install (`DS_GEMRB`, e.g. master vs `ship-install`): `build_game.py b`. Stage A reads only the demo's `dialog.tlk` and `rabbit.cre` from the install (`buildstamp.DEMO_A_INPUTS`); the stamp asks for `ab` if those differ.
+- GUIScripts changes need no build: the harness syncs them.
+- Both tools print line by line, so `until grep -q "^built " build/build.log` sees progress in a redirected log (no `python -u` needed).
 
 ## Knowledge
 - This bundle replaces PLAN.md, NOTES.md, FEATURES.md and the docs/ notes (removed 2026-11-24). Record durable findings in the relevant concept, open work as a task in [/tasks/](/tasks/index.md), and the user's ideas in [/ideas/](/ideas/index.md).
