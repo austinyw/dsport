@@ -24,3 +24,6 @@ Reproduce with several `harness.py --all -j4 talk_click_serf talk_click_serf tal
 
 ## Done when
 `talk_click_serf` passes in three `harness.py --all` runs in a row without reruns.
+
+## Seen again (2026-12-03, mind-field-read worktree)
+Failed 3 runs in a row (one in `--all`, two alone) with the same "creature is off screen" (DS66_4 at 1008,1728, mouse 368,1368) while 4 unattended workers ran builds and scenarios on the machine; the branch touched nothing of DS66 or G0600001. Load may make it reproducible.
