@@ -1,0 +1,35 @@
+{
+  "name": "spell_area_line_cone",
+  "about": "Line and cone area spells hit only their shape (tools/spells.py, task spell-area-line-cone-scenarios). On the arena floor (setup as spell_area_fireball), Player1 at [2100.1060] casts at caster level 2 (2d6, below the pregens' HP; HP is reset to max before each cast). DSSP033 Lightning Bolt (DSPL040, PEF_LINE) at [2500.1060] hits Player2 [2250.1060] and Player3 [2400.1060] on the line, not Player4 [2300.1160], 100 px off it. DSSP059 Cone of Cold (DSPC080, PAF_CONE 90 degrees, 120 px) at [2300.1060] hits Player2 [2180.1060] in front of the caster, not Player3 [2020.1060] behind or Player4 [2100.1170] beside. The caster is never hit (PSF_IGNORE_CENTER, InCone). The bout's narration dialog freezes triggers, so the HP checks are py steps.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [2100, 1060],
+    "party": 1
+  },
+  "timeout": 90,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1042)", "timeout": 5000},
+    {"dialog": "S002E051"},
+    {"continue": true},
+    {"wait": 1000},
+    {"do": "JumpToPoint([2100.1060])", "who": 1},
+    {"do": "JumpToPoint([2250.1060])", "who": 2},
+    {"do": "JumpToPoint([2400.1060])", "who": 3},
+    {"do": "JumpToPoint([2300.1160])", "who": 4},
+    {"wait": 1000},
+    {"py": "from ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\nimport GemRB\nfor pc in (1, 2, 3, 4):\n  GemRB.SetPlayerStat(pc, IE_HITPOINTS, GemRB.GetPlayerStat(pc, IE_MAXHITPOINTS))\n  GemRB.SetVar('DSHP%d' % pc, GemRB.GetPlayerStat(pc, IE_HITPOINTS))\nprint('hp before bolt', [GemRB.GetPlayerStat(pc, IE_HITPOINTS) for pc in (1, 2, 3, 4)])", "time": 200},
+    {"do": "ForceSpellPointRES(\"DSSP033\",[2500.1060],2)", "who": 1},
+    {"wait": 3000},
+    {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nnow = [GemRB.GetPlayerStat(pc, IE_HITPOINTS) for pc in (1, 2, 3, 4)]\nwas = [GemRB.GetVar('DSHP%d' % pc) for pc in (1, 2, 3, 4)]\nprint('hp after bolt', now, 'before', was)\nassert now[1] < was[1], 'Lightning Bolt missed Player2, on the line'\nassert now[2] < was[2], 'Lightning Bolt missed Player3, on the line'\nassert now[3] == was[3], 'Lightning Bolt hit Player4, 100 px off the line'\nassert now[0] == was[0], 'Lightning Bolt hit the caster'", "time": 200},
+    {"shot": "after_bolt"},
+    {"do": "JumpToPoint([2180.1060])", "who": 2},
+    {"do": "JumpToPoint([2020.1060])", "who": 3},
+    {"do": "JumpToPoint([2100.1170])", "who": 4},
+    {"wait": 1000},
+    {"py": "from ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\nimport GemRB\nfor pc in (1, 2, 3, 4):\n  GemRB.SetPlayerStat(pc, IE_HITPOINTS, GemRB.GetPlayerStat(pc, IE_MAXHITPOINTS))\n  GemRB.SetVar('DSHP%d' % pc, GemRB.GetPlayerStat(pc, IE_HITPOINTS))\nprint('hp before cone', [GemRB.GetPlayerStat(pc, IE_HITPOINTS) for pc in (1, 2, 3, 4)])", "time": 200},
+    {"do": "ForceSpellPointRES(\"DSSP059\",[2300.1060],2)", "who": 1},
+    {"wait": 3000},
+    {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nnow = [GemRB.GetPlayerStat(pc, IE_HITPOINTS) for pc in (1, 2, 3, 4)]\nwas = [GemRB.GetVar('DSHP%d' % pc) for pc in (1, 2, 3, 4)]\nprint('hp after cone', now, 'before', was)\nassert now[1] < was[1], 'Cone of Cold missed Player2, in front of the caster'\nassert now[2] == was[2], 'Cone of Cold hit Player3, behind the caster'\nassert now[3] == was[3], 'Cone of Cold hit Player4, beside the caster'\nassert now[0] == was[0], 'Cone of Cold hit the caster'", "time": 200},
+    {"shot": "after_cone"}
+  ]
+}

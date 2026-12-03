@@ -1,4 +1,4 @@
-"""DS1 doors per region: leaves, state, size, cells and the BMP frames for closed and open.
+"""DS1/DS2 doors per region: leaves, state, size, cells and the BMP frames for closed and open.
 
 A door is an ETAB object whose OJFF number is 0x46A-0x49C or 0x803-0x898 (DSUN.EXE 6BB8:0B33; see
 .okf/reference/dark-sun-data-formats.md "Doors"). Its RDFF item record holds the state (+0x0F, `flags`:
@@ -7,6 +7,13 @@ extra cells south). SCMD slot 1 is closed, 2 opening (ends open), 3 closing; the
 sequence is the resting frame. "Toggle" doors (every slot starts at the same record, header byte 0x44 set,
 e.g. the arena pen gate 2059) are worked with REQUEST 5 instead: slot 0 is their resting frame and the 0x44
 sequence the toggled one; which of the two is closed is not in the data (2059: toggled = closed).
+
+DS2: the same door test at DS2 DSUN.EXE file 0x6944E checks one range, 0x960-0xB85 (2400-2949; OBJEX has 44
+door objects, 2400-2770, all named "Door"). The DS2 item record (23 bytes) keeps the size at +0x0E like DS1
+(`charges`) but the state at +0x10 (`mirror`): file 0x691EA reads [bx+0x10] where DS1's matching code at
+0x6290D reads [bx+0x0F]. Same bits: 0x691EA draws state & 3 as closed, and 0x69700 refuses an unforced open
+while state & 0x0C (stuck/secret). DS2 doors carry 0, 1, 4 and 5 (31 of 52 are 5, closed and stuck: opened by
+script only).
 
 usage: doors.py --list [region hex ...]
 """
@@ -27,7 +34,9 @@ LOCK_DIFF = 25
 TOGGLED_IS_CLOSED = {2059}
 
 
-def is_door(oid: int) -> bool:
+def is_door(game: Game, oid: int) -> bool:
+    if game.ds2:
+        return 0x960 <= oid <= 0xB85
     return 0x46A <= oid <= 0x49C or 0x803 <= oid <= 0x898
 
 
@@ -77,7 +86,10 @@ def _frames(game: Game, oid: int):
     ax, ay = struct.unpack_from('<hh', oj, 2)
     bmp, sc = struct.unpack_from('<Hh', oj, 12)
     if sc <= 0:
-        return bmp, (0, ax, ay), (0, ax, ay), False
+        # DS2 doors have no SCMD: their BMP holds the frames, closed first and open last (2 or 3 frames), as in
+        # DS1's slot 1 / slot 2 sequences; drawn at the OJFF anchor (unchecked in game: ds2-door-frames)
+        n = dsimg.frame_count(game.objex.get('BMP ', bmp)) if game.ds2 else 1
+        return bmp, (0, ax, ay), (max(n - 1, 0), ax, ay), False
     b = game.objex.get('SCMD', sc)
     starts, recs = scmd.parse(b)
     if len(set(starts[:4])) == 1 and b[0x44]:
@@ -139,7 +151,7 @@ def used_toggle_ids(game: Game):
         if game.ds2:
             return _used
         types = items.read_it1r(game.gpldata)
-        flagged = {oid for oid, r in records().items() if not is_door(oid)
+        flagged = {oid for oid, r in records(game).items() if not is_door(game, oid)
                    and 0 <= r.get('item_index', -1) < len(types) and types[r['item_index']].flags & 1}
         for tag in ('GPL ', 'MAS '):
             for num in game.gpldata.types.get(tag, {}):
@@ -158,7 +170,7 @@ def used_toggle_ids(game: Game):
 def scenery_frames(game: Game, oid: int):
     """(bmp, rest frame, toggled frame) of a non-door object REQUEST 5 toggles (SCMD header byte 0x44 set), or
     None. DS shows slot 0 until the toggle sets object flag 0x40 and plays the 0x44 sequence."""
-    if is_door(oid) or oid not in game.objex.types.get('OJFF', {}):
+    if is_door(game, oid) or oid not in game.objex.types.get('OJFF', {}):
         return None
     oj = game.objex.get('OJFF', oid)
     ax, ay = struct.unpack_from('<hh', oj, 2)
@@ -188,14 +200,15 @@ def _cells(x, y, size):
     return [(cx + i, cy) for i in range(size + 1)]
 
 
-_records = None
+_records = {}
 
 
-def records():
-    global _records
-    if _records is None:
-        _records = {abs(r['id']): r for r in json.load(open(RECORDS))}
-    return _records
+def records(game: Game):
+    """Item records by object id: DS1's (RECORDS) or DS2's (paths.DS2_RECORDS)."""
+    if game.ds2 not in _records:
+        path = os.path.join(paths.DS2_RECORDS, 'item_records.json') if game.ds2 else RECORDS
+        _records[game.ds2] = {abs(r['id']): r for r in json.load(open(path))}
+    return _records[game.ds2]
 
 
 def region_doors(game: Game, region: Region):
@@ -204,10 +217,10 @@ def region_doors(game: Game, region: Region):
     out = []
     for x, y, z, fl, oid in region.etab:
         oid = abs(oid)
-        if not is_door(oid):
+        if not is_door(game, oid):
             continue
-        rec = records().get(oid, {})
-        state, size = rec.get('flags', 0), rec.get('charges', 0)
+        rec = records(game).get(oid, {})
+        state, size = rec.get('mirror' if game.ds2 else 'flags', 0), rec.get('charges', 0)
         bmp, cf, of, toggle = _frames(game, oid)
         d = Door(oid, x, y, z, bool(fl & 0x80), state, size, bmp, cf, of, toggle)
         d.cells = [c for c in _cells(x, y, size) if 0 <= c[0] < W and 0 <= c[1] < H]

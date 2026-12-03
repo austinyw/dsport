@@ -32,6 +32,12 @@ def crop_box(region: Region, pad_tiles=2):
     return x0 * T, y0 * T, x1 * T, y1 * T          # original-pixel box
 
 
+def to_area(area, px, py):
+    """Original pixels -> area pixels of a converted area (clamped into its crop box)."""
+    x0, y0, x1, y1 = area.crop
+    return (min(max(px, x0), x1 - 1) - x0) * SCALE, (min(max(py, y0), y1 - 1) - y0) * SCALE
+
+
 def pickup_ids(gpldata, rid):
     """Object ids the region's MAS script registers PICKUP handlers for (CREATE_PICKUP_TRIGGER)."""
     import re, gpl

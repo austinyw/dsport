@@ -1,6 +1,6 @@
 {
   "name": "fullscreen_toggle",
-  "about": "Fullscreen on and off (GemRB.SetFullScreen, the same Video::SetFullscreenMode as Ctrl+F) in the area, with a dialog open and with the inventory open; afterwards a posted click must still hit the statue and the dialog must still follow. Clicks only while windowed: the driver moves the window onto the hidden desktop's cursor, which a fullscreen window cannot follow. On this PC each round trip shrinks the window by 16x14 px (WindowBlinds' frame is larger than Windows reports, see upstream-fullscreen-window-size); the picture scales with it.",
+  "about": "Fullscreen on and off (GemRB.SetFullScreen, the same Video::SetFullscreenMode as Ctrl+F) in the area, with a dialog open and with the inventory open; afterwards a posted click must still hit the statue and the dialog must still follow. Clicks only while windowed: the driver moves the window onto the hidden desktop's cursor, which a fullscreen window cannot follow. On this PC each round trip shrinks the window by 16x14 px (WindowBlinds' frame is larger than Windows reports, see upstream-fullscreen-window-size); the picture scales with it. The statue dialog has two pages for pregen party 1 (its preserver's 'Your magical attunings...').",
   "start": {
     "area": "D1RG03",
     "pos": [3012, 4150],
@@ -21,6 +21,7 @@
     {"shot": "dialog_full"},
     {"py": "GemRB.SetFullScreen(0)", "time": 1000},
     {"continue": true},
+    {"continue": true},
     {"wait": 500},
     {"py": "GemRB.SetFullScreen(1)", "time": 1000},
     {"py": "import GUIINV\nGUIINV.OpenInventoryWindow()", "time": 1500},
@@ -32,6 +33,7 @@
     {"shot": "area_window"},
     {"click": [3012, 3939]},
     {"dialog": "S067E77F"},
+    {"continue": true},
     {"continue": true},
     {"wait": 500},
     {"expect": "Global(\"TK2014\",\"GLOBAL\",1)", "label": "game still running after the toggles"},

@@ -11,7 +11,7 @@
 import GemRB
 from GUIDefines import *
 
-Name = "Jora the Seeker"   # the demo protagonist's name (harness scenarios without a "party", SetupGame.py)
+Name = "Jora the Seeker"   # the demo protagonist's name (harness scenarios with "party": 0, SetupGame.py)
 Party = 1                  # the chosen pregen party (dsparty.2da row)
 CustomParty = None         # list of DSCharGenRules draft dicts when starting a custom party
 

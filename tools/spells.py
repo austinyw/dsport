@@ -1,6 +1,7 @@
 """DS1 spells that creature spell sets list, as SPL V1 files (task creature-spell-spl).
 
   DSSP<id:03>.SPL   one per spell, id = DS1 SPIN id (Magic Missile DSSP009, Fireball DSSP028)
+  DSP<shape><size>.PRO, projectl.ids   area projectiles of the area spells (task spell-area-projectiles)
 
 Sources: the DS1 spell catalogue (ref/opends/docs/catalogues/spell-catalogue-ds1.md: range, duration, area,
 damage dice, save, element mask "fx") and the DSUN.EXE reference (yuan-ti dsun-exe-reference.md: element bits,
@@ -11,8 +12,14 @@ Port choices (see .okf/gameplay/creature-spell-sets.md, "Spell files"):
   highest header whose required level the caster has.
 - A damaging spell with a save is save-for-half (feature block special word 2 = 1, GemRB IsSaveForHalfDamage);
   a spell with a condition is negated by the save.
-- No area projectiles yet (projectl.ids is empty): area spells hit their one target (follow-up
-  spell-area-projectiles). Ranges: DS range / 8, touch (-2) 1, 0 (centred on a target in sight) 30.
+- Area spells (AREA below) get a PRO V1.0 area projectile, listed in projectl.ids from 1 up (0 stays GemRB's
+  default); their extended headers target a point (4) with projectile = ids value + 1. A burst explodes at the
+  target at once (speed 0 puts it on the target point; GemRB's PEF_NO_TRAVEL would explode it at the caster),
+  a line hits everyone from the caster to the target (PEF_LINE), a cone spreads from the caster (PAF_CONE,
+  90 degrees). None hits its caster (PSF_IGNORE_CENTER): without it, Celgor's Fireball at the sligs in melee
+  killed him in the arena bout (bout_pacing). Size: the catalogue area read as a diameter in DS pixels, 3 port
+  px each, so explosion radius = area * 3 / 2 px (a guess: the DS unit is not checked yet).
+- Ranges: DS range / 8, touch (-2) 1, 0 (centred on a target in sight) 30 (also a guess).
 
 Usage: spells.py <override dir> writes them (the build calls write()); spells.py --selftest checks the files.
 """
@@ -70,6 +77,75 @@ SPELLS = {
 }
 
 
+# SPIN id: (shape, DS area); Cone of Cold's area is 40 per level, one projectile per caster level
+AREA = {23: ('B', 40), 28: ('B', 80), 46: ('B', 80), 132: ('B', 20), 33: ('L', 40), 59: ('C', 40)}
+PAF_CONE, PEF_LINE, PSF_IGNORE_CENTER = 0x800, 0x4000, 16
+CONE_WIDTH = 90
+
+
+def area_size(sid, level):
+    shape, size = AREA[sid]
+    return size * level if shape == 'C' else size
+
+
+def pro_name(shape, size):
+    return f'DSP{shape}{size:03d}'
+
+
+def projectiles():
+    """[(name, shape, DS area)] in projectl.ids order (value = position + 1)."""
+    out = []
+    for sid, (shape, _) in AREA.items():
+        for lv in (range(1, MAX_LEVEL + 1) if SPELLS[sid][4] else [1]):
+            p = (pro_name(shape, area_size(sid, lv)), shape, area_size(sid, lv))
+            if p not in out:
+                out.append(p)
+    return out
+
+
+def pro(shape, size):
+    """PRO V1.0 area projectile (0x300 bytes, GemRB PROImporter layout)."""
+    b = bytearray(0x300)
+    b[0:8] = b'PRO V1.0'
+    ext = PEF_LINE if shape == 'L' else 0
+    struct.pack_into('<HH', b, 0x08, 3, 0 if shape == 'B' else 20)   # type: area, speed (0: at the target)
+    struct.pack_into('<I', b, 0x0c, PSF_IGNORE_CENTER)            # never the caster (as GemRB's cones)
+    struct.pack_into('<I', b, 0x2c, ext)                          # GemRB extension flags
+    struct.pack_into('<I', b, 0x200, PAF_CONE if shape == 'C' else 0)   # affects everyone, in sight
+    struct.pack_into('<HH', b, 0x204, 0, size * 3 // 2)           # trigger radius, explosion radius (px)
+    b[0x216], b[0x217] = 1, 0xff                                  # one explosion, no hardcoded explosion type
+    struct.pack_into('<H', b, 0x224, CONE_WIDTH if shape == 'C' else 0)
+    if shape == 'L':   # GemRB's DrawLine blits the travel BAM's frame at every path node without a null check
+        b[0x104:0x104 + len(BOLT_BAM)] = BOLT_BAM.encode()
+    return bytes(b)
+
+
+BOLT_BAM = 'DSBOLT'
+
+
+def bolt_bam():
+    """the line projectiles' travel animation: one cycle of 3 flickering 12x12 sparks (blue-white)."""
+    import numpy as np
+    from ie import formats as F
+    pal = [(0, 0, 0)] * 256
+    pal[1:4] = [(255, 255, 255), (160, 200, 255), (60, 110, 255)]
+    yy, xx = np.mgrid[0:12, 0:12]
+    frames = []
+    for r in (5, 4, 6):
+        d = np.hypot(yy - 5.5, xx - 5.5)
+        img = np.where(d < r * 0.4, 1, np.where(d < r * 0.7, 2, np.where(d < r, 3, 0))).astype(np.uint8)
+        frames.append((img, 6, 6))
+    return F.write_bam(frames, [[0, 1, 2]], pal)
+
+
+def projectile_value(sid, level):
+    """the SPL extended header's projectile field: projectl.ids value + 1 (1 = none)."""
+    if sid not in AREA:
+        return 1
+    names = [p[0] for p in projectiles()]
+    return names.index(pro_name(AREA[sid][0], area_size(sid, level))) + 2
+
+
 def resref(sid):
     return f'DSSP{sid:03d}'
 
@@ -100,11 +176,14 @@ def spl(sid, name_ref, desc_ref):
     for lv in levels:
         fx = [feature(e, level) for e in effects(lv)]
         ext = bytearray(0x28)
-        ext[0], ext[0x0c], ext[0x0d] = 1, 1, 1                    # standard, target living actor, 1 target
+        if sid in AREA:
+            ext[0], ext[0x0c], ext[0x0d] = 1, 4, 0                # standard, target a point
+        else:
+            ext[0], ext[0x0c], ext[0x0d] = 1, 1, 1                # standard, target living actor, 1 target
         struct.pack_into('<H', ext, 0x02, 2)                      # location: spell
         struct.pack_into('<HHH', ext, 0x0e, ie_range(rng), lv, level)   # range, level required, casting time
         struct.pack_into('<HH', ext, 0x1e, len(fx), nfeat)
-        struct.pack_into('<H', ext, 0x26, 1)                      # projectile: none (instant)
+        struct.pack_into('<H', ext, 0x26, projectile_value(sid, lv))   # 1: none (instant)
         exts += bytes(ext)
         feats += b''.join(fx)
         nfeat += len(fx)
@@ -121,6 +200,12 @@ def write(ovr, strref):
     for sid in SPELLS:
         open(os.path.join(ovr, resref(sid) + '.SPL'), 'wb').write(
             spl(sid, strref(SPELLS[sid][0]), strref(describe(sid))))
+    rows = ['IDS V1.0']
+    for i, (name, shape, size) in enumerate(projectiles(), 1):
+        open(os.path.join(ovr, name + '.PRO'), 'wb').write(pro(shape, size))
+        rows.append(f'{i} {name}')
+    open(os.path.join(ovr, 'projectl.ids'), 'w').write('\n'.join(rows) + '\n')
+    open(os.path.join(ovr, BOLT_BAM + '.BAM'), 'wb').write(bolt_bam())
     return len(SPELLS)
 
 
@@ -132,14 +217,16 @@ def parse(b):
     heads = []
     for i in range(en):
         x = eo + 0x28 * i
+        tgt, = struct.unpack_from('<B', b, x + 0x0c)
         rng, req = struct.unpack_from('<HH', b, x + 0x0e)
+        proj, = struct.unpack_from('<H', b, x + 0x26)
         cnt, idx = struct.unpack_from('<HH', b, x + 0x1e)
         fx = []
         for j in range(idx, idx + cnt):
             f = struct.unpack_from('<HBBiiBBIBB8siiiiI', b, fo + 0x30 * j)
             fx.append(dict(op=f[0], target=f[1], p1=f[3], p2=f[4], timing=f[5], n=f[11], sides=f[12], save=f[13],
                            half=f[15] >> 16))
-        heads.append((req, rng, fx))
+        heads.append((req, rng, fx, tgt, proj))
     return kind, level, heads
 
 
@@ -165,6 +252,20 @@ def selftest():
     check('Fireball Ld6 fire, save spells for half',
           all(len(h[2]) == 1 and (h[2][0]['op'], h[2][0]['n'], h[2][0]['sides'], h[2][0]['p2'], h[2][0]['save'],
                                   h[2][0]['half']) == (12, h[0], 6, DMG['fire'], 1, 1) for h in heads))
+    names = [p[0] for p in projectiles()]
+    check('Fireball targets a point, projectile DSPB080',
+          all(h[3] == 4 and names[h[4] - 2] == 'DSPB080' for h in heads))
+    check('DSPB080 radius 120 px, no travel', struct.unpack_from('<HH', pro('B', 80), 0x08) == (3, 0) and
+          struct.unpack_from('<H', pro('B', 80), 0x206)[0] == 120 and
+          struct.unpack_from('<I', pro('B', 80), 0x2c)[0] == 0 and
+          struct.unpack_from('<I', pro('B', 80), 0x0c)[0] == PSF_IGNORE_CENTER)
+    cone = [names[h[4] - 2] for h in parse(spl(59, 1, 2))[2]]
+    check('Cone of Cold cone per level', cone == [pro_name('C', 40 * L) for L in range(1, 10)] and
+          struct.unpack_from('<I', pro('C', 40), 0x200)[0] == PAF_CONE)
+    check('line projectile has a travel BAM (GemRB DrawLine crashes without one)',
+          pro('L', 40)[0x104:0x10c].rstrip(b'\0') == BOLT_BAM.encode() and bolt_bam()[:8] == b'BAM V1  ')
+    check('Magic Missile no projectile, one actor', all(h[3:] == (1, 1) for h in parse(spl(9, 1, 2))[2]))
+    check('projectile names fit 8', all(len(n) <= 8 for n in names) and len(set(names)) == len(names))
     kind, level, heads = parse(spl(87, 1, 2))
     check('Hold Person priest 2, 2 rounds/level', (kind, level) == (PRIEST, 2) and
           heads[4][2][0]['op'] == 175 and struct.unpack_from('<I', spl(87, 1, 2),

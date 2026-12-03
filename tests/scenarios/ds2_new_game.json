@@ -1,0 +1,19 @@
+{
+  "name": "ds2_new_game",
+  "about": "DS2 new game (task ds2-start-new-game): with no start area or position the party (pregen party 1, as on DS1) enters DS2's start, region 50 (D2RG32) at DS2 DSUN.EXE's start position (tools/build_ds2.py START_REGION/START_PX), through startare.2da and darksun.gam as on DS1.",
+  "game": "ds2",
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 500
+    },
+    {
+      "expect": "AreaCheck(\"D2RG32\")",
+      "label": "the new game starts in D2RG32"
+    },
+    {
+      "expect": "NumInParty(4)",
+      "label": "with the four members of pregen party 1"
+    }
+  ]
+}

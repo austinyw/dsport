@@ -13,9 +13,12 @@ Stage B, compile_game(): no game files; WORK/ds1/src overlaid with dsport/patche
   OUT/darksun-ds1-test.cfg     same + DSAutoTest=1 (scripted smoke test, see run_capture.ps1)
 
 UI/placeholder assets come from GemRB's demo (CC-BY-SA-4 / OFL, see demo/copyright).
-Usage: build_game.py [a|b]   (default: both). See .okf/pipeline/plaintext-sources-pipeline.md.
+Usage: build_game.py [a|b|ab|r|rb]   (default: ab). See .okf/pipeline/plaintext-sources-pipeline.md.
+  r: Stage A's rule tables only (refresh_rules), after a change to tools/rules.py's table output alone.
+  Another GemRB ($DS_GEMRB) needs only b unless the demo files Stage A reads differ (buildstamp.DEMO_A_INPUTS);
+  `buildstamp.py` (or the harness's STALE BUILD line) names the stage to rerun.
 """
-import json, os, shutil, struct, sys, time
+import json, os, re, shutil, struct, sys, time, types
 sys.path.insert(0, os.path.dirname(__file__))
 import buildstamp
 SOURCES = buildstamp.snapshot()     # before the imports below: the stamps name the sources this build read
@@ -25,7 +28,7 @@ from translate import driver, bafbuild, instances, journal, stores
 from translate.core import cre_name, effect_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
-import rgn2area, resolution, check_anims
+import rgn2area, resolution, check_anims, sprite3d
 
 from paths import CHECKOUT as DSPORT, GEMRB, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock
@@ -46,6 +49,9 @@ AREA_ART = (('.TIS', F.TYPE_TIS), ('.MOS', F.TYPE_MOS), ('SR.BMP', F.TYPE_BMP), 
 SRCDIR = os.path.join(WORK, 'ds1', 'src')              # Stage A output
 MERGED = os.path.join(WORK, 'ds1', 'merged')           # Stage B input: src + patches
 PATCHES = os.path.join(DSPORT, 'patches', 'ds1')
+# Stage A's avatars.2da rows (no header): Stage B appends them to the GemRB demo's table, so Stage A's output does
+# not depend on which GemRB install built it (a master install's demo adds test rows; buildstamp.DEMO_A_INPUTS)
+AVATAR_ROWS = os.path.join('bin', 'avatars-ds.rows')
 
 
 def exclusive(stage):
@@ -110,7 +116,7 @@ def extract(regions=None):
     print(f'  audio: {len(sound_ids)} sounds, {len(song_idx)} music sections')
     g = Game(DS1_DATA)
     strref = Tlk(os.path.join(DEMO, 'dialog.tlk'))         # strings of the binaries -> bin/dialog.tlk
-    avatars = open(os.path.join(DEMO, 'override', 'avatars.2da')).read().rstrip('\n').split('\n')
+    avatars = []                                           # our avatars.2da rows; Stage B adds the demo's (AVATAR_ROWS)
     # areas, actors, exits
     ab = actors.ActorBuilder(g, RECORDS, bino, strref, avatars)
     if regions is None:                                    # all real regions, start region first
@@ -120,21 +126,20 @@ def extract(regions=None):
     itm_ids = items.converted_ids(g.gpldata, recs)
     charges = {r['rdff']: r['charges'] for r in recs}
     for r in regions:
-        ids = ab.candidates(Region(g, r))
+        reg = Region(g, r)
+        ids = ab.candidates(reg)
         # items with PICKUP handlers lie on the ground as piles (the handler fires when one is taken)
         piles = {o: (f'DI{o:05d}', charges.get(o, 0)) for o in rgn2area.pickup_ids(g.gpldata, r)
                  if o in itm_ids and o not in ids}
         name, entry, area = rgn2area.convert(g, r, bino, actor_ids=ids, write_are=False, piles=piles)
         area.songs = region_songs.get(r, [0, 0, 0, 0, 0])
-        ab.add_to_area(area)
+        ab.add_to_area(area, reg.pal)                       # sprites take the region's palette
         areas[r] = area
         conv.append((name, entry))
     # exits: travel regions + destination entrances (approximation, see exits.py)
     S = rgn2area.SCALE
 
-    def to_area(a, px, py):
-        x0, y0, x1, y1 = a.crop
-        return (min(max(px, x0), x1 - 1) - x0) * S, (min(max(py, y0), y1 - 1) - y0) * S
+    to_area = rgn2area.to_area
     n_exits = 0
     for r, a in areas.items():
         for i, ((bx, by, bw, bh), dr, tx, ty, handler) in enumerate(exits.region_exits(g.gpldata, r)):
@@ -183,6 +188,8 @@ def extract(regions=None):
         except KeyError:
             missing.append(oid)
     print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
+    if ab.pal_clash:
+        print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes keep the first region\'s')
     print(f'  {ab.pc_figures()} party figures (pregens.py and chargen pick one by race and sex)')
     # stuck doors (written locked): DS says THE DOOR WON'T OPEN when used (6BB8:0B56), not GemRB's "locked"
     for a in areas.values():
@@ -228,7 +235,7 @@ def extract(regions=None):
     # one-shot visual effects that scripts place (REQUEST 17 PLACE_OBJECT)
     for oid in sorted(getattr(ctx, 'effects', ())):
         with open(os.path.join(bino, effect_name(oid) + '.BAM'), 'wb') as f:
-            f.write(sprites.effect_bam(g.objex, oid, g.default_pal))
+            f.write(sprites.effect_bam(g.objex, oid, g.world_pal))
     print(f'  {len(getattr(ctx, "effects", ()))} placed effects')
     # object-trigger dispatch scripts -> the CRE's override script slot (0x248)
     nset = 0
@@ -257,14 +264,7 @@ def extract(regions=None):
     # DS1 races, classes and ability rules as BG2-style chargen tables
     print(f"  {len(rules.write(bino, strref, os.path.join(DS1_DATA, 'DSUN.EXE')))} rule tables")
     strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
-    open(os.path.join(bino, 'avatars.2da'), 'w').write('\n'.join(avatars) + '\n')
-    # moverate.2da: an animation it does not list moves at its walk cycle's frame count (Actor::SetAnimationID),
-    # 4 for the DS figures; the PCs keep the demo PC animation's 9 (CHMB1 walks 9 frames)
-    moverate = open(os.path.join(DEMO, 'override', 'moverate.2da')).read().rstrip('\n').split('\n')
-    n = len(moverate) - 3
-    moverate += [f'{n + k + 1:<4}0x{rules.PC_ANIM_BASE + k:04x}    {actors.PC_SPEED:<13}pc_figure_{k}'
-                 for k in range(sprites.PC_FIGURES)]
-    open(os.path.join(bino, 'moverate.2da'), 'w').write('\n'.join(moverate) + '\n')
+    open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
     # start: DS1 new game is region 42 at (488, 152) original px (yuan-ti dsun-exe-reference: DS:117E/1180), in the pen
     start, (ex, ey) = conv[0]
     if regions[0] == START_REGION:
@@ -276,6 +276,57 @@ def extract(regions=None):
     swap_dir(src, SRCDIR)
     buildstamp.write_a(SOURCES)
     print('extracted', SRCDIR)
+
+
+def _rules_data(mod):
+    """rules.py's module-level data (not its functions) that another tools/ module reads as rules.<NAME>."""
+    used = set()
+    for root, _, files in os.walk(os.path.dirname(os.path.abspath(__file__))):
+        for f in files:
+            if f.endswith('.py') and f != 'rules.py':
+                used.update(re.findall(r'\brules\.([A-Za-z_]\w*)', open(os.path.join(root, f), encoding='utf-8').read()))
+    return {k: v for k, v in vars(mod).items()
+            if k in used and not callable(v) and not isinstance(v, types.ModuleType)}
+
+
+@exclusive
+def refresh_rules():
+    """Stage A, rule tables only (`build_game.py rb`): rerun rules.write() into SRCDIR's bin/override and
+    dialog.tlk, a few seconds instead of a full Stage A. Refused (run `a`) unless tools/rules.py is the only
+    tools/ change since Stage A and the rules.<NAME> data other modules read (RACES, PC_ANIM_BASE, ...) is unchanged:
+    then nothing else Stage A wrote can differ. New strings are appended to the TLK, so strrefs differ from a full
+    Stage A's (old ones stay, unused); the game behaves the same. Writes Stage A's stamp, so the harness sees it fresh."""
+    stamp = buildstamp._read(buildstamp.STAMP_A)
+    if not stamp or not os.path.isfile(os.path.join(SRCDIR, 'game.yaml')):
+        sys.exit(f'no stamped Stage A output in {SRCDIR}: run build_game.py ab')
+    changed = buildstamp._diff(stamp['files'], SOURCES['files'], 'tools/')
+    other = [p for p in changed if p != 'tools/rules.py']
+    if other:
+        sys.exit(f'tools changed besides rules.py since Stage A: {", ".join(other)}: run build_game.py ab')
+    if stamp.get('demo') is not None and stamp['demo'] != SOURCES['demo']:
+        sys.exit(f'the GemRB demo files Stage A read differ in {GEMRB}: run build_game.py ab')
+    bino = os.path.join(SRCDIR, 'bin', 'override')
+    exe = os.path.join(DS1_DATA, 'DSUN.EXE')
+    if changed:
+        blob = stamp['files'].get('tools/rules.py')
+        old = types.ModuleType('rules_at_stage_a')
+        exec(compile(buildstamp._git('cat-file', '-p', blob), 'rules.py (Stage A)', 'exec'), old.__dict__)
+        was, now = _rules_data(old), _rules_data(rules)
+        diff = sorted(k for k in set(was) | set(now) if was.get(k) != now.get(k))
+        if diff:
+            sys.exit(f'rules.py changed data other modules read ({", ".join(diff)}): run build_game.py ab')
+        fake = {}
+        gone = set(old.tables(old.read_grid(exe), lambda t: fake.setdefault(t, len(fake)))) | set(old.str_tables(exe))
+        for name in gone:                                  # a table the new rules.py no longer writes
+            p = os.path.join(bino, name.lower())
+            if os.path.isfile(p):
+                os.remove(p)
+    strref = Tlk(os.path.join(SRCDIR, 'bin', 'dialog.tlk'))
+    print(f"  {len(rules.write(bino, strref, exe))} rule tables")
+    buildstamp.clear(buildstamp.STAMP_A)
+    strref.write(os.path.join(SRCDIR, 'bin', 'dialog.tlk'))
+    buildstamp.write_a(SOURCES)
+    print('refreshed rule tables in', SRCDIR)
 
 
 def swap_dir(new, dest, tries=20):
@@ -297,43 +348,43 @@ def swap_dir(new, dest, tries=20):
     shutil.rmtree(old, ignore_errors=True)
 
 
-def merge_patches():
-    """SRCDIR + PATCHES (files at the same relative path replace, new files add) -> MERGED. Returns the count."""
-    if os.path.isdir(MERGED):
-        shutil.rmtree(MERGED)
-    shutil.copytree(SRCDIR, MERGED)
+def merge_patches(lay):
+    """lay.src + lay.patches (files at the same relative path replace, new files add) -> lay.merged. Returns the count."""
+    if os.path.isdir(lay.merged):
+        shutil.rmtree(lay.merged)
+    shutil.copytree(lay.src, lay.merged)
     n = 0
-    if os.path.isdir(PATCHES):
-        for root, _, files in os.walk(PATCHES):
+    if os.path.isdir(lay.patches):
+        for root, _, files in os.walk(lay.patches):
             for f in files:
-                rel = os.path.relpath(os.path.join(root, f), PATCHES)
-                os.makedirs(os.path.dirname(os.path.join(MERGED, rel)), exist_ok=True)
-                shutil.copy2(os.path.join(root, f), os.path.join(MERGED, rel)); n += 1
+                rel = os.path.relpath(os.path.join(root, f), lay.patches)
+                os.makedirs(os.path.dirname(os.path.join(lay.merged, rel)), exist_ok=True)
+                shutil.copy2(os.path.join(root, f), os.path.join(lay.merged, rel)); n += 1
     return n
 
 
 @exclusive
-def compile_game():
-    """Stage B: SRCDIR + PATCHES + port content -> the game in OUT (no game files read)."""
-    if not os.path.isfile(os.path.join(SRCDIR, 'game.yaml')):
-        sys.exit(f'{SRCDIR} has no game.yaml: run Stage A (install.py, or build_game.py a) first')
-    buildstamp.clear(buildstamp.STAMP_B)                  # a failed Stage B leaves no stamp
-    print(f'  {merge_patches()} patch files from {PATCHES}')
-    src = MERGED
-    if os.path.isdir(GAME):
+def compile_game(lay=paths.DS1):
+    """Stage B: lay.src + lay.patches + port content -> the game in OUT (no game files read)."""
+    if not os.path.isfile(os.path.join(lay.src, 'game.yaml')):
+        sys.exit(f'{lay.src} has no game.yaml: run Stage A (install.py, or build_game.py a) first')
+    buildstamp.clear(lay.stamp_b)                         # a failed Stage B leaves no stamp
+    print(f'  {merge_patches(lay)} patch files from {lay.patches}')
+    src = lay.merged
+    if os.path.isdir(lay.game):
         for d in ('override', 'music', 'sounds', 'data'):
-            if os.path.isdir(os.path.join(GAME, d)):
-                shutil.rmtree(os.path.join(GAME, d))
-    os.makedirs(OVR, exist_ok=True)
-    open(os.path.join(GAME, 'chitin.key'), 'wb').write(empty_key())
+            if os.path.isdir(os.path.join(lay.game, d)):
+                shutil.rmtree(os.path.join(lay.game, d))
+    os.makedirs(lay.ovr, exist_ok=True)
+    open(os.path.join(lay.game, 'chitin.key'), 'wb').write(empty_key())
     # 1. demo placeholder assets, then the Stage A binaries
     for f in os.listdir(os.path.join(DEMO, 'override')):
         if f.lower().startswith(DEMO_SKIP) or os.path.isdir(os.path.join(DEMO, 'override', f)):
             continue
-        shutil.copy2(os.path.join(DEMO, 'override', f), os.path.join(OVR, f))
+        shutil.copy2(os.path.join(DEMO, 'override', f), os.path.join(lay.ovr, f))
     for d in ('music', 'sounds'):
         if os.path.isdir(os.path.join(DEMO, d)):
-            shutil.copytree(os.path.join(DEMO, d), os.path.join(GAME, d), dirs_exist_ok=True)
+            shutil.copytree(os.path.join(DEMO, d), os.path.join(lay.game, d), dirs_exist_ok=True)
     # GemRB's shared defaults.ini sets Difficulty Level = 3, which it reads as Hard (slider 0-4 -> Easy..Insane):
     # enemies did 50% more damage (difflvls.2da) and fights were over in a round or two (combat-pacing). GemRB's
     # IWD leniency option drops only that extra damage; a lower level would also change PC HP rolls (LUCommon.SetupHP).
@@ -341,45 +392,59 @@ def compile_game():
     ini = open(os.path.join(DEMO, 'gem-demo.ini')).read()
     assert '[Game Options]\n' in ini, 'gem-demo.ini has no [Game Options] section'
     ini = ini.replace('[Game Options]\n', '[Game Options]\nSuppress Extra Difficulty Damage = 1\n', 1)
-    open(os.path.join(GAME, 'darksun.ini'), 'w').write(ini)
+    open(os.path.join(lay.game, 'darksun.ini'), 'w').write(ini)
     bino = os.path.join(src, 'bin', 'override')
     for f in os.listdir(bino):
-        shutil.copy2(os.path.join(bino, f), os.path.join(OVR, f))
-    binm = os.path.join(src, 'bin', 'music')
+        shutil.copy2(os.path.join(bino, f), os.path.join(lay.ovr, f))
+    demo_rows = lambda f: open(os.path.join(DEMO, 'override', f)).read().rstrip('\n').split('\n')
+    open(os.path.join(lay.ovr, 'avatars.2da'), 'w').write(
+        '\n'.join(demo_rows('avatars.2da') + open(os.path.join(src, AVATAR_ROWS)).read().split('\n')).rstrip('\n') + '\n')
+    sprite3d.add_to_game(lay.ovr)                         # rendered animations whose BAMs exist (gemrb/sprite3d.json)
+    # moverate.2da: an animation it does not list moves at its walk cycle's frame count (Actor::SetAnimationID),
+    # 4 for the DS figures; the PCs keep the demo PC animation's 9 (CHMB1 walks 9 frames)
+    moverate = demo_rows('moverate.2da')
+    n = len(moverate) - 3
+    moverate += [f'{n + k + 1:<4}0x{rules.PC_ANIM_BASE + k:04x}    {actors.PC_SPEED:<13}pc_figure_{k}'
+                 for k in range(sprites.PC_FIGURES)]
+    open(os.path.join(lay.ovr, 'moverate.2da'), 'w').write('\n'.join(moverate) + '\n')
+    binm =os.path.join(src, 'bin', 'music')
     if os.path.isdir(binm):
-        shutil.copytree(binm, os.path.join(GAME, 'music'), dirs_exist_ok=True)
+        shutil.copytree(binm, os.path.join(lay.game, 'music'), dirs_exist_ok=True)
     strref = Tlk(os.path.join(src, 'bin', 'dialog.tlk'))
     # 2. dialogs: .d -> DLG (+ strings appended to the TLK)
-    names = dsrc.compile_dir(src, OVR, strref, F.write_dlg, trace=TRACE)
+    names = (dsrc.compile_dir(src, lay.ovr, strref, F.write_dlg, trace=TRACE)
+             if os.path.isdir(os.path.join(src, 'dlg')) else [])   # DS2: no dialogs until ds2-build-translator
     print(f'  compiled {len(names)} dialogs from {src}' + (' (with path tracing)' if TRACE else ''))
     # BAF -> BCS (@ids -> strrefs through strings.tra); <AREA>.BCS is the area script
     tra = dsrc.TraTable.read(os.path.join(src, 'text', 'strings.tra'))
 
     def tra_ref(i):                                        # @id -> TLK strref
         return strref(tra.text[i])
-    scripts = set(baf.compile_dir(os.path.join(src, 'baf'), OVR, strref=tra_ref))
+    scripts = set(baf.compile_dir(os.path.join(src, 'baf'), lay.ovr, strref=tra_ref)
+                  if os.path.isdir(os.path.join(src, 'baf')) else [])
     print(f'  compiled {len(scripts)} scripts (area + region) from {os.path.join(src, "baf")}')
-    print(f"  {actors.set_names(os.path.join(src, 'creatures', 'names.yaml'), OVR, tra_ref)} CRE names")
+    print(f"  {actors.set_names(os.path.join(src, 'creatures', 'names.yaml'), lay.ovr, tra_ref)} CRE names")
     # hand-written scripts (generic creature AI: DSCOMBAT)
-    baf.compile_dir(os.path.join(SRC, 'baf'), OVR)
+    baf.compile_dir(os.path.join(SRC, 'baf'), lay.ovr)
     asrc = os.path.join(src, 'areas')
-    anames = areasrc.compile_dir(asrc, OVR, tra_ref)
+    anames = areasrc.compile_dir(asrc, lay.ovr, tra_ref)
     print(f'  compiled {len(anames)} areas from {asrc}')
     if BIFC:
-        print(f'  packed area art into {pack_area_art(anames)} BIFC archives')
-    print(f"  compiled {len(storesrc.compile_dir(os.path.join(src, 'stores'), OVR, tra_ref))} stores")
-    # DS1 pre-generated parties (gemrb/pregens/parties.txt), checked against the rule tables now in OVR
+        print(f'  packed area art into {pack_area_art(anames, lay)} BIFC archives')
+    print(f"  compiled {len(storesrc.compile_dir(os.path.join(src, 'stores'), lay.ovr, tra_ref))} stores")
+    # DS1 pre-generated parties (gemrb/pregens/parties.txt), checked against the rule tables now in lay.ovr.
+    # DS2 starts with them too (DS2 imports a DS1 party; its own new-game party is ds2-new-game-party's)
     protagon = open(os.path.join(DEMO, 'override', 'protagon.cre'), 'rb').read()
-    print(f"  {pregens.compile(os.path.join(SRC, 'pregens', 'parties.txt'), OVR, protagon, strref)} pregens")
+    print(f"  {pregens.compile(os.path.join(SRC, 'pregens', 'parties.txt'), lay.ovr, protagon, strref)} pregens")
     # DS1 spells the creature spell sets list (DSSP<SPIN id>.SPL; .okf/gameplay/creature-spell-sets.md)
-    print(f"  {spells.write(OVR, strref)} creature spells")
+    print(f"  {spells.write(lay.ovr, strref)} creature spells")
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string
     # text as an entry header ("Invalid seek position" errors). Pad with empty entries past it.
     strref.strings += [''] * max(0, 9400 - len(strref.strings))
     # GUIWORLD labels the dialog end/continue button with 9371/9372 (66/67 only in the GemRB demo):
     # give those padding entries the demo's texts so the stock script shows a label.
     strref.strings[9371], strref.strings[9372] = strref.strings[67], strref.strings[66]
-    strref.write(os.path.join(GAME, 'dialog.tlk'))         # after all strings were added
+    strref.write(os.path.join(lay.game, 'dialog.tlk'))         # after all strings were added
     print(f'  dialog.tlk: {len(strref.strings)} strings')
     # 3. start position + base GAM (demo's, with the area fields pointed at the start area)
     game = read_kv(os.path.join(src, 'game.yaml'))
@@ -389,29 +454,29 @@ def compile_game():
             'START_XPOS'.ljust(20) + ''.join(f'{x:<8}' for x, _ in slots),
             'START_YPOS'.ljust(20) + ''.join(f'{y:<8}' for _, y in slots),
             'START_ROT'.ljust(20) + ''.join(f'{0:<8}' for _ in slots)]
-    open(os.path.join(OVR, 'startpos.2da'), 'w').write('\n'.join(rows) + '\n')
+    open(os.path.join(lay.ovr, 'startpos.2da'), 'w').write('\n'.join(rows) + '\n')
     gam = bytearray(open(os.path.join(DEMO, 'override', 'gem-demo.gam'), 'rb').read())
     for off in (0x40, 0x58):
         gam[off:off+8] = start.encode().ljust(8, b'\x00')
-    open(os.path.join(OVR, 'darksun.gam'), 'wb').write(gam)
+    open(os.path.join(lay.ovr, 'darksun.gam'), 'wb').write(gam)
     # 4. our hand-written override files (gemrb.ini, 2DAs, ids) win over demo copies
     so = os.path.join(SRC, 'override')
     for f in os.listdir(so):
-        shutil.copy2(os.path.join(so, f), os.path.join(OVR, f))
+        shutil.copy2(os.path.join(so, f), os.path.join(lay.ovr, f))
     for f in ('startare.2da', 'mastarea.2da'):
-        p = os.path.join(OVR, f)
+        p = os.path.join(lay.ovr, f)
         text = open(p).read().replace('@START@', start)
         open(p, 'w').write(text)
     # 5. GUIScripts, per build (GUIScriptsPath): GemRB's common modules, then darksun = demo scripts + ours.
     # Nothing is written into the GemRB folder, so two checkouts can build side by side.
-    deploy_guiscripts()
+    deploy_guiscripts(lay)
     # 6. launch configs
-    write_cfgs()
+    write_cfgs(lay)
     # every creature animation's stance BAMs (stock GemRB crashes on a scripted stance change without one)
-    if check_anims.report(GAME):
+    if check_anims.report(lay.game):
         sys.exit('build failed: a scripted stance change reaches a missing animation BAM (see anims: ERROR)')
-    buildstamp.write_b(SOURCES)                           # which sources this game was built from
-    print('built', GAME, '| start area', start, '| cfg', paths.CFG)
+    buildstamp.write_b(SOURCES, lay)                      # which sources this game was built from
+    print('built', lay.game, '| start area', start, '| cfg', lay.cfg)
 
 
 START_OFFS = [(0, 0), (40, 0), (-40, 0), (0, 36), (40, 36), (-40, 36)]   # party formation around the start point
@@ -440,15 +505,15 @@ def start_slots(sr_png, ex, ey):
     return slots
 
 
-def pack_area_art(names):
-    """Move each area's art out of override/ into GAME/data/<AREA>.cbf and list it in chitin.key."""
-    data = os.path.join(GAME, 'data')
+def pack_area_art(names, lay):
+    """Move each area's art out of override/ into lay.game/data/<AREA>.cbf and list it in chitin.key."""
+    data = os.path.join(lay.game, 'data')
     os.makedirs(data, exist_ok=True)
     bifs, res = [], []
     for name in sorted(names):
         files, tis, frefs, trefs = [], [], [], []
         for suf, typ in AREA_ART:
-            p = os.path.join(OVR, name + suf)
+            p = os.path.join(lay.ovr, name + suf)
             if not os.path.isfile(p):
                 continue
             blob = open(p, 'rb').read()
@@ -465,7 +530,7 @@ def pack_area_art(names):
         b = len(bifs)
         bifs.append(('data' + chr(92) + fname, len(cbf)))   # chr(92): KEY paths use backslashes
         res += [(r, t, b, loc) for (r, t), loc in zip(frefs + trefs, floc + tloc)]
-    open(os.path.join(GAME, 'chitin.key'), 'wb').write(F.write_key(bifs, res))
+    open(os.path.join(lay.game, 'chitin.key'), 'wb').write(F.write_key(bifs, res))
     return len(bifs)
 
 
@@ -475,8 +540,8 @@ def main(regions=None):
     compile_game()
 
 
-def deploy_guiscripts():
-    gs = os.path.join(paths.GUI, 'GUIScripts')
+def deploy_guiscripts(lay):
+    gs = os.path.join(lay.gui, 'GUIScripts')
     if os.path.isdir(gs):
         shutil.rmtree(gs)
     os.makedirs(gs)
@@ -488,14 +553,14 @@ def deploy_guiscripts():
     shutil.copytree(os.path.join(SRC, 'GUIScripts', 'darksun'), os.path.join(gs, 'darksun'), dirs_exist_ok=True)
 
 
-def write_cfgs():
+def write_cfgs(lay):
     text = ('GameType=darksun\n'
-            f'GamePath={GAME}\n'
+            f'GamePath={lay.game}\n'
             f'GemRBPath={GEMRB}\n'
-            f'GUIScriptsPath={paths.GUI}\n'
+            f'GUIScriptsPath={lay.gui}\n'
             f'PluginsPath={os.path.join(GEMRB, "plugins")}\n'
-            f'CachePath={paths.CACHE}\n'
-            f'SavePath={paths.SAVES}\n'
+            f'CachePath={lay.cache}\n'
+            f'SavePath={lay.saves}\n'
             'Bpp=32\nFullscreen=0\n'
             'MaxPartySize=4\n')   # Dark Sun's four party slots; darksun Game.py passes it to GameSetPartySize
     # Play cfg: the desktop's aspect at height 768 (resolution.py; DS_RES=WxH overrides). The test
@@ -504,19 +569,24 @@ def write_cfgs():
     # GUIEnhancements: GemRB's default 23 plus 8 (the area view ignores input, so stops edge
     # scrolling, while the pointer is outside the window). Not in the test cfg: the harness posts
     # clicks to the window while the real pointer may be elsewhere, and those would be ignored.
-    open(paths.CFG, 'w').write(text + f'Width={w}\nHeight={h}\nGUIEnhancements=31\n'
+    open(lay.cfg, 'w').write(text + f'Width={w}\nHeight={h}\nGUIEnhancements=31\n'
                                + ('DebugMode=4\n' if TRACE else ''))   # 4: variable writes, for dlgtrace.py
     # SkipIntroVideos: Start.py starts a new game at once (no menu); harness scenarios without
     # menu_steps rely on it. The play cfg leaves it out so players get the start menu.
-    open(paths.TEST_CFG, 'w').write(text + 'Width=1280\nHeight=720\nSkipIntroVideos=1\nDSAutoTest=1\n')
-    os.makedirs(paths.CACHE, exist_ok=True)
-    os.makedirs(paths.SAVES, exist_ok=True)
+    open(lay.test_cfg, 'w').write(text + 'Width=1280\nHeight=720\nSkipIntroVideos=1\nDSAutoTest=1\n')
+    os.makedirs(lay.cache, exist_ok=True)
+    os.makedirs(lay.saves, exist_ok=True)
 
 
 if __name__ == '__main__':
+    sys.stdout.reconfigure(line_buffering=True)   # redirected to a log: each line lands at once, so a watcher sees it
     stage = sys.argv[1] if len(sys.argv) > 1 else 'ab'
+    if not stage or set(stage) - set('abr') or ('a' in stage and 'r' in stage):
+        sys.exit(f'stage {stage!r}: give a, b, ab, r or rb')
     with buildlock.held(WORK, 'build'):                   # A and B as one: no other build slips in between
         if 'a' in stage:
             extract()
+        if 'r' in stage:
+            refresh_rules()
         if 'b' in stage:
             compile_game()

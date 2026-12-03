@@ -1,7 +1,7 @@
 """Run a scripted play-test scenario in GemRB and print a compact, structured report.
 
-usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--manual] [--record] [--raw] [--log-all] [--foreground] [--res WxH] [--debugmode N] [--stale-ok]
-       harness.py --all [-j N] [--retry N] [name ...]
+usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--manual] [--record] [--raw] [--log-all] [--foreground] [--res WxH] [--debugmode N] [--stale-ok] [--ds2]
+       harness.py --all [-j N] [--retry N] [--ds2] [name ...]
   The game runs on a private, never-shown desktop (no window, no flash, no focus change) unless
   --foreground, --keep-open or --manual is given.
   --manual applies the scenario's start (area, party, globals, items), skips its steps and hands the game
@@ -10,9 +10,13 @@ usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--man
   (DebugMode=4 for the variable writes; play_log). --record (or "record": true) does the same for a scripted run.
   --all runs every scenario (or the named ones), N GemRB instances at once (default 4), each with its own
   folder, cache and desktop (build/harness/slot<n>); one line per scenario, failures rerun one at a time
-  (default once; passing then = flaky), then a summary. Exit 1 if any scenario still fails.
+  (default once; passing then = flaky), then a summary. Exit 1 if any scenario still fails. --retry 0 while
+  you are still fixing the failures: a rerun of a scenario that fails for a real cause only costs its timeout again.
   A build older than this checkout's sources (tools/buildstamp.py; GUIScripts changes excepted, they are synced)
   is refused with exit 2 unless --stale-ok is given.
+  --ds2 (or the scenario's "game": "ds2") runs on the DS2 game (paths.DS2: build/ds2, darksun-ds2-test.cfg, its
+  cache, saves and GUIScripts, work/ds2/src, the DS2 build stamps); --all --ds2 runs only the "game": "ds2" scenarios
+  and --all without it only the DS1 ones.
 
 The scenario (format: .okf/testing/scenario-format.md) names a start state (area, position, globals, items)
 and steps (move, talk, say, continue, expect, shot, ...). This driver:
@@ -43,10 +47,19 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from plain import dsrc
 
 import paths
-from paths import CHECKOUT as DSPORT, GEMRB, GAME
-SRC = os.path.join(paths.WORK, 'ds1', 'src')
+from paths import CHECKOUT as DSPORT, GEMRB
 CUR = os.path.join(paths.HARNESS, 'current')
-BASE_CFG = paths.TEST_CFG
+
+
+def use_layout(lay):
+    """Point the harness at game `lay` (paths.DS1 or paths.DS2): its sources, game folder, test cfg, log, saves."""
+    global LAY, SRC, GAME, BASE_CFG, SAVE_STORE
+    LAY, SRC, GAME, BASE_CFG = lay, lay.src, lay.game, lay.test_cfg
+    # saves made by a `save_by` scenario, kept between runs (one store per game: a DS1 save never loads in DS2)
+    SAVE_STORE = os.path.join(paths.HARNESS, 'saves' if lay is paths.DS1 else f'saves-{lay.name}')
+
+
+use_layout(paths.DS1)
 
 # log lines that are known, understood noise at this stage of the port
 ANSI = re.compile(r'\x1b\[[0-9;]*m')
@@ -408,7 +421,7 @@ def write_png(path, w, h, bgra):
 
 def sync_guiscripts():
     src = os.path.join(paths.SRC, 'GUIScripts', 'darksun')
-    dst = os.path.join(paths.GUI, 'GUIScripts', 'darksun')   # this build's copy (GUIScriptsPath in the cfg)
+    dst = os.path.join(LAY.gui, 'GUIScripts', 'darksun')   # this build's copy (GUIScriptsPath in the cfg)
     for f in os.listdir(src):
         a, b = os.path.join(src, f), os.path.join(dst, f)
         if os.path.isfile(a) and (not os.path.exists(b) or open(a, 'rb').read() != open(b, 'rb').read()):
@@ -416,7 +429,7 @@ def sync_guiscripts():
 
 
 def archive_old_log():
-    p = paths.LOG
+    p = LAY.log
     if os.path.exists(p):
         d = paths.PLAYLOGS; os.makedirs(d, exist_ok=True)
         dst = os.path.join(d, time.strftime('%Y%m%d-%H%M%S', time.localtime(os.path.getmtime(p))) + '.log')
@@ -424,7 +437,6 @@ def archive_old_log():
             shutil.copy2(p, dst)
 
 
-SAVE_STORE = os.path.join(paths.HARNESS, 'saves')   # saves made by a `save_by` scenario, kept between runs
 
 
 def save_dirs(root):
@@ -441,7 +453,7 @@ def find_save(name):
     for p in (name, os.path.join(DSPORT, name)):
         if os.path.isdir(p) and next(save_dirs(p), None):
             return next(save_dirs(p))
-    for root in (SAVE_STORE, paths.SAVES, os.path.join(paths.MAIN, 'build', 'saves')):
+    for root in (SAVE_STORE, LAY.saves, os.path.join(paths.MAIN, 'build', os.path.basename(LAY.saves))):
         hits = [d for d in save_dirs(root)
                 if os.path.basename(d).split('-', 1)[-1].lower() == name.lower()]
         if hits:
@@ -469,7 +481,7 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     src = find_save(st['save']) if st.get('save') and not st.get('save_by') else None
     if st.get('save') and st.get('save_by'):
         by = prepare(load_scenario(st['save_by']))
-        by_root = os.path.join(cur, 'saves') if slot is not None else paths.SAVES
+        by_root = os.path.join(cur, 'saves') if slot is not None else LAY.saves
         run(by, background=background, cur=cur, slot=slot)   # its report is not kept: the save is what counts
         made = [d for d in save_dirs(by_root) if os.path.basename(d).split('-', 1)[-1].lower() == st['save'].lower()]
         if made:
@@ -501,7 +513,7 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
             os.makedirs(os.path.join(cur, sub))
             cfg.append(f'{key}={os.path.join(cur, sub)}')
     if src:   # the save's folder name, which Start.py matches by GetName (the part after the number)
-        stage_save(src, os.path.join(cur, 'saves') if slot is not None else paths.SAVES)
+        stage_save(src, os.path.join(cur, 'saves') if slot is not None else LAY.saves)
     cfgp = os.path.join(cur, 'harness.cfg')
     open(cfgp, 'w', encoding='ascii').write('\n'.join(cfg) + '\n')
     if slot is None:
@@ -731,13 +743,14 @@ def split_var(s):
     return ctx, rest[6:] if rest.startswith(ctx) else rest
 
 
-def play_log(log_txt, events, render, src=SRC):
+def play_log(log_txt, events, render, src=None):
     """The play transcript of a manual run, in log order: the harness events (at their "ev <n>" markers),
     each dialog transition (the DT<dialog> trace writes: page text, the replies in the source, the one
     taken), every global or area variable that changed (old value from the last write or read the log
     shows, '?' if none), the party's area travel, and a closing summary of LOCALS writes (GemRB does not
     log their owner). Transitions are logged when their actions run, i.e. with the next choice or at the
     dialog's end, so a page can show up a little after events that happened while it was open."""
+    src = src or SRC
     by_n = {e['n']: e for e in events if 'n' in e}
     known = {}
     for e in events:
@@ -986,9 +999,13 @@ def run_all(names, jobs, retry):
     import concurrent.futures as cf
     import glob
     import queue
+    given = bool(names)
     names = names or sorted(os.path.splitext(os.path.basename(p))[0]
                             for p in glob.glob(os.path.join(DSPORT, 'tests', 'scenarios', '*.json')))
-    scs = [prepare(load_scenario(n)) for n in names]   # serial: compiles test BAFs into the shared override
+    scs = [load_scenario(n) for n in names]
+    if not given:   # every scenario of this game only
+        scs = [sc for sc in scs if sc.get('game', 'ds1') == LAY.name]
+    scs = [prepare(sc) for sc in scs]   # serial: compiles test BAFs into the shared override
     sync_guiscripts()
     archive_old_log()   # GemRB.log (GamePath) is shared by the instances: reports read each run's own run.log
     slots = queue.Queue()
@@ -1045,18 +1062,21 @@ def opt(argv, name, default):
 def check_build(argv):
     """The build must match this checkout's sources: GUIScripts synced over an older game crash it (main-build-stale)."""
     import buildstamp
-    s = buildstamp.stale(ignore_gui=True)
+    s = buildstamp.stale(ignore_gui=True, lay=LAY)
+    tool = 'build_game.py' if LAY is paths.DS1 else f'build_{LAY.name}.py'
     if s and '--stale-ok' not in argv:
-        print(f'STALE BUILD: {s["why"]}\n  rebuild: {paths.VENV} tools/build_game.py {s["stage"]}'
+        print(f'STALE BUILD ({LAY.name}): {s["why"]}\n  rebuild: {paths.VENV} tools/{tool} {s["stage"]}'
               f'   (or pass --stale-ok to run anyway)')
         return False
     return True
 
 
 def main(argv):
-    if not check_build(argv):
-        return 2
+    if '--ds2' in argv:
+        use_layout(paths.DS2)
     if '--all' in argv:
+        if not check_build(argv):
+            return 2
         vals = {a for i, a in enumerate(argv) if i and argv[i - 1] in ('-j', '--retry')}
         names = [a for a in argv if not a.startswith('-') and a not in vals]
         return run_all(names, opt(argv, '-j', 4), opt(argv, '--retry', 1))
@@ -1070,7 +1090,12 @@ def main(argv):
     if (manual or '--foreground' in argv or '--keep-open' in argv) and not visible_allowed(
             '--manual/--foreground/--keep-open'):
         return 2
-    sc = prepare(load_scenario(args[0]))
+    sc = load_scenario(args[0])
+    if sc.get('game', LAY.name) != LAY.name:   # the scenario names its game: DS2 even without --ds2
+        use_layout({'ds1': paths.DS1, 'ds2': paths.DS2}[sc['game']])
+    if not check_build(argv):
+        return 2
+    sc = prepare(sc)
     if res:   # --res WxH: run this scenario at another screen size
         w, h = res.lower().split('x')
         sc.setdefault('cfg', {}).update(Width=int(w), Height=int(h))
@@ -1090,4 +1115,5 @@ def main(argv):
 
 
 if __name__ == '__main__':
+    sys.stdout.reconfigure(line_buffering=True)   # redirected to a log: each line lands at once, so a watcher sees it
     sys.exit(main(sys.argv[1:]))

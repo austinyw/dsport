@@ -65,6 +65,7 @@ def OpenStoreWindow():
 			b.SetFont("NUMBER")
 			b.SetValue(i)
 			b.OnPress(SelectBuy if side == LEFT else SelectSell)
+			b.OnRightPress(InfoBuy if side == LEFT else InfoSell)
 	# clicking a portrait switches whose backpack the right list shows
 	import GUICommonWindows
 	GUICommonWindows.SetSelectionChangeHandler(Update)
@@ -77,6 +78,7 @@ def CloseStoreWindow():
 	win = S["win"]
 	if not win:
 		return
+	CloseInfo()
 	pc = S["pc"]
 	if pc:
 		Unselect(pc)
@@ -224,6 +226,55 @@ def SelectSell(btn):
 		Redraw()
 
 
+def InfoBuy(btn):
+	ItemInfo(btn, True)
+
+
+def InfoSell(btn):
+	ItemInfo(btn, False)
+
+
+def ItemInfo(btn, stock):
+	"""Right-click on a row: the item's description (task store-item-info). Reuses the inventory's item
+	info window (GUIINV.chu window 5 through InventoryCommon.UpdateItemDisplay), shown modal above the
+	store; its close button returns to the store with the marks unchanged. Display only: in a shop the
+	window offers no use/drink/read button, and an unidentified stock entry gets no identify button
+	(it would act on the character's own slot of the same number)."""
+	if stock:
+		i = btn.Value + (GemRB.GetVar("DSStoreLeftTop") or 0)
+		if i >= S["store"]["StoreItemCount"]:
+			return
+		slot = GemRB.GetStoreItem(i)
+	else:
+		j = btn.Value + (GemRB.GetVar("DSStoreRightTop") or 0)
+		if j >= len(S["slots"]):
+			return
+		slot = GemRB.GetSlotItem(S["pc"], S["slots"][j])
+	if not slot:
+		return
+	import InventoryCommon
+	win = GemRB.LoadWindow(5, "GUIINV")
+	win.AddAlias("WIN_DSITEMINFO")
+	# itemtype bits as DisplayItem: 2 = unidentified, 1 = own inventory (adds use buttons; never here)
+	InventoryCommon.UpdateItemDisplay(win, slot, 0 if slot["Flags"] & IE_INV_ITEM_IDENTIFIED else 2)
+	if stock:
+		b = win.GetControl(8)
+		b.SetText("")
+		b.SetState(IE_GUI_BUTTON_LOCKED)
+		b.SetFlags(IE_GUI_BUTTON_NO_IMAGE, OP_SET)
+		b.OnPress(None)
+	print("[DSStore] info %s" % slot["ItemResRef"])
+
+
+def CloseInfo():
+	"""Close an open item description; True when there was one (Esc closes it before the store)."""
+	win = GemRB.GetView("WIN_DSITEMINFO")
+	if not win:
+		return False
+	win.Close()
+	return True
+
+
 def BuyPressed():
 	pc = S["pc"]
 	Redraw()
@@ -302,5 +353,14 @@ def HarnessTrade(resref, stock=True):
 		raise ValueError("%s not in the %s list" % (resref, "store" if stock else "backpack"))
 	(SelectBuy if stock else SelectSell)(btn)
 	(BuyPressed if stock else SellPressed)()
+
+
+def HarnessInfo(resref, stock=True):
+	"""Right-click on the item's row (runs the handler, as HarnessTrade does); returns the info window."""
+	btn = Find(resref, stock)
+	if btn is None:
+		raise ValueError("%s not in the %s list" % (resref, "store" if stock else "backpack"))
+	(InfoBuy if stock else InfoSell)(btn)
+	return GemRB.GetView("WIN_DSITEMINFO")
 
 

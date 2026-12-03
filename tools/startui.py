@@ -38,6 +38,11 @@ W, H = 800, 600
 LBL = 0x10000000
 TITLE_POS = (80, 0)                 # the 2x title card (640x400)
 MENU = ((0, 2048), (5, 2049), (2, 2050), (1, 2051))   # (control id, DS1 ICON) in screen order
+# DS2 (ds2-ui-art-rules): no CINE.GFF and no menu ICONs. Its title card is RESOURCE.GFF BMP 11011 (palette PAL
+# 11011, upside down, "DARK SUN / WAKE OF THE RAVAGER"); the entries are written in FONT 100 in DS orange.
+DS2_TITLE = 11011
+DS2_LABELS = {2048: 'START GAME', 2049: 'CREATE CHARACTERS', 2050: 'LOAD SAVED GAME', 2051: 'EXIT TO DOS'}
+ORANGE, SHADOW = (255, 166, 0, 255), (40, 16, 0, 255)
 MENU_X, MENU_Y, MENU_STEP = 165, 408, 47
 MENU_W, MENU_H = 470, 40
 BAM = 'DSSTART'
@@ -86,28 +91,46 @@ def _flipped(res, tag, n, pal):
     return ImageOps.flip(dsimg.decode(res.get(tag, n)).to_image(pal).convert('RGBA'))
 
 
+def _font_text(res, text):
+    """-> RGBA image of `text` in the game's FONT 100 (fonts.glyphs), ink ORANGE, shadow SHADOW."""
+    import numpy as np
+    from PIL import Image
+    from fonts import glyphs
+    h, gl = glyphs(res.get('FONT', 100))
+    cols = [gl[ord(c)] for c in text if ord(c) in gl]
+    g = np.concatenate([np.pad(c, ((0, 0), (0, 1))) for c in cols], axis=1)
+    rgba = np.zeros(g.shape + (4,), np.uint8)
+    rgba[g == 1], rgba[g == 2] = ORANGE, SHADOW
+    return Image.fromarray(rgba, 'RGBA')
+
+
 def art(game_dir, out_dir):
-    """Build dstitle.png and dsstart.bam from the DS1 resources into out_dir."""
+    """Build dstitle.png and dsstart.bam from the game's (DS1 or DS2) resources into out_dir."""
     import numpy as np
     from PIL import Image, ImageEnhance
     import dsimg
     from dialogui import nine_slice
     from gff import GFF
     from ie import formats as F
+    from dialogui import button_bmp
     res = GFF(os.path.join(game_dir, 'RESOURCE.GFF'))
-    cine = GFF(os.path.join(game_dir, 'CINE.GFF'))
     pal = dsimg.palette(res.get('PAL ', 1000))
+    ds2 = not os.path.exists(os.path.join(game_dir, 'CINE.GFF'))
 
-    card = _flipped(cine, 'BMP ', 3, dsimg.palette(cine.get('PAL ', 3)))
+    if ds2:
+        card = _flipped(res, 'BMP ', DS2_TITLE, dsimg.palette(res.get('PAL ', DS2_TITLE)))
+    else:
+        cine = GFF(os.path.join(game_dir, 'CINE.GFF'))
+        card = _flipped(cine, 'BMP ', 3, dsimg.palette(cine.get('PAL ', 3)))
     bg = Image.new('RGBA', (W, H), (0, 0, 0, 255))
     bg.alpha_composite(card.resize((card.width * 2, card.height * 2), Image.NEAREST), TITLE_POS)
     bg.convert('RGB').save(os.path.join(out_dir, 'dstitle.png'))
 
-    face = nine_slice(dsimg.decode(res.get('BMP ', 5016)).to_image(pal).convert('RGBA'), MENU_W, MENU_H,
+    face = nine_slice(dsimg.decode(res.get('BMP ', button_bmp(res))).to_image(pal).convert('RGBA'), MENU_W, MENU_H,
                       scale=1, rim=8)
     sheet = Image.new('RGBA', (MENU_W, MENU_H * 3 * len(MENU)))
     for k, (_cid, icon) in enumerate(MENU):
-        text = _flipped(res, 'ICON', icon, pal)
+        text = _font_text(res, DS2_LABELS[icon]) if ds2 else _flipped(res, 'ICON', icon, pal)
         text = text.resize((text.width * 2, text.height * 2), Image.NEAREST)
         up = face.copy()
         up.alpha_composite(text, ((MENU_W - text.width) // 2, (MENU_H - text.height) // 2))

@@ -77,12 +77,8 @@
       "label": "no rampager hit does more than a critical 2d6 x2 = 24 (GemRB's Hard +50% is off: up to 36)"
     },
     {
-      "combat": {
-        "attacker": "Slig",
-        "target": "Defiler",
-        "min_count": 1
-      },
-      "label": "the two sligs fight Celgor too: REQUEST 14 (DSUN.EXE) creates the rampager and two of object 269, which is the Slig (monsters.json); they are bout fighters, not bystanders (arena-bout-sligs)"
+      "expect": "Dead(\"DS269\")",
+      "label": "the two sligs fight in the bout and die in it: REQUEST 14 (DSUN.EXE) creates the rampager and two of object 269, which is the Slig (monsters.json); they are bout fighters, not bystanders (arena-bout-sligs). Since spell-area-projectiles Celgor's Fireball / Cone of Cold usually kill them before they reach him, so a slig attack on him is no longer required"
     }
   ]
 }

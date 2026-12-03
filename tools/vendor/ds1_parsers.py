@@ -181,6 +181,39 @@ def character_record(raw: bytes):
     return None
 
 
+# ds2_item_t (23 bytes, dsport, layout from ref/opends object-formats.md 4.2): id i16, quantity u16, next i16 (9999),
+# value u16, pack_index i16 (9999), item_index i16 (row of OBJEX 'ALL ' 4, the 15-byte base types), icon i16,
+# charges u16, mirror u16, special u8, slot u8, name_idx u8 (1-based line of RESOURCE.GFF TEXT 1000), pad u8, flags u8.
+# DS2 has no instance bonus: enchantment is the base type's +10.
+_DS2_ITEM_FMT = '<hHhHhhhHHBBBBB'
+_DS2_ITEM_FIELDS = ['id', 'quantity', 'next', 'value', 'pack_index', 'item_index', 'icon',
+                    'charges', 'mirror', 'special', 'slot', 'name_idx', '_pad', 'flags']
+
+
+def parse_ds2_item_records(objex, resource) -> list[dict]:
+    """Every DS2 item RDFF in OBJEX.GFF (first entry a 23-byte type-1 record), in the DS1 record's keys
+    (bonus 0, name = base_name from RESOURCE.GFF TEXT 1000)."""
+    names = resource.get_resource_data('TEXT', 1000).decode('latin-1').split('\r\n')
+    items = []
+    for d in objex.describe_resources():
+        if d.tag != 'RDFF':
+            continue
+        raw = objex.get_resource_data('RDFF', d.number)
+        if len(raw) < _RDFF_HDR_SIZE + 23:
+            continue
+        load_action, _bnum, rtype, _idx, _from, rlen = struct.unpack_from(_RDFF_HDR_FMT, raw, 0)
+        if load_action != 1 or rtype != GFF_ITEM_OBJECT or rlen != 23:
+            continue
+        rec = dict(zip(_DS2_ITEM_FIELDS, struct.unpack_from(_DS2_ITEM_FMT, raw, _RDFF_HDR_SIZE)))
+        del rec['_pad']
+        rec['bonus'] = 0
+        rec['rdff'] = d.number
+        n = rec['name_idx']
+        rec['name'] = rec['base_name'] = names[n - 1].strip() if 0 < n <= len(names) else ''
+        items.append(rec)
+    return items
+
+
 def parse_item_records(objex, gpldata) -> list[dict]:
     """Every item RDFF (first entry an inline type-1 record) in SEGOBJEX.GFF, with its name."""
     try:
@@ -392,6 +425,99 @@ def parse_monsters(gff) -> list[dict]:
         })
 
     # Sort by name, deduplicate for display (keep unique rdff_id entries)
+    monsters.sort(key=lambda m: m['name'].lower())
+    return monsters
+
+
+# DS2 creature RDFF (dsport, layouts from ref/opends object-formats.md 2.2 and 2.4): a (1,2,49) combat block, then a
+# (3,3,66) charrec. Combat: hp, psp, char_index, -id, ready, weapon, pack (i16 x7), special word u16 (low byte attack
+# enum, high byte defense profile), data u16, ac i8, move, status, allegiance, thac0 i8, priority, flags, STR DEX CON
+# INT WIS CHA, u16 (4), name char[16]. The charrec is DS1's type-4 record less the 6 bytes before the stats.
+_DS2_COMBAT_FMT = '<7hHHbBBBbBB6BH16s'
+DS2_CHARREC_SIZE = 66
+
+
+def ds2_carried_items(raw: bytes) -> list[dict]:
+    """carried_items for a DS2 creature: its 23-byte item records (load action 2 or 4) carry type and name inline."""
+    items = []
+    for action, rtype, _idx, data in rdff_entries(raw):
+        if action in (2, 4) and rtype == GFF_ITEM_OBJECT and len(data) >= 23:
+            rec = dict(zip(_DS2_ITEM_FIELDS, struct.unpack_from(_DS2_ITEM_FMT, data)))
+            items.append({'rdff_id': -rec['id'], 'type': rec['item_index'], 'name_idx': rec['name_idx'], 'slot': rec['slot']})
+    return items
+
+
+def parse_ds2_monsters(gff) -> list[dict]:
+    """parse_monsters for DS2's OBJEX.GFF: every (1,2,49) creature RDFF, in parse_monsters' keys. 'spell_set' and
+    'psionic_set' are DS2's own set numbers. 'mind' is 2 (DSCOMBAT) for all: DS2 has no mind byte. Its script field
+    map (OBJEX FNFO 1, DS1's GPLX 1) gives every combat-block byte a field and none is DS1's +0x1E disposition (+16
+    is the PC template number 1..13 on the 18 party/joinable rows, +23 the priority), and no DS2 script writes an AI
+    field; a DS2 creature's side is its allegiance alone (+21), which DSCOMBAT already follows through the EA."""
+    monsters = []
+    for d in gff.describe_resources():
+        if d.tag.strip() != 'RDFF':
+            continue
+        raw = gff.get_resource_data('RDFF', d.number)
+        if len(raw) < _RDFF_HDR_SIZE + 49:
+            continue
+        la, _bnum, rtype, _idx, _from, rlen = struct.unpack_from(_RDFF_HDR_FMT, raw, 0)
+        if la != 1 or rtype != GFF_COMBAT_OBJECT or rlen != 49:
+            continue
+        (hp, psp, _char_idx, _oid, _ready, _weapon, _pack, special, _data, ac, move, _status, allegiance,
+         thac0, _priority, flags, s_str, s_dex, s_con, s_int, s_wis, s_cha, _four,
+         name_raw) = struct.unpack_from(_DS2_COMBAT_FMT, raw, _RDFF_HDR_SIZE)
+        name = _decode_name(name_raw)
+        if not name:
+            continue
+        bmp_num = None
+        try:
+            ojff_raw = gff.get_resource_data('OJFF', d.number)
+            if len(ojff_raw) >= _OJFF_SIZE:
+                bmp_num = struct.unpack_from(_OJFF_FMT, ojff_raw)[_OJFF_BMP_IDX] or None
+        except Exception:
+            pass
+        c = next((data[:DS2_CHARREC_SIZE] for _a, t, _i, data in rdff_entries(raw)
+                  if t == 3 and len(data) >= DS2_CHARREC_SIZE), None)
+        size = c[55] if c else 0
+        monsters.append({
+            'rdff_id':       d.number,
+            'name':          name,
+            'size':          size,
+            'footprint':     f'{(size & 7) * 2 + 1}x{size // 8 + 1}',
+            'hp':            struct.unpack_from('<H', c, 8)[0] if c else hp,
+            'combat_hp':     hp,
+            'xp_value':      struct.unpack_from('<i', c, 4)[0] if c else 0,
+            'mind':          2,
+            'allegiance':    allegiance,
+            'spell_set':     c[56] if c else 0,
+            'psionic_set':   c[64] if c else 0,
+            'natural_attacks': [
+                {'halves': c[37 + i], 'dice': c[40 + i], 'sides': c[43 + i],
+                 'bonus': struct.unpack_from('<b', c, 46 + i)[0]}
+                for i in range(3) if c and c[37 + i]
+            ],
+            'race':          c[18] if c else 0,
+            'alignment':     c[20] if c else 0,
+            'classes':       [[c[27 + i], c[30 + i]] for i in range(3) if c and c[27 + i]],
+            'attacks_halves': c[36] if c else 2,
+            'saves':         list(c[49:54]) if c else [],
+            'carried':       ds2_carried_items(raw),
+            'psp':           psp,
+            'ac':            ac,
+            'thac0':         thac0,
+            'move':          move,
+            'special_atk':   special & 0xFF,
+            'special_def':   special >> 8,
+            'str':           s_str,
+            'dex':           s_dex,
+            'con':           s_con,
+            'int':           s_int,
+            'wis':           s_wis,
+            'cha':           s_cha,
+            'icon':          0,
+            'flags':         flags,
+            'bmp_num':       bmp_num,
+        })
     monsters.sort(key=lambda m: m['name'].lower())
     return monsters
 
