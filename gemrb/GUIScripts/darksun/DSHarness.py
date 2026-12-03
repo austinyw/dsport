@@ -464,7 +464,7 @@ def Aim(cur, now):
 # ---------------------------------------------------------------- triggers
 
 RAND_PIN = "DSRAND"  # tools/plain/dsrc.py pin_random
-_RANDOMNUM = re.compile(r"^\s*RandomNum\(\s*\d+\s*,\s*(\d+)\s*\)\s*$", re.I)
+_RANDOMNUM = re.compile(r"^\s*(!?)\s*RandomNum\(\s*\d+\s*,\s*(\d+)\s*\)\s*$", re.I)
 _RANGE = re.compile(r"\bRange\(\s*[^,()]+\s*,\s*\d+\s*\)", re.I)
 
 
@@ -491,7 +491,7 @@ def Eval(lines):
 		# which state really opens; a wrong guess shows as a trace var mismatch.
 		lines = [_RANGE.sub("True()", ln) for ln in lines]
 	if S.get("pin"):  # the engine sees the pinned outcome (PinRandom)
-		lines = [_RANDOMNUM.sub(r'Global("%s","GLOBAL",\1)' % RAND_PIN, ln) for ln in lines]
+		lines = [_RANDOMNUM.sub(r'\1Global("%s","GLOBAL",\2)' % RAND_PIN, ln) for ln in lines]
 	i = 0
 	while i < len(lines):
 		ln = lines[i].strip()
