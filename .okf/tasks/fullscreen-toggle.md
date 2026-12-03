@@ -3,7 +3,7 @@ type: task
 title: 'Fullscreen and switching fullscreen/windowed'
 description: 'The game runs fullscreen, and switching between fullscreen and windowed keeps the display, GUI and mouse working.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 2
 size: S
 depends_on: [/tasks/upstream-fullscreen-window-size.md, /tasks/upstream-fullscreen-cursor.md, /tasks/cfg-gui-enhancements.md, /tasks/main-build-stale.md, /tasks/upstream-fullscreen-window-position.md]
@@ -20,6 +20,12 @@ generated:
 `Fullscreen=1` works at the desktop resolution (including ultrawide), and toggling at run time does not break rendering, window placement, mouse coordinates or the cursor, in the area view and with a dialog or menu open.
 
 **Result (2026-11-28):** works with stock GemRB, nothing to change in our files. Ctrl+F toggles (GemRB hotkey); SDL2 fullscreen is borderless desktop fullscreen, so the 1024x768 screen is scaled to the monitor's height and pillarboxed (4:3 on 5120x1440; using the full width is [widescreen](/tasks/widescreen.md) / [ultrawide](/tasks/ultrawide.md)). Scenario `fullscreen_toggle` toggles in the area, in a dialog and in the inventory, then clicks the statue and follows its dialog: passes. Seen on the hidden desktop: each fullscreen->windowed round trip shrinks the window by 16x14 px (the picture scales with it, clicks still hit); a GemRB/SDL behaviour we cannot fix without changing GemRB. Clicks while fullscreen can't be tested by the harness ([Play-test harness](/testing/play-test-harness.md)). Needs the user's check below.
+
+## User's recheck (2026-12-03, later): done
+- On `test-fullscreen-both-install` (0.9.5 + cursor, size and place fixes), started by `D:\Downloads\gemrb\pr-text\fullscreen-recheck.ps1`: the harness in manual mode on `items_inventory` (party starts with a long sword, chain armour, arrows and a chatkcha), on a game build made with `DS_GEMRB` set to that install. Needed because the build's cfg pins `PluginsPath`: with only `DS_GEMRB` set, the harness refuses the build as stale, and with `--stale-ok` it would load `ship-install`'s plugins (without the fixes, which live in `SDLVideo.dll`).
+- Step 4: "works" (dragging an item after toggling with the inventory open).
+- Step 5: "placing and sizing is correct" after each return to windowed.
+- All six steps now pass. Next: [ship-fullscreen-fixes](/tasks/ship-fullscreen-fixes.md).
 
 ## User's check (2026-12-03, on `test-fullscreen-both-install`)
 - Steps 1-3 and 6 pass: starts fullscreen, clicks land in both modes, dialog replies work after toggling, the cursor stays where it was.
