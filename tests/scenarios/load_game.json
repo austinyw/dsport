@@ -8,7 +8,7 @@
   "timeout": 120,
   "steps": [
     {"wait": 800},
-    {"py": "import GUICommon\nGUICommon.SetSaveDir()\nfor g in GemRB.GetSaveGames():\n  if g.GetName() == 'harness load':\n    GemRB.DeleteSaveGame(g)\nGemRB.SetGlobal('DS_LOADTEST', 'GLOBAL', 7)\nGemRB.SaveGame(None, 'harness load')\nprint('saved')", "time": 1500},
+    {"py": "import DSHarness\nGemRB.SetGlobal('DS_LOADTEST', 'GLOBAL', 7)\nDSHarness.SaveAs('harness load')\nprint('saved')", "time": 1500},
     {"py": "GemRB.SetGlobal('DS_LOADTEST', 'GLOBAL', 3)", "time": 200},
     {"expect": "Global(\"DS_LOADTEST\",\"GLOBAL\",3)", "label": "global changed after the save"},
     {"to_menu": true},
