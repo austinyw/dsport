@@ -15,7 +15,6 @@ not committed) writes into the build's override:
                 from BMP 10001 (stretched); BMP 13001's outermost ragged band is dark red (index 16) in PAL 1000
   dsstbtn.bam   the Buy/Sell/Done button: BMP 5016 (a 98x32 stone button) nine-sliced to the button
                 size; frames: 0 up, 1 pressed (darker, shifted 1 px), 2 disabled (dimmed)
-  dssvbtn.bam   the service button (task store-service-screens): the same stone at SERVICE_W, same frames
   dsslot.bam    the item slot (task store-window-ds-slots): BMP 13007, DS1's 18x18 inventory slot (the
                 cells of the 13008 grid), nine-sliced at scale 2 to 42x42; frame 1 (selected) adds a
                 gold rim (DS2's carry outline)
@@ -47,7 +46,7 @@ BUTTONS = ((503, 404), (193, 366), (503, 366))      # Done, Buy, Sell (x, y)
 TITLE_BOX = (20, 12, 600, 26)  # store name label (x, y, w, h), drawn over the title bar
 SERVICES = 7                   # service buttons (GemRB's STORE_BUTTON_COUNT; DSStore.SERVICE)
 SERVICE_ID, SERVICE_Y = 40, 442    # first service button id; their row, under Done (task store-service-screens)
-SERVICE_W, SERVICE_GAP = 80, 4
+SERVICE_GAP = 4                # 5 buttons of BTN_W fill the row; DSStore narrows them for 6-7 services
 PANEL = (LEFT_X, ROW_Y, 600, ROWS * ROW_H - 6)   # the text of a service without its own screen yet (DSStore)
 
 TEXT = (255, 166, 0, 0xFF)          # DS orange (dialog text, dialog-window-look)
@@ -55,7 +54,6 @@ TITLE = (231, 235, 24, 0xFF)        # DS yellow ("WHAT DO YOU SAY?")
 GOLD = (251, 211, 69, 0xFF)         # DS2's gold: prices, money and the carry outline (ref/captures, task store-window-ds1-capture)
 BTN = 'DSSTBTN'
 BTN_W, BTN_H = 117, 25
-SVC = 'DSSVBTN'                     # service button: DSSTBTN's stone at SERVICE_W (frames 0 up, 1 pressed/current, 2 disabled)
 SLOT, SLOT_W = 'DSSLOT', 42          # item slot BAM (frames: 0 normal, 1 selected)
 SCRL, SCRL_W = 'DSSCRL', 20          # scrollbar BAM (SCRLBAR1's frame order)
 ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT = 0x49, 0x45, 0x51   # RGB flag | h-align | middle
@@ -95,8 +93,8 @@ def controls():
          label(LBL + 0x40, LEFT_X, 404, 300, 25, ALIGN_LEFT, color=GOLD),    # party gold
          label(LBL + 0x50, *PANEL, ALIGN_CENTER)]                            # a service's panel text
     for i in range(SERVICES):   # BG2's service row: DSStore shows one per service the STO offers
-        c.append(button(SERVICE_ID + i, LEFT_X + i * (SERVICE_W + SERVICE_GAP), SERVICE_Y, SERVICE_W, BTN_H,
-                        SVC, (0, 1, 1, 2)))   # selected (the current service): the pressed frame
+        c.append(button(SERVICE_ID + i, LEFT_X + i % 5 * (BTN_W + SERVICE_GAP), SERVICE_Y, BTN_W, BTN_H,
+                        BTN, (0, 1, 1, 2)))   # selected (the current service): the pressed frame
     for side, x in ((10, LEFT_X), (20, RIGHT_X)):
         for i in range(ROWS):
             y = ROW_Y + i * ROW_H
@@ -144,7 +142,7 @@ def stretch_bar(bar, w, h, cap=8):
 
 
 def art(game_dir, out_dir):
-    """Build storewin.png, dsstbtn.bam, dssvbtn.bam, dsslot.bam and dsscrl.bam from the game's (DS1 or DS2) bitmaps into out_dir."""
+    """Build storewin.png, dsstbtn.bam, dsslot.bam and dsscrl.bam from the game's (DS1 or DS2) bitmaps into out_dir."""
     from PIL import Image, ImageEnhance
     import dsimg
     from dialogui import button_bmp, nine_slice, panel_art
@@ -165,8 +163,6 @@ def art(game_dir, out_dir):
 
     up = nine_slice(button, BTN_W, BTN_H, scale=1, rim=8)
     _write_bam(os.path.join(out_dir, BTN.lower() + '.bam'), [up, _pressed(up), _disabled(up)])
-    sv = nine_slice(button, SERVICE_W, BTN_H, scale=1, rim=8)
-    _write_bam(os.path.join(out_dir, SVC.lower() + '.bam'), [sv, _pressed(sv), _disabled(sv)])
     _write_bam(os.path.join(out_dir, SLOT.lower() + '.bam'), slot_frames(_bmp(res, pal, 13007)))
     _write_bam(os.path.join(out_dir, SCRL.lower() + '.bam'),
                scroll_frames(button, _bmp(res, pal, 13007)))
@@ -241,7 +237,7 @@ def _write_bam(path, ims, cycles=None):
 if __name__ == '__main__':
     if len(sys.argv) == 3:
         art(sys.argv[1], sys.argv[2])
-        print(f'storewin.png {W}x{H}, {BTN.lower()}.bam, {SVC.lower()}.bam, {SLOT.lower()}.bam, {SCRL.lower()}.bam -> {sys.argv[2]}')
+        print(f'storewin.png {W}x{H}, {BTN.lower()}.bam, {SLOT.lower()}.bam, {SCRL.lower()}.bam -> {sys.argv[2]}')
     else:
         n = write_chu(os.path.join(OUT, 'guistore.chu'))
         print(f'guistore.chu: 1 window, {n} controls')
