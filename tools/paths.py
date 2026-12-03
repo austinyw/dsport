@@ -13,6 +13,8 @@ OUT       everything a build or a test run writes: $DS_OUT, default CHECKOUT/bui
           OUT/ds1 game (GemRB.log lands here), cache, saves, playlogs, harness, gui/GUIScripts, both cfg files
           OUT/ds2 the DS2 game, with cache-ds2, saves-ds2, gui-ds2 and darksun-ds2[-test].cfg (Layout below)
 WORK      intermediate sources (work/ds1/src): $DS_WORK, default CHECKOUT/work
+SPRITE3D  3D-rendered creature BAMs (sprite3d.py bam) the build adds per gemrb/sprite3d.json: $DS_SPRITE3D,
+          default OUT/sprite3d/bam
 DS1_DATA, DS2_DATA  the original games: $DS_DS1 / $DS_DS2, default ROOT/games/Dark Sun, ROOT/games/Dark Sun 2
 EXTRACT   extracted SSI data, REF reference clones: $DS_EXTRACT / $DS_REF, default this checkout's folder
           if it exists, else the main checkout's (both are gitignored, so a new worktree has neither)
@@ -76,6 +78,7 @@ GUI = os.path.join(OUT, 'gui')                         # GUIScriptsPath: GUI/GUI
 CFG = os.path.join(OUT, 'darksun-ds1.cfg')
 TEST_CFG = os.path.join(OUT, 'darksun-ds1-test.cfg')
 WORK = os.path.abspath(os.environ.get('DS_WORK') or os.path.join(CHECKOUT, 'work'))
+SPRITE3D = os.path.abspath(os.environ.get('DS_SPRITE3D') or os.path.join(OUT, 'sprite3d', 'bam'))
 EXTRACT = _first('DS_EXTRACT', 'extract')
 REF = _first('DS_REF', 'ref')
 RECORDS = os.path.join(EXTRACT, 'ds1', 'records')
