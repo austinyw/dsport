@@ -1335,6 +1335,19 @@ def follow_blocks(ctx, oid):
     return out
 
 
+def walk_blocks(ctx, oid):
+    """Blocks of object oid's own script for a GOXY given inside a dialog (actions.py): the dialog sets
+    walk_var to k and, once the dialog ends and scripts run again, the object walks to point k. A plain
+    MoveToPoint, not MoveToPointNoInterrupt: that sets IF_NOINT, and DialogHandler::InitDialog then keeps the
+    walk queued on a talk partner (no Stop()), so a second talk started mid-walk stalls behind it again."""
+    v, out = C.walk_var(oid), ''
+    for k, (px, py) in enumerate(getattr(ctx, 'dialog_walks', {}).get(oid, []), 1):
+        out += (f'\n// GOXY in a dialog: object {oid} walks to [{px}.{py}] after the talk ({v} = {k})\n'
+                f'IF\n  Global("{v}","GLOBAL",{k})\nTHEN\n  RESPONSE #100\n    SetGlobal("{v}","GLOBAL",0)\n'
+                f'    MoveToPoint([{px}.{py}])\nEND\n')
+    return out
+
+
 def allegiance_blocks(ctx, oid):
     """Blocks of template oid's CRE script (shared by its TRANSFORM/CLONE copies): DS's SET_ALLEGIANCE sets
     every object of the id, ChangeEnemyAlly only one, so each instance applies the EA in AL<oid> (GLOBAL) once,
@@ -1660,6 +1673,12 @@ def translate_inits(ctx, regions, src_dir):
             todo.setdefault(255, []).append(('follow', ('FOLLOW', f'object {oid}', 'the follower is no actor: '
                                                         'placed in no built area, and no translated CLONE/TRANSFORM '
                                                         'creates it')))
+    for oid in getattr(ctx, 'dialog_walks', {}):     # before handlers: the walk a dialog ordered comes first
+        if oid in actors or oid in ctx.creatures:
+            blocks.setdefault(('actor', oid), []).append((-4, walk_blocks(ctx, oid)))
+        else:
+            todo.setdefault(255, []).append(('walk', ('GOXY', f'object {oid}', 'a dialog orders a walk, but the '
+                                                      'walker is no actor')))
     for oid in ctx.allegiances:     # first: an instance takes its side before it acts on a handler
         blocks.setdefault(('actor', oid), []).append((-3, allegiance_blocks(ctx, oid)))
     # RANGE mirrors that a kept script reads (a formula can be recorded by a translation that was then dropped,
