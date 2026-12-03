@@ -2,6 +2,7 @@
 
 usage: sprite3d.py bam <frames dir> <out dir> [--prefix D3HM] [--free-palette]
        sprite3d.py install [<bam dir> [<game override dir>]]   (defaults: paths.SPRITE3D, paths.OVR)
+       sprite3d.py sheet <frames dir> <out png>   (contact sheet: a row per sequence and direction 0, 1, 2, 4)
 
 bam: one shared 256-colour palette. With a role pass in the frames (frames.json "roles", <frame>_id.png) it is
 the IE clown-colour layout (see CLOWN_BASE): every pixel goes to its material role's 12-shade range by its lit
@@ -10,7 +11,7 @@ or with --free-palette: 0 transparent, 1 shadow, the rest quantized from every f
 cropped to its opaque pixels with the feet (frames.json "anchor") as the BAM centre, identical frames stored once,
 and one BAM per IE_ANI_TWO_FILES_3 stance file (CharAnimations::AddMMRSuffix, see the asset-creation reference):
 <prefix><suffix>.BAM for orientations 0-9 and <prefix><suffix>E.BAM for 10-15, each with the 8 direction cycles
-(cycle = orient / 2). Stances the render has no sequence for reuse the nearest one (table STANCES); HIDE loads
+(cycle = orient / 2). Each stance has its own sequence (table STANCES; FALLBACK for older renders); HIDE loads
 the bare prefix (and <prefix>E), written as the stand cycle.
 Which animation ids use which rendered prefix is the table gemrb/sprite3d.json. build_game.py calls add_to_game()
 after writing avatars.2da: for every table entry whose BAMs are all in the BAM dir (paths.SPRITE3D) it copies
@@ -30,14 +31,17 @@ ALPHA_MIN = 128     # a pixel at least this opaque is drawn, the rest is transpa
 DIRS = 8
 # stance file suffix -> (rendered sequence, frame order: 'fwd', 'rev' or 'last')
 STANCES = {
-    'A1': ('attack', 'fwd'), 'A2': ('attack', 'fwd'), 'A4': ('attack', 'fwd'),
-    'SD': ('stand', 'fwd'), 'SC': ('stand', 'fwd'),
-    'CA': ('cast', 'fwd'), 'SP': ('cast', 'fwd'),
+    'A1': ('attack', 'fwd'), 'A2': ('jab', 'fwd'), 'A4': ('shoot', 'fwd'),
+    'SD': ('stand', 'fwd'), 'SC': ('headturn', 'fwd'),
+    'CA': ('conjure', 'fwd'), 'SP': ('cast', 'fwd'),
     'GH': ('hit', 'fwd'),
-    'DE': ('die', 'fwd'), 'GU': ('die', 'rev'), 'SL': ('die', 'last'), 'TW': ('die', 'last'),
+    'DE': ('die', 'fwd'), 'GU': ('getup', 'fwd'), 'SL': ('sleep', 'fwd'), 'TW': ('twitch', 'fwd'),
     'WK': ('walk', 'fwd'),
     '': ('stand', 'fwd'),           # HIDE: no suffix
 }
+# a render without a stance's own sequence (the pilot's six, or a --seq subset) reuses the nearest one
+FALLBACK = {'headturn': ('stand', 'fwd'), 'jab': ('attack', 'fwd'), 'shoot': ('attack', 'fwd'),
+            'conjure': ('cast', 'fwd'), 'getup': ('die', 'rev'), 'sleep': ('die', 'last'), 'twitch': ('die', 'last')}
 
 
 def load(frames_dir, tag=''):
@@ -171,6 +175,8 @@ def build(frames_dir, out_dir, prefix, free=False):
     os.makedirs(out_dir, exist_ok=True)
     written = []
     for suffix, (seq, order) in STANCES.items():
+        if seq not in info['seqs']:
+            seq, order = FALLBACK[seq]
         n = info['seqs'][seq]
         ks = {'fwd': list(range(n)), 'rev': list(range(n - 1, -1, -1)), 'last': [n - 1]}[order]
         # only the frames this file uses, renumbered
@@ -233,9 +239,28 @@ def add_to_game(ovr, bam_dir=None, table=TABLE, log=print):
     return added
 
 
+def sheet(frames_dir, out_png, dirs=(0, 1, 2, 4)):
+    """Contact sheet of the rendered frames, to show the motion: one row per sequence and direction, one
+    column per frame, on a stone-grey ground, the sequence name at the row start."""
+    from PIL import ImageDraw
+    info = json.load(open(os.path.join(frames_dir, 'frames.json'), encoding='utf-8'))
+    size, label = info['size'], 90
+    cols = max(info['seqs'].values())
+    rows = [(seq, d) for seq in info['seqs'] for d in dirs]
+    out = Image.new('RGB', (label + cols * size, len(rows) * size), (70, 66, 60))
+    draw = ImageDraw.Draw(out)
+    for r, (seq, d) in enumerate(rows):
+        draw.text((4, r * size + size // 2), f'{seq} d{d}', fill=(255, 255, 255))
+        for k in range(info['seqs'][seq]):
+            im = Image.open(os.path.join(frames_dir, f'{seq}_d{d}_{k:02d}.png')).convert('RGBA')
+            out.paste(im, (label + k * size, r * size), im)
+    out.save(out_png)
+    print('SHEET', out_png, out.size)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('cmd', choices=['bam', 'install'])
+    ap.add_argument('cmd', choices=['bam', 'install', 'sheet'])
     ap.add_argument('src', nargs='?')
     ap.add_argument('dst', nargs='?')
     ap.add_argument('--prefix', default='D3HM')
@@ -245,6 +270,10 @@ def main():
         if not (a.src and a.dst):
             ap.error('bam needs <frames dir> <out dir>')
         build(a.src, a.dst, a.prefix.upper(), a.free_palette)
+    elif a.cmd == 'sheet':
+        if not (a.src and a.dst):
+            ap.error('sheet needs <frames dir> <out png>')
+        sheet(a.src, a.dst)
     else:
         add_to_game(a.dst or paths.OVR, a.src)
 
