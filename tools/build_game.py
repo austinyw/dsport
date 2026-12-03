@@ -432,10 +432,11 @@ def compile_game(lay=paths.DS1):
     if BIFC:
         print(f'  packed area art into {pack_area_art(anames, lay)} BIFC archives')
     print(f"  compiled {len(storesrc.compile_dir(os.path.join(src, 'stores'), lay.ovr, tra_ref))} stores")
-    # DS1 pre-generated parties (gemrb/pregens/parties.txt), checked against the rule tables now in lay.ovr.
-    # DS2 starts with them too (DS2 imports a DS1 party; its own new-game party is ds2-new-game-party's)
+    # pre-generated parties, checked against the rule tables now in lay.ovr: DS1's (gemrb/pregens/parties.txt) or
+    # DS2's roster from its shipped CHARSAVE.GFF at DS2's levels (parties_ds2.txt)
     protagon = open(os.path.join(DEMO, 'override', 'protagon.cre'), 'rb').read()
-    print(f"  {pregens.compile(os.path.join(SRC, 'pregens', 'parties.txt'), lay.ovr, protagon, strref)} pregens")
+    pfile = 'parties_ds2.txt' if lay.name == 'ds2' else 'parties.txt'
+    print(f"  {pregens.compile(os.path.join(SRC, 'pregens', pfile), lay.ovr, protagon, strref)} pregens")
     # DS1 spells the creature spell sets list (DSSP<SPIN id>.SPL; .okf/gameplay/creature-spell-sets.md)
     print(f"  {spells.write(lay.ovr, strref)} creature spells")
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string
