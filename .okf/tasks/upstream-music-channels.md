@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: music streams ignore the file''s channel count (mono plays 2x fast)'
 description: 'GemRB MusicLoop::Load hard-codes 2 channels for every music stream, so a mono WAV/OGG music file plays at double speed, an octave high. Use the reader''s channel count (guarding against the "garbage" the comment mentions) and submit it to gemrb/gemrb.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 8
 size: S
 depends_on: []
@@ -37,6 +37,7 @@ A commit on `pr-music-channels` is ready to push; `task_state: done` for the pus
 
 ## Done (2026-12-02): issue and PR open
 The user pushed the branch and opened PR https://github.com/gemrb/gemrb/pull/2589 (`Fixes #2590`) and issue https://github.com/gemrb/gemrb/issues/2590 (bug-report template), texts by Claude in `D:\Downloads\gemrb\pr-text\` and corrected after a check (IWD2's compressed BIFs not scanned; repro on SDL, since the demo's music does not start on OpenAL; video driver from `CMakeCache.txt`: SDL2 with `OPENGL_BACKEND=OpenGL`). The user dropped the paragraph on unrelated bugs from the PR. SonarCloud passed at opening; AppVeyor pending. Links in [GemRB reference](/reference/gemrb-reference.md). Review comments on the PR become a new task.
+Checked 2026-12-02 ([upstream-pr-status-sync](/tasks/upstream-pr-status-sync.md)): PR open with commits `5d469c864`, `a3c17a3bb`, `9233ad370` (same as local `pr-music-channels`), no reviews yet; issue open. `task_state` was left at `in-progress`, now `done`.
 
 ## Status (2026-12-02): commits ready, needs the user
 The user asked for this task directly (it had been parked as needs-user with no work done; no branch existed).

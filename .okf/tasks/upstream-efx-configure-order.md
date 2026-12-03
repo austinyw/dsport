@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: a fresh CMake configure builds OpenAL without EFX'
 description: 'cmake/modules/config.cmake tests OPENAL_INCLUDE_DIR for efx.h before FindDependencies has found OpenAL, so the first configure of a build directory leaves HAVE_OPENAL_EFX_H undefined (no reverb); only a second configure, with the cached path, enables it.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -41,3 +41,6 @@ A commit on `pr-efx-configure-order` is ready to push; `task_state: needs-user` 
 - **Tested** (Windows, MSVC 2022, vcpkg OpenAL Soft): one configure each of master and of the fix, in new build dirs. The two `config.h` files differ only in install paths, `HAVE_OPENAL_EFX_H` and `BAKE_ICON`. The demo on OpenAL (hidden desktop, 12 s) logs `[OpenAL]: EFX not available.` on master and not with the fix. `upstream_check.py lint`: 0 findings. clang-format does not apply (CMake only).
 - **Review** (`/code-review medium`): no bug in the change. I reworded the commit message's "rest of config.h unchanged" claim (on Unix, `RPI` now appears on the first configure too). I kept the two-line `CONFIGURE_FILE` duplicated in the Apple file instead of adding a helper. Two older bugs of the same kind are filed: [upstream-cmake-platform-scope](/tasks/upstream-cmake-platform-scope.md), [upstream-cmake-rpi-gles-order](/tasks/upstream-cmake-rpi-gles-order.md).
 - **Build dirs:** `gemrb-build\pr-efx-configure-order` (fix) and `gemrb-build\base-efx-configure-order` (master, configured once on purpose; reconfiguring it would define EFX). The baseline GemRB worktree is removed.
+
+## Submitted (2026-12-02)
+The user pushed the branch and opened issue https://github.com/gemrb/gemrb/issues/2593 (label `bug`) and PR https://github.com/gemrb/gemrb/pull/2594 (`Fixes #2593`). Checked in [upstream-pr-status-sync](/tasks/upstream-pr-status-sync.md): the issue and PR texts match the drafts. The pushed head is `2e08c98df`, the same as the local branch. SonarCloud: gate passed, 0 issues (`upstream_check.py sonar 2594` exit 0). GitHub Actions show `action_required` (waiting for a maintainer to approve the runs), and AppVeyor is pending. Review comments on the PR become a new task.
