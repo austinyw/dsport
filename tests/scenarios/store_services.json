@@ -19,6 +19,12 @@
       "id_price": 100,
       "rooms": 1,
       "room_prices": [5, 0, 0, 0]
+    },
+    "DSTALL": {
+      "flags": ["buy", "sell", "identify", "steal", "donate", "cure", "drink", "rent"],
+      "items": [["DI01010", 1]],
+      "rooms": 1,
+      "room_prices": [5, 0, 0, 0]
     }
   },
   "timeout": 60,
@@ -55,6 +61,29 @@
     },
     {
       "py": "import GUISTORE; GUISTORE.CloseStoreWindow(); assert not GemRB.GetView('WIN_STORE'), 'window still open'"
+    },
+    {
+      "py": "GemRB.EnterStore('DSTALL')"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import GUISTORE; got = GUISTORE.ShownServices(); assert got == ([0, 1, 2, 4, 3, 5, 6], 0), got; w = GUISTORE.S['win']; fr = [w.GetControl(GUISTORE.SERVICE + i).GetFrame() for i in range(7)]; assert all(f['x'] + f['w'] <= 625 for f in fr) and all(a['x'] + a['w'] <= b['x'] for a, b in zip(fr, fr[1:])), fr",
+      "label": "a store with all seven services opens on buy/sell and fits the seven buttons in the row"
+    },
+    {
+      "shot": "services_all"
+    },
+    {
+      "press": ["WIN_STORE", "Healing"]
+    },
+    {
+      "py": "import GUISTORE; got = GUISTORE.ShownServices(); assert got[1] == 3, got",
+      "label": "clicking a narrowed button (Healing) switches to it"
+    },
+    {
+      "py": "import GUISTORE; GUISTORE.CloseStoreWindow()"
     },
     {
       "py": "GemRB.EnterStore('ST000106')"

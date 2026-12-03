@@ -28,6 +28,8 @@ BTN_DONE, BTN_BUY, BTN_SELL = 0, 1, 2
 LEFT, RIGHT = 10, 20     # first item button id of each list; its label is LBL + id
 SB_LEFT, SB_RIGHT = 30, 31
 SERVICE, SERVICES = 40, 7  # service buttons (tools/storeui.py SERVICE_ID, SERVICES)
+SERVICE_X, SERVICE_Y, SERVICE_W, SERVICE_H = 20, 442, 117, 25   # their row (storeui LEFT_X, SERVICE_Y, BTN_W/H)
+SERVICE_ROW, SERVICE_GAP = 601, 4
 PANEL = LBL + 0x50         # a service's panel text
 # StoreButtons' action ids (GemRB StoreActionType)
 BUYSELL, IDENTIFY, STEAL, CURE, DONATE, DRINK, RENT = range(7)
@@ -105,9 +107,13 @@ def SetupServices():
 	win = S["win"]
 	S["store"] = GemRB.GetStore()
 	acts = Services()
+	# up to 5 buttons of full width fill the row (storeui SERVICE_ID..); 6-7 services share it narrower
+	w = min(SERVICE_W, (SERVICE_ROW - SERVICE_GAP * (len(acts) - 1)) // max(len(acts), 1))
 	for i in range(SERVICES):
 		b = win.GetControl(SERVICE + i)
 		if len(acts) > 1 and i < len(acts):
+			b.SetSize(w, SERVICE_H)
+			b.SetPos(SERVICE_X + i * (w + SERVICE_GAP), SERVICE_Y)
 			b.SetVisible(True)
 			b.SetText(SERVICE_NAMES.get(acts[i], "?"))
 			b.SetValue(acts[i])
@@ -224,6 +230,8 @@ def Redraw():
 	win.GetControl(LBL + 0).SetText(GemRB.GetString(name) if name not in (-1, None) else "Store")
 	win.GetControl(LBL + 2).SetText(GemRB.GetPlayerName(pc, 0))
 	win.GetControl(LBL + 0x40).SetText("Party gold: %d" % GemRB.GameGetPartyGold())
+	if S["view"] != BUYSELL:
+		return   # another service's panel is shown: the (hidden) lists stay hidden
 
 	buy = picked = 0
 	for i in range(st["StoreItemCount"]):
