@@ -1,0 +1,50 @@
+{
+  "name": "range_click_owner",
+  "about": "RANGE(gname[5|6], gname[7]) in a LOOK/USE handler of a non-actor info point: gname[7] is the clicked object, gname[5]/[6] the PC who clicked; the PC walked up to it before the handler ran, so the distance is 0-1 DS cell and the test folds to a constant (task range-gname7-area-handlers). D1RG03's well 1376 LOOK handler (GPL 71@0x1aad) exits when RANGE(gname[5], gname[7]) > 3, else asks to climb down (S0717EB4); before the fix the whole body was skipped. The party starts north of the well (use point 2744,3354), clicks it, gets the question and answers No.",
+  "start": {
+    "area": "D1RG03",
+    "pos": [
+      2744,
+      3300
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "watch": [
+    "TK1376"
+  ],
+  "timeout": 40,
+  "steps": [
+    {
+      "until": "Global(\"TK1376\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Global(\"TK1376\",\"GLOBAL\",1)",
+      "label": "D1RG03 init registered the well's LOOK handler"
+    },
+    {
+      "click": [
+        2751,
+        3447
+      ]
+    },
+    {
+      "dialog": "S0717EB4"
+    },
+    {
+      "shot": "well_question"
+    },
+    {
+      "say": "No"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "expect": "AreaCheckObject(\"D1RG03\",Player1)",
+      "label": "answering No keeps the party in D1RG03"
+    }
+  ]
+}
