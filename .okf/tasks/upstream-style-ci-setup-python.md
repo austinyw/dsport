@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: the style check fails on every PR (setup-python@v1 on ubuntu-slim)'
 description: 'Since a0df8cfca moved style.yml to ubuntu-slim, its "Setup Python" step (actions/setup-python@v1) fails with "Version 3.x with arch x64 not found" before any check runs, on every PR. Draft an issue and a one-line PR (newer setup-python), tested on the fork.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 depends_on: []
@@ -32,3 +32,11 @@ generated:
 
 ## Done when
 Branch ready, fork run result recorded (or the fork run named as the first step of the `-submit` task), texts written; `task_state: done`.
+
+## Result (2026-12-03)
+- **ubuntu-slim** ([runner-images readme](https://github.com/actions/runner-images/blob/main/images/ubuntu-slim/ubuntu-slim-Readme.md)) ships Python 3.12.3, pip 24.0 and pipx, but has no tool-cache Python. setup-python v1 only searches the tool cache, which is why it fails. v2+ downloads the interpreter instead. The current major is v7 (v7.1.0).
+- **Change:** `actions/setup-python@v7` with `python-version: '3.x'`. Dropping the step was rejected: the job would then rely on the system pip, and Ubuntu 24.04's system pip may refuse `pip install` under PEP 668 (not checked on this image). Without `python-version`, v5+ falls back to the system Python.
+- **Branch:** `pr-style-ci-setup-python` from `upstream/master` (58dbb886a), commit `327a5022a` "github: bump setup-python so the style check runs on ubuntu-slim" (signed), worktree `D:\Downloads\gemrb\gemrb-wt\pr-style-ci-setup-python`. Not pushed.
+- **Failing runs confirmed** at the "Setup Python" step through the jobs API: [touch-input-fixes](https://github.com/gemrb/gemrb/actions/runs/46177881089/job/141122866251), [msys2_fixes](https://github.com/gemrb/gemrb/actions/runs/46289502196/job/141429628622).
+- **Texts:** `D:\Downloads\gemrb\pr-text\issue-style-ci-setup-python.md` and `pr-style-ci-setup-python.md`. The PR text has a `<fork run link and result>` placeholder.
+- **Fork run:** not done. It is step 1 of [upstream-style-ci-setup-python-submit](/tasks/upstream-style-ci-setup-python-submit.md).
