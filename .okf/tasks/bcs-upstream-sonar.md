@@ -3,7 +3,7 @@ type: task
 title: 'Buffered BCS read: fix the SonarCloud quality gate on PR #2588'
 description: 'SonarCloud failed #2588 on new-code maintainability (malloc/free, new/delete); rework CacheScript to map loose scripts with MappedFileMemoryStream and a unique_ptr, add tools/upstream_check.py to catch this before handing a PR branch over.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 3
 size: S
 depends_on: [/tasks/bcs-upstream-patch-submit.md]
@@ -37,10 +37,11 @@ Quality gate ERROR: `new_maintainability_rating` C (needs A). Five critical main
 - [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md): quality-gate notes, checklist step 3b (lint before `needs-user`), step 5 (`sonar` after each push), and "Perfect commits" (modern C++ in new lines even where the file is old-style).
 - All other pending `pr-*` branches lint clean (2026-12-02).
 
-## Waiting on the user
-1. Force-push the amended branch from `D:\Downloads\gemrb\gemrb-wt\pr-bcs-upstream-patch`: `git push --force-with-lease origin pr-bcs-upstream-patch`.
-2. Update the PR title to the new commit title and the description (text in the session; the approach changed from copying to mapping).
-3. Once SonarCloud has re-analysed: `tools/upstream_check.py sonar 2588` must report the gate OK and nothing open.
+## Done (2026-12-02)
+- The user force-pushed `41d4b966d`. A plain `--force-with-lease` was refused as "stale info" because the clone had no `origin/pr-bcs-upstream-patch` tracking ref; the explicit lease `--force-with-lease=pr-bcs-upstream-patch:<old sha>` (old sha read with `git ls-remote origin pr-bcs-upstream-patch`) worked.
+- SonarCloud re-analysed `41d4b966d`: quality gate passed, 0 issues, 0 hotspots; `upstream_check.py sonar 2588` exit 0. PR mergeable, description updated (fixes #2587).
+- Still open on the PR, nothing for us to do: GitHub Actions (Builders, Style checks) are `action_required` (first-time contributor: a maintainer must approve the runs); AppVeyor was queued. The user was asked to rename the PR title to the commit title.
+- Review comments from maintainers on #2588: a new task.
 
 ## Done when
 `upstream_check.py sonar 2588` exits 0.
