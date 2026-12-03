@@ -3,7 +3,7 @@ type: task
 title: 'PR #2594 review round 2: dlfcn.h check only in CONFIGURE_LINKING'
 description: 'lynx asks on #2594 whether the dlfcn.h check can now leave config.cmake. It can: the standalone Apple project it was kept for already fails on master. Move the check to the top of CONFIGURE_LINKING, drop it from config.cmake, amend, retest.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
@@ -32,3 +32,11 @@ generated:
 
 ## Done when
 The amended, signed commit passes the retests, the PR text and reply facts are written; `task_state: done`.
+
+## Outcome (2026-12-03)
+- lynx added a second request after this task was filed (top-level, 20:25Z): instead of saving the flags, pass `-Wno-error` in `CMAKE_REQUIRED_FLAGS`. Done that way: the saved-flags code in `CMakeLists.txt` and `config.cmake` is gone; the C++ checks (three `IS_ATTRIBUTE_SUPPORTED`, the cast check) run inside `CMAKE_PUSH_CHECK_STATE()`/`CMAKE_POP_CHECK_STATE()` with `-Wno-error` for GNU/Clang (push/pop so it does not leak into `FIND_PACKAGE(Threads)` after config). C checks need nothing: `CONFIGURE_COMPILER` puts `-Werror` in `CMAKE_CXX_FLAGS` only, and adds no `-Werror=<x>`.
+- `dlfcn.h` check at the top of `CONFIGURE_LINKING`, removed from `config.cmake`. Diff vs master now +14/-2 (was +19/-1). New head `1077b8d0b` (signed, one commit, message reworded).
+- Retests (fresh build dirs, compared with master; script `cfgtest.sh` in the session scratchpad, WSL with a stub `SDL2Config.cmake` and all optional deps off): GCC 15 and Clang 21, each plain and with `SANITIZE=address`: all 19 `HAVE_*`/`PERMITS_*` cache results equal master's; `config.h` differs only in `BAKE_ICON`. Control without the `-Wno-error` line: `HAVE_ATTRIBUTE_FLAG_ENUM` empty with both compilers. `STATIC_LINK=ON`: `HAVE_DLFCN_H` still in `config.h`. MSVC (`gemrb-build\pr-efx-r2`, `--only configure`): vs `base-efx-configure-order` only `HAVE_OPENAL_EFX_H` and `BAKE_ICON` differ; check results equal.
+- `/code-review medium`: no change needed. Notes: on macOS with a user-supplied openal-soft include dir, `HAVE_OPENAL_EFX_H` is set but `OpenALAudio.h` includes `efx.h` only off Apple; master does the same from the second configure on, so not this PR (untestable here). Vita/Amiga set their dirs inside a function scope so `config.h` never sees them: pre-existing upstream, unrelated.
+- CI on the pushed head `3fe28db50`: everything green except "Style checks" (known Setup Python failure, [upstream-style-ci-setup-python](/tasks/upstream-style-ci-setup-python.md)).
+- PR description, reply facts (inline dlfcn.h + top-level -Wno-error) and the force-push (lease on `3fe28db50`) are in `D:\Downloads\gemrb\pr-text\`.
