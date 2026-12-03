@@ -176,7 +176,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     to_area = rgn2area.to_area
     n_exits = 0
     for r, a in areas.items():
-        for i, ((bx, by, bw, bh), dr, tx, ty, handler) in enumerate(exits.region_exits(g.gpldata, r)):
+        for i, ((bx, by, bw, bh), dr, tx, ty, handler) in enumerate(exits.region_exits(g.gpldata, r, game == 'ds2')):
             if dr not in areas:
                 continue
             d = areas[dr]
