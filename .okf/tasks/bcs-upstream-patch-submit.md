@@ -3,7 +3,7 @@ type: task
 title: 'Buffered BCS read: review and hand over the upstream PR'
 description: 'After the user answers bcs-upstream-patch: run the owed /code-review medium on pr-bcs-upstream-patch, fix findings, and hand the branch and PR text over; record the PR link.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 3
 size: S
 depends_on: [/tasks/bcs-upstream-patch.md]
@@ -35,8 +35,11 @@ The `CacheScript` memory-buffer commit is reviewed, pushed by the user and open 
 - `tools/tracy/buffered-bcs.patch` regenerated from `20d22c8e9` (master diff).
 - Pre-existing, outside this PR, from the first (cancelled) review run, unverified: a truncated script makes `ReadResponse` loop forever; unbounded `%[^"]` in the action parser's `sscanf`; the script cache is keyed by resref only, so `.bs` and `.bcs` of one name collide.
 
-## Waiting on the user
-1. Author e-mail: the commit's author is "kalak" with the user's private e-mail, public once pushed. Switch to the GitHub no-reply address before pushing? (Claude amends with `--author`, keeping the signature.)
+## Done (2026-12-02)
+The user pushed `pr-bcs-upstream-patch` (author e-mail left as it was), opened issue https://github.com/gemrb/gemrb/issues/2587 (bug-report template, text by Claude) and PR https://github.com/gemrb/gemrb/pull/2588. Links recorded in [GemRB reference](/reference/gemrb-reference.md). Follow-up review comments on the PR: a new task.
+
+## Hand-over steps (kept for the next upstream PR)
+1. Author e-mail: the commit's author is "kalak" with the user's private e-mail, public once pushed; offer the GitHub no-reply address before the push.
 2. Push `pr-bcs-upstream-patch` to `origin` (austinyw/gemrb) and open the PR: `https://github.com/gemrb/gemrb/compare/master...austinyw:gemrb:pr-bcs-upstream-patch?expand=1`. Body: the draft in [bcs-upstream-patch](/tasks/bcs-upstream-patch.md) inside GemRB's `PULL_REQUEST_TEMPLATE.md` (Description + checklist), plus "I used Claude (an AI assistant) to write this change and the test; I have reviewed and understand it."
 3. Then record the PR link in [GemRB reference](/reference/gemrb-reference.md).
 

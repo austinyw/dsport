@@ -45,6 +45,10 @@ Read these before the web docs, which track master. Check here for an engine fea
 - NearInfinity: https://github.com/NearInfinityBrowser/NearInfinity
 - Forum: https://www.gibberlings3.net/forums/forum/91-gemrb/
 
+## Our upstream issues and PRs
+Opened by the user from `pr-<slug>` branches pushed to austinyw/gemrb ([GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md)).
+- Buffered BCS read (`CacheScript` parses from a memory buffer; branch `pr-bcs-upstream-patch`, commit `20d22c8e9`; [bcs-upstream-patch](/tasks/bcs-upstream-patch.md)): issue https://github.com/gemrb/gemrb/issues/2587, PR https://github.com/gemrb/gemrb/pull/2588 (opened 2026-12-02).
+
 ## IESDP (target formats)
 The source is cloned to `ref/iesdp` (action yml in `_data/actions`, triggers in `scripting/triggers/bg2triggers.htm`, file-format field tables in `_data/file_formats/<fmt>/*.yml`).
 - Main page (entry point for all Infinity Engine formats, scripting, IDS, opcodes; user pointer 2026-11-26): https://gibberlings3.github.io/iesdp/main.htm
