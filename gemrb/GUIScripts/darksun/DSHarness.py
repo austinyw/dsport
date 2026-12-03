@@ -65,15 +65,19 @@ def Emit(ev, **kw):
 
 def ScenarioParty():
 	"""SetupGame.py asks before the game starts: the scenario's start "party" (1-5, a pregen party,
-	tools/pregens.py), a list of member specs (a custom party, see PartyDrafts), or 0 (default) for the
-	demo's protagonist alone, as all older scenarios expect."""
+	tools/pregens.py), a list of member specs (a custom party, see PartyDrafts), or 0 for the demo's
+	protagonist alone. The default is pregen party 1 (task scenarios-on-pregens), so dialogs that test
+	Race/Class/Gender and party counts see a party the game makes."""
 	try:
 		with open(os.path.join(DIR, "scenario.json"), encoding="utf-8") as f:
-			party = json.load(f).get("start", {}).get("party", 0)
+			party = json.load(f).get("start", {}).get("party", DEFAULT_PARTY)
 		return party if isinstance(party, list) else int(party)
 	except Exception as e:
 		print("[DSHarness] cannot read scenario party: %r" % (e,))
-		return 0
+		return DEFAULT_PARTY
+
+
+DEFAULT_PARTY = 1   # "Slaves of the Pens" (Torvak, Seline, Navo, Kitik)
 
 
 def ScenarioSave():
