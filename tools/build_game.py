@@ -367,8 +367,7 @@ def compile_game(lay=paths.DS1):
     """Stage B: lay.src + lay.patches + port content -> the game in OUT (no game files read)."""
     if not os.path.isfile(os.path.join(lay.src, 'game.yaml')):
         sys.exit(f'{lay.src} has no game.yaml: run Stage A (install.py, or build_game.py a) first')
-    if lay is paths.DS1:                                  # the stamp tracks the DS1 game only
-        buildstamp.clear(buildstamp.STAMP_B)              # a failed Stage B leaves no stamp
+    buildstamp.clear(lay.stamp_b)                         # a failed Stage B leaves no stamp
     print(f'  {merge_patches(lay)} patch files from {lay.patches}')
     src = lay.merged
     if os.path.isdir(lay.game):
@@ -475,8 +474,7 @@ def compile_game(lay=paths.DS1):
     # every creature animation's stance BAMs (stock GemRB crashes on a scripted stance change without one)
     if check_anims.report(lay.game):
         sys.exit('build failed: a scripted stance change reaches a missing animation BAM (see anims: ERROR)')
-    if lay is paths.DS1:
-        buildstamp.write_b(SOURCES)                       # which sources this game was built from
+    buildstamp.write_b(SOURCES, lay)                      # which sources this game was built from
     print('built', lay.game, '| start area', start, '| cfg', lay.cfg)
 
 
