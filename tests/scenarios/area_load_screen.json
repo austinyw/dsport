@@ -17,6 +17,7 @@
     {"shot": "area_load"},
     {"wait": 4000},
     {"py": "import LoadScreen\nassert not LoadScreen.IsOpen(), 'the load screen did not close'\nLoadScreen.HOLD_MS = 500"},
-    {"expect": "AreaCheckObject(\"D1RG2A\",Player1)", "label": "the party is in the start area"}
+    {"expect": "AreaCheckObject(\"D1RG2A\",Player1)", "label": "the party is in the start area"},
+    {"no_log": "Couldn't find 'STON", "label": "the borderless load screen asks for no STON window frame (map-window-ston10l)"}
   ]
 }
