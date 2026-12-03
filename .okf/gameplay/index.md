@@ -4,6 +4,7 @@
 * [Arena opening](arena-opening.md) - The arena gate stage machine and the announcer's opening dialog in D1RG2A.
 * [Character rules](character-rules.md) - DS1 races, classes, multi/dual-class and ability rules as BG2-style chargen tables (tools/rules.py).
 * [Creature dialogue](creature-dialogue.md) - Creature USE/LOOK handlers built as dialogs switched by the creature's script.
+* [Creature spell and psionic sets](creature-spell-sets.md) - What a creature's spell set (+0x3E) and psionic set (+0x46) list in DSUN.EXE, its casts, and who uses each set.
 * [Movement run mode](movement-run-mode.md) - The game starts in Always Run (jog); GOXY maps to MoveToPoint.
 * [New game start](new-game-start.md) - DS1 new games begin at original pixel (488,152) in region 42, inside the arena pen.
 * [Prisoner freeing](prisoner-freeing.md) - The arena prisoner conversation and release sequence in region 2A, covered by the prisoner_free scenario.

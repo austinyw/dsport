@@ -1,0 +1,58 @@
+---
+type: reference
+title: "Creature spell and psionic sets (DSUN.EXE)"
+description: "What a DS1 creature's spell set (+0x3E) and psionic set (+0x46) list, read from DSUN.EXE, how many casts it gets, and which creatures use each set."
+status: draft
+tags: [creatures, spells, psionics, combat]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-02T12:00:00Z
+sources:
+  - id: dsun-exe-reference
+    resource: "file:D:/Downloads/gemrb/dsport/ref/yuan-ti/.github/instructions/dsun-exe-reference.md"
+    title: "DSUN.EXE reference, character record and 'A creature's casts' (lines ~1595-1635)"
+  - id: spell-catalogue-ds1
+    resource: "file:D:/Downloads/gemrb/dsport/ref/opends/docs/catalogues/spell-catalogue-ds1.md"
+    title: "DS1 spell catalogue (SPIN ids, levels, names)"
+---
+
+# Creature spell and psionic sets (DSUN.EXE)
+
+A monster's character record (RDFF type 4) has `+0x3E` spell set and `+0x46` psionic set, one byte each, 0 none. `tools/vendor/ds1_parsers.py` exports them as `spell_set` / `psionic_set` in `extract/ds1/records/monsters.json`. The sets themselves live in DSUN.EXE, not in the GFFs. Found by [creature-spellcasting](/tasks/creature-spellcasting.md).
+
+## Reading them (checked 2026-12-02 against our DSUN.EXE)
+File offset = MZ header size (`e_cparhdr * 16`) + `seg * 16` + offset.
+- **Spell set** *s*: `3FB9:0110 + 14*s`, 7 int16 words, value = SPIN id - 1, -1 = empty slot. Set 0 is empty.
+- **Psionic set** *s* (1-9): `37F0:001C + 10*(s-1)`, 10 bytes, value + 139 = SPIN id (139-172, the psionic powers `tools/pregens.py` stubs as `DSPS<id>.SPL`). The 10 bytes are the AI's picks, with repeats as weights.
+
+| set | spells (SPIN id, level) | creatures (classes) |
+|---|---|---|
+| 1 | Magic Missile 9 (1), Fireball 28 (3), Melf's Acid Arrow 19 (2), Ice Storm 46 (4), Cone of Cold 59 (5) | 11: Celgor-type "Defiler" (defiler 9), Balkazar and image, Egrus (preserver 9), Cheee-smak-tunk! |
+| 2 | Cause Light Wounds 73 (1), Hold Person 87 (2), Poison 120 (4), Slay Living 137 (5), Cause Disease 98 (3) | none in DS1 |
+| 3 | Cause Light Wounds 73, Hold Person 87 | 4: Druid of Waters, Rogue Shaman, Templar (4), Visionary |
+| 4 | CLW 73, Hold Person 87, Dehydrate 115 (4), Cause Disease 98, Flame Strike 132 (5) | 2: Dakaren, Druid (6/10) |
+| 5 | Magic Missile 9, Stinking Cloud 23 (2), Lightning Bolt 33 (3), Turn Pebble to Boulder 54 (4) | 6: Click-tunk!, Hermit, Linara, Notaku, Spider Mage, Troop Leader |
+| 6 | Cause Fear 79 (1), Hold Person 87, Cause Blindness or Deafness 96 (3) | 1: Mehtar |
+| 7 | set 6 + Blood Flow 109 (4) | 5: Keldar, Mikquetzl, Templars (19/8) |
+| 8 | set 6 + Dehydrate 115 | 4: Father Garyn, Wind Druid, Wyvern x2 (no class) |
+| 9 | id 1 (Armor) in all 7 slots; likely a placeholder | 1: Vrock (9/8) |
+
+| psionic set | SPIN ids (AI pick list) | creatures |
+|---|---|---|
+| 1 | 140 165 139 147 140 139 147 140 140 147 | Dagolar |
+| 2 | 142 140 170 139 161 142 170 139 165 161 | Jake, Maris, Mow, Psionicist |
+| 3 | 139 142 143 144 (x2) 139 142 | Daggoran |
+| 4 | 170 170 164 161 170 161 164 161 170 161 | Dagolar Slime, Skull Elder |
+| 5 | 160 147 139 159 141 (x2) | Cheee-smak-tunk! |
+| 6 | 161 x4, 166, 161 x5 | Blind One |
+| 7 | 163 164 164 164 164 161 161 161 161 161 | First Folk, Outcast, Undermt Folk |
+| 8 | 160 162 165 165 161 147 143 154 140 144 | Psurlon, Psurlon Adept |
+| 9 | 161 x10 | Screamer Beetle |
+
+## Casts (DSUN.EXE `6798:071C`, `6798:0B32`)
+Counted the first time the AI asks: for spell levels 1-9 add the slots of the creature's classes, scale by current / record HP, then deal one cast at a time to the set's spells in order, round and round, while that level has slots left. Slot rows: class codes 1-8 (clerics, druids) row 3 (max 9) plus a Wisdom row (offset 6, max 3); 11, 18, 19 (preserver, defiler, templar) row 1 (max 5); 13-16 (rangers) row 2. A level 5 preserver gets 3/2/1 casts of levels 1-3. Exact row formula: the exe reference, "A creature's casts".
+
+## Port notes
+- Monster CREs are class 0 ([Character rules](/gameplay/character-rules.md)). Rather than give casters a class for slots, write the computed casts as memorised spells (one CRE memorisation entry per cast), so the DS count is used and the class stays 0.
+- Spell levels above are the catalogue's (ids 1-69 wizard spells, 70-138 priest spells, by catalogue order); the SPL type follows that.
+- The AI's choice weights (`SpellWeights`, 174 entries in yuan-ti `CreatureRules.cs`) and target choice are not ported yet.
