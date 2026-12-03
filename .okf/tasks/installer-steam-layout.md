@@ -3,11 +3,11 @@ type: task
 title: 'Installer: accept the Steam "Dark Sun Series" folder layout'
 description: 'Let install.py and the DS2 CD-image step find the game data in the Steam layout (GAME\DARKSUN, GAME\RAVAGER, game.bin) as well as the GOG one.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
-touches: [tools/install.py, tools/cdimage_intr.py]
+touches: [tools/install.py, tools/cdimage_intr.py, tools/gamedirs.py, tools/ds2music.py, .okf/reference/reference-games.md]
 tags: [installer, ds1, ds2]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 A Steam owner can point the installer at the Steam game folder and get the same result as a GOG owner.
+
+Result (2026-12-02): new `tools/gamedirs.py` finds the data folder (GOG folder, Steam `GAME\DARKSUN`/`GAME\RAVAGER` below the game folder or the series root), DS2's CD image (`game.gog`/`game.bin`) and `MUSIC\TrackNN.ogg` case-insensitively beside the data or two levels up. `install.py` resolves `--source`/`--ds2` with it and prints `--source: using <dir>`; `cdimage_intr.py` takes a folder as well as an image; `ds2music.py` finds Steam's `MUSIC\TRACK02.OGG`. Checked: `gamedirs.py ds1|ds2 <dir>` on the Steam root, game folders, `GAME\RAVAGER` and both GOG folders; `verify_source` says "known release" for the Steam root and `Dark Sun-ENG`; `cdimage_intr.py <Steam root>` writes all 43 lines; `ds2music.write` on Steam builds 21 playlists; `ds2music.py --selftest` ok. No harness scenario: none of these modules is on the build path (the installer run needs the user's install, not the harness), and no build file changed.
 
 ## Context
 - Found by steam-vs-gog-releases; see "Steam release" in [Reference games](/reference/reference-games.md). The game data is byte-identical to GOG for DS1 English and DS2; only the layout and names differ.
