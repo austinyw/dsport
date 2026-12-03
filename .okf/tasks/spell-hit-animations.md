@@ -3,7 +3,7 @@ type: task
 title: 'Fire damage looks for missing hit animations (SPFIRIMP, SPBURN, SPDUSTY2)'
 description: 'Casting DSSP028 Fireball logs ResourceManager errors for SPFIRIMP.bam, SPBURN.bam and SPDUSTY2.bam and warnings for the FIRE and HIT_07 sounds: GemRB plays a damage-type hit effect the demo data lacks.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/creature-spell-spl.md]
@@ -25,3 +25,8 @@ Spell damage logs no missing-resource errors: find where GemRB picks the hit ani
 
 ## Done when
 `creature_spell_damage` runs with none of these errors in its log summary.
+
+## Result (2026-12-03)
+- GemRB reads the hit animations from `damage.2da` (19 rows, Actor.cpp `DAMAGE_LEVELS`) and falls back to BG2's names hardcoded in Actor.cpp; the darksun game type has no `unhardcoded/darksun`, so the fallback ran. The hit sounds `FIRE` and `HIT_0<n>` are named in code (`Actor::PlayHitSound`), with no table.
+- `tools/spells.py` now writes `damage.2da` with `*` in every row (no animation) and 50 ms silent `FIRE.wav`, `HIT_05.wav`, `HIT_06.wav`, `HIT_07.wav` (`HIT_06` showed up in bout_pacing's Cone of Cold). `creature_spell_damage` now logs only the unrelated STON10L (save-ston10l-warning) and CHA_sm00 warnings.
+- Follow-ups: spell-hit-effects-ds1 (DS1's own hit visuals/sounds instead of none), cha-sm00-sound-warning.

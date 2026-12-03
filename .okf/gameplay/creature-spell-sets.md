@@ -93,5 +93,5 @@ The build writes `DSSP<SPIN id:03>.SPL` (wizard type 1, priest type 2, catalogue
 - Names are the catalogue's (SPIN) names; descriptions are a placeholder line ("Wizard spell, level 3.").
 - Hit effects (spell-hit-animations, 2026-12-03): GemRB plays a per-damage-type hit animation on the target
   (`damage.2da`, else BG2 names hardcoded in Actor.cpp: SPFIRIMP, SPBURN, SPDUSTY2, BLOOD*, ...) and a hit
-  sound named in code (`FIRE` for fire, `HIT_07` for magic, `HIT_0<type><armor>` for weapons). DS1 has none of
-  them, so spells.py writes a `damage.2da` of `*` (no animation) and silent `FIRE.wav` / `HIT_07.wav`.
+  sound named in code (`FIRE` for fire, `HIT_05`/`HIT_06`/`HIT_07` for electricity/cold/magic, `HIT_0<type><armor>` for weapons). DS1 has none of
+  them, so spells.py writes a `damage.2da` of `*` (no animation) and silent `FIRE.wav`, `HIT_05.wav`, `HIT_06.wav`, `HIT_07.wav`.

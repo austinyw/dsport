@@ -1,7 +1,7 @@
 ---
 type: task
 title: 'Spell damage shows and sounds like DS1 (hit animation and sound per element)'
-description: 'spell-hit-animations silenced GemRB''s BG2 hit effects (damage.2da of *, silent FIRE.wav / HIT_07.wav). Find what DS1 itself plays when a spell hits (DSUN.EXE, the spell''s element) and ship that instead.'
+description: 'spell-hit-animations silenced GemRB''s BG2 hit effects (damage.2da of *, silent FIRE.wav, HIT_05-07.wav). Find what DS1 itself plays when a spell hits (DSUN.EXE, the spell''s element) and ship that instead.'
 status: draft
 task_state: open
 priority: 8
@@ -17,10 +17,10 @@ generated:
 # Spell damage shows and sounds like DS1
 
 ## Goal
-A spell hit looks and sounds as in DS1: if DS1 plays an animation or sound on the target per element (fire, cold, electricity, magic), convert it and point `damage.2da`'s MAIN/SPARKS rows and the `FIRE` / `HIT_07` sounds at it.
+A spell hit looks and sounds as in DS1: if DS1 plays an animation or sound on the target per element (fire, cold, electricity, magic), convert it and point `damage.2da`'s MAIN/SPARKS rows and the `FIRE` / `HIT_05`-`HIT_07` sounds at it.
 
 ## Context
-- spell-hit-animations (2026-12-03): `tools/spells.py` writes `damage.2da` with `*` in every row and 50 ms silent `FIRE.wav` / `HIT_07.wav`, because GemRB hardcodes those names (Actor::PlayDamageAnimation, Actor::PlayHitSound).
+- spell-hit-animations (2026-12-03): `tools/spells.py` writes `damage.2da` with `*` in every row and 50 ms silent `FIRE.wav`, `HIT_05.wav` (electricity), `HIT_06.wav` (cold), `HIT_07.wav` (magic), because GemRB hardcodes those names (Actor::PlayDamageAnimation, Actor::PlayHitSound).
 - [Creature spell and psionic sets](/gameplay/creature-spell-sets.md), "Spell files", "Hit effects".
 
 ## Done when
