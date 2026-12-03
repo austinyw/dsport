@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: the DS2 level cap in the DS2 rule tables'
 description: 'build_ds2.extract writes the rule tables from DS2''s DSUN.EXE and RESOURCE.GFF DATA 1001, which give the same tables as DS1, so xpcap.2da keeps DS1''s level 9 (rules.LEVEL_CAP). DS2 caps at 15: find the cap in the DS2 EXE and write it for the DS2 game.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/ds2-ui-art-rules.md]
@@ -15,6 +15,8 @@ generated:
 ---
 
 # DS2 build: the DS2 level cap in the DS2 rule tables
+
+**Result (2026-12-03):** DS2's cap compare is exe file 0x959a5 (`cmp level, 0Fh; jb`); `rules.level_cap(exe)` gives 9 (DS1) or 15 (DS2) and `rules.tables` sizes XPLEVEL/XPCAP/WSPATCK/CLABGLAD by it. DS1 dry-run output is byte-identical; DS2 xpcap.2da now holds the level-15 thresholds (fighter 1750000). Other DS2 rule differences (spell levels, psionics) not checked here. Recorded in [Character rules](/gameplay/character-rules.md).
 
 **Opened (agent, 2026-12-03):** split from [ds2-ui-art-rules](/tasks/ds2-ui-art-rules.md).
 

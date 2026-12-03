@@ -89,8 +89,13 @@ RACE_MASK = {1: 0xFF, 2: 0xB5, 3: 0xBF, 4: 0xFF, 5: 0xB6, 6: 0xF7, 7: 0xF5, 8: 0
 GRID_OFFSET, GRID_SIZE = 254736, 576                  # DSUN.EXE race x classA x classB grid
 # pre-adjustment roll range (DS1: best of 4 x 4d4+4); the GUI adds the racial modifier (BG2 GUICG4 math)
 ROLL_MIN, ROLL_MAX = 8, 20
-# DS1 caps at level 9 (exe 0x87be6; user decision 2026-11-26). The XP rows keep all 20 levels for DS2 (cap 15).
+# DS1 caps at level 9 (exe 0x87be6: cmp byte es:[bx+24h], 9; jl, in the level-up check after the XP-threshold
+# compare; user decision 2026-11-26). DS2 caps at 15: the same check at DS2 exe 0x959a5 (cmp byte es:[bx+1Eh],
+# 0Fh; jb; DS2's PC class slot is 0x42 bytes with the level at +1Eh, DS1's 0x47 with it at +24h), and the XP
+# award skips a level-15 slot (0x6fb51, cmp ..., 0Fh; je). The XP rows keep all 20 levels, so tables() takes
+# the cap; write() picks it from the exe (level_cap). LEVEL_CAP stays DS1's: save_value's DS1 rule ends there.
 LEVEL_CAP = 9
+DS2_LEVEL_CAP = 15
 
 # weapon proficiencies (BG2 model, user decision 2026-11-26): one per DS weapon item type (tools/items.py
 # PROF_STAT); weapprof.2da ID = the proficiency stat. Preservers keep the 2e wizard weapon list.
@@ -248,6 +253,10 @@ def read_grid(exe_path):
 # the PC above twice it, so WEIGHT_ALLOWANCE = max press: full speed for every load DS1 lets a PC carry.
 STR_DAMAGE_OFFSET, STR_HIT_OFFSET, STR_CARRY_OFFSET = 0x49108, 0x49122, 0x490a0
 STR_BEND_BARS = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 4, 4, 7, 7, 10, 13, 16, 50, 60, 70, 80, 90, 95, 99]
+
+
+def level_cap(exe_path):
+    return DS2_LEVEL_CAP if _is_ds2(exe_path) else LEVEL_CAP
 
 
 def str_tables(exe_path):
@@ -430,7 +439,7 @@ def spell_table(spec, levels):
     return _table([str(i) for i in range(1, levels + 1)], rows, '0')
 
 
-def tables(grid, strref):
+def tables(grid, strref, level_cap=LEVEL_CAP):
     classes, race_sets = build_model(grid)
     by_id = {c['id']: c for c in classes}
     out = {}
@@ -483,13 +492,13 @@ def tables(grid, strref):
         names_by_id[i] = c['row']
     out['CLSKILLS.2DA'] = _table(ccols, crows, '*')
 
-    # xplevel.2da: only LEVEL_CAP columns, so the level-up scripts (LUCommon) stop there; xpcap.2da caps the
+    # xplevel.2da: only level_cap columns, so the level-up scripts (LUCommon) stop there; xpcap.2da caps the
     # engine's XP at the cap level's threshold (a multi-class's pool: n x the highest member threshold)
-    cap = lambda k: BASE[k]['xp'][LEVEL_CAP - 2]
-    xrows = [(c['row'], [0] + c['xp'][:LEVEL_CAP - 1]) for c in classes if not c['multi']]
+    cap = lambda k: BASE[k]['xp'][level_cap - 2]
+    xrows = [(c['row'], [0] + c['xp'][:level_cap - 1]) for c in classes if not c['multi']]
     xrows.insert(xrows.index(next(r for r in xrows if r[0] == 'FIGHTER')) + 1,
-                 ('GLADIATOR', [0] + BASE['fighter']['xp'][:LEVEL_CAP - 1]))
-    out['XPLEVEL.2DA'] = _table([str(i) for i in range(1, LEVEL_CAP + 1)], xrows, '0')
+                 ('GLADIATOR', [0] + BASE['fighter']['xp'][:level_cap - 1]))
+    out['XPLEVEL.2DA'] = _table([str(i) for i in range(1, level_cap + 1)], xrows, '0')
     out['XPCAP.2DA'] = _table(['VALUE'], [(c['row'], [len(c['members']) * max(cap(k) for k in c['members'])])
                                           for c in classes], '-1')
 
@@ -542,8 +551,8 @@ def tables(grid, strref):
     out['PROFSMAX.2DA'] = _table(['FIRST_LEVEL', 'OTHER_LEVELS'], [
         (r, [min(2, max(x[2] for x in slots(c))), max(x[2] for x in slots(c))]) for r, c in prof_rows], '0')
     out['WSPECIAL.2DA'] = _table(['HIT', 'DAMAGE', 'SPEED'], [(str(i), list(v)) for i, v in enumerate(WSPECIAL)], '0')
-    out['WSPATCK.2DA'] = _table([str(i) for i in range(1, LEVEL_CAP + 1)],
-                                [(str(st), [WSPATCK(st, lv) for lv in range(1, LEVEL_CAP + 1)]) for st in range(6)],
+    out['WSPATCK.2DA'] = _table([str(i) for i in range(1, level_cap + 1)],
+                                [(str(st), [WSPATCK(st, lv) for lv in range(1, level_cap + 1)]) for st in range(6)],
                                 '0')
 
     # thief skills: skills.2da (FIRST_LEVEL/RATE rows, then skills; a column per class row with a thief in it),
@@ -565,8 +574,8 @@ def tables(grid, strref):
         ('1', [g['row'], s(g['name']), s(g['name']), s(DESC['Gladiator']), 'CLABGLAD', wcols.index(g['row']),
                f"0x{g['kit']:08X}", BASE['fighter']['id']]),
     ], '*')
-    out['CLABGLAD.2DA'] = _table([str(i) for i in range(1, LEVEL_CAP + 1)], [
-        (f'ABILITY{i + 1}', ['AP_' + ref if lv == col else '****' for col in range(1, LEVEL_CAP + 1)])
+    out['CLABGLAD.2DA'] = _table([str(i) for i in range(1, level_cap + 1)], [
+        (f'ABILITY{i + 1}', ['AP_' + ref if lv == col else '****' for col in range(1, level_cap + 1)])
         for i, (ref, lv, _fx) in enumerate(GLAD_ABILITIES)], '****')
     for ref, _lv, fx in GLAD_ABILITIES:
         out[ref + '.SPL'] = spl(fx)
@@ -647,7 +656,7 @@ def tables(grid, strref):
 
 
 def write(ovr, strref, exe_path):
-    out = tables(read_grid(exe_path), strref)
+    out = tables(read_grid(exe_path), strref, level_cap(exe_path))
     out.update(str_tables(exe_path))
     for name, text in out.items():
         if isinstance(text, bytes):
@@ -664,7 +673,7 @@ if __name__ == '__main__':
         return seen.setdefault(t, 100000 + len(seen))
     import paths
     exe = sys.argv[1] if len(sys.argv) > 1 else os.path.join(paths.DS1_DATA, 'DSUN.EXE')
-    for name, text in {**tables(read_grid(exe), fake), **str_tables(exe)}.items():
+    for name, text in {**tables(read_grid(exe), fake, level_cap(exe)), **str_tables(exe)}.items():
         if len(sys.argv) > 2 and sys.argv[2].upper() not in name:
             continue
         print('==', name); print(text.hex(' ', 16) if isinstance(text, bytes) else text)
