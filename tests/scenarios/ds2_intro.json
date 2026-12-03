@@ -1,0 +1,31 @@
+{
+  "name": "ds2_intro",
+  "about": "DS2 new-game intro story (task ds2-intro-cinematic): build_ds2.extract writes DS2's 14 intro stills (RESOURCE.GFF BMP/PAL 11150-11163, tools/cinematics.ds2) as D2I<n>/D2J<n> PNGs and the D2INTRO sequence 2DA; the start area's script (build_ds2.new_game_line) runs TextScreen(\"D2INTRO\") once, and TextScreen.py plays its rows. DSSHOWINTRO=1 plays it under the test cfg's SkipIntroVideos. A click shows the next still, Esc ends the sequence and the game continues; INTR49 follows when the CD image is there.",
+  "game": "ds2",
+  "start": {
+    "pre_globals": {
+      "DSSHOWINTRO": 1
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 1500},
+    {"expect": "Global(\"DS2INTRO\",\"GLOBAL\",1)", "label": "the start area's script ran the intro block once"},
+    {"log": "\\[TextScreen\\] show D2INTRO \\(D2I11150 960x600 frame 1/14\\)", "label": "the intro opens on its first still (3x at 1280x720)"},
+    {"shot": "ds2_intro_1"},
+    {"py": "import TextScreen\nassert TextScreen.IsOpen() and len(TextScreen._state['frames']) == 14\nGemRB.SetVar('DSTSI', TextScreen._state['i'])"},
+    {"key": "enter"},
+    {"wait": 600},
+    {"py": "import TextScreen\nassert TextScreen.IsOpen() and TextScreen._state['i'] == GemRB.GetVar('DSTSI') + 1, (TextScreen._state['i'], GemRB.GetVar('DSTSI'))"},
+    {"log": "\\[TextScreen\\] show D2INTRO \\(D2I11151 960x600 frame 2/14\\)", "label": "the next still follows (Enter, a click or its 7 s hold)"},
+    {"shot": "ds2_intro_2"},
+    {"key": "esc"},
+    {"wait": 800},
+    {"log": "\\[TextScreen\\] close D2INTRO", "label": "Esc ends the whole intro"},
+    {"py": "import TextScreen\nassert not TextScreen.IsOpen()"},
+    {"no_log": "D2I1115\\d.*not found|Cannot find.*D2I|Unable to (load|find).*D2INTRO", "label": "the stills and the table are installed"},
+    {"do": "SetGlobal(\"DSINTRO_OK\",\"GLOBAL\",1)", "who": 0, "time": 300},
+    {"until": "Global(\"DSINTRO_OK\",\"GLOBAL\",1)", "timeout": 5000},
+    {"expect": "Global(\"DSINTRO_OK\",\"GLOBAL\",1)", "label": "the game is unpaused and runs actions after the intro"}
+  ]
+}

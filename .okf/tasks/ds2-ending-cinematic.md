@@ -26,7 +26,7 @@ The DS2 port shows `5.FLI` with CD track 41 when the game is won.
 
 ## Approach
 1. Find where DS2 ends: the GPL that runs after the final fight (look for the end-game request or the credits call) and what 1.10 shows there.
-2. Play `5.FLI` with track 41 at that point, before the credits.
+2. Play `5.FLI` with track 41 at that point, before the credits. The credits are ready: `TextScreen("D2CREDIT")` plays DS2's nine credit cards (BMP 11166-11174, the `D2CREDIT` 2DA written by `cinematics.ds2`; [ds2-intro-cinematic](/tasks/ds2-intro-cinematic.md)).
 3. Scenario: the end trigger starts the cinematic and its music.
 
 ## Done when
