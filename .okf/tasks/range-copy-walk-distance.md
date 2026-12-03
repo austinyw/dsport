@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 7
 size: M
-depends_on: [range-copy-loop]
+depends_on: [range-copy-loop.md]
 touches: [tools/translate/bafbuild.py, tools/translate/actions.py]
 tags: [conditions, translator, range]
 generated:
