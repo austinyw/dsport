@@ -3,7 +3,7 @@ type: task
 title: 'Let the harness seed GemRB''s RNG per run'
 description: 'GemRB seeds its RNG from time(), so harness --all runs that start in the same second roll identical dice; a seed knob would let combat scenarios pin their dice and spread parallel runs over different seeds.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 6
 size: M
 depends_on: []
