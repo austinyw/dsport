@@ -8,7 +8,7 @@ Items: the DS2 item records (DS2_RECORDS/item_records.json, dump_records.py) ove
 ground piles, their strings in bin/dialog.tlk. Actors: the DS2 creature records (DS2_RECORDS/monsters.json,
 ds1_parsers.parse_ds2_monsters) through actors.ActorBuilder -> bin/override CREs + BAMs, the areas' actor lists,
 bin/avatars-ds.rows, creatures/names.yaml with text/strings.tra (no spells yet: ds2-creature-spells). Not yet: the
-translator's dialogs and scripts (ds2-build-translator) and a DS2 GameType (ds2-start-new-game). The DS1 build
+translator's dialogs and scripts (ds2-build-translator). The start (START_REGION/START_PX) is DS2 DSUN.EXE's. The DS1 build
 (build_game.py) reads nothing written here.
 Stage B is build_game.compile_game(paths.DS2): WORK/ds2/src + patches/ds2 -> OUT/ds2, with OUT/darksun-ds2.cfg and
 -test.cfg (their own cache-ds2, saves-ds2 and gui-ds2, so nothing mixes with the DS1 game). Stamps:
@@ -29,7 +29,9 @@ import dialogui, fonts, loadui, mapflags, music, portraits, rules, startui, stor
 import buildstamp
 from build_game import AVATAR_ROWS, SOURCES, Tlk, compile_game, swap_dir
 
-START_REGION = 0x01      # DS2's first region; the exact start position is ds2-start-new-game's (the entry for now)
+START_REGION = 0x32      # DS2 opens in region 50 (RGN032.GFF) ...
+START_PX = (1192, 1496)  # ... at these original pixels: DS2 DSUN.EXE file offset 0x1CD71 sets DS:140C/140E/1410
+                         # to 50/1192/1496 on a new game, the same code as DS1's DS:117C/117E/1180 (0x2A/488/152)
 SKIP = (0xFF,)           # the scratch region, as in DS1
 
 
@@ -61,7 +63,7 @@ def extract(regions=None):
     charges = {r['rdff']: r['charges'] for r in recs}
     avatars = []                                           # our avatars.2da rows (AVATAR_ROWS, as build_game)
     ab = actors.ActorBuilder(g, DS2_RECORDS, bino, strref, avatars)
-    conv, placed = [], 0
+    conv, placed, start_xy = [], 0, None
     for r in regions:
         reg = Region(g, r)
         ids = ab.candidates(reg)
@@ -74,14 +76,21 @@ def extract(regions=None):
         placed += len(area.actors)
         areasrc.dump(area, os.path.join(src, 'areas', area.name + '.yaml'))
         conv.append((name, entry))
+        if r == START_REGION:
+            start_xy = rgn2area.to_area(area, *START_PX)
     # CRE names -> @ids; the translator (ds2-build-translator) will share this table with its dialogs
     tra = dsrc.TraTable()
     ab.name_source(tra, os.path.join(src, 'creatures', 'names.yaml'))
     os.makedirs(os.path.join(src, 'text'), exist_ok=True)
     tra.write(os.path.join(src, 'text', 'strings.tra'))
+    # the party figures: DS2's OJFF 300-313 are not figures (its own are ds2-party-figures'), so a DS2 party
+    # (DS1's pregens for now, pregens.py in Stage B) wears DS1's, as an imported DS1 party would
+    print(f'  {ab.pc_figures(Game(DS1_DATA))} party figures (DS1\'s)')
     open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
     print(f'  {len(ab.done)} actor types, {placed} actors placed')
     start, (ex, ey) = conv[0]
+    if regions[0] == START_REGION:                         # a partial build without it starts at its entry
+        ex, ey = start_xy
     with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
         f.write(f'# new game start (DS2 Stage A)\nstart_area: "{start}"\nstart_pos: [{int(ex)}, {int(ey)}]\n')
     itms, nicons = items.convert(g, recs, bino, strref)
