@@ -3,7 +3,7 @@ type: task
 title: 'Store window: compare with a capture of DS1''s SELL screen'
 description: 'Get a screenshot of the running DS1 inventory/SELL screen (DOSBox) and compare it with the store_window shot: the ragged band colour, the slot and grid look, the text colours.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/store-window-ds-slots.md]
@@ -39,7 +39,8 @@ The user is open to keeping GemRB's default store window where it is better: wri
 ## BG2 references (user, 2026-12-02)
 Five more shots in the same folder: `bg2shop.PNG` (the shop screen), `bg2drinks.PNG`, `bg2tavern.PNG`, `bg2temple.PNG`, `bg2identify.PNG`. The user: BG2 "has the superior interfaces. Ours should be a mix of the two", usable like BG2 with Dark Sun's look and font. For this task: compare our store window with both the DS2 shots and `bg2shop.PNG`; keep BG2's handling, take the look from DS. The other four screens are their own tasks ([BG2-style shops](/ideas/bg2-style-shops.md)).
 
-## Then compare (agent)- BMP 13001's outer ragged band: dark red (PAL 1000 index 16) as we draw it, or another colour in the game (a different palette at runtime)?
+## Then compare (agent)
+- BMP 13001's outer ragged band: dark red (PAL 1000 index 16) as we draw it, or another colour in the game (a different palette at runtime)?
 - The slot look (BMP 13007 cells of the BMP 13008 grid) and how a selected item shows; our DSSLOT frame 1 uses an orange rim.
 - Text colours of the SELL title and the item names; the MORE paging (we scroll with DSSCRL instead; DS1 has no scrollbar).
 - Write the differences into [GemRB custom GameType](/engine/gemrb-custom-gametype.md) and fix the ones worth fixing in `tools/storeui.py`.
@@ -49,3 +50,6 @@ The capture sits next to the `store_window` scenario's `store_open` shot, the di
 
 ## Depends on
 - [Store window: DS item slots, scrollbar and a reference capture](/tasks/store-window-ds-slots.md)
+
+## Outcome (2026-12-03)
+Compared `store_open` (copied to `ref/captures/store_open-2026-12-03.png`, main checkout) with the DS2 shots and `bg2shop.PNG`; the differences are written in [GemRB custom GameType](/engine/gemrb-custom-gametype.md). Fixed in `tools/storeui.py`: the selected slot's rim and the Cost/Value/Party gold labels use DS2's gold (251,211,69) instead of orange (DS2 outlines the grid in that gold while an item is carried and prints prices and money in it). Kept from BG2: the two named lists, Buy/Sell/Done, the scrollbar instead of MORE. The ragged band colour cannot be settled from DS2 shots: [follow-up](/tasks/store-window-ds1-band.md). 126/126 scenarios pass.
