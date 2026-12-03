@@ -1,0 +1,20 @@
+{
+  "name": "reply_random_outcome",
+  "about": "A player reply whose outcome forks on RandomNum keeps every case (task dialog-reply-random-outcome). Tristram's ghost (G1700067, D1RG2D) answers the '<CHARNAME>' reply by RAND(2): each case is its own reply with the same text, made exclusive by !RandomNum of the earlier cases (GemRB rolls RandomNumValue once per script pass, so all of a state's reply triggers read the same roll and exactly one shows). With random=2 and GN002=0 the second case runs: L170N00 = 1 and 'Take me home, please.' (s5). Before, only the fall-through case (L170N00 = 2) was kept.",
+  "start": {
+    "area": "D1RG2D",
+    "pos": [5420, 3711],
+    "globals": {"GF003": 0, "GF617": 1, "GN002": 0, "L170N00": 7}
+  },
+  "random": 2,
+  "watch": ["L170N00"],
+  "timeout": 40,
+  "steps": [
+    {"talk": "DS224"},
+    {"say": 3},
+    {"continue": true},
+    {"wait": 500},
+    {"expect": "Global(\"L170N00\",\"GLOBAL\",1)", "label": "the second random case of the '<CHARNAME>' reply ran (L170N00 = 1)"},
+    {"say": "Bye"}
+  ]
+}
