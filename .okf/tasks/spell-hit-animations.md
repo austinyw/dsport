@@ -29,4 +29,5 @@ Spell damage logs no missing-resource errors: find where GemRB picks the hit ani
 ## Result (2026-12-03)
 - GemRB reads the hit animations from `damage.2da` (19 rows, Actor.cpp `DAMAGE_LEVELS`) and falls back to BG2's names hardcoded in Actor.cpp; the darksun game type has no `unhardcoded/darksun`, so the fallback ran. The hit sounds `FIRE` and `HIT_0<n>` are named in code (`Actor::PlayHitSound`), with no table.
 - `tools/spells.py` now writes `damage.2da` with `*` in every row (no animation) and 50 ms silent `FIRE.wav`, `HIT_05.wav`, `HIT_06.wav`, `HIT_07.wav` (`HIT_06` showed up in bout_pacing's Cone of Cold). `creature_spell_damage` now logs only the unrelated STON10L (save-ston10l-warning) and CHA_sm00 warnings.
-- Follow-ups: spell-hit-effects-ds1 (DS1's own hit visuals/sounds instead of none), cha-sm00-sound-warning.
+- Tests: `harness.py --all` all PASS except bout_pacing; bout_pacing alone failed 2 of 3 runs with this change and 1 of 3 with its override files removed (dice: the rampager outlives Celgor's spells), filed as bout-pacing-celgor-dies.
+- Follow-ups: spell-hit-effects-ds1 (DS1's own hit visuals/sounds instead of none; also weapon `HIT_03A`), cha-sm00-sound-warning, bout-pacing-celgor-dies.

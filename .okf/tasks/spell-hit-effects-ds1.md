@@ -21,6 +21,7 @@ A spell hit looks and sounds as in DS1: if DS1 plays an animation or sound on th
 
 ## Context
 - spell-hit-animations (2026-12-03): `tools/spells.py` writes `damage.2da` with `*` in every row and 50 ms silent `FIRE.wav`, `HIT_05.wav` (electricity), `HIT_06.wav` (cold), `HIT_07.wav` (magic), because GemRB hardcodes those names (Actor::PlayDamageAnimation, Actor::PlayHitSound).
+- Weapon hits also look for GemRB's `HIT_0<type><armor letter>` (e.g. `HIT_03A`, crushing on armor 0, 3x in bout_pacing, 2026-12-03); same choice: DS1's weapon hit sound or a stand-in.
 - [Creature spell and psionic sets](/gameplay/creature-spell-sets.md), "Spell files", "Hit effects".
 
 ## Done when
