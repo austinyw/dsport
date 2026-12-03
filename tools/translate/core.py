@@ -637,8 +637,8 @@ MIRROR_PARTY = ('Player1', 'LastTrigger', 'LastTalkedToBy')   # the party's side
 
 
 def mirror_var(oid, r):
-    """RANGE mirror of creature `oid` at `r` search-map units: GLOBAL = how many of its copies have Player1
-    within r, LOCALS (same name, per copy) = this copy is counted (bafbuild.mirror_blocks)."""
+    """RANGE mirror of creature `oid` at `r` search-map units: MYAREA = how many of its copies in the area
+    have Player1 within r, LOCALS (same name, per copy) = this copy is counted (bafbuild.mirror_blocks)."""
     return f'DSRG{oid}_{r}'
 
 
