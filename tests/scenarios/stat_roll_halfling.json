@@ -3,7 +3,7 @@
   "about": "STAT_ROLL translation (core.stat_roll_formula; task stat-roll-gpl031-scenario): the Slave Pens halfling Makhlad (DS206, G0310001, GPL 31 talk handler, region 1A) answers 'I assure you that I mean no harm.' with STAT_ROLL(gname[5], 1, 5), CHA at difficulty 1 -> DC 11 = party best CheckStatGT(PlayerN, 10, 42). The reply sits behind the non-halfling greeting s6 'Go away!' (built since race-field-tests), so the default party (no halfling) reaches the s58 menu. DS206 is spawned and given its dialog as in race_halfling. (1) every member at CHA 10: reply 4 -> s148 'The halfling hesitates...' then EXIT (DTG0310001 = 58004, sets L031F03). (2) GF168 reset, Player3 alone at CHA 11: reply 3 -> s145 -> 'Forgive my rudeness.' (58003), so any party member's CHA counts.",
   "start": {
     "area": "D1RG1A",
-    "pos": [2300, 1680],
+    "pos": [2248, 1650],
     "party": 1,
     "pre_globals": {"DS_AREA": 1042},
     "globals": {"GF123": 0, "GF168": 0, "L031F03": 0}

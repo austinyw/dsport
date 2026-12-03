@@ -3,7 +3,7 @@
   "about": "REQUEST 7 (TRAP) -> invisible helper D1C02039 at the cell with script DT02039 (tools/traps.py). D1RG2A Move0 (cell 59,15; script D1RG2A00, GPL 5@0x0036) sets off trap 2039 (4d6 poison). With Player1's Find Traps (stat 28) at 100 the trap is avoided: no HP lost, the helper is gone. With every member's at 0 it goes off: Player1, who stepped on it, loses hit points.",
   "start": {
     "area": "D1RG2A",
-    "pos": [2808, 760],
+    "pos": [2728, 702],
     "globals": {"PD1RG2A00": 0},
     "pre_globals": {"DS_AREA": 1042}
   },

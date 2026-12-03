@@ -878,7 +878,8 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
         o = []
         k = e['ev']
         if k == 'ready':
-            o.append(f"ready  {e['area']} pos={e['pos']} party={e['party']}")
+            at = f" at={e['at']}" if e.get('at') and e['at'] != e['pos'] else ''
+            o.append(f"ready  {e['area']} pos={e['pos']}{at} party={e['party']}")
         elif k == 'talk':
             o.append(f"talk   {e['who']} ({e['dlg']})")
         elif k == 'npc':
