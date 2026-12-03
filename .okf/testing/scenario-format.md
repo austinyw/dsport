@@ -63,6 +63,8 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
   "auto_continue": true,           // a "say" passes reply-less pages first (default true)
   "random": 1,                     // dialog RandomNum(n,k) is true only for k = this (default 1; 0 = really random)
   "cfg": {"Width": 1280, "Height": 720},   // GemRB cfg keys that replace the build cfg's for this run (widescreen)
+  "debugmode": 4,                  // optional: GemRB DebugMode bits this run's log-based checks need (default 0, debugmode-flags.md);
+                                   //   --manual/--record add 4, `--debugmode N` replaces it, an explicit cfg DebugMode wins
   "menu_steps": [                  // optional: runs on Start.py / DSCharGen before Game.EnterGame() (bypasses SkipIntroVideos);
     {"py": "...", "time": 400},    // supports py, shot, wait, key, press, type; when they enter the game, normal "steps" continue
     {"shot": "chargen_hub"},

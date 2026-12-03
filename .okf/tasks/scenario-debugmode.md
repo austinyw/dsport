@@ -3,7 +3,7 @@ type: task
 title: 'Scenario-requested DebugMode'
 description: 'A scenario can name the GemRB DebugMode bits it needs ("debugmode": n); the harness sets them for that run only.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: [/tasks/debugmode-flags.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 A scenario that depends on log lines only a DebugMode bit produces says so in its JSON and gets that bit; every other run stays at DebugMode 0.
+
+Result (2026-12-03): scenario key `"debugmode": n` and `harness.py <name> --debugmode N` write `DebugMode=n` into that run's harness.cfg (ORed with the 4 of `--manual`/`--record`; an explicit `cfg.DebugMode` wins). `esc_menu --debugmode 4` got `DebugMode=4` and `Setting variable` lines; the full suite passed 112/112 and only `prisoner_free` (`record`) had a DebugMode line.
 
 ## Context
 - [GemRB DebugMode flags](/testing/debugmode-flags.md): the bits, and why the test cfg sets none (debugmode-flags, 2026-11-27).
