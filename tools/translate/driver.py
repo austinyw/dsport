@@ -7,7 +7,7 @@ import gpl, gplir, items
 import paths
 from translate import core as C
 from translate import stores
-from translate.dlgbuild import DialogBuilder, TooBig, END, WIDEN
+from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, END, WIDEN, MAX_NEST
 from plain import dsrc
 
 
@@ -372,13 +372,14 @@ def drain(ctx, src_dir, stats, reasons):
                 b.fork_sets = forks
                 try:
                     ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
-                except TooBig:
-                    if not forks:
+                except TooBig as ex:
+                    if not forks or isinstance(ex, TooDeep):
                         raise
                     moot = (collapse, forks) if b.widen_moot else None
-        except TooBig:
+        except TooBig as ex:
             stats['too_big'] += 1
-            todo_lines.append(f'{name}: TOO BIG ({len(b.states)} states, {b.runs} runs, {b.copies} copies; '
+            deep = f'a loop nests over {MAX_NEST} runs, ' if isinstance(ex, TooDeep) else ''
+            todo_lines.append(f'{name}: TOO BIG ({deep}{len(b.states)} states, {b.runs} runs, {b.copies} copies; '
                               f'GPL chunk {ch} {what})'); continue
         except RecursionError:
             stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); continue
