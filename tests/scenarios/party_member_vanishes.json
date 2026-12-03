@@ -61,9 +61,13 @@
       "time": 5000
     },
     {
-      "py": "for i in range(1, 5):\n\tGemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (i, i), i)",
-      "time": 1000
+      "py": "for i in range(1, 5):\n\tGemRB.SetGlobal('DSPP%d' % i, 'GLOBAL', 0)\n\tGemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (i, i), i)",
+      "time": 300
     },
+    {"until": "!Global(\"DSPP1\",\"GLOBAL\",0)", "timeout": 20000},
+    {"until": "!Global(\"DSPP2\",\"GLOBAL\",0)", "timeout": 20000},
+    {"until": "!Global(\"DSPP3\",\"GLOBAL\",0)", "timeout": 20000},
+    {"until": "!Global(\"DSPP4\",\"GLOBAL\",0)", "timeout": 20000},
     {
       "py": "P = [GemRB.GetGameVar('DSPP%d' % i) for i in range(1, 5)]\nXY = [(p & 0xFFFF, p >> 16) for p in P]\nstuck = [i + 1 for i in range(4) if XY[i][1] < 500]\nassert not stuck, 'Player%s did not walk from the start slots (y <= 390) towards y 600: %s' % (stuck, XY)",
       "time": 300,
@@ -133,9 +137,13 @@
       "shot": "out_of_pen"
     },
     {
-      "py": "for i in range(1, 5):\n\tGemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (i, i), i)",
-      "time": 1000
+      "py": "for i in range(1, 5):\n\tGemRB.SetGlobal('DSPP%d' % i, 'GLOBAL', 0)\n\tGemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (i, i), i)",
+      "time": 300
     },
+    {"until": "!Global(\"DSPP1\",\"GLOBAL\",0)", "timeout": 20000},
+    {"until": "!Global(\"DSPP2\",\"GLOBAL\",0)", "timeout": 20000},
+    {"until": "!Global(\"DSPP3\",\"GLOBAL\",0)", "timeout": 20000},
+    {"until": "!Global(\"DSPP4\",\"GLOBAL\",0)", "timeout": 20000},
     {
       "py": "P = [GemRB.GetGameVar('DSPP%d' % i) for i in range(1, 5)]\nXY = [(p & 0xFFFF, p >> 16) for p in P]\npen = [i + 1 for i in range(4) if XY[i][1] < 960]\nassert not pen, 'Player%s still in the pen (y < 960): %s' % (pen, XY)",
       "time": 300,
