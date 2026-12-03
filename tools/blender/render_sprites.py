@@ -1,10 +1,13 @@
 """Render a rigged humanoid as IE creature-animation frames, headless.
 
 usage: blender.exe --background --factory-startup --python tools/blender/render_sprites.py -- <out dir> [--size N]
-                   [--elev DEG] [--ppm PX] [--seq name,...]
+                   [--elev DEG] [--ppm PX] [--seq name,...] [--body mannequin|mpfb]
 
-Builds a placeholder mannequin (primitive body parts parented to an armature; a MakeHuman body replaces it
-later), keys each sequence on its own stretch of the timeline, and renders every sequence in the 8 IE
+--body mannequin (default): primitive body parts parented to a simple armature. --body mpfb: a MakeHuman body
+from the MPFB extension (installed in the user's Blender: `blender --online-mode --command extension install
+--sync --enable mpfb`), male and muscular, with its default rig; the mannequin's key poses are retargeted onto it
+(class Retarget) and a tunic, belt and boots are painted onto body regions (no clothes asset pack needed).
+Each sequence is keyed on its own stretch of the timeline, and every sequence is rendered in the 8 IE
 directions with an orthographic camera and a transparent background:
   <out dir>/<seq>_d<dir>_<frame>.png   d 0 S, 1 SW, 2 W, 3 NW, 4 N, 5 NE, 6 E, 7 SE (IE orient / 2)
   <out dir>/frames.json                sequences, frame counts, the feet's pixel position (the BAM centre)
@@ -24,10 +27,20 @@ def opt(name, default, cast=float):
     return cast(argv[argv.index(name) + 1]) if name in argv else default
 
 
-SIZE = opt('--size', 128, int)          # square render, px
+SIZE = opt('--size', 256, int)          # square render, px: a body lying down needs about 110 px beside the feet
 ELEV = opt('--elev', 45.0)              # camera tilt below the horizon, degrees
 PPM = opt('--ppm', 62.0)                # px per metre in the image plane
 ONLY = set(opt('--seq', '', str).split(',')) - {''}
+BODY = opt('--body', 'mannequin', str)
+
+# mannequin bone -> MPFB default-rig bone; MPFB splits each limb in two (01 parent of 02): the 01 bone moves it
+MPFB_BONES = {'hips': 'root', 'spine': 'spine03', 'head': 'head',
+              'upper_arm.L': 'upperarm01.L', 'forearm.L': 'lowerarm01.L', 'upper_arm.R': 'upperarm01.R',
+              'forearm.R': 'lowerarm01.R', 'thigh.L': 'upperleg01.L', 'shin.L': 'lowerleg01.L',
+              'thigh.R': 'upperleg01.R', 'shin.R': 'lowerleg01.R'}
+# MPFB's rest pose holds the arms about 41 degrees out: each key pose starts from arms hanging this way
+MPFB_ARM_DOWN = {'upperarm01.L': (0.16, 0.0, -1.0), 'upperarm01.R': (-0.16, 0.0, -1.0)}
+MPFB_MACRO = {'gender': 1.0, 'muscle': 0.8, 'weight': 0.55, 'height': 0.6}
 
 # sequence: frame count (15 fps, as GemRB plays creature animations by default)
 SEQS = {'stand': 8, 'walk': 8, 'attack': 10, 'cast': 10, 'hit': 5, 'die': 10}
@@ -60,9 +73,16 @@ def material(name, rgb):
     return m
 
 
-def build_figure():
+def build_figure(parts_too=True):
+    """The mannequin: an armature under the 'facing' empty, plus its body parts unless parts_too is False (then the
+    armature only supplies rest axes for Retarget and is hidden)."""
+    global FALL
+    # fall (world axes: the death fall, the walk bob) > facing (the IE direction) > the rig
+    FALL = bpy.data.objects.new('fall', None)
+    bpy.context.scene.collection.objects.link(FALL)
     facing = bpy.data.objects.new('facing', None)
     bpy.context.scene.collection.objects.link(facing)
+    facing.parent = FALL
     arm_data = bpy.data.armatures.new('rig')
     arm = bpy.data.objects.new('rig', arm_data)
     bpy.context.scene.collection.objects.link(arm)
@@ -77,6 +97,9 @@ def build_figure():
     bpy.ops.object.mode_set(mode='OBJECT')
     for pb in arm.pose.bones:
         pb.rotation_mode = 'XYZ'
+    if not parts_too:
+        arm.hide_render = True
+        return facing, arm
 
     skin, cloth, leather, metal = (material('skin', (0.55, 0.32, 0.2)), material('cloth', (0.45, 0.3, 0.12)),
                                    material('leather', (0.25, 0.15, 0.08)), material('metal', (0.6, 0.6, 0.62)))
@@ -119,17 +142,116 @@ def build_figure():
     return facing, arm
 
 
+def build_mpfb(facing):
+    """A MakeHuman body with MPFB's default rig under facing; returns the rig."""
+    import addon_utils
+    from importlib import import_module
+    mod = next((m.__name__ for m in addon_utils.modules() if m.__name__.endswith('.mpfb')), None)
+    if not mod:
+        sys.exit('MPFB is not installed in this Blender (see the module docstring)')
+    addon_utils.enable(mod, default_set=True)
+    HS = import_module(mod + '.services.humanservice').HumanService
+    TS = import_module(mod + '.services.targetservice').TargetService
+    macro = TS.get_default_macro_info_dict()
+    for k, v in MPFB_MACRO.items():
+        if k in macro:
+            macro[k] = v
+    body = HS.create_human(macro_detail_dict=macro)
+    rig = HS.add_builtin_rig(body, 'default')
+    rig.parent = facing
+    # clothing painted on by region (rest pose, metres; the arms hang out sideways there, so |x| picks the torso)
+    skin, cloth, leather = (material('skin', (0.55, 0.32, 0.2)), material('cloth', (0.62, 0.42, 0.16)),
+                            material('leather', (0.22, 0.12, 0.06)))
+    for m in (skin, cloth, leather):
+        body.data.materials.append(m)
+    mw = body.matrix_world
+    for p in body.data.polygons:
+        c = mw @ p.center
+        torso = abs(c.x) < 0.22
+        if torso and 0.90 < c.z < 0.97:
+            p.material_index = 2                      # belt
+        elif torso and 0.72 < c.z < 1.42:
+            p.material_index = 1                      # tunic down to mid-thigh
+        elif c.z < 0.30:
+            p.material_index = 2                      # boots
+        else:
+            p.material_index = 0
+    body.data.update()
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.shade_smooth()
+    # a sword in the right hand, pointing forward
+    bpy.context.view_layer.update()
+    wrist = rig.matrix_world @ rig.data.bones['wrist.R'].head_local
+    bpy.ops.mesh.primitive_cube_add(size=1, location=wrist + Vector((0, -0.36, 0)))
+    sword = bpy.context.active_object
+    sword.scale = (0.035, 0.72, 0.05)
+    sword.data.materials.append(material('metal', (0.6, 0.6, 0.62)))
+    bpy.context.view_layer.update()
+    world = sword.matrix_world.copy()
+    pb = rig.pose.bones['wrist.R']
+    tail = rig.matrix_world @ pb.matrix @ Matrix.Translation((0, pb.bone.length, 0))
+    sword.parent, sword.parent_type, sword.parent_bone = rig, 'BONE', 'wrist.R'
+    sword.matrix_parent_inverse = tail.inverted()
+    sword.matrix_world = world
+    return rig
+
+
+class Retarget:
+    """Plays the mannequin's key poses on another rig. A mannequin bone's local rotation E is turned into the same
+    rotation in armature rest axes, R = Ms E Ms^-1, and given to the mapped bone as Md^-1 R B Md, where Ms and Md
+    are the two bones' rest orientations and B a fixed rest correction (MPFB_ARM_DOWN). Both rigs face -Y with
+    their left at +X, and a rotation is relative to the parent in both, so a pose reads the same on either."""
+
+    def __init__(self, src, dst, mapping, rest_dirs):
+        self.src, self.dst, self.mapping = src, dst, mapping
+        self.ms = {n: src.data.bones[n].matrix_local.to_3x3() for n in mapping}
+        self.md = {d: dst.data.bones[d].matrix_local.to_3x3() for d in mapping.values()}
+        self.base = {}
+        for d, want in rest_dirs.items():
+            b = dst.data.bones[d]
+            self.base[d] = (b.tail_local - b.head_local).normalized().rotation_difference(
+                Vector(want).normalized()).to_matrix()
+        for d in mapping.values():
+            dst.pose.bones[d].rotation_mode = 'QUATERNION'
+
+    def key(self, frame, rot, obj_rot, obj_z):
+        from mathutils import Euler
+        for s, d in self.mapping.items():
+            e = Euler([math.radians(a) for a in rot.get(s, (0, 0, 0))], 'XYZ').to_matrix()
+            r = self.ms[s] @ e @ self.ms[s].inverted()
+            if d in self.base:
+                r = r @ self.base[d]
+            pb = self.dst.pose.bones[d]
+            pb.rotation_quaternion = (self.md[d].inverted() @ r @ self.md[d]).to_quaternion()
+            pb.keyframe_insert('rotation_quaternion', frame=frame)
+        key_object(self.dst, frame, obj_rot, obj_z)
+
+
+TARGET = None      # a Retarget when the mannequin's poses drive another rig
+FALL = None        # the empty above 'facing' (build_figure)
+
+
+def key_object(_rig, frame, obj_rot, obj_z):
+    """The whole-figure motion goes on FALL, in world axes, so it looks the same from every IE direction: a death
+    fall about world Y lies across the screen whichever way the figure faced (a fall in the figure's own axes lies
+    along the view axis for some directions and then reads as standing with raised arms)."""
+    FALL.rotation_euler = [math.radians(a) for a in obj_rot]
+    FALL.location = (0, 0, obj_z)
+    FALL.keyframe_insert('rotation_euler', frame=frame)
+    FALL.keyframe_insert('location', frame=frame)
+
+
 def key_pose(arm, frame, rot=None, obj_rot=(0, 0, 0), obj_z=0.0):
     """Key every bone (unlisted ones at rest) and the rig object at a frame; rot: bone -> (x, y, z) degrees.
     Positive X swings a limb backward (the figure faces -Y), negative forward."""
     rot = rot or {}
+    if TARGET:
+        TARGET.key(frame, rot, obj_rot, obj_z)
+        return
     for pb in arm.pose.bones:
         pb.rotation_euler = [math.radians(a) for a in rot.get(pb.name, (0, 0, 0))]
         pb.keyframe_insert('rotation_euler', frame=frame)
-    arm.rotation_euler = [math.radians(a) for a in obj_rot]
-    arm.location = (0, 0, obj_z)
-    arm.keyframe_insert('rotation_euler', frame=frame)
-    arm.keyframe_insert('location', frame=frame)
+    key_object(arm, frame, obj_rot, obj_z)
 
 
 def animate(arm):
@@ -177,9 +299,11 @@ def animate(arm):
             rest = {'forearm.R': (-20, 0, 0)}
             buckle = {'spine': (25, 0, 0), 'head': (20, 0, 0), 'thigh.L': (-20, 0, 0), 'shin.L': (40, 0, 0),
                       'upper_arm.L': (-40, 0, 30), 'upper_arm.R': (-40, 0, -30)}
-            flat = {'upper_arm.L': (-160, 0, 20), 'upper_arm.R': (-160, 0, -20), 'head': (-10, 0, 0)}
-            # falls onto its right side: a body lying along the view axis (falling backward or forward) is
-            # foreshortened at the IE camera angle and reads as standing with raised arms (pilot shots, 2026-12-03)
+            # arms along the body: overhead ones made the lying figure about 140 px long, past a 256 px frame
+            flat = {'upper_arm.L': (-15, 0, 25), 'upper_arm.R': (-15, 0, -25), 'forearm.L': (-20, 0, 0),
+                    'forearm.R': (-20, 0, 0), 'head': (-10, 0, 0), 'thigh.L': (0, 0, 6), 'thigh.R': (0, 0, -4)}
+            # falls toward screen left (world axes, key_object): a body lying along the view axis is foreshortened
+            # at the IE camera angle and reads as standing with raised arms (pilot shots, 2026-12-03)
             key_pose(arm, f0, rest)
             key_pose(arm, f0 + 3, buckle, obj_rot=(0, -12, 0))
             key_pose(arm, f0 + n - 2, flat, obj_rot=(0, -88, 0), obj_z=0.12)
@@ -226,8 +350,13 @@ def setup_scene():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
+    global TARGET
     sc, cam = setup_scene()
-    facing, arm = build_figure()
+    if BODY == 'mpfb':
+        facing, arm = build_figure(parts_too=False)
+        TARGET = Retarget(arm, build_mpfb(facing), MPFB_BONES, MPFB_ARM_DOWN)
+    else:
+        facing, arm = build_figure()
     start = animate(arm)
     from bpy_extras.object_utils import world_to_camera_view
     feet = world_to_camera_view(sc, cam, Vector((0, 0, 0)))
