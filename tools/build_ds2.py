@@ -114,11 +114,10 @@ def extract(regions=None):
         conv.append((name, entry))
     # exits, dialogs, scripts, stores, journal, strings.tra (CRE names included), cell doors: as build_game.extract;
     # journal.DS2_ENTRIES (DS2's main quest); no music sections (ds2-music-area-wiring) yet; DS2's sounds and portraits
-    # the party figures: DS2's OJFF 300-313 are not figures (its own are ds2-party-figures'), so a DS2 party
-    # (DS1's pregens for now, pregens.py in Stage B) wears DS1's, as an imported DS1 party would
+    # the party figures: DS2's own OJFF 300-313 (ds2-party-figures)
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
                                   item_types=item_types, sound_prefix='D2S', pic_prefix='D2P',
-                                  journal_entries=journal.DS2_ENTRIES, pc_game=Game(DS1_DATA), game='ds2')
+                                  journal_entries=journal.DS2_ENTRIES, game='ds2')
     intr = intr_lines(bino)
     if START_REGION in areas:
         new_game_line(src, areas[START_REGION], line=49 in intr)
