@@ -1,0 +1,20 @@
+{
+  "name": "ds2_west_gate",
+  "about": "DS2 travel to region 1 (task ds2-region-reachability): D2RG32's west gate (exit box at the map's west edge) runs GPL 137@0x0cd0, which asks 'Do you leave the city and travel toward them?' only when the walker's facing (DS2 field 32, 0-7 clockwise from north) is > 4 (SW/W/NW). GemRB has no facing trigger: bafbuild.walk_in_facing gives a box at the west edge the direction W (6), so the test is constant true. Yes sets lnum[5..7] = 1, 124, 87 and calls the travel routine @0x0dc6, whose party TELEPORT goes to region 1 (D2RG01). gnum[29] = 7: the copy-protection check passed.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG32",
+    "pos": [216, 1368],
+    "globals": {"GN029": 7}
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 800},
+    {"expect": "AreaCheckObject(\"D2RG32\",Player1)", "label": "the party starts in D2RG32 by the west gate"},
+    {"click": [72, 1368]},
+    {"dialog": "S1378475"},
+    {"say": "Yes"},
+    {"until": "AreaCheckObject(\"D2RG01\",Player1)", "timeout": 15000},
+    {"expect": "AreaCheckObject(\"D2RG01\",Player1)", "label": "'Yes' takes the party to region 1 (D2RG01)"}
+  ]
+}
