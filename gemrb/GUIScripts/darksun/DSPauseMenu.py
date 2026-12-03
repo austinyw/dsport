@@ -4,18 +4,26 @@
 # BTNHOR buttons) shown modal over the paused game. Esc or "Resume" closes it and unpauses
 # (only if the menu paused the game). Two views share the three buttons, control 0 always the Esc one:
 #   main: Resume / Save game / Quit      quit: Back / Main menu / Exit game
-# "Save game" saves under a generated name ("Save N", the first unused N: GemRB's GUIScripts cannot
-# create a TextEdit and no Dark Sun window we use has one) and keeps the menu open; the start menu's
-# LOAD SAVED GAME lists it. "Main menu" ends the game and goes to Start; "Exit game" quits GemRB.
+# "Save game" opens the save-name window (dssave.chu window 0, made by tools/savenameui.py: GemRB's
+# GUIScripts cannot create a TextEdit) over the menu, its field filled with "Save N" (the first unused
+# N). Save stores the game under the typed name, overwriting the save of that name if there is one (the
+# hint line says so), and returns to the menu; the start menu's LOAD SAVED GAME lists it. "Main menu"
+# ends the game and goes to Start; "Exit game" quits GemRB.
 import GemRB
 from GUIDefines import *
 
 LABEL_ID = 0x10000001
-_state = {"win": None, "paused": False, "preview": None}
+LBL_SAVE_TITLE, LBL_SAVE_HINT = 0x10000000, 0x10000001   # dssave.chu labels
+NAME_ID = 30                                               # dssave.chu name TextEdit
+_state = {"win": None, "paused": False, "preview": None, "namewin": None}
 
 
 def IsOpen():
 	return _state["win"] is not None
+
+
+def IsNaming():
+	return _state["namewin"] is not None
 
 
 def Open():
@@ -60,7 +68,7 @@ def _ShowView(title, buttons):
 
 
 def ShowMain(title="Game paused"):
-	_ShowView(title, (("Resume", Close), ("Save game", SaveGame), ("Quit", ShowQuit)))
+	_ShowView(title, (("Resume", Close), ("Save game", OpenSaveName), ("Quit", ShowQuit)))
 
 
 def ShowQuit():
@@ -75,24 +83,93 @@ def NextSaveName():
 	return "Save %d" % n
 
 
-def SaveGame():
-	"""Save as GUISAVE.ConfirmedSaveGame does, into a new slot under NextSaveName()."""
+def _CleanName(name):
+	return (name or "").replace("/", "|").strip()   # no path separators in a save name (GUISAVE)
+
+
+def _FindSave(name):
+	for g in GemRB.GetSaveGames():
+		if g.GetName() == name:
+			return g
+	return None
+
+
+def OpenSaveName():
+	"""Open the save-name window over the menu, the field filled with NextSaveName()."""
+	if not _state["win"] or _state["namewin"]:
+		return
 	import GUICommon
 	GUICommon.SetSaveDir()
-	name = NextSaveName()
+	win = GemRB.LoadWindow(0, "DSSAVE", WINDOW_CENTER)
+	win.AddAlias("DSSAVENAME")
+	_state["namewin"] = win
+	win.GetControl(LBL_SAVE_TITLE).SetText("Name the save")
+	cancel = win.GetControl(0)
+	cancel.SetText("Cancel")
+	cancel.OnPress(CloseSaveName)
+	cancel.MakeEscape(True)
+	ok = win.GetControl(1)
+	ok.SetText("Save")
+	ok.OnPress(lambda: SaveGame())
+	ok.MakeDefault(True)
+	ed = win.GetControl(NAME_ID)
+	ed.SetText(NextSaveName())
+	ed.OnChange(_NameChanged)
+	_NameChanged()
+	win.ShowModal(MODAL_SHADOW_NONE)
+	win.Focus()
+	ed.Focus()
+	print("[DSPauseMenu] save name open")
+
+
+def _NameChanged():
+	win = _state["namewin"]
+	if not win:
+		return
+	name = _CleanName(win.GetControl(NAME_ID).QueryText())
+	hint = "Type a name" if not name else ("Overwrites that save" if _FindSave(name) else "New save")
+	win.GetControl(LBL_SAVE_HINT).SetText(hint)
+	win.GetControl(1).SetState(IE_GUI_BUTTON_ENABLED if name else IE_GUI_BUTTON_DISABLED)
+
+
+def CloseSaveName():
+	win = _state["namewin"]
+	if not win:
+		return
+	_state["namewin"] = None
+	win.Close()
+	if _state["win"]:
+		_state["win"].Focus()
+
+
+def SaveGame(name=None):
+	"""Save as GUISAVE.ConfirmedSaveGame does: under the typed name (or `name`), into the slot of the
+	save already called that, else a new one. Closes the save-name window and shows the result."""
+	import GUICommon
+	GUICommon.SetSaveDir()
+	win = _state["namewin"]
+	if name is None:
+		name = win.GetControl(NAME_ID).QueryText() if win else NextSaveName()
+	name = _CleanName(name)
+	if not name:
+		return
+	CloseSaveName()
+	slot = _FindSave(name)
 	try:   # GemRB master needs a preview (none: null dereference); 0.9.5 takes no preview argument
-		err = GemRB.SaveGame(None, name, -1, _state["preview"] or GemRB.GetGamePreview())
+		err = GemRB.SaveGame(slot, name, -1, _state["preview"] or GemRB.GetGamePreview())
 	except TypeError:
-		err = GemRB.SaveGame(None, name)
-	print("[DSPauseMenu] save %r: %s" % (name, err))
+		err = GemRB.SaveGame(slot, name)
+	print("[DSPauseMenu] save %r (%s): %s" % (name, "overwrite" if slot else "new", err))
 	_state["last_save"] = None if err else name
-	ShowMain(("Saved: " + name) if not err else "Cannot save now")
+	if _state["win"]:
+		ShowMain(("Saved: " + name) if not err else "Cannot save now")
 
 
 def Close():
 	win = _state["win"]
 	if not win:
 		return
+	CloseSaveName()
 	_state["win"] = _state["preview"] = None
 	win.Close()
 	if _state["paused"]:

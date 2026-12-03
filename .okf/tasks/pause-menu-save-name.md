@@ -3,7 +3,7 @@ type: task
 title: 'Let the player name a save from the pause menu'
 description: 'Pause menu Save game uses a generated "Save N" name; give the player a text field (GUIScripts cannot create a TextEdit: needs a CHU window with one, or a GemRB CreateView change).'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: M
 touches: [gemrb/GUIScripts/darksun/DSPauseMenu.py]
