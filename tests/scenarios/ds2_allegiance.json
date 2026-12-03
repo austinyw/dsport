@@ -1,0 +1,26 @@
+{
+  "name": "ds2_allegiance",
+  "about": "DS2 allegiance enum -> EA (task ds2-allegiance-ea): DS2 CREs take their EA from the record's allegiance (actors.ActorBuilder(ea_from_records), actions.DS2_ALLEGIANCE_EA). In D2RG3E the Fire Drakes 547 (allegiance 7, hostile; placed at original ~(515,101)) are ENEMY with no script turning them and their DSCOMBAT AI attacks the party; the Fire Elementals 420 (allegiance 1, placed-neutral, which DS1's bit reading made ALLY) are built NEUTRAL; Prosser 62 (allegiance 4, built ALLY) is set to allegiance 1 by the area's entry script (MAS 62 -> GPL 218: SET_ALLEGIANCE(62, 1) -> ChangeEnemyAlly(\"DS62\",128)) and is NEUTRAL; both stay NEUTRAL once the fight starts.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG3E",
+    "pos": [1650, 560]
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 300},
+    {"expect": "AreaCheck(\"D2RG3E\")", "label": "the party is in D2RG3E"},
+    {"expect": "Allegiance(\"DS547\",255)", "label": "Fire Drake 547 (allegiance 7) starts ENEMY"},
+    {"expect": "Allegiance(\"DS420\",128)", "label": "Fire Elemental 420 (allegiance 1) starts NEUTRAL"},
+    {"expect": "Exists(\"DS62\")", "label": "Prosser 62 exists"},
+    {"expect": "Allegiance(\"DS62\",NEUTRAL)", "label": "Prosser 62 (built ALLY from allegiance 4) is NEUTRAL: the area script's SET_ALLEGIANCE(62, 1) (DS1's bits made 1 ALLY)"},
+    {"until": "CombatCounterGT(0)", "timeout": 15000},
+    {"expect": "CombatCounterGT(0)", "label": "combat started: the hostile drake attacks the party"},
+    {"until": "HPPercentLT(Player1,100)", "timeout": 20000},
+    {"shot": "ds2_allegiance_fight"},
+    {"expect": "HPPercentLT(Player1,100)", "label": "a drake hurt Player1"},
+    {"expect": "Allegiance(\"DS420\",128)", "label": "Fire Elemental 420 still NEUTRAL after the fight started"},
+    {"expect": "Allegiance(\"DS420_2\",128)", "label": "its copy DS420_2 still NEUTRAL"},
+    {"expect": "Allegiance(\"DS62\",NEUTRAL)", "label": "Prosser still NEUTRAL after the fight started"}
+  ]
+}

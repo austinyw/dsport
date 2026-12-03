@@ -501,7 +501,7 @@ def map_action(ins, env, chunk, ctx):
         if code == 18:                      # SET_ALLEGIANCE(who, a): combat-record allegiance of the matches
             who, a = C.obj_ref(ins.args[1], env, chunk), C.static(ins.args[2], env, chunk)
             if who and isinstance(a, int):
-                return set_allegiance(who, owner_id(ins.args[1], ctx, env), allegiance_ea(a), ctx), None
+                return set_allegiance(who, owner_id(ins.args[1], ctx, env), allegiance_ea(a, ctx.game), ctx), None
             return [], 'SET_ALLEGIANCE of a computed object/allegiance'
         if code == 15:                      # MOVE_CURSOR (DS pointer mode)
             return [], None
@@ -737,7 +737,19 @@ def mind_actions(ref, value, env, chunk):
     return acts, None
 
 
-def allegiance_ea(a):
+# DS2's allegiance (combat +21) is a 12-value enum, not bits (ref/opends object-formats.md 2.2, 2.6): 0 party,
+# 1 placed-neutral (civilians, hostile-later villains), 4 friendly, 5 mercenaries, 6 a party-side ally, 7 hostile.
+# Its hostility matrix (DS2 EXE 0x237dd): {0,4,5,6} fight {7..11}; {2,7,8} fight {3,4,6,8..11}; {3,9,10} fight
+# {2,5,6,8,11}; 1 fights nobody. IE has one ally/enemy axis, so: the party's side {0,4,5,6} -> ALLY, its foes
+# 7..11 -> ENEMY, and 1, 2, 3 (neither fights the party nor is fought by it; 2/3 only join monster infighting,
+# which IE cannot express) -> NEUTRAL.
+DS2_ALLEGIANCE_EA = {0: 4, 4: 4, 5: 4, 6: 4, 7: 255, 8: 255, 9: 255, 10: 255, 11: 255}
+
+
+def allegiance_ea(a, game='ds1'):
+    """DS allegiance value `a` -> the GemRB EA (ea.ids) SET_ALLEGIANCE gives."""
+    if game == 'ds2':
+        return DS2_ALLEGIANCE_EA.get(a, 128)
     if a & 2:
         return 255
     if a & 1:

@@ -12,10 +12,13 @@ from plain import dsrc
 
 
 class Ctx:
-    def __init__(self, gpldata, areas, scale, tra=None, audio=None, records=None, item_types=None, sound_prefix='D1S'):
+    def __init__(self, gpldata, areas, scale, tra=None, audio=None, records=None, item_types=None, sound_prefix='D1S',
+                 game='ds1'):
         """records: the game's RECORDS folder (DS1's by default); item_types: items.base_types (DS1: from gpldata);
-        sound_prefix: the BVOC WAV names SOUND plays (music.sound_effects: D1S, the DS2 build D2S)."""
+        sound_prefix: the BVOC WAV names SOUND plays (music.sound_effects: D1S, the DS2 build D2S); game: 'ds1' or
+        'ds2', for enums that differ between the games (actions.allegiance_ea)."""
         self.g = gpldata
+        self.game = game
         self.sounds, self.song_idx, self.region_tracks = audio if audio else (set(), {}, {})
         self.sound_prefix = sound_prefix
         self._track_max = {}

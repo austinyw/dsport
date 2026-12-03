@@ -9,6 +9,7 @@ import creature_spells, doors, gpl, items, rules, sprites, paths
 from ie import formats as F
 from vendor.ds1_parsers import rdff_entries
 from translate.actions import mind_script     # the AI script for the DS mind (combat record +0x1E)
+from translate.actions import allegiance_ea   # DS2: the record's allegiance -> the CRE's EA
 
 ACTOR_TRIGGERS = ('CREATE_TALKTO_TRIGGER', 'CREATE_ATTACK_TRIGGER')
 PC_SPACE = 2                # avatars.2da SPACE of the party figures (= the demo's 0xC800)
@@ -166,8 +167,12 @@ def ds_alignment(a):
 
 
 class ActorBuilder:
-    def __init__(self, game, records_dir, out_dir, strref, avatars_rows):
+    def __init__(self, game, records_dir, out_dir, strref, avatars_rows, ea_from_records=False):
+        """ea_from_records: the CRE takes its EA from the record's allegiance (DS2: a creature's side is its
+        allegiance alone and many placed hostiles have no script that sets it); DS1 builds every CRE NEUTRAL
+        and its scripts' SET_ALLEGIANCE give the sides."""
         self.g, self.out = game, out_dir
+        self.ea_from_records = ea_from_records
         self.strref = strref                         # text -> TLK strref (natural-attack ITMs)
         self.cre_names = {}                          # cre resref -> name text (see name_source)
         self.avatars = avatars_rows                  # list of 2DA row strings, appended to
@@ -285,6 +290,8 @@ class ActorBuilder:
         self.cre_names[cre_ref] = name
         cre = F.make_cre(self.template, -1, anim_id,                 # name strref: set_names (Stage B)
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
+                         ea=allegiance_ea(m['allegiance'], 'ds2')
+                         if self.ea_from_records and m.get('allegiance') is not None else 0x80,
                          ac=ds_ac(m.get('ac', 10)) - ac_off, thac0=(m.get('thac0', 20) or 20) + hit_bonus, stats=stats,
                          script_name=f'DS{oid}',
                          # a door leaf's actor stands in the doorway: keep it off the search map

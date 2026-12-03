@@ -64,7 +64,7 @@ def extract(regions=None):
     itm_ids = items.converted_ids(item_types, recs)
     charges = {r['rdff']: r['charges'] for r in recs}
     avatars = []                                           # our avatars.2da rows (AVATAR_ROWS, as build_game)
-    ab = actors.ActorBuilder(g, DS2_RECORDS, bino, strref, avatars)
+    ab = actors.ActorBuilder(g, DS2_RECORDS, bino, strref, avatars, ea_from_records=True)
     conv, areas, placed = [], {}, 0
     for r in regions:
         reg = Region(g, r)
@@ -81,7 +81,8 @@ def extract(regions=None):
     # exits, dialogs, scripts, stores, journal, strings.tra (CRE names included), cell doors: as build_game.extract;
     # no music sections (ds2-music-area-wiring) or journal entries (ds2-journal) yet; DS2's sounds and portraits
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
-                                  item_types=item_types, sound_prefix='D2S', pic_prefix='D2P', journal_entries=[])
+                                  item_types=item_types, sound_prefix='D2S', pic_prefix='D2P', journal_entries=[],
+                                  game='ds2')
     for a in areas.values():
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     # the party figures: DS2's OJFF 300-313 are not figures (its own are ds2-party-figures'), so a DS2 party
