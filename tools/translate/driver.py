@@ -201,25 +201,26 @@ class Ctx:
             ps.append((px, py))
         return ps.index((px, py)) + 1
 
-    def range_mirror(self, oid, r):
+    def range_mirror(self, oid, r, other=None):
         """A script tests the party's distance to creature `oid` (within `r` search-map units) and is neither
         of them (core.mirror_formula) -> the formula on the mirror global, recorded so that
         bafbuild.mirror_blocks keeps the global in the creature's script. None: `oid` is no creature the build
         makes (no CRE to carry the script). Several copies can exist (placed more than once, or a
         TRANSFORM/CLONE template): then the count alone decides (a dead copy leaves it, Die(); it is an area
         variable, so copies in an area the party left do not count elsewhere); an object
-        placed once is also tested as in the reader's area and alive (DS: 999 when it is not there)."""
+        placed once is also tested as in the reader's area and alive (DS: 999 when it is not there).
+        `other`: the distance is to creature `other`, not the party (task range-creature-pair)."""
         if not hasattr(self, 'range_mirrors'):
-            self.range_mirrors = {}       # oid -> {r}
+            self.range_mirrors = {}       # oid -> {r (party) or (r, other)}
             self._placed = collections.Counter()
             for a in self.areas.values():
                 per = collections.Counter(act['oid'] for act in a.actors if act.get('oid', 0) > 0)
                 for o, k in per.items():
                     self._placed[o] = max(self._placed[o], k)
-        if not self._placed[oid] and oid not in self.creatures:
-            return None
-        self.range_mirrors.setdefault(oid, set()).add(r)
-        near = ('lit', f'GlobalGT("{C.mirror_var(oid, r)}","MYAREA",0)')
+        if any(o is not None and not self._placed[o] and o not in self.creatures for o in (oid, other)):
+            return None                   # `other` too: a door or info point is no "DS<oid>" Range can find
+        self.range_mirrors.setdefault(oid, set()).add(r if other is None else (r, other))
+        near = ('lit', f'GlobalGT("{C.mirror_var(oid, r, other)}","MYAREA",0)')
         if self._placed[oid] > 1 or oid in self.creatures or oid in self.templates:
             return near
         name = f'"{C.obj_script_name(oid)}"'
