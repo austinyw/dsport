@@ -1,9 +1,10 @@
 """Configure, build and install GemRB from a source tree, with debug symbols (.pdb next to each binary).
 
-Usage: gemrb_build.py <source> <name> [--config RelWithDebInfo] [--only configure|build|install] [-D...]
+Usage: gemrb_build.py <source> <name> [--config RelWithDebInfo] [--only configure|build|install|test] [-D...]
   <source>  a GemRB source tree, normally a worktree of the clone: D:\\Downloads\\gemrb\\gemrb-wt\\<name>
   <name>    build dir ROOT\\gemrb-build\\<name>, install dir ROOT\\gemrb-build\\<name>-install
   -D...     extra CMake cache entries for configure (e.g. -DUSE_TRACY=ON)
+--only test runs the unit tests of a build configured with -DUSE_TESTS=ON (not ctest, see run_tests).
 Full output goes to ROOT\\gemrb-build\\<name>.log; the console gets one line per step plus errors.
 Recipe and pitfalls: .okf/reference/gemrb-source-build.md. Never installs over the shipped GemRB.
 """
@@ -84,12 +85,58 @@ def use_shipped_runtime(install):
     print(f'SDL2.dll ok (shipped build from {RUNTIME})')
 
 
+# Failures that unmodified master has on Windows; a run with only these passes. Test name -> reason.
+KNOWN_FAILURES = {
+    'VFSTest.MakeDirectories': 'MakeDirectories mkdirs the drive part "C:" first, which gives EACCES on the '
+                               'system drive (D: gives EEXIST); %TEMP% is on C:',
+    'VFSTest.RemoveDirectoryW': "same MakeDirectories bug (the name gets windows.h's W suffix)",
+}
+
+
+def run_tests(build, config, log):
+    """Run every Test_*.exe as ctest would, but by full path. ctest cannot start Test_gemrb_core on a
+    multi-config (VS) build: upstream registers it as `cmake -E env PATH=<build>/gemrb Test_gemrb_core`,
+    a bare name that is only on PATH for single-config generators. The tests read tests/resources
+    relative to the working folder, so they run from gemrb_core's folder."""
+    bindir = os.path.join(build, 'gemrb', config)
+    exes = sorted(f for f in os.listdir(bindir) if f.startswith('Test_') and f.endswith('.exe'))         if os.path.isdir(bindir) else []
+    if not exes:
+        sys.exit(f'no Test_*.exe in {bindir}: configure with -DUSE_TESTS=ON and build')
+    env = dict(os.environ, PATH=os.pathsep.join([os.path.join(build, 'gemrb'), bindir, os.environ['PATH']]))
+    t, passed, failed, bad = time.time(), 0, [], []
+    for exe in exes:
+        with open(log, 'a', encoding='utf-8', errors='replace') as f:
+            f.write(f'\n===== test: {exe}\n')
+            f.flush()
+            p = subprocess.run([os.path.join(bindir, exe)], cwd=bindir, env=env, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+            out = p.stdout.decode('utf-8', 'replace')
+            f.write(out)
+        m = re.search(r'^\[  PASSED  \] (\d+) test', out, re.M)
+        passed += int(m.group(1)) if m else 0
+        names = re.findall(r'^\[  FAILED  \] (\S+)\s*$', out, re.M)   # summary lines (no timing)
+        failed += names
+        if p.returncode and not names or not m:
+            bad.append(f'{exe} exit {p.returncode}')
+    unknown = [n for n in failed if n not in KNOWN_FAILURES]
+    for n in failed:
+        print(f'  {"known" if n in KNOWN_FAILURES else "NEW"} failure {n}' +
+              (f': {KNOWN_FAILURES[n]}' if n in KNOWN_FAILURES else ''))
+    for b in bad:
+        print(f'  CRASHED or no summary: {b}')
+    ok = not unknown and not bad
+    print(f'test {"ok" if ok else "FAILED"} ({len(exes)} exes, {passed} passed, {len(failed) - len(unknown)} '
+          f'known failures, {len(unknown)} new, {time.time() - t:.0f}s); log: {log}')
+    if not ok:
+        sys.exit(1)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('source')
     ap.add_argument('name')
     ap.add_argument('--config', default='RelWithDebInfo')
-    ap.add_argument('--only', choices=['configure', 'build', 'install'])
+    ap.add_argument('--only', choices=['configure', 'build', 'install', 'test'])
     args, extra = ap.parse_known_args()
     bad = [e for e in extra if not e.startswith('-D')]
     if bad:
@@ -114,11 +161,14 @@ def main():
                  f'-DVCPKG_INSTALLED_DIR={VCPKG_INSTALLED}', f'-DCMAKE_INSTALL_PREFIX={install}', *extra], log, step)
         elif step == 'build':
             run([CMAKE, '--build', build, '--config', args.config, '--', '/m', '/v:minimal', '/nologo'], log, step)
+        elif step == 'test':
+            run_tests(build, args.config, log)
         else:
             run([CMAKE, '--install', build, '--config', args.config], log, step)
             copy_pdbs(build, install)
             use_shipped_runtime(install)
-    print(f'installed {install}' if 'install' in steps else f'build dir {build}')
+    if step != 'test':
+        print(f'installed {install}' if 'install' in steps else f'build dir {build}')
 
 
 if __name__ == '__main__':
