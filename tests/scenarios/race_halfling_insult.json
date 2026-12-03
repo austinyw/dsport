@@ -3,7 +3,7 @@
   "about": "A sentence cut by a COMPARE switch is one page per case (task dialog-switch-print-merge; dlgbuild.split_text). The Slave Pens halfling Makhlad (DS206, G0310001, GPL 31) answers the insult reply 'You're too ugly to talk to, anyway!' with gpl031@0x0254: 'Decency, I see, is too much to expect of a' then COMPARE(obj_special(0x25).20) whose IFCOMPARE cases print ' human', ' dwarf', ..., then '.'. It used to be three pages (the prefix, the bare race word, the full stop); now the human case (the first that matches) is one page, 'Decency, I see, is too much to expect of a human.' Setup as race_halfling: party 1 (mul, human, half-elf, thri-kreen).",
   "start": {
     "area": "D1RG1A",
-    "pos": [2300, 1680],
+    "pos": [2248, 1650],
     "party": 1,
     "pre_globals": {"DS_AREA": 1042},
     "globals": {"GF123": 0, "GF168": 0}
