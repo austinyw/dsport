@@ -1,8 +1,8 @@
 diff --git a/gemrb/core/GameScript/GameScript.cpp b/gemrb/core/GameScript/GameScript.cpp
-index 999e46e81..be7c9b344 100644
+index 5a9c9fc84..55f55a2fc 100644
 --- a/gemrb/core/GameScript/GameScript.cpp
 +++ b/gemrb/core/GameScript/GameScript.cpp
-@@ -53,6 +53,7 @@
+@@ -37,6 +37,7 @@
  #include "GUI/GameControl.h"
  #include "GameScript/GSUtils.h"
  #include "GameScript/Matching.h"
@@ -10,18 +10,26 @@ index 999e46e81..be7c9b344 100644
  
  namespace GemRB {
  
-@@ -1842,6 +1843,15 @@ Script* GameScript::CacheScript(const ResRef& resRef, bool AIScript)
+@@ -1827,6 +1828,23 @@ Script* GameScript::CacheScript(const ResRef& resRef, bool AIScript)
  		return NULL;
  	}
  
 +	// scripts are parsed line by line and ReadLine reads byte by byte,
 +	// which is expensive file I/O for larger scripts, so buffer them first
-+	strpos_t size = stream->Size();
-+	void* data = malloc(size);
-+	stream->Read(data, size);
-+	DataStream* file = stream;
-+	stream = new MemoryStream(file->originalfile, data, size);
-+	delete file;
++	// (small biffed ones already come as a MemoryStream from SliceStream)
++	if (!dynamic_cast<MemoryStream*>(stream)) {
++		strpos_t size = stream->Size();
++		void* data = malloc(size);
++		if (!data || stream->Read(data, size) != static_cast<strret_t>(size)) {
++			Log(ERROR, "GameScript", "Could not read script {}!", resRef);
++			free(data);
++			delete stream;
++			return nullptr;
++		}
++		DataStream* file = stream;
++		stream = new MemoryStream(file->originalfile, data, size);
++		delete file;
++	}
 +
  	std::string line;
  	stream->ReadLine(line, 10);
