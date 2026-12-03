@@ -24,7 +24,7 @@ import rgn2area
 from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
-import actors, buildlock, cdimage_intr, items
+import actors, buildlock, cdimage_intr, cinematics, items
 import dialogui, fonts, loadui, mapflags, music, portraits, rules, startui, storeui
 import buildstamp
 from translate import journal
@@ -37,6 +37,7 @@ SKIP = (0xFF,)           # the scratch region, as in DS1
 
 
 NEW_GAME_LINE = 'DS2INTR49'                                # the global that plays INTR49 once per new game
+NEW_GAME_INTRO = 'DS2INTRO'                                # the global that shows the intro story once per new game
 
 
 def intr_lines(bino):
@@ -50,13 +51,19 @@ def intr_lines(bino):
     return ids
 
 
-def new_game_line(src, area):
-    """Prepend to the start area's script: INTR49, DS2's new-game line, once (area-transition-screens)."""
+def new_game_line(src, area, line=True):
+    """Prepend to the start area's script: the intro story (TextScreen D2INTRO, cinematics.ds2; ds2-intro-cinematic),
+    then INTR49, DS2's new-game line (area-transition-screens; only with the CD image), each once. TextScreen pauses
+    the game, so the intro block stops the script (no Continue) and INTR49 plays once the intro has closed."""
     path = os.path.join(src, 'baf', area.name + '.baf')
     old = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
-    block = (f'// DS2 new game: Dregoth\'s line INTR49 once (ds2-build-intr-speech)\nIF\n'
-             f'  Global("{NEW_GAME_LINE}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
-             f'    SetGlobal("{NEW_GAME_LINE}","GLOBAL",1)\n    PlaySoundNotRanged("INTR49")\n    Continue()\nEND\n\n')
+    block = (f'// DS2 new game: the intro story once (ds2-intro-cinematic)\nIF\n'
+             f'  Global("{NEW_GAME_INTRO}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
+             f'    SetGlobal("{NEW_GAME_INTRO}","GLOBAL",1)\n    TextScreen("D2INTRO")\nEND\n\n')
+    if line:
+        block += (f'// DS2 new game: Dregoth\'s line INTR49 once (ds2-build-intr-speech)\nIF\n'
+                  f'  Global("{NEW_GAME_LINE}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
+                  f'    SetGlobal("{NEW_GAME_LINE}","GLOBAL",1)\n    PlaySoundNotRanged("INTR49")\n    Continue()\nEND\n\n')
     open(path, 'w', encoding='utf-8').write(block + old)
     area.script = area.name
 
@@ -70,10 +77,11 @@ def extract(regions=None):
     os.makedirs(bino)
     # UI art (as build_game.extract), all from DS2's own RESOURCE.GFF but the portraits (both sets, as DS1): DS2 has
     # no BMP 3007 or CINE.GFF, so the panel, button and title card are other ids (dialogui.PANELS/BUTTONS,
-    # startui.DS2_TITLE; ds2-ui-art-rules). Not here yet: cinematics (ds2-cinematics) and music (ds2-music-area-wiring).
+    # startui.DS2_TITLE; ds2-ui-art-rules); the intro stills, credits and text pages are BMPs too (cinematics.ds2).
+    # Not here yet: music (ds2-music-area-wiring).
     portraits.main(bino, DS1_DATA, DS2_DATA)
     fonts.main(DS2_DATA, bino)
-    for write in (dialogui.main, storeui.art, startui.art):
+    for write in (dialogui.main, storeui.art, startui.art, cinematics.ds2):
         write(DS2_DATA, bino)
     sounds = music.sound_effects(DS2_DATA, bino, 'D2S')
     print(f'  audio: {len(sounds)} sounds (D2S<nnn>.WAV)')
@@ -112,8 +120,8 @@ def extract(regions=None):
                                   item_types=item_types, sound_prefix='D2S', pic_prefix='D2P',
                                   journal_entries=journal.DS2_ENTRIES, pc_game=Game(DS1_DATA), game='ds2')
     intr = intr_lines(bino)
-    if START_REGION in areas and 49 in intr:
-        new_game_line(src, areas[START_REGION])
+    if START_REGION in areas:
+        new_game_line(src, areas[START_REGION], line=49 in intr)
     for a in areas.values():
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
