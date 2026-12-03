@@ -3,7 +3,7 @@ type: task
 title: 'Scenario init_arm_sets is flaky under parallel runs'
 description: 'init_arm_sets fails "arm bits consumed after the init" in harness --all -j4 (twice on 2026-12-01/02) and passes alone: its fixed 500 ms wait is likely too short under load.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
@@ -31,3 +31,6 @@ Replace the fixed wait with a polling expect (if the harness has one; see [Scena
 
 ## Seen again (task range-party-distance-port, 2026-12-02)
 Failed in two `--all` runs (rerun failed too) and 1 of 2 runs alone (`harness.py init_arm_sets`), same expect. That branch adds two `GlobalGT("DSRG...")` reads to handler blocks of D1RG28.baf and nothing to its init or arm blocks, so the fixed 500 ms wait remains the likely cause.
+
+## Outcome (2026-12-02)
+The fixed 500 ms wait is gone: the scenario now polls (`until`, 5 s each) for TK2266 = 1 and TL10 = 1, then for PD1RG28_ARM = 0, before its expects. Waiting on the arms first matters because the earlier `until PD1RG28 = 0` can pass before the init runs, when PD1RG28_ARM is still 0. `init_arm_sets` passed in three `harness.py --all` runs in a row without reruns (7-8 s each). Other scenarios flaked in those runs and passed on rerun: bout_pacing ([bout-pacing-flaky](/tasks/bout-pacing-flaky.md)), arena_opening ([arena-opening-flaky](/tasks/arena-opening-flaky.md)), party_member_vanishes (already [party-member-vanishes-flaky](/tasks/party-member-vanishes-flaky.md)).

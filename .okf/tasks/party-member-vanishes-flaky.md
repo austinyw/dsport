@@ -36,3 +36,6 @@ Replace the fixed wait before step 31 with an `until` on the party's position, o
 
 ## Depends on
 - Nothing.
+
+## Seen again (task init-arm-sets-flaky, 2026-12-02)
+Failed once in `harness.py --all` (-j4), passed on the automatic rerun.
