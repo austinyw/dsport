@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: NextTriggerObject in text-compiled triggers (dialogs, EvaluateString)'
 description: 'GemRB handles NextTriggerObject only in ReadCondition (compiled BCS); triggers compiled from text (DLG state triggers, GemRB.EvaluateString) look it up as a trigger with no function, which logs "Unhandled trigger" and is false, so a dialog condition using it always fails.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 3
 size: S
 depends_on: [/tasks/upstream-next-trigger-object.md]
@@ -20,6 +20,8 @@ generated:
 
 ## Goal
 `NextTriggerObject(O)` in a dialog state/transition trigger or in `EvaluateString` sets the Sender of the next trigger, as it does in BCS after [upstream-next-trigger-object](/tasks/upstream-next-trigger-object.md).
+
+**Result (2026-12-03):** done. `pr-next-trigger-object-text` is one signed commit `4db9627b3` on `pr-next-trigger-object` 662f59446, demo-tested, clang-format and lint clean, `/code-review medium` run (one real finding fixed); issue and PR texts in `D:\Downloads\gemrb\pr-text\`. Push and PR: [upstream-next-trigger-object-text-submit](/tasks/upstream-next-trigger-object-text-submit.md).
 
 ## Context
 - Found while doing upstream-next-trigger-object (2026-12-01). That fix adds `Trigger::senderObject`, set in `ParseBCS.cpp` `ReadCondition`. Text triggers go through `ParseText.cpp` (`GenerateTrigger`, and whatever builds a `Condition` from a trigger string for dialogs); `GameScript.cpp` lists `{ "nexttriggerobject", NULL, 0 }, // handled inline`, so there it reaches `Trigger::Evaluate` with no function and evaluates false.
@@ -39,3 +41,5 @@ Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstr
 - **Needs the ids commit:** text compilation looks NextTriggerObject up by name and gets 0x4100 (gemtrig.ids), while the old `NextTriggerObjectID` held 0x40e0, so before 662f59446 the dialog path stayed unhandled even with this change.
 - **Test** `tools/gemrb_next_trigger_object_text_test.py <install> <name>` (output `build/ntotexttest/<name>/run.log`): writes `ntodlg.dlg` with three state triggers and starts it from `ar0100.bcs` (`StartDialogOverride("NTODLG",Player1)`, area as owner). Parent build (`pr-next-trigger-object-install`): `Unhandled trigger code: 0x100 nexttriggerobject`, Range runs with Sender AR0100, "Could not find a proper state". With the fix: control `Range(Player1,1)` Sender AR0100 (false), the NoSuchObj state is false without running True(), `NextTriggerObject(Player1) Range(Player1,1)` runs with Sender PROTAGON and the dialog opens (DIALGWIN loaded).
 - clang-format 17 on the changed lines: clean.
+- **Review** (`/code-review medium`, 2026-12-03): fixed: a dialog trigger that fails to compile now clears a pending NextTriggerObject (it moved on to the next trigger). Not fixed, filed as [upstream-next-trigger-object-trailing](/tasks/upstream-next-trigger-object-trailing.md): a condition ending in NextTriggerObject drops it silently, and the "handled inline"/"handled when reading the condition" comments could name `Condition::AddTrigger`. `EvaluateString` with a lone NextTriggerObject stays unhandled (one trigger, nothing to apply to; said in the PR text).
+- **Not done:** upstream issues/PRs not searched (`gh` was not permitted in this unattended session); the submit task should check before opening.
