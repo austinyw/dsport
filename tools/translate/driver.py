@@ -1,7 +1,7 @@
 """Stage A for dialogs: GPL talk handlers -> plaintext <src>/dlg/*.d + strings (ctx.tra) + TODO reports.
 Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
-import collections, json, os, re, sys, zlib
+import collections, gc, json, os, re, sys, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gpl, gplir, items
 import paths
@@ -349,6 +349,20 @@ ONLY = set(os.environ.get('DLG_ONLY', '').split())   # dev: build only these dia
 def drain(ctx, src_dir, stats, reasons):
     """Build every queued dialog: talk handlers (chunk, off) and script-started dialogs
     (chunk, off, stack, gname objects, name, region). Returns TODO lines."""
+    # A dialog build allocates millions of objects that mostly stay alive while it runs (memo copies,
+    # formulas), so the cyclic GC kept re-walking the growing heap: ~20% of DS2 region 01's time
+    # (ds2-region01-dialog-cost). The builds make no reference cycles (see core._clobber_walk), so
+    # refcounting frees their garbage; the GC runs again once the queue is empty.
+    enabled = gc.isenabled()
+    gc.disable()
+    try:
+        return _drain(ctx, src_dir, stats, reasons)
+    finally:
+        if enabled:
+            gc.enable()
+
+
+def _drain(ctx, src_dir, stats, reasons):
     todo_lines = []
     region = ctx.region
     while ctx.queue:

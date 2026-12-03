@@ -306,7 +306,10 @@ def accum_effects(e, env, chunk, ctx):
         if x[0] == 'bin':
             return ('bin', tuple(walk(y) if isinstance(y, tuple) else y for y in x[1]))
         return x
-    return walk(e), acts, whys
+    try:
+        return walk(e), acts, whys
+    finally:
+        del walk                 # frees the function <-> closure cell cycle now (see core._clobber_walk)
 
 
 def set_call(val, env, chunk, ctx):
