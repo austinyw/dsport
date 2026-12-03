@@ -78,8 +78,10 @@ Mapped since ds2-field-codes (2026-12-03):
   object-formats.md are no PC class and no script tests them, so `CLASS_BIT_IDS` serves both games. Race 16
   (mindflayer, one read) matches no PC race, so `== 16` is false.
 - **Status** 22 -> 73: DS2's DSUN.EXE holds DS1's condition names (file 0x4E4E9: New, Okay, Stunned, Out Cold, Dying,
-  Animated, Petrified, Dead, Gone; the pointer table itself is not decoded), so `> 2` is down or dead as in DS1. DS2's
-  `== 1` / `!= 1` (Okay) tests stay untranslatable, as in DS1.
+  Animated, Petrified, Dead, Gone; the pointer table itself is not decoded), so `> 2` is down or dead as in DS1. Okay tests
+  (`!= 1`, `> 1`, `>= 2` = not Okay; `== 1`, `< 2`, `<= 1` = Okay; ds2-status-okay-tests) translate through
+  `core.status_formula` as `OR(HPLT(o,1), StateCheck(o,STATE_STUNNED))` or its negation, New counting as Okay (no
+  running script sees one); DS1's `< 2` (DS232) shares it.
 - **Allegiance** 23 / 77 stay `('ds2', n)`; `core.ds2_allegiance_formula` reads them as the IE side
   `actions.allegiance_ea(a, 'ds2')` writes (`core.DS2_ALLEGIANCE_EA`): `== 7` is `Allegiance(o,EVILCUTOFF)` (8..11 too:
   IE has one enemy side), `== 4` / `== 0` GOODCUTOFF (PCs too), `> 6` / `< 7` exact. Scripts read 77 (60 reads), not 23.
