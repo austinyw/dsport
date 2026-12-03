@@ -1364,8 +1364,11 @@ def allegiance_blocks(ctx, oid):
 
 def mirror_blocks(ctx, oid):
     """Blocks of creature oid's CRE script that keep its RANGE mirrors (core.mirror_formula, driver.range_mirror):
-    for each tested range r, GLOBAL DSRG<oid>_<r> counts the copies of the creature that have Player1 within r.
-    Its copies share this script, so each one notes in its own LOCALS of the same name that it is counted and
+    for each tested range r, area variable (MYAREA) DSRG<oid>_<r> counts the copies of the creature in that area
+    that have Player1 within r. An area variable, not a GLOBAL: GemRB runs no script of an area without the
+    party, so a copy counted when the party leaves keeps its 1 until the party is back, and only that area's
+    readers see it (task range-mirror-stale-count). Its copies share this script, so each one notes in its own
+    LOCALS of the same name that it is counted and
     adds or takes 1 only when that changes (a 0/1 flag would be fought over by a near and a far copy). A dying
     copy leaves the count in its last script pass (Die(); Continue() so every range gets its block in that one
     pass). First in the script. Cost: a block that fires interrupts what the creature was doing (GemRB stops
@@ -1373,12 +1376,12 @@ def mirror_blocks(ctx, oid):
     out = ''
     for r in sorted(ctx.range_mirrors.get(oid, ())):
         v = C.mirror_var(oid, r)
-        leave = f'    SetGlobal("{v}","LOCALS",0)\n    IncrementGlobal("{v}","GLOBAL",-1)\n'
-        out += (f'\n// RANGE mirror: {v} (GLOBAL) = copies of object {oid} with the party within {r} '
+        leave = f'    SetGlobal("{v}","LOCALS",0)\n    IncrementGlobal("{v}","MYAREA",-1)\n'
+        out += (f'\n// RANGE mirror: {v} (MYAREA) = copies of object {oid} in this area with the party within {r} '
                 f'({r // 3} DS cells); read by scripts that are neither side\n'
                 f'IF\n  Die()\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}    Continue()\nEND\n\n'
                 f'IF\n  !Die()\n  Range(Player1,{r})\n  Global("{v}","LOCALS",0)\nTHEN\n  RESPONSE #100\n'
-                f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","GLOBAL",1)\nEND\n\n'
+                f'    SetGlobal("{v}","LOCALS",1)\n    IncrementGlobal("{v}","MYAREA",1)\nEND\n\n'
                 f'IF\n  !Range(Player1,{r})\n  Global("{v}","LOCALS",1)\nTHEN\n  RESPONSE #100\n{leave}END\n')
     return out
 
