@@ -22,5 +22,6 @@ Second half of the two-task shape ([GemRB upstream MR conventions](/reference/ge
 The PR for `pr-playsequence-missing-anim` is open on github.com/gemrb/gemrb, with its issue, and both links are recorded.
 
 ## Steps
+0. Search open upstream issues and PRs for the same fix (`gh search issues --repo gemrb/gemrb --state open PlaySequence`, also `SetSequence`, `animationfactory`); the unattended worker could not run `gh`. If one exists, comment there instead.
 1. Push `pr-playsequence-missing-anim` to `origin` (austinyw/gemrb); open the issue from `D:\Downloads\gemrb\pr-text\issue-playsequence-missing-anim.md`, then the PR from `pr-playsequence-missing-anim.md` with `Fixes #<issue>`.
 2. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
