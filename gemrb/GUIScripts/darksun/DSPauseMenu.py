@@ -38,8 +38,8 @@ def Open():
 	win = GemRB.LoadWindow(9, "GUIINV", WINDOW_CENTER)
 	win.AddAlias("DSPAUSE")
 	# the window is 278 px wide but its background (COLORWIN) only 203, drawn at its left edge: move the
-	# window so the image is centred, and the controls onto the image. Keep the size: on GemRB 0.9.5 a
-	# window shrunk with SetSize draws every text ~29 px left of its control (task pause-menu-text-centering)
+	# window so the image is centred, and the controls onto the image. Keep the size: a GemRB window is a
+	# ScrollView, and SetSize below its controls' extent (the text area ends at x 254) scrolls them all left
 	x, y = win.GetPos()
 	win.SetPos(x + (278 - 203) // 2, y)
 	# the CHU text area draws from the window's left edge whatever its frame: a centred label instead
