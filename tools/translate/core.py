@@ -674,6 +674,18 @@ def range_formula(ins, op, n, env, chunk):
     script = '_owner' in env or '_geom' in env
     area_host = script and not (env.get('_owner') or (None, False))[1]
     a, b = (obj_ref(unwrap(x), env, chunk) for x in ins.args[:2])
+    owner = env.get('_owner')
+    if owner and owner[1]:               # an actor host's own name(-oid) is Myself (area hosts have no position)
+        a, b = ('Myself' if x == f'"DS{owner[0]}"' else x for x in (a, b))
+    click_oid = env.get('_click_owner')
+    if click_oid is not None and n < RANGE_ABSENT and op in ('<', '<=', '>', '>='):
+        sides = [unwrap(x) for x in ins.args[:2]]
+        owner_side = [e[0] == 'name' and e[1] == click_oid for e in sides]
+        if any(owner_side) and (a if owner_side[1] else b) in MIRROR_PARTY:
+            # the PC walked up to the clicked object before the handler ran (nextto_formula): 0 or 1 DS cell
+            at = [{'<': d < n, '<=': d <= n, '>': d > n, '>=': d >= n}[op] for d in (0, 1)]
+            if at[0] == at[1]:
+                return ('const', at[0])
     if not script and a == b == 'Myself' and unwrap(ins.args[0]) != unwrap(ins.args[1]):
         a = 'LastTalkedToBy'             # gname[6] vs gname[7]: the two sides of the talk (GNAME_OBJECT)
     if a == 'Myself' or (not script and b != 'Myself' and a in TALKER_SIDE):
