@@ -44,7 +44,7 @@ generated:
 2. In an area, press Ctrl+F a few times: windowed and back. Click to walk, click a creature to talk: clicks land where you point, in both modes.
 3. With a dialog open, Ctrl+F twice, pick a reply by clicking it.
 4. With the inventory open, Ctrl+F twice, drag an item.
-5. Does the window keep its size after each return to windowed? (It should now.)
+5. Does the window keep its size and its place after each return to windowed? (Both should now: the place fix is in `test-fullscreen-both-install` since 2026-12-03.)
 6. After each switch, is the cursor where it was over the game (or in the centre if it was on a black bar), with no long scrolling?
 
 ## Context
