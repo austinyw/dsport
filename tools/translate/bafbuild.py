@@ -236,6 +236,8 @@ class InitBuilder:
         env0 = {'_geom': (ar.crop, self.ctx.scale)} if ar is not None and hasattr(ar, 'crop') else {}
         if self.handler and self.owner is not None and self.host != 'region':
             env0['_owner'] = (self.owner, self.host in ('actor', 'sensor'))  # gname[6]/[7]: id + Range (core)
+            if getattr(self, 'dead', False):
+                env0['_dead'] = self.owner    # DS2 death handler: gname[6]/[7] is a corpse (actions.GIVE)
         if getattr(self, 'usewith_item', None) is not None:
             env0['_usewith_item'] = self.usewith_item  # USEWITH: gname[7] is the item used (GPL 124@0x02c1)
         if self.click_owner is not None:
@@ -1873,8 +1875,12 @@ def translate_inits(ctx, regions, src_dir):
                                  [f'IncrementGlobal("DH{ch}_{off}_{n}","GLOBAL",1)'], f'_{n}', f'object {n} died')
                                 for n in dead]
                 for owner, guard, tail, sfx, why in variants:
+                    # a death handler's gname[6]/[7] is the dead creature (GPL 123@0x036e GIVEs to it)
+                    corpse = f'"{C.obj_script_name(owner)}"' if oid == DS2_DEATH else None
                     h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
-                                    host='area', owner=owner, pc=f'P{letter}{oid}_{i + 1}{sfx}')
+                                    host='area', owner=owner, pc=f'P{letter}{oid}_{i + 1}{sfx}',
+                                    gname={5: 'Player1', 6: corpse, 7: corpse} if corpse else None)
+                    h.dead = corpse is not None
                     hu = h.build_handler(ch, off)
                     head_text = (f'{kind} handler {i + 1} of object {oid} (DS2: runs when {why}): GPL {ch}@{off:#06x} '
                                  f'(region {rid:02X}); {len(hu)} unit(s), {len(h.todo)} TODO(s).')
