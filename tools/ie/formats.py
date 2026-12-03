@@ -441,21 +441,27 @@ FX_PROFICIENCY = 0xE9                                             # param1 stars
 
 # ---------------------------------------------------------------- STO V1.0 (BG2 layout, 0x9C header)
 STO_BUY, STO_SELL = 0x01, 0x02                     # store flags: party may buy / may sell (IESDP sto_v1)
+# the other service flags (GemRB Store.h StoreActionFlags; DONATE and RENT are GemRB extensions)
+STO_ID, STO_STEAL, STO_DONATE, STO_CURE, STO_DRINK, STO_RENT = 0x04, 0x08, 0x10, 0x20, 0x40, 0x80
+STO_TYPES = {'store': 0, 'tavern': 1, 'inn': 2, 'temple': 3}   # header 0x08 (GemRB StoreType)
 STO_ITEM_IDENTIFIED = 0x01
 
 
 def write_sto(name_ref, items, sell_markup=100, buy_markup=50, flags=STO_BUY | STO_SELL, purchased=(),
-              depreciation=0, capacity=0) -> bytes:
-    """A plain store (type 0). items: [(ITM resref, amount in stock)]; purchased: item type ids the store
-    buys from the party. Layout: STOImporter.cpp (GetStoreV10) / IESDP sto_v1."""
+              depreciation=0, capacity=0, store_type=0, id_price=0, rooms=0, room_prices=(0, 0, 0, 0)) -> bytes:
+    """A store without drinks or cures. items: [(ITM resref, amount in stock)]; purchased: item type ids
+    the store buys from the party; store_type: STO_TYPES; rooms: available-room bits (1 peasant ..
+    8 deluxe) with their room_prices. Layout: STOImporter.cpp (GetStoreV10) / IESDP sto_v1."""
     hdr = bytearray(0x9C)
     off_buy = len(hdr)
     off_items = off_buy + 4 * len(purchased)
-    struct.pack_into('<4s4sIIIIIIHH', hdr, 0, b'STOR', b'V1.0', 0, name_ref & 0xFFFFFFFF, flags,
+    struct.pack_into('<4s4sIIIIIIHH', hdr, 0, b'STOR', b'V1.0', store_type, name_ref & 0xFFFFFFFF, flags,
                      sell_markup, buy_markup, depreciation, 0, capacity)
     struct.pack_into('<IIII', hdr, 0x2C, off_buy, len(purchased), off_items, len(items))
+    struct.pack_into('<I', hdr, 0x40, id_price)
     end = off_items + 0x1C * len(items)
     struct.pack_into('<II', hdr, 0x4C, end, 0)         # drinks: none
+    struct.pack_into('<5I', hdr, 0x5C, rooms, *room_prices)
     struct.pack_into('<II', hdr, 0x70, end, 0)         # cures: none
     out = hdr + b''.join(struct.pack('<I', t) for t in purchased)
     for res, amount in items:
