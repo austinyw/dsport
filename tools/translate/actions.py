@@ -727,7 +727,11 @@ def mind_actions(ref, value, env, chunk):
     if not who:
         return [], None
     res = mind_script(v) or 'NONE'          # ForceAIScript "NONE" clears the slot (Scriptable::SetScript)
-    return [f'ForceAIScript("{res}",{who},{SCR_DEFAULT})'], None
+    acts = [f'ForceAIScript("{res}",{who},{SCR_DEFAULT})']
+    var = C.mind_var(who)                   # mirrored for reads (core.mind_formula): mind + 1, 0 = unset
+    if var:
+        acts.append(f'SetGlobal("{var[0]}","{var[1]}",{v + 1})')
+    return acts, None
 
 
 def allegiance_ea(a):

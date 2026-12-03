@@ -1017,6 +1017,44 @@ def field_obj(base, env):
     return None
 
 
+# The DS mind (field 75, combat record +0x1E; `.72.75` is the same object's). A write maps to ForceAIScript
+# (actions.mind_actions), which nothing can read back, so it also stores mind + 1 in a variable: LOCALS
+# "DSMIND" on Myself (each actor of a shared dialog keeps its own: GPL 42's two villagers), GLOBAL "MD<oid>"
+# on a named object. 0 = never written: the read then falls back to the record's mind (MINDS).
+F_MIND = ((75,), (72, 75))
+MINDS = {}               # oid -> mind of its record (monsters.json; driver.Ctx fills it)
+DIALOG_SPEAKERS = ()     # oids of the actors the talk dialog being built is set on (driver.drain)
+
+
+def mind_var(obj):
+    """IE object text -> (variable, scope) that mirrors its mind, None if it has none."""
+    if obj == 'Myself':
+        return 'DSMIND', 'LOCALS'
+    m = re.fullmatch(r'"DS(\d+)"', obj)
+    return (f'MD{m[1]}', 'GLOBAL') if m else None
+
+
+def mind_formula(o, obj, c, text):
+    """obj.75 == c -> formula on the mirrored mind (mind_var), else Untranslatable."""
+    if o[0] == 'id':
+        obj = f'"{obj_script_name(o[1])}"'
+    var = mind_var(obj)
+    if var is None:
+        raise Untranslatable(f'mind of {obj}: {text}')
+    if obj == 'Myself':
+        rec = {MINDS.get(s) for s in DIALOG_SPEAKERS} if DIALOG_SPEAKERS else {None}
+        rec = rec.pop() if len(rec) == 1 else None
+    else:
+        rec = MINDS.get(int(var[0][2:]))
+    if rec is None:
+        raise Untranslatable(f'mind of {obj} (record unknown): {text}')
+    name, scope = var
+    stored = ('lit', f'Global("{name}","{scope}",{c + 1})')
+    if rec != c:
+        return stored
+    return ('or', [stored, ('lit', f'Global("{name}","{scope}",0)')])
+
+
 def _status_down(op, c):
     """'status op c' -> True if it means 'down or dead' (status > 2), False for its negation, else None."""
     return {('>', 2): True, ('>=', 3): True, ('<', 3): False, ('<=', 2): False}.get((op, c))
@@ -1075,6 +1113,8 @@ def field_formula(l, op, r, env, chunk):
         f = ('lit', f'Allegiance({obj},{ALLEGIANCE_EA[c]})')
     elif path == F_SEX and c in (1, 2):
         f = ('lit', f'Gender({obj},{c})')
+    elif path in F_MIND:
+        f = mind_formula(o, obj, c, text)
     else:
         raise Untranslatable(f'field comparison {text}')
     return ('not', f) if neg else f

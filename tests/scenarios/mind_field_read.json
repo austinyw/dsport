@@ -1,0 +1,54 @@
+{
+  "name": "mind_field_read",
+  "about": "A read of the DS mind (field 75; task mind-field-read). The villagers' talk handler (GPL 42, dialog G0420001, D1RG1F: DS73 and DS73_2, record mind 1) opens with COMPARE(obj_special(0x27).75): 9 -> Militza (lnum[0] = portrait 57; s0 with GF138 set), 1 -> Akar (portrait 20, s5), else gflag[206] picks: unset, it sets gflag[206] and stores 9 (Militza, s15); set, it stores 1 (Akar, s10). Writes of field 75 also store mind + 1 in the speaker's LOCALS DSMIND (0 = never written: the record's mind). Checked through L042N00 (lnum[0]) once each dialog has closed. The harness predicts pages in the area's script context, so each case also sets the area's DSMIND to the villager's (do who 0): the prediction then matches the engine, which reads the villager's (a mismatch fails the run). The second DS73_2 talk proves the dialog stored 10 on her: the area's copy is set to 10 by hand. A 'pos' start or GF138 in 'globals' froze scripts in this area (2026-12-03), so GF138 is set by a do step.",
+  "start": {
+    "area": "D1RG1F",
+    "globals": {
+      "TL73": 0,
+      "TL74": 0,
+      "TL75": 0,
+      "GF182": 0,
+      "GF206": 0
+    }
+  },
+  "timeout": 150,
+  "steps": [
+    {"do": "SetGlobal(\"GF138\",\"GLOBAL\",1)", "who": 0, "time": 300},
+    {"talk": "DS73"},
+    {"continue": true},
+    {"wait": 1500},
+    {"expect": "Global(\"L042N00\",\"GLOBAL\",20)", "label": "unset mind = record mind 1: Akar (s5)"},
+
+    {"do": "ActionOverride(\"DS73\",SetGlobal(\"DSMIND\",\"LOCALS\",10))", "who": 0, "time": 1000},
+    {"do": "SetGlobal(\"DSMIND\",\"LOCALS\",10)", "who": 0, "time": 300},
+    {"do": "SetGlobal(\"L042N00\",\"GLOBAL\",0)", "who": 0, "time": 300},
+    {"talk": "DS73"},
+    {"continue": true},
+    {"wait": 1500},
+    {"expect": "Global(\"L042N00\",\"GLOBAL\",57)", "label": "stored mind 9 (DSMIND 10): Militza (s0)"},
+
+    {"do": "ActionOverride(\"DS73_2\",SetGlobal(\"DSMIND\",\"LOCALS\",3))", "who": 0, "time": 1000},
+    {"do": "SetGlobal(\"DSMIND\",\"LOCALS\",3)", "who": 0, "time": 300},
+    {"do": "SetGlobal(\"L042N00\",\"GLOBAL\",0)", "who": 0, "time": 300},
+    {"talk": "DS73_2", "dlg": "G0420001"},
+    {"continue": true},
+    {"wait": 1500},
+    {"expect": "Global(\"L042N00\",\"GLOBAL\",57)", "label": "mind 2, GF206 0: the ORELSE picks Militza (s15)"},
+    {"expect": "Global(\"GF206\",\"GLOBAL\",1)", "label": "the ORELSE sets gflag[206]"},
+
+    {"do": "SetGlobal(\"DSMIND\",\"LOCALS\",10)", "who": 0, "time": 300},
+    {"do": "SetGlobal(\"L042N00\",\"GLOBAL\",0)", "who": 0, "time": 300},
+    {"talk": "DS73_2", "dlg": "G0420001"},
+    {"continue": true},
+    {"wait": 1500},
+    {"expect": "Global(\"L042N00\",\"GLOBAL\",57)", "label": "the ORELSE stored mind 9 (DSMIND 10) on DS73_2: Militza again (s0)"},
+
+    {"do": "ActionOverride(\"DS73\",SetGlobal(\"DSMIND\",\"LOCALS\",3))", "who": 0, "time": 1000},
+    {"do": "SetGlobal(\"DSMIND\",\"LOCALS\",3)", "who": 0, "time": 300},
+    {"do": "SetGlobal(\"L042N00\",\"GLOBAL\",0)", "who": 0, "time": 300},
+    {"talk": "DS73"},
+    {"continue": true},
+    {"wait": 1500},
+    {"expect": "Global(\"L042N00\",\"GLOBAL\",20)", "label": "mind 2, GF206 1: the ORELSE picks Akar (s10, stores mind 1)"}
+  ]
+}
