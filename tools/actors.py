@@ -214,16 +214,18 @@ class ActorBuilder:
         lines += [f'{cre}: "@{tra.ref(name)}"' for cre, name in sorted(self.cre_names.items())]
         open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 
-    def pc_figures(self):
+    def pc_figures(self, game=None):
         """Writes the party figures (sprites.PC_FIGURE_OJFF..) as files DPCnn{G1,G1E} and their avatars.2da rows
-        (animation rules.PC_ANIM_BASE + n; the half-elves reuse the humans' files, like DS1); returns the count."""
-        o, by_bmp = self.g.objex, {}
+        (animation rules.PC_ANIM_BASE + n; the half-elves reuse the humans' files, like DS1); returns the count.
+        game: the Game whose OBJEX holds them (default self.g; the DS2 build passes DS1's, see build_ds2)."""
+        game = game or self.g
+        o, pal, by_bmp = game.objex, game.world_pal, {}
         for n in range(sprites.PC_FIGURES):
             oj = o.get('OJFF', sprites.PC_FIGURE_OJFF + n)
             bmp, _sc = struct.unpack_from('<HH', oj, 12)
             if bmp not in by_bmp:
                 by_bmp[bmp] = prefix = f'DPC{n:02d}'
-                bam = sprites.creature_bam(o.get('BMP ', bmp), self.pal)
+                bam = sprites.creature_bam(o.get('BMP ', bmp), pal)
                 for suf in ('G1', 'G1E'):
                     open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
             p = by_bmp[bmp]
