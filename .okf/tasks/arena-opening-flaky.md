@@ -30,3 +30,5 @@ Reproduce under load (`--all`, or several `harness.py arena_opening` runs at onc
 
 ## Done when
 `arena_opening` passes in three `harness.py --all` runs in a row without reruns.
+
+- 2026-12-03 (difficulty-monster-tohit-build): failed in `--all -j4` and its rerun at "Celgor fights" (23/24; Celgor casts first and may not swing), then passed 3/3 alone. Monsters now get +1 to-hit at the default slider 3 (HARD), which may shorten the bout.

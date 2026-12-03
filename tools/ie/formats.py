@@ -351,7 +351,7 @@ def read_tlk(b: bytes):
 def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x80,
              dialog='', script_override='', level=1, ac=10, thac0=20, stats=None, script_name='',
              effects=(), items=(), slot_words=(), default_script='', attacks=1, saves=(), levels=(),
-             alignment=0, weapon=None, worn=(), spells=()) -> bytes:
+             alignment=0, weapon=None, worn=(), spells=(), race_script=None) -> bytes:
     """effects: EFF v1 blocks (eff_v1) applied when the creature loads; the template must have none.
     items: [(ITM resref, charges)] put into the slot-table words `slot_words` (backpack, unequipped); the template
     must have no items and its slot table must be at its end-of-header offset (CREImporter::ReadInventory).
@@ -380,6 +380,8 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
             b[off] = v
     b[0x248:0x250] = resref(script_override)
     b[0x268:0x270] = resref(default_script)                 # DEFAULT script slot (generic AI)
+    if race_script is not None:
+        b[0x258:0x260] = resref(race_script)                # RACE slot: runs before DEFAULT (difficulty.py)
     b[0x270] = ea
     b[0x2CC:0x2D4] = resref(dialog)
     b[0x280:0x2A0] = script_name.encode('ascii')[:31].ljust(32, b'\x00')   # death variable = script name
