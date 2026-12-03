@@ -22,6 +22,6 @@ Second half of the two-task shape ([GemRB upstream MR conventions](/reference/ge
 The PR for `pr-next-trigger-object-text` is open on github.com/gemrb/gemrb, with its issue, and both links are recorded.
 
 ## Steps
-0. **Stacked:** `pr-next-trigger-object-text` (4db9627b3) sits on `pr-next-trigger-object` (5572d05f7 + 662f59446) and needs both. Open it after that PR is merged (rebase onto upstream/master first), or open it now marked as depending on that PR.
+0. **Stacked:** `pr-next-trigger-object-text` (a65526d71) sits on `pr-next-trigger-object` (5572d05f7 + 662f59446) and needs both. Open it after that PR is merged (rebase onto upstream/master first), or open it now marked as depending on that PR.
 1. Push `pr-next-trigger-object-text` to `origin` (austinyw/gemrb); open the issue from `D:\Downloads\gemrb\pr-text\issue-next-trigger-object-text.md`, then the PR from `pr-next-trigger-object-text.md` with `Fixes #<issue>`.
 2. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
