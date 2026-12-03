@@ -126,13 +126,14 @@ def extract(regions=None):
     itm_ids = items.converted_ids(g.gpldata, recs)
     charges = {r['rdff']: r['charges'] for r in recs}
     for r in regions:
-        ids = ab.candidates(Region(g, r))
+        reg = Region(g, r)
+        ids = ab.candidates(reg)
         # items with PICKUP handlers lie on the ground as piles (the handler fires when one is taken)
         piles = {o: (f'DI{o:05d}', charges.get(o, 0)) for o in rgn2area.pickup_ids(g.gpldata, r)
                  if o in itm_ids and o not in ids}
         name, entry, area = rgn2area.convert(g, r, bino, actor_ids=ids, write_are=False, piles=piles)
         area.songs = region_songs.get(r, [0, 0, 0, 0, 0])
-        ab.add_to_area(area)
+        ab.add_to_area(area, reg.pal)                       # sprites take the region's palette
         areas[r] = area
         conv.append((name, entry))
     # exits: travel regions + destination entrances (approximation, see exits.py)
@@ -189,6 +190,8 @@ def extract(regions=None):
         except KeyError:
             missing.append(oid)
     print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
+    if ab.pal_clash:
+        print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes keep the first region\'s')
     print(f'  {ab.pc_figures()} party figures (pregens.py and chargen pick one by race and sex)')
     # stuck doors (written locked): DS says THE DOOR WON'T OPEN when used (6BB8:0B56), not GemRB's "locked"
     for a in areas.values():
@@ -234,7 +237,7 @@ def extract(regions=None):
     # one-shot visual effects that scripts place (REQUEST 17 PLACE_OBJECT)
     for oid in sorted(getattr(ctx, 'effects', ())):
         with open(os.path.join(bino, effect_name(oid) + '.BAM'), 'wb') as f:
-            f.write(sprites.effect_bam(g.objex, oid, g.default_pal))
+            f.write(sprites.effect_bam(g.objex, oid, g.world_pal))
     print(f'  {len(getattr(ctx, "effects", ()))} placed effects')
     # object-trigger dispatch scripts -> the CRE's override script slot (0x248)
     nset = 0
