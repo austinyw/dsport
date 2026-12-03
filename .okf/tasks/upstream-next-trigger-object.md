@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: NextTriggerObject should set the Sender of the next trigger'
 description: 'GemRB''s ReadCondition replaces the next trigger''s object parameter with NextTriggerObject''s object instead of evaluating the next trigger as that object (IESDP), so NextTriggerObject(X) Range(Player1,r) becomes Range(X,r) from the owner and LOCALS checks ignore it.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 5
 size: M
 depends_on: [/tasks/gemrb-source-build.md]
@@ -20,6 +20,8 @@ generated:
 
 ## Goal
 `NextTriggerObject(O)` makes the next trigger evaluate with O as its Sender, as IESDP documents (and the EEs/TobEx do), so `NextTriggerObject(X) Range(Player1,10)` means "Player1 is within 10 of X" and `NextTriggerObject(Player2) Global("V","LOCALS",1)` reads Player2's local.
+
+**Result (2026-12-03):** done. `pr-next-trigger-object` is one signed commit `5572d05f7` on upstream/master a6e366082, retested, clang-format and lint clean, `/code-review medium` run and fixed; issue and PR texts in `D:\Downloads\gemrb\pr-text\`. Push and PR: [upstream-next-trigger-object-submit](/tasks/upstream-next-trigger-object-submit.md).
 
 ## Context
 - Found by [range-party-distance](/tasks/range-party-distance.md) (2026-12-01). `core/GameScript/ParseBCS.cpp` `GameScript::ReadCondition` (0.9.5 line 175; upstream master line 158): the NextTriggerObject trigger is dropped and its object replaces the next trigger's `objectParameter`, so the Sender never changes. The code comment there quotes IESDP's meaning, which the code does not implement.
@@ -70,3 +72,6 @@ Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstr
 - clang-format 17 on the changed lines: 0 replacements in all three files. `tools/upstream_check.py lint`: 0 findings, exit 0. `git diff --stat upstream/master` lists no `.okf/` path.
 - Upstream search (GitHub search API; `gh` is not permitted unattended): only #90 (2019 feature request, closed; the original implementation) and #2257 (unrelated IDS sync, closed). No open issue or PR on this.
 - Texts: `D:\Downloads\gemrb\pr-text\issue-next-trigger-object.md` and `pr-next-trigger-object.md` (video backend from CMakeCache: SDL2 + OPENGL_BACKEND=OpenGL).
+- `/code-review medium` on the branch: 4 important, 4 pre-existing, 1 nit. Fixed: a NextTriggerObject right after another one became an always-false trigger (branch order in `ReadCondition`); swapped so the later one replaces the pending object (pre-existing, but it is NTO correctness and costs 2 lines). Amended into the one commit (`5572d05f7`, signed `G`), body mentions it; rebuilt and retested (same results, `build/ntotest/review`), clang-format 0, lint 0.
+- Not changed, by judgement: LastTrigger is now recorded on the NTO target (it is the Sender; original-engine behaviour unknown, stated as an open question in the PR text); Eval() skipping (Eval is a stub returning 0, so a block with it fails anyway; noted in the code comment and PR); a dead NTO target found by filter is not resolved (same lookup every trigger uses for its object); an NTO whose object does not decode is ignored as before. Nit (Trigger::dump does not print senderObject) skipped.
+- Filed: [upstream-next-trigger-object-ids](/tasks/upstream-next-trigger-object-ids.md) (second gemtrig.ids ID 0x4100 and the 0 default for `NextTriggerObjectID`, both pre-existing). Dialog/EvaluateString support was already [upstream-next-trigger-object-text](/tasks/upstream-next-trigger-object-text.md).
