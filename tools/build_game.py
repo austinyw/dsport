@@ -28,7 +28,7 @@ from translate import driver, bafbuild, instances, journal, stores
 from translate.core import cre_name, effect_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
-import rgn2area, resolution, check_anims
+import rgn2area, resolution, check_anims, sprite3d
 
 from paths import CHECKOUT as DSPORT, GEMRB, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock
@@ -401,6 +401,7 @@ def compile_game(lay=paths.DS1):
     demo_rows = lambda f: open(os.path.join(DEMO, 'override', f)).read().rstrip('\n').split('\n')
     open(os.path.join(lay.ovr, 'avatars.2da'), 'w').write(
         '\n'.join(demo_rows('avatars.2da') + open(os.path.join(src, AVATAR_ROWS)).read().split('\n')).rstrip('\n') + '\n')
+    sprite3d.add_to_game(lay.ovr)                         # rendered animations whose BAMs exist (gemrb/sprite3d.json)
     # moverate.2da: an animation it does not list moves at its walk cycle's frame count (Actor::SetAnimationID),
     # 4 for the DS figures; the PCs keep the demo PC animation's 9 (CHMB1 walks 9 frames)
     moverate = demo_rows('moverate.2da')

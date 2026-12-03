@@ -1,6 +1,6 @@
 {
   "name": "sprite3d_pilot",
-  "about": "sprite-3d-pilot: Player1 turns into the Blender-rendered mannequin (animation 0x7F00, TYPE 9 = IE_ANI_TWO_FILES_3, prefix D3HM; tools/blender/render_sprites.py + tools/sprite3d.py install into the game's override first) and plays stand, walk, attack, cast, damage, die and sleep in D1RG1A (the arena's bout dialog keeps Player1 busy); no 'Couldn't create animationfactory' line may appear. Not in --all: it needs the rendered BAMs.",
+  "about": "sprite-3d-pilot: Player1 turns into the Blender-rendered mannequin (animation 0x7F00, TYPE 9 = IE_ANI_TWO_FILES_3, prefix D3HM; tools/blender/render_sprites.py + tools/sprite3d.py bam into build/sprite3d/bam before the build, which adds them by gemrb/sprite3d.json) and plays stand, walk, attack, cast, damage, die and sleep in D1RG1A (the arena's bout dialog keeps Player1 busy); no 'Couldn't create animationfactory' line may appear. Not in --all: it needs the rendered BAMs.",
   "start": {"area": "D1RG1A", "pos": [2248, 1650]},
   "timeout": 90,
   "steps": [
