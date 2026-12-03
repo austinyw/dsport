@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: GenerateTrigger over-reads a negated trigger string without "("'
 description: 'ParseText.cpp GenerateTrigger: for "!foo" find_first_of("(") is npos, len wraps to npos and FindString gets a StringView of length SIZE_MAX (heap over-read).'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 5
 size: XS
 depends_on: [/tasks/upstream-text-trigger-id-bounds.md]
@@ -29,3 +29,6 @@ Found by `/code-review medium` on [upstream-text-trigger-id-bounds](/tasks/upstr
 - clang-format 17 on lines 475-477: clean; `tools/upstream_check.py lint`: 0 findings.
 - Texts: `D:\Downloads\gemrb\pr-text\issue-text-trigger-negate-no-paren.md` / `pr-text-trigger-negate-no-paren.md`.
 - `GenerateAction` has the same pattern: `find_first_of('(') + 1` wraps npos to 0 (so its `assert(len != npos)` can never fire) and a 0-length key matches the last action.ids entry. Filed [upstream-text-action-no-paren](/tasks/upstream-text-action-no-paren.md).
+- Fixed hardened install `pr-text-trigger-negate-no-paren-install` (`CL=/D_MSVC_STL_HARDENING=1` set from PowerShell: from Git Bash MSYS turns `/D...` into a path and configure fails with "No CMAKE_C_COMPILER"): alive after 15s; control True; `foo` and `!foo` log "Invalid scripting trigger" and return False; `True()` True, `!True()` False.
+- **Review** (`/code-review medium`, 2026-12-03): no bug in the change. The `GenerateAction` finding is the already filed [upstream-text-action-no-paren](/tasks/upstream-text-action-no-paren.md). Kept as is (nit): `len` is still computed from npos, but only used after the `i < 0` return; an early return would duplicate the error log.
+- **Result:** done. `pr-text-trigger-negate-no-paren` = signed `fafdfe46c` on upstream/master; texts in `D:\Downloads\gemrb\pr-text\`. Upstream issues/PRs not searched. Push and PR: [upstream-text-trigger-negate-no-paren-submit](/tasks/upstream-text-trigger-negate-no-paren-submit.md).
