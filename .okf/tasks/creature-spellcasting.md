@@ -3,11 +3,11 @@ type: task
 title: 'Creatures with a DS spell set cast nothing (Celgor only punches)'
 description: 'Monster CREs are class 0 and their DS spell sets (character record +0x3E) are not converted, so spell-casting creatures fight with their 1d2 natural attack. Celgor, a level-9 defiler, cannot hurt the rampager and loses the arena bout DS has him win.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
-size: L
+size: S
 depends_on: []
-touches: [tools/actors.py, gemrb/baf/DSCOMBAT.baf, tests/scenarios/]
+touches: [.okf/gameplay/creature-spell-sets.md]
 tags: [combat, creatures, spells]
 generated:
   by: claude-code/claude-opus-5-5
@@ -30,3 +30,8 @@ Split when picked up: (1) find what a DS spell set lists (exe / GPL); (2) conver
 
 ## Done when
 `bout_pacing` (or a new scenario) shows Celgor casting at the rampager, and the bout's outcome matches DS.
+
+## Outcome (2026-12-02)
+Split as the Approach says; this task did step (1).
+- What the sets hold, read from DSUN.EXE and checked against yuan-ti's tables: [Creature spell and psionic sets](/gameplay/creature-spell-sets.md). Celgor's set 1 is Magic Missile, Fireball, Melf's Acid Arrow, Ice Storm, Cone of Cold.
+- Follow-ups: [creature-spell-spl](/tasks/creature-spell-spl.md) (step 2) → [creature-spell-memorize](/tasks/creature-spell-memorize.md) (step 3, CRE) → [creature-spell-ai](/tasks/creature-spell-ai.md) (step 3, DSCOMBAT; carries this task's "Done when"). Psionic sets: [creature-psionic-sets](/tasks/creature-psionic-sets.md) (later).
