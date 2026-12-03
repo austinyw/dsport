@@ -1,7 +1,7 @@
 {
-  "comment": "3D-rendered creature animations (tools/sprite3d.py). Each entry: avatars.2da id, BAM prefix (TYPE 9, IE_ANI_TWO_FILES_3), SPACE and PALETTE columns, and who uses it. build_game.py adds an entry's BAMs and avatars.2da row only when all its BAMs are in paths.SPRITE3D (sprite3d.py bam output).",
+  "comment": "3D-rendered creature animations (tools/sprite3d.py). Each entry: avatars.2da id, BAM prefix (TYPE 9, IE_ANI_TWO_FILES_3), SPACE and PALETTE columns (PALETTE 0: GemRB recolours the clown-colour BAMs from the colour stats; 1: the BAM palette as drawn, for sprite3d.py bam --free-palette), and who uses it. build_game.py adds an entry's BAMs and avatars.2da row only when all its BAMs are in paths.SPRITE3D (sprite3d.py bam output).",
   "anims": [
-    {"anim": "0x7F00", "prefix": "D3HM", "space": 1, "palette": 1,
+    {"anim": "0x7F00", "prefix": "D3HM", "space": 1, "palette": 0,
      "for": "pilot human figure (tests/scenarios/pilot/sprite3d_pilot.json polymorphs Player1)"}
   ]
 }
