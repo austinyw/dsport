@@ -8,6 +8,8 @@ Same YAML subset as plain/areasrc.py (key: <JSON value>; a list key, then "  - <
     sell_markup: 100            % of the item price the party pays
     buy_markup: 50              % the merchant pays for the party's items
     buys: [0, 1, ...]           item types (itemtype.2da rows) the merchant buys; [] buys nothing
+    id_price: 100               optional: gold per item identified; > 0 adds the Identify service (task
+                                item-identification); absent or 0: none (DS1's merchants, until temples)
     stock:
       - ["DI01012", 2]          ITM resref, amount in stock
 Prices are the ITM prices (the DS item values, tools/items.py). The markups are a port choice (DS1's own
@@ -37,8 +39,11 @@ def load(path, strref):
     if not (isinstance(t, str) and t.startswith('@') and t[1:].isdigit()):
         raise ValueError(f'{path}: title must be "@id", not {t!r}')
     vals = dict(DEFAULTS, **{k: v[k] for k in DEFAULTS if k in v})
+    id_price = int(v.get('id_price', 0))
+    flags = F.STO_BUY | F.STO_SELL | (F.STO_ID if id_price > 0 else 0)
     data = F.write_sto(strref(int(t[1:])), [(r, int(n)) for r, n in v.get('stock', [])],
-                       sell_markup=vals['sell_markup'], buy_markup=vals['buy_markup'], purchased=vals['buys'])
+                       sell_markup=vals['sell_markup'], buy_markup=vals['buy_markup'], purchased=vals['buys'],
+                       flags=flags, id_price=id_price)
     return v['name'], data
 
 

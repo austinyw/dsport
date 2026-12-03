@@ -1,0 +1,37 @@
+{
+  "name": "ds2_intr_first_visit",
+  "about": "DS2 first-visit flag (task ds2-intro-bit-flags): D2RG34's stair exit Exit0 (poly x 3168-3312, y 4608-4701) runs GPL 310, whose dialog S3101D45 tests (gnum[23] & 256) == 0 -> !BitCheck(\"GN023\",\"GLOBAL\",256), sets gnum[23] |= 256 -> BitGlobal(\"GN023\",\"GLOBAL\",256,2) and plays INTR8, else INTR39-41 (RAND(3) + 39). The first exit plays INTR8 and sets the bit; the party is sent back and the second exit plays one of INTR39-41.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG34",
+    "pos": [3240, 4500]
+  },
+  "watch": ["GN023"],
+  "timeout": 120,
+  "steps": [
+    {"wait": 800},
+    {"expect": "AreaCheckObject(\"D2RG34\",Player1)", "label": "the party starts in D2RG34 north of the stair exit"},
+    {"expect": "!BitCheck(\"GN023\",\"GLOBAL\",256)", "label": "the first-visit bit is clear at the start"},
+    {"click": [3240, 4650]},
+    {"dialog": "S3101D45"},
+    {"say": "Yes"},
+    {"until": "AreaCheckObject(\"D2RG32\",Player1)", "timeout": 15000},
+    {"expect": "AreaCheckObject(\"D2RG32\",Player1)", "label": "the first exit takes the party to D2RG32"},
+    {"expect": "BitCheck(\"GN023\",\"GLOBAL\",256)", "label": "the first exit set the first-visit bit (gnum[23] |= 256)"},
+    {"log": "(?i)PlaySound\\w*\\(intr8\\)", "label": "the first exit played the first-visit line INTR8"},
+    {"wait": 1500},
+    {"do": "ActionOverride(Player2,LeaveAreaLUA(\"D2RG34\",\"\",[3240.4500],0))", "who": 1, "time": 100},
+    {"do": "ActionOverride(Player3,LeaveAreaLUA(\"D2RG34\",\"\",[3240.4500],0))", "who": 1, "time": 100},
+    {"do": "ActionOverride(Player4,LeaveAreaLUA(\"D2RG34\",\"\",[3240.4500],0))", "who": 1, "time": 100},
+    {"do": "LeaveAreaLUA(\"D2RG34\",\"\",[3240.4500],0)", "who": 1, "time": 500},
+    {"until": "AreaCheckObject(\"D2RG34\",Player1)", "timeout": 15000},
+    {"expect": "AreaCheckObject(\"D2RG34\",Player1)", "label": "the party is back in D2RG34"},
+    {"wait": 1500},
+    {"click": [3240, 4650]},
+    {"dialog": "S3101D45"},
+    {"say": "Yes"},
+    {"until": "AreaCheckObject(\"D2RG32\",Player1)", "timeout": 15000},
+    {"expect": "AreaCheckObject(\"D2RG32\",Player1)", "label": "the second exit takes the party to D2RG32"},
+    {"log": "(?i)PlaySound\\w*\\(intr(39|40|41)\\)", "label": "the second exit played a random INTR39-41 line, not the first-visit one"}
+  ]
+}

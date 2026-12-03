@@ -236,6 +236,8 @@ class InitBuilder:
         env0 = {'_geom': (ar.crop, self.ctx.scale)} if ar is not None and hasattr(ar, 'crop') else {}
         if self.handler and self.owner is not None and self.host != 'region':
             env0['_owner'] = (self.owner, self.host in ('actor', 'sensor'))  # gname[6]/[7]: id + Range (core)
+            if getattr(self, 'dead', False):
+                env0['_dead'] = self.owner    # DS2 death handler: gname[6]/[7] is a corpse (actions.GIVE)
         if getattr(self, 'usewith_item', None) is not None:
             env0['_usewith_item'] = self.usewith_item  # USEWITH: gname[7] is the item used (GPL 124@0x02c1)
         if self.click_owner is not None:
@@ -1018,6 +1020,32 @@ def box_poly(area, scale, box):
     return [(ax, ay), (bx1, ay), (bx1, by1), (ax, by1)]
 
 
+FACING_EDGE = 192         # pixels: a box this close to a map edge is walked into toward that edge
+
+
+def walk_in_facing(area, scale, polys):
+    """DS2 move boxes test the walker's facing (field 32, 0-7 clockwise from north: core.F_DS2_FACING) to fire
+    for one walking direction only. GemRB has no facing trigger, so the directions a party can walk into the box
+    stand in: a strip wider than tall is crossed north or south, a taller one east or west, and one at a map
+    edge only toward that edge (the Tyr west gate, GPL 137@0x0cd9 `> 4`). Diagonal walks count as the nearest
+    of those. All of `polys` (one handler's boxes) together -> frozenset of directions, or None (a squarish
+    box or none: the facing tests stay TODO)."""
+    x0, y0, x1, y1 = area.crop
+    W, H = (x1 - x0) * scale, (y1 - y0) * scale
+    dirs = set()
+    for p in polys:
+        xs, ys = [q[0] for q in p], [q[1] for q in p]
+        l, t, r, b = min(xs), min(ys), max(xs), max(ys)
+        if r - l >= 2 * (b - t):
+            d = {0} if t < FACING_EDGE else {4} if b > H - FACING_EDGE else {0, 4}
+        elif b - t >= 2 * (r - l):
+            d = {6} if l < FACING_EDGE else {2} if r > W - FACING_EDGE else {2, 6}
+        else:
+            return None
+        dirs |= d
+    return frozenset(dirs) or None
+
+
 def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(), dlg_guard=False, start_head=(),
               arm_sets=False, arm_out=None):
     """Units -> BAF: unit 0 under `start_guard` while PC = 0 (its paths also get `start_head` / `start_tail`),
@@ -1707,12 +1735,22 @@ def translate_inits(ctx, regions, src_dir):
         todo.setdefault(rid, []).extend((f'{a.name}.baf', t) for t in b.todo)
         # move-trigger handlers -> proximity regions; exits (travel regions, exits.py) -> scripted travel regions
         scripts = {}
+        facing = {}                                       # (chunk, off) -> walk-in directions of all its boxes
+        for box, off, ch, gate in b.moves:
+            facing.setdefault((ch, off), []).append(box_poly(a, ctx.scale, box))
+        for r in a.regions:
+            if 'handler' in r:
+                facing.setdefault(tuple(r['handler'][:2]), []).append(r['poly'])
 
         def handler_script(ch, off, kind):
             if (ch, off) not in scripts:
                 name = f'{a.name}{len(scripts):02X}'
                 h = InitBuilder(ctx, rid, a.name, placed, handler=True, host='region', pc=f'P{name}')
-                hu = h.build_handler(ch, off)
+                C.WALKER_FACING = walk_in_facing(a, ctx.scale, facing.get((ch, off), ()))
+                try:
+                    hu = h.build_handler(ch, off)
+                finally:
+                    C.WALKER_FACING = None
                 hhead = (f'{name}: move-trigger handler GPL {ch}@{off:#06x} (region {rid:02X}), '
                          f'{kind} script; {len(hu)} unit(s), {len(h.todo)} TODO(s).')
                 # region scripts run every tick (Map::UpdateScripts -> InfoPoint::Update), so arm blocks do too.
@@ -1837,8 +1875,12 @@ def translate_inits(ctx, regions, src_dir):
                                  [f'IncrementGlobal("DH{ch}_{off}_{n}","GLOBAL",1)'], f'_{n}', f'object {n} died')
                                 for n in dead]
                 for owner, guard, tail, sfx, why in variants:
+                    # a death handler's gname[6]/[7] is the dead creature (GPL 123@0x036e GIVEs to it)
+                    corpse = f'"{C.obj_script_name(owner)}"' if oid == DS2_DEATH else None
                     h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
-                                    host='area', owner=owner, pc=f'P{letter}{oid}_{i + 1}{sfx}')
+                                    host='area', owner=owner, pc=f'P{letter}{oid}_{i + 1}{sfx}',
+                                    gname={5: 'Player1', 6: corpse, 7: corpse} if corpse else None)
+                    h.dead = corpse is not None
                     hu = h.build_handler(ch, off)
                     head_text = (f'{kind} handler {i + 1} of object {oid} (DS2: runs when {why}): GPL {ch}@{off:#06x} '
                                  f'(region {rid:02X}); {len(hu)} unit(s), {len(h.todo)} TODO(s).')
