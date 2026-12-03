@@ -1,7 +1,7 @@
 """Render a rigged humanoid as IE creature-animation frames, headless.
 
 usage: blender.exe --background --factory-startup --python tools/blender/render_sprites.py -- <out dir> [--size N]
-                   [--elev DEG] [--ppm PX] [--seq name,...] [--body mannequin|mpfb]
+                   [--elev DEG] [--ppm PX] [--seq name,...] [--body mannequin|mpfb] [--gear sword,axe,...|none]
 
 --body mannequin (default): primitive body parts parented to a simple armature. --body mpfb: a MakeHuman body
 from the MPFB extension (installed in the user's Blender: `blender --online-mode --command extension install
@@ -11,7 +11,10 @@ Each sequence is keyed on its own stretch of the timeline, and every sequence is
 directions with an orthographic camera and a transparent background:
   <out dir>/<seq>_d<dir>_<frame>.png   d 0 S, 1 SW, 2 W, 3 NW, 4 N, 5 NE, 6 E, 7 SE (IE orient / 2)
   <out dir>/<seq>_d<dir>_<frame>_id.png  the role pass: each material flat in its clown-colour role's ID colour
-  <out dir>/frames.json                sequences, frame counts, the feet's pixel position (the BAM centre), roles
+  <out dir>/frames.json                sequences, frame counts, the feet's pixel position (the BAM centre), roles,
+                                       the gear rendered
+  <out dir>/gear/<item>/...            the same per gear item (GEAR; --gear, default all): the item alone, the
+                                       body a holdout in the lit pass, so the body is never baked with gear
 The camera looks from the south (screen down = world -Y), tilted --elev degrees below the horizon; --ppm is
 pixels per metre in the image plane, so a 1.8 m figure is about 1.8 * ppm * cos(elev) px tall plus its foot.
 """
@@ -38,6 +41,7 @@ ELEV = opt('--elev', 50.0)              # camera tilt below the horizon, degrees
 PPM = opt('--ppm', 68.0)                # px per metre in the image plane
 ONLY = set(opt('--seq', '', str).split(',')) - {''}
 BODY = opt('--body', 'mannequin', str)
+GEAR_NAMES = [g for g in opt('--gear', 'sword,axe,shield,helmet', str).split(',') if g and g != 'none']
 
 # mannequin bone -> MPFB default-rig bone; MPFB splits each limb in two (01 parent of 02): the 01 bone moves it
 MPFB_BONES = {'hips': 'root', 'spine': 'spine03', 'head': 'head',
@@ -139,7 +143,6 @@ def build_figure(parts_too=True):
         ('shin.R', 'cyl', (0.06, 0.06, 0.52), (-0.10, 0, 0.26), skin),
         ('foot.L', 'cube', (0.09, 0.22, 0.06), (0.10, -0.05, 0.03), leather),
         ('foot.R', 'cube', (0.09, 0.22, 0.06), (-0.10, -0.05, 0.03), leather),
-        ('forearm.R', 'cube', (0.04, 0.70, 0.05), (-0.21, -0.33, 0.88), metal),   # sword, pointing forward
     ]
     bpy.context.view_layer.update()
     for bone, kind, size, centre, mat in parts:
@@ -207,21 +210,80 @@ def build_mpfb(facing):
     body.data.update()
     bpy.context.view_layer.objects.active = body
     bpy.ops.object.shade_smooth()
-    # a sword in the right hand, pointing forward
-    bpy.context.view_layer.update()
-    wrist = rig.matrix_world @ rig.data.bones['wrist.R'].head_local
-    bpy.ops.mesh.primitive_cube_add(size=1, location=wrist + Vector((0, -0.36, 0)))
-    sword = bpy.context.active_object
-    sword.scale = (0.035, 0.72, 0.05)
-    sword.data.materials.append(material('metal', (0.6, 0.6, 0.62), 'metal'))
-    bpy.context.view_layer.update()
-    world = sword.matrix_world.copy()
-    pb = rig.pose.bones['wrist.R']
-    tail = rig.matrix_world @ pb.matrix @ Matrix.Translation((0, pb.bone.length, 0))
-    sword.parent, sword.parent_type, sword.parent_bone = rig, 'BONE', 'wrist.R'
-    sword.matrix_parent_inverse = tail.inverted()
-    sword.matrix_world = world
     return rig
+
+
+# Equipment (sprite3d-equipment-overlays): each item is its own object, rendered in its own pass with the body as
+# a holdout, so GemRB draws it as an IE_ANI_TWENTYTWO overlay (sprite3d.GEAR names its ITM animation code).
+# gear: (anchor, [(primitive, size, offset, rotation deg)], material). An anchor is (mannequin bone, fraction
+# along it); offsets and rotations are in the mannequin's rest axes (arms hanging, -Y forward, +X left) and are
+# turned with the bone onto another rig (MPFB's A-pose arms). The hand point is the forearm's tail.
+GEAR = {
+    'sword': (('forearm.R', 1.0), [('cube', (0.035, 0.66, 0.05), (0, -0.37, -0.02), (0, 0, 0)),     # blade
+                                   ('cube', (0.20, 0.035, 0.04), (0, -0.05, -0.02), (0, 0, 0))],    # guard
+              ('metal', (0.62, 0.62, 0.66), 'metal')),
+    'axe': (('forearm.R', 1.0), [('cyl', (0.022, 0.022, 0.62), (0, -0.25, -0.02), (90, 0, 0)),      # haft
+                                 ('cube', (0.03, 0.15, 0.20), (0, -0.50, 0.06), (0, 0, 0))],        # head
+            ('metal', (0.55, 0.55, 0.58), 'metal')),
+    'shield': (('forearm.L', 0.55), [('cyl', (0.24, 0.24, 0.035), (0.08, 0, 0), (0, 90, 0))],
+               ('leather', (0.35, 0.22, 0.1), 'leather')),
+    'helmet': (('head', 0.0), [('dome', (0.150, 0.155, 0.16), (0, 0.005, 0.135), (0, 0, 0))],
+               ('metal', (0.5, 0.5, 0.52), 'metal')),
+}
+# mannequin bone -> (bone of the target rig, that rig's rest direction is compared with the mannequin's)
+MPFB_GEAR_BONES = {'forearm.R': 'lowerarm01.R', 'forearm.L': 'lowerarm01.L', 'head': 'head'}
+
+
+def build_gear(man, rig, bone_map, names):
+    """The listed GEAR items, parented to rig's bones -> {name: object}. man: the mannequin armature (rest axes)."""
+    import bmesh
+    bpy.context.view_layer.update()
+    out = {}
+    for name in names:
+        (mbone, frac), pieces, (mname, rgb, role) = GEAR[name]
+        mb = man.data.bones[mbone]
+        m_head, m_tail = man.matrix_world @ mb.head_local, man.matrix_world @ mb.tail_local
+        tb = rig.data.bones[bone_map.get(mbone, mbone)]
+        t_head, t_tail = rig.matrix_world @ tb.head_local, rig.matrix_world @ tb.tail_local
+        q = (m_tail - m_head).rotation_difference(t_tail - t_head)
+        scale = (t_tail - t_head).length / (m_tail - m_head).length if mbone == 'head' else 1.0
+        anchor = t_head + (t_tail - t_head) * frac
+        bm = bmesh.new()
+        for kind, size, off, rot in pieces:
+            local = (Matrix.Translation(Vector(off) * scale)
+                     @ (Matrix.Rotation(math.radians(rot[2]), 4, 'Z') @ Matrix.Rotation(math.radians(rot[1]), 4, 'Y')
+                        @ Matrix.Rotation(math.radians(rot[0]), 4, 'X'))
+                     @ Matrix.Diagonal((*(s * scale for s in size), 1)))
+            piece = bmesh.new()
+            if kind == 'cube':
+                bmesh.ops.create_cube(piece, size=1)
+            elif kind == 'cyl':
+                bmesh.ops.create_cone(piece, cap_ends=True, segments=16, radius1=1, radius2=1, depth=1)
+            else:                                   # dome: the upper half of a sphere, open at the bottom
+                bmesh.ops.create_uvsphere(piece, u_segments=16, v_segments=8, radius=1)
+                bmesh.ops.delete(piece, geom=[v for v in piece.verts if v.co.z < -0.01], context='VERTS')
+            bmesh.ops.transform(piece, matrix=local, verts=piece.verts)
+            tmp = bpy.data.meshes.new('tmp')
+            piece.to_mesh(tmp)
+            piece.free()
+            bm.from_mesh(tmp)
+            bpy.data.meshes.remove(tmp)
+        mesh = bpy.data.meshes.new(name)
+        bm.to_mesh(mesh)
+        bm.free()
+        mesh.materials.append(material(mname, rgb, role))
+        o = bpy.data.objects.new(name, mesh)
+        bpy.context.scene.collection.objects.link(o)
+        o.matrix_world = Matrix.Translation(anchor) @ q.to_matrix().to_4x4()
+        bpy.context.view_layer.update()
+        world = o.matrix_world.copy()
+        pb = rig.pose.bones[tb.name]
+        tail = rig.matrix_world @ pb.matrix @ Matrix.Translation((0, pb.bone.length, 0))
+        o.parent, o.parent_type, o.parent_bone = rig, 'BONE', tb.name
+        o.matrix_parent_inverse = tail.inverted()
+        o.matrix_world = world
+        out[name] = o
+    return out
 
 
 class Retarget:
@@ -511,9 +573,13 @@ def main():
     sc, cam = setup_scene()
     if BODY == 'mpfb':
         facing, arm = build_figure(parts_too=False)
-        TARGET = Retarget(arm, build_mpfb(facing), MPFB_BONES, MPFB_ARM_DOWN)
+        rig = build_mpfb(facing)
+        TARGET = Retarget(arm, rig, MPFB_BONES, MPFB_ARM_DOWN)
+        gear = build_gear(arm, rig, MPFB_GEAR_BONES, GEAR_NAMES)
     else:
         facing, arm = build_figure()
+        gear = build_gear(arm, arm, {}, GEAR_NAMES)
+    body = [o for o in sc.objects if o.type == 'MESH' and o.name not in gear and not o.hide_render]
     start = animate(arm)
     from bpy_extras.object_utils import world_to_camera_view
     feet = world_to_camera_view(sc, cam, Vector((0, 0, 0)))
@@ -523,9 +589,15 @@ def main():
             'roles': list(ROLES), 'role_rgb': [[255 * c for c in rgb] for rgb in ROLE_RGB]}
     seqs = {s: n for s, n in SEQS.items() if not ONLY or s in ONLY}
     info['seqs'] = seqs
+    info['gear'] = list(gear)
     lit = sc.render.engine
     # pass 1 lit (luminance), pass 2 roles: Workbench, flat material (= role ID) colour, no antialiasing or
-    # dithering, so every pixel holds exactly one role colour
+    # dithering, so every pixel holds exactly one role colour. Per engine: the body (no gear), then each gear
+    # item alone into gear/<name>/: lit with the body as a holdout (the body hides the parts behind it), the
+    # role pass without the body (sprite3d.py reads roles only where the lit pass is opaque)
+    passes = [(None, OUT)] + [(g, os.path.join(OUT, 'gear', g)) for g in gear]
+    for _, out in passes:
+        os.makedirs(out, exist_ok=True)
     for engine, tag in ((lit, ''), ('BLENDER_WORKBENCH', '_id')):
         sc.render.engine = engine
         if tag:
@@ -534,16 +606,24 @@ def main():
             sh.show_object_outline = sh.show_cavity = sh.show_shadows = sh.show_specular_highlight = False
             sc.display.render_aa = 'OFF'
             sc.render.dither_intensity = 0.0
-        for seq, n in seqs.items():
-            for d in range(8):
-                facing.rotation_euler = (0, 0, math.radians(-45 * d))
-                for k in range(n):
-                    sc.frame_set(start[seq] + k)
-                    sc.render.filepath = os.path.join(OUT, f'{seq}_d{d}_{k:02d}{tag}.png')
-                    bpy.ops.render.render(write_still=True)
-    with open(os.path.join(OUT, 'frames.json'), 'w', encoding='utf-8') as f:
-        json.dump(info, f, indent=1)
-    print('RENDERED', sum(info['seqs'].values()) * 8, 'frames (+ role pass) to', OUT, 'engine', lit, 'anchor', anchor)
+        for item, out in passes:
+            for g, o in gear.items():
+                o.hide_render = g != item
+            for o in body:
+                o.hide_render = bool(item and tag)
+                o.is_holdout = bool(item)
+            for seq, n in seqs.items():
+                for d in range(8):
+                    facing.rotation_euler = (0, 0, math.radians(-45 * d))
+                    for k in range(n):
+                        sc.frame_set(start[seq] + k)
+                        sc.render.filepath = os.path.join(out, f'{seq}_d{d}_{k:02d}{tag}.png')
+                        bpy.ops.render.render(write_still=True)
+    for item, out in passes:
+        with open(os.path.join(out, 'frames.json'), 'w', encoding='utf-8') as f:
+            json.dump({**info, 'gear': [] if item else info['gear']}, f, indent=1)
+    print('RENDERED', sum(info['seqs'].values()) * 8 * len(passes), 'frames (+ role pass) to', OUT,
+          'engine', lit, 'anchor', anchor, 'gear', ' '.join(gear) or 'none')
 
 
 main()

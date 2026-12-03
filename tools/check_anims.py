@@ -9,7 +9,8 @@ missing stance only logs `Couldn't create animationfactory`. So the build:
 
 BAM names follow CharAnimations::GetAnimResRef (gemrb/core/CharAnimations.cpp) by avatars.2da TYPE,
 for the types the port uses: 0 CODE_MIRROR (VHR suffixes, unarmed weapon type), 3 TWO_FILES,
-9 TWO_FILES_3 (MMR suffixes, the 3D-rendered animations of tools/sprite3d.py), 11 FOUR_FRAMES, 13 FRAGMENT,
+6 TWENTYTWO (MHR suffixes, every weapon type: the 3D-rendered animations of tools/sprite3d.py),
+9 TWO_FILES_3 (MMR suffixes, the pilot's rendered type), 11 FOUR_FRAMES, 13 FRAGMENT,
 21 TWO_FILES_5 (the DS1 creatures and party figures, tools/sprites.py creature_bam).
 Other types are reported as not modelled. The rendered animations in gemrb/sprite3d.json that the build added
 to avatars.2da are checked for every stance even when no CRE or script uses them yet.
@@ -28,7 +29,7 @@ STANCE_NAMES = ('ATTACK', 'AWAKE', 'CAST', 'CONJURE', 'DAMAGE', 'DIE', 'HEAD_TUR
                 'TWITCH', 'WALK', 'ATTACK_SLASH', 'ATTACK_BACKSLASH', 'ATTACK_JAB', 'EMERGE', 'HIDE',
                 'SLEEP', 'GET_UP')
 
-CODE_MIRROR, TWO_FILES, TWO_FILES_3, FOUR_FRAMES, FRAGMENT, TWO_FILES_5 = 0, 3, 9, 11, 13, 21
+CODE_MIRROR, TWO_FILES, TWENTYTWO, TWO_FILES_3, FOUR_FRAMES, FRAGMENT, TWO_FILES_5 = 0, 3, 6, 9, 11, 13, 21
 
 # AddVHRSuffix with WeaponType 0 (1H/unarmed) and RangedType 0; HEAD_TURN picks one of two at random,
 # HIDE appends nothing (the bare prefix)
@@ -40,6 +41,11 @@ _VHR = {ATTACK: ('a1',), ATTACK_SLASH: ('a1',), ATTACK_BACKSLASH: ('a3',), ATTAC
 _MMR = {ATTACK: 'a1', ATTACK_SLASH: 'a1', ATTACK_BACKSLASH: 'a1', SHOOT: 'a4', ATTACK_JAB: 'a2',
         AWAKE: 'sd', READY: 'sd', CONJURE: 'ca', CAST: 'sp', HEAD_TURN: 'sc', DAMAGE: 'gh', DIE: 'de',
         GET_UP: 'gu', EMERGE: 'gu', HIDE: '', SLEEP: 'sl', TWITCH: 'tw', WALK: 'wk'}
+# AddMHRSuffix (TYPE 6, the 3D-rendered animations of tools/sprite3d.py): per weapon type 1H, 2H, 2W (the
+# attacks), RangedType bow, crossbow, sling (SHOOT); <name>E for orientations 10-15; HIDE has no suffix
+_MHR = {ATTACK: ('a1', 'a2', 'a7'), ATTACK_SLASH: ('a1', 'a2', 'a7'), ATTACK_BACKSLASH: ('a3', 'a4', 'a8'),
+        ATTACK_JAB: ('a5', 'a6', 'a9'), SHOOT: ('sa', 'sx', 'a1'), CAST: ('ca',), CONJURE: ('ca',), HIDE: ('',),
+        **{st: ('g1',) for st in (READY, DAMAGE, DIE, GET_UP, EMERGE, HEAD_TURN, AWAKE, SLEEP, TWITCH, WALK)}}
 # AddTwoFiles5Suffix: these stances are in <prefix>g2, the rest in g1
 _G2 = {ATTACK, SHOOT, ATTACK_BACKSLASH, ATTACK_JAB, CONJURE, ATTACK_SLASH, CAST}
 # AddFFSuffix: one file group per stance, then the part number 1-4
@@ -57,6 +63,8 @@ def stance_bams(anim_type, prefix, stance):
         names = [p + 'G1', p + 'G1E']
     elif anim_type == TWO_FILES_5:                       # AddTwoFiles5Suffix: g2 for the attack-like stances
         names = [p + ('G2' if stance in _G2 else 'G1')]
+    elif anim_type == TWENTYTWO:
+        names = [p + s + e for s in _MHR[stance] for e in ('', 'e')]
     elif anim_type == TWO_FILES_3:
         names = [p + _MMR[stance], p + _MMR[stance] + 'e']
     elif anim_type == FOUR_FRAMES:
@@ -311,6 +319,9 @@ def selftest():
               ((TWO_FILES_3, 'D3HM', WALK), ['D3HMWK', 'D3HMWKE']),
               ((TWO_FILES_3, 'D3HM', ATTACK_JAB), ['D3HMA2', 'D3HMA2E']),
               ((TWO_FILES_3, 'D3HM', HIDE), ['D3HM', 'D3HME']),
+              ((TWENTYTWO, 'D3HM', WALK), ['D3HMG1', 'D3HMG1E']),
+              ((TWENTYTWO, 'D3HM', CONJURE), ['D3HMCA', 'D3HMCAE']),
+              ((TWENTYTWO, 'D3HM', HIDE), ['D3HM', 'D3HME']),
               ((FOUR_FRAMES, 'MWYV', WALK), ['MWYVG11', 'MWYVG12', 'MWYVG13', 'MWYVG14']),
               ((FOUR_FRAMES, 'MWYV', CAST), ['MWYVG31', 'MWYVG32', 'MWYVG33', 'MWYVG34']),
               ((FOUR_FRAMES, 'MWYV', SLEEP), ['MWYVG21', 'MWYVG22', 'MWYVG23', 'MWYVG24']),
@@ -320,14 +331,14 @@ def selftest():
         got = stance_bams(*args)
         if got != want:
             bad.append(f'{args}: {got} != {want}')
-    for t in (CODE_MIRROR, TWO_FILES, TWO_FILES_3, FOUR_FRAMES, FRAGMENT, TWO_FILES_5):  # every stance has a name, every type
+    for t in (CODE_MIRROR, TWO_FILES, TWENTYTWO, TWO_FILES_3, FOUR_FRAMES, FRAGMENT, TWO_FILES_5):  # every stance has a name
         for st in STANCES:
             if not stance_bams(t, 'X', st):
                 bad.append(f'type {t} stance {st}: no name')
-    import sprite3d                                     # sprite3d.py bam writes every BAM a TYPE 9 stance loads
-    mmr = sorted({n for st in STANCES for n in stance_bams(TWO_FILES_3, 'D3HM', st)})
-    if mmr != sprite3d.bam_names('D3HM'):
-        bad.append(f'sprite3d.bam_names {sprite3d.bam_names("D3HM")} != TYPE 9 names {mmr}')
+    import sprite3d                                     # sprite3d.py bam writes every BAM a TYPE 6 stance loads
+    mhr = sorted({n for st in STANCES for n in stance_bams(TWENTYTWO, 'D3HM', st)})
+    if sprite3d.ANIM_TYPE != TWENTYTWO or mhr != sprite3d.bam_names('D3HM'):
+        bad.append(f'sprite3d.bam_names {sprite3d.bam_names("D3HM")} != TYPE 6 names {mhr}')
     av = ['2DA V1.0', '*', ' AT_1 AT_2 AT_3 AT_4 TYPE SPACE', '0x7000 D0000 D0000 D0000 D0000 3 1',
           '0xc800 CHMB1 CHMB1 CHMB2 * 0 2']
     import tempfile
