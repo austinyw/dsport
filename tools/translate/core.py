@@ -671,6 +671,34 @@ def mirror_formula(a, b, op, n, env):
     return None
 
 
+_COPY_REF = re.compile(r'"DS\d+"')
+
+
+def copy_walk(e, env, chunk):
+    """True if condition `e` is RANGE(other, name(-X)) op n with other a copy of X (_is_copy_walk; task
+    range-copy-loop): DS measures from one copy to the nearest other copy and makes it "other", so a WHILE
+    around it walks from copy to copy, renaming each (GPL 10@0x00f3, GPL 14@0x06eb). The body acts on every
+    copy at once here, so one pass is the whole walk (bafbuild leaves the loop at its WEND)."""
+    if e[0] != 'bin' or len(e[1]) != 3:
+        return False
+    s = unwrap(e[1][0])
+    return s[0] == 'call' and s[1].name == 'RANGE' and _is_copy_walk(s[1], env, chunk)
+
+
+def _is_copy_walk(ins, env, chunk):
+    """RANGE(gname[8], name(-X)) with "other" (gname[8]) a copy of X; the IR may already hold gname[8] as
+    the name(-X) it was set to. Only that shape: two talk sides that resolve to one object
+    (RANGE(gname[6], gname[7]), GPL 138) are not a walk."""
+    x, y = (unwrap(v) for v in ins.args[:2])
+    if y[0] != 'name' or not (tuple(x[:3]) == ('var', 'gname', 8) or tuple(x[:2]) == tuple(y[:2])):
+        return False
+    try:
+        a, b = obj_ref(x, env, chunk), obj_ref(y, env, chunk)
+    except Untranslatable:
+        return False
+    return a == b and bool(_COPY_REF.fullmatch(a or ''))
+
+
 def range_formula(ins, op, n, env, chunk):
     """RANGE(a, b) op n (distance in DS cells; 999 = not in the area) -> Range / InMyArea triggers.
     IE's Range(o, r) measures from the script's owner (Myself) to o, true when within r search-map units
@@ -702,6 +730,12 @@ def range_formula(ins, op, n, env, chunk):
         pres = presence_formula(a, b, env)
         if pres is not None:
             return pres if op in ('<', '<=', '!=') else ('not', pres)
+    if n < RANGE_ABSENT and op in ('<', '<=', '>', '>=') and _is_copy_walk(ins, env, chunk):
+        # RANGE(other, name(-X)) with other a copy of X: the nearest other copy (DS skips the source) becomes
+        # "other"; the loop around it walks copy to copy (task range-copy-loop, copy_walk). Taken as true: the
+        # body acts on every copy by name, a no-op on absent ones, and a presence test forked every path of
+        # the area script (D1RG1D.baf 10k -> 19k lines). One pass: bafbuild (WEND), dlgbuild (passes).
+        return ('const', op in ('<', '<='))
     if b not in (('Myself',) if script else ('Myself',) + TALKER_SIDE) or a is None or a == b:
         mirror = mirror_formula(a, b, op, n, env)
         if mirror is not None:
