@@ -180,7 +180,9 @@ class InitBuilder:
             regs['_click_owner'] = env['_click_owner']
         if env.get('_click_gname7') and any(C.has_call(i, C.click_range_call) for i in ins):
             regs['_click_gname7'] = True
-        name = self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
+        if env.get('_usewith_item') is not None:     # the item used stays gname[7] in the dialog's code
+            regs['_usewith_item'] = env['_usewith_item']
+        name =self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid),
                                       seed={**self.dialog_seed(key[1], stack, env), **regs})
         actions.append(DIALOG_START.format(name))
@@ -234,6 +236,8 @@ class InitBuilder:
         env0 = {'_geom': (ar.crop, self.ctx.scale)} if ar is not None and hasattr(ar, 'crop') else {}
         if self.handler and self.owner is not None and self.host != 'region':
             env0['_owner'] = (self.owner, self.host in ('actor', 'sensor'))  # gname[6]/[7]: id + Range (core)
+        if getattr(self, 'usewith_item', None) is not None:
+            env0['_usewith_item'] = self.usewith_item  # USEWITH: gname[7] is the item used (GPL 124@0x02c1)
         if self.click_owner is not None:
             env0['_click_owner'] = self.click_owner
             if getattr(self, 'click_gname7', False):
@@ -686,6 +690,12 @@ class InitBuilder:
             acts = C.clock_set(tgt, val, env, cid, self.ctx.clock)
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
+            u = C.unwrap(val)
+            if name and u[0] == 'bin' and len(u[1]) == 3 and u[1][1] in ('+', '-') \
+                    and tuple(C.unwrap(u[1][0])[:3]) == tuple(tgt[:3]) and isinstance(C.static(u[1][2], env, cid), int):
+                # x = x +/- k with x unknown here (GPL 124@0x0377 lnum[1] + 14 after a fresh resume): its variable
+                d = C.static(u[1][2], env, cid) * (1 if u[1][1] == '+' else -1)
+                actions.append(f'IncrementGlobal("{name}","GLOBAL",{d})'); env[vk] = C.OPAQUE; return
             env[vk] = C.OPAQUE                      # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[vk] = v; return
@@ -1799,6 +1809,7 @@ def translate_inits(ctx, regions, src_dir):
                             host=eff_host, owner=oid, pc=f'P{letter}{oid}_{i + 1}',
                             click_owner=oid if click else None)
             h.click_gname7 = bool(click) and letter in CLICK_ORDER    # LOOK/USE: gname[7] is the clicked object
+            h.usewith_item = rng if letter == 'W' else None             # USEWITH: gname[7] is the item used
             hu = h.build_handler(ch, off)
             var = f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})'
             head_text = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '
