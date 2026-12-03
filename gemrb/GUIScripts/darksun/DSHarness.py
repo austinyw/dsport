@@ -1029,6 +1029,10 @@ def _Tick():
 		Emit("key", key=st["key"], delay=st.get("delay", 300))
 		S["wait_until"] = now + st.get("time", 1000) / 1000.0
 		return
+	if k == "type":  # text typed by the driver into the focused control (a TextEdit: press it first)
+		Emit("type", text=st["type"], delay=st.get("delay", 200))
+		S["wait_until"] = now + st.get("time", 1500) / 1000.0
+		return
 	if k == "do":
 		who = st.get("who", 1)
 		if who == 0:
