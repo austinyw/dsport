@@ -57,6 +57,14 @@ Counted the first time the AI asks: for spell levels 1-9 add the slots of the cr
 - Spell levels above are the catalogue's (ids 1-69 wizard spells, 70-138 priest spells, by catalogue order); the SPL type follows that.
 - The AI's choice weights (`SpellWeights`, 174 entries in yuan-ti `CreatureRules.cs`) and target choice are not ported yet.
 
+## Memorised casts (tools/creature_spells.py, creature-spell-memorize, 2026-12-02)
+`creature_spells.CastRules` reads the sets, the class-code bytes (`DS:0664`, 20 codes) and the slot rows (`DS:0678`) from DSUN.EXE at build time; DS:0000 is file `0x48960` (rules.py's STR carry table, DS:0740 = file 0x490a0). `actors.py` gives every monster CRE its set's DSSP SPLs as known spells, each memorised once per cast (flag 1), with one memorisation entry per type and level whose slots equal its casts. The CRE stays class 0: GemRB's CREImporter keeps the memorisation as written, and nothing in the core resets slots for a class-0 actor. `tools/creature_spells.py --selftest` checks the rows, Celgor's casts and a written CRE; scenario `creature_spell_memorize` checks them in game.
+- Casts are counted at the record's hit points (the CRE loads at full HP), so the HP scale is 1 in the build; `casts(m, hp=)` has it for a later in-game recount.
+- Class-code bytes: codes 1-8 rows 3 and 4 (Wisdom), 11, 18, 19 row 1, 13-16 row 2; codes 9, 10, 12 and 17 have none. So Rogue Shaman and Vrock (code 9) and the Wyverns (no class) know their set's spells but have no casts. Set 9 (Armor, id 1, x7) has no DSSP SPL and is skipped.
+- A human's later classes count only while below the first's level (exe reference); no DS1 caster is affected.
+- Caster level: a class-0 CRE casts at `GetXPLevel` (the CRE level bytes, `Actor::GetBaseCasterLevel` falls back to it), so Celgor's level-9 Fireball uses DSSP028's level-9 header.
+- Results: Celgor-type Defiler (set 1) Magic Missile 5, Melf's Acid Arrow 4, Fireball 3, Ice Storm 2, Cone of Cold 1; Father Garyn (druid 7, set 8) Cause Fear 4, Hold Person 3, Cause Blindness 2, Dehydrate 1.
+
 ## Spell files (tools/spells.py, creature-spell-spl, 2026-12-02)
 The build writes `DSSP<SPIN id:03>.SPL` (wizard type 1, priest type 2, catalogue level) for the 18 spells above; `tools/spells.py --selftest` checks them. Port choices:
 - Level-scaled spells (Magic Missile, Fireball, Lightning Bolt, Cone of Cold, Cause Fear, Hold Person, Dehydrate) get one extended header per caster level 1-9; the rest one header.

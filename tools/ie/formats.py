@@ -351,13 +351,15 @@ def read_tlk(b: bytes):
 def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x80,
              dialog='', script_override='', level=1, ac=10, thac0=20, stats=None, script_name='',
              effects=(), items=(), slot_words=(), default_script='', attacks=1, saves=(), levels=(),
-             alignment=0, weapon=None, worn=()) -> bytes:
+             alignment=0, weapon=None, worn=(), spells=()) -> bytes:
     """effects: EFF v1 blocks (eff_v1) applied when the creature loads; the template must have none.
     items: [(ITM resref, charges)] put into the slot-table words `slot_words` (backpack, unequipped); the template
     must have no items and its slot table must be at its end-of-header offset (CREImporter::ReadInventory).
     attacks: the CRE 0x53 code (apr_code); saves: death, wand, polymorph, breath, spell; levels: up to 3;
     weapon: (ITM resref, slot word) put first and equipped (selected-weapon word 38 = weapon slot 0);
-    worn: [(ITM resref, charges, slot word)] equipped in those words (word 9 is weapon slot 0, selected)."""
+    worn: [(ITM resref, charges, slot word)] equipped in those words (word 9 is weapon slot 0, selected);
+    spells: [(SPL resref, type 0 priest / 1 wizard, level 0-based, casts)] known, each memorised `casts` times
+    (one memorisation entry per type and level, slots = its casts; CREImporter asserts no repeats)."""
     b = bytearray(template)
     struct.pack_into('<ii', b, 0x08, name_strref, name_strref)
     struct.pack_into('<I', b, 0x14, xp)
@@ -400,6 +402,24 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
         b[0x33] = 0                                          # EFF v1 (0x30-byte) effect blocks
         struct.pack_into('<II', b, 0x2C4, len(b), len(effects))
         b += b''.join(effects)
+    if spells:
+        assert not any(struct.unpack_from('<I', b, off)[0] for off in (0x2A4, 0x2AC, 0x2B4)), 'template has spells'
+        known, info, mem = b'', b'', b''
+        books = sorted({(kind, level) for _r, kind, level, _n in spells})
+        for kind, level in books:
+            first = len(mem) // 12
+            for res, k, lv, n in spells:
+                if (k, lv) == (kind, level):
+                    known += resref(res) + struct.pack('<HH', lv, k)
+                    mem += (resref(res) + struct.pack('<I', 1)) * n            # flags 1: memorised (castable)
+            count = len(mem) // 12 - first
+            info += struct.pack('<HHHHII', level, count, count, kind, first, count)
+        struct.pack_into('<II', b, 0x2A0, len(b), len(known) // 12)
+        b += known
+        struct.pack_into('<II', b, 0x2A8, len(b), len(books))
+        b += info
+        struct.pack_into('<II', b, 0x2B0, len(b), len(mem) // 12)
+        b += mem
     return bytes(b)
 
 
