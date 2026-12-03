@@ -11,6 +11,7 @@ GEMRB     the GemRB install (read only: gemrb.exe, plugins, demo/, GUIScripts/)
           commit plus our pending fixes; end users run a released GemRB instead)
 OUT       everything a build or a test run writes: $DS_OUT, default CHECKOUT/build
           OUT/ds1 game (GemRB.log lands here), cache, saves, playlogs, harness, gui/GUIScripts, both cfg files
+          OUT/ds2 the DS2 game, with cache-ds2, saves-ds2, gui-ds2 and darksun-ds2[-test].cfg (Layout below)
 WORK      intermediate sources (work/ds1/src): $DS_WORK, default CHECKOUT/work
 DS1_DATA, DS2_DATA  the original games: $DS_DS1 / $DS_DS2, default ROOT/games/Dark Sun, ROOT/games/Dark Sun 2
 EXTRACT   extracted SSI data, REF reference clones: $DS_EXTRACT / $DS_REF, default this checkout's folder
@@ -80,6 +81,29 @@ REF = _first('DS_REF', 'ref')
 RECORDS = os.path.join(EXTRACT, 'ds1', 'records')
 DS2_RECORDS = os.path.join(EXTRACT, 'ds2', 'records')  # dump_records.py over DS2_DATA
 DS2_SRCDIR = os.path.join(WORK, 'ds2', 'src')          # DS2 Stage A output (tools/build_ds2.py)
+
+
+class Layout:
+    """One game's Stage B paths: build_game.compile_game(layout) reads src + patches and writes game + cfgs."""
+    def __init__(self, name, cache, saves, gui):
+        self.name = name                                   # 'ds1' or 'ds2'
+        self.src = os.path.join(WORK, name, 'src')         # Stage A output
+        self.merged = os.path.join(WORK, name, 'merged')   # Stage B input: src + patches
+        self.patches = os.path.join(CHECKOUT, 'patches', name)
+        self.game = os.path.join(OUT, name)
+        self.ovr = os.path.join(self.game, 'override')
+        self.log = os.path.join(self.game, 'GemRB.log')
+        self.cache, self.saves, self.gui = cache, saves, gui
+        self.cfg = os.path.join(OUT, f'darksun-{name}.cfg')
+        self.test_cfg = os.path.join(OUT, f'darksun-{name}-test.cfg')
+
+
+# DS1 keeps the names above; DS2 gets its own cache, saves and GUIScripts so the two games never mix
+DS1 = Layout('ds1', CACHE, SAVES, GUI)
+DS2 = Layout('ds2', os.path.join(OUT, 'cache-ds2'), os.path.join(OUT, 'saves-ds2'), os.path.join(OUT, 'gui-ds2'))
+assert (DS1.game, DS1.ovr, DS1.log, DS1.cfg, DS1.test_cfg, DS1.src) == (GAME, OVR, LOG, CFG, TEST_CFG,
+                                                                         os.path.join(WORK, 'ds1', 'src'))
+assert DS2.src == DS2_SRCDIR
 FLUIDSYNTH = os.path.abspath(os.environ.get('DS_FLUIDSYNTH_DIR') or os.path.join(ROOT, 'fluidsynth'))
 
 

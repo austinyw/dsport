@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: Stage B into build/ds2 and DS2 cfgs'
 description: 'Compile work/ds2/src into a DS2 game folder (OUT/ds2) with its own launch cfgs, by parametrising build_game.compile_game by game instead of copying it.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 3
 size: M
 depends_on: []
@@ -26,3 +26,10 @@ generated:
 
 ## Done when
 `build_ds2.py` produces `build/ds2` and `build/darksun-ds2.cfg`, and GemRB loads that cfg to the start menu with no errors in GemRB.log.
+
+## Notes (agent, 2026-12-03)
+- `paths.Layout` holds one game's Stage B paths; `paths.DS1` keeps the old names (GAME, OVR, LOG, CFG, TEST_CFG, CACHE, SAVES, GUI, work/ds1/src) and `paths.DS2` is work/ds2/{src,merged}, patches/ds2, OUT/ds2, OUT/darksun-ds2[-test].cfg, with its own OUT/cache-ds2, saves-ds2 and gui-ds2 (GUIScriptsPath), so nothing mixes with DS1.
+- `build_game.compile_game(lay=paths.DS1)`, `merge_patches`, `pack_area_art`, `deploy_guiscripts` and `write_cfgs` take the layout. `build_ds2.py [a|b|ab] [regions]` runs Stage A and/or `compile_game(paths.DS2)`.
+- DS1-only steps, per step: shared as is (demo assets, Stage A binaries, avatars and moverate rows, DSCOMBAT and the hand-written override files, the DS1 spell table `spells.write`, the anim check); skipped for DS2 (no `dlg/` or `baf/` yet: ds2-build-translator; the DS1 pregens, which need rule tables; the build stamp: ds2-build-stamp); Stage A UI art now in `build_ds2.extract` (font, load screens, portraits from DS2 data; message, store and start-menu art from DS1 data; rule tables, cinematics and sounds not yet: ds2-ui-art-rules).
+- Without DSFONT GemRB aborts at startup (`Core/FATAL: Unable to load font resource: DSFONT`), and without dsstart/dsstbtn BAMs the start menu has no buttons: that is why the UI writers moved into DS2 Stage A here.
+- Checked: `build_ds2.py ab` builds 19 areas, 206 actor types; `gemrb.exe -c build/darksun-ds2.cfg` reaches `Loading Script Start` with one error, `Couldn't find 'randitem.2da'`, which the DS1 build logs too (the demo has none; pre-existing).
