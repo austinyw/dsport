@@ -24,3 +24,5 @@ Waits for the user's choice in [sprite3d-build-integration](/tasks/sprite3d-buil
 
 ## Done when
 A fresh build shows the pilot's rendered figure, `check_anims` covers it, and the pilot scenario no longer needs `sprite3d.py install`.
+## From sprite3d-build-avatars (2026-12-03)
+The build already adds every `gemrb/sprite3d.json` entry whose BAMs are in `paths.SPRITE3D` (`$DS_SPRITE3D`, default `<OUT>/sprite3d/bam`): this task only has to put the BAMs there (committed route: point `SPRITE3D` at the committed folder; Blender route: render + `sprite3d.bam` into it before `compile_game`).
