@@ -2,6 +2,7 @@
 
   DSSP<id:03>.SPL   one per spell, id = DS1 SPIN id (Magic Missile DSSP009, Fireball DSSP028)
   DSP<shape><size>.PRO, projectl.ids   area projectiles of the area spells (task spell-area-projectiles)
+  damage.2da, FIRE.wav, HIT_05-07.wav no damage hit animations, silent hit sounds (task spell-hit-animations)
 
 Sources: the DS1 spell catalogue (ref/opends/docs/catalogues/spell-catalogue-ds1.md: range, duration, area,
 damage dice, save, element mask "fx") and the DSUN.EXE reference (yuan-ti dsun-exe-reference.md: element bits,
@@ -231,7 +232,38 @@ def write(ovr, strref):
         rows.append(f'{i} {name}')
     open(os.path.join(ovr, 'projectl.ids'), 'w').write('\n'.join(rows) + '\n')
     open(os.path.join(ovr, BOLT_BAM + '.BAM'), 'wb').write(bolt_bam())
+    open(os.path.join(ovr, 'damage.2da'), 'w').write(damage_2da())
+    for name in HIT_SOUNDS:
+        open(os.path.join(ovr, name + '.wav'), 'wb').write(silent_wav())
     return len(SPELLS)
+
+
+# GemRB's damage hit animations (Actor::PlayDamageAnimation), one row per damage level in its order: without a
+# damage.2da (no unhardcoded/darksun) it falls back to BG2's BLOOD*, SPFIRIMP, SPBURN, SPSHKIMP, SPSPARKS, SHACID,
+# SPDUSTY2, none of which DS1 has (task spell-hit-animations). '*' plays none.
+DAMAGE_ROWS = ['CRIT', 'SMALL', 'MEDIUM', 'LARGE', 'FIRES', 'FIREM', 'FIREL', 'SPARKS', 'SPARKM', 'SPARKL',
+               'ICES', 'ICEM', 'ICEL', 'ACIDS', 'ACIDM', 'ACIDL', 'DISINTS', 'DISINTM', 'DISINTL']
+# hit sounds GemRB names in code (Actor::PlayHitSound): FIRE for fire damage, HIT_05 electricity, HIT_06 cold,
+# HIT_07 magic (Magic Missile). Short silent stand-ins, so GemRB finds them instead of logging a missing sound.
+HIT_SOUNDS = ['FIRE', 'HIT_05', 'HIT_06', 'HIT_07']
+
+
+def damage_2da():
+    rows = ['2DA V1.0', '*', '        MAIN      SPARKS    GRADIENT BLEND']
+    rows += [f'{r:<8}*         *         -1       0' for r in DAMAGE_ROWS]
+    return '\n'.join(rows) + '\n'
+
+
+def silent_wav(ms=50, rate=22050):
+    import io
+    import wave
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b'\0\0' * (rate * ms // 1000))
+    return buf.getvalue()
 
 
 def parse(b):
@@ -300,6 +332,10 @@ def selftest():
     check('Hold Person priest 2, 2 rounds/level', (kind, level) == (PRIEST, 2) and
           heads[4][2][0]['op'] == 175 and struct.unpack_from('<I', spl(87, 1, 2),
                                                              0x72 + 9 * 0x28 + 4 * 0x30 + 0x0e)[0] == 60)
+    dmg_rows = damage_2da().split('\n')[3:-1]
+    check('damage.2da: 19 levels (Actor DAMAGE_LEVELS), no animations',
+          len(dmg_rows) == 19 and all(r.split()[1:3] == ['*', '*'] for r in dmg_rows))
+    check('silent wav', silent_wav()[:4] == b'RIFF' and len(silent_wav()) == 44 + 2 * 1102)
     print('selftest:', 'FAIL ' + '; '.join(bad) if bad else f'ok ({len(SPELLS)} spells)')
     return 1 if bad else 0
 
