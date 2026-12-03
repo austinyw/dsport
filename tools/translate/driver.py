@@ -277,6 +277,9 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
         try:
             root_of[s] = C.to_triggers(cond) or 'True()'
         except C.Untranslatable as e:
+            if C.simplify(cond) == ('const', False):        # never true: not 'True()' (range-condition-folding)
+                root_of[s] = 'False()'
+                continue
             b.todo.append((None, -1, '', f'root condition: {e}')); root_of[s] = 'True()'
     # IE root order = state-trigger order = state index order among roots -> renumber roots first
     order = list(dict.fromkeys(s for _, s in b.roots if s in root_of))
@@ -290,7 +293,10 @@ def dialog_source(b: DialogBuilder, todo_lines=()):
             try:
                 trig = C.to_triggers(t['cond'])
             except C.Untranslatable as e:
-                b.todo.append((None, -1, '', f'transition condition: {e}')); trig = None
+                if C.simplify(t['cond']) == ('const', False):
+                    trig = 'False()'
+                else:
+                    b.todo.append((None, -1, '', f'transition condition: {e}')); trig = None
             trans.append({'trigger': trig, 'reply': t['text'], 'actions': C.order_actions(t['actions']),
                           'next': f's{remap[t["next"]]}' if t['next'] != END else None})
         if not trans:

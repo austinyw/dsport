@@ -1,6 +1,6 @@
 {
   "name": "stat_roll_lie",
-  "about": "STAT_ROLL translation at CHA, difficulty 2 (core.stat_roll_formula; task stat-roll-gpl151-scenario): the Draj soldier (DS196, talk handler G1510199, region 23) answers 'My mission is secret.' with STAT_ROLL(gname[5], 2, 5) -> DC 16 = party best CheckStatGT(PlayerN, 15, 42). DS196 is spawned next to the party and given G1510199 as S152F918 does (the region init is skipped with DS_AREA = 1035 so its own smoke event cannot spawn a second DS196; TN196/TL196 stay 0 so his no-orders and in-sight blocks stay off). Path: s1 'I, too, am a soldier' -> s4 'I'm travelling alone.' -> s6 'My mission is secret.'. (1) Player3 alone at CHA 16: s6 transition 1 -> s8 'I don't trust you' (DTG1510199 = 6002, GF568 = 1). DS196 is then reset (GF568, GN093, TL196 = 0, allegiance neutral, his walk-off cleared; the talk walks the party to him). (2) Every member at CHA 15: transition 2 -> s9 'Do you fight as badly as you lie?' (6003, OR197 = 1).",
+  "about": "STAT_ROLL translation at CHA, difficulty 2 (core.stat_roll_formula; task stat-roll-gpl151-scenario): the Draj soldier (DS196, talk handler G1510199, region 23) answers 'My mission is secret.' with STAT_ROLL(gname[5], 2, 5) -> DC 16 = party best CheckStatGT(PlayerN, 15, 42). DS196 is spawned next to the party and given G1510199 as S152F918 does (the region init is skipped with DS_AREA = 1035 so its own smoke event cannot spawn a second DS196; TN196/TL196 stay 0 so his no-orders and in-sight blocks stay off). Path: s1 'I, too, am a soldier' -> s3 'I'm travelling alone.' -> s5 'My mission is secret.' (the never-true root that was s3 is gone since range-condition-folding). (1) Player3 alone at CHA 16: s5 transition 1 -> s7 'I don't trust you' (DTG1510199 = 5002, GF568 = 1). DS196 is then reset (GF568, GN093, TL196 = 0, allegiance neutral, his walk-off cleared; the talk walks the party to him). (2) Every member at CHA 15: transition 2 -> s8 'Do you fight as badly as you lie?' (5003, OR197 = 1).",
   "start": {
     "area": "D1RG23",
     "pos": [1464, 2568],
@@ -20,7 +20,7 @@
     {"say": "travelling alone"},
     {"say": "mission is secret"},
     {"wait": 300},
-    {"expect": "Global(\"DTG1510199\",\"GLOBAL\",6002)", "label": "Player3 at CHA 16 (= DC): the lie works (s6 -> s8)"},
+    {"expect": "Global(\"DTG1510199\",\"GLOBAL\",5002)", "label": "Player3 at CHA 16 (= DC): the lie works (s5 -> s7)"},
     {"continue": true},
     {"wait": 500},
     {"expect": "Global(\"GF568\",\"GLOBAL\",1)", "label": "the believed branch set GF568 (stay clear of my band)"},
@@ -38,7 +38,7 @@
     {"say": "travelling alone"},
     {"say": "mission is secret"},
     {"wait": 300},
-    {"expect": "Global(\"DTG1510199\",\"GLOBAL\",6003)", "label": "CHA 15 (DC 16 - 1) everywhere: the lie fails (s6 -> s9)"},
+    {"expect": "Global(\"DTG1510199\",\"GLOBAL\",5003)", "label": "CHA 15 (DC 16 - 1) everywhere: the lie fails (s5 -> s8)"},
     {"shot": "stat_roll_lie"},
     {"continue": true},
     {"wait": 500},

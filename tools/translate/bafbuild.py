@@ -923,7 +923,8 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
         try:
             cond = C.to_triggers(f)
         except C.Untranslatable as e:
-            out.append(f'// TODO path condition not expressible: {e}; block left out')
+            if C.simplify(f) != ('const', False):          # a never-true path just has no block
+                out.append(f'// TODO path condition not expressible: {e}; block left out')
             continue
         g = list(guard)
         if dlg_guard and any('StartDialogOverride' in a for a in acts):
