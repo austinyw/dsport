@@ -1,0 +1,22 @@
+{
+  "name": "ds2_exit_d2rg01",
+  "about": "DS2 region travel (task ds2-d2rg01-exit-encounter): D2RG01's east exit Exit0 (poly x 6048-6141, y 4080-4368) runs GPL 30@0x0184, whose dialog S0304D5A ('Take the road to Tyr?') ends by transition 15, which sets gflag[83] and gnum[22] = 256 and LeaveAreaLUAs to D2RG32. The exit is clicked: walking into it with a MoveToPoint opened the dialog but its actions never ran and object 3508's NOORDERS encounter dialog S045D078 took over. A click works with that encounter loop left on (PN3508_1 unset).",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG01",
+    "pos": [5850, 4224]
+  },
+  "watch": ["GF083", "GN022"],
+  "timeout": 90,
+  "steps": [
+    {"wait": 800},
+    {"expect": "AreaCheckObject(\"D2RG01\",Player1)", "label": "the party starts in D2RG01 west of the east exit"},
+    {"click": [6090, 4224]},
+    {"dialog": "S0304D5A"},
+    {"continue": true},
+    {"until": "AreaCheckObject(\"D2RG32\",Player1)", "timeout": 15000},
+    {"expect": "AreaCheckObject(\"D2RG32\",Player1)", "label": "Exit0 takes the party to D2RG32"},
+    {"expect": "Global(\"GF083\",\"GLOBAL\",1)", "label": "side effect: gflag[83] set"},
+    {"expect": "Global(\"GN022\",\"GLOBAL\",256)", "label": "side effect: gnum[22] = 256"}
+  ]
+}

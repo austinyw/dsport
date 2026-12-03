@@ -3,7 +3,7 @@ type: task
 title: 'DS2 travel: D2RG01 east exit back to D2RG32'
 description: 'D2RG01 Exit0 (GPL 30@0x0184 -> D2RG32) opens its dialog S0304D5A, but the chosen transition''s LeaveAreaLUA never runs and object 3508''s NOORDERS encounter dialog S045D078 takes over; find why and prove the exit by scenario.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 depends_on: [/tasks/ds2-teleport-regions.md]
@@ -25,3 +25,5 @@ generated:
 
 ## Done when
 A scenario walks D2RG01 -> D2RG32 by Exit0, or the task records why it cannot yet (with a follow-up task).
+
+**Result (2026-12-03):** done. Clicking Exit0 works: scenario `ds2_exit_d2rg01` (partial build `build_ds2.py ab 32 1 3b`) clicks (6090,4224), dialog S0304D5A 'Take the road to Tyr?' ends by transition 15 (gflag[83] = 1, gnum[22] = 256) and the party arrives in D2RG32; 4/4 expects pass. It passes with object 3508's encounter loop left on (no `PN3508_1` pre_global), so the encounter only took over in the first session because the exit was walked into. No translator change. Follow-ups: [ds2-exit-walk-in](/tasks/ds2-exit-walk-in.md) (why a walk-in opens the dialog but drops its actions) and [ds2-d2rg01-empty-actionoverride](/tasks/ds2-d2rg01-empty-actionoverride.md) (12 empty ActionOverride errors on loading D2RG01).
