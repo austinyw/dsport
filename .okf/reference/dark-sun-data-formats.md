@@ -35,7 +35,7 @@ Verified against our files with `tools/gff.py`. Deeper specs: `ref/opends/docs/r
   - `GPL ` scripts (217 in DS1, 330 in DS2) and `MAS ` region masters (MAS id = region id; MAS 99 = global).
   - `GPLI`/`GPLX` indices (GPLX 1 [0x3DE:+0x63] = SEARCH field types).
   - `NAME` (item names, 25-byte records), `IT1R` (item types, 115 × 20 bytes in DS1), `PORT` portraits (the only portrait store; chunk id = portrait id the dialog opcodes pass). DS1: 112 chunks, 32x32 RLE whose rows decode upside-down (flip vertically); DS2: 178 chunks, 72x72 PLNR (one 73x72). Built to D1P/D2Pnnn{L,M,S}.bmp + pictures.2da by tools/portraits.py.
-  - `PAL ` (DS1 region palette = **PAL <region id>**, FF uses PAL 1), `WALL` (DS1 only).
+  - `PAL ` (DS1 region palette = **PAL <region id>**, FF uses PAL 1), `WALL` (DS1 only). Region palettes differ from PAL 1 at 80-127 and 224-239 (region tint), a few regions also at 240-248 and odd low entries; regions 2-5 use PAL 1 unchanged. RESOURCE PAL 1000 (UI) differs from PAL 1 at the same 80-127/224-239. OBJEX sprites use those entries heavily (~10% of pixels at 96-111, ~1% at 240-252), so the port writes each placed sprite with its region's palette and PCs, spawned creatures and effects with PAL 1 (`Game.world_pal`); no object is placed in two regions with different palettes (sprite-palettes, 2026-12-03).
 - **SEGOBJEX (DS1) / OBJEX (DS2)**:
   - `OJFF` 16 bytes: `xoff, yoff, z, ..., bmp_id@12, scmd_id@14`.
   - `RDFF` records: entry types 1 = object/item, 2 = combat, 4 = character.

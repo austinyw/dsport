@@ -1,0 +1,15 @@
+{
+  "name": "sprite_palette_rg0d",
+  "about": "Sprites take their region's palette (task sprite-palettes): the mirrors (DS2002) in D1RG0D are drawn with GPLDATA PAL 13, D1RG0D's own palette, not the UI palette PAL 1000. Compare with sprite_palette_rg07 (PAL 7).",
+  "start": {
+    "area": "D1RG0D",
+    "pos": [4503, 4300],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 40,
+  "steps": [
+    {"wait": 1500},
+    {"expect": "Exists(\"DS2002\")", "label": "the mirrors are in D1RG0D"},
+    {"shot": "mirrors_rg0d"}
+  ]
+}
