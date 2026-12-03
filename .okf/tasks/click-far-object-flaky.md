@@ -3,7 +3,7 @@ type: task
 title: 'Scenario click_far_object fails "PC not adjacent to statue" under load'
 description: 'click_far_object failed 1 of 3 full harness --all -j4 runs on 2026-12-03: step 9 py assertion "PC not adjacent to statue: (3012,4350)", the PC ended ~410 px south of the statue (3012,3939).'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
@@ -27,3 +27,6 @@ Run `harness.py --all -j4 --retry 0 click_far_object` eight times, read a failin
 
 ## Done when
 `click_far_object` passes 8/8 in parallel and in three `harness.py --all` runs in a row without reruns.
+
+## Outcome (2026-12-03)
+Cause: the harness writes Player1's start position into `DSHPOS` before `ready` (`DSHarness.POS_VAR`), and the failing read `(3012,4350)` is exactly `start.pos`. The `SaveObjectLocation` action queued by step 9's `do` had not run within its 200 ms under `-j4` load, so the `py` check read the stale start position; the PC had arrived (the S067E77F dialog only opens on arrival). Fix: clear `DSHPOS` with a `py` step, queue the `SaveObjectLocation`, then `until` `!Global("DSHPOS","GLOBAL",0)` before checking. Result: 8/8 in parallel (`--all -j4 --retry 0`, 39 s).Three full `harness.py --all -j4 --retry 0` runs in a row: 121/121 each (522 s, 514 s, 528 s).
