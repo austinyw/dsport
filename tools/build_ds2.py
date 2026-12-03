@@ -24,7 +24,7 @@ import rgn2area
 from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
-import actors, buildlock, items
+import actors, buildlock, cdimage_intr, items
 import dialogui, fonts, loadui, mapflags, music, portraits, rules, startui, storeui
 import buildstamp
 from translate import journal
@@ -34,6 +34,31 @@ START_REGION = 0x32      # DS2 opens in region 50 (RGN032.GFF) ...
 START_PX = (1192, 1496)  # ... at these original pixels: DS2 DSUN.EXE file offset 0x1CD71 sets DS:140C/140E/1410
                          # to 50/1192/1496 on a new game, the same code as DS1's DS:117C/117E/1180 (0x2A/488/152)
 SKIP = (0xFF,)           # the scratch region, as in DS1
+
+
+NEW_GAME_LINE = 'DS2INTR49'                                # the global that plays INTR49 once per new game
+
+
+def intr_lines(bino):
+    """Dregoth's transition lines (INTR<n>.VOC, only on the CD image) -> bino/intr<n>.wav; none without the image."""
+    try:
+        ids = cdimage_intr.extract_intr(DS2_DATA, bino)
+    except FileNotFoundError as e:
+        print(f'  transition lines: none ({e})')
+        return []
+    print(f'  transition lines: {len(ids)} (intr<n>.wav from the CD image)')
+    return ids
+
+
+def new_game_line(src, area):
+    """Prepend to the start area's script: INTR49, DS2's new-game line, once (area-transition-screens)."""
+    path = os.path.join(src, 'baf', area.name + '.baf')
+    old = open(path, encoding='utf-8').read() if os.path.exists(path) else ''
+    block = (f'// DS2 new game: Dregoth\'s line INTR49 once (ds2-build-intr-speech)\nIF\n'
+             f'  Global("{NEW_GAME_LINE}","GLOBAL",0)\nTHEN\n  RESPONSE #100\n'
+             f'    SetGlobal("{NEW_GAME_LINE}","GLOBAL",1)\n    PlaySoundNotRanged("INTR49")\n    Continue()\nEND\n\n')
+    open(path, 'w', encoding='utf-8').write(block + old)
+    area.script = area.name
 
 
 def extract(regions=None):
@@ -86,6 +111,9 @@ def extract(regions=None):
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
                                   item_types=item_types, sound_prefix='D2S', pic_prefix='D2P',
                                   journal_entries=journal.DS2_ENTRIES, pc_game=Game(DS1_DATA))
+    intr = intr_lines(bino)
+    if START_REGION in areas and 49 in intr:
+        new_game_line(src, areas[START_REGION])
     for a in areas.values():
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
