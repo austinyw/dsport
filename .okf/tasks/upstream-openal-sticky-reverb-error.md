@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: a failed OpenAL reverb call silences the music stream (demo game)'
 description: 'In GemRB''s demo game on OpenAL, setting the area reverb fails ("Reverb decay time out of range") and leaves a sticky AL error; the next music Feed reads it as its own ("Unable to create stream buffer: 0xa003") and music never starts. Clear or check AL errors where they happen.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 7
 size: S
 depends_on: []
@@ -33,3 +33,16 @@ A failed EFX reverb call cannot make a later, unrelated OpenAL call report failu
 
 ## Done when
 A commit on `pr-openal-sticky-reverb-error` is ready to push; `task_state: needs-user` for the push and PR.
+
+## Result (2026-12-02)
+- **Branch** `pr-openal-sticky-reverb-error` in `D:\Downloads\gemrb\gemrb-wt\pr-openal-sticky-reverb-error`, on upstream master a6e366082, two signed commits ready to push to `origin`:
+  - `9f75fdc64 OpenALBackend::SetReverbProperties: check for errors` (one `CheckALError(..., WARNING)` after the effect setup: reports a failed reverb call there and clears it).
+  - `0987b8b10 Map::MapReverb: ignore decay times EFX does not accept` (accept 0.1-20 s instead of 0-20; 0.0 keeps the preset's decay, which OpenAL already kept when it rejected the value, so no audible change).
+- **Cause:** `unhardcoded/shared/reverb.2da` rows NO_REVERB, OUTSIDE, Outdoors, Outdoors_Slap have DECAY 0.0; EFX's `AL_REVERB_MIN_DECAY_TIME` is 0.1. OUTSIDE is the fallback for outdoor areas without a `reverbs.2da` entry (the demo's AR0100) and is mapped to 70 BG1 and 44 BG2/BG2EE/BGEE areas (profile 4); 6 more use Outdoors_Slap (18), e.g. BG2 AR0020, AR0300. So not demo-only; real games were checked from the tables, not played.
+- **Tested** (demo, OpenAL Soft 1.22.2 wave writer, 440 Hz WAV as `demo/music/MX0100/MX0100A.wav`, 15 s): master: `Reverb decay time out of range` + `Unable to create stream buffer: 0xa003`, capture silent; first commit only: `[OpenAL/WARN]: Unable to set reverb properties`, music plays; both: no AL error, music plays. `upstream_check.py lint` 0 findings, clang-format 17 clean on the changed lines.
+- **Review** (`/code-review medium`): nothing against the change. Pre-existing bugs filed: [upstream-openal-efx-init-checks](/tasks/upstream-openal-efx-init-checks.md), [upstream-mapreverb-profile-gaps](/tasks/upstream-mapreverb-profile-gaps.md). Noted, not filed: OpenAL Soft keeps errors per context, so the music thread's `Feed` and the main thread's reverb check could still read each other's error in a narrow race (pre-existing, same for every `CheckALError`).
+- **Texts:** `D:\Downloads\gemrb\pr-text\issue-openal-sticky-reverb-error.md` (open first), `pr-openal-sticky-reverb-error.md` (`Fixes #<issue>`).
+- **Pitfall:** a fresh `tools/gemrb_build.py` build has **no EFX** (`EFX not available.` in the log) until the build is configured a second time; check `config.h` for `HAVE_OPENAL_EFX_H` before any reverb test. Filed upstream: [upstream-efx-configure-order](/tasks/upstream-efx-configure-order.md).
+
+## Needs user
+Open the issue, push `pr-openal-sticky-reverb-error` to `origin` and open the PR with the texts above (fill in the issue number).
