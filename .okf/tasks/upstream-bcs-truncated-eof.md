@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: a BCS truncated inside a response hangs the loader; other silent BCS stops'
 description: 'ReadResponse loops forever at EOF (ReadLine returns Error and leaves the old line), CacheScript drops the rest of a script silently when the line after a block is not CR, and ReadResponse may index actionflags with an invalid action ID.'
 status: draft
-task_state: todo
+task_state: in-progress
 priority: 5
 size: S
 depends_on: [/tasks/upstream-bcs-null-response-set.md]
@@ -25,3 +25,12 @@ Found by `/code-review medium` on [upstream-bcs-null-response-set](/tasks/upstre
 2. `CacheScript` (GameScript.cpp ~1850) reads and ignores the line after each block without checking it is `CR`; when the stream is out of step the next `ReadResponseBlock` sees a non-CR line and the rest of the script is dropped with no log. Log the same error as the null-block check (or when stopping before EOF).
 3. Check `ReadResponse` ~248-259: after logging "Invalid script action ID!" it still reads `actionflags[aC->actionID]` (line ~259); if the ID can be >= MAX_ACTIONS, that is an out-of-bounds read like the one fixed in [upstream-bcs-trigger-id-bounds](/tasks/upstream-bcs-trigger-id-bounds.md).
 Test like `tools/gemrb_bcs_null_rs_test.py` (append a block cut off after an AC line, without `RE`/`RS`/`CR`/`SC`). Same upstream workflow as other PR tasks, plus a `-submit` task. May fold into one PR if all three are small.
+
+## Progress (2026-12-03)
+- **Branch** `pr-bcs-truncated-eof` (`D:\Downloads\gemrb\gemrb-wt\pr-bcs-truncated-eof`), **stacked** on `pr-bcs-null-response-set` (`2fdff3da0`, same `CacheScript` check): one new signed commit `90421bdae` `GameScript: stop at a truncated or out of step script block`. `ReadResponse` (ParseBCS.cpp ~266) also breaks when `ReadLine` returns `Error`; `CacheScript` (GameScript.cpp ~1845) now checks the line closing each block is `CR` in the same condition as the null check, with one message `Script <name> has a broken or truncated block, ignoring it and the rest of the script!` (block dropped, earlier blocks kept).
+- Item 3 is **not a bug**: the invalid-ID branch sets `aC->actionID = 0` before `actionflags[aC->actionID]` is read.
+- The other `ReadLine` loops are safe: `ReadTrigger`, `ReadResponseSet`/`ReadResponse` and `ReadResponseBlock` use a fresh local `line`, which stays empty at EOF and fails the marker check.
+- **Real files**: a Python emulation of the parser (scratch, `build/bcscheck.py` in the worktree, not committed) over 695 BCS (the demo's 6 and the port's 689 in `build/ds1` / `work`) found every block closed by `CR` and every file ending at `SC`, so the stricter check drops nothing from well-formed scripts. No BG/IWD/PST BCS were on this PC.
+- **Test** `tools/gemrb_bcs_null_rs_test.py <install> <name> eof|nocr` (new modes). Baseline `gemrb-build\pr-bcs-null-response-set-install`: `eof` hangs on loading AR0100.bcs (log grew to 9.5 M lines of "Got confused parsing object line" in 15 s, DayNight never runs); `nocr` keeps the block silently. Fix `gemrb-build\pr-bcs-truncated-eof-install`: all four modes (`eof`, `nocr`, `rs`, `co`) alive after 15 s, error logged once, DayNight runs.
+- clang-format 17 on the changed lines: clean; `tools/upstream_check.py lint`: 0 findings.
+- Texts: `D:\Downloads\gemrb\pr-text\issue-bcs-truncated-eof.md` / `pr-bcs-truncated-eof.md`. Push and PR: [upstream-bcs-truncated-eof-submit](/tasks/upstream-bcs-truncated-eof-submit.md).
