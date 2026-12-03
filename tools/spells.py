@@ -22,7 +22,8 @@ Port choices (see .okf/gameplay/creature-spell-sets.md, "Spell files"):
   cell is 48 port px, so 3 px each. A circle's radius is its area (8BEB:086F doubles it, 612E:2DCC takes
   half): Fireball 80 = 5 cells = 240 px. A cone reaches area / 2 and spans 2 * atan2(5, 4) = 103 degrees
   (Cone of Cold's template 26: width s, length 2s/5; 612E:2982). A line is area / 2 wide (radius = area * 3/2).
-- Ranges (8BEB:07F3): (record range + per level * caster level) * 4 sixteenths; a cone's range is its area,
+- Ranges (8BEB:07F3): (record range + per level * caster level) * 4 sixteenths; a cone's range is its area
+  (the port uses its reach, area / 2: a cone aimed farther in GemRB hits no one; bout_pacing failed so),
   touch (-1) 8 and a short reach (-2) 28 sixteenths. GemRB's range unit is 16 px across (Feet2Pixels), so
   IE range = sixteenths * 3 / 16. GemRB caps a casting range at the caster's visual range.
 
@@ -166,8 +167,8 @@ def resref(sid):
 def ds_range(sid, level):
     """the DS range in sixteenths of a cell at caster level `level` (8BEB:07F3)."""
     rng = SPELLS[sid][3]
-    if sid in AREA and AREA[sid][0] == 'C':
-        return area_size(sid, level)
+    if sid in AREA and AREA[sid][0] == 'C':   # DS aims a cone as far as its size, but it reaches only half:
+        return area_size(sid, level) // 2   # GemRB casts once in range, so a farther aim hits no one
     if rng < 0:
         return {-1: 8, -2: 28}[rng]
     return (rng + RANGE_PER_LEVEL.get(sid, 0) * level) * 4
@@ -273,7 +274,7 @@ def selftest():
     check('MM range (720 + 120) * 4 sixteenths = 630', heads[0][1] == 630)
     check('Cause Light Wounds short reach 28 sixteenths = 5', parse(spl(73, 1, 2))[2][0][1] == 5)
     check('Ice Storm range at caster level 7 = 105', [h[1] for h in parse(spl(46, 1, 2))[2]] == [105])
-    check('Cone of Cold range = its area', [h[1] for h in parse(spl(59, 1, 2))[2]][:3] == [8, 15, 22])
+    check('Cone of Cold range = its reach', [h[1] for h in parse(spl(59, 1, 2))[2]][:3] == [4, 8, 11])
     check('cone 103 degrees', struct.unpack_from('<H', pro('C', 40), 0x224)[0] == 103)
     kind, level, heads = parse(spl(28, 1, 2))
     check('Fireball wizard level 3', (kind, level) == (WIZARD, 3))
