@@ -136,6 +136,7 @@ class DialogBuilder:
         self.runs = 0
         self.copies = 0
         self.depth = 0              # >0 while building a state's transitions (0 = at the dialog root)
+        self.reply_depth = None     # self.depth while run() builds a player reply (menu_trans, yes_no_trans)
         self.script_reads = set()   # static keys read by text-free code run as scripts (call_script)
         self.choices = []           # string_switch: [(cond, text)] lists; env holds ('choice', index)
         self.choice_ids = {}        # repr of a list -> its index (equal switches share one)
@@ -254,7 +255,7 @@ class DialogBuilder:
         env = self.live_registers(chunk, addr, stack, env)
         try:
             key = (chunk, addr, stack, frozenset(env.items()),
-                   written(actions), not stale_writes(actions))
+                   written(actions), not stale_writes(actions), self.in_reply())
             hash(key)
         except TypeError:
             return self._run(chunk, addr, stack, env, actions)
@@ -342,10 +343,12 @@ class DialogBuilder:
                     if sw:                                 # menu reply texts picked by a switch: no fork
                         end, vals = sw
                         env.update(vals); addr = end; continue
-                if 'prefix' in env and self.has_random(f):
-                    # a random fork stays on the cut text's page: moved up into a menu reply, menu_trans would
-                    # keep only one of its cases
-                    return self.flush_prefix(chunk, addr, stack, env, actions, root)
+                if 'prefix' in env and self.has_random(f) and self.flush_at_random(env):
+                    # in a player reply a random fork moved up into the reply would keep only one of its cases
+                    # (menu_trans): the finished sentences before the cut become a page whose continue
+                    # transitions fork. Elsewhere the cases are a text state's continue transitions anyway
+                    # (G0220001's "Goodbye, and may your" + "boots be free of sand.")
+                    return self.flush_prefix(chunk, addr, stack, env, actions, root, keep_tail=True)
                 guard = n == 'IF' and self.exit_guard(chunk, nxt)
                 alts = self.branch(chunk, nxt, tgt, stack, env, actions, env.get('accum', ('num', 0)), ins,
                                    guard=guard)
@@ -394,8 +397,9 @@ class DialogBuilder:
                     # last resort (driver): a random switch takes its first case (no player-visible choice)
                     self.note(chunk, ins, 'random switch fixed to its first case (dialog too big)')
                     env = env2; addr = nxt; continue
-                if 'prefix' in env and self.has_random(self.cond_of(test, env, chunk, ins, quiet=True)):
-                    return self.flush_prefix(chunk, addr, stack, env, actions, root)   # see IF
+                if ('prefix' in env and self.flush_at_random(env)
+                        and self.has_random(self.cond_of(test, env, chunk, ins, quiet=True))):
+                    return self.flush_prefix(chunk, addr, stack, env, actions, root, keep_tail=True)  # see IF
                 alts = self.branch(chunk, nxt, nxt_case, stack, env2, actions, test, ins, else_env=env)
                 if alts is not None:
                     return alts
@@ -937,13 +941,32 @@ class DialogBuilder:
         return n in self.PREFIX_NOOP or n in ('PRINT_NEWLINE', 'IFCOMPARE', 'COMPARE', 'ORELSE', 'CMPEND',
                                               'CALL_LOCAL', 'CALL_GLOBAL')
 
-    def flush_prefix(self, chunk, addr, stack, env, actions, root):
-        """The carried text as its own page, going on from `addr` (where it was cut short)."""
+    SENTENCE_BREAK = re.compile(r'[.!?:;]["\')\]*]*\s+(?=\S)')
+
+    def flush_at_random(self, env):
+        """Does a random fork stop the carried sentence? Only in a player reply (in_reply), and only when
+        the carried text has a finished sentence to show first: a bare fragment ("Goodbye, and may your"
+        printed right in a reply) goes on into the cases, and menu_trans keeps one of them (one whole
+        sentence reads better than a fragment page)."""
+        return self.in_reply() and bool(self.SENTENCE_BREAK.search(''.join(env['prefix'])))
+
+    def flush_prefix(self, chunk, addr, stack, env, actions, root, keep_tail=False):
+        """The carried text as its own page, going on from `addr` (where it was cut short). keep_tail (a
+        random fork in a player reply): the page ends at the last finished sentence and the unfinished rest
+        stays carried, so the page's continue transitions merge it with each case (G0220001: "... future."
+        then "Goodbye, and may your boots be free of sand.")."""
         env = dict(env); pre = env.pop('prefix')
+        head = pre
+        if keep_tail:
+            text = ''.join(pre)
+            cut = [m.end() for m in self.SENTENCE_BREAK.finditer(text)]
+            if cut:
+                head = (text[:cut[-1]],)
+                env['prefix'] = (text[cut[-1]:],)
         key = ('P', pre, tuple(actions) if root else (), chunk, addr, stack, self.fz(env))
         idx = self.memo.get(key)
         if idx is None:
-            idx = self.new_state(key, C.join_text(list(pre)) or '...')
+            idx = self.new_state(key, C.join_text(list(head)) or '...')
             self.depth += 1
             try:
                 self.states[idx]['trans'] = self.capped(self.continue_trans(
@@ -1064,7 +1087,7 @@ class DialogBuilder:
             if not labels:
                 continue
             fa = gplir.addr_of(func)
-            alts = self.run(chunk, fa, push(stack, (chunk, after)), renv, post)
+            alts = self.reply_run(chunk, fa, push(stack, (chunk, after)), renv, post)
             if len(alts) > 1 and any(self.has_random(a.cond) for a in alts):
                 # a player reply cannot branch randomly in IE: keep the default (non-random) case
                 det = [a for a in alts if not self.has_random(a.cond)] or alts[:1]
@@ -1092,11 +1115,23 @@ class DialogBuilder:
         for label, v in (('Yes', 1), ('No', 0)):
             e = dict(env)
             e['accum'] = subst_yes_no(env['accum'], v)
-            for a in self.run(chunk, addr, stack, e, post):
+            for a in self.reply_run(chunk, addr, stack, e, post):
                 if a.cond == ('const', False):
                     continue
                 out.append({'text': label, 'cond': a.cond, 'actions': a.actions, 'next': a.target})
         return self.capped(out)
+
+    def in_reply(self):
+        """Does run() build a player reply's transitions (not a state reached from one)?"""
+        return self.reply_depth == self.depth
+
+    def reply_run(self, *args):
+        """run() for a player reply: a random fork there cannot carry a cut sentence (see _run's IF)."""
+        saved, self.reply_depth = self.reply_depth, self.depth
+        try:
+            return self.run(*args)
+        finally:
+            self.reply_depth = saved
 
     @staticmethod
     def continue_trans(alts):
