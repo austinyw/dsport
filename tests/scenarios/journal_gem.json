@@ -1,0 +1,62 @@
+{
+  "name": "journal_gem",
+  "about": "Quest journal (translate/journal.py): the tied-up prisoner in the arena (318, dialog G00503A3), already given water (GF026/GF031 = 1, his 'Thank you again' greeting), is asked where the gem is; his answer sets GF028, and the global script BALDUR adds the quest entry 'The Hidden Gem' to the journal's quest section.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      2100,
+      1060
+    ],
+    "globals": {
+      "GF026": 1,
+      "GF031": 1,
+      "GF032": 0,
+      "GF028": 0
+    },
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "journal": "Hidden Gem",
+      "absent": true,
+      "label": "no gem entry before the talk"
+    },
+    {
+      "talk": "DS318"
+    },
+    {
+      "say": "keep living"
+    },
+    {
+      "continue": true
+    },
+    {
+      "say": "where is the gem"
+    },
+    {
+      "continue": true
+    },
+    {
+      "say": "goodbye"
+    },
+    {
+      "continue": true
+    },
+    {
+      "until": "Global(\"JQGEM1\",\"GLOBAL\",1)",
+      "timeout": 3000
+    },
+    {
+      "expect": "Global(\"GF028\",\"GLOBAL\",1)",
+      "label": "prisoner told where the gem is (GF028=1)"
+    },
+    {
+      "journal": "Hidden Gem",
+      "section": "quest",
+      "label": "journal has the gem quest entry"
+    }
+  ]
+}
