@@ -3,7 +3,7 @@ type: task
 title: 'Fill the quest journal table'
 description: 'Add journal entries for the main DS1 quests and their outcomes to translate/journal.py.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: [/tasks/journal-quest-tracking.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 The journal tracks every main DS1 quest: each one gets an entry when it starts and moves to the done section when it ends (an entry with `solves`).
+
+Result (2026-12-02): `journal.ENTRIES` now covers the escape start (GF548), the gem (GF028 hint, GF512 given to Mirlon, solves it) and the Teaquetzl chain (GF650 prophecy, GF278 army, GF631 victory solves both; `solves` accepts a list). Scenarios `journal_escape`, `journal_gem_given`, `journal_teaquetzl`. The allies and the escape/standing-stones ends had no clean flag yet: [alliance quests](/tasks/journal-alliance-quests.md), [escape end and standing stones](/tasks/journal-escape-stones-ends.md).
 
 ## Context
 - [Journal tracks quests and decisions](/tasks/journal-quest-tracking.md) built the mechanism: `tools/translate/journal.py` `ENTRIES` (flag write → text, section) becomes blocks in the global script BALDUR.baf. It has one entry so far (GF028, Semyon tells where the gem is).
