@@ -203,6 +203,11 @@ def _give(ins, env, chunk):
     tgt = C.obj_ref(to, env, chunk)
     if tgt is None:
         return [], 'GIVE to a computed object'
+    if env.get('_dead') is not None and C.obj_id(to, env, chunk) == env['_dead']:
+        # a DS2 death handler gives to the corpse so it lies in its loot (GPL 123@0x036e). GemRB drops a dead
+        # actor's items once, before its death variable counts, and runs no actions on it after: an item given
+        # later stays out of reach. Player1 gets it instead (at their feet when full).
+        tgt = 'Player1'
     f = C.static(frm, env, chunk)
     if f == NEW:                                       # new items; GemRB drops them at the feet when full
         return [f'GiveItemCreate("{res}",{tgt},0,0,0)'] * max(1, c), None
