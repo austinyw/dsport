@@ -89,10 +89,9 @@
     },
     {
       "combat": {
-        "attacker": "Defiler",
-        "target": "Rampager"
+        "result": "Damage"
       },
-      "label": "Celgor fights the rampager (he attacks it; with its AC -4 his fist rarely hits: bout_pacing)"
+      "label": "Celgor fights: he casts his memorised spells first (DSCOMBAT; spell damage is logged without an attacker; creature-spell-ai), so he may not swing at the rampager in the first seconds (bout_pacing)"
     },
     {
       "expect": "Global(\"GF016\",\"GLOBAL\",0)",

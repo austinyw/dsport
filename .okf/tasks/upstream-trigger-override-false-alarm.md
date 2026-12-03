@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: false "overrides existing trigger" for identical object triggers'
 description: 'SetupOverrideTriggers compares the base trigger''s flags (which include TF_HAS_OBJECT) with the override''s flags before TF_HAS_OBJECT is added, so a trigger with an object parameter that trigger.ids and gemtrig.ids define identically logs a bogus "X overrides existing trigger N X".'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 8
 size: S
 depends_on: [/tasks/gemrb-source-build.md]
@@ -30,5 +30,7 @@ GemRB logs an override only when the trigger at that code actually changes.
 ## Done when
 The commit is ready on `pr-trigger-override-flags` after the self-review, and a run with our trigger.ids logs no same-name override line.
 
-## Waiting on the user (2026-12-02)
-The user set every upstream MR task to needs-user: they take these up themselves. Workers leave it alone; reopen only when the user says so.
+## Reshaped (2026-12-02): open work task
+Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Who does what", user decision 2026-12-02): this task does everything Claude can do, including the owed `/code-review medium` (unattended workers may now run it, at medium only); the push and PR are [upstream-trigger-override-false-alarm-submit](/tasks/upstream-trigger-override-false-alarm-submit.md). Any "for the user" steps above that are review or checks now belong here.
+- No work done yet: do the whole task (Done when above) from current `upstream/master`.
+- build `pr-trigger-override-flags` from current `upstream/master` with `tools/gemrb_build.py`, run the test; clang-format 17 on the changed lines (`D:\Downloads\gemrb\tools-cf17\clang_format\data\bin\clang-format.exe`, see the conventions); `/code-review medium` on the branch (commit first) and fix the real findings; `tools/upstream_check.py lint` exit 0; search open upstream issues/PRs for the same fix (`gh`); write the issue and PR texts to `D:\Downloads\gemrb\pr-text\issue-trigger-override-flags.md` / `pr-trigger-override-flags.md` (from the draft below, if any); then set this task `done`.

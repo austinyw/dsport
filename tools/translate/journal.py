@@ -17,11 +17,61 @@ SetGlobal before adding an entry."""
 SECTIONS = {'main': 0, 'quest': 1, 'done': 2}
 
 # key: stable id (the seen flag is JQ<key>); var/value: the DS flag write that adds the entry
+# solves: a key or a list of keys whose entries move to the done section.
+# GF005 is not a quest flag: many unrelated dialogs use it as a scratch value (0/1).
 ENTRIES = [
+    {'key': 'ESC1', 'var': 'GF548', 'value': 1, 'section': 'quest',
+     # G1430349 (Mirlon, slave pens, region 29) s60 @4334: "Escape? ... first we will need money."
+     'text': 'Escape from the Slave Pens\n\nMirlon, a slave held in the pens below the arena, will try to '
+             'escape with us. First he needs something valuable to bribe the guards with.'},
     {'key': 'GEM1', 'var': 'GF028', 'value': 1, 'section': 'quest',
      # G00503A3 (arena prisoner 318, region 2A) s13/s19: "Where is the gem?" -> @13
      'text': 'The Hidden Gem\n\nSemyon, a prisoner tied up in the arena, says a gem is hidden in one of the '
              'grain pots: in the kitchen, in the storage room, or near the fountain.'},
+    {'key': 'GEM2', 'var': 'GF512', 'value': 1, 'section': 'done', 'solves': 'GEM1',
+     # G1430349 (Mirlon) s50 @4345, after "Give the gem to Mirlon? Yes": his patron bribed the guard captain
+     'text': 'The Gem for Mirlon\n\nWe gave the gem to Mirlon. A secret patron of his in the city has bribed '
+             'the guard captain; now we only have to get past the guards.'},
+    {'key': 'TQZ1', 'var': 'GF650', 'value': 1, 'section': 'quest',
+     # S1839CCC/S183B0BE (Chahl's council, Teaquetzl, region 0B) and G1830001: "Excellent! ... Make sure you
+     # visit the visionary." The visionary (G1860001) then asks for the hearts of the standing stones.
+     'text': 'The Prophecy of Teaquetzl\n\nChahl, leader of the free village of Teaquetzl, believes we are the '
+             'heroes of the visionary\'s prophecy: an army is coming to destroy the village, and we are to save '
+             'it. Chahl asks us to visit the visionary first.'},
+    {'key': 'WAR1', 'var': 'GF278', 'value': 1, 'section': 'quest',
+     # S1849244 (Teaquetzl council) @5349: "the Drajian army is on the march ... Chahl will brief you."
+     'text': 'The Drajian Army\n\nThe army of Draj is on the march against Teaquetzl. Chahl will brief us on '
+             'the plan: the warriors of Teaquetzl and our allies must meet it in the field.'},
+    {'key': 'WAR2', 'var': 'GF631', 'value': 1, 'section': 'done', 'solves': ['TQZ1', 'WAR1'],
+     # G1760001 (Teaquetzl, region 0B): "If you had not turned back the Drajian army, all the slave villages..."
+     'text': 'Victory over Draj\n\nThe Drajian army has been turned back. Teaquetzl and the free villages '
+             'honor us as the heroes the visionary foretold.'},
+    # Allies against Draj (task journal-alliance-quests): an entry when the party meets each leader, moved to
+    # done when that ally joins. No flag marks a final refusal (Chaya's @3200 sets none).
+    {'key': 'CED1', 'var': 'GF192', 'value': 1, 'section': 'quest',
+     # G0390001 (Chaya, region 1F) @3174 "I am Chaya, the village leader... Are you oppressors, like the bandits?"
+     'text': 'The Warriors of Cedrilte\n\nChaya leads the village of Cedrilte, which suffers from bandit raids. '
+             'If she can be won over, her warriors could stand with Teaquetzl against Draj.'},
+    {'key': 'CED2', 'var': 'GF136', 'value': 1, 'section': 'done', 'solves': 'CED1',
+     # G0390001 @3196 "we gladly agree to your alliance! We will send our warriors" (or @3199, reluctantly)
+     'text': 'Cedrilte Joins the Alliance\n\nChaya has agreed to join the alliance against Draj. Her warriors, '
+             'led by Uskuye, will march to Teaquetzl.'},
+    {'key': 'HES1', 'var': 'GF177', 'value': 1, 'section': 'quest',
+     # G0350001 (Hesutu, region 1A) @2312 "City troops killed my tribe", @2320 "left me without a focus in life"
+     'text': 'The Last of Rukdrahch\'s Tribe\n\nHesutu is the last of Rukdrahch\'s tribe, which the city troops wiped out. He has lost '
+             'his purpose in life; perhaps he could still help the free villages against Draj.'},
+    {'key': 'HES2', 'var': 'GF178', 'value': 1, 'section': 'done', 'solves': 'HES1',
+     # G0350001 @2343 "Will you supply weapons to Teaquetzl?" -> @2345 "Yes, I will do so... a new tribe!"
+     'text': 'Weapons for Teaquetzl\n\nHesutu will supply weapons to Teaquetzl. He means to found a new tribe '
+             'that carries on Rukdrahch\'s purpose, and ours.'},
+    {'key': 'KAL1', 'var': 'GF719', 'value': 1, 'section': 'quest',
+     # G20809E0 (Kalinin, region 08) @724 "I am Kalinin. I speak for all in this group."; set on every exit
+     'text': 'A Band of Travelers\n\nKalinin speaks for a group of travelers with wagons and children. They might '
+             'join our alliance against Draj.'},
+    {'key': 'KAL2', 'var': 'GF268', 'value': 1, 'section': 'done', 'solves': 'KAL1',
+     # G20809E0 @731 "we'll gladly join your alliance... Where shall we meet you?" @732 "Meet me at Teaquetzl." @733
+     'text': 'Kalinin Joins the Alliance\n\nKalinin\'s people will hide their wagons and children in a village, '
+             'then meet us at Teaquetzl to fight Draj.'},
 ]
 
 
@@ -36,8 +86,9 @@ def blocks(ctx, entries=ENTRIES):
     out = [f'// Quest journal: {len(entries)} entries (translate/journal.py)\n']
     for e in entries:
         acts = [f'AddJournalEntry({ctx.string_ref(e["text"])},{SECTIONS[e["section"]]})']
-        if e.get('solves'):
-            acts.append(f'SetQuestDone({ctx.string_ref(by_key[e["solves"]]["text"])})')
+        solves = e.get('solves') or []
+        for key in [solves] if isinstance(solves, str) else solves:
+            acts.append(f'SetQuestDone({ctx.string_ref(by_key[key]["text"])})')
         acts += [f'SetGlobal("{seen_var(e)}","GLOBAL",1)', 'Continue()']
         out.append(f'IF\n  Global("{e["var"]}","GLOBAL",{e["value"]})\n  !Global("{seen_var(e)}","GLOBAL",1)\n'
                    f'THEN\n  RESPONSE #100\n' + ''.join(f'    {a}\n' for a in acts) + 'END\n')

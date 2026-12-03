@@ -1,0 +1,22 @@
+{
+  "name": "journal_teaquetzl",
+  "about": "Quest journal (translate/journal.py), the Teaquetzl chain: GF650 = 1 (Chahl's council, 'visit the visionary') adds 'The Prophecy of Teaquetzl', GF278 = 1 (S1849244, the Drajian army marches) adds 'The Drajian Army', GF631 = 1 (G1760001, the army turned back) adds 'Victory over Draj' to the done section and moves both earlier entries there. Starts in D1RG29 like journal_entries.",
+  "start": {"area": "D1RG29", "pos": [2920, 2634], "globals": {"GF650": 0, "GF278": 0, "GF631": 0}, "pre_globals": {"DS_AREA": 1042}},
+  "timeout": 50,
+  "steps": [
+    {"wait": 1000},
+    {"journal": "Prophecy of Teaquetzl", "absent": true, "label": "no prophecy entry before the flag"},
+    {"do": "SetGlobal(\"GF650\",\"GLOBAL\",1)", "time": 300},
+    {"until": "Global(\"JQTQZ1\",\"GLOBAL\",1)", "timeout": 3000},
+    {"journal": "Prophecy of Teaquetzl", "section": "quest", "label": "prophecy quest open"},
+    {"do": "SetGlobal(\"GF278\",\"GLOBAL\",1)", "time": 300},
+    {"until": "Global(\"JQWAR1\",\"GLOBAL\",1)", "timeout": 3000},
+    {"journal": "The Drajian Army", "section": "quest", "label": "army quest open"},
+    {"do": "SetGlobal(\"GF631\",\"GLOBAL\",1)", "time": 300},
+    {"until": "Global(\"JQWAR2\",\"GLOBAL\",1)", "timeout": 3000},
+    {"journal": "Victory over Draj", "section": "done", "label": "victory entry in the done section"},
+    {"journal": "Prophecy of Teaquetzl", "section": "done", "label": "prophecy quest solved"},
+    {"journal": "The Drajian Army", "section": "done", "label": "army quest solved"},
+    {"journal": "The Drajian Army", "section": "quest", "absent": true, "label": "army quest no longer open"}
+  ]
+}

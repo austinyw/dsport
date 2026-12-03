@@ -3,7 +3,7 @@ type: task
 title: 'Offer the rest-dream null check to GemRB upstream'
 description: 'Game::RestParty dereferences GetResourceStream("drmtxt2") without a null check (and leaks the stream), so any rest with a dream crashes a game type without drmtxt2.2da. The port works around it with an empty override/drmtxt2.2da.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 7
 size: S
 depends_on: []
@@ -63,3 +63,8 @@ I used Claude (an AI assistant) to write this change and the test; I have review
 - [x] Tested in-game (demo)
 ```
 (Check the checklist against the current `.github/PULL_REQUEST_TEMPLATE.md`.)
+
+## Reshaped (2026-12-02): open work task
+Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Who does what", user decision 2026-12-02): this task does everything Claude can do, including the owed `/code-review medium` (unattended workers may now run it, at medium only); the push and PR are [drmtxt2-upstream-mr-submit](/tasks/drmtxt2-upstream-mr-submit.md). Any "for the user" steps above that are review or checks now belong here.
+- The test runner is `tools/gemrb_rest_dream_test.py`.
+- rebase `pr-drmtxt2-upstream-mr` on current `upstream/master` (it is on 1900789bd or a6e366082), rebuild with `tools/gemrb_build.py`, rerun the test above; clang-format 17 on the changed lines (`D:\Downloads\gemrb\tools-cf17\clang_format\data\bin\clang-format.exe`, see the conventions); `/code-review medium` on the branch (commit first) and fix the real findings; `tools/upstream_check.py lint` exit 0; search open upstream issues/PRs for the same fix (`gh`); write the issue and PR texts to `D:\Downloads\gemrb\pr-text\issue-drmtxt2-rest-dream.md` / `pr-drmtxt2-rest-dream.md` (from the draft below, if any); then set this task `done`.

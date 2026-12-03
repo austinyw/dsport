@@ -3,11 +3,11 @@ type: task
 title: 'DSCOMBAT casts memorised spells; Celgor wins the first arena bout'
 description: 'Give the generic creature AI script a casting block so creatures with memorised DS spells cast them at enemies, then check the first arena bout (bout_pacing) against DS.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: [/tasks/creature-spell-memorize.md]
-touches: [gemrb/baf/DSCOMBAT.baf, tests/scenarios/]
+touches: [gemrb/baf/DSCOMBAT.baf, gemrb/override/trigger.ids, tools/gen_ids.py, tests/scenarios/bout_pacing.json, tests/scenarios/arena_opening.json, .okf/gameplay/creature-spell-sets.md]
 tags: [combat, creatures, spells, ai]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Creatures with memorised spells cast them in combat through GemRB's own AI (`HaveSpell` / `Spell` blocks), so Celgor casts at the rampager.
+
+Result (2026-12-02): DSCOMBAT casts the set spells in a fixed order with `ForceMarkedSpell(1) HaveSpellRES` → `ForceSpellRES(...,0) RemoveSpellRES` (why not `SpellRES`, and the HaveSpellRES marked-spell bug: [Creature spell and psionic sets](/gameplay/creature-spell-sets.md), "Casting AI"). `bout_pacing` checks Celgor's spell damage and that he wins (rampager dead, Celgor alive; 4 of 4 runs, 28-31 s); `arena_opening` now checks spell damage instead of a staff swing. All 105 scenarios pass. Follow-ups: creature-spell-weights, spellres-bout-stuck, upstream-havespellres-marked.
 
 ## Context
 - `gemrb/baf/DSCOMBAT.baf` only attacks the nearest enemy. Native first: BG2-style `HaveSpell(...)` + `Spell(NearestEnemyOf(Myself), ...)` blocks, or a GemRB generic caster script if one fits.

@@ -10,9 +10,9 @@ task through the AGENTS.md session loop (start, work, finish; a blocker becomes 
 and exits, so every task starts with an empty context (the /clear of the manual loop). Nothing free:
 sleep --idle-min minutes and look again. A failed run backs off (doubling, at most 60 min).
 
-Cost guards: the model is pinned, each session is capped in dollars and turns, subagents and the
-/code-review skill are blocked, and when a session reports the 5-hour limit hit (or above 85 %) no worker
-starts another one until the limit resets.
+Cost guards: the model is pinned, each session is capped in dollars and turns, subagents are blocked,
+/code-review is allowed at `medium` only (user decision, 2026-12-02: upstream PR tasks need it), and when
+a session reports the 5-hour limit hit (or above 85 %) no worker starts another one until the limit resets.
 
   -n N          workers (default 3), started 20 s apart so their claims do not race
   --model M     model for every session (default opus)
@@ -59,10 +59,11 @@ through the AGENTS.md session loop, then stop.
    in .okf/tasks/ in this task's commit, without asking (AGENTS.md, "File follow-up tasks yourself").
 5. Finish: stop every background task (TaskStop), ExitWorktree with keep, then in the main checkout
    `.venv/Scripts/python.exe tools/session.py finish <slug>`.
-6. Don't spawn subagents and don't run the /code-review skill at any level: both are blocked here (one
-   max review cost more than ten ordinary tasks). If the task asks for a review, review the diff yourself
-   in this session, once; if it asks for a `max` or adversarial review, say in the task file that this
-   review is still owed and finish as needs-user (step 3).
+6. Don't spawn subagents (blocked here). /code-review is allowed only as `/code-review medium <target>`,
+   level and target always typed, at most once per task and only when the task asks for a review (an
+   upstream PR task always does); never low/high/xhigh/max/ultra (one max review cost more than ten
+   ordinary tasks). Commit before it, so a session killed during the review keeps the work. A task
+   that asks for any other level gets `medium`.
 7. This session is killed at {MAX_TURNS} turns or ${{budget}} of usage, and a killed session loses its work, so
    spend on the task, not on reading. Every call re-reads the whole conversation, so keep it small: read
    the part of a file you need (Grep first, then Read with offset/limit), never a whole large file and
@@ -75,8 +76,9 @@ SUMMARY = ('slug', 'outcome', 'why', 'filed')      # the session's closing lines
 MODEL = 'opus'          # pinned: without --model a worker follows the user's default (Fable: about 2x Opus)
 BUDGET = 10.0           # USD per session at list prices; ordinary tasks cost 1-7, a /code-review max 17-57
 LIMIT_STOP = 0.85       # start no new task above this share of the 5-hour limit: a 429 mid-task loses the work
-# Agent/Task: no subagents. Skill(code-review): its fork spawns its own subagents (12 per run in the logs).
-DISALLOWED = 'Agent,Task,Skill(code-review)'
+# Agent/Task: no subagents. /code-review stays allowed for its `medium` level (prompt rule 6, user
+# decision 2026-12-02); a `max` run spawned 12 subagents and cost 17-57 USD.
+DISALLOWED = 'Agent,Task'
 _procs, _lock, _out = set(), threading.Lock(), threading.Lock()
 _limit_until = 0.0      # epoch seconds: no worker starts a session before this (the 5-hour limit's reset)
 

@@ -3,6 +3,201 @@
 // (ENEMY) attack the party and its allies, allied ones (ALLY) attack enemies; neutral ones have no
 // NearestEnemyOf and do nothing. DS starts combat with FIGHT (and the party's attacks); here, as in BG,
 // a creature attacks the nearest enemy it sees (port decision: lean to BG rules). FIGHT maps to nothing.
+//
+// Casters first (creature-spell-ai): a creature with a memorised DS spell (actors.py writes its set's
+// DSSP<SPIN id>.SPL casts; .okf/gameplay/creature-spell-sets.md) casts it at the nearest enemy, in a fixed
+// order: kill / big damage first, then disablers, then small damage. DS picks by weight (SpellWeights)
+// and target type instead (not ported: creature-spell-weights). Every set spell is offensive.
+// ForceMarkedSpell(1) (always true) comes first because GemRB's HaveSpell returns false while the
+// creature's LastMarkedSpell is 0, before it looks at HaveSpellRES's resref (Triggers.cpp; stock 0.9.5).
+// The cast is ForceSpellRES at the caster's level (0) plus RemoveSpellRES (type 0: deplete one memorised
+// copy): in the arena bout a scripted SpellRES never reached the cast (401 tries in 40 s, nothing spent) while
+// ForceSpellRES hit at once; SpellRES's extra steps are the walk into range, the aura wait and CanCast. ForceSpell
+// also has no disruption window, like DS1 (a cast is the caster's turn). Range is not checked: See() gates it.
+// Order: Slay Living 137, Flame Strike 132, Cone of Cold 59, Poison 120, Fireball 28, Lightning Bolt 33,
+// Turn Pebble to Boulder 54, Ice Storm 46, Dehydrate 115, Hold Person 87, Blood Flow 109,
+// Stinking Cloud 23, Magic Missile 9, Melf's Acid Arrow 19, Cause Blindness or Deafness 96,
+// Cause Disease 98, Cause Fear 79, Cause Light Wounds 73.
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP137")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP137",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP137")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP132")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP132",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP132")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP059")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP059",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP059")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP120")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP120",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP120")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP028")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP028",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP028")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP033")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP033",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP033")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP054")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP054",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP054")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP046")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP046",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP046")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP115")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP115",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP115")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP087")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP087",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP087")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP109")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP109",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP109")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP023")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP023",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP023")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP009")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP009",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP009")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP019")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP019",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP019")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP096")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP096",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP096")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP098")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP098",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP098")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP079")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP079",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP079")
+END
+
+IF
+  See(NearestEnemyOf(Myself))
+  ForceMarkedSpell(1)
+  HaveSpellRES("DSSP073")
+THEN
+  RESPONSE #100
+    ForceSpellRES("DSSP073",NearestEnemyOf(Myself),0)
+    RemoveSpellRES("DSSP073")
+END
+
 IF
   See(NearestEnemyOf(Myself))
 THEN

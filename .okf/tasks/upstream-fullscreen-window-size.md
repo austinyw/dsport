@@ -1,7 +1,7 @@
 ---
 type: task
 title: 'Upstream PR: window shrinks after leaving fullscreen'
-description: 'Each fullscreen->windowed switch (Ctrl+F) shrinks the GemRB window by 16x14 px on the user''s PC. Cause found: WindowBlinds skins the window frame, and SDL restores the window by the unskinned frame size. A fix is committed on pr-upstream-fullscreen-window-size; the user decides whether it is worth an upstream PR.'
+description: 'Each fullscreen->windowed switch (Ctrl+F) shrinks the GemRB window by 16x14 px on the user''s PC. Cause: WindowBlinds skins the window frame, and SDL restores the window by the unskinned frame size. Fix rebased on a6e366082, retested, reviewed; issue and PR texts ready for the -submit task.'
 status: draft
 task_state: done
 priority: 2
@@ -22,7 +22,16 @@ generated:
 ## Goal
 Toggling fullscreen any number of times leaves the window at its original size, in an upstream GemRB PR.
 
-**Result (2026-12-02): route (b), submit it.** The user: "yes it is worth an upstream MR." Question 1 (does the shrink go away without WindowBlinds) was not answered, so the PR text keeps the honest WindowBlinds description. Next: [upstream-fullscreen-window-size-submit](/tasks/upstream-fullscreen-window-size-submit.md), route (b).
+**Result (2026-12-02, work done): ready for [upstream-fullscreen-window-size-submit](/tasks/upstream-fullscreen-window-size-submit.md).**
+- `pr-upstream-fullscreen-window-size` rebased on upstream master `a6e366082` (no SDLVideo changes upstream in between): one signed commit `7618334c1`. The only change from `cb261da6d` is the code comment, reworded so it no longer claims SDL fails on every Windows ("SDL sizes the restored window by the frame Windows reports, so with a larger real frame (window skinners) it would shrink"), in line with the commit message.
+- clang-format 17 on the changed lines: no replacements. `tools/upstream_check.py lint`: 0 findings.
+- Built into `gemrb-build\pr-fsws-retest-install`, **not** `pr-upstream-fullscreen-window-size-install`: the [ds-on-gemrb-master](/tasks/ds-on-gemrb-master.md) worker was running `harness.py --all` on that install (its task names it as "the master build"), so its install step failed on a locked `SDLVideo.dll` and was left alone (the DLL there is still the `cb261da6d` build: same code, only the comment differs).
+- Probe rerun (hidden desktop, demo, 800x600): PR build 800x600 after 5 round trips, 976x650 resized window after 2, maximized stays maximized, `--startfull` 800x600 after 3. Master+cursor baseline (`pr-upstream-fullscreen-cursor-install`): 720x530 and 944x622, as before. **Evidence for question 1:** in one baseline run WindowBlinds did not skin the window (real frame = reported 4/32/4/4) and master kept 992x664 exactly over 2 round trips: the shrink comes only from the skinned frame. Added to the issue text.
+- `/code-review medium` on the branch: 5 possible issues, none confirmed, no code change. (1) Maximized flag maybe unset right after the restore: the probe shows a maximized window stays maximized; the Win32 switch is synchronous. (2) Monitor/DPI change while fullscreen: SDL's own restore uses the same stale size, no worse than master. (3) Minimized window: Ctrl+F cannot reach one; skipping there would bring the shrink back. (4) Unconditional `SDL_SetWindowSize` on stock Windows: same size is a no-op apart from one extra `SIZE_CHANGED` event (#2596 warps the pointer onto the same point there). (5) Size saved before success: `fullscreen` only turns true on success.
+- Upstream search (`gh`, 2026-12-02): no open issue or PR on the window shrink; only our own #2595/#2596 (pointer). With #2596 the `.cpp` auto-merges, `SDL20Video.h` conflicts trivially (both add a member at the same place): whichever is merged second gets a rebase. Said in the PR text.
+- Texts: `D:\Downloads\gemrb\pr-text\issue-fullscreen-window-size.md`, `D:\Downloads\gemrb\pr-text\pr-fullscreen-window-size.md` (video backend from `CMakeCache.txt`: SDL2, `OPENGL_BACKEND=OpenGL`).
+
+**Earlier result (2026-12-02): route (b), submit it.** The user: "yes it is worth an upstream MR." Question 1 (does the shrink go away without WindowBlinds) was not answered, so the PR text keeps the honest WindowBlinds description. Next: [upstream-fullscreen-window-size-submit](/tasks/upstream-fullscreen-window-size-submit.md), route (b).
 
 Result (2026-12-01): the fix works and is committed, but the shrink is very likely not a stock-Windows bug: it comes from WindowBlinds on this PC. Not handed over as a ready PR; the user decides below.
 
@@ -95,3 +104,8 @@ AI assistance: the change and its tests were written with Claude Code; I have re
 
 ## Done when
 The user has answered the questions above. If (b): PR open on github.com/gemrb/gemrb, link recorded in [GemRB reference](/reference/gemrb-reference.md) (task [upstream-fullscreen-window-size-submit](/tasks/upstream-fullscreen-window-size-submit.md)).
+
+## Reshaped (2026-12-02): open work task
+Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Who does what", user decision 2026-12-02): this task does everything Claude can do, including the owed `/code-review medium` (unattended workers may now run it, at medium only); the push and PR are [upstream-fullscreen-window-size-submit](/tasks/upstream-fullscreen-window-size-submit.md). Any "for the user" steps above that are review or checks now belong here.
+- The user chose (b), a PR (2026-12-02): rerun the probe cases after the rebase; update the commit message if the user saw the shrink without WindowBlinds (see the -submit task).
+- rebase `pr-upstream-fullscreen-window-size` on current `upstream/master` (it is on 1900789bd or a6e366082), rebuild with `tools/gemrb_build.py`, rerun the test above; clang-format 17 on the changed lines (`D:\Downloads\gemrb\tools-cf17\clang_format\data\bin\clang-format.exe`, see the conventions); `/code-review medium` on the branch (commit first) and fix the real findings; `tools/upstream_check.py lint` exit 0; search open upstream issues/PRs for the same fix (`gh`); write the issue and PR texts to `D:\Downloads\gemrb\pr-text\issue-fullscreen-window-size.md` / `pr-fullscreen-window-size.md` (from the draft below, if any); then set this task `done`.

@@ -1,0 +1,13 @@
+{
+  "name": "journal_escape",
+  "about": "Quest journal (translate/journal.py): GF548 = 1 (Mirlon in the slave pens, G1430349 s60, agrees to escape with the party) makes the global script BALDUR add the quest entry 'Escape from the Slave Pens'. Starts in D1RG29 out of the well's sight with its init skipped, like journal_entries.",
+  "start": {"area": "D1RG29", "pos": [2920, 2634], "globals": {"GF548": 0}, "pre_globals": {"DS_AREA": 1042}},
+  "timeout": 40,
+  "steps": [
+    {"wait": 1000},
+    {"journal": "Escape from the Slave Pens", "absent": true, "label": "no escape entry before the flag"},
+    {"do": "SetGlobal(\"GF548\",\"GLOBAL\",1)", "time": 300},
+    {"until": "Global(\"JQESC1\",\"GLOBAL\",1)", "timeout": 3000},
+    {"journal": "Escape from the Slave Pens", "section": "quest", "label": "journal has the escape quest entry"}
+  ]
+}

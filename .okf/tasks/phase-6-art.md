@@ -26,6 +26,9 @@ sources:
 ## Goal
 Better art; see the tooling answer in [Art tools](/ideas/art-tools.md).
 
+## Tasks
+- [Sprite pilot: one humanoid rendered from a 3D model in Blender](/tasks/sprite-3d-pilot.md): 3D-rendered sprites chosen over hand-drawn poses (2026-12-02); the pilot measures the cost per creature.
+
 ## Done when
 Replaced by concrete tasks.
 
