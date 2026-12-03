@@ -35,3 +35,5 @@ generated:
 ## Done when
 The DS2 build's translated field reads use DS2's field meanings (or are reported untranslatable), checked on one
 DS2 dialog that reads field 25 or 34.
+
+**Note (agent, 2026-12-03, ds2-teleport-regions):** DS2 field 32 looks like the walker's facing (0-7): move-box handlers test `obj_special(0x25).32` against direction sets (GPL 268@0x138 `== 5/6/7`, GPL 81@0x52a `< 1 || > 3`, GPL 137@0x0cd9 `> 4` on the Tyr west gate) and GPL 23@0xb sets `obj_special(0x26).32 = RAND(2) + 3`. Untranslated, it blocks the D2RG32 west-gate exit's body. GemRB has no direction trigger (only IsFacingObject / IsFacingSavedRotation).
