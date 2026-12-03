@@ -2,11 +2,14 @@
 a plain ISO 9660 data track) and convert them to intr<n>.wav, the sounds the translated REQUEST 39 plays
 (tools/translate/actions.py; mapping in .okf/engine/area-transition-screens.md). Not yet called by the build: the DS2
 Stage A will (ds2-build-intr-speech).
-usage: cdimage_intr.py <game.gog> <out dir>"""
+usage: cdimage_intr.py <game.gog | game.bin | DS2 folder> <out dir>
+A folder (GOG game folder, Steam games\\Dark Sun 2 or GAME\\RAVAGER, the Steam series root) is searched for the
+image with gamedirs.py."""
 import os, struct, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from voc import voc_to_wav
+import gamedirs
 
 SECTOR, DATA = 2352, 24          # MODE2 Form 1: 12 sync + 4 header + 8 subheader, then 2048 data bytes
 
@@ -48,8 +51,20 @@ def _files(f):
         yield path, lambda r=r: read(struct.unpack_from('<I', r, 2)[0], struct.unpack_from('<I', r, 10)[0])
 
 
+def find_image(path):
+    """The CD image: path itself when a file, else game.gog / game.bin found from the DS2 folder path."""
+    if os.path.isfile(path):
+        return path
+    data = gamedirs.data_dir('ds2', path)
+    img = data and gamedirs.cd_image(data)
+    if not img:
+        raise FileNotFoundError(f'{path}: no DS2 CD image ({" / ".join(gamedirs.CD_IMAGES)})')
+    return img
+
+
 def extract_intr(img, out):
-    """Write intr<n>.wav for every INTR<n>.VOC on the image; returns the ids written."""
+    """Write intr<n>.wav for every INTR<n>.VOC on the image (a file or a DS2 folder); returns the ids written."""
+    img = find_image(img)
     os.makedirs(out, exist_ok=True)
     ids = []
     with open(img, 'rb') as f:
