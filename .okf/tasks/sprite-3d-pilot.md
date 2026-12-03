@@ -3,7 +3,7 @@ type: task
 title: 'Sprite pilot: one humanoid rendered from a 3D model in Blender'
 description: 'Model, rig and animate one humanoid in Blender, render its sequences from the IE camera angle, write the BAMs with a script and see it stand, walk, attack, cast, get hit and die in the game: measures the real cost per creature before Phase 6 commits to 3D-rendered sprites.'
 status: draft
-task_state: in-progress
+task_state: open
 priority: 4
 size: L
 depends_on: []
@@ -31,6 +31,13 @@ The DS1 sprites look poor in GemRB. Drawing every pose by hand does not scale: a
 - Optional, for interactive work: the **Blender MCP add-on** (blender.org/lab/mcp-server: drag the install link into Blender, allow the "lab" repository, drag again; Edit > Preferences > Add-ons > BlenderMCP > start MCP server). Claude Desktop is not needed: the [Academy tutorial](https://academy.claude.com/tutorials/using-the-blender-connector-in-claude) says it "works with other MCP clients, including Claude Code" (setup: code.claude.com/docs/en/mcp; the blender.org page refuses automated fetches, so the exact `claude mcp add` line is still to be read there by the user). The batch render does not need MCP at all: `blender.exe --background file.blend --python tools/blender/<script>.py` runs headless and reproducibly from the repo.
 - Pick the base body source: MakeHuman / MPFB (free, CC0 output) is the wiki's choice; Mixamo animations need an Adobe account (decide whether that is acceptable).
 Then set `task_state: open`.
+
+## Progress (2026-12-03, session paused to merge the build-queue fixes)
+- Animation type chosen: **TYPE 9 `IE_ANI_TWO_FILES_3`** (one BAM per stance, 8 rendered directions, no code mirroring): see [GemRB asset creation notes](/reference/gemrb-asset-creation.md).
+- `tools/blender/render_sprites.py` (headless Blender 5.3, EEVEE): a scripted placeholder mannequin (primitive parts on an 11-bone armature, a sword) with stand, walk, attack, cast, hit, die keyed on one timeline; orthographic camera 45 degrees down, 62 px/m, 128x128 frames, 8 directions; 408 frames in a few minutes; feet anchor (64, 97) in `frames.json`. A standing figure is 82 px tall (the current DS human PC: 78 px).
+- `tools/sprite3d.py bam|install`: one quantized 256-colour palette (0 transparent, 1 shadow), frames cropped with the feet as centre, duplicates shared, 26 BAMs `D3HM<suffix>[E]`; `install` copies them into a built game's override and adds avatars.2da row `0x7F00 ... TYPE 9`.
+- Scenario `tests/scenarios/pilot/sprite3d_pilot.json` (not in `--all`): Polymorph(0x7F00) on Player1, every stance, shots. **Not run yet**: main's `work/` was being rewritten by the rebuilder. To run it from a worktree: build Stage B with `DS_WORK=<main>\work`, render, `sprite3d.py bam build/sprite3d/frames build/sprite3d/bam`, `sprite3d.py install build/sprite3d/bam build/ds1/override`, then `harness.py tests/scenarios/pilot/sprite3d_pilot.json --stale-ok` with the same `DS_WORK`.
+- Next: run the scenario and look at the shots; then the MakeHuman body (MPFB download needs the user's OK), clown-colour palette ranges, and the cost write-up.
 
 ## Goal
 One humanoid (a male human PC or a common DS1 NPC such as a templar guard) shows new rendered sprites in the game: stand, ready, walk, at least one melee attack, cast, hit and die, in every orientation, with no `check_anims` warnings, and a written cost per creature (hours of modelling/rigging/animation, render time, files and size).
