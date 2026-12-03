@@ -3,7 +3,7 @@ type: task
 title: 'Offer the buffered BCS read to GemRB upstream'
 description: 'Option (a) of bcs-buffered-read: rebase the 8-line CacheScript fix on GemRB master and submit it as a PR (outward-facing, under the user''s name).'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 3
 size: S
 depends_on: [/tasks/gemrb-source-build.md]
@@ -61,7 +61,7 @@ GemRB parses scripts from memory instead of byte-wise `FileStream` reads, in an 
 The PR is open on github.com/gemrb/gemrb (with the Tracy numbers), and its link is recorded in [GemRB reference](/reference/gemrb-reference.md).
 
 ## Status (2026-12-01): ready to push, `/code-review medium` still owed
-**Update 2026-12-02:** reviewed, fixed and rebased: the commit is now `20d22c8e9` on upstream/master `a6e366082`; details in [bcs-upstream-patch-submit](/tasks/bcs-upstream-patch-submit.md). The notes below describe the pre-review `75ffdbe86`.
+**Done 2026-12-02:** issue https://github.com/gemrb/gemrb/issues/2587, PR https://github.com/gemrb/gemrb/pull/2588. Before that: reviewed, fixed and rebased: the commit is now `20d22c8e9` on upstream/master `a6e366082`; details in [bcs-upstream-patch-submit](/tasks/bcs-upstream-patch-submit.md). The notes below describe the pre-review `75ffdbe86`.
 - **Commit:** `75ffdbe86` on `pr-bcs-upstream-patch` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-bcs-upstream-patch`, on upstream/master `1900789bd`), SSH-signed, 10 lines in `CacheScript`: read `stream->Size()` bytes into a `malloc` buffer, wrap it in a `MemoryStream` with the file's `originalfile`, delete the file stream. Same idiom as `SliceStream` (SlicedStream.cpp). Build: `gemrb-build\pr-bcs-upstream-patch-install` (`-DUSE_TESTS=ON`).
 - **0.9.5 backport:** `b01734ee5` on `test-bcs-upstream-patch` (from `ship`), built at `gemrb-build\test-bcs-upstream-patch-install`. Scenario suite on it (`DS_GEMRB` set, run.log confirms its plugins): 83/83 pass; cfgs rewritten without `DS_GEMRB` afterwards. Master build: GemRB demo starts and runs (`tools/gemrb_fullscreen_probe.py ...\pr-bcs-upstream-patch-install 800x600 1`, exit 0). The core tests on master were run by the previous session (commit message); not rerun here.
 - `tools/tracy/buffered-bcs.patch` now holds the clean master diff (no `DSPORT EXPERIMENT` markers).
