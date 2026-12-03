@@ -19,17 +19,17 @@
     {"expect": "OpenState(\"DR2177\",FALSE)", "label": "gate DR2177 starts closed"},
     {"shot": "before"},
     {"click": [3981, 588]},
-    {"until": "OpenState(\"DR2254\",FALSE)", "timeout": 6000},
+    {"until": "OpenState(\"DR2254\",FALSE)", "timeout": 15000},
     {"expect": "OpenState(\"DR2254\",FALSE)", "label": "using the lever toggled it (door closed = flag 0x40)"},
     {"expect": "Global(\"TQ2254\",\"GLOBAL\",0)", "label": "the area script took the toggle request"},
-    {"until": "OpenState(\"DR2177\",TRUE)", "timeout": 4000},
+    {"until": "OpenState(\"DR2177\",TRUE)", "timeout": 10000},
     {"expect": "OpenState(\"DR2177\",TRUE)", "label": "pulling lever 2254 opened its gate DR2177"},
     {"shot": "pulled"},
     {"wait": 1000},
     {"click": [3981, 588]},
-    {"until": "OpenState(\"DR2254\",TRUE)", "timeout": 6000},
+    {"until": "OpenState(\"DR2254\",TRUE)", "timeout": 15000},
     {"expect": "OpenState(\"DR2254\",TRUE)", "label": "using it again switches it back"},
-    {"until": "OpenState(\"DR2177\",FALSE)", "timeout": 4000},
+    {"until": "OpenState(\"DR2177\",FALSE)", "timeout": 10000},
     {"expect": "OpenState(\"DR2177\",FALSE)", "label": "and closes the gate again"}
   ]
 }

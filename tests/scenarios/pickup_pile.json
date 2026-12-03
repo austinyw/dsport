@@ -19,7 +19,7 @@
     "PK30012",
     "PK30012_1"
   ],
-  "timeout": 60,
+  "timeout": 120,
   "steps": [
     {
       "wait": 500

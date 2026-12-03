@@ -13,7 +13,8 @@ from translate.actions import mind_script     # the AI script for the DS mind (c
 ACTOR_TRIGGERS = ('CREATE_TALKTO_TRIGGER', 'CREATE_ATTACK_TRIGGER')
 PC_SPACE = 2                # avatars.2da SPACE of the party figures (= the demo's 0xC800)
 PC_SPEED = 9                # their moverate.2da speed (build_game.py; = the demo's 0xC800 walk frames)
-ANIM_BASE = 0x7000          # our animation IDs: 0x7000 + n (TYPE 3 rows appended to avatars.2da)
+ANIM_BASE = 0x7000          # our animation IDs: 0x7000 + n (TYPE 3 or 21 rows appended to avatars.2da)
+CREATURE_TYPE = 21          # avatars.2da TYPE of sprites.creature_bam's G1/G2 files (IE_ANI_TWO_FILES_5)
 
 
 def trigger_ids(gpldata, rid):
@@ -215,22 +216,22 @@ class ActorBuilder:
         open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 
     def pc_figures(self, game=None):
-        """Writes the party figures (sprites.PC_FIGURE_OJFF..) as files DPCnn{G1,G1E} and their avatars.2da rows
+        """Writes the party figures (sprites.PC_FIGURE_OJFF..) as files DPCnn{G1,G2} and their avatars.2da rows
         (animation rules.PC_ANIM_BASE + n; the half-elves reuse the humans' files, like DS1); returns the count.
         game: the Game whose OBJEX holds them (default self.g; the DS2 build passes DS1's, see build_ds2)."""
         game = game or self.g
         o, pal, by_bmp = game.objex, game.world_pal, {}
         for n in range(sprites.PC_FIGURES):
             oj = o.get('OJFF', sprites.PC_FIGURE_OJFF + n)
-            bmp, _sc = struct.unpack_from('<HH', oj, 12)
+            bmp, sc = struct.unpack_from('<HH', oj, 12)
             if bmp not in by_bmp:
                 by_bmp[bmp] = prefix = f'DPC{n:02d}'
-                bam = sprites.creature_bam(o.get('BMP ', bmp), pal)
-                for suf in ('G1', 'G1E'):
+                bams = sprites.creature_bam(o.get('BMP ', bmp), pal, sprites.combat_chunk(o, bmp), o.get('SCMD', sc))
+                for suf, bam in zip(('G1', 'G2'), bams):
                     open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
             p = by_bmp[bmp]
             # SPACE (circle size) 2 like the demo's PC animation 0xC800: it sets the PCs' personal space and reach
-            self.avatars.append(f'0x{rules.PC_ANIM_BASE + n:04x}     {p:<10} {p:<10} {p:<10} {p:<10} 3          {PC_SPACE}          1          *')
+            self.avatars.append(f'0x{rules.PC_ANIM_BASE + n:04x}     {p:<10} {p:<10} {p:<10} {p:<10} {CREATURE_TYPE:<10} {PC_SPACE}          1          *')
         return sprites.PC_FIGURES
 
     def build(self, oid, pal=None):
@@ -246,17 +247,24 @@ class ActorBuilder:
         chunk = o.get('BMP ', bmp)
         n = len(self.done)
         anim_id = ANIM_BASE + n
-        prefix = f'D{n:04X}'                          # 5 chars; files D0000G1 / D0000G1E
+        prefix = f'D{n:04X}'                          # 5 chars; files D0000G1 / D0000G1E (creatures G2)
         if oid in self.invisible:
             # a door leaf that hosts scripts: the ARE door draws it; the actor only keeps its clickable feet circle
             bam = F.write_bam([(np.zeros((1, 1), np.uint8), 0, 0)], [[0]] * 48, pal)
         elif sprites.is_creature_sprite(chunk, scmd):
-            bam = sprites.creature_bam(chunk, pal)
+            bam = None
+            bams = sprites.creature_bam(chunk, pal, sprites.combat_chunk(o, bmp), o.get('SCMD', scmd))
+            for suf, b in zip(('G1', 'G2'), bams):
+                open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(b)
         else:
             bam = sprites.static_bam(chunk, pal, anchor=(xo, yo))
-        for suf in ('G1', 'G1E'):
-            open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
-        self.avatars.append(f'0x{anim_id:04x}     {prefix:<10} {prefix:<10} {prefix:<10} {prefix:<10} 3          1          1          *')
+        atype = 3
+        if bam is None:
+            atype = CREATURE_TYPE
+        else:
+            for suf in ('G1', 'G1E'):
+                open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
+        self.avatars.append(f'0x{anim_id:04x}     {prefix:<10} {prefix:<10} {prefix:<10} {prefix:<10} {atype:<10} 1          1          *')
         m = self.monsters.get(oid, {})
         name = self.names.get(oid, f'Object {oid}')
         cre_ref = f'D1C{oid:05d}'                      # = translate.core.cre_name

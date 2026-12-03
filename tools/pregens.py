@@ -5,14 +5,15 @@ HP/THAC0/save tables, profs/profsmax/weapprof, skills), so a pregen is what the 
   DSPG<p><m>.CRE   party p (1-5), member m (1-4); template: the GemRB demo's protagon.cre (PC animation)
   DSPS<id>.SPL     a psionic power as an innate SPL without effects (psionics are stubbed; id = DS1 SPIN id)
   DSPARTY.2DA      party rows 1..5: NAME_REF (the picker's title)
-  DSPREGEN.2DA     member rows: PARTY, CRE, DESC_REF (picker line), PSI1..PSI3 (SPLs SetupGame.py teaches)
+  DSPREGEN.2DA     member rows: PARTY, CRE, DESC_REF (picker line), PSI1..PSIn (SPLs SetupGame.py teaches; n = 3, or
+                   the most powers a DS2 roster member knows)
 The CRE carries race, class (multi = the combo row; dual = the pair's row and MC_WAS of the old class), kit,
 gender, alignment, abilities, levels, XP, HP, THAC0, saves, portraits, thief skills and proficiency stars
 (opcode 233 effects). A rule broken in parties.txt stops the build with the member's name.
 The DS2 game takes gemrb/pregens/parties_ds2.txt instead: DS2's own roster (CHARSAVE.GFF), each member with its
-stored levels and xp, grouped into parties of four.
+stored levels, xp, hp and psionic powers, grouped into parties of four.
 Usage: pregens.py <override dir> [parties file] checks parties.txt (or the named file in gemrb/pregens) against the
-tables there (no writes).
+tables there (no writes); pregens.py --ds2-roster <DS2 CHARSAVE.GFF> prints what the roster stores.
 """
 import json, os, struct, sys
 
@@ -220,8 +221,14 @@ def build(m, R, where):
     else:
         need(not skills, 'skills without a thief class')
     psi = m.get('psionics', [])
-    need(all(p in PSI_POWERS for p in psi), f'unknown psionic power in {psi}')
-    need(len(psi) == (3 if 'psionicist' in keys else 1), 'psionics: 1 wild talent, a psionicist 3 powers')
+    need(all(p in PSI_POWERS for p in psi) and len(set(psi)) == len(psi), f'unknown or repeated power in {psi}')
+    if 'levels' in m:                    # DS2's roster: the powers its PSST stores (ds2_roster), any number
+        need(psi, 'psionics: at least one power')
+    else:
+        need(len(psi) == (3 if 'psionicist' in keys else 1), 'psionics: 1 wild talent, a psionicist 3 powers')
+    if 'hp' in m:                        # DS2's roster stores its HP (CHAR record +8); DS1 derives it above
+        need('levels' in m and 1 <= m['hp'] <= 999, 'hp: only with stored levels, 1-999')
+        hp = m['hp']
     mc = R.classes.get(R.row_of([dual[0]])[0], 'MC_WAS_ID') if dual else 0
     return dict(race=rid, cls=R.classes.get(row, 'ID'), kit=kit, row=row, levels=lv, xp=xp, hp=hp, thac0=thac0,
                 saves=saves, stars=stars, skills=skills, psi=[PSI_POWERS[p] for p in psi], mc=mc)
@@ -295,6 +302,25 @@ def make_base_cre(template):
     return bytes(b)
 
 
+DS2_ROSTER = range(34, 44)               # CHAR ids of DS2's new-game roster in its shipped CHARSAVE.GFF
+
+
+def ds2_roster(charsave):
+    """DS2's roster as its CHARSAVE.GFF stores it: [(CHAR id, name, combat block, character record, PSIN, powers)].
+    PSST holds one byte per power in SPIN order (PSI_LIST, DS2 SPIN 236 + i), nonzero = known (DS2 2 or 3, DS1 8):
+    DS1's shipped saves give a one-discipline character that discipline's powers plus Mind Blank."""
+    from gff import GFF
+    from vendor.ds1_parsers import rdff_entries
+    g, out = GFF(charsave), []
+    for cid in DS2_ROSTER:
+        ents = rdff_entries(g.get('CHAR', cid))
+        comb = next(d for la, t, _i, d in ents if la == 1 and t == 2)
+        rec = next(d for _la, t, _i, d in ents if t == 3)
+        powers = [PSI_LIST[i][1] for i, b in enumerate(g.get('PSST', cid)) if b]
+        out.append((cid, comb[33:49].split(b'\0')[0].decode('latin1'), comb, rec, g.get('PSIN', cid)[0], powers))
+    return out
+
+
 def psi_spl(name_ref):
     s = bytearray(rules.spl([]))
     struct.pack_into('<ii', s, 0x08, name_ref, name_ref)
@@ -307,15 +333,16 @@ def compile(src, ovr, template, strref):
     R = Rules(ovr)
     assert parties, f'{src}: no parties'
     prow = ['2DA V1.0', '-1', ' ' * 8 + 'NAME_REF']
-    mrow = ['2DA V1.0', '*', ' ' * 8 + 'PARTY  CRE       DESC_REF  ' + '  '.join(f'PSI{i + 1}    ' for i in range(PSI_MAX))]
+    built = [[build(m, R, f'party {p}') for m in members] for p, (_t, members) in enumerate(parties, 1)]
+    psi_max = max([PSI_MAX] + [len(f['psi']) for fs in built for f in fs])    # DS2's psionicists know 18
+    mrow = ['2DA V1.0', '*', ' ' * 8 + 'PARTY  CRE       DESC_REF  ' + '  '.join(f'PSI{i + 1}    ' for i in range(psi_max))]
     for p, (title, members) in enumerate(parties, 1):
         assert len(members) == PARTY_SIZE, f'party {p}: {len(members)} members'
         prow.append(f'{p:<8}{strref(title)}')
-        for i, m in enumerate(members, 1):
-            f = build(m, R, f'party {p}')
+        for i, (m, f) in enumerate(zip(members, built[p - 1]), 1):
             cre = f'DSPG{p}{i}'
             open(os.path.join(ovr, cre + '.CRE'), 'wb').write(make_cre(template, m, f, strref(m['name']), cre))
-            psi = [f'DSPS{x}' for x in f['psi']] + ['*'] * (PSI_MAX - len(f['psi']))
+            psi = [f'DSPS{x}' for x in f['psi']] + ['*'] * (psi_max - len(f['psi']))
             mrow.append(f'P{p}M{i:<6}{p:<7}{cre:<10}{strref(describe(m, f, strref)):<10}' +
                         ''.join(f'{x:<9}' for x in psi))
     # clean empty PC template for custom chargen
@@ -341,6 +368,11 @@ def compile(src, ovr, template, strref):
 
 
 if __name__ == '__main__':
+    if sys.argv[1] == '--ds2-roster':    # pregens.py --ds2-roster <DS2 CHARSAVE.GFF>: what parties_ds2.txt copies
+        for cid, name, _c, rec, psin, powers in ds2_roster(sys.argv[2]):
+            xp, hp = struct.unpack_from('<iH', rec, 0)[0], struct.unpack_from('<H', rec, 8)[0]
+            print(f'{cid} {name}: xp {xp} hp {hp} PSIN {psin}\n  psionics: {json.dumps(powers)}')
+        sys.exit(0)
     import paths
     R = Rules(sys.argv[1])
     for p, (title, ms) in enumerate(read(os.path.join(paths.SRC, 'pregens', sys.argv[2] if len(sys.argv) > 2

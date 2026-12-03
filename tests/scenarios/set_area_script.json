@@ -1,0 +1,35 @@
+{
+  "name": "set_area_script",
+  "about": "SetAreaScript parses in the built game (tools/gen_ids.py EXTRA_ACTIONS 406; action-ids-setareascript): run as the area it puts tests/baf/dsarscr.baf (DSARSCR.BCS) into the area's override slot (7), whose block sets ASTEST to 1. Without the action.ids line GemRB dropped the step silently and ASTEST stayed 0.",
+  "baf": {
+    "DSARSCR": "tests/baf/dsarscr.baf"
+  },
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      2100,
+      1060
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "watch": [
+    "ASTEST"
+  ],
+  "timeout": 40,
+  "steps": [
+    {
+      "do": "SetAreaScript(\"DSARSCR\",7)",
+      "who": 0
+    },
+    {
+      "until": "Global(\"ASTEST\",\"GLOBAL\",1)",
+      "timeout": 8000
+    },
+    {
+      "expect": "Global(\"ASTEST\",\"GLOBAL\",1)",
+      "label": "SetAreaScript installed the area script"
+    }
+  ]
+}

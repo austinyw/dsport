@@ -1,0 +1,62 @@
+{
+  "name": "ds2_walk",
+  "about": "DS2 first walk (task ds2-first-scenario): a new game starts in D2RG32, DS2's start (scenario ds2_new_game), with Player1 at (3576, 4482); a party move order to a point 192 px west reaches it: one member stands on it (within 32 px, the 16x12 searchmap) and the others crowd round it (within 128 px; who gets there first depends on timing, and under --all Player1 stopped 64 px short because another member held the point). GUIScript has no actor position, so each member's Pos is read by script: SaveObjectLocation into a global, (y << 16) | x, as DSHarness does for the start. The probe queues behind the move and runs once the member has stopped, so the scenario waits for each global to be set (a new game starts them at 0), not a fixed time.",
+  "game": "ds2",
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 500
+    },
+    {
+      "expect": "AreaCheck(\"D2RG32\")",
+      "label": "the new game starts in D2RG32"
+    },
+    {
+      "move": [
+        3384,
+        4482
+      ],
+      "time": 6000
+    },
+    {
+      "do": "SaveObjectLocation(\"GLOBALDSHW1\",\"\",Player1)",
+      "who": 1
+    },
+    {
+      "do": "SaveObjectLocation(\"GLOBALDSHW2\",\"\",Player2)",
+      "who": 2
+    },
+    {
+      "do": "SaveObjectLocation(\"GLOBALDSHW3\",\"\",Player3)",
+      "who": 3
+    },
+    {
+      "do": "SaveObjectLocation(\"GLOBALDSHW4\",\"\",Player4)",
+      "who": 4
+    },
+    {
+      "until": "!Global(\"DSHW1\",\"GLOBAL\",0)",
+      "timeout": 15000
+    },
+    {
+      "until": "!Global(\"DSHW2\",\"GLOBAL\",0)",
+      "timeout": 15000
+    },
+    {
+      "until": "!Global(\"DSHW3\",\"GLOBAL\",0)",
+      "timeout": 15000
+    },
+    {
+      "until": "!Global(\"DSHW4\",\"GLOBAL\",0)",
+      "timeout": 15000
+    },
+    {
+      "py": "at = [(v & 0xFFFF, v >> 16) for v in (GemRB.GetGameVar('DSHW%d' % n) for n in range(1, 5))]\nd = [max(abs(x - 3384), abs(y - 4482)) for x, y in at]\nassert min(d) <= 32 and max(d) <= 128, at",
+      "label": "the party walked to the move target: one member on it, the others round it"
+    },
+    {
+      "expect": "AreaCheck(\"D2RG32\")",
+      "label": "and is still in D2RG32"
+    }
+  ]
+}
