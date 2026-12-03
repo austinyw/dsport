@@ -36,7 +36,7 @@ Map debug drawing is a separate setting, `GCDebug` (infopoints, containers, door
 ## What dsport sets (2026-11-27, debugmode-flags)
 `build_game.write_cfgs` writes:
 - **Play cfg** (`build/darksun-ds1.cfg`): `DebugMode=4` in traced builds (`DS_TRACE`, default on), nothing with `DS_TRACE=0`. Bit 4 is what lets `tools/plain/dlgtrace.py` read the `DT<dialog>` writes of a manual play session from GemRB.log ([Dialog path tracing](/testing/dialog-path-tracing.md)).
-- **Test cfg** (`build/darksun-ds1-test.cfg`): no DebugMode. The harness never parses variable lines: DSHarness reads `DT<dialog>` and the global diff in-engine, so bit 4 there was only log volume.
+- **Test cfg** (`build/darksun-ds1-test.cfg`): no DebugMode. The harness never parses variable lines: DSHarness reads `DT<dialog>` and the global diff in-engine, so bit 4 there was only log volume. Exception (2026-12-02, harness-record-play): a `--manual` or `--record` run adds `DebugMode=4` to its own cfg, and `harness.py play_log` turns the variable lines into the play transcript ([Play-test harness](/testing/play-test-harness.md)).
 
 Measured on the full suite (43 scenarios, -j6, all passing in each case):
 

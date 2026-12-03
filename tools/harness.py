@@ -1,11 +1,13 @@
 """Run a scripted play-test scenario in GemRB and print a compact, structured report.
 
-usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--manual] [--raw] [--log-all] [--foreground] [--res WxH] [--stale-ok]
+usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--manual] [--record] [--raw] [--log-all] [--foreground] [--res WxH] [--stale-ok]
        harness.py --all [-j N] [--retry N] [name ...]
   The game runs on a private, never-shown desktop (no window, no flash, no focus change) unless
   --foreground, --keep-open or --manual is given.
   --manual applies the scenario's start (area, party, globals, items), skips its steps and hands the game
   to the user: no timeout, no quit; the report is built from the events so far when the window closes.
+  It records the play: dialog pages and replies taken, variables changed, travel, actors created or removed
+  (DebugMode=4 for the variable writes; play_log). --record (or "record": true) does the same for a scripted run.
   --all runs every scenario (or the named ones), N GemRB instances at once (default 4), each with its own
   folder, cache and desktop (build/harness/slot<n>); one line per scenario, failures rerun one at a time
   (default once; passing then = flaky), then a summary. Exit 1 if any scenario still fails.
@@ -100,6 +102,15 @@ def actor_dialog(script_name, area=None):
     if os.path.exists(p):
         return open(p, 'rb').read()[0x2CC:0x2D4].split(b'\0')[0].decode('ascii', 'replace').upper() or None
     return None
+
+
+def actor_names():
+    """Every DS<oid> script name the build has a creature for (override D1C<oid>.CRE): the names DSHarness
+    polls with Exists() in manual runs to report actors created or removed."""
+    import glob
+    oids = {int(m.group(1)) for p in glob.glob(os.path.join(GAME, 'override', '*.[Cc][Rr][Ee]'))
+            for m in [re.fullmatch(r'D1C(\d+)\.CRE', os.path.basename(p).upper())] if m}
+    return [f'DS{o}' for o in sorted(oids)]
 
 
 GLOBAL_RE = re.compile(r'Global\w*\(\s*"([^"]+)"\s*,\s*"GLOBAL"', re.I)
@@ -473,8 +484,11 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     if os.path.exists(cur):
         shutil.rmtree(cur)
     os.makedirs(os.path.join(cur, 'shots'))
-    json.dump(sc, open(os.path.join(cur, 'scenario.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     over = sc.get('cfg', {})   # scenario cfg overrides, e.g. {"Width": 1280, "Height": 720}
+    if sc.get('manual') or sc.get('record'):   # record the play (DSHarness.TrackPlay, play_log):
+        over = dict({'DebugMode': 4}, **over)       # bit 4 logs every variable write
+        sc = dict(sc, actor_names=actor_names())
+    json.dump(sc, open(os.path.join(cur, 'scenario.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     own = '|'.join(['DSAutoTest', 'DSHarness'] + list(over) + ([] if slot is None else ['CachePath', 'SavePath']))
     cfg = [l for l in open(BASE_CFG, encoding='utf-8').read().splitlines() if not re.match(rf'\s*({own})\s*=', l)]
     cfg.append('DSHarness=1')
@@ -699,6 +713,127 @@ def short(s, n=90):
 RE_ID_CLASH = re.compile(r'(\w+)\([^\n]*?\) overrides existing (?:action|trigger) \d+ (\w+)\([^\n]*')
 
 
+# manual runs (DebugMode=4): GemRB logs each variable write and read; DSHarness logs "ev <n>" per event
+RE_MARK = re.compile(r'\[DSHarness[^\]]*\]: ev (\d+)')
+RE_SETVAR = re.compile(r'Setting variable\("([^"]+)", (-?\d+)\)')
+RE_CHECKVAR = re.compile(r'CheckVariable (\S+): (-?\d+)')
+RE_TRAVEL = re.compile(r'MoveBetweenAreas: (.+?) to (\w+) \[(-?\d+)\.(-?\d+)\]')
+
+
+def split_var(s):
+    """A logged variable -> (scope, name): 'globalglobalgf026' and 'globalgf026' -> ('global', 'gf026').
+    The scope is GLOBAL, LOCALS, MYAREA or an area resref (area variables); GemRB logs it lower case."""
+    s = s.lower()
+    ctx, rest = s[:6], s[6:]
+    return ctx, rest[6:] if rest.startswith(ctx) else rest
+
+
+def play_log(log_txt, events, render, src=SRC):
+    """The play transcript of a manual run, in log order: the harness events (at their "ev <n>" markers),
+    each dialog transition (the DT<dialog> trace writes: page text, the replies in the source, the one
+    taken), every global or area variable that changed (old value from the last write or read the log
+    shows, '?' if none), the party's area travel, and a closing summary of LOCALS writes (GemRB does not
+    log their owner). Transitions are logged when their actions run, i.e. with the next choice or at the
+    dialog's end, so a page can show up a little after events that happened while it was open."""
+    by_n = {e['n']: e for e in events if 'n' in e}
+    known = {}
+    for e in events:
+        if e['ev'] == 'ready':
+            known.update((('global', k.lower()), v) for k, v in (e.get('vars') or {}).items())
+    out, shown, started = [], set(), False
+    dlgs, tra, cur = {}, [], {'dlg': None, 'next': None}
+    loc, travel = {}, [None]
+
+    def dialog(dlg, v):
+        if dlg not in dlgs:
+            p = os.path.join(src, 'dlg', dlg + '.d')
+            dlgs[dlg] = dsrc.parse_d(open(p, encoding='utf-8').read(), p)[1] if os.path.exists(p) else None
+        states = dlgs[dlg]
+        if states is None:
+            return None
+        if not tra:
+            tra.append(dsrc.TraTable.read(os.path.join(src, 'text', 'strings.tra')))
+        si, ti = divmod(v - 1, 1000)
+        if v <= 0 or si >= len(states) or ti >= len(states[si]['trans']):
+            return [f'dialog {dlg}: no state {si} transition {ti} in the source']
+        s = states[si]
+        t = s['trans'][ti]
+        o = []
+        if cur['dlg'] != dlg or cur['next'] is None:
+            o.append(f"dialog {dlg} opened" + (f" (root {s['label']})" if s['trigger'] else ''))
+        elif cur['next'] != (dlg, s['label']):
+            o.append(f"     (jump: expected {cur['next'][1]}, now at {s['label']})")
+        o.append(f"[{dlg} {s['label']}] {short(text_of(s['text'], tra[0]), 110)}")
+        reps = [(i, x) for i, x in enumerate(s['trans']) if x['reply'] is not None]
+        for i, x in reps if len(reps) <= 6 else [(ti, t)] if t['reply'] is not None else []:
+            o.append(f"   {'>' if i == ti else ' '} [{i}] {short(text_of(x['reply'], tra[0]), 60)}")
+        if t['reply'] is None:
+            o.append(f"   > [{ti}] ({'end' if t['next'] is None else 'continue'})")
+        elif len(reps) > 6:
+            o.append(f"     (+{len(reps) - 1} more replies)")
+        if t['next'] is not None and t['dlg'] and t['dlg'].upper() != dlg:
+            o.append(f"     -> {t['dlg'].upper()} {t['next']}")
+        cur['dlg'] = dlg
+        cur['next'] = None if t['next'] is None else ((t['dlg'] or dlg).upper(), t['next'])
+        return o
+
+    for ln in ANSI.sub('', log_txt).splitlines():
+        m = RE_MARK.search(ln)
+        if m:
+            e = by_n.get(int(m.group(1)))
+            if e:
+                shown.add(e['n'])
+                started = started or e['ev'] == 'ready'
+                out += render(e)
+                travel[0] = None
+            continue
+        m = RE_SETVAR.search(ln)
+        if m:
+            ctx, name = split_var(m.group(1))
+            v = int(m.group(2))
+            if name.startswith('dsh'):   # the harness's own (DSHarness AIM_VAR)
+                continue
+            if started and ctx == 'global' and name.startswith('dt'):
+                o = dialog(name[2:].upper(), v)
+                if o is not None:
+                    out += o
+                    travel[0] = None
+                    continue
+            if ctx == 'locals':   # one name, many owners: only count the writes that change the value
+                if started and loc.get(name, [0, None])[1] != v:
+                    loc[name] = [loc.get(name, [0])[0] + 1, v]
+                continue
+            old = known.get((ctx, name))
+            known[(ctx, name)] = v
+            if started and old != v:
+                out.append(f"var    {name.upper() if ctx == 'global' else ctx.upper() + ':' + name.upper()} "
+                           f"{'?' if old is None else old}->{v}")
+                travel[0] = None
+            continue
+        m = RE_CHECKVAR.search(ln)
+        if m:
+            known[split_var(m.group(1))] = int(m.group(2))   # a read shows the current value
+            continue
+        m = RE_TRAVEL.search(ln)
+        if m and started:
+            dest = f'{m.group(2).upper()} [{m.group(3)}.{m.group(4)}]'
+            if travel[0] == dest:   # the party's members one after another: one line
+                out[-1] += f', {m.group(1)}'
+            else:
+                out.append(f'travel -> {dest}: {m.group(1)}')
+                travel[0] = dest
+    left = [e for e in events if 'n' not in e or e['n'] not in shown]
+    if left:
+        out.append('events without a log marker:')
+        for e in left:
+            out += render(e)
+    if loc:
+        out.append('locals written (owner not logged): ' + ', '.join(
+            f'{k.upper()}={v}' + (f' ({n}x)' if n > 1 else '') for k, (n, v) in sorted(loc.items())[:16])
+            + (f' (+{len(loc) - 16} more)' if len(loc) > 16 else ''))
+    return out
+
+
 def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
     out = []
     log_path = os.path.join(cur, 'run.log')
@@ -739,45 +874,56 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
                f"expects {sum(e['ok'] for e in expects)}/{len(expects)}, {secs:.0f}s, end: {end}")
     for ln in id_clash:
         out.append(f'FAIL id table clash: {short(ln, 160)}')
-    for e in events:
+    def render(e):
+        o = []
         k = e['ev']
         if k == 'ready':
-            out.append(f"ready  {e['area']} pos={e['pos']} party={e['party']}")
+            o.append(f"ready  {e['area']} pos={e['pos']} party={e['party']}")
         elif k == 'talk':
-            out.append(f"talk   {e['who']} ({e['dlg']})")
+            o.append(f"talk   {e['who']} ({e['dlg']})")
         elif k == 'npc':
-            out.append(f"[{e['dlg']} {e['state']}] {short(e['text'], 110)}")
+            o.append(f"[{e['dlg']} {e['state']}] {short(e['text'], 110)}")
             for ti, rep in e['options']:
-                out.append(f"     [{ti}] {short(rep)}")
+                o.append(f"     [{ti}] {short(rep)}")
             if e['cont']:
-                out.append(f"     [{e['cont'][0]}] ({e['cont'][1]})")
+                o.append(f"     [{e['cont'][0]}] ({e['cont'][1]})")
         elif k == 'chose':
             fx = effects.get(e.get('seq'), {'vars': {}, 'trace_ok': False})
             e = dict(e, vars=fx['vars'], trace_ok=fx['trace_ok'])
             v = ', '.join(f'{n} {a}->{b}' for n, (a, b) in e['vars'].items())
-            out.append(f"   >  [{e['trans']}] {short(e['reply'] or ('(end)' if e.get('end') else '(continue)'), 60)}"
+            o.append(f"   >  [{e['trans']}] {short(e['reply'] or ('(end)' if e.get('end') else '(continue)'), 60)}"
                        + (f'   vars: {v}' if v else '')
                        + ('   (actions ran with the next choice; vars shown there)' if fx.get('merged_into') else '')
                        + ('' if e.get('trace_ok') else '   (trace var mismatch!)'))
         elif k == 'auto_continue':
             pass
         elif k in ('expect', 'combat_expect', 'log_expect'):
-            out.append(f"expect {'ok  ' if e['ok'] else 'FAIL'} {e['label']}")
+            o.append(f"expect {'ok  ' if e['ok'] else 'FAIL'} {e['label']}")
             if not e['ok'] and 'journal' in e:   # what the journal held instead
-                out += [f"         journal: {j}" for j in e['journal'] or ['(empty)']]
+                o += [f"         journal: {j}" for j in e['journal'] or ['(empty)']]
         elif k == 'hp':
             sign = '+' if e['delta'] > 0 else ''
-            out.append(f"hp     {e['who']} {e['old']}->{e['hp']}/{e['max']} ({sign}{e['delta']})")
+            o.append(f"hp     {e['who']} {e['old']}->{e['hp']}/{e['max']} ({sign}{e['delta']})")
         elif k == 'death':
-            out.append(f"death  {e['who']}")
+            o.append(f"death  {e['who']}")
         elif k == 'manual':
-            out.append(f"manual {e['msg']}")
+            o.append(f"manual {e['msg']}")
         elif k in ('fail', 'error', 'dialog_unknown', 'note'):
-            out.append(f"{k.upper():6} " + json.dumps({x: y for x, y in e.items() if x not in ('ev', 't')})[:400])
+            o.append(f"{k.upper():6} " + json.dumps({x: y for x, y in e.items() if x not in ('ev', 't')})[:400])
         elif k == 'until' and not e['ok']:
-            out.append(f"UNTIL timeout: {e['cond']}")
+            o.append(f"UNTIL timeout: {e['cond']}")
         elif k in ('move', 'jump', 'do', 'shot'):
-            out.append(f"{k:6} {e.get('to') or e.get('action') or e.get('name')}")
+            o.append(f"{k:6} {e.get('to') or e.get('action') or e.get('name')}")
+        elif k == 'area':
+            o.append(f"area   {e['area']}")
+        elif k == 'actor':
+            o.append(f"actor  {e['who']} {e['change']}")
+        return o
+    if manual or sc.get('record'):   # the run's variable writes, dialog transitions and travel, in log order with the events
+        out += play_log(log_txt, events, render)
+    else:
+        for e in events:
+            out += render(e)
     if attacks:
         out.append(f'combat {len(attacks)} attack(s):')
         for a in attacks[:20]:
@@ -924,6 +1070,8 @@ def main(argv):
         sc.setdefault('cfg', {}).update(Width=int(w), Height=int(h))
     if manual:   # DSHarness reads it from the run's scenario.json
         sc['manual'] = True
+    if '--record' in argv:   # a scripted run that records like a manual one
+        sc['record'] = True
     events, rc, secs = run(sc, manual or '--keep-open' in argv,
                            background='--foreground' not in argv and not manual)
     text, ok = report(sc, events, rc, secs, '--raw' in argv, '--log-all' in argv)
