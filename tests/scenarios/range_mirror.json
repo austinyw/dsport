@@ -1,21 +1,20 @@
 {
   "name": "range_mirror",
-  "about": "RANGE mirror global (task range-party-distance-port): RANGE(gname[5], name(-235)) < 10 in the look handler of info point 1292 (GPL 47@0x09d3, D1RG271A) reads GlobalGT(\"DSRG235_27\",\"GLOBAL\",0), which the Zombie DS235's own script keeps (bafbuild.mirror_blocks): 0 while the party is beyond 9 DS cells, 1 within them, and back to 0 when the Zombie dies (its Die() pass). Before the mirror the handler body was a TODO (RANGE between objects the owner is not one of).",
+  "about": "RANGE mirror global (task range-party-distance-port): RANGE(gname[5], name(-235)) < 10 in the look handler of info point 1292 (GPL 47@0x09d3, D1RG271A) reads GlobalGT(\"DSRG235_27\",\"MYAREA\",0) (an area variable since task range-mirror-stale-count), which the Zombie DS235's own script keeps (bafbuild.mirror_blocks): 0 while the party is beyond 9 DS cells, 1 within them, and back to 0 when the Zombie dies (its Die() pass). Before the mirror the handler body was a TODO (RANGE between objects the owner is not one of).",
   "start": {
     "area": "D1RG27",
     "pos": [3128, 2490]
   },
-  "watch": ["DSRG235_27"],
   "timeout": 60,
   "steps": [
     {"expect": "Exists(\"DS235\")", "label": "Zombie DS235 is in the area"},
     {"wait": 1000},
-    {"expect": "Global(\"DSRG235_27\",\"GLOBAL\",0)", "label": "party far from the Zombie: mirror count 0"},
+    {"expect": "Global(\"DSRG235_27\",\"MYAREA\",0)", "label": "party far from the Zombie: mirror count 0"},
     {"jump": [3700, 2223]},
-    {"until": "GlobalGT(\"DSRG235_27\",\"GLOBAL\",0)", "timeout": 5000},
-    {"expect": "Global(\"DSRG235_27\",\"GLOBAL\",1)", "label": "party next to the Zombie: mirror count 1"},
+    {"until": "GlobalGT(\"DSRG235_27\",\"MYAREA\",0)", "timeout": 5000},
+    {"expect": "Global(\"DSRG235_27\",\"MYAREA\",1)", "label": "party next to the Zombie: mirror count 1"},
     {"do": "ActionOverride(\"DS235\",Kill(Myself))", "who": 1, "time": 500},
-    {"until": "Global(\"DSRG235_27\",\"GLOBAL\",0)", "timeout": 5000},
-    {"expect": "Global(\"DSRG235_27\",\"GLOBAL\",0)", "label": "dead Zombie leaves the count: back to 0"}
+    {"until": "Global(\"DSRG235_27\",\"MYAREA\",0)", "timeout": 5000},
+    {"expect": "Global(\"DSRG235_27\",\"MYAREA\",0)", "label": "dead Zombie leaves the count: back to 0"}
   ]
 }
