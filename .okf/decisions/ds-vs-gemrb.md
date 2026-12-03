@@ -13,7 +13,7 @@ generated:
 
 ## Policy (user, 2026-11-27)
 - **Content and look: Dark Sun.** Areas, scripts, dialogs, items, races, classes, art, fonts, music and the dialog/start/store windows follow the original.
-- **Rules numbers: Dark Sun where DS1 defines them** (THAC0, saves, HP/CON, XP table, level cap 9, item stats). **BG2 systems fill the gaps** where DS1 has none (weapon proficiencies, thief-skill points, chargen screens, stores, journal, skill checks).
+- **Rules numbers: Dark Sun where DS1 defines them** (THAC0, saves, HP/CON, XP table, level cap 9 (DS2: 15), item stats). **BG2 systems fill the gaps** where DS1 has none (weapon proficiencies, thief-skill points, chargen screens, stores, journal, skill checks).
 - **Controls and engine mechanics: GemRB/BG2.** Clicks, real-time-with-pause combat, party movement and display, pause, store UI layout.
 - **Clear DS1 bugs are fixed** and each fix is noted in the concept that covers it (e.g. the XP-row dips in [Character rules](/gameplay/character-rules.md)).
 
