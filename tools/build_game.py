@@ -21,7 +21,7 @@ import buildstamp
 SOURCES = buildstamp.snapshot()     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
 import actors, cinematics, dialogui, exits, fonts, items, loadui, mapflags, music, portraits, pregens, rules, spells, sprites, startui, storeui, traps
-from translate import driver, bafbuild, instances, stores
+from translate import driver, bafbuild, instances, journal, stores
 from translate.core import cre_name, effect_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
@@ -194,6 +194,10 @@ def extract(regions=None):
                                  if i['rdff_id'] in ab.items] for o in ctx.stores})
     print(f'  {stores.write_sources(ctx, ab.names, src)} merchant stores')
     ab.name_source(ctx.tra, os.path.join(src, 'creatures', 'names.yaml'))   # CRE names -> @ids
+    # global script: a rest moves the DS clock timers on by 8 DS hours, not GemRB's 1; quest flags add
+    # journal entries (translate/journal.py; its texts go into strings.tra, so before the write)
+    print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {bafbuild.rest_baf(ctx, src, journal.blocks(ctx))} DS clock '
+          f'timers, {len(journal.ENTRIES)} journal entries')
     ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
     # name-wide actions: repeat actions on DS<oid> for each placement of a multiply placed object
     counts = actors.instance_counts(areas.values())
@@ -216,8 +220,6 @@ def extract(regions=None):
     print(f'  script dialogs: {sum(map(len, by_id.values()))} on helper owners '
           f'({len(by_id.get(0, []))} narration, {len(by_id) - (0 in by_id)} portraits); '
           f'{wrapped} owner actions kept on Player1')
-    # global script: a rest moves the DS clock timers on by 8 DS hours, not GemRB's 1
-    print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {bafbuild.rest_baf(ctx, src)} DS clock timers')
     # every .baf compiles in Stage B (baf.compile_dir raises otherwise): <AREA>.baf is the area script
     scripts = {os.path.splitext(f)[0].upper() for f in os.listdir(os.path.join(src, 'baf')) if f.lower().endswith('.baf')}
     for a in areas.values():
