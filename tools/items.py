@@ -80,14 +80,47 @@ class BaseType:
         return bool(self.equip & 0x13) and self.dice > 0 and self.sides > 0
 
 
+class DS2BaseType(BaseType):
+    """One DS2 base type: a 15-byte row of OBJEX.GFF 'ALL ' 4 (ref/opends object-formats.md 4.3), the IT1R fields
+    without the never-read ones: +0 equip, +1 damage bits, +2 weight (u8, tenths of a pound, mostly 0), +3 breakage
+    threshold (255 unbreakable), +4 material, +5 placement, +6 range, +7 attacks, +8 sides, +9 dice, +10 bonus,
+    +11 flags, +12 u16 legal class, +14 base AC."""
+    def __init__(self, idx, b):
+        self.idx = idx
+        self.equip, self.dmg_bits, self.weight10, self.breakage = b[0], b[1], b[2], b[3]
+        self.material, self.placement, self.range, self.attacks = b[4], b[5], b[6], b[7]
+        self.sides, self.dice = b[8], b[9]
+        self.mod = struct.unpack_from('<b', b, 10)[0]
+        self.flags = b[11]
+        self.legal_class, = struct.unpack_from('<H', b, 12)
+        self.base_ac = struct.unpack_from('<b', b, 14)[0]
+
+    @property
+    def scenery(self):
+        """DS2 weights are mostly 0, so DS1's weight rule cannot work. Unequippable rows that are furniture
+        (material bit 0x20: door, bed, cabinet, shutters) or unbreakable containers (flag 0x08 and breakage 255:
+        chest; the bag breaks, so it stays an item). Read off the 87 used rows (2026-12-03)."""
+        return self.placement == 0 and bool(self.material & 0x20 or (self.flags & 0x08 and self.breakage == 0xFF))
+
+
 def read_it1r(gpldata):
     d = gpldata.get('IT1R', 1)
     return [BaseType(i, d[i * 20:i * 20 + 20]) for i in range(len(d) // 20)]
 
 
-def converted_ids(gpldata, records):
-    """Object ids of the item records that become ITMs (the translator's item references)."""
-    types = read_it1r(gpldata)
+def base_types(game):
+    """The item base types: DS1 IT1R (GPLDATA.GFF), DS2 'ALL ' 4 (OBJEX.GFF; DS2 has no IT1R)."""
+    if not getattr(game, 'ds2', False):
+        return read_it1r(game.gpldata)
+    d = game.objex.get('ALL ', 4)
+    return [DS2BaseType(i, d[i * 15:i * 15 + 15]) for i in range(len(d) // 15)]
+
+
+def converted_ids(types, records):
+    """Object ids of the item records that become ITMs (the translator's item references); types: base_types(), or
+    DS1's GPLDATA.GFF for its IT1R."""
+    if not isinstance(types, list):
+        types = read_it1r(types)
     return {r['rdff'] for r in records if 0 <= r['item_index'] < len(types) and not types[r['item_index']].scenery}
 
 
@@ -257,7 +290,7 @@ def natural_weapon(out_dir, strref, dice, sides, bonus, done):
 
 def convert(game, records, out_dir, strref):
     """Write the ITMs and icon BAMs. Returns {rdff: resref} for the converted records."""
-    types = read_it1r(game.gpldata)
+    types = base_types(game)
     o = game.objex
     done, icons, rows = {}, set(), []
     for rec in records:
@@ -265,9 +298,12 @@ def convert(game, records, out_dir, strref):
         if bt is None or bt.scenery:
             continue
         rdff, name = rec['rdff'], rec['name'] or rec['base_name'] or f'Item {rec["rdff"]}'
-        bmp, = struct.unpack_from('<H', o.get('OJFF', rdff), 12)
-        icon = bam_name(bmp)
-        if bmp not in icons:
+        if rdff not in o.types['OJFF']:                      # DS2: some records have no sprite (703 Darts)
+            bmp, icon = None, ''
+        else:
+            bmp, = struct.unpack_from('<H', o.get('OJFF', rdff), 12)
+            icon = bam_name(bmp)
+        if bmp is not None and bmp not in icons:
             frame = icon_frame(o.get('BMP ', bmp))
             open(os.path.join(out_dir, icon + '.BAM'), 'wb').write(F.write_bam([frame, frame], [[0, 1]],
                                                                                  game.default_pal))
