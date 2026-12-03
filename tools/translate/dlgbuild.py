@@ -193,7 +193,9 @@ class DialogBuilder:
             # object registers (gname[8]/[12], core.set_register) are kept: no runtime variable holds them
             # so are string_switch choices: no token holds them at runtime
             # and a carried sentence (split_text): it is text, not a variable
-            return {k: v for k, v in env.items() if (isinstance(k, str) and k.startswith(('_reg', 'prefix'))) or
+            # and the clicked object (_click_owner): fixed for the whole dialog (NEXTTO/RANGE click arrival)
+            return {k: v for k, v in env.items() if (isinstance(k, str) and
+                                                     k.startswith(('_reg', 'prefix', '_click_owner'))) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or isinstance(k, tuple) and
                     (k[0] == 'cmp' or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
         kept = keep(written)

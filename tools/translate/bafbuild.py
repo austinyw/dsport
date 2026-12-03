@@ -175,7 +175,7 @@ class InitBuilder:
         self.flush(env, actions)
         # the known object registers too (GPL 47: the zombie a CLONE made is OTHER when the text returns)
         regs = {k: v for k, v in env.items() if isinstance(k, str) and k.startswith('_reg')}
-        if '_click_owner' in env and any(i.name == 'NEXTTO' for i in self.chunk(key).ins):
+        if '_click_owner' in env and any(C.calls_any(i, ('NEXTTO', 'RANGE')) for i in self.chunk(key).ins):
             regs['_click_owner'] = env['_click_owner']
         name = self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid),
