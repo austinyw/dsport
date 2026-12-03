@@ -1,0 +1,182 @@
+"""DS1 spells that creature spell sets list, as SPL V1 files (task creature-spell-spl).
+
+  DSSP<id:03>.SPL   one per spell, id = DS1 SPIN id (Magic Missile DSSP009, Fireball DSSP028)
+
+Sources: the DS1 spell catalogue (ref/opends/docs/catalogues/spell-catalogue-ds1.md: range, duration, area,
+damage dice, save, element mask "fx") and the DSUN.EXE reference (yuan-ti dsun-exe-reference.md: element bits,
+"Without a save" effects, Blood Flow, Poisoned). Which spells: .okf/gameplay/creature-spell-sets.md.
+
+Port choices (see .okf/gameplay/creature-spell-sets.md, "Spell files"):
+- A spell scaling with caster level gets one extended header per level 1-9 (DS1 caps at 9); GemRB uses the
+  highest header whose required level the caster has.
+- A damaging spell with a save is save-for-half (feature block special word 2 = 1, GemRB IsSaveForHalfDamage);
+  a spell with a condition is negated by the save.
+- No area projectiles yet (projectl.ids is empty): area spells hit their one target (follow-up
+  spell-area-projectiles). Ranges: DS range / 8, touch (-2) 1, 0 (centred on a target in sight) 30.
+
+Usage: spells.py <override dir> writes them (the build calls write()); spells.py --selftest checks the files.
+"""
+import os
+import struct
+import sys
+
+ROUND = 6                       # seconds
+MAX_LEVEL = 9
+# GemRB opcode 12 damage types (param2 high word); DS element bits (spell +0x13) map to the first that fits
+DMG = {'crushing': 0, 'acid': 0x10000, 'cold': 0x20000, 'electricity': 0x40000, 'fire': 0x80000,
+       'poison': 0x200000, 'magic': 0x400000}
+SAVE = {'spells': 1, 'poison': 4}            # GemRB save flags: spell, death (death/poison in 2e)
+WIZARD, PRIEST = 1, 2
+
+
+def dmg(n, sides, bonus=0, kind='magic', save=None, half=True, timing=1, delay=0):
+    """opcode 12: n d sides + bonus; save-for-half (or negates with half=False)."""
+    return dict(op=12, p1=bonus, p2=DMG[kind], n=n, sides=sides, save=save, half=half and save is not None,
+                timing=timing, dur=delay)
+
+
+def cond(op, seconds, save='spells', p1=0, p2=0, timing=0):
+    """a condition opcode lasting `seconds` (timing 0), or permanent until cured (timing 1)."""
+    return dict(op=op, p1=p1, p2=p2, save=save, timing=timing, dur=seconds)
+
+
+# SPIN id: (name, type, level, DS range, levelled, effects(level) -> [effect]); names from SPIN (catalogue)
+SPELLS = {
+    9: ('Magic Missile', WIZARD, 1, 720, True,      # ((lvl+1)/2) missiles of 1d4+1, no save
+        lambda L: [dmg(1, 4, 1) for _ in range(min((L + 1) // 2, 5))]),
+    19: ("Melf's Acid Arrow", WIZARD, 2, 800, False,  # 2d4 acid (DS Acid condition: not ported)
+         lambda L: [dmg(2, 4, kind='acid')]),
+    23: ('Stinking Cloud', WIZARD, 2, 90, False,    # 1d6 rounds helpless (eff 33), save vs poison
+         lambda L: [cond(39, 4 * ROUND, 'poison', p2=1)]),   # opcode 39 sleep, p2 1: damage does not wake
+    28: ('Fireball', WIZARD, 3, 120, True, lambda L: [dmg(L, 6, kind='fire', save='spells')]),
+    33: ('Lightning Bolt', WIZARD, 3, 400, True, lambda L: [dmg(L, 6, kind='electricity', save='spells')]),
+    46: ('Ice Storm', WIZARD, 4, 0, False, lambda L: [dmg(3, 10, kind='crushing')]),
+    54: ('Turn Pebble to Boulder', WIZARD, 4, 50, False, lambda L: [dmg(6, 6, kind='crushing')]),
+    59: ('Cone of Cold', WIZARD, 5, 0, True, lambda L: [dmg(L, 6, kind='cold', save='spells')]),
+    73: ('Cause Light Wounds', PRIEST, 1, -2, False, lambda L: [dmg(1, 8)]),
+    79: ('Cause Fear', PRIEST, 1, 30, True, lambda L: [cond(24, L * ROUND)]),               # panic
+    87: ('Hold Person', PRIEST, 2, 200, True, lambda L: [cond(175, 2 * L * ROUND)]),        # hold
+    96: ('Cause Blindness or Deafness', PRIEST, 3, -2, False, lambda L: [cond(74, 0, timing=1)]),  # blind
+    98: ('Cause Disease', PRIEST, 3, -2, False,   # diseased: 1 HP every 10 s until cured
+         lambda L: [cond(78, 0, p1=10, p2=3, timing=1)]),
+    109: ('Blood Flow', PRIEST, 4, -2, False,     # others, if they fail: Paralyzed 1d4 rounds (own-side heal: no)
+          lambda L: [cond(109, 3 * ROUND)]),
+    115: ('Dehydrate', PRIEST, 4, -2, True, lambda L: [dmg(2, 6, L)]),
+    120: ('Poison', PRIEST, 4, -2, False,         # Poisoned: dies (1000) when the count (10 rounds) runs out
+          lambda L: [dmg(0, 0, 1000, 'poison', 'poison', half=False, timing=4, delay=10 * ROUND)]),
+    132: ('Flame Strike', PRIEST, 5, 180, False, lambda L: [dmg(6, 8, kind='fire', save='spells')]),
+    137: ('Slay Living', PRIEST, 5, 90, False,    # 4d8; unsaved: 1000 (DSUN "without a save")
+          lambda L: [dmg(4, 8), dmg(0, 0, 1000, save='poison', half=False)]),
+}
+
+
+def resref(sid):
+    return f'DSSP{sid:03d}'
+
+
+def ie_range(r):
+    return 1 if r < 0 else 30 if r == 0 else max(r // 8, 5)
+
+
+def feature(e, level):
+    special = 0x10000 if e.get('half') else 0                 # word 2: IsSaveForHalfDamage
+    save = SAVE[e['save']] if e.get('save') else 0
+    return struct.pack('<HBBiiBBIBB8siiiiI', e['op'], 2, level, e['p1'], e['p2'], e['timing'], 1, e['dur'],
+                       100, 0, b'', e.get('n', 0), e.get('sides', 0), save, 0, special)
+
+
+def spl(sid, name_ref, desc_ref):
+    name, kind, level, rng, levelled, effects = SPELLS[sid]
+    levels = range(1, MAX_LEVEL + 1) if levelled else [1]
+    hdr = bytearray(0x72)
+    hdr[0:8] = b'SPL V1  '
+    struct.pack_into('<ii', hdr, 0x08, name_ref, name_ref)
+    struct.pack_into('<H', hdr, 0x1c, kind)
+    struct.pack_into('<I', hdr, 0x34, level)
+    struct.pack_into('<H', hdr, 0x38, 1)
+    struct.pack_into('<ii', hdr, 0x50, desc_ref, desc_ref)
+    exts, feats = b'', b''
+    nfeat = 0
+    for lv in levels:
+        fx = [feature(e, level) for e in effects(lv)]
+        ext = bytearray(0x28)
+        ext[0], ext[0x0c], ext[0x0d] = 1, 1, 1                    # standard, target living actor, 1 target
+        struct.pack_into('<H', ext, 0x02, 2)                      # location: spell
+        struct.pack_into('<HHH', ext, 0x0e, ie_range(rng), lv, level)   # range, level required, casting time
+        struct.pack_into('<HH', ext, 0x1e, len(fx), nfeat)
+        struct.pack_into('<H', ext, 0x26, 1)                      # projectile: none (instant)
+        exts += bytes(ext)
+        feats += b''.join(fx)
+        nfeat += len(fx)
+    struct.pack_into('<IHIHH', hdr, 0x64, 0x72, len(levels), 0x72 + len(exts), 0, 0)
+    return bytes(hdr) + exts + feats
+
+
+def describe(sid):
+    name, kind, level, *_ = SPELLS[sid]
+    return f"{name}\n\n{'Wizard' if kind == WIZARD else 'Priest'} spell, level {level}. A spell DS1 creatures cast."
+
+
+def write(ovr, strref):
+    for sid in SPELLS:
+        open(os.path.join(ovr, resref(sid) + '.SPL'), 'wb').write(
+            spl(sid, strref(SPELLS[sid][0]), strref(describe(sid))))
+    return len(SPELLS)
+
+
+def parse(b):
+    """header fields and [(level required, range, [feature dict])] of an SPL V1 (for the selftest)."""
+    kind, = struct.unpack_from('<H', b, 0x1c)
+    level, = struct.unpack_from('<I', b, 0x34)
+    eo, en, fo = struct.unpack_from('<IHI', b, 0x64)
+    heads = []
+    for i in range(en):
+        x = eo + 0x28 * i
+        rng, req = struct.unpack_from('<HH', b, x + 0x0e)
+        cnt, idx = struct.unpack_from('<HH', b, x + 0x1e)
+        fx = []
+        for j in range(idx, idx + cnt):
+            f = struct.unpack_from('<HBBiiBBIBB8siiiiI', b, fo + 0x30 * j)
+            fx.append(dict(op=f[0], target=f[1], p1=f[3], p2=f[4], timing=f[5], n=f[11], sides=f[12], save=f[13],
+                           half=f[15] >> 16))
+        heads.append((req, rng, fx))
+    return kind, level, heads
+
+
+def selftest():
+    bad = []
+    def check(what, ok):
+        if not ok:
+            bad.append(what)
+    for sid in SPELLS:
+        b = spl(sid, 100, 101)
+        check(f'{sid} size', len(b) == 0x72 + struct.unpack_from('<H', b, 0x68)[0] * 0x28 +
+              sum(len(h[2]) for h in parse(b)[2]) * 0x30)
+    kind, level, heads = parse(spl(9, 1, 2))
+    check('MM wizard level 1', (kind, level) == (WIZARD, 1))
+    check('MM 9 headers', [h[0] for h in heads] == list(range(1, 10)))
+    check('MM missiles 1,1,2,2,3..5', [len(h[2]) for h in heads] == [1, 1, 2, 2, 3, 3, 4, 4, 5])
+    f = heads[0][2][0]
+    check('MM 1d4+1 magic, no save', (f['op'], f['n'], f['sides'], f['p1'], f['p2'], f['save'], f['target']) ==
+          (12, 1, 4, 1, DMG['magic'], 0, 2))
+    check('MM range 90', heads[0][1] == 90)
+    kind, level, heads = parse(spl(28, 1, 2))
+    check('Fireball wizard level 3', (kind, level) == (WIZARD, 3))
+    check('Fireball Ld6 fire, save spells for half',
+          all(len(h[2]) == 1 and (h[2][0]['op'], h[2][0]['n'], h[2][0]['sides'], h[2][0]['p2'], h[2][0]['save'],
+                                  h[2][0]['half']) == (12, h[0], 6, DMG['fire'], 1, 1) for h in heads))
+    kind, level, heads = parse(spl(87, 1, 2))
+    check('Hold Person priest 2, 2 rounds/level', (kind, level) == (PRIEST, 2) and
+          heads[4][2][0]['op'] == 175 and struct.unpack_from('<I', spl(87, 1, 2),
+                                                             0x72 + 9 * 0x28 + 4 * 0x30 + 0x0e)[0] == 60)
+    print('selftest:', 'FAIL ' + '; '.join(bad) if bad else f'ok ({len(SPELLS)} spells)')
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['--selftest']:
+        sys.exit(selftest())
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    strings = []
+    print(write(sys.argv[1], lambda t: strings.append(t) or len(strings) - 1), 'spells')

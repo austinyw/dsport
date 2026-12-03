@@ -56,3 +56,13 @@ Counted the first time the AI asks: for spell levels 1-9 add the slots of the cr
 - Monster CREs are class 0 ([Character rules](/gameplay/character-rules.md)). Rather than give casters a class for slots, write the computed casts as memorised spells (one CRE memorisation entry per cast), so the DS count is used and the class stays 0.
 - Spell levels above are the catalogue's (ids 1-69 wizard spells, 70-138 priest spells, by catalogue order); the SPL type follows that.
 - The AI's choice weights (`SpellWeights`, 174 entries in yuan-ti `CreatureRules.cs`) and target choice are not ported yet.
+
+## Spell files (tools/spells.py, creature-spell-spl, 2026-12-02)
+The build writes `DSSP<SPIN id:03>.SPL` (wizard type 1, priest type 2, catalogue level) for the 18 spells above; `tools/spells.py --selftest` checks them. Port choices:
+- Level-scaled spells (Magic Missile, Fireball, Lightning Bolt, Cone of Cold, Cause Fear, Hold Person, Dehydrate) get one extended header per caster level 1-9; the rest one header.
+- Damage uses opcode 12 with dice; the DS element mask (catalogue `fx`, bits in the exe reference "Elements") picks the IE damage type: fire, cold, acid, electricity, bludgeoning -> crushing, else magic.
+- A damaging spell with a save is save-for-half: feature block special word 2 = 1, which GemRB reads as `IsSaveForHalfDamage` (EFFImporter v1). A condition spell's save negates it. Saves: "spells" -> spell, "poison" -> death.
+- Conditions: Cause Fear panic (24), Hold Person hold (175, any creature), Cause Blindness blind (74, until cured), Cause Disease disease (78 mode 3: 1 HP per 10 s, until cured), Stinking Cloud helpless sleep (39, damage does not wake) 4 rounds, Blood Flow paralyse (109) 3 rounds (its own-side 2d6 heal is not ported), Poison 1000 damage after 10 rounds (timing 4, DS Poisoned), Slay Living 4d8 plus 1000 on a failed save vs death (DSUN "without a save").
+- Melf's Acid Arrow does its 2d4 once (the DS Acid condition is not ported). No area projectiles: projectl.ids is empty, so Fireball, Ice Storm and the other area spells hit only their target ([spell-area-projectiles](/tasks/spell-area-projectiles.md)).
+- Range: DS range / 8 (at least 5), touch (-2) 1, 0 -> 30. The DS unit is not checked against GemRB's; these are guesses.
+- Names are the catalogue's (SPIN) names; descriptions are a placeholder line ("Wizard spell, level 3.").

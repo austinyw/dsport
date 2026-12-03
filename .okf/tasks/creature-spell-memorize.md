@@ -25,5 +25,7 @@ Every CRE built from a monster with `spell_set` > 0 has the set's SPLs known and
 - Monster CREs stay class 0 ([Character rules](/gameplay/character-rules.md)); memorisation entries need no class. Check that GemRB keeps memorised spells for class-0 creatures on load (Spellbook / CREImporter).
 - Wyverns have set 8 and no class: DS gives them no slots, so no casts (check against the exe).
 
+- Caster level (creature-spell-spl, 2026-12-02): the DSSP SPLs scale by extended header per level 1-9; GemRB's `Spell::GetHeaderIndexFromLevel` uses header 0 for level 0, so check what caster level GemRB gives a class-0 CRE (`Actor::GetCasterLevel`) and make Celgor's Fireball a level-9 one.
+
 ## Done when
 A unit test: Celgor ("Defiler", defiler 9, set 1) gets the casts the exe rule gives (numbers stated in the test); a dumped CRE lists them memorised; the CRE loads in GemRB.
