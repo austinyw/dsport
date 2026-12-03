@@ -3,7 +3,7 @@ type: task
 title: 'DS2 region 37 loop dialogs build tens of MB'
 description: 'After the loop cut, G2540001 (63 MB, 16427 transitions), G2560001 (6 MB) and G25600B9 (3.6 MB) still fork on guard IFs inside the GPL 256/245 loop even in collapse mode.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 The region 37 dialogs that run the GPL 256@0x38d / 245@0x511..0x680 combat loop build at a size comparable to DS1's largest (G1840007: 13 MB, 13841 transitions), ideally far smaller.
+
+**Result (2026-12-03):** done. The forks were not the loop but join-free paths: a chain of nested guard IFs (245@0x6c2, text only in the innermost body) hands the code after it one copy per way out, and each later chain multiplies them. In collapse mode `branch` now merges alternatives with the same actions and target (OR of conditions, if the CNF stays small; not with RandomNum) and drops ones `core.unsat` shows contradictory (`!A & !B & (A | B)`). Region 37: same 961 states, `.d` 83 MB -> 6.5 MB; G2540001 16427 -> 1142 transitions (63 MB -> 1 MB), G2560001 1751 -> 135, G25600B9 1004 -> 64. DS1 dialog and script sources byte-identical (full `translate_regions` + `translate_inits`, 2049 files), so `harness.py --all` was not rerun. Full DS2: 524 s (one DS1 run in parallel part of the time), 1 TOO BIG (was 2), still 4.3 GB of `.d` (23 files over 20 MB, region 01's dialogs are not built in collapse mode). Merging in every mode cuts G0460001 279 MB -> 17 MB: [dialog-merge-alts-everywhere](/tasks/dialog-merge-alts-everywhere.md). The 63 MB Stage B question is moot now.
 
 ## Context
 - Found in [ds2-loop-dialogs-too-deep](/tasks/ds2-loop-dialogs-too-deep.md); see "Loop cut" in [Translator internals](/translation/translator-internals.md).
