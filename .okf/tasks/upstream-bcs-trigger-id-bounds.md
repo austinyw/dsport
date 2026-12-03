@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: ReadTrigger reads triggerflags before the MAX_TRIGGERS check'
 description: 'ParseBCS.cpp ReadTrigger indexes triggerflags[tR->triggerID] (TF_HAS_OBJECT) before checking triggerID >= MAX_TRIGGERS, so a corrupt or modded BCS trigger ID past 300 reads past the array.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 4
 size: XS
 depends_on: []
@@ -28,3 +28,5 @@ Found by `/code-review medium` on [upstream-next-trigger-object-ids](/tasks/upst
 - **ParseText.cpp** (text triggers, line ~343 and ~488) also indexes `triggerflags` by an ID from trigger.ids without a bounds check, but `InitializeIEScript` already rejects IDS entries >= 300 with an error, and the IDS is game data, not a per-script input; left alone.
 - **Test** `tools/gemrb_bcs_trigger_id_test.py <install> <name> [id]` (output `build/bcstrigtest/<name>/run.log`): appends to the demo's `ar0100.bcs` a control block (Global guard -> DayNight) and a block whose trigger is 16000. Install built with STL bounds checks: env `CL=/D_MSVC_STL_HARDENING=1` for `gemrb_build.py` (MSVC 14.44 refuses the old `_CONTAINER_DEBUG_LEVEL` with STL1006). Upstream master: exits 0xc0000409 (std::array bounds check) while loading the script. With the fix: alive after 15s, DayNight runs, the bad block logs the error each round and never fires. Control with a valid id (16419, True()): alive, Wait fires.
 - clang-format 17 on the changed lines: clean; `tools/upstream_check.py lint`: 0 findings.
+- **Review** (`/code-review medium`, 2026-12-03): kept as is, said in the commit and PR: the error is logged on each evaluation, and a negated bad trigger is false (both as for an unhandled trigger in `Trigger::Evaluate`; the old code crashed instead). Filed: [upstream-bcs-null-response-set](/tasks/upstream-bcs-null-response-set.md) (other malformed BCS still give a null response set) and [upstream-text-trigger-id-bounds](/tasks/upstream-text-trigger-id-bounds.md) (ParseText bounds).
+- **Result:** done. `pr-bcs-trigger-id-bounds` = signed `3ac1e77d3` on upstream/master; texts `D:\Downloads\gemrb\pr-text\issue-bcs-trigger-id-bounds.md` / `pr-bcs-trigger-id-bounds.md`. Upstream issues/PRs not searched (`gh` not used here). Push and PR: [upstream-bcs-trigger-id-bounds-submit](/tasks/upstream-bcs-trigger-id-bounds-submit.md).
