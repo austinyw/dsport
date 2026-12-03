@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: the translator over the DS2 GPL'
 description: 'Run translate.driver and bafbuild over the DS2 GPLDATA in build_ds2.py: dialogs (.d), area and object scripts (.baf), strings.tra, exits, journal and stores into work/ds2/src.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 3
 size: L
 depends_on: [/tasks/ds2-build-actors-items.md]
