@@ -220,15 +220,15 @@ class ActorBuilder:
         lines += [f'{cre}: "@{tra.ref(name)}"' for cre, name in sorted(self.cre_names.items())]
         open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 
-    def pc_figures(self, game=None):
+    def pc_figures(self):
         """Writes the party figures (sprites.PC_FIGURE_OJFF..) as files DPCnn{G1,G2} and their avatars.2da rows
-        (animation rules.PC_ANIM_BASE + n; the half-elves reuse the humans' files, like DS1); returns the count.
-        game: the Game whose OBJEX holds them (default self.g; the DS2 build passes DS1's, see build_ds2)."""
-        game = game or self.g
-        o, pal, by_bmp = game.objex, game.world_pal, {}
+        (animation rules.PC_ANIM_BASE + n; DS1's half-elves reuse the humans' files); returns the count.
+        DS1 and DS2 both keep them at OJFF 300-313; DS2's SCMD is the one numbered like the BMP (sprites.py)."""
+        o, pal, by_bmp = self.g.objex, self.g.world_pal, {}
         for n in range(sprites.PC_FIGURES):
             oj = o.get('OJFF', sprites.PC_FIGURE_OJFF + n)
             bmp, sc = struct.unpack_from('<HH', oj, 12)
+            sc = sc or bmp                                  # DS2: OJFF +14 is 0, SCMD n belongs to BMP n
             if bmp not in by_bmp:
                 by_bmp[bmp] = prefix = f'DPC{n:02d}'
                 bams = sprites.creature_bam(o.get('BMP ', bmp), pal, sprites.combat_chunk(o, bmp), o.get('SCMD', sc))
