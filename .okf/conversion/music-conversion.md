@@ -1,7 +1,7 @@
 ---
 type: architecture
-title: "Music conversion (XMI -> OPL2 -> .mus)"
-description: "How tools/music.py turns DS1's 23 GSEQ XMI tracks into AdLib-sounding WAV playlists: XMI parse checks, the OPL2 model as the Miles AIL driver drove it, and loop slicing."
+title: "Music conversion (XMI -> General MIDI or OPL2 -> .mus)"
+description: "How tools/music.py turns DS1's 23 GSEQ XMI tracks into WAV playlists: FluidSynth with Windows' gm.dls (the user's pick), the OPL2 model as fallback, XMI parse checks and loop slicing."
 status: draft
 tags: [audio, music, opl2, xmi]
 generated:
@@ -9,14 +9,22 @@ generated:
   at: 2026-12-01T09:00:00Z
 ---
 
-# Music conversion (XMI -> OPL2 -> .mus)
+# Music conversion (XMI -> General MIDI or OPL2 -> .mus)
+
+## General MIDI route (default since 2026-12-02, [music-gm-render](/tasks/music-gm-render.md))
+- `build_audio` renders through **FluidSynth** when `find_fluidsynth()` and `find_soundfont()` both find something; else (or with `DS_MUSIC=opl`, `install.py --opl-music`) the OPL2 model below. The build log says which (`music: General MIDI via ...` / `music: OPL2 model (...)`).
+- FluidSynth: `$DS_FLUIDSYNTH`, then `paths.FLUIDSYNTH\bin` (default `ROOT\fluidsynth`, shared by all checkouts, never committed), then PATH. `tools/fetch_fluidsynth.py` puts the official v2.6.3 `win10-x64-cpp11` zip's `bin\` there (SHA-256 pinned; `--zip` takes a local copy); `install.py` runs it in Stage A when nothing is found. On Linux/macOS: the package manager's `fluidsynth`.
+- Instruments: `$DS_SOUNDFONT`, then Windows' `System32\drivers\gm.dls` (the Microsoft GS Wavetable Synth's set, the sound the user picked), then `ROOT\fluidsynth\GeneralUser-GS.sf2` (fetched, pinned hash; GeneralUser's raw GitHub URL can move).
+- Settings (`FS_ARGS`, the user's "light reverb" pick): `-R 1 -C 0 -g 0.4`, reverb level 0.25, room 0.2, damp 0.5. Output 44,100 Hz stereo (`GM_RATE`).
+- Per slice: `xmi_events` (XMI -> absolute-tick channel events, note-offs from the XMIDI durations, XMIDI controllers 110-120 dropped) -> `slice_smf` (format 0, division 60 at 500000 us/quarter = 120 ticks/s; each channel's program, controllers and bend at the slice start set at tick 0; the slice's notes let go at their own end but no later than 1.5 s past the slice; end of track 3 s past) -> FluidSynth `-F` -> loop slices fold everything past the slice end onto the start, as the OPL2 route does. Without the note-off cap a GSEQ 2 loop rendered 65 s for a 13 s slice (held notes), which the fold would stack.
+- Slices render in parallel (up to 8 FluidSynth processes).
 
 > **Playback speed fixed (2026-12-01, [music-too-fast](/tasks/music-too-fast.md)):** the user heard the music in game "WAY too fast". Cause: GemRB's `MusicLoop::Load` (`core/Audio/MusicLoop.cpp`, shipped 0.9.5 and upstream master alike) sets `channels = 2` for every music stream ("GetChannels may report garbage") and only takes the sample rate from the file, so our **mono** WAVs played at twice their rate, an octave high. The old 22,050 Hz mono synth had the same fault, which fits the user calling it "terrible" too. Music WAVs are now written **stereo** (both channels the same). Sound effects (`D1S*.WAV`, mono) go through the sound path, which reads the channel count, and are unaffected. Whether the OPL2 sound itself is close enough to the Y: references waits for the user's ear check.
 
 GemRB has no MIDI playback, so `tools/music.py` (`build_audio`, called by `build_game.py`) renders every DS1 `GSEQ` track to WAV and writes GemRB `.mus` playlists plus `songlist.2da`. Script use (`MUSIC`, `MUSIC_LEVEL`) is in [translator internals](/translation/translator-internals.md). Render one whole track for listening: `python tools/music.py <track> [out.wav]`.
 
 ## Sound choice
-The user chose the **AdLib sound** (2026-12-01): an OPL2 (YM3812) model in pure numpy driven like DS1's Miles AIL AdLib driver with DS1's own `STDPATCH.AD`. No new build dependency (the install/build must stay Python + numpy, see [platform support](/project/platform-support.md)). Rejected: a General MIDI render with FluidSynth + soundfont (DS1 ships `GM1.BNK`/`GM2.BNK` too; it would sound orchestral, like the user's reference renders, but needs fluidsynth and a soundfont on every user's machine) and a compiled emulator (Nuked-OPL3; exact, but needs per-platform binaries).
+**Superseded 2026-12-02** by the General MIDI route above; kept for the OPL2 fallback. The user first chose the **AdLib sound** (2026-12-01): an OPL2 (YM3812) model in pure numpy driven like DS1's Miles AIL AdLib driver with DS1's own `STDPATCH.AD`. No new build dependency (the install/build must stay Python + numpy, see [platform support](/project/platform-support.md)). Rejected: a General MIDI render with FluidSynth + soundfont (DS1 ships `GM1.BNK`/`GM2.BNK` too; it would sound orchestral, like the user's reference renders, but needs fluidsynth and a soundfont on every user's machine) and a compiled emulator (Nuked-OPL3; exact, but needs per-platform binaries).
 
 **Rejected by ear (2026-12-02):** the user finds the OPL2 render awful at 22,050 Hz and in both 44,100 Hz variants. Their reference for DS1 is a YouTube playlist of the game in DOSBox on a Roland CM-64 (MT-32 family), i.e. the MT-32 score. Direction (later the same day): the user picked the GSEQ score on Windows' General MIDI set (`gm.dls`), build task [music-gm-render](/tasks/music-gm-render.md); using DS2's CD tracks for DS1 was considered and dropped by the user. Open points: [music-sound-match](/tasks/music-sound-match.md).
 

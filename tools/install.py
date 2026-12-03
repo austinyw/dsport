@@ -2,6 +2,7 @@
 
 usage: install.py --game ds1 --source "<DS1 dir>" --gemrb "<GemRB dir>"
                   [--ds2 "<DS2 dir>"] [--work <dir>] [--out <dir>] [--stage all|a|b] [--res WxH] [--no-verify]
+                  [--fluidsynth <fluidsynth.exe>] [--opl-music]
 
 --source   the DS1 install (GOG: the folder with DSUN.EXE, GPLDATA.GFF, RGN*.GFF)
 --gemrb    a stock GemRB install (gemrb.exe, plugins/, GUIScripts/, demo/); nothing is written into it
@@ -10,6 +11,9 @@ usage: install.py --game ds1 --source "<DS1 dir>" --gemrb "<GemRB dir>"
            <work>/ds1/src (the plaintext sources, Stage A), <work>/ds1/merged (src + patches, Stage B)
 --out      the playable game and its cfg (default dsport/build); launch: gemrb.exe -c <out>/darksun-ds1.cfg
 --res      play resolution (default: the desktop's aspect at height 768, see tools/resolution.py)
+--fluidsynth  FluidSynth to render the music with (default: on PATH, or fetched by tools/fetch_fluidsynth.py
+           on Windows); its instruments are Windows' gm.dls, else the free GeneralUser GS soundfont (fetched)
+--opl-music  render the music with the built-in OPL2 (AdLib) model instead (also the fallback without FluidSynth)
 --stage    a: extract only (needs --source); b: compile only (needs only <work>/ds1/src); default both
 Hand edits go in dsport/patches/ds1/ at the path of the src file they replace (e.g. dlg/G0010001.d); they
 survive re-extraction and win over src by name.
@@ -69,6 +73,18 @@ def verify_gemrb(d):
     print(f'gemrb: {d}')
 
 
+def get_music_synth():
+    """Fetch FluidSynth (Windows) and, without Windows' gm.dls, the GeneralUser GS soundfont, unless found.
+    A failed download only warns: the build then renders the music with the OPL2 model."""
+    import music, fetch_fluidsynth
+    if music.find_fluidsynth() and music.find_soundfont():
+        return
+    try:
+        fetch_fluidsynth.main([] if not music.find_soundfont() else ['--no-sf2'])
+    except (OSError, SystemExit) as e:
+        print(f'warning: could not get FluidSynth or a GM soundfont ({e}); the music will use the OPL2 model')
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--game', default='ds1', choices=sorted(KNOWN))
@@ -80,6 +96,8 @@ def main(argv):
     ap.add_argument('--stage', default='all', choices=('all', 'a', 'b'))
     ap.add_argument('--res', help='WxH for the play cfg (default: picked from the desktop)')
     ap.add_argument('--no-verify', action='store_true')
+    ap.add_argument('--fluidsynth')
+    ap.add_argument('--opl-music', action='store_true')
     a = ap.parse_args(argv)
     if a.stage != 'b' and not a.source:
         ap.error('--source is needed for Stage A')
@@ -87,7 +105,9 @@ def main(argv):
         ap.error('--res must look like 1366x768')
     # paths.py reads these at import, so set them before importing the build
     env = {'DS_GEMRB': a.gemrb, 'DS_DS1': a.source, 'DS_DS2': a.ds2 or os.path.join(a.gemrb, '-no-ds2-'),
-           'DS_WORK': a.work, 'DS_OUT': a.out}
+           'DS_WORK': a.work, 'DS_OUT': a.out, 'DS_FLUIDSYNTH': a.fluidsynth}
+    if a.opl_music:
+        os.environ['DS_MUSIC'] = 'opl'      # music.build_audio reads it
     if a.res:
         os.environ['DS_RES'] = a.res          # resolution.default() reads it
     for k, v in env.items():
@@ -105,6 +125,8 @@ def main(argv):
         records = os.path.join(os.environ['DS_EXTRACT'], 'ds1', 'records')
         print('records ->', records)
         subprocess.run([sys.executable, os.path.join(HERE, 'dump_records.py'), paths.DS1_DATA, records], check=True)
+    if a.stage != 'b' and not a.opl_music:
+        get_music_synth()
     import build_game
     if a.stage != 'b':
         build_game.extract()
