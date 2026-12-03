@@ -96,6 +96,9 @@ class Layout:
         self.cache, self.saves, self.gui = cache, saves, gui
         self.cfg = os.path.join(OUT, f'darksun-{name}.cfg')
         self.test_cfg = os.path.join(OUT, f'darksun-{name}-test.cfg')
+        # build stamps (buildstamp.py): Stage A beside its output, Stage B in OUT (DS1's keeps its old name)
+        self.stamp_a = os.path.join(WORK, name, 'buildstamp-a.json')
+        self.stamp_b = os.path.join(OUT, 'BUILD_STAMP.json' if name == 'ds1' else f'BUILD_STAMP-{name}.json')
 
 
 # DS1 keeps the names above; DS2 gets its own cache, saves and GUIScripts so the two games never mix
@@ -104,6 +107,7 @@ DS2 = Layout('ds2', os.path.join(OUT, 'cache-ds2'), os.path.join(OUT, 'saves-ds2
 assert (DS1.game, DS1.ovr, DS1.log, DS1.cfg, DS1.test_cfg, DS1.src) == (GAME, OVR, LOG, CFG, TEST_CFG,
                                                                          os.path.join(WORK, 'ds1', 'src'))
 assert DS2.src == DS2_SRCDIR
+assert DS1.stamp_b != DS2.stamp_b and DS1.stamp_a != DS2.stamp_a
 FLUIDSYNTH = os.path.abspath(os.environ.get('DS_FLUIDSYNTH_DIR') or os.path.join(ROOT, 'fluidsynth'))
 
 
