@@ -175,8 +175,11 @@ class InitBuilder:
         self.flush(env, actions)
         # the known object registers too (GPL 47: the zombie a CLONE made is OTHER when the text returns)
         regs = {k: v for k, v in env.items() if isinstance(k, str) and k.startswith('_reg')}
-        if '_click_owner' in env and any(C.calls_any(i, ('NEXTTO', 'RANGE')) for i in self.chunk(key).ins):
+        ins = self.chunk(key).ins
+        if '_click_owner' in env and any(i.name == 'NEXTTO' for i in ins):
             regs['_click_owner'] = env['_click_owner']
+        if env.get('_click_gname7') and any(C.has_call(i, C.click_range_call) for i in ins):
+            regs['_click_gname7'] = True
         name = self.ctx.script_dialog(key[1], addr, [(k[1], a) for k, a in stack], self.dlg_gname,
                                       host=(self.host, self.owner, self.rid),
                                       seed={**self.dialog_seed(key[1], stack, env), **regs})
@@ -233,6 +236,8 @@ class InitBuilder:
             env0['_owner'] = (self.owner, self.host in ('actor', 'sensor'))  # gname[6]/[7]: id + Range (core)
         if self.click_owner is not None:
             env0['_click_owner'] = self.click_owner
+            if getattr(self, 'click_gname7', False):
+                env0['_click_gname7'] = True
         here = {d.oid for _w, grp, _t in getattr(ar, 'door_groups', []) for d in grp}
         # core.door_of: object id -> (its ARE door, placed in this region), or None
         env0['_door'] = lambda oid: (lambda ref: ref and (ref, oid in here))(self.ctx.door(oid))
@@ -1743,6 +1748,7 @@ def translate_inits(ctx, regions, src_dir):
             h = InitBuilder(ctx, rid, a.name if a else '', placed_in.get(rid, set()), handler=True,
                             host=eff_host, owner=oid, pc=f'P{letter}{oid}_{i + 1}',
                             click_owner=oid if click else None)
+            h.click_gname7 = bool(click) and letter in CLICK_ORDER    # LOOK/USE: gname[7] is the clicked object
             hu = h.build_handler(ch, off)
             var = f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})'
             head_text = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '
