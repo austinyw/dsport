@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 5
 size: M
-depends_on: [ds2-gpl-field-map]
+depends_on: [ds2-gpl-field-map.md]
 touches: [tools/translate/core.py]
 tags: [ds2]
 generated:
