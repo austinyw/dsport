@@ -1,8 +1,9 @@
-"""Dark Sun object sprites -> GemRB creature animations (avatars.2da TYPE 3 = IE_ANI_TWO_FILES).
+"""Dark Sun object sprites -> GemRB creature animations.
 
-TYPE 3 layout (CharAnimations::AddTwoFileSuffix): files <PREFIX>G1 (orient 0-9) and <PREFIX>G1E (10-15),
-both holding the same 48 cycles = 6 groups x 8 directions (cycle = group*8 + orient/2):
-  group 0 walk, 1 stand/attack/default, 2 head-turn, 3 damage, 4 die/get-up, 5 sleep/twitch.
+Creatures and the party figures: avatars.2da TYPE 21 = IE_ANI_TWO_FILES_5, files <PREFIX>G1 and <PREFIX>G2
+(creature_bam: 9 orientations per stance, GemRB mirrors the east half). Static objects: TYPE 3 =
+IE_ANI_TWO_FILES (CharAnimations::AddTwoFileSuffix), files <PREFIX>G1 and <PREFIX>G1E holding the same
+48 cycles = 6 groups x 8 directions (cycle = group*8 + orient/2).
 IE direction d = orient/2: 0 S, 1 SW, 2 W, 3 NW, 4 N, 5 NE, 6 E, 7 SE.
 
 Dark Sun SCMD-2 creatures (15 frames): 0 S-stand, 1 N-stand, 2 E-stand, 3-6 S-walk, 7-10 N-walk,
@@ -12,6 +13,8 @@ dsimg.decode_object (sprite-orientation-audit, 2026-12-02).
 DS1 has no die or sleep frames (a dead combatant becomes a corpse scatter), so die is the stand frame then
 a lying one (the stand frame turned 90 degrees, head away from the facing), sleep/twitch the lying one;
 GemRB plays get-up as the die cycle reversed.
+Attacks: an SCMD record with flag 0x20 draws its frame from the combat BMP, BMP number + 1 (combat_chunk);
+creature_bam builds the attack cycles from the SCMD's action 4 (melee) and 5 (ranged) slots.
 
 The party figures: OJFF 300-313, the 14 race and sex figures in the portraits' order (human M, F, dwarf M,
 F, elf, half-elf (= the humans' BMPs), half-giant, halfling, mul M, thri-kreen F), SCMD 174 = the same
@@ -45,15 +48,41 @@ def _frame(f, anchor=None, mirror=False):
     return big, ax * SCALE, ay * SCALE
 
 
-def creature_bam(bmp_chunk: bytes, pal) -> bytes:
-    """SCMD-2 style 15-frame creature."""
+# GemRB cycle c (0-8: S, SSW, SW, WSW, W, WNW, NW, NNW, N; TYPE 21 mirrors 9-15) -> IE direction in _DIRS
+_NINE = [0, 0, 1, 2, 2, 2, 3, 4, 4]
+# IE direction -> the DS1 SCMD facing whose slot it plays (stand table DS:118C: NE/SE -> E, SW/NW -> W)
+_FACING = {0: 'S', 1: 'W', 2: 'W', 3: 'W', 4: 'N', 5: 'E', 6: 'E', 7: 'E'}
+MELEE, RANGED = 4, 5                  # SCMD actions (dsun-exe-reference "The combat screen")
+COMBAT_FRAMES = (9, 14)               # a combat BMP (BMP + 1) has 9 (melee), 11-12 (+ ranged) or 14 frames
+
+
+def combat_chunk(objex, bmp):
+    """The object's combat BMP: BMP number + 1, which SCMD records with flag 0x20 draw from (the melee frames
+    S 0-2, N 3-5, E 6-8, ranged 9-11; checked on all 85 SCMD 2/174 sprites, 2026-12-03), or None."""
+    if bmp + 1 not in objex.types['BMP ']:
+        return None
+    chunk = objex.get('BMP ', bmp + 1)
+    lo, hi = COMBAT_FRAMES
+    return chunk if lo <= dsimg.frame_count(chunk) <= hi else None
+
+
+def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None):
+    """SCMD-2 style 15-frame creature -> (G1, G2) BAMs of avatars.2da TYPE 21 (IE_ANI_TWO_FILES_5,
+    CharAnimations::AddTwoFiles5Suffix): 9 cycles per stance group, orientations 9-15 mirrored by GemRB.
+    G1: 0 walk, 9 ready, 18 stand/head-turn, 27 damage, 36 die, 45 sleep/twitch, 54 (unused), 63 get-up
+    (played reversed). G2: 0 attack, 9 shoot, 18 (unused), 27 backslash, 36 jab, 45 conjure, 54 slash/cast.
+    combat: the combat BMP chunk (combat_chunk) and scmd_chunk the object's SCMD: attack and shoot follow the
+    SCMD's action 4 / 5 slot of each facing; without them (or a slot) they show the stand frame."""
+    import scmd
     src = dsimg.decode_all_objects(bmp_chunk)
+    csrc = dsimg.decode_all_objects(combat) if combat else []
     frames, index = [], {}
 
-    def fid(n, mirror):
-        k = (n, mirror)
+    def fid(n, mirror, sheet=None):
+        sheet = src if sheet is None else sheet
+        k = (id(sheet), n, mirror)
         if k not in index:
-            f = src[n] if n < len(src) and not isinstance(src[n], Exception) else src[0]
+            f = sheet[n] if n < len(sheet) and not isinstance(sheet[n], Exception) else src[0]
             index[k] = len(frames)
             frames.append(_frame(f, mirror=mirror))
         return index[k]
@@ -69,14 +98,41 @@ def creature_bam(bmp_chunk: bytes, pal) -> bytes:
             frames.append((rot, rot.shape[1] // 2, rot.shape[0] - SCALE))
         return index[k]
 
-    walk = [[fid(n, m) for n in w] for _, w, m in _DIRS]
-    stand = [[fid(s, m)] for s, _, m in _DIRS]
+    slots = None
+    if combat and scmd_chunk:
+        slots = scmd.parse(scmd_chunk)
+
+    def action(d, act):
+        """The SCMD sequence of `act` for IE direction d, as BAM frame indexes (flag 0x20: the combat BMP)."""
+        if slots is None:
+            return None
+        starts, recs = slots
+        st = starts[scmd.FACINGS.index(_FACING[d]) * 8 + act]
+        seq = scmd.sequence(recs, st) if st else []
+        out = []
+        for fr, _dl, mir, _hx, _hy, fl in seq:
+            if fl & 0x20 and fr >= len(csrc):
+                return None                   # e.g. a ranged step on a melee-only combat BMP
+            out.append(fid(fr, mir, csrc if fl & 0x20 else src))
+        return out if any(fl & 0x20 for *_x, fl in seq) else None
+
+    walk8 = [[fid(n, m) for n in w] for _, w, m in _DIRS]
+    stand8 = [[fid(s, m)] for s, _, m in _DIRS]
     # N/S figures lie along the facing's side view (the E frame), mirrored for the west half
-    flat = [lying(2, d in (1, 2, 3)) for d in range(8)]
-    die = [[s[0], lf] for s, lf in zip(stand, flat)]
-    sleep = [[lf] for lf in flat]
-    cycles = walk + stand + stand + stand + die + sleep
-    return F.write_bam(frames, cycles, pal)
+    flat8 = [lying(2, d in (1, 2, 3)) for d in range(8)]
+    die8 = [[s[0], lf] for s, lf in zip(stand8, flat8)]
+    sleep8 = [[lf] for lf in flat8]
+    melee8 = [action(d, MELEE) or stand8[d] for d in range(8)]
+    shoot8 = [action(d, RANGED) or melee8[d] for d in range(8)]
+
+    def nine(per_dir):
+        return [per_dir[_NINE[c]] for c in range(9)]
+
+    stand = nine(stand8)
+    g1 = nine(walk8) + stand + stand + stand + nine(die8) + nine(sleep8) + stand + nine(die8)
+    melee = nine(melee8)
+    g2 = melee + nine(shoot8) + melee + melee + melee + stand + melee
+    return F.write_bam(frames, g1, pal), F.write_bam(frames, g2, pal)
 
 
 PC_FIGURE_OJFF = 300            # OJFF 300-313: the party figures (see the module docstring)
