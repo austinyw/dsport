@@ -72,6 +72,26 @@ def ScenarioParty():
 		return 0
 
 
+def ScenarioSave():
+	"""Start.py asks before a new game: the scenario's start "save" as a GemRB save object (tools/harness.py
+	copied it into the run's saves), or None for a new game. Matched by name, the newest first."""
+	try:
+		with open(os.path.join(DIR, "scenario.json"), encoding="utf-8") as f:
+			name = json.load(f).get("start", {}).get("save")
+	except Exception as e:
+		print("[DSHarness] cannot read scenario save: %r" % (e,))
+		return None
+	if not name:
+		return None
+	import GUICommon
+	GUICommon.SetSaveDir()
+	for g in reversed(GemRB.GetSaveGames()):
+		if g.GetName().lower() == name.lower():
+			return g
+	print("[DSHarness] start save %r not found" % name)
+	return None
+
+
 STAT_KEYS = ("STR", "DEX", "CON", "INT", "WIS", "CHA")
 
 
