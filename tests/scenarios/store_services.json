@@ -1,0 +1,76 @@
+{
+  "name": "store_services",
+  "about": "Store services (task store-service-screens): a test tavern STO (harness 'sto' key, written into the build's override) offering drinks, buy/sell, identify and rooms opens DSStore on its main service (drinks) with BG2's service row; clicking 'Buy & Sell' switches to the shopping view and 'Rooms' to the rooms panel. Jark's plain store (ST000106) shows no row and opens on buy/sell as before.",
+  "start": {
+    "area": "D1RG1A",
+    "pos": [
+      2248,
+      1650
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "sto": {
+    "DSTSVC": {
+      "type": "tavern",
+      "flags": ["buy", "sell", "identify", "rent"],
+      "items": [["DI01010", 2]],
+      "id_price": 100,
+      "rooms": 1,
+      "room_prices": [5, 0, 0, 0]
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "py": "GemRB.EnterStore('DSTSVC')"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import GUISTORE; assert GemRB.GetView('WIN_STORE'), 'no store window'; got = GUISTORE.ShownServices(); assert got == ([5, 0, 1, 6], 5), got; w = GUISTORE.S['win']; assert not w.GetControl(GUISTORE.BTN_BUY).IsVisible() and w.GetControl(GUISTORE.PANEL).IsVisible(), 'shopping view shows under the drinks panel'",
+      "label": "the tavern opens on Drinks with four service buttons (drinks, buy/sell, identify, rooms)"
+    },
+    {
+      "shot": "services_drinks"
+    },
+    {
+      "press": ["WIN_STORE", "Buy & Sell"]
+    },
+    {
+      "py": "import GUISTORE; got = GUISTORE.ShownServices(); assert got[1] == 0, got; w = GUISTORE.S['win']; assert w.GetControl(GUISTORE.BTN_BUY).IsVisible() and not w.GetControl(GUISTORE.PANEL).IsVisible(), 'shopping view not shown'; assert GUISTORE.Find('DI01010') is not None, 'stock row missing'",
+      "label": "clicking Buy & Sell shows the shopping view with the stock"
+    },
+    {
+      "shot": "services_buysell"
+    },
+    {
+      "press": ["WIN_STORE", "Rooms"]
+    },
+    {
+      "py": "import GUISTORE; got = GUISTORE.ShownServices(); assert got[1] == 6, got; w = GUISTORE.S['win']; assert not w.GetControl(GUISTORE.LEFT).IsVisible() and w.GetControl(GUISTORE.PANEL).IsVisible(), 'rooms panel not shown'",
+      "label": "clicking Rooms switches to the rooms panel"
+    },
+    {
+      "py": "import GUISTORE; GUISTORE.CloseStoreWindow(); assert not GemRB.GetView('WIN_STORE'), 'window still open'"
+    },
+    {
+      "py": "GemRB.EnterStore('ST000106')"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import GUISTORE; assert GemRB.GetView('WIN_STORE'), 'no store window'; got = GUISTORE.ShownServices(); assert got == ([], 0), got; assert GUISTORE.S['win'].GetControl(GUISTORE.BTN_BUY).IsVisible(), 'no shopping view'",
+      "label": "a plain merchant shows no service row and opens on buy/sell"
+    },
+    {
+      "shot": "services_plain"
+    },
+    {
+      "py": "import GUISTORE; GUISTORE.CloseStoreWindow()"
+    }
+  ]
+}

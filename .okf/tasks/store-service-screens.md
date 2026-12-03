@@ -3,7 +3,7 @@ type: task
 title: 'Store window: BG2-style service screens (frame for drinks, rooms, healing, identify)'
 description: 'DSStore shows one buy/sell view. Add the BG2 way of switching between a store''s services (buy/sell, identify, healing, drinks, rooms) by what its STO offers, in Dark Sun art and font, so each service task only adds its screen.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: M
 depends_on: [/tasks/store-window-ds1-capture.md]

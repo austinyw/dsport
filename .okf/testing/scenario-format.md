@@ -60,6 +60,7 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
     "save_by": "save_fixture"      // optional: the scenario that makes that save, run first every time
   },
   "baf": {"DSTEST": "tests/baf/dstest.baf"},   // compiled to build/ds1/override/DSTEST.BCS first
+  "sto": {"DSTSVC": {"type": "tavern", "flags": ["buy", "sell", "drink"], "items": [["DI01010", 1]]}},  // a test STO written to the override (harness.write_stores; open it with GemRB.EnterStore)
   "watch": ["EXTRA_GLOBAL"],       // globals to diff; dialog globals are added automatically
   "watch_actors": ["DS248"],       // optional: emit a death event when Dead(actor) becomes true
   "auto_continue": true,           // a "say" passes reply-less pages first (default true)
