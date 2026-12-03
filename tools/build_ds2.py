@@ -8,19 +8,23 @@ Items: the DS2 item records (DS2_RECORDS/item_records.json, dump_records.py) ove
 ground piles, their strings in bin/dialog.tlk. Actors: the DS2 creature records (DS2_RECORDS/monsters.json,
 ds1_parsers.parse_ds2_monsters) through actors.ActorBuilder -> bin/override CREs + BAMs, the areas' actor lists,
 bin/avatars-ds.rows, creatures/names.yaml with text/strings.tra (no spells yet: ds2-creature-spells). Not yet: the
-translator's dialogs and scripts (ds2-build-translator), Stage B and a DS2 GameType (ds2-build-stage-b,
-ds2-start-new-game). The DS1 build (build_game.py) reads nothing written here.
+translator's dialogs and scripts (ds2-build-translator) and a DS2 GameType (ds2-start-new-game). The DS1 build
+(build_game.py) reads nothing written here.
+Stage B is build_game.compile_game(paths.DS2): WORK/ds2/src + patches/ds2 -> OUT/ds2, with OUT/darksun-ds2.cfg and
+-test.cfg (their own cache-ds2, saves-ds2 and gui-ds2, so nothing mixes with the DS1 game).
 
-Usage: build_ds2.py [region ids, hex]   (default: every region)
+Usage: build_ds2.py [a|b|ab] [region ids, hex]   (default: ab, every region; the region list is Stage A's)
 """
 import json, os, shutil, sys
 
 from region import Game, Region
 import rgn2area
 from plain import areasrc, dsrc
-from paths import DEMO, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
+import paths
+from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, items
-from build_game import AVATAR_ROWS, Tlk, swap_dir
+import dialogui, fonts, loadui, mapflags, portraits, startui, storeui
+from build_game import AVATAR_ROWS, Tlk, compile_game, swap_dir
 
 START_REGION = 0x01      # DS2's first region; the exact start position is ds2-start-new-game's (the entry for now)
 SKIP = (0xFF,)           # the scratch region, as in DS1
@@ -33,6 +37,15 @@ def extract(regions=None):
         shutil.rmtree(src)
     bino = os.path.join(src, 'bin', 'override')
     os.makedirs(bino)
+    # UI art (as build_game.extract). DS2's RESOURCE.GFF has the font and load screens, but not the DS1 panel BMP 3007
+    # or CINE.GFF, so the message, store and start-menu art are DS1's for now (ds2-ui-art-rules). Not here yet: the
+    # rule tables (no DS2 chargen or pregens), cinematics, sounds and music (ds2-music-area-wiring).
+    portraits.main(bino, DS1_DATA, DS2_DATA)
+    fonts.main(DS2_DATA, bino)
+    for write in (dialogui.main, storeui.art, startui.art):
+        write(DS1_DATA, bino)
+    mapflags.main(bino)
+    loadui.main(DS2_DATA, bino)
     g = Game(DS2_DATA)
     if not g.ds2:
         sys.exit(f'{DS2_DATA} has no OBJEX.GFF: not a Dark Sun 2 install (set DS_DS2)')
@@ -74,5 +87,13 @@ def extract(regions=None):
 
 
 if __name__ == '__main__':
-    with buildlock.held(WORK, 'build'):
-        extract([int(a, 16) for a in sys.argv[1:]] or None)
+    sys.stdout.reconfigure(line_buffering=True)
+    args = sys.argv[1:]
+    stage = args.pop(0) if args and args[0] in ('a', 'b', 'ab') else 'ab'
+    with buildlock.held(WORK, 'build'):                   # A and B as one, as build_game.py
+        if 'a' in stage:
+            extract([int(a, 16) for a in args] or None)
+        elif args:
+            sys.exit('region ids are for Stage A only')
+        if 'b' in stage:
+            compile_game(paths.DS2)
