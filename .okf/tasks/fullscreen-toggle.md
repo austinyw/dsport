@@ -7,7 +7,7 @@ task_state: needs-user
 priority: 2
 size: S
 depends_on: [/tasks/upstream-fullscreen-window-size.md, /tasks/upstream-fullscreen-cursor.md, /tasks/cfg-gui-enhancements.md, /tasks/main-build-stale.md, /tasks/upstream-fullscreen-window-position.md]
-touches: [gemrb/GUIScripts/darksun/, tools/build_game.py, tests/scenarios/fullscreen_toggle.json]
+touches: [tests/scenarios/fullscreen_toggle.json]
 tags: [display]
 generated:
   by: claude-code/claude-opus-5-5
