@@ -1153,18 +1153,26 @@ def write_usewith_dialogs(ctx, src_dir, assign):
             have = C.simplify(('or', conds))
             # Name(..., Myself): a dialog can be shared by several objects (doors 2151/2152 both use G1380362),
             # and each object's root must only open for that object (dialog triggers run on the speaker)
-            trig = C.to_triggers(('and', [('lit', f'Name("{C.obj_script_name(oid)}",Myself)'),
-                                          ('not', ('lit', f'RealGlobalTimerNotExpired("{dw_var(oid)}","GLOBAL")')), have]))
-            trig = '\n    '.join(trig.split('\r\n'))
+            gate = [('lit', f'Name("{C.obj_script_name(oid)}",Myself)'),
+                    ('not', ('lit', f'RealGlobalTimerNotExpired("{dw_var(oid)}","GLOBAL")'))]
+            try:
+                trigs = [C.to_triggers(('and', gate + [have]))]
+            except C.Untranslatable:
+                # too many handlers for one CNF (DS2 has objects with dozens): one root state per handler, each
+                # with all the replies; whichever is true opens the same choices
+                trigs = [C.to_triggers(('and', gate + [c])) for c in conds]
+            trigs = ['\n    '.join(t.split('\r\n')) for t in trigs]
             pause = f'RealSetGlobalTimer("{dw_var(oid)}","GLOBAL",3)'
             dialogs = {d for r in assign.values() for o, d in r.items() if o == oid} | ctx.click_dialogs.get(oid, set())
             dialogs = sorted(d for d in dialogs if os.path.exists(os.path.join(ddir, d + '.d')))
             # one insert per file: names differing only in case are one file on Windows (main-rebuild-race)
             dialogs = sorted({d.upper(): d for d in dialogs}.values())
             talk = [f'  IF ~~ THEN REPLY ~[Talk]~ DO ~{pause} StartDialogNoSet(LastTalkedToBy)~ EXIT'] if dialogs else []
-            state = '\n'.join([f'// USEWITH (object {oid}): item replies; tools/translate/bafbuild.py write_usewith_dialogs',
-                               f'IF ~\n    {trig}\n  ~ THEN BEGIN usewith{oid}', '  SAY ~...~'] + uses + talk +
-                              [f'  IF ~~ THEN REPLY ~[Leave]~ DO ~{pause}~ EXIT', 'END', ''])
+            state = '\n'.join(
+                '\n'.join([f'// USEWITH (object {oid}): item replies; tools/translate/bafbuild.py write_usewith_dialogs',
+                           f'IF ~\n    {trig}\n  ~ THEN BEGIN usewith{oid}{f"_{i}" if i else ""}', '  SAY ~...~']
+                          + uses + talk + [f'  IF ~~ THEN REPLY ~[Leave]~ DO ~{pause}~ EXIT', 'END', ''])
+                for i, trig in enumerate(trigs))
             if not dialogs:
                 name = f'W{oid}'
                 with open(os.path.join(ddir, name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
@@ -1872,22 +1880,26 @@ def narrator_choice(pics, have):
     return pid if pid in have else 0
 
 
+# the earliest of these; at one position the smallest string, as min() over (position, pattern) picked before
+_OWNER_SCAN = re.compile('|'.join(re.escape(a) for a in sorted(OWNER_ACTIONS + ('ActionOverride(', '//'))))
+
+
 def _wrap_owner_actions(text):
     """Bare Enemy()/Attack(..)/RunAwayFrom(..) in a .d -> ActionOverride(Player1,..): the dialog's owner was
     Player1 and is now a helper, so they keep acting on Player1 (comments and ActionOverride bodies kept)."""
+    # one linear scan: DS2 dialogs run to 17 MB, and a find per pattern per hit plus text[j:] copies was quadratic
     out, i, n = [], 0, 0
     while True:
-        hits = [(text.find(a, i), a) for a in OWNER_ACTIONS + ('ActionOverride(', '//')]
-        hits = [(j, a) for j, a in hits if j >= 0]
-        if not hits:
+        m = _OWNER_SCAN.search(text, i)
+        if not m:
             return ''.join(out) + text[i:], n
-        j, a = min(hits)
+        j, a = m.start(), m.group()
         if a == '//':                                    # a comment: to the end of its line
             k = text.find('\n', j); k = len(text) if k < 0 else k
             out.append(text[i:k]); i = k; continue
         if a != 'ActionOverride(' and j > 0 and (text[j - 1].isalnum() or text[j - 1] == '_'):
             out.append(text[i:j + 1]); i = j + 1; continue  # part of a longer name
-        k, depth = j + text[j:].index('(') + 1, 1
+        k, depth = text.index('(', j) + 1, 1
         while depth:
             depth += {'(': 1, ')': -1}.get(text[k], 0); k += 1
         call = text[j:k]

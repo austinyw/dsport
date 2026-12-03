@@ -162,11 +162,12 @@ def extract(regions=None):
 
 
 def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_types=None, sound_prefix='D1S',
-                   pic_prefix='D1P'):
+                   pic_prefix='D1P', journal_entries=journal.ENTRIES):
     """Stage A for both games (build_ds2.extract too): exits, the translator's dialogs, scripts, stores, journal and
     strings.tra, and what they add to the areas and binaries, up to the hidden cell doors. audio: (sound ids, music
     sections, region tracks); records: the game's RECORDS folder; item_types: items.base_types (DS1: GPLDATA);
-    sound_prefix: the BVOC WAV names (music.sound_effects); pic_prefix: the portrait BMPs. -> (ctx, number of exits)"""
+    sound_prefix: the BVOC WAV names (music.sound_effects); pic_prefix: the portrait BMPs; journal_entries: in
+    journal.ENTRIES' form. -> (ctx, number of exits)"""
     # exits: travel regions + destination entrances (approximation, see exits.py)
     S = rgn2area.SCALE
 
@@ -235,8 +236,8 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     ab.name_source(ctx.tra, os.path.join(src, 'creatures', 'names.yaml'))   # CRE names -> @ids
     # global script: a rest moves the DS clock timers on by 8 DS hours, not GemRB's 1; quest flags add
     # journal entries (translate/journal.py; its texts go into strings.tra, so before the write)
-    print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {bafbuild.rest_baf(ctx, src, journal.blocks(ctx))} DS clock '
-          f'timers, {len(journal.ENTRIES)} journal entries')
+    shifts = bafbuild.rest_baf(ctx, src, journal.blocks(ctx, journal_entries))
+    print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {shifts} DS clock timers, {len(journal_entries)} journal entries')
     ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
     # name-wide actions: repeat actions on DS<oid> for each placement of a multiply placed object
     counts = actors.instance_counts(areas.values())
