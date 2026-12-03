@@ -1,0 +1,24 @@
+---
+type: task
+title: 'Push PR #2594 review round 2 and reply'
+description: 'The user force-pushes the amended pr-efx-configure-order and answers lynx on the dlfcn.h check; a short session records it.'
+status: draft
+task_state: needs-user
+priority: 3
+size: XS
+depends_on: [/tasks/upstream-efx-configure-order-review2.md]
+touches: [.okf/reference/gemrb-reference.md]
+tags: [gemrb, upstream, build, claude-only]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-03T20:40:00Z
+---
+
+# Push PR #2594 review round 2 and reply
+
+Second half of [upstream-efx-configure-order-review2](/tasks/upstream-efx-configure-order-review2.md).
+
+## Steps
+1. Force-push `pr-efx-configure-order` with a lease on the head it replaces (`3fe28db50` unless the work task says otherwise; the command is in `D:\Downloads\gemrb\pr-text\push-review-fixups.ps1` once the work task updates it).
+2. Reply to lynx's inline "Can't this now be removed from config.cmake?" from the facts in `D:\Downloads\gemrb\pr-text\review-replies-2594-2596.md`.
+3. A short session checks the pushed head, records it in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
