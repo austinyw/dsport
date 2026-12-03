@@ -91,6 +91,10 @@ EXTRA_TRIGGERS = [
     '0x40E5 LevelInClassLT(O:Object*,I:Level,I:Class*Class)',
     # IWD2's/BG1's (GemRB: variable & Value != 0; merges Name+Area like Global): bafbuild.ArmSets' atom bits
     '0x40E6 BitCheck(S:Name*,S:Area*,I:Value*)',
+    # IWD2's (GemRB ForceMarkedSpell_Trigger: sets the sender's LastMarkedSpell, always true). DSCOMBAT puts
+    # ForceMarkedSpell(1) before each HaveSpellRES: GemRB's HaveSpell returns false for a resref while
+    # LastMarkedSpell is 0, before it looks at the resref (creature-spell-ai)
+    '0x40E7 ForceMarkedSpell(I:Spell*Spell)',
 ]
 
 
