@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: match the camera to DS1''s perspective'
 description: 'Check the render camera (orthographic, 45 degrees down, 62 px/m) against the perspective and scale of DS1''s area art and figures, and adjust it so rendered creatures sit naturally in the converted areas.'
 status: draft
-task_state: in-progress
+task_state: needs-user
 priority: 5
 size: S
 depends_on: [/tasks/sprite-3d-pilot.md]
@@ -35,3 +35,7 @@ The camera elevation, scale and light are set from these measurements (values re
 - **Scale:** **68 px/m** keeps a 1.8 m figure at 1.8 x 68 x cos 50 = 79 px, the DS human PC's 78 px. Rendered `stand` bounding boxes: 86/91/94 px tall (S/W/N, incl. sword), 40 px wide at S; the old 45/62 camera gave 85/89/88 tall, 36 wide. So height matches; the figure is about 10% wider (vertical:horizontal 0.64 vs 0.71). If it reads squat next to DS figures, the fix is a vertical stretch (Blender `pixel_aspect`) rather than a different elevation, since DS art draws figures less foreshortened than its ground.
 - **Light:** DS1 boulders (D1RG02 ~(1100,1330)) and the ruined statue (~(4100,2900)) are lit from the upper left, dark on the right: the pilot's sun is kept.
 - Feet anchor at 256 px frames is now (128, 161).
+- **In game (2026-12-03):** re-rendered all 408 frames at 50/68, `sprite3d.py bam` + `install`, `sprite3d_pilot` passes in D1RG1A (only the known STON10L warning); the mannequin stands between the DS party figures at about their height. Shots and an old (45/62) vs new (50/68) `stand` sheet (S, W, N, E; left of each pair old): `D:\Downloads\gemrb\dsport\work\review\sprite3d-camera-angle\` (outside git; the run is reproducible with the steps in [sprite-3d-pilot](/tasks/sprite-3d-pilot.md)).
+
+## Needs the user
+- Look at the shots and `stand_45-62_vs_50-68.png`: does the 50 degree / 68 px/m figure sit naturally next to the DS figures and walls? Answer one of: keep it; go back to 45/62; or keep 50 but stretch figures vertically (they are ~10% wider for the same height). The follow-up [sprite3d-camera-signoff](/tasks/sprite3d-camera-signoff.md) applies the answer.
