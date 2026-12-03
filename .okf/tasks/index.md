@@ -4,7 +4,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 ## Ready (no open dependencies)
 
-* [Check DS1 encumbrance against the strmod.2da weight allowance](ds-encumbrance-rule.md) - strmod.2da now carries the PHB weight allowance (STR 10: 40 lb), and GemRB halves a PC's speed above it and stops them above twice it. Find whether DS1 has encumbrance at all and match it. (P3, S)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P3, S)
 * [Clicks on the upper part of an object info point do nothing](well-click-dead-zone.md) - D1RG29 well 1250 (info point Obj1250_0, poly y 3969-4137): a click at (3297, 4053) neither moves the party nor starts W1250, while (3297, 4120) works. (P3, S)
@@ -43,6 +42,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Store window: compare with a capture of DS1's SELL screen](store-window-ds1-capture.md) - Get a screenshot of the running DS1 inventory/SELL screen (DOSBox) and compare it with the store_window shot: the ragged band colour, the slot and grid look, the text colours. (P6, S)
 * [Install/build: game file names in any case; CaseSensitive=1 in the cfg](case-insensitive-inputs.md) - The converter opens GPLDATA.GFF, RESOURCE.GFF, SEGOBJEX.GFF, RGN*.GFF, DSUN.EXE by upper-case name, which fails on Linux for a lower-case copy; and GemRB needs CaseSensitive=1 to find our mixed-case output there. (P7, S)
 * [Support difficulty settings](difficulty-settings.md) - Implement Easy, Balanced, Hard, and Hideous difficulty levels (hit/spell accuracy, enemy HP, non-magical wood/bone/obsidian weapon and leather armor degradation/breakage, smarter enemy AI, and original game audio cues on change). (P7, L)
+* [Refuse an item move above the DS1 max press ("Too heavy a load to carry")](ds-carry-refusal.md) - DS1 refuses to put an item on a PC whose load would pass the STR max press; GemRB only halves the speed there. Port the refusal if GemRB has a native hook for it. (P7, M)
 * [DS2 area transition progression cinematics](ds2-area-transition-cinematics.md) - Turn Dark Sun 2 area-transition voicelines and static images into brief one-shot cinematics that play at specific progression intervals instead of repeating on every transition. (P7, M)
 * [PC voice sets: female voices and DS voices for custom and pregen PCs](pc-voice-sets.md) - Custom female PCs have no voice set and every pregen gets the demo male001 set; give PCs voice sets by sex, from converted DS audio where it exists. (P7, M)
 * [Install/build: find GemRB in its Linux and macOS layouts](portable-gemrb-layout.md) - install.py, paths.py and the cfg writer assume the Windows zip (one folder with gemrb.exe, plugins/, GUIScripts/, demo/); accept the split layouts of an installed GemRB on Linux and the macOS app bundle. (P7, S)
@@ -246,6 +246,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Dialog window: Dark Sun look](dialog-window-look.md) - Compare dsun_dialogue.png with bg1_dialogue.jpg and make the GemRB dialog window look as close to the Dark Sun one as GemRB allows. (P3, M)
 * [DLG size](dlg-size.md) - DLG files take 117 MB; G1570001.DLG alone is 16 MB. (P3, M)
 * [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L)
+* [Check DS1 encumbrance against the strmod.2da weight allowance](ds-encumbrance-rule.md) - strmod.2da now carries the PHB weight allowance (STR 10: 40 lb), and GemRB halves a PC's speed above it and stops them above twice it. Find whether DS1 has encumbrance at all and match it. (P3, S)
 * [DS2 GPL disassembly](ds2-gpl-disassembly.md) - DS2 GPL disassembles 258/350 chunks; fix the rest before Phase 5. (P3, M)
 * [DS2 GPL 37 bytecode fix](ds2-gpl37-fix.md) - Patch the one bad operand byte in DS2 GPL 37 so its after-talk state save runs. (P3, S)
 * [Stale reads in the fortune teller](fortune-teller-stale-reads.md) - G0260001 has 18 stale reads: a self-looping state over a computed value. (P3, S)

@@ -1,6 +1,6 @@
 {
   "name": "strength_bonus",
-  "about": "Strength gives its DS1 to-hit/damage bonus: tools/rules.py writes strmod.2da from DSUN.EXE's own STR tables (STR 18: +2 hit +4 damage, STR 25: +7/+14) plus the PHB bend-bars and weight-allowance columns, and an all-zero strmodex.2da (DS1 has no 18/xx). The engine reads them back (GetAbilityBonus), Player1's melee weapon damage bonus follows its STR, and every party member's carried weight stays inside its weight allowance (no encumbrance slowdown).",
+  "about": "Strength gives its DS1 to-hit/damage bonus: tools/rules.py writes strmod.2da from DSUN.EXE's own STR tables (STR 18: +2 hit +4 damage, STR 25: +7/+14) plus the PHB bend-bars column and DSUN.EXE's max-press column as the weight allowance (see encumbrance.json), and an all-zero strmodex.2da (DS1 has no 18/xx). The engine reads them back (GetAbilityBonus), Player1's melee weapon damage bonus follows its STR, and every party member's carried weight stays inside its weight allowance (no encumbrance slowdown).",
   "start": {
     "area": "D1RG2A",
     "pos": [
@@ -17,7 +17,7 @@
       "wait": 800
     },
     {
-      "py": "from ie_stats import *\nB = lambda c, v, ex=0: GemRB.GetAbilityBonus(IE_STR, c, v, ex)\nassert [B(0, v) for v in (3, 8, 17, 18, 19, 25)] == [-3, 0, 1, 2, 3, 7], ('to-hit', [B(0, v) for v in range(26)])\nassert [B(1, v) for v in (3, 6, 16, 18, 19, 25)] == [-1, 0, 1, 4, 7, 14], ('damage', [B(1, v) for v in range(26)])\nassert B(3, 10) == 40 and B(3, 18) == 110 and B(3, 25) == 1535, ('weight allowance', [B(3, v) for v in range(26)])\nassert B(1, 18, 100) == 4 and B(0, 18, 50) == 2, 'no 18/xx extra'\nenc = [(GemRB.GetPlayerStat(p, IE_STR), GemRB.GetPlayerStat(p, IE_ENCUMBRANCE), GemRB.GetMaxEncumbrance(p)) for p in range(1, GemRB.GetPartySize() + 1)]\nprint('party str/weight/allowance', enc)\nassert all(w <= m for s, w, m in enc), ('a party member is encumbered', enc)\nGemRB.SetPlayerStat(1, IE_STR, 10)\nGemRB.SetPlayerStat(1, IE_STREXTRA, 0)\nprint('str table ok')",
+      "py": "from ie_stats import *\nB = lambda c, v, ex=0: GemRB.GetAbilityBonus(IE_STR, c, v, ex)\nassert [B(0, v) for v in (3, 8, 17, 18, 19, 25)] == [-3, 0, 1, 2, 3, 7], ('to-hit', [B(0, v) for v in range(26)])\nassert [B(1, v) for v in (3, 6, 16, 18, 19, 25)] == [-1, 0, 1, 4, 7, 14], ('damage', [B(1, v) for v in range(26)])\nassert B(3, 10) == 115 and B(3, 18) == 330 and B(3, 25) == 1750, ('weight allowance', [B(3, v) for v in range(26)])\nassert B(1, 18, 100) == 4 and B(0, 18, 50) == 2, 'no 18/xx extra'\nenc = [(GemRB.GetPlayerStat(p, IE_STR), GemRB.GetPlayerStat(p, IE_ENCUMBRANCE), GemRB.GetMaxEncumbrance(p)) for p in range(1, GemRB.GetPartySize() + 1)]\nprint('party str/weight/allowance', enc)\nassert all(w <= m for s, w, m in enc), ('a party member is encumbered', enc)\nGemRB.SetPlayerStat(1, IE_STR, 10)\nGemRB.SetPlayerStat(1, IE_STREXTRA, 0)\nprint('str table ok')",
       "time": 300
     },
     {

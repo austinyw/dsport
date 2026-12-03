@@ -15,7 +15,7 @@ Engine mapping (GemRB has 13 fixed class slots and BG2 class IDs 1..21):
   CLASS13 slot (ID 22, the one ID the engine's levelslotsbg maps to it). BG2's combo IDs are kept where the
   combo exists; new combos get IDs 23 and up. clskills.2da row i is class ID i (HasPlayerClass: ID < its rows).
 """
-import itertools, os, sys
+import itertools, os, struct, sys
 
 STATS = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHR']
 
@@ -222,13 +222,17 @@ def read_grid(exe_path):
 
 # Strength (strmod.2da, rows = STR 0..25, read by row position): to-hit and damage are DSUN.EXE's own
 # 26-byte tables (DGROUP 0x7c2 / 0x7a8, file 0x49122 / 0x49108; ref rules-tables.md section 4), which
-# match the 2e PHB and go on to STR 25 (+7 hit, +14 damage). Bend bars (%) and weight allowance (lb)
-# are the PHB Table 1 columns (the exe has no such table). DS1 has no exceptional (18/xx) Strength
-# (classes.2da STREXTRA 0), so strmodex.2da is all zeros.
-STR_DAMAGE_OFFSET, STR_HIT_OFFSET = 0x49108, 0x49122
+# match the 2e PHB and go on to STR 25 (+7 hit, +14 damage). Bend bars (%) are the PHB Table 1 column
+# (the exe has no such table). DS1 has no exceptional (18/xx) Strength (classes.2da STREXTRA 0), so
+# strmodex.2da is all zeros.
+# Weight allowance (lb): DSUN.EXE's STR carry table (DGROUP 0x740, file 0x490a0; 26 rows of two words in
+# tenths of a pound: PHB weight allowance and max press, but STR 18 is 185/330 lb). Its only live use is the
+# item-move check in module 24 (file 0x6f28e): an item that would take a PC's load above the max press is
+# refused with "Too heavy a load to carry". The linear slowdown from allowance to max press (module 10, file
+# 0x5e8fb) has no caller, so DS1 never slows a loaded PC. GemRB halves speed above WEIGHT_ALLOWANCE and stops
+# the PC above twice it, so WEIGHT_ALLOWANCE = max press: full speed for every load DS1 lets a PC carry.
+STR_DAMAGE_OFFSET, STR_HIT_OFFSET, STR_CARRY_OFFSET = 0x49108, 0x49122, 0x490a0
 STR_BEND_BARS = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 4, 4, 7, 7, 10, 13, 16, 50, 60, 70, 80, 90, 95, 99]
-STR_WEIGHT = [0, 1, 1, 5, 10, 10, 20, 20, 35, 35, 40, 40, 45, 45, 55, 55, 70, 85, 110,
-              485, 535, 635, 785, 935, 1235, 1535]
 
 
 def str_tables(exe_path):
@@ -236,8 +240,11 @@ def str_tables(exe_path):
     sb = lambda off: [b - 256 if b > 127 else b for b in exe[off:off + 26]]
     hit, dmg = sb(STR_HIT_OFFSET), sb(STR_DAMAGE_OFFSET)
     assert hit[18] == 2 and dmg[18] == 4 and hit[25] == 7 and dmg[25] == 14, ('not the DS1 STR tables', hit, dmg)
+    carry = struct.unpack_from('<52h', exe, STR_CARRY_OFFSET)
+    press = [carry[2 * i + 1] // 10 for i in range(26)]
+    assert carry[20:22] == (400, 1150) and press[18] == 330 and press[25] == 1750, ('not the DS1 carry table', carry)
     cols = ['TO_HIT', 'DAMAGE', 'BEND_BARS_LIFT_GATES', 'WEIGHT_ALLOWANCE']
-    return {'STRMOD.2DA': _table(cols, [(str(i), [hit[i], dmg[i], STR_BEND_BARS[i], STR_WEIGHT[i]])
+    return {'STRMOD.2DA': _table(cols, [(str(i), [hit[i], dmg[i], STR_BEND_BARS[i], press[i]])
                                         for i in range(26)], '0'),
             'STRMODEX.2DA': _table(cols, [(str(i), [0, 0, 0, 0]) for i in range(101)], '0')}
 
