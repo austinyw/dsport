@@ -331,7 +331,7 @@ def map_action(ins, env, chunk, ctx):
         if isinstance(v, int):
             sid = 1 if v == 0 else v
             if sid in ctx.sounds:
-                return [f'PlaySound("D1S{sid:03d}")'], None
+                return [f'PlaySound("{ctx.sound_prefix}{sid:03d}")'], None
             return [], None                 # missing BVOC is silent in DS1
         return [], 'SOUND of a computed id'
     if n == 'MUSIC':

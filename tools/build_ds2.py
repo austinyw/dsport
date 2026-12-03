@@ -21,13 +21,13 @@ import json, os, shutil, sys
 
 from region import Game, Region
 import rgn2area
-from plain import areasrc, dsrc
+from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, items
 import dialogui, fonts, loadui, mapflags, music, portraits, rules, startui, storeui
 import buildstamp
-from build_game import AVATAR_ROWS, SOURCES, Tlk, compile_game, swap_dir
+from build_game import AVATAR_ROWS, SOURCES, Tlk, compile_game, swap_dir, translate_game
 
 START_REGION = 0x32      # DS2 opens in region 50 (RGN032.GFF) ...
 START_PX = (1192, 1496)  # ... at these original pixels: DS2 DSUN.EXE file offset 0x1CD71 sets DS:140C/140E/1410
@@ -49,7 +49,8 @@ def extract(regions=None):
     fonts.main(DS2_DATA, bino)
     for write in (dialogui.main, storeui.art, startui.art):
         write(DS2_DATA, bino)
-    print(f'  audio: {len(music.sound_effects(DS2_DATA, bino, "D2S"))} sounds (D2S<nnn>.WAV)')
+    sounds = music.sound_effects(DS2_DATA, bino, 'D2S')
+    print(f'  audio: {len(sounds)} sounds (D2S<nnn>.WAV)')
     mapflags.main(bino)
     loadui.main(DS2_DATA, bino)
     g = Game(DS2_DATA)
@@ -59,11 +60,12 @@ def extract(regions=None):
         regions = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION,) + SKIP]
     strref = Tlk(os.path.join(DEMO, 'dialog.tlk'))         # as build_game.extract: demo strings + ours
     recs = json.load(open(os.path.join(DS2_RECORDS, 'item_records.json')))
-    itm_ids = items.converted_ids(items.base_types(g), recs)
+    item_types = items.base_types(g)
+    itm_ids = items.converted_ids(item_types, recs)
     charges = {r['rdff']: r['charges'] for r in recs}
     avatars = []                                           # our avatars.2da rows (AVATAR_ROWS, as build_game)
     ab = actors.ActorBuilder(g, DS2_RECORDS, bino, strref, avatars)
-    conv, placed, start_xy = [], 0, None
+    conv, areas, placed = [], {}, 0
     for r in regions:
         reg = Region(g, r)
         ids = ab.candidates(reg)
@@ -74,23 +76,22 @@ def extract(regions=None):
         area.songs = [0, 0, 0, 0, 0]                       # DS2 music: ds2-music-area-wiring
         ab.add_to_area(area, reg.pal)                       # sprites take the region's palette
         placed += len(area.actors)
-        areasrc.dump(area, os.path.join(src, 'areas', area.name + '.yaml'))
+        areas[r] = area
         conv.append((name, entry))
-        if r == START_REGION:
-            start_xy = rgn2area.to_area(area, *START_PX)
-    # CRE names -> @ids; the translator (ds2-build-translator) will share this table with its dialogs
-    tra = dsrc.TraTable()
-    ab.name_source(tra, os.path.join(src, 'creatures', 'names.yaml'))
-    os.makedirs(os.path.join(src, 'text'), exist_ok=True)
-    tra.write(os.path.join(src, 'text', 'strings.tra'))
+    # exits, dialogs, scripts, stores, journal, strings.tra (CRE names included), cell doors: as build_game.extract;
+    # no music sections (ds2-music-area-wiring) or journal entries (ds2-journal) yet; DS2's sounds and portraits
+    ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
+                                  item_types=item_types, sound_prefix='D2S', pic_prefix='D2P', journal_entries=[])
+    for a in areas.values():
+        areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     # the party figures: DS2's OJFF 300-313 are not figures (its own are ds2-party-figures'), so a DS2 party
     # (DS1's pregens for now, pregens.py in Stage B) wears DS1's, as an imported DS1 party would
     print(f'  {ab.pc_figures(Game(DS1_DATA))} party figures (DS1\'s)')
     open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
-    print(f'  {len(ab.done)} actor types, {placed} actors placed')
+    print(f'  {len(ab.done)} actor types, {placed} actors placed, {n_exits} exits')
     start, (ex, ey) = conv[0]
     if regions[0] == START_REGION:                         # a partial build without it starts at its entry
-        ex, ey = start_xy
+        ex, ey = rgn2area.to_area(areas[START_REGION], *START_PX)
     with open(os.path.join(src, 'game.yaml'), 'w', encoding='utf-8') as f:
         f.write(f'# new game start (DS2 Stage A)\nstart_area: "{start}"\nstart_pos: [{int(ex)}, {int(ey)}]\n')
     itms, nicons = items.convert(g, recs, bino, strref)
