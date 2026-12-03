@@ -557,6 +557,14 @@ def map_action(ins, env, chunk, ctx):
         who = C.obj_ref(ins.args[2], env, chunk)
         if who and isinstance(x, int) and isinstance(y, int) and ctx.has_region(ctx.region):
             _, px, py = ctx.point(ctx.region, x, y)
+            oid = _order_oid(ins.args[2], env, chunk, ctx)
+            if getattr(ctx, 'in_dialog', False) and isinstance(oid, int) and oid > 0:
+                # nobody walks while a dialog freezes scripts, and a MoveToPoint queued on the dialog's owner
+                # blocks every later transition's actions until the dialog ends: set WK<oid> instead and let
+                # the object's own script walk once the dialog is over (bafbuild.walk_blocks), as DS runs
+                # the order after the talk
+                return (_order(ins.args[2], 'GOXY', env, chunk, ctx) +
+                        [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, px, py)})']), None
             return (_order(ins.args[2], 'GOXY', env, chunk, ctx) +
                     _who_actions(who, f'MoveToPoint([{px}.{py}])')), None
         return [], 'GOXY with a computed cell/object'
