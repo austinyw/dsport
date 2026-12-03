@@ -43,6 +43,10 @@ def _OnEsc():
 		return
 	# the modal menu does not disable GAMEWIN's hotkeys, so this guard also gets the Esc that closes it
 	import DSPauseMenu
+	if DSPauseMenu.IsNaming():
+		print("[DSEscGuard] Esc caught: close the save-name window")
+		DSPauseMenu.CloseSaveName()
+		return
 	if DSPauseMenu.IsOpen():
 		print("[DSEscGuard] Esc caught: close the pause menu")
 		DSPauseMenu.Close()
