@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: window moves a few px down-right after leaving fullscreen'
 description: 'With the window-size fix the window keeps its size, but each fullscreen->windowed switch (Ctrl+F) still moves it 8x4 px down and right on the user''s PC (WindowBlinds frame). Restore the position too, and add it to PR #2598 or a follow-up PR.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: []
@@ -32,3 +32,20 @@ Toggling fullscreen any number of times leaves the window at its original positi
 
 ## Done when
 The position fix is committed and tested (probe numbers before/after), reviewed with `/code-review medium`, in the PR text, and in `test-fullscreen-both-install`; `task_state: done`. The user's recheck is step 5 of [fullscreen-toggle](/tasks/fullscreen-toggle.md).
+
+## What is ready (2026-12-03)
+- **Why the plain `SDL_SetWindowPosition(saved)` failed before:** in SDL 2.0.22 it goes through `WIN_SetWindowPositionInternal` -> `WIN_AdjustWindowRect`, the same `AdjustWindowRectEx` frame as the restore, so with WindowBlinds it lands 8x4 px off too. The fix measures the error instead: after the restore (and the size fix), `SDL_GetWindowPosition` (updated synchronously by `WM_WINDOWPOSCHANGED`) gives the real place; if it differs from the saved one, ask for `2*saved - actual`. Where the frames agree nothing is moved.
+- Branch `pr-upstream-fullscreen-window-size`: second signed commit `5e74316a8` "SDL20VideoDriver: keep the window place when leaving fullscreen" (`windowedPos` next to `windowedSize`, same `#ifdef _WIN32` blocks). clang-format 17 leaves both files alone; `upstream_check.py lint` exit 0. Not pushed.
+- Probe (`gemrb-build\pr-fsws-retest-install`, demo, hidden desktop, client area x,y):
+
+| case | before (size fix only) | with this commit |
+|---|---|---|
+| 800x600, round trips | 2168,424 -> 2176,428 -> 2184,432 -> 2192,436 (3 trips) | 2168,424 after each of 5 |
+| resized to 1000x700 outer, 2 trips | (same drift) | 2168,424, 976x650 kept |
+| `--startfull`, 3 times to windowed | | 2168,424, 800x600 every time |
+| `--max`, 2 trips | | stays maximized |
+
+- 0.9.5 branch `test-fullscreen-both`: same change as commit `SDL20VideoDriver: keep the window place when leaving fullscreen`; `test-fullscreen-both-install` rebuilt; scenario `fullscreen_toggle` on it (game built with `DS_GEMRB` = that install): PASS, windowed shot 1280x720, fullscreen 5120x1440. The user's recheck is step 5 of [fullscreen-toggle](/tasks/fullscreen-toggle.md) (wording updated to size and place).
+- PR text `D:\Downloads\gemrb\pr-text\pr-fullscreen-window-size.md` updated (title "size and place", second bullet, table row; the "left that alone" sentence removed). The issue text already names the 8x4 px drift.
+- Review: `/code-review` is blocked for unattended workers, so the diff was reviewed in-session once. Checked: (1) stock Windows / newer SDL: restored place equals the saved one, no extra move; (2) maximized: skipped like the size; (3) `Fullscreen=1` start: the place is saved by Init's own fullscreen switch from the centered window, probe confirms; (4) if Windows itself shifted the restored window (e.g. a monitor removed while fullscreen), the correction would move it by that shift the other way; SDL's own restore is no better there, left alone. No change from the review.
+- Not checked: `gh pr view 2598 --comments` (gh is not allowed in the unattended session); the -submit task does that before pushing.
