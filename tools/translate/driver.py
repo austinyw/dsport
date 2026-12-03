@@ -191,6 +191,16 @@ class Ctx:
             ts.append(target)
         return ts.index(target)
 
+    def dialog_walk(self, oid, px, py):
+        """Record a GOXY of object `oid` to (px, py) inside a dialog -> its 1-based index (core.walk_var);
+        bafbuild.walk_blocks writes the walk into oid's script."""
+        if not hasattr(self, 'dialog_walks'):
+            self.dialog_walks = {}
+        ps = self.dialog_walks.setdefault(oid, [])
+        if (px, py) not in ps:
+            ps.append((px, py))
+        return ps.index((px, py)) + 1
+
     def range_mirror(self, oid, r):
         """A script tests the party's distance to creature `oid` (within `r` search-map units) and is neither
         of them (core.mirror_formula) -> the formula on the mirror global, recorded so that
@@ -347,6 +357,7 @@ def drain(ctx, src_dir, stats, reasons):
         hosts = ctx.dialog_hosts.get(name)
         if hosts and {(h[0], h[2]) for h in hosts} == {('region', ctx.region)}:
             C.GNAME_STATIC[C.REG_REGION] = ctx.region      # started only by move triggers of one region
+        ctx.in_dialog = True             # actions.GOXY defers walks to the walker's script (walk_blocks)
         try:
             # too big: retry with less path sensitivity, then without forking on text-free IFs, then
             # without forking on SEARCH / RAND assignments (several independent flags fork 2^n variants)
@@ -370,6 +381,7 @@ def drain(ctx, src_dir, stats, reasons):
         except RecursionError:
             stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); continue
         finally:
+            ctx.in_dialog = False
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
             C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
         if not ok:

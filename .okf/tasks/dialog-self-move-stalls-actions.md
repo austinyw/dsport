@@ -3,7 +3,7 @@ type: task
 title: 'Dialog actions that move their own speaker stall the rest of the dialog'
 description: 'Notaku''s dialog (G1570001) runs ActionOverride("DS264",MoveToPoint(..)) on himself; no one walks while a dialog freezes scripts, so every later transition''s actions (and their DT trace) wait until the dialog ends, and triggers read stale variables meanwhile.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Actions a dialog transition runs after a GPL "walk to point" on the speaker itself run when their transition is chosen, not after the dialog closes, so later triggers see the variables they set.
+
+**Result (2026-12-02):** a GOXY inside a dialog now sets `WK<oid>` (plus the OR order) and the walker's own DS<oid>.baf walks with a plain `MoveToPoint` after the talk (`bafbuild.walk_blocks`; 75 scripts, 8 points for Notaku). Scenario `dialog_self_move`: both Notaku talks trace with no mismatch, the pith job gives DI30111, and WK264 is reset after the talk. Notes in [Translator internals](/translation/translator-internals.md) ("GOXY inside a dialog is deferred").
 
 ## Context
 - Found in [harness-talk-lasttalkedtoby](/tasks/harness-talk-lasttalkedtoby.md) ([Play-test harness](/testing/play-test-harness.md), "A dialog action that moves its owner stalls the rest").
