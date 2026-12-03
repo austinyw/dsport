@@ -12,6 +12,14 @@
       "label": "the new game starts in D2RG32"
     },
     {
+      "log": "(?i)PlaySound\\w*\\(intr49\\)",
+      "label": "the new game plays Dregoth's line INTR49 once (D2RG32's area script, build_ds2.new_game_line)"
+    },
+    {
+      "expect": "Global(\"DS2INTR49\",\"GLOBAL\",1)",
+      "label": "the INTR49 guard is set, so it does not play again"
+    },
+    {
       "expect": "NumInParty(4)",
       "label": "with the four members of pregen party 1"
     },

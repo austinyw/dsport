@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: install the INTR transition lines and check them in play'
 description: 'Have the DS2 Stage A write intr<n>.wav from the CD image, play INTR49 on a new game''s first area, and prove a region change starts its line in a scenario.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 depends_on: [/tasks/ds2-region-entry-speech.md, /tasks/ds2-start-new-game.md]
@@ -25,6 +25,8 @@ No DS2 Stage A exists: `tools/build_game.py` still builds DS1 only (DS2_DATA is 
 
 ## Goal
 Entering a DS2 region after a scripted exit plays Dregoth's line over the new region, and a new game's first area plays INTR49, in the built game.
+
+**Result (2026-12-03):** `tools/build_ds2.py` Stage A installs 43 `intr<n>.wav` from `game.gog` (skips with a note without the image) and prepends an INTR49-once block (global `DS2INTR49`) to D2RG32's area script. `ds2_intr_speech` (new) crosses info point 1911 in D2RG3C to D2RG33: `PlaySound(intr35)` found in Override, the party acts in D2RG33; `ds2_new_game` now checks INTR49 and its guard. `harness --all --ds2`: 4/4 pass. DS1 `--all` not run: the change touches only `build_ds2.py` (no DS1 build path).
 
 ## Context
 - [Area transition screens](/engine/area-transition-screens.md): how DS2 picks the line (`REQUEST 39` before `TELEPORT`), the new-game id 49, and the INTR42 easter egg (not ported).
