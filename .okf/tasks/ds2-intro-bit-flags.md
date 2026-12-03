@@ -29,3 +29,6 @@ Map `(gnum[k] & m) == 0` / `!= 0` / `> 0` with a single-bit constant m to `!BitC
 
 ## Done when
 The DS2 scratch run shows the GPL 310/15/269/163 exits playing the first-visit line once and INTR39-41 afterwards, with no "assumed true" for those bit tests; `harness.py --all` passes.
+
+## Progress (agent, 2026-12-03, from ds2-teleport-regions)
+The translator half is in: `core._bit_test` maps `(v & k) > 0 / != 0 / == 0` (and `== k` for one bit) to `BitCheck`, and `core.bit_set_actions` maps `v = v | k` / `v = v &~ k` to `BitGlobal(name,"GLOBAL",k,2|4)` (GemRB OR/NAND; action 409). Left: check the GPL 310/15/269/163 exits in a DS2 build (first-visit line once, INTR39-41 afterwards) and a scenario.

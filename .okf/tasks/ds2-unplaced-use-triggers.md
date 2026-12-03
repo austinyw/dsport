@@ -3,7 +3,7 @@ type: task
 title: 'DS2: USE triggers on unplaced objects 2975/2976'
 description: 'D2RG44/D2RG45 register CREATE_USE_TRIGGER handlers on objects 2975 and 2976, which no region places (GPL 123@0x00e4/0x02a9, GPL 324@0x08d5, GPL 325@0x0cbb); find in DS2 DSUN.EXE what these ids are (pseudo-objects? runtime clones?) and translate the handlers.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: []
@@ -27,3 +27,5 @@ generated:
 
 ## Done when
 The handlers run on the GemRB event that matches DS2, or the task records what these ids are and why they can't.
+
+**Result (agent, 2026-12-03):** done. 2975 and 2976 are DS2 event pseudo-objects (OBJEX 2975 "Olive Branch", 2976 "Tombstone", placed only in test region 0xFF, registered in about 30 chunks): 2975 runs when a fight is over, 2976 when a creature dies with gname[6] = the dead one. Read from the GPL (no disassembler for DSUN.EXE, see resume.md). bafbuild translates both for DS2 area hosts (`fight_over_blocks`, `death_compared`; "DS2 event pseudo-objects" in [Object triggers](/translation/object-triggers.md)): D2RG44/45 have no 2975/2976 TODO left (GPL 123@0x00e4/0x02a9, GPL 324@0x08d5, GPL 325@0x0cbb, GPL 24@0x0001). Checked: `build_ds2.py a 44 45` + `b` compile (GlobalsGT in D2RG45.BCS); `ds2_journal_end` keeps its 28 temple expects (its start-area expect fails on a 44/45-only build; the trace-var mismatch is ds2-relic-xp-award's). Follow-ups: [ds2-death-handler-give](/tasks/ds2-death-handler-give.md), [ds2-fight-over-scenario](/tasks/ds2-fight-over-scenario.md).

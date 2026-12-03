@@ -117,12 +117,14 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   with the same 3 s settle, and off screen only fails at aim_timeout (5000):
                                    //   MoveViewObject runs late under load, talk-click-serf-flaky;
                                    //   "center": false leaves the view as it is, e.g. right after a dialog)
+                                   //   Use a click to take an exit: a `do` MoveToPoint into a DS2 exit opened its
+                                   //   dialog but dropped the chosen transition's actions (ds2_exit_d2rg01, ds2-exit-walk-in)
     {"do": "IE action", "who": 1, "time": 500},   // who 0 = the area (the harness drops a hovered actor first); GemRB drops an action missing from action.ids/gemact.ids silently, so the report prints "WARN ... not in action.ids" for one (harness.unknown_do_actions; add missing GemRB actions to tools/gen_ids.py EXTRA_ACTIONS)
     {"key": "esc", "time": 1000},  // the driver posts a key press (esc, space, enter, tab, r: harness.KEYS)
     {"until": "<trigger>", "timeout": 10000},
     {"expect": "<trigger>", "label": "what it means"},
     {"combat": {"attacker": "Guard", "target": "Jora", "result": "hit", "min_damage": 9}, "label": "..."},
-                                   // expect on parsed combat log (attacker, target, result, min_damage,
+                                   // expect on parsed combat log (attacker, target, result, min_damage, [a hit takes only its first damage line; later ones are unattributed "Damage"]
                                    // max_damage, min_count, max_count) and/or death events ("death": "name")
     {"log": "Actions.*PlaySound\\(d1s058\\)", "label": "..."},
                                    // expect a regex match in GemRB's run.log (sounds, music playlists, etc.)

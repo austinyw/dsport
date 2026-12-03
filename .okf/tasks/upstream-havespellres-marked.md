@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: HaveSpellRES is false while no spell is marked'
 description: 'GemRB GameScript::HaveSpell returns false for a resref argument when LastMarkedSpell is 0, before it checks the resref; prepare an upstream fix on a pr- branch.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/creature-spell-ai.md]
@@ -25,4 +25,12 @@ An upstream GemRB fix so `HaveSpellRES("X")` works without a marked spell; our D
 - Found by [creature-spell-ai](/tasks/creature-spell-ai.md); concept: [Creature spell and psionic sets](/gameplay/creature-spell-sets.md), "Casting AI".
 
 ## Done when
-A signed commit with the fix (and a short PR text) sits on `pr-havespellres-marked`, task set to needs-user for the push.
+A signed commit with the fix (and a short PR text) sits on `pr-havespellres-marked`; the push is [upstream-havespellres-marked-submit](/tasks/upstream-havespellres-marked-submit.md) (two-task shape: this task ends `done`).
+
+## Result (2026-12-03)
+- Still on upstream/master cd2140f1a: the check came in with c1f780ffb ("more LastMarkedSpell use #423", 2020) above the resref branch. Only IWD2's MarkSpellAndObject / SetMarkedSpell / ForceMarkedSpell set LastMarkedSpell, so HaveSpellRES was never true in other games.
+- `pr-havespellres-marked` = one signed commit `798691ec0` on cd2140f1a: the resref branch moved above the marked-spell check (4+/3-). clang-format 17 and `upstream_check.py lint` clean.
+- Test: `tools/gemrb_havespellres_test.py <install> <name>` (demo game; Player1 gets an innate copy of the port's DSSP019.SPL via AddSpecialAbility and an override script via ChangeAIScript; output `build/hsrtest/<name>/run.log`). Patched: HaveSpellRES 24x, DayNight 12x, control `HaveSpellRES("HSRNONE")` never. Unpatched master (`pr-upstream-fullscreen-cursor-install`): 24x, nothing fires. Pitfalls: a wizard SPL is not memorised on the demo PC (no slots), hence the innate copy; the control block must come first, or the true block ends the round before it is evaluated.
+- Unit tests: 280 passed, the 2 known VFS failures, 0 new.
+- `/code-review medium` on the branch: no findings in the change. Pre-existing: HaveAnySpells always false (already [upstream-haveanyspells](/tasks/upstream-haveanyspells.md)); `hasinnateability` mapped to HaveSpell, its own function dead (filed [upstream-hasinnateability-unused](/tasks/upstream-hasinnateability-unused.md)).
+- Texts: `D:\Downloads\gemrb\pr-text\issue-havespellres-marked.md`, `pr-havespellres-marked.md`.
