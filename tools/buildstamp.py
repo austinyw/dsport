@@ -5,9 +5,11 @@ ignored ones not) to its git blob id. build_game.py writes one per stage, from a
 taken when it starts (before its imports), so the stamp names what the build read, not what is on disk at its end:
   WORK/ds1/buildstamp-a.json      Stage A (the extracted sources: depend on tools/ only)
   OUT/BUILD_STAMP.json            Stage B (the game: all inputs now, plus Stage A's stamp under "a")
+The DS2 game (build_ds2.py) has its own pair, WORK/ds2/buildstamp-a.json and OUT/BUILD_STAMP-ds2.json
+(paths.Layout.stamp_a / stamp_b); write_a, write_b and stale take the layout, DS1 by default.
 stale() compares them with this checkout; harness.py refuses a stale build and session.py finish rebuilds main.
 
-usage: buildstamp.py [--quiet]   prints "build fresh" or "STALE: ..." (exit 1) for this checkout's build
+usage: buildstamp.py [--ds2] [--quiet]   prints "build fresh" or "STALE: ..." (exit 1) for this checkout's build
 """
 import json, os, shutil, subprocess, sys, tempfile
 
@@ -21,8 +23,8 @@ NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/run_capture.ps1
 TOOLS = os.path.join(paths.CHECKOUT, 'tools')
 BUILD_ENTRY = 'tools/build_game.py'
 GUI_PREFIX = 'gemrb/GUIScripts/'   # the harness syncs these into a build itself
-STAMP_A = os.path.join(paths.WORK, 'ds1', 'buildstamp-a.json')
-STAMP_B = os.path.join(paths.OUT, 'BUILD_STAMP.json')
+STAMP_A = paths.DS1.stamp_a
+STAMP_B = paths.DS1.stamp_b
 # GemRB demo files Stage A reads (build_game.extract, actors, creature_spells, translate.bafbuild): another GemRB
 # install with other copies of these needs Stage A again; otherwise only Stage B depends on the install.
 DEMO_A_INPUTS = ('dialog.tlk', 'override/rabbit.cre')
@@ -159,12 +161,12 @@ def snapshot():
     return {'commit': head(), 'files': current(), 'gemrb': paths.GEMRB, 'demo': demo_inputs()}
 
 
-def write_a(snap=None):
-    _write(STAMP_A, dict(snap or snapshot()))
+def write_a(snap=None, lay=paths.DS1):
+    _write(lay.stamp_a, dict(snap or snapshot()))
 
 
-def write_b(snap=None):
-    _write(STAMP_B, dict(snap or snapshot(), a=_read(STAMP_A)))
+def write_b(snap=None, lay=paths.DS1):
+    _write(lay.stamp_b, dict(snap or snapshot(), a=_read(lay.stamp_a)))
 
 
 def _diff(old, new, prefix=''):
@@ -175,13 +177,13 @@ def _diff(old, new, prefix=''):
                   and not (k not in new and os.path.exists(os.path.join(paths.CHECKOUT, k))))
 
 
-def stale(ignore_gui=False):
-    """None if this checkout's build matches its sources, else {'stage': 'ab' | 'b', 'why': text}.
+def stale(ignore_gui=False, lay=paths.DS1):
+    """None if this checkout's build of game `lay` matches its sources, else {'stage': 'ab' | 'b', 'why': text}.
     stage = what a rebuild needs. ignore_gui: GUIScripts changes alone do not count (the harness syncs them)."""
-    if not os.path.isfile(os.path.join(paths.WORK, 'ds1', 'src', 'game.yaml')):
-        return {'stage': 'ab', 'why': f'no Stage A output in {paths.WORK}'}
+    if not os.path.isfile(os.path.join(lay.src, 'game.yaml')):
+        return {'stage': 'ab', 'why': f'no Stage A output in {lay.src}'}
     cur = current()
-    a = _read(STAMP_A)
+    a = _read(lay.stamp_a)
     if not a:
         return {'stage': 'ab', 'why': 'Stage A output has no stamp (built before buildstamp.py)'}
     da = _diff(a['files'], cur, 'tools/')
@@ -190,9 +192,9 @@ def stale(ignore_gui=False):
     if a.get('demo') is not None and a['demo'] != demo_inputs():
         return {'stage': 'ab', 'why': f'GemRB demo files Stage A read differ in {paths.GEMRB} '
                                       f'(Stage A used {a.get("gemrb")})'}
-    b = _read(STAMP_B)
+    b = _read(lay.stamp_b)
     if not b:
-        return {'stage': 'b', 'why': f'no game stamp {STAMP_B} (built before buildstamp.py, or never built)'}
+        return {'stage': 'b', 'why': f'no game stamp {lay.stamp_b} (built before buildstamp.py, or never built)'}
     if (b.get('a') or {}).get('files') != a['files']:
         return {'stage': 'b', 'why': 'Stage A was rerun after the game was compiled'}
     if b.get('gemrb') and os.path.normcase(b['gemrb']) != os.path.normcase(paths.GEMRB):
@@ -200,15 +202,15 @@ def stale(ignore_gui=False):
     db = [p for p in _diff(b['files'], cur) if not (ignore_gui and p.startswith(GUI_PREFIX))]
     if db:
         return {'stage': 'b', 'why': f'sources changed since the game was built ({b["commit"]}): {_few(db)}'}
-    cfg = _cfg_game()
-    if cfg and os.path.normcase(os.path.abspath(cfg)) != os.path.normcase(paths.GAME):
-        return {'stage': 'b', 'why': f'{paths.CFG} points at another folder ({cfg})'}
+    cfg = _cfg_game(lay)
+    if cfg and os.path.normcase(os.path.abspath(cfg)) != os.path.normcase(lay.game):
+        return {'stage': 'b', 'why': f'{lay.cfg} points at another folder ({cfg})'}
     return None
 
 
-def _cfg_game():
+def _cfg_game(lay=paths.DS1):
     try:
-        for line in open(paths.CFG, encoding='utf-8', errors='replace'):
+        for line in open(lay.cfg, encoding='utf-8', errors='replace'):
             if line.startswith('GamePath='):
                 return line[9:].strip()
     except OSError:
@@ -221,9 +223,10 @@ def _few(files, n=4):
 
 
 if __name__ == '__main__':
-    s = stale()
+    lay = paths.DS2 if '--ds2' in sys.argv else paths.DS1
+    s = stale(lay=lay)
     if s:
-        print(f'STALE: {s["why"]} -> rebuild: build_game.py {s["stage"]}')
+        print(f'STALE: {s["why"]} -> rebuild: {"build_ds2.py" if lay is paths.DS2 else "build_game.py"} {s["stage"]}')
         sys.exit(1)
     if '--quiet' not in sys.argv:
-        print(f'build fresh ({paths.GAME})')
+        print(f'build fresh ({lay.game})')
