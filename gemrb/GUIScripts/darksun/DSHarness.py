@@ -26,6 +26,7 @@
 #   {"shot": "name"}                 ask the driver for a screenshot
 #   {"wait": ms}                     do nothing for a while
 #   {"until": "<trigger>", "timeout": ms}     wait until a trigger is true
+#   {"py": "code", "retry": ms}      run Python; "retry" reruns it each tick while it raises, up to ms
 # Pages without replies are passed automatically when the next step is a "say" (auto_continue).
 # menu_steps (Start / CharGen screens, before the game) take "py", "shot", "wait", "key" and:
 #   {"press": ["WIN_CG_HUB", 10]}    press a button (by ID, or by button text) through GemRB's events, see Press
@@ -393,21 +394,27 @@ def Aim(cur, now):
 	click at centre + (Pos - that point). The driver scales by its client width over the game width."""
 	from GUIDefines import SV_WIDTH, SV_HEIGHT
 	a = S["aim"]
-	pos = GemRB.GetGameVar(AIM_VAR)
+	pt = a.get("pt")   # an area point click: its point; a creature click: its saved Pos
+	pos = (pt[1] << 16) | pt[0] if pt else GemRB.GetGameVar(AIM_VAR)
 	info = GemRB.GetAreaInfo()
 	m = (info["PositionX"], info["PositionY"])
 	still, a["m"] = m == a.get("m"), m
+	if pt and still and now < a["settle"]:
+		# give MoveViewPoint time to run: the point near the centre (within a quarter screen); after
+		# "settle" any still view will do (a point by the area's edge cannot be centred)
+		still = (abs(pt[0] - m[0]) * 4 < GemRB.GetSystemVariable(SV_WIDTH)
+		         and abs(pt[1] - m[1]) * 4 < GemRB.GetSystemVariable(SV_HEIGHT))
 	if not (pos and still):
 		if now > a["deadline"]:
 			del S["aim"]
-			Emit("fail", step=S["step"], msg="click: cannot aim at the creature", who=cur["click"], pos=pos, mouse=m)
+			Emit("fail", step=S["step"], msg="click: cannot aim at the target", who=cur["click"], pos=pos, mouse=m)
 		return
 	del S["aim"]
 	x, y = pos & 0xFFFF, pos >> 16
 	w, h = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
 	dx, dy = x - m[0], y - m[1]
 	if abs(dx) * 2 >= w or abs(dy) * 2 >= h:
-		Emit("fail", step=S["step"], msg="click: the creature is off screen", who=cur["click"], pos=[x, y], mouse=m)
+		Emit("fail", step=S["step"], msg="click: the target is off screen", who=cur["click"], pos=[x, y], mouse=m)
 		return
 	# GemRB acts on clicks for the selected party members only
 	Emit("click", at=cur["click"], pos=[x, y], dx=dx, dy=dy, w=w, delay=100, selected=GemRB.GetSelectedSize())
@@ -976,13 +983,13 @@ def _Tick():
 			Emit("hover", delay=300)              # driver: rest the mouse on the window centre
 			S["wait_until"] = now + 1.0            # then the aim (a blocking step, above) posts the click
 			return
-		else:
-			GemRB.ExecuteString("MoveViewPoint([%d.%d],0)" % tuple(st["click"]), 1)
-		# GemRB acts on clicks for the selected party members only
-		Emit("click", at=st["click"], delay=600, selected=GemRB.GetSelectedSize())   # driver: wait, click the centre
-		S["wait_until"] = now + st.get("time", 2000) / 1000.0
-		if st.get("recenter", True):
-			S["recenter"] = S["wait_until"]       # follow the party again once the click is done
+		# an area point: aimed the same way. MoveViewPoint is an action that may run late under load, and a
+		# blind click on the window centre then misses (pickup_pile clicked beside the pile, pickup-pile-flaky)
+		GemRB.ExecuteString("MoveViewPoint([%d.%d],0)" % tuple(st["click"]), 1)
+		S["aim"] = {"deadline": now + st.get("aim_timeout", 5000) / 1000.0, "pt": tuple(st["click"]),
+		            "settle": now + 3.0}
+		Emit("hover", delay=300)
+		S["wait_until"] = now + 1.0
 		return
 	if k == "key":  # a key press posted to the window by the driver (e.g. "esc")
 		Emit("key", key=st["key"], delay=st.get("delay", 300))
@@ -997,7 +1004,16 @@ def _Tick():
 		try:
 			exec(st["py"], {"GemRB": GemRB, "__name__": "dsharness_py"})
 			Emit("py", code=st["py"][:120])
+			S.pop("py_deadline", None)
 		except Exception as e:
+			# "retry": ms reruns the code every tick while it raises (e.g. a container not open yet)
+			if st.get("retry"):
+				dl = S.setdefault("py_deadline", now + st["retry"] / 1000.0)
+				if now < dl:
+					S["step"] -= 1   # come back to this step on the next tick
+					S["wait_until"] = now + TICK / 1000.0
+					return
+				S.pop("py_deadline", None)
 			import traceback
 			where = " / ".join("%s:%d" % (f.filename.split("/")[-1].split("\\")[-1], f.lineno)
 			                   for f in traceback.extract_tb(e.__traceback__)[1:])
