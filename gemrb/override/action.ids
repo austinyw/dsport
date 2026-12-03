@@ -381,3 +381,4 @@
 405 ForceAIScript(S:ScriptFile*,O:Target*,I:Level*)
 406 SetAreaScript(S:Script*,I:Level*)
 407 StopMoving()
+408 PlaySoundNotRanged(S:Sound*)
