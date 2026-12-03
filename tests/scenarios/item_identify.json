@@ -1,0 +1,55 @@
+{
+  "name": "item_identify",
+  "about": "Item identification (task item-identification): a magic item (+1 Axe, DI02284, LoreToID 25) given with CreateItem arrives unidentified and shows its base name; a mundane item (DI01010) is identified on creation (LoreToID 0, GemRB SanitizeItem). At a test temple STO with the identify service (harness 'sto' key) DSStore's identify view lists the backpack; marking the axe and pressing Identify costs the STO's 100 gold and the item then shows its real name.",
+  "start": {
+    "area": "D1RG1A",
+    "pos": [
+      2248,
+      1650
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "sto": {
+    "DSTIDT": {
+      "type": "temple",
+      "flags": ["buy", "sell", "identify"],
+      "items": [["DI01010", 1]],
+      "id_price": 100
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "py": "from ie_slots import SLOT_INVENTORY\nGemRB.GameSetPartyGold(1000)\nGemRB.CreateItem(1, 'DI02284')\nGemRB.CreateItem(1, 'DI01010')\nfound = {}\nfor s in GemRB.GetSlots(1, SLOT_INVENTORY):\n    it = GemRB.GetSlotItem(1, s)\n    if it and it['ItemResRef'].upper() in ('DI02284', 'DI01010'):\n        found[it['ItemResRef'].upper()] = it\nassert set(found) == {'DI02284', 'DI01010'}, found\nassert not found['DI02284']['Flags'] & 1, 'magic axe arrived identified'\nassert found['DI01010']['Flags'] & 1, 'mundane item not identified on creation'\nitem = GemRB.GetItem('DI02284')\nunid, real = GemRB.GetString(item['ItemName']), GemRB.GetString(item['ItemNameIdentified'])\nprint('unidentified name', unid, 'real name', real, 'lore', item['LoreToID'])\nassert unid != real and '+1' in real and '+1' not in unid, (unid, real)\nassert item['LoreToID'] > 0, item['LoreToID']",
+      "label": "the magic axe arrives unidentified under its base name; the mundane item is identified"
+    },
+    {
+      "py": "GemRB.EnterStore('DSTIDT')"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import GUISTORE\nassert GemRB.GetView('WIN_STORE'), 'no store window'\nassert GUISTORE.S['pc'] == 1, GUISTORE.S['pc']\nGUISTORE.ShowService(GUISTORE.IDENTIFY)\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.BTN_SELL).IsVisible() and not w.GetControl(GUISTORE.BTN_BUY).IsVisible(), 'identify view controls'\nassert w.GetControl(GUISTORE.RIGHT).IsVisible() and not w.GetControl(GUISTORE.LEFT).IsVisible(), 'identify view lists'",
+      "label": "the identify view shows the backpack list and the Identify button"
+    },
+    {
+      "shot": "identify_view"
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_slots import SLOT_INVENTORY\nGUISTORE.HarnessIdentify('DI02284')\nassert GemRB.GameGetPartyGold() == 900, GemRB.GameGetPartyGold()\nslot = [GemRB.GetSlotItem(1, s) for s in GemRB.GetSlots(1, SLOT_INVENTORY) if GemRB.GetSlotItem(1, s)['ItemResRef'].upper() == 'DI02284'][0]\nassert slot['Flags'] & 1, 'axe still unidentified'\nreal = GemRB.GetString(GemRB.GetItem('DI02284')['ItemNameIdentified'])\nassert real in GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText(), 'result text lacks the real name'\nassert GUISTORE.Selected() == 0, 'identified item still marked'",
+      "label": "identifying the axe costs 100 gold and reveals its real name"
+    },
+    {
+      "shot": "identified"
+    },
+    {
+      "py": "import GUISTORE; GUISTORE.CloseStoreWindow()"
+    }
+  ]
+}

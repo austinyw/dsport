@@ -10,7 +10,8 @@
 # store's main service first, then the optional ones its flags allow; GUISTORE.py's store_funcs order),
 # and the store opens on the first. A store with one service (every DS merchant) shows no row. Buy/sell
 # is the shopping view above; each other service draws into the panel through PANELS (a service task
-# adds its function there); until then the panel only names the service.
+# adds its function there); until then the panel only names the service. Identify (task
+# item-identification) instead reuses the backpack list beside a narrowed panel (ViewControls).
 #
 # Buying and selling go through the engine's store API the way GUISTORE.py does: SHOP_SELECT marks an
 # entry, SHOP_BUY / SHOP_SELL moves the selected ones, and the script moves the gold.
@@ -37,6 +38,8 @@ SERVICE_NAMES = {BUYSELL: "Buy & Sell", IDENTIFY: "Identify", STEAL: "Steal", CU
                  DONATE: "Donate", DRINK: "Drinks", RENT: "Rooms"}
 SHORT_NAMES = {BUYSELL: "Trade", IDENTIFY: "Ident"}   # the DS font's widest names, for the narrowed row (6-7)
 PANELS = {}                # action -> function(win, store) drawing that service's screen into the panel
+FULL_PANEL = (20, 70, 600, 282)   # storeui PANEL: both list panes
+LEFT_PANEL = (20, 70, 290, 282)   # the left pane only (identify: the results beside the backpack list)
 
 
 def ShopControls():
@@ -45,6 +48,18 @@ def ShopControls():
 	for side in (LEFT, RIGHT):
 		ids += [side + i for i in range(ROWS)] + [LBL + side + i for i in range(ROWS)]
 	return ids
+
+
+def ViewControls(action):
+	"""The shopping controls a service shows: buy/sell all of them; identify (task item-identification)
+	reuses the backpack list, its name and total labels and the Sell button (as "Identify"), like BG2's
+	identify screen (the character's items, a cost, one button, the descriptions beside them)."""
+	if action == BUYSELL:
+		return ShopControls()
+	if action == IDENTIFY:
+		return [BTN_SELL, LBL + 2, LBL + 0x31, SB_RIGHT] + [RIGHT + i for i in range(ROWS)] + \
+			[LBL + RIGHT + i for i in range(ROWS)]
+	return []
 
 S = {"win": None, "store": None, "pc": 0, "slots": [], "paused": False, "buy": 0, "sell": 0, "view": BUYSELL}
 
@@ -136,12 +151,22 @@ def ShowService(action):
 		Unselect(S["pc"])    # marks belong to the shopping view; leaving it drops them
 	S["view"] = action
 	shop = action == BUYSELL
+	ident = action == IDENTIFY
+	shown = ViewControls(action)
 	for cid in ShopControls():
-		win.GetControl(cid).SetVisible(shop)
+		win.GetControl(cid).SetVisible(cid in shown)
 	for i in range(SERVICES):
 		b = win.GetControl(SERVICE + i)
 		b.SetState(IE_GUI_BUTTON_SELECTED if b.Value == action else IE_GUI_BUTTON_ENABLED)
+	b = win.GetControl(BTN_SELL)
+	b.SetText("Identify" if ident else "Sell")
+	b.OnPress(IdentifyPressed if ident else SellPressed)
+	for i in range(ROWS):
+		win.GetControl(RIGHT + i).OnPress(SelectIdentify if ident else SelectSell)
 	panel = win.GetControl(PANEL)
+	x, y, w, h = LEFT_PANEL if ident else FULL_PANEL
+	panel.SetPos(x, y)
+	panel.SetSize(w, h)
 	panel.SetVisible(not shop)
 	panel.SetText("" if shop else SERVICE_NAMES.get(action, "?"))
 	if not shop and action in PANELS:
@@ -232,6 +257,9 @@ def Redraw():
 	win.GetControl(LBL + 0).SetText(GemRB.GetString(name) if name not in (-1, None) else "Store")
 	win.GetControl(LBL + 2).SetText(GemRB.GetPlayerName(pc, 0))
 	win.GetControl(LBL + 0x40).SetText("Party gold: %d" % GemRB.GameGetPartyGold())
+	if S["view"] == IDENTIFY:
+		RedrawIdentify(win, pc, st, slots)
+		return
 	if S["view"] != BUYSELL:
 		return   # another service's panel is shown: the (hidden) lists stay hidden
 
@@ -389,6 +417,85 @@ def SellPressed():
 	Update()
 
 
+# ---------------------------------------------------------------- identify (task item-identification)
+
+def IdentifyPicked(pc, slots):
+	"""Backpack slots marked for identification (GUISTORE.py: SHOP_ID and SHOP_SELECT)."""
+	out = []
+	for s in slots:
+		f = GemRB.IsValidStoreItem(pc, s, ITEM_PC)
+		if f & SHOP_ID and f & SHOP_SELECT:
+			out.append(s)
+	return out
+
+
+def IdentifyPanel(win, st):
+	win.GetControl(PANEL).SetText("Pick the items to identify.\n%d gold each." % st["IDPrice"])
+
+PANELS[IDENTIFY] = IdentifyPanel
+
+
+def RedrawIdentify(win, pc, st, slots):
+	price = st["IDPrice"]
+	cost = price * len(IdentifyPicked(pc, slots))
+	win.GetControl(LBL + 0x31).SetText("Cost: %d" % cost)
+	ok = cost and cost <= GemRB.GameGetPartyGold()
+	win.GetControl(BTN_SELL).SetState(IE_GUI_BUTTON_ENABLED if ok else IE_GUI_BUTTON_DISABLED)
+	rtop = GemRB.GetVar("DSStoreRightTop") or 0
+	for i in range(ROWS):
+		j = rtop + i
+		slot = GemRB.GetSlotItem(pc, slots[j]) if j < len(slots) else None
+		btn, lbl = win.GetControl(RIGHT + i), win.GetControl(LBL + RIGHT + i)
+		btn.SetVisible(bool(slot))
+		if not slot:
+			btn.SetItemIcon("")
+			btn.SetText("")
+			btn.SetState(IE_GUI_BUTTON_DISABLED)
+			lbl.SetText("")
+			continue
+		item = GemRB.GetItem(slot["ItemResRef"])
+		btn.SetItemIcon(slot["ItemResRef"], 0)
+		btn.SetText(str(slot["Usages0"]) if item["MaxStackAmount"] > 1 else "")
+		f = GemRB.IsValidStoreItem(pc, slots[j], ITEM_PC)
+		if f & SHOP_ID:
+			btn.SetState(IE_GUI_BUTTON_SELECTED if f & SHOP_SELECT else IE_GUI_BUTTON_ENABLED)
+			lbl.SetText("%s\n%d gold" % (GemRB.GetString(item["ItemName"]), price))
+		else:
+			btn.SetState(IE_GUI_BUTTON_DISABLED)
+			lbl.SetText("%s\nidentified" % GemRB.GetString(item["ItemNameIdentified"]))
+
+
+def SelectIdentify(btn):
+	j = btn.Value + (GemRB.GetVar("DSStoreRightTop") or 0)
+	if j >= len(S["slots"]):
+		return
+	s = S["slots"][j]
+	if GemRB.IsValidStoreItem(S["pc"], s, ITEM_PC) & SHOP_ID:
+		GemRB.ChangeStoreItem(S["pc"], s, SHOP_ID | SHOP_SELECT)
+		Redraw()
+
+
+def IdentifyPressed():
+	"""Pay IDPrice per marked item, identify them (ChangeStoreItem SHOP_ID, as GUISTORE.py) and show
+	their real names and descriptions in the panel beside the list."""
+	pc = S["pc"]
+	picked = IdentifyPicked(pc, S["slots"])
+	cost = S["store"]["IDPrice"] * len(picked)
+	gold = GemRB.GameGetPartyGold()
+	if not picked or cost > gold:
+		return
+	text = []
+	for s in picked:
+		GemRB.ChangeStoreItem(pc, s, SHOP_ID | SHOP_SELECT)   # unmark first: SHOP_ID leaves the mark set
+		GemRB.ChangeStoreItem(pc, s, SHOP_ID)
+		item = GemRB.GetItem(GemRB.GetSlotItem(pc, s)["ItemResRef"])
+		text.append(GemRB.GetString(item["ItemNameIdentified"]) + "\n" + GemRB.GetString(item["ItemDescIdentified"]))
+	GemRB.GameSetPartyGold(gold - cost)
+	S["win"].GetControl(PANEL).SetText("\n\n".join(text))
+	print("[DSStore] identified %d, gold %d" % (len(picked), GemRB.GameGetPartyGold()))
+	Update()
+
+
 def Unselect(pc):
 	"""Drop all selections, so none carries over to another character or the next visit."""
 	st = GemRB.GetStore()
@@ -437,6 +544,16 @@ def HarnessTrade(resref, stock=True):
 		raise ValueError("%s not in the %s list" % (resref, "store" if stock else "backpack"))
 	(SelectBuy if stock else SelectSell)(btn)
 	(BuyPressed if stock else SellPressed)()
+
+
+def HarnessIdentify(resref):
+	"""What a player does on the identify screen: click the item's backpack row, then Identify."""
+	ShowService(IDENTIFY)
+	btn = Find(resref, False)
+	if btn is None:
+		raise ValueError("%s not in the backpack list" % resref)
+	SelectIdentify(btn)
+	IdentifyPressed()
 
 
 def HarnessInfo(resref, stock=True):

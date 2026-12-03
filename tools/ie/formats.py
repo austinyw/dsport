@@ -396,7 +396,9 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
         struct.pack_into('<II', b, 0x2BC, len(b), len(items))
         for k, (res, charges) in enumerate(items):
             struct.pack_into('<H', b, slots_off + 2 * slot_words[k], k)
-            b += resref(res) + struct.pack('<HHHHI', 0, max(0, min(charges, 0xFFFF)), 0, 0, 1)   # flags 1: identified
+            # flags 0: GemRB identifies items with LoreToID 0 on load (SanitizeItem); a magic item a creature carries
+            # drops unidentified (task item-identification)
+            b += resref(res) + struct.pack('<HHHHI', 0, max(0, min(charges, 0xFFFF)), 0, 0, 0)
         if armed:
             struct.pack_into('<hh', b, slots_off + 2 * 38, 0, 0)   # selected weapon: first weapon slot, header 0
     if effects:
