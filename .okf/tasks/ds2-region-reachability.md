@@ -3,7 +3,7 @@ type: task
 title: 'DS2 travel: reach the regions no exit leads to'
 description: 'After ds2-teleport-regions, MAS move-box exits connect only regions 1, 50, 54, 55, 59 from the start; the other 14 built regions are entered by party TELEPORTs in USE/talk handlers and dialogs (some with computed destinations). Check each translates, and prove it by scenario.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 3
 size: M
 depends_on: [/tasks/ds2-teleport-regions.md]
@@ -49,3 +49,4 @@ Every built DS2 region is reachable from region 50 in the built game, or this fi
 - **Blocker 2, all-bits test**: the portal needs `(gnum[27] & 15) == 15`; `core._bit_test` now turns `(v & k) == k` / `!= k` for several bits into BitChecks. Region 67 -> 68 is now in the graph (dialog S02098C2).
 - **Now 17/19**: D2RG43 (67) and D2RG44 (68, through 67) stay unreachable: the only way into 67, GPL 137@0x050e's stairs, needs the D2RG32 warded door's object field 7 bits: [ds2-ward-door-stairs](/tasks/ds2-ward-door-stairs.md). Regions 66 and 67 are not the tapestry's: GPL 163's tapestry goes to 60 (or 59 for name -3008); 66 comes from GPL 119's tunnels in region 65 (lnum[0] = 66 before CALL_LOCAL @0x04e4), 67 from GPL 137@0x058e.
 - Scenario `ds2_tapestry` (PASS): USE of D2RG32's tapestry 1908 -> Yes -> D2RG3C (region 60). The other non-exit links (the other tapestries, GPL 119's tunnels) have no scenario; the area graph shows their translated lines.
+- Tests: `harness.py --all` 126/126 (DS1; area_object_sight and place_effect passed on rerun); `--all --ds2` 10/12, the two known failures: `ds2_allegiance` (crash after a PC death, [ds2-pc-death-crash](/tasks/ds2-pc-death-crash.md)) and `ds2_journal_end` (trace var mismatch at S124BBDB, [ds2-relic-xp-award](/tasks/ds2-relic-xp-award.md)).
