@@ -3,7 +3,7 @@ type: task
 title: 'Harness: a silent audio driver so music playback shows in the log'
 description: 'The harness starts GemRB with -q (no audio), so MUSImporter never logs "Playing <file>" and a scenario can only check that a playlist was loaded, not that its sound file resolved. Run with a real but silent driver instead.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 6
 size: S
 depends_on: []
@@ -25,3 +25,7 @@ A scenario can expect `MUSImporter ... Playing <PL>/<file>` (the sound file of a
 
 ## Done when
 `music_sound` also expects `Playing dm02_1/dm02_1A` (or the file its first entry names), and a run is silent.
+
+## Outcome (2026-12-03)
+- A scenario key `"audio": true` drops `-q`, sets `AudioDriver=SDLAudio` in the run cfg and `SDL_AUDIODRIVER=dummy` in GemRB's env (`tools/harness.py` `run()`). SDL's dummy device discards the output, so nothing is audible; OpenAL is not picked (the cfg names SDLAudio). Default stays `-q`. Documented in [Scenario format](/testing/scenario-format.md).
+- `music_sound` uses it and expects `MUSImporter ... Playing DM02_1\DM02_1A` (the log prints the playlist name upper case, path joined by `\`). Run took 11s, same as with `-q`; `--all` 122/122.
