@@ -3,11 +3,11 @@ type: task
 title: 'Harness "do" with who 0: run on the area even with a door, container or info point hovered'
 description: 'DSHarness drops the hovered actor before GemRB.ExecuteString(action, 0), but GameControl''s overMe (door, container, info point under the mouse) still takes the action; GUIScript has no call to clear it or to name the area as Sender.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: []
-touches: [gemrb/GUIScripts/darksun/DSHarness.py]
+touches: [gemrb/GUIScripts/darksun/DSHarness.py, tools/harness.py, tests/scenarios/harness_who0_door.json]
 tags: [testing, harness]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 `{"do": ..., "who": 0}` runs with the area as Sender whatever is under the mouse.
+
+**Result (2026-12-03):** done without an engine change. After any `click`/`hover` event, a `who: 0` step scrolls the view to the area's west edge and has the driver rest the mouse at the window's left edge (area x < 0, where no door, container or info point lies), runs the action once `GetAreaInfo` confirms, then restores view and mouse (`DSHarness.OffArea`/`DoOnArea`, driver `hover` with `dx`). `harness_who0_door` proves it on the clicked door DR2181 (control: the raw slot-0 call misses the area). See "`who: 0` and the mouse" in [Scenario format](/testing/scenario-format.md).
 
 ## Context
 - Follow-up of [harness-who0-hover-object](/tasks/harness-who0-hover-object.md): `GameControl::GetHoverObject` returns the hovered actor, else `overMe` (door, container or info point). The harness clears the actor with `GemRB.GameControlLocateActor(-1)`; `overMe` is only reset by mouse motion or a map change. See "`who: 0` and the mouse" in [Scenario format](/testing/scenario-format.md).
