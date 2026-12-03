@@ -57,7 +57,8 @@ def actions():
 # used yet, kept for tuning talk distance at our 3x scale.
 # DestroyPartyItem (BG1/IWD): GPL TAKE from the party to nowhere; All=0 destroys one item, 1 every match.
 # SetGlobalRandom (IWD2 signature): GPL v = RAND(m) too wide to split on; GemRB stores RandomNumValue % (Max-Min+1)
-# + Min (Actions.cpp SetGlobalRandom, third int 0).
+# + Min (Actions.cpp SetGlobalRandom, third int 0). With a third int it stores Roll(Min dice, Max sides, Plus) instead:
+# DSCOMBAT rolls each spell's weight with it (tools/dscombat.py), since RandomNumValue is one value per script pass.
 # SetGlobalTimerRandom (IWD2/BGEE): GPL clock variable += RAND(m) (e.g. GPL 55@0x0617 LONG+=(gbignum[4], RAND(5))).
 # ForceAIScript (BG1/IWD): GPL obj.75 = v (the DS mind) swaps the object's default AI script (actions.mind_actions);
 # it takes its target itself, so no ActionOverride clears the target's queue (a GOXY right after keeps running).
@@ -68,7 +69,7 @@ def actions():
 # (spellres-bout-stuck).
 EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)',
                  402: 'DestroyPartyItem(S:ResRef*,I:All*Boolean)',
-                 403: 'SetGlobalRandom(S:Name*,S:Area*,I:Min*,I:Max*)',
+                 403: 'SetGlobalRandom(S:Name*,S:Area*,I:Min*,I:Max*,I:Plus*)',
                  404: 'SetGlobalTimerRandom(S:Name*,S:Area*,I:Min*,I:Max*)',
                  405: 'ForceAIScript(S:ScriptFile*,O:Target*,I:Level*)',
                  406: 'SetAreaScript(S:Script*,I:Level*)', 407: 'StopMoving()'}
