@@ -413,10 +413,63 @@ def archive_old_log():
             shutil.copy2(p, dst)
 
 
+SAVE_STORE = os.path.join(paths.HARNESS, 'saves')   # saves made by a `save_by` scenario, kept between runs
+
+
+def save_dirs(root):
+    """Every GemRB save folder under `root` (a folder holding a .gam: <root>/save/000000001-Name)."""
+    for dp, dns, fns in os.walk(root) if os.path.isdir(root) else ():
+        if any(f.lower().endswith('.gam') for f in fns):
+            dns[:] = []
+            yield dp
+
+
+def find_save(name):
+    """start.save -> the save folder: a path (absolute or from dsport/), else the newest save of that name
+    (the part after the number, case-insensitive) in the harness store, the build's saves, main's saves."""
+    for p in (name, os.path.join(DSPORT, name)):
+        if os.path.isdir(p) and next(save_dirs(p), None):
+            return next(save_dirs(p))
+    for root in (SAVE_STORE, paths.SAVES, os.path.join(paths.MAIN, 'build', 'saves')):
+        hits = [d for d in save_dirs(root)
+                if os.path.basename(d).split('-', 1)[-1].lower() == name.lower()]
+        if hits:
+            return max(hits, key=os.path.getmtime)
+    return None
+
+
+def stage_save(src, root):
+    """Copy save folder `src` into the run's save root (as <root>/save/<its folder name>), unless it is there."""
+    dst = os.path.join(root, 'save', os.path.basename(src))
+    if os.path.normcase(os.path.abspath(src)) != os.path.normcase(os.path.abspath(dst)):
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(src, dst)
+    return dst
+
+
 def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     """One GemRB run in folder `cur`. slot=None: a single run (build/harness/current, the cfg's cache and saves,
     GUIScripts synced, old GemRB.log archived). slot=n (run_all): cur/cache and cur/saves of its own, hidden
-    desktop dsharness<n>, so several runs can go at once; the caller syncs and archives once for the batch."""
+    desktop dsharness<n>, so several runs can go at once; the caller syncs and archives once for the batch.
+    start.save: the save is copied into the run's saves (Start.py loads it). With start.save_by (a scenario
+    name) that scenario runs first, every time (a save from an older build may not load), and its save of
+    that name is kept in build/harness/saves; without it the save is looked up (find_save)."""
+    st = sc.get('start', {})
+    src = find_save(st['save']) if st.get('save') and not st.get('save_by') else None
+    if st.get('save') and st.get('save_by'):
+        by = prepare(load_scenario(st['save_by']))
+        by_root = os.path.join(cur, 'saves') if slot is not None else paths.SAVES
+        run(by, background=background, cur=cur, slot=slot)   # its report is not kept: the save is what counts
+        made = [d for d in save_dirs(by_root) if os.path.basename(d).split('-', 1)[-1].lower() == st['save'].lower()]
+        if made:
+            src = os.path.join(SAVE_STORE, os.path.basename(max(made, key=os.path.getmtime)))
+            shutil.rmtree(src, ignore_errors=True)
+            shutil.copytree(max(made, key=os.path.getmtime), src)
+    if st.get('save') and not src:   # an empty run folder: no old run.log or shots in the report
+        shutil.rmtree(cur, ignore_errors=True)
+        os.makedirs(os.path.join(cur, 'shots'))
+        return [{'ev': 'fail', 'msg': f"start.save {st['save']!r}: no such save"
+                 + (f" (save_by {st['save_by']!r} did not make it)" if st.get('save_by') else ''), 't': 0}], 1, 0
     if os.path.exists(cur):
         shutil.rmtree(cur)
     os.makedirs(os.path.join(cur, 'shots'))
@@ -430,6 +483,8 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
         for key, sub in (('CachePath', 'cache'), ('SavePath', 'saves')):
             os.makedirs(os.path.join(cur, sub))
             cfg.append(f'{key}={os.path.join(cur, sub)}')
+    if src:   # the save's folder name, which Start.py matches by GetName (the part after the number)
+        stage_save(src, os.path.join(cur, 'saves') if slot is not None else paths.SAVES)
     cfgp = os.path.join(cur, 'harness.cfg')
     open(cfgp, 'w', encoding='ascii').write('\n'.join(cfg) + '\n')
     if slot is None:

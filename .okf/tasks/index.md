@@ -10,7 +10,6 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Creatures with a DS spell set cast nothing (Celgor only punches)](creature-spellcasting.md) - Monster CREs are class 0 and their DS spell sets (character record +0x3E) are not converted, so spell-casting creatures fight with their 1d2 natural attack. Celgor, a level-9 defiler, cannot hurt the rampager and loses the arena bout DS has him win. (P4, L)
 * [Dialog actions that move their own speaker stall the rest of the dialog](dialog-self-move-stalls-actions.md) - Notaku's dialog (G1570001) runs ActionOverride("DS264",MoveToPoint(..)) on himself; no one walks while a dialog freezes scripts, so every later transition's actions (and their DT trace) wait until the dialog ends, and triggers read stale variables meanwhile. (P4, M)
 * [DS2 build: install the INTR transition lines and check them in play](ds2-build-intr-speech.md) - Have the DS2 Stage A write intr<n>.wav from the CD image, play INTR49 on a new game's first area, and prove a region change starts its line in a scenario. (P4, S)
-* [Harness: start from a save](harness-start-from-save.md) - Scenarios can only start from a new game. (P4, S)
 * [Journal tracks quests and decisions](journal-quest-tracking.md) - Record important decisions and quests in the journal as BG2 does. (P4, L)
 * [Map note flags BAM](map-note-flags.md) - Opening the area map logs "Couldn't find FLAG1.bam": GemRB loads it for map-note markers and the demo data has none. (P4, S)
 * [Music: render the General MIDI score with Windows' GM set instead of the OPL2 model](music-gm-render.md) - The user picked the sound of DS1's GSEQ score on the Microsoft GS Wavetable Synth (general_midi_mid in Windows Media Player). Render GSEQ at build time with FluidSynth and the PC's own gm.dls, reverb dialed back; a free soundfont where gm.dls is missing. (P4, L)
@@ -48,6 +47,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [PC voice sets: female voices and DS voices for custom and pregen PCs](pc-voice-sets.md) - Custom female PCs have no voice set and every pregen gets the demo male001 set; give PCs voice sets by sex, from converted DS audio where it exists. (P7, M)
 * [Install/build: find GemRB in its Linux and macOS layouts](portable-gemrb-layout.md) - install.py, paths.py and the cfg writer assume the Windows zip (one folder with gemrb.exe, plugins/, GUIScripts/, demo/); accept the split layouts of an installed GemRB on Linux and the macOS app bundle. (P7, S)
 * [Tools: requirements.txt, explicit text encodings, OS-neutral run instructions](portable-python-env.md) - Pin the Python dependencies, give every text-mode open() an encoding and newline so builds are identical on every OS, and stop telling users to run .venv/Scripts/python.exe. (P7, S)
+* [Saving or loading warns: STON10L not found](save-ston10l-warning.md) - Every save/load logs a ResourceManager warning for the missing image STON10L. (P7, S)
 * [Walk/jog button and feedback](walk-jog-button.md) - Show the walk/jog state on screen (a button or a message) besides the R key. (P7, S)
 
 ## Blocked (waiting on another task)
@@ -288,6 +288,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 * [Harness: custom parties](harness-custom-party.md) - Scenarios should create specific parties (classes, items) for tests. (P4, M)
 * [Harness: journal and quest checks](harness-journal-checks.md) - Scenarios cannot check journal/quest state yet. (P4, S)
 * [Harness: manual mode](harness-manual-mode.md) - harness.py <scenario> --manual starts the scenario, then leaves the game to the user: no steps, no quit, no timeout kill; the report is written when the window closes (Alt+F4 too). (P4, S)
+* [Harness: start from a save](harness-start-from-save.md) - Scenarios can only start from a new game. (P4, S)
 * [Harness: a talk step leaves LastTalkedToBy unset](harness-talk-lasttalkedtoby.md) - The harness talk has the NPC start the dialog, so actions on LastTalkedToBy (GiveItemCreate, TakePartyItem…) fail and their transition never sets its trace variable: those dialog paths cannot be tested. (P4, S)
 * [Shared action tails of area init paths](init-shared-tail.md) - Every path of an area init repeats the same ~35 trigger-arm SetGlobals (D1RG0B: 10k SetGlobals in 343 blocks, 88% of its 1.8 MB BCS is responses); run the common tail once. (P4, M)
 * [Installer picks Width/Height from the desktop resolution](installer-resolution-default.md) - install.py detects the desktop resolution and writes a cfg Width/Height with the desktop aspect ratio and a moderate height, so SDL enlarges GUI and area together in fullscreen. (P4, S)

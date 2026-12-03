@@ -29,7 +29,15 @@ def OnLoad():
 		menu_harness = DSHarness.HasMenuSteps()
 	# shortcircuiting support for easier development (and non-menu harness scenarios)
 	if GemRB.GetVar("SkipIntroVideos") and not menu_harness:
-		NewGame()
+		save = None
+		if GemRB.GetVar("DSHarness"):
+			import DSHarness
+			save = DSHarness.ScenarioSave()   # a scenario's start "save" (task harness-start-from-save)
+		if save:
+			GemRB.LoadGame(save)
+			GemRB.EnterGame()
+		else:
+			NewGame()
 		return
 
 	win = LoadStartWindow()
