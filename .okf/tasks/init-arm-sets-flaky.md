@@ -33,3 +33,4 @@ Replace the fixed wait with a polling expect (if the harness has one; see [Scena
 Failed in two `--all` runs (rerun failed too) and 1 of 2 runs alone (`harness.py init_arm_sets`), same expect. That branch adds two `GlobalGT("DSRG...")` reads to handler blocks of D1RG28.baf and nothing to its init or arm blocks, so the fixed 500 ms wait remains the likely cause.
 
 - 2026-12-02 (well-click-dead-zone, build of main a780ad5): failed in `--all -j4`, failed its rerun, and failed run alone (`expects 2/3`, `PD1RG28_ARM` not 0 after the wait). No longer only a parallel-load flake; check whether a recent merge (e.g. dialog-self-move-stalls-actions) changed D1RG28's init.
+- 2026-12-02 (harness-record-play): in a fresh worktree build (main at b4c2242) it failed alone too, twice, also with main's unchanged DSHarness.py: not only parallel load.

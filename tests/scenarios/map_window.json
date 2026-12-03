@@ -1,6 +1,6 @@
 {
   "name": "map_window",
-  "about": "The area map (GUIMA, GUIMAP control 4, 672x582) shows the whole minimap: GemRB blits the MOS unscaled and clipped, so areasrc.fit_minimap writes it to fit the control; the party marker sits on the party (check the shot).",
+  "about": "The area map (GUIMA, GUIMAP control 4, 672x582) shows the whole minimap: GemRB blits the MOS unscaled and clipped, so areasrc.fit_minimap writes it to fit the control; the party marker sits on the party (check the shot). A red map note (GemRB.SetMapnote colour 5) above the party shows FLAG1.bam's red pennant, and no FLAG1 error is logged (map-note-flags).",
   "start": {
     "area": "D1RG2A",
     "pos": [2100, 1060],
@@ -9,10 +9,12 @@
   "timeout": 40,
   "steps": [
     {"wait": 1500},
+    {"py": "GemRB.SetMapnote(2160, 1000, 5, 'harness note')", "time": 200},
     {"py": "import GUIMA\nGUIMA.OpenMapWindow()", "time": 800},
     {"py": "import GUIMA\nassert GUIMA.AreaMapControl, 'area map not open'\nf = GUIMA.AreaMapControl.GetFrame()\nassert (f['w'], f['h']) == (672, 582), f", "time": 200},
     {"shot": "area_map"},
     {"key": "esc", "time": 800},
-    {"py": "import GUIMA\nassert not GUIMA.AreaMapControl, 'area map still open'", "time": 200}
+    {"py": "import GUIMA\nassert not GUIMA.AreaMapControl, 'area map still open'", "time": 200},
+    {"no_log": "Couldn't find 'FLAG1","label": "FLAG1.bam found (map-note markers)"}
   ]
 }
