@@ -44,6 +44,7 @@
     },
     {
       "py": "GemRB.ChangeContainerItem(0, 0, 1)",
+      "retry": 8000,
       "time": 500
     },
     {
