@@ -3,7 +3,7 @@
 Everything the translator cannot express is reported as a TODO (with the original GPL) so it can be
 hand-ported; generated IE text stays readable and editable.
 """
-import os, re, sys
+import functools, os, re, sys
 from collections import namedtuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gpl, gplir
@@ -15,11 +15,16 @@ DoorRef = namedtuple('DoorRef', 'name region cells toggle stuck')
 
 # ------------------------------------------------------------------ naming
 # Variables. All GLOBAL scope (IE names <= 32 chars). GPL locals are per-chunk -> prefixed by chunk.
+_VAR_FORMATS = {
+    'gflag': 'GF{0:03d}', 'gnum': 'GN{0:03d}', 'gbignum': 'GB{0:02d}',
+    'lflag': 'L{1:03d}F{0:02d}', 'lnum': 'L{1:03d}N{0:02d}', 'lbignum': 'L{1:03d}B{0:02d}',
+}
+
+
+@functools.lru_cache(maxsize=1 << 16)          # DialogBuilder.widen asks ~500,000 times per big dialog
 def var_name(kind, idx, chunk):
-    return {
-        'gflag': f'GF{idx:03d}', 'gnum': f'GN{idx:03d}', 'gbignum': f'GB{idx:02d}',
-        'lflag': f'L{chunk:03d}F{idx:02d}', 'lnum': f'L{chunk:03d}N{idx:02d}', 'lbignum': f'L{chunk:03d}B{idx:02d}',
-    }.get(kind)
+    f = _VAR_FORMATS.get(kind)
+    return f.format(idx, chunk) if f else None
 
 
 def token_name(kind, idx, chunk):
@@ -147,13 +152,15 @@ def _kills_register(ins, k):
         return False
     if ins.name == 'CLONE' or (ins.name == 'REQUEST' and ins.args and ins.args[0] == ('num', 9)):
         return True
-    def has_clobber(x):
-        if isinstance(x, (list, tuple)):
-            if len(x) > 1 and x[0] == 'call':
-                return x[1].name not in REG_KEEPING_CALLS or any(has_clobber(a) for a in x[1].args)
-            return any(has_clobber(y) for y in x)
-        return False
-    return has_clobber(ins.args)
+    return _has_clobber(ins.args)
+
+
+def _has_clobber(x):
+    if isinstance(x, (list, tuple)):
+        if len(x) > 1 and x[0] == 'call':
+            return x[1].name not in REG_KEEPING_CALLS or any(_has_clobber(a) for a in x[1].args)
+        return any(_has_clobber(y) for y in x)
+    return False
 
 
 def _chunk_reads_or_calls(ctx, cid, k):
@@ -297,16 +304,19 @@ def reads_reg_from(ctx, chunk, addr, k, stack=()):
             cache[ck] = (False, ret)
         return res
 
-    r, ret, _ = walk(chunk, addr, frozenset())
-    if r:
-        return True
-    for rc, ra in reversed(stack):
-        if not ret:
-            return False
-        r, ret, _ = walk(rc, ra, frozenset())
+    try:
+        r, ret, _ = walk(chunk, addr, frozenset())
         if r:
             return True
-    return False
+        for rc, ra in reversed(stack):
+            if not ret:
+                return False
+            r, ret, _ = walk(rc, ra, frozenset())
+            if r:
+                return True
+        return False
+    finally:
+        del walk                 # frees the function <-> closure cell cycle now (see _clobber_walk)
 
 
 def clobber_registers(e, env):
@@ -314,27 +324,34 @@ def clobber_registers(e, env):
     RANGE(a, b) / GET_LOS(a, b, r) with b a fixed object (name(-id), or a register holding one) set it to b:
     the nearest of b's matches, which for an object placed once is that object. They return 999 / 0 and
     leave gname[8] alone when b has no match, but a script tests for that before it uses gname[8]."""
-    def walk(x):
-        if not isinstance(x, (list, tuple)):
-            return
-        if len(x) > 1 and x[0] == 'call':
-            n, args = x[1].name, x[1].args
-            for a in args:
-                walk(a)
-            if n in REG_SETTING_CALLS and len(args) > REG_SETTING_CALLS[n]:
-                b = unwrap(args[REG_SETTING_CALLS[n]])
-                oid = (b[1] if b[0] == 'name' else
-                       env.get(f'_regid{b[2]}') if b[0] == 'var' and b[1] == 'gname' else None)
-                ref = obj_ref(b, env, None) if b[0] in ('name', 'var') and (b[0] == 'name' or b[1] == 'gname') \
-                    else None
-                set_register(env, REG_OTHER, ref if oid is not None else None, oid)
-            elif n not in REG_KEEPING_CALLS:
-                for k in REG_CLOBBERED_BY_CALLS:
-                    set_register(env, k, None)
-            return
-        for y in x:
-            walk(y)
-    walk(e)
+    _clobber_walk(e, env)
+
+
+# A recursive local function is a reference cycle (function <-> its closure cell) that only the cyclic GC
+# frees: called ~100,000 times per big dialog build, they made GC passes ~18% of DS2 region 01's time
+# (ds2-region01-dialog-cost). Recursive helpers on the dialog hot path are module-level or `del`ed after use.
+def _clobber_walk(x, env):
+    if not isinstance(x, (list, tuple)):
+        return
+    if len(x) > 1 and x[0] == 'call':
+        n, args = x[1].name, x[1].args
+        for a in args:
+            _clobber_walk(a, env)
+        if n in REG_SETTING_CALLS and len(args) > REG_SETTING_CALLS[n]:
+            b = unwrap(args[REG_SETTING_CALLS[n]])
+            oid = (b[1] if b[0] == 'name' else
+                   env.get(f'_regid{b[2]}') if b[0] == 'var' and b[1] == 'gname' else None)
+            ref = obj_ref(b, env, None) if b[0] in ('name', 'var') and (b[0] == 'name' or b[1] == 'gname') \
+                else None
+            set_register(env, REG_OTHER, ref if oid is not None else None, oid)
+        elif n not in REG_KEEPING_CALLS:
+            for k in REG_CLOBBERED_BY_CALLS:
+                set_register(env, k, None)
+        return
+    for y in x:
+        _clobber_walk(y, env)
+
+
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
 REG_REGION = 4                    # gname[4], the current region: static while translating code that can only
                                   # run in one region (move-trigger handlers and the dialogs only they start)
@@ -1660,6 +1677,12 @@ def _fold_ranges(parts):
 def simplify(f):
     if type(f) is _Simple:
         return f
+    if f[0] in ('and', 'or'):                              # path conditions: see _FORMULA_CACHE
+        return _cached(('simplify', formula_text(f)), lambda: _simplify(f))
+    return _simplify(f)
+
+
+def _simplify(f):
     k = f[0]
     if k in ('and', 'or'):
         parts = []
@@ -1699,7 +1722,22 @@ def simplify(f):
 
 
 def to_triggers(f):
-    """Formula -> IE trigger text (CNF with OR(n)); None for 'always'; raises if 'never'."""
+    """Formula -> IE trigger text (CNF with OR(n)); None for 'always'; raises if 'never'.
+    Cached by formula text: writing a big dialog asks for the same few conditions ~100,000 times."""
+    failed, r = _cached(('triggers', formula_text(f)), lambda: _try_triggers(f))
+    if failed:
+        raise Untranslatable(*r)
+    return r
+
+
+def _try_triggers(f):
+    try:
+        return False, _to_triggers(f)
+    except Untranslatable as e:
+        return True, e.args
+
+
+def _to_triggers(f):
     f = simplify(f)
     if f[0] == 'const':
         if f[1]:
@@ -1762,11 +1800,58 @@ def cnf(f):
     return [[f]]
 
 
-def unsat(f):
+def unsat(f, txt=None):
     """True if the CNF of f has a clause whose literals all contradict its one-literal clauses
     (`!A & !B & (A | B)`). A unit `Global(X,S,a)` also falsifies `Global(X,S,b)` for b != a, so
     `Global(X,S,2) & Global(X,S,0)` is caught. Unit resolution only: False means 'not shown
-    contradictory'."""
+    contradictory'.
+    `txt`: repr(f), when the caller has it already."""
+    return _cached(('unsat', txt or formula_text(f)), lambda: _unsat(f))
+
+
+def cnf_ok(f):
+    """cnf(f) does not raise Untranslatable."""
+    return _cached(('cnf_ok', formula_text(f)), lambda: _cnf_ok(f))
+
+
+# unsat / cnf_ok results by formula text: DialogBuilder.merge_alts asks about the same few thousand path
+# conditions hundreds of thousands of times per dialog (DS2 S0465BEF: 288,838 unsat calls, 2,291 distinct;
+# ds2-region01-dialog-cost). Both are pure functions of the formula, so the cache lives across dialogs.
+_FORMULA_CACHE = {}
+FORMULA_CACHE_MAX = 200000
+
+
+def _cached(key, compute):
+    r = _FORMULA_CACHE.get(key)
+    if r is None:
+        if len(_FORMULA_CACHE) >= FORMULA_CACHE_MAX:
+            _FORMULA_CACHE.clear()
+        r = _FORMULA_CACHE[key] = compute()
+    return r
+
+
+# repr(f) by object identity: the simplify cache hands back the same object for equal path conditions, so
+# merge_alts sees the same few thousand objects again and again. The entry pins f, so its id cannot be reused.
+_TEXT_CACHE = {}
+
+
+def formula_text(f):
+    """repr(f), cached by identity (formulas are never mutated once built)."""
+    e = _TEXT_CACHE.get(id(f))
+    if e is not None and e[0] is f:
+        return e[1]
+    if type(f) is tuple and len(f) == 2 and f[0] in ('and', 'or') and type(f[1]) is list:
+        # a fresh and/or of known parts (cond_of, merge_alts): the same text as repr, from the parts' texts
+        t = f"('{f[0]}', [{', '.join([formula_text(x) for x in f[1]])}])"
+    else:
+        t = repr(f)
+    if len(_TEXT_CACHE) >= FORMULA_CACHE_MAX:
+        _TEXT_CACHE.clear()
+    _TEXT_CACHE[id(f)] = (f, t)
+    return t
+
+
+def _unsat(f):
     try:
         clauses = cnf(simplify(f))
     except Untranslatable as e:
@@ -1789,6 +1874,14 @@ def unsat(f):
 
 
 _GLOBAL_EQ = re.compile(r'Global\(("[^"]*","[^"]*"),(-?\d+)\)$')
+
+
+def _cnf_ok(f):
+    try:
+        cnf(f)
+    except Untranslatable:
+        return False
+    return True
 
 
 def _lit(f):
