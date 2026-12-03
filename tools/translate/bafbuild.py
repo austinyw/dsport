@@ -690,6 +690,9 @@ class InitBuilder:
             acts = C.clock_set(tgt, val, env, cid, self.ctx.clock)
             if acts is not None:                      # v = the time: its timers (core.CLOCK)
                 actions.extend(acts); return
+            acts = C.bit_set_actions(tgt, val, env, cid, C.STALE)
+            if acts is not None:                      # v = v | k, v = v &~ k: BitGlobal
+                actions.extend(acts); return
             u = C.unwrap(val)
             if name and u[0] == 'bin' and len(u[1]) == 3 and u[1][1] in ('+', '-') \
                     and tuple(C.unwrap(u[1][0])[:3]) == tuple(tgt[:3]) and isinstance(C.static(u[1][2], env, cid), int):
