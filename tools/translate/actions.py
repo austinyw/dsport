@@ -65,6 +65,8 @@ def owner_id(e, ctx, env=None):
         return e[1]
     if e[0] == 'var' and e[1] == 'gname' and env and env.get(f'_regid{e[2]}') is not None:
         return env[f'_regid{e[2]}']
+    if e[0] == 'var' and e[1] == 'gname' and e[2] == 7 and env and env.get('_usewith_item') is not None:
+        return env['_usewith_item']                        # USEWITH: gname[7] is the item used
     if e[0] == 'var' and e[1] == 'gname' and e[2] in (6, 7) and ctx.owner is not None:
         return ctx.owner
     if e[0] == 'field' and e[1][0] == 'special' and C.fpath(e) == C.F_ID:   # obj_special(0x20 + k).72
@@ -89,6 +91,11 @@ def _register(ins, env, chunk, ctx):
         return [], f'{ins.name}: GPL file {ch} does not exist'
     if letter == 'W':
         rng = other if other is not None else -1          # the item/object used: part of the handler key
+        # gname[7] in the handler is the registration's first object: the item in DS2 GPL 124 (statues) and
+        # DS1 GPL 83 (gem sockets), the creature in DS1 GPL 143 (88's allegiance). bafbuild reads this.
+        if not hasattr(ctx, 'usewith_first'):
+            ctx.usewith_first = {}
+        ctx.usewith_first[(oid, ch, off, rng)] = owner_id(ins.args[io], ctx, env)
     k = ctx.entity_handler(letter, oid, ch, off, rng, ins.name)
     return [f'SetGlobal("{trig_var(letter, oid)}","GLOBAL",{k})'], None
 
@@ -169,9 +176,13 @@ def _who_actions(who, action):
 NEW, ALL, PARTY = 9999, 32767, 32766          # GIVE from 9999 creates; TAKE to 9999 destroys; count 32767 = all
 
 
-def _item(e):
-    """Item expression -> (object id, ITM resref or None)."""
+def _item(e, env=None):
+    """Item expression -> (object id, ITM resref or None). obj_special(0x27).72 in a USEWITH handler is the
+    item used (GPL 124@0x033f: TAKE(32767, obj_special(0x27).0, 32766, 9999) takes the relic)."""
     oid = _object_id(e)
+    u = _unwrap(e)
+    if oid is None and env and env.get('_usewith_item') is not None and u[0] == 'field'             and u[1] == ('special', 0x27) and C.fpath(u) == C.F_ID:
+        oid = env['_usewith_item']
     return oid, (C.item_res(oid) if oid is not None else None)
 
 
@@ -184,7 +195,7 @@ def _give(ins, env, chunk):
     """GIVE(count, item, to, from) -> actions; the GPL result (items moved) is the count."""
     cnt, item, to, frm = ins.args[:4]
     c = C.static(cnt, env, chunk)
-    oid, res = _item(item)
+    oid, res = _item(item, env)
     if not isinstance(c, int) or oid is None:
         return [], 'GIVE of a computed item/count'
     if res is None:
@@ -215,7 +226,7 @@ def _take(ins, env, chunk):
     c = C.static(cnt, env, chunk)
     if C.static(item, env, chunk) == ALL:
         return [], 'TAKE of every item'
-    oid, res = _item(item)
+    oid, res = _item(item, env)
     if not isinstance(c, int) or oid is None:
         return [], 'TAKE of a computed item/count'
     if res is None:
@@ -326,6 +337,10 @@ def set_call(val, env, chunk, ctx):
 def map_action(ins, env, chunk, ctx):
     n = ins.name
     C.clobber_registers(ins.args, env)
+    if n == 'SEARCH':                       # a bare SEARCH (result unused; DS2 GPL 264 before a TAKE): no effect
+        for k in C.REG_CLOBBERED_BY_CALLS:  # but may move gname[8], as SEARCH inside an expression does
+            C.set_register(env, k, None)
+        return [], None
     if n == 'SOUND':
         v = C.static(ins.args[0], env, chunk) if ins.args else None
         if isinstance(v, int):

@@ -4,7 +4,7 @@ title: 'Code and test audit of Claude/Opus work (Gemini/Antigravity only)'
 description: 'Gemini/Antigravity only — do not take in Claude Code/Opus. Audit code, commits, and harness scenarios written by Claude/Opus for bugs, sloppy or lazy implementations, and weak or misleading tests.'
 status: draft
 task_state: needs-user
-priority: 2
+priority: 4
 size: M
 depends_on: []
 touches: [.okf/tasks/review-claude-work-gemini.md]

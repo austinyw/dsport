@@ -1,39 +1,279 @@
 {
   "name": "ds2_journal_end",
-  "about": "DS2 quest journal, the relics, the temple and the ending (task ds2-journal-relics-ending, translate/journal.py DS2_ENTRIES). On a DS2 new game (D2RG32, Tyr): GF332/GF343/GF400 open the Lord Warrior, Veiled Alliance and Urn quests; each relic item (Fire Ruby DI30001, Lyre DI30003, Promere's Hammer DI30000, Cup of Life DI30002) given to Player1 adds its main-section entry through BALDUR's PartyHasItem blocks; Player1 travels to the Temple of the Cosmos (D2RG44), whose area script sets DS_AREA = 1068, which adds the temple quest; the Lord Warrior's death var (SPRITE_IS_DEADDS3) there adds 'The Lord Warrior Destroyed' to the done section and moves the four quests to done.",
+  "about": "DS2 quest journal, the relics, the temple and the ending (task ds2-journal-relics-ending, translate/journal.py DS2_ENTRIES). On a DS2 new game (D2RG32, Tyr): GF332/GF343/GF400 open the Lord Warrior, Veiled Alliance and Urn quests; each relic item (Fire Ruby DI30001, Lyre DI30003, Promere's Hammer DI30000, Cup of Life DI30002) given to Player1 adds its main-section entry through BALDUR's PartyHasItem blocks; Player1 travels to the Temple of the Cosmos (D2RG44), whose area script sets DS_AREA = 1068, which adds the temple quest; the Lord Warrior's death var (SPRITE_IS_DEADDS3) there adds 'The Lord Warrior Destroyed' to the done section and moves the Lord Warrior and Veiled Alliance quests to done. Then (task ds2-temple-statues) the Lord Warrior (DS3) and DS548 are killed, so the statues accept the relics (GPL 124@0x046d refuses them while either lives), and each statue's USEWITH handler (objects 3093-3096, GPL 124@0x02c1) runs as its W<oid> reply would start it (UW<oid> = 1): it takes the relic and counts GN077; the fourth sets GN077 = 4 and TN1318 (the ending), and 'The Urn Sealed' moves the Urn and temple quests to done.",
   "game": "ds2",
-  "timeout": 240,
+  "timeout": 360,
   "steps": [
-    {"wait": 500},
-    {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
-    {"journal": "The Fire Ruby", "absent": true, "label": "no relic entry before a relic is found"},
-    {"do": "SetGlobal(\"GF332\",\"GLOBAL\",1)", "time": 100},
-    {"do": "SetGlobal(\"GF343\",\"GLOBAL\",1)", "time": 100},
-    {"do": "SetGlobal(\"GF400\",\"GLOBAL\",1)", "time": 100},
-    {"until": "Global(\"JQD2URN1\",\"GLOBAL\",1)", "timeout": 3000},
-    {"journal": "The Urn of Utatci", "section": "quest", "label": "GF400 added the Urn quest"},
-    {"do": "GiveItemCreate(\"DI30001\",Player1,0,0,0)", "time": 100},
-    {"do": "GiveItemCreate(\"DI30003\",Player1,0,0,0)", "time": 100},
-    {"do": "GiveItemCreate(\"DI30000\",Player1,0,0,0)", "time": 100},
-    {"do": "GiveItemCreate(\"DI30002\",Player1,0,0,0)", "time": 100},
-    {"until": "Global(\"JQD2CUP\",\"GLOBAL\",1)", "timeout": 3000},
-    {"journal": "The Fire Ruby", "section": "main", "label": "the Fire Ruby added its entry"},
-    {"journal": "The Lyre of the Winds", "section": "main", "label": "the Lyre added its entry"},
-    {"journal": "Promere's Hammer", "section": "main", "label": "Promere's Hammer added its entry"},
-    {"journal": "The Cup of Life", "section": "main", "label": "the Cup of Life added its entry"},
-    {"journal": "The Lord Warrior Destroyed", "absent": true, "label": "no ending before the temple"},
-    {"do": "LeaveAreaLUA(\"D2RG44\",\"\",[4008.1320],0)", "who": 1, "time": 100},
-    {"until": "AreaCheck(\"D2RG44\")", "timeout": 150000},
-    {"expect": "AreaCheck(\"D2RG44\")", "label": "the party is in the Temple of the Cosmos (D2RG44)"},
-    {"until": "Global(\"JQD2TMP1\",\"GLOBAL\",1)", "timeout": 5000},
-    {"expect": "Global(\"DS_AREA\",\"GLOBAL\",1068)", "label": "the temple's area script set DS_AREA"},
-    {"journal": "The Temple of the Cosmos", "section": "quest", "label": "the temple added its quest"},
-    {"do": "SetGlobal(\"SPRITE_IS_DEADDS3\",\"GLOBAL\",1)", "time": 100},
-    {"until": "Global(\"JQD2END1\",\"GLOBAL\",1)", "timeout": 30000},
-    {"journal": "The Lord Warrior Destroyed", "section": "done", "label": "the Lord Warrior's death added the ending"},
-    {"journal": "The Lord Warrior, supreme commander", "section": "done", "label": "the Lord Warrior quest is done"},
-    {"journal": "The Veiled Alliance", "section": "done", "label": "the Veiled Alliance quest is done"},
-    {"journal": "The Urn of Utatci", "section": "done", "label": "the Urn quest is done"},
-    {"journal": "The Temple of the Cosmos", "section": "done", "label": "the temple quest is done"}
+    {
+      "wait": 500
+    },
+    {
+      "expect": "AreaCheck(\"D2RG32\")",
+      "label": "the new game starts in D2RG32"
+    },
+    {
+      "journal": "The Fire Ruby",
+      "absent": true,
+      "label": "no relic entry before a relic is found"
+    },
+    {
+      "do": "SetGlobal(\"GF332\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "do": "SetGlobal(\"GF343\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "do": "SetGlobal(\"GF400\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "until": "Global(\"JQD2URN1\",\"GLOBAL\",1)",
+      "timeout": 3000
+    },
+    {
+      "journal": "The Urn of Utatci",
+      "section": "quest",
+      "label": "GF400 added the Urn quest"
+    },
+    {
+      "do": "GiveItemCreate(\"DI30001\",Player1,0,0,0)",
+      "time": 100
+    },
+    {
+      "do": "GiveItemCreate(\"DI30003\",Player1,0,0,0)",
+      "time": 100
+    },
+    {
+      "do": "GiveItemCreate(\"DI30000\",Player1,0,0,0)",
+      "time": 100
+    },
+    {
+      "do": "GiveItemCreate(\"DI30002\",Player1,0,0,0)",
+      "time": 100
+    },
+    {
+      "until": "Global(\"JQD2CUP\",\"GLOBAL\",1)",
+      "timeout": 3000
+    },
+    {
+      "journal": "The Fire Ruby",
+      "section": "main",
+      "label": "the Fire Ruby added its entry"
+    },
+    {
+      "journal": "The Lyre of the Winds",
+      "section": "main",
+      "label": "the Lyre added its entry"
+    },
+    {
+      "journal": "Promere's Hammer",
+      "section": "main",
+      "label": "Promere's Hammer added its entry"
+    },
+    {
+      "journal": "The Cup of Life",
+      "section": "main",
+      "label": "the Cup of Life added its entry"
+    },
+    {
+      "journal": "The Lord Warrior Destroyed",
+      "absent": true,
+      "label": "no ending before the temple"
+    },
+    {
+      "do": "LeaveAreaLUA(\"D2RG44\",\"\",[4008.1320],0)",
+      "who": 1,
+      "time": 100
+    },
+    {
+      "until": "AreaCheck(\"D2RG44\")",
+      "timeout": 150000
+    },
+    {
+      "expect": "AreaCheck(\"D2RG44\")",
+      "label": "the party is in the Temple of the Cosmos (D2RG44)"
+    },
+    {
+      "until": "Global(\"JQD2TMP1\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Global(\"DS_AREA\",\"GLOBAL\",1068)",
+      "label": "the temple's area script set DS_AREA"
+    },
+    {
+      "journal": "The Temple of the Cosmos",
+      "section": "quest",
+      "label": "the temple added its quest"
+    },
+    {
+      "do": "SetGlobal(\"SPRITE_IS_DEADDS3\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "until": "Global(\"JQD2END1\",\"GLOBAL\",1)",
+      "timeout": 30000
+    },
+    {
+      "journal": "The Lord Warrior Destroyed",
+      "section": "done",
+      "label": "the Lord Warrior's death added the ending"
+    },
+    {
+      "journal": "The Lord Warrior, supreme commander",
+      "section": "done",
+      "label": "the Lord Warrior quest is done"
+    },
+    {
+      "journal": "The Veiled Alliance",
+      "section": "done",
+      "label": "the Veiled Alliance quest is done"
+    },
+    {
+      "journal": "Matthias has discovered the secret",
+      "section": "quest",
+      "label": "the Urn quest stays open until the urn is sealed"
+    },
+    {
+      "do": "Kill(\"DS3\")",
+      "time": 100
+    },
+    {
+      "do": "Kill(\"DS548\")",
+      "time": 100
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "journal": "The Urn Sealed",
+      "absent": true,
+      "label": "no urn-sealed entry before the relics are placed"
+    },
+    {
+      "do": "SetGlobal(\"UW3093\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "until": "Global(\"GN077\",\"GLOBAL\",1)",
+      "timeout": 10000
+    },
+    {
+      "expect": "Global(\"GN077\",\"GLOBAL\",1)",
+      "label": "statue 3093 took relic 1"
+    },
+    {
+      "expect": "!PartyHasItem(\"DI30000\")",
+      "label": "the party no longer has DI30000"
+    },
+    {
+      "dialog": "S124BBDC"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "SetGlobal(\"UW3094\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "until": "Global(\"GN077\",\"GLOBAL\",2)",
+      "timeout": 10000
+    },
+    {
+      "expect": "Global(\"GN077\",\"GLOBAL\",2)",
+      "label": "statue 3094 took relic 2"
+    },
+    {
+      "expect": "!PartyHasItem(\"DI30003\")",
+      "label": "the party no longer has DI30003"
+    },
+    {
+      "dialog": "S124BBDC"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "SetGlobal(\"UW3095\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "until": "Global(\"GN077\",\"GLOBAL\",3)",
+      "timeout": 10000
+    },
+    {
+      "expect": "Global(\"GN077\",\"GLOBAL\",3)",
+      "label": "statue 3095 took relic 3"
+    },
+    {
+      "expect": "!PartyHasItem(\"DI30002\")",
+      "label": "the party no longer has DI30002"
+    },
+    {
+      "dialog": "S124BBDC"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "SetGlobal(\"UW3096\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "until": "Global(\"GN077\",\"GLOBAL\",4)",
+      "timeout": 10000
+    },
+    {
+      "expect": "Global(\"GN077\",\"GLOBAL\",4)",
+      "label": "statue 3096 took relic 4"
+    },
+    {
+      "expect": "!PartyHasItem(\"DI30001\")",
+      "label": "the party no longer has DI30001"
+    },
+    {
+      "expect": "Global(\"TN1318\",\"GLOBAL\",1)",
+      "label": "the fourth relic started the ending (TN1318)"
+    },
+    {
+      "dialog": "S124BBDB"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 3000
+    },
+    {
+      "until": "Global(\"JQD2SEAL\",\"GLOBAL\",1)",
+      "timeout": 30000
+    },
+    {
+      "journal": "The Urn Sealed",
+      "section": "done",
+      "label": "the four relics sealed the urn"
+    },
+    {
+      "journal": "Matthias has discovered the secret",
+      "section": "done",
+      "label": "the Urn quest is done"
+    },
+    {
+      "journal": "We have reached the Temple of the Cosmos",
+      "section": "done",
+      "label": "the temple quest is done"
+    }
   ]
 }

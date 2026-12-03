@@ -43,13 +43,16 @@ BODY = opt('--body', 'mannequin', str)
 MPFB_BONES = {'hips': 'root', 'spine': 'spine03', 'head': 'head',
               'upper_arm.L': 'upperarm01.L', 'forearm.L': 'lowerarm01.L', 'upper_arm.R': 'upperarm01.R',
               'forearm.R': 'lowerarm01.R', 'thigh.L': 'upperleg01.L', 'shin.L': 'lowerleg01.L',
-              'thigh.R': 'upperleg01.R', 'shin.R': 'lowerleg01.R'}
+              'thigh.R': 'upperleg01.R', 'shin.R': 'lowerleg01.R', 'foot.L': 'foot.L', 'foot.R': 'foot.R'}
 # MPFB's rest pose holds the arms about 41 degrees out: each key pose starts from arms hanging this way
 MPFB_ARM_DOWN = {'upperarm01.L': (0.16, 0.0, -1.0), 'upperarm01.R': (-0.16, 0.0, -1.0)}
 MPFB_MACRO = {'gender': 1.0, 'muscle': 0.8, 'weight': 0.55, 'height': 0.6}
 
-# sequence: frame count (15 fps, as GemRB plays creature animations by default)
-SEQS = {'stand': 8, 'walk': 8, 'attack': 10, 'cast': 10, 'hit': 5, 'die': 10}
+# sequence: frame count (15 fps, as GemRB plays creature animations by default); one per IE stance file
+# (sprite3d.STANCES): stand SD, headturn SC, walk WK, attack A1, jab A2, shoot A4, conjure CA, cast SP, hit GH,
+# die DE, getup GU, sleep SL, twitch TW. walk keeps the pilot's 8 frames and stride (feet sliding: moverate.2da)
+SEQS = {'stand': 12, 'headturn': 12, 'walk': 8, 'attack': 10, 'jab': 9, 'shoot': 10, 'conjure': 12, 'cast': 10,
+        'hit': 5, 'die': 10, 'getup': 12, 'sleep': 6, 'twitch': 6}
 SPAN = 100                               # timeline frames reserved per sequence
 
 # bone: (head, tail, parent); the figure faces -Y, its left is +X
@@ -65,6 +68,8 @@ BONES = {
     'shin.L': ((0.10, 0, 0.52), (0.10, 0, 0.0), 'thigh.L'),
     'thigh.R': ((-0.10, 0, 0.95), (-0.10, 0, 0.52), 'hips'),
     'shin.R': ((-0.10, 0, 0.52), (-0.10, 0, 0.0), 'thigh.R'),
+    'foot.L': ((0.10, 0.04, 0.03), (0.10, -0.16, 0.03), 'shin.L'),
+    'foot.R': ((-0.10, 0.04, 0.03), (-0.10, -0.16, 0.03), 'shin.R'),
 }
 
 
@@ -132,6 +137,8 @@ def build_figure(parts_too=True):
         ('shin.L', 'cyl', (0.06, 0.06, 0.52), (0.10, 0, 0.26), skin),
         ('thigh.R', 'cyl', (0.075, 0.075, 0.44), (-0.10, 0, 0.73), leather),
         ('shin.R', 'cyl', (0.06, 0.06, 0.52), (-0.10, 0, 0.26), skin),
+        ('foot.L', 'cube', (0.09, 0.22, 0.06), (0.10, -0.05, 0.03), leather),
+        ('foot.R', 'cube', (0.09, 0.22, 0.06), (-0.10, -0.05, 0.03), leather),
         ('forearm.R', 'cube', (0.04, 0.70, 0.05), (-0.21, -0.33, 0.88), metal),   # sword, pointing forward
     ]
     bpy.context.view_layer.update()
@@ -224,6 +231,7 @@ class Retarget:
     their left at +X, and a rotation is relative to the parent in both, so a pose reads the same on either."""
 
     def __init__(self, src, dst, mapping, rest_dirs):
+        mapping = {s: d for s, d in mapping.items() if d in dst.data.bones}   # a rig without feet keeps them still
         self.src, self.dst, self.mapping = src, dst, mapping
         self.ms = {n: src.data.bones[n].matrix_local.to_3x3() for n in mapping}
         self.md = {d: dst.data.bones[d].matrix_local.to_3x3() for d in mapping.values()}
@@ -275,60 +283,188 @@ def key_pose(arm, frame, rot=None, obj_rot=(0, 0, 0), obj_z=0.0):
     key_object(arm, frame, obj_rot, obj_z)
 
 
+# Pose conventions (Euler XYZ degrees in each bone's rest axes; the figure faces -Y, its left is +X):
+#   hips/spine/head (pointing up): +X leans forward, Y twists about the vertical, Z leans sideways
+#   arms/legs (pointing down): +X swings the limb backward, -X forward; a forearm bends at -X, a shin at +X
+#   upper_arm.L +Z / upper_arm.R -Z hold the arms out from the body; foot +X lifts the toes
+# Keys are Bezier-interpolated by Blender, so every move eases in and out; snappy moves get a key on each side.
+REST = {'upper_arm.L': (0, 0, 4), 'upper_arm.R': (0, 0, -4), 'forearm.L': (-8, 0, 0), 'forearm.R': (-20, 0, 0)}
+READY = {**REST, 'upper_arm.R': (-30, 0, -10), 'forearm.R': (-40, 0, 0), 'spine': (5, 0, 0),
+         'thigh.L': (-8, 0, 0), 'shin.L': (8, 0, 0), 'thigh.R': (6, 0, 0), 'shin.R': (4, 0, 0)}
+# lying on the back, fallen toward screen left (FALL axes: see key_object); arms along the body: overhead ones
+# made the lying figure about 140 px long, past a 256 px frame
+FLAT = {'upper_arm.L': (-15, 0, 25), 'upper_arm.R': (-15, 0, -25), 'forearm.L': (-20, 0, 0),
+        'forearm.R': (-20, 0, 0), 'head': (-10, 0, 0), 'thigh.L': (0, 0, 6), 'thigh.R': (0, 0, -4),
+        'foot.L': (-20, 0, 0), 'foot.R': (-25, 0, 0)}
+LIE = ((0, -88, 0), 0.12)
+
+
+def wave(k, n, phase=0.0):
+    return math.sin(2 * math.pi * k / n + phase)
+
+
+def seq_stand(n):
+    """Idle loop: breathing and a slow weight shift from foot to foot."""
+    keys = []
+    for k in range(0, n + 1, n // 4):
+        b, w = wave(k, n), wave(k, n, math.pi / 2)
+        keys.append((k, {**REST, 'spine': (1.5 + 1.5 * b, 0, 0), 'head': (-1 - b, 0, 0),
+                         'hips': (0, 0, 2 * w), 'thigh.L': (0, 0, -2 * w), 'thigh.R': (0, 0, -2 * w),
+                         'upper_arm.L': (-2 * b, 0, 4 + 1.5 * b), 'upper_arm.R': (2 * b, 0, -4 - 1.5 * b)}))
+    return keys
+
+
+def seq_headturn(n):
+    """SC: the idle head turn: a look over one shoulder, then the other, the shoulders following a little."""
+    look = lambda a: {**REST, 'head': (0, a, 0), 'spine': (1, a / 4, 0), 'hips': (0, 0, a / 15)}
+    return [(0, look(0)), (3, look(38)), (5, look(36)), (8, look(-32)), (10, look(-30)), (n, look(0))]
+
+
+def seq_walk(n):
+    """A key on every frame: legs swing about the hips, the knee bends most mid-swing, the heel lands toes up and
+    pushes off toes down, the pelvis twists with the forward leg and rolls over the standing one, the chest and
+    arms counter-swing. One cycle is two steps; keep its stride and the frame count, or the feet slide in game."""
+    keys = []
+    for k in range(n + 1):
+        s, c = wave(k, n), wave(k, n, math.pi / 2)
+        pose = {'spine': (4, -9 * s, 0), 'hips': (0, 6 * s, 3 * c), 'head': (-3, 3 * s, 0)}
+        for side, sgn in (('L', 1), ('R', -1)):
+            ss, cc = sgn * s, sgn * c       # this leg's phase: ss > 0 forward, cc > 0 swinging forward
+            pose[f'thigh.{side}'] = (-28 * ss, 0, 0)
+            pose[f'shin.{side}'] = (6 + 36 * max(0, cc) + 12 * max(0, -ss) * max(0, -cc), 0, 0)
+            pose[f'foot.{side}'] = (12 * max(0, ss) - 22 * max(0, -ss) * max(0, -cc), 0, 0)
+            pose[f'upper_arm.{side}'] = (22 * ss, 0, sgn * 5)
+            pose[f'forearm.{side}'] = (-12 - 14 * max(0, -ss) - (8 if side == 'R' else 0), 0, 0)
+        keys.append((k, pose, (0, 0, 0), 0.03 * abs(c) - 0.01))
+    return keys
+
+
+def seq_attack(n):
+    """A1: overhead slash with anticipation (a twist back), the strike on one frame, follow-through, recovery."""
+    windup = {**READY, 'upper_arm.R': (-100, 0, -20), 'forearm.R': (-70, 0, 0), 'spine': (0, -15, 0),
+              'hips': (0, -6, 0), 'upper_arm.L': (-20, 0, 15)}
+    raised = {**windup, 'upper_arm.R': (-160, 0, -15), 'forearm.R': (-45, 0, 0), 'spine': (-6, -25, -4),
+              'head': (-6, 10, 0), 'thigh.L': (-15, 0, 0), 'shin.L': (10, 0, 0), 'thigh.R': (10, 0, 0)}
+    strike = {**raised, 'upper_arm.R': (-105, 0, 0), 'forearm.R': (-15, 0, 0), 'spine': (8, 10, 8),
+              'hips': (0, 4, 0), 'head': (4, -4, 0), 'thigh.L': (-25, 0, 0), 'shin.L': (20, 0, 0)}
+    struck = {**strike, 'upper_arm.R': (-50, 0, 10), 'forearm.R': (-5, 0, 0), 'spine': (18, 25, 15),
+              'hips': (0, 10, 0), 'upper_arm.L': (10, 0, 25), 'thigh.L': (-32, 0, 0), 'shin.L': (28, 0, 0),
+              'thigh.R': (18, 0, 0), 'foot.R': (-15, 0, 0)}
+    through = {**struck, 'upper_arm.R': (-35, 0, 18), 'spine': (20, 30, 15), 'head': (8, -8, 0)}
+    return [(0, READY), (2, windup), (4, raised), (5, strike, (0, 0, 0), -0.03), (6, struck, (0, 0, 0), -0.05),
+            (8, through, (0, 0, 0), -0.04), (n, READY)]
+
+
+def seq_jab(n):
+    """A2: draw the blade back to the hip, lunge and thrust, hold, step back."""
+    back = {**READY, 'upper_arm.R': (15, 0, -15), 'forearm.R': (-95, 0, 0), 'spine': (0, -18, 0),
+            'hips': (0, -8, 0), 'upper_arm.L': (-25, 0, 15)}
+    thrust = {**READY, 'upper_arm.R': (-85, 0, -5), 'forearm.R': (-5, 0, 0), 'spine': (14, 20, 0),
+              'hips': (0, 8, 0), 'upper_arm.L': (25, 0, 20), 'forearm.L': (-30, 0, 0), 'thigh.L': (-38, 0, 0),
+              'shin.L': (35, 0, 0), 'thigh.R': (22, 0, 0), 'shin.R': (6, 0, 0), 'foot.R': (-20, 0, 0)}
+    return [(0, READY), (3, back), (5, thrust, (0, 0, 0), -0.06), (6, thrust, (0, 0, 0), -0.06), (n, READY)]
+
+
+def seq_shoot(n):
+    """A4: a bow shot: the left arm aims, the right draws to the chin, releases and flies back, then lowers."""
+    aim = {**REST, 'upper_arm.L': (-88, 0, 12), 'forearm.L': (0, 0, 0), 'upper_arm.R': (-85, 0, -25),
+           'forearm.R': (-110, 0, 0), 'spine': (2, 22, 0), 'head': (0, -20, 0), 'hips': (0, 10, 0),
+           'thigh.L': (-10, 0, 4), 'thigh.R': (8, 0, -4)}
+    drawn = {**aim, 'upper_arm.R': (-80, 0, -55), 'forearm.R': (-150, 0, 0), 'spine': (-2, 26, 0)}
+    loose = {**drawn, 'upper_arm.R': (-60, 0, -70), 'forearm.R': (-60, 0, 0), 'upper_arm.L': (-84, 0, 14)}
+    return [(0, REST), (3, aim), (6, drawn), (7, loose), (8, loose), (n, REST)]
+
+
+def seq_conjure(n):
+    """CA: the loop played while a spell is being cast: hands weave circles in front of the chest."""
+    keys = []
+    for k in range(0, n + 1, 2):
+        s, c = wave(k, n), wave(k, n, math.pi / 2)
+        keys.append((k, {**REST, 'upper_arm.L': (-55 + 15 * s, 0, 18 + 8 * c), 'forearm.L': (-65 + 18 * c, 0, 0),
+                         'upper_arm.R': (-55 - 15 * s, 0, -18 - 8 * c), 'forearm.R': (-65 - 18 * c, 0, 0),
+                         'spine': (5, 4 * s, 0), 'head': (8, 0, 0), 'hips': (0, 0, 2 * c),
+                         'thigh.L': (-4, 0, 0), 'shin.L': (6, 0, 0)}))
+    return keys
+
+
+def seq_cast(n):
+    """SP: the release: gather at the chest, raise both hands, throw forward with a step, settle."""
+    gather = {**REST, 'upper_arm.L': (-40, 0, 10), 'upper_arm.R': (-40, 0, -10), 'forearm.L': (-115, 0, 0),
+              'forearm.R': (-115, 0, 0), 'spine': (10, 0, 0), 'head': (10, 0, 0), 'shin.L': (10, 0, 0),
+              'shin.R': (10, 0, 0)}
+    up = {**REST, 'upper_arm.L': (-150, 0, 25), 'upper_arm.R': (-150, 0, -25), 'forearm.L': (-20, 0, 0),
+          'forearm.R': (-20, 0, 0), 'spine': (-8, 0, 0), 'head': (-15, 0, 0)}
+    throw = {**REST, 'upper_arm.L': (-80, 0, 38), 'upper_arm.R': (-80, 0, -38), 'forearm.L': (-5, 0, 0),
+             'forearm.R': (-5, 0, 0), 'spine': (14, 0, 0), 'head': (6, 0, 0), 'thigh.L': (-20, 0, 0),
+             'shin.L': (18, 0, 0), 'thigh.R': (10, 0, 0)}
+    return [(0, REST), (2, gather, (0, 0, 0), -0.02), (4, up), (5, up), (7, throw, (0, 0, 0), -0.03),
+            (8, throw, (0, 0, 0), -0.03), (n, REST)]
+
+
+def seq_hit(n):
+    """GH: a recoil peaking on the second frame, a rebound, back to rest."""
+    recoil = {**REST, 'spine': (22, 0, 6), 'head': (25, 0, 0), 'upper_arm.L': (-35, 0, 25),
+              'upper_arm.R': (-35, 0, -25), 'forearm.L': (-50, 0, 0), 'forearm.R': (-55, 0, 0),
+              'hips': (0, 0, -4), 'thigh.R': (14, 0, 0), 'shin.L': (14, 0, 0), 'shin.R': (10, 0, 0)}
+    rebound = {**REST, 'spine': (6, 0, 2), 'head': (4, 0, 0), 'shin.L': (5, 0, 0)}
+    return [(0, REST), (1, recoil, (0, 0, 0), -0.03), (3, rebound), (n, REST)]
+
+
+def seq_die(n):
+    """DE: struck upright, knees buckle, the body topples (world axes, key_object), hits the ground with an
+    overshoot and a bounce, and lies flat on the last rendered frame."""
+    arch = {**REST, 'spine': (-10, 0, 4), 'head': (-22, 0, 0), 'upper_arm.L': (-25, 0, 35),
+            'upper_arm.R': (-25, 0, -35), 'forearm.L': (-40, 0, 0)}
+    buckle = {'spine': (28, 0, 0), 'head': (22, 0, 0), 'thigh.L': (-25, 0, 0), 'shin.L': (50, 0, 0),
+              'thigh.R': (-10, 0, 0), 'shin.R': (35, 0, 0), 'upper_arm.L': (-40, 0, 30),
+              'upper_arm.R': (-40, 0, -30), 'forearm.L': (-40, 0, 0), 'forearm.R': (-30, 0, 0)}
+    topple = {**buckle, 'spine': (10, 0, 0), 'head': (0, 0, 0), 'upper_arm.L': (-70, 0, 50),
+              'upper_arm.R': (-50, 0, -45), 'shin.L': (25, 0, 0), 'shin.R': (15, 0, 0)}
+    impact = {**FLAT, 'head': (-25, 0, 0), 'upper_arm.L': (-25, 0, 40), 'upper_arm.R': (-25, 0, -38)}
+    return [(0, REST), (1, arch), (3, buckle, (0, -12, 0), -0.12), (6, topple, (0, -58, 0), -0.02),
+            (7, impact, (0, -93, 0), 0.10), (8, FLAT, (0, -85, 0), 0.13), (n - 1, FLAT, *LIE), (n, FLAT, *LIE)]
+
+
+def seq_getup(n):
+    """GU: from lying flat: push up on the arms, sit up onto one knee, rise to standing."""
+    push = {**FLAT, 'upper_arm.L': (30, 0, 35), 'upper_arm.R': (30, 0, -35), 'forearm.L': (-60, 0, 0),
+            'forearm.R': (-60, 0, 0), 'spine': (25, 0, 0), 'head': (20, 0, 0), 'thigh.L': (-50, 0, 0),
+            'shin.L': (80, 0, 0), 'thigh.R': (-30, 0, 0), 'shin.R': (50, 0, 0)}
+    kneel = {**REST, 'thigh.L': (-85, 0, 0), 'shin.L': (88, 0, 0), 'thigh.R': (-5, 0, 0), 'shin.R': (95, 0, 0),
+             'foot.R': (-40, 0, 0), 'spine': (14, 0, 0), 'upper_arm.L': (-30, 0, 10), 'forearm.L': (-40, 0, 0)}
+    rise = {**REST, 'thigh.L': (-40, 0, 0), 'shin.L': (45, 0, 0), 'thigh.R': (-12, 0, 0), 'shin.R': (35, 0, 0),
+            'spine': (12, 0, 0), 'head': (-4, 0, 0)}
+    return [(0, FLAT, *LIE), (1, FLAT, *LIE), (3, push, (0, -62, 0), 0.06), (5, kneel, (0, -15, 0), -0.36),
+            (7, kneel, (0, 0, 0), -0.42), (9, rise, (0, 0, 0), -0.12), (n - 1, REST), (n, REST)]
+
+
+def seq_sleep(n):
+    """SL: lying flat (also HIDE), breathing; a loop."""
+    return [(k, {**FLAT, 'spine': (2 * wave(k, n), 0, 0), 'head': (-10 - wave(k, n), 0, 0)}, *LIE)
+            for k in range(0, n + 1, n // 2)]
+
+
+def seq_twitch(n):
+    """TW: lying flat, a leg kicks, an arm and the head jerk; starts and ends flat."""
+    kick = {**FLAT, 'thigh.R': (-25, 0, -4), 'shin.R': (35, 0, 0), 'foot.R': (-35, 0, 0)}
+    jerk = {**FLAT, 'upper_arm.L': (-45, 0, 35), 'forearm.L': (-50, 0, 0), 'head': (-20, 0, 8)}
+    return [(0, FLAT, *LIE), (1, kick, *LIE), (2, FLAT, *LIE), (3, jerk, *LIE), (4, FLAT, *LIE), (n, FLAT, *LIE)]
+
+
+KEYS = {'stand': seq_stand, 'headturn': seq_headturn, 'walk': seq_walk, 'attack': seq_attack, 'jab': seq_jab,
+        'shoot': seq_shoot, 'conjure': seq_conjure, 'cast': seq_cast, 'hit': seq_hit, 'die': seq_die,
+        'getup': seq_getup, 'sleep': seq_sleep, 'twitch': seq_twitch}
+
+
 def animate(arm):
-    """Key each sequence; returns {seq: first timeline frame}. Loops key their last+1 frame = first."""
+    """Key each sequence; returns {seq: first timeline frame}. A key is (frame, pose[, obj_rot, obj_z]); loops key
+    their last+1 frame = first, one-shots their last+1 frame = the pose they hand over to."""
     start = {}
     for i, (seq, n) in enumerate(SEQS.items()):
         f0 = 1 + i * SPAN
         start[seq] = f0
-        if seq == 'stand':
-            for k in range(0, n + 1, n // 2):
-                b = 2 if k == n // 2 else 0       # breathing: a slight lean and arm sway
-                key_pose(arm, f0 + k, {'spine': (b, 0, 0), 'upper_arm.L': (0, 0, 4 + b),
-                                       'upper_arm.R': (0, 0, -4 - b), 'forearm.R': (-20, 0, 0)})
-        elif seq == 'walk':
-            for k in range(0, n + 1, 2):
-                s = math.sin(2 * math.pi * k / n)
-                key_pose(arm, f0 + k, {
-                    'thigh.L': (-28 * s, 0, 0), 'thigh.R': (28 * s, 0, 0),
-                    'shin.L': (30 * max(0, -s) + 5, 0, 0), 'shin.R': (30 * max(0, s) + 5, 0, 0),
-                    'upper_arm.L': (22 * s, 0, 4), 'upper_arm.R': (-22 * s, 0, -4),
-                    'forearm.R': (-25, 0, 0), 'spine': (-4, 0, 0)},
-                    obj_z=0.03 * abs(math.cos(2 * math.pi * k / n)))
-        elif seq == 'attack':
-            ready = {'upper_arm.R': (-30, 0, -10), 'forearm.R': (-40, 0, 0), 'spine': (-5, 0, 0)}
-            raised = {'upper_arm.R': (-150, 0, -15), 'forearm.R': (-30, 0, 0), 'spine': (5, 0, -15),
-                      'thigh.L': (-15, 0, 0), 'thigh.R': (10, 0, 0)}
-            struck = {'upper_arm.R': (-60, 0, 5), 'forearm.R': (-10, 0, 0), 'spine': (-15, 0, 15),
-                      'thigh.L': (-30, 0, 0), 'shin.L': (25, 0, 0), 'thigh.R': (15, 0, 0)}
-            for k, pose in ((0, ready), (4, raised), (6, struck), (8, struck), (n, ready)):
-                key_pose(arm, f0 + k, pose)
-        elif seq == 'cast':
-            rest = {'forearm.R': (-20, 0, 0)}
-            up = {'upper_arm.L': (-110, 0, 20), 'upper_arm.R': (-110, 0, -20), 'forearm.L': (-20, 0, 0),
-                  'forearm.R': (-20, 0, 0), 'spine': (8, 0, 0), 'head': (12, 0, 0)}
-            out = {'upper_arm.L': (-80, 0, 35), 'upper_arm.R': (-80, 0, -35), 'spine': (-6, 0, 0)}
-            for k, pose in ((0, rest), (3, up), (6, up), (8, out), (n, rest)):
-                key_pose(arm, f0 + k, pose)
-        elif seq == 'hit':
-            rest = {'forearm.R': (-20, 0, 0)}
-            recoil = {'spine': (18, 0, 0), 'head': (20, 0, 0), 'upper_arm.L': (-30, 0, 25),
-                      'upper_arm.R': (-30, 0, -25), 'thigh.R': (12, 0, 0)}
-            for k, pose in ((0, rest), (2, recoil), (n, rest)):
-                key_pose(arm, f0 + k, pose)
-        elif seq == 'die':
-            rest = {'forearm.R': (-20, 0, 0)}
-            buckle = {'spine': (25, 0, 0), 'head': (20, 0, 0), 'thigh.L': (-20, 0, 0), 'shin.L': (40, 0, 0),
-                      'upper_arm.L': (-40, 0, 30), 'upper_arm.R': (-40, 0, -30)}
-            # arms along the body: overhead ones made the lying figure about 140 px long, past a 256 px frame
-            flat = {'upper_arm.L': (-15, 0, 25), 'upper_arm.R': (-15, 0, -25), 'forearm.L': (-20, 0, 0),
-                    'forearm.R': (-20, 0, 0), 'head': (-10, 0, 0), 'thigh.L': (0, 0, 6), 'thigh.R': (0, 0, -4)}
-            # falls toward screen left (world axes, key_object): a body lying along the view axis is foreshortened
-            # at the IE camera angle and reads as standing with raised arms (pilot shots, 2026-12-03)
-            key_pose(arm, f0, rest)
-            key_pose(arm, f0 + 3, buckle, obj_rot=(0, -12, 0))
-            key_pose(arm, f0 + n - 2, flat, obj_rot=(0, -88, 0), obj_z=0.12)
-            key_pose(arm, f0 + n, flat, obj_rot=(0, -88, 0), obj_z=0.12)
+        for k, pose, *obj in KEYS[seq](n):
+            key_pose(arm, f0 + k, pose, *obj)
     return start
 
 

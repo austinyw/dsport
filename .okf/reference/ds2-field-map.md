@@ -78,12 +78,19 @@ Mapped since ds2-field-codes (2026-12-03):
   object-formats.md are no PC class and no script tests them, so `CLASS_BIT_IDS` serves both games. Race 16
   (mindflayer, one read) matches no PC race, so `== 16` is false.
 - **Status** 22 -> 73: DS2's DSUN.EXE holds DS1's condition names (file 0x4E4E9: New, Okay, Stunned, Out Cold, Dying,
-  Animated, Petrified, Dead, Gone; the pointer table itself is not decoded), so `> 2` is down or dead as in DS1. DS2's
-  `== 1` / `!= 1` (Okay) tests stay untranslatable, as in DS1.
+  Animated, Petrified, Dead, Gone; the pointer table itself is not decoded), so `> 2` is down or dead as in DS1. Okay tests
+  (`!= 1`, `> 1`, `>= 2` = not Okay; `== 1`, `< 2`, `<= 1` = Okay; ds2-status-okay-tests) translate through
+  `core.status_formula` as `OR(HPLT(o,1), StateCheck(o,STATE_STUNNED))` or its negation, New counting as Okay (no
+  running script sees one); DS1's `< 2` (DS232) shares it.
 - **Allegiance** 23 / 77 stay `('ds2', n)`; `core.ds2_allegiance_formula` reads them as the IE side
   `actions.allegiance_ea(a, 'ds2')` writes (`core.DS2_ALLEGIANCE_EA`): `== 7` is `Allegiance(o,EVILCUTOFF)` (8..11 too:
   IE has one enemy side), `== 4` / `== 0` GOODCUTOFF (PCs too), `> 6` / `< 7` exact. Scripts read 77 (60 reads), not 23.
 - **SEARCH**: DS2 criteria all use field 0 (the item id, -> 72) with op 4; range 16-18 spans combat words +8..+0xE
-  (ready, weapon, pack lists), the whole inventory as DS1's 77-80 (`core.DS2_SEARCH_RANGE`). Range 16-17 (4 reads; the
-  ready list, or ready and weapon, as the range end is inclusive or not) and two-criterion searches (`(1, 2)`: total
-  quantity) stay untranslatable.
+  (ready, weapon, pack lists), the whole inventory as DS1's 77-80 (`core.DS2_SEARCH_RANGE`). The range end is
+  exclusive (ds2-search-leftovers, 2026-12-03): the SEARCH caller (DS1 `043D:08F8`, DS2 file 0xCE20) takes the end
+  offset of the last field as is (a last field 0 gives 1), and the walk (DS1 `0826:0344`, DS2 file 0xFF77, same
+  bytes) loops `add si,2; cmp si,[end]; jb`. So 16-17 is the ready list (+8) alone: the worn items. Scripts test it
+  only for object 1603 (Boots; GPL 238 "ranger or wears the boots") -> `HasItemEquiped` (party: OR over Player1-4).
+  Field 1 is the quantity (-> DS1 82): `SEARCH(who, 16-18, [0 == id, 1 total])` compared with a number ->
+  `NumItems[Party][GT|LT]`. Still untranslatable: the 33 assignments of such totals to `lnum` (compared later),
+  GPL 24@0x957's `SEARCH(gname[8], ...)` (OTHER set by the caller) and searches for `NUMTONAME(lnum[n])`.
