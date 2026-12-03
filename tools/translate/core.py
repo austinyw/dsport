@@ -906,8 +906,12 @@ DS2_FIELD_DS1 = {(0,): (72,),                                        # id (comba
 # enum (DS2_ALLEGIANCE_EA), not DS1's bits: fpath leaves it ('ds2', n) and field_formula reads it so.
 F_DS2_ALLEGIANCE = (('ds2', 23), ('ds2', 77))
 # DS2 SEARCH: criterion field 0 is the item id (DS1 72); range 16-18 spans combat words +8..+0xE, the ready,
-# weapon and pack lists (fields 16, 17, 4), the whole inventory as DS1's 77-80.
-DS2_SEARCH_RANGE = {(16, 18): (77, 80)}
+# weapon and pack lists (fields 16, 17, 4), the whole inventory as DS1's 77-80. DSUN.EXE (DS1 0826:0344 and
+# its caller 043D:08F8, the same bytes in DS2 at file 0xCE20 / 0xFF77) walks the words from the first field's
+# offset up to, not including, the last field's (a last field 0 ends at 1, the object itself), so 16-17 is the
+# ready list (+8) alone: the equipped items, 'ready'.
+DS2_SEARCH_RANGE = {(16, 18): (77, 80), (16, 17): 'ready'}
+DS2_SEARCH_FIELD = {0: 72, 1: 82}       # item id, quantity (DS1's SEARCH fields; dsun-exe-reference SEARCH)
 
 
 def fpath(e):
@@ -1496,6 +1500,8 @@ def formula(e, env, chunk):
             if r[0] == 'var' and isinstance(lv, int) and r[1] != 'gname':
                 return _cmp(r, _FLIP[op], lv, chunk)
             s = unwrap(l)
+            if isinstance(rv, int) and is_count_search(s):
+                return search_count_formula(s[1], op, rv, env, chunk)
             if s[0] == 'call' and s[1].name in BOOL_CALLS and isinstance(rv, int):
                 f = BOOL_CALLS[s[1].name](s[1], env, chunk)     # boolean SEARCH / SET_OTHER: 0 or 1
                 if (op, rv) in (('==', 1), ('!=', 0), ('>', 0), ('>=', 1)):
@@ -1601,34 +1607,79 @@ PARTY_WHO = {('num', 32766), ('var', 'gname', 5)}    # SEARCH over the party / t
 
 def search_formula(ins, env, chunk):
     """Boolean SEARCH (one criterion: field 72 = an object id, op 4 'any equal'; dsun-exe-reference SEARCH)
-    -> trigger formula. Range 77-80 = the inventory: has the item; range 0-0 = the member itself: is in party."""
-    who = unwrap(ins.args[0])
-    lo_hi, crit = ins.extra['range'], ins.extra['crit']
-    if GAME == 'ds2':
-        # DS2's criterion fields in DS1 numbering (fpath: 0 -> 72); only the whole-inventory range is checked
-        crit = [(fpath(('field', None, (k,)))[0], *rest) for k, *rest in crit]
-        lo_hi = DS2_SEARCH_RANGE.get(tuple(lo_hi), ('ds2', *lo_hi))
+    -> trigger formula. Range 77-80 = the inventory: has the item; range 0-0 = the member itself: is in party;
+    DS2's range 16-17 = the ready list: has it equipped."""
+    who, lo_hi, crit = _search_parts(ins)
     if len(crit) != 1 or crit[0][0] != 72 or crit[0][1] != 4 or crit[0][2] is None:
         raise Untranslatable(f'SEARCH with criteria {crit}')
-    target = unwrap(crit[0][2])
-    if target[0] != 'name':
-        raise Untranslatable('SEARCH for a computed object')
-    oid = target[1]
-    if tuple(lo_hi) == (0, 0):
+    oid = _search_oid(crit[0][2])
+    if lo_hi == (0, 0):
         if who == ('num', 32766):
             return ('lit', f'InParty("{obj_script_name(oid)}")')
         raise Untranslatable('SEARCH of one object for itself')
-    if tuple(lo_hi) != (77, 80):
+    if lo_hi not in ((77, 80), 'ready'):
         raise Untranslatable(f'SEARCH over words {lo_hi}')
+    res = _search_res(oid)
+    if lo_hi == 'ready':
+        if who in PARTY_WHO:
+            return ('or', [('lit', f'HasItemEquiped("{res}",Player{p})') for p in PARTY_SLOTS])
+        return ('lit', f'HasItemEquiped("{res}",{_search_who(who, env, chunk)})')
+    if who in PARTY_WHO:
+        return ('lit', f'PartyHasItem("{res}")')
+    return ('lit', f'HasItem("{res}",{_search_who(who, env, chunk)})')
+
+
+def _search_parts(ins):
+    """SEARCH -> (who, range, criteria) in DS1 numbering: range a tuple or 'ready', criteria [(field, op, value)]."""
+    lo_hi, crit = tuple(ins.extra['range']), ins.extra['crit']
+    if GAME == 'ds2':
+        crit = [(DS2_SEARCH_FIELD.get(k, ('ds2', k)), *rest) for k, *rest in crit]
+        lo_hi = DS2_SEARCH_RANGE.get(lo_hi, ('ds2', *lo_hi))
+    return unwrap(ins.args[0]), lo_hi, crit
+
+
+def _search_oid(value):
+    target = unwrap(value)
+    if target[0] != 'name':
+        raise Untranslatable('SEARCH for a computed object')
+    return target[1]
+
+
+def _search_res(oid):
     res = item_res(oid)
     if res is None:
         raise Untranslatable(f'SEARCH for object {oid}, which is no converted item')
-    if who in PARTY_WHO:
-        return ('lit', f'PartyHasItem("{res}")')
+    return res
+
+
+def _search_who(who, env, chunk):
     o = obj_ref(who, env, chunk)
     if o is None:
         raise Untranslatable('SEARCH of a computed object')
-    return ('lit', f'HasItem("{res}",{o})')
+    return o
+
+
+def is_count_search(e):
+    """SEARCH(who, inventory, [id == item, total quantity]): how many of an item someone carries."""
+    if not (e[0] == 'call' and e[1].name == 'SEARCH'):
+        return False
+    _, lo_hi, crit = _search_parts(e[1])
+    return (lo_hi == (77, 80) and len(crit) == 2 and crit[0][0] == 72 and crit[0][2] is not None
+            and crit[1][0] == 82 and crit[1][1] in (2, 3))
+
+
+def search_count_formula(ins, op, c, env, chunk):
+    """Quantity SEARCH (is_count_search) `op` c -> NumItems / NumItemsParty (GemRB counts stacks, as the
+    exe sums field 82 over the matching items; dsun-exe-reference SEARCH)."""
+    who, _, crit = _search_parts(ins)
+    res = _search_res(_search_oid(crit[0][2]))
+    if who in PARTY_WHO:
+        t = lambda sfx, n: ('lit', f'NumItemsParty{sfx}("{res}",{n})')
+    else:
+        o = _search_who(who, env, chunk)
+        t = lambda sfx, n: ('lit', f'NumItems{sfx}("{res}",{o},{n})')
+    return {'==': t('', c), '!=': ('not', t('', c)), '>': t('GT', c), '<': t('LT', c),
+            '>=': t('GT', c - 1), '<=': t('LT', c + 1)}[op]
 
 
 def _rand(e):

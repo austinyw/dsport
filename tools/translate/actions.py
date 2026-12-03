@@ -326,6 +326,10 @@ def set_call(val, env, chunk, ctx):
 def map_action(ins, env, chunk, ctx):
     n = ins.name
     C.clobber_registers(ins.args, env)
+    if n == 'SEARCH':                       # a bare SEARCH (result unused; DS2 GPL 264 before a TAKE): no effect
+        for k in C.REG_CLOBBERED_BY_CALLS:  # but may move gname[8], as SEARCH inside an expression does
+            C.set_register(env, k, None)
+        return [], None
     if n == 'SOUND':
         v = C.static(ins.args[0], env, chunk) if ins.args else None
         if isinstance(v, int):
