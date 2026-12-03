@@ -52,6 +52,13 @@ DAMAGE_WORD = {1: 'piercing', 2: 'crushing', 3: 'slashing', 6: 'piercing/crushin
                8: 'slashing/crushing'}
 
 PRICELESS = (9999, 65000)                       # DS value for quest/plot items
+# Identification (task item-identification): DS shows every item identified; the port hides what an enchantment
+# adds (the +N, the only property the ITMs carry beyond the base item) until a store identifies it. LoreToID per
+# plus, BG2-like; DS characters have no lore (IE_LORE stays 0: CRE base lore 0, an empty lorebon.2da), so only a
+# store's Identify service (or a future spell) reveals them. Bonus-0 items keep LoreToID 0 and GemRB identifies
+# them on creation. Equipped, an unidentified item gives its full bonuses (GemRB, as BG2: Inventory equip effects
+# ignore the flag; only an ability header's IDReq needs it, and ours set none).
+LORE_PER_PLUS = 25
 DS_CLASSES = ['Air Cleric', 'Earth Cleric', 'Fire Cleric', 'Water Cleric', 'Air Druid', 'Earth Druid',
               'Fire Druid', 'Water Druid', 'Fighter', 'Gladiator', 'Preserver', 'Psionicist', 'Ranger',
               'Thief', 'Defiler', 'Templar']    # legal_class bit order is unverified: kept raw in dsitems.2da
@@ -200,19 +207,23 @@ def ext_header(kind, location, rng, sides, dice, thac0, dmg_bonus, dmg_type, lau
     return h
 
 
-def write_itm(name_ref, desc_ref, itype, flags, price, icon, weight, enchant, exts, equip_fx, stack=1):
-    """exts: list of (ext_header_bytes_without_feature_fields, [effects]) already packed; equip_fx: [effects]."""
+def write_itm(name_ref, desc_ref, itype, flags, price, icon, weight, enchant, exts, equip_fx, stack=1,
+              unid=None, lore=0):
+    """exts: list of (ext_header_bytes_without_feature_fields, [effects]) already packed; equip_fx: [effects].
+    unid: (name_ref, desc_ref) shown while the item is unidentified (default: the identified ones); lore: the
+    LoreToID (0: GemRB identifies the item when it is created, Interface::SanitizeItem)."""
     hdr_len = 0x72
     ext_off = hdr_len
     fx_off = ext_off + 0x38 * len(exts)
+    unid_name, unid_desc = unid or (name_ref, desc_ref)
     hdr = bytearray(hdr_len)
     hdr[0:8] = b'ITM V1  '
-    struct.pack_into('<II8sIHI2s', hdr, 8, name_ref, name_ref, b'', flags, itype, 0,
+    struct.pack_into('<II8sIHI2s', hdr, 8, unid_name, name_ref, b'', flags, itype, 0,
                      ANIM_CODE.get(itype, '').encode())
     hdr[0x31] = PROF_STAT.get(itype, 254 if itype == FIST else 0)    # 254: hand to hand, always proficient
     struct.pack_into('<I', hdr, 0x34, price)
-    struct.pack_into('<H8sH8sIII8sI', hdr, 0x38, stack, F.resref(icon), 0, F.resref(icon), weight,
-                     desc_ref, desc_ref, F.resref(icon), enchant)
+    struct.pack_into('<H8sH8sIII8sI', hdr, 0x38, stack, F.resref(icon), lore, F.resref(icon), weight,
+                     unid_desc, desc_ref, F.resref(icon), enchant)
     struct.pack_into('<IHIHH', hdr, 0x64, ext_off, len(exts), fx_off, 0, len(equip_fx))
     fx = b''.join(equip_fx)
     body = b''
@@ -351,8 +362,15 @@ def convert(game, records, out_dir, strref):
         text = describe(bt, itype, dmg_type, rec, weight_lb, ac)
         stack = max(1, rec['quantity']) if itype in (ARROW, BOLT, BULLET, DART) else 1
         stack = max(stack, 40) if itype in (ARROW, BOLT, BULLET) else stack
+        unid, lore = None, 0
+        if rec['bonus'] > 0:                                 # found unidentified: the base item's name and text
+            base = dict(rec, bonus=0)
+            unid = (strref(rec['base_name'] or name),
+                    strref(describe(bt, itype, dmg_type, base, weight_lb, armour_ac(bt, base))))
+            lore = min(100, LORE_PER_PLUS * rec['bonus'])
         itm = write_itm(strref(name), strref(text), itype, flags, 0 if priceless else rec['value'], icon,
-                        int(round(weight10 / 10)), max(0, rec['bonus']), exts, equip, stack=stack)
+                        int(round(weight10 / 10)), max(0, rec['bonus']), exts, equip, stack=stack,
+                        unid=unid, lore=lore)
         res = itm_name(rdff)
         open(os.path.join(out_dir, res + '.ITM'), 'wb').write(itm)
         done[rdff] = res
