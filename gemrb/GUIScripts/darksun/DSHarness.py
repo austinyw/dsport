@@ -100,6 +100,21 @@ def ScenarioSave():
 	return None
 
 
+def SaveAs(name):
+	"""Save the game under `name`, replacing an older save of that name. GemRB master's
+	GemRB.SaveGame(save, name) without a preview dereferences a null preview (0xC0000005), so pass
+	GetGamePreview() as its 4th argument; 0.9.5 takes no preview (TypeError, nothing saved yet)."""
+	import GUICommon
+	GUICommon.SetSaveDir()
+	for g in GemRB.GetSaveGames():
+		if g.GetName() == name:
+			GemRB.DeleteSaveGame(g)
+	try:
+		return GemRB.SaveGame(None, name, -1, GemRB.GetGamePreview())
+	except TypeError:
+		return GemRB.SaveGame(None, name)
+
+
 STAT_KEYS = ("STR", "DEX", "CON", "INT", "WIS", "CHA")
 
 
