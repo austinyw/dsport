@@ -892,7 +892,21 @@ GAME = 'ds1'
 DS2_FIELD_DS1 = {(0,): (72,),                                        # id (combat +6, item +0, mini +0)
                  **{(26 + i,): (23 + i,) for i in range(6)},         # Str..Cha (combat +0x19..0x1E)
                  (34,): (19,),                                       # name (combat +0x21)
-                 (15, 42): (71, 21), (42,): (71, 21)}                # sex (charrec +0x13; 15 = charrec pointer)
+                 (15, 42): (71, 21), (42,): (71, 21),                # sex (charrec +0x13; 15 = charrec pointer)
+                 # Checked on DS2's shipped roster (CHARSAVE.GFF CHAR 34-43, ds2-field-codes): race codes are DS1's
+                 # (1 human, 3 elf, 5 half-giant, 6 halfling, 7 mul, 8 thri-kreen; 9+ monsters, 16 mindflayer) and
+                 # PC class bits too (0x600 ranger/thief, 0x580 preserver/psionicist/thief, 0x110 druid/psionicist).
+                 (15, 41): (71, 20), (41,): (71, 20),                # race (charrec +0x12)
+                 (15, 40): (71, 17), (40,): (71, 17),                # legal-class bits (charrec +0x10)
+                 # DS2's DSUN.EXE keeps DS1's condition names (file 0x4E4E9: New, Okay, Stunned, Out Cold, Dying,
+                 # ...), so `> 2` is down or dead as in DS1.
+                 (22,): (73,)}                                       # status (combat +0x14)
+# DS2's allegiance (combat +0x15 = 23, charrec +0x36 = 77, which scripts read off combat objects) is DS2's
+# enum (DS2_ALLEGIANCE_EA), not DS1's bits: fpath leaves it ('ds2', n) and field_formula reads it so.
+F_DS2_ALLEGIANCE = (('ds2', 23), ('ds2', 77))
+# DS2 SEARCH: criterion field 0 is the item id (DS1 72); range 16-18 spans combat words +8..+0xE, the ready,
+# weapon and pack lists (fields 16, 17, 4), the whole inventory as DS1's 77-80.
+DS2_SEARCH_RANGE = {(16, 18): (77, 80)}
 
 
 def fpath(e):
@@ -1145,6 +1159,33 @@ def mind_formula(o, obj, c, text):
     return ('or', [stored, ('lit', f'Global("{name}","{scope}",0)')])
 
 
+# DS2's allegiance enum (ref/opends object-formats.md 2.2, 2.6): 0 party, 1 placed-neutral (civilians, hostile-later
+# villains), 4 friendly, 5 mercenaries, 6 a party-side ally, 7 hostile. Its hostility matrix (DS2 EXE 0x237dd):
+# {0,4,5,6} fight {7..11}; {2,7,8} fight {3,4,6,8..11}; {3,9,10} fight {2,5,6,8,11}; 1 fights nobody. IE has one
+# ally/enemy axis, so: the party's side {0,4,5,6} -> ALLY, its foes 7..11 -> ENEMY, and 1, 2, 3 (neither fights
+# the party nor is fought by it; 2/3 only join monster infighting, which IE cannot express) -> NEUTRAL.
+DS2_ALLEGIANCE_EA = {0: 4, 4: 4, 5: 4, 6: 4, 7: 255, 8: 255, 9: 255, 10: 255, 11: 255}
+_EA_SIDE = {4: 'GOODCUTOFF', 128: 'NEUTRAL', 255: 'EVILCUTOFF'}
+
+
+def ds2_allegiance_formula(obj, op, c, text):
+    """DS2 `allegiance op c` -> Allegiance(obj, side): reads the IE side SET_ALLEGIANCE writes for a DS2 value
+    (actions.allegiance_ea). `== a` / `!= a` test a's side, so `== 7` also holds for 8..11 (IE has one enemy
+    side); an ordered test translates when the values it passes and fails fall on different sides (`> 6`)."""
+    side = lambda v: _EA_SIDE[DS2_ALLEGIANCE_EA.get(v, 128)]
+    if op in ('==', '!='):
+        f = ('lit', f'Allegiance({obj},{side(c)})')
+        return ('not', f) if op == '!=' else f
+    test = {'<': c.__gt__, '<=': c.__ge__, '>': c.__lt__, '>=': c.__le__}[op]
+    yes = {side(v) for v in range(12) if test(v)}
+    no = {side(v) for v in range(12) if not test(v)}
+    if yes & no:
+        raise Untranslatable(f'allegiance test {text}')
+    if not yes or not no:
+        return ('const', bool(yes))
+    return ('or', [('lit', f'Allegiance({obj},{s})') for s in sorted(yes)])
+
+
 def _status_down(op, c):
     """'status op c' -> True if it means 'down or dead' (status > 2), False for its negation, else None."""
     return {('>', 2): True, ('>=', 3): True, ('<', 3): False, ('<=', 2): False}.get((op, c))
@@ -1171,7 +1212,7 @@ def field_formula(l, op, r, env, chunk):
     if o is None:
         raise Untranslatable(f'field of {gpl_text(("field", l[1], []))[:-1]}: {text}')
     obj = o[1] if o[0] == 'ref' else 'Myself'
-    if op not in ('==', '!=') and path != F_STATUS:
+    if op not in ('==', '!=') and path != F_STATUS and path not in F_DS2_ALLEGIANCE:
         raise Untranslatable(f'field comparison {text}')
     neg = op == '!='
     if path == F_ID:
@@ -1199,6 +1240,8 @@ def field_formula(l, op, r, env, chunk):
             return ('const', not down)                # a dialog's speaker and listener are up
         f = ('lit', f'HPLT({obj},1)')                 # GemRB has no 0-hp "down" state: below 1 hp is dead
         return f if down else ('not', f)
+    if path in F_DS2_ALLEGIANCE:
+        return ds2_allegiance_formula(obj, op, c, text)
     if path == F_ALLEGIANCE and c in ALLEGIANCE_EA:
         f = ('lit', f'Allegiance({obj},{ALLEGIANCE_EA[c]})')
     elif path == F_SEX and c in (1, 2):
@@ -1544,6 +1587,10 @@ def search_formula(ins, env, chunk):
     -> trigger formula. Range 77-80 = the inventory: has the item; range 0-0 = the member itself: is in party."""
     who = unwrap(ins.args[0])
     lo_hi, crit = ins.extra['range'], ins.extra['crit']
+    if GAME == 'ds2':
+        # DS2's criterion fields in DS1 numbering (fpath: 0 -> 72); only the whole-inventory range is checked
+        crit = [(fpath(('field', None, (k,)))[0], *rest) for k, *rest in crit]
+        lo_hi = DS2_SEARCH_RANGE.get(tuple(lo_hi), ('ds2', *lo_hi))
     if len(crit) != 1 or crit[0][0] != 72 or crit[0][1] != 4 or crit[0][2] is None:
         raise Untranslatable(f'SEARCH with criteria {crit}')
     target = unwrap(crit[0][2])
