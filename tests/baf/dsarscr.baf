@@ -1,0 +1,6 @@
+IF
+  Global("ASTEST","GLOBAL",0)
+THEN
+  RESPONSE #100
+    SetGlobal("ASTEST","GLOBAL",1)
+END

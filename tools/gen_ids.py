@@ -61,11 +61,14 @@ def actions():
 # SetGlobalTimerRandom (IWD2/BGEE): GPL clock variable += RAND(m) (e.g. GPL 55@0x0617 LONG+=(gbignum[4], RAND(5))).
 # ForceAIScript (BG1/IWD): GPL obj.75 = v (the DS mind) swaps the object's default AI script (actions.mind_actions);
 # it takes its target itself, so no ActionOverride clears the target's queue (a GOXY right after keeps running).
+# SetAreaScript (BGEE 352): sets a script slot of the sender's area (GemRB Actions.cpp: Map::SetScript); anyone can
+# run it, e.g. a harness `do` step clearing an area script. Without the line it failed to parse silently.
 EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)',
                  402: 'DestroyPartyItem(S:ResRef*,I:All*Boolean)',
                  403: 'SetGlobalRandom(S:Name*,S:Area*,I:Min*,I:Max*)',
                  404: 'SetGlobalTimerRandom(S:Name*,S:Area*,I:Min*,I:Max*)',
-                 405: 'ForceAIScript(S:ScriptFile*,O:Target*,I:Level*)'}
+                 405: 'ForceAIScript(S:ScriptFile*,O:Target*,I:Level*)',
+                 406: 'SetAreaScript(S:Script*,I:Level*)'}
 
 
 def triggers():
