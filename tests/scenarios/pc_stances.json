@@ -1,6 +1,6 @@
 {
   "name": "pc_stances",
-  "about": "Every PC shows its Dark Sun figure (OJFF 300-313 as animations 0x6F00-0x6F0D by race and sex, tools/actors.py pc_figures; pc-animation) in every stance: Player1 plays ready, damage, head turn, cast, attack, die and sleep in the arena and in D1RG1A, die and sleep lying down (shots arena_die, arena_sleep); no 'Couldn't create animationfactory' line may appear.",
+  "about": "Every PC shows its Dark Sun figure (OJFF 300-313 as animations 0x6F00-0x6F0D by race and sex, tools/actors.py pc_figures; pc-animation) in every stance: Player1 plays ready, damage, head turn, cast, attack, die and sleep in the arena and in D1RG1A, die and sleep lying down (shots arena_die, arena_sleep); no 'Couldn't create animationfactory' line may appear. Right after the announcer the scenario clears the arena's area script (ChangeAIScript run by the area on slot 7 = MAX_SCRIPTS-1; SetAreaScript is not in action.ids) and kills the bout's foes: left running, the arena stage machine opens its next dialog ('Step forward' S002C980 once the bout ends, then at once 'Citizens of Draj!' S002DEFB, as the start point is outside the pen) mid-scenario, the dialog freezes Player1's actions (DF_FREEZE_SCRIPTS) and the LeaveAreaLUA never runs (pc-stances-flaky).",
   "start": {"area": "D1RG2A", "pos": [2100, 1060]},
   "timeout": 60,
   "steps": [
@@ -9,7 +9,12 @@
     {"wait": 600},
     {"shot": "arena_dialog_ready"},
     {"continue": true},
+    {"do": "ChangeAIScript(\"\",7)", "who": 0},
     {"wait": 500},
+    {"do": "Kill([ENEMY])", "who": 0}, {"wait": 300},
+    {"do": "Kill([ENEMY])", "who": 0}, {"wait": 300},
+    {"do": "Kill([ENEMY])", "who": 0}, {"wait": 2000},
+    {"expect": "Global(\"GF016\",\"GLOBAL\",0)", "label": "the arena script is off: 'Step forward' never started, so no arena dialog can freeze the stance actions or the LeaveAreaLUA below"},
     {"do": "SetSequence(7)"}, {"wait": 600},
     {"do": "SetSequence(4)"}, {"wait": 600},
     {"do": "SetSequence(6)"}, {"wait": 600},
@@ -22,6 +27,7 @@
     {"do": "SetSequence(16)"}, {"wait": 600},
     {"shot": "arena_sleep"},
     {"do": "SetSequence(7)"}, {"wait": 600},
+    {"expect": "Global(\"GF016\",\"GLOBAL\",0)", "label": "still no 'Step forward': the arena script stayed off"},
     {"do": "LeaveAreaLUA(\"D1RG1A\",\"\",[2300.1680],0)"},
     {"until": "Global(\"DS_AREA\",\"GLOBAL\",1026)", "timeout": 8000},
     {"wait": 1000},
