@@ -31,6 +31,7 @@ D:\Downloads\gemrb\                    the root (paths.ROOT); no GemRB files sin
     ship\, ship-install\, ship.log     tools/gemrb_build.py build of gemrb-wt\ship, with .pdb files (/reference/gemrb-source-build.md); paths.GEMRB, the default DS_GEMRB
     runtime\SDL2.dll                   the shipped binary's SDL2.dll, put into every install (vcpkg's breaks harness clicks)
     pr-<slug>\, pr-<slug>-install\     per PR, for testing a fix in game
+  fluidsynth\                          paths.FLUIDSYNTH: bin\fluidsynth.exe (+ DLLs) and GeneralUser-GS.sf2 from tools/fetch_fluidsynth.py, for the music build (/conversion/music-conversion.md)
     tracy-install\, tracy-viewer\      the Tracy profiling build and Tracy's tools (/reference/tracy-profiling.md)
   profiles\                            .tracy captures, their CSV exports, Tracy build logs
 ```

@@ -12,7 +12,7 @@ generated:
 # Platform support (Windows, macOS, Linux)
 
 ## Answer
-**Yes, with work on the install/build tools; the game itself needs none.** What a user plays is converted data plus our GUIScripts, run by GemRB, which builds on all three platforms. The conversion (`tools/install.py` -> `build_game.py`) is plain Python 3 (stdlib + Pillow + numpy, no Win32 calls), so it runs anywhere once the gaps below are fixed. Only the developer test harness is Windows-only, and it may stay so.
+**Yes, with work on the install/build tools; the game itself needs none.** What a user plays is converted data plus our GUIScripts, run by GemRB, which builds on all three platforms. The conversion (`tools/install.py` -> `build_game.py`) is plain Python 3 (stdlib + Pillow + numpy, no Win32 calls; music uses FluidSynth when present, see [music conversion](/conversion/music-conversion.md), else a pure-numpy fallback), so it runs anywhere once the gaps below are fixed. Only the developer test harness is Windows-only, and it may stay so.
 
 Which tool must run where (default taken from [mac-linux-support](/tasks/mac-linux-support.md); the user can overrule it):
 

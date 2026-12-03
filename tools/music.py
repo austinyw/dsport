@@ -1,6 +1,12 @@
-"""DS1 audio conversion: BVOC sound effects -> WAV, GSEQ XMI music -> OPL2 (AdLib) WAV + GemRB MUS + songlist.2da.
+"""DS1 audio conversion: BVOC sound effects -> WAV, GSEQ XMI music -> WAV + GemRB MUS + songlist.2da.
 
-Pure Python + numpy, using DS1's own STDPATCH.AD (Miles AIL OPL2 timbre bank) so builds need no
+Music has two renderers. The General MIDI route (the sound the user picked, 2026-12-02) turns each
+slice into a standard MIDI file and renders it with FluidSynth through Windows' own GM set
+(System32/drivers/gm.dls, the Microsoft GS Wavetable Synth's instruments), or through the free
+GeneralUser GS soundfont where gm.dls is missing; see find_fluidsynth / find_soundfont. Neither the
+binary nor a soundfont is shipped or committed (tools/fetch_fluidsynth.py downloads them).
+
+Without FluidSynth the build falls back to the OPL2 model: pure Python + numpy, using DS1's own STDPATCH.AD (Miles AIL OPL2 timbre bank) so builds need no
 external synthesizer or soundfont. The synth models the YM3812 the way DS1's Miles AIL AdLib driver
 drove it: 9 two-operator voices, envelopes in 0.1875 dB steps at the datasheet rates (with key scaling),
 key-scale level, waveform select, FM depth and operator feedback as in the chip, and AIL's
@@ -8,7 +14,8 @@ velocity/volume -> total-level scaling. Each GSEQ track is sliced at its XMIDI b
 slice is rendered on its own and a loop's release tail is wrapped onto its start, so the loop repeats
 without a cut. Run `python tools/music.py <track> [out.wav]` to render one whole track for listening.
 """
-import io, os, struct, sys, wave
+import io, os, shutil, struct, subprocess, sys, tempfile, wave
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import gff, voc
 
@@ -57,12 +64,8 @@ def _iter_iff(data, start, end):
         pos = body_start + sz + (sz & 1)
 
 
-def parse_xmi(data: bytes) -> dict:
-    """Parse a DS1 XMI chunk (FORM XDIR / CAT XMID / FORM XMID / EVNT) into notes, branches, and loops.
-
-    Notes are (tick, dur, ch, note, vel, prog, eff_vol, bend, modwheel). Checked against XMI2MID
-    conversions of the same music: note content matches and 120 ticks/s gives the right tempo.
-    """
+def _evnt(data: bytes) -> bytes:
+    """The EVNT chunk of a DS1 XMI (FORM XDIR / CAT XMID / FORM XMID / EVNT)."""
     evnt = None
     # DS1's FORM XDIR declares size covering only INFO; CAT XMID follows as a sibling.
     for tag, s, e in _iter_iff(data, 0, len(data)):
@@ -79,7 +82,16 @@ def parse_xmi(data: bytes) -> dict:
                 break
     if evnt is None:
         raise ValueError('XMI has no EVNT chunk')
+    return evnt
 
+
+def parse_xmi(data: bytes) -> dict:
+    """Parse a DS1 XMI chunk (FORM XDIR / CAT XMID / FORM XMID / EVNT) into notes, branches, and loops.
+
+    Notes are (tick, dur, ch, note, vel, prog, eff_vol, bend, modwheel). Checked against XMI2MID
+    conversions of the same music: note content matches and 120 ticks/s gives the right tempo.
+    """
+    evnt = _evnt(data)
     prog = [0] * 16
     vol = [100] * 16
     expr = [127] * 16
@@ -491,8 +503,177 @@ def render_segment(parsed: dict, patches: dict, t0: int, t1: int, wrap: bool = F
     return (np.clip(pcm, -1.0, 1.0) * 32767.0).astype(np.int16)
 
 
+# ---- General MIDI route: XMI slice -> standard MIDI file -> FluidSynth -> 44.1 kHz stereo -------------
+GM_RATE = 44100
+# The user's pick (2026-12-02, music-gm-reverb-choice): light reverb, no chorus, gain 0.4.
+FS_ARGS = ('-R', '1', '-C', '0', '-g', '0.4',
+           '-o', 'synth.reverb.level=0.25', '-o', 'synth.reverb.room-size=0.2', '-o', 'synth.reverb.damp=0.5')
+GM_TAIL_S = 3.0          # rendered past a slice's end: note releases plus the light reverb
+_SMF_DIVISION = 60       # ticks per quarter; at 500000 us per quarter this is XMI_HZ (120 ticks/s)
+_XMI_CC = range(110, 121)   # XMIDI's own controllers (loops, branches, callbacks): no GM meaning
+_RESET_CC = (1, 11, 64, 65, 66, 67)   # what controller 121 (reset all controllers) clears in GM
+
+
+def xmi_events(data: bytes):
+    """XMI -> [(tick, order, midi_bytes)] channel events in absolute ticks, note-offs made explicit.
+
+    XMIDI note-ons carry their duration instead of a note-off; order puts note-offs before
+    anything else at the same tick so a re-struck note is not cut by its predecessor's off.
+    """
+    evnt = _evnt(data)
+    out = []
+    tick = pos = 0
+    n = len(evnt)
+    while pos < n:
+        b = evnt[pos]
+        if b < 0x80:
+            while pos < n and evnt[pos] < 0x80:
+                tick += evnt[pos]
+                pos += 1
+            continue
+        status = b; pos += 1
+        if status == 0xFF:
+            if pos >= n:
+                break
+            mtype = evnt[pos]; pos += 1
+            mlen, pos = _read_vlq(evnt, pos)
+            pos += mlen
+            if mtype == 0x2F:
+                break
+            continue
+        if status in (0xF0, 0xF7):
+            slen, pos = _read_vlq(evnt, pos)
+            pos += slen
+            continue
+        hi = status & 0xF0
+        if hi == 0x90:
+            note, vel = evnt[pos], evnt[pos + 1]; pos += 2
+            dur, pos = _read_vlq(evnt, pos)
+            if vel > 0 and dur > 0:
+                out.append((tick, 1, bytes((status, note, vel))))
+                out.append((tick + dur, 0, bytes((0x80 | (status & 0x0F), note, 0))))
+        elif hi in (0xC0, 0xD0):
+            out.append((tick, 1, bytes((status, evnt[pos])))); pos += 1
+        elif hi == 0xB0:
+            cc, val = evnt[pos], evnt[pos + 1]; pos += 2
+            if cc not in _XMI_CC:
+                out.append((tick, 1, bytes((status, cc, val))))
+        else:   # 0x80, 0xA0, 0xE0
+            out.append((tick, 1, bytes((status, evnt[pos], evnt[pos + 1])))); pos += 2
+    out.sort(key=lambda e: (e[0], e[1]))
+    return out
+
+
+def _vlq(v: int) -> bytes:
+    b = [v & 0x7F]
+    v >>= 7
+    while v:
+        b.append(0x80 | (v & 0x7F))
+        v >>= 7
+    return bytes(reversed(b))
+
+
+def slice_smf(events, t0: int, t1: int, tail: int) -> bytes:
+    """A format-0 MIDI file of the notes starting in ticks [t0, t1), with their offs, lasting t1 - t0 + tail.
+
+    Each channel's program, controllers and pitch bend as they stand at t0 are set at the start, so
+    a slice sounds as it does in the middle of the whole track.
+    """
+    prog, ccs, bend = {}, {}, {}
+    for tk, _o, m in events:
+        if tk >= t0:
+            break
+        hi, ch = m[0] & 0xF0, m[0] & 0x0F
+        if hi == 0xC0:
+            prog[ch] = m
+        elif hi == 0xE0:
+            bend[ch] = m
+        elif hi == 0xB0:
+            if m[1] == 121:
+                for c in _RESET_CC:
+                    ccs.pop((ch, c), None)
+                bend.pop(ch, None)
+            elif m[1] < 120:
+                ccs[(ch, m[1])] = m
+    body = [(0, m) for m in (*ccs.values(), *prog.values(), *bend.values())]
+    sounding = set()
+    for tk, _o, m in events:
+        hi = m[0] & 0xF0
+        key = (m[0] & 0x0F, m[1]) if hi in (0x80, 0x90) else None
+        if t0 <= tk < t1:
+            if hi == 0x90:
+                sounding.add(key)
+            elif hi == 0x80 and key not in sounding:
+                continue   # the off of a note struck before the slice
+            body.append((tk - t0, m))
+        elif tk >= t1 and hi == 0x80 and key in sounding:
+            sounding.discard(key)
+            # The slice's own notes are let go when they would end, but no later than the tail: a note
+            # held far past the slice end would otherwise be folded onto a loop's start several times.
+            body.append((min(tk, t1 + tail // 2) - t0, m))
+    body.sort(key=lambda e: e[0])
+    trk = bytearray(b'\x00\xff\x51\x03\x07\xa1\x20')   # tempo 500000 us per quarter
+    last = 0
+    for dt, m in body:
+        trk += _vlq(dt - last) + m
+        last = dt
+    trk += _vlq(max(0, t1 - t0 + tail - last)) + b'\xff\x2f\x00'
+    return (b'MThd' + struct.pack('>IHHH', 6, 0, 1, _SMF_DIVISION) +
+            b'MTrk' + struct.pack('>I', len(trk)) + bytes(trk))
+
+
+def find_fluidsynth():
+    """The fluidsynth executable: $DS_FLUIDSYNTH, then paths.FLUIDSYNTH (what fetch_fluidsynth.py
+    unpacks), then PATH. None if there is none."""
+    import paths
+    cands = [os.environ.get('DS_FLUIDSYNTH'), os.path.join(paths.FLUIDSYNTH, 'bin', 'fluidsynth.exe'),
+             os.path.join(paths.FLUIDSYNTH, 'bin', 'fluidsynth'), shutil.which('fluidsynth')]
+    return next((c for c in cands if c and os.path.isfile(c)), None)
+
+
+def find_soundfont():
+    """The GM instrument set: $DS_SOUNDFONT, then Windows' gm.dls, then GeneralUser GS from
+    fetch_fluidsynth.py. None if there is none."""
+    import paths
+    windir = os.environ.get('SystemRoot') or os.environ.get('WINDIR') or r'C:\Windows'
+    cands = [os.environ.get('DS_SOUNDFONT'), os.path.join(windir, 'System32', 'drivers', 'gm.dls'),
+             os.path.join(paths.FLUIDSYNTH, 'GeneralUser-GS.sf2')]
+    return next((c for c in cands if c and os.path.isfile(c)), None)
+
+
+def _fluidsynth_render(fs: str, sf: str, smf: bytes, tmp: str, name: str) -> np.ndarray:
+    """Render one MIDI file -> (n, 2) float32 at GM_RATE."""
+    mid = os.path.join(tmp, name + '.mid')
+    wav = os.path.join(tmp, name + '.wav')
+    open(mid, 'wb').write(smf)
+    r = subprocess.run([fs, '-ni', '-q', '-r', str(GM_RATE), '-T', 'wav', '-O', 's16', '-F', wav, *FS_ARGS, sf, mid],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if r.returncode != 0 or not os.path.isfile(wav):
+        raise RuntimeError(f'fluidsynth failed on {name}: {r.stdout.strip()[-400:]}')
+    with wave.open(wav, 'rb') as w:
+        ch = w.getnchannels()
+        a = np.frombuffer(w.readframes(w.getnframes()), dtype='<i2').astype(np.float32) / 32768.0
+    return a.reshape(-1, ch) if ch == 2 else np.repeat(a[:, None], 2, axis=1)
+
+
+def render_segment_gm(fs: str, sf: str, events, t0: int, t1: int, wrap: bool, tmp: str, name: str) -> np.ndarray:
+    """Render ticks [t0, t1) through FluidSynth -> (n, 2) int16 at GM_RATE; wrap as in render_segment."""
+    tail = int(GM_TAIL_S * XMI_HZ)
+    buf = _fluidsynth_render(fs, sf, slice_smf(events, t0, t1, tail), tmp, name)
+    length = max(1, int(round((t1 - t0) / XMI_HZ * GM_RATE)))
+    if len(buf) < length:
+        buf = np.concatenate([buf, np.zeros((length - len(buf), 2), np.float32)])
+    seg = buf[:length].copy()
+    if wrap:
+        rest = buf[length:]
+        for k in range(0, len(rest), length):
+            part = rest[k:k + length]
+            seg[:len(part)] += part
+    return (np.clip(seg, -1.0, 1.0) * 32767.0).astype(np.int16)
+
+
 def _pcm_to_wav(pcm: np.ndarray, sr: int = SAMPLE_RATE) -> bytes:
-    """Mono int16 PCM -> 16-bit stereo WAV (both channels the same).
+    """int16 PCM, mono (n,) or stereo (n, 2) -> 16-bit stereo WAV (mono goes to both channels).
 
     Must be stereo: GemRB's MusicLoop::Load hard-codes 2 channels for every music stream
     ("GetChannels may report garbage"), so a mono WAV plays at twice its rate, an octave high.
@@ -502,21 +683,22 @@ def _pcm_to_wav(pcm: np.ndarray, sr: int = SAMPLE_RATE) -> bytes:
         w.setnchannels(2)
         w.setsampwidth(2)
         w.setframerate(sr)
-        w.writeframes(np.repeat(pcm.astype('<i2'), 2).tobytes())
+        frames = pcm if pcm.ndim == 2 else np.repeat(pcm[:, None], 2, axis=1)
+        w.writeframes(np.ascontiguousarray(frames, dtype='<i2').tobytes())
     return bio.getvalue()
 
 
-def _write_mus(binm: str, pl_name: str, intro_pcm, loop_pcm):
+def _write_mus(binm: str, pl_name: str, intro_pcm, loop_pcm, sr: int = SAMPLE_RATE):
     """Write music/<pl_name>.mus and music/<pl_name>/<pl_name>{A,B}.wav."""
     sub = os.path.join(binm, pl_name)
     os.makedirs(sub, exist_ok=True)
     lines = [pl_name]
     if intro_pcm is not None:
-        open(os.path.join(sub, f'{pl_name}A.wav'), 'wb').write(_pcm_to_wav(intro_pcm))
-        open(os.path.join(sub, f'{pl_name}B.wav'), 'wb').write(_pcm_to_wav(loop_pcm))
+        open(os.path.join(sub, f'{pl_name}A.wav'), 'wb').write(_pcm_to_wav(intro_pcm, sr))
+        open(os.path.join(sub, f'{pl_name}B.wav'), 'wb').write(_pcm_to_wav(loop_pcm, sr))
         lines += ['2', 'A', 'B   B   @TAG end']
     else:
-        open(os.path.join(sub, f'{pl_name}A.wav'), 'wb').write(_pcm_to_wav(loop_pcm))
+        open(os.path.join(sub, f'{pl_name}A.wav'), 'wb').write(_pcm_to_wav(loop_pcm, sr))
         lines += ['1', 'A   A   @TAG end']
     open(os.path.join(binm, f'{pl_name.lower()}.mus'), 'w', encoding='ascii', newline='\n').write('\n'.join(lines) + '\n')
 
@@ -570,24 +752,48 @@ def build_audio(ds1_data: str, bino: str, binm: str):
         open(os.path.join(bino, f'D1S{sid:03d}.WAV'), 'wb').write(wav)
         sound_ids.add(sid)
 
-    # 2. Music: GSEQ -> OPL2 WAV + .MUS + songlist.2da
-    patches = load_stdpatch(os.path.join(ds1_data, 'STDPATCH.AD'))
+    # 2. Music: GSEQ -> WAV + .MUS + songlist.2da, through FluidSynth's GM set if there is one, else OPL2
+    fs, sf = find_fluidsynth(), find_soundfont()
+    gm = bool(fs and sf) and os.environ.get('DS_MUSIC', '').lower() != 'opl'
+    if gm:
+        print(f'  music: General MIDI via {fs} with {sf}')
+    else:
+        why = 'DS_MUSIC=opl' if fs and sf else f'no {"FluidSynth" if not fs else "GM soundfont"}; run tools/fetch_fluidsynth.py'
+        print(f'  music: OPL2 model ({why})')
+    patches = None if gm else load_stdpatch(os.path.join(ds1_data, 'STDPATCH.AD'))
+    jobs = []   # (tid, bid, pl, intro, loop, source)
+    for tid in sorted(res.types.get('GSEQ', {})):
+        data = res.get('GSEQ', tid)
+        parsed = parse_xmi(data)
+        src = xmi_events(data) if gm else parsed
+        for bid, intro, loop in _section_ranges(parsed):
+            jobs.append((tid, bid, f'DM{tid:02d}_{bid}', intro, loop, src))
+
+    def render(job, tmp=None):
+        tid, bid, pl, intro, loop, src = job
+        if gm:
+            ip = render_segment_gm(fs, sf, src, *intro, False, tmp, pl + 'A') if intro else None
+            return ip, render_segment_gm(fs, sf, src, *loop, True, tmp, pl + 'B')
+        ip = render_segment(src, patches, *intro) if intro else None
+        return ip, render_segment(src, patches, *loop, wrap=True)
+
+    if gm:
+        with tempfile.TemporaryDirectory(prefix='dsmusic-') as tmp,                 ThreadPoolExecutor(max_workers=max(1, min(8, (os.cpu_count() or 2)))) as ex:
+            pcms = list(ex.map(lambda j: render(j, tmp), jobs))
+    else:
+        pcms = [render(j) for j in jobs]
+    sr = GM_RATE if gm else SAMPLE_RATE
     song_idx = {}
     rows = ['2DA V1.0', '*', '        Name            RESOURCE', '0       no_music        *']
     row_num = 1
-    for tid in sorted(res.types.get('GSEQ', {})):
-        parsed = parse_xmi(res.get('GSEQ', tid))
-        for bid, intro, loop in _section_ranges(parsed):
-            intro_pcm = render_segment(parsed, patches, *intro) if intro else None
-            loop_pcm = render_segment(parsed, patches, *loop, wrap=True)
-            pl = f'DM{tid:02d}_{bid}'
-            _write_mus(binm, pl, intro_pcm, loop_pcm)
-            song_idx[(tid, bid)] = row_num
-            rows.append(f'{row_num:<8}d1_t{tid:02d}_s{bid:<8}{pl.lower()}.mus')
-            row_num += 1
-            if tid == 17 and bid == 1:
-                # DS1 main menu theme (Start.py loads theme.mus)
-                _write_mus(binm, 'THEME', intro_pcm, loop_pcm)
+    for (tid, bid, pl, _i, _l, _s), (intro_pcm, loop_pcm) in zip(jobs, pcms):
+        _write_mus(binm, pl, intro_pcm, loop_pcm, sr)
+        song_idx[(tid, bid)] = row_num
+        rows.append(f'{row_num:<8}d1_t{tid:02d}_s{bid:<8}{pl.lower()}.mus')
+        row_num += 1
+        if tid == 17 and bid == 1:
+            # DS1 main menu theme (Start.py loads theme.mus)
+            _write_mus(binm, 'THEME', intro_pcm, loop_pcm, sr)
 
     open(os.path.join(bino, 'songlist.2da'), 'w', encoding='ascii', newline='\n').write('\n'.join(rows) + '\n')
 
@@ -609,16 +815,29 @@ def build_audio(ds1_data: str, bino: str, binm: str):
 
 
 def main(argv):
-    """Render one whole GSEQ track to a WAV for listening: music.py <track> [out.wav] [ds1_dir]."""
+    """Render one whole GSEQ track to a WAV for listening: music.py [--opl] <track> [out.wav] [ds1_dir].
+
+    Uses FluidSynth's GM set when find_fluidsynth / find_soundfont find one, the OPL2 model otherwise or with --opl.
+    """
     import paths
+    opl = '--opl' in argv
+    argv = [a for a in argv if a != '--opl']
     tid = int(argv[0])
     out = argv[1] if len(argv) > 1 else f'dm{tid:02d}.wav'
     ds1 = argv[2] if len(argv) > 2 else paths.DS1_DATA
     res = gff.GFF(os.path.join(ds1, 'RESOURCE.GFF'))
-    parsed = parse_xmi(res.get('GSEQ', tid))
-    pcm = render_segment(parsed, load_stdpatch(os.path.join(ds1, 'STDPATCH.AD')), 0, parsed['total_ticks'])
-    open(out, 'wb').write(_pcm_to_wav(pcm))
-    print(f'track {tid}: {len(pcm) / SAMPLE_RATE:.1f} s, peak {int(np.abs(pcm).max())} -> {out}')
+    data = res.get('GSEQ', tid)
+    parsed = parse_xmi(data)
+    fs, sf = find_fluidsynth(), find_soundfont()
+    if fs and sf and not opl:
+        with tempfile.TemporaryDirectory(prefix='dsmusic-') as tmp:
+            pcm = render_segment_gm(fs, sf, xmi_events(data), 0, parsed['total_ticks'], False, tmp, f'dm{tid:02d}')
+        sr, how = GM_RATE, f'GM ({os.path.basename(sf)})'
+    else:
+        pcm = render_segment(parsed, load_stdpatch(os.path.join(ds1, 'STDPATCH.AD')), 0, parsed['total_ticks'])
+        sr, how = SAMPLE_RATE, 'OPL2'
+    open(out, 'wb').write(_pcm_to_wav(pcm, sr))
+    print(f'track {tid} {how}: {len(pcm) / sr:.1f} s, peak {int(np.abs(pcm).max())} -> {out}')
 
 
 if __name__ == '__main__':

@@ -3,7 +3,7 @@ type: task
 title: 'Music: render the General MIDI score with Windows'' GM set instead of the OPL2 model'
 description: 'The user picked the sound of DS1''s GSEQ score on the Microsoft GS Wavetable Synth (general_midi_mid in Windows Media Player). Render GSEQ at build time with FluidSynth and the PC''s own gm.dls, reverb dialed back; a free soundfont where gm.dls is missing.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 4
 size: L
 depends_on: []
@@ -35,3 +35,15 @@ The port's DS1 music sounds like `work\music-ab\listen\general_midi_mid\*.mid` p
 5. Rebuild, run `music_sound`, then the user's ear check in game (`needs-user` if it is the only open point).
 ## Done when
 A Windows build plays the GM-set music in game with correct section loops, the fallback works without `gm.dls`, `music_sound` passes, and the user confirms by ear.
+
+## Status (2026-12-02, Claude): built and tested; waits for the user's ear check
+- `tools/music.py`: `xmi_events` + `slice_smf` (XMI slice -> SMF) and `render_segment_gm` (FluidSynth, the light-reverb `FS_ARGS`, 44,100 Hz stereo, loop tails folded); `build_audio` uses it when `find_fluidsynth()` and `find_soundfont()` find something, else the OPL2 model (also with `DS_MUSIC=opl` / `install.py --opl-music`). `python tools/music.py [--opl] <track> [out.wav]` renders a whole track either way. Details: [Music conversion](/conversion/music-conversion.md).
+- `tools/fetch_fluidsynth.py` (new): official FluidSynth 2.6.3 `win10-x64-cpp11` zip and GeneralUser GS, both SHA-256 pinned, into `paths.FLUIDSYNTH` (`D:\Downloads\gemrb\fluidsynth`, shared by all checkouts, outside git). `install.py` runs it in Stage A when nothing is found (GeneralUser only when there is no `gm.dls`) and takes `--fluidsynth` / `--opl-music`. Already installed on this PC from the 2026-12-02 downloads.
+- Found while testing: some notes are held far past a slice's end (a GSEQ 2 loop rendered 65 s for a 13 s slice), which the loop fold would have stacked; the slice's note-offs are now capped 1.5 s past its end.
+- Checked: full build (`music: General MIDI via ...\fluidsynth.exe with C:\Windows\System32\drivers\gm.dls`, all 109 playlists in about 12 s), `music_sound` PASS 3/3, fallback renders with GeneralUser GS (`DS_SOUNDFONT`) and OPL2 (`--opl`) both produce sound.
+- Not done: no Linux/macOS run (FluidSynth from the package manager, not tested).
+
+## For the user
+- Ear check, outside the game: `D:\Downloads\gemrb\dsport\work\music-ab\listen\port_build_gm\` has `dm02_gm.wav` (arena track, whole, as the build renders it with gm.dls), `dm02_gu.wav` (the same with the GeneralUser GS fallback), and `THEMEA.wav` + `THEMEB.wav` (the main menu intro and loop slice exactly as shipped). Does it sound like the light-reverb files you picked?
+- In game: start the game (main menu theme) and walk into the arena (D1RG2A); does the loop point sound seamless (no click, no gap, no doubled notes when it wraps)?
+- Answer "sounds right" and this task is done; otherwise say what is off (too loud/quiet, echo, seam).
