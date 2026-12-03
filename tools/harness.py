@@ -533,6 +533,8 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
         sc = dict(sc, actor_names=actor_names())
     if bits:   # an explicit cfg DebugMode still wins
         over = dict({'DebugMode': bits}, **over)
+    if sc.get('audio'):   # a real but silent driver: SDL's dummy device, so MUSImporter logs "Playing <file>"
+        over = dict({'AudioDriver': 'SDLAudio'}, **over)
     # GemRB seeds its RNG from time(): runs started in the same second roll alike. DSHarness.SpreadRandom skips
     # rng_seed % 4096 rolls, so each run gets its own dice; the report prints it (rng event)
     sc = dict(sc, rng_seed=int(sc['seed']) if 'seed' in sc else random.randrange(1, 1 << 31))
@@ -553,9 +555,12 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
         sync_guiscripts()
         archive_old_log()
     env = dict(os.environ, DS_HARNESS_DIR=cur)
+    if sc.get('audio'):   # SDL opens its dummy device: nothing reaches the speakers
+        env['SDL_AUDIODRIVER'] = 'dummy'
     log = open(os.path.join(cur, 'run.log'), 'w', encoding='utf-8', errors='replace')
     t0 = time.time()
-    argv = [os.path.join(GEMRB, 'gemrb.exe'), '-q', '-c', cfgp]   # -q: no audio (music too) in test runs
+    # -q: AudioDriver none (no audio, music too) unless the scenario asks for the silent driver ("audio": true)
+    argv = [os.path.join(GEMRB, 'gemrb.exe')] + ([] if sc.get('audio') else ['-q']) + ['-c', cfgp]
     if background and not keep_open:
         p = HiddenProcess(argv, GEMRB, log, HIDDEN_DESKTOP + ('' if slot is None else str(slot)), env)
     else:
