@@ -417,6 +417,8 @@ def Start():
 	if not _game_timer:
 		_game_timer.append(1)
 		GemRB.SetTimer(Tick, TICK, -1)
+		GemRB.SetTimer(PollOrders, ORDER_TICK, -1)
+		HookDialogStarted()
 
 
 # ---------------------------------------------------------------- clicks
@@ -635,25 +637,38 @@ def TrackPlay():
 		if name in present and present[name] != now:
 			Emit("actor", who=name, change="created" if now else "removed", area=area)
 		present[name] = now
-	TrackDialogOpen(names, present)
 
 
-def TrackDialogOpen(names, present):
-	"""When a dialog window opens, emit "dialog_open" with the actor it is with, so play2scenario can talk
+def HookDialogStarted():
+	"""Wrap GUIWORLD.DialogStarted, which GemRB runs once per dialog (Interface::HandleGUIBehaviour, on the
+	DialogChoose -1 that BeginDialog sets), also for a dialog that starts as the previous one ends."""
+	import GUIWORLD
+	orig = GUIWORLD.DialogStarted
+	if getattr(orig, "ds_harness", False):
+		return
+
+	def DialogStarted():
+		orig()
+		if Recording():
+			TrackDialogOpen()
+	DialogStarted.ds_harness = True
+	GUIWORLD.DialogStarted = DialogStarted
+
+
+def TrackDialogOpen():
+	"""When a dialog starts, emit "dialog_open" with the actor it is with, so play2scenario can talk
 	to the right one (manual runs record no talk/click). GemRB's Python API does not name the dialog's
 	target, but InitDialog sets the speaker's LastTalker to the target: the speaker is the PlayerN with
 	IsGabber(PlayerN) (BeginDialog makes the party member the speaker), and the target the DS<oid> name X
 	with Name("X",LastTalkedToBy(PlayerN)). who is None when no PC speaks or the target has no known name.
 	InitDialog only sets LastTalker for an actor target: a container, door or region dialog leaves the
 	PC's previous partner there. same=True says who is that PC's partner at its previous dialog_open too,
-	so it may be stale (play2scenario drops it when who's dialog is not the one that ran).
+	so it may be stale (play2scenario drops it when who's dialog is not the one that ran). ordered: see
+	PollOrders. Runs from GUIWORLD.DialogStarted (HookDialogStarted): watching the dialog window from Tick
+	missed a dialog started as the previous one ended (the window stays up), and the window opens only
+	after the view pans to the speaker, up to ~1.5 s after the dialog starts.
 	Costs at most one check per known name, once per dialog."""
-	open_now = InDialog()
-	if open_now == S.get("dlg_open"):
-		return
-	S["dlg_open"] = open_now
-	if not open_now:
-		return
+	names, present = S.get("sc", {}).get("actor_names", []), S.get("present", {})
 	pc = next((i for i in range(1, 7) if GemRB.EvaluateString("IsGabber(Player%d)" % i, True)), None)
 	who = None
 	if pc:
@@ -663,7 +678,33 @@ def TrackDialogOpen(names, present):
 	same = bool(who) and last.get(pc) == who
 	if pc:
 		last[pc] = who
-	Emit("dialog_open", who=who, pc=pc, area=S.get("area"), same=same)
+	busy = S.get("orders", {})
+	ago = round(time.time() - busy[pc], 2) if pc in busy else None
+	ordered = ago is not None and ago < ORDER_KEEP
+	S["orders"] = {}   # a dialog a script starts right after this one ends was not ordered
+	Emit("dialog_open", who=who, pc=pc, area=S.get("area"), same=same, ordered=ordered, busy=ago)
+
+
+ORDER_TICK = 1     # ms: every frame
+ORDER_KEEP = 0.5   # s: a PC busy this recently before its dialog started ordered it
+
+
+def PollOrders():
+	"""Recording: when each PC last had an action queued (not ObjectActionListEmpty), outside dialogs.
+	A player's talk queues NIDSpecial1 on the PC (GameControl::TryToTalk; the PC walks to the target, then
+	BeginDialog starts the dialog and releases the action), a script's StartDialog/StartDialogNoSet queues
+	on the NPC, so TrackDialogOpen reports "ordered" when the speaking PC was busy within ORDER_KEEP
+	("busy": how long ago, about one frame for a talk). Every frame, not on Tick: GemRB runs the timers
+	at the start of a frame and handles input at its end, so a click's (or a harness step's) action is
+	seen here before the next GameLoop runs it, while a talk to an adjacent actor runs within one game
+	update, which Tick's 250 ms misses. A PC still walking on the player's order when a script starts a
+	dialog, or ordered within ORDER_KEEP before it, reads as ordered too."""
+	if not Recording() or InDialog():
+		return
+	busy, now = S.setdefault("orders", {}), time.time()
+	for i in range(1, GemRB.GetPartySize() + 1):
+		if not GemRB.EvaluateString("ObjectActionListEmpty(Player%d)" % i, True):
+			busy[i] = now
 
 
 # ---------------------------------------------------------------- dialog model

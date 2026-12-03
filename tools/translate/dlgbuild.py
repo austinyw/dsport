@@ -343,12 +343,6 @@ class DialogBuilder:
                     if sw:                                 # menu reply texts picked by a switch: no fork
                         end, vals = sw
                         env.update(vals); addr = end; continue
-                if 'prefix' in env and self.has_random(f) and self.flush_at_random(env):
-                    # in a player reply a random fork moved up into the reply becomes one reply per case
-                    # (menu_trans, exclusive_alts): the finished sentences before the cut become a page whose
-                    # continue transitions fork, so each reply's page stays short. Elsewhere the cases are a text state's continue transitions anyway
-                    # (G0220001's "Goodbye, and may your" + "boots be free of sand.")
-                    return self.flush_prefix(chunk, addr, stack, env, actions, root, keep_tail=True)
                 guard = n == 'IF' and self.exit_guard(chunk, nxt)
                 alts = self.branch(chunk, nxt, tgt, stack, env, actions, env.get('accum', ('num', 0)), ins,
                                    guard=guard)
@@ -397,9 +391,6 @@ class DialogBuilder:
                     # last resort (driver): a random switch takes its first case (no player-visible choice)
                     self.note(chunk, ins, 'random switch fixed to its first case (dialog too big)')
                     env = env2; addr = nxt; continue
-                if ('prefix' in env and self.flush_at_random(env)
-                        and self.has_random(self.cond_of(test, env, chunk, ins, quiet=True))):
-                    return self.flush_prefix(chunk, addr, stack, env, actions, root, keep_tail=True)  # see IF
                 alts = self.branch(chunk, nxt, nxt_case, stack, env2, actions, test, ins, else_env=env)
                 if alts is not None:
                     return alts
@@ -941,32 +932,13 @@ class DialogBuilder:
         return n in self.PREFIX_NOOP or n in ('PRINT_NEWLINE', 'IFCOMPARE', 'COMPARE', 'ORELSE', 'CMPEND',
                                               'CALL_LOCAL', 'CALL_GLOBAL')
 
-    SENTENCE_BREAK = re.compile(r'[.!?:;]["\')\]*]*\s+(?=\S)')
-
-    def flush_at_random(self, env):
-        """Does a random fork stop the carried sentence? Only in a player reply (in_reply), and only when
-        the carried text has a finished sentence to show first: a bare fragment ("Goodbye, and may your"
-        printed right in a reply) goes on into the cases, each its own reply (menu_trans, exclusive_alts;
-        one whole sentence reads better than a fragment page)."""
-        return self.in_reply() and bool(self.SENTENCE_BREAK.search(''.join(env['prefix'])))
-
-    def flush_prefix(self, chunk, addr, stack, env, actions, root, keep_tail=False):
-        """The carried text as its own page, going on from `addr` (where it was cut short). keep_tail (a
-        random fork in a player reply): the page ends at the last finished sentence and the unfinished rest
-        stays carried, so the page's continue transitions merge it with each case (G0220001: "... future."
-        then "Goodbye, and may your boots be free of sand.")."""
+    def flush_prefix(self, chunk, addr, stack, env, actions, root):
+        """The carried text as its own page, going on from `addr` (where it was cut short)."""
         env = dict(env); pre = env.pop('prefix')
-        head = pre
-        if keep_tail:
-            text = ''.join(pre)
-            cut = [m.end() for m in self.SENTENCE_BREAK.finditer(text)]
-            if cut:
-                head = (text[:cut[-1]],)
-                env['prefix'] = (text[cut[-1]:],)
         key = ('P', pre, tuple(actions) if root else (), chunk, addr, stack, self.fz(env))
         idx = self.memo.get(key)
         if idx is None:
-            idx = self.new_state(key, C.join_text(list(head)) or '...')
+            idx = self.new_state(key, C.join_text(list(pre)) or '...')
             self.depth += 1
             try:
                 self.states[idx]['trans'] = self.capped(self.continue_trans(

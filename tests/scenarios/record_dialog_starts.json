@@ -1,0 +1,52 @@
+{
+  "name": "record_dialog_starts",
+  "about": "Recording tells who started a dialog (DSHarness.PollOrders, task harness-script-dialog-start). A real left click on the tied-up prisoner makes Player1 talk to him (GameControl::TryToTalk queues NIDSpecial1 on the PC, as for a player), and his USEWITH root's [Talk] makes his dialog start his real one (StartDialogNoSet queued on DS318, as a script does). The run's dialog_open events must say ordered true, then false. Checked by hand (.okf/testing/play-test-harness.md, 'Dialog speaker in recorded play'): with the click event removed from the archived events.jsonl, as in a manual run, play2scenario drafts talk DS318 + dialog G00503A3 with no note, and the draft replays as is.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      2100,
+      1060
+    ],
+    "globals": {
+      "GF026": 0,
+      "TW318": 1
+    },
+    "pre_globals": {
+      "DS_AREA": 1042
+    },
+    "items": [
+      "DI01095"
+    ]
+  },
+  "record": true,
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 500
+    },
+    {
+      "click": "DS318"
+    },
+    {
+      "dialog": "G00503A3"
+    },
+    {
+      "say": "[Talk]"
+    },
+    {
+      "dialog": "G00503A3"
+    },
+    {
+      "say": "Goodbye"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 300
+    },
+    {
+      "py": "import json, os, DSHarness as H\nev = [json.loads(l) for l in open(os.path.join(H.DIR, 'events.jsonl'))]\nopens = [(e['who'], e['ordered']) for e in ev if e['ev'] == 'dialog_open']\nassert opens == [('DS318', True), ('DS318', False)], 'dialog_open who/ordered: %r' % (opens,)"
+    }
+  ]
+}

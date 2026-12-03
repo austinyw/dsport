@@ -16,7 +16,7 @@ generated:
 
 # DS2 build: map the DS2 allegiance enum to the IE EA
 
-**Result (2026-12-03):** `allegiance_ea(a, ctx.game)` maps DS2 {0,4,5,6} to ALLY, 7..11 to ENEMY, 1/2/3 to NEUTRAL; DS2 CREs take their EA from the record (`ActorBuilder(ea_from_records=True)`); DS2 scripts never read the allegiance field. Scenario `ds2_allegiance` (D2RG3E: drakes fight, the elementals and Prosser, set to 1 by the area script, stay NEUTRAL). Also fixed the DS2 Stage A crash in `translate_game`'s `pc_figures()` on DS2's OBJEX (DS2 only writes DS1's figures now). Follow-ups: [ds2-gpl-field-map](/tasks/ds2-gpl-field-map.md), [ds2-faction-infighting](/tasks/ds2-faction-infighting.md). Details: [Allegiance and hostility](/gameplay/allegiance-hostility.md).
+**Result (2026-12-03):** `allegiance_ea(a, ctx.game)` maps DS2 {0,4,5,6} to ALLY, 7..11 to ENEMY, 1/2/3 to NEUTRAL; DS2 CREs take their EA from the record (`ActorBuilder(ea_from_records=True)`); DS2 scripts never read the allegiance field. Scenario `ds2_allegiance` (D2RG3E: drakes fight, the elementals and Prosser, set to 1 by the area script, stay NEUTRAL). Follow-ups: [ds2-gpl-field-map](/tasks/ds2-gpl-field-map.md), [ds2-faction-infighting](/tasks/ds2-faction-infighting.md). Details: [Allegiance and hostility](/gameplay/allegiance-hostility.md).
 
 **Opened (agent, 2026-12-03):** follow-up of [ds2-actor-mind-doors](/tasks/ds2-actor-mind-doors.md).
 
