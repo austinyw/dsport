@@ -636,31 +636,45 @@ def presence_formula(a, b, env):
 MIRROR_PARTY = ('Player1', 'LastTrigger', 'LastTalkedToBy')   # the party's side of a mirrored RANGE
 
 
-def mirror_var(oid, r):
+def mirror_var(oid, r, other=None):
     """RANGE mirror of creature `oid` at `r` search-map units: MYAREA = how many of its copies in the area
-    have Player1 within r, LOCALS (same name, per copy) = this copy is counted (bafbuild.mirror_blocks)."""
-    return f'DSRG{oid}_{r}'
+    have Player1 (or creature `other`, task range-creature-pair) within r, LOCALS (same name, per copy) =
+    this copy is counted (bafbuild.mirror_blocks)."""
+    return f'DSRG{oid}_{r}' if other is None else f'DSRG{oid}_{r}_{other}'
+
+
+def mirror_key_var(oid, key):
+    """mirror_var for a driver.range_mirrors key: r (party) or (r, other)."""
+    return mirror_var(oid, *key) if isinstance(key, tuple) else mirror_var(oid, key)
 
 
 def mirror_formula(a, b, op, n, env):
     """RANGE(party, X) op n in a script whose owner is neither side, X a creature: no GemRB 0.9.5 trigger
     measures between two objects that are not the Sender, so X's own script keeps a mirror global
     (user decision 2026-12-01, task range-party-distance; bafbuild sets env['_mirror'] and writes the
-    blocks). The party's side is measured as Player1 (the party moves as one). None: not such a test."""
-    if '_mirror' not in env or n >= RANGE_ABSENT:
-        return None
-    if a not in MIRROR_PARTY:
-        a, b = b, a
-    m = re.fullmatch(r'"DS(\d+)"', b or '')
-    if a not in MIRROR_PARTY or not m or op not in ('<', '<=', '>', '>='):
+    blocks). The party's side is measured as Player1 (the party moves as one). RANGE(A, B) between two
+    distinct creatures works the same way (task range-creature-pair): B's script counts its copies with A
+    within r (Range("DS<A>", r)), or A's when B makes no CRE. None: not such a test."""
+    if '_mirror' not in env or n >= RANGE_ABSENT or op not in ('<', '<=', '>', '>='):
         return None
     cells = n if op in ('<=', '>') else n - 1          # near = within `cells` DS cells
+    p, x = (b, a) if b in MIRROR_PARTY else (a, b)
+    m = re.fullmatch(r'"DS(\d+)"', x or '')
+    if p in MIRROR_PARTY and m:
+        pairs = [(int(m.group(1)), None)]
+    else:
+        ma, mb = (re.fullmatch(r'"DS(\d+)"', s or '') for s in (a, b))
+        if not (ma and mb) or ma.group(1) == mb.group(1):
+            return None
+        oa, ob = int(ma.group(1)), int(mb.group(1))
+        pairs = [(ob, oa), (oa, ob)]
     if cells < 0:
         return ('const', op == '>=')
-    near = env['_mirror'](int(m.group(1)), 3 * cells)  # 3 search-map units per DS cell (range_formula)
-    if near is None:
-        return None
-    return near if op in ('<', '<=') else ('not', near)
+    for oid, other in pairs:
+        near = env['_mirror'](oid, 3 * cells, other)   # 3 search-map units per DS cell (range_formula)
+        if near is not None:
+            return near if op in ('<', '<=') else ('not', near)
+    return None
 
 
 def range_formula(ins, op, n, env, chunk):
