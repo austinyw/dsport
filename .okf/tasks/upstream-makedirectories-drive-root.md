@@ -32,3 +32,6 @@ Found by [gemrb-ctest-local](/tasks/gemrb-ctest-local.md) (2026-12-03), verified
 1. Fix: e.g. skip a drive-only part (`X:`) on WIN32, or treat a failure as success when `DirExists(prefix)`. Keep the change small, follow [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md).
 2. Build with `-DUSE_TESTS=ON` and run `tools/gemrb_build.py <src> <name> --only test`; it should report 0 failures (remove the two `KNOWN_FAILURES` entries in `tools/gemrb_build.py` once upstream has the fix).
 3. Prepare issue/PR texts in `D:\Downloads\gemrb\pr-text\`, run `/code-review medium <target>`, file the `-submit` task.
+
+## Review (2026-12-03)
+`/code-review medium` on the two commits: no findings in the change. Pre-existing, outside this PR, unverified and not filed (no effect on dsport): UNC and `\?\` paths still fail the same way; on Windows a path with `/` is not split, so missing parents are not created; `Explode` trims spaces off parts; `MakeDirectory(StringView)` writes a `\0` into the caller's const string. Nits not taken: a WIN32-only test with an explicit drive, checking `RemoveDirectory` results in the tests.
