@@ -448,8 +448,11 @@ def ds2_carried_items(raw: bytes) -> list[dict]:
 
 
 def parse_ds2_monsters(gff) -> list[dict]:
-    """parse_monsters for DS2's OBJEX.GFF: every (1,2,49) creature RDFF, in parse_monsters' keys. 'mind' is 2 (DS1's
-    dominant value: no DS2 mind byte is known); 'spell_set' and 'psionic_set' are DS2's own set numbers."""
+    """parse_monsters for DS2's OBJEX.GFF: every (1,2,49) creature RDFF, in parse_monsters' keys. 'spell_set' and
+    'psionic_set' are DS2's own set numbers. 'mind' is 2 (DSCOMBAT) for all: DS2 has no mind byte. Its script field
+    map (OBJEX FNFO 1, DS1's GPLX 1) gives every combat-block byte a field and none is DS1's +0x1E disposition (+16
+    is the PC template number 1..13 on the 18 party/joinable rows, +23 the priority), and no DS2 script writes an AI
+    field; a DS2 creature's side is its allegiance alone (+21), which DSCOMBAT already follows through the EA."""
     monsters = []
     for d in gff.describe_resources():
         if d.tag.strip() != 'RDFF':
