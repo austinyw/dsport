@@ -128,12 +128,18 @@ def convert(sc, events, log_txt, src=H.SRC):
         if sess['next'] is None or sess['next'][0] != dlg:   # a new dialog, not a jump within one
             close()
             who = talk_who[0]
+            known =who and who[0] == 'open' and (H.actor_dialog(who[1], area[0]) or '').upper() == dlg
+            if who and who[0] == 'open' and who[2] and not known:
+                # the PC's partner did not change since its previous dialog and its dialog is not this one:
+                # most likely a container/door/region dialog, which leaves LastTalker stale (DSHarness)
+                notes.append(f'dialog {dlg}: the recorded partner {who[1]} is the one of the dialog before '
+                             '(a container/door/region dialog does not update it): ignored')
+                who = None
             if who == 'click':   # the click step just emitted opened it: follow it
                 steps.append({'dialog': dlg})
             elif who and who[0] == 'open':   # a recorded dialog_open: the actor the dialog was with
                 # an actor made in play (SetDialog) may have a dialog its ARE/CRE entry does not name:
                 # tell the talk step which dialog to follow
-                known = (H.actor_dialog(who[1], area[0]) or '').upper() == dlg
                 steps.append({'talk': who[1]} | ({} if known else {'dlg': dlg}))
                 notes.append(f'dialog {dlg}: "talk {who[1]}" assumes the player started it; '
                              f'use {{"dialog": "{dlg}"}} if a script did, or "click" for a click')
@@ -183,7 +189,7 @@ def convert(sc, events, log_txt, src=H.SRC):
                 # a dialog the player (or a script) opened with no scripted talk/click before it
                 close()
                 sess['next'] = None
-                talk_who[0] = ('open', e['who'])
+                talk_who[0] = ('open', e['who'], bool(e.get('same')))
             elif k == 'click' and started:   # a scripted click (manual clicks are not recorded)
                 close()
                 sess['next'] = None
