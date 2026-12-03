@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import buildstamp
 SOURCES = buildstamp.snapshot()     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import actors, cinematics, dialogui, exits, fonts, items, loadui, mapflags, music, portraits, pregens, rules, sprites, startui, storeui, traps
+import actors, cinematics, dialogui, exits, fonts, items, loadui, mapflags, music, portraits, pregens, rules, spells, sprites, startui, storeui, traps
 from translate import driver, bafbuild, instances, stores
 from translate.core import cre_name, effect_name
 from plain import dsrc, baf, areasrc, storesrc
@@ -348,6 +348,8 @@ def compile_game():
     # DS1 pre-generated parties (gemrb/pregens/parties.txt), checked against the rule tables now in OVR
     protagon = open(os.path.join(DEMO, 'override', 'protagon.cre'), 'rb').read()
     print(f"  {pregens.compile(os.path.join(SRC, 'pregens', 'parties.txt'), OVR, protagon, strref)} pregens")
+    # DS1 spells the creature spell sets list (DSSP<SPIN id>.SPL; .okf/gameplay/creature-spell-sets.md)
+    print(f"  {spells.write(OVR, strref)} creature spells")
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string
     # text as an entry header ("Invalid seek position" errors). Pad with empty entries past it.
     strref.strings += [''] * max(0, 9400 - len(strref.strings))
