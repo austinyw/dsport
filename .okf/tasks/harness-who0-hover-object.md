@@ -3,7 +3,7 @@ type: task
 title: 'Harness "do" with who 0 runs on the hovered actor, not always the area'
 description: 'DSHarness passes slot 0 to GemRB.ExecuteString, which picks GameControl''s hover object first and the area only when nothing is hovered; area actions (Kill([ENEMY]), ChangeAIScript) can land on a creature under the mouse.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
@@ -29,3 +29,9 @@ A `who: 0` action runs on the area even with the mouse over a creature (a scenar
 
 ## Depends on
 - None
+
+## Outcome (2026-12-03)
+- `DSHarness.py`: a `do` step with `who: 0` calls `GemRB.GameControlLocateActor(-1)` before `GemRB.ExecuteString(action, 0)`; that drops GameControl's hovered actor (`SetLastActor(nullptr)`), so the call falls back to the area. Header and [Scenario format](/testing/scenario-format.md) document it and the limit.
+- Proof: `tests/scenarios/harness_who0_hover.json` hovers Player1 with `GameControlLocateActor(1)`, runs `SetGlobal("DSWHO0","LOCALS",1)` with who 0 and expects the area local. A control step runs the raw `ExecuteString(..., 0)` with Player1 hovered and expects the area local unset. With the fix removed from the source the main expect fails (control still passes); with it both pass.
+- Left: a hovered door, container or info point (`overMe`) still takes a who-0 action: [harness-who0-area-explicit](/tasks/harness-who0-area-explicit.md).
+- Pitfall: editing `build/gui/.../DSHarness.py` for a quick experiment does nothing, `harness.py` re-syncs GUIScripts from `gemrb/GUIScripts/darksun` before each run; edit the source.
