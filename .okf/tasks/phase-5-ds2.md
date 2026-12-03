@@ -26,6 +26,8 @@ sources:
 ## Goal
 DS2 on the same pipeline ([idea](/ideas/ds1-character-import.md)).
 
+**Started (user, 2026-12-03):** "agents should start picking up ds2 tasks now. it's not that 1 needs to be done before 2. 2 is more advanced, and i think some lessons learned will help shape the port of 1 to be better." DS2 runs in parallel with DS1 ([Port decisions](/decisions/port-decisions.md), "Order"). This epic stays `later` as a container; DS2 tasks must not depend on it, only on real prerequisites. The first concrete task is [ds2-build-stage-a](/tasks/ds2-build-stage-a.md). When a DS2 task finds something DS1 should do differently, file a DS1 task for it.
+
 ## Done when
 Replaced by concrete tasks.
 
