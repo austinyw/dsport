@@ -28,7 +28,7 @@ Move triggers (session 4)
 - In a handler, gname[5..7] (active member / trigger object) -> LastTrigger. Text pages ->
   DisplayStringNoName(Myself,@id). A MENU needs a dialog: TODO, the path ends there.
 """
-import collections, os, re, sys
+import collections, itertools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gpl, gplir, exits
 from translate import core as C
@@ -839,6 +839,76 @@ class ArmSets:
         return '\n'.join(out) + '\n', text
 
 
+def dialog_wait():
+    """blocks_baf dlg_guard: the extra trigger lines of a block that starts a dialog."""
+    return ['ObjectActionListEmpty(Player1)', f'!Global("{A.BOUT_VAR}","GLOBAL",1)']
+
+
+_RESET = re.compile(r'SetGlobal\("L\d{3}[FNB]\d{2}","GLOBAL",0\)$')
+MAX_COVER_LITS = 12     # shared_resets: literals a truth table may enumerate (2^12 rows)
+
+
+def _eval(f, val):
+    k = f[0]
+    if k == 'const':
+        return f[1]
+    if k == 'lit':
+        return val[f[1]]
+    if k == 'not':
+        return not _eval(f[1], val)
+    return (all if k == 'and' else any)(_eval(p, val) for p in f[1])
+
+
+def _lits(f, out):
+    if f[0] == 'lit':
+        out.add(f[1])
+    elif f[0] == 'not':
+        _lits(f[1], out)
+    elif f[0] in ('and', 'or'):
+        for p in f[1]:
+            _lits(p, out)
+    return out
+
+
+def covers(fs):
+    """Is OR(fs) true for every value of its literals (literals taken as independent)? False when unsure."""
+    f = C.simplify(('or', list(fs)))
+    if f[0] == 'const':
+        return f[1]
+    lits = sorted(_lits(f, set()))
+    if len(lits) > MAX_COVER_LITS:
+        return False
+    return all(_eval(f, dict(zip(lits, bits))) for bits in itertools.product((False, True), repeat=len(lits)))
+
+
+def shared_resets(paths, guard_len, dlg_guard):
+    """Task handler-local-resets: the GPL local resets (InitBuilder.fresh_locals) that lead every path of a
+    handler's unit 0 (D1RG28 object 1309: 46 per path, 3 paths), to move into one entry block (units_baf).
+    The entry block has the paths' guard and ends in Continue(): GemRB queues its SetGlobals (only IWD2 runs
+    them at once, GameScript.cpp Response::Execute) and the next matching block's actions go behind them on
+    the same queue, so the order (resets, then the path) and the tick stay. Shared only when the entry block
+    matches exactly when one of the path blocks does: the path conditions cover every case (`covers`), all
+    translate, and either every path or none waits for a dialog (dlg_guard). [] when nothing is shared."""
+    lead = []
+    for _f, acts in paths:
+        n = 0
+        while n < len(acts) and _RESET.match(acts[n]):
+            n += 1
+        lead.append(acts[:n])
+    common = [a for a in (lead[0] if lead else []) if all(a in r for r in lead[1:])]
+    blocks = len(merge_paths(paths))
+    if len(common) * (blocks - 1) <= guard_len + 4:          # the entry block's own cost
+        return []
+    if dlg_guard and len({any('StartDialogOverride' in a for a in acts) for _f, acts in paths}) > 1:
+        return []
+    try:
+        for f, _acts in paths:
+            C.to_triggers(f)
+    except C.Untranslatable:
+        return []
+    return common if covers(f for f, _acts in paths) else []
+
+
 def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None):
     """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
     `tail` actions last; `arms` (ArmSets) moves shared trigger arms out of the paths.
@@ -855,7 +925,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
             continue
         g = list(guard)
         if dlg_guard and any('StartDialogOverride' in a for a in acts):
-            g += ['ObjectActionListEmpty(Player1)', f'!Global("{A.BOUT_VAR}","GLOBAL",1)']
+            g += dialog_wait()
         out += ['', 'IF'] + ['  ' + x for x in g]
         out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
         out += ['THEN', '  RESPONSE #100']
@@ -888,8 +958,23 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
     unit n while PC = n (+ `resume_guard`). `arm_sets`: shared trigger arms (ArmSets), blocks first; with
     `arm_out` (a list) the arm blocks are appended to it instead (the caller puts them at the script's top)."""
     arms = ArmSets(f'{pc}_ARM', pc) if arm_sets else None
-    out = [blocks_baf(paths, list(start_guard) + [f'Global("{pc}","GLOBAL",0)'], start_tail, header, dlg_guard,
-                      start_head, arms)
+    guard0 = list(start_guard) + [f'Global("{pc}","GLOBAL",0)']
+
+    def start(paths):
+        """Unit 0, its shared local resets (shared_resets) first in one entry block."""
+        resets = shared_resets(paths, len(guard0), dlg_guard)
+        if not resets:
+            return blocks_baf(paths, guard0, start_tail, header, dlg_guard, start_head, arms)
+        drop = set(resets)
+        paths = [(f, [a for a in acts[:n] if a not in drop] + acts[n:]) for f, acts in paths
+                 for n in [next((i for i, a in enumerate(acts) if not _RESET.match(a)), len(acts))]]
+        g = guard0 + (dialog_wait() if dlg_guard and any('StartDialogOverride' in a for a in paths[0][1]) else [])
+        entry = [f'// {line}' for line in header.splitlines()]
+        entry += ['', '// GPL local resets shared by the blocks below (bafbuild shared_resets)', 'IF']
+        entry += ['  ' + x for x in g] + ['THEN', '  RESPONSE #100'] + ['    ' + a for a in resets]
+        entry += ['    Continue()', 'END', '']
+        return '\n'.join(entry) + blocks_baf(paths, guard0, start_tail, '', dlg_guard, start_head, arms)
+    out = [start(paths)
            if uid == 0 else
            blocks_baf(paths, [f'Global("{pc}","GLOBAL",{uid})'] + list(resume_guard), (),
                       f'resume point {uid} of {pc}', dlg_guard, arms=arms)
