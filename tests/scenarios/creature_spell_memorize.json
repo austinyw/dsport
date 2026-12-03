@@ -1,0 +1,41 @@
+{
+  "name": "creature_spell_memorize",
+  "about": "DS1 casters have their spell set memorised (tools/creature_spells.py, task creature-spell-memorize). Celgor's 'Defiler' CRE (D1C00296: defiler 9, spell set 1, class 0 in the CRE) is created next to the party and joins it, so GUIScript can read its spellbook: the CRE loads, GemRB keeps the memorised spells of a class-0 creature, and it has DSUN.EXE's casts (defiler row: 5 4 3 2 1 of wizard levels 1-5, one set spell per level): Magic Missile x5, Melf's Acid Arrow x4, Fireball x3, Ice Storm x2, Cone of Cold x1. The game starts at the arena opening (S002E051), clicked through first.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      2100,
+      1060
+    ]
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "until": "Global(\"DS_AREA\",\"GLOBAL\",1042)",
+      "timeout": 5000
+    },
+    {
+      "dialog": "S002E051"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "do": "CreateCreature(\"D1C00296\",[2140.1060],0)",
+      "who": 0,
+      "time": 500
+    },
+    {
+      "do": "ActionOverride(\"DS296\",JoinParty())",
+      "who": 0,
+      "time": 1000
+    },
+    {
+      "py": "n = GemRB.GetPartySize()\nassert 'Defiler' in GemRB.GetPlayerName(n, 0),GemRB.GetPlayerName(n, 0)\ngot = [GemRB.GetMemorizedSpellsCount(n, 1, lv, True) for lv in range(9)]\nassert got == [5, 4, 3, 2, 1, 0, 0, 0, 0], got\nassert [GemRB.GetMemorizedSpellsCount(n, 0, lv, True) for lv in range(7)] == [0] * 7\nres = [GemRB.GetMemorizedSpell(n, 1, lv, 0)['SpellResRef'].upper() for lv in range(5)]\nassert res == ['DSSP009', 'DSSP019', 'DSSP028', 'DSSP046', 'DSSP059'], res\nassert [GemRB.GetMemorizableSpellsCount(n, 1, lv) for lv in range(5)] == [5, 4, 3, 2, 1]",
+      "label": "Celgor's Defiler has set 1 memorised with DSUN.EXE's casts"
+    }
+  ]
+}
