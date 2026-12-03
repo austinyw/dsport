@@ -885,6 +885,21 @@ def _pos_cmp(l, op, r, env, chunk):
 # target, 0x28 "other", 0x2C SET_OTHER. Fields (GPLX 1, ref/opends gplx-field-map): 72 id, 73 status (> 2:
 # down or dead), 74 allegiance (DS bit 1 = monsters' side), 71.21 sex (1 male, 2 female, as IE GENDER).
 F_ID, F_STATUS, F_ALLEGIANCE, F_SEX = (72,), (73,), (74,), (71, 21)
+# DS2 numbers its fields differently (OBJEX.GFF FNFO 1-3, .okf reference ds2-field-map): every check below reads
+# a path through fpath(), which gives a DS2 path its DS1 (GPLX 1) equivalent when the meaning is the same, else
+# ('ds2', ...) so no DS1 meaning fires (DS2's 25 is the combat flags byte, not Con). driver.Ctx sets GAME.
+GAME = 'ds1'
+DS2_FIELD_DS1 = {(0,): (72,),                                        # id (combat +6, item +0, mini +0)
+                 **{(26 + i,): (23 + i,) for i in range(6)},         # Str..Cha (combat +0x19..0x1E)
+                 (34,): (19,),                                       # name (combat +0x21)
+                 (15, 42): (71, 21), (42,): (71, 21)}                # sex (charrec +0x13; 15 = charrec pointer)
+
+
+def fpath(e):
+    """A ('field', obj, path) node's path in DS1 numbering (see DS2_FIELD_DS1)."""
+    p = (*e[2],)
+    return p if GAME != 'ds2' else DS2_FIELD_DS1.get(p, ('ds2',) + p)
+
 F_CLASS_BITS = (71, 17)
 F_FLAGS = (0,)         # item flags (+0x0F); a door's state: doors.CLOSED 1, LOCKED 2, STUCK 4, SECRET 8
 # GPLX 1 combat-record ability fields 23-28 (Str, Dex, Con, Int, Wis, Cha) -> GemRB ie_stats.h stat numbers
@@ -984,18 +999,18 @@ def party_single_class_formula(mask):
 def _ability_linear(e, env, chunk):
     """`obj_special(0x25|0x26).<ability>` (+/- constant) -> (stat, offset), else None."""
     e = unwrap(e)
-    if e[0] == 'field' and e[1] in PC_SPECIAL and tuple(e[2]) in ABILITY_STAT:
-        return ABILITY_STAT[tuple(e[2])], 0
+    if e[0] == 'field' and e[1] in PC_SPECIAL and fpath(e) in ABILITY_STAT:
+        return ABILITY_STAT[fpath(e)], 0
     if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in ('+', '-'):
         l, op, r = unwrap(e[1][0]), e[1][1], unwrap(e[1][2])
-        if l[0] == 'field' and l[1] in PC_SPECIAL and tuple(l[2]) in ABILITY_STAT:
+        if l[0] == 'field' and l[1] in PC_SPECIAL and fpath(l) in ABILITY_STAT:
             c = static(r, env, chunk)
             if isinstance(c, int) and not isinstance(c, bool):
-                return ABILITY_STAT[tuple(l[2])], c if op == '+' else -c
-        if op == '+' and r[0] == 'field' and r[1] in PC_SPECIAL and tuple(r[2]) in ABILITY_STAT:
+                return ABILITY_STAT[fpath(l)], c if op == '+' else -c
+        if op == '+' and r[0] == 'field' and r[1] in PC_SPECIAL and fpath(r) in ABILITY_STAT:
             c = static(l, env, chunk)
             if isinstance(c, int) and not isinstance(c, bool):
-                return ABILITY_STAT[tuple(r[2])], c
+                return ABILITY_STAT[fpath(r)], c
     return None
 
 
@@ -1006,7 +1021,7 @@ def _class_mask_cmp(l, op, r, env, chunk):
         if a[0] == 'bin' and len(a[1]) == 3 and a[1][1] == '&':
             f, m = unwrap(a[1][0]), static(a[1][2], env, chunk)
             c = static(b, env, chunk)
-            if (f[0] == 'field' and f[1] in PC_SPECIAL and tuple(f[2]) == F_CLASS_BITS
+            if (f[0] == 'field' and f[1] in PC_SPECIAL and fpath(f) == F_CLASS_BITS
                     and isinstance(m, int) and isinstance(c, int) and c == 0):
                 cls = party_class_formula(m)
                 if o in ('>', '!='):
@@ -1065,11 +1080,11 @@ def bitsnoop_formula(ins, env, chunk):
     """BITSNOOP(obj_special(0x25|0x26).71.17, mask) -> party class check; other BITSNOOPs stay Untranslatable."""
     if len(ins.args) >= 2:
         a, b = unwrap(ins.args[0]), static(ins.args[1], env, chunk)
-        if a[0] == 'field' and a[1] in PC_SPECIAL and tuple(a[2]) == F_CLASS_BITS and isinstance(b, int):
+        if a[0] == 'field' and a[1] in PC_SPECIAL and fpath(a) == F_CLASS_BITS and isinstance(b, int):
             return party_class_formula(b)
         # BITSNOOP(door.0, 1): field 0 is the item flags, a door's state (doors.CLOSED = 1); GPL 17@0x03cd
         # opens a lever's door when closed, else closes it. Not for toggled scenery (closed = flag 0x40).
-        fo = field_obj(a[1], env) if a[0] == 'field' and tuple(a[2]) == F_FLAGS else None
+        fo = field_obj(a[1], env) if a[0] == 'field' and fpath(a) == F_FLAGS else None
         door = door_of(fo[1], env) if fo and fo[0] == 'ref' else None
         if door is not None and door[1] and door[0].cells and b == 1:
             return ('lit', f'OpenState("{door[0].name}",FALSE)')
@@ -1142,7 +1157,7 @@ def field_formula(l, op, r, env, chunk):
     if l[0] != 'field':
         return None
     text = gpl_text(('bin', [l, op, r]))
-    o, path = field_obj(l[1], env), tuple(l[2])
+    o, path = field_obj(l[1], env), fpath(l)
     if l[1] in PC_SPECIAL and (path in ABILITY_STAT or path == F_CLASS_BITS or path in F_RACE):
         c = static(r, env, chunk)
         if isinstance(c, int) and not isinstance(c, bool):
@@ -1166,7 +1181,7 @@ def field_formula(l, op, r, env, chunk):
             f = ('const', rid == r[1])                # a register holding a known object (GPL 47@0x067b)
         elif r[0] == 'name':
             f = ('const', o[1] == r[1]) if o[0] == 'id' else ('lit', f'Name("{obj_script_name(r[1])}",{obj})')
-        elif r[0] == 'field' and tuple(r[2]) == F_ID and field_obj(r[1], env) == o:
+        elif r[0] == 'field' and fpath(r) == F_ID and field_obj(r[1], env) == o:
             f = ('const', True)                       # an object compared with itself
         else:
             raise Untranslatable(f'object identity {text}')
@@ -1928,7 +1943,7 @@ def print_text(e, env, chunk):
         return '<CHARNAME>' if v == '<name>' else v
     if e[0] == 'var' and e[1] in ('gstr', 'lstr'):
         return '<' + token_name(e[1], e[2], chunk) + '>'
-    if e[0] == 'field' and e[1] == ('special', 0x25) and tuple(e[2]) == (PLAYER_NAME_FIELD,):
+    if e[0] == 'field' and e[1] == ('special', 0x25) and fpath(e) == (PLAYER_NAME_FIELD,):
         return '<CHARNAME>'
     return '...'
 
@@ -1975,6 +1990,6 @@ def obj_ref(e, env, chunk):
         if oid is not None:
             return f'"{obj_script_name(oid)}"'
     # obj_special(0x20 + k).72 (the id of the object in gname[k]) used as an object: that object
-    if e[0] == 'field' and e[1][0] == 'special' and tuple(e[2]) == F_ID:
+    if e[0] == 'field' and e[1][0] == 'special' and fpath(e) == F_ID:
         return obj_ref(('var', 'gname', e[1][1] - 0x20), env, chunk)
     return None

@@ -67,7 +67,7 @@ def owner_id(e, ctx, env=None):
         return env[f'_regid{e[2]}']
     if e[0] == 'var' and e[1] == 'gname' and e[2] in (6, 7) and ctx.owner is not None:
         return ctx.owner
-    if e[0] == 'field' and e[1][0] == 'special' and tuple(e[2]) == C.F_ID:   # obj_special(0x20 + k).72
+    if e[0] == 'field' and e[1][0] == 'special' and C.fpath(e) == C.F_ID:   # obj_special(0x20 + k).72
         return owner_id(('var', 'gname', e[1][1] - 0x20), ctx, env)
     return None
 
@@ -706,7 +706,7 @@ def rename_actions(ref, value, env, chunk):
     "DS<N>" in the same response also act on it (core.ALIAS marker, resolved in core.order_actions). It no
     longer answers to its old name, which IE script names cannot express (GPL 17@0x0350 renames each guard
     260 to 160 and then makes every 160 hostile)."""
-    if ref[0] != 'field' or tuple(ref[2]) != C.F_ID:
+    if ref[0] != 'field' or C.fpath(ref) != C.F_ID:
         return None
     v = C.static(value, env, chunk)
     n = C.name_value(v)
@@ -721,7 +721,7 @@ def rename_actions(ref, value, env, chunk):
 def mind_actions(ref, value, env, chunk):
     """obj.75 = v (SETRECORD or SET) -> (actions, None) or ([], why); None if `ref` is not field 75.
     `.72.75` is field 75 of the object whose id `.72` holds: the same object."""
-    if ref[0] != 'field' or tuple(ref[2]) not in ((75,), (C.F_ID[0], 75)):
+    if ref[0] != 'field' or C.fpath(ref) not in C.F_MIND:
         return None
     v = C.static(value, env, chunk)
     who = _field_object(ref[1], env)
