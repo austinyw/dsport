@@ -3,7 +3,7 @@ type: task
 title: 'pc_stances times out on the area change under load'
 description: 'pc_stances failed in both -j4 --all runs of 2026-12-03 (passed alone on rerun): UNTIL timeout Global("DS_AREA","GLOBAL",1026) after LeaveAreaLUA to D1RG1A, 8 s.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
@@ -27,3 +27,6 @@ generated:
 
 ## Done when
 Three `--all` runs in a row pass it without a rerun.
+
+## Result (2026-12-03): done
+Not a slow area load: the 20 s `until` still timed out. The shots showed 'Step forward' (S002C980) already open at the stance steps, so Player1's LeaveAreaLUA never ran; `GF016` stays 0 while that dialog waits (only its reply sets it), so the old `expect` passed anyway. `ChangeAIScript("",7)` as the area did not hold: under load even three calls in a row left the area script on (the action is only queued on the area: `GameScript::ExecuteString` uses `AddActionInFront`, and `GameScript::Update` `Stop()`s the area's queue when its script fires another block). `pc_stances` now removes the bout's fighters with `ActionOverride("DS171"/"DS269"/"DS296",DestroySelf())` through Player1: no fighter dies, so the bout never ends, `DSBOUT` stays 1 and the stage machine opens no dialog. It checks the fighters are gone and `DSBOUT` = 1 (twice), and no dialog window is open. The area-load `until`s got 15 s / 20 s and the scenario 90 s. Three `--all -j4` runs in a row passed it (118/118 each; other flakes filed as [click-off-screen-under-load](/tasks/click-off-screen-under-load.md) and [spell-area-cone-flaky](/tasks/spell-area-cone-flaky.md)). Pitfall updated in [Scenario format](/testing/scenario-format.md).
