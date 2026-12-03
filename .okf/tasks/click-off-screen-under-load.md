@@ -3,11 +3,11 @@ type: task
 title: 'Harness click fails with "target is off screen" under -j4 load'
 description: 'door_stuck and pickup_pile each failed once in --all -j4 on 2026-12-03 (passed on rerun) with "click: the target is off screen": the view had not reached the target when the click step aimed.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
-touches: [gemrb/GUIScripts/darksun/DSHarness.py]
+touches: [gemrb/GUIScripts/darksun/DSHarness.py, tests/scenarios/pickup_pile.json]
 tags: [harness, flaky]
 generated:
   by: claude-code/claude-opus-5-5
@@ -31,3 +31,6 @@ A `click` step aims only once the view shows its target, so `door_stuck`, `picku
 
 ## Done when
 Three `--all -j4` runs in a row with none of these click failures.
+
+## Result (2026-12-03)
+The failing `--all -j4` runs were on the pc-stances-load-timeout branch, which did not have 41ca970 (talk-click-serf-flaky). That commit already covers this: creature clicks get the 3 s centre settle, and an off-screen target is aimed again every tick until `aim_timeout` instead of failing at once. No harness change was needed. With 4 other workers running (8 GemRB processes), three `harness.py --all -j4 --retry 0` runs gave 121/121, 120/121 and 121/121, with no "off screen" event in any run. The one failure (run 2) was `pickup_pile` reaching its 60 s wall timeout after 7/7 expects passed: its click aimed at dx 0, dy 0, but each later step took 4 to 6 s under the load. Its `timeout` is now 120.
