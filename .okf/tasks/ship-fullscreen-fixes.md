@@ -23,6 +23,7 @@ generated:
 - Branch `test-fullscreen-both` (worktree `D:\Downloads\gemrb\gemrb-wt\test-fullscreen-both`) already has both on 0.9.5: `b0c070ef0` (pointer, from `8d96e16b4`) and `bad1e9381` (window size, from `62fa9af33`). Fast-forward `ship` to it, or cherry-pick the two.
 - The window-size backport has no `#ifdef _WIN32`, unlike the final upstream commit `7618334c1` on `pr-upstream-fullscreen-window-size`; take the upstream version's guards and comment if convenient.
 - Rebuilding `ship-install` while another worker runs the harness on it fails on a locked DLL (see [upstream-fullscreen-window-size](/tasks/upstream-fullscreen-window-size.md)): build when no harness run is going, or build to a new install and switch `tools/paths.py`.
+- A third commit is coming: the window-position fix ([upstream-fullscreen-window-position](/tasks/upstream-fullscreen-window-position.md), 2026-12-03), also to be added to `test-fullscreen-both`; take all three.
 - Wait for the user's check in [fullscreen-toggle](/tasks/fullscreen-toggle.md) first.
 
 ## Done when
