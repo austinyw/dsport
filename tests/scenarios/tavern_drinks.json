@@ -1,0 +1,40 @@
+{
+  "name": "tavern_drinks",
+  "about": "Tavern drinks and rumours (task tavern-drinks-rumors): Melkor's store (ST000233, built from tools/translate/rumours.py) offers Buy & Sell and Drinks, with four drinks and the DSRUMGED tavern rumour DLG. On the drinks view, buying the spiced wine (8 gold, strength 25: rumour chance 100 %) takes the gold, raises the character's intoxication and shows a rumour from the DLG in the panel.",
+  "start": {
+    "area": "D1RG1A",
+    "pos": [
+      2248,
+      1650
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "py": "GemRB.GameSetPartyGold(100)\nGemRB.EnterStore('ST000233')"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import GUISTORE\nassert GemRB.GetView('WIN_STORE'), 'no store window'\nst = GemRB.GetStore()\nacts, view = GUISTORE.ShownServices()\nprint('services', acts, 'view', view, 'drinks', st['StoreDrinkCount'], 'rumours', st['TavernRumour'])\nassert acts == [GUISTORE.BUYSELL, GUISTORE.DRINK], acts\nassert st['StoreDrinkCount'] == 4, st['StoreDrinkCount']\nassert str(st['TavernRumour']).upper() == 'DSRUMGED', st['TavernRumour']\nd = GemRB.GetStoreDrink(3)\nassert GemRB.GetString(d['DrinkName']) == 'Spiced wine' and d['Price'] == 8 and d['Strength'] == 25, d",
+      "label": "Melkor's store offers Buy & Sell and Drinks: four drinks and the DSRUMGED rumours"
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_stats import IE_INTOXICATION\nGUISTORE.ShowService(GUISTORE.DRINK)\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.LEFT).IsVisible() and not w.GetControl(GUISTORE.RIGHT).IsVisible(), 'drinks view lists'\nassert w.GetControl(GUISTORE.BTN_BUY).IsVisible() and not w.GetControl(GUISTORE.BTN_SELL).IsVisible(), 'drinks view buttons'\nassert 'Spiced wine' in w.GetControl(GUISTORE.LBL + GUISTORE.LEFT + 3).QueryText()\nintox = GemRB.GetPlayerStat(1, IE_INTOXICATION)\ntext = GUISTORE.HarnessDrink(3)\nprint('rumour:', text)\nassert GemRB.GameGetPartyGold() == 92, GemRB.GameGetPartyGold()\nassert GemRB.GetPlayerStat(1, IE_INTOXICATION) == intox + 25, GemRB.GetPlayerStat(1, IE_INTOXICATION)\nassert len(text) > 40 and 'Nobody' not in text, text",
+      "label": "buying the spiced wine costs 8 gold, raises intoxication by 25 and tells a rumour"
+    },
+    {
+      "shot": "drinks_rumour"
+    },
+    {
+      "py": "import GUISTORE; GUISTORE.CloseStoreWindow()"
+    }
+  ]
+}
