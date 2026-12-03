@@ -1,0 +1,250 @@
+"""Render a rigged humanoid as IE creature-animation frames, headless.
+
+usage: blender.exe --background --factory-startup --python tools/blender/render_sprites.py -- <out dir> [--size N]
+                   [--elev DEG] [--ppm PX] [--seq name,...]
+
+Builds a placeholder mannequin (primitive body parts parented to an armature; a MakeHuman body replaces it
+later), keys each sequence on its own stretch of the timeline, and renders every sequence in the 8 IE
+directions with an orthographic camera and a transparent background:
+  <out dir>/<seq>_d<dir>_<frame>.png   d 0 S, 1 SW, 2 W, 3 NW, 4 N, 5 NE, 6 E, 7 SE (IE orient / 2)
+  <out dir>/frames.json                sequences, frame counts, the feet's pixel position (the BAM centre)
+The camera looks from the south (screen down = world -Y), tilted --elev degrees below the horizon; --ppm is
+pixels per metre in the image plane, so a 1.8 m figure is about 1.8 * ppm * cos(elev) px tall plus its foot.
+"""
+import json, math, os, sys
+
+import bpy
+from mathutils import Matrix, Vector
+
+argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+OUT = os.path.abspath(argv[0]) if argv else os.path.abspath('build/sprite3d/frames')
+
+
+def opt(name, default, cast=float):
+    return cast(argv[argv.index(name) + 1]) if name in argv else default
+
+
+SIZE = opt('--size', 128, int)          # square render, px
+ELEV = opt('--elev', 45.0)              # camera tilt below the horizon, degrees
+PPM = opt('--ppm', 62.0)                # px per metre in the image plane
+ONLY = set(opt('--seq', '', str).split(',')) - {''}
+
+# sequence: frame count (15 fps, as GemRB plays creature animations by default)
+SEQS = {'stand': 8, 'walk': 8, 'attack': 10, 'cast': 10, 'hit': 5, 'die': 10}
+SPAN = 100                               # timeline frames reserved per sequence
+
+# bone: (head, tail, parent); the figure faces -Y, its left is +X
+BONES = {
+    'hips': ((0, 0, 0.95), (0, 0, 1.05), None),
+    'spine': ((0, 0, 1.05), (0, 0, 1.45), 'hips'),
+    'head': ((0, 0, 1.50), (0, 0, 1.78), 'spine'),
+    'upper_arm.L': ((0.21, 0, 1.43), (0.21, 0, 1.15), 'spine'),
+    'forearm.L': ((0.21, 0, 1.15), (0.21, 0, 0.90), 'upper_arm.L'),
+    'upper_arm.R': ((-0.21, 0, 1.43), (-0.21, 0, 1.15), 'spine'),
+    'forearm.R': ((-0.21, 0, 1.15), (-0.21, 0, 0.90), 'upper_arm.R'),
+    'thigh.L': ((0.10, 0, 0.95), (0.10, 0, 0.52), 'hips'),
+    'shin.L': ((0.10, 0, 0.52), (0.10, 0, 0.0), 'thigh.L'),
+    'thigh.R': ((-0.10, 0, 0.95), (-0.10, 0, 0.52), 'hips'),
+    'shin.R': ((-0.10, 0, 0.52), (-0.10, 0, 0.0), 'thigh.R'),
+}
+
+
+def material(name, rgb):
+    m = bpy.data.materials.new(name)
+    m.diffuse_color = (*rgb, 1)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes.get('Principled BSDF')
+    if bsdf:
+        bsdf.inputs['Base Color'].default_value = (*rgb, 1)
+        bsdf.inputs['Roughness'].default_value = 0.8
+    return m
+
+
+def build_figure():
+    facing = bpy.data.objects.new('facing', None)
+    bpy.context.scene.collection.objects.link(facing)
+    arm_data = bpy.data.armatures.new('rig')
+    arm = bpy.data.objects.new('rig', arm_data)
+    bpy.context.scene.collection.objects.link(arm)
+    arm.parent = facing
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode='EDIT')
+    for name, (h, t, p) in BONES.items():
+        b = arm_data.edit_bones.new(name)
+        b.head, b.tail = h, t
+        if p:
+            b.parent = arm_data.edit_bones[p]
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for pb in arm.pose.bones:
+        pb.rotation_mode = 'XYZ'
+
+    skin, cloth, leather, metal = (material('skin', (0.55, 0.32, 0.2)), material('cloth', (0.45, 0.3, 0.12)),
+                                   material('leather', (0.25, 0.15, 0.08)), material('metal', (0.6, 0.6, 0.62)))
+    # part: (bone, primitive, size, centre in world, material)
+    parts = [
+        ('hips', 'cube', (0.36, 0.2, 0.22), (0, 0, 0.98), cloth),
+        ('spine', 'cube', (0.40, 0.22, 0.44), (0, 0, 1.25), cloth),
+        ('head', 'sphere', (0.13, 0.13, 0.15), (0, 0, 1.63), skin),
+        ('upper_arm.L', 'cyl', (0.06, 0.06, 0.30), (0.21, 0, 1.29), skin),
+        ('forearm.L', 'cyl', (0.05, 0.05, 0.27), (0.21, 0, 1.02), skin),
+        ('upper_arm.R', 'cyl', (0.06, 0.06, 0.30), (-0.21, 0, 1.29), skin),
+        ('forearm.R', 'cyl', (0.05, 0.05, 0.27), (-0.21, 0, 1.02), skin),
+        ('thigh.L', 'cyl', (0.075, 0.075, 0.44), (0.10, 0, 0.73), leather),
+        ('shin.L', 'cyl', (0.06, 0.06, 0.52), (0.10, 0, 0.26), skin),
+        ('thigh.R', 'cyl', (0.075, 0.075, 0.44), (-0.10, 0, 0.73), leather),
+        ('shin.R', 'cyl', (0.06, 0.06, 0.52), (-0.10, 0, 0.26), skin),
+        ('forearm.R', 'cube', (0.04, 0.70, 0.05), (-0.21, -0.33, 0.88), metal),   # sword, pointing forward
+    ]
+    bpy.context.view_layer.update()
+    for bone, kind, size, centre, mat in parts:
+        if kind == 'cube':
+            bpy.ops.mesh.primitive_cube_add(size=1, location=centre)
+        elif kind == 'sphere':
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=centre, segments=16, ring_count=8)
+        else:
+            bpy.ops.mesh.primitive_cylinder_add(radius=1, depth=1, vertices=12, location=centre)
+        o = bpy.context.active_object
+        o.scale = size
+        o.data.materials.append(mat)
+        bpy.ops.object.shade_smooth()
+        bpy.context.view_layer.update()
+        world = o.matrix_world.copy()
+        pb = arm.pose.bones[bone]
+        tail = arm.matrix_world @ pb.matrix @ Matrix.Translation((0, pb.bone.length, 0))
+        o.parent = arm
+        o.parent_type = 'BONE'
+        o.parent_bone = bone
+        o.matrix_parent_inverse = tail.inverted()
+        o.matrix_world = world
+    return facing, arm
+
+
+def key_pose(arm, frame, rot=None, obj_rot=(0, 0, 0), obj_z=0.0):
+    """Key every bone (unlisted ones at rest) and the rig object at a frame; rot: bone -> (x, y, z) degrees.
+    Positive X swings a limb backward (the figure faces -Y), negative forward."""
+    rot = rot or {}
+    for pb in arm.pose.bones:
+        pb.rotation_euler = [math.radians(a) for a in rot.get(pb.name, (0, 0, 0))]
+        pb.keyframe_insert('rotation_euler', frame=frame)
+    arm.rotation_euler = [math.radians(a) for a in obj_rot]
+    arm.location = (0, 0, obj_z)
+    arm.keyframe_insert('rotation_euler', frame=frame)
+    arm.keyframe_insert('location', frame=frame)
+
+
+def animate(arm):
+    """Key each sequence; returns {seq: first timeline frame}. Loops key their last+1 frame = first."""
+    start = {}
+    for i, (seq, n) in enumerate(SEQS.items()):
+        f0 = 1 + i * SPAN
+        start[seq] = f0
+        if seq == 'stand':
+            for k in range(0, n + 1, n // 2):
+                b = 2 if k == n // 2 else 0       # breathing: a slight lean and arm sway
+                key_pose(arm, f0 + k, {'spine': (b, 0, 0), 'upper_arm.L': (0, 0, 4 + b),
+                                       'upper_arm.R': (0, 0, -4 - b), 'forearm.R': (-20, 0, 0)})
+        elif seq == 'walk':
+            for k in range(0, n + 1, 2):
+                s = math.sin(2 * math.pi * k / n)
+                key_pose(arm, f0 + k, {
+                    'thigh.L': (-28 * s, 0, 0), 'thigh.R': (28 * s, 0, 0),
+                    'shin.L': (30 * max(0, -s) + 5, 0, 0), 'shin.R': (30 * max(0, s) + 5, 0, 0),
+                    'upper_arm.L': (22 * s, 0, 4), 'upper_arm.R': (-22 * s, 0, -4),
+                    'forearm.R': (-25, 0, 0), 'spine': (-4, 0, 0)},
+                    obj_z=0.03 * abs(math.cos(2 * math.pi * k / n)))
+        elif seq == 'attack':
+            ready = {'upper_arm.R': (-30, 0, -10), 'forearm.R': (-40, 0, 0), 'spine': (-5, 0, 0)}
+            raised = {'upper_arm.R': (-150, 0, -15), 'forearm.R': (-30, 0, 0), 'spine': (5, 0, -15),
+                      'thigh.L': (-15, 0, 0), 'thigh.R': (10, 0, 0)}
+            struck = {'upper_arm.R': (-60, 0, 5), 'forearm.R': (-10, 0, 0), 'spine': (-15, 0, 15),
+                      'thigh.L': (-30, 0, 0), 'shin.L': (25, 0, 0), 'thigh.R': (15, 0, 0)}
+            for k, pose in ((0, ready), (4, raised), (6, struck), (8, struck), (n, ready)):
+                key_pose(arm, f0 + k, pose)
+        elif seq == 'cast':
+            rest = {'forearm.R': (-20, 0, 0)}
+            up = {'upper_arm.L': (-110, 0, 20), 'upper_arm.R': (-110, 0, -20), 'forearm.L': (-20, 0, 0),
+                  'forearm.R': (-20, 0, 0), 'spine': (8, 0, 0), 'head': (12, 0, 0)}
+            out = {'upper_arm.L': (-80, 0, 35), 'upper_arm.R': (-80, 0, -35), 'spine': (-6, 0, 0)}
+            for k, pose in ((0, rest), (3, up), (6, up), (8, out), (n, rest)):
+                key_pose(arm, f0 + k, pose)
+        elif seq == 'hit':
+            rest = {'forearm.R': (-20, 0, 0)}
+            recoil = {'spine': (18, 0, 0), 'head': (20, 0, 0), 'upper_arm.L': (-30, 0, 25),
+                      'upper_arm.R': (-30, 0, -25), 'thigh.R': (12, 0, 0)}
+            for k, pose in ((0, rest), (2, recoil), (n, rest)):
+                key_pose(arm, f0 + k, pose)
+        elif seq == 'die':
+            rest = {'forearm.R': (-20, 0, 0)}
+            buckle = {'spine': (25, 0, 0), 'head': (20, 0, 0), 'thigh.L': (-20, 0, 0), 'shin.L': (40, 0, 0),
+                      'upper_arm.L': (-40, 0, 30), 'upper_arm.R': (-40, 0, -30)}
+            flat = {'upper_arm.L': (-160, 0, 20), 'upper_arm.R': (-160, 0, -20), 'head': (-10, 0, 0)}
+            key_pose(arm, f0, rest)
+            key_pose(arm, f0 + 3, buckle, obj_rot=(-10, 0, 0))
+            key_pose(arm, f0 + n - 2, flat, obj_rot=(-88, 0, 0), obj_z=0.12)
+            key_pose(arm, f0 + n, flat, obj_rot=(-88, 0, 0), obj_z=0.12)
+    return start
+
+
+def setup_scene():
+    sc = bpy.context.scene
+    for o in list(sc.objects):
+        bpy.data.objects.remove(o, do_unlink=True)
+    engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items]
+    sc.render.engine = next(e for e in ('BLENDER_EEVEE', 'BLENDER_EEVEE_NEXT', 'BLENDER_WORKBENCH') if e in engines)
+    sc.render.resolution_x = sc.render.resolution_y = SIZE
+    sc.render.resolution_percentage = 100
+    sc.render.film_transparent = True
+    sc.render.image_settings.file_format = 'PNG'
+    sc.render.image_settings.color_mode = 'RGBA'
+    sc.render.fps = 15
+    sc.view_settings.view_transform = 'Standard'
+    world = sc.world or bpy.data.worlds.new('world')
+    sc.world = world
+    world.use_nodes = True
+    world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.35, 0.33, 0.3, 1)
+    world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.6
+
+    cam_data = bpy.data.cameras.new('cam')
+    cam_data.type = 'ORTHO'
+    cam_data.ortho_scale = SIZE / PPM
+    cam = bpy.data.objects.new('cam', cam_data)
+    sc.collection.objects.link(cam)
+    e = math.radians(ELEV)
+    target = Vector((0, 0, 0.75))
+    cam.location = target + 20 * Vector((0, -math.cos(e), math.sin(e)))
+    cam.rotation_euler = (math.pi / 2 - e, 0, 0)
+    sc.camera = cam
+
+    sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
+    sun.data.energy = 3.5
+    sun.rotation_euler = (math.radians(40), math.radians(-25), math.radians(-35))   # light from the upper left
+    sc.collection.objects.link(sun)
+    return sc, cam
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    sc, cam = setup_scene()
+    facing, arm = build_figure()
+    start = animate(arm)
+    from bpy_extras.object_utils import world_to_camera_view
+    feet = world_to_camera_view(sc, cam, Vector((0, 0, 0)))
+    anchor = (round(feet.x * SIZE), round((1 - feet.y) * SIZE))
+    info = {'size': SIZE, 'elev': ELEV, 'ppm': PPM, 'engine': sc.render.engine, 'anchor': anchor,
+            'blender': bpy.app.version_string, 'seqs': {}}
+    for seq, n in SEQS.items():
+        if ONLY and seq not in ONLY:
+            continue
+        info['seqs'][seq] = n
+        for d in range(8):
+            facing.rotation_euler = (0, 0, math.radians(-45 * d))
+            for k in range(n):
+                sc.frame_set(start[seq] + k)
+                sc.render.filepath = os.path.join(OUT, f'{seq}_d{d}_{k:02d}.png')
+                bpy.ops.render.render(write_still=True)
+    with open(os.path.join(OUT, 'frames.json'), 'w', encoding='utf-8') as f:
+        json.dump(info, f, indent=1)
+    print('RENDERED', sum(info['seqs'].values()) * 8, 'frames to', OUT, 'engine', sc.render.engine, 'anchor', anchor)
+
+
+main()

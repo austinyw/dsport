@@ -220,9 +220,13 @@ def swap_when_free():
 
 
 def serve_locked():
+    import importlib
     import buildstamp
     failed = False
     while True:
+        # serve can run for hours while merges land: judge staleness with buildstamp as main has it now, not as it
+        # was when serve started (a stale input rule kept forcing Stage A+B: build-queue-slow, 2026-12-03)
+        buildstamp = importlib.reload(buildstamp)
         pending = _take_pending()
         if failed and not pending:
             return                            # do not retry a failed build until something new is merged
@@ -265,7 +269,9 @@ def spawn():
     kw = dict(cwd=paths.CHECKOUT, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, close_fds=True)
     try:
         if sys.platform == 'win32':
-            flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+            # a hidden console, not none (DETACHED_PROCESS): the console programs serve starts (build_game.py,
+            # powershell) share it instead of each opening an empty console window on the user's desktop
+            flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
             try:
                 return subprocess.Popen(args, creationflags=flags | 0x01000000, **kw)   # CREATE_BREAKAWAY_FROM_JOB
             except OSError:                   # the job forbids breakaway
