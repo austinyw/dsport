@@ -1491,6 +1491,114 @@ class _Simple(tuple):
     __slots__ = ()
 
 
+_RANGE_LIT = re.compile(r'(Global|GlobalGT|GlobalLT)\(("[^"]*","[^"]*"),(-?\d+)\)$')
+_RANGE_OP = {'Global': '==', 'GlobalGT': '>', 'GlobalLT': '<'}
+_RANGE_NOT = {'==': '!=', '!=': '==', '>': '<=', '<=': '>', '<': '>=', '>=': '<'}
+_range_cache = {}
+
+
+def _range_fact(p):
+    """Literal -> (var key, op, int) for a (negated) Global/GlobalGT/GlobalLT trigger, else None."""
+    neg = p[0] == 'not'
+    if neg:
+        p = p[1]
+    if p[0] != 'lit':
+        return None
+    t = p[1]
+    r = _range_cache.get(t, 0)
+    if r == 0:
+        m = _RANGE_LIT.match(t)
+        r = _range_cache[t] = (m[2], _RANGE_OP[m[1]], int(m[3])) if m else None
+    if r is None or not neg:
+        return r
+    return (r[0], _RANGE_NOT[r[1]], r[2])
+
+
+def _range_dom(facts):
+    """[(op, c)] on one integer var -> (lo, hi, excluded) with None for an open end, or None if empty."""
+    lo = hi = None
+    excl = set()
+    for op, c in facts:
+        if op == '!=':
+            excl.add(c)
+            continue
+        if op in ('==', '>', '>='):
+            v = c + 1 if op == '>' else c
+            lo = v if lo is None else max(lo, v)
+        if op in ('==', '<', '<='):
+            v = c - 1 if op == '<' else c
+            hi = v if hi is None else min(hi, v)
+    while lo is not None and lo in excl:
+        lo += 1
+    while hi is not None and hi in excl:
+        hi -= 1
+    if lo is not None and hi is not None and lo > hi:
+        return None
+    return lo, hi, excl
+
+
+def _range_holds(dom, op, c):
+    """Every value of dom satisfies `v op c`."""
+    lo, hi, excl = dom
+    if op == '==':
+        return lo == hi == c
+    if op == '!=':
+        return c in excl or (lo is not None and c < lo) or (hi is not None and c > hi)
+    if op in ('<', '<='):
+        return hi is not None and (hi < c if op == '<' else hi <= c)
+    return lo is not None and (lo > c if op == '>' else lo >= c)
+
+
+def _fold_ranges(parts):
+    """Conjunction parts -> parts without the Global/GlobalGT/GlobalLT literals (and OR members) that the other
+    literals on the same variable decide; None when they contradict. Returns `parts` itself if nothing changes
+    (range-condition-folding)."""
+    facts = {}                                # var key -> [(index, op, c)] of the single-literal parts
+    for i, p in enumerate(parts):
+        r = _range_fact(p)
+        if r:
+            facts.setdefault(r[0], []).append((i, r[1], r[2]))
+    if not facts:
+        return parts
+    drop = set()
+    doms = {}
+    for key, fs in facts.items():
+        if _range_dom([(op, c) for _, op, c in fs]) is None:
+            return None
+        for i, op, c in fs:                   # greedy: each drop keeps the conjunction equivalent
+            rest = [(o, v) for j, o, v in fs if j != i and j not in drop]
+            if rest and _range_holds(_range_dom(rest), op, c):
+                drop.add(i)
+        doms[key] = _range_dom([(op, c) for _, op, c in fs])
+    out = []
+    for i, p in enumerate(parts):
+        if i in drop:
+            continue
+        if p[0] == 'or':
+            members = []
+            for q in p[1]:
+                r = _range_fact(q)
+                if r and r[0] in doms:
+                    if _range_holds(doms[r[0]], r[1], r[2]):
+                        break                 # one member always true: the OR is
+                    if _range_holds(doms[r[0]], _RANGE_NOT[r[1]], r[2]):
+                        continue              # always false: drop the member
+                members.append(q)
+            else:
+                if not members:
+                    return None
+                if len(members) != len(p[1]):
+                    drop.add(i)
+                    out.append(members[0] if len(members) == 1 else ('or', members))
+                    continue
+                out.append(p)
+                continue
+            drop.add(i)
+            continue
+        out.append(p)
+    return out if drop else parts
+
+
 def simplify(f):
     if type(f) is _Simple:
         return f
@@ -1511,6 +1619,12 @@ def simplify(f):
         for p in parts:                   # x & !x -> False ; x | !x -> True
             if p[0] == 'not' and p[1] in parts:
                 return _Simple(('const', k == 'or'))
+        if k == 'and' and len(parts) > 1:
+            folded = _fold_ranges(parts)
+            if folded is None:
+                return _Simple(('const', False))
+            if folded is not parts:
+                return simplify(('and', folded))
         if not parts:
             return _Simple(('const', k == 'and'))
         return simplify(parts[0]) if len(parts) == 1 else _Simple((k, parts))

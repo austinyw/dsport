@@ -3,7 +3,7 @@ type: task
 title: 'Fold range conditions on one variable'
 description: 'core.simplify keeps OR(GlobalGT(x,11), GlobalLT(x,7)) next to Global(x,1) and chains of !Global(x,k) that an equality already decides; fold conjunctions per variable into intervals.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
@@ -31,3 +31,6 @@ Trigger counts of D1RG2A/D1RG0A measured before and after, all scenarios pass.
 
 ## Depends on
 - Nothing.
+
+## Result (2026-12-03)
+Done: `core._fold_ranges` in `simplify` ([translator internals](/translation/translator-internals.md), range folding). Trigger lines (main's `work/` -> this branch): D1RG2A 3801 -> 3308, D1RG0B 3229 -> 2793, D1RG0A 10210 -> 10197 (its GF flags mostly sit in separate blocks, little to fold), D1RG1D unchanged; all BAF 9.66 -> 9.62 MB. Never-true dialog roots/replies become `False()` instead of `True()`. `stat_roll_lie` (DTG 6002/6003 -> 5002/5003) and `cinematic_screen` (resume point 13 -> 12) hard-code numbers that moved and were updated; 112/112 scenarios pass (`pickup_pile` flaked once under -j4, passed on rerun).
