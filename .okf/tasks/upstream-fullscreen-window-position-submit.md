@@ -24,6 +24,6 @@ Second half of the two-task shape ([GemRB upstream MR conventions](/reference/ge
 The window-position fix is on github.com/gemrb/gemrb in its own PR. The links are recorded.
 
 ## Steps
-1. Push `pr-upstream-fullscreen-window-position` (head `ffca9c81f`, one signed commit) to `origin` (austinyw/gemrb): `git -C 'D:\Downloads\gemrb\gemrb' push -u origin pr-upstream-fullscreen-window-position`.
+1. Push `pr-upstream-fullscreen-window-position` (head `ffca9c81f`, one signed commit) to `origin` (austinyw/gemrb): `git -C 'D:\Downloads\gemrb\gemrb' push -u origin pr-upstream-fullscreen-window-position`. Done 2026-12-03 (`origin` head `ffca9c81f`); the issue and PR are not opened yet.
 2. Open the issue from `D:\Downloads\gemrb\pr-text\issue-fullscreen-window-position.md`, then the PR from `pr-fullscreen-window-position.md` with `Fixes #<issue>`.
 3. A short session checks the pushed commits against the drafts, records the links in [GemRB reference](/reference/gemrb-reference.md), and sets this task `done`.
