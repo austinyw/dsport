@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: NextTriggerObject should set the Sender of the next trigger'
 description: 'GemRB''s ReadCondition replaces the next trigger''s object parameter with NextTriggerObject''s object instead of evaluating the next trigger as that object (IESDP), so NextTriggerObject(X) Range(Player1,r) becomes Range(X,r) from the owner and LOCALS checks ignore it.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: M
 depends_on: [/tasks/gemrb-source-build.md]
@@ -64,3 +64,9 @@ I used Claude (an AI assistant) to write this change and the test; I have review
 Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Who does what", user decision 2026-12-02): this task does everything Claude can do, including the owed `/code-review medium` (unattended workers may now run it, at medium only); the push and PR are [upstream-next-trigger-object-submit](/tasks/upstream-next-trigger-object-submit.md). Any "for the user" steps above that are review or checks now belong here.
 - The test runner is `tools/gemrb_next_trigger_object_test.py`.
 - rebase `pr-next-trigger-object` on current `upstream/master` (it is on 1900789bd or a6e366082), rebuild with `tools/gemrb_build.py`, rerun the test above; clang-format 17 on the changed lines (`D:\Downloads\gemrb\tools-cf17\clang_format\data\bin\clang-format.exe`, see the conventions); `/code-review medium` on the branch (commit first) and fix the real findings; `tools/upstream_check.py lint` exit 0; search open upstream issues/PRs for the same fix (`gh`); write the issue and PR texts to `D:\Downloads\gemrb\pr-text\issue-next-trigger-object.md` / `pr-next-trigger-object.md` (from the draft below, if any); then set this task `done`.
+
+## Work session (2026-12-03)
+- Rebased `pr-next-trigger-object` on `upstream/master` a6e366082 (clean): now `6bdb9d424`. Rebuilt with `tools/gemrb_build.py` (ok) and reran `tools/gemrb_next_trigger_object_test.py <install> rebased`: `NextTriggerObject(Player1) Range(Player1,1)` runs with Sender PROTAGON and fires DayNight; the control `Range(Player1,1)` runs 12x with Sender AR0100 and never fires; the NoSuchObj block never fires.
+- clang-format 17 on the changed lines: 0 replacements in all three files. `tools/upstream_check.py lint`: 0 findings, exit 0. `git diff --stat upstream/master` lists no `.okf/` path.
+- Upstream search (GitHub search API; `gh` is not permitted unattended): only #90 (2019 feature request, closed; the original implementation) and #2257 (unrelated IDS sync, closed). No open issue or PR on this.
+- Texts: `D:\Downloads\gemrb\pr-text\issue-next-trigger-object.md` and `pr-next-trigger-object.md` (video backend from CMakeCache: SDL2 + OPENGL_BACKEND=OpenGL).
