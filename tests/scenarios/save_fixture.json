@@ -1,0 +1,14 @@
+{
+  "name": "save_fixture",
+  "about": "Makes the save 'harness start' that start_from_save starts from (its start.save_by; task harness-start-from-save): deletes an older save of that name, sets the global DS_SAVETEST=5 (no game script uses it) and saves.",
+  "start": {
+    "area": "D1RG2A",
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 800},
+    {"py": "import GUICommon\nGUICommon.SetSaveDir()\nfor g in GemRB.GetSaveGames():\n  if g.GetName() == 'harness start':\n    GemRB.DeleteSaveGame(g)\nGemRB.SetGlobal('DS_SAVETEST', 'GLOBAL', 5)\nGemRB.SaveGame(None, 'harness start')\nprint('saved')", "time": 1500},
+    {"expect": "Global(\"DS_SAVETEST\",\"GLOBAL\",5)", "label": "global set before the save"}
+  ]
+}
