@@ -206,7 +206,8 @@ class Ctx:
         of them (core.mirror_formula) -> the formula on the mirror global, recorded so that
         bafbuild.mirror_blocks keeps the global in the creature's script. None: `oid` is no creature the build
         makes (no CRE to carry the script). Several copies can exist (placed more than once, or a
-        TRANSFORM/CLONE template): then the count alone decides (a dead copy leaves it, Die()); an object
+        TRANSFORM/CLONE template): then the count alone decides (a dead copy leaves it, Die(); it is an area
+        variable, so copies in an area the party left do not count elsewhere); an object
         placed once is also tested as in the reader's area and alive (DS: 999 when it is not there)."""
         if not hasattr(self, 'range_mirrors'):
             self.range_mirrors = {}       # oid -> {r}
@@ -218,7 +219,7 @@ class Ctx:
         if not self._placed[oid] and oid not in self.creatures:
             return None
         self.range_mirrors.setdefault(oid, set()).add(r)
-        near = ('lit', f'GlobalGT("{C.mirror_var(oid, r)}","GLOBAL",0)')
+        near = ('lit', f'GlobalGT("{C.mirror_var(oid, r)}","MYAREA",0)')
         if self._placed[oid] > 1 or oid in self.creatures or oid in self.templates:
             return near
         name = f'"{C.obj_script_name(oid)}"'
