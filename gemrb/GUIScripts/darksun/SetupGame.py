@@ -8,7 +8,8 @@
 #   the kit's abilities (CLABGLAD via GUICommon.ResolveClassAbilities, as BG2 chargen does),
 # - a harness scenario's custom party: a list of member specs in start "party", made into chargen drafts
 #   by DSHarness.PartyDrafts and finalized like a custom party, or
-# - Party 0, the demo's protagonist alone: harness scenarios without "party" (DSHarness.ScenarioParty).
+# - Party 0, the demo's protagonist alone: harness scenarios with "party": 0 (without "party" they get
+#   pregen party 1, DSHarness.ScenarioParty).
 import GemRB
 import Start
 from GUIDefines import *

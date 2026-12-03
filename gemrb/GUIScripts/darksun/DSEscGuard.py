@@ -34,11 +34,19 @@ def _OnEsc():
 	import sys
 	store = sys.modules.get("GUISTORE")
 	if store and getattr(store, "S", {}).get("win"):
+		# an item description over the store goes first (task store-item-info)
+		if store.CloseInfo():
+			print("[DSEscGuard] Esc caught: close the item description")
+			return
 		print("[DSEscGuard] Esc caught: close the store")
 		store.CloseStoreWindow()
 		return
 	# the modal menu does not disable GAMEWIN's hotkeys, so this guard also gets the Esc that closes it
 	import DSPauseMenu
+	if DSPauseMenu.IsNaming():
+		print("[DSEscGuard] Esc caught: close the save-name window")
+		DSPauseMenu.CloseSaveName()
+		return
 	if DSPauseMenu.IsOpen():
 		print("[DSEscGuard] Esc caught: close the pause menu")
 		DSPauseMenu.Close()

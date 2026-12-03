@@ -45,17 +45,22 @@ def instance_counts(areas):
     return out
 
 
+# the slot table the game runs with: ours (gemrb/override, the demo's rows plus master's SAVEORDER column), which
+# Stage B copies over the demo's; reading it here rather than the GemRB install keeps Stage A install-independent
+SLOTTYPE = os.path.join(paths.SRC, 'override', 'slottype.2da')
+
+
 def backpack_words(path=None):
     """Slot-table word indexes of the backpack slots: CRE word i is the slot of slottype.2da row i + 1 (the fist,
     row 0, is not saved; CREImporter::ReadInventory), and backpack rows have SLOTTYPE -1."""
-    path = path or os.path.join(paths.DEMO, 'override', 'slottype.2da')
+    path = path or SLOTTYPE
     rows = [ln.split() for ln in open(path).read().splitlines()[3:] if ln.strip()]
     return [i - 1 for i, r in enumerate(rows) if i > 0 and len(r) > 1 and r[1] == '-1']
 
 
 def slot_words_by_type(path=None):
     """{SLOTTYPE bit: [CRE slot words]} for the equipment rows of slottype.2da (word i = row i + 1, as above)."""
-    path = path or os.path.join(paths.DEMO, 'override', 'slottype.2da')
+    path = path or SLOTTYPE
     rows = [ln.split() for ln in open(path).read().splitlines()[3:] if ln.strip()]
     out = {}
     for i, r in enumerate(rows):
@@ -171,19 +176,22 @@ class ActorBuilder:
             if m.get('name'):
                 self.names[m['rdff']] = m['name']
         self.item_recs = {r['rdff']: r for r in recs}
-        self.items = items.converted_ids(game.gpldata, recs)   # rdff ids that become DI<rdff>.ITM
+        self.types = items.base_types(game)
+        self.items = items.converted_ids(self.types, recs)     # rdff ids that become DI<rdff>.ITM
         self.backpack = backpack_words()
         self.slot_types = slot_words_by_type()
-        self.types = items.read_it1r(game.gpldata)
         self.monsters = {m['rdff_id']: m for m in json.load(open(os.path.join(records_dir, 'monsters.json')))}
         for i, m in self.monsters.items():
             self.names[i] = m['name'].split('\x04')[0]
         self.done = {}                               # oid -> cre resref
         self.template = open(os.path.join(paths.DEMO, 'override', 'rabbit.cre'), 'rb').read()
-        self.pal = game.default_pal
+        self.pal = game.world_pal                    # PCs, script-created creatures: no region known
+        self.done_pal = {}                           # oid -> palette its BAM was written with
+        self.pal_clash = set()                       # oids placed in regions whose palettes differ
         self.naturals = {}                           # natural-attack ITM resref -> (dice, sides, bonus)
         self.invisible = set()                       # door leaves drawn by their ARE door (no sprite)
-        self.casts = creature_spells.CastRules()     # DSUN.EXE spell sets and slot rows (memorised spells)
+        # DSUN.EXE spell sets and slot rows (memorised spells); DS2's spell sets are its own (ds2-creature-spells)
+        self.casts = None if game.ds2 else creature_spells.CastRules()
 
     def candidates(self, region):
         ids = trigger_ids(self.g.gpldata, region.id)
@@ -196,7 +204,7 @@ class ActorBuilder:
             if scmd == 2 or i in self.monsters:
                 ids.add(i)
         # door leaves and toggled scenery are drawn by their ARE door (doors.region_doors)
-        self.invisible.update(i for i in ids if doors.is_door(i) or doors.is_toggle_scenery(self.g, i, region))
+        self.invisible.update(i for i in ids if doors.is_door(self.g, i) or doors.is_toggle_scenery(self.g, i, region))
         return ids
 
     def name_source(self, tra, path):
@@ -206,16 +214,18 @@ class ActorBuilder:
         lines += [f'{cre}: "@{tra.ref(name)}"' for cre, name in sorted(self.cre_names.items())]
         open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
 
-    def pc_figures(self):
+    def pc_figures(self, game=None):
         """Writes the party figures (sprites.PC_FIGURE_OJFF..) as files DPCnn{G1,G1E} and their avatars.2da rows
-        (animation rules.PC_ANIM_BASE + n; the half-elves reuse the humans' files, like DS1); returns the count."""
-        o, by_bmp = self.g.objex, {}
+        (animation rules.PC_ANIM_BASE + n; the half-elves reuse the humans' files, like DS1); returns the count.
+        game: the Game whose OBJEX holds them (default self.g; the DS2 build passes DS1's, see build_ds2)."""
+        game = game or self.g
+        o, pal, by_bmp = game.objex, game.world_pal, {}
         for n in range(sprites.PC_FIGURES):
             oj = o.get('OJFF', sprites.PC_FIGURE_OJFF + n)
             bmp, _sc = struct.unpack_from('<HH', oj, 12)
             if bmp not in by_bmp:
                 by_bmp[bmp] = prefix = f'DPC{n:02d}'
-                bam = sprites.creature_bam(o.get('BMP ', bmp), self.pal)
+                bam = sprites.creature_bam(o.get('BMP ', bmp), pal)
                 for suf in ('G1', 'G1E'):
                     open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
             p = by_bmp[bmp]
@@ -223,9 +233,12 @@ class ActorBuilder:
             self.avatars.append(f'0x{rules.PC_ANIM_BASE + n:04x}     {p:<10} {p:<10} {p:<10} {p:<10} 3          {PC_SPACE}          1          *')
         return sprites.PC_FIGURES
 
-    def build(self, oid):
+    def build(self, oid, pal=None):
+        """pal: the palette of the region the object is placed in (None: the world palette, self.pal)."""
         if oid in self.done:
             return self.done[oid]
+        pal = self.pal if pal is None else pal
+        self.done_pal[oid] = pal
         o = self.g.objex
         oj = o.get('OJFF', oid)
         xo, yo = struct.unpack_from('<hh', oj, 2)    # OJFF +2/+4 anchor (+0 is the flags word)
@@ -236,11 +249,11 @@ class ActorBuilder:
         prefix = f'D{n:04X}'                          # 5 chars; files D0000G1 / D0000G1E
         if oid in self.invisible:
             # a door leaf that hosts scripts: the ARE door draws it; the actor only keeps its clickable feet circle
-            bam = F.write_bam([(np.zeros((1, 1), np.uint8), 0, 0)], [[0]] * 48, self.pal)
+            bam = F.write_bam([(np.zeros((1, 1), np.uint8), 0, 0)], [[0]] * 48, pal)
         elif sprites.is_creature_sprite(chunk, scmd):
-            bam = sprites.creature_bam(chunk, self.pal)
+            bam = sprites.creature_bam(chunk, pal)
         else:
-            bam = sprites.static_bam(chunk, self.pal, anchor=(xo, yo))
+            bam = sprites.static_bam(chunk, pal, anchor=(xo, yo))
         for suf in ('G1', 'G1E'):
             open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
         self.avatars.append(f'0x{anim_id:04x}     {prefix:<10} {prefix:<10} {prefix:<10} {prefix:<10} 3          1          1          *')
@@ -273,15 +286,20 @@ class ActorBuilder:
                          default_script='' if oid in self.invisible else mind_script(m.get('mind', 2)),
                          attacks=F.apr_code(halves), saves=m.get('saves') or (),
                          levels=[lv for _c, lv in m.get('classes') or []], alignment=ds_alignment(m.get('alignment')),
-                         weapon=weapon, spells=self.casts.memorised(m) if m else ())
+                         weapon=weapon, spells=self.casts.memorised(m) if m and self.casts else ())
         open(os.path.join(self.out, cre_ref + '.CRE'), 'wb').write(cre)
         self.done[oid] = cre_ref
         return cre_ref
 
-    def add_to_area(self, area):
+    def add_to_area(self, area, pal=None):
+        """pal: the region's palette. DS draws a region's sprites with the region's VGA palette, so its
+        tinted (80-127, 224-239) and cycling (240-252) entries differ by region; a sprite placed in several
+        regions keeps the palette of the first one built (one BAM per object; see self.pal_clash)."""
         seen = {}
         for oid, x, y, mirror in area.placements:
-            cre = self.build(oid)
+            if pal is not None and oid in self.done and self.done_pal.get(oid) != pal:
+                self.pal_clash.add(oid)
+            cre = self.build(oid, pal)
             k = seen[oid] = seen.get(oid, 0) + 1
             act = {'oid': oid, 'name': self.names.get(oid, cre), 'x': x, 'y': y, 'cre': cre,
                    'orient': 12 if mirror else 0}

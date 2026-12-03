@@ -14,6 +14,9 @@
 #                                    creature (its feet: GemRB hit-tests the selection circle),
 #                                    aimed at its screen position (Aim); "center": false keeps the view
 #   {"do": "IE action", "who": 1}    run an action as party member `who` (default 1; 0 = the area)
+#                                    who 0 clears the hovered actor first (GemRB runs slot 0 on the
+#                                    hover object); a door, container or info point under the mouse
+#                                    still takes the action, so keep the mouse off those for who 0
 #   {"key": "esc"}                   the driver posts a key press to the game window
 #   {"talk": "DS318", "dlg": "G..."} the actor starts its dialog with Player1
 #   {"say": "text" | 3}              choose a reply by text substring or transition index
@@ -27,6 +30,8 @@
 #   {"wait": ms}                     do nothing for a while
 #   {"until": "<trigger>", "timeout": ms}     wait until a trigger is true
 #   {"py": "code", "retry": ms}      run Python; "retry" reruns it each tick while it raises, up to ms
+#   {"press": ["DSPAUSE", "Save game"]}   press a button of an in-game window (see Press); pressing
+#                                   the pause menu's Main menu acts as a "to_menu" step
 # Pages without replies are passed automatically when the next step is a "say" (auto_continue).
 # menu_steps (Start / CharGen screens, before the game) take "py", "shot", "wait", "key" and:
 #   {"press": ["WIN_CG_HUB", 10]}    press a button (by ID, or by button text) through GemRB's events, see Press
@@ -65,15 +70,19 @@ def Emit(ev, **kw):
 
 def ScenarioParty():
 	"""SetupGame.py asks before the game starts: the scenario's start "party" (1-5, a pregen party,
-	tools/pregens.py), a list of member specs (a custom party, see PartyDrafts), or 0 (default) for the
-	demo's protagonist alone, as all older scenarios expect."""
+	tools/pregens.py), a list of member specs (a custom party, see PartyDrafts), or 0 for the demo's
+	protagonist alone. The default is pregen party 1 (task scenarios-on-pregens), so dialogs that test
+	Race/Class/Gender and party counts see a party the game makes."""
 	try:
 		with open(os.path.join(DIR, "scenario.json"), encoding="utf-8") as f:
-			party = json.load(f).get("start", {}).get("party", 0)
+			party = json.load(f).get("start", {}).get("party", DEFAULT_PARTY)
 		return party if isinstance(party, list) else int(party)
 	except Exception as e:
 		print("[DSHarness] cannot read scenario party: %r" % (e,))
-		return 0
+		return DEFAULT_PARTY
+
+
+DEFAULT_PARTY = 1   # "Slaves of the Pens" (Torvak, Seline, Navo, Kitik)
 
 
 def ScenarioSave():
@@ -94,6 +103,21 @@ def ScenarioSave():
 			return g
 	print("[DSHarness] start save %r not found" % name)
 	return None
+
+
+def SaveAs(name):
+	"""Save the game under `name`, replacing an older save of that name. GemRB master's
+	GemRB.SaveGame(save, name) without a preview dereferences a null preview (0xC0000005), so pass
+	GetGamePreview() as its 4th argument; 0.9.5 takes no preview (TypeError, nothing saved yet)."""
+	import GUICommon
+	GUICommon.SetSaveDir()
+	for g in GemRB.GetSaveGames():
+		if g.GetName() == name:
+			GemRB.DeleteSaveGame(g)
+	try:
+		return GemRB.SaveGame(None, name, -1, GemRB.GetGamePreview())
+	except TypeError:
+		return GemRB.SaveGame(None, name)
 
 
 STAT_KEYS = ("STR", "DEX", "CON", "INT", "WIS", "CHA")
@@ -123,6 +147,16 @@ def PartyDrafts(specs):
 			d["stats"] = [int(v) for v in stats]
 		drafts.append(d)
 	return drafts
+
+
+def QuittingToMenu():
+	"""The game quits to the start menu (a "to_menu" step, or the pause menu's Main menu pressed by a
+	"press" step): Start.py then runs the scenario's return_steps (StartMenu), and entering a game again
+	continues with the step after the current one (Start)."""
+	if not S.get("in_game"):
+		return
+	Emit("to_menu", step=S["step"])
+	S.update(resume_step=S["step"], phase="to_menu", in_game=False)
 
 
 def HasMenuSteps():
@@ -399,11 +433,12 @@ def Aim(cur, now):
 	info = GemRB.GetAreaInfo()
 	m = (info["PositionX"], info["PositionY"])
 	still, a["m"] = m == a.get("m"), m
-	if pt and still and now < a["settle"]:
-		# give MoveViewPoint time to run: the point near the centre (within a quarter screen); after
-		# "settle" any still view will do (a point by the area's edge cannot be centred)
-		still = (abs(pt[0] - m[0]) * 4 < GemRB.GetSystemVariable(SV_WIDTH)
-		         and abs(pt[1] - m[1]) * 4 < GemRB.GetSystemVariable(SV_HEIGHT))
+	if pos and still and now < a.get("settle", 0):
+		# give MoveViewPoint / MoveViewObject time to run (actions, late under load: talk-click-serf-flaky):
+		# the point near the centre (within a quarter screen); after "settle" any still view will do (a
+		# point by the area's edge cannot be centred)
+		still = (abs((pos & 0xFFFF) - m[0]) * 4 < GemRB.GetSystemVariable(SV_WIDTH)
+		         and abs((pos >> 16) - m[1]) * 4 < GemRB.GetSystemVariable(SV_HEIGHT))
 	if not (pos and still):
 		if now > a["deadline"]:
 			del S["aim"]
@@ -414,6 +449,9 @@ def Aim(cur, now):
 	w, h = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
 	dx, dy = x - m[0], y - m[1]
 	if abs(dx) * 2 >= w or abs(dy) * 2 >= h:
+		if now <= a["deadline"]:           # the view may still be on its way: aim again next tick
+			S["aim"] = a
+			return
 		Emit("fail", step=S["step"], msg="click: the target is off screen", who=cur["click"], pos=[x, y], mouse=m)
 		return
 	# GemRB acts on clicks for the selected party members only
@@ -980,6 +1018,8 @@ def _Tick():
 			# SaveObjectLocation has no merged strings: the engine names the variable by its first string alone
 			GemRB.ExecuteString('SaveObjectLocation("GLOBAL%s","","%s")' % (AIM_VAR, st["click"]), 1)
 			S["aim"] = {"deadline": now + st.get("aim_timeout", 5000) / 1000.0}
+			if st.get("center", True):
+				S["aim"]["settle"] = now + 3.0
 			Emit("hover", delay=300)              # driver: rest the mouse on the window centre
 			S["wait_until"] = now + 1.0            # then the aim (a blocking step, above) posts the click
 			return
@@ -995,8 +1035,18 @@ def _Tick():
 		Emit("key", key=st["key"], delay=st.get("delay", 300))
 		S["wait_until"] = now + st.get("time", 1000) / 1000.0
 		return
+	if k == "type":  # text typed by the driver into the focused control (a TextEdit: press it first)
+		Emit("type", text=st["type"], delay=st.get("delay", 200))
+		S["wait_until"] = now + st.get("time", 1500) / 1000.0
+		return
 	if k == "do":
-		GemRB.ExecuteString(st["do"], st.get("who", 1))
+		who = st.get("who", 1)
+		if who == 0:
+			# ExecuteString with slot 0 runs on GameControl's hover object and falls back to the area only
+			# when nothing is hovered: drop the hovered actor first (doors, containers and info points under
+			# the mouse still win; see the header)
+			GemRB.GameControlLocateActor(-1)
+		GemRB.ExecuteString(st["do"], who)
 		Emit("do", action=st["do"])
 		S["wait_until"] = now + st.get("time", 500) / 1000.0
 		return
@@ -1052,10 +1102,19 @@ def _Tick():
 	if k == "to_menu":
 		# quit to the start menu as GUISAVE's quit does; Start.py then runs the scenario's return_steps
 		# (StartMenu), and entering a game again continues with the step after this one (Start)
-		Emit("to_menu", step=S["step"])
-		S.update(resume_step=S["step"], phase="to_menu", in_game=False)
+		QuittingToMenu()
 		GemRB.QuitGame()
 		GemRB.SetNextScript("Start")
+		return
+	if k == "press":
+		# press a button of an in-game window (e.g. ["DSPAUSE", "Save game"]), as the menu step does; a
+		# press that quits to the start menu (the pause menu's Main menu) acts as a "to_menu" step
+		err = Press(st["press"], st.get("mouse", S["sc"].get("press_mouse", True)))
+		if err:
+			Emit("fail", step=S["step"], msg="press %s: %s" % (st["press"], err))
+			Finish("press failed")
+			return
+		S["wait_until"] = now + st.get("time", 1000) / 1000.0
 		return
 	if k == "continue_shown":
 		# expect: the continue/end button is drawn (not covered by the dialog panel). Two shots, with the
