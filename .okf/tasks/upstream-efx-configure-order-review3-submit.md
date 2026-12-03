@@ -3,7 +3,7 @@ type: task
 title: 'PR #2594 review round 3: answer lynx on the IS_ATTRIBUTE_SUPPORTED remark'
 description: 'lynx does not follow our remark that platforms/apple never includes Helpers.cmake (thinking of the top-level project). Reply only: the Xcode build phase runs cmake on platforms/apple as its own project, which fails on master. A short session records it.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 3
 size: XS
 depends_on: [/tasks/upstream-efx-configure-order-review2-submit.md]
@@ -25,3 +25,6 @@ generated:
 ## Steps
 1. The user answers lynx inline from the facts in `D:\Downloads\gemrb\pr-text\review-replies-2594-2596.md` ("round 3").
 2. A short session records the reply (and any answer) in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`; a new request from lynx becomes a new work task.
+
+## Outcome (2026-12-03)
+The user posted the reply inline (21:49Z). lynx (21:58Z): "Ok, so that's just a hallucination then, since that's not a supported way to build it. The cmake files under platform are just extra modules." So the round-2 remark about the Apple project was wrong in substance: we cited an unsupported, leftover path (the Xcode Run Script) as if it were a build GemRB supports, without checking CI or docs. No code change follows (the `dlfcn.h` removal is what lynx asked for). [upstream-cmake-apple-project](/tasks/upstream-cmake-apple-project.md) is dropped; the lesson is in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). #2594 is otherwise waiting for lynx (no open request).
