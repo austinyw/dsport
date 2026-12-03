@@ -379,3 +379,4 @@
 403 SetGlobalRandom(S:Name*,S:Area*,I:Min*,I:Max*)
 404 SetGlobalTimerRandom(S:Name*,S:Area*,I:Min*,I:Max*)
 405 ForceAIScript(S:ScriptFile*,O:Target*,I:Level*)
+406 PlaySoundNotRanged(S:Sound*)
