@@ -3,7 +3,7 @@ type: task
 title: 'GemRB crashes when an actor stance has no animation BAM'
 description: 'With CHMB1G1.BAM removed, Player1 in READY stance logged 421 "Couldn''t create animationfactory" errors and then GemRB died with an access violation (0xC0000005); find where and whether it is an upstream bug.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 4
 size: M
 depends_on: []
@@ -66,3 +66,8 @@ have reviewed and understand it.
 - [ ] I extended the documentation, if necessary (not needed)
 - [ ] The proposed change builds also on our build bots (check after submission)
 ```
+
+## Reshaped (2026-12-02): open work task
+Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Who does what", user decision 2026-12-02): this task does everything Claude can do, including the owed `/code-review medium` (unattended workers may now run it, at medium only); the push and PR are [gemrb-crash-missing-animation-submit](/tasks/gemrb-crash-missing-animation-submit.md). Any "for the user" steps above that are review or checks now belong here.
+- Redo the 0.9.5 backport (`test-playsequence-missing-anim`) if the fix changes, and rerun `tests/scenarios/upstream/missing_stance_anim.json` on it.
+- rebase `pr-playsequence-missing-anim` on current `upstream/master` (it is on 1900789bd or a6e366082), rebuild with `tools/gemrb_build.py`, rerun the test above; clang-format 17 on the changed lines (`D:\Downloads\gemrb\tools-cf17\clang_format\data\bin\clang-format.exe`, see the conventions); `/code-review medium` on the branch (commit first) and fix the real findings; `tools/upstream_check.py lint` exit 0; search open upstream issues/PRs for the same fix (`gh`); write the issue and PR texts to `D:\Downloads\gemrb\pr-text\issue-playsequence-missing-anim.md` / `pr-playsequence-missing-anim.md` (from the draft below, if any); then set this task `done`.

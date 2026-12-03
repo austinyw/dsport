@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: NextTriggerObject should set the Sender of the next trigger'
 description: 'GemRB''s ReadCondition replaces the next trigger''s object parameter with NextTriggerObject''s object instead of evaluating the next trigger as that object (IESDP), so NextTriggerObject(X) Range(Player1,r) becomes Range(X,r) from the owner and LOCALS checks ignore it.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 5
 size: M
 depends_on: [/tasks/gemrb-source-build.md]
@@ -59,3 +59,8 @@ I used Claude (an AI assistant) to write this change and the test; I have review
 - [x] Tested in-game (demo)
 ```
 (Check the checklist against the current `.github/PULL_REQUEST_TEMPLATE.md` and tick clang-format only after running it.)
+
+## Reshaped (2026-12-02): open work task
+Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Who does what", user decision 2026-12-02): this task does everything Claude can do, including the owed `/code-review medium` (unattended workers may now run it, at medium only); the push and PR are [upstream-next-trigger-object-submit](/tasks/upstream-next-trigger-object-submit.md). Any "for the user" steps above that are review or checks now belong here.
+- The test runner is `tools/gemrb_next_trigger_object_test.py`.
+- rebase `pr-next-trigger-object` on current `upstream/master` (it is on 1900789bd or a6e366082), rebuild with `tools/gemrb_build.py`, rerun the test above; clang-format 17 on the changed lines (`D:\Downloads\gemrb\tools-cf17\clang_format\data\bin\clang-format.exe`, see the conventions); `/code-review medium` on the branch (commit first) and fix the real findings; `tools/upstream_check.py lint` exit 0; search open upstream issues/PRs for the same fix (`gh`); write the issue and PR texts to `D:\Downloads\gemrb\pr-text\issue-next-trigger-object.md` / `pr-next-trigger-object.md` (from the draft below, if any); then set this task `done`.
