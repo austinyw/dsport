@@ -3,7 +3,7 @@ type: task
 title: 'Upstream issue/PR: Amiga and Vita path overrides never reach config.h'
 description: 'cmake/Helpers.cmake includes platforms/amiga/amiga.cmake and platforms/vita/vita.cmake inside FUNCTION(CONFIGURE_*_SPECIFICS), so their plain SET() of FONTS_DIR, DATA_DIR, SYSCONF_DIR, CMAKE_CXX_FLAGS and others is lost when the function returns.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 4
 size: S
 depends_on: [/tasks/upstream-efx-configure-order.md]
@@ -32,3 +32,13 @@ Amiga and Vita builds get the paths and flags their platform files set.
 
 ## Done when
 A commit on `pr-cmake-platform-scope` (or an issue text only, if untestable) is ready; `task_state: needs-user`.
+
+## Result (2026-12-02): commit ready, needs-user
+- **Branch** `pr-cmake-platform-scope` in `D:\Downloads\gemrb\gemrb-wt\pr-cmake-platform-scope`, stacked on `pr-efx-configure-order` (2e08c98df), one SSH-signed commit: `064ac85c2 cmake: keep the Vita and Amiga platform settings out of function scope` (`cmake/Helpers.cmake`, +6/-6: `CONFIGURE_TARGET_PLATFORM_SPECIFICS`, `CONFIGURE_VITA_SPECIFICS`, `CONFIGURE_AMIGA_SPECIFICS` become `MACRO`s; the Apple/Unix/RPi helpers stay functions, so no change there).
+- **Confirmed**: before 553ecf48f, `vita.cmake` was included at top level (flags and libraries worked; its paths never reached `config.h`, which was written earlier). Amiga's file dates from 8c09be396 (2026-11-15) and never worked.
+- **Depends on the efx PR**: the paths reach `config.h` only because that PR writes `config.h` after `CONFIGURE_TARGET_PLATFORM_SPECIFICS`. Push/open the efx PR first; rebase this one on master once it merges, or open it noting the base. If the efx PR is rejected, the flags/libs/`GemRB.cfg.sample` parts still hold but the PR text's `config.h` claims must change.
+- **Tested** (Windows, MSVC, `tools/gemrb_build.py --only configure`, build dirs `gemrb-build/scope-{efx-configure-order,cmake-platform-scope}-{AmigaOS,VITA}`, removable): Amiga `FONTS_DIR` "Fonts:_TrueType" (was the install prefix); Vita `DATA_DIR` "ux0:data/GemRB/", `SYSCONF_DIR` "ux0:/data/GemRB", `CachePath=ux0:data/GemRB/Cache2/` (were defaults). The Vita configure fails at `vita_build_vpk.cmake` (no Vita SDK) identically before and after. `upstream_check.py lint`: 0 findings. No clang-format needed (CMake only).
+- **Review**: the worker run forbids `/code-review`; I reviewed the diff once myself (no locals or `RETURN()` in the new macros, nothing else leaks). A `/code-review medium` on the branch is still owed if the user wants it before pushing.
+- **Texts**: `D:\Downloads\gemrb\pr-text\issue-cmake-platform-scope.md`, `pr-cmake-platform-scope.md` (fill in `#<efx PR>`).
+- **User**: push `pr-cmake-platform-scope` to `origin` after the efx PR, open the issue, then the PR with `Fixes #<issue>`.
+- **Follow-up**: [upstream-cmake-rpi-apple-order](/tasks/upstream-cmake-rpi-apple-order.md).
