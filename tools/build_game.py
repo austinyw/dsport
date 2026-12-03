@@ -266,10 +266,13 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
         if a.name.upper() in scripts:
             a.script = a.name
     # one-shot visual effects that scripts place (REQUEST 17 PLACE_OBJECT)
-    for oid in sorted(getattr(ctx, 'effects', ())):
-        with open(os.path.join(bino, effect_name(oid) + '.BAM'), 'wb') as f:
-            f.write(sprites.effect_bam(g.objex, oid, g.world_pal))
-    print(f'  {len(getattr(ctx, "effects", ()))} placed effects')
+    effects = sorted(getattr(ctx, 'effects', ()))
+    no_art = [o for o in effects if o not in g.objex.types.get('OJFF', {})]   # DS2 3454 (ds2-effects-no-ojff)
+    for oid in effects:
+        if oid not in no_art:
+            with open(os.path.join(bino, effect_name(oid) + '.BAM'), 'wb') as f:
+                f.write(sprites.effect_bam(g.objex, oid, g.world_pal))
+    print(f'  {len(effects) - len(no_art)} placed effects' + (f' (no OJFF: {no_art})' if no_art else ''))
     # object-trigger dispatch scripts -> the CRE's override script slot (0x248)
     nset = 0
     for oid, sname in obj_scripts.items():
