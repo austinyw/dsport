@@ -3,7 +3,7 @@ type: task
 title: 'Upstream SDL2 fix: check GetCursorPos in the WM_MOUSELEAVE handler'
 description: 'SDL2 sends a mouse motion to an uninitialised POINT when GetCursorPos fails in WM_MOUSELEAVE (off the input desktop). Prepare a one-line SDL2 patch so posted clicks on a hidden desktop keep their position; only if the user picks this route.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/harness-mouseleave-garbage.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 A patch for libsdl-org/SDL's SDL2 maintenance branch that skips the leave motion when `GetCursorPos` or `ScreenToClient` fails, ready for the user to push and open as a PR. Do this only if the user picks option 2 in [harness-mouseleave-garbage](/tasks/harness-mouseleave-garbage.md).
+
+**Result:** closed without upstream work (user decision, 2026-12-02): no workaround of SDL's no-AI rule, and the bug only affects the test harness's hidden-desktop mouse, so it is not worth a priority fix. The signed branches stay local in `D:\Downloads\gemrb\SDL`.
 
 ## Context
 - [Building GemRB from source](/reference/gemrb-source-build.md), SDL2.dll: the cause and why no harness-side sequence fixes it.
