@@ -1,20 +1,27 @@
 """Rendered sprite frames (tools/blender/render_sprites.py) -> GemRB creature animation BAMs, avatars.2da TYPE 9.
 
 usage: sprite3d.py bam <frames dir> <out dir> [--prefix D3HM]
-       sprite3d.py install <out dir> <game override dir> [--anim 0x7F00] [--prefix D3HM]
+       sprite3d.py install [<bam dir> [<game override dir>]]   (defaults: paths.SPRITE3D, paths.OVR)
 
 bam: one shared 256-colour palette (0 transparent, 1 shadow, the rest quantized from every frame), each frame
 cropped to its opaque pixels with the feet (frames.json "anchor") as the BAM centre, identical frames stored once,
 and one BAM per IE_ANI_TWO_FILES_3 stance file (CharAnimations::AddMMRSuffix, see the asset-creation reference):
 <prefix><suffix>.BAM for orientations 0-9 and <prefix><suffix>E.BAM for 10-15, each with the 8 direction cycles
-(cycle = orient / 2). Stances the render has no sequence for reuse the nearest one (table STANCES).
-install: copies the BAMs into a built game's override and adds or replaces the avatars.2da row for --anim.
+(cycle = orient / 2). Stances the render has no sequence for reuse the nearest one (table STANCES); HIDE loads
+the bare prefix (and <prefix>E), written as the stand cycle.
+Which animation ids use which rendered prefix is the table gemrb/sprite3d.json. build_game.py calls add_to_game()
+after writing avatars.2da: for every table entry whose BAMs are all in the BAM dir (paths.SPRITE3D) it copies
+them into override and adds the TYPE 9 avatars.2da row; an entry without BAMs is skipped, so the DS sprites stay.
+install: the same, into an already built game (no rebuild after a re-render).
 """
 import argparse, json, os, shutil, sys
 import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(__file__))
 from ie import formats as F
+import paths
+
+TABLE = os.path.join(paths.SRC, 'sprite3d.json')
 
 ALPHA_MIN = 128     # a pixel at least this opaque is drawn, the rest is transparent (BAMv1 has no alpha)
 DIRS = 8
@@ -26,6 +33,7 @@ STANCES = {
     'GH': ('hit', 'fwd'),
     'DE': ('die', 'fwd'), 'GU': ('die', 'rev'), 'SL': ('die', 'last'), 'TW': ('die', 'last'),
     'WK': ('walk', 'fwd'),
+    '': ('stand', 'fwd'),           # HIDE: no suffix
 }
 
 
@@ -98,34 +106,66 @@ def build(frames_dir, out_dir, prefix):
     print(f'{len(written)} BAMs in {out_dir}: {len(frames)} distinct frames, tallest {h} px, prefix {prefix}')
 
 
-def install(out_dir, override, anim, prefix):
-    n = 0
-    for name in os.listdir(out_dir):
-        if name.upper().startswith(prefix) and name.upper().endswith('.BAM'):
-            shutil.copy2(os.path.join(out_dir, name), os.path.join(override, name))
-            n += 1
-    path = os.path.join(override, 'avatars.2da')
-    lines = open(path, encoding='latin-1').read().rstrip('\n').split('\n')
-    key = f'0x{anim:04x}'
-    row = f'{key}     {prefix:<10} {prefix:<10} {prefix:<10} {prefix:<10} 9          1          1          *'
-    lines = [l for l in lines if l.split()[:1] != [key] and l.lower().split()[:1] != [key]]
-    lines.append(row)
-    open(path, 'w', encoding='latin-1', newline='\n').write('\n'.join(lines) + '\n')
-    print(f'installed {n} BAMs and avatars.2da row {key} (TYPE 9) into {override}')
+def bam_names(prefix):
+    """The BAM resrefs (upper case) a TYPE 9 animation with this prefix loads (check_anims.stance_bams)."""
+    return sorted({(prefix + suffix + e).upper() for suffix in STANCES for e in ('', 'E')})
+
+
+def read_table(path=TABLE):
+    """gemrb/sprite3d.json -> [{'anim': int, 'prefix': str, 'space': int, 'palette': int, 'for': str}]."""
+    return [{'anim': int(e['anim'], 0), 'prefix': e['prefix'].upper(), 'space': e.get('space', 1),
+             'palette': e.get('palette', 1), 'for': e.get('for', '')}
+            for e in json.load(open(path, encoding='utf-8'))['anims']]
+
+
+def avatar_row(e):
+    p = e['prefix']
+    return (f"0x{e['anim']:04x}     {p:<10} {p:<10} {p:<10} {p:<10} 9          "
+            f"{e['space']:<10} {e['palette']:<10} *")
+
+
+def add_to_game(ovr, bam_dir=None, table=TABLE, log=print):
+    """Copy the BAMs of every table entry that has all of them in bam_dir into ovr and add (or replace) its
+    avatars.2da row there. -> the entries added."""
+    bam_dir = bam_dir or paths.SPRITE3D
+    have = ({n.upper()[:-4]: n for n in os.listdir(bam_dir) if n.upper().endswith('.BAM')}
+            if os.path.isdir(bam_dir) else {})
+    added = []
+    for e in read_table(table):
+        want = bam_names(e['prefix'])
+        miss = [n for n in want if n not in have]
+        if miss:
+            if len(miss) < len(want):           # a partial set is a broken render, not a build without one
+                log(f"  sprite3d: WARNING 0x{e['anim']:04x} {e['prefix']} skipped, missing {' '.join(miss)}")
+            continue
+        for n in want:
+            shutil.copy2(os.path.join(bam_dir, have[n]), os.path.join(ovr, n + '.BAM'))
+        added.append(e)
+    if added:
+        path = os.path.join(ovr, 'avatars.2da')
+        keys = {f"0x{e['anim']:04x}" for e in added}
+        lines = open(path, encoding='latin-1').read().rstrip('\n').split('\n')
+        lines = [l for l in lines if (l.split()[:1] or [''])[0].lower() not in keys]
+        lines += [avatar_row(e) for e in added]
+        open(path, 'w', encoding='latin-1', newline='\n').write('\n'.join(lines) + '\n')
+        log('  sprite3d: rendered animations ' + ', '.join(f"0x{e['anim']:04x} {e['prefix']}" for e in added)
+            + f' (TYPE 9, from {bam_dir})')
+    return added
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('cmd', choices=['bam', 'install'])
-    ap.add_argument('src')
-    ap.add_argument('dst')
+    ap.add_argument('src', nargs='?')
+    ap.add_argument('dst', nargs='?')
     ap.add_argument('--prefix', default='D3HM')
-    ap.add_argument('--anim', default='0x7F00')
     a = ap.parse_args()
     if a.cmd == 'bam':
+        if not (a.src and a.dst):
+            ap.error('bam needs <frames dir> <out dir>')
         build(a.src, a.dst, a.prefix.upper())
     else:
-        install(a.src, a.dst, int(a.anim, 0), a.prefix.upper())
+        add_to_game(a.dst or paths.OVR, a.src)
 
 
 if __name__ == '__main__':
