@@ -272,12 +272,13 @@ def trace_var(name):
 
 
 RAND_PIN = 'DSRAND'
-_RANDOMNUM = re.compile(r'\s*RandomNum\(\s*\d+\s*,\s*(\d+)\s*\)\s*', re.I)
+_RANDOMNUM = re.compile(r'\s*(!?)\s*RandomNum\(\s*\d+\s*,\s*(\d+)\s*\)\s*', re.I)
 
 
 def pin_random(lines):
     """Traced builds: a top-level RandomNum(n,k) becomes (DSRAND = k) or (DSRAND = 0 and RandomNum(n,k)),
-    as two OR groups. Play leaves DSRAND at 0 (random as before); the test harness sets it so the engine and
+    as two OR groups, and !RandomNum(n,k) its negation (exclusive reply cases, dlgbuild.exclusive_alts).
+    Play leaves DSRAND at 0 (random as before); the test harness sets it so the engine and
     its own dialog model take the same random branch (they roll separately otherwise)."""
     out, in_or = [], 0
     for ln in lines:
@@ -288,8 +289,12 @@ def pin_random(lines):
             in_or = int(s[3:s.index(')')])
         else:
             m = _RANDOMNUM.fullmatch(ln)
+            if m and m.group(1):   # !RandomNum(n,k): DSRAND != k and (DSRAND != 0 or !RandomNum(n,k))
+                out += [f'!Global("{RAND_PIN}","GLOBAL",{m.group(2)})',
+                        'OR(2)', f'!Global("{RAND_PIN}","GLOBAL",0)', s]
+                continue
             if m:
-                pin = f'Global("{RAND_PIN}","GLOBAL",{m.group(1)})'
+                pin = f'Global("{RAND_PIN}","GLOBAL",{m.group(2)})'
                 out += ['OR(2)', pin, f'Global("{RAND_PIN}","GLOBAL",0)', 'OR(2)', pin, s]
                 continue
         out.append(ln)
