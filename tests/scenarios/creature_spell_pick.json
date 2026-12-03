@@ -1,0 +1,20 @@
+{
+  "name": "creature_spell_pick",
+  "about": "Creature casters pick spells by DS's weights (task creature-spell-weights; tools/dscombat.py writes DSCOMBAT). Once a round each memorised spell rolls 1d<SpellWeights>, touch spells only with an enemy in reach, and the highest is cast; each cast adds 1 to GLOBAL DSC<SPIN id>. The arena bout of bout_pacing runs to its end: Celgor (set 1: Magic Missile 40 x5, Melf's Acid Arrow 25 x4, Fireball 63 x3, Ice Storm 59 x2, Cone of Cold 55 x1) casts several spells, more than one kind (the old fixed order cast Cone of Cold, then Fireball x3, then Ice Storm), never Cause Disease (weight 0) and no spell he lacks. The weighted mix itself is checked by tools/dscombat.py --selftest (the generated pick blocks against DS's rule, 40000 picks each); first-pick odds for set 1: Fireball 0.37, Ice Storm 0.30, Cone of Cold 0.25, Magic Missile 0.07, Acid Arrow 0.01.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312]
+  },
+  "timeout": 200,
+  "steps": [
+    {"until": "Global(\"GF009\",\"GLOBAL\",1)", "timeout": 10000},
+    {"wait": 1500},
+    {"dialog": "S002E051"},
+    {"continue": true},
+    {"wait": 1500},
+    {"expect": "Global(\"DSBOUT\",\"GLOBAL\",1)", "label": "REQUEST 14 started the bout"},
+    {"until": "Global(\"DSBOUT\",\"GLOBAL\",2)", "timeout": 150000},
+    {"py": "import GemRB\nsids = [137, 132, 59, 120, 28, 33, 54, 46, 115, 87, 109, 23, 9, 19, 96, 98, 79, 73]\nn = {s: GemRB.GetGameVar('DSC%03d' % s) for s in sids}\ncast = {s: c for s, c in n.items() if c}\nprint('casts', cast)\nassert sum(cast.values()) >= 3, cast\nassert len(cast) >= 2, cast\nassert set(cast) <= {9, 19, 28, 46, 59}, cast\nassert cast.get(28, 0) <= 3 and cast.get(46, 0) <= 2 and cast.get(59, 0) <= 1, cast",
+     "label": "Celgor cast at least 3 spells of at least 2 kinds, all from his set, no more of each than he memorised"}
+  ]
+}
