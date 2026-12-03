@@ -27,6 +27,7 @@ from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, cdimage_intr, items
 import dialogui, fonts, loadui, mapflags, music, portraits, rules, startui, storeui
 import buildstamp
+from translate import journal
 from build_game import AVATAR_ROWS, SOURCES, Tlk, compile_game, swap_dir, translate_game
 
 START_REGION = 0x32      # DS2 opens in region 50 (RGN032.GFF) ...
@@ -104,12 +105,12 @@ def extract(regions=None):
         areas[r] = area
         conv.append((name, entry))
     # exits, dialogs, scripts, stores, journal, strings.tra (CRE names included), cell doors: as build_game.extract;
-    # no music sections (ds2-music-area-wiring) or journal entries (ds2-journal) yet; DS2's sounds and portraits
+    # journal.DS2_ENTRIES (DS2's main quest); no music sections (ds2-music-area-wiring) yet; DS2's sounds and portraits
     # the party figures: DS2's OJFF 300-313 are not figures (its own are ds2-party-figures'), so a DS2 party
     # (DS1's pregens for now, pregens.py in Stage B) wears DS1's, as an imported DS1 party would
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
-                                  item_types=item_types, sound_prefix='D2S', pic_prefix='D2P', journal_entries=[],
-                                  pc_game=Game(DS1_DATA))
+                                  item_types=item_types, sound_prefix='D2S', pic_prefix='D2P',
+                                  journal_entries=journal.DS2_ENTRIES, pc_game=Game(DS1_DATA))
     intr = intr_lines(bino)
     if START_REGION in areas and 49 in intr:
         new_game_line(src, areas[START_REGION])
