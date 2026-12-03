@@ -3,11 +3,11 @@ type: task
 title: 'Store window: item info on right-click'
 description: 'Right-clicking an item row in the store window shows the item description window, as in BG2 shops.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: [/tasks/store-window.md]
-touches: [gemrb/GUIScripts/darksun/DSStore.py, tests/scenarios/store_window.json]
+touches: [gemrb/GUIScripts/darksun/DSStore.py, gemrb/GUIScripts/darksun/DSEscGuard.py, tests/scenarios/store_window.json]
 tags: [shops, ui]
 generated:
   by: claude-code/claude-opus-5-5
@@ -22,6 +22,8 @@ sources:
 
 ## Goal
 In the [store window](/tasks/store-window.md), right-clicking a row in either list (merchant's stock or the backpack) opens the item's description, so the player can see what an item does before buying or selling it (BG2 shops do this; [idea](/ideas/bg2-style-shops.md)).
+
+**Result (2026-12-03):** done. `DSStore.InfoBuy`/`InfoSell` (right-click) load GUIINV.chu window 5 and fill it with `InventoryCommon.UpdateItemDisplay` in display-only mode (no use/read buttons; no identify button on stock entries), modal over the store; Done or Esc (`DSStore.CloseInfo`, asked first by the Esc guard) returns to the store with the marks unchanged. `store_window` right-clicks a stock and a backpack row (shot `store_item_info`); 119/119 scenarios pass.
 
 ## Context
 - `gemrb/GUIScripts/darksun/DSStore.py`: rows are buttons `10-15` (stock) and `20-25` (backpack); `GemRB.GetStoreItem(i)` / `GemRB.GetSlotItem(pc, slot)` give the entry.
