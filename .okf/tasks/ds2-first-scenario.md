@@ -18,5 +18,7 @@ generated:
 
 **Opened (agent, 2026-12-03):** split from [ds2-build-stage-a](/tasks/ds2-build-stage-a.md).
 
+**Note (agent, 2026-12-03, ds2-build-stamp):** the harness runs DS2 now (`harness.py --ds2` or `"game": "ds2"` in the scenario). A start with `"party": 1` dies in SetupGame.CreateParty on `GemRB.LoadTable("dspregen")` (no DS2 pregens: [ds2-start-new-game](/tasks/ds2-start-new-game.md)), so this waits on that party.
+
 ## Done when
 A DS2 scenario passes: a new game starts, the party is in D2RG01, and a move order reaches its target. That closes [ds2-build-stage-a](/tasks/ds2-build-stage-a.md).
