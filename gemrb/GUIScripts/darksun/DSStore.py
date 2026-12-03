@@ -35,6 +35,7 @@ PANEL = LBL + 0x50         # a service's panel text
 BUYSELL, IDENTIFY, STEAL, CURE, DONATE, DRINK, RENT = range(7)
 SERVICE_NAMES = {BUYSELL: "Buy & Sell", IDENTIFY: "Identify", STEAL: "Steal", CURE: "Healing",
                  DONATE: "Donate", DRINK: "Drinks", RENT: "Rooms"}
+SHORT_NAMES = {BUYSELL: "Trade", IDENTIFY: "Ident"}   # the DS font's widest names, for the narrowed row (6-7)
 PANELS = {}                # action -> function(win, store) drawing that service's screen into the panel
 
 
@@ -115,7 +116,8 @@ def SetupServices():
 			b.SetSize(w, SERVICE_H)
 			b.SetPos(SERVICE_X + i * (w + SERVICE_GAP), SERVICE_Y)
 			b.SetVisible(True)
-			b.SetText(SERVICE_NAMES.get(acts[i], "?"))
+			name = SERVICE_NAMES.get(acts[i], "?")
+			b.SetText(SHORT_NAMES.get(acts[i], name) if w < SERVICE_W else name)
 			b.SetValue(acts[i])
 			b.OnPress(lambda btn: ShowService(btn.Value))
 		else:
