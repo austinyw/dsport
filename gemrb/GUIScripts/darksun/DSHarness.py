@@ -624,6 +624,9 @@ def TrackDialogOpen(names, present):
 	target, but InitDialog sets the speaker's LastTalker to the target: the speaker is the PlayerN with
 	IsGabber(PlayerN) (BeginDialog makes the party member the speaker), and the target the DS<oid> name X
 	with Name("X",LastTalkedToBy(PlayerN)). who is None when no PC speaks or the target has no known name.
+	InitDialog only sets LastTalker for an actor target: a container, door or region dialog leaves the
+	PC's previous partner there. same=True says who is that PC's partner at its previous dialog_open too,
+	so it may be stale (play2scenario drops it when who's dialog is not the one that ran).
 	Costs at most one check per known name, once per dialog."""
 	open_now = InDialog()
 	if open_now == S.get("dlg_open"):
@@ -636,7 +639,11 @@ def TrackDialogOpen(names, present):
 	if pc:
 		who = next((n for n in names if present.get(n) is not False
 		            and GemRB.EvaluateString('Name("%s",LastTalkedToBy(Player%d))' % (n, pc), True)), None)
-	Emit("dialog_open", who=who, pc=pc, area=S.get("area"))
+	last = S.setdefault("last_talker", {})
+	same = bool(who) and last.get(pc) == who
+	if pc:
+		last[pc] = who
+	Emit("dialog_open", who=who, pc=pc, area=S.get("area"), same=same)
 
 
 # ---------------------------------------------------------------- dialog model
