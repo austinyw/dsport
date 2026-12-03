@@ -11,7 +11,9 @@ bin/avatars-ds.rows, creatures/names.yaml with text/strings.tra (no spells yet: 
 translator's dialogs and scripts (ds2-build-translator) and a DS2 GameType (ds2-start-new-game). The DS1 build
 (build_game.py) reads nothing written here.
 Stage B is build_game.compile_game(paths.DS2): WORK/ds2/src + patches/ds2 -> OUT/ds2, with OUT/darksun-ds2.cfg and
--test.cfg (their own cache-ds2, saves-ds2 and gui-ds2, so nothing mixes with the DS1 game).
+-test.cfg (their own cache-ds2, saves-ds2 and gui-ds2, so nothing mixes with the DS1 game). Stamps:
+WORK/ds2/buildstamp-a.json and OUT/BUILD_STAMP-ds2.json (`buildstamp.py --ds2`); `harness.py --ds2` runs a scenario
+on this game.
 
 Usage: build_ds2.py [a|b|ab] [region ids, hex]   (default: ab, every region; the region list is Stage A's)
 """
@@ -24,7 +26,8 @@ import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, items
 import dialogui, fonts, loadui, mapflags, music, portraits, rules, startui, storeui
-from build_game import AVATAR_ROWS, Tlk, compile_game, swap_dir
+import buildstamp
+from build_game import AVATAR_ROWS, SOURCES, Tlk, compile_game, swap_dir
 
 START_REGION = 0x01      # DS2's first region; the exact start position is ds2-start-new-game's (the entry for now)
 SKIP = (0xFF,)           # the scratch region, as in DS1
@@ -86,7 +89,9 @@ def extract(regions=None):
     # included (DS2's own cap is ds2-level-cap's)
     print(f"  {len(rules.write(bino, strref, os.path.join(DS2_DATA, 'DSUN.EXE')))} rule tables")
     strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
+    buildstamp.clear(paths.DS2.stamp_a)                   # a failed swap leaves no stamp
     swap_dir(src, DS2_SRCDIR)
+    buildstamp.write_a(SOURCES, paths.DS2)
     print(f'  {len(conv)} areas; extracted {DS2_SRCDIR}')
 
 
