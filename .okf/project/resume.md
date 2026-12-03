@@ -30,6 +30,7 @@ All 30 scenarios pass (2026-11-26, after parallel-worktrees). Uncommitted in mai
 - Don't write scratch files with relative `../` chains from a worktree: one level too many lands in the GemRB folder.
 - A heredoc edit of a CRLF .py file rewrote every line ending and turned \0 into a NUL (formats.py, reverted): Edit tool only, as the rules say.
 - Harness: a jump onto a ground pile can land outside its box; click the pile instead (opens it), then ChangeContainerItem(0, slot, 1).
+- Unattended workers (`claude -p --permission-mode auto`) are denied `gh` (Bash and PowerShell): the upstream duplicate search of a PR work task goes into its `-submit` task.
 - Editing Python through a bash heredoc turned `b'\0'` into a NUL byte (twice): use Edit/Write for `.py` files, or fix with a script file.
 - `hostile_turn` damage expects failed once (combat timing) and passed twice on rerun: a flake.
 - `set_door` failed once in a full run (4/6, 19s) and passed alone: a timing flake, watch for it.
