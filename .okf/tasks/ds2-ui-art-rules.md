@@ -16,7 +16,7 @@ generated:
 
 # DS2 build: DS2 UI art and rule tables in DS2 Stage A
 
-**Result (2026-12-03):** done. `build_ds2.py ab` reads all UI art from DS2_DATA (portraits aside), writes 177 DS2 sounds (D2S<nnn>.WAV) and the 55 rule tables from DS2's own files; the DS2 start menu shows DS2's title card and stone buttons with no errors after `Loading Script Start`. DS1 output unchanged.
+**Result (2026-12-03):** done. `build_ds2.py ab` reads all UI art from DS2_DATA (portraits aside), writes 177 DS2 sounds (D2S<nnn>.WAV) and the 55 rule tables from DS2's own files (DS2 rebuilt and rechecked after the rules change; DS1 `harness.py --all` 114/114); the DS2 start menu shows DS2's title card and stone buttons with no errors after `Loading Script Start`. DS1 output unchanged.
 
 **Opened (agent, 2026-12-03):** split from [ds2-build-stage-b](/tasks/ds2-build-stage-b.md). Stage B is shared (`build_game.compile_game(paths.DS2)`). `build_ds2.extract` now runs the DS1 Stage A UI writers, tried on DS2_DATA on 2026-12-03:
 
