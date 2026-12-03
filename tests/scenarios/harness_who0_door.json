@@ -1,0 +1,22 @@
+{
+  "name": "harness_who0_door",
+  "about": "Harness: a \"do\" step with who 0 runs on the area even with a door under the mouse. GemRB.ExecuteString with slot 0 takes GameControl's hover object (overMe: a door, container or info point under the mouse) before the area, and GUIScript cannot clear it; DSHarness (OffArea) scrolls the view to the area's west edge and rests the mouse left of the area first. A click on the stuck door DR2181 (door_stuck) leaves the mouse on it; the control step shows the raw call then misses the area. SetGlobal LOCALS lands on the Sender's locals, and expect evaluates on the area.",
+  "start": {
+    "area": "D1RG1D",
+    "pos": [3981, 1060],
+    "globals": {"GF095": 0}
+  },
+  "timeout": 60,
+  "steps": [
+    {"do": "Explore()", "who": 0, "time": 300},
+    {"click": [4107, 700], "recenter": false},
+    {"wait": 3000},
+    {"py": "GemRB.GameControlLocateActor(-1); GemRB.ExecuteString('SetGlobal(\"DSWHO0R\",\"LOCALS\",1)', 0)", "time": 1000},
+    {"expect": "!Global(\"DSWHO0R\",\"LOCALS\",1)", "label": "control: raw ExecuteString slot 0 with the door hovered does not run on the area"},
+    {"do": "SetGlobal(\"DSWHO0D\",\"LOCALS\",1)", "who": 0, "time": 1000},
+    {"expect": "Global(\"DSWHO0D\",\"LOCALS\",1)", "label": "who 0 ran on the area, not on the hovered door"},
+    {"do": "SetGlobal(\"DSWHO0E\",\"LOCALS\",1)", "who": 0, "time": 1000},
+    {"expect": "Global(\"DSWHO0E\",\"LOCALS\",1)", "label": "a second who 0 step (mouse back on the door) runs on the area too"},
+    {"expect": "OpenState(\"DR2181\",FALSE)", "label": "the stuck door stayed closed"}
+  ]
+}
