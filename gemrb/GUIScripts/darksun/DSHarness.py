@@ -27,6 +27,8 @@
 #   {"wait": ms}                     do nothing for a while
 #   {"until": "<trigger>", "timeout": ms}     wait until a trigger is true
 #   {"py": "code", "retry": ms}      run Python; "retry" reruns it each tick while it raises, up to ms
+#   {"press": ["DSPAUSE", "Save game"]}   press a button of an in-game window (see Press); pressing
+#                                   the pause menu's Main menu acts as a "to_menu" step
 # Pages without replies are passed automatically when the next step is a "say" (auto_continue).
 # menu_steps (Start / CharGen screens, before the game) take "py", "shot", "wait", "key" and:
 #   {"press": ["WIN_CG_HUB", 10]}    press a button (by ID, or by button text) through GemRB's events, see Press
@@ -142,6 +144,16 @@ def PartyDrafts(specs):
 			d["stats"] = [int(v) for v in stats]
 		drafts.append(d)
 	return drafts
+
+
+def QuittingToMenu():
+	"""The game quits to the start menu (a "to_menu" step, or the pause menu's Main menu pressed by a
+	"press" step): Start.py then runs the scenario's return_steps (StartMenu), and entering a game again
+	continues with the step after the current one (Start)."""
+	if not S.get("in_game"):
+		return
+	Emit("to_menu", step=S["step"])
+	S.update(resume_step=S["step"], phase="to_menu", in_game=False)
 
 
 def HasMenuSteps():
@@ -1071,10 +1083,19 @@ def _Tick():
 	if k == "to_menu":
 		# quit to the start menu as GUISAVE's quit does; Start.py then runs the scenario's return_steps
 		# (StartMenu), and entering a game again continues with the step after this one (Start)
-		Emit("to_menu", step=S["step"])
-		S.update(resume_step=S["step"], phase="to_menu", in_game=False)
+		QuittingToMenu()
 		GemRB.QuitGame()
 		GemRB.SetNextScript("Start")
+		return
+	if k == "press":
+		# press a button of an in-game window (e.g. ["DSPAUSE", "Save game"]), as the menu step does; a
+		# press that quits to the start menu (the pause menu's Main menu) acts as a "to_menu" step
+		err = Press(st["press"], st.get("mouse", S["sc"].get("press_mouse", True)))
+		if err:
+			Emit("fail", step=S["step"], msg="press %s: %s" % (st["press"], err))
+			Finish("press failed")
+			return
+		S["wait_until"] = now + st.get("time", 1000) / 1000.0
 		return
 	if k == "continue_shown":
 		# expect: the continue/end button is drawn (not covered by the dialog panel). Two shots, with the

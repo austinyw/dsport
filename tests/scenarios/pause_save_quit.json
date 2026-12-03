@@ -1,0 +1,32 @@
+{
+  "name": "pause_save_quit",
+  "about": "The Esc pause menu's Save game and Quit > Main menu (task pause-menu-save-quit): DS_LOADTEST=7, Esc, press Save game (a new 'Save N'), set DS_LOADTEST=3, press Quit then Main menu (acts as a to_menu step); the return_steps press LOAD SAVED GAME (start.chu control 2), check the load view shows that save first, press Load (control 6); the loaded game has DS_LOADTEST back at 7 and no pause menu. Shots: saved, quit_view, load.",
+  "start": {
+    "area": "D1RG2A",
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 150,
+  "steps": [
+    {"wait": 1500},
+    {"py": "import GUICommon\nGUICommon.SetSaveDir()\nfor g in GemRB.GetSaveGames():\n\tif g.GetName().startswith('Save '):\n\t\tGemRB.DeleteSaveGame(g)\nGemRB.SetGlobal('DS_LOADTEST', 'GLOBAL', 7)", "time": 500},
+    {"key": "esc", "time": 1000},
+    {"py": "import DSPauseMenu\nassert DSPauseMenu.IsOpen(), 'menu not open'", "time": 200},
+    {"press": ["DSPAUSE", "Save game"], "time": 2000},
+    {"py": "import DSPauseMenu\nname = DSPauseMenu._state.get('last_save')\nassert name and name.startswith('Save '), name\nassert name in [g.GetName() for g in GemRB.GetSaveGames()], 'save not listed'\nt = GemRB.GetView('DSPAUSE').GetControl(DSPauseMenu.LABEL_ID).QueryText()\nassert t == 'Saved: ' + name, t\nassert DSPauseMenu.IsOpen(), 'menu closed by the save'\nprint('saved', name)", "time": 200},
+    {"shot": "saved"},
+    {"py": "GemRB.SetGlobal('DS_LOADTEST', 'GLOBAL', 3)", "time": 200},
+    {"press": ["DSPAUSE", "Quit"], "time": 800},
+    {"shot": "quit_view"},
+    {"press": ["DSPAUSE", "Main menu"], "time": 1000},
+    {"wait": 500},
+    {"expect": "Global(\"DS_LOADTEST\",\"GLOBAL\",7)", "label": "the loaded save restored DS_LOADTEST=7"},
+    {"py": "import DSPauseMenu\nassert not DSPauseMenu.IsOpen(), 'pause menu still open after the load'", "time": 200}
+  ],
+  "return_steps": [
+    {"wait": 800},
+    {"press": ["WIN_START", 2]},
+    {"py": "import Start, DSPauseMenu\nw = Start._win['w']\nname = Start.Saves[Start.SaveIdx].GetName()\nassert name == DSPauseMenu._state['last_save'], name\nt = w.GetControl(Start.TITLE_ID).QueryText()\nassert t == '1. ' + name, t\nprint('load view ok')", "time": 200},
+    {"shot": "load"},
+    {"press": ["WIN_START", 6]}
+  ]
+}
