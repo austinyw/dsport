@@ -143,6 +143,23 @@ def compile_scripts(sc):
              newline='\n').write(baf.write_bcs(blocks))
 
 
+def write_stores(sc):
+    """"sto": {"RESREF": {"type": "tavern", "flags": ["buy", "sell", "drink"], "items": [["DI01010", 1]],
+    "id_price": 100, "rooms": 1, "room_prices": [5, 0, 0, 0]}} -> build/ds1/override/RESREF.STO, a test
+    store (formats.write_sto) the scenario opens with GemRB.EnterStore (task store-service-screens)."""
+    from ie import formats as F
+    names = {'buy': F.STO_BUY, 'sell': F.STO_SELL, 'identify': F.STO_ID, 'steal': F.STO_STEAL,
+             'donate': F.STO_DONATE, 'cure': F.STO_CURE, 'drink': F.STO_DRINK, 'rent': F.STO_RENT}
+    for res, d in sc.get('sto', {}).items():
+        flags = 0
+        for f in d.get('flags', ['buy', 'sell']):
+            flags |= names[f]
+        data = F.write_sto(d.get('name', -1), [tuple(i) for i in d.get('items', [])], flags=flags,
+                           store_type=F.STO_TYPES[d.get('type', 'store')], id_price=d.get('id_price', 0),
+                           rooms=d.get('rooms', 0), room_prices=tuple(d.get('room_prices', (0, 0, 0, 0))))
+        open(os.path.join(GAME, 'override', res.upper() + '.STO'), 'wb').write(data)
+
+
 def action_names():
     """Lower-case action names GemRB can parse: the build's action.ids plus GemRB's own gemact.ids."""
     names = set()
@@ -173,6 +190,7 @@ def unknown_do_actions(sc, known=None):
 
 def prepare(sc):
     compile_scripts(sc)
+    write_stores(sc)
     sc = dict(sc, do_unknown=unknown_do_actions(sc))
     tra = dsrc.TraTable.read(os.path.join(SRC, 'text', 'strings.tra'))
     want = [d.upper() for d in sc.get('dialogs', [])]
