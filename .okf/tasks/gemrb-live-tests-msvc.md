@@ -3,11 +3,11 @@ type: task
 title: 'Run GemRB live-game unit tests in our MSVC build'
 description: 'MapTest, MovementTest and GameTest are compiled out of the local MSVC Test_gemrb_core even with OPENGL_BACKEND=OpenGL, and tester.cfg has a single-config PluginsPath; make gemrb_build.py --only test run them.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: []
-touches: [tools/gemrb_build.py, .okf/reference/gemrb-source-build.md]
+touches: [tools/gemrb_build.py, tools/gemrb_live_tests.cmake, .okf/reference/gemrb-source-build.md]
 tags: [gemrb, tests, tooling]
 generated:
   by: claude-code/claude-opus-5-5
@@ -20,6 +20,8 @@ generated:
 
 ## Goal
 `tools/gemrb_build.py <src> <name> --only test` also runs the live-game tests (`MapTest`, `MovementTest`, `TraversabilityLiveTest`, `GameTest`), so upstream PRs that touch game state get tested here as on the Linux bots.
+
+**Result (2026-12-03):** done: configure injects `tools/gemrb_live_tests.cmake` (adds `USE_OPENGL_BACKEND` to `Test_gemrb_core` only) and `--only test` fixes `PluginsPath` in `<build>/tester.cfg` and prints the live suites; on `pr-upstream-getpc-onlyalive` all 7 live suites run, 281 passed, only the 2 known VFS failures (`SaveGameTest` skips without game folders). Follow-up: [upstream-live-tests-windows-guard](/tasks/upstream-live-tests-windows-guard.md).
 
 ## Context
 - `gemrb/tests/core/Test_Map.cpp`, `Test_Movement.cpp` (and the new `Test_Game.cpp` on `pr-upstream-getpc-onlyalive`) are wrapped in `#if defined(USE_OPENGL_BACKEND) || (!defined(__APPLE__) && !defined(WIN32))`. Our build has `OPENGL_BACKEND:STRING=OpenGL` in `CMakeCache.txt`, yet the suites are absent from `Test_gemrb_core.exe`: the `USE_OPENGL_BACKEND` define does not reach the test target (find where it is set: likely a private compile definition of the video plugin or `gemrb_core`).
