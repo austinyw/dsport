@@ -80,13 +80,13 @@ def extract(regions=None):
         conv.append((name, entry))
     # exits, dialogs, scripts, stores, journal, strings.tra (CRE names included), cell doors: as build_game.extract;
     # no music sections (ds2-music-area-wiring) or journal entries (ds2-journal) yet; DS2's sounds and portraits
-    ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
-                                  item_types=item_types, sound_prefix='D2S', pic_prefix='D2P', journal_entries=[])
-    for a in areas.values():
-        areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     # the party figures: DS2's OJFF 300-313 are not figures (its own are ds2-party-figures'), so a DS2 party
     # (DS1's pregens for now, pregens.py in Stage B) wears DS1's, as an imported DS1 party would
-    print(f'  {ab.pc_figures(Game(DS1_DATA))} party figures (DS1\'s)')
+    ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
+                                  item_types=item_types, sound_prefix='D2S', pic_prefix='D2P', journal_entries=[],
+                                  pc_game=Game(DS1_DATA))
+    for a in areas.values():
+        areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
     print(f'  {len(ab.done)} actor types, {placed} actors placed, {n_exits} exits')
     start, (ex, ey) = conv[0]
