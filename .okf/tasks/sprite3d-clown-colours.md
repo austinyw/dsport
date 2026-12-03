@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: recolourable clothing (clown-colour palette ranges)'
 description: 'Render each material of a 3D-rendered figure as a 12-shade luminance gradient into the IE palette ranges (metal, minor, major, skin, leather, armor, hair), so PCs keep their colour choices and CREs their colours.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: M
 depends_on: [/tasks/sprite-3d-pilot.md]
