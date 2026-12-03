@@ -3,7 +3,7 @@ type: task
 title: 'party_member_vanishes scenario flaky under load'
 description: 'The scenario failed in harness --all and on its rerun (party still in the pen at step 31), then passed alone: make its leave-the-pen wait robust.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
@@ -22,6 +22,8 @@ sources:
 
 ## Goal
 Make `party_member_vanishes` pass reliably while other GemRB instances run.
+
+**Result (2026-12-03):** not a short walk. The failing positions were step 13's stale `DSPP` values: step 31's `SaveObjectLocation` (queued via `ExecuteString`) had not run within its fixed 1 s. Both location saves now zero the globals first and wait with an `until` per member. `harness.py --all` then passed 111/111 three times in a row (-j4, four other sessions active).
 
 ## Context
 - Seen 2026-12-02 in the harness-manual-mode worktree (its diff touches no scripted path). `harness.py --all` failed it in parallel and again on the one-at-a-time rerun. Other worker sessions were running games at the same time. Step 31 failed with `AssertionError: Player[1, 2, 3, 4] still in the pen (y < 960): [(1440, 562), (1448, 606), (1423, 564), (1411, 605)]`, with expects at 12/12. Run alone right after, it passed (41 s).
