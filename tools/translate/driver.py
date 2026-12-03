@@ -19,6 +19,7 @@ class Ctx:
         'ds2', for enums that differ between the games (actions.allegiance_ea)."""
         self.g = gpldata
         self.game = game
+        C.GAME = game                              # field numbering (core.fpath)
         self.sounds, self.song_idx, self.region_tracks = audio if audio else (set(), {}, {})
         self.sound_prefix = sound_prefix
         self._track_max = {}
