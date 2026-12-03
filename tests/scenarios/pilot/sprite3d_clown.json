@@ -1,0 +1,22 @@
+{
+  "name": "sprite3d_clown",
+  "about": "sprite3d-clown-colours: Player1 turns into the rendered figure (0x7F00, clown-colour BAMs from tools/sprite3d.py bam, avatars.2da PALETTE 0), then its major (tunic) and skin colour stats change and the figure recolours (compare shots clown_before / clown_major / clown_skin). Not in --all: it needs the rendered BAMs.",
+  "start": {"area": "D1RG1A", "pos": [2248, 1650]},
+  "timeout": 60,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1026)", "timeout": 8000},
+    {"wait": 1000},
+    {"do": "Polymorph(32512)"}, {"wait": 800},
+    {"py": "a = GemRB.GetPlayerStat(1, 205)\nassert a == 0x7F00, hex(a)", "label": "Player1 uses the rendered animation"},
+    {"do": "SetSequence(7)"}, {"wait": 500},
+    {"shot": "clown_before"},
+    {"py": "GemRB.SetPlayerStat(1, 210, 62)\nassert GemRB.GetPlayerStat(1, 210) == 62", "label": "major colour set to 62"},
+    {"wait": 300},
+    {"shot": "clown_major"},
+    {"py": "GemRB.SetPlayerStat(1, 211, 72)\nassert GemRB.GetPlayerStat(1, 211) == 72", "label": "skin colour set to 72"},
+    {"wait": 300},
+    {"shot": "clown_skin"},
+    {"no_log": "Couldn't create animationfactory", "label": "every stance has its BAM"}
+  ],
+  "dialogs": {}
+}
