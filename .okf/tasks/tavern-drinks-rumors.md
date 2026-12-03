@@ -3,7 +3,7 @@ type: task
 title: 'Taverns: buy drinks and hear rumors (BG2 drinks screen)'
 description: 'Net new: talk to a tavern keeper, pay for drinks and get rumors in return: the nearby land, lore, random goings-on and quest seeds.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: L
 depends_on: [/tasks/store-service-screens.md]
