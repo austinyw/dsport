@@ -3,7 +3,7 @@ type: task
 title: 'Sprite pilot: one humanoid rendered from a 3D model in Blender'
 description: 'Model, rig and animate one humanoid in Blender, render its sequences from the IE camera angle, write the BAMs with a script and see it stand, walk, attack, cast, get hit and die in the game: measures the real cost per creature before Phase 6 commits to 3D-rendered sprites.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: L
 depends_on: []
@@ -37,7 +37,11 @@ Then set `task_state: open`.
 - `tools/blender/render_sprites.py` (headless Blender 5.3, EEVEE): a scripted placeholder mannequin (primitive parts on an 11-bone armature, a sword) with stand, walk, attack, cast, hit, die keyed on one timeline; orthographic camera 45 degrees down, 62 px/m, 128x128 frames, 8 directions; 408 frames in a few minutes; feet anchor (64, 97) in `frames.json`. A standing figure is 82 px tall (the current DS human PC: 78 px).
 - `tools/sprite3d.py bam|install`: one quantized 256-colour palette (0 transparent, 1 shadow), frames cropped with the feet as centre, duplicates shared, 26 BAMs `D3HM<suffix>[E]`; `install` copies them into a built game's override and adds avatars.2da row `0x7F00 ... TYPE 9`.
 - Scenario `tests/scenarios/pilot/sprite3d_pilot.json` (not in `--all`): Polymorph(0x7F00) on Player1, every stance, shots. **Not run yet**: main's `work/` was being rewritten by the rebuilder. To run it from a worktree: build Stage B with `DS_WORK=<main>\work`, render, `sprite3d.py bam build/sprite3d/frames build/sprite3d/bam`, `sprite3d.py install build/sprite3d/bam build/ds1/override`, then `harness.py tests/scenarios/pilot/sprite3d_pilot.json --stale-ok` with the same `DS_WORK`.
-- Next: run the scenario and look at the shots; then the MakeHuman body (MPFB download needs the user's OK), clown-colour palette ranges, and the cost write-up.
+- **In game (2026-12-03): the pipeline works end to end.** `sprite3d_pilot` passes in D1RG1A (the arena's bout dialog holds Player1, so Polymorph never redrew it there): the mannequin stands in its selection circle at DS scale, lit from the upper left, walks, attacks, casts, takes a hit, dies and sleeps in TYPE 9 with no missing-BAM line. Note: GemRB does not log BAM loads, so only the shots prove the files were used.
+- Lesson: at the 45 degree camera a body falling backward or forward lies along the view axis and reads as standing with raised arms; the death now falls sideways (onto the right side), which reads as lying in every direction.
+- Low contrast: tan cloth on tan sand under the area tint; to solve with the real body's materials and the clown-colour ranges.
+- Cost so far: scripting the mannequin, its 6 sequences and the pipeline took one session; a full render of 408 frames (6 sequences x 8 directions) takes about 4 minutes headless (EEVEE), conversion and install seconds.
+- Next: the MakeHuman body (MPFB download needs the user's OK), clown-colour palette ranges, and the cost write-up.
 
 ## Goal
 One humanoid (a male human PC or a common DS1 NPC such as a templar guard) shows new rendered sprites in the game: stand, ready, walk, at least one melee attack, cast, hit and die, in every orientation, with no `check_anims` warnings, and a written cost per creature (hours of modelling/rigging/animation, render time, files and size).
