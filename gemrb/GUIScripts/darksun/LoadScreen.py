@@ -43,6 +43,9 @@ def StartLoadScreen():
 	win = GemRB.CreateView(0, IE_GUI_INVALID, {"x": max(0, (sw - pw) // 2), "y": max(0, (sh - ph) // 2),
 	                                            "w": pw, "h": ph})
 	win.AddAlias("LOADWIN")
+	# no STON08*/STON10* frame art in Dark Sun: a bordered window smaller than the screen makes the
+	# engine look for it ("Couldn't find 'STON10L'", map-window-ston10l)
+	win.SetFlags(WF_BORDERLESS, OP_OR)
 	_state["gen"] += 1
 	_state["shown"] += 1
 	_state.update(win=win, fmt=fmt, frame=-1)
