@@ -1,0 +1,14 @@
+{
+  "name": "sprite_palette_rg07",
+  "about": "Sprites take their region's palette (task sprite-palettes): DS draws a region's sprites with the region's VGA palette (GPLDATA PAL <region>), whose entries 80-127 and 224-239 differ from region to region. Notaku (DS264) stands in D1RG07 (PAL 7); the shot shows him in region colours, not the UI palette PAL 1000 the BAMs used before. Compare with sprite_palette_rg0d (PAL 13).",
+  "start": {
+    "area": "D1RG07",
+    "pos": [3000, 3900]
+  },
+  "timeout": 40,
+  "steps": [
+    {"wait": 1500},
+    {"expect": "Exists(\"DS264\")", "label": "Notaku is in D1RG07"},
+    {"shot": "notaku_rg07"}
+  ]
+}

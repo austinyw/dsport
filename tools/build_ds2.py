@@ -63,13 +63,14 @@ def extract(regions=None):
     ab = actors.ActorBuilder(g, DS2_RECORDS, bino, strref, avatars)
     conv, placed = [], 0
     for r in regions:
-        ids = ab.candidates(Region(g, r))
+        reg = Region(g, r)
+        ids = ab.candidates(reg)
         # items with PICKUP handlers lie on the ground as piles (as build_game.extract)
         piles = {o: (items.itm_name(o), charges.get(o, 0)) for o in rgn2area.pickup_ids(g.gpldata, r)
                  if o in itm_ids and o not in ids}
         name, entry, area = rgn2area.convert(g, r, bino, tag='D2', actor_ids=ids, write_are=False, piles=piles)
         area.songs = [0, 0, 0, 0, 0]                       # DS2 music: ds2-music-area-wiring
-        ab.add_to_area(area)
+        ab.add_to_area(area, reg.pal)                       # sprites take the region's palette
         placed += len(area.actors)
         areasrc.dump(area, os.path.join(src, 'areas', area.name + '.yaml'))
         conv.append((name, entry))
