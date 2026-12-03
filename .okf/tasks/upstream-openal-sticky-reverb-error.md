@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: a failed OpenAL reverb call silences the music stream (demo game)'
 description: 'In GemRB''s demo game on OpenAL, setting the area reverb fails ("Reverb decay time out of range") and leaves a sticky AL error; the next music Feed reads it as its own ("Unable to create stream buffer: 0xa003") and music never starts. Clear or check AL errors where they happen.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -44,5 +44,5 @@ A commit on `pr-openal-sticky-reverb-error` is ready to push; `task_state: needs
 - **Texts:** `D:\Downloads\gemrb\pr-text\issue-openal-sticky-reverb-error.md` (open first), `pr-openal-sticky-reverb-error.md` (`Fixes #<issue>`).
 - **Pitfall:** a fresh `tools/gemrb_build.py` build has **no EFX** (`EFX not available.` in the log) until the build is configured a second time; check `config.h` for `HAVE_OPENAL_EFX_H` before any reverb test. Filed upstream: [upstream-efx-configure-order](/tasks/upstream-efx-configure-order.md).
 
-## Needs user
-Open the issue, push `pr-openal-sticky-reverb-error` to `origin` and open the PR with the texts above (fill in the issue number).
+## Submitted (2026-12-02)
+The user opened issue https://github.com/gemrb/gemrb/issues/2591 and, from the pushed branch, PR https://github.com/gemrb/gemrb/pull/2592 (`Fixes #2591`; the issue ends "A fix is ready: #2592"), texts from `D:\Downloads\gemrb\pr-text\`. Checked after opening: both commits as above, SonarCloud gate passed (`upstream_check.py sonar 2592` exit 0), GitHub Actions `action_required` (first-time contributor approval), AppVeyor pending, no reviews yet. Links in [GemRB reference](/reference/gemrb-reference.md). Review comments on the PR become a new task.
