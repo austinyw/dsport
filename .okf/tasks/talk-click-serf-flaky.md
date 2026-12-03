@@ -1,0 +1,26 @@
+---
+type: task
+title: 'Scenario talk_click_serf is flaky under parallel runs'
+description: 'talk_click_serf failed once in harness --all -j4 --retry 0 with "click: the creature is off screen" (DS66_4 at 1008,1728, mouse 368,1368), so no dialog started; it passed in two other full runs.'
+status: draft
+task_state: open
+priority: 5
+size: S
+depends_on: []
+touches: [tests/scenarios/talk_click_serf.json]
+tags: [testing, harness, flaky]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-02T00:00:00Z
+---
+
+# Scenario talk_click_serf is flaky under parallel runs
+
+## Goal
+In task arena-opening-flaky (2026-12-02), run 1 of three `harness.py --all -j4 --retry 0` failed `talk_click_serf` with 0/1 expects: step 0 "click: the creature is off screen" (who DS66_4 at (1008, 1728), mouse (368, 1368)), then "dialog did not start". Runs 2 and 3 passed. Other workers were building and testing at the same time.
+
+## Approach
+Reproduce with several `harness.py --all -j4 talk_click_serf talk_click_serf talk_click_serf talk_click_serf` runs and compare the failing run's view position with a passing one: did the view not centre yet (wait for the viewport before the click), or did the serf walk off (it wanders)? Compare with [harness-start-pos-drift](/tasks/harness-start-pos-drift.md).
+
+## Done when
+`talk_click_serf` passes in three `harness.py --all` runs in a row without reruns.
