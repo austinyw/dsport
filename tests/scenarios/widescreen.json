@@ -91,7 +91,7 @@
    "time": 1000
   },
   {
-   "py": "from GUIDefines import SV_WIDTH, SV_HEIGHT\nW, H = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)\nv = GemRB.GetView('DSPAUSE')\nassert v, 'no DSPAUSE'\nf = v.GetFrame()\nassert f['x'] >= 0 and f['y'] >= 0 and f['x'] + f['w'] <= W and f['y'] + f['h'] <= H, ('DSPAUSE off screen', f, W, H)\nassert abs(f['x'] * 2 + f['w'] - W) <= 2 and abs(f['y'] * 2 + f['h'] - H) <= 2, ('DSPAUSE not centred', f, W, H)",
+   "py": "from GUIDefines import SV_WIDTH, SV_HEIGHT\nW, H = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)\nv = GemRB.GetView('DSPAUSE')\nassert v, 'no DSPAUSE'\nf = v.GetFrame()\nassert f['x'] >= 0 and f['y'] >= 0 and f['x'] + f['w'] <= W and f['y'] + f['h'] <= H, ('DSPAUSE off screen', f, W, H)\nassert abs(f['x'] * 2 + 203 - W) <= 2 and abs(f['y'] * 2 + f['h'] - H) <= 2, ('DSPAUSE image (203 px of the 278 px window) not centred', f, W, H)",
    "label": "DSPAUSE on screen and centred"
   },
   {
