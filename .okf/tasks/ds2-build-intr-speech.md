@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: install the INTR transition lines and check them in play'
 description: 'Have the DS2 Stage A write intr<n>.wav from the CD image, play INTR49 on a new game''s first area, and prove a region change starts its line in a scenario.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: S
 depends_on: [/tasks/ds2-region-entry-speech.md]
