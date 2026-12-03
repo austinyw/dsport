@@ -115,7 +115,27 @@ def pro(shape, size):
     struct.pack_into('<HH', b, 0x204, 0, size * 3 // 2)           # trigger radius, explosion radius (px)
     b[0x216], b[0x217] = 1, 0xff                                  # one explosion, no hardcoded explosion type
     struct.pack_into('<H', b, 0x224, CONE_WIDTH if shape == 'C' else 0)
+    if shape == 'L':   # GemRB's DrawLine blits the travel BAM's frame at every path node without a null check
+        b[0x104:0x104 + len(BOLT_BAM)] = BOLT_BAM.encode()
     return bytes(b)
+
+
+BOLT_BAM = 'DSBOLT'
+
+
+def bolt_bam():
+    """the line projectiles' travel animation: one cycle of 3 flickering 12x12 sparks (blue-white)."""
+    import numpy as np
+    from ie import formats as F
+    pal = [(0, 0, 0)] * 256
+    pal[1:4] = [(255, 255, 255), (160, 200, 255), (60, 110, 255)]
+    yy, xx = np.mgrid[0:12, 0:12]
+    frames = []
+    for r in (5, 4, 6):
+        d = np.hypot(yy - 5.5, xx - 5.5)
+        img = np.where(d < r * 0.4, 1, np.where(d < r * 0.7, 2, np.where(d < r, 3, 0))).astype(np.uint8)
+        frames.append((img, 6, 6))
+    return F.write_bam(frames, [[0, 1, 2]], pal)
 
 
 def projectile_value(sid, level):
@@ -185,6 +205,7 @@ def write(ovr, strref):
         open(os.path.join(ovr, name + '.PRO'), 'wb').write(pro(shape, size))
         rows.append(f'{i} {name}')
     open(os.path.join(ovr, 'projectl.ids'), 'w').write('\n'.join(rows) + '\n')
+    open(os.path.join(ovr, BOLT_BAM + '.BAM'), 'wb').write(bolt_bam())
     return len(SPELLS)
 
 
@@ -241,6 +262,8 @@ def selftest():
     cone = [names[h[4] - 2] for h in parse(spl(59, 1, 2))[2]]
     check('Cone of Cold cone per level', cone == [pro_name('C', 40 * L) for L in range(1, 10)] and
           struct.unpack_from('<I', pro('C', 40), 0x200)[0] == PAF_CONE)
+    check('line projectile has a travel BAM (GemRB DrawLine crashes without one)',
+          pro('L', 40)[0x104:0x10c].rstrip(b'\0') == BOLT_BAM.encode() and bolt_bam()[:8] == b'BAM V1  ')
     check('Magic Missile no projectile, one actor', all(h[3:] == (1, 1) for h in parse(spl(9, 1, 2))[2]))
     check('projectile names fit 8', all(len(n) <= 8 for n in names) and len(set(names)) == len(names))
     kind, level, heads = parse(spl(87, 1, 2))
