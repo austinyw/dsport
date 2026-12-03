@@ -219,7 +219,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     for oid in sorted(ctx.creatures):
         try:
             ab.build(oid)
-        except KeyError:
+        except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
             missing.append(oid)
     print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
     if ab.pal_clash:
@@ -268,7 +268,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             a.script = a.name
     # one-shot visual effects that scripts place (REQUEST 17 PLACE_OBJECT)
     effects = sorted(getattr(ctx, 'effects', ()))
-    no_art = [o for o in effects if o not in g.objex.types.get('OJFF', {})]   # DS2 3454 (ds2-effects-no-ojff)
+    no_art = [o for o in effects if o not in g.objex.types.get('OJFF', {})]   # DS2 3454, 6748, 8009 (ds2-missing-ojff)
     for oid in effects:
         if oid not in no_art:
             with open(os.path.join(bino, effect_name(oid) + '.BAM'), 'wb') as f:
