@@ -124,6 +124,16 @@ def uses_register(x, k):
     return False
 
 
+def calls_any(x, names):
+    """Does instruction or expression `x` contain a call (or instruction) named in `names`? RANGE/NEXTTO
+    mostly sit inside an expression (ACCUM <= RANGE(...) > 3), not as instructions."""
+    if hasattr(x, 'args'):
+        return getattr(x, 'name', None) in names or any(calls_any(a, names) for a in x.args)
+    if isinstance(x, (list, tuple)):
+        return any(calls_any(y, names) for y in x)
+    return False
+
+
 def _kills_register(ins, k):
     """Does executing `ins` unconditionally overwrite register `k` (checked only after `uses_register`)?"""
     if k != REG_OTHER:
@@ -716,8 +726,13 @@ def range_formula(ins, op, n, env, chunk):
     click_oid = env.get('_click_owner')
     if click_oid is not None and n < RANGE_ABSENT and op in ('<', '<=', '>', '>='):
         sides = [unwrap(x) for x in ins.args[:2]]
-        owner_side = [e[0] == 'name' and e[1] == click_oid for e in sides]
-        if any(owner_side) and (a if owner_side[1] else b) in MIRROR_PARTY:
+        # gname[7] is the clicked object; gname[5] (active PC) and gname[6] (the user, in USE) are the party
+        # (RANGE(gname[5|6], gname[7]) > 3 etc. in LOOK/USE handlers, task range-gname7-area-handlers)
+        owner_side = [(e[0] == 'name' and e[1] == click_oid) or tuple(e[:3]) == ('var', 'gname', 7)
+                      for e in sides]
+        party_side = [x in MIRROR_PARTY or tuple(e[:3]) in (('var', 'gname', 5), ('var', 'gname', 6))
+                      for x, e in zip((a, b), sides)]
+        if any(owner_side) and owner_side != [True, True] and party_side[0 if owner_side[1] else 1]:
             # the PC walked up to the clicked object before the handler ran (nextto_formula): 0 or 1 DS cell
             at = [{'<': d < n, '<=': d <= n, '>': d > n, '>=': d >= n}[op] for d in (0, 1)]
             if at[0] == at[1]:
