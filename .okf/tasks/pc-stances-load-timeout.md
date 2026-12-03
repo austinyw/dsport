@@ -3,7 +3,7 @@ type: task
 title: 'pc_stances times out on the area change under load'
 description: 'pc_stances failed in both -j4 --all runs of 2026-12-03 (passed alone on rerun): UNTIL timeout Global("DS_AREA","GLOBAL",1026) after LeaveAreaLUA to D1RG1A, 8 s.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: S
 depends_on: []
