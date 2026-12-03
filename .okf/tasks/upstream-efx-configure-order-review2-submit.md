@@ -20,5 +20,5 @@ Second half of [upstream-efx-configure-order-review2](/tasks/upstream-efx-config
 
 ## Steps
 1. Force-push `pr-efx-configure-order` with a lease on the head it replaces (`3fe28db50` unless the work task says otherwise; the command is in `D:\Downloads\gemrb\pr-text\push-review-fixups.ps1` once the work task updates it).
-2. Reply to lynx's inline "Can't this now be removed from config.cmake?" from the facts in `D:\Downloads\gemrb\pr-text\review-replies-2594-2596.md`.
+2. Reply to lynx's inline "Can't this now be removed from config.cmake?" and to the top-level `-Wno-error` proposal from the facts in `D:\Downloads\gemrb\pr-text\review-replies-2594-2596.md`, and replace the PR description with the Description part of `D:\Downloads\gemrb\pr-text\pr-efx-configure-order.md` (the saved-flags bullet is gone).
 3. A short session checks the pushed head, records it in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
