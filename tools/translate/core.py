@@ -1111,6 +1111,8 @@ def field_obj(base, env):
     if base[0] != 'special':
         return None
     k = base[1] - 0x20
+    if k == 7 and env.get('_usewith_item') is not None:    # USEWITH: gname[7] is the item used (bafbuild)
+        return ('id', env['_usewith_item'], False)
     own = env.get('_owner')
     if k in (6, 7) and own:
         return ('id',) + own
@@ -2020,6 +2022,8 @@ def obj_id(e, env, chunk):
             return env[f'_regid{e[2]}']
         if env and env.get(f'_reg{e[2]}'):
             return None                                # a register holding an object we only know as text
+        if e[2] == 7 and env and env.get('_usewith_item') is not None:
+            return env['_usewith_item']
         if e[2] in (6, 7) and env and env.get('_owner'):
             return env['_owner'][0]
     return None

@@ -65,6 +65,8 @@ def owner_id(e, ctx, env=None):
         return e[1]
     if e[0] == 'var' and e[1] == 'gname' and env and env.get(f'_regid{e[2]}') is not None:
         return env[f'_regid{e[2]}']
+    if e[0] == 'var' and e[1] == 'gname' and e[2] == 7 and env and env.get('_usewith_item') is not None:
+        return env['_usewith_item']                        # USEWITH: gname[7] is the item used
     if e[0] == 'var' and e[1] == 'gname' and e[2] in (6, 7) and ctx.owner is not None:
         return ctx.owner
     if e[0] == 'field' and e[1][0] == 'special' and C.fpath(e) == C.F_ID:   # obj_special(0x20 + k).72
@@ -169,9 +171,13 @@ def _who_actions(who, action):
 NEW, ALL, PARTY = 9999, 32767, 32766          # GIVE from 9999 creates; TAKE to 9999 destroys; count 32767 = all
 
 
-def _item(e):
-    """Item expression -> (object id, ITM resref or None)."""
+def _item(e, env=None):
+    """Item expression -> (object id, ITM resref or None). obj_special(0x27).72 in a USEWITH handler is the
+    item used (GPL 124@0x033f: TAKE(32767, obj_special(0x27).0, 32766, 9999) takes the relic)."""
     oid = _object_id(e)
+    u = _unwrap(e)
+    if oid is None and env and env.get('_usewith_item') is not None and u[0] == 'field'             and u[1] == ('special', 0x27) and C.fpath(u) == C.F_ID:
+        oid = env['_usewith_item']
     return oid, (C.item_res(oid) if oid is not None else None)
 
 
@@ -184,7 +190,7 @@ def _give(ins, env, chunk):
     """GIVE(count, item, to, from) -> actions; the GPL result (items moved) is the count."""
     cnt, item, to, frm = ins.args[:4]
     c = C.static(cnt, env, chunk)
-    oid, res = _item(item)
+    oid, res = _item(item, env)
     if not isinstance(c, int) or oid is None:
         return [], 'GIVE of a computed item/count'
     if res is None:
@@ -215,7 +221,7 @@ def _take(ins, env, chunk):
     c = C.static(cnt, env, chunk)
     if C.static(item, env, chunk) == ALL:
         return [], 'TAKE of every item'
-    oid, res = _item(item)
+    oid, res = _item(item, env)
     if not isinstance(c, int) or oid is None:
         return [], 'TAKE of a computed item/count'
     if res is None:

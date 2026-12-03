@@ -115,13 +115,18 @@ DS2_ENTRIES = [
      'text': 'The Temple of the Cosmos\n\nWe have reached the Temple of the Cosmos, where the Lord Warrior means to '
              'awaken the tarrasque. Aravinda, a dying pyreen, told us to defeat the kaisharga and seal the tarrasque '
              'in the Urn: each of the four statues at the temple\'s center needs the relic of its sphere.'},
-    # The ending: the statues' USE handlers (D2RG44/45 CREATE_USE_TRIGGER objects 2975/2976) are untranslated and
-    # set no flag, so the end entry watches the Lord Warrior's death (D1C00003, script name DS3, placed in D2RG44;
-    # its death var is SPRITE_IS_DEADDS3) in the temple.
+    # The Lord Warrior (D1C00003, script name DS3, placed in D2RG44; its death var is SPRITE_IS_DEADDS3) dies in
+    # the temple. While he (or 548) is in the area the statues refuse the relics (GPL 124@0x046d).
     {'key': 'D2END1', 'trigger': ['GlobalGT("SPRITE_IS_DEADDS3","GLOBAL",0)', 'Global("DS_AREA","GLOBAL",1068)'],
-     'section': 'done', 'solves': ['D2LW1', 'D2VA1', 'D2URN1', 'D2TMP1'],
+     'section': 'done', 'solves': ['D2LW1', 'D2VA1'],
      'text': 'The Lord Warrior Destroyed\n\nThe Lord Warrior is destroyed in the Temple of the Cosmos, and the Urn of '
-             'Utatci is out of his hands. The tarrasque will not walk Athas again.'},
+             'Utatci is out of his hands.'},
+    # The urn sealed: each relic used on its statue (objects 3093-3096, USEWITH handlers GPL 124@0x02c1) takes the
+    # relic and counts gnum[77] (GN077); the fourth (gnum[77] > 3) starts the ending (TN1318, GPL 126@0x026a).
+    {'key': 'D2SEAL', 'trigger': ['GlobalGT("GN077","GLOBAL",3)'],
+     'section': 'done', 'solves': ['D2URN1', 'D2TMP1'],
+     'text': 'The Urn Sealed\n\nWe placed the four relics on the statues of their spheres in the Temple of the '
+             'Cosmos, and the tarrasque is sealed in the Urn of Utatci. It will not walk Athas again.'},
 ]
 
 
