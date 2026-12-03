@@ -615,6 +615,28 @@ def TrackPlay():
 		if name in present and present[name] != now:
 			Emit("actor", who=name, change="created" if now else "removed", area=area)
 		present[name] = now
+	TrackDialogOpen(names, present)
+
+
+def TrackDialogOpen(names, present):
+	"""When a dialog window opens, emit "dialog_open" with the actor it is with, so play2scenario can talk
+	to the right one (manual runs record no talk/click). GemRB's Python API does not name the dialog's
+	target, but InitDialog sets the speaker's LastTalker to the target: the speaker is the PlayerN with
+	IsGabber(PlayerN) (BeginDialog makes the party member the speaker), and the target the DS<oid> name X
+	with Name("X",LastTalkedToBy(PlayerN)). who is None when no PC speaks or the target has no known name.
+	Costs at most one check per known name, once per dialog."""
+	open_now = InDialog()
+	if open_now == S.get("dlg_open"):
+		return
+	S["dlg_open"] = open_now
+	if not open_now:
+		return
+	pc = next((i for i in range(1, 7) if GemRB.EvaluateString("IsGabber(Player%d)" % i, True)), None)
+	who = None
+	if pc:
+		who = next((n for n in names if present.get(n) is not False
+		            and GemRB.EvaluateString('Name("%s",LastTalkedToBy(Player%d))' % (n, pc), True)), None)
+	Emit("dialog_open", who=who, pc=pc, area=S.get("area"))
 
 
 # ---------------------------------------------------------------- dialog model
