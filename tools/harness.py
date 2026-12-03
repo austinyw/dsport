@@ -35,6 +35,7 @@ import ctypes.wintypes as wt
 import json
 import msvcrt
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -532,6 +533,9 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
         sc = dict(sc, actor_names=actor_names())
     if bits:   # an explicit cfg DebugMode still wins
         over = dict({'DebugMode': bits}, **over)
+    # GemRB seeds its RNG from time(): runs started in the same second roll alike. DSHarness.SpreadRandom skips
+    # rng_seed % 4096 rolls, so each run gets its own dice; the report prints it (rng event)
+    sc = dict(sc, rng_seed=int(sc['seed']) if 'seed' in sc else random.randrange(1, 1 << 31))
     json.dump(sc, open(os.path.join(cur, 'scenario.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     own = '|'.join(['DSAutoTest', 'DSHarness'] + list(over) + ([] if slot is None else ['CachePath', 'SavePath']))
     cfg = [l for l in open(BASE_CFG, encoding='utf-8').read().splitlines() if not re.match(rf'\s*({own})\s*=', l)]
@@ -919,6 +923,9 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
         end = 'no done event (crash? exit code %s)' % rc
     out.append(f"scenario {sc.get('name', '?')}: {'PASS' if ok else 'FAIL'}  "
                f"expects {sum(e['ok'] for e in expects)}/{len(expects)}, {secs:.0f}s, end: {end}")
+    rng = next((e for e in events if e['ev'] == 'rng'), None)
+    if rng:   # GemRB's time() seed still varies, so this spreads runs but cannot replay one
+        out.append(f"rng_seed {rng['seed']} (skipped {rng['skipped']} rolls)")
     for ln in id_clash:
         out.append(f'FAIL id table clash: {short(ln, 160)}')
     def render(e):
