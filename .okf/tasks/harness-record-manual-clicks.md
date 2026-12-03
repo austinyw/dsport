@@ -3,7 +3,7 @@ type: task
 title: 'Harness: record the player''s clicks on actors in manual runs'
 description: 'Manual runs do not record which actor the player clicked or talked to, so play2scenario has to guess the speaker (ARE/CRE dialog lookup) and cannot find actors created in play; record the click target so a draft gets the right talk/click step.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/harness-play-to-scenario.md]
@@ -31,3 +31,10 @@ A manual run's events say which actor started each dialog the player opened (and
 
 ## Done when
 A `--manual` (or simulated: events without the scripted talk/click) prisoner_free run converts to a draft whose 319 dialog is `click DS319` / `talk DS319`, and it passes when replayed.
+
+## Result (2026-12-03)
+- `DSHarness.TrackDialogOpen` (called from `TrackPlay`): when the dialog window opens it finds the speaking PC (`IsGabber(PlayerN)`) and the actor it talks to (`Name("DS<oid>",LastTalkedToBy(PlayerN))`, the known names of the area, once per dialog), and emits `dialog_open who=<name> pc=<n>`. The task's first idea, `IsGabber(LastTalkedToBy("X"))`, is always false: `LastTalkedToBy("DS318")` resolves to nothing in the area context (probed in game).
+- `tools/play2scenario.py`: a `dialog_open` with no scripted talk/click before it gives `talk <who>`, with `"dlg"` when the ARE/CRE lookup does not name that dialog (DS319 / G0051982).
+- Checked: `harness.py prisoner_free --record` PASS 6/6, events `dialog_open DS318` and `dialog_open DS319`. With its talk/click events removed (a simulated manual run), play2scenario wrote `talk DS318` ... `talk DS319` + `"dlg": "G0051982"`, and that draft replayed PASS 9/9 (not committed: it duplicates prisoner_free). The unchanged run still converts to `talk DS318`, `click DS319`, `dialog G0051982`.
+- Docs: [Play-test harness](/testing/play-test-harness.md), "Dialog speaker in recorded play".
+- Follow-up: [harness-dialog-open-non-actor](/tasks/harness-dialog-open-non-actor.md).
