@@ -3,7 +3,7 @@ type: task
 title: 'Upstream issue: platforms/apple CMake project fails at configure'
 description: 'platforms/apple/CMakeLists.txt includes only config.cmake, which calls IS_ATTRIBUTE_SUPPORTED from Helpers.cmake since 6f2d51b27 (2025-08), so configuring it stops with Unknown CMake command. Report it upstream (issue first; a fix only if the maintainers want one).'
 status: draft
-task_state: open
+task_state: done
 priority: 8
 size: S
 depends_on: []
@@ -24,3 +24,6 @@ generated:
 ## Steps
 1. Confirm on plain `upstream/master` (same command), note the exact output.
 2. Draft the issue in `D:\Downloads\gemrb\pr-text\issue-cmake-apple-project.md` (bug template; ask whether the project is still wanted), and a `-submit` task for the user to open it.
+
+## Outcome: dropped (2026-12-03)
+Not a bug: lynx on #2594 (21:58Z) said configuring `platforms/apple` on its own "is not a supported way to build it. The cmake files under platform are just extra modules." The Xcode project's `cmake "$SRCROOT"` Run Script phase is a leftover, not a build path. No issue is filed. Lesson in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) (check that a build path is supported before citing it).
