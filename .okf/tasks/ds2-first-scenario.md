@@ -1,0 +1,22 @@
+---
+type: task
+title: 'DS2 build: a first harness scenario that walks in D2RG01'
+description: 'A tests/scenarios DS2 scenario that starts the DS2 game and walks the party in the first region; teach the harness to use the DS2 cfg.'
+status: draft
+task_state: open
+priority: 3
+size: S
+depends_on: [/tasks/ds2-start-new-game.md]
+touches: [tools/harness, tests/scenarios]
+tags: [ds2]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-03T00:00:00Z
+---
+
+# DS2 build: a first harness scenario that walks in D2RG01
+
+**Opened (agent, 2026-12-03):** split from [ds2-build-stage-a](/tasks/ds2-build-stage-a.md).
+
+## Done when
+A DS2 scenario passes: a new game starts, the party is in D2RG01, and a move order reaches its target. That closes [ds2-build-stage-a](/tasks/ds2-build-stage-a.md).

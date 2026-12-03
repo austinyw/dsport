@@ -6,8 +6,8 @@ status: draft
 task_state: open
 priority: 3
 size: L
-depends_on: []
-touches: [tools/build_game.py, tools/paths.py]
+depends_on: [/tasks/ds2-build-translator.md, /tasks/ds2-first-scenario.md]
+touches: [tools/build_game.py, tools/build_ds2.py, tools/paths.py]
 tags: [ds2]
 generated:
   by: claude-code/claude-opus-5-5
@@ -24,6 +24,11 @@ generated:
 ## First session: split it
 Too big for one task. Read how the DS1 build works ([Repository layout and commands](/reference/repository-layout.md), [Plaintext sources pipeline](/pipeline/plaintext-sources-pipeline.md), `tools/build_game.py`), then file concrete tasks with honest `depends_on` and `touches`, for example: DS2 Stage A extraction into its own build folder; region/area conversion for DS2; the translator over the DS2 GPL ([DS2 GPL disassembly](/tasks/ds2-gpl-disassembly.md) is done); a DS2 GameType and `Start.py` that start a new game in the first region; a first DS2 scenario that walks the party there. Keep DS1 builds unchanged (the DS1 game must not ship DS2 data it does not use, see [ds2-music-area-wiring](/tasks/ds2-music-area-wiring.md)). Then do the first piece in the same session if it fits, and leave this task as the parent until the pieces are done.
 - Where DS2 needs something the DS1 pipeline does badly or not at all, prefer fixing it for both games and file a DS1 task when it changes DS1 behaviour: lessons from DS2 are meant to improve DS1.
+
+## Split (2026-12-03, first session)
+- Done here: `tools/build_ds2.py` (DS2 Stage A, areas only) converts all 19 DS2 regions (`D2RG01`, `D2RG32`-`D2RG45`; `D2RGFF` skipped as in DS1) with the unchanged `rgn2area.convert(tag='D2')` into `work/ds2/src/areas` (paths.DS2_SRCDIR) and writes `game.yaml` (start `D2RG01` at its entry, a placeholder). DS1 build untouched; paths.py gained `DS2_RECORDS`, `DS2_SRCDIR`.
+- Pieces, in order: [ds2-build-actors-items](/tasks/ds2-build-actors-items.md) (DS2 has no `IT1R` in GPLDATA, so actors and items fail today) -> [ds2-build-translator](/tasks/ds2-build-translator.md); [ds2-build-stage-b](/tasks/ds2-build-stage-b.md) -> [ds2-start-new-game](/tasks/ds2-start-new-game.md) -> [ds2-first-scenario](/tasks/ds2-first-scenario.md). Stage B does not wait on the actors: an areas-only game can start.
+- This task stays the parent: when its depends_on are done, check "Done when" and close it.
 
 ## Context
 - On 2026-12-03 `tools/build_game.py` builds DS1 only; DS2_DATA is read just for the extra portraits and the load screens (`loadui.main(DS2_DATA, ...)`).

@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 5
 size: S
-depends_on: [/tasks/ds2-build-stage-a.md, /tasks/ds2-music-director.md, /tasks/harness-silent-audio.md]
+depends_on: [/tasks/ds2-start-new-game.md, /tasks/ds2-music-director.md, /tasks/harness-silent-audio.md]
 touches: [tools/build_game.py, tools/ds2music.py, tests/scenarios]
 tags: [audio, ds2]
 generated:
