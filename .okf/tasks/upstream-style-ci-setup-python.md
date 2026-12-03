@@ -1,0 +1,34 @@
+---
+type: task
+title: 'Upstream: the style check fails on every PR (setup-python@v1 on ubuntu-slim)'
+description: 'Since a0df8cfca moved style.yml to ubuntu-slim, its "Setup Python" step (actions/setup-python@v1) fails with "Version 3.x with arch x64 not found" before any check runs, on every PR. Draft an issue and a one-line PR (newer setup-python), tested on the fork.'
+status: draft
+task_state: open
+priority: 4
+size: S
+depends_on: []
+touches: [gemrb-wt/pr-style-ci-setup-python]
+tags: [gemrb, upstream, ci, claude-only]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-03T21:00:00Z
+---
+
+# Upstream: the style check fails on every PR (setup-python@v1 on ubuntu-slim)
+
+**Upstream workflow:** as in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) (issue first, then the PR; the user pushes and opens them in a `-submit` task this task files).
+
+## Context (checked 2026-12-03 through the GitHub API)
+- `.github/workflows/style.yml` runs `actions/setup-python@v1`, then `pycodestyle` on `gemrb/GUIScripts` changes and `cpp-linter-action` (clang-format 17, changed lines only).
+- `a0df8cfca` "github: use the lightweight ubuntu-slim for the two fast workflows" (2026-11-03) changed `runs-on` to `ubuntu-slim`. Every style run that reached a runner since then failed at "Setup Python": `##[error]Version 3.x with arch x64 not found` (our #2594 runs, and others' branches `touch-input-fixes` (#2580), `msys2_fixes`, `iwd_gui_issues`, `sdl12_fixes`). Last success: 2026-10-25 (`fixIwd2Stopping`). So no PR's style is checked at the moment, and every PR shows a red check.
+- No existing issue or PR mentions it (searched "setup-python").
+- Our merged PRs (#2588, #2589, #2592, #2598) show style "failure" with 0 jobs: those runs waited for approval (`action_required`) and were closed when the PR merged; they never ran.
+
+## Steps
+1. Find out what `ubuntu-slim` offers: GitHub's runner-images docs for ubuntu-slim (is Python 3 / pip preinstalled?) and which `actions/setup-python` versions support it. Prefer the smallest change: bump to the current major (`@v6`, with `python-version: '3.x'` if needed), or drop the step if the image already has Python and pip.
+2. Branch `pr-style-ci-setup-python` from `upstream/master` in `D:\Downloads\gemrb\gemrb-wt\pr-style-ci-setup-python`; commit `github: <summary>` (the prefix the history uses for workflow changes).
+3. Test without bothering upstream: the workflow runs on `pull_request` to `master`, so a PR inside the fork (austinyw/gemrb, branch -> fork's master) runs it on GitHub. The user pushes and opens that fork PR in the `-submit` task, or does it as a step here if they prefer; record the run's result.
+4. Draft the issue and PR in `D:\Downloads\gemrb\pr-text\` (`issue-style-ci-setup-python.md`, `pr-style-ci-setup-python.md`) with the error line and the run links above, AI assistance disclosed. File `upstream-style-ci-setup-python-submit`.
+
+## Done when
+Branch ready, fork run result recorded (or the fork run named as the first step of the `-submit` task), texts written; `task_state: done`.
