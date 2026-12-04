@@ -3,7 +3,7 @@ type: task
 title: 'Worker follow-ups land as proposed, not in the ready queue'
 description: '477 of 581 tasks were filed by another task, chains run 12 deep and drift off the port; make worker-filed follow-ups unclaimable until the user promotes them.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 2
 size: S
 depends_on: []

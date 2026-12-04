@@ -8,11 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 2af00f1: **1910** untranslated GPL sites (no change since 08f9bca); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at 2af00f1: **4934** untranslated GPL sites (no change since 08f9bca); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 485 of 644 tasks done (+47 done, +68 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
-
-## In progress
-
-* [Worker follow-ups land as proposed, not in the ready queue](followup-inbox.md) - 477 of 581 tasks were filed by another task, chains run 12 deep and drift off the port; make worker-filed follow-ups unclaimable until the user promotes them. (P2, S)
+* **Progress**: 486 of 644 tasks done (+48 done, +68 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -260,6 +256,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Faster builds](faster-builds.md) - Find where tools/build_game.py spends its time (a worktree build took 5 min 15 s on 2026-11-27; the docs say ~70 s) and speed it up. (P2, M)
 * [FIGHT: start combat at a cell](fight-combat-start.md) - Translate FIGHT (combat at the precomputed tile) instead of mapping it to Enemy() on the speaker. (P2, M)
 * [session.py finish queues a main rebuild only for build or scenario changes](finish-rebuild-scope.md) - A merge that changes only workflow tooling, docs or tasks no longer starts mainbuild.py; build inputs queue a build, tests/ and the harness queue a baseline. (P2, S)
+* [Worker follow-ups land as proposed, not in the ready queue](followup-inbox.md) - 477 of 581 tasks were filed by another task, chains run 12 deep and drift off the port; make worker-filed follow-ups unclaimable until the user promotes them. (P2, S)
 * [Freed prisoner (319) can be talked to only after a delay](freed-prisoner-talk-delay.md) - Bug (user-confirmed twice): after freeing the prisoner, the CLONEd 319 cannot be talked to for a few seconds. (P2, S)
 * [Fullscreen and switching fullscreen/windowed](fullscreen-toggle.md) - The game runs fullscreen, and switching between fullscreen and windowed keeps the display, GUI and mouse working. (P2, S)
 * [Link GemRB bundle pages from dsport concepts and task templates](gemrb-bundle-links.md) - dsport concepts are read in 89% of runs because tasks link them; link the matching GemRB bundle and doc/en pages from those concepts so the same path leads there. (P2, S)
