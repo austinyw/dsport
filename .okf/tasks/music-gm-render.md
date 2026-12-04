@@ -3,7 +3,7 @@ type: task
 title: 'Music: render the General MIDI score with Windows'' GM set instead of the OPL2 model'
 description: 'The user picked the sound of DS1''s GSEQ score on the Microsoft GS Wavetable Synth (general_midi_mid in Windows Media Player). Render GSEQ at build time with FluidSynth and the PC''s own gm.dls, reverb dialed back; a free soundfont where gm.dls is missing.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 4
 size: L
 depends_on: []
@@ -47,6 +47,10 @@ A Windows build plays the GM-set music in game with correct section loops, the f
 - Ear check, outside the game: `D:\Downloads\gemrb\dsport\work\music-ab\listen\port_build_gm\` has `dm02_gm.wav` (arena track, whole, as the build renders it with gm.dls), `dm02_gu.wav` (the same with the GeneralUser GS fallback), and `THEMEA.wav` + `THEMEB.wav` (the main menu intro and loop slice exactly as shipped). Does it sound like the light-reverb files you picked?
 - In game: start the game (main menu theme) and walk into the arena (D1RG2A); does the loop point sound seamless (no click, no gap, no doubled notes when it wraps)?
 - Answer "sounds right" and this task is done; otherwise say what is off (too loud/quiet, echo, seam).
+
+## User ear check (2026-12-03)
+- The main menu loop wraps correctly (THEMEA/THEMEB): the loop slicing is right.
+- **A has reverb, B does not**: `general_midi_windows_gm_dls_light_reverb\track02.mp3` (the pick) has the light reverb, the build's `port_build_gm\dm02_gm.wav` sounds dry, although `FS_ARGS` passes `-R 1` and the reverb options. Find why: compare the exact command line the light-reverb listening files were rendered with (task [music-gm-reverb-choice](/tasks/music-gm-reverb-choice.md)) against `render_segment_gm` (option names and order, the FluidSynth version, `-o` settings applied after the soundfont loads, the tail cut, gain), also whether `dm02_gm.wav` predates the reverb settings. Fix the build render so B matches A, re-render `port_build_gm\`, and ask the user to listen again (one `needs-user` step with the same Invoke-Item commands).
 
 ## Other platforms (user question, 2026-12-03)
 `gm.dls` is a Windows file, so Linux and macOS cannot get this exact sound. There the build uses FluidSynth from the package manager (`apt install fluidsynth`, `brew install fluidsynth`; `tools/fetch_fluidsynth.py` downloads only the Windows build) with the free GeneralUser GS soundfont, and without FluidSynth it falls back to the OPL2 model. So each platform has a route, but non-Windows players hear GeneralUser GS (`dm02_gu.wav` below), not gm.dls. The non-Windows route is untested: [music-gm-posix](/tasks/music-gm-posix.md).

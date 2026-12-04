@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: GemRB crashes when a party member dies'
 description: 'In the DS2 game a party member''s death crashes GemRB (exit 0xC0000005) about a second later; ds2_allegiance fails on it whenever the drakes kill a PC before Player1 is hurt.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 4
 size: M
 depends_on: []
@@ -40,6 +40,10 @@ Probe scenario (put it in `tests/scenarios/` to reuse):
   {"expect": "StateCheck(Player2,2048)", "label": "Player2 died (STATE_DEAD 0x800; DS2 has no state.ids)"},
   {"expect": "!StateCheck(Player1,2048)", "label": "Player1 alive"}, {"wait": 2000}]}
 ```
+
+## User answers (2026-12-03)
+1. Yes: put the GetPC fix on the ship build ([ship-getpc-onlyalive](/tasks/ship-getpc-onlyalive.md), now ready; rebuild `ship-install` when no workers run).
+2. Accept as is: players on stock GemRB 0.9.5 need a GemRB with the fix; no port-side workaround.
 
 ## Do
 - Find the crash: run the probe under a debugger build of GemRB, or swap Player2's animation for a DS1 DPC figure / a static one to see whether the DS2 DPC BAMs (die cycles 36+ and get-up 63+, `sprites.creature_bam`) cause it.
