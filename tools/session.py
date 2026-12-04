@@ -4,7 +4,8 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
   session.py start [--task SLUG | --new SLUG] [--agent claude|gemini] [--dry-run]
                      claim a task and create its worktree; prints WORKTREE and VENV paths, BUILD (whether the
                      task's touches need a game build and runs: buildstamp.touched_inputs) and BASELINE (main's
-                     last harness.py --all, see mainbuild.py). Copies main's Stage A
+                     last harness.py --all, see mainbuild.py), then up to four READ FIRST pages (kb.read_first:
+                     the task's `reads:`, then concept, GemRB bundle and pitfalls matches). Copies main's Stage A
                      output into it when the sources match (seed_work), so its first build is build_game.py b.
                      No option: resume an orphaned worktree (idle > 2 h, its session stopped), else claim the first
                      ready task (okf_tasks order) that no session holds and whose `touches` overlap no held task.
@@ -287,6 +288,7 @@ def start(args):
                 print(f'WORKTREE {claims[slug]["worktree"]}')
                 print(f'VENV {paths.VENV}')
                 print_build_need(claims[slug].get('touches', []), slug in tasks)
+                print_read_first(slug)
                 return
         if '--new' in opts:
             slug = opts['--new']
@@ -313,7 +315,8 @@ def start(args):
                 t = free[0]; slug = t['slug']
             touches = t['touches']
         if dry:
-            print(f'WOULD CLAIM {slug} (agent {me or "unknown"})'); return
+            print(f'WOULD CLAIM {slug} (agent {me or "unknown"})')
+            print_read_first(slug); return
         wt = os.path.join(WT_ROOT, slug)
         if os.path.isdir(wt) and _norm(wt) not in reg and not os.listdir(wt):
             try:
@@ -350,6 +353,7 @@ def start(args):
     print(f'WORKTREE {wt}')
     print(f'VENV {paths.VENV}')
     print_build_need(touches, slug in tasks)
+    print_read_first(slug)
     for lay in (paths.DS1, paths.DS2):
         try:
             note = seed_work(wt, lay)
@@ -380,6 +384,17 @@ def print_build_need(touches, known):
         print(f'BASELINE {mainbuild.describe_baseline()}')
         if mainbuild.ds2_present():
             print(f'BASELINE DS2 {mainbuild.describe_baseline(paths.DS2)}')
+
+
+def print_read_first(slug):
+    """Up to four READ FIRST lines (start-read-first): the task's `reads:` pages, then kb.py matches from both OKF
+    bundles and pitfalls.md. Agents open what start prints and rarely search on their own. Never fails start."""
+    try:
+        import kb
+        for line in kb.read_first(slug):
+            print(line)
+    except Exception as e:
+        print(f'READ FIRST unavailable ({type(e).__name__}: {e}): run tools/kb.py --for-task {slug}')
 
 
 def _build_cmd(lay):

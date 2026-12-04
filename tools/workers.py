@@ -52,7 +52,8 @@ through the AGENTS.md session loop, then stop.
 1. In the main checkout run `.venv/Scripts/python.exe tools/session.py start{{start_args}}`. If it exits
    non-zero because another session claimed the task first, run it again (at most 3 times). If it says no
    task is free (or it cannot be claimed), stop at once and answer `NO TASK` plus one line `why: <reason>`.
-   Then call EnterWorktree with the printed WORKTREE path.
+   Then call EnterWorktree with the printed WORKTREE path, and open the READ FIRST pages start printed
+   (the section at the given line) before your first edit.
 2. Work the task by AGENTS.md's session loop and musts (VENV: {paths.VENV}). Open sections of
    .okf/project/task-workflow.md and working-rules.md only when a step needs them. On the first failing
    build, test or scenario run: `tools/kb.py --src pitfalls <scenario name or error words>` before debugging.
