@@ -4,7 +4,7 @@ title: 'Doc usage after the lookup wording: measure 50 worker runs'
 description: 'Re-run tools/doc_usage.py --last 50 once 50 worker runs have finished after worker-prompt-doc-lookups, and record the after table against the before one.'
 status: draft
 task_state: later
-priority: 3
+priority: 4
 size: S
 depends_on: [/tasks/worker-prompt-doc-lookups.md]
 touches: [.okf/tasks/worker-prompt-doc-lookups.md]

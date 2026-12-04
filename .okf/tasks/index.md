@@ -154,10 +154,10 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 ## Later (epics)
 
 * [Dialog continue button: Dark Sun art](dialog-continue-button-art.md) - Replace the demo continue/end dialog button with art in the Dark Sun style. (P3, S)
-* [Doc usage after the lookup wording: measure 50 worker runs](doc-usage-after.md) - Re-run tools/doc_usage.py --last 50 once 50 worker runs have finished after worker-prompt-doc-lookups, and record the after table against the before one. (P3, S)
 * [Phase 4: Dark Sun rules and UI](phase-4-rules-ui.md) - Epic: DS rules under BG2-style interpretation, the mixed original/BG2 UI, sidebars, action bar, hotkeys. (P3, L)
 * [Phase 5: Dark Sun 2](phase-5-ds2.md) - Epic: port DS2, including importing characters from a finished DS1 game. (P3, L)
 * [Phase 6: new art](phase-6-art.md) - Epic: replace placeholder upscaled art. (P3, L)
+* [Doc usage after the lookup wording: measure 50 worker runs](doc-usage-after.md) - Re-run tools/doc_usage.py --last 50 once 50 worker runs have finished after worker-prompt-doc-lookups, and record the after table against the before one. (P4, S)
 * [Creatures with a psionic set use their powers](creature-psionic-sets.md) - DS1 monsters with a psionic set (+0x46: Psurlons, Screamer Beetle, Blind One, ...) get the set's DSPS powers and use them in combat, once psionic powers have effects. (P5, L)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
 * [Drop DSCOMBAT's ForceMarkedSpell(1) once GemRB ships the HaveSpellRES fix](havespellres-workaround-drop.md) - DSCOMBAT puts ForceMarkedSpell(1) before its HaveSpellRES checks only because GemRB returned false without a marked spell (gemrb#2602). Once the GemRB the port ships has the fix, remove it and rerun the casting scenarios. (P8, XS)
