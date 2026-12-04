@@ -23,6 +23,9 @@ The user confirms the default play resolution looks right on their monitor, or p
 - [installer-resolution-default](/tasks/installer-resolution-default.md): `tools/resolution.py` picks height 768 (or less) at the desktop's aspect; on the user's 5120x1440 desktop the play cfg gets `Width=2730 Height=768`, `Fullscreen=0` unchanged. See [GemRB reference](/reference/gemrb-reference.md) "Default play resolution".
 - Windowed at 2730x768 the window is small on a 5120x1440 desktop; SDL only enlarges it in fullscreen (Ctrl+F or `Fullscreen=1`).
 
+## User answer (2026-12-03, partial)
+The 900 and 1080 heights both look fine in fullscreen. Still open: which height becomes the default (`HEIGHT` in `tools/resolution.py`, now 768), and whether the play cfg defaults to `Fullscreen=1`.
+
 ## Questions for the user
 1. In fullscreen (Ctrl+F) at 2730x768, are the GUI and text a good size? Is the area view enough (wheel zoom-out gives more map)?
 2. Keep height 768, or use another (e.g. 900, 1080)? One constant: `HEIGHT` in `tools/resolution.py`.

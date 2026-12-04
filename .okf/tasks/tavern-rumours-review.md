@@ -3,7 +3,7 @@ type: task
 title: 'Review the tavern drinks and rumour texts'
 description: 'The user reads the first drink list and the eleven Gedron rumours and says whether tone, length and amount are right.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 5
 size: S
 depends_on: [/tasks/tavern-drinks-rumors.md]
@@ -23,7 +23,10 @@ The user approves or corrects the new tavern content before more of it is writte
 - All texts, prices and the rumour chance are in [Tavern drinks and rumours](/gameplay/tavern-drinks-rumours.md); the source is `tools/translate/rumours.py`.
 - DS1 has no tavern you can enter, so Melkor, merchant of Gedron (`ST000233`) pours the drinks.
 
-## Questions for the user
+## User answer (2026-12-03)
+"Looks great": Melkor as the keeper, the rumour tone and length, eleven per region, the drinks and prices all stay as they are.
+
+## Questions for the user (answered above)
 1. Is Melkor the right first "tavern keeper", or should drinks go elsewhere (another merchant, or a new keeper creature)?
 2. Tone and length of the eleven rumours: right, too long, too plain? Should the keeper speak in first person (as now) or should rumours read as overheard talk?
 3. How many rumours per region do you want (now 11)?
