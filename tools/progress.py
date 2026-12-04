@@ -25,7 +25,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(paths.MAIN, 'work', 'progress')
 HISTORY = os.path.join(paths.MAIN, 'work', 'todo-history.csv')
 CACHE = os.path.join(OUT, 'cache.json')
-STATES = ('done', 'open', 'in-progress', 'needs-user', 'later')
+STATES = ('done', 'open', 'in-progress', 'needs-user', 'later', 'proposed', 'rejected')
 GAMES = ('ds1', 'ds2')
 STATE_RE = re.compile(rb'^task_state:\s*[\'"]?([A-Za-z-]+)', re.M)
 
@@ -100,7 +100,7 @@ def task_rows():
                        if f.endswith('.md') and f != 'index.md')
     today = time.strftime('%Y-%m-%d')
     if rows and rows[-1]['date'] == today:
-        if {k: rows[-1][k] for k in now} != now:
+        if {k: rows[-1].get(k, 0) for k in now} != now:
             rows[-1].update(now, commit='working tree', subject='uncommitted task files')
     else:
         rows.append({'date': today, 'commit': 'working tree', 'subject': 'task files now', **now})
@@ -133,9 +133,9 @@ def build_rows(trows, pts):
         if d in tby:
             last_t = tby[d]
         if last_t:
-            row.update({k: last_t[k] for k in ('total', 'other') + STATES})
+            row.update({k: last_t.get(k, 0) for k in ('total', 'other') + STATES})
             row['task_commit'] = last_t['commit'] if d in tby else ''
-            row['not_done'] = last_t['total'] - last_t['done']
+            row['not_done'] = last_t['total'] - last_t['done'] - last_t.get('rejected', 0)
         for g in GAMES:
             upto = [p for p in pts[g] if p[0][:10] <= d]
             if upto:
@@ -221,6 +221,7 @@ else {
     {key: 'done', label: 'done', color: '#2ca02c', commit: 'task_commit'},
     {key: 'not_done', label: 'not done', color: '#ff7f0e', commit: 'task_commit'},
     {key: 'needs-user', label: 'needs user', color: '#9467bd', commit: 'task_commit'},
+    {key: 'proposed', label: 'proposed', color: '#17becf', commit: 'task_commit'},
     {key: 'total', label: 'total', color: '#7f7f7f', commit: 'task_commit'}]);
 }
 function chart(id, lgid, series) {
