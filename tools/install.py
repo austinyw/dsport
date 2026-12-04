@@ -11,7 +11,7 @@ usage: install.py --game ds1 --source "<DS1 dir>" --gemrb "<GemRB dir>"
 --work     intermediate files (default dsport/work): <work>/extract/ds1/records (item/monster records),
            <work>/ds1/src (the plaintext sources, Stage A), <work>/ds1/merged (src + patches, Stage B)
 --out      the playable game and its cfg (default dsport/build); launch: gemrb.exe -c <out>/darksun-ds1.cfg
---res      play resolution (default: the desktop's aspect at height 768, see tools/resolution.py)
+--res      play resolution (default: the desktop's aspect at height 1080, fullscreen, see tools/resolution.py)
 --fluidsynth  FluidSynth to render the music with (default: on PATH, or fetched by tools/fetch_fluidsynth.py
            on Windows); its instruments are Windows' gm.dls, else the free GeneralUser GS soundfont (fetched)
 --opl-music  render the music with the built-in OPL2 (AdLib) model instead (also the fallback without FluidSynth)
