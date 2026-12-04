@@ -29,6 +29,7 @@ Run: .venv/Scripts/python.exe tools/storeui.py              (rewrites guistore.c
      .venv/Scripts/python.exe tools/storeui.py <game> <out>  (the art only, as the build does)
 """
 import os
+from gff import game_file
 import struct
 import sys
 
@@ -147,7 +148,7 @@ def art(game_dir, out_dir):
     import dsimg
     from dialogui import button_bmp, nine_slice, panel_art
     from gff import GFF
-    res = GFF(os.path.join(game_dir, 'RESOURCE.GFF'))
+    res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
     pal = dsimg.palette(res.get('PAL ', 1000))
     button = _bmp(res, pal, button_bmp(res))                  # BMP 5016 (DS2: 19003)
 

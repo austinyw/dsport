@@ -8,7 +8,19 @@ Layout (reverse-engineered, little-endian):
      segmented: u32 total, u32 gffiIndex, u32 nseg, nseg x {u32 firstId, u32 n}
                 -> GFFI chunk #gffiIndex = u32 n, then n x {u32 loc, u32 len}
 """
-import struct, sys
+import os, struct, sys
+
+
+def game_file(root, name):
+    """Path of the original game's file `name` (e.g. 'RESOURCE.GFF') in root, matched in any case: a DOS copy
+    may hold 'resource.gff', which a case-sensitive file system (Linux) does not find under the upper-case name.
+    Returns the joined name when nothing matches, so os.path.exists() on the result still answers 'missing'."""
+    path = os.path.join(root or '', name)
+    if os.path.exists(path) or not os.path.isdir(root or '.'):
+        return path
+    up = name.upper()
+    return next((os.path.join(root or '', f) for f in os.listdir(root or '.') if f.upper() == up), path)
+
 
 class GFF:
     def __init__(self, path):
