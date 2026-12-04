@@ -63,8 +63,8 @@ STOP_MSG = ('Blocked by tools/hooks/claude_guard.py: the user asked workers to s
             'reason, not by your change. Do not retry it. Save your work and end now: 1) write SESSION.md in the '
             'worktree root (what is done, what the last run showed, the exact next step); 2) commit the work so far '
             'on your task branch with a "wip(<slug>): ..." message (signed, as always); 3) ExitWorktree with keep; '
-            '4) end the session. Do NOT run session.py finish or drop: the claim stays held, and a later '
-            '`session.py start --task <slug>` resumes from SESSION.md.')
+            '4) end the session with your closing lines, `outcome: parked`. Do NOT run session.py finish or drop: '
+            'the claim stays held, and a later `session.py start --task <slug>` resumes from SESSION.md.')
 
 
 def main_checkout():
