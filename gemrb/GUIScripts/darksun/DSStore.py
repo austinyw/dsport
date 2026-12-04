@@ -18,9 +18,9 @@
 import GemRB
 
 from GUIDefines import *
-from ie_stats import IE_CHR
+from ie_stats import IE_CHR, IE_INTOXICATION
 from ie_slots import SLOT_INVENTORY
-from ie_sounds import DEF_SOLD
+from ie_sounds import DEF_SOLD, DEF_DRUNK
 
 ITEM_PC, ITEM_STORE = 0, 1   # IsValidStoreItem's list types (GUISTORE.py's constants)
 ROWS = 6                # item rows per list (tools/storeui.py ROWS)
@@ -40,6 +40,9 @@ SHORT_NAMES = {BUYSELL: "Trade", IDENTIFY: "Ident"}   # the DS font's widest nam
 PANELS = {}                # action -> function(win, store) drawing that service's screen into the panel
 FULL_PANEL = (20, 70, 600, 282)   # storeui PANEL: both list panes
 LEFT_PANEL = (20, 70, 290, 282)   # the left pane only (identify: the results beside the backpack list)
+RIGHT_PANEL = (330, 70, 290, 282)  # the right pane only (drinks: the rumours beside the drink list)
+DRUNK = 80                 # IE_INTOXICATION above which the keeper serves no more (GUISTORE.py's limit)
+RUMOURS_SHOWN = 3          # the newest rumours the panel keeps
 
 
 def ShopControls():
@@ -59,9 +62,13 @@ def ViewControls(action):
 	if action == IDENTIFY:
 		return [BTN_SELL, LBL + 2, LBL + 0x31, SB_RIGHT] + [RIGHT + i for i in range(ROWS)] + \
 			[LBL + RIGHT + i for i in range(ROWS)]
+	if action == DRINK:   # BG2's drinks screen: the drink list left, the rumours right (task tavern-drinks-rumors)
+		return [BTN_BUY, LBL + 1, LBL + 0x30, SB_LEFT] + [LEFT + i for i in range(ROWS)] + \
+			[LBL + LEFT + i for i in range(ROWS)]
 	return []
 
-S = {"win": None, "store": None, "pc": 0, "slots": [], "paused": False, "buy": 0, "sell": 0, "view": BUYSELL}
+S = {"win": None, "store": None, "pc": 0, "slots": [], "paused": False, "buy": 0, "sell": 0, "view": BUYSELL,
+     "drink": -1, "rumours": []}
 
 
 def OpenStoreWindow():
@@ -161,10 +168,20 @@ def ShowService(action):
 	b = win.GetControl(BTN_SELL)
 	b.SetText("Identify" if ident else "Sell")
 	b.OnPress(IdentifyPressed if ident else SellPressed)
+	drink = action == DRINK
+	b = win.GetControl(BTN_BUY)
+	b.SetText("Drink" if drink else "Buy")
+	b.OnPress(DrinkPressed if drink else BuyPressed)
+	win.GetControl(LBL + 1).SetText("Drinks" if drink else "Merchant's wares")
+	S["drink"], S["rumours"] = -1, []
 	for i in range(ROWS):
 		win.GetControl(RIGHT + i).OnPress(SelectIdentify if ident else SelectSell)
+		b = win.GetControl(LEFT + i)
+		b.OnPress(SelectDrink if drink else SelectBuy)
+		b.OnRightPress(None if drink else InfoBuy)
+	GemRB.SetVar("DSStoreLeftTop", 0)
 	panel = win.GetControl(PANEL)
-	x, y, w, h = LEFT_PANEL if ident else FULL_PANEL
+	x, y, w, h = LEFT_PANEL if ident else RIGHT_PANEL if drink else FULL_PANEL
 	panel.SetPos(x, y)
 	panel.SetSize(w, h)
 	panel.SetVisible(not shop)
@@ -211,7 +228,8 @@ def Update():
 	S["pc"] = pc
 	S["store"] = GemRB.GetStore()
 	S["slots"] = GemRB.GetSlots(pc, SLOT_INVENTORY)
-	for sb, var, count in ((SB_LEFT, "DSStoreLeftTop", S["store"]["StoreItemCount"]),
+	left = S["store"]["StoreDrinkCount"] if S["view"] == DRINK else S["store"]["StoreItemCount"]
+	for sb, var, count in ((SB_LEFT, "DSStoreLeftTop", left),
 	                       (SB_RIGHT, "DSStoreRightTop", len(S["slots"]))):
 		top = max(0, count - ROWS)
 		GemRB.SetVar(var, min(GemRB.GetVar(var) or 0, top))
@@ -259,6 +277,9 @@ def Redraw():
 	win.GetControl(LBL + 0x40).SetText("Party gold: %d" % GemRB.GameGetPartyGold())
 	if S["view"] == IDENTIFY:
 		RedrawIdentify(win, pc, st, slots)
+		return
+	if S["view"] == DRINK:
+		RedrawDrinks(win, st)
 		return
 	if S["view"] != BUYSELL:
 		return   # another service's panel is shown: the (hidden) lists stay hidden
@@ -496,6 +517,80 @@ def IdentifyPressed():
 	Update()
 
 
+# ---------------------------------------------------------------- drinks (task tavern-drinks-rumors)
+# BG2's drinks screen: pick a drink, pay its price, the selected character drinks it (IE_INTOXICATION rises
+# by its strength) and may hear a rumour: GemRB.GetRumour rolls the chance and picks a random true root
+# state of the STO's tavern rumour DLG (tools/translate/rumours.py writes both).
+
+def DrinkPanel(win, st):
+	win.GetControl(PANEL).SetText("Buy a drink and listen.\nThe stronger the drink, the looser the tongues.")
+
+PANELS[DRINK] = DrinkPanel
+
+
+def RumourChance(strength):
+	"""Percent chance that a drink of this strength brings a rumour: even water buys a word now and then,
+	the strong drinks always do (a port choice; BG2 passes the strength itself)."""
+	return min(100, 50 + 2 * strength)
+
+
+def RedrawDrinks(win, st):
+	top = GemRB.GetVar("DSStoreLeftTop") or 0
+	count = st["StoreDrinkCount"]
+	for i in range(ROWS):
+		j = top + i
+		btn, lbl = win.GetControl(LEFT + i), win.GetControl(LBL + LEFT + i)
+		btn.SetItemIcon("")
+		btn.SetText("")
+		btn.SetVisible(j < count)
+		if j >= count:
+			lbl.SetText("")
+			continue
+		d = GemRB.GetStoreDrink(j)
+		btn.SetState(IE_GUI_BUTTON_SELECTED if j == S["drink"] else IE_GUI_BUTTON_ENABLED)
+		lbl.SetText("%s\n%d gold" % (GemRB.GetString(d["DrinkName"]), d["Price"]))
+	price = GemRB.GetStoreDrink(S["drink"])["Price"] if 0 <= S["drink"] < count else 0
+	win.GetControl(LBL + 0x30).SetText("Cost: %d" % price)
+	ok = price and price <= GemRB.GameGetPartyGold()
+	win.GetControl(BTN_BUY).SetState(IE_GUI_BUTTON_ENABLED if ok else IE_GUI_BUTTON_DISABLED)
+
+
+def SelectDrink(btn):
+	j = btn.Value + (GemRB.GetVar("DSStoreLeftTop") or 0)
+	if j < S["store"]["StoreDrinkCount"]:
+		S["drink"] = j
+		Redraw()
+
+
+def ShowRumour(text):
+	S["rumours"] = (S["rumours"] + [text])[-RUMOURS_SHOWN:]
+	S["win"].GetControl(PANEL).SetText("\n\n".join(S["rumours"]))
+
+
+def DrinkPressed():
+	"""Pay for the selected drink; the selected character drinks it and may hear a rumour."""
+	st, j, pc = S["store"], S["drink"], S["pc"]
+	if not 0 <= j < st["StoreDrinkCount"]:
+		return
+	d = GemRB.GetStoreDrink(j)
+	gold = GemRB.GameGetPartyGold()
+	if d["Price"] > gold:
+		return
+	intox = GemRB.GetPlayerStat(pc, IE_INTOXICATION)
+	if d["Strength"] and intox > DRUNK:
+		ShowRumour("%s has had enough. The keeper pours no more." % GemRB.GetPlayerName(pc, 0))
+		return
+	GemRB.GameSetPartyGold(gold - d["Price"])
+	if d["Strength"]:
+		GemRB.SetPlayerStat(pc, IE_INTOXICATION, intox + d["Strength"])
+	ref = GemRB.GetRumour(RumourChance(d["Strength"]), st["TavernRumour"]) if st["TavernRumour"] else -1
+	# no rumour: -1 from the chance roll, 0xFFFFFFFF (ieStrRef -1) when no root state is true
+	ShowRumour(GemRB.GetString(ref) if ref not in (-1, 0xFFFFFFFF) else "Nobody has anything new to tell.")
+	GemRB.PlaySound(DEF_DRUNK)
+	print("[DSStore] drink %d, rumour %s, gold %d" % (j, ref, GemRB.GameGetPartyGold()))
+	Update()
+
+
 def Unselect(pc):
 	"""Drop all selections, so none carries over to another character or the next visit."""
 	st = GemRB.GetStore()
@@ -554,6 +649,17 @@ def HarnessIdentify(resref):
 		raise ValueError("%s not in the backpack list" % resref)
 	SelectIdentify(btn)
 	IdentifyPressed()
+
+
+def HarnessDrink(index):
+	"""What a player does on the drinks screen: click the drink's row, then Drink. Returns the panel text."""
+	if S["view"] != DRINK:
+		ShowService(DRINK)
+	GemRB.SetVar("DSStoreLeftTop", max(0, index - ROWS + 1))
+	Redraw()
+	SelectDrink(S["win"].GetControl(LEFT + index - (GemRB.GetVar("DSStoreLeftTop") or 0)))
+	DrinkPressed()
+	return S["win"].GetControl(PANEL).QueryText()
 
 
 def HarnessInfo(resref, stock=True):
