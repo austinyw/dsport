@@ -1243,10 +1243,13 @@ def _Tick():
 			# on the window centre, points in the area; the click goes to centre + (Pos - that point)
 			S["speaker"] = st["click"]
 			GemRB.SetGlobal(AIM_VAR, "GLOBAL", 0)
+			# slot 0 (the area, or what the mouse hovers), not Player1: its queue holds both actions behind a
+			# walk left from an earlier move step (aim-creature-click-player1-queue). Both find the creature
+			# by name and write a GLOBAL, so the sender does not matter
 			if st.get("center", True):         # false: click him where he is on screen, as a player would
-				GemRB.ExecuteString('MoveViewObject("%s",0)' % st["click"], 1)
+				GemRB.ExecuteString('MoveViewObject("%s",0)' % st["click"], 0)
 			# SaveObjectLocation has no merged strings: the engine names the variable by its first string alone
-			GemRB.ExecuteString('SaveObjectLocation("GLOBAL%s","","%s")' % (AIM_VAR, st["click"]), 1)
+			GemRB.ExecuteString('SaveObjectLocation("GLOBAL%s","","%s")' % (AIM_VAR, st["click"]), 0)
 			S["aim"] = {"deadline": now + st.get("aim_timeout", 5000) / 1000.0}
 			if st.get("center", True):
 				S["aim"]["settle"] = now + 3.0
