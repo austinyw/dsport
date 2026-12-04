@@ -89,6 +89,8 @@ def ds2_request(code, ins, env, chunk, ctx):
             if n is not None:
                 return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
             return [], 'SET_FIELD 0 (id) to a computed id'
+        if f in (F49_FACING, F49_ALLEGIANCE):
+            return [], f'SET_FIELD {f} to a computed value'
         return [], f'SET_FIELD {f}: {"field" if isinstance(f, int) else "computed field"} with no IE equivalent'
     if code in DS2_REQ:
         nm, doc = DS2_REQ[code]
