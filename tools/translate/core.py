@@ -253,7 +253,7 @@ def reads_reg_from(ctx, chunk, addr, k, stack=()):
                 return True, False, False
             if _kills_register(ins, k):
                 continue
-            if n in ('EXIT_GPL', 'SHOP'):
+            if n in ('EXIT_GPL', 'SHOP', 'FIGHT'):
                 continue
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 ret = True

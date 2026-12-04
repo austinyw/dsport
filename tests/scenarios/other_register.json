@@ -15,7 +15,6 @@
     {"say": "kill you"},
     {"continue": true},
     {"continue": true},
-    {"continue": true},
     {"wait": 500},
     {"expect": "Allegiance(\"DS14\",255)", "label": "Balkazar hostile (SET_OTHER(name(-14)) + SET_ALLEGIANCE(gname[12], 2))"}
   ]
