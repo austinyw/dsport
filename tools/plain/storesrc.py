@@ -10,6 +10,9 @@ Same YAML subset as plain/areasrc.py (key: <JSON value>; a list key, then "  - <
     buys: [0, 1, ...]           item types (itemtype.2da rows) the merchant buys; [] buys nothing
     id_price: 100               optional: gold per item identified; > 0 adds the Identify service (task
                                 item-identification); absent or 0: none (DS1's merchants, until temples)
+    drinks:                     optional (task tavern-drinks-rumors): adds the Drinks service
+      - ["@124", 3, 15]         drink name (@id), price in gold, strength (intoxication; DSStore's rumour chance)
+    rumours: "DSRUMGED"         the tavern rumour DLG the drinks draw from (translate/rumours.py)
     stock:
       - ["DI01012", 2]          ITM resref, amount in stock
 Prices are the ITM prices (the DS item values, tools/items.py). The markups are a port choice (DS1's own
@@ -24,10 +27,12 @@ ITEM_TYPES = 40                  # rows of gemrb/override/itemtype.2da
 DEFAULTS = {'sell_markup': 100, 'buy_markup': 50, 'buys': list(range(ITEM_TYPES))}
 
 
-def dump(path, name, oid, title, stock):
+def dump(path, name, oid, title, stock, drinks=(), rumours=''):
     out = [f'# {name}: store source (tools/plain/storesrc.py), DS merchant object {oid}',
            f'name: {_json(name)}', f'merchant: {oid}', f'title: {_json(title)}']
     out += [f'{k}: {_json(v)}' for k, v in DEFAULTS.items()]
+    if drinks:
+        out += ['drinks:'] + [f'  - {_json(list(d))}' for d in drinks] + [f'rumours: {_json(rumours)}']
     out += ['stock:'] + [f'  - {_json([res, n])}' for res, n in stock] if stock else ['stock: []']
     os.makedirs(os.path.dirname(path), exist_ok=True)
     open(path, 'w', encoding='utf-8', newline='\n').write('\n'.join(out) + '\n')
@@ -40,10 +45,15 @@ def load(path, strref):
         raise ValueError(f'{path}: title must be "@id", not {t!r}')
     vals = dict(DEFAULTS, **{k: v[k] for k in DEFAULTS if k in v})
     id_price = int(v.get('id_price', 0))
-    flags = F.STO_BUY | F.STO_SELL | (F.STO_ID if id_price > 0 else 0)
+    drinks = []
+    for d in v.get('drinks', []):
+        if not (isinstance(d[0], str) and d[0].startswith('@') and d[0][1:].isdigit()):
+            raise ValueError(f'{path}: drink name must be "@id", not {d[0]!r}')
+        drinks.append((strref(int(d[0][1:])), int(d[1]), int(d[2])))
+    flags = F.STO_BUY | F.STO_SELL | (F.STO_ID if id_price > 0 else 0) | (F.STO_DRINK if drinks else 0)
     data = F.write_sto(strref(int(t[1:])), [(r, int(n)) for r, n in v.get('stock', [])],
                        sell_markup=vals['sell_markup'], buy_markup=vals['buy_markup'], purchased=vals['buys'],
-                       flags=flags, id_price=id_price)
+                       flags=flags, id_price=id_price, drinks=drinks, rumours=v.get('rumours', ''))
     return v['name'], data
 
 
