@@ -1576,6 +1576,9 @@ def formula(e, env, chunk):
             s = unwrap(l)
             if isinstance(rv, int) and is_count_search(s):
                 return search_count_formula(s[1], op, rv, env, chunk)
+            if (GAME == 'ds2' and s[0] == 'call' and s[1].name == 'REQUEST' and isinstance(rv, int) and op in _CMP
+                    and s[1].args and static(s[1].args[0], env, chunk) == 50):
+                return ('const', _CMP[op](DS2_CD_SPEECH, rv))            # CD_SPEECH: the port has the voice lines
             if s[0] == 'call' and s[1].name in BOOL_CALLS and isinstance(rv, int):
                 f = BOOL_CALLS[s[1].name](s[1], env, chunk)     # boolean SEARCH / SET_OTHER: 0 or 1
                 if (op, rv) in (('==', 1), ('!=', 0), ('>', 0), ('>=', 1)):
@@ -1673,6 +1676,9 @@ def orders_formula(ins, op, c, env, chunk):
             '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
 
 
+# DS2 REQUEST 50 (CD_SPEECH, ovr35+0x6a0): 1 when DSUN.EXE found CD audio with speech ([14E3] and [14E4], set
+# together at startup), 2 CD audio only, 0 none. The port ships the SPCH lines (build_ds2.speech_lines): 1.
+DS2_CD_SPEECH = 1
 BOOL_CALLS = {'SEARCH': lambda i, env, chunk: search_formula(i, env, chunk), 'SET_OTHER': set_other_formula,
               'REQUEST': skill_check_formula, 'STAT_ROLL': stat_roll_formula, 'BITSNOOP': bitsnoop_formula,
               'NEXTTO': nextto_formula}
