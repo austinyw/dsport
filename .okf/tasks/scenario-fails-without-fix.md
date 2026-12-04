@@ -3,12 +3,13 @@ type: task
 title: 'New scenarios must fail on the build without the change'
 description: 'Only about 4% of done runs showed their new scenario failing without the fix; let the harness prove it against main and the finish gate require it.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 2
 size: M
 depends_on: [/tasks/finish-suite-gate.md]
-touches: [tools/harness.py, tools/session.py]
+touches: [tools/harness.py, tools/receipt.py]
 tags: [testing, workflow, audit]
+verify_none: workflow tooling; proven by `tools/receipt.py --selftest` (7 new cases) and a real `harness.py --prove` run
 generated:
   by: claude-code/claude-fable-5-2
   at: 2026-12-04T05:50:00Z
