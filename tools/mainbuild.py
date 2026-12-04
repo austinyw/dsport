@@ -15,6 +15,10 @@ Baseline (scoped-baseline): once main's game is up to date, serve also runs `har
 or the scenarios (tests/, tools/harness.py) changed since the last run, and saves the result in OUT/baseline.json
 (full output OUT/baseline.txt). session.py start prints it, so a session need not run the suite before its first
 change. A merge during the run is built first, then the baseline is run for the newer game. DS_NO_BASELINE=1 skips it.
+A baseline that fails a scenario the previous one passed (baseline-regression-task: merges that each passed their own
+suite gate can break main together) files .okf/tasks/baseline-regression-<date>-<n>.md (P1, open) naming the
+scenarios and the task slugs merged since the previous baseline (its `head`), and commits it with the board under
+session.py's claims lock, never during a merge (if the commit fails the task file stays uncommitted; rebuild.log says).
 
 DS2 (ds2-main-build-baseline): when the DS2 install and its records are present (ds2_present; DS_NO_DS2=1 turns it
 off), serve keeps DS2 built the same way after DS1: `build_ds2.py <stage>` (every region) into .next, swap of ds2/ +
@@ -32,7 +36,7 @@ usage: mainbuild.py [queue]   request a rebuild of this checkout's game, start a
 Acts on this checkout's OUT/WORK (paths.py): finish runs it from the main checkout; running it in a worktree tests it
 on the worktree's own build.
 """
-import json, os, shutil, subprocess, sys, time
+import json, os, re, shutil, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths, buildlock
 
@@ -295,7 +299,9 @@ def run_baseline(lay=paths.DS1):
     scenario state (scoped-baseline): sessions read the result (session.py start prints it) instead of each running
     the suite before their first change."""
     key = baseline_key(lay)
-    args = ['--all'] + (['--ds2'] if lay is paths.DS2 else [])
+    head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=paths.CHECKOUT, capture_output=True,
+                          text=True).stdout.strip() or None
+    args =['--all'] + (['--ds2'] if lay is paths.DS2 else [])
     log(f'baseline: harness.py {" ".join(args)} on {lay.name} {key["build"]}')
     t = time.time()
     r = subprocess.run([sys.executable, os.path.join(paths.HERE, 'harness.py'), *args], cwd=paths.CHECKOUT,
@@ -314,12 +320,146 @@ def run_baseline(lay=paths.DS1):
                    f'incomplete (killed?): exit {r.returncode}, {len(first)} scenarios reported, no summary line')
     data = {'key': key, 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'secs': round(time.time() - t),
             'exit': r.returncode, 'summary': summary.strip(), 'failed': failed, 'flaky': flaky,
-            'count': len(first), 'game': lay.name}
+            'passed': sorted(n for n, v in first.items() if v == 'PASS'),
+            'count': len(first), 'game': lay.name, 'head': head}
+    prev = read_baseline(lay)
     with open(baseline_file(lay), 'w', encoding='utf-8') as f:
         json.dump(data, f, indent=1)
     with open(baseline_file(lay, 'txt'), 'w', encoding='utf-8') as f:
         f.write(r.stdout + r.stderr)
     log(f'baseline {lay.name}: {data["summary"]}' + (f'; failing: {", ".join(failed)}' if failed else ''))
+    try:
+        report_regression(lay, prev, data)
+    except Exception as e:                    # the baseline itself is saved; only the task is missing
+        log(f'baseline {lay.name}: regression task error: {e!r}')
+
+
+# baseline-regression-task: a merge that makes main's baseline lose a scenario files a P1 task naming the merges
+TASKS_DIR = os.path.join(paths.CHECKOUT, '.okf', 'tasks')
+MERGE_RE = re.compile(r"^Merge branch '(?:task/)?([^']+)'")
+
+
+def lost_scenarios(prev, now):
+    """Scenarios failing in baseline `now` that passed in `prev` (same game). A scenario new since `prev`, or failing
+    or flaky there, or flaky now, is not lost. A previous baseline without a `passed` list (older format) counts
+    every scenario it did not list as failing or flaky as passed."""
+    if not prev or prev.get('game', 'ds1') != now.get('game', 'ds1') or not prev.get('count'):
+        return []
+    was_bad = set(prev.get('failed', [])) | set(prev.get('flaky', []))
+    passed = prev.get('passed')
+    return sorted(n for n in now.get('failed', []) if n not in was_bad and (passed is None or n in passed))
+
+
+def slugs_from_subjects(subjects):
+    """The task slugs of `session.py finish` merge subjects ("Merge branch 'task/<slug>'"), oldest first."""
+    out = []
+    for s in subjects:
+        m = MERGE_RE.match(s.strip())
+        if m and m.group(1) not in out:
+            out.append(m.group(1))
+    return out
+
+
+def merged_slugs(since, until):
+    """Task slugs merged into main after commit `since` up to `until` (git log --merges --first-parent)."""
+    if not since or not until:
+        return []
+    r = subprocess.run(['git', 'log', '--merges', '--first-parent', '--reverse', '--format=%s', f'{since}..{until}'],
+                       cwd=paths.CHECKOUT, capture_output=True, text=True)
+    return slugs_from_subjects(r.stdout.splitlines()) if not r.returncode else []
+
+
+def write_regression_task(lay, lost, slugs, prev, now, tasks_dir=TASKS_DIR):
+    """Write .okf/tasks/baseline-regression-<date>-<n>.md (P1, open) for scenarios `lost`; returns its path."""
+    date = time.strftime('%Y-%m-%d')
+    n = 1
+    while os.path.exists(os.path.join(tasks_dir, f'baseline-regression-{date}-{n}.md')):
+        n += 1
+    slug = f'baseline-regression-{date}-{n}'
+    game = lay.name.upper()
+    run = 'tools/harness.py' + (' --ds2' if lay is paths.DS2 else '')
+    who = ', '.join(slugs) if slugs else (f'unknown (no merge found between {prev.get("head") or "?"} and '
+                                          f'{now.get("head") or "?"})')
+    rel = lambda p: os.path.relpath(p, paths.CHECKOUT).replace('\\', '/')
+    body = f"""---
+type: task
+title: '{game} baseline regression: {", ".join(lost)} now fail{"s" if len(lost) == 1 else ""} on main'
+description: 'main''s {game} baseline lost {len(lost)} scenario(s) that passed before; merged since: {who}.'
+status: draft
+task_state: open
+priority: 1
+size: S
+depends_on: []
+touches: []
+tags: [testing, regression, baseline]
+verify: [{", ".join(lost)}]
+generated:
+  by: tools/mainbuild.py (baseline-regression-task)
+  at: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+---
+
+# {game} baseline regression on main ({date})
+
+**Opened (mainbuild, {date}):** the baseline `harness.py --all{" --ds2" if lay is paths.DS2 else ""}` run on main
+found scenarios failing that passed in the previous baseline. Each merge passed its own suite gate against main as
+it was at its `start`; together they broke main.
+
+## Context
+- Lost scenarios: {", ".join(f"`{s}`" for s in lost)}
+- Merged since the previous baseline: {who}
+- Previous baseline: {prev.get("at", "?")} at main {prev.get("head") or (prev.get("key") or {}).get("build") or "?"} ({prev.get("summary", "?")})
+- This baseline: {now.get("at", "?")} at main {now.get("head") or "?"} ({now.get("summary", "?")})
+- Full output: `{rel(baseline_file(lay, "txt"))}`; result `{rel(baseline_file(lay))}` (both overwritten by the next
+  baseline: copy what you need first).
+
+## Approach
+1. Rerun each lost scenario alone in a worktree (`{run} <name>`) to rule out a flake.
+2. Find which merge broke it (revert one merged slug at a time in the worktree, or `git bisect` over the merges).
+3. Fix it, or file a task for the merged slug's owner area and revert there.
+
+## Done when
+- `{run} --all` on main passes every scenario listed above.
+"""
+    os.makedirs(tasks_dir, exist_ok=True)
+    path = os.path.join(tasks_dir, slug + '.md')
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(body)
+    return path
+
+
+def commit_task(path):
+    """Regenerate the board and commit task `path` + the board in this checkout, under the claims lock `finish`
+    merges under (session.Lock), never while a merge is in progress. Returns an error string, or None."""
+    import session
+    rel = os.path.relpath(path, paths.CHECKOUT).replace('\\', '/')
+    g = lambda *a: subprocess.run(['git', *a], cwd=paths.CHECKOUT, capture_output=True, text=True)
+    try:
+        with session.Lock():
+            if not g('rev-parse', '-q', '--verify', 'MERGE_HEAD').returncode:
+                return 'a merge is in progress in the checkout'
+            subprocess.run([sys.executable, os.path.join(paths.HERE, 'okf_tasks.py')], cwd=paths.CHECKOUT,
+                           capture_output=True)
+            g('add', '--', rel)
+            r = g('commit', '-q', '-m', f'docs(tasks): {os.path.basename(path)[:-3]}: main baseline lost a scenario',
+                  '--', rel, '.okf/tasks/index.md')
+            return ((r.stdout + r.stderr).strip() or 'git commit failed') if r.returncode else None
+    except SystemExit as e:                   # session.Lock gives up with sys.exit when the lock stays busy
+        return str(e)
+
+
+def report_regression(lay, prev, now, commit=True):
+    """File one P1 task when baseline `now` lost scenarios that passed in `prev`; returns its path or None."""
+    lost = lost_scenarios(prev, now)
+    if not lost:
+        return None
+    slugs = merged_slugs(prev.get('head') or (prev.get('key') or {}).get('build'), now.get('head'))
+    path = write_regression_task(lay, lost, slugs, prev, now)
+    log(f'baseline {lay.name}: lost {", ".join(lost)} (merged since: {", ".join(slugs) or "?"}): filed {path}')
+    if commit:
+        err = commit_task(path)
+        if err:
+            log(f'baseline {lay.name}: regression task left uncommitted: {err}')
+    return path
 
 
 def describe_baseline(lay=paths.DS1):
@@ -448,8 +588,48 @@ def _selftest():
     bad = [(fs, want, request_reason(fs)) for fs, want in cases if request_reason(fs) != want]
     for fs, want, got in bad:
         print(f'FAIL request_reason({fs}) = {got}, want {want}')
+    bad += _selftest_regression()
     print('selftest: ' + ('FAILED' if bad else 'ok'))
     return 1 if bad else 0
+
+
+def _selftest_regression():
+    """baseline-regression-task with a faked previous/now baseline pair: a lost scenario files exactly one task
+    naming it and the merged slugs; an unchanged or improved baseline, a new failing scenario, a flake, or another
+    game's baseline files none."""
+    bad = []
+    prev = {'game': 'ds1', 'count': 4, 'failed': ['a'], 'flaky': ['f'], 'passed': ['b', 'c'], 'head': 'h0',
+            'at': 't0', 'summary': '2 passed'}
+    cases = [({'failed': ['a']}, []), ({'failed': []}, []), ({'failed': ['a', 'b']}, ['b']),
+             ({'failed': ['c', 'b', 'new']}, ['b', 'c']), ({'failed': ['f']}, []),
+             ({'failed': ['b'], 'game': 'ds2'}, [])]
+    for now, want in cases:
+        got = lost_scenarios(prev, dict({'game': 'ds1', 'count': 4}, **now))
+        if got != want:
+            bad.append(f'lost_scenarios({now}) = {got}, want {want}')
+    old = {k: v for k, v in prev.items() if k != 'passed'}      # older format: no passed list
+    if lost_scenarios(old, {'game': 'ds1', 'failed': ['b', 'new']}) != ['b', 'new']:
+        bad.append('lost_scenarios without a passed list')
+    if lost_scenarios(None, {'failed': ['b']}) != []:
+        bad.append('lost_scenarios with no previous baseline')
+    subj = ["Merge branch 'task/x-one'", 'task board after merging x-one', "Merge branch 'task/y-two' into main",
+            "Merge branch 'task/x-one'", 'feat: z']
+    if slugs_from_subjects(subj) != ['x-one', 'y-two']:
+        bad.append(f'slugs_from_subjects = {slugs_from_subjects(subj)}')
+    with tempfile.TemporaryDirectory() as d:
+        now = {'game': 'ds1', 'count': 4, 'failed': ['b'], 'head': 'h1', 'at': 't1', 'summary': '1 failed'}
+        for _ in range(2):                      # the second run on the same day gets -2, not an overwrite
+            p = write_regression_task(paths.DS1, lost_scenarios(prev, now), ['x-one', 'y-two'], prev, now, d)
+        files = sorted(os.listdir(d))
+        if files != [f'baseline-regression-{time.strftime("%Y-%m-%d")}-{n}.md' for n in (1, 2)]:
+            bad.append(f'write_regression_task files: {files}')
+        text = open(p, encoding='utf-8').read()
+        for want in ('priority: 1', 'task_state: open', 'verify: [b]', '`b`', 'x-one, y-two', 'baseline.txt'):
+            if want not in text:
+                bad.append(f'regression task lacks {want!r}')
+    for b in bad:
+        print('FAIL ' + b)
+    return bad
 
 
 def request():
