@@ -52,8 +52,8 @@ through the AGENTS.md session loop, then stop.
    task is free (or it cannot be claimed), stop at once and answer `NO TASK` plus one line `why: <reason>`.
    Then call EnterWorktree with the printed WORKTREE path.
 2. Work the task by AGENTS.md's session loop and musts (VENV: {paths.VENV}). Open sections of
-   .okf/project/task-workflow.md and working-rules.md only when a step needs them; grep
-   .okf/project/pitfalls.md before debugging a failure.
+   .okf/project/task-workflow.md and working-rules.md only when a step needs them. On the first failing
+   build, test or scenario run: `tools/kb.py --src pitfalls <scenario name or error words>` before debugging.
 3. If you are blocked on something only the user can decide or check, do not wait: write the open
    questions and what you tried into the task file (shared pitfalls into .okf/project/pitfalls.md), set
    task_state: needs-user, regenerate the board, commit, and finish as below.
@@ -67,17 +67,19 @@ through the AGENTS.md session loop, then stop.
    ordinary tasks). Commit before it, so a session killed during the review keeps the work. A task
    that asks for any other level gets `medium`.
 7. This session is killed at {MAX_TURNS} turns or ${{budget}} of usage, and a killed session loses its work, so
-   spend on the task, not on reading. Every call re-reads the whole conversation, so keep it small: read
-   the part of a file you need (Grep first, then Read with offset/limit; for a Python file
-   `tools/pydef.py FILE` prints its outline and `pydef.py FILE NAME` one function; before reading GemRB source or
-   debugging a failure, `tools/kb.py <words>` searches both OKF bundles, GemRB docs/en and pitfalls.md in under
-   40 lines), never a whole large file and
-   never the same file twice; pipe command output through Select-String or `Select-Object -Last N`; send
-   build and test output to a file and read its tail. Don't retry a failed command unchanged.
-Do not start a second task. End with exactly four lines: `slug: <slug>`, `outcome: done | needs-user |
-failed`, `why: <one sentence>`, `filed: <new task slugs, or none>`."""
+   keep each call small. Looking up how something works is part of the task and cheaper than rediscovering
+   it from source: before reading GemRB source or debugging, run `tools/kb.py <words>` (both OKF bundles,
+   GemRB docs/en and pitfalls.md in under 40 lines), then open the one concept section or READ FIRST page it
+   points to. What to avoid is bulk: every call re-reads the whole conversation, so read the part of a file
+   you need (Grep first, then Read with offset/limit; for a Python file `tools/pydef.py FILE` prints its
+   outline and `pydef.py FILE NAME` one function), never a whole large file and never the same file twice;
+   pipe command output through Select-String or `Select-Object -Last N`; send build and test output to a
+   file and read its tail. Don't retry a failed command unchanged.
+Do not start a second task. End with exactly five lines: `slug: <slug>`, `outcome: done | needs-user |
+failed`, `why: <one sentence>`, `filed: <new task slugs, or none>`, `consulted: <doc paths and kb.py
+queries you used, or none>`."""
 
-SUMMARY = ('slug', 'outcome', 'why', 'filed')      # the session's closing lines, parsed for summary.log
+SUMMARY = ('slug', 'outcome', 'why', 'filed', 'consulted')  # the session's closing lines, for summary.log
 MODEL = 'opus'          # pinned: without --model a worker follows the user's default (Fable: about 2x Opus)
 BUDGET = 10.0           # USD per session at list prices; ordinary tasks cost 1-7, a /code-review max 17-57
 LIMIT_STOP = 0.85       # start no new task above this share of the 5-hour limit: a 429 mid-task loses the work
