@@ -3,7 +3,7 @@ type: task
 title: 'Review token-heavy work'
 description: 'Periodically find token-heavy tasks and replace them with local tools that print compact results.'
 status: draft
-task_state: open
+task_state: later
 priority: 3
 size: S
 depends_on: []
@@ -24,7 +24,7 @@ sources:
 Recurring: list what cost most context recently (large file reads, logs, transcripts) and propose tools; tell the user if the prompting style is the cause ([idea](/ideas/token-usage-review.md)).
 
 ## How to review
-`tools/token_report.py --since <last review date>` over the workers' logs (default `work/worker-logs/` of the main checkout; pass `~/.claude/projects/<folder>` for interactive sessions). It ranks kinds of tool call by "carried" tokens (result size x later model calls: every later call re-reads it), lists the costliest sessions and the heaviest single calls. Replace what tops it with a local tool that prints less, or a rule. Do a review as its own small task (`session.py start --new token-review-<date>`), so this task stays open.
+`tools/token_report.py --since <last review date>` over the workers' logs (default `work/worker-logs/` of the main checkout; pass `~/.claude/projects/<folder>` for interactive sessions). It ranks kinds of tool call by "carried" tokens (result size x later model calls: every later call re-reads it), lists the costliest sessions and the heaviest single calls. Replace what tops it with a local tool that prints less, or a rule. Do a review as its own small task (`session.py start --new token-review-<date>`), so this task stays `later` (off `session.py start`'s auto-pick queue between periodic runs).
 
 ## Done when
 Each review leaves a short note here (date, findings, tools added).
