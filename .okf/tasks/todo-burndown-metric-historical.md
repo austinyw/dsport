@@ -3,11 +3,11 @@ type: task
 title: 'Backfill the untranslated-site history from git'
 description: 'Fill work/todo-history.csv with the TODO-site totals of past commits by re-running the translator at each one, so the burn-down starts at 2026-11-23 and not today.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 2
 size: M
 depends_on: [/tasks/todo-burndown-metric.md]
-touches: [tools/todo_history.py, .okf/translation/gpl-script-translation.md]
+touches: [tools/todo_history.py, tools/todo_summary.py, .okf/translation/gpl-script-translation.md, .okf/reference/gemrb-upstream-mrs.md]
 tags: [translation, workflow, audit]
 generated:
   by: claude-code/claude-fable-5-2
