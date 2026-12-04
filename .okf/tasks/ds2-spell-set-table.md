@@ -3,11 +3,12 @@ type: task
 title: 'DS2 build: read the DS2 creature spell sets and memorise them'
 description: 'Disassemble the DS2 DSUN.EXE code that turns charrec +56 (spell_group) into a creature''s spells, then make creature_spells.CastRules read DS2 (sets + the class/slot tables at DGROUP 0x670/0x684) and turn ActorBuilder.casts on for DS2.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 4
 size: M
 depends_on: [/tasks/ds2-creature-spells.md]
-touches: [tools/creature_spells.py, tools/actors.py]
+touches: [tools/creature_spells.py, tools/actors.py, tools/build_game.py]
+verify: [creature_spell_memorize]
 tags: [ds2]
 generated:
   by: claude-code/claude-opus-5-5
@@ -29,3 +30,9 @@ DS2 creatures with a spell_group (charrec +56) get their spells memorised in the
 
 ## Done when
 Draxan (set 7/8) and a VA Member have their spells memorised in their DS2 CREs (`creature_spells.dump`); `creature_spells.py --selftest` passes and DS1 CREs are byte-identical.
+
+## Outcome (2026-12-04)
+- `creature_spells.CastRules(game)` reads DS2's 13 sets (far-pointer table `429C:0014`), level bounds and class/slot tables; `actors.ActorBuilder` uses it for DS2. Table and addresses: `.okf/gameplay/creature-spell-sets.md` "DS2 creature spell sets".
+- DS2 build: 34 CREs carry memorised spells; Draxan set 7 (37 casts) and VA Member set 4 (15 casts) checked with `creature_spells.dump`. `--selftest` passes; DS1 CREs byte-identical to main's (424 Stage A, 445 Stage B).
+- `build_game.compile_game` no longer writes DS1's 18 `DSSP` SPLs into the DS2 build (DS2 ids differ, a DS2 caster would have cast the wrong spell). DS2's SPLs: [ds2-spell-spl](/tasks/ds2-spell-spl.md).
+- Follow-ups: [ds2-dscombat](/tasks/ds2-dscombat.md) (DS2 weights/resrefs in the combat script), [ds2-spell-cast-cap](/tasks/ds2-spell-cast-cap.md) (the possible 2-cast cap in ovr8 0x0059, not ported).
