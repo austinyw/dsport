@@ -3,7 +3,7 @@ type: task
 title: 'DS2: the warded door to region 67 (object field 7 bits)'
 description: 'Region 67 (D2RG43) and through it 68 (D2RG44) are unreachable: the only way in, GPL 137@0x050e "Do you go down the stairs?", runs once all four wards of a D2RG32 door are off, a bit set kept in the door''s own object field 7 (obj_special(0x2c).7 after SET_OTHER(gname[8])), which the translator cannot read or write.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 3
 size: M
 depends_on: [/tasks/ds2-region-reachability.md]
