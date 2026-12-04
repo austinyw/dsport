@@ -32,9 +32,11 @@ a session reports the 5-hour limit hit (or above 85 %) no worker starts another 
                 until it ends; run it in a second window
 
 Stop: create work/workers.stop in the main checkout; workers exit after their current task (the file is
-removed on the next launch). Meanwhile the guard hook refuses their builds and suites, so a session mid-task
-commits WIP, keeps its worktree and claim, and ends with `outcome: parked` (logged PARKED). Ctrl+C kills the running sessions at once: their claims and SESSION.md stay,
-and a later `start` adopts them after 2 h idle.
+removed on the next launch). Within NAP_S of it each worker kills the builds, suites and renders its own
+session started (kill_jobs_on_stop), and the guard hook refuses new ones, so a session mid-task writes
+SESSION.md, keeps its worktree, runs `session.py park <slug>` (WIP commit, claim parked) and ends with
+`outcome: parked` (logged PARKED); the next `session.py start` resumes a parked task first. Ctrl+C kills the
+running sessions at once: their claims and SESSION.md stay, and a later `start` adopts them after 2 h idle.
 Logs: work/worker-logs/w<N>-<stamp>.jsonl (the session's stream-json events, written live; the last one
 is the result) and work/worker-logs/summary.log.
 """
@@ -54,7 +56,9 @@ MAIN = paths.MAIN
 LOGS = os.path.join(MAIN, 'work', 'worker-logs')
 STOP = os.path.join(MAIN, 'work', 'workers.stop')
 SESSION = os.path.join(MAIN, 'tools', 'session.py')
-MAX_TURNS = 150         # a runaway guard only: finished tasks took 26-220 turns (2026-12-01 logs)
+# claude_guard's LONG_JOB minus mainbuild.py: main's detached rebuilder serves every session and is not killed
+LONG_JOB = re.compile(r'\b(harness|build_game|build_ds2|gemrb_build)\.py\b', re.I)
+MAX_TURNS = 150        # a runaway guard only: finished tasks took 26-220 turns (2026-12-01 logs)
 PROMPT = f"""You are an unattended worker: nobody reads this session while it runs. Do exactly ONE task
 through the AGENTS.md session loop, then stop.
 1. In the main checkout run `.venv/Scripts/python.exe tools/session.py start{{start_args}}`. If it exits
@@ -314,10 +318,65 @@ def launch(claude, prompt, out, cwd, model, budget, disallowed):
         )
         with _lock:
             _procs.add(p)
-        p.communicate(prompt)
+        done = threading.Event()
+        threading.Thread(target=kill_jobs_on_stop, args=(p.pid, done), daemon=True).start()
+        try:
+            p.communicate(prompt)
+        finally:
+            done.set()
         with _lock:
             _procs.discard(p)
     return p.returncode
+
+
+def process_table():
+    """{pid: (parent pid, lower-case image name)} of every process (Windows: one CIM query)."""
+    r = subprocess.run(['powershell', '-NoProfile', '-Command',
+                        'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) '
+                        '$($_.Name)" }'], capture_output=True, text=True, timeout=60)
+    table = {}
+    for line in r.stdout.splitlines():
+        parts = line.split(' ', 2)
+        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
+            table[int(parts[0])] = (int(parts[1]), parts[2].strip().lower())
+    return table
+
+
+def long_jobs(root, table):
+    """PIDs of ROOT's descendants that run a build, suite or render (claude_guard.LONG_JOB's tools): the python.exe
+    running one of those scripts is found by its command line, gemrb.exe and blender.exe by name."""
+    kids, todo = set(), [root]
+    while todo:
+        pid = todo.pop()
+        for c, (pp, _) in table.items():
+            if pp == pid and c not in kids:
+                kids.add(c); todo.append(c)
+    hit = {c for c in kids if table[c][1] in ('gemrb.exe', 'blender.exe')}
+    py = [c for c in kids if table[c][1].startswith('python')]
+    if py:
+        r = subprocess.run(['powershell', '-NoProfile', '-Command',
+                            'Get-CimInstance Win32_Process -Filter "' + ' OR '.join(f'ProcessId={c}' for c in py) +
+                            '" | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }'],
+                           capture_output=True, text=True, timeout=60)
+        for line in r.stdout.splitlines():
+            pid, _, cmd = line.partition(' ')
+            if pid.isdigit() and LONG_JOB.search(cmd):
+                hit.add(int(pid))
+    return hit
+
+
+def kill_jobs_on_stop(root, done):
+    """Once work/workers.stop exists, kill the builds, suites and renders this worker's session started (never
+    another session's), every NAP_S, so a session waiting on one wakes up, meets the guard hook and parks."""
+    while not done.wait(NAP_S):
+        if not os.path.exists(STOP) or os.name != 'nt':
+            continue
+        try:
+            for pid in sorted(long_jobs(root, process_table())):
+                subprocess.run(['taskkill', '/T', '/F', '/PID', str(pid)], capture_output=True)
+                log(f'stop requested: killed pid {pid} (a build, suite or render under session pid {root})')
+        except (OSError, subprocess.SubprocessError):
+            pass
 
 
 def fields_of(text, keys):

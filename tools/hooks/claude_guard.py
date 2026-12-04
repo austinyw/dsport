@@ -61,10 +61,11 @@ LONG_JOB = re.compile(r'\b(harness|build_game|build_ds2|gemrb_build|mainbuild)\.
 STOP_MSG = ('Blocked by tools/hooks/claude_guard.py: the user asked workers to stop (work/workers.stop exists in the '
             'main checkout), so builds, test runs and renders are refused; a run that just died was killed for this '
             'reason, not by your change. Do not retry it. Save your work and end now: 1) write SESSION.md in the '
-            'worktree root (what is done, what the last run showed, the exact next step); 2) commit the work so far '
-            'on your task branch with a "wip(<slug>): ..." message (signed, as always); 3) ExitWorktree with keep; '
-            '4) end the session with your closing lines, `outcome: parked`. Do NOT run session.py finish or drop: '
-            'the claim stays held, and a later `session.py start --task <slug>` resumes from SESSION.md.')
+            'worktree root (what is done, what the last run showed, the exact next step); 2) stop your background '
+            'tasks (TaskStop) and ExitWorktree with keep; 3) in the main checkout run '
+            '`.venv/Scripts/python.exe tools/session.py park <slug>` (commits the uncommitted work as a signed WIP '
+            'commit and marks the claim parked); 4) end the session with your closing lines, `outcome: parked`. Do NOT '
+            'run session.py finish or drop: the next `session.py start` resumes the parked task from SESSION.md.')
 
 
 def main_checkout():
