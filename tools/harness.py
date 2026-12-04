@@ -521,7 +521,8 @@ def stage_save(src, root):
 def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     """One GemRB run in folder `cur`. slot=None: a single run (build/harness/current, the cfg's cache and saves,
     GUIScripts synced, old GemRB.log archived). slot=n (run_all): cur/cache and cur/saves of its own, hidden
-    desktop dsharness<n>, so several runs can go at once; the caller syncs and archives once for the batch.
+    desktop dsharness_<pid>_<n>, so several runs (and concurrent worktrees) do not share a desktop; the caller
+    syncs and archives once for the batch.
     start.save: the save is copied into the run's saves (Start.py loads it). With start.save_by (a scenario
     name) that scenario runs first, every time (a save from an older build may not load), and its save of
     that name is kept in build/harness/saves; without it the save is looked up (find_save)."""
@@ -580,7 +581,10 @@ def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     # -q: AudioDriver none (no audio, music too) unless the scenario asks for the silent driver ("audio": true)
     argv = [os.path.join(GEMRB, 'gemrb.exe')] + ([] if sc.get('audio') else ['-q']) + ['-c', cfgp]
     if background and not keep_open:
-        p = HiddenProcess(argv, GEMRB, log, HIDDEN_DESKTOP + ('' if slot is None else str(slot)), env)
+        # Include the driver PID so concurrent harness.py runs in different worktrees (or main's rebuilder)
+        # never open the same hidden desktop (CreateDesktopW opens an existing desktop by name).
+        desk_name = f'{HIDDEN_DESKTOP}_{os.getpid()}' + ('' if slot is None else f'_{slot}')
+        p = HiddenProcess(argv, GEMRB, log, desk_name, env)
     else:
         p = subprocess.Popen(argv, cwd=GEMRB, stdout=log, stderr=subprocess.STDOUT, env=env)
     desk = getattr(p, 'desktop', None)

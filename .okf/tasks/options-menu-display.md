@@ -24,6 +24,8 @@ generated:
 - Native first: check what GemRB's own option screens do (BG2/IWD `GUIOPT.py` graphics options, `GemRB.SetFullScreen`/the fullscreen game variable, how a changed resolution is stored: `gem.ini`/`baldur.ini`-style keys or the cfg) in [GemRB reference](/reference/gemrb-reference.md) and the shipped source before writing a mechanism. GemRB 0.9.5 may not change the logical resolution while running: then the menu saves the choice and says it applies at the next start.
 - Other settings that will want a place here: difficulty ([difficulty-settings](/tasks/difficulty-settings.md) already plans `GUIOPT.py`), sound volumes, walk/jog ([walk-jog-button](/tasks/walk-jog-button.md)). Build the menu so they can be added as rows.
 
+- DS1's own options panel (icons, sound and music sliders, GAME DIFFICULTY): captures 020 and 021 in [DS1 screen captures](/reference/ds1-captures.md). Follow its layout and art where it fits.
+
 ## Do
 - An Options entry in the Esc menu (and on the start menu if GemRB's start screen allows it) opening a Dark Sun-styled window.
 - Display: interface scale as a short list of heights at the desktop aspect (720, 768, 900, 1080, 1440, capped at the desktop height; the label says smaller height = bigger interface) and a fullscreen toggle. Persist both so the next start uses them.

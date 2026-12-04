@@ -4,7 +4,7 @@ title: 'Review token-heavy work'
 description: 'Periodically find token-heavy tasks and replace them with local tools that print compact results.'
 status: draft
 task_state: later
-priority: 3
+priority: 9
 size: S
 depends_on: []
 touches: [tools/token_report.py, .okf/tasks/token-usage-review.md]

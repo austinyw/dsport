@@ -11,3 +11,4 @@
 * [Profiling with Tracy](tracy-profiling.md) - Building GemRB with Tracy, profiling a harness scenario, and the first area-load profile (byte-wise BCS parsing dominates).
 * [Reference games](reference-games.md) - Install locations of the original Dark Sun games and of the IE games used as compatibility and design references.
 * [Repository layout and commands](repository-layout.md) - Where everything lives in dsport/ and the commands to extract, build, play and test.
+* [DS1 screen captures](ds1-captures.md) - The user's DOSBox captures of the original DS1 (party, spells, UI, region 07, sell screen) and how to take more.

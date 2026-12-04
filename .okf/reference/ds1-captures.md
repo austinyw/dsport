@@ -1,0 +1,36 @@
+---
+type: reference
+title: "DS1 screen captures (GOG, DOSBox)"
+description: "What the user's DOSBox captures of the original DS1 show, where they are, and how to take more: exact 320x200 8-bit screens with the live VGA palette."
+status: draft
+tags: [reference, captures, ds1]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-04T00:00:00Z
+---
+
+# DS1 screen captures (GOG, DOSBox)
+
+## Taking them
+The user plays the **GOG** DS1 (`D:\GOG Galaxy\Games\Dark Sun`, DOSBox 0.74-2.1), not the Steam copy. Ctrl+F5 in the DOSBox window saves `capture\dsun_NNN.png` there: 320x200, palette mode, the live VGA palette, so colours can be compared by index. Click into the window first; a key press while another window has focus is lost. Windows' own captures (Win+Alt+PrtScn) are scaled, blended and, with HDR on, darkened (brightest value 197): no use for colours.
+
+## Set of 2026-12-04
+Copied to `ref/captures/ds1-gog-2026-12-04/` (main checkout, not committed):
+| File | Shows |
+|---|---|
+| 000, 006 | Arena opening: herald and Gerakis lines, the gladiator pens |
+| 001, 002, 004 | SSI logo, start menu (Start game / Create characters / Load saved game / Exit to DOS) |
+| 003 | VIEW CHARACTER with an empty party (inactive character) |
+| 005 | King Tectuktitlay's decree scroll ("Let the games begin!") |
+| 007, 008, 022, 023 | Arena play: Gerakis, fight on the stone platform, bone fences |
+| 009-012 | Inventory screen of each starting PC: Gerakis, K'Ratchek, Cermak, Cilla (stats, AC, weapon damage, PSI) |
+| 013-016 | VIEW CHARACTER of each: race, sex, alignment, classes, level, EXP, HP, PSI, AC, damage |
+| 017-019 | USE screen spell lists: Cilla mage level 1, Cilla cleric level 1, K'Ratchek psionic |
+| 020, 021 | Options panel (icons) and its sound/music sliders with GAME DIFFICULTY: BALANCED |
+| 024 | Weapon merchant (level 3) pop-up in a market |
+| 025 | Selling to a merchant: inventory with the SELL panel, Oronis, 3,680 gold |
+| 026, 027 | Notaku's tent, region 07 (red desert, green tent) |
+
+## Findings
+- Region 07 (026 vs GPLDATA PAL 7): 169 of the 185 indexes on screen equal PAL 7; the other 16 are all in 224-248 and are the same colours shifted: palette cycling (see [sprite-palette-cycling](/tasks/sprite-palette-cycling.md)). Sprites drawn with the region's PAL are right.
+- Sell screen (025 vs RESOURCE PAL 1000): 149 of 150 indexes equal; the outermost 2 px ring is mostly index 16 = (65, 0, 0), dark red: the store window's ragged band colour is right.
