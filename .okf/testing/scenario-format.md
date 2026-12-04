@@ -115,7 +115,9 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   the click aimed like a creature's, once the view stands still near it or
                                    //   after 3 s: a blind centre click missed while MoveViewPoint ran late), or a creature's
     {"click": "DS2002"},           //   script name (view centred on it; the click is aimed at its feet circle
-                                   //   with the same 3 s settle, and off screen only fails at aim_timeout (5000):
+                                   //   with the same 3 s settle, and off screen only fails at aim_timeout (5000)
+                                   //   and after 60 aim ticks (DSHarness.AIM_MIN_TICKS: under -j8 a view arrived
+                                   //   just after the 5 s, click-scenarios-flaky-j4):
                                    //   MoveViewObject runs late under load, talk-click-serf-flaky;
                                    //   "center": false leaves the view as it is, e.g. right after a dialog)
                                    //   Use a click to take an exit: a `do` MoveToPoint into a DS2 exit opened its
