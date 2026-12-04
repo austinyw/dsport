@@ -152,6 +152,37 @@ def PatchGUICommon():
 	else:
 		GUICommon.IsDualClassed = _IsDualClassedDS
 	_patched_guicommon = True
+	PatchSetupHP()
+
+
+# LUCommon.SetupHP rolls HP only at slider >= 3 ("Difficulty Level"; below it gives every die its maximum).
+# The port starts at slider 2 (CORE = DS Balanced, tools/difficulty.py), and DS rolls HP at every level, so
+# SetupHP runs as if at slider 3 (task difficulty-default-level). "Maximum HP" still gives the maximum. The
+# engine reads the dictionary value only when the options change (Actor UpdateActorConfig), so the brief
+# swap inside this synchronous call does not change the game's difficulty.
+HP_ROLL_SLIDER = 3
+
+
+def _SetupHPDS(*args, **kwargs):
+	slider = GemRB.GetVar("Difficulty Level") or 0
+	if slider >= HP_ROLL_SLIDER:
+		return _SetupHPShared(*args, **kwargs)
+	GemRB.SetVar("Difficulty Level", HP_ROLL_SLIDER)
+	try:
+		return _SetupHPShared(*args, **kwargs)
+	finally:
+		GemRB.SetVar("Difficulty Level", slider)
+
+
+_SetupHPShared = None
+
+
+def PatchSetupHP():
+	"""Make LUCommon.SetupHP (chargen here, level-up in the shared LevelUp.py) roll at any slider."""
+	global _SetupHPShared
+	if _SetupHPShared is None:
+		_SetupHPShared = LUCommon.SetupHP
+		LUCommon.SetupHP = _SetupHPDS
 
 
 PatchGUICommon()
