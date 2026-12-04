@@ -236,6 +236,8 @@ class InitBuilder:
         env0 = {'_geom': (ar.crop, self.ctx.scale)} if ar is not None and hasattr(ar, 'crop') else {}
         if self.handler and self.owner is not None and self.host != 'region':
             env0['_owner'] = (self.owner, self.host in ('actor', 'sensor'))  # gname[6]/[7]: id + Range (core)
+            if self.host == 'sensor':
+                env0['_sensor'] = True
             if getattr(self, 'dead', False):
                 env0['_dead'] = self.owner    # DS2 death handler: gname[6]/[7] is a corpse (actions.GIVE)
         if getattr(self, 'usewith_item', None) is not None:
@@ -508,6 +510,8 @@ class InitBuilder:
                 env[stale] = C.STALE
             if why:
                 self.note(key, ins, why, actions)
+            if n == 'FIGHT':
+                break
             addr = nxt
         self.flush(env, actions)
         self.finish(path, actions)
