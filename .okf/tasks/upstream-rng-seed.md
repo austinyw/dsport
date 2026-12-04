@@ -3,7 +3,7 @@ type: task
 title: 'Ask: propose a GemRB RNG seed hook upstream?'
 description: 'GemRB seeds its RNG from time() with no way to set a seed; dsport may not patch GemRB, so pinning combat dice in scenarios needs an upstream change. Needs the user to decide whether to propose one.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -19,6 +19,8 @@ sources:
 ---
 
 # Ask: propose a GemRB RNG seed hook upstream?
+
+**Decision (user, 2026-12-04): no.** No seed hook proposed upstream: it would pin only the dice, not GemRB's timing, and the parallel "same dice" problem is already solved by [harness-rng-seed](/tasks/harness-rng-seed.md). Revisit only if combat scenarios start failing in ways that cannot be reproduced.
 
 ## Goal
 Decide whether to offer GemRB upstream a way to seed its RNG, so harness scenarios can pin combat dice and replay a failed run.
