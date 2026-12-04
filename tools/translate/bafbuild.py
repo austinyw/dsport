@@ -510,7 +510,7 @@ class InitBuilder:
                 env[stale] = C.STALE
             if why:
                 self.note(key, ins, why, actions)
-            if n == 'FIGHT':
+            if n == 'FIGHT' or (acts and A.ends_handler(ins, env, cid, self.ctx)):
                 break
             addr = nxt
         self.flush(env, actions)
