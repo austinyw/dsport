@@ -256,6 +256,12 @@ kernel32.GetExitCodeProcess.argtypes = [wt.HANDLE, ctypes.POINTER(wt.DWORD)]
 kernel32.TerminateProcess.argtypes = [wt.HANDLE, ctypes.c_uint]
 kernel32.CloseHandle.argtypes = [wt.HANDLE]
 HIDDEN_DESKTOP = 'dsharness'
+# GemRB CapFPS for runs on a hidden desktop (paranoia-gpu-usage, .okf/reference/gpu-usage.md). GemRB's default
+# (CapFPS=0) VSyncs, which on a hidden desktop still renders at the monitor's rate: 144 fps per instance here,
+# ~20% of a core and ~1.2% of the GPU's 3D engine each, idling. 30 (GemRB's lowest cap) cuts that to ~5% and
+# ~0.5%; game time runs on its own 15 ticks/s clock, and DSHarness counts frames, not ms, where frames matter.
+# DS_HARNESS_FPS=0 restores VSync. A scenario's own "cfg": {"CapFPS": ...} wins.
+HIDDEN_FPS = int(os.environ.get('DS_HARNESS_FPS') or 30)
 _SPAWN = threading.Lock()
 
 
@@ -570,6 +576,8 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
         over = dict({'DebugMode': bits}, **over)
     if sc.get('audio'):   # a real but silent driver: SDL's dummy device, so MUSImporter logs "Playing <file>"
         over = dict({'AudioDriver': 'SDLAudio'}, **over)
+    if background and not keep_open and HIDDEN_FPS:   # nobody watches a hidden desktop: GemRB's default VSync
+        over = dict({'CapFPS': HIDDEN_FPS}, **over)       # renders at the monitor's rate (144 Hz here), see HIDDEN_FPS
     # GemRB seeds its RNG from time(): runs started in the same second roll alike. DSHarness.SpreadRandom skips
     # rng_seed % 4096 rolls, so each run gets its own dice; the report prints it (rng event)
     sc = dict(sc, rng_seed=int(sc['seed']) if 'seed' in sc else random.randrange(1, 1 << 31))
