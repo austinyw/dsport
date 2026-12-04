@@ -12,3 +12,4 @@
 * [Reference games](reference-games.md) - Install locations of the original Dark Sun games and of the IE games used as compatibility and design references.
 * [Repository layout and commands](repository-layout.md) - Where everything lives in dsport/ and the commands to extract, build, play and test.
 * [DS1 screen captures](ds1-captures.md) - The user's DOSBox captures of the original DS1 (party, spells, UI, region 07, sell screen) and how to take more.
+* [DS2 screen captures](ds2-captures.md) - The user's DOSBox captures of the original DS2: default party values, inventory, USE, stores, dialog, and the paper (notes) and bone (loot) window frames to reuse.

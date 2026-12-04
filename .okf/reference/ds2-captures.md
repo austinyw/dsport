@@ -1,0 +1,64 @@
+---
+type: reference
+title: "DS2 screen captures (GOG, DOSBox)"
+description: "What the user's DOSBox captures of the original DS2 (Wake of the Ravager) show: default party, inventory, VIEW CHARACTER, USE, stores, dialog, and the paper and bone window frames the user wants reused."
+status: draft
+tags: [reference, captures, ds2, ui]
+generated:
+  by: claude-code/claude-fable-5-2
+  at: 2026-12-04T00:00:00Z
+---
+
+# DS2 screen captures (GOG, DOSBox)
+
+Taken like the [DS1 captures](/reference/ds1-captures.md): Ctrl+F5 in the GOG copy's DOSBox window (`D:\GOG Galaxy\Games\Dark Sun 2\capture\dsun_NNN.png`), 320x200, palette mode with the live VGA palette.
+
+## Set of 2026-12-04
+Copied to `ref/captures/ds2-gog-2026-12-04/` (main checkout, not committed). 000 is from 2026-12-02 (a later, played game); 001-022 are one new game started with an empty party.
+
+| File | Shows |
+|---|---|
+| 000 | Store, selling: inventory of Fromere (half-giant) with the merchant panel on the right: portrait, six wares with prices (24, 1200, 8, 400, 600, 16000), MORE / SELL. Hover text "METAL CHAIN ARMOR", party gold 5,000. HP readouts of three PCs are garbage (29965/61, -171/57, -129/62) |
+| 001, 002 | SSI logo; "An official Advanced Dungeons & Dragons 2nd Edition computer product" notice |
+| 003 | Start menu on a stone slab with a flame strip: START GAME / CREATE CHARACTERS / LOAD SAVED GAME / EXIT TO DOS |
+| 004 | Intro picture: the dragon's head over a clawed hand holding the sun |
+| 005 | Start of play: one PC in the street between two houses (rug, table with pots), sun-dial icon top left |
+| 006 | Opening fight in the street: combat turn box top right ("Draxan ???/??? Okay Move : 4"), hourglass cursor over the acting figure, a scroll and a dropped item on the ground |
+| 007-010 | VIEW CHARACTER of the default party: Ar'anda, Terrannus, Thy'rokh, Gerakis (values below) |
+| 011, 012 | Inventory, Gerakis: hover texts "SELECT THY'ROKH" (over a party portrait) and "OBSIDIAN DRAGONSBANE" (over an item) |
+| 013-015 | Inventory of Thy'rokh, Terrannus, Ar'anda |
+| 016 | USE screen: Terrannus, CLERIC / LEVEL 1, 12 spell icons and one more in the lower pane, "SELECT SPELL LEVEL" |
+| 017 | After the fight: message bar across the top (empty portrait box on the left) "Each party member receives 10000 experience points!" |
+| 018 | **Loot window, bone frame**: six item slots (3 x 2) inside a frame of lashed bones, opened over the bodies in the street |
+| 019 | **Item pop-up, paper frame**: torn parchment sheet top right with the item icon, its name "Scroll", three action icons and a USE button |
+| 020 | **Note, paper frame**: the scroll's text on a full-width parchment sheet with torn, burnt edges ("Bakula, You are to meet our contact at the caravan gate ... Matthias"), dark red text |
+| 021 | Dialog: speaker portrait top left, his line on a stone bar across the top, "WHAT DO YOU SAY?" with five replies on a stone bar across the bottom, the play area between them |
+| 022 | Store, selling to a second merchant (elf portrait): wares at 300, 250, 400, 45000, 15000, 25000; Ar'anda's inventory; HP of two PCs lower than at the start (49/64, 10/78) |
+
+## Default party (007-015)
+A new game started with an empty party gets these four, in this order (party slot 1-4). This answers [ds2-roster-dosbox-check](/tasks/ds2-roster-dosbox-check.md)'s open question for [ds2-roster-party-portraits](/tasks/ds2-roster-party-portraits.md).
+
+| | Ar'anda | Terrannus | Thy'rokh | Gerakis |
+|---|---|---|---|---|
+| Race, sex | Elf, female | Human, male | Thri-kreen, female | Half-giant, male |
+| Alignment | Chaotic Neutral | Lawful Good | True Neutral | Chaotic Good |
+| Classes, levels | Preserver/Psionic/Thief 6/6/7 | Cleric 7 | Fighter/Druid 6/6 | Gladiator 7 |
+| STR DEX CON INT WIS CHR | 18 21 17 18 18 18 | 19 17 18 12 19 18 | 19 21 19 16 19 15 | 24 15 22 13 15 14 |
+| EXP (next) | 40000 (55000) | 55000 (110000) | 32000 (35000) | 75000 (150000) |
+| HP | 48/48 | 64/64 | 47/72 | 165/165 |
+| PSI | 96/96 | 31/31 | 33/33 | 27/27 |
+| AC | 4 | 2 | 0 | 5 |
+| DAM line | 1x1D4+4 | 1x1D8+8 | 1.5x2D4+8 | 2x1D8+16 |
+| Weapons (inventory screen) | Sling 1D4-2, Dagger 1D4+3, +1 Longsword 1D8+5 | +1 Longsword 1D8+8 | +1 Chatchka 1D6+3, +1 Gythka 1.5x2D4+8 (1D4+8) | +4 Dragonsbane 2x1D8+16, +1 Longsword 2x1D8+13 |
+
+- Thy'rokh starts hurt (47 of 72). Her "Druid" and its level are drawn in red, Terrannus's "Cleric 7" in a dim brown; the other class lines are yellow. What the colours mean is not known.
+- Party gold: 5,000.
+- Each PC has a full-figure picture on the inventory's paper sheet and a small standing figure as the party-list portrait (not a face portrait).
+
+## Window frames (user preference, 2026-12-04)
+DS2 draws its windows in three materials:
+- **Stone** (grey slab, spiked corners, flame strip on top): start menu, VIEW CHARACTER, USE, inventory, the dialog bars, message bar, combat turn box.
+- **Paper** (cream parchment with torn, burnt edges, dark red text): notes (020), the item pop-up (019), and the sheet behind the figure in the inventory (011-015).
+- **Bone** (lashed bones around grey slots): the loot window (018).
+
+The user likes the paper frame for notes and the bone frame for looting. They may not map one to one onto GemRB's windows, but should be used where they fit: [ui-ds2-frame-art](/tasks/ui-ds2-frame-art.md) extracts the art, [loot-window-bone-frame](/tasks/loot-window-bone-frame.md) and [note-window-paper-frame](/tasks/note-window-paper-frame.md) use it.

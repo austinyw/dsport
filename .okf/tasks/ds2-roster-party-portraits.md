@@ -21,7 +21,11 @@ generated:
 ## From the DOSBox check (user, 2026-12-03)
 Create party starts empty; an empty party at game start gets DS2's default characters. So: an empty created party means the default party, not a choice of three. Find which roster entries are that default party (the DS2 EXE or CHARSAVE.GFF order; if it cannot be read, ask the user for a screenshot of the default party in game: a `needs-user` step) and their portraits.
 
+## From the DS2 captures (user, 2026-12-04)
+The default party is **Ar'anda, Terrannus, Thy'rokh, Gerakis**, in that order (party slots 1-4): `ref/captures/ds2-gog-2026-12-04/dsun_007`-`015`, with every sheet value (classes, levels, abilities, EXP, HP, PSI, AC, weapons) in [DS2 screen captures](/reference/ds2-captures.md) "Default party". The party list shows a small standing figure per PC, not a face portrait; the inventory shows a full-figure picture. Match those to the `PORT` resources; no further screenshot is needed.
+
 ## Do
+- Compare the four default members' values in `parties_ds2.txt` with the captures' table and fix or file every difference.
 - Group `parties_ds2.txt` as DS2's new game does (one default party, or keep three parties if DS2 lets the player pick from the ten; say so in the file header).
 - Set each member's `portrait` to the `D2Pnnn` the user's screenshots show (the portraits are built by `tools/portraits.py` from RESOURCE.GFF `PORT`).
 - Update `ds2_new_game`'s Player1-4 checks.
