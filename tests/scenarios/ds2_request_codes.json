@@ -1,0 +1,24 @@
+{
+  "name": "ds2_request_codes",
+  "about": "DS2 REQUEST codes (task ds2-request-codes, .okf/reference/ds2-request-codes.md): the actions the translator writes for them work in GemRB. SPEECH (44): build_ds2.speech_lines installs spch<n>.wav from the loose SPCHn.VOC and PlaySoundNotRanged plays it. FADE (37): FadeToColor then FadeFromColor leave the game running. SET_FIELD 32 (49, facing): Face turns the sender. VIEW_CELL (38): MoveViewPoint. The translation itself is checked in the DS2 build's todo reports and scripts.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG3C",
+    "pos": [696, 360]
+  },
+  "timeout": 90,
+  "steps": [
+    {"do": "Explore()", "who": 0, "time": 1000},
+    {"expect": "AreaCheck(\"D2RG3C\")", "label": "the party starts in D2RG3C"},
+    {"do": "PlaySoundNotRanged(\"SPCH87\")", "who": 1, "time": 500},
+    {"log": "(?i)PlaySound\\w*\\(spch87\\)", "label": "SPEECH: the voice line started"},
+    {"no_log": "(?i)spch87\\.wav.*not found|Cannot find.*spch87", "label": "SPEECH: spch87.wav is installed"},
+    {"do": "FadeToColor([1.0],0)", "who": 1, "time": 300},
+    {"do": "FadeFromColor([20.0],0)", "who": 1, "time": 2000},
+    {"do": "Face(0)", "who": 1, "time": 500},
+    {"do": "MoveViewPoint([696.360],0)", "who": 1, "time": 500},
+    {"do": "SetGlobal(\"DSTREQ\",\"GLOBAL\",1)", "who": 1, "time": 500},
+    {"expect": "Global(\"DSTREQ\",\"GLOBAL\",1)", "label": "FADE/VIEW_CELL/Face: Player1's actions still run after the fade"},
+    {"shot": "ds2_request_codes"}
+  ]
+}
