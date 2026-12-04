@@ -10,6 +10,7 @@ This file is the one read every session needs (plus `CLAUDE.md` or `GEMINI.md` f
 - **Never show a window or steal focus**: the harness runs GemRB on a hidden desktop.
 - **Tests**: a harness scenario for each translated behaviour or fixed bug; read its report, never raw GemRB logs. All scenarios must pass (`tools/harness.py --all`) before a commit that touches the translator or the build.
 - **Look things up; keep bulk down**: a doc lookup is part of the task, not the reading to avoid: before reading GemRB source or debugging, run `tools/kb.py <words>` (both OKF bundles, GemRB docs/en, pitfalls.md; under 40 lines) and open the one concept section or page it points to; on the first failing build, test or scenario, `tools/kb.py --src pitfalls <scenario or error words>`. What costs tokens is bulk: Grep, then read the part you need (`tools/pydef.py FILE [NAME]` for Python), never a whole large file or the same file twice; compact tool output over large files, logs or diffs.
+- **Translator tasks report sites**: a task that touches `tools/translate/` puts the before/after `tools/todo_summary.py <game>` site totals (and the group it targeted) in its result line.
 - One commit per task, its message naming the slug; never commit `build/`, `work/`, `extract/`, `ref/`. Never `git checkout` or switch branches.
 
 ## Session loop
