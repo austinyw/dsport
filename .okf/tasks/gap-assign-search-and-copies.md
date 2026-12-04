@@ -22,6 +22,7 @@ generated:
 - Group `assignment not expressible`: 257 distinct sites; the statement is dropped.
 - Variants: `SET(lflag[N], SEARCH(N))` 55 (rgn07 G2110001 `213@0x0001`); `SET(lnum[N], gname[N])` 18 (rgn03 G0690001 `72@0x1d7a`); `SET(gnum[N], REQUEST(N, gname[N], N, N))` 18 (rgn05 D1RG05.baf `GPL99@0x0532`); `SET(lnum[N], gnum[N])` 13 (rgn03 DS116.baf `GPL206@0x0107`); `SET(lnum[N], RANGE(...))` 13; `SET(gnum[N], gname[N])` 12.
 - DS2 has the count form of SEARCH as [ds2-search-count-vars](/tasks/ds2-search-count-vars.md): share the mechanism.
+- Fixes a second group too (added by [ds1-translator-gaps](/tasks/ds1-translator-gaps.md), 2026-12-04): `condition: lflag[N] holds a value the engine computed` 22 sites (61 lines) test these flags: GPL 212/213 (`SET(lflag[N], SEARCH(32766))`, 48 lines, G2110001 `213@0x006d`) and GPL83 (`SET(lflag[0], gflag[345])`, 6 lines). Once the assignment translates, the conditions do too.
 
 ## Approach
 1. `SET(flag, SEARCH(n))`: a party-has-item check stored in a variable, i.e. a `PartyHasItem`-guarded `SetGlobal` pair.

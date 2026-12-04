@@ -22,6 +22,7 @@ generated:
 - Group `condition: comparison (...)`: 337 distinct sites, the largest in DS1.
 - Biggest variants: `IF((lflag[N] || lflag[N] || ... ) == N)` with 3 to 6 flags, about 120 sites, all `assumed true` (e.g. rgn03 G0690001 `72@0x052c`, rgn05 G0880001 `88@0x034b`, rgn0B G1740001 `174@0x068e`); `IFCOMPARE(gname[N] == N)`, 27 sites, body skipped (rgn0A D1RG0A.baf `GPL99@0x000f`); `GET_LOS(...) == N`, 14 sites (see [gap-cond-get-los](/tasks/gap-cond-get-los.md)).
 - An OR of local flags compared to a constant is an `OR(n)` block of `Global`/`LocalsEquals` triggers (or its negation), so the chain looks cheap.
+- Same mechanism with globals (added by [ds1-translator-gaps](/tasks/ds1-translator-gaps.md), 2026-12-04): `(gflag || gflag [|| gflag]) == N` 30 sites, `(gflag && gflag) == N` 4, mixed lflag/gflag chains 8 (DS162.baf `GPL154@0x00e2`). The lflag chains themselves are 168 sites at main 4e6ae3d.
 
 ## Approach
 1. Translate `(flag || flag ...) == 0/1` into an `OR(n)` trigger block (and `!=`/`== 0` into the negated form); check how `lflag` is stored first (`tools/kb.py lflag`).
