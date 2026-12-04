@@ -17,6 +17,11 @@ sources:
 
 Verified against our files with `tools/gff.py`. Deeper specs: `ref/opends/docs/reference/*.md` (file-, region-, object-, presentation-formats, gpl-vm, gpl-bytecode, dialogs, asset-bindings) and `ref/yuan-ti/.github/instructions/dsun-exe-reference.md`. Container reader details: [GFF container format](/conversion/gff-container-format.md).
 
+## Disassembling DSUN.EXE
+- `nasm` 3.02 is installed via `scoop install nasm` (shims `nasm` and `ndisasm` in `C:\Users\austi\scoop\shims`, on Windows PATH).
+- Use `ref/opends/tools/ovr-map/ovr-map.py` with the venv's Windows `python.exe` to map and disassemble 16-bit Borland overlay segments:
+  `.venv/Scripts/python.exe ref/opends/tools/ovr-map/ovr-map.py "<path-to-DSUN.EXE>" --syms ref/opends/tools/ovr-map/syms/<ds1|ds2>.toml --disasm <SEG> [--limit N]`
+
 ## GFF container ("GFFI"), little-endian
 - Header: `'GFFI'`, u32 version (0x00030000), u32 dataLoc (0x1c), u32 tocLoc, u32 tocLen, u32 flags.
 - TOC at tocLoc: u32 typesOffset, u32 freeListOffset, u16 numTypes, then the types.
