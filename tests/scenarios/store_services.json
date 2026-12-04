@@ -36,7 +36,7 @@
       "wait": 1000
     },
     {
-      "py": "import GUISTORE; assert GemRB.GetView('WIN_STORE'), 'no store window'; got = GUISTORE.ShownServices(); assert got == ([5, 0, 1, 6], 5), got; w = GUISTORE.S['win']; assert not w.GetControl(GUISTORE.BTN_BUY).IsVisible() and w.GetControl(GUISTORE.PANEL).IsVisible(), 'shopping view shows under the drinks panel'",
+      "py": "import GUISTORE; assert GemRB.GetView('WIN_STORE'), 'no store window'; got = GUISTORE.ShownServices(); assert got == ([5, 0, 1, 6], 5), got; w = GUISTORE.S['win']; assert not w.GetControl(GUISTORE.BTN_SELL).IsVisible() and not w.GetControl(GUISTORE.RIGHT).IsVisible() and w.GetControl(GUISTORE.PANEL).IsVisible(), 'shopping view shows under the drinks panel'",
       "label": "the tavern opens on Drinks with four service buttons (drinks, buy/sell, identify, rooms)"
     },
     {
