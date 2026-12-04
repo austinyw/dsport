@@ -199,6 +199,17 @@ def last_activity(c):
     return t
 
 
+def waits_on_user(c, slug):
+    """The claim's worktree copy of its task says task_state: needs-user (workers.py's verifier sent it back
+    twice): not an orphan to resume, the user decides."""
+    p = os.path.join(paths.local_path(c['worktree']), '.okf', 'tasks', slug + '.md')
+    try:
+        with open(p, encoding='utf-8') as f:
+            return bool(re.search(r'(?m)^task_state: needs-user\s*$', f.read()))
+    except OSError:
+        return False
+
+
 def clash(a, b):
     norm = lambda x: x.split(' ')[0].split('*')[0].rstrip('/')
     return any((x == y or x.startswith(y + '/') or y.startswith(x + '/'))
@@ -281,7 +292,7 @@ def start(args):
         mine = lambda slug: me is None or tasks.get(slug, {}).get('harness') in (None, me)
         if '--task' not in opts and '--new' not in opts:
             orphans = sorted((now - last_activity(c), s) for s, c in claims.items()
-                             if _norm(c['worktree']) in reg and mine(s))
+                             if _norm(c['worktree']) in reg and mine(s) and not waits_on_user(c, s))
             orphans = [(age, s) for age, s in orphans if age > ORPHAN_H * 3600]
             if orphans:
                 age, slug = orphans[-1]
@@ -619,6 +630,8 @@ def status(args):
             note = '  (creating worktree...)'
         elif _norm(c['worktree']) not in reg:
             note = '  (unregistered worktree: run finish or drop)'
+        elif waits_on_user(c, s):
+            note = '  (needs-user in its worktree: the verifier sent it back; see its task file)'
         elif age > ORPHAN_H:
             note = '  (orphan: next start resumes it)'
         else:
