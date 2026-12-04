@@ -1255,7 +1255,9 @@ def _Tick():
 			return
 		# an area point: aimed the same way. MoveViewPoint is an action that may run late under load, and a
 		# blind click on the window centre then misses (pickup_pile clicked beside the pile, pickup-pile-flaky)
-		GemRB.ExecuteString("MoveViewPoint([%d.%d],0)" % tuple(st["click"]), 1)
+		# slot 0: the area (or what the mouse hovers), not Player1, whose queue holds the action behind a walk
+		# left from an earlier move step (yes_no_exit: the view never moved, aim-still-several-ticks)
+		GemRB.ExecuteString("MoveViewPoint([%d.%d],0)" % tuple(st["click"]), 0)
 		S["aim"] = {"deadline": now + st.get("aim_timeout", 5000) / 1000.0, "pt": tuple(st["click"]),
 		            "settle": now + 3.0}
 		Emit("hover", delay=300)

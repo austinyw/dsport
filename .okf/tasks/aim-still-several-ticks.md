@@ -8,6 +8,7 @@ priority: 5
 size: S
 depends_on: []
 touches: [gemrb/GUIScripts/darksun/DSHarness.py]
+verify: [record_dialog_starts, pickup_pile, talk_click_far_serf]
 tags: [harness, flaky]
 generated:
   by: claude-code/claude-opus-5-5
