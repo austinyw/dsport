@@ -3,7 +3,7 @@ type: task
 title: 'Link GemRB bundle pages from dsport concepts and task templates'
 description: 'dsport concepts are read in 89% of runs because tasks link them; link the matching GemRB bundle and doc/en pages from those concepts so the same path leads there.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: S
 depends_on: []
@@ -29,3 +29,10 @@ Measured over the 223 worker runs that finished a task (2026-12-01..04, tool cal
 
 ## Done when
 Every engine concept has its GemRB-side line, the index table exists and `okf:validate` passes (or its one new exception is documented).
+
+## Result (2026-12-04)
+- 24 concepts (all of `engine/`, and the engine-facing ones in `translation/`, `conversion/`, `testing/`) got a `**GemRB side:**` line under the title: bundle page(s), `doc/en` file(s), `ship` source paths, as absolute code spans (every path checked to exist). Skipped as DS-only: `gpl-semantics`, `gff-container-format`, `region-conversion-results`, `dialog-verification-tools`, `scenario-format`.
+- `.okf/engine/index.md` has the "GemRB side map" table, one row per line (cells `;`-separated, relative to the three roots named above it), for [docs-hook-nudges](/tasks/docs-hook-nudges.md).
+- The absolute-path convention is stated once in [GemRB reference](/reference/gemrb-reference.md); as code spans they are not links, so `okf:validate` passes with no exception (695 concepts, conformant).
+- Found and fixed: `gemrb-reference.md` (and `kb-lookup-tool`) gave `doc/en` as `D:/Downloads/gemrb/doc/en`, which does not exist; it is `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/docs/en`.
+- AGENTS.md "GemRB is not ours" bullet names the bundle and the map (and `tools/kb.py` once [kb-lookup-tool](/tasks/kb-lookup-tool.md) lands, since it does not exist yet). task-workflow.md's field table documents the optional `reads` field ([start-read-first](/tasks/start-read-first.md) will make `start` print it).

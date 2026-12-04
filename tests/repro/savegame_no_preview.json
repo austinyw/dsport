@@ -1,0 +1,13 @@
+{
+  "name": "savegame_no_preview",
+  "about": "Repro for upstream-savegame-preview-null (GemRB master only; run with DS_GEMRB=<master install>): GemRB.SaveGame without its optional preview argument, both forms (save object + name, and slot). Master before the fix: 0xC0000005 in SpriteFromPy(nullptr). After it: both saves are written, listed by GetSaveGames, and GetPreview returns None (empty preview file) without an error.",
+  "timeout": 120,
+  "start": {"pre_globals": {"DS_AREA": 1042}},
+  "steps": [
+    {"wait": 1000},
+    {"py": "import GUICommon\nGUICommon.SetSaveDir()\nfor g in GemRB.GetSaveGames():\n    if g.GetName() == 'nopreview':\n        GemRB.DeleteSaveGame(g)\nr = GemRB.SaveGame(None, 'nopreview')\nif r: raise RuntimeError('SaveGame(None, name) returned %r' % r)", "time": 1000},
+    {"py": "r = GemRB.SaveGame(1)\nif r: raise RuntimeError('SaveGame(1) returned %r' % r)", "time": 1000},
+    {"py": "names = [g.GetName() for g in GemRB.GetSaveGames()]\nif 'nopreview' not in names: raise RuntimeError('not listed: %r' % names)\nfor g in GemRB.GetSaveGames():\n    g.GetPreview()", "time": 500},
+    {"expect": "True()", "label": "GemRB saved twice without a preview and lists the save"}
+  ]
+}

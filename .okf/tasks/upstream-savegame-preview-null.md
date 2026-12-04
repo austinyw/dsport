@@ -3,11 +3,11 @@ type: task
 title: 'Offer a null-preview fix for GemRB.SaveGame to GemRB upstream'
 description: 'On master GemRB_SaveGame leaves preview = nullptr when no 4th argument is given and calls SpriteFromPy(nullptr), which crashes (0xC0000005); an explicit None then reaches PutImage with an empty sprite.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
-touches: [.okf/tasks/upstream-savegame-preview-null.md, .okf/reference/gemrb-upstream-mrs.md]
+touches: [.okf/tasks/upstream-savegame-preview-null.md, .okf/tasks/upstream-savegame-preview-null-submit.md, .okf/tasks/upstream-savegame-args.md, tests/repro]
 tags: [gemrb, upstream, saves, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
@@ -17,6 +17,8 @@ generated:
 # Offer a null-preview fix for GemRB.SaveGame to GemRB upstream
 
 **Upstream workflow (user decision, 2026-12-01):** do the change, test it, and commit it on `pr-<slug>` ready to push to `origin` (`austinyw/gemrb`), with the adversarial self-review in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Perfect commits"), and one `/code-review medium <target>`. The task ends `done`; [upstream-savegame-preview-null-submit](/tasks/upstream-savegame-preview-null-submit.md) is the user's push.
+
+**Result (2026-12-04):** `6db1b68e0` (signed) on `pr-upstream-savegame-preview-null` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-upstream-savegame-preview-null`, on upstream/master `cd2140f1a`): `GemRB_SaveGame`'s `preview` defaults to `Py_None`, one line. A missing preview now behaves like an explicit `None` (save written, 0-byte preview BMP, listed, `GetPreview` → None); writing no BMP instead would hide the save from the iterator. Repro `tests/repro/savegame_no_preview.json` (run with `DS_GEMRB` = the branch's install): 0xC0000005 before, pass after. Unit tests 280 passed + the 2 known VFS failures; `upstream_check.py lint` 0; clang-format 17 clean; `/code-review medium`: nothing introduced, 3 pre-existing parsing bugs + 1 doc nit filed as [upstream-savegame-args](/tasks/upstream-savegame-args.md). Texts: `D:\Downloads\gemrb\pr-text\issue-savegame-preview-null.md`, `pr-savegame-preview-null.md`. Push: [upstream-savegame-preview-null-submit](/tasks/upstream-savegame-preview-null-submit.md).
 
 ## Goal
 `GemRB.SaveGame(save, name)` and `GemRB.SaveGame(slot)` without a preview do not crash on master.

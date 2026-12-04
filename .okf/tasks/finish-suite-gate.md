@@ -3,12 +3,13 @@ type: task
 title: 'session.py finish: refuse a merge without a passing suite receipt'
 description: 'finish merges whatever the worker committed; make it require a harness receipt that matches the branch, for each game the diff touches.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: M
 depends_on: []
 touches: [tools/session.py, tools/harness.py, tools/mainbuild.py, AGENTS.md]
 tags: [workflow, testing, audit]
+verify_none: workflow tooling; proven by `tools/receipt.py --selftest` and a real `harness.py --all` receipt
 generated:
   by: claude-code/claude-fable-5-2
   at: 2026-12-04T05:50:00Z
@@ -32,3 +33,9 @@ generated:
 
 ## Done when
 - A branch that changes `tools/translate/` with no receipt, a stale receipt, or a failing non-baseline scenario is refused by `finish`; a docs-only branch still merges. Shown by a self-test (`session.py --selftest` or a script under `tests/`) that builds throwaway branches, not by hand.
+
+## Outcome (agent, 2026-12-04)
+- `tools/receipt.py`: the key (sha256 of in-scope blobs: gemrb/, patches/, tests/, tools/ build inputs per `buildstamp._is_input` and `RUN_TOOLS`), `write` (called by `harness.py --all [--ds2]` for a whole-suite run: `build/receipt-<game>.json` with first-run results, flaky, failed), `check` (used by `session.py finish` before the merge: touched games, missing/stale receipt, failures outside main's baseline, `verify:` / `verify_none:`), `log_flaky` (`work/flaky.log` on merge), `--selftest` (12 cases on throwaway commits made through a temp index: no checkout, no branch). `finish --force "<reason>"` logs to `work/force.log`; workers.py's prompt forbids it; AGENTS.md Tests must + loop step 3 and task-workflow.md (task fields) updated.
+- Verified: selftest OK; real DS1 suite 131/131 (creature_spell_pick flaky), receipt key == key(HEAD); DS2 suite 13/17: ds2_allegiance, ds2_death_give, ds2_journal_end also fail in main's baseline (accepted), ds2_intr_speech failed twice in parallel but passes alone 5/5, so the gate run from this worktree refuses it: correct behaviour, filed [ds2-intr-speech-parallel-flake](/tasks/ds2-intr-speech-parallel-flake.md).
+- Step 5 (P1 task on a baseline regression) split off: [baseline-regression-task](/tasks/baseline-regression-task.md).
+- Limit: the receipt proves the branch tip, not the merge result; in-scope changes main gained since `start` are not retested by the gate (the baseline-regression follow-up catches the combined breakage after the merge).

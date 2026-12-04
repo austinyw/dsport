@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: the style workflow''s pycodestyle step can pass silently (no pipefail)'
 description: 'In style.yml, `git diff ... | pycodestyle --diff` runs without pipefail, so a failing git diff (e.g. no merge base in the 50-commit shallow clone) gives pycodestyle empty input and a green step. Confirm on the fork, then maybe an upstream issue + PR.'
 status: draft
-task_state: ready
+task_state: open
 priority: 5
 size: S
 depends_on: [/tasks/upstream-style-ci-setup-python-submit.md]

@@ -3,11 +3,11 @@ type: task
 title: 'Worker prompt and AGENTS.md: doc lookups are not the reading to avoid'
 description: 'The prompt says spend on the task not on reading and AGENTS.md says keep token use down; exempt targeted doc lookups so the cost rules stop arguing against the docs.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: S
 depends_on: [/tasks/kb-lookup-tool.md]
-touches: [tools/workers.py, AGENTS.md, .okf/project/working-rules.md]
+touches: [tools/workers.py, tools/doc_usage.py, AGENTS.md, .okf/project/working-rules.md, .okf/project/task-workflow.md]
 tags: [workflow, docs, audit]
 generated:
   by: claude-code/claude-fable-5-2
@@ -29,3 +29,24 @@ Measured over the 223 worker runs that finished a task (2026-12-01..04, tool cal
 
 ## Done when
 The prompt and AGENTS.md carry the new wording, `consulted:` appears in summary.log, and the before/after table for 50 runs is in this task (target: pitfalls or kb.py used in most runs that hit a failing scenario; GemRB bundle or `doc/en` opened in most runs that read GemRB source).
+
+## Done (2026-12-04)
+- `tools/workers.py` rule 7: "spend on the task, not on reading" is gone; lookups (`tools/kb.py`, then the one concept section or READ FIRST page) are named part of the task, bulk (whole files, rereads, raw logs) is what to avoid. Rule 2: on the first failing build, test or scenario run, `tools/kb.py --src pitfalls <scenario or error words>`.
+- Closing summary is now five lines; `consulted: <doc paths and kb.py queries, or none>` is in `SUMMARY`, so it lands in `summary.log` with the others.
+- AGENTS.md intro and the "Keep token use down" must (now "Look things up; keep bulk down"), working-rules.md token economy and task-workflow.md carry the same split.
+- `tools/doc_usage.py` is the measurement: per-source run counts plus the two targets (`--last 50` for the after count, `--runs` per run).
+
+### Before (all 231 finished worker runs, 2026-12-01..04, `tools/doc_usage.py`)
+| source | runs |
+|---|---|
+| GemRB bundle | 3 (1%) |
+| GemRB doc/en, gemrb-reference/facts | 13 (5%) |
+| GemRB source | 116 (50%) |
+| pitfalls.md or kb.py --src pitfalls | 4 (1%) |
+| kb.py (any) | 3 (1%) |
+| dsport .okf concepts (not tasks) | 227 (98%) |
+| `consulted:` line | 0 |
+| failing run -> pitfalls or kb | 0/95 (0%) |
+| GemRB source -> bundle or doc/en | 14/116 (12%); doc opened before source in 5/116 (4%) |
+
+The failing-run detector (FAIL / N failed / Traceback in a harness, build or test result) is broad, so 95 is an upper bound. The after table needs 50 new worker runs: [doc-usage-after](/tasks/doc-usage-after.md).

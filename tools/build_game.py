@@ -414,13 +414,14 @@ def compile_game(lay=paths.DS1):
     for d in ('music', 'sounds'):
         if os.path.isdir(os.path.join(DEMO, d)):
             shutil.copytree(os.path.join(DEMO, d), os.path.join(lay.game, d), dirs_exist_ok=True)
-    # GemRB's shared defaults.ini sets Difficulty Level = 3, which it reads as Hard (slider 0-4 -> Easy..Insane):
-    # enemies did 50% more damage (difflvls.2da) and fights were over in a round or two (combat-pacing). GemRB's
-    # IWD leniency option drops only that extra damage; a lower level would also change PC HP rolls (LUCommon.SetupHP).
+    # GemRB's shared defaults.ini sets Difficulty Level = 3 (slider 0-4 -> difflvls.2da EASY..INSANE), which the
+    # port maps to DS Hard (tools/difficulty.py). A new game starts at slider 2 = CORE = DS Balanced (user,
+    # difficulty-default-level); DSCharGenRules.PatchSetupHP keeps the PC HP rolls that SetupHP gives only at >= 3.
+    # Suppress Extra Difficulty Damage stays off, so the port's DMG row (+25 % Hard, +50 % Hideous) applies.
     # GemRB looks the key up in its defaults.ini section, [Game Options].
     ini = open(os.path.join(DEMO, 'gem-demo.ini')).read()
     assert '[Game Options]\n' in ini, 'gem-demo.ini has no [Game Options] section'
-    ini = ini.replace('[Game Options]\n', '[Game Options]\nSuppress Extra Difficulty Damage = 1\n', 1)
+    ini = ini.replace('[Game Options]\n', '[Game Options]\nDifficulty Level = 2\n', 1)
     open(os.path.join(lay.game, 'darksun.ini'), 'w').write(ini)
     bino = os.path.join(src, 'bin', 'override')
     for f in os.listdir(bino):
@@ -583,19 +584,20 @@ def write_cfgs(lay):
             f'PluginsPath={os.path.join(GEMRB, "plugins")}\n'
             f'CachePath={lay.cache}\n'
             f'SavePath={lay.saves}\n'
-            'Bpp=32\nFullscreen=0\n'
+            'Bpp=32\n'
             'MaxPartySize=4\n')   # Dark Sun's four party slots; darksun Game.py passes it to GameSetPartySize
-    # Play cfg: the desktop's aspect at height 768 (resolution.py; DS_RES=WxH overrides). The test
-    # cfg stays 1280x720 so scenarios do not depend on the machine's monitor.
+    # Play cfg: the desktop's aspect at height 1080 (resolution.py; DS_RES=WxH overrides), started
+    # fullscreen (user choice, resolution-default-user-check). The test cfg stays windowed 1280x720
+    # so scenarios do not depend on the monitor and the hidden-desktop harness keeps working.
     w, h = resolution.default()
     # GUIEnhancements: GemRB's default 23 plus 8 (the area view ignores input, so stops edge
     # scrolling, while the pointer is outside the window). Not in the test cfg: the harness posts
     # clicks to the window while the real pointer may be elsewhere, and those would be ignored.
-    open(lay.cfg, 'w').write(text + f'Width={w}\nHeight={h}\nGUIEnhancements=31\n'
+    open(lay.cfg, 'w').write(text + f'Fullscreen=1\nWidth={w}\nHeight={h}\nGUIEnhancements=31\n'
                                + ('DebugMode=4\n' if TRACE else ''))   # 4: variable writes, for dlgtrace.py
     # SkipIntroVideos: Start.py starts a new game at once (no menu); harness scenarios without
     # menu_steps rely on it. The play cfg leaves it out so players get the start menu.
-    open(lay.test_cfg, 'w').write(text + 'Width=1280\nHeight=720\nSkipIntroVideos=1\nDSAutoTest=1\n')
+    open(lay.test_cfg, 'w').write(text + 'Fullscreen=0\nWidth=1280\nHeight=720\nSkipIntroVideos=1\nDSAutoTest=1\n')
     os.makedirs(lay.cache, exist_ok=True)
     os.makedirs(lay.saves, exist_ok=True)
 

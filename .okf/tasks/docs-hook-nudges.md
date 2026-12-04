@@ -3,11 +3,11 @@ type: task
 title: 'Guard hook: point at the matching doc when an agent reads GemRB source or a run fails'
 description: 'Extend claude_guard.py to add a short note with the relevant bundle page on the first read into GemRB core, and the matching pitfalls on a failing harness or build run.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: [/tasks/kb-lookup-tool.md]
-touches: [tools/hooks/claude_guard.py, .claude/settings.json, CLAUDE.md]
+touches: [tools/hooks/claude_guard.py, .claude/settings.json, CLAUDE.md, GEMINI.md]
 tags: [workflow, docs, hooks, audit]
 generated:
   by: claude-code/claude-fable-5-2
@@ -31,3 +31,6 @@ Measured over the 223 worker runs that finished a task (2026-12-01..04, tool cal
 ## Done when
 - The selftest covers: first core read gets the note, second read of the same folder does not, a failing `harness.py` output with a known pitfall gets that entry, a passing run gets nothing.
 - One real worker run's log shows a nudge followed by the agent opening the named page.
+
+## Result
+Done 2026-12-04: `claude_guard.py` adds the GemRB bundle page (plus `gemrb-facts.md` and a dsport concept where mapped) on the first Read/Grep/Glob/shell touch of each GemRB source folder, and up to three `pitfalls.md` entries on a failing harness/build run (PostToolUse and PostToolUseFailure, registered in `.claude/settings.json`); each note once per session, never a block. Selftest covers all four "Done when" cases; piped hook JSON gives the documented `hookSpecificOutput.additionalContext` shape. A live `claude -p` check was denied to the unattended worker (pitfalls.md), so the real-worker-log check moved to [docs-hook-nudges-verify](/tasks/docs-hook-nudges-verify.md). GEMINI.md carries the same rule by hand (not enforced there).

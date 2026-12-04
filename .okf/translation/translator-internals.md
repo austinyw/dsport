@@ -16,6 +16,8 @@ sources:
 
 # Translator internals
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/subsystems/gamescript.md`; doc `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/docs/en/Engine/Triggers.txt`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/GameScript/` ([map](/engine/index.md#gemrb-side-map)).
+
 Overview and action mapping: [GPL script translation](/translation/gpl-script-translation.md). Semantics lessons: [GPL semantics](/translation/gpl-semantics.md). Engine rules it relies on: [GemRB practicalities](/engine/gemrb-practicalities.md).
 
 ## Dialogs (`dlgbuild.py`)

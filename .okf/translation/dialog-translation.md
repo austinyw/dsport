@@ -33,6 +33,8 @@ sources:
 
 # Dialog translation
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/subsystems/gamescript.md`, `D:/Downloads/gemrb/gemrb/.okf/data/ie-file-formats.md`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/DialogHandler.cpp`, `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/plugins/DLGImporter/` ([map](/engine/index.md#gemrb-side-map)).
+
 - `tools/translate/dlgbuild.py` and `driver.py` build dialog states, triggers and TODOs from GPL talk handlers; stage A writes `.d` files and `strings.tra`, stage B compiles DLG ([Plaintext sources pipeline](/pipeline/plaintext-sources-pipeline.md)). A semantic diff checked 125 dialogs equivalent to the earlier direct output; a later commit mentions 129 dialogs: [UNCLEAR] which count is current.
 - State budgets are `MAX_STATES` 1500 and `MAX_RUNS` 100000 (raised from 600 and 40000). Widening keeps variables written by pending SetGlobal actions, so a target state's trigger does not read a stale value (stale reads fell from 4694 to 18; see [Dialog evaluation order](/engine/dialog-evaluation-order.md)).
 - `tools/plain/dsrc.py` can prepend a `DT<dialog>` SetGlobal per transition ([Dialog path tracing](/testing/dialog-path-tracing.md)).

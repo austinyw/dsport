@@ -18,4 +18,6 @@ sources:
 
 # Dialog evaluation order
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/subsystems/gamescript.md`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/DialogHandler.cpp` ([map](/engine/index.md#gemrb-side-map)).
+
 A runtime `Global()` check in a target state's triggers runs before the incoming transition's queued actions, so it can read a stale value. The translator therefore keeps variables written by pending actions when widening ([Dialog translation](/translation/dialog-translation.md)), and `dlint.py` reports remaining stale reads ([Dialog verification tools](/testing/dialog-verification-tools.md)). The harness reproduces the engine's rule for which replies are offered (`Options()` in DSHarness, [Play-test harness](/testing/play-test-harness.md)). The rules are noted in [GemRB reference](/reference/gemrb-reference.md) and [GemRB practicalities](/engine/gemrb-practicalities.md).
