@@ -24,5 +24,8 @@ generated:
 - Check `consulted:` appears in the summary.log lines of those runs.
 - If the targets are missed (pitfalls or kb.py in most runs that hit a failing run; GemRB bundle or doc/en in most runs that read GemRB source), file a task with the next wording or tooling change (e.g. kb.py run by session.py start for the task, or by the harness on a FAIL).
 
+## Progress
+- 2026-12-04: claimed by a worker right after the merge (6b4a647, 2026-12-04 01:37:27 -0500); `summary.log` held 0 `DONE` lines after it, so the task was left open per the approach. Count the `DONE` lines dated after 2026-12-04 01:37:32 (the worker-prompt-doc-lookups run itself) before starting again.
+
 ## Done when
 The after table is in worker-prompt-doc-lookups.md, with a one-line verdict per target.
