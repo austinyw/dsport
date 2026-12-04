@@ -46,7 +46,7 @@
       "wait": 300
     },
     {
-      "py": "import json, os, DSHarness as H\nev = [json.loads(l) for l in open(os.path.join(H.DIR, 'events.jsonl'))]\nopens = [(e['who'], e['ordered']) for e in ev if e['ev'] == 'dialog_open']\nassert opens == [('DS318', True), ('DS318', False)], 'dialog_open who/ordered: %r' % (opens,)"
+      "py": "import json, os, DSHarness as H\nev = [json.loads(l) for l in open(os.path.join(H.DIR, 'events.jsonl'))]\nopens = [(e['who'], e['ordered']) for e in ev if e['ev'] == 'dialog_open']\nassert opens == [('DS318', True), ('DS318', False)], 'dialog_open who/ordered: %r frames/busy: %r' % (opens, [(e.get('frames'), e.get('busy')) for e in ev if e['ev'] == 'dialog_open'])"
     }
   ]
 }
