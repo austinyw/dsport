@@ -16,7 +16,8 @@ directions with an orthographic camera and a transparent background:
   <out dir>/gear/<item>/...            the same per gear item (GEAR; --gear, default all): the item alone, the
                                        body a holdout in the lit pass, so the body is never baked with gear
 The camera looks from the south (screen down = world -Y), tilted --elev degrees below the horizon; --ppm is
-pixels per metre in the image plane, so a 1.8 m figure is about 1.8 * ppm * cos(elev) px tall plus its foot.
+pixels per metre in the image plane, so a 1.8 m figure is about 1.8 * ppm * cos(elev) px tall plus its foot;
+--stretch (default 1.1) narrows the image horizontally to ppm / stretch px/m, so figures read taller.
 """
 import json, math, os, sys
 
@@ -37,8 +38,15 @@ SIZE = opt('--size', 256, int)          # square render, px: a body lying down n
 # along the world grid (not the IE diagonal); the painted stone rings on the ground are ellipses of
 # about 0.77 height/width (255x195 and 195x155 area px), sin(elev) = 0.77, so about 50 degrees down.
 ELEV = opt('--elev', 50.0)              # camera tilt below the horizon, degrees
-# 68 px/m keeps a 1.8 m figure at 1.8 * 68 * cos(50) = 79 px, the DS human PC's 78 px (3x upscaled)
-PPM = opt('--ppm', 68.0)                # px per metre in the image plane
+PPM = opt('--ppm', 60.0)                # px per metre in the image plane, vertically
+# DS art draws figures less foreshortened than its ground: at 50 degrees a figure read ~10% too wide next to the
+# DS figures (vertical:horizontal 0.64 vs 0.71 at 45 degrees). The user chose (2026-12-03, sprite3d-camera-signoff)
+# to keep 50 degrees and stretch figures vertically by 0.71 / 0.64 = 1.1, keeping the feet anchor, with px/m
+# trimmed so the figure stays the DS PC's height. Done as a horizontal squeeze (pixel aspect): vertically PPM,
+# horizontally PPM / STRETCH px/m. Measured (2026-12-04, mannequin, no gear): the DS human PC's stand (DPC00G1)
+# is 78 px tall (opaque rows); `stand` was 86-95 px at 68 px/m, and is 75-84 px (mean 79) over the 8
+# directions at 60 px/m, 30 px wide at S (38 at 68 px/m without the stretch).
+STRETCH = opt('--stretch', 1.1)         # vertical : horizontal scale of the figure; 1 = true orthographic
 ONLY = set(opt('--seq', '', str).split(',')) - {''}
 BODY = opt('--body', 'mannequin', str)
 GEAR_NAMES = [g for g in opt('--gear', 'sword,axe,shield,helmet', str).split(',') if g and g != 'none']
@@ -551,7 +559,10 @@ def setup_scene():
 
     cam_data = bpy.data.cameras.new('cam')
     cam_data.type = 'ORTHO'
-    cam_data.ortho_scale = SIZE / PPM
+    cam_data.ortho_scale = SIZE / PPM       # the frame's height in metres (sensor fit vertical)
+    cam_data.sensor_fit = 'VERTICAL'
+    sc.render.pixel_aspect_x = STRETCH      # wide pixels: the same metres in fewer columns
+    sc.render.pixel_aspect_y = 1.0
     cam = bpy.data.objects.new('cam', cam_data)
     sc.collection.objects.link(cam)
     e = math.radians(ELEV)
@@ -584,7 +595,7 @@ def main():
     from bpy_extras.object_utils import world_to_camera_view
     feet = world_to_camera_view(sc, cam, Vector((0, 0, 0)))
     anchor = (round(feet.x * SIZE), round((1 - feet.y) * SIZE))
-    info = {'size': SIZE, 'elev': ELEV, 'ppm': PPM, 'engine': sc.render.engine, 'anchor': anchor,
+    info = {'size': SIZE, 'elev': ELEV, 'ppm': PPM, 'stretch': STRETCH,'engine': sc.render.engine, 'anchor': anchor,
             'blender': bpy.app.version_string, 'seqs': {},
             'roles': list(ROLES), 'role_rgb': [[255 * c for c in rgb] for rgb in ROLE_RGB]}
     seqs = {s: n for s, n in SEQS.items() if not ONLY or s in ONLY}
