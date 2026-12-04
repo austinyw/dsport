@@ -3,11 +3,11 @@ type: task
 title: 'DS1: a party TELEPORT should end the handler'
 description: 'The region 38 sewer handler (GPL 60@0x09bb) TELEPORTs the party to 40 (97,4) and then again to (88,4) or (68,3): the translated script runs both, so the party ends at the second spot.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
-touches: [tools/translate/bafbuild.py]
+touches: [tools/translate/actions.py, tools/translate/bafbuild.py, tools/translate/dlgbuild.py, tests/scenarios/yes_no_exit.json]
 tags: [ds1, translator, exits]
 generated:
   by: claude-code/claude-opus-5-5
@@ -24,3 +24,5 @@ generated:
 
 ## Done when
 The party lands where the original puts it, or this file says why the second TELEPORT is right.
+
+**Result (2026-12-03):** Verified in DS1 `DSUN.EXE` (`043D:1EAE` -> `7372:0857` -> `7155:1487` -> `039D:0000` -> `043D:0001`): a cross-region party `TELEPORT` runs `MAS <region>` via the non-reentrant `gpl_run`, overwriting the single global GPL VM state (`3781:`) and code buffer so the caller never resumes (same-region party `TELEPORT`s return normally). Added `actions.ends_handler` and wired it into `dlgbuild` and `bafbuild` to end DS1 paths after a cross-region party `TELEPORT`, extended `yes_no_exit` to check Player1's landing cell `(97,4)` (`[4680,216]`) in `D1RG28`, documented the rule in [GPL semantics](/translation/gpl-semantics.md), and verified 130/130 scenarios pass (`harness.py --all -j4`).

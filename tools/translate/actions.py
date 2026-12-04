@@ -421,6 +421,26 @@ def set_call(val, env, chunk, ctx):
     return (None if why else 1), acts, why
 
 
+def ends_handler(ins, env, chunk, ctx) -> bool:
+    """True when `ins` terminates the current GPL handler in DS1.
+
+    In DS1's DSUN.EXE, TELEPORT(32766, region, x, y, 0) (`043D:1EAE` -> `7372:0857`) calls
+    `gpl_disk_change_region` (`7155:1487`) when `region != current_region`, which calls
+    `region_enter_scripts` (`039D:0000`) -> `gpl_run(region, 0, MAS)` (`043D:0001`). `gpl_run` is not
+    re-entrant: it resets the single global GPL VM state (`3781:`) and loads `MAS <region>` into the
+    shared code buffer (`3781:0255`), so the calling handler never resumes. Same-region party TELEPORTs
+    place each member via `7372:06DF` without changing region and return normally.
+    """
+    if getattr(ctx, 'game', 'ds1') != 'ds1' or ins.name != 'TELEPORT':
+        return False
+    who, reg, x, y = ins.args[:4]
+    if C.obj_ref(who, env, chunk) != 'Player1':
+        return False
+    r, tx, ty = (C.static(e, env, chunk) for e in (reg, x, y))
+    return (isinstance(r, int) and isinstance(tx, int) and isinstance(ty, int)
+            and r != ctx.region and ctx.has_region(r))
+
+
 def map_action(ins, env, chunk, ctx):
     n = ins.name
     C.clobber_registers(ins.args, env)
