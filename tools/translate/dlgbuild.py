@@ -51,7 +51,7 @@ NOOP = {'SHOW_PIC', 'CLEAR_PIC', 'SOURCE_TRACE', 'SOURCE_LINE', 'LOG', 'LOCAL_SU
 # an exit guard's THEN body ends at the first of these (text, a menu or any control flow): not a guard
 GUARD_STOP = {'PRINT_STRING', 'PRINT_NEWLINE', 'MENU', 'IF', 'WHILE', 'ELSE', 'ENDIF', 'WEND', 'JUMP',
               'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION', 'COMPARE', 'IFCOMPARE', 'ORELSE',
-              'CMPEND'}
+              'CMPEND', 'FIGHT'}
 MAX_STEPS = 4000
 MAX_STATES = 1500
 WIDEN = 3          # variants per location before the static environment is dropped
@@ -439,6 +439,10 @@ class DialogBuilder:
             actions.extend(acts)
             if why:
                 self.note(chunk, ins, why)
+            if n == 'FIGHT':
+                # DS FIGHT exits the GPL script to start combat (no EXIT_GPL follows it, so the next byte is
+                # often another handler, e.g. DS2 GPL 324@0x08d4 -> fight-over handler @0x08d5)
+                return [Alt(('const', True), actions, END)]
             if n == 'REQUEST' and C.static(ins.args[0], env, chunk) == 14 and not why:
                 # ARENA_BOUT: DS goes on after the fight, a dialog can't wait. It ends here; the script that
                 # started it runs again once the bout is over (actions.arena_bout, bafbuild.bout_blocks)
@@ -498,7 +502,7 @@ class DialogBuilder:
             forks = forks or 'RAND(' in txt or n in ('IF', 'WHILE', 'IFCOMPARE')
             if n == 'PRINT_STRING' and self.control(ins, {}, c):
                 work.append((c, nxt, depth)); continue
-            if n in ('PRINT_STRING', 'PRINT_NEWLINE', 'MENU', 'EXIT_GPL') or 'ASK_YES_NO' in txt:
+            if n in ('PRINT_STRING', 'PRINT_NEWLINE', 'MENU', 'EXIT_GPL', 'FIGHT') or 'ASK_YES_NO' in txt:
                 return None, forks, reads
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 if depth == 0:
@@ -999,7 +1003,7 @@ class DialogBuilder:
                 # branch still gets the ASK_YES_NO / MENU that follows the IF
                 addr = gplir.addr_of(ins.args[0]); continue
             if n in ('CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION', 'ELSE', 'WEND', 'JUMP', 'IF',
-                     'WHILE', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'EXIT_GPL', 'MENU', 'SHOP'):
+                     'WHILE', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'EXIT_GPL', 'FIGHT', 'MENU', 'SHOP'):
                 break
             acts, why = A.map_action(ins, env, chunk, self.ctx)
             post.extend(acts)
