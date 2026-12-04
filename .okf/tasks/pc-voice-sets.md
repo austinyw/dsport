@@ -7,6 +7,7 @@ task_state: done
 priority: 7
 size: M
 depends_on: []
+verify: [pc_voice_sets, chargen_rules]
 touches: [gemrb/GUIScripts/darksun/DSCharGenRules.py, gemrb/GUIScripts/darksun/SetupGame.py]
 tags: [chargen, audio]
 generated:
