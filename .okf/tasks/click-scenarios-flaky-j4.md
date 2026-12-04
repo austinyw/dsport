@@ -3,7 +3,7 @@ type: task
 title: 'pickup_pile and talk_click_far_serf still fail under -j4 (pass on rerun)'
 description: 'Both failed in a full -j4 run on 2026-12-03 and passed on the serial rerun, after pickup-pile-flaky and click-off-screen-under-load were closed.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -34,3 +34,4 @@ Five consecutive `--all -j4` runs with none of these scenarios (pickup_pile, tal
 - Five `--all -j4` runs: neither scenario in runs 1, 3, 4, 5. Run 2 ran while three other workers ran full suites (~16 GemRB at once) and left 13 unrelated scenarios failing even on rerun (store, start menu, save/load, chargen), `pickup_pile` among them (`off screen`, ticks 60, moved 1: the view barely moved). Runs 3-5 passed 129/129 in a row. That heavy-load mode is not a click problem: the GPU saturates with the GemRB count (~5-6% of the RTX 5070 Ti per instance, nvidia-smi), so it went to [paranoia-gpu-usage](/tasks/paranoia-gpu-usage.md), [aim-still-several-ticks](/tasks/aim-still-several-ticks.md) (merge).
 - Other flaky entries seen once each: `party_member_vanishes`, `range_click_owner` (run 1), `pause_save_quit`, `set_door` (run 3), `record_dialog_starts` (run 4, its own task merged meanwhile), `arena_opening`, `creature_spell_pick` (run 5).
 - Filed in this commit: [worker-park-on-stop](/tasks/worker-park-on-stop.md), [build-game-parallel](/tasks/build-game-parallel.md), [paranoia-gpu-usage](/tasks/paranoia-gpu-usage.md), [aim-still-several-ticks](/tasks/aim-still-several-ticks.md) (merge).
+- Post-merge verification after `build_game.py ab`: `pickup_pile` 3/3 (every click `dx 0, dy 0`) and `talk_click_far_serf` 3/3 under `-j3 --retry 0`.
