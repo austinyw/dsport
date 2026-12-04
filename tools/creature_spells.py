@@ -9,6 +9,7 @@ dsun-exe-reference.md, "A creature's casts"; yuan-ti CombatRules.SpellSlots.
     creature_spells.py --selftest [DSUN.EXE]
 """
 import os, struct, sys
+from gff import game_file
 
 import paths, spells
 
@@ -20,7 +21,7 @@ HUMAN = 1                                          # DS race code (rules.RACES)
 
 
 def exe_path():
-    return os.path.join(paths.DS1_DATA, 'DSUN.EXE')
+    return game_file(paths.DS1_DATA, 'DSUN.EXE')
 
 
 class CastRules:

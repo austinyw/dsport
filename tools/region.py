@@ -8,7 +8,7 @@ See ref/opends/docs/reference/region-formats.md.
 """
 import os, struct, sys
 sys.path.insert(0, os.path.dirname(__file__))
-from gff import GFF
+from gff import GFF, game_file
 import dsimg
 
 W, H, T = 128, 98, 16
@@ -20,10 +20,10 @@ class Game:
 
     def __init__(self, root):
         self.root = root
-        self.ds2 = os.path.exists(os.path.join(root, 'OBJEX.GFF'))
-        self.resource = GFF(os.path.join(root, 'RESOURCE.GFF'))
-        self.gpldata = GFF(os.path.join(root, 'GPLDATA.GFF'))
-        self.objex = GFF(os.path.join(root, 'OBJEX.GFF' if self.ds2 else 'SEGOBJEX.GFF'))
+        self.ds2 = os.path.exists(game_file(root, 'OBJEX.GFF'))
+        self.resource = GFF(game_file(root, 'RESOURCE.GFF'))
+        self.gpldata = GFF(game_file(root, 'GPLDATA.GFF'))
+        self.objex = GFF(game_file(root, 'OBJEX.GFF' if self.ds2 else 'SEGOBJEX.GFF'))
         self.default_pal = dsimg.palette(self.resource.get('PAL ', 1000))   # UI palette (icons, screens)
         # world palette: DS1 GPLDATA PAL 1 (the desert regions 2-5 use it unchanged); sprites drawn outside
         # a known region (PCs, script-created creatures, spell effects) use it. PAL 1000 differs at 80-127
