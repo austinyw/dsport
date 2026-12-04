@@ -3,7 +3,7 @@ type: task
 title: 'Buildstamp: include build_ds2.py and track GUI changes in baseline'
 description: 'buildstamp.build_modules misses tools/build_ds2.py (so session.py says BUILD not needed and --ds2 misses edits), and mainbuild.baseline_current ignores gemrb/GUIScripts changes before Stage B finishes.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
@@ -35,3 +35,6 @@ Fix two gaps introduced in `scoped-baseline` (`a2395ad`):
 
 ## Depends on
 - None
+
+## Result
+- Traced both `tools/build_game.py` and `tools/build_ds2.py` in `buildstamp.build_modules(entries=BUILD_ENTRIES)` so `touched_inputs()` and `buildstamp.py --ds2` catch DS2 build edits (`build_ds2.py`, `cdimage_intr.py`, `gamedirs.py`), and dropped `ignore_gui=True` in `mainbuild.baseline_current()` so `gemrb/GUIScripts/`-only edits invalidate main's baseline immediately.
