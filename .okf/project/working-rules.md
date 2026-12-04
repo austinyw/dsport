@@ -20,6 +20,9 @@ sources:
 
 Applies to every session (subagents are not used). How to pick work: [Task workflow](/project/task-workflow.md).
 
+## Ownership (user instruction, 2026-11-28)
+You are responsible for maintaining the dsport code base: tools, port content, scenarios and the OKF bundle. Keep it healthy without being asked: fix what you break, clean up or refactor what has grown hard to work with, keep docs and tasks current, and file tasks for problems you notice. GemRB is not ours. Never modify the shipped engine or its source worktree `D:\Downloads\gemrb\gemrb-wt\ship`. An engine change becomes a task: an upstream PR or a custom build, decided by the user. The one GemRB git clone is `D:\Downloads\gemrb\gemrb` (remotes `origin` = the user's fork, `upstream` = gemrb/gemrb): read upstream code there, and stage each upstream MR in its own worktree `D:\Downloads\gemrb\gemrb-wt\pr-<slug>` (see `.okf/reference/gemrb-upstream-mrs.md`). GemRB builds go only to `D:\Downloads\gemrb\gemrb-build`, the original games are in `D:\Downloads\gemrb\games` (full layout: `.okf/reference/repository-layout.md`).
+
 ## Native engine features first (user instruction, 2026-11-26)
 Wherever possible, use what GemRB already does: IE formats and fields, 2DA tables, `unhardcoded/` and gem-*.ini flags, script actions/triggers, GUIScript APIs. Don't build a parallel mechanism in scripts or Python. Before a new mechanism, check [GemRB reference](/reference/gemrb-reference.md): the local `doc/en` (Engine/, Tables/), then the shipped source `D:\Downloads\gemrb\gemrb-wt\ship` and the web docs. When the engine can't do it, write down why in the task's Result.
 

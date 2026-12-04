@@ -51,9 +51,11 @@ through the AGENTS.md session loop, then stop.
    non-zero because another session claimed the task first, run it again (at most 3 times). If it says no
    task is free (or it cannot be claimed), stop at once and answer `NO TASK` plus one line `why: <reason>`.
    Then call EnterWorktree with the printed WORKTREE path.
-2. Work the task by .okf/project/task-workflow.md and working-rules.md (VENV: {paths.VENV}).
+2. Work the task by AGENTS.md's session loop and musts (VENV: {paths.VENV}). Open sections of
+   .okf/project/task-workflow.md and working-rules.md only when a step needs them; grep
+   .okf/project/pitfalls.md before debugging a failure.
 3. If you are blocked on something only the user can decide or check, do not wait: write the open
-   questions and what you tried into the task file (shared pitfalls into .okf/project/resume.md), set
+   questions and what you tried into the task file (shared pitfalls into .okf/project/pitfalls.md), set
    task_state: needs-user, regenerate the board, commit, and finish as below.
 4. Every follow-up you find (including the work that waits for a needs-user answer) becomes a task file
    in .okf/tasks/ in this task's commit, without asking (AGENTS.md, "File follow-up tasks yourself").
