@@ -515,7 +515,11 @@ def map_action(ins, env, chunk, ctx):
             return _who_actions(who, 'JoinParty()' if n == 'JOINPARTY' else 'LeaveParty()'), None
         return [], 'party join/leave of a computed object'
     if n == 'FIGHT':
-        return ['Enemy()'], 'FIGHT mapped to Enemy() on the speaker only (DS starts a combat at a cell)'
+        # Only emit Enemy() when Myself is a creature speaker/actor (talk dialog or actor script). In script
+        # dialogs (S*.d) or area/region/sensor scripts, bare Enemy() would target Player1 or an invisible sensor.
+        if C.GNAME_OBJECT.get(6) == 'Myself' and not env.get('_sensor'):
+            return ['Enemy()'], 'FIGHT mapped to Enemy() on the speaker only (DS starts a combat at a cell)'
+        return [], 'FIGHT with no creature speaker (DS starts a combat at a cell)'
     if n == 'TELEPORT':
         who, reg, x, y = ins.args[:4]
         r, tx, ty = (C.static(e, env, chunk) for e in (reg, x, y))
