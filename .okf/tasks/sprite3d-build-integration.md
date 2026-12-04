@@ -36,5 +36,8 @@ Recommendation: option 2 (committed BAMs) while there are only a few figures, si
 ## Size of the rendered BAMs (user question, 2026-12-03)
 The pilot figure (one human male, `D3HM*`, 14 stance BAMs plus 14 `...E` equipment-overlay BAMs, 408 frames each set) is 28 BAMs, 9.6 MB on disk, the largest 0.49 MB; gzip -9 packs them to 1.4 MB, about what git stores. So a committed figure costs about 1.4 MB of repository per render; a re-render adds another 1.4 MB to history. Ten figures: ~14 MB per full re-render. Measured on `build/sprite3d-anim/bam` (main checkout).
 
+## Git LFS? (user question, 2026-12-03)
+Not now. LFS shrinks a *clone*: the repository keeps small pointer files and the BAMs live on an LFS server, and a clone downloads only the versions it checks out. dsport has no remote, so there is no LFS server, and the local `.git/lfs` store keeps every version anyway: the history on this disk would not shrink, and every tool and worktree would need git-lfs installed. It becomes worth it once dsport is pushed to a host with LFS (GitHub, GitLab), and switching then is one `git lfs migrate import --include="art/**/*.BAM"`. Until then, at ~1.4 MB per figure render, plain git is fine; if re-renders get frequent, keep only the render inputs in git and the BAMs in the build (option 1).
+
 ## Done when
 The chosen route is in the build: a fresh build shows a rendered figure for at least the pilot's mapping, `check_anims` covers it, and the pilot scenario no longer needs `sprite3d.py install`.

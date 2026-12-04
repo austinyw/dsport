@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: match the camera to DS1''s perspective'
 description: 'Check the render camera (orthographic, 45 degrees down, 62 px/m) against the perspective and scale of DS1''s area art and figures, and adjust it so rendered creatures sit naturally in the converted areas.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 5
 size: S
 depends_on: [/tasks/sprite-3d-pilot.md]
@@ -44,5 +44,8 @@ Invoke-Item "D:\Downloads\gemrb\dsport\work\review\sprite3d-camera-angle\stand_4
 Invoke-Item "D:\Downloads\gemrb\dsport\work\review\sprite3d-camera-angle"
 ```
 
-## Needs the user
+## User answer (2026-12-03)
+Keep 50 degrees / 68 px/m and **stretch the figures taller** (they read ~10% wide at the same height). Applied by [sprite3d-camera-signoff](/tasks/sprite3d-camera-signoff.md).
+
+## Needs the user (answered above)
 - Look at the shots and `stand_45-62_vs_50-68.png`: does the 50 degree / 68 px/m figure sit naturally next to the DS figures and walls? Answer one of: keep it; go back to 45/62; or keep 50 but stretch figures vertically (they are ~10% wider for the same height). The follow-up [sprite3d-camera-signoff](/tasks/sprite3d-camera-signoff.md) applies the answer.

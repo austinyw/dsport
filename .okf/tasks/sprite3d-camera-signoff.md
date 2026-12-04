@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: apply the user''s camera sign-off'
 description: 'After the user looks at the 50 degree / 68 px/m shots, keep the camera, revert to 45/62, or add a vertical stretch, and record the decision.'
 status: draft
-task_state: todo
+task_state: open
 priority: 5
 size: XS
 depends_on: [/tasks/sprite3d-camera-angle.md]
@@ -20,6 +20,9 @@ Follow-up of [sprite3d-camera-angle](/tasks/sprite3d-camera-angle.md) (its "Need
 
 ## Goal
 The render camera in `tools/blender/render_sprites.py` is the one the user approved.
+
+## User choice (2026-12-03)
+Keep 50/68 and stretch vertically: restore the S-view vertical:horizontal proportion of the 45-degree camera (0.71 vs 0.64, so about +10% height), keeping the feet anchor; re-measure `stand` against the DS PC's 78 px and say whether the stretched figure now stands taller than the DS figures (if so, trim ppm so height stays ~78-80 px).
 
 ## Notes
 - Options: keep 50/68 (nothing to change); revert to `--elev 45 --ppm 62`; or keep 50 and stretch vertically (`sc.render.pixel_aspect_x` / `_y`, or a larger ortho scale in X), re-measuring the `stand` height against the DS PC's 78 px.
