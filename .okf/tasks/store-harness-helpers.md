@@ -4,7 +4,7 @@ title: 'Store scenarios use the real buttons; drop the Harness* helpers from DSS
 description: 'DSStore.py ships HarnessTrade, HarnessIdentify, HarnessDrink and HarnessInfo, test-only entry points the store scenarios call instead of pressing controls.'
 status: draft
 task_state: open
-priority: 3
+priority: 2
 size: S
 depends_on: [/tasks/store-identify-drinks-press-coverage.md]
 touches: [gemrb/GUIScripts/darksun/DSStore.py, tests/scenarios]
