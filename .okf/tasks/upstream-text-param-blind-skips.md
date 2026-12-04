@@ -8,6 +8,7 @@ priority: 6
 size: S
 depends_on: [/tasks/upstream-text-action-param-overrun.md]
 touches: [gemrb-wt/pr-text-param-blind-skips]
+verify_none: the only dsport change is the demo probe tool's print quoting (gemrb_text_action_test.py), checked by running it; the GemRB fix lives on the upstream branch pr-text-param-blind-skips, tested with that probe and the unit tests
 tags: [gemrb, upstream, scripts, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
