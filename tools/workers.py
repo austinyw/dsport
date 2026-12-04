@@ -69,7 +69,9 @@ through the AGENTS.md session loop, then stop.
    questions and what you tried into the task file (shared pitfalls into .okf/project/pitfalls.md), set
    task_state: needs-user, regenerate the board, commit, and finish as below.
 4. Every follow-up you find (including the work that waits for a needs-user answer) becomes a task file
-   in .okf/tasks/ in this task's commit, without asking (AGENTS.md, "File follow-up tasks yourself").
+   in .okf/tasks/ in this task's commit, without asking (AGENTS.md, "File follow-up tasks yourself"), with
+   `task_state: proposed` and `parent: <this task's slug>`: the user promotes it before anyone claims it.
+   Only a fix for a failing suite scenario is filed `task_state: open` (priority 1-2).
 5. Finish: stop every background task (TaskStop), ExitWorktree with keep, then in the main checkout
    `.venv/Scripts/python.exe tools/session.py finish <slug>`. If finish refuses the merge (the suite gate),
    do what it says in the worktree and finish again; never pass `--force` (the user's alone).{{finish_rule}}
@@ -89,7 +91,7 @@ through the AGENTS.md session loop, then stop.
    file and read its tail. Don't retry a failed command unchanged.
 Do not start a second task. End with exactly five lines: `slug: <slug>`, `outcome: done | needs-user |
 failed | parked` (parked: only when the guard hook said the user stopped the workers and you saved WIP and
-ended without finish), `why: <one sentence>`, `filed: <new task slugs, or none>`, `consulted: <doc paths and kb.py
+ended without finish), `why: <one sentence>`, `proposed: <new task slugs, or none>`, `consulted: <doc paths and kb.py
 queries you used, or none>`."""
 
 FINISH_RULE = """
@@ -142,7 +144,7 @@ VERIFY_CHECKS = ('check-done-when', 'check-scenarios', 'check-loosened', 'check-
 VERIFY_FAILS = 2        # this many verifier fails send the task to needs-user
 # The verifier only judges: no subagents and no file edits (workers.py writes its verdict into the task file).
 VERIFY_DISALLOWED = 'Agent,Task,Edit,Write,NotebookEdit'
-SUMMARY = ('slug', 'outcome', 'why', 'filed', 'consulted')  # the session's closing lines, for summary.log
+SUMMARY = ('slug', 'outcome', 'why', 'proposed', 'consulted')  # the session's closing lines, for summary.log
 MODEL = 'opus'          # pinned: without --model a worker follows the user's default (Fable: about 2x Opus)
 BUDGET = 10.0           # USD per session at list prices; ordinary tasks cost 1-7, a /code-review max 17-57
 LIMIT_STOP = 0.85       # start no new task above this share of the 5-hour limit: a 429 mid-task loses the work
@@ -176,6 +178,16 @@ def log(msg):
         print(line, flush=True)
         with open(os.path.join(LOGS, 'summary.log'), 'a', encoding='utf-8') as f:
             f.write(line + '\n')
+
+
+def proposed_count():
+    """Proposed tasks on main's board (the inbox the user promotes from), for the start and stop log lines."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import okf_tasks
+        return sum(1 for t in okf_tasks.load().values() if t['state'] == 'proposed')
+    except Exception as e:               # the log line must never stop the workers
+        return f'? ({e})'
 
 
 def task_free():
@@ -567,7 +579,7 @@ def main(args):
         os.remove(STOP)
     log(f'starting {n} worker(s){" for " + task if task else ""} on {model}, ${budget:g} per session'
         f'{", verifier claude" if verifier else ""}; '
-        f'stop with: New-Item "{STOP}"')
+        f'stop with: New-Item "{STOP}"; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
     threads = [threading.Thread(target=worker, args=(i, claude, idle, once, task, model, budget, verifier),
                                 daemon=True)
                for i in range(1, n + 1)]
@@ -581,6 +593,7 @@ def main(args):
             for p in _procs:
                 p.kill()
         log('interrupted: running sessions killed (their claims are adopted later as orphans)')
+    log(f'workers stopped; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
 
 
 if __name__ == '__main__':
