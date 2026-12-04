@@ -426,6 +426,12 @@ def Start():
 # ---------------------------------------------------------------- clicks
 
 AIM_VAR = "DSHCLK"  # the clicked creature's Pos, (y << 16) | x (SaveObjectLocation)
+AIM_MIN_TICKS = 60  # an aim gives up only after its wall-time deadline AND this many aim ticks: under -j8 load
+                    # one pickup_pile run gave up 5.6 s after the hover (2.4 s alone), just as the view arrived
+
+
+def AimExpired(a, now):
+	return now > a["deadline"] and a.get("n", 0) >= AIM_MIN_TICKS
 
 
 def Aim(cur, now):
@@ -439,6 +445,8 @@ def Aim(cur, now):
 	info = GemRB.GetAreaInfo()
 	m = (info["PositionX"], info["PositionY"])
 	still, a["m"] = m == a.get("m"), m
+	a["n"] = a.get("n", 0) + 1
+	a["moved"] = a.get("moved", 0) + (not still)
 	if pos and still and now < a.get("settle", 0):
 		# give MoveViewPoint / MoveViewObject time to run (actions, late under load: talk-click-serf-flaky):
 		# the point near the centre (within a quarter screen); after "settle" any still view will do (a
@@ -446,19 +454,21 @@ def Aim(cur, now):
 		still = (abs((pos & 0xFFFF) - m[0]) * 4 < GemRB.GetSystemVariable(SV_WIDTH)
 		         and abs((pos >> 16) - m[1]) * 4 < GemRB.GetSystemVariable(SV_HEIGHT))
 	if not (pos and still):
-		if now > a["deadline"]:
+		if AimExpired(a, now):
 			del S["aim"]
-			Emit("fail", step=S["step"], msg="click: cannot aim at the target", who=cur["click"], pos=pos, mouse=m)
+			Emit("fail", step=S["step"], msg="click: cannot aim at the target", who=cur["click"], pos=pos, mouse=m,
+			     ticks=a["n"], moved=a["moved"])
 		return
 	del S["aim"]
 	x, y = pos & 0xFFFF, pos >> 16
 	w, h = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
 	dx, dy = x - m[0], y - m[1]
 	if abs(dx) * 2 >= w or abs(dy) * 2 >= h:
-		if now <= a["deadline"]:           # the view may still be on its way: aim again next tick
+		if not AimExpired(a, now):         # the view may still be on its way: aim again next tick
 			S["aim"] = a
 			return
-		Emit("fail", step=S["step"], msg="click: the target is off screen", who=cur["click"], pos=[x, y], mouse=m)
+		Emit("fail", step=S["step"], msg="click: the target is off screen", who=cur["click"], pos=[x, y], mouse=m,
+		     ticks=a["n"], moved=a["moved"])
 		return
 	# GemRB acts on clicks for the selected party members only
 	Emit("click", at=cur["click"], pos=[x, y], dx=dx, dy=dy, w=w, delay=100, selected=GemRB.GetSelectedSize())
