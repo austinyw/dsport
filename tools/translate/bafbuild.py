@@ -1764,7 +1764,7 @@ def translate_inits(ctx, regions, src_dir):
                 todo[rid] += [(f'{name}.baf', t) for t in h.todo]
             return scripts[(ch, off)]
         for k, (box, off, ch, gate) in enumerate(dict.fromkeys(b.moves)):
-            t = exits.handler_teleport(ctx.g, ch, off, ctx.game == 'ds2')    # ctx.g is the GPL data
+            t = exits.handler_teleport(ctx.g, ch, off)    # ctx.g is the GPL data
             if t and t[0] != rid:
                 continue                                  # a travel region (exits.py), scripted below
             a.regions.append({'name': f'Move{k}', 'type': 0, 'poly': box_poly(a, ctx.scale, box),
