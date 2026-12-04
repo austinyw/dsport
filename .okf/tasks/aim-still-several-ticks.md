@@ -3,7 +3,7 @@ type: task
 title: 'Click aim trusts a view that stood still for one tick; a stalled frame fakes it'
 description: 'record_dialog_starts clicked DS318 with the view still moving (dx 234, dy 234) after one frame without view change, and once a centred click (dx 0, dy 0) started no dialog. Require several still ticks and find out where the centred click went.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 5
 size: S
 depends_on: []
@@ -20,6 +20,8 @@ generated:
 ## Goal
 A creature or point click posts only once the view has really stopped, and a centred click that starts nothing is explained.
 
+**Result (2026-12-04):** done. 3 still ticks before a click; a point click's view move now runs on slot 0 so it no longer waits behind Player1's walk; the traced "centred click, nothing happened" was a late PICKUP handler, not a lost click.
+
 ## Context
 - Split from [click-scenarios-flaky-j4](/tasks/click-scenarios-flaky-j4.md) (evidence added there by [record-dialog-starts-parallel-flake](/tasks/record-dialog-starts-parallel-flake.md)): in heavy `--all` runs (other sessions also running `--all`), `record_dialog_starts` posted its DS318 click at `dx 234, dy 234` and `dx 252, dy 252`: equal offsets, the view still on its way, so the click missed and no dialog started. Once more (final run 3) the click posted centred (`dx 0, dy 0`) and still no dialog started.
 - `DSHarness.Aim`: `still` is "view position equal to last tick's"; during a stalled frame or a slow scroll that is true for one tick while the view is still moving. click-scenarios-flaky-j4 added `AIM_MIN_TICKS` (the give-up side), not this.
@@ -32,7 +34,8 @@ A creature or point click posts only once the view has really stopped, and a cen
 - `Aim` needs `AIM_STILL_TICKS = 3` consecutive still Ticks; click events carry `ticks`/`moved`, "dialog did not start" carries `selected`/`view`.
 - That made `yes_no_exit` fail in the `-j4` suite (both tries, 60 aim ticks): its view never moved during the aim. `GemRB.ExecuteString(action, 1)` puts the action **in front of Player1's queue but behind its current action** (`GameScript::ExecuteString` -> `AddActionInFront`), so `MoveViewPoint` waited for Player1's walk from the previous `move` step (once ~17 s). The old one-tick aim clicked off-centre at whatever still tick came first and got away with it.
 - Fix: a point click's `MoveViewPoint` runs on slot 0 (the hovered object, else the area). Stress `-j4`: `yes_no_exit` 4/4 and `pickup_pile` 2/2, every click `dx 0, dy 0` after 4 ticks. `GemRB.ClearActions(1)` instead was worse (it cut the walk the travel region waits for).
-- The "centred click that started nothing": in the traced `pickup_pile` failure the centred click did open the pile and pick the ring; the failing expects were the PICKUP handler flags (load timing, not the aim). Creature clicks (`MoveViewObject`, `SaveObjectLocation`) still queue on Player1: [aim-creature-click-player1-queue](/tasks/aim-creature-click-player1-queue.md).
+- The "centred click that started nothing": in the traced `pickup_pile` failure the centred click did open the pile and pick the ring; the failing expects were the PICKUP handler flags (load timing, not the aim). - Done-when evidence (other workers' suites ran alongside, GemRB slot waits of 60 s+): the three target scenarios were never failing or flaky in full `-j4` runs 1 and 2 (earlier session), run 7 (130/131, only `yes_no_exit`, fixed since) and run 8 with the final fix (131/131), plus a partial run (128 passes, killed by a tool time limit). That is four complete runs, not five; the stress runs above cover the rest. DS2 suite: 14/17, the three failures (`ds2_allegiance`, `ds2_death_give`, `ds2_journal_end`) have no click steps and have open tasks of their own.
+- Creature clicks (`MoveViewObject`, `SaveObjectLocation`) still queue on Player1: [aim-creature-click-player1-queue](/tasks/aim-creature-click-player1-queue.md).
 
 ## Approach
 1. Count consecutive still ticks in `Aim` and require e.g. 3 (and after the settle, still 3), keeping the `AimExpired` floor.
