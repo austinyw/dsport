@@ -3,7 +3,7 @@ type: task
 title: 'Main builds DS2 and its baseline runs the DS2 scenarios'
 description: 'Main has no build/ds2 and the baseline is harness.py --all for DS1 only, so the DS2 scenarios never run after a merge.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 1
 size: M
 depends_on: []
