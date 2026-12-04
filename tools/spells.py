@@ -233,6 +233,7 @@ def write(ovr, strref):
     open(os.path.join(ovr, 'projectl.ids'), 'w').write('\n'.join(rows) + '\n')
     open(os.path.join(ovr, BOLT_BAM + '.BAM'), 'wb').write(bolt_bam())
     open(os.path.join(ovr, 'damage.2da'), 'w').write(damage_2da())
+    open(os.path.join(ovr, 'cgtable.2da'), 'w').write(cgtable_2da())
     for name in HIT_SOUNDS:
         open(os.path.join(ovr, name + '.wav'), 'wb').write(silent_wav())
     return len(SPELLS)
@@ -251,6 +252,21 @@ HIT_SOUNDS = ['FIRE', 'HIT_05', 'HIT_06', 'HIT_07']
 def damage_2da():
     rows = ['2DA V1.0', '*', '        MAIN      SPARKS    GRADIENT BLEND']
     rows += [f'{r:<8}*         *         -1       0' for r in DAMAGE_ROWS]
+    return '\n'.join(rows) + '\n'
+
+
+# GemRB's casting glows and sounds (SPLImporter GetCGSound, Spell::AddCastingGlow), indexed by the SPL's casting
+# graphics word (+0x22, 0 in ours). Without our table it loads unhardcoded/shared/cgtable.2da, whose row 0 SOUND '*'
+# reads as 0, so every cast looked up CHA_sm00 (CastingSounds + EnhancedCastingSounds in our gemrb.ini; task
+# cha-sm00-sound-warning). DS1 has no IE casting glows or sounds: one '*' glow, SOUND -1 (none), '*' hit per row.
+CG_ROWS = ['UNUSED0', 'UNUSED1', 'UNUSED2', 'UNUSED3', 'UNUSED4', 'UNUSED5', 'UNUSED6', 'UNUSED7', 'UNUSED8',
+           'NECROMANCY', 'ALTERATION', 'ENCHANTMENT', 'ABJURATION', 'ILLUSION', 'CONJURATION', 'INVOCATION',
+           'DIVINATION']
+
+
+def cgtable_2da():
+    rows = ['2DA V1.0', '*', '            RESREF    SOUND  EFFECT']
+    rows += [f'{r:<12}*         -1     *' for r in CG_ROWS]
     return '\n'.join(rows) + '\n'
 
 
@@ -335,7 +351,10 @@ def selftest():
     dmg_rows = damage_2da().split('\n')[3:-1]
     check('damage.2da: 19 levels (Actor DAMAGE_LEVELS), no animations',
           len(dmg_rows) == 19 and all(r.split()[1:3] == ['*', '*'] for r in dmg_rows))
-    check('silent wav', silent_wav()[:4] == b'RIFF' and len(silent_wav()) == 44 + 2 * 1102)
+    cg_rows = [r.split() for r in cgtable_2da().split('\n')[3:-1]]
+    check('cgtable.2da: 17 rows, no glow, sound -1 (no CHA_ lookup)',
+          len(cg_rows) == 17 and all(r[1:] == ['*', '-1', '*'] for r in cg_rows))
+    check('silent wav',silent_wav()[:4] == b'RIFF' and len(silent_wav()) == 44 + 2 * 1102)
     print('selftest:', 'FAIL ' + '; '.join(bad) if bad else f'ok ({len(SPELLS)} spells)')
     return 1 if bad else 0
 
