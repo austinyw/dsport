@@ -24,6 +24,8 @@ sources:
 
 # Dialog path tracing
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/subsystems/gamescript.md`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/DialogHandler.cpp` ([map](/engine/index.md#gemrb-side-map)).
+
 GemRB only records variable writes, so in dev builds every dialog transition sets `DT<dialog>` (value state*1000 + transition + 1, so 0 means it never ran; before 2026-11-26 it was without the +1, and state 0 transition 0 could not be told from an unset variable). `DebugMode=4` (play cfg only, see [GemRB DebugMode flags](/testing/debugmode-flags.md)) logs the write; `tools/plain/dlgtrace.py` parses the `SetVar` lines of GemRB.log, resolves states from the `.d` sources, prints the conversation (flagging `(jump: expected ..., now at ...)` when the state is not the expected one) and archives the log to `build/playlogs/`. The trace is switched by `DS_TRACE` (default on) in `build_game.py` and `dsrc.compile_dir`. The harness uses the same variable diff to attribute global changes to a choice ([Play-test harness](/testing/play-test-harness.md)).
 
 ## Pinned randomness (2026-11-27, harness-dialog-drift)

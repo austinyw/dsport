@@ -4,7 +4,7 @@ title: 'Store scenarios: add UI press coverage and negative checks to item_ident
 description: 'item_identify.json and tavern_drinks.json call GUISTORE functions directly with zero press steps and no negative/edge-case checks.'
 status: draft
 task_state: open
-priority: 4
+priority: 2
 size: S
 depends_on: []
 touches: [tests/scenarios/item_identify.json, tests/scenarios/tavern_drinks.json]

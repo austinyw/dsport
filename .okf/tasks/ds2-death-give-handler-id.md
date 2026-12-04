@@ -3,7 +3,7 @@ type: task
 title: 'DS2: update ds2_death_give.json TU2976 expect for full 19-region build'
 description: 'tests/scenarios/ds2_death_give.json expects Global("TU2976","GLOBAL",1), which only matched a partial region-44-only build; on a full 19-region DS2 build D2RG44 registers a higher handler number while the death handler itself fires and passes the other 5/6 expects.'
 status: draft
-task_state: ready
+task_state: open
 priority: 4
 size: XS
 depends_on: []

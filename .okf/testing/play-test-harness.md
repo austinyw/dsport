@@ -69,6 +69,8 @@ sources:
 
 # Play-test harness
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/subsystems/guiscript.md`, `D:/Downloads/gemrb/gemrb/.okf/runbooks/debugging.md`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/GUIScripts/` ([map](/engine/index.md#gemrb-side-map)).
+
 ## Layers
 
 - **Early autotest**: `DSAutoTest.py` Points list (steps can name module functions such as ProbeDialog and PressContinue) plus `tools/run_capture.ps1` (screenshots, posted keys as real scancodes, `CLICK@x.y` and `MOVE@x.y` steps, archiving the previous GemRB.log). The first self-test route targeted four actors: the Announcer, the Tied-up Prisoner, the Ragged-looking Man and the Vulture. A click-driven exit test was also used.

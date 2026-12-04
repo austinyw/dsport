@@ -3,7 +3,7 @@ type: task
 title: 'Upstream idea: a GUIScript API to read an actor''s LOCALS by script name'
 description: 'The harness finds a speaker by probing global IDs (one "Runtime Error:" log line per non-actor id) because no GUIScript call looks an actor up by script name or reads its variables; ask whether to propose one upstream.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 9
 size: S
 depends_on: [/tasks/harness-speaker-locals.md]
@@ -15,6 +15,8 @@ generated:
 ---
 
 # Upstream idea: a GUIScript API to read an actor's LOCALS by script name
+
+**Decision (user, 2026-12-04): no.** No upstream PR: the id probe works and only adds `Runtime Error` lines to GemRB.log. If the noise ever gets in the way, filter those lines out of the harness reports locally.
 
 ## Goal
 Decide whether to propose a GemRB change so the harness can read a speaker's LOCALS without probing ids.

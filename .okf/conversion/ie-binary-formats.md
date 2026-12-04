@@ -15,6 +15,8 @@ sources:
 
 # Infinity Engine binary formats
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/data/ie-file-formats.md`, `D:/Downloads/gemrb/gemrb/.okf/architecture/plugin-system.md`, `D:/Downloads/gemrb/gemrb/.okf/references/iesdp.md`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/plugins/` ([map](/engine/index.md#gemrb-side-map)).
+
 `tools/ie/formats.py` writes the Infinity Engine files GemRB reads: TIS, MOS, WED, ARE, BAM, TLK, CRE and DLG. It was extended for the new proximity-region output ([Area conversion](/conversion/area-conversion.md)). The TLK is padded past the highest strref the UI asks for ([TRA string tables](/pipeline/tra-string-tables.md)). `tools/ie/gsflags.json` holds flag tables used by the BAF compiler ([BAF compiler](/pipeline/baf-compiler.md)).
 
 ## TIS tile dedupe (build-size, 2026-11-27)

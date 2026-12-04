@@ -18,10 +18,11 @@ Usage: build_game.py [a|b|ab|r|rb]   (default: ab). See .okf/pipeline/plaintext-
   Another GemRB ($DS_GEMRB) needs only b unless the demo files Stage A reads differ (buildstamp.DEMO_A_INPUTS);
   `buildstamp.py` (or the harness's STALE BUILD line) names the stage to rerun.
 """
-import json, os, re, shutil, struct, sys, time, types
+import contextlib, json, multiprocessing, os, re, shutil, struct, sys, time, types
+from concurrent.futures import ProcessPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__))
 import buildstamp
-SOURCES = buildstamp.snapshot()     # before the imports below: the stamps name the sources this build read
+SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
 import actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, portraits, pregens, rules, spells, sprites, startui, storeui, traps
 from translate import driver, bafbuild, instances, journal, stores
@@ -44,6 +45,10 @@ TRACE = os.environ.get('DS_TRACE', '1') != '0'
 # Area art (TIS, MOS, SR/HT/LM.BMP) goes into one compressed BIFC per area, listed in chitin.key
 # (GemRB decompresses it into CachePath on first access). DS_BIFC=0 leaves it loose in override/.
 BIFC = os.environ.get('DS_BIFC', '1') != '0'
+# Per-build worker cap: several builds can run at once (workers.py), so cap at min(8, cpu_count // 4).
+# Set DS_JOBS=1 for a serial build.
+BUILD_WORKERS = (max(1, int(os.environ['DS_JOBS'])) if 'DS_JOBS' in os.environ
+                 else max(1, min(8, (os.cpu_count() or 4) // 4)))
 AREA_ART = (('.TIS', F.TYPE_TIS), ('.MOS', F.TYPE_MOS), ('SR.BMP', F.TYPE_BMP), ('HT.BMP', F.TYPE_BMP),
             ('LM.BMP', F.TYPE_BMP))
 SRCDIR = os.path.join(WORK, 'ds1', 'src')              # Stage A output
@@ -203,48 +208,54 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     sys.setrecursionlimit(20000)
     ctx = driver.Ctx(g.gpldata, areas, S, audio=audio, records=records, item_types=item_types,
                      sound_prefix=sound_prefix, game=game)
-    assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
-    print(f'  dialogs: {dict(tstats)}')
-    # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)
-    obj_scripts = bafbuild.translate_inits(ctx, list(areas), src)   # {oid: creature script}
-    nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
-    print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
-    # creatures that scripts create (CLONE/TRANSFORM) but no region places
-    missing = []
-    # trap helpers (REQUEST 7): invisible, with their trap script and damage SPL
-    trap_ids = getattr(ctx, 'traps', set())
-    ab.invisible.update(trap_ids)
-    obj_scripts.update(traps.write(trap_ids, recs, bino, os.path.join(src, 'baf')))
-    difficulty.write(bino, os.path.join(src, 'baf'))      # to-hit SPLs, DSDIFF.baf (monster race script), difflvls.2da
-    print(f'  {len(trap_ids)} trap objects: {sorted(trap_ids)}')
-    for oid in sorted(ctx.creatures):
+    pool_cm = driver.open_pool(ctx, BUILD_WORKERS) if BUILD_WORKERS > 1 else contextlib.nullcontext()
+    with pool_cm as pool:
+        ctx._pool = pool
         try:
-            ab.build(oid)
-        except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
-            missing.append(oid)
-    print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
-    if ab.pal_clash:
-        print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes keep the first region\'s')
-    print(f'  {ab.pc_figures()} party figures (pregens.py and chargen pick one by race and sex)')
-    # stuck doors (written locked): DS says THE DOOR WON'T OPEN when used (6BB8:0B56), not GemRB's "locked"
-    for a in areas.values():
-        for d in a.doors:
-            if d['flags'] & F.DOOR_LOCKED:
-                d['flags'] |= F.DOOR_LOCKEDINFOTEXT
-                d['locked_str'] = ctx.string_ref("The door won't open.")     # '@id' in the area source
-    stores.add_carried(ctx, {o: [items.itm_name(i['rdff_id']) for i in ab.monsters.get(o, {}).get('carried', [])
-                                 if i['rdff_id'] in ab.items] for o in ctx.stores})
-    print(f'  {stores.write_sources(ctx, ab.names, src)} merchant stores')
-    ab.name_source(ctx.tra, os.path.join(src, 'creatures', 'names.yaml'))   # CRE names -> @ids
-    # global script: a rest moves the DS clock timers on by 8 DS hours, not GemRB's 1; quest flags add
-    # journal entries (translate/journal.py; its texts go into strings.tra, so before the write)
-    shifts = bafbuild.rest_baf(ctx, src, journal.blocks(ctx, journal_entries))
-    print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {shifts} DS clock timers, {len(journal_entries)} journal entries')
-    ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
-    # name-wide actions: repeat actions on DS<oid> for each placement of a multiply placed object
-    counts = actors.instance_counts(areas.values())
-    print(f'  {len(counts)} objects placed more than once; '
-          f'{instances.expand_sources(src, counts)} action lines added for their other instances')
+            assign, tstats, reasons = driver.translate_regions(ctx, list(areas), src)
+            print(f'  dialogs: {dict(tstats)}')
+            # scripts: MAS region init -> <src>/baf/<AREA>.baf, move-trigger handlers -> <AREA><nn>.baf (+ ARE regions)
+            obj_scripts = bafbuild.translate_inits(ctx, list(areas), src)   # {oid: creature script}
+            nch, nw = bafbuild.write_usewith_dialogs(ctx, src, assign)        # USEWITH -> item replies
+            print(f'  USEWITH: item root added to {nch} creature dialogs, {nw} item dialogs written')
+            # creatures that scripts create (CLONE/TRANSFORM) but no region places
+            missing = []
+            # trap helpers (REQUEST 7): invisible, with their trap script and damage SPL
+            trap_ids = getattr(ctx, 'traps', set())
+            ab.invisible.update(trap_ids)
+            obj_scripts.update(traps.write(trap_ids, recs, bino, os.path.join(src, 'baf')))
+            difficulty.write(bino, os.path.join(src, 'baf'))      # to-hit SPLs, DSDIFF.baf (monster race script), difflvls.2da
+            print(f'  {len(trap_ids)} trap objects: {sorted(trap_ids)}')
+            for oid in sorted(ctx.creatures):
+                try:
+                    ab.build(oid)
+                except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
+                    missing.append(oid)
+            print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
+            if ab.pal_clash:
+                print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes keep the first region\'s')
+            print(f'  {ab.pc_figures()} party figures (pregens.py and chargen pick one by race and sex)')
+            # stuck doors (written locked): DS says THE DOOR WON'T OPEN when used (6BB8:0B56), not GemRB's "locked"
+            for a in areas.values():
+                for d in a.doors:
+                    if d['flags'] & F.DOOR_LOCKED:
+                        d['flags'] |= F.DOOR_LOCKEDINFOTEXT
+                        d['locked_str'] = ctx.string_ref("The door won't open.")     # '@id' in the area source
+            stores.add_carried(ctx, {o: [items.itm_name(i['rdff_id']) for i in ab.monsters.get(o, {}).get('carried', [])
+                                         if i['rdff_id'] in ab.items] for o in ctx.stores})
+            print(f'  {stores.write_sources(ctx, ab.names, src)} merchant stores')
+            ab.name_source(ctx.tra, os.path.join(src, 'creatures', 'names.yaml'))   # CRE names -> @ids
+            # global script: a rest moves the DS clock timers on by 8 DS hours, not GemRB's 1; quest flags add
+            # journal entries (translate/journal.py; its texts go into strings.tra, so before the write)
+            shifts = bafbuild.rest_baf(ctx, src, journal.blocks(ctx, journal_entries))
+            print(f'  {bafbuild.REST_SCRIPT}.baf: rest shifts {shifts} DS clock timers, {len(journal_entries)} journal entries')
+            ctx.tra.write(os.path.join(src, 'text', 'strings.tra'))      # after every Stage A translator
+            # name-wide actions: repeat actions on DS<oid> for each placement of a multiply placed object
+            counts = actors.instance_counts(areas.values())
+            print(f'  {len(counts)} objects placed more than once; '
+                  f'{instances.expand_sources(src, counts, pool=pool)} action lines added for their other instances')
+        finally:
+            ctx._pool = None
     for r, a in areas.items():
         for act in a.actors:
             if act['oid'] in assign.get(r, {}):
@@ -403,13 +414,14 @@ def compile_game(lay=paths.DS1):
     for d in ('music', 'sounds'):
         if os.path.isdir(os.path.join(DEMO, d)):
             shutil.copytree(os.path.join(DEMO, d), os.path.join(lay.game, d), dirs_exist_ok=True)
-    # GemRB's shared defaults.ini sets Difficulty Level = 3, which it reads as Hard (slider 0-4 -> Easy..Insane):
-    # enemies did 50% more damage (difflvls.2da) and fights were over in a round or two (combat-pacing). GemRB's
-    # IWD leniency option drops only that extra damage; a lower level would also change PC HP rolls (LUCommon.SetupHP).
+    # GemRB's shared defaults.ini sets Difficulty Level = 3 (slider 0-4 -> difflvls.2da EASY..INSANE), which the
+    # port maps to DS Hard (tools/difficulty.py). A new game starts at slider 2 = CORE = DS Balanced (user,
+    # difficulty-default-level); DSCharGenRules.PatchSetupHP keeps the PC HP rolls that SetupHP gives only at >= 3.
+    # Suppress Extra Difficulty Damage stays off, so the port's DMG row (+25 % Hard, +50 % Hideous) applies.
     # GemRB looks the key up in its defaults.ini section, [Game Options].
     ini = open(os.path.join(DEMO, 'gem-demo.ini')).read()
     assert '[Game Options]\n' in ini, 'gem-demo.ini has no [Game Options] section'
-    ini = ini.replace('[Game Options]\n', '[Game Options]\nSuppress Extra Difficulty Damage = 1\n', 1)
+    ini = ini.replace('[Game Options]\n', '[Game Options]\nDifficulty Level = 2\n', 1)
     open(os.path.join(lay.game, 'darksun.ini'), 'w').write(ini)
     bino = os.path.join(src, 'bin', 'override')
     for f in os.listdir(bino):
@@ -429,28 +441,31 @@ def compile_game(lay=paths.DS1):
     if os.path.isdir(binm):
         shutil.copytree(binm, os.path.join(lay.game, 'music'), dirs_exist_ok=True)
     strref = Tlk(os.path.join(src, 'bin', 'dialog.tlk'))
-    # 2. dialogs: .d -> DLG (+ strings appended to the TLK)
-    names = (dsrc.compile_dir(src, lay.ovr, strref, F.write_dlg, trace=TRACE)
-             if os.path.isdir(os.path.join(src, 'dlg')) else [])   # DS2: no dialogs until ds2-build-translator
-    print(f'  compiled {len(names)} dialogs from {src}' + (' (with path tracing)' if TRACE else ''))
-    # BAF -> BCS (@ids -> strrefs through strings.tra); <AREA>.BCS is the area script
-    tra = dsrc.TraTable.read(os.path.join(src, 'text', 'strings.tra'))
+    pool_cm = ProcessPoolExecutor(max_workers=BUILD_WORKERS) if BUILD_WORKERS > 1 else contextlib.nullcontext()
+    with pool_cm as pool:
+        # 2. dialogs: .d -> DLG (+ strings appended to the TLK)
+        names = (dsrc.compile_dir(src, lay.ovr, strref, F.write_dlg, trace=TRACE, pool=pool)
+                 if os.path.isdir(os.path.join(src, 'dlg')) else [])   # DS2: no dialogs until ds2-build-translator
+        print(f'  compiled {len(names)} dialogs from {src}' + (' (with path tracing)' if TRACE else ''))
+        # BAF -> BCS (@ids -> strrefs through strings.tra); <AREA>.BCS is the area script
+        tra = dsrc.TraTable.read(os.path.join(src, 'text', 'strings.tra'))
 
-    def tra_ref(i):                                        # @id -> TLK strref
-        return strref(tra.text[i])
-    scripts = set(baf.compile_dir(os.path.join(src, 'baf'), lay.ovr, strref=tra_ref)
-                  if os.path.isdir(os.path.join(src, 'baf')) else [])
-    print(f'  compiled {len(scripts)} scripts (area + region) from {os.path.join(src, "baf")}')
-    print(f"  {actors.set_names(os.path.join(src, 'creatures', 'names.yaml'), lay.ovr, tra_ref)} CRE names")
-    # hand-written scripts (generic creature AI: DSCOMBAT, generated by tools/dscombat.py)
-    import dscombat
-    assert open(dscombat.OUT, encoding='utf-8').read() == dscombat.baf(), 'DSCOMBAT.baf is stale: run tools/dscombat.py'
-    baf.compile_dir(os.path.join(SRC, 'baf'), lay.ovr)
-    asrc = os.path.join(src, 'areas')
-    anames = areasrc.compile_dir(asrc, lay.ovr, tra_ref)
-    print(f'  compiled {len(anames)} areas from {asrc}')
-    if BIFC:
-        print(f'  packed area art into {pack_area_art(anames, lay)} BIFC archives')
+        def tra_ref(i):                                        # @id -> TLK strref
+            return strref(tra.text[i])
+        known = {i: strref.ref[t] for i, t in tra.text.items() if t in strref.ref}
+        scripts = set(baf.compile_dir(os.path.join(src, 'baf'), lay.ovr, strref=tra_ref, pool=pool, known_strrefs=known)
+                      if os.path.isdir(os.path.join(src, 'baf')) else [])
+        print(f'  compiled {len(scripts)} scripts (area + region) from {os.path.join(src, "baf")}')
+        print(f"  {actors.set_names(os.path.join(src, 'creatures', 'names.yaml'), lay.ovr, tra_ref)} CRE names")
+        # hand-written scripts (generic creature AI: DSCOMBAT, generated by tools/dscombat.py)
+        import dscombat
+        assert open(dscombat.OUT, encoding='utf-8').read() == dscombat.baf(), 'DSCOMBAT.baf is stale: run tools/dscombat.py'
+        baf.compile_dir(os.path.join(SRC, 'baf'), lay.ovr)
+        asrc = os.path.join(src, 'areas')
+        anames = areasrc.compile_dir(asrc, lay.ovr, tra_ref, pool=pool)
+        print(f'  compiled {len(anames)} areas from {asrc}')
+        if BIFC:
+            print(f'  packed area art into {pack_area_art(anames, lay, pool=pool)} BIFC archives')
     print(f"  compiled {len(storesrc.compile_dir(os.path.join(src, 'stores'), lay.ovr, tra_ref))} stores")
     # pre-generated parties, checked against the rule tables now in lay.ovr: DS1's (gemrb/pregens/parties.txt) or
     # DS2's roster from its shipped CHARSAVE.GFF at DS2's levels (parties_ds2.txt)
@@ -526,31 +541,18 @@ def start_slots(sr_png, ex, ey):
     return slots
 
 
-def pack_area_art(names, lay):
+def pack_area_art(names, lay, pool=None):
     """Move each area's art out of override/ into lay.game/data/<AREA>.cbf and list it in chitin.key."""
     data = os.path.join(lay.game, 'data')
     os.makedirs(data, exist_ok=True)
+    jobs = [(name, lay.ovr, data, AREA_ART) for name in sorted(names)]
+    results = list(pool.map(areasrc._pack_area_bifc, jobs)) if pool is not None and len(jobs) > 1 else [
+        areasrc._pack_area_bifc(j) for j in jobs]
     bifs, res = [], []
-    for name in sorted(names):
-        files, tis, frefs, trefs = [], [], [], []
-        for suf, typ in AREA_ART:
-            p = os.path.join(lay.ovr, name + suf)
-            if not os.path.isfile(p):
-                continue
-            blob = open(p, 'rb').read()
-            ref = (name + suf.split('.')[0], typ)
-            if typ == F.TYPE_TIS:
-                tis.append(blob); trefs.append(ref)
-            else:
-                files.append((typ, blob)); frefs.append(ref)
-            os.remove(p)
-        bif, floc, tloc = F.write_bif(files, tis)
-        cbf = F.write_bifc(bif)
-        fname = name + '.cbf'
-        open(os.path.join(data, fname), 'wb').write(cbf)
+    for fname, size, refs, locs in results:
         b = len(bifs)
-        bifs.append(('data' + chr(92) + fname, len(cbf)))   # chr(92): KEY paths use backslashes
-        res += [(r, t, b, loc) for (r, t), loc in zip(frefs + trefs, floc + tloc)]
+        bifs.append(('data' + chr(92) + fname, size))   # chr(92): KEY paths use backslashes
+        res += [(r, t, b, loc) for (r, t), loc in zip(refs, locs)]
     open(os.path.join(lay.game, 'chitin.key'), 'wb').write(F.write_key(bifs, res))
     return len(bifs)
 
@@ -582,19 +584,20 @@ def write_cfgs(lay):
             f'PluginsPath={os.path.join(GEMRB, "plugins")}\n'
             f'CachePath={lay.cache}\n'
             f'SavePath={lay.saves}\n'
-            'Bpp=32\nFullscreen=0\n'
+            'Bpp=32\n'
             'MaxPartySize=4\n')   # Dark Sun's four party slots; darksun Game.py passes it to GameSetPartySize
-    # Play cfg: the desktop's aspect at height 768 (resolution.py; DS_RES=WxH overrides). The test
-    # cfg stays 1280x720 so scenarios do not depend on the machine's monitor.
+    # Play cfg: the desktop's aspect at height 1080 (resolution.py; DS_RES=WxH overrides), started
+    # fullscreen (user choice, resolution-default-user-check). The test cfg stays windowed 1280x720
+    # so scenarios do not depend on the monitor and the hidden-desktop harness keeps working.
     w, h = resolution.default()
     # GUIEnhancements: GemRB's default 23 plus 8 (the area view ignores input, so stops edge
     # scrolling, while the pointer is outside the window). Not in the test cfg: the harness posts
     # clicks to the window while the real pointer may be elsewhere, and those would be ignored.
-    open(lay.cfg, 'w').write(text + f'Width={w}\nHeight={h}\nGUIEnhancements=31\n'
+    open(lay.cfg, 'w').write(text + f'Fullscreen=1\nWidth={w}\nHeight={h}\nGUIEnhancements=31\n'
                                + ('DebugMode=4\n' if TRACE else ''))   # 4: variable writes, for dlgtrace.py
     # SkipIntroVideos: Start.py starts a new game at once (no menu); harness scenarios without
     # menu_steps rely on it. The play cfg leaves it out so players get the start menu.
-    open(lay.test_cfg, 'w').write(text + 'Width=1280\nHeight=720\nSkipIntroVideos=1\nDSAutoTest=1\n')
+    open(lay.test_cfg, 'w').write(text + 'Fullscreen=0\nWidth=1280\nHeight=720\nSkipIntroVideos=1\nDSAutoTest=1\n')
     os.makedirs(lay.cache, exist_ok=True)
     os.makedirs(lay.saves, exist_ok=True)
 

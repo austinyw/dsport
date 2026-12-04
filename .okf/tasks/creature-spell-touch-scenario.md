@@ -3,7 +3,7 @@ type: task
 title: 'Scenario: a creature casts touch spells only in reach'
 description: 'Live check of DSCOMBAT touch gating: a priest creature with Cause Light Wounds etc. casts its touch spells only with an enemy within one DS cell.'
 status: draft
-task_state: ready
+task_state: open
 priority: 7
 size: S
 depends_on: [/tasks/creature-spell-weights.md]

@@ -3,7 +3,7 @@ Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
 import collections, gc, json, os, re, sys, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import gpl, gplir, items
+import gff, gpl, gplir, items
 import paths
 from translate import core as C
 from translate import stores
@@ -19,6 +19,11 @@ class Ctx:
         'ds2', for enums that differ between the games (actions.allegiance_ea)."""
         self.g = gpldata
         self.game = game
+        self._records = records or paths.RECORDS
+        # what a worker process rebuilds item_types from: a GFF by its path, items.base_types' list (DS2) as is
+        # (without it the workers fell back to GPLDATA's IT1R, which DS2 lacks: ds2-main-build-baseline)
+        self._item_types_path = item_types if isinstance(item_types, list) else getattr(item_types, 'path', None)
+        self._pool = None
         C.GAME = game                              # field numbering (core.fpath)
         self.sounds, self.song_idx, self.region_tracks = audio if audio else (set(), {}, {})
         self.sound_prefix = sound_prefix
@@ -377,37 +382,184 @@ def drain(ctx, src_dir, stats, reasons):
             gc.enable()
 
 
-def _drain(ctx, src_dir, stats, reasons):
-    todo_lines = []
-    region = ctx.region
-    while ctx.queue:
-        item = ctx.queue.popleft()
+_TRA_BASE = 900_000_000
+_TRA_PLACEHOLDER_RE = re.compile(r'@(900\d{6})\b')
+_WCTX = None
+
+
+class _AreaLite:
+    """Minimal Area stub (name + crop) passed to dialog worker processes."""
+    def __init__(self, name, crop):
+        self.name = name
+        self.crop = crop
+
+
+def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, scale, audio, sound_prefix, game):
+    """Initialize a ProcessPoolExecutor worker with its own read-only GFF/Ctx."""
+    global _WCTX
+    sys.setrecursionlimit(20000)
+    g = gff.GFF(gpl_path)
+    it = gff.GFF(item_types_path) if isinstance(item_types_path, str) else item_types_path   # list or None
+    w = Ctx(g, areas_lite, scale, audio=audio, records=records, item_types=it,
+            sound_prefix=sound_prefix, game=game)
+    w._doors = doors_map
+    w._reg_chunk_info = {}
+    w._reg_graph_reads = {}
+    w._reg_live = {}
+    _WCTX = w
+
+
+class _RecordCtx:
+    """Per-dialog recording proxy over _WCTX: runs DialogBuilder speculatively and logs side effects."""
+    def __init__(self, base, snap, region):
+        self._base = base
+        self.region = region
+        self.owner = snap['owner']
+        self.in_dialog = True
+        self.handlers = {k: list(v) for k, v in snap['handlers'].items()}
+        self.followers = {k: list(v) for k, v in snap['followers'].items()}
+        self.dialog_walks = {k: list(v) for k, v in snap['dialog_walks'].items()}
+        self.dialog_calls = {k: dict(v, dialogs=set(v['dialogs'])) for k, v in snap['dialog_calls'].items()}
+        self.call_names = set(snap['call_names'])
+        self.dialog_hosts = snap['dialog_hosts']
+        self.speakers = snap['speakers']
+        self.stores = snap['stores']
+        self.creatures = set(snap['creatures'])
+        self.requested = set(snap['requested'])
+        self.allegiances = {}
+        self.usewith_first = {}
+        self.bout_regions = set()
+        self.opened_stores = set()
+        self._log = []
+        self._tra_list = []
+        self._tra_seen = {}
+
+    def __getattr__(self, name):
+        return getattr(self._base, name)
+
+    def song_for_level(self, level):
+        trk = self._base.region_tracks.get(self.region)
+        if not trk or level <= 0:
+            return None
+        mx = self._base._track_max.get(trk, 0)
+        if mx <= 0:
+            return None
+        lvl = min(level, mx)
+        return self._base.song_idx.get((trk, lvl)) or self._base.song_idx.get((trk, 1))
+
+    def string_ref(self, text):
+        idx = self._tra_seen.get(text)
+        if idx is None:
+            idx = len(self._tra_list)
+            self._tra_list.append(text)
+            self._tra_seen[text] = idx
+        return f'@{_TRA_BASE + idx}'
+
+    def entity_handler(self, letter, oid, chunk, off, rng, kind):
+        hs = self.handlers.setdefault((letter, oid), [])
+        ret = None
+        for i, h in enumerate(hs):
+            if h[:4] == (chunk, off, rng, kind):
+                ret = i + 1; break
+        if ret is None:
+            hs.append((chunk, off, rng, kind, self.region))
+            ret = len(hs)
+        self._log.append(('entity_handler', (letter, oid, chunk, off, rng, kind, self.region), ret))
+        return ret
+
+    def dialog_call(self, dlg, chunk, entry, stop, seed):
+        scope = 'GLOBAL' if dlg in self.dialog_hosts else 'LOCALS'
+        key = (scope, dlg if scope == 'GLOBAL' else None, chunk, entry, stop, tuple(sorted(seed.items(), key=repr)))
+        if key not in self.dialog_calls:
+            h = zlib.crc32(repr(key).encode())
+            name = f'PW{h:08X}'
+            while name in self.call_names:
+                h = (h + 1) & 0xFFFFFFFF; name = f'PW{h:08X}'
+            self.call_names.add(name)
+            self.dialog_calls[key] = {'var': name, 'scope': scope, 'chunk': chunk, 'entry': entry, 'stop': stop,
+                                      'seed': dict(seed), 'dialogs': set()}
+        c = self.dialog_calls[key]
+        c['dialogs'].add(dlg)
+        ret = (c['var'], scope)
+        self._log.append(('dialog_call', (dlg, chunk, entry, stop, dict(seed)), ret))
+        return ret
+
+    def request_dialog(self, chunk, off):
+        name = C.dlg_name(chunk, off)
+        self.requested.add(name)
+        self._log.append(('request_dialog', (chunk, off), name))
+        return name
+
+    def toggle(self, door):
+        self._log.append(('toggle', door.name, None))
+
+    def cell_door(self, r, x, y):
+        self._log.append(('cell_door', (r, x, y), None))
+        return C.DoorRef(f'C{r:02X}{x:02X}{y:02X}', r, [(x, y)], False, False)
+
+    def cell_sight(self, r, x, y):
+        self._log.append(('cell_sight', (r, x, y), None))
+
+    def follow(self, oid, target):
+        ts = self.followers.setdefault(oid, ['Player1'])
+        if target not in ts:
+            ts.append(target)
+        ret = ts.index(target)
+        self._log.append(('follow', (oid, target), ret))
+        return ret
+
+    def dialog_walk(self, oid, px, py):
+        ps = self.dialog_walks.setdefault(oid, [])
+        if (px, py) not in ps:
+            ps.append((px, py))
+        ret = ps.index((px, py)) + 1
+        self._log.append(('dialog_walk', (oid, px, py), ret))
+        return ret
+
+    def creature(self, oid):
+        self.creatures.add(oid)
+        self._log.append(('creature', oid, None))
+        return C.cre_name(oid)
+
+    def trap(self, oid):
+        self.creatures.add(oid)
+        self._log.append(('trap', oid, None))
+        return C.cre_name(oid)
+
+    def effect(self, oid):
+        self._log.append(('effect', oid, None))
+        return C.effect_name(oid)
+
+
+def _worker_build_dialog(args):
+    """Top-level worker for _drain: build one dialog speculatively and return its states + side-effect log."""
+    item, snap, region = args
+    enabled = gc.isenabled()
+    gc.disable()
+    try:
         if len(item) == 2:
-            (ch, off), stack, gname, name, seed = item, (), None, C.dlg_name(*item), {}
-            what = f'talk handler @{off:#06x} (region {ctx.region:02X})'
+            (ch, off), stack, gname, name, seed, eff_region = item, (), None, C.dlg_name(*item), {}, region
+            what = f'talk handler @{off:#06x} (region {eff_region:02X})'
         else:
-            ch, off, stack, gname, name, ctx.region, seed = item
-            what = (f'started by a script @{off:#06x} (region {ctx.region:02X})'
+            ch, off, stack, gname, name, eff_region, seed = item
+            what = (f'started by a script @{off:#06x} (region {eff_region:02X})'
                     + (f', inside calls {[(c, hex(a)) for c, a in stack]}' if stack else ''))
-        if ONLY and name not in ONLY:
-            continue
+        rctx = _RecordCtx(_WCTX, snap, eff_region)
         saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
-        C.DIALOG_SPEAKERS = tuple(sorted(ctx.speakers.get(name, ()))) if len(item) == 2 else ()
+        C.DIALOG_SPEAKERS = tuple(sorted(rctx.speakers.get(name, ()))) if len(item) == 2 else ()
         if gname is not None:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
-        hosts = ctx.dialog_hosts.get(name)
-        if hosts and {(h[0], h[2]) for h in hosts} == {('region', ctx.region)}:
-            C.GNAME_STATIC[C.REG_REGION] = ctx.region      # started only by move triggers of one region
-        ctx.in_dialog = True             # actions.GOXY defers walks to the walker's script (walk_blocks)
+        hosts = rctx.dialog_hosts.get(name)
+        if hosts and {(h[0], h[2]) for h in hosts} == {('region', eff_region)}:
+            C.GNAME_STATIC[C.REG_REGION] = eff_region
+        status, msg, states, pics, todo, nstates = 'ok', '', None, None, None, 0
         try:
-            # too big: retry with less path sensitivity, then without forking on text-free IFs, then
-            # without forking on SEARCH / RAND assignments (several independent flags fork 2^n variants)
             tries = ((WIDEN, False, True), (1, False, True), (0, False, True), (0, True, True), (0, True, False))
-            moot = None                  # (collapse, forks) of a too-big try the widen limit did not affect
+            moot = None
             for widen, collapse, forks in tries:
                 if moot == (collapse, forks):
-                    continue             # a lower widen limit would rebuild it identically and fail again
-                b = DialogBuilder(ctx, name, widen, collapse)
+                    continue
+                b = DialogBuilder(rctx, name, widen, collapse)
                 b.fork_sets = forks
                 try:
                     ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
@@ -415,27 +567,283 @@ def _drain(ctx, src_dir, stats, reasons):
                     if not forks or isinstance(ex, TooDeep):
                         raise
                     moot = (collapse, forks) if b.widen_moot else None
+            if not ok:
+                status = 'no_text'
+                msg = f'{name}: no text (needs BCS)'
+            else:
+                states = dialog_source(b)
+                pics = dict(b.pics) if b.pics else {}
+                todo = list(dict.fromkeys(b.todo))
+                nstates = len(b.states)
         except TooBig as ex:
-            stats['too_big'] += 1
+            status = 'too_big'
             deep = f'a loop nests over {MAX_NEST} runs, ' if isinstance(ex, TooDeep) else ''
-            todo_lines.append(f'{name}: TOO BIG ({deep}{len(b.states)} states, {b.runs} runs, {b.copies} copies; '
-                              f'GPL chunk {ch} {what})'); continue
+            msg = (f'{name}: TOO BIG ({deep}{len(b.states)} states, {b.runs} runs, {b.copies} copies; '
+                   f'GPL chunk {ch} {what})')
         except RecursionError:
-            stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); continue
+            status = 'recursion'
+            msg = f'{name}: recursion limit'
         finally:
-            ctx.in_dialog = False
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
             C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
             C.DIALOG_SPEAKERS = ()
-        if not ok:
-            stats['no_text'] += 1; todo_lines.append(f'{name}: no text (needs BCS)'); continue
-        todo = write_dialog(b, ctx, src_dir, f'{name}: GPL chunk {ch} {what}')
-        ctx.dialogs.append(name)
-        if b.pics:
-            ctx.pics[name] = b.pics
-        stats['dialogs'] += 1; stats['states'] += len(b.states); stats['todo'] += len(todo)
-        for c, a, txt, why in dict.fromkeys(b.todo):
-            reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
-        todo_lines += todo
+        deltas = (rctx.allegiances, rctx.usewith_first, rctx.bout_regions, rctx.opened_stores)
+        return (status, name, what, ch, msg, states, pics, todo, nstates, rctx._log, rctx._tra_list, deltas)
+    finally:
+        if enabled:
+            gc.enable()
+
+
+def open_pool(ctx, workers):
+    """Create a ProcessPoolExecutor for ctx's dialog drains (attach as ctx._pool; close when done)."""
+    from concurrent.futures import ProcessPoolExecutor
+    ctx.door(-1)                                           # populate ctx._doors once before spawning
+    areas_lite = {r: _AreaLite(a.name, a.crop) for r, a in ctx.areas.items()}
+    audio = (ctx.sounds, ctx.song_idx, ctx.region_tracks)
+    init_args = (ctx.g.path, ctx._item_types_path, ctx._records, areas_lite, ctx._doors,
+                 ctx.scale, audio, ctx.sound_prefix, ctx.game)
+    return ProcessPoolExecutor(max_workers=workers, initializer=_init_worker, initargs=init_args)
+
+
+def _snapshot(ctx):
+    return {
+        'owner': ctx.owner,
+        'handlers': {k: list(v) for k, v in ctx.handlers.items()},
+        'followers': {k: list(v) for k, v in getattr(ctx, 'followers', {}).items()},
+        'dialog_walks': {k: list(v) for k, v in getattr(ctx, 'dialog_walks', {}).items()},
+        'dialog_calls': {k: dict(v, dialogs=set(v['dialogs'])) for k, v in ctx.dialog_calls.items()},
+        'call_names': set(ctx.call_names),
+        'dialog_hosts': {k: set(v) for k, v in ctx.dialog_hosts.items()},
+        'speakers': {k: set(v) for k, v in ctx.speakers.items()},
+        'stores': dict(getattr(ctx, 'stores', {})),
+        'creatures': set(ctx.creatures),
+        'requested': set(ctx.requested),
+    }
+
+
+def _can_commit(ctx, log):
+    """True if replaying `log` on real `ctx` produces the exact same return values the worker saw."""
+    handlers = {}
+    followers = {}
+    walks = {}
+    calls = None
+    call_names = None
+    for kind, args, expected in log:
+        if kind == 'entity_handler':
+            letter, oid, ch, off, rng, hkind, reg = args
+            key = (letter, oid)
+            hs = handlers.get(key)
+            if hs is None:
+                hs = list(ctx.handlers.get(key, ()))
+                handlers[key] = hs
+            ret = None
+            for i, h in enumerate(hs):
+                if h[:4] == (ch, off, rng, hkind):
+                    ret = i + 1; break
+            if ret is None:
+                hs.append((ch, off, rng, hkind, reg))
+                ret = len(hs)
+            if ret != expected:
+                return False
+        elif kind == 'dialog_call':
+            dlg, ch, entry, stop, seed = args
+            scope = 'GLOBAL' if dlg in ctx.dialog_hosts else 'LOCALS'
+            key = (scope, dlg if scope == 'GLOBAL' else None, ch, entry, stop, tuple(sorted(seed.items(), key=repr)))
+            if calls is None:
+                calls = dict(ctx.dialog_calls)
+                call_names = set(ctx.call_names)
+            if key not in calls:
+                h = zlib.crc32(repr(key).encode())
+                name = f'PW{h:08X}'
+                while name in call_names:
+                    h = (h + 1) & 0xFFFFFFFF; name = f'PW{h:08X}'
+                call_names.add(name)
+                calls[key] = {'var': name, 'scope': scope}
+            if (calls[key]['var'], scope) != expected:
+                return False
+        elif kind == 'follow':
+            oid, target = args
+            ts = followers.get(oid)
+            if ts is None:
+                ts = list(getattr(ctx, 'followers', {}).get(oid, ['Player1']))
+                followers[oid] = ts
+            if target not in ts:
+                ts.append(target)
+            if ts.index(target) != expected:
+                return False
+        elif kind == 'dialog_walk':
+            oid, px, py = args
+            ps = walks.get(oid)
+            if ps is None:
+                ps = list(getattr(ctx, 'dialog_walks', {}).get(oid, []))
+                walks[oid] = ps
+            if (px, py) not in ps:
+                ps.append((px, py))
+            if ps.index((px, py)) + 1 != expected:
+                return False
+    return True
+
+
+def _apply_log(ctx, log, tra_list, deltas):
+    """Replay a verified worker log and direct attribute deltas onto real `ctx`; returns tra remap."""
+    saved_region = ctx.region
+    for kind, args, _expected in log:
+        if kind == 'entity_handler':
+            letter, oid, ch, off, rng, hkind, reg = args
+            ctx.region = reg
+            ctx.entity_handler(letter, oid, ch, off, rng, hkind)
+        elif kind == 'dialog_call':
+            ctx.dialog_call(*args)
+        elif kind == 'request_dialog':
+            ctx.request_dialog(*args)
+        elif kind == 'toggle':
+            if not hasattr(ctx, 'toggles'):
+                ctx.toggles = set()
+            ctx.toggles.add(args)
+        elif kind == 'cell_door':
+            ctx.cell_door(*args)
+        elif kind == 'cell_sight':
+            ctx.cell_sight(*args)
+        elif kind == 'follow':
+            ctx.follow(*args)
+        elif kind == 'dialog_walk':
+            ctx.dialog_walk(*args)
+        elif kind == 'creature':
+            ctx.creature(args)
+        elif kind == 'trap':
+            ctx.trap(args)
+        elif kind == 'effect':
+            ctx.effect(args)
+    ctx.region = saved_region
+    allegiances, usewith_first, bout_regions, opened_stores = deltas
+    for oid, eas in allegiances.items():
+        ctx.allegiances.setdefault(oid, set()).update(eas)
+    if usewith_first:
+        if not hasattr(ctx, 'usewith_first'):
+            ctx.usewith_first = {}
+        ctx.usewith_first.update(usewith_first)
+    if bout_regions:
+        ctx.bout_regions = getattr(ctx, 'bout_regions', set()) | bout_regions
+    if opened_stores:
+        ctx.opened_stores = getattr(ctx, 'opened_stores', set()) | opened_stores
+    return [ctx.tra.ref(t) for t in tra_list]
+
+
+def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
+    if len(item) == 2:
+        (ch, off), stack, gname, name, seed = item, (), None, C.dlg_name(*item), {}
+        what = f'talk handler @{off:#06x} (region {ctx.region:02X})'
+    else:
+        ch, off, stack, gname, name, ctx.region, seed = item
+        what = (f'started by a script @{off:#06x} (region {ctx.region:02X})'
+                + (f', inside calls {[(c, hex(a)) for c, a in stack]}' if stack else ''))
+    if ONLY and name not in ONLY:
+        return
+    saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
+    C.DIALOG_SPEAKERS = tuple(sorted(ctx.speakers.get(name, ()))) if len(item) == 2 else ()
+    if gname is not None:
+        C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
+    hosts = ctx.dialog_hosts.get(name)
+    if hosts and {(h[0], h[2]) for h in hosts} == {('region', ctx.region)}:
+        C.GNAME_STATIC[C.REG_REGION] = ctx.region      # started only by move triggers of one region
+    ctx.in_dialog = True             # actions.GOXY defers walks to the walker's script (walk_blocks)
+    try:
+        # too big: retry with less path sensitivity, then without forking on text-free IFs, then
+        # without forking on SEARCH / RAND assignments (several independent flags fork 2^n variants)
+        tries = ((WIDEN, False, True), (1, False, True), (0, False, True), (0, True, True), (0, True, False))
+        moot = None                  # (collapse, forks) of a too-big try the widen limit did not affect
+        for widen, collapse, forks in tries:
+            if moot == (collapse, forks):
+                continue             # a lower widen limit would rebuild it identically and fail again
+            b = DialogBuilder(ctx, name, widen, collapse)
+            b.fork_sets = forks
+            try:
+                ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
+            except TooBig as ex:
+                if not forks or isinstance(ex, TooDeep):
+                    raise
+                moot = (collapse, forks) if b.widen_moot else None
+    except TooBig as ex:
+        stats['too_big'] += 1
+        deep = f'a loop nests over {MAX_NEST} runs, ' if isinstance(ex, TooDeep) else ''
+        todo_lines.append(f'{name}: TOO BIG ({deep}{len(b.states)} states, {b.runs} runs, {b.copies} copies; '
+                          f'GPL chunk {ch} {what})'); return
+    except RecursionError:
+        stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); return
+    finally:
+        ctx.in_dialog = False
+        C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
+        C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
+        C.DIALOG_SPEAKERS = ()
+    if not ok:
+        stats['no_text'] += 1; todo_lines.append(f'{name}: no text (needs BCS)'); return
+    todo = write_dialog(b, ctx, src_dir, f'{name}: GPL chunk {ch} {what}')
+    ctx.dialogs.append(name)
+    if b.pics:
+        ctx.pics[name] = b.pics
+    stats['dialogs'] += 1; stats['states'] += len(b.states); stats['todo'] += len(todo)
+    for c, a, txt, why in dict.fromkeys(b.todo):
+        reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
+    todo_lines += todo
+
+
+def _drain(ctx, src_dir, stats, reasons):
+    todo_lines = []
+    region = ctx.region
+    pool = getattr(ctx, '_pool', None)
+    while ctx.queue:
+        if pool is None or len(ctx.queue) <= 1:
+            _build_one_serial(ctx, ctx.queue.popleft(), src_dir, stats, reasons, todo_lines)
+            continue
+        batch = []
+        while ctx.queue:
+            item = ctx.queue.popleft()
+            name = C.dlg_name(*item) if len(item) == 2 else item[4]
+            if not ONLY or name in ONLY:
+                batch.append(item)
+        if not batch:
+            continue
+        if len(batch) == 1:
+            _build_one_serial(ctx, batch[0], src_dir, stats, reasons, todo_lines)
+            continue
+        snap = _snapshot(ctx)
+        cur_region = ctx.region
+        item_regions = []
+        for item in batch:
+            if len(item) != 2:
+                cur_region = item[5]
+            item_regions.append(cur_region)
+        futures = [pool.submit(_worker_build_dialog, (item, snap, reg)) for item, reg in zip(batch, item_regions)]
+        for item, eff_reg, fut in zip(batch, item_regions, futures):
+            ctx.region = eff_reg
+            res = fut.result()
+            status, name, what, ch, msg, states, pics, raw_todo, nstates, log, tra_list, deltas = res
+            if not _can_commit(ctx, log):
+                _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines)
+                continue
+            tra_remap = _apply_log(ctx, log, tra_list, deltas)
+            if status != 'ok':
+                stats[status] += 1
+                todo_lines.append(msg)
+                continue
+            if tra_remap:
+                sub = lambda m: f'@{tra_remap[int(m.group(1)) - _TRA_BASE]}'
+                for s in states:
+                    for t in s['trans']:
+                        if t['actions']:
+                            t['actions'] = [_TRA_PLACEHOLDER_RE.sub(sub, a) for a in t['actions']]
+            todo = [todo_line(name, *t) for t in raw_todo]
+            head = f'{name}: GPL chunk {ch} {what}' + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
+            text = dsrc.write_d(name, states, ctx.tra, head)
+            os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
+            with open(os.path.join(src_dir, 'dlg', name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
+                f.write(text)
+            ctx.dialogs.append(name)
+            if pics:
+                ctx.pics[name] = pics
+            stats['dialogs'] += 1; stats['states'] += nstates; stats['todo'] += len(todo)
+            for c, a, txt, why in raw_todo:
+                reasons[re.sub(r'\d+', '#', why.split(':')[0])[:60]] += 1
+            todo_lines += todo
     ctx.region = region
     return todo_lines
