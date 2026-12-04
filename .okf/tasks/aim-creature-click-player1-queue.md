@@ -3,7 +3,7 @@ type: task
 title: 'Creature click aim queues MoveViewObject and SaveObjectLocation behind Player1''s current action'
 description: 'A creature click step runs MoveViewObject and SaveObjectLocation with ExecuteString(..., 1): they wait for Player1''s walk to end, so the aim can sit until its 60-tick floor. Point clicks moved to slot 0 in aim-still-several-ticks; do the same (or another idle sender) for creature clicks.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: S
 depends_on: []
