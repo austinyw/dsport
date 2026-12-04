@@ -3,7 +3,7 @@ type: task
 title: 'PC voice sets: female voices and DS voices for custom and pregen PCs'
 description: 'Custom female PCs have no voice set and every pregen gets the demo male001 set; give PCs voice sets by sex, from converted DS audio where it exists.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: M
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Every PC gets a voice set that matches its sex.
+
+Result (2026-12-04): `DSCharGenRules.SetPCVoice` picks the set by `IE_SEX` (`PC_VOICES`: men `male001`, women none) for custom PCs, pregens and the demo protagonist. Neither DS game ships PC barks (DS1 BVOC = effects of at most 3 s, DS2 SPCH = loading-screen narration), so nothing to convert; the female-set choice is [pc-voice-female](/tasks/pc-voice-female.md) (needs-user). Scenario `pc_voice_sets` (pregen party 1: 2 men, 2 women) and `chargen_rules` pass.
 
 ## Context
 - Found by [chargen-cleanups](/tasks/chargen-cleanups.md). `DSCharGenRules.FinalizePC` now gives men the demo's `male001` set and women none, because the GemRB demo ships only `male001` (`demo/sounds/male001*.ogg`).
