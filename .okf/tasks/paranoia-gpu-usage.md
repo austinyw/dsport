@@ -66,7 +66,10 @@ how to measure: [GPU use of harness runs](/reference/gpu-usage.md).
 - **Fix**: `harness.HIDDEN_FPS` (default 30, `DS_HARNESS_FPS`, 0 = VSync) writes `CapFPS` into every hidden
   run's cfg; `--foreground` / `--keep-open` / manual runs keep VSync; a scenario's own cfg `CapFPS` wins. That
   cuts each hidden GemRB to ~1/4 of its CPU and ~1/2 of its GPU.
-- Suites with the cap: DS1 `--all -j4` 131/131 passed (1449 s, under other workers' load); DS2 see receipt.
+- Suites with the cap: DS1 `--all -j4` 131/131 passed (1449 s, under other workers' load); DS2 `--all --ds2 -j4` 14/17,
+  the same three as the DS2 baseline (`ds2_allegiance` crash, `ds2_death_give`, `ds2_journal_end`, see
+  [ds2-allegiance-full-build](/tasks/ds2-allegiance-full-build.md)); with `DS_HARNESS_FPS=0` (VSync)
+  `ds2_allegiance` and `ds2_death_give` fail the same way, so the cap does not cause them.
   An uncapped DS1 `--all -j4` just before passed 108/108 before its 30 min background limit cut it off; wall
   times are not comparable (machine load changed between runs).
 - Follow-ups: [gpu-spikes-recheck](/tasks/gpu-spikes-recheck.md) (user looks at Task Manager under full worker
