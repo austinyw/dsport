@@ -1131,8 +1131,16 @@ def run_all(names, jobs, retry):
                 flaky.append(sc['name'])
                 break
     still = [(sc, r) for sc, r in failed if sc['name'] not in flaky]
-    print(f'\n{len(scs) - len(still)}/{len(scs)} passed in {wall:.0f}s (-j{jobs})'
-          + (f', reruns {time.time() - t0 - wall:.0f}s' if failed else ''))
+    summary = (f'{len(scs) - len(still)}/{len(scs)} passed in {wall:.0f}s (-j{jobs})'
+               + (f', reruns {time.time() - t0 - wall:.0f}s' if failed else ''))
+    print('\n' + summary)
+    if not given:   # the whole suite of this game: the receipt session.py finish checks (finish-suite-gate)
+        import receipt
+        try:
+            receipt.write(LAY.name, {r[0]: r[1] for r in results}, flaky, summary)
+            print(f'suite receipt: {receipt.receipt_file(LAY.name)}')
+        except Exception as e:   # noqa: BLE001 - the run's result stands; finish will ask for a receipt
+            print(f'WARNING: no suite receipt written: {e}')
     if flaky:
         print('flaky (failed in parallel, passed on rerun): ' + ', '.join(flaky))
     for sc, (name, _, text, dst) in still:
