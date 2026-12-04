@@ -37,5 +37,12 @@ The camera elevation, scale and light are set from these measurements (values re
 - Feet anchor at 256 px frames is now (128, 161).
 - **In game (2026-12-03):** re-rendered all 408 frames at 50/68, `sprite3d.py bam` + `install`, `sprite3d_pilot` passes in D1RG1A (only the known STON10L warning); the mannequin stands between the DS party figures at about their height. Shots and an old (45/62) vs new (50/68) `stand` sheet (S, W, N, E; left of each pair old): `D:\Downloads\gemrb\dsport\work\review\sprite3d-camera-angle\` (outside git; the run is reproducible with the steps in [sprite-3d-pilot](/tasks/sprite-3d-pilot.md)).
 
+## Commands for the user (PowerShell)
+The old/new comparison sheet, then the folder with the in-game shots:
+```
+Invoke-Item "D:\Downloads\gemrb\dsport\work\review\sprite3d-camera-angle\stand_45-62_vs_50-68.png"
+Invoke-Item "D:\Downloads\gemrb\dsport\work\review\sprite3d-camera-angle"
+```
+
 ## Needs the user
 - Look at the shots and `stand_45-62_vs_50-68.png`: does the 50 degree / 68 px/m figure sit naturally next to the DS figures and walls? Answer one of: keep it; go back to 45/62; or keep 50 but stretch figures vertically (they are ~10% wider for the same height). The follow-up [sprite3d-camera-signoff](/tasks/sprite3d-camera-signoff.md) applies the answer.

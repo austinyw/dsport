@@ -33,5 +33,8 @@ Which route should rendered creature animations take into the build?
 
 Recommendation: option 2 (committed BAMs) while there are only a few figures, since builds stay reproducible without Blender; switch to option 1 if re-renders become frequent. Answer by writing the choice here and setting `task_state: done`; the build work is filed as [sprite3d-build-route](/tasks/sprite3d-build-route.md), and the route-independent part (mapping table, avatars.2da rows written by the build, `check_anims` TYPE 9) as [sprite3d-build-avatars](/tasks/sprite3d-build-avatars.md).
 
+## Size of the rendered BAMs (user question, 2026-12-03)
+The pilot figure (one human male, `D3HM*`, 14 stance BAMs plus 14 `...E` equipment-overlay BAMs, 408 frames each set) is 28 BAMs, 9.6 MB on disk, the largest 0.49 MB; gzip -9 packs them to 1.4 MB, about what git stores. So a committed figure costs about 1.4 MB of repository per render; a re-render adds another 1.4 MB to history. Ten figures: ~14 MB per full re-render. Measured on `build/sprite3d-anim/bam` (main checkout).
+
 ## Done when
 The chosen route is in the build: a fresh build shows a rendered figure for at least the pilot's mapping, `check_anims` covers it, and the pilot scenario no longer needs `sprite3d.py install`.

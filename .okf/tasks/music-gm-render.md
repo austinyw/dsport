@@ -47,3 +47,26 @@ A Windows build plays the GM-set music in game with correct section loops, the f
 - Ear check, outside the game: `D:\Downloads\gemrb\dsport\work\music-ab\listen\port_build_gm\` has `dm02_gm.wav` (arena track, whole, as the build renders it with gm.dls), `dm02_gu.wav` (the same with the GeneralUser GS fallback), and `THEMEA.wav` + `THEMEB.wav` (the main menu intro and loop slice exactly as shipped). Does it sound like the light-reverb files you picked?
 - In game: start the game (main menu theme) and walk into the arena (D1RG2A); does the loop point sound seamless (no click, no gap, no doubled notes when it wraps)?
 - Answer "sounds right" and this task is done; otherwise say what is off (too loud/quiet, echo, seam).
+
+## Other platforms (user question, 2026-12-03)
+`gm.dls` is a Windows file, so Linux and macOS cannot get this exact sound. There the build uses FluidSynth from the package manager (`apt install fluidsynth`, `brew install fluidsynth`; `tools/fetch_fluidsynth.py` downloads only the Windows build) with the free GeneralUser GS soundfont, and without FluidSynth it falls back to the OPL2 model. So each platform has a route, but non-Windows players hear GeneralUser GS (`dm02_gu.wav` below), not gm.dls. The non-Windows route is untested: [music-gm-posix](/tasks/music-gm-posix.md).
+
+## Commands for the user: A/B listening (PowerShell)
+Each opens in your default player. A = the light-reverb render you picked (track02, the same track as the build's dm02), B = the build's gm.dls render (Windows), C = the GeneralUser GS fallback (Linux/macOS), D = the old OPL2 sound:
+```
+$L = "D:\Downloads\gemrb\dsport\work\music-ab\listen"
+Invoke-Item "$L\general_midi_windows_gm_dls_light_reverb\track02.mp3"
+Invoke-Item "$L\port_build_gm\dm02_gm.wav"
+Invoke-Item "$L\port_build_gm\dm02_gu.wav"
+cd D:\Downloads\gemrb\dsport; .venv\Scripts\python.exe tools\music.py --opl 2 "$env:TEMP\dm02_opl.wav"; Invoke-Item "$env:TEMP\dm02_opl.wav"
+```
+The main menu loop as shipped (intro, then the loop slice; listen to where the loop slice ends and wraps):
+```
+Invoke-Item "$L\port_build_gm\THEMEA.wav"
+Invoke-Item "$L\port_build_gm\THEMEB.wav"
+```
+In game (main menu music plays at once; Alt+F4 to close):
+```
+cd D:\Downloads\gemrb
+& "D:\Downloads\gemrb\gemrb-build\ship-install\gemrb.exe" -c "D:\Downloads\gemrb\dsport\build\darksun-ds1.cfg"
+```
