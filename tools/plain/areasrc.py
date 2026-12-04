@@ -213,14 +213,73 @@ def load(path, strref=None):
     return a
 
 
-def compile_dir(src_dir, out_dir, strref=None):
+def _build_area_from_vals(path, v, out_dir):
+    """Top-level worker for compile_dir: resolved yaml dict + PNGs -> ARE + TIS/WED/MOS/BMPs."""
+    w, h = v['size']
+    a = F.Area(v['name'], w, h)
+    a.crop = tuple(v.get('crop', ()))
+    for k in ('flags', 'area_type', 'script', 'songs'):
+        if k in v:
+            setattr(a, k, v[k])
+    for k in LISTS:
+        setattr(a, k, v.get(k, []))
+    a.entrances = [tuple(e) for e in a.entrances]
+    load_art(path, a, v)
+    open(os.path.join(out_dir, a.name + '.ARE'), 'wb').write(a.build())
+    if getattr(a, 'art', None):
+        write_art(a, out_dir)
+    return a.name
+
+
+def _compile_area_job(args):
+    return _build_area_from_vals(*args)
+
+
+def _pack_area_bifc(args):
+    """Top-level worker for build_game.pack_area_art: pack one area's loose art into data/<AREA>.cbf."""
+    name, ovr_dir, data_dir, area_art = args
+    files, tis, frefs, trefs = [], [], [], []
+    for suf, typ in area_art:
+        p = os.path.join(ovr_dir, name + suf)
+        if not os.path.isfile(p):
+            continue
+        blob = open(p, 'rb').read()
+        ref = (name + suf.split('.')[0], typ)
+        if typ == F.TYPE_TIS:
+            tis.append(blob); trefs.append(ref)
+        else:
+            files.append((typ, blob)); frefs.append(ref)
+        os.remove(p)
+    bif, floc, tloc = F.write_bif(files, tis)
+    cbf = F.write_bifc(bif)
+    fname = name + '.cbf'
+    open(os.path.join(data_dir, fname), 'wb').write(cbf)
+    return fname, len(cbf), frefs + trefs, floc + tloc
+
+
+def compile_dir(src_dir, out_dir, strref=None, pool=None):
     """Stage B: <src_dir>/*.yaml -> <out_dir>/<NAME>.ARE (strref: @id -> TLK strref). Returns the area names."""
-    names = []
-    for fn in sorted(os.listdir(src_dir)):
-        if fn.lower().endswith('.yaml'):
-            a = load(os.path.join(src_dir, fn), strref)
+    files = [os.path.join(src_dir, fn) for fn in sorted(os.listdir(src_dir)) if fn.lower().endswith('.yaml')]
+    if pool is None or len(files) < 2:
+        names = []
+        for path in files:
+            a = load(path, strref)
             open(os.path.join(out_dir, a.name + '.ARE'), 'wb').write(a.build())
             if getattr(a, 'art', None):
                 write_art(a, out_dir)
             names.append(a.name)
-    return names
+        return names
+    jobs = []
+    for path in files:
+        v = parse(open(path, encoding='utf-8').read(), path)
+        for k, f in TEXT_FIELDS.items():
+            for it in v.get(k, []):
+                val = it.get(f)
+                if isinstance(val, str):
+                    if not (val.startswith('@') and val[1:].isdigit() and strref):
+                        raise ValueError(f'{path}: {k} {it.get("name")}: {f} must be "@id" (and needs a strref), not {val!r}')
+                    it[f] = strref(int(val[1:]))
+                elif val is not None and val != -1:
+                    raise ValueError(f'{path}: {k} {it.get("name")}: {f} is a TLK strref ({val}); write "@id"')
+        jobs.append((path, v, out_dir))
+    return list(pool.map(_compile_area_job, jobs))
