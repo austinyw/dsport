@@ -73,10 +73,96 @@ def nine_slice(art, w, h, scale=SCALE, rim=RIM):
     return out
 
 
+# The paper and bone window frames (task ui-ds2-frame-art, ds2-captures "Window frames"), RESOURCE.GFF
+# BMP ids, palette PAL 1000, index 0 transparent. Both games ship the same ids; DS1's paper is pinker.
+#   15000 111x87 paper with a rule and a button box (DS2 item pop-up, capture 019); 15001 110x67 plain
+#   paper; 15002 145x87 paper; 17000 189x117 rolled scroll with knobs (DS1 decree); 13008 137x85
+#   lashed-bone frame round a 3 x 2 slot grid (DS2 loot window, capture 018); 12001 320x200 frame
+#   holding the full-width torn note sheet (capture 020), DS2 only.
+# Pieces for windows of any size, per game ('ds1' if the GFF has BMP 3007, else 'ds2'): rims (left,
+# top, right, bottom) in unscaled pixels, kept clear of the slots; optional boxes replacing the cut
+# pieces. The two games draw the bone frame differently (DS1's bars stick out top left and bottom right,
+# DS2's top right and bottom left), so its left/right edges come from a clean stretch of pole (the
+# rims' strips cross bar ends) and its fill from the grey between the left pole and the first slot.
+FRAMES = {
+    'DSPAP': (15001, {'ds1': ((12, 12, 12, 12), {}), 'ds2': ((12, 12, 12, 12), {})}),
+    'DSBON': (13008, {
+        'ds1': ((35, 20, 37, 24), {'L': (0, 26, 35, 56), 'R': (100, 26, 137, 56), 'C': (28, 22, 36, 58)}),
+        'ds2': ((35, 22, 37, 19), {'L': (0, 26, 35, 60), 'R': (100, 26, 137, 60), 'C': (28, 24, 36, 64)})}),
+}
+WHOLE = {'DSBONE': 13008, 'DSSCROL': 17000, 'DSPAPI': 15000, 'DSNOTE': 12001}   # written whole
+PIECES = ('TL', 'T', 'TR', 'L', 'C', 'R', 'BL', 'B', 'BR')
+
+
+def bmp_art(res, pal, bmp):
+    """-> RGBA image of BMP `bmp`, cropped to its opaque box (12001 is a sheet inside a 320x200 frame)."""
+    im = dsimg.decode(res.get('BMP ', bmp)).to_image(pal).convert('RGBA')
+    return im.crop(im.split()[3].getbbox())
+
+
+def frame_pieces(art, rims, boxes=None):
+    """-> {piece: image} for PIECES: corners, edges between them, fill; `boxes` {piece: box} replaces
+    the cut piece with another crop of the art (an edge or fill tile)."""
+    l, t, r, b = rims
+    w, h = art.size
+    xs, ys = (0, l, w - r, w), (0, t, h - b, h)
+    out = {}
+    for k, name in enumerate(PIECES):
+        i, j = k % 3, k // 3
+        out[name] = art.crop((boxes or {}).get(name) or (xs[i], ys[j], xs[i + 1], ys[j + 1]))
+    return out
+
+
+def assemble(pieces, w, h):
+    """-> a w x h RGBA window built from frame_pieces (edges and fill tiled), unscaled pixels."""
+    from PIL import Image
+    p = pieces
+    l, t = p['TL'].size
+    r, b = p['BR'].size
+    out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+
+    def tile(src, x0, y0, x1, y1):
+        sw, sh = src.size
+        for y in range(y0, y1, sh):
+            for x in range(x0, x1, sw):
+                out.alpha_composite(src.crop((0, 0, min(sw, x1 - x), min(sh, y1 - y))), (x, y))
+    tile(p['C'], l, t, w - r, h - b)
+    tile(p['T'], l, 0, w - r, t)
+    tile(p['B'], l, h - b, w - r, h)
+    tile(p['L'], 0, t, l, h - b)
+    tile(p['R'], w - r, t, w, h - b)
+    for name, xy in (('TL', (0, 0)), ('TR', (w - r, 0)), ('BL', (0, h - b)), ('BR', (w - r, h - b))):
+        out.alpha_composite(p[name], xy)
+    return out
+
+
+def frames(game_dir, out_dir, scale=SCALE):
+    """Write the paper/bone frames as <prefix><piece>.png (DSPAPTL ...) and WHOLE images, scaled by
+    `scale` (nearest neighbour, like the dialog panel). Ids the game lacks are skipped -> written refs."""
+    from PIL import Image
+    res = GFF(os.path.join(game_dir, 'RESOURCE.GFF'))
+    pal = dsimg.palette(res.get('PAL ', 1000))
+    have = res.types['BMP ']
+    up = lambda im: im.resize((im.width * scale, im.height * scale), Image.NEAREST)
+    game = 'ds1' if BMP in have else 'ds2'
+    written = []
+    for prefix, (bmp, per_game) in FRAMES.items():
+        if bmp in have:
+            for name, im in frame_pieces(bmp_art(res, pal, bmp), *per_game[game]).items():
+                up(im).save(os.path.join(out_dir, (prefix + name).lower() + '.png'))
+                written.append(prefix + name)
+    for ref, bmp in WHOLE.items():
+        if bmp in have:
+            up(bmp_art(res, pal, bmp)).save(os.path.join(out_dir, ref.lower() + '.png'))
+            written.append(ref)
+    return written
+
+
 def main(game_dir, out_dir):
     art = panel_art(game_dir)
     for ref, (w, h) in SIZES.items():
         nine_slice(art, w, h).save(os.path.join(out_dir, ref.lower() + '.png'))
+    frames(game_dir, out_dir)          # paper/bone frame art for the loot and note windows
 
 
 if __name__ == '__main__':
