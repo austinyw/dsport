@@ -1,26 +1,39 @@
 ---
 type: task
-title: 'Push and open the PR: Offer a null-preview fix for GemRB.SaveGame to GemRB upstream'
-description: 'The user pushes pr-upstream-savegame-preview-null and opens the issue and PR prepared by upstream-savegame-preview-null; a short session records the links.'
+title: 'SaveGame preview: push the branch, open the GemRB issue and PR'
+description: 'User pushes pr-upstream-savegame-preview-null to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links.'
 status: draft
 task_state: needs-user
 priority: 7
 size: XS
 depends_on: [/tasks/upstream-savegame-preview-null.md]
-touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+touches: [.okf/reference/gemrb-reference.md, .okf/tasks/upstream-savegame-preview-null-submit.md]
+tags: [gemrb, upstream, saves, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
-  at: 2026-12-03T12:00:00Z
+  at: 2026-12-04T03:30:00Z
 ---
 
-# Push and open the PR: Offer a null-preview fix for GemRB.SaveGame to GemRB upstream
+# SaveGame preview: push the branch, open the GemRB issue and PR
 
 Second half of the two-task shape ([GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md), "Who does what"): [upstream-savegame-preview-null](/tasks/upstream-savegame-preview-null.md) prepares the commit and texts.
 
 ## Goal
-The PR for `pr-upstream-savegame-preview-null` is open on github.com/gemrb/gemrb, with its issue, and both links are recorded.
+The `GemRB_SaveGame` null-preview fix from [upstream-savegame-preview-null](/tasks/upstream-savegame-preview-null.md) is an open issue and PR on github.com/gemrb/gemrb.
 
-## Steps
-1. Push `pr-upstream-savegame-preview-null` to `origin` (austinyw/gemrb); open the issue, then the PR with `Fixes #<issue>`, from the drafts in `D:\Downloads\gemrb\pr-text`.
-2. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
+## Context
+- Branch `pr-upstream-savegame-preview-null` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-upstream-savegame-preview-null`), one signed commit on upstream/master `cd2140f1a`: one line in `gemrb/plugins/GUIScript/GUIScript.cpp`.
+- Drafts: `D:\Downloads\gemrb\pr-text\issue-savegame-preview-null.md` and `pr-savegame-preview-null.md`.
+- Author e-mail: check it before the push (the GitHub no-reply address keeps the private one off GitHub), as in [bcs-upstream-patch-submit](/tasks/bcs-upstream-patch-submit.md).
+
+## User steps
+0. Claude: search gemrb/gemrb open issues and PRs for duplicates (`SaveGame` preview, `SpriteFromPy` crash).
+1. If upstream/master moved on, ask Claude to rebase first (or push as is: one line).
+2. `git -C D:\Downloads\gemrb\gemrb push origin pr-upstream-savegame-preview-null`
+3. Open the issue from `issue-savegame-preview-null.md` (bug report template), then the PR from `pr-savegame-preview-null.md` with `Fixes #<issue>`: `https://github.com/gemrb/gemrb/compare/master...austinyw:gemrb:pr-upstream-savegame-preview-null?expand=1`.
+
+## Then (Claude, short session)
+Check the issue and PR against the drafts and the pushed commit, record both links in [GemRB reference](/reference/gemrb-reference.md), run `tools/upstream_check.py sonar <PR>` once the analysis ran, and set this task `done`.
+
+## Done when
+Both links are recorded in GemRB reference.
