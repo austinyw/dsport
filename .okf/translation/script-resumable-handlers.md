@@ -18,4 +18,6 @@ sources:
 
 # Script resumable handlers
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/subsystems/gamescript.md`, `D:/Downloads/gemrb/gemrb/.okf/architecture/main-loop.md`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/GameScript/` ([map](/engine/index.md#gemrb-side-map)).
+
 A handler can be cut at a branch budget, a loop, or a stale read, and must continue later from saved state. `bafbuild.py` emits resumable units with a `P<..>` state global (PC globals), one block per tick, so that a loop or a stale-variable condition never becomes a runtime check. See [GemRB script execution](/engine/gemrb-script-execution.md) and [Object triggers](/translation/object-triggers.md).

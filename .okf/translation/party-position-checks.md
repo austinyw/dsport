@@ -18,4 +18,6 @@ sources:
 
 # Party position checks
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/subsystems/gamescript.md`, `D:/Downloads/gemrb/gemrb/.okf/architecture/scriptable-hierarchy.md`; doc `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/docs/en/Engine/Triggers.txt`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/GameScript/` ([map](/engine/index.md#gemrb-side-map)).
+
 DS tests read the party's cell with GETXY; GemRB can check an object's area rectangle. `core._pos_cmp` and `in_boxes` map cell tests to `Exists(<obj>[l.t.r.b])` (cell to area pixels, clamped to the crop) via `ADDITIONAL_RECT`, and `InitBuilder.party_scan` recognises the GETPARTY "anyone in this box" loop idiom whole and emits `Exists([PC][rect])`. Syntax support: [BAF compiler](/pipeline/baf-compiler.md); used by [Arena opening](/gameplay/arena-opening.md).

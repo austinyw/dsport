@@ -45,7 +45,7 @@ Invoke-Item "D:\Downloads\gemrb\dsport\work\review\sprite3d-camera-angle"
 ```
 
 ## User answer (2026-12-03)
-Keep 50 degrees / 68 px/m and **stretch the figures taller** (they read ~10% wide at the same height). Applied by [sprite3d-camera-signoff](/tasks/sprite3d-camera-signoff.md).
+Keep 50 degrees / 68 px/m and **stretch the figures taller** (they read ~10% wide at the same height). Applied by [sprite3d-camera-signoff](/tasks/sprite3d-camera-signoff.md) (2026-12-04): stretch 1.1, ppm trimmed to 60 so `stand` stays ~79 px.
 
 ## Needs the user (answered above)
 - Look at the shots and `stand_45-62_vs_50-68.png`: does the 50 degree / 68 px/m figure sit naturally next to the DS figures and walls? Answer one of: keep it; go back to 45/62; or keep 50 but stretch figures vertically (they are ~10% wider for the same height). The follow-up [sprite3d-camera-signoff](/tasks/sprite3d-camera-signoff.md) applies the answer.
