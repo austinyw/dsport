@@ -3,11 +3,11 @@ type: task
 title: 'Difficulty: which level the game starts at, and the damage suppression'
 description: 'The game starts at GemRB slider 3 (HARD = DS Hard: monsters +1 to-hit) and Suppress Extra Difficulty Damage cancels the +25/+50 % DMG values; the user picks the default level and whether the suppression goes.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/difficulty-monster-tohit-build.md]
-touches: [tools/build_game.py, tools/difficulty.py]
+touches: [tools/build_game.py, gemrb/GUIScripts/darksun/DSCharGenRules.py, tests/scenarios/difficulty_monster_tohit.json, tests/scenarios/bout_pacing.json]
 tags: [rules, combat, difficulty]
 generated:
   by: claude-code/claude-opus-5-5
@@ -37,3 +37,6 @@ Change `darksun.ini` / `tools/difficulty.py` `LEVELS` as chosen; run `difficulty
 
 ## Done when
 The user's answers are built and all scenarios pass.
+
+## Result (2026-12-04)
+`build_game.py` writes `Difficulty Level = 2` into `darksun.ini` instead of `Suppress Extra Difficulty Damage = 1`, so a new game starts at CORE = DS Balanced (DMG 0 %, XP row 0, no to-hit bonus) and Hard/Hideous get +25/+50 %. `DSCharGenRules.PatchSetupHP` wraps `LUCommon.SetupHP` (chargen and the shared level-up) to run as if at slider 3 when lower, so PC HP still rolls. `difficulty_monster_tohit` checks the default slider, the Suppress option off, and HP dice rolled at slider 2 (shared SetupHP: none); `bout_pacing` (damage cap 24) passes at Balanced. Follow-up: the shared spell-learning INT check has the same slider gate ([difficulty-spell-learn-int](/tasks/difficulty-spell-learn-int.md)).
