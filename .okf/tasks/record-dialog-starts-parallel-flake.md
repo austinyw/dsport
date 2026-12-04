@@ -3,7 +3,7 @@ type: task
 title: 'record_dialog_starts fails under harness --all -j4 (ordered=False for the real click)'
 description: 'The real click on DS318 records dialog_open ordered=False when four games run at once; alone it passes.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 `record_dialog_starts` passes under `tools/harness.py --all` as it does alone.
+
+**Result (2026-12-03):** two causes. (1) `PollOrders` ran on a 1 ms timer, which GemRB's `Timer` (fire date = now + interval, set after the call, compared next frame with a time read right after the timers) can skip frames with; a talk leaves the PC busy only 1-2 frames, and a reproduced failure showed the PC never seen busy after the click (`frames: 65`). Now a 0 ms timer, which fires every frame. (2) `ordered` now counts frames, not seconds (`ORDER_KEEP` = 15 frames; `dialog_open` gains `frames`): the frame before the dialog took 0.08 s alone. The scenario's assert also prints frames/busy. In the three final `--all` runs (two with other sessions' `--all` running too) `ordered` was never wrong; the scenario still failed in parallel twice (passed on rerun) because its DS318 click missed and no dialog started, the click-under-load flake tracked in [click-scenarios-flaky-j4](/tasks/click-scenarios-flaky-j4.md).
 
 ## Context
 - Seen in store-service-screens (2026-12-03): `--all` failed it twice (the run and its rerun, both in parallel): step 8 `dialog_open who/ordered: [('DS318', False), ('DS318', False)]`; the first (clicked) dialog should be `True`. Run alone right after, it passed.
