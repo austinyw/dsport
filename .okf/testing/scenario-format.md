@@ -112,7 +112,9 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
     {"move": [x, y], "time": 3000},
     {"jump": [x, y]},
     {"click": [x, y]},             // left click on that area point (an info point; the view is moved there and
-                                   //   the click aimed like a creature's, once the view stands still near it or
+                                   //   the click aimed like a creature's, once the view stands still near it (3
+                                   //   ticks in a row, DSHarness.AIM_STILL_TICKS: a stalled frame faked one still
+                                   //   tick mid-scroll, aim-still-several-ticks) or
                                    //   after 3 s: a blind centre click missed while MoveViewPoint ran late), or a creature's
     {"click": "DS2002"},           //   script name (view centred on it; the click is aimed at its feet circle
                                    //   with the same 3 s settle, and off screen only fails at aim_timeout (5000)
