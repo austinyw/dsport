@@ -28,6 +28,23 @@ The user confirms the default play resolution looks right on their monitor, or p
 2. Keep height 768, or use another (e.g. 900, 1080)? One constant: `HEIGHT` in `tools/resolution.py`.
 3. Should the play cfg default to `Fullscreen=1`?
 
+## Commands for the user (PowerShell, any window)
+The default (2730x768), then Ctrl+F for fullscreen, Alt+F4 to close:
+```
+cd D:\Downloads\gemrb
+& "D:\Downloads\gemrb\gemrb-build\ship-install\gemrb.exe" -c "D:\Downloads\gemrb\dsport\build\darksun-ds1.cfg"
+```
+Other heights at the same 32:9 aspect (900 -> 3200x900, 1080 -> 3840x1080), as extra cfgs next to the real one:
+```
+cd D:\Downloads\gemrb
+$cfg = "D:\Downloads\gemrb\dsport\build\darksun-ds1.cfg"
+(Get-Content $cfg) -replace '^Width=.*','Width=3200' -replace '^Height=.*','Height=900' | Set-Content "D:\Downloads\gemrb\dsport\build\darksun-ds1-900.cfg"
+(Get-Content $cfg) -replace '^Width=.*','Width=3840' -replace '^Height=.*','Height=1080' | Set-Content "D:\Downloads\gemrb\dsport\build\darksun-ds1-1080.cfg"
+& "D:\Downloads\gemrb\gemrb-build\ship-install\gemrb.exe" -c "D:\Downloads\gemrb\dsport\build\darksun-ds1-900.cfg"
+& "D:\Downloads\gemrb\gemrb-build\ship-install\gemrb.exe" -c "D:\Downloads\gemrb\dsport\build\darksun-ds1-1080.cfg"
+```
+The extra cfgs share the game's saves; delete them afterwards (`Remove-Item D:\Downloads\gemrb\dsport\build\darksun-ds1-900.cfg, D:\Downloads\gemrb\dsport\build\darksun-ds1-1080.cfg`).
+
 ## Done when
 The user has answered; any change to `HEIGHT` or `Fullscreen` is made and the play cfg rebuilt.
 

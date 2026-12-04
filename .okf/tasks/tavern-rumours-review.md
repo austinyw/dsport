@@ -29,5 +29,16 @@ The user approves or corrects the new tavern content before more of it is writte
 3. How many rumours per region do you want (now 11)?
 4. Drinks and prices (water 4, kank nectar 4, broy 3, spiced wine 8; rumour chance 50 % for water up to 100 % for the strongest): fine?
 
+## Commands for the user (PowerShell)
+Read the drinks, prices and all eleven rumours:
+```
+notepad "D:\Downloads\gemrb\dsport\.okf\gameplay\tavern-drinks-rumours.md"
+```
+Try it in game: the `tavern_drinks` scenario's setup (party in Gedron, D1RG1A, with gold), visible, then you play: talk to Melkor, pick Drinks, buy a few; Alt+F4 to close.
+```
+cd D:\Downloads\gemrb\dsport
+.venv\Scripts\python.exe tools\harness.py tavern_drinks --manual
+```
+
 ## Done when
 The answers are recorded here and any text changes are filed or made in `rumours.py`.
