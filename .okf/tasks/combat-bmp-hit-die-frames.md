@@ -8,6 +8,7 @@ priority: 7
 size: S
 depends_on: [/tasks/creature-attack-sequence.md]
 touches: [tools/sprites.py]
+verify: [pc_stances]
 tags: [animation, combat]
 generated:
   by: claude-code/claude-opus-5-5
