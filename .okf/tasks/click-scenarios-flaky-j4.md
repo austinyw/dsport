@@ -25,4 +25,4 @@ Both scenarios pass in a full `tools/harness.py --all -j4` run without a rerun.
 - Earlier fixes: [pickup-pile-flaky](/tasks/pickup-pile-flaky.md), [click-off-screen-under-load](/tasks/click-off-screen-under-load.md) (both done). Both scenarios click; check whether the bigger creature BAMs (9 orientations, G2) changed load timing, and read the failing runs' reports under `build/harness/runs/`.
 
 ## Done when
-Five consecutive `--all -j4` runs with neither scenario in the flaky list.
+Five consecutive `--all -j4` runs with none of these scenarios (pickup_pile, talk_click_far_serf, record_dialog_starts) in the flaky list.
