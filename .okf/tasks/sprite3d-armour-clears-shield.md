@@ -1,0 +1,33 @@
+---
+type: task
+title: 'Equipping armour without an animation code hides the shield overlay'
+description: 'Inventory::EquipItem treats armour whose ITM animation code is not an armour level as a shield and blanks ShieldRef; check it in game and give DS armour a code that keeps the shield.'
+status: draft
+task_state: open
+priority: 7
+size: S
+depends_on: [/tasks/sprite3d-equipment-overlays.md]
+touches: [tools/items.py]
+tags: [sprites, items, equipment, claude-only]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-03T19:00:00Z
+---
+
+# Equipping armour without an animation code hides the shield overlay
+
+Found in [equipment overlays](/tasks/sprite3d-equipment-overlays.md) (reading the shipped `Inventory.cpp`, not seen in game yet).
+
+## Goal
+A rendered PC (TYPE 6) keeps its shield overlay when it puts on or changes armour.
+
+## Facts
+- `Inventory::EquipItem`, `SLOT_EFFECT_ITEM` (armour slot): `armorLevel = AnimationType[0] - '1'`; if that is not 0-3 it calls `UpdateShieldAnimation(armour item)`, which sets `ShieldRef` to the armour's (empty) code, so the shield overlay vanishes until the shield is re-equipped. DS armour has no code (`items.py` `ANIM_CODE` leaves armour out on purpose: the first character picks the body's armour level, i.e. avatars.2da `AT_1`..`AT_4`).
+- On a game load the slots equip in order (armour slot before the shield slot), so it shows only when armour changes during play.
+
+## Steps
+1. Scenario: rendered PC with a shield (as `tests/scenarios/pilot/sprite3d_gear.json`), then equip armour; shot.
+2. If the shield vanishes: give DS armour the code `1A` (armour level 0, which every DS avatars.2da row maps to the same prefix; check `check_anims` and the TYPE 21 rows' `AT_*` columns first) or `2A`-`4A` by weight once rendered armour levels exist.
+
+## Done when
+The shield stays drawn after an armour change (shot), and `harness.py --all` passes.

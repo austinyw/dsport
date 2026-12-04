@@ -29,7 +29,10 @@ Better art; see the tooling answer in [Art tools](/ideas/art-tools.md).
 ## Tasks
 - [Sprite pilot: one humanoid rendered from a 3D model in Blender](/tasks/sprite-3d-pilot.md): 3D-rendered sprites chosen over hand-drawn poses (2026-12-02); done 2026-12-03: a MakeHuman body plays every stance in game, 46 s to render a figure; the user: "they look wonderful". Follow-ups:
   - [Recolourable clothing (clown-colour ranges)](/tasks/sprite3d-clown-colours.md)
-  - [Equipment overlays (weapon, shield, helmet)](/tasks/sprite3d-equipment-overlays.md)
+  - [Equipment overlays (weapon, shield, helmet)](/tasks/sprite3d-equipment-overlays.md): done 2026-12-03, TYPE 6 with gear BAMs. Follow-ups:
+    - [Gear colours (item colour effects)](/tasks/sprite3d-gear-colours.md)
+    - [Gear models for every weapon type](/tasks/sprite3d-gear-models.md)
+    - [Armour without a code hides the shield](/tasks/sprite3d-armour-clears-shield.md)
   - [Rendered sprites in the build](/tasks/sprite3d-build-integration.md)
   - [Better animation (more keys or motion capture)](/tasks/sprite3d-animation-quality.md)
   - [Non-human figures (thri-kreen first)](/tasks/sprite3d-nonhuman-rigs.md)

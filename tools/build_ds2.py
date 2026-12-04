@@ -51,6 +51,20 @@ def intr_lines(bino):
     return ids
 
 
+def speech_lines(bino):
+    """The voiced dialog lines (loose SPCH<n>.VOC in the game folder) -> bino/spch<n>.wav, which DS2 REQUEST 44
+    plays (translate/actions.py); returns the ids written."""
+    ids = []
+    for f in sorted(os.listdir(DS2_DATA)):
+        base = f.upper()
+        if base.startswith('SPCH') and base.endswith('.VOC') and base[4:-4].isdigit():
+            data = open(os.path.join(DS2_DATA, f), 'rb').read()
+            open(os.path.join(bino, base[:-4].lower() + '.wav'), 'wb').write(cdimage_intr.voc_to_wav(data))
+            ids.append(int(base[4:-4]))
+    print(f'  speech lines: {len(ids)} (spch<n>.wav)')
+    return ids
+
+
 def new_game_line(src, area, line=True):
     """Prepend to the start area's script: the intro story (TextScreen D2INTRO, cinematics.ds2; ds2-intro-cinematic),
     then INTR49, DS2's new-game line (area-transition-screens; only with the CD image), each once. TextScreen pauses
@@ -85,6 +99,7 @@ def extract(regions=None):
         write(DS2_DATA, bino)
     sounds = music.sound_effects(DS2_DATA, bino, 'D2S')
     print(f'  audio: {len(sounds)} sounds (D2S<nnn>.WAV)')
+    speech_lines(bino)
     mapflags.main(bino)
     loadui.main(DS2_DATA, bino)
     g = Game(DS2_DATA)
