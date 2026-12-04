@@ -348,17 +348,80 @@ def compile_d(src: str, tra: TraTable, strref, where='', trace=False):
     return name, out
 
 
-def compile_dir(src_dir, out_dir, strref, write_dlg, trace=False):
+class _LocalRef(int):
+    """Int placeholder for strref in parallel compile_d; str() marks action/trigger substitutions."""
+    def __str__(self):
+        return f'\x01{int(self)}\x01'
+
+
+_LOCAL_REF_RE = re.compile(r'\x01(\d+)\x01')
+
+
+def _compile_d_chunk(args):
+    """Top-level worker for compile_dir: parse and compile a chunk of .d files with local string indices."""
+    paths, tra_text, trace = args
+    tra = TraTable()
+    tra.text = tra_text
+    out = []
+    for path in paths:
+        strings, seen = [], {}
+
+        def local_strref(text):
+            i = seen.get(text)
+            if i is None:
+                i = len(strings); strings.append(text); seen[text] = i
+            return _LocalRef(i)
+
+        name, states = compile_d(open(path, encoding='utf-8').read(), tra, local_strref, path, trace)
+        for s in states:
+            s['text'] = int(s['text'])
+            for t in s['trans']:
+                if t['text'] is not None:
+                    t['text'] = int(t['text'])
+        out.append((name, states, strings))
+    return out
+
+
+def compile_dir(src_dir, out_dir, strref, write_dlg, trace=False, pool=None):
     """Stage B: <src>/text/strings.tra + <src>/dlg/*.d -> <out>/<NAME>.DLG. Returns the dialog names."""
     tra = TraTable.read(os.path.join(src_dir, 'text', 'strings.tra'))
     names = []
     ddir = os.path.join(src_dir, 'dlg')
-    for fn in sorted(os.listdir(ddir)):
-        if not fn.lower().endswith('.d'):
-            continue
-        path = os.path.join(ddir, fn)
-        name, states = compile_d(open(path, encoding='utf-8').read(), tra, strref, path, trace)
-        with open(os.path.join(out_dir, name.upper() + '.DLG'), 'wb') as f:
+    files = [os.path.join(ddir, fn) for fn in sorted(os.listdir(ddir)) if fn.lower().endswith('.d')]
+    if pool is None or len(files) < 16:
+        for path in files:
+            name, states = compile_d(open(path, encoding='utf-8').read(), tra, strref, path, trace)
+            with open(os.path.join(out_dir, name.upper() + '.DLG'), 'wb') as f:
+                f.write(write_dlg(states))
+            names.append(name)
+        return names
+    from concurrent.futures import ThreadPoolExecutor
+    step = max(1, (len(files) + 31) // 32)
+    chunks = [(files[i:i + step], tra.text, trace) for i in range(0, len(files), step)]
+
+    def write_one(item):
+        out_path, states = item
+        with open(out_path, 'wb') as f:
             f.write(write_dlg(states))
-        names.append(name)
+
+    to_write = []
+    for chunk_res in pool.map(_compile_d_chunk, chunks):
+        for name, states, strings in chunk_res:
+            remap = [strref(s) for s in strings]
+            sub = lambda m: str(remap[int(m.group(1))])
+            for s in states:
+                s['text'] = remap[s['text']]
+                if s['trigger']:
+                    s['trigger'] = _LOCAL_REF_RE.sub(sub, s['trigger'])
+                for t in s['trans']:
+                    if t['text'] is not None:
+                        t['text'] = remap[t['text']]
+                    if t['trigger']:
+                        t['trigger'] = _LOCAL_REF_RE.sub(sub, t['trigger'])
+                    if t['actions']:
+                        t['actions'] = _LOCAL_REF_RE.sub(sub, t['actions'])
+            to_write.append((os.path.join(out_dir, name.upper() + '.DLG'), states))
+            names.append(name)
+    with ThreadPoolExecutor(max_workers=8) as wex:
+        list(wex.map(write_one, to_write))
     return names
