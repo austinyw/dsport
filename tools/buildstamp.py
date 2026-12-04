@@ -16,12 +16,12 @@ import json, os, shutil, subprocess, sys, tempfile
 import paths
 
 INPUTS = ('tools', 'gemrb', 'patches')
-# A tools/*.py file is a build input only if build_game.py imports it, directly or through other modules
-# (build_modules(): found from the source, so a new test or dev tool never triggers a rebuild). Other files under
-# tools/ count, except these, which no build reads; the two .py ones are imported but do not shape the output.
+# A tools/*.py file is a build input only if build_game.py or build_ds2.py imports it, directly or through other
+# modules (build_modules(): found from the source, so a new test or dev tool never triggers a rebuild). Other files
+# under tools/ count, except these, which no build reads; the two .py ones are imported but do not shape the output.
 NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/run_capture.ps1', 'tools/tracy/')
 TOOLS = os.path.join(paths.CHECKOUT, 'tools')
-BUILD_ENTRY = 'tools/build_game.py'
+BUILD_ENTRIES = ('tools/build_game.py', 'tools/build_ds2.py')
 GUI_PREFIX = 'gemrb/GUIScripts/'   # the harness syncs these into a build itself
 STAMP_A = paths.DS1.stamp_a
 STAMP_B = paths.DS1.stamp_b
@@ -47,11 +47,12 @@ def _module_file(name, base):
     return None
 
 
-def build_modules():
-    """Repo paths of the tools/*.py files build_game.py imports, transitively: every import statement in each file
-    counts (function-local ones too), plus the __init__.py of each package on the way."""
+def build_modules(entries=BUILD_ENTRIES):
+    """Repo paths of the tools/*.py files the build entry points (build_game.py, build_ds2.py) import, transitively:
+    every import statement in each file counts (function-local ones too), plus the __init__.py of each package on the
+    way."""
     import ast
-    todo, seen = [BUILD_ENTRY], set()
+    todo, seen = list(entries), set()
     while todo:
         rel = todo.pop()
         if rel in seen:

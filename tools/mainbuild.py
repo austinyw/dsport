@@ -247,10 +247,11 @@ def read_baseline():
 
 
 def baseline_current():
-    """The saved baseline if it was run on the game and scenarios this checkout has now, else None."""
+    """The saved baseline if it was run on the game (GUIScripts included) and scenarios this checkout has now,
+    else None."""
     import buildstamp
     bl = read_baseline()
-    if not bl or bl.get('key') != baseline_key() or buildstamp.stale(ignore_gui=True):
+    if not bl or bl.get('key') != baseline_key() or buildstamp.stale():
         return None
     return bl
 
