@@ -112,6 +112,10 @@ assert (DS1.game, DS1.ovr, DS1.log, DS1.cfg, DS1.test_cfg, DS1.src) == (GAME, OV
 assert DS2.src == DS2_SRCDIR
 assert DS1.stamp_b != DS2.stamp_b and DS1.stamp_a != DS2.stamp_a
 FLUIDSYNTH = os.path.abspath(os.environ.get('DS_FLUIDSYNTH_DIR') or os.path.join(ROOT, 'fluidsynth'))
+# machine-wide cap on GemRB instances harness.py runs at once, across all sessions and worktrees
+# (harness-instance-cap; calibration in .okf/testing/harness-instance-cap.md). Override: DS_GEMRB_SLOTS
+GEMRB_SLOTS_DIR = os.path.join(MAIN, 'work', 'gemrb-slots')
+GEMRB_SLOTS = int(os.environ.get('DS_GEMRB_SLOTS') or 8)
 
 
 if __name__ == '__main__':
