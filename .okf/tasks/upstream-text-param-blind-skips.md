@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: the remaining text-script delimiter skips step past the end of the string'
 description: 'ParseText.cpp still skips a quote, "]", ")" or "," with a blind src++ in ParseObject, ParseIdsTarget and the string case, so truncated text actions and triggers read past the string; verify each, fix without rejecting what parses today.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 6
 size: S
 depends_on: [/tasks/upstream-text-action-param-overrun.md]
@@ -31,3 +31,12 @@ No parameter parser in `gemrb/core/GameScript/ParseText.cpp` (upstream master) a
 
 ## Done when
 Signed commits on `pr-text-param-blind-skips` with issue and PR texts, and its `-submit` task filed; or a note here that a site is unreachable and why.
+
+## Result (2026-12-04)
+- Branch `pr-text-param-blind-skips` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-text-param-blind-skips`, on upstream/master 722720dd5, not stacked on pr-text-action-param-overrun: same file, different lines), two signed commits:
+  - `GameScript: stop object parameters at the end of the string`: a `SkipChar(src)` helper (returns `*src`, advances only if not NUL) for ParseObject's closing quote, ParseIdsTarget's `]` and the nested filters' `)` (`src += Nesting` is now a loop of `SkipChar`).
+  - `GameScript: stop string parameters at the end of the string`: the string case's leading quote and the merged-string `*src++` checks (actions and triggers) use `SkipChar`. Same result on every non-NUL character, so nothing that parsed before changes.
+- Evidence: the over-reads are 1 to a few bytes and land in heap slack; no crash or visible difference on master (`tools/gemrb_text_action_test.py`, demo, ids `143 OpenDoor(O:Object*)` and `120 StartCutScene(S:CutScene*)`; valid and truncated `OpenDoor`/`SetGlobal`/`StartCutScene` strings). Before (`pr-text-action-param-overrun-install`) and after (`pr-text-param-blind-skips-install`, STL-hardened, `-DUSE_TESTS=ON`) logs match line for line, both alive 15 s. No page heap (gflags) or admin rights on this PC to make a 1-byte over-read fault; the PR says the bugs were found by reading the code.
+- Probe tool fix: `gemrb_text_action_test.py` printed each string inside a `"..."` Python literal, which broke on strings containing quotes; it now uses `repr`.
+- Unit tests: 280 passed, only the 2 known VFS failures. clang-format 17 clean on changed lines, `upstream_check.py lint` 0 findings.
+- Texts: `D:\Downloads\gemrb\pr-text\issue-text-param-blind-skips.md`, `pr-text-param-blind-skips.md` (placeholders for the overrun PR's issue/PR numbers). Submit task: [upstream-text-param-blind-skips-submit](/tasks/upstream-text-param-blind-skips-submit.md).
