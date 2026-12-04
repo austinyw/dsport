@@ -414,13 +414,14 @@ def compile_game(lay=paths.DS1):
     for d in ('music', 'sounds'):
         if os.path.isdir(os.path.join(DEMO, d)):
             shutil.copytree(os.path.join(DEMO, d), os.path.join(lay.game, d), dirs_exist_ok=True)
-    # GemRB's shared defaults.ini sets Difficulty Level = 3, which it reads as Hard (slider 0-4 -> Easy..Insane):
-    # enemies did 50% more damage (difflvls.2da) and fights were over in a round or two (combat-pacing). GemRB's
-    # IWD leniency option drops only that extra damage; a lower level would also change PC HP rolls (LUCommon.SetupHP).
+    # GemRB's shared defaults.ini sets Difficulty Level = 3 (slider 0-4 -> difflvls.2da EASY..INSANE), which the
+    # port maps to DS Hard (tools/difficulty.py). A new game starts at slider 2 = CORE = DS Balanced (user,
+    # difficulty-default-level); DSCharGenRules.PatchSetupHP keeps the PC HP rolls that SetupHP gives only at >= 3.
+    # Suppress Extra Difficulty Damage stays off, so the port's DMG row (+25 % Hard, +50 % Hideous) applies.
     # GemRB looks the key up in its defaults.ini section, [Game Options].
     ini = open(os.path.join(DEMO, 'gem-demo.ini')).read()
     assert '[Game Options]\n' in ini, 'gem-demo.ini has no [Game Options] section'
-    ini = ini.replace('[Game Options]\n', '[Game Options]\nSuppress Extra Difficulty Damage = 1\n', 1)
+    ini = ini.replace('[Game Options]\n', '[Game Options]\nDifficulty Level = 2\n', 1)
     open(os.path.join(lay.game, 'darksun.ini'), 'w').write(ini)
     bino = os.path.join(src, 'bin', 'override')
     for f in os.listdir(bino):
