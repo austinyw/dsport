@@ -3,7 +3,7 @@ type: task
 title: 'Harness: GUI scenarios fail on main and worktrees alike (2026-12-03 evening)'
 description: 'start_menu, pause_save_name/quit, store_services/window, talk_click_far_serf, yes_no_exit failed together around 19:00 on 2026-12-03, on main''s build too; an hour earlier they passed.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
@@ -24,3 +24,8 @@ generated:
 
 ## Done when
 The suite passes again with other workers running, or this file names the cause.
+
+## Result (2026-12-03)
+- The 7 scenarios no longer fail: main's baseline passed 130/130 at 21:48 (`fb2db41`) and 23:34 (`9254169`), and all 7 (`start_menu`, `pause_save_name`, `pause_save_quit`, `store_services`, `store_window`, `talk_click_far_serf`, `yes_no_exit`) passed 7/7 at `-j 1 --retry 0` (194s) and 7/7 at `-j 4 --retry 0` (77s) in this worktree while 5-8 other `gemrb.exe` processes (main + another worktree) ran concurrently. `ship-install` (`gemrb.exe`, `SDL2.dll`) was untouched (Dec 1 / Mar 23).
+- Cause of the 18:56 episode: every symptom (missed mouse `press`/`click`, `yes_no_exit` stuck at the area origin `mouse [576, 360]` from top-left edge scrolling, passing with `--record` / `DebugMode=4`) matches SDL 2.0.22's `WM_MOUSELEAVE` uninitialised-`POINT` bug on the hidden desktop ([harness-mouseleave-garbage](/tasks/harness-mouseleave-garbage.md), [Building GemRB from source](/reference/gemrb-source-build.md)): passing with the shipped `SDL2.dll` depends on stack garbage and can flip under different process/timing state.
+- Isolated the one OS resource concurrent `harness.py` runs across worktrees and main still shared: `tools/harness.py` now names hidden desktops `dsharness_<pid>[_<slot>]` instead of `dsharness[<slot>]` (since `CreateDesktopW` opens an existing desktop by name), documented in [Play-test harness](/testing/play-test-harness.md). Verified single run (`start_menu`, 14s) and parallel run (`-j 4 --retry 0`, 7/7).
