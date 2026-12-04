@@ -48,6 +48,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from plain import dsrc
 
 import paths
+import buildlock
 from paths import CHECKOUT as DSPORT, GEMRB
 CUR = os.path.join(paths.HARNESS, 'current')
 
@@ -519,6 +520,21 @@ def stage_save(src, root):
 
 
 def run(sc, keep_open=False, background=True, cur=CUR, slot=None):
+    """_run inside one of the machine-wide GemRB slots (buildlock.slot, paths.GEMRB_SLOTS): every harness.py in
+    every worktree waits there, so all sessions together run at most that many GemRB instances. The wait does
+    not count against the timeout; one of over a second is reported as a note. Manual, keep-open and
+    foreground runs (a visible window the user watches) do not wait."""
+    if keep_open or sc.get('manual') or not background:
+        return _run(sc, keep_open, background, cur, slot)
+    with buildlock.slot(paths.GEMRB_SLOTS_DIR, paths.GEMRB_SLOTS) as waited:
+        events, rc, secs = _run(sc, keep_open, background, cur, slot)
+    if waited >= 1:
+        events.append({'ev': 'note', 'msg': f'waited {waited:.0f} s for a GemRB slot '
+                       f'({paths.GEMRB_SLOTS} machine-wide, DS_GEMRB_SLOTS)', 't': 0})
+    return events, rc, secs
+
+
+def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     """One GemRB run in folder `cur`. slot=None: a single run (build/harness/current, the cfg's cache and saves,
     GUIScripts synced, old GemRB.log archived). slot=n (run_all): cur/cache and cur/saves of its own, hidden
     desktop dsharness_<pid>_<n>, so several runs (and concurrent worktrees) do not share a desktop; the caller
