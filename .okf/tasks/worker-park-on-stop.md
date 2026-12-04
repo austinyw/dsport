@@ -3,7 +3,7 @@ type: task
 title: 'Workers park within a minute of work/workers.stop instead of finishing their task'
 description: 'A stop request reaches a worker only between tasks; one waiting on a build or suite takes up to an hour to stop. Park it: hook tells the session, workers.py kills its long jobs, session.py park keeps the worktree for an immediate resume.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 3
 size: M
 depends_on: []
@@ -34,6 +34,7 @@ After the user creates `work/workers.stop`, every running worker saves its progr
 ## Progress
 - 2026-12-04 (user request, interactive session): step 2 done early, straight in main, because the user wanted running workers stopped. `claude_guard.py pre` uses the existing `CLAUDE_HEADLESS_WORKER=1` (no new env var) and, while `work/workers.stop` exists, refuses `harness.py` / `build_game.py` / `build_ds2.py` / `gemrb_build.py` / `mainbuild.py` / blender with a "write SESSION.md, commit WIP, ExitWorktree keep, end; no finish/drop" message (selftest cases added). Step 3 was done by hand (killed workers' suites); `session.py park` (step 4) and the resume path are still open: a parked worker's claim stays held until `start --task <slug>` or the 2 h orphan rule.
 - 2026-12-04: [workers-parked-status](/tasks/workers-parked-status.md) added the `parked` outcome (summary.log `PARKED`) and made every `workers.py` wait end within 5 s of the stop file (step 5's prompt part done).
+- 2026-12-04 (worker): steps 3-5 done. `workers.py` `launch` runs `kill_jobs_on_stop` beside each session: once the stop file exists it finds the session's descendant `harness.py` / `build_game.py` / `build_ds2.py` / `gemrb_build.py` pythons (by command line, one CIM query) and `gemrb.exe` / `blender.exe` and `taskkill /T`s them every 5 s (not `mainbuild.py`, main's shared rebuilder). `session.py park <slug>` commits the worktree's uncommitted work (signed WIP), marks the claim `parked`; plain `start` resumes parked claims first (oldest), `start --task <slug>` resumes a parked one, `finish` refuses a parked claim, `status` marks it. The guard's stop message now says to run `park`. Checked: a fake `harness.py` grandchild was found and killed and its waiting parent woke (build/parktest/t.py); park/status/finish-refusal/dry-run/resume run on this task's own claim (build/parktest/p.py). Not checked: the full "Done when" run with 3 live workers (costs three sessions; see follow-up [worker-park-live-check](/tasks/worker-park-live-check.md)).
 
 ## Done when
 With 3 workers running (at least one mid-build, one mid-suite), `New-Item work/workers.stop` leaves no `claude -p` running within ~2 min, each claim shows parked with its SESSION.md, and a fresh `workers.py -n 3` resumes those worktrees first.
