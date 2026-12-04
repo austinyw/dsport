@@ -2,7 +2,9 @@
 
 Registered in .claude/settings.json (Claude Code only; Gemini does not read it):
   claude_guard.py pre   PreToolUse on Bash|PowerShell: exit 2 blocks a cd / Set-Location / pushd / chdir
-                        command and any commit that turns signing off.
+                        command and any commit that turns signing off. For a headless worker
+                        (CLAUDE_HEADLESS_WORKER=1) once work/workers.stop exists in the main checkout, it also
+                        blocks builds, suites and renders and tells the session to save WIP and end.
   claude_guard.py post  PostToolUse on Bash|PowerShell: after `session.py start` prints WORKTREE <path>,
                         tells Claude to call EnterWorktree with that path.
 Doc nudges (added context, never a block; each key once per session, state in %TEMP%/claude_guard/<session>.json):
@@ -55,12 +57,36 @@ def has_cd(cmd):
     return False
 
 
-def check_pre(cmd):
+LONG_JOB = re.compile(r'\b(harness|build_game|build_ds2|gemrb_build|mainbuild)\.py\b|\bblender(\.exe)?\b', re.I)
+STOP_MSG = ('Blocked by tools/hooks/claude_guard.py: the user asked workers to stop (work/workers.stop exists in the '
+            'main checkout), so builds, test runs and renders are refused; a run that just died was killed for this '
+            'reason, not by your change. Do not retry it. Save your work and end now: 1) write SESSION.md in the '
+            'worktree root (what is done, what the last run showed, the exact next step); 2) commit the work so far '
+            'on your task branch with a "wip(<slug>): ..." message (signed, as always); 3) ExitWorktree with keep; '
+            '4) end the session with your closing lines, `outcome: parked`. Do NOT run session.py finish or drop: '
+            'the claim stays held, and a later `session.py start --task <slug>` resumes from SESSION.md.')
+
+
+def main_checkout():
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return re.split(r'[\\/]\.claude[\\/]worktrees[\\/]', root)[0]     # a worktree's copy points at main too
+
+
+def stop_requested(env=None):
+    """A headless worker (workers.py sets CLAUDE_HEADLESS_WORKER) after the user created work/workers.stop."""
+    env = os.environ if env is None else env
+    return env.get('CLAUDE_HEADLESS_WORKER') == '1' and \
+        os.path.exists(os.path.join(main_checkout(), 'work', 'workers.stop'))
+
+
+def check_pre(cmd, stopping=False):
     """Return a block message, or None to allow."""
     if has_cd(cmd):
         return CD_MSG
     if UNSIGNED.search(strip_literals(cmd)):
         return SIGN_MSG
+    if stopping and LONG_JOB.search(cmd):
+        return STOP_MSG
     return None
 
 
@@ -288,6 +314,13 @@ def selftest():
                'cat > f <<\'EOF\'\ncd into\nEOF\nls', "git commit -m @'\ncd x\n'@", 'abcd x', 'echo cd',
                'git log --show-signature', 'mkdir -p build']
     bad = [c for c in blocked if not check_pre(c)] + [c for c in allowed if check_pre(c)]
+    jobs = ['python tools/harness.py --all -j4', '& "D:/x/python.exe" tools/build_game.py ab',
+            'D:/w/tools/harness.py x.json', 'python tools/gemrb_build.py D:/w pr', '"blender.exe" --background']
+    free = ['git status', 'git commit -m "wip(x): y"', 'python tools/session.py status', 'cat build/build.log']
+    bad += [c for c in jobs if check_pre(c, True) != STOP_MSG or check_pre(c)]
+    bad += [c for c in free if check_pre(c, True)]
+    if not stop_requested({}) is False or main_checkout().endswith(('hooks', 'tools')):
+        bad.append('stop_requested')
     post_ok = check_post('python tools/session.py start', {'stdout': 'CLAIMED x\nWORKTREE D:\\w\\x\nVENV v\n'})
     post_none = check_post('python tools/session.py start --dry-run', {'stdout': 'WORKTREE D:\\w\\x'})
     if not post_ok or 'D:\\w\\x' not in post_ok or post_none:
@@ -307,7 +340,7 @@ def main():
     event = data.get('hook_event_name') or ('PreToolUse' if mode == 'pre' else 'PostToolUse')
     session = data.get('session_id')
     if mode == 'pre':
-        msg = check_pre(cmd)
+        msg = check_pre(cmd, stop_requested())
         if msg:
             print(msg, file=sys.stderr)
             return 2
