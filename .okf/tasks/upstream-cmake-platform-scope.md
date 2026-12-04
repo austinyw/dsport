@@ -3,7 +3,7 @@ type: task
 title: 'Upstream issue/PR: Amiga and Vita path overrides never reach config.h'
 description: 'cmake/Helpers.cmake includes platforms/amiga/amiga.cmake and platforms/vita/vita.cmake inside FUNCTION(CONFIGURE_*_SPECIFICS), so their plain SET() of FONTS_DIR, DATA_DIR, SYSCONF_DIR, CMAKE_CXX_FLAGS and others is lost when the function returns.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 4
 size: S
 depends_on: [/tasks/upstream-efx-configure-order.md]
@@ -15,6 +15,8 @@ generated:
 ---
 
 # Upstream issue/PR: Amiga and Vita path overrides never reach config.h
+
+**Decision (user, 2026-12-04): no.** dsport supports Windows, macOS and Linux only; Amiga and Vita build fixes are not ours to offer. Closed without a PR.
 
 **Upstream workflow (user decision, 2026-12-01):** as in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md): change, test, commit on `pr-<slug>` ready to push to `origin`, `/code-review medium`, `tools/upstream_check.py lint` exit 0, issue + PR text in `D:\Downloads\gemrb\pr-text\`, then `needs-user`.
 
