@@ -11,12 +11,17 @@ GemRB runs from OUT the swap waits (polls every 15 s, up to 24 h), and a newer m
 Stage A still writes main's work/ (WORK/.build.lock keeps other builds out); a failed Stage A leaves no Stage A stamp,
 so the next serve reruns it.
 
+Baseline (scoped-baseline): once main's game is up to date, serve also runs `harness.py --all` on it when the game
+or the scenarios (tests/, tools/harness.py) changed since the last run, and saves the result in OUT/baseline.json
+(full output OUT/baseline.txt). session.py start prints it, so a session need not run the suite before its first
+change. A merge during the run is built first, then the baseline is run for the newer game. DS_NO_BASELINE=1 skips it.
+
 State: OUT/.rebuild.json ({"state": queued|running|built|failed|waiting-for-game|swap-failed|up-to-date, ...}),
 build log OUT/build_last.txt (the latest build), serve's own log OUT/rebuild.log.
 
 usage: mainbuild.py [queue]   request a rebuild of this checkout's game, start a serve if none runs, print the state
        mainbuild.py serve     run the rebuild loop here (what queue starts in the background)
-       mainbuild.py status    one line: the state, and whether a serve is running
+       mainbuild.py status    the state, whether a serve is running, and main's baseline
 Acts on this checkout's OUT/WORK (paths.py): finish runs it from the main checkout; running it in a worktree tests it
 on the worktree's own build.
 """
@@ -33,6 +38,9 @@ BUILD_LOG = os.path.join(paths.OUT, 'build_last.txt')
 SERVE_LOG = os.path.join(paths.OUT, 'rebuild.log')
 SWAPPED = ('ds1', 'gui')                           # what Stage B writes into OUT (besides the cfgs and the stamp)
 CFGS = (os.path.basename(paths.CFG), os.path.basename(paths.TEST_CFG))
+BASELINE = os.path.join(paths.OUT, 'baseline.json')    # main's last harness.py --all (scoped-baseline)
+BASELINE_LOG = os.path.join(paths.OUT, 'baseline.txt')
+BASELINE_ON = os.environ.get('DS_NO_BASELINE') != '1'
 GAME_POLL, GAME_WAIT = 15, 24 * 3600
 
 
@@ -219,6 +227,78 @@ def swap_when_free():
     return 'swapped'
 
 
+def baseline_key():
+    """What a baseline result holds for: the game in OUT (its stamp's commit and Stage A commit) and the scenario
+    side, which is no build input (tests/ and tools/harness.py at HEAD). None if OUT has no stamped game."""
+    import buildstamp
+    b = buildstamp._read(buildstamp.STAMP_B)
+    if not b:
+        return None
+    r = subprocess.run(['git', 'rev-parse', 'HEAD:tests', 'HEAD:tools/harness.py'], cwd=paths.CHECKOUT,
+                       capture_output=True, text=True)
+    return {'build': b.get('commit'), 'a': (b.get('a') or {}).get('commit'), 'tests': r.stdout.split()}
+
+
+def read_baseline():
+    try:
+        return json.load(open(BASELINE, encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+
+
+def baseline_current():
+    """The saved baseline if it was run on the game and scenarios this checkout has now, else None."""
+    import buildstamp
+    bl = read_baseline()
+    if not bl or bl.get('key') != baseline_key() or buildstamp.stale(ignore_gui=True):
+        return None
+    return bl
+
+
+def run_baseline():
+    """`harness.py --all` on main's game, once per build + scenario state (scoped-baseline): sessions read the
+    result (session.py start prints it) instead of each running the suite before their first change."""
+    key = baseline_key()
+    log(f'baseline: harness.py --all on {key["build"]}')
+    t = time.time()
+    r = subprocess.run([sys.executable, os.path.join(paths.HERE, 'harness.py'), '--all'], cwd=paths.CHECKOUT,
+                       capture_output=True, text=True, stdin=subprocess.DEVNULL, errors='replace')
+    out = r.stdout.splitlines()
+    first = {}
+    for line in out:                          # 'PASS name 12s' / 'FAIL name ...' / 'FAIL (rerun 1) name ...'
+        if ' passed in ' in line:
+            break                             # the failure details below repeat 'FAIL name:'
+        w = line.split()
+        if len(w) >= 2 and w[0] in ('PASS', 'FAIL') and not line.startswith(('PASS (', 'FAIL (')):
+            first.setdefault(w[1], w[0])
+    flaky = next((l.split(': ', 1)[1].split(', ') for l in out if l.startswith('flaky (')), [])
+    failed = [n for n, v in sorted(first.items()) if v == 'FAIL' and n not in flaky]
+    summary = next((l for l in out if ' passed in ' in l), (out or [f'exit {r.returncode}, no output'])[-1])
+    data = {'key': key, 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'secs': round(time.time() - t),
+            'exit': r.returncode, 'summary': summary.strip(), 'failed': failed, 'flaky': flaky,
+            'count': len(first)}
+    with open(BASELINE, 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=1)
+    with open(BASELINE_LOG, 'w', encoding='utf-8') as f:
+        f.write(r.stdout + r.stderr)
+    log(f'baseline: {data["summary"]}' + (f'; failing: {", ".join(failed)}' if failed else ''))
+
+
+def describe_baseline():
+    """One line for session.py start: main's baseline result, or why there is none to rely on."""
+    bl = baseline_current()
+    if bl:
+        bits = [f'{bl["summary"]} [{bl["at"]}, game {bl["key"]["build"]}]']
+        if bl['failed']:
+            bits.append('failing on main: ' + ', '.join(bl['failed']))
+        if bl['flaky']:
+            bits.append('flaky: ' + ', '.join(bl['flaky']))
+        return '; '.join(bits)
+    st = read_state().get('state')
+    why = 'being made' if st in ('queued', 'running') or serving() else 'none for this commit'
+    return f'{why}: run tools/harness.py --all in the worktree after its build if the task needs a baseline'
+
+
 def serve_locked():
     import importlib
     import buildstamp
@@ -239,6 +319,13 @@ def serve_locked():
         if not s:
             if read_state().get('state') not in ('built',):
                 set_state('up-to-date', head=buildstamp.head())
+            if BASELINE_ON and not os.path.exists(PENDING) and baseline_key() and not baseline_current():
+                try:
+                    run_baseline()
+                except Exception as e:            # the game stays built; sessions then run their own baseline
+                    log(f'baseline error: {e!r}')
+                    return
+                continue                          # a merge during the run: build that first
             return
         failed = not build(s)
 
@@ -325,5 +412,6 @@ if __name__ == '__main__':
         print(f'main rebuild queued (last: {describe(prev)}); log {SERVE_LOG}')
     elif cmd == 'status':
         print(describe())
+        print(f'baseline: {describe_baseline()}')
     else:
         sys.exit(__doc__)
