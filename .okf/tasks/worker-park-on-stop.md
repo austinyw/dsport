@@ -3,7 +3,7 @@ type: task
 title: 'Workers park within a minute of work/workers.stop instead of finishing their task'
 description: 'A stop request reaches a worker only between tasks; one waiting on a build or suite takes up to an hour to stop. Park it: hook tells the session, workers.py kills its long jobs, session.py park keeps the worktree for an immediate resume.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 3
 size: M
 depends_on: []
