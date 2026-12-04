@@ -25,6 +25,7 @@ All open work lives in [/tasks/](/tasks/index.md), one concept per task. The boa
 | `size` | S (under an hour), M (a session), L (several sessions; split if you can) |
 | `depends_on` | tasks that must be `done` first. A task with none open is **ready**. |
 | `touches` | the repo files/directories it mainly edits. Two tasks may run in parallel only if their `touches` do not overlap. |
+| `reads` | optional: pages to read first (repo paths, or absolute paths into the GemRB bundle or `doc/en`). A task about engine behaviour lists its GemRB page from the [GemRB side map](/engine/index.md#gemrb-side-map). |
 
 Body: Goal, Context (links to the concepts to read first), Approach (a suggested plan, not binding), Done when (the acceptance check, normally a harness scenario), Depends on.
 

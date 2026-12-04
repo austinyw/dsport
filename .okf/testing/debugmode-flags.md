@@ -15,6 +15,8 @@ sources:
 
 # GemRB DebugMode flags
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/runbooks/debugging.md`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/Debug.h` ([map](/engine/index.md#gemrb-side-map)).
+
 `DebugMode=n` in a GemRB cfg is a bitfield (manpage; default 0):
 
 | Bit | Logs / enables |

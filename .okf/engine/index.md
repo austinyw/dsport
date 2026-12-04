@@ -9,3 +9,34 @@
 * [GemRB id tables](gemrb-id-tables.md) - Generated action.ids, trigger.ids, object.ids, ea.ids and script.2da overrides the darksun type needs.
 * [GemRB practicalities](gemrb-practicalities.md) - Engine behaviours found the hard way (script passes, DLG order, ids, TLK, Esc crash, travel, clicks, hidden desktop input).
 * [GemRB script execution](gemrb-script-execution.md) - GemRB script timing and queue rules that constrain how generated scripts are written.
+
+## GemRB side map
+
+Where each dsport subsystem lives on the GemRB side. Read the GemRB bundle page and the `doc/en` file before GemRB C++ source. Paths are absolute because they live outside this repo (see [GemRB reference](/reference/gemrb-reference.md)): bundle = `D:/Downloads/gemrb/gemrb/.okf/` (describes upstream master), doc = `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/docs/en/` and source = `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/` (both GemRB 0.9.5, our binary). One row per line; cells list paths relative to those roots, `;`-separated, `-` for none. Each concept repeats its row as a `**GemRB side:**` line under its title.
+
+| subsystem | dsport concept | GemRB bundle page | doc/en | source |
+|---|---|---|---|---|
+| GameType, cfg, ini flags | /engine/gemrb-custom-gametype.md | games/supported-game-types.md; config/gemrb-cfg.md; data/gemrb-ini-feature-flags.md; architecture/resource-search-path.md | gemrb_ini.txt; default_ini.txt | unhardcoded/; GUIScripts/ |
+| ids tables, action/trigger binding | /engine/gemrb-id-tables.md | subsystems/gamescript.md; data/unhardcoded-tables.md | Tables/script.txt | core/GameScript/ |
+| script timing and queues | /engine/gemrb-script-execution.md | subsystems/gamescript.md; architecture/main-loop.md; architecture/scriptable-hierarchy.md | Engine/Triggers.txt | core/GameScript/ |
+| engine behaviours found the hard way | /engine/gemrb-practicalities.md | subsystems/gamescript.md; architecture/main-loop.md; subsystems/guiscript.md | EngineChanges.txt | core/ |
+| dialog evaluation | /engine/dialog-evaluation-order.md | subsystems/gamescript.md | - | core/DialogHandler.cpp |
+| dialog windows (GUIScript) | /engine/dialog-continue-window.md | subsystems/guiscript.md; subsystems/gui-views.md | - | GUIScripts/MessageWindow.py; GUIScripts/GUICommonWindows.py |
+| hotkeys, Esc | /engine/esc-guard.md | subsystems/guiscript.md; subsystems/gui-views.md | - | core/GUI/GameControl.cpp |
+| load screens | /engine/area-transition-screens.md | subsystems/guiscript.md; subsystems/gui-views.md | - | GUIScripts/bg2/LoadScreen.py |
+| music | /engine/ds2-cd-audio.md | data/ie-file-formats.md | - | core/MusicMgr.h; plugins/MUSImporter/; plugins/OGGReader/ |
+| music conversion | /conversion/music-conversion.md | data/ie-file-formats.md | - | core/MusicMgr.h; plugins/MUSImporter/ |
+| BCS translation | /translation/gpl-script-translation.md | subsystems/gamescript.md | Engine/Triggers.txt | core/GameScript/ |
+| translator internals | /translation/translator-internals.md | subsystems/gamescript.md | Engine/Triggers.txt | core/GameScript/ |
+| DLG translation | /translation/dialog-translation.md | subsystems/gamescript.md; data/ie-file-formats.md | - | core/DialogHandler.cpp; plugins/DLGImporter/ |
+| object triggers | /translation/object-triggers.md | subsystems/gamescript.md; architecture/scriptable-hierarchy.md | Engine/Triggers.txt | core/GameScript/ |
+| party position checks | /translation/party-position-checks.md | subsystems/gamescript.md; architecture/scriptable-hierarchy.md | Engine/Triggers.txt | core/GameScript/ |
+| resumable handlers | /translation/script-resumable-handlers.md | subsystems/gamescript.md; architecture/main-loop.md | - | core/GameScript/ |
+| storage teleports (DestroySelf) | /translation/storage-region-teleports.md | subsystems/gamescript.md | - | core/GameScript/ |
+| IE file writers | /conversion/ie-binary-formats.md | data/ie-file-formats.md; architecture/plugin-system.md; references/iesdp.md | - | plugins/ |
+| actors (CRE, BAM) | /conversion/actor-conversion.md | data/ie-file-formats.md; references/iesdp.md | - | plugins/CREImporter/; plugins/BAMImporter/ |
+| areas (ARE, WED, doors, containers) | /conversion/area-conversion.md | data/ie-file-formats.md; architecture/scriptable-hierarchy.md; references/iesdp.md | Engine/Doors.txt; Engine/Containers.txt | plugins/AREImporter/; plugins/WEDImporter/ |
+| items (ITM, slots) | /conversion/item-conversion.md | data/ie-file-formats.md; subsystems/effects-and-opcodes.md | Tables/itemtype.txt; Tables/slottype.txt; Engine/Usability.txt | plugins/ITMImporter/ |
+| DebugMode logging | /testing/debugmode-flags.md | runbooks/debugging.md | - | core/Debug.h |
+| play-test harness | /testing/play-test-harness.md | subsystems/guiscript.md; runbooks/debugging.md | - | GUIScripts/ |
+| dialog path tracing | /testing/dialog-path-tracing.md | subsystems/gamescript.md | - | core/DialogHandler.cpp |
