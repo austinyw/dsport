@@ -6,6 +6,7 @@ status: draft
 task_state: done
 priority: 6
 size: S
+verify_none: 'upstream GemRB fix; its proof is tests/repro/all_pcs_dead_{save,rest,control}.json, outside the suite, run with DS_GEMRB on the patched install (results in the task)'
 depends_on: [/tasks/upstream-getpc-onlyalive.md]
 touches: [.okf/tasks/upstream-all-pcs-dead-crash.md, .okf/tasks/upstream-all-pcs-dead-crash-submit.md, tests/repro/all_pcs_dead_save.json, tests/repro/all_pcs_dead_rest.json]
 tags: [gemrb, upstream, crash, claude-only]
