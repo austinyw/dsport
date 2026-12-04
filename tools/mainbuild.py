@@ -15,6 +15,15 @@ Baseline (scoped-baseline): once main's game is up to date, serve also runs `har
 or the scenarios (tests/, tools/harness.py) changed since the last run, and saves the result in OUT/baseline.json
 (full output OUT/baseline.txt). session.py start prints it, so a session need not run the suite before its first
 change. A merge during the run is built first, then the baseline is run for the newer game. DS_NO_BASELINE=1 skips it.
+A baseline that fails a scenario the previous one passed (baseline-regression-task: merges that each passed their own
+suite gate can break main together) files .okf/tasks/baseline-regression-<date>-<n>.md (P1, open) naming the
+scenarios and the task slugs merged since the previous baseline (its `head`), and commits it with the board under
+session.py's claims lock, never during a merge (if the commit fails the task file stays uncommitted; rebuild.log says).
+
+DS2 (ds2-main-build-baseline): when the DS2 install and its records are present (ds2_present; DS_NO_DS2=1 turns it
+off), serve keeps DS2 built the same way after DS1: `build_ds2.py <stage>` (every region) into .next, swap of ds2/ +
+gui-ds2/ + its cfgs + BUILD_STAMP-ds2.json, then `harness.py --all --ds2` into OUT/baseline-ds2.json (.txt).
+A failed build of one game does not stop the other's build or baseline.
 
 State: OUT/.rebuild.json ({"state": queued|running|built|failed|waiting-for-game|swap-failed|up-to-date, ...}),
 build log OUT/build_last.txt (the latest build), serve's own log OUT/rebuild.log.
@@ -22,10 +31,12 @@ build log OUT/build_last.txt (the latest build), serve's own log OUT/rebuild.log
 usage: mainbuild.py [queue]   request a rebuild of this checkout's game, start a serve if none runs, print the state
        mainbuild.py serve     run the rebuild loop here (what queue starts in the background)
        mainbuild.py status    the state, whether a serve is running, and main's baseline
+       mainbuild.py --selftest   check request_reason, which finish uses to skip merges that change no build
+                              input, scenario or harness (finish-rebuild-scope)
 Acts on this checkout's OUT/WORK (paths.py): finish runs it from the main checkout; running it in a worktree tests it
 on the worktree's own build.
 """
-import json, os, shutil, subprocess, sys, time
+import json, os, re, shutil, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths, buildlock
 
@@ -36,12 +47,37 @@ PENDING = os.path.join(paths.OUT, '.rebuild.pending')
 STATE = os.path.join(paths.OUT, '.rebuild.json')
 BUILD_LOG = os.path.join(paths.OUT, 'build_last.txt')
 SERVE_LOG = os.path.join(paths.OUT, 'rebuild.log')
-SWAPPED = ('ds1', 'gui')                           # what Stage B writes into OUT (besides the cfgs and the stamp)
-CFGS = (os.path.basename(paths.CFG), os.path.basename(paths.TEST_CFG))
-BASELINE = os.path.join(paths.OUT, 'baseline.json')    # main's last harness.py --all (scoped-baseline)
-BASELINE_LOG = os.path.join(paths.OUT, 'baseline.txt')
 BASELINE_ON = os.environ.get('DS_NO_BASELINE') != '1'
+DS2_ON = os.environ.get('DS_NO_DS2') != '1'
 GAME_POLL, GAME_WAIT = 15, 24 * 3600
+
+
+def swapped(lay):
+    """The folders Stage B of game `lay` writes into OUT (besides its cfgs and its stamp)."""
+    return (lay.name, os.path.basename(lay.gui))
+
+
+def build_script(lay):
+    return 'build_ds2.py' if lay is paths.DS2 else 'build_game.py'
+
+
+def baseline_file(lay, ext='json'):
+    """main's last harness.py --all [--ds2] of game `lay` (scoped-baseline): OUT/baseline.json for DS1 (its old
+    name), OUT/baseline-ds2.json for DS2; the full output beside it as .txt."""
+    return os.path.join(paths.OUT, f'baseline.{ext}' if lay is paths.DS1 else f'baseline-{lay.name}.{ext}')
+
+
+BASELINE, BASELINE_LOG = baseline_file(paths.DS1), baseline_file(paths.DS1, 'txt')
+
+
+def ds2_present():
+    """The DS2 install and its dumped records are there (build_ds2.py needs both); DS_NO_DS2=1 turns DS2 off."""
+    return DS2_ON and os.path.isfile(os.path.join(paths.DS2_DATA, 'OBJEX.GFF')) and os.path.isdir(paths.DS2_RECORDS)
+
+
+def games():
+    """The games main keeps built and baselined: DS1, then DS2 when its data is present (ds2-main-build-baseline)."""
+    return (paths.DS1, paths.DS2) if ds2_present() else (paths.DS1,)
 
 
 def log(msg):
@@ -125,47 +161,48 @@ def game_running():
     return any(out in os.path.normcase(line) for line in r.stdout.splitlines())
 
 
-def _next_stamp():
+def _next_stamp(lay=paths.DS1):
     try:
-        return json.load(open(os.path.join(NEXT, 'BUILD_STAMP.json'), encoding='utf-8'))
+        return json.load(open(os.path.join(NEXT, os.path.basename(lay.stamp_b)), encoding='utf-8'))
     except (OSError, ValueError):
         return None
 
 
-def next_ready():
-    """.next holds a finished game (its stamp is written last) built from the sources as they are now."""
+def next_ready(lay=paths.DS1):
+    """.next holds a finished game `lay` (its stamp is written last) built from the sources as they are now."""
     import buildstamp
-    st = _next_stamp()
-    if not st or not all(os.path.isdir(os.path.join(NEXT, d)) for d in SWAPPED):
+    st = _next_stamp(lay)
+    if not st or not all(os.path.isdir(os.path.join(NEXT, d)) for d in swapped(lay)):
         return False
-    return st['files'] == buildstamp.current() and st.get('a') == buildstamp._read(buildstamp.STAMP_A)
+    return st['files'] == buildstamp.current() and st.get('a') == buildstamp._read(lay.stamp_a)
 
 
-def build(s):
-    """build_game.py <stage> into NEXT. True if it ended `built`."""
+def build(s, lay=paths.DS1):
+    """build_game.py / build_ds2.py <stage> into NEXT. True if it ended `built`."""
     import buildstamp
-    head = buildstamp.head()
-    set_state('running', stage=s['stage'], why=s['why'], head=head, pid=os.getpid())
-    log(f'building {head} (build_game.py {s["stage"]}): {s["why"]}')
+    head, script = buildstamp.head(), build_script(lay)
+    set_state('running', game=lay.name, stage=s['stage'], why=s['why'], head=head, pid=os.getpid())
+    log(f'building {lay.name} {head} ({script} {s["stage"]}): {s["why"]}')
     env = dict(os.environ, DS_OUT=NEXT, DS_WORK=paths.WORK, PYTHONUNBUFFERED='1')   # a live log
     t = time.time()
     with open(BUILD_LOG, 'w', encoding='utf-8') as lf:
-        r = subprocess.run([sys.executable, os.path.join(paths.HERE, 'build_game.py'), s['stage']], cwd=paths.CHECKOUT,
+        r = subprocess.run([sys.executable, os.path.join(paths.HERE, script), s['stage']], cwd=paths.CHECKOUT,
                            env=env, stdout=lf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
     secs = round(time.time() - t)
-    if r.returncode or not _next_stamp():
+    if r.returncode or not _next_stamp(lay):
         tail = open(BUILD_LOG, encoding='utf-8', errors='replace').read().splitlines()[-3:]
-        set_state('failed', stage=s['stage'], head=head, exit=r.returncode, secs=secs, log=BUILD_LOG, tail=tail)
-        log(f'build FAILED (exit {r.returncode}, {secs} s, log {BUILD_LOG})')
+        set_state('failed', game=lay.name, stage=s['stage'], head=head, exit=r.returncode, secs=secs, log=BUILD_LOG,
+                  tail=tail)
+        log(f'{lay.name} build FAILED (exit {r.returncode}, {secs} s, log {BUILD_LOG})')
         return False
-    log(f'built {head} in {secs} s')
+    log(f'built {lay.name} {head} in {secs} s')
     return True
 
 
-def swap():
-    """Move NEXT's game into OUT. Returns '' or an error; on error OUT's previous game is back in place."""
+def swap(lay=paths.DS1):
+    """Move NEXT's game `lay` into OUT. Returns '' or an error; on error OUT's previous game is back in place."""
     import buildstamp
-    stamp_b = os.path.join(paths.OUT, 'BUILD_STAMP.json')
+    stamp_b = lay.stamp_b
     old_stamp = open(stamp_b, 'rb').read() if os.path.isfile(stamp_b) else None
     if os.path.isdir(OLD):
         shutil.rmtree(OLD, ignore_errors=True)
@@ -173,7 +210,7 @@ def swap():
     buildstamp.clear(stamp_b)                 # a half-done swap reads as stale, never as fresh
     moved = []
     try:
-        for d in SWAPPED:
+        for d in swapped(lay):
             if os.path.isdir(os.path.join(paths.OUT, d)):
                 os.replace(os.path.join(paths.OUT, d), os.path.join(OLD, d))
                 moved.append(d)
@@ -183,55 +220,56 @@ def swap():
         if old_stamp is not None:
             open(stamp_b, 'wb').write(old_stamp)
         return f'{e.__class__.__name__}: {e}'
-    for d in SWAPPED:
+    for d in swapped(lay):
         os.replace(os.path.join(NEXT, d), os.path.join(paths.OUT, d))
     # the user's last GemRB.log stays with the game folder
-    old_log = os.path.join(OLD, 'ds1', 'GemRB.log')
-    if os.path.isfile(old_log) and not os.path.exists(paths.LOG):
-        os.replace(old_log, paths.LOG)
-    for c in CFGS:                            # NEXT's cfgs name NEXT's folders: point them at OUT (its saves, cache)
-        src = os.path.join(NEXT, c)
+    old_log = os.path.join(OLD, lay.name, 'GemRB.log')
+    if os.path.isfile(old_log) and not os.path.exists(lay.log):
+        os.replace(old_log, lay.log)
+    for cfg in (lay.cfg, lay.test_cfg):       # NEXT's cfgs name NEXT's folders: point them at OUT (its saves, cache)
+        src = os.path.join(NEXT, os.path.basename(cfg))
         if os.path.isfile(src):
             text = open(src, encoding='utf-8').read().replace(NEXT, paths.OUT)
-            open(os.path.join(paths.OUT, c), 'w', encoding='utf-8').write(text)
-    for d in ('cache', 'saves'):
-        os.makedirs(os.path.join(paths.OUT, d), exist_ok=True)
-    os.replace(os.path.join(NEXT, 'BUILD_STAMP.json'), stamp_b)
+            open(cfg, 'w', encoding='utf-8').write(text)
+    for d in (lay.cache, lay.saves):
+        os.makedirs(d, exist_ok=True)
+    os.replace(os.path.join(NEXT, os.path.basename(stamp_b)), stamp_b)
     shutil.rmtree(OLD, ignore_errors=True)
     return ''
 
 
-def swap_when_free():
+def swap_when_free(lay=paths.DS1):
     """'swapped' | 'pending' (a newer merge arrived while the game ran: rebuild first) | 'gave-up' | 'failed'."""
-    head = (_next_stamp() or {}).get('commit')
+    head = (_next_stamp(lay) or {}).get('commit')
     stage = read_state().get('stage')
     t0 = time.time()
     noted = False
     while game_running():
         if not noted:
-            set_state('waiting-for-game', head=head, stage=stage, note='built, swaps in when the game from OUT is closed')
-            log(f'built {head}; the game is running from {paths.OUT}: swap waits')
+            set_state('waiting-for-game', game=lay.name, head=head, stage=stage,
+                      note='built, swaps in when the game from OUT is closed')
+            log(f'built {lay.name} {head}; the game is running from {paths.OUT}: swap waits')
             noted = True
         if os.path.exists(PENDING):
             return 'pending'
         if time.time() - t0 > GAME_WAIT:
             return 'gave-up'
         time.sleep(GAME_POLL)
-    err = swap()
+    err = swap(lay)
     if err:
-        set_state('swap-failed', head=head, error=err, note='the previous game is still in place')
-        log(f'swap FAILED, previous game kept: {err}')
+        set_state('swap-failed', game=lay.name, head=head, error=err, note='the previous game is still in place')
+        log(f'{lay.name} swap FAILED, previous game kept: {err}')
         return 'failed'
-    set_state('built', head=head, stage=stage)
-    log(f'swapped in {head}')
+    set_state('built', game=lay.name, head=head, stage=stage)
+    log(f'swapped in {lay.name} {head}')
     return 'swapped'
 
 
-def baseline_key():
-    """What a baseline result holds for: the game in OUT (its stamp's commit and Stage A commit) and the scenario
+def baseline_key(lay=paths.DS1):
+    """What a baseline result holds for: game `lay` in OUT (its stamp's commit and Stage A commit) and the scenario
     side, which is no build input (tests/ and tools/harness.py at HEAD). None if OUT has no stamped game."""
     import buildstamp
-    b = buildstamp._read(buildstamp.STAMP_B)
+    b = buildstamp._read(lay.stamp_b)
     if not b:
         return None
     r = subprocess.run(['git', 'rev-parse', 'HEAD:tests', 'HEAD:tools/harness.py'], cwd=paths.CHECKOUT,
@@ -239,30 +277,34 @@ def baseline_key():
     return {'build': b.get('commit'), 'a': (b.get('a') or {}).get('commit'), 'tests': r.stdout.split()}
 
 
-def read_baseline():
+def read_baseline(lay=paths.DS1):
     try:
-        return json.load(open(BASELINE, encoding='utf-8'))
+        return json.load(open(baseline_file(lay), encoding='utf-8'))
     except (OSError, ValueError):
         return None
 
 
-def baseline_current():
-    """The saved baseline if it was run on the game (GUIScripts included) and scenarios this checkout has now,
-    else None."""
+def baseline_current(lay=paths.DS1):
+    """The saved baseline of game `lay` if it was run on the game (GUIScripts included) and scenarios this checkout
+    has now, else None."""
     import buildstamp
-    bl = read_baseline()
-    if not bl or bl.get('key') != baseline_key() or buildstamp.stale():
+    bl = read_baseline(lay)
+    if not bl or bl.get('key') != baseline_key(lay) or buildstamp.stale(lay=lay):
         return None
     return bl
 
 
-def run_baseline():
-    """`harness.py --all` on main's game, once per build + scenario state (scoped-baseline): sessions read the
-    result (session.py start prints it) instead of each running the suite before their first change."""
-    key = baseline_key()
-    log(f'baseline: harness.py --all on {key["build"]}')
+def run_baseline(lay=paths.DS1):
+    """`harness.py --all` (`--all --ds2`: the "game": "ds2" scenarios) on main's game `lay`, once per build +
+    scenario state (scoped-baseline): sessions read the result (session.py start prints it) instead of each running
+    the suite before their first change."""
+    key = baseline_key(lay)
+    head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=paths.CHECKOUT, capture_output=True,
+                          text=True).stdout.strip() or None
+    args =['--all'] + (['--ds2'] if lay is paths.DS2 else [])
+    log(f'baseline: harness.py {" ".join(args)} on {lay.name} {key["build"]}')
     t = time.time()
-    r = subprocess.run([sys.executable, os.path.join(paths.HERE, 'harness.py'), '--all'], cwd=paths.CHECKOUT,
+    r = subprocess.run([sys.executable, os.path.join(paths.HERE, 'harness.py'), *args], cwd=paths.CHECKOUT,
                        capture_output=True, text=True, stdin=subprocess.DEVNULL, errors='replace')
     out = r.stdout.splitlines()
     first = {}
@@ -274,20 +316,155 @@ def run_baseline():
             first.setdefault(w[1], w[0])
     flaky = next((l.split(': ', 1)[1].split(', ') for l in out if l.startswith('flaky (')), [])
     failed = [n for n, v in sorted(first.items()) if v == 'FAIL' and n not in flaky]
-    summary = next((l for l in out if ' passed in ' in l), (out or [f'exit {r.returncode}, no output'])[-1])
+    summary = next((l for l in out if ' passed in ' in l),
+                   f'incomplete (killed?): exit {r.returncode}, {len(first)} scenarios reported, no summary line')
     data = {'key': key, 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'secs': round(time.time() - t),
             'exit': r.returncode, 'summary': summary.strip(), 'failed': failed, 'flaky': flaky,
-            'count': len(first)}
-    with open(BASELINE, 'w', encoding='utf-8') as f:
+            'passed': sorted(n for n, v in first.items() if v == 'PASS'),
+            'count': len(first), 'game': lay.name, 'head': head}
+    prev = read_baseline(lay)
+    with open(baseline_file(lay), 'w', encoding='utf-8') as f:
         json.dump(data, f, indent=1)
-    with open(BASELINE_LOG, 'w', encoding='utf-8') as f:
+    with open(baseline_file(lay, 'txt'), 'w', encoding='utf-8') as f:
         f.write(r.stdout + r.stderr)
-    log(f'baseline: {data["summary"]}' + (f'; failing: {", ".join(failed)}' if failed else ''))
+    log(f'baseline {lay.name}: {data["summary"]}' + (f'; failing: {", ".join(failed)}' if failed else ''))
+    try:
+        report_regression(lay, prev, data)
+    except Exception as e:                    # the baseline itself is saved; only the task is missing
+        log(f'baseline {lay.name}: regression task error: {e!r}')
 
 
-def describe_baseline():
-    """One line for session.py start: main's baseline result, or why there is none to rely on."""
-    bl = baseline_current()
+# baseline-regression-task: a merge that makes main's baseline lose a scenario files a P1 task naming the merges
+TASKS_DIR = os.path.join(paths.CHECKOUT, '.okf', 'tasks')
+MERGE_RE = re.compile(r"^Merge branch '(?:task/)?([^']+)'")
+
+
+def lost_scenarios(prev, now):
+    """Scenarios failing in baseline `now` that passed in `prev` (same game). A scenario new since `prev`, or failing
+    or flaky there, or flaky now, is not lost. A previous baseline without a `passed` list (older format) counts
+    every scenario it did not list as failing or flaky as passed."""
+    if not prev or prev.get('game', 'ds1') != now.get('game', 'ds1') or not prev.get('count'):
+        return []
+    was_bad = set(prev.get('failed', [])) | set(prev.get('flaky', []))
+    passed = prev.get('passed')
+    return sorted(n for n in now.get('failed', []) if n not in was_bad and (passed is None or n in passed))
+
+
+def slugs_from_subjects(subjects):
+    """The task slugs of `session.py finish` merge subjects ("Merge branch 'task/<slug>'"), oldest first."""
+    out = []
+    for s in subjects:
+        m = MERGE_RE.match(s.strip())
+        if m and m.group(1) not in out:
+            out.append(m.group(1))
+    return out
+
+
+def merged_slugs(since, until):
+    """Task slugs merged into main after commit `since` up to `until` (git log --merges --first-parent)."""
+    if not since or not until:
+        return []
+    r = subprocess.run(['git', 'log', '--merges', '--first-parent', '--reverse', '--format=%s', f'{since}..{until}'],
+                       cwd=paths.CHECKOUT, capture_output=True, text=True)
+    return slugs_from_subjects(r.stdout.splitlines()) if not r.returncode else []
+
+
+def write_regression_task(lay, lost, slugs, prev, now, tasks_dir=TASKS_DIR):
+    """Write .okf/tasks/baseline-regression-<date>-<n>.md (P1, open) for scenarios `lost`; returns its path."""
+    date = time.strftime('%Y-%m-%d')
+    n = 1
+    while os.path.exists(os.path.join(tasks_dir, f'baseline-regression-{date}-{n}.md')):
+        n += 1
+    slug = f'baseline-regression-{date}-{n}'
+    game = lay.name.upper()
+    run = 'tools/harness.py' + (' --ds2' if lay is paths.DS2 else '')
+    who = ', '.join(slugs) if slugs else (f'unknown (no merge found between {prev.get("head") or "?"} and '
+                                          f'{now.get("head") or "?"})')
+    rel = lambda p: os.path.relpath(p, paths.CHECKOUT).replace('\\', '/')
+    body = f"""---
+type: task
+title: '{game} baseline regression: {", ".join(lost)} now fail{"s" if len(lost) == 1 else ""} on main'
+description: 'main''s {game} baseline lost {len(lost)} scenario(s) that passed before; merged since: {who}.'
+status: draft
+task_state: open
+priority: 1
+size: S
+depends_on: []
+touches: []
+tags: [testing, regression, baseline]
+verify: [{", ".join(lost)}]
+generated:
+  by: tools/mainbuild.py (baseline-regression-task)
+  at: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+---
+
+# {game} baseline regression on main ({date})
+
+**Opened (mainbuild, {date}):** the baseline `harness.py --all{" --ds2" if lay is paths.DS2 else ""}` run on main
+found scenarios failing that passed in the previous baseline. Each merge passed its own suite gate against main as
+it was at its `start`; together they broke main.
+
+## Context
+- Lost scenarios: {", ".join(f"`{s}`" for s in lost)}
+- Merged since the previous baseline: {who}
+- Previous baseline: {prev.get("at", "?")} at main {prev.get("head") or (prev.get("key") or {}).get("build") or "?"} ({prev.get("summary", "?")})
+- This baseline: {now.get("at", "?")} at main {now.get("head") or "?"} ({now.get("summary", "?")})
+- Full output: `{rel(baseline_file(lay, "txt"))}`; result `{rel(baseline_file(lay))}` (both overwritten by the next
+  baseline: copy what you need first).
+
+## Approach
+1. Rerun each lost scenario alone in a worktree (`{run} <name>`) to rule out a flake.
+2. Find which merge broke it (revert one merged slug at a time in the worktree, or `git bisect` over the merges).
+3. Fix it, or file a task for the merged slug's owner area and revert there.
+
+## Done when
+- `{run} --all` on main passes every scenario listed above.
+"""
+    os.makedirs(tasks_dir, exist_ok=True)
+    path = os.path.join(tasks_dir, slug + '.md')
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(body)
+    return path
+
+
+def commit_task(path):
+    """Regenerate the board and commit task `path` + the board in this checkout, under the claims lock `finish`
+    merges under (session.Lock), never while a merge is in progress. Returns an error string, or None."""
+    import session
+    rel = os.path.relpath(path, paths.CHECKOUT).replace('\\', '/')
+    g = lambda *a: subprocess.run(['git', *a], cwd=paths.CHECKOUT, capture_output=True, text=True)
+    try:
+        with session.Lock():
+            if not g('rev-parse', '-q', '--verify', 'MERGE_HEAD').returncode:
+                return 'a merge is in progress in the checkout'
+            subprocess.run([sys.executable, os.path.join(paths.HERE, 'okf_tasks.py')], cwd=paths.CHECKOUT,
+                           capture_output=True)
+            g('add', '--', rel)
+            r = g('commit', '-q', '-m', f'docs(tasks): {os.path.basename(path)[:-3]}: main baseline lost a scenario',
+                  '--', rel, '.okf/tasks/index.md')
+            return ((r.stdout + r.stderr).strip() or 'git commit failed') if r.returncode else None
+    except SystemExit as e:                   # session.Lock gives up with sys.exit when the lock stays busy
+        return str(e)
+
+
+def report_regression(lay, prev, now, commit=True):
+    """File one P1 task when baseline `now` lost scenarios that passed in `prev`; returns its path or None."""
+    lost = lost_scenarios(prev, now)
+    if not lost:
+        return None
+    slugs = merged_slugs(prev.get('head') or (prev.get('key') or {}).get('build'), now.get('head'))
+    path = write_regression_task(lay, lost, slugs, prev, now)
+    log(f'baseline {lay.name}: lost {", ".join(lost)} (merged since: {", ".join(slugs) or "?"}): filed {path}')
+    if commit:
+        err = commit_task(path)
+        if err:
+            log(f'baseline {lay.name}: regression task left uncommitted: {err}')
+    return path
+
+
+def describe_baseline(lay=paths.DS1):
+    """One line for session.py start: main's baseline result of game `lay`, or why there is none to rely on."""
+    bl = baseline_current(lay)
     if bl:
         bits = [f'{bl["summary"]} [{bl["at"]}, game {bl["key"]["build"]}]']
         if bl['failed']:
@@ -297,38 +474,51 @@ def describe_baseline():
         return '; '.join(bits)
     st = read_state().get('state')
     why = 'being made' if st in ('queued', 'running') or serving() else 'none for this commit'
-    return f'{why}: run tools/harness.py --all in the worktree after its build if the task needs a baseline'
+    run = 'tools/harness.py --all' + (' --ds2' if lay is paths.DS2 else '')
+    return f'{why}: run {run} in the worktree after its build if the task needs a baseline'
+
+
+def _step(failed):
+    """One round of serve for every game in games() not in `failed` (names whose build failed): swap a finished
+    build, else build a stale game, else run a missing baseline. Returns 'again' (state changed: look again),
+    'stop' or 'idle' (all up to date)."""
+    import buildstamp
+    for lay in games():
+        if lay.name in failed:
+            continue
+        if next_ready(lay):
+            return 'again' if swap_when_free(lay) in ('swapped', 'pending') else 'stop'
+        s = buildstamp.stale(lay=lay)
+        if s:
+            if not build(s, lay):
+                failed.add(lay.name)          # not retried until something new is merged
+            return 'again'
+    built = [lay for lay in games() if lay.name not in failed]
+    if not failed and read_state().get('state') not in ('built',):
+        set_state('up-to-date', head=buildstamp.head())
+    for lay in built:
+        if BASELINE_ON and not os.path.exists(PENDING) and baseline_key(lay) and not baseline_current(lay):
+            try:
+                run_baseline(lay)
+            except Exception as e:            # the game stays built; sessions then run their own baseline
+                log(f'baseline {lay.name} error: {e!r}')
+                return 'stop'
+            return 'again'                    # a merge during the run: build that first
+    return 'idle'
 
 
 def serve_locked():
     import importlib
     import buildstamp
-    failed = False
+    failed = set()
     while True:
         # serve can run for hours while merges land: judge staleness with buildstamp as main has it now, not as it
         # was when serve started (a stale input rule kept forcing Stage A+B: build-queue-slow, 2026-12-03)
-        buildstamp = importlib.reload(buildstamp)
-        pending = _take_pending()
-        if failed and not pending:
-            return                            # do not retry a failed build until something new is merged
-        if next_ready():
-            r = swap_when_free()
-            if r in ('gave-up', 'failed'):
-                return
-            continue
-        s = buildstamp.stale()
-        if not s:
-            if read_state().get('state') not in ('built',):
-                set_state('up-to-date', head=buildstamp.head())
-            if BASELINE_ON and not os.path.exists(PENDING) and baseline_key() and not baseline_current():
-                try:
-                    run_baseline()
-                except Exception as e:            # the game stays built; sessions then run their own baseline
-                    log(f'baseline error: {e!r}')
-                    return
-                continue                          # a merge during the run: build that first
+        importlib.reload(buildstamp)
+        if _take_pending():
+            failed.clear()                    # something new was merged: retry the failed builds
+        if _step(failed) != 'again':
             return
-        failed = not build(s)
 
 
 def serve():
@@ -369,6 +559,79 @@ def spawn():
         out.close()
 
 
+SCENARIO_SIDE = ('tests/', 'tools/harness.py')    # what baseline_key covers besides the game
+
+
+def request_reason(files):
+    """What a merge that changed `files` (repo paths) asks of the rebuilder (finish-rebuild-scope): 'build' when
+    one is a build input (buildstamp: a build, then a baseline), 'baseline' when one is a scenario or the harness
+    (baseline_key: the suite reruns on the same game), else None. Workflow tools (session.py, kb.py, workers.py,
+    hooks), other dev tools, .okf/ and docs change neither, so finish starts no serve for them."""
+    import buildstamp
+    files = [f.replace('\\', '/') for f in files if f]
+    modules = None
+    for f in files:
+        if f.split('/')[0] in buildstamp.INPUTS:
+            if modules is None:
+                modules = buildstamp.build_modules()
+            if buildstamp._is_input(f, modules):
+                return 'build'
+    return 'baseline' if any(f.startswith(SCENARIO_SIDE) for f in files) else None
+
+
+def _selftest():
+    cases = [(['.okf/tasks/x.md', 'AGENTS.md'], None), (['tools/session.py', 'tools/kb.py', 'tools/workers.py'], None),
+             (['tools/hooks/claude_guard.py', 'tools/mainbuild.py', 'tools/buildstamp.py'], None),
+             (['tools/harness.py'], 'baseline'), (['tests/scenarios/arena_opening.json'], 'baseline'),
+             (['tools/translate/driver.py', 'tools/kb.py'], 'build'), (['gemrb/GUIScripts/x.py'], 'build'),
+             (['tools/build_game.py', 'tests/x.json'], 'build'), ([], None)]
+    bad = [(fs, want, request_reason(fs)) for fs, want in cases if request_reason(fs) != want]
+    for fs, want, got in bad:
+        print(f'FAIL request_reason({fs}) = {got}, want {want}')
+    bad += _selftest_regression()
+    print('selftest: ' + ('FAILED' if bad else 'ok'))
+    return 1 if bad else 0
+
+
+def _selftest_regression():
+    """baseline-regression-task with a faked previous/now baseline pair: a lost scenario files exactly one task
+    naming it and the merged slugs; an unchanged or improved baseline, a new failing scenario, a flake, or another
+    game's baseline files none."""
+    bad = []
+    prev = {'game': 'ds1', 'count': 4, 'failed': ['a'], 'flaky': ['f'], 'passed': ['b', 'c'], 'head': 'h0',
+            'at': 't0', 'summary': '2 passed'}
+    cases = [({'failed': ['a']}, []), ({'failed': []}, []), ({'failed': ['a', 'b']}, ['b']),
+             ({'failed': ['c', 'b', 'new']}, ['b', 'c']), ({'failed': ['f']}, []),
+             ({'failed': ['b'], 'game': 'ds2'}, [])]
+    for now, want in cases:
+        got = lost_scenarios(prev, dict({'game': 'ds1', 'count': 4}, **now))
+        if got != want:
+            bad.append(f'lost_scenarios({now}) = {got}, want {want}')
+    old = {k: v for k, v in prev.items() if k != 'passed'}      # older format: no passed list
+    if lost_scenarios(old, {'game': 'ds1', 'failed': ['b', 'new']}) != ['b', 'new']:
+        bad.append('lost_scenarios without a passed list')
+    if lost_scenarios(None, {'failed': ['b']}) != []:
+        bad.append('lost_scenarios with no previous baseline')
+    subj = ["Merge branch 'task/x-one'", 'task board after merging x-one', "Merge branch 'task/y-two' into main",
+            "Merge branch 'task/x-one'", 'feat: z']
+    if slugs_from_subjects(subj) != ['x-one', 'y-two']:
+        bad.append(f'slugs_from_subjects = {slugs_from_subjects(subj)}')
+    with tempfile.TemporaryDirectory() as d:
+        now = {'game': 'ds1', 'count': 4, 'failed': ['b'], 'head': 'h1', 'at': 't1', 'summary': '1 failed'}
+        for _ in range(2):                      # the second run on the same day gets -2, not an overwrite
+            p = write_regression_task(paths.DS1, lost_scenarios(prev, now), ['x-one', 'y-two'], prev, now, d)
+        files = sorted(os.listdir(d))
+        if files != [f'baseline-regression-{time.strftime("%Y-%m-%d")}-{n}.md' for n in (1, 2)]:
+            bad.append(f'write_regression_task files: {files}')
+        text = open(p, encoding='utf-8').read()
+        for want in ('priority: 1', 'task_state: open', 'verify: [b]', '`b`', 'x-one, y-two', 'baseline.txt'):
+            if want not in text:
+                bad.append(f'regression task lacks {want!r}')
+    for b in bad:
+        print('FAIL ' + b)
+    return bad
+
+
 def request():
     """Flag that main's sources changed and make sure a serve will handle it. Returns at once."""
     prev = read_state()
@@ -388,6 +651,8 @@ def describe(st=None):
         return 'no rebuild recorded'
     s = st.get('state', '?')
     bits = [s]
+    if st.get('game'):
+        bits.append(st['game'])
     if st.get('head'):
         bits.append(f'at {st["head"]}')
     if st.get('stage'):
@@ -414,5 +679,9 @@ if __name__ == '__main__':
     elif cmd == 'status':
         print(describe())
         print(f'baseline: {describe_baseline()}')
+        if ds2_present():
+            print(f'baseline DS2: {describe_baseline(paths.DS2)}')
+    elif cmd == '--selftest':
+        sys.exit(_selftest())
     else:
         sys.exit(__doc__)

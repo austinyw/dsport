@@ -5,22 +5,30 @@ Each task concept carries in its frontmatter:
   priority: 1 (first) .. 10     size: S | M | L
   depends_on: [/tasks/<slug>.md, ...]   tasks that must be done first
   touches: [repo paths ...]            files it will mainly edit (for parallel planning)
+  reads: [path[:line], ...]            optional: pages to open first (repo paths, or absolute paths into the
+                                       GemRB bundle or docs/en); session.py start prints them as READ FIRST
+  wait_runs: N   wait_since: 'YYYY-MM-DD HH:MM:SS'   optional gate: blocked until N worker runs
+                                       (DONE lines in work/worker-logs/summary.log) postdate wait_since
 
-A task is READY when it is open and every task it depends on is done.
+A task is READY when it is open, every task it depends on is done and its wait_runs gate (if any) is met.
 
 Usage (from dsport/):
   .venv/Scripts/python.exe tools/okf_tasks.py            rewrite .okf/tasks/index.md, print a summary
   .venv/Scripts/python.exe tools/okf_tasks.py --ready    list ready tasks (priority order) with the files they touch
   .venv/Scripts/python.exe tools/okf_tasks.py --plan N   pick up to N ready tasks that touch no common file,
                                                          i.e. a set that N agents can work on at the same time
-  .venv/Scripts/python.exe tools/okf_tasks.py --check    exit 1 on unknown dependencies or dependency cycles
+  .venv/Scripts/python.exe tools/okf_tasks.py --check    exit 1 on unknown dependencies, dependency cycles,
+                                                         a `reads` path that does not exist or an unknown
+                                                         task_state
+The board write also refreshes tools/progress.py's data and page (in the main checkout only).
 """
 import os, re, sys
 
-TASKS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.okf', 'tasks')
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TASKS = os.path.join(REPO, '.okf', 'tasks')
 CLAIMED = set()
 SECTIONS = [('in-progress', 'In progress'), ('ready', 'Ready (no open dependencies)'),
-            ('blocked', 'Blocked (waiting on another task)'), ('needs-user', 'Needs the user'),
+            ('blocked', 'Blocked (waiting on another task or on worker runs)'), ('needs-user', 'Needs the user'),
             ('later', 'Later (epics)'), ('done', 'Done')]
 
 
@@ -67,9 +75,35 @@ def load():
             'size': _scalar(fm.get('size', 'M')),
             'deps': [os.path.basename(d)[:-3] for d in _list(fm.get('depends_on', '[]'))],
             'touches': _list(fm.get('touches', '[]')),
+            'reads': _list(fm.get('reads', '[]')),
             'harness': _harness(_list(fm.get('tags', '[]'))),
+            'wait_runs': int(_scalar(fm.get('wait_runs', '0')) or 0),
+            'wait_since': _scalar(fm.get('wait_since', '')),
         }
     return tasks
+
+
+_RUNS = {}
+
+
+def runs_since(since):
+    """Finished worker runs (DONE lines in the main checkout's work/worker-logs/summary.log) dated after `since`
+    ('YYYY-MM-DD HH:MM:SS'; empty = all). A missing log counts as 0."""
+    if since not in _RUNS:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import paths
+        f = os.path.join(paths.MAIN, 'work', 'worker-logs', 'summary.log')
+        lines = open(f, encoding='utf-8', errors='replace').read().splitlines() if os.path.exists(f) else []
+        _RUNS[since] = sum(1 for l in lines if re.match(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \S+ DONE ', l) and l[:19] > since)
+    return _RUNS[since]
+
+
+def run_wait(t):
+    """(runs so far, runs needed) while an open task's wait_runs gate still holds it back, else None."""
+    if t['wait_runs'] <= 0:
+        return None
+    n = runs_since(t['wait_since'])
+    return (n, t['wait_runs']) if n < t['wait_runs'] else None
 
 
 def claimed():
@@ -85,11 +119,26 @@ def bucket(t, tasks):
     s = t['state']
     if s in ('done', 'in-progress', 'needs-user', 'later'):
         return s
-    return 'ready' if all(tasks.get(d, {}).get('state') == 'done' for d in t['deps']) else 'blocked'
+    deps_done = all(tasks.get(d, {}).get('state') == 'done' for d in t['deps'])
+    return 'ready' if deps_done and run_wait(t) is None else 'blocked'
+
+
+def read_path(entry):
+    """A `reads` entry 'path[:line]' -> (absolute file path, line or None). Relative paths are from the repo root."""
+    m = re.match(r'(.+?):(\d+)$', entry.strip())
+    p, line = (m.group(1), int(m.group(2))) if m else (entry.strip(), None)
+    return os.path.normpath(p if os.path.isabs(p) else os.path.join(REPO, p)), line
+
+
+STATES = ('open', 'in-progress', 'done', 'needs-user', 'later')
 
 
 def check(tasks):
-    errs = [f'{s}: unknown dependency {d}' for s, t in tasks.items() for d in t['deps'] if d not in tasks]
+    errs = [f'{s}: task_state {t["state"]!r} is not one of {", ".join(STATES)}' for s, t in tasks.items()
+            if t['state'] not in STATES]
+    errs += [f'{s}: unknown dependency {d}' for s, t in tasks.items() for d in t['deps'] if d not in tasks]
+    errs += [f'{s}: reads path {r} does not exist' for s, t in tasks.items() for r in t['reads']
+             if not os.path.isfile(read_path(r)[0])]
     seen, stack = set(), set()
 
     def visit(s):
@@ -113,6 +162,23 @@ def write_index(tasks):
     lines = ['# Tasks', '',
              'Open and finished work. How to take one: [Task workflow](/project/task-workflow.md). '
              'Generated by `tools/okf_tasks.py` from each task\'s frontmatter; do not edit by hand.', '']
+    try:                                  # translation-gap totals of main's build (todo-burndown-metric)
+        import todo_summary
+        lines += todo_summary.board_lines()
+    except Exception as e:                # the board must never fail on a metric
+        print(f'todo_summary: {e}', file=sys.stderr)
+    try:                                  # tasks done over time (progress-report); the page only from main
+        import progress
+        rows = progress.build_rows(progress.task_rows(), progress.todo_points())
+        if os.path.normcase(REPO) == os.path.normcase(progress.paths.MAIN):
+            progress.write(rows)
+        pl = progress.board_line(rows)
+        if pl and len(lines) > 1 and lines[-1] == '' and lines[-2].startswith('* '):
+            lines[-1:] = pl                   # last item of the Translation gaps list
+        else:
+            lines += pl
+    except Exception as e:
+        print(f'progress: {e}', file=sys.stderr)
     for key, head in SECTIONS:
         if not by[key]:
             continue
@@ -121,7 +187,11 @@ def write_index(tasks):
             extra = f' (P{t["prio"]}, {t["size"]})'
             if key == 'blocked':
                 waits = [d for d in t['deps'] if tasks.get(d, {}).get('state') != 'done']
-                extra += ' - waits for ' + ', '.join(f'[{tasks[d]["title"] if d in tasks else d}]({d}.md)' for d in waits)
+                parts = [f'[{tasks[d]["title"] if d in tasks else d}]({d}.md)' for d in waits]
+                w = run_wait(t)
+                if w:
+                    parts.append(f'{w[0]}/{w[1]} worker runs since {t["wait_since"] or "the start"}')
+                extra += ' - waits for ' + ', '.join(parts)
             lines.append(f'* [{t["title"]}]({t["slug"]}.md) - {t["desc"]}{extra}')
         lines.append('')
     open(os.path.join(TASKS, 'index.md'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines))

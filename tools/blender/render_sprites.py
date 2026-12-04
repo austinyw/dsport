@@ -56,8 +56,10 @@ MPFB_BONES = {'hips': 'root', 'spine': 'spine03', 'head': 'head',
               'upper_arm.L': 'upperarm01.L', 'forearm.L': 'lowerarm01.L', 'upper_arm.R': 'upperarm01.R',
               'forearm.R': 'lowerarm01.R', 'thigh.L': 'upperleg01.L', 'shin.L': 'lowerleg01.L',
               'thigh.R': 'upperleg01.R', 'shin.R': 'lowerleg01.R', 'foot.L': 'foot.L', 'foot.R': 'foot.R'}
-# MPFB's rest pose holds the arms about 41 degrees out: each key pose starts from arms hanging this way
-MPFB_ARM_DOWN = {'upperarm01.L': (0.16, 0.0, -1.0), 'upperarm01.R': (-0.16, 0.0, -1.0)}
+# MPFB's rest pose (an A-pose) holds the arms about 41 degrees out and bends the forearm about 50 degrees forward:
+# each key pose starts from the whole arm hanging straight this way, as the mannequin's does
+MPFB_ARM_DOWN = {f'{b}.{s}': (0.16 * sgn, 0.0, -1.0) for b in ('upperarm01', 'lowerarm01')
+                 for s, sgn in (('L', 1), ('R', -1))}
 MPFB_MACRO = {'gender': 1.0, 'muscle': 0.8, 'weight': 0.55, 'height': 0.6}
 
 # sequence: frame count (15 fps, as GemRB plays creature animations by default); one per IE stance file
@@ -295,34 +297,56 @@ def build_gear(man, rig, bone_map, names):
 
 
 class Retarget:
-    """Plays the mannequin's key poses on another rig. A mannequin bone's local rotation E is turned into the same
-    rotation in armature rest axes, R = Ms E Ms^-1, and given to the mapped bone as Md^-1 R B Md, where Ms and Md
-    are the two bones' rest orientations and B a fixed rest correction (MPFB_ARM_DOWN). Both rigs face -Y with
-    their left at +X, and a rotation is relative to the parent in both, so a pose reads the same on either."""
+    """Plays the mannequin's key poses on another rig. Both rigs face -Y with their left at +X. A mannequin bone's
+    pose is its accumulated rotation in armature axes, G = G_parent Ms E Ms^-1 (Ms its rest orientation, E its
+    local rotation). The mapped bone gets the armature orientation G B Md, Md its rest orientation and B a fixed
+    rest correction (MPFB_ARM_DOWN: the A-pose arm turned to hang straight); its local rotation is solved from its
+    parent's pose, walking the target rig from the root, so a correction on one bone (the upper arm) is not carried
+    into its children's (the forearm's) and bones between two mapped ones (MPFB's shoulder and twist bones) follow
+    their parent at rest."""
 
     def __init__(self, src, dst, mapping, rest_dirs):
         mapping = {s: d for s, d in mapping.items() if d in dst.data.bones}   # a rig without feet keeps them still
         self.src, self.dst, self.mapping = src, dst, mapping
-        self.ms = {n: src.data.bones[n].matrix_local.to_3x3() for n in mapping}
-        self.md = {d: dst.data.bones[d].matrix_local.to_3x3() for d in mapping.values()}
-        self.base = {}
-        for d, want in rest_dirs.items():
-            b = dst.data.bones[d]
-            self.base[d] = (b.tail_local - b.head_local).normalized().rotation_difference(
-                Vector(want).normalized()).to_matrix()
+        self.of = {d: s for s, d in mapping.items()}
+        self.ms = {b.name: b.matrix_local.to_3x3() for b in src.data.bones}
+        self.md = {b.name: b.matrix_local.to_3x3() for b in dst.data.bones}
+        self.want = {}                                       # mapped bone -> corrected rest orientation B Md
         for d in mapping.values():
+            b, base = dst.data.bones[d], Matrix.Identity(3)
+            if d in rest_dirs:
+                base = (b.tail_local - b.head_local).normalized().rotation_difference(
+                    Vector(rest_dirs[d]).normalized()).to_matrix()
+            self.want[d] = base @ self.md[d]
             dst.pose.bones[d].rotation_mode = 'QUATERNION'
 
     def key(self, frame, rot, obj_rot, obj_z):
         from mathutils import Euler
-        for s, d in self.mapping.items():
-            e = Euler([math.radians(a) for a in rot.get(s, (0, 0, 0))], 'XYZ').to_matrix()
-            r = self.ms[s] @ e @ self.ms[s].inverted()
-            if d in self.base:
-                r = r @ self.base[d]
-            pb = self.dst.pose.bones[d]
-            pb.rotation_quaternion = (self.md[d].inverted() @ r @ self.md[d]).to_quaternion()
-            pb.keyframe_insert('rotation_quaternion', frame=frame)
+        g = {}                                               # mannequin bone -> G
+
+        def glob(s):
+            if s not in g:
+                b = self.src.data.bones[s]
+                e = Euler([math.radians(a) for a in rot.get(s, (0, 0, 0))], 'XYZ').to_matrix()
+                g[s] = (glob(b.parent.name) if b.parent else Matrix.Identity(3)) @ self.ms[s] @ e @ self.ms[s].inverted()
+            return g[s]
+
+        def walk(b, parent_pose):
+            # the bone's armature orientation with an identity local rotation, then the rotation that turns it
+            # into the wanted one
+            rest = parent_pose @ self.md[b.parent.name].inverted() @ self.md[b.name] if b.parent else self.md[b.name]
+            pose = rest
+            if b.name in self.of:
+                pose = glob(self.of[b.name]) @ self.want[b.name]
+                pb = self.dst.pose.bones[b.name]
+                pb.rotation_quaternion = (rest.inverted() @ pose).to_quaternion()
+                pb.keyframe_insert('rotation_quaternion', frame=frame)
+            for c in b.children:
+                walk(c, pose)
+
+        for b in self.dst.data.bones:
+            if not b.parent:
+                walk(b, None)
         key_object(self.dst, frame, obj_rot, obj_z)
 
 

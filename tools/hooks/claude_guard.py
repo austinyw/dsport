@@ -2,13 +2,15 @@
 
 Registered in .claude/settings.json (Claude Code only; Gemini does not read it):
   claude_guard.py pre   PreToolUse on Bash|PowerShell: exit 2 blocks a cd / Set-Location / pushd / chdir
-                        command and any commit that turns signing off.
+                        command and any commit that turns signing off. For a headless worker
+                        (CLAUDE_HEADLESS_WORKER=1) once work/workers.stop exists in the main checkout, it also
+                        blocks builds, suites and renders and tells the session to save WIP and end.
   claude_guard.py post  PostToolUse on Bash|PowerShell: after `session.py start` prints WORKTREE <path>,
                         tells Claude to call EnterWorktree with that path.
 Doc nudges (added context, never a block; each key once per session, state in %TEMP%/claude_guard/<session>.json):
   pre on Read|Grep|Glob and shell calls that touch GemRB source (gemrb-wt/<wt>/gemrb or gemrb/gemrb: core,
       plugins, GUIScripts): the GemRB bundle page for that folder (AREA_PAGES / CORE_FILES, else the index),
-      plus gemrb-facts.md and the dsport concept when one exists. Once per folder.
+      plus gemrb-facts.md and the dsport concept when one exists. Once per bundle page.
   post (PostToolUse and PostToolUseFailure) on harness.py / build_game.py / build_ds2.py whose output has
       FAIL / Traceback / error lines: up to three matching pitfalls.md entries (tools/kb.py matcher).
   claude_guard.py --selftest
@@ -55,12 +57,36 @@ def has_cd(cmd):
     return False
 
 
-def check_pre(cmd):
+LONG_JOB = re.compile(r'\b(harness|build_game|build_ds2|gemrb_build|mainbuild)\.py\b|\bblender(\.exe)?\b', re.I)
+STOP_MSG = ('Blocked by tools/hooks/claude_guard.py: the user asked workers to stop (work/workers.stop exists in the '
+            'main checkout), so builds, test runs and renders are refused; a run that just died was killed for this '
+            'reason, not by your change. Do not retry it. Save your work and end now: 1) write SESSION.md in the '
+            'worktree root (what is done, what the last run showed, the exact next step); 2) commit the work so far '
+            'on your task branch with a "wip(<slug>): ..." message (signed, as always); 3) ExitWorktree with keep; '
+            '4) end the session with your closing lines, `outcome: parked`. Do NOT run session.py finish or drop: '
+            'the claim stays held, and a later `session.py start --task <slug>` resumes from SESSION.md.')
+
+
+def main_checkout():
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return re.split(r'[\\/]\.claude[\\/]worktrees[\\/]', root)[0]     # a worktree's copy points at main too
+
+
+def stop_requested(env=None):
+    """A headless worker (workers.py sets CLAUDE_HEADLESS_WORKER) after the user created work/workers.stop."""
+    env = os.environ if env is None else env
+    return env.get('CLAUDE_HEADLESS_WORKER') == '1' and \
+        os.path.exists(os.path.join(main_checkout(), 'work', 'workers.stop'))
+
+
+def check_pre(cmd, stopping=False):
     """Return a block message, or None to allow."""
     if has_cd(cmd):
         return CD_MSG
     if UNSIGNED.search(strip_literals(cmd)):
         return SIGN_MSG
+    if stopping and LONG_JOB.search(cmd):
+        return STOP_MSG
     return None
 
 
@@ -149,11 +175,13 @@ def source_nudge(text):
     if not area:
         return None
     key, page, concept = area
-    msg = (f'GemRB bundle page for this area: {bundle_root()}/{page} (describes upstream master; our binary is '
-           f'0.9.5, so check the ship tree for the shipped code). Grep {FACTS} first: facts already read from this source.')
+    msg = (f'Before reading more of this C++: Grep {FACTS} (facts already read from this source), then Read the '
+           f'GemRB bundle page for this area: {bundle_root()}/{page} (it describes upstream master; our binary is '
+           f'0.9.5, so confirm details in the ship tree).')
     if concept:
-        msg += f' dsport concept for it: {concept}.'
-    return 'src:' + key, msg
+        msg += f' Also Read the dsport concept for it: {concept}.'
+    # keyed by page, not folder: two folders that map to one page (FXOpcodes, core/Effect*) nudge once
+    return 'src:' + page, msg
 
 
 def pitfall_hits(names, err_lines):
@@ -178,6 +206,27 @@ def pitfall_hits(names, err_lines):
                 first = re.split(r'(?<=[.:])\s', snip.lstrip('- '), maxsplit=1)[0]
                 out.append((ref, first))
     return out[:3]
+
+
+REDIRECT = re.compile(r'''(?:(?<![\w&])[*\d]?>>?|\bTee-Object\s+(?:-(?:File)?Path\s+)?|\btee\s+(?:-a\s+)?)\s*["']?([^\s"'|;&<>]+)''')
+
+
+def redirected_tail(cmd, cwd, n=200):
+    """Last n lines of the files a harness / build command redirects its output into (workers are told to
+    send long output to a file and read its tail, so the console text the hook sees has no FAIL lines)."""
+    if not RUN_TOOL.search(cmd or ''):
+        return ''
+    out = []
+    for target in REDIRECT.findall(cmd):
+        if target.lower() in ('$null', 'nul', '/dev/null') or target.startswith(('$', '&')):
+            continue
+        p = target if os.path.isabs(target) else os.path.join(cwd or os.getcwd(), target)
+        try:
+            with open(p, encoding='utf-8', errors='replace') as f:
+                out += f.read().splitlines()[-n:]
+        except OSError:
+            pass
+    return '\n'.join(out)
 
 
 def run_nudge(cmd, text):
@@ -222,6 +271,8 @@ def selftest_nudges():
     first = seen_filter(sess, [source_nudge(core)])
     again = seen_filter(sess, [source_nudge(core.replace('Actions', 'Triggers'))])
     other = seen_filter(sess, [source_nudge('grep -n x D:\\Downloads\\gemrb\\gemrb\\gemrb\\core\\Scriptable\\Actor.cpp')])
+    fx = seen_filter(sess, [source_nudge('D:/Downloads/gemrb/gemrb-wt/ship/gemrb/plugins/FXOpcodes/FXOpcodes.cpp')])
+    fx_again = seen_filter(sess, [source_nudge('D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/EffectQueue.cpp')])
     os.remove(os.path.join(tempfile.gettempdir(), 'claude_guard', sess + '.json'))
     if not first or 'subsystems/gamescript.md' not in first[0][1] or 'gemrb-script-execution' not in first[0][1]:
         bad.append('nudge: first core read')
@@ -229,6 +280,8 @@ def selftest_nudges():
         bad.append('nudge: repeated folder')
     if not other or 'scriptable-hierarchy' not in other[0][1]:
         bad.append('nudge: other folder')
+    if not fx or 'effects-and-opcodes' not in fx[0][1] or fx_again:
+        bad.append('nudge: same page from two folders %r %r' % (fx, fx_again))
     for t in ['tools/harness.py', 'D:/Downloads/gemrb/dsport/gemrb/GUIScripts/x.py', 'build/ds1/gui/GUIScripts']:
         if source_nudge(t):
             bad.append('nudge: not GemRB source ' + t)
@@ -239,6 +292,16 @@ def selftest_nudges():
         bad.append('nudge: failing harness run %r' % hits)
     if run_nudge('python tools/harness.py --all', 'PASS walk_basic 12s\n\n130/130 passed in 500s (-j4)\n'):
         bad.append('nudge: passing run')
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, 'h.log'), 'w', encoding='utf-8') as f:
+            f.write(fail)
+        for c in ['python tools/harness.py --all > h.log 2>&1', 'python tools/harness.py --all *> "h.log"',
+                  'python tools/harness.py --all 2>&1 | Tee-Object -FilePath h.log | Select-Object -Last 3']:
+            if 'prisoner_free' not in redirected_tail(c, d):
+                bad.append('nudge: redirected log ' + c)
+        for c in ['python tools/harness.py --all 2>$null', 'git log > h.log', 'python tools/harness.py > gone.log']:
+            if redirected_tail(c, d):
+                bad.append('nudge: no redirected log ' + c)
     if run_nudge('git log', fail):
         bad.append('nudge: not a run tool')
     return bad
@@ -251,6 +314,13 @@ def selftest():
                'cat > f <<\'EOF\'\ncd into\nEOF\nls', "git commit -m @'\ncd x\n'@", 'abcd x', 'echo cd',
                'git log --show-signature', 'mkdir -p build']
     bad = [c for c in blocked if not check_pre(c)] + [c for c in allowed if check_pre(c)]
+    jobs = ['python tools/harness.py --all -j4', '& "D:/x/python.exe" tools/build_game.py ab',
+            'D:/w/tools/harness.py x.json', 'python tools/gemrb_build.py D:/w pr', '"blender.exe" --background']
+    free = ['git status', 'git commit -m "wip(x): y"', 'python tools/session.py status', 'cat build/build.log']
+    bad += [c for c in jobs if check_pre(c, True) != STOP_MSG or check_pre(c)]
+    bad += [c for c in free if check_pre(c, True)]
+    if not stop_requested({}) is False or main_checkout().endswith(('hooks', 'tools')):
+        bad.append('stop_requested')
     post_ok = check_post('python tools/session.py start', {'stdout': 'CLAIMED x\nWORKTREE D:\\w\\x\nVENV v\n'})
     post_none = check_post('python tools/session.py start --dry-run', {'stdout': 'WORKTREE D:\\w\\x'})
     if not post_ok or 'D:\\w\\x' not in post_ok or post_none:
@@ -270,7 +340,7 @@ def main():
     event = data.get('hook_event_name') or ('PreToolUse' if mode == 'pre' else 'PostToolUse')
     session = data.get('session_id')
     if mode == 'pre':
-        msg = check_pre(cmd)
+        msg = check_pre(cmd, stop_requested())
         if msg:
             print(msg, file=sys.stderr)
             return 2
@@ -284,6 +354,7 @@ def main():
         msgs = [ctx] if ctx else []
         try:
             text = '\n'.join(strings(data.get('tool_response'))) + '\n' + str(data.get('error') or '')
+            text += '\n' + redirected_tail(cmd, data.get('cwd'))
             msgs += [m for _, m in seen_filter(session, run_nudge(cmd, text))]
         except Exception:
             pass

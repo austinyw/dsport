@@ -6,6 +6,7 @@ path:line snippets in at most 40 lines, so a doc lookup costs less than grepping
 
 usage: kb.py WORDS... [--src dsport|gemrb|doc|pitfalls ...] [-n N] [--tasks]
        kb.py --for-task SLUG [-n N]     search with the task's title, tags and touches
+       kb.py --read-first SLUG          the READ FIRST lines session.py start prints for the task
 
 Sources: dsport = this checkout's .okf/ (tasks/ only with --tasks), gemrb = the GemRB clone's .okf/
 (ROOT/gemrb/.okf, skipped with a note when absent), doc = GemRB's docs/en (ROOT/gemrb-wt/ship/gemrb/docs/en),
@@ -14,7 +15,8 @@ Ranking: every word in the title or description first, then more distinct words 
 hits, then body hit count. Words match case-insensitively at a word start ("seed" finds "seeds").
 No index: a plain scan of a few hundred files takes well under a second.
 
-Importable: search(words, srcs, n, tasks) -> (hits, notes); task_words(slug) -> words; render(...) -> lines.
+Importable: search(words, srcs, n, tasks) -> (hits, notes); task_words(slug) -> words; render(...) -> lines;
+read_first(slug) -> READ FIRST lines (start-read-first).
 """
 import argparse, math, os, re, sys
 
@@ -23,6 +25,10 @@ import paths  # noqa: E402
 
 MAX_LINES = 40
 SNIP = 150
+READ_FIRST = 4     # most READ FIRST lines session.py start prints
+FLOOR = 0.5        # share of the query's idf weight a READ FIRST match must carry: on the 2026-12-04 open tasks
+                   # hub pages (translator-internals, scenario-format, gemrb-reference) matched at 0.25-0.45
+NO_SIDE = ('project', 'testing', 'reference', 'tasks')   # .okf/ folders whose GemRB side read_first never follows
 SRCS = ('dsport', 'gemrb', 'doc', 'pitfalls')
 STOP = set('a an and are as at be by for from in into is it its of on or the to with without one when '
            'not no do does all every each this that than then via per new use'.split())
@@ -136,10 +142,12 @@ def _rank(units, pats):
     def weight(mask):
         return sum(i for i, f in zip(idf, mask) if f)
 
+    total = sum(idf) or 1
     out = []
     for (all_td, found, head, count), matched, info in units:
         best = max(matched, key=lambda m: weight(m[1]))[0] if matched else None
-        out.append(((all_td, round(weight(found), 2), head, count), sum(found), best, info))
+        w = weight(found)    # last key field: the query's weight this unit carries (read_first's floor)
+        out.append(((all_td, round(w, 2), head, count, round(w / total, 3)), sum(found), best, info))
     return out
 
 
@@ -242,6 +250,74 @@ def task_words(slug):
     return out
 
 
+def _title(p):
+    lines = _read(p)
+    return (_meta(lines)[0] if lines and not p.endswith('.txt') else '') or os.path.basename(p)
+
+
+def _gemrb_side(p):
+    """The first GemRB bundle page a dsport concept's `**GemRB side:**` line names, or None."""
+    for s in _read(p):
+        if s.startswith('**GemRB side:**'):
+            m = re.search(r'`([^`]*/gemrb/\.okf/[^`]+\.md)`', s)
+            q = m and os.path.normpath(m.group(1))
+            return q if q and os.path.isfile(q) else None
+    return None
+
+
+def _line(p, ln=None, head=None):
+    t = _title(p)
+    head = re.sub(r'\[([^\]]*)\]\([^)]*\)|\s*\(.*', r'\1', head or '').strip()   # drop links and asides
+    sect = ' > ' + _snip(head)[:50] if head and head != t else ''
+    return 'READ FIRST %s%s - %s%s' % (_show(p), ':%d' % ln if ln else '', t, sect)
+
+
+def read_first(slug, n=READ_FIRST, floor=FLOOR):
+    """Up to n 'READ FIRST <path>[:line] - <title>' lines for session.py start (start-read-first). Order: the
+    task's own `reads:` entries; the best dsport concept; one GemRB bundle page (a direct match, else the first
+    bundle page that concept's `GemRB side:` line names: task words rarely match the engine's vocabulary);
+    pitfalls.md (all matching bullets make one line); then further dsport concepts. Every match must carry
+    `floor` of the query's idf weight, searched per source: a wrong pointer teaches agents to ignore the
+    line, so no line beats a weak one."""
+    import okf_tasks
+    t = okf_tasks.load().get(slug)
+    if not t:
+        return []
+    out, seen = [], set()
+
+    def add(p, line):
+        k = os.path.normcase(os.path.abspath(p))
+        if k not in seen:
+            seen.add(k)
+            out.append(line)
+
+    for r in t['reads']:
+        p, ln = okf_tasks.read_path(r)
+        add(p, _line(p, ln) if os.path.isfile(p) else 'READ FIRST %s - MISSING' % _show(p))
+    words = task_words(slug)
+    found = {src: [h for h in search(words, (src,), n + 2)[0]
+                   if h[0][4] >= floor and os.path.basename(h[2]) != 'index.md']    # an index only lists pages
+             for src in ('dsport', 'gemrb', 'pitfalls')}
+    ds = found['dsport']
+    if ds:
+        add(ds[0][2], _line(ds[0][2], ds[0][3], ds[0][4]))
+    # the fallback only for port content: a workflow or harness page's GemRB side is not the task's engine part
+    port = ds and os.path.relpath(ds[0][2], paths.CHECKOUT).replace('\\', '/').split('/')[1] not in NO_SIDE
+    if found['gemrb']:
+        h = found['gemrb'][0]
+        add(h[2], _line(h[2], h[3], h[4]))
+    elif port and _gemrb_side(ds[0][2]):
+        g = _gemrb_side(ds[0][2])
+        add(g, _line(g) + ' (GemRB side of %s)' % os.path.basename(ds[0][2]))
+    pits = sorted(found['pitfalls'], key=lambda h: h[3])
+    if pits:
+        add(pits[0][2], 'READ FIRST %s:%s - Pitfalls (matching entries)' % (
+            _show(pits[0][2]), ','.join(str(h[3]) for h in pits)))
+    for h in ds[1:]:
+        add(h[2], _line(h[2], h[3], h[4]))
+    return out[:n]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('words', nargs='*')
@@ -249,7 +325,11 @@ def main(argv=None):
     ap.add_argument('-n', type=int, default=12, help='most non-pitfalls hits (default 12)')
     ap.add_argument('--tasks', action='store_true', help='also search .okf/tasks/')
     ap.add_argument('--for-task', metavar='SLUG')
+    ap.add_argument('--read-first', metavar='SLUG', help="print session.py start's READ FIRST lines for a task")
     a = ap.parse_args(argv)
+    if a.read_first:
+        print('\n'.join(read_first(a.read_first)) or 'no READ FIRST lines')
+        return 0
     words = [w for s in a.words for w in s.split()]
     if a.for_task:
         words += task_words(a.for_task)
