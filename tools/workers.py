@@ -63,7 +63,8 @@ through the AGENTS.md session loop, then stop.
 4. Every follow-up you find (including the work that waits for a needs-user answer) becomes a task file
    in .okf/tasks/ in this task's commit, without asking (AGENTS.md, "File follow-up tasks yourself").
 5. Finish: stop every background task (TaskStop), ExitWorktree with keep, then in the main checkout
-   `.venv/Scripts/python.exe tools/session.py finish <slug>`.
+   `.venv/Scripts/python.exe tools/session.py finish <slug>`. If finish refuses the merge (the suite gate),
+   do what it says in the worktree and finish again; never pass `--force` (the user's alone).
 6. Don't spawn subagents (blocked here). /code-review is allowed only as `/code-review medium <target>`,
    level and target always typed, at most once per task and only when the task asks for a review (an
    upstream PR task always does); never low/high/xhigh/max/ultra (one max review cost more than ten

@@ -13,8 +13,11 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      Tasks tagged `claude-only` / `gemini-only` go only to that harness: --agent names the caller,
                      else it is detected (CLAUDECODE env = Claude Code; ANTIGRAVITY_AGENT env or launched from WSL =
                      Antigravity). --dry-run prints what start would do and changes nothing.
-  session.py finish SLUG [--no-build]   merge task/SLUG into main (index.md conflicts regenerated), remove the
-                            worktree + branch, release the claim, then, only when the merge changed a build input,
+  session.py finish SLUG [--no-build] [--force "REASON"]   merge task/SLUG into main (index.md conflicts
+                            regenerated), but only past the suite gate (tools/receipt.py: a branch changing a build
+                            input, test or run tool needs a matching passing `harness.py --all [--ds2]` receipt per
+                            touched game and a task `verify:` or `verify_none:`; --force is the user's alone, logged in
+                            work/force.log), remove the worktree + branch, release the claim, then, only when the merge changed a build input,
                             a scenario or the harness (mainbuild.request_reason), queue a rebuild of main's game and return
                             (tools/mainbuild.py: one detached rebuilder builds main's latest sources into build/.next,
                             Stage A+B when tools/ changed, else B, log build/build_last.txt, and swaps the game in;
@@ -465,8 +468,32 @@ def remove_worktree(c):
     return True
 
 
+def suite_gate(slug, c, force):
+    """finish-suite-gate: a branch that changes a build input, a test or a run tool merges only with a passing
+    suite receipt per touched game (receipt.check); `--force "<reason>"` (the user only) skips it, logged."""
+    import mainbuild
+    import receipt
+    out = os.path.join(paths.local_path(c['worktree']), 'build')
+    games = [lay.name for lay in mainbuild.games()]
+    problems, notes = receipt.check('HEAD', c['branch'], slug, out, games,
+                                    {lay.name: mainbuild.read_baseline(lay) for lay in mainbuild.games()},
+                                    harness_cmd=lambda g: (f'& "{os.path.join(paths.MAIN, ".venv", "Scripts", "python.exe")}" '
+                                                           f'tools/harness.py --all' + ('' if g == 'ds1' else ' --' + g)))
+    for n in notes:
+        print(f'{slug}: {n}')
+    if not problems or force:     # once per merge, not per refused attempt
+        receipt.log_flaky(slug, out, games, os.path.join(paths.MAIN, 'work', 'flaky.log'))
+    if problems and force:
+        with open(os.path.join(paths.MAIN, 'work', 'force.log'), 'a', encoding='utf-8') as f:
+            f.write(f'{time.strftime("%Y-%m-%d %H:%M")} {slug} {force} | {" / ".join(problems)}\n')
+        print(f'{slug}: suite gate overridden (--force: {force}):\n  ' + '\n  '.join(problems), file=sys.stderr)
+    elif problems:
+        sys.exit(f'{slug}: merge refused (nothing merged), the suite gate (finish-suite-gate):\n  '
+                 + '\n  '.join(problems))
+
+
 def finish(args):
-    opts, (slug,) = parse(args, flags=('--no-build',), positional=1)
+    opts, (slug,) = parse(args, flags=('--no-build',), values=('--force',), positional=1)
     need_main()
     with Lock():
         claims = load(prune_missing=False)
@@ -484,6 +511,7 @@ def finish(args):
             sys.exit(f'{slug}: {c["branch"]} has no commits beyond main (nothing to merge; use drop)')
         changed = None                              # files the merge changed in main (None: not known)
         if not already_merged:
+            suite_gate(slug, c, opts.get('--force'))
             use_wsl_git = _launched_from_wsl()
             before = git('rev-parse', 'HEAD').stdout.strip()
             # the board is generated: a stale copy in main must not block the merge (it is regenerated below)

@@ -3,12 +3,13 @@ type: task
 title: 'session.py finish: refuse a merge without a passing suite receipt'
 description: 'finish merges whatever the worker committed; make it require a harness receipt that matches the branch, for each game the diff touches.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: M
 depends_on: []
 touches: [tools/session.py, tools/harness.py, tools/mainbuild.py, AGENTS.md]
 tags: [workflow, testing, audit]
+verify_none: workflow tooling; proven by `tools/receipt.py --selftest` and a real `harness.py --all` receipt
 generated:
   by: claude-code/claude-fable-5-2
   at: 2026-12-04T05:50:00Z
