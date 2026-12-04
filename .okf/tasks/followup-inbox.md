@@ -24,8 +24,9 @@ generated:
 
 ## Approach
 - New `task_state: proposed`: listed in its own board section with the parent slug, never picked by `session.py start`. A follow-up filed in an unattended worker session is `proposed`, except a fix for a suite failure (those stay `open`, P1-P2).
+- `okf_tasks.py --proposed` prints the inbox: one line per proposed task (slug, size, suggested priority, parent slug, title), grouped by tag, oldest first; `--proposed --long` adds each description. The plain `okf_tasks.py` summary line gains `proposed N`, and workers.py logs the count when it starts and stops, so the user sees it without asking.
 - `okf_tasks.py --promote <slug>... [--priority N]` and `--reject <slug>...` for the user; the board prints the proposed list grouped by tag (ds1, ds2, upstream, workflow) so a batch takes a minute.
 - workers.py summary line shows `proposed:` instead of `filed:`.
 
 ## Done when
-A worker run that files a follow-up leaves it `proposed`; `session.py start --dry-run` never offers it until promoted.
+A worker run that files a follow-up leaves it `proposed`; `session.py start --dry-run` never offers it until promoted. `okf_tasks.py --proposed` lists it with its parent, and `--promote` / `--reject` move it out of the list.
