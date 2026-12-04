@@ -3,7 +3,7 @@ type: task
 title: 'Click aim trusts a view that stood still for one tick; a stalled frame fakes it'
 description: 'record_dialog_starts clicked DS318 with the view still moving (dx 234, dy 234) after one frame without view change, and once a centred click (dx 0, dy 0) started no dialog. Require several still ticks and find out where the centred click went.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: S
 depends_on: []
