@@ -4,7 +4,7 @@ title: 'Scenarios whose expect reads back a value the scenario set'
 description: 'A scan found 24 scenarios with an expect on a global the scenario itself set to that value; check each and make it test the translated behaviour.'
 status: draft
 task_state: open
-priority: 3
+priority: 2
 size: M
 depends_on: []
 touches: [tests/scenarios]
