@@ -3,11 +3,11 @@ type: task
 title: 'Offer GemRB upstream a fix for the quicksave/rest crash with every PC dead'
 description: 'In protagonist mode 2 (IWD) the death screen opens 10 ticks after the last PC is STATE_DEAD; a quicksave or rest key in those ticks reaches GetPC(0, true) == nullptr in CanSave / CanPartyRest and crashes. Reproduced on 0.9.5; same code on master.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 6
 size: S
 depends_on: [/tasks/upstream-getpc-onlyalive.md]
-touches: [.okf/tasks/upstream-all-pcs-dead-crash.md, .okf/tasks/upstream-all-pcs-dead-crash-submit.md]
+touches: [.okf/tasks/upstream-all-pcs-dead-crash.md, .okf/tasks/upstream-all-pcs-dead-crash-submit.md, tests/repro/all_pcs_dead_save.json, tests/repro/all_pcs_dead_rest.json]
 tags: [gemrb, upstream, crash, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
@@ -35,3 +35,8 @@ A quicksave or rest request with every PC dead is refused instead of crashing Ge
 
 ## Done when
 A signed commit on `pr-upstream-all-pcs-dead-crash` with the fix, a test or written repro (an IWD-style quick save just after the last party death), reviewed at `/code-review medium`, and issue/PR drafts in `D:\Downloads\gemrb\pr-text`.
+## Result (2026-12-04)
+- Commit `9138e7b86` on `pr-upstream-all-pcs-dead-crash` (GemRB worktree `D:\Downloads\gemrb\gemrb-wt\pr-upstream-all-pcs-dead-crash`, base `upstream/master` `722720dd5`), signed: `Game: refuse saving and resting while the whole party is dead`. `CanSave` shows `HCStrings::CantSave` and returns -1 when `GetPC(0, true)` is null; `CanPartyRest` returns false instead of `assert(leader)` (`GemRB.RestParty` then falls back to its generic message). `RestPartyInternal` needs no change: its `RestChecks::Area` path runs only after `CanPartyRest` with the same checks.
+- Tests on master (DS game built against the install, `DS_GEMRB` = `pr-upstream-all-pcs-dead-crash-install`): before (parent `722720dd5`) save 0xC0000005, rest 0xC0000409, control PASS; after: all three PASS, no save written. Unit tests: 280 passed, only the 2 known VFS failures. `upstream_check.py lint`: 0 findings; clang-format 17 clean on the changed lines.
+- Repro fixes: on master `GemRB.SaveGame(slot)` without a preview crashes in `SpriteFromPy` (the separate [upstream-savegame-preview-null](/tasks/upstream-savegame-preview-null.md) bug), so `all_pcs_dead_save.json` now calls it like `GUISAVE.QuickSavePressed` (`SaveGame(1, -1, GemRB.GetGamePreview())`). Both repros now expect `True()` like the control: `Dead("Player1")` evaluated false once the death screen ran.
+- Drafts: `D:\Downloads\gemrb\pr-text\issue-upstream-all-pcs-dead-crash.md`, `pr-upstream-all-pcs-dead-crash.md`. No duplicate upstream issue or open PR found.
