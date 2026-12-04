@@ -3,7 +3,7 @@ type: task
 title: 'Harness manual mode: visible check by the user'
 description: 'The user runs harness.py prisoner_free --manual on the visible desktop, frees the prisoner, closes with Alt+F4, and confirms the report shows the recorded play and the archive appears.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/harness-manual-mode.md, /tasks/harness-record-play.md]
@@ -25,6 +25,9 @@ Confirm `--manual` on the visible desktop, which agents may not use (`harness.vi
 
 ## Context
 [Harness: manual mode](/tasks/harness-manual-mode.md) was checked on the hidden desktop only: WM_CLOSE (what Alt+F4 sends) ended the game, and the report came out PASS. A real Alt+F4 in a visible window was not tested. GemRB may handle the close request differently once the window has focus, for example by asking for confirmation.
+
+## User answer (2026-12-03)
+The user ran it on the visible desktop: "it looks like it was recorded". Manual mode and its recording work.
 
 ## For the user
 In a PowerShell window (from `D:\Downloads\gemrb\dsport`):

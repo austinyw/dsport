@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: better animation (more keys or motion capture)'
 description: 'Replace the pilot''s blocky hand-keyed poses with natural motion: more keys and easing, or free motion-capture data retargeted onto the MakeHuman rig.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 6
 size: M
 depends_on: [/tasks/sprite-3d-pilot.md]
@@ -23,7 +23,10 @@ Stand, walk, attacks, cast, hit and die look natural on the rendered figure, and
 
 Result (2026-12-03, hand-keyed, no mocap download): 13 sequences, one per IE stance file, more keys with ease and follow-through, a foot bone; shown to the user? see Open questions.
 
-## Open questions (needs-user)
+## User answer (2026-12-03)
+"Looks great": the hand-keyed motion stays; no motion capture needed. Shown as `check_d1.png` before the camera stretch ([sprite3d-camera-signoff](/tasks/sprite3d-camera-signoff.md)).
+
+## Open questions (answered above)
 - **Look at the motion**: `D:\Downloads\gemrb\dsport\build\sprite3d-anim\check_d1.png` (every sequence, direction SW, half size) or `sheet.png` (full size, directions S, SW, W, N; 3162x13312 px). Good enough, or which sequences need another pass? If hand keys are not enough, say whether a CMU (or other CC0/CC-BY) mocap download is OK.
 - The BAMs (28, `D3HM*`, clown colours) are in `D:\Downloads\gemrb\dsport\build\sprite3d-anim\bam`; the in-game walk-speed check is task [sprite3d-walk-speed-ingame](/tasks/sprite3d-walk-speed-ingame.md).
 

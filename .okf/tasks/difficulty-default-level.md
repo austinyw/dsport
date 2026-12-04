@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: which level the game starts at, and the damage suppression'
 description: 'The game starts at GemRB slider 3 (HARD = DS Hard: monsters +1 to-hit) and Suppress Extra Difficulty Damage cancels the +25/+50 % DMG values; the user picks the default level and whether the suppression goes.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 6
 size: S
 depends_on: [/tasks/difficulty-monster-tohit-build.md]
@@ -27,6 +27,10 @@ A new game starts at DS Balanced, and the user's enemy damage values for Hard an
 ## Questions for the user
 1. Which slider value does a new game start at? Options: (a) set `Difficulty Level = 2` (CORE = Balanced) in `darksun.ini` and make the port's HP rolls not depend on it (a DS `SetupHP` override); (b) keep slider 3 and move the mapping so HARD = Balanced (then only INSANE is above it: DS Hard and Hideous would share or one is lost); (c) keep it as built (default = DS Hard).
 2. Drop `Suppress Extra Difficulty Damage = 1` so the DMG row works? With the build's table, slider 3 then gives +25 % instead of GemRB's +50 % that combat-pacing removed.
+
+## User answers (2026-12-03)
+1. **A new game starts at DS Balanced**: option (a), `Difficulty Level = 2` (CORE = Balanced) in `darksun.ini`, with a DS `SetupHP` override so PC HP rolls do not depend on the slider.
+2. **Keep the damage values the user gave before** (+25 % enemy damage on Hard, +50 % on Hideous, -10 % on Easy, see the [idea](/ideas/difficulty-monster-tohit.md)): drop `Suppress Extra Difficulty Damage = 1` so the DMG row applies, and check that Balanced gets no extra damage and that the XP row is as the idea says.
 
 ## Approach (after the answer)
 Change `darksun.ini` / `tools/difficulty.py` `LEVELS` as chosen; run `difficulty_monster_tohit`, `bout_pacing` and all scenarios.

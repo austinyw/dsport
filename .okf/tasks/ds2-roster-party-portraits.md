@@ -18,6 +18,9 @@ generated:
 
 **Opened (agent, 2026-12-03):** follow-up of [ds2-roster-fidelity](/tasks/ds2-roster-fidelity.md); waits for [ds2-roster-dosbox-check](/tasks/ds2-roster-dosbox-check.md).
 
+## From the DOSBox check (user, 2026-12-03)
+Create party starts empty; an empty party at game start gets DS2's default characters. So: an empty created party means the default party, not a choice of three. Find which roster entries are that default party (the DS2 EXE or CHARSAVE.GFF order; if it cannot be read, ask the user for a screenshot of the default party in game: a `needs-user` step) and their portraits.
+
 ## Do
 - Group `parties_ds2.txt` as DS2's new game does (one default party, or keep three parties if DS2 lets the player pick from the ten; say so in the file header).
 - Set each member's `portrait` to the `D2Pnnn` the user's screenshots show (the portraits are built by `tools/portraits.py` from RESOURCE.GFF `PORT`).
