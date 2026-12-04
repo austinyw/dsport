@@ -20,6 +20,12 @@ import gplir
 from translate import core as C
 
 NEW = 9999
+# Merchants with the Identify service: {DS merchant object id: gold per item} (task identify-service-ds1-stores).
+# Athas has no temples and magic is outlawed, so only a merchant whose story fits identifies:
+#   107 Kel (D1RG1A caravan wagon): a former mage who sells 'unique items collected from all over Athas'
+#   under a false name ('I dare not even practice as a mage any longer', @2192/@2322). Item values are
+#   large (a +1 Axe is 18300), so 500 rather than BG2's 100.
+IDENTIFY = {'ds1': {107: 500}}
 SELF = (6, 7)                       # gname slots that hold the object running the code
 
 
@@ -187,6 +193,7 @@ def write_sources(ctx, cre_names, src_dir):
         name = cre_names.get(oid) or f'Merchant {oid}'
         res, drinks = taverns.get(oid, ('', []))
         storesrc.dump(os.path.join(d, sto_name(oid) + '.yaml'), sto_name(oid), oid,
-                      ctx.string_ref(name), sorted(stock.items()), drinks, res)
+                      ctx.string_ref(name), sorted(stock.items()), drinks, res,
+                      IDENTIFY.get(getattr(ctx, 'game', 'ds1') or 'ds1', {}).get(oid, 0))
         n += 1
     return n
