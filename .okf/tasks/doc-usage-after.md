@@ -1,0 +1,28 @@
+---
+type: task
+title: 'Doc usage after the lookup wording: measure 50 worker runs'
+description: 'Re-run tools/doc_usage.py --last 50 once 50 worker runs have finished after worker-prompt-doc-lookups, and record the after table against the before one.'
+status: draft
+task_state: open
+priority: 3
+size: S
+depends_on: [/tasks/worker-prompt-doc-lookups.md]
+touches: [.okf/tasks/worker-prompt-doc-lookups.md]
+tags: [workflow, docs, audit]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-04T09:00:00Z
+---
+
+# Doc usage after the lookup wording: measure 50 worker runs
+
+**Opened:** follow-up of [worker-prompt-doc-lookups](/tasks/worker-prompt-doc-lookups.md), whose before table covers 231 runs (2026-12-01..04).
+
+## Approach
+- Start only when at least 50 finished worker runs postdate the worker-prompt-doc-lookups merge (count the `DONE` lines in `work/worker-logs/summary.log` after it; if fewer, leave the task open and stop).
+- `tools/doc_usage.py --last 50` (add `--since` the merge date to be sure no older run is counted); paste the after table next to the before one in worker-prompt-doc-lookups.md.
+- Check `consulted:` appears in the summary.log lines of those runs.
+- If the targets are missed (pitfalls or kb.py in most runs that hit a failing run; GemRB bundle or doc/en in most runs that read GemRB source), file a task with the next wording or tooling change (e.g. kb.py run by session.py start for the task, or by the harness on a FAIL).
+
+## Done when
+The after table is in worker-prompt-doc-lookups.md, with a one-line verdict per target.
