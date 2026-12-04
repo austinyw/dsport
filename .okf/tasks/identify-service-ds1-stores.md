@@ -33,7 +33,7 @@ DS1's eight stores (`work/ds1/src/stores`) and the people around them, checked a
 - **No**: Jark (ST000106, obsidian weapons), Maris (ST000228, a former psionics instructor at Draj, `@3771`: psionics, not magic), Melkor (ST000233, tavern), the Serf (ST000234), the Bowyer, the Armor and Weapon Merchants (ST000283-285). Nothing in DS1 ties them to magic, and magic is outlawed.
 
 ## Result (2026-12-04)
-`translate/stores.IDENTIFY = {'ds1': {107: 500}}`; `write_sources` passes it to `storesrc.dump`, which writes `id_price` into ST000107.yaml (Stage A). New scenario `kel_identify`: Kel's built store offers Identify at 500 and identifying the unidentified +1 Axe there costs 500 and reveals its name. Jark stays plain (`store_services` still checks his store shows no service row). Doc: [Item conversion](/conversion/item-conversion.md), "Identification".
+`translate/stores.IDENTIFY = {'ds1': {107: 500}}`; `write_sources` passes it to `storesrc.dump`, which writes `id_price` into ST000107.yaml (Stage A). New scenario `kel_identify`: Kel's built store offers Identify at 500 and identifying the unidentified +1 Axe there costs 500 and reveals its name. Jark stays plain (`store_services` still checks his store shows no service row). Doc: [Item conversion](/conversion/item-conversion.md), "Identification". `--all -j4`: 130/131, only arena_opening's dice-dependent "Celgor fights" expect (fails and passes on the same build; filed [arena-opening-celgor-swing-flaky](/tasks/arena-opening-celgor-swing-flaky.md)).
 
 ## Question for the user (answered above)
 1. Should every DS1 merchant identify (BG2's merchants mostly do), only some (which?), or only temples once [temple-services](/tasks/temple-services.md) adds them?
