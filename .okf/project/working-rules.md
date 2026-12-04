@@ -53,4 +53,4 @@ A full `build_game.py ab` takes 11 min alone and up to ~18 with other sessions r
 
 ## Knowledge
 - This bundle replaces PLAN.md, NOTES.md, FEATURES.md and the docs/ notes (removed 2026-11-24). Record durable findings in the relevant concept, open work as a task in [/tasks/](/tasks/index.md), and the user's ideas in [/ideas/](/ideas/index.md).
-- Token economy (user idea, accepted): prefer local tools and scripts that print compact summaries over reading large files or logs into context; review periodically which tasks are token-heavy ([task](/tasks/token-usage-review.md)).
+- Token economy (user idea, accepted): prefer local tools and scripts that print compact summaries over reading large files or logs into context; review periodically which tasks are token-heavy ([task](/tasks/token-usage-review.md)). `tools/token_report.py` ranks what the worker logs carried; `tools/pydef.py FILE [NAME]` reads a Python file by outline or by function instead of whole (the translator modules are 16-31 k tokens each).
