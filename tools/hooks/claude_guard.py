@@ -8,7 +8,7 @@ Registered in .claude/settings.json (Claude Code only; Gemini does not read it):
 Doc nudges (added context, never a block; each key once per session, state in %TEMP%/claude_guard/<session>.json):
   pre on Read|Grep|Glob and shell calls that touch GemRB source (gemrb-wt/<wt>/gemrb or gemrb/gemrb: core,
       plugins, GUIScripts): the GemRB bundle page for that folder (AREA_PAGES / CORE_FILES, else the index),
-      plus gemrb-facts.md and the dsport concept when one exists. Once per folder.
+      plus gemrb-facts.md and the dsport concept when one exists. Once per bundle page.
   post (PostToolUse and PostToolUseFailure) on harness.py / build_game.py / build_ds2.py whose output has
       FAIL / Traceback / error lines: up to three matching pitfalls.md entries (tools/kb.py matcher).
   claude_guard.py --selftest
@@ -149,11 +149,13 @@ def source_nudge(text):
     if not area:
         return None
     key, page, concept = area
-    msg = (f'GemRB bundle page for this area: {bundle_root()}/{page} (describes upstream master; our binary is '
-           f'0.9.5, so check the ship tree for the shipped code). Grep {FACTS} first: facts already read from this source.')
+    msg = (f'Before reading more of this C++: Grep {FACTS} (facts already read from this source), then Read the '
+           f'GemRB bundle page for this area: {bundle_root()}/{page} (it describes upstream master; our binary is '
+           f'0.9.5, so confirm details in the ship tree).')
     if concept:
-        msg += f' dsport concept for it: {concept}.'
-    return 'src:' + key, msg
+        msg += f' Also Read the dsport concept for it: {concept}.'
+    # keyed by page, not folder: two folders that map to one page (FXOpcodes, core/Effect*) nudge once
+    return 'src:' + page, msg
 
 
 def pitfall_hits(names, err_lines):
@@ -243,6 +245,8 @@ def selftest_nudges():
     first = seen_filter(sess, [source_nudge(core)])
     again = seen_filter(sess, [source_nudge(core.replace('Actions', 'Triggers'))])
     other = seen_filter(sess, [source_nudge('grep -n x D:\\Downloads\\gemrb\\gemrb\\gemrb\\core\\Scriptable\\Actor.cpp')])
+    fx = seen_filter(sess, [source_nudge('D:/Downloads/gemrb/gemrb-wt/ship/gemrb/plugins/FXOpcodes/FXOpcodes.cpp')])
+    fx_again = seen_filter(sess, [source_nudge('D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/EffectQueue.cpp')])
     os.remove(os.path.join(tempfile.gettempdir(), 'claude_guard', sess + '.json'))
     if not first or 'subsystems/gamescript.md' not in first[0][1] or 'gemrb-script-execution' not in first[0][1]:
         bad.append('nudge: first core read')
@@ -250,6 +254,8 @@ def selftest_nudges():
         bad.append('nudge: repeated folder')
     if not other or 'scriptable-hierarchy' not in other[0][1]:
         bad.append('nudge: other folder')
+    if not fx or 'effects-and-opcodes' not in fx[0][1] or fx_again:
+        bad.append('nudge: same page from two folders %r %r' % (fx, fx_again))
     for t in ['tools/harness.py', 'D:/Downloads/gemrb/dsport/gemrb/GUIScripts/x.py', 'build/ds1/gui/GUIScripts']:
         if source_nudge(t):
             bad.append('nudge: not GemRB source ' + t)
