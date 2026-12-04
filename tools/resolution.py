@@ -2,7 +2,7 @@
 
 GemRB has no GUI-only scale; in fullscreen SDL stretches the whole logical screen to the
 desktop, so the logical height decides how big the interface looks (installer-resolution-default).
-Height 768 (or the desktop height when smaller), width = height x desktop aspect, rounded to
+Height 1080 (user choice, resolution-default-user-check; or the desktop height when smaller), width = height x desktop aspect, rounded to
 even and kept within 1024..5120 (the widths the widescreen/ultrawide scenarios cover).
 
 `DS_RES=WxH` overrides the detection. `python tools/resolution.py` prints the pick;
@@ -10,7 +10,7 @@ even and kept within 1024..5120 (the widths the widescreen/ultrawide scenarios c
 """
 import os, sys
 
-HEIGHT = 768
+HEIGHT = 1080
 MIN_W, MAX_W = 1024, 5120
 FALLBACK = (1024, 768)
 
@@ -50,13 +50,14 @@ def default():
 
 def selftest():
     checks = [
-        (pick((1920, 1080)) == (1366, 768), '1920x1080 -> 1366x768'),
-        (pick((2560, 1440)) == (1366, 768), '2560x1440 -> 1366x768'),
-        (pick((5120, 1440)) == (2730, 768), '5120x1440 -> 2730x768'),
-        (pick((3440, 1440)) == (1834, 768), '3440x1440 -> 1834x768'),
+        (pick((1920, 1080)) == (1920, 1080), '1920x1080 -> 1920x1080'),
+        (pick((2560, 1440)) == (1920, 1080), '2560x1440 -> 1920x1080'),
+        (pick((5120, 1440)) == (3840, 1080), '5120x1440 -> 3840x1080'),
+        (pick((3440, 1440)) == (2580, 1080), '3440x1440 -> 2580x1080'),
         (pick((1280, 720)) == (1280, 720), '1280x720 -> 1280x720'),
-        (pick((1280, 1024)) == (1024, 768), '5:4 -> 1024x768 (min width)'),
-        (pick((15360, 1440)) == (5120, 768), '96:9 -> 5120 cap'),
+        (pick((1280, 1024)) == (1280, 1024), '5:4 1280x1024 -> 1280x1024'),
+        (pick((15360, 1440)) == (5120, 1080), '96:9 -> 5120 cap'),
+        (pick((1024, 600)) == (1024, 600), '1024x600 -> 1024x600 (min width)'),
         (pick(None) == FALLBACK, 'no desktop -> 1024x768'),
     ]
     bad = [name for ok, name in checks if not ok]

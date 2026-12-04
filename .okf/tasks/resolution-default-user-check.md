@@ -3,7 +3,7 @@ type: task
 title: 'User checks the desktop-derived play resolution in fullscreen'
 description: 'The play cfg now gets the desktop aspect at height 768 (2730x768 on a 5120x1440 desktop); the user checks GUI size and map view in fullscreen and picks the height or Fullscreen default.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: S
 depends_on: [/tasks/installer-resolution-default.md]
@@ -53,6 +53,12 @@ The extra cfgs share the game's saves; delete them afterwards (`Remove-Item D:\D
 
 ## Done when
 The user has answered; any change to `HEIGHT` or `Fullscreen` is made and the play cfg rebuilt.
+
+## Outcome (2026-12-04)
+- `tools/resolution.py`: `HEIGHT = 1080`; selftest now 1920x1080 -> 1920x1080, 2560x1440 -> 1920x1080, 5120x1440 -> 3840x1080, 3440x1440 -> 2580x1080, small desktops keep their own height (9 checks, ok).
+- `tools/build_game.py`: `Fullscreen=1` in the play cfg only; the test cfg keeps `Fullscreen=0` (hidden-desktop harness).
+- `install.py --res` help and the GemRB reference's "Default play resolution" updated.
+- The worktree build regenerated the play cfg; main's `build/darksun-ds1.cfg` is rewritten by main's next build after the merge.
 
 ## Depends on
 - [installer-resolution-default](/tasks/installer-resolution-default.md)
