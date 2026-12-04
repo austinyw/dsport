@@ -3,7 +3,7 @@ type: task
 title: 'UI: find and extract the paper and bone window frames'
 description: 'DS2 draws notes and item pop-ups on torn parchment and the loot window in a frame of lashed bones; find that art in RESOURCE.GFF (DS2, and DS1 if it has it) and write it as build output the GUI can use.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
@@ -33,3 +33,6 @@ The build writes the paper and bone frame images for both games (or says which g
 
 ## Depends on
 - Nothing.
+
+## Result (2026-12-04)
+Done: `dialogui.frames()` (run by `dialogui.main` in Stage A for both games) writes the paper pieces `DSPAP*` (BMP 15001), the bone pieces `DSBON*` (BMP 13008, per-game rims), and whole `DSBONE`, `DSPAPI` (15000), `DSSCROL` (17000), `DSNOTE` (12001, DS2 only: DS1 lacks the full-width note sheet). Ids, sizes and limits in [DS2 screen captures](/reference/ds2-captures.md) "Window frames"; `dialogui.assemble()` builds any-size windows from the pieces (checked at 240x180, 180x90, 80x45 for both games).
