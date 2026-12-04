@@ -784,14 +784,20 @@ def TrackDialogOpen():
 	if pc:
 		last[pc] = who
 	busy = S.get("orders", {})
-	ago = round(time.time() - busy[pc], 2) if pc in busy else None
-	ordered = ago is not None and ago < ORDER_KEEP
+	frames = S.get("frame", 0) - busy[pc][0] if pc in busy else None
+	ago = round(time.time() - busy[pc][1], 2) if pc in busy else None
+	ordered = frames is not None and frames <= ORDER_KEEP
 	S["orders"] = {}   # a dialog a script starts right after this one ends was not ordered
-	Emit("dialog_open", who=who, pc=pc, area=S.get("area"), same=same, ordered=ordered, busy=ago)
+	Emit("dialog_open", who=who, pc=pc, area=S.get("area"), same=same, ordered=ordered, busy=ago,
+	     frames=frames)
 
 
-ORDER_TICK = 1     # ms: every frame
-ORDER_KEEP = 0.5   # s: a PC busy this recently before its dialog started ordered it
+ORDER_TICK = 0     # ms: every frame. Not 1: Timer::NextFireDate sets fireDate = now + interval after the
+                   # call, and the next frame compares it with a time read just after this frame's timers,
+                   # so a 1 ms timer can skip a frame and miss a talk's 1-2 busy frames
+ORDER_KEEP = 15    # frames: a PC busy this recently before its dialog started ordered it. Frames, not
+                   # seconds: under load (harness --all -j4) the few frames between a talk's release and
+                   # DialogStarted (0.08 s alone) passed 0.5 s (record-dialog-starts-parallel-flake)
 
 
 def PollOrders():
@@ -799,17 +805,18 @@ def PollOrders():
 	A player's talk queues NIDSpecial1 on the PC (GameControl::TryToTalk; the PC walks to the target, then
 	BeginDialog starts the dialog and releases the action), a script's StartDialog/StartDialogNoSet queues
 	on the NPC, so TrackDialogOpen reports "ordered" when the speaking PC was busy within ORDER_KEEP
-	("busy": how long ago, about one frame for a talk). Every frame, not on Tick: GemRB runs the timers
+	("frames": how many frames ago, a few for a talk; "busy": the same in seconds). Every frame, not on Tick: GemRB runs the timers
 	at the start of a frame and handles input at its end, so a click's (or a harness step's) action is
 	seen here before the next GameLoop runs it, while a talk to an adjacent actor runs within one game
 	update, which Tick's 250 ms misses. A PC still walking on the player's order when a script starts a
 	dialog, or ordered within ORDER_KEEP before it, reads as ordered too."""
+	S["frame"] = S.get("frame", 0) + 1
 	if not Recording() or InDialog():
 		return
-	busy, now = S.setdefault("orders", {}), time.time()
+	busy, mark = S.setdefault("orders", {}), (S["frame"], time.time())
 	for i in range(1, GemRB.GetPartySize() + 1):
 		if not GemRB.EvaluateString("ObjectActionListEmpty(Player%d)" % i, True):
-			busy[i] = now
+			busy[i] = mark
 
 
 # ---------------------------------------------------------------- dialog model
