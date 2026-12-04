@@ -14,7 +14,8 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      else it is detected (CLAUDECODE env = Claude Code; ANTIGRAVITY_AGENT env or launched from WSL =
                      Antigravity). --dry-run prints what start would do and changes nothing.
   session.py finish SLUG [--no-build]   merge task/SLUG into main (index.md conflicts regenerated), remove the
-                            worktree + branch, release the claim, then queue a rebuild of main's game and return
+                            worktree + branch, release the claim, then, only when the merge changed a build input,
+                            a scenario or the harness (mainbuild.request_reason), queue a rebuild of main's game and return
                             (tools/mainbuild.py: one detached rebuilder builds main's latest sources into build/.next,
                             Stage A+B when tools/ changed, else B, log build/build_last.txt, and swaps the game in;
                             concurrent finishes coalesce into one more build). Leave the worktree and stop any
@@ -481,8 +482,10 @@ def finish(args):
         already_merged = (not has_branch) or (not ahead and (is_merged_branch(c['branch']) or not is_reg))
         if not ahead and not already_merged:
             sys.exit(f'{slug}: {c["branch"]} has no commits beyond main (nothing to merge; use drop)')
+        changed = None                              # files the merge changed in main (None: not known)
         if not already_merged:
             use_wsl_git = _launched_from_wsl()
+            before = git('rev-parse', 'HEAD').stdout.strip()
             # the board is generated: a stale copy in main must not block the merge (it is regenerated below)
             git('restore', '--source=HEAD', '--worktree', '--', '.okf/tasks/index.md', check=False, wsl=use_wsl_git)
             r = git('merge', '--no-ff', '--no-edit', c['branch'], check=False, wsl=use_wsl_git)
@@ -504,6 +507,8 @@ def finish(args):
             subprocess.run([sys.executable, os.path.join(paths.HERE, 'okf_tasks.py')], cwd=paths.MAIN, capture_output=True)
             if git('status', '--porcelain', '--', '.okf/tasks/index.md', wsl=use_wsl_git).stdout.strip():
                 git('commit', '-q', '-m', f'task board after merging {slug}', '--', '.okf/tasks/index.md', wsl=use_wsl_git)
+            d = git('diff', '--name-only', before, 'HEAD', check=False)
+            changed = d.stdout.split() if before and not d.returncode else None
         removed = remove_worktree(c)
         if has_branch:
             br = git('branch', '-d', c['branch'], check=False)
@@ -517,8 +522,15 @@ def finish(args):
         print(f'CLEANED UP {slug} (already merged into main); {tail}')
     else:
         print(f'MERGED {slug} into main; {tail}')
-    if '--no-build' not in opts:
+    if '--no-build' in opts:
+        return
+    import mainbuild
+    why = mainbuild.request_reason(changed) if changed is not None else 'build'
+    if why:
         rebuild_main()
+    else:
+        print('main rebuild not needed: the merge changes no build input, scenario or harness '
+              '(mainbuild.request_reason; `session.py rebuild` forces one)')
 
 
 def rebuild_main():
