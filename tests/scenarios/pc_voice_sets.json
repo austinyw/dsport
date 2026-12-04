@@ -1,0 +1,14 @@
+{
+  "name": "pc_voice_sets",
+  "about": "Pregen party 1 (SetupGame.CreateParty): each PC's voice set matches its IE_SEX (DSCharGenRules.PC_VOICES: men the demo's male001, women none, since DS1/DS2 ship no PC barks). The party has men and women. Custom PCs are checked in chargen_rules. Task pc-voice-sets.",
+  "start": {
+    "area": "D1RG2A",
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 800},
+    {"py": "import DSCharGenRules as R\nfrom ie_stats import IE_SEX\nseen = set()\nfor slot in range(1, GemRB.GetPartySize() + 1):\n    sex = GemRB.GetPlayerStat(slot, IE_SEX)\n    voice = GemRB.GetPlayerSound(slot).lower()\n    want = R.PC_VOICES.get(sex, '').lower()\n    print('[voice] slot %d sex %d voice %r' % (slot, sex, voice))\n    assert voice == want, ('voice by sex', slot, sex, voice, want)\n    seen.add(sex)\nassert seen >= {1, 2}, ('party 1 has men and women', seen)\nprint('voices ok')", "time": 1500},
+    {"log": "voices ok", "label": "pregen voices match sex"}
+  ]
+}
