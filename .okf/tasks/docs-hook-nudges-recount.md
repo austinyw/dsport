@@ -5,6 +5,8 @@ description: 'After about 30 more worker sessions, count source-area and pitfall
 status: draft
 task_state: open
 priority: 4
+wait_runs: 30
+wait_since: '2026-12-04 01:44:42'
 size: S
 depends_on: [/tasks/docs-hook-nudges-adoption.md]
 touches: [tools/hooks/claude_guard.py]
@@ -17,6 +19,8 @@ generated:
 # Recount guard doc-nudge follow-through after the firmer wording
 
 **Opened (docs-hook-nudges-adoption, 2026-12-04):** the first count found 4 source-area nudges in one session, 0 followed by a Read of the bundle page, and 0 pitfall nudges. The wording was made firmer ("Before reading more of this C++: Grep gemrb-facts.md ..., then Read the GemRB bundle page ...") and the once-per-session key became the bundle page.
+
+**Deferred (2026-12-04):** a worker claimed this after only 3 sessions had run since the adoption merge (934d6a2, 2026-12-04 01:44). Added a `wait_runs: 30` gate from that time so the board holds it back until enough worker runs exist.
 
 ## Approach
 1. Wait until about 30 worker sessions have run after 2026-12-04 (count `*.jsonl` under `~/.claude/projects/D--Downloads-gemrb-dsport*/` newer than the adoption merge). If there are fewer, put the task back to open and stop.
