@@ -3,7 +3,7 @@ type: task
 title: 'Guard hook: point at the matching doc when an agent reads GemRB source or a run fails'
 description: 'Extend claude_guard.py to add a short note with the relevant bundle page on the first read into GemRB core, and the matching pitfalls on a failing harness or build run.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 2
 size: M
 depends_on: [/tasks/kb-lookup-tool.md]
