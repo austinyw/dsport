@@ -146,8 +146,10 @@ def run_commit(sha, date, subject, games, log):
         env = dict(os.environ, DS_WORK=work, DS_OUT=os.path.join(WT, 'build'),
                    DS_EXTRACT=os.path.join(MAIN, 'extract'), DS_REF=os.path.join(MAIN, 'ref'))
         env.pop('DS_WORKTREES', None)
-        if re.search(r"join\(GEMRB, 'Dark Sun'\)", paths_src):
-            env['DS_GEMRB'] = FAKE_ROOT              # that era's paths.py reads demo and games from GEMRB
+        if re.search(r"join\(GEMRB, 'Dark Sun'\)", paths_src) or 'DS_GEMRB' in paths_src:
+            # the paths era read demo (and early on the games) from GEMRB, default the workspace root,
+            # whose demo/ is gone since ship-own-gemrb-build: point it at FAKE_ROOT's junctions
+            env['DS_GEMRB'] = FAKE_ROOT
         rows = []
         for game in games:
             script = 'build_game.py' if game == 'ds1' else 'build_ds2.py'

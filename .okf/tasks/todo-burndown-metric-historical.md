@@ -3,7 +3,7 @@ type: task
 title: 'Backfill the untranslated-site history from git'
 description: 'Fill work/todo-history.csv with the TODO-site totals of past commits by re-running the translator at each one, so the burn-down starts at 2026-11-23 and not today.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 2
 size: M
 depends_on: [/tasks/todo-burndown-metric.md]
@@ -37,3 +37,9 @@ generated:
 - The newest backfilled row equals the live metric's number for the same commit.
 - The board's delta line and the table in the bundle are generated from that file.
 - No leftover worktrees (`git worktree list` shows only claimed tasks).
+
+## Result (2026-12-04)
+- `work/todo-history.csv`: DS1 rows for all 34 sampled commits, 2026-11-23 20:07 (9a2dc21, 2,642) to adf7398 (**1,910**, the live metric's number for the same commit). The counter also reads `todo_script_dialogs.txt` (user decision); counting the region files alone gave 1,440. DS2 rows: 233e2d9 6,267, 8c71b5c 6,053, 14ea64a 4,986. `failed` rows: fb61ef3, where DS2 Stage A only extracted, and c6d9737 onwards, where it hits KeyError `IT1R` (fixed on ds2-main-build-baseline's branch; once that merges, `--retry-failed` fills these rows).
+- Sampled at up to four commits per day, not every translator commit: Stage A took 80-880 s per commit, and the sampled run took about 3 h. The 12-01 commits first failed because their `paths.py` read `demo/` from `DS_GEMRB`, which falls back to the workspace root, whose `demo/` is gone. The tool now sets `DS_GEMRB` to its scratch root whenever `paths.py` reads it.
+- Table, largest drops and rises: `tools/todo_history.py --table`, copied into [GPL script translation](/translation/gpl-script-translation.md). The three rises are recounts (script-started dialogs, dialog code into BCS, USEWITH replies), not regressions.
+- No scratch worktree is left behind (`dsport-hist` is removed after each run).
