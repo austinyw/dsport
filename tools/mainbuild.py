@@ -27,6 +27,8 @@ build log OUT/build_last.txt (the latest build), serve's own log OUT/rebuild.log
 usage: mainbuild.py [queue]   request a rebuild of this checkout's game, start a serve if none runs, print the state
        mainbuild.py serve     run the rebuild loop here (what queue starts in the background)
        mainbuild.py status    the state, whether a serve is running, and main's baseline
+       mainbuild.py --selftest   check request_reason, which finish uses to skip merges that change no build
+                              input, scenario or harness (finish-rebuild-scope)
 Acts on this checkout's OUT/WORK (paths.py): finish runs it from the main checkout; running it in a worktree tests it
 on the worktree's own build.
 """
@@ -417,6 +419,39 @@ def spawn():
         out.close()
 
 
+SCENARIO_SIDE = ('tests/', 'tools/harness.py')    # what baseline_key covers besides the game
+
+
+def request_reason(files):
+    """What a merge that changed `files` (repo paths) asks of the rebuilder (finish-rebuild-scope): 'build' when
+    one is a build input (buildstamp: a build, then a baseline), 'baseline' when one is a scenario or the harness
+    (baseline_key: the suite reruns on the same game), else None. Workflow tools (session.py, kb.py, workers.py,
+    hooks), other dev tools, .okf/ and docs change neither, so finish starts no serve for them."""
+    import buildstamp
+    files = [f.replace('\\', '/') for f in files if f]
+    modules = None
+    for f in files:
+        if f.split('/')[0] in buildstamp.INPUTS:
+            if modules is None:
+                modules = buildstamp.build_modules()
+            if buildstamp._is_input(f, modules):
+                return 'build'
+    return 'baseline' if any(f.startswith(SCENARIO_SIDE) for f in files) else None
+
+
+def _selftest():
+    cases = [(['.okf/tasks/x.md', 'AGENTS.md'], None), (['tools/session.py', 'tools/kb.py', 'tools/workers.py'], None),
+             (['tools/hooks/claude_guard.py', 'tools/mainbuild.py', 'tools/buildstamp.py'], None),
+             (['tools/harness.py'], 'baseline'), (['tests/scenarios/arena_opening.json'], 'baseline'),
+             (['tools/translate/driver.py', 'tools/kb.py'], 'build'), (['gemrb/GUIScripts/x.py'], 'build'),
+             (['tools/build_game.py', 'tests/x.json'], 'build'), ([], None)]
+    bad = [(fs, want, request_reason(fs)) for fs, want in cases if request_reason(fs) != want]
+    for fs, want, got in bad:
+        print(f'FAIL request_reason({fs}) = {got}, want {want}')
+    print('selftest: ' + ('FAILED' if bad else 'ok'))
+    return 1 if bad else 0
+
+
 def request():
     """Flag that main's sources changed and make sure a serve will handle it. Returns at once."""
     prev = read_state()
@@ -466,5 +501,7 @@ if __name__ == '__main__':
         print(f'baseline: {describe_baseline()}')
         if ds2_present():
             print(f'baseline DS2: {describe_baseline(paths.DS2)}')
+    elif cmd == '--selftest':
+        sys.exit(_selftest())
     else:
         sys.exit(__doc__)

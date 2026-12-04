@@ -244,6 +244,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Exits behind deeper logic](exits-behind-logic.md) - 12 regions have exits whose handlers do more than TELEPORT; find and connect them. (P2, M)
 * [Faster builds](faster-builds.md) - Find where tools/build_game.py spends its time (a worktree build took 5 min 15 s on 2026-11-27; the docs say ~70 s) and speed it up. (P2, M)
 * [FIGHT: start combat at a cell](fight-combat-start.md) - Translate FIGHT (combat at the precomputed tile) instead of mapping it to Enemy() on the speaker. (P2, M)
+* [session.py finish queues a main rebuild only for build or scenario changes](finish-rebuild-scope.md) - A merge that changes only workflow tooling, docs or tasks no longer starts mainbuild.py; build inputs queue a build, tests/ and the harness queue a baseline. (P2, S)
 * [Freed prisoner (319) can be talked to only after a delay](freed-prisoner-talk-delay.md) - Bug (user-confirmed twice): after freeing the prisoner, the CLONEd 319 cannot be talked to for a few seconds. (P2, S)
 * [Fullscreen and switching fullscreen/windowed](fullscreen-toggle.md) - The game runs fullscreen, and switching between fullscreen and windowed keeps the display, GUI and mouse working. (P2, S)
 * [Link GemRB bundle pages from dsport concepts and task templates](gemrb-bundle-links.md) - dsport concepts are read in 89% of runs because tasks link them; link the matching GemRB bundle and doc/en pages from those concepts so the same path leads there. (P2, S)
