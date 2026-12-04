@@ -8,11 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 2ae045e: **1910** untranslated GPL sites (no change since 2af00f1); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at 2ae045e: **4934** untranslated GPL sites (no change since 2af00f1); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 489 of 649 tasks done (+51 done, +73 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
-
-## In progress
-
-* [Offer the IsDualClassed bit-scan fix to GemRB upstream](dualclass-upstream-mr.md) - GUICommon.IsDualClassed scans multi-class bits 1..15 only; DSCharGenRules monkey-patches it with a 40-line copy so the psionicist (bit 21) is found. Fix it upstream, then drop the copy. (P7, S)
+* **Progress**: 490 of 650 tasks done (+52 done, +74 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -174,6 +170,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### upstream
+* [Upstream: guard IsDualClassedDetailed table lookups and drop its stray print](upstream-dualclass-lookup-guards.md) - Pre-existing robustness nits in GemRB GUICommon.IsDualClassedDetailed found by the dualclass-upstream-mr review: unchecked FindValue results, debug print, repeated GetRowName. (P9, S, from dualclass-upstream-mr)
 
 ### workflow
 * [session.py finish turns a worker's open follow-ups into proposed](worker-followups-enforce-proposed.md) - The proposed inbox relies on the worker prompt; make finish (or the guard) check new task files a worker branch adds and set them proposed unless they fix a suite failure. (P3, S, from followup-inbox)
@@ -668,6 +667,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [A missing sound CHA_sm00 is looked up in the arena opening](cha-sm00-sound-warning.md) - creature_spell_damage logs "Couldn't find 'CHA_sm00'" (acm/wav/ogg) once: some resource names a sound the build does not ship. Find who asks for it and ship or drop it. (P7, S)
 * [pickup_pile and talk_click_far_serf still fail under -j4 (pass on rerun)](click-scenarios-flaky-j4.md) - Both failed in a full -j4 run on 2026-12-03 and passed on the serial rerun, after pickup-pile-flaky and click-off-screen-under-load were closed. (P7, S)
 * [Support the German DS1 (Steam "Dark Sun-GER")?](ds1-german-version.md) - Decide whether the port should convert the German DS1 that ships on Steam, and what that would take. (P7, M)
+* [Offer the IsDualClassed bit-scan fix to GemRB upstream](dualclass-upstream-mr.md) - GUICommon.IsDualClassed scans multi-class bits 1..15 only; DSCharGenRules monkey-patches it with a 40-line copy so the psionicist (bit 21) is found. Fix it upstream, then drop the copy. (P7, S)
 * [esc_menu, exit_side_effects and fullscreen_toggle fail under --all -j4 (pass on rerun)](esc-menu-fullscreen-exit-flaky-j4.md) - Three scenarios failed together in one full -j4 run on 2026-12-03 and passed on the serial rerun. (P7, S)
 * [Pin combat dice in scenarios through a GemRB seed hook](harness-rng-pin.md) - Once GemRB can be seeded (upstream-rng-seed), make the harness seed it from rng_seed so the same seed replays the same combat. (P7, M)
 * [Capture DS sprite colours in two regions](sprite-palettes-ds-capture.md) - The user captures Notaku (region 07) and the mirrors (region 0D) in the original game to compare with our shots. (P7, S)
