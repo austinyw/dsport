@@ -701,26 +701,75 @@ def decompile(blocks, ids=None):
 _MERGED = set()
 
 
-def compile_dir(src_dir, out_dir, ids=None, strref=None):
+class _MissStrref(Exception):
+    pass
+
+
+def _compile_baf_chunk(args):
+    """Top-level worker for compile_dir: compile a chunk of .baf files whose @ids are all in known_strrefs."""
+    paths, out_dir, ids_dirs, known_strrefs = args
+    if known_strrefs is None:
+        sref = None
+    else:
+        def sref(tid):
+            if tid not in known_strrefs:
+                raise _MissStrref(tid)
+            return known_strrefs[tid]
+    c = Compiler(Ids(ids_dirs) if ids_dirs else None, sref)
+    done = []
+    for path in paths:
+        fn = os.path.basename(path)
+        name = os.path.splitext(fn)[0].upper()
+        if len(name) > 8:
+            raise BafError(f'{path}: script name {name} is longer than 8 characters')
+        try:
+            blocks = c.compile(open(path, encoding='utf-8').read(), path)
+        except _MissStrref:
+            done.append((path, None))
+            continue
+        text = write_bcs(blocks)
+        if not same(blocks, read_bcs(text)):
+            raise BafError(f'{path}: internal: BCS does not read back the same')
+        with open(os.path.join(out_dir, name + '.BCS'), 'w', encoding='latin-1', newline='\n') as f:
+            f.write(text)
+        done.append((path, name))
+    return done
+
+
+def compile_dir(src_dir, out_dir, ids=None, strref=None, pool=None, known_strrefs=None):
     """Stage B: <src>/*.baf -> <out>/<NAME>.BCS (name = file stem, upper case). Returns the names.
     Every script is checked to read back the same before it is written. strref: see Compiler."""
     c = Compiler(ids, strref)
     _MERGED.update(c.merge_act | c.merge_trig)
+    files = [os.path.join(src_dir, fn) for fn in sorted(os.listdir(src_dir)) if fn.lower().endswith('.baf')]
     names = []
-    for fn in sorted(os.listdir(src_dir)):
-        if not fn.lower().endswith('.baf'):
-            continue
-        path = os.path.join(src_dir, fn)
-        blocks = c.compile(open(path, encoding='utf-8').read(), path)
-        text = write_bcs(blocks)
-        if not same(blocks, read_bcs(text)):
-            raise BafError(f'{path}: internal: BCS does not read back the same')
-        name = os.path.splitext(fn)[0].upper()
-        if len(name) > 8:
-            raise BafError(f'{path}: script name {name} is longer than 8 characters')
-        with open(os.path.join(out_dir, name + '.BCS'), 'w', encoding='latin-1', newline='\n') as f:
-            f.write(text)
-        names.append(name)
+    if pool is None or len(files) < 16 or (strref is not None and known_strrefs is None):
+        for path in files:
+            blocks = c.compile(open(path, encoding='utf-8').read(), path)
+            text = write_bcs(blocks)
+            if not same(blocks, read_bcs(text)):
+                raise BafError(f'{path}: internal: BCS does not read back the same')
+            name = os.path.splitext(os.path.basename(path))[0].upper()
+            if len(name) > 8:
+                raise BafError(f'{path}: script name {name} is longer than 8 characters')
+            with open(os.path.join(out_dir, name + '.BCS'), 'w', encoding='latin-1', newline='\n') as f:
+                f.write(text)
+            names.append(name)
+        return names
+    ids_dirs = ids.dirs if ids is not None else None
+    step = max(1, (len(files) + 31) // 32)
+    chunks = [(files[i:i + step], out_dir, ids_dirs, known_strrefs) for i in range(0, len(files), step)]
+    for chunk_res in pool.map(_compile_baf_chunk, chunks):
+        for path, name in chunk_res:
+            if name is None:
+                blocks = c.compile(open(path, encoding='utf-8').read(), path)
+                text = write_bcs(blocks)
+                if not same(blocks, read_bcs(text)):
+                    raise BafError(f'{path}: internal: BCS does not read back the same')
+                name = os.path.splitext(os.path.basename(path))[0].upper()
+                with open(os.path.join(out_dir, name + '.BCS'), 'w', encoding='latin-1', newline='\n') as f:
+                    f.write(text)
+            names.append(name)
     return names
 
 
