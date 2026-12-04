@@ -31,5 +31,8 @@ After the user creates `work/workers.stop`, every running worker saves its progr
 4. `session.py park <slug>`: signed WIP commit on `task/<slug>` if dirty (SESSION.md stays, gitignored), mark the claim parked; `start` (no option) resumes a parked worktree before claiming new work, with no idle wait; `status` shows it as parked. Keep the claim so no other session takes the same files.
 5. Worker prompt (workers.py) and `.okf/project/task-workflow.md` "Unattended workers": describe the park path. A WIP commit must not be merged by `finish` without the task being complete (the resuming session continues on the same branch).
 
+## Progress
+- 2026-12-04 (user request, interactive session): step 2 done early, straight in main, because the user wanted running workers stopped. `claude_guard.py pre` uses the existing `CLAUDE_HEADLESS_WORKER=1` (no new env var) and, while `work/workers.stop` exists, refuses `harness.py` / `build_game.py` / `build_ds2.py` / `gemrb_build.py` / `mainbuild.py` / blender with a "write SESSION.md, commit WIP, ExitWorktree keep, end; no finish/drop" message (selftest cases added). Step 3 was done by hand (killed workers' suites); `session.py park` (step 4) and the resume path are still open: a parked worker's claim stays held until `start --task <slug>` or the 2 h orphan rule.
+
 ## Done when
 With 3 workers running (at least one mid-build, one mid-suite), `New-Item work/workers.stop` leaves no `claude -p` running within ~2 min, each claim shows parked with its SESSION.md, and a fresh `workers.py -n 3` resumes those worktrees first.
