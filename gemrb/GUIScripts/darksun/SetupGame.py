@@ -32,6 +32,7 @@ def CreateCustomParty(drafts):
 
 def CreateParty(party):
 	import GUICommon
+	import DSCharGenRules
 	T = GemRB.LoadTable("dspregen")
 	slot = 0
 	for r in range(T.GetRowCount()):
@@ -39,7 +40,7 @@ def CreateParty(party):
 			continue
 		slot += 1
 		GemRB.CreatePlayer(T.GetValue(r, 1, GTV_STR), slot | 0x8000)   # exportable
-		GemRB.SetPlayerSound(slot, "male001")                            # placeholder voice (demo)
+		DSCharGenRules.SetPCVoice(slot)                                   # by the CRE's sex
 		for c in range(3, T.GetColumnCount()):
 			spl = T.GetValue(r, c, GTV_STR)
 			if spl != "*":
@@ -62,7 +63,8 @@ def OnLoad():
 		else:
 			GemRB.CreatePlayer("protagon", 1 | 0x8000)   # exportable
 			GemRB.SetPlayerName(1, Start.Name, 0)
-			GemRB.SetPlayerSound(1, "male001")
+			import DSCharGenRules
+			DSCharGenRules.SetPCVoice(1)
 			# set strength, so items can be picked up (currently needed for encumbrance labels)
 			GemRB.SetPlayerStat(1, IE_STR, 14)
 
