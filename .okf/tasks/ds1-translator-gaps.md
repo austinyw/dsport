@@ -3,11 +3,12 @@ type: task
 title: 'DS1 translator gaps: triage the groups no gap-* task covers'
 description: 'Group the DS1 todo reasons outside the eight groups that have tasks (region tail, the 470 script-dialog-only sites, the 23 CNF dialog blocks), file one task per gap worth fixing with its site count and an example, and fix the cheap ones.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: []
-touches: [.okf/tasks, .okf/translation/gpl-script-translation.md]
+touches: [.okf/tasks, .okf/translation/gpl-script-translation.md, tools/translate/bafbuild.py]
+verify: [area_object_sight, arena_opening]
 tags: [translation, ds1, todo-gap, audit]
 generated:
   by: claude-code/claude-opus-5-5
@@ -30,6 +31,12 @@ generated:
 3. The 23 CNF blocks: find what makes those conditions too big (one or two dialogs?) and whether a different normal form or splitting the block fixes them.
 4. File one `gap-*` task per mechanism worth fixing, with its site count, priority by sites removed per effort; mark groups not worth fixing (no DS1 effect, or engine-side) in the concept with the reason.
 5. Fix the cheap ones in this task only if each is a few lines (record before/after counts per AGENTS.md); the rest go to their tasks.
+
+## Result (2026-12-04)
+- Every group of 10+ sites now has a task or a covered parent; the list with counts and task links is in [GPL script translation](/translation/gpl-script-translation.md), "DS1 triage". 18 new tasks: gap-cond-event-registers (~140), gap-give-computed (70), gap-clone-computed-cell (68), gap-cond-engine-gnum (72), gap-computed-object-actions (55), gap-cond-bitsnoop (53), gap-trigger-computed-handler (47), gap-cond-get-status (44), gap-cond-register-is-object (39), gap-damage (37), gap-cond-pc-fields (33), gap-teleport-storage-return (28), gap-area-object-triggers (28), gap-clear-los-computed (26), gap-print-number (23), gap-toggle-state-rest (15), gap-money-computed (14), gap-setrecord-rest (10). Notes added to the parents gap-fight-speaker-only (FIGHT with no speaker, 58), gap-cond-lflag-or-chain (gflag chains, 42) and gap-assign-search-and-copies (lflag engine values, 22).
+- The 470 script-dialog-only sites have no group of their own; they sit in the same groups.
+- The 23 "too big for CNF" comments were area-script blocks (not dialogs): merged paths whose OR of conditions passed `MAX_CLAUSES`. Fixed in `bafbuild.blocks_baf`: split back into one block per path. 19 come back (58 blocks in 6 area scripts); 4 reset-only ones stay out on purpose (pitfalls.md, no-op blocks starve the script). The todo site count does not change (1,910): these comments were never counted as sites. DS2 shares the code: 29 area scripts had such comments, 5 keep a reset-only one.
+- Suites: DS1 `harness.py --all` 131/131; DS2 `--all --ds2` fails ds2_allegiance, ds2_death_give, ds2_intr_speech, ds2_journal_end, the same four as main's baseline (`build/baseline-ds2.txt`, 2026-12-04 14:43).
 
 ## Done when
 Every group of 10+ sites has a task, a covered parent, or a recorded "not worth it"; the CNF blocks are explained; the list with counts is in `.okf/translation/gpl-script-translation.md`.
