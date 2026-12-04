@@ -9,6 +9,7 @@ size: M
 depends_on: [/tasks/ds2-spell-set-table.md]
 touches: [tools/spells.py, tools/build_ds2.py]
 tags: [ds2]
+verify_none: build-time files only; proved by tools/spells.py --selftest and the DS2 build's CRE/SPL cross-check (in-game DS2 casting waits for ds2-dscombat)
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T00:00:00Z
