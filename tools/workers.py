@@ -8,7 +8,8 @@ Each worker loops: `session.py start --dry-run --agent claude`; if a task (or an
 `claude -p <prompt> --permission-mode auto --output-format stream-json --verbose` in the main checkout. That session does one
 task through the AGENTS.md session loop (start, work, finish; a blocker becomes task_state: needs-user)
 and exits, so every task starts with an empty context (the /clear of the manual loop). Nothing free:
-sleep --idle-min minutes and look again. A failed run backs off (doubling, at most 60 min).
+sleep --idle-min minutes and look again. A failed run backs off 1 min, then 15 min for each further failure
+in a row. Every wait ends within 5 s of the stop file appearing.
 
 Cost guards: the model is pinned, each session is capped in dollars and turns, subagents are blocked,
 /code-review is allowed at `medium` only (user decision, 2026-12-02: upstream PR tasks need it), and when
@@ -24,7 +25,8 @@ a session reports the 5-hour limit hit (or above 85 %) no worker starts another 
                 until it ends; run it in a second window
 
 Stop: create work/workers.stop in the main checkout; workers exit after their current task (the file is
-removed on the next launch). Ctrl+C kills the running sessions at once: their claims and SESSION.md stay,
+removed on the next launch). Meanwhile the guard hook refuses their builds and suites, so a session mid-task
+commits WIP, keeps its worktree and claim, and ends with `outcome: parked` (logged PARKED). Ctrl+C kills the running sessions at once: their claims and SESSION.md stay,
 and a later `start` adopts them after 2 h idle.
 Logs: work/worker-logs/w<N>-<stamp>.jsonl (the session's stream-json events, written live; the last one
 is the result) and work/worker-logs/summary.log.
@@ -52,8 +54,8 @@ through the AGENTS.md session loop, then stop.
    task is free (or it cannot be claimed), stop at once and answer `NO TASK` plus one line `why: <reason>`.
    Then call EnterWorktree with the printed WORKTREE path.
 2. Work the task by AGENTS.md's session loop and musts (VENV: {paths.VENV}). Open sections of
-   .okf/project/task-workflow.md and working-rules.md only when a step needs them; grep
-   .okf/project/pitfalls.md before debugging a failure.
+   .okf/project/task-workflow.md and working-rules.md only when a step needs them. On the first failing
+   build, test or scenario run: `tools/kb.py --src pitfalls <scenario name or error words>` before debugging.
 3. If you are blocked on something only the user can decide or check, do not wait: write the open
    questions and what you tried into the task file (shared pitfalls into .okf/project/pitfalls.md), set
    task_state: needs-user, regenerate the board, commit, and finish as below.
@@ -67,23 +69,45 @@ through the AGENTS.md session loop, then stop.
    ordinary tasks). Commit before it, so a session killed during the review keeps the work. A task
    that asks for any other level gets `medium`.
 7. This session is killed at {MAX_TURNS} turns or ${{budget}} of usage, and a killed session loses its work, so
-   spend on the task, not on reading. Every call re-reads the whole conversation, so keep it small: read
-   the part of a file you need (Grep first, then Read with offset/limit; for a Python file
-   `tools/pydef.py FILE` prints its outline and `pydef.py FILE NAME` one function), never a whole large file and
-   never the same file twice; pipe command output through Select-String or `Select-Object -Last N`; send
-   build and test output to a file and read its tail. Don't retry a failed command unchanged.
-Do not start a second task. End with exactly four lines: `slug: <slug>`, `outcome: done | needs-user |
-failed`, `why: <one sentence>`, `filed: <new task slugs, or none>`."""
+   keep each call small. Looking up how something works is part of the task and cheaper than rediscovering
+   it from source: before reading GemRB source or debugging, run `tools/kb.py <words>` (both OKF bundles,
+   GemRB docs/en and pitfalls.md in under 40 lines), then open the one concept section or READ FIRST page it
+   points to. What to avoid is bulk: every call re-reads the whole conversation, so read the part of a file
+   you need (Grep first, then Read with offset/limit; for a Python file `tools/pydef.py FILE` prints its
+   outline and `pydef.py FILE NAME` one function), never a whole large file and never the same file twice;
+   pipe command output through Select-String or `Select-Object -Last N`; send build and test output to a
+   file and read its tail. Don't retry a failed command unchanged.
+Do not start a second task. End with exactly five lines: `slug: <slug>`, `outcome: done | needs-user |
+failed | parked` (parked: only when the guard hook said the user stopped the workers and you saved WIP and
+ended without finish), `why: <one sentence>`, `filed: <new task slugs, or none>`, `consulted: <doc paths and kb.py
+queries you used, or none>`."""
 
-SUMMARY = ('slug', 'outcome', 'why', 'filed')      # the session's closing lines, parsed for summary.log
+SUMMARY = ('slug', 'outcome', 'why', 'filed', 'consulted')  # the session's closing lines, for summary.log
 MODEL = 'opus'          # pinned: without --model a worker follows the user's default (Fable: about 2x Opus)
 BUDGET = 10.0           # USD per session at list prices; ordinary tasks cost 1-7, a /code-review max 17-57
 LIMIT_STOP = 0.85       # start no new task above this share of the 5-hour limit: a 429 mid-task loses the work
+BACKOFF_MIN = (1, 15)   # minutes after the 1st, then each further failed run in a row (user instruction, 2026-12-04)
+NAP_S = 5               # waits poll the stop file this often
 # Agent/Task: no subagents. /code-review stays allowed for its `medium` level (prompt rule 6, user
 # decision 2026-12-02); a `max` run spawned 12 subagents and cost 17-57 USD.
 DISALLOWED = 'Agent,Task'
 _procs, _lock, _out = set(), threading.Lock(), threading.Lock()
 _limit_until = 0.0      # epoch seconds: no worker starts a session before this (the 5-hour limit's reset)
+
+
+def nap(seconds):
+    """Sleep up to `seconds`; return early (True) as soon as the stop file exists."""
+    end = time.time() + seconds
+    while not os.path.exists(STOP):
+        left = end - time.time()
+        if left <= 0:
+            return False
+        time.sleep(min(NAP_S, left))
+    return True
+
+
+def backoff_min(fails):
+    return BACKOFF_MIN[min(fails, len(BACKOFF_MIN)) - 1]
 
 
 def log(msg):
@@ -231,14 +255,19 @@ def run_session(wid, claude, task, model, budget):
         text = (res.get('result') or '').strip().splitlines()
         ok = p.returncode == 0 and not res.get('is_error')
         fields = dict(l.strip().split(':', 1) for l in text if l.strip().split(':', 1)[0] in SUMMARY)
+        outcome = fields.get('outcome', '').strip().upper()
         if limited:
             label = 'RATE-LIMIT'
+        elif outcome == 'PARKED':
+            label, ok = 'PARKED', True              # saved WIP on the stop request: not a failure
         elif not ok:
             label = 'ERROR'
         elif 'NO TASK' in ' '.join(text):
             label = 'NO-TASK'                       # the session claimed nothing: not a finished task
         else:
-            label = fields.get('outcome', '').strip().upper() or 'NO-SUMMARY'
+            label = outcome or 'NO-SUMMARY'
+        if label in ('ERROR', 'FAILED', 'NO-SUMMARY') and os.path.exists(STOP):
+            label, ok = 'PARKED?', True             # ended after the stop request: check its SESSION.md
         tail = ' | '.join(f'{k}: {fields[k].strip()}' for k in SUMMARY if k in fields) \
             or ' '.join(l.strip() for l in text)[-400:]
         log(f'w{wid} {label} {mins:.1f} min, {res.get("num_turns", "?")} turns, '
@@ -257,7 +286,7 @@ def worker(wid, claude, idle, once, task, model, budget):
         if hold > 0:                        # the 5-hour limit: wait for its reset, not for a backoff
             if once or task:
                 return
-            time.sleep(min(hold, 60))       # short naps, so work/workers.stop is still seen
+            nap(hold)
             continue
         if not task:
             free, why = task_free()
@@ -265,20 +294,22 @@ def worker(wid, claude, idle, once, task, model, budget):
                 log(f'w{wid} idle: {why[0]}')
                 if once:
                     return
-                time.sleep(idle * 60)
+                nap(idle * 60)
                 continue
         ok, none, limited = run_session(wid, claude, task, model, budget)
         if once or task:
             return
         if limited:
             continue                        # not a failure of the task: the hold above waits for the reset
+        if os.path.exists(STOP):
+            break                           # checked at once, before any backoff
         fails = 0 if ok else fails + 1
         if fails:
-            wait = min(idle * 2 ** (fails - 1), 60)
+            wait = backoff_min(fails)
             log(f'w{wid} failed {fails}x in a row: waiting {wait} min')
-            time.sleep(wait * 60)
+            nap(wait * 60)
         elif none:
-            time.sleep(idle * 60)
+            nap(idle * 60)
     log(f'w{wid} stopped ({STOP} exists)')
 
 

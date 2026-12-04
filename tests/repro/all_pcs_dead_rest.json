@@ -1,0 +1,12 @@
+{
+  "name": "all_pcs_dead_rest",
+  "about": "Repro for upstream-all-pcs-dead-null, rest path: every PC dead in protagonist mode 2, then MenuWindow.RealRestPress's GemRB.RestParty(15, 2, 1); Game::CanPartyRest reaches GetPC(0, true) == nullptr (assert only).",
+  "timeout": 120,
+  "start": {"party": 1, "pre_globals": {"DS_AREA": 1042}},
+  "steps": [
+    {"wait": 1000},
+    {"py": "GemRB.GameSetProtagonistMode(2)\nn = GemRB.GetPartySize()\nfor i in range(n, 0, -1):\n    GemRB.ApplyEffect(i, 'Death', 0, 0)", "time": 50},
+    {"py": "n = GemRB.GetPartySize()\nalive = [i for i in range(1, n + 1) if not GemRB.GetPlayerStat(i, 206) & 0x800]\nif alive: raise RuntimeError('alive: %r' % alive)\nGemRB.RestParty(15, 2, 1)", "retry": 5000, "time": 2000},
+    {"expect": "Dead(\"Player1\")", "label": "GemRB survived the rest attempt with every PC dead"}
+  ]
+}
