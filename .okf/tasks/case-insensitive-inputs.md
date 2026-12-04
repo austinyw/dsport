@@ -8,6 +8,7 @@ priority: 7
 size: S
 depends_on: [/tasks/mac-linux-support.md]
 touches: [tools/gff.py, tools/dump_records.py, tools/dump_assets.py, tools/region.py, tools/portraits.py, tools/rules.py, tools/build_game.py, tools/build_ds2.py, tools/cinematics.py, tools/creature_spells.py, tools/dialogui.py, tools/fonts.py, tools/gpl.py, tools/loadui.py, tools/mainbuild.py, tools/music.py, tools/startui.py, tools/storeui.py]
+verify: [portraits, chargen_rules, area_init, music_sound]
 tags: [platform, install]
 generated:
   by: claude-code/claude-opus-5-5
