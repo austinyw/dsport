@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: an unclosed action parameter is copied past the end of the string'
 description: 'GenerateActionCore''s action-parameter case (ActionOverride) copies src into a 257-char std::string until ")" or "," with no end-of-string or length check, so "ActionOverride(Player1,SmallWait(1)" reads heap memory past the string (and can write past the buffer).'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: []
@@ -29,3 +29,14 @@ generated:
 
 ## Done when
 A signed commit on `pr-text-action-param-overrun` with issue and PR texts, and its `-submit` task filed.
+
+## Result (2026-12-04)
+- Branch `pr-text-action-param-overrun` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-text-action-param-overrun`, on upstream/master cd2140f1a), two signed commits:
+  - `be3617394 GenerateActionCore: stop an action parameter at the end of the string`: the copy loop runs `while (*src)` and the nested action is `std::string(actionStart, src)` (no 257-char buffer, no trailing NULs).
+  - `dfbbcf763 GameScript: stop point parameters at the end of the string`: a `ParsePointParam` helper for both `GenerateActionCore` and `GenerateTriggerCore` skips `[`, `.`, `]` only when `*src` is not NUL.
+- **Lenient, not rejecting** (changed after `/code-review medium`): a first version returned nullptr on an unterminated point/action. The engine calls `GenerateAction("MoveToPoint()")` itself (Actions.cpp ~5771, RandomWalkContinuous) and dereferences the result without a null check, so rejecting would crash. The fix only stops at the NUL; nothing that parsed before is rejected. That call also over-read on master on every random-walk step (`)` skipped as `[`, NUL skipped as `.`).
+- Evidence (`tools/gemrb_text_action_test.py`, demo, ids `1 ActionOverride(O:Actor*,A:Action*)` and `23 MoveToPoint(P:Point*)`, strings `ActionOverride(Player1,SmallWait(1)`, `ActionOverride(Player1,SmallWait(2))`, `MoveToPoint(`, `MoveToPoint([10`, `MoveToPoint([300.400])`): on `pr-havespellres-marked-install` (master + unrelated fix) the log shows `'smallwait(1) <heap junk>'` and `'smallwait(2)' + ~245 NULs`, then exit 0xc0000374 (heap corruption). On `pr-text-action-param-overrun-install` (STL-hardened, `-DUSE_TESTS=ON`) it compiles `'smallwait(1)'`, `'smallwait(2)'` and stays alive 15 s, with 6 `movetopoint()` compiles from random walkers.
+- Unit tests: 280 passed, only the 2 known VFS failures. clang-format 17 clean on changed lines, `upstream_check.py lint` 0 findings.
+- No Dark Sun suite run: the change is in the text parser only and the demo exercises it; DS does not run on a master build ([ds-on-gemrb-master](/tasks/ds-on-gemrb-master.md)).
+- Texts: `D:\Downloads\gemrb\pr-text\issue-text-action-param-overrun.md`, `pr-text-action-param-overrun.md`. Submit task: [upstream-text-action-param-overrun-submit](/tasks/upstream-text-action-param-overrun-submit.md).
+- Review's pre-existing findings (not in this PR): other blind skips past the NUL in the same file (ParseObject quoted name `src++`, ParseIdsTarget `]`, `src += Nesting`, the string case's leading `src++`, merged-string `*src++` checks) and callers that dereference `GenerateAction` results without a null check: filed as [upstream-text-param-blind-skips](/tasks/upstream-text-param-blind-skips.md).
