@@ -25,13 +25,14 @@ def _insts(gpldata, chunk, _cache={}):
     return _cache[key]
 
 
-def handler_teleport(gpldata, chunk, offset, follow=False):
+def handler_teleport(gpldata, chunk, offset):
     """First party TELEPORT reachable from `offset` in GPL chunk -> (region, tx, ty) or None.
 
     DS1 handlers TELEPORT the party with constants, in line (the linear scan). DS2's travel handlers set
     lnum[5..7] to the destination and CALL_LOCAL a shared routine that ends in TELEPORT(32766, lnum[5],
-    lnum[6], lnum[7]) (GPL 137@0x0c03 -> @0x0dc6, the Tyr gate to region 59): with `follow` (DS2), `_walk`
-    follows those. Not for DS1: it would add 28 exits there (task ds1-exits-follow-calls)."""
+    lnum[6], lnum[7]) (GPL 137@0x0c03 -> @0x0dc6, the Tyr gate to region 59): `_walk` follows those, and
+    the DS1 handlers whose TELEPORT sits past a branch or in a CALL_LOCAL (28 more DS1 exits, e.g. the
+    region 38 sewer prompt GPL 60@0x09bb, task ds1-exits-follow-calls)."""
     insts = _insts(gpldata, chunk)
     started = False
     for ins in insts:
@@ -46,7 +47,7 @@ def handler_teleport(gpldata, chunk, offset, follow=False):
                 return n[1], n[2], n[3]
         if ins['op'] in _END:
             break
-    return _walk(insts, offset) if follow else None
+    return _walk(insts, offset)
 
 
 _ADDR = re.compile(r'@([0-9a-f]+)')
@@ -102,7 +103,7 @@ def _walk(insts, offset, budget=4000):
     return None
 
 
-def region_exits(gpldata, rid, follow=False):
+def region_exits(gpldata, rid):
     """[(tile_box (x,y,w,h), dest_region, dest_tx, dest_ty, (handler chunk, handler offset))] for region rid."""
     out = []
     if rid not in gpldata.types.get('MAS ', {}):
@@ -116,7 +117,7 @@ def region_exits(gpldata, rid, follow=False):
                 box, off, chunk = (n[0], n[1], n[2], n[3]), n[4], n[5]
             else:
                 continue
-            t = handler_teleport(gpldata, chunk, off, follow)
+            t = handler_teleport(gpldata, chunk, off)
             if t and t[0] != rid:
                 out.append((box,) + t + ((chunk, off),))
     return out
