@@ -46,7 +46,7 @@ def main(install, name, *args):
              'def TTAProbe():\n'
              '\tprint("TTA control")\n'
              '\tGemRB.ExecuteString(\'SetGlobal("BTA","GLOBAL",1)\', 1)\n'
-             + ''.join(f'\tprint("TTA bad {s}")\n\tGemRB.ExecuteString({s!r}, 1)\n' for s in strings))
+             + ''.join(f'\tprint({"TTA bad " + s!r})\n\tGemRB.ExecuteString({s!r}, 1)\n' for s in strings))
     with open(game, 'w', newline='\n') as f:
         f.write(src.replace(marker, probe, 1))
     cfg = os.path.join(d, 'demo.cfg')
