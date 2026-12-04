@@ -15,6 +15,8 @@ sources:
 
 # Dialog continue window
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/subsystems/guiscript.md`, `D:/Downloads/gemrb/gemrb/.okf/subsystems/gui-views.md`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/GUIScripts/MessageWindow.py`, `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/GUIScripts/GUICommonWindows.py` ([map](/engine/index.md#gemrb-side-map)).
+
 `GUIWORLD.OpenDialogButton` placed the continue window once, from the message window's pre-dialog frame; at 1024x768 the window sat at y=768, off screen, and the dialog looked stuck. `gemrb/GUIScripts/darksun/DSDialogUI.py` wraps `OpenContinueMessageWindow` and `OpenEndMessageWindow` (which the core looks up by name on each use) so `_place()` sets the position from the MSGWIN frame before the original runs. `Game.EnterGame` installs it ([GemRB custom GameType](/engine/gemrb-custom-gametype.md)). This fixed the earlier prisoner-dialog bug.
 
 ## End button covered by the panel (task ultrawide-store-missing, 2026-12-01)

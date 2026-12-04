@@ -18,6 +18,8 @@ sources:
 
 # Actor conversion
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/data/ie-file-formats.md`, `D:/Downloads/gemrb/gemrb/.okf/references/iesdp.md`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/plugins/CREImporter/`, `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/plugins/BAMImporter/` ([map](/engine/index.md#gemrb-side-map)).
+
 - `tools/actors.py`, `sprites.py`, `scmd.py`: actor types and sprite conversion from SCMD to BAM and CRE.
 - `translate.core.cre_name(oid)` gives the CRE resref of an object; creatures are scripted by an override script `DS<oid>` (CRE script field 0x248), which hosts their object triggers ([Object triggers](/translation/object-triggers.md)).
 - Objects created by script (CLONE/TRANSFORM) that no region places get a CRE built in `build_game.py`, which also reports any missing OJFF ([GPL script translation](/translation/gpl-script-translation.md), [Prisoner freeing](/gameplay/prisoner-freeing.md)).

@@ -61,4 +61,19 @@ DS2 draws its windows in three materials:
 - **Paper** (cream parchment with torn, burnt edges, dark red text): notes (020), the item pop-up (019), and the sheet behind the figure in the inventory (011-015).
 - **Bone** (lashed bones around grey slots): the loot window (018).
 
+**The art** (RESOURCE.GFF, palette PAL 1000, index 0 transparent; found 2026-12-04, task ui-ds2-frame-art):
+
+| BMP | Size | What | DS1 | DS2 |
+|---|---|---|---|---|
+| 15000 | 111x87 | paper with a rule and a button box: the item pop-up (019) | yes | yes |
+| 15001 | 110x67 | plain paper sheet (the source of the paper pieces) | yes | yes |
+| 15002 | 145x87 | wider plain paper sheet | yes | yes |
+| 17000 | 189x117 | rolled scroll with knobs (DS1's decree scroll, DS1 capture 005) | yes | yes |
+| 12001 | 320x200 | full-width torn note sheet (020), opaque box 292x175 at (14,12) | no | yes |
+| 13008 | 137x85 | lashed bones round grey with a 3 x 2 slot grid: the loot window (018) | yes | yes |
+
+DS1's paper is pinker (its PAL 1000), and its bone frame is drawn differently from DS2's (bars stick out top left and bottom right instead of top right and bottom left; slots at other rows).
+
+`tools/dialogui.py` `frames()` writes them with the dialog panel (Stage A, both games), scaled 3x nearest neighbour like the panel: nine pieces `DSPAP<p>` (paper, from 15001, 12 px rims) and `DSBON<p>` (bone, from 13008, per-game rims kept clear of the slots; the left/right edges are a clean stretch of pole, the fill the grey left of the first slot), `<p>` = TL T TR L C R BL B BR; and whole images `DSBONE` (13008), `DSPAPI` (15000), `DSSCROL` (17000), `DSNOTE` (12001, DS2 only). `dialogui.assemble(pieces, w, h)` builds a window of any size from the pieces. Limits: the bone bars slant, so a tiled top or bottom bar shows a small step at each tile join; DS1's bone fill is mottled and repeats visibly over large areas.
+
 The user likes the paper frame for notes and the bone frame for looting. They may not map one to one onto GemRB's windows, but should be used where they fit: [ui-ds2-frame-art](/tasks/ui-ds2-frame-art.md) extracts the art, [loot-window-bone-frame](/tasks/loot-window-bone-frame.md) and [note-window-paper-frame](/tasks/note-window-paper-frame.md) use it.
