@@ -7,7 +7,7 @@ for their whole run; a second build in the same checkout (a manual run, finish's
 with DS_WORK pointing elsewhere) waits for the first. Reentrant within a process (main() runs both stages).
 Windows: msvcrt; WSL/Linux: fcntl. The OS drops the lock when the process dies, so no stale lock files.
 """
-import contextlib, os, sys, time
+import contextlib, os, sys, threading, time
 
 _held = {}            # lock path -> [open file, depth]
 
@@ -65,6 +65,47 @@ def held(folder, what='build', poll=2.0, out=sys.stdout, timeout=None):
         yield
     finally:
         del _held[path]
+        try:
+            _unlock(f)
+        finally:
+            f.close()
+
+
+_slot_tls = threading.local()   # the slot this thread holds: a nested run (start.save_by) reuses it
+
+
+@contextlib.contextmanager
+def slot(folder, n, poll=0.5):
+    """Hold one of `n` machine-wide slots (`folder`/slot<k>.lock, k < n) for the block, waiting while all are
+    held (harness-instance-cap: caps the GemRB instances all sessions run at once). Each slot is one OS lock,
+    so threads of one process and other processes exclude each other alike and a dead process frees its slot.
+    Reentrant per thread. Yields the seconds spent waiting."""
+    if getattr(_slot_tls, 'depth', 0):
+        _slot_tls.depth += 1
+        try:
+            yield 0.0
+        finally:
+            _slot_tls.depth -= 1
+        return
+    os.makedirs(folder, exist_ok=True)
+    t0 = time.time()
+    f = None
+    while f is None:
+        for k in range(max(1, n)):
+            g = open(os.path.join(folder, f'slot{k}.lock'), 'a+')
+            try:
+                _try_lock(g)
+                f = g
+                break
+            except OSError:
+                g.close()
+        else:
+            time.sleep(poll)
+    _slot_tls.depth = 1
+    try:
+        yield time.time() - t0
+    finally:
+        _slot_tls.depth = 0
         try:
             _unlock(f)
         finally:

@@ -1,0 +1,47 @@
+{
+  "name": "kel_identify",
+  "about": "Kel identifies (task identify-service-ds1-stores): DS1 has no temples and magic is outlawed, so only Kel (DS107, the former mage selling magic items in the D1RG1A caravan, translate/stores.IDENTIFY) offers the Identify service. His built store ST000107 has the identify flag at 500 gold; identifying the unidentified +1 Axe (DI02284) there costs 500 and reveals its real name. Jark's ST000106 has no Identify (store_services checks it shows no service row).",
+  "start": {
+    "area": "D1RG1A",
+    "pos": [
+      2248,
+      1650
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "py": "GemRB.GameSetPartyGold(1000)\nGemRB.CreateItem(1, 'DI02284')",
+      "label": "the party carries an unidentified +1 Axe"
+    },
+    {
+      "py": "GemRB.EnterStore('ST000107')"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import GUISTORE\nassert GemRB.GetView('WIN_STORE'), 'no store window'\nassert GUISTORE.S['store']['IDPrice'] == 500, GUISTORE.S['store']\nGUISTORE.ShowService(GUISTORE.IDENTIFY)\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.BTN_SELL).IsVisible() and not w.GetControl(GUISTORE.BTN_BUY).IsVisible(), 'identify view controls'",
+      "label": "Kel's store offers Identify at 500 gold"
+    },
+    {
+      "shot": "kel_identify_view"
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_slots import SLOT_INVENTORY\nGUISTORE.HarnessIdentify('DI02284')\nassert GemRB.GameGetPartyGold() == 500, GemRB.GameGetPartyGold()\nslot = [GemRB.GetSlotItem(1, s) for s in GemRB.GetSlots(1, SLOT_INVENTORY) if GemRB.GetSlotItem(1, s)['ItemResRef'].upper() == 'DI02284'][0]\nassert slot['Flags'] & 1, 'axe still unidentified'\nreal = GemRB.GetString(GemRB.GetItem('DI02284')['ItemNameIdentified'])\nassert real in GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText(), 'result text lacks the real name'\nassert GUISTORE.Selected() == 0, 'identified item still marked'",
+      "label": "identifying the axe at Kel costs 500 gold and reveals its real name"
+    },
+    {
+      "shot": "kel_identified"
+    },
+    {
+      "py": "import GUISTORE; GUISTORE.CloseStoreWindow()"
+    }
+  ]
+}

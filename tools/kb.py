@@ -1,0 +1,344 @@
+r"""Search every doc source with one cheap command (kb-lookup-tool, 2026-12-04).
+
+Worker runs read GemRB C++ source in half the tasks and opened the GemRB bundle, GemRB's docs/en or
+pitfalls.md almost never: agents read what is put in front of them. This prints the best hits as
+path:line snippets in at most 40 lines, so a doc lookup costs less than grepping source.
+
+usage: kb.py WORDS... [--src dsport|gemrb|doc|pitfalls ...] [-n N] [--tasks]
+       kb.py --for-task SLUG [-n N]     search with the task's title, tags and touches
+       kb.py --read-first SLUG          the READ FIRST lines session.py start prints for the task
+
+Sources: dsport = this checkout's .okf/ (tasks/ only with --tasks), gemrb = the GemRB clone's .okf/
+(ROOT/gemrb/.okf, skipped with a note when absent), doc = GemRB's docs/en (ROOT/gemrb-wt/ship/gemrb/docs/en),
+pitfalls = .okf/project/pitfalls.md, one hit per bullet (matching bullets are always shown).
+Ranking: every word in the title or description first, then more distinct words matched, then heading
+hits, then body hit count. Words match case-insensitively at a word start ("seed" finds "seeds").
+No index: a plain scan of a few hundred files takes well under a second.
+
+Importable: search(words, srcs, n, tasks) -> (hits, notes); task_words(slug) -> words; render(...) -> lines;
+read_first(slug) -> READ FIRST lines (start-read-first).
+"""
+import argparse, math, os, re, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import paths  # noqa: E402
+
+MAX_LINES = 40
+SNIP = 150
+READ_FIRST = 4     # most READ FIRST lines session.py start prints
+FLOOR = 0.5        # share of the query's idf weight a READ FIRST match must carry: on the 2026-12-04 open tasks
+                   # hub pages (translator-internals, scenario-format, gemrb-reference) matched at 0.25-0.45
+NO_SIDE = ('project', 'testing', 'reference', 'tasks')   # .okf/ folders whose GemRB side read_first never follows
+SRCS = ('dsport', 'gemrb', 'doc', 'pitfalls')
+STOP = set('a an and are as at be by for from in into is it its of on or the to with without one when '
+           'not no do does all every each this that than then via per new use'.split())
+
+
+def roots():
+    """Source tag -> folder (or file for pitfalls)."""
+    return {
+        'dsport': os.path.join(paths.CHECKOUT, '.okf'),
+        'gemrb': os.path.join(paths.ROOT, 'gemrb', '.okf'),
+        'doc': os.path.join(paths.ROOT, 'gemrb-wt', 'ship', 'gemrb', 'docs', 'en'),
+        'pitfalls': os.path.join(paths.CHECKOUT, '.okf', 'project', 'pitfalls.md'),
+    }
+
+
+def _files(src, root, tasks):
+    pit = os.path.normcase(roots()['pitfalls'])
+    for d, dirs, names in os.walk(root):
+        dirs[:] = sorted(x for x in dirs if not x.startswith('.') and (tasks or src != 'dsport' or x != 'tasks'))
+        for name in sorted(names):
+            p = os.path.join(d, name)
+            if name.endswith('.md') or (src == 'doc' and name.endswith('.txt')):
+                if os.path.normcase(p) != pit:
+                    yield p
+
+
+def _read(p):
+    try:
+        with open(p, encoding='utf-8', errors='replace') as f:
+            return f.read().splitlines()
+    except OSError:
+        return []
+
+
+def _pats(words):
+    return [re.compile(r'(?<![A-Za-z0-9])' + re.escape(w), re.I) for w in words]
+
+
+def _meta(lines):
+    """(title, description, first body line index) of a markdown file with YAML frontmatter."""
+    title = desc = ''
+    start = 0
+    if lines and lines[0].strip() == '---':
+        for i in range(1, len(lines)):
+            s = lines[i]
+            if s.strip() == '---':
+                start = i + 1
+                break
+            m = re.match(r'(title|description):\s*(.*)', s)
+            if m:
+                v = m.group(2).strip().strip('\'"')
+                if m.group(1) == 'title':
+                    title = v
+                else:
+                    desc = v
+    return title, desc, start
+
+
+def _headings(lines, start, txt):
+    """Line index -> heading text."""
+    out = {}
+    for i in range(start, len(lines)):
+        s = lines[i]
+        if not txt and s.startswith('#'):
+            out[i] = s.lstrip('#').strip()
+        elif txt and s.strip() and i + 1 < len(lines) and re.fullmatch(r'\s*([-=*])\1{3,}\s*', lines[i + 1]):
+            out[i] = s.strip()
+    return out
+
+
+def _snip(s):
+    s = ' '.join(s.split()).encode('ascii', 'replace').decode('ascii')
+    return s if len(s) <= SNIP else s[:SNIP - 3] + '...'
+
+
+def _score_unit(pats, lines, lo, hi, heads, title, desc):
+    """Score lines[lo:hi]: ((all words in title/desc, found per word, heading hits, hit count),
+    [(line index, found per word)] for matching lines), or None when nothing matches."""
+    found = [False] * len(pats)
+    count = head = 0
+    matched = []
+    for i in range(lo, hi):
+        s = lines[i]
+        mask = [False] * len(pats)
+        for k, p in enumerate(pats):
+            c = len(p.findall(s))
+            if c:
+                mask[k] = found[k] = True
+                count += c
+                if i in heads:
+                    head += 1
+        if any(mask):
+            matched.append((i, mask))
+    td = title + ' ' + desc
+    for k, p in enumerate(pats):
+        if p.search(td):
+            found[k] = True
+    if not any(found):
+        return None
+    all_td = all(p.search(td) for p in pats) if td.strip() else False
+    return (int(all_td), found, head, count), matched
+
+
+def _rank(units, pats):
+    """Weight each unit (rare words count more: idf over all units) and pick its best line.
+    units: [(key, matched, info)] -> [(rank key, distinct words, best line index or None, info)]."""
+    n = len(units) + 1
+    df = [sum(u[0][1][k] for u in units) for k in range(len(pats))]
+    idf = [math.log((n + 1) / (d + 0.5)) for d in df]
+
+    def weight(mask):
+        return sum(i for i, f in zip(idf, mask) if f)
+
+    total = sum(idf) or 1
+    out = []
+    for (all_td, found, head, count), matched, info in units:
+        best = max(matched, key=lambda m: weight(m[1]))[0] if matched else None
+        w = weight(found)    # last key field: the query's weight this unit carries (read_first's floor)
+        out.append(((all_td, round(w, 2), head, count, round(w / total, 3)), sum(found), best, info))
+    return out
+
+
+def _heading_for(heads, i, fallback):
+    above = [k for k in heads if k <= i]
+    return heads[max(above)] if above else fallback
+
+
+def _show(p):
+    p = os.path.abspath(p)
+    try:
+        rel = os.path.relpath(p, paths.CHECKOUT)
+        if not rel.startswith('..'):
+            p = rel
+    except ValueError:
+        pass
+    return p.replace('\\', '/')
+
+
+def search(words, srcs=SRCS, n=12, tasks=False):
+    """Ranked hits [(key, src, path, line no, heading, snippet)] and notes [str] for missing sources."""
+    words = [w for w in words if w]
+    pats = _pats(words)
+    need = 1 if len(pats) <= 2 else (len(pats) + 1) // 2
+    units, notes = [], []
+    r = roots()
+    for src in srcs:
+        root = r[src]
+        if src == 'pitfalls':
+            lines = _read(root)
+            _, _, start = _meta(lines)
+            heads = _headings(lines, start, False)
+            for i in range(start, len(lines)):
+                if lines[i].startswith('- '):
+                    j = i + 1
+                    while j < len(lines) and lines[j].startswith('  '):
+                        j += 1
+                    sc = _score_unit(pats, lines, i, j, {}, '', '')
+                    if sc:
+                        units.append(sc + ((src, root, lines, heads, 'Pitfalls', '', i),))
+            continue
+        if not os.path.isdir(root):
+            notes.append('note: %s source missing (%s), skipped' % (src, root.replace('\\', '/')))
+            continue
+        for p in _files(src, root, tasks):
+            lines = _read(p)
+            txt = p.endswith('.txt')
+            title, desc, start = _meta(lines) if not txt else (os.path.basename(p), '', 0)
+            heads = _headings(lines, start, txt)
+            sc = _score_unit(pats, lines, start, len(lines), heads, title, desc)
+            if sc:
+                units.append(sc + ((src, p, lines, heads, title or os.path.basename(p), desc, start),))
+    ranked = sorted((u for u in _rank(units, pats) if u[1] >= need), key=lambda u: u[0], reverse=True)
+    out = []
+    for key, _, best, (src, p, lines, heads, fallback, desc, start) in ranked:
+        i = start if best is None else best
+        snip = lines[best] if best is not None else desc
+        out.append((key, src, p, i + 1, _heading_for(heads, i, fallback), _snip(snip)))
+    pits = [h for h in out if h[1] == 'pitfalls']
+    hits = [h for h in out if h[1] != 'pitfalls']
+    # a pitfall bullet is shown only when it carries at least half the query's weight (else common words flood it)
+    top = ranked[0][0][1] if ranked else 0
+    pits = [h for h in pits if h[0][1] >= top / 2]
+    return pits[:4] + hits[:n], notes
+
+
+def render(hits, notes, limit=MAX_LINES):
+    out = list(notes)
+    for key, src, p, ln, head, snip in hits:
+        if len(out) + 2 > limit:
+            break
+        out.append('[%s] %s:%d  # %s' % (src, _show(p), ln, _snip(head)[:80]))
+        out.append('    ' + snip)
+    if not hits:
+        out.append('no hits')
+    return out[:limit]
+
+
+def task_words(slug):
+    """Search words from a task file: title words, tags and the basenames of touches."""
+    p = os.path.join(paths.CHECKOUT, '.okf', 'tasks', slug + '.md')
+    lines = _read(p)
+    if not lines:
+        raise SystemExit('kb.py: no task file %s' % _show(p))
+    title, _, start = _meta(lines)
+    words = []
+    for s in lines[:start]:
+        m = re.match(r'(tags|touches):\s*\[(.*)\]', s)
+        if m:
+            for v in m.group(2).split(','):
+                v = os.path.splitext(os.path.basename(v.strip().strip('\'"').rstrip('/')))[0]
+                if v:
+                    words.append(v)
+    words += re.findall(r'[A-Za-z][A-Za-z0-9_]{2,}', title)
+    seen, out = set(), []
+    for w in words:
+        if w.lower() not in seen and w.lower() not in STOP:
+            seen.add(w.lower())
+            out.append(w)
+    return out
+
+
+def _title(p):
+    lines = _read(p)
+    return (_meta(lines)[0] if lines and not p.endswith('.txt') else '') or os.path.basename(p)
+
+
+def _gemrb_side(p):
+    """The first GemRB bundle page a dsport concept's `**GemRB side:**` line names, or None."""
+    for s in _read(p):
+        if s.startswith('**GemRB side:**'):
+            m = re.search(r'`([^`]*/gemrb/\.okf/[^`]+\.md)`', s)
+            q = m and os.path.normpath(m.group(1))
+            return q if q and os.path.isfile(q) else None
+    return None
+
+
+def _line(p, ln=None, head=None):
+    t = _title(p)
+    head = re.sub(r'\[([^\]]*)\]\([^)]*\)|\s*\(.*', r'\1', head or '').strip()   # drop links and asides
+    sect = ' > ' + _snip(head)[:50] if head and head != t else ''
+    return 'READ FIRST %s%s - %s%s' % (_show(p), ':%d' % ln if ln else '', t, sect)
+
+
+def read_first(slug, n=READ_FIRST, floor=FLOOR):
+    """Up to n 'READ FIRST <path>[:line] - <title>' lines for session.py start (start-read-first). Order: the
+    task's own `reads:` entries; the best dsport concept; one GemRB bundle page (a direct match, else the first
+    bundle page that concept's `GemRB side:` line names: task words rarely match the engine's vocabulary);
+    pitfalls.md (all matching bullets make one line); then further dsport concepts. Every match must carry
+    `floor` of the query's idf weight, searched per source: a wrong pointer teaches agents to ignore the
+    line, so no line beats a weak one."""
+    import okf_tasks
+    t = okf_tasks.load().get(slug)
+    if not t:
+        return []
+    out, seen = [], set()
+
+    def add(p, line):
+        k = os.path.normcase(os.path.abspath(p))
+        if k not in seen:
+            seen.add(k)
+            out.append(line)
+
+    for r in t['reads']:
+        p, ln = okf_tasks.read_path(r)
+        add(p, _line(p, ln) if os.path.isfile(p) else 'READ FIRST %s - MISSING' % _show(p))
+    words = task_words(slug)
+    found = {src: [h for h in search(words, (src,), n + 2)[0]
+                   if h[0][4] >= floor and os.path.basename(h[2]) != 'index.md']    # an index only lists pages
+             for src in ('dsport', 'gemrb', 'pitfalls')}
+    ds = found['dsport']
+    if ds:
+        add(ds[0][2], _line(ds[0][2], ds[0][3], ds[0][4]))
+    # the fallback only for port content: a workflow or harness page's GemRB side is not the task's engine part
+    port = ds and os.path.relpath(ds[0][2], paths.CHECKOUT).replace('\\', '/').split('/')[1] not in NO_SIDE
+    if found['gemrb']:
+        h = found['gemrb'][0]
+        add(h[2], _line(h[2], h[3], h[4]))
+    elif port and _gemrb_side(ds[0][2]):
+        g = _gemrb_side(ds[0][2])
+        add(g, _line(g) + ' (GemRB side of %s)' % os.path.basename(ds[0][2]))
+    pits = sorted(found['pitfalls'], key=lambda h: h[3])
+    if pits:
+        add(pits[0][2], 'READ FIRST %s:%s - Pitfalls (matching entries)' % (
+            _show(pits[0][2]), ','.join(str(h[3]) for h in pits)))
+    for h in ds[1:]:
+        add(h[2], _line(h[2], h[3], h[4]))
+    return out[:n]
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument('words', nargs='*')
+    ap.add_argument('--src', nargs='+', choices=SRCS, default=list(SRCS))
+    ap.add_argument('-n', type=int, default=12, help='most non-pitfalls hits (default 12)')
+    ap.add_argument('--tasks', action='store_true', help='also search .okf/tasks/')
+    ap.add_argument('--for-task', metavar='SLUG')
+    ap.add_argument('--read-first', metavar='SLUG', help="print session.py start's READ FIRST lines for a task")
+    a = ap.parse_args(argv)
+    if a.read_first:
+        print('\n'.join(read_first(a.read_first)) or 'no READ FIRST lines')
+        return 0
+    words = [w for s in a.words for w in s.split()]
+    if a.for_task:
+        words += task_words(a.for_task)
+    if not words:
+        ap.error('give search words or --for-task SLUG')
+    hits, notes = search(words, a.src, a.n, a.tasks)
+    print('\n'.join(render(hits, notes)))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
