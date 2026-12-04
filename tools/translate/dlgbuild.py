@@ -443,6 +443,8 @@ class DialogBuilder:
                 # ARENA_BOUT: DS goes on after the fight, a dialog can't wait. It ends here; the script that
                 # started it runs again once the bout is over (actions.arena_bout, bafbuild.bout_blocks)
                 return [Alt(('const', True), actions, END)]
+            if acts and A.ends_handler(ins, env, chunk, self.ctx):
+                return [Alt(('const', True), actions, END)]
             addr = nxt
 
     WRITES = {'SET', 'STRING_COPY', 'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
@@ -1005,6 +1007,10 @@ class DialogBuilder:
             post.extend(acts)
             if why:
                 self.note(chunk, ins, why)
+            if acts and A.ends_handler(ins, env, chunk, self.ctx):
+                self.states[idx]['text'] = C.join_text(lines) or '...'
+                self.states[idx]['trans'] = self.capped(self.continue_trans([Alt(('const', True), post, END)]))
+                return idx
             addr = nxt
         self.states[idx]['text'] = C.join_text(lines) or '...'
         ch = self.chunk(chunk); k = ch.index(addr)
