@@ -7,7 +7,8 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      last harness.py --all, see mainbuild.py), then up to four READ FIRST pages (kb.read_first:
                      the task's `reads:`, then concept, GemRB bundle and pitfalls matches). Copies main's Stage A
                      output into it when the sources match (seed_work), so its first build is build_game.py b.
-                     No option: resume an orphaned worktree (idle > 2 h, its session stopped), else claim the first
+                     No option: resume a parked worktree (session.py park), else an orphaned one (idle > 2 h, its
+                     session stopped), else claim the first
                      ready task (okf_tasks order) that no session holds and whose `touches` overlap no held task.
                      --task: that task (refused if held or overlapping); --new: a task the session will write itself.
                      Tasks tagged `claude-only` / `gemini-only` go only to that harness: --agent names the caller,
@@ -25,6 +26,9 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                             background process holding it as its working directory first: Windows cannot delete a
                             folder held open as a cwd.
   session.py drop SLUG [--force]   give a claim up without merging (--force if the branch has unmerged commits).
+  session.py park SLUG      a worker stopped by work/workers.stop: commit the worktree's uncommitted work as a signed
+                            WIP commit, mark the claim parked (held, never offered to others; finish refuses it). The
+                            next plain start, or start --task SLUG, resumes a parked claim first, with no idle wait.
   session.py rebuild [--wait]   queue a rebuild of main's game, as finish does (--wait: build in this process).
   session.py status         claims, their worktrees and idle time, and main's rebuild state (Windows)
                             (also safe under WSL Linux python3).
@@ -290,21 +294,27 @@ def start(args):
         reg = registered_worktrees()
         tasks = okf_tasks.load()
         mine = lambda slug: me is None or tasks.get(slug, {}).get('harness') in (None, me)
+        live = lambda s, c: _norm(c['worktree']) in reg and mine(s) and not waits_on_user(c, s)
+        if '--task' in opts and claims.get(opts['--task'], {}).get('parked') and live(opts['--task'],
+                                                                                      claims[opts['--task']]):
+            slug = opts['--task']
+            if dry:
+                print(f'WOULD RESUME {slug} (parked; agent {me or "unknown"})'); return
+            return resume(claims, slug, now, 'parked')
         if '--task' not in opts and '--new' not in opts:
-            orphans = sorted((now - last_activity(c), s) for s, c in claims.items()
-                             if _norm(c['worktree']) in reg and mine(s) and not waits_on_user(c, s))
+            parked = sorted((c['parked'], s) for s, c in claims.items() if c.get('parked') and live(s, c))
+            if parked:                              # parked on a stop request: resume at once, oldest first
+                slug = parked[0][1]
+                if dry:
+                    print(f'WOULD RESUME {slug} (parked; agent {me or "unknown"})'); return
+                return resume(claims, slug, now, 'parked')
+            orphans = sorted((now - last_activity(c), s) for s, c in claims.items() if live(s, c))
             orphans = [(age, s) for age, s in orphans if age > ORPHAN_H * 3600]
             if orphans:
                 age, slug = orphans[-1]
                 if dry:
                     print(f'WOULD RESUME {slug} (idle {age / 3600:.1f} h; agent {me or "unknown"})'); return
-                claims[slug]['adopted'] = now; save(claims)
-                print(f'RESUME {slug} (idle {age / 3600:.1f} h): continue from its SESSION.md')
-                print(f'WORKTREE {claims[slug]["worktree"]}')
-                print(f'VENV {paths.VENV}')
-                print_build_need(claims[slug].get('touches', []), slug in tasks)
-                print_read_first(slug)
-                return
+                return resume(claims, slug, now, f'idle {age / 3600:.1f} h')
         if '--new' in opts:
             slug = opts['--new']
             if slug in tasks or slug in claims:
@@ -509,6 +519,9 @@ def finish(args):
     with Lock():
         claims = load(prune_missing=False)
         c = claims.get(slug) or sys.exit(f'no claim {slug}')
+        if c.get('parked') and '--force' not in opts:
+            sys.exit(f'{slug} is parked (its WIP commit is not a finished task): resume it with '
+                     f'`session.py start --task {slug}`, complete it, then finish')
         reg = registered_worktrees()
         is_reg = _norm(c['worktree']) in reg and os.path.isdir(c['worktree'])
         if is_reg:
@@ -619,6 +632,41 @@ def drop(args):
     print(f'DROPPED {slug}{tail}')
 
 
+def park(args):
+    """Save a stopped worker's task for an immediate resume: commit what is uncommitted in its worktree as a signed
+    WIP commit on task/SLUG (SESSION.md is gitignored and stays on disk) and mark the claim parked. The claim stays
+    held; the next plain `start` (or `start --task SLUG`) resumes it before claiming new work, with no idle wait."""
+    _, (slug,) = parse(args, positional=1)
+    need_main()
+    with Lock():
+        claims = load(prune_missing=False)
+        c = claims.get(slug) or sys.exit(f'no claim {slug}')
+        wt = paths.local_path(c['worktree'])
+        if not os.path.isdir(wt):
+            sys.exit(f'{slug}: worktree {wt} is missing; drop the claim instead')
+        note = 'nothing uncommitted'
+        if git('status', '--porcelain', cwd=wt).stdout.strip():
+            git('add', '-A', cwd=wt)
+            git('commit', '-q', '-m', f'wip({slug}): parked on the workers stop request', cwd=wt)
+            note = 'uncommitted work saved as a WIP commit'
+        c['parked'] = time.time()
+        save(claims)
+    sm = 'SESSION.md present' if os.path.exists(os.path.join(wt, 'SESSION.md')) else 'NO SESSION.md: write one'
+    print(f'PARKED {slug}: {note}; {sm}; the next start resumes it')
+
+
+def resume(claims, slug, now, why):
+    """Hand an existing claim (parked or orphaned) to this session; claims are saved by the caller's Lock."""
+    claims[slug].pop('parked', None)
+    claims[slug]['adopted'] = now
+    save(claims)
+    print(f'RESUME {slug} ({why}): continue from its SESSION.md')
+    print(f'WORKTREE {claims[slug]["worktree"]}')
+    print(f'VENV {paths.VENV}')
+    print_build_need(claims[slug].get('touches', []), slug in okf_tasks.load())
+    print_read_first(slug)
+
+
 def status(args):
     parse(args)
     claims = load()
@@ -632,6 +680,8 @@ def status(args):
             note = '  (unregistered worktree: run finish or drop)'
         elif waits_on_user(c, s):
             note = '  (needs-user in its worktree: the verifier sent it back; see its task file)'
+        elif c.get('parked'):
+            note = '  (parked on a workers stop: next start resumes it)'
         elif age > ORPHAN_H:
             note = '  (orphan: next start resumes it)'
         else:
@@ -648,7 +698,7 @@ def status(args):
 
 if __name__ == '__main__':
     cmd, rest = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ('status', [])
-    cmds = {'start': start, 'finish': finish, 'drop': drop, 'status': status, 'rebuild': rebuild}
+    cmds = {'start': start, 'finish': finish, 'drop': drop, 'park': park, 'status': status, 'rebuild': rebuild}
     if cmd not in cmds:
         usage(None if cmd in ('-h', '--help') else f'unknown command: {cmd}')
     cmds[cmd](rest)
