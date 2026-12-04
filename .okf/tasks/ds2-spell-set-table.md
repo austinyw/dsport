@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: read the DS2 creature spell sets and memorise them'
 description: 'Disassemble the DS2 DSUN.EXE code that turns charrec +56 (spell_group) into a creature''s spells, then make creature_spells.CastRules read DS2 (sets + the class/slot tables at DGROUP 0x670/0x684) and turn ActorBuilder.casts on for DS2.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: M
 depends_on: [/tasks/ds2-creature-spells.md]
