@@ -3,11 +3,11 @@ type: task
 title: 'User checks the desktop-derived play resolution in fullscreen'
 description: 'The play cfg now gets the desktop aspect at height 768 (2730x768 on a 5120x1440 desktop); the user checks GUI size and map view in fullscreen and picks the height or Fullscreen default.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 5
 size: S
 depends_on: [/tasks/installer-resolution-default.md]
-touches: [tools/resolution.py]
+touches: [tools/resolution.py, tools/build_game.py, tools/install.py, .okf/reference/gemrb-reference.md]
 tags: [display, installer, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
@@ -22,6 +22,9 @@ The user confirms the default play resolution looks right on their monitor, or p
 ## Context
 - [installer-resolution-default](/tasks/installer-resolution-default.md): `tools/resolution.py` picks height 768 (or less) at the desktop's aspect; on the user's 5120x1440 desktop the play cfg gets `Width=2730 Height=768`, `Fullscreen=0` unchanged. See [GemRB reference](/reference/gemrb-reference.md) "Default play resolution".
 - Windowed at 2730x768 the window is small on a 5120x1440 desktop; SDL only enlarges it in fullscreen (Ctrl+F or `Fullscreen=1`).
+
+## User decision (2026-12-03)
+**Height 1080 and start fullscreen.** Set `HEIGHT = 1080` in `tools/resolution.py` (update its docstring and `--selftest`: 1920x1080 -> 1920x1080, 5120x1440 -> 3840x1080, ...) and write `Fullscreen=1` into the play cfg (`build_game.py`, the play cfg only: the test cfg stays windowed for the hidden-desktop harness), and update `install.py --res` help and the GemRB reference's "Default play resolution". The in-game way to change both is [options-menu-display](/tasks/options-menu-display.md).
 
 ## User answer (2026-12-03, partial)
 The 900 and 1080 heights both look fine in fullscreen. Still open: which height becomes the default (`HEIGHT` in `tools/resolution.py`, now 768), and whether the play cfg defaults to `Fullscreen=1`.
