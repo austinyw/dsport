@@ -7,7 +7,7 @@ task_state: open
 priority: 2
 size: S
 depends_on: []
-touches: [tools/translate/bafbuild.py, tools/mainbuild.py, tools/okf_tasks.py, .okf/translation/gpl-script-translation.md]
+touches: [tools/todo_summary.py, tools/okf_tasks.py, AGENTS.md, .okf/translation/gpl-script-translation.md, .okf/tasks]
 tags: [translation, workflow, audit]
 generated:
   by: claude-code/claude-fable-5-2
@@ -23,6 +23,7 @@ generated:
 - This is the nearest thing to a completion measure for the port and no task or report follows it.
 
 ## Approach
+- **Revised 2026-12-04 (user asked to do it while ds2-main-build-baseline and ds2-ward-door-stairs hold mainbuild.py and bafbuild.py):** the todo lines already carry the site (`<file>@<addr>`) and the reason (after ` -- `), so no build change is needed. `tools/todo_summary.py` reads a game's `work/<game>/src/todo/todo_rgn*.txt` (main's by default) and writes `todo/summary.json`; `okf_tasks.py` runs it on main's output, appends `work/todo-history.csv` when main's built commit changes, and prints totals with the delta on the board. The original plan follows.
 - Stage A writes `todo/summary.json` per game: distinct sites total and per reason (numbers in the reason normalised), plus counts of "assumed true" and "body skipped", and if cheap the total GPL statements translated so a percentage exists.
 - mainbuild stores it with the baseline and appends a line to `work/todo-history.csv` (date, commit, game, totals). `okf_tasks.py` prints the current totals and the change since the previous build at the top of the board.
 - AGENTS.md: a task that touches `tools/translate/` records before/after totals in its result line.
