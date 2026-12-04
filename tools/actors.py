@@ -196,8 +196,8 @@ class ActorBuilder:
         self.pal_clash = set()                       # oids placed in regions whose palettes differ
         self.naturals = {}                           # natural-attack ITM resref -> (dice, sides, bonus)
         self.invisible = set()                       # door leaves drawn by their ARE door (no sprite)
-        # DSUN.EXE spell sets and slot rows (memorised spells); DS2's spell sets are its own (ds2-creature-spells)
-        self.casts = None if game.ds2 else creature_spells.CastRules()
+        # DSUN.EXE spell sets and slot rows (memorised spells), DS1 and DS2
+        self.casts = creature_spells.CastRules(game)
 
     def candidates(self, region):
         ids = trigger_ids(self.g.gpldata, region.id)
