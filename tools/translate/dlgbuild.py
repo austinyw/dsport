@@ -25,7 +25,7 @@ from translate import stores
 from plain.dsrc import immediate
 
 END = 'END'
-_SETGLOBAL = re.compile(r'SetGlobal\("([^"]+)"')
+_SETGLOBAL = re.compile(r'(?:Set|Bit)Global\("([^"]+)"')
 
 
 @functools.lru_cache(maxsize=1 << 16)
@@ -199,7 +199,8 @@ class DialogBuilder:
             return {k: v for k, v in env.items() if (isinstance(k, str) and
                                                      k.startswith(('_reg', 'prefix', '_click'))) or
                     (isinstance(v, tuple) and v[:1] == ('choice',)) or isinstance(k, tuple) and
-                    (k[0] == 'cmp' or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
+                    (k[0] == 'cmp' or (k[0] == 'f7' and C.field7_name(k[1]) in names)
+                     or C.var_name(k[0], k[1], k[2] if len(k) > 2 else chunk) in names)}
         kept = keep(written)
         if len(keep(stale)) != len(env):                   # a subset: dropping would change env
             self.widen_moot = False
@@ -822,6 +823,9 @@ class DialogBuilder:
             env[key] = C.OPAQUE                       # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[key] = v; return
+        acts = C.field7_set_actions(tgt, val, env, chunk, C.OPAQUE)
+        if acts is not None:
+            actions.extend(acts); return
         r = A.rename_actions(tgt, val, env, chunk)  # obj.72 = name(-N): the object is renamed
         if r is not None:
             actions.extend(r[0])
