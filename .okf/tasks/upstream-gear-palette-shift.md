@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: weapon, offhand and helmet parts always get colour gradient 0'
 description: 'CharAnimations::SetupColors passes the PaletteType value (WEAPON 5, OFFHAND 6, HELMET 7) to SetupPaperdollColours, which shifts each colour stat by 8*type clamped to 31, so gear parts read only bit 31 instead of byte 1/2/3 and item colour effects (opcode 7, 0x1_/0x2_/0x3_) never show; fix and file upstream.'
 status: draft
-task_state: ready
+task_state: open
 priority: 6
 size: S
 depends_on: []
