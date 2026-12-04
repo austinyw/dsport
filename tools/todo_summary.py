@@ -1,6 +1,7 @@
 """Count the GPL sites the translator could not express, per game (todo-burndown-metric).
 
-Stage A writes one line per untranslated statement into work/<game>/src/todo/todo_rgn*.txt:
+Stage A writes one line per untranslated statement into work/<game>/src/todo/todo_rgn*.txt (region and
+object scripts, their dialogs) and todo_script_dialogs.txt (dialogs started by scripts); both are counted:
   <where>: GPL <file>@<addr> <statement>  -- <reason>[; <effect>]
 A site is `<file>@<addr>` (the same statement can be listed by several outputs). The reason is
 normalised (parenthesised detail -> (...), numbers -> N) into a group; the effect after `;` says what
@@ -15,6 +16,7 @@ Usage: .venv/Scripts/python.exe tools/todo_summary.py [GAME ...] [--main] [--wri
 okf_tasks.py calls board_lines(): main's totals at the top of the task board, and one row per new Stage A
 commit in the main checkout's work/todo-history.csv (date, commit, game, sites, assumed_true, body_skipped, lines).
 """
+import csv
 import glob
 import json
 import os
@@ -57,12 +59,15 @@ def split_reason(reason):
 
 
 def summarize(folder):
-    """The summary dict of one todo folder, or None when it has no todo_rgn*.txt."""
+    """The summary dict of one todo folder, or None when it has no todo_rgn*.txt. Reads the region reports
+    and todo_script_dialogs.txt (dialogs that scripts start: 470 DS1 sites on 2026-12-04 are in no region file)."""
     files = sorted(glob.glob(os.path.join(folder, 'todo_rgn*.txt')))
     if not files:
         return None
-    lines, gaps, notes, groups, effects = 0, set(), set(), {}, {}
+    files += glob.glob(os.path.join(folder, 'todo_script_dialogs.txt'))
+    lines, gaps, notes, groups, effects, region = 0, set(), set(), {}, {}, set()
     for path in files:
+        in_region = os.path.basename(path).startswith('todo_rgn')
         with open(path, encoding='utf-8', errors='replace') as f:
             for line in f:
                 m = LINE.search(line.rstrip('\n'))
@@ -74,11 +79,14 @@ def summarize(folder):
                     notes.add(site)
                     continue
                 gaps.add(site)
+                if in_region:
+                    region.add(site)
                 groups.setdefault(group, set()).add(site)
                 if effect:
                     effects.setdefault(effect, set()).add(site)
     return {
         'sites': len(gaps),
+        'script_dialog_only': len(gaps - region),
         'note_sites': len(notes - gaps),
         'lines': lines,
         'assumed_true': len(effects.get('assumed true', ())),
@@ -89,7 +97,10 @@ def summarize(folder):
 
 
 HISTORY = os.path.join(paths.MAIN, 'work', 'todo-history.csv')
-HIST_COLS = ('date', 'commit', 'game', 'sites', 'assumed_true', 'body_skipped', 'lines')
+# date: when the counted Stage A ran (live) or the commit's date on main (backfill, todo_history.py)
+# status: ok | failed; source: live | todo (todo_rgn files) | baf (// TODO lines); top: biggest reason groups
+HIST_COLS = ('date', 'commit', 'game', 'sites', 'assumed_true', 'body_skipped', 'lines', 'status', 'source',
+             'subject', 'top')
 GAMES = ('ds1', 'ds2')
 
 
@@ -103,28 +114,53 @@ def stage_a_commit(game, main=True):
 
 
 def read_history(path=HISTORY):
+    """Rows as dicts (missing columns of older rows are ''), in file order (sorted by date)."""
     try:
-        with open(path, encoding='utf-8') as f:
-            rows = [l.rstrip('\n').split(',') for l in f if l.strip()]
+        with open(path, encoding='utf-8', newline='') as f:
+            return [{k: (r.get(k) or '') for k in HIST_COLS} for r in csv.DictReader(f)]
     except OSError:
         return []
-    return [dict(zip(HIST_COLS, r)) for r in rows[1:] if len(r) == len(HIST_COLS)]
+
+
+def write_history(rows, path=HISTORY):
+    """Rewrite the whole file, sorted by date (backfilled commits sit before the live rows they precede)."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8', newline='') as f:
+        w = csv.DictWriter(f, HIST_COLS, lineterminator='\n')
+        w.writeheader()
+        w.writerows(sorted(rows, key=lambda r: r['date']))
+    os.replace(tmp, path)
+
+
+def _header(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            return f.readline().strip()
+    except OSError:
+        return None
 
 
 def record(game, commit, s, path=HISTORY, when=None):
-    """Append a history row unless the last row for this game already has this commit. Returns the
-    previous row with another commit (for the delta), or None."""
-    rows = [r for r in read_history(path) if r['game'] == game]
-    if not rows or rows[-1]['commit'] != commit:
-        new = not os.path.exists(path)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, 'a', encoding='utf-8', newline='\n') as f:
-            if new:
-                f.write(','.join(HIST_COLS) + '\n')
-            f.write(','.join([when or time.strftime('%Y-%m-%d %H:%M:%S'), commit, game, str(s['sites']),
-                              str(s['assumed_true']), str(s['body_skipped']), str(s['lines'])]) + '\n')
-        rows.append({'commit': commit})
-    prev = [r for r in rows if r.get('commit') != commit]
+    """Add a row unless one with this game and commit exists. Returns the newest earlier `ok` row of the
+    game with another commit (for the delta), or None."""
+    rows = read_history(path)
+    mine = [r for r in rows if r['game'] == game and r['status'] in ('', 'ok')]
+    if not any(r['commit'] == commit for r in mine):
+        row = {k: '' for k in HIST_COLS}
+        row.update(date=when or time.strftime('%Y-%m-%d %H:%M:%S'), commit=commit, game=game,
+                   sites=s['sites'], assumed_true=s['assumed_true'], body_skipped=s['body_skipped'],
+                   lines=s['lines'], status='ok', source='live')
+        if _header(path) in (None, ','.join(HIST_COLS)):
+            with open(path, 'a', encoding='utf-8', newline='') as f:
+                if _header(path) is None:
+                    f.write(','.join(HIST_COLS) + '\n')
+                csv.DictWriter(f, HIST_COLS, lineterminator='\n').writerow(row)
+        else:                                   # older header: rewrite in the current columns
+            write_history(rows + [row], path)
+        mine.append(row)
+    idx = max(i for i, r in enumerate(mine) if r['commit'] == commit)
+    prev = [r for r in mine[:idx] if r['commit'] != commit]
     return prev[-1] if prev else None
 
 
