@@ -15,6 +15,7 @@ import os, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 import dsimg
+import spells
 from ie import formats as F
 
 # IE item types (itemtype.2da rows)
@@ -73,6 +74,10 @@ PRICELESS = (9999, 65000)                       # DS value for quest/plot items
 # them on creation. Equipped, an unidentified item gives its full bonuses (GemRB, as BG2: Inventory equip effects
 # ignore the flag; only an ability header's IDReq needs it, and ours set none).
 LORE_PER_PLUS = 25
+# DS1 wizard scrolls (task ds1-scroll-learning-int): IT1R row 96; the RDFF record's quantity is the DS1 spell id
+# (19 records 1400-1418, matching the cluebook's scroll list, p124). DS1 rule (manual p14, cluebook p124): only
+# preservers use scrolls; clicking the spell icon adds the spell to the spellbook, or casts it if already known.
+WIZARD_SCROLL = 96
 DS_CLASSES = ['Air Cleric', 'Earth Cleric', 'Fire Cleric', 'Water Cleric', 'Air Druid', 'Earth Druid',
               'Fire Druid', 'Water Druid', 'Fighter', 'Gladiator', 'Preserver', 'Psionicist', 'Ranger',
               'Thief', 'Defiler', 'Templar']    # legal_class bit order is unverified: kept raw in dsitems.2da
@@ -201,10 +206,34 @@ def icon_frame(chunk):
     return out, 0, 0
 
 
-def effect(opcode, p1=0, p2=0, timing=2, target=1, duration=0):
+def effect(opcode, p1=0, p2=0, timing=2, target=1, duration=0, res=''):
     """Feature block (0x30 bytes): self-targeted, while equipped by default."""
     return struct.pack('<HBBIIBBIBB8sIIII', opcode, target, 0, p1 & 0xFFFFFFFF, p2, timing, 0, duration,
-                       100, 0, b'', 0, 0, 0, 0) + b'\0' * 4
+                       100, 0, F.resref(res), 0, 0, 0, 0) + b'\0' * 4
+
+
+def scroll_spell(game, rec):
+    """The DS1 spell id a wizard scroll teaches, or None (DS2, not a wizard scroll, or no converted SPL yet)."""
+    if getattr(game, 'ds2', False) or rec['item_index'] != WIZARD_SCROLL:
+        return None
+    sid = rec['quantity']
+    return sid if sid in spells.SPELLS and spells.SPELLS[sid][1] == spells.WIZARD else None
+
+
+def scroll_headers(sid, icon):
+    """[cast, learn] extended headers of a wizard scroll. GemRB offers Read (InventoryCommon.ReadItemWindow)
+    only when the 2nd header's first effect is opcode 147 (GemRB_GetItem CAN_READ); the 1st casts the spell
+    once (opcode 146, or 148 at a point for an area spell) and the scroll vanishes (charges 1, depletion 1)."""
+    res = spells.resref(sid)
+    area = sid in spells.AREA
+    cast = bytearray(ext_header(3, 3, spells.ie_range(sid, 2 * spells.SPELLS[sid][2] - 1), 0, 0, 0, 0, 0, 0, 0,
+                                icon=icon, proj=1))
+    cast[0x0C] = 4 if area else 1                            # target: a point, or a living actor
+    struct.pack_into('<HH', cast, 0x22, 1, 1)                # 1 charge, the item vanishes when used
+    learn = bytearray(ext_header(3, 0, 1, 0, 0, 0, 0, 0, 0, 0, icon=icon, proj=1))
+    learn[0x0C] = 5                                          # caster
+    return [(bytes(cast), [effect(148 if area else 146, 0, 1, timing=1, target=2, res=res)]),
+            (bytes(learn), [effect(147, 0, 0, timing=1, target=1, res=res)])]
 
 
 def gear_colours(itype, name):
@@ -353,6 +382,9 @@ def convert(game, records, out_dir, strref):
                                                                                  game.default_pal))
             icons.add(bmp)
         itype = item_type(bt, name)
+        sid = scroll_spell(game, rec)
+        if not getattr(game, 'ds2', False) and rec['item_index'] == WIZARD_SCROLL:
+            itype = SCROLL                                   # record 1417 is named "Wall of Fog"
         weight10 = bt.weight10
         weight_lb = round(weight10 / 10, 1)
         priceless = rec['value'] in PRICELESS
@@ -382,6 +414,8 @@ def convert(game, records, out_dir, strref):
             if bt.equip & 0x11 == 0x11 and bt.placement == 5:   # melee weapon that can also be thrown
                 exts.append((ext_header(2, 1, max(bt.range, 6), bt.sides, bt.dice, bonus, bonus, dmg_type,
                                         0, 1, icon=F.resref(icon)), []))
+        if sid is not None:
+            exts += scroll_headers(sid, F.resref(icon))
         ac = armour_ac(bt, rec)
         equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name)
         text = describe(bt, itype, dmg_type, rec, weight_lb, ac)
