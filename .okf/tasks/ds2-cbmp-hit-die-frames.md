@@ -8,6 +8,7 @@ priority: 4
 size: S
 depends_on: [/tasks/combat-bmp-hit-die-frames.md]
 touches: [tools/sprites.py, tools/actors.py]
+verify_none: 'only the die cycle''s frames of the DS2 party BAMs change; no scenario checks animation frames (checked by dumping the CBMP sheets and building the BAMs)'
 tags: [animation, combat, ds2]
 generated:
   by: claude-code/claude-opus-5-5
