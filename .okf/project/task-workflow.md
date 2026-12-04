@@ -26,7 +26,7 @@ All open work lives in [/tasks/](/tasks/index.md), one concept per task. The boa
 | `depends_on` | tasks that must be `done` first. A task with none open is **ready**. |
 | `touches` | the repo files/directories it mainly edits. Two tasks may run in parallel only if their `touches` do not overlap. |
 | `wait_runs`, `wait_since` | optional gate for a task that measures future runs: it stays **blocked** (board: `N/M worker runs since …`) until `wait_runs` `DONE` lines in the main checkout's `work/worker-logs/summary.log` are dated after `wait_since` (`'YYYY-MM-DD HH:MM:SS'`, quoted). Use it instead of parking such a task as `later`, so workers don't claim it early. |
-| `reads` | optional: pages to read first (repo paths, or absolute paths into the GemRB bundle or `doc/en`). A task about engine behaviour lists its GemRB page from the [GemRB side map](/engine/index.md#gemrb-side-map). |
+| `reads` | optional: pages to read first (repo paths, or absolute paths into the GemRB bundle or `doc/en`; `path:line` for a section). `session.py start` prints them first as `READ FIRST` lines; `okf_tasks.py --check` reports one that does not exist. Whoever files a task and already knows the page lists it. A task about engine behaviour lists its GemRB page from the [GemRB side map](/engine/index.md#gemrb-side-map). |
 
 Body: Goal, Context (links to the concepts to read first), Approach (a suggested plan, not binding), Done when (the acceptance check, normally a harness scenario), Depends on.
 
@@ -34,12 +34,14 @@ Body: Goal, Context (links to the concepts to read first), Approach (a suggested
 - `.venv/Scripts/python.exe tools/okf_tasks.py` rewrites the board and prints counts.
 - `… tools/okf_tasks.py --ready` lists ready tasks by priority.
 - `… tools/okf_tasks.py --plan N` picks up to N ready tasks with disjoint `touches` (tasks that do not conflict, e.g. to batch into one session).
-- `… tools/okf_tasks.py --check` fails on unknown dependencies or cycles.
+- `… tools/okf_tasks.py --check` fails on unknown dependencies, cycles or a missing `reads` path.
+- `… tools/kb.py --read-first <slug>` prints the READ FIRST lines `session.py start` would print.
 
 ## Taking a task
 1. Read the concepts the task links under Context, and the sections of [Working rules](/project/working-rules.md) your work touches (AGENTS.md carries the musts). `session.py start` prints two lines that say how much building and testing the task needs (scoped-baseline, 2026-12-03):
    - `BUILD needed (touches ...)` / `BUILD not needed` / `BUILD unknown (new task)`: from the task's `touches` (`buildstamp.touched_inputs`). Needed when a touched path is a build input (`gemrb/`, `patches/`, a `tools/` file the build imports), a scenario (`tests/`) or a tool checked only by running GemRB (`buildstamp.RUN_TOOLS`: the harness, `play2scenario.py`, `gemrb_*` tests, `tools/blender/`). A task that touches none of them (notes, research, `.okf/`, dev tools, upstream work in `gemrb-wt/`) skips the worktree build and the suite. If the work then needs one, add the path to `touches` and build. A task with no `touches` counts as needing a build.
    - `BASELINE ...`: main's last `tools/harness.py --all`, which `mainbuild.py` runs in the background on main's freshly built game whenever the game or the scenarios change. It stands in for a run of your own before you change anything: scenarios it lists as failing on main are not yours to fix (unless that is the task). When it says `none for this commit` or `being made` and the task needs a build, build and run `tools/harness.py --all` yourself first ([Scenario format](/testing/scenario-format.md)). `BASELINE DS2 ...` is the same for the `"game": "ds2"` scenarios (`harness.py --all --ds2`) on main's full DS2 build (every region); `start` also seeds `work/ds2/src` from main, so a DS2 task builds with `build_ds2.py b`. A one-region DS2 build (`build_ds2.py a 44`) is for iteration only; run the DS2 scenarios on the full build before finishing.
+   - `READ FIRST <path>[:line] - <title>` (up to four, start-read-first, 2026-12-04): open these before your first edit. In order: the task's `reads:` entries; the best-matching dsport concept; one GemRB bundle page (a direct match, else the first bundle page that concept's `GemRB side:` line names, for port-content concepts only); one line for all matching `pitfalls.md` entries; further concepts. Made by `kb.read_first` from the task's title, tags and `touches`; a match must carry half the query's weight (`kb.FLOOR`), so a task with no good match prints none rather than a wrong pointer (on 2026-12-04, 116 of 132 open tasks got at least one line, 50 a GemRB page).
 2. Set `task_state: in-progress` and regenerate the board.
 3. Work. Edit only what the task needs; if you must touch a file outside `touches`, add it to the list.
 4. Prove it: add or extend a scenario that shows the behaviour (the "Done when" line).
