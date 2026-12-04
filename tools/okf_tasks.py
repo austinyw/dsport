@@ -17,8 +17,10 @@ Usage (from dsport/):
   .venv/Scripts/python.exe tools/okf_tasks.py --ready    list ready tasks (priority order) with the files they touch
   .venv/Scripts/python.exe tools/okf_tasks.py --plan N   pick up to N ready tasks that touch no common file,
                                                          i.e. a set that N agents can work on at the same time
-  .venv/Scripts/python.exe tools/okf_tasks.py --check    exit 1 on unknown dependencies, dependency cycles or
-                                                         a `reads` path that does not exist
+  .venv/Scripts/python.exe tools/okf_tasks.py --check    exit 1 on unknown dependencies, dependency cycles,
+                                                         a `reads` path that does not exist or an unknown
+                                                         task_state
+The board write also refreshes tools/progress.py's data and page (in the main checkout only).
 """
 import os, re, sys
 
@@ -128,8 +130,13 @@ def read_path(entry):
     return os.path.normpath(p if os.path.isabs(p) else os.path.join(REPO, p)), line
 
 
+STATES = ('open', 'in-progress', 'done', 'needs-user', 'later')
+
+
 def check(tasks):
-    errs = [f'{s}: unknown dependency {d}' for s, t in tasks.items() for d in t['deps'] if d not in tasks]
+    errs = [f'{s}: task_state {t["state"]!r} is not one of {", ".join(STATES)}' for s, t in tasks.items()
+            if t['state'] not in STATES]
+    errs += [f'{s}: unknown dependency {d}' for s, t in tasks.items() for d in t['deps'] if d not in tasks]
     errs += [f'{s}: reads path {r} does not exist' for s, t in tasks.items() for r in t['reads']
              if not os.path.isfile(read_path(r)[0])]
     seen, stack = set(), set()
@@ -160,6 +167,18 @@ def write_index(tasks):
         lines += todo_summary.board_lines()
     except Exception as e:                # the board must never fail on a metric
         print(f'todo_summary: {e}', file=sys.stderr)
+    try:                                  # tasks done over time (progress-report); the page only from main
+        import progress
+        rows = progress.build_rows(progress.task_rows(), progress.todo_points())
+        if os.path.normcase(REPO) == os.path.normcase(progress.paths.MAIN):
+            progress.write(rows)
+        pl = progress.board_line(rows)
+        if pl and len(lines) > 1 and lines[-1] == '' and lines[-2].startswith('* '):
+            lines[-1:] = pl                   # last item of the Translation gaps list
+        else:
+            lines += pl
+    except Exception as e:
+        print(f'progress: {e}', file=sys.stderr)
     for key, head in SECTIONS:
         if not by[key]:
             continue
