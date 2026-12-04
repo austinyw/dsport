@@ -7,13 +7,14 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
 * **DS1** at 2af00f1: **1910** untranslated GPL sites (no change since 08f9bca); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
-* **DS2** at 08f9bca: **4934** untranslated GPL sites (-52 since 14ea64a); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
+* **DS2** at 2af00f1: **4934** untranslated GPL sites (no change since 08f9bca); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
 
 ## Ready (no open dependencies)
 
 * [mainbuild: file a P1 task when a merge makes main's baseline lose a scenario](baseline-regression-task.md) - After a merge, when run_baseline finds a scenario failing that passed in the previous baseline, write a P1 task naming the merged slug(s). (P1, S)
 * [bout_pacing checks pacing again, in a way dice cannot break](bout-pacing-seeded.md) - bout-pacing-flaky removed the expects that proved the bout lasts more than a round; restore a pacing check that holds for any dice. (P2, S)
 * [DS2: ds2_allegiance fails on the full build (Prosser not NEUTRAL, crash after party wipe)](ds2-allegiance-full-build.md) - On a full build_ds2.py ab build, ds2_allegiance fails 5/6 twice: Prosser 62 is not NEUTRAL after the area script SET_ALLEGIANCE(62, 1), the Fire Drake kills the party and GemRB exits with an access violation (0xC0000005) and no done event. (P2, S)
+* [ds2_intr_speech fails under harness --all --ds2 -j4 but passes alone](ds2-intr-speech-parallel-flake.md) - The finish-suite-gate run saw ds2_intr_speech fail its first run and its rerun in the parallel DS2 suite, then pass 5/5 alone; main baseline passed it. Make it robust so the suite gate does not refuse merges on it. (P2, S)
 * [Worker follow-ups land as proposed, not in the ready queue](followup-inbox.md) - 477 of 581 tasks were filed by another task, chains run 12 deep and drift off the port; make worker-filed follow-ups unclaimable until the user promotes them. (P2, S)
 * [New scenarios must fail on the build without the change](scenario-fails-without-fix.md) - Only about 4% of done runs showed their new scenario failing without the fix; let the harness prove it against main and the finish gate require it. (P2, M)
 * [Scenarios whose expect reads back a value the scenario set](scenario-self-set-expects.md) - A scan found 24 scenarios with an expect on a global the scenario itself set to that value; check each and make it test the translated behaviour. (P2, M)
