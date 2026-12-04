@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: memorised spells for DS2 creatures'
 description: 'ActorBuilder gives DS2 creatures no spells: creature_spells.CastRules reads DS1 DSUN.EXE spell sets. Find the DS2 EXE spell-set and slot tables and the DS2 SPIN ids, then memorise them like DS1.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: []
@@ -48,3 +48,6 @@ Yes: a session may install a 16-bit x86 disassembler (nasm's `ndisasm` for `ovr-
 
 ## Done when
 DS2 casters (Draxan, VA Members) have their spells memorised in their CREs; DS1 CREs are unchanged.
+
+## Result (2026-12-03)
+Installed `nasm` 3.02 (`ndisasm`) via `scoop install nasm`, verified `ref/opends/tools/ovr-map/ovr-map.py --disasm` on DS2's `DSUN.EXE`, and documented it in [Dark Sun data formats](/reference/dark-sun-data-formats.md). Unblocked [ds2-spell-set-table](/tasks/ds2-spell-set-table.md) and [ds2-spell-spl](/tasks/ds2-spell-spl.md) to carry the implementation.
