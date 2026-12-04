@@ -1,0 +1,12 @@
+{
+  "name": "all_pcs_dead_save",
+  "about": "Repro for upstream-all-pcs-dead-null: kill the whole party outside combat, then, in the first tick every PC is STATE_DEAD (inside the 10 ticks before DeathWindowEnd pauses the game), call the quicksave handler's GemRB.SaveGame(1). SaveGameIterator::CanSave loops over GetPartySize(true) = 0 and then dereferences GetPC(0, true) == nullptr.",
+  "timeout": 120,
+  "start": {"party": 1, "pre_globals": {"DS_AREA": 1042}},
+  "steps": [
+    {"wait": 1000},
+    {"py": "GemRB.GameSetProtagonistMode(2)\nn = GemRB.GetPartySize()\nfor i in range(n, 0, -1):\n    GemRB.ApplyEffect(i, 'Death', 0, 0)", "time": 50},
+    {"py": "n = GemRB.GetPartySize()\nalive = [i for i in range(1, n + 1) if not GemRB.GetPlayerStat(i, 206) & 0x800]\nif alive: raise RuntimeError('alive: %r state %x' % (alive, GemRB.GetPlayerStat(1, 206)))\nGemRB.SaveGame(1)", "retry": 5000, "time": 2000},
+    {"expect": "Dead(\"Player1\")", "label": "GemRB survived the save attempt with every PC dead"}
+  ]
+}
