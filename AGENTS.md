@@ -9,7 +9,7 @@ This file is the one read every session needs (plus `CLAUDE.md` or `GEMINI.md` f
 - **Edit `.py` and non-ASCII files only with Edit/Write**, never heredocs, `sed` or redirection (they corrupted files five times). Run tools with the venv's `python.exe`.
 - **Never show a window or steal focus**: the harness runs GemRB on a hidden desktop.
 - **Tests**: a harness scenario for each translated behaviour or fixed bug; read its report, never raw GemRB logs. All scenarios must pass (`tools/harness.py --all`) before a commit that touches the translator or the build.
-- **Keep token use down**: Grep, then read the part you need (`tools/pydef.py FILE [NAME]` for Python); compact tool output over large files, logs or diffs.
+- **Keep token use down**: Grep, then read the part you need (`tools/pydef.py FILE [NAME]` for Python); before reading GemRB source or debugging a failure, `tools/kb.py <words>` (both OKF bundles, GemRB docs/en, pitfalls.md; under 40 lines); compact tool output over large files, logs or diffs.
 - One commit per task, its message naming the slug; never commit `build/`, `work/`, `extract/`, `ref/`. Never `git checkout` or switch branches.
 
 ## Session loop
