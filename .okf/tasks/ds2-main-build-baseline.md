@@ -3,7 +3,7 @@ type: task
 title: 'Main builds DS2 and its baseline runs the DS2 scenarios'
 description: 'Main has no build/ds2 and the baseline is harness.py --all for DS1 only, so the DS2 scenarios never run after a merge.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 1
 size: M
 depends_on: []
@@ -28,3 +28,8 @@ generated:
 
 ## Done when
 `session.py status` shows a DS2 baseline line with counts, made from a full-region build, and a task exists for every DS2 scenario failing in it.
+
+## Outcome (2026-12-04)
+- `mainbuild.py` builds DS2 in full and runs `harness.py --all --ds2` into a separate `baseline-ds2.json` (deviation: not one `baseline.json` with an entry per game, so DS1's file format stays); `session.py start` / `status` print `BASELINE DS2` / `baseline DS2:`; `work/ds2/src` is seeded into worktrees.
+- Fixed on the way: the full DS2 build crashed in the translator's pool workers (`KeyError: 'IT1R'`, DS2 item types fell back to GPLDATA's). A baseline run without a `passed in` line is now recorded as `incomplete (killed?)`.
+- First full baselines (worktree build): DS1 131/131; DS2 14/17. Failing: `ds2_allegiance` ([ds2-allegiance-full-build](/tasks/ds2-allegiance-full-build.md)), `ds2_death_give` ([ds2-death-give-handler-id](/tasks/ds2-death-give-handler-id.md)), `ds2_journal_end` ([ds2-journal-end-trace-mismatch](/tasks/ds2-journal-end-trace-mismatch.md)).

@@ -308,7 +308,8 @@ def run_baseline(lay=paths.DS1):
             first.setdefault(w[1], w[0])
     flaky = next((l.split(': ', 1)[1].split(', ') for l in out if l.startswith('flaky (')), [])
     failed = [n for n, v in sorted(first.items()) if v == 'FAIL' and n not in flaky]
-    summary = next((l for l in out if ' passed in ' in l), (out or [f'exit {r.returncode}, no output'])[-1])
+    summary = next((l for l in out if ' passed in ' in l),
+                   f'incomplete (killed?): exit {r.returncode}, {len(first)} scenarios reported, no summary line')
     data = {'key': key, 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'secs': round(time.time() - t),
             'exit': r.returncode, 'summary': summary.strip(), 'failed': failed, 'flaky': flaky,
             'count': len(first), 'game': lay.name}
