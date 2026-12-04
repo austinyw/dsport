@@ -3,11 +3,11 @@ type: task
 title: 'Check GemRB for crashes when every PC is dead (GetPC(0, true) == nullptr)'
 description: 'Found by the medium review of pr-upstream-getpc-onlyalive, unverified: the can-save check and the rest checks dereference GetPC(0, true) without a null check, which is nullptr once the whole party is dead.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: [/tasks/upstream-getpc-onlyalive.md]
-touches: [.okf/tasks/upstream-all-pcs-dead-null.md]
+touches: [.okf/tasks/upstream-all-pcs-dead-null.md, .okf/engine/gemrb-facts.md, tests/repro]
 tags: [gemrb, upstream, crash, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
@@ -17,6 +17,8 @@ generated:
 # Check GemRB for crashes when every PC is dead (GetPC(0, true) == nullptr)
 
 **Opened (agent, 2026-12-03):** from the `/code-review medium` of [upstream-getpc-onlyalive](/tasks/upstream-getpc-onlyalive.md); pre-existing on master, not verified.
+
+**Result (2026-12-04):** reachable and reproduced on 0.9.5. In protagonist mode 2 (IWD) the death screen pauses the game 10 ticks after every PC is `STATE_DEAD`; until then a quicksave crashes in `CanSave` (0xC0000005, after a death outside combat) and a rest crashes on `assert(leader)` in `CanPartyRest` (0xC0000409). Mode 1 (BG, Dark Sun) opens it on Player1's `IF_JUSTDIED`, usually before everyone is `STATE_DEAD`, and PST respawns its protagonist. The port has no `keymap.ini`, so its players cannot press those keys. Repro: `tests/repro/all_pcs_dead_{save,rest,control}.json`. Fix: [upstream-all-pcs-dead-crash](/tasks/upstream-all-pcs-dead-crash.md) plus [-submit](/tasks/upstream-all-pcs-dead-crash-submit.md). Port side effect seen: [ds-party-death-screen](/tasks/ds-party-death-screen.md) (no death window, soft lock).
 
 ## Goal
 Know whether a party with every PC dead can reach these lines before the game-over screen; if so, a small upstream PR (two-task shape, [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md)).
