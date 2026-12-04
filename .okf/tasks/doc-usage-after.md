@@ -3,7 +3,9 @@ type: task
 title: 'Doc usage after the lookup wording: measure 50 worker runs'
 description: 'Re-run tools/doc_usage.py --last 50 once 50 worker runs have finished after worker-prompt-doc-lookups, and record the after table against the before one.'
 status: draft
-task_state: later
+task_state: open
+wait_runs: 50
+wait_since: '2026-12-04 01:37:32'
 priority: 3
 size: S
 depends_on: [/tasks/worker-prompt-doc-lookups.md]
@@ -27,6 +29,7 @@ generated:
 ## Progress
 - 2026-12-04: claimed by a worker right after the merge (6b4a647, 2026-12-04 01:37:27 -0500); `summary.log` held 0 `DONE` lines after it, so the task was left open per the approach. Count the `DONE` lines dated after 2026-12-04 01:37:32 (the worker-prompt-doc-lookups run itself) before starting again.
 - 2026-12-04 (second claim): still 1 `DONE` line after 01:37:32 (docs-hook-nudges, 01:37:53), so too early again. Each early claim costs a worker run (~$0.40), so the task is parked as `later`; [task-run-count-gate](/tasks/task-run-count-gate.md) adds a gate so it can go back to `open` and stay unclaimable until 50 runs have finished.
+- 2026-12-04: back to `open` with `wait_runs: 50`, `wait_since: '2026-12-04 01:37:32'`; `okf_tasks.py` keeps it blocked (board shows the run count) until 50 `DONE` lines postdate that time.
 
 ## Done when
 The after table is in worker-prompt-doc-lookups.md, with a one-line verdict per target.

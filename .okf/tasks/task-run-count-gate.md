@@ -3,7 +3,7 @@ type: task
 title: 'Task gate: keep a task unclaimable until N worker runs have finished'
 description: 'Add an optional frontmatter gate (e.g. wait_runs: 50, wait_since: <timestamp>) that okf_tasks.bucket() treats as blocked until summary.log holds N DONE lines after the timestamp; then put doc-usage-after back to open with it.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
@@ -23,6 +23,9 @@ generated:
 - Show the count on the board (e.g. `blocked (12/50 runs)`) so the user sees progress.
 - Document the two fields in the `task_state` table area of `.okf/project/task-workflow.md`.
 - Set doc-usage-after to `task_state: open` with `wait_runs: 50`, `wait_since: '2026-12-04 01:37:32'`; regenerate the board and check it shows as blocked.
+
+## Result
+2026-12-04: `okf_tasks.py` reads `wait_runs` / `wait_since`; `bucket()` returns `blocked` until enough `DONE` lines postdate `wait_since`, and the board shows `waits for N/M worker runs since …`. doc-usage-after is `open` with the gate (1/50 at merge); with `wait_runs: 1` it buckets as `ready`. Fields documented in task-workflow.md "Task fields".
 
 ## Done when
 `okf_tasks.py` keeps doc-usage-after out of `ready()` until 50 runs postdate the merge, and doc-usage-after is `open` again.
