@@ -2,7 +2,9 @@
 
 Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, append < /dev/null):
   session.py start [--task SLUG | --new SLUG] [--agent claude|gemini] [--dry-run]
-                     claim a task and create its worktree; prints WORKTREE and VENV paths. Copies main's Stage A
+                     claim a task and create its worktree; prints WORKTREE and VENV paths, BUILD (whether the
+                     task's touches need a game build and runs: buildstamp.touched_inputs) and BASELINE (main's
+                     last harness.py --all, see mainbuild.py). Copies main's Stage A
                      output into it when the sources match (seed_work), so its first build is build_game.py b.
                      No option: resume an orphaned worktree (idle > 2 h, its session stopped), else claim the first
                      ready task (okf_tasks order) that no session holds and whose `touches` overlap no held task.
@@ -284,6 +286,7 @@ def start(args):
                 print(f'RESUME {slug} (idle {age / 3600:.1f} h): continue from its SESSION.md')
                 print(f'WORKTREE {claims[slug]["worktree"]}')
                 print(f'VENV {paths.VENV}')
+                print_build_need(claims[slug].get('touches', []), slug in tasks)
                 return
         if '--new' in opts:
             slug = opts['--new']
@@ -346,11 +349,31 @@ def start(args):
     print(f'CLAIMED {slug}' + (f': {tasks[slug]["title"]}' if slug in tasks else ' (new task: write its file)'))
     print(f'WORKTREE {wt}')
     print(f'VENV {paths.VENV}')
+    print_build_need(touches, slug in tasks)
     try:
         print(seed_work(wt))
     except Exception as e:                          # a failed copy only costs the full build it would have saved
         shutil.rmtree(os.path.join(wt, 'work'), ignore_errors=True)
         print(f'Stage A not seeded from main ({type(e).__name__}: {e}): the first build is build_game.py ab')
+
+
+def print_build_need(touches, known):
+    """BUILD and BASELINE lines (scoped-baseline): whether the task's `touches` need a game build and runs at all,
+    and main's last `harness.py --all` result, which stands in for the session's own run before its first change."""
+    import buildstamp
+    if not known:
+        print('BUILD unknown (new task): build and run only if the touches you write include build inputs, '
+              'scenarios or GemRB-run tools (buildstamp.touched_inputs)')
+    elif not touches:
+        print('BUILD needed (the task lists no touches, so nothing rules it out)')
+    else:
+        hits = buildstamp.touched_inputs(touches)
+        print(f'BUILD needed (touches {", ".join(hits)})' if hits else
+              'BUILD not needed: no touched path is a build input, scenario or GemRB-run tool; '
+              'skip the build and the suite unless the work turns out to need them (then add the path to touches)')
+    if os.name == 'nt':
+        import mainbuild
+        print(f'BASELINE {mainbuild.describe_baseline()}')
 
 
 def seed_work(wt):
@@ -538,6 +561,7 @@ def status(args):
     if os.name == 'nt':
         import mainbuild
         print(f'main build: {mainbuild.describe()}')
+        print(f'baseline: {mainbuild.describe_baseline()}')
 
 
 if __name__ == '__main__':

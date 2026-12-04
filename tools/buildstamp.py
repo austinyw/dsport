@@ -92,6 +92,32 @@ def _is_input(path, modules):
     return True
 
 
+# tools that are no build input but are only checked by running GemRB (or rendering what it shows)
+RUN_TOOLS = ('tools/harness.py', 'tools/play2scenario.py', 'tools/gemrb_', 'tools/sdl_hidden_probe.py',
+             'tools/visible_watch.py', 'tools/blender/')
+
+
+def touched_inputs(touches):
+    """Which entries of a task's `touches` make the session build and run the game (scoped-baseline): build inputs
+    (gemrb/, patches/, tools/ files the build reads, or a tools/ folder holding one), scenarios (tests/: a
+    scenario only runs on a built game) and RUN_TOOLS. '.okf/', other dev tools, gemrb-wt/ and other paths do
+    not. Notes after a space ('tools/ (new test script)') and globs ('gemrb/override/*.2da') are cut off."""
+    modules, hits = None, []
+    for t in touches:
+        p = t.split(' ')[0].split('*')[0].replace('\\', '/').lstrip('./').rstrip('/')
+        if not p:
+            continue
+        if p.split('/')[0] in ('gemrb', 'patches', 'tests'):
+            hits.append(t)
+        elif p == 'tools' or p.startswith('tools/'):
+            if modules is None:
+                modules = build_modules()
+            files = _git('ls-files', '--', p).split() or [p]       # a new file: judged by its own name
+            if any(_is_input(f, modules) or f.startswith(RUN_TOOLS) for f in files):
+                hits.append(t)
+    return hits
+
+
 def current():
     """{path: blob id} of the build inputs as they are on disk (a scratch index, so the real one is untouched)."""
     real = _git('rev-parse', '--path-format=absolute', '--git-path', 'index').strip()
