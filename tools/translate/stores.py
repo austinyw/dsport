@@ -180,10 +180,13 @@ def write_sources(ctx, cre_names, src_dir):
     if os.path.isdir(d):
         for f in os.listdir(d):
             os.remove(os.path.join(d, f))
+    from translate import rumours
+    taverns = rumours.write(ctx, os.path.join(src_dir, 'dlg'))      # drinks + rumour DLG per tavern keeper
     n = 0
     for oid, stock in sorted(getattr(ctx, 'stores', {}).items()):
         name = cre_names.get(oid) or f'Merchant {oid}'
+        res, drinks = taverns.get(oid, ('', []))
         storesrc.dump(os.path.join(d, sto_name(oid) + '.yaml'), sto_name(oid), oid,
-                      ctx.string_ref(name), sorted(stock.items()))
+                      ctx.string_ref(name), sorted(stock.items()), drinks, res)
         n += 1
     return n
