@@ -428,6 +428,7 @@ def Start():
 AIM_VAR = "DSHCLK"  # the clicked creature's Pos, (y << 16) | x (SaveObjectLocation)
 AIM_MIN_TICKS = 60  # an aim gives up only after its wall-time deadline AND this many aim ticks: under -j8 load
                     # one pickup_pile run gave up 5.6 s after the hover (2.4 s alone), just as the view arrived
+AIM_STILL_TICKS = 3  # consecutive Ticks with the view unmoved before a click is aimed (one can be a stalled frame)
 
 
 def AimExpired(a, now):
@@ -435,8 +436,8 @@ def AimExpired(a, now):
 
 
 def Aim(cur, now):
-	"""Blocking part of a creature click: once its Pos is known and the view has stood still for a tick
-	(the mouse rests on the window centre, so the area point under it only moves with the view), post the
+	"""Blocking part of a creature click: once its Pos is known and the view has stood still for
+	AIM_STILL_TICKS ticks (the mouse rests on the window centre, so the area point under it only moves with the view), post the
 	click at centre + (Pos - that point). The driver scales by its client width over the game width."""
 	from GUIDefines import SV_WIDTH, SV_HEIGHT
 	a = S["aim"]
@@ -447,6 +448,10 @@ def Aim(cur, now):
 	still, a["m"] = m == a.get("m"), m
 	a["n"] = a.get("n", 0) + 1
 	a["moved"] = a.get("moved", 0) + (not still)
+	# one still tick is not enough: a stalled frame (250 ms+ under load) leaves the view where it was for one
+	# Tick while it is still scrolling, and the click then lands short (dx 234, dy 234: aim-still-several-ticks)
+	a["run"] = a.get("run", 0) + 1 if still else 0
+	still = a["run"] >= AIM_STILL_TICKS
 	if pos and still and now < a.get("settle", 0):
 		# give MoveViewPoint / MoveViewObject time to run (actions, late under load: talk-click-serf-flaky):
 		# the point near the centre (within a quarter screen); after "settle" any still view will do (a
@@ -471,7 +476,8 @@ def Aim(cur, now):
 		     ticks=a["n"], moved=a["moved"])
 		return
 	# GemRB acts on clicks for the selected party members only
-	Emit("click", at=cur["click"], pos=[x, y], dx=dx, dy=dy, w=w, delay=100, selected=GemRB.GetSelectedSize())
+	Emit("click", at=cur["click"], pos=[x, y], dx=dx, dy=dy, w=w, delay=100, selected=GemRB.GetSelectedSize(),
+	     ticks=a["n"], moved=a["moved"])
 	S["wait_until"] = now + cur.get("time", 2000) / 1000.0
 	if cur.get("recenter", True):
 		S["recenter"] = S["wait_until"]       # follow the party again once the click is done
@@ -1108,7 +1114,10 @@ def _Tick():
 			if S.pop("prev_open", None):
 				Emit("fail", step=S["step"], msg="previous dialog still open", dlg=S["dlg"])
 			else:
-				Emit("fail", step=S["step"], msg="dialog did not start")
+				# the view and the selection at give-up: a centred click that started nothing (aim-still-several-ticks)
+				info = GemRB.GetAreaInfo()
+				Emit("fail", step=S["step"], msg="dialog did not start", selected=GemRB.GetSelectedSize(),
+				     view=[info["PositionX"], info["PositionY"]])
 			S["talk_wait"] = False
 		return
 	if cur and "until" in cur and S.get("until_wait"):
