@@ -8,6 +8,7 @@ priority: 7
 size: S
 depends_on: []
 touches: [tools/spells.py]
+verify: [creature_spell_damage]
 tags: [audio]
 generated:
   by: claude-code/claude-opus-5-5
