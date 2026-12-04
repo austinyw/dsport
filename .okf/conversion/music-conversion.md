@@ -11,6 +11,8 @@ generated:
 
 # Music conversion (XMI -> General MIDI or OPL2 -> .mus)
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/data/ie-file-formats.md`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/MusicMgr.h`, `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/plugins/MUSImporter/` ([map](/engine/index.md#gemrb-side-map)).
+
 ## General MIDI route (default since 2026-12-02, [music-gm-render](/tasks/music-gm-render.md))
 - `build_audio` renders through **FluidSynth** when `find_fluidsynth()` and `find_soundfont()` both find something; else (or with `DS_MUSIC=opl`, `install.py --opl-music`) the OPL2 model below. The build log says which (`music: General MIDI via ...` / `music: OPL2 model (...)`).
 - FluidSynth: `$DS_FLUIDSYNTH`, then `paths.FLUIDSYNTH\bin` (default `ROOT\fluidsynth`, shared by all checkouts, never committed), then PATH. `tools/fetch_fluidsynth.py` puts the official v2.6.3 `win10-x64-cpp11` zip's `bin\` there (SHA-256 pinned; `--zip` takes a local copy); `install.py` runs it in Stage A when nothing is found. On Linux/macOS: the package manager's `fluidsynth`.

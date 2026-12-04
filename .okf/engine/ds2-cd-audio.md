@@ -21,6 +21,8 @@ sources:
 
 # DS2 CD audio tracks: what plays each one
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/data/ie-file-formats.md`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/MusicMgr.h`, `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/plugins/MUSImporter/`, `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/plugins/OGGReader/` ([map](/engine/index.md#gemrb-side-map)).
+
 Static analysis of the GOG `DSUN.EXE` (1.10 CD) and the DS2 GPL scripts, task [ds2-cd-track-references](/tasks/ds2-cd-track-references.md) (2026-12-01). The CD has track 01 = data (`game.gog`) and audio tracks 02-41 (`MUSIC\TrackNN.ogg`, cue sheet `game.ins`). Durations and first by-ear guesses: [Area transition screens](/engine/area-transition-screens.md).
 
 ## The rule: track = song + 1

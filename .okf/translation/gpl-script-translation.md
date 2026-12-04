@@ -51,6 +51,8 @@ sources:
 
 # GPL script translation
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/subsystems/gamescript.md`; doc `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/docs/en/Engine/Triggers.txt`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/GameScript/` ([map](/engine/index.md#gemrb-side-map)).
+
 ## Decision
 
 On 2026-11-23 the user chose to translate the Dark Sun scripts into GemRB-native BCS scripts and DLG dialogs (the alternative, option 1, is not described) because the result can be extended by hand for small changes later.

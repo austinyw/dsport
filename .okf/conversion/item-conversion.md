@@ -18,6 +18,8 @@ sources:
 
 # Item conversion
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/data/ie-file-formats.md`, `D:/Downloads/gemrb/gemrb/.okf/subsystems/effects-and-opcodes.md`; doc `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/docs/en/Tables/itemtype.txt`, `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/docs/en/Tables/slottype.txt`, `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/docs/en/Engine/Usability.txt`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/plugins/ITMImporter/` ([map](/engine/index.md#gemrb-side-map)).
+
 Items and their icons are converted keeping the DS stats (user instruction, 2026-11-24). USEWITH handlers are then to become dialogue options on the target creature or object, gated by party inventory with `PartyHasItem`, following the BG2 pattern of gating a reply on holding the item rather than a real use-item-on-target ([Dialog translation](/translation/dialog-translation.md), [Click interaction model](/decisions/click-interaction-model.md)).
 
 ## What the build does (`tools/items.py`, called by `build_game.py`)
