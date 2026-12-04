@@ -22,6 +22,16 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "matcher": "Read|Edit|Write|Grep|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ \"$CLAUDE_HEADLESS_WORKER\" = 1 ] || exit 0; \"D:/Downloads/gemrb/dsport/.venv/Scripts/python.exe\" \"$CLAUDE_PROJECT_DIR/tools/hooks/claude_guard.py\" post",
+            "timeout": 15
+          }
+        ]
       }
     ],
     "PostToolUseFailure": [

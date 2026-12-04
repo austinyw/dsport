@@ -5,8 +5,11 @@ Registered in .claude/settings.json (Claude Code only; Gemini does not read it):
                         command and any commit that turns signing off. For a headless worker
                         (CLAUDE_HEADLESS_WORKER=1) once work/workers.stop exists in the main checkout, it also
                         blocks builds, suites and renders and tells the session to save WIP and end.
-  claude_guard.py post  PostToolUse on Bash|PowerShell: after `session.py start` prints WORKTREE <path>,
-                        tells Claude to call EnterWorktree with that path.
+  claude_guard.py post  PostToolUse on Bash|PowerShell (and, in a headless worker only, Read|Edit|Write|Grep|Glob:
+                        the count comes from the transcript, so any hook call catches up): after `session.py start` prints WORKTREE <path>, tells
+                        Claude to call EnterWorktree with that path. For a headless worker (workers.py sets
+                        CLAUDE_WORKER_MAX_TURNS and CLAUDE_WORKER_ROLE), it counts the session's turns from its
+                        transcript and adds a note at TURNS_WARN and TURNS_LAST turns left (save WIP, park).
 Doc nudges (added context, never a block; each key once per session, state in %TEMP%/claude_guard/<session>.json):
   pre on Read|Grep|Glob and shell calls that touch GemRB source (gemrb-wt/<wt>/gemrb or gemrb/gemrb: core,
       plugins, GUIScripts): the GemRB bundle page for that folder (AREA_PAGES / CORE_FILES, else the index),
@@ -61,10 +64,11 @@ LONG_JOB = re.compile(r'\b(harness|build_game|build_ds2|gemrb_build|mainbuild)\.
 STOP_MSG = ('Blocked by tools/hooks/claude_guard.py: the user asked workers to stop (work/workers.stop exists in the '
             'main checkout), so builds, test runs and renders are refused; a run that just died was killed for this '
             'reason, not by your change. Do not retry it. Save your work and end now: 1) write SESSION.md in the '
-            'worktree root (what is done, what the last run showed, the exact next step); 2) commit the work so far '
-            'on your task branch with a "wip(<slug>): ..." message (signed, as always); 3) ExitWorktree with keep; '
-            '4) end the session with your closing lines, `outcome: parked`. Do NOT run session.py finish or drop: '
-            'the claim stays held, and a later `session.py start --task <slug>` resumes from SESSION.md.')
+            'worktree root (what is done, what the last run showed, the exact next step); 2) stop your background '
+            'tasks (TaskStop) and ExitWorktree with keep; 3) in the main checkout run '
+            '`.venv/Scripts/python.exe tools/session.py park <slug>` (commits the uncommitted work as a signed WIP '
+            'commit and marks the claim parked); 4) end the session with your closing lines, `outcome: parked`. Do NOT '
+            'run session.py finish or drop: the next `session.py start` resumes the parked task from SESSION.md.')
 
 
 def main_checkout():
@@ -259,6 +263,80 @@ def seen_filter(session, items):
     return new
 
 
+# --- turn budget (headless workers only) ------------------------------------------------------------------
+# `claude -p --max-turns N` kills a session at N turns without telling the model how many it has used, and a
+# killed session leaves no closing lines (summary.log ERROR, 151 turns, three times by 2026-12-04). A turn is
+# one assistant message that calls tools (the stream-json num_turns matched this on those logs), so parallel
+# calls in one message count once. Across wake-ups the transcript count only grows: it errs early, not late.
+TURNS_WARN, TURNS_LAST = 40, 15     # turns left at the first and the final note
+
+
+def count_turns(session, transcript):
+    """Assistant messages with a tool_use in the transcript, read incrementally (offset kept in %TEMP%)."""
+    p = os.path.join(tempfile.gettempdir(), 'claude_guard', re.sub(r'[^\w-]', '_', session or 'nosession') + '.turns.json')
+    try:
+        st = json.load(open(p, encoding='utf-8'))
+    except (OSError, ValueError):
+        st = {}
+    if st.get('path') != transcript:
+        st = {'path': transcript, 'offset': 0, 'turns': 0, 'ids': []}
+    with open(transcript, 'rb') as f:
+        f.seek(st['offset'])
+        data = f.read()
+    end = data.rfind(b'\n') + 1          # leave a half-written last line for the next call
+    ids = st['ids']
+    for line in data[:end].splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        m = e.get('message') if e.get('type') == 'assistant' else None
+        if isinstance(m, dict) and m.get('id') not in ids and \
+                any(isinstance(c, dict) and c.get('type') == 'tool_use' for c in m.get('content') or []):
+            st['turns'] += 1
+            ids = (ids + [m.get('id')])[-20:]    # one message's blocks come on consecutive lines
+    st['ids'], st['offset'] = ids, st['offset'] + end
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, 'w', encoding='utf-8') as f:
+        json.dump(st, f)
+    return st['turns']
+
+
+def turn_nudge(used, cap, role):
+    """[(key, context)] once the session nears its --max-turns cap, else []."""
+    left = cap - used
+    if left > TURNS_WARN:
+        return []
+    head = f'Turn budget: {used} of {cap} turns used, about {left} left. At {cap} the session is killed mid-call ' \
+           'and loses its closing lines and uncommitted work. '
+    if role == 'verifier':
+        if left > TURNS_LAST:
+            return [('turns:warn', head + 'Run only the checks still open, one small call each; no new exploration.')]
+        return [('turns:last', head + 'End now with your seven closing lines. A check you could not run is `fail` '
+                 'with the evidence `not checked: out of turns`.')]
+    if left > TURNS_LAST:
+        return [('turns:warn', head + 'Plan to end within the next ~20 turns: commit your work now, keep SESSION.md '
+                 'current, and drop anything the task\'s "Done when" does not need. If it cannot be done in time, '
+                 'file the rest as a follow-up task or save it for the next session (park, when this budget runs out).')]
+    return [('turns:last', head + 'Stop the task now and save it: 1) if it is done and committed, finish as the '
+             'prompt says; 2) otherwise write SESSION.md in the worktree root (what is done, what the last run '
+             'showed, the exact next step), stop background tasks (TaskStop), ExitWorktree with keep, and in the '
+             'main checkout run `.venv/Scripts/python.exe tools/session.py park <slug>` (signed WIP commit, claim '
+             'parked; the next start resumes it); 3) end with your closing lines, `outcome: parked`, '
+             '`why: out of turns: <what is left>`.')]
+
+
+def worker_turns(env, session, transcript):
+    """The turn-budget notes for a headless worker session, else []."""
+    try:
+        cap = int(env.get('CLAUDE_WORKER_MAX_TURNS') or 0)
+    except ValueError:
+        cap = 0
+    if env.get('CLAUDE_HEADLESS_WORKER') != '1' or cap <= 0 or not transcript or not os.path.exists(transcript):
+        return []
+    return turn_nudge(count_turns(session, transcript), cap, env.get('CLAUDE_WORKER_ROLE') or 'worker')
+
+
 def emit(event, msgs):
     if msgs:
         print(json.dumps({'hookSpecificOutput': {'hookEventName': event, 'additionalContext': '\n'.join(msgs)}}))
@@ -304,6 +382,42 @@ def selftest_nudges():
                 bad.append('nudge: no redirected log ' + c)
     if run_nudge('git log', fail):
         bad.append('nudge: not a run tool')
+    bad += selftest_turns()
+    return bad
+
+
+def selftest_turns():
+    bad = []
+    sess = 'selftest-turns-%d' % os.getpid()
+    env = {'CLAUDE_HEADLESS_WORKER': '1', 'CLAUDE_WORKER_MAX_TURNS': '10', 'CLAUDE_WORKER_ROLE': 'worker'}
+
+    def msg(i, kind):
+        return json.dumps({'type': 'assistant', 'message': {'id': 'm%d' % i, 'content': [{'type': kind}]}}) + '\n'
+    with tempfile.TemporaryDirectory() as d:
+        t = os.path.join(d, 't.jsonl')
+        # m1: thinking then two parallel tool_use lines (one turn); m2: text only (no turn); m3, m4: one each
+        lines = [msg(1, 'thinking'), msg(1, 'tool_use'), msg(1, 'tool_use'), msg(2, 'text'),
+                 json.dumps({'type': 'user', 'message': {'content': [{'type': 'tool_result'}]}}) + '\n',
+                 msg(3, 'tool_use'), msg(4, 'tool_use')]
+        with open(t, 'w', encoding='utf-8') as f:
+            f.write(''.join(lines) + msg(5, 'tool_use')[:20])          # a half-written line is not read yet
+        if count_turns(sess, t) != 3:
+            bad.append('turns: count')
+        with open(t, 'a', encoding='utf-8') as f:
+            f.write(msg(5, 'tool_use')[20:] + msg(6, 'tool_use'))
+        if count_turns(sess, t) != 5:
+            bad.append('turns: incremental count')
+        os.remove(os.path.join(tempfile.gettempdir(), 'claude_guard', sess + '.turns.json'))
+        if worker_turns(dict(env, CLAUDE_HEADLESS_WORKER=''), sess, t) or worker_turns(env, sess, None):
+            bad.append('turns: not a worker')
+        if worker_turns(dict(env, CLAUDE_WORKER_MAX_TURNS='100'), sess, t):
+            bad.append('turns: far from the cap')
+        os.remove(os.path.join(tempfile.gettempdir(), 'claude_guard', sess + '.turns.json'))
+    if [k for k, _ in turn_nudge(185, 220, 'worker')] != ['turns:warn'] or \
+            [k for k, _ in turn_nudge(210, 220, 'worker')] != ['turns:last'] or turn_nudge(100, 220, 'worker'):
+        bad.append('turns: thresholds')
+    if 'park' not in turn_nudge(210, 220, 'worker')[0][1] or 'seven' not in turn_nudge(210, 220, 'verifier')[0][1]:
+        bad.append('turns: role text')
     return bad
 
 
@@ -353,9 +467,14 @@ def main():
         ctx = check_post(cmd, data.get('tool_response'))
         msgs = [ctx] if ctx else []
         try:
-            text = '\n'.join(strings(data.get('tool_response'))) + '\n' + str(data.get('error') or '')
-            text += '\n' + redirected_tail(cmd, data.get('cwd'))
-            msgs += [m for _, m in seen_filter(session, run_nudge(cmd, text))]
+            if cmd:
+                text = '\n'.join(strings(data.get('tool_response'))) + '\n' + str(data.get('error') or '')
+                text += '\n' + redirected_tail(cmd, data.get('cwd'))
+                msgs += [m for _, m in seen_filter(session, run_nudge(cmd, text))]
+        except Exception:
+            pass
+        try:
+            msgs += [m for _, m in seen_filter(session, worker_turns(os.environ, session, data.get('transcript_path')))]
         except Exception:
             pass
         emit(event, msgs)
