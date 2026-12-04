@@ -28,3 +28,5 @@ The DS2 game's override holds an SPL for every spell a DS2 creature set lists, s
 
 ## Done when
 `build_ds2.py b` writes an SPL for every spell in DS2's creature sets; a selftest checks a DS2-only id (e.g. Hold Person 137) against the catalogue.
+
+**Note (ds2-spell-set-table, 2026-12-04):** DS2 CREs now memorise `DSSP<DS2 SPIN id>` (34 CREs), and `build_game.compile_game` no longer writes DS1's 18 SPLs into the DS2 build (`if lay.name != 'ds2'`); turn it on for DS2 with DS2's spells here.

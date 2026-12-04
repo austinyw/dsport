@@ -22,6 +22,7 @@ generated:
 - Group `FIGHT mapped to Enemy() on the speaker only (DS starts a combat at a cell)`: 40 sites, all `FIGHT()` (e.g. rgn03 G0690001 `72@0x1d60`).
 - The statement is translated, so it plays, but a dialog that starts a fight with a group (guards, raiders) turns only the one creature hostile.
 - Related: [instance-hunt-copies](/tasks/instance-hunt-copies.md) and [mind-all-copies](/tasks/mind-all-copies.md) for name-wide hostility.
+- Same mechanism (added by [ds1-translator-gaps](/tasks/ds1-translator-gaps.md), 2026-12-04): `FIGHT with no creature speaker (DS starts a combat at a cell)` 58 sites (31 only in script dialogs, S217F2FC `217@0x0ca1`; region D1RG05.baf `GPL154@0x0223`), where no Enemy() target exists at all. A combat-at-the-cell mapping fixes both groups.
 
 ## Approach
 1. Find what DS treats as the combat's participants (the speaker's group or allegiance, creatures near the cell) from the GPL notes in the bundle.

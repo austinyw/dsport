@@ -58,7 +58,9 @@ STOP = os.path.join(MAIN, 'work', 'workers.stop')
 SESSION = os.path.join(MAIN, 'tools', 'session.py')
 # claude_guard's LONG_JOB minus mainbuild.py: main's detached rebuilder serves every session and is not killed
 LONG_JOB = re.compile(r'\b(harness|build_game|build_ds2|gemrb_build)\.py\b', re.I)
-MAX_TURNS = 150        # a runaway guard only: finished tasks took 26-220 turns (2026-12-01 logs)
+# a runaway guard only: finished tasks took 26-220 turns (2026-12-01 logs); at 150 three sessions were killed
+# mid-task (2026-12-04). claude_guard.py's post hook tells the session when 40 and 15 turns are left.
+MAX_TURNS = 220
 PROMPT = f"""You are an unattended worker: nobody reads this session while it runs. Do exactly ONE task
 through the AGENTS.md session loop, then stop.
 1. In the main checkout run `.venv/Scripts/python.exe tools/session.py start{{start_args}}`. If it exits
@@ -94,8 +96,8 @@ through the AGENTS.md session loop, then stop.
    pipe command output through Select-String or `Select-Object -Last N`; send build and test output to a
    file and read its tail. Don't retry a failed command unchanged.
 Do not start a second task. End with exactly five lines: `slug: <slug>`, `outcome: done | needs-user |
-failed | parked` (parked: only when the guard hook said the user stopped the workers and you saved WIP and
-ended without finish), `why: <one sentence>`, `proposed: <new task slugs, or none>`, `consulted: <doc paths and kb.py
+failed | parked` (parked: only when the guard hook said the user stopped the workers or the turns are running
+out, and you saved WIP and ended without finish), `why: <one sentence>`, `proposed: <new task slugs, or none>`, `consulted: <doc paths and kb.py
 queries you used, or none>`."""
 
 FINISH_RULE = """
@@ -200,8 +202,10 @@ def task_free():
     return r.returncode == 0, (r.stdout or r.stderr).strip().splitlines()[-1:] or ['']
 
 
-def child_env():
+def child_env(role='worker'):
     env = dict(os.environ)
+    env['CLAUDE_WORKER_MAX_TURNS'] = str(MAX_TURNS)   # claude_guard.py warns as the session nears the cap
+    env['CLAUDE_WORKER_ROLE'] = role
     for k in ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT'):
         env.pop(k, None)                    # a session launched from inside Claude Code must not look nested
     # headless: `claude -p` still runs the user's hooks; their ding/tab-attention hooks exit when this is set
@@ -297,7 +301,7 @@ def watch(path=None):
                 return
 
 
-def launch(claude, prompt, out, cwd, model, budget, disallowed):
+def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker'):
     """Run one `claude -p` session with PROMPT on stdin, its stream-json events written live to OUT; return the
     exit code."""
     with open(out, 'w', encoding='utf-8') as f:
@@ -313,7 +317,7 @@ def launch(claude, prompt, out, cwd, model, budget, disallowed):
                 '--output-format', 'stream-json',
                 '--verbose',
             ],
-            cwd=cwd, env=child_env(), stdin=subprocess.PIPE, stdout=f,
+            cwd=cwd, env=child_env(role), stdin=subprocess.PIPE, stdout=f,
             stderr=subprocess.STDOUT, text=True, encoding='utf-8'
         )
         with _lock:
@@ -506,7 +510,7 @@ def verify(wid, claude, slug, model, budget):
     except OSError as e:
         log(f'w{wid} VERIFY-ERROR {slug}: {e}')
         return False
-    rc = launch(claude, prompt, out, wt, model, budget, VERIFY_DISALLOWED)
+    rc = launch(claude, prompt, out, wt, model, budget, VERIFY_DISALLOWED, role='verifier')
     mins = (time.time() - t0) / 60
     note_limit(out)
     try:
