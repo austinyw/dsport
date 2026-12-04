@@ -72,16 +72,30 @@ def expand_text(text, counts, kind):
     return '\n'.join(out)
 
 
-def expand_sources(src, counts):
+def _expand_chunk(args):
+    """Top-level worker for expand_sources: rewrite a chunk of .baf or .d files in place."""
+    paths, counts, kind = args
+    added = 0
+    for p in paths:
+        with open(p, encoding='utf-8') as f:
+            t = f.read()
+        n = expand_text(t, counts, kind)
+        if n != t:
+            added += n.count('\n') - t.count('\n')
+            with open(p, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(n)
+    return added
+
+
+def expand_sources(src, counts, pool=None):
     """Rewrite <src>/baf/*.baf and <src>/dlg/*.d in place -> number of lines added (less those dropped)."""
     added = 0
     for kind, pat in (('baf', 'baf/*.baf'), ('d', 'dlg/*.d')):
-        for p in glob.glob(os.path.join(src, pat)):
-            with open(p, encoding='utf-8') as f:
-                t = f.read()
-            n = expand_text(t, counts, kind)
-            if n != t:
-                added += n.count('\n') - t.count('\n')
-                with open(p, 'w', encoding='utf-8', newline='\n') as f:
-                    f.write(n)
+        paths = sorted(glob.glob(os.path.join(src, pat)))
+        if pool is None or len(paths) < 16:
+            added += _expand_chunk((paths, counts, kind))
+        else:
+            step = max(1, (len(paths) + 31) // 32)
+            chunks = [(paths[i:i + step], counts, kind) for i in range(0, len(paths), step)]
+            added += sum(pool.map(_expand_chunk, chunks))
     return added
