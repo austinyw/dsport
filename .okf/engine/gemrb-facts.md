@@ -80,6 +80,7 @@ All entries below were checked on 2026-12-04 (gemrb-facts-for-ship) unless dated
 ## Startup and files
 - **"Unable to create cache directory"?** `Interface` throws it when `MakeDirectories(CachePath)` fails; `MakeDirectory` accepts only success or `EEXIST`, and a drive root like `C:` gives `EACCES` ([upstream-makedirectories-drive-root](/tasks/upstream-makedirectories-drive-root.md)). `core/Interface.cpp:323`; `core/System/VFS.cpp:465`, `:479`. master: yes (`Interface.cpp:306`).
 - **First GUIScript?** The engine calls `SetNextScript("Start")`. `core/Interface.cpp:419`. master: unchecked.
+- **`CaseSensitive` cfg key?** Default `false` on WIN32, `true` everywhere else; when on, `ResolveCase` first tries the exact path, and on a miss scans each directory for a case-insensitive match. So a non-Windows build matches our mixed-case files without the key, and setting it on Windows only adds scans ([case-insensitive-inputs](/tasks/case-insensitive-inputs.md)). `core/InterfaceConfig.h:75-79`, `core/InterfaceConfig.cpp:162`, `core/System/VFS.cpp:366`. master: same (`InterfaceConfig.h:59`, `VFS.cpp:362`).
 
 ## Bundle pages on 0.9.5
 The GemRB bundle (`D:/Downloads/gemrb/gemrb/.okf/`) was written on master. Pages the port leans on, compared with the 0.9.5 source on 2026-12-04 (status per row in the [side map](/engine/index.md#gemrb-side-map)):

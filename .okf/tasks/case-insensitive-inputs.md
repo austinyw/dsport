@@ -3,11 +3,11 @@ type: task
 title: 'Install/build: game file names in any case; CaseSensitive=1 in the cfg'
 description: 'The converter opens GPLDATA.GFF, RESOURCE.GFF, SEGOBJEX.GFF, RGN*.GFF, DSUN.EXE by upper-case name, which fails on Linux for a lower-case copy; and GemRB needs CaseSensitive=1 to find our mixed-case output there.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: [/tasks/mac-linux-support.md]
-touches: [tools/gff.py, tools/dump_records.py, tools/dump_assets.py, tools/region.py, tools/portraits.py, tools/rules.py, tools/build_game.py]
+touches: [tools/gff.py, tools/dump_records.py, tools/dump_assets.py, tools/region.py, tools/portraits.py, tools/rules.py, tools/build_game.py, tools/build_ds2.py, tools/cinematics.py, tools/creature_spells.py, tools/dialogui.py, tools/fonts.py, tools/gpl.py, tools/loadui.py, tools/mainbuild.py, tools/music.py, tools/startui.py, tools/storeui.py]
 tags: [platform, install]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 A Dark Sun folder whose files are lower case converts on a case-sensitive file system, and the built game loads there.
+
+**Result (2026-12-04):** `gff.game_file(root, name)` resolves the game's file names in any case; all 17 tools that opened `*.GFF` / `DSUN.EXE` by upper-case name use it, and `dump_assets` lists loose `*.VOC` in any case. A lower-cased DS1 copy loads through `region.Game`, `rules.read_grid` and `portraits.extract` with `exists`/`isfile`/`open` made case-sensitive. No `CaseSensitive=1` in the cfg: GemRB 0.9.5 already defaults it to true off Windows, and on Windows 1 only adds directory scans (see [platform-support](/project/platform-support.md) item 2). The real Linux run stays with [multi-platform-builds](/tasks/multi-platform-builds.md).
 
 ## Context
 - Audit item 2 in [platform-support](/project/platform-support.md). `install.py` already has a case-insensitive `find()`; nothing else uses it.
