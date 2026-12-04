@@ -452,10 +452,13 @@ STO_ITEM_IDENTIFIED = 0x01
 
 
 def write_sto(name_ref, items, sell_markup=100, buy_markup=50, flags=STO_BUY | STO_SELL, purchased=(),
-              depreciation=0, capacity=0, store_type=0, id_price=0, rooms=0, room_prices=(0, 0, 0, 0)) -> bytes:
-    """A store without drinks or cures. items: [(ITM resref, amount in stock)]; purchased: item type ids
+              depreciation=0, capacity=0, store_type=0, id_price=0, rooms=0, room_prices=(0, 0, 0, 0),
+              drinks=(), rumours='') -> bytes:
+    """A store without cures. items: [(ITM resref, amount in stock)]; purchased: item type ids
     the store buys from the party; store_type: STO_TYPES; rooms: available-room bits (1 peasant ..
-    8 deluxe) with their room_prices. Layout: STOImporter.cpp (GetStoreV10) / IESDP sto_v1."""
+    8 deluxe) with their room_prices; drinks: [(name strref, price, strength)] (task tavern-drinks-rumors);
+    rumours: the tavern rumour DLG (GemRB.GetRumour picks one of its true root states).
+    Layout: STOImporter.cpp (GetStoreV10) / IESDP sto_v1."""
     hdr = bytearray(0x9C)
     off_buy = len(hdr)
     off_items = off_buy + 4 * len(purchased)
@@ -463,13 +466,17 @@ def write_sto(name_ref, items, sell_markup=100, buy_markup=50, flags=STO_BUY | S
                      sell_markup, buy_markup, depreciation, 0, capacity)
     struct.pack_into('<IIII', hdr, 0x2C, off_buy, len(purchased), off_items, len(items))
     struct.pack_into('<I', hdr, 0x40, id_price)
-    end = off_items + 0x1C * len(items)
-    struct.pack_into('<II', hdr, 0x4C, end, 0)         # drinks: none
+    hdr[0x44:0x4C] = resref(rumours)
+    off_drinks = off_items + 0x1C * len(items)
+    end = off_drinks + 0x14 * len(drinks)
+    struct.pack_into('<II', hdr, 0x4C, off_drinks, len(drinks))
     struct.pack_into('<5I', hdr, 0x5C, rooms, *room_prices)
     struct.pack_into('<II', hdr, 0x70, end, 0)         # cures: none
     out = hdr + b''.join(struct.pack('<I', t) for t in purchased)
     for res, amount in items:
         out += resref(res) + struct.pack('<HHHHIII', 0, 0, 0, 0, STO_ITEM_IDENTIFIED, amount, 0)
+    for name, price, strength in drinks:       # 8 bytes unused rumour resref, name, price, strength
+        out += b'\x00' * 8 + struct.pack('<III', name & 0xFFFFFFFF, price, strength)
     return bytes(out)
 
 
