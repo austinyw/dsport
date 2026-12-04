@@ -94,3 +94,4 @@ Claims seen in dsport docs whose source line was not found this pass; check befo
 - A `*` in a 2DA whose default is `0` reads back as `0` with `GTV_STR` (pitfalls).
 - Posted `WM_KEYDOWN` needs the scancode in lParam bits 16-23 or SDL drops it (SDL, not GemRB).
 - The CRE override script is at 0x248 and the death variable at 0x280 ([GemRB reference](/reference/gemrb-reference.md)); `CREImporter.cpp` reads them by sequence, not by offset.
+- **Can a text-script parser fix return nullptr on a truncated string?** Not safely: the engine compiles param-less strings itself (`GenerateAction("MoveToPoint()")` per RandomWalkContinuous step in `core/GameScript/Actions.cpp`, `UseContainer()`, `Attack()`, ...) and several callers dereference the result unchecked. Stop at the NUL instead (`if (*src) src++`) ([upstream-text-action-param-overrun](/tasks/upstream-text-action-param-overrun.md), master cd2140f1a).
