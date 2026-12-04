@@ -180,6 +180,27 @@ def pitfall_hits(names, err_lines):
     return out[:3]
 
 
+REDIRECT = re.compile(r'''(?:(?<![\w&])[*\d]?>>?|\bTee-Object\s+(?:-(?:File)?Path\s+)?|\btee\s+(?:-a\s+)?)\s*["']?([^\s"'|;&<>]+)''')
+
+
+def redirected_tail(cmd, cwd, n=200):
+    """Last n lines of the files a harness / build command redirects its output into (workers are told to
+    send long output to a file and read its tail, so the console text the hook sees has no FAIL lines)."""
+    if not RUN_TOOL.search(cmd or ''):
+        return ''
+    out = []
+    for target in REDIRECT.findall(cmd):
+        if target.lower() in ('$null', 'nul', '/dev/null') or target.startswith(('$', '&')):
+            continue
+        p = target if os.path.isabs(target) else os.path.join(cwd or os.getcwd(), target)
+        try:
+            with open(p, encoding='utf-8', errors='replace') as f:
+                out += f.read().splitlines()[-n:]
+        except OSError:
+            pass
+    return '\n'.join(out)
+
+
 def run_nudge(cmd, text):
     """[(key, context)] for a failing harness / build run with matching pitfalls, else []."""
     if not RUN_TOOL.search(cmd or ''):
@@ -239,6 +260,16 @@ def selftest_nudges():
         bad.append('nudge: failing harness run %r' % hits)
     if run_nudge('python tools/harness.py --all', 'PASS walk_basic 12s\n\n130/130 passed in 500s (-j4)\n'):
         bad.append('nudge: passing run')
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, 'h.log'), 'w', encoding='utf-8') as f:
+            f.write(fail)
+        for c in ['python tools/harness.py --all > h.log 2>&1', 'python tools/harness.py --all *> "h.log"',
+                  'python tools/harness.py --all 2>&1 | Tee-Object -FilePath h.log | Select-Object -Last 3']:
+            if 'prisoner_free' not in redirected_tail(c, d):
+                bad.append('nudge: redirected log ' + c)
+        for c in ['python tools/harness.py --all 2>$null', 'git log > h.log', 'python tools/harness.py > gone.log']:
+            if redirected_tail(c, d):
+                bad.append('nudge: no redirected log ' + c)
     if run_nudge('git log', fail):
         bad.append('nudge: not a run tool')
     return bad
@@ -284,6 +315,7 @@ def main():
         msgs = [ctx] if ctx else []
         try:
             text = '\n'.join(strings(data.get('tool_response'))) + '\n' + str(data.get('error') or '')
+            text += '\n' + redirected_tail(cmd, data.get('cwd'))
             msgs += [m for _, m in seen_filter(session, run_nudge(cmd, text))]
         except Exception:
             pass
