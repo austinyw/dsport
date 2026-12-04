@@ -3,7 +3,7 @@ type: task
 title: 'Harness: machine-wide cap on running GemRB instances'
 description: 'Each harness.py --all runs 4 GemRB instances and five workers run it at once; cap the total across all sessions with a semaphore inside harness.py and calibrate the number.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 1
 size: M
 depends_on: []

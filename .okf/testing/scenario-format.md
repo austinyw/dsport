@@ -28,6 +28,8 @@ Options: `--raw` (also dump all events), `--log-all` (no noise filter on the Gem
 
 The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUIScripts before each run). It needs a traced build (the default) to attribute variable changes to dialog choices.
 
+**Machine-wide GemRB cap** (harness-instance-cap, 2026-12-04): every scripted run (single, `--all`, `--ds2`, main's baseline, any worktree) first takes one of `paths.GEMRB_SLOTS` slots, OS locks on `work/gemrb-slots/slot<k>.lock` in the main checkout (`buildlock.slot`; a dead process frees its slot). So five workers running `--all -j 4` together still run at most that many GemRB instances; the rest wait, and the wait does not count against the scenario's timeout. A wait of a second or more shows in the report as a note (`waited 42 s for a GemRB slot`), and the `--all` line's seconds exclude it. `--manual`, `--keep-open` and `--foreground` do not wait. Override the number with `DS_GEMRB_SLOTS`; the default and how it was chosen: [harness instance cap](/testing/harness-instance-cap.md). `tools/gemrb_peak.py [seconds]` samples the process list and prints the peak number of `gemrb.exe`.
+
 ## Format
 ```json
 {
