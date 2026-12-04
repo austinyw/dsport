@@ -6,7 +6,7 @@ status: draft
 task_state: open
 wait_runs: 50
 wait_since: '2026-12-04 01:37:32'
-priority: 3
+priority: 4
 size: S
 depends_on: [/tasks/worker-prompt-doc-lookups.md]
 touches: [.okf/tasks/worker-prompt-doc-lookups.md]
