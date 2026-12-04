@@ -24,6 +24,8 @@ sources:
 
 # Area transition screens (DS1, DS2)
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/subsystems/guiscript.md`, `D:/Downloads/gemrb/gemrb/.okf/subsystems/gui-views.md`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/GUIScripts/bg2/LoadScreen.py` ([map](/engine/index.md#gemrb-side-map)).
+
 Investigated in task [area-transition-screens](/tasks/area-transition-screens.md) (2026-11-28) from static data; the picture, DS1 and timing points were confirmed by the user from play (2026-12-01). Which SPCH line plays where is still being checked by ear.
 
 ## What the originals do

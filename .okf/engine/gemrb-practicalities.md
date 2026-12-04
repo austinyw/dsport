@@ -15,6 +15,8 @@ sources:
 
 # GemRB practicalities
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/subsystems/gamescript.md`, `D:/Downloads/gemrb/gemrb/.okf/architecture/main-loop.md`, `D:/Downloads/gemrb/gemrb/.okf/subsystems/guiscript.md`; doc `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/docs/en/EngineChanges.txt`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/` ([map](/engine/index.md#gemrb-side-map)).
+
 Links and verified source facts: [GemRB reference](/reference/gemrb-reference.md). Summaries elsewhere: [GemRB script execution](/engine/gemrb-script-execution.md), [Dialog evaluation order](/engine/dialog-evaluation-order.md).
 
 ## DLG evaluation order

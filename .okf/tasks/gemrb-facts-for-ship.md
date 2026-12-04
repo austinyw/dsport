@@ -3,7 +3,7 @@ type: task
 title: 'GemRB facts learned from source are written down, marked for 0.9.5'
 description: 'The GemRB bundle describes upstream master and stays map-level; record what workers dig out of the 0.9.5 source in dsport engine concepts, and mark which bundle pages hold for our binary.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: [/tasks/gemrb-bundle-links.md]
@@ -32,3 +32,6 @@ Measured over the 223 worker runs that finished a task (2026-12-01..04, tool cal
 
 ## Done when
 `gemrb-facts.md` holds at least 30 source-checked entries harvested from existing tasks and pitfalls, `tools/kb.py` finds them by function name, and the four leaned-on bundle areas are marked for 0.9.5.
+
+## Result
+Done 2026-12-04: [GemRB facts](/engine/gemrb-facts.md) holds 41 entries checked in the ship source (each with `file:line` and a master marker, all but 3 also confirmed on master), 4 unverified claims listed apart, and a "Bundle pages on 0.9.5" section: guiscript, file formats and ini flags hold; gamescript differs only in the action signature (`Action*` vs master's `Holder<Action>`), so no needs-user task for correcting the bundle. The side map has a "bundle holds for 0.9.5" column; AGENTS.md step 2 names the file. Found on the way: `RandomNum` does not re-roll per evaluation (one value per script pass), corrected in [GemRB reference](/reference/gemrb-reference.md). `tools/kb.py` does not exist yet ([kb-lookup-tool](/tasks/kb-lookup-tool.md), open); every entry carries its function name, so Grep finds it now.

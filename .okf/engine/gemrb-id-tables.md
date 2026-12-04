@@ -24,6 +24,8 @@ sources:
 
 # GemRB id tables
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/subsystems/gamescript.md`, `D:/Downloads/gemrb/gemrb/.okf/data/unhardcoded-tables.md`; doc `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/docs/en/Tables/script.txt`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/GameScript/` ([map](/engine/index.md#gemrb-side-map)).
+
 - `tools/gen_ids.py` generates `action.ids` and `trigger.ids` from the IESDP reference, and `object.ids` from the BG2 `object.htm` (86 lines of object functions: Myself, LastTrigger, LastTalkedToBy, Player1..6, nearest-of variants). The demo `object.ids` only defined Myself and Player1, so object names failed to resolve.
 - IESDP parameter fields are read with their quotes stripped, and IESDP's `148.yml` (BashDoor) types its Object parameter as `'0'` (a typo for `o`): `gen_ids.parse_yml` maps type `0` to `o`, so `action.ids` has `148 BashDoor(O:Object*)` (task gen-ids-bashdoor-fix). It is the only quoted or non-letter type among IESDP's 1,408 params; a malformed generated line can be the source data's fault.
 - `EXTRA_ACTIONS` adds `400 RunToPoint(P:Point*)` and `401 SetDialogueRange`. RunToPoint is required by Always Run or GemRB logs an invalid action ([Movement run mode](/gameplay/movement-run-mode.md)).

@@ -51,6 +51,8 @@ sources:
 
 # GPL script translation
 
+**GemRB side:** bundle `D:/Downloads/gemrb/gemrb/.okf/subsystems/gamescript.md`; doc `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/docs/en/Engine/Triggers.txt`; source `D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/GameScript/` ([map](/engine/index.md#gemrb-side-map)).
+
 ## Decision
 
 On 2026-11-23 the user chose to translate the Dark Sun scripts into GemRB-native BCS scripts and DLG dialogs (the alternative, option 1, is not described) because the result can be extended by hand for small changes later.
@@ -79,4 +81,21 @@ On 2026-11-23 the user chose to translate the Dark Sun scripts into GemRB-native
   - `ACCUM <= … GIVE(…) …` runs the GIVE (`actions.accum_effects`) and replaces the call by its count: GiveItemCreate never fails (GemRB drops what does not fit), so the `GIVE()==0` inventory-full branches (CLONE of the item at the PC's cell) fold away. This also removed 32 item objects that were being built as creatures.
   - `DestroyPartyItem` is extra action 402 in our `action.ids` (`gen_ids.py`); GemRB's `DestroyPartyItemNum` is not registered, hence the repetition.
   - TODOs (DS1): GIVE 311 → 176, TAKE 86 → 57, SEARCH 239 → 197, DROP 17 → 9. Left: `v = SEARCH(…)` assignments (~170, [task](/tasks/rand-assignments.md)), GIVE into area objects such as chests (no ARE containers yet, ~70), TAKE from `gname[8]` ([task](/tasks/other-object-register.md)), computed items (NUMTONAME), multi-criterion SEARCH, GIVE/TAKE as assigned values.
-- Untranslated paths are written to `todo/`. Recorded TODO reductions: USE 103 to 17, LOOK 42 to 3, HUNT 2056 to 262, SET_ALLEGIANCE 1070 to 88, GOXY 582 to 54, TELEPORT 531 to 47.
+- Untranslated paths are written to `todo/` (`todo_rgnXX.txt`, one line per statement: `<where>: GPL <file>@<addr> <statement>  -- <reason>[; <effect>]`). The completion measure is **distinct sites** (`<file>@<addr>`), counted by `tools/todo_summary.py [ds1|ds2] [--main]` (reason groups with numbers and parenthesised detail normalised; `registered always` lines are notes, not gaps). The task board shows main's totals with the change since the previous Stage A commit; history in `work/todo-history.csv` (todo-burndown-metric, 2026-12-04: DS1 1,440 sites at adf7398 from the region files alone; counting `todo_script_dialogs.txt` too (dialogs started by scripts, from c97c65b 2026-11-23), as the counter does since todo-burndown-metric-historical: **1,910**, 470 of them only in script dialogs, 585 conditions assumed true, 394 bodies skipped; a DS2 worktree build, region files only: 3,581). The `// TODO` comments in the generated `.baf`/`.d` are the same sites (947 of 948), plus 23 dialog blocks left out as "condition too big for CNF". The big DS1 groups each have a `gap-*` task; the rest is triaged by [ds1-translator-gaps](/tasks/ds1-translator-gaps.md).
+  - **History** (`tools/todo_history.py`, todo-burndown-metric-historical, 2026-12-04): Stage A of 34 main commits from 2026-11-23 on (up to four per day, sampled) rebuilt in a scratch checkout and counted with today's counter; `tools/todo_history.py --table` prints the table from `work/todo-history.csv`. DS1, last sampled point of each day:
+
+    | Day | Sites | Commit |
+    |---|---|---|
+    | 2026-11-23 | 3,297 | c69c49a |
+    | 2026-11-24 | 3,325 | f6ef14b |
+    | 2026-11-26 | 3,508 | 2a4ce05 |
+    | 2026-11-27 | 2,596 | c7b76aa |
+    | 2026-11-28 | 2,261 | 4bff7c5 |
+    | 2026-11-29 | 2,234 | cfe27cb |
+    | 2026-12-01 | 2,050 | d98884d |
+    | 2026-12-02 | 1,987 | 0836ec2 |
+    | 2026-12-03 | 1,927 | 14ea64a |
+    | 2026-12-04 | 1,910 | adf7398 |
+
+    A step between two sampled points can span several commits; it is named by its later point. Largest drops: -678 to 5e6453e (11-27, installer-stage-split), -195 to dffc225 (ds1-party-chargen), -190 to 4f7ddc2 (continue-button-label), -139 to 08df513 (ds-rule-tables), -120 to ca71bce (item-script-actions). The three real rises are recounts, not regressions: the translator started reading code it had skipped, so the gaps in that code became countable. +655 from 9a2dc21 (11-23 20:07, 2,642, before script-started dialogs) to c69c49a, past c97c65b (11-23 21:39, script-started dialogs, `todo_script_dialogs.txt`). +322 to 2a4ce05 (dialog-code-to-bcs). +148 to f6ef14b (usewith-dialogue-replies). The rest are +11 or less. DS2: 6,267 (233e2d9) → 6,053 (8c71b5c) → 4,986 (14ea64a, 12-03). DS2 rows are `failed` at fb61ef3 (its Stage A only extracted; the translator came later) and from c6d9737 on (Stage A dies on KeyError `IT1R`, fixed on ds2-main-build-baseline's branch).
+- Older recorded TODO reductions (line counts): USE 103 to 17, LOOK 42 to 3, HUNT 2056 to 262, SET_ALLEGIANCE 1070 to 88, GOXY 582 to 54, TELEPORT 531 to 47.
