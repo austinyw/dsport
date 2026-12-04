@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites in the build: Blender optional, or committed BAMs'
 description: 'Make 3D-rendered creature animations part of the normal game build instead of a manual render + sprite3d.py install, deciding whether Blender becomes an optional build dependency or the generated BAMs are committed.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 5
 size: M
 depends_on: [/tasks/sprite-3d-pilot.md]
@@ -26,7 +26,10 @@ A build includes the rendered creature animations and their avatars.2da rows on 
 - **Committed generated BAMs** (e.g. `gemrb/override/` or a new `art/` folder): no Blender for users; the render scripts regenerate them. Original art made by us, so no licensing problem with the converted SSI data rule; but binary churn in git.
 - Either way: `build_game.py` writes the avatars.2da rows (today `sprite3d.py install` patches a built game) and a table maps which creatures or PC figures use which rendered animation; `check_anims.py` learns TYPE 9.
 
-## Question for the user (2026-12-03)
+## User decision (2026-12-03)
+**No Blender for a user install** (far too heavy). The route is **committed BAMs, later**: keep the rendered BAMs out of git while the figures are still being tweaked (each re-render would add ~1.4 MB per figure to history), and commit them once a figure is final, ready for install. Until then builds use the DS sprites, and a renderer session adds the BAMs to its own build (`$DS_SPRITE3D`, `sprite3d.py install`) as today. Follow-up: [sprite3d-build-route](/tasks/sprite3d-build-route.md), now `later` until the figures are final.
+
+## Question for the user (2026-12-03, answered above)
 Which route should rendered creature animations take into the build?
 1. **Blender as an optional build dependency**: `paths.py` finds `blender.exe` (`$DS_BLENDER` or the default install path); Stage B renders when the figure sources change and caches the frames by a hash of the render script and figure settings; without Blender the build keeps the DS sprites (so a build on a machine without Blender looks different).
 2. **Commit the generated BAMs** (e.g. a new `art/` folder): every build has them with no Blender; the render scripts regenerate them by hand; binary churn in git each time a figure changes (pilot figure: 408 frames).
