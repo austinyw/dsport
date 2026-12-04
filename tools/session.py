@@ -350,11 +350,15 @@ def start(args):
     print(f'WORKTREE {wt}')
     print(f'VENV {paths.VENV}')
     print_build_need(touches, slug in tasks)
-    try:
-        print(seed_work(wt))
-    except Exception as e:                          # a failed copy only costs the full build it would have saved
-        shutil.rmtree(os.path.join(wt, 'work'), ignore_errors=True)
-        print(f'Stage A not seeded from main ({type(e).__name__}: {e}): the first build is build_game.py ab')
+    for lay in (paths.DS1, paths.DS2):
+        try:
+            note = seed_work(wt, lay)
+        except Exception as e:                      # a failed copy only costs the full build it would have saved
+            shutil.rmtree(os.path.join(wt, 'work', lay.name), ignore_errors=True)
+            note = (f'{lay.name} Stage A not seeded from main ({type(e).__name__}: {e}): '
+                    f'the first build is {_build_cmd(lay)} ab')
+        if note:
+            print(note)
 
 
 def print_build_need(touches, known):
@@ -374,40 +378,48 @@ def print_build_need(touches, known):
     if os.name == 'nt':
         import mainbuild
         print(f'BASELINE {mainbuild.describe_baseline()}')
+        if mainbuild.ds2_present():
+            print(f'BASELINE DS2 {mainbuild.describe_baseline(paths.DS2)}')
 
 
-def seed_work(wt):
-    """Copy main's Stage A output (WORK/ds1/src + its stamp) into the new worktree wt when the worktree's sources
-    would extract the same: every tools/ build input in main's Stage A stamp has the same blob at wt's HEAD, and the
-    GemRB demo files Stage A reads are unchanged. Then the worktree's first build is `build_game.py b` (~1 min)
-    instead of a full `ab` (11-18 min). Copied, not linked: Stage A rewrites some files in place
-    (refresh_rules), which must not reach main. Skipped, never waited for, while main's build lock is held.
-    Returns a one-line note for start's output."""
+def _build_cmd(lay):
+    return 'build_ds2.py' if lay is paths.DS2 else 'build_game.py'
+
+
+def seed_work(wt, lay=paths.DS1):
+    """Copy main's Stage A output of game `lay` (WORK/<game>/src + its stamp) into the new worktree wt when the
+    worktree's sources would extract the same: every tools/ build input in main's Stage A stamp has the same blob at
+    wt's HEAD, and the GemRB demo files Stage A reads are unchanged. Then the worktree's first build is Stage B alone
+    (`build_game.py b`, ~1 min) instead of a full `ab` (11-18 min for DS1). DS2 too (ds2-main-build-baseline): main
+    builds every DS2 region, so a DS2 task tests on the full game by default. Copied, not linked: Stage A rewrites
+    some files in place (refresh_rules), which must not reach main. Skipped, never waited for, while main's build
+    lock is held. Returns a one-line note for start's output ('' for DS2 while main has no DS2 Stage A)."""
     import buildlock, buildstamp
-    src = os.path.join(paths.WORK, 'ds1', 'src')
+    src, cmd = lay.src, _build_cmd(lay)
     try:
         with buildlock.held(paths.WORK, 'worktree seed', timeout=0):
-            stamp = buildstamp._read(buildstamp.STAMP_A)
+            stamp = buildstamp._read(lay.stamp_a)
             if not stamp or not os.path.isfile(os.path.join(src, 'game.yaml')):
-                return "main has no stamped Stage A output: the first build is build_game.py ab"
+                return '' if lay is paths.DS2 else f"main has no stamped Stage A output: the first build is {cmd} ab"
             head = {}
             for line in git('ls-tree', '-r', 'HEAD', '--', 'tools', cwd=wt).stdout.splitlines():
                 meta, p = line.split('\t', 1)
                 head[p] = meta.split()[2]
             differ = [p for p, blob in stamp['files'].items() if p.startswith('tools/') and head.get(p) != blob]
             if differ:
-                return (f"main's Stage A ({stamp['commit']}) predates tools changes ({', '.join(differ[:3])}): "
-                        f"the first build is build_game.py ab")
+                return (f"main's {lay.name} Stage A ({stamp['commit']}) predates tools changes "
+                        f"({', '.join(differ[:3])}): the first build is {cmd} ab")
             if stamp.get('demo') is not None and stamp['demo'] != buildstamp.demo_inputs():
-                return f"main's Stage A used other GemRB demo files than {paths.GEMRB}: the first build is build_game.py ab"
-            dst = os.path.join(wt, 'work', 'ds1')
+                return (f"main's {lay.name} Stage A used other GemRB demo files than {paths.GEMRB}: "
+                        f"the first build is {cmd} ab")
+            dst = os.path.join(wt, 'work', lay.name)
             t0 = time.time()
             shutil.copytree(src, os.path.join(dst, 'src'))
-            shutil.copy2(buildstamp.STAMP_A, os.path.join(dst, os.path.basename(buildstamp.STAMP_A)))
+            shutil.copy2(lay.stamp_a, os.path.join(dst, os.path.basename(lay.stamp_a)))
     except TimeoutError:
-        return "main's Stage A is being rebuilt (build lock held), not copied: the first build is build_game.py ab"
-    return (f"SEEDED work/ds1/src from main's Stage A ({stamp['commit']}, {time.time() - t0:.0f} s): "
-            f"build the game with build_game.py b (~1 min), or ab after changing tools/")
+        return f"main's Stage A is being rebuilt (build lock held), not copied: the first build is {cmd} ab"
+    return (f"SEEDED work/{lay.name}/src from main's Stage A ({stamp['commit']}, {time.time() - t0:.0f} s): "
+            f"build the game with {cmd} b (DS1 ~1 min), or ab after changing tools/")
 
 
 def remove_worktree(c):
@@ -562,6 +574,8 @@ def status(args):
         import mainbuild
         print(f'main build: {mainbuild.describe()}')
         print(f'baseline: {mainbuild.describe_baseline()}')
+        if mainbuild.ds2_present():
+            print(f'baseline DS2: {mainbuild.describe_baseline(paths.DS2)}')
 
 
 if __name__ == '__main__':
