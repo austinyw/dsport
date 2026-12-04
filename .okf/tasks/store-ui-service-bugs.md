@@ -1,0 +1,36 @@
+---
+type: task
+title: 'DSStore: fix free drinks, backpack ItemInfo Identify button, tab reset and Unselect'
+description: 'Fix four UI/logic bugs in DSStore.py from store-service-screens, item-identification, and tavern-drinks-rumors.'
+status: draft
+task_state: open
+priority: 4
+size: S
+depends_on: []
+touches: [gemrb/GUIScripts/darksun/DSStore.py, tests/scenarios/tavern_drinks.json, tests/scenarios/item_identify.json]
+tags: [store, gui, bug, audit]
+generated:
+  by: antigravity/gemini
+  at: 2026-12-03T23:01:00Z
+---
+
+# DSStore: fix free drinks, backpack ItemInfo Identify button, tab reset and Unselect
+
+## Goal
+Fix four concrete bugs in `gemrb/GUIScripts/darksun/DSStore.py` introduced across `store-service-screens` (`84ccbcb`, `3ffdaf5`), `item-identification` (`c040194`), and `tavern-drinks-rumors` (`846bc37`):
+1. **Free drinks disabled** (`DSStore.py:554`, `RedrawDrinks`): `ok = price and price <= GemRB.GameGetPartyGold()` disables `BTN_BUY` whenever a drink costs `0` gold. Check `0 <= S["drink"] < count and price <= GemRB.GameGetPartyGold()` instead.
+2. **Identify button left active in display-only backpack `ItemInfo`** (`DSStore.py:370-399`): right-clicking an unidentified backpack item (`stock=False`, active in both Buy/Sell and Identify views) calls `InventoryCommon.UpdateItemDisplay(win, slot, 2)` and only disables control `8` (Identify) inside `if stock:`. Because `DSStore` never opens `InventoryCommon`'s window state and never refreshes on it, disable control `8` for both `stock=True` and `stock=False`.
+3. **Re-clicking the active Drinks tab clears rumours** (`DSStore.py:176`, `ShowService`): `S["drink"], S["rumours"] = -1, []` runs unconditionally even when `action == S["view"]`. Only reset them when actually switching views (or opening a new store).
+4. **Identify mark cleanup in `Unselect`** (`DSStore.py:602-604`): `SelectIdentify` (line 495) marks items with `SHOP_ID | SHOP_SELECT`, while `Unselect` clears PC slots with `SHOP_SELL | SHOP_SELECT`. Verify whether GemRB clears `SHOP_SELECT` on an unidentified item the store does not buy (or in an identify-only store) when switching tabs, switching PCs, or closing the store; if not, unmark with `SHOP_ID | SHOP_SELECT` when `SHOP_ID` is set.
+
+## Context
+- Filed from [review-claude-work-gemini](/tasks/review-claude-work-gemini.md).
+
+## Approach
+Fix each item in `gemrb/GUIScripts/darksun/DSStore.py` and verify with `store_window`, `store_services`, `item_identify`, and `tavern_drinks`.
+
+## Done when
+- All four issues are fixed in `DSStore.py` and covered by scenario checks.
+
+## Depends on
+- None
