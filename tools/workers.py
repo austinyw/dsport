@@ -69,7 +69,9 @@ through the AGENTS.md session loop, then stop.
 7. This session is killed at {MAX_TURNS} turns or ${{budget}} of usage, and a killed session loses its work, so
    spend on the task, not on reading. Every call re-reads the whole conversation, so keep it small: read
    the part of a file you need (Grep first, then Read with offset/limit; for a Python file
-   `tools/pydef.py FILE` prints its outline and `pydef.py FILE NAME` one function), never a whole large file and
+   `tools/pydef.py FILE` prints its outline and `pydef.py FILE NAME` one function; before reading GemRB source or
+   debugging a failure, `tools/kb.py <words>` searches both OKF bundles, GemRB docs/en and pitfalls.md in under
+   40 lines), never a whole large file and
    never the same file twice; pipe command output through Select-String or `Select-Object -Last N`; send
    build and test output to a file and read its tail. Don't retry a failed command unchanged.
 Do not start a second task. End with exactly four lines: `slug: <slug>`, `outcome: done | needs-user |
