@@ -1,20 +1,21 @@
 {
   "name": "yes_no_exit",
-  "about": "Exits behind ASK_YES_NO: region 26's move box Move1 runs GPL 60@0x09bb, which prints 'A hole in the ground leads down into darkness. Do you wish to enter?' and teleports the party to region 28 on yes (dialog S0601469: replies Yes / No). 'No' leaves the party where it is; walking in again and answering 'Yes' takes it to D1RG28. Runs on pregen party 1: the box handler is guarded by Entered(Player1) (bafbuild translate_inits), so trailing members don't restart the dialog and cancel the 'Yes' teleport. Only Player1 walks (do steps, not move), so another member cannot take its spot in the cell (scenario-party-move-onto-cell).",
+  "about": "Exits behind ASK_YES_NO: region 26's move box Move1 runs GPL 60@0x09bb, which prints 'A hole in the ground leads down into darkness. Do you wish to enter?' and teleports the party to region 28 on yes (dialog S0601469: replies Yes / No). 'No' leaves the party where it is; walking in again and answering 'Yes' takes it to D1RG28. Runs on pregen party 1. Since ds1-exits-follow-calls the box is a travel region (the handler's TELEPORT sits past a branch): GemRB runs it once the whole party is near, so the party walks as a team (click on the box), not Player1 alone. start.pos is where GemRB really places Player1: the old [4896, 3820] put it in the box (Move3) at the start.",
   "start": {
     "area": "D1RG26",
-    "pos": [4896, 3820]
+    "pos": [4808, 3990]
   },
   "timeout": 60,
   "steps": [
     {"wait": 800},
-    {"do": "MoveToPoint([4896.3672])", "time": 3000},
+    {"move": [4896, 3800], "time": 8000},
+    {"click": [4896, 3672], "time": 3000},
     {"dialog": "S0601469"},
     {"say": "No"},
     {"wait": 1000},
     {"expect": "AreaCheckObject(\"D1RG26\",Player1)", "label": "'No' keeps the party in region 26"},
-    {"do": "MoveToPoint([4896.3820])", "time": 2500},
-    {"do": "MoveToPoint([4896.3672])", "time": 3000},
+    {"move": [4808, 3990], "time": 2500},
+    {"click": [4896, 3672], "time": 3000},
     {"dialog": "S0601469"},
     {"say": "Yes"},
     {"wait": 3000},
