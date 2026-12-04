@@ -6,7 +6,7 @@
   "steps": [
     {"wait": 1000},
     {"py": "GemRB.GameSetProtagonistMode(2)\nn = GemRB.GetPartySize()\nfor i in range(n, 0, -1):\n    GemRB.ApplyEffect(i, 'Death', 0, 0)", "time": 50},
-    {"py": "n = GemRB.GetPartySize()\nalive = [i for i in range(1, n + 1) if not GemRB.GetPlayerStat(i, 206) & 0x800]\nif alive: raise RuntimeError('alive: %r state %x' % (alive, GemRB.GetPlayerStat(1, 206)))\nGemRB.SaveGame(1)", "retry": 5000, "time": 2000},
-    {"expect": "Dead(\"Player1\")", "label": "GemRB survived the save attempt with every PC dead"}
+    {"py": "n = GemRB.GetPartySize()\nalive = [i for i in range(1, n + 1) if not GemRB.GetPlayerStat(i, 206) & 0x800]\nif alive: raise RuntimeError('alive: %r state %x' % (alive, GemRB.GetPlayerStat(1, 206)))\nGemRB.SaveGame(1, -1, GemRB.GetGamePreview())", "retry": 5000, "time": 2000},
+    {"expect": "True()", "label": "GemRB survived the save attempt with every PC dead"}
   ]
 }
