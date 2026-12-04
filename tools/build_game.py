@@ -584,19 +584,20 @@ def write_cfgs(lay):
             f'PluginsPath={os.path.join(GEMRB, "plugins")}\n'
             f'CachePath={lay.cache}\n'
             f'SavePath={lay.saves}\n'
-            'Bpp=32\nFullscreen=0\n'
+            'Bpp=32\n'
             'MaxPartySize=4\n')   # Dark Sun's four party slots; darksun Game.py passes it to GameSetPartySize
-    # Play cfg: the desktop's aspect at height 768 (resolution.py; DS_RES=WxH overrides). The test
-    # cfg stays 1280x720 so scenarios do not depend on the machine's monitor.
+    # Play cfg: the desktop's aspect at height 1080 (resolution.py; DS_RES=WxH overrides), started
+    # fullscreen (user choice, resolution-default-user-check). The test cfg stays windowed 1280x720
+    # so scenarios do not depend on the monitor and the hidden-desktop harness keeps working.
     w, h = resolution.default()
     # GUIEnhancements: GemRB's default 23 plus 8 (the area view ignores input, so stops edge
     # scrolling, while the pointer is outside the window). Not in the test cfg: the harness posts
     # clicks to the window while the real pointer may be elsewhere, and those would be ignored.
-    open(lay.cfg, 'w').write(text + f'Width={w}\nHeight={h}\nGUIEnhancements=31\n'
+    open(lay.cfg, 'w').write(text + f'Fullscreen=1\nWidth={w}\nHeight={h}\nGUIEnhancements=31\n'
                                + ('DebugMode=4\n' if TRACE else ''))   # 4: variable writes, for dlgtrace.py
     # SkipIntroVideos: Start.py starts a new game at once (no menu); harness scenarios without
     # menu_steps rely on it. The play cfg leaves it out so players get the start menu.
-    open(lay.test_cfg, 'w').write(text + 'Width=1280\nHeight=720\nSkipIntroVideos=1\nDSAutoTest=1\n')
+    open(lay.test_cfg, 'w').write(text + 'Fullscreen=0\nWidth=1280\nHeight=720\nSkipIntroVideos=1\nDSAutoTest=1\n')
     os.makedirs(lay.cache, exist_ok=True)
     os.makedirs(lay.saves, exist_ok=True)
 

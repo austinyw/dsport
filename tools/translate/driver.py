@@ -20,7 +20,9 @@ class Ctx:
         self.g = gpldata
         self.game = game
         self._records = records or paths.RECORDS
-        self._item_types_path = getattr(item_types, 'path', None)
+        # what a worker process rebuilds item_types from: a GFF by its path, items.base_types' list (DS2) as is
+        # (without it the workers fell back to GPLDATA's IT1R, which DS2 lacks: ds2-main-build-baseline)
+        self._item_types_path = item_types if isinstance(item_types, list) else getattr(item_types, 'path', None)
         self._pool = None
         C.GAME = game                              # field numbering (core.fpath)
         self.sounds, self.song_idx, self.region_tracks = audio if audio else (set(), {}, {})
@@ -397,7 +399,7 @@ def _init_worker(gpl_path, item_types_path, records, areas_lite, doors_map, scal
     global _WCTX
     sys.setrecursionlimit(20000)
     g = gff.GFF(gpl_path)
-    it = gff.GFF(item_types_path) if item_types_path else None
+    it = gff.GFF(item_types_path) if isinstance(item_types_path, str) else item_types_path   # list or None
     w = Ctx(g, areas_lite, scale, audio=audio, records=records, item_types=it,
             sound_prefix=sound_prefix, game=game)
     w._doors = doors_map
