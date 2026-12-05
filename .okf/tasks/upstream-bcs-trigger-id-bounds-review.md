@@ -3,7 +3,7 @@ type: task
 title: 'Upstream #2608 review: log and return nullptr for a too high trigger ID, as lynx asks'
 description: 'lynx (2026-12-04) disagrees with keeping a trigger whose ID is 300 or more: error out early with a message and keep returning nullptr. That used to crash further on (null response set), which #2620 now handles; rework #2608 on top of it and answer both questions.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: S
 depends_on: []
@@ -34,6 +34,16 @@ PR https://github.com/gemrb/gemrb/pull/2608 (issue #2607), branch `pr-bcs-trigge
 3. `/code-review medium` on the branch, clang-format 17, lint exit 0.
 4. Draft the reply to lynx in `D:\Downloads\gemrb\pr-text\reply-bcs-trigger-id-bounds-1.md`: agree, what changed, the answer to "the other nullptr return" (yes, same crash, fixed by #2620), no questions. Update the PR description text too.
 5. Then a short `-submit` step for the user: force-push (lease on `3ac1e77d3`), post the reply, edit the PR description; afterwards `upstream_check.py sonar 2608`.
+
+## Progress (2026-12-05)
+- **Branch** `pr-bcs-trigger-id-bounds` reset to upstream/master `722720dd5` (not stacked: the PR text says "Depends on #2620", so the PR shows one commit) with one signed commit `de9bf475f` "ReadTrigger: reject a too high trigger ID before reading its flags": the `triggerflags` lookup moved below the existing `>= MAX_TRIGGERS` check, which now logs `Log(ERROR, "GameScript", "Invalid script trigger ID {}!", ...)` before `return nullptr`; the whole record (object line, closing `TR`) is still read first. clang-format 17 clean, `upstream_check.py lint` 0 findings.
+- **Review** (`/code-review medium`): first version (`c74b68b5c`) returned right after masking, leaving the stream mid-record; reordered as above (same test results). Not changed, pre-existing: `GameScript::Update` / `EvaluateAllBlocks(false)` dereference a null response set (#2620 stops such blocks from being cached, so they never get there); one bad trigger drops the rest of the script (lynx: "the script will be broken either way").
+- **Tests** (`tools/gemrb_bcs_trigger_id_test.py`, install built with `CL=/D_MSVC_STL_HARDENING=1`, set from **PowerShell**: Git Bash rewrites `/D...` into a path and the build fails with C1083 "Cannot open source file: 'C:/Program'"):
+  - alone: logs "Invalid script trigger ID 16000!", then 0xc0000005 (null response set).
+  - with #2620 cherry-picked on a detached HEAD (then dropped): alive after 15 s, both errors logged once at load, the control block's DayNight fired.
+  - The `pr-bcs-trigger-id-bounds-install` build now holds the with-#2620 test build.
+- **Texts** in `D:\Downloads\gemrb\pr-text\`: `pr-bcs-trigger-id-bounds-2.body.md` (new description, new title = commit subject), `reply-bcs-trigger-id-bounds-1.md` (agrees; answers "the other nullptr return": yes, same crash, #2620 handles it). No questions. Script `submit-2608-round1.ps1`.
+- Push and reply: [upstream-bcs-trigger-id-bounds-review-submit](/tasks/upstream-bcs-trigger-id-bounds-review-submit.md).
 
 ## Done when
 The reworked signed commit is ready on `pr-bcs-trigger-id-bounds`, tested with and without #2620, the reply and new PR text are drafted, and the push/reply is filed as a needs-user `-submit` task.
