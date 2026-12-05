@@ -735,7 +735,7 @@ def _section_ranges(parsed: dict):
 def sound_effects(game_dir: str, bino: str, prefix: str = 'D1S') -> set:
     """RESOURCE.GFF BVOC sound effects -> bino/<prefix><nnn>.WAV; -> the set of BVOC ids written.
     DS1 writes D1S<nnn> (translate/actions.py plays those), the DS2 build D2S<nnn> (build_ds2.extract)."""
-    res = gff.GFF(os.path.join(game_dir, 'RESOURCE.GFF'))
+    res = gff.GFF(gff.game_file(game_dir, 'RESOURCE.GFF'))
     os.makedirs(bino, exist_ok=True)
     sound_ids = set()
     for sid in sorted(res.types.get('BVOC', {})):
@@ -753,7 +753,7 @@ def build_audio(ds1_data: str, bino: str, binm: str):
       - region_tracks: {region_id: track_id}
       - region_songs: {region_id: [day, night, win, battle, lose]}
     """
-    res = gff.GFF(os.path.join(ds1_data, 'RESOURCE.GFF'))
+    res = gff.GFF(gff.game_file(ds1_data, 'RESOURCE.GFF'))
     os.makedirs(bino, exist_ok=True)
     os.makedirs(binm, exist_ok=True)
 
@@ -833,7 +833,7 @@ def main(argv):
     tid = int(argv[0])
     out = argv[1] if len(argv) > 1 else f'dm{tid:02d}.wav'
     ds1 = argv[2] if len(argv) > 2 else paths.DS1_DATA
-    res = gff.GFF(os.path.join(ds1, 'RESOURCE.GFF'))
+    res = gff.GFF(gff.game_file(ds1, 'RESOURCE.GFF'))
     data = res.get('GSEQ', tid)
     parsed = parse_xmi(data)
     fs, sf = find_fluidsynth(), find_soundfont()
