@@ -51,6 +51,8 @@ generated:
   are identical line for line. No group targeted: the faction writes were already translated (as EA changes) before,
   so this task adds behaviour without removing or adding TODO sites. The verifier's 1895 / 4878 came from main's
   later work/ (other translator merges).
+- After merging main (7f1aa08, 2026-12-05, by hand): main's Stage A DS1 1895 / DS2 4878, this branch's fresh `ab`
+  build DS1 1895 / DS2 4878: still no change.
 
 ## Done when
 A staged DS2 infight (if any exists) plays out in a harness scenario, or the task records why none needs it.
