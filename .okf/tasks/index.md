@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 2395919: **1910** untranslated GPL sites (no change since 07a47d4); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at 0ec8444: **4934** untranslated GPL sites (no change since 07a47d4); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 523 of 701 tasks done (+85 done, +125 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 523 of 702 tasks done (+85 done, +126 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -17,6 +17,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Ready (no open dependencies)
 
+* [Verifier smoke test: a done claim the verifier must reject, then the fix](verifier-smoke-bad.md) - User-requested smoke test of workers.py --verifier claude (task-verifier). Round 1 deliberately writes the wrong value and claims done, so the verifier must fail it; the resumed round fixes it and the verifier must pass it. Touches only this file. (P1, XS)
 * [bout_pacing checks pacing again, in a way dice cannot break](bout-pacing-seeded.md) - bout-pacing-flaky removed the expects that proved the bout lasts more than a round; restore a pacing check that holds for any dice. (P2, S)
 * [DS2: ds2_allegiance fails on the full build (Prosser not NEUTRAL, crash after party wipe)](ds2-allegiance-full-build.md) - On a full build_ds2.py ab build, ds2_allegiance fails 5/6 twice: Prosser 62 is not NEUTRAL after the area script SET_ALLEGIANCE(62, 1), the Fire Drake kills the party and GemRB exits with an access violation (0xC0000005) and no done event. (P2, S)
 * [ds2_intr_speech fails under harness --all --ds2 -j4 but passes alone](ds2-intr-speech-parallel-flake.md) - The finish-suite-gate run saw ds2_intr_speech fail its first run and its rerun in the parallel DS2 suite, then pass 5/5 alone; main baseline passed it. Make it robust so the suite gate does not refuse merges on it. (P2, S)
