@@ -9,6 +9,7 @@ size: S
 depends_on: [/tasks/sprite3d-clown-colours.md]
 touches: [tools/blender/render_sprites.py]
 tags: [art, sprites, blender, palette, claude-only]
+verify: [sprite3d_clown]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T06:20:00Z
@@ -48,3 +49,4 @@ Reasons: the verifier passed it, but session.py finish refused: sprite3d-role-re
 - check-loosened: pass - `git diff main...HEAD -- tests/` only adds steps and the `about` text and removes or loosens no expect, wait or timeout.
 - check-todo-delta: n/a - this is a sprite render task, not a translator task.
 - check-followups: pass - `git diff main...HEAD --name-status -- .okf/tasks/` shows only this task's own file changed, with no new tasks filed.
+- Fix (2026-12-05): added `verify: [sprite3d_clown]` to the frontmatter; the code, BAMs and shots are unchanged.
