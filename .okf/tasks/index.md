@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 7fb7f2e: **1910** untranslated GPL sites (no change since 90a86d5); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at e1b912e: **4934** untranslated GPL sites (no change since deb12e7); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 502 of 686 tasks done (+64 done, +110 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 502 of 685 tasks done (+64 done, +109 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -18,7 +18,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * [bout_pacing checks pacing again, in a way dice cannot break](bout-pacing-seeded.md) - bout-pacing-flaky removed the expects that proved the bout lasts more than a round; restore a pacing check that holds for any dice. (P2, S)
 * [DS2: ds2_allegiance fails on the full build (Prosser not NEUTRAL, crash after party wipe)](ds2-allegiance-full-build.md) - On a full build_ds2.py ab build, ds2_allegiance fails 5/6 twice: Prosser 62 is not NEUTRAL after the area script SET_ALLEGIANCE(62, 1), the Fire Drake kills the party and GemRB exits with an access violation (0xC0000005) and no done event. (P2, S)
-* [DS2 suite: exit clicks land off screen in ds2_west_gate, ds2_exit_d2rg01, ds2_intr_first_visit, ds2_travel](ds2-exit-clicks-offscreen.md) - Since main moved past 1792fbb (DS2 receipt 13/17 with these four passing), the DS2 exit scenarios fail with "click: the target is off screen" / "dialog did not start", also when run alone. Find the commit and fix it. (P2, M)
 * [ds2_intr_speech fails under harness --all --ds2 -j4 but passes alone](ds2-intr-speech-parallel-flake.md) - The finish-suite-gate run saw ds2_intr_speech fail its first run and its rerun in the parallel DS2 suite, then pass 5/5 alone; main baseline passed it. Make it robust so the suite gate does not refuse merges on it. (P2, S)
 * [Scenarios whose expect reads back a value the scenario set](scenario-self-set-expects.md) - A scan found 24 scenarios with an expect on a global the scenario itself set to that value; check each and make it test the translated behaviour. (P2, M)
 * [Store scenarios: add UI press coverage and negative checks to item_identify and tavern_drinks](store-identify-drinks-press-coverage.md) - item_identify.json and tavern_drinks.json call GUISTORE functions directly with zero press steps and no negative/edge-case checks. (P2, S)
