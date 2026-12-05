@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: MapReverb ignores STONEROOM rows and has an off-by-one row check'
 description: 'Map::MapReverb::loadProperties only maps ARENA/AUDITORIUM/CITY/FOREST/ROOM, so reverb.2da''s STONEROOM rows get no reverb; and `reverbIdx > GetRowCount()` should be `>=`, so an index equal to the row count reads past the table and skips the environment fallback.'
 status: draft
-task_state: open
+task_state: done
 priority: 9
 size: S
 depends_on: [/tasks/upstream-openal-sticky-reverb-error.md]
@@ -29,4 +29,13 @@ Every `reverb.2da` row gets the reverb it names, and out-of-range profile IDs us
 - Depends on the source task because both touch `MapReverb.cpp::loadProperties`.
 
 ## Done when
-Commits on `pr-mapreverb-profile-gaps` are ready to push; `task_state: needs-user`.
+Commits on `pr-mapreverb-profile-gaps` are ready to push, the texts are written and the `-submit` task is filed (work task ends `done`, see "Who does what" in the upstream MR conventions).
+
+## Result (2026-12-05)
+- **Branch** `pr-mapreverb-profile-gaps` in `D:\Downloads\gemrb\gemrb-wt\pr-mapreverb-profile-gaps`, on upstream master 722720dd5 (already has the #2592 decay fix), two signed commits:
+  - `Map::MapReverb::loadProperties: reject an index equal to the row count` (`>` to `>=`): ID 19 read a missing row, matched nothing and returned 19 as valid, so the map stayed dry instead of taking the area-type fallback.
+  - `Map::MapReverb::loadProperties: map STONEROOM to its EFX preset`: rows 9-11. Areas affected through `reverbs.2da`: BG2 AR0070 (11), AR1008, AR1515, AR1610, AR2009, AR5006, AR5016 (10); `bgee`/`bg2ee` tables are byte copies of BG2's; BG1 and IWD2 tables use none. IWD1/PST ARE header IDs not checked (no game data here).
+- **Tested:** build with `-DUSE_TESTS=ON`, `gemrb_build.py --only test`: 280 passed, only the 2 known VFS failures. A scratch `MapTest` case (not committed) calling `map->SetAmbients({}, id)` on the demo's AR0100 (AT_OUTDOOR) and reading `GetReverbProperties()` gave the before/after table in the PR text. A demo audio capture (OpenAL wave writer) was silent on both builds: AR0100's ambients do not play in the first 15 s and music has no EFX send, so it shows nothing; scratch script `build/reverbprobe.py` in the dsport worktree.
+- `/code-review medium` on the branch: no bug in the commits; the BGEE claim in the commit message was reworded. Pre-existing findings filed as [upstream-mapreverb-unlisted-maps](/tasks/upstream-mapreverb-unlisted-maps.md) (proposed).
+- clang-format 17 clean on the changed lines; `tools/upstream_check.py lint` exit 0.
+- **Texts:** `D:\Downloads\gemrb\pr-text\issue-mapreverb-profile-gaps.md` (open first), `pr-mapreverb-profile-gaps.md`. Push and open: [upstream-mapreverb-profile-gaps-submit](/tasks/upstream-mapreverb-profile-gaps-submit.md).
