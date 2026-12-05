@@ -2,6 +2,9 @@
 `session.py finish` refuses to merge a branch that changes the game or its tests unless each touched game has a
 receipt whose key matches the branch tip and whose failures all fail in main's baseline too.
 
+A scenario the branch adds also needs a prove entry (build/prove.json, `harness.py --prove <name>`): FAIL on main's
+built game, PASS on the branch's; or `"covers_existing": "<reason>"` in the scenario (scenario-fails-without-fix).
+
 The key hashes the git blobs of the paths in scope (build inputs as buildstamp judges them, tests/, the run tools
 such as harness.py), taken from the working tree when the suite ran and from the branch tip at finish, so a later
 commit that only edits .okf/, docs or workflow tools keeps the receipt valid.
@@ -87,6 +90,62 @@ def write(game, results, flaky, summary):
     return data
 
 
+def prove_file(out=paths.OUT):
+    return os.path.join(out, 'prove.json')
+
+
+def load_proves(out=paths.OUT):
+    try:
+        return json.load(open(prove_file(out), encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def write_prove(name, entry, out=paths.OUT):
+    """harness.py --prove: record {blob, game, base, head, ...} for scenario `name` in build/prove.json."""
+    data = load_proves(out)
+    data[name] = dict(entry, at=time.strftime('%Y-%m-%d %H:%M:%S'))
+    os.makedirs(out, exist_ok=True)
+    with open(prove_file(out), 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=1, sort_keys=True)
+
+
+def added_scenarios(base, rev, cwd=paths.MAIN):
+    """tests/scenarios/*.json files the diff base...rev adds."""
+    out = _git('diff', '--name-only', '--diff-filter=A', f'{base}...{rev}', '--', 'tests/scenarios', cwd=cwd)
+    return [f for f in out.split() if f.endswith('.json') and f.count('/') == 2]
+
+
+def check_proves(base, rev, out, cwd=paths.MAIN):
+    """scenario-fails-without-fix: every scenario the branch adds fails on main's game and passes on the branch's
+    (`harness.py --prove <name>`), unless the scenario says `"covers_existing": "<reason>"`."""
+    problems, notes, proves = [], [], load_proves(out)
+    for path in added_scenarios(base, rev, cwd):
+        name = os.path.splitext(os.path.basename(path))[0]
+        run = (f'run `tools/harness.py --prove {name}` in the worktree (after its build), or, for a scenario of '
+               f'behaviour that already worked, add `"covers_existing": "<reason>"` to it')
+        try:
+            sc = json.loads(_git('show', f'{rev}:{path}', cwd=cwd))
+        except (RuntimeError, ValueError) as e:
+            problems.append(f'new scenario {name}: unreadable ({e})')
+            continue
+        if isinstance(sc, dict) and sc.get('covers_existing'):
+            notes.append(f'new scenario {name} covers existing behaviour: {sc["covers_existing"]}')
+            continue
+        p = proves.get(name)
+        if not p:
+            problems.append(f'new scenario {name} has no prove entry ({prove_file(out)}): {run}')
+        elif p.get('blob') != _git('rev-parse', f'{rev}:{path}', cwd=cwd).strip():
+            problems.append(f'new scenario {name}: its prove entry of {p.get("at")} is stale (the scenario '
+                            f'changed since): {run}')
+        elif p.get('base') != 'FAIL':
+            problems.append(f'new scenario {name} passes on main\'s game (without this branch), so it proves '
+                            f'nothing: make it test the change, or {run.split(", or, ")[1]}')
+        elif p.get('head') != 'PASS':
+            problems.append(f'new scenario {name} fails on this branch\'s game in its prove run: fix, then {run}')
+    return problems, notes
+
+
 def task_verify(text):
     """(verify list, verify_none reason or None) from a task file's text: `verify: [a, b]` (or a `- a` block)."""
     m = re.search(r'^verify:[ \t]*\[(.*?)\][ \t]*$', text, re.M)
@@ -154,6 +213,9 @@ def check(base, rev, slug, out, games, baselines, cwd=paths.MAIN, modules=None, 
             notes.append(f'{g}: flaky (passed only on rerun): {", ".join(r["flaky"])}')
         for n, v in r.get('results', {}).items():
             results[n] = 'PASS' if (v == 'PASS' or n in r.get('flaky', [])) else 'FAIL'
+    p_problems, p_notes = check_proves(base, rev, out, cwd)
+    problems += p_problems
+    notes += p_notes
     try:
         text = _git('show', f'{rev}:.okf/tasks/{slug}.md', cwd=cwd)
     except RuntimeError:
@@ -220,11 +282,13 @@ def selftest():
     out = tempfile.mkdtemp(prefix='receipt-out-')
     fails = []
 
-    def expect(name, rev, ok, receipt=None, baseline=None, has=''):
-        for g in ('ds1', 'ds2'):
-            p = receipt_file(g, out)
+    def expect(name, rev, ok, receipt=None, baseline=None, has='', proves=None):
+        for p in [receipt_file(g, out) for g in ('ds1', 'ds2')] + [prove_file(out)]:
             if os.path.exists(p):
                 os.remove(p)
+        if proves:
+            with open(prove_file(out), 'w', encoding='utf-8') as f:
+                json.dump(proves, f)
         if receipt:
             with open(receipt_file('ds1', out), 'w', encoding='utf-8') as f:
                 json.dump(receipt, f)
@@ -265,6 +329,29 @@ def selftest():
     vmiss = _commit(nov, {verified: task('verify: [sc_zz]\n')}, cwd)
     expect('a verify scenario missing from the receipt is refused', vmiss, False,
            dict(good, key=key(vmiss, cwd, modules)), has='sc_zz')
+    # scenario-fails-without-fix: a scenario the branch adds must fail on main's game (prove entry)
+    scp = 'tests/scenarios/receipt_selftest_new.json'
+    sc_text = '{"name": "receipt_selftest_new", "steps": []}\n'
+    added = _commit(vnone, {scp: sc_text}, cwd)
+    blob = _git('rev-parse', f'{added}:{scp}', cwd=cwd).strip()
+    rc_added = dict(good, key=key(added, cwd, modules))
+    entry = {'blob': blob, 'game': 'ds1', 'base': 'FAIL', 'head': 'PASS'}
+    expect('a new scenario without a prove entry is refused', added, False, rc_added, has='no prove entry')
+    expect('a new scenario that passes on main\'s game is refused', added, False, rc_added,
+           proves={'receipt_selftest_new': dict(entry, base='PASS')}, has='passes on main')
+    expect('a new scenario failing on its own branch is refused', added, False, rc_added,
+           proves={'receipt_selftest_new': dict(entry, head='FAIL')}, has='fails on this branch')
+    expect('a prove entry of an older scenario text is refused', added, False, rc_added,
+           proves={'receipt_selftest_new': dict(entry, blob='0' * 40)}, has='stale')
+    expect('a new scenario proven FAIL on main, PASS here merges', added, True, rc_added,
+           proves={'receipt_selftest_new': entry})
+    cov = _commit(vnone, {scp: '{"name": "receipt_selftest_new", "covers_existing": "coverage", "steps": []}\n'}, cwd)
+    expect('a covers_existing scenario merges without a prove entry', cov, True,
+           dict(good, key=key(cov, cwd, modules)), has='covers existing')
+    existing = next(f for f in _git('ls-files', 'tests/scenarios', cwd=cwd).split()
+                    if f.endswith('.json') and f.count('/') == 2)
+    edited = _commit(code, {existing: sc_text}, cwd)
+    expect('an edited (not added) scenario needs no prove entry', edited, True, dict(good, key=key(edited, cwd, modules)))
     assert task_verify('verify: [a, "b"]\n') == (['a', 'b'], None)
     shutil.rmtree(out, ignore_errors=True)
     print('receipt selftest: ' + ('OK' if not fails else f'{len(fails)} FAILED\n' + '\n'.join(fails)))

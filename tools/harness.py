@@ -2,6 +2,10 @@
 
 usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--manual] [--record] [--raw] [--log-all] [--foreground] [--res WxH] [--debugmode N] [--stale-ok] [--ds2]
        harness.py --all [-j N] [--retry N] [--ds2] [name ...]
+       harness.py --prove <scenario> [--ds2]
+  --prove runs a new scenario on main's built game (a copy in build/prove-base/; must FAIL: it tests the change)
+  and on this checkout's build (must PASS) and records both in build/prove.json, which session.py finish requires
+  for every scenario the branch adds. "covers_existing": "<reason>" in the scenario skips the first half.
   The game runs on a private, never-shown desktop (no window, no flash, no focus change) unless
   --foreground, --keep-open or --manual is given.
   --manual applies the scenario's start (area, party, globals, items), skips its steps and hands the game
@@ -475,10 +479,13 @@ def write_png(path, w, h, bgra):
 # ---------------------------------------------------------------- run
 
 def sync_guiscripts():
-    src = os.path.join(paths.SRC, 'GUIScripts', 'darksun')
+    own = os.path.join(paths.SRC, 'GUIScripts', 'darksun')
+    # --prove's run on main's game: main's GUIScripts, but this checkout's test driver (DSHarness*.py)
+    src = os.environ.get('DS_PROVE_GUISRC') or own
     dst = os.path.join(LAY.gui, 'GUIScripts', 'darksun')   # this build's copy (GUIScriptsPath in the cfg)
-    for f in os.listdir(src):
-        a, b = os.path.join(src, f), os.path.join(dst, f)
+    names = set(os.listdir(src)) | {f for f in os.listdir(own) if f.startswith('DSHarness')}
+    for f in sorted(names):
+        a, b = os.path.join(own if f.startswith('DSHarness') else src, f), os.path.join(dst, f)
         if os.path.isfile(a) and (not os.path.exists(b) or open(a, 'rb').read() != open(b, 'rb').read()):
             shutil.copy2(a, b)
 
@@ -1158,6 +1165,91 @@ def run_all(names, jobs, retry):
     return 1 if still else 0
 
 
+def mirror_main_game(lay):
+    """--prove's copy of main's built `lay` game, in build/prove-base/ (a DS_OUT for a harness run): main's big
+    read-only game folders linked (junctions), override/ and the small files copied (the harness writes test BCS/STO
+    into override/, GemRB its log into the game folder), main's GUI folder copied and its test cfg pointed at the
+    copy. Remade when main's build stamp changes; never writes to main's build/."""
+    import _winapi
+    main_out, base = os.path.join(paths.MAIN, 'build'), os.path.join(paths.OUT, 'prove-base')
+
+    def at(root, p):
+        return os.path.join(root, os.path.relpath(p, paths.OUT))
+    stamp_m, stamp_b = at(main_out, lay.stamp_b), at(base, lay.stamp_b)
+    if not os.path.exists(stamp_m):
+        raise SystemExit(f'--prove: main has no built {lay.name} game ({stamp_m})')
+    if os.path.exists(stamp_b) and open(stamp_b, 'rb').read() == open(stamp_m, 'rb').read():
+        return base
+    bg = at(base, lay.game)
+    if os.path.isdir(bg):
+        for e in os.scandir(bg):
+            if e.is_junction():
+                os.rmdir(e.path)   # the link only, never main's folder behind it
+        shutil.rmtree(bg)
+    os.makedirs(bg)
+    print(f'--prove: copying main\'s {lay.name} game to {bg} (once per main build)', flush=True)
+    for e in os.scandir(at(main_out, lay.game)):
+        dst = os.path.join(bg, e.name)
+        if e.is_dir() and e.name.lower() != 'override':
+            _winapi.CreateJunction(e.path, dst)
+        elif e.is_dir():
+            shutil.copytree(e.path, dst)
+        elif e.name != 'GemRB.log':
+            shutil.copy2(e.path, dst)
+    shutil.rmtree(at(base, lay.gui), ignore_errors=True)
+    shutil.copytree(at(main_out, lay.gui), at(base, lay.gui))
+    cfg = open(at(main_out, lay.test_cfg), encoding='utf-8').read()
+    with open(at(base, lay.test_cfg), 'w', encoding='utf-8') as f:
+        f.write(re.sub(re.escape(main_out), lambda m: base, cfg, flags=re.I))
+    shutil.copy2(stamp_m, stamp_b)   # last: a half-made copy is made again
+    return base
+
+
+def prove(arg, argv):
+    """--prove <scenario>: run it on main's built game (the state before this branch; must FAIL) and on this
+    checkout's build (must PASS); record both in build/prove.json, which session.py finish checks for every
+    scenario the branch adds (receipt.check_proves). A scenario with "covers_existing": "<reason>" skips the
+    first half. The run on main's game uses main's work/ sources and GUIScripts but this checkout's scenario,
+    test files, harness.py and DSHarness.py."""
+    import receipt
+    sc = load_scenario(arg)
+    path = arg if os.path.exists(arg) else os.path.join(DSPORT, 'tests', 'scenarios', sc['name'] + '.json')
+    game = sc.get('game', 'ds2' if '--ds2' in argv else 'ds1')
+    lay = {'ds1': paths.DS1, 'ds2': paths.DS2}[game]
+    extra =['--ds2'] if game == 'ds2' else []
+    blob = subprocess.run(['git', 'hash-object', path], cwd=DSPORT, capture_output=True, text=True).stdout.strip()
+
+    def half(label, env, flags):
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), path, *flags, *extra], env=env,
+                           capture_output=True, text=True, errors='replace')
+        lines = r.stdout.splitlines()
+        res = {0: 'PASS', 1: 'FAIL'}.get(r.returncode, f'ERROR (exit {r.returncode})')
+        where = next((l for l in reversed(lines) if l.startswith('(run archived')), '')
+        print(f'{label:12} {res:5} {lines[0] if lines else ""}  {where}', flush=True)
+        if res.startswith('ERROR'):
+            print('\n'.join(lines[-15:]) + r.stderr[-2000:])
+        return res
+    if sc.get('covers_existing'):
+        base = 'SKIP'
+        print(f'main\'s game  SKIP  covers_existing: {sc["covers_existing"]}')
+    else:
+        out = mirror_main_game(lay)
+        env = dict(os.environ, DS_OUT=out, DS_WORK=os.path.join(paths.MAIN, 'work'),
+                   DS_PROVE_GUISRC=os.path.join(paths.MAIN, 'gemrb', 'GUIScripts', 'darksun'))
+        base = half('main\'s game', env, ['--stale-ok'])
+    head = half('this build', None, [])
+    main_head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=paths.MAIN, capture_output=True,
+                               text=True).stdout.strip()
+    if base.startswith('ERROR') or head.startswith('ERROR'):
+        print('prove: a run did not complete (no entry written)')
+        return 2
+    receipt.write_prove(sc['name'], {'blob': blob, 'game': game, 'base': base, 'head': head, 'main': main_head})
+    ok = base in ('FAIL', 'SKIP') and head == 'PASS'
+    print(f'prove {sc["name"]}: ' + ('OK' if ok else 'NOT PROVEN') + f' (main\'s game {base}, this build {head}); '
+          f'{receipt.prove_file()}')
+    return 0 if ok else 1
+
+
 def opt(argv, name, default):
     for i, a in enumerate(argv):
         if a == name and i + 1 < len(argv):
@@ -1182,6 +1274,9 @@ def check_build(argv):
 def main(argv):
     if '--ds2' in argv:
         use_layout(paths.DS2)
+    if '--prove' in argv:
+        names = [a for a in argv if not a.startswith('-')]
+        return prove(names[0], argv) if names else (print(__doc__) or 2)
     if '--all' in argv:
         if not check_build(argv):
             return 2
