@@ -449,11 +449,19 @@ def post_click(hwnd, x=None, y=None, hold=0.1):
 
 # key name -> (virtual-key code, scan code); SDL reads the scan code from lParam bits 16-23
 KEYS = {'esc': (0x1B, 0x01), 'space': (0x20, 0x39), 'enter': (0x0D, 0x1C), 'tab': (0x09, 0x0F),
-        'f11': (0x7A, 0x57), 'f12': (0x7B, 0x58), 'r': (0x52, 0x13)}   # DSHarness menu "press": f12 the button, f11 its sentinel
+        'f11': (0x7A, 0x57), 'f12': (0x7B, 0x58), 'r': (0x52, 0x13),   # DSHarness menu "press": f12 the button, f11 its sentinel
+        'ctrl': (0x11, 0x1D)}   # only as a modifier: "ctrl+space" (GemRB's Python console)
 
 
 def post_key(hwnd, name):
-    """Posted key press (down, short hold, up) to the game window; works on the hidden desktop."""
+    """Posted key press (down, short hold, up) to the game window; works on the hidden desktop.
+    "ctrl+<key>" holds left Ctrl around the key: SDL takes its modifier state from the posted Ctrl key events."""
+    if name.startswith('ctrl+'):
+        vk, sc = KEYS['ctrl']
+        user32.PostMessageW(hwnd, 0x0100, vk, 1 | (sc << 16))
+        post_key(hwnd, name[5:])
+        user32.PostMessageW(hwnd, 0x0101, vk, 1 | (sc << 16) | (1 << 30) | (1 << 31))
+        return
     vk, sc = KEYS[name]
     user32.PostMessageW(hwnd, 0x0100, vk, 1 | (sc << 16))                          # WM_KEYDOWN
     time.sleep(0.1)
