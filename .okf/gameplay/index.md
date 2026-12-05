@@ -8,4 +8,5 @@
 * [Movement run mode](movement-run-mode.md) - The game starts in Always Run (jog); GOXY maps to MoveToPoint.
 * [New game start](new-game-start.md) - DS1 new games begin at original pixel (488,152) in region 42, inside the arena pen.
 * [Tavern drinks and rumours](tavern-drinks-rumours.md) - BG2-style drinks screen at Melkor's store: drinks, rumour chance and every rumour text (new content, for review).
+* [DS1 psionics](psionics.md) - PSP pool of PCs and monsters, cost, maintenance and check of each of the 34 powers, regain on rest, psionic defence, starting powers.
 * [Prisoner freeing](prisoner-freeing.md) - The arena prisoner conversation and release sequence in region 2A, covered by the prisoner_free scenario.

@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: SDL audio backend hangs GemRB during IWD intro movies'
 description: 'With AudioDriver=SDLAudio on a real sound device, GemRB stops responding during Icewind Dale''s intro movies (MVE) when Esc is pressed, and the movie audio is loud and choppy. Same on upstream master with and without pr-music-channels. Find the deadlock and fix it.'
 status: draft
-task_state: done
+task_state: needs-user
 priority: 7
 size: M
 depends_on: [/tasks/upstream-music-channels.md]
@@ -42,3 +42,18 @@ A commit on `pr-sdl-movie-hang` is ready to push, reviewed with `/code-review me
 - **Tests:** fixed build responsive with and without Esc; logs reach `INTRO.mve`, the Esc run reaches the main menu GUI (`GUIERR2B`); capture has audio past the first movie and 0 % full-scale samples. Unit tests: 280 passed, 2 known VFS failures. `upstream_check.py lint`: 0 findings; clang-format 17 clean.
 - **`/code-review medium`** (4 findings): no bug in the change; 3 pre-existing (non-atomic `fillWait`, `Stop`/`Reclaim` race, global `Pause`/`Resume`) and 1 nit (no unit test: needs SDL_mixer opened) kept out of this PR to keep it to the hang, recorded in the follow-up below.
 - **Loud and choppy:** not explained by this; follow-up [upstream-sdl-movie-audio-quality](/tasks/upstream-sdl-movie-audio-quality.md) (needs an audible check), which also notes the latent `Feed` spin for a stream that lost the hook.
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: Confirm on a real audio device with the user (stock IWD, SDLAudio), not only the hidden-desktop scratch run.
+
+## Re-verification (2026-12-05)
+- **Rebased** `pr-sdl-movie-hang` onto upstream/master `e4bb74900`: fix is now `fea6e95da` (signed, `G`). `upstream_check.py lint`: 0 findings.
+- **Before/after on the same path:** same build tree, `SDLAudio.cpp` reverted for "before" (kept as `gemrb-build\pr-sdl-movie-hang-before-install`), fixed as `gemrb-build\pr-sdl-movie-hang-install`. Stock IWD (GOG, `D:\GOG Galaxy\Games\Icewind Dale Complete`), `AudioDriver=SDLAudio`, `SkipIntroVideos=0`, SDL's `disk` audio driver, launched from the install dir, `SendMessageTimeout` check for 40 s (scratch script `build/mvehang.py` in this task's worktree, visible desktop):
+  - before, no Esc: HUNG at 23 s (twice), movies reached `BISLOGO`, `WOTC`; before, Esc at 4/8/12/16 s: HUNG at 15 s, same movies.
+  - after, no Esc (three runs) and with Esc: RESPONSIVE for 40 s, movies `BISLOGO`, `WOTC`, `INTRO`.
+- **Still open (the known gap):** the real sound device. The disk driver is a stock SDL driver and goes through the same `Mix_HookMusic` path, but the user asked for the bug and fix on a real device, and those runs are audible, so they wait for the user.
+
+## Questions for the user
+1. Run the real-device check (stock IWD, SDLAudio, your speakers), one line each in PowerShell:
+   `& D:\Downloads\gemrb\iwd-musictest\sdl-movie-hang.ps1 before` and then `... sdl-movie-hang.ps1 after`.
+   Expected: **before** stops responding at the second movie (WOTC logo), with or without Esc; **after** plays on to the intro (or Esc reaches the main menu). Logs go to `iwd-musictest\sdl-movie-hang-<build>.log`.
+2. If both match: set this task `done` (evidence above plus your run) and the `-submit` task takes over. If "before" does not hang on the real device, the PR text must drop the real-device claim or the task closes. The "loud and choppy" audio stays in [upstream-sdl-movie-audio-quality](/tasks/upstream-sdl-movie-audio-quality.md).

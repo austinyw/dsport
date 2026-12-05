@@ -3,7 +3,7 @@ type: task
 title: 'Equipping armour without an animation code hides the shield overlay'
 description: 'Inventory::EquipItem treats armour whose ITM animation code is not an armour level as a shield and blanks ShieldRef; check it in game and give DS armour a code that keeps the shield.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 7
 size: S
 depends_on: [/tasks/sprite3d-equipment-overlays.md]

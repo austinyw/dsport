@@ -3,7 +3,7 @@ type: task
 title: 'Phase 6: new art'
 description: 'Epic: replace placeholder upscaled art.'
 status: draft
-task_state: later
+task_state: done
 priority: 3
 size: L
 depends_on: []
@@ -43,3 +43,5 @@ Replaced by concrete tasks.
 
 ## Depends on
 - Nothing: this task can start now.
+
+Closed (user, 2026-12-05): epic split into real tasks; no "later" tasks remain. Sprites run as the sprite3d-* tasks; the rest: art-upscale-trial, art-areas-rescale, art-portraits-icons-rescale, art-ui-panels.

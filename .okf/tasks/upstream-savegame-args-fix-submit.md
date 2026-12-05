@@ -3,7 +3,7 @@ type: task
 title: 'SaveGame args: push the branch, open the GemRB issue and PR'
 description: 'User pushes pr-upstream-savegame-args to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-savegame-args
 priority: 8
 size: XS

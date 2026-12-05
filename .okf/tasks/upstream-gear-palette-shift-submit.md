@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: weapon, offhand and helmet parts always get colour gradient 0'
 description: 'The user pushes pr-gear-palette-shift and opens the issue and PR prepared by upstream-gear-palette-shift; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: open
 parent: upstream-gear-palette-shift
 priority: 6
 size: XS
@@ -28,3 +28,5 @@ The PR for `pr-gear-palette-shift` is open on github.com/gemrb/gemrb, with its i
 
 ## Open for the user
 - Not checked in a real game: no IE game data with weapon overlays is on this PC and the demo has none. The evidence is the new live unit test (fails on master, passes with the fix). The in-game look is checked in the port by [sprite3d-gear-colours-show](/tasks/sprite3d-gear-colours-show.md) once a GemRB with the fix runs it. If you have BG2 installed, a quick look at a recoloured weapon (e.g. a long sword in the attack stance) before/after would strengthen the PR.
+
+Reopened (user, 2026-12-05): waits for [upstream-gear-palette-shift](/tasks/upstream-gear-palette-shift.md) to be verified for real again before the push.
