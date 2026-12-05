@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b5a2310: **1895** untranslated GPL sites (-15 since f23dd26); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at e7fd09e: **4878** untranslated GPL sites (-56 since f23dd26); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 536 of 744 tasks done (+7 done, +38 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 536 of 745 tasks done (+7 done, +39 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -22,7 +22,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [ds2_intr_speech fails under harness --all --ds2 -j4 but passes alone](ds2-intr-speech-parallel-flake.md) - The finish-suite-gate run saw ds2_intr_speech fail its first run and its rerun in the parallel DS2 suite, then pass 5/5 alone; main baseline passed it. Make it robust so the suite gate does not refuse merges on it. (P2, S)
 * [Scenarios whose expect reads back a value the scenario set](scenario-self-set-expects.md) - A scan found 24 scenarios with an expect on a global the scenario itself set to that value; check each and make it test the translated behaviour. (P2, M)
 * [Store scenarios: add UI press coverage and negative checks to item_identify and tavern_drinks](store-identify-drinks-press-coverage.md) - item_identify.json and tavern_drinks.json call GUISTORE functions directly with zero press steps and no negative/edge-case checks. (P2, S)
-* [Upstream #2616 review: should NextTriggerObject also take TF_NEGATE into account?](upstream-next-trigger-object-review.md) - lynx (2026-12-05, inline at GameScript.cpp:2096) asks whether the NextTriggerObject check should also consider TF_NEGATE. Answer it with evidence, rework the branch if so, and prepare the reply. (P2, S)
 * [arena_opening "Celgor fights" expect fails on some dice](arena-opening-celgor-swing-flaky.md) - arena_opening failed 4 of 7 runs on 2026-12-04 at "Celgor fights" (23/24): with some rng seeds Celgor only casts and never swings at the rampager inside the window. Unrelated to the store change that saw it. (P3, S)
 * [DS1: the loading screen draws the dragon orb upside down](ds1-loadscreen-upside-down.md) - In the DS1 game the load screen (the DS2 clawed hand holding the orb, written by tools/loadui.py) is rendered upside down; find why and fix it, with a shot that proves the orientation. (P3, S)
 * [DS2: ds2_journal_end fails on a DT trace mismatch for S124BBDB](ds2-journal-end-trace-mismatch.md) - All 28 expects of ds2_journal_end pass on the full DS2 build, but the run fails because the last dialog choice (S124BBDB [1], after the fourth relic) does not show its DT trace value; L124N01 goes 1 -> 17. (P3, S)
@@ -210,6 +209,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Needs the user
 
 * [Push #2620 round 1](upstream-bcs-null-response-set-review-submit.md) - The user force-pushes the #2620 round-1 rework and posts the reply prepared by upstream-bcs-null-response-set-review; a short session checks it and records it. (P2, XS)
+* [Upstream #2616 review: should NextTriggerObject also take TF_NEGATE into account?](upstream-next-trigger-object-review.md) - lynx (2026-12-05, inline at GameScript.cpp:2096) asks whether the NextTriggerObject check should also consider TF_NEGATE. Answer it with evidence, rework the branch if so, and prepare the reply. (P2, S)
 * [Drop the empty drmtxt2.2da once GemRB ships the rest-dream null check](drmtxt2-override-remove.md) - The port ships an empty gemrb/override/drmtxt2.2da only so Game::RestParty does not crash; once the upstream fix is in the GemRB the port ships, remove it and rerun rest_clock. (P3, S)
 * [Creature click aim queues MoveViewObject and SaveObjectLocation behind Player1's current action](aim-creature-click-player1-queue.md) - A creature click step runs MoveViewObject and SaveObjectLocation with ExecuteString(..., 1): they wait for Player1's walk to end, so the aim can sit until its 60-tick floor. Point clicks moved to slot 0 in aim-still-several-ticks; do the same (or another idle sender) for creature clicks. (P5, S)
 * [Recalibrate the machine-wide GemRB slot cap now that hidden runs render at 30 fps](harness-slots-recalibrate-fps.md) - The 8-slot default was calibrated with every GemRB at 144 fps (VSync). At 30 fps each uses about a quarter of the CPU and half the GPU, so more slots may fit: rerun the calibration and adjust paths.GEMRB_SLOTS if it pays. (P5, M)
@@ -226,6 +226,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### upstream
 * [Upstream PR: #-delimited merged-string parameters (iwd2 Global(#name#,#GLOBAL#,1)) lose their context](upstream-text-merged-hash-strings.md) - GenerateTriggerCore/GenerateActionCore accept # as a string delimiter (iwd2 dialogs) but the merged-string (TF_/AF_MERGESTRINGS) path only accepts ",\"", so Global(#X#,#GLOBAL#,1) compiles to a wrong name, no context and value 0, silently. Fix and PR. (P6, S, from upstream-text-parser-review-leftovers)
 * [Push and open the PR: #-delimited merged-string parameters lose their context](upstream-text-merged-hash-strings-submit.md) - The user pushes pr-text-merged-hash-strings and opens the issue and PR prepared by upstream-text-merged-hash-strings; a short session records the links. (P4, XS, from upstream-text-parser-review-leftovers)
+* [#2616 round 1, option B: honour TF_NEGATE for an unresolved NextTriggerObject](upstream-next-trigger-object-negate-rework.md) - Only if the user picks option B in upstream-next-trigger-object-review: Trigger::Evaluate returns flags & TF_NEGATE when the senderObject is not found; test before/after on the demo, rebase, lint, review, update reply and the stacked -text branch. (P2, S, from upstream-next-trigger-object-review)
 
 ## Later (epics)
 
