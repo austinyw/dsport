@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: IsDualClassedDetailed scans all set MULTI bits'
 description: 'The user pushes pr-dualclass-upstream-mr and opens the issue and PR prepared by dualclass-upstream-mr; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 4
 size: XS
 depends_on: [/tasks/dualclass-upstream-mr.md]
@@ -27,3 +27,6 @@ The PR for `pr-dualclass-upstream-mr` is open on github.com/gemrb/gemrb, with it
 
 ## Steps (session)
 Check both against the drafts and the pushed commit (`git ls-remote origin pr-dualclass-upstream-mr`), record the links in [GemRB reference](/reference/gemrb-reference.md) and in [dualclass-upstream-mr](/tasks/dualclass-upstream-mr.md), set `done`. Remove the GemRB worktree once the PR is merged.
+
+## Result (2026-12-04)
+Submitted with the batch script (`D:\Downloads\gemrb\pr-text\batch-2026-12-04\submit.ps1`): issue https://github.com/gemrb/gemrb/issues/2617, PR https://github.com/gemrb/gemrb/pull/2618. Checked on GitHub: the PR head is the local `pr-dualclass-upstream-mr` commit `a48314f85`, the PR body starts with `Fixes #2617`, the issue ends with `A fix is ready: PR #2618.`; bodies are the drafts. No open upstream issue or PR covered the same fix (searched before submitting). Links recorded in [GemRB reference](/reference/gemrb-reference.md).
