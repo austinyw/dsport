@@ -434,8 +434,56 @@ AIM_MIN_TICKS = 60  # an aim gives up only after its wall-time deadline AND this
 AIM_STILL_TICKS = 3  # consecutive Ticks with the view unmoved before a click is aimed (one can be a stalled frame)
 
 
+AIM_EST_TOL = 128  # game pixels: a mouse point farther than this from the view estimate is SDL's garbage
+_aim_off = [0, 0]  # the last good mouse point minus the estimate, away from the bottom edge
+AIM_TEST_INSET = 16  # aim_hover "topleft": game pixels in from the corner (no edge scroll)
+_aim_mwinh = [0]   # the message window height the bottom clamp adds, learnt from a good point there (DS2: 156)
+
+
 def AimExpired(a, now):
 	return now > a["deadline"] and a.get("n", 0) >= AIM_MIN_TICKS
+
+
+def _ctrunc(a, b):
+	return int(a / b)   # C++ integer division (towards zero)
+
+
+def ViewCentre(x, y, w, h, mwinh=0):
+	"""The view centre MoveViewPoint / MoveViewObject leave once centred on (x, y): GameControl::MoveViewportTo's
+	clamp (64 px past the left and right edges, 50 + the message window height mwinh past the bottom), from the
+	area size harness.py passes (area_sizes). Returns (cx, cy, bottom): bottom 2 when the bottom clamp moved cy (1: the map is shorter than the view),
+	which then grows with mwinh (unknown to GUIScript). None when the area's size is not known."""
+	size = S["sc"].get("area_sizes", {}).get(str(GemRB.GetAreaInfo()["CurrentArea"]).upper())
+	if not size:
+		return None
+	mw, mh = size
+	ox, oy = x - w // 2, y - h // 2
+	if w >= mw + 64:
+		ox = _ctrunc(mw - w, 2)
+	elif ox + w >= mw + 64:
+		ox = mw - w + 64
+	elif ox < -64:
+		ox = -64
+	bottom = False
+	if h >= mh + mwinh + 50:
+		oy, bottom = _ctrunc(mh - h, 2) + 50, 1
+	elif oy + h >= mh + mwinh + 50:
+		oy, bottom = mh - h + mwinh + 50, 2
+	elif oy < 0:
+		oy = 0
+	return ox + w // 2, oy + h // 2, bottom
+
+
+def AimHover():
+	"""The aim's hover: the mouse on the window centre. A scenario's "aim_hover": "topleft" rests it on the
+	client's top left instead, where SDL's WM_MOUSELEAVE garbage mostly puts it (tests Aim's fallback). It stays
+	AIM_TEST_INSET game pixels in: a mouse resting on the very corner edge-scrolls the view to the map's corner."""
+	if S["sc"].get("aim_hover") == "topleft":
+		from GUIDefines import SV_WIDTH, SV_HEIGHT
+		w, h = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
+		Emit("hover", dx=AIM_TEST_INSET - w // 2, dy=AIM_TEST_INSET - h // 2, w=w, delay=300)
+	else:
+		Emit("hover", delay=300)
 
 
 def Aim(cur, now):
@@ -470,17 +518,55 @@ def Aim(cur, now):
 	del S["aim"]
 	x, y = pos & 0xFFFF, pos >> 16
 	w, h = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
+	# the mouse point is the area point under SDL's mouse, which a WM_MOUSELEAVE on the hidden desktop moves to
+	# garbage after every posted move (harness-aim-view-position): once a centred view has settled, a point far
+	# from where the view must be is that garbage, so aim from the estimate instead
+	est = ViewCentre(x, y, w, h, _aim_mwinh[0]) if "settle" in a else None
+	used = "mouse"
+	if est:
+		est, bottom = est[:2], est[2]
+		a["raw"] = m
+
+		def near(p):
+			# by the bottom edge the clamp also allows the message window's height, which GUIScript cannot read:
+			# the view centre is anywhere from the estimate down to the target (ds2_intr_first_visit: 156 px lower)
+			return abs(p[0] - est[0]) <= AIM_EST_TOL and (abs(p[1] - est[1]) <= AIM_EST_TOL
+			                                               or (bottom and est[1] <= p[1] <= y + AIM_EST_TOL))
+
+		def learn(p):
+			off = (p[0] - est[0], p[1] - est[1])
+			if bottom == 2:
+				_aim_mwinh[0] = max(0, _aim_mwinh[0] + off[1])
+			if bottom:
+				off = (off[0], _aim_off[1])
+			_aim_off[:] = off
+
+		# the garbage is mostly the client's top left: then the mouse point is the view's origin, and half the
+		# window on is the centre, exact even when the centring offsets for the message window (usewith_object:
+		# 103 px lower than the target, so a click on the bare estimate missed)
+		inset = AIM_TEST_INSET if S["sc"].get("aim_hover") == "topleft" else 0
+		tl = (m[0] - inset + w // 2, m[1] - inset + h // 2)
+		if near(m):
+			learn(m)
+		elif now >= a["settle"] and near(tl):
+			m, used = tl, "topleft"
+			learn(m)
+		elif now >= a["settle"]:
+			m, used = (est[0] + _aim_off[0], est[1] + _aim_off[1]), "view"
+		else:                                  # the view may still be on its way: aim again next tick
+			S["aim"] = a
+			return
 	dx, dy = x - m[0], y - m[1]
 	if abs(dx) * 2 >= w or abs(dy) * 2 >= h:
 		if not AimExpired(a, now):         # the view may still be on its way: aim again next tick
 			S["aim"] = a
 			return
 		Emit("fail", step=S["step"], msg="click: the target is off screen", who=cur["click"], pos=[x, y], mouse=m,
-		     ticks=a["n"], moved=a["moved"])
+		     ticks=a["n"], moved=a["moved"], aim=used, est=est, raw=a.get("raw"))
 		return
 	# GemRB acts on clicks for the selected party members only
 	Emit("click", at=cur["click"], pos=[x, y], dx=dx, dy=dy, w=w, delay=100, selected=GemRB.GetSelectedSize(),
-	     ticks=a["n"], moved=a["moved"])
+	     ticks=a["n"], moved=a["moved"], aim=used, est=est, raw=a.get("raw"))
 	S["wait_until"] = now + cur.get("time", 2000) / 1000.0
 	if cur.get("recenter", True):
 		S["recenter"] = S["wait_until"]       # follow the party again once the click is done
@@ -1254,7 +1340,7 @@ def _Tick():
 			S["aim"] = {"deadline": now + st.get("aim_timeout", 5000) / 1000.0}
 			if st.get("center", True):
 				S["aim"]["settle"] = now + 3.0
-			Emit("hover", delay=300)              # driver: rest the mouse on the window centre
+			AimHover()                            # driver: rest the mouse on the window centre
 			S["wait_until"] = now + 1.0            # then the aim (a blocking step, above) posts the click
 			return
 		# an area point: aimed the same way. MoveViewPoint is an action that may run late under load, and a
@@ -1264,7 +1350,7 @@ def _Tick():
 		GemRB.ExecuteString("MoveViewPoint([%d.%d],0)" % tuple(st["click"]), 0)
 		S["aim"] = {"deadline": now + st.get("aim_timeout", 5000) / 1000.0, "pt": tuple(st["click"]),
 		            "settle": now + 3.0}
-		Emit("hover", delay=300)
+		AimHover()
 		S["wait_until"] = now + 1.0
 		return
 	if k == "key":  # a key press posted to the window by the driver (e.g. "esc")
