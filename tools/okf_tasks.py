@@ -237,10 +237,10 @@ def inbox(proposed):
     return [(g, sorted(groups[g], key=lambda t: (t['at'], t['slug']))) for g in order if g in groups]
 
 
-def set_fields(slug, **fields):
+def set_fields(slug, tasks_dir=TASKS, **fields):
     """Rewrite frontmatter lines `key: value` of a task in place (keeps its line endings); a missing key
-    goes after task_state."""
-    f = os.path.join(TASKS, slug + '.md')
+    goes after task_state. tasks_dir: another checkout's .okf/tasks (a worktree)."""
+    f = os.path.join(tasks_dir, slug + '.md')
     text = open(f, encoding='utf-8', newline='').read()
     nl = '\r\n' if '\r\n' in text else '\n'
     for k, v in fields.items():

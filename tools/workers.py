@@ -77,7 +77,8 @@ through the AGENTS.md session loop, then stop.
 4. Every follow-up you find (including the work that waits for a needs-user answer) becomes a task file
    in .okf/tasks/ in this task's commit, without asking (AGENTS.md, "File follow-up tasks yourself"), with
    `task_state: proposed` and `parent: <this task's slug>`: the user promotes it before anyone claims it.
-   Only a fix for a failing suite scenario is filed `task_state: open` (priority 1-2).
+   Only a fix for a failing suite scenario is filed `task_state: open` (priority 1-2) with the tag
+   `suite-fix`; `session.py finish` turns any other `open` task your branch adds into `proposed`.
 5. Finish: stop every background task (TaskStop), ExitWorktree with keep, then in the main checkout
    `.venv/Scripts/python.exe tools/session.py finish <slug>`. If finish refuses the merge (the suite gate),
    do what it says in the worktree and finish again; never pass `--force` (the user's alone).{{finish_rule}}
