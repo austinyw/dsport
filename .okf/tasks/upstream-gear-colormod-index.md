@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: gear colour modifications (opcode 8/9 on 0x1_-0x3_) tint the wrong palette'
 description: 'Actor::SetColorMod stores a location 0xL_ mod at ColorMods[8*L + role] (L = 0 body, 1 weapon, 2 offhand, 3 helmet), but CharAnimations reads ColorMods[8 * PaletteType], and CheckColorMod marks change[location >> 3]: a weapon glow lands on MAIN_2 and the WEAPON palette reads block 5. Same PaletteType-vs-byte mixup as upstream-gear-palette-shift.'
 status: draft
-task_state: open
+task_state: done
 parent: upstream-gear-palette-shift
 priority: 7
 size: S
@@ -27,3 +27,10 @@ A colour modification on a gear location (opcode 8 glow / 9 lighten / 51-52 tint
 
 ## Done when
 A fix with a unit test, ready for an upstream issue + PR (split into a needs-user `-submit` task as usual).
+
+## Result (2026-12-04)
+- Commit `2a5d882a4` on `pr-gear-colormod-index` (GemRB worktree `D:\Downloads\gemrb\gemrb-wt\pr-gear-colormod-index`, SSH-signed), **stacked on `pr-gear-palette-shift`** (4dd45a75c, which is not pushed yet): the new helper replaces that commit's inline mapping, and the test goes in the same new `Test_CharAnimations.cpp`. Build `gemrb-build\pr-gear-colormod-index[-install]`.
+- Fix: `static unsigned int ColorLocation(PaletteType)` in `CharAnimations.cpp` (0 for MAIN..MAIN_5, 1/2/3 for WEAPON/OFFHAND/HELMET), used for the colour stat byte (`SetupColors`), the modification block (`SetupColors` needMod check, `SetupRGBModification`) and `CheckColorMod` (marks every palette type whose location is `location >> 3`). `ColorMods` keeps its 64 entries (only 0-31 are written).
+- Test: `CharAnimationsTest.GearColorModsChangeTheirOwnPart` (demo CHMB1, tint at `ColorMods[8]` = location 0x10): only `ModPartPalettes[WEAPON]` is set, and after `CheckColorMod` only `change[WEAPON]`. Suite: 282 passed, 2 known VFS failures.
+- `upstream_check.py lint` 0 findings; clang-format 17 clean on the changed lines (removed the blank line before the namespace's closing brace in the test file, which clang-format flagged next to the new test).
+- Texts: `D:\Downloads\gemrb\pr-text\issue-gear-colormod-index.md`, `pr-gear-colormod-index.md`. Submit: [upstream-gear-colormod-index-submit](/tasks/upstream-gear-colormod-index-submit.md) (opens after the gear-palette-shift PR).
