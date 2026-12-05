@@ -3,7 +3,7 @@ type: task
 title: 'Offer the rest-dream null check to GemRB upstream'
 description: 'Game::RestParty dereferences GetResourceStream("drmtxt2") without a null check (and leaks the stream), so any rest with a dream crashes a game type without drmtxt2.2da. The port works around it with an empty override/drmtxt2.2da.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 7
 size: S
 depends_on: []
@@ -68,3 +68,9 @@ I used Claude (an AI assistant) to write this change and the test; I have review
 Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Who does what", user decision 2026-12-02): this task does everything Claude can do, including the owed `/code-review medium` (unattended workers may now run it, at medium only); the push and PR are [drmtxt2-upstream-mr-submit](/tasks/drmtxt2-upstream-mr-submit.md). Any "for the user" steps above that are review or checks now belong here.
 - The test runner is `tools/gemrb_rest_dream_test.py`.
 - rebase `pr-drmtxt2-upstream-mr` on current `upstream/master` (it is on 1900789bd or a6e366082), rebuild with `tools/gemrb_build.py`, rerun the test above; clang-format 17 on the changed lines (`D:\Downloads\gemrb\tools-cf17\clang_format\data\bin\clang-format.exe`, see the conventions); `/code-review medium` on the branch (commit first) and fix the real findings; `tools/upstream_check.py lint` exit 0; search open upstream issues/PRs for the same fix (`gh`); write the issue and PR texts to `D:\Downloads\gemrb\pr-text\issue-drmtxt2-rest-dream.md` / `pr-drmtxt2-rest-dream.md` (from the draft below, if any); then set this task `done`.
+
+## Result (2026-12-04, work task)
+- **Rebased** `pr-drmtxt2-upstream-mr` onto `upstream/master` 722720dd5: one signed commit `04fe2d2df` (same diff, +6/-3 in `Game.cpp`); `git diff --stat upstream/master` lists only `gemrb/core/Game.cpp`.
+- **Build** `tools/gemrb_build.py` -> `gemrb-build/pr-drmtxt2-upstream-mr-install` (SDL2, `OPENGL_BACKEND=OpenGL`). **Test** `tools/gemrb_rest_dream_test.py <install> fixed`: `restparty()` then `daynight(...)` run, gemrb.exe alive after 15 s. The unfixed crash was shown on 2026-12-01 (above); not rerun on the new base, whose `Game.cpp` line is unchanged (the rebase applied cleanly).
+- **Checks:** clang-format 17 on lines 1977-1983: 0 replacements. `tools/upstream_check.py lint`: 0 findings. `gh search` for `drmtxt2` / `RestParty` in gemrb/gemrb: no open issue or PR on it. Unit tests (`-DUSE_TESTS=ON`) not run: the change has no unit-testable surface.
+- **Texts:** `D:\Downloads\gemrb\pr-text\issue-drmtxt2-rest-dream.md` (ends `A fix is ready: PR #<number>.`) and `pr-drmtxt2-rest-dream.md` (`Fixes #<issue>`).
