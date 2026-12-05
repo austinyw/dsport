@@ -7,8 +7,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
 * **DS1** at b3f3840: **1895** untranslated GPL sites (no change since f59fa60); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
-* **DS2** at f59fa60: **4878** untranslated GPL sites (no change since 9df4a35); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 577 of 811 tasks done (+48 done, +105 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS2** at ec0b2b3: **4878** untranslated GPL sites (no change since f59fa60); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
+* **Progress**: 578 of 812 tasks done (+49 done, +106 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -296,6 +296,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Replace the old root name gemrb-win32-b33f0e7 after the rename](root-rename-paths.md) - The workspace root was renamed to D:\Downloads\gemrb; docs still named D:\Downloads\gemrb-win32-b33f0e7. (P1, S)
 * [search_flag fails on main: wrong state after "Goodbye." in Cragg's body dialog](search-flag-regression.md) - Scenario search_flag fails every run since script-fresh-locals: trace var mismatch on S1686355 (s1 -> s421 on "Goodbye."). (P1, M)
 * [SET_DOOR (REQUEST 2)](set-door-request.md) - Translate REQUEST(2, door, a, 1) to OpenDoor/CloseDoor on both leaves. (P1, S)
+* [Suite gate: judge a branch that has not merged main by its fork point; explain pilot verify names](suite-gate-behind-main-pilot-verify.md) - finish refused branches for failures main fixed after they forked, and for verify: names of pilot/ scenarios no receipt can hold. (P1, S)
 * [Talk range guards](talk-range-guards.md) - Translate GPL RANGE conditions in dialogs instead of assuming them true, so "too far away" guards no longer cut whole talks to one line. (P1, M)
 * [Store never opens in manual play: End dialog button hidden under the dialog panel](ultrawide-store-missing.md) - User report from the ultrawide check: Jark answers "Please browse..." and then there is no button to end the page, so the store never opens. The dialog panel was drawn over the End dialog button at every screen size. (P1, S)
 * [USEWITH handlers as item-gated dialogue replies](usewith-dialogue-replies.md) - Turn USEWITH (use item X on object) handlers into BG2-style replies shown only while the party carries X. (P1, M)
