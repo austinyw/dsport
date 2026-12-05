@@ -3,11 +3,11 @@ type: task
 title: 'Rules: audit every rule where DS1 and BG2 differ, and file what is missing'
 description: 'Walk through each rules area (level-up, resting and healing, encumbrance, spell memorisation, XP sharing, death and raising, criticals, morale, surprise) and record what DS1 does, what BG2 does, what the port does now, and which way it should go.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: []
-touches: [.okf/gameplay, .okf/decisions/ds-vs-gemrb.md]
+touches: [.okf/gameplay, .okf/decisions/ds-vs-gemrb.md, .okf/engine/gemrb-facts.md]
 tags: [rules, ds1]
 generated:
   by: claude-code/claude-opus-5-5
@@ -27,3 +27,6 @@ A complete rules table in [Dark Sun way or GemRB way](/decisions/ds-vs-gemrb.md)
 
 ## Done when
 Every area has a row with sources, and each gap has a task or a recorded reason to leave it.
+
+## Result (2026-12-05)
+Table "Rules where DS1 and BG2 differ" in [Dark Sun way or GemRB way](/decisions/ds-vs-gemrb.md): level-up, spell memorisation, resting, encumbrance, XP sharing, death, raising, criticals, flank/backstab, morale and surprise, each with DS1 sources (manual, cluebook, opends combat-flow) and GemRB behaviour. Gaps filed as proposed tasks: [ds-spell-known-casts](/tasks/ds-spell-known-casts.md), [rest-fire-rings-healing](/tasks/rest-fire-rings-healing.md), [death-unconscious-band](/tasks/death-unconscious-band.md) (user question), [raise-dead-con-loss](/tasks/raise-dead-con-loss.md), [combat-crit-no-double](/tasks/combat-crit-no-double.md), [combat-flank-backstab](/tasks/combat-flank-backstab.md), [xp-share-dead-members](/tasks/xp-share-dead-members.md). Morale and surprise need no work (neither game has a morale flee or a surprise round).
