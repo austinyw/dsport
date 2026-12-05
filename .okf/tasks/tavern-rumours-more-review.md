@@ -3,7 +3,7 @@ type: task
 title: 'Review the Teaquetzl and Draj tavern texts'
 description: 'The user reads the new drinks, prices and 22 rumours of the Bowyer of Teaquetzl and Serf in Draj fields and approves or corrects them.'
 status: draft
-task_state: open
+task_state: needs-user
 parent: tavern-rumours-more-regions
 priority: 7
 size: S

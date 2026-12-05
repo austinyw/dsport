@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream PR: SDL audio backend hangs GemRB during IWD intro movies'
 description: 'The user pushes pr-sdl-movie-hang and opens the issue and PR prepared by upstream-sdl-movie-hang; a short session records the links.'
 status: draft
-task_state: open
+task_state: needs-user
 parent: upstream-sdl-movie-hang
 priority: 3
 size: XS
