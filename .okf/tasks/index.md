@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at f23dd26: **1910** untranslated GPL sites (no change since 8699500); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
+* **DS1** at b5a2310: **1895** untranslated GPL sites (-15 since f23dd26); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at f23dd26: **4934** untranslated GPL sites (no change since 02b1001); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 540 of 725 tasks done (+11 done, +19 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 541 of 726 tasks done (+12 done, +20 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -76,7 +76,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: talk triggers for objects not placed in the region (41 sites)](gap-talk-trigger-unplaced.md) - CREATE_TALKTO_TRIGGER on an object that only exists after a TRANSFORM or CLONE is dropped, so talking to that creature does nothing. (P5, M)
 * [DS1 translation gap: TELEPORT to storage region 255 of an object that comes back (28 sites)](gap-teleport-storage-return.md) - Objects moved to region 255 (storage) and teleported back later are left in place today. (P5, M)
 * [DS1 translation gap: CREATE_*_TRIGGER on a computed object (47 sites)](gap-trigger-computed-handler.md) - NOORDERS 28, NOTINLOS 9, INLOS 8, ATTACK 2 triggers registered on gname[6] or a special field. (P5, M)
-* [Logic tests on GemRB as a library: step game ticks faster than real time](gemrb-library-logic-runner.md) - GemRB's UseAsLibrary mode starts the engine with no display, Python or window manager. A small C++ driver could load the DS build, call game->UpdateScripts() in a tight loop and check globals, stats and effects: script, rules and effect tests without frame pacing. (P5, L)
 * [Harness aim: read the view position instead of the area point under the mouse](harness-aim-view-position.md) - Aim() measures the target against GetAreaInfo()'s mouse point, which SDL's WM_MOUSELEAVE garbage moves on the hidden desktop ("target is off screen" with the view centred). Aim from the view position instead. (P5, M)
 * [Loot window in the bone frame](loot-window-bone-frame.md) - Give the container (ground pile, corpse, chest) window the DS2 bone frame instead of the GemRB demo look. (P5, M)
 * [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
@@ -210,6 +209,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Rendered sprites: use the thri-kreen figure for thri-kreen PCs](sprite3d-thrikreen-party-figure.md) - Map the thri-kreen race (pregens and chargen) to the rendered animation 0x7F01 instead of DS1 party figure OJFF 313, behind the same opt-in as the human figure. (P7, M, from sprite3d-nonhuman-rigs)
 * [Rendered sprites: two-handed hold for polearm, staff and two-handed attacks](sprite3d-two-handed-hold.md) - The 2H attack suffixes (A2 A4 A6) reuse the one-handed swings, so a halberd or staff is held in the right fist alone; key a two-handed grip and render it for the 2H sequences. (P8, M, from sprite3d-gear-models)
 * [Review the Teaquetzl and Draj tavern texts](tavern-rumours-more-review.md) - The user reads the new drinks, prices and 22 rumours of the Bowyer of Teaquetzl and Serf in Draj fields and approves or corrects them. (P7, S, from tavern-rumours-more-regions)
+* [Library logic runner: run logic-only scenarios on gemrb_core without a window](gemrb-library-logic-runner-build.md) - Turn the tools/lib_ticks PoC into a runner beside harness.py. One process loads the engine once and runs many logic-only scenarios (start area, party, actions, ticks, expects on globals, stats and effects). Then port a few scenarios and compare suite time. (P5, L, from gemrb-library-logic-runner)
 
 ## Later (epics)
 
@@ -621,6 +621,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: the Temple of the Cosmos statues and the urn sealing](ds2-temple-statues.md) - The four elemental statues in D2RG44/D2RG45 take the relics through area USE triggers (CREATE_USE_TRIGGER objects 2975/2976) that the translator leaves as TODO; translate them so placing the relics seals the urn, then give the journal a real urn-sealed entry. (P5, M)
 * [DS2 REQUEST 39 with a computed line](ds2-transition-line-computed.md) - Translate the 10 DS2 REQUEST 39 sites whose transition line comes from a local (lnum) instead of a literal. (P5, S)
 * [Scenario follow_clone fails "232 walked up to the party" under load](follow-clone-flaky.md) - follow_clone failed 1 of 3 full harness --all -j4 runs on 2026-12-03 (expects 4/7, UNTIL timeout Global("FTNEAR","GLOBAL",1) three times) while other workers loaded the machine. (P5, S)
+* [Logic tests on GemRB as a library: step game ticks faster than real time](gemrb-library-logic-runner.md) - GemRB's UseAsLibrary mode starts the engine with no display, Python or window manager. A small C++ driver could load the DS build, call game->UpdateScripts() in a tight loop and check globals, stats and effects: script, rules and effect tests without frame pacing. (P5, L)
 * [Review GemRB MRs and CONTRIBUTING.md for upstream standards](gemrb-mr-conventions.md) - Review every MR/PR in the GemRB repo and CONTRIBUTING.md to learn commit style, review comments, descriptions, and what succeeds vs. fails when submitting upstream MRs. (P5, M)
 * [Recheck the Task Manager GPU spikes with the 8-slot cap and the 30 fps harness cap](gpu-spikes-recheck.md) - User check: during a full worker session, does the NVIDIA 3D graph in Task Manager still spike to 100%? paranoia-gpu-usage could not reproduce it with the current caps. (P5, S)
 * [Shared local-variable resets in handler paths](handler-local-resets.md) - Every path of a handler repeats the same SetGlobal("L<chunk>F<nn>"/"L<chunk>N<nn>",0) resets (D1RG28 TP1309: 46 per path, 3 paths); share them like ArmSets does for trigger arms. (P5, M)

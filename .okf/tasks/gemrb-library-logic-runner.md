@@ -3,11 +3,12 @@ type: task
 title: 'Logic tests on GemRB as a library: step game ticks faster than real time'
 description: 'GemRB''s UseAsLibrary mode starts the engine with no display, Python or window manager. A small C++ driver could load the DS build, call game->UpdateScripts() in a tight loop and check globals, stats and effects: script, rules and effect tests without frame pacing.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: L
 depends_on: []
-touches: [tools/gemrb_build.py]
+touches: [tools/lib_ticks.py, tools/lib_ticks/]
+verify_none: a proof of concept beside the harness (tools/lib_ticks*); it changes no game file, scenario or run tool, and its own run is the check (Result)
 tags: [harness, performance, testing, gemrb]
 generated:
   by: claude-code/claude-opus-5-5
@@ -31,3 +32,19 @@ Tests of translated scripts, effects and rules run many times faster than real t
 
 ## Done when
 The proof of concept runs a DS1 save for N ticks headless and reports the time per 1000 ticks against a harness run of the same scenario; the task then says whether a runner is worth building.
+
+## Result (2026-12-05)
+The PoC works. `tools/lib_ticks.py D1RG03 15000 'SetGlobal("DS_AREA","GLOBAL",1042)' 'SetGlobalTimer("POCT","GLOBAL",30)'` builds `tools/lib_ticks/logic_poc.cpp` against the ship build and runs DS1 headless (no window, no Python). It steps 15,000 ticks in 0.16-0.30 s, which is 10-28 ms per 1000 ticks or about 2400-6300 times real time. Start-up takes 1.3-2.9 s. GameTime goes 36000 -> 51000, the action's global is set, and the timer expires as scripted. For comparison, main's recorded `rest_clock` harness run in the same area (`build/harness/runs/20261205-014344-rest_clock`) took 20 s wall clock, 18.1 s from start to done. No DS1 save fixture exists under `tests/`, so the PoC starts a new game: the default GAM plus Player1 `protagon`, as `SetupGame.py` party 0 does.
+
+The task's assumptions did not hold in three places. Library mode does not run ticks by itself:
+- the core calls the null GUI script engine (level-up check on every PC, death window, clock), so the driver puts in a stub engine;
+- actor scripts need a GameControl, so the driver calls the private `StartGameControl` and clears `DF_FREEZE_SCRIPTS`;
+- **dialogs crash**, because `BeginDialog` reaches the null WindowManager. The default start area D1RG2A crashes this way on its opening dialog.
+
+Details are in [GemRB as a library](/testing/gemrb-library-mode.md) and in gemrb-facts "Startup and files".
+
+**Is a runner worth building?** Yes, for logic-only scenarios: no dialog, cutscene, click or GUI step, and no rule that lives in Python. Such a scenario would take about 2 s instead of 13-20 s, and the time is almost all start-up, which one process can pay once for many scenarios. Two costs come with it:
+- the private-member access ties the driver to the 0.9.5 layout;
+- the party (pregens, custom drafts) has to be built in C++.
+
+Filed as [gemrb-library-logic-runner-build](/tasks/gemrb-library-logic-runner-build.md) (proposed).
