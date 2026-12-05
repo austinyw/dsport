@@ -3,8 +3,8 @@ type: task
 title: 'Dialog continue button: Dark Sun art'
 description: 'Replace the demo continue/end dialog button with art in the Dark Sun style.'
 status: draft
-task_state: later
-priority: 3
+task_state: open
+priority: 6
 size: S
 depends_on: []
 touches: [tools/dialogui.py, gemrb/GUIScripts/darksun/DSDialogUI.py]
@@ -27,3 +27,5 @@ A `click_look` shot shows the new button; all scenarios pass.
 
 ## Depends on
 - Nothing.
+
+Opened (user, 2026-12-05): no more "later" tasks; can use the art from [art-ui-panels](/tasks/art-ui-panels.md) if it lands first.

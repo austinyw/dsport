@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: gear colour modifications tint the wrong palette'
 description: 'The user pushes pr-gear-colormod-index (stacked on pr-gear-palette-shift) and opens the issue and PR prepared by upstream-gear-colormod-index; a short session records the links.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-gear-colormod-index
 priority: 7
 size: XS
@@ -29,3 +29,5 @@ The PR for `pr-gear-colormod-index` is open on github.com/gemrb/gemrb, with its 
 
 ## Open for the user
 - Not checked in a real game (no IE game with weapon overlays on this PC); the evidence is the live unit test, which fails without the fix.
+
+Reopened (user, 2026-12-05): waits for [upstream-gear-colormod-index](/tasks/upstream-gear-colormod-index.md) to be verified for real again before the push.

@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: a resource folder with one file is skipped as empty'
 description: 'ResourceManager::AddSource checks emptiness with `if (!++it)`, which steps past the first entry, so a directory source holding exactly one file (e.g. a movies folder with one movie) logs "Empty directory given" and is not added. Confirm in DirectoryIterator and fix upstream.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-bik-rdft-channels
 priority: 9
 size: S

@@ -3,7 +3,7 @@ type: task
 title: 'Phase 5: Dark Sun 2'
 description: 'Epic: port DS2, including importing characters from a finished DS1 game.'
 status: draft
-task_state: later
+task_state: done
 priority: 3
 size: L
 depends_on: [/tasks/ds2-gpl-disassembly.md]
@@ -33,3 +33,5 @@ Replaced by concrete tasks.
 
 ## Depends on
 - [DS2 GPL disassembly](/tasks/ds2-gpl-disassembly.md)
+
+Closed (user, 2026-12-05): epic split into real tasks; no "later" tasks remain. DS2 already runs as concrete tasks (ds2-*); psionics added as ds2-psionics.

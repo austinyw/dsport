@@ -1,0 +1,34 @@
+---
+type: task
+title: 'Psionics: how DS1 psionics work (PSP pool, costs, regain, wild talents)'
+description: 'Research and write down the DS1 psionic rules the port needs: PSP pool per PC and monster, cost per power, how PSPs come back, wild talent versus psionicist, saves. A concept page all psionic tasks build on.'
+status: draft
+task_state: open
+priority: 4
+size: M
+depends_on: []
+touches: [.okf/gameplay]
+tags: [ds1, rules, psionics]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-05T13:00:00Z
+---
+
+# Psionics: how DS1 psionics work (PSP pool, costs, regain, wild talents)
+
+**Opened (user, 2026-12-05):** split from the epic [phase-4-rules-ui](/tasks/phase-4-rules-ui.md) when the user asked to break every epic into real tasks; priority set by the agent.
+
+## Goal
+One concept page, `.okf/gameplay/psionics.md`, that states each DS1 psionic rule with its source (DSUN.EXE address, catalogue row or capture), so the effect, PSP and UI tasks need no guesswork.
+
+## Context
+Sources: `ref/opends/docs/catalogues/spell-catalogue-ds1.md` (SPIN 139-172, type P: range, duration, area, damage word, effect code), [Creature spell and psionic sets](/gameplay/creature-spell-sets.md), [Character rules](/gameplay/character-rules.md) (the `DSPS139-172.SPL` stubs and `DSPSION.2DA`, chargen psionics). Port decision: psionics are faked with innate SPLs and variables ([Port decisions](/decisions/port-decisions.md)).
+- Monster PSPs: `extract/ds1/records/monsters.json` `psp`. Power 249 "RESTORE PSIONIC STRENGTH POINTS" (2d6) is a stat power.
+- Unknown today: the PC PSP formula, the cost of each power, whether PSPs regain on rest or over time, and how DS1 resolves a power (attack/defence modes or a plain save).
+
+## Do
+- Read the catalogue rows and DSUN.EXE (yuan-ti `dsun-exe-reference.md`) for the PSP formula, per-power cost and the regain rule; check against a capture or a DOSBox run where the EXE is unclear.
+- Write the concept page, one section per rule, and list for each of the 34 powers: discipline, cost, range, duration, area and what it does.
+
+## Done when
+The page exists with a source for every number, and `okf:validate` passes.

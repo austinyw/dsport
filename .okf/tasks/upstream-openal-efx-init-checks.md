@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: OpenAL EFX init misses filter errors and unchecked function pointers'
 description: 'OpenALBackend EFX init checks `AL_NO_ERROR != AL_NO_ERROR` after alGenFilters (always false) and never checks the alFilteri/alFilterf calls, so a failure leaves a pending AL error and hasEFX true; it also calls alFilteri/alFilterf/alEffect*/aux-slot pointers it never null-checks.'
 status: draft
-task_state: done
+task_state: open
 priority: 8
 size: S
 depends_on: [/tasks/upstream-openal-sticky-reverb-error.md]
@@ -44,3 +44,5 @@ A commit on `pr-openal-efx-init-checks` is ready to push; `task_state: needs-use
 - **Checks:** unit tests (`--only test`): 280 passed, 2 known VFS failures, 0 new. clang-format 17 on the changed lines: no replacements. `git diff --check` clean. `upstream_check.py lint`: 0 findings.
 - **Review** (`/code-review medium` of the GemRB worktree): 1 nit in new code (the leak, fixed by commit 3), 1 nit (failure reason not logged) and 2 pre-existing (file-static EFX state, unchecked `alGenEffects` in `SetReverbProperties`), filed as proposed [upstream-openal-efx-state-reset](/tasks/upstream-openal-efx-state-reset.md). `gh search`: no existing upstream issue or PR on this.
 - **Texts:** `D:\Downloads\gemrb\pr-text\issue-openal-efx-init-checks.md` (open first), `pr-openal-efx-init-checks.md` (`Fixes #<issue>`). Push and open: [upstream-openal-efx-init-checks-submit](/tasks/upstream-openal-efx-init-checks-submit.md) (needs-user).
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it.

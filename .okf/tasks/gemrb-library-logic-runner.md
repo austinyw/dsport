@@ -3,7 +3,7 @@ type: task
 title: 'Logic tests on GemRB as a library: step game ticks faster than real time'
 description: 'GemRB''s UseAsLibrary mode starts the engine with no display, Python or window manager. A small C++ driver could load the DS build, call game->UpdateScripts() in a tight loop and check globals, stats and effects: script, rules and effect tests without frame pacing.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: L
 depends_on: []

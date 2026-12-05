@@ -21,3 +21,13 @@ The UI should look like a mix of the original and BG2: sidebars, action bar, hot
 
 ## Tasks
 - [Phase 4: Dark Sun rules and UI](/tasks/phase-4-rules-ui.md)
+- [ui-mix-layout](/tasks/ui-mix-layout.md)
+- [ui-portrait-column](/tasks/ui-portrait-column.md)
+- [ui-action-bar](/tasks/ui-action-bar.md)
+- [ui-menu-buttons](/tasks/ui-menu-buttons.md)
+- [ui-hotkeys](/tasks/ui-hotkeys.md)
+- [ui-record-window](/tasks/ui-record-window.md)
+- [ui-spellbook-windows](/tasks/ui-spellbook-windows.md)
+- [ui-map-window](/tasks/ui-map-window.md)
+- [ui-journal-window](/tasks/ui-journal-window.md)
+- [art-ui-panels](/tasks/art-ui-panels.md)

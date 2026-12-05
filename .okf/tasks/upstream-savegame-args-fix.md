@@ -3,7 +3,7 @@ type: task
 title: 'GemRB.SaveGame: pick the call form by the first argument, fix the docstring example, return NULL on a bad preview (upstream PR)'
 description: 'Upstream fix for the three GemRB_SaveGame argument bugs found by upstream-savegame-args: SaveGame(slot, version) reads an int as a string (UB), the docstring example saves then raises SystemError, a bad preview returns with an exception set.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-savegame-args
 priority: 8
 size: S

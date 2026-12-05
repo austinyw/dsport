@@ -44,6 +44,7 @@ Decisions made by the user. Change them only when the user does.
 | Art sets | All art offers both DS1 and DS2 versions, even in the DS1 game (portraits first) ([Portraits](/tasks/ds-portraits.md)) | 2026-11-26 |
 | DS vs GemRB | Content and look: DS; rules numbers: DS where DS1 has them, BG2 systems fill the gaps; controls and engine mechanics: GemRB/BG2 ([Dark Sun way or GemRB way](/decisions/ds-vs-gemrb.md)) | 2026-11-27 |
 | Party display | Every party member is shown on the map (GemRB), not DS's single leader figure | 2026-11-27 |
+| GemRB version | Players run a released GemRB, never one we ship (user, 2026-12-05: "we will not ship our own gemrb, definitely not"). The port may require a minimum release ("only works with 0.9.6 or newer"); by the time it is playable the next release is out. Fixes we land upstream are validated now on our `ship` build (0.9.5 plus cherry-picked merged upstream commits), and the port-side workarounds for merged fixes are dropped then, not kept until a release. | 2026-12-05 |
 | DS bugs | Clear DS1 bugs in rules data or scripts are fixed and noted in their concept | 2026-11-27 |
 | Click distance | A click on a far object walks the PC there, then the handler runs (GemRB way) | 2026-11-27 |
 | Dialog history | DS1/DS2 show only the current dialog page; the port keeps GemRB's scroll-back history in the dialog panel (user, 2026-11-27) ([Dialog continue window](/engine/dialog-continue-window.md)) | 2026-11-27 |

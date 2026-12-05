@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: SDL audio backend hangs GemRB during IWD intro movies'
 description: 'With AudioDriver=SDLAudio on a real sound device, GemRB stops responding during Icewind Dale''s intro movies (MVE) when Esc is pressed, and the movie audio is loud and choppy. Same on upstream master with and without pr-music-channels. Find the deadlock and fix it.'
 status: draft
-task_state: done
+task_state: open
 priority: 7
 size: M
 depends_on: [/tasks/upstream-music-channels.md]
@@ -42,3 +42,5 @@ A commit on `pr-sdl-movie-hang` is ready to push, reviewed with `/code-review me
 - **Tests:** fixed build responsive with and without Esc; logs reach `INTRO.mve`, the Esc run reaches the main menu GUI (`GUIERR2B`); capture has audio past the first movie and 0 % full-scale samples. Unit tests: 280 passed, 2 known VFS failures. `upstream_check.py lint`: 0 findings; clang-format 17 clean.
 - **`/code-review medium`** (4 findings): no bug in the change; 3 pre-existing (non-atomic `fillWait`, `Stop`/`Reclaim` race, global `Pause`/`Resume`) and 1 nit (no unit test: needs SDL_mixer opened) kept out of this PR to keep it to the hang, recorded in the follow-up below.
 - **Loud and choppy:** not explained by this; follow-up [upstream-sdl-movie-audio-quality](/tasks/upstream-sdl-movie-audio-quality.md) (needs an audible check), which also notes the latent `Feed` spin for a stream that lost the hook.
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: Confirm on a real audio device with the user (stock IWD, SDLAudio), not only the hidden-desktop scratch run.

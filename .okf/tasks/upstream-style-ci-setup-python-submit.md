@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream: the style check fails on every PR (setup-python@v1 on ubuntu-slim)'
 description: 'The user tests pr-style-ci-setup-python with a PR inside the fork, then pushes it and opens the issue and PR prepared by upstream-style-ci-setup-python; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 4
 size: XS
 depends_on: [/tasks/upstream-style-ci-setup-python.md]
@@ -27,3 +27,5 @@ The fork test run has passed "Setup Python", the PR for `pr-style-ci-setup-pytho
 2. Put the fork run link and its result into `D:\Downloads\gemrb\pr-text\pr-style-ci-setup-python.md` (placeholder `<fork run link and result>`). The "I have tested" box is ticked in the draft: untick it if the run didn't happen.
 3. Open the issue from `issue-style-ci-setup-python.md`, then the PR from `pr-style-ci-setup-python.md` with `Fixes #<issue>`.
 4. A short session checks both against the drafts and the pushed commit, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
+
+Reopened (user, 2026-12-05): waits for [upstream-style-ci-setup-python](/tasks/upstream-style-ci-setup-python.md) to be verified for real again before the push.

@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream: HaveAnySpells() is always false'
 description: 'The user pushes pr-haveanyspells and opens the issue and PR prepared by upstream-haveanyspells; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 3
 size: XS
 depends_on: [/tasks/upstream-haveanyspells.md]
@@ -25,3 +25,5 @@ The PR for `pr-haveanyspells` is open on github.com/gemrb/gemrb, with its issue,
 ## Steps
 1. Push `pr-haveanyspells` to `origin` (austinyw/gemrb); open the issue from `D:\Downloads\gemrb\pr-text\issue-haveanyspells.md`, then the PR from `pr-haveanyspells.md` with `Fixes #<issue>`, then put the PR number into the issue's closing `A fix is ready: PR #<number>.` line.
 2. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
+
+Reopened (user, 2026-12-05): waits for [upstream-haveanyspells](/tasks/upstream-haveanyspells.md) to be verified for real again before the push.

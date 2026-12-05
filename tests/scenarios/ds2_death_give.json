@@ -1,6 +1,6 @@
 {
   "name": "ds2_death_give",
-  "about": "DS2 death handler GIVE (task ds2-death-handler-give): D2RG44's area init registers the 'a creature died' handler of pseudo-object 2976 (GPL 123@0x02a9, TU2976 = 1); when Skeleton Warrior 406 dies, its copy for 406 (gname[6] = the dead one, bafbuild death_compared) runs GIVE(1, 30004, gname[6], 9999) once (GF319). The original puts the item in the corpse's loot; GemRB drops a dead actor's items before its death variable counts and runs no actions on a corpse, so the translation gives DI30004 to Player1 (actions._give, env _dead). With 407 alive the same block sets TN407 = 2.",
+  "about": "DS2 death handler GIVE (task ds2-death-handler-give): D2RG44's area init registers the 'a creature died' handler of pseudo-object 2976 (GPL 123@0x02a9, TU2976 > 0: 1 on a region-44-only build, higher on the full build); when Skeleton Warrior 406 dies, its copy for 406 (gname[6] = the dead one, bafbuild death_compared) runs GIVE(1, 30004, gname[6], 9999) once (GF319). The original puts the item in the corpse's loot; GemRB drops a dead actor's items before its death variable counts and runs no actions on a corpse, so the translation gives DI30004 to Player1 (actions._give, env _dead). With 407 alive the same block sets TN407 = 2.",
   "game": "ds2",
   "timeout": 240,
   "steps": [
@@ -9,7 +9,7 @@
     {"until": "AreaCheck(\"D2RG44\")", "timeout": 20000},
     {"wait": 500},
     {"expect": "AreaCheck(\"D2RG44\")", "label": "the party is in the Temple of the Cosmos (D2RG44)"},
-    {"expect": "Global(\"TU2976\",\"GLOBAL\",1)", "label": "the area init registered the death handler of object 2976"},
+    {"expect": "GlobalGT(\"TU2976\",\"GLOBAL\",0)", "label": "the area init registered the death handler of object 2976 (its handler number depends on how many regions are built)"},
     {"expect": "!PartyHasItem(\"DI30004\")", "label": "the party has no DI30004 yet"},
     {"do": "Kill(\"DS406\")", "time": 100},
     {"until": "PartyHasItem(\"DI30004\")", "timeout": 10000},

@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: run the live-game test suites on Windows and macOS'
 description: 'Drop the stale "excluding non-linux build bots" guard from Test_Map/Test_Movement/Test_Game/Test_SaveGame (its cause, relative tester.cfg paths, was fixed in cca8e7112) and make tester.cfg PluginsPath work with multi-config (VS) generators.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 size: S
 depends_on: [/tasks/upstream-live-tests-windows-guard.md]
@@ -40,3 +40,5 @@ See "Findings" in [upstream-live-tests-windows-guard](/tasks/upstream-live-tests
 - Verified: builds `pr-live-tests-windows` (OpenGL) and `pr-live-tests-windows-none` (`-DOPENGL_BACKEND=None`) via `tools/gemrb_build.py`: live suites MapTest 4, MovementTest 9, BumpTest 6, TraversabilityLiveTest 9, SaveGameTest 8 (skipped, no ini) all pass; 280 passed, only the 2 known VFS failures. The local shims were inert: the guard is gone (so the injected define does nothing) and `<build>/tester.cfg` no longer exists (so `fix_tester_cfg` returns).
 - `/code-review medium` (8 findings): reworded the commit message (the Xcode project passes `-DUSE_OPENGL_BACKEND=1` but builds no tests). Left as is, noted: Test_SaveGame's own per-game cfgs are Linux-only (follow-up [upstream-savegame-test-portable](/tasks/upstream-savegame-test-portable.md)); plugin DLL deps on AppVeyor's PATH and whether AppVeyor's `ctest -C Release` starts Test_gemrb_core at all (see upstream-ctest-multiconfig) are for the PR's CI; tester.cfg inside the macOS app bundle sits next to the already-copied test resources; no target dependency from Test_gemrb_core on plugins (pre-existing); VS debugger working dir (nit); `$<TARGET_FILE_DIR:BAMImporter>` is meaningless but unused with STATIC_LINK.
 - Drafts: `D:\Downloads\gemrb\pr-text\issue-live-tests-windows.md`, `pr-live-tests-windows.md`.
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it.

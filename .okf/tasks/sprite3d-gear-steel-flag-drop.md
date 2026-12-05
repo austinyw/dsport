@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: drop the 0.9.5 gear steel flag once GemRB ships the palette fix'
 description: 'items.py STEEL_FLAG (opcode 7, helmet byte 0x80|STEEL) makes gear metal steel on GemRB 0.9.5; on a GemRB with the upstream gear-palette fix it turns helmets pale (row 0x81 is out of range), so remove it when that GemRB is released.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 7
 size: S
 parent: sprite3d-gear-colours-show

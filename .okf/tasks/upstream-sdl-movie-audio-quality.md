@@ -3,7 +3,7 @@ type: task
 title: 'SDL audio: IWD movie sound heard as loud and choppy; Feed can spin forever without the hook'
 description: 'The user heard IWD intro movie audio as loud and choppy under AudioDriver=SDLAudio. A silent disk-driver capture shows no clipping. Check on a real device (with the user) after the hang fix, and decide whether Feed should stop waiting when its stream no longer owns the Mix_HookMusic callback.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-sdl-movie-hang
 priority: 6
 size: S

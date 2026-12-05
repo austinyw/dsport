@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: false "overrides existing trigger" for identical object triggers'
 description: 'SetupOverrideTriggers compares the base trigger''s flags (which include TF_HAS_OBJECT) with the override''s flags before TF_HAS_OBJECT is added, so a trigger with an object parameter that trigger.ids and gemtrig.ids define identically logs a bogus "X overrides existing trigger N X".'
 status: draft
-task_state: done
+task_state: open
 priority: 8
 size: S
 depends_on: [/tasks/gemrb-source-build.md]
@@ -41,3 +41,5 @@ Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstr
 - Actions: not affected (`AF_HAS_OBJECT` is outside `AF_FILE_MASK`).
 - Unit tests: 280 pass, 2 known VFS failures. clang-format 17 clean; `upstream_check.py lint` 0 findings; no open upstream issue/PR found.
 - `/code-review medium`: no finding in the change. Pre-existing: a gemtrig alias for an already set trigger never reaches `triggersTable` (filed [upstream-gemtrig-alias-symbol](/tasks/upstream-gemtrig-alias-symbol.md), proposed); the override log can name itself when only the 0x4000 bit differs (cosmetic, not filed); `find("o:")` could match a label (nit, no real IDS entry does).
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it.
