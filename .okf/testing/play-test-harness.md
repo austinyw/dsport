@@ -121,6 +121,7 @@ Menu steps (task chargen-ui-press-coverage, 2026-12-01): `press` uses a temporar
 
 Mouse presses (task chargen-press-mouse-click, 2026-12-02): with the MenuTick fix, posted mouse clicks in the menus work, so `press` now defaults to a real click at the control's centre (`win.GetFrame()` + `ctrl.GetFrame()`, sent as the driver `click` with `then: "f11"`); the F12 hotkey path stays as `"mouse": false`. `chargen_clicks` passed 5 runs in a row by mouse and the whole suite passed (90/90, `-j4`); with the portrait window's Done button moved outside its window in `tools/chargenui.py` the step fails ("button frame ... lies outside its window"). Two things to know:
 - A click takes the key focus to the clicked control, unlike the F12 path (which focused the window, leaving its TextEdit focused): a `type` must follow a press on the TextEdit, or the text is lost.
+- A press click is posted with no hold (`"hold": 0`), so SDL's garbage leave motion cannot come between down and up and lose the press ([scenario format](/testing/scenario-format.md), "Lost press clicks").
 - Like the other driver clicks, this works with the shipped SDL2.dll only; the trailing `WM_MOUSELEAVE` garbage position decides whether button-up lands ([harness-mouseleave-garbage](/tasks/harness-mouseleave-garbage.md)).
 
 ## History

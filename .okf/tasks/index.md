@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 9d4cc23: **1910** untranslated GPL sites (no change since 7fb7f2e); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at 9d4cc23: **4934** untranslated GPL sites (no change since e1b912e); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 505 of 689 tasks done (+67 done, +113 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 506 of 690 tasks done (+68 done, +114 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -113,7 +113,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 build: place creature frames by their SCMD hot spots](ds2-scmd-hot-spots.md) - DS2 SCMD walk records carry flag 0x40 hot spots (hx, hy); creature_bam anchors every frame at its bottom centre instead. Work out what hx/hy mean and whether walking figures jitter. (P7, S)
 * [DS2 build: item totals assigned to variables (SET lnum = SEARCH ...)](ds2-search-count-vars.md) - DS2 scripts store an item's party total (SEARCH field 1, op 2) in lnum[k] and compare it later (33 assignment TODOs); GPL 24@0x957 searches gname[8] for worn boots. (P7, M)
 * [GPL local resets outside the unit-0 entry](handler-local-resets-nonlead.md) - After handler-local-resets-rest about 5,200 of the 11,331 local-reset lines are not leading resets of a handler unit 0 (resume units, mid-path, other script kinds); find where they are and whether any can go. (P7, S)
-* [Find why a click right after a save and a window open is lost](harness-lost-click-after-save.md) - In pause_save_name a Cancel click on DSSAVENAME posted 800 ms after Save game (just after a save) never reached the button; with more delay it did. (P7, S)
 * [Identify items without a store: lore, a spell or a psionic power](party-identify-lore-spell.md) - DS characters have lore 0, so the inventory never auto-identifies; find whether DS1 has an identify spell or psionic power (or a lore-like stat) and wire it to GemRB native identification. (P7, M)
 * [Install/build: find GemRB in its Linux and macOS layouts](portable-gemrb-layout.md) - install.py, paths.py and the cfg writer assume the Windows zip (one folder with gemrb.exe, plugins/, GUIScripts/, demo/); accept the split layouts of an installed GemRB on Linux and the macOS app bundle. (P7, S)
 * [Tools: requirements.txt, explicit text encodings, OS-neutral run instructions](portable-python-env.md) - Pin the Python dependencies, give every text-mode open() an encoding and newline so builds are identical on every OS, and stop telling users to run .venv/Scripts/python.exe. (P7, S)
@@ -199,6 +198,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
 
 ### workflow
+* [Make in-game press steps wait for the driver and the sentinel](harness-ingame-press-await-driver.md) - An in-game press step counts its time from when it is emitted, while the driver needs ~0.5 s to post the click; menu presses already wait for driver.ack and the F11 sentinel. (P6, S, from harness-lost-click-after-save)
 * [Find out why workers never open the READ FIRST GemRB page](read-first-gemrb-page.md) - In 40 worker runs the GemRB bundle page was listed 10 times and opened 0 times: check whether it was wrong or just skipped. (P3, S, from read-first-usage-check)
 * [Make the READ FIRST pitfalls line fire for matching tasks](read-first-pitfalls-line.md) - kb.read_first never printed a pitfalls line in 40 worker runs: one pitfall bullet cannot hold half of a task's 8-13 query words. (P3, S, from read-first-usage-check)
 
@@ -708,6 +708,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Support the German DS1 (Steam "Dark Sun-GER")?](ds1-german-version.md) - Decide whether the port should convert the German DS1 that ships on Steam, and what that would take. (P7, M)
 * [Offer the IsDualClassed bit-scan fix to GemRB upstream](dualclass-upstream-mr.md) - GUICommon.IsDualClassed scans multi-class bits 1..15 only; DSCharGenRules monkey-patches it with a 40-line copy so the psionicist (bit 21) is found. Fix it upstream, then drop the copy. (P7, S)
 * [esc_menu, exit_side_effects and fullscreen_toggle fail under --all -j4 (pass on rerun)](esc-menu-fullscreen-exit-flaky-j4.md) - Three scenarios failed together in one full -j4 run on 2026-12-03 and passed on the serial rerun. (P7, S)
+* [Find why a click right after a save and a window open is lost](harness-lost-click-after-save.md) - In pause_save_name a Cancel click on DSSAVENAME posted 800 ms after Save game (just after a save) never reached the button; with more delay it did. (P7, S)
 * [Pin combat dice in scenarios through a GemRB seed hook](harness-rng-pin.md) - Once GemRB can be seeded (upstream-rng-seed), make the harness seed it from rng_seed so the same seed replays the same combat. (P7, M)
 * [PC voice sets: female voices and DS voices for custom and pregen PCs](pc-voice-sets.md) - Custom female PCs have no voice set and every pregen gets the demo male001 set; give PCs voice sets by sex, from converted DS audio where it exists. (P7, M)
 * [Capture DS sprite colours in two regions](sprite-palettes-ds-capture.md) - The user captures Notaku (region 07) and the mirrors (region 0D) in the original game to compare with our shots. (P7, S)
