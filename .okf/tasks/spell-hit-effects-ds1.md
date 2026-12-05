@@ -3,7 +3,7 @@ type: task
 title: 'Spell damage shows and sounds like DS1 (hit animation and sound per element)'
 description: 'spell-hit-animations silenced GemRB''s BG2 hit effects (damage.2da of *, silent FIRE.wav, HIT_05-07.wav). Find what DS1 itself plays when a spell hits (DSUN.EXE, the spell''s element) and ship that instead.'
 status: draft
-task_state: done
+task_state: open
 priority: 8
 size: M
 depends_on: [/tasks/spell-hit-animations.md]
@@ -28,3 +28,15 @@ A spell hit looks and sounds as in DS1: if DS1 plays an animation or sound on th
 Fireball and Magic Missile on a creature play DS1's own hit visual/sound (or the task records, with the DSUN.EXE evidence, that DS1 plays none), and `creature_spell_damage` logs no missing resources.
 
 Result (2026-12-04): DS1 plays a hit visual and sound per spell, not per element: the DSUN.EXE power record's hit object (+0x14, or the AoE template's FX object when -1) and hit sound (+0x16, BVOC 94-98). `spells.HIT_FX` (selftest cross-checks DSUN.EXE) puts opcode 215 `D1E<oid>` and 174 `D1S<nnn>` first in every DS1 SPL header; `build_game` writes the BAMs with `sprites.effect_bam`. `creature_spell_damage` logs D1E08211/D1S097 (Magic Missile) and D1S095 (Fireball), no missing D1E/D1S, and its `fireball_hit` shot shows DS1's fire splat on each target. damage.2da and the silent FIRE/HIT_05-07 stay (GemRB's own per-type effects). Follow-ups: spell-cast-missile-fx-ds1, ds2-spell-hit-effects, weapon-hit-sound-ds1.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-05)
+
+Reasons: The changed scenario creature_spell_damage proves the hit effects only through a raw `do ApplySpellRES("DSSP009"/"DSSP028",Myself)`, not through a cast the game makes (for example an enemy's combat script SpellRES, or the player casting through the spell UI, at another creature), so the projectile and area path that real Fireball and Magic Missile hits take is not covered. It also has no expect for Fireball's hit visual (`Found 'D1E08405\.bam'`), and the `fireball_hit` shot does not visibly show the "fire splat on each target" the task claims. Drive the casts the way the game does, assert D1E08405 for Fireball, and check the shot or correct the claim in the task file. Separately, check that the line-ending churn in tools/build_game.py and tools/spells.py was intended.
+
+- check-done-when: pass - My `harness.py creature_spell_damage` run passed and its log loads D1E08211/D1S097 (Magic Missile) and D1E08405/D1S095 (Fireball) with no missing D1E/D1S, FIRE or HIT_ files; `spells.py --selftest` printed `selftest: ok (18 DS1, 49 DS2 spells)` after cross-checking HIT_FX against DSUN.EXE.
+- check-scenarios: fail - The changed `creature_spell_damage` applies both spells with a raw `do ApplySpellRES(...,Myself)` instead of the game's casting path (the combat script's SpellRES, `tools/dscombat.py:108`), has no expect for Fireball's hit visual D1E08405, and its `fireball_hit` shot shows no fire splat on the target I could see.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds log, no_log and shot steps to creature_spell_damage, and no existing expect, wait or timeout is changed or removed.
+- check-todo-delta: n/a - The branch changes spells.py, sprites.py and build_game.py, not the ds1_/ds2_ script translator or script patches.
+- check-followups: pass - The three filed tasks are new scope: hit effects for DS2 spells (ds2-spell-hit-effects), cast and missile visuals (spell-cast-missile-fx-ds1) and weapon hit sounds (weapon-hit-sound-ds1), none of which are in this task's "Done when".
