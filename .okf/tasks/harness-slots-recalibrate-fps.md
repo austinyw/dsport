@@ -8,7 +8,7 @@ priority: 5
 size: M
 depends_on: []
 touches: [tools/paths.py]
-tags: [harness, performance, testing, claude-only]
+tags: [harness, performance, testing, claude-only, needs-quiet]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T15:40:00Z
