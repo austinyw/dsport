@@ -3,11 +3,11 @@ type: task
 title: 'Offer a fix for Game::GetPC(slot, onlyAlive) to GemRB upstream'
 description: 'GetPC(slot, true) also counts dead PCs down, so with a dead PC before a living one it returns the wrong PC or nullptr; PartyHasItem and other callers then crash (0xC0000005). Same code on master and 0.9.5.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
-touches: [.okf/tasks/upstream-getpc-onlyalive.md, .okf/tasks/upstream-getpc-onlyalive-submit.md, .okf/tasks/gemrb-live-tests-msvc.md, .okf/reference/gemrb-source-build.md]
+touches: [.okf/tasks/upstream-getpc-onlyalive.md, .okf/reference/gemrb-reference.md, .okf/tasks/upstream-getpc-onlyalive-submit.md, .okf/tasks/gemrb-live-tests-msvc.md, .okf/reference/gemrb-source-build.md]
 tags: [gemrb, upstream, crash, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
@@ -23,7 +23,7 @@ generated:
 ## Goal
 A party with a dead PC ahead of a living one no longer crashes GemRB master.
 
-**Result (2026-12-03):** fix + unit test committed as `198c68707` on `pr-upstream-getpc-onlyalive`, reviewed at medium, texts in `pr-text`; the push is [upstream-getpc-onlyalive-submit](/tasks/upstream-getpc-onlyalive-submit.md).
+**Result (2026-12-03, rebased and verified 2026-12-05 as `d6d5b74ba`):** fix + unit test committed as `198c68707` on `pr-upstream-getpc-onlyalive`, reviewed at medium, texts in `pr-text`; the push is [upstream-getpc-onlyalive-submit](/tasks/upstream-getpc-onlyalive-submit.md).
 
 ## Context
 - `gemrb/core/Game.cpp` `Game::GetPC(size_t slot, bool onlyAlive)` (master and 0.9.5 alike):
@@ -65,3 +65,12 @@ The fix is staged on `pr-upstream-getpc-onlyalive` in `D:\Downloads\gemrb\gemrb`
 - **`/code-review medium`** on the PR commit (2026-12-03): no bug in the fix. Two test nits fixed (the test now kills the middle PC, the issue's own layout, and uses a `size_t` index; it still fails without the fix and passes with it), commit amended to `198c68707`. Two pre-existing crashes when every PC is dead (`SaveGameIterator.cpp` `GetPC(0, true)->Pos`; `Game::CanPartyRest` leader with only `assert`) are outside this PR: [upstream-all-pcs-dead-null](/tasks/upstream-all-pcs-dead-null.md).
 
 Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: The DS2 runs were on a 0.9.5 backport; the master test was a scratch gtest. Reproduce on master with a stock game (or the demo) through the shipped path.
+
+## Verified for real (unattended worker, 2026-12-05)
+- **Rebased** onto upstream/master `e4bb74900` (bug still there; nothing upstream touches it): commit `d6d5b74ba` (`G`), message reworded (see below). `upstream_check.py lint`: 0 findings. Unit tests on the rebased build: 281 passed, 2 known VFS failures, every live suite ran (`GameTest 1`).
+- **Correction:** on master `PartyHasItem` already skips `nullptr` (`if (!actor) continue;`), so there it does not crash but misses the last living PC. The crashing callers on master are `NumItemsParty`/`GT`/`LT`, `PartyHasItemIdentified`, `HaveSpellParty`, `EntirePartyOnMap`, `AnyPCOnMap`, `NearestPC`, `DisplayStringHeadOwner`, rest `ClearPath`, `Map.cpp:2121`, `GUIScript.cpp:11557`. Commit body and both texts now say this.
+- **Repro, same trigger before and after:** stock master builds `getpc-base` (unfixed `e4bb74900`, removed afterwards) and `pr-upstream-getpc-onlyalive` (fix), each with the DS1 game built for it (`DS_GEMRB=<install>`, `build_game.py b`), scenario `D:\Downloads\gemrb\pr-text\getpc_dead_middle.json` (copy of the worktree's `build/`): party 3 (4 PCs) in D1RG2A, `Kill(Player2)`, `CreateItem("DI30113")` on Player4, then the real triggers through `Trigger::Evaluate`.
+  - unfixed: `PartyHasItem("DI30113")` false (Player4 never checked), then `NumItemsPartyGT("DI30113",0)` crashes, exit 0xC0000005; cdb attached: `Inventory::CountItems` (Inventory.cpp:266) <- `GameScript::NumItemsPartyGT` (Triggers.cpp:911) <- `Trigger::Evaluate` <- `GameScript::EvaluateString`. Runs `build/harness/runs/20261205-041816-` and `-042222-getpc_dead_middle`.
+  - fixed: 8/8 expects pass, no crash (`20261205-042344-getpc_dead_middle`; run.log loads plugins from `pr-upstream-getpc-onlyalive-install`).
+  - The trigger is evaluated by the harness (`GemRB.EvaluateString`), the same `Trigger::Evaluate` a game script runs; the 0.9.5 DS2 crash (Context) came through `GameScript::Update`.
+- Not rerun: `/code-review medium` (done 2026-12-03; the code is unchanged, only the rebase and the message). Duplicate search upstream stays in the `-submit` task.
