@@ -3,7 +3,7 @@ type: task
 title: 'Harness: check when a recorded click on an actor must replay as "click", not "talk"'
 description: 'play2scenario drafts a player''s ordered dialog_open as "talk X", which replays as X''s StartDialogNoSet(Player1); find dialogs whose triggers differ for a real click (NIDSpecial1, PC as Sender) and draft "click" for them, or show none exist.'
 status: draft
-task_state: done
+task_state: open
 priority: 8
 size: S
 depends_on: [/tasks/harness-script-dialog-start.md]
@@ -34,3 +34,15 @@ Result (2026-12-04): none found. A talk and a click open the same dialog with th
 
 ## Done when
 A scenario shows a dialog whose talk and click replays differ (then play2scenario drafts `click` for it), or the concept records that none was found and why.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-05)
+
+Reasons: the verifier passed it, but session.py finish refused: lick-vs-talk: ds1: flaky (passed only on rerun): pickup_pile harness-record-click-vs-talk: merge refused (nothing merged), the suite gate (finish-suite-gate): ds2: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\harness-record-click-vs-talk\build\receipt-ds2.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again task harness-record-click-vs-talk has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - `harness.py build/verify/v_serf.json` (my own scenario in build/verify, D1RG26, ~530 px from serf DS66_10) printed "expect ok far talk opens too-far root s0" and "expect ok far click did not open Who are you (s2)" (the report says FAIL only because of a trace-variable mismatch), so a far click opens nothing while a far talk opens the "too far" root, as the "Talk vs click" paragraph says; play2scenario's `convert` on the recorded rerun, with the talk event replaced by an ordered `dialog_open`, kept `talk DS66_10` and added the Range note (plus the Player1 note for pc=2); a scan of all dialogs with the new detectors gave 162 `Gender(LastTalkedToBy` triggers as claimed, but only 4 dialogs with a root testing `Range(LastTalkedToBy` where the concept says 5, a minor wording gap.
+- check-scenarios: n/a - the branch adds or changes no files under tests/scenarios/ (`git diff main...HEAD --stat -- tests/` is empty); the author's experiments were ad-hoc runs kept only in build/harness/runs.
+- check-loosened: pass - `git diff main...HEAD -- tests/` is empty, so no expect, wait or timeout of an existing scenario was touched.
+- check-todo-delta: n/a - this is a harness and play2scenario task, not a translator or script-patch task.
+- check-followups: pass - harness-click-aim-jasmine (the click step cannot aim at DS249) and harness-talk-as-pc (a `pc` option on the talk step) are new scope, outside this task's Done-when, which the concept text already meets.
