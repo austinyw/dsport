@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream PR: NextTriggerObject in text-compiled triggers (dialogs, EvaluateString)'
 description: 'The user pushes pr-next-trigger-object-text and opens the issue and PR prepared by upstream-next-trigger-object-text; a short session records the links.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 3
 size: XS
 depends_on: [/tasks/upstream-next-trigger-object-text.md, /tasks/upstream-next-trigger-object-submit.md]
@@ -30,3 +30,5 @@ The PR for `pr-next-trigger-object-text` is open on github.com/gemrb/gemrb, with
 The base PR is open: `pr-next-trigger-object` is PR https://github.com/gemrb/gemrb/pull/2616 (issue #2615). User decision: this stacked branch stays local until #2616 is merged; then rebase onto upstream/master and submit.
 
 Reopened (user, 2026-12-05): waits for [upstream-next-trigger-object-text](/tasks/upstream-next-trigger-object-text.md) to be verified for real again before the push. Verified 2026-12-05 on BG:EE's shipped DORNJ (see that task).
+
+Checked 2026-12-05 (unattended worker): #2616 is still open and unmerged (head `93a1d54c8`), and no PR exists for `austinyw:pr-next-trigger-object-text`. Nothing to do until #2616 merges; then step 0 (rebase, rebuild, retest DORNJ) and the user's push. Back to `needs-user`.
