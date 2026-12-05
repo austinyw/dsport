@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: HaveAnySpells() is always false'
 description: 'GemRB HaveAnySpells calls Spellbook::HaveSpell("", 0), which compares every memorised spell with an empty resref, so the trigger never fires; check and file upstream.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 8
 size: S
 depends_on: []
@@ -26,3 +26,9 @@ Confirm and report (or fix upstream) GemRB's `HaveAnySpells()` trigger, which ne
 
 ## Done when
 A one-line fix (treat an empty resref as "any") with a GemRB test or a minimal reproduction, ready for an upstream issue + PR (split into a needs-user `-submit` task as usual).
+
+## Findings (2026-12-05)
+- Cause: eaeba62f2 (2021, "Spellbook: HaveSpell should take a ResRef") dropped the `resref[0] &&` check from `Spellbook::HaveSpell(const ResRef&, flags)`, so `HaveSpell("", 0)` never matches. Same in 0.9.5.
+- Fix in the trigger, not in HaveSpell: FXOpcodes calls `HaveSpell(fx->Resource, HS_DEPLETE)` (forget spell, case 1 loops), and an empty resref matching "any" would deplete arbitrary spells. `HaveAnySpells` now returns 1 if `GetMemorizedSpellsCount(type, true)` is non-zero for any book type; the stale comment on HaveSpell is removed. Commit 456b4bf40 on `pr-haveanyspells` (`D:\Downloads\gemrb\gemrb-wt\pr-haveanyspells`, from upstream/master 722720dd5), signed; lint and clang-format clean; unit tests 280 pass, 2 known VFS failures.
+- Demo test (Player1 given DSSP019 as innate + override script: `HaveAnySpells()` -> DayNight, `!HaveAnySpells()` -> Wait; throwaway `build/has_test.py`, a copy of `tools/gemrb_havespellres_test.py`, not committed): unfixed (`pr-ctest-multiconfig-install`) Wait 178x, DayNight never; fixed: DayNight 11x, Wait never; fixed without the spell: Wait only.
+- Texts: `D:\Downloads\gemrb\pr-text\issue-haveanyspells.md`, `pr-haveanyspells.md`; submit task [upstream-haveanyspells-submit](/tasks/upstream-haveanyspells-submit.md).
