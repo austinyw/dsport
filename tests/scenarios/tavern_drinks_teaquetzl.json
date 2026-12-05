@@ -1,0 +1,40 @@
+{
+  "name": "tavern_drinks_teaquetzl",
+  "about": "Tavern drinks in a second region (task tavern-rumours-more-regions): the Bowyer of Teaquetzl (ST000283, tools/translate/rumours.py) offers Buy & Sell and Drinks, four drinks and the DSRUMTEA rumours. Buying the cactus wine (7 gold, strength 25: rumour chance 100 %) takes the gold, raises intoxication and shows a Teaquetzl rumour.",
+  "start": {
+    "area": "D1RG1A",
+    "pos": [
+      2248,
+      1650
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "py": "GemRB.GameSetPartyGold(100)\nGemRB.EnterStore('ST000283')"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import GUISTORE\nassert GemRB.GetView('WIN_STORE'), 'no store window'\nst = GemRB.GetStore()\nacts, view = GUISTORE.ShownServices()\nprint('services', acts, 'view', view, 'drinks', st['StoreDrinkCount'], 'rumours', st['TavernRumour'])\nassert acts == [GUISTORE.BUYSELL, GUISTORE.DRINK], acts\nassert st['StoreDrinkCount'] == 4, st['StoreDrinkCount']\nassert str(st['TavernRumour']).upper() == 'DSRUMTEA', st['TavernRumour']\nd = GemRB.GetStoreDrink(3)\nassert GemRB.GetString(d['DrinkName']) == 'Cactus wine' and d['Price'] == 7 and d['Strength'] == 25, d",
+      "label": "The Bowyer's store offers Buy & Sell and Drinks: four drinks and the DSRUMTEA rumours"
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_stats import IE_INTOXICATION\nGUISTORE.ShowService(GUISTORE.DRINK)\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.LEFT).IsVisible() and not w.GetControl(GUISTORE.RIGHT).IsVisible(), 'drinks view lists'\nassert w.GetControl(GUISTORE.BTN_BUY).IsVisible() and not w.GetControl(GUISTORE.BTN_SELL).IsVisible(), 'drinks view buttons'\nassert 'Cactus wine' in w.GetControl(GUISTORE.LBL + GUISTORE.LEFT + 3).QueryText()\nintox = GemRB.GetPlayerStat(1, IE_INTOXICATION)\ntext = GUISTORE.HarnessDrink(3)\nprint('rumour:', text)\nassert GemRB.GameGetPartyGold() == 93, GemRB.GameGetPartyGold()\nassert GemRB.GetPlayerStat(1, IE_INTOXICATION) == intox + 25, GemRB.GetPlayerStat(1, IE_INTOXICATION)\nassert len(text) > 40 and 'Nobody' not in text, text",
+      "label": "buying the cactus wine costs 7 gold, raises intoxication by 25 and tells a rumour"
+    },
+    {
+      "shot": "drinks_rumour_teaquetzl"
+    },
+    {
+      "py": "import GUISTORE; GUISTORE.CloseStoreWindow()"
+    }
+  ]
+}
