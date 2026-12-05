@@ -3,11 +3,12 @@ type: task
 title: 'Upstream: verify the remaining ParseText.cpp review findings (merged-string break, prototype end, signed tolower)'
 description: 'Pre-existing findings of the /code-review medium of pr-text-param-blind-skips, unverified: merged-string delimiter mismatch drops the context silently, str++ past a prototype without ")", tolower on signed char. Verify each; file an upstream-<x> work task per real bug.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: [/tasks/upstream-text-param-blind-skips.md]
 touches: []
+verify_none: no game or test change; the only dsport change adds py:/eval: options to the demo probe tool gemrb_text_action_test.py, checked by running it (results below)
 tags: [gemrb, upstream, scripts, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
@@ -28,3 +29,9 @@ From the `/code-review medium` of [upstream-text-param-blind-skips](/tasks/upstr
 
 ## Done when
 A note per finding here (real / not and why), and a work task (+ `-submit`) filed for each real one.
+
+## Notes (2026-12-04)
+- **Merged-string delimiter mismatch: real, filed** as [upstream-text-merged-hash-strings](/tasks/upstream-text-merged-hash-strings.md) (+ [-submit](/tasks/upstream-text-merged-hash-strings-submit.md)). Shipped iwd2 data uses it: commit 0a1db7cde's message names `Global(#SH_Creature_Cleared#,#GLOBAL#,1)` among "15 iwd2 cases". Probe on `pr-text-param-blind-skips-install` (demo): with `TTAH` = 7, `Global("TTAH","GLOBAL",7)` = True but `Global(#TTAH#,#GLOBAL#,7)` = False, no warning. Mechanism in the new task.
+- **Prototype without ")": not worth a PR.** The over-read needs a malformed action.ids/trigger.ids line (game or mod data, not user text) and is one byte past the NUL (`str++` after `SKIP_ARGUMENT` stops at it) or a short run in `ParseIntParam`'s first loop. None of GemRB's own `unhardcoded/*/gemact.ids` / `gemtrig.ids` has a `(` line without `)`; no shipped table known to.
+- **tolower on signed char: not worth a PR.** `GenerateAction`/`GenerateTrigger` already lowercase the whole string with `StringToLower` (`std::towlower`, defined for every value), so the per-byte `tolower` only sees bytes >= 0x80 that towlower left alone; UB in the standard and an assert in a debug MSVC CRT, but the release build is fine: probe with a Python-built name `"TT" + chr(0xC4) + chr(0xE9)`: `GemRB.SetGlobal` then `Global("<name>","GLOBAL",7)` = True, alive. Variable and resource names in IE dialog actions are ASCII; no game data known with others.
+- Probe tool: `tools/gemrb_text_action_test.py` gained `py:<statement>` and `eval:<trigger>` (prints `GemRB.EvaluateString`), so text triggers can be checked against a variable set from Python. A second `GemRB.SetTimedEvent` from inside the timed handler does nothing: `Game` clears the handler after calling it.
