@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at f23dd26: **1910** untranslated GPL sites (no change since 8699500); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at f23dd26: **4934** untranslated GPL sites (no change since 02b1001); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 544 of 732 tasks done (+15 done, +26 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 545 of 732 tasks done (+16 done, +26 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -147,7 +147,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Needs the user
 
 * [A second, fresh session checks each done task before it merges](task-verifier.md) - The author marks its own task done; workers.py should run a separate verifier session (fresh context, other model if available) that must run things and returns pass or reasons. (P2, M)
-* [Push #2608 round 1](upstream-bcs-trigger-id-bounds-review-submit.md) - The user runs submit-2608-round1.ps1: force-push the reworked ReadTrigger commit (log and return nullptr), update the PR title and description (the user already replied to lynx, 2026-12-05 06:22). Then check SonarCloud. (P2, XS)
 * [Drop the empty drmtxt2.2da once GemRB ships the rest-dream null check](drmtxt2-override-remove.md) - The port ships an empty gemrb/override/drmtxt2.2da only so Game::RestParty does not crash; once the upstream fix is in the GemRB the port ships, remove it and rerun rest_clock. (P3, S)
 * [Push and open the PR: Upstream PR: stereo RDFT Bink audio is queued as one channel](upstream-bik-rdft-channels-submit.md) - The user pushes pr-bik-rdft-channels and opens the issue and PR prepared by upstream-bik-rdft-channels; a short session records the links. (P3, XS)
 * [Push and open the PR: Upstream: HasInnateAbility checks the Sender, its own function is never registered](upstream-hasinnateability-unused-submit.md) - The user pushes pr-hasinnateability and opens the issue and PR prepared by upstream-hasinnateability-unused; a short session records the links. (P3, XS)
@@ -366,6 +365,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Find out whether GemRB can scale the GUI](ui-scaling-research.md) - Research: can stock GemRB draw the GUI (CHU windows, fonts, cursor) larger than its pixel size, separately from the area view, so a high-resolution game screen does not make the interface tiny? (P2, S)
 * [Ultrawide resolutions (21:9 and wider)](ultrawide.md) - The game works on an ultrawide monitor (e.g. 2560x1080, 3440x1440); the user plays on one. (P2, S)
 * [Upstream #2608 review: log and return nullptr for a too high trigger ID, as lynx asks](upstream-bcs-trigger-id-bounds-review.md) - lynx (2026-12-04) disagrees with keeping a trigger whose ID is 300 or more: error out early with a message and keep returning nullptr. That used to crash further on (null response set), which #2620 now handles; rework #2608 on top of it and answer both questions. (P2, S)
+* [Push #2608 round 1](upstream-bcs-trigger-id-bounds-review-submit.md) - The user runs submit-2608-round1.ps1: force-push the reworked ReadTrigger commit (log and return nullptr), update the PR title and description (the user already replied to lynx, 2026-12-05 06:22). Then check SonarCloud. (P2, XS)
 * [Upstream PR: cursor lands outside the game after a fullscreen switch](upstream-fullscreen-cursor.md) - After Ctrl+F (either direction) the OS cursor is left outside the game picture (beside the window, or in the fullscreen black bars), so the view edge-scrolls for seconds. Keep the cursor over the same game point across the switch and submit it to gemrb/gemrb. (P2, M)
 * [Upstream PR: window moves a few px down-right after leaving fullscreen](upstream-fullscreen-window-position.md) - With the window-size fix the window keeps its size, but each fullscreen->windowed switch (Ctrl+F) still moves it 8x4 px down and right on the user's PC (WindowBlinds frame). Restore the position too, and add it to PR #2598 or a follow-up PR. (P2, M)
 * [Upstream PR: window shrinks after leaving fullscreen](upstream-fullscreen-window-size.md) - Each fullscreen->windowed switch (Ctrl+F) shrinks the GemRB window by 16x14 px on the user's PC. Cause: WindowBlinds skins the window frame, and SDL restores the window by the unskinned frame size. Fix rebased on a6e366082, retested, reviewed; issue and PR texts ready for the -submit task. (P2, M)
