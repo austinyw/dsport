@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: a BCS truncated inside a response hangs the loader; other silent BCS stops'
 description: 'ReadResponse loops forever at EOF (ReadLine returns Error and leaves the old line), CacheScript drops the rest of a script silently when the line after a block is not CR, and ReadResponse may index actionflags with an invalid action ID.'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: S
 depends_on: [/tasks/upstream-bcs-null-response-set.md]
@@ -53,3 +53,15 @@ Real GemRB on the stock BG:EE install (`tools/gemrb_bcs_truncated_bgee_test.py <
 - Branch still on current upstream/master `e4bb74900` (fetched 2026-12-05), no rebase needed; `tools/upstream_check.py lint`: 0 findings.
 - `pr-text\pr-bcs-truncated-eof.md`: the Python parser-emulation claim (695 scripts) is replaced by the BG:EE before/after and the unchanged-file control run.
 - Still stacked on #2620 (in review); the `-submit` task waits for it as before.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-05)
+
+Reasons: the verifier passed it, but session.py finish refused: eceipt-ds1.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all` in the worktree (after its build), commit, then finish again ds2: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\upstream-bcs-truncated-eof\build\receipt-ds2.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again task upstream-bcs-truncated-eof has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - My runs on stock BG:EE show the master-equivalent build hanging on a truncated `BALDUR.bcs` (`ac`/`half`: 18–20 M "confused" lines, about 2 GB, game never starts), while the `e4ab901c5` build logs "Script block truncated or not closed" once and reaches `TRUNCTEST in game`, the unchanged-file control loads cleanly, the branch contains upstream/master `e4bb74900`, and `upstream_check.py lint` reports 0 findings.
+- check-scenarios: n/a - The branch adds or changes no `tests/scenarios/` files; the new tool loads the cut script through the shipped `Game` global-script path in real GemRB.
+- check-loosened: n/a - `git diff main...HEAD --stat` shows no changes under `tests/`.
+- check-todo-delta: n/a - This is an upstream GemRB engine PR task, not a translator task.
+- check-followups: pass - The branch files no new task files; it only moves the already-existing `upstream-bcs-truncated-eof-submit` entry in `index.md`.
