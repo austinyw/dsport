@@ -23,7 +23,7 @@ The PR for `pr-gear-palette-shift` is open on github.com/gemrb/gemrb, with its i
 
 ## Steps
 0. Search open upstream issues/PRs for the same fix first (`gh` was not used by the unattended work session).
-1. Push `pr-gear-palette-shift` (one commit on upstream/master 722720dd5, not stacked) to `origin` (austinyw/gemrb); open the issue from `D:\Downloads\gemrb\pr-text\issue-gear-palette-shift.md`, then the PR from `pr-gear-palette-shift.md` with `Fixes #<issue>`, then put the PR number into the issue's last line.
+1. Push `pr-gear-palette-shift` (one commit, 4dd45a75c, on upstream/master 722720dd5, not stacked) to `origin` (austinyw/gemrb); open the issue from `D:\Downloads\gemrb\pr-text\issue-gear-palette-shift.md`, then the PR from `pr-gear-palette-shift.md` with `Fixes #<issue>`, then put the PR number into the issue's last line.
 2. A short session checks both against the drafts and the pushed commit, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
 
 ## Open for the user
