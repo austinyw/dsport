@@ -29,10 +29,18 @@ PROF_STAT = {BGSWORD: 90, SMSWORD: 91, AXE: 92, DAGGER: 96, SPEAR: 98, POLEARM: 
 
 # item type -> ITM animation code (0x22): the equipment overlay a TYPE 6 (IE_ANI_TWENTYTWO) figure draws,
 # WP<size><code><stance> (sprite3d.GEAR renders S1 AX D3 H1; a code without BAMs draws nothing). BG1's codes,
-# so other games' overlays line up; DS animations of other types ignore it. Armour keeps none (its first
-# character would pick the body's armour level).
+# so other games' overlays line up; DS animations of other types ignore it.
 ANIM_CODE = {BGSWORD: 'S1', SMSWORD: 'SS', AXE: 'AX', MACE: 'MC', DAGGER: 'DD', SPEAR: 'SP', POLEARM: 'HB',
              STAFF: 'QS', BOW: 'BW', XBOW: 'CB', SLING: 'SL', SHIELD: 'D3', HELMET: 'H1'}
+# Worn items in a slot with EFFECT 1 (SLOT_EFFECT_ITEM: armour, gloves, rings, amulet, belt, boots, cloak, legs) get
+# '1A' (sprite3d-armour-clears-shield): Inventory::EquipItem reads the first character as the body's armour level
+# (avatars.2da AT_1..AT_4) and, when it is not '1'-'4', calls UpdateShieldAnimation with the item, which sets the
+# shield overlay to the item's (empty) code, so the shield vanished until re-equipped. '1A' is armour level 0, the
+# level a figure has without armour, and every DS avatars.2da row has the same prefix in all four AT_ columns.
+# Not a gear overlay: gear_colours skips it (ANIM_CODE only).
+WORN_CODE = '1A'
+WORN_TYPES = (ARMOR, BRACER, RING, AMULET, BELT, BOOT, CLOAK, LEGS)
+ITM_CODE = {**{t: WORN_CODE for t in WORN_TYPES}, **ANIM_CODE}
 
 # Gear colours (sprite3d-gear-colours). A TYPE 6 figure (avatars.2da PALETTE 0) colours each overlay from one byte
 # of the 7 colour stats (SetupPaperdollColours: weapon byte 1, offhand 2, helmet 3); a PC sets only byte 0, so the
@@ -283,7 +291,7 @@ def write_itm(name_ref, desc_ref, itype, flags, price, icon, weight, enchant, ex
     hdr = bytearray(hdr_len)
     hdr[0:8] = b'ITM V1  '
     struct.pack_into('<II8sIHI2s', hdr, 8, unid_name, name_ref, b'', flags, itype, 0,
-                     ANIM_CODE.get(itype, '').encode())
+                     ITM_CODE.get(itype, '').encode())
     hdr[0x31] = PROF_STAT.get(itype, 254 if itype == FIST else 0)    # 254: hand to hand, always proficient
     struct.pack_into('<I', hdr, 0x34, price)
     struct.pack_into('<H8sH8sIII8sI', hdr, 0x38, stack, F.resref(icon), lore, F.resref(icon), weight,
