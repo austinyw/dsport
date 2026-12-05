@@ -1,0 +1,33 @@
+---
+type: task
+title: 'DS2 spells: port the effects of the 26 no-effect SPLs and DS2.EXE ranges'
+description: 'ds2-spell-spl writes 49 DS2 SPLs; 26 (buffs, cures, charms, curses, symbols, walls, Web, Entangle, ...) have no effect yet, and DS2-only spells have no per-level range.'
+status: draft
+task_state: proposed
+parent: ds2-spell-spl
+priority: 5
+size: L
+depends_on: [/tasks/ds2-spell-spl.md]
+touches: [tools/spells.py]
+tags: [ds2]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-04T00:00:00Z
+---
+
+# DS2 spells: port the effects of the no-effect SPLs and DS2.EXE ranges
+
+**Opened (agent, 2026-12-04):** follow-up of [ds2-spell-spl](/tasks/ds2-spell-spl.md).
+
+## Goal
+Every DS2 set spell in `tools/spells.py` `DS2_SPELLS` does what DS2 does, at DS2's range.
+
+## Context
+- `NONE` entries (castable, no effect): Charm Person 3, Grease 8, Blur 13, Web 25, Charm Monster 40, Fire Shield 43, Globe of Invulnerability 74, Prismatic Spray 91, Prismatic Wall 101, Level Drain 105, Bless 116, Entangle 120, Channel Stench 131, Silence 15 Feet 141, Steal Breath 143, Dispel Magic 151, Heat Exhaustion 152, Bestow Curse 159, Cure Serious Wounds 171, Thorns of Binding 189, Cure Critical Wounds 195, Heal 211, Harm 212, Symbols 229-231.
+- The catalogue's `eff` column (DS2 condition code) names the effect; the codes (e.g. 22, 65, 66, 68, 69) need reading in DS2.EXE (the DS1 meanings are in the yuan-ti exe reference). Cures have no dice in the catalogue.
+- Simplified so far: Chain Lightning, Blade Barrier, Firestorm, Improved Slow hit one target (chain / wall shapes not ported); Incendiary Cloud is one burst, not a 5d2-round cloud; Flaming Arrow's "5d6 (div5)" is read as a flat 5d6.
+- Ranges: `DS2_RANGE_PER_LEVEL` has DS1's values for the shared spells only; DS2-only spells with catalogue range 0 (Hold Monster, Feeblemind, Prismatic Spray, Channel Stench) get IE range 1. Read DS2.EXE's spell records (DS1: DSUN.EXE file 0x41F77 + 0x20 * (id - 1)).
+- Healing spells need the AI to target allies ([ds2-dscombat](/tasks/ds2-dscombat.md)).
+
+## Done when
+No `NONE` entry is left for a spell a DS2 creature casts, DS2 per-level ranges come from DS2.EXE, and `spells.py --selftest` checks one condition and one range against DS2.EXE.
