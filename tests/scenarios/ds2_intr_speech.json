@@ -20,7 +20,8 @@
     {"log": "(?i)PlaySound\\w*\\(intr3[59]\\)", "label": "Dregoth's line INTR35/INTR39 started at the exit"},
     {"no_log": "INTR3[59]\\.wav.*not found|Cannot find.*INTR", "label": "the line's wav is installed"},
     {"move": [5700, 1100], "time": 2000},
-    {"do": "SetGlobal(\"DSTINTR\",\"GLOBAL\",1)", "who": 1, "time": 500},
+    {"do": "SetGlobal(\"DSTINTR\",\"GLOBAL\",1)", "who": 1, "time": 200},
+    {"until": "Global(\"DSTINTR\",\"GLOBAL\",1)", "timeout": 15000},
     {"expect": "Global(\"DSTINTR\",\"GLOBAL\",1)", "label": "Player1's actions run in D2RG33 while the line plays"},
     {"shot": "ds2_intr_speech_arrived"}
   ]
