@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: an unclosed action parameter is copied past the end of the string'
 description: 'GenerateActionCore''s action-parameter case (ActionOverride) copies src into a 257-char std::string until ")" or "," with no end-of-string or length check, so "ActionOverride(Player1,SmallWait(1)" reads heap memory past the string (and can write past the buffer).'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 6
 size: S
 depends_on: []
@@ -66,3 +66,6 @@ Reasons: the verifier passed it, but session.py finish refused: : run `& "D:\Dow
 - check-loosened: n/a - `git diff main...HEAD -- tests/` has 0 lines, so no existing expect, wait or timeout was touched.
 - check-todo-delta: n/a - this is an upstream GemRB parser fix, not translator work.
 - check-followups: pass - the only new task, upstream-text-point-param-overrun (proposed), holds the point-parameter commit taken out of this PR for a stated reason (no visible effect on a stock setup); it is not part of this task's "Done when", which only asks for the signed action commit, its texts and the submit task.
+
+### Worker note (2026-12-05)
+- The verifier passed; the branch was then merged to main (33b7edf, with the probe and texts), but the task was left `open`. Nothing left to do: this branch only differs from main by the task state, so the suite gate (`HEAD...branch`) has no build input or test to check. Re-checked: `verify_none` is present.
