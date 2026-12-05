@@ -3,11 +3,11 @@ type: task
 title: 'All-PCs-dead crash: push the branch, open the GemRB issue and PR'
 description: 'User pushes pr-upstream-all-pcs-dead-crash to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 7
 size: XS
-depends_on: [/tasks/upstream-all-pcs-dead-crash.md]
-touches: [.okf/reference/gemrb-reference.md, .okf/tasks/upstream-all-pcs-dead-crash-submit.md]
+depends_on: [/tasks/upstream-all-pcs-dead-crash.md, /tasks/upstream-all-pcs-dead-crash-verify-iwd.md]
+touches: [.okf/reference/gemrb-reference.md, .okf/tasks/upstream-all-pcs-dead-crash-submit.md, .okf/tasks/upstream-all-pcs-dead-crash-verify-iwd.md]
 tags: [gemrb, upstream, crash, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
@@ -37,3 +37,6 @@ Check the issue and PR against the drafts and the pushed commit, record both lin
 Both links are recorded in GemRB reference.
 
 Reopened (user, 2026-12-05): waits for [upstream-all-pcs-dead-crash](/tasks/upstream-all-pcs-dead-crash.md) to be verified for real again before the push.
+
+**Evidence check (agent, 2026-12-05): sent back, not ready to push.** The work task's only proof is `tests/repro/all_pcs_dead_*.json` on the Dark Sun build with `GameSetProtagonistMode(2)` forced and a harness Death effect on all PCs: not a stock setup, so it fails "Everything verified for real" ([GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md)). Filed [upstream-all-pcs-dead-crash-verify-iwd](/tasks/upstream-all-pcs-dead-crash-verify-iwd.md) (proposed): reproduce before/after on stock Icewind Dale (GOG `iwd` or IWD EE, both installed). Nothing pushed; step 0's duplicate search is left for after that task.
+- **For the user:** promote upstream-all-pcs-dead-crash-verify-iwd (or close this PR if a stock repro is not wanted). This task stays needs-user until that task is done; then a short session redoes step 0 and the user steps.
