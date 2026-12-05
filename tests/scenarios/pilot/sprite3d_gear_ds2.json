@@ -1,0 +1,79 @@
+{
+  "name": "sprite3d_gear_ds2",
+  "about": "sprite3d-gear-models: in DS2, Player1 turns into the rendered figure (0x7F00, TYPE 6) and holds a spear (DI00602, ITM animation code SP), facing south, west and east (gear_sp_* shots). Not in --all: it needs the rendered BAMs.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG3D",
+    "pos": [
+      2535,
+      900
+    ]
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "do": "Explore()",
+      "who": 0,
+      "time": 1500
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "do": "Polymorph(32512)"
+    },
+    {
+      "wait": 800
+    },
+    {
+      "py": "a = GemRB.GetPlayerStat(1, 205)\nassert a == 0x7F00, hex(a)",
+      "label": "Player1 uses the rendered animation"
+    },
+    {
+      "py": "n = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    if GemRB.GetSlotType(s)['Type'] & 5 and GemRB.GetSlotItem(1, s):\n        GemRB.RemoveItem(1, s)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI00602', w)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "spear (SP) alone in the first weapon slot"
+    },
+    {
+      "expect": "HasItemEquiped(\"DI00602\",Player1)",
+      "label": "the spear is equipped"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "Face(0)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_sp_s"
+    },
+    {
+      "do": "Face(4)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_sp_w"
+    },
+    {
+      "do": "Face(12)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_sp_e"
+    },
+    {
+      "no_log": "Couldn't create animationfactory",
+      "label": "every stance has its BAM"
+    }
+  ],
+  "dialogs": {}
+}
