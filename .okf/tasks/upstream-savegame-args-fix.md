@@ -3,12 +3,12 @@ type: task
 title: 'GemRB.SaveGame: pick the call form by the first argument, fix the docstring example, return NULL on a bad preview (upstream PR)'
 description: 'Upstream fix for the three GemRB_SaveGame argument bugs found by upstream-savegame-args: SaveGame(slot, version) reads an int as a string (UB), the docstring example saves then raises SystemError, a bad preview returns with an exception set.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: upstream-savegame-args
 priority: 8
 size: S
 depends_on: [/tasks/upstream-savegame-preview-null.md]
-touches: [.okf/tasks/upstream-savegame-args-fix.md, .okf/tasks/upstream-savegame-args-fix-submit.md]
+touches: [.okf/tasks/upstream-savegame-args-fix.md, .okf/tasks/upstream-savegame-args-fix-submit.md, tests/repro/savegame_args.json]
 tags: [gemrb, upstream, saves, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
@@ -34,3 +34,12 @@ Build the PR branch (`tools/gemrb_build.py`, /reference/gemrb-source-build.md), 
 
 ## Done when
 Commit, drafts and test notes recorded; the -submit task carries the branch name and drafts.
+
+## Result (2026-12-05)
+`d6a0f43cc` (signed `G`) on `pr-upstream-savegame-args` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-upstream-savegame-args`), stacked on `pr-upstream-savegame-preview-null` `d72f40127` (that PR is not pushed yet). `GemRB_SaveGame` now picks `"i|iO"` when the first argument is a `PyLong`, else `"OU|iO"` (`U` = the description must be a str); it converts the save object and the preview before saving and returns `nullptr` if either left an error (`PyErr_Occurred`). Docstring example: `(None, 'After meeting Dhall')` plus the quicksave call; the preview line says a missing one gives an empty preview. Every stock caller (`GUISAVE.py:160,197`, `pst/GUISAVE.py:283,286`) passes an int slot or a save object/None plus a str name: unchanged path.
+
+**Verified in game** (DS1 on each master build, `DS_GEMRB=<install>`, `build_game.py b`; repro `tests/repro/savegame_args.json`):
+- Before (`pr-upstream-savegame-preview-null-install`): the three stock forms saved; `SaveGame(1, -1)` aborted on `assert(PyUnicode_Check(obj))` in `PythonConversions.cpp:138` (0xC0000409) and left a garbage save folder `000000001-`; `SaveGame(10, 'After meeting Dhall')` and `SaveGame(None, 'badprev', -1, 3)` each wrote the save, then `SystemError`; `SaveGame(None, 5)` aborted the same way (single-case runs).
+- After (`pr-upstream-savegame-args-install`): repro PASS: four saves written (both object forms, quicksave with and without preview), `TypeError`/`ValueError` for the three bad calls and no save written for them.
+- Unit tests: 280 passed + the 2 known VFS failures. `upstream_check.py lint`: 0. clang-format 17 on 4300-4365: no replacements.
+- Texts: `D:\Downloads\gemrb\pr-text\issue-savegame-args.md`, `pr-savegame-args.md`. Push: [upstream-savegame-args-fix-submit](/tasks/upstream-savegame-args-fix-submit.md).
