@@ -3,7 +3,7 @@ type: task
 title: 'DS2: ds2_allegiance fails on the full build (Prosser not NEUTRAL, crash after party wipe)'
 description: 'On a full build_ds2.py ab build, ds2_allegiance fails 5/6 twice: Prosser 62 is not NEUTRAL after the area script SET_ALLEGIANCE(62, 1), the Fire Drake kills the party and GemRB exits with an access violation (0xC0000005) and no done event.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 2
 size: S
 depends_on: []
