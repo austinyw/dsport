@@ -3,7 +3,7 @@ type: task
 title: 'Upstream #2616 review: should NextTriggerObject also take TF_NEGATE into account?'
 description: 'lynx (2026-12-05, inline at GameScript.cpp:2096) asks whether the NextTriggerObject check should also consider TF_NEGATE. Answer it with evidence, rework the branch if so, and prepare the reply.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 2
 size: S
 depends_on: []
@@ -30,3 +30,15 @@ Also: SonarCloud passed the gate but reports 2 new issues on the PR; read them (
 
 ## Done when
 The reply (and any reworked commit) is ready for the user, with real before/after evidence; a `-submit` task carries the push.
+
+## Findings (2026-12-05)
+- The line: `Trigger::Evaluate` resolves the trigger's `senderObject` (set by `ReadCondition` from the preceding NextTriggerObject) and returns 0 when it is not found, before `func` runs and before the `TF_NEGATE` inversion at the end. So `NextTriggerObject("absent") !Trigger(...)` is false now; honouring the flag would make it true.
+- IESDP (`ref/iesdp/scripting/triggers/bgeetriggers.htm`, 0x40E0): "If the object cannot be found, the next trigger will evaluate to false" (no word on negation; the BCS negation is a flag of that next trigger's record). A web search summary attributes to Bubb (G3) that the original engine leaves the override NULL and skips the later triggers of the block; unverified, the G3 forum returns 403 to WebFetch and curl was refused.
+- Precedent in the same function: the unhandled-trigger path returns 0 without TF_NEGATE.
+- No original (EE) engine is available here, so the original behaviour of a negated trigger after an unresolved NextTriggerObject cannot be verified for real.
+- SonarCloud's 2 new issues are not ours: `GameScript.h:254 cpp:S3642` (kept on purpose, see gemrb-reference) and `GSUtils.cpp:848 cpp:S3776` (`CreateCreatureCore`, pre-existing; shifted lines).
+- Both reply drafts: `D:\Downloads\gemrb\pr-text\reply-2616-round1.md` (A: keep false, no code change; B: `return flags & TF_NEGATE;`, rework).
+
+## Questions for the user
+1. A or B? If you own a BG(2):EE / IWD:EE install, the original answer is one script away: an area or creature script block `IF NextTriggerObject("NoSuchCreature") !False() THEN RESPONSE #100 DisplayStringHead(Myself,1) END` (WeiDU: `!TriggerOverride("NoSuchCreature", False())` compiles the same). The string shows: B; it does not: A.
+2. With A, the reply is posted with no push; with B, [upstream-next-trigger-object-negate-rework](/tasks/upstream-next-trigger-object-negate-rework.md) does the commit, test and rebase first.
