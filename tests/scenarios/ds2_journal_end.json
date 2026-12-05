@@ -97,7 +97,7 @@
     },
     {
       "until": "Global(\"JQD2TMP1\",\"GLOBAL\",1)",
-      "timeout": 5000
+      "timeout": 30000
     },
     {
       "expect": "Global(\"DS_AREA\",\"GLOBAL\",1068)",

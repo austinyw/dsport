@@ -31,6 +31,13 @@ generated:
 - Relics 2 and 3 passed by accident: they were named `S124BBDC`, and `DTS124BBDC` was still 1 from relic 1, so `CheckEffects` matched a stale value. Follow-up: [harness-dt-trace-stale-value](/tasks/harness-dt-trace-stale-value.md).
 - Fix: `tests/scenarios/ds2_journal_end.json` names `S124BBDC`, `S124BBDE`, `S124BBE0`, `S124BBE1`. The run passes 28/28 with every choice traced (4th: `S124BBE1 s0 [1]`, L124N01 1->18; the `L124N01` loop of `PW<hash>` then counts it down, 30000 XP per step). No change to tools/translate.
 
+## Fix for verifier fail 1 (2026-12-05)
+- The `JQD2TMP1` wait (5 s, wall clock) is too short for a loaded machine; the entry itself is always added. Evidence from the five archived runs (`build/harness/runs/*-ds2_journal_end`, t in ms after start):
+  - Passing runs 041942 / 044353: `JQD2TMP1` held 2.2 / 2.4 s after D2RG44 loaded; `JQD2END1` held 0.6 s after `SPRITE_IS_DEADDS3` was set.
+  - Failing runs 043101 (parallel `--all`), 044936 and 045330 (the verifier's, while other workers built): the 5 s until timed out (7-9 s by the harness's clock), and the next `JQD2END1` until, which waits on the same BALDUR script and the same `DS_AREA` = 1068, also took 6.2 / 8.7 / 6.6 s, which would have failed a 5 s timeout too. In all three the next journal check (step "the Urn quest stays open") lists "The Temple of the Cosmos" in the quest section, so the block fired, only late.
+  - The GemRB logs from area load to the SPRITE set are the same in a passing and a failing run (the same 4x `PlaySound(d2s074)`, `d2s221` and one death, no dialog or error); BALDUR's actions are all instant (AddJournalEntry, SetGlobal, IncrementGlobal, SetQuestDone, Continue), so nothing in the global script blocks it. Both BALDUR waits slow down together, so the game simply runs slower right after the big temple load under load (scripts run on game ticks, the until timeout is wall clock).
+- Fix: that wait now has the 30 s timeout the `JQD2END1` wait already had (scenario-format.md, "`until` timeouts are wall-clock": size for a loaded machine, 3-4x the measured time). The expect after it is unchanged.
+
 ## Verifier
 
 ### Verifier fail 1 (2026-12-05)
