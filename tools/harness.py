@@ -123,6 +123,26 @@ def actor_dialog(script_name, area=None):
     return None
 
 
+def area_sizes():
+    """{ARE resref: [width, height]} in area pixels for every override ARE (its WED's overlay 0, 64 px tiles):
+    DSHarness.Aim clamps its view estimate to the map edges like GameControl::MoveViewportTo."""
+    import glob, struct
+    sizes = {}
+    for a in glob.glob(os.path.join(GAME, 'override', '*.[Aa][Rr][Ee]')):
+        try:
+            wed = open(a, 'rb').read()[0x08:0x10].split(b'\0')[0].decode('ascii', 'replace')
+            p = next(iter(glob.glob(os.path.join(GAME, 'override', wed + '.[Ww][Ee][Dd]'))), None)
+            d = open(p, 'rb').read() if p else b''
+            if d[:4] != b'WED ':
+                continue
+            off, = struct.unpack_from('<I', d, 0x10)
+            w, h = struct.unpack_from('<HH', d, off)
+            sizes[os.path.splitext(os.path.basename(a))[0].upper()] = [w * 64, h * 64]
+        except (OSError, struct.error):
+            continue
+    return sizes
+
+
 def actor_names():
     """Every DS<oid> script name the build has a creature for (override D1C<oid>.CRE): the names DSHarness
     polls with Exists() in manual runs to report actors created or removed."""
@@ -595,6 +615,7 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     # GemRB seeds its RNG from time(): runs started in the same second roll alike. DSHarness.SpreadRandom skips
     # rng_seed % 4096 rolls, so each run gets its own dice; the report prints it (rng event)
     sc = dict(sc, rng_seed=int(sc['seed']) if 'seed' in sc else random.randrange(1, 1 << 31))
+    sc = dict(sc, area_sizes=area_sizes())   # DSHarness.Aim's view estimate (harness-aim-view-position)
     json.dump(sc, open(os.path.join(cur, 'scenario.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     own = '|'.join(['DSAutoTest', 'DSHarness'] + list(over) + ([] if slot is None else ['CachePath', 'SavePath']))
     cfg = [l for l in open(BASE_CFG, encoding='utf-8').read().splitlines() if not re.match(rf'\s*({own})\s*=', l)]
