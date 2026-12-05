@@ -3,7 +3,7 @@ type: task
 title: 'Offer a null-preview fix for GemRB.SaveGame to GemRB upstream'
 description: 'On master GemRB_SaveGame leaves preview = nullptr when no 4th argument is given and calls SpriteFromPy(nullptr), which crashes (0xC0000005); an explicit None then reaches PutImage with an empty sprite.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
@@ -40,3 +40,11 @@ The fix is staged on `pr-upstream-savegame-preview-null` in `D:\Downloads\gemrb\
 - None
 
 Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: Show the crash and the fix through the stock save path, not only a scratch call.
+
+## Verified for real (unattended worker, 2026-12-05)
+- **Trigger:** GemRB's stock in-game Python console (Ctrl+Space, `Console.py` → `Console::Exec`, loaded for every game at `QF_ENTERGAME`) with the documented call `GemRB.SaveGame(None, 'console')` (no optional preview), typed and run with Enter. The bundled GUIScripts always pass `GetGamePreview()`, so the console (and mods/scripts) is how a user meets it.
+- **Builds:** branch rebased onto upstream/master `e4bb74900` → `d72f40127` (signed `G`); `savegame-base` = unfixed `e4bb74900` (removed afterwards), `pr-upstream-savegame-preview-null` = the same plus the one-line fix. Each with the DS1 game built for it (`DS_GEMRB=<install>`, `build_game.py b`).
+- **Repro:** `tests/repro/savegame_console_no_preview.json` (posted keys on the hidden desktop; `harness.py` key step now takes `ctrl+space`). The `console_typed` shot shows the console open with the command typed.
+  - before (unfixed master): `FAIL ... no done event (crash? exit code 3221225477)` (0xC0000005) right after Enter.
+  - after (fix): `PASS expects 1/1`: the save is written and listed by `GetSaveGames`.
+- `tools/upstream_check.py lint` on the rebased branch: 0 findings. Issue/PR drafts in `pr-text` now give the console steps.
