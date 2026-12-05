@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b5a2310: **1895** untranslated GPL sites (-15 since f23dd26); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at e7fd09e: **4878** untranslated GPL sites (-56 since f23dd26); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 542 of 775 tasks done (+13 done, +69 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 542 of 776 tasks done (+13 done, +70 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -33,7 +33,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Make the READ FIRST pitfalls line fire for matching tasks](read-first-pitfalls-line.md) - kb.read_first never printed a pitfalls line in 40 worker runs: one pitfall bullet cannot hold half of a task's 8-13 query words. (P3, S)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [ship: cherry-pick the merged upstream fixes (#2602, #2612, #2614, #2618) and rebuild ship-install](ship-merged-upstream-fixes.md) - Bring GemRB master fixes merged from our PRs onto the ship branch (0.9.5 + our fixes) and rebuild ship-install, so the port can drop its workarounds now and validate against them. (P3, S)
-* [workers.py verifier on Gemini (Antigravity)](task-verifier-gemini.md) - task-verifier wired only `--verifier claude`; the task asked for the harness that did not write the task (Gemini for Claude workers) as the default verifier. (P3, S)
 * [Offer a fix for Game::GetPC(slot, onlyAlive) to GemRB upstream](upstream-getpc-onlyalive.md) - GetPC(slot, true) also counts dead PCs down, so with a dead PC before a living one it returns the wrong PC or nullptr; PartyHasItem and other callers then crash (0xC0000005). Same code on master and 0.9.5. (P3, S)
 * [Upstream: HaveAnySpells() is always false](upstream-haveanyspells.md) - GemRB HaveAnySpells calls Spellbook::HaveSpell("", 0), which compares every memorised spell with an empty resref, so the trigger never fires; check and file upstream. (P3, S)
 * [Upstream PR: NextTriggerObject in text-compiled triggers (dialogs, EvaluateString)](upstream-next-trigger-object-text.md) - GemRB handles NextTriggerObject only in ReadCondition (compiled BCS); triggers compiled from text (DLG state triggers, GemRB.EvaluateString) look it up as a trigger with no function, which logs "Unhandled trigger" and is false, so a dialog condition using it always fails. (P3, S)
@@ -243,6 +242,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Needs the user
 
 * [Upstream #2616 review: should NextTriggerObject also take TF_NEGATE into account?](upstream-next-trigger-object-review.md) - lynx (2026-12-05, inline at GameScript.cpp:2096) asks whether the NextTriggerObject check should also consider TF_NEGATE. Answer it with evidence, rework the branch if so, and prepare the reply. (P2, S)
+* [workers.py verifier on Gemini (Antigravity)](task-verifier-gemini.md) - task-verifier wired only `--verifier claude`; the task asked for the harness that did not write the task (Gemini for Claude workers) as the default verifier. (P3, S)
 * [Creature click aim queues MoveViewObject and SaveObjectLocation behind Player1's current action](aim-creature-click-player1-queue.md) - A creature click step runs MoveViewObject and SaveObjectLocation with ExecuteString(..., 1): they wait for Player1's walk to end, so the aim can sit until its 60-tick floor. Point clicks moved to slot 0 in aim-still-several-ticks; do the same (or another idle sender) for creature clicks. (P5, S)
 * [Recalibrate the machine-wide GemRB slot cap now that hidden runs render at 30 fps](harness-slots-recalibrate-fps.md) - The 8-slot default was calibrated with every GemRB at 144 fps (VSync). At 30 fps each uses about a quarter of the CPU and half the GPU, so more slots may fit: rerun the calibration and adjust paths.GEMRB_SLOTS if it pays. (P5, M)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
@@ -257,6 +257,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### workflow
 * [Give READ FIRST a gemrb-facts.md section slot for engine tasks](read-first-engine-facts-slot.md) - With the GemRB side fallback gone the GemRB slot fires for 1 of 213 tasks; check whether the best matching gemrb-facts.md section would be opened instead. (P4, S, from read-first-gemrb-page)
+* [Verifier smoke test on Gemini: a done claim with a self-read-back scenario](verifier-gemini-smoke.md) - End-to-end check of workers.py --verifier gemini (task-verifier-gemini): round 1 claims done with a scenario that only reads back its own SetGlobal, so the Gemini verifier must send it back (VERIFY-FAIL). (P3, S, from task-verifier-gemini)
 
 ### other
 * [Harness: a "click" on Jasmine (DS249, D1RG02) cannot aim](harness-click-aim-jasmine.md) - The click step on DS249 failed twice with "click: cannot aim at the target", pos 0, mouse [4058, 0]: SaveObjectLocation gave no position. Find why and fix the click step. (P6, S, from harness-record-click-vs-talk)
