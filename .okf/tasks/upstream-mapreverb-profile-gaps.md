@@ -3,12 +3,13 @@ type: task
 title: 'Upstream PR: MapReverb ignores STONEROOM rows and has an off-by-one row check'
 description: 'Map::MapReverb::loadProperties only maps ARENA/AUDITORIUM/CITY/FOREST/ROOM, so reverb.2da''s STONEROOM rows get no reverb; and `reverbIdx > GetRowCount()` should be `>=`, so an index equal to the row count reads past the table and skips the environment fallback.'
 status: draft
-task_state: open
+task_state: done
 priority: 9
 size: S
 depends_on: [/tasks/upstream-openal-sticky-reverb-error.md]
-touches: [gemrb-wt/pr-mapreverb-profile-gaps]
+touches: [gemrb-wt/pr-mapreverb-profile-gaps, tools/gemrb_reverb_bg2ee_test.py]
 tags: [gemrb, upstream, audio, claude-only]
+verify_none: upstream GemRB fix tested on BG2:EE; the new tool drives a GemRB build on that install, no dsport scenario covers it
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-02T23:30:00Z
@@ -31,7 +32,14 @@ Every `reverb.2da` row gets the reverb it names, and out-of-range profile IDs us
 ## Done when
 Commits on `pr-mapreverb-profile-gaps` are ready to push, the texts are written and the `-submit` task is filed (work task ends `done`, see "Who does what" in the upstream MR conventions).
 
-## Result (2026-12-05)
+## Verified for real (2026-12-05, second session; supersedes the first result below)
+- **Branch** `pr-mapreverb-profile-gaps` rebased onto upstream/master e4bb74900, now **one** signed commit fe0f22211 `Map::MapReverb::loadProperties: map STONEROOM to its EFX preset` (message now names the IWD areas and the BG2:EE test). `upstream_check.py lint` exit 0.
+- **`>=` commit dropped (cannot be verified):** no stock data reaches it. ARE header reverb IDs scanned in every installed game (`build/arereverb.py`, scratch): IWD and IWD:EE use 0-18 (their `REVERB.2DA` has 19 rows); PST:EE uses 0-5 and 17 plus three garbage values (its own `REVERB.2DA` has 6 rows; 17 and the garbage already exceed the count and take the fallback with `>`); BG2:EE uses 0 everywhere; `reverbs.2da` IDs are capped below 19 by `obtainProfile`. An ID equal to the row count (19, or 6 in PST) appears nowhere, so per "Everything verified for real" it gets no PR. Not filed as a task: it needs a modded area to matter.
+- **STONEROOM reproduced and fixed on a stock BG2:EE install** with `tools/gemrb_reverb_bg2ee_test.py` (new, committed): new game, IMOEN moved to AR1008 (reverbs.2da profile 10, Med_Stone_Rm), music/ambient volume 0, footsteps off, `PlaySound("GAM_09")` three times, output recorded by OpenAL Soft 1.22.2's wave writer, EFX on (`HAVE_OPENAL_EFX_H`). Builds: before = upstream/master e4bb74900 (`gemrb-build\pr-mapreverb-profile-gaps-before-install`), after = fe0f22211's tree (`pr-mapreverb-profile-gaps-install`). Time for each sound in the area to fall from -30 to -60 dBFS: 17.5 s: **0.20 s before, 0.64 s after**; 22.3 s: **0.22 s before, 0.62 s after**; before drops to digital silence (-96 dB) right after each sound, after leaves a -85..-90 dB reverb floor between sounds. Sounds before the area change (start area) are the same in both runs.
+- Impact (data scan): BG2/BG2:EE/BGEE reverbs.2da 7 areas; IWD and IWD:EE 57 areas by ARE header (20 with profile 9, 27 with 10, 10 with 11); PST not affected (6-row table). IWD areas not run (same function and code path as AR1008 after `SetAmbients`).
+- Pitfalls met: GemRB's `-q` disables audio (no wave file); `PlaySound` follows the voice volume, so muting voices mutes the test sound. Texts rewritten for the single commit with these numbers.
+
+## Result (first session, 2026-12-05)
 - **Branch** `pr-mapreverb-profile-gaps` in `D:\Downloads\gemrb\gemrb-wt\pr-mapreverb-profile-gaps`, on upstream master 722720dd5 (already has the #2592 decay fix), two signed commits:
   - `Map::MapReverb::loadProperties: reject an index equal to the row count` (`>` to `>=`): ID 19 read a missing row, matched nothing and returned 19 as valid, so the map stayed dry instead of taking the area-type fallback.
   - `Map::MapReverb::loadProperties: map STONEROOM to its EFX preset`: rows 9-11. Areas affected through `reverbs.2da`: BG2 AR0070 (11), AR1008, AR1515, AR1610, AR2009, AR5006, AR5016 (10); `bgee`/`bg2ee` tables are byte copies of BG2's; BG1 and IWD2 tables use none. IWD1/PST ARE header IDs not checked (no game data here).

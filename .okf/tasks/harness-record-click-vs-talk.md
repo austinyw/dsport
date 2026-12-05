@@ -3,7 +3,7 @@ type: task
 title: 'Harness: check when a recorded click on an actor must replay as "click", not "talk"'
 description: 'play2scenario drafts a player''s ordered dialog_open as "talk X", which replays as X''s StartDialogNoSet(Player1); find dialogs whose triggers differ for a real click (NIDSpecial1, PC as Sender) and draft "click" for them, or show none exist.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 8
 size: S
 depends_on: [/tasks/harness-script-dialog-start.md]
@@ -46,4 +46,5 @@ Reasons: the verifier passed it, but session.py finish refused: lick-vs-talk: ds
 - check-scenarios: n/a - the branch adds or changes no files under tests/scenarios/ (`git diff main...HEAD --stat -- tests/` is empty); the author's experiments were ad-hoc runs kept only in build/harness/runs.
 - check-loosened: pass - `git diff main...HEAD -- tests/` is empty, so no expect, wait or timeout of an existing scenario was touched.
 - check-todo-delta: n/a - this is a harness and play2scenario task, not a translator or script-patch task.
+- Answer (2026-12-05): the work is on main (af6000a); `verify_none` is set and the concept now says 4 dialogs; this attempt reran `harness.py --all` and `--all --ds2` on the final commit for the receipts (pickup_pile's ds1 flake is not touched by this task).
 - check-followups: pass - harness-click-aim-jasmine (the click step cannot aim at DS249) and harness-talk-as-pc (a `pc` option on the talk step) are new scope, outside this task's Done-when, which the concept text already meets.

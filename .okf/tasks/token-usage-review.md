@@ -3,7 +3,7 @@ type: task
 title: 'Review token-heavy work'
 description: 'Periodically find token-heavy tasks and replace them with local tools that print compact results.'
 status: draft
-task_state: open
+task_state: done
 priority: 8
 size: S
 depends_on: []
@@ -36,6 +36,12 @@ Each review leaves a short note here (date, findings, tools added).
   - Next: whole reads of the translator modules (`Read tools/*.py` 10%; dlgbuild.py, bafbuild.py, core.py are 16-31 k tokens whole, read ~55 times each). Added `tools/pydef.py` (outline / one def / defs containing a text) and named it in the worker prompt and the working rules.
   - `cat`, `grep`, `Get-Content`, `sed` output together ~32%: mostly scoped already; no single pattern worth a tool. Screenshots (`build/*.png`, 1.5 k tokens each) 3.8%: needed.
   - The prompting style is not the cause: the cost came from the sessions' own reading habits, not from user requests.
+
+- **2026-12-05** (this task). `token_report.py --since 2026-12-04` (after [slim-session-docs](/tasks/slim-session-docs.md) landed): 258 worker sessions, $339 at list prices (~$1.31 each, was $2.10), 128.7 M tokens carried.
+  - slim-session-docs worked: reads of task-workflow.md carried 15.9 M on 2026-12-03 and 0.9 M / 0.5 M on 12-04 / 12-05. `pydef.py` worked: 165 calls, and only 11 whole reads of a `.py` file against 205 ranged ones. Re-reading a file already read: 4.0%.
+  - Heaviest kinds now: (1) reading `.md` docs, about 16% (Get-Content 11.1% of which 9.9 M are `.md`, Read `.okf/*.md` 4.6%, plus cat/sed); the top file is `gemrb-upstream-mrs.md` (~6.3 M, ~30 upstream sessions), then `scenario-format.md` (~2.8 M). Filed [upstream-mrs-checklist](/tasks/upstream-mrs-checklist.md) and [kb-section-reader](/tasks/kb-section-reader.md). (2) searches (Grep content 6.0%, grep 3.4%, Select-String 3.0%): 1331 calls averaging ~270 tokens, only 16 over 2 k tokens; scoped already, no tool. (3) `Read: tools/*.py` 5.2%, ranged already (see above), then screenshots and montages (`build/*.png`, 4.3%, 102 calls, ~1.5 k tokens each): filed [screenshot-crop-helper](/tasks/screenshot-crop-helper.md) as the one with a tool to gain.
+  - The prompting style is not the cause.
+  - The per-file breakdown came from a throwaway script over `token_report.session()`; a `--by file` option would make the next review cheaper (small, not filed).
 
 ## Depends on
 - Nothing: this task can start now.

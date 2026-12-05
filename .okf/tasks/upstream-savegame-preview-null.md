@@ -3,12 +3,13 @@ type: task
 title: 'Offer a null-preview fix for GemRB.SaveGame to GemRB upstream'
 description: 'On master GemRB_SaveGame leaves preview = nullptr when no 4th argument is given and calls SpriteFromPy(nullptr), which crashes (0xC0000005); an explicit None then reaches PutImage with an empty sprite.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
 touches: [.okf/tasks/upstream-savegame-preview-null.md, .okf/tasks/upstream-savegame-preview-null-submit.md, .okf/tasks/upstream-savegame-args.md, tests/repro]
 tags: [gemrb, upstream, saves, claude-only]
+verify_none: 'the fix is in GemRB, not dsport; its proof is tests/repro/savegame_console_no_preview.json run against the unfixed and fixed GemRB builds (DS_GEMRB), which the stock-GemRB suite receipt cannot hold'
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T12:00:00Z
@@ -40,3 +41,25 @@ The fix is staged on `pr-upstream-savegame-preview-null` in `D:\Downloads\gemrb\
 - None
 
 Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: Show the crash and the fix through the stock save path, not only a scratch call.
+
+## Verified for real (unattended worker, 2026-12-05)
+- **Trigger:** GemRB's stock in-game Python console (Ctrl+Space, `Console.py` → `Console::Exec`, loaded for every game at `QF_ENTERGAME`) with the documented call `GemRB.SaveGame(None, 'console')` (no optional preview), typed and run with Enter. The bundled GUIScripts always pass `GetGamePreview()`, so the console (and mods/scripts) is how a user meets it.
+- **Builds:** branch rebased onto upstream/master `e4bb74900` → `d72f40127` (signed `G`); `savegame-base` = unfixed `e4bb74900` (removed afterwards), `pr-upstream-savegame-preview-null` = the same plus the one-line fix. Each with the DS1 game built for it (`DS_GEMRB=<install>`, `build_game.py b`).
+- **Repro:** `tests/repro/savegame_console_no_preview.json` (posted keys on the hidden desktop; `harness.py` key step now takes `ctrl+space`). The `console_typed` shot shows the console open with the command typed.
+  - before (unfixed master): `FAIL ... no done event (crash? exit code 3221225477)` (0xC0000005) right after Enter.
+  - after (fix): `PASS expects 1/1`: the save is written and listed by `GetSaveGames`.
+- `tools/upstream_check.py lint` on the rebased branch: 0 findings. Issue/PR drafts in `pr-text` now give the console steps.
+
+**Verifier fail 1 fixed (2026-12-05):** added `verify_none` (the proof is the repro against two GemRB builds, outside the stock suite receipt); merged main (`8ad7181`, which fixed `ds2_death_give` via ship-getpc-onlyalive); suites on that merge: DS1 135/135, DS2 17/18 with only `ds2_journal_end` failing, as in main's own receipt (`17a71fb`).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-05)
+
+Reasons: the verifier passed it, but session.py finish refused: upstream-savegame-preview-null: merge refused (nothing merged), the suite gate (finish-suite-gate): ds2: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\upstream-savegame-preview-null\build\receipt-ds2.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again task upstream-savegame-preview-null has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - I ran `tools/harness.py tests/repro/savegame_console_no_preview.json`: the unfixed build ends `FAIL ... exit code 3221225477` and the signed fix `d72f40127` (on upstream/master `e4bb74900`) passes, lint reports 0 findings, and both pr-text drafts exist.
+- check-scenarios: pass - The new repro opens the stock console with Ctrl+Space, types `GemRB.SaveGame(None, 'console')` and presses Enter; it deletes any old 'console' save first, so the check that the save is listed reads something the game wrote, not a value the scenario set.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds `tests/repro/savegame_console_no_preview.json` and changes no existing expect, wait or timeout.
+- check-todo-delta: n/a - This is an upstream GemRB fix, not a translator task.
+- check-followups: pass - The branch adds no task files; the index changes only move this task to done, unblock `-submit`, and relist the existing `upstream-savegame-args-fix`, which is separate scope.

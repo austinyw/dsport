@@ -70,6 +70,8 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
   "auto_continue": true,           // a "say" passes reply-less pages first (default true)
   "random": 1,                     // dialog RandomNum(n,k) is true only for k = this (default 1; 0 = really random)
   "seed": 1234,                    // optional rng_seed for this run (default: a random one); see "Dice" below
+  "aim_hover": "topleft",          // harness test only: aimed clicks hover near the client's top left, as SDL's garbage
+                                   //   does (harness_aim_topleft; play-test-harness.md, "Aim from the view estimate")
   "cfg": {"Width": 1280, "Height": 720},   // GemRB cfg keys that replace the build cfg's for this run (widescreen)
   "game": "ds2",                   // optional: the game to run on, "ds1" (default) or "ds2" (paths.DS2: build/ds2,
                                    //   darksun-ds2-test.cfg; same as `harness.py --ds2`; --all runs one game's scenarios)
@@ -133,8 +135,9 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   Use a click to take an exit: a `do` MoveToPoint into a DS2 exit opened its
                                    //   dialog but dropped the chosen transition's actions (ds2_exit_d2rg01, ds2-exit-walk-in)
     {"do": "IE action", "who": 1, "time": 500},   // who 0 = the area (the harness drops a hovered actor first); GemRB drops an action missing from action.ids/gemact.ids silently, so the report prints "WARN ... not in action.ids" for one (harness.unknown_do_actions; add missing GemRB actions to tools/gen_ids.py EXTRA_ACTIONS)
-    {"key": "esc", "time": 1000},  // the driver posts a key press (esc, space, enter, tab, r: harness.KEYS)
-    {"until": "<trigger>", "timeout": 10000},
+    {"key": "esc", "time": 1000},  // the driver posts a key press (esc, space, enter, tab, r: harness.KEYS;
+                                   //   "ctrl+space" holds Ctrl around it: GemRB's Python console, see tests/repro/savegame_console_no_preview.json)
+    {"until": "<trigger>", "timeout": 10000},   // or a list of lines with OR(n) groups, as in expect
     {"expect": "<trigger>", "label": "what it means"},
     {"combat": {"attacker": "Guard", "target": "Jora", "result": "hit", "min_damage": 9}, "label": "..."},
                                    // expect on parsed combat log (attacker, target, result, min_damage, [a hit takes only its first damage line; later ones are unattributed "Damage"]
@@ -173,6 +176,8 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
 (JSON has no comments; they are only here for explanation.)
 
 A `do` naming a creature by script name (`Kill("DS269")`) takes the first actor with that name, dead or alive (`Map::GetActorByScriptName`): with copies, a second `Kill("DS269")` hits the first one's corpse again. A spec without a name skips the dead, so kill copies with `Kill([ENEMY])` (from the area, `who` 0) and watch `SPRITE_IS_DEAD<name>` to see what died ([arena-celgor-stats](/tasks/arena-celgor-stats.md); `arena_opening` had only passed because Celgor died). Kill before the other side can win: Celgor (18 HP, no spells yet) dies to the rampager in round 1 or 2, which ends the bout by his death and opens the next script dialog, so `Kill` steps queued after it never run. `arena_opening` waited 8 s before killing and lost that race in 3 of 4 parallel runs (arena-opening-flaky, 2026-12-02); it now waits 2 s and expects `!Dead("DS296")`. A `combat` expect is evaluated after the run on the whole run.log, so it needs no long wait, only that the attack happened before the kill.
+
+The same goes for triggers: `expect`/`until` lines run through `GemRB.EvaluateString` in the area's context, where `HPPercentLT("DS269",100)` sees only the first copy, and object functions don't reach the others there (`Nearest([ENEMY])` and `NearestEnemyOf(Player1)` came back false, and a quoted name inside a function, `NearestEnemyOf("DS296")`, is not parsed at all). To check every copy, compile a small BAF (`"baf"`) and install it on an actor whose current action doesn't matter (`ActionOverride` releases the target's current action: on Celgor it cost him his first cast), and have it set a global. `arena_opening` installs `tests/baf/celgorhit.baf` on the rampager (`Myself`, `Nearest([ENEMY])` and `SecondNearest([ENEMY])`: IDS targeting skips the Sender, so `[ENEMY]` there lists only the two copies of 269). The hurt until ORs its `DTCGHIT` with the name checks, after a guard until/expect on `DTCGSEE` (the probe resolves both copies) so a silent probe is caught (arena-opening-celgor-swing-flaky, 2026-12-05: a magic missile on the second copy timed out the name-only until).
 
 **Walking one member onto a trigger cell** (trap-request-flaky, 2026-12-03): `move` sends every party member to the same point, and a DS move-trigger region is one 48x48 px cell: whoever arrives first takes the spot and the others stop around it, so under load Player1 can end up outside the region and an `Entered(Player1)` script never runs (`trap_request` failed 2 of 4 parallel runs that way). To step one member onto a region, walk only that one: `{"do": "MoveToPoint([x.y])"}` (`who` 1 by default), and poll the result with an `until`. `move_trigger`, `place_effect` and `yes_no_exit` do the same (scenario-party-move-onto-cell).
 

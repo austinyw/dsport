@@ -3,12 +3,13 @@ type: task
 title: 'DS2: ds2_journal_end fails on a DT trace mismatch for S124BBDB'
 description: 'All 28 expects of ds2_journal_end pass on the full DS2 build, but the run fails because the last dialog choice (S124BBDB [1], after the fourth relic) does not show its DT trace value; L124N01 goes 1 -> 17.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 3
 size: S
 depends_on: []
 touches: [tools/translate, tests/scenarios/ds2_journal_end.json]
 tags: [ds2, harness, dialog]
+verify: [ds2_journal_end]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T11:30:00-05:00

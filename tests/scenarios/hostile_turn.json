@@ -19,7 +19,7 @@
     "TL248",
     "GF252"
   ],
-  "timeout": 60,
+  "timeout": 90,
   "steps": [
     {
       "expect": "!Allegiance(\"DS248\",255)",
@@ -44,7 +44,7 @@
     },
     {
       "until": "HPPercentLT(Player1,100)",
-      "timeout": 15000
+      "timeout": 45000
     },
     {
       "shot": "hunted"

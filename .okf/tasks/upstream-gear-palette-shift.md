@@ -8,6 +8,7 @@ priority: 6
 size: S
 depends_on: []
 touches: []
+verify_none: upstream GemRB engine fix; proven by the GemRB unit test and the stock BG:EE before/after run (tools/gemrb_gear_colour_bgee_test.py), no port scenario changes
 tags: [upstream, gemrb, art, sprites, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
@@ -38,3 +39,24 @@ A fix with a GemRB test or minimal reproduction, ready for an upstream issue + P
 - Same mixup in the colour modifications (ColorMods block per PaletteType vs per location): [upstream-gear-colormod-index](/tasks/upstream-gear-colormod-index.md) (proposed).
 
 Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: Only a unit test, no in-game check; show the wrong and fixed gear colours in a running game with gear overlays.
+
+## Verified for real (2026-12-05)
+- Rebased onto upstream/master e4bb74900: `d8e700aa6` on `pr-gear-palette-shift` (SSH-signed, `G`). `tools/upstream_check.py lint` 0 findings; `gemrb_build.py ... --only test` 281 passed, 2 known VFS failures, 0 new.
+- Stock BG:EE (`C:\Steam\...\Baldur's Gate Enhanced Edition`, only read) through the shipped path, driven by `tools/gemrb_gear_colour_bgee_test.py` (template `gemrb_nto_bgee_test.py`): new game, Khalid (0x6xxx avatar, `PALETTE` 0) with stock `SW1H01`, `SHLD05`, `HELM01` put in his equipment slots. The items' own opcode 7 equip effects set the gear bytes: `IE_METAL_COLOR` 0x0ed7631b, colour stats `0ed7631b ca181818 1c420808 0c0c0c0c ca5e5e5e ca64f81b 04040404`.
+  - Before (same build dir at upstream/master e4bb74900): sword, shield and helmet drawn brown/gold (gradient 0/1).
+  - After (`d8e700aa6`): steel helmet, steel sword, darker shield; body unchanged.
+  - Image: `D:\Downloads\gemrb\pr-text\gear-palette-shift-bgee.png` (left master, right fix), for the issue. Run output in the worktree's `build/gearbgee/{before-keep,after}/`.
+  - The script's second shot (extra opcode 7 gradient 13 via `GemRB.ApplyEffect` on 0x10-0x36) showed no visible change after the fix either; not used as evidence (stock item effects are the real trigger).
+- Issue and PR texts updated: steps to reproduce on BG:EE, PR "Tested" paragraph names the in-game check. The `-submit` task stays the push step.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-05)
+
+Reasons: the verifier passed it, but session.py finish refused: eipt-ds1.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all` in the worktree (after its build), commit, then finish again ds2: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\upstream-gear-palette-shift\build\receipt-ds2.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again task upstream-gear-palette-shift has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - I produced each of these myself: before and after BG:EE screenshots (gold → steel gear in `build/gearbgee/vfy-cmp.png`), `d8e700aa6` signed (`G`) on upstream/master e4bb74900, lint "0 finding(s)", and `--only test` "281 passed, 2 known failures, 0 new" with CharAnimationsTest OK.
+- check-scenarios: n/a - `git diff main...HEAD --stat` shows no files under tests/scenarios/; the in-game check is the standalone tool `tools/gemrb_gear_colour_bgee_test.py`, which uses the stock items' own equip effects.
+- check-loosened: n/a - The branch does not change anything under tests/.
+- check-todo-delta: n/a - This is an upstream GemRB engine fix, not a translator task.
+- check-followups: pass - The new `upstream-gear-recolour-refresh.md` looks into why a GUIScript-applied opcode 7 showed no visible change, which is separate from this task's "Done when" (a fix with a test, ready for issue and PR).
