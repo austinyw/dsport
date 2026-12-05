@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: push and open the MakeDirectories drive-root fix'
 description: 'The user pushes pr-makedirectories-drive-root to austinyw/gemrb, opens the issue then the PR from the drafts in pr-text; a short session checks them and records the links.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 5
 size: S
 depends_on: [/tasks/upstream-makedirectories-drive-root.md]
@@ -31,3 +31,5 @@ Check the issue, PR and pushed commits against the drafts, record both links in 
 Both links are recorded in GemRB reference.
 
 Reopened (user, 2026-12-05): waits for [upstream-makedirectories-drive-root](/tasks/upstream-makedirectories-drive-root.md) to be verified for real again before the push.
+
+Checked (2026-12-05, unattended session): the work task's [Verified for real](/tasks/upstream-makedirectories-drive-root.md) evidence meets the rule (stock 0.9.5 and master abort with `CachePath` on C:, the PR build starts the demo and fills the cache; control on D:). Branch `pr-makedirectories-drive-root` is 2 commits (`3a80572f8`, `d36f76c9f`) on upstream/master `e4bb74900`. Not pushed yet (`git ls-remote` on austinyw/gemrb has no such branch) and no issue or PR is open, so it waits on the user's steps 1-3 above.
