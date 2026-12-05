@@ -2,9 +2,10 @@
 
   upstream_check.py lint <gemrb worktree> [--base REF]
       Before handing a pr-<slug> branch over: flag added C/C++ lines that SonarCloud's quality gate
-      rejects on new code (manual memory management, NULL). Diffs the merge base of REF (default
-      upstream/master) and HEAD against the working tree, so uncommitted changes count too.
-      Exit 1 when something is flagged.
+      rejects on new code (manual memory management, NULL, constant macros). Diffs the merge base of REF
+      (default upstream/master) and HEAD against the working tree, so uncommitted changes count too.
+      Also flags a stale base: REF changed files the branch changes after the branch forked (SonarCloud
+      then counts their old lines as new code). Exit 1 when something is flagged.
   upstream_check.py sonar <PR number>
       After the PR is open: SonarCloud's quality gate and open issues for gemrb/gemrb#<PR>
       (public API, no login). Exit 1 when the gate fails or issues are open.
@@ -25,6 +26,9 @@ RULES = [
     ('cpp:S5025', re.compile(r'(?<![\w.>:])delete(\s*\[\s*\])?\s+[A-Za-z_(*]'),
      'raw delete: hold the object in a std::unique_ptr'),
     ('cpp:S4962', re.compile(r'\bNULL\b'), 'use nullptr'),
+    # an object-like macro with a value (not a function-like macro or an include guard); #2616
+    ('cpp:S5028', re.compile(r'^\s*#\s*define\s+\w+\s+\S'),
+     'constant macro: use constexpr, or an enum when it joins a group of flags'),
 ]
 
 
@@ -65,7 +69,20 @@ def cmd_lint(worktree, base):
     for path, line, rule, advice, text in hits:
         print(f'{path}:{line}: {rule} {advice}\n    {text}')
     print(f'{len(hits)} finding(s) in lines added since {base}')
-    return 1 if hits else 0
+    stale = stale_files(worktree, base, fork)
+    if stale:
+        # SonarCloud then counts the old lines of these files as the PR's new code (#2614, #2616, #2620)
+        print(f'stale base: {base} changed {", ".join(stale)} since the branch forked; rebase onto {base} first')
+    return 1 if hits or stale else 0
+
+
+def stale_files(worktree, base, fork):
+    """Files the branch changes that `base` also changed after the branch's merge base: rebase first."""
+    def names(*rev):
+        out = subprocess.run(['git', '-C', worktree, 'diff', '--name-only', *rev], capture_output=True, text=True,
+                             check=True).stdout
+        return set(out.split())
+    return sorted(names(fork, 'HEAD') & names(fork, base))
 
 
 def get(url):
@@ -97,12 +114,15 @@ def selftest():
         '+\tvoid* d = malloc(size);', '+\tfree(d);', '+\tauto s = new MemoryStream(n, d, size);',
         '+\tdelete s;', '+\treturn NULL;', '+\t// malloc(1) in a comment', '+\tauto p = std::make_unique<Foo>(1);',
         '+\tLog(ERROR, "x", "new data(free)");', '+\tbool renew(int x);',
+        '+++ b/gemrb/core/A.h', '@@ -1,0 +1,4 @@',
+        '+#define TF_NEXT_OBJECT  32 // flag', '+#define A_H', '+#define MAX(a, b) ((a) > (b) ? (a) : (b))',
+        '+\tTF_NEXT_OBJECT = 32',
         '+++ b/README.md', '@@ -1,0 +1 @@', '+malloc(1)',
     ])
     got = [(p, l, r) for p, l, r, _, _ in lint_diff(diff)]
     want = [('gemrb/core/A.cpp', 11, 'cpp:S1231'), ('gemrb/core/A.cpp', 12, 'cpp:S1231'),
             ('gemrb/core/A.cpp', 13, 'cpp:S5025'), ('gemrb/core/A.cpp', 14, 'cpp:S5025'),
-            ('gemrb/core/A.cpp', 15, 'cpp:S4962')]
+            ('gemrb/core/A.cpp', 15, 'cpp:S4962'), ('gemrb/core/A.h', 1, 'cpp:S5028')]
     assert got == want, got
     print('selftest ok')
     return 0
