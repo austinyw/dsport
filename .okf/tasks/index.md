@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at f59fa60: **1895** untranslated GPL sites (no change since 9df4a35); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at f59fa60: **4878** untranslated GPL sites (no change since 9df4a35); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 572 of 805 tasks done (+43 done, +99 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 572 of 807 tasks done (+43 done, +101 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -235,6 +235,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds2
 * [DS2 spells play DS2's own hit visual and sound](ds2-spell-hit-effects.md) - DS1 SPLs play the hit FX object and hit sound of their DSUN.EXE power record (spells.HIT_FX); DS2 SPLs play none yet. (P7, M, from spell-hit-effects-ds1)
+* [DS2 default party: PSI, AC, starting HP, weapons and gold as the captures show](ds2-default-party-start-state.md) - Compare the port's DS2 default party at game start with the captures' PSI, AC, current HP (Thy'rokh 47/72), weapons and 5,000 gold, and fix or file each difference. (P6, S, from ds2-roster-party-portraits)
+* [DS2 PCs: show the full-figure picture DS2 uses instead of a D2Pnnn face](ds2-pc-figure-portraits.md) - DS2 gives its PCs no face portrait (party list: standing figure, inventory: full-figure picture). Find that figure art in RESOURCE.GFF and decide with the user whether DS2 PCs wear it (or a face) as their GemRB portrait. (P6, M, from ds2-roster-party-portraits)
 * [ds2_journal_end: "the temple added its quest" until times out](ds2-journal-end-temple-quest.md) - On full DS2 builds ds2_journal_end now fails 27/28 at UNTIL Global("JQD2TMP1","GLOBAL",1) / "the temple added its quest", in main's build (2026-12-05 04:24) and in worktrees, alongside the older trace-mismatch failure. (P3, S, from arena-opening-celgor-swing-flaky)
 
 ### upstream
