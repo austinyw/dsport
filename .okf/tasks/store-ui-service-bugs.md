@@ -3,12 +3,13 @@ type: task
 title: 'DSStore: fix free drinks, backpack ItemInfo Identify button, tab reset and Unselect'
 description: 'Fix four UI/logic bugs in DSStore.py from store-service-screens, item-identification, and tavern-drinks-rumors.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: S
 depends_on: []
 touches: [gemrb/GUIScripts/darksun/DSStore.py, tests/scenarios/tavern_drinks.json, tests/scenarios/item_identify.json]
 tags: [store, gui, bug, audit]
+verify: [tavern_drinks, item_identify, store_window, store_services]
 generated:
   by: antigravity/gemini
   at: 2026-12-03T23:01:00Z
@@ -34,3 +35,9 @@ Fix each item in `gemrb/GUIScripts/darksun/DSStore.py` and verify with `store_wi
 
 ## Depends on
 - None
+
+## Outcome
+- 1: `RedrawDrinks` enables Drink for any picked drink the party can pay, a free one included (`tavern_drinks`: test tavern DSTFREE with a 0 gold drink, served with 0 gold; the harness `sto` key now takes `drinks` and `rumours`).
+- 2: `ItemInfo` blanks and locks the info window's Identify button for backpack items too (`item_identify`: right-click on the unidentified axe shows no Identify).
+- 3: `ShowService` does nothing but restate the tab buttons when the shown service is clicked again; `SetupServices` passes `fresh` so a newly opened store still starts clean (`tavern_drinks`: re-click keeps the wine picked and the rumour shown).
+- 4: no bug. GemRB 0.9.5 `IsValidStoreItem` reports SHOP_SELECT on any selected item whatever the store accepts, and `ChangeSelectedStoreItem` handles Sell and ID in one branch that toggles the slot's selected flag, so `Unselect`'s SHOP_SELL|SHOP_SELECT clears identify marks. Documented in `Unselect`; `item_identify`'s DSTIDT buys no item types, so its tab-switch and Done checks already cover a mark on an item the store does not buy.
