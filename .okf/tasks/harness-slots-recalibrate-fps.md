@@ -3,7 +3,7 @@ type: task
 title: 'Recalibrate the machine-wide GemRB slot cap now that hidden runs render at 30 fps'
 description: 'The 8-slot default was calibrated with every GemRB at 144 fps (VSync). At 30 fps each uses about a quarter of the CPU and half the GPU, so more slots may fit: rerun the calibration and adjust paths.GEMRB_SLOTS if it pays.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 5
 size: M
 depends_on: []
@@ -30,3 +30,12 @@ only if a larger N is faster without more rerun-passes. Record the new table in 
 
 ## Done when
 The calibration table has a 30 fps row set and `GEMRB_SLOTS` matches it (changed or confirmed).
+
+## Needs user (2026-12-04)
+An unattended worker claimed this task while 8 other task worktrees were checked out and 4 GemRB
+and 9 claude processes were running. A slot calibration under that load would measure the other
+workers, not the slot cap, so no runs were made and `GEMRB_SLOTS` is unchanged.
+
+- Open question: when can the machine be quiet (no `tools/workers.py`, no other GemRB)? Run this
+  task then, in an interactive session, not from a worker.
+- Follow-up filed: [workers-skip-quiet-tasks](/tasks/workers-skip-quiet-tasks.md), so a worker does not claim it again.
