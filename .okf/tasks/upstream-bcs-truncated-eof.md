@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: a BCS truncated inside a response hangs the loader; other silent BCS stops'
 description: 'ReadResponse loops forever at EOF (ReadLine returns Error and leaves the old line), CacheScript drops the rest of a script silently when the line after a block is not CR, and ReadResponse may index actionflags with an invalid action ID.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: [/tasks/upstream-bcs-null-response-set.md]
@@ -68,4 +68,6 @@ Reasons: the verifier passed it, but session.py finish refused: eceipt-ds1.json)
 - check-followups: pass - The branch files no new task files; it only moves the already-existing `upstream-bcs-truncated-eof-submit` entry in `index.md`.
 
 Fixed (2026-12-05): added `verify_none`; built DS1/DS2 in the worktree and ran the suites on the final code: DS1 136/136, DS2 17/18 (only `ds2_journal_end`, which also fails on main's baseline); receipts in `build/receipt-ds1.json` / `receipt-ds2.json`.
+
+**Closed (2026-12-05):** the verified branch was merged into main (`1389178`) but the task was left `open`; reclaimed only to mark it done. Push and PR stay with [upstream-bcs-truncated-eof-submit](/tasks/upstream-bcs-truncated-eof-submit.md) once #2620 lands.
 
