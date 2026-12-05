@@ -8,6 +8,7 @@ priority: 7
 size: S
 touches: [gemrb/GUIScripts/darksun/DSHarness.py]
 tags: [harness]
+verify: [pause_save_name, chargen_clicks, pause_save_quit]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T06:00:00Z
