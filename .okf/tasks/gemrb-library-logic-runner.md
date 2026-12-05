@@ -3,7 +3,7 @@ type: task
 title: 'Logic tests on GemRB as a library: step game ticks faster than real time'
 description: 'GemRB''s UseAsLibrary mode starts the engine with no display, Python or window manager. A small C++ driver could load the DS build, call game->UpdateScripts() in a tight loop and check globals, stats and effects: script, rules and effect tests without frame pacing.'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: L
 depends_on: []
@@ -48,3 +48,15 @@ Details are in [GemRB as a library](/testing/gemrb-library-mode.md) and in gemrb
 - the party (pregens, custom drafts) has to be built in C++.
 
 Filed as [gemrb-library-logic-runner-build](/tasks/gemrb-library-logic-runner-build.md) (proposed).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-05)
+
+Reasons: the verifier passed it, but session.py finish refused: erge refused (nothing merged), the suite gate (finish-suite-gate): ds1: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\gemrb-library-logic-runner\build\receipt-ds1.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all` in the worktree (after its build), commit, then finish again ds2: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\gemrb-library-logic-runner\build\receipt-ds2.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again
+
+- check-done-when: pass - I built and ran `tools/lib_ticks.py D1RG03 15000 ...` (DS_OUT=main build), which printed `startup_s=1.386 ticks=15000 run_s=0.144 ms_per_1000_ticks=9.6 realtime_x=6959` and gametime 36000 -> 51000, and the task compares this with main's harness rest_clock report (`PASS expects 6/6, 20s` in d1rg03) and answers whether a runner is worth building (yes, for logic-only scenarios).
+- check-scenarios: n/a - `git diff main...HEAD --name-only -- tests/` is empty, so no scenario was added or changed.
+- check-loosened: n/a - the branch touches nothing under tests/, so no expect, wait or timeout changed.
+- check-todo-delta: n/a - this is a standalone PoC tool (tools/lib_ticks*), not a translator or script-patch task.
+- check-followups: pass - gemrb-library-logic-runner-build.md (proposed) covers the runner, porting scenarios, building the party in C++ and guarding dialogs, all new scope beyond this task's PoC-and-recommendation "Done when".
