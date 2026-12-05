@@ -543,7 +543,7 @@ def ValidateDraft(draft):
 
 
 # IE_SEX -> the voice sets a PC of that sex may have, the default first. DS1/DS2 ship no PC barks: men get the
-# demo's male001, women the three sets tools/voices.py builds from Cici Fyre's CC0 pack (task pc-voice-female-import).
+# demo's male001, women the three sets build_game.install_voices builds from Cici Fyre's CC0 pack (task pc-voice-female-import).
 PC_VOICE_SETS = {1: ("male001",), 2: ("female1", "female2", "female3")}
 PC_VOICES = {sex: sets[0] for sex, sets in PC_VOICE_SETS.items()}   # IE_SEX -> default voice set
 
