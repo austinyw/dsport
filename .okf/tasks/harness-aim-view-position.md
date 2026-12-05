@@ -3,7 +3,7 @@ type: task
 title: 'Harness aim: read the view position instead of the area point under the mouse'
 description: 'Aim() measures the target against GetAreaInfo()''s mouse point, which SDL''s WM_MOUSELEAVE garbage moves on the hidden desktop ("target is off screen" with the view centred). Aim from the view position instead.'
 status: draft
-task_state: done
+task_state: open
 parent: click-offscreen-flaky-j8
 priority: 5
 size: M
@@ -38,3 +38,15 @@ Three `--all -j 8` runs on a quiet machine with no "target is off screen".
 - **Test:** `harness_aim_topleft` is `usewith_object` with `"aim_hover": "topleft"`: the aim's hover rests 16 px (`AIM_TEST_INSET`) in from the client's top left, and `Aim` takes the inset off. Resting on the very corner made GemRB edge-scroll the view to the map's corner (raw (-64, 0)), which the real garbage does not do. It passes with `aim: topleft`, dx and dy 0. Before the branch it failed like run 4.
 - **DS2:** the first `--all --ds2` failed `ds2_intr_first_visit` (both clicks by the bottom edge, see above); fixed. `ds2_allegiance`, `ds2_death_give` and `ds2_journal_end` fail on main's baseline too (no clicks).
 - **Final runs** (all branches in): DS1 `--all -j 8` 133/134. Only `place_effect` failed, on its open flake (no clicks). 54 clicks used `mouse`; `harness_aim_topleft` used `topleft`. DS2 `--all --ds2`: 14/17, the three baseline failures above.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-05)
+
+Reasons: the verifier passed it, but session.py finish refused: arness-aim-view-position: new scenario harness_aim_topleft covers existing behaviour: a harness self-test: main's DSHarness ignores aim_hover and hovers on the centre, so it passes there; with the key, it failed before Aim's topleft branch (task harness-aim-view-position) harness-aim-view-position: merge refused (nothing merged), the suite gate (finish-suite-gate): ds2: failing and not failing in main's baseline: ds2_intr_speech (fix them, then run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again)
+
+- check-done-when: pass - I ran `tools/harness.py --all -j 8` three times: run 1 "134/134 passed in 1568s", run 2 "134/134 passed in 1243s … reruns 263s", run 3 "134/134 passed in 1456s"; `grep -c "off screen"` gives 0 in all three outputs and in every run archive under build/harness/runs.
+- check-scenarios: pass - the new `harness_aim_topleft` clicks the door actor DS2151 the way a player does and picks the dialog replies; its expects read game-set state (GF053=1, OpenState DR2151 TRUE, UW2151 reset), and its click events show `"aim": "topleft"`, dx and dy 0 (6 such clicks in my runs).
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds `tests/scenarios/harness_aim_topleft.json`; no existing scenario's expect, wait or timeout changed.
+- check-todo-delta: n/a - a harness task (DSHarness.py and tools/harness.py), not a translator task.
+- check-followups: pass - `.okf/tasks/harness-aim-view-path-test.md` adds a scenario that forces the untested `aim: view` fallback and clicks near an area edge, which is new test scope and not part of this task's "Done when".
