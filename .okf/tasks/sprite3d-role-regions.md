@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: better colour-role regions (hair, minor, armor)'
 description: 'The MPFB figure paints its clothes and hair by crude height boxes; give it real regions so every clown-colour role (incl. minor and armor) shows and the hair does not cover the face.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 7
 size: S
 depends_on: [/tasks/sprite3d-clown-colours.md]
