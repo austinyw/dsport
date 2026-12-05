@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: thri-kreen gear overlays (size K)'
 description: 'Render the GEAR items (and a chatkcha) held by the thri-kreen figure as WPK* overlays, so an equipped thri-kreen shows its weapon.'
 status: draft
-task_state: proposed
+task_state: open
 parent: sprite3d-nonhuman-rigs
 priority: 7
 size: M

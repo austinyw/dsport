@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: BIKPlayer is never built with MSVC'
 description: 'BIKPlayer/CMakeLists.txt only adds the plugin if CHECK_FUNCTION_EXISTS("ldexpf") passes; MSVC declares ldexpf inline in its headers, so the check fails and Windows builds silently have no Bink player. Configuring with -DHAVE_LDEXPF=1 builds and plays Bink fine.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-bik-rdft-channels
 priority: 9
 size: S

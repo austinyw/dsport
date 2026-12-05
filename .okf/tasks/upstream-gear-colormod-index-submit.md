@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: gear colour modifications tint the wrong palette'
 description: 'The user pushes pr-gear-colormod-index (stacked on pr-gear-palette-shift) and opens the issue and PR prepared by upstream-gear-colormod-index; a short session records the links.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-gear-colormod-index
 priority: 7
 size: XS

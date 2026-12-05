@@ -3,7 +3,7 @@ type: task
 title: 'Make the READ FIRST pitfalls line fire for matching tasks'
 description: 'kb.read_first never printed a pitfalls line in 40 worker runs: one pitfall bullet cannot hold half of a task''s 8-13 query words.'
 status: draft
-task_state: proposed
+task_state: open
 parent: read-first-usage-check
 priority: 3
 size: S

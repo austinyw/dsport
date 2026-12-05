@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: make IsDualClassed agree with IsDualClassedDetailed, guard the remaining class lookups'
 description: 'Pre-existing GUIScript gaps left out of pr-dualclass-lookup-guards: the non-verbose IsDualClassed says dual-classed where the detailed call says invalid; IsDualSwap and DualClass.py pass unchecked FindValue results to GetRowName.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-dualclass-lookup-guards
 priority: 9
 size: S

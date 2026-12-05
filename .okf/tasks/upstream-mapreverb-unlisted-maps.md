@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: maps missing from reverbs.2da get no reverb instead of the area-type fallback'
 description: 'Map::MapReverb::obtainProfile returns 0 (NO_REVERB, reverb off) for a map that reverbs.2da does not list, but EFX_PROFILE_REVERB_INVALID (area-type fallback) when the table is missing; AREImporter says 0 should mean "use an area-type heuristic".'
 status: draft
-task_state: proposed
+task_state: open
 priority: 8
 size: S
 parent: upstream-mapreverb-profile-gaps

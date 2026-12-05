@@ -3,7 +3,7 @@ type: task
 title: 'DS2: scenario for the D2RG43 portal to D2RG44 (GPL 20@0x0561)'
 description: 'area_reach shows D2RG43 -> D2RG44 (S02098C2), and the portal dialog S020FFAE''s bit clear now translates, but no scenario walks through the portal: after the stairs dialog brings the party to D2RG43, jump / LeaveAreaLUA / click steps leave the party frozen at the arrival point, and with a start position GiveItemCreate of the relics left PartyHasItem false.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-ward-door-stairs
 priority: 3
 size: S

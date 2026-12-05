@@ -3,7 +3,7 @@ type: task
 title: 'DS2: several USEWITH registrations on one object (door 2974 wards)'
 description: 'Door 2974 in D2RG32 gets four USEWITH registrations (GPL 146@0x04fe-0x051f, items 30000/30002/30001/30003, all to GPL 137@0x0001), translated as handlers 1-4 guarded by TW2974 = k; TW2974 holds one value, so the area init leaves it at 4 and handlers 1-3 never run. Nothing sets UW2974 either: the door has no W entry, so no ward can be removed in play.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-ward-door-stairs
 priority: 3
 size: M

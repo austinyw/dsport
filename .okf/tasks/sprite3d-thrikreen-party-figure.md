@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: use the thri-kreen figure for thri-kreen PCs'
 description: 'Map the thri-kreen race (pregens and chargen) to the rendered animation 0x7F01 instead of DS1 party figure OJFF 313, behind the same opt-in as the human figure.'
 status: draft
-task_state: proposed
+task_state: open
 parent: sprite3d-nonhuman-rigs
 priority: 7
 size: M

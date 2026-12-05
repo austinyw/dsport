@@ -3,7 +3,7 @@ type: task
 title: 'DS2: D2RG3A unreachable from D2RG32 (D2RG39 has no exits)'
 description: 'tools/area_reach.py on a DS2 build (main 2026-12-04 and the ds2-ward-door-stairs branch) reports D2RG3A not reachable: its only edge is D2RG3A -> D2RG39 (S09607F2), and D2RG39 has no outgoing edge. ds2-region-reachability reported 17/19 with only D2RG43/44 out, so this is new or was hidden.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-ward-door-stairs
 priority: 3
 size: S

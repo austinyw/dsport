@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: mono Bink audio gets zero channels'
 description: 'BIKPlayer never reads the track''s channel count: header.channels is only set to 2 by the stereo flag and stays 0 for mono tracks, so mono DCT audio decodes no channels and mono RDFT audio gets a zero sample rate and frame length. Default it to 1 as ffmpeg does; needs a mono Bink sample to test.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-bik-rdft-channels
 priority: 9
 size: S

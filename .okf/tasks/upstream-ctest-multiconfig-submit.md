@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: push and open the Test_gemrb_core full-path ctest fix'
 description: 'User decides whether to submit (the bug shows only with NoDefaultCurrentDirectoryInExePath set), then pushes pr-ctest-multiconfig to austinyw/gemrb and opens the issue then the PR from the drafts; a short session checks them and records the links.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 7
 size: XS
 parent: upstream-ctest-multiconfig

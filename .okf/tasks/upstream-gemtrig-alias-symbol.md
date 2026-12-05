@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: gemtrig.ids aliases of an existing trigger are not added to the trigger symbol table'
 description: 'SetupOverrideTriggers calls triggersTable->AddSymbol only when no trigger is set at that code, so a gemtrig.ids name that aliases an existing trigger cannot be used in compiled script text (ParseText looks names up in triggersTable).'
 status: draft
-task_state: proposed
+task_state: open
 priority: 9
 size: S
 parent: upstream-trigger-override-false-alarm

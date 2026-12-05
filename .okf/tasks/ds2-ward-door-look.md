@@ -3,7 +3,7 @@ type: task
 title: 'DS2: clicking door 2974 after the wards are off (GPL 137@0x02e1)'
 description: 'The LOOK/USE half of GPL 137@0x0001 (COMPARE(obj_special(0x27).0) == door 2974 -> CALL_LOCAL @0x02e1: SET_OTHER(gname[7]), all four field-7 ward bits set -> the stairs prompt @0x050e) is not wired: D2RG32.baf sets TK2974 but no script or dialog reads it.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-ward-door-stairs
 priority: 4
 size: S
