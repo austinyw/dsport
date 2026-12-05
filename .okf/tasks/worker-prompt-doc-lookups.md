@@ -50,3 +50,22 @@ The prompt and AGENTS.md carry the new wording, `consulted:` appears in summary.
 | GemRB source -> bundle or doc/en | 14/116 (12%); doc opened before source in 5/116 (4%) |
 
 The failing-run detector (FAIL / N failed / Traceback in a harness, build or test result) is broad, so 95 is an upper bound. The after table needs 50 new worker runs: [doc-usage-after](/tasks/doc-usage-after.md).
+
+### After (the last 50 finished worker runs started after the merge, all 2026-12-04, `tools/doc_usage.py --since "2026-12-04 01:37:32" --last 50`; [doc-usage-after](/tasks/doc-usage-after.md))
+| source | before (231 runs) | after (50 runs) |
+|---|---|---|
+| GemRB bundle | 3 (1%) | 2 (4%) |
+| GemRB doc/en, gemrb-reference/facts | 13 (5%) | 13 (26%) |
+| GemRB source | 116 (50%) | 21 (42%) |
+| pitfalls.md or kb.py --src pitfalls | 4 (1%) | 28 (56%) |
+| kb.py (any) | 3 (1%) | 37 (74%) |
+| dsport .okf concepts (not tasks) | 227 (98%) | 43 (86%) |
+| `consulted:` line | 0 | 50 (100%) |
+| failing run -> pitfalls or kb | 0/95 (0%) | 14/14 (100%) |
+| GemRB source -> bundle or doc/en | 14/116 (12%) | 11/21 (52%) |
+| doc opened before source | 5/116 (4%) | 1/21 (4%) |
+
+Verdict per target:
+- **Pitfalls or kb.py in most runs that hit a failing run: met** (14/14, up from 0/95).
+- **GemRB bundle or doc/en in most runs that read GemRB source: met, narrowly** (11/21, up from 12%). The docs are still opened after the source in 20 of 21 runs: the guard hook's gemrb-facts note fires on the first source read, so the lookup comes second. Not a target, so no follow-up filed.
+- **`consulted:` in summary.log: met.** Every DONE / NEEDS-USER / FAILED session line from a session started after the merge has it; the 21 lines after 01:37:32 without it are sessions already running at the merge (until 02:01) and verifier `VERIFIED` lines, which have no closing summary.

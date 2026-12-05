@@ -313,7 +313,9 @@ def Press(target, mouse=False):
 	mouse: the driver posts a real left click at the button's centre instead (window frame + CHU frame),
 	so GemRB's hit test decides what gets it: a button outside its window, zero size or covered by another
 	control fails (the first two here, a covered one by what the wrong control does). F11, the sentinel,
-	follows the click. A mouse press may also click a TextEdit, to give it the key focus before a "type"
+	follows the click, which is posted with no hold between down and up ("hold": 0: a held button can
+	get SDL's garbage leave motion before the up, and the press is lost; task harness-lost-click-after-save).
+	A mouse press may also click a TextEdit, to give it the key focus before a "type"
 	(clicking a button takes the focus from it, as for a player). Posted clicks once seemed lost in the
 	menus; the cause was the doubled MenuTick timer (task chargen-press-mouse-click). The step's default
 	is mouse; "mouse": false keeps the F12 path."""
@@ -358,7 +360,8 @@ def Press(target, mouse=False):
 		if not (0 <= x < sw and 0 <= y < sh):
 			return "button centre (%d,%d) is off the screen" % (x, y)
 		_Sentinel(win)
-		Emit("click", at="%s/%s" % (alias, which), dx=x - sw // 2, dy=y - sh // 2, w=sw, delay=100, then="f11")
+		Emit("click", at="%s/%s" % (alias, which), dx=x - sw // 2, dy=y - sh // 2, w=sw, delay=100, then="f11", hold=0,
+		     win=[f["x"], f["y"], f["w"], f["h"]])
 		return None
 	# GEM_FUNCTIONX(12): window hotkeys run before the focused control (a TextEdit) sees the key; binding
 	# it again in the same window replaces the old one, stale ones in other windows never get the key
@@ -428,6 +431,7 @@ def Start():
 AIM_VAR = "DSHCLK"  # the clicked creature's Pos, (y << 16) | x (SaveObjectLocation)
 AIM_MIN_TICKS = 60  # an aim gives up only after its wall-time deadline AND this many aim ticks: under -j8 load
                     # one pickup_pile run gave up 5.6 s after the hover (2.4 s alone), just as the view arrived
+AIM_STILL_TICKS = 3  # consecutive Ticks with the view unmoved before a click is aimed (one can be a stalled frame)
 
 
 def AimExpired(a, now):
@@ -435,8 +439,8 @@ def AimExpired(a, now):
 
 
 def Aim(cur, now):
-	"""Blocking part of a creature click: once its Pos is known and the view has stood still for a tick
-	(the mouse rests on the window centre, so the area point under it only moves with the view), post the
+	"""Blocking part of a creature click: once its Pos is known and the view has stood still for
+	AIM_STILL_TICKS ticks (the mouse rests on the window centre, so the area point under it only moves with the view), post the
 	click at centre + (Pos - that point). The driver scales by its client width over the game width."""
 	from GUIDefines import SV_WIDTH, SV_HEIGHT
 	a = S["aim"]
@@ -447,6 +451,10 @@ def Aim(cur, now):
 	still, a["m"] = m == a.get("m"), m
 	a["n"] = a.get("n", 0) + 1
 	a["moved"] = a.get("moved", 0) + (not still)
+	# one still tick is not enough: a stalled frame (250 ms+ under load) leaves the view where it was for one
+	# Tick while it is still scrolling, and the click then lands short (dx 234, dy 234: aim-still-several-ticks)
+	a["run"] = a.get("run", 0) + 1 if still else 0
+	still = a["run"] >= AIM_STILL_TICKS
 	if pos and still and now < a.get("settle", 0):
 		# give MoveViewPoint / MoveViewObject time to run (actions, late under load: talk-click-serf-flaky):
 		# the point near the centre (within a quarter screen); after "settle" any still view will do (a
@@ -471,7 +479,8 @@ def Aim(cur, now):
 		     ticks=a["n"], moved=a["moved"])
 		return
 	# GemRB acts on clicks for the selected party members only
-	Emit("click", at=cur["click"], pos=[x, y], dx=dx, dy=dy, w=w, delay=100, selected=GemRB.GetSelectedSize())
+	Emit("click", at=cur["click"], pos=[x, y], dx=dx, dy=dy, w=w, delay=100, selected=GemRB.GetSelectedSize(),
+	     ticks=a["n"], moved=a["moved"])
 	S["wait_until"] = now + cur.get("time", 2000) / 1000.0
 	if cur.get("recenter", True):
 		S["recenter"] = S["wait_until"]       # follow the party again once the click is done
@@ -1108,7 +1117,10 @@ def _Tick():
 			if S.pop("prev_open", None):
 				Emit("fail", step=S["step"], msg="previous dialog still open", dlg=S["dlg"])
 			else:
-				Emit("fail", step=S["step"], msg="dialog did not start")
+				# the view and the selection at give-up: a centred click that started nothing (aim-still-several-ticks)
+				info = GemRB.GetAreaInfo()
+				Emit("fail", step=S["step"], msg="dialog did not start", selected=GemRB.GetSelectedSize(),
+				     view=[info["PositionX"], info["PositionY"]])
 			S["talk_wait"] = False
 		return
 	if cur and "until" in cur and S.get("until_wait"):
@@ -1246,7 +1258,9 @@ def _Tick():
 			return
 		# an area point: aimed the same way. MoveViewPoint is an action that may run late under load, and a
 		# blind click on the window centre then misses (pickup_pile clicked beside the pile, pickup-pile-flaky)
-		GemRB.ExecuteString("MoveViewPoint([%d.%d],0)" % tuple(st["click"]), 1)
+		# slot 0: the area (or what the mouse hovers), not Player1, whose queue holds the action behind a walk
+		# left from an earlier move step (yes_no_exit: the view never moved, aim-still-several-ticks)
+		GemRB.ExecuteString("MoveViewPoint([%d.%d],0)" % tuple(st["click"]), 0)
 		S["aim"] = {"deadline": now + st.get("aim_timeout", 5000) / 1000.0, "pt": tuple(st["click"]),
 		            "settle": now + 3.0}
 		Emit("hover", delay=300)

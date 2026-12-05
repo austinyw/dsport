@@ -11,7 +11,7 @@ generated:
 
 # Tavern drinks and rumours
 
-DS1 has no drinks screen and no tavern you can enter (the Headless Giant Tavern in the main city is only named, in the offer of GPL 145's speaker, `@4999`/`@5001`). So the first "tavern" is **Melkor, merchant of Gedron** (object 233, `ST000233`), who sits at his table at the Gedron carnival: his store gets a Drinks service beside Buy & Sell. Every name, price and text below is new content written by the port (task [tavern-drinks-rumors](/tasks/tavern-drinks-rumors.md)), drawn from DS1's own dialog facts.
+DS1 has no drinks screen and no tavern you can enter (the Headless Giant Tavern in the main city is only named, in the offer of GPL 145's speaker, `@4999`/`@5001`). So the first "tavern" is **Melkor, merchant of Gedron** (object 233, `ST000233`), who sits at his table at the Gedron carnival: his store gets a Drinks service beside Buy & Sell. Two more keepers followed (task tavern-rumours-more-regions): the Bowyer of Teaquetzl (object 283) and Serf, who sells crops on the sly in Draj's fields (object 234). Every name, price and text below is new content written by the port (task [tavern-drinks-rumors](/tasks/tavern-drinks-rumors.md)), drawn from DS1's own dialog facts.
 
 ## How it works (native engine features)
 - `tools/translate/rumours.py`: `TAVERNS[game][oid] = (rumour DLG, drinks)`, `RUMOURS[dlg] = [(trigger, text)]`. `stores.write_sources` calls it: drink names and rumours go into `strings.tra` (as journal texts do), the store YAML gets `drinks:` and `rumours:` (`plain/storesrc.py`), and the rumour DLG is written as `<src>/dlg/<RES>.d`, one root state per rumour.
@@ -42,3 +42,51 @@ DS1 has no drinks screen and no tavern you can enter (the Headless Giant Tavern 
 11. A defiler's magic leaves the ground grey and dead for years. Watch where Wyrmias walks: nothing grows there again.
 
 Sources: `@140`, `@204`, `@210`, `@226`/`@233`/`@234` (Wyrmias, the statue, the guards sold to Draj), `@173`/`@239` (Father Garyn, Teaquetzl, pith extract), `@242` (Linara), `@2193`/`@2195`/`@2323` (Kel, Jark), `@130` (silt horror). Rumours 1, 2, 3 and 11 describe Wyrmias as still in power: once the quest flag for his death is known they should get `!Global(...)` triggers and after-the-fact variants ([follow-up](/tasks/tavern-rumours-quest-state.md)).
+
+## The Bowyer of Teaquetzl (ST000283, rumours DSRUMTEA)
+| Drink | Price | Strength | Rumour chance |
+|---|---|---|---|
+| Well water | 2 | 0 | 50 % |
+| Kank nectar | 4 | 5 | 60 % |
+| Broy | 3 | 15 | 80 % |
+| Cactus wine | 7 | 25 | 100 % |
+
+Rumours (DSRUMTEA, all `True()`):
+1. Chahl founded this village. He broke his chains in Nibenay and crossed the Silt Sea on foot to get here. Slow of speech, they say, but nobody says it twice to his face.
+2. Kwerin came here a few years back, and folk like him well enough. Watch him at council, though. A man who smiles that much is counting the chairs.
+3. Katura is not Chahl's own blood; a mul has no children. He took her in, and he would tear down Draj with his hands for her. She goes wandering all the same.
+4. Chahl found the visionary stumbling through the desert, a halfling half dead from sun. Now he shouts that war will swallow every village. Most laugh. I am fletching arrows.
+5. Dominy built our well when Teaquetzl was founded, and it has never once run dry. That is why my water is cheap here. Ask him about it and he will talk until the moons rise.
+6. The armorer is not allowed to sell to strangers, and neither am I, by the council's word. Bring a nod from Chahl, or keep your voice down when you buy.
+7. The Drajian army is massing. If the other slave villages do not stand with us, our bones will be bleaching in the sun before the season turns.
+8. We sent word to Gedron for warriors, and heard nothing back. Something is wrong there. Free folk do not go quiet all at once.
+9. Quirri feathers make the truest fletching on Athas. The birds nest out on the scrub; I pay well for the long tail feathers, if you happen to shoot one.
+10. The forge is open to anyone who needs it. Our smith has no time to make anything for you; every hand in the village is beating out armor for the war.
+11. Old Nibenay still wants its slaves back, they say, and its templars have long memories. Chahl took something from a templar there when he ran, and it was not gold.
+
+Sources: `@1212`-`@1262` (Chahl, Kwerin, Katura, the visionary, Dominy's well, the war), `@1311`/`@1314` (Chahl's past), `@1606`-`@1632` (the Bowyer, quirri arrows, the council's ban, the forge).
+
+## Serf, in Draj's fields (ST000234, rumours DSRUMDRJ)
+| Drink | Price | Strength | Rumour chance |
+|---|---|---|---|
+| Lemon water | 3 | 0 | 50 % |
+| Grape juice | 5 | 5 | 60 % |
+| Pear cider | 4 | 15 | 80 % |
+| Field beer | 6 | 25 | 100 % |
+
+Rumours (DSRUMDRJ, all `True()`):
+1. Don't look at the guards, and they won't look at you. Every cup I pour, I'm stealing from some noble's table. That's the best taste of all.
+2. More guards on the gates every day. They're getting ready for a big campaign, but nobody tells us who it's against. Some slave village out in the desert, I'd wager.
+3. Old One-Eye is the wisest of us. He keeps to the middle of the field. He lost the eye to a sink worm on the scrub plains, and he will tell you the desert is worse than the whip.
+4. That stone thing in the field was here before the city was built. There was a great gem set in it once. Somebody pried it out years ago, and nobody has seen it since.
+5. The bone-wall to the east has a weak spot. I'm not saying I know where. I'm saying a strong arm and a heavy hammer might find it.
+6. Tectuktitlay has not been seen in a long while. The templars squabble and panic like kanks without a queen. Good. Let them eat each other.
+7. Someone called Dagolar lives near the city. You can get into his domain through the sewers, they say. Nobody who went in has come out.
+8. A templar once followed Dagolar to see what he was about. Now he's part of a statue down in the dark, they say, still alive and screaming. Curiosity is a poor trade.
+9. The old slaves tend the crops. The strong ones go to the pits or the pyramid. Pray you never get strong enough to be worth the trouble.
+10. Escaped slaves build villages out in the waste. Most dry up within a year, and their people come crawling back. Water is the real master out there.
+11. Psionicists from the institute in Draj wander off sometimes, chasing some old path in the sand. One of them forgot his own name doing it, or so he wishes.
+
+Sources: `@3966`-`@4032` (the fields, Old One-Eye, the guards, the bone-wall, the stone thing and its stolen gem, the campaign, Serf's secret crops), `@177`/`@4043`-`@4078` (Dagolar), `@2425`/`@2570`/`@2576` (Tectuktitlay), `@3771` (Maris).
+
+Teaquetzl is checked by scenario `tavern_drinks_teaquetzl` (Gedron by `tavern_drinks`). Teaquetzl's well water is the cheapest drink in DS1 because its well has never failed (`@1249`); Serf pours fruit drinks from the crops he steals. Rumours that state the situation before the party acts (Teaquetzl waiting for Gedron, the campaign, Tectuktitlay gone, Dagolar alive) should get quest triggers later, as Gedron's ([follow-up](/tasks/tavern-rumours-quest-state.md)).

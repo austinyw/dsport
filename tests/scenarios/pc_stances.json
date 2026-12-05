@@ -1,6 +1,6 @@
 {
   "name": "pc_stances",
-  "about": "Every PC shows its Dark Sun figure (OJFF 300-313 as animations 0x6F00-0x6F0D by race and sex, tools/actors.py pc_figures; pc-animation) in every stance: Player1 plays ready, damage, head turn, cast, attack, die and sleep in the arena and in D1RG1A, die and sleep lying down (shots arena_die, arena_sleep); in D1RG1A Player1 and Jark (DS106, an SCMD-2 creature) play SetSequence(0), DS1's melee attack from the combat BMP (shot d1rg1a_attack, creature-attack-sequence); no 'Couldn't create animationfactory' line may appear. Right after the announcer the scenario removes the bout's fighters with DestroySelf (ActionOverride through Player1): no fighter dies, so the bout never ends (DSBOUT stays 1) and the arena stage machine, which holds every script dialog while DSBOUT = 1, never opens 'Step forward' (S002C980) or 'Citizens of Draj!' (S002DEFB). Such a dialog freezes Player1's actions (DF_FREEZE_SCRIPTS) and the LeaveAreaLUA never runs (pc-stances-flaky). Turning the area script off with ChangeAIScript(\"\",7) as the area did not hold under -j4 load: the action is queued on the area, and in some runs three calls never took effect (pc-stances-load-timeout).",
+  "about": "Every PC shows its Dark Sun figure (OJFF 300-313 as animations 0x6F00-0x6F0D by race and sex, tools/actors.py pc_figures; pc-animation) in every stance: Player1 plays ready, damage, head turn, cast, attack, die and sleep in the arena and in D1RG1A, damage crouched and die and sleep lying down, from the combat BMP's frames 12 and 13 (shots arena_damage, arena_die, arena_sleep; combat-bmp-hit-die-frames); in D1RG1A Player1 and Jark (DS106, an SCMD-2 creature) play SetSequence(0), DS1's melee attack from the combat BMP (shot d1rg1a_attack, creature-attack-sequence); no 'Couldn't create animationfactory' line may appear. Right after the announcer the scenario removes the bout's fighters with DestroySelf (ActionOverride through Player1): no fighter dies, so the bout never ends (DSBOUT stays 1) and the arena stage machine, which holds every script dialog while DSBOUT = 1, never opens 'Step forward' (S002C980) or 'Citizens of Draj!' (S002DEFB). Such a dialog freezes Player1's actions (DF_FREEZE_SCRIPTS) and the LeaveAreaLUA never runs (pc-stances-flaky). Turning the area script off with ChangeAIScript(\"\",7) as the area did not hold under -j4 load: the action is queued on the area, and in some runs three calls never took effect (pc-stances-load-timeout).",
   "start": {"area": "D1RG2A", "pos": [2100, 1060]},
   "timeout": 90,
   "steps": [
@@ -26,7 +26,12 @@
     {"do": "SetSequence(2)"}, {"wait": 600},
     {"do": "SetSequence(11)"}, {"wait": 600},
     {"py": "a = [GemRB.GetPlayerStat(p, 205) for p in range(1, GemRB.GetPartySize() + 1)]\nassert a and all(0x6F00 <= x < 0x6F0E for x in a), [hex(x) for x in a]", "label": "every PC uses a Dark Sun party figure"},
+    {"do": "MoveViewObject(Player1,0)"}, {"wait": 300},
     {"shot": "arena_stances"},
+    {"py": "GemRB.SetTimer(lambda: GemRB.ExecuteString('SetSequence(4)', 1), 100, 40)", "label": "Player1 takes damage again every 100 ms: one hit (~270 ms) is shorter than a harness step"},
+    {"wait": 300},
+    {"shot": "arena_damage"},
+    {"wait": 4200},
     {"do": "SetSequence(5)"}, {"wait": 800},
     {"shot": "arena_die"},
     {"do": "SetSequence(16)"}, {"wait": 600},

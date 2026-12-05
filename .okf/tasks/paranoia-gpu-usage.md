@@ -3,7 +3,8 @@ type: task
 title: 'GPU spikes to 100% during builds and test runs, but no process accounts for it'
 description: 'Diagnose who uses the NVIDIA 3D engine while workers build and run scenarios (something else on the machine, or our own harness/GemRB setup using GPU it does not need), and cut that use if it is ours so builds and tests run more efficiently.'
 status: draft
-task_state: open
+task_state: done
+verify_none: harness run setting (cfg CapFPS for hidden runs); proven by a passing `harness.py --all` and `--all --ds2` receipt and the per-process GPU/CPU readings in the outcome
 priority: 4
 size: M
 depends_on: []
@@ -49,3 +50,28 @@ This is a diagnosis task first. A fix only when the evidence points at our own p
 
 ## Done when
 The source of the 100% spikes is named with a recording that shows it. If it is our process, a measured change reduces it (spike rate or suite wall time) without new scenario failures; if it is not ours, the culprit is written down for the user.
+
+## Outcome (2026-12-04)
+**It is ours: every hidden GemRB renders at the monitor's 144 Hz.** GemRB's default `CapFPS=0` requests VSync,
+and VSync on a hidden desktop still paces to the NVIDIA display's refresh rate (144 Hz). Details, numbers and
+how to measure: [GPU use of harness runs](/reference/gpu-usage.md).
+- One idle GemRB, own 3D `Running Time` + CPU time over 10 s: default 1.2% 3D / 19.8% of a core; `CapFPS=-1`
+  10.5% / 89.4%; `CapFPS=30` 0.5% / 4.8%. No launch burst (1-2% per second from the first second).
+- Under today's load (8-9 GemRB at the machine-wide slot cap, plus this worktree's `--all -j4`), the busiest
+  engine peaked at 27% 3D (mean 12%), every other engine below 5%, across 60 samples: **no 100% spikes now**.
+  The 2026-12-03 spikes came with ~16 GemRB at once (before [harness-instance-cap](/tasks/harness-instance-cap.md)
+  set the cap to 8). nvidia-smi `utilization.gpu` reads about twice the per-process counter sum (18% vs 10%), so
+  part of the "rows add to 14%, total 100%" gap is how the totals are counted. I could not reproduce 16
+  instances without taking other workers' slots, so the user's Task Manager recheck is a follow-up.
+- **Fix**: `harness.HIDDEN_FPS` (default 30, `DS_HARNESS_FPS`, 0 = VSync) writes `CapFPS` into every hidden
+  run's cfg; `--foreground` / `--keep-open` / manual runs keep VSync; a scenario's own cfg `CapFPS` wins. That
+  cuts each hidden GemRB to ~1/4 of its CPU and ~1/2 of its GPU.
+- Suites with the cap: DS1 `--all -j4` 131/131 passed (1449 s, under other workers' load); DS2 `--all --ds2 -j4` 14/17,
+  the same three as the DS2 baseline (`ds2_allegiance` crash, `ds2_death_give`, `ds2_journal_end`, see
+  [ds2-allegiance-full-build](/tasks/ds2-allegiance-full-build.md)); with `DS_HARNESS_FPS=0` (VSync)
+  `ds2_allegiance` and `ds2_death_give` fail the same way, so the cap does not cause them.
+  An uncapped DS1 `--all -j4` just before passed 108/108 before its 30 min background limit cut it off; wall
+  times are not comparable (machine load changed between runs).
+- Follow-ups: [gpu-spikes-recheck](/tasks/gpu-spikes-recheck.md) (user looks at Task Manager under full worker
+  load), [harness-slots-recalibrate-fps](/tasks/harness-slots-recalibrate-fps.md) (the cap was calibrated at
+  144 fps per instance; more slots may fit now).

@@ -17,6 +17,10 @@ TAVERNS = {
     'ds1': {
         233: ('DSRUMGED', [("Water, a full cup", 4, 0), ("Kank nectar", 4, 5), ("Broy", 3, 15),
                            ("Spiced wine", 8, 25)]),     # Melkor, merchant of Gedron
+        283: ('DSRUMTEA', [("Well water", 2, 0), ("Kank nectar", 4, 5), ("Broy", 3, 15),
+                           ("Cactus wine", 7, 25)]),     # the Bowyer of Teaquetzl
+        234: ('DSRUMDRJ', [("Lemon water", 3, 0), ("Grape juice", 5, 5), ("Pear cider", 4, 15),
+                           ("Field beer", 6, 25)]),      # Serf, selling crops in Draj's fields
     },
 }
 
@@ -45,6 +49,58 @@ RUMOURS = {
                    "it should cost you more too."),
         ('True()', "A defiler's magic leaves the ground grey and dead for years. Watch where Wyrmias walks: "
                    "nothing grows there again."),
+    ],
+    # Teaquetzl: @1212-@1262 (Chahl, Kwerin, Katura, the visionary, Dominy's well, the war with Draj),
+    # @1311/@1314 (Chahl's past), @1606-@1632 (the Bowyer, quirri arrows, the council, the forge)
+    'DSRUMTEA': [
+        ('True()', "Chahl founded this village. He broke his chains in Nibenay and crossed the Silt Sea on "
+                   "foot to get here. Slow of speech, they say, but nobody says it twice to his face."),
+        ('True()', "Kwerin came here a few years back, and folk like him well enough. Watch him at council, "
+                   "though. A man who smiles that much is counting the chairs."),
+        ('True()', "Katura is not Chahl's own blood; a mul has no children. He took her in, and he would "
+                   "tear down Draj with his hands for her. She goes wandering all the same."),
+        ('True()', "Chahl found the visionary stumbling through the desert, a halfling half dead from sun. "
+                   "Now he shouts that war will swallow every village. Most laugh. I am fletching arrows."),
+        ('True()', "Dominy built our well when Teaquetzl was founded, and it has never once run dry. That is "
+                   "why my water is cheap here. Ask him about it and he will talk until the moons rise."),
+        ('True()', "The armorer is not allowed to sell to strangers, and neither am I, by the council's word. "
+                   "Bring a nod from Chahl, or keep your voice down when you buy."),
+        ('True()', "The Drajian army is massing. If the other slave villages do not stand with us, our bones "
+                   "will be bleaching in the sun before the season turns."),
+        ('True()', "We sent word to Gedron for warriors, and heard nothing back. Something is wrong there. "
+                   "Free folk do not go quiet all at once."),
+        ('True()', "Quirri feathers make the truest fletching on Athas. The birds nest out on the scrub; I pay "
+                   "well for the long tail feathers, if you happen to shoot one."),
+        ('True()', "The forge is open to anyone who needs it. Our smith has no time to make anything for you; "
+                   "every hand in the village is beating out armor for the war."),
+        ('True()', "Old Nibenay still wants its slaves back, they say, and its templars have long memories. "
+                   "Chahl took something from a templar there when he ran, and it was not gold."),
+    ],
+    # Draj's fields: @3966-@4032 (the fields, Old One-Eye, the guards, the bone-wall, the stone thing and its
+    # stolen gem, the campaign, Serf's crops), @177/@4043-@4078 (Dagolar), @2425/@2570/@2576 (Tectuktitlay)
+    'DSRUMDRJ': [
+        ('True()', "Don't look at the guards, and they won't look at you. Every cup I pour, I'm stealing from "
+                   "some noble's table. That's the best taste of all."),
+        ('True()', "More guards on the gates every day. They're getting ready for a big campaign, but nobody "
+                   "tells us who it's against. Some slave village out in the desert, I'd wager."),
+        ('True()', "Old One-Eye is the wisest of us. He keeps to the middle of the field. He lost the eye to a "
+                   "sink worm on the scrub plains, and he will tell you the desert is worse than the whip."),
+        ('True()', "That stone thing in the field was here before the city was built. There was a great gem "
+                   "set in it once. Somebody pried it out years ago, and nobody has seen it since."),
+        ('True()', "The bone-wall to the east has a weak spot. I'm not saying I know where. I'm saying a "
+                   "strong arm and a heavy hammer might find it."),
+        ('True()', "Tectuktitlay has not been seen in a long while. The templars squabble and panic like "
+                   "kanks without a queen. Good. Let them eat each other."),
+        ('True()', "Someone called Dagolar lives near the city. You can get into his domain through the "
+                   "sewers, they say. Nobody who went in has come out."),
+        ('True()', "A templar once followed Dagolar to see what he was about. Now he's part of a statue down "
+                   "in the dark, they say, still alive and screaming. Curiosity is a poor trade."),
+        ('True()', "The old slaves tend the crops. The strong ones go to the pits or the pyramid. Pray you "
+                   "never get strong enough to be worth the trouble."),
+        ('True()', "Escaped slaves build villages out in the waste. Most dry up within a year, and their "
+                   "people come crawling back. Water is the real master out there."),
+        ('True()', "Psionicists from the institute in Draj wander off sometimes, chasing some old path in "
+                   "the sand. One of them forgot his own name doing it, or so he wishes."),
     ],
 }
 

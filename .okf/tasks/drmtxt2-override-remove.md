@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 3
 size: S
-depends_on: [/tasks/drmtxt2-upstream-mr.md]
+depends_on: [/tasks/ship-merged-upstream-fixes.md]
 touches: [gemrb/override/drmtxt2.2da]
 tags: [gemrb, upstream, rest]
 generated:
@@ -32,3 +32,15 @@ The port carries no placeholder table that only works around an engine crash.
 
 ## Depends on
 - [drmtxt2-upstream-mr](/tasks/drmtxt2-upstream-mr.md)
+## Status (2026-12-04, blocked)
+- Checked: no drmtxt2 PR on gemrb/gemrb (`gh pr list --author austinyw`), `pr-drmtxt2-upstream-mr` is not on `austinyw/gemrb` (`git ls-remote` empty), and [drmtxt2-upstream-mr-submit](/tasks/drmtxt2-upstream-mr-submit.md) is `needs-user`.
+- The GemRB the port ships (`D:\Downloads\gemrb\gemrb-wt\ship`, head b774c087d) still has the unchecked `GetResourceStream("drmtxt2", ...)->Size()` at `gemrb/core/Game.cpp:1990`, so deleting the override now brings the rest crash back.
+- Nothing changed in the port.
+
+## Open questions (user)
+1. Wait for the upstream merge (push `pr-drmtxt2-upstream-mr` and open the PR, see the submit task), or cherry-pick `04fe2d2df` onto `ship` and rebuild the shipped GemRB now?
+2. When either is done, set this task `open` again; the work is then: delete `gemrb/override/drmtxt2.2da`, rebuild, run `rest_clock` and the rest button.
+
+Note (2026-12-05): #2612 is merged into GemRB master (`3b01ed660`); still waits for a GemRB release the port ships.
+
+**Reopened (user, 2026-12-05):** no longer waits for a GemRB release. Players will run a release new enough to have the fix (the port may require it), so drop the workaround once [ship-merged-upstream-fixes](/tasks/ship-merged-upstream-fixes.md) has put the fix on `ship-install`, and validate there.

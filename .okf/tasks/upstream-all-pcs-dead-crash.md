@@ -3,7 +3,7 @@ type: task
 title: 'Offer GemRB upstream a fix for the quicksave/rest crash with every PC dead'
 description: 'In protagonist mode 2 (IWD) the death screen opens 10 ticks after the last PC is STATE_DEAD; a quicksave or rest key in those ticks reaches GetPC(0, true) == nullptr in CanSave / CanPartyRest and crashes. Reproduced on 0.9.5; same code on master.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 verify_none: 'upstream GemRB fix; its proof is tests/repro/all_pcs_dead_{save,rest,control}.json, outside the suite, run with DS_GEMRB on the patched install (results in the task)'
@@ -47,3 +47,5 @@ The upstream work is done (above); only the dsport merge is stuck. `session.py f
 - Choose: (a) `session.py finish upstream-all-pcs-dead-crash --force "docs and out-of-suite repro json only"`, (b) wait until main has a DS2 baseline (or those four are fixed), then rerun `harness.py --all --ds2` here and finish, or (c) promote [receipt-repro-scope](/tasks/receipt-repro-scope.md) so `tests/repro/` stops asking for suite receipts.
 
 **Answer (user, 2026-12-05):** (c). [receipt-repro-scope](/tasks/receipt-repro-scope.md) now lives on main (open, P2; this branch's copy was removed so the merge does not conflict). When it is merged, rebase or merge main here, keep the DS1 receipt current, and run `session.py finish upstream-all-pcs-dead-crash`. The upstream PR is then re-verified under "Everything verified for real" ([GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md)) before upstream-all-pcs-dead-crash-submit.
+
+**Resumed (agent, 2026-12-05):** main (with receipt-repro-scope) merged into this branch; `tests/repro/all_pcs_dead_*.json` now scope the gate to DS1 only. No game input touched since the 131/131 DS1 run, so `session.py start` printed BUILD not needed. Task back to done for the verifier.

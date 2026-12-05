@@ -2,10 +2,11 @@
 
 Usage (from the main checkout, in a plain PowerShell window, not inside a Claude session):
   .venv/Scripts/python.exe tools/workers.py [-n N] [--idle-min M] [--once] [--task SLUG] [--model M] [--budget USD]
-                                [--verifier claude|off]
+                                [--verifier claude|gemini|off]
   .venv/Scripts/python.exe tools/workers.py --watch [LOG]
 
-Each worker loops: `session.py start --dry-run --agent claude`; if a task (or an orphan) is free, run
+Each worker loops: `session.py start --dry-run --agent claude --worker` (a worker never takes a task tagged
+`needs-quiet`, which needs no other GemRB running; not even with --task); if a task (or an orphan) is free, run
 `claude -p <prompt> --permission-mode auto --output-format stream-json --verbose` in the main checkout. That session does one
 task through the AGENTS.md session loop (start, work, finish; a blocker becomes task_state: needs-user)
 and exits, so every task starts with an empty context (the /clear of the manual loop). Nothing free:
@@ -26,7 +27,10 @@ a session reports the 5-hour limit hit (or above 85 %) no worker starts another 
                 model, no Edit/Write) checks it in its worktree against a fixed checklist and must run things.
                 pass: workers.py runs session.py finish. fail (or finish refusing): the reasons go into the task
                 file under "## Verifier", task_state open (needs-user at the 2nd fail), the worktree and claim
-                stay and a later start resumes it as an orphan. off (default until its smoke test passed).
+                stay and a later start resumes it as an orphan. Default claude (since 2026-12-05); off: the
+                worker finishes its own task.
+                gemini: the same check by Antigravity (`agy -p` in WSL, its edit and subagent tools denied,
+                stopped after AGY_TIMEOUT_MIN; no dollar figure, summary.log shows its tokens).
   --selftest    check the verdict parsing and the task-file update in a throwaway repo
   --watch [LOG] follow a running session (default: the newest log) as one line per tool call or text,
                 until it ends; run it in a second window
@@ -43,6 +47,7 @@ is the result) and work/worker-logs/summary.log.
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -58,7 +63,9 @@ STOP = os.path.join(MAIN, 'work', 'workers.stop')
 SESSION = os.path.join(MAIN, 'tools', 'session.py')
 # claude_guard's LONG_JOB minus mainbuild.py: main's detached rebuilder serves every session and is not killed
 LONG_JOB = re.compile(r'\b(harness|build_game|build_ds2|gemrb_build)\.py\b', re.I)
-MAX_TURNS = 150        # a runaway guard only: finished tasks took 26-220 turns (2026-12-01 logs)
+# a runaway guard only: finished tasks took 26-220 turns (2026-12-01 logs); at 150 three sessions were killed
+# mid-task (2026-12-04). claude_guard.py's post hook tells the session when 40 and 15 turns are left.
+MAX_TURNS = 220
 PROMPT = f"""You are an unattended worker: nobody reads this session while it runs. Do exactly ONE task
 through the AGENTS.md session loop, then stop.
 1. In the main checkout run `.venv/Scripts/python.exe tools/session.py start{{start_args}}`. If it exits
@@ -75,7 +82,8 @@ through the AGENTS.md session loop, then stop.
 4. Every follow-up you find (including the work that waits for a needs-user answer) becomes a task file
    in .okf/tasks/ in this task's commit, without asking (AGENTS.md, "File follow-up tasks yourself"), with
    `task_state: proposed` and `parent: <this task's slug>`: the user promotes it before anyone claims it.
-   Only a fix for a failing suite scenario is filed `task_state: open` (priority 1-2).
+   Only a fix for a failing suite scenario is filed `task_state: open` (priority 1-2) with the tag
+   `suite-fix`; `session.py finish` turns any other `open` task your branch adds into `proposed`.
 5. Finish: stop every background task (TaskStop), ExitWorktree with keep, then in the main checkout
    `.venv/Scripts/python.exe tools/session.py finish <slug>`. If finish refuses the merge (the suite gate),
    do what it says in the worktree and finish again; never pass `--force` (the user's alone).{{finish_rule}}
@@ -94,8 +102,8 @@ through the AGENTS.md session loop, then stop.
    pipe command output through Select-String or `Select-Object -Last N`; send build and test output to a
    file and read its tail. Don't retry a failed command unchanged.
 Do not start a second task. End with exactly five lines: `slug: <slug>`, `outcome: done | needs-user |
-failed | parked` (parked: only when the guard hook said the user stopped the workers and you saved WIP and
-ended without finish), `why: <one sentence>`, `proposed: <new task slugs, or none>`, `consulted: <doc paths and kb.py
+failed | parked` (parked: only when the guard hook said the user stopped the workers or the turns are running
+out, and you saved WIP and ended without finish), `why: <one sentence>`, `proposed: <new task slugs, or none>`, `consulted: <doc paths and kb.py
 queries you used, or none>`."""
 
 FINISH_RULE = """
@@ -148,6 +156,19 @@ VERIFY_CHECKS = ('check-done-when', 'check-scenarios', 'check-loosened', 'check-
 VERIFY_FAILS = 2        # this many verifier fails send the task to needs-user
 # The verifier only judges: no subagents and no file edits (workers.py writes its verdict into the task file).
 VERIFY_DISALLOWED = 'Agent,Task,Edit,Write,NotebookEdit'
+# --verifier gemini (task-verifier-gemini): the Antigravity CLI `agy` in WSL. On this Windows 10 machine the
+# Windows agy has no Auto mode and headless runs deny every command; its allow rules match only exact command
+# lines; skipping all permissions is not ours to choose. WSL's agy runs commands in its terminal sandbox
+# without asking, Windows .exe interop included. Deny rules (a --settings file) block its file-edit and subagent tools.
+AGY_TIMEOUT_MIN = 120   # agy has no turn or cost cap: --print-timeout ends a run that long
+AGY_SETTINGS = {'permissions': {'deny': [
+    'write_file', 'write_file(*)', 'edit_file', 'replace_file_content', 'multi_replace_file_content',
+    'write_to_file', 'sed_file', 'notebook_edit', 'invoke_subagent', 'define_subagent', 'browser_subagent',
+    'run_workflow']}}
+GEMINI_NOTE = """
+You run as Antigravity in WSL (bash, cwd = the worktree's /mnt/d path). Run Windows programs by their /mnt/d
+path with `< /dev/null` (WSL interop hangs on the terminal's stdin) and `-u` for python.exe; use `git.exe -C .`
+for git, since the worktree's .git file holds a Windows path. You cannot edit files: your edit tools are denied."""
 SUMMARY = ('slug', 'outcome', 'why', 'proposed', 'consulted')  # the session's closing lines, for summary.log
 MODEL = 'opus'          # pinned: without --model a worker follows the user's default (Fable: about 2x Opus)
 BUDGET = 10.0           # USD per session at list prices; ordinary tasks cost 1-7, a /code-review max 17-57
@@ -195,13 +216,15 @@ def proposed_count():
 
 
 def task_free():
-    r = subprocess.run([paths.VENV, SESSION, 'start', '--dry-run', '--agent', 'claude'], cwd=MAIN,
+    r = subprocess.run([paths.VENV, SESSION, 'start', '--dry-run', '--agent', 'claude', '--worker'], cwd=MAIN,
                        capture_output=True, text=True)
     return r.returncode == 0, (r.stdout or r.stderr).strip().splitlines()[-1:] or ['']
 
 
-def child_env():
+def child_env(role='worker'):
     env = dict(os.environ)
+    env['CLAUDE_WORKER_MAX_TURNS'] = str(MAX_TURNS)   # claude_guard.py warns as the session nears the cap
+    env['CLAUDE_WORKER_ROLE'] = role
     for k in ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT'):
         env.pop(k, None)                    # a session launched from inside Claude Code must not look nested
     # headless: `claude -p` still runs the user's hooks; their ding/tab-attention hooks exit when this is set
@@ -226,6 +249,12 @@ def final_result(path):
     A session that waits on a background task writes one result per wake-up: the last one has the final
     text and the cumulative total_cost_usd, but its num_turns counts only the last wake-up."""
     res = [e for e in events(path) if e.get('type') == 'result']
+    for e in events(path):          # agy's result: {"event": "result", "result": {status, response, ...}}
+        r = e.get('result') if e.get('event') == 'result' else None
+        if isinstance(r, dict):
+            res.append({'type': 'result', 'result': r.get('response') or '', 'num_turns': r.get('num_turns'),
+                        'is_error': r.get('status') != 'SUCCESS' or bool(r.get('finished_reason')),
+                        'total_cost_usd': None, 'usage': r.get('usage')})
     if not res:
         raise ValueError(f'no result event in {path}')
     return dict(res[-1], num_turns=sum(e.get('num_turns') or 0 for e in res))
@@ -297,7 +326,7 @@ def watch(path=None):
                 return
 
 
-def launch(claude, prompt, out, cwd, model, budget, disallowed):
+def launch(claude, prompt, out, cwd, model, budget, disallowed, role='worker'):
     """Run one `claude -p` session with PROMPT on stdin, its stream-json events written live to OUT; return the
     exit code."""
     with open(out, 'w', encoding='utf-8') as f:
@@ -313,7 +342,7 @@ def launch(claude, prompt, out, cwd, model, budget, disallowed):
                 '--output-format', 'stream-json',
                 '--verbose',
             ],
-            cwd=cwd, env=child_env(), stdin=subprocess.PIPE, stdout=f,
+            cwd=cwd, env=child_env(role), stdin=subprocess.PIPE, stdout=f,
             stderr=subprocess.STDOUT, text=True, encoding='utf-8'
         )
         with _lock:
@@ -322,6 +351,40 @@ def launch(claude, prompt, out, cwd, model, budget, disallowed):
         threading.Thread(target=kill_jobs_on_stop, args=(p.pid, done), daemon=True).start()
         try:
             p.communicate(prompt)
+        finally:
+            done.set()
+        with _lock:
+            _procs.discard(p)
+    return p.returncode
+
+
+def wsl_path(p):
+    """D:\\foo\\bar -> /mnt/d/foo/bar (a path already POSIX is returned as is)."""
+    p = os.path.abspath(p) if os.name == 'nt' else p
+    if len(p) >= 3 and p[1] == ':' and p[0].isalpha():
+        return f'/mnt/{p[0].lower()}/' + p[3:].replace('\\', '/')
+    return p
+
+
+def launch_gemini(prompt, out, cwd):
+    """Run one headless Antigravity session (`agy -p` in WSL, cwd = CWD) with PROMPT on stdin as a stream-json
+    user message, its events written live to OUT; return the exit code. final_result reads its result event."""
+    os.makedirs(os.path.join(cwd, 'build'), exist_ok=True)
+    settings = os.path.join(cwd, 'build', 'agy-verifier-settings.json')
+    with open(settings, 'w', encoding='utf-8') as f:
+        json.dump(AGY_SETTINGS, f)
+    cmd = (f'cd {shlex.quote(wsl_path(cwd))} && exec agy --settings {shlex.quote(wsl_path(settings))} '
+           f'--input-format stream-json --output-format stream-json --print-timeout {AGY_TIMEOUT_MIN}m -p=')
+    msg = json.dumps({'event': 'user', 'message': {'content': prompt}}) + '\n'
+    with open(out, 'w', encoding='utf-8') as f:
+        p = subprocess.Popen(['wsl.exe', '-e', 'bash', '-lc', cmd], cwd=cwd, stdin=subprocess.PIPE, stdout=f,
+                             stderr=subprocess.STDOUT, text=True, encoding='utf-8')
+        with _lock:
+            _procs.add(p)
+        done = threading.Event()
+        threading.Thread(target=kill_jobs_on_stop, args=(p.pid, done), daemon=True).start()
+        try:
+            p.communicate(msg)
         finally:
             done.set()
         with _lock:
@@ -425,7 +488,7 @@ def run_session(wid, claude, task, model, budget, verifier=False):
         ok = False
         log(f'w{wid} ERROR {mins:.0f} min, exit {rc}, no JSON result: see {out}')
     if verifier and label == 'DONE' and fields.get('slug') and not os.path.exists(STOP):
-        ok = verify(wid, claude, fields['slug'].strip('` '), model, budget) and ok
+        ok = verify(wid, claude, fields['slug'].strip('` '), model, budget, verifier) and ok
     return ok, ok and 'NO TASK' in ' '.join(text), limited
 
 
@@ -443,8 +506,9 @@ def _git(wt, *args):
                           errors='replace')
 
 
-def verify_prompt(wt, slug, budget):
-    """The verifier's prompt: the checklist, the task file, the branch's diffstat and the author's receipts."""
+def verify_prompt(wt, slug, budget, kind='claude'):
+    """The verifier's prompt: the checklist, the task file, the branch's diffstat and the author's receipts
+    (KIND gemini: the VENV as a WSL path, agy's time limit instead of the turn and dollar caps, GEMINI_NOTE)."""
     with open(os.path.join(wt, '.okf', 'tasks', slug + '.md'), encoding='utf-8') as f:
         task = f.read().strip()
     stat = _git(wt, 'diff', 'main...HEAD', '--stat').stdout.strip() or '(no changes)'
@@ -457,6 +521,11 @@ def verify_prompt(wt, slug, budget):
     values = {'slug': slug, 'venv': paths.VENV, 'max_turns': str(MAX_TURNS), 'budget': f'{budget:g}',
               'stat': stat, 'receipts': '\n'.join(receipts) or '(none)', 'task': task}
     prompt = VERIFY_PROMPT
+    if kind == 'gemini':
+        values['venv'] = wsl_path(paths.VENV)
+        prompt = prompt.replace('You are capped at {max_turns} turns and ${budget}',
+                                f'You are stopped after {AGY_TIMEOUT_MIN} minutes')
+        prompt = prompt.replace('\n\nAnswer each check', GEMINI_NOTE + '\n\nAnswer each check', 1)
     for k, v in values.items():         # task last: its text may hold other {placeholders}
         prompt = prompt.replace('{' + k + '}', v)
     return prompt
@@ -489,7 +558,7 @@ def record_fail(wt, slug, reasons, checks):
     return state
 
 
-def verify(wid, claude, slug, model, budget):
+def verify(wid, claude, slug, model, budget, kind='claude'):
     """Run a fresh verifier session in SLUG's worktree. Pass: session.py finish merges it. Fail (or finish
     refusing): the reasons go into the task file (open, or needs-user after VERIFY_FAILS) and the worktree and
     claim stay, so a later start resumes it as an orphan. Return False only when the verifier run itself failed (no
@@ -502,11 +571,14 @@ def verify(wid, claude, slug, model, budget):
     out = os.path.join(LOGS, f'w{wid}-{time.strftime("%Y%m%d-%H%M%S")}-verify.jsonl')
     t0 = time.time()
     try:
-        prompt = verify_prompt(wt, slug, budget)
+        prompt = verify_prompt(wt, slug, budget, kind)
     except OSError as e:
         log(f'w{wid} VERIFY-ERROR {slug}: {e}')
         return False
-    rc = launch(claude, prompt, out, wt, model, budget, VERIFY_DISALLOWED)
+    if kind == 'gemini':
+        rc = launch_gemini(prompt, out, wt)
+    else:
+        rc = launch(claude, prompt, out, wt, model, budget, VERIFY_DISALLOWED, role='verifier')
     mins = (time.time() - t0) / 60
     note_limit(out)
     try:
@@ -515,7 +587,9 @@ def verify(wid, claude, slug, model, budget):
         res = {'is_error': True}
     f = fields_of((res.get('result') or '').strip().splitlines(), VERIFY_CHECKS + ('verdict', 'reasons'))
     verdict = f.get('verdict', '').lower()
-    cost = f'{mins:.1f} min, {res.get("num_turns", "?")} turns, ${res.get("total_cost_usd") or 0:.2f}'
+    cost = f'{mins:.1f} min, {res.get("num_turns", "?")} turns, ' + (
+        f'gemini {(res.get("usage") or {}).get("total_tokens", "?")} tokens' if kind == 'gemini'
+        else f'${res.get("total_cost_usd") or 0:.2f}')
     if rc or res.get('is_error') or verdict not in ('pass', 'fail'):
         # a crash or a limit is no judgement: the task stays as it is; a later start resumes it as an orphan
         log(f'w{wid} VERIFY-ERROR {slug} {cost}: no verdict (exit {rc}); task left as is  ({out})')
@@ -596,6 +670,23 @@ def selftest():
             assert _git(wt, *a).returncode == 0, a     # signed like any commit (the user's global config)
         prompt = verify_prompt(wt, 'smoke', 3)
         assert '# Smoke {stat}' in prompt and '(no changes)' in prompt and '{slug}' not in prompt, prompt[-400:]
+        g = verify_prompt(wt, 'smoke', 3, 'gemini')
+        assert GEMINI_NOTE.strip() in g and wsl_path(paths.VENV) in g and '{max_turns}' not in g \
+            and 'capped at' not in g, g[:1200]
+        # agy's stream-json result (a fail, then a cut-off run) as final_result reads it
+        log_p = os.path.join(wt, '.git', 'agy.jsonl')     # not in the worktree: status must stay clean
+        with open(log_p, 'w', encoding='utf-8') as fh:
+            fh.write('{"event":"init","init":{}}\nnot json\n' + json.dumps({'event': 'result', 'result': {
+                'status': 'SUCCESS', 'response': 'x\nverdict: fail\nreasons: r\n', 'num_turns': 4,
+                'usage': {'total_tokens': 9}}}) + '\n')
+        r = final_result(log_p)
+        assert not r['is_error'] and r['num_turns'] == 4 and r['usage']['total_tokens'] == 9, r
+        assert fields_of(r['result'].splitlines(), ('verdict',)) == {'verdict': 'fail'}, r
+        with open(log_p, 'a', encoding='utf-8') as fh:
+            fh.write(json.dumps({'event': 'result', 'result': {'status': 'SUCCESS', 'response': 'part',
+                                                               'finished_reason': 'print_timeout'}}) + '\n')
+        assert final_result(log_p)['is_error']
+        assert wsl_path('D:\\Downloads\\x y') == '/mnt/d/Downloads/x y'
         assert record_fail(wt, 'smoke', 'r1', {'check-done-when': 'fail - x'}) == 'open'
         assert record_fail(wt, 'smoke', 'r2', {}) == 'needs-user'
         body = open(p, encoding='utf-8', newline='').read()
@@ -611,7 +702,7 @@ def main(args):
         return selftest()
     if args[:1] == ['--watch']:
         return watch(args[1] if len(args) > 1 else None)
-    n, idle, once, task, model, budget, verifier = 3, 15, False, None, MODEL, BUDGET, False
+    n, idle, once, task, model, budget, verifier = 3, 15, False, None, MODEL, BUDGET, 'claude'
     it = iter(args)
     for a in it:
         if a == '-n':
@@ -625,9 +716,10 @@ def main(args):
         elif a == '--once':
             once = True
         elif a == '--verifier':
-            verifier = {'claude': True, 'off': False}.get(next(it))
-            if verifier is None:
-                sys.exit('--verifier takes claude or off')
+            verifier = next(it, '')
+            if verifier not in ('claude', 'gemini', 'off'):
+                sys.exit('--verifier takes claude, gemini or off')
+            verifier = None if verifier == 'off' else verifier
         elif a == '--task':
             task, n = next(it), 1
         else:
@@ -637,7 +729,7 @@ def main(args):
     if os.path.exists(STOP):
         os.remove(STOP)
     log(f'starting {n} worker(s){" for " + task if task else ""} on {model}, ${budget:g} per session'
-        f'{", verifier claude" if verifier else ""}; '
+        f'{", verifier " + verifier if verifier else ", verifier OFF"}; '
         f'stop with: New-Item "{STOP}"; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
     threads = [threading.Thread(target=worker, args=(i, claude, idle, once, task, model, budget, verifier),
                                 daemon=True)

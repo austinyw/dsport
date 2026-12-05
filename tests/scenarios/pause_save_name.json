@@ -26,7 +26,7 @@
     {"shot": "overwrite"},
     {"press": ["DSSAVENAME", "Save"], "time": 2000},
     {"py": "import DSPauseMenu\nnames = [g.GetName() for g in GemRB.GetSaveGames()]\nassert names.count('Kai camp') == 1, names\nassert DSPauseMenu._state.get('last_save') == 'Kai camp'\nprint('overwrite ok')", "time": 200},
-    {"press": ["DSPAUSE", "Save game"], "time": 1500},
+    {"press": ["DSPAUSE", "Save game"], "time": 800},
     {"press": ["DSSAVENAME", "Cancel"], "time": 800},
     {"py": "import DSPauseMenu\nassert not DSPauseMenu.IsNaming(), 'Cancel left the name window'\nassert DSPauseMenu.IsOpen(), 'Cancel closed the menu'", "time": 200},
     {"py": "GemRB.SetGlobal('DS_LOADTEST', 'GLOBAL', 3)", "time": 200},

@@ -4,7 +4,8 @@
 # - a custom party built in DSCharGen (Start.CustomParty: list of draft dicts finalized via DSCharGenRules),
 # - one of the pregen parties (DS1: five, DS2: three of its roster; dspregen.2da rows of that PARTY, tools/pregens.py): each member's CRE
 #   carries race, class, levels, stats, HP, THAC0, saves, portraits, thief skills and weapon stars; here it
-#   joins as Player1-4, learns its psionic powers (stub innate SPLs, PSI1-3) and, for a kit (gladiator), gets
+#   joins as Player1-4, learns its psionic powers (stub innate SPLs) and, for DS2's preservers, the wizard
+#   spellbook its CHARSAVE.GFF stores (DSSP<DS2 id>, after the powers in the PSI columns) and, for a kit (gladiator), gets
 #   the kit's abilities (CLABGLAD via GUICommon.ResolveClassAbilities, as BG2 chargen does),
 # - a harness scenario's custom party: a list of member specs in start "party", made into chargen drafts
 #   by DSHarness.PartyDrafts and finalized like a custom party, or
@@ -32,6 +33,7 @@ def CreateCustomParty(drafts):
 
 def CreateParty(party):
 	import GUICommon
+	import DSCharGenRules
 	T = GemRB.LoadTable("dspregen")
 	slot = 0
 	for r in range(T.GetRowCount()):
@@ -39,7 +41,7 @@ def CreateParty(party):
 			continue
 		slot += 1
 		GemRB.CreatePlayer(T.GetValue(r, 1, GTV_STR), slot | 0x8000)   # exportable
-		GemRB.SetPlayerSound(slot, "male001")                            # placeholder voice (demo)
+		DSCharGenRules.SetPCVoice(slot)                                   # by the CRE's sex
 		for c in range(3, T.GetColumnCount()):
 			spl = T.GetValue(r, c, GTV_STR)
 			if spl != "*":
@@ -62,7 +64,8 @@ def OnLoad():
 		else:
 			GemRB.CreatePlayer("protagon", 1 | 0x8000)   # exportable
 			GemRB.SetPlayerName(1, Start.Name, 0)
-			GemRB.SetPlayerSound(1, "male001")
+			import DSCharGenRules
+			DSCharGenRules.SetPCVoice(1)
 			# set strength, so items can be picked up (currently needed for encumbrance labels)
 			GemRB.SetPlayerStat(1, IE_STR, 14)
 

@@ -23,3 +23,6 @@ Answer (2026-11-24): today the port uses only Python with Pillow and numpy (in `
 
 ## Tasks
 - [Phase 6: new art](/tasks/phase-6-art.md)
+- [art-upscale-trial](/tasks/art-upscale-trial.md)
+- [art-areas-rescale](/tasks/art-areas-rescale.md)
+- [art-portraits-icons-rescale](/tasks/art-portraits-icons-rescale.md)
