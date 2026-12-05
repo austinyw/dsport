@@ -27,7 +27,8 @@ a session reports the 5-hour limit hit (or above 85 %) no worker starts another 
                 model, no Edit/Write) checks it in its worktree against a fixed checklist and must run things.
                 pass: workers.py runs session.py finish. fail (or finish refusing): the reasons go into the task
                 file under "## Verifier", task_state open (needs-user at the 2nd fail), the worktree and claim
-                stay and a later start resumes it as an orphan. off (default until its smoke test passed).
+                stay and a later start resumes it as an orphan. Default claude (since 2026-12-05); off: the
+                worker finishes its own task.
   --selftest    check the verdict parsing and the task-file update in a throwaway repo
   --watch [LOG] follow a running session (default: the newest log) as one line per tool call or text,
                 until it ends; run it in a second window
@@ -617,7 +618,7 @@ def main(args):
         return selftest()
     if args[:1] == ['--watch']:
         return watch(args[1] if len(args) > 1 else None)
-    n, idle, once, task, model, budget, verifier = 3, 15, False, None, MODEL, BUDGET, False
+    n, idle, once, task, model, budget, verifier = 3, 15, False, None, MODEL, BUDGET, True
     it = iter(args)
     for a in it:
         if a == '-n':
@@ -643,7 +644,7 @@ def main(args):
     if os.path.exists(STOP):
         os.remove(STOP)
     log(f'starting {n} worker(s){" for " + task if task else ""} on {model}, ${budget:g} per session'
-        f'{", verifier claude" if verifier else ""}; '
+        f'{", verifier claude" if verifier else ", verifier OFF"}; '
         f'stop with: New-Item "{STOP}"; proposed tasks waiting: {proposed_count()} (okf_tasks.py --proposed)')
     threads = [threading.Thread(target=worker, args=(i, claude, idle, once, task, model, budget, verifier),
                                 daemon=True)
