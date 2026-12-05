@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b5a2310: **1895** untranslated GPL sites (-15 since f23dd26); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at e7fd09e: **4878** untranslated GPL sites (-56 since f23dd26); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 551 of 780 tasks done (+22 done, +74 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 551 of 783 tasks done (+22 done, +77 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -248,6 +248,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### ds1
 * [Psionics: read the per-level range/area and save path of the DS1 power records](psionics-ds1-record-fields.md) - Find the DS1 spell records for SPIN 139-172 in our DSUN.EXE (yuan-ti 3CB4 address does not line up) and read range/area per level, and trace whether a psionic-element power also rolls the save after the psionic defence. (P4, S, from psionics-ds1-rules)
 
+### ds2
+* [DS2 spells play DS2's own hit visual and sound](ds2-spell-hit-effects.md) - DS1 SPLs play the hit FX object and hit sound of their DSUN.EXE power record (spells.HIT_FX); DS2 SPLs play none yet. (P7, M, from spell-hit-effects-ds1)
+
 ### upstream
 * [#2616 round 1, option B: honour TF_NEGATE for an unresolved NextTriggerObject](upstream-next-trigger-object-negate-rework.md) - Only if the user picks option B in upstream-next-trigger-object-review: Trigger::Evaluate returns flags & TF_NEGATE when the senderObject is not found; test before/after on the demo, rebase, lint, review, update reply and the stacked -text branch. (P2, S, from upstream-next-trigger-object-review)
 
@@ -257,6 +260,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Verifier smoke test on Gemini: a done claim with a self-read-back scenario](verifier-gemini-smoke.md) - End-to-end check of workers.py --verifier gemini (task-verifier-gemini): round 1 claims done with a scenario that only reads back its own SetGlobal, so the Gemini verifier must send it back (VERIFY-FAIL). (P3, S, from task-verifier-gemini)
 
 ### other
+* [DS1 spell cast and missile effects (cast FX/sound, thrown missile, area FX over the area)](spell-cast-missile-fx-ds1.md) - DS1 power records also name a cast FX (+13), cast sound (+15), thrown missile (+16) and its sound (+19), and the area FX of the AoE template; the port plays only the hit visual and sound. (P7, M, from spell-hit-effects-ds1)
+* [Weapon hits sound like DS1 (no missing HIT_0<type><armor>)](weapon-hit-sound-ds1.md) - GemRB plays HIT_0<damage type><armor letter> on a weapon hit (e.g. HIT_03A); DS1 has none, so every melee hit logs a missing sound. Find what DS1 plays on a weapon hit and ship it under those names. (P7, S, from spell-hit-effects-ds1)
 * [Harness: a "click" on Jasmine (DS249, D1RG02) cannot aim](harness-click-aim-jasmine.md) - The click step on DS249 failed twice with "click: cannot aim at the target", pos 0, mouse [4058, 0]: SaveObjectLocation gave no position. Find why and fix the click step. (P6, S, from harness-record-click-vs-talk)
 * [Harness: let a talk step speak as PlayerN](harness-talk-as-pc.md) - The talk step always speaks as Player1, so a recorded talk by Player2-4 replays differently when the dialog tests LastTalkedToBy (162 Gender(LastTalkedToBy,...) triggers in DS1). Add "pc": N to the talk step and have play2scenario pass the recorded pc. (P7, S, from harness-record-click-vs-talk)
 
