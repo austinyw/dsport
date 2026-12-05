@@ -132,9 +132,13 @@ def claimed():
 
 def bucket(t, tasks):
     s = t['state']
+    deps_done = all(tasks.get(d, {}).get('state') == 'done' for d in t['deps'])
+    # a needs-user task waiting on work Claude has not done (e.g. an upstream -submit task before its work task)
+    # is blocked; one waiting only on other needs-user tasks (a stacked PR) stays in the user's list
+    if s == 'needs-user' and not all(tasks.get(d, {}).get('state') in ('done', 'needs-user') for d in t['deps']):
+        return 'blocked'
     if s in ('done', 'in-progress', 'needs-user', 'later', 'proposed', 'rejected'):
         return s
-    deps_done = all(tasks.get(d, {}).get('state') == 'done' for d in t['deps'])
     return 'ready' if deps_done and run_wait(t) is None else 'blocked'
 
 
