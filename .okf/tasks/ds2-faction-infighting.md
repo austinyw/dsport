@@ -7,7 +7,8 @@ task_state: done
 priority: 8
 size: M
 depends_on: []
-touches: [gemrb/baf/DSCOMBAT.baf, tools/actors.py]
+touches: [gemrb/baf/DSCOMBAT.baf, gemrb/override/instant.ids, tools/actors.py, tools/dscombat.py, tools/ie/formats.py, tools/translate/actions.py, tools/translate/bafbuild.py, tools/translate/core.py, tests/scenarios/ds2_faction_staged.json]
+verify: [ds2_faction_staged]
 tags: [ds2]
 generated:
   by: claude-code/claude-opus-5-5
@@ -40,6 +41,11 @@ generated:
 - Scenario `ds2_faction_staged`: GPL 97's own attack handler in D2RG3C; its new 223 (faction 3, NEUTRAL) attacks 224
   (faction 8). The translated TRANSFORM creates 224 after the response's ChangeSpecifics, so the mark is also
   mirrored through GLOBAL `FS<oid>` (`bafbuild.allegiance_blocks`, beside `AL<oid>`).
+- `ChangeSpecifics` is listed in `gemrb/override/instant.ids` beside `ChangeEnemyAlly`, so the mark applies in the
+  same script pass as the EA change.
+- Suite (2026-12-05, on 18d1ecf): DS2 15/18; the three failures (ds2_allegiance, ds2_death_give, ds2_journal_end)
+  are main's baseline failures too; ds2_fight_over and ds2_intr_speech failed under load (8 GemRB machine-wide)
+  and passed on rerun.
 
 ## Done when
 A staged DS2 infight (if any exists) plays out in a harness scenario, or the task records why none needs it.
