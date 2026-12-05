@@ -23,7 +23,7 @@ Second half of the two-task shape ([GemRB upstream MR conventions](/reference/ge
 The PR for `pr-dualclass-lookup-guards` is open on github.com/gemrb/gemrb, with its issue, and both links are recorded.
 
 ## Steps (user)
-1. Push `pr-dualclass-lookup-guards` (two commits on upstream/master 722720dd5, hashes in the parent task's Log; worktree `D:\Downloads\gemrb\gemrb-wt\pr-dualclass-lookup-guards`) to `origin` (austinyw/gemrb). It is independent of #2618 (same function, different lines; the branches merge cleanly), so it can go up before #2618 is merged.
+1. Push `pr-dualclass-lookup-guards` (three commits on upstream/master 722720dd5, 0b3a112ea..56b1db041; worktree `D:\Downloads\gemrb\gemrb-wt\pr-dualclass-lookup-guards`) to `origin` (austinyw/gemrb). It is independent of #2618 (same function, different lines; the branches merge cleanly), so it can go up before #2618 is merged.
 2. Open the issue from `D:\Downloads\gemrb\pr-text\issue-dualclass-lookup-guards.md`, then the PR from `pr-dualclass-lookup-guards.md` with `Fixes #<issue>`, then edit the issue's last line to the PR number.
 
 ## Steps (session)
