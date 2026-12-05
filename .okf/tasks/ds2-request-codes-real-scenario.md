@@ -8,6 +8,7 @@ priority: 4
 size: S
 depends_on: []
 touches: [tests/scenarios/ds2_request_codes.json]
+verify: [ds2_request_codes]
 tags: [testing, ds2, translation, audit]
 generated:
   by: antigravity/gemini
