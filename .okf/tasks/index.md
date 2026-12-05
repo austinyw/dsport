@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at ba4b309: **1910** untranslated GPL sites (no change since 68ff0ed); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
+* **DS1** at 8699500: **1910** untranslated GPL sites (no change since ba4b309); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at ba4b309: **4934** untranslated GPL sites (no change since 68ff0ed); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 527 of 705 tasks done (+1 done, +0 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 527 of 706 tasks done (+1 done, +1 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -195,6 +195,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Make in-game press steps wait for the driver and the sentinel](harness-ingame-press-await-driver.md) - An in-game press step counts its time from when it is emitted, while the driver needs ~0.5 s to post the click; menu presses already wait for driver.ack and the F11 sentinel. (P6, S, from harness-lost-click-after-save)
 * [Find out why workers never open the READ FIRST GemRB page](read-first-gemrb-page.md) - In 40 worker runs the GemRB bundle page was listed 10 times and opened 0 times: check whether it was wrong or just skipped. (P3, S, from read-first-usage-check)
 * [Make the READ FIRST pitfalls line fire for matching tasks](read-first-pitfalls-line.md) - kb.read_first never printed a pitfalls line in 40 worker runs: one pitfall bullet cannot hold half of a task's 8-13 query words. (P3, S, from read-first-usage-check)
+* [Suite gate: a branch that adds a tools/ build module can never match its receipt](receipt-new-module-scope.md) - receipt.check computes the in-scope tools modules from the main checkout's files, so a new module the branch's build imports is out of scope at finish but in scope in the worktree receipt: the receipt is always stale. (P3, S, from pc-voice-female-import)
 
 ### other
 * [DS1: only preservers may use scrolls; name scrolls by their spell](ds1-scroll-preserver-only.md) - DS1 lets only preservers use scrolls (cluebook p124), but the converted scroll's cast header has no class usability, so any PC can cast it. All 19 scrolls are also just named "Scroll". (P6, S, from ds1-scroll-learning-int)
