@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: how DS1 psionics work (PSP pool, costs, regain, wild talents)'
 description: 'Research and write down the DS1 psionic rules the port needs: PSP pool per PC and monster, cost per power, how PSPs come back, wild talent versus psionicist, saves. A concept page all psionic tasks build on.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 size: M
 depends_on: []
@@ -34,3 +34,15 @@ Sources: `ref/opends/docs/catalogues/spell-catalogue-ds1.md` (SPIN 139-172, type
 
 ## Done when
 The page exists with a source for every number, and `okf:validate` passes.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-05)
+
+Reasons: The "Who knows which powers" section (`.okf/gameplay/psionics.md:73`) says the level-2 psionicist starting list is level 1 "with 170 for 169", and marks it "checked", but our exe's row at `38D4:001C + 11×2` reads 139, 147, 162, 144, 170, 142, then an empty slot (0xFF) and 169 in slot 11, which is yuan-ti's list and not our exe's. The author must re-read that row and trace whether `6ECD:1871` stops at the first 0xFF or reads all 11 slots. Then correct the level-2 list: add 142, and say whether 169 is kept. Finally, re-check that every other "checked" number was read from our exe and not copied from yuan-ti.
+
+- check-done-when: fail - Dumping DSUN.EXE `38D4:001C + 11×2` gives [0,8,23,5,31,3,255,…,30] → 139,147,162,144,170,142,…,169, which contradicts the page's "checked" level-2 psionicist list (missing 142, and 169 is not replaced); the page's other dumped numbers match, and okf_validate's only error is in a file identical on main.
+- check-scenarios: n/a - The branch changes only .okf docs and adds no scenarios.
+- check-loosened: n/a - `git diff main...HEAD --stat` shows no changes under tests/.
+- check-todo-delta: n/a - This is a documentation/research task, not a translator task.
+- check-followups: pass - psionics-ds1-record-fields covers the page's two "Open points" (per-level range/area, save after defence), which this task's Result explicitly hands off; neither is part of this task's "Done when".
