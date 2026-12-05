@@ -28,5 +28,7 @@ generated:
 ## Result (2026-12-04)
 DS1 has scroll copying with no INT limits: manual p14 and cluebook p124, quoted in [Character rules](/gameplay/character-rules.md) ("Scroll learning"). The 19 wizard scrolls are IT1R row 96, and the record `quantity` is the DS1 spell id. `tools/items.py` gives a scroll a cast header and an opcode-147 learn header when its spell has an SPL. Only DI01416 (Turn Pebble to Boulder) has one so far; the other 18 spells are [ds1-scroll-spells-spl](/tasks/ds1-scroll-spells-spl.md). `tools/rules.py` writes `INTMOD.2DA` (learn 100 %, level 9, 99 per level at every INT). With those values `CannotLearnSlotSpell`'s slider-gated INT check refuses nothing, so the slider makes no difference and no `Spellbook.py` patch is needed. New scenario `scroll_learning`; the `difficulty_monster_tohit` step now expects DI01416 to be the only copyable scroll. Preserver-only use and scroll names: [ds1-scroll-preserver-only](/tasks/ds1-scroll-preserver-only.md).
 
+DS1 suite 133/133. DS2 suite 10/17: ds2_allegiance, ds2_death_give, ds2_journal_end also fail in main's DS2 receipt; ds2_exit_d2rg01, ds2_intr_first_visit, ds2_west_gate (and flaky ds2_travel) fail with or without the new intmod.2da, so not from this change: [ds2-exit-clicks-offscreen](/tasks/ds2-exit-clicks-offscreen.md).
+
 ## Done when
 The DS1 rule is recorded with its source, the port matches it, and all scenarios pass.
