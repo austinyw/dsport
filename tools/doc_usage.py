@@ -98,7 +98,7 @@ def main():
     for p in a.inputs or [os.path.join(paths.MAIN, 'work', 'worker-logs')]:
         files += sorted(glob.glob(os.path.join(p, '*.jsonl'))) if os.path.isdir(p) else [p]
     if a.since:
-        t0 = datetime.datetime.strptime(a.since, '%Y-%m-%d').timestamp()
+        t0 = datetime.datetime.fromisoformat(a.since).timestamp()  # date or 'YYYY-MM-DD HH:MM[:SS]'
         files = [f for f in files if os.path.getmtime(f) >= t0]
     runs = sorted((r for r in map(run, files) if r), key=lambda r: r['mtime'])
     if a.last:

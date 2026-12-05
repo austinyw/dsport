@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: a BCS truncated inside a response hangs the loader; other silent BCS stops'
 description: 'ReadResponse loops forever at EOF (ReadLine returns Error and leaves the old line), CacheScript drops the rest of a script silently when the line after a block is not CR, and ReadResponse may index actionflags with an invalid action ID.'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: S
 depends_on: [/tasks/upstream-bcs-null-response-set.md]
@@ -36,3 +36,10 @@ Test like `tools/gemrb_bcs_null_rs_test.py` (append a block cut off after an AC 
 - Texts: `D:\Downloads\gemrb\pr-text\issue-bcs-truncated-eof.md` / `pr-bcs-truncated-eof.md`. Push and PR: [upstream-bcs-truncated-eof-submit](/tasks/upstream-bcs-truncated-eof-submit.md).
 - **Review** (`/code-review medium`, 2026-12-03), no code change: (a) a file ending right after a complete block's `RS` (no closing `CR`/`SC`) now loses that block: kept on purpose, it is a truncated file, none of the 695 real files has that shape, and keeping it would also keep half-read responses (both look the same at load time); (b) the `CR` prefix compare over a 10-char read matches the existing marker checks. Pre-existing: `triggerflags` read before the ID check and an unknown trigger ending the condition early are the [trigger ID PR](/tasks/upstream-bcs-trigger-id-bounds.md); stale-line reads inside a cut-off action and the partly-read script staying in `BcsCache` (error logged once per session) are harmless now that such a block is dropped; not filed.
 - **Result:** done. Push and PR: [upstream-bcs-truncated-eof-submit](/tasks/upstream-bcs-truncated-eof-submit.md).
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: The evidence was a Python emulation of the parser over the BCS files; run the real GemRB on a truncated / out-of-step BCS instead.
+
+Note (2026-12-05): its base PR #2620 is in review round 1 ([upstream-bcs-null-response-set-review](/tasks/upstream-bcs-null-response-set-review.md)), which moves the check into the block reader; rebase onto that result and re-check whether this change is still needed as written.
+
+## Rebased after #2620 round 1 (2026-12-05)
+By [upstream-bcs-null-response-set-review](/tasks/upstream-bcs-null-response-set-review.md): `pr-bcs-truncated-eof` is now `debb64df5` (#2620 reworked) + `e4ab901c5` `ReadResponseBlock: reject a truncated or unclosed script block`. The closing-`CR` check moved from `CacheScript` into `ReadResponseBlock` (lynx on #2620: detect it where it is read, keep no invalid block); message `Script block truncated or not closed, ignoring it and the rest of the script!`. The `90421bdae` / `2fdff3da0` notes above are history (`backup/pr-bcs-truncated-eof-r0`). Retested rs/co/eof/nocr; `pr-text\pr-bcs-truncated-eof.md` updated ("Builds on #2620").

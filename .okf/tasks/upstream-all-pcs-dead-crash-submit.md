@@ -3,7 +3,7 @@ type: task
 title: 'All-PCs-dead crash: push the branch, open the GemRB issue and PR'
 description: 'User pushes pr-upstream-all-pcs-dead-crash to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 7
 size: XS
 depends_on: [/tasks/upstream-all-pcs-dead-crash.md]
@@ -34,3 +34,5 @@ Check the issue and PR against the drafts and the pushed commit, record both lin
 
 ## Done when
 Both links are recorded in GemRB reference.
+
+Reopened (user, 2026-12-05): waits for [upstream-all-pcs-dead-crash](/tasks/upstream-all-pcs-dead-crash.md) to be verified for real again before the push.

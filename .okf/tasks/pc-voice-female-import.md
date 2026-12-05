@@ -3,7 +3,7 @@ type: task
 title: 'Female PC voice: convert the downloaded CC0 set into the build'
 description: 'Once the user has downloaded a free female voice pack, map its clips to the IE sound slots that male001 uses, add the set to the build and add IE_SEX 2 to PC_VOICES.'
 status: draft
-task_state: proposed
+task_state: open
 parent: pc-voice-female
 priority: 4
 size: S
@@ -32,3 +32,8 @@ Women PCs get a female voice set from the CC0 pack the user chose in [pc-voice-f
 
 ## Done when
 A female PC plays the new clips in the game, and `pc_voice_sets` and `chargen_rules` pass.
+
+## Answers (user, 2026-12-04)
+- Zip: main checkout `extract/voices/RPG Voice Starter Pack.zip` (see [pc-voice-female](/tasks/pc-voice-female.md), "Answers"). Read it from there in the build like other `extract/` data; do not commit the zip.
+- **All three voices (`Type 1`, `Type 2`, `Type 3`) become sets** (e.g. three set names with the `male001` suffix scheme), offered as options. If chargen has a voice choice, list all three for women; if it has none, women get the first set by default and the other two are selectable wherever the port picks a PC's voice set (say which in the task result). Do not ask which one: all three.
+- Licence CC0: shipping the converted files is fine; add a credit line for Cici Fyre in the build notes.

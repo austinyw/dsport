@@ -3,12 +3,12 @@ type: task
 title: 'Upstream: weapon, offhand and helmet parts always get colour gradient 0'
 description: 'CharAnimations::SetupColors passes the PaletteType value (WEAPON 5, OFFHAND 6, HELMET 7) to SetupPaperdollColours, which shifts each colour stat by 8*type clamped to 31, so gear parts read only bit 31 instead of byte 1/2/3 and item colour effects (opcode 7, 0x1_/0x2_/0x3_) never show; fix and file upstream.'
 status: draft
-task_state: done
+task_state: open
 priority: 6
 size: S
 depends_on: []
 touches: []
-tags: [upstream, gemrb, art, sprites]
+tags: [upstream, gemrb, art, sprites, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T00:00:00Z
@@ -36,3 +36,5 @@ A fix with a GemRB test or minimal reproduction, ready for an upstream issue + P
 - Texts: `D:\Downloads\gemrb\pr-text\issue-gear-palette-shift.md`, `pr-gear-palette-shift.md`. Submit: [upstream-gear-palette-shift-submit](/tasks/upstream-gear-palette-shift-submit.md).
 - `/code-review medium` on the branch: 1 pre-existing (the ColorMods mixup below), 2 nits; took the MAIN_2 one (test now checks MAIN_2 reads byte 0, commit body says MAIN_2..MAIN_5 read the gear bytes before), skipped asserting the demo row's palette type in the test.
 - Same mixup in the colour modifications (ColorMods block per PaletteType vs per location): [upstream-gear-colormod-index](/tasks/upstream-gear-colormod-index.md) (proposed).
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: Only a unit test, no in-game check; show the wrong and fixed gear colours in a running game with gear overlays.

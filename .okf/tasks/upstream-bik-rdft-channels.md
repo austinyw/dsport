@@ -32,3 +32,20 @@ Stereo Bink movies without the DCT flag play their sound at the right speed on b
 
 ## Done when
 A commit on `pr-bik-rdft-channels` is ready to push; `task_state: needs-user`. If no RDFT test file can be found, set `needs-user` asking for one.
+
+## Progress (2026-12-05)
+- **Commit** `d113c4d37` on `pr-bik-rdft-channels` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-bik-rdft-channels`, base upstream/master 722720dd5): `BIKPlayer: queue RDFT audio with its real channel count` — `DecodeAudioFrame` queues `header.channels` instead of `s_channels`, with a one-line comment. Signed (`G`). Not pushed.
+- **Test files** (all `BIKi`, stereo; no mono Bink file on this PC among 76 scanned): RDFT `Pool of Radiance - Ruins of Myth Drannor/data/Bink/death.bik` (12 s) and `logo.bik` (2.4 s), flags 0xe000; DCT `NWN2 Complete/Movies/NvidiaLogo.bik` (44.1 kHz) and `OEIlogo.bik` (48 kHz), flags 0x7000.
+- **Method**: demo game copy in `D:\Downloads\gemrb\gemrb-build\bik-test\` with `Start.py` patched to `PlayMovie("TESTMOV")` then quit; the movie copied to `game/movies/TESTMOV.mve` (BIKPlayer registers the `mve` extension; movies are only looked up in the `movies` folder; the folder needs a second file, see [upstream-single-file-dir-empty](/tasks/upstream-single-file-dir-empty.md)); GemRB on a hidden desktop (`harness.HiddenProcess`); output captured as in [upstream-music-channels](/tasks/upstream-music-channels.md) (OpenAL Soft wave writer, SDL disk driver); pitch ratio = best shift of the log-frequency power spectrum against ffmpeg's decode. Scratch script `build/biktest.py` (not kept). Pitfalls: MSVC builds have no BIKPlayer unless configured with `-DHAVE_LDEXPF=1` ([upstream-bik-msvc-ldexpf](/tasks/upstream-bik-msvc-ldexpf.md)); a copied install loads plugins from its original path unless the cfg sets `PluginsPath`.
+- **Results** (baseline = the same tree before the fix):
+  - RDFT stereo, baseline: pitch ratio 0.501 on OpenAL, 0.499 on SDLAudio (SDL also played 23.9 s of sound for a 11.9 s track).
+  - RDFT stereo, fixed: 1.000 on both, durations match (11.94/12.11 s, 2.10 s).
+  - DCT stereo 44.1 and 48 kHz: 1.000 on both backends before and after.
+- **Mono** untested: `header.channels` is 0 for mono tracks (never read from the file), so mono Bink audio was already broken in both variants; this change does not make it worse. Filed [upstream-bik-mono-audio](/tasks/upstream-bik-mono-audio.md).
+- `tools/upstream_check.py lint`: 0 findings.
+- **`/code-review medium`** of `d113c4d37`: the change is correct (RDFT `DecodeBlock` output is interleaved; buffer sizes check out). One `pre_existing` finding: mono tracks keep `header.channels == 0` (mono RDFT now queued as 0 channels instead of 1, but it decoded nothing before either: `s_block_size` 0). Left to [upstream-bik-mono-audio](/tasks/upstream-bik-mono-audio.md), which cannot be tested without a mono sample; mention it in the PR text.
+
+## For the user
+Issue and PR drafts: `D:\Downloads\gemrb\pr-text\issue-bik-rdft-channels.md` and `pr-bik-rdft-channels.md`; pushing and opening them is [upstream-bik-rdft-channels-submit](/tasks/upstream-bik-rdft-channels-submit.md).
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: Never shown on a real stereo RDFT Bink movie; find one (an IE game movie or one made with RAD tools) and hear it at the wrong speed before and right after.

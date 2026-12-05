@@ -16,7 +16,7 @@ Usage: fonts.py <game dir> <out dir>   (writes DSFONT.bam)
 import os, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-from gff import GFF
+from gff import GFF, game_file
 from ie import formats as F
 
 RESREF = 'DSFONT'
@@ -72,7 +72,7 @@ def font_bam(chunk: bytes, scale=SCALE) -> bytes:
 
 
 def main(game_dir, out_dir, scale=SCALE):
-    chunk = GFF(os.path.join(game_dir, 'RESOURCE.GFF')).get('FONT', 100)
+    chunk = GFF(game_file(game_dir, 'RESOURCE.GFF')).get('FONT', 100)
     path = os.path.join(out_dir, RESREF + '.bam')
     open(path, 'wb').write(font_bam(chunk, scale))
     return path
