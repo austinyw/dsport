@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b3f3840: **1895** untranslated GPL sites (no change since f59fa60); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at ec0b2b3: **4878** untranslated GPL sites (no change since f59fa60); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 578 of 813 tasks done (+49 done, +107 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 579 of 813 tasks done (+50 done, +107 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -129,7 +129,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Palette-cycling sprite colours](sprite-palette-cycling.md) - DS cycles palette entries 240-252 (fire, water); our BAMs hold them still. (P7, M)
 * [Equipping armour without an animation code hides the shield overlay](sprite3d-armour-clears-shield.md) - Inventory::EquipItem treats armour whose ITM animation code is not an armour level as a shield and blanks ShieldRef; check it in game and give DS armour a code that keeps the shield. (P7, S)
 * [Rendered sprites: the shoot pose raises the bow arm on the MPFB body](sprite3d-mpfb-shoot-pose.md) - seq_shoot aims the left arm forward on the mannequin, but on the MPFB body the left arm hangs out to the side, so the bow never stands up in front of the figure. (P7, S)
-* [Rendered sprites: better colour-role regions (hair, minor, armor)](sprite3d-role-regions.md) - The MPFB figure paints its clothes and hair by crude height boxes; give it real regions so every clown-colour role (incl. minor and armor) shows and the hair does not cover the face. (P7, S)
 * [Walk/jog button and feedback](walk-jog-button.md) - Show the walk/jog state on screen (a button or a message) besides the R key. (P7, S)
 * [Stop shipping the demo creatures RIDDLER and RABBIT](demo-creatures-drop.md) - The build copies the GemRB demo's riddler.cre/riddler.dlg/rabbit.cre and the RABB BAMs into the override although nothing in Dark Sun places them; they are the only creatures check_anims warns about. (P8, S)
 * [DS2: monster faction infighting (allegiances 2, 3, 8..11)](ds2-faction-infighting.md) - IE has one ally/enemy axis; DS2 allegiances 2/3/8..11 fight each other (hostility matrix at DS2 EXE 0x237dd). ds2-allegiance-ea collapses 2/3 to NEUTRAL and 8..11 to ENEMY, so these fights never happen. (P8, M)
@@ -819,6 +818,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Capture DS sprite colours in two regions](sprite-palettes-ds-capture.md) - The user captures Notaku (region 07) and the mirrors (region 0D) in the original game to compare with our shots. (P7, S)
 * [Rendered sprites: gear models for every weapon type, shield and helmet code](sprite3d-gear-models.md) - Model and render the remaining ITM animation codes (short sword, mace, dagger, spear, polearm, staff, bow, crossbow, sling, shield and helmet variants) and fit the grip to the hand. (P7, M)
 * [Rendered sprites: non-human figures (thri-kreen first)](sprite3d-nonhuman-rigs.md) - Model, rig and animate a non-human figure (thri-kreen: four arms, insect body), which the MakeHuman body cannot provide, and render it through the same pipeline. (P7, L)
+* [Rendered sprites: better colour-role regions (hair, minor, armor)](sprite3d-role-regions.md) - The MPFB figure paints its clothes and hair by crude height boxes; give it real regions so every clown-colour role (incl. minor and armor) shows and the hair does not cover the face. (P7, S)
 * [Store window: DS item slots, scrollbar and a reference capture](store-window-ds-slots.md) - Replace the demo INVSLOTB slots and SCRLBAR1 scrollbars in the store window with Dark Sun art, and compare with a capture of the DS1 inventory/SELL screen. (P7, M)
 * [Drinks and rumours in more DS1 places](tavern-rumours-more-regions.md) - Add drink-pouring keepers and rumour sets for the other DS1 regions (Tyr, Draj, Teaquetzl, the caravans). (P7, M)
 * [Review the Teaquetzl and Draj tavern texts](tavern-rumours-more-review.md) - The user reads the new drinks, prices and 22 rumours of the Bowyer of Teaquetzl and Serf in Draj fields and approves or corrects them. (P7, S)
