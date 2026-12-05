@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at f59fa60: **1895** untranslated GPL sites (no change since 9df4a35); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at f59fa60: **4878** untranslated GPL sites (no change since 9df4a35); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 565 of 798 tasks done (+36 done, +92 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 566 of 799 tasks done (+37 done, +93 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -19,7 +19,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Ready (no open dependencies)
 
-* [bout_pacing checks pacing again, in a way dice cannot break](bout-pacing-seeded.md) - bout-pacing-flaky removed the expects that proved the bout lasts more than a round; restore a pacing check that holds for any dice. (P2, S)
 * [hostile_turn: damage expects flake in parallel suite runs](hostile-turn-damage-flake.md) - hostile_turn fails its three damage/combat expects in -j4 suite runs (the guard has not hit Player1 before the HP wait times out) and passes on rerun. (P2, S)
 * [Scenarios whose expect reads back a value the scenario set](scenario-self-set-expects.md) - A scan found 24 scenarios with an expect on a global the scenario itself set to that value; check each and make it test the translated behaviour. (P2, M)
 * [Store scenarios use the real buttons; drop the Harness* helpers from DSStore.py](store-harness-helpers.md) - DSStore.py ships HarnessTrade, HarnessIdentify, HarnessDrink and HarnessInfo, test-only entry points the store scenarios call instead of pressing controls. (P2, S)
@@ -260,6 +259,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Harness: a "click" on Jasmine (DS249, D1RG02) cannot aim](harness-click-aim-jasmine.md) - The click step on DS249 failed twice with "click: cannot aim at the target", pos 0, mouse [4058, 0]: SaveObjectLocation gave no position. Find why and fix the click step. (P6, S, from harness-record-click-vs-talk)
 * [Harness: let a talk step speak as PlayerN](harness-talk-as-pc.md) - The talk step always speaks as Player1, so a recorded talk by Player2-4 replays differently when the dialog tests LastTalkedToBy (162 Gender(LastTalkedToBy,...) triggers in DS1). Add "pc": N to the talk step and have play2scenario pass the recorded pc. (P7, S, from harness-record-click-vs-talk)
 * [Harness aim: exercise the view-estimate path in a scenario](harness-aim-view-path-test.md) - DSHarness.Aim falls back to the view estimate (aim: view) only when SDL garbage moves the mouse point, which no suite run hit yet. Add a way to force that path (e.g. a scenario key that ignores the mouse point) and a scenario that clicks by it, including a target by an area edge. (P6, S, from harness-aim-view-position)
+* [harness combat expects can match an exact attack result](harness-combat-result-exact.md) - A combat expect "result": "Hit" also matches "Critical Hit", so bout_pacing cannot cap a non-critical rampager hit at 12 (2d6). (P3, S, from bout-pacing-seeded)
 * [Library logic runner: run logic-only scenarios on gemrb_core without a window](gemrb-library-logic-runner-build.md) - Turn the tools/lib_ticks PoC into a runner beside harness.py. One process loads the engine once and runs many logic-only scenarios (start area, party, actions, ticks, expects on globals, stats and effects). Then port a few scenarios and compare suite time. (P5, L, from gemrb-library-logic-runner)
 * [kb.py prints one doc section](kb-section-reader.md) - Workers read .okf pages whole or by guessing a Select-Object -Skip/-First window around the READ FIRST line; .md reads are the largest kind of carried output since 2026-12-04. Add kb.py --section PATH:LINE that prints exactly that heading section. (P5, S, from token-usage-review)
 * [Smaller screenshots for visual checks](screenshot-crop-helper.md) - Reading screenshots and sprite montages (build/*.png) is 4.3% of carried output since 2026-12-04 (~1.3-1.5 k tokens each, often wide montages). Offer a crop/scale step so a check reads only the region it needs. (P7, S, from token-usage-review)
@@ -307,6 +307,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Adversarial audit of the worker pipeline (2026-12-04)](audit-2026-12-04.md) - Review of whether unattended workers really close tasks: findings and the ten tasks filed from it. (P2, M)
 * [Buffered BCS loading in GemRB](bcs-buffered-read.md) - GemRB parses BCS byte-by-byte from a FileStream; reading it into memory first cuts D1RG2A entry from 2.3 s to 0.24 s. Decide how to get the fix into the shipped engine. (P2, S)
 * [BLOCK/UNBLOCK_CELL on other cells](block-cells-general.md) - Cell blocks that are not a toggle door (8 BLOCK_CELL, 50 UNBLOCK_CELL TODOs) need a search-map mechanism, e.g. invisible ARE doors with impeded cells only. (P2, M)
+* [bout_pacing checks pacing again, in a way dice cannot break](bout-pacing-seeded.md) - bout-pacing-flaky removed the expects that proved the bout lasts more than a round; restore a pacing check that holds for any dice. (P2, S)
 * [No edge scrolling while the pointer is outside the window (GUIEnhancements bit 8)](cfg-gui-enhancements.md) - Write GUIEnhancements=31 (GemRB default 23 plus bit 8) in the game cfg, so the area view stops edge-scrolling when the pointer leaves the window. (P2, S)
 * [Check GemRB pull requests against our planned upstream patches](check-gemrb-prs.md) - Survey gemrb/gemrb open PRs and master commits since b33f0e7 for overlap with the five upstream patches dsport plans to offer. (P2, S)
 * [Claude Code hooks that enforce the worktree and signing rules](claude-guard-hooks.md) - Project hooks block cd / Set-Location and unsigned commits, and tell Claude to call EnterWorktree after session.py start prints WORKTREE. (P2, S)
