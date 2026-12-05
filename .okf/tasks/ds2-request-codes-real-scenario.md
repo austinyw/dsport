@@ -3,7 +3,7 @@ type: task
 title: 'DS2 REQUEST codes scenario: test translated DS2 scripts instead of raw do actions'
 description: 'tests/scenarios/ds2_request_codes.json runs raw IE do actions and checks a self-set global instead of exercising translated DS2 REQUEST 37/38/44/49 scripts.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 4
 size: S
 depends_on: []

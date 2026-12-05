@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: run the live-game test suites on Windows and macOS'
 description: 'Drop the stale "excluding non-linux build bots" guard from Test_Map/Test_Movement/Test_Game/Test_SaveGame (its cause, relative tester.cfg paths, was fixed in cca8e7112) and make tester.cfg PluginsPath work with multi-config (VS) generators.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 depends_on: [/tasks/upstream-live-tests-windows-guard.md]
@@ -42,3 +42,12 @@ See "Findings" in [upstream-live-tests-windows-guard](/tasks/upstream-live-tests
 - Drafts: `D:\Downloads\gemrb\pr-text\issue-live-tests-windows.md`, `pr-live-tests-windows.md`.
 
 Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it.
+
+## Verified for real (2026-12-05)
+- Rebased onto upstream/master `e4bb74900`: `pr-live-tests-windows` is now `f22dbac1e` (signed, clean rebase, no code change). `upstream_check.py lint`: 0 findings. No guard left in `gemrb/tests` (`git grep`).
+- Stock setup, as a maintainer on Windows meets it: VS 2022 + vcpkg x64-windows, `-DUSE_TESTS=ON`, out-of-source, RelWithDebInfo. The local shim is gone from the build: `cmake -U CMAKE_PROJECT_INCLUDE` (no `gemrb_live_tests.cmake`, full rebuild), the stale `<build>/tester.cfg` deleted, `fix_tester_cfg` not used. The real path is upstream's own `ctest -C RelWithDebInfo -V` in the build folder, with this PC's `NoDefaultCurrentDirectoryInExePath` cleared from the environment (a stock shell does not set it; with it, ctest cannot start Test_gemrb_core at all). Same build folder for all three runs; logs in `D:\Downloads\gemrb\gemrb-build\pr-live-tests-windows-{before,guardonly,after}-ctest.log`.
+- Before (upstream/master): Test_gemrb_core runs 197 tests from 22 suites, no MapTest/MovementTest/BumpTest/TraversabilityLiveTest/SaveGameTest (compiled out by the guard). Only VFSTest.MakeDirectories/RemoveDirectoryW fail (known, separate).
+- Bug the fix addresses (master + only the guard removed from the three test files): MapTest, MovementTest, TraversabilityLiveTest, BumpTest each fail in `SetUpTestSuite()` with "Plugin Loading Failed, check path..." (PluginsPath = `<build>/gemrb/plugins`, plugins are in `plugins/RelWithDebInfo`).
+- After (PR branch): 233 tests from 28 suites; MapTest 4, MovementTest 9, TraversabilityLiveTest 9, BumpTest 4 (6 before the rebase: upstream changed its instantiation) pass, SaveGameTest 8 skipped (no `saveTesting.ini`); only the 2 known VFS failures. Generated `gemrb/RelWithDebInfo/tester.cfg` has `PluginsPath = <build>/gemrb/plugins/RelWithDebInfo`.
+- Same after-run on `pr-live-tests-windows-none` (`-DOPENGL_BACKEND=None`, AppVeyor's default, also shim removed and rebuilt): identical results (`...-none-after-ctest.log`).
+- Not verifiable here, stated in the PR text as such: Linux (single-config, same paths one folder lower) and macOS; the PR's CI runs are the check. PR draft updated with the before/guard-only/after evidence.

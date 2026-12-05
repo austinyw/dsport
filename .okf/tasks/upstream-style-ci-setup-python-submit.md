@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream: the style check fails on every PR (setup-python@v1 on ubuntu-slim)'
 description: 'The user tests pr-style-ci-setup-python with a PR inside the fork, then pushes it and opens the issue and PR prepared by upstream-style-ci-setup-python; a short session records the links.'
 status: draft
-task_state: open
+task_state: rejected
 priority: 4
 size: XS
 depends_on: [/tasks/upstream-style-ci-setup-python.md]
@@ -29,3 +29,6 @@ The fork test run has passed "Setup Python", the PR for `pr-style-ci-setup-pytho
 4. A short session checks both against the drafts and the pushed commit, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
 
 Reopened (user, 2026-12-05): waits for [upstream-style-ci-setup-python](/tasks/upstream-style-ci-setup-python.md) to be verified for real again before the push.
+
+Closed (2026-12-05): not submitted. Upstream already made the same fix in `3acbe48e0` (2026-12-03), see [upstream-style-ci-setup-python](/tasks/upstream-style-ci-setup-python.md).
+
