@@ -1,6 +1,6 @@
 {
   "name": "ds2_fight_over",
-  "about": "DS2 fight-over (object 2975) and death (object 2976) pseudo-object handlers + FIGHT() dialog termination on D2RG45 (tasks ds2-fight-over-scenario, ds2-fight-dialog-fallthrough): D2RG45's area init registers death handler 11 (TU2976 = 11, GPL 325@0x0cbb). With GN113 = 3 and GN149 = 9, walking Player1 into Move5 (D2RG4502, GPL 324@0x07ca) clones three umber hulks (D1C00404 / DS404), increments GN149 to 12, and opens S324CE80 ('Umber hulks burst from the walls!'). Continuing S324CE80 sets AL404 = 255 and registers fight-over handler 13 (TU2975 = 13, GPL 324@0x08d5), then exits at FIGHT() without falling through into 0x08d5 (TU2975 stays 13, S3243077 does not open yet) and without turning Player1 hostile (PC allegiance intact). The hostile hulks latch DSFIGHT = 1 via CombatCounterGT(0); killing all three clones increments SPRITE_IS_DEADDS404 and DH325_3259_404 to 3, decrements GN149 from 12 to 9, and when CombatCounter returns to 0 the fight-over handler clears TU2975 to 3, resets DSFIGHT to 0, and opens S3243077 ('Please! Before they come back! Help me!'). The death handler's resume block then sets TN5509 = 1 (GN149 < 10); it is checked last because the fight-over block, earlier in D2RG45, can win the script pass first and its dialog freezes area scripts (task ds2-fight-over-tn5509-flake).",
+  "about": "DS2 fight-over (object 2975) and death (object 2976) pseudo-object handlers + FIGHT() dialog termination on D2RG45 (tasks ds2-fight-over-scenario, ds2-fight-dialog-fallthrough): D2RG45's area init registers death handler 11 (TU2976 = 11, GPL 325@0x0cbb). With GN113 = 3 and GN149 = 9, walking Player1 into Move5 (D2RG4502, GPL 324@0x07ca) clones three umber hulks (D1C00404 / DS404), increments GN149 to 12, and opens S324CE80 ('Umber hulks burst from the walls!'). Continuing S324CE80 sets AL404 = 255 and registers fight-over handler 13 (TU2975 = 13, GPL 324@0x08d5), then exits at FIGHT() without falling through into 0x08d5 (TU2975 stays 13, S3243077 does not open yet) and without turning Player1 hostile (PC allegiance intact). The hostile hulks latch DSFIGHT = 1 via CombatCounterGT(0); killing all three clones increments SPRITE_IS_DEADDS404 and DH325_3259_404 to 3, decrements GN149 from 12 to 9 (triggering TN5509 = 1, which object 5509's handler 1 moves to 2 on the next pass while it arms the GB02T reinforcement timers), and when CombatCounter returns to 0 the fight-over handler clears TU2975 to 3, resets DSFIGHT to 0, and opens S3243077 ('Please! Before they come back! Help me!').",
   "game": "ds2",
   "start": {
     "area": "D2RG45",
@@ -29,15 +29,15 @@
     {"until": "Global(\"DH325_3259_404\",\"GLOBAL\",2)", "timeout": 10000},
     {"do": "Kill([ENEMY])", "who": 0, "time": 300},
     {"until": "Global(\"DH325_3259_404\",\"GLOBAL\",3)", "timeout": 10000},
+    {"until": "GlobalGT(\"TN5509\",\"GLOBAL\",0)", "timeout": 5000},
     {"expect": "Global(\"SPRITE_IS_DEADDS404\",\"GLOBAL\",3)", "label": "SPRITE_IS_DEADDS404 counted all three cloned hulks"},
     {"expect": "Global(\"DH325_3259_404\",\"GLOBAL\",3)", "label": "death handler 11 ran once per clone"},
     {"expect": "Global(\"GN149\",\"GLOBAL\",9)", "label": "death handler 11 decremented GN149 from 12 to 9"},
+    {"expect": "GlobalGT(\"TN5509\",\"GLOBAL\",0)", "label": "GN149 < 10 set TN5509 = 1 (object 5509's trigger; its handler 1 moves it to 2 on the next pass and arms the GB02T timers, so check > 0)"},
     {"until": "Global(\"TU2975\",\"GLOBAL\",3)", "timeout": 20000},
     {"expect": "Global(\"TU2975\",\"GLOBAL\",3)", "label": "fight-over handler 13 ran when CombatCounter returned to 0 and cleared TU2975 to 3"},
     {"expect": "Global(\"DSFIGHT\",\"GLOBAL\",0)", "label": "fight-over handler cleared DSFIGHT to 0"},
     {"dialog": "S3243077"},
-    {"continue": true},
-    {"until": "Global(\"TN5509\",\"GLOBAL\",1)", "timeout": 10000},
-    {"expect": "Global(\"TN5509\",\"GLOBAL\",1)", "label": "GN149 < 10 set TN5509 = 1 (resume block; may wait until S3243077 closes: the fight-over block comes first in D2RG45 and its dialog freezes area scripts)"}
+    {"continue": true}
   ]
 }
