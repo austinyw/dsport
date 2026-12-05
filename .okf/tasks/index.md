@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b5a2310: **1895** untranslated GPL sites (-15 since f23dd26); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at e7fd09e: **4878** untranslated GPL sites (-56 since f23dd26); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 530 of 736 tasks done (+1 done, +30 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 531 of 737 tasks done (+2 done, +31 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -20,7 +20,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * [DS1 baseline regression: place_effect now fails on main](baseline-regression-2026-12-05-1.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: drmtxt2-upstream-mr-submit, worker-park-live-check, upstream-ctest-multiconfig, upstream-gear-colormod-index, upstream-sdl-movie-hang, verifier-smoke-bad, dualclass-drop-guicommon-patch, upstream-lint-macros-stale-base, ds2-roster-spells-records, case-insensitive-inputs, upstream-cmake-object-cast-check, upstream-hasinnateability-unused, doc-usage-after. (P1, S)
 * [bout_pacing checks pacing again, in a way dice cannot break](bout-pacing-seeded.md) - bout-pacing-flaky removed the expects that proved the bout lasts more than a round; restore a pacing check that holds for any dice. (P2, S)
-* [DS2: ds2_allegiance fails on the full build (Prosser not NEUTRAL, crash after party wipe)](ds2-allegiance-full-build.md) - On a full build_ds2.py ab build, ds2_allegiance fails 5/6 twice: Prosser 62 is not NEUTRAL after the area script SET_ALLEGIANCE(62, 1), the Fire Drake kills the party and GemRB exits with an access violation (0xC0000005) and no done event. (P2, S)
 * [ds2_intr_speech fails under harness --all --ds2 -j4 but passes alone](ds2-intr-speech-parallel-flake.md) - The finish-suite-gate run saw ds2_intr_speech fail its first run and its rerun in the parallel DS2 suite, then pass 5/5 alone; main baseline passed it. Make it robust so the suite gate does not refuse merges on it. (P2, S)
 * [Suite gate: out-of-suite repro scenarios ask only for their own game, or none](receipt-repro-scope.md) - receipt.touched_games treats tests/repro/*.json as an in-scope path of every game, so a branch that edits a DS1 repro needs a DS2 receipt too; key them by their "game" like tests/scenarios/ (or drop them from scope, since --all never runs them). (P2, XS)
 * [Scenarios whose expect reads back a value the scenario set](scenario-self-set-expects.md) - A scan found 24 scenarios with an expect on a global the scenario itself set to that value; check each and make it test the translated behaviour. (P2, M)
@@ -217,6 +216,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [exit_side_effects and click_look: "click: the target is off screen" still happens at -j8](click-offscreen-flaky-j8.md) - The view has not reached the click point when the click step checks; seen again after click-scenarios-flaky-j4 was closed. (P6, S)
 * [Drop the IsDualClassed monkey-patch once GemRB ships the fix](dualclass-drop-guicommon-patch.md) - After a GemRB release contains the IsDualClassedDetailed bit-scan fix, delete _IsDualClassedDS, _IsDualClassedDetailedDS, PatchGUICommon and Game.FixGUICommon. (P8, S)
 
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds2
+* [Translator: keep RANGE mirrors that only an area init script reads](ds2-range-mirror-init-readers.md) - bafbuild keeps a creature's RANGE mirror blocks (DSRG<oid>_<r>) only when a handler block reads them; the area init scripts (area_text) are not scanned, so a mirror read only there (D2RG3E: DSRG72_897, MAS 62 entry) is never maintained and stays 0. (P4, S, from ds2-allegiance-full-build)
+
 ## Later (epics)
 
 * [Dialog continue button: Dark Sun art](dialog-continue-button-art.md) - Replace the demo continue/end dialog button with art in the Dark Sun style. (P3, S)
@@ -293,6 +299,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS rule tables (races, classes, abilities)](ds-rule-tables.md) - Native 2DAs for DS1 races and classes (incl. multi-class combos), racial ability limits and BG2-style stat rolling. (P2, M)
 * [DS time guards as GemRB timers](ds-time-guards.md) - Handlers that wait on the DS clock (gname[9], e.g. 248 attacks 30 DS seconds after its warning) now wait forever (bafbuild.clock_wait): translate them to GemRB global timers. (P2, M)
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
+* [DS2: ds2_allegiance fails on the full build (Prosser not NEUTRAL, crash after party wipe)](ds2-allegiance-full-build.md) - On a full build_ds2.py ab build, ds2_allegiance fails 5/6 twice: Prosser 62 is not NEUTRAL after the area script SET_ALLEGIANCE(62, 1), the Fire Drake kills the party and GemRB exits with an access violation (0xC0000005) and no done event. (P2, S)
 * [Engine-set OTHER (gname[8])](engine-set-other.md) - gname[8] written by the engine (GETPARTY loops, nearest-object searches, combat) is unknown at translation time: 358 TODO lines act on it (REQUEST 20, TAKE, GETXY, HUNT, SET_ALLEGIANCE). (P2, M)
 * [Esc pauses and opens a menu](esc-pause-menu.md) - Esc should pause the game and open a menu instead of doing nothing (the crash is fixed). (P2, S)
 * [Exits behind deeper logic](exits-behind-logic.md) - 12 regions have exits whose handlers do more than TELEPORT; find and connect them. (P2, M)
