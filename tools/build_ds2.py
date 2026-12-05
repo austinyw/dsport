@@ -18,6 +18,7 @@ on this game.
 Usage: build_ds2.py [a|b|ab] [region ids, hex]   (default: ab, every region; the region list is Stage A's)
 """
 import json, os, shutil, sys
+from gff import game_file
 
 from region import Game, Region
 import rgn2area
@@ -149,7 +150,7 @@ def extract(regions=None):
     print(f'  {len(itms)} items ({nicons} icons)')
     # Rule tables from DS2's DSUN.EXE + RESOURCE.GFF DATA 1001 (rules.read_grid): the same as DS1's, level cap
     # included (DS2's own cap is ds2-level-cap's)
-    print(f"  {len(rules.write(bino, strref, os.path.join(DS2_DATA, 'DSUN.EXE')))} rule tables")
+    print(f"  {len(rules.write(bino, strref, game_file(DS2_DATA, 'DSUN.EXE')))} rule tables")
     strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
     buildstamp.clear(paths.DS2.stamp_a)                   # a failed swap leaves no stamp
     swap_dir(src, DS2_SRCDIR)
