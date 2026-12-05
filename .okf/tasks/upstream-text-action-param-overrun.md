@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: an unclosed action parameter is copied past the end of the string'
 description: 'GenerateActionCore''s action-parameter case (ActionOverride) copies src into a 257-char std::string until ")" or "," with no end-of-string or length check, so "ActionOverride(Player1,SmallWait(1)" reads heap memory past the string (and can write past the buffer).'
 status: draft
-task_state: done
+task_state: open
 priority: 6
 size: S
 depends_on: []
@@ -53,3 +53,15 @@ Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified f
 - Unit tests: 280 passed, the 2 known VFS failures. `upstream_check.py lint`: 0 findings.
 - **Point commit dropped from this PR.** `MoveToPoint(`, `MoveToPoint([300.400` and `MoveToPoint([123456789012345678` on hardened master compile and run with no visible effect (no crash, no junk in the log), and the engine's own `MoveToPoint()` over-read stays inside the `std::string`'s small buffer before its point is overwritten. Not verifiable for real on a stock setup, so no PR for it: the commit is kept on branch `pr-text-point-param-overrun` (eec750eca) and filed as [upstream-text-point-param-overrun](/tasks/upstream-text-point-param-overrun.md) (proposed).
 - `pr-text-action-param-overrun` is now one signed commit, `90042dcb5 GenerateActionCore: stop an action parameter at the end of the string`, on upstream/master e4bb74900. Issue and PR texts rewritten for the BG:EE console steps and the one commit; the issue ends with `A fix is ready: PR #<number>.`
+
+## Verifier
+
+### Verifier fail 1 (2026-12-05)
+
+Reasons: the verifier passed it, but session.py finish refused: : run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all` in the worktree (after its build), commit, then finish again ds2: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\upstream-text-action-param-overrun\build\receipt-ds2.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again task upstream-text-action-param-overrun has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - `git -C gemrb-wt/pr-text-action-param-overrun log --format='%h %G? %s'` shows a single commit, `90042dcb5 G GenerateActionCore: stop an action parameter at the end of the string`, which is signed and sits on upstream/master e4bb74900; `upstream_check.py lint` reports 0 findings; the issue and PR texts are in `D:\Downloads\gemrb\pr-text\`; the `-submit` task is filed; and my own runs of `tools/gemrb_console_action_bgee_test.py` on stock BG:EE through the console's `ex(...)` reproduce the bug and the fix: ship-install (0.9.5) logs `Compiling: 'smallwait(1)^@^@...^Y^AM-^_b...'` (heap bytes past the input), while the fix install (gemrb_core.dll built at 09:21, after the 09:15 commit) logs a clean `'smallwait(2)'` and `'smallwait(1)'`, ends with `RESULT alive after wait`, and stays running.
+- check-scenarios: n/a - the branch adds no files under tests/scenarios/ (`git diff main...HEAD -- tests/` is empty), and the new probe types the text into GemRB's real in-game console (`Console.Exec`).
+- check-loosened: n/a - `git diff main...HEAD -- tests/` has 0 lines, so no existing expect, wait or timeout was touched.
+- check-todo-delta: n/a - this is an upstream GemRB parser fix, not translator work.
+- check-followups: pass - the only new task, upstream-text-point-param-overrun (proposed), holds the point-parameter commit taken out of this PR for a stated reason (no visible effect on a stock setup); it is not part of this task's "Done when", which only asks for the signed action commit, its texts and the submit task.
