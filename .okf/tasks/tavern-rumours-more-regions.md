@@ -8,6 +8,7 @@ priority: 7
 size: M
 depends_on: [/tasks/tavern-rumours-review.md]
 touches: [tools/translate/rumours.py]
+verify: [tavern_drinks_teaquetzl, tavern_drinks]
 tags: [shops, content]
 generated:
   by: claude-code/claude-opus-5-5
