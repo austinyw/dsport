@@ -28,6 +28,10 @@
       "label": "party 1 is DS2's own roster (parties_ds2.txt) at DS2's levels, not DS1's level-3 pregens"
     },
     {
+      "py": "from ie_stats import IE_SAVEVSDEATH, IE_SAVEVSSPELL, IE_TOHIT\nassert GemRB.GetPlayerName(3) == 'Meggyn', GemRB.GetPlayerName(3)\nn = [GemRB.GetKnownSpellsCount(3, 1, lv) for lv in range(3)]\nassert n == [4, 3, 2], 'Meggyn wizard book %s' % n\nk = sorted(GemRB.GetKnownSpell(3, 1, lv, i)['SpellResRef'].upper() for lv in range(3) for i in range(n[lv]))\nassert k == ['DSSP001', 'DSSP004', 'DSSP009', 'DSSP012', 'DSSP014', 'DSSP017', 'DSSP023', 'DSSP028', 'DSSP030'], k\nb = [GemRB.GetPlayerStat(1, s, 1) for s in (IE_SAVEVSDEATH, IE_SAVEVSSPELL, IE_TOHIT)]\nassert b == [11, 13, 14], 'Borzak stored saves/thac0 %s' % b",
+      "label": "Meggyn knows her stored SPST spellbook (DS2 SPIN 1 4 9 12 14 17 23 28 30) and Borzak has the record's saves and THAC0 (task ds2-roster-spells-records)"
+    },
+    {
       "py": "from ie_stats import IE_ANIMATION_ID\na = [GemRB.GetPlayerStat(pc, IE_ANIMATION_ID) for pc in range(1, 5)]\nassert all(0x6F00 <= x <= 0x6F0D for x in a), ['0x%x' % x for x in a]",
       "label": "the party wears the party figures (rules.PC_ANIM_BASE + figure: DS2's own OJFF 300-313, ds2-party-figures)"
     },
