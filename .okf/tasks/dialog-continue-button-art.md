@@ -3,7 +3,7 @@ type: task
 title: 'Dialog continue button: Dark Sun art'
 description: 'Replace the demo continue/end dialog button with art in the Dark Sun style.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 6
 size: S
 depends_on: []
@@ -27,5 +27,8 @@ A `click_look` shot shows the new button; all scenarios pass.
 
 ## Depends on
 - Nothing.
+
+## Result (2026-12-05)
+`tools/dialogui.py` `continue_button` writes `DSDLGBTN.bam` (stone button face, BMP 5016 / DS2 19003, nine-sliced at scale 2 to 196x44; up/pressed/disabled frames); `DSDialogUI._place` applies it with `SetSprites` and resizes the button around the old centre. See [Dialog continue window](/engine/dialog-continue-window.md).
 
 Opened (user, 2026-12-05): no more "later" tasks; can use the art from [art-ui-panels](/tasks/art-ui-panels.md) if it lands first.
