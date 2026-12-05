@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b5a2310: **1895** untranslated GPL sites (-15 since f23dd26); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at e7fd09e: **4878** untranslated GPL sites (-56 since f23dd26); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 543 of 776 tasks done (+14 done, +70 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 544 of 777 tasks done (+15 done, +71 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -19,7 +19,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Ready (no open dependencies)
 
 * [bout_pacing checks pacing again, in a way dice cannot break](bout-pacing-seeded.md) - bout-pacing-flaky removed the expects that proved the bout lasts more than a round; restore a pacing check that holds for any dice. (P2, S)
-* [ds2_intr_speech fails under harness --all --ds2 -j4 but passes alone](ds2-intr-speech-parallel-flake.md) - The finish-suite-gate run saw ds2_intr_speech fail its first run and its rerun in the parallel DS2 suite, then pass 5/5 alone; main baseline passed it. Make it robust so the suite gate does not refuse merges on it. (P2, S)
+* [ds2_fight_over: "GN149 < 10 set TN5509 = 1" fails under harness --all --ds2 -j4](ds2-fight-over-tn5509-flake.md) - ds2_fight_over failed 4 of 6 runs (first runs and reruns) in --all --ds2 on 2026-12-05 with the same game build that passed main baseline; only the TN5509 expect fails. Wait on the state instead of a fixed time. (P2, S)
 * [Scenarios whose expect reads back a value the scenario set](scenario-self-set-expects.md) - A scan found 24 scenarios with an expect on a global the scenario itself set to that value; check each and make it test the translated behaviour. (P2, M)
 * [Store scenarios: add UI press coverage and negative checks to item_identify and tavern_drinks](store-identify-drinks-press-coverage.md) - item_identify.json and tavern_drinks.json call GUISTORE functions directly with zero press steps and no negative/edge-case checks. (P2, S)
 * [arena_opening "Celgor fights" expect fails on some dice](arena-opening-celgor-swing-flaky.md) - arena_opening failed 4 of 7 runs on 2026-12-04 at "Celgor fights" (23/24): with some rng seeds Celgor only casts and never swings at the rampager inside the window. Unrelated to the store change that saw it. (P3, S)
@@ -329,6 +329,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS time guards as GemRB timers](ds-time-guards.md) - Handlers that wait on the DS clock (gname[9], e.g. 248 attacks 30 DS seconds after its warning) now wait forever (bafbuild.clock_wait): translate them to GemRB global timers. (P2, M)
 * [DS1 party creation (pregens)](ds1-party-chargen.md) - Replace the demo protagonist with a DS1 party of pre-generated characters (five parties of four, each a different mix of DS races, classes and builds). (P2, M)
 * [DS2: ds2_allegiance fails on the full build (Prosser not NEUTRAL, crash after party wipe)](ds2-allegiance-full-build.md) - On a full build_ds2.py ab build, ds2_allegiance fails 5/6 twice: Prosser 62 is not NEUTRAL after the area script SET_ALLEGIANCE(62, 1), the Fire Drake kills the party and GemRB exits with an access violation (0xC0000005) and no done event. (P2, S)
+* [ds2_intr_speech fails under harness --all --ds2 -j4 but passes alone](ds2-intr-speech-parallel-flake.md) - The finish-suite-gate run saw ds2_intr_speech fail its first run and its rerun in the parallel DS2 suite, then pass 5/5 alone; main baseline passed it. Make it robust so the suite gate does not refuse merges on it. (P2, S)
 * [Engine-set OTHER (gname[8])](engine-set-other.md) - gname[8] written by the engine (GETPARTY loops, nearest-object searches, combat) is unknown at translation time: 358 TODO lines act on it (REQUEST 20, TAKE, GETXY, HUNT, SET_ALLEGIANCE). (P2, M)
 * [Esc pauses and opens a menu](esc-pause-menu.md) - Esc should pause the game and open a menu instead of doing nothing (the crash is fixed). (P2, S)
 * [Exits behind deeper logic](exits-behind-logic.md) - 12 regions have exits whose handlers do more than TELEPORT; find and connect them. (P2, M)
