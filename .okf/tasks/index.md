@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b5a2310: **1895** untranslated GPL sites (-15 since f23dd26); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at e7fd09e: **4878** untranslated GPL sites (-56 since f23dd26); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 546 of 777 tasks done (+17 done, +71 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 547 of 778 tasks done (+18 done, +72 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -30,7 +30,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: several USEWITH registrations on one object (door 2974 wards)](ds2-usewith-multi-item.md) - Door 2974 in D2RG32 gets four USEWITH registrations (GPL 146@0x04fe-0x051f, items 30000/30002/30001/30003, all to GPL 137@0x0001), translated as handlers 1-4 guarded by TW2974 = k; TW2974 holds one value, so the area init leaves it at 4 and handlers 1-3 never run. Nothing sets UW2974 either: the door has no W entry, so no ward can be removed in play. (P3, M)
 * [DS1 translation gap: comparisons on engine registers gname[1]/[2]/[4]/[10] (~140 sites)](gap-cond-event-registers.md) - The biggest uncovered part of `condition: comparison`: tests of the event cell (gname[1]/[2]), the current region (gname[4]) and gname[10] against constants. (P3, M)
 * [Harness: run window-free scenarios on SDL's dummy video driver (no window, no GPU)](harness-dummy-video.md) - A probe (2026-12-05) ran 55 DS1 scenarios on a no-OpenGL GemRB with SDL_VIDEODRIVER=dummy: 55/55 pass, 9% less time, no window at all. Make it a harness mode, used automatically for scenarios that send no window input, so each run costs less and more workers fit. (P3, M)
-* [Make the READ FIRST pitfalls line fire for matching tasks](read-first-pitfalls-line.md) - kb.read_first never printed a pitfalls line in 40 worker runs: one pitfall bullet cannot hold half of a task's 8-13 query words. (P3, S)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [ship: cherry-pick the merged upstream fixes (#2602, #2612, #2614, #2618) and rebuild ship-install](ship-merged-upstream-fixes.md) - Bring GemRB master fixes merged from our PRs onto the ship branch (0.9.5 + our fixes) and rebuild ship-install, so the port can drop its workarounds now and validate against them. (P3, S)
 * [Upstream: HaveAnySpells() is always false](upstream-haveanyspells.md) - GemRB HaveAnySpells calls Spellbook::HaveSpell("", 0), which compares every memorised spell with an empty resref, so the trigger never fires; check and file upstream. (P3, S)
@@ -254,6 +253,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### workflow
 * [Give READ FIRST a gemrb-facts.md section slot for engine tasks](read-first-engine-facts-slot.md) - With the GemRB side fallback gone the GemRB slot fires for 1 of 213 tasks; check whether the best matching gemrb-facts.md section would be opened instead. (P4, S, from read-first-gemrb-page)
+* [Check whether workers open the new READ FIRST pitfalls line](read-first-pitfalls-usage.md) - After about 40 worker runs, measure with read_first_usage.py whether the pitfalls line (kb.pitfall_hits) is opened and right; consider phrase matching for tasks named by common words. (P3, S, from read-first-pitfalls-line)
 * [Verifier smoke test on Gemini: a done claim with a self-read-back scenario](verifier-gemini-smoke.md) - End-to-end check of workers.py --verifier gemini (task-verifier-gemini): round 1 claims done with a scenario that only reads back its own SetGlobal, so the Gemini verifier must send it back (VERIFY-FAIL). (P3, S, from task-verifier-gemini)
 
 ### other
@@ -500,6 +500,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Project progress: tools/progress.py and a local line-graph page of todo sites and task counts](progress-report.md) - Combine the untranslated-site history (work/todo-history.csv) with task counts by day from git into one dataset, a table in the bundle, a line on the board and a local HTML line graph that picks up new data on refresh. (P3, M)
 * [Translate party-to-creature RANGE distances by the chosen route](range-party-distance-port.md) - Build step after range-party-distance: translate the ~65 RANGE(gname[5], X) op n script sites (X a creature, owner neither side) by the route the user picks there (mirror global in X's CRE script, or NextTriggerObject on a fixed GemRB). (P3, L)
 * [Find out why workers never open the READ FIRST GemRB page](read-first-gemrb-page.md) - In 40 worker runs the GemRB bundle page was listed 10 times and opened 0 times: check whether it was wrong or just skipped. (P3, S)
+* [Make the READ FIRST pitfalls line fire for matching tasks](read-first-pitfalls-line.md) - kb.read_first never printed a pitfalls line in 40 worker runs: one pitfall bullet cannot hold half of a task's 8-13 query words. (P3, S)
 * [Check that workers open the READ FIRST pages before their first edit](read-first-usage-check.md) - After 20 worker runs with READ FIRST lines, count how often a listed page is opened before the first Edit, and tune kb.FLOOR or the order if not. (P3, S)
 * [Remove the Dark Sun junctions left in the workspace root](remove-game-junctions.md) - gemrb-folder-layout moved the games to D:\Downloads\gemrb\games and left junctions at the old paths for branches made before the move. Remove them once no such branch is left. (P3, S)
 * [Remove the OKF update log](remove-okf-log.md) - log.md stopped on 2026-11-24 and nothing reads it; change history lives in git and the task concepts. (P3, S)
