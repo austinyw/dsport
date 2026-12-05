@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: verify the remaining ParseText.cpp review findings (merged-string break, prototype end, signed tolower)'
 description: 'Pre-existing findings of the /code-review medium of pr-text-param-blind-skips, unverified: merged-string delimiter mismatch drops the context silently, str++ past a prototype without ")", tolower on signed char. Verify each; file an upstream-<x> work task per real bug.'
 status: draft
-task_state: done
+task_state: open
 priority: 7
 size: S
 depends_on: [/tasks/upstream-text-param-blind-skips.md]
@@ -35,3 +35,15 @@ A note per finding here (real / not and why), and a work task (+ `-submit`) file
 - **Prototype without ")": not worth a PR.** The over-read needs a malformed action.ids/trigger.ids line (game or mod data, not user text) and is one byte past the NUL (`str++` after `SKIP_ARGUMENT` stops at it) or a short run in `ParseIntParam`'s first loop. None of GemRB's own `unhardcoded/*/gemact.ids` / `gemtrig.ids` has a `(` line without `)`; no shipped table known to.
 - **tolower on signed char: not worth a PR.** `GenerateAction`/`GenerateTrigger` already lowercase the whole string with `StringToLower` (`std::towlower`, defined for every value), so the per-byte `tolower` only sees bytes >= 0x80 that towlower left alone; UB in the standard and an assert in a debug MSVC CRT, but the release build is fine: probe with a Python-built name `"TT" + chr(0xC4) + chr(0xE9)`: `GemRB.SetGlobal` then `Global("<name>","GLOBAL",7)` = True, alive. Variable and resource names in IE dialog actions are ASCII; no game data known with others.
 - Probe tool: `tools/gemrb_text_action_test.py` gained `py:<statement>` and `eval:<trigger>` (prints `GemRB.EvaluateString`), so text triggers can be checked against a variable set from Python. A second `GemRB.SetTimedEvent` from inside the timed handler does nothing: `Game` clears the handler after calling it.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-04)
+
+Reasons: the verifier passed it, but session.py finish refused: merged), the suite gate (finish-suite-gate): ds1: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\upstream-text-parser-review-leftovers\build\receipt-ds1.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all` in the worktree (after its build), commit, then finish again ds2: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\upstream-text-parser-review-leftovers\build\receipt-ds2.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again
+
+- check-done-when: pass - `tools/gemrb_text_action_test.py` on pr-text-param-blind-skips-install (build/verify_probe.log, build/verify_na.log) gave `Global(#TTAH#,#GLOBAL#,7) = False` vs the `"` form `= True` with no warning, and `TTA na True` / `SUMMARY: alive after 15s` for the non-ASCII name; a grep of the 8 shipped gemact/gemtrig.ids found no `(` line without `)`; the task has a note per finding, and the real bug has a work task plus `-submit`.
+- check-scenarios: n/a - `git diff main...HEAD --stat -- tests/` is empty: no scenario was added or changed.
+- check-loosened: n/a - the branch makes no change under tests/, so nothing was loosened.
+- check-todo-delta: n/a - this is not a translator task; the only tool change adds `py:`/`eval:` options to the demo probe tool.
+- check-followups: pass - the only tasks filed are upstream-text-merged-hash-strings and its -submit, a separate upstream fix and PR that this task's "Done when" asks to be filed, not one of its own parts.
