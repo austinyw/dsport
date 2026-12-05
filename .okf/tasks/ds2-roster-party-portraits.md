@@ -3,7 +3,7 @@ type: task
 title: 'DS2 pregens: regroup the parties and set the portraits DS2 shows'
 description: 'Apply the DOSBox answer of ds2-roster-dosbox-check to gemrb/pregens/parties_ds2.txt: the party (or parties) DS2 offers and each member''s own D2Pnnn portrait.'
 status: draft
-task_state: done
+task_state: open
 priority: 6
 size: S
 depends_on: [/tasks/ds2-roster-dosbox-check.md]
@@ -34,3 +34,15 @@ The default party is **Ar'anda, Terrannus, Thy'rokh, Gerakis**, in that order (p
 
 ## Done when
 `parties_ds2.txt` lists portraits and grouping as "from DS2" and `ds2_new_game` passes.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-05)
+
+Reasons: the verifier passed it, but session.py finish refused: 2: accepted failures (they fail in main's baseline too): ds2_journal_end ds2-roster-party-portraits: merge refused (nothing merged), the suite gate (finish-suite-gate): ds1: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\ds2-roster-party-portraits\build\receipt-ds1.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all` in the worktree (after its build), commit, then finish again task ds2-roster-party-portraits has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - `harness.py ds2_new_game` gave "PASS expects 4/4, 13s" with exit 0 and all three `py` asserts ran with no error, and the `parties_ds2.txt` header says its single default party (Ar'Anda, Terrannus, Thy'rokh, Gerakis) comes from DS2 (DOSBox check and captures) and that portraits stay the port's picks because DS2 shows PCs only as figures, which `tools/portraits.py` backs up (all 178 DS2 PORT chunks are 72x72 faces).
+- check-scenarios: pass - `ds2_new_game` starts with no area or party, so the game's own new-game path builds the party, and its asserts check names, CN/LG/TN/CG alignments, levels, EXP, max HP and spells that come from `parties_ds2.txt` (and match the captures' "Default party" table), none of them values the scenario set itself.
+- check-loosened: pass - `git diff main...HEAD -- tests/` shows the slot checks got wider (names, alignment, level, EXP and HP for all four slots instead of two), the old per-level spell counts became an exact sorted spell list, and no wait, timeout or expect was removed.
+- check-todo-delta: n/a - the branch changes no translator (`tools/ds1_*`/`ds2_*`) or script patches, only `pregens` data, one scenario and `.okf` docs.
+- check-followups: pass - `ds2-pc-figure-portraits` (find DS2's figure art and let the user decide whether PCs use it) and `ds2-default-party-start-state` (PSI, AC, Thy'rokh's 47 HP, weapons, gold) are new scope outside this task's "Done when", which covers only grouping, portraits as DS2 shows them, and the scenario passing.
