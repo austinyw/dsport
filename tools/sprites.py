@@ -200,11 +200,11 @@ def static_bam(bmp_chunk: bytes, pal, anchor, frame=0) -> bytes:
     return F.write_bam(frames, [[0]] * 48, pal)
 
 
-def effect_bam(objex, oid: int, pal) -> bytes:
+def effect_bam(objex, oid: int, pal, min_frames: int = 1) -> bytes:
     """One-shot visual effect (REQUEST 17 PLACE_OBJECT, e.g. the teleport flash 8304): one cycle that follows
     the object's SCMD slot-0 sequence (each record's frame at its hot spot) to its stop; GemRB's
     CreateVisualEffect plays a BAM without a VVC once. The shipped effects all have delay 0: one BAM frame
-    (1/15 s) per record."""
+    (1/15 s) per record. `min_frames` repeats a shorter sequence's last frame (a spell's one-image area FX)."""
     import scmd
     oj = objex.get('OJFF', oid)
     xo, yo = struct.unpack_from('<hh', oj, 2)        # OJFF +2/+4 anchor (+0 is the flags word)
@@ -217,6 +217,7 @@ def effect_bam(objex, oid: int, pal) -> bytes:
     if not seq:
         seq = [(0, 0, False, xo, yo, 0)]
     frames = [_frame(dsimg.decode_object(chunk, fr), anchor=(hx, hy), mirror=mir) for fr, _dl, mir, hx, hy, _fl in seq]
+    frames += frames[-1:] * (min_frames - len(frames))
     return F.write_bam(frames, [list(range(len(frames)))], pal)
 
 
