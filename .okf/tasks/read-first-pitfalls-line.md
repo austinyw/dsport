@@ -3,7 +3,7 @@ type: task
 title: 'Make the READ FIRST pitfalls line fire for matching tasks'
 description: 'kb.read_first never printed a pitfalls line in 40 worker runs: one pitfall bullet cannot hold half of a task''s 8-13 query words.'
 status: draft
-task_state: open
+task_state: done
 parent: read-first-usage-check
 priority: 3
 size: S
@@ -31,6 +31,12 @@ Before / after (`kb.read_first`, all 228 open/proposed/in-progress/needs-user ta
   task-verifier-gemini 63; upstream-getpc-onlyalive(-submit) 75; upstream-openal-efx-init-checks 72;
   upstream-openal-efx-state-reset 72. Dropped by the slug rule: upstream-dualclass-lookup-guards-submit -> 57
   (matched `guards` in `talk-range-guards`). One further-concept line lost to the 4-line cap (multi-platform-builds).
+
+**Verifier fail 1 fixed (2026-12-05):** title phrases (2 adjacent-title-word pairs, each rare in the bundle) and a
+3-word match needing 2 rare title words; a slug with 2 task words counts as words. Now 18 of 228 tasks (before the
+fix 16): added `click-offscreen-flaky-j8` 78,79,81, `harness-start-pos-null-probe` 71 (start.pos), `spell-hit-effects-ds1`
+24 ("spell damage shows" in the combat list), `ds2-request-codes-real-scenario` 76 (parallel-run flake met by its
+sibling); dropped the loose `mind-all-copies` and `multi-platform-builds`. The `PIT_*` comment's count is fixed.
 
 ## Context
 `kb.search` scores each `pitfalls.md` bullet as its own unit and keeps only units holding `need` = half the query's

@@ -19,13 +19,12 @@ generated:
 **Opened (agent, 2026-12-05):** from [read-first-pitfalls-line](/tasks/read-first-pitfalls-line.md).
 
 ## Context
-`kb.pitfall_hits` (2026-12-05) gives 16 of 228 open tasks a pitfalls line. Tasks named only by common words get
-none: `click-offscreen-flaky-j8` ("click target off screen") misses bullets 78/79/81, which hold that exact phrase.
+`kb.pitfall_hits` (2026-12-05) gives 18 of 228 open tasks a pitfalls line, including title phrases such as
+`click-offscreen-flaky-j8` ("click: the target is off screen" -> bullets 78/79/81).
 
 ## Approach
 - `tools/read_first_usage.py --since <merge time> --runs` over about 40 runs: how often the pitfalls line is
   printed, opened before the first edit, and pointed at a useful bullet.
-- If recall matters: score adjacent task-title word pairs found as a phrase in a bullet (e.g. "off screen").
 
 ## Done when
 - Usage numbers for the pitfalls line in `.okf/project/task-workflow.md`, and the rule kept, tuned or dropped.
