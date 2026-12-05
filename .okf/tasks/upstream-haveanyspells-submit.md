@@ -27,3 +27,5 @@ The PR for `pr-haveanyspells` is open on github.com/gemrb/gemrb, with its issue,
 2. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
 
 Reopened (user, 2026-12-05): waits for [upstream-haveanyspells](/tasks/upstream-haveanyspells.md) to be verified for real again before the push.
+
+Verified for real again (2026-12-05): see "Verified for real" in [upstream-haveanyspells](/tasks/upstream-haveanyspells.md); push `9ce907053` (rebased on upstream/master `e4bb74900`).
