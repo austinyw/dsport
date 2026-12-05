@@ -3,7 +3,7 @@ type: task
 title: 'DS2 spells: port the effects of the 26 no-effect SPLs and DS2.EXE ranges'
 description: 'ds2-spell-spl writes 49 DS2 SPLs; 26 (buffs, cures, charms, curses, symbols, walls, Web, Entangle, ...) have no effect yet, and DS2-only spells have no per-level range.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: ds2-spell-spl
 priority: 5
 size: L
@@ -33,3 +33,10 @@ Every DS2 set spell in `tools/spells.py` `DS2_SPELLS` does what DS2 does, at DS2
 No `NONE` entry is left for a spell a DS2 creature casts, DS2 per-level ranges come from DS2.EXE, and `spells.py --selftest` checks one condition and one range against DS2.EXE.
 
 **Note (ds2-roster-spells-records, 2026-12-04):** `DS2_SPELLS` now also holds the roster preservers' spellbook spells (`DS2_ROSTER_BOOK`, 57 SPLs). Six more have no effect yet: Armor 1, Wall of Fog 12, Detect Invisibility 14, Glitterdust 17, Invisibility 18, Haste 30 (Chill Touch 4 is a plain 1d4, save vs spells; Stinking Cloud 23 = DS1 23).
+
+## Outcome (agent, 2026-12-05)
+- Every DS2 SPL a creature casts now has an effect; only Wall of Fog 12 (roster book, a wall) stays `NONE`. The mapping (DS2 condition code -> IE opcode) is in creature-spell-sets.md "DS2 conditions".
+- The effect codes are DS2's own: DSUN.EXE names them at `0x41B0B + 31 * (code - 5)` (`spells.ds2_condition_name`), e.g. 20 Controlled (charm), 66 Cannot Move, 68 Can't Cast.
+- DS2 keeps its spell records in RESOURCE.GFF (`0x120E8`, 73 bytes), not in the exe: `DS2_RANGE_PER_LEVEL` now comes from there (17 spells), so Hold Monster, Feeblemind and Prismatic Spray no longer have IE range 1.
+- `spells.py --selftest` checks `DS2_EFF` against the catalogue, four condition names against DS2's DSUN.EXE, and every range and per-level range against RESOURCE.GFF.
+- Follow-ups (proposed): [ds2-spell-walls](/tasks/ds2-spell-walls.md), [ds2-spell-durations-exe](/tasks/ds2-spell-durations-exe.md) (the guessed durations, Fire Shield's return, Prismatic Spray's colours).
