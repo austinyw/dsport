@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: how DS1 psionics work (PSP pool, costs, regain, wild talents)'
 description: 'Research and write down the DS1 psionic rules the port needs: PSP pool per PC and monster, cost per power, how PSPs come back, wild talent versus psionicist, saves. A concept page all psionic tasks build on.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: []
@@ -20,6 +20,8 @@ generated:
 
 ## Goal
 One concept page, `.okf/gameplay/psionics.md`, that states each DS1 psionic rule with its source (DSUN.EXE address, catalogue row or capture), so the effect, PSP and UI tasks need no guesswork.
+
+**Result (2026-12-05):** [DS1 psionics](/gameplay/psionics.md) states the PSP formula (our exe's tables at `38D4:012B`, 0x0F after yuan-ti's address), cost/maintenance/score/discipline of all 34 powers read from DSUN.EXE `3FB9:0000`, the power check, regain on rest, the psionic defence and the starting powers (`38D4:0006`/`001C`, checked); per-level range/area and the save-after-defence question went to [psionics-ds1-record-fields](/tasks/psionics-ds1-record-fields.md).
 
 ## Context
 Sources: `ref/opends/docs/catalogues/spell-catalogue-ds1.md` (SPIN 139-172, type P: range, duration, area, damage word, effect code), [Creature spell and psionic sets](/gameplay/creature-spell-sets.md), [Character rules](/gameplay/character-rules.md) (the `DSPS139-172.SPL` stubs and `DSPSION.2DA`, chargen psionics). Port decision: psionics are faked with innate SPLs and variables ([Port decisions](/decisions/port-decisions.md)).
