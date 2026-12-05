@@ -12,8 +12,8 @@ Registered in .claude/settings.json (Claude Code only; Gemini does not read it):
                         transcript and adds a note at TURNS_WARN and TURNS_LAST turns left (save WIP, park).
 Doc nudges (added context, never a block; each key once per session, state in %TEMP%/claude_guard/<session>.json):
   pre on Read|Grep|Glob and shell calls that touch GemRB source (gemrb-wt/<wt>/gemrb or gemrb/gemrb: core,
-      plugins, GUIScripts): the GemRB bundle page for that folder (AREA_PAGES / CORE_FILES, else the index),
-      plus gemrb-facts.md and the dsport concept when one exists. Once per bundle page.
+      plugins, GUIScripts): grep gemrb-facts.md, plus the dsport concept when one exists (CONCEPTS).
+      Once per session, once more per concept.
   post (PostToolUse and PostToolUseFailure) on harness.py / build_game.py / build_ds2.py whose output has
       FAIL / Traceback / error lines: up to three matching pitfalls.md entries (tools/kb.py matcher).
   claude_guard.py --selftest
@@ -122,70 +122,27 @@ def check_post(cmd, response):
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GEMRB_SRC = re.compile(r'''(?:gemrb-wt[\\/]+[^\\/\s'"]+|gemrb)[\\/]+gemrb[\\/]+(core|plugins|GUIScripts)'''
                        r'''(?:[\\/]+([^\\/\s'"*?]+))?''', re.I)
-# core sub-folder or plugin name -> (GemRB bundle page, dsport concept or None)
-AREA_PAGES = {
-    'core/gamescript': ('subsystems/gamescript.md', '.okf/engine/gemrb-script-execution.md'),
-    'core/scriptable': ('architecture/scriptable-hierarchy.md', None),
-    'core/gui': ('subsystems/gui-views.md', None),
-    'guiscripts': ('subsystems/guiscript.md', None),
-    'plugins/guiscript': ('subsystems/guiscript.md', None),
-}
-# files directly in core/: file-name prefix -> page
-CORE_FILES = [('Effect', 'subsystems/effects-and-opcodes.md'), ('PathFinder', 'subsystems/pathfinding.md'),
-              ('Map', 'subsystems/pathfinding.md'), ('Plugin', 'architecture/plugin-system.md'),
-              ('Resource', 'architecture/resource-search-path.md'), ('Interface', 'architecture/main-loop.md'),
-              ('Game', 'architecture/main-loop.md')]
+# GemRB source folder -> dsport concept to read with gemrb-facts.md. The per-folder GemRB bundle page was
+# dropped (docs-hook-nudges-recount, 2026-12-04): read after 1 of 50 nudges; the facts grep after 12.
+CONCEPTS = {'core/gamescript': '.okf/engine/gemrb-script-execution.md'}
 FACTS = '.okf/engine/gemrb-facts.md'
 RUN_TOOL = re.compile(r'\b(harness|build_game|build_ds2)\.py\b')
 FAIL_LINE = re.compile(r'^\s*(FAIL\b.*|Traceback .*|.*\b(?:\w+Error|ERROR|error):.*)$', re.M)
 FAIL_NAME = re.compile(r'^\s*FAIL(?:\s*\[[^\]]*\])?\s+([\w.-]+)', re.M)
 
 
-def bundle_root():
-    sys.path.insert(0, TOOLS)
-    import paths
-    return os.path.join(paths.ROOT, 'gemrb', '.okf').replace('\\', '/')
-
-
-def gemrb_area(text):
-    """(key, bundle page, dsport concept) for the first GemRB source path in text, or None."""
+def source_nudge(text):
+    """(key, context) for a call that touches GemRB source, or None. Keyed by concept: the facts hint shows
+    once per session, plus once more for a folder with its own dsport concept."""
     m = GEMRB_SRC.search(text or '')
     if not m:
         return None
-    top, sub = m.group(1).lower(), m.group(2) or ''
-    if top == 'guiscripts':
-        return ('guiscripts',) + AREA_PAGES['guiscripts']
-    if top == 'plugins':
-        if not sub:
-            return 'plugins', 'architecture/plugin-system.md', None
-        key = 'plugins/' + sub.lower()
-        if key in AREA_PAGES:
-            return (key,) + AREA_PAGES[key]
-        if sub.lower().endswith('opcodes'):
-            return key, 'subsystems/effects-and-opcodes.md', None
-        if sub.lower().endswith('importer'):
-            return key, 'data/ie-file-formats.md', None
-        return key, 'architecture/plugin-system.md', None
-    if '.' in sub:   # a file directly in core/
-        page = next((p for pre, p in CORE_FILES if sub.startswith(pre)), 'architecture/overview.md')
-        return 'core/' + page, page, None
-    key = 'core/' + sub.lower() if sub else 'core'
-    return (key,) + AREA_PAGES.get(key, ('index.md', None))
-
-
-def source_nudge(text):
-    """(key, context) for a call that touches GemRB source, or None."""
-    area = gemrb_area(text)
-    if not area:
-        return None
-    key, page, concept = area
-    msg = (f'Before reading more of this C++: Grep {FACTS} (facts already read from this source), then Read the '
-           f'GemRB bundle page for this area: {bundle_root()}/{page} (it describes upstream master; our binary is '
-           f'0.9.5, so confirm details in the ship tree).')
+    concept = CONCEPTS.get((m.group(1) + '/' + (m.group(2) or '')).lower())
+    msg = (f'Before reading more of this C++: Grep {FACTS} for the symbol or file (facts already read from this '
+           f'source; our binary is 0.9.5, so confirm details in the ship tree).')
     if concept:
         msg += f' Also Read the dsport concept for it: {concept}.'
-    # keyed by page, not folder: two folders that map to one page (FXOpcodes, core/Effect*) nudge once
-    return 'src:' + page, msg
+    return 'src:' + (concept or 'facts'), msg
 
 
 def pitfall_hits(names, err_lines):
@@ -352,14 +309,14 @@ def selftest_nudges():
     fx = seen_filter(sess, [source_nudge('D:/Downloads/gemrb/gemrb-wt/ship/gemrb/plugins/FXOpcodes/FXOpcodes.cpp')])
     fx_again = seen_filter(sess, [source_nudge('D:/Downloads/gemrb/gemrb-wt/ship/gemrb/core/EffectQueue.cpp')])
     os.remove(os.path.join(tempfile.gettempdir(), 'claude_guard', sess + '.json'))
-    if not first or 'subsystems/gamescript.md' not in first[0][1] or 'gemrb-script-execution' not in first[0][1]:
+    if not first or 'gemrb-facts.md' not in first[0][1] or 'gemrb-script-execution' not in first[0][1]:
         bad.append('nudge: first core read')
     if again:
         bad.append('nudge: repeated folder')
-    if not other or 'scriptable-hierarchy' not in other[0][1]:
+    if not other or 'gemrb-facts.md' not in other[0][1] or 'gemrb-script-execution' in other[0][1]:
         bad.append('nudge: other folder')
-    if not fx or 'effects-and-opcodes' not in fx[0][1] or fx_again:
-        bad.append('nudge: same page from two folders %r %r' % (fx, fx_again))
+    if fx or fx_again:
+        bad.append('nudge: facts hint repeated %r %r' % (fx, fx_again))
     for t in ['tools/harness.py', 'D:/Downloads/gemrb/dsport/gemrb/GUIScripts/x.py', 'build/ds1/gui/GUIScripts']:
         if source_nudge(t):
             bad.append('nudge: not GemRB source ' + t)
