@@ -3,7 +3,7 @@ type: task
 title: 'Offer the rest-dream null check to GemRB upstream'
 description: 'Game::RestParty dereferences GetResourceStream("drmtxt2") without a null check (and leaks the stream), so any rest with a dream crashes a game type without drmtxt2.2da. The port works around it with an empty override/drmtxt2.2da.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -74,3 +74,5 @@ Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstr
 - **Build** `tools/gemrb_build.py` -> `gemrb-build/pr-drmtxt2-upstream-mr-install` (SDL2, `OPENGL_BACKEND=OpenGL`). **Test** `tools/gemrb_rest_dream_test.py <install> fixed`: `restparty()` then `daynight(...)` run, gemrb.exe alive after 15 s. The unfixed crash was shown on 2026-12-01 (above); not rerun on the new base, whose `Game.cpp` line is unchanged (the rebase applied cleanly).
 - **Checks:** clang-format 17 on lines 1977-1983: 0 replacements. `tools/upstream_check.py lint`: 0 findings. `gh search` for `drmtxt2` / `RestParty` in gemrb/gemrb: no open issue or PR on it. Unit tests (`-DUSE_TESTS=ON`) not run: the change has no unit-testable surface.
 - **Texts:** `D:\Downloads\gemrb\pr-text\issue-drmtxt2-rest-dream.md` (ends `A fix is ready: PR #<number>.`) and `pr-drmtxt2-rest-dream.md` (`Fixes #<issue>`).
+- **Review** (`/code-review medium` on `04fe2d2df`): the fix is correct, nothing to change. Two remarks, neither for this PR: a pre-existing unchecked `GetPC(0, false)` in `TextDream` (filed as proposed [upstream-textdream-null-pc](/tasks/upstream-textdream-null-pc.md)), and a nit that the table probe could be cached once per session (not done: the old code made the same lookup on every rest, and the PR stays the smallest fix). Branch reread as a maintainer: one commit, no `.okf/`, no narration comments.
+- Done: the branch and texts are ready; the push and PR are [drmtxt2-upstream-mr-submit](/tasks/drmtxt2-upstream-mr-submit.md).
