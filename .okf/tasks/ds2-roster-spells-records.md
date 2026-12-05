@@ -3,7 +3,7 @@ type: task
 title: 'DS2 pregens: the roster''s spellbooks (SPST) and the rest of its character record'
 description: 'Decode SPST (15 bytes, a bitmask) and the character record''s saves/THAC0/proficiency/thief-skill bytes for DS2''s roster, and teach the preservers their stored spells once DS2 SPLs exist.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 7
 size: M
 depends_on: [/tasks/ds2-spell-spl.md]
