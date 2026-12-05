@@ -3,7 +3,7 @@ type: task
 title: 'Translator: keep RANGE mirrors that only an area init script reads'
 description: 'bafbuild keeps a creature''s RANGE mirror blocks (DSRG<oid>_<r>) only when a handler block reads them; the area init scripts (area_text) are not scanned, so a mirror read only there (D2RG3E: DSRG72_897, MAS 62 entry) is never maintained and stays 0.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-allegiance-full-build
 priority: 4
 size: S

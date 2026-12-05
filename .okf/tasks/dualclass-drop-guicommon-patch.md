@@ -3,11 +3,11 @@ type: task
 title: 'Drop the IsDualClassed monkey-patch once GemRB ships the fix'
 description: 'After a GemRB release contains the IsDualClassedDetailed bit-scan fix, delete _IsDualClassedDS, _IsDualClassedDetailedDS, PatchGUICommon and Game.FixGUICommon.'
 status: draft
-task_state: needs-user
+task_state: open
 parent: dualclass-upstream-mr
 priority: 8
 size: S
-depends_on: [/tasks/dualclass-upstream-mr-submit.md]
+depends_on: [/tasks/ship-merged-upstream-fixes.md]
 touches: [gemrb/GUIScripts/darksun/DSCharGenRules.py, gemrb/GUIScripts/darksun/Game.py]
 tags: [gemrb, chargen, cleanup]
 generated:
@@ -34,3 +34,5 @@ Claimed by an unattended worker on 2026-12-04 because `depends_on` (the submit t
 **User:** set this back to `open` once PR #2618 is merged and the GemRB build dsport ships contains it (or tell us to drop the patch against a master build). Until then the monkey-patch must stay.
 
 Note (2026-12-05): #2618 is merged into GemRB master (`931d6b835`); still waits for a GemRB release the port ships.
+
+**Reopened (user, 2026-12-05):** no longer waits for a GemRB release. Players will run a release new enough to have the fix (the port may require it), so drop the workaround once [ship-merged-upstream-fixes](/tasks/ship-merged-upstream-fixes.md) has put the fix on `ship-install`, and validate there.
