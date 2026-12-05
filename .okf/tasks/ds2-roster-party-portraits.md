@@ -3,7 +3,7 @@ type: task
 title: 'DS2 pregens: regroup the parties and set the portraits DS2 shows'
 description: 'Apply the DOSBox answer of ds2-roster-dosbox-check to gemrb/pregens/parties_ds2.txt: the party (or parties) DS2 offers and each member''s own D2Pnnn portrait.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/ds2-roster-dosbox-check.md]
@@ -17,6 +17,8 @@ generated:
 # DS2 pregens: regroup the parties and set the portraits DS2 shows
 
 **Opened (agent, 2026-12-03):** follow-up of [ds2-roster-fidelity](/tasks/ds2-roster-fidelity.md); waits for [ds2-roster-dosbox-check](/tasks/ds2-roster-dosbox-check.md).
+
+**Result (2026-12-05):** done. `parties_ds2.txt` now holds one party, DS2's default party (Ar'Anda, Terrannus, Thy'rokh, Gerakis in slots 1-4), as DS2 offers no pre-made parties. Comparing the four with the captures found every alignment wrong: the record's +20 is 1-9 in LG LN LE NG TN NE CG CN CE order (as `actors.ds_alignment`), not LG NG CG...; fixed (CN LG TN CG, and every druid is now TN). Classes, levels, abilities, EXP and max HP match. Portraits stay the port's picks: PORT holds only 72x72 dialog faces and DS2 shows PCs only as figures (the party figures the port already uses, and an inventory full-figure picture): follow-up [ds2-pc-figure-portraits](/tasks/ds2-pc-figure-portraits.md). PSI, AC, Thy'rokh's 47 HP, weapons and gold: [ds2-default-party-start-state](/tasks/ds2-default-party-start-state.md). `ds2_new_game` checks the four's names, order, alignments, levels, EXP, max HP, powers, Ar'Anda's spellbook and Gerakis's saves; `--prove` fails on main and passes here.
 
 ## From the DOSBox check (user, 2026-12-03)
 Create party starts empty; an empty party at game start gets DS2's default characters. So: an empty created party means the default party, not a choice of three. Find which roster entries are that default party (the DS2 EXE or CHARSAVE.GFF order; if it cannot be read, ask the user for a screenshot of the default party in game: a `needs-user` step) and their portraits.
