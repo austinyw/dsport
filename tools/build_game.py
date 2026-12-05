@@ -25,7 +25,7 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, portraits, pregens, rules, spells, sprites, startui, storeui, traps, voices
+import actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, portraits, pregens, rules, spells, sprites, startui, storeui, traps
 from translate import driver, bafbuild, instances, journal, stores
 from translate.core import cre_name, effect_name
 from plain import dsrc, baf, areasrc, storesrc
@@ -393,6 +393,79 @@ def merge_patches(lay):
     return n
 
 
+# Female PC voice sets from Cici Fyre's CC0 "RPG Voice Starter Pack" (https://cicifyre.itch.io/). The zip stays
+# out of git (EXTRACT/voices/); Stage B converts the chosen clips into the game's sounds/. Each of the pack's
+# voices ("Type 1".."Type 3") becomes a set female1..female3 (DSCharGenRules.PC_VOICE_SETS), named like the
+# demo's male001: set + the csound.2da letter of the sound slot. The pack has attack, damaged, healed, jump and
+# spell-name lines only, so the select (f/g/h) and bored (d) slots stay empty. Kept in this file, not a module of
+# its own: the suite gate scopes tools/ modules by main's imports (task receipt-new-module-scope).
+VOICE_ZIP = os.path.join(paths.EXTRACT, 'voices', 'RPG Voice Starter Pack.zip')
+VOICE_SETS = {'female1': 'Type 1', 'female2': 'Type 2', 'female3': 'Type 3'}
+# csound.2da letter -> pack clip
+VOICE_SLOTS = {
+    'a': 'attack1',    # BATTLE_CRY
+    'i': 'attack2',    # SELECT_ACTION1 (the Command slots)
+    'j': 'attack3',    # SELECT_ACTION2
+    'k': 'jump1',      # SELECT_ACTION3
+    'l': 'damaged1',   # DAMAGE
+    'e': 'damaged2',   # HURT
+    'm': 'damaged3',   # DYING
+}
+
+
+def wav_to_pcm16(data):
+    """RIFF WAV bytes (PCM 16 or IEEE float 32) -> 16-bit PCM WAV bytes, which GemRB's WAV reader plays."""
+    import array, io, wave
+    if data[:4] != b'RIFF' or data[8:12] != b'WAVE':
+        raise ValueError('not a RIFF WAVE file')
+    pos, fmt, frames = 12, None, None
+    while pos + 8 <= len(data):
+        cid, size = data[pos:pos + 4], struct.unpack_from('<I', data, pos + 4)[0]
+        body = data[pos + 8:pos + 8 + size]
+        if cid == b'fmt ':
+            fmt = struct.unpack_from('<HHIIHH', body)
+        elif cid == b'data':
+            frames = body
+        pos += 8 + size + (size & 1)
+    if fmt is None or frames is None:
+        raise ValueError('WAV without fmt or data chunk')
+    tag, channels, rate, _, _, bits = fmt
+    if tag == 1 and bits == 16:
+        samples = array.array('h', frames)
+    elif tag == 3 and bits == 32:
+        floats = array.array('f', frames[:len(frames) // 4 * 4])
+        samples = array.array('h', (int(max(-1.0, min(1.0, v)) * 32767) for v in floats))
+    else:
+        raise ValueError(f'unsupported WAV format tag {tag} / {bits} bits')
+    if sys.byteorder != 'little':
+        samples.byteswap()
+    out = io.BytesIO()
+    with wave.open(out, 'wb') as w:
+        w.setnchannels(channels)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(samples.tobytes())
+    return out.getvalue()
+
+
+def install_voices(sounds_dir, zip_path=VOICE_ZIP):
+    """Write the female voice sets into sounds_dir; returns the file count (0 and a warning without the zip)."""
+    import zipfile
+    if not os.path.isfile(zip_path):
+        print(f'  WARNING: {zip_path} missing: no female PC voices (task pc-voice-female)')
+        return 0
+    os.makedirs(sounds_dir, exist_ok=True)
+    n = 0
+    with zipfile.ZipFile(zip_path) as z:
+        for name, voice in VOICE_SETS.items():
+            for letter, clip in VOICE_SLOTS.items():
+                data = z.read(f'RPG Voice Starter Pack/{voice}/{clip}.wav')
+                with open(os.path.join(sounds_dir, f'{name}{letter}.wav'), 'wb') as f:
+                    f.write(wav_to_pcm16(data))
+                n += 1
+    return n
+
+
 @exclusive
 def compile_game(lay=paths.DS1):
     """Stage B: lay.src + lay.patches + port content -> the game in OUT (no game files read)."""
@@ -415,7 +488,7 @@ def compile_game(lay=paths.DS1):
     for d in ('music', 'sounds'):
         if os.path.isdir(os.path.join(DEMO, d)):
             shutil.copytree(os.path.join(DEMO, d), os.path.join(lay.game, d), dirs_exist_ok=True)
-    print(f'  {voices.install(os.path.join(lay.game, "sounds"))} female PC voice clips (Cici Fyre, CC0)')
+    print(f'  {install_voices(os.path.join(lay.game, "sounds"))} female PC voice clips (Cici Fyre, CC0)')
     # GemRB's shared defaults.ini sets Difficulty Level = 3 (slider 0-4 -> difflvls.2da EASY..INSANE), which the
     # port maps to DS Hard (tools/difficulty.py). A new game starts at slider 2 = CORE = DS Balanced (user,
     # difficulty-default-level); DSCharGenRules.PatchSetupHP keeps the PC HP rolls that SetupHP gives only at >= 3.
