@@ -14,7 +14,7 @@ Called by build_game.extract (Stage A); standalone: dialogui.py <game dir> <out 
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
-from gff import GFF
+from gff import GFF, game_file
 import dsimg
 
 BMP, TOP, ROWS = 3007, 142, 58      # the panel inside BMP 3007
@@ -35,7 +35,7 @@ SIZES = {f'{p}{w}': (w, h) for p, h in HEIGHTS.items() for w in WIDTHS}
 
 def panel_art(game_dir):
     """-> RGBA PIL image of the 320x58 panel (DS1 or DS2, see PANELS)."""
-    res = GFF(os.path.join(game_dir, 'RESOURCE.GFF'))
+    res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
     pal = dsimg.palette(res.get('PAL ', 1000))
     bmp, top = next((b, t) for b, t in PANELS if b in res.types['BMP '])
     im = dsimg.decode(res.get('BMP ', bmp)).to_image(pal).convert('RGBA')
@@ -140,7 +140,7 @@ def frames(game_dir, out_dir, scale=SCALE):
     """Write the paper/bone frames as <prefix><piece>.png (DSPAPTL ...) and WHOLE images, scaled by
     `scale` (nearest neighbour, like the dialog panel). Ids the game lacks are skipped -> written refs."""
     from PIL import Image
-    res = GFF(os.path.join(game_dir, 'RESOURCE.GFF'))
+    res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
     pal = dsimg.palette(res.get('PAL ', 1000))
     have = res.types['BMP ']
     up = lambda im: im.resize((im.width * scale, im.height * scale), Image.NEAREST)

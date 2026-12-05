@@ -121,8 +121,13 @@ def OpenStoreWindow():
 
 
 def Services():
-	"""The store's services in button order (GetStore's StoreButtons, without the empty ones)."""
-	return [a for a in S["store"]["StoreButtons"] if a is not None]
+	"""The store's services in button order (GetStore's StoreButtons, without the empty ones). GemRB keeps
+	buy/sell as a plain store's mandatory first service; a store whose flags allow neither buying nor
+	selling (Algernon's identify-only ST000078, task identify-algernon-scribe) drops it."""
+	acts = [a for a in S["store"]["StoreButtons"] if a is not None]
+	if not S["store"].get("StoreFlags", 3) & 3 and len(acts) > 1:
+		acts = [a for a in acts if a != BUYSELL]
+	return acts
 
 
 def SetupServices():
