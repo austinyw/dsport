@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 2395919: **1910** untranslated GPL sites (no change since 07a47d4); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at 0ec8444: **4934** untranslated GPL sites (no change since 07a47d4); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 524 of 703 tasks done (+86 done, +127 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 525 of 704 tasks done (+87 done, +128 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -110,7 +110,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 build: import a DS1 party into a DS2 new game (CHARTRAN)](ds2-import-ds1-party.md) - DS2 ships CHARTRAN.EXE to bring a DS1 party into Wake of the Ravager. Offer the same in the port: start a DS2 new game with the party of a DS1 GemRB save, at the levels it has. (P7, L)
 * [DS2 journal: side quests](ds2-journal-side-quests.md) - The DS2 journal follows the main quest only; add entries for the side quests (Asim's village G0640001 GF096/GF100/GF101, the mines and others) from the flags their dialogs set. (P7, M)
 * [DS2: show the Lord Warrior text pages where the game does](ds2-lord-warrior-pages.md) - RESOURCE.GFF BMP 11101-11138 are 122x154 pages of the Lord Warrior's monologues, shown mid-game. cinematics.ds2 writes them as D2T<n>/D2U<n> (PAL 1000 assumed); find their trigger and palette and show them. (P7, M)
-* [DS2 pregens: the roster's spellbooks (SPST) and the rest of its character record](ds2-roster-spells-records.md) - Decode SPST (15 bytes, a bitmask) and the character record's saves/THAC0/proficiency/thief-skill bytes for DS2's roster, and teach the preservers their stored spells once DS2 SPLs exist. (P7, M)
 * [DS2 build: place creature frames by their SCMD hot spots](ds2-scmd-hot-spots.md) - DS2 SCMD walk records carry flag 0x40 hot spots (hx, hy); creature_bam anchors every frame at its bottom centre instead. Work out what hx/hy mean and whether walking figures jitter. (P7, S)
 * [DS2 build: item totals assigned to variables (SET lnum = SEARCH ...)](ds2-search-count-vars.md) - DS2 scripts store an item's party total (SEARCH field 1, op 2) in lnum[k] and compare it later (33 assignment TODOs); GPL 24@0x957 searches gname[8] for worn boots. (P7, M)
 * [GPL local resets outside the unit-0 entry](handler-local-resets-nonlead.md) - After handler-local-resets-rest about 5,200 of the 11,331 local-reset lines are not leading resets of a handler unit 0 (resume units, mid-path, other script kinds); find where they are and whether any can go. (P7, S)
@@ -185,6 +184,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds2
 * [DS2 spells: port the effects of the 26 no-effect SPLs and DS2.EXE ranges](ds2-spell-effects.md) - ds2-spell-spl writes 49 DS2 SPLs; 26 (buffs, cures, charms, curses, symbols, walls, Web, Entangle, ...) have no effect yet, and DS2-only spells have no per-level range. (P5, L, from ds2-spell-spl)
+* [DS2 SPST: confirm the spellbook bit order with a save](ds2-spst-bit-order-check.md) - ds2-roster-spells-records reads SPST LSB first (bit n = DS2 SPIN n + 1) because that gives the roster a canonical book; confirm with a DS2 save made after a preserver learns one known spell. (P8, S, from ds2-roster-spells-records)
 
 ### upstream
 * [Upstream: check that constant colour modifications (speed -1) refresh the palette](upstream-colormod-constant-refresh.md) - Actor::SetColorMod writes CharAnimations::ColorMods but never sets change[], and PulseRGBModifiers only flags parts for speed > 0, so a constant tint (opcodes 8, 51, 52) may only show at the next SetColors. Unverified review finding. (P8, S, from upstream-gear-colormod-index)
@@ -718,6 +718,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Use the party figures' combat-BMP hit and lying frames for damage and die](combat-bmp-hit-die-frames.md) - The PCs' combat BMPs (BMP + 1, 14 frames) end with a crouched frame 12 and a lying body 13; damage still shows the stand frame and die a rotated stand frame. (P7, S)
 * [Offer the rest-dream null check to GemRB upstream](drmtxt2-upstream-mr.md) - Game::RestParty dereferences GetResourceStream("drmtxt2") without a null check (and leaks the stream), so any rest with a dream crashes a game type without drmtxt2.2da. The port works around it with an empty override/drmtxt2.2da. (P7, S)
 * [Support the German DS1 (Steam "Dark Sun-GER")?](ds1-german-version.md) - Decide whether the port should convert the German DS1 that ships on Steam, and what that would take. (P7, M)
+* [DS2 pregens: the roster's spellbooks (SPST) and the rest of its character record](ds2-roster-spells-records.md) - Decode SPST (15 bytes, a bitmask) and the character record's saves/THAC0/proficiency/thief-skill bytes for DS2's roster, and teach the preservers their stored spells once DS2 SPLs exist. (P7, M)
 * [Offer the IsDualClassed bit-scan fix to GemRB upstream](dualclass-upstream-mr.md) - GUICommon.IsDualClassed scans multi-class bits 1..15 only; DSCharGenRules monkey-patches it with a 40-line copy so the psionicist (bit 21) is found. Fix it upstream, then drop the copy. (P7, S)
 * [esc_menu, exit_side_effects and fullscreen_toggle fail under --all -j4 (pass on rerun)](esc-menu-fullscreen-exit-flaky-j4.md) - Three scenarios failed together in one full -j4 run on 2026-12-03 and passed on the serial rerun. (P7, S)
 * [Find why a click right after a save and a window open is lost](harness-lost-click-after-save.md) - In pause_save_name a Cancel click on DSSAVENAME posted 800 ms after Save game (just after a save) never reached the button; with more delay it did. (P7, S)

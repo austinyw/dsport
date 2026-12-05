@@ -19,6 +19,7 @@ import json, os, struct, sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 import rules
+import spells
 from ie import formats as F
 
 PARTY_SIZE, PSI_MAX = 4, 3
@@ -201,6 +202,17 @@ def build(m, R, where):
             rt = R.table(racial)
             v -= rt.get(cat, rt.cols[min(con, len(rt.cols)) - 1])
         saves.append(v)
+    if 'saves' in m or 'thac0' in m:     # DS2's roster stores them (record +0x31..0x35, combat block +0x16)
+        need('levels' in m and 'saves' in m and 'thac0' in m, 'saves and thac0: both, only with stored levels')
+        need(len(m['saves']) == 5 and all(1 <= v <= 20 for v in m['saves'] + [m['thac0']]),
+             'saves: five values 1-20, thac0 1-20')
+        saves, thac0 = list(m['saves']), m['thac0']
+    # the wizard spellbook DS2's roster stores (SPST bits, DS2 SPIN ids; spells.DS2_SPELLS writes their SPLs)
+    book = m.get('spells', [])
+    if book:
+        need('levels' in m and 'preserver' in m['class'], 'spells: a stored-level preserver only')
+        need(all(spells.DS2_SPELLS.get(s, (0, 0))[1] == spells.WIZARD for s in book) and len(set(book)) == len(book),
+             f'spells: unknown, repeated or non-wizard DS2 id in {book}')
     # proficiencies: slots = FIRST_LEVEL + (highest level - 1) // RATE of the row; stars <= profsmax and weapprof
     prow = rules.GLADIATOR['row'] if kit else row
     slots = R.profs.get(row, 'FIRST_LEVEL') + (max(lv) - 1) // max(1, R.profs.get(row, 'RATE'))
@@ -231,7 +243,7 @@ def build(m, R, where):
         hp = m['hp']
     mc = R.classes.get(R.row_of([dual[0]])[0], 'MC_WAS_ID') if dual else 0
     return dict(race=rid, cls=R.classes.get(row, 'ID'), kit=kit, row=row, levels=lv, xp=xp, hp=hp, thac0=thac0,
-                saves=saves, stars=stars, skills=skills, psi=[PSI_POWERS[p] for p in psi], mc=mc)
+                saves=saves, stars=stars, skills=skills, psi=[PSI_POWERS[p] for p in psi], mc=mc, book=book)
 
 
 def describe(m, f, strref):
@@ -308,7 +320,11 @@ DS2_ROSTER = range(34, 44)               # CHAR ids of DS2's new-game roster in 
 def ds2_roster(charsave):
     """DS2's roster as its CHARSAVE.GFF stores it: [(CHAR id, name, combat block, character record, PSIN, powers)].
     PSST holds one byte per power in SPIN order (PSI_LIST, DS2 SPIN 236 + i), nonzero = known (DS2 2 or 3, DS1 8):
-    DS1's shipped saves give a one-discipline character that discipline's powers plus Mind Blank."""
+    DS1's shipped saves give a one-discipline character that discipline's powers plus Mind Blank.
+    SPST (15 bytes) is the wizard spellbook, one bit per DS2 wizard spell, LSB first: bit n = DS2 SPIN n + 1
+    (Meggyn 09 29 41 28 = Armor, Chill Touch, Magic Missile, Wall of Fog, Detect Invisibility, Glitterdust,
+    Stinking Cloud, Fireball, Haste: four 1st-, three 2nd- and two 3rd-level spells for a level 6 preserver).
+    Returns (..., powers, spellbook)."""
     from gff import GFF
     from vendor.ds1_parsers import rdff_entries
     g, out = GFF(charsave), []
@@ -317,7 +333,10 @@ def ds2_roster(charsave):
         comb = next(d for la, t, _i, d in ents if la == 1 and t == 2)
         rec = next(d for _la, t, _i, d in ents if t == 3)
         powers = [PSI_LIST[i][1] for i, b in enumerate(g.get('PSST', cid)) if b]
-        out.append((cid, comb[33:49].split(b'\0')[0].decode('latin1'), comb, rec, g.get('PSIN', cid)[0], powers))
+        spst = g.get('SPST', cid)
+        book = [n + 1 for n in range(8 * len(spst)) if spst[n // 8] >> (n % 8) & 1]
+        out.append((cid, comb[33:49].split(b'\0')[0].decode('latin1'), comb, rec, g.get('PSIN', cid)[0], powers,
+                    book))
     return out
 
 
@@ -334,7 +353,9 @@ def compile(src, ovr, template, strref):
     assert parties, f'{src}: no parties'
     prow = ['2DA V1.0', '-1', ' ' * 8 + 'NAME_REF']
     built = [[build(m, R, f'party {p}') for m in members] for p, (_t, members) in enumerate(parties, 1)]
-    psi_max = max([PSI_MAX] + [len(f['psi']) for fs in built for f in fs])    # DS2's psionicists know 18
+    # the SPLs SetupGame.py teaches: psionic powers (DS2's psionicists know 18), then the wizard spellbook (DS2)
+    learn = [[[f'DSPS{x}' for x in f['psi']] + [spells.resref(s) for s in f['book']] for f in fs] for fs in built]
+    psi_max = max([PSI_MAX] + [len(x) for xs in learn for x in xs])
     mrow = ['2DA V1.0', '*', ' ' * 8 + 'PARTY  CRE       DESC_REF  ' + '  '.join(f'PSI{i + 1}    ' for i in range(psi_max))]
     for p, (title, members) in enumerate(parties, 1):
         assert len(members) == PARTY_SIZE, f'party {p}: {len(members)} members'
@@ -342,7 +363,7 @@ def compile(src, ovr, template, strref):
         for i, (m, f) in enumerate(zip(members, built[p - 1]), 1):
             cre = f'DSPG{p}{i}'
             open(os.path.join(ovr, cre + '.CRE'), 'wb').write(make_cre(template, m, f, strref(m['name']), cre))
-            psi = [f'DSPS{x}' for x in f['psi']] + ['*'] * (psi_max - len(f['psi']))
+            psi = learn[p - 1][i - 1] + ['*'] * (psi_max - len(learn[p - 1][i - 1]))
             mrow.append(f'P{p}M{i:<6}{p:<7}{cre:<10}{strref(describe(m, f, strref)):<10}' +
                         ''.join(f'{x:<9}' for x in psi))
     # clean empty PC template for custom chargen
@@ -369,9 +390,10 @@ def compile(src, ovr, template, strref):
 
 if __name__ == '__main__':
     if sys.argv[1] == '--ds2-roster':    # pregens.py --ds2-roster <DS2 CHARSAVE.GFF>: what parties_ds2.txt copies
-        for cid, name, _c, rec, psin, powers in ds2_roster(sys.argv[2]):
+        for cid, name, comb, rec, psin, powers, book in ds2_roster(sys.argv[2]):
             xp, hp = struct.unpack_from('<iH', rec, 0)[0], struct.unpack_from('<H', rec, 8)[0]
-            print(f'{cid} {name}: xp {xp} hp {hp} PSIN {psin}\n  psionics: {json.dumps(powers)}')
+            print(f'{cid} {name}: xp {xp} hp {hp} PSIN {psin}\n  psionics: {json.dumps(powers)}\n'
+                  f'  saves: {list(rec[0x31:0x36])}  thac0: {comb[0x16]}' + (f'\n  spells: {book}' if book else ''))
         sys.exit(0)
     import paths
     R = Rules(sys.argv[1])

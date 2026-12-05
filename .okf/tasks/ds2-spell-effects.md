@@ -31,3 +31,5 @@ Every DS2 set spell in `tools/spells.py` `DS2_SPELLS` does what DS2 does, at DS2
 
 ## Done when
 No `NONE` entry is left for a spell a DS2 creature casts, DS2 per-level ranges come from DS2.EXE, and `spells.py --selftest` checks one condition and one range against DS2.EXE.
+
+**Note (ds2-roster-spells-records, 2026-12-04):** `DS2_SPELLS` now also holds the roster preservers' spellbook spells (`DS2_ROSTER_BOOK`, 57 SPLs). Six more have no effect yet: Armor 1, Wall of Fog 12, Detect Invisibility 14, Glitterdust 17, Invisibility 18, Haste 30 (Chill Touch 4 is a plain 1d4, save vs spells; Stinking Cloud 23 = DS1 23).
