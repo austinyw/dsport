@@ -200,6 +200,10 @@ class InitBuilder:
             for ins in self.ctx.chunk(c).ins:
                 if ins.name == 'TELEPORT':
                     DialogBuilder._reads(ins.args, c, reads)
+                elif ins.name == 'SET' and len(ins.args) == 2:
+                    e = C.unwrap(ins.args[1])
+                    if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] in C.BIT_MODES and C.unwrap(e[1][0]) == ins.args[0]:
+                        DialogBuilder._reads(e[1][2], c, reads)
         return {k: v for k, v in env.items() if k in reads and type(v) in (int, str)}
 
     def text_of(self, e, env, cid):
@@ -242,6 +246,9 @@ class InitBuilder:
                 env0['_dead'] = self.owner    # DS2 death handler: gname[6]/[7] is a corpse (actions.GIVE)
         if getattr(self, 'usewith_item', None) is not None:
             env0['_usewith_item'] = self.usewith_item  # USEWITH: gname[7] is the item used (GPL 124@0x02c1)
+            if self.owner is not None:
+                # USEWITH: gname[8] (OTHER) is the target object (GPL 137@0x01e8 SET_OTHER(gname[8]))
+                C.set_register(env0, C.REG_OTHER, f'"{C.obj_script_name(self.owner)}"', self.owner)
         if self.click_owner is not None:
             env0['_click_owner'] = self.click_owner
             if getattr(self, 'click_gname7', False):
@@ -708,6 +715,9 @@ class InitBuilder:
             env[vk] = C.OPAQUE                      # later conditions on it are untranslatable
             if tgt[1] in ('gstr', 'lstr') and isinstance(v, str):
                 env[vk] = v; return
+        acts = C.field7_set_actions(tgt, val, env, cid, C.STALE)
+        if acts is not None:
+            actions.extend(acts); return
         r = A.rename_actions(tgt, val, env, cid)  # obj.72 = name(-N): the object is renamed
         if r is not None:
             actions.extend(r[0])

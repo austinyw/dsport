@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: verify the remaining ParseText.cpp review findings (merged-string break, prototype end, signed tolower)'
 description: 'Pre-existing findings of the /code-review medium of pr-text-param-blind-skips, unverified: merged-string delimiter mismatch drops the context silently, str++ past a prototype without ")", tolower on signed char. Verify each; file an upstream-<x> work task per real bug.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: [/tasks/upstream-text-param-blind-skips.md]

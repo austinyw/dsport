@@ -3,7 +3,7 @@ type: task
 title: 'A second, fresh session checks each done task before it merges'
 description: 'The author marks its own task done; workers.py should run a separate verifier session (fresh context, other model if available) that must run things and returns pass or reasons.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 2
 size: M
 depends_on: [/tasks/finish-suite-gate.md]
@@ -45,3 +45,10 @@ The "Done when" smoke needs two live `claude -p` runs launched by workers.py, wh
 1. Add a throwaway task `verifier-smoke-bad` (tag `claude-only`): "add a DS1 scenario that does `SetGlobal(\"VSMOKE\",\"GLOBAL\",1)` and expects VSMOKE = 1". Run `.venv/Scripts/python.exe tools/workers.py --task verifier-smoke-bad --verifier claude`. Expect summary.log `VERIFY-FAIL` and a `## Verifier` entry in its worktree task file; then `session.py drop verifier-smoke-bad --force`.
 2. Pick a small sound open task and run `workers.py --task <slug> --verifier claude`. Expect `VERIFIED` and a merge.
 3. If both behave: should `--verifier claude` become the default? (one line in `main()`, plus the docstring and task-workflow.md).
+
+## Smoke progress (2026-12-04)
+- **Sound task: passed.** The user ran `workers.py --verifier claude` (3 workers, 22:47). `upstream-ctest-multiconfig` ended `done`, a fresh verifier ran `ctest` itself (7/7 started, only the known VFSTest failures), checked the signature, `tests/` unchanged and each checklist item, and logged `VERIFIED ... merged` (0.5 min, 5 turns, $0.34; `work/worker-logs/w1-20261204-225610-verify.jsonl`).
+- **Reject path: queued.** Step 1 above would not fail reliably (the worker would just do the task right). [verifier-smoke-bad](/tasks/verifier-smoke-bad.md) (P1, open) is rigged instead: round 1 writes a wrong value in its own file on purpose and claims done; the verifier must fail it, the resumed round must fix it and pass. No build. It tests a plainly unmet Done-when, not the subtler case of a vacuous scenario (one that only reads back its own SetGlobal); that case is still untested.
+- Question 3 (make `--verifier claude` the default) waits for that result.
+
+Answer (user, 2026-12-05): yes, `--verifier claude` is the default. Already in main since 7042cb6 (`workers.py` defaults `verifier = True`; `--verifier off` skips it).

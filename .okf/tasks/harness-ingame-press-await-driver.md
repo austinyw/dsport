@@ -3,7 +3,7 @@ type: task
 title: 'Make in-game press steps wait for the driver and the sentinel'
 description: 'An in-game press step counts its time from when it is emitted, while the driver needs ~0.5 s to post the click; menu presses already wait for driver.ack and the F11 sentinel.'
 status: draft
-task_state: proposed
+task_state: open
 parent: harness-lost-click-after-save
 priority: 6
 size: S

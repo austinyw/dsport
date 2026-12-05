@@ -1,7 +1,7 @@
 """GPL disassembly front-end over our GFF reader (decoder vendored from yuan-ti)."""
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
-from gff import GFF
+from gff import GFF, game_file
 from vendor.gpl_parser import disassemble_gpl, decoded_cleanly
 
 
@@ -16,7 +16,7 @@ def field_types(gpldata: GFF) -> bytes:
     mapped here to 0x10 (expression follows) or 0x11 (none) so both decoders stay unchanged."""
     if 1 in gpldata.types.get('GPLX', {}):
         return gpldata.get('GPLX', 1)[0x3DE:0x3DE + 0x63]
-    objex = os.path.join(os.path.dirname(gpldata.path), 'OBJEX.GFF')
+    objex = game_file(os.path.dirname(gpldata.path), 'OBJEX.GFF')
     if os.path.exists(objex):
         g = GFF(objex)
         if 2 in g.types.get('FNFO', {}):
