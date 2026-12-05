@@ -3,7 +3,7 @@ type: task
 title: 'Harness aim: read the view position instead of the area point under the mouse'
 description: 'Aim() measures the target against GetAreaInfo()''s mouse point, which SDL''s WM_MOUSELEAVE garbage moves on the hidden desktop ("target is off screen" with the view centred). Aim from the view position instead.'
 status: draft
-task_state: open
+task_state: done
 parent: click-offscreen-flaky-j8
 priority: 5
 size: M
@@ -29,3 +29,8 @@ generated:
 
 ## Done when
 Three `--all -j 8` runs on a quiet machine with no "target is off screen".
+
+## Result (2026-12-04)
+- **Option 2 taken** (no engine change; the task was promoted without a choice and `touches` lists no engine file). `harness.py` puts `area_sizes` (ARE -> WED overlay 0 tiles x 64, the same as `TileMap::GetMapSize`) into scenario.json. `DSHarness.ViewCentre` clamps the target the way `GameControl::MoveViewportTo` (0.9.5) does: 64 px past the left and right edges, 50 past the bottom, with the message window height taken as 0. For a centred click (`settle` set), `Aim` compares the mouse point with that estimate. Within 96 px it uses the mouse point and keeps the difference as an offset. Farther away it waits for `settle`, then aims from the estimate plus the offset. `center: false` clicks still aim from the mouse alone. Follow-up: [harness-aim-view-path-test](/tasks/harness-aim-view-path-test.md). The `click` event now carries `aim` (`mouse` / `view`) and `est`.
+- **Estimate checked:** in runs 2 and 3, all 52 clicks with an estimate had a mouse point exactly on it (offset 0, 0). So the clamp and centring match the engine, and the fallback aims at the same point a good hover reads.
+- **Runs** (`--all -j 8`): run 1 133/133. Run 2 132/133: `place_effect` failed on "in-sight trigger not armed before". That scenario has no clicks, and the failure is the open [place-effect-tl32-preset](/tasks/place-effect-tl32-preset.md); `creature_spell_pick` was flaky and passed on rerun. Run 3 133/133. No run reported "target is off screen". The garbage did not hit a centred click in these runs, so the `view` path has not been exercised in the suite yet (its point was checked against the 52 good readings above).
