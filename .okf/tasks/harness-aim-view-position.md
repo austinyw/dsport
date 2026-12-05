@@ -3,7 +3,7 @@ type: task
 title: 'Harness aim: read the view position instead of the area point under the mouse'
 description: 'Aim() measures the target against GetAreaInfo()''s mouse point, which SDL''s WM_MOUSELEAVE garbage moves on the hidden desktop ("target is off screen" with the view centred). Aim from the view position instead.'
 status: draft
-task_state: open
+task_state: done
 parent: click-offscreen-flaky-j8
 priority: 5
 size: M
@@ -49,4 +49,6 @@ Reasons: the verifier passed it, but session.py finish refused: arness-aim-view-
 - check-scenarios: pass - the new `harness_aim_topleft` clicks the door actor DS2151 the way a player does and picks the dialog replies; its expects read game-set state (GF053=1, OpenState DR2151 TRUE, UW2151 reset), and its click events show `"aim": "topleft"`, dx and dy 0 (6 such clicks in my runs).
 - check-loosened: pass - `git diff main...HEAD -- tests/` only adds `tests/scenarios/harness_aim_topleft.json`; no existing scenario's expect, wait or timeout changed.
 - check-todo-delta: n/a - a harness task (DSHarness.py and tools/harness.py), not a translator task.
+**Fixed (2026-12-05):** `harness_aim_topleft` already carried `covers_existing` (6982afc). `ds2_intr_speech` was a one-off flake (no clicks; it passed alone right after, build/intr.log). Merged main, rebuilt both games: `--all --ds2` 17/18 with only `ds2_journal_end` failing (main's baseline), `ds2_intr_speech` passed; DS1 `--all -j 8` rerun on the final commit for a fresh receipt.
+
 - check-followups: pass - `.okf/tasks/harness-aim-view-path-test.md` adds a scenario that forces the untested `aim: view` fallback and clicks near an area edge, which is new test scope and not part of this task's "Done when".
