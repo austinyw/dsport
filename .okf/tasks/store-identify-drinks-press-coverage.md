@@ -8,6 +8,7 @@ priority: 2
 size: S
 depends_on: []
 touches: [tests/scenarios/item_identify.json, tests/scenarios/tavern_drinks.json]
+verify: [item_identify, tavern_drinks]
 tags: [testing, store, audit]
 generated:
   by: antigravity/gemini
