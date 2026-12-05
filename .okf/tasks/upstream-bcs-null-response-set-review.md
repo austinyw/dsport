@@ -3,7 +3,7 @@ type: task
 title: 'Upstream #2620 review: detect a block without CO or RS where it is read, keep no invalid ResponseBlock'
 description: 'lynx (2026-12-05): like the #2608 trigger change, detect the problem closer to its origin; do not persist invalid ResponseBlocks. Rework CacheScript / ReadResponseBlock accordingly and prepare the reply.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 2
 size: S
 depends_on: []
@@ -36,3 +36,6 @@ The reworked commit and reply are ready for the user, with real before/after evi
 - **Tests** (`tools/gemrb_bcs_null_rs_test.py`, install `gemrb-build\pr-bcs-null-response-set-install`, same build dir both times): master `e4bb74900` exits 0xc0000005 for `rs` and `co`; with `debb64df5` both alive after 15 s, the error logged once, the control block's DayNight runs.
 - clang-format 17 on the changed lines: clean; `upstream_check.py lint`: 0 findings. CI on the old head `8a9b02ae3`: all green (SonarCloud gate passed, Actions, AppVeyor).
 - **Texts** in `D:\Downloads\gemrb\pr-text\`: `pr-bcs-null-response-set-2.body.md` (new description; title = commit subject), `reply-bcs-null-response-set-1.md`. Push script `submit-2620-round1.ps1`.
+- **Review** (`/code-review medium`, on `debb64df5`): no findings on the change. Pre-existing: the EOF hang in `ReadResponse` (stale `line` after a failed `ReadLine`) and the silent stop at a non-`CR` line are [upstream-bcs-truncated-eof](/tasks/upstream-bcs-truncated-eof.md). Nits not taken: script name in the message (see above), `EvaluateAllBlocks`' now dead null guard (keeps the diff to the reader; harmless), a gtest for the parser (none exists for ParseBCS; the demo test is the evidence).
+- **Stacked branch** `pr-bcs-truncated-eof` rebased by rework onto `debb64df5`: signed `e4ab901c5` `ReadResponseBlock: reject a truncated or unclosed script block` (the closing-`CR` check moved from `CacheScript` into `ReadResponseBlock`, same principle; `ReadResponse` stops on a failed `ReadLine`). Old head `90421bdae` kept as `backup/pr-bcs-truncated-eof-r0` (never pushed). Tests on `pr-bcs-truncated-eof-install`: rs, co, eof, nocr all alive after 15 s, one error line each, control block runs; before (on `debb64df5`): eof spins (10 M "Got confused parsing object line" warnings, 720 MB log in 15 s, control never runs), nocr drops the rest silently. clang-format clean, lint 0. `pr-text\pr-bcs-truncated-eof.md` updated (title, "Builds on #2620", messages).
+- **Result:** done. Push and reply: [upstream-bcs-null-response-set-review-submit](/tasks/upstream-bcs-null-response-set-review-submit.md) (needs-user, `submit-2620-round1.ps1`).
