@@ -3,7 +3,7 @@ type: task
 title: 'Equipping armour without an animation code hides the shield overlay'
 description: 'Inventory::EquipItem treats armour whose ITM animation code is not an armour level as a shield and blanks ShieldRef; check it in game and give DS armour a code that keeps the shield.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 7
 size: S
 depends_on: [/tasks/sprite3d-equipment-overlays.md]
@@ -47,3 +47,15 @@ Reasons: the verifier passed it, but session.py finish refused: sprite3d-armour-
 - check-loosened: pass - `git diff main...HEAD -- tests/` only adds `tests/scenarios/pilot/sprite3d_armour_shield.json`; no existing expect, wait or timeout changed.
 - check-todo-delta: n/a - This is an item-data change in `tools/items.py`, not a translator or script-patch task.
 - check-followups: pass - The only filed task, `upstream-equip-item-clears-shield.md`, is new upstream scope (check BG data, then open an issue and PR), not part of this task's "Done when".
+
+### Verifier fail 2 (2026-12-05)
+
+Reasons: the verifier passed it, but session.py finish refused: sprite3d-armour-clears-shield: ds2: accepted failures (they fail in main's baseline too): ds2_journal_end sprite3d-armour-clears-shield: merge refused (nothing merged), the suite gate (finish-suite-gate): ds2: failing and not failing in main's baseline: ds2_allegiance, ds2_death_give (fix them, then run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again)
+
+- check-done-when: pass - On my fresh `build_game.py ab` build, `harness.py sprite3d_armour_shield.json` passed 4/4 and the cropped shots show the shield in before, armour and ring and gone only in `_none`; `harness.py --all -j 4` ended `135/135 passed in 2295s (-j4)`, exit 0.
+- check-scenarios: pass - The new scenario puts the shipped chain armour (DI01036) and a ring (DI01508) into their slots with `GemRB.CreateItem`, so the engine's real `Inventory::EquipItem` path runs as in the existing `items_inventory` and `sprite3d_gear` scenarios, and its check that the built items have `AnimationType == '1A'` reads the build output, not anything the scenario set.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds `tests/scenarios/pilot/sprite3d_armour_shield.json`; no existing expect, wait or timeout changed.
+- check-todo-delta: n/a - This changes item data in `tools/items.py`; it is not a translator or script-patch task.
+- check-followups: pass - The only filed task, `upstream-equip-item-clears-shield.md`, is new upstream scope (check BG data, then open an issue and PR) and is not part of this task's "Done when".
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
