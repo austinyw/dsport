@@ -3,11 +3,12 @@ type: task
 title: 'bout_pacing checks pacing again, in a way dice cannot break'
 description: 'bout-pacing-flaky removed the expects that proved the bout lasts more than a round; restore a pacing check that holds for any dice.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: S
 depends_on: []
 touches: [tests/scenarios/bout_pacing.json]
+verify: [bout_pacing]
 tags: [testing, combat, audit]
 generated:
   by: claude-code/claude-fable-5-2
@@ -43,6 +44,8 @@ Test the pace, not who wins:
 ### Verifier fail 1 (2026-12-05)
 
 Reasons: the verifier passed it, but session.py finish refused: bout-pacing-seeded: merge refused (nothing merged), the suite gate (finish-suite-gate): task bout-pacing-seeded has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+**Fixed (2026-12-05, claude-code/opus):** added `verify: [bout_pacing]` to the frontmatter; no test or game change, so the receipt for b22755b still matches.
 
 - check-done-when: pass - I ran `harness.py bout_pacing` 5 times (5/5 PASS, 11/11 expects) and full `harness.py --all` 5 times (all 135/135, bout_pacing PASS every time), and the Difficulty-3 copy `build/verify/bout_pacing_hard_v.json` FAILs on `AssertionError: slider 3, want 2`, which stands in for the outdated Suppress key (off by design, `tools/build_game.py:421`).
 - check-scenarios: pass - the bout starts the way the game starts it (the S002E051 dialog fires REQUEST 14), and the proof expects read game behaviour (`DSBOUT` still 1 after 24 s, 2-7 rampager Hit/Miss rolls on Celgor), while the `py` HP raise, the `Kill` and the `HPGT` read-back are only setup and cleanup around that window.
