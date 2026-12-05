@@ -29,6 +29,6 @@ A `click_look` shot shows the new button; all scenarios pass.
 - Nothing.
 
 ## Result (2026-12-05)
-`tools/dialogui.py` `continue_button` writes `DSDLGBTN.bam` (stone button face, BMP 5016 / DS2 19003, nine-sliced at scale 2 to 196x44; up/pressed/disabled frames); `DSDialogUI._place` applies it with `SetSprites` and resizes the button around the old centre. See [Dialog continue window](/engine/dialog-continue-window.md).
+`tools/dialogui.py` `continue_button` writes `DSDLGBTN.bam` (stone button face, BMP 5016 / DS2 19003, nine-sliced at scale 2 to 196x44; up/pressed/disabled frames); `DSDialogUI._place` applies it with `SetSprites` and resizes the button around the old centre. `click_look` `statue_look` shows it. Suites: DS1 136/136; DS2 17/18, `ds2_journal_end` fails on main too (receipt 2026-12-05 05:57, head 17a71fb), tracked in [ds2-journal-end-trace-mismatch](/tasks/ds2-journal-end-trace-mismatch.md). See [Dialog continue window](/engine/dialog-continue-window.md).
 
 Opened (user, 2026-12-05): no more "later" tasks; can use the art from [art-ui-panels](/tasks/art-ui-panels.md) if it lands first.
