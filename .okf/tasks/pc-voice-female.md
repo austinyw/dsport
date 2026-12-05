@@ -1,9 +1,9 @@
 ---
 type: task
-title: 'Female PC voice: silent or a placeholder set'
-description: 'Women PCs have no voice set because neither DS game nor the GemRB demo has one; the user picks silent women, a free female set, or no PC voices at all.'
+title: 'Female PC voice: add a free female voice set'
+description: 'Women PCs have no voice set because neither DS game nor the GemRB demo has one. User decision: add a free female set (licence that fits the port) and map IE_SEX 2 to it in PC_VOICES.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 4
 size: S
 depends_on: [pc-voice-sets.md]
@@ -24,7 +24,10 @@ Women PCs sound as the user wants: silent, or a female placeholder set.
 - Neither original ships PC barks: DS1's 111 `BVOC` (`extract/ds1/sound/bvoc*.wav`) are sound effects of 0.05-3 s; DS2's 117 `SPCHn.VOC` are narration for the loading screens ([area-transition-screens](/engine/area-transition-screens.md)).
 - The GemRB demo ships only `male001` (`demo/sounds/male001*.ogg`).
 
-## Open questions (user)
+## Answer (user, 2026-12-04)
+(c): add a free female set. Find one whose licence fits the port (CC0 / CC-BY or similar, credited as the licence asks), add it to the build and add a `2: "<set>"` entry; men keep `male001`. If no suitable set turns up, make it `needs-user` again with the candidates found.
+
+## Open questions (user, answered above)
 1. Which do you want: (a) women silent, men keep the demo `male001` (current); (b) all PCs silent, as in DS1 (drop `male001` too); (c) a free female set added to the build (from where? it needs a license that fits the port)?
 2. Optional ear check: do any DS1 `BVOC` sounds (in `extract/ds1/sound/`) sound like a PC grunt, scream or shout that could stand in for a voice slot (e.g. dying, hurt)?
 
