@@ -25,6 +25,7 @@ A thri-kreen PC (pregen or chargen) uses the rendered thri-kreen animation when 
 ## Notes
 - Today only `tests/scenarios/pilot/sprite3d_thrikreen.json` reaches 0x7F01 (by `Polymorph(32513)`). Find how the human figure is (or will be) switched on for PCs (sprite3d build-integration tasks) and follow the same route, so both figures switch together.
 - Check the in-game size next to DS figures: the model is about 2.0 m to the antenna tips at the shared 60 px/m.
+- The chitin is in the skin clown role, so it takes the PC's skin colour (pale on the default Player1): give thri-kreen PCs a sandy yellow-green skin colour (`clowncol.2da` / pregen colours).
 - Needs the user's look at the shots before it replaces the DS figure.
 
 ## Done when
