@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: #-delimited merged-string parameters (iwd2 Global(#name#,#GLOBAL#,1)) lose their context'
 description: 'GenerateTriggerCore/GenerateActionCore accept # as a string delimiter (iwd2 dialogs) but the merged-string (TF_/AF_MERGESTRINGS) path only accepts ",\"", so Global(#X#,#GLOBAL#,1) compiles to a wrong name, no context and value 0, silently. Fix and PR.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 6
 size: S
 parent: upstream-text-parser-review-leftovers
