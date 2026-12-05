@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: mono Bink audio gets zero channels'
 description: 'BIKPlayer never reads the track''s channel count: header.channels is only set to 2 by the stereo flag and stays 0 for mono tracks, so mono DCT audio decodes no channels and mono RDFT audio gets a zero sample rate and frame length. Default it to 1 as ffmpeg does; needs a mono Bink sample to test.'
 status: draft
-task_state: proposed
+task_state: needs-user
 parent: upstream-bik-rdft-channels
 priority: 9
 size: S
@@ -36,3 +36,12 @@ Bink movies with a mono audio track play their sound.
 
 ## Done when
 A commit on `pr-bik-mono-audio` is ready to push; `task_state: needs-user`. Without a mono sample, set `needs-user` asking for one.
+
+## Progress (2026-12-05)
+- **Commit** `e21ba1342` on `pr-bik-mono-audio` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-bik-mono-audio`, base upstream/master e4bb74900): `BIKPlayer: default the audio track to one channel` (`header.channels = (audioflag & BINK_AUD_STEREO) ? 2 : 1;` in `sound_init`, `plugins/BIKPlayer/BIKPlayer.cpp:299`). Signed (`G`). Not built, not run, not pushed.
+- Confirmed by reading: `header.channels` is written only at that line (`ReadHeader` never reads the track's channel word), and `header` is value-initialised (`BIKPlayer.h:183`), so mono gives 0.
+- Not tested: no mono Bink sample (see Context). Testing and the issue/PR texts wait in [upstream-bik-mono-audio-test](/tasks/upstream-bik-mono-audio-test.md).
+
+## Open questions for the user
+1. Can you supply a Bink (v1, `BIK`) file with a **mono** audio track, ideally one DCT and one RDFT? Any game whose `.bik` movies or sounds are mono works; RAD's Bink tools can also make one. Drop it anywhere under `D:\Downloads\gemrb\` and note the path in [upstream-bik-mono-audio-test](/tasks/upstream-bik-mono-audio-test.md), then promote that task.
+2. Or decide to submit the PR untested (reasoning-only fix matching ffmpeg); the GemRB conventions want a real test, so the default is to wait.

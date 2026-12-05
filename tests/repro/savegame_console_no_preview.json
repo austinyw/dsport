@@ -1,0 +1,18 @@
+{
+  "name": "savegame_console_no_preview",
+  "about": "Repro for upstream-savegame-preview-null through GemRB's stock Python console (GemRB master only; run with DS_GEMRB=<master install>): Ctrl+Space opens the console, the documented call GemRB.SaveGame(None, 'console') (no optional preview) is typed and run with Enter. Master before the fix: 0xC0000005 in SpriteFromPy(nullptr) on Enter. After it: the save is written and listed by GetSaveGames.",
+  "timeout": 120,
+  "start": {"pre_globals": {"DS_AREA": 1042}},
+  "steps": [
+    {"wait": 1000},
+    {"py": "import GUICommon\nGUICommon.SetSaveDir()\nfor g in GemRB.GetSaveGames():\n    if g.GetName() == 'console':\n        GemRB.DeleteSaveGame(g)", "time": 500},
+    {"key": "ctrl+space", "time": 1000},
+    {"py": "w = GemRB.GetView('WIN_CON')\nif not (w and w.IsVisible()): raise RuntimeError('the console did not open')", "time": 300},
+    {"type": "GemRB.SaveGame(None, 'console')", "time": 1000},
+    {"shot": "console_typed"},
+    {"key": "enter", "time": 2000},
+    {"shot": "console_after"},
+    {"py": "names = [g.GetName() for g in GemRB.GetSaveGames()]\nif 'console' not in names: raise RuntimeError('not listed: %r' % names)", "time": 500},
+    {"expect": "True()", "label": "the console's GemRB.SaveGame(None, name) saved without a preview and the save is listed"}
+  ]
+}

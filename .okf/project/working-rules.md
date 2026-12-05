@@ -40,7 +40,7 @@ The port must run on other people's stock GemRB installs. Never edit GemRB's bin
 
 ## Testing
 - Write a harness scenario for each translated behaviour or bug and read its report, never raw GemRB logs ([Play-test harness](/testing/play-test-harness.md), [Scenario format](/testing/scenario-format.md)). Logs are expensive to read.
-- **Never show a window or steal focus**: the user watches videos while tests run. The harness runs GemRB on a hidden desktop; `--foreground` only when the user asks.
+- **Never show a window or steal focus**: the user watches videos while tests run. The harness runs GemRB on a hidden desktop; `--foreground` only when the user asks. Own launchers (probes, one-off tests) start `gemrb.exe` with `harness.HiddenProcess(cmd, cwd, log, '<desktop name>')` (see `tools/gemrb_bcs_trigger_id_test.py`), never `subprocess.Popen`: a worker's `reverbprobe.py` did, and its window appeared on the user's screen (2026-12-05).
 - A test that passes may pass by accident (`move_trigger` once did): check that the setup really puts the party where the scenario says.
 - Don't run smoke tests before archiving the user's GemRB.log (run_capture and the harness archive it to build/playlogs/ first).
 - All scenarios must pass before a commit that touches the translator or build: `tools/harness.py --all` (4 at a time, ~3 min; see [Scenario format](/testing/scenario-format.md)).

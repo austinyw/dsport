@@ -22,3 +22,4 @@ Dark Sun items, races, classes etc. are ported as they are. DS is slightly overt
 ## Tasks
 - [Convert DS items to ITM with icons](/tasks/item-itm-conversion.md)
 - [Phase 4: Dark Sun rules and UI](/tasks/phase-4-rules-ui.md)
+- [rules-lethality-pass](/tasks/rules-lethality-pass.md)

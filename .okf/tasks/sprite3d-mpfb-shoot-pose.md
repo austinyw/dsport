@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: the shoot pose raises the bow arm on the MPFB body'
 description: 'seq_shoot aims the left arm forward on the mannequin, but on the MPFB body the left arm hangs out to the side, so the bow never stands up in front of the figure.'
 status: draft
-task_state: proposed
+task_state: open
 parent: sprite3d-gear-models
 priority: 7
 size: S

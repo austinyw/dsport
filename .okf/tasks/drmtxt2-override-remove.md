@@ -3,10 +3,10 @@ type: task
 title: 'Drop the empty drmtxt2.2da once GemRB ships the rest-dream null check'
 description: 'The port ships an empty gemrb/override/drmtxt2.2da only so Game::RestParty does not crash; once the upstream fix is in the GemRB the port ships, remove it and rerun rest_clock.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 3
 size: S
-depends_on: [/tasks/drmtxt2-upstream-mr.md, /tasks/drmtxt2-upstream-mr-submit.md]
+depends_on: [/tasks/ship-merged-upstream-fixes.md]
 touches: [gemrb/override/drmtxt2.2da]
 tags: [gemrb, upstream, rest]
 generated:
@@ -40,3 +40,7 @@ The port carries no placeholder table that only works around an engine crash.
 ## Open questions (user)
 1. Wait for the upstream merge (push `pr-drmtxt2-upstream-mr` and open the PR, see the submit task), or cherry-pick `04fe2d2df` onto `ship` and rebuild the shipped GemRB now?
 2. When either is done, set this task `open` again; the work is then: delete `gemrb/override/drmtxt2.2da`, rebuild, run `rest_clock` and the rest button.
+
+Note (2026-12-05): #2612 is merged into GemRB master (`3b01ed660`); still waits for a GemRB release the port ships.
+
+**Reopened (user, 2026-12-05):** no longer waits for a GemRB release. Players will run a release new enough to have the fix (the port may require it), so drop the workaround once [ship-merged-upstream-fixes](/tasks/ship-merged-upstream-fixes.md) has put the fix on `ship-install`, and validate there.
