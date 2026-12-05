@@ -3,7 +3,8 @@
   DSSP<id:03>.SPL   one per spell, id = DS1 SPIN id (Magic Missile DSSP009, Fireball DSSP028); the DS2 build
                     writes DS2_SPELLS instead, id = DS2 SPIN id (Ice Storm DSSP044; write(..., 'ds2'))
   DSP<shape><size>.PRO, projectl.ids   area projectiles of the area spells (task spell-area-projectiles)
-  damage.2da, FIRE.wav, HIT_05-07.wav no damage hit animations, silent hit sounds (task spell-hit-animations)
+  damage.2da, FIRE.wav, HIT_05-07.wav no damage hit animations, silent hit sounds (task spell-hit-animations);
+                    instead each DS1 SPL plays DS1's own hit visual D1E<oid> and sound D1S<nnn> (HIT_FX)
 
 Sources: the DS1 spell catalogue (ref/opends/docs/catalogues/spell-catalogue-ds1.md: range, duration, area,
 damage dice, save, element mask "fx") and the DSUN.EXE reference (yuan-ti dsun-exe-reference.md: element bits,
@@ -92,6 +93,40 @@ CONE_WIDTH = 103   # degrees: 2 * atan2(5, 4), Cone of Cold's DS area template 2
 # SPIN id: DS range added per caster level (the record's byte -0x04; DSUN.EXE 3CB4:0037 + 0x20 * (id - 1))
 RANGE_PER_LEVEL = {9: 120, 28: 80, 33: 40, 46: 20, 54: 10, 59: 20}
 PX_PER_SIXTEENTH = 3   # a DS cell (16 sixteenths) is 48 port px
+
+# DS1's own hit effect per spell (task spell-hit-effects-ds1), from its DSUN.EXE power record (file 0x41F70 +
+# 0x20 * (id - 1)): the hit object (+0x14, an OJFF id in SEGOBJEX.GFF) or, when that is -1, the area FX of its
+# AoE template (+0x17 indexes 18-byte rows at file 0x41C10, FX object at row +3), and the hit sound (+0x16, a
+# BVOC id). Per spell, not per element: Fireball and Cone of Cold sound 95, Magic Missile and Lightning Bolt 97.
+# SPIN id: (FX object, BVOC id)
+HIT_FX = {9: (8211, 97), 19: (8200, 94), 23: (8307, 96), 28: (8405, 95), 33: (8210, 97), 46: (8412, 97),
+          54: (8213, 98), 59: (8420, 95), 73: (8300, 97), 79: (8302, 95), 87: (8302, 96), 96: (8300, 98),
+          98: (8300, 95), 109: (8308, 97), 115: (8308, 95), 120: (8300, 95), 132: (8406, 97), 137: (8219, 98)}
+POWER_TABLE, AOE_TABLE = 0x41F70, 0x41C10   # DS1 DSUN.EXE file offsets
+FX_FRAMES = 8   # an FX object with one image (the area FX, no SCMD) shows 8 BAM frames, about 0.5 s (a guess)
+
+
+def hit_fx_name(oid):
+    return f'D1E{oid:05d}'   # translate.core.effect_name: the one-shot BAM sprites.effect_bam writes in Stage A
+
+
+def hit_effects(sid, game='ds1'):
+    """DS1's hit visual (opcode 215, played once at the target) and hit sound (opcode 174), before the
+    damage so a killing hit still shows them; no save. DS2 SPLs get none yet (D1E/D1S are DS1 resources)."""
+    if game != 'ds1' or sid not in HIT_FX:
+        return []
+    oid, snd = HIT_FX[sid]
+    return [dict(op=215, p1=0, p2=0, timing=1, dur=0, res=hit_fx_name(oid)),
+            dict(op=174, p1=0, p2=0, timing=1, dur=0, res=f'D1S{snd:03d}')]
+
+
+def hit_fx_from_exe(exe, sid):
+    """(FX object, BVOC id) of DS1 spell `sid` read from DSUN.EXE bytes (selftest cross-check of HIT_FX)."""
+    rec = exe[POWER_TABLE + 0x20 * (sid - 1):][:0x20]
+    hit, snd, aoe = struct.unpack_from('<hBb', rec, 0x14)
+    if hit == -1:
+        hit, = struct.unpack_from('<h', exe, AOE_TABLE + 18 * aoe + 3)
+    return hit, snd
 
 
 def same(ds1_sid):
@@ -261,7 +296,7 @@ def feature(e, level):
     special = 0x10000 if e.get('half') else 0                 # word 2: IsSaveForHalfDamage
     save = SAVE[e['save']] if e.get('save') else 0
     return struct.pack('<HBBiiBBIBB8siiiiI', e['op'], 2, level, e['p1'], e['p2'], e['timing'], 1, e['dur'],
-                       100, 0, b'', e.get('n', 0), e.get('sides', 0), save, 0, special)
+                       100, 0, e.get('res', '').encode(), e.get('n', 0), e.get('sides', 0), save, 0, special)
 
 
 def spl(sid, name_ref, desc_ref, game='ds1'):
@@ -278,7 +313,7 @@ def spl(sid, name_ref, desc_ref, game='ds1'):
     exts, feats = b'', b''
     nfeat = 0
     for lv in levels:
-        fx = [feature(e, level) for e in effects(lv)]
+        fx = [feature(e, level) for e in hit_effects(sid, game) + effects(lv)]
         ext = bytearray(0x28)
         if sid in area:
             ext[0], ext[0x0c], ext[0x0d] = 1, 4, 0                # standard, target a point
@@ -365,7 +400,8 @@ def silent_wav(ms=50, rate=22050):
 
 
 def parse(b):
-    """header fields and [(level required, range, [feature dict])] of an SPL V1 (for the selftest)."""
+    """header fields and [(level required, range, [feature dict], target, projectile, [hit effect dict])] of an
+    SPL V1 (for the selftest); the hit visual and sound (opcodes 215, 174) are left out of the feature list."""
     kind, = struct.unpack_from('<H', b, 0x1c)
     level, = struct.unpack_from('<I', b, 0x34)
     eo, en, fo = struct.unpack_from('<IHI', b, 0x64)
@@ -376,13 +412,23 @@ def parse(b):
         rng, req = struct.unpack_from('<HH', b, x + 0x0e)
         proj, = struct.unpack_from('<H', b, x + 0x26)
         cnt, idx = struct.unpack_from('<HH', b, x + 0x1e)
-        fx = []
+        fx, hit = [], []
         for j in range(idx, idx + cnt):
             f = struct.unpack_from('<HBBiiBBIBB8siiiiI', b, fo + 0x30 * j)
-            fx.append(dict(op=f[0], target=f[1], p1=f[3], p2=f[4], timing=f[5], n=f[11], sides=f[12], save=f[13],
-                           half=f[15] >> 16))
-        heads.append((req, rng, fx, tgt, proj))
+            e = dict(op=f[0], target=f[1], p1=f[3], p2=f[4], timing=f[5], n=f[11], sides=f[12], save=f[13],
+                     half=f[15] >> 16, res=f[10].rstrip(b'\0').decode())
+            (hit if e['op'] in (174, 215) else fx).append(e)
+        heads.append((req, rng, fx, tgt, proj, hit))
     return kind, level, heads
+
+
+def _ds1_exe():
+    """DS1's DSUN.EXE bytes, or None when no DS1 install is found."""
+    try:
+        from paths import DS1_DATA
+        return open(os.path.join(DS1_DATA, 'DSUN.EXE'), 'rb').read()
+    except (ImportError, OSError):
+        return None
 
 
 def ds2_catalogue():
@@ -431,7 +477,7 @@ def selftest_ds2():
     f = heads[0][2][0]
     if (kind, level, heads[0][1], f['n'], f['sides'], f['p2']) != (PRIEST, 4, 5, 2, 9, DMG['magic']):
         bad.append('ds2 Cause Serious Wounds 172')
-    if spl(44, 1, 2, 'ds2') != spl(46, 1, 2):
+    if parse(spl(44, 1, 2, 'ds2')) != parse(spl(46, 1, 2))[:2] + ([h[:5] + ([],) for h in parse(spl(46, 1, 2))[2]],):
         bad.append('ds2 Ice Storm 44 differs from DS1 Ice Storm 46')
     names = [p[0] for p in projectiles('ds2')]
     if 'DSPB160' not in names or len(set(names)) != len(names) or any(len(n) > 8 for n in names):
@@ -447,7 +493,7 @@ def selftest():
     for sid in SPELLS:
         b = spl(sid, 100, 101)
         check(f'{sid} size', len(b) == 0x72 + struct.unpack_from('<H', b, 0x68)[0] * 0x28 +
-              sum(len(h[2]) for h in parse(b)[2]) * 0x30)
+              sum(len(h[2]) + len(h[5]) for h in parse(b)[2]) * 0x30)
     kind, level, heads = parse(spl(9, 1, 2))
     check('MM wizard level 1', (kind, level) == (WIZARD, 1))
     check('MM 9 headers', [h[0] for h in heads] == list(range(1, 10)))
@@ -460,7 +506,15 @@ def selftest():
     check('Ice Storm range at caster level 7 = 105', [h[1] for h in parse(spl(46, 1, 2))[2]] == [105])
     check('Cone of Cold range = its reach', [h[1] for h in parse(spl(59, 1, 2))[2]][:3] == [4, 8, 11])
     check('cone 103 degrees', struct.unpack_from('<H', pro('C', 40), 0x224)[0] == 103)
+    check('MM hit: D1E08211 visual, D1S097 sound, every header',
+          all([(e['op'], e['res']) for e in h[5]] == [(215, 'D1E08211'), (174, 'D1S097')] for h in heads))
+    check('every DS1 spell has a hit effect', set(HIT_FX) == set(SPELLS))
+    exe = _ds1_exe()
+    if exe:
+        check('HIT_FX matches DSUN.EXE', all(hit_fx_from_exe(exe, sid) == HIT_FX[sid] for sid in HIT_FX))
     kind, level, heads = parse(spl(28, 1, 2))
+    check('Fireball hit: area FX 8405, sound 95',
+          [e['res'] for e in heads[0][5]] == ['D1E08405', 'D1S095'])
     check('Fireball wizard level 3', (kind, level) == (WIZARD, 3))
     check('Fireball Ld6 fire, save spells for half',
           all(len(h[2]) == 1 and (h[2][0]['op'], h[2][0]['n'], h[2][0]['sides'], h[2][0]['p2'], h[2][0]['save'],
@@ -478,12 +532,12 @@ def selftest():
           struct.unpack_from('<I', pro('C', 40), 0x200)[0] == PAF_CONE)
     check('line projectile has a travel BAM (GemRB DrawLine crashes without one)',
           pro('L', 40)[0x104:0x10c].rstrip(b'\0') == BOLT_BAM.encode() and bolt_bam()[:8] == b'BAM V1  ')
-    check('Magic Missile no projectile, one actor', all(h[3:] == (1, 1) for h in parse(spl(9, 1, 2))[2]))
+    check('Magic Missile no projectile, one actor', all(h[3:5] == (1, 1) for h in parse(spl(9, 1, 2))[2]))
     check('projectile names fit 8', all(len(n) <= 8 for n in names) and len(set(names)) == len(names))
     kind, level, heads = parse(spl(87, 1, 2))
     check('Hold Person priest 2, 2 rounds/level', (kind, level) == (PRIEST, 2) and
           heads[4][2][0]['op'] == 175 and struct.unpack_from('<I', spl(87, 1, 2),
-                                                             0x72 + 9 * 0x28 + 4 * 0x30 + 0x0e)[0] == 60)
+                                                             0x72 + 9 * 0x28 + (4 * 3 + 2) * 0x30 + 0x0e)[0] == 60)
     bad += selftest_ds2()
     dmg_rows = damage_2da().split('\n')[3:-1]
     check('damage.2da: 19 levels (Actor DAMAGE_LEVELS), no animations',

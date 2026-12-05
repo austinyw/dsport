@@ -1,6 +1,6 @@
 {
   "name": "creature_spell_damage",
-  "about": "The creature-set spells load and hurt (tools/spells.py, task creature-spell-spl). Player1 casts DSSP009 Magic Missile (1d4+1 magic, no save) on itself with ApplySpellRES: it loses at least 2 HP. Then DSSP028 Fireball (level-scaled d6 fire, save for half). The game starts at the arena opening (S002E051), clicked through first.",
+  "about": "The creature-set spells load and hurt (tools/spells.py, task creature-spell-spl). Player1 casts DSSP009 Magic Missile (1d4+1 magic, no save) on itself with ApplySpellRES: it loses at least 2 HP. Then DSSP028 Fireball (level-scaled d6 fire, save for half). The game starts at the arena opening (S002E051), clicked through first. Each hit plays DS1's own hit visual and sound (D1E/D1S, task spell-hit-effects-ds1): the shots right after the casts show them, and the run logs no missing hit resource.",
   "start": {
     "area": "D1RG2A",
     "pos": [
@@ -32,6 +32,14 @@
       "who": 1
     },
     {
+      "log": "Found 'D1E08211\\.bam'",
+      "label": "Magic Missile plays DS1's hit sparkle (OJFF 8211; ~0.27 s, too short for a shot)"
+    },
+    {
+      "log": "Found 'D1S097\\.wav'",
+      "label": "Magic Missile plays DS1's hit sound 97"
+    },
+    {
       "until": "HPLostGT(Player1,1)",
       "timeout": 5000
     },
@@ -46,6 +54,17 @@
     {
       "do": "ApplySpellRES(\"DSSP028\",Myself)",
       "who": 1
+    },
+    {
+      "shot": "fireball_hit"
+    },
+    {
+      "log": "Found 'D1S095\\.wav'",
+      "label": "Fireball plays DS1's hit sound 95"
+    },
+    {
+      "no_log": "Couldn't find 'D1[ES]",
+      "label": "no DS1 hit visual or sound is missing"
     },
     {
       "wait": 1500
