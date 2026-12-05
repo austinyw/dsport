@@ -10,6 +10,7 @@ from ie import formats as F
 from vendor.ds1_parsers import rdff_entries
 from translate.actions import mind_script     # the AI script for the DS mind (combat record +0x1E)
 from translate.actions import allegiance_ea   # DS2: the record's allegiance -> the CRE's EA
+from translate.core import ds2_specific        # DS2: the record's allegiance -> the CRE's faction mark
 
 ACTOR_TRIGGERS = ('CREATE_TALKTO_TRIGGER', 'CREATE_ATTACK_TRIGGER')
 PC_SPACE = 2                # avatars.2da SPACE of the party figures (= the demo's 0xC800)
@@ -294,6 +295,8 @@ class ActorBuilder:
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
                          ea=allegiance_ea(m['allegiance'], 'ds2')
                          if self.ea_from_records and m.get('allegiance') is not None else 0x80,
+                         specific=ds2_specific(m['allegiance'])     # DS2 faction mark (DSCOMBAT faction blocks)
+                         if self.ea_from_records and m.get('allegiance') is not None else None,
                          ac=ds_ac(m.get('ac', 10)) - ac_off, thac0=(m.get('thac0', 20) or 20) + hit_bonus, stats=stats,
                          script_name=f'DS{oid}',
                          # a door leaf's actor stands in the doorway: keep it off the search map

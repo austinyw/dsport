@@ -1614,13 +1614,18 @@ def allegiance_blocks(ctx, oid):
     """Blocks of template oid's CRE script (shared by its TRANSFORM/CLONE copies): DS's SET_ALLEGIANCE sets
     every object of the id, ChangeEnemyAlly only one, so each instance applies the EA in AL<oid> (GLOBAL) once,
     noting it in its own AL<oid> (LOCALS). A copy made after the change gets it too."""
-    from translate.actions import allegiance_var
-    v = allegiance_var(oid)
+    from translate.actions import allegiance_var, faction_var
+    v, fv = allegiance_var(oid), faction_var(oid)
     out = ''
-    for ea in sorted(ctx.allegiances.get(oid, ())):
+    entries = ctx.allegiances.get(oid, ())
+    for ea in sorted(e for e in entries if isinstance(e, int)):
         out += (f'\n// SET_ALLEGIANCE of object {oid} reaches all its copies\n'
                 f'IF\n  Global("{v}","GLOBAL",{ea})\n  !Global("{v}","LOCALS",{ea})\n'
                 f'THEN\n  RESPONSE #100\n    SetGlobal("{v}","LOCALS",{ea})\n    ChangeEnemyAlly(Myself,{ea})\nEND\n')
+    for s in sorted(e[1] for e in entries if isinstance(e, tuple)):     # ('mark', s): DS2 faction (ds2_set_allegiance)
+        out += (f'\n// DS2 SET_ALLEGIANCE faction mark of object {oid} reaches all its copies\n'
+                f'IF\n  Global("{fv}","GLOBAL",{s + 1})\n  !Global("{fv}","LOCALS",{s + 1})\n'
+                f'THEN\n  RESPONSE #100\n    SetGlobal("{fv}","LOCALS",{s + 1})\n    ChangeSpecifics(Myself,{s})\nEND\n')
     return out
 
 
