@@ -25,6 +25,7 @@ Bink movies with a mono audio track play their sound.
 - Found while working [upstream-bik-rdft-channels](/tasks/upstream-bik-rdft-channels.md) (2026-12-05). `BIKPlayer::ReadHeader` (upstream 722720dd5, ~line 130) skips the per-track `unknown2`/`channels` words, and `sound_init` only does `header.channels = 2` under `BINK_AUD_STEREO`. `header` is value-initialised (`binkheader header {}`), so a mono track has `header.channels == 0`:
   - DCT: `s_channels = 0`, `s_block_size = 0`; nothing is decoded per block.
   - RDFT: `sample_rate *= 0`, `s_frame_len *= 0`; band and window setup divides by or sizes from zero.
+  - Either way `s_block_size` is 0, so the `DecodeAudioFrame` loop (`get_bits_count() < bits && outbuf + s_block_size <= samples_end`) never advances: per the `/code-review medium` of upstream-bik-rdft-channels, the player likely hangs on the first audio packet (not run; no mono sample).
 - ffmpeg's `binkaudio.c` uses `channels = (flags & BINK_AUD_STEREO) ? 2 : 1`.
 - None of the 76 `.bik` files on this PC (NWN2, Pool of Radiance: Ruins of Myth Drannor, Counter-Strike: Source) has a mono track; all are stereo.
 

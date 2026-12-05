@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: stereo RDFT Bink audio is queued as one channel'
 description: 'BIKPlayer decodes RDFT-variant Bink audio as interleaved stereo but queues it with channels = 1 at the base sample rate, so such movies would play at half speed on OpenAL (and on SDL since pr-music-channels). Queue header.channels instead; needs a sample movie to test.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 9
 size: S
 depends_on: [/tasks/upstream-music-channels.md]
@@ -43,3 +43,7 @@ A commit on `pr-bik-rdft-channels` is ready to push; `task_state: needs-user`. I
   - DCT stereo 44.1 and 48 kHz: 1.000 on both backends before and after.
 - **Mono** untested: `header.channels` is 0 for mono tracks (never read from the file), so mono Bink audio was already broken in both variants; this change does not make it worse. Filed [upstream-bik-mono-audio](/tasks/upstream-bik-mono-audio.md).
 - `tools/upstream_check.py lint`: 0 findings.
+- **`/code-review medium`** of `d113c4d37`: the change is correct (RDFT `DecodeBlock` output is interleaved; buffer sizes check out). One `pre_existing` finding: mono tracks keep `header.channels == 0` (mono RDFT now queued as 0 channels instead of 1, but it decoded nothing before either: `s_block_size` 0). Left to [upstream-bik-mono-audio](/tasks/upstream-bik-mono-audio.md), which cannot be tested without a mono sample; mention it in the PR text.
+
+## For the user
+Issue and PR drafts: `D:\Downloads\gemrb\pr-text\issue-bik-rdft-channels.md` and `pr-bik-rdft-channels.md`; pushing and opening them is [upstream-bik-rdft-channels-submit](/tasks/upstream-bik-rdft-channels-submit.md).
