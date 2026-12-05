@@ -31,3 +31,7 @@ Every clown-colour role the figure should have is visible and placed sensibly, s
 
 ## Done when
 The clown scenario's shots show hair, minor and major recolour separately and the face is skin.
+
+## Result (2026-12-05)
+- `paint_mpfb` in `tools/blender/render_sprites.py` paints by bone weights and the `scalp` vertex group (commit ef0f657); full re-render (`--body mpfb --gear none`, 1952 PNGs incl. role pass), `sprite3d.py bam ... --prefix D3HM --size H` (28 BAMs), `build_game.py ab`.
+- `sprite3d_clown` passes. Shots (the figure animates between shots, so compare colours, not pixels): major 62 recolours the tunic only; skin 72 turns the face and forearms (the face is skin, no grey cap); minor 40 colours the short sleeves; hair 2 colours only the top and back of the head. Armor (trousers) and leather (belt, boots) keep their own ranges.
