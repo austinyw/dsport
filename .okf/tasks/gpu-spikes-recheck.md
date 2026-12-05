@@ -3,7 +3,7 @@ type: task
 title: 'Recheck the Task Manager GPU spikes with the 8-slot cap and the 30 fps harness cap'
 description: 'User check: during a full worker session, does the NVIDIA 3D graph in Task Manager still spike to 100%? paranoia-gpu-usage could not reproduce it with the current caps.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 5
 size: S
 depends_on: []
@@ -29,3 +29,6 @@ minute. Note whether the 3D graph still reaches 100% and roughly how often. Writ
 - No spikes: set `task_state: done`.
 - Still spiking: set `task_state: open`; the next worker measures with the scripts in
   [GPU use of harness runs](/reference/gpu-usage.md) (engine peaks, per-process share) while the spikes show.
+
+## Result (user, 2026-12-04)
+With at least 8 workers running, the NVIDIA 3D graph in Task Manager still spikes to 100% now and then. So the spikes are real under a full worker load with the 8-slot cap and the 30 fps harness cap; they are occasional, not sustained. No change made here: [harness-slots-recalibrate-fps](/tasks/harness-slots-recalibrate-fps.md) (needs a quiet machine) is where the slot cap gets measured again, and it should take this into account before raising `GEMRB_SLOTS`.

@@ -3,7 +3,7 @@ type: task
 title: 'Female PC voice: add a free female voice set'
 description: 'Women PCs have no voice set because neither DS game nor the GemRB demo has one. User decision: add a free female set (licence that fits the port) and map IE_SEX 2 to it in PC_VOICES.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 4
 size: S
 depends_on: [pc-voice-sets.md]
@@ -54,3 +54,9 @@ After the answer: (a) nothing to do; (b) empty `PC_VOICES` and update scenarios 
 
 ## Depends on
 - [pc-voice-sets](/tasks/pc-voice-sets.md)
+
+## Answers (user, 2026-12-04)
+1. The pack is downloaded: Cici Fyre's "RPG Voice Starter Pack" from https://opengameart.org/content/female-rpg-voice-starter-pack (OpenGameArt lists it CC0 only; the readme adds no terms, it only asks to see what people make). File: main checkout `extract/voices/RPG Voice Starter Pack.zip` (8.8 MB, 95 entries: `readme.txt`, `Type 1/`, `Type 2/`, `Type 3/`, 30 `.wav` each: attack1-3, damaged1-3, healed1-3, jump1-3 and spell names). `extract/` is git-ignored.
+2. **Use all three voices as options for now** (user): three female sets, not one.
+3. CC0 allows redistribution (copy, modify, bundle, also commercially, no attribution required), so the converted files may ship in the build; the zip itself stays local in `extract/voices/` like the other source data. Credit Cici Fyre in the build notes anyway.
+The work is [pc-voice-female-import](/tasks/pc-voice-female-import.md), now open.

@@ -18,6 +18,7 @@ Called by build_game.extract (Stage A); standalone: loadui.py <DS2 dir> <out ove
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
+from gff import game_file
 
 PIC, PAL = 11004, 1002
 STEPS = 10
@@ -32,7 +33,7 @@ def decode(game_dir):
     """BMP 11004 with PAL 1002 as an RGB PIL image (320x200), or None without a DS2 RESOURCE.GFF."""
     from gff import GFF
     import dsimg
-    path = os.path.join(game_dir or '', 'RESOURCE.GFF')
+    path = game_file(game_dir or '', 'RESOURCE.GFF')
     if not os.path.exists(path):
         return None
     res = GFF(path)
