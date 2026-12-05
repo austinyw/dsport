@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: weapon, offhand and helmet parts always get colour gradient 0'
 description: 'CharAnimations::SetupColors passes the PaletteType value (WEAPON 5, OFFHAND 6, HELMET 7) to SetupPaperdollColours, which shifts each colour stat by 8*type clamped to 31, so gear parts read only bit 31 instead of byte 1/2/3 and item colour effects (opcode 7, 0x1_/0x2_/0x3_) never show; fix and file upstream.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: []
@@ -38,3 +38,12 @@ A fix with a GemRB test or minimal reproduction, ready for an upstream issue + P
 - Same mixup in the colour modifications (ColorMods block per PaletteType vs per location): [upstream-gear-colormod-index](/tasks/upstream-gear-colormod-index.md) (proposed).
 
 Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: Only a unit test, no in-game check; show the wrong and fixed gear colours in a running game with gear overlays.
+
+## Verified for real (2026-12-05)
+- Rebased onto upstream/master e4bb74900: `d8e700aa6` on `pr-gear-palette-shift` (SSH-signed, `G`). `tools/upstream_check.py lint` 0 findings; `gemrb_build.py ... --only test` 281 passed, 2 known VFS failures, 0 new.
+- Stock BG:EE (`C:\Steam\...\Baldur's Gate Enhanced Edition`, only read) through the shipped path, driven by `tools/gemrb_gear_colour_bgee_test.py` (template `gemrb_nto_bgee_test.py`): new game, Khalid (0x6xxx avatar, `PALETTE` 0) with stock `SW1H01`, `SHLD05`, `HELM01` put in his equipment slots. The items' own opcode 7 equip effects set the gear bytes: `IE_METAL_COLOR` 0x0ed7631b, colour stats `0ed7631b ca181818 1c420808 0c0c0c0c ca5e5e5e ca64f81b 04040404`.
+  - Before (same build dir at upstream/master e4bb74900): sword, shield and helmet drawn brown/gold (gradient 0/1).
+  - After (`d8e700aa6`): steel helmet, steel sword, darker shield; body unchanged.
+  - Image: `D:\Downloads\gemrb\pr-text\gear-palette-shift-bgee.png` (left master, right fix), for the issue. Run output in the worktree's `build/gearbgee/{before-keep,after}/`.
+  - The script's second shot (extra opcode 7 gradient 13 via `GemRB.ApplyEffect` on 0x10-0x36) showed no visible change after the fix either; not used as evidence (stock item effects are the real trigger).
+- Issue and PR texts updated: steps to reproduce on BG:EE, PR "Tested" paragraph names the in-game check. The `-submit` task stays the push step.
