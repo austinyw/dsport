@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: HasInnateAbility checks the Sender, its own function is never registered'
 description: 'GemRB maps the "hasinnateability" trigger to GameScript::HaveSpell, so HasInnateAbility(O,S) looks at the Sender''s spellbook, not O''s; GameScript::HasInnateAbility (Triggers.cpp) targets O but is dead code. Check against IESDP and prepare an upstream fix.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 8
 size: S
 depends_on: []
@@ -33,3 +33,4 @@ Either a signed commit on `pr-hasinnateability` with issue and PR texts and a `-
 - Fix: one line, the table entry points at `GameScript::HasInnateAbility`. Unit tests: 280 pass, 2 known VFS failures. Commit 66b977b40 on `pr-hasinnateability` (`D:\Downloads\gemrb\gemrb-wt\pr-hasinnateability`, from upstream/master 722720dd5), signed; lint and clang-format clean.
 - Demo test (area script, Sender = AR0100, gives Player1 DSSP019 as an innate, checks `HasInnateAbility("DSSP019",Player1)` -> DayNight and a control `HasInnateAbility("HIANONE",Player1)` -> Wait): unfixed master build (`pr-ctest-multiconfig-install`) evaluates the trigger 14x, DayNight never; fixed build: 20x, DayNight 10x, Wait never. The throwaway script was `build/hia_test.py` (a copy of `tools/gemrb_havespellres_test.py` with the checks in ar0100.bcs; not committed, to keep this task off the suite gate).
 - Texts: `D:\Downloads\gemrb\pr-text\issue-hasinnateability.md`, `pr-hasinnateability.md`; submit task [upstream-hasinnateability-unused-submit](/tasks/upstream-hasinnateability-unused-submit.md).
+- `/code-review medium` (2026-12-04): 3 nits, none changed. (1) searches every spellbook, not only innates, and (2) a spent ability reads false: both were already so through HaveSpell's resref path (same `Spellbook::HaveSpell(resref, 0)`), so the PR changes only whose spellbook is checked; the original IWD2 semantics are unknown here. (3) no IWD2 script was run: no IWD2 data on this PC.
