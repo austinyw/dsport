@@ -1,10 +1,12 @@
 {
   "name": "ds2_allegiance",
-  "about": "DS2 allegiance enum -> EA (task ds2-allegiance-ea): DS2 CREs take their EA from the record's allegiance (actors.ActorBuilder(ea_from_records), actions.DS2_ALLEGIANCE_EA). In D2RG3E the Fire Drakes 547 (allegiance 7, hostile; placed at original ~(515,101)) are ENEMY with no script turning them and their DSCOMBAT AI attacks the party; the Fire Elementals 420 (allegiance 1, placed-neutral, which DS1's bit reading made ALLY) are built NEUTRAL; Prosser 62 (allegiance 4, built ALLY) is set to allegiance 1 by the area's entry script (MAS 62 -> GPL 218: SET_ALLEGIANCE(62, 1) -> ChangeEnemyAlly(\"DS62\",128)) and is NEUTRAL; both stay NEUTRAL once the fight starts.",
+  "about": "DS2 allegiance enum -> EA (task ds2-allegiance-ea): DS2 CREs take their EA from the record's allegiance (actors.ActorBuilder(ea_from_records), actions.DS2_ALLEGIANCE_EA). In D2RG3E the Fire Drakes 547 (allegiance 7, hostile; placed at original ~(515,101)) are ENEMY with no script turning them and their DSCOMBAT AI attacks the party; the Fire Elementals 420 (allegiance 1, placed-neutral, which DS1's bit reading made ALLY) are built NEUTRAL; Prosser 62 (allegiance 4, built ALLY) is set to allegiance 1 by the area's entry script (MAS 62 -> GPL 218: SET_ALLEGIANCE(62, 1) -> ChangeEnemyAlly(\"DS62\",128)) and is NEUTRAL; that runs only in a story state, so pre_globals seed the shortest one (task ds2-allegiance-full-build): GN098 bit 16384 (and not 512) takes the fresh entry's PD2RG3E 19 to the resume at 1, where GF412 != 0 with GF478/423/480/481/482 = 0 turns Prosser; both stay NEUTRAL once the fight starts. One PC (party 0): with more, a PC killed ahead of a living one crashes GemRB until ship-getpc-onlyalive lands, and the drake picks its target.",
   "game": "ds2",
   "start": {
     "area": "D2RG3E",
-    "pos": [1650, 560]
+    "pos": [1650, 560],
+    "pre_globals": {"GN098": 16384, "GF412": 1},
+    "party": 0
   },
   "timeout": 60,
   "steps": [

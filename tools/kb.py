@@ -30,7 +30,11 @@ FLOOR = 0.5        # share of the query's idf weight a READ FIRST match must car
                    # hub pages (translator-internals, scenario-format, gemrb-reference) matched at 0.25-0.45
 FLOOR_MORE = 0.7   # the floor for the further dsport concepts after the best one: in 40 worker runs (2026-12-04,
                    # read_first_usage.py) workers opened 8 of 54 such lines before their first edit, all at 0.75+
-NO_SIDE = ('project', 'testing', 'reference', 'tasks')   # .okf/ folders whose GemRB side read_first never follows
+PIT_RARE = 0.05    # read_first's pitfalls rule (read-first-pitfalls-line, 2026-12-05): a bullet matches with 2 task
+PIT_RARE2 = 0.1    # words found in at most PIT_RARE of the dsport bundle's files and bullets, or with 3 task words
+PIT_SHARE = 0.3    # (2 rare among the bullets) carrying PIT_SHARE of the query's bullet idf, one of them in at most
+PIT_MAX = 3        # PIT_RARE2 of the bundle, 2 of them title words outside a slug; or with PIT_PHRASES title
+PIT_PHRASES = 2    # phrases (adjacent title words) each in at most PIT_RARE2 of the bundle; at most PIT_MAX bullets
 SRCS = ('dsport', 'gemrb', 'doc', 'pitfalls')
 STOP = set('a an and are as at be by for from in into is it its of on or the to with without one when '
            'not no do does all every each this that than then via per new use'.split())
@@ -252,19 +256,68 @@ def task_words(slug):
     return out
 
 
+def _bullets(lines, start):
+    """pitfalls.md bullets: [(line index, text with its indented continuation lines)]."""
+    out = []
+    for i in range(start, len(lines)):
+        if lines[i].startswith('- '):
+            j = i + 1
+            while j < len(lines) and lines[j].startswith('  '):
+                j += 1
+            out.append((i, ' '.join(lines[i:j])))
+    return out
+
+
+def pitfall_hits(words, title=''):
+    """Line numbers of the pitfalls.md bullets read_first points to for these task words. kb.search asks a unit
+    for half the query's words, which one bullet never holds for a task's 8-13 words (0 lines in 40 worker runs);
+    so here a bullet needs a few words that are rare across the whole dsport bundle (see PIT_RARE)."""
+    p = roots()['pitfalls']
+    lines = _read(p)
+    if not lines:
+        return []
+    bul = _bullets(lines, _meta(lines)[2])
+    # a word another query word is a prefix of adds nothing (the patterns match prefixes)
+    words = [w for w in words if not any(v != w and w.lower().startswith(v.lower()) for v in words)]
+    pats = _pats(words)
+    # a rare word counts only outside a hyphenated task slug: 'guards' in '(talk-range-guards, ...)' says
+    # nothing about guards (slug matches still count for the weight test)
+    bare = [re.compile(r'(?<![A-Za-z0-9-])' + re.escape(w), re.I) for w in words]
+    # ... unless that slug holds 2 query words: 'ship-getpc-onlyalive' is the task's own problem
+    for sl in {x for _, b in bul for x in re.findall(r'[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+', b)}:
+        if sum(q.search(sl) is not None for q in pats) >= 2:
+            bul = [(i, b.replace(sl, sl.replace('-', ' '))) for i, b in bul]
+    corpus = [' '.join(_read(f)) for f in _files('dsport', roots()['dsport'], False)] + [s for _, s in bul]
+    n = len(corpus)
+    cdf = [sum(1 for s in corpus if q.search(s)) for q in pats]
+    df = [sum(1 for _, s in bul if q.search(s)) for q in pats]
+    idf = [math.log((len(bul) + 1) / (d + 0.5)) for d in df]
+    total = sum(idf) or 1
+    # title phrases: adjacent title words (stop words dropped), one word allowed between them in the bullet, so
+    # 'click: the target is off screen' in a title finds the bullets quoting that error (no single word of it is rare)
+    tw = [w for w in re.findall(r'[A-Za-z][A-Za-z0-9_]{2,}', title) if w.lower() not in STOP]
+    phr = [re.compile(r'(?<![A-Za-z0-9-])%s\W+(?:\w+\W+)?%s' % (re.escape(a), re.escape(b)), re.I)
+           for a, b in zip(tw, tw[1:]) if a.lower() != b.lower()]
+    phr = [q for q in phr if sum(1 for s in corpus if q.search(s)) <= PIT_RARE2 * n]
+    titled = {w.lower() for w in tw}
+    hits = []
+    for i, s in bul:
+        m = [k for k, q in enumerate(pats) if q.search(s)]
+        rare = sum(cdf[k] <= PIT_RARE * n and bare[k].search(s) is not None for k in m)
+        w = sum(idf[k] for k in m)
+        ph = sum(1 for q in phr if q.search(s))
+        # 3 words, 2 of them rare title words: tag and touches words ('actions ai combat') name an area, and a
+        # common title word ('Windows' for multi-platform-builds) not the task's problem
+        local = (len(m) >= 3 and sum(df[k] <= 4 for k in m) >= 2 and w / total >= PIT_SHARE
+                 and any(cdf[k] <= PIT_RARE2 * n for k in m) and sum(words[k].lower() in titled and df[k] <= 4 and bare[k].search(s) is not None for k in m) >= 2)
+        if rare >= 2 or local or ph >= PIT_PHRASES:
+            hits.append((rare + ph, w, i + 1))
+    return sorted(h[2] for h in sorted(hits, reverse=True)[:PIT_MAX])
+
+
 def _title(p):
     lines = _read(p)
     return (_meta(lines)[0] if lines and not p.endswith('.txt') else '') or os.path.basename(p)
-
-
-def _gemrb_side(p):
-    """The first GemRB bundle page a dsport concept's `**GemRB side:**` line names, or None."""
-    for s in _read(p):
-        if s.startswith('**GemRB side:**'):
-            m = re.search(r'`([^`]*/gemrb/\.okf/[^`]+\.md)`', s)
-            q = m and os.path.normpath(m.group(1))
-            return q if q and os.path.isfile(q) else None
-    return None
 
 
 def _line(p, ln=None, head=None):
@@ -276,8 +329,8 @@ def _line(p, ln=None, head=None):
 
 def read_first(slug, n=READ_FIRST, floor=FLOOR):
     """Up to n 'READ FIRST <path>[:line] - <title>' lines for session.py start (start-read-first). Order: the
-    task's own `reads:` entries; the best dsport concept; one GemRB bundle page (a direct match, else the first
-    bundle page that concept's `GemRB side:` line names: task words rarely match the engine's vocabulary);
+    task's own `reads:` entries; the best dsport concept; one GemRB bundle page (a direct match only: the
+    `GemRB side:` fallback was dropped, read-first-gemrb-page);
     pitfalls.md (all matching bullets make one line); then further dsport concepts. Every match must carry
     `floor` of the query's idf weight, searched per source: a wrong pointer teaches agents to ignore the
     line, so no line beats a weak one."""
@@ -299,22 +352,19 @@ def read_first(slug, n=READ_FIRST, floor=FLOOR):
     words = task_words(slug)
     found = {src: [h for h in search(words, (src,), n + 2)[0]
                    if h[0][4] >= floor and os.path.basename(h[2]) != 'index.md']    # an index only lists pages
-             for src in ('dsport', 'gemrb', 'pitfalls')}
+             for src in ('dsport', 'gemrb')}
     ds = found['dsport']
     if ds:
         add(ds[0][2], _line(ds[0][2], ds[0][3], ds[0][4]))
-    # the fallback only for port content: a workflow or harness page's GemRB side is not the task's engine part
-    port = ds and os.path.relpath(ds[0][2], paths.CHECKOUT).replace('\\', '/').split('/')[1] not in NO_SIDE
+    # no `GemRB side:` fallback (read-first-gemrb-page, 2026-12-05): it named the same overview page for a whole
+    # area (gamescript.md for 51 of 213 tasks), which never held the task's engine fact; 0 of 14 runs opened it
     if found['gemrb']:
         h = found['gemrb'][0]
         add(h[2], _line(h[2], h[3], h[4]))
-    elif port and _gemrb_side(ds[0][2]):
-        g = _gemrb_side(ds[0][2])
-        add(g, _line(g) + ' (GemRB side of %s)' % os.path.basename(ds[0][2]))
-    pits = sorted(found['pitfalls'], key=lambda h: h[3])
+    pits = pitfall_hits(words, t['title'])    # its own rule, not search's half-the-words (read-first-pitfalls-line)
     if pits:
-        add(pits[0][2], 'READ FIRST %s:%s - Pitfalls (matching entries)' % (
-            _show(pits[0][2]), ','.join(str(h[3]) for h in pits)))
+        p = roots()['pitfalls']
+        add(p, 'READ FIRST %s:%s - Pitfalls (matching entries)' % (_show(p), ','.join(map(str, pits))))
     for h in ds[1:]:
         if h[0][4] >= max(floor, FLOOR_MORE):
             add(h[2], _line(h[2], h[3], h[4]))
