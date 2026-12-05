@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: put the BAMs in the build by the chosen route'
 description: 'After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install.'
 status: draft
-task_state: later
+task_state: needs-user
 priority: 5
 size: M
 depends_on: [/tasks/sprite3d-build-integration.md, /tasks/sprite3d-build-avatars.md]
@@ -29,3 +29,5 @@ Committed BAMs, once the figures are final: no Blender in a user install. Until 
 A fresh build shows the pilot's rendered figure, `check_anims` covers it, and the pilot scenario no longer needs `sprite3d.py install`.
 ## From sprite3d-build-avatars (2026-12-03)
 The build already adds every `gemrb/sprite3d.json` entry whose BAMs are in `paths.SPRITE3D` (`$DS_SPRITE3D`, default `<OUT>/sprite3d/bam`): this task only has to put the BAMs there (committed route: point `SPRITE3D` at the committed folder; Blender route: render + `sprite3d.bam` into it before `compile_game`).
+
+Set needs-user (2026-12-05, no more "later" tasks): waits for the user to call a rendered figure final (route chosen: committed BAMs).

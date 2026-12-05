@@ -70,6 +70,8 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
   "auto_continue": true,           // a "say" passes reply-less pages first (default true)
   "random": 1,                     // dialog RandomNum(n,k) is true only for k = this (default 1; 0 = really random)
   "seed": 1234,                    // optional rng_seed for this run (default: a random one); see "Dice" below
+  "aim_hover": "topleft",          // harness test only: aimed clicks hover near the client's top left, as SDL's garbage
+                                   //   does (harness_aim_topleft; play-test-harness.md, "Aim from the view estimate")
   "cfg": {"Width": 1280, "Height": 720},   // GemRB cfg keys that replace the build cfg's for this run (widescreen)
   "game": "ds2",                   // optional: the game to run on, "ds1" (default) or "ds2" (paths.DS2: build/ds2,
                                    //   darksun-ds2-test.cfg; same as `harness.py --ds2`; --all runs one game's scenarios)
@@ -96,6 +98,10 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   it for data rows, IDs for fixed buttons.
                                    //   Aliases: WIN_START, WIN_CG_PARTY, WIN_CG_HUB, WIN_CG_LIST, WIN_CG_ALLOC, WIN_CG_PORTRAIT.
                                    //   "time" (default 300 ms) after the press was handled, before the next step.
+                                   //   A press on a disabled button fails the run, so check "stays disabled" in a py step:
+                                   //   `ctrl.Flags & IE_GUI_VIEW_DISABLED` (GUIDefines; SetState(IE_GUI_BUTTON_DISABLED)
+                                   //   sets it), then call the handler to prove it changes nothing. QueryText() of a DS
+                                   //   button returns its text upper-cased (store-identify-drinks-press-coverage).
     {"type": "Kai"}                // the driver types text (WM_CHAR) into the focused control, e.g. the name TextEdit
                                    //   (menu and game steps; in game, "time" default 1500 ms from when it is sent)
                                    // shot, key, type: "time" counts from when the driver has done them (driver.ack)
@@ -129,7 +135,8 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   Use a click to take an exit: a `do` MoveToPoint into a DS2 exit opened its
                                    //   dialog but dropped the chosen transition's actions (ds2_exit_d2rg01, ds2-exit-walk-in)
     {"do": "IE action", "who": 1, "time": 500},   // who 0 = the area (the harness drops a hovered actor first); GemRB drops an action missing from action.ids/gemact.ids silently, so the report prints "WARN ... not in action.ids" for one (harness.unknown_do_actions; add missing GemRB actions to tools/gen_ids.py EXTRA_ACTIONS)
-    {"key": "esc", "time": 1000},  // the driver posts a key press (esc, space, enter, tab, r: harness.KEYS)
+    {"key": "esc", "time": 1000},  // the driver posts a key press (esc, space, enter, tab, r: harness.KEYS;
+                                   //   "ctrl+space" holds Ctrl around it: GemRB's Python console, see tests/repro/savegame_console_no_preview.json)
     {"until": "<trigger>", "timeout": 10000},   // or a list of lines with OR(n) groups, as in expect
     {"expect": "<trigger>", "label": "what it means"},
     {"combat": {"attacker": "Guard", "target": "Jora", "result": "hit", "min_damage": 9}, "label": "..."},

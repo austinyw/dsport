@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream: HaveAnySpells() is always false'
 description: 'The user pushes pr-haveanyspells and opens the issue and PR prepared by upstream-haveanyspells; a short session records the links.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 3
 size: XS
 depends_on: [/tasks/upstream-haveanyspells.md]
@@ -27,3 +27,9 @@ The PR for `pr-haveanyspells` is open on github.com/gemrb/gemrb, with its issue,
 2. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
 
 Reopened (user, 2026-12-05): waits for [upstream-haveanyspells](/tasks/upstream-haveanyspells.md) to be verified for real again before the push.
+
+Verified for real again (2026-12-05): see "Verified for real" in [upstream-haveanyspells](/tasks/upstream-haveanyspells.md); push `9ce907053` (rebased on upstream/master `e4bb74900`).
+
+## Pre-push check (2026-12-05, worker)
+- Evidence in [upstream-haveanyspells](/tasks/upstream-haveanyspells.md) "Verified for real (second pass)" meets "Everything verified for real": stock demo game, real compiled BCS with trigger 0x4032, spell from the CRE spell table, before/after on the same build and path. Local `pr-haveanyspells` = `9ce907053`; drafts `issue-haveanyspells.md` and `pr-haveanyspells.md` exist in `D:\Downloads\gemrb\pr-text\`.
+- Not pushed yet (`git ls-remote origin pr-haveanyspells` empty; no matching issue or PR on gemrb/gemrb). **User:** do step 1, then set this task back to `open` so a session can do step 2.

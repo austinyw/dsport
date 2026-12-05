@@ -27,7 +27,8 @@ The fix from [upstream-all-pcs-dead-crash](/tasks/upstream-all-pcs-dead-crash.md
 0. Claude: search gemrb/gemrb open issues and PRs for duplicates (`CanSave`, `CanPartyRest`, party death crash).
 1. If upstream/master moved on, ask Claude to rebase first.
 2. `git -C D:\Downloads\gemrb\gemrb push origin pr-upstream-all-pcs-dead-crash`
-3. Open the issue from the draft (bug report template), then the PR with `Fixes #<issue>`: `https://github.com/gemrb/gemrb/compare/master...austinyw:gemrb:pr-upstream-all-pcs-dead-crash?expand=1`.
+3. Open the issue from `D:\Downloads\gemrb\pr-text\issue-upstream-all-pcs-dead-crash.md` (bug report template), then the PR from `pr-upstream-all-pcs-dead-crash.md` with `Fixes #<issue>`: `https://github.com/gemrb/gemrb/compare/master...austinyw:gemrb:pr-upstream-all-pcs-dead-crash?expand=1`.
+4. Edit the issue's last line `A fix is ready: PR #<number>.` to the PR's number (`gh issue edit <n> -R gemrb/gemrb --body-file <file>`).
 
 ## Then (Claude, short session)
 Check the issue and PR against the drafts and the pushed commit, record both links in [GemRB reference](/reference/gemrb-reference.md), run `tools/upstream_check.py sonar <PR>` once the analysis ran, and set this task `done`.

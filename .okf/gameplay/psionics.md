@@ -1,0 +1,126 @@
+---
+type: reference
+title: "DS1 psionics: PSP pool, costs, regain, starting powers"
+description: "How DS1 (DSUN.EXE) runs psionics: the PSP pool of a PC and a monster, the cost and maintenance of each of the 34 powers, the power check, regain on rest, the psionic defence, and the powers a psionicist or wild talent starts with."
+status: draft
+tags: [ds1, rules, psionics]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-05T14:00:00Z
+sources:
+  - id: dsun-exe-reference
+    resource: "file:D:/Downloads/gemrb/dsport/ref/yuan-ti/.github/instructions/dsun-exe-reference.md"
+    title: "DSUN.EXE reference: 'Psionic powers' (~line 2150), 'Character creation' psionic strength (~1395), the AI's psionics (~2289), conditions (~2076), effect handlers (~2382)"
+  - id: spell-catalogue-ds1
+    resource: "file:D:/Downloads/gemrb/dsport/ref/opends/docs/catalogues/spell-catalogue-ds1.md"
+    title: "DS1 spell catalogue, SPIN 139-172 (range, duration, area, target, damage, save, element, condition)"
+  - id: opends-chargen-flow
+    resource: "file:D:/Downloads/gemrb/dsport/ref/opends/docs/reference/chargen-flow.md"
+    title: "opends chargen-flow section 4, Rest (DS1 file 0x8066d)"
+  - id: yuan-ti-rules
+    resource: "file:D:/Downloads/gemrb/dsport/ref/yuan-ti/engine/src/DarkSun.Game/Characters/CharacterRules.cs"
+    title: "yuan-ti CharacterRules (PSP tables, starting powers) and Magic/Spellcasting.cs (MaxPsp, Rest)"
+---
+
+# DS1 psionics: PSP pool, costs, regain, starting powers
+
+The rules DSUN.EXE uses for the 34 psionic powers (SPIN 139-172), so the effect, PSP and UI tasks build on one page. Port decision: psionics are faked with innate SPLs and variables ([Port decisions](/decisions/port-decisions.md)); the stubs are `DSPS139.SPL`..`DSPS172.SPL` ([Character rules](/gameplay/character-rules.md)). Monster power choice: [Creature spell and psionic sets](/gameplay/creature-spell-sets.md).
+
+"Our exe" below is `creature_spells.exe_path()` (DS1 `DSUN.EXE`, 611 408 bytes, MZ header 21 504 bytes); file offset = 21 504 + seg × 16 + off. Every byte quoted from it was dumped on 2026-12-05 (psionics-ds1-rules).
+
+## PSP pool (psionic strength points)
+Two numbers: the **maximum** in the character record (+0x0C, "base PSP") and the **current** points in the combat record (+2). A spent power lowers the current points only (exe reference, "Using one").
+
+**PC maximum** (`8E77:0162`, exe reference "Character creation"; yuan-ti `Spellcasting.MaxPsp`):
+- Constitution, Intelligence and Wisdom of 15 or more each add a table entry indexed by score − 15. In our exe the tables are at `38D4:012B` (file 254 571) onward, 8 bytes each:
+  - Con: 0 1 2 3 4 5 6 7 (Con 15..22)
+  - Int: 0 1 2 3 4 5 6 0 (Int 15..22)
+  - Wis: 20 22 24 26 28 30 32 34 (Wis 15..22)
+  - Wis per psionicist level: 0 1 2 3 4 5 6 7 8 8 10 10 (Wis 15..26)
+  - A score past 22 reads on into the next table (8-byte tables, no bound check): Con 23-25 read Int's 0 1 2, Int 23-25 read Wis's 20 22 24, Wis 23-25 read 0 1 2. Wisdom under 15 adds nothing, so a Wis-14 character has no base points.
+  - yuan-ti cites these tables at `38D4:011C/0124/012C/0134`; in our exe those addresses hold other bytes and the same four tables start 0x0F later. The values agree with yuan-ti's `CharacterRules` lists.
+- A **psionicist** adds (10 + the Wis-per-level entry) for each psionicist level after the first.
+- **Anyone else** adds 4 × its level (`6868:013F`: a dual-class's first class's level, else its highest), but only at the end of a fight, not at creation.
+- Recomputed at creation (`6ECD:06B9`) and for every member at the end of every fight (`8E77:08A6`); the recompute only raises the maximum and adds the rise to the current points. The level-up reads Wisdom from the creation screen's record (`DS:11A0`), not the member's (a DS1 bug).
+- Check: opends `edit-ds1-party.md` shows Gerakis (Con 22, Int 13, Wis 15, XP 4000, not a psionicist) with max PSP 27 = 7 (Con) + 20 (Wis), the creation value without the level part.
+
+**Monster pool**: the record's `psp` (`extract/ds1/records/monsters.json`), the combat record's +2 when the fight starts (yuan-ti `Combatant.cs` reads the stored field, else the record). 39 DS1 records have PSP > 0 (Psurlon Adept 400, Aposs and Dagolar 220, Djinn and Psurlon 200, Psionicist 110, Screamer Beetle 60, Daggoran 30, ...); the 22 with a psionic set are the ones that use powers. A monster's power rank is 1.
+
+## Regain
+- **Rest** refills the current points to the maximum (DS1 rest handler, file 0x8066d: "heals hp/psp to base"; opends chargen-flow section 4; yuan-ti `Spellcasting.Rest` sets spent to 0). Rest = GPL REQUEST 1 / 4, the fire pits, and the engine's 8-hour rest. No rest during combat.
+- **End of fight**: only the maximum's rise (above) is added; nothing else comes back.
+- No regain over time or per round was found in the exe reference.
+- An item or effect can restore points: power/stat 249 "RESTORE PSIONIC STRENGTH POINTS" (2d6), and GPL 49 fills a member's points (`.68 = .71.45`, exe reference object fields).
+
+## Using a power (`6698:0280`)
+1. **Cost** = the power record's initial cost (`3FB9:0000 + 8 × (power − 139)`, byte +1), except Enhanced Strength: (24 − Str) × 2, and Domination / Mass Domination: by the target's level, below 6: 3, below 11: 8, below 16: 13, else 18. Not enough current points: message 0x612 and nothing happens.
+2. **Power check** (`6698:0CED`): score = ability + modifier + rank − 1, where ability and modifier come from the record's byte +0 (low 3 bits the ability, Str..Cha; high 5 bits a signed modifier) and rank is the member's rank in that power (1 when learned, +1 per extra learning from an item or level-up study, at most 30; saved as `PSPP`; a monster's 1). Roll d20 ≤ score succeeds; 20 always fails, 1 always succeeds. The roll is kept (`DS:47F0:0076`) for the defence below.
+3. **Failed check**: pays half the cost. **Success**: pays the full cost, then the effect (effect 0x8A + power, `7D80:0000`).
+4. **Synaptic Static** (condition 30): its holder can use no power; anyone else must pass d20 ≤ its rank, and the holder's d20 must be over Int + Synaptic Static's modifier + the holder's rank − 1 or under the user's roll, else message 0x626.
+5. **Maintenance** (byte +2, 99 = none): a party member's power with a maintenance cost stays up; each round `6698:04C7` casts it again and takes the maintenance, or drops it and ends its effects when the points run out. Maintenance 0 (the defence modes) stays up for free.
+6. Casting rules shared with spells: only the active member can use one, and being hit this round blocks it ("YOU WERE HIT", exe reference "Casting").
+
+## Psionic defence and saves
+- An effect whose element is psionic (0x400) alone (Psychic Crush, Ego Whip, Id Insinuation, Psionic Blast, Domination, Mass Domination: catalogue `fx` 0x0400) goes through the psionic defence (`6698:0E68`): defence = Wis − 7; a party member's best defence mode that is up (record +5 = 254) if its rank + cost ÷ 2 is better and it can pay that cost again now (it pays); a monster's first-class level if better; at least 1. Two rolls of 1..defence that are both over the attacker's kept check roll resist the power.
+- The attack-mode byte (+5: 0 Psychic Crush, 1 Ego Whip, 2 Id Insinuation, 3 Psionic Blast) is never compared with the defence mode: a defence mode works only as a kept-up power that raises the defence number.
+- Otherwise the catalogue's save column applies (save category "poison" = kind 1, "spells"); a psionicist gets +2 on saves against effects with flags 0x06 (exe reference spell record flags); Mind Bar adds 75 to magic resistance against mind spells.
+
+## Who knows which powers
+- **Wild talent** (every PC who is not a psionicist): picks a discipline at creation (`WIND` 3012), then `6ECD:1871` (at creation and for each member when a game starts) forgets every power and teaches four of that discipline plus Mind Blank (169), rank 1. Table `38D4:0006`, 11 bytes per discipline, value + 139, 0xFF = empty (dumped from our exe):
+  - Psychokinesis: 139 Detonate, 142 Ballistic Attack, 143 Control Body, 144 Inertial Barrier, 169
+  - Psychometabolism: 147 Life Draining, 150 Biofeedback, 156 Graft Weapon, 155 Flesh Armor, 169
+  - Telepathy: 162 Superior Invisibility, 164 Ego Whip, 170 Psionic Blast, 166 Intellect Fortress, 169
+- **Psionicist**: by psionicist level from `38D4:001C + 11 × level` (dumped from our exe): level 1 139, 147, 162, 144, 169; level 2 139, 147, 162, 144, 170, 142, then four empty slots and 169 in slot 11 (so level 1's list plus 170 and 142); level 3 139, 142, 143, 147, 150, 156, 162, 164, 170, 144, 169. Row 0 (`001C`) is the telepathy wild-talent row.
+- **How the routine reads the table** (our exe file 0x66CF1, image 0x618F1; yuan-ti `6ECD:1871`): it takes the psionicist level from the first class slot whose code is 0x0C (record +0x21 + i, level +0x24 + i, i < 3), forgets powers 0-33, then reads all 11 slots of the row (`imul bx, 0x0B` + slot, `mov al, es:[bx+1C]` or `[bx+6]` for the wild-talent row, `cbw`): a 0xFF byte (−1) is skipped and the loop goes on to slot 11, so level 2 keeps 169. The level is not clamped: a level of 4 or more would read on into the new-character template at `38D4:0048`. A new character starts at 3000 XP, and the psionicist needs 2200 / 4400 XP for levels 2 / 3 (exe reference "Level check"), so a new single-class psionicist is level 2: the level-3 row only matters if a member's level is higher when a game starts.
+- **Level-up**: each psionicist level gives one pick in `WIND` 17501 "PICK A PSIONIC POWER" (`8CCC:0A0E`): a new power of any discipline at rank 1, or a known one a rank higher (below 30). Leaving with picks left forfeits them.
+- **Items** (`RDFF` 1400-1499, `91F7:03D0`): teach a power at rank 1 or raise a known one a rank; no class, discipline or count check.
+- The port's pregens currently give one wild talent / three psionicist powers ([Character rules](/gameplay/character-rules.md)), not this rule; DS2's roster (5 / 18 powers) does follow it.
+
+## The 34 powers
+Discipline, score, cost and maintenance: our exe's power records (`3FB9:0000 + 8 × (id − 139)`; discipline byte +3 low bits 0 PK, 1 PM, 2 T; 0x40 science; 0x80 defence mode). Range, duration, area, target and condition (`eff`): the DS1 catalogue rows. Range: catalogue word, × 4 = sixteenths of a cell (`8BEB:07F3`; the per-level part is not in the catalogue), −1 = 8 sixteenths (every self power has it), −2 = a short reach of 28 sixteenths (the touch powers). Target: 3 touch, 4 a creature, 7 self. Duration "0d1 rounds" = instant; "indefinite" = kept up by maintenance. Condition numbers: exe reference "Conditions".
+
+| id | power | disc. | score | cost | maint. | range | duration | area | target | effect |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 139 | Detonate | PK sci | Con−3 | 18 | - | 180 | instant | 1 | 4 | damage (catalogue 0d1), plus effect 196 and breaks an item (handler table) |
+| 140 | Disintegrate | PK sci | Wis−4 | 40 | - | 150 | instant | 1 | 4 | 10 000 damage, the no-save handler `0D32`; element poison+magic 0x8200 |
+| 141 | Project Force | PK sci | Con−2 | 10 | - | 200 | instant | 1 | 4 | 1d6 damage |
+| 142 | Ballistic Attack | PK | Con−2 | 5 | - | 90 | instant | 1 | 4 | 1d6 damage |
+| 143 | Control Body | PK | Con−2 | 8 | - | 200 | 5 rounds | 1 | 4 | Charmed (10), save vs poison |
+| 144 | Inertial Barrier | PK | Con−3 | 7 | 5 | self (−1) | kept up | 1 | 7 | Prot Missile (28) |
+| 145 | Animal Affinity | PM sci | Con−4 | 15 | 4 | self (−1) | kept up | 1 | 7 | Animal Affinity (61): first attack at least 1d10 |
+| 146 | Energy Containment | PM sci | Con−2 | 10 | - | self (−1) | kept up | 1 | 7 | Prot Energy (37) |
+| 147 | Life Draining | PM sci | Con−3 | 11 | - | reach (−2) | instant | 1 | 4 | 1d6 damage, the caster gains them as Extra Hit Points (69) |
+| 148 | Absorb Disease | PM | Con−3 | 12 | - | reach (−2) | instant | 1 | 3 | the caster takes the target's disease (then falls into the Strength / Adrenalin handler case) |
+| 149 | Adrenalin Control | PM | Con−3 | 8 | 4 | self (−1) | kept up | 1 | 7 | Adrenalin Control (66) +1d6 Str |
+| 150 | Biofeedback | PM | Con−2 | 6 | 3 | self (−1) | kept up | 1 | 7 | Biofeedback (4): AC −1 |
+| 151 | Body Weaponry | PM | Con−3 | 9 | 4 | self (−1) | kept up | 1 | 7 | Body Weaponry (62): first attack 2d4 |
+| 152 | Cell Adjustment | PM | Con−3 | 5 | - | reach (−2) | instant | 1 | 3 | heal 2, ends Diseased (eff −13) |
+| 153 | Displacement | PM | Con−3 | 6 | 3 | self (−1) | kept up | 1 | 7 | Displacement (58): AC −2 |
+| 154 | Enhanced Strength | PM | Wis−3 | (24−Str)×2 | 8 | self (−1) | kept up | 1 | 7 | Strength Enhanced (63) |
+| 155 | Flesh Armor | PM | Con−3 | 8 | 4 | self (−1) | kept up | 1 | 7 | Flesh Armor (59): AC at most 10 − level |
+| 156 | Graft Weapon | PM | Con−5 | 10 | 1 | self (−1) | kept up | 1 | 7 | Graft Weapon (49): +1 to hit |
+| 157 | Lend Health | PM | Con−1 | 4 | - | reach (−2) | instant | 1 | 3 | a = min(target's missing HP, caster's HP − 5) moves from caster to target |
+| 158 | Share Strength | PM | Con−4 | 6 | 2 | reach (−2) | kept up | 1 | 3 | a = min(24 − target Str, (caster Str − 3) ÷ 2): target Borrowed (64) +a, caster Lent (65) −2a |
+| 159 | Domination | T sci | Wis−4 | by level (3/8/13/18) | - | 90 | 5 rounds | 1 | 4 | Charmed (10); psionic defence, save vs spells |
+| 160 | Mass Domination | T sci | Wis−6 | by level | - | 120 | 10 rounds | 1 (record area 20) | 4 | Charmed (10); psionic defence, save vs spells |
+| 161 | Psychic Crush | T sci | Wis−4 | 7 | - | 150 | instant | 1 | 4 | 1d8 damage; attack mode 0; psionic defence |
+| 162 | Superior Invisibility | T sci | Int−5 | 5 | 5 | self (−1) | kept up | 1 | 7 | Invisible (23) |
+| 163 | Tower of Iron Will | T sci, defence | Wis−2 | 6 | 0 | self (−1) | kept up | 12 | 7 | defence mode |
+| 164 | Ego Whip | T | Wis−3 | 4 | - | 120 | 1d4 rounds | 1 | 4 | Can't Attack (33); attack mode 1; psionic defence |
+| 165 | Id Insinuation | T | Wis−4 | 5 | - | 180 | 1d4 rounds | 1 | 4 | Paralyzed (34); attack mode 2; psionic defence |
+| 166 | Intellect Fortress | T, defence | Wis−3 | 4 | 0 | self (−1) | kept up | 36 | 7 | defence mode |
+| 167 | Mental Barrier | T, defence | Wis−2 | 3 | 0 | self (−1) | kept up | 1 | 7 | defence mode |
+| 168 | Mind Bar | T | Int−2 | 6 | 4 | self (−1) | kept up | 1 | 7 | Mind Bar (32): +75 magic resistance against mind spells |
+| 169 | Mind Blank | T, defence | Wis−7 | 0 | 0 | self (−1) | kept up | 1 | 7 | defence mode (free) |
+| 170 | Psionic Blast | T | Wis−5 | 10 | - | 60 | instant | 1 | 4 | if not saved, down to a fifth of its HP; attack mode 3; psionic defence |
+| 171 | Synaptic Static | T | Int−4 | 15 | 10 | self (−1) | kept up | 1 | 7 | Synaptic Static (30): see "Using a power" step 4 |
+| 172 | Thought Shield | T, defence | Wis−3 | 1 | 0 | self (−1) | kept up | 1 | 7 | defence mode |
+
+The score byte's ability for Enhanced Strength is Wis (4), not Str.
+
+## Monster use (AI)
+Once a round a monster with a psionic set (record +0x46) draws one of the set's 10 bytes at random and uses that power when the target is in sight, within range (`8BEB:0850`) and the cost (`6698:0C2A`) is no more than its current points, which pay it (exe reference "The AI", step 4). Sets: [Creature spell and psionic sets](/gameplay/creature-spell-sets.md).
+
+## Open points
+- The per-level range and area bytes of the psionic spell records were not read from our exe (the record table did not line up at yuan-ti's `3CB4` address; the PSP tables are also 0x0F off); [psionics-ds1-record-fields](/tasks/psionics-ds1-record-fields.md).
+- Whether a psionic-element power also rolls the catalogue's save after the psionic defence is not traced (Psionic Blast's handler says "if not saved").

@@ -3,7 +3,7 @@ type: task
 title: 'Phase 4: Dark Sun rules and UI'
 description: 'Epic: DS rules under BG2-style interpretation, the mixed original/BG2 UI, sidebars, action bar, hotkeys.'
 status: draft
-task_state: later
+task_state: done
 priority: 3
 size: L
 depends_on: []
@@ -31,3 +31,5 @@ Replaced by concrete tasks.
 
 ## Depends on
 - Nothing: this task can start now.
+
+Closed (user, 2026-12-05): epic split into real tasks; no "later" tasks remain. Psionics: psionics-ds1-rules, psionics-psp-pool, psionics-effects-psychokinesis / -psychometabolism / -telepathy, psionics-use-ui. UI mix: ui-mix-layout, ui-portrait-column, ui-action-bar, ui-menu-buttons, ui-hotkeys, ui-record-window, ui-spellbook-windows, ui-map-window, ui-journal-window. Rules: rules-ds-vs-bg2-audit, rules-level-up-all-classes, rules-lethality-pass.

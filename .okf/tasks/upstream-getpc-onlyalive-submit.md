@@ -3,7 +3,7 @@ type: task
 title: 'GetPC(onlyAlive): push the branch, open the GemRB issue and PR'
 description: 'User pushes pr-upstream-getpc-onlyalive to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 3
 size: XS
 depends_on: [/tasks/upstream-getpc-onlyalive.md]
@@ -37,3 +37,10 @@ Check the issue and PR against the drafts and the pushed commit, record both lin
 Both links are recorded in GemRB reference.
 
 Reopened (user, 2026-12-05): waits for [upstream-getpc-onlyalive](/tasks/upstream-getpc-onlyalive.md) to be verified for real again before the push.
+
+## Ready to push (unattended worker, 2026-12-05)
+- Parent [upstream-getpc-onlyalive](/tasks/upstream-getpc-onlyalive.md) is `done` and verified for real on master (section "Verified for real"); the reopen condition above is met.
+- Branch `pr-upstream-getpc-onlyalive` = `d6d5b74ba` (signed, `G`), on current upstream/master `e4bb74900` (no rebase needed); not on `origin` yet (`ls-remote` empty).
+- Step 0 done: `gh search` for `GetPC` / `PartyHasItem` / `onlyAlive`: no open duplicate. Related: closed #2483 "EE: Crash on death of PC" (MarcelHB, 2026-04), where lynx added the `PartyHasItem` null check (the master `nullptr` skip) without finding the cause; this bug is very likely the cause. Both drafts now name #2483 (issue: after "Not game specific."; PR: after "No caller changes are needed").
+- Author e-mail is the private one, as on every earlier PR branch (left as it was in [bcs-upstream-patch-submit](/tasks/bcs-upstream-patch-submit.md)); change it before the push if wanted.
+- **User:** do steps 2 and 3 above, then mark this `open` again for the short check session.
