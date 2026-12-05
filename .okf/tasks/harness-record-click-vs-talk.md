@@ -9,6 +9,7 @@ size: S
 depends_on: [/tasks/harness-script-dialog-start.md]
 touches: [tools/play2scenario.py]
 tags: [harness, testing]
+verify_none: 'no scenario added: the click/talk experiments showed no dialog whose replays differ, so play2scenario only gained notes (checked by ad-hoc runs, see the concept''s Talk vs click)'
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T12:00:00Z
