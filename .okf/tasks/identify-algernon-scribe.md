@@ -9,6 +9,7 @@ size: S
 depends_on: [/tasks/identify-service-ds1-stores.md]
 touches: [tools/translate/stores.py, tools/plain/storesrc.py]
 tags: [items, rules, ui]
+verify: [algernon_identify]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T00:00:00Z
