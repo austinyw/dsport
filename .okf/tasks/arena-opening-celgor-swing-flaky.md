@@ -45,7 +45,7 @@ arena_opening passes 10 runs in a row.
 - Probe runs (with temporary expects, since removed): on Celgor, 2 of 5 runs had `DTCGHIT` true with both name checks false (hits on the second copy that the old until would have missed). On the rampager `DTCGSEE` was true in 3 of 3 runs.
 - Pitfall line and a scenario-format paragraph added.
 - Verified: `harness.py arena_opening` 10 runs in a row, 10 passed (25/25 each, seeds 186417273 ... 2112332877); the DTCGSEE guard until ended about 1.2 s after the bout started, the hurt until 0.6-1.5 s after that.
-- Suite on f32d54b: DS1 `--all -j4` 135/135 (receipt-ds1.json). DS2 untouched (the branch changes only a DS1 scenario, its BAF and docs).
+- Suites after merging main (54cd8e3, both games rebuilt): DS1 `--all -j4` 136/136. DS2 `--all --ds2 -j4` 17/18: ds2_journal_end fails as in main's baseline ([ds2-journal-end-temple-quest](/tasks/ds2-journal-end-temple-quest.md)); ds2_intr_speech passed on rerun. Before the merge (f32d54b) ds2_death_give also failed; main's baseline passes it now.
 
 ## Verifier
 
