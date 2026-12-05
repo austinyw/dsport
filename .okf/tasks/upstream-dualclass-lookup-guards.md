@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: guard IsDualClassedDetailed table lookups and drop its stray print'
 description: 'Pre-existing robustness nits in GemRB GUICommon.IsDualClassedDetailed found by the dualclass-upstream-mr review: unchecked FindValue results, debug print, repeated GetRowName.'
 status: draft
-task_state: open
+task_state: done
 parent: dualclass-upstream-mr
 priority: 9
 size: S
@@ -42,3 +42,11 @@ Either a PR branch with the guards is staged per [GemRB upstream MR conventions]
 Result: branch staged, texts written, submit step filed (needs-user).
 
 Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it.
+
+2026-12-05 (unattended worker, verified for real):
+- **Real data:** [`tools/scan_mc_was_cre.py`](../../tools/scan_mc_was_cre.py) scan of every stock CRE V1.0 (chitin.key BIFFs + override): BG:EE 2253, IWD:EE 1062, IWD 0: none with more than one `MC_WAS` bit; BG2:EE 4735: 19 with flags 0x1f8 (all six bits, Kuo-toa set: `UDPRINCE`, `KUOPRI01`, `UDKUO02`, `GORKUO03` cleric/thief; `ELEKUO02`, `KUOWHI01`, `GORKUO05` fighter/thief; the rest single-class, which `HasMultiClassBits` stops early). No `classes.2da` row has `MC_WAS_ID` 0x1f8.
+- **Run:** [`tools/gemrb_dualclass_bg2ee_test.py`](../../tools/gemrb_dualclass_bg2ee_test.py) (copy of the BG:EE template): GemRB `pr-bik-msvc-ldexpf-install` (its `GUICommon.py` is byte-identical to upstream/master e4bb74900) on the stock BG2:EE install, new game, `CreatePlayer("UDPRINCE", 1|0x8000)`, select it, `GUIREC.OpenRecordsWindow()`, `GUIINV.OpenInventoryWindow()`. Before (master's GUIScripts): 14 tracebacks in 25 s, `TypeError` from `IsDualClassedDetailed` on every portrait update (`PortraitWindow.SetIcons` -> `LUCommon.CanLevelUp`) and from `GUIREC.GetClassTitles` -> `GetActorClassTitle`; the record window never opens. After (same run, the branch's `GUICommon.py`): 0 tracebacks, records and inventory opened, 22 x `Invalid dualclass combination (MC_WAS 504)` warnings.
+- **Caveat for the user:** the file and the code path are stock, but these Kuo-toa never join the party in normal play; the run puts one in with `CreatePlayer` (as the console, a mod, or an EE save import would). The fix also only turns a crash into one warning per portrait update (log noise, as the old `print` was).
+- Rebased onto upstream/master e4bb74900 (#2618 is merged): 29b6399d6, 3211a2bbe, 4b47b0955, all signed (`G`); `upstream_check.py lint` 0 findings. PR and issue texts now give the BG2:EE reproduction instead of a save-editor one.
+
+Result: verified on stock BG2:EE data, before and after; ready for [upstream-dualclass-lookup-guards-submit](/tasks/upstream-dualclass-lookup-guards-submit.md), where the user decides whether a creature that only joins by console counts as the real trigger.
