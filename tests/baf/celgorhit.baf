@@ -1,0 +1,31 @@
+// Hurt probe for tests/scenarios/arena_opening.json, installed on the rampager (DS171) once the bout starts
+// (ActionOverride("DS171",ChangeAIScript("CGHIT",1)); slot 1 is empty on a creature, its DSCOMBAT stays).
+// DTCGHIT: one of Celgor's three foes is hurt. The bout spawns two copies of DS269, and a name in a
+// trigger finds only the first, so the harness's own HPPercentLT("DS269",100) missed a magic missile on
+// the second copy. Object functions pick each copy by distance, but they only work in a compiled script
+// with an actor as Sender, not in GemRB.EvaluateString's area context.
+// Not on Celgor: ActionOverride releases the target's current action, which cost Celgor his first cast
+// (DSCOMBAT then waits for its 6 s DSCASTRD timer). On a foe the one-time interruption only helps him.
+// IDS targeting skips the Sender (Matching.cpp EvaluateObject), so [ENEMY] here lists only the two copies
+// of 269: Myself plus Nearest and SecondNearest cover all three foes.
+// DTCGSEE: the probe sees both copies of 269, so a silent probe is caught.
+IF
+  !Global("DTCGHIT","GLOBAL",1)
+  OR(3)
+    HPPercentLT(Myself,100)
+    HPPercentLT(Nearest([ENEMY]),100)
+    HPPercentLT(SecondNearest([ENEMY]),100)
+THEN
+  RESPONSE #100
+    SetGlobal("DTCGHIT","GLOBAL",1)
+    Continue()
+END
+
+IF
+  !Global("DTCGSEE","GLOBAL",1)
+  Exists(SecondNearest([ENEMY]))
+THEN
+  RESPONSE #100
+    SetGlobal("DTCGSEE","GLOBAL",1)
+    Continue()
+END
