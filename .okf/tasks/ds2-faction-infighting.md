@@ -3,7 +3,7 @@ type: task
 title: 'DS2: monster faction infighting (allegiances 2, 3, 8..11)'
 description: 'IE has one ally/enemy axis; DS2 allegiances 2/3/8..11 fight each other (hostility matrix at DS2 EXE 0x237dd). ds2-allegiance-ea collapses 2/3 to NEUTRAL and 8..11 to ENEMY, so these fights never happen.'
 status: draft
-task_state: done
+task_state: open
 priority: 8
 size: M
 depends_on: []
@@ -49,3 +49,15 @@ generated:
 
 ## Done when
 A staged DS2 infight (if any exists) plays out in a harness scenario, or the task records why none needs it.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-05)
+
+Reasons: The task changes the translator (`tools/translate/actions.py`, `bafbuild.py`, `core.py`) but does not record its TODO-site delta as `todo-burndown-metric.md` and AGENTS.md require; run `tools/todo_summary.py ds1` and `ds2` on a build of the merge base 4df4d04 (main's current work/ is from later commits e7fd09e/b5a2310 with other translator merges, so it is not a valid "before") and on this branch's build, then add the before/after site totals to the task's Result, with a reason if the count went up.
+
+- check-done-when: pass - I ran `harness.py tests/scenarios/ds2_faction_staged.json` (rc=0): GPL 97's handler created DS224/DS223, the "You will regret interfering!" dialog played, all expects passed ("224 carries faction 8", "223 carries faction 3", "224 is hurt"), and the combat log shows "White Knight -> Black Knight: Hit (9 unknown)".
+- check-scenarios: pass - the new scenario fires the translated DS280 AttackedBy handler and DSCOMBAT faction block through a party member's attack (the action a player's attack click issues), and its expects read the Specifics, Allegiance and HP that the scripts and combat produced, not values the scenario set.
+- check-loosened: pass - `git diff main...HEAD --stat -- tests/` shows only the new file `tests/scenarios/ds2_faction_staged.json` (30 insertions), so no existing expect, wait or timeout changed.
+- check-todo-delta: fail - the task changes `tools/translate/actions.py`, `bafbuild.py` and `core.py`, but its Result has no TODO-site before/after totals; `todo_summary.py` gives the branch DS1 1910 / DS2 4934 against main's work/ at 1895 / 4878, and main's work/ is from later commits, so the branch's own delta is unrecorded and unattributed.
+- check-followups: pass - `ds2-faction-matrix-gaps` (8 vs 8, 2/3 vs the party side, neutral casters) and `transform-queue-order` (TRANSFORM creation order) are new scope outside this task's "Done when".
