@@ -1,6 +1,6 @@
 {
   "name": "tavern_drinks",
-  "about": "Tavern drinks and rumours (task tavern-drinks-rumors): Melkor's store (ST000233, built from tools/translate/rumours.py) offers Buy & Sell and Drinks, with four drinks and the DSRUMGED tavern rumour DLG. On the drinks view, buying the spiced wine (8 gold, strength 25: rumour chance 100 %) takes the gold, raises the character's intoxication and shows a rumour from the DLG in the panel.",
+  "about": "Tavern drinks and rumours (task tavern-drinks-rumors): Melkor's store (ST000233, built from tools/translate/rumours.py) offers Buy & Sell and Drinks, with four drinks and the DSRUMGED tavern rumour DLG. On the drinks view, buying the spiced wine (8 gold, strength 25: rumour chance 100 %) takes the gold, raises the character's intoxication and shows a rumour from the DLG in the panel. Every action is a real press (task store-identify-drinks-press-coverage): the Drinks tab, a drink's row, the Drink and Done buttons. Edge checks: above the drunk cap (IE_INTOXICATION > 80) the keeper refuses the wine without taking gold; water (strength 0) is still served then and adds no intoxication; with 5 gold the 8 gold wine leaves Drink disabled and its handler takes nothing.",
   "start": {
     "area": "D1RG1A",
     "pos": [
@@ -11,7 +11,14 @@
       "DS_AREA": 1042
     }
   },
-  "timeout": 60,
+  "sto": {
+    "DSTFREE": {
+      "type": "tavern",
+      "flags": ["buy", "sell", "drink"],
+      "drinks": [[0, 0, 0]]
+    }
+  },
+  "timeout": 90,
   "steps": [
     {
       "wait": 1000
@@ -23,18 +30,103 @@
       "wait": 1000
     },
     {
-      "py": "import GUISTORE\nassert GemRB.GetView('WIN_STORE'), 'no store window'\nst = GemRB.GetStore()\nacts, view = GUISTORE.ShownServices()\nprint('services', acts, 'view', view, 'drinks', st['StoreDrinkCount'], 'rumours', st['TavernRumour'])\nassert acts == [GUISTORE.BUYSELL, GUISTORE.DRINK], acts\nassert st['StoreDrinkCount'] == 4, st['StoreDrinkCount']\nassert str(st['TavernRumour']).upper() == 'DSRUMGED', st['TavernRumour']\nd = GemRB.GetStoreDrink(3)\nassert GemRB.GetString(d['DrinkName']) == 'Spiced wine' and d['Price'] == 8 and d['Strength'] == 25, d",
-      "label": "Melkor's store offers Buy & Sell and Drinks: four drinks and the DSRUMGED rumours"
+      "py": "import GUISTORE\nassert GemRB.GetView('WIN_STORE'), 'no store window'\nst = GemRB.GetStore()\nacts, view = GUISTORE.ShownServices()\nprint('services', acts, 'view', view, 'drinks', st['StoreDrinkCount'], 'rumours', st['TavernRumour'])\nassert acts == [GUISTORE.BUYSELL, GUISTORE.DRINK] and view == GUISTORE.BUYSELL, (acts, view)\nassert st['StoreDrinkCount'] == 4, st['StoreDrinkCount']\nassert str(st['TavernRumour']).upper() == 'DSRUMGED', st['TavernRumour']\nd = GemRB.GetStoreDrink(3)\nassert GemRB.GetString(d['DrinkName']) == 'Spiced wine' and d['Price'] == 8 and d['Strength'] == 25, d\nd = GemRB.GetStoreDrink(0)\nassert GemRB.GetString(d['DrinkName']).startswith('Water') and d['Price'] == 4 and d['Strength'] == 0, d",
+      "label": "Melkor's store offers Buy & Sell and Drinks: four drinks (water first, spiced wine last) and the DSRUMGED rumours"
     },
     {
-      "py": "import GUISTORE\nfrom ie_stats import IE_INTOXICATION\nGUISTORE.ShowService(GUISTORE.DRINK)\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.LEFT).IsVisible() and not w.GetControl(GUISTORE.RIGHT).IsVisible(), 'drinks view lists'\nassert w.GetControl(GUISTORE.BTN_BUY).IsVisible() and not w.GetControl(GUISTORE.BTN_SELL).IsVisible(), 'drinks view buttons'\nassert 'Spiced wine' in w.GetControl(GUISTORE.LBL + GUISTORE.LEFT + 3).QueryText()\nintox = GemRB.GetPlayerStat(1, IE_INTOXICATION)\ntext = GUISTORE.HarnessDrink(3)\nprint('rumour:', text)\nassert GemRB.GameGetPartyGold() == 92, GemRB.GameGetPartyGold()\nassert GemRB.GetPlayerStat(1, IE_INTOXICATION) == intox + 25, GemRB.GetPlayerStat(1, IE_INTOXICATION)\nassert len(text) > 40 and 'Nobody' not in text, text",
-      "label": "buying the spiced wine costs 8 gold, raises intoxication by 25 and tells a rumour"
+      "press": ["WIN_STORE", "Drinks"]
+    },
+    {
+      "py": "import GUISTORE\nfrom GUIDefines import IE_GUI_VIEW_DISABLED\nassert GUISTORE.S['view'] == GUISTORE.DRINK, GUISTORE.S['view']\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.LEFT).IsVisible() and not w.GetControl(GUISTORE.RIGHT).IsVisible(), 'drinks view lists'\nassert w.GetControl(GUISTORE.BTN_BUY).IsVisible() and not w.GetControl(GUISTORE.BTN_SELL).IsVisible(), 'drinks view buttons'\nassert w.GetControl(GUISTORE.BTN_BUY).QueryText().upper() == 'DRINK', w.GetControl(GUISTORE.BTN_BUY).QueryText()\nassert w.GetControl(GUISTORE.BTN_BUY).Flags & IE_GUI_VIEW_DISABLED, 'Drink enabled with no drink picked'\nassert 'Spiced wine' in w.GetControl(GUISTORE.LBL + GUISTORE.LEFT + 3).QueryText()",
+      "label": "the Drinks tab lists the drinks with a disabled Drink button"
+    },
+    {
+      "press": ["WIN_STORE", 13]
+    },
+    {
+      "py": "import GUISTORE\nfrom GUIDefines import IE_GUI_VIEW_DISABLED\nfrom ie_stats import IE_INTOXICATION\nw = GUISTORE.S['win']\nassert GUISTORE.S['drink'] == 3, GUISTORE.S['drink']\nassert w.GetControl(GUISTORE.LBL + 0x30).QueryText() == 'Cost: 8', w.GetControl(GUISTORE.LBL + 0x30).QueryText()\nassert not w.GetControl(GUISTORE.BTN_BUY).Flags & IE_GUI_VIEW_DISABLED, 'Drink disabled with the wine picked'\nGemRB.SetVar('DSTestIntox', GemRB.GetPlayerStat(1, IE_INTOXICATION))"
+    },
+    {
+      "press": ["WIN_STORE", 1]
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_stats import IE_INTOXICATION\nintox = GemRB.GetVar('DSTestIntox')\ntext = GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText()\nprint('rumour:', text)\nassert GemRB.GameGetPartyGold() == 92, GemRB.GameGetPartyGold()\nassert GemRB.GetPlayerStat(1, IE_INTOXICATION) == intox + 25, (intox, GemRB.GetPlayerStat(1, IE_INTOXICATION))\nassert len(text) > 40 and 'Nobody' not in text, text",
+      "label": "pressing Drink on the spiced wine costs 8 gold, raises intoxication by 25 and tells a rumour"
     },
     {
       "shot": "drinks_rumour"
     },
     {
-      "py": "import GUISTORE; GUISTORE.CloseStoreWindow()"
+      "py": "import GUISTORE\nGemRB.SetVar('DSTestRumours', len(GUISTORE.S['rumours']))"
+    },
+    {
+      "press": ["WIN_STORE", "Drinks"]
+    },
+    {
+      "py": "import GUISTORE\nassert GUISTORE.S['view'] == GUISTORE.DRINK, GUISTORE.S['view']\nassert GUISTORE.S['drink'] == 3, ('re-clicking Drinks dropped the pick', GUISTORE.S['drink'])\nassert len(GUISTORE.S['rumours']) == GemRB.GetVar('DSTestRumours') > 0, GUISTORE.S['rumours']\ntext = GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText()\nassert GUISTORE.S['rumours'][-1] in text, text",
+      "label": "re-clicking the active Drinks tab keeps the picked drink and the rumours heard (task store-ui-service-bugs)"
+    },
+    {
+      "py": "from ie_stats import IE_INTOXICATION\nGemRB.SetPlayerStat(1, IE_INTOXICATION, 81)"
+    },
+    {
+      "press": ["WIN_STORE", 1]
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_stats import IE_INTOXICATION\nassert GUISTORE.S['drink'] == 3, GUISTORE.S['drink']\nassert GemRB.GameGetPartyGold() == 92, GemRB.GameGetPartyGold()\nassert GemRB.GetPlayerStat(1, IE_INTOXICATION) == 81, GemRB.GetPlayerStat(1, IE_INTOXICATION)\nassert 'has had enough' in GUISTORE.S['rumours'][-1], GUISTORE.S['rumours']",
+      "label": "above the drunk cap the keeper refuses the wine and takes no gold"
+    },
+    {
+      "press": ["WIN_STORE", 10]
+    },
+    {
+      "press": ["WIN_STORE", 1]
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_stats import IE_INTOXICATION\nassert GUISTORE.S['drink'] == 0, GUISTORE.S['drink']\nassert GemRB.GameGetPartyGold() == 88, GemRB.GameGetPartyGold()\nassert GemRB.GetPlayerStat(1, IE_INTOXICATION) == 81, GemRB.GetPlayerStat(1, IE_INTOXICATION)\nassert 'has had enough' not in GUISTORE.S['rumours'][-1], GUISTORE.S['rumours']",
+      "label": "water (strength 0) is still served when drunk: 4 gold, no intoxication"
+    },
+    {
+      "py": "from ie_stats import IE_INTOXICATION\nGemRB.SetPlayerStat(1, IE_INTOXICATION, 0)\nGemRB.GameSetPartyGold(5)"
+    },
+    {
+      "press": ["WIN_STORE", 13]
+    },
+    {
+      "py": "import GUISTORE\nfrom GUIDefines import IE_GUI_VIEW_DISABLED\nfrom ie_stats import IE_INTOXICATION\nassert GUISTORE.S['drink'] == 3, GUISTORE.S['drink']\nassert GUISTORE.S['win'].GetControl(GUISTORE.BTN_BUY).Flags & IE_GUI_VIEW_DISABLED, 'Drink enabled with 5 gold for an 8 gold wine'\nGUISTORE.DrinkPressed()\nassert GemRB.GameGetPartyGold() == 5, GemRB.GameGetPartyGold()\nassert GemRB.GetPlayerStat(1, IE_INTOXICATION) == 0, GemRB.GetPlayerStat(1, IE_INTOXICATION)",
+      "label": "with 5 gold the 8 gold wine leaves Drink disabled; its handler takes nothing"
+    },
+    {
+      "press": ["WIN_STORE", 0]
+    },
+    {
+      "py": "import GUISTORE; assert GUISTORE.S['win'] is None, 'store still open after Done'\nGemRB.GameSetPartyGold(0)\nGemRB.EnterStore('DSTFREE')"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "press": ["WIN_STORE", "Drinks"]
+    },
+    {
+      "press": ["WIN_STORE", 10]
+    },
+    {
+      "py": "import GUISTORE\nfrom GUIDefines import IE_GUI_VIEW_DISABLED\nw = GUISTORE.S['win']\nassert GUISTORE.S['drink'] == 0, GUISTORE.S['drink']\nassert w.GetControl(GUISTORE.LBL + 0x30).QueryText() == 'Cost: 0', w.GetControl(GUISTORE.LBL + 0x30).QueryText()\nassert not w.GetControl(GUISTORE.BTN_BUY).Flags & IE_GUI_VIEW_DISABLED, 'Drink disabled on a free drink'",
+      "label": "a free drink (test tavern DSTFREE, price 0) leaves Drink enabled with no gold (task store-ui-service-bugs)"
+    },
+    {
+      "press": ["WIN_STORE", 1]
+    },
+    {
+      "py": "import GUISTORE\nassert GemRB.GameGetPartyGold() == 0, GemRB.GameGetPartyGold()\nassert GUISTORE.S['rumours'] == ['Nobody has anything new to tell.'], GUISTORE.S['rumours']",
+      "label": "pressing Drink on the free drink serves it"
+    },
+    {
+      "press": ["WIN_STORE", 0]
+    },
+    {
+      "py": "import GUISTORE; assert GUISTORE.S['win'] is None, 'store still open after Done'"
     }
   ]
 }
