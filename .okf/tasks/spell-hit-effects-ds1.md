@@ -3,7 +3,7 @@ type: task
 title: 'Spell damage shows and sounds like DS1 (hit animation and sound per element)'
 description: 'spell-hit-animations silenced GemRB''s BG2 hit effects (damage.2da of *, silent FIRE.wav, HIT_05-07.wav). Find what DS1 itself plays when a spell hits (DSUN.EXE, the spell''s element) and ship that instead.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 8
 size: M
 depends_on: [/tasks/spell-hit-animations.md]
@@ -40,3 +40,15 @@ Reasons: The changed scenario creature_spell_damage proves the hit effects only 
 - check-loosened: pass - `git diff main...HEAD -- tests/` only adds log, no_log and shot steps to creature_spell_damage, and no existing expect, wait or timeout is changed or removed.
 - check-todo-delta: n/a - The branch changes spells.py, sprites.py and build_game.py, not the ds1_/ds2_ script translator or script patches.
 - check-followups: pass - The three filed tasks are new scope: hit effects for DS2 spells (ds2-spell-hit-effects), cast and missile visuals (spell-cast-missile-fx-ds1) and weapon hit sounds (weapon-hit-sound-ds1), none of which are in this task's "Done when".
+
+### Verifier fail 2 (2026-12-05)
+
+Reasons: the verifier passed it, but session.py finish refused: spell-hit-effects-ds1: ds1: flaky (passed only on rerun): place_effect spell-hit-effects-ds1: merge refused (nothing merged), the suite gate (finish-suite-gate): ds2: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\spell-hit-effects-ds1\build\receipt-ds2.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again task spell-hit-effects-ds1 has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - My run of `harness.py creature_spell_damage` exited 0: Magic Missile cast at Player2 took 6 HP (10->4), Fireball took 1 HP from Navo (11->10), the expects for D1E08211, D1S097, D1E08405 and D1S095 passed, the no-missing D1E/D1S check passed, and `spells.py --selftest` printed `selftest: ok (18 DS1, 49 DS2 spells)`.
+- check-scenarios: pass - `creature_spell_damage` now has Player1 cast at other party members with ForceSpellRES / ForceSpellPointRES (the cast, projectile and blast-area path a combat script's SpellRES takes), checks real HP loss with py steps, has the D1E08405 expect, and my `fireball_hit` shot shows DS1's red flames at Player3's spot.
+- check-loosened: pass - `git diff main...HEAD -- tests/` shows the old self-targeted ApplySpellRES steps swapped for stronger cast-and-hit checks (Magic Missile at least 2 damage to another target, caster unhurt, Fireball hurts its target), and no existing check was loosened.
+- check-todo-delta: n/a - The branch changes only tools/spells.py, sprites.py and build_game.py, not the ds1_/ds2_ script translator or script patches.
+- check-followups: pass - The new tasks ds2-spell-hit-effects, spell-cast-missile-fx-ds1 and weapon-hit-sound-ds1 cover DS2 spells, cast/missile visuals and weapon hit sounds, none of which is in this task's "Done when" (and the line-ending churn is gone: `git diff main...HEAD --numstat` shows 4/0, 66/12 and 3/2 lines changed in the tools files).
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
