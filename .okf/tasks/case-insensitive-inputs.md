@@ -22,6 +22,8 @@ A Dark Sun folder whose files are lower case converts on a case-sensitive file s
 
 **Result (2026-12-04):** `gff.game_file(root, name)` resolves the game's file names in any case; all 17 tools that opened `*.GFF` / `DSUN.EXE` by upper-case name use it, and `dump_assets` lists loose `*.VOC` in any case. A lower-cased DS1 copy loads through `region.Game`, `rules.read_grid` and `portraits.extract` with `exists`/`isfile`/`open` made case-sensitive. No `CaseSensitive=1` in the cfg: GemRB 0.9.5 already defaults it to true off Windows, and on Windows 1 only adds directory scans (see [platform-support](/project/platform-support.md) item 2). The real Linux run stays with [multi-platform-builds](/tasks/multi-platform-builds.md).
 
+**Suite (2026-12-04, after merging main at 4cf69b8):** DS1 `--all --retry 2` 110/132 on a machine with 8 other GemRB instances (all 22 fails were "target is off screen" / "dialog did not start" timeouts, the load pitfall); each of the 22 then passed run alone. DS2 suite not rerun under that load.
+
 ## Context
 - Audit item 2 in [platform-support](/project/platform-support.md). `install.py` already has a case-insensitive `find()`; nothing else uses it.
 - Call sites: `dump_records.py:10-12`, `dump_assets.py:19-26`, `region.py:24-26`, `portraits.py:33-63`, `rules.py:506`, `build_game.py:208`.
