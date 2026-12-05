@@ -26,6 +26,13 @@ NEW = 9999
 #   under a false name ('I dare not even practice as a mage any longer', @2192/@2322). Item values are
 #   large (a +1 Axe is 18300), so 500 rather than BG2's 100.
 IDENTIFY = {'ds1': {107: 500}}
+# Identify-only stores of non-merchants (task identify-algernon-scribe): {game: {object id: (dialog, the
+# menu text that gets an extra reply, gold per item)}}. DS1's scribe Algernon (78, D1RG07 'Sage') tells
+# about magic items in his dialog ('ask about any item and I will elucidate', @735); the port lets him
+# identify them too, at twice BG2's 100 gold (user, 2026-12-04). His category menu (@742) gets a reply
+# that opens his store ST000078 (no stock, neither buys nor sells; plain.storesrc identify_only).
+SCRIBES = {'ds1': {78: ('G2110001', 'What kind of magic item do you want to know about?', 200)}}
+SCRIBE_REPLY = 'Can you identify some of our items?'
 SELF = (6, 7)                       # gname slots that hold the object running the code
 
 
@@ -143,14 +150,35 @@ def scan(ctx, talk_entries):
                     stock[C.item_res(item)] += n
         own_stock[oid] |= stock
     ctx.stores = {m: named_stock[m] + own_stock[m] for m in sorted(merchants)}
+    for oid in _scribes(ctx):
+        ctx.stores.setdefault(oid, collections.Counter())
     return ctx.stores
+
+
+def _scribes(ctx):
+    return SCRIBES.get(getattr(ctx, 'game', 'ds1') or 'ds1', {})
+
+
+def scribe_replies(b):
+    """A built DialogBuilder b: when it is a scribe's dialog (SCRIBES), add the identify reply to each state
+    that says the scribe's menu text. The reply opens his identify-only store when the dialog ends."""
+    for oid, (dialog, menu, _price) in _scribes(b.ctx).items():
+        if b.name.upper() != dialog:
+            continue
+        for s in b.states:
+            if s['text'].strip() == menu and not any(t['text'] == SCRIBE_REPLY for t in s['trans']):
+                s['trans'].append({'text': SCRIBE_REPLY, 'cond': ('const', True),
+                                   'actions': [f'StartStore("{sto_name(oid)}",LastTalkedToBy(Myself))'],
+                                   'next': 'END'})
+                b.ctx.opened_stores = getattr(b.ctx, 'opened_stores', set()) | {oid}
 
 
 def add_carried(ctx, carried):
     """Add each merchant's RDFF pack ({oid: [ITM resref]}) to its stock: most merchants (Jark, Kel, Maris, the
     Weapon Merchant) are stocked only this way."""
     for oid, res in carried.items():
-        ctx.stores[oid] = ctx.stores[oid] + collections.Counter(res)
+        if oid not in _scribes(ctx):                  # a scribe's store only identifies
+            ctx.stores[oid] = ctx.stores[oid] + collections.Counter(res)
 
 
 def merchant(e, ctx, dialog=None, env=None):
@@ -192,8 +220,10 @@ def write_sources(ctx, cre_names, src_dir):
     for oid, stock in sorted(getattr(ctx, 'stores', {}).items()):
         name = cre_names.get(oid) or f'Merchant {oid}'
         res, drinks = taverns.get(oid, ('', []))
+        scribe = _scribes(ctx).get(oid)
+        id_price = scribe[2] if scribe else IDENTIFY.get(getattr(ctx, 'game', 'ds1') or 'ds1', {}).get(oid, 0)
         storesrc.dump(os.path.join(d, sto_name(oid) + '.yaml'), sto_name(oid), oid,
-                      ctx.string_ref(name), sorted(stock.items()), drinks, res,
-                      IDENTIFY.get(getattr(ctx, 'game', 'ds1') or 'ds1', {}).get(oid, 0))
+                      ctx.string_ref(name), [] if scribe else sorted(stock.items()), drinks, res,
+                      id_price, identify_only=bool(scribe))
         n += 1
     return n
