@@ -7,7 +7,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
 * **DS1** at f23dd26: **1910** untranslated GPL sites (no change since 8699500); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
-* **DS2** at 02b1001: **4934** untranslated GPL sites (no change since ba4b309); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
+* **DS2** at f23dd26: **4934** untranslated GPL sites (no change since 02b1001); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
 * **Progress**: 540 of 725 tasks done (+11 done, +19 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
@@ -150,7 +150,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Needs the user
 
 * [A second, fresh session checks each done task before it merges](task-verifier.md) - The author marks its own task done; workers.py should run a separate verifier session (fresh context, other model if available) that must run things and returns pass or reasons. (P2, M)
-* [Push #2608 round 1 and reply to lynx](upstream-bcs-trigger-id-bounds-review-submit.md) - The user runs submit-2608-round1.ps1: force-push the reworked ReadTrigger commit (log and return nullptr), update the PR title and description, post the reply. Then check SonarCloud. (P2, XS)
+* [Push #2608 round 1](upstream-bcs-trigger-id-bounds-review-submit.md) - The user runs submit-2608-round1.ps1: force-push the reworked ReadTrigger commit (log and return nullptr), update the PR title and description (the user already replied to lynx, 2026-12-05 06:22). Then check SonarCloud. (P2, XS)
 * [Drop the empty drmtxt2.2da once GemRB ships the rest-dream null check](drmtxt2-override-remove.md) - The port ships an empty gemrb/override/drmtxt2.2da only so Game::RestParty does not crash; once the upstream fix is in the GemRB the port ships, remove it and rerun rest_clock. (P3, S)
 * [Push and open the PR: Upstream PR: stereo RDFT Bink audio is queued as one channel](upstream-bik-rdft-channels-submit.md) - The user pushes pr-bik-rdft-channels and opens the issue and PR prepared by upstream-bik-rdft-channels; a short session records the links. (P3, XS)
 * [Push and open the PR: Upstream: HasInnateAbility checks the Sender, its own function is never registered](upstream-hasinnateability-unused-submit.md) - The user pushes pr-hasinnateability and opens the issue and PR prepared by upstream-hasinnateability-unused; a short session records the links. (P3, XS)
