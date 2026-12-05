@@ -1,7 +1,11 @@
 """Task board for the OKF bundle (.okf/tasks/*.md).
 
 Each task concept carries in its frontmatter:
-  task_state: open | in-progress | done | needs-user | later
+  task_state: open | in-progress | done | needs-user | later | proposed | rejected
+                                       proposed: a follow-up a worker filed, never claimed until the user
+                                       promotes it (--promote); rejected: a proposal the user declined
+  parent: <slug>                       optional: the task that filed it (else read from the body's
+                                       '**Opened ...** from [..](/tasks/<slug>.md)' line)
   priority: 1 (first) .. 10     size: S | M | L
   depends_on: [/tasks/<slug>.md, ...]   tasks that must be done first
   touches: [repo paths ...]            files it will mainly edit (for parallel planning)
@@ -17,8 +21,14 @@ Usage (from dsport/):
   .venv/Scripts/python.exe tools/okf_tasks.py --ready    list ready tasks (priority order) with the files they touch
   .venv/Scripts/python.exe tools/okf_tasks.py --plan N   pick up to N ready tasks that touch no common file,
                                                          i.e. a set that N agents can work on at the same time
-  .venv/Scripts/python.exe tools/okf_tasks.py --check    exit 1 on unknown dependencies, dependency cycles or
-                                                         a `reads` path that does not exist
+  .venv/Scripts/python.exe tools/okf_tasks.py --check    exit 1 on unknown dependencies, dependency cycles,
+                                                         a `reads` path that does not exist or an unknown
+                                                         task_state
+  .venv/Scripts/python.exe tools/okf_tasks.py --proposed [--long]   the inbox: proposed tasks grouped by tag,
+                                                         oldest first, with parent; --long adds descriptions
+  .venv/Scripts/python.exe tools/okf_tasks.py --promote SLUG... [--priority N]   proposed -> open
+  .venv/Scripts/python.exe tools/okf_tasks.py --reject SLUG...   proposed -> rejected (kept, off the board)
+The board write also refreshes tools/progress.py's data and page (in the main checkout only).
 """
 import os, re, sys
 
@@ -27,7 +37,10 @@ TASKS = os.path.join(REPO, '.okf', 'tasks')
 CLAIMED = set()
 SECTIONS = [('in-progress', 'In progress'), ('ready', 'Ready (no open dependencies)'),
             ('blocked', 'Blocked (waiting on another task or on worker runs)'), ('needs-user', 'Needs the user'),
-            ('later', 'Later (epics)'), ('done', 'Done')]
+            ('proposed', 'Proposed (worker follow-ups: promote or reject with okf_tasks.py)'),
+            ('later', 'Later (epics)'), ('done', 'Done'), ('rejected', 'Rejected')]
+INBOX_TAGS = ('ds1', 'ds2', 'upstream', 'workflow')   # the proposed list's groups, in this order, then 'other'
+
 
 
 def _scalar(v):
@@ -67,6 +80,10 @@ def load():
             if k:
                 fm[k.group(1)] = k.group(2)
         slug = f[:-3]
+        at = re.search(r'(?m)^\s+at:\s*(\S+)', m.group(1)) if m else None
+        par = _scalar(fm.get('parent', '')) or next(iter(re.findall(
+            r'\*\*Opened[^\n]*?\bfrom \[[^\]]*\]\(/tasks/([\w.-]+)\.md\)', text)), '')
+        tags = _list(fm.get('tags', '[]'))
         tasks[slug] = {
             'slug': slug, 'title': _scalar(fm.get('title', slug)), 'desc': _scalar(fm.get('description', '')),
             'state': _scalar(fm.get('task_state', 'open')), 'prio': int(_scalar(fm.get('priority', '2')) or 2),
@@ -74,7 +91,7 @@ def load():
             'deps': [os.path.basename(d)[:-3] for d in _list(fm.get('depends_on', '[]'))],
             'touches': _list(fm.get('touches', '[]')),
             'reads': _list(fm.get('reads', '[]')),
-            'harness': _harness(_list(fm.get('tags', '[]'))),
+            'harness': _harness(tags), 'tags': tags, 'parent': par, 'at': at.group(1) if at else '',
             'wait_runs': int(_scalar(fm.get('wait_runs', '0')) or 0),
             'wait_since': _scalar(fm.get('wait_since', '')),
         }
@@ -115,7 +132,7 @@ def claimed():
 
 def bucket(t, tasks):
     s = t['state']
-    if s in ('done', 'in-progress', 'needs-user', 'later'):
+    if s in ('done', 'in-progress', 'needs-user', 'later', 'proposed', 'rejected'):
         return s
     deps_done = all(tasks.get(d, {}).get('state') == 'done' for d in t['deps'])
     return 'ready' if deps_done and run_wait(t) is None else 'blocked'
@@ -128,8 +145,13 @@ def read_path(entry):
     return os.path.normpath(p if os.path.isabs(p) else os.path.join(REPO, p)), line
 
 
+STATES = ('open', 'in-progress', 'done', 'needs-user', 'later', 'proposed', 'rejected')
+
+
 def check(tasks):
-    errs = [f'{s}: unknown dependency {d}' for s, t in tasks.items() for d in t['deps'] if d not in tasks]
+    errs = [f'{s}: task_state {t["state"]!r} is not one of {", ".join(STATES)}' for s, t in tasks.items()
+            if t['state'] not in STATES]
+    errs += [f'{s}: unknown dependency {d}' for s, t in tasks.items() for d in t['deps'] if d not in tasks]
     errs += [f'{s}: reads path {r} does not exist' for s, t in tasks.items() for r in t['reads']
              if not os.path.isfile(read_path(r)[0])]
     seen, stack = set(), set()
@@ -160,10 +182,33 @@ def write_index(tasks):
         lines += todo_summary.board_lines()
     except Exception as e:                # the board must never fail on a metric
         print(f'todo_summary: {e}', file=sys.stderr)
+    try:                                  # tasks done over time (progress-report); the page only from main
+        import progress
+        rows = progress.build_rows(progress.task_rows(), progress.todo_points())
+        if os.path.normcase(REPO) == os.path.normcase(progress.paths.MAIN):
+            progress.write(rows)
+        pl = progress.board_line(rows)
+        if pl and len(lines) > 1 and lines[-1] == '' and lines[-2].startswith('* '):
+            lines[-1:] = pl                   # last item of the Translation gaps list
+        else:
+            lines += pl
+    except Exception as e:
+        print(f'progress: {e}', file=sys.stderr)
     for key, head in SECTIONS:
         if not by[key]:
             continue
         lines += [f'## {head}', '']
+        if key == 'rejected':                 # kept so a worker does not file them again; not listed
+            lines += [f'{len(by[key])} rejected proposals (`task_state: rejected`).', '']
+            continue
+        if key == 'proposed':
+            lines += [f'`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.', '']
+            for tag, ts in inbox(by[key]):
+                lines.append(f'### {tag}')
+                lines += [f'* [{t["title"]}]({t["slug"]}.md) - {t["desc"]} (P{t["prio"]}, {t["size"]}, '
+                          f'from {t["parent"] or "?"})' for t in ts]
+                lines.append('')
+            continue
         for t in sorted(by[key], key=lambda t: (t['prio'], t['slug'])):
             extra = f' (P{t["prio"]}, {t["size"]})'
             if key == 'blocked':
@@ -177,6 +222,46 @@ def write_index(tasks):
         lines.append('')
     open(os.path.join(TASKS, 'index.md'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines))
     return {k: len(v) for k, v in by.items()}
+
+
+def inbox(proposed):
+    """Proposed tasks as [(group tag, [task, ...])]: groups in INBOX_TAGS order then 'other', oldest first."""
+    groups = {}
+    for t in proposed:
+        groups.setdefault(next((g for g in INBOX_TAGS if g in t['tags']), 'other'), []).append(t)
+    order = list(INBOX_TAGS) + ['other']
+    return [(g, sorted(groups[g], key=lambda t: (t['at'], t['slug']))) for g in order if g in groups]
+
+
+def set_fields(slug, **fields):
+    """Rewrite frontmatter lines `key: value` of a task in place (keeps its line endings); a missing key
+    goes after task_state."""
+    f = os.path.join(TASKS, slug + '.md')
+    text = open(f, encoding='utf-8', newline='').read()
+    nl = '\r\n' if '\r\n' in text else '\n'
+    for k, v in fields.items():
+        text, n = re.subn(rf'(?m)^{k}:[^\r\n]*', f'{k}: {v}', text, count=1)
+        if not n:
+            text = re.sub(r'(?m)^(task_state:[^\r\n]*)', lambda m: f'{m.group(1)}{nl}{k}: {v}', text, count=1)
+    open(f, 'w', encoding='utf-8', newline='').write(text)
+
+
+def triage(tasks, args):
+    """--promote / --reject SLUG...: move proposed tasks out of the inbox. Returns the error count."""
+    to = 'open' if '--promote' in args else 'rejected'
+    prio = args[args.index('--priority') + 1] if '--priority' in args else None
+    slugs = [a for a in args[args.index('--promote' if to == 'open' else '--reject') + 1:] if not a.startswith('--')
+             and a != prio]
+    bad = 0
+    for s in slugs:
+        s = s[:-3] if s.endswith('.md') else s
+        if tasks.get(s, {}).get('state') != 'proposed':
+            print(f'{s}: not a proposed task ({tasks[s]["state"] if s in tasks else "no such task"})'); bad += 1
+            continue
+        set_fields(s, task_state=to, **({'priority': prio} if prio and to == 'open' else {}))
+        tasks[s]['state'] = to
+        print(f'{s}: {to}')
+    return bad
 
 
 def ready(tasks):
@@ -209,6 +294,20 @@ if __name__ == '__main__':
     errs = check(tasks)
     if '--check' in args:
         print('\n'.join(errs) or 'ok'); sys.exit(1 if errs else 0)
+    if '--proposed' in args:
+        props = [t for t in tasks.values() if t['state'] == 'proposed']
+        for tag, ts in inbox(props):
+            print(f'{tag}:')
+            for t in ts:
+                print(f'  {t["slug"]} {t["size"]} P{t["prio"]} from {t["parent"] or "?"}: {t["title"]}')
+                if '--long' in args:
+                    print(f'      {t["desc"]}')
+        print(f'{len(props)} proposed')
+        sys.exit(0)
+    if '--promote' in args or '--reject' in args:
+        bad = triage(tasks, args)
+        write_index(tasks)
+        sys.exit(1 if bad else 0)
     if '--ready' in args or '--plan' in args:
         sel = plan(tasks, int(args[args.index('--plan') + 1])) if '--plan' in args else ready(tasks)
         for t in sel:

@@ -998,13 +998,27 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
     the end of an arena bout (DS's ARENA_BOUT holds the script that ran it: GPL 2 would start its next line
     at once; actions.arena_bout)."""
     out = [f'// {line}' for line in header.splitlines()]
+    blocks = []
     for f, acts in merge_paths(paths):
-        try:
-            cond = C.to_triggers(f)
-        except C.Untranslatable as e:
-            if C.simplify(f) != ('const', False):          # a never-true path just has no block
-                out.append(f'// TODO path condition not expressible: {e}; block left out')
-            continue
+        # a merged block whose OR grows too big for CNF goes back to one block per path (the paths are
+        # mutually exclusive, so this matches the same ticks; task ds1-translator-gaps). Not for a path that
+        # only resets handler locals: it does nothing, and its block (no Continue) would match every tick and
+        # starve the blocks below it (area_object_sight's well under D1RG29's TN2264 idle paths).
+        real = [a for a in acts if not a.startswith('//')]
+        parts = [] if all(_RESET.match(a) for a in real) else \
+            [pf for pf, pa in paths if [a for a in pa if not a.startswith('//')] == real]
+        for i, pf in enumerate([f] + (parts if len(parts) > 1 else [])):
+            try:
+                blocks.append((C.to_triggers(pf), acts))
+            except C.Untranslatable as e:
+                if i == 0 and len(parts) > 1:
+                    continue
+                if C.simplify(pf) != ('const', False):     # a never-true path just has no block
+                    out.append(f'// TODO path condition not expressible: {e}; block left out')
+                continue
+            if i == 0:
+                break
+    for cond, acts in blocks:
         g = list(guard)
         if dlg_guard and any('StartDialogOverride' in a for a in acts):
             g += dialog_wait()

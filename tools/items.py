@@ -33,6 +33,20 @@ PROF_STAT = {BGSWORD: 90, SMSWORD: 91, AXE: 92, DAGGER: 96, SPEAR: 98, POLEARM: 
 ANIM_CODE = {BGSWORD: 'S1', SMSWORD: 'SS', AXE: 'AX', MACE: 'MC', DAGGER: 'DD', SPEAR: 'SP', POLEARM: 'HB',
              STAFF: 'QS', BOW: 'BW', XBOW: 'CB', SLING: 'SL', SHIELD: 'D3', HELMET: 'H1'}
 
+# Gear colours (sprite3d-gear-colours). A TYPE 6 figure (avatars.2da PALETTE 0) colours each overlay from one byte
+# of the 7 colour stats (SetupPaperdollColours: weapon byte 1, offhand 2, helmet 3); a PC sets only byte 0, so the
+# item sets its part's bytes with equip effects, as BG's do: opcode 7 (Set character colour), p1 = pal16.bmp row,
+# p2 = location: high nibble the part (0x10 weapon, 0x20 offhand, 0x30 helmet; GemRB's HackColorEffects moves a
+# weapon in the shield slot to 0x20), low nibble the role (0 metal, 4 leather; the gear renders use only these).
+# Rows of the shipped pal16 (GemRB demo override; only rows 0-7 are natural ramps): 1 grey steel, 3 tan bone,
+# 4 dark brown wood/leather.
+GEAR_PART = {SHIELD: 0x20, HELMET: 0x30}            # every other ANIM_CODE type is a weapon (0x10)
+STEEL, BONE, WOOD = 1, 3, 4
+METAL_ROLE, LEATHER_ROLE = 0, 4
+# (lower-case) name fragment -> the metal role's row, first match wins; else STEEL (DS names seldom say)
+GEAR_MATERIAL = [('bone', BONE), ('tooth', BONE), ('horn', BONE), ('staff', WOOD), ('club', WOOD),
+                 ('shillelagh', WOOD), ('bow', WOOD)]
+
 # IT1R placement (+9) -> item type for non-weapons
 PLACEMENT_TYPE = {1: ARMOR, 2: BELT, 3: BRACER, 4: BOOT, 6: HELMET, 7: AMULET, 8: CLOAK, 9: RING, 10: LEGS}
 
@@ -191,6 +205,17 @@ def effect(opcode, p1=0, p2=0, timing=2, target=1, duration=0):
     """Feature block (0x30 bytes): self-targeted, while equipped by default."""
     return struct.pack('<HBBIIBBIBB8sIIII', opcode, target, 0, p1 & 0xFFFFFFFF, p2, timing, 0, duration,
                        100, 0, b'', 0, 0, 0, 0) + b'\0' * 4
+
+
+def gear_colours(itype, name):
+    """Equip effects colouring the item's overlay part (GEAR_PART): its metal role by material, its leather role
+    brown. [] for an item without an animation code."""
+    if itype not in ANIM_CODE:
+        return []
+    part = GEAR_PART.get(itype, 0x10)
+    low = name.lower()
+    metal = next((row for frag, row in GEAR_MATERIAL if frag in low), STEEL)
+    return [effect(7, metal, part | METAL_ROLE), effect(7, WOOD, part | LEATHER_ROLE)]
 
 
 def ext_header(kind, location, rng, sides, dice, thac0, dmg_bonus, dmg_type, launcher, flags, nfeat=0, ifeat=0,
@@ -358,7 +383,7 @@ def convert(game, records, out_dir, strref):
                 exts.append((ext_header(2, 1, max(bt.range, 6), bt.sides, bt.dice, bonus, bonus, dmg_type,
                                         0, 1, icon=F.resref(icon)), []))
         ac = armour_ac(bt, rec)
-        equip = [effect(0, ac, 0)] if ac else []
+        equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name)
         text = describe(bt, itype, dmg_type, rec, weight_lb, ac)
         stack = max(1, rec['quantity']) if itype in (ARROW, BOLT, BULLET, DART) else 1
         stack = max(stack, 40) if itype in (ARROW, BOLT, BULLET) else stack
