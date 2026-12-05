@@ -76,7 +76,7 @@ def area_speakers(area, dlg):
     return sorted(set(out), key=lambda s: int(s[2:]))
 
 
-RE_REACH = re.compile(r'Range\(\s*LastTalkedToBy', re.I)
+RE_REACH = re.compile(r'Range\(\s*LastTalkedToBy\b', re.I)
 
 
 def reach_guarded(states):
@@ -154,15 +154,16 @@ def convert(sc, events, log_txt, src=H.SRC):
                 steps.append({'dialog': dlg})
             elif who and who[0] == 'open' and who[3] is False:   # no PC had an order queued: a script's
                 steps.append({'dialog': dlg})                    # StartDialog (DSHarness.PollOrders)
-            elif who and who[0] == 'open' and who[3] and reach_guarded(states):
-                # a root tests Range(LastTalkedToBy,...): a talk starts where Player1 stands, a click walks
-                # the PC into talk range first, so only a click replays it (talk_vs_click_far_serf)
-                steps.append({'click': who[1]})
-                steps.append({'dialog': dlg})
             elif who and who[0] == 'open':   # a recorded dialog_open: the actor the dialog was with
                 # an actor made in play (SetDialog) may have a dialog its ARE/CRE entry does not name:
                 # tell the talk step which dialog to follow
                 steps.append({'talk': who[1]} | ({} if known else {'dlg': dlg}))
+                # a talk opens the same dialog as the player's click, but where Player1 stands (a click walks
+                # the PC into talk range first) and as Player1 (play-test-harness.md, "Talk vs click")
+                if who[3] and reach_guarded(states):
+                    notes.append(f'dialog {dlg}: a root tests Range(LastTalkedToBy,...) and "talk {who[1]}" starts '
+                                 'where Player1 stands: if the replay opens another root, use "click" (the PC '
+                                 'walks up first)')
                 if who[3] and (who[4] or 1) != 1 and talker_tested(states):
                     notes.append(f'dialog {dlg}: player {who[4]} started it, but the talk step speaks as Player1 '
                                  'and the dialog tests LastTalkedToBy')
