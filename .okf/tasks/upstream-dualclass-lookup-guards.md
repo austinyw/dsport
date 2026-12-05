@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: guard IsDualClassedDetailed table lookups and drop its stray print'
 description: 'Pre-existing robustness nits in GemRB GUICommon.IsDualClassedDetailed found by the dualclass-upstream-mr review: unchecked FindValue results, debug print, repeated GetRowName.'
 status: draft
-task_state: done
+task_state: open
 parent: dualclass-upstream-mr
 priority: 9
 size: S
@@ -50,3 +50,15 @@ Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified f
 - Rebased onto upstream/master e4bb74900 (#2618 is merged): 29b6399d6, 3211a2bbe, 4b47b0955, all signed (`G`); `upstream_check.py lint` 0 findings. PR and issue texts now give the BG2:EE reproduction instead of a save-editor one.
 
 Result: verified on stock BG2:EE data, before and after; ready for [upstream-dualclass-lookup-guards-submit](/tasks/upstream-dualclass-lookup-guards-submit.md), where the user decides whether a creature that only joins by console counts as the real trigger.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-05)
+
+Reasons: the verifier passed it, but session.py finish refused: son): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all` in the worktree (after its build), commit, then finish again ds2: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\upstream-dualclass-lookup-guards\build\receipt-ds2.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again task upstream-dualclass-lookup-guards has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - `pr-dualclass-lookup-guards` has 3 signed (`G`) commits on top of upstream/master e4bb74900, `upstream_check.py lint` gives "0 finding(s)", and my own BG2:EE run went from 14 TypeError tracebacks with master's GUICommon.py to 0 tracebacks with the branch's (records and inventory opened, 22 "Invalid dualclass combination (MC_WAS 504)" warnings).
+- check-scenarios: n/a - the branch adds or changes no file under tests/scenarios/; the change is upstream GUIScript code checked by the BG2:EE run above.
+- check-loosened: n/a - `git diff main...HEAD --name-status` lists no file under tests/.
+- check-todo-delta: n/a - this is an upstream GemRB GUIScript fix, not a translator task.
+- check-followups: pass - the branch only edits the submit task's log and index.md, and the follow-up upstream-dualclass-consistency was already on main (70a8c52) and covers other functions, not this task's "Done when".
