@@ -60,3 +60,5 @@ Reasons: the verifier passed it, but session.py finish refused: \build\receipt-d
 - check-loosened: n/a - `git diff main...HEAD -- tests/` is empty, so no expect, wait or timeout changed.
 - check-todo-delta: n/a - this is an upstream GemRB engine fix, not a translator task.
 - check-followups: pass - the branch files no new task; it only adds a note to the existing `upstream-haveanyspells-submit.md` and updates the index.
+
+Fixed (2026-12-05): added `verify_none` (upstream engine fix, proven by the demo-game driver). Merged main (its `ds2_death_give` fix postdated this branch's base). Suites on the merged commit: ds1 135/135; ds2 17/18, only `ds2_journal_end`, which fails in main's baseline too. `receipt.check` reports no problems.
