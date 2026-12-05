@@ -3,7 +3,7 @@ type: task
 title: 'DS2 REQUEST codes scenario: test translated DS2 scripts instead of raw do actions'
 description: 'tests/scenarios/ds2_request_codes.json runs raw IE do actions and checks a self-set global instead of exercising translated DS2 REQUEST 37/38/44/49 scripts.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 Make `tests/scenarios/ds2_request_codes.json` (`2cd0cf8`) actually exercise translated DS2 REQUEST 37/38/44/49 handlers and assert their observable effects.
+
+Result (2026-12-05): the scenario now starts in D2RG33, waits for its translated init (FADE pair, DS_AREA = 1051) and walks Player1 onto Move9, whose translated handler D2RG3304 plays SPCH77 and turns DS168 (created and made NEUTRAL as setup; its CRE is ALLY) to ALLY and sets AL172 = 4. Passes 13/13. VIEW_CELL and facing have no readable effect yet: [ds2-view-facing-probe](/tasks/ds2-view-facing-probe.md).
 
 ## Context
 - Filed from [review-claude-work-gemini](/tasks/review-claude-work-gemini.md).
