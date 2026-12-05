@@ -22,7 +22,7 @@ Either the issue and PR for [upstream-ctest-multiconfig](/tasks/upstream-ctest-m
 
 ## For the user
 0. **Decide whether to submit.** On a stock Windows shell ctest starts `Test_gemrb_core` (AppVeyor passes). It fails only when `NoDefaultCurrentDirectoryInExePath` is set, which Claude Code's shells do. The fix is one line and matches the plugin tests, but "a bug maintainers cannot reproduce on a stock system is not a PR" ([upstream MR conventions](/reference/gemrb-upstream-mrs.md), 3a); here they can reproduce it by setting the variable (the issue's steps say so). If not submitting: `git -C D:\Downloads\gemrb\gemrb worktree remove D:\Downloads\gemrb\gemrb-wt\pr-ctest-multiconfig`, delete the branch and the two pr-text files, set this task `done` with the reason.
-1. Push: `git -C D:\Downloads\gemrb\gemrb-wt\pr-ctest-multiconfig push origin pr-ctest-multiconfig` (1 signed commit `b850215c0` on upstream/master `722720dd5`).
+1. Push: `git -C D:\Downloads\gemrb\gemrb-wt\pr-ctest-multiconfig push origin pr-ctest-multiconfig` (1 signed commit `4020553f6` on upstream/master `722720dd5`).
 2. Open the issue from `D:\Downloads\gemrb\pr-text\issue-ctest-multiconfig.md` (bug-report template).
 3. Open the PR from `D:\Downloads\gemrb\pr-text\pr-ctest-multiconfig.md`, replacing `#<issue>`: `https://github.com/gemrb/gemrb/compare/master...austinyw:gemrb:pr-ctest-multiconfig?expand=1`. Then put the PR number into the issue's `A fix is ready: PR #<number>.` line.
 
