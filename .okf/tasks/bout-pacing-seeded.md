@@ -3,7 +3,7 @@ type: task
 title: 'bout_pacing checks pacing again, in a way dice cannot break'
 description: 'bout-pacing-flaky removed the expects that proved the bout lasts more than a round; restore a pacing check that holds for any dice.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 2
 size: S
 depends_on: []
