@@ -3,7 +3,7 @@ type: task
 title: 'DS2: ds2_journal_end fails on a DT trace mismatch for S124BBDB'
 description: 'All 28 expects of ds2_journal_end pass on the full DS2 build, but the run fails because the last dialog choice (S124BBDB [1], after the fourth relic) does not show its DT trace value; L124N01 goes 1 -> 17.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 3
 size: S
 depends_on: []
@@ -49,3 +49,15 @@ Reasons: The "Done when" requires `ds2_journal_end` to pass on a full DS2 build,
 - check-loosened: pass - `git diff main...HEAD -- tests/` shows only three `"dialog"` values changed; no expect, wait or timeout was removed or loosened.
 - check-todo-delta: n/a - No translator or patch code changed (no `tools/translate` diff), only a scenario and docs.
 - check-followups: pass - The new `harness-dt-trace-stale-value.md` covers a harness weakness (a stale DT value can pass the trace check), which is separate scope from this task's "Done when".
+
+### Verifier fail 2 (2026-12-05)
+
+Reasons: the verifier passed it, but session.py finish refused: ds2-journal-end-trace-mismatch: merge refused (nothing merged), the suite gate (finish-suite-gate): task ds2-journal-end-trace-mismatch has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - I ran `harness.py ds2_journal_end --ds2` three times on this branch's DS2 build (the harness refuses stale builds) and all three passed "expects 28/28" with no trace mismatch (`build/vf2-je1..3.txt`; the 4th relic shows `[S124BBE1 s0] … [1] (end) vars: L124N01 1->18`), and the parallel `--all --ds2 -j4 --retry 0` run ended "18/18 passed in 600s" with `PASS ds2_journal_end 214s` and no retries (`build/vf2-all.txt`).
+- check-scenarios: pass - The changed steps only point the `dialog` steps at the narration copies the engine really opens when relics are used on statues 3094-3096 (`S124BBDE`, `S124BBE0`, `S124BBE1`), and the trace check passes on the DT value written by the choice taken, not on a value the scenario set.
+- check-loosened: pass - `git diff main...HEAD -- tests/` shows one loosened wait, `until Global("JQD2TMP1","GLOBAL",1)` raised from 5000 to 30000 ms; the task explains why with archived run timings (the block always fires but runs late on a loaded machine, as the sibling `JQD2END1` wait already allowed 30 s), and the "temple added its quest" expect after it is unchanged.
+- check-todo-delta: n/a - No translator or patch code changed (no `tools/translate` diff), only a scenario and docs.
+- check-followups: pass - The only new task, `harness-dt-trace-stale-value.md`, fixes a harness weakness where a repeated dialog name passes the trace check on an old DT value; that is separate from this task's "Done when".
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
