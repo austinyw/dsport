@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at f59fa60: **1895** untranslated GPL sites (no change since 9df4a35); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at f59fa60: **4878** untranslated GPL sites (no change since 9df4a35); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 575 of 811 tasks done (+46 done, +105 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 575 of 812 tasks done (+46 done, +106 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -241,6 +241,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### upstream
 * [Test the mono Bink audio fix and draft its PR](upstream-bik-mono-audio-test.md) - Once the user supplies a mono Bink sample, confirm the failure on upstream master and the fix on pr-bik-mono-audio (both audio backends), then write the issue and PR drafts and a -submit task. (P9, S, from upstream-bik-mono-audio)
 * [Push and open the PR: Upstream PR: BIKPlayer is never built with MSVC](upstream-bik-msvc-ldexpf-submit.md) - The user pushes pr-bik-msvc-ldexpf and opens the issue and PR prepared by upstream-bik-msvc-ldexpf; a short session records the links. (P3, XS, from upstream-bik-msvc-ldexpf)
+* [Check why a GUIScript opcode 7 on the gear bytes did not change the BG:EE gear colours](upstream-gear-recolour-refresh.md) - In the BG:EE gear colour check, GemRB.ApplyEffect(1, "Color:SetPalette", 13, 0x10..0x36) set the gear bytes to 0x0d (stats confirm) yet the sword, shield and helmet looked the same as before it, with the gear fix applied; find out whether gradient 13 just looks alike or the palette is not rebuilt. (P7, S, from upstream-gear-palette-shift)
 * [Push and open the PR: Upstream: a resource folder with one file is skipped as empty](upstream-single-file-dir-empty-submit.md) - The user pushes pr-single-file-dir-empty and opens the issue and PR prepared by upstream-single-file-dir-empty; a short session records the links. (P3, XS, from upstream-single-file-dir-empty)
 * [Upstream: Win32 opendir leaks its DIR on a too-long path](upstream-win32-opendir-long-path-leak.md) - VFS.cpp's Windows opendir does `new DIR {}` and then returns nullptr without freeing it when the path is longer than _MAX_PATH - 5. Found by /code-review medium on pr-single-file-dir-empty; pre-existing, small. (P9, XS, from upstream-single-file-dir-empty)
 * [All-PCs-dead crash: reproduce and verify the fix on stock Icewind Dale](upstream-all-pcs-dead-crash-verify-iwd.md) - The quicksave/rest crash with every PC dead was only shown on the Dark Sun build with a forced protagonist mode 2; reproduce it on a stock IWD install with GemRB master, then show the pr-upstream-all-pcs-dead-crash fix on the same path, before the push. (P6, S, from upstream-all-pcs-dead-crash-submit)
