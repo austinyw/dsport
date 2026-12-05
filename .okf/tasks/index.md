@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at f23dd26: **1910** untranslated GPL sites (no change since 8699500); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at f23dd26: **4934** untranslated GPL sites (no change since 02b1001); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 543 of 731 tasks done (+14 done, +25 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 544 of 732 tasks done (+15 done, +26 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -304,6 +304,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [GemRB facts learned from source are written down, marked for 0.9.5](gemrb-facts-for-ship.md) - The GemRB bundle describes upstream master and stays map-level; record what workers dig out of the 0.9.5 source in dsport engine concepts, and mark which bundle pages hold for our binary. (P2, M)
 * [Folder layout: GemRB built from source, kept apart from the downloaded binary](gemrb-folder-layout.md) - Done 2026-12-01. The workspace is reorganised: games in games\, one GemRB clone with worktrees in gemrb-wt\ (ship = b33f0e7), GemRB builds in gemrb-build\, Tracy captures in profiles\. The downloaded binary stays in the root until ship-own-gemrb-build. (P2, M)
 * [Record the user's GemRB layout and shipping decisions, file play-test bugs](gemrb-layout-decisions.md) - User answers of 2026-12-01: layout approved (root renamed to D:\Downloads\gemrb), dev may carry fixes on a ship branch but end users get released GemRB; new bugs from their re-test. (P2, S)
+* [Rule: own GemRB launchers use harness.HiddenProcess](gemrb-own-launcher-hidden.md) - A worker's probe script (upstream-mapreverb-profile-gaps, build/reverbprobe.py) started gemrb.exe with subprocess.Popen and its window appeared on the user's screen. The no-window rule now names HiddenProcess for own launchers. (P2, XS)
 * [Build GemRB b33f0e7 from source with debug symbols](gemrb-source-build.md) - A repeatable RelWithDebInfo build of the shipped GemRB commit (with .pdb files) in its own folder, so crash dumps give real stacks and engine fixes can be tested in-game. (P2, M)
 * [Harness dialog model drifts from the engine](harness-dialog-drift.md) - DSHarness evaluates dialog root/next-state triggers itself (RandomNum roots roll separately from the engine), so it can be on a different state than the engine and later choices land on the wrong page (the prisoner_free / usewith_creature flakes). (P2, M)
 * [Harness: check the open dialog's resref in talk/dialog steps](harness-dialog-resref.md) - A "dialog" step accepts whatever dialog is open and labels it with the expected name, so a wrong dialog can pass unnoticed. (P2, S)
