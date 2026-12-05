@@ -1,6 +1,6 @@
 {
   "name": "ds2_new_game",
-  "about": "DS2 new game (task ds2-start-new-game): with no start area or position the party (pregen party 1 of DS2's own roster, gemrb/pregens/parties_ds2.txt, task ds2-new-game-party) enters DS2's start, region 50 (D2RG32) at DS2 DSUN.EXE's start position (tools/build_ds2.py START_REGION/START_PX), through startare.2da and darksun.gam as on DS1.",
+  "about": "DS2 new game (task ds2-start-new-game): with no start area or position the party (DS2's default party from its own roster, gemrb/pregens/parties_ds2.txt, tasks ds2-new-game-party and ds2-roster-party-portraits) enters DS2's start, region 50 (D2RG32) at DS2 DSUN.EXE's start position (tools/build_ds2.py START_REGION/START_PX), through startare.2da and darksun.gam as on DS1.",
   "game": "ds2",
   "timeout": 60,
   "steps": [
@@ -21,15 +21,15 @@
     },
     {
       "expect": "NumInParty(4)",
-      "label": "with the four members of pregen party 1"
+      "label": "with the four members of DS2's default party"
     },
     {
-      "py": "from ie_stats import IE_LEVEL, IE_XP, IE_MAXHITPOINTS\nassert GemRB.GetPlayerName(1) == 'Borzak', GemRB.GetPlayerName(1)\nassert GemRB.GetPlayerStat(1, IE_LEVEL) == 7 and GemRB.GetPlayerStat(1, IE_XP) == 75000\nassert GemRB.GetPlayerStat(1, IE_MAXHITPOINTS, 1) == 112, 'roster hp %d' % GemRB.GetPlayerStat(1, IE_MAXHITPOINTS, 1)\nn = [sum(GemRB.GetKnownSpellsCount(pc, 2, lv) for lv in range(9)) for pc in (1, 2)]\nassert n == [5, 5], 'roster powers %s' % n\nassert GemRB.GetPlayerName(4) == 'Zontorra', GemRB.GetPlayerName(4)",
-      "label": "party 1 is DS2's own roster (parties_ds2.txt) at DS2's levels, not DS1's level-3 pregens"
+      "py": "from ie_stats import IE_LEVEL, IE_XP, IE_MAXHITPOINTS, IE_ALIGNMENT\nn = [GemRB.GetPlayerName(pc) for pc in range(1, 5)]\nassert n == [\"Ar'Anda\", 'Terrannus', \"Thy'rokh\", 'Gerakis'], n\na = [GemRB.GetPlayerStat(pc, IE_ALIGNMENT) for pc in range(1, 5)]\nassert a == [0x32, 0x11, 0x22, 0x31], ['0x%x' % x for x in a]\nx = [(GemRB.GetPlayerStat(pc, IE_LEVEL), GemRB.GetPlayerStat(pc, IE_XP), GemRB.GetPlayerStat(pc, IE_MAXHITPOINTS, 1)) for pc in range(1, 5)]\nassert x == [(6, 40000, 48), (7, 55000, 64), (6, 32000, 72), (7, 75000, 165)], x\nk = [sum(GemRB.GetKnownSpellsCount(pc, 2, lv) for lv in range(9)) for pc in (1, 2)]\nassert k == [18, 5], 'roster powers %s' % k",
+      "label": "DS2's default party in its slots 1-4 (Ar'anda, Terrannus, Thy'rokh, Gerakis) with the captures' alignments (CN LG TN CG), levels, EXP and max HP"
     },
     {
-      "py": "from ie_stats import IE_SAVEVSDEATH, IE_SAVEVSSPELL, IE_TOHIT\nassert GemRB.GetPlayerName(3) == 'Meggyn', GemRB.GetPlayerName(3)\nn = [GemRB.GetKnownSpellsCount(3, 1, lv) for lv in range(3)]\nassert n == [4, 3, 2], 'Meggyn wizard book %s' % n\nk = sorted(GemRB.GetKnownSpell(3, 1, lv, i)['SpellResRef'].upper() for lv in range(3) for i in range(n[lv]))\nassert k == ['DSSP001', 'DSSP004', 'DSSP009', 'DSSP012', 'DSSP014', 'DSSP017', 'DSSP023', 'DSSP028', 'DSSP030'], k\nb = [GemRB.GetPlayerStat(1, s, 1) for s in (IE_SAVEVSDEATH, IE_SAVEVSSPELL, IE_TOHIT)]\nassert b == [11, 13, 14], 'Borzak stored saves/thac0 %s' % b",
-      "label": "Meggyn knows her stored SPST spellbook (DS2 SPIN 1 4 9 12 14 17 23 28 30) and Borzak has the record's saves and THAC0 (task ds2-roster-spells-records)"
+      "py": "from ie_stats import IE_SAVEVSDEATH, IE_SAVEVSSPELL, IE_TOHIT\nn = [GemRB.GetKnownSpellsCount(1, 1, lv) for lv in range(9)]\nk = sorted(GemRB.GetKnownSpell(1, 1, lv, i)['SpellResRef'].upper() for lv in range(9) for i in range(n[lv]))\nassert k == ['DSSP001', 'DSSP004', 'DSSP009', 'DSSP012', 'DSSP014', 'DSSP018', 'DSSP025', 'DSSP028', 'DSSP030'], k\nb = [GemRB.GetPlayerStat(4, s, 1) for s in (IE_SAVEVSDEATH, IE_SAVEVSSPELL, IE_TOHIT)]\nassert b == [11, 13, 14], 'Gerakis stored saves/thac0 %s' % b",
+      "label": "Ar'Anda knows her stored SPST spellbook (DS2 SPIN 1 4 9 12 14 18 25 28 30) and Gerakis has the record's saves and THAC0 (task ds2-roster-spells-records)"
     },
     {
       "py": "from ie_stats import IE_ANIMATION_ID\na = [GemRB.GetPlayerStat(pc, IE_ANIMATION_ID) for pc in range(1, 5)]\nassert all(0x6F00 <= x <= 0x6F0D for x in a), ['0x%x' % x for x in a]",

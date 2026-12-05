@@ -11,6 +11,13 @@
       "DS_AREA": 1042
     }
   },
+  "sto": {
+    "DSTFREE": {
+      "type": "tavern",
+      "flags": ["buy", "sell", "drink"],
+      "drinks": [[0, 0, 0]]
+    }
+  },
   "timeout": 90,
   "steps": [
     {
@@ -50,6 +57,16 @@
       "shot": "drinks_rumour"
     },
     {
+      "py": "import GUISTORE\nGemRB.SetVar('DSTestRumours', len(GUISTORE.S['rumours']))"
+    },
+    {
+      "press": ["WIN_STORE", "Drinks"]
+    },
+    {
+      "py": "import GUISTORE\nassert GUISTORE.S['view'] == GUISTORE.DRINK, GUISTORE.S['view']\nassert GUISTORE.S['drink'] == 3, ('re-clicking Drinks dropped the pick', GUISTORE.S['drink'])\nassert len(GUISTORE.S['rumours']) == GemRB.GetVar('DSTestRumours') > 0, GUISTORE.S['rumours']\ntext = GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText()\nassert GUISTORE.S['rumours'][-1] in text, text",
+      "label": "re-clicking the active Drinks tab keeps the picked drink and the rumours heard (task store-ui-service-bugs)"
+    },
+    {
       "py": "from ie_stats import IE_INTOXICATION\nGemRB.SetPlayerStat(1, IE_INTOXICATION, 81)"
     },
     {
@@ -78,6 +95,32 @@
     {
       "py": "import GUISTORE\nfrom GUIDefines import IE_GUI_VIEW_DISABLED\nfrom ie_stats import IE_INTOXICATION\nassert GUISTORE.S['drink'] == 3, GUISTORE.S['drink']\nassert GUISTORE.S['win'].GetControl(GUISTORE.BTN_BUY).Flags & IE_GUI_VIEW_DISABLED, 'Drink enabled with 5 gold for an 8 gold wine'\nGUISTORE.DrinkPressed()\nassert GemRB.GameGetPartyGold() == 5, GemRB.GameGetPartyGold()\nassert GemRB.GetPlayerStat(1, IE_INTOXICATION) == 0, GemRB.GetPlayerStat(1, IE_INTOXICATION)",
       "label": "with 5 gold the 8 gold wine leaves Drink disabled; its handler takes nothing"
+    },
+    {
+      "press": ["WIN_STORE", 0]
+    },
+    {
+      "py": "import GUISTORE; assert GUISTORE.S['win'] is None, 'store still open after Done'\nGemRB.GameSetPartyGold(0)\nGemRB.EnterStore('DSTFREE')"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "press": ["WIN_STORE", "Drinks"]
+    },
+    {
+      "press": ["WIN_STORE", 10]
+    },
+    {
+      "py": "import GUISTORE\nfrom GUIDefines import IE_GUI_VIEW_DISABLED\nw = GUISTORE.S['win']\nassert GUISTORE.S['drink'] == 0, GUISTORE.S['drink']\nassert w.GetControl(GUISTORE.LBL + 0x30).QueryText() == 'Cost: 0', w.GetControl(GUISTORE.LBL + 0x30).QueryText()\nassert not w.GetControl(GUISTORE.BTN_BUY).Flags & IE_GUI_VIEW_DISABLED, 'Drink disabled on a free drink'",
+      "label": "a free drink (test tavern DSTFREE, price 0) leaves Drink enabled with no gold (task store-ui-service-bugs)"
+    },
+    {
+      "press": ["WIN_STORE", 1]
+    },
+    {
+      "py": "import GUISTORE\nassert GemRB.GameGetPartyGold() == 0, GemRB.GameGetPartyGold()\nassert GUISTORE.S['rumours'] == ['Nobody has anything new to tell.'], GUISTORE.S['rumours']",
+      "label": "pressing Drink on the free drink serves it"
     },
     {
       "press": ["WIN_STORE", 0]
