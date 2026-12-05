@@ -3,7 +3,7 @@ type: task
 title: 'DS2: monster faction infighting (allegiances 2, 3, 8..11)'
 description: 'IE has one ally/enemy axis; DS2 allegiances 2/3/8..11 fight each other (hostility matrix at DS2 EXE 0x237dd). ds2-allegiance-ea collapses 2/3 to NEUTRAL and 8..11 to ENEMY, so these fights never happen.'
 status: draft
-task_state: open
+task_state: done
 priority: 8
 size: M
 depends_on: []
@@ -46,6 +46,11 @@ generated:
 - Suite (2026-12-05, on 18d1ecf): DS2 15/18; the three failures (ds2_allegiance, ds2_death_give, ds2_journal_end)
   are main's baseline failures too; ds2_fight_over and ds2_intr_speech failed under load (8 GemRB machine-wide)
   and passed on rerun.
+- TODO sites (`tools/todo_summary.py`, 2026-12-05): merge base 4df4d04 (fresh Stage A of DS1 and DS2 in a temporary
+  worktree) DS1 1910 / DS2 4934; this branch's build (18d1ecf) DS1 1910 / DS2 4934, no change, and the todo files
+  are identical line for line. No group targeted: the faction writes were already translated (as EA changes) before,
+  so this task adds behaviour without removing or adding TODO sites. The verifier's 1895 / 4878 came from main's
+  later work/ (other translator merges).
 
 ## Done when
 A staged DS2 infight (if any exists) plays out in a harness scenario, or the task records why none needs it.
