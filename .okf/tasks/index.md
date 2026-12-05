@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b5a2310: **1895** untranslated GPL sites (-15 since f23dd26); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at e7fd09e: **4878** untranslated GPL sites (-56 since f23dd26); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 540 of 769 tasks done (+11 done, +63 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 540 of 771 tasks done (+11 done, +65 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -255,6 +255,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Upstream PR: #-delimited merged-string parameters (iwd2 Global(#name#,#GLOBAL#,1)) lose their context](upstream-text-merged-hash-strings.md) - GenerateTriggerCore/GenerateActionCore accept # as a string delimiter (iwd2 dialogs) but the merged-string (TF_/AF_MERGESTRINGS) path only accepts ",\"", so Global(#X#,#GLOBAL#,1) compiles to a wrong name, no context and value 0, silently. Fix and PR. (P6, S, from upstream-text-parser-review-leftovers)
 * [Push and open the PR: #-delimited merged-string parameters lose their context](upstream-text-merged-hash-strings-submit.md) - The user pushes pr-text-merged-hash-strings and opens the issue and PR prepared by upstream-text-merged-hash-strings; a short session records the links. (P4, XS, from upstream-text-parser-review-leftovers)
 * [#2616 round 1, option B: honour TF_NEGATE for an unresolved NextTriggerObject](upstream-next-trigger-object-negate-rework.md) - Only if the user picks option B in upstream-next-trigger-object-review: Trigger::Evaluate returns flags & TF_NEGATE when the senderObject is not found; test before/after on the demo, rebase, lint, review, update reply and the stacked -text branch. (P2, S, from upstream-next-trigger-object-review)
+
+### other
+* [Harness: a "click" on Jasmine (DS249, D1RG02) cannot aim](harness-click-aim-jasmine.md) - The click step on DS249 failed twice with "click: cannot aim at the target", pos 0, mouse [4058, 0]: SaveObjectLocation gave no position. Find why and fix the click step. (P6, S, from harness-record-click-vs-talk)
+* [Harness: let a talk step speak as PlayerN](harness-talk-as-pc.md) - The talk step always speaks as Player1, so a recorded talk by Player2-4 replays differently when the dialog tests LastTalkedToBy (162 Gender(LastTalkedToBy,...) triggers in DS1). Add "pc": N to the talk step and have play2scenario pass the recorded pc. (P7, S, from harness-record-click-vs-talk)
 
 ## Done
 
