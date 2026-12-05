@@ -29,9 +29,14 @@ already fail in main's DS2 receipt (head 1792fbb, 14:43). New failures that pass
 Not caused by the parent's change: with `build/ds2/override/intmod.2da` removed, ds2_west_gate and
 ds2_exit_d2rg01 still fail (the parent touches no DS2 item).
 
+Main itself fails: `harness.py --prove ds2_west_gate --ds2` ran it on main's built DS2 game (main dbe79c7,
+2026-12-04 20:48) and it FAILed the same way. `DS_HARNESS_FPS=0` (no 30 fps cap) still fails, so 867d7cc is
+not the cause. The finish suite gate compares with main's DS2 receipt from 1792fbb (14:43), where these
+passed, so every DS2-touching branch is refused until this is fixed or main's DS2 receipt is refreshed.
+
 ## Approach
-1. Suspects between 1792fbb and 9d367f0: 867d7cc (hidden runs capped at 30 fps: the viewport scroll before the
-   click may not finish in its tick budget), deb105a, 742163e, 92c6d6f. Run ds2_west_gate on a build of each.
+1. Suspects between 1792fbb and dbe79c7 (867d7cc ruled out): deb105a, 742163e, 92c6d6f, 61a7ff0. Run
+   ds2_west_gate on a build of each (or on a quiet machine, in case it is load).
 2. Fix the cause (e.g. wait for the scroll to settle in harness's click step at low fps), rerun the DS2 suite.
 
 ## Done when
