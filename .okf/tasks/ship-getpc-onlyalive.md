@@ -9,6 +9,7 @@ size: S
 depends_on: [/tasks/ds2-pc-death-crash.md]
 touches: [.okf/reference/gemrb-source-build.md, tests/scenarios/ds2_pc_death.json]
 tags: [gemrb, ds2, crash, claude-only]
+verify_none: ds2_pc_death is added only after the user installs the fixed ship build (it crashes the current ship-install); this commit changes only gemrb_build.py and docs
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T14:00:00Z
