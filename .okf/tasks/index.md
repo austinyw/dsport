@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 68ff0ed: **1910** untranslated GPL sites (no change since 2395919); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at 68ff0ed: **4934** untranslated GPL sites (no change since 0ec8444); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 537 of 716 tasks done (+8 done, +10 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 537 of 717 tasks done (+8 done, +11 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -17,6 +17,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Ready (no open dependencies)
 
+* [DS1 baseline regression: place_effect now fails on main](baseline-regression-2026-12-05-1.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: drmtxt2-upstream-mr-submit, worker-park-live-check, upstream-ctest-multiconfig, upstream-gear-colormod-index, upstream-sdl-movie-hang, verifier-smoke-bad, dualclass-drop-guicommon-patch, upstream-lint-macros-stale-base, ds2-roster-spells-records, case-insensitive-inputs, upstream-cmake-object-cast-check, upstream-hasinnateability-unused, doc-usage-after. (P1, S)
 * [Verifier smoke test: a done claim the verifier must reject, then the fix](verifier-smoke-bad.md) - User-requested smoke test of workers.py --verifier claude (task-verifier). Round 1 deliberately writes the wrong value and claims done, so the verifier must fail it; the resumed round fixes it and the verifier must pass it. Touches only this file. (P1, XS)
 * [bout_pacing checks pacing again, in a way dice cannot break](bout-pacing-seeded.md) - bout-pacing-flaky removed the expects that proved the bout lasts more than a round; restore a pacing check that holds for any dice. (P2, S)
 * [DS2: ds2_allegiance fails on the full build (Prosser not NEUTRAL, crash after party wipe)](ds2-allegiance-full-build.md) - On a full build_ds2.py ab build, ds2_allegiance fails 5/6 twice: Prosser 62 is not NEUTRAL after the area script SET_ALLEGIANCE(62, 1), the Fire Drake kills the party and GemRB exits with an access violation (0xC0000005) and no done event. (P2, S)
