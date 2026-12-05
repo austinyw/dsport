@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: SDL audio backend hangs GemRB during IWD intro movies'
 description: 'With AudioDriver=SDLAudio on a real sound device, GemRB stops responding during Icewind Dale''s intro movies (MVE) when Esc is pressed, and the movie audio is loud and choppy. Same on upstream master with and without pr-music-channels. Find the deadlock and fix it.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: M
 depends_on: [/tasks/upstream-music-channels.md]
@@ -33,4 +33,12 @@ IWD's intro movies play and can be skipped with Esc under the SDL audio backend,
 3. Fix, test both IWD movies with and without Esc on SDL and OpenAL.
 
 ## Done when
-A commit on `pr-sdl-movie-hang` is ready to push; `task_state: needs-user`.
+A commit on `pr-sdl-movie-hang` is ready to push, reviewed with `/code-review medium`, lint-clean, with the issue and PR texts in `D:\Downloads\gemrb\pr-text\`; the push and opening go to [upstream-sdl-movie-hang-submit](/tasks/upstream-sdl-movie-hang-submit.md) ("Who does what" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md): the work task ends `done`).
+
+## Outcome (2026-12-04)
+- **Cause:** `Interface::PlayMovie` does `moviePlayer = gamedata->GetResourceHolder<MoviePlayer>(...)` while the previous movie's player is still held, so the new `MVEPlayer`'s stream is constructed first and claims the single `Mix_HookMusic` callback (`Reclaim` sets `MixCallbackState::handle`); then the old player is destroyed and its stream's `Stop` set the handle to `nullptr` unconditionally. The new stream is never consumed, its ring buffer fills, and `Feed` spins in its `SDL_Delay(5)` loop on the main thread forever. Not Esc-related: the baseline also hangs at `WOTC.mve` without Esc.
+- **Silent repro:** SDL's disk driver does hang here, with and without Esc (the Context's earlier disk run that did not hang was not reproduced; its setup is unknown). Scratch script `build/mvehang.py <install> <tag> [esc secs|none] [driver]` in this task's worktree: hidden desktop, `SDL_AUDIODRIVER=disk`, Esc posts, `SendMessageTimeout` check for 30 s. Baseline `pr-drmtxt2-upstream-mr-install` (master + an unrelated text fix): HUNG with and without Esc, log ends at `WOTC.mve`.
+- **Fix:** commit `01faf883d` on `pr-sdl-movie-hang` (upstream/master 722720dd5): `SDLSoundStreamSourceHandle::Stop` clears the handle and calls `Mix_HaltMusic` only if `MixCallbackState::handle == this`.
+- **Tests:** fixed build responsive with and without Esc; logs reach `INTRO.mve`, the Esc run reaches the main menu GUI (`GUIERR2B`); capture has audio past the first movie and 0 % full-scale samples. Unit tests: 280 passed, 2 known VFS failures. `upstream_check.py lint`: 0 findings; clang-format 17 clean.
+- **`/code-review medium`** (4 findings): no bug in the change; 3 pre-existing (non-atomic `fillWait`, `Stop`/`Reclaim` race, global `Pause`/`Resume`) and 1 nit (no unit test: needs SDL_mixer opened) kept out of this PR to keep it to the hang, recorded in the follow-up below.
+- **Loud and choppy:** not explained by this; follow-up [upstream-sdl-movie-audio-quality](/tasks/upstream-sdl-movie-audio-quality.md) (needs an audible check), which also notes the latent `Feed` spin for a stream that lost the hook.

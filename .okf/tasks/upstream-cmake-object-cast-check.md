@@ -3,7 +3,7 @@ type: task
 title: 'Upstream issue: PERMITS_OBJECT_TO_FUNCTION_CAST check never compiles'
 description: 'The CHECK_CXX_SOURCE_COMPILES snippet in config.cmake has no main() and a statement at namespace scope, so it always fails and HAVE_FORBIDDEN_OBJECT_TO_FUNCTION_CAST is always set on non-Windows. Report it upstream.'
 status: draft
-task_state: open
+task_state: done
 priority: 8
 size: S
 depends_on: []
@@ -24,3 +24,6 @@ generated:
 ## Steps
 1. Read what `PluginLoader.cpp` does on each path; decide whether to suggest fixing the snippet (wrap in `int main() { ... }`) or dropping the check.
 2. Draft the issue in `D:\Downloads\gemrb\pr-text\issue-cmake-object-cast-check.md` and a `-submit` task for the user.
+
+## Result
+Issue only, no branch: `PluginLoader.cpp` always takes the portable `memcpy` path, so the draft (`D:\Downloads\gemrb\pr-text\issue-cmake-object-cast-check.md`) suggests dropping the check (plus `cmake_config.h.in`, the `#else` branch and `<cassert>`) over fixing the snippet, and lets the maintainers choose; [upstream-cmake-object-cast-check-submit](/tasks/upstream-cmake-object-cast-check-submit.md) opens it.

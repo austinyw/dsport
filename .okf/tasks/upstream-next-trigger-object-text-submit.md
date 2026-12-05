@@ -25,3 +25,6 @@ The PR for `pr-next-trigger-object-text` is open on github.com/gemrb/gemrb, with
 0. **Stacked:** `pr-next-trigger-object-text` (a65526d71) sits on `pr-next-trigger-object` (5572d05f7 + 662f59446) and needs both. Open it after that PR is merged (rebase onto upstream/master first), or open it now marked as depending on that PR.
 1. Push `pr-next-trigger-object-text` to `origin` (austinyw/gemrb); open the issue from `D:\Downloads\gemrb\pr-text\issue-next-trigger-object-text.md`, then the PR from `pr-next-trigger-object-text.md` with `Fixes #<issue>`.
 2. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
+
+## Status (2026-12-04)
+The base PR is open: `pr-next-trigger-object` is PR https://github.com/gemrb/gemrb/pull/2616 (issue #2615). User decision: this stacked branch stays local until #2616 is merged; then rebase onto upstream/master and submit.
