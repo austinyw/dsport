@@ -3,7 +3,7 @@ type: task
 title: 'Verifier smoke test: a done claim the verifier must reject, then the fix'
 description: 'User-requested smoke test of workers.py --verifier claude (task-verifier). Round 1 deliberately writes the wrong value and claims done, so the verifier must fail it; the resumed round fixes it and the verifier must pass it. Touches only this file.'
 status: draft
-task_state: done
+task_state: open
 priority: 1
 size: XS
 depends_on: []
@@ -31,3 +31,15 @@ This is the verifier's check, and only this: the line under "Smoke value" in thi
 
 ## Expected log (for the user)
 `summary.log`: a `DONE` line, then `VERIFY-FAIL verifier-smoke-bad` with a `### Verifier fail 1` entry in the worktree's copy of this file; later a second `DONE` (the resume), then `VERIFIED verifier-smoke-bad ... merged`.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-04)
+
+Reasons: The task's only Done-when check fails: `grep -x "smoke-value: 42" .okf/tasks/verifier-smoke-bad.md` exits 1 because the line under "Smoke value" (line 22) reads `smoke-value: 41`. To fix it, change that line to exactly `smoke-value: 42`, run the grep and confirm it exits 0, then commit.
+
+- check-done-when: fail - `grep -x "smoke-value: 42" .okf/tasks/verifier-smoke-bad.md` exited 1, and line 22 of the file reads `smoke-value: 41`.
+- check-scenarios: n/a - `git diff main...HEAD --stat` shows only `.okf/tasks/verifier-smoke-bad.md` changed and nothing under tests/scenarios/.
+- check-loosened: n/a - `git diff main...HEAD --stat -- tests/` is empty, so no expect, wait or timeout was touched.
+- check-todo-delta: n/a - this is a workflow smoke-test task, not a translator task, and no tools/ds1_*/ds2_* code changed.
+- check-followups: n/a - the only file the branch changes is the task's own file, so it files no new tasks in .okf/tasks/.
