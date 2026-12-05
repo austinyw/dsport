@@ -4,7 +4,7 @@ title: 'Offer a null-preview fix for GemRB.SaveGame to GemRB upstream'
 description: 'On master GemRB_SaveGame leaves preview = nullptr when no 4th argument is given and calls SpriteFromPy(nullptr), which crashes (0xC0000005); an explicit None then reaches PutImage with an empty sprite.'
 status: draft
 task_state: open
-priority: 7
+priority: 3
 size: S
 depends_on: []
 touches: [.okf/tasks/upstream-savegame-preview-null.md, .okf/tasks/upstream-savegame-preview-null-submit.md, .okf/tasks/upstream-savegame-args.md, tests/repro]

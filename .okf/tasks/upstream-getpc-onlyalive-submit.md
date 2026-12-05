@@ -4,7 +4,7 @@ title: 'GetPC(onlyAlive): push the branch, open the GemRB issue and PR'
 description: 'User pushes pr-upstream-getpc-onlyalive to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links.'
 status: draft
 task_state: open
-priority: 7
+priority: 3
 size: XS
 depends_on: [/tasks/upstream-getpc-onlyalive.md]
 touches: [.okf/reference/gemrb-reference.md, .okf/tasks/upstream-getpc-onlyalive-submit.md]

@@ -4,7 +4,7 @@ title: 'SaveGame preview: push the branch, open the GemRB issue and PR'
 description: 'User pushes pr-upstream-savegame-preview-null to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links.'
 status: draft
 task_state: open
-priority: 7
+priority: 3
 size: XS
 depends_on: [/tasks/upstream-savegame-preview-null.md]
 touches: [.okf/reference/gemrb-reference.md, .okf/tasks/upstream-savegame-preview-null-submit.md]

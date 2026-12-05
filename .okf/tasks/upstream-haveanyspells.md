@@ -4,7 +4,7 @@ title: 'Upstream: HaveAnySpells() is always false'
 description: 'GemRB HaveAnySpells calls Spellbook::HaveSpell("", 0), which compares every memorised spell with an empty resref, so the trigger never fires; check and file upstream.'
 status: draft
 task_state: open
-priority: 8
+priority: 3
 size: S
 depends_on: []
 touches: []

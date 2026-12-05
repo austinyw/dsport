@@ -4,7 +4,7 @@ title: 'Offer a fix for Game::GetPC(slot, onlyAlive) to GemRB upstream'
 description: 'GetPC(slot, true) also counts dead PCs down, so with a dead PC before a living one it returns the wrong PC or nullptr; PartyHasItem and other callers then crash (0xC0000005). Same code on master and 0.9.5.'
 status: draft
 task_state: open
-priority: 4
+priority: 3
 size: S
 depends_on: []
 touches: [.okf/tasks/upstream-getpc-onlyalive.md, .okf/tasks/upstream-getpc-onlyalive-submit.md, .okf/tasks/gemrb-live-tests-msvc.md, .okf/reference/gemrb-source-build.md]
