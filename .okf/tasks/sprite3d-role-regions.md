@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: better colour-role regions (hair, minor, armor)'
 description: 'The MPFB figure paints its clothes and hair by crude height boxes; give it real regions so every clown-colour role (incl. minor and armor) shows and the hair does not cover the face.'
 status: draft
-task_state: in-progress
+task_state: open
 priority: 7
 size: S
 depends_on: [/tasks/sprite3d-clown-colours.md]
@@ -36,3 +36,15 @@ The clown scenario's shots show hair, minor and major recolour separately and th
 - `paint_mpfb` in `tools/blender/render_sprites.py` paints by bone weights and the `scalp` vertex group (commit ef0f657); full re-render (`--body mpfb --gear none`, 1952 PNGs incl. role pass), `sprite3d.py bam ... --prefix D3HM --size H` (28 BAMs), `build_game.py ab`.
 - `sprite3d_clown` passes. Shots (the figure animates between shots, so compare colours, not pixels): major 62 recolours the tunic only; skin 72 turns the face and forearms (the face is skin, no grey cap); minor 40 colours the short sleeves; hair 2 colours only the top and back of the head. Armor (trousers) and leather (belt, boots) keep their own ranges.
 - Suite gate on cd28417: DS1 `--all` 135/135; DS2 `--all --ds2` 14/17, the failures (ds2_allegiance, ds2_death_give; ds2_intr_speech flaky, passed on rerun) all fail in main's baseline too (tasks ds2-allegiance-full-build, ds2-death-give-handler-id).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-05)
+
+Reasons: the verifier passed it, but session.py finish refused: sprite3d-role-regions: ds2: accepted failures (they fail in main's baseline too): ds2_allegiance, ds2_death_give, ds2_journal_end sprite3d-role-regions: ds2: flaky (passed only on rerun): ds2_intr_speech sprite3d-role-regions: merge refused (nothing merged), the suite gate (finish-suite-gate): task sprite3d-role-regions has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - I rebuilt the BAMs (byte-identical to the author's) and the game, ran `sprite3d_clown` (PASS), and in its shots major 62 changes only the tunic, skin 72 turns the face and forearms purple, minor 40 changes only the sleeves, and hair 2 changes only the top and back of the head.
+- check-scenarios: pass - `sprite3d_clown.json` adds minor (209) and hair (214) changes through `GemRB.SetPlayerStat` as the task's Step 2 asks, and the recolour is proven by shots of the in-game figure, not by its readback asserts.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds steps and the `about` text and removes or loosens no expect, wait or timeout.
+- check-todo-delta: n/a - this is a sprite render task, not a translator task.
+- check-followups: pass - `git diff main...HEAD --name-status -- .okf/tasks/` shows only this task's own file changed, with no new tasks filed.
