@@ -3,7 +3,7 @@ type: task
 title: 'Store scenarios: add UI press coverage and negative checks to item_identify and tavern_drinks'
 description: 'item_identify.json and tavern_drinks.json call GUISTORE functions directly with zero press steps and no negative/edge-case checks.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: S
 depends_on: []
@@ -35,3 +35,6 @@ Strengthen `tests/scenarios/item_identify.json` (`c040194`) and `tests/scenarios
 
 ## Depends on
 - None
+
+## Result
+- 2026-12-05: both scenarios now press the service tab, the item/drink row and Identify / Drink / Done; item_identify adds insufficient gold (Identify disabled, handler changes nothing), tab switch and Done while marked (mark dropped, no gold/flag change); tavern_drinks adds drunk refusal (no gold taken), water served when drunk (no intoxication), insufficient gold (Drink disabled). Both pass.
