@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: how DS1 psionics work (PSP pool, costs, regain, wild talents)'
 description: 'Research and write down the DS1 psionic rules the port needs: PSP pool per PC and monster, cost per power, how PSPs come back, wild talent versus psionicist, saves. A concept page all psionic tasks build on.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: []
@@ -21,7 +21,7 @@ generated:
 ## Goal
 One concept page, `.okf/gameplay/psionics.md`, that states each DS1 psionic rule with its source (DSUN.EXE address, catalogue row or capture), so the effect, PSP and UI tasks need no guesswork.
 
-**Result (2026-12-05):** [DS1 psionics](/gameplay/psionics.md) states the PSP formula (our exe's tables at `38D4:012B`, 0x0F after yuan-ti's address), cost/maintenance/score/discipline of all 34 powers read from DSUN.EXE `3FB9:0000`, the power check, regain on rest, the psionic defence and the starting powers (`38D4:0006`/`001C`, checked); per-level range/area and the save-after-defence question went to [psionics-ds1-record-fields](/tasks/psionics-ds1-record-fields.md).
+**Result (2026-12-05):** [DS1 psionics](/gameplay/psionics.md) states the PSP formula (our exe's tables at `38D4:012B`, 0x0F after yuan-ti's address), cost/maintenance/score/discipline of all 34 powers read from DSUN.EXE `3FB9:0000`, the power check, regain on rest, the psionic defence and the starting powers (`38D4:0006`/`001C`, dumped from our exe; the loader at file 0x66CF1 skips 0xFF slots and reads all 11, so level 2 is level 1 plus 170 and 142); per-level range/area and the save-after-defence question went to [psionics-ds1-record-fields](/tasks/psionics-ds1-record-fields.md).
 
 ## Context
 Sources: `ref/opends/docs/catalogues/spell-catalogue-ds1.md` (SPIN 139-172, type P: range, duration, area, damage word, effect code), [Creature spell and psionic sets](/gameplay/creature-spell-sets.md), [Character rules](/gameplay/character-rules.md) (the `DSPS139-172.SPL` stubs and `DSPSION.2DA`, chargen psionics). Port decision: psionics are faked with innate SPLs and variables ([Port decisions](/decisions/port-decisions.md)).
@@ -46,3 +46,5 @@ Reasons: The "Who knows which powers" section (`.okf/gameplay/psionics.md:73`) s
 - check-loosened: n/a - `git diff main...HEAD --stat` shows no changes under tests/.
 - check-todo-delta: n/a - This is a documentation/research task, not a translator task.
 - check-followups: pass - psionics-ds1-record-fields covers the page's two "Open points" (per-level range/area, save after defence), which this task's Result explicitly hands off; neither is part of this task's "Done when".
+
+**Fixed (2026-12-05, attempt 2):** re-dumped `38D4:001C + 11 × level` from our exe (level 2 = 0,8,23,5,31,3,FF×4,30) and disassembled the loader (our file 0x66CF1; the slot loop at 0x66DAF does `cbw`, skips −1 and runs to slot 11). The page now lists level 2 as 139, 147, 162, 144, 170, 142, 169, notes that the level is not clamped, and fixes "starting XP never passes 3" (3000 XP is psionicist level 2). Re-checked every other dumped number against our exe: the four PSP tables at `38D4:012B`, the three wild-talent rows, psionicist levels 1 and 3, and the ability, modifier, cost, maintenance, discipline, science/defence flags and attack mode of all 34 power records at `3FB9:0000`. All of them match the page.
