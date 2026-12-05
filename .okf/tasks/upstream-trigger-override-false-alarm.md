@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: false "overrides existing trigger" for identical object triggers'
 description: 'SetupOverrideTriggers compares the base trigger''s flags (which include TF_HAS_OBJECT) with the override''s flags before TF_HAS_OBJECT is added, so a trigger with an object parameter that trigger.ids and gemtrig.ids define identically logs a bogus "X overrides existing trigger N X".'
 status: draft
-task_state: open
+task_state: done
 priority: 8
 size: S
 depends_on: [/tasks/gemrb-source-build.md]
@@ -34,3 +34,10 @@ The commit is ready on `pr-trigger-override-flags` after the self-review, and a 
 Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Who does what", user decision 2026-12-02): this task does everything Claude can do, including the owed `/code-review medium` (unattended workers may now run it, at medium only); the push and PR are [upstream-trigger-override-false-alarm-submit](/tasks/upstream-trigger-override-false-alarm-submit.md). Any "for the user" steps above that are review or checks now belong here.
 - No work done yet: do the whole task (Done when above) from current `upstream/master`.
 - build `pr-trigger-override-flags` from current `upstream/master` with `tools/gemrb_build.py`, run the test; clang-format 17 on the changed lines (`D:\Downloads\gemrb\tools-cf17\clang_format\data\bin\clang-format.exe`, see the conventions); `/code-review medium` on the branch (commit first) and fix the real findings; `tools/upstream_check.py lint` exit 0; search open upstream issues/PRs for the same fix (`gh`); write the issue and PR texts to `D:\Downloads\gemrb\pr-text\issue-trigger-override-flags.md` / `pr-trigger-override-flags.md` (from the draft below, if any); then set this task `done`.
+
+## Result (2026-12-05)
+- Branch `pr-trigger-override-flags` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-trigger-override-flags`), one signed commit `325c43b0d` on `upstream/master` 722720dd5: `tf |= TF_HAS_OBJECT` moves before the comparison. Ready to push; texts in `D:\Downloads\gemrb\pr-text\issue-trigger-override-flags.md` / `pr-trigger-override-flags.md`.
+- Repro on a stock setup: the demo's own `NextTriggerObject` (0x40e0, same in both files) does not trigger the log, because its `Function` is NULL and the check needs `triggers[i]`. Adding `0x4117 HPLost(O:Object*,I:Hit Points*)` to the demo's `trigger.ids` does: master (`pr-upstream-savegame-preview-null-install`) logs `hplost(...) overrides existing trigger 16663 hplost(...)`, the branch logs nothing; a real override (`0x4117 HP(...)`) still logs. Driven with `tools/gemrb_fullscreen_probe.py <install> 800x600 0` (hidden desktop; log in `build/fsprobe/run.log`), the installs' `trigger.ids` restored after.
+- Actions: not affected (`AF_HAS_OBJECT` is outside `AF_FILE_MASK`).
+- Unit tests: 280 pass, 2 known VFS failures. clang-format 17 clean; `upstream_check.py lint` 0 findings; no open upstream issue/PR found.
+- `/code-review medium`: no finding in the change. Pre-existing: a gemtrig alias for an already set trigger never reaches `triggersTable` (filed [upstream-gemtrig-alias-symbol](/tasks/upstream-gemtrig-alias-symbol.md), proposed); the override log can name itself when only the 0x4000 bit differs (cosmetic, not filed); `find("o:")` could match a label (nit, no real IDS entry does).
