@@ -3,7 +3,7 @@ type: task
 title: 'Creature click aim queues MoveViewObject and SaveObjectLocation behind Player1''s current action'
 description: 'A creature click step runs MoveViewObject and SaveObjectLocation with ExecuteString(..., 1): they wait for Player1''s walk to end, so the aim can sit until its 60-tick floor. Point clicks moved to slot 0 in aim-still-several-ticks; do the same (or another idle sender) for creature clicks.'
 status: draft
-task_state: in-progress
+task_state: needs-user
 priority: 5
 size: S
 depends_on: []
@@ -30,3 +30,13 @@ A creature click's view move and position lookup run at once, even while Player1
 
 ## Done when
 Creature clicks aim within a few ticks after a `move` step, and the DS1 suite passes.
+
+## Status (2026-12-04, needs-user)
+Not verifiable on a loaded machine. Tried: `MoveViewObject` and `SaveObjectLocation` moved to slot 0, built (`build_game.py ab`), then stressed the 7 creature-click scenarios twice each with `harness.py --all -j4 --retry 0`: 0/14 passed, every click `"click: the target is off screen", "ticks": 60`. Baseline with slot 1 (the merged code) on `talk_click_serf talk_click_far_serf`: 0/2, same failure at step 0 (Player1 not walking yet), 488 s for two scenarios. About 9 other GemRB instances from other workers were running at the time, so the harness itself was starved.
+
+One difference to check on a quiet machine: with slot 0 the view stayed at the map corner (`"mouse": [-64, 0]`, view `[-64, 0]`), with slot 1 it moved near the target (`"mouse": [648, 1368]`). So slot 0 may not move the view at all: with the mouse over an object (the step's `hover` event comes first) the actions go to that object's queue, which can be busy. The engine side is fine for the area as sender (`Map` sets `area = this`; `GetScriptableFromObject` finds the creature by name there; `SaveObjectLocation` writes a GLOBAL).
+
+The code change is reverted on this branch (only this note is merged). Its diff: in `DSHarness.py` step `click` with a script name, change the slot of both `ExecuteString` calls from 1 to 0.
+
+## Question for the user
+Rerun when no workers are running: `harness.py --all -j4 --retry 0 talk_click_serf talk_click_far_serf` with slot 1 (main) first, then with slot 0. If slot 0 leaves the view at the corner, try one of these instead: the creature as sender (`ExecuteString(..., <its global ID>)`, slot > 1000), or a call made while nothing is hovered. Then promote this task back to open.
