@@ -3,7 +3,7 @@ type: task
 title: 'Equipping armour without an animation code hides the shield overlay'
 description: 'Inventory::EquipItem treats armour whose ITM animation code is not an armour level as a shield and blanks ShieldRef; check it in game and give DS armour a code that keeps the shield.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 7
 size: S
 depends_on: [/tasks/sprite3d-equipment-overlays.md]
@@ -31,3 +31,6 @@ A rendered PC (TYPE 6) keeps its shield overlay when it puts on or changes armou
 
 ## Done when
 The shield stays drawn after an armour change (shot), and `harness.py --all` passes.
+
+## Result
+2026-12-05: every SLOT_EFFECT_ITEM item (not only armour: rings, amulet, belt, boots, cloak, bracers, legs) takes the armour-level path, so `tools/items.py` gives all worn types `WORN_CODE = '1A'` (level 0; DS avatars.2da rows map it to the same prefix, so bodies don't change; `ANIM_CODE` and gear colours unchanged). Scenario `tests/scenarios/pilot/sprite3d_armour_shield.json` (needs the rendered BAMs, not in `--all`; rendered `--body mpfb --gear axe,shield`): the shield overlay is drawn in `armour_shield_before`, `_armour` (chain DI01036) and `_ring` (DI01508; `_armour` and `_ring` are pixel-identical), and gone only in the control shot `_none` (shield removed).
