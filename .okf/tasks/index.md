@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 7fb7f2e: **1910** untranslated GPL sites (no change since 90a86d5); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
+* **DS1** at 9d4cc23: **1910** untranslated GPL sites (no change since 7fb7f2e); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at e1b912e: **4934** untranslated GPL sites (no change since deb12e7); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 503 of 687 tasks done (+65 done, +111 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 504 of 689 tasks done (+66 done, +113 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -151,11 +151,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Blocked (waiting on another task or on worker runs)
 
 * [Store scenarios use the real buttons; drop the Harness* helpers from DSStore.py](store-harness-helpers.md) - DSStore.py ships HarnessTrade, HarnessIdentify, HarnessDrink and HarnessInfo, test-only entry points the store scenarios call instead of pressing controls. (P2, S) - waits for [Store scenarios: add UI press coverage and negative checks to item_identify and tavern_drinks](store-identify-drinks-press-coverage.md)
-* [Check that workers open the READ FIRST pages before their first edit](read-first-usage-check.md) - After 20 worker runs with READ FIRST lines, count how often a listed page is opened before the first Edit, and tune kb.FLOOR or the order if not. (P3, S) - waits for 19/20 worker runs since 2026-12-04 12:30:00
 * [workers.py verifier on Gemini (Antigravity)](task-verifier-gemini.md) - task-verifier wired only `--verifier claude`; the task asked for the harness that did not write the task (Gemini for Claude workers) as the default verifier. (P3, S) - waits for [A second, fresh session checks each done task before it merges](task-verifier.md)
 * [Push and open the PR: Upstream PR: false "overrides existing trigger" for identical object triggers](upstream-trigger-override-false-alarm-submit.md) - The user pushes pr-trigger-override-flags and opens the issue and PR prepared by upstream-trigger-override-false-alarm; a short session records the links. (P3, XS) - waits for [Upstream PR: false "overrides existing trigger" for identical object triggers](upstream-trigger-override-false-alarm.md)
-* [Doc usage after the lookup wording: measure 50 worker runs](doc-usage-after.md) - Re-run tools/doc_usage.py --last 50 once 50 worker runs have finished after worker-prompt-doc-lookups, and record the after table against the before one. (P4, S) - waits for 31/50 worker runs since 2026-12-04 01:37:32
-* [Recount guard doc-nudge follow-through after the firmer wording](docs-hook-nudges-recount.md) - After about 30 more worker sessions, count source-area and pitfall nudges in transcripts and how many were followed by a Read of the named page, to see whether the firmer wording from docs-hook-nudges-adoption helped. (P4, S) - waits for 25/30 worker runs since 2026-12-04 01:44:42
+* [Doc usage after the lookup wording: measure 50 worker runs](doc-usage-after.md) - Re-run tools/doc_usage.py --last 50 once 50 worker runs have finished after worker-prompt-doc-lookups, and record the after table against the before one. (P4, S) - waits for 32/50 worker runs since 2026-12-04 01:37:32
+* [Recount guard doc-nudge follow-through after the firmer wording](docs-hook-nudges-recount.md) - After about 30 more worker sessions, count source-area and pitfall nudges in transcripts and how many were followed by a Read of the named page, to see whether the firmer wording from docs-hook-nudges-adoption helped. (P4, S) - waits for 26/30 worker runs since 2026-12-04 01:44:42
 * [DS2 build: DSCOMBAT picks DS2 spells](ds2-dscombat.md) - DSCOMBAT (tools/dscombat.py) rolls SpellWeights for DS1's 18 set spells by DS1 SPIN id. DS2 casters now memorise DS2 ids (DSSP<DS2 id>), so DS2 needs its own weights and resrefs for the spells in its 13 sets. (P4, M) - waits for [DS2 build: SPL files for the spells DS2 creatures cast](ds2-spell-spl.md)
 * [Music: check the FluidSynth GM render on Linux and macOS](music-gm-posix.md) - The General MIDI music route (music-gm-render) was only run on Windows. On Linux/macOS there is no gm.dls: check fluidsynth from the package manager is found on PATH, GeneralUser GS is fetched, and the build renders music with it. (P5, S) - waits for [Music: render the General MIDI score with Windows' GM set instead of the OPL2 model](music-gm-render.md)
 * [Upstream: the style workflow's pycodestyle step can pass silently (no pipefail)](upstream-style-ci-pycodestyle-pipefail.md) - In style.yml, `git diff ... | pycodestyle --diff` runs without pipefail, so a failing git diff (e.g. no merge base in the 50-commit shallow clone) gives pycodestyle empty input and a green step. Confirm on the fork, then maybe an upstream issue + PR. (P5, S) - waits for [Push and open the PR: Upstream: the style check fails on every PR (setup-python@v1 on ubuntu-slim)](upstream-style-ci-setup-python-submit.md)
@@ -199,6 +198,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### workflow
+* [Find out why workers never open the READ FIRST GemRB page](read-first-gemrb-page.md) - In 40 worker runs the GemRB bundle page was listed 10 times and opened 0 times: check whether it was wrong or just skipped. (P3, S, from read-first-usage-check)
+* [Make the READ FIRST pitfalls line fire for matching tasks](read-first-pitfalls-line.md) - kb.read_first never printed a pitfalls line in 40 worker runs: one pitfall bullet cannot hold half of a task's 8-13 query words. (P3, S, from read-first-usage-check)
 
 ### other
 * [DS1: only preservers may use scrolls; name scrolls by their spell](ds1-scroll-preserver-only.md) - DS1 lets only preservers use scrolls (cluebook p124), but the converted scroll's cast header has no class usability, so any PC can cast it. All 19 scrolls are also just named "Scroll". (P6, S, from ds1-scroll-learning-int)
@@ -436,6 +439,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Give the party characters real Dark Sun sprites](pc-animation.md) - The PCs still use the GemRB demo animation 0xC800 (CHMB1) with stand-only placeholders for every other stance, so a dead or sleeping PC stands upright; convert the DS1 party sprites into a PC animation. (P3, L)
 * [Project progress: tools/progress.py and a local line-graph page of todo sites and task counts](progress-report.md) - Combine the untranslated-site history (work/todo-history.csv) with task counts by day from git into one dataset, a table in the bundle, a line on the board and a local HTML line graph that picks up new data on refresh. (P3, M)
 * [Translate party-to-creature RANGE distances by the chosen route](range-party-distance-port.md) - Build step after range-party-distance: translate the ~65 RANGE(gname[5], X) op n script sites (X a creature, owner neither side) by the route the user picks there (mirror global in X's CRE script, or NextTriggerObject on a fixed GemRB). (P3, L)
+* [Check that workers open the READ FIRST pages before their first edit](read-first-usage-check.md) - After 20 worker runs with READ FIRST lines, count how often a listed page is opened before the first Edit, and tune kb.FLOOR or the order if not. (P3, S)
 * [Remove the Dark Sun junctions left in the workspace root](remove-game-junctions.md) - gemrb-folder-layout moved the games to D:\Downloads\gemrb\games and left junctions at the old paths for branches made before the move. Remove them once no such branch is left. (P3, S)
 * [Remove the OKF update log](remove-okf-log.md) - log.md stopped on 2026-11-24 and nothing reads it; change history lives in git and the task concepts. (P3, S)
 * [Resting advances the DS clock by DS hours](rest-advances-ds-clock.md) - GemRB rest adds 8 IE hours = 36,000 ticks = 1 DS hour on the DS clock timers; DS rest adds 8 DS hours. Long DS waits (GPL 136: 8 h 05 min) need eight rests. (P3, S)
