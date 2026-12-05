@@ -28,7 +28,7 @@
 #   {"expect": "<trigger>", "label": "..."}   evaluate a trigger, record pass/fail
 #   {"shot": "name"}                 ask the driver for a screenshot
 #   {"wait": ms}                     do nothing for a while
-#   {"until": "<trigger>", "timeout": ms}     wait until a trigger is true
+#   {"until": "<trigger>", "timeout": ms}     wait until a trigger (or a list of lines, as in expect) is true
 #   {"py": "code", "retry": ms}      run Python; "retry" reruns it each tick while it raises, up to ms
 #   {"press": ["DSPAUSE", "Save game"]}   press a button of an in-game window (see Press); pressing
 #                                   the pause menu's Main menu acts as a "to_menu" step
@@ -1210,7 +1210,8 @@ def _Tick():
 			S["talk_wait"] = False
 		return
 	if cur and "until" in cur and S.get("until_wait"):
-		if Eval([cur["until"]]):
+		u = cur["until"]
+		if Eval(u if isinstance(u, list) else [u]):  # a list = trigger lines, like "expect" (OR(n) groups)
 			S["until_wait"] = False
 			Emit("until", step=S["step"], ok=True)
 		elif now > S["deadline"]:
