@@ -43,6 +43,7 @@ arena_opening passes 10 runs in a row.
 - Not on Celgor: the first try installed the probe on him, and `ActionOverride` releases the target's current action (`HandleActionOverride`), which cost his first cast (DSCOMBAT then waits out its 6 s `DSCASTRD` timer); the until then ran 8-9 s and once timed out. On the rampager the until is back to 1.2-2.8 s.
 - Probe runs (with temporary expects, since removed): on Celgor, 2 of 5 runs had `DTCGHIT` true with both name checks false (hits on the second copy that the old until would have missed). On the rampager `DTCGSEE` was true in 3 of 3 runs.
 - Pitfall line and a scenario-format paragraph added.
+- Verified: `harness.py arena_opening` 10 runs in a row, 10 passed (25/25 each, seeds 186417273 ... 2112332877); the DTCGSEE guard until ended about 1.2 s after the bout started, the hurt until 0.6-1.5 s after that.
 
 ## Verifier
 
