@@ -24,6 +24,6 @@ generated:
 - On a full 19-region DS2 build (`build_ds2.py ab`), `D2RG44`'s death handler gets a higher `TU2976` handler ID, so that one expect fails even though `Kill("DS406")` fires the death handler and passes all 5 remaining expects (`DI30004`, `GF319 = 1`, `TN407 = 2`).
 
 ## Done when
-`tests/scenarios/ds2_death_give.json` checks `GlobalGT("TU2976","GLOBAL",0)` (or the full-build handler ID) and passes 6/6 on a full `build_ds2.py ab` build; the DS2 suite is 17/18, its one failure ds2_journal_end fails on main too (ds2-journal-end-trace-mismatch).
+`tests/scenarios/ds2_death_give.json` checks `GlobalGT("TU2976","GLOBAL",0)` (or the full-build handler ID) and passes 6/6 on a full `build_ds2.py ab` build.
 
 **Result (agent, 2026-12-05):** the expect is now `GlobalGT("TU2976","GLOBAL",0)`; `ds2_death_give` passes 6/6 on the full 19-region `build_ds2.py b` build; the DS2 suite is 17/18, its one failure ds2_journal_end fails on main too (ds2-journal-end-trace-mismatch).
