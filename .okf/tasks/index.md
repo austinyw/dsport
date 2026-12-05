@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at f59fa60: **1895** untranslated GPL sites (no change since 9df4a35); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at f59fa60: **4878** untranslated GPL sites (no change since 9df4a35); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 570 of 804 tasks done (+41 done, +98 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 571 of 804 tasks done (+42 done, +98 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -19,7 +19,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Ready (no open dependencies)
 
-* [hostile_turn: damage expects flake in parallel suite runs](hostile-turn-damage-flake.md) - hostile_turn fails its three damage/combat expects in -j4 suite runs (the guard has not hit Player1 before the HP wait times out) and passes on rerun. (P2, S)
 * [Scenarios whose expect reads back a value the scenario set](scenario-self-set-expects.md) - A scan found 24 scenarios with an expect on a global the scenario itself set to that value; check each and make it test the translated behaviour. (P2, M)
 * [Store scenarios use the real buttons; drop the Harness* helpers from DSStore.py](store-harness-helpers.md) - DSStore.py ships HarnessTrade, HarnessIdentify, HarnessDrink and HarnessInfo, test-only entry points the store scenarios call instead of pressing controls. (P2, S)
 * [DS1: the loading screen draws the dragon orb upside down](ds1-loadscreen-upside-down.md) - In the DS1 game the load screen (the DS2 clawed hand holding the orb, written by tools/loadui.py) is rendered upside down; find why and fix it, with a shot that proves the orientation. (P3, S)
@@ -354,6 +353,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Build GemRB b33f0e7 from source with debug symbols](gemrb-source-build.md) - A repeatable RelWithDebInfo build of the shipped GemRB commit (with .pdb files) in its own folder, so crash dumps give real stacks and engine fixes can be tested in-game. (P2, M)
 * [Harness dialog model drifts from the engine](harness-dialog-drift.md) - DSHarness evaluates dialog root/next-state triggers itself (RandomNum roots roll separately from the engine), so it can be on a different state than the engine and later choices land on the wrong page (the prisoner_free / usewith_creature flakes). (P2, M)
 * [Harness: check the open dialog's resref in talk/dialog steps](harness-dialog-resref.md) - A "dialog" step accepts whatever dialog is open and labels it with the expected name, so a wrong dialog can pass unnoticed. (P2, S)
+* [hostile_turn: damage expects flake in parallel suite runs](hostile-turn-damage-flake.md) - hostile_turn fails its three damage/combat expects in -j4 suite runs (the guard has not hit Player1 before the HP wait times out) and passes on rerun. (P2, S)
 * [HPLost trigger id shadowed by NextTriggerObject](hplost-trigger-id-clash.md) - Our trigger.ids gives HPLost 0x40E0, which GemRB's unhardcoded/shared/gemtrig.ids uses for NextTriggerObject: GemRB logs "nexttriggerobject overrides existing trigger 16608 hplost", so a compiled HPLost runs as NextTriggerObject. (P2, S)
 * [Stage A/B split and install.py](installer-stage-split.md) - Plaintext-pipeline step 3: build_game.py becomes Stage B; install.py wraps extract + compile + deploy. (P2, M)
 * [tools/kb.py: one cheap command that searches every doc source](kb-lookup-tool.md) - A lookup script over both OKF bundles, GemRB doc/en and pitfalls.md that prints the best hits as path:line snippets in under 40 lines, so a doc lookup costs less than grepping source. (P2, S)
