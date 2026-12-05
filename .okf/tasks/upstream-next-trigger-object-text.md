@@ -7,7 +7,8 @@ task_state: done
 priority: 3
 size: S
 depends_on: [/tasks/upstream-next-trigger-object.md]
-touches: [gemrb-wt/pr-next-trigger-object-text]
+touches: [gemrb-wt/pr-next-trigger-object-text, tools/gemrb_nto_bgee_test.py]
+verify_none: no DS scenario covers it; the only in-scope file is a standalone upstream test tool (tools/gemrb_nto_bgee_test.py, runs a GemRB build on BG:EE), proven by its before/after runs in the task
 tags: [gemrb, upstream, scripts, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
