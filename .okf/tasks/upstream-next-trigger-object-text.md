@@ -45,3 +45,5 @@ Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstr
 - **Not done:** upstream issues/PRs not searched (`gh` was not permitted in this unattended session); the submit task should check before opening.
 
 Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it.
+
+Note (2026-12-05): its base PR #2616 is in review round 1 ([upstream-next-trigger-object-review](/tasks/upstream-next-trigger-object-review.md)); rebase onto that result before re-verifying.

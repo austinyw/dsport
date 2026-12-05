@@ -38,3 +38,5 @@ Test like `tools/gemrb_bcs_null_rs_test.py` (append a block cut off after an AC 
 - **Result:** done. Push and PR: [upstream-bcs-truncated-eof-submit](/tasks/upstream-bcs-truncated-eof-submit.md).
 
 Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: The evidence was a Python emulation of the parser over the BCS files; run the real GemRB on a truncated / out-of-step BCS instead.
+
+Note (2026-12-05): its base PR #2620 is in review round 1 ([upstream-bcs-null-response-set-review](/tasks/upstream-bcs-null-response-set-review.md)), which moves the check into the block reader; rebase onto that result and re-check whether this change is still needed as written.
