@@ -3,7 +3,7 @@ type: task
 title: 'Check GemRB.SaveGame argument parsing upstream (slot+version form, docstring example, bad preview)'
 description: 'Found by the medium review of pr-upstream-savegame-preview-null, pre-existing on master: SaveGame(slot, version) takes the save-object path, the docstring example matches neither prototype, and a non-sprite preview returns with a Python exception set.'
 status: draft
-task_state: open
+task_state: done
 priority: 8
 size: S
 depends_on: [/tasks/upstream-savegame-preview-null.md]
@@ -19,6 +19,7 @@ generated:
 **Opened (agent, 2026-12-04):** from the `/code-review medium` of [upstream-savegame-preview-null](/tasks/upstream-savegame-preview-null.md); pre-existing on master `cd2140f1a`, not verified in game.
 
 ## Goal
+**Result (2026-12-05):** all three are real upstream bugs (source trace); fix and PR filed as proposed [upstream-savegame-args-fix](/tasks/upstream-savegame-args-fix.md) + -submit.
 Know whether these are real bugs worth an upstream issue/PR (two-task shape, [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md)); if so, make the fix.
 
 ## Context
