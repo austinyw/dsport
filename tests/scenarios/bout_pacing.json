@@ -1,6 +1,6 @@
 {
   "name": "bout_pacing",
-  "about": "Combat pace (combat-pacing): the first arena bout (REQUEST 14, see arena_opening) runs to its own end, nobody is killed by the scenario. It used to be over in about 1.5 rounds (9 s): GemRB ran at Hard (defaults.ini Difficulty Level 3 -> enemies +50% damage: the rampager's 2d6 hit for 15-18, Celgor has 18 HP), and the rampager's AC -4 was read as 252 (ds1_parsers read the signed AC byte unsigned), so every attack on it hit. Third cause: every creature had the demo template's Luck 3 (+3 on each attack roll and damage die; now 0). Now a new game starts at slider 2 = DS Balanced, whose DMG row is 0 % (difficulty-default-level; before it, the build set Suppress Extra Difficulty Damage), so 2e damage: no rampager hit above 2d6 = 12, and the AC is signed; those causes are checked directly (AC, Luck, the damage cap). The pace itself is checked in a window the dice cannot break (bout-pacing-seeded): a py step raises the rampager (DS171) and Celgor (DS296) to 999 HP, the bout must still be on 19 s later, the scenario then kills the rampager and restores Celgor's HP, and the rampager must have made 2-6 attack rolls on Celgor in that window. These window checks are the pacing proof: never drop them for flakiness, widen the attack-count band with evidence. Who wins and how long the unwindowed bout lasts is dice: GemRB seeds its RNG from time(), so harness --all runs that start in the same second roll the same dice, and on 2026-12-02 one seed gave the sligs three criticals in a row (8+6+8 against Celgor's 18 HP) in round 1, so 'still on after one round' and 'the rampager swings at least 4 times' failed in all four parallel runs (bout-pacing-flaky). Six runs with other seeds lasted 25-53 s. Since creature-spell-ai (2026-12-02) Celgor casts his memorised set 1 (Cone of Cold, Fireball x3, Ice Storm x2, ...) through DSCOMBAT and usually wins (4 of 4 runs in 28-31 s that day), but about 1 run in 3 the rampager outlives his spells and kills him (bout-pacing-celgor-dies): DS's script accepts either winner, so the scenario does too.",
+  "about": "Combat pace (combat-pacing): the first arena bout (REQUEST 14, see arena_opening) runs to its own end, nobody is killed by the scenario. It used to be over in about 1.5 rounds (9 s): GemRB ran at Hard (defaults.ini Difficulty Level 3 -> enemies +50% damage: the rampager's 2d6 hit for 15-18, Celgor has 18 HP), and the rampager's AC -4 was read as 252 (ds1_parsers read the signed AC byte unsigned), so every attack on it hit. Third cause: every creature had the demo template's Luck 3 (+3 on each attack roll and damage die; now 0). Now a new game starts at slider 2 = DS Balanced, whose DMG row is 0 % (difficulty-default-level; before it, the build set Suppress Extra Difficulty Damage), so 2e damage: no rampager hit above 2d6 = 12, and the AC is signed; those causes are checked directly (AC, Luck, the damage cap). The pace itself is checked in a window the dice cannot break (bout-pacing-seeded): a py step raises the rampager (DS171) and Celgor (DS296) to 999 HP, the bout must still be on 24 s later, the scenario then kills the rampager and restores Celgor's HP, and the rampager must have made 2-9 attack rolls on Celgor in that window. These window checks are the pacing proof: never drop them for flakiness, widen the attack-count band with evidence. Who wins and how long the unwindowed bout lasts is dice: GemRB seeds its RNG from time(), so harness --all runs that start in the same second roll the same dice, and on 2026-12-02 one seed gave the sligs three criticals in a row (8+6+8 against Celgor's 18 HP) in round 1, so 'still on after one round' and 'the rampager swings at least 4 times' failed in all four parallel runs (bout-pacing-flaky). Six runs with other seeds lasted 25-53 s. Since creature-spell-ai (2026-12-02) Celgor casts his memorised set 1 (Cone of Cold, Fireball x3, Ice Storm x2, ...) through DSCOMBAT and usually wins (4 of 4 runs in 28-31 s that day), but about 1 run in 3 the rampager outlives his spells and kills him (bout-pacing-celgor-dies): DS's script accepts either winner, so the scenario does too.",
   "start": {
     "area": "D1RG2A",
     "pos": [
@@ -60,11 +60,11 @@
       "label": "the rampager and Celgor have 999 HP for the window (GUIScript hides a monster's HP, so the trigger checks it)"
     },
     {
-      "wait": 19000
+      "wait": 24000
     },
     {
       "expect": "Global(\"DSBOUT\",\"GLOBAL\",1)",
-      "label": "the bout is still on 19 s after its start, with both fighters at 999 HP so no roll can end it: the pacing window"
+      "label": "the bout is still on 24 s after its start, with both fighters at 999 HP so no roll can end it: the pacing window"
     },
     {
       "do": "Kill(\"DS171\")",
@@ -80,9 +80,9 @@
         "attacker": "Rampager",
         "target": "Defiler",
         "min_count": 2,
-        "max_count": 6
+        "max_count": 9
       },
-      "label": "the pacing proof (never drop it for flakiness, widen the band with evidence): in the window (19 s game time from 1.5 s after the bout starts; the rampager spends the first ~9 s walking in and casting is Celgor's, then it attacks twice per 6 s round, so about 4 rolls: 24 s gave 5-6 on 2026-12-05, 12 s gave 2-3) the rampager makes 2-6 attack rolls on Celgor (Defiler)"
+      "label": "the pacing proof (never drop it for flakiness, widen the band with evidence): in the window (24 s game time from 1.5 s after the bout starts; the rampager's first round starts 9-15 s in, tick 36222-36307 in 10 runs on 2026-12-05, then one round per ~101 ticks with 2-3 attack lines: 2-3 rounds fit, 5-6 rolls seen at 24 s, 2-6 at 19 s, 2-3 at 12 s) the rampager makes 2-9 attack rolls on Celgor (Defiler)"
     },
     {
       "until": "Global(\"DSBOUT\",\"GLOBAL\",2)",
