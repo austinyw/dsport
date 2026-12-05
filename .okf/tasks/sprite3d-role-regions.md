@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: better colour-role regions (hair, minor, armor)'
 description: 'The MPFB figure paints its clothes and hair by crude height boxes; give it real regions so every clown-colour role (incl. minor and armor) shows and the hair does not cover the face.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 7
 size: S
 depends_on: [/tasks/sprite3d-clown-colours.md]
@@ -50,3 +50,15 @@ Reasons: the verifier passed it, but session.py finish refused: sprite3d-role-re
 - check-todo-delta: n/a - this is a sprite render task, not a translator task.
 - check-followups: pass - `git diff main...HEAD --name-status -- .okf/tasks/` shows only this task's own file changed, with no new tasks filed.
 - Fix (2026-12-05): added `verify: [sprite3d_clown]` to the frontmatter; the code, BAMs and shots are unchanged.
+
+### Verifier fail 2 (2026-12-05)
+
+Reasons: the verifier passed it, but session.py finish refused: ole-regions: ds2: accepted failures (they fail in main's baseline too): ds2_journal_end sprite3d-role-regions: ds2: flaky (passed only on rerun): ds2_intr_speech sprite3d-role-regions: merge refused (nothing merged), the suite gate (finish-suite-gate): ds2: failing and not failing in main's baseline: ds2_allegiance, ds2_death_give (fix them, then run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again) verify: sprite3d_clown is in no receipt of ds1, ds2 (a scenario of an untouched game, or misspelt?)
+
+- check-done-when: pass - My own `sprite3d_clown` run passed, and the zoomed shots show major (tunic), skin (face), minor (sleeves) and hair (top of head) each recolouring separately, with the face skin-coloured before any change.
+- check-scenarios: pass - The scenario recolours the figure the game draws through `GemRB.SetPlayerStat` on 209 and 214, which Step 2 of the task asks for, and the proof is the rendered shots, not the readback asserts.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds steps and rewrites the `about` text, and removes or loosens no expect, wait or timeout.
+- check-todo-delta: n/a - This is a sprite render task, not a translator task.
+- check-followups: pass - `git diff main...HEAD --name-status -- .okf/tasks/` shows only `M .okf/tasks/sprite3d-role-regions.md`, so no new tasks are filed.
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
