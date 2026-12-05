@@ -10,6 +10,7 @@ size: S
 depends_on: [/tasks/upstream-savegame-preview-null.md]
 touches: [.okf/tasks/upstream-savegame-args-fix.md, .okf/tasks/upstream-savegame-args-fix-submit.md, tests/repro/savegame_args.json]
 tags: [gemrb, upstream, saves, claude-only]
+verify_none: upstream GemRB fix; proved by the repro tests/repro/savegame_args.json on a GemRB build, not by a dsport scenario
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-05T00:00:00Z
