@@ -472,8 +472,10 @@ def compile_game(lay=paths.DS1):
     protagon = open(os.path.join(DEMO, 'override', 'protagon.cre'), 'rb').read()
     pfile = 'parties_ds2.txt' if lay.name == 'ds2' else 'parties.txt'
     print(f"  {pregens.compile(os.path.join(SRC, 'pregens', pfile), lay.ovr, protagon, strref)} pregens")
-    # DS1 spells the creature spell sets list (DSSP<SPIN id>.SPL; .okf/gameplay/creature-spell-sets.md)
-    print(f"  {spells.write(lay.ovr, strref)} creature spells")
+    # DS1 spells the creature spell sets list (DSSP<SPIN id>.SPL; .okf/gameplay/creature-spell-sets.md). Not in DS2:
+    # its SPIN ids differ (DS1 Ice Storm 46 is DS2 44), so DS1's files would cast the wrong spells (ds2-spell-spl)
+    if lay.name != 'ds2':
+        print(f"  {spells.write(lay.ovr, strref)} creature spells")
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string
     # text as an entry header ("Invalid seek position" errors). Pad with empty entries past it.
     strref.strings += [''] * max(0, 9400 - len(strref.strings))
