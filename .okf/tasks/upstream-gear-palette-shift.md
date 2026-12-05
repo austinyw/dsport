@@ -8,6 +8,7 @@ priority: 6
 size: S
 depends_on: []
 touches: []
+verify_none: upstream GemRB engine fix; proven by the GemRB unit test and the stock BG:EE before/after run (tools/gemrb_gear_colour_bgee_test.py), no port scenario changes
 tags: [upstream, gemrb, art, sprites, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
