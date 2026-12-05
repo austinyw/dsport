@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 5
 size: S
-depends_on: [/tasks/upstream-style-ci-setup-python-submit.md]
+depends_on: []
 touches: [gemrb-wt/pr-style-ci-pycodestyle-pipefail]
 tags: [gemrb, upstream, ci, claude-only]
 generated:
@@ -23,6 +23,6 @@ Found by the `/code-review medium` of [upstream-style-ci-setup-python](/tasks/up
 - Suspected trigger: `fetch-depth: 50` plus a PR branch with no merge base in that depth, so `A...B` errors out. Not reproduced yet. `git fetch origin` may deepen enough that this never happens in practice.
 
 ## Steps
-1. Wait until the setup-python fix is merged upstream (otherwise the step never runs).
+1. (Met 2026-12-05: upstream fixed setup-python in `3acbe48e0`, so the step runs again.)
 2. On the fork, try to make `git diff` fail in the step (e.g. a branch over 50 commits ahead of a stale base) and see whether the step stays green.
 3. If it does: a one-line PR (`shell: bash`, which GitHub runs with `-o pipefail`, or `set -o pipefail`), issue first, per [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). If it can't happen in practice, set `done` with the reason.
