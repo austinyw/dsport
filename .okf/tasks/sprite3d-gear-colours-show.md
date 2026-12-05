@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: make the gear colours show on the shipped GemRB'
 description: 'The gear colour effects are in the items, but GemRB 0.9.5 gives gear parts gradient 0 or 1 only (upstream-gear-palette-shift); pick a way to show metal and leather gear until a fixed GemRB ships, then check the sprite3d_gear shots.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 6
 size: S
 depends_on: [/tasks/sprite3d-gear-colours.md]
@@ -27,3 +27,8 @@ In the `sprite3d_gear` shots the sword, axe and helmet read as metal and the shi
 
 ## Done when
 The gear_* shots read as metal/wood/leather (copy them to `work/review/sprite3d-gear-colours/`), and `harness.py --all` passes.
+
+## Result (2026-12-04)
+- Picked (b). `items.py` `gear_colours()`: a steel item (metal row `STEEL`) gets one more opcode 7 effect, p2 `0x30` (helmet byte, metal role), p1 `0x80|STEEL` (`STEEL_FLAG`); a steel helmet gets it in place of its plain metal effect. On 0.9.5 this sets bit 31 of `IE_METAL_COLOR`, so every gear part's metal role reads pal16 row 1 (grey steel). Bone/wood items (metal row 3/4) get no flag and stay row 0 (pale, close to bone or light wood).
+- Not reachable on 0.9.5: brown leather/wood. Each gear role reads row 0 or 1 only, and the colour-modifier route (opcode 8 tint) is broken the same way (`ColorMods[i + 8*type]` vs `SetColorMod`'s index, [upstream-gear-colormod-index](/tasks/upstream-gear-colormod-index.md)). The shield's leather role stays row 0. Rows 0/1 of pal16 are not changed (row 0 is every unset colour stat).
+- On a GemRB with the upstream fix, the helmet byte reads row 0x81: out of range, so `GetPalette16` gives row 0 (helmet pale). The flag must go when that GemRB is released: [sprite3d-gear-steel-flag-drop](/tasks/sprite3d-gear-steel-flag-drop.md) (proposed).
