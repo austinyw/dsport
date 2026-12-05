@@ -3,7 +3,7 @@ type: task
 title: 'DS1 baseline regression: place_effect now fails on main'
 description: 'main''s DS1 baseline lost 1 scenario(s) that passed before; merged since: drmtxt2-upstream-mr-submit, worker-park-live-check, upstream-ctest-multiconfig, upstream-gear-colormod-index, upstream-sdl-movie-hang, verifier-smoke-bad, dualclass-drop-guicommon-patch, upstream-lint-macros-stale-base, ds2-roster-spells-records, case-insensitive-inputs, upstream-cmake-object-cast-check, upstream-hasinnateability-unused, doc-usage-after.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 1
 size: S
 depends_on: []
@@ -36,3 +36,8 @@ it was at its `start`; together they broke main.
 
 ## Done when
 - `tools/harness.py --all` on main passes every scenario listed above.
+
+## Result (2026-12-05)
+- Not a merge regression: a timing race. D1RG03's entry init (GF138 clear) sets `PD1RG03_ARM`, and the arm block sets TL32 = 1 a tick later, which can come after the scenario's `globals` clear of TL32.
+- `pre_globals {"PD1RG03": 3}` does not help: the resume fallback resets it and the init reruns.
+- Fix in `tests/scenarios/place_effect.json`: wait `until DS_AREA = 1003`, `until PD1RG03_ARM = 0`, then clear TL32 in a `py` step before the first expect. 4 of 4 lone runs pass; the pattern is noted in scenario-format.md (ArmSets race paragraph).
