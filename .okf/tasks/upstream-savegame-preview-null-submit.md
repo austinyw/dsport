@@ -3,7 +3,7 @@ type: task
 title: 'SaveGame preview: push the branch, open the GemRB issue and PR'
 description: 'User pushes pr-upstream-savegame-preview-null to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 3
 size: XS
 depends_on: [/tasks/upstream-savegame-preview-null.md]
@@ -39,3 +39,12 @@ Check the issue and PR against the drafts and the pushed commit, record both lin
 Both links are recorded in GemRB reference.
 
 Reopened (user, 2026-12-05): waits for [upstream-savegame-preview-null](/tasks/upstream-savegame-preview-null.md) to be verified for real again before the push.
+
+## Checked before the push (unattended worker, 2026-12-05)
+- Parent [upstream-savegame-preview-null](/tasks/upstream-savegame-preview-null.md) is `done` (verified for real again), so the reopen condition is met.
+- Not pushed yet: `git ls-remote origin pr-upstream-savegame-preview-null` is empty; no PR from `austinyw` for it.
+- Branch is one signed commit (`G`) on upstream/master `e4bb74900`, which is still current master: no rebase needed.
+- Duplicates: no open issue/PR. Related closed issue #2511 (QuickSave crash in `SpriteFromPy`), fixed in `26efe5a0c` by passing `GemRB.GetGamePreview()` from the GUISAVE callers; the C++ `preview = nullptr` default stayed, which our commit fixes. Added a `Related: #2511` line to `pr-savegame-preview-null.md`.
+- Author e-mail is still the private one (as for `bcs-upstream-patch`, where the user left it); switch to the GitHub no-reply address before the push if wanted.
+
+User: do steps 2-3 above, then reply with the issue and PR numbers.

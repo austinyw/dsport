@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: false "overrides existing trigger" for identical object triggers'
 description: 'SetupOverrideTriggers compares the base trigger''s flags (which include TF_HAS_OBJECT) with the override''s flags before TF_HAS_OBJECT is added, so a trigger with an object parameter that trigger.ids and gemtrig.ids define identically logs a bogus "X overrides existing trigger N X".'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 8
 size: S
 depends_on: [/tasks/gemrb-source-build.md]
@@ -43,3 +43,14 @@ Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstr
 - `/code-review medium`: no finding in the change. Pre-existing: a gemtrig alias for an already set trigger never reaches `triggersTable` (filed [upstream-gemtrig-alias-symbol](/tasks/upstream-gemtrig-alias-symbol.md), proposed); the override log can name itself when only the 0x4000 bit differs (cosmetic, not filed); `find("o:")` could match a label (nit, no real IDS entry does).
 
 Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it.
+
+## Real-verification check (2026-12-05): no stock game hits it
+The earlier repro added `0x4117 HPLost(...)` to the demo's `trigger.ids`: a changed IDS file, not a stock setup, so it does not meet "Everything verified for real". Checked every installed game's own `trigger.ids` (KEY/BIFF or override, extracted with a throwaway reader) against the `gemtrig.ids` GemRB loads for its game type, listing object triggers at the same ID:
+- BG:EE, BG2:EE: `unhardcoded/bgee` and `bg2ee/gemtrig.ids` are empty, so nothing is merged. (BG:EE's `trigger.ids` does carry `OpenState`, `NumItems*`, `IsOverMe` identically to `bg1/gemtrig.ids`, but that file is only for the original BG1 game type, whose `trigger.ids` lacks them; original BG1 is not installed here.)
+- IWD (GOG Complete, `iwd`/`how` -> `shared`), IWD2 (`iwd2`): no ID shared with an object trigger.
+- IWD:EE (no GemRB game type; as `iwd` it would use `shared`): only `0x40e0 NextTriggerObject` is identical, and its `Function` is NULL, so it is never logged. The other ten shared IDs (0x40ff-0x410c) differ by name: real overrides, rightly logged.
+- PST:EE: `pst/gemtrig.ids` has no object trigger.
+So the false log needs a `trigger.ids` that copies a GemRB-only object trigger at the same ID, which only mods do (our Dark Sun `trigger.ids`). The code change itself is unchanged and still right; it is log noise only.
+Done meanwhile: rebased `pr-trigger-override-flags` onto current `upstream/master` (`49376256e`, signed); `upstream_check.py lint` 0 findings.
+
+**Question for the user:** per the verify-for-real rule there is no stock repro, so: (a) close this task and the `-submit` task (no PR), or (b) is a mod's `trigger.ids` (a real file a player can install, e.g. our Dark Sun port) acceptable as the real trigger for this PR? An original BG1 install would not help (its `trigger.ids` lacks these triggers).
