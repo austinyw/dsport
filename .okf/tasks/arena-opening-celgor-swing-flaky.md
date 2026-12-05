@@ -3,7 +3,7 @@ type: task
 title: 'arena_opening "Celgor fights" expect fails on some dice'
 description: 'arena_opening failed 4 of 7 runs on 2026-12-04 at "Celgor fights" (23/24): with some rng seeds Celgor only casts and never swings at the rampager inside the window. Unrelated to the store change that saw it. Result: the fixed 2 s wait is now an until on a foe hurt or dead; 10/10 runs pass.'
 status: draft
-task_state: done
+task_state: open
 priority: 3
 size: S
 depends_on: []
@@ -35,3 +35,15 @@ arena_opening passes 10 runs in a row.
 - Verified: 10 of 10 runs passed in a row; the until waited 1.5-2.1 s, and 3.0 s in one run (which the old fixed 2 s would have failed).
 - Suites on 103ece4: DS1 `--all` 135/135 (arena_opening failed once in parallel on the stage-2 pen until, `UNTIL GN003 = 2`, which is [arena-stage2-until-flaky](/tasks/arena-stage2-until-flaky.md), with Celgor fights passing; passed on rerun). DS2 `--all --ds2` 16/18: ds2_death_give ([ds2-death-give-handler-id](/tasks/ds2-death-give-handler-id.md)) and ds2_journal_end (follow-up [ds2-journal-end-temple-quest](/tasks/ds2-journal-end-temple-quest.md)) fail the same way in main's own build.
 - `until` now takes a list of trigger lines with `OR(n)` groups, like `expect` (DSHarness; scenario-format.md).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-05)
+
+Reasons: arena_opening still fails at "Celgor fights" on some dice: in my 10 runs in a row, run 9 (rng_seed 1460415880, archived at build/harness/runs/20261205-051044-arena_opening) waited the whole 8 s with no foe hurt or dead, even though Celgor's spell dssp059 and its projectile dspc360.pro were loaded, so "passes 10 runs in a row" is not met. The cause is still open, since in some runs Celgor's first cast does not land within 8 s or misses the foes. The author should replay that seed (harness-rng-pin), find out whether Celgor casts at all, casts at the wrong target or gets interrupted, fix it or widen the window or trigger for that cause, and then show 10 passes in a row.
+
+- check-done-when: fail - Running `harness.py arena_opening` 10 times in a row gave 9 passes and one fail (`build/verify/summary.txt`: "run 9 exit 1"); run 9 scored 23/24 with rng_seed 1460415880, hit "UNTIL timeout: ['OR(4)', 'HPPercentLT(\"DS171\",100)', …]" after the full 8 s, then "expect FAIL Celgor fights: a foe is hurt or dead…", so "passes 10 runs in a row" is not met.
+- check-scenarios: pass - The changed arena_opening step waits on the game's own bout, where Celgor's combat AI and spells hurt the foes (HP below 100 or the SPRITE_IS_DEAD counters), and it reads values the game sets, not ones the scenario wrote.
+- check-loosened: pass - `git diff main...HEAD -- tests/` swaps the fixed `wait 2000` and the combat "Damage" expect for an 8 s `until` and an expect on foe HP or death, which is about as strict, and the task's Result says why and that bout_pacing still covers the spell-damage logging.
+- check-todo-delta: n/a - The branch changes only a scenario, the DSHarness `until` list support and docs, with no translator or script-patch change.
+- check-followups: pass - The only new task, ds2-journal-end-temple-quest.md, covers a ds2_journal_end until timeout that also fails in main's build, which is separate from this task's arena_opening "Done when".
