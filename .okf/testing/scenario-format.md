@@ -96,6 +96,10 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   it for data rows, IDs for fixed buttons.
                                    //   Aliases: WIN_START, WIN_CG_PARTY, WIN_CG_HUB, WIN_CG_LIST, WIN_CG_ALLOC, WIN_CG_PORTRAIT.
                                    //   "time" (default 300 ms) after the press was handled, before the next step.
+                                   //   A press on a disabled button fails the run, so check "stays disabled" in a py step:
+                                   //   `ctrl.Flags & IE_GUI_VIEW_DISABLED` (GUIDefines; SetState(IE_GUI_BUTTON_DISABLED)
+                                   //   sets it), then call the handler to prove it changes nothing. QueryText() of a DS
+                                   //   button returns its text upper-cased (store-identify-drinks-press-coverage).
     {"type": "Kai"}                // the driver types text (WM_CHAR) into the focused control, e.g. the name TextEdit
                                    //   (menu and game steps; in game, "time" default 1500 ms from when it is sent)
                                    // shot, key, type: "time" counts from when the driver has done them (driver.ack)
