@@ -1,76 +1,34 @@
 {
   "name": "creature_spell_damage",
-  "about": "The creature-set spells load and hurt (tools/spells.py, task creature-spell-spl). Player1 casts DSSP009 Magic Missile (1d4+1 magic, no save) on itself with ApplySpellRES: it loses at least 2 HP. Then DSSP028 Fireball (level-scaled d6 fire, save for half). The game starts at the arena opening (S002E051), clicked through first. Each hit plays DS1's own hit visual and sound (D1E/D1S, task spell-hit-effects-ds1): the shots right after the casts show them, and the run logs no missing hit resource.",
+  "about": "The creature-set spells load, hurt and show DS1's own hit effects through a real cast (tools/spells.py, tasks creature-spell-spl, spell-hit-effects-ds1). Player2 jumps 200 px (outside the Fireball's 240 px radius) and Player3 500 px east of Player1. Player1 casts DSSP009 Magic Missile (1d4+1 magic, no save) at Player2 with ForceSpellRES (the cast, projectile and hit path a combat script's SpellRES takes): Player2 loses at least 2 HP (one 1d4+1 missile, more at higher caster levels), and the hit plays DS1's sparkle D1E08211 and sound D1S097. Then Player1 casts DSSP028 Fireball (caster level 2: 2d6 fire, save for half, below the pregens' HP) at Player3's spot with ForceSpellPointRES: Player3 loses HP and the hit plays DS1's fire visual D1E08405 and sound D1S095 (shot fireball_hit, taken the tick Player3 loses HP: DS1's flames on the creatures in the blast). The run logs no missing DS1 hit resource. The game starts at the arena opening (S002E051), clicked through first; the bout running meanwhile may open a narration dialog, which freezes script triggers, so the HP checks are py steps.",
   "start": {
     "area": "D1RG2A",
-    "pos": [
-      2100,
-      1060
-    ]
+    "pos": [2100, 1060],
+    "party": 1
   },
   "timeout": 60,
   "steps": [
-    {
-      "until": "Global(\"DS_AREA\",\"GLOBAL\",1042)",
-      "timeout": 5000
-    },
-    {
-      "dialog": "S002E051"
-    },
-    {
-      "continue": true
-    },
-    {
-      "wait": 1000
-    },
-    {
-      "expect": "!HPLostGT(Player1,0)",
-      "label": "Player1 unhurt before the spells"
-    },
-    {
-      "do": "ApplySpellRES(\"DSSP009\",Myself)",
-      "who": 1
-    },
-    {
-      "log": "Found 'D1E08211\\.bam'",
-      "label": "Magic Missile plays DS1's hit sparkle (OJFF 8211; ~0.27 s, too short for a shot)"
-    },
-    {
-      "log": "Found 'D1S097\\.wav'",
-      "label": "Magic Missile plays DS1's hit sound 97"
-    },
-    {
-      "until": "HPLostGT(Player1,1)",
-      "timeout": 5000
-    },
-    {
-      "expect": "HPLostGT(Player1,1)",
-      "label": "Magic Missile (DSSP009) did 1d4+1 damage (at least 2)"
-    },
-    {
-      "expect": "!HPLostGT(Player1,5)",
-      "label": "a level 1 caster's Magic Missile is one missile (at most 5)"
-    },
-    {
-      "do": "ApplySpellRES(\"DSSP028\",Myself)",
-      "who": 1
-    },
-    {
-      "shot": "fireball_hit"
-    },
-    {
-      "log": "Found 'D1S095\\.wav'",
-      "label": "Fireball plays DS1's hit sound 95"
-    },
-    {
-      "no_log": "Couldn't find 'D1[ES]",
-      "label": "no DS1 hit visual or sound is missing"
-    },
-    {
-      "wait": 1500
-    },
-    {
-      "shot": "after_spells"
-    }
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1042)", "timeout": 5000},
+    {"dialog": "S002E051"},
+    {"continue": true},
+    {"wait": 1000},
+    {"do": "JumpToPoint([2300.1060])", "who": 2},
+    {"do": "JumpToPoint([2600.1060])", "who": 3},
+    {"wait": 1000},
+    {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nfor pc in (1, 2, 3):\n  GemRB.SetVar('DSHP%d' % pc, GemRB.GetPlayerStat(pc, IE_HITPOINTS))\nprint('hp before', [GemRB.GetPlayerStat(pc, IE_HITPOINTS) for pc in (1, 2, 3)])", "time": 200},
+    {"do": "ForceSpellRES(\"DSSP009\",Player2)", "who": 1},
+    {"wait": 3000},
+    {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nnow = [GemRB.GetPlayerStat(pc, IE_HITPOINTS) for pc in (1, 2, 3)]\nwas = [GemRB.GetVar('DSHP%d' % pc) for pc in (1, 2, 3)]\nprint('hp after MM', now, 'before', was)\nassert was[1] - now[1] >= 2, 'Magic Missile did %d to Player2, under 1d4+1' % (was[1] - now[1])\nassert now[0] == was[0], 'Magic Missile hurt its caster'\nfor pc in (1, 2, 3):\n  GemRB.SetVar('DSHP%d' % pc, now[pc - 1])", "time": 200, "label": "Magic Missile (DSSP009) cast at Player2 did at least 1d4+1 damage"},
+    {"log": "Found 'D1E08211\\.bam'", "label": "Magic Missile's hit plays DS1's sparkle (OJFF 8211; ~0.27 s, too short for a shot)"},
+    {"log": "Found 'D1S097\\.wav'", "label": "Magic Missile's hit plays DS1's hit sound 97"},
+    {"do": "ForceSpellPointRES(\"DSSP028\",[2600.1060],2)", "who": 1},
+    {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nassert GemRB.GetPlayerStat(3, IE_HITPOINTS) < GemRB.GetVar('DSHP3'), 'Fireball has not hit Player3 yet'", "retry": 6000, "label": "wait for the Fireball's hit"},
+    {"shot": "fireball_hit"},
+    {"wait": 1500},
+    {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nnow = [GemRB.GetPlayerStat(pc, IE_HITPOINTS) for pc in (1, 2, 3)]\nwas = [GemRB.GetVar('DSHP%d' % pc) for pc in (1, 2, 3)]\nprint('hp after Fireball', now, 'before', was)\nassert now[2] < was[2], 'Fireball missed Player3 at its point'\nassert now[0] == was[0], 'Fireball hurt its caster, 500 px away'", "time": 200, "label": "Fireball (DSSP028) cast at Player3's spot hurt Player3"},
+    {"log": "Found 'D1E08405\\.bam'", "label": "Fireball's hit plays DS1's fire visual (OJFF 8405)"},
+    {"log": "Found 'D1S095\\.wav'", "label": "Fireball's hit plays DS1's hit sound 95"},
+    {"no_log": "Couldn't find 'D1[ES]", "label": "no DS1 hit visual or sound is missing"},
+    {"shot": "after_spells"}
   ]
 }
