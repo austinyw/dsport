@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b5a2310: **1895** untranslated GPL sites (-15 since f23dd26); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at e7fd09e: **4878** untranslated GPL sites (-56 since f23dd26); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 540 of 769 tasks done (+11 done, +63 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 541 of 770 tasks done (+12 done, +64 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -24,7 +24,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Store scenarios: add UI press coverage and negative checks to item_identify and tavern_drinks](store-identify-drinks-press-coverage.md) - item_identify.json and tavern_drinks.json call GUISTORE functions directly with zero press steps and no negative/edge-case checks. (P2, S)
 * [arena_opening "Celgor fights" expect fails on some dice](arena-opening-celgor-swing-flaky.md) - arena_opening failed 4 of 7 runs on 2026-12-04 at "Celgor fights" (23/24): with some rng seeds Celgor only casts and never swings at the rampager inside the window. Unrelated to the store change that saw it. (P3, S)
 * [DS1: the loading screen draws the dragon orb upside down](ds1-loadscreen-upside-down.md) - In the DS1 game the load screen (the DS2 clawed hand holding the orb, written by tools/loadui.py) is rendered upside down; find why and fix it, with a shot that proves the orientation. (P3, S)
-* [DS2: ds2_journal_end fails on a DT trace mismatch for S124BBDB](ds2-journal-end-trace-mismatch.md) - All 28 expects of ds2_journal_end pass on the full DS2 build, but the run fails because the last dialog choice (S124BBDB [1], after the fourth relic) does not show its DT trace value; L124N01 goes 1 -> 17. (P3, S)
 * [DS2: scenario for the D2RG43 portal to D2RG44 (GPL 20@0x0561)](ds2-portal-d2rg44-scenario.md) - area_reach shows D2RG43 -> D2RG44 (S02098C2), and the portal dialog S020FFAE's bit clear now translates, but no scenario walks through the portal: after the stairs dialog brings the party to D2RG43, jump / LeaveAreaLUA / click steps leave the party frozen at the arrival point, and with a start position GiveItemCreate of the relics left PartyHasItem false. (P3, S)
 * [DS2: D2RG3A unreachable from D2RG32 (D2RG39 has no exits)](ds2-rg3a-unreachable.md) - tools/area_reach.py on a DS2 build (main 2026-12-04 and the ds2-ward-door-stairs branch) reports D2RG3A not reachable: its only edge is D2RG3A -> D2RG39 (S09607F2), and D2RG39 has no outgoing edge. ds2-region-reachability reported 17/19 with only D2RG43/44 out, so this is new or was hidden. (P3, S)
 * [DS2: several USEWITH registrations on one object (door 2974 wards)](ds2-usewith-multi-item.md) - Door 2974 in D2RG32 gets four USEWITH registrations (GPL 146@0x04fe-0x051f, items 30000/30002/30001/30003, all to GPL 137@0x0001), translated as handlers 1-4 guarded by TW2974 = k; TW2974 holds one value, so the area init leaves it at 4 and handlers 1-3 never run. Nothing sets UW2974 either: the door has no W entry, so no ward can be removed in play. (P3, M)
@@ -256,6 +255,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Push and open the PR: #-delimited merged-string parameters lose their context](upstream-text-merged-hash-strings-submit.md) - The user pushes pr-text-merged-hash-strings and opens the issue and PR prepared by upstream-text-merged-hash-strings; a short session records the links. (P4, XS, from upstream-text-parser-review-leftovers)
 * [#2616 round 1, option B: honour TF_NEGATE for an unresolved NextTriggerObject](upstream-next-trigger-object-negate-rework.md) - Only if the user picks option B in upstream-next-trigger-object-review: Trigger::Evaluate returns flags & TF_NEGATE when the senderObject is not found; test before/after on the demo, rebase, lint, review, update reply and the stacked -text branch. (P2, S, from upstream-next-trigger-object-review)
 
+### other
+* [Harness: a repeated dialog step passes its trace check on the previous run's DT value](harness-dt-trace-stale-value.md) - CheckEffects only compares DT<dlg> with the expected value, so a second "dialog" step naming a dialog that already ran the same transition is "traced" even when the engine opened another dialog. (P3, S, from ds2-journal-end-trace-mismatch)
+
 ## Done
 
 * [ARE door entries](are-door-entries.md) - Write ARE door entries with DS state, impeded cells and script names, so closed doors block and open doors let the party through. (P1, M)
@@ -466,6 +468,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 build: a first harness scenario that walks in D2RG01](ds2-first-scenario.md) - A tests/scenarios DS2 scenario that starts the DS2 game and walks the party in the first region; teach the harness to use the DS2 cfg. (P3, S)
 * [DS2 GPL disassembly](ds2-gpl-disassembly.md) - DS2 GPL disassembles 258/350 chunks; fix the rest before Phase 5. (P3, M)
 * [DS2 GPL 37 bytecode fix](ds2-gpl37-fix.md) - Patch the one bad operand byte in DS2 GPL 37 so its after-talk state save runs. (P3, S)
+* [DS2: ds2_journal_end fails on a DT trace mismatch for S124BBDB](ds2-journal-end-trace-mismatch.md) - All 28 expects of ds2_journal_end pass on the full DS2 build, but the run fails because the last dialog choice (S124BBDB [1], after the fourth relic) does not show its DT trace value; L124N01 goes 1 -> 17. (P3, S)
 * [Start DS2 in parallel with DS1](ds2-parallel-start.md) - Record the user's decision to port DS2 now, alongside DS1, and open the DS2 build tasks for agents. (P3, XS)
 * [DS2 travel: reach the regions no exit leads to](ds2-region-reachability.md) - After ds2-teleport-regions, MAS move-box exits connect only regions 1, 50, 54, 55, 59 from the start; the other 14 built regions are entered by party TELEPORTs in USE/talk handlers and dialogs (some with computed destinations). Check each translates, and prove it by scenario. (P3, M)
 * [DS2 build: start a new DS2 game in the first region](ds2-start-new-game.md) - A DS2 GameType or Start.py path that starts a new game, with a party, in D2RG01 at the place DS2 starts, from the DS2 build. (P3, M)

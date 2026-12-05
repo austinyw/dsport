@@ -3,7 +3,7 @@ type: task
 title: 'DS2: ds2_journal_end fails on a DT trace mismatch for S124BBDB'
 description: 'All 28 expects of ds2_journal_end pass on the full DS2 build, but the run fails because the last dialog choice (S124BBDB [1], after the fourth relic) does not show its DT trace value; L124N01 goes 1 -> 17.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
@@ -25,3 +25,8 @@ generated:
 
 ## Done when
 `ds2_journal_end` passes on a full `build_ds2.py ab` build, with the trace check kept (fix the build or the harness, not the check).
+
+## Result (2026-12-05)
+- Cause: the scenario, not the build. Each statue's USEWITH handler starts its own copy of the narration (same text, same transitions, its own `PW<hash>` call var): statue 3093 (D2RG440A) `S124BBDC` / `S124BBDB` (4th relic), 3094 (D2RG440B) `S124BBDE` / `S124BBDD`, 3095 (D2RG440C) `S124BBE0` / `S124BBDF`, 3096 (D2RG440D) `S124BBE2` / `S124BBE1`. The scenario places the 4th relic at 3096, so the engine opened `S124BBE1`; the step named `S124BBDB`, whose `DTS124BBDB` stays 0. Seen with `harness.py --record` (`dialog S124BBE1 opened`) and a diagnostic copy expecting `DTS124BBDB` = 0/1/2 (only 0 held).
+- Relics 2 and 3 passed by accident: they were named `S124BBDC`, and `DTS124BBDC` was still 1 from relic 1, so `CheckEffects` matched a stale value. Follow-up: [harness-dt-trace-stale-value](/tasks/harness-dt-trace-stale-value.md).
+- Fix: `tests/scenarios/ds2_journal_end.json` names `S124BBDC`, `S124BBDE`, `S124BBE0`, `S124BBE1`. The run passes 28/28 with every choice traced (4th: `S124BBE1 s0 [1]`, L124N01 1->18; the `L124N01` loop of `PW<hash>` then counts it down, 30000 XP per step). No change to tools/translate.
