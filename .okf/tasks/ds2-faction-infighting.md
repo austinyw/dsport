@@ -3,7 +3,7 @@ type: task
 title: 'DS2: monster faction infighting (allegiances 2, 3, 8..11)'
 description: 'IE has one ally/enemy axis; DS2 allegiances 2/3/8..11 fight each other (hostility matrix at DS2 EXE 0x237dd). ds2-allegiance-ea collapses 2/3 to NEUTRAL and 8..11 to ENEMY, so these fights never happen.'
 status: draft
-task_state: open
+task_state: done
 priority: 8
 size: M
 depends_on: []
@@ -28,6 +28,18 @@ generated:
 - Find where the scripts use 2/3/8..11 (which encounters stage monster-vs-monster fights) and whether any is
   visible to the player. If one is, give the factions a CRE field the AI can test (e.g. SPECIFIC or
   a LOCALS variable) and a DSCOMBAT branch that attacks the matrix's foes; else close as not needed.
+
+## Result (agent, 2026-12-04)
+- Staged infights exist and are visible: GPL 66 (ally 4 = 3 with the party against three Draxans = 8), GPL 97
+  (object 280/279 become 224 = 8 and 223 = 3 when attacked, "You will regret interfering!"), also GPL 56, 188,
+  246, 320.
+- Built: the CRE SPECIFIC byte carries DS2 allegiance 2/3/8..11 (`core.ds2_specific`; `actors.py` from the record,
+  `make_cre(specific=)`; `actions.ds2_set_allegiance` adds `ChangeSpecifics` to every DS2 allegiance write, 0 for a
+  non-faction value), and DSCOMBAT ends with faction blocks (`tools/dscombat.py FACTION_FOES`). Port decisions and
+  limits are in [Allegiance and hostility](/gameplay/allegiance-hostility.md).
+- Scenario `ds2_faction_staged`: GPL 97's own attack handler in D2RG3C; its new 223 (faction 3, NEUTRAL) attacks 224
+  (faction 8). The translated TRANSFORM creates 224 after the response's ChangeSpecifics, so the mark is also
+  mirrored through GLOBAL `FS<oid>` (`bafbuild.allegiance_blocks`, beside `AL<oid>`).
 
 ## Done when
 A staged DS2 infight (if any exists) plays out in a harness scenario, or the task records why none needs it.
