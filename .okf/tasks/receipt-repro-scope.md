@@ -26,3 +26,5 @@ generated:
 A branch changing only `.okf/` and a DS1 `tests/repro/*.json` asks for a DS1 receipt only (or none), with a unit test in the receipt tests, and the workflow page says so.
 
 **Promoted (user, 2026-12-05):** option (c) of upstream-all-pcs-dead-crash. Take the smaller change: key `tests/repro/*.json` by their `"game"` like `tests/scenarios/`. P2 because it blocks that branch's merge; once this is in main, that worktree reruns `session.py finish upstream-all-pcs-dead-crash` with its DS1 receipt (rebuild the receipt if main moved its build inputs).
+
+**After the merge:** the claimed worktree `.claude/worktrees/upstream-all-pcs-dead-crash` keeps its task at `needs-user` so `session.py start` does not resume it early. Once this task is in main, set that worktree's copy to `task_state: open` and commit it there (`git -C <worktree>`), so the next start resumes it and finishes it with its DS1 receipt.
