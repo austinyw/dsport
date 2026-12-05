@@ -434,8 +434,40 @@ AIM_MIN_TICKS = 60  # an aim gives up only after its wall-time deadline AND this
 AIM_STILL_TICKS = 3  # consecutive Ticks with the view unmoved before a click is aimed (one can be a stalled frame)
 
 
+AIM_EST_TOL = 96  # game pixels: a mouse point farther than this from the view estimate is SDL's garbage
+_aim_off = [0, 0]  # the last good mouse point minus the estimate (the message window shifts the centring)
+
+
 def AimExpired(a, now):
 	return now > a["deadline"] and a.get("n", 0) >= AIM_MIN_TICKS
+
+
+def _ctrunc(a, b):
+	return int(a / b)   # C++ integer division (towards zero)
+
+
+def ViewCentre(x, y, w, h):
+	"""The view centre MoveViewPoint / MoveViewObject leave once centred on (x, y): GameControl::MoveViewportTo's
+	clamp (64 px past the left and right edges, 50 past the bottom; message window height taken as 0), from the
+	area size harness.py passes (area_sizes). None when the area's size is not known."""
+	size = S["sc"].get("area_sizes", {}).get(str(GemRB.GetAreaInfo()["CurrentArea"]).upper())
+	if not size:
+		return None
+	mw, mh = size
+	ox, oy = x - w // 2, y - h // 2
+	if w >= mw + 64:
+		ox = _ctrunc(mw - w, 2)
+	elif ox + w >= mw + 64:
+		ox = mw - w + 64
+	elif ox < -64:
+		ox = -64
+	if h >= mh + 50:
+		oy = _ctrunc(mh - h, 2) + 50
+	elif oy + h >= mh + 50:
+		oy = mh - h + 50
+	elif oy < 0:
+		oy = 0
+	return ox + w // 2, oy + h // 2
 
 
 def Aim(cur, now):
@@ -470,17 +502,31 @@ def Aim(cur, now):
 	del S["aim"]
 	x, y = pos & 0xFFFF, pos >> 16
 	w, h = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
+	# the mouse point is the area point under SDL's mouse, which a WM_MOUSELEAVE on the hidden desktop moves to
+	# garbage after every posted move (harness-aim-view-position): once a centred view has settled, a point far
+	# from where the view must be is that garbage, so aim from the estimate instead
+	est = ViewCentre(x, y, w, h) if "settle" in a else None
+	used = "mouse"
+	if est:
+		off = (m[0] - est[0], m[1] - est[1])
+		if abs(off[0]) <= AIM_EST_TOL and abs(off[1]) <= AIM_EST_TOL:
+			_aim_off[:] = off
+		elif now >= a["settle"]:
+			m, used = (est[0] + _aim_off[0], est[1] + _aim_off[1]), "view"
+		else:                                  # the view may still be on its way: aim again next tick
+			S["aim"] = a
+			return
 	dx, dy = x - m[0], y - m[1]
 	if abs(dx) * 2 >= w or abs(dy) * 2 >= h:
 		if not AimExpired(a, now):         # the view may still be on its way: aim again next tick
 			S["aim"] = a
 			return
 		Emit("fail", step=S["step"], msg="click: the target is off screen", who=cur["click"], pos=[x, y], mouse=m,
-		     ticks=a["n"], moved=a["moved"])
+		     ticks=a["n"], moved=a["moved"], aim=used, est=est)
 		return
 	# GemRB acts on clicks for the selected party members only
 	Emit("click", at=cur["click"], pos=[x, y], dx=dx, dy=dy, w=w, delay=100, selected=GemRB.GetSelectedSize(),
-	     ticks=a["n"], moved=a["moved"])
+	     ticks=a["n"], moved=a["moved"], aim=used, est=est)
 	S["wait_until"] = now + cur.get("time", 2000) / 1000.0
 	if cur.get("recenter", True):
 		S["recenter"] = S["wait_until"]       # follow the party again once the click is done
