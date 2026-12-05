@@ -521,6 +521,14 @@ def tables(grid, strref, level_cap=LEVEL_CAP):
     out['MXSPLPRS.2DA'] = spell_table(MXSPLPRS, 7)
     out['MXSPLDRU.2DA'] = spell_table(MXSPLPRS, 7)
     out['MXSPLRAN.2DA'] = spell_table(MXSPLRAN, 3)
+    # intmod.2da (task ds1-scroll-learning-int): DS1 learns a scroll's spell on a click, with no INT roll, level or
+    # count limit (manual p14, cluebook p124), so every INT learns (100%), up to level 9, any number per level.
+    # GemRB reads learn % (Actor::LearnSpell above Normal), max level (Spellbook.CannotLearnSlotSpell at slider 3+),
+    # max per level (always). Maze columns (size, dice; rounds): 2e PHB Maze, turns as 10 rounds; DS1 has no Maze.
+    maze = lambda i: (40, 2) if i < 3 else (40, 1) if i < 6 else (4, 5) if i < 9 else (4, 4) if i < 12 else \
+        (4, 3) if i < 15 else (4, 2) if i < 18 else (4, 1)
+    out['INTMOD.2DA'] = _table(['LEARN_SPELL', 'MAX_SPELL_LEVEL', 'MAX_SPELLS', 'MAZE_SIZE', 'MAZE_DICE'],
+                               [(str(i), [100, 9, 99, *maze(i)]) for i in range(26)], '0')
     out['MXSPLWIS.2DA'] = _table([str(i) for i in range(1, 8)],
                                  [(str(13 + i), [int(x) for x in s.split()] + [0] * (7 - len(s.split())))
                                   for i, s in enumerate(MXSPLWIS)], '0')
