@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: a BCS truncated inside a response hangs the loader; other silent BCS stops'
 description: 'ReadResponse loops forever at EOF (ReadLine returns Error and leaves the old line), CacheScript drops the rest of a script silently when the line after a block is not CR, and ReadResponse may index actionflags with an invalid action ID.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: [/tasks/upstream-bcs-null-response-set.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 A compiled script cut off anywhere (or with stray lines) loads without hanging and logs the script name; no out-of-bounds flag reads.
+
+**Result (2026-12-05):** verified for real on stock BG:EE (cut-off shipped `BALDUR.bcs` via `ModPath`): master hangs loading it, the branch logs once and starts the game; ready for the `-submit` task once #2620 lands.
 
 ## Context
 Found by `/code-review medium` on [upstream-bcs-null-response-set](/tasks/upstream-bcs-null-response-set.md) (2026-12-03), pre-existing, not verified by a run:
@@ -43,3 +45,11 @@ Note (2026-12-05): its base PR #2620 is in review round 1 ([upstream-bcs-null-re
 
 ## Rebased after #2620 round 1 (2026-12-05)
 By [upstream-bcs-null-response-set-review](/tasks/upstream-bcs-null-response-set-review.md): `pr-bcs-truncated-eof` is now `debb64df5` (#2620 reworked) + `e4ab901c5` `ReadResponseBlock: reject a truncated or unclosed script block`. The closing-`CR` check moved from `CacheScript` into `ReadResponseBlock` (lynx on #2620: detect it where it is read, keep no invalid block); message `Script block truncated or not closed, ignoring it and the rest of the script!`. The `90421bdae` / `2fdff3da0` notes above are history (`backup/pr-bcs-truncated-eof-r0`). Retested rs/co/eof/nocr; `pr-text\pr-bcs-truncated-eof.md` updated ("Builds on #2620").
+
+## Verified for real (2026-12-05)
+Real GemRB on the stock BG:EE install (`tools/gemrb_bcs_truncated_bgee_test.py <install> <name> ac|half|none`): the shipped `BALDUR.bcs` (33279 bytes, read from the BIFFs) cut off and served through the stock `ModPath` cfg key (game folder only read), new game with IMOEN, 25 s. This is the real trigger: a compiled script cut off as a broken download or mod copy leaves it, loaded by the shipped path (`Game` global script -> `CacheScript`).
+- **Before** = `gemrb-build\pr-bcs-trigger-id-bounds-install` (#2608, merged as upstream/master `e4bb74900`; same BCS reader as master): `ac` (cut to 11026 bytes, right after the first action's `AC` in a middle block) and `half` (16639 bytes, inside an object line) both hang loading `BALDUR.bcs`: 19.1 M / 19.9 M "Got confused parsing object line" lines and 2.0-2.1 GB of memory after 25 s, the game never starts.
+- **After** = `gemrb-build\pr-bcs-truncated-eof-install` (`e4ab901c5`, sources unchanged since the build): both cuts log `Script block truncated or not closed, ignoring it and the rest of the script!` once and the game starts (`TRUNCTEST in game`, ~410 MB). `none` (the unchanged shipped file): no error, game starts.
+- Branch still on current upstream/master `e4bb74900` (fetched 2026-12-05), no rebase needed; `tools/upstream_check.py lint`: 0 findings.
+- `pr-text\pr-bcs-truncated-eof.md`: the Python parser-emulation claim (695 scripts) is replaced by the BG:EE before/after and the unchanged-file control run.
+- Still stacked on #2620 (in review); the `-submit` task waits for it as before.
