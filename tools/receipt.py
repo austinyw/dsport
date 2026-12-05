@@ -166,15 +166,16 @@ def _scenario_game(rev, path, cwd):
 
 
 def touched_games(base, rev, games, cwd=paths.MAIN, modules=None):
-    """Which of `games` (names) the diff base...rev asks a receipt for: a scenario file its own game, any other
-    in-scope path all of them. Empty: a docs/tasks/workflow-only branch."""
+    """Which of `games` (names) the diff base...rev asks a receipt for: a scenario file (tests/scenarios/ or the
+    out-of-suite tests/repro/) its own game, any other in-scope path all of them. Empty: a docs/tasks/workflow-only branch."""
     import buildstamp
     modules = buildstamp.build_modules() if modules is None else modules
     hit = set()
     for f in _git('diff', '--name-only', f'{base}...{rev}', cwd=cwd).split():
         if not in_scope(f, modules):
             continue
-        g = _scenario_game(rev, f, cwd) if f.startswith('tests/scenarios/') and f.endswith('.json') else None
+        is_scenario = f.startswith(('tests/scenarios/', 'tests/repro/')) and f.endswith('.json')
+        g = _scenario_game(rev, f, cwd) if is_scenario else None
         hit |= set(games) if g is None else {g} & set(games)
     return [g for g in games if g in hit]
 
@@ -352,6 +353,16 @@ def selftest():
                     if f.endswith('.json') and f.count('/') == 2)
     edited = _commit(code, {existing: sc_text}, cwd)
     expect('an edited (not added) scenario needs no prove entry', edited, True, dict(good, key=key(edited, cwd, modules)))
+    # a tests/repro/ scenario (out of the suite) asks only for its own game's receipt
+    both = ['ds1', 'ds2']
+    for game, want in (('ds1', ['ds1']), ('ds2', ['ds2'])):
+        rp = _commit(base, {'.okf/tasks/receipt-selftest-note.md': 'docs\n',
+                            'tests/repro/receipt_selftest_repro.json':
+                            json.dumps({'name': 'receipt_selftest_repro', 'game': game, 'steps': []}) + '\n'}, cwd)
+        got = touched_games(base, rp, both, cwd, modules)
+        print(('ok   ' if got == want else 'FAIL ') + f'a {game} tests/repro/ scenario asks for {want} only')
+        if got != want:
+            fails.append(f'{game} repro scenario: expected {want}, got {got}')
     assert task_verify('verify: [a, "b"]\n') == (['a', 'b'], None)
     shutil.rmtree(out, ignore_errors=True)
     print('receipt selftest: ' + ('OK' if not fails else f'{len(fails)} FAILED\n' + '\n'.join(fails)))

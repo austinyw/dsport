@@ -3,7 +3,8 @@ type: task
 title: 'Suite gate: out-of-suite repro scenarios ask only for their own game, or none'
 description: 'receipt.touched_games treats tests/repro/*.json as an in-scope path of every game, so a branch that edits a DS1 repro needs a DS2 receipt too; key them by their "game" like tests/scenarios/ (or drop them from scope, since --all never runs them).'
 status: draft
-task_state: open
+task_state: done
+verify_none: tooling only (receipt.py --selftest covers it; no game or scenario changes)
 parent: upstream-all-pcs-dead-crash
 priority: 2
 size: XS
@@ -21,6 +22,8 @@ generated:
 ## Context
 - `tools/receipt.py` `touched_games`: only paths under `tests/scenarios/` ending `.json` are keyed by their `"game"`; any other `tests/` path hits every game. `tests/repro/` holds scenarios kept outside the suite (they crash until an upstream fix lands), so `harness.py --all` never runs them and a receipt proves nothing about them.
 - Options: treat `tests/repro/*.json` like `tests/scenarios/` (their own game only), or leave `tests/repro/` out of `in_scope`. The first is the smaller change.
+
+**Result (agent, 2026-12-05):** `touched_games` now keys `tests/repro/*.json` by its `"game"` like `tests/scenarios/`; `receipt.py --selftest` checks a DS1 and a DS2 repro each ask for their own receipt only (OK), and task-workflow.md's `verify:` bullet states the scoping. Still to do after the merge: the "After the merge" step below (reopen the upstream-all-pcs-dead-crash worktree's task).
 
 ## Done when
 A branch changing only `.okf/` and a DS1 `tests/repro/*.json` asks for a DS1 receipt only (or none), with a unit test in the receipt tests, and the workflow page says so.

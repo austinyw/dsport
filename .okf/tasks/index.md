@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b5a2310: **1895** untranslated GPL sites (-15 since f23dd26); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at e7fd09e: **4878** untranslated GPL sites (-56 since f23dd26); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 531 of 741 tasks done (+2 done, +35 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 532 of 741 tasks done (+3 done, +35 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -21,7 +21,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * [bout_pacing checks pacing again, in a way dice cannot break](bout-pacing-seeded.md) - bout-pacing-flaky removed the expects that proved the bout lasts more than a round; restore a pacing check that holds for any dice. (P2, S)
 * [ds2_intr_speech fails under harness --all --ds2 -j4 but passes alone](ds2-intr-speech-parallel-flake.md) - The finish-suite-gate run saw ds2_intr_speech fail its first run and its rerun in the parallel DS2 suite, then pass 5/5 alone; main baseline passed it. Make it robust so the suite gate does not refuse merges on it. (P2, S)
-* [Suite gate: out-of-suite repro scenarios ask only for their own game, or none](receipt-repro-scope.md) - receipt.touched_games treats tests/repro/*.json as an in-scope path of every game, so a branch that edits a DS1 repro needs a DS2 receipt too; key them by their "game" like tests/scenarios/ (or drop them from scope, since --all never runs them). (P2, XS)
 * [Scenarios whose expect reads back a value the scenario set](scenario-self-set-expects.md) - A scan found 24 scenarios with an expect on a global the scenario itself set to that value; check each and make it test the translated behaviour. (P2, M)
 * [Store scenarios: add UI press coverage and negative checks to item_identify and tavern_drinks](store-identify-drinks-press-coverage.md) - item_identify.json and tavern_drinks.json call GUISTORE functions directly with zero press steps and no negative/edge-case checks. (P2, S)
 * [Upstream #2620 review: detect a block without CO or RS where it is read, keep no invalid ResponseBlock](upstream-bcs-null-response-set-review.md) - lynx (2026-12-05): like the #2608 trigger change, detect the problem closer to its origin; do not persist invalid ResponseBlocks. Rework CacheScript / ReadResponseBlock accordingly and prepare the reply. (P2, S)
@@ -347,6 +346,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [RANGE distance between the party and another object](range-party-distance.md) - About 65 DS1 script sites test RANGE(gname[5], X) < n (or > n) where the script owner is neither side; IE's Range() measures only from Myself, so the bodies are skipped. GemRB's NextTriggerObject does not change the Sender, so a route needs the user's choice. (P2, M)
 * [RANGE(party, placed object) != 999: "is it in this region"](range-placed-object.md) - Lever handlers in D1RG1D (GPL 17) test RANGE(gname[5], name(-door)) != 999 before working their door; the translator skips the body, so the levers move but open nothing. (P2, S)
 * [READORDERS conditions](readorders-conditions.md) - Translate READORDERS(obj) tests (an object's current DS orders), now that the object registers resolve. (P2, M)
+* [Suite gate: out-of-suite repro scenarios ask only for their own game, or none](receipt-repro-scope.md) - receipt.touched_games treats tests/repro/*.json as an in-scope path of every game, so a branch that edits a DS1 repro needs a DS2 receipt too; key them by their "game" like tests/scenarios/ (or drop them from scope, since --all never runs them). (P2, XS)
 * [Remaining REQUEST codes](request-codes.md) - Map the other GPL REQUEST codes (rest, activate, set state, coordinate place, set quantity, ...). (P2, M)
 * [Code and test audit of Gemini/Antigravity work (Claude/Opus only)](review-gemini-work-claude.md) - Claude Code/Opus only — do not take in Gemini/Antigravity. Audit code, commits, and harness scenarios written by Gemini/Antigravity for bugs, sloppy or lazy implementations, and weak or misleading tests. (P2, M)
 * [OTHER register set at runtime](runtime-other-register.md) - gname[8] (OTHER) set by engine calls (GETPARTY, nearest-object searches, combat) is unknown at translation time: 52 FOLLOW TODOs in GPL 47@0x0676 plus the HUNT/SET_ALLEGIANCE/GETXY leftovers of other-object-register. (P2, M)
