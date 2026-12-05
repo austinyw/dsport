@@ -435,7 +435,8 @@ AIM_STILL_TICKS = 3  # consecutive Ticks with the view unmoved before a click is
 
 
 AIM_EST_TOL = 96  # game pixels: a mouse point farther than this from the view estimate is SDL's garbage
-_aim_off = [0, 0]  # the last good mouse point minus the estimate (the message window shifts the centring)
+_aim_off = [0, 0]  # the last good mouse point minus the estimate, away from the bottom edge
+_aim_mwinh = [0]   # the message window height the bottom clamp adds, learnt from a good point there (DS2: 156)
 
 
 def AimExpired(a, now):
@@ -446,10 +447,11 @@ def _ctrunc(a, b):
 	return int(a / b)   # C++ integer division (towards zero)
 
 
-def ViewCentre(x, y, w, h):
+def ViewCentre(x, y, w, h, mwinh=0):
 	"""The view centre MoveViewPoint / MoveViewObject leave once centred on (x, y): GameControl::MoveViewportTo's
-	clamp (64 px past the left and right edges, 50 past the bottom; message window height taken as 0), from the
-	area size harness.py passes (area_sizes). None when the area's size is not known."""
+	clamp (64 px past the left and right edges, 50 + the message window height mwinh past the bottom), from the
+	area size harness.py passes (area_sizes). Returns (cx, cy, bottom): bottom 2 when the bottom clamp moved cy (1: the map is shorter than the view),
+	which then grows with mwinh (unknown to GUIScript). None when the area's size is not known."""
 	size = S["sc"].get("area_sizes", {}).get(str(GemRB.GetAreaInfo()["CurrentArea"]).upper())
 	if not size:
 		return None
@@ -461,13 +463,14 @@ def ViewCentre(x, y, w, h):
 		ox = mw - w + 64
 	elif ox < -64:
 		ox = -64
-	if h >= mh + 50:
-		oy = _ctrunc(mh - h, 2) + 50
-	elif oy + h >= mh + 50:
-		oy = mh - h + 50
+	bottom = False
+	if h >= mh + mwinh + 50:
+		oy, bottom = _ctrunc(mh - h, 2) + 50, 1
+	elif oy + h >= mh + mwinh + 50:
+		oy, bottom = mh - h + mwinh + 50, 2
 	elif oy < 0:
 		oy = 0
-	return ox + w // 2, oy + h // 2
+	return ox + w // 2, oy + h // 2, bottom
 
 
 def Aim(cur, now):
@@ -505,11 +508,20 @@ def Aim(cur, now):
 	# the mouse point is the area point under SDL's mouse, which a WM_MOUSELEAVE on the hidden desktop moves to
 	# garbage after every posted move (harness-aim-view-position): once a centred view has settled, a point far
 	# from where the view must be is that garbage, so aim from the estimate instead
-	est = ViewCentre(x, y, w, h) if "settle" in a else None
+	est = ViewCentre(x, y, w, h, _aim_mwinh[0]) if "settle" in a else None
 	used = "mouse"
 	if est:
+		est, bottom = est[:2], est[2]
 		off = (m[0] - est[0], m[1] - est[1])
-		if abs(off[0]) <= AIM_EST_TOL and abs(off[1]) <= AIM_EST_TOL:
+		# by the bottom edge the clamp also allows the message window's height, which GUIScript cannot read:
+		# the view centre is anywhere from the estimate down to the target (ds2_intr_first_visit: 156 px lower)
+		y_ok = abs(off[1]) <= AIM_EST_TOL or (bottom and est[1] <= m[1] <= y + AIM_EST_TOL)
+		if abs(off[0]) <= AIM_EST_TOL and y_ok:
+			if bottom == 2:
+				_aim_mwinh[0] = max(0, _aim_mwinh[0] + off[1])
+				off = (off[0], _aim_off[1])
+			elif bottom:
+				off = (off[0], _aim_off[1])
 			_aim_off[:] = off
 		elif now >= a["settle"]:
 			m, used = (est[0] + _aim_off[0], est[1] + _aim_off[1]), "view"
