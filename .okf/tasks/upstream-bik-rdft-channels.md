@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: stereo RDFT Bink audio is queued as one channel'
 description: 'BIKPlayer decodes RDFT-variant Bink audio as interleaved stereo but queues it with channels = 1 at the base sample rate, so such movies would play at half speed on OpenAL (and on SDL since pr-music-channels). Queue header.channels instead; needs a sample movie to test.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 9
 size: S
 depends_on: [/tasks/upstream-music-channels.md]
@@ -32,3 +32,14 @@ Stereo Bink movies without the DCT flag play their sound at the right speed on b
 
 ## Done when
 A commit on `pr-bik-rdft-channels` is ready to push; `task_state: needs-user`. If no RDFT test file can be found, set `needs-user` asking for one.
+
+## Progress (2026-12-05)
+- **Commit** `d113c4d37` on `pr-bik-rdft-channels` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-bik-rdft-channels`, base upstream/master 722720dd5): `BIKPlayer: queue RDFT audio with its real channel count` — `DecodeAudioFrame` queues `header.channels` instead of `s_channels`, with a one-line comment. Signed (`G`). Not pushed.
+- **Test files** (all `BIKi`, stereo; no mono Bink file on this PC among 76 scanned): RDFT `Pool of Radiance - Ruins of Myth Drannor/data/Bink/death.bik` (12 s) and `logo.bik` (2.4 s), flags 0xe000; DCT `NWN2 Complete/Movies/NvidiaLogo.bik` (44.1 kHz) and `OEIlogo.bik` (48 kHz), flags 0x7000.
+- **Method**: demo game copy in `D:\Downloads\gemrb\gemrb-build\bik-test\` with `Start.py` patched to `PlayMovie("TESTMOV")` then quit; the movie copied to `game/movies/TESTMOV.mve` (BIKPlayer registers the `mve` extension; movies are only looked up in the `movies` folder; the folder needs a second file, see [upstream-single-file-dir-empty](/tasks/upstream-single-file-dir-empty.md)); GemRB on a hidden desktop (`harness.HiddenProcess`); output captured as in [upstream-music-channels](/tasks/upstream-music-channels.md) (OpenAL Soft wave writer, SDL disk driver); pitch ratio = best shift of the log-frequency power spectrum against ffmpeg's decode. Scratch script `build/biktest.py` (not kept). Pitfalls: MSVC builds have no BIKPlayer unless configured with `-DHAVE_LDEXPF=1` ([upstream-bik-msvc-ldexpf](/tasks/upstream-bik-msvc-ldexpf.md)); a copied install loads plugins from its original path unless the cfg sets `PluginsPath`.
+- **Results** (baseline = the same tree before the fix):
+  - RDFT stereo, baseline: pitch ratio 0.501 on OpenAL, 0.499 on SDLAudio (SDL also played 23.9 s of sound for a 11.9 s track).
+  - RDFT stereo, fixed: 1.000 on both, durations match (11.94/12.11 s, 2.10 s).
+  - DCT stereo 44.1 and 48 kHz: 1.000 on both backends before and after.
+- **Mono** untested: `header.channels` is 0 for mono tracks (never read from the file), so mono Bink audio was already broken in both variants; this change does not make it worse. Filed [upstream-bik-mono-audio](/tasks/upstream-bik-mono-audio.md).
+- `tools/upstream_check.py lint`: 0 findings.
