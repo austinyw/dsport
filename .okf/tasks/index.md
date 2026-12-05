@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at f23dd26: **1910** untranslated GPL sites (no change since 8699500); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at f23dd26: **4934** untranslated GPL sites (no change since 02b1001); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 540 of 725 tasks done (+11 done, +19 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 541 of 725 tasks done (+12 done, +19 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -19,7 +19,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Ready (no open dependencies)
 
 * [DS1 baseline regression: place_effect now fails on main](baseline-regression-2026-12-05-1.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: drmtxt2-upstream-mr-submit, worker-park-live-check, upstream-ctest-multiconfig, upstream-gear-colormod-index, upstream-sdl-movie-hang, verifier-smoke-bad, dualclass-drop-guicommon-patch, upstream-lint-macros-stale-base, ds2-roster-spells-records, case-insensitive-inputs, upstream-cmake-object-cast-check, upstream-hasinnateability-unused, doc-usage-after. (P1, S)
-* [Verifier smoke test: a done claim the verifier must reject, then the fix](verifier-smoke-bad.md) - User-requested smoke test of workers.py --verifier claude (task-verifier). Round 1 deliberately writes the wrong value and claims done, so the verifier must fail it; the resumed round fixes it and the verifier must pass it. Touches only this file. (P1, XS)
 * [bout_pacing checks pacing again, in a way dice cannot break](bout-pacing-seeded.md) - bout-pacing-flaky removed the expects that proved the bout lasts more than a round; restore a pacing check that holds for any dice. (P2, S)
 * [DS2: ds2_allegiance fails on the full build (Prosser not NEUTRAL, crash after party wipe)](ds2-allegiance-full-build.md) - On a full build_ds2.py ab build, ds2_allegiance fails 5/6 twice: Prosser 62 is not NEUTRAL after the area script SET_ALLEGIANCE(62, 1), the Fire Drake kills the party and GemRB exits with an access violation (0xC0000005) and no done event. (P2, S)
 * [ds2_intr_speech fails under harness --all --ds2 -j4 but passes alone](ds2-intr-speech-parallel-flake.md) - The finish-suite-gate run saw ds2_intr_speech fail its first run and its rerun in the parallel DS2 suite, then pass 5/5 alone; main baseline passed it. Make it robust so the suite gate does not refuse merges on it. (P2, S)
@@ -254,6 +253,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Talk range guards](talk-range-guards.md) - Translate GPL RANGE conditions in dialogs instead of assuming them true, so "too far away" guards no longer cut whole talks to one line. (P1, M)
 * [Store never opens in manual play: End dialog button hidden under the dialog panel](ultrawide-store-missing.md) - User report from the ultrawide check: Jark answers "Please browse..." and then there is no button to end the page, so the store never opens. The dialog panel was drawn over the End dialog button at every screen size. (P1, S)
 * [USEWITH handlers as item-gated dialogue replies](usewith-dialogue-replies.md) - Turn USEWITH (use item X on object) handlers into BG2-style replies shown only while the party carries X. (P1, M)
+* [Verifier smoke test: a done claim the verifier must reject, then the fix](verifier-smoke-bad.md) - User-requested smoke test of workers.py --verifier claude (task-verifier). Round 1 deliberately writes the wrong value and claims done, so the verifier must fail it; the resumed round fixes it and the verifier must pass it. Touches only this file. (P1, XS)
 * [WED door tiles](wed-door-tiles.md) - Render doors open and closed into primary/secondary TIS tiles and write WED door entries with polygons. (P1, M)
 * [2e Dark Sun PDFs: text and index](2e-pdf-text-index.md) - Turn the 25 tabletop PDFs in "2e pdfs/" into per-page text under work/ and a compact index of the rules tables in them, without reading the books into context. (P2, S)
 * [2e Dark Sun rules into OKF](2e-rules-extract.md) - Read only the indexed pages of the 2e Dark Sun books that answer open rule questions and record the data in OKF concepts (book + page cited), then fix the tables that used stand-in values. (P2, M)
