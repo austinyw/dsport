@@ -3,7 +3,7 @@ type: task
 title: 'Offer GemRB upstream a fix for the quicksave/rest crash with every PC dead'
 description: 'In protagonist mode 2 (IWD) the death screen opens 10 ticks after the last PC is STATE_DEAD; a quicksave or rest key in those ticks reaches GetPC(0, true) == nullptr in CanSave / CanPartyRest and crashes. Reproduced on 0.9.5; same code on master.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 6
 size: S
 verify_none: 'upstream GemRB fix; its proof is tests/repro/all_pcs_dead_{save,rest,control}.json, outside the suite, run with DS_GEMRB on the patched install (results in the task)'
