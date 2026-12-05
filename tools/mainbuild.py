@@ -39,6 +39,7 @@ on the worktree's own build.
 import json, os, re, shutil, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths, buildlock
+from gff import game_file
 
 NEXT = os.path.join(paths.OUT, '.next')            # staging OUT for the rebuild
 OLD = os.path.join(paths.OUT, '.old')              # the replaced game, removed after a swap
@@ -72,7 +73,7 @@ BASELINE, BASELINE_LOG = baseline_file(paths.DS1), baseline_file(paths.DS1, 'txt
 
 def ds2_present():
     """The DS2 install and its dumped records are there (build_ds2.py needs both); DS_NO_DS2=1 turns DS2 off."""
-    return DS2_ON and os.path.isfile(os.path.join(paths.DS2_DATA, 'OBJEX.GFF')) and os.path.isdir(paths.DS2_RECORDS)
+    return DS2_ON and os.path.isfile(game_file(paths.DS2_DATA, 'OBJEX.GFF')) and os.path.isdir(paths.DS2_RECORDS)
 
 
 def games():
@@ -284,6 +285,27 @@ def read_baseline(lay=paths.DS1):
         return None
 
 
+def history_file(lay=paths.DS1):
+    """Every baseline of game `lay`, one JSON line each (at, head, failed, flaky, summary), oldest first: the suite
+    gate reads main's baseline as a branch last saw it (receipt.fork_baseline)."""
+    return os.path.join(paths.OUT, f'baseline-history-{lay.name}.jsonl')
+
+
+def read_history(lay=paths.DS1):
+    """The baselines of `history_file` plus the current one if it is not the last line (older baselines, from before
+    the history, are lost)."""
+    hist = []
+    try:
+        with open(history_file(lay), encoding='utf-8') as f:
+            hist = [json.loads(l) for l in f if l.strip()]
+    except (OSError, ValueError):
+        pass
+    cur = read_baseline(lay)
+    if cur and cur.get('head') and (not hist or hist[-1].get('at') != cur.get('at')):
+        hist.append(cur)
+    return hist
+
+
 def baseline_current(lay=paths.DS1):
     """The saved baseline of game `lay` if it was run on the game (GUIScripts included) and scenarios this checkout
     has now, else None."""
@@ -325,6 +347,8 @@ def run_baseline(lay=paths.DS1):
     prev = read_baseline(lay)
     with open(baseline_file(lay), 'w', encoding='utf-8') as f:
         json.dump(data, f, indent=1)
+    with open(history_file(lay), 'a', encoding='utf-8') as f:
+        f.write(json.dumps({k: data[k] for k in ('at', 'head', 'failed', 'flaky', 'summary')}) + '\n')
     with open(baseline_file(lay, 'txt'), 'w', encoding='utf-8') as f:
         f.write(r.stdout + r.stderr)
     log(f'baseline {lay.name}: {data["summary"]}' + (f'; failing: {", ".join(failed)}' if failed else ''))

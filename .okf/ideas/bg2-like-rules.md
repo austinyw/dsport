@@ -21,3 +21,5 @@ GemRB and Dark Sun both use AD&D 2e but interpret it differently. Where possible
 
 ## Tasks
 - [Phase 4: Dark Sun rules and UI](/tasks/phase-4-rules-ui.md)
+- [rules-ds-vs-bg2-audit](/tasks/rules-ds-vs-bg2-audit.md)
+- [rules-level-up-all-classes](/tasks/rules-level-up-all-classes.md)

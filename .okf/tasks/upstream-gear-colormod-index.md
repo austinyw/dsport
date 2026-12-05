@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: gear colour modifications (opcode 8/9 on 0x1_-0x3_) tint the wrong palette'
 description: 'Actor::SetColorMod stores a location 0xL_ mod at ColorMods[8*L + role] (L = 0 body, 1 weapon, 2 offhand, 3 helmet), but CharAnimations reads ColorMods[8 * PaletteType], and CheckColorMod marks change[location >> 3]: a weapon glow lands on MAIN_2 and the WEAPON palette reads block 5. Same PaletteType-vs-byte mixup as upstream-gear-palette-shift.'
 status: draft
-task_state: done
+task_state: open
 parent: upstream-gear-palette-shift
 priority: 7
 size: S
@@ -35,3 +35,5 @@ A fix with a unit test, ready for an upstream issue + PR (split into a needs-use
 - `upstream_check.py lint` 0 findings; clang-format 17 clean on the changed lines (removed the blank line before the namespace's closing brace in the test file, which clang-format flagged next to the new test).
 - Texts: `D:\Downloads\gemrb\pr-text\issue-gear-colormod-index.md`, `pr-gear-colormod-index.md`. Submit: [upstream-gear-colormod-index-submit](/tasks/upstream-gear-colormod-index-submit.md) (opens after the gear-palette-shift PR).
 - `/code-review medium` on the commit: 1 important (`PulseRGBModifiers` still flagged `change[i >> 3]`: fixed, with the pulse test), 1 nit taken (pulse test), 1 nit skipped (`ColorMods` sized 64 where 32 are used: no behaviour change, kept the diff small), 1 pre-existing filed as [upstream-colormod-constant-refresh](/tasks/upstream-colormod-constant-refresh.md) (proposed).
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: Only a live unit test, not checked in a real game; show the tint landing on the wrong and then the right part in a running game.

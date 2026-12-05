@@ -1,0 +1,147 @@
+{
+  "name": "ds2_ward_door",
+  "about": "DS2 warded door to region 67 (task ds2-ward-door-stairs). Door 2974 in D2RG32 has four USEWITH handlers (GPL 146@0x04fe registers items 30000/30002/30001/30003, all to GPL 137@0x0001); each item clears its ward by setting a bit of the door's own object field 7 (obj_special(0x2c).7 after SET_OTHER(gname[8])), translated to the per-object global F7_2974 (core.field7_var; BitGlobal OR in the ward dialogs). The handlers are run as their W reply would start them (TW2974 = UW2974 = k; in game TW2974 only holds the last registration, see task ds2-usewith-multi-item). Handlers 1/2/3 open S137AB7E/S13759FD/S137D36A (bits 1/4/2), handler 4 opens S137E467 (bit 8, XP); with all four bits set handler 4 opens S13756C4 'Do you go down the stairs?', whose Yes takes the party to D2RG43 (region 67). The portal on from D2RG43 to D2RG44 (D2RG4305) is in task ds2-portal-d2rg44-scenario.",
+  "game": "ds2",
+  "timeout": 180,
+  "steps": [
+    {
+      "wait": 500
+    },
+    {
+      "expect": "AreaCheckObject(\"D2RG32\",Player1)",
+      "label": "the party starts in D2RG32"
+    },
+    {
+      "expect": "Global(\"F7_2974\",\"GLOBAL\",0)",
+      "label": "all four wards are on"
+    },
+    {
+      "do": "SetGlobal(\"GN029\",\"GLOBAL\",7)",
+      "time": 100
+    },
+    {
+      "do": "SetGlobal(\"TW2974\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "do": "SetGlobal(\"UW2974\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "dialog": "S137AB7E"
+    },
+    {
+      "continue": true
+    },
+    {
+      "until": "Global(\"F7_2974\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Global(\"F7_2974\",\"GLOBAL\",1)",
+      "label": "item 30000 cleared ward bit 1"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "SetGlobal(\"TW2974\",\"GLOBAL\",2)",
+      "time": 100
+    },
+    {
+      "do": "SetGlobal(\"UW2974\",\"GLOBAL\",2)",
+      "time": 100
+    },
+    {
+      "dialog": "S13759FD"
+    },
+    {
+      "continue": true
+    },
+    {
+      "until": "Global(\"F7_2974\",\"GLOBAL\",5)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Global(\"F7_2974\",\"GLOBAL\",5)",
+      "label": "item 30002 cleared ward bit 4"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "SetGlobal(\"TW2974\",\"GLOBAL\",3)",
+      "time": 100
+    },
+    {
+      "do": "SetGlobal(\"UW2974\",\"GLOBAL\",3)",
+      "time": 100
+    },
+    {
+      "dialog": "S137D36A"
+    },
+    {
+      "continue": true
+    },
+    {
+      "until": "Global(\"F7_2974\",\"GLOBAL\",7)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Global(\"F7_2974\",\"GLOBAL\",7)",
+      "label": "item 30001 cleared ward bit 2"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "SetGlobal(\"TW2974\",\"GLOBAL\",4)",
+      "time": 100
+    },
+    {
+      "do": "SetGlobal(\"UW2974\",\"GLOBAL\",4)",
+      "time": 100
+    },
+    {
+      "dialog": "S137E467"
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "until": "Global(\"F7_2974\",\"GLOBAL\",15)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Global(\"F7_2974\",\"GLOBAL\",15)",
+      "label": "item 30003 cleared the last ward (bit 8)"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "do": "SetGlobal(\"UW2974\",\"GLOBAL\",4)",
+      "time": 100
+    },
+    {
+      "dialog": "S13756C4"
+    },
+    {
+      "say": "Yes"
+    },
+    {
+      "until": "AreaCheckObject(\"D2RG43\",Player1)",
+      "timeout": 15000
+    },
+    {
+      "expect": "AreaCheckObject(\"D2RG43\",Player1)",
+      "label": "with the wards off, 'Yes' takes the party down to D2RG43"
+    }
+  ]
+}

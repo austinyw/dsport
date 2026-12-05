@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: the remaining text-script delimiter skips step past the end of the string'
 description: 'ParseText.cpp still skips a quote, "]", ")" or "," with a blind src++ in ParseObject, ParseIdsTarget and the string case, so truncated text actions and triggers read past the string; verify each, fix without rejecting what parses today.'
 status: draft
-task_state: done
+task_state: open
 priority: 6
 size: S
 depends_on: [/tasks/upstream-text-action-param-overrun.md]
@@ -44,3 +44,5 @@ Signed commits on `pr-text-param-blind-skips` with issue and PR texts, and its `
 - Final build re-probed with `OpenDoor(Player1` / `OpenDoor(Player1)` added: same compiles as before, alive 15 s.
 - Unit tests: 280 passed, only the 2 known VFS failures. clang-format 17 clean on changed lines, `upstream_check.py lint` 0 findings.
 - Texts: `D:\Downloads\gemrb\pr-text\issue-text-param-blind-skips.md`, `pr-text-param-blind-skips.md` (placeholders for the overrun PR's issue/PR numbers). Submit task: [upstream-text-param-blind-skips-submit](/tasks/upstream-text-param-blind-skips-submit.md).
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: The task notes say "unverified"; reproduce with real script text in a running game.

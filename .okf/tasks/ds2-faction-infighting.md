@@ -3,7 +3,7 @@ type: task
 title: 'DS2: monster faction infighting (allegiances 2, 3, 8..11)'
 description: 'IE has one ally/enemy axis; DS2 allegiances 2/3/8..11 fight each other (hostility matrix at DS2 EXE 0x237dd). ds2-allegiance-ea collapses 2/3 to NEUTRAL and 8..11 to ENEMY, so these fights never happen.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 8
 size: M
 depends_on: []

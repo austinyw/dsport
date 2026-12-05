@@ -3,7 +3,7 @@ type: task
 title: 'place_effect scenario: TL32 already set at start'
 description: 'tests/scenarios place_effect fails twice in a serial rerun on the sprite3d-gear-colours build: its first expect Global("TL32","GLOBAL",0) ("in-sight trigger not armed before") finds 1. Check on main and fix the scenario or the script that sets it.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
@@ -26,3 +26,5 @@ generated:
 
 ## Done when
 `place_effect` passes three times in a row on main, or the cause is filed.
+
+Closed (user, 2026-12-05): superseded by [baseline-regression-2026-12-05-1](/tasks/baseline-regression-2026-12-05-1.md) (03a8b73), which fixes the same TL32 arm race in `place_effect.json`: D1RG03 sets `DS_AREA` and `PD1RG03_ARM` in the same first-tick block and its resume ticks never touch TL32 or the arm, so main's two `until`s are enough and this branch's extra `PD1RG03 = 0` wait adds nothing. The branch was dropped; its pitfalls note (lost posted clicks) was carried to main.

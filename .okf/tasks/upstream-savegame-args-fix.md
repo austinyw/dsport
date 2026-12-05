@@ -1,0 +1,36 @@
+---
+type: task
+title: 'GemRB.SaveGame: pick the call form by the first argument, fix the docstring example, return NULL on a bad preview (upstream PR)'
+description: 'Upstream fix for the three GemRB_SaveGame argument bugs found by upstream-savegame-args: SaveGame(slot, version) reads an int as a string (UB), the docstring example saves then raises SystemError, a bad preview returns with an exception set.'
+status: draft
+task_state: open
+parent: upstream-savegame-args
+priority: 8
+size: S
+depends_on: [/tasks/upstream-savegame-preview-null.md]
+touches: [.okf/tasks/upstream-savegame-args-fix.md, .okf/tasks/upstream-savegame-args-fix-submit.md]
+tags: [gemrb, upstream, saves, claude-only]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-05T00:00:00Z
+---
+
+# GemRB.SaveGame argument parsing (upstream PR, work half)
+
+First half of the two-task shape ([GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md)); the user half is [upstream-savegame-args-fix-submit](/tasks/upstream-savegame-args-fix-submit.md). Findings and source trace: [upstream-savegame-args](/tasks/upstream-savegame-args.md), "Findings".
+
+## Goal
+A signed commit on a `pr-upstream-savegame-args` branch (from upstream/master, or on top of `pr-upstream-savegame-preview-null` if that PR is still open: same function) plus issue and PR drafts in `D:\Downloads\gemrb\pr-text\`.
+
+## Fix sketch (`gemrb/plugins/GUIScript/GUIScript.cpp`, `GemRB_SaveGame`)
+- Choose the form by the first argument: `PyLong_Check(PyTuple_GetItem(args, 0))` → `"i|iO"` (slot), else `"OO|iO"` (save object or None, description). Drop the parse-failure fallback and its `PyErr_Clear`.
+- In the object form, require `folder` to be a str (`PyUnicode_Check`, else `TypeError`); a non-None `obj` whose `CObject<SaveGame>` is empty → return `nullptr` (exception already set by `PyCapsule_GetPointer`).
+- `preview` not None and `SpriteFromPy` empty with `PyErr_Occurred()` → return `nullptr`. (A str preview is a valid resref for `SpriteFromPy`.)
+- Docstring example: `GemRB.SaveGame (None, 'After meeting Dhall')` (new save) and a slot example such as `GemRB.SaveGame (1, -1, GemRB.GetGamePreview ())` (quicksave, as `GUISAVE.QuickSavePressed`); say that leaving out the preview saves an empty preview bmp.
+- Stock callers (`GUISAVE.py:160,197`, `pst/GUISAVE.py:283,286`) keep working: check each against the new dispatch.
+
+## Check
+Build the PR branch (`tools/gemrb_build.py`, /reference/gemrb-source-build.md), and in a running game (GUIScripts console or a scratch override script) call `GemRB.SaveGame (5, -1)`, `GemRB.SaveGame (None, 'x')`, `GemRB.SaveGame (None, 'x', -1, 3)` before and after: before = garbage/crash, saved-then-SystemError, SystemError; after = slot save, clean new save, TypeError. Quicksave and the save window still work. Then `/code-review medium <branch>`.
+
+## Done when
+Commit, drafts and test notes recorded; the -submit task carries the branch name and drafts.

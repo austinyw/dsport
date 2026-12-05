@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 9
 size: S
-depends_on: [/tasks/gemrb-crash-missing-animation.md]
+depends_on: [/tasks/ship-merged-upstream-fixes.md]
 touches: [tests/scenarios/upstream/missing_stance_anim.json]
 tags: [animation, gemrb, testing]
 generated:
@@ -25,3 +25,7 @@ generated:
 
 ## Done when
 `git mv tests/scenarios/upstream/missing_stance_anim.json tests/scenarios/`, and `harness.py --all` passes on the target GemRB.
+
+Note (2026-12-05): #2614 is merged into GemRB master (`5022329cc`); still waits for a GemRB release the port ships.
+
+**Reopened (user, 2026-12-05):** no longer waits for a GemRB release. Players will run a release new enough to have the fix (the port may require it), so drop the workaround once [ship-merged-upstream-fixes](/tasks/ship-merged-upstream-fixes.md) has put the fix on `ship-install`, and validate there.

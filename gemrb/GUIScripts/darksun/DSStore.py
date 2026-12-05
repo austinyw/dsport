@@ -121,8 +121,13 @@ def OpenStoreWindow():
 
 
 def Services():
-	"""The store's services in button order (GetStore's StoreButtons, without the empty ones)."""
-	return [a for a in S["store"]["StoreButtons"] if a is not None]
+	"""The store's services in button order (GetStore's StoreButtons, without the empty ones). GemRB keeps
+	buy/sell as a plain store's mandatory first service; a store whose flags allow neither buying nor
+	selling (Algernon's identify-only ST000078, task identify-algernon-scribe) drops it."""
+	acts = [a for a in S["store"]["StoreButtons"] if a is not None]
+	if not S["store"].get("StoreFlags", 3) & 3 and len(acts) > 1:
+		acts = [a for a in acts if a != BUYSELL]
+	return acts
 
 
 def SetupServices():
@@ -145,14 +150,21 @@ def SetupServices():
 		else:
 			b.SetVisible(False)
 			b.OnPress(None)
-	ShowService(acts[0] if acts else BUYSELL)
+	ShowService(acts[0] if acts else BUYSELL, True)
 
 
-def ShowService(action):
+def ShowService(action, fresh=False):
 	"""Switch the window to one of the store's services: buy/sell is the shopping view, the others draw
-	into the panel (PANELS) or, without a screen yet, name the service there."""
+	into the panel (PANELS) or, without a screen yet, name the service there. Clicking the service already
+	shown changes nothing (it kept the drink choice and the rumours heard; task store-ui-service-bugs);
+	fresh (a store opened) always sets the view up anew."""
 	win = S["win"]
 	if not win:
+		return
+	if action == S["view"] and not fresh:
+		for i in range(SERVICES):
+			b = win.GetControl(SERVICE + i)
+			b.SetState(IE_GUI_BUTTON_SELECTED if b.Value == action else IE_GUI_BUTTON_ENABLED)
 		return
 	if action != S["view"] and S["pc"]:
 		Unselect(S["pc"])    # marks belong to the shopping view; leaving it drops them
@@ -371,8 +383,10 @@ def ItemInfo(btn, stock):
 	"""Right-click on a row: the item's description (task store-item-info). Reuses the inventory's item
 	info window (GUIINV.chu window 5 through InventoryCommon.UpdateItemDisplay), shown modal above the
 	store; its close button returns to the store with the marks unchanged. Display only: in a shop the
-	window offers no use/drink/read button, and an unidentified stock entry gets no identify button
-	(it would act on the character's own slot of the same number)."""
+	window offers no use/drink/read button, and an unidentified item gets no identify button: on a
+	stock entry it would act on the character's own slot of the same number, and on a backpack item it
+	would run InventoryCommon's identify, whose window state the store never sets up or redraws (the
+	store's identify service is the way; task store-ui-service-bugs)."""
 	if stock:
 		i = btn.Value + (GemRB.GetVar("DSStoreLeftTop") or 0)
 		if i >= S["store"]["StoreItemCount"]:
@@ -390,12 +404,11 @@ def ItemInfo(btn, stock):
 	win.AddAlias("WIN_DSITEMINFO")
 	# itemtype bits as DisplayItem: 2 = unidentified, 1 = own inventory (adds use buttons; never here)
 	InventoryCommon.UpdateItemDisplay(win, slot, 0 if slot["Flags"] & IE_INV_ITEM_IDENTIFIED else 2)
-	if stock:
-		b = win.GetControl(8)
-		b.SetText("")
-		b.SetState(IE_GUI_BUTTON_LOCKED)
-		b.SetFlags(IE_GUI_BUTTON_NO_IMAGE, OP_SET)
-		b.OnPress(None)
+	b = win.GetControl(8)
+	b.SetText("")
+	b.SetState(IE_GUI_BUTTON_LOCKED)
+	b.SetFlags(IE_GUI_BUTTON_NO_IMAGE, OP_SET)
+	b.OnPress(None)
 	print("[DSStore] info %s" % slot["ItemResRef"])
 
 
@@ -551,7 +564,7 @@ def RedrawDrinks(win, st):
 		lbl.SetText("%s\n%d gold" % (GemRB.GetString(d["DrinkName"]), d["Price"]))
 	price = GemRB.GetStoreDrink(S["drink"])["Price"] if 0 <= S["drink"] < count else 0
 	win.GetControl(LBL + 0x30).SetText("Cost: %d" % price)
-	ok = price and price <= GemRB.GameGetPartyGold()
+	ok = 0 <= S["drink"] < count and price <= GemRB.GameGetPartyGold()   # a free drink is still a drink
 	win.GetControl(BTN_BUY).SetState(IE_GUI_BUTTON_ENABLED if ok else IE_GUI_BUTTON_DISABLED)
 
 
@@ -592,7 +605,10 @@ def DrinkPressed():
 
 
 def Unselect(pc):
-	"""Drop all selections, so none carries over to another character or the next visit."""
+	"""Drop all selections, so none carries over to another character or the next visit. Covers the
+	identify marks too: GemRB 0.9.5's IsValidStoreItem reports SHOP_SELECT on any selected item (even one
+	the store does not buy), and ChangeStoreItem with SHOP_SELECT plus SHOP_SELL or SHOP_ID runs the same
+	branch, which toggles the backpack item's selected flag (GUIScript.cpp ChangeSelectedStoreItem)."""
 	st = GemRB.GetStore()
 	if not st:
 		return

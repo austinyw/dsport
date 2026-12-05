@@ -3,7 +3,7 @@ type: task
 title: 'DS1: only preservers may use scrolls; name scrolls by their spell'
 description: 'DS1 lets only preservers use scrolls (cluebook p124), but the converted scroll''s cast header has no class usability, so any PC can cast it. All 19 scrolls are also just named "Scroll".'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-scroll-learning-int
 priority: 6
 size: S
