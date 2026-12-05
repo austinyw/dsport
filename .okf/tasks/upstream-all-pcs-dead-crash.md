@@ -3,7 +3,7 @@ type: task
 title: 'Offer GemRB upstream a fix for the quicksave/rest crash with every PC dead'
 description: 'In protagonist mode 2 (IWD) the death screen opens 10 ticks after the last PC is STATE_DEAD; a quicksave or rest key in those ticks reaches GetPC(0, true) == nullptr in CanSave / CanPartyRest and crashes. Reproduced on 0.9.5; same code on master.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 6
 size: S
 verify_none: 'upstream GemRB fix; its proof is tests/repro/all_pcs_dead_{save,rest,control}.json, outside the suite, run with DS_GEMRB on the patched install (results in the task)'
@@ -45,3 +45,5 @@ A signed commit on `pr-upstream-all-pcs-dead-crash` with the fix, a test or writ
 ## Open question for the user (2026-12-04, merge blocked by the suite gate)
 The upstream work is done (above); only the dsport merge is stuck. `session.py finish` refuses: `ds2: no suite receipt`. `receipt.touched_games` treats `tests/repro/all_pcs_dead_*.json` (out-of-suite DS1 repros, not run by `--all`) as touching every game, so the branch needs a DS2 receipt too. In this worktree `build_ds2.py ab` + `harness.py --all --ds2` fail ds2_allegiance, ds2_death_give, ds2_journal_end, ds2_intr_speech (all four have open tasks on main: ds2-allegiance-full-build, ds2-death-give-handler-id, ds2-journal-end-trace-mismatch, ds2-intr-speech-parallel-flake), and main has no DS2 baseline for its commit, so no receipt and no accepted failures. DS1: 131/131 receipt (flaky arena_opening, place_effect).
 - Choose: (a) `session.py finish upstream-all-pcs-dead-crash --force "docs and out-of-suite repro json only"`, (b) wait until main has a DS2 baseline (or those four are fixed), then rerun `harness.py --all --ds2` here and finish, or (c) promote [receipt-repro-scope](/tasks/receipt-repro-scope.md) so `tests/repro/` stops asking for suite receipts.
+
+**Answer (user, 2026-12-05):** (c). [receipt-repro-scope](/tasks/receipt-repro-scope.md) now lives on main (open, P2; this branch's copy was removed so the merge does not conflict). When it is merged, rebase or merge main here, keep the DS1 receipt current, and run `session.py finish upstream-all-pcs-dead-crash`. The upstream PR is then re-verified under "Everything verified for real" ([GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md)) before upstream-all-pcs-dead-crash-submit.
