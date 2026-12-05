@@ -5,7 +5,8 @@ Usage (from the main checkout, in a plain PowerShell window, not inside a Claude
                                 [--verifier claude|off]
   .venv/Scripts/python.exe tools/workers.py --watch [LOG]
 
-Each worker loops: `session.py start --dry-run --agent claude`; if a task (or an orphan) is free, run
+Each worker loops: `session.py start --dry-run --agent claude --worker` (a worker never takes a task tagged
+`needs-quiet`, which needs no other GemRB running; not even with --task); if a task (or an orphan) is free, run
 `claude -p <prompt> --permission-mode auto --output-format stream-json --verbose` in the main checkout. That session does one
 task through the AGENTS.md session loop (start, work, finish; a blocker becomes task_state: needs-user)
 and exits, so every task starts with an empty context (the /clear of the manual loop). Nothing free:
@@ -77,7 +78,8 @@ through the AGENTS.md session loop, then stop.
 4. Every follow-up you find (including the work that waits for a needs-user answer) becomes a task file
    in .okf/tasks/ in this task's commit, without asking (AGENTS.md, "File follow-up tasks yourself"), with
    `task_state: proposed` and `parent: <this task's slug>`: the user promotes it before anyone claims it.
-   Only a fix for a failing suite scenario is filed `task_state: open` (priority 1-2).
+   Only a fix for a failing suite scenario is filed `task_state: open` (priority 1-2) with the tag
+   `suite-fix`; `session.py finish` turns any other `open` task your branch adds into `proposed`.
 5. Finish: stop every background task (TaskStop), ExitWorktree with keep, then in the main checkout
    `.venv/Scripts/python.exe tools/session.py finish <slug>`. If finish refuses the merge (the suite gate),
    do what it says in the worktree and finish again; never pass `--force` (the user's alone).{{finish_rule}}
@@ -197,7 +199,7 @@ def proposed_count():
 
 
 def task_free():
-    r = subprocess.run([paths.VENV, SESSION, 'start', '--dry-run', '--agent', 'claude'], cwd=MAIN,
+    r = subprocess.run([paths.VENV, SESSION, 'start', '--dry-run', '--agent', 'claude', '--worker'], cwd=MAIN,
                        capture_output=True, text=True)
     return r.returncode == 0, (r.stdout or r.stderr).strip().splitlines()[-1:] or ['']
 

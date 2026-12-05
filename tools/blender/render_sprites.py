@@ -49,7 +49,7 @@ PPM = opt('--ppm', 60.0)                # px per metre in the image plane, verti
 STRETCH = opt('--stretch', 1.1)         # vertical : horizontal scale of the figure; 1 = true orthographic
 ONLY = set(opt('--seq', '', str).split(',')) - {''}
 BODY = opt('--body', 'mannequin', str)
-GEAR_NAMES = [g for g in opt('--gear', 'sword,axe,shield,helmet', str).split(',') if g and g != 'none']
+GEAR_NAMES = [g for g in opt('--gear', 'all', str).split(',') if g and g != 'none']   # 'all': every GEAR item
 
 # mannequin bone -> MPFB default-rig bone; MPFB splits each limb in two (01 parent of 02): the 01 bone moves it
 MPFB_BONES = {'hips': 'root', 'spine': 'spine03', 'head': 'head',
@@ -227,21 +227,60 @@ def build_mpfb(facing):
 # a holdout, so GemRB draws it as an IE_ANI_TWENTYTWO overlay (sprite3d.GEAR names its ITM animation code).
 # gear: (anchor, [(primitive, size, offset, rotation deg)], material). An anchor is (mannequin bone, fraction
 # along it); offsets and rotations are in the mannequin's rest axes (arms hanging, -Y forward, +X left) and are
-# turned with the bone onto another rig (MPFB's A-pose arms). The hand point is the forearm's tail.
+# turned with the bone onto another rig (MPFB's A-pose arms). The hand point is the forearm's tail. A piece may
+# name its own material (5th element; the item's material otherwise), e.g. a wooden haft under a metal head.
+# Primitives: cube and cyl (unit size, along Z), sphere, cone (tip at +Z; rotation X 90 points it forward, -Y),
+# dome. One-handed weapons point forward from the fist (-Y), the long hafted ones (spear, halberd, staff) too, with
+# 0.4-0.5 m behind the hand; bow and crossbow sit in the left hand, the bow's limbs along Y so it stands upright
+# when the arm aims forward (seq_shoot), its tips bent towards the archer (+Z); the sling's strap hangs from the fist.
+WOOD = ('wood', (0.35, 0.22, 0.1), 'leather')
 GEAR = {
     'sword': (('forearm.R', 1.0), [('cube', (0.035, 0.66, 0.05), (0, -0.37, -0.02), (0, 0, 0)),     # blade
                                    ('cube', (0.20, 0.035, 0.04), (0, -0.05, -0.02), (0, 0, 0))],    # guard
               ('metal', (0.62, 0.62, 0.66), 'metal')),
-    'axe': (('forearm.R', 1.0), [('cyl', (0.022, 0.022, 0.62), (0, -0.25, -0.02), (90, 0, 0)),      # haft
+    'shortsword': (('forearm.R', 1.0), [('cube', (0.035, 0.42, 0.045), (0, -0.26, -0.02), (0, 0, 0)),
+                                        ('cube', (0.15, 0.03, 0.035), (0, -0.05, -0.02), (0, 0, 0))],
+                   ('metal', (0.62, 0.62, 0.66), 'metal')),
+    'dagger': (('forearm.R', 1.0), [('cube', (0.03, 0.24, 0.035), (0, -0.16, -0.02), (0, 0, 0)),
+                                    ('cube', (0.09, 0.025, 0.03), (0, -0.04, -0.02), (0, 0, 0))],
+               ('metal', (0.62, 0.62, 0.66), 'metal')),
+    'axe': (('forearm.R', 1.0), [('cyl', (0.022, 0.022, 0.62), (0, -0.25, -0.02), (90, 0, 0), WOOD),  # haft
                                  ('cube', (0.03, 0.15, 0.20), (0, -0.50, 0.06), (0, 0, 0))],        # head
             ('metal', (0.55, 0.55, 0.58), 'metal')),
+    'mace': (('forearm.R', 1.0), [('cyl', (0.02, 0.02, 0.50), (0, -0.20, -0.02), (90, 0, 0), WOOD),
+                                  ('sphere', (0.065, 0.065, 0.065), (0, -0.47, -0.02), (0, 0, 0)),
+                                  ('cube', (0.17, 0.04, 0.04), (0, -0.47, -0.02), (0, 0, 0)),        # flanges
+                                  ('cube', (0.04, 0.04, 0.17), (0, -0.47, -0.02), (0, 0, 0))],
+             ('metal', (0.55, 0.55, 0.58), 'metal')),
+    'spear': (('forearm.R', 1.0), [('cyl', (0.018, 0.018, 1.70), (0, -0.45, -0.02), (90, 0, 0), WOOD),
+                                   ('cone', (0.035, 0.035, 0.20), (0, -1.40, -0.02), (90, 0, 0))],
+              ('metal', (0.62, 0.62, 0.66), 'metal')),
+    'halberd': (('forearm.R', 1.0), [('cyl', (0.02, 0.02, 1.70), (0, -0.45, -0.02), (90, 0, 0), WOOD),
+                                     ('cube', (0.025, 0.16, 0.24), (0, -1.15, 0.10), (0, 0, 0)),     # blade
+                                     ('cube', (0.02, 0.05, 0.10), (0, -1.15, -0.10), (0, 0, 0)),     # back hook
+                                     ('cone', (0.03, 0.03, 0.18), (0, -1.38, -0.02), (90, 0, 0))],   # spike
+                ('metal', (0.55, 0.55, 0.58), 'metal')),
+    'staff': (('forearm.R', 1.0), [('cyl', (0.022, 0.022, 1.70), (0, -0.35, -0.02), (90, 0, 0))], WOOD),
+    'bow': (('forearm.L', 1.0), [('cyl', (0.016, 0.016, 0.66), (0, -0.32, 0.06), (79, 0, 0)),      # upper limb
+                                 ('cyl', (0.016, 0.016, 0.66), (0, 0.32, 0.06), (-79, 0, 0)),      # lower limb
+                                 ('cube', (0.03, 0.10, 0.035), (0, 0, 0), (0, 0, 0))], WOOD),      # grip
+    'crossbow': (('forearm.L', 1.0), [('cube', (0.05, 0.05, 0.55), (0, 0, 0.05), (0, 0, 0), WOOD),  # stock
+                                      ('cube', (0.56, 0.035, 0.035), (0, 0, -0.19), (0, 0, 0))],   # prod
+                 ('metal', (0.55, 0.55, 0.58), 'metal')),
+    'sling': (('forearm.R', 1.0), [('cyl', (0.006, 0.006, 0.36), (0, 0, -0.18), (0, 0, 0)),         # strap
+                                   ('sphere', (0.035, 0.025, 0.035), (0, 0, -0.38), (0, 0, 0))],   # pouch
+              ('leather', (0.3, 0.2, 0.1), 'leather')),
     'shield': (('forearm.L', 0.55), [('cyl', (0.24, 0.24, 0.035), (0.08, 0, 0), (0, 90, 0))],
                ('leather', (0.35, 0.22, 0.1), 'leather')),
     'helmet': (('head', 0.0), [('dome', (0.150, 0.155, 0.16), (0, 0.005, 0.135), (0, 0, 0))],
                ('metal', (0.5, 0.5, 0.52), 'metal')),
 }
-# mannequin bone -> (bone of the target rig, that rig's rest direction is compared with the mannequin's)
-MPFB_GEAR_BONES = {'forearm.R': 'lowerarm01.R', 'forearm.L': 'lowerarm01.L', 'head': 'head'}
+# mannequin bone -> ((first, last bone of the target rig's span: its head-to-tail is compared with the mannequin
+# bone's, and frac runs along it), grip bone or None). MPFB splits the forearm in two (lowerarm01 ends mid-forearm)
+# and has a hand: an anchor at the forearm's tail (frac 1.0, the mannequin's hand point) goes to the grip bone's
+# tail instead (metacarpal2, the base of the middle finger, where a fist closes round a hilt) and follows that bone.
+MPFB_GEAR_BONES = {'forearm.R': (('lowerarm01.R', 'lowerarm02.R'), 'metacarpal2.R'),
+                   'forearm.L': (('lowerarm01.L', 'lowerarm02.L'), 'metacarpal2.L'), 'head': (('head', 'head'), None)}
 
 
 def build_gear(man, rig, bone_map, names):
@@ -249,17 +288,22 @@ def build_gear(man, rig, bone_map, names):
     import bmesh
     bpy.context.view_layer.update()
     out = {}
-    for name in names:
-        (mbone, frac), pieces, (mname, rgb, role) = GEAR[name]
+    for name in (list(GEAR) if names == ['all'] else names):
+        (mbone, frac), pieces, item_mat = GEAR[name]
+        mats = list(dict.fromkeys([item_mat] + [p[4] for p in pieces if len(p) > 4]))
         mb = man.data.bones[mbone]
         m_head, m_tail = man.matrix_world @ mb.head_local, man.matrix_world @ mb.tail_local
-        tb = rig.data.bones[bone_map.get(mbone, mbone)]
-        t_head, t_tail = rig.matrix_world @ tb.head_local, rig.matrix_world @ tb.tail_local
+        (first, last), grip = bone_map.get(mbone, ((mbone, mbone), None))
+        tb = rig.data.bones[last]
+        t_head, t_tail = rig.matrix_world @ rig.data.bones[first].head_local, rig.matrix_world @ tb.tail_local
         q = (m_tail - m_head).rotation_difference(t_tail - t_head)
         scale = (t_tail - t_head).length / (m_tail - m_head).length if mbone == 'head' else 1.0
         anchor = t_head + (t_tail - t_head) * frac
+        if grip and frac == 1.0:
+            tb = rig.data.bones[grip]
+            anchor = rig.matrix_world @ tb.tail_local
         bm = bmesh.new()
-        for kind, size, off, rot in pieces:
+        for kind, size, off, rot, *pmat in pieces:
             local = (Matrix.Translation(Vector(off) * scale)
                      @ (Matrix.Rotation(math.radians(rot[2]), 4, 'Z') @ Matrix.Rotation(math.radians(rot[1]), 4, 'Y')
                         @ Matrix.Rotation(math.radians(rot[0]), 4, 'X'))
@@ -267,12 +311,17 @@ def build_gear(man, rig, bone_map, names):
             piece = bmesh.new()
             if kind == 'cube':
                 bmesh.ops.create_cube(piece, size=1)
-            elif kind == 'cyl':
-                bmesh.ops.create_cone(piece, cap_ends=True, segments=16, radius1=1, radius2=1, depth=1)
+            elif kind in ('cyl', 'cone'):
+                bmesh.ops.create_cone(piece, cap_ends=True, segments=16, radius1=1,
+                                      radius2=1 if kind == 'cyl' else 0, depth=1)
+            elif kind == 'sphere':
+                bmesh.ops.create_uvsphere(piece, u_segments=16, v_segments=8, radius=1)
             else:                                   # dome: the upper half of a sphere, open at the bottom
                 bmesh.ops.create_uvsphere(piece, u_segments=16, v_segments=8, radius=1)
                 bmesh.ops.delete(piece, geom=[v for v in piece.verts if v.co.z < -0.01], context='VERTS')
             bmesh.ops.transform(piece, matrix=local, verts=piece.verts)
+            for f in piece.faces:
+                f.material_index = mats.index(pmat[0] if pmat else item_mat)
             tmp = bpy.data.meshes.new('tmp')
             piece.to_mesh(tmp)
             piece.free()
@@ -281,7 +330,8 @@ def build_gear(man, rig, bone_map, names):
         mesh = bpy.data.meshes.new(name)
         bm.to_mesh(mesh)
         bm.free()
-        mesh.materials.append(material(mname, rgb, role))
+        for mname, rgb, role in mats:
+            mesh.materials.append(material(mname, rgb, role))
         o = bpy.data.objects.new(name, mesh)
         bpy.context.scene.collection.objects.link(o)
         o.matrix_world = Matrix.Translation(anchor) @ q.to_matrix().to_4x4()

@@ -28,6 +28,8 @@ SNIP = 150
 READ_FIRST = 4     # most READ FIRST lines session.py start prints
 FLOOR = 0.5        # share of the query's idf weight a READ FIRST match must carry: on the 2026-12-04 open tasks
                    # hub pages (translator-internals, scenario-format, gemrb-reference) matched at 0.25-0.45
+FLOOR_MORE = 0.7   # the floor for the further dsport concepts after the best one: in 40 worker runs (2026-12-04,
+                   # read_first_usage.py) workers opened 8 of 54 such lines before their first edit, all at 0.75+
 NO_SIDE = ('project', 'testing', 'reference', 'tasks')   # .okf/ folders whose GemRB side read_first never follows
 SRCS = ('dsport', 'gemrb', 'doc', 'pitfalls')
 STOP = set('a an and are as at be by for from in into is it its of on or the to with without one when '
@@ -314,7 +316,8 @@ def read_first(slug, n=READ_FIRST, floor=FLOOR):
         add(pits[0][2], 'READ FIRST %s:%s - Pitfalls (matching entries)' % (
             _show(pits[0][2]), ','.join(str(h[3]) for h in pits)))
     for h in ds[1:]:
-        add(h[2], _line(h[2], h[3], h[4]))
+        if h[0][4] >= max(floor, FLOOR_MORE):
+            add(h[2], _line(h[2], h[3], h[4]))
     return out[:n]
 
 

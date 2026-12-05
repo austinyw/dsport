@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: weapon, offhand and helmet parts always get colour gradient 0'
 description: 'CharAnimations::SetupColors passes the PaletteType value (WEAPON 5, OFFHAND 6, HELMET 7) to SetupPaperdollColours, which shifts each colour stat by 8*type clamped to 31, so gear parts read only bit 31 instead of byte 1/2/3 and item colour effects (opcode 7, 0x1_/0x2_/0x3_) never show; fix and file upstream.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: []
@@ -27,3 +27,12 @@ Gear overlays of a recoloured animation (avatars.2da `PALETTE` 0) take their col
 
 ## Done when
 A fix with a GemRB test or minimal reproduction, ready for an upstream issue + PR (split into a needs-user `-submit` task as usual).
+
+## Result (2026-12-04)
+- Commit `4dd45a75c` on `pr-gear-palette-shift` (GemRB worktree `D:\Downloads\gemrb\gemrb-wt\pr-gear-palette-shift`, on upstream/master 722720dd5, SSH-signed), build `gemrb-build\pr-gear-palette-shift[-install]`. `SetupColors` maps WEAPON/OFFHAND/HELMET to byte 1/2/3 and every body palette (MAIN..MAIN_5) to byte 0. The paperdoll caller (`GetPaperdollImage` via `Button_SetPLT`) already passes 1/2 from `PaperDoll.py`: unchanged.
+- History: `39f65ddd7` (2013) put MAIN_2..MAIN_5 before WEAPON, making the shift 40-56; x86 masked it back to 8/16/24, so it worked by accident until `f4d39ad84` (2018, "fix slew of undefined behavior") clamped the shift to 31.
+- Test: new live test `gemrb/tests/core/Test_CharAnimations.cpp` (demo CHMB1, colour stats 0x04030201; demo pal16 rows 0-4 differ). Passes with the fix (281 passed, 2 known VFS failures); with the one line reverted it fails on the weapon, offhand and helmet palettes. `upstream_check.py lint` 0 findings; clang-format 17 clean on the changed lines.
+- No in-game check: the demo has no gear overlays, no IE game is on this PC, and the port's rendered gear BAMs are not built (15 min Blender render); [sprite3d-gear-colours-show](/tasks/sprite3d-gear-colours-show.md) checks the look in the port.
+- Texts: `D:\Downloads\gemrb\pr-text\issue-gear-palette-shift.md`, `pr-gear-palette-shift.md`. Submit: [upstream-gear-palette-shift-submit](/tasks/upstream-gear-palette-shift-submit.md).
+- `/code-review medium` on the branch: 1 pre-existing (the ColorMods mixup below), 2 nits; took the MAIN_2 one (test now checks MAIN_2 reads byte 0, commit body says MAIN_2..MAIN_5 read the gear bytes before), skipped asserting the demo row's palette type in the test.
+- Same mixup in the colour modifications (ColorMods block per PaletteType vs per location): [upstream-gear-colormod-index](/tasks/upstream-gear-colormod-index.md) (proposed).

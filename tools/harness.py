@@ -421,9 +421,15 @@ def post_move(hwnd, x=None, y=None):
     user32.PostMessageW(hwnd, 0x0200, 0, (y << 16) | (x & 0xFFFF))
 
 
-def post_click(hwnd, x=None, y=None):
+def post_click(hwnd, x=None, y=None, hold=0.1):
     """Posted left click at client (x, y), default the centre (no real cursor involved, works on the
-    hidden desktop). SDL takes the position from lParam."""
+    hidden desktop). SDL takes the position from lParam.
+    hold: seconds between button down and up. 0 (a DSHarness "press" on a window's button) posts the
+    second move, down and up back to back: the WM_MOUSELEAVE that SDL's handling of that move brings on
+    can then only come after the up. With a hold, GemRB can handle move, down and the leave in one frame,
+    the leave's garbage motion drags the mouse off the button, and the up goes elsewhere (Window keeps the
+    button as tracking view, which gets the up only when it is the up's target): the press is lost
+    (task harness-lost-click-after-save)."""
     if x is None:
         x, y, _ = client_centre(hwnd)
     lp = (y << 16) | (x & 0xFFFF)
@@ -436,7 +442,8 @@ def post_click(hwnd, x=None, y=None):
     time.sleep(0.3)                     # hover: lastActor on the move event, cursor kind on the next frame
     user32.PostMessageW(hwnd, 0x0200, 0, lp)                 # move (no move with the button held: a drag)
     user32.PostMessageW(hwnd, 0x0201, 1, lp)                 # ldown
-    time.sleep(0.1)                                          # held for a few frames, like a real click
+    if hold:
+        time.sleep(hold)                                     # held for a few frames, like a real click
     user32.PostMessageW(hwnd, 0x0202, 0, lp)                 # lup
 
 
@@ -659,7 +666,7 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                     if desk:
                         center_on_cursor(h, x, y)
                     time.sleep(ev.get('delay', 600) / 1000.0)
-                    post_click(h, x, y)
+                    post_click(h, x, y, ev.get('hold', 0.1))
                     if ev.get('then'):   # a menu "press" by mouse: the sentinel key DSHarness waits for
                         post_key(h, ev['then'])
                 elif ev['ev'] == 'type':
