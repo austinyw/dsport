@@ -3,12 +3,13 @@ type: task
 title: 'Offer a null-preview fix for GemRB.SaveGame to GemRB upstream'
 description: 'On master GemRB_SaveGame leaves preview = nullptr when no 4th argument is given and calls SpriteFromPy(nullptr), which crashes (0xC0000005); an explicit None then reaches PutImage with an empty sprite.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
 touches: [.okf/tasks/upstream-savegame-preview-null.md, .okf/tasks/upstream-savegame-preview-null-submit.md, .okf/tasks/upstream-savegame-args.md, tests/repro]
 tags: [gemrb, upstream, saves, claude-only]
+verify_none: 'the fix is in GemRB, not dsport; its proof is tests/repro/savegame_console_no_preview.json run against the unfixed and fixed GemRB builds (DS_GEMRB), which the stock-GemRB suite receipt cannot hold'
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T12:00:00Z
