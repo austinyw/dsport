@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at f23dd26: **1910** untranslated GPL sites (no change since 8699500); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at f23dd26: **4934** untranslated GPL sites (no change since 02b1001); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 545 of 732 tasks done (+16 done, +26 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 546 of 733 tasks done (+17 done, +27 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -379,6 +379,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Workers: tell headless sessions their turn count before the cap kills them](worker-turn-warning.md) - claude -p --max-turns kills a session at the cap without telling it how many turns it used; warn it through the guard hook and raise the cap. (P2, S)
 * [Worker log labels by outcome](workers-log-outcome.md) - summary.log labels each worker session DONE / NEEDS-USER / FAILED / NO-TASK / NO-SUMMARY / ERROR instead of ok/ERROR. (P2, S)
 * [Workers: a PARKED outcome, and a backoff that sees the stop file at once](workers-parked-status.md) - A worker that saves and quits on work/workers.stop is logged FAILED or ERROR, and a failed run backs off 15-60 min with the stop file read only after the sleep. Add a parked outcome, back off 1 min then 15 min, and let every wait end as soon as the stop file appears. (P2, S)
+* [workers.py: run the verifier by default](workers-verifier-default.md) - User decision (2026-12-04): make --verifier claude the default once the smoke test shows it works. --verifier off stays; the startup line says "verifier OFF" when it is off. (P2, XS)
 * [Make the session and task workflow harness-agnostic](workflow-harness-agnostic.md) - Remove Claude Code-specific assumptions (worktree path, EnterWorktree/ExitWorktree/TaskStop, CLAUDE.md-only links, Git Bash idioms) from tools/session.py, agent instruction files, and OKF workflow docs so any agent harness can work on dsport. (P2, M)
 * [2e monsters reference](2e-monsters-reference.md) - Index the two Dark Sun Monstrous Compendia by monster name and page so creature conversion can cite stats without reading the books. (P3, S)
 * [DS picture on the area load screen](area-load-picture.md) - A darksun LoadScreen.py that shows the DS transition picture (converted to MOS) while GemRB loads an area. (P3, S)
