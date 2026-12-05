@@ -9,6 +9,7 @@ size: S
 depends_on: []
 touches: [gemrb-wt/pr-text-action-param-overrun, tools/gemrb_console_action_bgee_test.py]
 tags: [gemrb, upstream, scripts, claude-only]
+verify_none: upstream GemRB parser fix proved on stock BG:EE by tools/gemrb_console_action_bgee_test.py (out-of-suite probe); no Dark Sun scenario exercises it
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T20:30:00Z
