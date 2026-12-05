@@ -8,7 +8,7 @@ parent: click-offscreen-flaky-j8
 priority: 5
 size: M
 depends_on: []
-verify: [click_look, talk_click_serf, pickup_pile, click_use_creature, ds2_tapestry]
+verify: [harness_aim_topleft, usewith_object, ds2_intr_first_visit, ds2_tapestry]
 touches: [gemrb/GUIScripts/darksun/DSHarness.py, tools/harness.py]
 tags: [harness, flaky]
 generated:
