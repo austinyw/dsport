@@ -8,10 +8,11 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b5a2310: **1895** untranslated GPL sites (-15 since f23dd26); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at e7fd09e: **4878** untranslated GPL sites (-56 since f23dd26); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 544 of 777 tasks done (+15 done, +71 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 544 of 778 tasks done (+15 done, +72 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
+* [ds2_fight_over: "GN149 < 10 set TN5509 = 1" fails under harness --all --ds2 -j4](ds2-fight-over-tn5509-flake.md) - ds2_fight_over failed 4 of 6 runs (first runs and reruns) in --all --ds2 on 2026-12-05 with the same game build that passed main baseline; only the TN5509 expect fails. Wait on the state instead of a fixed time. (P2, S)
 * [DS2 build: hit and lying frames for the party figures from their CBMP sheets](ds2-cbmp-hit-die-frames.md) - DS1 party figures now take damage and die with their combat sheet's crouched and lying frames; DS2 figures still show the stand frame and a rotated stand frame, as the CBMP frame order is unmapped. (P4, S)
 * [DS2: check the 2-cast cap in ovr8 cast counting](ds2-spell-cast-cap.md) - The ds2-spell-set-table disassembly noted that DS2 ovr8 entry[15] (cs:0x0059) writes 1 to the cast counter right before incrementing it, which would cap every set spell at 2 casts; CastRules uses DS1's round-robin counts (Draxan 37 casts). Re-check and port the cap if it holds. (P5, S)
 * [Rendered sprites: make the gear colours show on the shipped GemRB](sprite3d-gear-colours-show.md) - The gear colour effects are in the items, but GemRB 0.9.5 gives gear parts gradient 0 or 1 only (upstream-gear-palette-shift); pick a way to show metal and leather gear until a fixed GemRB ships, then check the sprite3d_gear shots. (P6, S)
@@ -19,7 +20,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Ready (no open dependencies)
 
 * [bout_pacing checks pacing again, in a way dice cannot break](bout-pacing-seeded.md) - bout-pacing-flaky removed the expects that proved the bout lasts more than a round; restore a pacing check that holds for any dice. (P2, S)
-* [ds2_fight_over: "GN149 < 10 set TN5509 = 1" fails under harness --all --ds2 -j4](ds2-fight-over-tn5509-flake.md) - ds2_fight_over failed 4 of 6 runs (first runs and reruns) in --all --ds2 on 2026-12-05 with the same game build that passed main baseline; only the TN5509 expect fails. Wait on the state instead of a fixed time. (P2, S)
 * [Scenarios whose expect reads back a value the scenario set](scenario-self-set-expects.md) - A scan found 24 scenarios with an expect on a global the scenario itself set to that value; check each and make it test the translated behaviour. (P2, M)
 * [Store scenarios: add UI press coverage and negative checks to item_identify and tavern_drinks](store-identify-drinks-press-coverage.md) - item_identify.json and tavern_drinks.json call GUISTORE functions directly with zero press steps and no negative/edge-case checks. (P2, S)
 * [arena_opening "Celgor fights" expect fails on some dice](arena-opening-celgor-swing-flaky.md) - arena_opening failed 4 of 7 runs on 2026-12-04 at "Celgor fights" (23/24): with some rng seeds Celgor only casts and never swings at the rampager inside the window. Unrelated to the store change that saw it. (P3, S)
@@ -250,6 +250,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds2
+* [bafbuild: emit pending resume-point blocks before other handler blocks in an area script](ds2-resume-blocks-before-handlers.md) - A DS2 death handler split at a resume point (PU2976_*) can lose the script pass to a later-registered fight-over handler (2975) placed earlier in the BAF; its dialog freezes area scripts, so the handler tail (TN5509 = 1 on D2RG45) runs only after the dialog closes. The original GPL finished the death handler atomically. (P3, M, from ds2-fight-over-tn5509-flake)
 
 ### upstream
 * [#2616 round 1, option B: honour TF_NEGATE for an unresolved NextTriggerObject](upstream-next-trigger-object-negate-rework.md) - Only if the user picks option B in upstream-next-trigger-object-review: Trigger::Evaluate returns flags & TF_NEGATE when the senderObject is not found; test before/after on the demo, rebase, lint, review, update reply and the stacked -text branch. (P2, S, from upstream-next-trigger-object-review)

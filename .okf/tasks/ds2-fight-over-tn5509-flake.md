@@ -3,7 +3,7 @@ type: task
 title: 'ds2_fight_over: "GN149 < 10 set TN5509 = 1" fails under harness --all --ds2 -j4'
 description: 'ds2_fight_over failed 4 of 6 runs (first runs and reruns) in --all --ds2 on 2026-12-05 with the same game build that passed main baseline; only the TN5509 expect fails. Wait on the state instead of a fixed time.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 2
 size: S
 parent: ds2-intr-speech-parallel-flake
@@ -30,3 +30,7 @@ generated:
 
 ## Done when
 - `ds2_fight_over` passes in three consecutive `harness.py --all --ds2` runs.
+
+## Outcome (agent, 2026-12-05)
+- Cause: `TN5509 = 1` is the death handler's resume-point tail (`// resume point 1 of PU2976_11_404`, D2RG45.baf ~1461), run on the pass after the third death. The fight-over handler 13 block (2975, ~1338) comes earlier in the script and is not `Continue()`: when CombatCounter is already 0 on that pass (more likely under -j4 load), it wins, opens S3243077 through `StartDialogOverride`, and the dialog freezes area scripts (`DF_FREEZE_SCRIPTS`), so the tail runs only after the dialog closes. The old `until PU2976_11_404 = 0` (5 s) timed out and the expect failed.
+- Fix: the scenario checks TN5509 after S3243077 closes, behind `until TN5509 = 1`. Nothing in the DS2 build reads TN5509, so the late tail is harmless in play; making resume tails run before other handlers is [ds2-resume-blocks-before-handlers](/tasks/ds2-resume-blocks-before-handlers.md) (proposed).
