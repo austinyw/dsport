@@ -3,7 +3,7 @@ type: task
 title: 'DS2 spells: port the effects of the 26 no-effect SPLs and DS2.EXE ranges'
 description: 'ds2-spell-spl writes 49 DS2 SPLs; 26 (buffs, cures, charms, curses, symbols, walls, Web, Entangle, ...) have no effect yet, and DS2-only spells have no per-level range.'
 status: draft
-task_state: in-progress
+task_state: open
 parent: ds2-spell-spl
 priority: 5
 size: L
@@ -41,3 +41,15 @@ No `NONE` entry is left for a spell a DS2 creature casts, DS2 per-level ranges c
 - DS2 keeps its spell records in RESOURCE.GFF (`0x120E8`, 73 bytes), not in the exe: `DS2_RANGE_PER_LEVEL` now comes from there (17 spells), so Hold Monster, Feeblemind and Prismatic Spray no longer have IE range 1.
 - `spells.py --selftest` checks `DS2_EFF` against the catalogue, four condition names against DS2's DSUN.EXE, and every range and per-level range against RESOURCE.GFF.
 - Follow-ups (proposed): [ds2-spell-walls](/tasks/ds2-spell-walls.md), [ds2-spell-durations-exe](/tasks/ds2-spell-durations-exe.md) (the guessed durations, Fire Shield's return, Prismatic Spray's colours).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-05)
+
+Reasons: The new scenario tests/scenarios/ds2_spell_conditions.json casts Cure Serious Wounds, Haste and Steal Breath with raw `do ForceSpellRES` steps on Player1, which runs the engine action directly. Rewrite it so the spells go through a real path: either a DS2 creature whose combat script casts these spells at the party (the path the task says it stands in for), or a party member casting them from the spellbook through the GUI. Keep the current checks on HP and IE_STATE_ID (hasted, silenced).
+
+- check-done-when: pass - `spells.py --selftest` printed `selftest: ok (18 DS1, 57 DS2 spells)`, `selftest_ds2_exe()` returned `[]` after reading DS2's DSUN.EXE and RESOURCE.GFF, and only Wall of Fog 12 (roster book, not cast by a creature) is still `NONE`.
+- check-scenarios: fail - `ds2_spell_conditions` passed on my run, but all three casts are raw `{"do": "ForceSpellRES(...)", "who": 1}` steps, not a player casting from the spellbook or a creature's combat script firing.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds the new `ds2_spell_conditions.json` and changes no existing scenario.
+- check-todo-delta: n/a - the branch changes `tools/spells.py` (spell file generation), not a ds1_/ds2_ script translator or script patches.
+- check-followups: pass - `ds2-spell-walls` (wall/chain/cloud shapes) and `ds2-spell-durations-exe` (guessed durations, Fire Shield, Prismatic Spray) are both outside this task's "Done when".
