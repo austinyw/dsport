@@ -9,6 +9,7 @@ size: S
 depends_on: [/tasks/ds2-roster-dosbox-check.md]
 touches: [gemrb/pregens/parties_ds2.txt, tests/scenarios/ds2_new_game.json]
 tags: [ds2]
+verify: [ds2_new_game]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T00:00:00Z
