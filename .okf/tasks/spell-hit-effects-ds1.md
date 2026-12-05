@@ -3,7 +3,7 @@ type: task
 title: 'Spell damage shows and sounds like DS1 (hit animation and sound per element)'
 description: 'spell-hit-animations silenced GemRB''s BG2 hit effects (damage.2da of *, silent FIRE.wav, HIT_05-07.wav). Find what DS1 itself plays when a spell hits (DSUN.EXE, the spell''s element) and ship that instead.'
 status: draft
-task_state: open
+task_state: done
 priority: 8
 size: M
 depends_on: [/tasks/spell-hit-animations.md]
