@@ -9,6 +9,7 @@ size: S
 depends_on: [/tasks/sprite3d-equipment-overlays.md]
 touches: [tools/items.py]
 tags: [sprites, items, equipment, claude-only]
+verify: [sprite3d_armour_shield]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T19:00:00Z
