@@ -3,7 +3,7 @@ type: task
 title: 'Algernon the scribe identifies items (Identify-only store, 200 gold)'
 description: 'DS1 lets the scribe Algernon (G2110001) tell the party about its magic items by dialog. User decision: give him an Identify-only store at 200 gold per item (twice BG2), opened from his "ask about any item" answer.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 4
 size: S
 depends_on: [/tasks/identify-service-ds1-stores.md]
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 DS1's own item-lore NPC also identifies the party's unidentified items, for 200 gold each.
+
+Result (2026-12-04): his item menu (@742) has the reply "Can you identify some of our items?", which opens the identify-only ST000078 (200 gold; DSStore drops Buy & Sell); scenario `algernon_identify` passes, suite 134/134.
 
 ## Context
 - [identify-service-ds1-stores](/tasks/identify-service-ds1-stores.md) gave the Identify service only to Kel (ST000107, 500 gold): the former mage who sells magic items under a false name.

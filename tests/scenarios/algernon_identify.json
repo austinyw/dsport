@@ -3,7 +3,7 @@
   "about": "Algernon the scribe identifies (task identify-algernon-scribe): DS1's scribe (DS78, D1RG07 'Sage', G2110001) only tells about magic items; the port adds a reply to his 'What kind of magic item do you want to know about?' menu (translate/stores.SCRIBES) that opens his identify-only store ST000078 (no stock, neither buys nor sells, 200 gold per item). DSStore drops the Buy & Sell view GemRB keeps for a plain store, so the store opens straight on Identify with no service row. Identifying the unidentified +1 Axe (DI02284) costs 200 and reveals its real name.",
   "start": {
     "area": "D1RG07",
-    "pos": [3417, 1360]
+    "pos": [3000, 3900]
   },
   "timeout": 90,
   "steps": [
