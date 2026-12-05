@@ -3,7 +3,7 @@ type: task
 title: 'Drop the IsDualClassed monkey-patch once GemRB ships the fix'
 description: 'After a GemRB release contains the IsDualClassedDetailed bit-scan fix, delete _IsDualClassedDS, _IsDualClassedDetailedDS, PatchGUICommon and Game.FixGUICommon.'
 status: draft
-task_state: open
+task_state: needs-user
 parent: dualclass-upstream-mr
 priority: 8
 size: S
@@ -27,3 +27,8 @@ Blocked until the PR is merged and the GemRB build dsport ships contains it (0.9
 
 ## Done when
 The patch is gone and `chargen_rules` plus the DS1 suite pass on the GemRB build that has the fix.
+
+## Open question (2026-12-04)
+Claimed by an unattended worker on 2026-12-04 because `depends_on` (the submit task) is `done`, but the real gate is not met: `gh api repos/gemrb/gemrb/pulls/2618` says `state: open, merged: false`, and the latest GemRB release is still v0.9.5 (2026-03-23), which lacks the fix. Nothing was changed.
+
+**User:** set this back to `open` once PR #2618 is merged and the GemRB build dsport ships contains it (or tell us to drop the patch against a master build). Until then the monkey-patch must stay.
