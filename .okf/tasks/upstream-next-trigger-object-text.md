@@ -3,11 +3,12 @@ type: task
 title: 'Upstream PR: NextTriggerObject in text-compiled triggers (dialogs, EvaluateString)'
 description: 'GemRB handles NextTriggerObject only in ReadCondition (compiled BCS); triggers compiled from text (DLG state triggers, GemRB.EvaluateString) look it up as a trigger with no function, which logs "Unhandled trigger" and is false, so a dialog condition using it always fails.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: [/tasks/upstream-next-trigger-object.md]
-touches: [gemrb-wt/pr-next-trigger-object-text]
+touches: [gemrb-wt/pr-next-trigger-object-text, tools/gemrb_nto_bgee_test.py]
+verify_none: no DS scenario covers it; the only in-scope file is a standalone upstream test tool (tools/gemrb_nto_bgee_test.py, runs a GemRB build on BG:EE), proven by its before/after runs in the task
 tags: [gemrb, upstream, scripts, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
@@ -47,3 +48,12 @@ Per the two-task shape in [GemRB upstream MR conventions](/reference/gemrb-upstr
 Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it.
 
 Note (2026-12-05): its base PR #2616 is in review round 1 ([upstream-next-trigger-object-review](/tasks/upstream-next-trigger-object-review.md)); rebase onto that result before re-verifying.
+
+## Verified for real (2026-12-05)
+- **Shipped data uses it:** BG:EE (`C:\Steam\...\Baldur's Gate Enhanced Edition`, WeiDU.log lists no mods) has two dialogs with NextTriggerObject in a state trigger: DORNJ state 10 (`Exists("KRYLL") AreaCheck("AR5500") !Dead("KRYLL") Allegiance("KRYLL",NEUTRAL) NextTriggerObject("KRYLL") Detect([PC])`, strref 28416, sound DN51: Dorn turns on Kryll) and EDWINJ state 0 (`... OR(3) Global("KickDynaheirOut","GLOBAL",1) Global("FindDynaheir","GLOBAL",2) NextTriggerObject("dynaheir") NumTimesTalkedTo(0)`; per IESDP NextTriggerObject does not count in the OR, as `Condition::AddTrigger` does). BG2:EE, IWD:EE and PST:EE dialogs have none. This replaces "no EE data on this PC" above.
+- **Real path:** `tools/gemrb_nto_bgee_test.py <install> <name>` runs a GemRB build on that install (only read) with `GameType=bgee`. Its own `bg2/Start.py` makes a new game with IMOEN and DORN (set to EA PC, as party members are), moves them to AR5500 and creates KRYLL there; from then on it is the shipped game: KRYLL.bcs sees the party, starts its cutscene, Dorn runs `StartDialogOverride` on DORNJ. Setup traps are in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) ("Driving a GemRB build on a stock EE install").
+- **Before** (#2616 head `93a1d54c8`, `pr-next-trigger-object-install`): `Unhandled trigger code: 0xe0 nexttriggerobject(o:object*)`, `Could not find a proper state`; the conversation never opens.
+- **After** (`1233c12ae` on 93a1d54c8, then again on the rebase `4283f9a7e`): `detect(o:object*) (Sender: KRYLL / Kryll)`, the dialog window (GUIW10) opens and DN51 plays (state 10's line).
+- **Rebase:** the stack was rebased onto upstream/master `e4bb74900` (#2616's two commits as `99b07a4b6` + `0736b27b6`, text `4283f9a7e`, all signed); the header conflict (`TF_*` flags became an enum in #2616) kept the enum with the "handled in Condition::AddTrigger" comment. `upstream_check.py lint` exit 0 (before the rebase it flagged a stale base: #2608 changed ParseBCS.cpp); clang-format 17 clean on the changed lines. Commit message now cites the BG:EE test. Issue and PR drafts in `D:\Downloads\gemrb\pr-text\` rewritten around DORNJ.
+- **Not redone:** `/code-review medium` (done 2026-12-03; the rebase changed only a comment line in the conflict). The upstream issue/PR search with `gh` is still for the submit task.
+- **Still open, for the submit task:** #2616 is in review round 1 (keep-false vs honour TF_NEGATE, [upstream-next-trigger-object-review](/tasks/upstream-next-trigger-object-review.md)); after it merges, rebase the text commit onto upstream/master and rerun the BG:EE test (step 0 of [the submit task](/tasks/upstream-next-trigger-object-text-submit.md)).
