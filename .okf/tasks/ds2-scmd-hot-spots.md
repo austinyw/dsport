@@ -9,6 +9,7 @@ size: S
 depends_on: [/tasks/ds2-creature-animation.md]
 touches: [tools/sprites.py]
 tags: [ds2, sprites]
+verify: [ds2_npc_walk]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T00:00:00Z
