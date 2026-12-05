@@ -31,3 +31,9 @@ Test the pace, not who wins:
 
 ## Done when
 `bout_pacing` passes 10 times in a row (5 alone, 5 inside `--all`) with the window checks, and fails when `Suppress Extra Difficulty Damage` is turned off in the build.
+
+## Result (2026-12-05, claude-code/opus)
+- `bout_pacing` now holds a window the dice cannot break: a `py` step finds the rampager (DS171) and Celgor (DS296) with `DSHarness.SpeakerID` and sets their max HP to 999, a second `py` step (after a 200 ms wait: HP is clamped to the old max until the next tick) sets their HP, an `HPGT(...,900)` expect checks it (GUIScript returns `'?'` for a monster's HP), then 24 s of game time, `DSBOUT` still 1, `Kill("DS171")`, Celgor's HP restored, and a `combat` expect: 2-7 rampager attack rolls (`result` Hit/Miss) on Celgor.
+- Why 24 s, not the 12 s the Approach planned: the rampager's first round starts 9-15 s after the window opens (tick 36222-36307 in 10 runs; Celgor's spells and the sligs decide how long it takes to walk in), so 12 s held 1 round (2-3 attack lines) and 19 s gave 2-6. At 24 s, 2-3 rounds of 2 rolls fit: 5-6 rolls in 6 runs; a late start (36307) leaves 2 rounds = 4. Attack lines without a roll (`result` None) made 7-8 lines; the `result` filter drops them.
+- The "Done when" clause about `Suppress Extra Difficulty Damage` is out of date: since difficulty-default-level that key stays off by design (tools/build_game.py), and the 0 % damage comes from the new-game slider 2 = DS Balanced. With 999 HP the window cannot see a damage multiplier (attack rate does not depend on it), and a per-hit cap only catches +25/50 % on a high roll. So the scenario also asserts `Difficulty Level` == 2 in its first `py` step; a copy that sets the slider to 3 (GemRB's old default) fails there (run below). The existing "no hit > 24" cap stays.
+- Pitfalls added (.okf/project/pitfalls.md): SpeakerID, hidden monster HP, max HP before HP, the report's 20-attack listing.
