@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 7fb7f2e: **1910** untranslated GPL sites (no change since 90a86d5); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at e1b912e: **4934** untranslated GPL sites (no change since deb12e7); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 502 of 685 tasks done (+64 done, +109 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 503 of 687 tasks done (+65 done, +111 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -83,7 +83,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Taverns: rent rooms of different quality (BG2 rooms screen)](tavern-rooms.md) - Rent a room to rest at an inn: several room types with different bonuses and prices, the better ones only in nice places. (P5, M)
 * [Temples: healing and other cleric spells for money (BG2 temple screen)](temple-services.md) - A temple screen where the party pays for healing, cure disease and other cleric spells. (P5, M)
 * [Keep unattended workers off tasks that need a quiet machine](workers-skip-quiet-tasks.md) - A worker claimed harness-slots-recalibrate-fps, a calibration that is only valid with no other GemRB running. Add a tag (for example needs-quiet) that session.py start skips when CLAUDE_WORKER or another worker marker is set, and tag such tasks with it. (P5, S)
-* [DS1: do wizards copy scrolls, and does INT cap the spell level?](ds1-scroll-learning-int.md) - No converted DS1 scroll carries opcode 147 and intmod.2da is the GemRB demo stub, so scroll learning and the INT spell-level check never run. Find the DS1 rule; if DS1 has scroll copying, convert it and give intmod.2da real values. (P6, M)
 * [DS2 build: custom chargen creates DS2-level characters (7 single, 6 per class)](ds2-chargen-levels.md) - The shared darksun chargen (DSCharGen.py) creates DS1 characters (STARTXP: level 3 single-class, 2 per class multi). A DS2-created character starts at level 7 single-class, 6 per class multi-class. Make the DS2 game's chargen do that, keeping DS1's unchanged. (P6, M)
 * [DS2: item CLONE and corpse loot in death handlers](ds2-death-handler-clone-loot.md) - D2RG44 death handler of object 2976 for object 2 (GPL 123@0x0321/0x032e) CLONEs item 5158 at the dead one's cell and GIVEs everything the corpse carries into it; both stay TODOs (CLONE of an item, GIVE of all items from gname[6]). (P6, S)
 * [DS2: what DSUN does for CLONE/TRANSFORM/PLACE_OBJECT of an id with no OJFF](ds2-no-ojff-exe-check.md) - Read DS2 DSUN.EXE (gpl_handler_clone, TRANSFORM/PLACE_OBJECT requests) for an object id with no OJFF; then make the translator match (TRANSFORM to a missing target currently destroys the source). (P6, S)
@@ -196,6 +195,14 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Push and open the PR: weapon, offhand and helmet parts always get colour gradient 0](upstream-gear-palette-shift-submit.md) - The user pushes pr-gear-palette-shift and opens the issue and PR prepared by upstream-gear-palette-shift; a short session records the links. (P6, XS)
 * [GetPC(onlyAlive): push the branch, open the GemRB issue and PR](upstream-getpc-onlyalive-submit.md) - User pushes pr-upstream-getpc-onlyalive to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links. (P7, XS)
 * [SaveGame preview: push the branch, open the GemRB issue and PR](upstream-savegame-preview-null-submit.md) - User pushes pr-upstream-savegame-preview-null to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links. (P7, XS)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### other
+* [DS1: only preservers may use scrolls; name scrolls by their spell](ds1-scroll-preserver-only.md) - DS1 lets only preservers use scrolls (cluebook p124), but the converted scroll's cast header has no class usability, so any PC can cast it. All 19 scrolls are also just named "Scroll". (P6, S, from ds1-scroll-learning-int)
+* [DS1: convert the 18 scroll spells without an SPL so their scrolls can be copied](ds1-scroll-spells-spl.md) - Only Turn Pebble to Boulder (DSSP054) of the 19 DS1 wizard scroll spells has an SPL, so the other 18 scrolls stay plain items with no cast or learn header. Convert those spells in tools/spells.py. (P5, L, from ds1-scroll-learning-int)
 
 ## Later (epics)
 
@@ -653,6 +660,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Difficulty: which level the game starts at, and the damage suppression](difficulty-default-level.md) - The game starts at GemRB slider 3 (HARD = DS Hard: monsters +1 to-hit) and Suppress Extra Difficulty Damage cancels the +25/+50 % DMG values; the user picks the default level and whether the suppression goes. (P6, S)
 * [Difficulty raises monster to-hit: build](difficulty-monster-tohit-build.md) - Build the user's choice: a ToHitModifier SPL per non-Balanced level (-1 Easy, +1 Hard, +3 Hideous) applied or removed by a shared DSDIFF.BCS in every monster CRE, and a difflvls.2da DMG row of -10/0/+25/+50 %. (P6, M)
 * [Prune dialog states nothing reaches](dlg-prune-orphan-states.md) - When merge_alts drops a contradictory alternative, the state it pointed to is still emitted: a trigger-less state no transition targets (DS1 G055014B s5). (P6, S)
+* [DS1: do wizards copy scrolls, and does INT cap the spell level?](ds1-scroll-learning-int.md) - No converted DS1 scroll carries opcode 147 and intmod.2da is the GemRB demo stub, so scroll learning and the INT spell-level check never run. Find the DS1 rule; if DS1 has scroll copying, convert it and give intmod.2da real values. (P6, M)
 * [DS2 CD tracks 22-36 and 41: find what plays them](ds2-cd-class2-trigger.md) - Find the trigger of DS2's DJ class-2 songs 21-35 (CD tracks 22-36) and of 5.FLI (track 41), which static analysis did not reach. (P6, M)
 * [DS2 CD audio tracks: where each one is played](ds2-cd-track-references.md) - Find in DS2's code and data which event plays each CD audio track (MUSIC\\TrackNN.ogg), so the port knows what to play where. (P6, M)
 * [DS2 build: the DS2 intro story, credits and text screens](ds2-intro-cinematic.md) - build_ds2.extract runs no cinematics.main (DS1 reads CINE.GFF, which DS2 lacks). DS2 keeps its intro story stills in RESOURCE.GFF BMP 11150-11164 (each with its own PAL), text pages BMP 11101-11138 and credits BMP 11166-11174. Convert them for the DS2 game's TextScreen/intro. (P6, M)
