@@ -1,92 +1,27 @@
-# Dark Sun port: the DS2 game's pre-generated parties (task ds2-new-game-party), in parties.txt's format.
-# The members are DS2's own new-game roster: the ten level 6-7 characters in the install's shipped CHARSAVE.GFF
+# Dark Sun port: the DS2 game's pre-generated party (task ds2-new-game-party), in parties.txt's format.
+# The members come from DS2's own new-game roster: the ten level 6-7 characters in the install's shipped CHARSAVE.GFF
 # (CHAR ids 34-43; ids 29-33 and 50-53 are the joinable NPCs). Read from the 66-byte character record: +0 xp,
-# +18 race, +19 sex (1 M, 2 F), +20 alignment (LG NG CG LN TN CN LE NE CE), +21..26 STR DEX CON INT WIS CHA,
+# +18 race, +19 sex (1 M, 2 F), +20 alignment (1-9: LG LN LE NG TN NE CG CN CE, as actors.ds_alignment; checked on
+# the four below against the DS2 captures, and every druid is 5 = TN), +21..26 STR DEX CON INT WIS CHA,
 # +27..29 classes, +30..32 levels. A new DS2 character starts at level 7 single-class, 6 per class multi-class.
 # levels  one per class, in `class` order (pregens.py takes them and xp as stored instead of DS1's STARTXP)
 # hp       the record's +8 (pregens.py takes it instead of deriving HP from the tables)
 # psionics the PSST powers (one byte per power in SPIN order; `pregens.py --ds2-roster <CHARSAVE.GFF>` prints them)
-# Still the port's picks: the grouping into parties and their titles, and the portraits (the roster stores no
-# portrait id; DS2's own new-game party and portraits wait for a DOSBox check, task ds2-roster-dosbox-check), the
-# proficiencies and thief skills (not decoded; task ds2-roster-spells-records, with the saves and SPST spellbooks
-# that DS2 SPLs must exist for). Elemental clerics, druids and rangers are the port's plain cleric, druid and ranger.
+# saves    the record's +0x31..0x35 (DEATH WANDS POLY BREATH SPELL, as stored: no racial bonus added)
+# thac0    the combat block's +0x16 (both taken instead of the derived ones; task ds2-roster-spells-records)
+# spells   the SPST wizard spellbook (15 bytes, bit n LSB first = DS2 SPIN n + 1; preservers only), learned in
+#          SetupGame.py as DSSP<id>.SPL (tools/spells.py DS2_SPELLS)
+# Grouping, from DS2 (DOSBox, task ds2-roster-dosbox-check; captures .okf/reference/ds2-captures.md "Default party"):
+# DS2's Create party starts empty and offers no pre-made parties; a game started with an empty party gets one default
+# party, Ar'Anda, Terrannus, Thy'rokh, Gerakis in party slots 1-4. So this file holds that one party, in that order.
+# The other six roster members (Frin'kal'kan, Bzz'klkd'ng, Clk'whrr, Meggyn, Zontorra, Borzak) are not in it.
+# Portraits: still the port's picks. DS2 gives a PC no face portrait: its party list shows the small standing figure
+# (the party figures, OJFF 300-313) and the inventory a full-figure picture; RESOURCE.GFF PORT (D2Pnnn) holds only
+# 72x72 faces for dialog speakers, none of them these PCs (task ds2-pc-figure-portraits).
+# Also the port's picks: the proficiencies and thief skills (the 66-byte record holds neither, ds2-roster-spells-records).
+# Elemental clerics, druids and rangers are the port's plain cleric, druid and ranger.
 
-party: "Borzak's Band"
-- name: "Borzak"
-  sex: "M"
-  race: "mul"
-  class: ["gladiator"]
-  levels: [7]
-  xp: 75000
-  hp: 112
-  align: "NG"
-  stats: [22, 20, 21, 15, 17, 16]
-  portrait: "D2P002"
-  profs: {"AXE": 2, "LONG_SWORD": 2, "SPEAR": 2}
-  psionics: ["DETONATE", "LIFE DRAINING", "ADRENALIN CONTROL", "BIOFEEDBACK", "LEND HEALTH"]
-- name: "Terrannus"
-  sex: "M"
-  race: "human"
-  class: ["cleric"]
-  levels: [7]
-  xp: 55000
-  hp: 64
-  align: "NG"
-  stats: [19, 17, 18, 12, 19, 18]
-  portrait: "D2P004"
-  profs: {"BLUNT": 1, "SLING": 1, "SPEAR": 1}
-  psionics: ["PSYCHIC CRUSH", "SUPERIOR INVISIBILITY", "EGO WHIP", "MIND BLANK", "PSIONIC BLAST"]
-- name: "Meggyn"
-  sex: "F"
-  race: "elf"
-  class: ["cleric", "preserver"]
-  levels: [6, 6]
-  xp: 40000
-  hp: 48
-  align: "TN"
-  stats: [19, 22, 18, 21, 19, 16]
-  portrait: "D2P001"
-  profs: {"BLUNT": 1, "SLING": 1, "DAGGER": 1}
-  psionics: ["DETONATE", "LIFE DRAINING", "ADRENALIN CONTROL", "BIOFEEDBACK", "LEND HEALTH"]
-- name: "Zontorra"
-  sex: "F"
-  race: "halfling"
-  class: ["ranger", "thief"]
-  levels: [6, 6]
-  xp: 36000
-  hp: 78
-  align: "NE"
-  stats: [18, 22, 19, 16, 17, 14]
-  portrait: "D2P003"
-  profs: {"SHORT_SWORD": 2, "BOW": 2, "SLING": 1}
-  skills: {"PICK_POCKETS": 15, "OPEN_LOCKS": 30, "FIND_TRAPS": 30, "MOVE_SILENTLY": 45, "HIDE_IN_SHADOWS": 45}
-  psionics: ["DETONATE", "LIFE DRAINING", "ADRENALIN CONTROL", "BIOFEEDBACK", "LEND HEALTH"]
-
-party: "Gerakis' Company"
-- name: "Gerakis"
-  sex: "M"
-  race: "half-giant"
-  class: ["gladiator"]
-  levels: [7]
-  xp: 75000
-  hp: 165
-  align: "NE"
-  stats: [24, 15, 22, 13, 15, 14]
-  portrait: "D2P006"
-  profs: {"POLEARM": 2, "BLUNT": 2, "AXE": 2}
-  psionics: ["DETONATE", "LIFE DRAINING", "ADRENALIN CONTROL", "BIOFEEDBACK", "LEND HEALTH"]
-- name: "Thy'rokh"
-  sex: "F"
-  race: "thri-kreen"
-  class: ["fighter", "druid"]
-  levels: [6, 6]
-  xp: 32000
-  hp: 72
-  align: "CN"
-  stats: [19, 21, 19, 16, 19, 15]
-  portrait: "D2P030"
-  profs: {"SPEAR": 2, "POLEARM": 2, "THROWN": 1}
-  psionics: ["DETONATE", "LIFE DRAINING", "ADRENALIN CONTROL", "BIOFEEDBACK", "LEND HEALTH"]
+party: "Default Party"
 - name: "Ar'Anda"
   sex: "F"
   race: "elf"
@@ -94,62 +29,29 @@ party: "Gerakis' Company"
   levels: [6, 6, 7]
   xp: 40000
   hp: 48
-  align: "CE"
+  saves: [12, 9, 11, 13, 10]
+  thac0: 17
+  spells: [1, 4, 9, 12, 14, 18, 25, 28, 30]
+  align: "CN"
   stats: [18, 21, 17, 18, 18, 18]
   portrait: "D2P005"
   profs: {"SHORT_SWORD": 1, "DAGGER": 1, "SLING": 1}
   skills: {"PICK_POCKETS": 30, "OPEN_LOCKS": 45, "FIND_TRAPS": 45, "MOVE_SILENTLY": 35, "HIDE_IN_SHADOWS": 35}
   psionics: ["DETONATE", "DISINTEGRATE", "CONTROL BODY", "INERTIAL BARRIER", "ENERGY CONTAINMENT", "LIFE DRAINING", "BIOFEEDBACK", "CELL ADJUSTMENT", "DISPLACEMENT", "FLESH ARMOR", "SUPERIOR INVISIBILITY", "TOWER OF IRON WILL", "EGO WHIP", "INTELLECT FORTRESS", "MIND BLANK", "PSIONIC BLAST", "SYNAPTIC STATIC", "THOUGHT SHIELD"]
-- name: "Frin'kal'kan"
-  sex: "F"
-  race: "thri-kreen"
-  class: ["druid", "psionicist"]
-  levels: [6, 6]
-  xp: 30000
-  hp: 54
-  align: "CN"
-  stats: [20, 22, 20, 19, 21, 18]
-  portrait: "D2P032"
-  profs: {"SPEAR": 1, "QUARTERSTAFF": 1, "SLING": 1}
-  psionics: ["DETONATE", "DISINTEGRATE", "CONTROL BODY", "INERTIAL BARRIER", "ENERGY CONTAINMENT", "LIFE DRAINING", "BIOFEEDBACK", "CELL ADJUSTMENT", "DISPLACEMENT", "FLESH ARMOR", "SUPERIOR INVISIBILITY", "TOWER OF IRON WILL", "EGO WHIP", "INTELLECT FORTRESS", "MIND BLANK", "PSIONIC BLAST", "SYNAPTIC STATIC", "THOUGHT SHIELD"]
-
-party: "The Thri-Kreen Clutch"
-- name: "Frin'kal'kan"
-  sex: "F"
-  race: "thri-kreen"
-  class: ["druid", "psionicist"]
-  levels: [6, 6]
-  xp: 30000
-  hp: 54
-  align: "CN"
-  stats: [20, 22, 20, 19, 21, 18]
-  portrait: "D2P032"
-  profs: {"SPEAR": 1, "QUARTERSTAFF": 1, "SLING": 1}
-  psionics: ["DETONATE", "DISINTEGRATE", "CONTROL BODY", "INERTIAL BARRIER", "ENERGY CONTAINMENT", "LIFE DRAINING", "BIOFEEDBACK", "CELL ADJUSTMENT", "DISPLACEMENT", "FLESH ARMOR", "SUPERIOR INVISIBILITY", "TOWER OF IRON WILL", "EGO WHIP", "INTELLECT FORTRESS", "MIND BLANK", "PSIONIC BLAST", "SYNAPTIC STATIC", "THOUGHT SHIELD"]
-- name: "Bzz'klkd'ng"
-  sex: "F"
-  race: "thri-kreen"
-  class: ["psionicist", "druid"]
-  levels: [6, 6]
-  xp: 30000
-  hp: 54
-  align: "CN"
-  stats: [20, 22, 20, 19, 21, 18]
-  portrait: "D2P033"
-  profs: {"SPEAR": 1, "SLING": 1, "QUARTERSTAFF": 1}
-  psionics: ["DETONATE", "DISINTEGRATE", "CONTROL BODY", "INERTIAL BARRIER", "ENERGY CONTAINMENT", "LIFE DRAINING", "BIOFEEDBACK", "CELL ADJUSTMENT", "DISPLACEMENT", "FLESH ARMOR", "SUPERIOR INVISIBILITY", "TOWER OF IRON WILL", "EGO WHIP", "INTELLECT FORTRESS", "MIND BLANK", "PSIONIC BLAST", "SYNAPTIC STATIC", "THOUGHT SHIELD"]
-- name: "Clk'whrr"
-  sex: "F"
-  race: "thri-kreen"
-  class: ["druid", "psionicist"]
-  levels: [6, 6]
-  xp: 30000
-  hp: 54
-  align: "CN"
-  stats: [17, 22, 20, 19, 21, 15]
-  portrait: "D2P034"
-  profs: {"QUARTERSTAFF": 1, "SPEAR": 1, "THROWN": 1}
-  psionics: ["DETONATE", "DISINTEGRATE", "CONTROL BODY", "INERTIAL BARRIER", "ENERGY CONTAINMENT", "LIFE DRAINING", "BIOFEEDBACK", "CELL ADJUSTMENT", "DISPLACEMENT", "FLESH ARMOR", "SUPERIOR INVISIBILITY", "TOWER OF IRON WILL", "EGO WHIP", "INTELLECT FORTRESS", "MIND BLANK", "PSIONIC BLAST", "SYNAPTIC STATIC", "THOUGHT SHIELD"]
+- name: "Terrannus"
+  sex: "M"
+  race: "human"
+  class: ["cleric"]
+  levels: [7]
+  xp: 55000
+  hp: 64
+  saves: [8, 12, 11, 14, 13]
+  thac0: 16
+  align: "LG"
+  stats: [19, 17, 18, 12, 19, 18]
+  portrait: "D2P004"
+  profs: {"BLUNT": 1, "SLING": 1, "SPEAR": 1}
+  psionics: ["PSYCHIC CRUSH", "SUPERIOR INVISIBILITY", "EGO WHIP", "MIND BLANK", "PSIONIC BLAST"]
 - name: "Thy'rokh"
   sex: "F"
   race: "thri-kreen"
@@ -157,8 +59,24 @@ party: "The Thri-Kreen Clutch"
   levels: [6, 6]
   xp: 32000
   hp: 72
-  align: "CN"
+  saves: [8, 12, 11, 13, 13]
+  thac0: 15
+  align: "TN"
   stats: [19, 21, 19, 16, 19, 15]
   portrait: "D2P030"
   profs: {"SPEAR": 2, "POLEARM": 2, "THROWN": 1}
+  psionics: ["DETONATE", "LIFE DRAINING", "ADRENALIN CONTROL", "BIOFEEDBACK", "LEND HEALTH"]
+- name: "Gerakis"
+  sex: "M"
+  race: "half-giant"
+  class: ["gladiator"]
+  levels: [7]
+  xp: 75000
+  hp: 165
+  saves: [11, 12, 11, 13, 13]
+  thac0: 14
+  align: "CG"
+  stats: [24, 15, 22, 13, 15, 14]
+  portrait: "D2P006"
+  profs: {"POLEARM": 2, "BLUNT": 2, "AXE": 2}
   psionics: ["DETONATE", "LIFE DRAINING", "ADRENALIN CONTROL", "BIOFEEDBACK", "LEND HEALTH"]

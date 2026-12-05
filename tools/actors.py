@@ -233,7 +233,8 @@ class ActorBuilder:
             if bmp not in by_bmp:
                 by_bmp[bmp] = prefix = f'DPC{n:02d}'
                 bams = sprites.creature_bam(o.get('BMP ', bmp), pal, sprites.combat_chunk(o, bmp), o.get('SCMD', sc),
-                                            poses=not self.g.ds2, fall=self.g.ds2)   # DS2: CBMP's toppling frame
+                                            poses=not self.g.ds2, fall=self.g.ds2,   # DS2: CBMP's toppling frame
+                                            hot_y=self.g.ds2)
                 for suf, bam in zip(('G1', 'G2'), bams):
                     open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
             p = by_bmp[bmp]
@@ -261,7 +262,8 @@ class ActorBuilder:
             bam = F.write_bam([(np.zeros((1, 1), np.uint8), 0, 0)], [[0]] * 48, pal)
         elif scmd is not None:
             bam = None
-            bams = sprites.creature_bam(chunk, pal, sprites.combat_chunk(o, bmp), o.get('SCMD', scmd))
+            bams = sprites.creature_bam(chunk, pal, sprites.combat_chunk(o, bmp), o.get('SCMD', scmd),
+                                        hot_y=self.g.ds2)
             for suf, b in zip(('G1', 'G2'), bams):
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(b)
         else:

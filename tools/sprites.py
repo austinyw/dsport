@@ -83,7 +83,7 @@ def unused_combat_frames(slots, ncombat):
     return sorted(set(range(ncombat)) - used)
 
 
-def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=False, fall=False):
+def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=False, fall=False, hot_y=False):
     """SCMD-2 style 15-frame creature -> (G1, G2) BAMs of avatars.2da TYPE 21 (IE_ANI_TWO_FILES_5,
     CharAnimations::AddTwoFiles5Suffix): 9 cycles per stance group, orientations 9-15 mirrored by GemRB.
     G1: 0 walk, 9 ready, 18 stand/head-turn, 27 damage, 36 die, 45 sleep/twitch, 54 (unused), 63 get-up
@@ -96,20 +96,27 @@ def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=Fals
     without them die and sleep show the stand frame rotated (lying()).
     fall: the combat BMP is a DS2 party figure's CBMP sheet. It has no crouched or lying frame, but 8 of the 14
     sheets have one frame no SCMD slot draws, the figure toppling backwards (ds2-cbmp-hit-die-frames): die
-    plays stand, that frame, then the rotated stand frame (get-up the reverse)."""
+    plays stand, that frame, then the rotated stand frame (get-up the reverse).
+    hot_y: DS2. An SCMD record with flag 0x40 anchors its frame at the record's hy instead of the frame's
+    bottom row (x stays the frame's centre; ds2-scmd-hot-spots): the tall stride frames reach below the
+    standing figure's feet, and the bottom anchor bobs the body 3-4 px per step."""
     import scmd
     src = dsimg.decode_all_objects(bmp_chunk)
     csrc = dsimg.decode_all_objects(combat) if combat else []
     frames, index = [], {}
 
-    def fid(n, mirror, sheet=None):
+    def fid(n, mirror, sheet=None, hy=None):
         sheet = src if sheet is None else sheet
-        k = (id(sheet), n, mirror)
+        k = (id(sheet), n, mirror) if hy is None else (id(sheet), n, mirror, hy)
         if k not in index:
             f = sheet[n] if n < len(sheet) and not isinstance(sheet[n], Exception) else src[0]
             index[k] = len(frames)
-            frames.append(_frame(f, mirror=mirror))
+            frames.append(_frame(f, None if hy is None else (f.w // 2, hy), mirror=mirror))
         return index[k]
+
+    def hot(hy, fl):
+        """The record's anchor row for fid, or None (bottom row)."""
+        return hy if hot_y and fl & 0x40 else None
 
     def lying(n, mirror):
         k = (n, mirror, 'lying')
@@ -133,7 +140,7 @@ def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=Fals
         seq = scmd.sequence(recs, st) if st != 0xFFFF else []
         if not seq or any(fl & 0x20 for *_x, fl in seq):
             return None
-        return [fid(fr, mir) for fr, _dl, mir, _hx, _hy, _fl in seq]
+        return [fid(fr, mir, hy=hot(hy, fl)) for fr, _dl, mir, _hx, hy, fl in seq]
 
     def action(d, act):
         """The SCMD sequence of `act` for IE direction d, as BAM frame indexes (flag 0x20: the combat BMP)."""
@@ -143,10 +150,10 @@ def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=Fals
         st = starts[scmd.FACINGS.index(_FACING[d]) * 8 + act]
         seq = scmd.sequence(recs, st) if st else []
         out = []
-        for fr, _dl, mir, _hx, _hy, fl in seq:
+        for fr, _dl, mir, _hx, hy, fl in seq:
             if fl & 0x20 and fr >= len(csrc):
                 return None                   # e.g. a ranged step on a melee-only combat BMP
-            out.append(fid(fr, mir, csrc if fl & 0x20 else src))
+            out.append(fid(fr, mir, csrc if fl & 0x20 else src, hot(hy, fl)))
         return out if any(fl & 0x20 for *_x, fl in seq) else None
 
     # stand and walk: the SCMD's action 0 / 1 slots (DS2 figures have their own frame order, e.g. SCMD 25's
@@ -193,11 +200,11 @@ def static_bam(bmp_chunk: bytes, pal, anchor, frame=0) -> bytes:
     return F.write_bam(frames, [[0]] * 48, pal)
 
 
-def effect_bam(objex, oid: int, pal) -> bytes:
+def effect_bam(objex, oid: int, pal, min_frames: int = 1) -> bytes:
     """One-shot visual effect (REQUEST 17 PLACE_OBJECT, e.g. the teleport flash 8304): one cycle that follows
     the object's SCMD slot-0 sequence (each record's frame at its hot spot) to its stop; GemRB's
     CreateVisualEffect plays a BAM without a VVC once. The shipped effects all have delay 0: one BAM frame
-    (1/15 s) per record."""
+    (1/15 s) per record. `min_frames` repeats a shorter sequence's last frame (a spell's one-image area FX)."""
     import scmd
     oj = objex.get('OJFF', oid)
     xo, yo = struct.unpack_from('<hh', oj, 2)        # OJFF +2/+4 anchor (+0 is the flags word)
@@ -210,6 +217,7 @@ def effect_bam(objex, oid: int, pal) -> bytes:
     if not seq:
         seq = [(0, 0, False, xo, yo, 0)]
     frames = [_frame(dsimg.decode_object(chunk, fr), anchor=(hx, hy), mirror=mir) for fr, _dl, mir, hx, hy, _fl in seq]
+    frames += frames[-1:] * (min_frames - len(frames))
     return F.write_bam(frames, [list(range(len(frames)))], pal)
 
 
