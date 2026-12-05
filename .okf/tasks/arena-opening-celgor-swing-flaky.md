@@ -36,6 +36,14 @@ arena_opening passes 10 runs in a row.
 - Suites on 103ece4: DS1 `--all` 135/135 (arena_opening failed once in parallel on the stage-2 pen until, `UNTIL GN003 = 2`, which is [arena-stage2-until-flaky](/tasks/arena-stage2-until-flaky.md), with Celgor fights passing; passed on rerun). DS2 `--all --ds2` 16/18: ds2_death_give ([ds2-death-give-handler-id](/tasks/ds2-death-give-handler-id.md)) and ds2_journal_end (follow-up [ds2-journal-end-temple-quest](/tasks/ds2-journal-end-temple-quest.md)) fail the same way in main's own build.
 - `until` now takes a list of trigger lines with `OR(n)` groups, like `expect` (DSHarness; scenario-format.md).
 
+## Result 2 (after verifier fail 1, 2026-12-05)
+- Cause of the verifier's run 9 (seed 1460415880): Celgor did fight. He cast magic missile (`dssp009`, five hits of 2-4 damage, `resistance to 64`) inside the window, on the *second* copy of DS269. A name in a trigger finds only the first copy, so `HPPercentLT("DS269",100)` stayed false and the until timed out. No seed replay was needed (and none is possible yet, [harness-rng-pin](/tasks/harness-rng-pin.md)): the run.log shows it.
+- Object functions don't help in the harness's own triggers: `GemRB.EvaluateString` runs in the area's context, where `Nearest([ENEMY])`, `SecondNearest([ENEMY])` and `NearestEnemyOf(Player1)` came back false and a name inside a function (`NearestEnemyOf("DS296")`) is not parsed (`ParseText.cpp` `ParseObject`).
+- Fix: `tests/baf/celgorhit.baf` (`CGHIT`), installed on the rampager right after the bout starts, sets `DTCGHIT` when `Myself`, `Nearest([ENEMY])` or `SecondNearest([ENEMY])` is below 100% HP (IDS targeting skips the Sender, so `[ENEMY]` there is the two copies of 269), and `DTCGSEE` once `SecondNearest([ENEMY])` resolves. The hurt until/expect is now `OR(5)` with `DTCGHIT`. A guard until/expect checks `DTCGSEE` (or a foe already dead) first, so a probe that sees nothing fails the run instead of passing on the name checks alone.
+- Not on Celgor: the first try installed the probe on him, and `ActionOverride` releases the target's current action (`HandleActionOverride`), which cost his first cast (DSCOMBAT then waits out its 6 s `DSCASTRD` timer); the until then ran 8-9 s and once timed out. On the rampager the until is back to 1.2-2.8 s.
+- Probe runs (with temporary expects, since removed): on Celgor, 2 of 5 runs had `DTCGHIT` true with both name checks false (hits on the second copy that the old until would have missed). On the rampager `DTCGSEE` was true in 3 of 3 runs.
+- Pitfall line and a scenario-format paragraph added.
+
 ## Verifier
 
 ### Verifier fail 1 (2026-12-05)
