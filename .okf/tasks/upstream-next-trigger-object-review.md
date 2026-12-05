@@ -3,7 +3,7 @@ type: task
 title: 'Upstream #2616 review: should NextTriggerObject also take TF_NEGATE into account?'
 description: 'lynx (2026-12-05, inline at GameScript.cpp:2096) asks whether the NextTriggerObject check should also consider TF_NEGATE. Answer it with evidence, rework the branch if so, and prepare the reply.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 2
 size: S
 depends_on: []
@@ -35,10 +35,9 @@ The reply (and any reworked commit) is ready for the user, with real before/afte
 - The line: `Trigger::Evaluate` resolves the trigger's `senderObject` (set by `ReadCondition` from the preceding NextTriggerObject) and returns 0 when it is not found, before `func` runs and before the `TF_NEGATE` inversion at the end. So `NextTriggerObject("absent") !Trigger(...)` is false now; honouring the flag would make it true.
 - IESDP (`ref/iesdp/scripting/triggers/bgeetriggers.htm`, 0x40E0): "If the object cannot be found, the next trigger will evaluate to false" (no word on negation; the BCS negation is a flag of that next trigger's record). A web search summary attributes to Bubb (G3) that the original engine leaves the override NULL and skips the later triggers of the block; unverified, the G3 forum returns 403 to WebFetch and curl was refused.
 - Precedent in the same function: the unhandled-trigger path returns 0 without TF_NEGATE.
-- No original (EE) engine is available here, so the original behaviour of a negated trigger after an unresolved NextTriggerObject cannot be verified for real.
+- ~~No original (EE) engine is available here~~ Wrong: BG:EE, BG2:EE, IWD:EE and PST:EE are installed ([Reference games](/reference/reference-games.md)). Test built 2026-12-05: `D:\Downloads\gemrb\pr-text\2616-ee-test\` (`make_zznto.py` -> `ZZNTO.BS`, a BG2EE party AI script; `zznto.ps1 install|remove` copies it into the game's `scripts\`). Each block fires once with a head string: One = `NextTriggerObject("ZZNOSUCH") False()`, Two = `NextTriggerObject("ZZNOSUCH") !False()` (the question), Three = `NextTriggerObject(Myself) !False()` (control), Four = `True()` (control). "Two." shows: B; it does not: A. Result: pending (user runs it).
 - SonarCloud's 2 new issues are not ours: `GameScript.h:254 cpp:S3642` (kept on purpose, see gemrb-reference) and `GSUtils.cpp:848 cpp:S3776` (`CreateCreatureCore`, pre-existing; shifted lines).
 - Both reply drafts: `D:\Downloads\gemrb\pr-text\reply-2616-round1.md` (A: keep false, no code change; B: `return flags & TF_NEGATE;`, rework).
 
-## Questions for the user
-1. A or B? If you own a BG(2):EE / IWD:EE install, the original answer is one script away: an area or creature script block `IF NextTriggerObject("NoSuchCreature") !False() THEN RESPONSE #100 DisplayStringHead(Myself,1) END` (WeiDU: `!TriggerOverride("NoSuchCreature", False())` compiles the same). The string shows: B; it does not: A.
-2. With A, the reply is posted with no push; with B, [upstream-next-trigger-object-negate-rework](/tasks/upstream-next-trigger-object-negate-rework.md) does the commit, test and rebase first.
+## Result (2026-12-05)
+User ran `ZZNTO.BS` in BG2:EE: only "Three." and "Four." showed. The original engine keeps a negated trigger false when its NextTriggerObject is not found, so option A: `return 0` stays, no code change, no push. The reply is final in `D:\Downloads\gemrb\pr-text\reply-2616-round1.md`, posted via [upstream-next-trigger-object-review-submit](/tasks/upstream-next-trigger-object-review-submit.md). The option-B rework task was deleted. The stacked -text branch needs no rebase for this round.
