@@ -3,11 +3,12 @@ type: task
 title: 'Project progress: tools/progress.py and a local line-graph page of todo sites and task counts'
 description: 'Combine the untranslated-site history (work/todo-history.csv) with task counts by day from git into one dataset, a table in the bundle, a line on the board and a local HTML line graph that picks up new data on refresh.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 depends_on: [/tasks/todo-burndown-metric-historical.md]
-touches: [tools/progress.py, tools/okf_tasks.py, .okf/project/progress.md, .okf/tasks]
+touches: [tools/progress.py, tools/okf_tasks.py, .okf/project/progress.md, .okf/project/index.md, .okf/tasks]
+verify_none: 'dev tool and docs only; checked by running progress.py, the page script against a stub DOM, and okf_tasks.py --check on a task set to a bad state'
 tags: [workflow, audit, translation]
 generated:
   by: claude-code/claude-opus-5-5
@@ -15,6 +16,8 @@ generated:
 ---
 
 # Project progress: data, table and line graph
+
+**Result (2026-12-04):** `tools/progress.py` writes `work/progress/progress-data.js` + `index.html` (two SVG line charts: sites per game, tasks by state; 11 days from 11-23; first run 2.7 s, cached rerun 0.4 s); every `okf_tasks.py` board write in main refreshes it and adds a **Progress** line; `--check` rejects unknown `task_state` (`followup-inbox` noted to add `proposed`). Table and how-to: [Project progress](/project/progress.md). Not checked in a real browser (unattended); the page script ran against a stub DOM with the real data.
 
 **Opened (user request, 2026-12-04):** "combine both [task counts] and todo totals to get a picture of the overall progress of the project"; the page "should also build a local html page consisting of a line graph that reads todo metrics and task metrics and displays them over time. refreshing the page should just pick up the latest data (assuming progress.py has re-run since then)".
 

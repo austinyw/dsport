@@ -539,6 +539,16 @@ def ValidateDraft(draft):
 	return errs
 
 
+PC_VOICES = {1: "male001"}   # IE_SEX -> voice set; DS1/DS2 ship no PC barks and the demo no female set (task pc-voice-sets)
+
+
+def SetPCVoice(slot):
+	"""Gives the PC in slot the voice set for its IE_SEX (none when there is no set for that sex)."""
+	voice = PC_VOICES.get(GemRB.GetPlayerStat(slot, IE_SEX))
+	if voice:
+		GemRB.SetPlayerSound(slot, voice)
+
+
 def FinalizePC(slot, draft):
 	"""Instantiate a validated character draft into empty party slot (1..4) in GemRB."""
 	PatchGUICommon()
@@ -556,11 +566,9 @@ def FinalizePC(slot, draft):
 
 	GemRB.CreatePlayer("dsbase", slot | 0x8000)   # clean empty template, exportable
 	GemRB.SetPlayerName(slot, draft["name"].strip(), 0)
-	if draft["sex"] == "M":
-		GemRB.SetPlayerSound(slot, "male001")      # placeholder voice (demo); the demo has no female set
-
 	GemRB.SetPlayerStat(slot, IE_EA, 2)
 	GemRB.SetPlayerStat(slot, IE_SEX, 1 if draft["sex"] == "M" else 2)
+	SetPCVoice(slot)
 	GemRB.SetPlayerStat(slot, IE_RACE, race_id)
 	# the DS1 party figure for race and sex (races.2da ANIM_M / ANIM_F, rules.pc_anim_id)
 	anim = _T("races").GetValue(race_row, "ANIM_" + draft["sex"], GTV_INT)

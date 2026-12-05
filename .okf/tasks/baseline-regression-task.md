@@ -3,7 +3,7 @@ type: task
 title: 'mainbuild: file a P1 task when a merge makes main''s baseline lose a scenario'
 description: 'After a merge, when run_baseline finds a scenario failing that passed in the previous baseline, write a P1 task naming the merged slug(s).'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
@@ -31,3 +31,19 @@ generated:
 
 ## Done when
 - A baseline that loses a scenario produces exactly one new P1 task naming the scenario and the merged slug(s); an unchanged or improved baseline produces none.
+
+## Outcome (2026-12-04)
+- `mainbuild.run_baseline` now also saves `passed` and main's `head` in `baseline[-ds2].json`, reads the previous file
+  before overwriting it, and calls `report_regression`: `lost_scenarios` = failing now but passed before (a scenario new
+  since the previous baseline, failing or flaky before, or flaky now, is not lost; an older baseline without `passed`
+  counts every non-failing, non-flaky one as passed; another game's baseline is never compared).
+- Slugs come from `git log --merges --first-parent prev_head..head` ("Merge branch 'task/<slug>'"), so no
+  `work/merges.log` is needed; an old baseline without `head` falls back to its stamp's build commit.
+- `write_regression_task` writes `.okf/tasks/baseline-regression-<date>-<n>.md` (P1, open, `verify:` the lost
+  scenarios, slugs, both baselines' summaries, report paths); `commit_task` regenerates the board and commits the two
+  files with a pathspec commit under `session.Lock` (the lock `finish` merges under), refusing while `MERGE_HEAD` exists.
+  Errors are logged to `rebuild.log` and never fail the baseline.
+- Checked: `mainbuild.py --selftest` (faked previous/now pairs: lost, unchanged, improved, new scenario, flaky, other
+  game, old format; two files on the same day get -1/-2); `merged_slugs` on real main history; the generated file
+  loads on the board with no `okf_tasks.check` errors; `commit_task` committed a sample task signed in the worktree
+  (commit then reset).

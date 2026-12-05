@@ -1,10 +1,11 @@
-"""DS1 creature spell sets and their casts, read from DSUN.EXE (OKF /gameplay/creature-spell-sets.md).
+"""DS1 and DS2 creature spell sets and their casts, read from DSUN.EXE (OKF /gameplay/creature-spell-sets.md).
 
 A monster with spell set s > 0 knows the set's spells (DSSP<SPIN id>.SPL, tools/spells.py) and gets them memorised
-as many times as DSUN.EXE gives it casts: for spell levels 1-9 the slots of its classes (6798:0B32, rows at DS:0678
-chosen by the class code's byte at DS:0664), scaled by current / record hit points, dealt one cast at a time to the
-set's spells in order, round and round, while their level has slots left (6798:071C). Exe reference: yuan-ti
-dsun-exe-reference.md, "A creature's casts"; yuan-ti CombatRules.SpellSlots.
+as many times as DSUN.EXE gives it casts: for spell levels 1-9 the slots of its classes (DS1 6798:0B32 / DS2 ovr8
+0x0910, rows chosen by the class code's byte), scaled by current / record hit points, dealt one cast at a time to
+the set's spells in order, round and round, while their level has slots left (DS1 6798:071C / DS2 ovr8 0x0059).
+DS2 caps it: each set position dealt at least once gets exactly 2 casts (ovr8 cs:0x0236 sets the counter to 1
+before every inc).
 
     creature_spells.py --selftest [DSUN.EXE]
 """
@@ -12,26 +13,76 @@ import os, struct, sys
 
 import paths, spells
 
-SETS_SEG, SETS_OFF, SETS = 0x3FB9, 0x110, 10       # 10 sets of 7 int16 (SPIN id - 1, -1 empty); set 0 empty
-DGROUP_FILE = 0x490A0 - 0x740                      # DS:0000 in the file (rules.py STR carry table DS:0740 = 0x490a0)
-CLASS_ROWS, CLASS_CODES = 0x664, 20                # DS:0664 + class code: row numbers, low and high nibble
-SLOT_ROWS = 0x678                                  # DS:0678 + 2*row: bits 8-11 max, 4-7 offset, 0 parity
+SETS_SEG, SETS_OFF, SETS = 0x3FB9, 0x110, 10       # DS1: 10 sets of 7 int16 (SPIN id - 1, -1 empty); set 0 empty
+DGROUP_FILE = 0x490A0 - 0x740                      # DS1 DS:0000 in the file (rules.py STR carry DS:0740 = 0x490a0)
+CLASS_ROWS, CLASS_CODES = 0x664, 20                # DS1 DS:0664 + class code: row numbers, low and high nibble
+SLOT_ROWS = 0x678                                  # DS1 DS:0678 + 2*row: bits 8-11 max, 4-7 offset, 0 parity
+
+# DS2 ovr8 entry[15] (0x0059) / entry[6] (0x09c5) / entry[20] (0x0910): segtab[0x478 >> 3] = 0x429C
+DS2_PTRS_SEG, DS2_PTRS_OFF, DS2_SETS, DS2_SET_MAX = 0x429C, 0x14, 13, 15   # 13 far ptrs to -1-ended int16 arrays
+DS2_DGROUP_FILE = 0x4D000                          # DS2 DS:0000 in the file
+DS2_WIZ_BOUNDS, DS2_CLR_BOUNDS = 0x656, 0x661      # aFirstWizSpellAtLevel / aFirstClSpellAtLevel (11 bytes each)
+DS2_WIZ_END, DS2_CLR_END = 0x73, 0xEB              # raw 0..0x72 wizard (SPIN 1..115), 0x73..0xEA cleric (116..235)
+DS2_CLASS_ROWS = 0x670                             # DS2 DS:0670 (20 bytes; class 19 = 0x43)
+DS2_SLOT_ROWS = 0x684                              # DS2 DS:0684 (16 words)
 HUMAN = 1                                          # DS race code (rules.RACES)
 
 
-def exe_path():
-    return os.path.join(paths.DS1_DATA, 'DSUN.EXE')
+def exe_path(ds2=False):
+    return os.path.join(paths.DS2_DATA if ds2 else paths.DS1_DATA, 'DSUN.EXE')
 
 
 class CastRules:
-    def __init__(self, exe=None):
-        b = open(exe or exe_path(), 'rb').read()
+    def __init__(self, game=None, exe=None):
+        if isinstance(game, str) and game not in ('ds1', 'ds2') and exe is None:
+            exe, game = game, None
+        self.ds2 = bool(getattr(game, 'ds2', game == 'ds2' or game is True))
+        b = open(exe or exe_path(self.ds2), 'rb').read()
         hdr = struct.unpack_from('<H', b, 8)[0] * 16        # MZ e_cparhdr
-        base = hdr + SETS_SEG * 16 + SETS_OFF
-        self.sets = [[v + 1 for v in struct.unpack_from('<7h', b, base + 14 * s) if v >= 0] for s in range(SETS)]
-        self.class_rows = list(b[DGROUP_FILE + CLASS_ROWS:DGROUP_FILE + CLASS_ROWS + CLASS_CODES])
-        rows = struct.unpack_from('<16H', b, DGROUP_FILE + SLOT_ROWS)
+        if self.ds2:
+            ptrs = hdr + DS2_PTRS_SEG * 16 + DS2_PTRS_OFF
+            self.sets = []
+            for s in range(DS2_SETS):
+                off, seg = struct.unpack_from('<HH', b, ptrs + 4 * s)
+                base = hdr + seg * 16 + off
+                row = []
+                for k in range(DS2_SET_MAX):
+                    v = struct.unpack_from('<h', b, base + 2 * k)[0]
+                    if v == -1:
+                        break
+                    if v >= 0:
+                        row.append(v + 1)
+                self.sets.append(row)
+            dg = DS2_DGROUP_FILE
+            self.wiz_bounds = list(b[dg + DS2_WIZ_BOUNDS:dg + DS2_WIZ_BOUNDS + 11])
+            self.clr_bounds = list(b[dg + DS2_CLR_BOUNDS:dg + DS2_CLR_BOUNDS + 11])
+            self.class_rows = list(b[dg + DS2_CLASS_ROWS:dg + DS2_CLASS_ROWS + CLASS_CODES])
+            rows = struct.unpack_from('<16H', b, dg + DS2_SLOT_ROWS)
+        else:
+            base = hdr + SETS_SEG * 16 + SETS_OFF
+            self.sets = [[v + 1 for v in struct.unpack_from('<7h', b, base + 14 * s) if v >= 0] for s in range(SETS)]
+            self.class_rows = list(b[DGROUP_FILE + CLASS_ROWS:DGROUP_FILE + CLASS_ROWS + CLASS_CODES])
+            rows = struct.unpack_from('<16H', b, DGROUP_FILE + SLOT_ROWS)
         self.rows = [((w >> 8) & 15, (w >> 4) & 15, w & 1) for w in rows]   # (max, offset, parity)
+
+    def spell_info(self, sid):
+        """(IE type 0 priest / 1 wizard, 1-based spell level) for a SPIN id, or (None, 0) if unmapped."""
+        if not self.ds2:
+            if sid not in spells.SPELLS:
+                return None, 0
+            _name, kind, level = spells.SPELLS[sid][:3]
+            return (1 if kind == spells.WIZARD else 0), level
+        raw = sid - 1
+        if 0 <= raw < DS2_WIZ_END:
+            tbl, kind = self.wiz_bounds, 1
+        elif DS2_WIZ_END <= raw < DS2_CLR_END:
+            tbl, kind = self.clr_bounds, 0
+        else:
+            return None, 0
+        for lv in range(10, 0, -1):
+            if tbl[lv - 1] <= raw:
+                return kind, lv
+        return kind, 0
 
     def row_slots(self, row, value, level):
         mx, off, par = self.rows[row]
@@ -57,33 +108,42 @@ class CastRules:
     def casts(self, monster, hp=None):
         """[(SPIN id, casts)] in set order for a monsters.json record, at current hit points `hp` (default the
         record's). Spells whose level has no slot get 0."""
-        ids = self.sets[monster.get('spell_set') or 0] if (monster.get('spell_set') or 0) < SETS else []
-        # set 9 (Vrock) is Armor (id 1) x7, a placeholder with no DSSP SPL; its class (code 9) has no slots anyway
-        ids = [i for i in ids if i in spells.SPELLS]
+        s = monster.get('spell_set') or 0
+        ids = self.sets[s] if 0 <= s < len(self.sets) else []
+        # DS1 set 9 (Vrock) is Armor (id 1) x7, no DSSP SPL; DS2 skips spell levels > 9 (e.g. Wall of Ash 115)
+        ids = [i for i in ids if 1 <= self.spell_info(i)[1] <= 9]
         if not ids:
             return []
         rec = max(1, monster.get('hp') or 1)
         scale = (min(hp if hp is not None else rec, rec) << 8) // rec
         left = [(n * scale) >> 8 for n in self.slots([tuple(c) for c in monster.get('classes') or []],
                                                       monster.get('wis') or 0, monster.get('race') or 0)]
-        got = {i: 0 for i in ids}
+        got = [0] * len(ids)
         while True:
             dealt = False
-            for i in ids:
-                lv = spells.SPELLS[i][2] - 1
+            for k, i in enumerate(ids):
+                lv = self.spell_info(i)[1] - 1
                 if left[lv]:
                     left[lv] -= 1
-                    got[i] += 1
+                    got[k] += 1
                     dealt = True
             if not dealt:
-                return [(i, got[i]) for i in ids]
+                break
+        if self.ds2:
+            # DS2 ovr8 cs:0x0236 sets the position's counter to 1 right before the inc at cs:0x025D, on every
+            # deal: a position dealt at least once ends at 2 casts (slots are still used up round-robin)
+            got = [2 if n else 0 for n in got]
+        total = dict.fromkeys(ids, 0)
+        for k, i in enumerate(ids):
+            total[i] += got[k]
+        return list(total.items())
 
     def memorised(self, monster):
         """CRE spell list for make_cre: [(SPL resref, IE type 0 priest / 1 wizard, level 0-based, casts)]."""
         out = []
         for i, n in self.casts(monster):
-            _name, kind, level = spells.SPELLS[i][:3]
-            out.append((spells.resref(i), 1 if kind == spells.WIZARD else 0, level - 1, n))
+            kind, level = self.spell_info(i)
+            out.append((spells.resref(i), kind, level - 1, n))
         return out
 
 
@@ -134,6 +194,30 @@ def selftest(exe=None):
     cre = F.make_cre(tpl, -1, 0x7000, hp=18, levels=[9], spells=r.memorised(celgor))
     assert dump(cre) == {'DSSP009': (1, 0, 5), 'DSSP019': (1, 1, 4), 'DSSP028': (1, 2, 3), 'DSSP046': (1, 3, 2),
                          'DSSP059': (1, 4, 1)}, dump(cre)
+    if exe is None and os.path.isfile(exe_path(True)):
+        r2 = CastRules('ds2')
+        assert len(r2.sets) == DS2_SETS and r2.sets[0] == []
+        assert r2.sets[4] == [8, 9, 13, 25, 29, 37, 43, 54, 63], r2.sets[4]
+        assert r2.sets[7] == [120, 122, 141, 151, 189, 199, 209, 212, 223], r2.sets[7]
+        assert r2.sets[8] == [119, 122, 141, 131, 143, 159, 152, 172, 189, 181], r2.sets[8]
+        assert r2.class_rows[19] == 0x43 and r2.rows[1:5] == [(5, 0, 0), (3, 3, 1), (9, 0, 0), (3, 6, 0)]
+        assert r2.spell_info(115) == (1, 10) and r2.spell_info(116) == (0, 1)
+        # Draxan (set 7, templar 15, wis 14) and VA Member (set 4, preserver 9, wis 13)
+        draxan7 = {'spell_set': 7, 'classes': [[19, 15]], 'hp': 60, 'wis': 14, 'race': 1}
+        # 2-cast cap (ovr8 cs:0x0236): the round-robin alone would give 5,5,7,6,5,4,2,1,2
+        assert r2.casts(draxan7) == [(i, 2) for i in r2.sets[7]], r2.casts(draxan7)
+        va4 = {'spell_set': 4, 'classes': [[11, 9]], 'hp': 24, 'wis': 13, 'race': 1}
+        assert r2.casts(va4) == [(i, 2) for i in r2.sets[4]], r2.casts(va4)
+        # Preserver 1: its one level-1 slot goes to Grease; positions never dealt stay at 0
+        va1 = r2.casts({'spell_set': 4, 'classes': [[11, 1]], 'hp': 5, 'wis': 13, 'race': 1})
+        assert va1 == [(8, 2)] + [(i, 0) for i in r2.sets[4][1:]], va1
+        # Set 6 has duplicate 195 (Cure Critical Wounds): casts() returns each id once
+        set6 = r2.casts({'spell_set': 6, 'classes': [[1, 12]], 'hp': 40, 'wis': 14})
+        assert len(set6) == len({i for i, _ in set6}), set6
+        # Set 1 skips Wall of Ash (115, level 10)
+        assert 115 not in dict(r2.casts({'spell_set': 1, 'classes': [[18, 18]], 'hp': 60, 'wis': 14}))
+        cre2 = F.make_cre(tpl, -1, 0x7000, hp=60, levels=[15], spells=r2.memorised(draxan7))
+        assert dump(cre2)['DSSP199'] == (0, 4, 2) and dump(cre2)['DSSP223'] == (0, 6, 2), dump(cre2)
     print('creature_spells selftest: ok')
     return 0
 

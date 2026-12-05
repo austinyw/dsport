@@ -196,8 +196,8 @@ class ActorBuilder:
         self.pal_clash = set()                       # oids placed in regions whose palettes differ
         self.naturals = {}                           # natural-attack ITM resref -> (dice, sides, bonus)
         self.invisible = set()                       # door leaves drawn by their ARE door (no sprite)
-        # DSUN.EXE spell sets and slot rows (memorised spells); DS2's spell sets are its own (ds2-creature-spells)
-        self.casts = None if game.ds2 else creature_spells.CastRules()
+        # DSUN.EXE spell sets and slot rows (memorised spells), DS1 and DS2
+        self.casts = creature_spells.CastRules(game)
 
     def candidates(self, region):
         ids = trigger_ids(self.g.gpldata, region.id)
@@ -231,7 +231,8 @@ class ActorBuilder:
             sc = sc or bmp                                  # DS2: OJFF +14 is 0, SCMD n belongs to BMP n
             if bmp not in by_bmp:
                 by_bmp[bmp] = prefix = f'DPC{n:02d}'
-                bams = sprites.creature_bam(o.get('BMP ', bmp), pal, sprites.combat_chunk(o, bmp), o.get('SCMD', sc))
+                bams = sprites.creature_bam(o.get('BMP ', bmp), pal, sprites.combat_chunk(o, bmp), o.get('SCMD', sc),
+                                            poses=not self.g.ds2)   # DS2's CBMP sheets have their own order
                 for suf, bam in zip(('G1', 'G2'), bams):
                     open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(bam)
             p = by_bmp[bmp]

@@ -3,7 +3,7 @@ type: task
 title: 'A second, fresh session checks each done task before it merges'
 description: 'The author marks its own task done; workers.py should run a separate verifier session (fresh context, other model if available) that must run things and returns pass or reasons.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 2
 size: M
 depends_on: [/tasks/finish-suite-gate.md]
@@ -35,3 +35,13 @@ generated:
 
 ## Done when
 A smoke task whose scenario only reads back its own SetGlobal is sent back by the verifier, and a sound one merges, both through `workers.py --task`.
+
+## Result (agent, 2026-12-04)
+Built, not yet smoke-tested live. `tools/workers.py --verifier claude|off` (default `off`): with `claude`, the worker prompt tells a `done` session to commit, keep its worktree and end without `finish`; `verify()` then runs a fresh `claude -p` in the worktree (same pinned model; `Agent,Task,Edit,Write,NotebookEdit` disallowed) with the task file, `git diff main...HEAD --stat`, the receipts and the five-point checklist from Approach 2, and parses `check-*:` / `verdict:` / `reasons:`. Pass runs `session.py finish`; fail (or finish refusing, or the verifier leaving tracked files changed) appends `### Verifier fail N` under `## Verifier`, sets `task_state: open` (2nd fail: `needs-user` plus a question) and commits on the task branch, keeping worktree and claim. `session.py start` no longer resumes an orphan whose worktree task says `needs-user`; `status` marks it. `workers.py --selftest` covers parsing, prompt fill and two `record_fail`s (CRLF kept) in a throwaway repo: ok. Docs: AGENTS.md, task-workflow.md "Unattended workers".
+Deviations: gemini as verifier is not wired (no headless Antigravity CLI in workers.py): filed [task-verifier-gemini](/tasks/task-verifier-gemini.md). Approach 4 is done by disallowing Edit/Write entirely; workers.py writes the verdict itself.
+
+## Questions for the user
+The "Done when" smoke needs two live `claude -p` runs launched by workers.py, which an unattended worker may not start (no nested sessions). Please run it from a plain PowerShell window in the main checkout:
+1. Add a throwaway task `verifier-smoke-bad` (tag `claude-only`): "add a DS1 scenario that does `SetGlobal(\"VSMOKE\",\"GLOBAL\",1)` and expects VSMOKE = 1". Run `.venv/Scripts/python.exe tools/workers.py --task verifier-smoke-bad --verifier claude`. Expect summary.log `VERIFY-FAIL` and a `## Verifier` entry in its worktree task file; then `session.py drop verifier-smoke-bad --force`.
+2. Pick a small sound open task and run `workers.py --task <slug> --verifier claude`. Expect `VERIFIED` and a merge.
+3. If both behave: should `--verifier claude` become the default? (one line in `main()`, plus the docstring and task-workflow.md).
