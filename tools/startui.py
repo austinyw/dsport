@@ -24,6 +24,7 @@ Run: .venv/Scripts/python.exe tools/startui.py              (rewrites start.chu;
      .venv/Scripts/python.exe tools/startui.py <game> <out>  (the art only, as the build does)
 """
 import os
+from gff import game_file
 import struct
 import sys
 
@@ -113,14 +114,14 @@ def art(game_dir, out_dir):
     from gff import GFF
     from ie import formats as F
     from dialogui import button_bmp
-    res = GFF(os.path.join(game_dir, 'RESOURCE.GFF'))
+    res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
     pal = dsimg.palette(res.get('PAL ', 1000))
-    ds2 = not os.path.exists(os.path.join(game_dir, 'CINE.GFF'))
+    ds2 = not os.path.exists(game_file(game_dir, 'CINE.GFF'))
 
     if ds2:
         card = _flipped(res, 'BMP ', DS2_TITLE, dsimg.palette(res.get('PAL ', DS2_TITLE)))
     else:
-        cine = GFF(os.path.join(game_dir, 'CINE.GFF'))
+        cine = GFF(game_file(game_dir, 'CINE.GFF'))
         card = _flipped(cine, 'BMP ', 3, dsimg.palette(cine.get('PAL ', 3)))
     bg = Image.new('RGBA', (W, H), (0, 0, 0, 255))
     bg.alpha_composite(card.resize((card.width * 2, card.height * 2), Image.NEAREST), TITLE_POS)
