@@ -20,8 +20,8 @@ generated:
 The change from [upstream-live-tests-windows](/tasks/upstream-live-tests-windows.md) is an open issue and PR on github.com/gemrb/gemrb, and its AppVeyor and macOS CI results are recorded.
 
 ## Context
-- Branch `pr-live-tests-windows` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-live-tests-windows`). Commit `d0565c946`. Drafts: `D:\Downloads\gemrb\pr-text\issue-live-tests-windows.md` and `pr-live-tests-windows.md` (fill `#<issue>`; the `#<makedirectories issue>` reference only if that issue is open).
-- Work task done 2026-12-03. Watch in CI: whether AppVeyor's `ctest -C Release` starts Test_gemrb_core at all ([upstream-ctest-multiconfig](/tasks/upstream-ctest-multiconfig.md)), finds the plugins' DLL deps, and whether the AppVeyor VM and the macOS runner can open the SDL window. If [upstream-getpc-onlyalive](/tasks/upstream-getpc-onlyalive.md)'s Test_Game.cpp merges first, drop its guard in this PR too.
+- Branch `pr-live-tests-windows` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-live-tests-windows`). Commit `f22dbac1e` (rebased 2026-12-05 on upstream/master `e4bb74900`; real before/after `ctest` runs in the work task's "Verified for real"). Drafts: `D:\Downloads\gemrb\pr-text\issue-live-tests-windows.md` and `pr-live-tests-windows.md` (fill `#<issue>`; the `#<makedirectories issue>` reference only if that issue is open).
+- Work task done 2026-12-03, verified for real 2026-12-05. Watch in CI: whether AppVeyor's `ctest -C Release` starts Test_gemrb_core at all (it does locally on a stock shell) ([upstream-ctest-multiconfig](/tasks/upstream-ctest-multiconfig.md)), finds the plugins' DLL deps, and whether the AppVeyor VM and the macOS runner can open the SDL window. If [upstream-getpc-onlyalive](/tasks/upstream-getpc-onlyalive.md)'s Test_Game.cpp merges first, drop its guard in this PR too.
 - Check the author e-mail before the push, as in [upstream-getpc-onlyalive-submit](/tasks/upstream-getpc-onlyalive-submit.md).
 
 ## User steps
