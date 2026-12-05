@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the MapReverb profile gaps PR'
 description: 'The user pushes pr-mapreverb-profile-gaps to origin, opens the issue, then the PR (Fixes #<issue>), then puts the PR number into the issue''s last line. A short session then checks both and records the links.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 5
 size: XS
 depends_on: [/tasks/upstream-mapreverb-profile-gaps.md]
@@ -29,3 +29,5 @@ Check the pushed commits against the branch, the issue and PR against the drafts
 
 ## Done when
 Issue and PR are open, SonarCloud's gate passed, and the reference has the links.
+
+Reopened (user, 2026-12-05): waits for [upstream-mapreverb-profile-gaps](/tasks/upstream-mapreverb-profile-gaps.md) to be verified for real again before the push.

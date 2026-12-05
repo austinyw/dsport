@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: MapReverb ignores STONEROOM rows and has an off-by-one row check'
 description: 'Map::MapReverb::loadProperties only maps ARENA/AUDITORIUM/CITY/FOREST/ROOM, so reverb.2da''s STONEROOM rows get no reverb; and `reverbIdx > GetRowCount()` should be `>=`, so an index equal to the row count reads past the table and skips the environment fallback.'
 status: draft
-task_state: done
+task_state: open
 priority: 9
 size: S
 depends_on: [/tasks/upstream-openal-sticky-reverb-error.md]
@@ -39,3 +39,5 @@ Commits on `pr-mapreverb-profile-gaps` are ready to push, the texts are written 
 - `/code-review medium` on the branch: no bug in the commits; the BGEE claim in the commit message was reworded. Pre-existing findings filed as [upstream-mapreverb-unlisted-maps](/tasks/upstream-mapreverb-unlisted-maps.md) (proposed).
 - clang-format 17 clean on the changed lines; `tools/upstream_check.py lint` exit 0.
 - **Texts:** `D:\Downloads\gemrb\pr-text\issue-mapreverb-profile-gaps.md` (open first), `pr-mapreverb-profile-gaps.md`. Push and open: [upstream-mapreverb-profile-gaps-submit](/tasks/upstream-mapreverb-profile-gaps-submit.md).
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it.

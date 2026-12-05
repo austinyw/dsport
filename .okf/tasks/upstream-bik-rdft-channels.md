@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: stereo RDFT Bink audio is queued as one channel'
 description: 'BIKPlayer decodes RDFT-variant Bink audio as interleaved stereo but queues it with channels = 1 at the base sample rate, so such movies would play at half speed on OpenAL (and on SDL since pr-music-channels). Queue header.channels instead; needs a sample movie to test.'
 status: draft
-task_state: done
+task_state: open
 priority: 9
 size: S
 depends_on: [/tasks/upstream-music-channels.md]
@@ -47,3 +47,5 @@ A commit on `pr-bik-rdft-channels` is ready to push; `task_state: needs-user`. I
 
 ## For the user
 Issue and PR drafts: `D:\Downloads\gemrb\pr-text\issue-bik-rdft-channels.md` and `pr-bik-rdft-channels.md`; pushing and opening them is [upstream-bik-rdft-channels-submit](/tasks/upstream-bik-rdft-channels-submit.md).
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: Never shown on a real stereo RDFT Bink movie; find one (an IE game movie or one made with RAD tools) and hear it at the wrong speed before and right after.

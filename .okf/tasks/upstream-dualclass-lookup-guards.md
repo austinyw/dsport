@@ -3,13 +3,13 @@ type: task
 title: 'Upstream: guard IsDualClassedDetailed table lookups and drop its stray print'
 description: 'Pre-existing robustness nits in GemRB GUICommon.IsDualClassedDetailed found by the dualclass-upstream-mr review: unchecked FindValue results, debug print, repeated GetRowName.'
 status: draft
-task_state: done
+task_state: open
 parent: dualclass-upstream-mr
 priority: 9
 size: S
 depends_on: [/tasks/dualclass-upstream-mr-submit.md]
 touches: []
-tags: [upstream, gemrb]
+tags: [upstream, gemrb, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T00:00:00Z
@@ -40,3 +40,5 @@ Either a PR branch with the guards is staged per [GemRB upstream MR conventions]
 - `/code-review medium` on the branch: fixed the `IsWarrior` crash and the first warning's missing value; the rest (non-verbose `IsDualClassed` disagreeing on invalid data, unguarded lookups in `IsDualSwap` / `DualClass.py`, logging nits) is pre-existing and filed as [upstream-dualclass-consistency](/tasks/upstream-dualclass-consistency.md) (proposed). Lint 0 findings and merge with #2618 clean after the fixes.
 
 Result: branch staged, texts written, submit step filed (needs-user).
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it.

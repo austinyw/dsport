@@ -3,12 +3,12 @@ type: task
 title: 'Upstream: HaveAnySpells() is always false'
 description: 'GemRB HaveAnySpells calls Spellbook::HaveSpell("", 0), which compares every memorised spell with an empty resref, so the trigger never fires; check and file upstream.'
 status: draft
-task_state: done
+task_state: open
 priority: 8
 size: S
 depends_on: []
 touches: []
-tags: [upstream, gemrb, scripting]
+tags: [upstream, gemrb, scripting, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T00:00:00Z
@@ -33,3 +33,5 @@ A one-line fix (treat an empty resref as "any") with a GemRB test or a minimal r
 - Demo test (Player1 given DSSP019 as innate + override script: `HaveAnySpells()` -> DayNight, `!HaveAnySpells()` -> Wait; throwaway `build/has_test.py`, a copy of `tools/gemrb_havespellres_test.py`, not committed): unfixed (`pr-ctest-multiconfig-install`) Wait 178x, DayNight never; fixed: DayNight 11x, Wait never; fixed without the spell: Wait only.
 - Texts: `D:\Downloads\gemrb\pr-text\issue-haveanyspells.md`, `pr-haveanyspells.md`; submit task [upstream-haveanyspells-submit](/tasks/upstream-haveanyspells-submit.md).
 - `/code-review medium` (2026-12-05): 1 important, 2 nits, no code change. (1) innate/song/shape books now count: that is what the pre-eaeba62f2 `HaveSpell("")` loop did (all `NUM_BOOK_TYPES`), so it restores GemRB's old behaviour; said so in the PR text (original IE behaviour for innates unknown). (2) a `Spellbook::HaveAnySpell()` helper and (3) an empty-resref guard in HaveSpell: scope creep, left out.
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it.

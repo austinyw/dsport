@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: MakeDirectories fails on Windows for any absolute path on the system drive'
 description: 'MakeDirectories mkdirs each prefix, starting with the drive "C:", and _wmkdir("C:") gives EACCES (not EEXIST), so every absolute C:\ path fails. Breaks VFSTest.MakeDirectories/RemoveDirectory and likely the "Unable to create cache directory" abort when gemrb.exe starts from a C: folder.'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: S
 depends_on: [/tasks/gemrb-ctest-local.md]
@@ -35,3 +35,5 @@ Found by [gemrb-ctest-local](/tasks/gemrb-ctest-local.md) (2026-12-03), verified
 
 ## Review (2026-12-03)
 `/code-review medium` on the two commits: no findings in the change. Pre-existing, outside this PR, unverified and not filed (no effect on dsport): UNC and `\?\` paths still fail the same way; on Windows a path with `/` is not split, so missing parents are not created; `Explode` trims spaces off parts; `MakeDirectory(StringView)` writes a `\0` into the caller's const string. Nits not taken: a WIN32-only test with an explicit drive, checking `RemoveDirectory` results in the tests.
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: Check whether the failing VFSTest case hits a stock setup, and show MakeDirectories failing and then working through the engine path a user reaches.

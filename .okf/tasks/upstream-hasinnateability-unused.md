@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: HasInnateAbility checks the Sender, its own function is never registered'
 description: 'GemRB maps the "hasinnateability" trigger to GameScript::HaveSpell, so HasInnateAbility(O,S) looks at the Sender''s spellbook, not O''s; GameScript::HasInnateAbility (Triggers.cpp) targets O but is dead code. Check against IESDP and prepare an upstream fix.'
 status: draft
-task_state: done
+task_state: open
 priority: 8
 size: S
 depends_on: []
@@ -34,3 +34,5 @@ Either a signed commit on `pr-hasinnateability` with issue and PR texts and a `-
 - Demo test (area script, Sender = AR0100, gives Player1 DSSP019 as an innate, checks `HasInnateAbility("DSSP019",Player1)` -> DayNight and a control `HasInnateAbility("HIANONE",Player1)` -> Wait): unfixed master build (`pr-ctest-multiconfig-install`) evaluates the trigger 14x, DayNight never; fixed build: 20x, DayNight 10x, Wait never. The throwaway script was `build/hia_test.py` (a copy of `tools/gemrb_havespellres_test.py` with the checks in ar0100.bcs; not committed, to keep this task off the suite gate).
 - Texts: `D:\Downloads\gemrb\pr-text\issue-hasinnateability.md`, `pr-hasinnateability.md`; submit task [upstream-hasinnateability-unused-submit](/tasks/upstream-hasinnateability-unused-submit.md).
 - `/code-review medium` (2026-12-04): 3 nits, none changed. (1) searches every spellbook, not only innates, and (2) a spent ability reads false: both were already so through HaveSpell's resref path (same `Spellbook::HaveSpell(resref, 0)`), so the PR changes only whose spellbook is checked; the original IWD2 semantics are unknown here. (3) no IWD2 script was run: no IWD2 data on this PC.
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it.

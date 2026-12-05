@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream: HasInnateAbility checks the Sender, its own function is never registered'
 description: 'The user pushes pr-hasinnateability and opens the issue and PR prepared by upstream-hasinnateability-unused; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 3
 size: XS
 depends_on: [/tasks/upstream-hasinnateability-unused.md]
@@ -25,3 +25,5 @@ The PR for `pr-hasinnateability` is open on github.com/gemrb/gemrb, with its iss
 ## Steps
 1. Push `pr-hasinnateability` to `origin` (austinyw/gemrb); open the issue from `D:\Downloads\gemrb\pr-text\issue-hasinnateability.md`, then the PR from `pr-hasinnateability.md` with `Fixes #<issue>`, then put the PR number into the issue's closing `A fix is ready: PR #<number>.` line.
 2. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
+
+Reopened (user, 2026-12-05): waits for [upstream-hasinnateability-unused](/tasks/upstream-hasinnateability-unused.md) to be verified for real again before the push.

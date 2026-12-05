@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: an unclosed action parameter is copied past the end of the string'
 description: 'GenerateActionCore''s action-parameter case (ActionOverride) copies src into a 257-char std::string until ")" or "," with no end-of-string or length check, so "ActionOverride(Player1,SmallWait(1)" reads heap memory past the string (and can write past the buffer).'
 status: draft
-task_state: done
+task_state: open
 priority: 6
 size: S
 depends_on: []
@@ -40,3 +40,5 @@ A signed commit on `pr-text-action-param-overrun` with issue and PR texts, and i
 - No Dark Sun suite run: the change is in the text parser only and the demo exercises it; DS does not run on a master build ([ds-on-gemrb-master](/tasks/ds-on-gemrb-master.md)).
 - Texts: `D:\Downloads\gemrb\pr-text\issue-text-action-param-overrun.md`, `pr-text-action-param-overrun.md`. Submit task: [upstream-text-action-param-overrun-submit](/tasks/upstream-text-action-param-overrun-submit.md).
 - Review's pre-existing findings (not in this PR): other blind skips past the NUL in the same file (ParseObject quoted name `src++`, ParseIdsTarget `]`, `src += Nesting`, the string case's leading `src++`, merged-string `*src++` checks) and callers that dereference `GenerateAction` results without a null check: filed as [upstream-text-param-blind-skips](/tasks/upstream-text-param-blind-skips.md).
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: The task notes say "not run" / "unverified"; reproduce the overrun with real script text in a running game.
