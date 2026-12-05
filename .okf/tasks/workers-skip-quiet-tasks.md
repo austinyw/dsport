@@ -3,7 +3,7 @@ type: task
 title: 'Keep unattended workers off tasks that need a quiet machine'
 description: 'A worker claimed harness-slots-recalibrate-fps, a calibration that is only valid with no other GemRB running. Add a tag (for example needs-quiet) that session.py start skips when CLAUDE_WORKER or another worker marker is set, and tag such tasks with it.'
 status: draft
-task_state: proposed
+task_state: open
 parent: harness-slots-recalibrate-fps
 priority: 5
 size: S

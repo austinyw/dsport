@@ -3,7 +3,7 @@ type: task
 title: 'Consider a null check for the protagonist in Game::TextDream upstream'
 description: 'Game::TextDream calls GetPC(0, false)->LearnSpell without a null check (PlayerDream checks its actor); found by the /code-review medium of drmtxt2-upstream-mr. Likely unreachable in normal play.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 8
 size: S
 parent: drmtxt2-upstream-mr

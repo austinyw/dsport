@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: gear colour modifications (opcode 8/9 on 0x1_-0x3_) tint the wrong palette'
 description: 'Actor::SetColorMod stores a location 0xL_ mod at ColorMods[8*L + role] (L = 0 body, 1 weapon, 2 offhand, 3 helmet), but CharAnimations reads ColorMods[8 * PaletteType], and CheckColorMod marks change[location >> 3]: a weapon glow lands on MAIN_2 and the WEAPON palette reads block 5. Same PaletteType-vs-byte mixup as upstream-gear-palette-shift.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-gear-palette-shift
 priority: 7
 size: S

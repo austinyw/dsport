@@ -3,7 +3,7 @@ type: task
 title: 'session.py finish turns a worker''s open follow-ups into proposed'
 description: 'The proposed inbox relies on the worker prompt; make finish (or the guard) check new task files a worker branch adds and set them proposed unless they fix a suite failure.'
 status: draft
-task_state: proposed
+task_state: open
 parent: followup-inbox
 priority: 3
 size: S

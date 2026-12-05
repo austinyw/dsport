@@ -3,7 +3,7 @@ type: task
 title: 'Check the workers stop-and-park path live with 3 workers'
 description: 'worker-park-on-stop was checked piece by piece; run 3 workers, create work/workers.stop mid-build and mid-suite, and confirm all park within ~2 min and a fresh workers.py resumes them first.'
 status: draft
-task_state: proposed
+task_state: open
 parent: worker-park-on-stop
 priority: 3
 size: S

@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: guard IsDualClassedDetailed table lookups and drop its stray print'
 description: 'Pre-existing robustness nits in GemRB GUICommon.IsDualClassedDetailed found by the dualclass-upstream-mr review: unchecked FindValue results, debug print, repeated GetRowName.'
 status: draft
-task_state: proposed
+task_state: open
 parent: dualclass-upstream-mr
 priority: 9
 size: S

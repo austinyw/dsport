@@ -3,7 +3,7 @@ type: task
 title: 'Harness aim: read the view position instead of the area point under the mouse'
 description: 'Aim() measures the target against GetAreaInfo()''s mouse point, which SDL''s WM_MOUSELEAVE garbage moves on the hidden desktop ("target is off screen" with the view centred). Aim from the view position instead.'
 status: draft
-task_state: proposed
+task_state: open
 parent: click-offscreen-flaky-j8
 priority: 5
 size: M
