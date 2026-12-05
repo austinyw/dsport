@@ -16,6 +16,7 @@ Engine mapping (GemRB has 13 fixed class slots and BG2 class IDs 1..21):
   combo exists; new combos get IDs 23 and up. clskills.2da row i is class ID i (HasPlayerClass: ID < its rows).
 """
 import itertools, os, struct, sys
+from gff import game_file
 
 STATS = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHR']
 
@@ -227,13 +228,13 @@ DS2_GRID_DATA, DS2_STR_SHIFT = 1001, 0x4710
 
 
 def _is_ds2(exe_path):
-    return os.path.exists(os.path.join(os.path.dirname(exe_path), 'OBJEX.GFF'))
+    return os.path.exists(game_file(os.path.dirname(exe_path), 'OBJEX.GFF'))
 
 
 def read_grid(exe_path):
     if _is_ds2(exe_path):
         from gff import GFF
-        grid = GFF(os.path.join(os.path.dirname(exe_path), 'RESOURCE.GFF')).get('DATA', DS2_GRID_DATA)
+        grid = GFF(game_file(os.path.dirname(exe_path), 'RESOURCE.GFF')).get('DATA', DS2_GRID_DATA)
         assert len(grid) == GRID_SIZE, ('not the DS2 grid', len(grid))
         return grid
     exe = open(exe_path, 'rb').read()
@@ -680,7 +681,7 @@ if __name__ == '__main__':
     def fake(t):
         return seen.setdefault(t, 100000 + len(seen))
     import paths
-    exe = sys.argv[1] if len(sys.argv) > 1 else os.path.join(paths.DS1_DATA, 'DSUN.EXE')
+    exe = sys.argv[1] if len(sys.argv) > 1 else game_file(paths.DS1_DATA, 'DSUN.EXE')
     for name, text in {**tables(read_grid(exe), fake, level_cap(exe)), **str_tables(exe)}.items():
         if len(sys.argv) > 2 and sys.argv[2].upper() not in name:
             continue
