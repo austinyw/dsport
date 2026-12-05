@@ -8,6 +8,7 @@ priority: 5
 size: S
 depends_on: [/tasks/upstream-bcs-null-response-set.md]
 touches: [gemrb-wt/pr-bcs-truncated-eof]
+verify_none: upstream GemRB engine PR; proven by tools/gemrb_bcs_truncated_bgee_test.py before/after runs on stock BG:EE, no dsport scenario covers it
 tags: [gemrb, upstream, scripts, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
