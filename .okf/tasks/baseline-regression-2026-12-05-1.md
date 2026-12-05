@@ -3,7 +3,7 @@ type: task
 title: 'DS1 baseline regression: place_effect now fails on main'
 description: 'main''s DS1 baseline lost 1 scenario(s) that passed before; merged since: drmtxt2-upstream-mr-submit, worker-park-live-check, upstream-ctest-multiconfig, upstream-gear-colormod-index, upstream-sdl-movie-hang, verifier-smoke-bad, dualclass-drop-guicommon-patch, upstream-lint-macros-stale-base, ds2-roster-spells-records, case-insensitive-inputs, upstream-cmake-object-cast-check, upstream-hasinnateability-unused, doc-usage-after.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 1
 size: S
 depends_on: []
