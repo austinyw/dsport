@@ -7,7 +7,7 @@ task_state: open
 priority: 1
 size: S
 depends_on: []
-touches: [gemrb/GUIScripts/darksun/DSHarness.py, tools/harness.py, tests/scenarios]
+touches: [tools/harness.py]
 tags: [harness, suite-fix]
 generated:
   by: claude-code/claude-opus-5-5
