@@ -6,25 +6,25 @@ Palette: UI chunks (RESOURCE.GFF) use RESOURCE PAL 1000; world sprites/portraits
 (DS1 desert) or DS2 RGN001's inline PAL. Placeholder choice; true per-context palettes come later.
 Usage: dump_assets.py <game dir> <out dir>
 """
-import glob, os, sys
+import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
-from gff import GFF
+from gff import GFF, game_file
 import dsimg, voc
 
 IMG_TAGS = {'BMP ', 'CBMP', 'PORT', 'ICON', 'WALL', 'TILE'}
 
 
 def main(root, out):
-    ds2 = os.path.exists(os.path.join(root, 'OBJEX.GFF'))
-    res = GFF(os.path.join(root, 'RESOURCE.GFF'))
+    ds2 = os.path.exists(game_file(root, 'OBJEX.GFF'))
+    res = GFF(game_file(root, 'RESOURCE.GFF'))
     ui_pal = dsimg.palette(res.get('PAL ', 1000))
     if ds2:
-        world_pal = dsimg.palette(GFF(os.path.join(root, 'RGN001.GFF')).get('PAL ', 1))
+        world_pal = dsimg.palette(GFF(game_file(root, 'RGN001.GFF')).get('PAL ', 1))
     else:
-        world_pal = dsimg.palette(GFF(os.path.join(root, 'GPLDATA.GFF')).get('PAL ', 1))
+        world_pal = dsimg.palette(GFF(game_file(root, 'GPLDATA.GFF')).get('PAL ', 1))
     stats = {}
     for fname in ['RESOURCE.GFF', 'GPLDATA.GFF', 'OBJEX.GFF' if ds2 else 'SEGOBJEX.GFF']:
-        g = GFF(os.path.join(root, fname))
+        g = GFF(game_file(root, fname))
         pal = ui_pal if fname == 'RESOURCE.GFF' else world_pal
         for tag in sorted(set(g.types) & IMG_TAGS):
             d = os.path.join(out, 'img', fname.split('.')[0].lower(), tag.strip().lower())
@@ -49,7 +49,7 @@ def main(root, out):
             open(os.path.join(sd, f'bvoc{i:04d}.wav'), 'wb').write(voc.voc_to_wav(res.get('BVOC', i))); ok += 1
         except Exception:
             bad += 1
-    for p in glob.glob(os.path.join(root, '*.VOC')):
+    for p in sorted(os.path.join(root, f) for f in os.listdir(root) if f.upper().endswith('.VOC')):   # any case
         try:
             open(os.path.join(sd, os.path.basename(p)[:-4].lower() + '.wav'), 'wb').write(voc.voc_to_wav(open(p, 'rb').read())); ok += 1
         except Exception:

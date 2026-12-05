@@ -14,7 +14,7 @@ DS2 (no CMAT/CPAL): ds2(), called by build_ds2.extract; see the DS2 notes above 
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
-from gff import GFF
+from gff import GFF, game_file
 import dsimg
 
 SCALES = (('DSCIN{}', 3), ('DSC{}S', 2))
@@ -23,7 +23,7 @@ SCALES = (('DSCIN{}', 3), ('DSC{}S', 2))
 def main(game_dir, out):
     """Extract all CMAT/CPAL pairs from RESOURCE.GFF into out; return list of ids written."""
     from PIL import Image, ImageOps
-    res_path = os.path.join(game_dir, 'RESOURCE.GFF')
+    res_path = game_file(game_dir, 'RESOURCE.GFF')
     if not game_dir or not os.path.exists(res_path):
         print(f'cinematics: skipped, no RESOURCE.GFF in {game_dir}')
         return []
@@ -64,7 +64,7 @@ def ds2(game_dir, out):
     """Write DS2's intro stills, credit cards and text pages (3x and 2x PNGs) and the D2INTRO/D2CREDIT sequence
     tables into out; return {id: (w, h)} of the pictures written (1x sizes)."""
     from PIL import Image, ImageOps
-    res_path = os.path.join(game_dir or '', 'RESOURCE.GFF')
+    res_path = game_file(game_dir or '', 'RESOURCE.GFF')
     if not os.path.exists(res_path):
         print(f'cinematics: DS2 skipped, no RESOURCE.GFF in {game_dir}')
         return {}
