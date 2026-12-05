@@ -1,9 +1,9 @@
 ---
 type: task
 title: 'arena_opening "Celgor fights" expect fails on some dice'
-description: 'arena_opening failed 4 of 7 runs on 2026-12-04 at "Celgor fights" (23/24): with some rng seeds Celgor only casts and never swings at the rampager inside the window. Unrelated to the store change that saw it.'
+description: 'arena_opening failed 4 of 7 runs on 2026-12-04 at "Celgor fights" (23/24): with some rng seeds Celgor only casts and never swings at the rampager inside the window. Unrelated to the store change that saw it. Result: the fixed 2 s wait is now an until on a foe hurt or dead; 10/10 runs pass.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 3
 size: S
 depends_on: []
@@ -33,4 +33,5 @@ arena_opening passes 10 runs in a row.
 - Cause: the window, not Celgor. In the three failing runs kept in main's `build/harness/runs` (2026-12-03 21:37, 23:51, 2026-12-04 00:00) Celgor loaded his spell (`dssp046` / `dssp059`) but its projectile (`dspc360.pro`) never fired before the harness's three `Kill([ENEMY])` steps: the only damage animations and deaths in those logs are the kills. The `combat` expect is evaluated over the whole run.log, and Kill logs no "damage taken", so a cast that lands after the fixed `wait 2000` failed it. Passing runs fire the projectile within the 2 s and log 2-3 "unknown damage taken" lines.
 - Fix: the fixed `wait 2000` is now an `until` (8 s timeout) on "a foe is hurt or dead" (`OR(4)` of `HPPercentLT` on DS171 / DS269 and the `SPRITE_IS_DEAD` counters), followed by an expect on the same trigger. A passing run's until ends about 2 s after the bout starts, as before. Spell damage logging stays covered by bout_pacing.
 - Verified: 10 of 10 runs passed in a row; the until waited 1.5-2.1 s, and 3.0 s in one run (which the old fixed 2 s would have failed).
+- Suites on 103ece4: DS1 `--all` 135/135 (arena_opening failed once in parallel on the stage-2 pen until, `UNTIL GN003 = 2`, which is [arena-stage2-until-flaky](/tasks/arena-stage2-until-flaky.md), with Celgor fights passing; passed on rerun). DS2 `--all --ds2` 16/18: ds2_death_give ([ds2-death-give-handler-id](/tasks/ds2-death-give-handler-id.md)) and ds2_journal_end (follow-up [ds2-journal-end-temple-quest](/tasks/ds2-journal-end-temple-quest.md)) fail the same way in main's own build.
 - `until` now takes a list of trigger lines with `OR(n)` groups, like `expect` (DSHarness; scenario-format.md).

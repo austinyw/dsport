@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b5a2310: **1895** untranslated GPL sites (-15 since f23dd26); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at e7fd09e: **4878** untranslated GPL sites (-56 since f23dd26); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 534 of 741 tasks done (+5 done, +35 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 535 of 742 tasks done (+6 done, +36 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -24,7 +24,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Store scenarios: add UI press coverage and negative checks to item_identify and tavern_drinks](store-identify-drinks-press-coverage.md) - item_identify.json and tavern_drinks.json call GUISTORE functions directly with zero press steps and no negative/edge-case checks. (P2, S)
 * [Upstream #2620 review: detect a block without CO or RS where it is read, keep no invalid ResponseBlock](upstream-bcs-null-response-set-review.md) - lynx (2026-12-05): like the #2608 trigger change, detect the problem closer to its origin; do not persist invalid ResponseBlocks. Rework CacheScript / ReadResponseBlock accordingly and prepare the reply. (P2, S)
 * [Upstream #2616 review: should NextTriggerObject also take TF_NEGATE into account?](upstream-next-trigger-object-review.md) - lynx (2026-12-05, inline at GameScript.cpp:2096) asks whether the NextTriggerObject check should also consider TF_NEGATE. Answer it with evidence, rework the branch if so, and prepare the reply. (P2, S)
-* [arena_opening "Celgor fights" expect fails on some dice](arena-opening-celgor-swing-flaky.md) - arena_opening failed 4 of 7 runs on 2026-12-04 at "Celgor fights" (23/24): with some rng seeds Celgor only casts and never swings at the rampager inside the window. Unrelated to the store change that saw it. (P3, S)
 * [DS1: the loading screen draws the dragon orb upside down](ds1-loadscreen-upside-down.md) - In the DS1 game the load screen (the DS2 clawed hand holding the orb, written by tools/loadui.py) is rendered upside down; find why and fix it, with a shot that proves the orientation. (P3, S)
 * [DS2: ds2_journal_end fails on a DT trace mismatch for S124BBDB](ds2-journal-end-trace-mismatch.md) - All 28 expects of ds2_journal_end pass on the full DS2 build, but the run fails because the last dialog choice (S124BBDB [1], after the fourth relic) does not show its DT trace value; L124N01 goes 1 -> 17. (P3, S)
 * [DS2: scenario for the D2RG43 portal to D2RG44 (GPL 20@0x0561)](ds2-portal-d2rg44-scenario.md) - area_reach shows D2RG43 -> D2RG44 (S02098C2), and the portal dialog S020FFAE's bit clear now translates, but no scenario walks through the portal: after the stairs dialog brings the party to D2RG43, jump / LeaveAreaLUA / click steps leave the party frozen at the arrival point, and with a start position GiveItemCreate of the relics left PartyHasItem false. (P3, S)
@@ -223,6 +222,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds2
 * [Translator: keep RANGE mirrors that only an area init script reads](ds2-range-mirror-init-readers.md) - bafbuild keeps a creature's RANGE mirror blocks (DSRG<oid>_<r>) only when a handler block reads them; the area init scripts (area_text) are not scanned, so a mirror read only there (D2RG3E: DSRG72_897, MAS 62 entry) is never maintained and stays 0. (P4, S, from ds2-allegiance-full-build)
+* [ds2_journal_end: "the temple added its quest" until times out](ds2-journal-end-temple-quest.md) - On full DS2 builds ds2_journal_end now fails 27/28 at UNTIL Global("JQD2TMP1","GLOBAL",1) / "the temple added its quest", in main's build (2026-12-05 04:24) and in worktrees, alongside the older trace-mismatch failure. (P3, S, from arena-opening-celgor-swing-flaky)
 
 ## Later (epics)
 
@@ -402,6 +402,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Area transition loading screens](area-transition-screens.md) - Decide how the port shows DS area-transition screens: a near-static picture, with voice lines in DS2. (P3, M)
 * [Arena bout (REQUEST 14)](arena-bout-request.md) - Translate the arena bout with Celgor (REQUEST 14, GPL 2, region 42): clone the fighters, set allegiances, start the fight. (P3, M)
 * [Arena bout: Celgor's Dexterity 25 and AC -9](arena-celgor-stats.md) - DS's ARENA_BOUT gives Celgor Dexterity 25 and AC -9 for the bout; the port creates him with his record stats. (P3, S)
+* [arena_opening "Celgor fights" expect fails on some dice](arena-opening-celgor-swing-flaky.md) - arena_opening failed 4 of 7 runs on 2026-12-04 at "Celgor fights" (23/24): with some rng seeds Celgor only casts and never swings at the rampager inside the window. Unrelated to the store change that saw it. Result: the fixed 2 s wait is now an until on a foe hurt or dead; 10/10 runs pass. (P3, S)
 * [Offer the buffered BCS read to GemRB upstream](bcs-upstream-patch.md) - Option (a) of bcs-buffered-read: rebase the 8-line CacheScript fix on GemRB master and submit it as a PR (outward-facing, under the user's name). (P3, S)
 * [Buffered BCS read: review and hand over the upstream PR](bcs-upstream-patch-submit.md) - After the user answers bcs-upstream-patch: run the owed /code-review medium on pr-bcs-upstream-patch, fix findings, and hand the branch and PR text over; record the PR link. (P3, S)
 * [Buffered BCS read: fix the SonarCloud quality gate on PR #2588](bcs-upstream-sonar.md) - SonarCloud failed #2588 on new-code maintainability (malloc/free, new/delete); rework CacheScript to map loose scripts with MappedFileMemoryStream and a unique_ptr, add tools/upstream_check.py to catch this before handing a PR branch over. (P3, S)
