@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 68ff0ed: **1910** untranslated GPL sites (no change since 2395919); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at 68ff0ed: **4934** untranslated GPL sites (no change since 0ec8444); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 532 of 707 tasks done (+3 done, +1 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 532 of 709 tasks done (+3 done, +3 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -188,6 +188,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Upstream PR: push and open the Test_gemrb_core full-path ctest fix](upstream-ctest-multiconfig-submit.md) - User decides whether to submit (the bug shows only with NoDefaultCurrentDirectoryInExePath set), then pushes pr-ctest-multiconfig to austinyw/gemrb and opens the issue then the PR from the drafts; a short session checks them and records the links. (P7, XS, from upstream-ctest-multiconfig)
 * [SDL audio: IWD movie sound heard as loud and choppy; Feed can spin forever without the hook](upstream-sdl-movie-audio-quality.md) - The user heard IWD intro movie audio as loud and choppy under AudioDriver=SDLAudio. A silent disk-driver capture shows no clipping. Check on a real device (with the user) after the hang fix, and decide whether Feed should stop waiting when its stream no longer owns the Mix_HookMusic callback. (P6, S, from upstream-sdl-movie-hang)
 * [Push and open the PR: Upstream PR: SDL audio backend hangs GemRB during IWD intro movies](upstream-sdl-movie-hang-submit.md) - The user pushes pr-sdl-movie-hang and opens the issue and PR prepared by upstream-sdl-movie-hang; a short session records the links. (P3, XS, from upstream-sdl-movie-hang)
+* [GemRB.SaveGame: pick the call form by the first argument, fix the docstring example, return NULL on a bad preview (upstream PR)](upstream-savegame-args-fix.md) - Upstream fix for the three GemRB_SaveGame argument bugs found by upstream-savegame-args: SaveGame(slot, version) reads an int as a string (UB), the docstring example saves then raises SystemError, a bad preview returns with an exception set. (P8, S, from upstream-savegame-args)
+* [SaveGame args: push the branch, open the GemRB issue and PR](upstream-savegame-args-fix-submit.md) - User pushes pr-upstream-savegame-args to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links. (P8, XS, from upstream-savegame-args)
 
 ### workflow
 * [Make in-game press steps wait for the driver and the sentinel](harness-ingame-press-await-driver.md) - An in-game press step counts its time from when it is emitted, while the driver needs ~0.5 s to post the click; menu presses already wait for driver.ack and the F11 sentinel. (P6, S, from harness-lost-click-after-save)
