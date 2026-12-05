@@ -1197,4 +1197,5 @@ class DialogBuilder:
         self.roots.sort(key=lambda r: r[0] == ('const', True))
         if resets:
             self.keep_read_resets(chunk, resets)
+        stores.scribe_replies(self)                        # Algernon's identify reply (task identify-algernon-scribe)
         return True
