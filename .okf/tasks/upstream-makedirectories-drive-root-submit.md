@@ -20,7 +20,7 @@ generated:
 Issue and PR for [upstream-makedirectories-drive-root](/tasks/upstream-makedirectories-drive-root.md) are open on github.com/gemrb/gemrb and linked in [GemRB reference](/reference/gemrb-reference.md).
 
 ## For the user
-1. Push: `git -C D:\Downloads\gemrb\gemrb-wt\pr-makedirectories-drive-root push origin pr-makedirectories-drive-root` (2 signed commits on upstream/master `509e080aa`).
+1. Push: `git -C D:\Downloads\gemrb\gemrb-wt\pr-makedirectories-drive-root push origin pr-makedirectories-drive-root` (2 signed commits on upstream/master `e4bb74900`, rebased 2026-12-05).
 2. Open the issue from `D:\Downloads\gemrb\pr-text\issue-makedirectories-drive-root.md` (bug-report template).
 3. Open the PR from `D:\Downloads\gemrb\pr-text\pr-makedirectories-drive-root.md`, replacing `#<issue>`: `https://github.com/gemrb/gemrb/compare/master...austinyw:gemrb:pr-makedirectories-drive-root?expand=1`.
 
