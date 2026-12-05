@@ -3,7 +3,7 @@ type: task
 title: 'Spell damage shows and sounds like DS1 (hit animation and sound per element)'
 description: 'spell-hit-animations silenced GemRB''s BG2 hit effects (damage.2da of *, silent FIRE.wav, HIT_05-07.wav). Find what DS1 itself plays when a spell hits (DSUN.EXE, the spell''s element) and ship that instead.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 8
 size: M
 depends_on: [/tasks/spell-hit-animations.md]
@@ -52,3 +52,5 @@ Reasons: the verifier passed it, but session.py finish refused: spell-hit-effect
 - check-followups: pass - The new tasks ds2-spell-hit-effects, spell-cast-missile-fx-ds1 and weapon-hit-sound-ds1 cover DS2 spells, cast/missile visuals and weapon hit sounds, none of which is in this task's "Done when" (and the line-ending churn is gone: `git diff main...HEAD --numstat` shows 4/0, 66/12 and 3/2 lines changed in the tools files).
 
 **Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
+
+**Answer (user, 2026-12-05):** reopen. Merge main (place_effect is fixed there, 03a8b73), add the `verify:` line, run `harness.py --all --ds2` for the DS2 receipt, then finish.
