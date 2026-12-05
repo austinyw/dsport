@@ -3,7 +3,7 @@ type: task
 title: 'DS2 spells: port the effects of the 26 no-effect SPLs and DS2.EXE ranges'
 description: 'ds2-spell-spl writes 49 DS2 SPLs; 26 (buffs, cures, charms, curses, symbols, walls, Web, Entangle, ...) have no effect yet, and DS2-only spells have no per-level range.'
 status: draft
-task_state: open
+task_state: needs-user
 parent: ds2-spell-spl
 priority: 5
 size: L
@@ -53,3 +53,16 @@ Reasons: The new scenario tests/scenarios/ds2_spell_conditions.json casts Cure S
 - check-loosened: pass - `git diff main...HEAD -- tests/` only adds the new `ds2_spell_conditions.json` and changes no existing scenario.
 - check-todo-delta: n/a - the branch changes `tools/spells.py` (spell file generation), not a ds1_/ds2_ script translator or script patches.
 - check-followups: pass - `ds2-spell-walls` (wall/chain/cloud shapes) and `ds2-spell-durations-exe` (guessed durations, Fire Shield, Prismatic Spray) are both outside this task's "Done when".
+
+## Needs user (agent, 2026-12-05, after verifier fail 1)
+
+The verifier wants the three casts to go through a real path. None exists in the build yet for these spells:
+- **Party cast through the GUI**: the port has no spell-casting GUI at all (`gemrb/GUIScripts/darksun/` has no spellbook or cast button; grep for `SpellCast`/`SpellPressed` finds nothing).
+- **A DS2 creature's combat script**: DS2 creatures run DS1's `DSCOMBAT` (`gemrb/baf/DSCOMBAT.baf`), which only checks `HaveSpellRES` for the 17 DS1 set resrefs (DSSP009 019 023 028 033 046 054 059 073 079 087 096 109 115 120 132 137). Cure Serious Wounds 171, Steal Breath 143 and Haste 30 are not among them, so no DS2 creature casts them until [ds2-dscombat](/tasks/ds2-dscombat.md) (open) generates a DS2 variant. The one accidental overlap is Entangle DSSP120 (DS1's Poison id, a touch spell in DSCOMBAT), which a set-7 caster (Draxan, Templar) would cast at a PC in reach.
+- **Haste 30** is in no creature set at all (only the roster preservers' book, `DS2_ROSTER_BOOK`), so the only real path for it is a party cast GUI, which does not exist.
+- The merged DS1 scenario `creature_spell_damage` uses the same `ForceSpellRES` step for Magic Missile and Fireball.
+
+Question: which way?
+1. **(recommended)** Merge this task on its "Done when" (selftests against DS2.EXE / RESOURCE.GFF, which the verifier passed) with `ds2_spell_conditions` dropped or kept as an effect check, and move the real-path cast check into [ds2-dscombat](/tasks/ds2-dscombat.md)'s "Done when" (Aravinda casting Cure Serious Wounds on an ally, a set-8 Templar casting Steal Breath at the party). Haste via the party waits for a cast GUI ([ui-spellbook-windows](/tasks/ui-spellbook-windows.md), open).
+2. Park this task (`depends_on` ds2-dscombat) and rewrite the scenario after the DS2 combat AI lands; the Haste check is then dropped.
+3. Accept `ForceSpellRES` as the cast path here (as `creature_spell_damage` does) and tell the verifier so in this file.

@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 9df4a35: **1895** untranslated GPL sites (no change since b5a2310); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
-* **DS2** at e7fd09e: **4878** untranslated GPL sites (-56 since f23dd26); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 557 of 792 tasks done (+28 done, +86 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at f59fa60: **1895** untranslated GPL sites (no change since 9df4a35); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
+* **DS2** at f59fa60: **4878** untranslated GPL sites (no change since 9df4a35); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
+* **Progress**: 557 of 794 tasks done (+28 done, +88 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -70,7 +70,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 music: give each DS2 area its playlists](ds2-music-area-wiring.md) - Once DS2 areas are built, run tools/ds2music.py in the DS2 build and point each area's day/night and battle song slots at its ds2r/ds2x and ds2b playlists; prove it with a scenario. (P5, S)
 * [DS2: the relic experience award at the temple statues](ds2-relic-xp-award.md) - GPL 124@0x033f-0x0456 (each relic placed on a statue) awards experience from lnum[1]/lbignum[0] sums the translator only partly expresses (TODOs @0x0389, @0x03a8, PRINT_NUMBER @0x0408); make the award and its message match DS2. (P5, S)
 * [DS2 REQUEST codes 22-28, 36, 40, 46, 47, 51, 53 and SET_FIELD 7/19/25/33](ds2-request-codes-rest.md) - The DS2 build still reports unnamed REQUEST codes (46: 232 lines, 27: 115, 47: 75, 25: 56, 26: 51, ...) and REQUEST 49 fields without a mapping; name each from DSUN.EXE overlay 35 and translate what GemRB can do. (P5, M)
-* [DS2 spells: port the effects of the 26 no-effect SPLs and DS2.EXE ranges](ds2-spell-effects.md) - ds2-spell-spl writes 49 DS2 SPLs; 26 (buffs, cures, charms, curses, symbols, walls, Web, Entangle, ...) have no effect yet, and DS2-only spells have no per-level range. (P5, L)
 * [DS2 sub-map regions: MAP_BORDER and OVERHEAD_MAP (REQUEST 33/34)](ds2-sub-map-regions.md) - DS2 scripts limit the view to a part of a region (REQUEST 33) and switch its automap picture (34); find which regions hold several sub-maps and give them their own bounds in GemRB. (P5, M)
 * [DS1 translation gap: USE/ATTACK/INLOS/LOOK triggers on an area object (28 sites)](gap-area-object-triggers.md) - Triggers registered on an object that becomes the area itself have no GemRB event. (P5, S)
 * [DS1 translation gap: assignments not expressible (257 sites), SET(lflag, SEARCH) first](gap-assign-search-and-copies.md) - Second-biggest DS1 todo group. 55 sites are `SET(lflag[N], SEARCH(N))`; then variable-to-variable copies (lnum = gnum/gname, gnum = gname) and REQUEST results. (P5, M)
@@ -231,6 +230,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Put the GetPC(onlyAlive) fix on the ship GemRB build](ship-getpc-onlyalive.md) - Commit the tested Game::GetPC fix on gemrb-wt\ship, rebuild ship-install, and check that ds2_pc_death, ds2_allegiance and the full suite pass; waits for the user's answer in ds2-pc-death-crash. (P4, S)
 * [Live-game tests on Windows: push the branch, open the GemRB issue and PR](upstream-live-tests-windows-submit.md) - User pushes pr-live-tests-windows to their gemrb fork and opens the issue, then the PR, from the drafts in pr-text; a short session checks them, watches AppVeyor/macOS CI and records the links. (P4, XS)
 * [Creature click aim queues MoveViewObject and SaveObjectLocation behind Player1's current action](aim-creature-click-player1-queue.md) - A creature click step runs MoveViewObject and SaveObjectLocation with ExecuteString(..., 1): they wait for Player1's walk to end, so the aim can sit until its 60-tick floor. Point clicks moved to slot 0 in aim-still-several-ticks; do the same (or another idle sender) for creature clicks. (P5, S)
+* [DS2 spells: port the effects of the 26 no-effect SPLs and DS2.EXE ranges](ds2-spell-effects.md) - ds2-spell-spl writes 49 DS2 SPLs; 26 (buffs, cures, charms, curses, symbols, walls, Web, Entangle, ...) have no effect yet, and DS2-only spells have no per-level range. (P5, L)
 * [Recalibrate the machine-wide GemRB slot cap now that hidden runs render at 30 fps](harness-slots-recalibrate-fps.md) - The 8-slot default was calibrated with every GemRB at 144 fps (VSync). At 30 fps each uses about a quarter of the CPU and half the GPU, so more slots may fit: rerun the calibration and adjust paths.GEMRB_SLOTS if it pays. (P5, M)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
 * [exit_side_effects and click_look: "click: the target is off screen" still happens at -j8](click-offscreen-flaky-j8.md) - The view has not reached the click point when the click step checks; seen again after click-scenarios-flaky-j4 was closed. (P6, S)
@@ -251,6 +251,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds2
 * [DS2 spells play DS2's own hit visual and sound](ds2-spell-hit-effects.md) - DS1 SPLs play the hit FX object and hit sound of their DSUN.EXE power record (spells.HIT_FX); DS2 SPLs play none yet. (P7, M, from spell-hit-effects-ds1)
+* [DS2 spells: read the event and 0d0 durations, Fire Shield and Prismatic Spray in DS2.EXE](ds2-spell-durations-exe.md) - ds2-spell-effects guessed a few durations and effects the catalogue does not give; read them in DS2 DSUN.EXE. (P7, M, from ds2-spell-effects)
+* [DS2 spells: port the walls, chain and cloud shapes](ds2-spell-walls.md) - Wall of Fog, Prismatic Wall, Blade Barrier, Firestorm hit one target or nothing; Chain Lightning does not chain; Incendiary Cloud is one burst. (P6, L, from ds2-spell-effects)
 
 ### upstream
 * [#2616 round 1, option B: honour TF_NEGATE for an unresolved NextTriggerObject](upstream-next-trigger-object-negate-rework.md) - Only if the user picks option B in upstream-next-trigger-object-review: Trigger::Evaluate returns flags & TF_NEGATE when the senderObject is not found; test before/after on the demo, rebase, lint, review, update reply and the stacked -text branch. (P2, S, from upstream-next-trigger-object-review)
