@@ -7,7 +7,7 @@ task_state: open
 parent: sprite3d-nonhuman-rigs
 priority: 7
 size: M
-depends_on: [/tasks/sprite3d-nonhuman-rigs.md]
+depends_on: [/tasks/sprite3d-nonhuman-rigs.md, /tasks/sprite3d-thrikreen-model-rework.md]
 touches: [tools/pregens.py, gemrb/sprite3d.json]
 tags: [art, sprites, thri-kreen]
 generated:
