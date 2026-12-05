@@ -3,7 +3,7 @@ type: task
 title: 'hostile_turn: damage expects flake in parallel suite runs'
 description: 'hostile_turn fails its three damage/combat expects in -j4 suite runs (the guard has not hit Player1 before the HP wait times out) and passes on rerun.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 2
 size: S
 depends_on: []
@@ -17,6 +17,8 @@ tags: [testing, suite-fix, flake]
 
 ## Goal
 Make `hostile_turn` pass first time under `harness.py --all` (-j4), so `session.py finish` stops refusing merges as "flaky".
+
+Result: the HP wait went from 15 s to 45 s; three `harness.py --all -j4 --retry 0` runs passed 135/135, with `hostile_turn` passing first time in each (24, 27, 17 s).
 
 ## Context
 - 2026-12-05, `harness.py --all` in the store-identify-drinks-press-coverage worktree: 135/135 passed, but `hostile_turn` failed in parallel and passed on rerun. Run: `build/harness/runs/20261205-072659-hostile_turn` (that worktree).
