@@ -66,3 +66,6 @@ Reasons: the verifier passed it, but session.py finish refused: eceipt-ds1.json)
 - check-loosened: n/a - `git diff main...HEAD --stat` shows no changes under `tests/`.
 - check-todo-delta: n/a - This is an upstream GemRB engine PR task, not a translator task.
 - check-followups: pass - The branch files no new task files; it only moves the already-existing `upstream-bcs-truncated-eof-submit` entry in `index.md`.
+
+Fixed (2026-12-05): added `verify_none`; built DS1/DS2 in the worktree and ran the suites on the final code: DS1 136/136, DS2 17/18 (only `ds2_journal_end`, which also fails on main's baseline); receipts in `build/receipt-ds1.json` / `receipt-ds2.json`.
+
