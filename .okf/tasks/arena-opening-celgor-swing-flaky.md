@@ -3,11 +3,12 @@ type: task
 title: 'arena_opening "Celgor fights" expect fails on some dice'
 description: 'arena_opening failed 4 of 7 runs on 2026-12-04 at "Celgor fights" (23/24): with some rng seeds Celgor only casts and never swings at the rampager inside the window. Unrelated to the store change that saw it. Result: the fixed 2 s wait is now an until on a foe hurt or dead; 10/10 runs pass.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
-touches: [tests/scenarios/arena_opening.json]
+touches: [tests/scenarios/arena_opening.json, tests/baf/celgorhit.baf]
+verify: [arena_opening]
 tags: [harness, flaky, combat]
 generated:
   by: claude-code/claude-opus-5-5
@@ -44,6 +45,7 @@ arena_opening passes 10 runs in a row.
 - Probe runs (with temporary expects, since removed): on Celgor, 2 of 5 runs had `DTCGHIT` true with both name checks false (hits on the second copy that the old until would have missed). On the rampager `DTCGSEE` was true in 3 of 3 runs.
 - Pitfall line and a scenario-format paragraph added.
 - Verified: `harness.py arena_opening` 10 runs in a row, 10 passed (25/25 each, seeds 186417273 ... 2112332877); the DTCGSEE guard until ended about 1.2 s after the bout started, the hurt until 0.6-1.5 s after that.
+- Suite on f32d54b: DS1 `--all -j4` 135/135 (receipt-ds1.json). DS2 untouched (the branch changes only a DS1 scenario, its BAF and docs).
 
 ## Verifier
 
