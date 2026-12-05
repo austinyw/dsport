@@ -15,6 +15,7 @@ import os, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 import dsimg
+import spells
 from ie import formats as F
 
 # IE item types (itemtype.2da rows)
@@ -32,6 +33,26 @@ PROF_STAT = {BGSWORD: 90, SMSWORD: 91, AXE: 92, DAGGER: 96, SPEAR: 98, POLEARM: 
 # character would pick the body's armour level).
 ANIM_CODE = {BGSWORD: 'S1', SMSWORD: 'SS', AXE: 'AX', MACE: 'MC', DAGGER: 'DD', SPEAR: 'SP', POLEARM: 'HB',
              STAFF: 'QS', BOW: 'BW', XBOW: 'CB', SLING: 'SL', SHIELD: 'D3', HELMET: 'H1'}
+
+# Gear colours (sprite3d-gear-colours). A TYPE 6 figure (avatars.2da PALETTE 0) colours each overlay from one byte
+# of the 7 colour stats (SetupPaperdollColours: weapon byte 1, offhand 2, helmet 3); a PC sets only byte 0, so the
+# item sets its part's bytes with equip effects, as BG's do: opcode 7 (Set character colour), p1 = pal16.bmp row,
+# p2 = location: high nibble the part (0x10 weapon, 0x20 offhand, 0x30 helmet; GemRB's HackColorEffects moves a
+# weapon in the shield slot to 0x20), low nibble the role (0 metal, 4 leather; the gear renders use only these).
+# Rows of the shipped pal16 (GemRB demo override; only rows 0-7 are natural ramps): 1 grey steel, 3 tan bone,
+# 4 dark brown wood/leather.
+# GemRB 0.9.5 workaround (sprite3d-gear-colours-show): SetupColors passes PaletteType 5/6/7 as the byte number, so
+# every gear part reads only bit 31 of each stat (upstream-gear-palette-shift): pal16 row 0 (pale) without it, row 1
+# (grey steel) with it. A steel item therefore writes its metal row with bit 7 set into the helmet byte
+# (STEEL_FLAG): all gear metal reads steel on 0.9.5. Leather/wood and bone stay row 0 (no brown on 0.9.5). On a
+# GemRB with the fix the helmet byte reads row 0x81 (out of range: row 0); drop this when that GemRB is released.
+GEAR_PART = {SHIELD: 0x20, HELMET: 0x30}            # every other ANIM_CODE type is a weapon (0x10)
+STEEL_FLAG = 0x80
+STEEL, BONE, WOOD = 1, 3, 4
+METAL_ROLE, LEATHER_ROLE = 0, 4
+# (lower-case) name fragment -> the metal role's row, first match wins; else STEEL (DS names seldom say)
+GEAR_MATERIAL = [('bone', BONE), ('tooth', BONE), ('horn', BONE), ('staff', WOOD), ('club', WOOD),
+                 ('shillelagh', WOOD), ('bow', WOOD)]
 
 # IT1R placement (+9) -> item type for non-weapons
 PLACEMENT_TYPE = {1: ARMOR, 2: BELT, 3: BRACER, 4: BOOT, 6: HELMET, 7: AMULET, 8: CLOAK, 9: RING, 10: LEGS}
@@ -59,6 +80,10 @@ PRICELESS = (9999, 65000)                       # DS value for quest/plot items
 # them on creation. Equipped, an unidentified item gives its full bonuses (GemRB, as BG2: Inventory equip effects
 # ignore the flag; only an ability header's IDReq needs it, and ours set none).
 LORE_PER_PLUS = 25
+# DS1 wizard scrolls (task ds1-scroll-learning-int): IT1R row 96; the RDFF record's quantity is the DS1 spell id
+# (19 records 1400-1418, matching the cluebook's scroll list, p124). DS1 rule (manual p14, cluebook p124): only
+# preservers use scrolls; clicking the spell icon adds the spell to the spellbook, or casts it if already known.
+WIZARD_SCROLL = 96
 DS_CLASSES = ['Air Cleric', 'Earth Cleric', 'Fire Cleric', 'Water Cleric', 'Air Druid', 'Earth Druid',
               'Fire Druid', 'Water Druid', 'Fighter', 'Gladiator', 'Preserver', 'Psionicist', 'Ranger',
               'Thief', 'Defiler', 'Templar']    # legal_class bit order is unverified: kept raw in dsitems.2da
@@ -187,10 +212,49 @@ def icon_frame(chunk):
     return out, 0, 0
 
 
-def effect(opcode, p1=0, p2=0, timing=2, target=1, duration=0):
+def effect(opcode, p1=0, p2=0, timing=2, target=1, duration=0, res=''):
     """Feature block (0x30 bytes): self-targeted, while equipped by default."""
     return struct.pack('<HBBIIBBIBB8sIIII', opcode, target, 0, p1 & 0xFFFFFFFF, p2, timing, 0, duration,
-                       100, 0, b'', 0, 0, 0, 0) + b'\0' * 4
+                       100, 0, F.resref(res), 0, 0, 0, 0) + b'\0' * 4
+
+
+def scroll_spell(game, rec):
+    """The DS1 spell id a wizard scroll teaches, or None (DS2, not a wizard scroll, or no converted SPL yet)."""
+    if getattr(game, 'ds2', False) or rec['item_index'] != WIZARD_SCROLL:
+        return None
+    sid = rec['quantity']
+    return sid if sid in spells.SPELLS and spells.SPELLS[sid][1] == spells.WIZARD else None
+
+
+def scroll_headers(sid, icon):
+    """[cast, learn] extended headers of a wizard scroll. GemRB offers Read (InventoryCommon.ReadItemWindow)
+    only when the 2nd header's first effect is opcode 147 (GemRB_GetItem CAN_READ); the 1st casts the spell
+    once (opcode 146, or 148 at a point for an area spell) and the scroll vanishes (charges 1, depletion 1)."""
+    res = spells.resref(sid)
+    area = sid in spells.AREA
+    cast = bytearray(ext_header(3, 3, spells.ie_range(sid, 2 * spells.SPELLS[sid][2] - 1), 0, 0, 0, 0, 0, 0, 0,
+                                icon=icon, proj=1))
+    cast[0x0C] = 4 if area else 1                            # target: a point, or a living actor
+    struct.pack_into('<HH', cast, 0x22, 1, 1)                # 1 charge, the item vanishes when used
+    learn = bytearray(ext_header(3, 0, 1, 0, 0, 0, 0, 0, 0, 0, icon=icon, proj=1))
+    learn[0x0C] = 5                                          # caster
+    return [(bytes(cast), [effect(148 if area else 146, 0, 1, timing=1, target=2, res=res)]),
+            (bytes(learn), [effect(147, 0, 0, timing=1, target=1, res=res)])]
+
+
+def gear_colours(itype, name):
+    """Equip effects colouring the item's overlay part (GEAR_PART): its metal role by material, its leather role
+    brown. [] for an item without an animation code."""
+    if itype not in ANIM_CODE:
+        return []
+    part = GEAR_PART.get(itype, 0x10)
+    low = name.lower()
+    metal = next((row for frag, row in GEAR_MATERIAL if frag in low), STEEL)
+    fx = [effect(7, metal, part | METAL_ROLE), effect(7, WOOD, part | LEATHER_ROLE)]
+    if metal == STEEL:                              # 0.9.5 workaround, see STEEL_FLAG
+        flag = effect(7, STEEL_FLAG | STEEL, 0x30 | METAL_ROLE)
+        fx = [flag] + fx[1:] if part == 0x30 else fx + [flag]
+    return fx
 
 
 def ext_header(kind, location, rng, sides, dice, thac0, dmg_bonus, dmg_type, launcher, flags, nfeat=0, ifeat=0,
@@ -328,6 +392,9 @@ def convert(game, records, out_dir, strref):
                                                                                  game.default_pal))
             icons.add(bmp)
         itype = item_type(bt, name)
+        sid = scroll_spell(game, rec)
+        if not getattr(game, 'ds2', False) and rec['item_index'] == WIZARD_SCROLL:
+            itype = SCROLL                                   # record 1417 is named "Wall of Fog"
         weight10 = bt.weight10
         weight_lb = round(weight10 / 10, 1)
         priceless = rec['value'] in PRICELESS
@@ -357,8 +424,10 @@ def convert(game, records, out_dir, strref):
             if bt.equip & 0x11 == 0x11 and bt.placement == 5:   # melee weapon that can also be thrown
                 exts.append((ext_header(2, 1, max(bt.range, 6), bt.sides, bt.dice, bonus, bonus, dmg_type,
                                         0, 1, icon=F.resref(icon)), []))
+        if sid is not None:
+            exts += scroll_headers(sid, F.resref(icon))
         ac = armour_ac(bt, rec)
-        equip = [effect(0, ac, 0)] if ac else []
+        equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name)
         text = describe(bt, itype, dmg_type, rec, weight_lb, ac)
         stack = max(1, rec['quantity']) if itype in (ARROW, BOLT, BULLET, DART) else 1
         stack = max(stack, 40) if itype in (ARROW, BOLT, BULLET) else stack

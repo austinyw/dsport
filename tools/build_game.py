@@ -22,6 +22,7 @@ import contextlib, json, multiprocessing, os, re, shutil, struct, sys, time, typ
 from concurrent.futures import ProcessPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__))
 import buildstamp
+from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
 import actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, portraits, pregens, rules, spells, sprites, startui, storeui, traps
@@ -150,7 +151,7 @@ def extract(regions=None):
     itms, nicons = items.convert(g, recs, bino, strref)
     print(f'  {len(itms)} items ({len(recs) - len(itms)} scenery records skipped), {nicons} icons')
     # DS1 races, classes and ability rules as BG2-style chargen tables
-    print(f"  {len(rules.write(bino, strref, os.path.join(DS1_DATA, 'DSUN.EXE')))} rule tables")
+    print(f"  {len(rules.write(bino, strref, game_file(DS1_DATA, 'DSUN.EXE')))} rule tables")
     strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
     open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
     # start: DS1 new game is region 42 at (488, 152) original px (yuan-ti dsun-exe-reference: DS:117E/1180), in the pen
@@ -335,7 +336,7 @@ def refresh_rules():
     if stamp.get('demo') is not None and stamp['demo'] != SOURCES['demo']:
         sys.exit(f'the GemRB demo files Stage A read differ in {GEMRB}: run build_game.py ab')
     bino = os.path.join(SRCDIR, 'bin', 'override')
-    exe = os.path.join(DS1_DATA, 'DSUN.EXE')
+    exe = game_file(DS1_DATA, 'DSUN.EXE')
     if changed:
         blob = stamp['files'].get('tools/rules.py')
         old = types.ModuleType('rules_at_stage_a')
@@ -472,8 +473,10 @@ def compile_game(lay=paths.DS1):
     protagon = open(os.path.join(DEMO, 'override', 'protagon.cre'), 'rb').read()
     pfile = 'parties_ds2.txt' if lay.name == 'ds2' else 'parties.txt'
     print(f"  {pregens.compile(os.path.join(SRC, 'pregens', pfile), lay.ovr, protagon, strref)} pregens")
-    # DS1 spells the creature spell sets list (DSSP<SPIN id>.SPL; .okf/gameplay/creature-spell-sets.md)
-    print(f"  {spells.write(lay.ovr, strref)} creature spells")
+    # the spells the creature spell sets list (DSSP<SPIN id>.SPL; .okf/gameplay/creature-spell-sets.md), each game
+    # its own: SPIN ids differ (DS1 Ice Storm 46 is DS2 44)
+    game = 'ds2' if lay.name == 'ds2' else 'ds1'
+    print(f"  {spells.write(lay.ovr, strref, game)} {game.upper()} creature spells")
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string
     # text as an entry header ("Invalid seek position" errors). Pad with empty entries past it.
     strref.strings += [''] * max(0, 9400 - len(strref.strings))

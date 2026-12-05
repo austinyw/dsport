@@ -10,6 +10,9 @@ Same YAML subset as plain/areasrc.py (key: <JSON value>; a list key, then "  - <
     buys: [0, 1, ...]           item types (itemtype.2da rows) the merchant buys; [] buys nothing
     id_price: 100               optional: gold per item identified; > 0 adds the Identify service (task
                                 item-identification); absent or 0: none (translate/stores.IDENTIFY picks DS1's)
+    identify_only: true         optional: the store neither buys nor sells, it only identifies (STO flags =
+                                identify; DSStore drops the Buy & Sell view). Algernon the scribe (task
+                                identify-algernon-scribe, translate/stores.SCRIBES)
     drinks:                     optional (task tavern-drinks-rumors): adds the Drinks service
       - ["@124", 3, 15]         drink name (@id), price in gold, strength (intoxication; DSStore's rumour chance)
     rumours: "DSRUMGED"         the tavern rumour DLG the drinks draw from (translate/rumours.py)
@@ -27,12 +30,14 @@ ITEM_TYPES = 40                  # rows of gemrb/override/itemtype.2da
 DEFAULTS = {'sell_markup': 100, 'buy_markup': 50, 'buys': list(range(ITEM_TYPES))}
 
 
-def dump(path, name, oid, title, stock, drinks=(), rumours='', id_price=0):
+def dump(path, name, oid, title, stock, drinks=(), rumours='', id_price=0, identify_only=False):
     out = [f'# {name}: store source (tools/plain/storesrc.py), DS merchant object {oid}',
            f'name: {_json(name)}', f'merchant: {oid}', f'title: {_json(title)}']
-    out += [f'{k}: {_json(v)}' for k, v in DEFAULTS.items()]
+    out += [f'{k}: {_json([] if identify_only and k == "buys" else v)}' for k, v in DEFAULTS.items()]
     if id_price:
         out.append(f'id_price: {id_price}')
+    if identify_only:
+        out.append('identify_only: true')
     if drinks:
         out += ['drinks:'] + [f'  - {_json(list(d))}' for d in drinks] + [f'rumours: {_json(rumours)}']
     out += ['stock:'] + [f'  - {_json([res, n])}' for res, n in stock] if stock else ['stock: []']
@@ -52,7 +57,10 @@ def load(path, strref):
         if not (isinstance(d[0], str) and d[0].startswith('@') and d[0][1:].isdigit()):
             raise ValueError(f'{path}: drink name must be "@id", not {d[0]!r}')
         drinks.append((strref(int(d[0][1:])), int(d[1]), int(d[2])))
-    flags = F.STO_BUY | F.STO_SELL | (F.STO_ID if id_price > 0 else 0) | (F.STO_DRINK if drinks else 0)
+    trade = 0 if v.get('identify_only') else F.STO_BUY | F.STO_SELL
+    if not trade and id_price <= 0:
+        raise ValueError(f'{path}: identify_only needs id_price > 0')
+    flags = trade | (F.STO_ID if id_price > 0 else 0) | (F.STO_DRINK if drinks else 0)
     data = F.write_sto(strref(int(t[1:])), [(r, int(n)) for r, n in v.get('stock', [])],
                        sell_markup=vals['sell_markup'], buy_markup=vals['buy_markup'], purchased=vals['buys'],
                        flags=flags, id_price=id_price, drinks=drinks, rumours=v.get('rumours', ''))

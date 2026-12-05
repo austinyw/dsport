@@ -39,6 +39,7 @@ on the worktree's own build.
 import json, os, re, shutil, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths, buildlock
+from gff import game_file
 
 NEXT = os.path.join(paths.OUT, '.next')            # staging OUT for the rebuild
 OLD = os.path.join(paths.OUT, '.old')              # the replaced game, removed after a swap
@@ -72,7 +73,7 @@ BASELINE, BASELINE_LOG = baseline_file(paths.DS1), baseline_file(paths.DS1, 'txt
 
 def ds2_present():
     """The DS2 install and its dumped records are there (build_ds2.py needs both); DS_NO_DS2=1 turns DS2 off."""
-    return DS2_ON and os.path.isfile(os.path.join(paths.DS2_DATA, 'OBJEX.GFF')) and os.path.isdir(paths.DS2_RECORDS)
+    return DS2_ON and os.path.isfile(game_file(paths.DS2_DATA, 'OBJEX.GFF')) and os.path.isdir(paths.DS2_RECORDS)
 
 
 def games():

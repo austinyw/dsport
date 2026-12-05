@@ -28,7 +28,8 @@ SNIP = 150
 READ_FIRST = 4     # most READ FIRST lines session.py start prints
 FLOOR = 0.5        # share of the query's idf weight a READ FIRST match must carry: on the 2026-12-04 open tasks
                    # hub pages (translator-internals, scenario-format, gemrb-reference) matched at 0.25-0.45
-NO_SIDE = ('project', 'testing', 'reference', 'tasks')   # .okf/ folders whose GemRB side read_first never follows
+FLOOR_MORE = 0.7   # the floor for the further dsport concepts after the best one: in 40 worker runs (2026-12-04,
+                   # read_first_usage.py) workers opened 8 of 54 such lines before their first edit, all at 0.75+
 SRCS = ('dsport', 'gemrb', 'doc', 'pitfalls')
 STOP = set('a an and are as at be by for from in into is it its of on or the to with without one when '
            'not no do does all every each this that than then via per new use'.split())
@@ -255,16 +256,6 @@ def _title(p):
     return (_meta(lines)[0] if lines and not p.endswith('.txt') else '') or os.path.basename(p)
 
 
-def _gemrb_side(p):
-    """The first GemRB bundle page a dsport concept's `**GemRB side:**` line names, or None."""
-    for s in _read(p):
-        if s.startswith('**GemRB side:**'):
-            m = re.search(r'`([^`]*/gemrb/\.okf/[^`]+\.md)`', s)
-            q = m and os.path.normpath(m.group(1))
-            return q if q and os.path.isfile(q) else None
-    return None
-
-
 def _line(p, ln=None, head=None):
     t = _title(p)
     head = re.sub(r'\[([^\]]*)\]\([^)]*\)|\s*\(.*', r'\1', head or '').strip()   # drop links and asides
@@ -274,8 +265,8 @@ def _line(p, ln=None, head=None):
 
 def read_first(slug, n=READ_FIRST, floor=FLOOR):
     """Up to n 'READ FIRST <path>[:line] - <title>' lines for session.py start (start-read-first). Order: the
-    task's own `reads:` entries; the best dsport concept; one GemRB bundle page (a direct match, else the first
-    bundle page that concept's `GemRB side:` line names: task words rarely match the engine's vocabulary);
+    task's own `reads:` entries; the best dsport concept; one GemRB bundle page (a direct match only: the
+    `GemRB side:` fallback was dropped, read-first-gemrb-page);
     pitfalls.md (all matching bullets make one line); then further dsport concepts. Every match must carry
     `floor` of the query's idf weight, searched per source: a wrong pointer teaches agents to ignore the
     line, so no line beats a weak one."""
@@ -301,20 +292,18 @@ def read_first(slug, n=READ_FIRST, floor=FLOOR):
     ds = found['dsport']
     if ds:
         add(ds[0][2], _line(ds[0][2], ds[0][3], ds[0][4]))
-    # the fallback only for port content: a workflow or harness page's GemRB side is not the task's engine part
-    port = ds and os.path.relpath(ds[0][2], paths.CHECKOUT).replace('\\', '/').split('/')[1] not in NO_SIDE
+    # no `GemRB side:` fallback (read-first-gemrb-page, 2026-12-05): it named the same overview page for a whole
+    # area (gamescript.md for 51 of 213 tasks), which never held the task's engine fact; 0 of 14 runs opened it
     if found['gemrb']:
         h = found['gemrb'][0]
         add(h[2], _line(h[2], h[3], h[4]))
-    elif port and _gemrb_side(ds[0][2]):
-        g = _gemrb_side(ds[0][2])
-        add(g, _line(g) + ' (GemRB side of %s)' % os.path.basename(ds[0][2]))
     pits = sorted(found['pitfalls'], key=lambda h: h[3])
     if pits:
         add(pits[0][2], 'READ FIRST %s:%s - Pitfalls (matching entries)' % (
             _show(pits[0][2]), ','.join(str(h[3]) for h in pits)))
     for h in ds[1:]:
-        add(h[2], _line(h[2], h[3], h[4]))
+        if h[0][4] >= max(floor, FLOOR_MORE):
+            add(h[2], _line(h[2], h[3], h[4]))
     return out[:n]
 
 

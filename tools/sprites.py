@@ -72,26 +72,51 @@ def combat_chunk(objex, bmp):
     return chunk if lo <= dsimg.frame_count(chunk) <= hi else None
 
 
-def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None):
+def unused_combat_frames(slots, ncombat):
+    """The combat-sheet frames (flag 0x20) that no slot of the parsed SCMD `slots` draws, ascending."""
+    import scmd
+    starts, recs = slots
+    used = set()
+    for st in starts:
+        if st != 0xFFFF:
+            used |= {fr for fr, _d, _m, _x, _y, fl in scmd.sequence(recs, st) if fl & 0x20}
+    return sorted(set(range(ncombat)) - used)
+
+
+def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=False, fall=False, hot_y=False):
     """SCMD-2 style 15-frame creature -> (G1, G2) BAMs of avatars.2da TYPE 21 (IE_ANI_TWO_FILES_5,
     CharAnimations::AddTwoFiles5Suffix): 9 cycles per stance group, orientations 9-15 mirrored by GemRB.
     G1: 0 walk, 9 ready, 18 stand/head-turn, 27 damage, 36 die, 45 sleep/twitch, 54 (unused), 63 get-up
     (played reversed). G2: 0 attack, 9 shoot, 18 (unused), 27 backslash, 36 jab, 45 conjure, 54 slash/cast.
     combat: the combat BMP chunk (combat_chunk) and scmd_chunk the object's SCMD: attack and shoot follow the
-    SCMD's action 4 / 5 slot of each facing; without them (or a slot) they show the stand frame."""
+    SCMD's action 4 / 5 slot of each facing; without them (or a slot) they show the stand frame.
+    poses: the combat BMP is a DS1 party figure's 14-frame sheet, whose frame 12 (crouched) and 13 (a body
+    lying, seen from above; one frame for every facing) become damage, die, sleep and get-up. No SCMD slot of
+    SCMD 174 uses them and the exe reference names no code that draws them (combat-bmp-hit-die-frames);
+    without them die and sleep show the stand frame rotated (lying()).
+    fall: the combat BMP is a DS2 party figure's CBMP sheet. It has no crouched or lying frame, but 8 of the 14
+    sheets have one frame no SCMD slot draws, the figure toppling backwards (ds2-cbmp-hit-die-frames): die
+    plays stand, that frame, then the rotated stand frame (get-up the reverse).
+    hot_y: DS2. An SCMD record with flag 0x40 anchors its frame at the record's hy instead of the frame's
+    bottom row (x stays the frame's centre; ds2-scmd-hot-spots): the tall stride frames reach below the
+    standing figure's feet, and the bottom anchor bobs the body 3-4 px per step."""
     import scmd
     src = dsimg.decode_all_objects(bmp_chunk)
     csrc = dsimg.decode_all_objects(combat) if combat else []
     frames, index = [], {}
 
-    def fid(n, mirror, sheet=None):
+    def fid(n, mirror, sheet=None, hy=None):
         sheet = src if sheet is None else sheet
-        k = (id(sheet), n, mirror)
+        k = (id(sheet), n, mirror) if hy is None else (id(sheet), n, mirror, hy)
         if k not in index:
             f = sheet[n] if n < len(sheet) and not isinstance(sheet[n], Exception) else src[0]
             index[k] = len(frames)
-            frames.append(_frame(f, mirror=mirror))
+            frames.append(_frame(f, None if hy is None else (f.w // 2, hy), mirror=mirror))
         return index[k]
+
+    def hot(hy, fl):
+        """The record's anchor row for fid, or None (bottom row)."""
+        return hy if hot_y and fl & 0x40 else None
 
     def lying(n, mirror):
         k = (n, mirror, 'lying')
@@ -115,7 +140,7 @@ def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None):
         seq = scmd.sequence(recs, st) if st != 0xFFFF else []
         if not seq or any(fl & 0x20 for *_x, fl in seq):
             return None
-        return [fid(fr, mir) for fr, _dl, mir, _hx, _hy, _fl in seq]
+        return [fid(fr, mir, hy=hot(hy, fl)) for fr, _dl, mir, _hx, hy, fl in seq]
 
     def action(d, act):
         """The SCMD sequence of `act` for IE direction d, as BAM frame indexes (flag 0x20: the combat BMP)."""
@@ -125,10 +150,10 @@ def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None):
         st = starts[scmd.FACINGS.index(_FACING[d]) * 8 + act]
         seq = scmd.sequence(recs, st) if st else []
         out = []
-        for fr, _dl, mir, _hx, _hy, fl in seq:
+        for fr, _dl, mir, _hx, hy, fl in seq:
             if fl & 0x20 and fr >= len(csrc):
                 return None                   # e.g. a ranged step on a melee-only combat BMP
-            out.append(fid(fr, mir, csrc if fl & 0x20 else src))
+            out.append(fid(fr, mir, csrc if fl & 0x20 else src, hot(hy, fl)))
         return out if any(fl & 0x20 for *_x, fl in seq) else None
 
     # stand and walk: the SCMD's action 0 / 1 slots (DS2 figures have their own frame order, e.g. SCMD 25's
@@ -136,9 +161,21 @@ def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None):
     walk8 = [plain(d, 1) or [fid(n, m) for n in w] for d, (_, w, m) in enumerate(_DIRS)]
     stand8 = [(plain(d, 0) or [fid(s, m)])[:1] for d, (s, _, m) in enumerate(_DIRS)]
     # N/S figures lie along the facing's side view (the E frame), mirrored for the west half
-    flat8 = [lying(2, d in (1, 2, 3)) for d in range(8)]
-    die8 = [[s[0], lf] for s, lf in zip(stand8, flat8)]
-    sleep8 = [[lf] for lf in flat8]
+    if poses and len(csrc) >= 14 and not any(isinstance(f, Exception) for f in csrc[12:14]):
+        hit, body = fid(12, False, csrc), fid(13, False, csrc)
+        damage8 = [[hit] * 4] * 8                    # ~0.27 s at GemRB's 15 frames/s, then back to stand
+        die8 = [[hit, body]] * 8
+        sleep8 = [[body]] * 8
+    else:
+        flat8 = [lying(2, d in (1, 2, 3)) for d in range(8)]
+        damage8 = stand8
+        spare = unused_combat_frames(slots, len(csrc)) if fall and slots else []
+        if len(spare) == 1 and not isinstance(csrc[spare[0]], Exception):
+            falling = fid(spare[0], False, csrc)
+            die8 = [[s[0], falling, lf] for s, lf in zip(stand8, flat8)]
+        else:
+            die8 = [[s[0], lf] for s, lf in zip(stand8, flat8)]
+        sleep8 = [[lf] for lf in flat8]
     melee8 = [action(d, MELEE) or stand8[d] for d in range(8)]
     shoot8 = [action(d, RANGED) or melee8[d] for d in range(8)]
 
@@ -146,7 +183,7 @@ def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None):
         return [per_dir[_NINE[c]] for c in range(9)]
 
     stand = nine(stand8)
-    g1 = nine(walk8) + stand + stand + stand + nine(die8) + nine(sleep8) + stand + nine(die8)
+    g1 = nine(walk8) + stand + stand + nine(damage8) + nine(die8) + nine(sleep8) + stand + nine(die8)
     melee = nine(melee8)
     g2 = melee + nine(shoot8) + melee + melee + melee + stand + melee
     return F.write_bam(frames, g1, pal), F.write_bam(frames, g2, pal)

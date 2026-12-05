@@ -16,6 +16,7 @@ Engine mapping (GemRB has 13 fixed class slots and BG2 class IDs 1..21):
   combo exists; new combos get IDs 23 and up. clskills.2da row i is class ID i (HasPlayerClass: ID < its rows).
 """
 import itertools, os, struct, sys
+from gff import game_file
 
 STATS = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHR']
 
@@ -227,13 +228,13 @@ DS2_GRID_DATA, DS2_STR_SHIFT = 1001, 0x4710
 
 
 def _is_ds2(exe_path):
-    return os.path.exists(os.path.join(os.path.dirname(exe_path), 'OBJEX.GFF'))
+    return os.path.exists(game_file(os.path.dirname(exe_path), 'OBJEX.GFF'))
 
 
 def read_grid(exe_path):
     if _is_ds2(exe_path):
         from gff import GFF
-        grid = GFF(os.path.join(os.path.dirname(exe_path), 'RESOURCE.GFF')).get('DATA', DS2_GRID_DATA)
+        grid = GFF(game_file(os.path.dirname(exe_path), 'RESOURCE.GFF')).get('DATA', DS2_GRID_DATA)
         assert len(grid) == GRID_SIZE, ('not the DS2 grid', len(grid))
         return grid
     exe = open(exe_path, 'rb').read()
@@ -521,6 +522,14 @@ def tables(grid, strref, level_cap=LEVEL_CAP):
     out['MXSPLPRS.2DA'] = spell_table(MXSPLPRS, 7)
     out['MXSPLDRU.2DA'] = spell_table(MXSPLPRS, 7)
     out['MXSPLRAN.2DA'] = spell_table(MXSPLRAN, 3)
+    # intmod.2da (task ds1-scroll-learning-int): DS1 learns a scroll's spell on a click, with no INT roll, level or
+    # count limit (manual p14, cluebook p124), so every INT learns (100%), up to level 9, any number per level.
+    # GemRB reads learn % (Actor::LearnSpell above Normal), max level (Spellbook.CannotLearnSlotSpell at slider 3+),
+    # max per level (always). Maze columns (size, dice; rounds): 2e PHB Maze, turns as 10 rounds; DS1 has no Maze.
+    maze = lambda i: (40, 2) if i < 3 else (40, 1) if i < 6 else (4, 5) if i < 9 else (4, 4) if i < 12 else \
+        (4, 3) if i < 15 else (4, 2) if i < 18 else (4, 1)
+    out['INTMOD.2DA'] = _table(['LEARN_SPELL', 'MAX_SPELL_LEVEL', 'MAX_SPELLS', 'MAZE_SIZE', 'MAZE_DICE'],
+                               [(str(i), [100, 9, 99, *maze(i)]) for i in range(26)], '0')
     out['MXSPLWIS.2DA'] = _table([str(i) for i in range(1, 8)],
                                  [(str(13 + i), [int(x) for x in s.split()] + [0] * (7 - len(s.split())))
                                   for i, s in enumerate(MXSPLWIS)], '0')
@@ -672,7 +681,7 @@ if __name__ == '__main__':
     def fake(t):
         return seen.setdefault(t, 100000 + len(seen))
     import paths
-    exe = sys.argv[1] if len(sys.argv) > 1 else os.path.join(paths.DS1_DATA, 'DSUN.EXE')
+    exe = sys.argv[1] if len(sys.argv) > 1 else game_file(paths.DS1_DATA, 'DSUN.EXE')
     for name, text in {**tables(read_grid(exe), fake, level_cap(exe)), **str_tables(exe)}.items():
         if len(sys.argv) > 2 and sys.argv[2].upper() not in name:
             continue

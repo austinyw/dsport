@@ -132,9 +132,13 @@ def claimed():
 
 def bucket(t, tasks):
     s = t['state']
+    deps_done = all(tasks.get(d, {}).get('state') == 'done' for d in t['deps'])
+    # a needs-user task waiting on work Claude has not done (e.g. an upstream -submit task before its work task)
+    # is blocked; one waiting only on other needs-user tasks (a stacked PR) stays in the user's list
+    if s == 'needs-user' and not all(tasks.get(d, {}).get('state') in ('done', 'needs-user') for d in t['deps']):
+        return 'blocked'
     if s in ('done', 'in-progress', 'needs-user', 'later', 'proposed', 'rejected'):
         return s
-    deps_done = all(tasks.get(d, {}).get('state') == 'done' for d in t['deps'])
     return 'ready' if deps_done and run_wait(t) is None else 'blocked'
 
 
@@ -233,10 +237,10 @@ def inbox(proposed):
     return [(g, sorted(groups[g], key=lambda t: (t['at'], t['slug']))) for g in order if g in groups]
 
 
-def set_fields(slug, **fields):
+def set_fields(slug, tasks_dir=TASKS, **fields):
     """Rewrite frontmatter lines `key: value` of a task in place (keeps its line endings); a missing key
-    goes after task_state."""
-    f = os.path.join(TASKS, slug + '.md')
+    goes after task_state. tasks_dir: another checkout's .okf/tasks (a worktree)."""
+    f = os.path.join(tasks_dir, slug + '.md')
     text = open(f, encoding='utf-8', newline='').read()
     nl = '\r\n' if '\r\n' in text else '\n'
     for k, v in fields.items():
