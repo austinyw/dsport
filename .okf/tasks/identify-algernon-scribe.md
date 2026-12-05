@@ -3,7 +3,7 @@ type: task
 title: 'Algernon the scribe identifies items (Identify-only store, 200 gold)'
 description: 'DS1 lets the scribe Algernon (G2110001) tell the party about its magic items by dialog. User decision: give him an Identify-only store at 200 gold per item (twice BG2), opened from his "ask about any item" answer.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: S
 depends_on: [/tasks/identify-service-ds1-stores.md]

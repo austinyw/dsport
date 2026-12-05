@@ -1,0 +1,23 @@
+{
+  "name": "algernon_identify",
+  "about": "Algernon the scribe identifies (task identify-algernon-scribe): DS1's scribe (DS78, D1RG07 'Sage', G2110001) only tells about magic items; the port adds a reply to his 'What kind of magic item do you want to know about?' menu (translate/stores.SCRIBES) that opens his identify-only store ST000078 (no stock, neither buys nor sells, 200 gold per item). DSStore drops the Buy & Sell view GemRB keeps for a plain store, so the store opens straight on Identify with no service row. Identifying the unidentified +1 Axe (DI02284) costs 200 and reveals its real name.",
+  "start": {
+    "area": "D1RG07",
+    "pos": [3417, 1360]
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 1000},
+    {"py": "GemRB.GameSetPartyGold(1000)\nGemRB.CreateItem(1, 'DI02284')", "label": "the party carries an unidentified +1 Axe"},
+    {"talk": "DS78"},
+    {"say": "Goodbye"},
+    {"say": "Yes"},
+    {"say": "identify", "label": "Algernon's item menu offers to identify"},
+    {"wait": 2500},
+    {"py": "import GUISTORE\nassert GemRB.GetView('WIN_STORE'), 'no store window'\nst = GUISTORE.S['store']\nassert st['IDPrice'] == 200, st\nassert not st['StoreFlags'] & 3, 'store buys or sells: %r' % st['StoreFlags']\nassert GUISTORE.Services() == [GUISTORE.IDENTIFY], GUISTORE.Services()\nassert GUISTORE.S['view'] == GUISTORE.IDENTIFY, GUISTORE.S['view']\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.BTN_SELL).IsVisible() and not w.GetControl(GUISTORE.BTN_BUY).IsVisible(), 'identify view controls'\nassert GUISTORE.ShownServices()[0] == [], 'single-service store shows a service row'", "label": "Algernon's store opens on Identify only, at 200 gold"},
+    {"shot": "algernon_identify_view"},
+    {"py": "import GUISTORE\nfrom ie_slots import SLOT_INVENTORY\nGUISTORE.HarnessIdentify('DI02284')\nassert GemRB.GameGetPartyGold() == 800, GemRB.GameGetPartyGold()\nslot = [GemRB.GetSlotItem(1, s) for s in GemRB.GetSlots(1, SLOT_INVENTORY) if GemRB.GetSlotItem(1, s)['ItemResRef'].upper() == 'DI02284'][0]\nassert slot['Flags'] & 1, 'axe still unidentified'\nreal = GemRB.GetString(GemRB.GetItem('DI02284')['ItemNameIdentified'])\nassert real in GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText(), 'result text lacks the real name'", "label": "identifying the axe at Algernon costs 200 gold and reveals its real name"},
+    {"shot": "algernon_identified"},
+    {"py": "import GUISTORE; GUISTORE.CloseStoreWindow()"}
+  ]
+}
