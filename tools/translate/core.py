@@ -517,7 +517,7 @@ def static(e, env, chunk):
             return GNAME_STATIC[e[2]]
         k = var_key(e, chunk)
         v = env.get(k, GLOBAL_CONST.get(k, UNKNOWN))
-        return UNKNOWN if v is OPAQUE or v is STALE else v
+        return UNKNOWN if v is OPAQUE or v is STALE or (isinstance(v, tuple) and v[:1] == ('bits',)) else v
     if t == 'bin':
         items = e[1]
         acc = static(items[0], env, chunk)
@@ -627,24 +627,52 @@ def _cmp(var_e, op, c, chunk):
             '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
 
 
+def _bit_target(e, env, chunk):
+    """A variable or DS2 obj.7 -> (IE global name, env key), or None."""
+    if e[0] == 'var' and e[1] != 'gname':
+        n = var_name(e[1], e[2], chunk)
+        return (n, var_key(e, chunk)) if n is not None else None
+    return field7_var(e, env)
+
+
 def _bit_test(l, op, rv, env, chunk):
-    """`(v & k) op c` (k, c constants; GPL 137@0x0c30 `(gnum[84] & 1) > 0`, the DS2 Tyr caravan gate) -> BitCheck
-    (GemRB: v & k != 0), or None when `l` is no such mask. Only tests GemRB can say: any bit set / none set, and
-    `== k` for a one-bit k."""
+    """`(v & k) op c` (k, c constants; GPL 137@0x0c30 `(gnum[84] & 1) > 0`, the DS2 Tyr caravan gate, or
+    DS2 obj.7 bits like GPL 137@0x01eb `(obj_special(0x2c).7 & lnum[0]) > 0`) -> BitCheck (GemRB: v & k != 0),
+    or None when `l` is no such mask. Only tests GemRB can say: any bit set / none set, and `== k` / `!= k`."""
     m = unwrap(l)
     if m[0] != 'bin' or len(m[1]) != 3 or m[1][1] != '&' or not isinstance(rv, int):
         return None
     v, k = unwrap(m[1][0]), static(m[1][2], env, chunk)
-    if v[0] != 'var' or v[1] == 'gname' or not isinstance(k, int) or k <= 0:
+    if not isinstance(k, int) or isinstance(k, bool) or k <= 0:
         return None
-    n = var_name(v[1], v[2], chunk)
-    if n is None:
+    bt = _bit_target(v, env, chunk)
+    if bt is None:
         return None
-    x = env.get(var_key(v, chunk))
+    n, key = bt
+    x = env.get(key)
     if x is OPAQUE:
         raise Untranslatable(f'{gpl_text(v)} holds a value the engine computed')
     if x is STALE:
         raise NeedsCut(gpl_text(v))
+    if isinstance(x, int) and not isinstance(x, bool):
+        return ('const', _CMP[op](x & k, rv))
+    if isinstance(x, tuple) and x[:1] == ('bits',):
+        # Pending BitGlobals in a dialog (not yet executed when the transition trigger runs): bits in `s` are
+        # guaranteed 1, bits in `c` guaranteed 0; test only the remaining bits `rem` in the runtime global.
+        s, c = x[1], x[2]
+        rem = k & ~s & ~c
+        if (op, rv) in (('>', 0), ('!=', 0), ('>=', 1)) or (op == '==' and rv == k and k & (k - 1) == 0):
+            return ('const', True) if (k & s) else ('const', False) if not rem else ('lit', f'BitCheck("{n}","GLOBAL",{rem})')
+        if (op, rv) in (('==', 0), ('<=', 0), ('<', 1)) or (op == '!=' and rv == k and k & (k - 1) == 0):
+            return ('const', False) if (k & s) else ('const', True) if not rem else ('not', ('lit', f'BitCheck("{n}","GLOBAL",{rem})'))
+        if op in ('==', '!=') and rv == k:
+            if k & c:
+                return ('const', op == '!=')
+            if not rem:
+                return ('const', op == '==')
+            every = ('and', [('lit', f'BitCheck("{n}","GLOBAL",{1 << b})') for b in range(rem.bit_length()) if rem >> b & 1])
+            return every if op == '==' else ('not', every)
+        return None
     some = ('lit', f'BitCheck("{n}","GLOBAL",{k})')
     if (op, rv) in (('>', 0), ('!=', 0), ('>=', 1)) or (op == '==' and rv == k and k & (k - 1) == 0):
         return some
@@ -660,25 +688,49 @@ BIT_MODES = {'|': 2, '&~': 4}     # GemRB BitOp OR / NAND (globals.h), for BitGl
 
 
 def bit_set_actions(tgt, val, env, chunk, unknown):
-    """`v = v | k` / `v = v &~ k` (k constant; GPL 137@0x0c26 `gnum[84] = gnum[84] | 1`) -> [BitGlobal(...)], or
-    None. A known value of v stays known; else v becomes `unknown` (scripts: STALE, so a later test of v in the
-    same handler cuts to a new block that reads the new value, not the block's entry value; dialogs: OPAQUE)."""
+    """`v = v | k` / `v = v &~ k` (k constant; GPL 137@0x0c26 `gnum[84] = gnum[84] | 1`, or DS2 obj.7) ->
+    [BitGlobal(...)], or None. A known value of v stays known; in scripts (`unknown is STALE`) v becomes STALE
+    so a later test cuts to a new block; in dialogs (`unknown is OPAQUE`) known set/cleared bits are tracked in
+    `('bits', set_mask, clr_mask)` so a test before the queued BitGlobal runs still sees the right bits."""
     e = unwrap(val)
-    if tgt[0] != 'var' or e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in BIT_MODES:
+    if e[0] != 'bin' or len(e[1]) != 3 or e[1][1] not in BIT_MODES:
         return None
     if unwrap(e[1][0]) != tgt:
         return None
+    bt = _bit_target(tgt, env, chunk)
     k = static(e[1][2], env, chunk)
-    n = var_name(tgt[1], tgt[2], chunk)
-    if not isinstance(k, int) or n is None:
+    if bt is None or not isinstance(k, int) or isinstance(k, bool):
         return None
-    key = var_key(tgt, chunk)
+    n, key = bt
+    op = e[1][1]
     old = env.get(key, GLOBAL_CONST.get(key))
     if isinstance(old, int) and not isinstance(old, bool):
-        env[key] = old | k if e[1][1] == '|' else old & ~k
+        env[key] = old | k if op == '|' else old & ~k
+    elif unknown is OPAQUE and old is not OPAQUE:
+        s, c = (old[1], old[2]) if isinstance(old, tuple) and old[:1] == ('bits',) else (0, 0)
+        env[key] = ('bits', s | k, c & ~k) if op == '|' else ('bits', s & ~k, c | k)
     else:
         env[key] = unknown
-    return [f'BitGlobal("{n}","GLOBAL",{k},{BIT_MODES[e[1][1]]})']
+    return [f'BitGlobal("{n}","GLOBAL",{k},{BIT_MODES[op]})']
+
+
+def field7_set_actions(tgt, val, env, chunk, unknown):
+    """DS2 `obj.7 = obj.7 | k` / `&~ k` / `c` -> actions, or None if `tgt` is not a known object's field 7."""
+    if tgt[0] != 'field' or fpath(tgt) != F_DS2_FIELD7:
+        return None
+    acts = bit_set_actions(tgt, val, env, chunk, unknown)
+    if acts is not None:
+        return acts
+    f7 = field7_var(tgt, env)
+    if f7 is None:
+        return None
+    n, key = f7
+    v = static(val, env, chunk)
+    if isinstance(v, int) and not isinstance(v, bool):
+        env[key] = v
+        return [f'SetGlobal("{n}","GLOBAL",{v})']
+    env[key] = unknown
+    return None
 
 
 _FLIP = {'==': '==', '!=': '!=', '>': '<', '<': '>', '>=': '<=', '<=': '>='}
@@ -959,6 +1011,38 @@ DS2_FIELD_DS1 = {(0,): (72,),                                        # id (comba
 # DS2's allegiance (combat +0x15 = 23, charrec +0x36 = 77, which scripts read off combat objects) is DS2's
 # enum (DS2_ALLEGIANCE_EA), not DS1's bits: fpath leaves it ('ds2', n) and field_formula reads it so.
 F_DS2_ALLEGIANCE = (('ds2', 23), ('ds2', 77))
+# DS2 field 7 (item +0x0D, charges): scripts use it as an object's own scratch word / bitfield (e.g. GPL 137's
+# warded door 2974 in D2RG32). Mapped to a per-object GLOBAL `F7_<oid>` when the object id is statically known.
+F_DS2_FIELD7 = ('ds2', 7)
+
+
+def field7_name(oid):
+    return f'F7_{oid}'
+
+
+def field7_var(ref, env):
+    """DS2 `obj.7` -> (global name, env key) when the object id is known, else None."""
+    if ref[0] != 'field' or fpath(ref) != F_DS2_FIELD7:
+        return None
+    base = ref[1]
+    oid = None
+    if base[0] == 'obj':
+        oid = abs(base[1])
+    elif base[0] == 'special':
+        k = base[1] - 0x20
+        if env.get(f'_regid{k}') is not None:
+            oid = env[f'_regid{k}']
+        else:
+            fo = field_obj(base, env)
+            if fo and fo[0] == 'id':
+                oid = fo[1]
+            elif fo and fo[0] == 'ref':
+                m = re.fullmatch(r'"DS(\d+)"', fo[1])
+                if m:
+                    oid = int(m[1])
+    return (field7_name(oid), ('f7', oid)) if oid is not None else None
+
+
 # DS2 field 32 (combat +0x1F): the walker's facing, 0-7 clockwise from north (the Tyr west gate GPL 137@0x0cd9
 # fires on `> 4`, SW/W/NW; GPL 20@0x0561's portal on `!= 2 && != 6`, not E/W). Move-box handlers test it; while
 # bafbuild translates one, WALKER_FACING holds the directions the party can walk into its box
@@ -1304,6 +1388,22 @@ def field_formula(l, op, r, env, chunk):
             if len(hits) == 1:
                 return ('const', hits.pop())
         raise Untranslatable(f'walker facing {text}')
+    if path == F_DS2_FIELD7:
+        f7 = field7_var(l, env)
+        c = static(r, env, chunk)
+        if f7 is None or not isinstance(c, int) or isinstance(c, bool):
+            raise Untranslatable(f'field comparison {text}')
+        n, key = f7
+        x = env.get(key)
+        if x is OPAQUE or (isinstance(x, tuple) and x[:1] == ('bits',)):
+            raise Untranslatable(f'{gpl_text(l)} holds a value the engine computed')
+        if x is STALE:
+            raise NeedsCut(gpl_text(l))
+        if isinstance(x, int) and not isinstance(x, bool):
+            return ('const', _CMP[op](x, c))
+        g = lambda trig, v: ('lit', f'{trig}("{n}","GLOBAL",{v})')
+        return {'==': g('Global', c), '!=': ('not', g('Global', c)), '>': g('GlobalGT', c), '<': g('GlobalLT', c),
+                '>=': ('not', g('GlobalLT', c)), '<=': ('not', g('GlobalGT', c))}[op]
     if o is None:
         raise Untranslatable(f'field of {gpl_text(("field", l[1], []))[:-1]}: {text}')
     obj = o[1] if o[0] == 'ref' else 'Myself'
@@ -1541,7 +1641,7 @@ def formula(e, env, chunk):
     for x in ([e] if t == 'var' else [y for y in e[1] if isinstance(y, tuple)] if t == 'bin' else []):
         if x[0] == 'var':
             v = env.get(var_key(x, chunk))
-            if v is OPAQUE:
+            if v is OPAQUE or (isinstance(v, tuple) and v[:1] == ('bits',)):
                 raise Untranslatable(f'{gpl_text(x)} holds a value the engine computed')
             if v is STALE:
                 raise NeedsCut(gpl_text(x))

@@ -3,7 +3,7 @@ type: task
 title: 'Creatures with a psionic set use their powers'
 description: 'DS1 monsters with a psionic set (+0x46: Psurlons, Screamer Beetle, Blind One, ...) get the set''s DSPS powers and use them in combat, once psionic powers have effects.'
 status: draft
-task_state: later
+task_state: done
 priority: 5
 size: L
 depends_on: [/tasks/creature-spell-ai.md]
@@ -25,3 +25,5 @@ Creatures whose record has a psionic set know its powers and use them in combat,
 
 ## Done when
 Split when picked up; at least a Psurlon uses a power in a scenario.
+
+Closed (user, 2026-12-05): epic split into real tasks; no "later" tasks remain. Replaced by creature-psionic-use (after the psionics PSP and effect tasks).

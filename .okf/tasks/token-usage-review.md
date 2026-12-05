@@ -3,8 +3,8 @@ type: task
 title: 'Review token-heavy work'
 description: 'Periodically find token-heavy tasks and replace them with local tools that print compact results.'
 status: draft
-task_state: later
-priority: 9
+task_state: open
+priority: 8
 size: S
 depends_on: []
 touches: [tools/token_report.py, .okf/tasks/token-usage-review.md]
@@ -39,3 +39,5 @@ Each review leaves a short note here (date, findings, tools added).
 
 ## Depends on
 - Nothing: this task can start now.
+
+Opened (user, 2026-12-05): no more "later" tasks. Scope for one run: the worker runs since the last review (work/workers logs, `tools/doc_usage.py --runs`); file proposals for the three heaviest kinds of work.

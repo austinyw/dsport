@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: push and open the Test_gemrb_core full-path ctest fix'
 description: 'User decides whether to submit (the bug shows only with NoDefaultCurrentDirectoryInExePath set), then pushes pr-ctest-multiconfig to austinyw/gemrb and opens the issue then the PR from the drafts; a short session checks them and records the links.'
 status: draft
-task_state: proposed
+task_state: rejected
 priority: 7
 size: XS
 parent: upstream-ctest-multiconfig
@@ -31,3 +31,5 @@ Check the issue, PR and pushed commit against the drafts (including the closing 
 
 ## Done when
 - The issue and PR exist and match the drafts, or the decision not to submit is recorded here.
+
+Closed (user, 2026-12-05): not submitted. It fails only with `NoDefaultCurrentDirectoryInExePath` set (Claude Code shells), not on a stock setup.

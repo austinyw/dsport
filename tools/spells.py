@@ -139,8 +139,19 @@ NONE = lambda L: []   # effect not ported yet (ds2-spell-effects): castable, doe
 # (DS2.EXE, creature_spells.CastRules('ds2')) but Wall of Ash 115 (level 10, never memorised). Type and level as
 # DS2.EXE's level bounds; range, dice, save and element from spell-catalogue-ds2.md (task ds2-spell-spl).
 # Not ported (NONE): buffs, cures, charms, curses, walls and the DS2 conditions whose effect code is not yet read.
+# Plus the roster preservers' spellbooks (CHARSAVE.GFF SPST, gemrb/pregens/parties_ds2.txt `spells`; task
+# ds2-roster-spells-records), which list spells no creature set does.
+DS2_ROSTER_BOOK = {1, 4, 9, 12, 14, 17, 18, 23, 25, 28, 30}
 DS2_SPELLS = {
+    1: ('Armor', WIZARD, 1, -2, False, NONE),                                             # roster book
     3: ('Charm Person', WIZARD, 1, 1440, False, NONE),
+    4: ('Chill Touch', WIZARD, 1, -2, False, lambda L: [dmg(1, 4, save='spells')]),       # roster book
+    12: ('Wall of Fog', WIZARD, 1, 360, False, NONE),                                     # roster book
+    14: ('Detect Invisibility', WIZARD, 2, -1, False, NONE),                              # roster book
+    17: ('Glitterdust', WIZARD, 2, 0, False, NONE),                                       # roster book
+    18: ('Invisibility', WIZARD, 2, -2, False, NONE),                                     # roster book
+    23: ('Stinking Cloud', WIZARD, 2, 90, False, same(23)),                               # roster book
+    30: ('Haste', WIZARD, 3, 180, False, NONE),                                           # roster book
     8: ('Grease', WIZARD, 1, 120, False, NONE),
     9: ('Magic Missile', WIZARD, 1, 720, True, same(9)),
     13: ('Blur', WIZARD, 2, -1, False, NONE),
@@ -196,7 +207,7 @@ DS2_SPELLS = {
 }
 # DS2 area spells (circle area as the catalogue's; DS1's shapes for the DS1 spells)
 DS2_AREA = {37: ('B', 160), 28: ('B', 80), 44: ('B', 80), 84: ('B', 80), 94: ('B', 80), 106: ('B', 120),
-            181: ('B', 48), 199: ('B', 20), 33: ('L', 40), 59: ('C', 40)}
+            181: ('B', 48), 199: ('B', 20), 33: ('L', 40), 59: ('C', 40), 23: ('B', 40)}
 # DS1's per-level range for the spells DS2 shares; DS2.EXE's spell records are not read yet (ds2-spell-effects)
 DS2_RANGE_PER_LEVEL = {9: 120, 28: 80, 33: 40, 44: 20, 54: 10, 59: 20}
 GAMES = {'ds1': (SPELLS, AREA, RANGE_PER_LEVEL), 'ds2': (DS2_SPELLS, DS2_AREA, DS2_RANGE_PER_LEVEL)}
@@ -465,6 +476,7 @@ def selftest_ds2():
         rules = None                                      # no DS2 install: the set check needs DS2.EXE
     if rules:
         want = {i for s in rules.sets for i in s if rules.spell_info(i)[1] <= MAX_LEVEL}
+        want |= DS2_ROSTER_BOOK
         if want != set(DS2_SPELLS):
             bad.append(f'ds2 sets vs DS2_SPELLS: missing {sorted(want - set(DS2_SPELLS))}, '
                        f'extra {sorted(set(DS2_SPELLS) - want)}')

@@ -6,10 +6,14 @@
 # levels  one per class, in `class` order (pregens.py takes them and xp as stored instead of DS1's STARTXP)
 # hp       the record's +8 (pregens.py takes it instead of deriving HP from the tables)
 # psionics the PSST powers (one byte per power in SPIN order; `pregens.py --ds2-roster <CHARSAVE.GFF>` prints them)
+# saves    the record's +0x31..0x35 (DEATH WANDS POLY BREATH SPELL, as stored: no racial bonus added)
+# thac0    the combat block's +0x16 (both taken instead of the derived ones; task ds2-roster-spells-records)
+# spells   the SPST wizard spellbook (15 bytes, bit n LSB first = DS2 SPIN n + 1; preservers only), learned in
+#          SetupGame.py as DSSP<id>.SPL (tools/spells.py DS2_SPELLS)
 # Still the port's picks: the grouping into parties and their titles, and the portraits (the roster stores no
 # portrait id; DS2's own new-game party and portraits wait for a DOSBox check, task ds2-roster-dosbox-check), the
-# proficiencies and thief skills (not decoded; task ds2-roster-spells-records, with the saves and SPST spellbooks
-# that DS2 SPLs must exist for). Elemental clerics, druids and rangers are the port's plain cleric, druid and ranger.
+# proficiencies and thief skills (the 66-byte record holds neither, ds2-roster-spells-records).
+# Elemental clerics, druids and rangers are the port's plain cleric, druid and ranger.
 
 party: "Borzak's Band"
 - name: "Borzak"
@@ -19,6 +23,8 @@ party: "Borzak's Band"
   levels: [7]
   xp: 75000
   hp: 112
+  saves: [11, 12, 11, 13, 13]
+  thac0: 14
   align: "NG"
   stats: [22, 20, 21, 15, 17, 16]
   portrait: "D2P002"
@@ -31,6 +37,8 @@ party: "Borzak's Band"
   levels: [7]
   xp: 55000
   hp: 64
+  saves: [8, 12, 11, 14, 13]
+  thac0: 16
   align: "NG"
   stats: [19, 17, 18, 12, 19, 18]
   portrait: "D2P004"
@@ -43,6 +51,9 @@ party: "Borzak's Band"
   levels: [6, 6]
   xp: 40000
   hp: 48
+  saves: [8, 9, 11, 13, 10]
+  thac0: 17
+  spells: [1, 4, 9, 12, 14, 17, 23, 28, 30]
   align: "TN"
   stats: [19, 22, 18, 21, 19, 16]
   portrait: "D2P001"
@@ -55,6 +66,8 @@ party: "Borzak's Band"
   levels: [6, 6]
   xp: 36000
   hp: 78
+  saves: [6, 8, 7, 8, 9]
+  thac0: 15
   align: "NE"
   stats: [18, 22, 19, 16, 17, 14]
   portrait: "D2P003"
@@ -70,6 +83,8 @@ party: "Gerakis' Company"
   levels: [7]
   xp: 75000
   hp: 165
+  saves: [11, 12, 11, 13, 13]
+  thac0: 14
   align: "NE"
   stats: [24, 15, 22, 13, 15, 14]
   portrait: "D2P006"
@@ -82,6 +97,8 @@ party: "Gerakis' Company"
   levels: [6, 6]
   xp: 32000
   hp: 72
+  saves: [8, 12, 11, 13, 13]
+  thac0: 15
   align: "CN"
   stats: [19, 21, 19, 16, 19, 15]
   portrait: "D2P030"
@@ -94,6 +111,9 @@ party: "Gerakis' Company"
   levels: [6, 6, 7]
   xp: 40000
   hp: 48
+  saves: [12, 9, 11, 13, 10]
+  thac0: 17
+  spells: [1, 4, 9, 12, 14, 18, 25, 28, 30]
   align: "CE"
   stats: [18, 21, 17, 18, 18, 18]
   portrait: "D2P005"
@@ -107,6 +127,8 @@ party: "Gerakis' Company"
   levels: [6, 6]
   xp: 30000
   hp: 54
+  saves: [8, 12, 11, 14, 13]
+  thac0: 17
   align: "CN"
   stats: [20, 22, 20, 19, 21, 18]
   portrait: "D2P032"
@@ -121,6 +143,8 @@ party: "The Thri-Kreen Clutch"
   levels: [6, 6]
   xp: 30000
   hp: 54
+  saves: [8, 12, 11, 14, 13]
+  thac0: 17
   align: "CN"
   stats: [20, 22, 20, 19, 21, 18]
   portrait: "D2P032"
@@ -133,6 +157,8 @@ party: "The Thri-Kreen Clutch"
   levels: [6, 6]
   xp: 30000
   hp: 54
+  saves: [8, 12, 11, 14, 13]
+  thac0: 17
   align: "CN"
   stats: [20, 22, 20, 19, 21, 18]
   portrait: "D2P033"
@@ -145,6 +171,8 @@ party: "The Thri-Kreen Clutch"
   levels: [6, 6]
   xp: 30000
   hp: 54
+  saves: [8, 12, 11, 14, 13]
+  thac0: 17
   align: "CN"
   stats: [17, 22, 20, 19, 21, 15]
   portrait: "D2P034"
@@ -157,6 +185,8 @@ party: "The Thri-Kreen Clutch"
   levels: [6, 6]
   xp: 32000
   hp: 72
+  saves: [8, 12, 11, 13, 13]
+  thac0: 15
   align: "CN"
   stats: [19, 21, 19, 16, 19, 15]
   portrait: "D2P030"

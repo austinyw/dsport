@@ -8,6 +8,7 @@ priority: 8
 size: M
 depends_on: [/tasks/spell-hit-animations.md]
 touches: [tools/spells.py]
+verify: [creature_spell_damage]
 tags: [spells, gui]
 generated:
   by: claude-code/claude-opus-5-5
