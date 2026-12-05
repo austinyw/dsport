@@ -3,13 +3,14 @@ type: task
 title: 'Female PC voice: convert the downloaded CC0 set into the build'
 description: 'Once the user has downloaded a free female voice pack, map its clips to the IE sound slots that male001 uses, add the set to the build and add IE_SEX 2 to PC_VOICES.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: pc-voice-female
 priority: 4
 size: S
 depends_on: [pc-voice-female.md]
 touches: [gemrb/GUIScripts/darksun/DSCharGenRules.py, tools/build_game.py]
 tags: [chargen, audio]
+verify: [pc_voice_sets, chargen_rules]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T16:00:00Z
