@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: OpenAL EFX init misses filter errors and unchecked function pointers'
 description: 'OpenALBackend EFX init checks `AL_NO_ERROR != AL_NO_ERROR` after alGenFilters (always false) and never checks the alFilteri/alFilterf calls, so a failure leaves a pending AL error and hasEFX true; it also calls alFilteri/alFilterf/alEffect*/aux-slot pointers it never null-checks.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 8
 size: S
 depends_on: [/tasks/upstream-openal-sticky-reverb-error.md]
@@ -46,3 +46,12 @@ A commit on `pr-openal-efx-init-checks` is ready to push; `task_state: needs-use
 - **Texts:** `D:\Downloads\gemrb\pr-text\issue-openal-efx-init-checks.md` (open first), `pr-openal-efx-init-checks.md` (`Fixes #<issue>`). Push and open: [upstream-openal-efx-init-checks-submit](/tasks/upstream-openal-efx-init-checks-submit.md) (needs-user).
 
 Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it.
+
+## Verification attempt (2026-12-05): no real trigger found
+- **Rebased** `pr-openal-efx-init-checks` onto upstream/master e4bb74900 (8 new commits, none in `OpenALAudio`); the three commits are now a0c808778, aa6a00d4f, a0534c916, all signed (`G`). `upstream_check.py lint`: 0 findings. Not rebuilt (no upstream change in the plugin).
+- **Implementations on this PC:** the bundled OpenAL Soft (1.22.2) and the Creative OpenAL router in `C:\Windows\System32\OpenAL32.dll` (6.14.0357.24) with `wrap_oal.dll`, the common Creative redistributable that many games install.
+- **OpenAL Soft:** has all 13 functions, and the low-pass filter setup cannot fail (`excludefx` covers effects only); with the fixed build GemRB logs no `EFX not available` (as in the earlier run).
+- **Creative router, through the real path:** the fixed build run with its own `OpenAL32.dll` renamed away (so the system router loads, then restored) logs `[OpenAL]: EFX not available.` A ctypes replay of `InitEFX`'s calls against the router (`build/efxsteps.py` in this worktree, not committed) shows why: device `Generic Software Compatibility Mode`, `ALC_EXT_EFX` present, all 13 function pointers non-null, but `ALC_MAX_AUXILIARY_SENDS` = 1, so `InitEFX` returns at `auxSends < 2` before any changed line. Even past that, every call (slot, reverb effect, filter, `alFilteri`/`alFilterf`) returns `AL_NO_ERROR`, so the fixed and unfixed code behave the same there.
+- **Result:** neither the always-false `AL_NO_ERROR != AL_NO_ERROR` check, the unchecked filter calls nor the missing null checks can be triggered by any implementation available here. Under "Everything verified for real" this is no PR yet.
+
+**Question for the user:** close this (and [upstream-openal-efx-init-checks-submit](/tasks/upstream-openal-efx-init-checks-submit.md)) as unverifiable, or name an OpenAL implementation/device where the EFX low-pass filter setup fails or an EFX function is missing while `ALC_EXT_EFX` and 2+ aux sends are reported (e.g. a hardware Creative device, Apple's or a console implementation), so it can be reproduced before and after. Recommendation: close; the typo is real but no known implementation reaches it.
