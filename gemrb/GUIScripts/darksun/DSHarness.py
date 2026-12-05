@@ -313,7 +313,9 @@ def Press(target, mouse=False):
 	mouse: the driver posts a real left click at the button's centre instead (window frame + CHU frame),
 	so GemRB's hit test decides what gets it: a button outside its window, zero size or covered by another
 	control fails (the first two here, a covered one by what the wrong control does). F11, the sentinel,
-	follows the click. A mouse press may also click a TextEdit, to give it the key focus before a "type"
+	follows the click, which is posted with no hold between down and up ("hold": 0: a held button can
+	get SDL's garbage leave motion before the up, and the press is lost; task harness-lost-click-after-save).
+	A mouse press may also click a TextEdit, to give it the key focus before a "type"
 	(clicking a button takes the focus from it, as for a player). Posted clicks once seemed lost in the
 	menus; the cause was the doubled MenuTick timer (task chargen-press-mouse-click). The step's default
 	is mouse; "mouse": false keeps the F12 path."""
@@ -358,7 +360,8 @@ def Press(target, mouse=False):
 		if not (0 <= x < sw and 0 <= y < sh):
 			return "button centre (%d,%d) is off the screen" % (x, y)
 		_Sentinel(win)
-		Emit("click", at="%s/%s" % (alias, which), dx=x - sw // 2, dy=y - sh // 2, w=sw, delay=100, then="f11")
+		Emit("click", at="%s/%s" % (alias, which), dx=x - sw // 2, dy=y - sh // 2, w=sw, delay=100, then="f11", hold=0,
+		     win=[f["x"], f["y"], f["w"], f["h"]])
 		return None
 	# GEM_FUNCTIONX(12): window hotkeys run before the focused control (a TextEdit) sees the key; binding
 	# it again in the same window replaces the old one, stale ones in other windows never get the key

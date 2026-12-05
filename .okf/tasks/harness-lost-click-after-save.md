@@ -3,7 +3,7 @@ type: task
 title: 'Find why a click right after a save and a window open is lost'
 description: 'In pause_save_name a Cancel click on DSSAVENAME posted 800 ms after Save game (just after a save) never reached the button; with more delay it did.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 touches: [gemrb/GUIScripts/darksun/DSHarness.py]
@@ -21,6 +21,8 @@ sources:
 
 ## Goal
 Know why the press step can be lost, so scenarios need no padded waits.
+
+Result (2026-12-04): the driver held the posted button 100 ms, and SDL's garbage `WM_MOUSELEAVE` motion could come between down and up, so the up went to another view; press clicks are now posted with no hold (`"hold": 0`) and `pause_save_name` passes with 800 ms (see [Scenario format](/testing/scenario-format.md), "Lost press clicks").
 
 ## Context
 - [Esc guard](/engine/esc-guard.md), "Save name window": in `pause_save_name` the third Save game press (800 ms "time"), right after an overwrite save, opened the save-name window, but the following `press` on `DSSAVENAME` "Cancel" (a real click at the right spot, events.jsonl) never ran its callback, twice. A `shot` step between them made it pass; the scenario now waits 1500 ms.
