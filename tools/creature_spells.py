@@ -10,6 +10,7 @@ before every inc).
     creature_spells.py --selftest [DSUN.EXE]
 """
 import os, struct, sys
+from gff import game_file
 
 import paths, spells
 
@@ -29,7 +30,7 @@ HUMAN = 1                                          # DS race code (rules.RACES)
 
 
 def exe_path(ds2=False):
-    return os.path.join(paths.DS2_DATA if ds2 else paths.DS1_DATA, 'DSUN.EXE')
+    return game_file(paths.DS2_DATA if ds2 else paths.DS1_DATA, 'DSUN.EXE')
 
 
 class CastRules:

@@ -41,7 +41,13 @@ ANIM_CODE = {BGSWORD: 'S1', SMSWORD: 'SS', AXE: 'AX', MACE: 'MC', DAGGER: 'DD', 
 # weapon in the shield slot to 0x20), low nibble the role (0 metal, 4 leather; the gear renders use only these).
 # Rows of the shipped pal16 (GemRB demo override; only rows 0-7 are natural ramps): 1 grey steel, 3 tan bone,
 # 4 dark brown wood/leather.
+# GemRB 0.9.5 workaround (sprite3d-gear-colours-show): SetupColors passes PaletteType 5/6/7 as the byte number, so
+# every gear part reads only bit 31 of each stat (upstream-gear-palette-shift): pal16 row 0 (pale) without it, row 1
+# (grey steel) with it. A steel item therefore writes its metal row with bit 7 set into the helmet byte
+# (STEEL_FLAG): all gear metal reads steel on 0.9.5. Leather/wood and bone stay row 0 (no brown on 0.9.5). On a
+# GemRB with the fix the helmet byte reads row 0x81 (out of range: row 0); drop this when that GemRB is released.
 GEAR_PART = {SHIELD: 0x20, HELMET: 0x30}            # every other ANIM_CODE type is a weapon (0x10)
+STEEL_FLAG = 0x80
 STEEL, BONE, WOOD = 1, 3, 4
 METAL_ROLE, LEATHER_ROLE = 0, 4
 # (lower-case) name fragment -> the metal role's row, first match wins; else STEEL (DS names seldom say)
@@ -244,7 +250,11 @@ def gear_colours(itype, name):
     part = GEAR_PART.get(itype, 0x10)
     low = name.lower()
     metal = next((row for frag, row in GEAR_MATERIAL if frag in low), STEEL)
-    return [effect(7, metal, part | METAL_ROLE), effect(7, WOOD, part | LEATHER_ROLE)]
+    fx = [effect(7, metal, part | METAL_ROLE), effect(7, WOOD, part | LEATHER_ROLE)]
+    if metal == STEEL:                              # 0.9.5 workaround, see STEEL_FLAG
+        flag = effect(7, STEEL_FLAG | STEEL, 0x30 | METAL_ROLE)
+        fx = [flag] + fx[1:] if part == 0x30 else fx + [flag]
+    return fx
 
 
 def ext_header(kind, location, rng, sides, dice, thac0, dmg_bonus, dmg_type, launcher, flags, nfeat=0, ifeat=0,
