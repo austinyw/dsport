@@ -26,6 +26,24 @@
       "wait": 800
     },
     {
+      "do": "Explore()",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "jump": [
+        2535,
+        900
+      ]
+    },
+    {
+      "py": "GemRB.GameSelectPC(1, 1, 1)\nGemRB.GameControlSetScreenFlags(1, 2)",
+      "label": "the view follows Player1"
+    },
+    {
+      "wait": 800
+    },
+    {
       "py": "a = GemRB.GetPlayerStat(1, 205)\nassert a == 0x7F00, hex(a)",
       "label": "Player1 uses the rendered animation"
     },

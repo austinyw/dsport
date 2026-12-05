@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 7fb7f2e: **1910** untranslated GPL sites (no change since 90a86d5); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at e1b912e: **4934** untranslated GPL sites (no change since deb12e7); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 501 of 683 tasks done (+63 done, +107 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 502 of 685 tasks done (+64 done, +109 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -119,7 +119,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Saving or loading warns: STON10L not found](save-ston10l-warning.md) - Every save/load logs a ResourceManager warning for the missing image STON10L. (P7, S)
 * [Palette-cycling sprite colours](sprite-palette-cycling.md) - DS cycles palette entries 240-252 (fire, water); our BAMs hold them still. (P7, M)
 * [Equipping armour without an animation code hides the shield overlay](sprite3d-armour-clears-shield.md) - Inventory::EquipItem treats armour whose ITM animation code is not an armour level as a shield and blanks ShieldRef; check it in game and give DS armour a code that keeps the shield. (P7, S)
-* [Rendered sprites: gear models for every weapon type, shield and helmet code](sprite3d-gear-models.md) - Model and render the remaining ITM animation codes (short sword, mace, dagger, spear, polearm, staff, bow, crossbow, sling, shield and helmet variants) and fit the grip to the hand. (P7, M)
 * [Rendered sprites: non-human figures (thri-kreen first)](sprite3d-nonhuman-rigs.md) - Model, rig and animate a non-human figure (thri-kreen: four arms, insect body), which the MakeHuman body cannot provide, and render it through the same pipeline. (P7, L)
 * [Rendered sprites: better colour-role regions (hair, minor, armor)](sprite3d-role-regions.md) - The MPFB figure paints its clothes and hair by crude height boxes; give it real regions so every clown-colour role (incl. minor and armor) shows and the hair does not cover the face. (P7, S)
 * [Drinks and rumours in more DS1 places](tavern-rumours-more-regions.md) - Add drink-pouring keepers and rumour sets for the other DS1 regions (Tyr, Draj, Teaquetzl, the caravans). (P7, M)
@@ -204,6 +203,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### other
 * [Drop the IsDualClassed monkey-patch once GemRB ships the fix](dualclass-drop-guicommon-patch.md) - After a GemRB release contains the IsDualClassedDetailed bit-scan fix, delete _IsDualClassedDS, _IsDualClassedDetailedDS, PatchGUICommon and Game.FixGUICommon. (P8, S, from dualclass-upstream-mr)
+* [Rendered sprites: the shoot pose raises the bow arm on the MPFB body](sprite3d-mpfb-shoot-pose.md) - seq_shoot aims the left arm forward on the mannequin, but on the MPFB body the left arm hangs out to the side, so the bow never stands up in front of the figure. (P7, S, from sprite3d-gear-models)
+* [Rendered sprites: two-handed hold for polearm, staff and two-handed attacks](sprite3d-two-handed-hold.md) - The 2H attack suffixes (A2 A4 A6) reuse the one-handed swings, so a halberd or staff is held in the right fist alone; key a two-handed grip and render it for the 2H sequences. (P8, M, from sprite3d-gear-models)
 * [Check the workers stop-and-park path live with 3 workers](worker-park-live-check.md) - worker-park-on-stop was checked piece by piece; run 3 workers, create work/workers.stop mid-build and mid-suite, and confirm all park within ~2 min and a fresh workers.py resumes them first. (P3, S, from worker-park-on-stop)
 
 ## Later (epics)
@@ -707,6 +708,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Pin combat dice in scenarios through a GemRB seed hook](harness-rng-pin.md) - Once GemRB can be seeded (upstream-rng-seed), make the harness seed it from rng_seed so the same seed replays the same combat. (P7, M)
 * [PC voice sets: female voices and DS voices for custom and pregen PCs](pc-voice-sets.md) - Custom female PCs have no voice set and every pregen gets the demo male001 set; give PCs voice sets by sex, from converted DS audio where it exists. (P7, M)
 * [Capture DS sprite colours in two regions](sprite-palettes-ds-capture.md) - The user captures Notaku (region 07) and the mirrors (region 0D) in the original game to compare with our shots. (P7, S)
+* [Rendered sprites: gear models for every weapon type, shield and helmet code](sprite3d-gear-models.md) - Model and render the remaining ITM animation codes (short sword, mace, dagger, spear, polearm, staff, bow, crossbow, sling, shield and helmet variants) and fit the grip to the hand. (P7, M)
 * [Store window: DS item slots, scrollbar and a reference capture](store-window-ds-slots.md) - Replace the demo INVSLOTB slots and SCRLBAR1 scrollbars in the store window with Dark Sun art, and compare with a capture of the DS1 inventory/SELL screen. (P7, M)
 * [Check GemRB for crashes when every PC is dead (GetPC(0, true) == nullptr)](upstream-all-pcs-dead-null.md) - Found by the medium review of pr-upstream-getpc-onlyalive, unverified: the can-save check and the rest checks dereference GetPC(0, true) without a null check, which is nullptr once the whole party is dead. (P7, S)
 * [Upstream PR: a fresh CMake configure builds OpenAL without EFX](upstream-efx-configure-order.md) - cmake/modules/config.cmake tests OPENAL_INCLUDE_DIR for efx.h before FindDependencies has found OpenAL, so the first configure of a build directory leaves HAVE_OPENAL_EFX_H undefined (no reverb); only a second configure, with the cached path, enables it. (P7, S)
