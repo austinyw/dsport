@@ -1,6 +1,7 @@
 {
   "name": "harness_aim_topleft",
   "aim_hover": "topleft",
+  "covers_existing": "a harness self-test: main's DSHarness ignores aim_hover and hovers on the centre, so it passes there; with the key, it failed before Aim's topleft branch (task harness-aim-view-position)",
   "about": "Harness check (harness-aim-view-position): usewith_object with every aim hover on the client's top left (aim_hover), where SDL's WM_MOUSELEAVE garbage puts the mouse; Aim must take the view centre from that point (click event aim: topleft). Original: USEWITH on an area object (.okf/tasks/usewith-dialogue-replies.md). D1RG29's init registers USE (dialog G1380362, 'The door is locked') and USEWITH(Slavepen key DI30032) on the slave-pen door 2151 (GPL 138), an actor. While the party carries the key, clicking the door opens root usewith2151 first: [Talk] pauses it (DW2151) and restarts the USE dialog (pregen party 1 has a thief, so 'The door is locked' is followed by s2 'Try to pick the lock?', answered 'No'); [Use Slavepen key] sets UW2151=1 and DS2151 runs the handler (dialog S138FCB9 'A perfect fit', GF053=1, SET_DOOR opens DR2151).",
   "start": {
     "area": "D1RG29",
