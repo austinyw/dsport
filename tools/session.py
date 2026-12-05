@@ -513,6 +513,37 @@ def suite_gate(slug, c, force):
                  + '\n  '.join(problems))
 
 
+def worker_followups_to_proposed(slug, c):
+    """An unattended worker (CLAUDE_HEADLESS_WORKER=1) files its follow-ups `proposed` (the inbox the user
+    promotes from). Turn any task file the branch adds with `task_state: open` and no `suite-fix` tag
+    into `proposed`, in a commit on the branch before the merge. Returns the slugs changed."""
+    if os.environ.get('CLAUDE_HEADLESS_WORKER') != '1':
+        return []
+    wt = c['worktree']
+    added = git('diff', '--name-only', '--diff-filter=A', 'HEAD...' + c['branch'], '--', '.okf/tasks/',
+                check=False).stdout.split()
+    tasks_dir = os.path.join(wt, '.okf', 'tasks')
+    fixed = []
+    for f in added:
+        name = os.path.basename(f)
+        if not name.endswith('.md') or name == 'index.md' or name[:-3] == slug:
+            continue
+        p = os.path.join(tasks_dir, name)
+        if not os.path.isfile(p):
+            continue
+        m = re.match(r'---\r?\n(.*?)\r?\n---\r?\n', open(p, encoding='utf-8', newline='').read(), re.S)
+        fm = dict(re.findall(r'(?m)^([a-z_]+):[ \t]*([^\r\n]*)', m.group(1))) if m else {}
+        if okf_tasks._scalar(fm.get('task_state', '')) != 'open' or 'suite-fix' in okf_tasks._list(fm.get('tags', '')):
+            continue
+        okf_tasks.set_fields(name[:-3], tasks_dir=tasks_dir, task_state='proposed')
+        fixed.append(name[:-3])
+    if fixed:
+        files = [f'.okf/tasks/{s}.md' for s in fixed]
+        git('commit', '-q', '-m', f'docs(tasks): {slug}: worker follow-ups filed proposed', '--', *files, cwd=wt)
+        print(f'PROPOSED (a worker files follow-ups proposed unless tagged suite-fix): {", ".join(fixed)}')
+    return fixed
+
+
 def finish(args):
     opts, (slug,) = parse(args, flags=('--no-build',), values=('--force',), positional=1)
     need_main()
@@ -535,6 +566,8 @@ def finish(args):
             sys.exit(f'{slug}: {c["branch"]} has no commits beyond main (nothing to merge; use drop)')
         changed = None                              # files the merge changed in main (None: not known)
         if not already_merged:
+            if is_reg:
+                worker_followups_to_proposed(slug, c)
             suite_gate(slug, c, opts.get('--force'))
             use_wsl_git = _launched_from_wsl()
             before = git('rev-parse', 'HEAD').stdout.strip()
