@@ -8,6 +8,7 @@ priority: 3
 size: S
 depends_on: []
 touches: [tools/gemrb_haveanyspells_test.py]
+verify_none: upstream GemRB engine fix; proven by the demo-game driver tools/gemrb_haveanyspells_test.py, not a dsport scenario
 tags: [upstream, gemrb, scripting, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
