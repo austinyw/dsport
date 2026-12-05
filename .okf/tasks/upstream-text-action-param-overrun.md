@@ -3,11 +3,11 @@ type: task
 title: 'Upstream PR: an unclosed action parameter is copied past the end of the string'
 description: 'GenerateActionCore''s action-parameter case (ActionOverride) copies src into a 257-char std::string until ")" or "," with no end-of-string or length check, so "ActionOverride(Player1,SmallWait(1)" reads heap memory past the string (and can write past the buffer).'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: []
-touches: [gemrb-wt/pr-text-action-param-overrun]
+touches: [gemrb-wt/pr-text-action-param-overrun, tools/gemrb_console_action_bgee_test.py]
 tags: [gemrb, upstream, scripts, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
@@ -42,3 +42,14 @@ A signed commit on `pr-text-action-param-overrun` with issue and PR texts, and i
 - Review's pre-existing findings (not in this PR): other blind skips past the NUL in the same file (ParseObject quoted name `src++`, ParseIdsTarget `]`, `src += Nesting`, the string case's leading `src++`, merged-string `*src++` checks) and callers that dereference `GenerateAction` results without a null check: filed as [upstream-text-param-blind-skips](/tasks/upstream-text-param-blind-skips.md).
 
 Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: The task notes say "not run" / "unverified"; reproduce the overrun with real script text in a running game.
+
+## Re-verification (2026-12-05)
+- **Shipped data has no trigger.** A scan of every DLG (BIFs + override) of BG:EE, BG2:EE, IWD:EE, PST:EE, IWD and IWD2 (6,000+ dialogs; a throwaway KEY/BIF reader) found no action or trigger text with an unclosed nested action or an unbalanced point bracket, so a stock game's dialogs never hit either case. The real trigger is text typed into the stock console: `ex("<action>", 1)` (`Console.py`, Ctrl+Space, no cheats needed) is `GemRB.ExecuteString`.
+- **Probe:** `tools/gemrb_console_action_bgee_test.py <install> <name> <action>...` (new, from the `gemrb_nto_bgee_test.py` template): stock BG:EE (only read, its own `action.ids`, no override), new game with IMOEN as Player1, then each string goes through `Console.Exec('ex(...)')`, the function the console calls with the typed line. The earlier demo evidence patched the demo's `action.ids`, which the rule does not accept.
+- **Before**, `ActionOverride(Player1,SmallWait(2))` then `ActionOverride(Player1,SmallWait(1)`:
+  - GemRB 0.9.5 (`ship-install`, v0.9.5-4, no GameScript changes): `Compiling: 'smallwait(2)' + ~245 NULs`, then `'smallwait(1) bal"' + NULs` (bytes past the input); alive after 20 s.
+  - upstream master e4bb74900, STL-hardened (`CL=/D_MSVC_STL_HARDENING=1`): same `'smallwait(2)' + NULs`, then exit 0xc0000409 right after `Compiling: 'actionoverride(player1,smallwait(1)'`.
+- **After** (branch rebased onto e4bb74900, same hardened build dir): `'smallwait(2)'`, `'smallwait(1)'`, alive after 20 s. Logs: `build/conbgee/{ship,master,fix}/run.log` in this worktree.
+- Unit tests: 280 passed, the 2 known VFS failures. `upstream_check.py lint`: 0 findings.
+- **Point commit dropped from this PR.** `MoveToPoint(`, `MoveToPoint([300.400` and `MoveToPoint([123456789012345678` on hardened master compile and run with no visible effect (no crash, no junk in the log), and the engine's own `MoveToPoint()` over-read stays inside the `std::string`'s small buffer before its point is overwritten. Not verifiable for real on a stock setup, so no PR for it: the commit is kept on branch `pr-text-point-param-overrun` (eec750eca) and filed as [upstream-text-point-param-overrun](/tasks/upstream-text-point-param-overrun.md) (proposed).
+- `pr-text-action-param-overrun` is now one signed commit, `90042dcb5 GenerateActionCore: stop an action parameter at the end of the string`, on upstream/master e4bb74900. Issue and PR texts rewritten for the BG:EE console steps and the one commit; the issue ends with `A fix is ready: PR #<number>.`
