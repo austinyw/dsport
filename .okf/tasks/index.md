@@ -7,8 +7,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
 * **DS1** at 68ff0ed: **1910** untranslated GPL sites (no change since 2395919); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
-* **DS2** at 0ec8444: **4934** untranslated GPL sites (no change since 07a47d4); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 529 of 706 tasks done (+91 done, +130 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS2** at 68ff0ed: **4934** untranslated GPL sites (no change since 0ec8444); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
+* **Progress**: 530 of 706 tasks done (+1 done, +0 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -157,7 +157,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * [A second, fresh session checks each done task before it merges](task-verifier.md) - The author marks its own task done; workers.py should run a separate verifier session (fresh context, other model if available) that must run things and returns pass or reasons. (P2, M)
 * [Drop the empty drmtxt2.2da once GemRB ships the rest-dream null check](drmtxt2-override-remove.md) - The port ships an empty gemrb/override/drmtxt2.2da only so Game::RestParty does not crash; once the upstream fix is in the GemRB the port ships, remove it and rerun rest_clock. (P3, S)
-* [Push and open the PR: Offer the rest-dream null check to GemRB upstream](drmtxt2-upstream-mr-submit.md) - The user pushes pr-drmtxt2-upstream-mr and opens the issue and PR prepared by drmtxt2-upstream-mr; a short session records the links. (P3, XS)
 * [Push and open the PR: Upstream: HasInnateAbility checks the Sender, its own function is never registered](upstream-hasinnateability-unused-submit.md) - The user pushes pr-hasinnateability and opens the issue and PR prepared by upstream-hasinnateability-unused; a short session records the links. (P3, XS)
 * [Push and open the PR: Upstream PR: NextTriggerObject in text-compiled triggers (dialogs, EvaluateString)](upstream-next-trigger-object-text-submit.md) - The user pushes pr-next-trigger-object-text and opens the issue and PR prepared by upstream-next-trigger-object-text; a short session records the links. (P3, XS)
 * [Push and open the PR: GameScript stops at a truncated or out of step script block](upstream-bcs-truncated-eof-submit.md) - The user pushes pr-bcs-truncated-eof (stacked on pr-bcs-null-response-set) and opens the issue and PR prepared by upstream-bcs-truncated-eof; a short session records the links. (P4, XS)
@@ -400,6 +399,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Dialog window: Dark Sun look](dialog-window-look.md) - Compare dsun_dialogue.png with bg1_dialogue.jpg and make the GemRB dialog window look as close to the Dark Sun one as GemRB allows. (P3, M)
 * [DLG size](dlg-size.md) - DLG files take 117 MB; G1570001.DLG alone is 16 MB. (P3, M)
 * [Check in worker transcripts that the guard doc nudges reach agents and get followed](docs-hook-nudges-verify.md) - After docs-hook-nudges is merged, find worker runs where the GemRB-source or pitfalls nudge fired and see whether the agent opened the named page; tune the wording or mapping if not. (P3, S)
+* [Push and open the PR: Offer the rest-dream null check to GemRB upstream](drmtxt2-upstream-mr-submit.md) - The user pushes pr-drmtxt2-upstream-mr and opens the issue and PR prepared by drmtxt2-upstream-mr; a short session records the links. (P3, XS)
 * [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L)
 * [Check DS1 encumbrance against the strmod.2da weight allowance](ds-encumbrance-rule.md) - strmod.2da now carries the PHB weight allowance (STR 10: 40 lb), and GemRB halves a PC's speed above it and stops them above twice it. Find whether DS1 has encumbrance at all and match it. (P3, S)
 * [DS1 captures 2026-12-04: palette and store-band checks](ds1-captures-2026-12-04.md) - Uses the user's DOSBox captures to close sprite-palettes-ds-capture and store-window-ds1-band, and records what the 28 captures show. (P3, S)
