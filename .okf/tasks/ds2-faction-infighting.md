@@ -3,7 +3,7 @@ type: task
 title: 'DS2: monster faction infighting (allegiances 2, 3, 8..11)'
 description: 'IE has one ally/enemy axis; DS2 allegiances 2/3/8..11 fight each other (hostility matrix at DS2 EXE 0x237dd). ds2-allegiance-ea collapses 2/3 to NEUTRAL and 8..11 to ENEMY, so these fights never happen.'
 status: draft
-task_state: done
+task_state: needs-user
 priority: 8
 size: M
 depends_on: []
@@ -66,3 +66,15 @@ Reasons: The task changes the translator (`tools/translate/actions.py`, `bafbuil
 - check-loosened: pass - `git diff main...HEAD --stat -- tests/` shows only the new file `tests/scenarios/ds2_faction_staged.json` (30 insertions), so no existing expect, wait or timeout changed.
 - check-todo-delta: fail - the task changes `tools/translate/actions.py`, `bafbuild.py` and `core.py`, but its Result has no TODO-site before/after totals; `todo_summary.py` gives the branch DS1 1910 / DS2 4934 against main's work/ at 1895 / 4878, and main's work/ is from later commits, so the branch's own delta is unrecorded and unattributed.
 - check-followups: pass - `ds2-faction-matrix-gaps` (8 vs 8, 2/3 vs the party side, neutral casters) and `transform-queue-order` (TRANSFORM creation order) are new scope outside this task's "Done when".
+
+### Verifier fail 2 (2026-12-05)
+
+Reasons: the verifier passed it, but session.py finish refused: ng: ds1: flaky (passed only on rerun): click_look, creature_spell_pick ds2-faction-infighting: ds2: accepted failures (they fail in main's baseline too): ds2_journal_end ds2-faction-infighting: ds2: flaky (passed only on rerun): ds2_fight_over, ds2_intr_speech ds2-faction-infighting: merge refused (nothing merged), the suite gate (finish-suite-gate): ds2: failing and not failing in main's baseline: ds2_allegiance, ds2_death_give (fix them, then run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again)
+
+- check-done-when: pass - I ran `harness.py tests/scenarios/ds2_faction_staged.json` (rc=0): GPL 97's handler created DS224 and DS223, the "You will regret interfering!" dialog played, every expect passed (`Specifics` 8 and 3, ENEMY and NEUTRAL, "224 is hurt"), and the combat log shows "White Knight -> Black Knight: Hit (9 unknown)".
+- check-scenarios: pass - the only new scenario gets party member 1 to attack DS280 the way a player's attack click does, which fires the translated AttackedBy handler and the DSCOMBAT faction block, and its expects read the Specifics, Allegiance and HP that the scripts and the fight produced, not values the scenario set.
+- check-loosened: pass - `git diff main...HEAD -- tests/` adds only the new file `tests/scenarios/ds2_faction_staged.json`, so no existing expect, wait or timeout changed.
+- check-todo-delta: pass - I ran Stage A of DS1 and DS2 myself in a temporary worktree at merge base 4df4d04, and `todo_summary.py` gives DS1 1910 / DS2 4934 there and on this branch's work/, with `git diff --no-index` of the todo folders empty, which matches the zero delta and the reason in the task's Result.
+- check-followups: pass - `ds2-faction-matrix-gaps` (8 vs 8, 2/3 vs the party side, neutral casters) and `transform-queue-order` (TRANSFORM creation order) are new scope outside this task's single "Done when" line.
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
