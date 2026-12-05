@@ -40,3 +40,5 @@ The port carries no placeholder table that only works around an engine crash.
 ## Open questions (user)
 1. Wait for the upstream merge (push `pr-drmtxt2-upstream-mr` and open the PR, see the submit task), or cherry-pick `04fe2d2df` onto `ship` and rebuild the shipped GemRB now?
 2. When either is done, set this task `open` again; the work is then: delete `gemrb/override/drmtxt2.2da`, rebuild, run `rest_clock` and the rest button.
+
+Note (2026-12-05): #2612 is merged into GemRB master (`3b01ed660`); still waits for a GemRB release the port ships.

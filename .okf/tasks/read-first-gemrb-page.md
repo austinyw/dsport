@@ -3,7 +3,7 @@ type: task
 title: 'Find out why workers never open the READ FIRST GemRB page'
 description: 'In 40 worker runs the GemRB bundle page was listed 10 times and opened 0 times: check whether it was wrong or just skipped.'
 status: draft
-task_state: proposed
+task_state: open
 parent: read-first-usage-check
 priority: 3
 size: S

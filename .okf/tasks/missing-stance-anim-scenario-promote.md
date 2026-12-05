@@ -25,3 +25,5 @@ generated:
 
 ## Done when
 `git mv tests/scenarios/upstream/missing_stance_anim.json tests/scenarios/`, and `harness.py --all` passes on the target GemRB.
+
+Note (2026-12-05): #2614 is merged into GemRB master (`5022329cc`); still waits for a GemRB release the port ships.

@@ -25,3 +25,5 @@ DSCOMBAT checks `HaveSpellRES` directly, without the `ForceMarkedSpell(1)` worka
 
 ## Done when
 The workaround and its comment are gone, the concept says HaveSpellRES works as is, and the casting scenarios pass on the shipped GemRB.
+
+Note (2026-12-05): #2602 is merged into GemRB master (`c9226a173`); still waits for a GemRB release the port ships.

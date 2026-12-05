@@ -2,6 +2,8 @@
   "comment": "3D-rendered creature animations (tools/sprite3d.py). Each entry: avatars.2da id, BAM prefix (TYPE 6, IE_ANI_TWENTYTWO), SIZE letter of its gear overlays (WP<size><ITM animation code>..., sprite3d.py bam --size), SPACE and PALETTE columns (PALETTE 0: GemRB recolours the clown-colour BAMs from the colour stats; 1: the BAM palette as drawn, for sprite3d.py bam --free-palette), and who uses it. build_game.py adds an entry's BAMs and avatars.2da row only when all its BAMs are in paths.SPRITE3D (sprite3d.py bam output).",
   "anims": [
     {"anim": "0x7F00", "prefix": "D3HM", "size": "H", "space": 1, "palette": 0,
-     "for": "pilot human figure (tests/scenarios/pilot/sprite3d_pilot.json polymorphs Player1)"}
+     "for": "pilot human figure (tests/scenarios/pilot/sprite3d_pilot.json polymorphs Player1)"},
+    {"anim": "0x7F01", "prefix": "D3TK", "size": "K", "space": 1, "palette": 0,
+     "for": "thri-kreen figure (render_sprites.py --body thrikreen; tests/scenarios/pilot/sprite3d_thrikreen.json polymorphs Player1); size K has no gear overlays yet, so no equipment is drawn"}
   ]
 }

@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: push and open the MakeDirectories drive-root fix'
 description: 'The user pushes pr-makedirectories-drive-root to austinyw/gemrb, opens the issue then the PR from the drafts in pr-text; a short session checks them and records the links.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 5
 size: S
 depends_on: [/tasks/upstream-makedirectories-drive-root.md]
@@ -29,3 +29,5 @@ Check the issue, PR and pushed commits against the drafts, record both links in 
 
 ## Done when
 Both links are recorded in GemRB reference.
+
+Reopened (user, 2026-12-05): waits for [upstream-makedirectories-drive-root](/tasks/upstream-makedirectories-drive-root.md) to be verified for real again before the push.

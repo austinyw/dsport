@@ -3,7 +3,7 @@ type: task
 title: 'DS1: convert the 18 scroll spells without an SPL so their scrolls can be copied'
 description: 'Only Turn Pebble to Boulder (DSSP054) of the 19 DS1 wizard scroll spells has an SPL, so the other 18 scrolls stay plain items with no cast or learn header. Convert those spells in tools/spells.py.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-scroll-learning-int
 priority: 5
 size: L

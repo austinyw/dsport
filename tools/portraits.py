@@ -16,7 +16,7 @@ Usage: portraits.py <out override dir> [DS1 dir] [DS2 dir]; a missing install is
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
-from gff import GFF
+from gff import GFF, game_file
 import dsimg
 
 SIZES = (('L', 3), ('M', 2), ('S', 1))
@@ -32,9 +32,9 @@ def _first_frame(chunk):
 def extract(game_dir, prefix, out):
     """Write <prefix>nnn{L,M,S}.bmp for every PORT chunk; return the base names written."""
     from PIL import Image, ImageOps
-    gpl = GFF(os.path.join(game_dir, 'GPLDATA.GFF'))
-    ds2 = os.path.exists(os.path.join(game_dir, 'OBJEX.GFF'))
-    pal_src = GFF(os.path.join(game_dir, 'RGN001.GFF')) if ds2 else gpl
+    gpl = GFF(game_file(game_dir, 'GPLDATA.GFF'))
+    ds2 = os.path.exists(game_file(game_dir, 'OBJEX.GFF'))
+    pal_src = GFF(game_file(game_dir, 'RGN001.GFF')) if ds2 else gpl
     pal = dsimg.palette(pal_src.get('PAL ', 1))
     names = []
     for i in sorted(gpl.types.get('PORT', {})):
@@ -97,7 +97,7 @@ def pictures_2da(rows):
 def main(out, ds1_dir, ds2_dir):
     names = []
     for d, prefix in ((ds1_dir, 'D1P'), (ds2_dir, 'D2P')):
-        if d and os.path.exists(os.path.join(d, 'GPLDATA.GFF')):
+        if d and os.path.exists(game_file(d, 'GPLDATA.GFF')):
             n = extract(d, prefix, out)
             print(f'portraits: {prefix} {len(n)} from {d}')
             names += n

@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: the style check fails on every PR (setup-python@v1 on ubuntu-slim)'
 description: 'Since a0df8cfca moved style.yml to ubuntu-slim, its "Setup Python" step (actions/setup-python@v1) fails with "Version 3.x with arch x64 not found" before any check runs, on every PR. Draft an issue and a one-line PR (newer setup-python), tested on the fork.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 size: S
 depends_on: []
@@ -41,3 +41,5 @@ Branch ready, fork run result recorded (or the fork run named as the first step 
 - **Texts:** `D:\Downloads\gemrb\pr-text\issue-style-ci-setup-python.md` and `pr-style-ci-setup-python.md`. The PR text has a `<fork run link and result>` placeholder.
 - **Fork run:** not done. It is step 1 of [upstream-style-ci-setup-python-submit](/tasks/upstream-style-ci-setup-python-submit.md).
 - **Review** (`/code-review medium`): this change breaks nothing. Pre-existing: the pycodestyle pipe has no `pipefail`, filed as [upstream-style-ci-pycodestyle-pipefail](/tasks/upstream-style-ci-pycodestyle-pipefail.md). Kept `'3.x'` (the old default) rather than pinning a minor, and left the trailing spaces on the next line alone to keep the diff to one hunk.
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it.

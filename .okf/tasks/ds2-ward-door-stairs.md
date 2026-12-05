@@ -3,7 +3,8 @@ type: task
 title: 'DS2: the warded door to region 67 (object field 7 bits)'
 description: 'Region 67 (D2RG43) and through it 68 (D2RG44) are unreachable: the only way in, GPL 137@0x050e "Do you go down the stairs?", runs once all four wards of a D2RG32 door are off, a bit set kept in the door''s own object field 7 (obj_special(0x2c).7 after SET_OTHER(gname[8])), which the translator cannot read or write.'
 status: draft
-task_state: open
+task_state: done
+verify: [ds2_ward_door]
 priority: 3
 size: M
 depends_on: [/tasks/ds2-region-reachability.md]
@@ -29,3 +30,8 @@ generated:
 
 ## Done when
 `tools/area_reach.py` reaches D2RG43 and D2RG44, and the scenario passes.
+
+## Outcome (agent, 2026-12-04)
+- Object field 7 is now a per-object global (`F7_<id>`), read and written through SET_OTHER(gname[7]) / gname[8]; D2RG32's ward USEWITH handlers and the USE test translate.
+- `tools/area_reach.py`: 18 of 19 DS2 areas reachable from D2RG32, D2RG43 and D2RG44 included; D2RG3A stays out ([ds2-rg3a-unreachable](/tasks/ds2-rg3a-unreachable.md)).
+- `tests/scenarios/ds2_ward_door.json` passes (after merging main, DS1 and DS2 rebuilt): all four wards off, then 'Yes' on the stairs takes the party to D2RG43. The D2RG44 portal half of the scenario moved to [ds2-portal-d2rg44-scenario](/tasks/ds2-portal-d2rg44-scenario.md): the harness could not move the party after the stairs (pitfalls.md).
