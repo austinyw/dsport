@@ -536,15 +536,24 @@ def ValidateDraft(draft):
 	port = draft.get("portrait") or ""
 	if not port or not GemRB.HasResource(port + "L", RES_BMP) or not GemRB.HasResource(port + "S", RES_BMP):
 		errs.append("missing portrait %r" % (port,))
+	voice = draft.get("voice")   # optional: one of PC_VOICE_SETS for the sex; none = the sex's default
+	if voice and voice not in PC_VOICE_SETS.get(1 if sex == "M" else 2, ()):
+		errs.append("voice %r is not a set for sex %r" % (voice, sex))
 	return errs
 
 
-PC_VOICES = {1: "male001"}   # IE_SEX -> voice set; DS1/DS2 ship no PC barks and the demo no female set (task pc-voice-sets)
+# IE_SEX -> the voice sets a PC of that sex may have, the default first. DS1/DS2 ship no PC barks: men get the
+# demo's male001, women the three sets tools/voices.py builds from Cici Fyre's CC0 pack (task pc-voice-female-import).
+PC_VOICE_SETS = {1: ("male001",), 2: ("female1", "female2", "female3")}
+PC_VOICES = {sex: sets[0] for sex, sets in PC_VOICE_SETS.items()}   # IE_SEX -> default voice set
 
 
-def SetPCVoice(slot):
-	"""Gives the PC in slot the voice set for its IE_SEX (none when there is no set for that sex)."""
-	voice = PC_VOICES.get(GemRB.GetPlayerStat(slot, IE_SEX))
+def SetPCVoice(slot, voice=None):
+	"""Gives the PC in slot a voice set: voice when it is one of PC_VOICE_SETS for its IE_SEX, else the
+	default for that sex (none when there is no set for that sex)."""
+	sex = GemRB.GetPlayerStat(slot, IE_SEX)
+	if voice not in PC_VOICE_SETS.get(sex, ()):
+		voice = PC_VOICES.get(sex)
 	if voice:
 		GemRB.SetPlayerSound(slot, voice)
 
@@ -568,7 +577,7 @@ def FinalizePC(slot, draft):
 	GemRB.SetPlayerName(slot, draft["name"].strip(), 0)
 	GemRB.SetPlayerStat(slot, IE_EA, 2)
 	GemRB.SetPlayerStat(slot, IE_SEX, 1 if draft["sex"] == "M" else 2)
-	SetPCVoice(slot)
+	SetPCVoice(slot, draft.get("voice"))
 	GemRB.SetPlayerStat(slot, IE_RACE, race_id)
 	# the DS1 party figure for race and sex (races.2da ANIM_M / ANIM_F, rules.pc_anim_id)
 	anim = _T("races").GetValue(race_row, "ANIM_" + draft["sex"], GTV_INT)
