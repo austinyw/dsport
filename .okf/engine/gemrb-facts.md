@@ -66,6 +66,9 @@ All entries below were checked on 2026-12-04 (gemrb-facts-for-ship) unless dated
 ## Rest and journal
 - **`Game::RestParty` / how long?** Always 8 hours of `Time.hour_size` (rest-until-healed loops in 8-hour steps). `core/Game.cpp:1933`, `:1962-1963`. master: yes (`:1949`).
 - **`RestParty` with a dream / missing `drmtxt2.2da`?** `GetResourceStream("drmtxt2")->Size()` with no null check crashes; the port ships an empty one ([drmtxt2-upstream-mr](/tasks/drmtxt2-upstream-mr.md)). `core/Game.cpp:1990`. master: yes (`:1977`).
+- **Does a rest heal to full?** Yes when `RestParty`'s `hp` is 0 (the GUI rest): `RestPartyInternal` calls `tar->Heal(hp)`, and `Heal(0)` heals completely; "Heal Party on Rest" repeats rests ([rest-fire-rings-healing](/tasks/rest-fire-rings-healing.md)). `core/Game.cpp:1899-1900`, `:1943`. master: unchecked.
+- **Kill XP / who shares it?** `Game::ShareXP` divides by `GetPartySize(true)`, the living members only ([xp-share-dead-members](/tasks/xp-share-dead-members.md)). `core/Game.cpp:1257-1261`. master: unchecked.
+- **Spontaneous (sorcerer-style) casting for non-sorcerers?** Possible for any book type: `Spellbook::sorcerer` is a bit per type, and memorising and depleting follow it ([ds-spell-known-casts](/tasks/ds-spell-known-casts.md)). `core/Spellbook.cpp:496`, `:776-777`, `:866`. master: unchecked.
 - **`AddJournalEntry` / which string does it fetch?** `HCStrings::JournalChange` through `strings->GetStringBlock` on every add, so that strref must be valid (the port sets row 28 of `strings.2da` to 0). `core/Game.cpp:1081`, `:1103`. master: yes (`:1092`).
 - **`TLKImporter::GetStringBlock` / strref -1 or past the end?** No bounds check: it seeks to `18 + strref*0x1A` and fails with "Invalid seek position". `plugins/TLKImporter/TLKImporter.cpp:421`. master: yes (`:439`).
 
