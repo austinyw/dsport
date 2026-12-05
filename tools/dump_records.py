@@ -1,15 +1,15 @@
 """Dump DS1/DS2 items, monsters and spells to JSON (via vendored yuan-ti parsers)."""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(__file__))
-from gff import GFF
+from gff import GFF, game_file
 from vendor import ds1_parsers as P
 
 root, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
-ds2 = os.path.exists(os.path.join(root, 'OBJEX.GFF'))
-gpl = GFF(os.path.join(root, 'GPLDATA.GFF'))
-obj = GFF(os.path.join(root, 'OBJEX.GFF' if ds2 else 'SEGOBJEX.GFF'))
-res = GFF(os.path.join(root, 'RESOURCE.GFF'))
+ds2 = os.path.exists(game_file(root, 'OBJEX.GFF'))
+gpl = GFF(game_file(root, 'GPLDATA.GFF'))
+obj = GFF(game_file(root, 'OBJEX.GFF' if ds2 else 'SEGOBJEX.GFF'))
+res = GFF(game_file(root, 'RESOURCE.GFF'))
 for name, fn in [('items', lambda: P.parse_items(gpl, obj)),
                  ('item_records', lambda: P.parse_ds2_item_records(obj, res) if ds2 else P.parse_item_records(obj, gpl)),
                  ('monsters', lambda: P.parse_ds2_monsters(obj) if ds2 else P.parse_monsters(obj)),
