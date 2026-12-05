@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: OpenAL EFX init misses filter errors and unchecked function pointers'
 description: 'OpenALBackend EFX init checks `AL_NO_ERROR != AL_NO_ERROR` after alGenFilters (always false) and never checks the alFilteri/alFilterf calls, so a failure leaves a pending AL error and hasEFX true; it also calls alFilteri/alFilterf/alEffect*/aux-slot pointers it never null-checks.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 8
 size: S
 depends_on: [/tasks/upstream-openal-sticky-reverb-error.md]
@@ -34,3 +34,10 @@ EFX init notices every failure it can cause, leaves no AL error pending, and nev
 
 ## Done when
 A commit on `pr-openal-efx-init-checks` is ready to push; `task_state: needs-user`.
+
+## Outcome (2026-12-05)
+- **Branch** `pr-openal-efx-init-checks` in `D:\Downloads\gemrb\gemrb-wt\pr-openal-efx-init-checks`, on upstream master 722720dd5 (already has #2592's `9f75fdc64`), two signed commits ready to push to `origin`:
+  1. `OpenALBackend::InitEFX: check the low-pass filter setup for errors`: `alGetError()` instead of `AL_NO_ERROR` after `alGenFilters`, and a check after the `alFilteri`/`alFilterf` calls.
+  2. `OpenALBackend::InitEFX: require every EFX function it calls`: the null check covers all 13 pointers (was 6).
+- **Tested** (demo game, OpenAL Soft 1.22.2 wave writer via `ALSOFT_CONF`, 440 Hz WAV as `demo/music/MX0100/MX0100A.wav`, 15 s, scratch script `build/efxprobe.py` in this worktree, not committed): normal: no `EFX not available`, music plays (peak 32744); `excludefx=eaxreverb,reverb`: OpenAL Soft reports `Effect type 0x0001 not supported`, GemRB logs `EFX not available.` and the music plays. The filter-failure path itself cannot be forced with OpenAL Soft (lowpass is always supported, `excludefx` covers effects only), and no implementation without the function pointers was at hand.
+- **Checks:** unit tests (`--only test`): 280 passed, 2 known VFS failures, 0 new. clang-format 17 on the changed lines: no replacements. `git diff --check` clean. `upstream_check.py lint`: 0 findings.
