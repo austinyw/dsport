@@ -1,0 +1,323 @@
+{
+  "name": "sprite3d_gear_all",
+  "about": "sprite3d-gear-models: Player1 turns into the rendered figure (0x7F00, TYPE 6) and holds, one at a time with no shield or helm, a weapon of every ITM animation code DS1 has beyond sprite3d_gear's S1/AX (SS DD MC HB QS BW SL; DS1 has no spear SP or crossbow CB: sprite3d_gear_ds2 shows the spear), facing south, west and east: the gear_<code>_* shots must show that weapon in the right hand (the bow in the left). Not in --all: it needs the rendered BAMs.",
+  "start": {
+    "area": "D1RG1A",
+    "pos": [
+      2248,
+      1650
+    ]
+  },
+  "timeout": 120,
+  "steps": [
+    {
+      "until": "Global(\"DS_AREA\",\"GLOBAL\",1026)",
+      "timeout": 8000
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "do": "Polymorph(32512)"
+    },
+    {
+      "wait": 800
+    },
+    {
+      "py": "a = GemRB.GetPlayerStat(1, 205)\nassert a == 0x7F00, hex(a)",
+      "label": "Player1 uses the rendered animation"
+    },
+    {
+      "py": "n = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    if GemRB.GetSlotType(s)['Type'] & 5 and GemRB.GetSlotItem(1, s):\n        GemRB.RemoveItem(1, s)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI01381', w)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "short sword (SS) alone in the first weapon slot"
+    },
+    {
+      "expect": "HasItemEquiped(\"DI01381\",Player1)",
+      "label": "the short sword is equipped"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "Face(0)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_ss_s"
+    },
+    {
+      "do": "Face(4)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_ss_w"
+    },
+    {
+      "do": "Face(12)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_ss_e"
+    },
+    {
+      "py": "n = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    if GemRB.GetSlotType(s)['Type'] & 5 and GemRB.GetSlotItem(1, s):\n        GemRB.RemoveItem(1, s)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI01184', w)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "dagger (DD) alone in the first weapon slot"
+    },
+    {
+      "expect": "HasItemEquiped(\"DI01184\",Player1)",
+      "label": "the dagger is equipped"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "Face(0)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_dd_s"
+    },
+    {
+      "do": "Face(4)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_dd_w"
+    },
+    {
+      "do": "Face(12)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_dd_e"
+    },
+    {
+      "py": "n = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    if GemRB.GetSlotType(s)['Type'] & 5 and GemRB.GetSlotItem(1, s):\n        GemRB.RemoveItem(1, s)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI01185', w)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "mace (MC) alone in the first weapon slot"
+    },
+    {
+      "expect": "HasItemEquiped(\"DI01185\",Player1)",
+      "label": "the mace is equipped"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "Face(0)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_mc_s"
+    },
+    {
+      "do": "Face(4)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_mc_w"
+    },
+    {
+      "do": "Face(12)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_mc_e"
+    },
+    {
+      "py": "n = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    if GemRB.GetSlotType(s)['Type'] & 5 and GemRB.GetSlotItem(1, s):\n        GemRB.RemoveItem(1, s)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI01011', w)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "polearm (HB) alone in the first weapon slot"
+    },
+    {
+      "expect": "HasItemEquiped(\"DI01011\",Player1)",
+      "label": "the polearm is equipped"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "Face(0)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_hb_s"
+    },
+    {
+      "do": "Face(4)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_hb_w"
+    },
+    {
+      "do": "Face(12)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_hb_e"
+    },
+    {
+      "py": "n = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    if GemRB.GetSlotType(s)['Type'] & 5 and GemRB.GetSlotItem(1, s):\n        GemRB.RemoveItem(1, s)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI01019', w)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "staff (QS) alone in the first weapon slot"
+    },
+    {
+      "expect": "HasItemEquiped(\"DI01019\",Player1)",
+      "label": "the staff is equipped"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "Face(0)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_qs_s"
+    },
+    {
+      "do": "Face(4)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_qs_w"
+    },
+    {
+      "do": "Face(12)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_qs_e"
+    },
+    {
+      "py": "n = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    if GemRB.GetSlotType(s)['Type'] & 5 and GemRB.GetSlotItem(1, s):\n        GemRB.RemoveItem(1, s)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI01017', w)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "bow (BW) alone in the first weapon slot"
+    },
+    {
+      "expect": "HasItemEquiped(\"DI01017\",Player1)",
+      "label": "the bow is equipped"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "Face(0)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_bw_s"
+    },
+    {
+      "do": "Face(4)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_bw_w"
+    },
+    {
+      "do": "Face(12)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_bw_e"
+    },
+    {
+      "py": "n = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    if GemRB.GetSlotType(s)['Type'] & 5 and GemRB.GetSlotItem(1, s):\n        GemRB.RemoveItem(1, s)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI01015', w)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "sling (SL) alone in the first weapon slot"
+    },
+    {
+      "expect": "HasItemEquiped(\"DI01015\",Player1)",
+      "label": "the sling is equipped"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "Face(0)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_sl_s"
+    },
+    {
+      "do": "Face(4)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_sl_w"
+    },
+    {
+      "do": "Face(12)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "shot": "gear_sl_e"
+    },
+    {
+      "no_log": "Couldn't create animationfactory",
+      "label": "every stance has its BAM"
+    }
+  ],
+  "dialogs": {}
+}
