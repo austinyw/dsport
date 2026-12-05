@@ -76,6 +76,20 @@ def area_speakers(area, dlg):
     return sorted(set(out), key=lambda s: int(s[2:]))
 
 
+RE_REACH = re.compile(r'Range\(\s*LastTalkedToBy', re.I)
+
+
+def reach_guarded(states):
+    """A root state of the dialog tests how far the talker stands (Range(LastTalkedToBy,...))."""
+    return any(RE_REACH.search(ln) for s in states if s['trigger'] for ln in s['trigger'])
+
+
+def talker_tested(states):
+    """Some trigger of the dialog reads the talker (LastTalkedToBy)."""
+    return any('lasttalkedtoby' in ln.lower() for s in states
+               for ln in (s['trigger'] or []) + [x for t in s['trans'] for x in t['trigger']])
+
+
 def convert(sc, events, log_txt, src=H.SRC):
     """-> (steps, expects, notes) for the draft, from the recorded run."""
     by_n = {e['n']: e for e in events if 'n' in e}
@@ -140,10 +154,18 @@ def convert(sc, events, log_txt, src=H.SRC):
                 steps.append({'dialog': dlg})
             elif who and who[0] == 'open' and who[3] is False:   # no PC had an order queued: a script's
                 steps.append({'dialog': dlg})                    # StartDialog (DSHarness.PollOrders)
+            elif who and who[0] == 'open' and who[3] and reach_guarded(states):
+                # a root tests Range(LastTalkedToBy,...): a talk starts where Player1 stands, a click walks
+                # the PC into talk range first, so only a click replays it (talk_vs_click_far_serf)
+                steps.append({'click': who[1]})
+                steps.append({'dialog': dlg})
             elif who and who[0] == 'open':   # a recorded dialog_open: the actor the dialog was with
                 # an actor made in play (SetDialog) may have a dialog its ARE/CRE entry does not name:
                 # tell the talk step which dialog to follow
                 steps.append({'talk': who[1]} | ({} if known else {'dlg': dlg}))
+                if who[3] and (who[4] or 1) != 1 and talker_tested(states):
+                    notes.append(f'dialog {dlg}: player {who[4]} started it, but the talk step speaks as Player1 '
+                                 'and the dialog tests LastTalkedToBy')
                 if who[3] is None:   # recorded before dialog_open carried "ordered"
                     notes.append(f'dialog {dlg}: "talk {who[1]}" assumes the player started it; '
                                  f'use {{"dialog": "{dlg}"}} if a script did, or "click" for a click')
@@ -193,7 +215,7 @@ def convert(sc, events, log_txt, src=H.SRC):
                 # a dialog the player (or a script) opened with no scripted talk/click before it
                 close()
                 sess['next'] = None
-                talk_who[0] = ('open', e['who'], bool(e.get('same')), e.get('ordered'))
+                talk_who[0] = ('open', e['who'], bool(e.get('same')), e.get('ordered'), e.get('pc'))
             elif k == 'click' and started:   # a scripted click (manual clicks are not recorded)
                 close()
                 sess['next'] = None
