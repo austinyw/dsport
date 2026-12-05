@@ -1,6 +1,6 @@
 {
   "name": "item_identify",
-  "about": "Item identification (task item-identification): a magic item (+1 Axe, DI02284, LoreToID 25) given with CreateItem arrives unidentified and shows its base name; a mundane item (DI01010) is identified on creation (LoreToID 0, GemRB SanitizeItem). At a test temple STO with the identify service (harness 'sto' key) DSStore's identify view lists the backpack; marking the axe and pressing Identify costs the STO's 100 gold and the item then shows its real name.",
+  "about": "Item identification (task item-identification): a magic item (+1 Axe, DI02284, LoreToID 25) given with CreateItem arrives unidentified and shows its base name; a mundane item (DI01010) is identified on creation (LoreToID 0, GemRB SanitizeItem). At a test temple STO with the identify service (harness 'sto' key) DSStore's identify view lists the backpack; marking the axe and pressing Identify costs the STO's 100 gold and the item then shows its real name. Every action is a real press (task store-identify-drinks-press-coverage): the Identify tab, the axe's row, the Identify and Done buttons. Negative checks: with 50 gold the marked axe costs more than the party has, so Identify stays disabled and its handler changes nothing; switching to Buy & Sell or pressing Done drops the mark without paying or identifying.",
   "start": {
     "area": "D1RG1A",
     "pos": [
@@ -19,13 +19,13 @@
       "id_price": 100
     }
   },
-  "timeout": 60,
+  "timeout": 90,
   "steps": [
     {
       "wait": 1000
     },
     {
-      "py": "from ie_slots import SLOT_INVENTORY\nGemRB.GameSetPartyGold(1000)\nGemRB.CreateItem(1, 'DI02284')\nGemRB.CreateItem(1, 'DI01010')\nfound = {}\nfor s in GemRB.GetSlots(1, SLOT_INVENTORY):\n    it = GemRB.GetSlotItem(1, s)\n    if it and it['ItemResRef'].upper() in ('DI02284', 'DI01010'):\n        found[it['ItemResRef'].upper()] = it\nassert set(found) == {'DI02284', 'DI01010'}, found\nassert not found['DI02284']['Flags'] & 1, 'magic axe arrived identified'\nassert found['DI01010']['Flags'] & 1, 'mundane item not identified on creation'\nitem = GemRB.GetItem('DI02284')\nunid, real = GemRB.GetString(item['ItemName']), GemRB.GetString(item['ItemNameIdentified'])\nprint('unidentified name', unid, 'real name', real, 'lore', item['LoreToID'])\nassert unid != real and '+1' in real and '+1' not in unid, (unid, real)\nassert item['LoreToID'] > 0, item['LoreToID']",
+      "py": "from ie_slots import SLOT_INVENTORY\nGemRB.GameSetPartyGold(50)\nGemRB.CreateItem(1, 'DI02284')\nGemRB.CreateItem(1, 'DI01010')\nfound = {}\nfor s in GemRB.GetSlots(1, SLOT_INVENTORY):\n    it = GemRB.GetSlotItem(1, s)\n    if it and it['ItemResRef'].upper() in ('DI02284', 'DI01010'):\n        found[it['ItemResRef'].upper()] = it\nassert set(found) == {'DI02284', 'DI01010'}, found\nassert not found['DI02284']['Flags'] & 1, 'magic axe arrived identified'\nassert found['DI01010']['Flags'] & 1, 'mundane item not identified on creation'\nitem = GemRB.GetItem('DI02284')\nunid, real = GemRB.GetString(item['ItemName']), GemRB.GetString(item['ItemNameIdentified'])\nprint('unidentified name', unid, 'real name', real, 'lore', item['LoreToID'])\nassert unid != real and '+1' in real and '+1' not in unid, (unid, real)\nassert item['LoreToID'] > 0, item['LoreToID']",
       "label": "the magic axe arrives unidentified under its base name; the mundane item is identified"
     },
     {
@@ -35,21 +35,79 @@
       "wait": 1000
     },
     {
-      "py": "import GUISTORE\nassert GemRB.GetView('WIN_STORE'), 'no store window'\nassert GUISTORE.S['pc'] == 1, GUISTORE.S['pc']\nGUISTORE.ShowService(GUISTORE.IDENTIFY)\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.BTN_SELL).IsVisible() and not w.GetControl(GUISTORE.BTN_BUY).IsVisible(), 'identify view controls'\nassert w.GetControl(GUISTORE.RIGHT).IsVisible() and not w.GetControl(GUISTORE.LEFT).IsVisible(), 'identify view lists'",
-      "label": "the identify view shows the backpack list and the Identify button"
+      "py": "import GUISTORE\nassert GemRB.GetView('WIN_STORE'), 'no store window'\nassert GUISTORE.S['pc'] == 1, GUISTORE.S['pc']\nacts, view = GUISTORE.ShownServices()\nassert acts == [GUISTORE.CURE, GUISTORE.BUYSELL, GUISTORE.IDENTIFY] and view == GUISTORE.CURE, (acts, view)",
+      "label": "the temple opens on Healing with Buy & Sell and Identify tabs"
+    },
+    {
+      "press": ["WIN_STORE", "Identify"]
+    },
+    {
+      "py": "import GUISTORE\nfrom GUIDefines import IE_GUI_VIEW_DISABLED\nassert GUISTORE.S['view'] == GUISTORE.IDENTIFY, GUISTORE.S['view']\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.BTN_SELL).IsVisible() and not w.GetControl(GUISTORE.BTN_BUY).IsVisible(), 'identify view controls'\nassert w.GetControl(GUISTORE.RIGHT).IsVisible() and not w.GetControl(GUISTORE.LEFT).IsVisible(), 'identify view lists'\nassert w.GetControl(GUISTORE.BTN_SELL).QueryText().upper() == 'IDENTIFY', w.GetControl(GUISTORE.BTN_SELL).QueryText()\nassert w.GetControl(GUISTORE.BTN_SELL).Flags & IE_GUI_VIEW_DISABLED, 'Identify enabled with nothing marked'\nrows = [str(GemRB.GetSlotItem(1, s)['ItemResRef']).upper() for s in GUISTORE.S['slots']]\nprint('backpack rows', rows)\nassert rows.index('DI02284') == 0, rows",
+      "label": "the Identify tab shows the backpack list (the axe on row 0) and a disabled Identify button"
     },
     {
       "shot": "identify_view"
     },
     {
-      "py": "import GUISTORE\nfrom ie_slots import SLOT_INVENTORY\nGUISTORE.HarnessIdentify('DI02284')\nassert GemRB.GameGetPartyGold() == 900, GemRB.GameGetPartyGold()\nslot = [GemRB.GetSlotItem(1, s) for s in GemRB.GetSlots(1, SLOT_INVENTORY) if GemRB.GetSlotItem(1, s)['ItemResRef'].upper() == 'DI02284'][0]\nassert slot['Flags'] & 1, 'axe still unidentified'\nreal = GemRB.GetString(GemRB.GetItem('DI02284')['ItemNameIdentified'])\nassert real in GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText(), 'result text lacks the real name'\nassert GUISTORE.Selected() == 0, 'identified item still marked'",
-      "label": "identifying the axe costs 100 gold and reveals its real name"
+      "press": ["WIN_STORE", 20]
+    },
+    {
+      "py": "import GUISTORE\nfrom GUIDefines import IE_GUI_VIEW_DISABLED\nfrom ie_slots import SLOT_INVENTORY\nw = GUISTORE.S['win']\nassert GUISTORE.Selected() == 1, GUISTORE.Selected()\nassert w.GetControl(GUISTORE.LBL + 0x31).QueryText() == 'Cost: 100', w.GetControl(GUISTORE.LBL + 0x31).QueryText()\nassert w.GetControl(GUISTORE.BTN_SELL).Flags & IE_GUI_VIEW_DISABLED, 'Identify enabled with 50 gold for a 100 gold job'\nGUISTORE.IdentifyPressed()\nassert GemRB.GameGetPartyGold() == 50, GemRB.GameGetPartyGold()\nslot = [GemRB.GetSlotItem(1, s) for s in GemRB.GetSlots(1, SLOT_INVENTORY) if GemRB.GetSlotItem(1, s)['ItemResRef'].upper() == 'DI02284'][0]\nassert not slot['Flags'] & 1, 'axe identified without the gold'\nassert GUISTORE.Selected() == 1, 'mark lost'",
+      "label": "with 50 gold the marked axe (100 gold) leaves Identify disabled; its handler takes nothing and identifies nothing"
+    },
+    {
+      "press": ["WIN_STORE", "Buy & Sell"]
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_slots import SLOT_INVENTORY\nassert GUISTORE.S['view'] == GUISTORE.BUYSELL, GUISTORE.S['view']\nassert GUISTORE.Selected() == 0, 'identify mark survived the tab switch'\nassert GemRB.GameGetPartyGold() == 50, GemRB.GameGetPartyGold()\nslot = [GemRB.GetSlotItem(1, s) for s in GemRB.GetSlots(1, SLOT_INVENTORY) if GemRB.GetSlotItem(1, s)['ItemResRef'].upper() == 'DI02284'][0]\nassert not slot['Flags'] & 1, 'axe identified by the tab switch'\nGemRB.GameSetPartyGold(1000)",
+      "label": "switching to Buy & Sell drops the identify mark and changes nothing"
+    },
+    {
+      "press": ["WIN_STORE", "Identify"]
+    },
+    {
+      "press": ["WIN_STORE", 20]
+    },
+    {
+      "py": "import GUISTORE\nassert GUISTORE.Selected() == 1, GUISTORE.Selected()"
+    },
+    {
+      "press": ["WIN_STORE", 0]
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_slots import SLOT_INVENTORY\nassert GUISTORE.S['win'] is None, 'store still open after Done'\nassert GemRB.GameGetPartyGold() == 1000, GemRB.GameGetPartyGold()\nslot = [GemRB.GetSlotItem(1, s) for s in GemRB.GetSlots(1, SLOT_INVENTORY) if GemRB.GetSlotItem(1, s)['ItemResRef'].upper() == 'DI02284'][0]\nassert not slot['Flags'] & 1, 'axe identified by closing'\nGemRB.EnterStore('DSTIDT')",
+      "label": "pressing Done with the axe marked closes the store without paying or identifying"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import GUISTORE\nassert GemRB.GetView('WIN_STORE'), 'no store window'\nassert GUISTORE.Selected() == 0, 'mark carried over to the next visit'"
+    },
+    {
+      "press": ["WIN_STORE", "Identify"]
+    },
+    {
+      "press": ["WIN_STORE", 20]
+    },
+    {
+      "py": "import GUISTORE\nfrom GUIDefines import IE_GUI_VIEW_DISABLED\nassert GUISTORE.Selected() == 1, GUISTORE.Selected()\nassert not GUISTORE.S['win'].GetControl(GUISTORE.BTN_SELL).Flags & IE_GUI_VIEW_DISABLED, 'Identify disabled with 1000 gold'"
+    },
+    {
+      "press": ["WIN_STORE", 2]
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_slots import SLOT_INVENTORY\nassert GemRB.GameGetPartyGold() == 900, GemRB.GameGetPartyGold()\nslot = [GemRB.GetSlotItem(1, s) for s in GemRB.GetSlots(1, SLOT_INVENTORY) if GemRB.GetSlotItem(1, s)['ItemResRef'].upper() == 'DI02284'][0]\nassert slot['Flags'] & 1, 'axe still unidentified'\nreal = GemRB.GetString(GemRB.GetItem('DI02284')['ItemNameIdentified'])\nassert real in GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText(), 'result text lacks the real name'\nassert GUISTORE.Selected() == 0, 'identified item still marked'",
+      "label": "pressing Identify on the marked axe costs 100 gold and reveals its real name"
     },
     {
       "shot": "identified"
     },
     {
-      "py": "import GUISTORE; GUISTORE.CloseStoreWindow()"
+      "press": ["WIN_STORE", 0]
+    },
+    {
+      "py": "import GUISTORE; assert GUISTORE.S['win'] is None, 'store still open after Done'"
     }
   ]
 }
