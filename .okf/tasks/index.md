@@ -8,13 +8,14 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at f23dd26: **1910** untranslated GPL sites (no change since 8699500); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at f23dd26: **4934** untranslated GPL sites (no change since 02b1001); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 540 of 725 tasks done (+11 done, +19 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 540 of 726 tasks done (+11 done, +20 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
 * [DS2 build: hit and lying frames for the party figures from their CBMP sheets](ds2-cbmp-hit-die-frames.md) - DS1 party figures now take damage and die with their combat sheet's crouched and lying frames; DS2 figures still show the stand frame and a rotated stand frame, as the CBMP frame order is unmapped. (P4, S)
 * [DS2: check the 2-cast cap in ovr8 cast counting](ds2-spell-cast-cap.md) - The ds2-spell-set-table disassembly noted that DS2 ovr8 entry[15] (cs:0x0059) writes 1 to the cast counter right before incrementing it, which would cap every set spell at 2 casts; CastRules uses DS1's round-robin counts (Draxan 37 casts). Re-check and port the cap if it holds. (P5, S)
 * [Rendered sprites: make the gear colours show on the shipped GemRB](sprite3d-gear-colours-show.md) - The gear colour effects are in the items, but GemRB 0.9.5 gives gear parts gradient 0 or 1 only (upstream-gear-palette-shift); pick a way to show metal and leather gear until a fixed GemRB ships, then check the sprite3d_gear shots. (P6, S)
+* [Upstream: guard IsDualClassedDetailed table lookups and drop its stray print](upstream-dualclass-lookup-guards.md) - Pre-existing robustness nits in GemRB GUICommon.IsDualClassedDetailed found by the dualclass-upstream-mr review: unchecked FindValue results, debug print, repeated GetRowName. (P9, S)
 
 ## Ready (no open dependencies)
 
@@ -129,7 +130,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Make Lightning Bolt a 10-cell line centred on the target point](spell-area-line-centred.md) - DS1 Lightning Bolt is a 2.5 x 10 cell box centred on the aimed point along the line of fire; the port PEF_LINE runs from the caster to the point. Find a GemRB projectile setup that matches. (P8, M)
 * [Spell damage shows and sounds like DS1 (hit animation and sound per element)](spell-hit-effects-ds1.md) - spell-hit-animations silenced GemRB's BG2 hit effects (damage.2da of *, silent FIRE.wav, HIT_05-07.wav). Find what DS1 itself plays when a spell hits (DSUN.EXE, the spell's element) and ship that instead. (P8, M)
 * [Move missing_stance_anim into the suite once GemRB ships the fix](missing-stance-anim-scenario-promote.md) - tests/scenarios/upstream/missing_stance_anim.json crashes the shipped GemRB 0.9.5; when the PlaySequenceCore fix is merged upstream and in the GemRB the port targets, move it to tests/scenarios/ so --all runs it. (P9, S)
-* [Upstream: guard IsDualClassedDetailed table lookups and drop its stray print](upstream-dualclass-lookup-guards.md) - Pre-existing robustness nits in GemRB GUICommon.IsDualClassedDetailed found by the dualclass-upstream-mr review: unchecked FindValue results, debug print, repeated GetRowName. (P9, S)
 * [Upstream PR: MapReverb ignores STONEROOM rows and has an off-by-one row check](upstream-mapreverb-profile-gaps.md) - Map::MapReverb::loadProperties only maps ARENA/AUDITORIUM/CITY/FOREST/ROOM, so reverb.2da's STONEROOM rows get no reverb; and `reverbIdx > GetRowCount()` should be `>=`, so an index equal to the row count reads past the table and skips the environment fallback. (P9, S)
 
 ## Blocked (waiting on another task or on worker runs)
@@ -146,6 +146,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [All-PCs-dead crash: push the branch, open the GemRB issue and PR](upstream-all-pcs-dead-crash-submit.md) - User pushes pr-upstream-all-pcs-dead-crash to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links. (P7, XS) - waits for [Offer GemRB upstream a fix for the quicksave/rest crash with every PC dead](upstream-all-pcs-dead-crash.md)
 * [Upstream PR: make Test_SaveGame work outside a Linux build tree](upstream-savegame-test-portable.md) - Test_SaveGame.cpp writes per-game cfgs with Linux build-relative paths (PluginsPath = ../plugins), looks them up as "./<game>.cfg" (never matches the backslash PathJoinExt on Windows) and runs saveDiffer.sh; with a saveTesting.ini it only works on Linux. (P8, S) - waits for [Live-game tests on Windows: push the branch, open the GemRB issue and PR](upstream-live-tests-windows-submit.md)
 * [Drop the local live-test shims from gemrb_build.py once upstream runs the suites on Windows](gemrb-live-tests-shims-drop.md) - After pr-live-tests-windows is merged upstream, remove tools/gemrb_live_tests.cmake (CMAKE_PROJECT_INCLUDE) and fix_tester_cfg from tools/gemrb_build.py. (P9, XS) - waits for [Live-game tests on Windows: push the branch, open the GemRB issue and PR](upstream-live-tests-windows-submit.md)
+* [Push and open the PR: IsDualClassedDetailed table lookup guards](upstream-dualclass-lookup-guards-submit.md) - The user pushes pr-dualclass-lookup-guards and opens the issue and PR prepared by upstream-dualclass-lookup-guards; a short session records the links. (P9, XS) - waits for [Upstream: guard IsDualClassedDetailed table lookups and drop its stray print](upstream-dualclass-lookup-guards.md)
 
 ## Needs the user
 
