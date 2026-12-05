@@ -3,7 +3,7 @@ type: task
 title: 'Female PC voice: convert the downloaded CC0 set into the build'
 description: 'Once the user has downloaded a free female voice pack, map its clips to the IE sound slots that male001 uses, add the set to the build and add IE_SEX 2 to PC_VOICES.'
 status: draft
-task_state: done
+task_state: needs-user
 parent: pc-voice-female
 priority: 4
 size: S
@@ -53,3 +53,15 @@ Reasons: the verifier passed it, but session.py finish refused: ale-import: ds2:
 - check-loosened: pass - `git diff main...HEAD -- tests/` shows only stricter checks: chargen_rules' `v3 != 'male001'` became an exact `('male001','female1','female3')` match plus resource checks, and only pc_voice_sets' "about" text changed.
 - check-todo-delta: n/a - this is not a translator task; it changes chargen rules and the build's voice import only.
 - check-followups: pass - pc-voice-choice-ui (a chargen voice picker) is new scope, since the task's answers allow "women get the first set by default" when chargen has no choice, and receipt-new-module-scope is a suite-gate tooling bug outside this task.
+
+### Verifier fail 2 (2026-12-05)
+
+Reasons: Main has moved on since the merge commit f67ebb0 (e8759df and others), and `git merge-tree --write-tree HEAD main` reports "CONFLICT (content): Merge conflict in .okf/tasks/index.md", so `session.py finish` will abort again as it did in verifier fail 1. In the worktree, run `git merge main`, resolve `.okf/tasks/index.md`, rerun `pc_voice_sets` and `chargen_rules`, commit, and finish straight away. The feature itself checked out: build OK, 2/2 scenarios pass, clips are valid.
+
+- check-done-when: pass - My rebuild exited 0 and built 21 female clips, `harness.py --all pc_voice_sets chargen_rules` gave "2/2 passed", and the sampled `female1`–`female3` WAVs are valid 16-bit 44.1 kHz files (not played in-game: my scratch run was blocked).
+- check-scenarios: pass - `pc_voice_sets` checks the party the game's own new-game setup creates, and `chargen_rules` checks voices through `FinalizePC`/`ValidateDraft` (a voice picker is filed as pc-voice-choice-ui) and checks that all 21 clips exist as resources.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only tightens `v3 != 'male001'` into an exact `('male001','female1','female3')` match plus clip checks, and changes `pc_voice_sets`' "about" text.
+- check-todo-delta: n/a - This is not a translator task: it changes chargen rules and the build's voice import.
+- check-followups: pass - pc-voice-choice-ui (a chargen voice picker) is new scope, since the answers allow women the first set by default, and receipt-new-module-scope is a tooling bug outside this task.
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
