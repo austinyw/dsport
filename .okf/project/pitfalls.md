@@ -32,6 +32,7 @@ Not read at session start: Grep it for the scenario, tool or message you are dea
 - Unattended workers are also denied a nested `claude -p` ("Undermining Oversight", docs-hook-nudges, 2026-12-04), and a session's hooks come from the checkout it started in, so a hook changed in a worktree cannot be tried live there: test it by piping hook JSON into the script, and check it live from worker transcripts after the merge.
 - Editing Python through a bash heredoc turned `b'\0'` into a NUL byte (twice): use Edit/Write for `.py` files, or fix with a script file.
 - `hostile_turn` damage expects failed once (combat timing) and passed twice on rerun: a flake.
+- `yes_no_exit` "expects 1/1, end: timeout" in a `--all` run (and its one rerun) while other sessions were building, then passed alone and in a `--all --retry 2` run (case-insensitive-inputs, 2026-12-04): a load timeout, not a regression. The gate refuses it until a receipt shows it passing; rerun the suite with `--retry 2`.
 - `set_door` failed once in a full run (4/6, 19s) and passed alone: a timing flake, watch for it.
 - Talk flake (2026-11-27, installer-stage-split): `prisoner_free`, then `usewith_creature` and `usewith_object` each failed once in full runs with "dialog did not start" / trace var mismatch (prisoner_free opened in s8 instead of s6) and passed alone: rerun before investigating.
 - A `*` in a 2DA whose default is `0` reads back as `0` with GTV_STR: write `-1` where a GUIScript tests for "no table".
