@@ -25,7 +25,7 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, portraits, pregens, rules, spells, sprites, startui, storeui, traps
+import actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, portraits, pregens, rules, spells, sprites, startui, storeui, traps, voices
 from translate import driver, bafbuild, instances, journal, stores
 from translate.core import cre_name, effect_name
 from plain import dsrc, baf, areasrc, storesrc
@@ -415,6 +415,7 @@ def compile_game(lay=paths.DS1):
     for d in ('music', 'sounds'):
         if os.path.isdir(os.path.join(DEMO, d)):
             shutil.copytree(os.path.join(DEMO, d), os.path.join(lay.game, d), dirs_exist_ok=True)
+    print(f'  {voices.install(os.path.join(lay.game, "sounds"))} female PC voice clips (Cici Fyre, CC0)')
     # GemRB's shared defaults.ini sets Difficulty Level = 3 (slider 0-4 -> difflvls.2da EASY..INSANE), which the
     # port maps to DS Hard (tools/difficulty.py). A new game starts at slider 2 = CORE = DS Balanced (user,
     # difficulty-default-level); DSCharGenRules.PatchSetupHP keeps the PC HP rolls that SetupHP gives only at >= 3.
