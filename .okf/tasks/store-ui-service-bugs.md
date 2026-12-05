@@ -3,7 +3,7 @@ type: task
 title: 'DSStore: fix free drinks, backpack ItemInfo Identify button, tab reset and Unselect'
 description: 'Fix four UI/logic bugs in DSStore.py from store-service-screens, item-identification, and tavern-drinks-rumors.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 4
 size: S
 depends_on: []
@@ -18,6 +18,7 @@ generated:
 # DSStore: fix free drinks, backpack ItemInfo Identify button, tab reset and Unselect
 
 ## Goal
+**Result (2026-12-05):** bugs 1-3 fixed in DSStore.py with scenario checks; 4 was not a bug (GemRB clears identify marks through the sell unmark), documented in gemrb-facts. DS1 suite 135/135; DS2 17/18, the one failure ds2_journal_end also fails on main ([ds2-journal-end-trace-mismatch](/tasks/ds2-journal-end-trace-mismatch.md); one of its two runs here failed the temple-quest expect instead of the trace).
 Fix four concrete bugs in `gemrb/GUIScripts/darksun/DSStore.py` introduced across `store-service-screens` (`84ccbcb`, `3ffdaf5`), `item-identification` (`c040194`), and `tavern-drinks-rumors` (`846bc37`):
 1. **Free drinks disabled** (`DSStore.py:554`, `RedrawDrinks`): `ok = price and price <= GemRB.GameGetPartyGold()` disables `BTN_BUY` whenever a drink costs `0` gold. Check `0 <= S["drink"] < count and price <= GemRB.GameGetPartyGold()` instead.
 2. **Identify button left active in display-only backpack `ItemInfo`** (`DSStore.py:370-399`): right-clicking an unidentified backpack item (`stock=False`, active in both Buy/Sell and Identify views) calls `InventoryCommon.UpdateItemDisplay(win, slot, 2)` and only disables control `8` (Identify) inside `if stock:`. Because `DSStore` never opens `InventoryCommon`'s window state and never refreshes on it, disable control `8` for both `stock=True` and `stock=False`.
