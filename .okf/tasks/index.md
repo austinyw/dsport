@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b5a2310: **1895** untranslated GPL sites (-15 since f23dd26); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at e7fd09e: **4878** untranslated GPL sites (-56 since f23dd26); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 533 of 741 tasks done (+4 done, +35 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 534 of 741 tasks done (+5 done, +35 filed since 2026-12-04); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -92,7 +92,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Loot window in the bone frame](loot-window-bone-frame.md) - Give the container (ground pile, corpse, chest) window the DS2 bone frame instead of the GemRB demo look. (P5, M)
 * [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
 * [Notes and item pop-ups on the paper frame](note-window-paper-frame.md) - Show readable items (scrolls, letters, decrees) and item descriptions on the DS2 torn-parchment sheet, and look for other text windows it suits (journal, text screens). (P5, M)
-* [place_effect scenario: TL32 already set at start](place-effect-tl32-preset.md) - tests/scenarios place_effect fails twice in a serial rerun on the sprite3d-gear-colours build: its first expect Global("TL32","GLOBAL",0) ("in-sight trigger not armed before") finds 1. Check on main and fix the scenario or the script that sets it. (P5, S)
 * [Taverns: rent rooms of different quality (BG2 rooms screen)](tavern-rooms.md) - Rent a room to rest at an inn: several room types with different bonuses and prices, the better ones only in nice places. (P5, M)
 * [Temples: healing and other cleric spells for money (BG2 temple screen)](temple-services.md) - A temple screen where the party pays for healing, cure disease and other cleric spells. (P5, M)
 * [Upstream PR: a BCS truncated inside a response hangs the loader; other silent BCS stops](upstream-bcs-truncated-eof.md) - ReadResponse loops forever at EOF (ReadLine returns Error and leaves the old line), CacheScript drops the rest of a script silently when the line after a block is not CR, and ReadResponse may index actionflags with an invalid action ID. (P5, S)
@@ -659,6 +658,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Save game and quit to menu from the pause menu](pause-menu-save-quit.md) - Add Save game and Quit to menu entries to DSPauseMenu so players can make the saves the start menu loads. (P5, M)
 * [pc_stances times out waiting for the arena under a full -j4 run](pc-stances-flaky.md) - In a full harness.py --all run pc_stances failed twice (also its one-at-a-time rerun) on UNTIL Global("DS_AREA","GLOBAL",1026); run alone right after, it passed. (P5, S)
 * [pc_stances times out on the area change under load](pc-stances-load-timeout.md) - pc_stances failed in both -j4 --all runs of 2026-12-03 (passed alone on rerun): UNTIL timeout Global("DS_AREA","GLOBAL",1026) after LeaveAreaLUA to D1RG1A, 8 s. (P5, S)
+* [place_effect scenario: TL32 already set at start](place-effect-tl32-preset.md) - tests/scenarios place_effect fails twice in a serial rerun on the sprite3d-gear-colours build: its first expect Global("TL32","GLOBAL",0) ("in-sight trigger not armed before") finds 1. Check on main and fix the scenario or the script that sets it. (P5, S)
 * [Portrait gender tags](portrait-gender-tags.md) - Fill the GENDER column of pictures.2da for the 290 DS1/DS2 portraits so chargen can offer male and female sets. (P5, S)
 * [Check the progress graph page in a browser](progress-page-browser-check.md) - progress-report was finished unattended: its page script ran only against a stub DOM. Open work/progress/index.html once, check both charts and a refresh after a rerun. (P5, S)
 * [Fold range conditions on one variable](range-condition-folding.md) - core.simplify keeps OR(GlobalGT(x,11), GlobalLT(x,7)) next to Global(x,1) and chains of !Global(x,k) that an equality already decides; fold conjunctions per variable into intervals. (P5, S)
