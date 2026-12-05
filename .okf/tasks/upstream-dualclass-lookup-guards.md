@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: guard IsDualClassedDetailed table lookups and drop its stray print'
 description: 'Pre-existing robustness nits in GemRB GUICommon.IsDualClassedDetailed found by the dualclass-upstream-mr review: unchecked FindValue results, debug print, repeated GetRowName.'
 status: draft
-task_state: open
+task_state: done
 parent: dualclass-upstream-mr
 priority: 9
 size: S
@@ -28,3 +28,15 @@ Decide whether these are worth a separate small GemRB PR (they do not affect Dar
 
 ## Done when
 Either a PR branch with the guards is staged per [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md), or the user rejects it.
+
+## Log
+2026-12-05 (unattended worker): worth a PR. Branch `pr-dualclass-lookup-guards` in `D:\Downloads\gemrb\gemrb-wt\pr-dualclass-lookup-guards`, three commits on upstream/master 722720dd5 (0b3a112ea, a2fbcb1e7, 56b1db041):
+1. `IsDualClassedDetailed: treat missing class table rows as invalid`: `None` checks after the three `FindValue` calls (first class -> invalid path, `MULTI` bit without a class row -> skipped, kitted class -> no match).
+2. `IsDualClassedDetailed: log the invalid combination instead of printing it`: drops the `print`, puts the MC_WAS flags or first class and `MULTI` into the warnings, reuses `ClassName` for `SecondClassName`.
+- Negative `MULTI` left out: no bundled table has one, and it is a separate data-validation change (not filed; low value).
+- Tested with a stub harness (old vs new function, stub `GemRB`/`CommonTables`): valid cases identical, the three missing-row cases raised `TypeError` before and now return. No C++ touched, so no build or in-game run; `upstream_check.py lint` 0 findings; `git merge-tree` with `pr-dualclass-upstream-mr` (#2618) is clean. pycodestyle is not installed in the venv; checked the diff by hand for E1/E2xx (tabs, operator spacing).
+- Texts: `D:\Downloads\gemrb\pr-text\issue-dualclass-lookup-guards.md`, `pr-dualclass-lookup-guards.md`. Submit step: [upstream-dualclass-lookup-guards-submit](/tasks/upstream-dualclass-lookup-guards-submit.md).
+3. `IsWarrior: take the dual-class origin from IsDualClassedDetailed` (added after the review: `IsWarrior` repeated the unchecked `MC_WAS_ID` lookup, so the record sheet still raised). Stub-tested old vs new `IsWarrior`: same answers on valid data.
+- `/code-review medium` on the branch: fixed the `IsWarrior` crash and the first warning's missing value; the rest (non-verbose `IsDualClassed` disagreeing on invalid data, unguarded lookups in `IsDualSwap` / `DualClass.py`, logging nits) is pre-existing and filed as [upstream-dualclass-consistency](/tasks/upstream-dualclass-consistency.md) (proposed). Lint 0 findings and merge with #2618 clean after the fixes.
+
+Result: branch staged, texts written, submit step filed (needs-user).
