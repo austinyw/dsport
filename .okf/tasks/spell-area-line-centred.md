@@ -3,7 +3,7 @@ type: task
 title: 'Make Lightning Bolt a 10-cell line centred on the target point'
 description: 'DS1 Lightning Bolt is a 2.5 x 10 cell box centred on the aimed point along the line of fire; the port PEF_LINE runs from the caster to the point. Find a GemRB projectile setup that matches.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 8
 size: M
 depends_on: []
@@ -26,3 +26,9 @@ Lightning Bolt hits who DS1 hits: a box 40 sixteenths (2.5 cells, 120 px) wide a
 
 ## Done when
 `spell_area_line_cone` shows a PC 4 cells past the aimed point is hit and one between the caster and a point 7 cells away (outside the box) is not, or the task's Result says why GemRB can't.
+
+## Result (2026-12-05)
+- GemRB can: the Lightning Bolt PRO (`DSPL040`, `tools/spells.py` `pro('L', 40)`) is now a wall, `PEF_WALL` (0x8000), speed 0. `Projectile::SetupWall` builds a rectangle centred on the target point and turned to the caster's facing: trigger radius (0x204) = length along the facing = 480 px, explosion radius (0x206) = width across = 120 px; `SecondaryTarget` hits whoever's `Pos` lies inside. Explosion count 0 and Delay 30 make it one pass (a wall lasts Delay x count ticks and re-hits a target only after Delay).
+- Deviations: the facing is one of 16 orientations (up to 11.25 degrees off the true line), and GemRB scales the box's screen y by 0.75, so a north-south bolt is 360 px on screen (as the port's circles are 16:12). The wall draws nothing (the old `DSBOLT` travel BAM is gone): [spell-line-bolt-visual](/tasks/spell-line-bolt-visual.md).
+- `spell_area_line_cone` (bolt from [1980.1060] at [2316.1060], 7 cells east): Player3 4 cells past the point is hit once, Player2 between the caster and the box and Player4 80 px off the line are not. Passed. (A first try put Player3 at [2628.1060], which is not walkable.)
+- Concept updated: [creature-spell-sets](/gameplay/creature-spell-sets.md), "DS area and range units".
