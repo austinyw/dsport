@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: BIKPlayer is never built with MSVC'
 description: 'BIKPlayer/CMakeLists.txt only adds the plugin if CHECK_FUNCTION_EXISTS("ldexpf") passes; MSVC declares ldexpf inline in its headers, so the check fails and Windows builds silently have no Bink player. Configuring with -DHAVE_LDEXPF=1 builds and plays Bink fine.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: upstream-bik-rdft-channels
 priority: 9
 size: S
@@ -20,6 +20,8 @@ generated:
 
 ## Goal
 Windows (MSVC) builds of GemRB include the BIKPlayer plugin, so IWD2 and other Bink movies play.
+
+Result (2026-12-05): `pr-bik-msvc-ldexpf` uses `CHECK_SYMBOL_EXISTS("ldexpf" "math.h")`; verified on MSVC before/after (no plugin and PlayMovie -1, then BIKPlayer builds and plays a 12 s Bink movie); `/code-review medium` found one nit (stale cache in old build dirs, noted in the PR text); texts in `D:\Downloads\gemrb\pr-text\{issue,pr}-bik-msvc-ldexpf.md`; push in [upstream-bik-msvc-ldexpf-submit](/tasks/upstream-bik-msvc-ldexpf-submit.md).
 
 ## Context
 - Found in [upstream-bik-rdft-channels](/tasks/upstream-bik-rdft-channels.md) (2026-12-05): a `tools/gemrb_build.py` build of upstream 722720dd5 had no `BIKPlayer.dll`, and `CMakeCache.txt` had `HAVE_LDEXPF:INTERNAL=` (empty). `cmake/modules/config.cmake:16` runs `CHECK_FUNCTION_EXISTS("ldexpf" HAVE_LDEXPF)`, which links against a declared-by-hand symbol; MSVC's `ldexpf` is an inline in `<math.h>`, so it fails. `gemrb/plugins/BIKPlayer/CMakeLists.txt` wraps `ADD_GEMRB_PLUGIN` in `if(HAVE_LDEXPF EQUAL 1)`.
