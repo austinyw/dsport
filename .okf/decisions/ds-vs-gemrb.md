@@ -24,7 +24,7 @@ See also [Port decisions](/decisions/port-decisions.md), [Click interaction mode
 | Area | Dark Sun | Port | Status |
 |---|---|---|---|
 | Combat | Turn-based tactical combat | GemRB real time with pause | Deliberate (user, 2026-11-23): GemRB plays this way natively |
-| Magic and psionics | DS spell and psionic systems | GemRB spells + innate SPLs and variables | Deliberate stand-in; real systems in [Phase 4](/tasks/phase-4-rules-ui.md) |
+| Magic and psionics | DS spell and psionic systems | GemRB spells + innate SPLs and variables | Deliberate stand-in; real psionics in [psionics-ds1-rules](/tasks/psionics-ds1-rules.md) and its follow-ups |
 | Interaction | Separate USE, LOOK, TALK commands; use-item cursor | One BG2 click (talk, else USE, else LOOK); USEWITH as item-gated replies | Deliberate (user, 2026-11-24): no new UI modes |
 | Interaction distance | Handlers test NEXTTO: the party must stand next to the object | Walk up on click, then act (info points via `TRAP_USEPOINT` + `WalkedToTrigger`; `NEXTTO` translated) | Fixed (2026-11-29, [nextto-adjacency](/tasks/nextto-adjacency.md)) |
 | Party on the map | One leader figure while exploring, all members in combat | Every member always shown | Deliberate (user, 2026-11-27): GemRB way |
@@ -40,8 +40,8 @@ See also [Port decisions](/decisions/port-decisions.md), [Click interaction mode
 | Dialog window | DS look and fonts | GemRB/demo look | To fix ([dialog-window-look](/tasks/dialog-window-look.md), [darksun-fonts](/tasks/darksun-fonts.md)) |
 | Player name in replies | DS used the player name as a reply | Same: `<CHARNAME>` is the talking PC's name | Fixed ([charname-reply-token](/tasks/charname-reply-token.md)) |
 | Start menu | DS1 menu (WIND 3000): START GAME / CREATE CHARACTERS / LOAD SAVED GAME / EXIT TO DOS in fiery lettering | Same entries and lettering on BG-style stone buttons under the DS1 title card; Start game opens the pregen party picker; Load disabled | Fixed ([startup-menu](/tasks/startup-menu.md)); load screen still to do ([start-menu-load-game](/tasks/start-menu-load-game.md)) |
-| Overall UI | DS panels | Demo placeholder UI | Deliberate goal: a DS/BG2 mix ([ui-mix](/ideas/ui-mix.md), Phase 4) |
-| Art | Original resolution | 3x upscaled placeholders | Deliberate (user, 2026-11-23); replaced in [Phase 6](/tasks/phase-6-art.md) |
+| Overall UI | DS panels | Demo placeholder UI | Deliberate goal: a DS/BG2 mix ([ui-mix](/ideas/ui-mix.md), [ui-mix-layout](/tasks/ui-mix-layout.md)) |
+| Art | Original resolution | 3x upscaled placeholders | Deliberate (user, 2026-11-23); replaced through [art-upscale-trial](/tasks/art-upscale-trial.md) and the sprite3d tasks |
 | Sprite colours | Region tint and palette cycling | Region palette per placed sprite (GPLDATA PAL <region>), PAL 1 for PCs, spawned creatures and effects; no cycling | Tint done ([sprite-palettes](/tasks/sprite-palettes.md)); cycling to fix ([sprite-palette-cycling](/tasks/sprite-palette-cycling.md)) |
 | Walls | Actors drawn behind walls | Actors drawn over baked-in walls | To fix ([wall-occlusion](/tasks/wall-occlusion.md)) |
 | Music and sound | XMI music, VOC effects | None | To fix ([music-and-sound](/tasks/music-and-sound.md)) |

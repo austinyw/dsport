@@ -3,7 +3,7 @@ type: task
 title: 'Drop DSCOMBAT''s ForceMarkedSpell(1) once GemRB ships the HaveSpellRES fix'
 description: 'DSCOMBAT puts ForceMarkedSpell(1) before its HaveSpellRES checks only because GemRB returned false without a marked spell (gemrb#2602). Once the GemRB the port ships has the fix, remove it and rerun the casting scenarios.'
 status: draft
-task_state: later
+task_state: needs-user
 priority: 8
 size: XS
 depends_on: [/tasks/upstream-havespellres-marked-submit.md]
@@ -27,3 +27,5 @@ DSCOMBAT checks `HaveSpellRES` directly, without the `ForceMarkedSpell(1)` worka
 The workaround and its comment are gone, the concept says HaveSpellRES works as is, and the casting scenarios pass on the shipped GemRB.
 
 Note (2026-12-05): #2602 is merged into GemRB master (`c9226a173`); still waits for a GemRB release the port ships.
+
+Set needs-user (2026-12-05, no more "later" tasks): waits for a GemRB release with #2602 (merged in master c9226a173), like its sibling release-wait tasks.
