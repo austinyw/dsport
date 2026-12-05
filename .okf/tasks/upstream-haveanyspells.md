@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: HaveAnySpells() is always false'
 description: 'GemRB HaveAnySpells calls Spellbook::HaveSpell("", 0), which compares every memorised spell with an empty resref, so the trigger never fires; check and file upstream.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
@@ -62,3 +62,4 @@ Reasons: the verifier passed it, but session.py finish refused: \build\receipt-d
 - check-followups: pass - the branch files no new task; it only adds a note to the existing `upstream-haveanyspells-submit.md` and updates the index.
 
 Fixed (2026-12-05): added `verify_none` (upstream engine fix, proven by the demo-game driver). Merged main (its `ds2_death_give` fix postdated this branch's base). Suites on the merged commit: ds1 135/135; ds2 17/18, only `ds2_journal_end`, which fails in main's baseline too. `receipt.check` reports no problems.
+- Re-claimed 2026-12-05 after the merge (0ea07a4) left `task_state: open`; nothing left to do, set to done. The push is upstream-haveanyspells-submit.
