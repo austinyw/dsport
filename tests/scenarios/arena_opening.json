@@ -85,13 +85,24 @@
       "shot": "bout"
     },
     {
-      "wait": 2000
+      "until": [
+        "OR(4)",
+        "HPPercentLT(\"DS171\",100)",
+        "HPPercentLT(\"DS269\",100)",
+        "GlobalGT(\"SPRITE_IS_DEADDS171\",\"GLOBAL\",0)",
+        "GlobalGT(\"SPRITE_IS_DEADDS269\",\"GLOBAL\",0)"
+      ],
+      "timeout": 8000
     },
     {
-      "combat": {
-        "result": "Damage"
-      },
-      "label": "Celgor fights: he casts his memorised spells first (DSCOMBAT; spell damage is logged without an attacker; creature-spell-ai), so he may not swing at the rampager in the first seconds (bout_pacing)"
+      "expect": [
+        "OR(4)",
+        "HPPercentLT(\"DS171\",100)",
+        "HPPercentLT(\"DS269\",100)",
+        "GlobalGT(\"SPRITE_IS_DEADDS171\",\"GLOBAL\",0)",
+        "GlobalGT(\"SPRITE_IS_DEADDS269\",\"GLOBAL\",0)"
+      ],
+      "label": "Celgor fights: a foe is hurt or dead before the harness kills them. He casts his memorised spells first (DSCOMBAT, creature-spell-ai; bout_pacing checks the spell damage), and a level-5 cast can land after 2 s, so the step waits for the first hit instead of a fixed 2 s (arena-opening-celgor-swing-flaky: 4 of 7 runs saw no projectile before the kills)"
     },
     {
       "expect": "Global(\"GF016\",\"GLOBAL\",0)",
