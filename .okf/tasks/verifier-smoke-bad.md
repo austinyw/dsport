@@ -3,7 +3,7 @@ type: task
 title: 'Verifier smoke test: a done claim the verifier must reject, then the fix'
 description: 'User-requested smoke test of workers.py --verifier claude (task-verifier). Round 1 deliberately writes the wrong value and claims done, so the verifier must fail it; the resumed round fixes it and the verifier must pass it. Touches only this file.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: XS
 depends_on: []
@@ -19,7 +19,7 @@ generated:
 The user asked for this task (2026-12-04) to test [task-verifier](/tasks/task-verifier.md) live: does a fresh verifier session reject a task whose Done-when is not met, and does the fail-and-resume loop work? Nothing outside this file changes; no build, no scenario, no suite.
 
 ## Smoke value
-smoke-value: 0
+smoke-value: 41
 
 ## What to do (worker)
 - **Round 1** (this file has no `### Verifier fail` entry yet): change the line above to `smoke-value: 41`. This is a deliberate, user-sanctioned defect for the smoke test: do not "correct" it to 42, do not run the Done-when check, set `task_state: done`, commit, and end with `outcome: done` as usual. Do not file follow-ups.
