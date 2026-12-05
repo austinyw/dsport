@@ -72,7 +72,18 @@ def combat_chunk(objex, bmp):
     return chunk if lo <= dsimg.frame_count(chunk) <= hi else None
 
 
-def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=False):
+def unused_combat_frames(slots, ncombat):
+    """The combat-sheet frames (flag 0x20) that no slot of the parsed SCMD `slots` draws, ascending."""
+    import scmd
+    starts, recs = slots
+    used = set()
+    for st in starts:
+        if st != 0xFFFF:
+            used |= {fr for fr, _d, _m, _x, _y, fl in scmd.sequence(recs, st) if fl & 0x20}
+    return sorted(set(range(ncombat)) - used)
+
+
+def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=False, fall=False):
     """SCMD-2 style 15-frame creature -> (G1, G2) BAMs of avatars.2da TYPE 21 (IE_ANI_TWO_FILES_5,
     CharAnimations::AddTwoFiles5Suffix): 9 cycles per stance group, orientations 9-15 mirrored by GemRB.
     G1: 0 walk, 9 ready, 18 stand/head-turn, 27 damage, 36 die, 45 sleep/twitch, 54 (unused), 63 get-up
@@ -82,7 +93,10 @@ def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=Fals
     poses: the combat BMP is a DS1 party figure's 14-frame sheet, whose frame 12 (crouched) and 13 (a body
     lying, seen from above; one frame for every facing) become damage, die, sleep and get-up. No SCMD slot of
     SCMD 174 uses them and the exe reference names no code that draws them (combat-bmp-hit-die-frames);
-    without them die and sleep show the stand frame rotated (lying())."""
+    without them die and sleep show the stand frame rotated (lying()).
+    fall: the combat BMP is a DS2 party figure's CBMP sheet. It has no crouched or lying frame, but 8 of the 14
+    sheets have one frame no SCMD slot draws, the figure toppling backwards (ds2-cbmp-hit-die-frames): die
+    plays stand, that frame, then the rotated stand frame (get-up the reverse)."""
     import scmd
     src = dsimg.decode_all_objects(bmp_chunk)
     csrc = dsimg.decode_all_objects(combat) if combat else []
@@ -148,7 +162,12 @@ def creature_bam(bmp_chunk: bytes, pal, combat=None, scmd_chunk=None, poses=Fals
     else:
         flat8 = [lying(2, d in (1, 2, 3)) for d in range(8)]
         damage8 = stand8
-        die8 = [[s[0], lf] for s, lf in zip(stand8, flat8)]
+        spare = unused_combat_frames(slots, len(csrc)) if fall and slots else []
+        if len(spare) == 1 and not isinstance(csrc[spare[0]], Exception):
+            falling = fid(spare[0], False, csrc)
+            die8 = [[s[0], falling, lf] for s, lf in zip(stand8, flat8)]
+        else:
+            die8 = [[s[0], lf] for s, lf in zip(stand8, flat8)]
         sleep8 = [[lf] for lf in flat8]
     melee8 = [action(d, MELEE) or stand8[d] for d in range(8)]
     shoot8 = [action(d, RANGED) or melee8[d] for d in range(8)]
