@@ -1,7 +1,7 @@
 """One session = one task = one git worktree. Sessions call this themselves; the user never runs git.
 
 Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, append < /dev/null):
-  session.py start [--task SLUG | --new SLUG] [--agent claude|gemini] [--dry-run]
+  session.py start [--task SLUG | --new SLUG] [--agent claude|gemini] [--worker] [--dry-run]
                      claim a task and create its worktree; prints WORKTREE and VENV paths, BUILD (whether the
                      task's touches need a game build and runs: buildstamp.touched_inputs) and BASELINE (main's
                      last harness.py --all, see mainbuild.py), then up to four READ FIRST pages (kb.read_first:
@@ -13,7 +13,9 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      --task: that task (refused if held or overlapping); --new: a task the session will write itself.
                      Tasks tagged `claude-only` / `gemini-only` go only to that harness: --agent names the caller,
                      else it is detected (CLAUDECODE env = Claude Code; ANTIGRAVITY_AGENT env or launched from WSL =
-                     Antigravity). --dry-run prints what start would do and changes nothing.
+                     Antigravity). Tasks tagged `needs-quiet` (no other GemRB may run) are never taken by an
+                     unattended worker (--worker, or CLAUDE_HEADLESS_WORKER=1 as workers.py sets).
+                     --dry-run prints what start would do and changes nothing.
   session.py finish SLUG [--no-build] [--force "REASON"]   merge task/SLUG into main (index.md conflicts
                             regenerated), but only past the suite gate (tools/receipt.py: a branch changing a build
                             input, test or run tool needs a matching passing `harness.py --all [--ds2]` receipt per
@@ -243,6 +245,15 @@ def agent(opts):
     return None
 
 
+QUIET_TAG = 'needs-quiet'   # the task needs a machine with no other GemRB running (timing, calibration)
+
+
+def is_worker(opts):
+    """An unattended workers.py session (--worker, or CLAUDE_HEADLESS_WORKER=1 that workers.py sets): it never
+    takes a `needs-quiet` task, since other workers run GemRB beside it."""
+    return '--worker' in opts or os.environ.get('CLAUDE_HEADLESS_WORKER') == '1'
+
+
 def parse(args, flags=(), values=(), choices=None, positional=0):
     """Options of a subcommand: an unknown option, -h/--help or a missing value prints the usage and exits 2."""
     opts, pos, i = {}, [], 0
@@ -280,12 +291,13 @@ def set_in_progress(wt, slug):
 
 
 def start(args):
-    opts, _ = parse(args, flags=('--dry-run',), values=('--task', '--new', '--agent'),
+    opts, _ = parse(args, flags=('--dry-run', '--worker'), values=('--task', '--new', '--agent'),
                     choices={'--agent': ('claude', 'gemini')})
     if '--task' in opts and '--new' in opts:
         usage('--task and --new exclude each other')
     dry = '--dry-run' in opts
     me = agent(opts)
+    worker = is_worker(opts)
     if not dry:                                     # a dry run changes nothing: fine from a worktree too
         need_main()
     with Lock():
@@ -293,7 +305,8 @@ def start(args):
         now = time.time()
         reg = registered_worktrees()
         tasks = okf_tasks.load()
-        mine = lambda slug: me is None or tasks.get(slug, {}).get('harness') in (None, me)
+        quiet = lambda slug: worker and QUIET_TAG in tasks.get(slug, {}).get('tags', ())
+        mine = lambda slug: (me is None or tasks.get(slug, {}).get('harness') in (None, me)) and not quiet(slug)
         live = lambda s, c: _norm(c['worktree']) in reg and mine(s) and not waits_on_user(c, s)
         if '--task' in opts and claims.get(opts['--task'], {}).get('parked') and live(opts['--task'],
                                                                                       claims[opts['--task']]):
@@ -325,6 +338,9 @@ def start(args):
             if '--task' in opts:
                 slug = opts['--task']
                 t = tasks.get(slug) or sys.exit(f'no task {slug}')
+                if quiet(slug):
+                    sys.exit(f'{slug} is tagged {QUIET_TAG} (no other GemRB may run): an unattended worker never '
+                             'takes it; run it from an interactive session')
                 if not mine(slug):
                     sys.exit(f'{slug} is tagged {t["harness"]}-only; this session is {me} (--agent overrides detection)')
                 if slug in claims:
@@ -336,7 +352,7 @@ def start(args):
                         and mine(t['slug'])]
                 if not free:
                     sys.exit(f'no free ready task for agent {me or "unknown"} (all held, overlapping or for the other '
-                             'harness): ' + ', '.join(sorted(claims)))
+                             'harness' + (f', or {QUIET_TAG} for a worker' if worker else '') + '): ' + ', '.join(sorted(claims)))
                 t = free[0]; slug = t['slug']
             touches = t['touches']
         if dry:
