@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 7fb7f2e: **1910** untranslated GPL sites (no change since 90a86d5); 585 conditions assumed true, 394 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 140.
 * **DS2** at e1b912e: **4934** untranslated GPL sites (no change since deb12e7); 1228 conditions assumed true, 881 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 913, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 501 of 683 tasks done (+63 done, +107 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 501 of 684 tasks done (+63 done, +108 filed since 2026-12-03); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -77,7 +77,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [place_effect scenario: TL32 already set at start](place-effect-tl32-preset.md) - tests/scenarios place_effect fails twice in a serial rerun on the sprite3d-gear-colours build: its first expect Global("TL32","GLOBAL",0) ("in-sight trigger not armed before") finds 1. Check on main and fix the scenario or the script that sets it. (P5, S)
 * [Taverns: rent rooms of different quality (BG2 rooms screen)](tavern-rooms.md) - Rent a room to rest at an inn: several room types with different bonuses and prices, the better ones only in nice places. (P5, M)
 * [Temples: healing and other cleric spells for money (BG2 temple screen)](temple-services.md) - A temple screen where the party pays for healing, cure disease and other cleric spells. (P5, M)
-* [exit_side_effects and click_look: "click: the target is off screen" still happens at -j8](click-offscreen-flaky-j8.md) - The view has not reached the click point when the click step checks; seen again after click-scenarios-flaky-j4 was closed. (P6, S)
 * [DS1: do wizards copy scrolls, and does INT cap the spell level?](ds1-scroll-learning-int.md) - No converted DS1 scroll carries opcode 147 and intmod.2da is the GemRB demo stub, so scroll learning and the INT spell-level check never run. Find the DS1 rule; if DS1 has scroll copying, convert it and give intmod.2da real values. (P6, M)
 * [DS2 build: custom chargen creates DS2-level characters (7 single, 6 per class)](ds2-chargen-levels.md) - The shared darksun chargen (DSCharGen.py) creates DS1 characters (STARTXP: level 3 single-class, 2 per class multi). A DS2-created character starts at level 7 single-class, 6 per class multi-class. Make the DS2 game's chargen do that, keeping DS1's unchanged. (P6, M)
 * [DS2: item CLONE and corpse loot in death handlers](ds2-death-handler-clone-loot.md) - D2RG44 death handler of object 2976 for object 2 (GPL 123@0x0321/0x032e) CLONEs item 5158 at the dead one's cell and GIVEs everything the corpse carries into it; both stay TODOs (CLONE of an item, GIVE of all items from gname[6]). (P6, S)
@@ -184,6 +183,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Recalibrate the machine-wide GemRB slot cap now that hidden runs render at 30 fps](harness-slots-recalibrate-fps.md) - The 8-slot default was calibrated with every GemRB at 144 fps (VSync). At 30 fps each uses about a quarter of the CPU and half the GPU, so more slots may fit: rerun the calibration and adjust paths.GEMRB_SLOTS if it pays. (P5, M)
 * [Check the progress graph page in a browser](progress-page-browser-check.md) - progress-report was finished unattended: its page script ran only against a stub DOM. Open work/progress/index.html once, check both charts and a refresh after a rerun. (P5, S)
 * [Upstream PR: push and open the MakeDirectories drive-root fix](upstream-makedirectories-drive-root-submit.md) - The user pushes pr-makedirectories-drive-root to austinyw/gemrb, opens the issue then the PR from the drafts in pr-text; a short session checks them and records the links. (P5, S)
+* [exit_side_effects and click_look: "click: the target is off screen" still happens at -j8](click-offscreen-flaky-j8.md) - The view has not reached the click point when the click step checks; seen again after click-scenarios-flaky-j4 was closed. (P6, S)
 * [Push and open the PR: weapon, offhand and helmet parts always get colour gradient 0](upstream-gear-palette-shift-submit.md) - The user pushes pr-gear-palette-shift and opens the issue and PR prepared by upstream-gear-palette-shift; a short session records the links. (P6, XS)
 * [All-PCs-dead crash: push the branch, open the GemRB issue and PR](upstream-all-pcs-dead-crash-submit.md) - User pushes pr-upstream-all-pcs-dead-crash to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links. (P7, XS)
 * [GetPC(onlyAlive): push the branch, open the GemRB issue and PR](upstream-getpc-onlyalive-submit.md) - User pushes pr-upstream-getpc-onlyalive to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links. (P7, XS)
@@ -205,6 +205,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### other
 * [Drop the IsDualClassed monkey-patch once GemRB ships the fix](dualclass-drop-guicommon-patch.md) - After a GemRB release contains the IsDualClassedDetailed bit-scan fix, delete _IsDualClassedDS, _IsDualClassedDetailedDS, PatchGUICommon and Game.FixGUICommon. (P8, S, from dualclass-upstream-mr)
 * [Check the workers stop-and-park path live with 3 workers](worker-park-live-check.md) - worker-park-on-stop was checked piece by piece; run 3 workers, create work/workers.stop mid-build and mid-suite, and confirm all park within ~2 min and a fresh workers.py resumes them first. (P3, S, from worker-park-on-stop)
+* [Harness aim: read the view position instead of the area point under the mouse](harness-aim-view-position.md) - Aim() measures the target against GetAreaInfo()'s mouse point, which SDL's WM_MOUSELEAVE garbage moves on the hidden desktop ("target is off screen" with the view centred). Aim from the view position instead. (P5, M, from click-offscreen-flaky-j8)
 
 ## Later (epics)
 
