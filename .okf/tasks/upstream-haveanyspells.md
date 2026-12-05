@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: HaveAnySpells() is always false'
 description: 'GemRB HaveAnySpells calls Spellbook::HaveSpell("", 0), which compares every memorised spell with an empty resref, so the trigger never fires; check and file upstream.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 8
 size: S
 depends_on: []
@@ -32,3 +32,4 @@ A one-line fix (treat an empty resref as "any") with a GemRB test or a minimal r
 - Fix in the trigger, not in HaveSpell: FXOpcodes calls `HaveSpell(fx->Resource, HS_DEPLETE)` (forget spell, case 1 loops), and an empty resref matching "any" would deplete arbitrary spells. `HaveAnySpells` now returns 1 if `GetMemorizedSpellsCount(type, true)` is non-zero for any book type; the stale comment on HaveSpell is removed. Commit 456b4bf40 on `pr-haveanyspells` (`D:\Downloads\gemrb\gemrb-wt\pr-haveanyspells`, from upstream/master 722720dd5), signed; lint and clang-format clean; unit tests 280 pass, 2 known VFS failures.
 - Demo test (Player1 given DSSP019 as innate + override script: `HaveAnySpells()` -> DayNight, `!HaveAnySpells()` -> Wait; throwaway `build/has_test.py`, a copy of `tools/gemrb_havespellres_test.py`, not committed): unfixed (`pr-ctest-multiconfig-install`) Wait 178x, DayNight never; fixed: DayNight 11x, Wait never; fixed without the spell: Wait only.
 - Texts: `D:\Downloads\gemrb\pr-text\issue-haveanyspells.md`, `pr-haveanyspells.md`; submit task [upstream-haveanyspells-submit](/tasks/upstream-haveanyspells-submit.md).
+- `/code-review medium` (2026-12-05): 1 important, 2 nits, no code change. (1) innate/song/shape books now count: that is what the pre-eaeba62f2 `HaveSpell("")` loop did (all `NUM_BOOK_TYPES`), so it restores GemRB's old behaviour; said so in the PR text (original IE behaviour for innates unknown). (2) a `Spellbook::HaveAnySpell()` helper and (3) an empty-resref guard in HaveSpell: scope creep, left out.
