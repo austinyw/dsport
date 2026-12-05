@@ -3,8 +3,8 @@ type: task
 title: 'Offer a fix for Game::GetPC(slot, onlyAlive) to GemRB upstream'
 description: 'GetPC(slot, true) also counts dead PCs down, so with a dead PC before a living one it returns the wrong PC or nullptr; PartyHasItem and other callers then crash (0xC0000005). Same code on master and 0.9.5.'
 status: draft
-task_state: done
-priority: 4
+task_state: open
+priority: 3
 size: S
 depends_on: []
 touches: [.okf/tasks/upstream-getpc-onlyalive.md, .okf/tasks/upstream-getpc-onlyalive-submit.md, .okf/tasks/gemrb-live-tests-msvc.md, .okf/reference/gemrb-source-build.md]
@@ -63,3 +63,5 @@ The fix is staged on `pr-upstream-getpc-onlyalive` in `D:\Downloads\gemrb\gemrb`
 ## Depends on
 - None
 - **`/code-review medium`** on the PR commit (2026-12-03): no bug in the fix. Two test nits fixed (the test now kills the middle PC, the issue's own layout, and uses a `size_t` index; it still fails without the fix and passes with it), commit amended to `198c68707`. Two pre-existing crashes when every PC is dead (`SaveGameIterator.cpp` `GetPC(0, true)->Pos`; `Game::CanPartyRest` leader with only `assert`) are outside this PR: [upstream-all-pcs-dead-null](/tasks/upstream-all-pcs-dead-null.md).
+
+Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: The DS2 runs were on a 0.9.5 backport; the master test was a scratch gtest. Reproduce on master with a stock game (or the demo) through the shipped path.

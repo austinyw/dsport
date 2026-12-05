@@ -98,6 +98,14 @@ Every upstream PR will be submitted; there is no deadline. **Each PR is two task
 
 A work task blocked on something only the user can check (e.g. an in-game test on their monitor) still finishes all the rest and files that check as part of the `-submit` task, not as a review left owed. Review comments on an open PR become a new work task.
 
+## Everything verified for real (user instruction, 2026-12-05)
+Every upstream MR task (work, review round and `-submit`) MUST verify the bug and the fix for real. No hack stands in for verification:
+- **Reproduce the bug as a maintainer would meet it:** a stock setup, the real platform, hardware, game data or file that triggers it, and the shipped code path. No faked platform or cache value (`-DRPI=...`, `FAKE_RPI`), no condition that exists only on this PC (`NoDefaultCurrentDirectoryInExePath`, WindowBlinds, see 3a), no emulation of the code in Python or by reading it, no "not run" or "unverified" review finding standing in for a run.
+- **Show the fix on that same path:** before and after, same trigger. A unit test or a throwaway probe counts only when it drives the real code under the real condition, and it backs up the real check rather than replacing it.
+- **Cannot verify it (no device, no sample file, no game that hits it)?** Then there is no PR: set `needs-user` asking for what is missing (a sample, hardware, a test on the user's machine), or close the task with that reason. Never submit on reasoning alone.
+- The `-submit` session confirms the work task's evidence meets this rule before the user pushes; if it does not, it sends the work back instead.
+Closed for this reason on 2026-12-05: [upstream-cmake-rpi-gles-order-submit](/tasks/upstream-cmake-rpi-gles-order-submit.md) (faked `RPI`, no Pi), [upstream-ctest-multiconfig-submit](/tasks/upstream-ctest-multiconfig-submit.md) (fails only with this PC's shell setting), and [upstream-cmake-object-cast-check-submit](/tasks/upstream-cmake-object-cast-check-submit.md) (user's decision).
+
 ## Perfect commits: adversarial self-review (user instruction, 2026-12-01)
 The commits that become a PR are the project's first impression on the GemRB maintainers and must be perfect. Before setting `needs-user`, review the branch adversarially and as hard as possible, as a maintainer who wants a reason to reject it:
 - **Code:** correct for every IE game GemRB supports, not only Dark Sun; no behaviour change beyond the stated fix; no dead code, debug leftovers or AI-narration comments; matches the surrounding code and GemRB idioms; the smallest change that fixes the cause. Where the surrounding code uses manual memory management, the new lines still use modern C++ (`std::unique_ptr`, existing owners): SonarCloud judges the new lines, not the file (`tools/upstream_check.py lint`).

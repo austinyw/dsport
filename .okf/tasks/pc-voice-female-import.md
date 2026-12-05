@@ -3,7 +3,7 @@ type: task
 title: 'Female PC voice: convert the downloaded CC0 set into the build'
 description: 'Once the user has downloaded a free female voice pack, map its clips to the IE sound slots that male001 uses, add the set to the build and add IE_SEX 2 to PC_VOICES.'
 status: draft
-task_state: open
+task_state: done
 parent: pc-voice-female
 priority: 4
 size: S

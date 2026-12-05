@@ -3,7 +3,7 @@ type: task
 title: 'DS2 SPST: confirm the spellbook bit order with a save'
 description: 'ds2-roster-spells-records reads SPST LSB first (bit n = DS2 SPIN n + 1) because that gives the roster a canonical book; confirm with a DS2 save made after a preserver learns one known spell.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-roster-spells-records
 priority: 8
 size: S

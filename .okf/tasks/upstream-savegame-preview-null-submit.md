@@ -3,8 +3,8 @@ type: task
 title: 'SaveGame preview: push the branch, open the GemRB issue and PR'
 description: 'User pushes pr-upstream-savegame-preview-null to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links.'
 status: draft
-task_state: needs-user
-priority: 7
+task_state: open
+priority: 3
 size: XS
 depends_on: [/tasks/upstream-savegame-preview-null.md]
 touches: [.okf/reference/gemrb-reference.md, .okf/tasks/upstream-savegame-preview-null-submit.md]
@@ -37,3 +37,5 @@ Check the issue and PR against the drafts and the pushed commit, record both lin
 
 ## Done when
 Both links are recorded in GemRB reference.
+
+Reopened (user, 2026-12-05): waits for [upstream-savegame-preview-null](/tasks/upstream-savegame-preview-null.md) to be verified for real again before the push.
