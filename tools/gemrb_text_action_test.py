@@ -5,6 +5,8 @@ Default strings: `smallwait` and `daynight` (no "(": GenerateAction looks them u
 `ids:` arguments are appended to the demo's override/action.ids (e.g. `ids:7 PlayDead(I:Time*)`), so they
 become the last entry. `gemact:<game>` copies the install's unhardcoded/<game>/gemact.ids into the demo's
 override (GemRB's own action table, searched first: `gemact:bg2ee` makes AdvanceTime(I:Seconds*) its last entry).
+`py:<statement>` runs a Python line after the strings (e.g. `py:GemRB.SetGlobal("TTA","GLOBAL",7)`);
+`eval:<trigger>` then prints GemRB.EvaluateString(trigger, True), the text trigger's result in the area context.
 The demo's Game.py EnterGame runs, one round later, on Player1:
   GemRB.ExecuteString('SetGlobal("BTA","GLOBAL",1)', 1)   (control: a valid text action)
   GemRB.ExecuteString('<string>', 1)                       for each string
@@ -24,7 +26,9 @@ from paths import CHECKOUT
 def main(install, name, *args):
     extra = [a[4:] for a in args if a.startswith('ids:')]
     gemact = [a[7:] for a in args if a.startswith('gemact:')]
-    strings = [a for a in args if not a.startswith(('ids:', 'gemact:'))] or ['smallwait', 'daynight']
+    pys = [a[3:] for a in args if a.startswith('py:')]
+    evals = [a[5:] for a in args if a.startswith('eval:')]
+    strings = [a for a in args if not a.startswith(('ids:', 'gemact:', 'py:', 'eval:'))] or ['smallwait', 'daynight']
     d = os.path.join(CHECKOUT, 'build', 'textacttest', name)
     shutil.rmtree(d, ignore_errors=True)
     shutil.copytree(os.path.join(install, 'demo'), os.path.join(d, 'demo'))
@@ -46,7 +50,9 @@ def main(install, name, *args):
              'def TTAProbe():\n'
              '\tprint("TTA control")\n'
              '\tGemRB.ExecuteString(\'SetGlobal("BTA","GLOBAL",1)\', 1)\n'
-             + ''.join(f'\tprint({"TTA bad " + s!r})\n\tGemRB.ExecuteString({s!r}, 1)\n' for s in strings))
+             + ''.join(f'\tprint({"TTA bad " + s!r})\n\tGemRB.ExecuteString({s!r}, 1)\n' for s in strings)
+             + ''.join(f'\t{s}\n' for s in pys)
+             + ''.join(f'\tprint({"TTA eval " + s + " ="!r}, GemRB.EvaluateString({s!r}, True))\n' for s in evals))
     with open(game, 'w', newline='\n') as f:
         f.write(src.replace(marker, probe, 1))
     cfg = os.path.join(d, 'demo.cfg')

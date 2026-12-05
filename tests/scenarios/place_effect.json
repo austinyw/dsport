@@ -1,6 +1,6 @@
 {
   "name": "place_effect",
-  "about": "PLACE_OBJECT (REQUEST 17) -> CreateVisualEffect(Object) with a one-shot effect BAM (sprites.effect_bam). D1RG03: with both keys (DI02010, DI02011), GF312 set and GF298 clear, walking into the north move region (Move3, script D1RG0300, GPL 73@0x06b1) flashes the teleport effect 8304 on the walker (GETXY(gname[5]) -> LastTrigger), twice, then arms the in-sight trigger TL32. The effect BAM must exist and the flash must not log 'Failed to create effect'. Only Player1 walks (a do step, not move): D1RG0300 tests Entered(Player1), and in the 48x48 cell another member can take the spot (scenario-party-move-onto-cell).",
+  "about": "PLACE_OBJECT (REQUEST 17) -> CreateVisualEffect(Object) with a one-shot effect BAM (sprites.effect_bam). D1RG03: with both keys (DI02010, DI02011), GF312 set and GF298 clear, walking into the north move region (Move3, script D1RG0300, GPL 73@0x06b1) flashes the teleport effect 8304 on the walker (GETXY(gname[5]) -> LastTrigger), twice, then arms the in-sight trigger TL32. The effect BAM must exist and the flash must not log 'Failed to create effect'. Only Player1 walks (a do step, not move): D1RG0300 tests Entered(Player1), and in the 48x48 cell another member can take the spot (scenario-party-move-onto-cell). D1RG03's entry init (GF138 clear) arms TL32 through PD1RG03_ARM a tick after it runs, which can come after the start globals clear it: the steps wait for the init (DS_AREA = 1003) and its arm tick (PD1RG03_ARM back to 0), then clear TL32 (baseline-regression-2026-12-05-1).",
   "start": {
     "area": "D1RG03",
     "pos": [2100, 330],
@@ -11,6 +11,9 @@
   "timeout": 60,
   "steps": [
     {"py": "from ie_restype import RES_BAM\nassert GemRB.HasResource('D1E08304', RES_BAM), 'effect BAM D1E08304 missing'", "time": 200},
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1003)", "timeout": 10000},
+    {"until": "Global(\"PD1RG03_ARM\",\"GLOBAL\",0)", "timeout": 5000},
+    {"py": "GemRB.SetGlobal('TL32', 'GLOBAL', 0)", "time": 300},
     {"expect": "Global(\"TL32\",\"GLOBAL\",0)", "label": "in-sight trigger not armed before"},
     {"do": "MoveToPoint([2100.165])", "time": 3000},
     {"until": "Global(\"TL32\",\"GLOBAL\",1)", "timeout": 10000},

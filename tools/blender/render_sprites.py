@@ -1,9 +1,12 @@
 """Render a rigged humanoid as IE creature-animation frames, headless.
 
 usage: blender.exe --background --factory-startup --python tools/blender/render_sprites.py -- <out dir> [--size N]
-                   [--elev DEG] [--ppm PX] [--seq name,...] [--body mannequin|mpfb] [--gear sword,axe,...|none]
+                   [--elev DEG] [--ppm PX] [--seq name,...] [--body mannequin|thrikreen|mpfb]
+                   [--gear sword,axe,...|none]
 
---body mannequin (default): primitive body parts parented to a simple armature. --body mpfb: a MakeHuman body
+--body mannequin (default): primitive body parts parented to a simple armature. --body thrikreen: a four-armed
+insect figure of primitives on its own rig (FIGURES: a figure is its bones, its parts and a pose derivation that
+keys its extra bones from the shared sequences; the camera, render loop and frames.json are shared). --body mpfb: a MakeHuman body
 from the MPFB extension (installed in the user's Blender: `blender --online-mode --command extension install
 --sync --enable mpfb`), male and muscular, with its default rig; the mannequin's key poses are retargeted onto it
 (class Retarget) and a tunic, belt and boots are painted onto body regions (no clothes asset pack needed).
@@ -106,40 +109,11 @@ def material(name, rgb, role):
     return m
 
 
-def build_figure(parts_too=True):
-    """The mannequin: an armature under the 'facing' empty, plus its body parts unless parts_too is False (then the
-    armature only supplies rest axes for Retarget and is hidden)."""
-    global FALL
-    # fall (world axes: the death fall, the walk bob) > facing (the IE direction) > the rig
-    FALL = bpy.data.objects.new('fall', None)
-    bpy.context.scene.collection.objects.link(FALL)
-    facing = bpy.data.objects.new('facing', None)
-    bpy.context.scene.collection.objects.link(facing)
-    facing.parent = FALL
-    arm_data = bpy.data.armatures.new('rig')
-    arm = bpy.data.objects.new('rig', arm_data)
-    bpy.context.scene.collection.objects.link(arm)
-    arm.parent = facing
-    bpy.context.view_layer.objects.active = arm
-    bpy.ops.object.mode_set(mode='EDIT')
-    for name, (h, t, p) in BONES.items():
-        b = arm_data.edit_bones.new(name)
-        b.head, b.tail = h, t
-        if p:
-            b.parent = arm_data.edit_bones[p]
-    bpy.ops.object.mode_set(mode='OBJECT')
-    for pb in arm.pose.bones:
-        pb.rotation_mode = 'XYZ'
-    if not parts_too:
-        arm.hide_render = True
-        return facing, arm
-
-    skin, cloth, leather, metal = (material('skin', (0.55, 0.32, 0.2), 'skin'),
-                                   material('cloth', (0.45, 0.3, 0.12), 'major'),
-                                   material('leather', (0.25, 0.15, 0.08), 'leather'),
-                                   material('metal', (0.6, 0.6, 0.62), 'metal'))
-    # part: (bone, primitive, size, centre in world, material)
-    parts = [
+def mannequin_parts():
+    """The mannequin's body parts: (bone, primitive, size, centre in world, material[, rotation in degrees])."""
+    skin, cloth, leather = (material('skin', (0.55, 0.32, 0.2), 'skin'), material('cloth', (0.45, 0.3, 0.12), 'major'),
+                            material('leather', (0.25, 0.15, 0.08), 'leather'))
+    return [
         ('hips', 'cube', (0.36, 0.2, 0.22), (0, 0, 0.98), cloth),
         ('spine', 'cube', (0.40, 0.22, 0.44), (0, 0, 1.25), cloth),
         ('head', 'sphere', (0.13, 0.13, 0.15), (0, 0, 1.63), skin),
@@ -154,8 +128,138 @@ def build_figure(parts_too=True):
         ('foot.L', 'cube', (0.09, 0.22, 0.06), (0.10, -0.05, 0.03), leather),
         ('foot.R', 'cube', (0.09, 0.22, 0.06), (-0.10, -0.05, 0.03), leather),
     ]
+
+
+# Thri-kreen (--body thrikreen): an insect body built from primitives on its own rig. It keeps the mannequin's
+# bone names for the legs, the upper arm pair, spine and head (so every mannequin sequence keys it, with the same
+# stride: the feet do not slide), and adds the lower arm pair (upper_arm2 / forearm2, the same axis conventions
+# as the arms) and the abdomen behind the hips; thrikreen_pose derives their keys. About 2.0 m to the antenna tips.
+THRI_BONES = {
+    **{k: v for k, v in BONES.items() if not k.startswith(('upper_arm', 'forearm', 'spine', 'head'))},
+    'spine': ((0, 0, 1.05), (0, 0, 1.55), 'hips'),
+    'head': ((0, 0, 1.60), (0, 0, 1.84), 'spine'),
+    'upper_arm.L': ((0.17, 0, 1.50), (0.17, 0, 1.22), 'spine'),
+    'forearm.L': ((0.17, 0, 1.22), (0.17, 0, 0.94), 'upper_arm.L'),
+    'upper_arm.R': ((-0.17, 0, 1.50), (-0.17, 0, 1.22), 'spine'),
+    'forearm.R': ((-0.17, 0, 1.22), (-0.17, 0, 0.94), 'upper_arm.R'),
+    'upper_arm2.L': ((0.15, 0, 1.28), (0.15, 0, 1.06), 'spine'),
+    'forearm2.L': ((0.15, 0, 1.06), (0.15, 0, 0.86), 'upper_arm2.L'),
+    'upper_arm2.R': ((-0.15, 0, 1.28), (-0.15, 0, 1.06), 'spine'),
+    'forearm2.R': ((-0.15, 0, 1.06), (-0.15, 0, 0.86), 'upper_arm2.R'),
+    'abdomen': ((0, 0.08, 0.98), (0, 0.55, 0.80), 'hips'),
+}
+
+
+def thrikreen_parts():
+    """Chitin in the skin role (DS1's thri-kreen is a sandy yellow-green), the back plates, abdomen and claws in
+    minor, a harness strap in major and a belt in leather, the eyes metal; antennae and mandibles on the head."""
+    chitin, plate, strap, belt, eye = (material('chitin', (0.55, 0.52, 0.22), 'skin'),
+                                       material('plate', (0.38, 0.40, 0.16), 'minor'),
+                                       material('strap', (0.45, 0.3, 0.12), 'major'),
+                                       material('belt', (0.25, 0.15, 0.08), 'leather'),
+                                       material('eye', (0.15, 0.15, 0.12), 'metal'))
+    parts = [
+        ('hips', 'sphere', (0.13, 0.11, 0.09), (0, 0, 0.98), plate),
+        ('abdomen', 'sphere', (0.12, 0.30, 0.11), (0, 0.32, 0.88), plate, (-20, 0, 0)),
+        ('abdomen', 'sphere', (0.125, 0.04, 0.115), (0, 0.22, 0.92), chitin, (-20, 0, 0)),
+        ('abdomen', 'sphere', (0.11, 0.04, 0.10), (0, 0.40, 0.85), chitin, (-20, 0, 0)),
+        ('spine', 'sphere', (0.15, 0.12, 0.27), (0, 0, 1.30), chitin),
+        ('spine', 'cube', (0.24, 0.05, 0.36), (0, 0.10, 1.32), plate),
+        ('spine', 'cube', (0.06, 0.27, 0.42), (0, 0, 1.28), strap, (0, 32, 0)),
+        ('spine', 'cyl', (0.14, 0.12, 0.05), (0, 0, 1.07), belt),
+        ('spine', 'cyl', (0.04, 0.04, 0.12), (0, 0, 1.56), chitin),
+        ('head', 'sphere', (0.085, 0.11, 0.11), (0, -0.03, 1.70), chitin),
+        ('head', 'sphere', (0.04, 0.05, 0.055), (0.07, -0.07, 1.73), eye),
+        ('head', 'sphere', (0.04, 0.05, 0.055), (-0.07, -0.07, 1.73), eye),
+        ('head', 'cube', (0.025, 0.09, 0.025), (0.035, -0.15, 1.62), plate, (20, 0, 15)),
+        ('head', 'cube', (0.025, 0.09, 0.025), (-0.035, -0.15, 1.62), plate, (20, 0, -15)),
+        ('head', 'cyl', (0.008, 0.008, 0.26), (0.05, 0.03, 1.90), plate, (-40, 15, 0)),
+        ('head', 'cyl', (0.008, 0.008, 0.26), (-0.05, 0.03, 1.90), plate, (-40, -15, 0)),
+    ]
+    for s, sgn in (('L', 1), ('R', -1)):
+        parts += [
+            (f'upper_arm.{s}', 'cyl', (0.035, 0.035, 0.28), (0.17 * sgn, 0, 1.36), chitin),
+            (f'forearm.{s}', 'cyl', (0.03, 0.03, 0.28), (0.17 * sgn, 0, 1.08), chitin),
+            (f'forearm.{s}', 'cube', (0.05, 0.03, 0.09), (0.17 * sgn, 0, 0.91), plate),
+            (f'upper_arm2.{s}', 'cyl', (0.03, 0.03, 0.22), (0.15 * sgn, 0, 1.17), chitin),
+            (f'forearm2.{s}', 'cyl', (0.025, 0.025, 0.20), (0.15 * sgn, 0, 0.96), chitin),
+            (f'forearm2.{s}', 'cube', (0.04, 0.025, 0.07), (0.15 * sgn, 0, 0.84), plate),
+            (f'thigh.{s}', 'cyl', (0.05, 0.05, 0.44), (0.10 * sgn, 0, 0.73), chitin),
+            (f'shin.{s}', 'cyl', (0.035, 0.035, 0.52), (0.10 * sgn, 0, 0.26), chitin),
+            (f'shin.{s}', 'sphere', (0.05, 0.05, 0.05), (0.10 * sgn, 0, 0.52), plate),
+            (f'foot.{s}', 'cube', (0.07, 0.20, 0.04), (0.10 * sgn, -0.05, 0.02), plate),
+        ]
+    return parts
+
+
+# the lower arms' rest: folded in front of the thorax, claws forward, as a mantis holds them
+THRI_FOLD = {'upper_arm2.L': (-30, 0, 8), 'forearm2.L': (-85, 0, 0), 'upper_arm2.R': (-30, 0, -8),
+             'forearm2.R': (-85, 0, 0)}
+
+
+def thrikreen_pose(seq, pose):
+    """The thri-kreen's own keys for the lower arm pair and the abdomen, from the mannequin pose of a sequence.
+    Each lower arm starts folded (THRI_FOLD) and follows its own side's upper arm at 60%; in the attacks the
+    lower pair also strikes, claws forward, with the weapon arm; lying down the abdomen folds along the legs.
+    The abdomen counter-swings the hips' twist, so the walk and the idle sway carry through to its tip."""
+    out = dict(pose)
+    for s in ('L', 'R'):
+        ux, uy, uz = pose.get(f'upper_arm.{s}', (0, 0, 0))
+        fx = pose.get(f'forearm.{s}', (0, 0, 0))[0]
+        a, b = THRI_FOLD[f'upper_arm2.{s}'], THRI_FOLD[f'forearm2.{s}']
+        up = (a[0] + 0.6 * ux, 0.6 * uy, a[2] + 0.6 * uz)
+        fore = (min(b[0] + 0.4 * (fx + 20), -10), 0, 0)
+        if seq in ('attack', 'jab'):
+            # the weapon arm's forward swing (negative X) drives both lower claws: a grab under the blow
+            rx = pose.get('upper_arm.R', (0, 0, 0))[0]
+            reach = max(0.0, min(1.0, -rx / 100))
+            up = (a[0] - 50 * reach, 0, a[2] * (1 - reach))
+            fore = (b[0] + 70 * reach, 0, 0)
+        out[f'upper_arm2.{s}'], out[f'forearm2.{s}'] = up, fore
+    hx, hy, hz = pose.get('hips', (0, 0, 0))
+    # lying (the FLAT-based keys of die, getup, sleep, twitch): the abdomen folds down along the legs, or it
+    # stands up off the ground; -X lowers its tip
+    lying = pose.get('foot.L') == FLAT['foot.L']
+    out['abdomen'] = ((-55 if lying else -12 if seq == 'die' else 4) - hx, -1.5 * hy, -1.5 * hz)
+    return out
+
+
+# --body name: (bones, parts or None for a hidden rig that only drives another body, pose derivation)
+FIGURES = {'mannequin': (BONES, mannequin_parts, None), 'thrikreen': (THRI_BONES, thrikreen_parts, thrikreen_pose)}
+DERIVE = None      # the --body figure's pose derivation (FIGURES), applied by animate
+
+
+def build_figure(parts_too=True, figure='mannequin'):
+    """A figure: an armature under the 'facing' empty (FIGURES[figure] bones), plus its body parts unless
+    parts_too is False (then the armature only supplies rest axes for Retarget and is hidden)."""
+    bones, make_parts, _ = FIGURES[figure]
+    global FALL
+    # fall (world axes: the death fall, the walk bob) > facing (the IE direction) > the rig
+    FALL = bpy.data.objects.new('fall', None)
+    bpy.context.scene.collection.objects.link(FALL)
+    facing = bpy.data.objects.new('facing', None)
+    bpy.context.scene.collection.objects.link(facing)
+    facing.parent = FALL
+    arm_data = bpy.data.armatures.new('rig')
+    arm = bpy.data.objects.new('rig', arm_data)
+    bpy.context.scene.collection.objects.link(arm)
+    arm.parent = facing
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode='EDIT')
+    for name, (h, t, p) in bones.items():
+        b = arm_data.edit_bones.new(name)
+        b.head, b.tail = h, t
+        if p:
+            b.parent = arm_data.edit_bones[p]
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for pb in arm.pose.bones:
+        pb.rotation_mode = 'XYZ'
+    if not parts_too:
+        arm.hide_render = True
+        return facing, arm
+
     bpy.context.view_layer.update()
-    for bone, kind, size, centre, mat in parts:
+    for bone, kind, size, centre, mat, *rot in make_parts():
         if kind == 'cube':
             bpy.ops.mesh.primitive_cube_add(size=1, location=centre)
         elif kind == 'sphere':
@@ -164,6 +268,8 @@ def build_figure(parts_too=True):
             bpy.ops.mesh.primitive_cylinder_add(radius=1, depth=1, vertices=12, location=centre)
         o = bpy.context.active_object
         o.scale = size
+        if rot:
+            o.rotation_euler = [math.radians(a) for a in rot[0]]
         o.data.materials.append(mat)
         bpy.ops.object.shade_smooth()
         bpy.context.view_layer.update()
@@ -608,7 +714,7 @@ def animate(arm):
         f0 = 1 + i * SPAN
         start[seq] = f0
         for k, pose, *obj in KEYS[seq](n):
-            key_pose(arm, f0 + k, pose, *obj)
+            key_pose(arm, f0 + k, DERIVE(seq, pose) if DERIVE else pose, *obj)
     return start
 
 
@@ -654,7 +760,7 @@ def setup_scene():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    global TARGET
+    global TARGET, DERIVE
     sc, cam = setup_scene()
     if BODY == 'mpfb':
         facing, arm = build_figure(parts_too=False)
@@ -662,14 +768,15 @@ def main():
         TARGET = Retarget(arm, rig, MPFB_BONES, MPFB_ARM_DOWN)
         gear = build_gear(arm, rig, MPFB_GEAR_BONES, GEAR_NAMES)
     else:
-        facing, arm = build_figure()
+        facing, arm = build_figure(figure=BODY)
+        DERIVE = FIGURES[BODY][2]
         gear = build_gear(arm, arm, {}, GEAR_NAMES)
     body = [o for o in sc.objects if o.type == 'MESH' and o.name not in gear and not o.hide_render]
     start = animate(arm)
     from bpy_extras.object_utils import world_to_camera_view
     feet = world_to_camera_view(sc, cam, Vector((0, 0, 0)))
     anchor = (round(feet.x * SIZE), round((1 - feet.y) * SIZE))
-    info = {'size': SIZE, 'elev': ELEV, 'ppm': PPM, 'stretch': STRETCH,'engine': sc.render.engine, 'anchor': anchor,
+    info = {'size': SIZE, 'elev': ELEV, 'ppm': PPM, 'stretch': STRETCH,'engine': sc.render.engine, 'anchor': anchor, 'body': BODY,
             'blender': bpy.app.version_string, 'seqs': {},
             'roles': list(ROLES), 'role_rgb': [[255 * c for c in rgb] for rgb in ROLE_RGB]}
     seqs = {s: n for s, n in SEQS.items() if not ONLY or s in ONLY}

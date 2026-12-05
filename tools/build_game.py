@@ -22,6 +22,7 @@ import contextlib, json, multiprocessing, os, re, shutil, struct, sys, time, typ
 from concurrent.futures import ProcessPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__))
 import buildstamp
+from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
 import actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, portraits, pregens, rules, spells, sprites, startui, storeui, traps
@@ -150,7 +151,7 @@ def extract(regions=None):
     itms, nicons = items.convert(g, recs, bino, strref)
     print(f'  {len(itms)} items ({len(recs) - len(itms)} scenery records skipped), {nicons} icons')
     # DS1 races, classes and ability rules as BG2-style chargen tables
-    print(f"  {len(rules.write(bino, strref, os.path.join(DS1_DATA, 'DSUN.EXE')))} rule tables")
+    print(f"  {len(rules.write(bino, strref, game_file(DS1_DATA, 'DSUN.EXE')))} rule tables")
     strref.write(os.path.join(src, 'bin', 'dialog.tlk'))
     open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
     # start: DS1 new game is region 42 at (488, 152) original px (yuan-ti dsun-exe-reference: DS:117E/1180), in the pen
@@ -286,6 +287,10 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             with open(os.path.join(bino, effect_name(oid) + '.BAM'), 'wb') as f:
                 f.write(sprites.effect_bam(g.objex, oid, g.world_pal))
     print(f'  {len(effects) - len(no_art)} placed effects' + (f' (no OJFF: {no_art})' if no_art else ''))
+    if game == 'ds1':   # DS1 spell hit visuals (spells.HIT_FX; the SPLs play them with opcode 215)
+        for oid in sorted({o for o, _ in spells.HIT_FX.values()}):
+            with open(os.path.join(bino, spells.hit_fx_name(oid) + '.BAM'), 'wb') as f:
+                f.write(sprites.effect_bam(g.objex, oid, g.world_pal, min_frames=spells.FX_FRAMES))
     # object-trigger dispatch scripts -> the CRE's override script slot (0x248)
     nset = 0
     for oid, sname in obj_scripts.items():
@@ -335,7 +340,7 @@ def refresh_rules():
     if stamp.get('demo') is not None and stamp['demo'] != SOURCES['demo']:
         sys.exit(f'the GemRB demo files Stage A read differ in {GEMRB}: run build_game.py ab')
     bino = os.path.join(SRCDIR, 'bin', 'override')
-    exe = os.path.join(DS1_DATA, 'DSUN.EXE')
+    exe = game_file(DS1_DATA, 'DSUN.EXE')
     if changed:
         blob = stamp['files'].get('tools/rules.py')
         old = types.ModuleType('rules_at_stage_a')

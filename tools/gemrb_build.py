@@ -19,7 +19,9 @@ VCPKG_TOOLCHAIN = r'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildToo
 BUILD_ROOT = os.path.join(paths.ROOT, 'gemrb-build')
 VCPKG_INSTALLED = os.path.join(BUILD_ROOT, 'vcpkg_installed')
 RUNTIME = os.path.join(BUILD_ROOT, 'runtime')   # DLLs taken from the shipped binary (use_shipped_runtime)
-LIVE_TESTS_CMAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gemrb_live_tests.cmake')
+# The main checkout's copy, not this file's: CMake keeps the path in the build's cache, and a worktree's copy
+# vanishes with the worktree, after which every later build of that GemRB fails to configure.
+LIVE_TESTS_CMAKE = os.path.join(paths.MAIN, 'tools', 'gemrb_live_tests.cmake')
 # Suites of the guarded files: all but SaveGameTest load the demo game through ../../tester.cfg; SaveGameTest
 # skips unless tests/resources/saves/saveTesting.ini names real game folders.
 LIVE_SUITES = ('MapTest', 'MovementTest', 'BumpTest', 'TraversabilityLiveTest', 'GameTest', 'SaveGameTest')
