@@ -50,6 +50,8 @@ Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified f
   - after (fix): `PASS expects 1/1`: the save is written and listed by `GetSaveGames`.
 - `tools/upstream_check.py lint` on the rebased branch: 0 findings. Issue/PR drafts in `pr-text` now give the console steps.
 
+**Verifier fail 1 fixed (2026-12-05):** added `verify_none` (the proof is the repro against two GemRB builds, outside the stock suite receipt); merged main (`8ad7181`, which fixed `ds2_death_give` via ship-getpc-onlyalive); suites on that merge: DS1 135/135, DS2 17/18 with only `ds2_journal_end` failing, as in main's own receipt (`17a71fb`).
+
 ## Verifier
 
 ### Verifier fail 1 (2026-12-05)
