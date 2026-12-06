@@ -328,12 +328,13 @@ def _who_actions(who, action):
 NEW, ALL, PARTY = 9999, 32767, 32766          # GIVE from 9999 creates; TAKE to 9999 destroys; count 32767 = all
 
 
-def _item(e, env=None):
+def _item(e, env=None, chunk=None):
     """Item expression -> (object id, ITM resref or None). obj_special(0x27).72 in a USEWITH handler is the
     item used (GPL 124@0x033f: TAKE(32767, obj_special(0x27).0, 32766, 9999) takes the relic)."""
-    oid = _object_id(e)
+    oid = _static_object_id(e, env, chunk) if chunk is not None else _object_id(e)
     u = _unwrap(e)
-    if oid is None and env and env.get('_usewith_item') is not None and u[0] == 'field'             and u[1] == ('special', 0x27) and C.fpath(u) == C.F_ID:
+    if oid is None and env and env.get('_usewith_item') is not None and u[0] == 'field' \
+            and u[1] == ('special', 0x27) and C.fpath(u) == C.F_ID:
         oid = env['_usewith_item']
     return oid, (C.item_res(oid) if oid is not None else None)
 
@@ -343,7 +344,7 @@ def _is_party(e, env, chunk):
     return C.static(e, env, chunk) == PARTY or e == ('var', 'gname', 5)
 
 
-def _give(ins, env, chunk):
+def _give(ins, env, chunk, ctx):
     """GIVE(count, item, to, from) -> actions; the GPL result (items moved) is the count."""
     cnt, item, to, frm = ins.args[:4]
     c = C.static(cnt, env, chunk)
@@ -352,12 +353,24 @@ def _give(ins, env, chunk):
         # DS2 death handler (GPL 123@0x032e, GPL 80@0x00cd): moves all items from the dead creature into a
         # cloned Body container. GemRB already drops a dead actor's inventory at its feet (Actor::CheckOnDeath).
         return [], None
-    oid, res = _item(item, env)
+    oid, res = _item(item, env, chunk)
+    if res is None:
+        # GPL 185 stocks merchants with item and receiver swapped: GIVE(n, gname[7], name(-item), 9999)
+        alt_oid, alt_res = _item(to, env, chunk)
+        if alt_res is not None and _obj_ref(item, env, chunk, ctx) is not None:
+            oid, res, to = alt_oid, alt_res, item
     if not isinstance(c, int) or oid is None:
         return [], 'GIVE of a computed item/count'
     if res is None:
         return [], f'GIVE of object {oid}, which is no converted item'
-    tgt = C.obj_ref(to, env, chunk)
+    if C.static(to, env, chunk) == NEW:
+        if _is_party(frm, env, chunk):
+            return ([f'DestroyPartyItem("{res}",1)'] if c == ALL else [f'DestroyPartyItem("{res}",0)'] * max(1, c)), None
+        src = _obj_ref(frm, env, chunk, ctx)
+        if src is None:
+            return [], 'GIVE from a computed object'
+        return _who_actions(src, f'DestroyItem("{res}")') * (1 if c == ALL else max(1, c)), None
+    tgt = _obj_ref(to, env, chunk, ctx)
     if tgt is None:
         return [], 'GIVE to a computed object'
     if env.get('_dead') is not None and C.obj_id(to, env, chunk) == env['_dead']:
@@ -370,7 +383,7 @@ def _give(ins, env, chunk):
         return [f'GiveItemCreate("{res}",{tgt},0,0,0)'] * max(1, c), None
     if _is_party(frm, env, chunk):                     # the party hands it over: the receiver takes it
         return _who_actions(tgt, f'TakePartyItemNum("{res}",{c})'), None
-    src = C.obj_ref(frm, env, chunk)
+    src = _obj_ref(frm, env, chunk, ctx)
     if src is None:
         return [], 'GIVE from a computed object'
     return _move(src, tgt, res, max(1, c)), None
@@ -382,13 +395,13 @@ def _move(src, dst, res, n):
     return (_who_actions(src, f'DestroyItem("{res}")') + [f'GiveItemCreate("{res}",{dst},0,0,0)']) * n
 
 
-def _take(ins, env, chunk):
+def _take(ins, env, chunk, ctx):
     """TAKE(count, item, from, to)."""
     cnt, item, frm, to = ins.args[:4]
     c = C.static(cnt, env, chunk)
     if C.static(item, env, chunk) == ALL:
         return [], 'TAKE of every item'
-    oid, res = _item(item, env)
+    oid, res = _item(item, env, chunk)
     if not isinstance(c, int) or oid is None:
         return [], 'TAKE of a computed item/count'
     if res is None:
@@ -397,30 +410,30 @@ def _take(ins, env, chunk):
     if _is_party(frm, env, chunk):
         if t == NEW:
             return ([f'DestroyPartyItem("{res}",1)'] if c == ALL else [f'DestroyPartyItem("{res}",0)'] * c), None
-        dst = C.obj_ref(to, env, chunk)
+        dst = _obj_ref(to, env, chunk, ctx)
         if dst is None:
             return [], 'TAKE to a computed object'
         return _who_actions(dst, f'TakePartyItemAll("{res}")' if c == ALL else f'TakePartyItemNum("{res}",{c})'), None
-    src = C.obj_ref(frm, env, chunk)
+    src = _obj_ref(frm, env, chunk, ctx)
     if src is None:
         return [], 'TAKE from a computed object'
     if t == NEW:
         return _who_actions(src, f'DestroyItem("{res}")') * (1 if c == ALL else c), \
             ('TAKE of all of an item from an object destroys one' if c == ALL else None)
-    dst = C.obj_ref(to, env, chunk)
+    dst = _obj_ref(to, env, chunk, ctx)
     if dst is None:
         return [], 'TAKE to a computed object'
     return _move(src, dst, res, 1 if c == ALL else c), None
 
 
-def _drop(ins, env, chunk):
+def _drop(ins, env, chunk, ctx):
     """DROP(count, item, who): only 'everything' (32767, 32767) maps (DropInventory)."""
     cnt, item, who = ins.args[:3]
     if C.static(cnt, env, chunk) != ALL or C.static(item, env, chunk) != ALL:
         return [], 'DROP of a single item'
     if C.static(who, env, chunk) == PARTY:
         return [f'ActionOverride(Player{i},DropInventory())' for i in range(1, 7)], None
-    w = C.obj_ref(who, env, chunk)
+    w = _obj_ref(who, env, chunk, ctx)
     if w is None:
         return [], 'DROP by a computed object'
     return _who_actions(w, 'DropInventory()'), None
@@ -585,7 +598,7 @@ def map_action(ins, env, chunk, ctx):
         from translate import stores
         return stores.shop_action(ins, ctx)
     if n in ITEM_OPS:
-        return ITEM_OPS[n](ins, env, chunk)
+        return ITEM_OPS[n](ins, env, chunk, ctx)
     if n in ENTITY:
         return _register(ins, env, chunk, ctx)
     if n == 'CLEAR_LOS':
