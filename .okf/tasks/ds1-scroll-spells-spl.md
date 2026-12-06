@@ -3,7 +3,7 @@ type: task
 title: 'DS1: convert the 18 scroll spells without an SPL so their scrolls can be copied'
 description: 'Only Turn Pebble to Boulder (DSSP054) of the 19 DS1 wizard scroll spells has an SPL, so the other 18 scrolls stay plain items with no cast or learn header. Convert those spells in tools/spells.py.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: ds1-scroll-learning-int
 priority: 5
 size: L
@@ -26,3 +26,9 @@ generated:
 
 ## Done when
 All 19 DS1 wizard scrolls are copyable and castable, and all scenarios pass.
+
+## Outcome (2026-12-06)
+- `spells.SPELLS` has the 18 spells (36 DS1 SPLs); effects, durations, charges and per-level ranges from DSUN.EXE's power records as yuan-ti reads them; mapping in [creature spell sets](/gameplay/creature-spell-sets.md) "DS1 scroll spells". `HIT_FX` read from the exe (four helps have no hit object: sound only). Summons (opcode 67, the three Monster Summoning III creatures split the shared roll) appear at the caster; `build_game` builds their CREs (D1C00153 was placed nowhere). Self spells target the caster in the SPL and the scroll's cast header. Enlarge and Wall of Fog are castable and do nothing (DS1's Enlarged only scales hide/climb; a wall object).
+- Checks: `spells.py --selftest` ok (new checks: every scroll spell has an SPL, Color Spray's fixed cone, summon probabilities, Armor sound-only, Stoneskin skins); DS2 SPLs/PROs and the 18 old DS1 SPLs are byte-identical to main. `difficulty_monster_tohit` now wants exactly DI01400-DI01418 readable; `scroll_learning` checks Armor's scroll teaches DSSP001.
+- Approach 3 (PC preservers): a preserver who reads a scroll gets the spell in GemRB's mage spellbook (`scroll_learning`), so copying works with no chargen spells; giving new preservers starting spells is outside this task.
+- Follow-ups: [ds1-hold-undead-only](/tasks/ds1-hold-undead-only.md), [ds1-scroll-spell-scenarios](/tasks/ds1-scroll-spell-scenarios.md).

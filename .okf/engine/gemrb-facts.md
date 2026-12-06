@@ -62,6 +62,7 @@ All entries below were checked on 2026-12-04 (gemrb-facts-for-ship) unless dated
 - **`GemRB.MoveToArea` / does it reposition the party?** No: it removes each actor from its map and `AddActor`s it to the new one with its old `Pos`. `plugins/GUIScript/GUIScript.cpp:8082`. master: yes (`:8069`).
 - **`Selectable::IsOver` / what does a click hit?** The selection circle around `Pos` (±16×±12 for circle size < 2), not the sprite. `core/Scriptable/Selectable.cpp:83-90`. master: yes (`:69`).
 - **`Actor::RefreshPCStats` / thief-skill bonus for non-thieves?** Every actor gets the `GetSkillBonus` (dex and race tables) on its thief skills, with 0 thief levels too ([skill-checks](/decisions/skill-checks.md)). `core/Scriptable/Actor.cpp:3077-3084`. master: yes (`:3135`).
+- **Opcode 67 summon: how long, whose side?** Param2 picks the EA (0, 1, 3, 6 ally; 5 enemy; 2, 4 the CRE's own), and `EffectQueue::CreateUnsummonEffect(fx)` gives the creature an unsummon timed by the effect's own duration, so a timing-0 opcode 67 lasting N s removes it after N s; it appears at `fx->Pos` ([ds1-scroll-spells-spl](/tasks/ds1-scroll-spells-spl.md)). `plugins/FXOpcodes/FXOpcodes.cpp:2924-2945`.
 
 ## Rest and journal
 - **`Game::RestParty` / how long?** Always 8 hours of `Time.hour_size` (rest-until-healed loops in 8-hour steps). `core/Game.cpp:1933`, `:1962-1963`. master: yes (`:1949`).
