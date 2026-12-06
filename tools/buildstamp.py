@@ -19,7 +19,8 @@ INPUTS = ('tools', 'gemrb', 'patches')
 # A tools/*.py file is a build input only if build_game.py or build_ds2.py imports it, directly or through other
 # modules (build_modules(): found from the source, so a new test or dev tool never triggers a rebuild). Other files
 # under tools/ count, except these, which no build reads; the two .py ones are imported but do not shape the output.
-NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/run_capture.ps1', 'tools/tracy/')
+NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/run_capture.ps1', 'tools/tracy/',
+             'tools/lib_ticks/')
 TOOLS = os.path.join(paths.CHECKOUT, 'tools')
 BUILD_ENTRIES = ('tools/build_game.py', 'tools/build_ds2.py')
 GUI_PREFIX = 'gemrb/GUIScripts/'   # the harness syncs these into a build itself

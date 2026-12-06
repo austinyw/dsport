@@ -43,6 +43,15 @@ LEFT_PANEL = (20, 70, 290, 282)   # the left pane only (identify: the results be
 RIGHT_PANEL = (330, 70, 290, 282)  # the right pane only (drinks: the rumours beside the drink list)
 DRUNK = 80                 # IE_INTOXICATION above which the keeper serves no more (GUISTORE.py's limit)
 RUMOURS_SHOWN = 3          # the newest rumours the panel keeps
+ROOM_NAMES = ("Peasant", "Merchant", "Noble", "Royal")
+ROOM_DESCS = (
+	"A straw mat in a shared corner. Little more than shade from the sun and a roof for the night.",
+	"A clean bunk behind a latched door, with a pitcher of wash water and quiet enough to sleep.",
+	"A cool, shaded stone chamber with thick bedding, fresh water and a heavy bolt on the door.",
+	"The finest suite in the house: woven rugs, cool stone, spiced water and undisturbed rest.",
+)
+ROOM_HEAL_FALLBACK = (2, 5, 12, 0)   # restheal.2da fallback (HP healed; 0 = full heal)
+REST_CHECKS = 18           # RestChecks::Scattered (2) | RestChecks::NoRepeats (16) (GUISTORE.py)
 
 
 def ShopControls():
@@ -65,10 +74,12 @@ def ViewControls(action):
 	if action == DRINK:   # BG2's drinks screen: the drink list left, the rumours right (task tavern-drinks-rumors)
 		return [BTN_BUY, LBL + 1, LBL + 0x30, SB_LEFT] + [LEFT + i for i in range(ROWS)] + \
 			[LBL + LEFT + i for i in range(ROWS)]
+	if action == RENT:    # BG2's rooms screen: the four rooms left, description + Cost + Rent right (task tavern-rooms)
+		return [BTN_SELL, LBL + 1, LBL + 0x31] + [LEFT + i for i in range(4)] + [LBL + LEFT + i for i in range(4)]
 	return []
 
 S = {"win": None, "store": None, "pc": 0, "slots": [], "paused": False, "buy": 0, "sell": 0, "view": BUYSELL,
-     "drink": -1, "rumours": []}
+     "drink": -1, "rumours": [], "room": -1, "rented": ""}
 
 
 def OpenStoreWindow():
@@ -171,6 +182,8 @@ def ShowService(action, fresh=False):
 	S["view"] = action
 	shop = action == BUYSELL
 	ident = action == IDENTIFY
+	drink = action == DRINK
+	rent = action == RENT
 	shown = ViewControls(action)
 	for cid in ShopControls():
 		win.GetControl(cid).SetVisible(cid in shown)
@@ -178,22 +191,22 @@ def ShowService(action, fresh=False):
 		b = win.GetControl(SERVICE + i)
 		b.SetState(IE_GUI_BUTTON_SELECTED if b.Value == action else IE_GUI_BUTTON_ENABLED)
 	b = win.GetControl(BTN_SELL)
-	b.SetText("Identify" if ident else "Sell")
-	b.OnPress(IdentifyPressed if ident else SellPressed)
-	drink = action == DRINK
+	b.SetText("Identify" if ident else "Rent" if rent else "Sell")
+	b.OnPress(IdentifyPressed if ident else RentPressed if rent else SellPressed)
 	b = win.GetControl(BTN_BUY)
 	b.SetText("Drink" if drink else "Buy")
 	b.OnPress(DrinkPressed if drink else BuyPressed)
-	win.GetControl(LBL + 1).SetText("Drinks" if drink else "Merchant's wares")
+	win.GetControl(LBL + 1).SetText("Drinks" if drink else "Rooms" if rent else "Merchant's wares")
 	S["drink"], S["rumours"] = -1, []
+	S["room"], S["rented"] = -1, ""
 	for i in range(ROWS):
 		win.GetControl(RIGHT + i).OnPress(SelectIdentify if ident else SelectSell)
 		b = win.GetControl(LEFT + i)
-		b.OnPress(SelectDrink if drink else SelectBuy)
-		b.OnRightPress(None if drink else InfoBuy)
+		b.OnPress(SelectDrink if drink else SelectRoom if rent else SelectBuy)
+		b.OnRightPress(None if (drink or rent) else InfoBuy)
 	GemRB.SetVar("DSStoreLeftTop", 0)
 	panel = win.GetControl(PANEL)
-	x, y, w, h = LEFT_PANEL if ident else RIGHT_PANEL if drink else FULL_PANEL
+	x, y, w, h = LEFT_PANEL if ident else RIGHT_PANEL if (drink or rent) else FULL_PANEL
 	panel.SetPos(x, y)
 	panel.SetSize(w, h)
 	panel.SetVisible(not shop)
@@ -292,6 +305,9 @@ def Redraw():
 		return
 	if S["view"] == DRINK:
 		RedrawDrinks(win, st)
+		return
+	if S["view"] == RENT:
+		RedrawRooms(win, st)
 		return
 	if S["view"] != BUYSELL:
 		return   # another service's panel is shown: the (hidden) lists stay hidden
@@ -604,6 +620,99 @@ def DrinkPressed():
 	Update()
 
 
+# ---------------------------------------------------------------- rooms (task tavern-rooms)
+# BG2's rooms screen: four room qualities (Peasant, Merchant, Noble, Royal); unavailable ones are disabled.
+# Renting pays the price and rests the party via GemRB.RestParty (healing from restheal.2da: 0 = full heal;
+# dream = -1 skips BG2's RESTINN movie while still firing PartyRested so BALDUR.bcs advances the DS clock).
+
+def RoomHeal(index):
+	"""HP healed per rest for room quality index (0..3), from restheal.2da (0 = full heal)."""
+	try:
+		tbl = GemRB.LoadTable("restheal")
+		if tbl:
+			return tbl.GetValue(index, 0, GTV_INT)
+	except Exception:
+		pass
+	return ROOM_HEAL_FALLBACK[index]
+
+
+def RentPanel(win, st):
+	prices = st.get("StoreRoomPrices") or ()
+	S["room"] = next((i for i, p in enumerate(prices[:4]) if p is not None), -1)
+
+
+PANELS[RENT] = RentPanel
+
+
+def RedrawRooms(win, st):
+	prices = st.get("StoreRoomPrices") or (None, None, None, None)
+	for i in range(4):
+		btn, lbl = win.GetControl(LEFT + i), win.GetControl(LBL + LEFT + i)
+		btn.SetItemIcon("")
+		btn.SetText("")
+		btn.SetVisible(True)
+		p = prices[i] if i < len(prices) else None
+		if p is None:
+			btn.SetState(IE_GUI_BUTTON_DISABLED)
+			lbl.SetText("%s\nnot offered" % ROOM_NAMES[i])
+		else:
+			btn.SetState(IE_GUI_BUTTON_SELECTED if i == S["room"] else IE_GUI_BUTTON_ENABLED)
+			heal = RoomHeal(i)
+			bonus = "full heal" if heal == 0 else "+%d HP" % heal
+			lbl.SetText("%s\n%d gold (%s)" % (ROOM_NAMES[i], p, bonus))
+	r = S["room"]
+	avail = 0 <= r < len(prices) and prices[r] is not None
+	price = prices[r] if avail else 0
+	win.GetControl(LBL + 0x31).SetText("Cost: %d" % price)
+	ok = avail and price <= GemRB.GameGetPartyGold()
+	win.GetControl(BTN_SELL).SetState(IE_GUI_BUTTON_ENABLED if ok else IE_GUI_BUTTON_DISABLED)
+	panel = win.GetControl(PANEL)
+	if S["rented"]:
+		panel.SetText(S["rented"])
+	elif avail:
+		heal = RoomHeal(r)
+		eff = "Heals the party to full health." if heal == 0 else "Restores %d HP to each party member." % heal
+		panel.SetText("%s room\n\n%s\n\n%s\nRest 8 hours, recharge spells." % (ROOM_NAMES[r], ROOM_DESCS[r], eff))
+	else:
+		panel.SetText("No rooms are offered here.")
+
+
+def SelectRoom(btn):
+	i = btn.Value
+	prices = S["store"].get("StoreRoomPrices") or ()
+	if 0 <= i < len(prices) and prices[i] is not None:
+		S["room"] = i
+		S["rented"] = ""
+		Redraw()
+
+
+def RentPressed():
+	"""Pay for the selected room and rest the party (RestChecks Scattered|NoRepeats, healing from restheal.2da)."""
+	st, r = S["store"], S["room"]
+	prices = st.get("StoreRoomPrices") or ()
+	if not (0 <= r < len(prices) and prices[r] is not None):
+		return
+	price = prices[r]
+	gold = GemRB.GameGetPartyGold()
+	if price > gold:
+		return
+	heal = RoomHeal(r)
+	info = GemRB.RestParty(REST_CHECKS, -1, heal)
+	if info.get("Error"):
+		err = info.get("ErrorMsg")
+		S["rented"] = GemRB.GetString(err) if err else "You cannot rest right now."
+		Redraw()
+		return
+	GemRB.GameSetPartyGold(gold - price)
+	S["rented"] = "Rested for 8 hours in a %s room.\n%s" % (
+		ROOM_NAMES[r].lower(), "Everyone is fully healed." if heal == 0 else "Recovered up to %d HP." % heal)
+	print("[DSStore] rented room %d, heal %d, gold %d" % (r, heal, GemRB.GameGetPartyGold()))
+	if info.get("Cutscene"):
+		CloseStoreWindow()
+	else:
+		Update()
+
+
 def Unselect(pc):
 	"""Drop all selections, so none carries over to another character or the next visit. Covers the
 	identify marks too: GemRB 0.9.5's IsValidStoreItem reports SHOP_SELECT on any selected item (even one
@@ -675,6 +784,15 @@ def HarnessDrink(index):
 	Redraw()
 	SelectDrink(S["win"].GetControl(LEFT + index - (GemRB.GetVar("DSStoreLeftTop") or 0)))
 	DrinkPressed()
+	return S["win"].GetControl(PANEL).QueryText()
+
+
+def HarnessRent(room):
+	"""What a player does on the rooms screen: click the room's row, then Rent. Returns the panel text."""
+	if S["view"] != RENT:
+		ShowService(RENT)
+	SelectRoom(S["win"].GetControl(LEFT + room))
+	RentPressed()
 	return S["win"].GetControl(PANEL).QueryText()
 
 
