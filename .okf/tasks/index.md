@@ -6,9 +6,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at c80f141d: **1832** untranslated GPL sites (-10 since 96bce4f7); 577 conditions assumed true, 392 bodies skipped. Biggest: condition: comparison (...) 432, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
+* **DS1** at 87381930: **1832** untranslated GPL sites (no change since c80f141d); 577 conditions assumed true, 392 bodies skipped. Biggest: condition: comparison (...) 432, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at c80f141d: **4703** untranslated GPL sites (-79 since 96bce4f7); 1202 conditions assumed true, 846 bodies skipped. Biggest: assignment not expressible 967, condition: comparison (...) 917, condition: lnum[N] holds a value the engine computed 451.
-* **Progress**: 635 of 869 tasks done (+49 done, +49 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -38,7 +37,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Harness: run window-free scenarios on SDL's dummy video driver (no window, no GPU)](harness-dummy-video.md) - A probe (2026-12-05) ran 55 DS1 scenarios on a no-OpenGL GemRB with SDL_VIDEODRIVER=dummy: 55/55 pass, 9% less time, no window at all. Make it a harness mode, used automatically for scenarios that send no window input, so each run costs less and more workers fit. (P3, M)
 * [Rest only at DS1 fire rings, with DS1's healing](rest-fire-rings-healing.md) - DS1 rests only at a fire ring, and its rest casts the party's cure spells rather than healing everyone to full. The port lets the party rest in every area, and GemRB's rest heals to full. (P3, M)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
-* [session.py: a bare tests/scenarios touch means "adds a new scenario" and does not clash](touches-scenario-dir-new-file.md) - clash() treats a bare tests/scenarios entry as every scenario file, blocking dozens of tasks; read it as "adds a new file" instead. (P3, S)
 * [Art: DS-style art for the new UI windows](art-ui-panels.md) - Cut and assemble the DS1 frame and button art the UI mix windows need (portrait column, action bar, menu buttons, record, spellbook, map, journal) so they share one look. (P4, M)
 * [Combat: a natural 20 hits but does not double damage (DS1)](combat-crit-no-double.md) - In DS1 a natural 20 always hits and a natural 1 always misses, with no damage doubling. GemRB doubles the damage on a natural 20. (P4, S)
 * [Combat: DS1 flank bonus and thief backstab from behind](combat-flank-backstab.md) - DS1 gives +2 to hit when an attacker strikes from the direction the target was last hit from; a thief there with a small weapon gets another +2 and backstab damage. GemRB has no flank bonus and backstabs only from invisibility. (P4, M)
@@ -524,6 +522,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Strength gives no to-hit or damage bonus (demo strmod.2da)](strength-bonus-table.md) - The build copies the GemRB demo's strmod.2da, which has a single row: no creature or PC gets the 2e Strength to-hit/damage bonus. Write the 2e (DS) tables. (P3, S)
 * [Task gate: keep a task unclaimable until N worker runs have finished](task-run-count-gate.md) - Add an optional frontmatter gate (e.g. wait_runs: 50, wait_since: <timestamp>) that okf_tasks.bucket() treats as blocked until summary.log holds N DONE lines after the timestamp; then put doc-usage-after back to open with it. (P3, S)
 * [Token review 2026-12-03: report tool, pydef, doc reads](token-review-2026-12-03.md) - First run of the recurring token-usage-review: a report tool over the worker logs, a Python outline/def reader, and a follow-up to slim the start-of-session docs. (P3, S)
+* [session.py: a bare tests/scenarios touch means "adds a new scenario" and does not clash](touches-scenario-dir-new-file.md) - clash() treats a bare tests/scenarios entry as every scenario file, blocking dozens of tasks; read it as "adds a new file" instead. (P3, S)
 * [Profiling with Tracy](tracy-profiling.md) - Build GemRB with its Tracy profiler support and document how to profile the Dark Sun port (area load, script rounds, rendering). (P3, M)
 * [Push and open the PR: Upstream PR: BIKPlayer is never built with MSVC](upstream-bik-msvc-ldexpf-submit.md) - The user pushes pr-bik-msvc-ldexpf and opens the issue and PR prepared by upstream-bik-msvc-ldexpf; a short session records the links. (P3, XS)
 * [PR #2594 review round 2: dlfcn.h check only in CONFIGURE_LINKING](upstream-efx-configure-order-review2.md) - lynx asks on #2594 whether the dlfcn.h check can now leave config.cmake. It can: the standalone Apple project it was kept for already fails on master. Move the check to the top of CONFIGURE_LINKING, drop it from config.cmake, amend, retest. (P3, S)
