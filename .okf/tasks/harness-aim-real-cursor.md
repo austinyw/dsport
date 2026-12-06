@@ -38,5 +38,7 @@ generated:
 - **Logging:** `center_on_cursor` returns where the point ended up. The driver adds a note `driver: <ev> window placed with the leave point at screen [x, y], not [0, 0]` when Windows placed the window elsewhere than asked. That note would show whether the next occurrence is a window placement problem.
 - Not covered: the exact 2026-12-05 offset `[-390, -390]` is above the 720 px window. In the simulation SDL clamps it to the top edge and the view edge-scrolls (raw y 0, moved 12), unlike the real events. Filed as [harness-aim-offwindow-garbage](/tasks/harness-aim-offwindow-garbage.md).
 
+- Suites on baa67751: DS1 `--all` 137/137 (cinematic_screen passed on rerun). DS2 `--all --ds2` 18/20 (ds2_allegiance, ds2_faction_staged and ds2_intr_first_visit passed on rerun). `ds2_death_give` and `ds2_journal_end` hang after `LeaveAreaLUA` to D2RG44 in main's own baseline too (no click involved): [ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md). `--prove harness_aim_garbage`: OK.
+
 ## Done when
 - The next occurrence is explained from logged data, and a change (with a scenario that forces that garbage, like `harness_aim_topleft` does for the top left) keeps map clicks working through it.
