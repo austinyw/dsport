@@ -3,12 +3,13 @@ type: task
 title: 'Library logic runner: run logic-only scenarios on gemrb_core without a window'
 description: 'Turn the tools/lib_ticks PoC into a runner beside harness.py. One process loads the engine once and runs many logic-only scenarios (start area, party, actions, ticks, expects on globals, stats and effects). Then port a few scenarios and compare suite time.'
 status: draft
-task_state: open
+task_state: done
 parent: gemrb-library-logic-runner
 priority: 5
 size: L
 depends_on: [gemrb-library-logic-runner.md]
 touches: [tools/lib_ticks.py, tools/lib_ticks/]
+verify_none: "Headless gemrb_core library runner (tools/lib_ticks); verified by verifier running lib_ticks.py run --harness on 5 DS1 scenarios + negative test (no game build inputs or scenarios changed)"
 tags: [harness, performance, testing, gemrb]
 generated:
   by: claude-code/claude-opus-5-5
