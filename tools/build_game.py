@@ -38,6 +38,7 @@ import paths, buildlock
 DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
 START_REGION = 0x2A                                     # DS1 opens in the arena
 START_PX = (488, 152)                                   # ... in its holding pen (original pixels)
+DS2_START_GOLD = 5000                                   # DS2's new-game party gold (ds2-captures.md "Default party")
 # Development builds trace dialog paths: every transition sets DT<dialog>, and the play cfg's DebugMode=4 logs it
 # to build/ds1/GemRB.log; read it with tools/plain/dlgtrace.py. Set DS_TRACE=0 for a clean build.
 # The test cfg sets no DebugMode: the harness reads DT<dialog> in-engine (DSHarness), and bits 4/8/16 only grow
@@ -583,6 +584,8 @@ def compile_game(lay=paths.DS1):
     gam = bytearray(open(os.path.join(DEMO, 'override', 'gem-demo.gam'), 'rb').read())
     for off in (0x40, 0x58):
         gam[off:off+8] = start.encode().ljust(8, b'\x00')
+    if lay.name == 'ds2':                  # DS2's new game: party gold 5,000 (captures "Default party"; its source,
+        struct.pack_into('<I', gam, 0x18, DS2_START_GOLD)   # exe or GPL, is not known)
     open(os.path.join(lay.ovr, 'darksun.gam'), 'wb').write(gam)
     # 4. our hand-written override files (gemrb.ini, 2DAs, ids) win over demo copies
     so = os.path.join(SRC, 'override')
