@@ -155,7 +155,7 @@ class InitBuilder:
         saved, saved_owner, saved_static = dict(C.GNAME_OBJECT), self.ctx.owner, dict(C.GNAME_STATIC)
         C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(self.gname)
         self.ctx.owner = self.owner
-        if self.host == 'region':                 # a move trigger fires in its own region: gname[4] (region) known
+        if self.host in C.REGION_HOSTS:           # runs only in its own region: gname[4] (region) known
             C.GNAME_STATIC[C.REG_REGION] = self.rid
         try:
             if stop is None:
