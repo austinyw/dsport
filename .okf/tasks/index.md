@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at db91944: **1895** untranslated GPL sites (no change since d132d86); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at db91944: **4878** untranslated GPL sites (no change since d132d86); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 601 of 826 tasks done (+15 done, +6 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 602 of 827 tasks done (+16 done, +7 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -61,7 +61,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Psionics: give the Telepathy powers their DS1 effects](psionics-effects-telepathy.md) - The Telepathy powers in DSPSION.2DA are stub SPLs with no effect. Give each its DS1 effect (damage, condition, duration, range, area) from the catalogue and psionics-ds1-rules. (P4, M)
 * [Psionics: PSPs as a spendable pool (max, spend, refuse when short, regain)](psionics-psp-pool.md) - Give each PC and psionic creature a PSP maximum and a current value, spend the cost when a power is used, refuse a power the PSPs cannot pay for, and regain PSPs as DS1 does. (P4, M)
 * [Raise Dead: DS1 costs 1 CON per raise, and CON caps the raises](raise-dead-con-loss.md) - In DS1 each successful raise costs the raised character 1 point of Constitution, and Constitution limits how often a character can be raised. The port has no raise spell yet; BG2's costs no CON. (P4, M)
-* [Give READ FIRST a gemrb-facts.md section slot for engine tasks](read-first-engine-facts-slot.md) - With the GemRB side fallback gone the GemRB slot fires for 1 of 213 tasks; check whether the best matching gemrb-facts.md section would be opened instead. (P4, S)
 * [Rules: level-up works for every DS class, multi-class and dual-class](rules-level-up-all-classes.md) - Level a PC of each DS class (fighter, gladiator, ranger, cleric, druid, preserver, thief, psionicist) and each multi-class combo through the real level-up screen, and fix what breaks. (P4, M)
 * [Thieves: BG-style stealth mode (Hide in Shadows / Move Silently), so backstab has an "unaware" target](thief-stealth-mode.md) - 2e backstab needs a target that is unaware of the thief. Athasian thieves have Move Silently and Hide in Shadows (Campaign Setting p167), which is what BG's stealth mode uses; GemRB already backstabs from that hidden state. Bring the stealth action to the darksun action bar. (P4, M)
 * [UI mix: lay out the in-game screen (DS panels with BG2 sidebars, action bar)](ui-mix-layout.md) - Design the in-game screen that mixes DS1 and BG2: where the portraits, menu buttons, action bar and message log sit, and which DS1 art frames them. Deliver mockups for the user to choose from. (P4, M)
@@ -238,6 +237,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: D2RG44 creature scripts of 27-60 MB freeze the game for minutes on entry](ds2-temple-creature-script-size.md) - DS438.BCS is 60 MB, and 13 more DS2 scripts are over 5 MB (438 MB in all). Most of it is clone allegiance lines repeated thousands of times. Entering the Temple of the Cosmos (D2RG44) parses them byte by byte and hangs for 2-6 minutes, so ds2_journal_end runs past its 360 s timeout. (P2, M, from ds2-journal-end-temple-quest)
 
 ### workflow
+* [READ FIRST: stop the UI mix tasks matching unrelated gemrb-facts.md entries](read-first-ui-mix-facts-misfire.md) - ui-journal-window, ui-map-window, ui-hotkeys and ui-portrait-column get a gemrb-facts.md line (CaseSensitive, death screen, reverb) at 0.76-0.90 that has nothing to do with the window. (P4, S, from read-first-engine-facts-slot)
 * [Re-check the READ FIRST pitfalls line after 10 runs that got one](read-first-pitfalls-usage-recheck.md) - Only 1 of 36 worker runs got a pitfalls line by 2026-12-06; once about 10 runs have one, measure again whether it is opened and right, and tune or drop kb.pitfall_hits. (P4, S, from read-first-pitfalls-usage)
 
 ### other
@@ -628,6 +628,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [RANGE between two non-party creatures, neither the owner](range-creature-pair.md) - RANGE(name(-A), name(-B)) op n where neither side is the owner or the party still raises "RANGE between objects the owner is not one of" (133 TODO lines in the DS1 BAFs, e.g. GPL 17@0x036b, lever 2268). (P4, M)
 * [Keep RANGE mirror counts right when the party leaves the creature's area](range-mirror-stale-count.md) - A DSRG<oid>_<r> count of a multiply placed creature stays at 1 after the party leaves its area (its script stops), and readers of such creatures have no InMyArea guard. (P4, S)
 * [Treat the owner's own name as Myself in RANGE](range-owner-self-name.md) - RANGE(gname[5], name(-2013)) in DS2013's own script still raises "RANGE between objects the owner is not one of": obj_ref gives "DS2013", not Myself. (P4, S)
+* [Give READ FIRST a gemrb-facts.md section slot for engine tasks](read-first-engine-facts-slot.md) - With the GemRB side fallback gone the GemRB slot fires for 1 of 213 tasks; check whether the best matching gemrb-facts.md section would be opened instead. (P4, S)
 * [Create README and bundle asset license](readme-and-licenses.md) - Write README.md referencing COPYING (GPL v2, matching GemRB), noting Dark Sun assets belong to their respective owners, and licensing bundled repo assets under CC BY-SA 4.0 with the license text in LICENSES/. (P4, S)
 * [record_dialog_starts fails under harness --all -j4 (ordered=False for the real click)](record-dialog-starts-parallel-flake.md) - The real click on DS318 records dialog_open ordered=False when four games run at once; alone it passes. (P4, S)
 * [Code and test audit of Claude/Opus work (Gemini/Antigravity only)](review-claude-work-gemini.md) - Gemini/Antigravity only — do not take in Claude Code/Opus. Audit code, commits, and harness scenarios written by Claude/Opus for bugs, sloppy or lazy implementations, and weak or misleading tests. (P4, M)

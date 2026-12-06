@@ -3,7 +3,7 @@ type: task
 title: 'Give READ FIRST a gemrb-facts.md section slot for engine tasks'
 description: 'With the GemRB side fallback gone the GemRB slot fires for 1 of 213 tasks; check whether the best matching gemrb-facts.md section would be opened instead.'
 status: draft
-task_state: open
+task_state: done
 parent: read-first-gemrb-page
 priority: 4
 size: S
@@ -31,3 +31,9 @@ shows up when it beats every other concept as the best match.
 ## Done when
 - Either the slot exists with sample counts in task-workflow.md's READ FIRST bullet, or the samples show it would
   misfire and that is written there.
+
+## Outcome (agent, 2026-12-06)
+No slot: the samples show it would misfire. Of 210 open/proposed/in-progress/needs-user tasks, 55 have a
+`gemrb-facts.md` section at `kb.FLOOR`; 21 already get it as a dsport concept line; a slot would add the other 34,
+of which 14 fit and 20 misfire, and the score does not separate them. Numbers and examples are in
+task-workflow.md's READ FIRST bullet. Follow-up: [read-first-ui-mix-facts-misfire](/tasks/read-first-ui-mix-facts-misfire.md).
