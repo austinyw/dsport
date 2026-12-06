@@ -3,7 +3,7 @@ type: task
 title: 'DS2 spells: read the event and 0d0 durations, Fire Shield and Prismatic Spray in DS2.EXE'
 description: 'ds2-spell-effects guessed a few durations and effects the catalogue does not give; read them in DS2 DSUN.EXE.'
 status: draft
-task_state: open
+task_state: done
 parent: ds2-spell-effects
 priority: 7
 size: M
@@ -33,3 +33,6 @@ Replace the guesses in `tools/spells.py` `DS2_SPELLS` with what DS2's DSUN.EXE d
 
 ## Done when
 Each guess above is read in DS2.EXE (or the guess is written down as kept, with why) and `spells.py --selftest` checks one of them.
+
+## Result
+**Done (agent, 2026-12-06):** every guess read in DS2.EXE: duration ovr24+0x1E81, add ovr24+0x166F/0x16F6 (−9999 no timer, < 0 charges, ≥ 0 a timer, no zero check), round step ovr4+0xC90 (clock += 60, then due timers fire). Armor = 8+L charges, Invisibility 1 charge (op 20 ends on attacking: the same), Charm/Web/Feeblemind no timer (`FIGHT` kept), Channel Stench / Heat Exhaustion 0 = to the round's end (`MIN_ROUND` kept), Fire Shield's return read at file 0x5D1D1 (port: [ds2-fire-shield-return](/tasks/ds2-fire-shield-return.md)), Prismatic Spray 0 / Wall L turns vs the port's permanent stone ([ds2-petrified-duration](/tasks/ds2-petrified-duration.md)); Cursed −2/−4 and averaged Symbol dice kept (handlers not found; the exe rolls the dice). `spells.py --selftest` checks `ds2_duration` for 7 spells and 4 exe code sites. Details: "DS2 durations in DS2.EXE" in `.okf/gameplay/creature-spell-sets.md`. Comments only in `DS2_SPELLS`: no SPL changes.
