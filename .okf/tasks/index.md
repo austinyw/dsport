@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at db91944: **1895** untranslated GPL sites (no change since d132d86); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at db91944: **4878** untranslated GPL sites (no change since d132d86); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 592 of 821 tasks done (+6 done, +1 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 593 of 822 tasks done (+7 done, +2 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -489,6 +489,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [obj_special(0x20+k).72 = name(-N) sets register k; lever 2268 guard fight](other-id-assignment.md) - GPL 17@0x0350 assigns OTHER's id (obj_special(0x28).72 = name(-160)) to point gname[8] at object 160; the translator says "assignment not expressible". Model it as a register set and prove lever 2268's guard fight. (P3, S)
 * [Centre the pause menu's label and button texts](pause-menu-text-centering.md) - DSPauseMenu texts sit ~30 px left of their controls' centres (likely DSFONT drawn at 2x but measured at 1x). (P3, S)
 * [Give the party characters real Dark Sun sprites](pc-animation.md) - The PCs still use the GemRB demo animation 0xC800 (CHMB1) with stand-only placeholders for every other stance, so a dead or sleeping PC stands upright; convert the DS1 party sprites into a PC animation. (P3, L)
+* [pdf_index.py: read the tabletop PDFs from the workspace root, skip a damaged PDF](pdf-index-root-folder.md) - The user moved "2e pdfs" to D:\Downloads\gemrb\ and added the 2e Player's Handbook and core books; pdf_index.py looked in dsport\ and aborted on one damaged PDF. (P3, XS)
 * [Phase 4: Dark Sun rules and UI](phase-4-rules-ui.md) - Epic: DS rules under BG2-style interpretation, the mixed original/BG2 UI, sidebars, action bar, hotkeys. (P3, L)
 * [Phase 5: Dark Sun 2](phase-5-ds2.md) - Epic: port DS2, including importing characters from a finished DS1 game. (P3, L)
 * [Phase 6: new art](phase-6-art.md) - Epic: replace placeholder upscaled art. (P3, L)
