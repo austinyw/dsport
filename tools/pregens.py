@@ -110,7 +110,7 @@ class Rules:
         self.classes, self.clskills, self.xp = t('CLASSES'), t('CLSKILLS'), t('XPLEVEL')
         self.thac0, self.races, self.profs = t('THAC0'), t('RACES'), t('PROFS')
         self.profsmax, self.weapprof, self.skills = t('PROFSMAX'), t('WEAPPROF'), t('SKILLS')
-        self.hpcon, self.clreq, self.ovr = t('HPCONBON'), t('ABCLASRQ'), ovr
+        self.hpcon, self.clreq, self.lore, self.ovr = t('HPCONBON'), t('ABCLASRQ'), t('LORE'), ovr
         self._t = {}
 
     def table(self, name):
@@ -174,6 +174,9 @@ def build(m, R, where):
         for s, v in zip(rules.STATS, stats):
             need(v >= R.clreq.get(rq, 'MIN_' + s), f'{s} {v} below the {rq} minimum')
     need(m['align'] in ALIGN, 'align')
+    words = [w for _r, w in m.get('items', [])]
+    need(len(set(words)) == len(words) and all(0 <= w < 37 for w in words), 'items: one per CRE slot word')
+    need(0 < m.get('hp_now', 1) <= m.get('hp', 255), 'hp_now: 1 up to hp')
     # XP and levels (DS1 creation: STARTXP, shared evenly by a multi-class; a dual's old class keeps its level)
     keys = [rules._engine_key(k) for k in keys]
     if 'levels' in m:                    # DS2's roster stores its levels and XP (CHARSAVE.GFF CHAR +0, +30..32)
@@ -242,8 +245,10 @@ def build(m, R, where):
         need('levels' in m and 1 <= m['hp'] <= 999, 'hp: only with stored levels, 1-999')
         hp = m['hp']
     mc = R.classes.get(R.row_of([dual[0]])[0], 'MC_WAS_ID') if dual else 0
+    lore = min(255, sum(levels[k] * R.lore.get(rules.BASE[k]['row'], 'RATE') for k in order))
     return dict(race=rid, cls=R.classes.get(row, 'ID'), kit=kit, row=row, levels=lv, xp=xp, hp=hp, thac0=thac0,
-                saves=saves, stars=stars, skills=skills, psi=[PSI_POWERS[p] for p in psi], mc=mc, book=book)
+                saves=saves, lore=lore, stars=stars, skills=skills, psi=[PSI_POWERS[p] for p in psi], mc=mc,
+                book=book)
 
 
 def describe(m, f, strref):
@@ -259,17 +264,23 @@ def describe(m, f, strref):
     return f"{m['name']}: {'male' if m['sex'] == 'M' else 'female'} {race} {cls}"
 
 
+WEAPON_WORD = 9                         # CRE slot word of weapon slot 0 (items.WEAPON_WORD)
+
+
 def make_cre(template, m, f, name_ref, script_name):
     b = bytearray(template)
     struct.pack_into('<iiI', b, 0x08, name_ref, name_ref, f['mc'])
     struct.pack_into('<II', b, 0x14, 0, f['xp'])
-    struct.pack_into('<HH', b, 0x24, f['hp'], f['hp'])
+    struct.pack_into('<HH', b, 0x24, m.get('hp_now', f['hp']), f['hp'])   # current, max
+    if 'ac' in m:                                           # natural and effective AC before the worn items
+        struct.pack_into('<hh', b, 0x46, m['ac'], m['ac'])
     struct.pack_into('<I', b, 0x28, rules.pc_anim_id(RACE[m['race']][4], m['sex'] == 'F'))   # the DS figure
     b[0x34:0x3C] = F.resref(m['portrait'] + 'S')
     b[0x3C:0x44] = F.resref(m['portrait'] + 'L')
     b[0x52] = f['thac0']
     for k, v in enumerate(f['saves']):
         b[0x54 + k] = v
+    b[0x66] = f['lore']                                     # IE_LORE (lore.2da sum, matching LUCommon.SetupLore)
     b[0x6D] = 0                                             # luck: the demo's protagon.cre has 1 (combat-pacing)
     for k, off in SKILL_OFF.items():
         b[off] = f['skills'].get(k, 0)
@@ -281,12 +292,21 @@ def make_cre(template, m, f, name_ref, script_name):
     struct.pack_into('<I', b, 0x244, (f['kit'] >> 16) | ((f['kit'] & 0xFFFF) << 16))   # stored word-swapped
     b[0x272], b[0x273], b[0x275], b[0x27B] = f['race'], f['cls'], 1 if m['sex'] == 'M' else 2, ALIGN[m['align']]
     b[0x280:0x2A0] = script_name.encode('ascii').ljust(32, b'\x00')
-    # no items (the demo's ruby goes): every slot empty, the fist selected
+    # the demo's ruby goes: every slot empty, the fist selected; then the member's `items` [[ITM, CRE slot word]],
+    # identified (the party knows its own gear), weapon word 9 selected when filled
     slots, = struct.unpack_from('<I', b, 0x2B8)
     struct.pack_into('<I', b, 0x2C0, 0)
     for w in range(38):
         struct.pack_into('<h', b, slots + 2 * w, -1)
     struct.pack_into('<hh', b, slots + 2 * 38, 1000, 0)
+    its = m.get('items', [])
+    if its:
+        struct.pack_into('<II', b, 0x2BC, len(b), len(its))
+        for k, (res, word) in enumerate(its):
+            struct.pack_into('<h', b, slots + 2 * word, k)
+            b += F.resref(res) + struct.pack('<HHHHI', 0, 0, 0, 0, 1)   # flags 1: identified
+        if any(w == WEAPON_WORD for _r, w in its):
+            struct.pack_into('<hh', b, slots + 2 * 38, 0, 0)
     effects = [F.eff_v1(F.FX_PROFICIENCY, n, stat) for n, stat in f['stars']]
     b[0x33] = 0                                             # EFF v1 blocks
     struct.pack_into('<II', b, 0x2C4, len(b), len(effects))
@@ -301,6 +321,7 @@ def make_base_cre(template):
     struct.pack_into('<HH', b, 0x24, 1, 1)                  # HP
     struct.pack_into('<I', b, 0x28, rules.pc_anim_id(1, False))   # human male until chargen sets race/sex
     b[0x33] = 0                                             # EFF v1
+    b[0x66] = 0                                             # IE_LORE (SetupLore sets it on chargen)
     b[0x6D] = 0                                             # luck (protagon.cre has 1: +1 on every roll)
     b[0x234], b[0x235], b[0x236] = 1, 0, 0                  # levels
     struct.pack_into('<I', b, 0x244, 0)                     # kitless = 0 (not 0x4000)

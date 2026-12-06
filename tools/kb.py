@@ -7,6 +7,10 @@ path:line snippets in at most 40 lines, so a doc lookup costs less than grepping
 usage: kb.py WORDS... [--src dsport|gemrb|doc|pitfalls ...] [-n N] [--tasks]
        kb.py --for-task SLUG [-n N]     search with the task's title, tags and touches
        kb.py --read-first SLUG          the READ FIRST lines session.py start prints for the task
+       kb.py --section PATH[:LINE]      one doc section: from LINE to the next heading of its level, at most 80
+                                        lines then a `more:` line; PATH "Heading" by heading; PATH:L1,L2 or
+                                        --bullets prints just the bullets at those lines
+       kb.py --selftest
 
 Sources: dsport = this checkout's .okf/ (tasks/ only with --tasks), gemrb = the GemRB clone's .okf/
 (ROOT/gemrb/.okf, skipped with a note when absent), doc = GemRB's docs/en (ROOT/gemrb-wt/ship/gemrb/docs/en),
@@ -16,7 +20,7 @@ hits, then body hit count. Words match case-insensitively at a word start ("seed
 No index: a plain scan of a few hundred files takes well under a second.
 
 Importable: search(words, srcs, n, tasks) -> (hits, notes); task_words(slug) -> words; render(...) -> lines;
-read_first(slug) -> READ FIRST lines (start-read-first).
+read_first(slug) -> READ FIRST lines (start-read-first); section(spec, heading) -> the lines --section prints.
 """
 import argparse, math, os, re, sys
 
@@ -26,6 +30,7 @@ import paths  # noqa: E402
 MAX_LINES = 40
 SNIP = 150
 READ_FIRST = 4     # most READ FIRST lines session.py start prints
+UPSTREAM_CHECKLIST = '.okf/reference/gemrb-upstream-checklist.md'    # READ FIRST for every upstream task
 FLOOR = 0.5        # share of the query's idf weight a READ FIRST match must carry: on the 2026-12-04 open tasks
                    # hub pages (translator-internals, scenario-format, gemrb-reference) matched at 0.25-0.45
 FLOOR_MORE = 0.7   # the floor for the further dsport concepts after the best one: in 40 worker runs (2026-12-04,
@@ -324,7 +329,18 @@ def _line(p, ln=None, head=None):
     t = _title(p)
     head = re.sub(r'\[([^\]]*)\]\([^)]*\)|\s*\(.*', r'\1', head or '').strip()   # drop links and asides
     sect = ' > ' + _snip(head)[:50] if head and head != t else ''
-    return 'READ FIRST %s%s - %s%s' % (_show(p), ':%d' % ln if ln else '', t, sect)
+    return 'READ FIRST %s%s - %s%s%s' % (_show(p), ':%d' % ln if ln else '', t, sect, _cmd(p, ln))
+
+
+def _cmd(p, ln=None):
+    """The `--section` command for a READ FIRST line (kb-section-reader): from the heading that holds ln, so the
+    reader gets the section's top too; whole-file pointers name the file's first section."""
+    if not p.endswith('.md'):
+        return ''
+    if ln:
+        lines = _read(p)
+        ln = max((h + 1 for h in _levels(lines, _meta(lines)[2]) if h < ln), default=ln)
+    return '  (read: tools/kb.py --section %s%s)' % (_show(p), ':%d' % ln if ln else '')
 
 
 def read_first(slug, n=READ_FIRST, floor=FLOOR):
@@ -349,6 +365,10 @@ def read_first(slug, n=READ_FIRST, floor=FLOOR):
     for r in t['reads']:
         p, ln = okf_tasks.read_path(r)
         add(p, _line(p, ln) if os.path.isfile(p) else 'READ FIRST %s - MISSING' % _show(p))
+    if 'upstream' in (t['tags'] or []) or slug.startswith('upstream-'):
+        # upstream-mrs-checklist (2026-12-06): the short checklist, not the 23 KB conventions page workers paged through
+        p, ln = okf_tasks.read_path(UPSTREAM_CHECKLIST)
+        add(p, _line(p, ln))
     words = task_words(slug)
     found = {src: [h for h in search(words, (src,), n + 2)[0]
                    if h[0][4] >= floor and os.path.basename(h[2]) != 'index.md']    # an index only lists pages
@@ -364,11 +384,124 @@ def read_first(slug, n=READ_FIRST, floor=FLOOR):
     pits = pitfall_hits(words, t['title'])    # its own rule, not search's half-the-words (read-first-pitfalls-line)
     if pits:
         p = roots()['pitfalls']
-        add(p, 'READ FIRST %s:%s - Pitfalls (matching entries)' % (_show(p), ','.join(map(str, pits))))
+        spec = '%s:%s' % (_show(p), ','.join(map(str, pits)))
+        add(p, 'READ FIRST %s - Pitfalls (matching entries)  (read: tools/kb.py --section %s --bullets)' % (
+            spec, spec))
     for h in ds[1:]:
         if h[0][4] >= max(floor, FLOOR_MORE):
             add(h[2], _line(h[2], h[3], h[4]))
     return out[:n]
+
+
+SECTION_MAX = 80   # most lines --section prints before a `more:` tail (kb-section-reader, 2026-12-06)
+BULLET_MAX = 30    # most lines per bullet in the PATH:L1,L2 form (pitfalls.md READ FIRST lines)
+_HEAD = re.compile(r'(#{1,6})\s')
+_ITEM = re.compile(r'(\s*)(?:[-*+]|\d+[.)])\s')
+
+
+def _levels(lines, start):
+    """0-based line index -> heading level (1-6) for markdown headings outside ``` fences."""
+    out, fence = {}, False
+    for i in range(start, len(lines)):
+        s = lines[i]
+        if s.lstrip().startswith('```'):
+            fence = not fence
+        elif not fence:
+            m = _HEAD.match(s)
+            if m:
+                out[i] = len(m.group(1))
+    return out
+
+
+def section(spec, heading=None, cap=SECTION_MAX, bullets=False):
+    """Lines to print for `--section PATH[:LINE] [HEADING]` (kb-section-reader). LINE (1-based) starts the window
+    and it runs to the next heading of the same or higher level than the heading that holds LINE, so a READ FIRST
+    `path:line` (a heading line) gives that whole section and a `more:` line continues it; an H1 (the page title)
+    stops at the next heading of any level, so it gives the page intro. No LINE: the section of
+    HEADING (first heading containing it, case-insensitive), or the body's first section. `PATH:L1,L2` or bullets=True:
+    just the bullets at those lines (pitfalls.md READ FIRST lines). At most `cap` lines, then a `more:` line."""
+    m = re.fullmatch(r'(.+?):(\d+(?:,\d+)*)', spec)
+    path, nums = (m.group(1), [int(x) for x in m.group(2).split(',')]) if m else (spec, [])
+    bullets = bool(nums) and (bullets or len(nums) > 1)    # no trailing-comma form: PowerShell reads it as an array
+    if not os.path.isfile(path):
+        return ['no such file: %s' % path]
+    lines = _read(path)
+    body = _meta(lines)[2] if not path.endswith('.txt') else 0
+    lv = _levels(lines, body)
+    show = _show(path)
+    if bullets:
+        out = []
+        for n in nums:
+            i = n - 1
+            if not 0 <= i < len(lines):
+                out.append('%s:%d - past the end (%d lines)' % (show, n, len(lines)))
+                continue
+            ind = len(_ITEM.match(lines[i]).group(1)) if _ITEM.match(lines[i]) else -1
+            j = i + 1
+            while j < len(lines) and j not in lv and lines[j].strip() and j - i < BULLET_MAX:
+                mi = _ITEM.match(lines[j])
+                if mi and len(mi.group(1)) <= ind:
+                    break
+                j += 1
+            out.append('== %s:%d' % (show, n))
+            out += lines[i:j]
+        return out
+    if nums:
+        i = nums[0] - 1
+        if not 0 <= i < len(lines):
+            return ['%s:%d - past the end (%d lines)' % (show, nums[0], len(lines))]
+        i = max(i, body)
+    elif heading:
+        k = heading.lower()
+        hit = [h for h in sorted(lv) if k in lines[h].lstrip('#').strip().lower()]
+        if not hit:
+            return ['no heading containing %r in %s; headings: %s' % (
+                heading, show, '; '.join(lines[h].lstrip('#').strip() for h in sorted(lv))[:600])]
+        i = hit[0]
+    else:
+        i = body
+    owner = max((h for h in lv if h <= i), default=None)
+    level = lv[owner] if owner is not None else 0
+    # an H1 is the page title: its "section" is the intro up to the next heading, not the whole page
+    end = next((h for h in sorted(lv) if h > i and (level <= 1 or lv[h] <= level)), len(lines))
+    title = lines[owner].lstrip('#').strip() if owner is not None else _title(path)
+    stop = min(end, i + cap)
+    out = ['== %s:%d-%d  %s' % (show, i + 1, end, title)] + lines[i:stop]
+    if stop < end:
+        out.append('more: tools/kb.py --section %s:%d  (%d more lines in this section)' % (show, stop + 1, end - stop))
+    return out
+
+
+def selftest():
+    import tempfile
+    doc = ('---\ntitle: T\n---\n# Top\nintro\n## A\na1\n```\n# not a heading\n```\na2\n### A.1\nsub\n## B\n'
+           '- one\n  more one\n- two\n# Next\n')
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, 'x.md')
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write(doc)
+        ok = True
+
+        def check(got, want, what):
+            nonlocal ok
+            if got != want:
+                ok = False
+                print('FAIL %s:\n  got  %r\n  want %r' % (what, got, want))
+        r = section(p + ':6')
+        check(r[1:], ['## A', 'a1', '```', '# not a heading', '```', 'a2', '### A.1', 'sub'], 'section A, fence skipped')
+        check(section(p, 'a.1')[1:], ['### A.1', 'sub'], 'by heading')
+        check(section(p)[1:], ['# Top', 'intro'], 'no line: the H1 intro')
+        check(section(p + ':7')[1:3], ['a1', '```'], 'mid-section start')
+        r = section(p + ':6', cap=3)
+        check(r[1:4] + [r[4].split('  ')[0]], ['## A', 'a1', '```', 'more: tools/kb.py --section %s:9' % _show(p)], 'cap')
+        check(section(p + ':15,17'), ['== %s:15' % _show(p), '- one', '  more one', '== %s:17' % _show(p), '- two'],
+              'bullets')
+        check(section(p + ':17', bullets=True), ['== %s:17' % _show(p), '- two'], 'one bullet (--bullets)')
+        check(_cmd(p, 13), '  (read: tools/kb.py --section %s:12)' % _show(p), 'READ FIRST command from the heading')
+        check(section(p + ':99')[0].endswith('past the end (18 lines)'), True, 'past end')
+        check(section(p, 'zzz')[0].startswith('no heading'), True, 'missing heading')
+    print('selftest ok' if ok else 'selftest FAILED')
+    return 0 if ok else 1
 
 
 def main(argv=None):
@@ -379,7 +512,17 @@ def main(argv=None):
     ap.add_argument('--tasks', action='store_true', help='also search .okf/tasks/')
     ap.add_argument('--for-task', metavar='SLUG')
     ap.add_argument('--read-first', metavar='SLUG', help="print session.py start's READ FIRST lines for a task")
+    ap.add_argument('--section', metavar='PATH[:LINE]',
+                    help='print the doc section holding LINE (or of the heading given as WORDS), at most %d lines'
+                    % SECTION_MAX)
+    ap.add_argument('--bullets', action='store_true', help='with --section PATH:LINE: just the bullet at LINE')
+    ap.add_argument('--selftest', action='store_true')
     a = ap.parse_args(argv)
+    if a.selftest:
+        return selftest()
+    if a.section:
+        print('\n'.join(section(a.section, ' '.join(a.words) or None, bullets=a.bullets)))
+        return 0
     if a.read_first:
         print('\n'.join(read_first(a.read_first)) or 'no READ FIRST lines')
         return 0

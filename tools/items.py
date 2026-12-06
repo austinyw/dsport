@@ -15,6 +15,7 @@ import os, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 import dsimg
+import rules
 import spells
 from ie import formats as F
 
@@ -163,6 +164,21 @@ def base_types(game):
     return [DS2BaseType(i, d[i * 15:i * 15 + 15]) for i in range(len(d) // 15)]
 
 
+def load_records(path, game):
+    """item_records.json. DS2: the 23-byte record's last byte (`flags`) is the enchantment, so it becomes `bonus`
+    and the name gets the plus, as DS2 shows it (only special classes 5/6 carry 1-4; the default party's
+    CHARSAVE.GFF items are +1 Longsword, +1 Gythka, +4 Dragonsbane..., ds2-captures.md "Default party",
+    task ds2-default-party-start-state)."""
+    import json
+    recs = json.load(open(path))
+    if getattr(game, 'ds2', False):
+        for r in recs:
+            r['bonus'] = r.get('flags', 0)
+            if r['bonus'] > 0 and r.get('base_name'):
+                r['name'] = f"+{r['bonus']} {r['base_name']}"
+    return recs
+
+
 def converted_ids(types, records):
     """Object ids of the item records that become ITMs (the translator's item references); types: base_types(), or
     DS1's GPLDATA.GFF for its IT1R."""
@@ -242,7 +258,7 @@ def scroll_headers(sid, icon):
     area = sid in spells.AREA
     cast = bytearray(ext_header(3, 3, spells.ie_range(sid, 2 * spells.SPELLS[sid][2] - 1), 0, 0, 0, 0, 0, 0, 0,
                                 icon=icon, proj=1))
-    cast[0x0C] = 4 if area else 1                            # target: a point, or a living actor
+    cast[0x0C] = 4 if area else 5 if sid in spells.SELF else 1   # target: a point, the reader, or a living actor
     struct.pack_into('<HH', cast, 0x22, 1, 1)                # 1 charge, the item vanishes when used
     learn = bytearray(ext_header(3, 0, 1, 0, 0, 0, 0, 0, 0, 0, icon=icon, proj=1))
     learn[0x0C] = 5                                          # caster
@@ -280,7 +296,7 @@ def ext_header(kind, location, rng, sides, dice, thac0, dmg_bonus, dmg_type, lau
 
 
 def write_itm(name_ref, desc_ref, itype, flags, price, icon, weight, enchant, exts, equip_fx, stack=1,
-              unid=None, lore=0):
+              unid=None, lore=0, usability=0):
     """exts: list of (ext_header_bytes_without_feature_fields, [effects]) already packed; equip_fx: [effects].
     unid: (name_ref, desc_ref) shown while the item is unidentified (default: the identified ones); lore: the
     LoreToID (0: GemRB identifies the item when it is created, Interface::SanitizeItem)."""
@@ -290,7 +306,7 @@ def write_itm(name_ref, desc_ref, itype, flags, price, icon, weight, enchant, ex
     unid_name, unid_desc = unid or (name_ref, desc_ref)
     hdr = bytearray(hdr_len)
     hdr[0:8] = b'ITM V1  '
-    struct.pack_into('<II8sIHI2s', hdr, 8, unid_name, name_ref, b'', flags, itype, 0,
+    struct.pack_into('<II8sIHI2s', hdr, 8, unid_name, name_ref, b'', flags, itype, usability,
                      ITM_CODE.get(itype, '').encode())
     hdr[0x31] = PROF_STAT.get(itype, 254 if itype == FIST else 0)    # 254: hand to hand, always proficient
     struct.pack_into('<I', hdr, 0x34, price)
@@ -309,8 +325,12 @@ def write_itm(name_ref, desc_ref, itype, flags, price, icon, weight, enchant, ex
     return bytes(hdr) + body + fx
 
 
-def describe(bt, itype, dmg_type, rec, weight_lb, ac):
+def describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=None):
     lines = []
+    if scroll_sid is not None:
+        sname, _, slvl = spells.SPELLS[scroll_sid][:3]
+        lines.append(f'Spell: {sname} (Level {slvl} Wizard)')
+        lines.append('Usable only by: Preserver')
     if bt.is_weapon:
         bonus = bt.mod + rec['bonus']
         lines.append(f'Damage: {bt.dice}d{bt.sides}' + (f'{bonus:+d}' if bonus else '')
@@ -432,11 +452,14 @@ def convert(game, records, out_dir, strref):
             if bt.equip & 0x11 == 0x11 and bt.placement == 5:   # melee weapon that can also be thrown
                 exts.append((ext_header(2, 1, max(bt.range, 6), bt.sides, bt.dice, bonus, bonus, dmg_type,
                                         0, 1, icon=F.resref(icon)), []))
+        usability = 0
         if sid is not None:
+            name = f'Scroll: {spells.SPELLS[sid][0]}'
+            usability = rules.PRESERVER_ONLY_USE
             exts += scroll_headers(sid, F.resref(icon))
         ac = armour_ac(bt, rec)
         equip = ([effect(0, ac, 0)] if ac else []) + gear_colours(itype, name)
-        text = describe(bt, itype, dmg_type, rec, weight_lb, ac)
+        text = describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=sid)
         stack = max(1, rec['quantity']) if itype in (ARROW, BOLT, BULLET, DART) else 1
         stack = max(stack, 40) if itype in (ARROW, BOLT, BULLET) else stack
         unid, lore = None, 0
@@ -447,7 +470,7 @@ def convert(game, records, out_dir, strref):
             lore = min(100, LORE_PER_PLUS * rec['bonus'])
         itm = write_itm(strref(name), strref(text), itype, flags, 0 if priceless else rec['value'], icon,
                         int(round(weight10 / 10)), max(0, rec['bonus']), exts, equip, stack=stack,
-                        unid=unid, lore=lore)
+                        unid=unid, lore=lore, usability=usability)
         res = itm_name(rdff)
         open(os.path.join(out_dir, res + '.ITM'), 'wb').write(itm)
         done[rdff] = res

@@ -1,13 +1,15 @@
 """Build and run tools/lib_ticks/logic_poc.cpp: GemRB's core as a library, stepping DS1 game ticks headless.
 
 Usage: lib_ticks.py [--build-only] [area] [ticks] [action ...]
+       lib_ticks.py run [--harness] scenario ...   (the library logic runner, logic_runner.cpp: logic-only
+         scenarios in one process; prints PASS/FAIL/SKIP/CRASH and times, --harness also times harness.py)
   e.g. lib_ticks.py D1RG03 15000 'SetGlobal("DS_AREA","GLOBAL",1042)' 'SetGlobalTimer("T","GLOBAL",30)'
 Builds against the ship tree (gemrb-wt\\ship, its build gemrb-build\\ship) into build\\lib_ticks, writes
 build\\lib_ticks\\poc.cfg (UseAsLibrary=1, the DS1 game of paths.GAME) and runs the driver with
 paths.GEMRB on PATH for gemrb_core.dll. Prints the driver's "POC ..." lines; the full log is
 build\\lib_ticks\\poc.log. Findings: task gemrb-library-logic-runner.
 """
-import os, subprocess, sys
+import json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
 
@@ -30,6 +32,15 @@ def build():
                 sys.exit(f'build failed, see {log}')
 
 
+def screen_size():
+    """The harness's Width/Height (the test cfg's): the viewport decides which actors always get script updates."""
+    try:
+        with open(paths.TEST_CFG, encoding='utf-8') as f:
+            return [l.strip() for l in f if l.startswith(('Width=', 'Height='))]
+    except OSError:
+        return []
+
+
 def write_cfg():
     cfg = os.path.join(OUT, 'poc.cfg')
     with open(cfg, 'w') as f:
@@ -37,12 +48,143 @@ def write_cfg():
             'GameType=darksun', f'GamePath={paths.GAME}', f'GemRBPath={paths.GEMRB}',
             f'PluginsPath={os.path.join(paths.GEMRB, "plugins")}',
             f'CachePath={os.path.join(OUT, "cache")}', f'SavePath={os.path.join(OUT, "saves")}',
-            'UseAsLibrary=1', 'AudioDriver=none', 'MaxPartySize=4', '']))
+            'UseAsLibrary=1', 'AudioDriver=none', 'MaxPartySize=4', *screen_size(),
+            f'DebugMode={os.environ.get("LIB_DEBUGMODE", 0)}', '']))   # e.g. 4: log GameScript actions
     return cfg
+
+
+TICKS_PER_S = 15   # GemRB's game ticks per second of play at normal speed
+RUNNER = os.path.join(OUT, 'RelWithDebInfo', 'logic_runner.exe')
+STEP_INFO = {'label', 'time', 'timeout', 'who'}   # keys that only qualify a step
+
+
+def ticks(ms):
+    return max(1, -(-int(ms) * TICKS_PER_S // 1000))
+
+
+def to_commands(sc):
+    """A scenario (dict) -> the runner's command lines, or raise ValueError naming what it cannot run."""
+    start = sc.get('start', {})
+    bad = sorted(set(start) - {'area', 'pos', 'pre_globals', 'globals', 'items', 'actions', 'party'})
+    bad += sorted(set(sc) & {'menu_steps', 'return_steps', 'sto', 'game', 'cfg', 'watch_actors'})
+    party = start.get('party', 1)
+    if not isinstance(party, int):
+        bad.append('custom party')
+    if 'area' not in start:
+        bad.append('no start.area')
+    out = ['SCN\t' + sc['name'], f'PARTY\t{party}'] + ['WATCH\t' + g for g in sc.get('watch', [])]
+    out += [f'PREGLOBAL\t{k}\t{v}' for k, v in start.get('pre_globals', {}).items()]
+    x, y = start.get('pos', (-1, -1))
+    out.append(f'AREA\t{start.get("area", "")}\t{x}\t{y}')
+    out += [f'GLOBAL\t{k}\t{v}' for k, v in start.get('globals', {}).items()]
+    out += ['ITEM\t' + r for r in start.get('items', [])]
+    out += ['DO\t1\t' + a for a in start.get('actions', [])]
+    for i, st in enumerate(sc.get('steps', [])):
+        kind = sorted(set(st) - STEP_INFO)
+        k = kind[0] if len(kind) == 1 else None
+        if k in ('until', 'expect') and not isinstance(st[k], str):
+            k = None   # a list with OR(n) groups
+        if k == 'info':   # debugging only
+            out.append('INFO\t' + st['info'])
+        elif k == 'wait':
+            out.append(f'TICKS\t{ticks(st["wait"])}')
+        elif k == 'do':
+            out.append(f'DO\t{st.get("who", 1)}\t{st["do"]}')
+            out.append(f'TICKS\t{ticks(st.get("time", 500))}')
+        elif k == 'until':
+            out.append(f'UNTIL\t{ticks(st.get("timeout", 10000))}\t{st["until"]}')
+        elif k == 'expect':
+            out.append(f'EXPECT\t{st.get("label", st["expect"])}\t{st["expect"]}')
+        else:
+            bad.append(f'step {i} {"/".join(kind)}')
+    if bad:
+        raise ValueError(', '.join(bad))
+    return out + ['END']
+
+
+def load_scenario(name):
+    path = name if name.endswith('.json') else os.path.join(paths.CHECKOUT, 'tests', 'scenarios', name + '.json')
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def run_batch(names, log):
+    """Run the named scenarios in one runner process (restarted after a crash). Returns {name: result}."""
+    import harness   # compile_scripts: a scenario's "baf" -> the game's override
+    lines, order = [], []
+    results = {}
+    for n in names:
+        sc = load_scenario(n)
+        try:
+            cmds = to_commands(sc)
+        except ValueError as e:
+            results[sc['name']] = {'status': 'SKIP', 'why': str(e)}
+            continue
+        harness.compile_scripts(sc)
+        lines += cmds
+        order.append(sc['name'])
+    cmdfile = os.path.join(OUT, 'batch.txt')
+    with open(cmdfile, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(lines) + '\n')
+    env = dict(os.environ, PATH=paths.GEMRB + os.pathsep + os.environ['PATH'])
+    first, t0 = 0, time.time()
+    with open(log, 'w', encoding='utf-8', errors='replace') as lf:
+        while first < len(order):
+            p = subprocess.run([RUNNER, write_cfg(), cmdfile, str(first)], capture_output=True, env=env,
+                               text=True, errors='replace')
+            lf.write(p.stdout + p.stderr)
+            cur = None
+            for line in p.stdout.splitlines():
+                if not line.startswith('RUN '):
+                    continue
+                w = line.split(' ')
+                if w[1] == 'scn':
+                    key = w[3] if w[3] not in results else f'{w[3]}#{w[2]}'   # a scenario run twice in one batch
+                    cur = results[key] = {'status': 'CRASH', 'lines': []}
+                    first = int(w[2]) + 1
+                elif w[1] == 'end' and cur is not None:
+                    cur['status'] = w[3]
+                    cur.update(kv.split('=') for kv in w[4:])
+                elif w[1] == 'init_s':
+                    pass
+                elif cur is not None and w[1] != 'guiscript':
+                    cur['lines'].append(line[4:])
+            if p.returncode not in (0, 3) and cur is None:
+                sys.exit(f'logic_runner exited {p.returncode:#x} before any scenario, see {log}')
+    results['_batch_s'] = time.time() - t0
+    return results
+
+
+def main_run(args):
+    """lib_ticks.py run [--harness] name ...: run scenarios on the library runner; --harness also times harness.py."""
+    with_harness = '--harness' in args
+    names = [a for a in args if not a.startswith('--')]
+    os.makedirs(OUT, exist_ok=True)
+    build()
+    res = run_batch(names, os.path.join(OUT, 'runner.log'))
+    batch = res.pop('_batch_s')
+    for name, r in res.items():
+        extra = r.get('why') or f'setup {float(r.get("setup_s", 0)):.2f}s run {float(r.get("run_s", 0)):.2f}s ticks {r.get("ticks", "?")}'
+        print(f'{r["status"]:5} {name}: {extra}')
+        for line in r.get('lines', []):
+            if 'FAIL' in line or 'TIMEOUT' in line or line.startswith(('error', 'crash', 'watch', 'fresh')):
+                print('      ' + line)
+        if r['status'] == 'CRASH':
+            print('      (an access violation: most likely a dialog, BeginDialog -> SetCutSceneMode needs the window manager)')
+        if with_harness and r['status'] != 'SKIP' and '#' not in name:
+            t = time.time()
+            rc = subprocess.call([sys.executable, os.path.join(paths.HERE, 'harness.py'), '--stale-ok', name],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            print(f'      harness: {"PASS" if rc == 0 else "FAIL"} {time.time() - t:.1f}s')
+    print(f'batch: {len(res)} scenarios in {batch:.1f}s (one process, restarted after a crash)')
+    if any(r['status'] not in ('PASS', 'SKIP') for r in res.values()):
+        sys.exit(1)
 
 
 def main():
     args = sys.argv[1:]
+    if args[:1] == ['run']:
+        return main_run(args[1:])
     os.makedirs(OUT, exist_ok=True)
     build()
     if args[:1] == ['--build-only']:

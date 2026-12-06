@@ -35,4 +35,9 @@ Reopened (user, 2026-12-05): waits for [upstream-bcs-truncated-eof](/tasks/upstr
 - `pr-text\pr-bcs-truncated-eof.md`: removed the "Builds on #2620" line and "master + #2620" -> "master" (#2620 is in master now). Issue draft: added the closing `A fix is ready: PR #<number>.` line it was missing.
 - No open upstream issue or PR for the same fix (`gh search` "truncated script", "ReadResponse", "CacheScript").
 
+## Rebased and retested on master (2026-12-06)
+- `pr-bcs-truncated-eof` rebased onto upstream/master `7ebfa5f18`: one commit `900dfe4c8` (`%G?` = `G`), range-diff identical to `e75927936` (kept as `pr-bcs-truncated-eof-pre-rebase`). `upstream_check.py lint`: 0 findings.
+- `tools/gemrb_bcs_truncated_bgee_test.py` on stock BG:EE. Before = master `7ebfa5f18` (`gemrb-build\pr-next-trigger-object-install`): `ac` 16.85 M "confused" lines, 1.84 GB; `half` 18.49 M, 2.02 GB; game never starts. After = `900dfe4c8`: `ac` and `half` log "Script block truncated or not closed" once, `TRUNCTEST in game`, ~400 MB; `none` (unchanged file): no error, in game.
+- PR text: BG:EE "ac" figures updated to this run (17 million, 1.8 GB).
+
 **For the user:** `git -C D:\Downloads\gemrb\gemrb-wt\pr-bcs-truncated-eof push origin pr-bcs-truncated-eof` (new branch on origin, no force needed); open the issue from `pr-text\issue-bcs-truncated-eof.md`, then the PR from `pr-text\pr-bcs-truncated-eof.md` with `Fixes #<issue>`, then put the PR number into the issue's `A fix is ready: PR #<number>.` line. A short session then checks both and records the links in [GemRB reference](/reference/gemrb-reference.md).

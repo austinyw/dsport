@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream: HasInnateAbility checks the Sender, its own function is never registered'
 description: 'The user pushes pr-hasinnateability and opens the issue and PR prepared by upstream-hasinnateability-unused; a short session records the links.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 3
 size: XS
 depends_on: [/tasks/upstream-hasinnateability-unused.md]
@@ -27,3 +27,6 @@ The PR for `pr-hasinnateability` is open on github.com/gemrb/gemrb, with its iss
 2. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
 
 Reopened (user, 2026-12-05): waits for [upstream-hasinnateability-unused](/tasks/upstream-hasinnateability-unused.md) to be verified for real again before the push.
+
+## Status (worker, 2026-12-06)
+The work task is merged into main (197fe3b4, verified before/after on stock IWD2). Nothing is pushed yet: `git ls-remote https://github.com/austinyw/gemrb pr-hasinnateability` returns nothing, and `gh pr list` / `gh issue list -R gemrb/gemrb --author @me` show no HasInnateAbility PR or issue. The drafts exist in `D:\Downloads\gemrb\pr-text\` (`issue-hasinnateability.md`, `pr-hasinnateability.md`). Open for the user: step 1 (push, issue, PR, closing line). Then a session does step 2.
