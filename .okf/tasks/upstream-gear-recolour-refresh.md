@@ -3,7 +3,7 @@ type: task
 title: 'Check why a GUIScript opcode 7 on the gear bytes did not change the BG:EE gear colours'
 description: 'In the BG:EE gear colour check, GemRB.ApplyEffect(1, "Color:SetPalette", 13, 0x10..0x36) set the gear bytes to 0x0d (stats confirm) yet the sword, shield and helmet looked the same as before it, with the gear fix applied; find out whether gradient 13 just looks alike or the palette is not rebuilt.'
 status: draft
-task_state: done
+task_state: open
 parent: upstream-gear-palette-shift
 priority: 7
 size: S
@@ -34,3 +34,15 @@ A rerun with a gradient far from steel (try several) shows whether the gear colo
 - The gear fix ([upstream-gear-palette-shift](/tasks/upstream-gear-palette-shift.md)) still shows on screen (master gold vs fix steel, same setup), but if the point above holds, its gear bytes came from the CRE's base colours, not from the items' opcode 7; the follow-up checks this before the PR text claims "the items' equip effects".
 - Follow-up: [upstream-fx-colour-pcf](/tasks/upstream-fx-colour-pcf.md) (proposed): check which colour array the part palettes read (base vs modified) and find a stock trigger (a spell or mid-game equip with opcode 7) that shows the missed repaint, then decide whether it is worth an upstream issue.
 - Suite gate on 8cea45f4 (builds `build_game.py b` / `build_ds2.py b` exit 0): DS1 137/137 passed. DS2 17/21 (-j4) and 18/21 (-j2) with ~16 GemRB instances from other workers running; still failing after reruns: `ds2_allegiance` (timeout during load), `ds2_death_give` and `ds2_journal_end` ("no done event" on the D2RG44 trip), the known load pitfalls ([harness-ds2-load-timeout](/tasks/harness-ds2-load-timeout.md), [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md)); main's DS2 receipt is 21/21. The branch changes no DS2 input (only the standalone BG:EE tool and `.okf/`); a verifier on a quieter machine should rerun `harness.py --all --ds2`.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused: upstream-gear-recolour-refresh: ds2: accepted failures (they fail in main's baseline too): ds2_allegiance, ds2_death_give, ds2_journal_end upstream-gear-recolour-refresh: merge refused (nothing merged), the suite gate (finish-suite-gate): task upstream-gear-recolour-refresh has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - I reran `tools/gemrb_gear_colour_bgee_test.py` on the `pr-gear-palette-shift-install` build with stock BG:EE: with gradient 50 the stats changed (`3232321b ...`) but the sword, shield and helmet stayed steel in the actor crops (face mean colour [112,91,88] → [111,95,95]); the `base` control darkened the face ([112,91,88] → [96,85,82]); the `body` control changed the stats to `...01` but not the colours; the tool modes are the minimal repro, `upstream-fx-colour-pcf` is the proposed task, and I confirmed the FIXME at `core/Interface.cpp:3694-3696`.
+- check-scenarios: n/a - `git diff main...HEAD --stat -- tests/` is empty, so no scenario was added or changed.
+- check-loosened: n/a - the branch makes no change under `tests/`, so no expect, wait or timeout was touched.
+- check-todo-delta: n/a - this is not a translator task: the diff changes no `tools/ds1_*` or `tools/ds2_*` files, only the standalone BG:EE tool and `.okf/`.
+- check-followups: pass - the new `.okf/tasks/upstream-fx-colour-pcf.md` covers new scope (which colour array the part palettes read, and a stock trigger through the real path), not this task's own rerun and repro.
