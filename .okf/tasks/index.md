@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at db91944: **1895** untranslated GPL sites (no change since d132d86); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at db91944: **4878** untranslated GPL sites (no change since d132d86); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 603 of 827 tasks done (+17 done, +7 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 603 of 828 tasks done (+17 done, +8 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -21,6 +21,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Ready (no open dependencies)
 
 * [DS2 baseline regression: ds2_allegiance, ds2_death_give, ds2_journal_end now fail on main](baseline-regression-2026-12-06-1.md) - main's DS2 baseline lost 3 scenario(s) that passed before; merged since: pdf-index-root-folder, upstream-savegame-args-fix, arena-stage2-until-flaky, ds2-journal-end-temple-quest, read-first-pitfalls-usage, receipt-new-module-scope. (P1, S)
+* [ds2_death_give and ds2_journal_end hang loading D2RG44 in worktree suite runs](ds2-d2rg44-load-hang.md) - Since about 02:30 on 2026-12-06, GemRB hangs after LeaveAreaLUA("D2RG44") at "Loading actors" in three worktrees, and main's own built game does the same under --prove. Main's baseline (01:40) passed 20/20. Find out why and fix it. (P1, S)
 * [Scenarios whose expect reads back a value the scenario set](scenario-self-set-expects.md) - A scan found 24 scenarios with an expect on a global the scenario itself set to that value; check each and make it test the translated behaviour. (P2, M)
 * [Store scenarios use the real buttons; drop the Harness* helpers from DSStore.py](store-harness-helpers.md) - DSStore.py ships HarnessTrade, HarnessIdentify, HarnessDrink and HarnessInfo, test-only entry points the store scenarios call instead of pressing controls. (P2, S)
 * [Death: DS1 knocks a PC out at 0 HP and kills at -10; the port kills at 0](death-unconscious-band.md) - DS1: 0 HP = unconscious (dying), -10 or less = dead, and damage of HP + 10 or more kills outright. GemRB (BG2) kills at 0 HP. The user decides which way the port goes; then build it. (P3, M)
@@ -102,7 +103,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Short checklist page for upstream PR tasks](upstream-mrs-checklist.md) - gemrb-upstream-mrs.md (23 KB, ~5.8 k tokens) is paged through by most upstream PR sessions; it is the top doc by carried tokens since 2026-12-04. Give upstream tasks a ~1 k token checklist and keep the rationale on demand. (P5, S)
 * [XP sharing: does DS1 divide kill XP among dead party members too?](xp-share-dead-members.md) - DS1 divides a hostile's XP by party_count() and awards it to the four party slots; GemRB divides among living members only. Decode whether DS1 counts and pays dead or unconscious members, and match it. (P5, S)
 * [Art: compare upscalers on a sample of portraits, tiles and icons](art-upscale-trial.md) - Render the same sample (portraits, one areas tiles, item icons, a UI panel) with the current 3x nearest-neighbour and with better scalers, side by side, so the user can pick the method for the rest of the art. (P6, M)
-* [Dialog continue button: Dark Sun art](dialog-continue-button-art.md) - Replace the demo continue/end dialog button with art in the Dark Sun style. (P6, S)
 * [DS1: only preservers may use scrolls; name scrolls by their spell](ds1-scroll-preserver-only.md) - DS1 lets only preservers use scrolls (cluebook p124), but the converted scroll's cast header has no class usability, so any PC can cast it. All 19 scrolls are also just named "Scroll". (P6, S)
 * [DS2 build: custom chargen creates DS2-level characters (7 single, 6 per class)](ds2-chargen-levels.md) - The shared darksun chargen (DSCharGen.py) creates DS1 characters (STARTXP: level 3 single-class, 2 per class multi). A DS2-created character starts at level 7 single-class, 6 per class multi-class. Make the DS2 game's chargen do that, keeping DS1's unchanged. (P6, M)
 * [DS2: item CLONE and corpse loot in death handlers](ds2-death-handler-clone-loot.md) - D2RG44 death handler of object 2976 for object 2 (GPL 123@0x0321/0x032e) CLONEs item 5158 at the dead one's cell and GIVEs everything the corpse carries into it; both stay TODOs (CLONE of an item, GIVE of all items from gname[6]). (P6, S)
@@ -224,6 +224,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Creature click aim queues MoveViewObject and SaveObjectLocation behind Player1's current action](aim-creature-click-player1-queue.md) - A creature click step runs MoveViewObject and SaveObjectLocation with ExecuteString(..., 1): they wait for Player1's walk to end, so the aim can sit until its 60-tick floor. Point clicks moved to slot 0 in aim-still-several-ticks; do the same (or another idle sender) for creature clicks. (P5, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
 * [Push and open the MapReverb profile gaps PR](upstream-mapreverb-profile-gaps-submit.md) - The user pushes pr-mapreverb-profile-gaps to origin, opens the issue, then the PR (Fixes #<issue>), then puts the PR number into the issue's last line. A short session then checks both and records the links. (P5, XS)
+* [Dialog continue button: Dark Sun art](dialog-continue-button-art.md) - Replace the demo continue/end dialog button with art in the Dark Sun style. (P6, S)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
