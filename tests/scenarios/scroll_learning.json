@@ -5,7 +5,7 @@
   "timeout": 60,
   "steps": [
     {"wait": 1000},
-    {"py": "from GUIDefines import ITM_F_READ\nit = GemRB.GetItem('DI01416')\nassert it and it['Function'] & ITM_F_READ, 'DI01416 (Turn Pebble to Boulder scroll) is not readable: %r' % it\nassert it['Spell'].upper() == 'DSSP054', 'DI01416 teaches %r' % it['Spell']\nno = GemRB.GetItem('DI01400')\nassert no and not no['Function'] & ITM_F_READ, 'DI01400 (Armor, no SPL yet) is readable'", "label": "the Turn Pebble scroll is copyable, a scroll without an SPL is not"},
+    {"py": "from GUIDefines import ITM_F_READ\nit = GemRB.GetItem('DI01416')\nassert it and it['Function'] & ITM_F_READ, 'DI01416 (Turn Pebble to Boulder scroll) is not readable: %r' % it\nassert it['Spell'].upper() == 'DSSP054', 'DI01416 teaches %r' % it['Spell']\nar = GemRB.GetItem('DI01400')\nassert ar and ar['Function'] & ITM_F_READ and ar['Spell'].upper() == 'DSSP001', 'DI01400 (Armor) does not teach DSSP001: %r' % ar", "label": "the Turn Pebble scroll is copyable, and so is Armor's (DSSP001, ds1-scroll-spells-spl)"},
     {"py": "from ie_stats import IE_INT\nv = [GemRB.GetAbilityBonus(IE_INT, c, i) for i in (3, 9, 18) for c in (0, 1, 2)]\nassert v == [100, 9, 99] * 3, 'intmod learn/level/count at INT 3, 9, 18: %r' % v", "label": "intmod.2da: every INT learns any level"},
     {"py": "import GUICommon, DSHarness\nfrom ie_stats import IE_INT\npcs = [p for p in range(1, GemRB.GetPartySize() + 1) if 'MAGE' in GUICommon.GetClassRowName(p)]\nassert pcs, 'no preserver in the party'\nDSHarness._scroll_pc = pc = pcs[0]\nGemRB.SetPlayerStat(pc, IE_INT, 3)\nGemRB.SetVar('Difficulty Level', 4)\nGemRB.CreateItem(pc, 'DI01416')\nGemRB.CreateItem(pc, 'DI01416')", "label": "preserver at INT 3, slider 4, two Turn Pebble scrolls"},
     {"wait": 500},

@@ -18,9 +18,11 @@ earlier spell. The script does this natively, in one script pass (all actions in
       and GLOBAL DSCnnn += 1 (casts of nnn by all creatures, for scenarios: creature_spell_pick).
 Then the plain attack. Not ported: DS's area scoring (cells within 2 of the target, the most enemy HP less
 friendly HP; creature-spell-area-score), stepping back before a cast, and the per-spell range (SpellRES walks).
+DS2 gets its own script, gemrb/baf_ds2/DSCOMBAT.baf (the DS2 build compiles it over DS1's): DS2's weights and
+set spells (SPIN ids differ, DSSP<DS2 id>), and DS2's pick floor (a roll of 0 is never cast; DS2_WEIGHTS).
 
-Usage: dscombat.py            writes gemrb/baf/DSCOMBAT.baf
-       dscombat.py --check    fails if the file is not what this writes
+Usage: dscombat.py            writes gemrb/baf/DSCOMBAT.baf and gemrb/baf_ds2/DSCOMBAT.baf
+       dscombat.py --check    fails if either file is not what this writes
        dscombat.py --selftest simulates the pick blocks against DS's rule
 """
 import os
@@ -31,6 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import spells  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gemrb', 'baf', 'DSCOMBAT.baf')
+OUT_DS2 = os.path.join(os.path.dirname(os.path.dirname(OUT)), 'baf_ds2', 'DSCOMBAT.baf')
 
 # SpellWeights (yuan-ti CreatureRules.cs, DSUN.EXE 37E5:0000) for the set spells tools/spells.py writes.
 # Cause Disease (98) has no entry: DS never casts it, so neither does the port.
@@ -38,6 +41,27 @@ WEIGHTS = {9: 40, 19: 25, 23: 27, 28: 63, 33: 47, 46: 59, 54: 35, 59: 55, 73: 10
            98: 0, 109: 30, 115: 30, 120: 30, 132: 51, 137: 60}
 # Tie order (DS: the creature's set order; here one fixed order, the old strongest-first list)
 ORDER = [137, 132, 59, 120, 28, 33, 54, 46, 115, 87, 109, 23, 9, 19, 96, 98, 79, 73]
+
+# DS2 (ds2-dscombat, 2026-12-06): DS2's DSUN.EXE keeps its weights in segtab entry 0x310 (segment 0x3C78, file
+# 0x41980, 0xEB = 235 signed bytes, [SPIN id - 1]); its roll (file 0x5ef2e) is rand() * w / 0x8000 = 0 .. w - 1,
+# and the pick loop (file 0x5eeb6) starts at best roll 0 and takes a roll only if it is above that, so a spell
+# is cast only on a roll of 1 or more (a weight-0 spell never; a lone weight-10 spell 9 turns in 10). Below:
+# every DS2 set spell's weight, zeros kept (the AI never casts those); --selftest checks them against the exe.
+DS2_WEIGHTS_OFF = 0x41980
+DS2_WEIGHTS = {3: 30, 8: 12, 9: 40, 13: 10, 25: 18, 28: 63, 29: 35, 33: 47, 34: 23, 37: 40, 40: 40, 43: 26,
+               44: 59, 54: 35, 59: 55, 63: 20, 64: 30, 70: 0, 74: 0, 76: 0, 84: 0, 91: 0, 94: 0, 101: 0, 105: 0,
+               106: 0, 115: 0, 116: 11, 119: 10, 120: 40, 122: 6, 131: 0, 141: 0, 143: 0, 151: 40, 152: 0,
+               159: 30, 171: 0, 172: 30, 181: 0, 189: 0, 195: 20, 199: 51, 209: 0, 211: 0, 212: 0, 223: 0,
+               229: 0, 230: 0, 231: 0}
+# Port decision: no heal is cast at the nearest enemy (DSCOMBAT's only target). Cure Critical Wounds (195,
+# weight 20) waits for an ally-healing AI (ds2-ai-heal-ally); the other cures and Heal have weight 0.
+DS2_NOT_AT_ENEMY = {171, 195, 211}
+# Tie order: the sets' order (sets 1..12, each spell where it first appears)
+DS2_ORDER = [9, 33, 28, 44, 59, 64, 70, 74, 84, 91, 94, 106, 105, 115, 34, 54, 76, 101, 8, 13, 25, 29, 37, 43,
+             63, 3, 40, 116, 122, 141, 151, 171, 172, 195, 199, 209, 211, 229, 230, 231, 120, 189, 212, 223, 119,
+             131, 143, 159, 152, 181]
+# Lowest roll that can be picked: DS1 any (yuan-ti Battle.Ai.cs), DS2 1 (above). The script's DSRnnn is roll + 2.
+MIN_ROLL = {'ds1': 0, 'ds2': 1}
 # "In reach" for a touch spell: DS one cell (48 port px). Range(o,n) is true within n + 1 search-map cells
 # (16 x 12 px, squared distance), so a diagonal neighbour cell (3, 4) needs n = 4.
 TOUCH_RANGE = 4
@@ -79,6 +103,23 @@ HEAD = '''// Generic combat AI for every converted creature (CRE default script 
 // SpellRES (walks into range, can be disrupted, spends the memorised copy); StopMoving() first, since
 // ClearActions keeps the walk path and SpellRES waits while InMove() (spellres-bout-stuck).
 '''
+HEAD_DS2 = '''//
+// DS2 (gemrb/baf_ds2, compiled over DS1's DSCOMBAT by the DS2 build): DS2 SPIN ids and DS2's SpellWeights
+// (DSUN.EXE file 0x41980); a roll of 0 is never cast (DS2's pick starts at best roll 0), so the pick blocks
+// need DSRnnn above 2. Heals are left out (no ally target here).
+'''
+
+
+def out_path(game='ds1'):
+    return OUT_DS2 if game == 'ds2' else OUT
+
+
+def weights(game='ds1'):
+    return DS2_WEIGHTS if game == 'ds2' else WEIGHTS
+
+
+def order(game='ds1'):
+    return DS2_ORDER if game == 'ds2' else ORDER
 
 
 def block(triggers, actions):
@@ -86,12 +127,13 @@ def block(triggers, actions):
         ''.join(f'    {a}\n' for a in actions) + 'END\n'
 
 
-def castable():
-    return [s for s in ORDER if WEIGHTS.get(s, 0) > 0]
+def castable(game='ds1'):
+    skip = DS2_NOT_AT_ENEMY if game == 'ds2' else ()
+    return [s for s in order(game) if weights(game).get(s, 0) > 0 and s not in skip]
 
 
-def touch(sid):
-    return spells.SPELLS[sid][3] < 0
+def touch(sid, game='ds1'):
+    return (spells.DS2_SPELLS if game == 'ds2' else spells.SPELLS)[sid][3] < 0
 
 
 def res(sid):
@@ -102,10 +144,11 @@ def roll(sid):
     return f'DSR{sid:03d}'
 
 
-def baf():
-    sids = castable()
+def baf(game='ds1'):
+    sids, w = castable(game), weights(game)
+    floor = MIN_ROLL[game] + 1 if MIN_ROLL[game] else 0      # DSRnnn = roll + 2
     enemy = 'NearestEnemyOf(Myself)'
-    out = [HEAD]
+    out = [HEAD + (HEAD_DS2 if game == 'ds2' else '')]
     # not HaveAnySpells(): GemRB's (Spellbook::HaveSpell("", 0)) matches memorised spells against an empty resref,
     # so it is always false (upstream-haveanyspells)
     out.append(block([f'See({enemy})', f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', 'ForceMarkedSpell(1)',
@@ -115,11 +158,11 @@ def baf():
                      + ['SetGlobal("DSROLL","LOCALS",1)', 'Continue()']))
     for s in sids:
         cond = ['Global("DSROLL","LOCALS",1)', 'ForceMarkedSpell(1)', f'HaveSpellRES("{res(s)}")']
-        if touch(s):
+        if touch(s, game):
             cond.append(f'Range({enemy},{TOUCH_RANGE})')
-        out.append(block(cond, [f'SetGlobalRandom("{roll(s)}","GLOBAL",1,{WEIGHTS[s]},1)', 'Continue()']))
+        out.append(block(cond, [f'SetGlobalRandom("{roll(s)}","GLOBAL",1,{w[s]},1)', 'Continue()']))
     for i, s in enumerate(sids):
-        cond = ['Global("DSROLL","LOCALS",1)', f'GlobalGT("{roll(s)}","GLOBAL",0)']
+        cond = ['Global("DSROLL","LOCALS",1)', f'GlobalGT("{roll(s)}","GLOBAL",{floor})']
         cond += [f'GlobalsGT("{roll(s)}","{roll(t)}")' for t in sids[:i]]
         cond += [f'!GlobalsLT("{roll(s)}","{roll(t)}")' for t in sids[i + 1:]]
         out.append(block(cond, [f'SetGlobal("DSPICK","LOCALS",{s})', 'Continue()']))
@@ -133,11 +176,12 @@ def baf():
     return '\n'.join(out)
 
 
-def ds_pick(have, rng):
-    """DS's rule (Battle.Ai.cs TrySpells) for spells `have` in the creature's order."""
-    best, best_roll = None, -1
+def ds_pick(have, rng, game='ds1'):
+    """DS's rule (DS1: Battle.Ai.cs TrySpells; DS2: DSUN.EXE file 0x5eeb6) for spells `have` in the creature's
+    order: DS1 takes any roll above the last best (-1), DS2 starts at best 0, so a roll of 0 is never cast."""
+    best, best_roll = None, MIN_ROLL[game] - 1
     for s in have:
-        w = WEIGHTS.get(s, 0)
+        w = weights(game).get(s, 0)
         if w <= 0:
             continue
         r = rng.randint(0, w - 1)
@@ -146,38 +190,66 @@ def ds_pick(have, rng):
     return best
 
 
-def script_pick(have, rng):
+def script_pick(have, rng, game='ds1'):
     """The generated S and P blocks, evaluated as GemRB would (unsigned GLOBAL compares)."""
-    sids = castable()
+    sids, w = castable(game), weights(game)
+    floor = MIN_ROLL[game] + 1 if MIN_ROLL[game] else 0
     v = {s: 0 for s in sids}
     for s in sids:
         if s in have:
-            v[s] = rng.randint(1, WEIGHTS[s]) + 1
+            v[s] = rng.randint(1, w[s]) + 1
     picks = [s for i, s in enumerate(sids)
-             if v[s] > 0 and all(v[s] > v[t] for t in sids[:i]) and all(not v[s] < v[t] for t in sids[i + 1:])]
+             if v[s] > floor and all(v[s] > v[t] for t in sids[:i]) and all(not v[s] < v[t] for t in sids[i + 1:])]
     assert len(picks) <= 1, picks
     return picks[0] if picks else None
 
 
-def selftest():
-    rng = random.Random(1)
-    n = 40000
-    # Celgor's set 1 (Magic Missile, Melf's Acid Arrow, Fireball, Ice Storm, Cone of Cold) in the script's order
-    for have in ([28, 46, 59, 9, 19], [9, 19], [73, 96, 98], [98], [87, 79]):
-        have = [s for s in ORDER if s in have]
+def ds2_exe_weights():
+    """DS2 DSUN.EXE's 235 SpellWeights ([SPIN id - 1], signed), or None without a DS2 install."""
+    try:
+        import creature_spells
+        exe = open(creature_spells.exe_path(True), 'rb').read()
+    except (OSError, AttributeError, ImportError):
+        return None
+    return {i + 1: (b - 256 if b > 127 else b) for i, b in enumerate(exe[DS2_WEIGHTS_OFF:DS2_WEIGHTS_OFF + 235])}
+
+
+def compare(game, sets, rng, n=40000):
+    for have in sets:
+        have = [s for s in order(game) if s in have]
         ds, sc = {}, {}
         for _ in range(n):
-            a, b = ds_pick(have, rng), script_pick(have, rng)
+            a, b = ds_pick(have, rng, game), script_pick(have, rng, game)
             ds[a] = ds.get(a, 0) + 1
             sc[b] = sc.get(b, 0) + 1
         for k in set(ds) | set(sc):
             d, s = ds.get(k, 0) / n, sc.get(k, 0) / n
-            assert abs(d - s) < 0.015, (have, k, d, s)
-        print('  ' + ', '.join(f'{k}: {sc.get(k, 0) / n:.3f}' for k in sorted(sc, key=str)), 'for', have)
+            assert abs(d - s) < 0.015, (game, have, k, d, s)
+        print(f'  {game} ' + ', '.join(f'{k}: {sc.get(k, 0) / n:.3f}' for k in sorted(sc, key=str)), 'for', have)
+
+
+def selftest():
+    rng = random.Random(1)
+    # Celgor's set 1 (Magic Missile, Melf's Acid Arrow, Fireball, Ice Storm, Cone of Cold) in the script's order
+    compare('ds1', ([28, 46, 59, 9, 19], [9, 19], [73, 96, 98], [98], [87, 79]), rng)
+    # DS2 set 7 (Draxan), set 8 (Templar), set 4 (VA Member), a lone weight-6 spell (Magic Stone: none 1 in 6)
+    import creature_spells
+    sets = creature_spells.CastRules('ds2').sets
+    compare('ds2', ([s for s in sets[7] if s not in DS2_NOT_AT_ENEMY], sets[8], sets[4], [122]), rng)
     assert script_pick([98], rng) is None
-    text = baf()
-    assert 'DSSP098' not in text and text.count(' SpellRES(') == len(castable())
-    assert text.count(f'Range(NearestEnemyOf(Myself),{TOUCH_RANGE})') == sum(touch(s) for s in castable())
+    for game in ('ds1', 'ds2'):
+        text = baf(game)
+        assert text.count(' SpellRES(') == len(castable(game))
+        assert text.count(f'Range(NearestEnemyOf(Myself),{TOUCH_RANGE})') == sum(touch(s, game) for s in castable(game))
+    assert 'DSSP098' not in baf('ds1') and 'DSSP195' not in baf('ds2') and 'DSSP143' not in baf('ds2')
+    assert set(DS2_ORDER) == {s for st in sets for s in st} == set(DS2_WEIGHTS), 'DS2 sets vs DS2_WEIGHTS'
+    exe = ds2_exe_weights()
+    if exe is None:
+        print('  (no DS2 install: DS2_WEIGHTS not checked against DSUN.EXE)')
+    else:
+        bad = {s: (w, exe[s]) for s, w in DS2_WEIGHTS.items() if exe[s] != w}
+        assert not bad, f'DS2_WEIGHTS vs DSUN.EXE: {bad}'
+        print(f'  DS2_WEIGHTS match DSUN.EXE ({len(DS2_WEIGHTS)} set spells)')
     print('dscombat selftest: ok')
 
 
@@ -185,12 +257,15 @@ def main(argv):
     if argv[1:] == ['--selftest']:
         selftest()
     elif argv[1:] == ['--check']:
-        if open(OUT, encoding='utf-8').read() != baf():
-            sys.exit(f'{OUT} is stale: run tools/dscombat.py')
-        print('DSCOMBAT.baf is current')
+        for game in ('ds1', 'ds2'):
+            if open(out_path(game), encoding='utf-8').read() != baf(game):
+                sys.exit(f'{out_path(game)} is stale: run tools/dscombat.py')
+        print('DSCOMBAT.baf (DS1, DS2) is current')
     elif argv[1:] == []:
-        open(OUT, 'w', encoding='utf-8', newline='\n').write(baf())
-        print(f'wrote {OUT}')
+        for game in ('ds1', 'ds2'):
+            os.makedirs(os.path.dirname(out_path(game)), exist_ok=True)
+            open(out_path(game), 'w', encoding='utf-8', newline='\n').write(baf(game))
+            print(f'wrote {out_path(game)}')
     else:
         sys.exit(__doc__)
 
