@@ -30,8 +30,8 @@
       "wait": 1000
     },
     {
-      "py": "import GUISTORE\nassert GemRB.GetView('WIN_STORE'), 'no store window'\nst = GemRB.GetStore()\nacts, view = GUISTORE.ShownServices()\nprint('services', acts, 'view', view, 'drinks', st['StoreDrinkCount'], 'rumours', st['TavernRumour'])\nassert acts == [GUISTORE.BUYSELL, GUISTORE.DRINK] and view == GUISTORE.BUYSELL, (acts, view)\nassert st['StoreDrinkCount'] == 4, st['StoreDrinkCount']\nassert str(st['TavernRumour']).upper() == 'DSRUMGED', st['TavernRumour']\nd = GemRB.GetStoreDrink(3)\nassert GemRB.GetString(d['DrinkName']) == 'Spiced wine' and d['Price'] == 8 and d['Strength'] == 25, d\nd = GemRB.GetStoreDrink(0)\nassert GemRB.GetString(d['DrinkName']).startswith('Water') and d['Price'] == 4 and d['Strength'] == 0, d",
-      "label": "Melkor's store offers Buy & Sell and Drinks: four drinks (water first, spiced wine last) and the DSRUMGED rumours"
+      "py": "import GUISTORE\nassert GemRB.GetView('WIN_STORE'), 'no store window'\nst = GemRB.GetStore()\nacts, view = GUISTORE.ShownServices()\nprint('services', acts, 'view', view, 'drinks', st['StoreDrinkCount'], 'rumours', st['TavernRumour'])\nassert acts == [GUISTORE.BUYSELL, GUISTORE.DRINK, GUISTORE.RENT] and view == GUISTORE.BUYSELL, (acts, view)\nassert st['StoreDrinkCount'] == 4, st['StoreDrinkCount']\nassert str(st['TavernRumour']).upper() == 'DSRUMGED', st['TavernRumour']\nd = GemRB.GetStoreDrink(3)\nassert GemRB.GetString(d['DrinkName']) == 'Spiced wine' and d['Price'] == 8 and d['Strength'] == 25, d\nd = GemRB.GetStoreDrink(0)\nassert GemRB.GetString(d['DrinkName']).startswith('Water') and d['Price'] == 4 and d['Strength'] == 0, d",
+      "label": "Melkor's store offers Buy & Sell, Drinks and Rooms: four drinks (water first, spiced wine last) and the DSRUMGED rumours"
     },
     {
       "press": ["WIN_STORE", "Drinks"]
