@@ -3,12 +3,13 @@ type: task
 title: 'Smaller screenshots for visual checks'
 description: 'Reading screenshots and sprite montages (build/*.png) is 4.3% of carried output since 2026-12-04 (~1.3-1.5 k tokens each, often wide montages). Offer a crop/scale step so a check reads only the region it needs.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 parent: token-usage-review
 depends_on: []
-touches: [tools/sprite_sheet.py, .okf/project/working-rules.md]
+touches: [tools/imgcrop.py, tools/sprite_sheet.py, .okf/project/working-rules.md]
+verify_none: "CLI image-crop helper and working-rules doc; verified directly with imgcrop.py and sprite_sheet.py on build/esc1/shot0.png and generated sprite sheets (no game build or scenario inputs changed)"
 tags: [process, tokens]
 generated:
   by: claude-code/claude-opus-5-5
@@ -25,3 +26,8 @@ generated:
 
 ## Done when
 The helper exists, the rule is in working-rules.md, and a later review shows the png share.
+
+## Result
+- Added `tools/imgcrop.py` (`--crop x,y,w,h`, `--scale F`, `--max-dim N`, `--nearest`, `--info`) with per-call image token estimates (`w*h/750` after the 1568 px longest-side cap) and added `--scale`, `--cols`, `--crop`, `--max-dim` to `tools/sprite_sheet.py`.
+- Added the crop-before-Read rule to `.okf/project/working-rules.md`.
+- Measured savings: `build/esc1/shot0.png` (1048x818, ~1144 tok) drops to ~284 tok (-75%) for a 1024x208 UI strip or ~286 tok (-75%) at `--scale 0.5`; `sprite_sheet.py upright` (24 objects) drops from 936x208 (~260 tok) to 516x124 (~86 tok, -67%) at `--scale 1`; wide montages (`3270x1308`, `2400x600`, `2000x600`) drop 71-80% when cropped to a single actor/panel.

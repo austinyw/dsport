@@ -6,9 +6,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 3a284699: **1895** untranslated GPL sites (no change since 7c457425); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
-* **DS2** at 3a284699: **4878** untranslated GPL sites (no change since 923a3e1f); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 608 of 833 tasks done (+22 done, +13 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 7e84301e: **1895** untranslated GPL sites (no change since 3a284699); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
+* **DS2** at 7e84301e: **4878** untranslated GPL sites (no change since 3a284699); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
 
 ## In progress
 
@@ -146,7 +145,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Tools: requirements.txt, explicit text encodings, OS-neutral run instructions](portable-python-env.md) - Pin the Python dependencies, give every text-mode open() an encoding and newline so builds are identical on every OS, and stop telling users to run .venv/Scripts/python.exe. (P7, S)
 * [Copy walk: turn only the Castle Guards near the chain, not every copy](range-copy-walk-distance.md) - range-copy-loop runs the WHILE RANGE(other, name(-55)) < n walk as one pass over every DS55 copy; DS turns only copies chained within n cells of each other. Check in play whether far guards joining matters and, if so, limit the body to copies near the party. (P7, M)
 * [Saving or loading warns: STON10L not found](save-ston10l-warning.md) - Every save/load logs a ResourceManager warning for the missing image STON10L. (P7, S)
-* [Smaller screenshots for visual checks](screenshot-crop-helper.md) - Reading screenshots and sprite montages (build/*.png) is 4.3% of carried output since 2026-12-04 (~1.3-1.5 k tokens each, often wide montages). Offer a crop/scale step so a check reads only the region it needs. (P7, S)
 * [DS1 spell cast and missile effects (cast FX/sound, thrown missile, area FX over the area)](spell-cast-missile-fx-ds1.md) - DS1 power records also name a cast FX (+13), cast sound (+15), thrown missile (+16) and its sound (+19), and the area FX of the AoE template; the port plays only the hit visual and sound. (P7, M)
 * [Palette-cycling sprite colours](sprite-palette-cycling.md) - DS cycles palette entries 240-252 (fire, water); our BAMs hold them still. (P7, M)
 * [Rendered sprites: the shoot pose raises the bow arm on the MPFB body](sprite3d-mpfb-shoot-pose.md) - seq_shoot aims the left arm forward on the mannequin, but on the MPFB body the left arm hangs out to the side, so the bow never stands up in front of the figure. (P7, S)
@@ -814,6 +812,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Pin combat dice in scenarios through a GemRB seed hook](harness-rng-pin.md) - Once GemRB can be seeded (upstream-rng-seed), make the harness seed it from rng_seed so the same seed replays the same combat. (P7, M)
 * [Identify items without a store: lore, a spell or a psionic power](party-identify-lore-spell.md) - DS characters have lore 0, so the inventory never auto-identifies; find whether DS1 has an identify spell or psionic power (or a lore-like stat) and wire it to GemRB native identification. (P7, M)
 * [PC voice sets: female voices and DS voices for custom and pregen PCs](pc-voice-sets.md) - Custom female PCs have no voice set and every pregen gets the demo male001 set; give PCs voice sets by sex, from converted DS audio where it exists. (P7, M)
+* [Smaller screenshots for visual checks](screenshot-crop-helper.md) - Reading screenshots and sprite montages (build/*.png) is 4.3% of carried output since 2026-12-04 (~1.3-1.5 k tokens each, often wide montages). Offer a crop/scale step so a check reads only the region it needs. (P7, S)
 * [Capture DS sprite colours in two regions](sprite-palettes-ds-capture.md) - The user captures Notaku (region 07) and the mirrors (region 0D) in the original game to compare with our shots. (P7, S)
 * [Equipping armour without an animation code hides the shield overlay](sprite3d-armour-clears-shield.md) - Inventory::EquipItem treats armour whose ITM animation code is not an armour level as a shield and blanks ShieldRef; check it in game and give DS armour a code that keeps the shield. (P7, S)
 * [Rendered sprites: gear models for every weapon type, shield and helmet code](sprite3d-gear-models.md) - Model and render the remaining ITM animation codes (short sword, mace, dagger, spear, polearm, staff, bow, crossbow, sling, shield and helmet variants) and fit the grip to the hand. (P7, M)
