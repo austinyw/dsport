@@ -1,0 +1,25 @@
+{
+  "name": "journal_standing_stones",
+  "about": "Quest journal (translate/journal.py): GF655 = 1 (Visionary G1860001 gives the teleportation rod DI30114) adds 'The Hearts of the Standing Stones' to the quest section; restoring all six standing stone hearts (GF343..GF348 = 1, GPL 83@0x0001) adds 'The Standing Stones Restored' to the done section and solves the quest.",
+  "start": {"area": "D1RG29", "pos": [2920, 2634], "globals": {"GF655": 0, "GF343": 0, "GF344": 0, "GF345": 0, "GF346": 0, "GF347": 0, "GF348": 0}, "pre_globals": {"DS_AREA": 1042}},
+  "timeout": 50,
+  "steps": [
+    {"wait": 1000},
+    {"journal": "Hearts of the Standing Stones", "absent": true, "label": "no standing stones entry before the flag"},
+    {"do": "SetGlobal(\"GF655\",\"GLOBAL\",1)", "time": 300},
+    {"until": "Global(\"JQSTN1\",\"GLOBAL\",1)", "timeout": 3000},
+    {"journal": "Hearts of the Standing Stones", "section": "quest", "label": "standing stones quest open"},
+    {"do": "SetGlobal(\"GF343\",\"GLOBAL\",1)", "time": 100},
+    {"do": "SetGlobal(\"GF344\",\"GLOBAL\",1)", "time": 100},
+    {"do": "SetGlobal(\"GF345\",\"GLOBAL\",1)", "time": 100},
+    {"do": "SetGlobal(\"GF346\",\"GLOBAL\",1)", "time": 100},
+    {"do": "SetGlobal(\"GF347\",\"GLOBAL\",1)", "time": 100},
+    {"wait": 800},
+    {"journal": "Standing Stones Restored", "absent": true, "label": "five of six hearts does not solve the quest"},
+    {"do": "SetGlobal(\"GF348\",\"GLOBAL\",1)", "time": 300},
+    {"until": "Global(\"JQSTN2\",\"GLOBAL\",1)", "timeout": 3000},
+    {"journal": "Standing Stones Restored", "section": "done", "label": "restored entry in the done section"},
+    {"journal": "Hearts of the Standing Stones", "section": "done", "label": "standing stones quest solved"},
+    {"journal": "Hearts of the Standing Stones", "section": "quest", "absent": true, "label": "standing stones quest no longer open"}
+  ]
+}
