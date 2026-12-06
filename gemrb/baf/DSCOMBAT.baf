@@ -10,15 +10,13 @@
 // Casters first: once a round a creature with memorised DS spells (DSSP<SPIN id>.SPL; actors.py,
 // .okf/gameplay/creature-spell-sets.md) picks one as DS does: each spell it has rolls 1d<weight>
 // (SpellWeights), touch spells only with an enemy in reach, the highest roll is cast (tools/dscombat.py has the
-// details). ForceMarkedSpell(1) (always true) comes before HaveSpellRES because GemRB's HaveSpell returns
-// false while the creature's LastMarkedSpell is 0 (Triggers.cpp; stock 0.9.5). The cast is the plain BG
+// details). HaveSpellRES works directly with GemRB #2602 (on ship-install). The cast is the plain BG
 // SpellRES (walks into range, can be disrupted, spends the memorised copy); StopMoving() first, since
 // ClearActions keeps the walk path and SpellRES waits while InMove() (spellres-bout-stuck).
 
 IF
   See(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
-  ForceMarkedSpell(1)
   OR(17)
     HaveSpellRES("DSSP137")
     HaveSpellRES("DSSP132")
@@ -64,7 +62,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP137")
 THEN
   RESPONSE #100
@@ -74,7 +71,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP132")
 THEN
   RESPONSE #100
@@ -84,7 +80,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP059")
 THEN
   RESPONSE #100
@@ -94,7 +89,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP120")
   Range(NearestEnemyOf(Myself),4)
 THEN
@@ -105,7 +99,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP028")
 THEN
   RESPONSE #100
@@ -115,7 +108,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP033")
 THEN
   RESPONSE #100
@@ -125,7 +117,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP054")
 THEN
   RESPONSE #100
@@ -135,7 +126,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP046")
 THEN
   RESPONSE #100
@@ -145,7 +135,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP115")
   Range(NearestEnemyOf(Myself),4)
 THEN
@@ -156,7 +145,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP087")
 THEN
   RESPONSE #100
@@ -166,7 +154,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP109")
   Range(NearestEnemyOf(Myself),4)
 THEN
@@ -177,7 +164,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP023")
 THEN
   RESPONSE #100
@@ -187,7 +173,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP009")
 THEN
   RESPONSE #100
@@ -197,7 +182,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP019")
 THEN
   RESPONSE #100
@@ -207,7 +191,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP096")
   Range(NearestEnemyOf(Myself),4)
 THEN
@@ -218,7 +201,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP079")
 THEN
   RESPONSE #100
@@ -228,7 +210,6 @@ END
 
 IF
   Global("DSROLL","LOCALS",1)
-  ForceMarkedSpell(1)
   HaveSpellRES("DSSP073")
   Range(NearestEnemyOf(Myself),4)
 THEN
