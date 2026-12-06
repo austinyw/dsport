@@ -217,9 +217,7 @@ def waits_on_user(c, slug):
 
 
 def clash(a, b):
-    norm = lambda x: x.split(' ')[0].split('*')[0].rstrip('/')
-    return any((x == y or x.startswith(y + '/') or y.startswith(x + '/'))
-               for x in map(norm, a) for y in map(norm, b))
+    return okf_tasks.touches_clash(a, b)
 
 
 def held_touches(claims):
