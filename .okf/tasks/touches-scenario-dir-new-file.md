@@ -3,12 +3,13 @@ type: task
 title: 'session.py: a bare tests/scenarios touch means "adds a new scenario" and does not clash'
 description: 'clash() treats a bare tests/scenarios entry as every scenario file, blocking dozens of tasks; read it as "adds a new file" instead.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: []
 touches: [tools/session.py, tools/okf_tasks.py, .okf/project/task-workflow.md]
 tags: [workflow]
+verify_none: workflow tool change (tools/session.py, tools/okf_tasks.py), verified by clash() assertions and before/after board counts
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-06T00:00:00Z
@@ -31,3 +32,7 @@ On 2026-12-06 all 100 ready tasks were blocked by overlap, 52 of them only becau
 
 ## Done when
 A held task touching `tests/scenarios/x.json` no longer blocks a task touching bare `tests/scenarios`, still blocks one touching `tests/scenarios/x.json`, the workflow note says so, and the counts are in the result.
+
+## Result (agent, 2026-12-06)
+**Done:** added `NEW_FILE_DIRS = {'tests/scenarios'}` and `touches_clash()` in `tools/okf_tasks.py` (reused by both `okf_tasks.plan` and `session.clash`) so bare `tests/scenarios` / `tests/scenarios/` entries never clash, while specific files (`tests/scenarios/x.json`), subfolders (`tests/scenarios/pilot`), parent directories (`tests`), and globs (`tests/scenarios/*.json`) still clash as before. Documented the rule in `.okf/project/task-workflow.md`.
+- Board counts (114 ready tasks, current claims): free tasks **7 → 21** (gemini **3 → 17**, claude **7 → 21**); empty-board `okf_tasks.plan` width **13 → 20**.

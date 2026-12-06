@@ -260,20 +260,24 @@ def _cell_offset(e, var):
     return None
 
 
+def _getxy(env):
+    return env.get('getxy') or env.get('_reg_getxy')
+
+
 def _create_at(cre, x, y, env, chunk, ctx):
-    """Actions creating CRE `cre` at cell (x, y): the cell of the last GETXY object, or a constant cell."""
-    if (x, y) == CELL and env.get('getxy'):
-        if env['getxy'] == 'Myself' and env.get('_transformed_self'):
+    """Actions creating CRE `cre` at cell (x, y): the cell of the last GETXY object (or Player1 for the event
+    cell when gname[1]/[2] is used directly), or a constant cell."""
+    dx, dy = _cell_offset(x, CELL[0]), _cell_offset(y, CELL[1])
+    if dx is not None and dy is not None:
+        tgt = _getxy(env) or 'Player1'
+        if dx == 0 and dy == 0 and tgt == 'Myself' and env.get('_transformed_self'):
             # the cell of the running object, which a TRANSFORM just replaced: it goes away at the end of the
             # response, so the creature takes its exact place ([-1.-1] = the sender's feet, no adjusting).
             # Adjusted outward instead, it can land on the party member who talked (freed prisoner 319 on
             # the PC: a click then selects the PC).
             return [f'CreateCreatureImpassableAllowOverlap("{cre}",[-1.-1],0)'], None
-        return [f'CreateCreatureObjectOffset("{cre}",{env["getxy"]},[0.0])'], None
-    dx, dy = _cell_offset(x, CELL[0]), _cell_offset(y, CELL[1])
-    if dx is not None and dy is not None and env.get('getxy'):
-        # GETXY cell + constant cells (trap rings around the party): one DS cell is 16 original px
-        return [f'CreateCreatureObjectOffset("{cre}",{env["getxy"]},[{dx * 16 * ctx.scale}.{dy * 16 * ctx.scale}])'], None
+        # GETXY / event cell + constant cells (trap rings, ambushes): one DS cell is 16 original px
+        return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{dx * 16 * ctx.scale}.{dy * 16 * ctx.scale}])'], None
     tx, ty = C.static(x, env, chunk), C.static(y, env, chunk)
     if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
         _, px, py = ctx.point(ctx.region, tx, ty)
@@ -343,6 +347,11 @@ def _give(ins, env, chunk):
     """GIVE(count, item, to, from) -> actions; the GPL result (items moved) is the count."""
     cnt, item, to, frm = ins.args[:4]
     c = C.static(cnt, env, chunk)
+    if c == ALL and C.static(item, env, chunk) == ALL and env.get('_dead') is not None \
+            and C.obj_id(frm, env, chunk) == env['_dead']:
+        # DS2 death handler (GPL 123@0x032e, GPL 80@0x00cd): moves all items from the dead creature into a
+        # cloned Body container. GemRB already drops a dead actor's inventory at its feet (Actor::CheckOnDeath).
+        return [], None
     oid, res = _item(item, env)
     if not isinstance(c, int) or oid is None:
         return [], 'GIVE of a computed item/count'
@@ -467,6 +476,13 @@ def accum_effects(e, env, chunk, ctx):
                 return x
             acts.extend(a)
             return ('num', c)
+        if x[0] == 'call' and x[1].name == 'CLONE':
+            a, why = map_action(x[1], env, chunk, ctx)
+            c = C.static(x[1].args[1], env, chunk)
+            if why or not isinstance(c, int):
+                return x
+            acts.extend(a)
+            return ('num', c)
         if x[0] == 'bin':
             return ('bin', tuple(walk(y) if isinstance(y, tuple) else y for y in x[1]))
         return x
@@ -505,6 +521,38 @@ def ends_handler(ins, env, chunk, ctx) -> bool:
     r, tx, ty = (C.static(e, env, chunk) for e in (reg, x, y))
     return (isinstance(r, int) and isinstance(tx, int) and isinstance(ty, int)
             and r != ctx.region and ctx.has_region(r))
+
+
+def _damage_amount(e, env, chunk):
+    """Constant damage amount, or the expected value of RAND(n) / RAND(n)+k / k+RAND(n) (n, k constant)."""
+    v = C.static(e, env, chunk)
+    if isinstance(v, int):
+        return v
+    u = _unwrap(e)
+    if u[0] == 'call' and u[1].name == 'RAND' and u[1].args:
+        n = C.static(u[1].args[0], env, chunk)
+        return max(1, n // 2) if isinstance(n, int) and n > 0 else None
+    if u[0] == 'bin' and len(u[1]) == 3 and u[1][1] == '+':
+        a, b = _damage_amount(u[1][0], env, chunk), _damage_amount(u[1][2], env, chunk)
+        if isinstance(a, int) and isinstance(b, int):
+            return max(1, a + b)
+    return None
+
+
+def _damage_actions(ins, env, chunk, ctx):
+    """DAMAGE / PHYS_DAMAGE(who, amount) -> Kill(who) (>= 1000) or ApplyDamage(who, amount, 0)."""
+    amt = _damage_amount(ins.args[1], env, chunk)
+    if amt is None:
+        return [], f'{ins.name} of a computed amount'
+    if amt <= 0:
+        return [], None
+    act = (lambda w: f'Kill({w})') if amt >= 1000 else (lambda w: f'ApplyDamage({w},{amt},0)')
+    if C.static(ins.args[0], env, chunk) == PARTY:
+        return [act(f'Player{i}') for i in range(1, 7)], None
+    who = _obj_ref(ins.args[0], env, chunk, ctx)
+    if not who:
+        return [], f'{ins.name} of a computed object'
+    return [act(who)], None
 
 
 def map_action(ins, env, chunk, ctx):
@@ -546,8 +594,8 @@ def map_action(ins, env, chunk, ctx):
             return [], 'CLEAR_LOS of a computed object'
         return [f'SetGlobal("{trig_var("L", oid)}","GLOBAL",0)'], None
     if n == 'GETXY':
-        env['getxy'] = _obj_ref(ins.args[0], env, chunk, ctx)  # gname[1..3] = that object's cell
-        env['getxy_oid'] = _order_oid(ins.args[0], env, chunk, ctx)
+        env['getxy'] = env['_reg_getxy'] = _obj_ref(ins.args[0], env, chunk, ctx)  # gname[1..3] = that object's cell
+        env['getxy_oid'] = env['_reg_getxy_oid'] = _order_oid(ins.args[0], env, chunk, ctx)
         return [], None if env['getxy'] else 'GETXY of a computed object'
     if n in ('BYTE_INC', 'WORD_INC', 'LONG_INC'):
         return _inc(ins, env, chunk, 1)
@@ -613,7 +661,7 @@ def map_action(ins, env, chunk, ctx):
         return [], 'dynamic talk trigger'
     if n == 'CLONE':
         # CLONE(object, count, x, y, ?, ?): `count` copies of the object at cell (x, y)
-        oid, count = _object_id(ins.args[0]), C.static(ins.args[1], env, chunk)
+        oid, count = _static_object_id(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
         if oid is None or not isinstance(count, int):
             return [], 'CLONE of a computed object/count'
         acts, why = _create_at(ctx.creature(oid), ins.args[2], ins.args[3], env, chunk, ctx)
@@ -719,8 +767,9 @@ def map_action(ins, env, chunk, ctx):
             if not isinstance(oid, int) or oid <= 0:
                 return [], 'PLACE_OBJECT of a computed object'
             eff = ctx.effect(oid)
-            if (ins.args[2], ins.args[3]) == CELL and env.get('getxy'):
-                return [f'CreateVisualEffectObject("{eff}",{env["getxy"]})'], None
+            dx, dy = _cell_offset(ins.args[2], CELL[0]), _cell_offset(ins.args[3], CELL[1])
+            if dx is not None and dy is not None:
+                return [f'CreateVisualEffectObject("{eff}",{_getxy(env) or "Player1"})'], None
             tx, ty = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
             if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
                 _, px, py = ctx.point(ctx.region, tx, ty)
@@ -793,6 +842,8 @@ def map_action(ins, env, chunk, ctx):
         k = ctx.follow(oid, tgt)
         return ([C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'] +
                 _who_actions(who, f'MoveToObject({tgt})')), None
+    if n in ('DAMAGE', 'PHYS_DAMAGE'):
+        return _damage_actions(ins, env, chunk, ctx)
     if n == 'FLEE':                         # FLEE(who): who runs away from the party
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         if not who:

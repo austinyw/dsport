@@ -163,7 +163,9 @@ def build(m, R, where):
         row, order = R.row_of(keys + ([dual[0]] if dual else []))
     except KeyError:
         need(False, f'no class row for {keys}')
-    if not dual:
+    # stored members skip the chargen race grid: DS1's default party has an elf preserver/druid/thief (Cilla),
+    # which DSUN.EXE's creation grid does not offer an elf
+    if not dual and 'levels' not in m:
         need(R.classes.get(row if not kit else 'FIGHTER', rrow) == 1, f'{rrow} cannot be {row}')
     stats = m['stats']
     need(len(stats) == 6, 'stats: six values')
@@ -179,20 +181,23 @@ def build(m, R, where):
     need(0 < m.get('hp_now', 1) <= m.get('hp', 255), 'hp_now: 1 up to hp')
     # XP and levels (DS1 creation: STARTXP, shared evenly by a multi-class; a dual's old class keeps its level)
     keys = [rules._engine_key(k) for k in keys]
-    if 'levels' in m:                    # DS2's roster stores its levels and XP (CHARSAVE.GFF CHAR +0, +30..32)
-        need(not dual and len(m['levels']) == len(keys) and 'xp' in m, 'levels: one per class, with xp, no dual')
+    if 'levels' in m:                    # stored levels and XP: DS2's roster (CHARSAVE.GFF CHAR +0, +30..32),
+        # DS1's default party (SEGOBJEX 32000-32003); a dual's `levels` are the new class's only
+        need(len(m['levels']) == len(keys) and 'xp' in m, 'levels: one per class, with xp')
         need(all(1 <= n <= 15 for n in m['levels']), 'levels: 1-15 (DS2 cap)')
         levels, xp = dict(zip(keys, m['levels'])), m['xp']
     else:
         xp = R.clskills.get(R.row_of(keys)[0], 'STARTXP')
         levels = {k: R.level(k, xp // len(keys)) for k in keys}
     if dual:
-        levels[dual[0]] = dual[1]
-        need(levels[keys[0]] > dual[1], 'the new class must pass the old level (both active)')
+        levels[rules._engine_key(dual[0])] = dual[1]     # gladiator -> fighter
+        # DS1 creation makes both classes active; a stored dual (DS1's Cermak, preserver 1 / gladiator 3) may still
+        # be below the old level: the old class stays inactive until the new one passes it, as in GemRB
+        need('levels' in m or levels[keys[0]] > dual[1], 'the new class must pass the old level (both active)')
     lv = [levels[k] for k in order]
     con = stats[2]
     if dual:
-        old, new = R.hp(dual[0], dual[1], con), R.hp(keys[0], levels[keys[0]], con)
+        old, new = R.hp(rules._engine_key(dual[0]), dual[1], con), R.hp(keys[0], levels[keys[0]], con)
         hp = sum(old) + sum(new[dual[1]:])
     else:
         hp = max(1, sum(sum(R.hp(k, levels[k], con)) for k in keys) // len(keys))
@@ -237,9 +242,8 @@ def build(m, R, where):
         need(not skills, 'skills without a thief class')
     psi = m.get('psionics', [])
     need(all(p in PSI_POWERS for p in psi) and len(set(psi)) == len(psi), f'unknown or repeated power in {psi}')
-    if 'levels' in m:                    # DS2's roster: the powers its PSST stores (ds2_roster), any number
-        need(psi, 'psionics: at least one power')
-    else:
+    # stored members take any number: DS2's PSST powers (ds2_roster); DS1's default party's are not known yet (none)
+    if 'levels' not in m:
         need(len(psi) == (3 if 'psionicist' in keys else 1), 'psionics: 1 wild talent, a psionicist 3 powers')
     if 'hp' in m:                        # DS2's roster stores its HP (CHAR record +8); DS1 derives it above
         need('levels' in m and 1 <= m['hp'] <= 999, 'hp: only with stored levels, 1-999')

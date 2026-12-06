@@ -211,3 +211,80 @@ party: "Templar's Bane"
   profs: {"SHORT_SWORD": 1, "BOW": 1}
   skills: {"PICK_POCKETS": 15, "OPEN_LOCKS": 20, "MOVE_SILENTLY": 15, "HIDE_IN_SHADOWS": 15}
   psionics: ["PSYCHIC CRUSH", "SYNAPTIC STATIC", "TOWER OF IRON WILL"]
+
+# DS1's own default party (task ds1-starting-party-vs-captures): what DS1 gives a game started with an empty party
+# (captures ref/captures/ds1-gog-2026-12-04 009-019, .okf/reference/ds1-captures.md). Values from SEGOBJEX.GFF's
+# party records 32000-32003 (extract/ds1/records/monsters.json; they match the captures' VIEW CHARACTER screens):
+# stats, race, alignment, classes and levels, xp (the record's xp_value), hp, saves, thac0. The records' attack halves
+# (3 3 2 2: Gerakis's 1.5x) wait for ds1-pc-attacks-per-round (GemRB sets a PC's APR from wspatck). Stored levels, as
+# parties_ds2.txt's keys: a dual's `levels` are its new class's (Cermak: preserver 1, gladiator 3 still inactive).
+# Stored members skip DSUN.EXE's creation race grid, which offers an elf no preserver/druid/thief (Cilla is one).
+# psp the captures' PSI (the records store 27 52 20 30, the creation value without the level part); not used yet.
+# items the captures' weapons (DSUN.EXE gives them; the records carry none): club DI01185, long sword DI01012
+#  (the port's three long swords are alike; DS1 shows it 1 damage below the club), chatkcha DI01010, sling
+#  DI01015, quarterstaff DI01019. Cilla's worn piece (right column, 2nd slot) is not identified yet.
+# Port's picks: portraits (Gerakis as in DS2), profs, Cilla's thief skills; no psionic powers or spells yet
+# (the captures show only icons: Cilla 4 mage and 11 cleric spells, K'Ratchek 1 metabolic power).
+party: "Default Party"
+- name: "Gerakis"
+  sex: "M"
+  race: "half-giant"
+  class: ["gladiator"]
+  levels: [3]
+  xp: 4000
+  hp: 54
+  saves: [13, 15, 14, 16, 16]
+  thac0: 17
+  align: "CG"
+  stats: [24, 15, 22, 13, 15, 14]
+  portrait: "D2P006"
+  psp: 39
+  items: [["DI01185", 9], ["DI01012", 10]]
+  profs: {"BLUNT": 2, "LONG_SWORD": 2}
+- name: "K'Ratchek"
+  sex: "F"
+  race: "thri-kreen"
+  class: ["fighter", "druid", "psionicist"]
+  levels: [2, 2, 2]
+  xp: 2500
+  hp: 19
+  saves: [10, 14, 10, 16, 15]
+  thac0: 18
+  align: "TN"
+  stats: [19, 21, 19, 16, 19, 15]
+  portrait: "D1P095"
+  psp: 52
+  items: [["DI01010", 9]]
+  profs: {"THROWN": 2, "SPEAR": 2}
+- name: "Cermak"
+  sex: "M"
+  race: "human"
+  dual: ["gladiator", 3]
+  class: ["preserver"]
+  levels: [1]
+  xp: 1000
+  hp: 45
+  saves: [11, 13, 12, 13, 14]
+  thac0: 20
+  align: "NG"
+  stats: [19, 18, 19, 18, 17, 18]
+  portrait: "D1P020"
+  psp: 31
+  items: [["DI01019", 9], ["DI01015", 10]]
+  profs: {"QUARTERSTAFF": 2, "SLING": 2}
+- name: "Cilla"
+  sex: "F"
+  race: "elf"
+  class: ["preserver", "druid", "thief"]
+  levels: [2, 2, 3]
+  xp: 2500
+  hp: 15
+  saves: [10, 11, 12, 15, 12]
+  thac0: 19
+  align: "TN"
+  stats: [19, 21, 17, 18, 18, 16]
+  portrait: "D2P054"
+  psp: 37
+  items: [["DI01012", 9], ["DI01015", 10]]
+  profs: {"LONG_SWORD": 1, "SLING": 1}
+  skills: {"PICK_POCKETS": 15, "OPEN_LOCKS": 30, "FIND_TRAPS": 25, "MOVE_SILENTLY": 10, "HIDE_IN_SHADOWS": 10}
