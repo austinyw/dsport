@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at ab91e11f: **1895** untranslated GPL sites (no change since 66db7f3c); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at ab91e11f: **4878** untranslated GPL sites (no change since 66db7f3c); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 623 of 853 tasks done (+37 done, +33 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 623 of 854 tasks done (+37 done, +34 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -227,6 +227,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### upstream
 * [Upstream: deleting one button unbinds every global hotkey on its key](upstream-hotkey-unregister-all.md) - EventMgr::UnRegisterHotKeyCallback matches with FunctionTargetsEqual, which is true for any two method callbacks, so removing one button's global hotkey removes all others on that key. (P6, S, from harness-ingame-press-await-driver)
+* [Upstream: Win32 DIR destructor calls _findclose on a handle it never opened](upstream-win32-dir-findclose-invalid.md) - VFS.cpp's Windows DIR always calls _findclose(hFile), also with hFile 0 (readdir never ran) or -1 (_wfindfirst failed). Found by /code-review medium on pr-win32-opendir-long-path-leak; unverified, pre-existing. (P9, XS, from upstream-win32-opendir-long-path-leak)
 * [Upstream: Win32 opendir measures the path limit in UTF-8 bytes, not wide chars](upstream-win32-opendir-utf8-length.md) - VFS.cpp's Windows opendir rejects paths over _MAX_PATH - 5 UTF-8 bytes, so a short non-ASCII path (e.g. 130 Cyrillic chars = 260 bytes, well under 260 wide chars) lists as empty. Unverified; check whether a real install path reaches it. (P9, XS, from upstream-win32-opendir-long-path-leak)
 * [Upstream: make GemRB's UseAsLibrary mode run game logic (script engine, GameControl, dialogs, area actors)](upstream-library-mode-hooks.md) - Library mode (UseAsLibrary=1) cannot tick a game without workarounds: a null GUI script engine is called unchecked, a GameControl must exist, dialogs crash on the null WindowManager, and Map::InitActors returns early so area actors never get their map. Check each on master and propose the smallest engine change upstream. (P6, M, from gemrb-library-logic-runner-build)
 * [Upstream: keep reverb for BG:EE's TotSC areas in the bgee table PR](upstream-mapreverb-bgee-totsc-rows.md) - If the user picks option 2 in upstream-mapreverb-bgee-table: add the 47 old bgee rows that BG1's table lacks (TotSC areas) to the pr-mapreverb-bgee-table commit, re-verify one TotSC area keeps reverb, update the texts. (P7, S, from upstream-mapreverb-bgee-table)
