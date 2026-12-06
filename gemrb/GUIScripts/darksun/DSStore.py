@@ -878,17 +878,6 @@ def HarnessRent(room):
 	return S["win"].GetControl(PANEL).QueryText()
 
 
-def HarnessCure(index):
-	"""What a player does on the healing screen: click the spell's row, then Heal. Returns the panel text."""
-	if S["view"] != CURE:
-		ShowService(CURE)
-	GemRB.SetVar("DSStoreLeftTop", max(0, index - ROWS + 1))
-	Redraw()
-	SelectCure(S["win"].GetControl(LEFT + index - (GemRB.GetVar("DSStoreLeftTop") or 0)))
-	CurePressed()
-	return S["win"].GetControl(PANEL).QueryText()
-
-
 def HarnessInfo(resref, stock=True):
 	"""Right-click on the item's row (runs the handler, as HarnessTrade does); returns the info window."""
 	btn = Find(resref, stock)
