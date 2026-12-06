@@ -10,6 +10,7 @@ size: S
 depends_on: [/tasks/ship-merged-upstream-fixes.md]
 touches: [gemrb/GUIScripts/darksun/DSCharGenRules.py, gemrb/GUIScripts/darksun/Game.py]
 tags: [gemrb, chargen, cleanup]
+verify: [chargen_rules]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T00:00:00Z
