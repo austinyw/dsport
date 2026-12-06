@@ -178,7 +178,7 @@ class ActorBuilder:
         self.cre_names = {}                          # cre resref -> name text (see name_source)
         self.avatars = avatars_rows                  # list of 2DA row strings, appended to
         self.names = {}
-        recs = json.load(open(os.path.join(records_dir, 'item_records.json')))
+        recs = items.load_records(os.path.join(records_dir, 'item_records.json'), game)
         for m in recs:
             if m.get('name'):
                 self.names[m['rdff']] = m['name']
