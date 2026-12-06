@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: equipping a worn item with no animation code clears the shield overlay'
 description: 'Inventory::EquipItem calls UpdateShieldAnimation for every SLOT_EFFECT_ITEM item whose code is not an armour level (rings, boots, belts too), blanking ShieldRef; check it in a BG game and open an issue/PR if it reproduces.'
 status: draft
-task_state: open
+task_state: done
 parent: sprite3d-armour-clears-shield
 priority: 8
 size: S
@@ -30,3 +30,13 @@ Found in [armour clears shield](/tasks/sprite3d-armour-clears-shield.md). dsport
 
 ## Done when
 Either an upstream PR is ready for review, or the task notes why GemRB's behaviour is intended.
+
+## Outcome (2026-12-06)
+Reproduced on stock BG:EE and fixed; PR ready on `pr-equip-item-shield` (`D:\Downloads\gemrb\gemrb-wt\pr-equip-item-shield`), signed commit 31bd34e3e on `upstream/master` 7ebfa5f18. Push and open it: [upstream-equip-item-clears-shield-submit](/tasks/upstream-equip-item-clears-shield-submit.md).
+- **Data** (KEY/BIFF scan, `TYPE 0x1C`, code `0x22`): every worn non-armour item has a blank code. BG:EE: ring 121 `'  '` + 2 NUL, amulet 50+1, belt 14+2, boots 12+2, bracers 18, cloak 25+2. BG2:EE: ring 168+26, amulet 80+12, belt 19+3, boots 20+2 (+ DASBOOT `r\0`), bracers 28+4, cloak 23+8 (+ CLCK28 `2W`, read as armour level 1). IWD: all blank.
+- **History**: the `else UpdateShieldAnimation(itm)` branch dates from bbc23d81c (2006, "started implementing armour level"); 49ba95ea7 (2024, #2228) only added the changed-or-not return. Unequip (`RemoveSlotEffects`, SLOT_EFFECT_ITEM) never touches the shield.
+- **Reproduced** with `tools/gemrb_ring_shield_bgee_test.py` (new; template `gemrb_gear_colour_bgee_test.py`): master build, new BG:EE game, KHALID given SW1H01 (slot 11) + SHLD05 (slot 23), shot1 shows the shield; RING01 into slot 5, shot2: shield gone and the one-weapon stance (`build/ringshield/before/`, crop `D:\Downloads\gemrb\pr-text\equip-item-shield-before.png`).
+- **Fix**: `Inventory::EquipItem`, `case SLOT_EFFECT_ITEM`: `else if (itm->AnimationType[0] != ' ' && itm->AnimationType[0] != 0)` before `UpdateShieldAnimation` (same blank test as `UpdateShieldAnimation`). Items with a code (and armour) unchanged; return value stays `true` (only weapon slots use it).
+- **After**: same script on the fixed build: shield drawn after RING01 (slot 5), BOOT01 (`... BOOT01 128`, slot 9) and CHAN01 (`... CHAN01 2`, slot 24) (`build/ringshield/after*`, crop `equip-item-shield-after.png`: shield / ring / boots / chain).
+- **Checks**: clang-format 17 `<replacements>` empty on lines 1048-1050; `upstream_check.py lint` 0 findings; `gemrb_build.py --only test` with `-DUSE_TESTS=ON`: 283 passed, 0 known failures, 0 new.
+- Texts: `D:\Downloads\gemrb\pr-text\issue-equip-item-shield.md`, `pr-equip-item-shield.md`. Only master was run; the 0.9.5 code is the same (gemrb-facts), box left unticked.
