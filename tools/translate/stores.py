@@ -45,6 +45,15 @@ ROOMS = {
         234: [2, None, None, None],
     },
 }
+# Healers selling cleric spells (task temple-services): {game: {object id: (dialog, the menu text that gets
+# an extra reply, [(SPL resref, gold)])}}. Athas has no temples and magic is outlawed, so the BG2 temple
+# screen goes to the one DS1 character who heals for others: Linara (118, D1RG03 Gedron), 'the healer for
+# this village' who 'uses my powers to aid the villagers' (@238/@242). Her dialog's menu (@6, 'What do you
+# say?') gets a reply that opens her cures-only store ST000118. The spells are DS1's own cleric cures
+# (DSUN catalogue ids, tools/spells.py SPELLS); prices are a port choice next to the inns' 2-40.
+HEALERS = {'ds1': {118: ('G0680001', 'What do you say?',
+                         [('DSSP072', 15), ('DSSP097', 40), ('DSSP095', 50), ('DSSP119', 60), ('DSSP113', 75)])}}
+HEALER_REPLY = 'Can you tend to our wounds and ills?'
 SELF = (6, 7)                       # gname slots that hold the object running the code
 
 
@@ -162,7 +171,7 @@ def scan(ctx, talk_entries):
                     stock[C.item_res(item)] += n
         own_stock[oid] |= stock
     ctx.stores = {m: named_stock[m] + own_stock[m] for m in sorted(merchants)}
-    for oid in _scribes(ctx):
+    for oid in list(_scribes(ctx)) + list(_healers(ctx)):
         ctx.stores.setdefault(oid, collections.Counter())
     return ctx.stores
 
@@ -171,15 +180,22 @@ def _scribes(ctx):
     return SCRIBES.get(getattr(ctx, 'game', 'ds1') or 'ds1', {})
 
 
+def _healers(ctx):
+    return HEALERS.get(getattr(ctx, 'game', 'ds1') or 'ds1', {})
+
+
 def scribe_replies(b):
-    """A built DialogBuilder b: when it is a scribe's dialog (SCRIBES), add the identify reply to each state
-    that says the scribe's menu text. The reply opens his identify-only store when the dialog ends."""
-    for oid, (dialog, menu, _price) in _scribes(b.ctx).items():
+    """A built DialogBuilder b: when it is a scribe's (SCRIBES) or a healer's (HEALERS) dialog, add the
+    identify or healing reply to each state that says the menu text. The reply opens the service-only store
+    when the dialog ends."""
+    services = [(oid, d, m, SCRIBE_REPLY) for oid, (d, m, _) in _scribes(b.ctx).items()] + \
+        [(oid, d, m, HEALER_REPLY) for oid, (d, m, _) in _healers(b.ctx).items()]
+    for oid, dialog, menu, reply in services:
         if b.name.upper() != dialog:
             continue
         for s in b.states:
-            if s['text'].strip() == menu and not any(t['text'] == SCRIBE_REPLY for t in s['trans']):
-                s['trans'].append({'text': SCRIBE_REPLY, 'cond': ('const', True),
+            if s['text'].strip() == menu and not any(t['text'] == reply for t in s['trans']):
+                s['trans'].append({'text': reply, 'cond': ('const', True),
                                    'actions': [f'StartStore("{sto_name(oid)}",LastTalkedToBy(Myself))'],
                                    'next': 'END'})
                 b.ctx.opened_stores = getattr(b.ctx, 'opened_stores', set()) | {oid}
@@ -189,7 +205,7 @@ def add_carried(ctx, carried):
     """Add each merchant's RDFF pack ({oid: [ITM resref]}) to its stock: most merchants (Jark, Kel, Maris, the
     Weapon Merchant) are stocked only this way."""
     for oid, res in carried.items():
-        if oid not in _scribes(ctx):                  # a scribe's store only identifies
+        if oid not in _scribes(ctx) and oid not in _healers(ctx):   # a scribe only identifies, a healer heals
             ctx.stores[oid] = ctx.stores[oid] + collections.Counter(res)
 
 
@@ -236,8 +252,10 @@ def write_sources(ctx, cre_names, src_dir):
         scribe = _scribes(ctx).get(oid)
         id_price = scribe[2] if scribe else IDENTIFY.get(game, {}).get(oid, 0)
         rooms = ROOMS.get(game, {}).get(oid, ())
+        healer = _healers(ctx).get(oid)
         storesrc.dump(os.path.join(d, sto_name(oid) + '.yaml'), sto_name(oid), oid,
-                      ctx.string_ref(name), [] if scribe else sorted(stock.items()), drinks, res,
-                      id_price, identify_only=bool(scribe), rooms=rooms)
+                      ctx.string_ref(name), [] if scribe or healer else sorted(stock.items()), drinks, res,
+                      id_price, identify_only=bool(scribe), rooms=rooms,
+                      cures=healer[2] if healer else (), cures_only=bool(healer))
         n += 1
     return n
