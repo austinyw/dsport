@@ -3,7 +3,7 @@ type: task
 title: 'Drop the empty drmtxt2.2da once GemRB ships the rest-dream null check'
 description: 'The port ships an empty gemrb/override/drmtxt2.2da only so Game::RestParty does not crash; once the upstream fix is in the GemRB the port ships, remove it and rerun rest_clock.'
 status: draft
-task_state: done
+task_state: open
 priority: 3
 size: S
 depends_on: [/tasks/ship-merged-upstream-fixes.md]
@@ -50,3 +50,15 @@ Note (2026-12-05): #2612 is merged into GemRB master (`3b01ed660`); still waits 
 - Deleted `gemrb/override/drmtxt2.2da`; rebuilt DS1 and DS2 (`find build -iname 'drmtxt2*'` empty; the only `drmtxt2.2da` under `ship-install` are in other game types' overrides: how, iwd, iwd2, pst).
 - `rest_clock` passes: both `RestParty()` (dream 0) and the rest-button rest (dream 2) run without a crash, all 6 expects ok. Its `about`, the reference's Rest fact and the gemrb-facts entry now say the workaround is gone.
 - Suite on the final commit: DS1 136/136 (receipt-ds1). DS2 18/20 three times (-j4, -j2, -j2): `ds2_death_give` and `ds2_journal_end` stall entering D2RG44 past their scenario timeouts. Not this change: the same stall hits main's checkout (which still has drmtxt2.2da) and two other worktrees since about 02:35, while 8-16 `gemrb.exe` from other workers run, and it repeats here with the empty `drmtxt2.2da` put back into `build/ds2/override`. Filed [ds2-d2rg44-load-timeout](/tasks/ds2-d2rg44-load-timeout.md) (suite-fix). Verifier: rerun `harness.py --all --ds2` when the machine is quieter.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused: drmtxt2-override-remove: ds2: accepted failures (they fail in main's baseline too): ds2_death_give, ds2_journal_end drmtxt2-override-remove: ds2: flaky (passed only on rerun): ds2_allegiance drmtxt2-override-remove: merge refused (nothing merged), the suite gate (finish-suite-gate): task drmtxt2-override-remove has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - `git ls-files gemrb/override | grep -i drm` is empty and `find build -iname 'drmtxt2*'` is empty after fresh `build_game.py` and `build_ds2.py` runs (both exit 0), the ship tree (`db591ffa3`, built after that commit) has the null check at `core/Game.cpp:1760-1762`, and `harness.py rest_clock` gave "PASS expects 6/6", including after `RestParty()` and after "a rest from the rest button (dream 2) does not crash".
+- check-scenarios: n/a - the only scenario change is the `about` text of `rest_clock.json` (`git diff main...HEAD -- tests/`), no step or expect was added or changed, and that scenario still runs `RestParty()` plus `GemRB.RestParty(0,2,0)`, the call `GUICommonWindows.py:705` makes for the rest button with the same dream 2.
+- check-loosened: pass - `git diff main...HEAD -- tests/` changes only the `about` string of `rest_clock.json`, and no expect, wait or timeout changed.
+- check-todo-delta: n/a - this task deletes a data override and is not translator work.
+- check-followups: pass - the filed `ds2-d2rg44-load-timeout` covers DS2 timeouts while D2RG44 loads on a busy machine, which is not in this task's "Done when", and my suite (18/20, -j2, 16 `gemrb.exe` running) repeats that stall: `ds2_death_give` ends at 282s after `Found 'DS429.bcs'` with 0 `drmtxt2` lookups in run.log, `ds2_journal_end` passes 8/8 expects and then times out at 402s, and the only reader of `drmtxt2` in the ship source is `HasTextDreams()` inside RestParty's dream branch.
