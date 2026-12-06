@@ -3,11 +3,12 @@ type: task
 title: 'Palette-cycling sprite colours'
 description: 'DS cycles palette entries 240-252 (fire, water); our BAMs hold them still.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: M
 depends_on: [sprite-palettes.md]
 touches: [tools/sprites.py, tools/actors.py]
+verify: [fire_palette_cycle]
 tags: [art]
 generated:
   by: claude-code/claude-opus-5-5
