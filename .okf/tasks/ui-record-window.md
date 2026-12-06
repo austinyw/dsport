@@ -6,8 +6,8 @@ status: draft
 task_state: open
 priority: 6
 size: M
-depends_on: [/tasks/ui-mix-layout-choice.md]
-touches: [gemrb/GUIScripts/darksun, gemrb/override, tools, tests/scenarios]
+depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
+touches: [gemrb/GUIScripts/darksun/DSRecord.py, tests/scenarios/ui_record_window.json]
 tags: [ui]
 generated:
   by: claude-code/claude-opus-5-5

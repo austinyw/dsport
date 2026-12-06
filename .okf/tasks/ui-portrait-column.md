@@ -6,8 +6,8 @@ status: draft
 task_state: open
 priority: 5
 size: M
-depends_on: [/tasks/ui-mix-layout-choice.md]
-touches: [gemrb/GUIScripts/darksun, gemrb/override, tools, tests/scenarios]
+depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
+touches: [gemrb/GUIScripts/darksun/DSPortraitColumn.py, tests/scenarios/ui_portrait_column.json]
 tags: [ui]
 generated:
   by: claude-code/claude-opus-5-5
