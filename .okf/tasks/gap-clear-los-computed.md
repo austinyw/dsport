@@ -3,11 +3,12 @@ type: task
 title: 'DS1 translation gap: CLEAR_LOS of a computed object (26 sites)'
 description: '`CLEAR_LOS(gname[6])` resets a line-of-sight trigger of the handler actor.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
-touches: [tools/translate/actions.py]
+touches: [tools/translate/actions.py, tests/scenarios/clear_los_computed.json]
+verify: [clear_los_computed]
 tags: [translation, ds1, todo-gap]
 generated:
   by: claude-code/claude-opus-5-5
@@ -28,3 +29,6 @@ generated:
 
 ## Done when
 The group shrinks (before/after count from `tools/todo_summary.py ds1` in the result line), a scenario for the most common form passes, and `harness.py --all` passes.
+
+## Result (2026-12-06)
+Extended `owner_id()` in `tools/translate/actions.py` to resolve `gname[6]`/`gname[7]` from `C.GNAME_OBJECT` (`"DS<oid>"`/`"TN<oid>"` in script dialogs) and single-speaker `C.DIALOG_SPEAKERS` (in talk dialogs). `todo_summary.py`: DS1 **1895 → 1842** sites (-53; `CLEAR_LOS of a computed object` **26 → 6**; remaining 6 are area/region scripts and multi-speaker dialogs), DS2 **4878 → 4782** sites (-96; `CLEAR_LOS of a computed object` **22 → 7**). Added and proved `tests/scenarios/clear_los_computed.json` (`--prove`: main FAIL 0/1, branch PASS 1/1 in 9s); DS1 `harness.py --all` 142/142 (688s), DS2 `--all --ds2` 23/23 (407s + 190s rerun of `ds2_death_give`).
