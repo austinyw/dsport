@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at db91944: **1895** untranslated GPL sites (no change since d132d86); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at db91944: **4878** untranslated GPL sites (no change since d132d86); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 593 of 822 tasks done (+7 done, +2 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 594 of 823 tasks done (+8 done, +3 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -25,7 +25,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Death: DS1 knocks a PC out at 0 HP and kills at -10; the port kills at 0](death-unconscious-band.md) - DS1: 0 HP = unconscious (dying), -10 or less = dead, and damage of HP + 10 or more kills outright. GemRB (BG2) kills at 0 HP. The user decides which way the port goes; then build it. (P3, M)
 * [Drop the empty drmtxt2.2da once GemRB ships the rest-dream null check](drmtxt2-override-remove.md) - The port ships an empty gemrb/override/drmtxt2.2da only so Game::RestParty does not crash; once the upstream fix is in the GemRB the port ships, remove it and rerun rest_clock. (P3, S)
 * [DS1: the loading screen draws the dragon orb upside down](ds1-loadscreen-upside-down.md) - In the DS1 game the load screen (the DS2 clawed hand holding the orb, written by tools/loadui.py) is rendered upside down; find why and fix it, with a shot that proves the orientation. (P3, S)
-* [ds2_journal_end: "the temple added its quest" until times out](ds2-journal-end-temple-quest.md) - On full DS2 builds ds2_journal_end now fails 27/28 at UNTIL Global("JQD2TMP1","GLOBAL",1) / "the temple added its quest", in main's build (2026-12-05 04:24) and in worktrees, alongside the older trace-mismatch failure. (P3, S)
 * [DS2: scenario for the D2RG43 portal to D2RG44 (GPL 20@0x0561)](ds2-portal-d2rg44-scenario.md) - area_reach shows D2RG43 -> D2RG44 (S02098C2), and the portal dialog S020FFAE's bit clear now translates, but no scenario walks through the portal: after the stairs dialog brings the party to D2RG43, jump / LeaveAreaLUA / click steps leave the party frozen at the arrival point, and with a start position GiveItemCreate of the relics left PartyHasItem false. (P3, S)
 * [DS2: D2RG3A unreachable from D2RG32 (D2RG39 has no exits)](ds2-rg3a-unreachable.md) - tools/area_reach.py on a DS2 build (main 2026-12-04 and the ds2-ward-door-stairs branch) reports D2RG3A not reachable: its only edge is D2RG3A -> D2RG39 (S09607F2), and D2RG39 has no outgoing edge. ds2-region-reachability reported 17/19 with only D2RG43/44 out, so this is new or was hidden. (P3, S)
 * [DS2: several USEWITH registrations on one object (door 2974 wards)](ds2-usewith-multi-item.md) - Door 2974 in D2RG32 gets four USEWITH registrations (GPL 146@0x04fe-0x051f, items 30000/30002/30001/30003, all to GPL 137@0x0001), translated as handlers 1-4 guarded by TW2974 = k; TW2974 holds one value, so the area init leaves it at 4 and handlers 1-3 never run. Nothing sets UW2974 either: the door has no W entry, so no ward can be removed in play. (P3, M)
@@ -245,6 +244,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Upstream PR: OpenAL EFX init misses filter errors and unchecked function pointers](upstream-openal-efx-init-checks.md) - OpenALBackend EFX init checks `AL_NO_ERROR != AL_NO_ERROR` after alGenFilters (always false) and never checks the alFilteri/alFilterf calls, so a failure leaves a pending AL error and hasEFX true; it also calls alFilteri/alFilterf/alEffect*/aux-slot pointers it never null-checks. (P8, S)
 * [Upstream PR: false "overrides existing trigger" for identical object triggers](upstream-trigger-override-false-alarm.md) - SetupOverrideTriggers compares the base trigger's flags (which include TF_HAS_OBJECT) with the override's flags before TF_HAS_OBJECT is added, so a trigger with an object parameter that trigger.ids and gemtrig.ids define identically logs a bogus "X overrides existing trigger N X". (P8, S)
 * [Upstream PR: mono Bink audio gets zero channels](upstream-bik-mono-audio.md) - BIKPlayer never reads the track's channel count: header.channels is only set to 2 by the stereo flag and stays 0 for mono tracks, so mono DCT audio decodes no channels and mono RDFT audio gets a zero sample rate and frame length. Default it to 1 as ffmpeg does; needs a mono Bink sample to test. (P9, S)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds2
+* [DS2: D2RG44 creature scripts of 27-60 MB freeze the game for minutes on entry](ds2-temple-creature-script-size.md) - DS438.BCS is 60 MB, and 13 more DS2 scripts are over 5 MB (438 MB in all). Most of it is clone allegiance lines repeated thousands of times. Entering the Temple of the Cosmos (D2RG44) parses them byte by byte and hangs for 2-6 minutes, so ds2_journal_end runs past its 360 s timeout. (P2, M, from ds2-journal-end-temple-quest)
 
 ## Done
 
@@ -466,6 +472,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 build: a first harness scenario that walks in D2RG01](ds2-first-scenario.md) - A tests/scenarios DS2 scenario that starts the DS2 game and walks the party in the first region; teach the harness to use the DS2 cfg. (P3, S)
 * [DS2 GPL disassembly](ds2-gpl-disassembly.md) - DS2 GPL disassembles 258/350 chunks; fix the rest before Phase 5. (P3, M)
 * [DS2 GPL 37 bytecode fix](ds2-gpl37-fix.md) - Patch the one bad operand byte in DS2 GPL 37 so its after-talk state save runs. (P3, S)
+* [ds2_journal_end: "the temple added its quest" until times out](ds2-journal-end-temple-quest.md) - On full DS2 builds ds2_journal_end now fails 27/28 at UNTIL Global("JQD2TMP1","GLOBAL",1) / "the temple added its quest", in main's build (2026-12-05 04:24) and in worktrees, alongside the older trace-mismatch failure. (P3, S)
 * [DS2: ds2_journal_end fails on a DT trace mismatch for S124BBDB](ds2-journal-end-trace-mismatch.md) - All 28 expects of ds2_journal_end pass on the full DS2 build, but the run fails because the last dialog choice (S124BBDB [1], after the fourth relic) does not show its DT trace value; L124N01 goes 1 -> 17. (P3, S)
 * [Start DS2 in parallel with DS1](ds2-parallel-start.md) - Record the user's decision to port DS2 now, alongside DS1, and open the DS2 build tasks for agents. (P3, XS)
 * [DS2 travel: reach the regions no exit leads to](ds2-region-reachability.md) - After ds2-teleport-regions, MAS move-box exits connect only regions 1, 50, 54, 55, 59 from the start; the other 14 built regions are entered by party TELEPORTs in USE/talk handlers and dialogs (some with computed destinations). Check each translates, and prove it by scenario. (P3, M)
