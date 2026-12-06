@@ -3,7 +3,7 @@ type: task
 title: 'Install/build: find GemRB in its Linux and macOS layouts'
 description: 'install.py, paths.py and the cfg writer assume the Windows zip (one folder with gemrb.exe, plugins/, GUIScripts/, demo/); accept the split layouts of an installed GemRB on Linux and the macOS app bundle.'
 status: draft
-task_state: in-progress
+task_state: needs-user
 priority: 7
 size: S
 depends_on: [/tasks/mac-linux-support.md]
@@ -37,3 +37,7 @@ Windows builds are byte-identical to before (full scenario run passes), and a fa
 - `build_game.write_cfgs` writes `GemRBPath=GEMRB_DATA`, `PluginsPath=GEMRB_PLUGINS`; `deploy_guiscripts` reads `GEMRB_DATA/GUIScripts`. `install.py` checks binary, plugins and the data folders, and prints the launch command quoted for the OS.
 - Checked: fake trees for linux, linux64, opt, mac (`gemrb.app`), mac parent folder (`GemRB.app`), win all pass `install.verify_gemrb` and give the right cfg lines; a tree without its plugins folder is refused, naming it. Windows: `build/ds1` (5556 files) and `build/gui` (83) hash-identical to main's build at the same base commit except the runtime `GemRB.log`; cfg `GemRBPath`/`PluginsPath` lines unchanged; `harness.py --all` 137/137.
 - Not checked: a real Linux or macOS GemRB (step 2 of [multi-platform-builds](/tasks/multi-platform-builds.md)).
+- DS2 suite gate blocked: `harness.py --all --ds2` gave 19/21 three times (06:50-07:40), `ds2_death_give` (282 s) and `ds2_journal_end` (402 s) "no done event" while GemRB was still at `Loading actors` for D2RG44 (9-16 `gemrb.exe` running). That is [ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md) (needs-user; pitfalls.md "travels to D2RG44"). Not this change: `build/ds2` (6924 files) and `build/gui-ds2` (83) are hash-identical to main's build except the runtime `GemRB.log`, `gemrb_console.txt`, `gemrb_path.txt`. The DS1 receipt passes (137/137).
+
+## Open questions for the user
+1. Merge with `session.py finish portable-gemrb-layout --force "DS2 game byte-identical to main; only the D2RG44 load timeouts fail"`, or wait until [ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md) / [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md) lands and rerun `harness.py --all --ds2` in this worktree?

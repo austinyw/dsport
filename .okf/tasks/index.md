@@ -6,8 +6,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 7e84301e: **1895** untranslated GPL sites (no change since 3a284699); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
-* **DS2** at 7e84301e: **4878** untranslated GPL sites (no change since 3a284699); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
+* **DS1** at 76bc0c3d: **1895** untranslated GPL sites (no change since 7e84301e); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
+* **DS2** at 76bc0c3d: **4878** untranslated GPL sites (no change since 7e84301e); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
 * **Progress**: 610 of 833 tasks done (+24 done, +13 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
@@ -140,7 +140,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [GPL local resets outside the unit-0 entry](handler-local-resets-nonlead.md) - After handler-local-resets-rest about 5,200 of the 11,331 local-reset lines are not leading resets of a handler unit 0 (resume units, mid-path, other script kinds); find where they are and whether any can go. (P7, S)
 * [Harness: let a talk step speak as PlayerN](harness-talk-as-pc.md) - The talk step always speaks as Player1, so a recorded talk by Player2-4 replays differently when the dialog tests LastTalkedToBy (162 Gender(LastTalkedToBy,...) triggers in DS1). Add "pc": N to the talk step and have play2scenario pass the recorded pc. (P7, S)
 * [Party lore rule: identify items in the field the BG2 way](party-lore-rule.md) - DS1 has no identify spell, power or lore stat; add a BG2-style lore value (level and INT/WIS through GemRB native lore tables) so InventoryCommon.TryAutoIdentification can identify +N items, if the user wants this departure from DS1. (P7, M)
-* [Install/build: find GemRB in its Linux and macOS layouts](portable-gemrb-layout.md) - install.py, paths.py and the cfg writer assume the Windows zip (one folder with gemrb.exe, plugins/, GUIScripts/, demo/); accept the split layouts of an installed GemRB on Linux and the macOS app bundle. (P7, S)
 * [Tools: requirements.txt, explicit text encodings, OS-neutral run instructions](portable-python-env.md) - Pin the Python dependencies, give every text-mode open() an encoding and newline so builds are identical on every OS, and stop telling users to run .venv/Scripts/python.exe. (P7, S)
 * [Copy walk: turn only the Castle Guards near the chain, not every copy](range-copy-walk-distance.md) - range-copy-loop runs the WHILE RANGE(other, name(-55)) < n walk as one pass over every DS55 copy; DS turns only copies chained within n cells of each other. Check in play whether far guards joining matters and, if so, limit the body to copies near the party. (P7, M)
 * [Saving or loading warns: STON10L not found](save-ston10l-warning.md) - Every save/load logs a ResourceManager warning for the missing image STON10L. (P7, S)
@@ -219,6 +218,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
 * [Push and open the MapReverb profile gaps PR](upstream-mapreverb-profile-gaps-submit.md) - The user pushes pr-mapreverb-profile-gaps to origin, opens the issue, then the PR (Fixes #<issue>), then puts the PR number into the issue's last line. A short session then checks both and records the links. (P5, XS)
 * [DS2 area transition progression cinematics](ds2-area-transition-cinematics.md) - Turn Dark Sun 2 area-transition voicelines and static images into brief one-shot cinematics that play at specific progression intervals instead of repeating on every transition. (P7, M)
+* [Install/build: find GemRB in its Linux and macOS layouts](portable-gemrb-layout.md) - install.py, paths.py and the cfg writer assume the Windows zip (one folder with gemrb.exe, plugins/, GUIScripts/, demo/); accept the split layouts of an installed GemRB on Linux and the macOS app bundle. (P7, S)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
