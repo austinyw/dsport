@@ -7,7 +7,7 @@ task_state: open
 priority: 4
 size: M
 depends_on: []
-touches: [tools, .okf/ideas/ui-mix.md]
+touches: [tools/uimix_mockups.py, .okf/ideas/ui-mix.md]
 tags: [ui, design]
 generated:
   by: claude-code/claude-opus-5-5
