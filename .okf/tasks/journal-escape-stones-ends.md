@@ -3,7 +3,7 @@ type: task
 title: 'Journal: end of the escape, and the standing stones quest'
 description: 'Find the flags that end the slave-pen escape and that start/end the visionary''s standing-stones quest, and add journal entries.'
 status: draft
-task_state: done
+task_state: open
 priority: 6
 size: M
 depends_on: [/tasks/journal-quest-table.md]
@@ -30,3 +30,15 @@ Both quests have start and end entries, and a scenario per quest sees them.
 
 ## Depends on
 - [Fill the quest journal table](/tasks/journal-quest-table.md)
+
+## Verifier
+
+### Verifier fail 1 (2026-12-06)
+
+Reasons: The task changes tools/translate/journal.py but its result line does not record the TODO-site delta that .okf/tasks/todo-burndown-metric.md requires for any task touching tools/translate/; add the before/after DS1 TODO totals from tools/todo_summary.py on main versus this branch's build, which should be 0, or state why the change cannot move them since it only adds global-script journal blocks.
+
+- check-done-when: pass - My run of journal_escape and journal_standing_stones passed 2/2; together they check the start and end journal entries for both the escape and the standing-stones quests, and grep confirms each flag comes from the right dialog or area script.
+- check-scenarios: pass - The new and extended scenarios watch the translated BALDUR global-script blocks add the entries (journal_escape also has D1RG08's area script set DS_AREA=1008 itself), the expects read journal sections rather than values the scenario set, and prove.json shows base FAIL / head PASS.
+- check-loosened: pass - The git diff of tests/ changes no existing expect; journal_escape's total timeout went from 40 to 50 only to fit the new D1RG08 steps added after the old checks.
+- check-todo-delta: fail - The branch changes tools/translate/journal.py, but the task's "Result (2026-12-06)" line records no TODO-site before/after totals, which the rule in tasks/todo-burndown-metric.md requires.
+- check-followups: n/a - `git diff --name-status main...HEAD -- .okf/tasks/` shows only index.md and this task's own file changed, so no follow-up tasks were filed.
