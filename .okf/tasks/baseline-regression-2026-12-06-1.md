@@ -64,4 +64,4 @@ Please run on a quiet machine (no workers), from main:
 mean the baseline failure was load and this task can close. If one still fails with few other GemRB instances
 running, it is a real regression: reopen this task with that run's report.
 Follow-up for the cause (load time counted against the scenario timeout, and a DS1-only cap):
-[harness-ds2-load-timeout](/tasks/harness-ds2-load-timeout.md).
+[ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md) (harness-ds2-load-timeout was merged into it, 2026-12-06).

@@ -20,7 +20,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Ready (no open dependencies)
 
-* [ds2_death_give and ds2_journal_end hang loading D2RG44 in worktree suite runs](ds2-d2rg44-load-hang.md) - Since about 02:30 on 2026-12-06, GemRB hangs after LeaveAreaLUA("D2RG44") at "Loading actors" in three worktrees, and main's own built game does the same under --prove. Main's baseline (01:40) passed 20/20. Find out why and fix it. (P1, S)
+* [DS2 scenarios time out under machine load: D2RG44 load stall (ds2_death_give, ds2_journal_end) and slow starts (ds2_allegiance)](ds2-d2rg44-load-hang.md) - Since about 02:30 on 2026-12-06, with 8-16 GemRB instances running, ds2_death_give and ds2_journal_end stall entering D2RG44 past their timeouts and ds2_allegiance reaches ready at 53 s of its 60 s; main fails the same way. Find out where the time goes and make the DS2 suite pass at the machine's slot cap. Merged with harness-ds2-load-timeout and ds2-d2rg44-load-timeout (2026-12-06). (P1, M)
 * [Scenarios whose expect reads back a value the scenario set](scenario-self-set-expects.md) - A scan found 24 scenarios with an expect on a global the scenario itself set to that value; check each and make it test the translated behaviour. (P2, M)
 * [Store scenarios use the real buttons; drop the Harness* helpers from DSStore.py](store-harness-helpers.md) - DSStore.py ships HarnessTrade, HarnessIdentify, HarnessDrink and HarnessInfo, test-only entry points the store scenarios call instead of pressing controls. (P2, S)
 * [Death: DS1 knocks a PC out at 0 HP and kills at -10; the port kills at 0](death-unconscious-band.md) - DS1: 0 HP = unconscious (dying), -10 or less = dead, and damage of HP + 10 or more kills outright. GemRB (BG2) kills at 0 HP. The user decides which way the port goes; then build it. (P3, M)
@@ -228,7 +228,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
 
 ### ds2
-* [Harness: DS2 scenarios time out under a full GemRB slot cap (load counted against the timeout)](harness-ds2-load-timeout.md) - Under 9-15 concurrent GemRB instances, ds2_allegiance reaches ready at 53 s of its 60 s timeout and the D2RG44 trips of ds2_death_give/ds2_journal_end exceed 280-400 s; the 16-slot cap was calibrated on DS1 only. (P2, M, from baseline-regression-2026-12-06-1)
 * [DS2: D2RG44 creature scripts of 27-60 MB freeze the game for minutes on entry](ds2-temple-creature-script-size.md) - DS438.BCS is 60 MB, and 13 more DS2 scripts are over 5 MB (438 MB in all). Most of it is clone allegiance lines repeated thousands of times. Entering the Temple of the Cosmos (D2RG44) parses them byte by byte and hangs for 2-6 minutes, so ds2_journal_end runs past its 360 s timeout. (P2, M, from ds2-journal-end-temple-quest)
 
 ### workflow
@@ -851,4 +850,4 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Rejected
 
-17 rejected proposals (`task_state: rejected`).
+18 rejected proposals (`task_state: rejected`).

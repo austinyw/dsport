@@ -3,7 +3,7 @@ type: task
 title: 'Harness: DS2 scenarios time out under a full GemRB slot cap (load counted against the timeout)'
 description: 'Under 9-15 concurrent GemRB instances, ds2_allegiance reaches ready at 53 s of its 60 s timeout and the D2RG44 trips of ds2_death_give/ds2_journal_end exceed 280-400 s; the 16-slot cap was calibrated on DS1 only.'
 status: draft
-task_state: proposed
+task_state: rejected
 parent: baseline-regression-2026-12-06-1
 priority: 2
 size: M
@@ -14,6 +14,8 @@ verify: [ds2_allegiance, ds2_death_give, ds2_journal_end]
 ---
 
 # DS2 scenarios time out under machine load
+
+**Rejected as a duplicate (user, 2026-12-06):** merged into [ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md), which now carries these findings and options.
 
 **Found by:** [baseline-regression-2026-12-06-1](/tasks/baseline-regression-2026-12-06-1.md) (2026-12-06). Main's DS2
 baseline lost 3 scenarios with no game change between baselines. All three were timeouts (numbers in the parent's
