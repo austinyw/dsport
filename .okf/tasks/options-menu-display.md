@@ -3,7 +3,7 @@ type: task
 title: 'In-game options menu: display scale and fullscreen'
 description: 'An Options entry in the Esc menu (and the start menu) with, first, the display settings: the logical resolution that sets the interface scale, and fullscreen on/off. Other settings join it later.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: M
 depends_on: [/tasks/resolution-default-user-check.md]
@@ -54,3 +54,5 @@ Reasons: the verifier passed it, but session.py finish refused: options-menu-dis
 - check-loosened: pass - `git diff main...HEAD -- tests/` shows only the new `tests/scenarios/options_display.json`, and no existing scenario was changed.
 - check-todo-delta: n/a - This is a GUIScripts UI task (`DSPauseMenu.py`, `DSOptions.py`, `Start.py`), not a translator task or a script patch.
 - check-followups: pass - `options-menu-start-screen` covers the start-menu entry, which "Do" made conditional ("if GemRB's start screen allows it"), and `options-menu-ds-panel` covers the DS1-styled panel with rows for other settings, which comes from "Context"; neither is in the "Done when" line, which asks only for the Esc menu, restart survival and passing scenarios.
+
+**Fix for verifier fail 1 (2026-12-06):** ran `harness.py --prove options_display` in the worktree: main's game FAIL (press failed: no Options button), this build PASS (23 s); entry in `build/prove.json`. The ds1/ds2 receipts' keys still match HEAD (only docs commits since the suites ran).
