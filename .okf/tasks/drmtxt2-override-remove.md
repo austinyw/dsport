@@ -3,7 +3,7 @@ type: task
 title: 'Drop the empty drmtxt2.2da once GemRB ships the rest-dream null check'
 description: 'The port ships an empty gemrb/override/drmtxt2.2da only so Game::RestParty does not crash; once the upstream fix is in the GemRB the port ships, remove it and rerun rest_clock.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 3
 size: S
 depends_on: [/tasks/ship-merged-upstream-fixes.md]
@@ -63,3 +63,15 @@ Reasons: the verifier passed it, but session.py finish refused: drmtxt2-override
 - check-loosened: pass - `git diff main...HEAD -- tests/` changes only the `about` string of `rest_clock.json`, and no expect, wait or timeout changed.
 - check-todo-delta: n/a - this task deletes a data override and is not translator work.
 - check-followups: pass - the filed `ds2-d2rg44-load-timeout` covers DS2 timeouts while D2RG44 loads on a busy machine, which is not in this task's "Done when", and my suite (18/20, -j2, 16 `gemrb.exe` running) repeats that stall: `ds2_death_give` ends at 282s after `Found 'DS429.bcs'` with 0 `drmtxt2` lookups in run.log, `ds2_journal_end` passes 8/8 expects and then times out at 402s, and the only reader of `drmtxt2` in the ship source is `HasTextDreams()` inside RestParty's dream branch.
+
+### Verifier fail 2 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused: s2: failing and not failing in main's baseline: ds2_death_give, ds2_journal_end; this branch has not merged main, which changed 23 build input/test file(s) since it forked (gemrb/GUIScripts/darksun/DSCharGenScreens.py, gemrb/GUIScripts/darksun/DSDialogUI.py, gemrb/GUIScripts/darksun/DSHarness.py, gemrb/GUIScripts/darksun/DSStore.py, gemrb/baf_ds2/DSCOMBAT.baf, ...), so main may have fixed them: run `git merge main` in the worktree, rebuild, then run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again
+
+- check-done-when: pass - `git ls-files gemrb/override | grep -i drm` is empty, fresh `build_game.py` and `build_ds2.py` runs both exited 0 with `find build -iname 'drmtxt2*'` empty, the shipped `gemrb_core.dll` was built at 22:50, after the 22:24 commit `db591ffa3`, which has the null check in `HasTextDreams()` (`core/Game.cpp:1759-1763`), and my `harness.py rest_clock` run gave "PASS expects 6/6" including "a rest from the rest button (dream 2) does not crash" (run log has no crash lines).
+- check-scenarios: n/a - `git diff main...HEAD -- tests/` changes only the `about` string of `rest_clock.json`, which still runs the translated `RestParty()` and `GemRB.RestParty(0, 2, 0)`, the same dream 2 the rest button passes at `GUICommonWindows.py:705`.
+- check-loosened: pass - the only change under `tests/` is the `about` text of `rest_clock.json`; no expect, wait or timeout changed.
+- check-todo-delta: n/a - the task deletes a data override and is not translator work.
+- check-followups: pass - the filed `ds2-d2rg44-load-timeout` (suite-fix) covers DS2 scenarios that time out while D2RG44 loads on a busy machine, which is not part of this task's "Done when".
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
