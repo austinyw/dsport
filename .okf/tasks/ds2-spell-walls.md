@@ -3,7 +3,7 @@ type: task
 title: 'DS2 spells: port the walls, chain and cloud shapes'
 description: 'Wall of Fog, Prismatic Wall, Blade Barrier, Firestorm hit one target or nothing; Chain Lightning does not chain; Incendiary Cloud is one burst.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: ds2-spell-effects
 priority: 6
 size: L
@@ -28,3 +28,6 @@ DS2's wall, chain and cloud spells act on the area DS2 gives them, not on one ta
 
 ## Done when
 Each of these six spells acts on its DS2 area (or the shape GemRB can do, written down in creature-spell-sets.md), checked by `spells.py --selftest`.
+
+## Outcome (agent, 2026-12-06)
+Result: `DS2_AREA` gives Prismatic Wall 101, Blade Barrier 209 and Firestorm 223 a GemRB wall (`PEF_WALL` box across the caster's facing, one cell thick, the record's area long), Chain Lightning 70 a cone of 40/level (DS2 target 6), and `DS2_LASTING` makes Incendiary Cloud (7 explosions a round apart), Prismatic Wall (10L rounds) and Blade Barrier (3L rounds) re-hit once a round; Wall of Fog stays effect-less (GemRB has no sight-blocking area). `spells.py --selftest` checks shapes, sizes and rounds against the catalogue and five PROs' fields: ok (36 DS1, 57 DS2). Written down in creature-spell-sets.md "DS2 walls, chain and cloud". Follow-ups (proposed): [ds2-area-template-trace](/tasks/ds2-area-template-trace.md), [ds2-wall-of-fog](/tasks/ds2-wall-of-fog.md).
