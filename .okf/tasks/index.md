@@ -8,7 +8,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 76bc0c3d: **1895** untranslated GPL sites (no change since 7e84301e); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 76bc0c3d: **4878** untranslated GPL sites (no change since 7e84301e); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 615 of 839 tasks done (+29 done, +19 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -719,6 +718,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Fold range conditions on one variable](range-condition-folding.md) - core.simplify keeps OR(GlobalGT(x,11), GlobalLT(x,7)) next to Global(x,1) and chains of !Global(x,k) that an equality already decides; fold conjunctions per variable into intervals. (P5, S)
 * [RANGE(name(-55), name(-55)): the loop over copies of one object](range-copy-loop.md) - WHILE RANGE(gname[8], name(-55)) < n loops in GPL 10@0x00f3 and GPL 14@0x06eb (5 TODO lines in D1RG1D, D1RG1D01) measure from one Castle Guard copy to the next; find what DS returns and translate the loop. (P5, M)
 * [Translate RANGE(gname[5|6], gname[7]) in area-owned handlers](range-gname7-area-handlers.md) - RANGE(gname[5], gname[7]) (42 TODO lines) and RANGE(gname[6], gname[7]) (16) in DS1 BAFs still raise "RANGE between objects the owner is not one of". (P5, M)
+* [Receipt key uses tree's own buildstamp.NOT_BUILD](receipt-key-tree-not-build.md) - receipt.key() hashed in-scope files using main's buildstamp.NOT_BUILD instead of the checked tree's own buildstamp.py, invalidating receipts made in older worktrees whenever main adds a path to NOT_BUILD. (P5, S)
 * [User checks the desktop-derived play resolution in fullscreen](resolution-default-user-check.md) - The play cfg now gets the desktop aspect at height 768 (2730x768 on a 5120x1440 desktop); the user checks GUI size and map view in fullscreen and picks the height or Fullscreen default. (P5, S)
 * [Scenario-requested DebugMode](scenario-debugmode.md) - A scenario can name the GemRB DebugMode bits it needs ("debugmode": n); the harness sets them for that run only. (P5, S)
 * [spell_area_line_cone: Cone of Cold misses Player2 under -j4 load](spell-area-cone-flaky.md) - spell_area_line_cone failed once in --all -j4 on 2026-12-03 (passed on rerun): "Cone of Cold missed Player2, in front of the caster" (step 21). (P5, S)
