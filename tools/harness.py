@@ -950,6 +950,8 @@ def play_log(log_txt, events, render, src=None):
             if name.startswith('dsh'):   # the harness's own (DSHarness AIM_VAR)
                 continue
             if started and ctx == 'global' and name.startswith('dt'):
+                if v == 0:   # DSHarness.Choose clears the trace before each scripted choice
+                    continue
                 o = dialog(name[2:].upper(), v)
                 if o is not None:
                     out += o
@@ -1021,7 +1023,9 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
     manual = sc.get('manual')   # no done event is expected: the user closed the game
     ready = any(e['ev'] == 'ready' for e in events)
     ok = ((ready if manual else done and done['reason'] == 'steps done') and all(e['ok'] for e in expects)
-          and not fails and not untils and not trace_bad and not id_clash)
+          and not fails and not untils and not id_clash
+          # "expect_trace_mismatch": a negative test of the trace check itself; it passes only on a mismatch
+          and bool(trace_bad) == bool(sc.get('expect_trace_mismatch')))
     if done:
         end = done['reason']
     elif manual:
