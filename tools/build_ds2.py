@@ -109,7 +109,7 @@ def extract(regions=None):
     if regions is None:                                    # start region first, as build_game does
         regions = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION,) + SKIP]
     strref = Tlk(os.path.join(DEMO, 'dialog.tlk'))         # as build_game.extract: demo strings + ours
-    recs = json.load(open(os.path.join(DS2_RECORDS, 'item_records.json')))
+    recs = items.load_records(os.path.join(DS2_RECORDS, 'item_records.json'), g)
     item_types = items.base_types(g)
     itm_ids = items.converted_ids(item_types, recs)
     charges = {r['rdff']: r['charges'] for r in recs}
