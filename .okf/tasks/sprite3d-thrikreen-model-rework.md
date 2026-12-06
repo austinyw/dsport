@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: remodel the thri-kreen to look like a Dark Sun thri-kreen'
 description: 'The scripted-primitive thri-kreen reads as a thin, pale stick figure. Remodel it to the look of the user''s reference renders: a bulky, upright mantis-like insect with four arms, segmented chitin, a wedge head with mandibles and antennae, in sandy-yellow to green-brown chitin.'
 status: draft
-task_state: done
+task_state: needs-user
 priority: 5
 size: M
 depends_on: []
@@ -54,3 +54,15 @@ Reasons: the verifier passed it, but session.py finish refused: sprite3d-thrikre
 - check-todo-delta: n/a - This is an art and renderer task (`tools/blender/render_sprites.py`), not a translator task.
 - Fixed (2026-12-06): added `verify: [sprite3d_thrikreen]` to the frontmatter.
 - check-followups: pass - The new `sprite3d-thrikreen-model-review.md` is the needs-user task that "Done when" itself requires, and the change to `sprite3d-thrikreen-party-figure.md` only adds a note to a task that already existed.
+
+### Verifier fail 2 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused: sprite3d-thrikreen-model-rework: ds2: accepted failures (they failed in main's baseline at this branch's fork point, f408567; main fixed them since): ds2_death_give, ds2_journal_end sprite3d-thrikreen-model-rework: merge refused (nothing merged), the suite gate (finish-suite-gate): verify: sprite3d_thrikreen is tests/scenarios/pilot/sprite3d_thrikreen.json, which `harness.py --all` does not run, so no receipt can prove it: name suite scenarios in `verify:` instead, or replace the line with `verify_none: proven by sprite3d_thrikreen (<how it was run and what it showed>)`
+
+- check-done-when: pass - I ran `harness.py pilot/sprite3d_thrikreen` and it printed "scenario sprite3d_thrikreen: PASS expects 1/1, 64s"; `work/review/sprite3d-thrikreen-model-rework/tk_shots.png` shows a bulky green-olive four-armed insect with a wedge head and antennae above the panel in all 8 stances, closeups are present, and `sprite3d-thrikreen-model-review.md` (task_state needs-user) asks the user to look at them.
+- check-scenarios: pass - The only scenario change adds a colour-setup `py` step and a new `MoveToPoint` target to the pilot; its one expect, "every stance has its BAM", checks that the game loads a sprite for each stance the game plays, not a value the scenario set itself.
+- check-loosened: pass - `git diff main...HEAD -- tests/` shows only the added colour step, the `about` text, and the walk target moving from 2248.1850 to 2300.1720; no expect, wait or timeout was removed or loosened.
+- check-todo-delta: n/a - This is a Blender renderer and art task (`tools/blender/render_sprites.py`), not a translator task.
+- check-followups: pass - The new `sprite3d-thrikreen-model-review.md` is the needs-user task that "Done when" itself requires, and `sprite3d-thrikreen-party-figure.md` (an existing task) only gains a note on the palette rows.
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
