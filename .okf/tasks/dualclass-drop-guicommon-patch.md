@@ -43,3 +43,4 @@ Note (2026-12-05): #2618 is merged into GemRB master (`931d6b835`); still waits 
 - `Game.FixGUICommon` became `Game.UseDSSetupHP`, which still imports `DSCharGenRules` at game start so the SetupHP override covers the shared `LevelUp.py`.
 - Docs updated: [Character rules](/gameplay/character-rules.md), [GemRB reference](/reference/gemrb-reference.md).
 - On `ship-install` (`db591ffa3`, has #2618 as `d33da9c12`): `chargen_rules` passes (its `IsDualClassed(Detailed)` CLASS13 assert runs before `FinalizePC`, and all FinalizePC expects pass).
+- Suites on `ship-install`: DS1 `--all` 138/138 (681 s); DS2 `--all --ds2` 21/21 (381 s) on the second run. The first DS2 run had `ds2_death_give` time out at 242-246 s in parallel, with the same steps done as main's 207 s pass (the slow D2RG44 trip, pitfalls). It passed alone in 199 s and in the rerun.
