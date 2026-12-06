@@ -20,7 +20,7 @@ generated:
 ## Goal
 Logic-only scenarios run headless through gemrb_core, about 10 times faster each than on the harness, with many of them in one process.
 
-Result: 	ools/lib_ticks.py run runs 5 DS1 scenarios with the harness's expects in one process, 12.6 s against 59.9 s on the harness (about 5x; loading the area dominates).
+Result: `tools/lib_ticks.py run` runs 5 DS1 scenarios with the harness's expects in one process, 12.6 s against 59.9 s on the harness (about 5x; loading the area dominates).
 
 ## Context
 - PoC and findings: [gemrb-library-logic-runner](/tasks/gemrb-library-logic-runner.md), [GemRB as a library](/testing/gemrb-library-mode.md). A tick takes about 10-28 ms per 1000 ticks, start-up 1.3-2.9 s, and the harness `rest_clock` takes 20 s.
