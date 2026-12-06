@@ -3,7 +3,7 @@ type: task
 title: 'Temples: healing and other cleric spells for money (BG2 temple screen)'
 description: 'A temple screen where the party pays for healing, cure disease and other cleric spells.'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: M
 depends_on: [/tasks/store-service-screens.md]
@@ -36,3 +36,15 @@ Dark Sun has no temples, its druids are ornery, and magic is technically outlawe
 
 ## Done when
 A DS1 temple or healer sells at least healing and one cure, scenarios pass.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-06)
+
+Reasons: Make `temple_services` reach Linara's store the way a player does: `talk` to Linara (oid 118 in D1RG03) and choose "Can you tend to our wounds and ills?" instead of calling `GemRB.EnterStore`. Buy Neutralize Poison by clicking the row and Heal (`press` on the store window) instead of using `GUISTORE.HarnessCure`. Also add the before/after `tools/todo_summary.py ds1` totals (1895 → 1895, delta 0) to the task's result line, as AGENTS.md requires for a change under `tools/translate/`.
+
+- check-done-when: pass - My build (`tools/build_game.py`, exit 0) has `G0680001.DLG` with 82 `StartStore("ST000118",…)` replies, the reply string in dialog.tlk and the cure SPLs in the override; `harness.py temple_services` gave "PASS … end: steps done" with "hp Torvak 2->4/22 (+2)".
+- check-scenarios: fail - `temple_services.json` opens the store with a raw `GemRB.EnterStore('ST000118')` instead of a `talk` to Linara (unlike `algernon_identify`), so the new dialog reply is never used, and Neutralize Poison goes through the `GUISTORE.HarnessCure` test helper; only the first Heal is a real `press`.
+- check-loosened: pass - `git diff main...HEAD -- tests/` shows only the new file `tests/scenarios/temple_services.json`, so no existing expect, wait or timeout was changed.
+- check-todo-delta: fail - The branch changes `tools/translate/stores.py`, but the task's result line has no `todo_summary.py` before/after totals as AGENTS.md line 13 requires; my own run gives 1895 sites on both the branch and main (`--main`), a delta of 0.
+- check-followups: pass - `neutralize-poison-ds-poison` (DS Poison's delayed kill not cured by opcode 11) and `linara-healing-story-gating` (gate the reply by story state) are new scope beyond "a healer sells healing and one cure".
