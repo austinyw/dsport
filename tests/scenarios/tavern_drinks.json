@@ -97,6 +97,23 @@
       "label": "with 5 gold the 8 gold wine leaves Drink disabled; its handler takes nothing"
     },
     {
+      "py": "RULES = ('came in on foot', 'guards did not die', 'grows a little', 'Watch where Wyrmias walks')\nGONE = ('Gedron breathes again', 'stands unfinished', 'broke Wyrmias', 'still grey and dead')\nfor bits in (0, 16, 64, 128, 0):\n\tGemRB.SetGlobal('GN052', 'GLOBAL', bits)\n\tseen = set(GemRB.GetString(GemRB.GetRumour(100, 'DSRUMGED')) for i in range(300))\n\trules = [p for p in RULES if any(p in t for t in seen)]\n\tgone = [p for p in GONE if any(p in t for t in seen)]\n\tprint('GN052', bits, ':', len(seen), 'rumours, ruling', len(rules), 'gone', len(gone))\n\tassert len(seen) == 11 and '' not in seen, (bits, seen)\n\tassert (rules, gone) == ((list(RULES), []) if not bits else ([], list(GONE))), (bits, rules, gone)",
+      "label": "Wyrmias' four ruling rumours are told only while GN052 bits 16/64/128 are clear (bargain, beaten, left); after any of them only the four after-the-fact ones (task tavern-rumours-quest-state)"
+    },
+    {
+      "py": "from ie_stats import IE_INTOXICATION\nGemRB.SetGlobal('GN052', 'GLOBAL', 16)\nGemRB.GameSetPartyGold(100)\nGemRB.SetPlayerStat(1, IE_INTOXICATION, 0)"
+    },
+    {
+      "press": ["WIN_STORE", 13]
+    },
+    {
+      "press": ["WIN_STORE", 1]
+    },
+    {
+      "py": "import GUISTORE\nt = GUISTORE.S['rumours'][-1]\nprint('rumour after the bargain:', t)\nassert GemRB.GameGetPartyGold() == 92, GemRB.GameGetPartyGold()\nassert len(t) > 40 and not any(p in t for p in ('came in on foot', 'guards did not die', 'grows a little', 'Watch where Wyrmias walks')), t\nGemRB.SetGlobal('GN052', 'GLOBAL', 0)",
+      "label": "after Wyrmias released Gedron (GN052 bit 16) a real Drink press tells no ruling rumour"
+    },
+    {
       "press": ["WIN_STORE", 0]
     },
     {
