@@ -163,6 +163,21 @@ def base_types(game):
     return [DS2BaseType(i, d[i * 15:i * 15 + 15]) for i in range(len(d) // 15)]
 
 
+def load_records(path, game):
+    """item_records.json. DS2: the 23-byte record's last byte (`flags`) is the enchantment, so it becomes `bonus`
+    and the name gets the plus, as DS2 shows it (only special classes 5/6 carry 1-4; the default party's
+    CHARSAVE.GFF items are +1 Longsword, +1 Gythka, +4 Dragonsbane..., ds2-captures.md "Default party",
+    task ds2-default-party-start-state)."""
+    import json
+    recs = json.load(open(path))
+    if getattr(game, 'ds2', False):
+        for r in recs:
+            r['bonus'] = r.get('flags', 0)
+            if r['bonus'] > 0 and r.get('base_name'):
+                r['name'] = f"+{r['bonus']} {r['base_name']}"
+    return recs
+
+
 def converted_ids(types, records):
     """Object ids of the item records that become ITMs (the translator's item references); types: base_types(), or
     DS1's GPLDATA.GFF for its IT1R."""
@@ -242,7 +257,7 @@ def scroll_headers(sid, icon):
     area = sid in spells.AREA
     cast = bytearray(ext_header(3, 3, spells.ie_range(sid, 2 * spells.SPELLS[sid][2] - 1), 0, 0, 0, 0, 0, 0, 0,
                                 icon=icon, proj=1))
-    cast[0x0C] = 4 if area else 1                            # target: a point, or a living actor
+    cast[0x0C] = 4 if area else 5 if sid in spells.SELF else 1   # target: a point, the reader, or a living actor
     struct.pack_into('<HH', cast, 0x22, 1, 1)                # 1 charge, the item vanishes when used
     learn = bytearray(ext_header(3, 0, 1, 0, 0, 0, 0, 0, 0, 0, icon=icon, proj=1))
     learn[0x0C] = 5                                          # caster
