@@ -3,7 +3,7 @@ type: task
 title: 'DS1: convert the 18 scroll spells without an SPL so their scrolls can be copied'
 description: 'Only Turn Pebble to Boulder (DSSP054) of the 19 DS1 wizard scroll spells has an SPL, so the other 18 scrolls stay plain items with no cast or learn header. Convert those spells in tools/spells.py.'
 status: draft
-task_state: done
+task_state: open
 parent: ds1-scroll-learning-int
 priority: 5
 size: L
@@ -33,3 +33,15 @@ All 19 DS1 wizard scrolls are copyable and castable, and all scenarios pass.
 - Approach 3 (PC preservers): a preserver who reads a scroll gets the spell in GemRB's mage spellbook (`scroll_learning`), so copying works with no chargen spells; giving new preservers starting spells is outside this task.
 - Suites on fe19f531 (later commits docs only): `harness.py --all` 136/136 (flaky, passed on rerun: cinematic_screen, creature_spell_pick, search_flag); `--all --ds2` all but ds2_death_give and ds2_journal_end, both "no done event" while loading D2RG44's creature scripts with 15 GemRB instances on the machine (pitfall, [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md)); the branch's DS2 SPLs/PROs are byte-identical to main's.
 - Follow-ups: [ds1-hold-undead-only](/tasks/ds1-hold-undead-only.md), [ds1-scroll-spell-scenarios](/tasks/ds1-scroll-spell-scenarios.md).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused: ds1-scroll-spells-spl: ds1: flaky (passed only on rerun): guarded_talk ds1-scroll-spells-spl: ds2: accepted failures (they fail in main's baseline too): ds2_death_give, ds2_journal_end ds1-scroll-spells-spl: ds2: flaky (passed only on rerun): ds2_allegiance, ds2_tapestry ds1-scroll-spells-spl: merge refused (nothing merged), the suite gate (finish-suite-gate): task ds1-scroll-spells-spl has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - Dumping the built `DI01400`–`DI01418.ITM` showed each of the 19 scrolls has a 1-charge cast header and an opcode-147 learn header, each pointing at a `DSSP*.SPL` that exists; my one-off `build/verify_cast.json` run used two scrolls in-game: Monster Summoning III brought in DS156, Spirit Armor took the preserver's AC from 10 to 4, and both scrolls were used up; `spells.py --selftest` printed "ok (36 DS1, 57 DS2 spells)"; `harness.py --all` printed "136/136 passed in 816s (-j4)", with guarded_talk flaky (passed on rerun).
+- check-scenarios: pass - The two changed steps (in `difficulty_monster_tohit` and `scroll_learning`) read the built game's item data through `GemRB.GetItem` (which scrolls are readable, and Armor teaching DSSP001), not values the scenario set itself; `scroll_learning`'s existing steps still learn the spell by using the scroll, and both scenarios passed in my run (14s and 40s).
+- check-loosened: pass - `git diff main...HEAD -- tests/` changes only those two py asserts: the readable-scroll check widens from just DI01416 to exactly DI01400–DI01418, and the Armor check flips from "not readable" to "readable and teaches DSSP001"; no wait or timeout changed.
+- check-todo-delta: n/a - The change is to `tools/spells.py`, `items.py` and `build_game.py` (spell and item building), not the ds1/ds2 script translators or script patches.
+- check-followups: pass - `ds1-hold-undead-only` (undead-only targeting, which needs an undead mark on creatures) and `ds1-scroll-spell-scenarios` (in-game checks of each spell's effects) both go beyond "copyable and castable, all scenarios pass".
