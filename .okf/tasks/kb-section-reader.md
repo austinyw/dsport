@@ -3,7 +3,7 @@ type: task
 title: 'kb.py prints one doc section'
 description: 'Workers read .okf pages whole or by guessing a Select-Object -Skip/-First window around the READ FIRST line; .md reads are the largest kind of carried output since 2026-12-04. Add kb.py --section PATH:LINE that prints exactly that heading section.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 5
 size: S
 parent: token-usage-review
@@ -27,6 +27,12 @@ generated:
 
 ## Done when
 The option exists with a selftest, READ FIRST shows it, and a later token review shows the `.md` share falling.
+
+## Open questions (agent, 2026-12-06, needs-user)
+
+Verifier fail 1 is only about the third "Done when" clause (a later token review shows the `.md` share falling). Nothing can measure it before this branch merges: workers claim tasks from `main`, so no run uses `kb.py --section` or sees the new READ FIRST lines until the merge. If this task stayed open until that is measured, it would never close. The `--section` option, the selftest and the READ FIRST lines already pass the verifier's checks.
+
+**Question for the user:** may the measurement clause move to [kb-section-usage-check](/tasks/kb-section-usage-check.md) (already filed `proposed`, `wait_runs: 30` after the merge), so that this task's "Done when" becomes "the option exists with a selftest and READ FIRST shows it"? If yes: edit "Done when", then merge (`session.py finish kb-section-reader`) or set `task_state: open` for a verifier, and promote kb-section-usage-check. If no: say how the share should be measured before the merge.
 
 ## Verifier
 
