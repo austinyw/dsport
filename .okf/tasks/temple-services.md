@@ -3,11 +3,12 @@ type: task
 title: 'Temples: healing and other cleric spells for money (BG2 temple screen)'
 description: 'A temple screen where the party pays for healing, cure disease and other cleric spells.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: M
 depends_on: [/tasks/store-service-screens.md]
-touches: [gemrb/GUIScripts/darksun/DSStore.py, tools/storeui.py, tools/translate/stores.py, tests/scenarios/temple_services.json]
+touches: [gemrb/GUIScripts/darksun/DSStore.py, tools/ie/formats.py, tools/plain/storesrc.py, tools/spells.py, tools/translate/stores.py, tests/scenarios/temple_services.json]
+verify: [temple_services]
 tags: [shops, ui, spells]
 generated:
   by: claude-code/claude-fable-5-2
@@ -18,6 +19,8 @@ generated:
 
 ## Goal
 At a temple (or healer) the party buys healing, cure disease and other cleric spells, as in BG2 (`bg2temple.PNG`), in Dark Sun look.
+
+**Result (2026-12-06):** No DS1 character sells healing and Athas has no temples; the one who heals for others is Linara (oid 118, Gedron D1RG03), "the healer for this village" who "uses my powers to aid the villagers" (@238/@242), so the BG2 temple screen is hers. `translate/stores.HEALERS` gives her a cures-only store ST000118 (`plain/storesrc.py` keys `cures:` and `cures_only:`, `formats.write_sto(cures=...)` writes the STO cure table, flag `STO_CURE`) and adds the reply "Can you tend to our wounds and ills?" to her "What do you say?" menu (82 states of G0680001). It sells five DS1 cleric cures that `tools/spells.py` now builds (DSSP072 Cure Light Wounds 15, DSSP097 Cure Disease 40, DSSP095 Cure Blindness 50, DSSP119 Neutralize Poison 60, DSSP113 Cure Serious Wounds 75; HIT_FX from DSUN.EXE, catalogue descriptions). DSStore's Healing screen lists the cures left (name, price), shows the selected spell's description and the patient (the selected character, named above the panel) right, and Heal pays and casts it (`ApplySpell(pc, res, pc)`). Scenario `temple_services`: CLW for a PC at max-20 HP took 15 gold and healed (2 -> 3 HP on a roll of 1); Neutralize Poison took 60 and cleared `STATE_POISONED`; an unaffordable cure disables Heal and takes nothing. Screenshot checked: the long SPIN name "Cure Blindness or Deafness" wrapped over its price, so the SPL is named "Cure Blindness".
 
 ## Context
 - User instruction (2026-12-02) and the BG2 reference shots in `D:\Downloads\gemrb\dsport\ref\captures\` (main checkout, gitignored): [BG2-style shops](/ideas/bg2-style-shops.md). "These all should be used in the port, and should be useable like BG2 with the visual font of Dark Sun."
