@@ -8,7 +8,7 @@ parent: ds2-ward-door-stairs
 priority: 3
 size: S
 depends_on: [/tasks/ds2-region-reachability.md]
-touches: [tools/translate/core.py, tools/translate/bafbuild.py, tools/area_reach.py]
+touches: [tools/translate/core.py, tools/translate/bafbuild.py, tools/translate/driver.py, tools/area_reach.py]
 tags: [ds2, translator]
 generated:
   by: claude-code/claude-opus-5-5
