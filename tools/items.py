@@ -163,6 +163,21 @@ def base_types(game):
     return [DS2BaseType(i, d[i * 15:i * 15 + 15]) for i in range(len(d) // 15)]
 
 
+def load_records(path, game):
+    """item_records.json. DS2: the 23-byte record's last byte (`flags`) is the enchantment, so it becomes `bonus`
+    and the name gets the plus, as DS2 shows it (only special classes 5/6 carry 1-4; the default party's
+    CHARSAVE.GFF items are +1 Longsword, +1 Gythka, +4 Dragonsbane..., ds2-captures.md "Default party",
+    task ds2-default-party-start-state)."""
+    import json
+    recs = json.load(open(path))
+    if getattr(game, 'ds2', False):
+        for r in recs:
+            r['bonus'] = r.get('flags', 0)
+            if r['bonus'] > 0 and r.get('base_name'):
+                r['name'] = f"+{r['bonus']} {r['base_name']}"
+    return recs
+
+
 def converted_ids(types, records):
     """Object ids of the item records that become ITMs (the translator's item references); types: base_types(), or
     DS1's GPLDATA.GFF for its IT1R."""
