@@ -3,7 +3,7 @@ type: task
 title: 'kb.py prints one doc section'
 description: 'Workers read .okf pages whole or by guessing a Select-Object -Skip/-First window around the READ FIRST line; .md reads are the largest kind of carried output since 2026-12-04. Add kb.py --section PATH:LINE that prints exactly that heading section.'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: S
 parent: token-usage-review
@@ -27,3 +27,15 @@ generated:
 
 ## Done when
 The option exists with a selftest, READ FIRST shows it, and a later token review shows the `.md` share falling.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-06)
+
+Reasons: The `--section` option, its selftest and the READ FIRST `(read: tools/kb.py --section ...)` commands all work: `task-workflow.md:40` prints lines 40-50, and `scenario-format.md:40` stops with `more: ...:120 (64 more lines in this section)`. But the "Done when" also asks for a later token review showing the `.md` share falling. That is not met, and the author moved it into the follow-up task `kb-section-usage-check`, which that task's own text says comes from this task's "Done when". The author must do one of two things: keep this task open, not done, until the token measurement is in its result; or change this task's "Done when" so the measurement belongs to `kb-section-usage-check`, giving a reason the user accepts, and stop marking it done while that clause is still unmet.
+
+- check-done-when: fail - `kb.py --selftest` printed `selftest ok` and `kb.py --read-first` lines end in `(read: tools/kb.py --section ...:N)`, but the third clause ("a later token review shows the `.md` share falling") has no measurement; the task result itself says it "waits for the next token review".
+- check-scenarios: n/a - `git diff main...HEAD --stat -- tests/` prints nothing, so the branch adds or changes no scenario.
+- check-loosened: n/a - `git diff main...HEAD --stat -- tests/` is empty, so no expect, wait or timeout changed.
+- check-todo-delta: n/a - the branch touches only `tools/kb.py`, `tools/workers.py`, AGENTS.md and `.okf` pages, none of them translator code.
+- check-followups: fail - the new `.okf/tasks/kb-section-usage-check.md` says it was opened because kb-section-reader's "Done when" asks for a later token review showing the `.md` share falling, so it holds part of this task's own "Done when", not new scope.
