@@ -99,7 +99,20 @@ SPELLS = {
     132: ('Flame Strike', PRIEST, 5, 180, False, lambda L: [dmg(6, 8, kind='fire', save='spells')]),
     137: ('Slay Living', PRIEST, 5, 90, False,    # 4d8; unsaved: 1000 (DSUN "without a save")
           lambda L: [dmg(4, 8), dmg(0, 0, 1000, save='poison', half=False)]),
+    # cures no DS1 creature casts: the healer's Healing service sells them (task temple-services)
+    72: ('Cure Light Wounds', PRIEST, 1, -2, False, lambda L: [hp(1, 8, 0)]),               # 1-8 (catalogue)
+    95: ('Cure Blindness', PRIEST, 3, -2, False,    # SPIN 'Cure Blindness or Deafness': the port's Cause
+         lambda L: [buff(75, 0, timing=1), buff(81, 0, timing=1)]),  # Blindness only blinds; and it fits a store row
+    97: ('Cure Disease', PRIEST, 3, -2, False, lambda L: [buff(79, 0, timing=1)]),          # ends Cause Disease
+    113: ('Cure Serious Wounds', PRIEST, 4, -2, False, lambda L: [hp(2, 8, 1)]),            # 3-17 (catalogue)
+    119: ('Neutralize Poison', PRIEST, 4, -2, False, lambda L: [buff(11, 0, timing=1)]),    # cure poisoned
 }
+# the catalogue's description (DSUN, extract/ds1/records/spells.json) of the spells a store sells
+DESCS = {72: "Heals 1 to 8 pts, up to recipient's normal maximum hit points.",
+         95: 'Counters the effects of cause blindness or deafness.',
+         97: 'Removes the effects of disease caused by some monsters or cause disease spells.',
+         113: "Heals 3 to 17 hit points, up to the recipient's normal maximum.",
+         119: 'Detoxifies any sort of poison or venom.'}
 
 
 # SPIN id: (shape, DS area); Cone of Cold's area is 40 per level, one projectile per caster level
@@ -120,7 +133,8 @@ PX_PER_SIXTEENTH = 3   # a DS cell (16 sixteenths) is 48 port px
 # SPIN id: (FX object, BVOC id)
 HIT_FX = {9: (8211, 97), 19: (8200, 94), 23: (8307, 96), 28: (8405, 95), 33: (8210, 97), 46: (8412, 97),
           54: (8213, 98), 59: (8420, 95), 73: (8300, 97), 79: (8302, 95), 87: (8302, 96), 96: (8300, 98),
-          98: (8300, 95), 109: (8308, 97), 115: (8308, 95), 120: (8300, 95), 132: (8406, 97), 137: (8219, 98)}
+          98: (8300, 95), 109: (8308, 97), 115: (8308, 95), 120: (8300, 95), 132: (8406, 97), 137: (8219, 98),
+          72: (8309, 98), 95: (8307, 98), 97: (8307, 98), 113: (8309, 98), 119: (8307, 95)}
 POWER_TABLE, AOE_TABLE = 0x41F70, 0x41C10   # DS1 DSUN.EXE file offsets
 FX_FRAMES = 8   # an FX object with one image (the area FX, no SCMD) shows 8 BAM frames, about 0.5 s (a guess)
 
@@ -491,8 +505,8 @@ def spl(sid, name_ref, desc_ref, game='ds1'):
 
 def describe(sid, game='ds1'):
     name, kind, level, *_ = GAMES[game][0][sid]
-    return (f"{name}\n\n{'Wizard' if kind == WIZARD else 'Priest'} spell, level {level}. "
-            f"A spell {game.upper()} creatures cast.")
+    what = DESCS[sid] if game == 'ds1' and sid in DESCS else f"A spell {game.upper()} creatures cast."
+    return f"{name}\n\n{'Wizard' if kind == WIZARD else 'Priest'} spell, level {level}. {what}"
 
 
 def write(ovr, strref, game='ds1'):
