@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: remodel the thri-kreen to look like a Dark Sun thri-kreen'
 description: 'The scripted-primitive thri-kreen reads as a thin, pale stick figure. Remodel it to the look of the user''s reference renders: a bulky, upright mantis-like insect with four arms, segmented chitin, a wedge head with mandibles and antennae, in sandy-yellow to green-brown chitin.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: []
@@ -33,3 +33,9 @@ They are commercial miniature photos: use them for anatomy, proportions, posture
 
 ## Done when
 New shots in `work/review/sprite3d-thrikreen-model-rework/` show the figure reading clearly as a Dark Sun thri-kreen at game size in every stance; the pilot scenario passes; a short `needs-user` task asks the user to look at the shots.
+
+## Outcome (2026-12-06)
+- `thrikreen_parts` remodelled from tapered `'cone'` segments (new part kind in `build_figure`: a cone between two points), spheres and cubes: a broad thorax (0.38 m wide) with three ridged bands, a back carapace and shoulder plates on a narrow belted waist; a five-segment banded abdomen; a forward wedge head with a crest, big compound eyes, mandibles and two-segment swept-back antennae; thick clawed upper arms with an elbow spur, smaller two-clawed lower arms; digitigrade legs (thigh forward to the knee, shin back to the hock, foot claws). Shoulders moved out to x 0.22 (bone names unchanged). Chitin roughness 0.45, eyes 0.25, so the chitin keeps a sheen.
+- Colour: the chitin stays in the skin role; pal16 row 2 (olive-sand) skin, row 7 (green) minor, row 4 metal (eyes). `sprite3d_thrikreen.json` sets those stats after the polymorph and walks a shorter way (to 2300.1720), so the figure stays above the GUI panel in every shot (before, die and sleep were hidden under it).
+- Render: 976 frames + role pass; `sprite3d.py bam` 28 BAMs, 815 frames, tallest 106 px (was 107). Pilot scenario PASS (43 s).
+- Shots: `work/review/sprite3d-thrikreen-model-rework/` (`tk_shots.png` in game, `closeup_*.png` 8 directions at 200 px/m). The reference images were not fetched: the model follows the anatomy listed in Do (no tracing). The user's look is [sprite3d-thrikreen-model-review](/tasks/sprite3d-thrikreen-model-review.md); the PC colour defaults are in [sprite3d-thrikreen-party-figure](/tasks/sprite3d-thrikreen-party-figure.md).
