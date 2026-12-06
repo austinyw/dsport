@@ -57,3 +57,6 @@ Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified f
    `& D:\Downloads\gemrb\iwd-musictest\sdl-movie-hang.ps1 before` and then `... sdl-movie-hang.ps1 after`.
    Expected: **before** stops responding at the second movie (WOTC logo), with or without Esc; **after** plays on to the intro (or Esc reaches the main menu). Logs go to `iwd-musictest\sdl-movie-hang-<build>.log`.
 2. If both match: set this task `done` (evidence above plus your run) and the `-submit` task takes over. If "before" does not hang on the real device, the PR text must drop the real-device claim or the task closes. The "loud and choppy" audio stays in [upstream-sdl-movie-audio-quality](/tasks/upstream-sdl-movie-audio-quality.md).
+
+## Real-device run (user, 2026-12-06)
+The user ran `sdl-movie-hang.ps1 before` and `after` on their speakers: both play fine. So "before" does not hang on the real device; only SDL's disk driver reproduces the hang. Per question 2 above, the PR must not claim a real-device hang, or the task closes. The commit message already claims only the disk driver; the issue and PR texts in `D:\Downloads\gemrb\pr-text\` must be checked the same way. Waiting for the user: submit with the disk-driver evidence only, or close.

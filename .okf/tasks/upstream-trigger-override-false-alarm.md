@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: false "overrides existing trigger" for identical object triggers'
 description: 'SetupOverrideTriggers compares the base trigger''s flags (which include TF_HAS_OBJECT) with the override''s flags before TF_HAS_OBJECT is added, so a trigger with an object parameter that trigger.ids and gemtrig.ids define identically logs a bogus "X overrides existing trigger N X".'
 status: draft
-task_state: needs-user
+task_state: rejected
 priority: 8
 size: S
 depends_on: [/tasks/gemrb-source-build.md]
@@ -54,3 +54,6 @@ So the false log needs a `trigger.ids` that copies a GemRB-only object trigger a
 Done meanwhile: rebased `pr-trigger-override-flags` onto current `upstream/master` (`49376256e`, signed); `upstream_check.py lint` 0 findings.
 
 **Question for the user:** per the verify-for-real rule there is no stock repro, so: (a) close this task and the `-submit` task (no PR), or (b) is a mod's `trigger.ids` (a real file a player can install, e.g. our Dark Sun port) acceptable as the real trigger for this PR? An original BG1 install would not help (its `trigger.ids` lacks these triggers).
+
+## Closed (user, 2026-12-06)
+Rejected: no stock game hits it (only a mod's trigger.ids), so no PR. [upstream-trigger-override-false-alarm-submit](/tasks/upstream-trigger-override-false-alarm-submit.md) is closed too; branch `pr-trigger-override-flags` is left unpushed.

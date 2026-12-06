@@ -3,7 +3,7 @@ type: task
 title: 'DS2 spells: port the effects of the 26 no-effect SPLs and DS2.EXE ranges'
 description: 'ds2-spell-spl writes 49 DS2 SPLs; 26 (buffs, cures, charms, curses, symbols, walls, Web, Entangle, ...) have no effect yet, and DS2-only spells have no per-level range.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: ds2-spell-spl
 priority: 5
 size: L
@@ -66,3 +66,6 @@ Question: which way?
 1. **(recommended)** Merge this task on its "Done when" (selftests against DS2.EXE / RESOURCE.GFF, which the verifier passed) with `ds2_spell_conditions` dropped or kept as an effect check, and move the real-path cast check into [ds2-dscombat](/tasks/ds2-dscombat.md)'s "Done when" (Aravinda casting Cure Serious Wounds on an ally, a set-8 Templar casting Steal Breath at the party). Haste via the party waits for a cast GUI ([ui-spellbook-windows](/tasks/ui-spellbook-windows.md), open).
 2. Park this task (`depends_on` ds2-dscombat) and rewrite the scenario after the DS2 combat AI lands; the Haste check is then dropped.
 3. Accept `ForceSpellRES` as the cast path here (as `creature_spell_damage` does) and tell the verifier so in this file.
+
+## Done (user choice 1, 2026-12-06)
+Done on its "Done when" (selftests against DS2.EXE / RESOURCE.GFF, which the verifier passed). `ds2_spell_conditions` stays as an effect check (`ForceSpellRES`, as `creature_spell_damage`). The real-path cast check moved into [ds2-dscombat](/tasks/ds2-dscombat.md)'s "Done when"; Haste through the party waits for [ui-spellbook-windows](/tasks/ui-spellbook-windows.md).

@@ -3,7 +3,7 @@ type: task
 title: 'exit_side_effects and click_look: "click: the target is off screen" still happens at -j8'
 description: 'The view has not reached the click point when the click step checks; seen again after click-scenarios-flaky-j4 was closed.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 6
 size: S
 depends_on: []
@@ -35,3 +35,6 @@ Three `--all -j 8` runs with no "target is off screen".
 
 ## Question for the user
 An aim that does not depend on the game's mouse needs the view position, which 0.9.5's GUIScript does not expose (`GetAreaInfo` returns only the mouse point). Proposed as [harness-aim-view-position](/tasks/harness-aim-view-position.md): add a view-position readout to the `ship` GemRB (an upstream-PR pair) or, without an engine change, assume the view is centred on the target once MoveViewPoint/MoveViewObject has run. Which, or leave the flake (it only happens when the garbage lands at the top left)?
+
+## Done (user, 2026-12-06)
+User choice: assume the view is centred on the target once MoveViewPoint/MoveViewObject has run. That is option 2 of [harness-aim-view-position](/tasks/harness-aim-view-position.md), already done (`DSHarness.ViewCentre`, `aim: view` / `topleft`; three `--all -j 8` runs with no "target is off screen"). The untested `view` path is [harness-aim-view-path-test](/tasks/harness-aim-view-path-test.md).
