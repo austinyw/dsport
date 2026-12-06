@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: equipping a worn item with no animation code clears the shield overlay'
 description: 'Inventory::EquipItem calls UpdateShieldAnimation for every SLOT_EFFECT_ITEM item whose code is not an armour level (rings, boots, belts too), blanking ShieldRef; check it in a BG game and open an issue/PR if it reproduces.'
 status: draft
-task_state: done
+task_state: open
 parent: sprite3d-armour-clears-shield
 priority: 8
 size: S
@@ -41,3 +41,15 @@ Reproduced on stock BG:EE and fixed; PR ready on `pr-equip-item-shield` (`D:\Dow
 - **Checks**: clang-format 17 `<replacements>` empty on lines 1048-1050; `upstream_check.py lint` 0 findings; `gemrb_build.py --only test` with `-DUSE_TESTS=ON`: 283 passed, 0 known failures, 0 new.
 - Texts: `D:\Downloads\gemrb\pr-text\issue-equip-item-shield.md`, `pr-equip-item-shield.md`. Only master was run; the 0.9.5 code is the same (gemrb-facts), box left unticked.
 - Review (`/code-review medium`): no new bug; pre-existing gap for non-blank non-armour worn codes filed as [upstream-worn-item-code-shield](/tasks/upstream-worn-item-code-shield.md); nit (duplicate blank test, also in `UpdateShieldAnimation`) left: a two-term check, a helper would touch a second function.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused: upstream-equip-item-clears-shield: merge refused (nothing merged), the suite gate (finish-suite-gate): task upstream-equip-item-clears-shield has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - I ran the repro on the master build (shield gone after RING01 into slot 5) and on the fixed build (shield kept), and the PR branch holds signed commit 31bd34e3e on upstream/master 7ebfa5f18 with the issue and PR texts in D:\Downloads\gemrb\pr-text, so the upstream PR is ready for review.
+- check-scenarios: n/a - `git diff main...HEAD --stat -- tests/` is empty; the only new runnable file is the upstream repro tool tools/gemrb_ring_shield_bgee_test.py, not a dsport scenario.
+- check-loosened: n/a - the branch makes no changes under tests/, so no expect, wait or timeout changed.
+- check-todo-delta: n/a - this is an upstream GemRB engine fix, not a translator task.
+- check-followups: pass - upstream-equip-item-clears-shield-submit is the needs-user push/open half of the two-task PR workflow, and upstream-worn-item-code-shield covers non-blank, non-armour codes such as DASBOOT, which this task's "Done when" does not include.
