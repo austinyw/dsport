@@ -9,6 +9,7 @@ size: M
 depends_on: [/tasks/ds2-spell-spl.md]
 touches: [tools/dscombat.py, gemrb/baf/DSCOMBAT.baf, tools/build_game.py]
 tags: [ds2]
+verify: [ds2_dscombat_draxan]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T00:00:00Z
