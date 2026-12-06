@@ -3,7 +3,7 @@ type: task
 title: 'DS2 spells: port the walls, chain and cloud shapes'
 description: 'Wall of Fog, Prismatic Wall, Blade Barrier, Firestorm hit one target or nothing; Chain Lightning does not chain; Incendiary Cloud is one burst.'
 status: draft
-task_state: done
+task_state: open
 parent: ds2-spell-effects
 priority: 6
 size: L
@@ -31,3 +31,15 @@ Each of these six spells acts on its DS2 area (or the shape GemRB can do, writte
 
 ## Outcome (agent, 2026-12-06)
 Result: `DS2_AREA` gives Prismatic Wall 101, Blade Barrier 209 and Firestorm 223 a GemRB wall (`PEF_WALL` box across the caster's facing, one cell thick, the record's area long), Chain Lightning 70 a cone of 40/level (DS2 target 6), and `DS2_LASTING` makes Incendiary Cloud (7 explosions a round apart), Prismatic Wall (10L rounds) and Blade Barrier (3L rounds) re-hit once a round; Wall of Fog stays effect-less (GemRB has no sight-blocking area). `spells.py --selftest` checks shapes, sizes and rounds against the catalogue and five PROs' fields: ok (36 DS1, 57 DS2). Written down in creature-spell-sets.md "DS2 walls, chain and cloud". Follow-ups (proposed): [ds2-area-template-trace](/tasks/ds2-area-template-trace.md), [ds2-wall-of-fog](/tasks/ds2-wall-of-fog.md).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused: ds2-spell-walls: ds1: flaky (passed only on rerun): bout_pacing ds2-spell-walls: merge refused (nothing merged), the suite gate (finish-suite-gate): task ds2-spell-walls has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - `spells.py --selftest` prints `selftest: ok (36 DS1, 57 DS2 spells)` (rc 0) and checks Chain Lightning, Incendiary Cloud, Prismatic Wall, Blade Barrier and Firestorm against the catalogue; the files written to `build/verify_ovr` match (DSPW1013 trigger/explosion 48/1443, delay 90, count 30; DSPB0941 count 7; DSPW2234 one pass); Wall of Fog's lack of an effect is written down in creature-spell-sets.md, which the done-when allows.
+- check-scenarios: n/a - `git diff main...HEAD --stat -- tests/` shows no changed files, so the branch adds or changes no scenario.
+- check-loosened: n/a - `git diff main...HEAD -- tests/` is empty, so no expect, wait or timeout changed.
+- check-todo-delta: n/a - the change is to the spell generator `tools/spells.py`, not a ds1_/ds2_ script translator or a script patch.
+- check-followups: pass - ds2-area-template-trace (reading DS2.EXE's own template rows) and ds2-wall-of-fog (making fog block sight in both games, or writing down why not) are new scope beyond this task's done-when, which allowed and recorded the DS1-based guesses and the effect-less Wall of Fog.
