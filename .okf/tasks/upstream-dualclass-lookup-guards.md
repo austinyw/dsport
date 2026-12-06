@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: guard IsDualClassedDetailed table lookups and drop its stray print'
 description: 'Pre-existing robustness nits in GemRB GUICommon.IsDualClassedDetailed found by the dualclass-upstream-mr review: unchecked FindValue results, debug print, repeated GetRowName.'
 status: draft
-task_state: open
+task_state: done
 parent: dualclass-upstream-mr
 priority: 9
 size: S
@@ -51,6 +51,8 @@ Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified f
 - Rebased onto upstream/master e4bb74900 (#2618 is merged): 29b6399d6, 3211a2bbe, 4b47b0955, all signed (`G`); `upstream_check.py lint` 0 findings. PR and issue texts now give the BG2:EE reproduction instead of a save-editor one.
 
 Result: verified on stock BG2:EE data, before and after; ready for [upstream-dualclass-lookup-guards-submit](/tasks/upstream-dualclass-lookup-guards-submit.md), where the user decides whether a creature that only joins by console counts as the real trigger.
+
+2026-12-06 (unattended worker, verifier fail 1 fixed): added `verify_none` (the branch only adds two standalone tools under `tools/`, which is why the gate wants receipts). Merged main (172 commits behind; kept both new `gemrb-facts.md` lines, regenerated the board), rebuilt DS1 and DS2 in the worktree. `harness.py --all --retry 2`: 136/136 passed. `harness.py --all --ds2 --retry 2`: 19/20; ds2_allegiance, ds2_faction_staged and ds2_journal_end failed in parallel and passed on rerun; ds2_death_give failed all 3 tries (D2RG44 load time, pitfalls.md:87), which main's own DS2 baseline of 03:26 also fails ([baseline-regression-2026-12-06-1](/tasks/baseline-regression-2026-12-06-1.md)), so the gate accepts it as main's failure. Before the merge the same three scenarios failed on the stale branch too.
 
 ## Verifier
 
