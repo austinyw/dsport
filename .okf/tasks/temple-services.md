@@ -61,4 +61,4 @@ Reasons: the verifier passed it, but session.py finish refused: rge refused (not
 
 **Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
 
-**Answer (user session, 2026-12-06):** fixed by hand: merged main, rebuilt DS1 and DS2, reran `--prove temple_services` and both suites for fresh receipts.
+**Answer (user session, 2026-12-06):** fixed by hand: merged main, rebuilt DS1 and DS2, reran `--prove temple_services` and both suites for fresh receipts. The gate then refused again (branch behind main, DS2 failures not in main's baseline), so a worker merged main again (2026-12-06), rebuilt DS1 (`build_game.py ab`) and DS2: `--prove temple_services` main FAIL ("press failed") / this build PASS, DS1 `--all` 148/148, DS2 `--all --ds2` 25/25 (`ds2_death_give`, `ds2_death_clone_loot` flaky in parallel, passed on rerun).
