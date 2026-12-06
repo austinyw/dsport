@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 76bc0c3d: **1895** untranslated GPL sites (no change since 7e84301e); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 76bc0c3d: **4878** untranslated GPL sites (no change since 7e84301e); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 611 of 833 tasks done (+25 done, +13 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 611 of 834 tasks done (+25 done, +14 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -91,7 +91,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: TELEPORT to storage region 255 of an object that comes back (28 sites)](gap-teleport-storage-return.md) - Objects moved to region 255 (storage) and teleported back later are left in place today. (P5, M)
 * [DS1 translation gap: CREATE_*_TRIGGER on a computed object (47 sites)](gap-trigger-computed-handler.md) - NOORDERS 28, NOTINLOS 9, INLOS 8, ATTACK 2 triggers registered on gname[6] or a special field. (P5, M)
 * [Library logic runner: run logic-only scenarios on gemrb_core without a window](gemrb-library-logic-runner-build.md) - Turn the tools/lib_ticks PoC into a runner beside harness.py. One process loads the engine once and runs many logic-only scenarios (start area, party, actions, ticks, expects on globals, stats and effects). Then port a few scenarios and compare suite time. (P5, L)
-* [kb.py prints one doc section](kb-section-reader.md) - Workers read .okf pages whole or by guessing a Select-Object -Skip/-First window around the READ FIRST line; .md reads are the largest kind of carried output since 2026-12-04. Add kb.py --section PATH:LINE that prints exactly that heading section. (P5, S)
 * [Loot window in the bone frame](loot-window-bone-frame.md) - Give the container (ground pile, corpse, chest) window the DS2 bone frame instead of the GemRB demo look. (P5, M)
 * [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
 * [Notes and item pop-ups on the paper frame](note-window-paper-frame.md) - Show readable items (scrolls, letters, decrees) and item descriptions on the DS2 torn-parchment sheet, and look for other text windows it suits (journal, text screens). (P5, M)
@@ -215,6 +214,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Push and open the PR: GameScript stops at a truncated or out of step script block](upstream-bcs-truncated-eof-submit.md) - The user pushes pr-bcs-truncated-eof (stacked on pr-bcs-null-response-set) and opens the issue and PR prepared by upstream-bcs-truncated-eof; a short session records the links. (P4, XS)
 * [Live-game tests on Windows: push the branch, open the GemRB issue and PR](upstream-live-tests-windows-submit.md) - User pushes pr-live-tests-windows to their gemrb fork and opens the issue, then the PR, from the drafts in pr-text; a short session checks them, watches AppVeyor/macOS CI and records the links. (P4, XS)
 * [Creature click aim queues MoveViewObject and SaveObjectLocation behind Player1's current action](aim-creature-click-player1-queue.md) - A creature click step runs MoveViewObject and SaveObjectLocation with ExecuteString(..., 1): they wait for Player1's walk to end, so the aim can sit until its 60-tick floor. Point clicks moved to slot 0 in aim-still-several-ticks; do the same (or another idle sender) for creature clicks. (P5, S)
+* [kb.py prints one doc section](kb-section-reader.md) - Workers read .okf pages whole or by guessing a Select-Object -Skip/-First window around the READ FIRST line; .md reads are the largest kind of carried output since 2026-12-04. Add kb.py --section PATH:LINE that prints exactly that heading section. (P5, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
 * [Push and open the MapReverb profile gaps PR](upstream-mapreverb-profile-gaps-submit.md) - The user pushes pr-mapreverb-profile-gaps to origin, opens the issue, then the PR (Fixes #<issue>), then puts the PR number into the issue's last line. A short session then checks both and records the links. (P5, XS)
 * [DS2 area transition progression cinematics](ds2-area-transition-cinematics.md) - Turn Dark Sun 2 area-transition voicelines and static images into brief one-shot cinematics that play at specific progression intervals instead of repeating on every transition. (P7, M)
@@ -237,6 +237,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### other
 * [Draw the Lightning Bolt box](spell-line-bolt-visual.md) - Since spell-area-line-centred the Lightning Bolt PRO is a GemRB wall (PEF_WALL) with no visual: only the per-target hit effect shows. Give it a bolt along its box as DS1 draws it. (P9, S, from spell-area-line-centred)
 * [party_member_vanishes: say which member is still in the pen when GN003 = 2 times out](party-member-vanishes-stage2-probe.md) - The one -j4 GN003 timeout in party_member_vanishes (45 s, walk normally 8.5 s) left no trace of who stayed in the pen; add a per-member probe that only matters on failure. (P6, S, from arena-stage2-until-flaky)
+* [Check that kb.py --section cuts .md reads](kb-section-usage-check.md) - After a day of worker runs with the READ FIRST `kb.py --section` commands, measure whether the .md share of carried output fell from about 16% and whether workers use the printed command. (P6, S, from kb-section-reader)
 
 ## Done
 
