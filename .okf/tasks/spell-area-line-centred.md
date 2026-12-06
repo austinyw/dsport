@@ -3,7 +3,8 @@ type: task
 title: 'Make Lightning Bolt a 10-cell line centred on the target point'
 description: 'DS1 Lightning Bolt is a 2.5 x 10 cell box centred on the aimed point along the line of fire; the port PEF_LINE runs from the caster to the point. Find a GemRB projectile setup that matches.'
 status: draft
-task_state: in-progress
+task_state: done
+verify: [spell_area_line_cone]
 priority: 8
 size: M
 depends_on: []
