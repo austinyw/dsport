@@ -6,8 +6,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 87381930: **1832** untranslated GPL sites (no change since c80f141d); 577 conditions assumed true, 392 bodies skipped. Biggest: condition: comparison (...) 432, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
-* **DS2** at 87381930: **4703** untranslated GPL sites (no change since c80f141d); 1202 conditions assumed true, 846 bodies skipped. Biggest: assignment not expressible 967, condition: comparison (...) 917, condition: lnum[N] holds a value the engine computed 451.
+* **DS1** at ec11d1d9: **1836** untranslated GPL sites (+4 since 87381930); 577 conditions assumed true, 392 bodies skipped. Biggest: condition: comparison (...) 432, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
+* **DS2** at ec11d1d9: **4689** untranslated GPL sites (-14 since 87381930); 1185 conditions assumed true, 835 bodies skipped. Biggest: assignment not expressible 970, condition: comparison (...) 903, condition: lnum[N] holds a value the engine computed 452.
 * **Progress**: 638 of 870 tasks done (+52 done, +50 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
@@ -22,7 +22,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Ready (no open dependencies)
 
-* [DS2 baseline regression: ds2_death_give, ds2_journal_end now fail on main](baseline-regression-2026-12-06-3.md) - main's DS2 baseline lost 2 scenario(s) that passed before; merged since: ds2-spell-durations-exe, sprite3d-thrikreen-model-rework, touches-scenario-dir-new-file. (P1, S)
 * [DS2 scenarios time out under machine load: D2RG44 load stall (ds2_death_give, ds2_journal_end) and slow starts (ds2_allegiance)](ds2-d2rg44-load-hang.md) - Since about 02:30 on 2026-12-06, with 8-16 GemRB instances running, ds2_death_give and ds2_journal_end stall entering D2RG44 past their timeouts and ds2_allegiance reaches ready at 53 s of its 60 s; main fails the same way. Find out where the time goes and make the DS2 suite pass at the machine's slot cap. Merged with harness-ds2-load-timeout and ds2-d2rg44-load-timeout (2026-12-06). (P1, M)
 * [Store scenarios use the real buttons; drop the Harness* helpers from DSStore.py](store-harness-helpers.md) - DSStore.py ships HarnessTrade, HarnessIdentify, HarnessDrink and HarnessInfo, test-only entry points the store scenarios call instead of pressing controls. (P2, S)
 * [Board: name the actual scenario files in tasks that touch bare tests/scenarios](touches-name-scenario-files.md) - 52 ready tasks list the whole tests/scenarios folder in touches, so one held scenario file blocks all of them; name the files instead. (P2, M)
@@ -178,6 +177,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * [DS2 baseline regression: ds2_allegiance, ds2_death_give, ds2_journal_end now fail on main](baseline-regression-2026-12-06-1.md) - main's DS2 baseline lost 3 scenario(s) that passed before; merged since: pdf-index-root-folder, upstream-savegame-args-fix, arena-stage2-until-flaky, ds2-journal-end-temple-quest, read-first-pitfalls-usage, receipt-new-module-scope. (P1, S)
 * [DS2 baseline regression: ds2_allegiance, ds2_death_give, ds2_journal_end now fail on main](baseline-regression-2026-12-06-2.md) - main's DS2 baseline lost 3 scenario(s) that passed before; merged since: screenshot-crop-helper, ds2-area-transition-cinematics, tavern-rooms, pc-voice-choice-ui, upstream-gear-palette-shift, kb-section-reader, upstream-mrs-checklist, xp-share-dead-members, buildstamp-not-build-lib-ticks, gemrb-library-logic-runner-build, receipt-key-tree-not-build, ds1-scroll-spells-spl, ds2-default-party-start-state. (P1, S)
+* [DS2 baseline regression: ds2_death_give, ds2_journal_end now fail on main](baseline-regression-2026-12-06-3.md) - main's DS2 baseline lost 2 scenario(s) that passed before; merged since: ds2-spell-durations-exe, sprite3d-thrikreen-model-rework, touches-scenario-dir-new-file. (P1, S)
 * [Push and open the PR: Upstream PR: stereo RDFT Bink audio is queued as one channel](upstream-bik-rdft-channels-submit.md) - The user pushes pr-bik-rdft-channels and opens the issue and PR prepared by upstream-bik-rdft-channels; a short session records the links. (P3, XS)
 * [Push and open the PR: Upstream: equipping a worn item with no animation code clears the shield overlay](upstream-equip-item-clears-shield-submit.md) - The user pushes pr-equip-item-shield and opens the issue and PR prepared by upstream-equip-item-clears-shield; a short session records the links. (P3, XS)
 * [Push and open the PR: Upstream: HasInnateAbility checks the Sender, its own function is never registered](upstream-hasinnateability-unused-submit.md) - The user pushes pr-hasinnateability and opens the issue and PR prepared by upstream-hasinnateability-unused; a short session records the links. (P3, XS)
