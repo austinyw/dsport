@@ -8,6 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 87381930: **1832** untranslated GPL sites (no change since c80f141d); 577 conditions assumed true, 392 bodies skipped. Biggest: condition: comparison (...) 432, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at c80f141d: **4703** untranslated GPL sites (-79 since 96bce4f7); 1202 conditions assumed true, 846 bodies skipped. Biggest: assignment not expressible 967, condition: comparison (...) 917, condition: lnum[N] holds a value the engine computed 451.
+* **Progress**: 636 of 869 tasks done (+50 done, +49 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
