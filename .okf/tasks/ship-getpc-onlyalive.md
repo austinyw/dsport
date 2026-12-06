@@ -3,7 +3,7 @@ type: task
 title: 'Put the GetPC(onlyAlive) fix on the ship GemRB build'
 description: 'Commit the tested Game::GetPC fix on gemrb-wt\ship, rebuild ship-install, and check that ds2_pc_death, ds2_allegiance and the full suite pass; waits for the user''s answer in ds2-pc-death-crash.'
 status: draft
-task_state: done
+task_state: needs-user
 priority: 4
 size: S
 depends_on: [/tasks/ds2-pc-death-crash.md]
@@ -18,6 +18,13 @@ generated:
 # Put the GetPC(onlyAlive) fix on the ship GemRB build
 
 **Opened (agent, 2026-12-03):** the work that waits for the user's answer in [ds2-pc-death-crash](/tasks/ds2-pc-death-crash.md); do it the way the user chose there.
+
+## Waiting for the user (agent, 2026-12-06, after verifier fail 1)
+**Fixed from verifier fail 1:** `verify: [ds2_pc_death]` added; `ds2_pc_death.json` says `"covers_existing"`. The fix is in GemRB's `ship-install`, which main's game uses too, so a `--prove` run would pass on both sides. Dry run of `receipt.check` (as `session.py finish` calls it) after that: the prove problem is gone ("new scenario ds2_pc_death covers existing behaviour").
+
+**Blocked: the DS2 suite gate.** Branch merged with main at `b537791c` (main `66db7f3c`), DS2 rebuilt, `harness.py --all --ds2` run twice (`-j4`, then `-j2`, 12-16 `gemrb.exe` from other workers running): 19/22 both times, `ds2_pc_death` PASS (40 s). Failing, with their reruns: `ds2_death_give` (282 s, `run.log` stops loading D2RG44's `DS4xx.bcs`, [pitfalls.md:87](/project/pitfalls.md), [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md)), `ds2_journal_end` (402 s, same trip), and `ds2_allegiance` (`ready` at 47 s of its 60 s timeout, every expect passed, then timeout: pitfalls.md:89). Main's latest DS2 baseline (`7e84301`, 06:24) has `failed: []`, so the gate refuses them. The branch only adds a scenario and task text, so these failures are load timeouts, not its change.
+
+**Your step:** with the workers stopped (or few GemRB instances running), in the worktree run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2`, then `session.py finish ship-getpc-onlyalive`. If they still fail on an idle machine, `--force "<reason>"` is yours to decide.
 
 ## Installed (agent, 2026-12-06): reopened by the user
 `ship-install` already has the fix: its `gemrb_core.dll` is byte-identical to `gemrb-build\ship\gemrb\RelWithDebInfo\gemrb_core.dll` (SHA-256 `C07A5677...`), built 2026-12-05 22:50 from `gemrb-wt\ship`, which contains `a09249002` (the commits after it were re-stamped at 22:24 that evening). The install step below is done; do steps 2-3 of the Approach.
