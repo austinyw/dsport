@@ -6,4 +6,4 @@
 * [Play-test harness](play-test-harness.md) - Scenario-driven in-game test runner (host driver plus in-game DSHarness) that runs GemRB hidden and reports PASS/FAIL.
 * [Scenario format](scenario-format.md) - How to run harness scenarios and the JSON format of tests/scenarios/*.json.
 * [GemRB as a library](gemrb-library-mode.md) - Stepping DS1 game ticks headless through gemrb_core (UseAsLibrary=1): what it needs, what breaks (dialogs), speed.
-* [Harness instance cap](harness-instance-cap.md) - Machine-wide cap on running GemRB instances (DS_GEMRB_SLOTS, default 8): cap check and calibration table.
+* [Harness instance cap](harness-instance-cap.md) - Machine-wide cap on running GemRB instances (DS_GEMRB_SLOTS, default 16 since the 30 fps recalibration): cap check and calibration tables.
