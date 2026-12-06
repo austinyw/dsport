@@ -9,7 +9,8 @@ Windows in guicg.chu:
   1  Character Hub (BG2-style: 8 step buttons + Quick Fill left; portrait, header, scrollable summary right)
   2  List Picker (reusable for Gender/Race, Class/Kit/Multi, Alignment, Psionics: up to 4 filters, 10 rows + scrollbar, description)
   3  Points Allocator (reusable for Abilities, Proficiencies, Thief Skills: 8 rows with -/+ BTNPLSMN + scrollbar, description, 3 actions)
-  4  Portrait & Name Picker (All/DS1/DS2 filter, Prev/Next, large portrait preview, CAROT TextEdit for name)
+  4  Portrait & Name Picker (All/DS1/DS2 filter, Prev/Next, large portrait preview, CAROT TextEdit for name,
+     voice set button + Play sample)
 
 Run: .venv/Scripts/python.exe tools/chargenui.py   (outputs are committed; rerun after layout changes)
 """
@@ -176,6 +177,9 @@ def win_portrait():
         label(LBL + 1, 20, 316, 680, 26, ALIGN_CENTER),
         label(LBL + 2, 170, 368, 100, 30, ALIGN_RIGHT),
         textedit(30, 280, 368, 260, 30),
+        label(LBL + 3, 170, 414, 100, 30, ALIGN_RIGHT),
+        button(15, 280, 412, 160, 34),        # Voice set (press = next set)
+        button(16, 450, 412, 90, 34),         # Play sample
         button(0, 24, 474, 130, 34),          # Back
         button(1, 566, 474, 130, 34),         # Done
     ]
