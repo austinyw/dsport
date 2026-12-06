@@ -193,11 +193,37 @@ PC_FIGURE_OJFF = 300            # OJFF 300-313: the party figures (see the modul
 PC_FIGURES = 14                 # animation IDs rules.PC_ANIM_BASE + figure (rules.pc_figure)
 
 
-def static_bam(bmp_chunk: bytes, pal, anchor, frame=0) -> bytes:
-    """Single-image object (most DS1 NPCs): every cycle shows the same frame."""
+# DS1 colour cycling (DSUN.EXE StartCycle at boot, opends dsun-exe-re.md 4.5.6): the fire ramp 240-248
+# rotates toward higher indexes (colour[first] gets the old colour[last]) every 2 timer ticks, about 9 steps
+# a second at the PC's 18.2 Hz timer. GemRB BAMs have no palette cycling, so a static sprite that uses the
+# ramp gets CYCLE_FRAMES frames with its ramp pixels remapped one step at a time: one turn a second at
+# GemRB's 15 fps animation rate (DS2 arms no cycle: no frames there).
+FIRE_FIRST, FIRE_COUNT = 240, 9
+CYCLE_FRAMES = 15
+
+
+def fire_cycle(img: np.ndarray) -> list:
+    """The cycle of index images for one frame: [img] when it has no fire-ramp pixel. Frame k shows ramp
+    step k*9//15: at step s the screen colour of index i is the stored colour of i - s, so pixel p becomes
+    FIRE_FIRST + (p - FIRE_FIRST - s) mod 9 over the same palette."""
+    if not ((img >= FIRE_FIRST) & (img < FIRE_FIRST + FIRE_COUNT)).any():
+        return [img]
+    out = []
+    for k in range(CYCLE_FRAMES):
+        step = k * FIRE_COUNT // CYCLE_FRAMES
+        lut = np.arange(256, dtype=np.uint8)
+        lut[FIRE_FIRST:FIRE_FIRST + FIRE_COUNT] = FIRE_FIRST + (np.arange(FIRE_COUNT) - step) % FIRE_COUNT
+        out.append(lut[img])
+    return out
+
+
+def static_bam(bmp_chunk: bytes, pal, anchor, frame=0, cycle=False) -> bytes:
+    """Single-image object (most DS1 NPCs): every cycle shows the same frame. cycle: animate the fire ramp
+    (DS1; fire_cycle), every cycle then loops through the same CYCLE_FRAMES frames."""
     f = dsimg.decode_object(bmp_chunk, frame)
-    frames = [_frame(f, anchor=anchor)]
-    return F.write_bam(frames, [[0]] * 48, pal)
+    img, ax, ay = _frame(f, anchor=anchor)
+    frames = [(im, ax, ay) for im in (fire_cycle(img) if cycle else [img])]
+    return F.write_bam(frames, [list(range(len(frames)))] * 48, pal)
 
 
 def effect_bam(objex, oid: int, pal, min_frames: int = 1) -> bytes:
