@@ -3,10 +3,10 @@ type: task
 title: 'Creature AI aims area spells where they catch the most enemy HP'
 description: 'Port DS AreaTarget (6466:0179) for creature casters: score cells near the target by enemy HP less friendly HP, skip a spell with nowhere worth it, step back before casting.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 7
 size: M
-depends_on: [/tasks/creature-spell-weights.md]
+depends_on: [/tasks/creature-spell-weights.md, /tasks/ship-next-trigger-object.md]
 touches: [tools/dscombat.py, gemrb/baf/DSCOMBAT.baf, tests/scenarios/]
 tags: [combat, creatures, spells, ai]
 generated:
@@ -27,3 +27,13 @@ Creature casters place area spells as DS does, not always on the nearest enemy.
 
 ## Done when
 A scenario shows a monster caster not casting an area spell where it would mostly hit its own side, and `bout_pacing` / `creature_spell_pick` still pass. Also count Celgor's wins in `bout_pacing` (about 2 in 3 before: [bout-pacing-celgor-dies](/tasks/bout-pacing-celgor-dies.md)) and say whether DS's aim changes that; the scenario accepts either winner.
+
+## Findings (2026-12-06, worker; nothing built or changed in the game yet)
+- **Stock 0.9.5 BAF cannot test "a creature of the caster's side near the target".** Every distance trigger measures from the script's own actor (the Sender): `Range`, `NearLocation` (a fixed point, or the Sender's own position), and `NearSavedLocation`. Its EE object form (`NearSavedLocation(O,S,I)`, IESDP 0x40E4: "the object is near ... a point marked by a variable") still measures the Sender in GemRB (`WithinRange(Sender, p, ...)`, master `core/GameScript/Triggers.cpp:1684`), so `SaveObjectLocation` + `NearSavedLocation` does not help either. The counting triggers (`NumCreatures*`, `NumCreatureVsParty*`) count the whole area (`Matching.cpp:470`, `GetAllObjects` over the map), not around a point. `InLine` takes its second creature by script name only. There is no `TriggerOverride` (EE-only; WeiDU compiles it to `NextTriggerObject`).
+- **What unblocks it: `NextTriggerObject` as the EE has it**, our upstream PR [#2616](https://github.com/gemrb/gemrb/pull/2616) ([upstream-next-trigger-object](/tasks/upstream-next-trigger-object.md)), **merged 2026-12-06** (`gh pr view 2616`: MERGED 14:39Z). It is not on the `ship` branch yet (`git log ship --grep NextTriggerObject` shows only the 2005-era commits), so `ship-install` still has the old behaviour, which only moves the object into the next trigger's object parameter. Cherry-picking it is [ship-next-trigger-object](/tasks/ship-next-trigger-object.md) (proposed). It also means the port's minimum GemRB becomes the first release with #2616.
+- **Planned check once that is in** (for each area spell, at the nearest enemy T): `NextTriggerObject(NearestEnemyOf(Myself))` followed by `Range(NearestEnemyOf(Myself),r)` is evaluated by T, so it reads "the creature of the caster's side nearest to T is within r of T". `Range(SecondNearestEnemyOf(Myself),r)` reads the same for the second nearest. Skip the spell if the second nearest is within r, or if the nearest is within r while the caster itself is not within r of T (the caster is spared by `PSF_IGNORE_CENTER`). r comes from the spell's PRO (burst radius; a line or cone needs its own bound). A fallback target, the second nearest enemy, would stand in for DS's search of the cells within 2 of the target.
+- Not expressible even then: DS's HP sums (enemy HP less friendly HP over the area) and the 5x5 cell search. The port would compare presence, not HP. Also open, and doable natively now: each spell's range gate (`Range(NearestEnemyOf(Myself),n)` in the roll block) and stepping back before a cast. Both are filed as [creature-spell-range-stepback](/tasks/creature-spell-range-stepback.md) (proposed).
+
+## Open questions (needs-user)
+1. Promote [ship-next-trigger-object](/tasks/ship-next-trigger-object.md) (cherry-pick #2616 onto `ship`, rebuild `ship-install`) and accept the first GemRB release with #2616 as the port's minimum? This task waits on it.
+2. Is "skip an area spell when any other creature of the caster's side is in its area" (a presence check, not DS's HP score) acceptable as the port rule? The alternative is an engine trigger that sums HP around a point, which would mean a new upstream PR.
