@@ -3,11 +3,12 @@ type: task
 title: 'search_flag flaky under -j3: start point not free'
 description: 'In harness --all -j3, search_flag sometimes fails at once with "start.pos [1440, 420] is not a free walkable point: the engine placed Player1 at [1384, 378]", then passes on its rerun.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: []
 touches: [tests/scenarios]
+verify: [search_flag]
 tags: [harness, scenarios, flaky]
 generated:
   by: claude-code/claude-opus-5-5
@@ -45,3 +46,5 @@ Reasons: the verifier passed it, but session.py finish refused: search-flag-star
 - check-loosened: pass - `git diff main...HEAD -- tests/` only moves the start point and adds `PL31_2: 1` to `pre_globals`; no expect, wait or timeout changed.
 - check-todo-delta: n/a - This is a scenario/harness task, not a translator task.
 - check-followups: pass - harness-start-probe-silent-skip is new scope (it reports or fixes the silent probe skip in DSHarness for all scenarios), and it is not part of this task's goal of making search_flag pass under -j3.
+
+Fix (2026-12-06): added `verify: [search_flag]`; the receipt from 886a471a (143/143 passed, -j4) still matches, since only this task file changed after it.
