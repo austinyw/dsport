@@ -3,7 +3,7 @@ type: task
 title: 'DS2: D2RG3A unreachable from D2RG32 (D2RG39 has no exits)'
 description: 'tools/area_reach.py on a DS2 build (main 2026-12-04 and the ds2-ward-door-stairs branch) reports D2RG3A not reachable: its only edge is D2RG3A -> D2RG39 (S09607F2), and D2RG39 has no outgoing edge. ds2-region-reachability reported 17/19 with only D2RG43/44 out, so this is new or was hidden.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: ds2-ward-door-stairs
 priority: 3
 size: S
@@ -30,3 +30,5 @@ generated:
 - **Passage**: its move box (D2RG390B, a mid-map wide strip) is gated on walker facing `== 0/1/7/2/6`; `walk_in_facing` gives {0, 4}, so `== 0` stays a TODO and the body is skipped. Not fixed here: [ds2-rg39-passage-facing](/tasks/ds2-rg39-passage-facing.md).
 - **Winchester (fixed)**: the tremor dialog branches on `gname[4] == 58` / `== 56` (current region). One dialog S082F8A8 was started from the area scripts of regions 0x37 and 0x39 (hosts `('area', 5111, 55)`, `('area', 5836, 57)`), so the region stayed unknown, "assumed true" took the region-58 branch (GPL 83's return trip), and the menu path to 0x0dba was never built. Now (a) area-script and sensor hosts make gname[4] static like move boxes (`core.REGION_HOSTS`, `bafbuild.build_handler`, `driver`), and (b) `Ctx.script_dialog` keeps one copy per region when the started code reads gname[4] (`core.reads_reg_from`): S082F8A8 (0x39), S082F8A9 (0x37), S082F8AA (0x3E), each with a LeaveAreaLUA to D2RG3A.
 - **Check**: `area_reach.py work/ds2/src`: `from D2RG32: 19/19 areas reachable` (was 18/19); D2RG37/38/39 -> D2RG3A.
+- **Side effects**: DS2 script dialogs 1412 -> 1414 (the two new Winchester copies; S200383D/S200B383 are gone and other GPL 200 dialogs changed), and area scripts of 0x3D/0x3E/0x3F/0x37 now resolve `gname[4]` tests (e.g. GPL 196's NPC walks in 0x3E). DS1 gets three new per-region copies of GPL 66 dialogs (S0662652, S0662CE2, S066A281), no names lost; every dialog a scenario names still exists.
+- **Tests** (final code): `harness.py --all` 136/136; `--all --ds2` 19/20: `ds2_death_give` fails (no done event on the D2RG44 trip; pitfalls.md, [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md)). Not this change: the same tree with the three translator files reverted to main failed `ds2_death_give` once and `ds2_journal_end` 3/3 the same way (load timeout entering D2RG44), while the fixed build passed `ds2_journal_end` on rerun.
