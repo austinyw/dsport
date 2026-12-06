@@ -3,7 +3,7 @@ type: task
 title: 'Scenario: a creature casts touch spells only in reach'
 description: 'Live check of DSCOMBAT touch gating: a priest creature with Cause Light Wounds etc. casts its touch spells only with an enemy within one DS cell.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 7
 size: S
 depends_on: [/tasks/creature-spell-weights.md]
@@ -19,6 +19,8 @@ generated:
 
 ## Goal
 A harness scenario shows a creature caster casting a touch spell only when an enemy is in reach.
+
+Result: `creature_spell_touch` passes 3 of 3: the Visionary (D1C00114) rolls only Hold Person while the party is 320 px off (DSC073 0), and rolls and casts Cause Light Wounds once in reach.
 
 ## Context
 - creature-spell-weights (2026-12-03): `tools/dscombat.py` gates each touch spell's roll (Cause Light Wounds 73, Cause Blindness 96, Blood Flow 109, Dehydrate 115, Poison 120) on `Range(NearestEnemyOf(Myself),4)`; `dscombat.py --selftest` checks the blocks exist, and `creature_spell_pick` checks the weighted pick live with Celgor, whose set has no touch spell. Not checked live yet.
