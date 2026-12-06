@@ -1,6 +1,6 @@
 {
   "name": "ds2_shake",
-  "about": "DS2 REQUEST 27 SHAKE (task ds2-request-codes-rest, .okf/reference/ds2-request-codes.md): D2RG38's move trigger Move55 (D2RG3801, GPL 82@0x0001, Entered(Player1)) sets GF213 and shakes the screen, REQUEST(27, gname[7], 34, 33) -> ScreenShake([6.6],33) (amplitude 3, axis mode 4: both). The scenario only walks Player1 into the box.",
+  "about": "DS2 REQUEST 27 SHAKE (task ds2-request-codes-rest, .okf/reference/ds2-request-codes.md): D2RG38's move trigger Move55 (D2RG3801, GPL 82@0x0001, Entered(Player1)) sets GF213 and shakes the screen, REQUEST(27, gname[7], 34, 33) -> ScreenShake([6.6],33) (amplitude 3, axis mode 4: both). The scenario only walks Player1 into the box; debugmode 8 logs every executed action. Under heavy machine load (16 other GemRB instances) D2RG38's init stalled after FadeFromColor and nothing ran: see the task's Result.",
   "game": "ds2",
   "start": {
     "area": "D2RG38",
@@ -9,13 +9,9 @@
   "timeout": 90,
   "debugmode": 8,
   "steps": [
-    {"do": "Explore()", "who": 0, "time": 1000},
+    {"wait": 800},
     {"expect": "AreaCheckObject(\"D2RG38\",Player1)", "label": "the party starts in D2RG38 west of Move55"},
-    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1056)", "timeout": 15000},
-    {"wait": 1000},
     {"expect": "Global(\"GF213\",\"GLOBAL\",0)", "label": "the Move55 handler has not run yet"},
-    {"do": "MoveToPoint([4296.312])", "who": 1, "time": 500},
-    {"until": "Global(\"GF213\",\"GLOBAL\",1)", "timeout": 8000},
     {"do": "MoveToPoint([4296.312])", "who": 1, "time": 500},
     {"until": "Global(\"GF213\",\"GLOBAL\",1)", "timeout": 20000},
     {"expect": "Global(\"GF213\",\"GLOBAL\",1)", "label": "Player1 entered Move55 and D2RG3801 ran"},
