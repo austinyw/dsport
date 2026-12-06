@@ -3,7 +3,7 @@ type: task
 title: 'DS2 REQUEST 38/49 facing: scenario check of translated VIEW_CELL and Face'
 description: 'ds2_request_codes covers FADE, SPEECH and SET_ALLEGIANCE through translated scripts; VIEW_CELL (MoveViewPoint) and SET_FIELD 32 (Face) still have no scenario that reads their effect.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: S
 depends_on: []
