@@ -1,6 +1,7 @@
 {
   "name": "ds2_area_load_screen",
   "about": "The area load screen in the DS2 game (task ds1-loadscreen-upside-down; DS1 side: area_load_screen): the first area's load shows darksun/LoadScreen.py with DS2's clawed hand and orb (BMP 11004, PAL 1002, tools/loadui.py frames DSLD<k>.png) and closes HOLD_MS later. Then the screen is reopened by hand at 40% for the orientation shot: upright like DS2 capture 004 (the dragon's head above, the hand holding the orb from below), the orb lit from the bottom up to 40%. Start as ds2_shake (DS_AREA=1056 skips D2RG38's area-init fade).",
+  "covers_existing": "the orientation is a property of the picture, which no step can read (no pixel check in the harness, GUIScript cannot read a bitmap): the proof is the ds2_area_load_40 shot, upright on the branch and upside down in main's DSLD frames (work/ds2/src/bin/override/DSLD5S.png before the fix); the steps themselves cover the DS2 load screen opening and closing, which main already passes",
   "game": "ds2",
   "start": {
     "area": "D2RG38",
