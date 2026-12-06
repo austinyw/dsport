@@ -811,7 +811,7 @@ def Unselect(pc):
 			GemRB.ChangeStoreItem(pc, s, SHOP_SELL | SHOP_SELECT)
 
 
-# ---------------------------------------------------------------- harness helpers (scenario py steps)
+# ---------------------------------------------------------------- lookups for scenario py steps (no actions: scenarios press the controls)
 
 def Find(resref, stock=True):
 	"""Row button of an item in the visible part of a list (scrolls it into view), or None."""
@@ -838,52 +838,5 @@ def Selected():
 	return n + sum(1 for s in GemRB.GetSlots(pc, SLOT_INVENTORY) if GemRB.IsValidStoreItem(pc, s, ITEM_PC) & SHOP_SELECT)
 
 
-def HarnessTrade(resref, stock=True):
-	"""What a player does: click the item's row, then Buy (stock) or Sell. The harness cannot click
-	GUI controls, so it runs the buttons' handlers. Raises when the item is not listed."""
-	btn = Find(resref, stock)
-	if btn is None:
-		raise ValueError("%s not in the %s list" % (resref, "store" if stock else "backpack"))
-	(SelectBuy if stock else SelectSell)(btn)
-	(BuyPressed if stock else SellPressed)()
-
-
-def HarnessIdentify(resref):
-	"""What a player does on the identify screen: click the item's backpack row, then Identify."""
-	ShowService(IDENTIFY)
-	btn = Find(resref, False)
-	if btn is None:
-		raise ValueError("%s not in the backpack list" % resref)
-	SelectIdentify(btn)
-	IdentifyPressed()
-
-
-def HarnessDrink(index):
-	"""What a player does on the drinks screen: click the drink's row, then Drink. Returns the panel text."""
-	if S["view"] != DRINK:
-		ShowService(DRINK)
-	GemRB.SetVar("DSStoreLeftTop", max(0, index - ROWS + 1))
-	Redraw()
-	SelectDrink(S["win"].GetControl(LEFT + index - (GemRB.GetVar("DSStoreLeftTop") or 0)))
-	DrinkPressed()
-	return S["win"].GetControl(PANEL).QueryText()
-
-
-def HarnessRent(room):
-	"""What a player does on the rooms screen: click the room's row, then Rent. Returns the panel text."""
-	if S["view"] != RENT:
-		ShowService(RENT)
-	SelectRoom(S["win"].GetControl(LEFT + room))
-	RentPressed()
-	return S["win"].GetControl(PANEL).QueryText()
-
-
-def HarnessInfo(resref, stock=True):
-	"""Right-click on the item's row (runs the handler, as HarnessTrade does); returns the info window."""
-	btn = Find(resref, stock)
-	if btn is None:
-		raise ValueError("%s not in the %s list" % (resref, "store" if stock else "backpack"))
-	(InfoBuy if stock else InfoSell)(btn)
-	return GemRB.GetView("WIN_DSITEMINFO")
 
 

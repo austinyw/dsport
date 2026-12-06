@@ -1,6 +1,6 @@
 {
   "name": "store_window",
-  "about": "Store window (task store-window): Jark's 'Show me what you have' ends on StartStore(\"ST000106\"); GemRB calls GUISTORE.OpenStoreWindow, which is darksun's DSStore (Game.py registers it) loading GUISTORE.chu (tools/storeui.py). Buy DI01010 through the window (row click + Buy: DSStore.HarnessTrade runs the handlers), then sell it back (row click + Sell); the item and the gold move both ways; Done closes the store. Right-click on a stock row and on a backpack row opens the item description over the store (task store-item-info; DSStore.HarnessInfo runs the handler).",
+  "about": "Store window (task store-window): Jark's 'Show me what you have' ends on StartStore(\"ST000106\"); GemRB calls GUISTORE.OpenStoreWindow, which is darksun's DSStore (Game.py registers it) loading GUISTORE.chu (tools/storeui.py). Buy DI01010 through the window (row press + Buy press, real clicks), then sell it back (row click + Sell); the item and the gold move both ways; Done closes the store. Right-click on a stock row and on a backpack row opens the item description over the store (task store-item-info; a right-click press step).",
   "start": {
     "area": "D1RG1A",
     "pos": [
@@ -51,7 +51,18 @@
       "shot": "store_open"
     },
     {
-      "py": "import GUISTORE; GUISTORE.SelectBuy(GUISTORE.Find('DI01010')); assert GUISTORE.HarnessInfo('DI01010'), 'no item info window'; assert GemRB.GetView('WIN_STORE'), 'store window gone'",
+      "py": "import GUISTORE; w = GUISTORE.S['win']; r = GUISTORE.Find('DI01010'); assert r == w.GetControl(GUISTORE.LEFT), ('DI01010 stock row', [i for i in range(10, 16) if w.GetControl(i) == r])",
+      "label": "DI01010 is the first stock row"
+    },
+    {
+      "press": ["WIN_STORE", 10]
+    },
+    {
+      "press": ["WIN_STORE", 10],
+      "right": true
+    },
+    {
+      "py": "assert GemRB.GetView('WIN_DSITEMINFO'), 'no item info window'; assert GemRB.GetView('WIN_STORE'), 'store window gone'",
       "label": "right-click on a stock row opens the item description over the store"
     },
     {
@@ -62,7 +73,16 @@
       "label": "closing the description returns to the store with the mark unchanged"
     },
     {
-      "py": "import GUISTORE; GUISTORE.S['g0'] = GemRB.GameGetPartyGold(); GUISTORE.HarnessTrade('DI01010'); assert GemRB.GameGetPartyGold() < GUISTORE.S['g0'], 'gold did not go down'"
+      "py": "import GUISTORE; GUISTORE.S['g0'] = GemRB.GameGetPartyGold(); GUISTORE.Find('DI01010')"
+    },
+    {
+      "press": ["WIN_STORE", 10]
+    },
+    {
+      "press": ["WIN_STORE", "Buy"]
+    },
+    {
+      "py": "import GUISTORE; assert GemRB.GameGetPartyGold() < GUISTORE.S['g0'], 'gold did not go down'"
     },
     {
       "expect": "PartyHasItem(\"DI01010\")",
@@ -72,11 +92,28 @@
       "shot": "store_bought"
     },
     {
-      "py": "import GUISTORE; assert GUISTORE.HarnessInfo('DI01010', False), 'no item info window for a backpack row'; GemRB.GetView('WIN_DSITEMINFO').Close()",
+      "py": "import GUISTORE; w = GUISTORE.S['win']; r = GUISTORE.Find('DI01010', False); assert r == w.GetControl(GUISTORE.RIGHT), ('DI01010 backpack row', [i for i in range(20, 26) if w.GetControl(i) == r])",
+      "label": "the bought DI01010 is the first backpack row"
+    },
+    {
+      "press": ["WIN_STORE", 20],
+      "right": true
+    },
+    {
+      "py": "assert GemRB.GetView('WIN_DSITEMINFO'), 'no item info window for a backpack row'; GemRB.GetView('WIN_DSITEMINFO').Close()",
       "label": "right-click on a backpack row opens its description too"
     },
     {
-      "py": "import GUISTORE; GUISTORE.S['g1'] = GemRB.GameGetPartyGold(); GUISTORE.HarnessTrade('DI01010', False); assert GemRB.GameGetPartyGold() > GUISTORE.S['g1'], 'gold did not go up'"
+      "py": "import GUISTORE; GUISTORE.S['g1'] = GemRB.GameGetPartyGold(); GUISTORE.Find('DI01010', False)"
+    },
+    {
+      "press": ["WIN_STORE", 20]
+    },
+    {
+      "press": ["WIN_STORE", "Sell"]
+    },
+    {
+      "py": "import GUISTORE; assert GemRB.GameGetPartyGold() > GUISTORE.S['g1'], 'gold did not go up'"
     },
     {
       "expect": "!PartyHasItem(\"DI01010\")",
@@ -106,8 +143,20 @@
       "label": "second visit: nothing is marked"
     },
     {
-      "py": "import GUISTORE; GemRB.GameSetPartyGold(0); n = GemRB.GetStore()['StoreItemCount']; GUISTORE.HarnessTrade('DI01010'); assert GemRB.GetStore()['StoreItemCount'] == n and GemRB.GameGetPartyGold() == 0, 'bought without gold'; GUISTORE.SelectBuy(GUISTORE.Find('DI01010')); assert GUISTORE.Selected() == 0",
-      "label": "with no gold the Buy press buys nothing"
+      "py": "import GUISTORE; GemRB.GameSetPartyGold(0); GUISTORE.S['n'] = GemRB.GetStore()['StoreItemCount']; GUISTORE.Find('DI01010')"
+    },
+    {
+      "press": ["WIN_STORE", 10]
+    },
+    {
+      "py": "import GUISTORE; from GUIDefines import IE_GUI_VIEW_DISABLED; assert GUISTORE.Selected() == 1, 'row press did not mark the item'; assert GUISTORE.S['win'].GetControl(GUISTORE.BTN_BUY).Flags & IE_GUI_VIEW_DISABLED, 'Buy is enabled with no gold'; assert GemRB.GetStore()['StoreItemCount'] == GUISTORE.S['n'] and GemRB.GameGetPartyGold() == 0, 'bought without gold'",
+      "label": "with no gold the Buy button is disabled and buys nothing"
+    },
+    {
+      "press": ["WIN_STORE", 10]
+    },
+    {
+      "py": "import GUISTORE; assert GUISTORE.Selected() == 0, 'second row press did not unmark'"
     },
     {
       "expect": "!PartyHasItem(\"DI01010\")",
@@ -118,7 +167,14 @@
       "label": "the store opened again while on screen (a second StartStore) starts with nothing marked"
     },
     {
-      "py": "import GUISTORE; assert GUISTORE.HarnessInfo('DI01010'), 'no item info window'"
+      "py": "import GUISTORE; GUISTORE.Find('DI01010')"
+    },
+    {
+      "press": ["WIN_STORE", 10],
+      "right": true
+    },
+    {
+      "py": "assert GemRB.GetView('WIN_DSITEMINFO'), 'no item info window'"
     },
     {
       "key": "esc",
