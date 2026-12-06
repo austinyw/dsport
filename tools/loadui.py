@@ -23,7 +23,7 @@ from gff import game_file
 PIC, PAL = 11004, 1002
 STEPS = 10
 SCALES = (('DSLD{}', 3), ('DSLD{}S', 2))
-ORB = (138, 55, 48)                      # centre x, y and radius of the orb in BMP 11004
+ORB = (138, 144, 48)                     # centre x, y and radius of the orb in BMP 11004 (upright)
 DIM = 0.35                                # brightness of the part of the orb not filled yet
 BAR = (16, 191, 304, 196)                 # x0, y0, x1, y1 of the bar track (in the dark bottom margin)
 TRACK, EDGE, FILL = (28, 16, 12), (90, 52, 34), (236, 124, 44)
@@ -37,7 +37,9 @@ def decode(game_dir):
     if not os.path.exists(path):
         return None
     res = GFF(path)
-    return dsimg.decode(res.get('BMP ', PIC)).to_image(dsimg.palette(res.get('PAL ', PAL)),
+    # 11004 stores its RLE rows top-down like the object BMPs: plain decode() draws it upside down
+    # (ds1-loadscreen-upside-down; upright = DS2 capture 004, the dragon's head above the hand and orb)
+    return dsimg.flipped(dsimg.decode(res.get('BMP ', PIC))).to_image(dsimg.palette(res.get('PAL ', PAL)),
                                                        transparent=None).convert('RGB')
 
 
