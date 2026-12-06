@@ -3,12 +3,13 @@ type: task
 title: 'Rendered sprites: remodel the thri-kreen to look like a Dark Sun thri-kreen'
 description: 'The scripted-primitive thri-kreen reads as a thin, pale stick figure. Remodel it to the look of the user''s reference renders: a bulky, upright mantis-like insect with four arms, segmented chitin, a wedge head with mandibles and antennae, in sandy-yellow to green-brown chitin.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: []
 touches: [tools/blender/render_sprites.py, tests/scenarios/pilot]
 tags: [art, sprites, blender, thri-kreen, claude-only]
+verify: [sprite3d_thrikreen]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-05T14:30:00Z
@@ -51,4 +52,5 @@ Reasons: the verifier passed it, but session.py finish refused: sprite3d-thrikre
 - check-scenarios: pass - The scenario only adds setup that sets the chitin colour stats with a trivial read-back inside a `py` step, which the harness does not count as an expect ("expects 1/1"); the one expect, "every stance has its BAM", checks that the game finds a sprite file for each stance it plays.
 - check-loosened: pass - `git diff main...HEAD -- tests/` shows only the new colour step and a new `MoveToPoint` target (2248.1850 to 2300.1720, so the figure stays above the panel); no expect, wait or timeout was loosened or removed.
 - check-todo-delta: n/a - This is an art and renderer task (`tools/blender/render_sprites.py`), not a translator task.
+- Fixed (2026-12-06): added `verify: [sprite3d_thrikreen]` to the frontmatter.
 - check-followups: pass - The new `sprite3d-thrikreen-model-review.md` is the needs-user task that "Done when" itself requires, and the change to `sprite3d-thrikreen-party-figure.md` only adds a note to a task that already existed.
