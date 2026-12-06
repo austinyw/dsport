@@ -3,7 +3,7 @@ type: task
 title: 'Check why a GUIScript opcode 7 on the gear bytes did not change the BG:EE gear colours'
 description: 'In the BG:EE gear colour check, GemRB.ApplyEffect(1, "Color:SetPalette", 13, 0x10..0x36) set the gear bytes to 0x0d (stats confirm) yet the sword, shield and helmet looked the same as before it, with the gear fix applied; find out whether gradient 13 just looks alike or the palette is not rebuilt.'
 status: draft
-task_state: open
+task_state: needs-user
 parent: upstream-gear-palette-shift
 priority: 7
 size: S
@@ -47,3 +47,15 @@ Reasons: the verifier passed it, but session.py finish refused: upstream-gear-re
 - check-loosened: n/a - the branch makes no change under `tests/`, so no expect, wait or timeout was touched.
 - check-todo-delta: n/a - this is not a translator task: the diff changes no `tools/ds1_*` or `tools/ds2_*` files, only the standalone BG:EE tool and `.okf/`.
 - check-followups: pass - the new `.okf/tasks/upstream-fx-colour-pcf.md` covers new scope (which colour array the part palettes read, and a stock trigger through the real path), not this task's own rerun and repro.
+
+### Verifier fail 2 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused:  not failing in main's baseline: ds2_allegiance, ds2_death_give, ds2_journal_end; this branch has not merged main, which changed 19 build input/test file(s) since it forked (gemrb/GUIScripts/darksun/DSCharGenRules.py, gemrb/GUIScripts/darksun/DSHarness.py, gemrb/GUIScripts/darksun/Game.py, gemrb/pregens/parties_ds2.txt, tests/scenarios/dialog_trace_stale.json, ...), so main may have fixed them: run `git merge main` in the worktree, rebuild, then run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again
+
+- check-done-when: pass - Run with stock BG:EE (path given explicitly) on `pr-gear-palette-shift-install`, `gemrb_gear_colour_bgee_test.py … vrf_g30 … 30` changed the stats to `1e1e1e1b 1e1e1e18 …` with base stats untouched (`1c1c1c1c …`), yet the sword, shield and helmet in the side-by-side crop (`build/vrf_side.png`) look the same steel in shot1 and shot2; the `base` control (base stats `1e1e1e1e`) visibly recoloured the body; the FIXME is at `gemrb/core/Interface.cpp:3694-3696` and `upstream-fx-colour-pcf.md` is the proposed task, so the repro and follow-up exist.
+- check-scenarios: n/a - `git diff main...HEAD --stat -- tests/` printed nothing, so no scenario was added or changed.
+- check-loosened: n/a - The branch changes nothing under `tests/` (empty diff stat), so no expect, wait or timeout was touched.
+- check-todo-delta: n/a - Not a translator task: the diff changes only `tools/gemrb_gear_colour_bgee_test.py` and `.okf/`, no `tools/ds1_*` or `tools/ds2_*` files.
+- check-followups: pass - The "Done when" of `.okf/tasks/upstream-fx-colour-pcf.md` asks which colour array the part palettes read and for a stock spell or equip trigger through the real path, which is new scope beyond this task's gradient rerun and repro.
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
