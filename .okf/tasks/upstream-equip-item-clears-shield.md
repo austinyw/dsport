@@ -9,6 +9,7 @@ priority: 8
 size: S
 depends_on: []
 touches: []
+verify_none: 'upstream GemRB fix, no dsport game change; checked by tools/gemrb_ring_shield_bgee_test.py on stock BG:EE (master vs fixed build) and the GemRB unit tests'
 tags: [upstream, items, equipment]
 generated:
   by: claude-code/claude-opus-5-5
@@ -53,3 +54,5 @@ Reasons: the verifier passed it, but session.py finish refused: upstream-equip-i
 - check-loosened: n/a - the branch makes no changes under tests/, so no expect, wait or timeout changed.
 - check-todo-delta: n/a - this is an upstream GemRB engine fix, not a translator task.
 - check-followups: pass - upstream-equip-item-clears-shield-submit is the needs-user push/open half of the two-task PR workflow, and upstream-worn-item-code-shield covers non-blank, non-armour codes such as DASBOOT, which this task's "Done when" does not include.
+
+Fixed (2026-12-06): added a `verify_none:` line (upstream-only fix, no dsport scenario applies; the branch changes nothing under `tests/` or the game).
