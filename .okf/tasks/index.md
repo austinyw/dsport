@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at db91944: **1895** untranslated GPL sites (no change since d132d86); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
-* **DS2** at db91944: **4878** untranslated GPL sites (no change since d132d86); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 598 of 825 tasks done (+12 done, +5 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 7e84301e: **1895** untranslated GPL sites (no change since 3a284699); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
+* **DS2** at 3a284699: **4878** untranslated GPL sites (no change since 923a3e1f); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
+* **Progress**: 597 of 825 tasks done (+11 done, +5 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -224,6 +224,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
+* [Harness: map clicks failed on main for ~40 min (aim: view, SDL mouse garbage off the corner); cause unknown](harness-aim-real-cursor.md) - On 2026-12-05 ~14:30-15:10 every aimed map click missed on main too; SDL's hidden-desktop mouse garbage sat 390 px off the centre. It cleared by itself. Find what makes the garbage move, or make clicks independent of it. (P3, M)
 * [Push and open the PR: Upstream PR: stereo RDFT Bink audio is queued as one channel](upstream-bik-rdft-channels-submit.md) - The user pushes pr-bik-rdft-channels and opens the issue and PR prepared by upstream-bik-rdft-channels; a short session records the links. (P3, XS)
 * [Push and open the PR: Upstream PR: NextTriggerObject in text-compiled triggers (dialogs, EvaluateString)](upstream-next-trigger-object-text-submit.md) - The user pushes pr-next-trigger-object-text and opens the issue and PR prepared by upstream-next-trigger-object-text; a short session records the links. (P3, XS)
 * [Put the GetPC(onlyAlive) fix on the ship GemRB build](ship-getpc-onlyalive.md) - Commit the tested Game::GetPC fix on gemrb-wt\ship, rebuild ship-install, and check that ds2_pc_death, ds2_allegiance and the full suite pass; waits for the user's answer in ds2-pc-death-crash. (P4, S)
@@ -239,7 +240,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### other
 * [party_member_vanishes: say which member is still in the pen when GN003 = 2 times out](party-member-vanishes-stage2-probe.md) - The one -j4 GN003 timeout in party_member_vanishes (45 s, walk normally 8.5 s) left no trace of who stayed in the pen; add a per-member probe that only matters on failure. (P6, S, from arena-stage2-until-flaky)
-* [Harness: SDL leave garbage off the game window edge-scrolls the view and aimed clicks miss](harness-aim-offwindow-garbage.md) - With mouse_garbage [-390, -390] (off the 720 px window) SDL clamps the leave motion to the top edge, the view edge-scrolls to y 0 and the click misses; the leave shift of harness-aim-real-cursor does not cover it. (P4, S, from harness-aim-real-cursor)
+* [Harness: why the real 2026-12-05 leave garbage off the window was neither clamped nor edge-scrolled](harness-aim-offwindow-garbage.md) - The 2026-12-05 click_look events had the game mouse 30 px above a 720 px window (raw = est - 390) with no clamp and no edge scroll; the simulation clamps it and scrolls. Explain it from the driver note logging the next time it happens. (P4, S, from harness-aim-real-cursor)
 
 ## Done
 
@@ -472,7 +473,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Push and open the PR: GemRB crashes when an actor stance has no animation BAM](gemrb-crash-missing-animation-submit.md) - The user pushes pr-playsequence-missing-anim and opens the issue and PR prepared by gemrb-crash-missing-animation; a short session records the links. (P3, XS)
 * [Malformed BashDoor line in action.ids](gen-ids-bashdoor-fix.md) - gen_ids.py writes a malformed BashDoor('0':Object*) line (baf.py skips it). (P3, S)
 * [Gladiator weapon mastery](gladiator-weapon-mastery.md) - Model the Dark Sun gladiator benefits the port lacks: no non-proficiency penalty with any weapon, and check DS1 for the armor-optimization AC bonus and unarmed bonus. (P3, S)
-* [Harness: map clicks failed on main for ~40 min (aim: view, SDL mouse garbage off the corner); cause unknown](harness-aim-real-cursor.md) - On 2026-12-05 ~14:30-15:10 every aimed map click missed on main too; SDL's hidden-desktop mouse garbage sat 390 px off the centre. It cleared by itself. Find what makes the garbage move, or make clicks independent of it. (P3, M)
 * [Harness click hits a creature at its real screen position](harness-click-actor.md) - The scenario `click` step clicks the window centre after MoveViewObject; after a dialog (EndDialog pans back) or near some spots it misses the creature. Click at its screen position instead. (P3, S)
 * [Harness: combat outcomes](harness-combat-outcomes.md) - Scenarios cannot report combat results (deaths, HP, who attacked whom). (P3, S)
 * [Harness: dialog_open names a stale actor for container/door dialogs and script-started ones](harness-dialog-open-non-actor.md) - DSHarness.TrackDialogOpen reads the speaking PC's LastTalker, which InitDialog only updates for an actor target; a dialog with a container, door or region names the previous actor, and play2scenario cannot tell a script's StartDialog from a player's talk. (P3, S)

@@ -1,7 +1,7 @@
 ---
 type: task
-title: 'Harness: SDL leave garbage off the game window edge-scrolls the view and aimed clicks miss'
-description: 'With mouse_garbage [-390, -390] (off the 720 px window) SDL clamps the leave motion to the top edge, the view edge-scrolls to y 0 and the click misses; the leave shift of harness-aim-real-cursor does not cover it.'
+title: 'Harness: why the real 2026-12-05 leave garbage off the window was neither clamped nor edge-scrolled'
+description: 'The 2026-12-05 click_look events had the game mouse 30 px above a 720 px window (raw = est - 390) with no clamp and no edge scroll; the simulation clamps it and scrolls. Explain it from the driver note logging the next time it happens.'
 status: draft
 task_state: proposed
 parent: harness-aim-real-cursor
@@ -15,17 +15,18 @@ generated:
   at: 2026-12-06T03:30:00Z
 ---
 
-# Harness: leave garbage off the window edge-scrolls the view
+# Harness: real off-window leave garbage was neither clamped nor scrolled
 
-**Opened (agent, 2026-12-06):** found in harness-aim-real-cursor.
+**Opened (agent, 2026-12-06):** found in harness-aim-real-cursor. **Rescoped (agent, 2026-12-06, after verifier fail 1):** making map clicks survive the [-390, -390] garbage is done in the parent (`harness_aim_garbage_offwindow`). This task is only about the open cause.
 
 ## What happened
-- `harness_aim_garbage` with `"mouse_garbage": [-390, -390]` (the 2026-12-05 offset; the client point (250, -30) is above a 1280x720 window) failed "dialog did not start": click event `aim: view`, `raw: [2622, 0]`, `moved: 12`. The garbage was clamped to the top edge and GemRB edge-scrolled the view to the map's top, so the aim's estimate (a centred view) was wrong too. The suite scenario uses [-390, -300] (in the window) instead.
-- The real 2026-12-05 events had `raw: [2622, 3549]` and `moved: 1` for the same offset: no clamp, no scroll. So the real garbage was not simulated exactly. Why the real off-window point was not clamped is open.
+- Real 2026-12-05 `click_look` click (main's `build/harness/runs/20261205-150954-click_look`): window 1280x720, `aim: view`, `est [3012, 3939]`, `raw [2622, 3549]`, `moved 1`. The view's top is at area y 3579, so the game mouse sat 30 px above the client area, with no clamp and no edge scroll.
+- Simulated with `mouse_garbage [-390, -390]` (the window placed so screen (0, 0) is client (250, -30)): SDL clamps the leave motion to y 0 (`raw` y = est - 360), and `GameControl::OnGlobalMouseMove` edge-scrolls (mouse outside `frame` shrunk by `EdgeScrollOffset` 5): `raw [2622, 0]`, `moved 12`. With cfg `EdgeScrollOffset: -100` it does not scroll, and the parent's fix passes (`leave [-390, -360]`).
+- So the real event differs in two ways. SDL did not clamp the point, and GameControl did not scroll.
 
 ## Ideas (untested)
-- Keep the view still while aiming: `GemRB.GameControlSetScreenFlags(1, 2)` (SF_ALWAYSCENTER) during the aim, or a `MoveViewPoint` after the scroll (see the pitfalls.md entry on fog / top-left shots).
-- In `place` (tools/harness.py), when a hover's `leave` would be off the window, move the window by the clamped amount.
+- Wait for the next occurrence. The parent's driver note (`driver: ... window placed with the leave point at screen [x, y], not [0, 0]`) and the click event's `raw` / `leave` will show whether the window was misplaced.
+- SDL 2's clamp in `SDL_PrivateSendMouseMotion` is skipped under `SDL_WINDOW_MOUSE_CAPTURE` or relative mode. Check whether the hidden desktop left the window with capture set.
 
 ## Done when
-- `harness_aim_garbage` passes with `[-390, -390]` too (or a second scenario with that offset passes).
+- The next real occurrence is explained from its logged data, or the simulation reproduces raw = est - 390 with moved 1 without a cfg override.

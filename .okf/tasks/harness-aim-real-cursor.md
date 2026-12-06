@@ -3,7 +3,7 @@ type: task
 title: 'Harness: map clicks failed on main for ~40 min (aim: view, SDL mouse garbage off the corner); cause unknown'
 description: 'On 2026-12-05 ~14:30-15:10 every aimed map click missed on main too; SDL''s hidden-desktop mouse garbage sat 390 px off the centre. It cleared by itself. Find what makes the garbage move, or make clicks independent of it.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 3
 size: M
 depends_on: []
@@ -36,9 +36,18 @@ generated:
 - With `[-390, -300]` and no fix: the same event shape as 2026-12-05 (`aim: view`, raw 390 px left of est, moved 1, "dialog did not start"). It failed with the 100 ms hold **and** with no hold, so the hold idea is wrong. The leave after the click's own moves comes before GameControl's per-frame pick.
 - **Fix:** when Aim uses `view`, its `click` event carries `leave` (garbage minus view centre, game px, only inside the window). `place` in `tools/harness.py` shifts the window by it, so the leave lands on the click point. `harness_aim_garbage` then passes (`leave: [-390, -300]`). `harness_aim_topleft` and `click_look` still pass.
 - **Logging:** `center_on_cursor` returns where the point ended up. The driver adds a note `driver: <ev> window placed with the leave point at screen [x, y], not [0, 0]` when Windows placed the window elsewhere than asked. That note would show whether the next occurrence is a window placement problem.
-- Not covered: the exact 2026-12-05 offset `[-390, -390]` is above the 720 px window. In the simulation SDL clamps it to the top edge and the view edge-scrolls (raw y 0, moved 12), unlike the real events. Filed as [harness-aim-offwindow-garbage](/tasks/harness-aim-offwindow-garbage.md).
+- ~~Not covered: `[-390, -390]`~~ now covered, see "After verifier fail 1".
 
 - Suites on baa67751: DS1 `--all` 137/137 (cinematic_screen passed on rerun). DS2 `--all --ds2` 18/20 (ds2_allegiance, ds2_faction_staged and ds2_intr_first_visit passed on rerun). `ds2_death_give` and `ds2_journal_end` hang after `LeaveAreaLUA` to D2RG44 in main's own baseline too (no click involved): [ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md). `--prove harness_aim_garbage`: OK.
+
+## After verifier fail 1 (agent, 2026-12-06)
+- **The real offset `[-390, -390]`:** the real run (`20261205-150954-click_look`, cfg 1280x720) had the game mouse at area y 3549. The view's top is at 3579, so the garbage was 30 px above the client area, unclamped, and the view did not scroll (moved 1). Aim's `leave` limit was half a window, which dropped it. Now the limit is **one window size**, so off-window leave points get the shift. Anything farther is a view that edge-scrolled to the area edge (the simulated `-3939`).
+- **Scenario `harness_aim_garbage_offwindow`:** `mouse_garbage [-390, -390]`. In the simulation SDL clamps the leave to the top edge, and `GameControl::OnGlobalMouseMove` edge-scrolls (mouse outside `frame` shrunk by `EdgeScrollOffset`), which the real event did not. So the scenario sets cfg `EdgeScrollOffset: -100` to reproduce the no-scroll state. Results:
+  - with the fix: PASS, click event `leave [-390, -360]` (the y is clamped), run `20261206-055038`.
+  - with the old half-window limit: FAIL "dialog did not start", no `leave`, the same shape as 2026-12-05.
+  - `harness_aim_garbage` ([-390, -300]): still PASS.
+- The cause of the no-clamp/no-scroll difference is narrowed to that question in [harness-aim-offwindow-garbage](/tasks/harness-aim-offwindow-garbage.md), proposed. It no longer asks for clicks to survive the offset (done here).
+- **Open for the user (why needs-user):** "explained from logged data" cannot be met until the failure comes back, and it has not since 2026-12-05. The logging is in place: the driver note, and the click event's `raw` / `leave`. **Question:** may the first "Done when" item read "a change keeps map clicks working through the forced garbage, in and off the window, and the next occurrence is logged (watched in harness-aim-offwindow-garbage)"? Then this task can close as done. Otherwise it stays open until a real occurrence is logged.
 
 ## Done when
 - The next occurrence is explained from logged data, and a change (with a scenario that forces that garbage, like `harness_aim_topleft` does for the top left) keeps map clicks working through it.
