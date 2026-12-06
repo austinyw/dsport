@@ -159,8 +159,13 @@ def same(ds1_sid):
 
 NONE = lambda L: []   # effect not ported (a wall object: Wall of Fog 12, no creature casts it): castable, does nothing
 TURN, HOUR = 10 * ROUND, 600 * ROUND
-FIGHT = 5 * TURN      # DS "indefinite": Charmed and Stuck last the fight (yuan-ti LastingEffects.FightOnly)
-MIN_ROUND = ROUND     # DS2's "0d0 rounds" conditions (Channel Stench, Heat Exhaustion): one round (a guess)
+# DS "indefinite" (unit -9999: DS2's ovr24+0x17B6 sets no timer): Charmed and Stuck last the fight (DS1: yuan-ti
+# LastingEffects.FightOnly; what ends them in DS2 is not traced)
+FIGHT = 5 * TURN
+# DS2's "0d0 rounds" conditions (Channel Stench, Heat Exhaustion): duration 0 is a timer due at once, and DS2's
+# combat round (ovr4+0xC90) adds 60 to the clock and then fires every timer due, so the condition ends with the
+# round it was cast in (ds2_duration). GemRB rounds are not one shared clock: one round.
+MIN_ROUND = ROUND
 
 
 def curse(penalty, seconds, save='spells'):
@@ -195,13 +200,13 @@ def no_attacks(seconds, save):
 # ds2-roster-spells-records), which list spells no creature set does.
 DS2_ROSTER_BOOK = {1, 4, 9, 12, 14, 17, 18, 23, 25, 28, 30}
 DS2_SPELLS = {
-    1: ('Armor', WIZARD, 1, -2, False, lambda L: [buff(0, HOUR, p1=6, p2=16)]),   # AC 6 (DS: until hit; 1 hour)
+    1: ('Armor', WIZARD, 1, -2, False, lambda L: [buff(0, HOUR, p1=6, p2=16)]),   # AC 6 (DS2: 8+L charges; 1 hour)
     3: ('Charm Person', WIZARD, 1, 1440, False, lambda L: [cond(5, FIGHT)]),
     4: ('Chill Touch', WIZARD, 1, -2, False, lambda L: [dmg(1, 4, save='spells')]),       # roster book
     12: ('Wall of Fog', WIZARD, 1, 360, False, NONE),                                     # roster book
     14: ('Detect Invisibility', WIZARD, 2, -1, True, lambda L: [buff(193, 5 * L * ROUND)]),  # roster book
     17: ('Glitterdust', WIZARD, 2, 0, True, lambda L: [cond(74, (2 + L) * ROUND)]),       # blind 1d4+L rounds
-    18: ('Invisibility', WIZARD, 2, -2, False, lambda L: [buff(20, HOUR)]),   # until it attacks (opcode 20 type 0)
+    18: ('Invisibility', WIZARD, 2, -2, False, lambda L: [buff(20, HOUR)]),   # DS2: 1 charge; until it attacks (op 20 type 0)
     23: ('Stinking Cloud', WIZARD, 2, 90, False, same(23)),                               # roster book
     30: ('Haste', WIZARD, 3, 180, True, lambda L: [buff(16, (3 + L) * ROUND)]),           # allies in the area
     8: ('Grease', WIZARD, 1, 120, False, lambda L: stuck(ROUND)),                         # cannot move a round
@@ -214,7 +219,7 @@ DS2_SPELLS = {
     34: ('Minute Meteors', WIZARD, 3, 840, True, lambda L: [dmg(L, 4, kind='fire')]),
     37: ('Slow', WIZARD, 3, 200, True, lambda L: [cond(40, (3 + L) * ROUND)]),          # slow, area 160
     40: ('Charm Monster', WIZARD, 4, 180, False, lambda L: [cond(5, FIGHT)]),
-    43: ('Fire Shield', WIZARD, 4, -1, True,   # DS: halves fire and cold; the melee return is not ported
+    43: ('Fire Shield', WIZARD, 4, -1, True,   # DS1 halves fire and cold; DS2's melee return (file 0x5D1DC) not ported
          lambda L: [buff(30, (2 + L) * ROUND, p1=50), buff(28, (2 + L) * ROUND, p1=50)]),
     44: ('Ice Storm', WIZARD, 4, 0, False, same(46)),
     54: ('Pebble to Boulder', WIZARD, 4, 50, False, same(54)),
@@ -227,7 +232,8 @@ DS2_SPELLS = {
          lambda L: [buff(102, L * ROUND, p1=lv) for lv in range(1, 5)]),
     76: ('Improved Slow', WIZARD, 6, 1080, True, lambda L: [cond(40, (1 + L) * ROUND)]),   # one target (wall shape)
     84: ('Delayed Blast Fireball', WIZARD, 7, 1200, True, lambda L: [dmg(L, 6, L, kind='fire', save='spells')]),
-    91: ('Prismatic Spray', WIZARD, 7, 0, True,       # condition 70 Petrified; the random colours are not ported
+    91: ('Prismatic Spray', WIZARD, 7, 0, True,       # condition 70 Petrified (DS2 timer 0d1 rounds = 0, see
+                                                      # ds2-petrified-duration); the text's random colours: not traced
          lambda L: [dmg(1, 4), cond(134, 0, timing=1)]),
     94: ('Incendiary Cloud', WIZARD, 8, 360, False,   # a cloud of 80: 1d4 fire each round for 5d2 rounds
          lambda L: [dmg(1, 4, kind='fire', save='spells')]),
@@ -607,6 +613,33 @@ def ds2_range_per_level(resource, sid):
     return resource[DS2_POWER_TABLE + DS2_POWER_SIZE * (sid - 1) + 3]
 
 
+def ds2_duration(resource, sid, level):
+    """DS2's condition duration of spell `sid` for a caster of `level`, as DS2 DSUN.EXE ovr24+0x1E81 computes it
+    (dice averaged): unit (record +7) * (NdS (+4) + per level (+5) * (level + bonus (+0x1E bits 4-7)) / levels a
+    step (+0x1D bits 0-2, at least 1)), at most 32767; unit -9999 is returned as is (no timer). The caller
+    (ovr10+0xF24) adds the condition with any value: < 0 gives -value charges (ovr24+0x1821), 0 a timer due at
+    once (task ds2-spell-durations-exe)."""
+    rec = resource[DS2_POWER_TABLE + DS2_POWER_SIZE * (sid - 1):][:DS2_POWER_SIZE]
+    unit, = struct.unpack_from('<h', rec, 7)
+    if unit == PERMANENT:
+        return PERMANENT
+    n, s = rec[4] & 15, rec[4] >> 4
+    per, = struct.unpack_from('<H', rec, 5)
+    bonus = ((rec[0x1E] >> 4) ^ 8) - 8
+    total = unit * (n * (s + 1) // 2 + per * (max(1, level) + bonus) // max(1, rec[0x1D] & 7))
+    return min(total, 32767)
+
+
+PERMANENT = -9999
+# DS2 DSUN.EXE code read by task ds2-spell-durations-exe (file offset: bytes)
+DS2_EXE_SITES = {
+    0x7E2F0 + 0x1EC9: '26817f07f1d8',          # ovr24+0x1EC9 duration: cmp [record+7], -9999
+    0x7E2F0 + 0x17B6: '66817e0ef1d8ffff',      # ovr24+0x17B6 add condition: -9999 sets no timer, < 0 charges
+    0x5B5B0: '662683065b033c9a34030001',  # ovr4+0xC90 combat round: clock += 60, then the timer poll
+    0x5D1DC: '6a26ff3606429a20000806',         # Fire Shield: target has condition 38 -> hit the attacker
+}
+
+
 def selftest_ds2_exe():
     """DS2_EFF and DS2_RANGE_PER_LEVEL against the catalogue and the DS2 install (task ds2-spell-effects)."""
     import paths
@@ -635,6 +668,14 @@ def selftest_ds2_exe():
         rng, = struct.unpack_from('<h', resource, DS2_POWER_TABLE + DS2_POWER_SIZE * (sid - 1) + 1)
         if rng != DS2_SPELLS[sid][3]:
             bad.append(f'ds2 {sid}: range {DS2_SPELLS[sid][3]} vs RESOURCE.GFF {rng}')
+    for at, want in DS2_EXE_SITES.items():
+        if exe[at:at + len(want) // 2].hex() != want:
+            bad.append(f'ds2 exe {at:#x}: {exe[at:at + len(want) // 2].hex()} is not {want}')
+    # durations (ds2-spell-durations-exe): Armor 8+L charges, Invisibility 1 charge, Charm no timer, the 0d0
+    # conditions 0 (a timer due at once: the end of the round), Fire Shield 2+L rounds (60 a round)
+    for sid, want in ((1, -13), (18, -1), (3, PERMANENT), (25, PERMANENT), (131, 0), (152, 0), (43, 7 * 60)):
+        if ds2_duration(resource, sid, 5) != want:
+            bad.append(f'ds2 {sid}: duration at level 5 {ds2_duration(resource, sid, 5)}, not {want}')
     # Hold Monster 64 (catalogue range 0): 15 a level, so a level 9 caster reaches (0 + 135) * 4 sixteenths
     if ds_range(64, 9, 'ds2') != 540:
         bad.append(f'ds2 Hold Monster range {ds_range(64, 9, "ds2")}')
