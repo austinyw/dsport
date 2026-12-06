@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: GameScript stops at a truncated or out of step script block'
 description: 'The user pushes pr-bcs-truncated-eof (stacked on pr-bcs-null-response-set) and opens the issue and PR prepared by upstream-bcs-truncated-eof; a short session records the links.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 4
 size: XS
 depends_on: [/tasks/upstream-bcs-truncated-eof.md, /tasks/upstream-bcs-null-response-set-submit.md]
@@ -28,3 +28,11 @@ The PR for `pr-bcs-truncated-eof` is open on github.com/gemrb/gemrb, with its is
 3. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
 
 Reopened (user, 2026-12-05): waits for [upstream-bcs-truncated-eof](/tasks/upstream-bcs-truncated-eof.md) to be verified for real again before the push.
+
+## Ready to push (2026-12-06)
+- #2620 is merged (lynx, `766bde6bc`), so the branch is no longer stacked: `pr-bcs-truncated-eof` rebased onto upstream/master `2ef491df3`, dropping `debb64df5`; the one commit is now `e75927936` (signed, `%G?` = `G`; `git range-diff` shows it identical to `e4ab901c5`). `tools/upstream_check.py lint`: 0 findings.
+- Evidence checked against "Everything verified for real": stock BG:EE, the shipped `BALDUR.bcs` cut off via `ModPath`, before (hangs, 19 M warnings, 2 GB) and after (logged once, game starts) plus an unchanged-file control (see [upstream-bcs-truncated-eof](/tasks/upstream-bcs-truncated-eof.md), "Verified for real"). Meets the rule.
+- `pr-text\pr-bcs-truncated-eof.md`: removed the "Builds on #2620" line and "master + #2620" -> "master" (#2620 is in master now). Issue draft: added the closing `A fix is ready: PR #<number>.` line it was missing.
+- No open upstream issue or PR for the same fix (`gh search` "truncated script", "ReadResponse", "CacheScript").
+
+**For the user:** `git -C D:\Downloads\gemrb\gemrb-wt\pr-bcs-truncated-eof push origin pr-bcs-truncated-eof` (new branch on origin, no force needed); open the issue from `pr-text\issue-bcs-truncated-eof.md`, then the PR from `pr-text\pr-bcs-truncated-eof.md` with `Fixes #<issue>`, then put the PR number into the issue's `A fix is ready: PR #<number>.` line. A short session then checks both and records the links in [GemRB reference](/reference/gemrb-reference.md).
