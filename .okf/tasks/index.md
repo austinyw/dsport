@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 3a284699: **1895** untranslated GPL sites (no change since 7c457425); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 3a284699: **4878** untranslated GPL sites (no change since 923a3e1f); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 608 of 832 tasks done (+22 done, +12 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 609 of 833 tasks done (+23 done, +13 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -100,7 +100,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Taverns: rent rooms of different quality (BG2 rooms screen)](tavern-rooms.md) - Rent a room to rest at an inn: several room types with different bonuses and prices, the better ones only in nice places. (P5, M)
 * [Temples: healing and other cleric spells for money (BG2 temple screen)](temple-services.md) - A temple screen where the party pays for healing, cure disease and other cleric spells. (P5, M)
 * [Short checklist page for upstream PR tasks](upstream-mrs-checklist.md) - gemrb-upstream-mrs.md (23 KB, ~5.8 k tokens) is paged through by most upstream PR sessions; it is the top doc by carried tokens since 2026-12-04. Give upstream tasks a ~1 k token checklist and keep the rationale on demand. (P5, S)
-* [XP sharing: does DS1 divide kill XP among dead party members too?](xp-share-dead-members.md) - DS1 divides a hostile's XP by party_count() and awards it to the four party slots; GemRB divides among living members only. Decode whether DS1 counts and pays dead or unconscious members, and match it. (P5, S)
 * [Art: compare upscalers on a sample of portraits, tiles and icons](art-upscale-trial.md) - Render the same sample (portraits, one areas tiles, item icons, a UI panel) with the current 3x nearest-neighbour and with better scalers, side by side, so the user can pick the method for the rest of the art. (P6, M)
 * [DS1: only preservers may use scrolls; name scrolls by their spell](ds1-scroll-preserver-only.md) - DS1 lets only preservers use scrolls (cluebook p124), but the converted scroll's cast header has no class usability, so any PC can cast it. All 19 scrolls are also just named "Scroll". (P6, S)
 * [DS2 build: custom chargen creates DS2-level characters (7 single, 6 per class)](ds2-chargen-levels.md) - The shared darksun chargen (DSCharGen.py) creates DS1 characters (STARTXP: level 3 single-class, 2 per class multi). A DS2-created character starts at level 7 single-class, 6 per class multi-class. Make the DS2 game's chargen do that, keeping DS1's unchanged. (P6, M)
@@ -225,6 +224,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds1
+* [Kill XP: divide by every party member, pay only the living (DS1 rule)](xp-share-ds-divisor.md) - DS1 divides a hostile's XP by all occupied party slots (dead included) and pays only members with status <= 2, so a dead member's share is lost; GemRB divides among the living. Make the port match without shipping our own GemRB. (P5, M, from xp-share-dead-members)
 
 ### ds2
 * [DS2: D2RG44 creature scripts of 27-60 MB freeze the game for minutes on entry](ds2-temple-creature-script-size.md) - DS438.BCS is 60 MB, and 13 more DS2 scripts are over 5 MB (438 MB in all). Most of it is clone allegiance lines repeated thousands of times. Entering the Temple of the Cosmos (D2RG44) parses them byte by byte and hangs for 2-6 minutes, so ds2_journal_end runs past its 360 s timeout. (P2, M, from ds2-journal-end-temple-quest)
@@ -752,6 +754,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Upstream PR: GenerateTrigger over-reads a negated trigger string without "("](upstream-text-trigger-negate-no-paren.md) - ParseText.cpp GenerateTrigger: for "!foo" find_first_of("(") is npos, len wraps to npos and FindString gets a StringView of length SIZE_MAX (heap over-read). (P5, XS)
 * [Scenario use_toggle is flaky under parallel runs](use-toggle-flaky.md) - use_toggle failed once in harness --all -j4 --retry 0 (6/8): the lever 2254 never closed and its gate DR2177 never opened within the until timeouts; it passed in two other full runs. (P5, S)
 * [Keep unattended workers off tasks that need a quiet machine](workers-skip-quiet-tasks.md) - A worker claimed harness-slots-recalibrate-fps, a calibration that is only valid with no other GemRB running. Add a tag (for example needs-quiet) that session.py start skips when CLAUDE_WORKER or another worker marker is set, and tag such tasks with it. (P5, S)
+* [XP sharing: does DS1 divide kill XP among dead party members too?](xp-share-dead-members.md) - DS1 divides a hostile's XP by party_count() and awards it to the four party slots; GemRB divides among living members only. Decode whether DS1 counts and pays dead or unconscious members, and match it. (P5, S)
 * [action.ids has no SetAreaScript](action-ids-setareascript.md) - GemRB implements SetAreaScript, but the built override/action.ids does not list it, so a script or harness step using it fails to parse silently. (P6, S)
 * [exit_side_effects and click_look: "click: the target is off screen" still happens at -j8](click-offscreen-flaky-j8.md) - The view has not reached the click point when the click step checks; seen again after click-scenarios-flaky-j4 was closed. (P6, S)
 * [Show the DS1 melee-attack sequence when a creature or PC attacks](creature-attack-sequence.md) - Creature and party sprites are IE_ANI_TWO_FILES, where attack shares the stand cycle, so attacks show no motion; DS1 SCMD slots carry a melee-attack (action 4) and ranged (5) sequence that could drive a separate attack cycle. (P6, M)
