@@ -3,7 +3,8 @@ type: task
 title: 'Suite gate: a branch that adds a tools/ build module can never match its receipt'
 description: 'receipt.check computes the in-scope tools modules from the main checkout''s files, so a new module the branch''s build imports is out of scope at finish but in scope in the worktree receipt: the receipt is always stale.'
 status: draft
-task_state: open
+task_state: done
+verify_none: tooling only (tools/receipt.py, tools/buildstamp.py are no build input or run tool); proven by tools/receipt.py --selftest
 parent: pc-voice-female-import
 priority: 3
 size: S
@@ -29,3 +30,6 @@ generated:
 
 ## Done when
 The selftest case passes, and a branch that adds a build module finishes with one suite run.
+
+## Result
+- 2026-12-06: `buildstamp.build_modules(tree=, cwd=)` reads the entry points and their imports from a git tree (one `ls-tree` + one `cat-file --batch`); `receipt.key` scopes the modules of the tree it hashes, and `check`/`touched_games` scope the union of main's and the branch's modules (`branch_modules`). On HEAD the tree and working-tree module sets are equal (58 modules) and match the old implementation. `receipt.py --selftest`: 27/27 ok, including the new cases `a branch adding a build module merges on its worktree receipt` (the selftest asserts main's module set would key it differently, i.e. the old code called it stale) and `a later edit of the new build module makes that receipt stale`. The live `finishes with one suite run` half is covered by that simulation, not by a real branch.
