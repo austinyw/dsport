@@ -1,7 +1,7 @@
 ---
 type: task
 title: 'UI mix: party portrait column in the DS style'
-description: 'The party portraits with HP bars, selection and status, in the chosen layout and DS frame art.'
+description: 'The party portraits with HP bars, selection and status, in the chosen layout and DS frame art. Layout (user, 2026-12-06): mockup A, BG2 columns: a portrait column on the right, see [UI mix](/ideas/ui-mix.md) "Layout mockups".'
 status: draft
 task_state: open
 priority: 5
@@ -19,7 +19,7 @@ generated:
 **Opened (user, 2026-12-05):** split from the epic [phase-4-rules-ui](/tasks/phase-4-rules-ui.md) when the user asked to break every epic into real tasks; priority set by the agent.
 
 ## Goal
-The party portraits with HP bars, selection and status, in the chosen layout and DS frame art.
+The party portraits with HP bars, selection and status, in the chosen layout and DS frame art. Layout (user, 2026-12-06): mockup A, BG2 columns: a portrait column on the right, see [UI mix](/ideas/ui-mix.md) "Layout mockups".
 
 ## Context
 The in-game UI today is mostly the GemRB demo's placeholder ([Dark Sun way or GemRB way](/decisions/ds-vs-gemrb.md), "Overall UI"); the goal is a mix of the original and BG2 ([UI mix](/ideas/ui-mix.md)). DS1 panel art is in RESOURCE.GFF (WIND/BUTN/BMP; `tools/dialogui.py` and `tools/storeui.py` show how to cut it). Build to the layout chosen in [ui-mix-layout](/tasks/ui-mix-layout.md).

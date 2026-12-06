@@ -20,7 +20,9 @@ sources:
 The UI should look like a mix of the original and BG2: sidebars, action bar, hotkeys, etc.
 
 ## Layout mockups (task ui-mix-layout, 2026-12-06)
-`tools/uimix_mockups.py [out dir]` draws three 1920x1080 in-game screens from DS1's own art; default output `build/ui-mix/` (copies in the main checkout's `build/ui-mix/`, not committed). The user picks one in [ui-mix-layout-choice](/tasks/ui-mix-layout-choice.md); the UI tasks below build to it.
+`tools/uimix_mockups.py [out dir]` draws three 1920x1080 in-game screens from DS1's own art; default output `build/ui-mix/` (copies in the main checkout's `build/ui-mix/`, not committed).
+
+**Chosen (user, 2026-12-06): A, BG2 columns** ([ui-mix-layout-choice](/tasks/ui-mix-layout-choice.md)). The UI tasks below build to it: menu button column left, portrait column right, message log and action bar in a bottom panel.
 
 What DS1 itself does (captures in [DS1 captures](/reference/ds1-captures.md), 007/020/022): no fixed UI at all. The area fills the 320x200 screen; a small stone menu button sits top left and opens the icon panel (BMP 10000 frame: party portraits, then the control icons); in combat a stone status box top right shows the active PC (name, class, status, moves left). Portraits with "HP/max Okay" lines appear only on the inventory screen (left column). BG2 instead keeps a menu column on the left, portraits on the right and the message log plus action bar along the bottom.
 
