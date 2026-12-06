@@ -624,14 +624,18 @@ def ViewAt(cur, now):
 		return abs(p[0] - est[0]) <= AIM_EST_TOL and (abs(p[1] - est[1]) <= AIM_EST_TOL
 		                                               or (bottom and est[1] <= p[1] <= y + AIM_EST_TOL))
 
+	# judge a view that stands still only: EndDialog pans back at DIALOG_MOVE_SPEED, and a reading taken on the
+	# way came within 127 px of the target (ds2_request_codes)
+	a["run"] = a.get("run", 0) + 1 if m == a.get("m") else 0
+	a["m"] = m
 	tl = (m[0] + w // 2, m[1] + h // 2)
 	on = near(m) or near(tl)
 	want = not cur.get("not")
-	if on != want and now <= a["deadline"]:
+	if (on != want or a["run"] < AIM_STILL_TICKS - 1) and now <= a["deadline"]:
 		return
 	del S["view"]
 	Emit("expect", label=cur.get("label", "view %s [%d.%d]" % ("not on" if not want else "on", x, y)),
-	     ok=on == want, mouse=m, est=list(est[:2]))
+	     ok=on == want, mouse=m, est=list(est[:2]), still=a["run"])
 
 
 OFF_AREA_X = 8   # game pixels from the window's left edge: left of the area once the view is at its west edge
