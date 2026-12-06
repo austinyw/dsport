@@ -118,6 +118,10 @@ WEAPON_PROFS = [   # row, stat, name, description, preserver may use
 # beyond, rangers 2, others 1; at level 1 at most 2, profsmax.2da). Penalties are clskills NO_PROF.
 PROF_SLOTS = {'fighter': (4, 3, 5), 'ranger': (4, 3, 2), 'cleric': (2, 4, 1), 'druid': (2, 4, 1),
               'thief': (2, 4, 1), 'psionicist': (2, 5, 1), 'preserver': (1, 6, 1)}
+# BG2-style lore (task party-lore-rule): per-level class rate (lore.2da, read by LUCommon.SetupLore) and INT/WIS
+# ability bonus (lorebon.2da, read by Interface::ReadAbilityTable and added twice in Actor::RefreshPCStats).
+LORE_RATE = {'preserver': 3, 'thief': 3, 'psionicist': 3, 'fighter': 1, 'cleric': 1, 'druid': 1, 'ranger': 1}
+LORE_BON = [-20] * 7 + [-10] * 3 + [0] * 5 + [3, 5, 7, 10, 12, 15, 20, 25, 30, 35, 40]
 # wspecial.2da rows = stars: to-hit, damage, speed (BG2-style); wspatck.2da extra attacks (-1 = +1/2) by stars x
 # warrior level: 3/2 at 7 (2e PHB), a specialist one step ahead
 WSPECIAL = [(0, 0, 0), (0, 0, 0), (1, 2, 0), (2, 2, 0), (2, 3, 0), (3, 4, 0)]
@@ -575,6 +579,12 @@ def tables(grid, strref, level_cap=LEVEL_CAP):
     sk_cols = [r for r, *_ in THIEF_SKILLS]
     out['SKILLDEX.2DA'] = _table(sk_cols, [(str(d), list(skill_dex(d))) for d in range(26)], '0')
     out['SKILLRAC.2DA'] = _table(sk_cols, [(r[1], list(SKILL_RACE.get(r[1], (0,) * 5))) for r in races], '0')
+
+    # lore (task party-lore-rule): lore.2da (RATE per level, LUCommon.SetupLore) and lorebon.2da (INT/WIS bonus,
+    # Actor::RefreshPCStats); overrides the demo's empty lorebon.2da stub
+    lrows = [(BASE[k]['row'], [LORE_RATE[k]]) for k in BASE] + [(GLADIATOR['row'], [LORE_RATE['fighter']])]
+    out['LORE.2DA'] = _table(['RATE'], lrows, '0')
+    out['LOREBON.2DA'] = _table(['VALUE'], [(str(i), [v]) for i, v in enumerate(LORE_BON)], '0')
 
     # kitlist.2da: row 0 reserved, row 1 the gladiator (a fighter kit; UNUSABLE doubles as the IE_KIT value;
     # PROFICIENCY = its weapprof.2da column)

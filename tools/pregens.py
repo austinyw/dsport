@@ -110,7 +110,7 @@ class Rules:
         self.classes, self.clskills, self.xp = t('CLASSES'), t('CLSKILLS'), t('XPLEVEL')
         self.thac0, self.races, self.profs = t('THAC0'), t('RACES'), t('PROFS')
         self.profsmax, self.weapprof, self.skills = t('PROFSMAX'), t('WEAPPROF'), t('SKILLS')
-        self.hpcon, self.clreq, self.ovr = t('HPCONBON'), t('ABCLASRQ'), ovr
+        self.hpcon, self.clreq, self.lore, self.ovr = t('HPCONBON'), t('ABCLASRQ'), t('LORE'), ovr
         self._t = {}
 
     def table(self, name):
@@ -242,8 +242,10 @@ def build(m, R, where):
         need('levels' in m and 1 <= m['hp'] <= 999, 'hp: only with stored levels, 1-999')
         hp = m['hp']
     mc = R.classes.get(R.row_of([dual[0]])[0], 'MC_WAS_ID') if dual else 0
+    lore = min(255, sum(levels[k] * R.lore.get(rules.BASE[k]['row'], 'RATE') for k in order))
     return dict(race=rid, cls=R.classes.get(row, 'ID'), kit=kit, row=row, levels=lv, xp=xp, hp=hp, thac0=thac0,
-                saves=saves, stars=stars, skills=skills, psi=[PSI_POWERS[p] for p in psi], mc=mc, book=book)
+                saves=saves, lore=lore, stars=stars, skills=skills, psi=[PSI_POWERS[p] for p in psi], mc=mc,
+                book=book)
 
 
 def describe(m, f, strref):
@@ -270,6 +272,7 @@ def make_cre(template, m, f, name_ref, script_name):
     b[0x52] = f['thac0']
     for k, v in enumerate(f['saves']):
         b[0x54 + k] = v
+    b[0x66] = f['lore']                                     # IE_LORE (lore.2da sum, matching LUCommon.SetupLore)
     b[0x6D] = 0                                             # luck: the demo's protagon.cre has 1 (combat-pacing)
     for k, off in SKILL_OFF.items():
         b[off] = f['skills'].get(k, 0)
@@ -301,6 +304,7 @@ def make_base_cre(template):
     struct.pack_into('<HH', b, 0x24, 1, 1)                  # HP
     struct.pack_into('<I', b, 0x28, rules.pc_anim_id(1, False))   # human male until chargen sets race/sex
     b[0x33] = 0                                             # EFF v1
+    b[0x66] = 0                                             # IE_LORE (SetupLore sets it on chargen)
     b[0x6D] = 0                                             # luck (protagon.cre has 1: +1 on every roll)
     b[0x234], b[0x235], b[0x236] = 1, 0, 0                  # levels
     struct.pack_into('<I', b, 0x244, 0)                     # kitless = 0 (not 0x4000)
