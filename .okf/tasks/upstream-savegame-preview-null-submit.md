@@ -48,3 +48,6 @@ Reopened (user, 2026-12-05): waits for [upstream-savegame-preview-null](/tasks/u
 - Author e-mail is still the private one (as for `bcs-upstream-patch`, where the user left it); switch to the GitHub no-reply address before the push if wanted.
 
 User: do steps 2-3 above, then reply with the issue and PR numbers.
+
+## Ready to push (2026-12-06, interactive session)
+Picked as one of five PRs for the next batch (user: at most 6 open at a time). Rebased onto upstream/master `2ef491df3` (the 11 new upstream commits touch none of its files; same diff, `patch-id` checked), signed: `31b558e2f`. `upstream_check.py lint`: 0 findings; no `.okf/` path; no open duplicate upstream (`gh search`). Drafts normalised (`Title:` first line, closing `A fix is ready: PR #<number>.`; `#<vfs issue>` links the MakeDirectories issue). The user runs `pwsh -File D:\Downloads\gemrb\pr-text\submit-5.ps1` (push, issue, PR, issue link; state in `pr-text\.submit\state.json`); then a short session checks and records the links.

@@ -115,7 +115,7 @@ FLUIDSYNTH = os.path.abspath(os.environ.get('DS_FLUIDSYNTH_DIR') or os.path.join
 # machine-wide cap on GemRB instances harness.py runs at once, across all sessions and worktrees
 # (harness-instance-cap; calibration in .okf/testing/harness-instance-cap.md). Override: DS_GEMRB_SLOTS
 GEMRB_SLOTS_DIR = os.path.join(MAIN, 'work', 'gemrb-slots')
-GEMRB_SLOTS = int(os.environ.get('DS_GEMRB_SLOTS') or 8)
+GEMRB_SLOTS = int(os.environ.get('DS_GEMRB_SLOTS') or 16)   # 16 since the 30 fps cap (harness-slots-recalibrate-fps)
 
 
 if __name__ == '__main__':
