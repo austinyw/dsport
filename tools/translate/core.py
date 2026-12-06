@@ -1316,8 +1316,17 @@ def mind_formula(o, obj, c, text):
 # villains), 4 friendly, 5 mercenaries, 6 a party-side ally, 7 hostile. Its hostility matrix (DS2 EXE 0x237dd):
 # {0,4,5,6} fight {7..11}; {2,7,8} fight {3,4,6,8..11}; {3,9,10} fight {2,5,6,8,11}; 1 fights nobody. IE has one
 # ally/enemy axis, so: the party's side {0,4,5,6} -> ALLY, its foes 7..11 -> ENEMY, and 1, 2, 3 (neither fights
-# the party nor is fought by it; 2/3 only join monster infighting, which IE cannot express) -> NEUTRAL.
+# the party nor is fought by it; 2/3 only join monster infighting, which the EA cannot express) -> NEUTRAL.
 DS2_ALLEGIANCE_EA = {0: 4, 4: 4, 5: 4, 6: 4, 7: 255, 8: 255, 9: 255, 10: 255, 11: 255}
+# The monster factions' infighting rides on the CRE SPECIFIC byte (task ds2-faction-infighting): a creature of
+# allegiance 2, 3 or 8..11 carries the value itself there (0 for any other), and DSCOMBAT's faction blocks
+# (tools/dscombat.py FACTION_FOES) attack the matrix's foes by object specifier [0.0.0.0.<value>].
+DS2_FACTIONS = (2, 3, 8, 9, 10, 11)
+
+
+def ds2_specific(a):
+    """DS2 allegiance a -> the CRE SPECIFIC value that marks its faction (0: none)."""
+    return a if a in DS2_FACTIONS else 0
 _EA_SIDE = {4: 'GOODCUTOFF', 128: 'NEUTRAL', 255: 'EVILCUTOFF'}
 
 
