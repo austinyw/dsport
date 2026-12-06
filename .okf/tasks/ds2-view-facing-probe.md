@@ -10,6 +10,7 @@ depends_on: []
 parent: ds2-request-codes-real-scenario
 touches: [tests/scenarios/ds2_request_codes.json, gemrb/GUIScripts/darksun/DSHarness.py]
 tags: [testing, ds2, translation]
+verify: [ds2_request_codes, ds2_request_facing]
 ---
 
 # DS2 REQUEST 38/49 facing: scenario check of translated VIEW_CELL and Face
