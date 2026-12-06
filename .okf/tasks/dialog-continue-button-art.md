@@ -9,6 +9,7 @@ size: S
 depends_on: []
 touches: [tools/dialogui.py, gemrb/GUIScripts/darksun/DSDialogUI.py]
 tags: [dialog, ui]
+verify: [click_look]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-11-27T21:00:00Z
