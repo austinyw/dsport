@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at ab91e11f: **1895** untranslated GPL sites (no change since 66db7f3c); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at ab91e11f: **4878** untranslated GPL sites (no change since 66db7f3c); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 622 of 851 tasks done (+36 done, +31 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 623 of 854 tasks done (+37 done, +34 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -146,7 +146,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Drop DSCOMBAT's ForceMarkedSpell(1) once GemRB ships the HaveSpellRES fix](havespellres-workaround-drop.md) - DSCOMBAT puts ForceMarkedSpell(1) before its HaveSpellRES checks only because GemRB returned false without a marked spell (gemrb#2602). Once the GemRB the port ships has the fix, remove it and rerun the casting scenarios. (P8, XS)
 * [Rendered sprites: two-handed hold for polearm, staff and two-handed attacks](sprite3d-two-handed-hold.md) - The 2H attack suffixes (A2 A4 A6) reuse the one-handed swings, so a halberd or staff is held in the right fist alone; key a two-handed grip and render it for the 2H sequences. (P8, M)
 * [Upstream: equipping a worn item with no animation code clears the shield overlay](upstream-equip-item-clears-shield.md) - Inventory::EquipItem calls UpdateShieldAnimation for every SLOT_EFFECT_ITEM item whose code is not an armour level (rings, boots, belts too), blanking ShieldRef; check it in a BG game and open an issue/PR if it reproduces. (P8, S)
-* [Upstream: Win32 opendir leaks its DIR on a too-long path](upstream-win32-opendir-long-path-leak.md) - VFS.cpp's Windows opendir does `new DIR {}` and then returns nullptr without freeing it when the path is longer than _MAX_PATH - 5. Found by /code-review medium on pr-single-file-dir-empty; pre-existing, small. (P9, XS)
 
 ## Blocked (waiting on another task or on worker runs)
 
@@ -212,6 +211,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Upstream PR (only if verifiable): point parameters step over the end of the string](upstream-text-point-param-overrun.md) - GenerateActionCore and GenerateTriggerCore skip "[", "." and "]" of a point with a blind src++, so a point at the end of the text steps past the NUL. Commit kept on pr-text-point-param-overrun; no visible effect on a stock setup yet, so no PR until one is found. (P7, S)
 * [SaveGame args: push the branch, open the GemRB issue and PR](upstream-savegame-args-fix-submit.md) - User pushes pr-upstream-savegame-args to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links. (P8, XS)
 * [Push and open the PR: IsDualClassedDetailed table lookup guards](upstream-dualclass-lookup-guards-submit.md) - The user pushes pr-dualclass-lookup-guards and opens the issue and PR prepared by upstream-dualclass-lookup-guards; a short session records the links. (P9, XS)
+* [Push and open the PR: Upstream: Win32 opendir leaks its DIR on a too-long path](upstream-win32-opendir-long-path-leak-submit.md) - The user pushes pr-win32-opendir-long-path-leak and opens the issue and PR prepared by upstream-win32-opendir-long-path-leak; a short session records the links. (P9, XS)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
@@ -227,6 +227,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### upstream
 * [Upstream: deleting one button unbinds every global hotkey on its key](upstream-hotkey-unregister-all.md) - EventMgr::UnRegisterHotKeyCallback matches with FunctionTargetsEqual, which is true for any two method callbacks, so removing one button's global hotkey removes all others on that key. (P6, S, from harness-ingame-press-await-driver)
+* [Upstream: Win32 DIR destructor calls _findclose on a handle it never opened](upstream-win32-dir-findclose-invalid.md) - VFS.cpp's Windows DIR always calls _findclose(hFile), also with hFile 0 (readdir never ran) or -1 (_wfindfirst failed). Found by /code-review medium on pr-win32-opendir-long-path-leak; unverified, pre-existing. (P9, XS, from upstream-win32-opendir-long-path-leak)
+* [Upstream: Win32 opendir measures the path limit in UTF-8 bytes, not wide chars](upstream-win32-opendir-utf8-length.md) - VFS.cpp's Windows opendir rejects paths over _MAX_PATH - 5 UTF-8 bytes, so a short non-ASCII path (e.g. 130 Cyrillic chars = 260 bytes, well under 260 wide chars) lists as empty. Unverified; check whether a real install path reaches it. (P9, XS, from upstream-win32-opendir-long-path-leak)
 * [Upstream: make GemRB's UseAsLibrary mode run game logic (script engine, GameControl, dialogs, area actors)](upstream-library-mode-hooks.md) - Library mode (UseAsLibrary=1) cannot tick a game without workarounds: a null GUI script engine is called unchecked, a GameControl must exist, dialogs crash on the null WindowManager, and Map::InitActors returns early so area actors never get their map. Check each on master and propose the smallest engine change upstream. (P6, M, from gemrb-library-logic-runner-build)
 * [Upstream: keep reverb for BG:EE's TotSC areas in the bgee table PR](upstream-mapreverb-bgee-totsc-rows.md) - If the user picks option 2 in upstream-mapreverb-bgee-table: add the 47 old bgee rows that BG1's table lacks (TotSC areas) to the pr-mapreverb-bgee-table commit, re-verify one TotSC area keeps reverb, update the texts. (P7, S, from upstream-mapreverb-bgee-table)
 
@@ -867,6 +869,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Upstream idea: a GUIScript API to read an actor's LOCALS by script name](upstream-guiscript-actor-locals.md) - The harness finds a speaker by probing global IDs (one "Runtime Error:" log line per non-actor id) because no GUIScript call looks an actor up by script name or reads its variables; ask whether to propose one upstream. (P9, S)
 * [Upstream PR: MapReverb ignores STONEROOM rows and has an off-by-one row check](upstream-mapreverb-profile-gaps.md) - Map::MapReverb::loadProperties only maps ARENA/AUDITORIUM/CITY/FOREST/ROOM, so reverb.2da's STONEROOM rows get no reverb; and `reverbIdx > GetRowCount()` should be `>=`, so an index equal to the row count reads past the table and skips the environment fallback. (P9, S)
 * [Upstream: a resource folder with one file is skipped as empty](upstream-single-file-dir-empty.md) - ResourceManager::AddSource checks emptiness with `if (!++it)`, which steps past the first entry, so a directory source holding exactly one file (e.g. a movies folder with one movie) logs "Empty directory given" and is not added. Confirm in DirectoryIterator and fix upstream. (P9, S)
+* [Upstream: Win32 opendir leaks its DIR on a too-long path](upstream-win32-opendir-long-path-leak.md) - VFS.cpp's Windows opendir does `new DIR {}` and then returns nullptr without freeing it when the path is longer than _MAX_PATH - 5. Found by /code-review medium on pr-single-file-dir-empty; pre-existing, small. (P9, XS)
 * [Workers smoke test](workers-smoke.md) - A tiny task for testing tools/workers.py end to end: check the task board and record the result. (P9, S)
 * [Unattended workers for Antigravity?](workers-smoke-blocked.md) - Find out whether the Gemini/Antigravity harness should get an unattended worker loop like tools/workers.py, and how it would run headless. (P9, S)
 
