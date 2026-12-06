@@ -169,7 +169,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Upstream: HasInnateAbility checks the Sender, its own function is never registered](upstream-hasinnateability-unused.md) - GemRB maps the "hasinnateability" trigger to GameScript::HaveSpell, so HasInnateAbility(O,S) looks at the Sender's spellbook, not O's; GameScript::HasInnateAbility (Triggers.cpp) targets O but is dead code. Check against IESDP and prepare an upstream fix. (P8, S)
 * [SaveGame args: push the branch, open the GemRB issue and PR](upstream-savegame-args-fix-submit.md) - User pushes pr-upstream-savegame-args to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links. (P8, XS)
 * [Move missing_stance_anim into the suite once GemRB ships the fix](missing-stance-anim-scenario-promote.md) - tests/scenarios/upstream/missing_stance_anim.json crashes the shipped GemRB 0.9.5; when the PlaySequenceCore fix is merged upstream and in the GemRB the port targets, move it to tests/scenarios/ so --all runs it. (P9, S)
-* [Long Bink movies capture 2-3 % too much sound](upstream-bik-long-movie-audio-drift.md) - IWD2 Middle.mve (62 s, stereo DCT 44.1 kHz) captured as ~64 s of sound on both OpenAL and SDLAudio. Find out whether GemRB stretches or gaps movie audio (A/V drift) or whether it is a capture artefact of the hidden-desktop test. (P9, S)
 * [Upstream: guard IsDualClassedDetailed table lookups and drop its stray print](upstream-dualclass-lookup-guards.md) - Pre-existing robustness nits in GemRB GUICommon.IsDualClassedDetailed found by the dualclass-upstream-mr review: unchecked FindValue results, debug print, repeated GetRowName. (P9, S)
 * [Upstream: Win32 opendir leaks its DIR on a too-long path](upstream-win32-opendir-long-path-leak.md) - VFS.cpp's Windows opendir does `new DIR {}` and then returns nullptr without freeing it when the path is longer than _MAX_PATH - 5. Found by /code-review medium on pr-single-file-dir-empty; pre-existing, small. (P9, XS)
 
@@ -848,4 +847,4 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Rejected
 
-16 rejected proposals (`task_state: rejected`).
+17 rejected proposals (`task_state: rejected`).
