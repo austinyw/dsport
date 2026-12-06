@@ -4,6 +4,7 @@ title: 'Install/build: find GemRB in its Linux and macOS layouts'
 description: 'install.py, paths.py and the cfg writer assume the Windows zip (one folder with gemrb.exe, plugins/, GUIScripts/, demo/); accept the split layouts of an installed GemRB on Linux and the macOS app bundle.'
 status: draft
 task_state: needs-user
+verify_none: install/cfg layout detection, no game change; checked with fake Linux/opt/macOS/Windows GemRB trees (build/layouttest) and a hash-identical Windows DS1/DS2 build
 priority: 7
 size: S
 depends_on: [/tasks/mac-linux-support.md]
