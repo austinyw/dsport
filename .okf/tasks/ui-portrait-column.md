@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 5
 size: M
-depends_on: [/tasks/ui-mix-layout.md]
+depends_on: [/tasks/ui-mix-layout-choice.md]
 touches: [gemrb/GUIScripts/darksun, gemrb/override, tools, tests/scenarios]
 tags: [ui]
 generated:
