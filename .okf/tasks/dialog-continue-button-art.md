@@ -3,7 +3,7 @@ type: task
 title: 'Dialog continue button: Dark Sun art'
 description: 'Replace the demo continue/end dialog button with art in the Dark Sun style.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 6
 size: S
 depends_on: []
@@ -45,3 +45,10 @@ Reasons: the verifier passed it, but session.py finish refused: dialog-continue-
 - check-loosened: n/a - `git diff main...HEAD -- tests` is empty, so no expect, wait or timeout was touched.
 - check-todo-delta: n/a - this is a UI art task that changes `tools/dialogui.py` and `DSDialogUI.py`, not the translator or script patches.
 - check-followups: pass - the branch adds no files to .okf/tasks/; it only edits its own task file and the `dialog-continue-window` concept.
+
+## Needs user (2026-12-06)
+Fixed verifier fail 1: added `verify: [click_look]` and merged main (9d1e963a), then rebuilt DS1 and DS2 (full `ab`). DS1 `--all` passed 136/136, including `click_look` (receipt `build/receipt-ds1.json`). DS2 `--all --ds2` passed 18/20: `ds2_death_give` and `ds2_journal_end` hang loading D2RG44. Main's DS2 baseline passed 20/20, so the suite gate will refuse the merge.
+
+The hang does not come from this change. `harness.py --prove ds2_death_give --ds2` fails the same way on main's own built game, and two other worktrees hit the same failures in the same hour. Details and leads are in [ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md) (suite-fix).
+
+Question: merge now with `session.py finish dialog-continue-button-art --force "ds2 D2RG44 hang fails on main's game too (ds2-d2rg44-load-hang)"`, or wait for the suite-fix to land and rerun `harness.py --all --ds2` here?
