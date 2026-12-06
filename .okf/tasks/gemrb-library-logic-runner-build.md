@@ -3,7 +3,7 @@ type: task
 title: 'Library logic runner: run logic-only scenarios on gemrb_core without a window'
 description: 'Turn the tools/lib_ticks PoC into a runner beside harness.py. One process loads the engine once and runs many logic-only scenarios (start area, party, actions, ticks, expects on globals, stats and effects). Then port a few scenarios and compare suite time.'
 status: draft
-task_state: open
+task_state: done
 parent: gemrb-library-logic-runner
 priority: 5
 size: L
@@ -20,6 +20,8 @@ generated:
 ## Goal
 Logic-only scenarios run headless through gemrb_core, about 10 times faster each than on the harness, with many of them in one process.
 
+Result: 	ools/lib_ticks.py run runs 5 DS1 scenarios with the harness's expects in one process, 12.6 s against 59.9 s on the harness (about 5x; loading the area dominates).
+
 ## Context
 - PoC and findings: [gemrb-library-logic-runner](/tasks/gemrb-library-logic-runner.md), [GemRB as a library](/testing/gemrb-library-mode.md). A tick takes about 10-28 ms per 1000 ticks, start-up 1.3-2.9 s, and the harness `rest_clock` takes 20 s.
 - What the driver must supply: a stub GUI script engine, a GameControl with `DF_FREEZE_SCRIPTS` cleared, and the party. Pregen and custom parties come from Python today (`SetupGame.py`, `DSCharGenRules.FinalizePC`, `dspregen.2da`).
@@ -35,3 +37,12 @@ Logic-only scenarios run headless through gemrb_core, about 10 times faster each
 
 ## Done when
 A batch of at least 3 ported scenarios passes on the runner with the same expects as the harness. The task records the time for each scenario and for the batch against the harness, and lists which scenarios qualify.
+
+## Result (2026-12-06)
+- Runner: `tools/lib_ticks.py run [--harness] <scenario ...>` with the driver `tools/lib_ticks/logic_runner.cpp`. How it works and its limits are in [GemRB as a library](/testing/gemrb-library-mode.md), "The logic runner".
+- Candidates (approach step 1): the DS1 scenarios without `py`/`click`/`key`/`type`/`hover`/`shot`/`rest`/`dialog`/`talk` steps are `baf_roundtrip`, `cell_door`, `chargen_race_class`, `creature_equipment`, `creature_items`, `init_arm_sets`, the `journal_*` five, `pickup_given`, `range_copy_loop`, `range_creature_pair`, `range_mirror` and `set_area_script`. Of these, `to_commands` converts 7. The rest use `move`, `jump`, `journal`, `combat` or `menu_steps`, or have no start area.
+- Ported and passing with the harness's own expects, unchanged: `set_area_script`, `baf_roundtrip`, `init_arm_sets`, `creature_items`, `pickup_given`. They pass in one batch, and `baf_roundtrip` passes again when it runs a second time in the same process. Every new game starts with 1 global (no leak).
+- Not passing: `creature_equipment` (a D1RG04 guard runs `StartDialogOverride`, the dialog crash is caught and reported, and the runner restarts with the next scenario) and `range_creature_pair` (the killed Wyvern never becomes dead headless: animations run on wall-clock time; follow-up [gemrb-library-runner-anim-clock](/tasks/gemrb-library-runner-anim-clock.md)).
+- Time: the batch took 12.6 s and the same five on the harness took 59.9 s, about 5 times faster. Per-scenario numbers are in the reference page. The goal was about 10 times: loading the game and its area costs 1-4 s per scenario, and ticking is under 0.1 s.
+- Engine findings: `Map::InitActors` does nothing in library mode, the tick needs `UpdateFog`, and the dialog crash. Upstream follow-up: [upstream-library-mode-hooks](/tasks/upstream-library-mode-hooks.md).
+- Not done: building kit abilities for pregens and custom (list) parties. There is no `move`/`jump`/`journal` step support yet.
