@@ -5,7 +5,7 @@ DLG (STO header 0x44). DSStore's drinks view sells a drink and asks GemRB.GetRum
 picks a random root state of that DLG whose trigger is true (Dialog::FindRandomState), so a rumour can wait
 for a quest flag with an ordinary trigger. The texts are written here from DS1's own dialog and quest facts
 (the land, lore, goings-on and quest seeds the user asked for, 2026-12-02) and listed for review in
-.okf/content/tavern-rumours.md; like the journal (translate/journal.py) they go into strings.tra as new text.
+.okf/gameplay/tavern-drinks-rumours.md; like the journal (translate/journal.py) they go into strings.tra as new text.
 
 Prices are in ceramic pieces (party gold). Strength raises IE_INTOXICATION like BG2 and sets the rumour
 chance (DSStore.RumourChance).
@@ -24,15 +24,24 @@ TAVERNS = {
     },
 }
 
+# Wyrmias no longer rules Gedron once any GN052 bit is set: 16 he released the village (the bargain, GPL 69,
+# G0690001 s338 sets 16|32; Melkor's thanks @448 test it), 64 the party beat him (DS32.baf), 128 he left the
+# region (S0725C78 @7846, S08009F8; Linara's thanks @109 test 64 or 128). The massacre ending (bits 1|256,
+# GF179) kills Melkor too, so his rumours need no state for it.
+WYRMIAS_RULES = '\n'.join(f'!BitCheck("GN052","GLOBAL",{b})' for b in (16, 64, 128))   # one trigger a line
+WYRMIAS_GONE = '\n'.join(['OR(3)'] + [f'BitCheck("GN052","GLOBAL",{b})' for b in (16, 64, 128)])
+
 # rumour DLG -> [(trigger, text)]; trigger 'True()' = any time
 RUMOURS = {
     'DSRUMGED': [
-        ('True()', "They say the traveller who took Gedron came in on foot, alone and silent. A day later the "
-                   "mayor spoke with his voice. Mind-benders or worse; I keep my eyes on my cup."),
-        ('True()', "Gedron's guards did not die defending it. Wyrmias sold the lot to a Drajian patrol, and "
-                   "they marched off quietly. Somewhere to the north a dwarf commander holds them for sale."),
-        ('True()', "That black statue by the well grows a little every few weeks. Wyrmias has people "
-                   "scouring the wastes for the missing pieces. Whatever it is, it is not meant for Gedron."),
+        (WYRMIAS_RULES, "They say the traveller who took Gedron came in on foot, alone and silent. A day later "
+                        "the mayor spoke with his voice. Mind-benders or worse; I keep my eyes on my cup."),
+        (WYRMIAS_RULES, "Gedron's guards did not die defending it. Wyrmias sold the lot to a Drajian patrol, "
+                        "and they marched off quietly. Somewhere to the north a dwarf commander holds them for "
+                        "sale."),
+        (WYRMIAS_RULES, "That black statue by the well grows a little every few weeks. Wyrmias has people "
+                        "scouring the wastes for the missing pieces. Whatever it is, it is not meant for "
+                        "Gedron."),
         ('True()', "If you need herbs or salves, go southeast to Teaquetzl. Father Garyn the druid makes a "
                    "pith extract from cactus that will put a raving man to sleep."),
         ('True()', "Linara keeps half this village alive with her healing. Mark my words, the day she "
@@ -47,8 +56,17 @@ RUMOURS = {
                    "whole skimmers under, crew and all."),
         ('True()', "Water is worth more than ceramic out here. A cup of it costs me more than this broy, and "
                    "it should cost you more too."),
-        ('True()', "A defiler's magic leaves the ground grey and dead for years. Watch where Wyrmias walks: "
-                   "nothing grows there again."),
+        (WYRMIAS_RULES, "A defiler's magic leaves the ground grey and dead for years. Watch where Wyrmias "
+                        "walks: nothing grows there again."),
+        # after his fall (any of the three endings above, so no word on how he went)
+        (WYRMIAS_GONE, "Wyrmias is gone, and Gedron breathes again. The mayor speaks with his own voice now, "
+                       "though he still flinches when a stranger walks in on foot."),
+        (WYRMIAS_GONE, "That black statue by the well stands unfinished. Nobody will touch it, and nobody "
+                       "stands near it after dark. I would sooner see it sunk in the silt."),
+        (WYRMIAS_GONE, "Strangers broke Wyrmias' hold on Gedron. Linara tells anyone who will listen that "
+                       "the village owes them more than it can ever pay."),
+        (WYRMIAS_GONE, "The ground where Wyrmias walked is still grey and dead. A defiler's mark outlasts "
+                       "the defiler; it will be years before anything grows there."),
     ],
     # Teaquetzl: @1212-@1262 (Chahl, Kwerin, Katura, the visionary, Dominy's well, the war with Draj),
     # @1311/@1314 (Chahl's past), @1606-@1632 (the Bowyer, quirri arrows, the council, the forge)
