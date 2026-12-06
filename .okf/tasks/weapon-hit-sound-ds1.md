@@ -3,7 +3,7 @@ type: task
 title: 'Weapon hits sound like DS1 (no missing HIT_0<type><armor>)'
 description: 'GemRB plays HIT_0<damage type><armor letter> on a weapon hit (e.g. HIT_03A); DS1 has none, so every melee hit logs a missing sound. Find what DS1 plays on a weapon hit and ship it under those names.'
 status: draft
-task_state: proposed
+task_state: open
 parent: spell-hit-effects-ds1
 priority: 7
 size: S

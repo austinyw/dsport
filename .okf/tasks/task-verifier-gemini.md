@@ -3,7 +3,7 @@ type: task
 title: 'workers.py verifier on Gemini (Antigravity)'
 description: 'task-verifier wired only `--verifier claude`; the task asked for the harness that did not write the task (Gemini for Claude workers) as the default verifier.'
 status: draft
-task_state: needs-user
+task_state: rejected
 priority: 3
 size: S
 depends_on: [/tasks/task-verifier.md]
@@ -37,3 +37,6 @@ generated:
 1. **Run the end-to-end smoke** (the literal Done-when): I did not run it. It needs a smoke task on main (a worker's new task lands only on its branch, and `proposed` until you promote it) and a nested `workers.py` launching another `claude -p` plus a Gemini session from inside a worker, which is yours to start. Promote [verifier-gemini-smoke](/tasks/verifier-gemini-smoke.md) and run, in a plain PowerShell window in the main checkout: `.venv/Scripts/python.exe tools/workers.py --task verifier-gemini-smoke --verifier gemini`. Expected in summary.log: `DONE`, then `VERIFY-FAIL verifier-gemini-smoke`.
 2. **Default verifier**: the parent task asked for "the harness that did not write the task" (Gemini for Claude workers) as the default. I kept the default `claude` until the smoke run passes and you choose. Gemini spends your Gemini quota and reports no dollar cost; it has no turn cap (stopped after 120 min). Make `gemini` the default?
 3. FYI, not a decision: my one attempt to run the Windows agy with `--dangerously-skip-permissions` (to test a deny rule) was refused by Claude Code's auto-mode classifier, so that route is untested. If you'd rather run the Windows agy that way, say so; WSL works without it.
+
+## Closed (user, 2026-12-06)
+Rejected: the default verifier stays `claude`; the user does not expect to use Gemini much. The end-to-end smoke ([verifier-gemini-smoke](/tasks/verifier-gemini-smoke.md)) is closed too. The merged `--verifier gemini` code stays as it is, unused.

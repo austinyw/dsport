@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: HasInnateAbility checks the Sender, its own function is never registered'
 description: 'GemRB maps the "hasinnateability" trigger to GameScript::HaveSpell, so HasInnateAbility(O,S) looks at the Sender''s spellbook, not O''s; GameScript::HasInnateAbility (Triggers.cpp) targets O but is dead code. Check against IESDP and prepare an upstream fix.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 8
 size: S
 depends_on: []
@@ -44,3 +44,6 @@ Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified f
 ## Open questions (needs-user)
 1. Does a mod-style test on **stock IWD2** count as verified for real (GemRB on the GOG IWD2 install, a test script that calls `HasInnateAbility("<innate>",Player1)` from another Sender, before/after builds)? Then the next session runs it (template `tools/gemrb_nto_bgee_test.py`, iwd2 GUIScripts), rebases onto upstream/master and reruns `tools/upstream_check.py lint`.
 2. Or close it: no shipped content in any game uses the trigger, so per "Everything verified for real" there is no PR (the `-submit` task then closes too).
+
+## User answer (2026-12-06)
+A test script on stock IWD2 counts as verified for real. Next session: run GemRB on the GOG IWD2 install (`D:\GOG Galaxy\Games\Icewind Dale 2`) with a test script that calls `HasInnateAbility("<innate>",Player1)` from another Sender, before and after builds (template `tools/gemrb_nto_bgee_test.py`, iwd2 GUIScripts), record both here, rebase `pr-hasinnateability` onto upstream/master, rerun `tools/upstream_check.py lint`, update the PR text's test section, then set `done` so [upstream-hasinnateability-unused-submit](/tasks/upstream-hasinnateability-unused-submit.md) takes over.

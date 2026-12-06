@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream PR: false "overrides existing trigger" for identical object triggers'
 description: 'The user pushes pr-trigger-override-flags and opens the issue and PR prepared by upstream-trigger-override-false-alarm; a short session records the links.'
 status: draft
-task_state: open
+task_state: rejected
 priority: 3
 size: XS
 depends_on: [/tasks/upstream-trigger-override-false-alarm.md]
@@ -26,3 +26,6 @@ The PR for `pr-trigger-override-flags` is open on github.com/gemrb/gemrb, with i
 2. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
 
 Reopened (user, 2026-12-05): waits for [upstream-trigger-override-false-alarm](/tasks/upstream-trigger-override-false-alarm.md) to be verified for real again before the push.
+
+## Closed (user, 2026-12-06)
+Rejected with [upstream-trigger-override-false-alarm](/tasks/upstream-trigger-override-false-alarm.md): nothing to push.

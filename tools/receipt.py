@@ -62,9 +62,11 @@ def worktree_tree(cwd=paths.CHECKOUT):
 
 
 def key(tree, cwd=paths.CHECKOUT, modules=None):
-    """sha256 over 'mode sha path' of every in-scope blob of `tree` (a tree or commit id)."""
+    """sha256 over 'mode sha path' of every in-scope blob of `tree` (a tree or commit id). The tools modules in
+    scope are by default those `tree` itself imports, so a receipt written in a worktree and checked at finish on
+    the branch tip scope a module the branch adds the same way (receipt-new-module-scope)."""
     import buildstamp
-    modules = buildstamp.build_modules() if modules is None else modules
+    modules = buildstamp.build_modules(tree=tree, cwd=cwd) if modules is None else modules
     h = hashlib.sha256()
     for line in _git('ls-tree', '-r', '--full-tree', tree, cwd=cwd).splitlines():
         meta, path = line.split('\t', 1)
@@ -165,11 +167,17 @@ def _scenario_game(rev, path, cwd):
         return None
 
 
+def branch_modules(base, rev, cwd):
+    """The tools modules either side imports (main's `base` or the branch's `rev`): a module the branch adds, or
+    one it stops importing, still counts as a changed build input."""
+    import buildstamp
+    return buildstamp.build_modules(tree=base, cwd=cwd) | buildstamp.build_modules(tree=rev, cwd=cwd)
+
+
 def touched_games(base, rev, games, cwd=paths.MAIN, modules=None):
     """Which of `games` (names) the diff base...rev asks a receipt for: a scenario file (tests/scenarios/ or the
     out-of-suite tests/repro/) its own game, any other in-scope path all of them. Empty: a docs/tasks/workflow-only branch."""
-    import buildstamp
-    modules = buildstamp.build_modules() if modules is None else modules
+    modules = branch_modules(base, rev, cwd) if modules is None else modules
     hit = set()
     for f in _git('diff', '--name-only', f'{base}...{rev}', cwd=cwd).split():
         if not in_scope(f, modules):
@@ -180,17 +188,48 @@ def touched_games(base, rev, games, cwd=paths.MAIN, modules=None):
     return [g for g in games if g in hit]
 
 
-def check(base, rev, slug, out, games, baselines, cwd=paths.MAIN, modules=None, harness_cmd=None):
+def fork_baseline(history, fork, cwd=paths.MAIN):
+    """The newest baseline of `history` (oldest first, each with the main `head` it ran on) whose head is an
+    ancestor of `fork` (the branch's merge base): main's baseline as the branch last saw it. None if unknown."""
+    for b in reversed(history or []):
+        h = b.get('head')
+        if h and subprocess.run(['git', 'merge-base', '--is-ancestor', h, fork], cwd=cwd,
+                                capture_output=True).returncode == 0:
+            return b
+    return None
+
+
+def behind_in_scope(base, rev, cwd, modules):
+    """In-scope files main (`base`) changed since the branch `rev` forked from it: why a branch that has not
+    merged main can fail what main's current baseline passes (suite-gate-behind-main-pilot-verify)."""
+    fork = _git('merge-base', base, rev, cwd=cwd).strip()
+    return [f for f in _git('diff', '--name-only', fork, base, cwd=cwd).split() if in_scope(f, modules)]
+
+
+def out_of_suite(rev, name, cwd):
+    """The path of scenario `name` at `rev` when `--all` does not run it (tests/scenarios/<sub>/ such as pilot/,
+    or tests/repro/), so no receipt can hold it; None otherwise."""
+    for p in _git('ls-tree', '-r', '--name-only', rev, '--', 'tests/', cwd=cwd).split():
+        if p.endswith('/' + name + '.json') and not (p.startswith('tests/scenarios/') and p.count('/') == 2):
+            return p
+    return None
+
+
+def check(base, rev, slug, out, games, baselines, cwd=paths.MAIN, modules=None, harness_cmd=None, history=None):
     """Problems (empty: may merge) and notes for merging `rev` onto `base`. `out`: the worktree's build/ holding the
-    receipts; `games`: names main keeps built; `baselines`: {game: main's baseline dict or None}."""
-    import buildstamp
-    modules = buildstamp.build_modules() if modules is None else modules
+    receipts; `games`: names main keeps built; `baselines`: {game: main's baseline dict or None}; `history`:
+    {game: [main's past baselines, oldest first]}: a failure that failed in main's baseline at the branch's fork
+    point is main's too (main fixed it later; the merge brings the fix). `modules`: the tools modules in scope, by
+    default each tree's own (see key and branch_modules)."""
+    scope = branch_modules(base, rev, cwd) if modules is None else modules
     harness_cmd = harness_cmd or (lambda g: 'tools/harness.py --all' + ('' if g == 'ds1' else ' --' + g))
-    need = touched_games(base, rev, games, cwd, modules)
+    need = touched_games(base, rev, games, cwd, scope)
     if not need:
         return [], ['no suite receipt needed: the branch changes no build input, test or run tool']
     problems, notes, results = [], [], {}
     want = key(rev, cwd, modules)
+    fork = _git('merge-base', base, rev, cwd=cwd).strip()
+    behind = None                                 # in-scope files main changed since the fork (computed once)
     for g in need:
         run = f'run `{harness_cmd(g)}` in the worktree (after its build), commit, then finish again'
         try:
@@ -204,9 +243,23 @@ def check(base, rev, slug, out, games, baselines, cwd=paths.MAIN, modules=None, 
             continue
         base_failed = set((baselines.get(g) or {}).get('failed') or [])
         new = [n for n in r.get('failed', []) if n not in base_failed]
+        forked = fork_baseline((history or {}).get(g), fork, cwd) if new else None
+        fixed = [n for n in new if n in set((forked or {}).get('failed') or [])]
+        if fixed:
+            notes.append(f'{g}: accepted failures (they failed in main\'s baseline at this branch\'s fork point, '
+                         f'{(forked.get("head") or "?")[:7]}; main fixed them since): {", ".join(fixed)}')
+            new = [n for n in new if n not in fixed]
         if new:
-            problems.append(f'{g}: failing and not failing in main\'s baseline: {", ".join(new)} (fix them, then '
-                            f'{run})')
+            behind = behind_in_scope(base, rev, cwd, scope) if behind is None else behind
+            if behind:
+                problems.append(
+                    f'{g}: failing and not failing in main\'s baseline: {", ".join(new)}; this branch has not merged '
+                    f'main, which changed {len(behind)} build input/test file(s) since it forked ({", ".join(behind[:5])}'
+                    f'{", ..." if len(behind) > 5 else ""}), so main may have fixed them: run `git merge main` in the '
+                    f'worktree, rebuild, then {run}')
+            else:
+                problems.append(f'{g}: failing and not failing in main\'s baseline: {", ".join(new)} (fix them, '
+                                f'then {run})')
         old = [n for n in r.get('failed', []) if n in base_failed]
         if old:
             notes.append(f'{g}: accepted failures (they fail in main\'s baseline too): {", ".join(old)}')
@@ -226,7 +279,11 @@ def check(base, rev, slug, out, games, baselines, cwd=paths.MAIN, modules=None, 
         problems.append(f'task {slug} has no `verify: [scenario, ...]` (the scenarios that prove it) and no '
                         f'`verify_none: <reason>` line: add one to its task file and commit')
     for n in verify:
-        if n not in results:
+        if n not in results and out_of_suite(rev, n, cwd):
+            problems.append(f'verify: {n} is {out_of_suite(rev, n, cwd)}, which `harness.py --all` does not run, so no '
+                            f'receipt can prove it: name suite scenarios in `verify:` instead, or replace the line '
+                            f'with `verify_none: proven by {n} (<how it was run and what it showed>)`')
+        elif n not in results:
             problems.append(f'verify: {n} is in no receipt of {", ".join(need)} (a scenario of an untouched game, '
                             f'or misspelt?)')
         elif results[n] != 'PASS':
@@ -283,7 +340,7 @@ def selftest():
     out = tempfile.mkdtemp(prefix='receipt-out-')
     fails = []
 
-    def expect(name, rev, ok, receipt=None, baseline=None, has='', proves=None):
+    def expect(name, rev, ok, receipt=None, baseline=None, has='', proves=None, main=None, history=None):
         for p in [receipt_file(g, out) for g in ('ds1', 'ds2')] + [prove_file(out)]:
             if os.path.exists(p):
                 os.remove(p)
@@ -293,7 +350,8 @@ def selftest():
         if receipt:
             with open(receipt_file('ds1', out), 'w', encoding='utf-8') as f:
                 json.dump(receipt, f)
-        probs, notes = check(base, rev, slug, out, ['ds1'], {'ds1': baseline}, cwd, modules)
+        probs, notes = check(main or base, rev, slug, out, ['ds1'], {'ds1': baseline}, cwd, None,
+                             history={'ds1': history or []})
         if (not probs) != ok or (has and has not in '\n'.join(probs + notes)):
             fails.append(f'{name}: expected {"merge" if ok else "refusal"}{" with " + repr(has) if has else ""}, '
                          f'got problems={probs} notes={notes}')
@@ -306,7 +364,7 @@ def selftest():
     expect('docs-only branch merges without a receipt', docs, True, has='no suite receipt needed')
     code = _commit(base, {translator: _git('show', f'HEAD:{translator}', cwd=cwd) + '\n# selftest\n',
                           verified: task('verify: [sc_a]\n')}, cwd)
-    k = key(code, cwd, modules)
+    k = key(code, cwd)
     good = {'key': k, 'at': 'now', 'results': {'sc_a': 'PASS', 'sc_b': 'PASS'}, 'failed': [], 'flaky': []}
     expect('translator change without a receipt is refused', code, False, has='no suite receipt')
     expect('stale receipt is refused', code, False, dict(good, key='0' * 64), has='stale')
@@ -314,28 +372,42 @@ def selftest():
     bad = dict(good, results={'sc_a': 'PASS', 'sc_b': 'FAIL'}, failed=['sc_b'])
     expect('a failure not in main\'s baseline is refused', code, False, bad, {'failed': []}, has='sc_b')
     expect('a failure main\'s baseline shares is accepted', code, True, bad, {'failed': ['sc_b']}, has='accepted')
+    # suite-gate-behind-main-pilot-verify: main moved on (an in-scope change) after the branch forked
+    ahead = _commit(base, {translator: _git('show', f'HEAD:{translator}', cwd=cwd) + '\n# main moved on\n'}, cwd)
+    expect('a failure main fixed after the fork asks to merge main', code, False, bad, {'failed': []},
+           has='git merge main', main=ahead)
+    expect('a failure of main\'s baseline at the fork point is accepted', code, True, bad, {'failed': []},
+           has='fork point', main=ahead, history=[{'head': base, 'failed': ['sc_b']}, {'head': ahead, 'failed': []}])
+    expect('a later baseline (not an ancestor of the fork) is not the fork\'s', code, False, bad, {'failed': []},
+           has='git merge main', main=ahead, history=[{'head': ahead, 'failed': ['sc_b']}])
     flaky = dict(good, results={'sc_a': 'FAIL', 'sc_b': 'PASS'}, flaky=['sc_a'])
     expect('flaky verify scenario passes and is noted', code, True, flaky, has='flaky')
     later = _commit(code, {'.okf/tasks/receipt-selftest-note.md': 'docs after the suite\n'}, cwd)
     expect('a docs-only commit after the suite keeps the receipt', later, True, good)
     nov = _commit(base, {translator: _git('show', f'HEAD:{translator}', cwd=cwd) + '\n# selftest\n',
                          verified: task('')}, cwd)
-    expect('no verify and no verify_none is refused', nov, False, dict(good, key=key(nov, cwd, modules)),
+    expect('no verify and no verify_none is refused', nov, False, dict(good, key=key(nov, cwd)),
            has='verify_none')
     vnone = _commit(nov, {verified: task('verify_none: tooling only\n')}, cwd)
-    expect('verify_none accepted', vnone, True, dict(good, key=key(vnone, cwd, modules)))
+    expect('verify_none accepted', vnone, True, dict(good, key=key(vnone, cwd)))
     vfail = _commit(nov, {verified: task('verify:\n  - sc_b\n')}, cwd)
     expect('a failing verify scenario is refused', vfail, False,
-           dict(bad, key=key(vfail, cwd, modules)), {'failed': ['sc_b']}, has='verify: sc_b fails')
+           dict(bad, key=key(vfail, cwd)), {'failed': ['sc_b']}, has='verify: sc_b fails')
     vmiss = _commit(nov, {verified: task('verify: [sc_zz]\n')}, cwd)
     expect('a verify scenario missing from the receipt is refused', vmiss, False,
-           dict(good, key=key(vmiss, cwd, modules)), has='sc_zz')
+           dict(good, key=key(vmiss, cwd)), has='sc_zz')
+    pilot = next((f for f in _git('ls-files', 'tests/scenarios', cwd=cwd).split() if f.count('/') == 3), None)
+    if pilot:
+        pname = pilot.rsplit('/', 1)[1][:-5]
+        vpilot = _commit(nov, {verified: task(f'verify: [{pname}]\n')}, cwd)
+        expect('a pilot verify scenario is refused, pointing at verify_none', vpilot, False,
+               dict(good, key=key(vpilot, cwd)), has='verify_none: proven by')
     # scenario-fails-without-fix: a scenario the branch adds must fail on main's game (prove entry)
     scp = 'tests/scenarios/receipt_selftest_new.json'
     sc_text = '{"name": "receipt_selftest_new", "steps": []}\n'
     added = _commit(vnone, {scp: sc_text}, cwd)
     blob = _git('rev-parse', f'{added}:{scp}', cwd=cwd).strip()
-    rc_added = dict(good, key=key(added, cwd, modules))
+    rc_added = dict(good, key=key(added, cwd))
     entry = {'blob': blob, 'game': 'ds1', 'base': 'FAIL', 'head': 'PASS'}
     expect('a new scenario without a prove entry is refused', added, False, rc_added, has='no prove entry')
     expect('a new scenario that passes on main\'s game is refused', added, False, rc_added,
@@ -348,11 +420,22 @@ def selftest():
            proves={'receipt_selftest_new': entry})
     cov = _commit(vnone, {scp: '{"name": "receipt_selftest_new", "covers_existing": "coverage", "steps": []}\n'}, cwd)
     expect('a covers_existing scenario merges without a prove entry', cov, True,
-           dict(good, key=key(cov, cwd, modules)), has='covers existing')
+           dict(good, key=key(cov, cwd)), has='covers existing')
     existing = next(f for f in _git('ls-files', 'tests/scenarios', cwd=cwd).split()
                     if f.endswith('.json') and f.count('/') == 2)
     edited = _commit(code, {existing: sc_text}, cwd)
-    expect('an edited (not added) scenario needs no prove entry', edited, True, dict(good, key=key(edited, cwd, modules)))
+    expect('an edited (not added) scenario needs no prove entry', edited, True, dict(good, key=key(edited, cwd)))
+    # receipt-new-module-scope: the branch adds a tools module the build imports. The worktree's receipt is keyed on
+    # its working tree (here: the commit's tree), finish keys the branch tip; both must scope the new module.
+    newmod, entry_py = 'tools/receipt_selftest_newmod.py', 'tools/build_game.py'
+    nm = _commit(vnone, {newmod: 'X = 1\n', entry_py: _git('show', f'HEAD:{entry_py}', cwd=cwd)
+                         + '\nimport receipt_selftest_newmod  # noqa\n'}, cwd)
+    rc_nm = dict(good, key=key(_git('rev-parse', f'{nm}^{{tree}}', cwd=cwd).strip(), cwd))
+    if key(nm, cwd, modules) == key(nm, cwd):
+        fails.append('new module: main\'s module set already scopes it (the case tests nothing)')
+    expect('a branch adding a build module merges on its worktree receipt', nm, True, rc_nm)
+    nm2 = _commit(nm, {newmod: 'X = 2\n'}, cwd)
+    expect('a later edit of the new build module makes that receipt stale', nm2, False, rc_nm, has='stale')
     # a tests/repro/ scenario (out of the suite) asks only for its own game's receipt
     both = ['ds1', 'ds2']
     for game, want in (('ds1', ['ds1']), ('ds2', ['ds2'])):

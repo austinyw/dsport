@@ -49,3 +49,6 @@ Unused by the scripts, not traced: 21-28, 36 (resident 0x21929, a view call), 40
 
 ## Facing
 DS facing 0-7 runs clockwise from north; IE orientation 0-15 runs from south through west: `ie = (8 + 2*ds) % 16` (`actions.ds_facing_ie`).
+
+## Scenario
+`ds2_request_codes` (task ds2-request-codes-real-scenario, 2026-12-05) runs translated scripts, not raw actions: D2RG33's init (FADE pair, DS_AREA = 1051), then Player1 walks onto Move9, whose handler `D2RG3304` (GPL 164@0x0091) plays SPCH77 (`[Actions]: PlaySound(spch77)` is in run.log at the default DebugMode) and sets allegiance 4 on DS172/DS168 (`ChangeEnemyAlly`, `AL172` = 4). Both CREs are ALLY already, and DS168 is not placed in D2RG33, so the scenario creates DS168 and makes it NEUTRAL first. VIEW_CELL and facing have no trigger to read them: [ds2-view-facing-probe](/tasks/ds2-view-facing-probe.md).

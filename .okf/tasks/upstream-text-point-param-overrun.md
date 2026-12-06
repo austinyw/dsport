@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR (only if verifiable): point parameters step over the end of the string'
 description: 'GenerateActionCore and GenerateTriggerCore skip "[", "." and "]" of a point with a blind src++, so a point at the end of the text steps past the NUL. Commit kept on pr-text-point-param-overrun; no visible effect on a stock setup yet, so no PR until one is found.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-text-action-param-overrun
 priority: 7
 size: S

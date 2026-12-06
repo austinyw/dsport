@@ -3,7 +3,7 @@ type: task
 title: 'harness combat expects can match an exact attack result'
 description: 'A combat expect "result": "Hit" also matches "Critical Hit", so bout_pacing cannot cap a non-critical rampager hit at 12 (2d6).'
 status: draft
-task_state: proposed
+task_state: open
 parent: bout-pacing-seeded
 priority: 3
 size: S

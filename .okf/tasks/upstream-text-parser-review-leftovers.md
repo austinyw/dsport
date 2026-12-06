@@ -8,7 +8,7 @@ priority: 7
 size: S
 depends_on: [/tasks/upstream-text-param-blind-skips.md]
 touches: []
-verify_none: no game or test change; the only dsport change adds py:/eval: options to the demo probe tool gemrb_text_action_test.py, checked by running it (results below)
+verify_none: 'no game or test change; the only dsport change adds py:/eval: options to the demo probe tool gemrb_text_action_test.py, checked by running it (results below)'
 tags: [gemrb, upstream, scripts, claude-only]
 generated:
   by: claude-code/claude-opus-5-5

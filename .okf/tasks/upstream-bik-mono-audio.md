@@ -45,3 +45,6 @@ A commit on `pr-bik-mono-audio` is ready to push; `task_state: needs-user`. With
 ## Open questions for the user
 1. Can you supply a Bink (v1, `BIK`) file with a **mono** audio track, ideally one DCT and one RDFT? Any game whose `.bik` movies or sounds are mono works; RAD's Bink tools can also make one. Drop it anywhere under `D:\Downloads\gemrb\` and note the path in [upstream-bik-mono-audio-test](/tasks/upstream-bik-mono-audio-test.md), then promote that task.
 2. Or decide to submit the PR untested (reasoning-only fix matching ffmpeg); the GemRB conventions want a real test, so the default is to wait.
+
+## Samples checked (2026-12-06)
+The user pointed at Pool of Radiance's Bink folder. Header check (audio track flags, as ffmpeg's `BINK_AUD_STEREO` 0x2000 / `BINK_AUD_USEDCT` 0x1000): every `.bik` under Pool of Radiance (data and de/fr/pl/ru, 44.1 kHz) is **stereo RDFT**, and NWN2's `Movies` are stereo DCT or have no audio. No mono sample on this PC yet; still needs-user.

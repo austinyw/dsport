@@ -3,7 +3,7 @@ type: task
 title: 'Why object functions are false in the harness''s EvaluateString triggers'
 description: 'In arena_opening, Nearest([ENEMY]), SecondNearest([ENEMY]) and NearestEnemyOf(Player1) evaluated false through GemRB.EvaluateString (area context) while Exists([ENEMY]) was true. Find out why, and whether DSHarness''s talker check Name(n,LastTalkedToBy(PlayerN)) is affected.'
 status: draft
-task_state: proposed
+task_state: open
 parent: arena-opening-celgor-swing-flaky
 priority: 4
 size: S

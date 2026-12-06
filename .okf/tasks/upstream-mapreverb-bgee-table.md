@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: BGEE uses BG2''s reverbs.2da instead of BG1''s area mapping'
 description: 'gemrb/unhardcoded/bgee/reverbs.2da is a byte copy of BG2''s table; BGEE''s areas are BG1''s, so 314 BG1 areas with a profile play dry and 62 shared names get a BG2 area''s profile.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 7
 size: S
 parent: upstream-mapreverb-unlisted-maps

@@ -11,7 +11,7 @@ stale() compares them with this checkout; harness.py refuses a stale build and s
 
 usage: buildstamp.py [--ds2] [--quiet]   prints "build fresh" or "STALE: ..." (exit 1) for this checkout's build
 """
-import json, os, shutil, subprocess, sys, tempfile
+import json, os, posixpath, shutil, subprocess, sys, tempfile
 
 import paths
 
@@ -37,41 +37,71 @@ def _git(*args, env=None):
     return r.stdout
 
 
-def _module_file(name, base):
-    """'a.b' -> 'tools/a/b.py' (or its package __init__), looked up under base, then tools/; None if not ours."""
-    for root in (base, TOOLS):
-        p = os.path.join(root, *name.split('.'))
-        for f in (p + '.py', os.path.join(p, '__init__.py')):
-            if os.path.isfile(f):
-                return os.path.relpath(f, paths.CHECKOUT).replace(os.sep, '/')
+def _module_file(name, base, exists):
+    """'a.b' -> 'tools/a/b.py' (or its package __init__), looked up under base (a repo path), then tools/; None if
+    not ours. `exists(repo_path)` says whether a file is there."""
+    for root in (base, 'tools'):
+        p = posixpath.join(root, *name.split('.'))
+        for f in (p + '.py', posixpath.join(p, '__init__.py')):
+            f = posixpath.normpath(f)
+            if not f.startswith('../') and exists(f):
+                return f
     return None
 
 
-def build_modules(entries=BUILD_ENTRIES):
+def _tree_files(tree, cwd):
+    """{repo path: text} of every tools/**/*.py blob of git `tree` (a tree or commit id), read in one cat-file."""
+    blobs = []
+    for line in subprocess.run(['git', 'ls-tree', '-r', '--full-tree', tree, '--', 'tools'], cwd=cwd,
+                               capture_output=True, text=True, check=True, errors='replace').stdout.splitlines():
+        meta, path = line.split('\t', 1)
+        if path.endswith('.py') and meta.split()[1] == 'blob':
+            blobs.append((path, meta.split()[2]))
+    out = subprocess.run(['git', 'cat-file', '--batch'], cwd=cwd, input=''.join(s + '\n' for _, s in blobs).encode(),
+                         capture_output=True, check=True).stdout
+    files, i = {}, 0
+    for path, _ in blobs:
+        nl = out.index(b'\n', i)
+        size = int(out[i:nl].split()[2])
+        files[path] = out[nl + 1:nl + 1 + size].decode('utf-8', 'replace')
+        i = nl + 1 + size + 1
+    return files
+
+
+def build_modules(entries=BUILD_ENTRIES, tree=None, cwd=None):
     """Repo paths of the tools/*.py files the build entry points (build_game.py, build_ds2.py) import, transitively:
     every import statement in each file counts (function-local ones too), plus the __init__.py of each package on the
-    way."""
+    way. `tree` (a git tree or commit id, read in `cwd`, default this checkout): the modules of that tree instead of
+    the working tree, so a branch that adds a module scopes it the same way in its worktree and at finish."""
     import ast
+    if tree is None:
+        def exists(rel):
+            return os.path.isfile(os.path.join(paths.CHECKOUT, rel))
+
+        def read(rel):
+            return open(os.path.join(paths.CHECKOUT, rel), encoding='utf-8').read()
+    else:
+        files = _tree_files(tree, cwd or paths.CHECKOUT)
+        exists, read = files.__contains__, files.__getitem__
     todo, seen = list(entries), set()
     while todo:
         rel = todo.pop()
         if rel in seen:
             continue
         seen.add(rel)
-        path = os.path.join(paths.CHECKOUT, rel)
-        base = os.path.dirname(path)
+        base = posixpath.dirname(rel)
         try:
-            tree = ast.parse(open(path, encoding='utf-8').read(), rel)
-        except (OSError, SyntaxError, ValueError):
+            tree_ = ast.parse(read(rel), rel)
+        except (OSError, KeyError, SyntaxError, ValueError):
             continue                          # a missing or broken file: its importer's change already shows
         names = []
-        for node in ast.walk(tree):
+        for node in ast.walk(tree_):
             if isinstance(node, ast.Import):
                 names += [(a.name, base) for a in node.names]
             elif isinstance(node, ast.ImportFrom):
                 b = base
                 for _ in range(max(node.level - 1, 0)):
-                    b = os.path.dirname(b)
+                    b = posixpath.dirname(b)
                 mod = node.module or ''
                 if mod:
                     names.append((mod, b))
@@ -79,7 +109,7 @@ def build_modules(entries=BUILD_ENTRIES):
         for name, b in names:
             parts = name.split('.')
             for i in range(1, len(parts) + 1):        # each package on the way runs its __init__
-                f = _module_file('.'.join(parts[:i]), b)
+                f = _module_file('.'.join(parts[:i]), b, exists)
                 if f and f.startswith('tools/'):
                     todo.append(f)
     return seen

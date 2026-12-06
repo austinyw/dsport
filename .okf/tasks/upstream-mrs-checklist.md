@@ -3,7 +3,7 @@ type: task
 title: 'Short checklist page for upstream PR tasks'
 description: 'gemrb-upstream-mrs.md (23 KB, ~5.8 k tokens) is paged through by most upstream PR sessions; it is the top doc by carried tokens since 2026-12-04. Give upstream tasks a ~1 k token checklist and keep the rationale on demand.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: S
 parent: token-usage-review

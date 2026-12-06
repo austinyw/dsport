@@ -3,7 +3,7 @@ type: task
 title: 'kb.py prints one doc section'
 description: 'Workers read .okf pages whole or by guessing a Select-Object -Skip/-First window around the READ FIRST line; .md reads are the largest kind of carried output since 2026-12-04. Add kb.py --section PATH:LINE that prints exactly that heading section.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: S
 parent: token-usage-review
