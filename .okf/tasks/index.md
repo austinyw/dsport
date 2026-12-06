@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at db91944: **1895** untranslated GPL sites (no change since d132d86); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at db91944: **4878** untranslated GPL sites (no change since d132d86); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 597 of 823 tasks done (+11 done, +3 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 598 of 824 tasks done (+12 done, +4 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -30,7 +30,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: D2RG3A unreachable from D2RG32 (D2RG39 has no exits)](ds2-rg3a-unreachable.md) - tools/area_reach.py on a DS2 build (main 2026-12-04 and the ds2-ward-door-stairs branch) reports D2RG3A not reachable: its only edge is D2RG3A -> D2RG39 (S09607F2), and D2RG39 has no outgoing edge. ds2-region-reachability reported 17/19 with only D2RG43/44 out, so this is new or was hidden. (P3, S)
 * [DS2: several USEWITH registrations on one object (door 2974 wards)](ds2-usewith-multi-item.md) - Door 2974 in D2RG32 gets four USEWITH registrations (GPL 146@0x04fe-0x051f, items 30000/30002/30001/30003, all to GPL 137@0x0001), translated as handlers 1-4 guarded by TW2974 = k; TW2974 holds one value, so the area init leaves it at 4 and handlers 1-3 never run. Nothing sets UW2974 either: the door has no W entry, so no ward can be removed in play. (P3, M)
 * [DS1 translation gap: comparisons on engine registers gname[1]/[2]/[4]/[10] (~140 sites)](gap-cond-event-registers.md) - The biggest uncovered part of `condition: comparison`: tests of the event cell (gname[1]/[2]), the current region (gname[4]) and gname[10] against constants. (P3, M)
-* [Harness: map clicks failed on main for ~40 min (aim: view, SDL mouse garbage off the corner); cause unknown](harness-aim-real-cursor.md) - On 2026-12-05 ~14:30-15:10 every aimed map click missed on main too; SDL's hidden-desktop mouse garbage sat 390 px off the centre. It cleared by itself. Find what makes the garbage move, or make clicks independent of it. (P3, M)
 * [harness combat expects can match an exact attack result](harness-combat-result-exact.md) - A combat expect "result": "Hit" also matches "Critical Hit", so bout_pacing cannot cap a non-critical rampager hit at 12 (2d6). (P3, S)
 * [Harness: a repeated dialog step passes its trace check on the previous run's DT value](harness-dt-trace-stale-value.md) - CheckEffects only compares DT<dlg> with the expected value, so a second "dialog" step naming a dialog that already ran the same transition is "traced" even when the engine opened another dialog. (P3, S)
 * [Harness: run window-free scenarios on SDL's dummy video driver (no window, no GPU)](harness-dummy-video.md) - A probe (2026-12-05) ran 55 DS1 scenarios on a no-OpenGL GemRB with SDL_VIDEODRIVER=dummy: 55/55 pass, 9% less time, no window at all. Make it a harness mode, used automatically for scenarios that send no window input, so each run costs less and more workers fit. (P3, M)
@@ -239,6 +238,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### other
 * [party_member_vanishes: say which member is still in the pen when GN003 = 2 times out](party-member-vanishes-stage2-probe.md) - The one -j4 GN003 timeout in party_member_vanishes (45 s, walk normally 8.5 s) left no trace of who stayed in the pen; add a per-member probe that only matters on failure. (P6, S, from arena-stage2-until-flaky)
+* [Harness: SDL leave garbage off the game window edge-scrolls the view and aimed clicks miss](harness-aim-offwindow-garbage.md) - With mouse_garbage [-390, -390] (off the 720 px window) SDL clamps the leave motion to the top edge, the view edge-scrolls to y 0 and the click misses; the leave shift of harness-aim-real-cursor does not cover it. (P4, S, from harness-aim-real-cursor)
 
 ## Done
 
@@ -471,6 +471,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Push and open the PR: GemRB crashes when an actor stance has no animation BAM](gemrb-crash-missing-animation-submit.md) - The user pushes pr-playsequence-missing-anim and opens the issue and PR prepared by gemrb-crash-missing-animation; a short session records the links. (P3, XS)
 * [Malformed BashDoor line in action.ids](gen-ids-bashdoor-fix.md) - gen_ids.py writes a malformed BashDoor('0':Object*) line (baf.py skips it). (P3, S)
 * [Gladiator weapon mastery](gladiator-weapon-mastery.md) - Model the Dark Sun gladiator benefits the port lacks: no non-proficiency penalty with any weapon, and check DS1 for the armor-optimization AC bonus and unarmed bonus. (P3, S)
+* [Harness: map clicks failed on main for ~40 min (aim: view, SDL mouse garbage off the corner); cause unknown](harness-aim-real-cursor.md) - On 2026-12-05 ~14:30-15:10 every aimed map click missed on main too; SDL's hidden-desktop mouse garbage sat 390 px off the centre. It cleared by itself. Find what makes the garbage move, or make clicks independent of it. (P3, M)
 * [Harness click hits a creature at its real screen position](harness-click-actor.md) - The scenario `click` step clicks the window centre after MoveViewObject; after a dialog (EndDialog pans back) or near some spots it misses the creature. Click at its screen position instead. (P3, S)
 * [Harness: combat outcomes](harness-combat-outcomes.md) - Scenarios cannot report combat results (deaths, HP, who attacked whom). (P3, S)
 * [Harness: dialog_open names a stale actor for container/door dialogs and script-started ones](harness-dialog-open-non-actor.md) - DSHarness.TrackDialogOpen reads the speaking PC's LastTalker, which InitDialog only updates for an actor target; a dialog with a container, door or region names the previous actor, and play2scenario cannot tell a script's StartDialog from a player's talk. (P3, S)

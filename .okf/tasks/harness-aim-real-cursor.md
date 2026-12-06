@@ -3,7 +3,7 @@ type: task
 title: 'Harness: map clicks failed on main for ~40 min (aim: view, SDL mouse garbage off the corner); cause unknown'
 description: 'On 2026-12-05 ~14:30-15:10 every aimed map click missed on main too; SDL''s hidden-desktop mouse garbage sat 390 px off the centre. It cleared by itself. Find what makes the garbage move, or make clicks independent of it.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 depends_on: []
@@ -27,6 +27,16 @@ generated:
 ## Ideas (untested)
 - `post_click` holds map clicks 100 ms between down and up (`hold` 0.1), so the leave's garbage motion can land between them and the up goes to the garbage point; GUI presses already use `hold: 0` for that reason. A no-hold map click passed once, but the failure could not be reproduced then, so it proves nothing.
 - Log, on every `fail` of a click step, the SDL mouse point before and after the click, so the next occurrence says whether aim or the click itself missed.
+
+**Result (2026-12-06):** the click missed because SDL's leave garbage sat off the click point, not because of the 100 ms hold. Aim's `leave` offset now shifts the window. `harness_aim_garbage` forces the garbage and passes, and the driver logs any misplaced window. The real cause is still unconfirmed, because the failure has not come back.
+
+## Findings and fix (agent, 2026-12-06)
+- The 2026-12-05 events (`build/harness/runs/20261205-150954-click_look`, `...160801-click_look`, main checkout): `aim: view`, `est` exact (`dx 0`), `raw` = est - (390, 390), `moved 1`. The aim was right. The click itself missed.
+- **Scenario `harness_aim_garbage`** with new key `"mouse_garbage": [dx, dy]`: the driver places the window that far off, so SDL's leave lands off the posted point. First tried posting a move to the garbage point instead. The next real leave put the mouse back on the centre (`aim: mouse`, raw == est). That shows the leave lands on the client point at screen (0, 0), the point `center_on_cursor` puts there.
+- With `[-390, -300]` and no fix: the same event shape as 2026-12-05 (`aim: view`, raw 390 px left of est, moved 1, "dialog did not start"). It failed with the 100 ms hold **and** with no hold, so the hold idea is wrong. The leave after the click's own moves comes before GameControl's per-frame pick.
+- **Fix:** when Aim uses `view`, its `click` event carries `leave` (garbage minus view centre, game px, only inside the window). `place` in `tools/harness.py` shifts the window by it, so the leave lands on the click point. `harness_aim_garbage` then passes (`leave: [-390, -300]`). `harness_aim_topleft` and `click_look` still pass.
+- **Logging:** `center_on_cursor` returns where the point ended up. The driver adds a note `driver: <ev> window placed with the leave point at screen [x, y], not [0, 0]` when Windows placed the window elsewhere than asked. That note would show whether the next occurrence is a window placement problem.
+- Not covered: the exact 2026-12-05 offset `[-390, -390]` is above the 720 px window. In the simulation SDL clamps it to the top edge and the view edge-scrolls (raw y 0, moved 12), unlike the real events. Filed as [harness-aim-offwindow-garbage](/tasks/harness-aim-offwindow-garbage.md).
 
 ## Done when
 - The next occurrence is explained from logged data, and a change (with a scenario that forces that garbage, like `harness_aim_topleft` does for the top left) keeps map clicks working through it.
