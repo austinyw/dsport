@@ -1,0 +1,14 @@
+{
+  "name": "ds2_pc_death",
+  "about": "A party member's death must not crash GemRB (tasks ds2-pc-death-crash, ship-getpc-onlyalive): on a fresh DS2 new game Player1 kills Player2; stock GemRB 0.9.5's Game::GetPC(slot, true) also counts dead PCs, so with a dead PC ahead of a living one it returns nullptr and callers such as PartyHasItem crash (0xC0000005) within a second. Needs the GetPC fix in the default GemRB (paths.GEMRB, gemrb-build\\ship-install).",
+  "game": "ds2",
+  "timeout": 40,
+  "steps": [
+    {"wait": 500},
+    {"do": "Kill(Player2)", "who": 1},
+    {"wait": 4000},
+    {"expect": "StateCheck(Player2,2048)", "label": "Player2 died (STATE_DEAD 0x800; DS2 has no state.ids)"},
+    {"expect": "!StateCheck(Player1,2048)", "label": "Player1 alive"},
+    {"wait": 2000}
+  ]
+}
