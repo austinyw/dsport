@@ -33,6 +33,18 @@ IDENTIFY = {'ds1': {107: 500}}
 # that opens his store ST000078 (no stock, neither buys nor sells; plain.storesrc identify_only).
 SCRIBES = {'ds1': {78: ('G2110001', 'What kind of magic item do you want to know about?', 200)}}
 SCRIBE_REPLY = 'Can you identify some of our items?'
+# Inns offering rooms to rent (task tavern-rooms): {game: {DS merchant oid: [peasant, merchant, noble, royal]}}
+# Prices in ceramic pieces; None = room type not offered. Better rooms only in nicer places:
+#   233 Melkor (Gedron, D1RG03): settled village -> Peasant, Merchant, Noble
+#   283 Bowyer (Teaquetzl, D1RG0B): free-slave village -> Peasant, Merchant
+#   234 Serf (Draj's fields, D1RG26): rough shelter in the fields -> Peasant only
+ROOMS = {
+    'ds1': {
+        233: [5, 15, 40, None],
+        283: [4, 12, None, None],
+        234: [2, None, None, None],
+    },
+}
 SELF = (6, 7)                       # gname slots that hold the object running the code
 
 
@@ -217,13 +229,15 @@ def write_sources(ctx, cre_names, src_dir):
     from translate import rumours
     taverns = rumours.write(ctx, os.path.join(src_dir, 'dlg'))      # drinks + rumour DLG per tavern keeper
     n = 0
+    game = getattr(ctx, 'game', 'ds1') or 'ds1'
     for oid, stock in sorted(getattr(ctx, 'stores', {}).items()):
         name = cre_names.get(oid) or f'Merchant {oid}'
         res, drinks = taverns.get(oid, ('', []))
         scribe = _scribes(ctx).get(oid)
-        id_price = scribe[2] if scribe else IDENTIFY.get(getattr(ctx, 'game', 'ds1') or 'ds1', {}).get(oid, 0)
+        id_price = scribe[2] if scribe else IDENTIFY.get(game, {}).get(oid, 0)
+        rooms = ROOMS.get(game, {}).get(oid, ())
         storesrc.dump(os.path.join(d, sto_name(oid) + '.yaml'), sto_name(oid), oid,
                       ctx.string_ref(name), [] if scribe else sorted(stock.items()), drinks, res,
-                      id_price, identify_only=bool(scribe))
+                      id_price, identify_only=bool(scribe), rooms=rooms)
         n += 1
     return n

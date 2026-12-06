@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 7e84301e: **1895** untranslated GPL sites (no change since 3a284699); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 7e84301e: **4878** untranslated GPL sites (no change since 3a284699); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 609 of 833 tasks done (+23 done, +13 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 610 of 833 tasks done (+24 done, +13 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -95,7 +95,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
 * [Notes and item pop-ups on the paper frame](note-window-paper-frame.md) - Show readable items (scrolls, letters, decrees) and item descriptions on the DS2 torn-parchment sheet, and look for other text windows it suits (journal, text screens). (P5, M)
 * [Rendered sprites: remodel the thri-kreen to look like a Dark Sun thri-kreen](sprite3d-thrikreen-model-rework.md) - The scripted-primitive thri-kreen reads as a thin, pale stick figure. Remodel it to the look of the user's reference renders: a bulky, upright mantis-like insect with four arms, segmented chitin, a wedge head with mandibles and antennae, in sandy-yellow to green-brown chitin. (P5, M)
-* [Taverns: rent rooms of different quality (BG2 rooms screen)](tavern-rooms.md) - Rent a room to rest at an inn: several room types with different bonuses and prices, the better ones only in nice places. (P5, M)
 * [Temples: healing and other cleric spells for money (BG2 temple screen)](temple-services.md) - A temple screen where the party pays for healing, cure disease and other cleric spells. (P5, M)
 * [Short checklist page for upstream PR tasks](upstream-mrs-checklist.md) - gemrb-upstream-mrs.md (23 KB, ~5.8 k tokens) is paged through by most upstream PR sessions; it is the top doc by carried tokens since 2026-12-04. Give upstream tasks a ~1 k token checklist and keep the rationale on demand. (P5, S)
 * [XP sharing: does DS1 divide kill XP among dead party members too?](xp-share-dead-members.md) - DS1 divides a hostile's XP by party_count() and awards it to the four party slots; GemRB divides among living members only. Decode whether DS1 counts and pays dead or unconscious members, and match it. (P5, S)
@@ -735,6 +734,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Store window: Dark Sun look](store-window-look.md) - Replace the store window placeholder panel with Dark Sun-style art, the way the dialog window is being matched to the original. (P5, M)
 * [Scenario talk_click_serf is flaky under parallel runs](talk-click-serf-flaky.md) - talk_click_serf failed once in harness --all -j4 --retry 0 with "click: the creature is off screen" (DS66_4 at 1008,1728, mouse 368,1368), so no dialog started; it passed in two other full runs. (P5, S)
 * [Taverns: buy drinks and hear rumors (BG2 drinks screen)](tavern-drinks-rumors.md) - Net new: talk to a tavern keeper, pay for drinks and get rumors in return: the nearby land, lore, random goings-on and quest seeds. (P5, L)
+* [Taverns: rent rooms of different quality (BG2 rooms screen)](tavern-rooms.md) - Rent a room to rest at an inn: several room types with different bonuses and prices, the better ones only in nice places. (P5, M)
 * [Review the tavern drinks and rumour texts](tavern-rumours-review.md) - The user reads the first drink list and the eleven Gedron rumours and says whether tone, length and amount are right. (P5, S)
 * [Scenario trap_request fails "the trap went off on Player1" under load](trap-request-flaky.md) - trap_request failed twice in a row (parallel and rerun) with expects 4/5, "skill 0: the trap went off on Player1", in talk-click-serf-flaky's harness --all -j4 while 5 unattended workers loaded the machine. (P5, S)
 * [UI: find and extract the paper and bone window frames](ui-ds2-frame-art.md) - DS2 draws notes and item pop-ups on torn parchment and the loot window in a frame of lashed bones; find that art in RESOURCE.GFF (DS2, and DS1 if it has it) and write it as build output the GUI can use. (P5, S)
