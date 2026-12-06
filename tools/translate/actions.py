@@ -159,14 +159,29 @@ def _object_id(e):
 
 
 def _static_object_id(e, env, chunk):
-    """_object_id, or NUMTONAME(v) of a variable v statically holding an id (GPL 17@0x03dc: lnum[0] =
-    NAMETONUM(name(-2177)) before a shared CALL_LOCAL) -> id, else None."""
+    """_object_id, or NUMTONAME(v) / a static variable or expression holding an id (GPL 17@0x03dc: lnum[0] =
+    NAMETONUM(name(-2177)) before a shared CALL_LOCAL; GPL 14@0x0728: TRANSFORM(281, lnum[3], 1)) -> id, else None."""
     oid = _object_id(e)
+    if oid is not None:
+        return oid
     u = _unwrap(e)
-    if oid is None and u[0] == 'call' and u[1].name == 'NUMTONAME' and u[1].args:
-        v = C.static(u[1].args[0], env, chunk)
-        oid = C.name_value(v) if isinstance(v, tuple) else v
-    return oid if isinstance(oid, int) else None
+    if u[0] == 'call' and u[1].name == 'NUMTONAME' and u[1].args:
+        u = u[1].args[0]
+    v = C.static(u, env, chunk)
+    oid = C.name_value(v) if isinstance(v, tuple) else v
+    return oid if isinstance(oid, int) and oid > 0 else None
+
+
+def _obj_ref(e, env, chunk, ctx):
+    """C.obj_ref, falling back to _static_object_id (NUMTONAME of a static var) and owner_id (gname[6]/[7]
+    from ctx.owner, script-dialog GNAME_OBJECT or single-speaker DIALOG_SPEAKERS)."""
+    who = C.obj_ref(e, env, chunk)
+    if who:
+        return who
+    oid = _static_object_id(e, env, chunk)
+    if oid is None:
+        oid = owner_id(e, ctx, env)
+    return f'"{C.obj_script_name(oid)}"' if oid is not None else None
 
 
 # Object triggers (yuan-ti dsun-exe-reference "Trigger lists" / "Per-creature scripts"): registering one
@@ -531,7 +546,8 @@ def map_action(ins, env, chunk, ctx):
             return [], 'CLEAR_LOS of a computed object'
         return [f'SetGlobal("{trig_var("L", oid)}","GLOBAL",0)'], None
     if n == 'GETXY':
-        env['getxy'] = C.obj_ref(ins.args[0], env, chunk)     # gname[1..3] = that object's cell
+        env['getxy'] = _obj_ref(ins.args[0], env, chunk, ctx)  # gname[1..3] = that object's cell
+        env['getxy_oid'] = _order_oid(ins.args[0], env, chunk, ctx)
         return [], None if env['getxy'] else 'GETXY of a computed object'
     if n in ('BYTE_INC', 'WORD_INC', 'LONG_INC'):
         return _inc(ins, env, chunk, 1)
@@ -607,7 +623,7 @@ def map_action(ins, env, chunk, ctx):
         C.set_register(env, C.REG_OTHER, None if why else f'"{C.obj_script_name(oid)}"', oid)
         return acts * max(1, count), why and f'CLONE of object {oid}: {why}'
     if n == 'SET_OTHER':                    # gname[12] = the (first) object matching the argument
-        who = C.obj_ref(ins.args[0], env, chunk)
+        who = _obj_ref(ins.args[0], env, chunk, ctx)
         C.set_register(env, C.REG_OTHER1, who, owner_id(ins.args[0], ctx, env))
         return [], None if who else 'SET_OTHER of a computed object'
     if n == 'REQUEST':
@@ -617,7 +633,7 @@ def map_action(ins, env, chunk, ctx):
             if r is not None:
                 return r
         if code == 9:                      # TRANSFORM: replace the object with OJFF a (b != 0: at its start)
-            who, oid = C.obj_ref(ins.args[1], env, chunk), _object_id(ins.args[2])
+            who, oid = _obj_ref(ins.args[1], env, chunk, ctx), _static_object_id(ins.args[2], env, chunk)
             if who and oid is not None:
                 # at the object's current place; "at its start" (b != 0) is the same unless it moved
                 if who == 'Myself':
@@ -680,7 +696,7 @@ def map_action(ins, env, chunk, ctx):
                     return [], None         # paired with BLOCK/UNBLOCK_CELL: opaque cell door covers both
                 return [], 'BLOCK/UNBLOCK_SIGHT without BLOCK/UNBLOCK_CELL (GemRB doors cannot block sight alone)'
         if code == 18:                      # SET_ALLEGIANCE(who, a): combat-record allegiance of the matches
-            who, a = C.obj_ref(ins.args[1], env, chunk), C.static(ins.args[2], env, chunk)
+            who, a = _obj_ref(ins.args[1], env, chunk, ctx), C.static(ins.args[2], env, chunk)
             if who and isinstance(a, int):
                 if ctx.game == 'ds2':
                     return ds2_set_allegiance(who, owner_id(ins.args[1], ctx, env), a, ctx), None
@@ -734,13 +750,13 @@ def map_action(ins, env, chunk, ctx):
         nm, doc = _REQ.get(code, (f'REQUEST {code}', ''))
         return [], f'{nm}: {doc}'
     if n == 'HUNT':                         # HUNT(who): who goes after the active party member
-        who = C.obj_ref(ins.args[0], env, chunk)
+        who = _obj_ref(ins.args[0], env, chunk, ctx)
         if who:
             return _order(ins.args[0], 'HUNT', env, chunk, ctx) + _who_actions(who, 'Attack(Player1)'), None
         return [], 'HUNT by a computed object'
     if n == 'GOXY':                         # GOXY(x, y, who): who walks to cell (x, y) of the current region
         x, y = C.static(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
-        who = C.obj_ref(ins.args[2], env, chunk)
+        who = _obj_ref(ins.args[2], env, chunk, ctx)
         if who and isinstance(x, int) and isinstance(y, int) and ctx.has_region(ctx.region):
             _, px, py = ctx.point(ctx.region, x, y)
             oid = _order_oid(ins.args[2], env, chunk, ctx)
@@ -753,9 +769,16 @@ def map_action(ins, env, chunk, ctx):
                         [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, px, py)})']), None
             return (_order(ins.args[2], 'GOXY', env, chunk, ctx) +
                     _who_actions(who, f'MoveToPoint([{px}.{py}])')), None
+        if who and env.get('getxy') and _cell_offset(ins.args[0], ('var', 'gname', 1)) == 0 and \
+                _cell_offset(ins.args[1], ('var', 'gname', 2)) == 0:
+            tgt = env['getxy']
+            same = (tgt == who) or (env.get('getxy_oid') is not None and
+                                    env.get('getxy_oid') == _order_oid(ins.args[2], env, chunk, ctx))
+            move = [] if same else _who_actions(who, f'MoveToObject({tgt})')
+            return _order(ins.args[2], 'GOXY', env, chunk, ctx) + move, None
         return [], 'GOXY with a computed cell/object'
     if n in ('FOLLOW', 'GO'):               # FOLLOW/GO(target, who): who follows / walks to target
-        tgt, who = C.obj_ref(ins.args[0], env, chunk), C.obj_ref(ins.args[1], env, chunk)
+        tgt, who = _obj_ref(ins.args[0], env, chunk, ctx), _obj_ref(ins.args[1], env, chunk, ctx)
         if tuple(C.unwrap(ins.args[0])[:3]) == ('var', 'gname', 5):
             tgt = 'Player1'                 # gname[5], the active member: the party leader (as HUNT)
         if not (tgt and who):
@@ -771,7 +794,7 @@ def map_action(ins, env, chunk, ctx):
         return ([C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'] +
                 _who_actions(who, f'MoveToObject({tgt})')), None
     if n == 'FLEE':                         # FLEE(who): who runs away from the party
-        who = C.obj_ref(ins.args[0], env, chunk)
+        who = _obj_ref(ins.args[0], env, chunk, ctx)
         if not who:
             return [], 'FLEE by a computed object'
         return _order(ins.args[0], 'FLEE', env, chunk, ctx) + _who_actions(who, f'RunAwayFrom(Player1,{FLEE_TIME})'), None

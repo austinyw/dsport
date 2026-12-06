@@ -6,9 +6,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 6053e77a: **1895** untranslated GPL sites (no change since 042951c9); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
-* **DS2** at 6053e77a: **4810** untranslated GPL sites (no change since fdbab60b); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 632 of 864 tasks done (+46 done, +44 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 96bce4f7: **1842** untranslated GPL sites (-53 since 6053e77a); 577 conditions assumed true, 393 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
+* **DS2** at 96bce4f7: **4782** untranslated GPL sites (-28 since 6053e77a); 1201 conditions assumed true, 860 bodies skipped. Biggest: assignment not expressible 967, condition: comparison (...) 920, condition: lnum[N] holds a value the engine computed 450.
 
 ## In progress
 
@@ -75,7 +74,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: the relic experience award at the temple statues](ds2-relic-xp-award.md) - GPL 124@0x033f-0x0456 (each relic placed on a statue) awards experience from lnum[1]/lbignum[0] sums the translator only partly expresses (TODOs @0x0389, @0x03a8, PRINT_NUMBER @0x0408); make the award and its message match DS2. (P5, S)
 * [DS1 translation gap: USE/ATTACK/INLOS/LOOK triggers on an area object (28 sites)](gap-area-object-triggers.md) - Triggers registered on an object that becomes the area itself have no GemRB event. (P5, S)
 * [DS1 translation gap: assignments not expressible (257 sites), SET(lflag, SEARCH) first](gap-assign-search-and-copies.md) - Second-biggest DS1 todo group. 55 sites are `SET(lflag[N], SEARCH(N))`; then variable-to-variable copies (lnum = gnum/gname, gnum = gname) and REQUEST results. (P5, M)
-* [DS1 translation gap: movement and AI actions on a computed object (55 sites)](gap-computed-object-actions.md) - GOXY 23, SET_ALLEGIANCE 9, HUNT 8, TRANSFORM 5, AI disposition 4, FOLLOW/GO/SET_OTHER 6 with a register object or cell. (P5, M)
 * [DS1 translation gap: conditions on lnum values the engine computed (117 sites)](gap-cond-engine-lnum.md) - Conditions on a local the DS engine fills itself (GET_ results, REQUEST returns) are skipped (80) or assumed true (37); find which commands set them and test them where GemRB has the same value. (P5, M)
 * [DS1 translation gap: GET_LOS conditions (53 sites, plus 14 in comparisons)](gap-cond-get-los.md) - Conditions on line of sight are skipped (44) or assumed true (9); GemRB has See() / LOS triggers that may cover them. (P5, S)
 * [DS1 translation gap: GET_STATUS and RAND conditions (44 sites)](gap-cond-get-status.md) - Comparisons on GET_STATUS(obj) 22 and RAND (15 in comparisons, 7 as a command). (P5, S)
@@ -702,6 +700,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 REQUEST 39 with a computed line](ds2-transition-line-computed.md) - Translate the 10 DS2 REQUEST 39 sites whose transition line comes from a local (lnum) instead of a literal. (P5, S)
 * [Scenario follow_clone fails "232 walked up to the party" under load](follow-clone-flaky.md) - follow_clone failed 1 of 3 full harness --all -j4 runs on 2026-12-03 (expects 4/7, UNTIL timeout Global("FTNEAR","GLOBAL",1) three times) while other workers loaded the machine. (P5, S)
 * [DS1 translation gap: CLEAR_LOS of a computed object (26 sites)](gap-clear-los-computed.md) - `CLEAR_LOS(gname[6])` resets a line-of-sight trigger of the handler actor. (P5, S)
+* [DS1 translation gap: movement and AI actions on a computed object (55 sites)](gap-computed-object-actions.md) - GOXY 23, SET_ALLEGIANCE 9, HUNT 8, TRANSFORM 5, AI disposition 4, FOLLOW/GO/SET_OTHER 6 with a register object or cell. (P5, M)
 * [Logic tests on GemRB as a library: step game ticks faster than real time](gemrb-library-logic-runner.md) - GemRB's UseAsLibrary mode starts the engine with no display, Python or window manager. A small C++ driver could load the DS build, call game->UpdateScripts() in a tight loop and check globals, stats and effects: script, rules and effect tests without frame pacing. (P5, L)
 * [Library logic runner: run logic-only scenarios on gemrb_core without a window](gemrb-library-logic-runner-build.md) - Turn the tools/lib_ticks PoC into a runner beside harness.py. One process loads the engine once and runs many logic-only scenarios (start area, party, actions, ticks, expects on globals, stats and effects). Then port a few scenarios and compare suite time. (P5, L)
 * [Review GemRB MRs and CONTRIBUTING.md for upstream standards](gemrb-mr-conventions.md) - Review every MR/PR in the GemRB repo and CONTRIBUTING.md to learn commit style, review comments, descriptions, and what succeeds vs. fails when submitting upstream MRs. (P5, M)
