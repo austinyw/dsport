@@ -31,6 +31,7 @@ RIM = 8                             # unscaled corner/rim size kept as is by the
 HEIGHTS = {'DSP': 156, 'DSPD': 300}
 WIDTHS = (1024, 1280, 1366, 1600, 1920, 2560)
 SIZES = {f'{p}{w}': (w, h) for p, h in HEIGHTS.items() for w in WIDTHS}
+CONT_BAM, CONT_BTN = 'DSDLGBTN', (196, 44)   # the continue/end button (DSDialogUI.CONT_BTN)
 
 
 def panel_art(game_dir):
@@ -163,6 +164,18 @@ def main(game_dir, out_dir):
     for ref, (w, h) in SIZES.items():
         nine_slice(art, w, h).save(os.path.join(out_dir, ref.lower() + '.png'))
     frames(game_dir, out_dir)          # paper/bone frame art for the loot and note windows
+    continue_button(game_dir, out_dir)
+
+
+def continue_button(game_dir, out_dir):
+    """The game's stone button face (BUTTONS) -> DSDLGBTN.bam, the dialog's continue/end button
+    (GUIW window 9, placed by DSDialogUI): nine-sliced to CONT_BTN at scale 2; frames up, pressed, disabled."""
+    import storeui
+    res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
+    face = storeui._bmp(res, dsimg.palette(res.get('PAL ', 1000)), button_bmp(res))
+    up = nine_slice(face, *CONT_BTN, scale=2)
+    storeui._write_bam(os.path.join(out_dir, CONT_BAM.lower() + '.bam'),
+                       [up, storeui._pressed(up), storeui._disabled(up)])
 
 
 if __name__ == '__main__':
