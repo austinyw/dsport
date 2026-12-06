@@ -36,6 +36,7 @@ See also [Port decisions](/decisions/port-decisions.md), [Click interaction mode
 | Chargen | DS1 screens and options | DS1 options on BG2 screens; pre-generated parties first | Deliberate (user, 2026-11-26) |
 | Skill checks | Few or none | IE skill checks added | Deliberate (user, 2026-11-26), [skill-checks](/tasks/skill-checks.md) |
 | Journal | No quest journal | BG2 journal entries | Deliberate addition ([journal-quest-tracking](/tasks/journal-quest-tracking.md)) |
+| Field item identification (Lore) | No lore stat, identify spell or psionic power; only Kel/Algernon identify | BG2 `lore.2da` (3/lvl preserver/thief/psionicist, 1/lvl others) + `lorebon.2da` (INT/WIS); inventory auto-identifies at `IE_LORE >= LoreToID` | Deliberate addition ([party-lore-rule](/tasks/party-lore-rule.md)) |
 | Stores | DS SHOP screen | IE STO + BG2-layout store window | Deliberate; look to match DS ([store-window-look](/tasks/store-window-look.md)) |
 | Dialog window | DS look and fonts | GemRB/demo look | To fix ([dialog-window-look](/tasks/dialog-window-look.md), [darksun-fonts](/tasks/darksun-fonts.md)) |
 | Player name in replies | DS used the player name as a reply | Same: `<CHARNAME>` is the talking PC's name | Fixed ([charname-reply-token](/tasks/charname-reply-token.md)) |

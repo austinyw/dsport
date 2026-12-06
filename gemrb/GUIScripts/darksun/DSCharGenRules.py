@@ -26,7 +26,7 @@ from GUIDefines import GTV_INT, GTV_STR
 from ie_restype import RES_BMP, RES_SPL
 from ie_stats import (
 	IE_ALIGNMENT, IE_ANIMATION_ID, IE_CHR, IE_CLASS, IE_CON, IE_DEX, IE_EA, IE_HITPOINTS, IE_INT, IE_KIT,
-	IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_MAXHITPOINTS, IE_MC_FLAGS, IE_NUMBEROFATTACKS,
+	IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_LORE, IE_MAXHITPOINTS, IE_MC_FLAGS, IE_NUMBEROFATTACKS,
 	IE_RACE, IE_SEX, IE_STR, IE_STREXTRA, IE_TOHIT, IE_WIS, IE_XP,
 	MC_WAS_ANY_CLASS,
 )
@@ -602,8 +602,10 @@ def FinalizePC(slot, draft):
 	GemRB.SetPlayerStat(slot, IE_TOHIT, 20)
 	GemRB.SetPlayerStat(slot, IE_MAXHITPOINTS, 0)
 	GemRB.SetPlayerStat(slot, IE_HITPOINTS, 0)
+	GemRB.SetPlayerStat(slot, IE_LORE, 0)
 	LUCommon.SetupSavingThrows(slot)
 	LUCommon.SetupThaco(slot)
+	LUCommon.SetupLore(slot)
 	LUCommon.SetupHP(slot)
 
 	# thief skills (native skills.2da IDs)
