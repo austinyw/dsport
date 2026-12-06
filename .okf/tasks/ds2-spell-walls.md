@@ -3,13 +3,14 @@ type: task
 title: 'DS2 spells: port the walls, chain and cloud shapes'
 description: 'Wall of Fog, Prismatic Wall, Blade Barrier, Firestorm hit one target or nothing; Chain Lightning does not chain; Incendiary Cloud is one burst.'
 status: draft
-task_state: open
+task_state: done
 parent: ds2-spell-effects
 priority: 6
 size: L
 depends_on: [/tasks/ds2-spell-effects.md]
 touches: [tools/spells.py]
 tags: [ds2]
+verify_none: 'build-time spell tables only; spells.py --selftest checks the DS2 wall, cone and lasting-area shapes against the catalogue and the written PROs. No scenario casts these DS2 spells (spell_area_* are DS1 only).'
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-05T00:00:00Z
@@ -43,3 +44,5 @@ Reasons: the verifier passed it, but session.py finish refused: ds2-spell-walls:
 - check-loosened: n/a - `git diff main...HEAD -- tests/` is empty, so no expect, wait or timeout changed.
 - check-todo-delta: n/a - the change is to the spell generator `tools/spells.py`, not a ds1_/ds2_ script translator or a script patch.
 - check-followups: pass - ds2-area-template-trace (reading DS2.EXE's own template rows) and ds2-wall-of-fog (making fog block sight in both games, or writing down why not) are new scope beyond this task's done-when, which allowed and recorded the DS1-based guesses and the effect-less Wall of Fog.
+
+**Fix (agent, 2026-12-06):** added the `verify_none` line the suite gate asked for; reran `harness.py --all` and `--all --ds2` on the final commit (bout_pacing was flaky in the gate's run, unrelated to spells.py).
