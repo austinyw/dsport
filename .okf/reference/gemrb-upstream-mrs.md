@@ -23,6 +23,8 @@ sources:
 
 Distilled from `CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md`, `.clang-format`, `.editorconfig`, `.github/workflows/{style,builder}.yml`, commit history, and a review of all **648 PRs** in `github.com/gemrb/gemrb` as of 2026-11-29 (**508 merged / 78.4%**, **136 closed-unmerged / 21.0%**, **4 open**).
 
+**Working an upstream task? Start with the short [GemRB upstream PR checklist](/reference/gemrb-upstream-checklist.md)** (`session.py start` prints it as READ FIRST for every `upstream` task) and open a section below only when a step needs its detail. A new must goes in both: the rule there, the why here.
+
 External contributors have a **74.1% merge rate** (235 merged vs. 82 closed-unmerged), and many "closed-unmerged" PRs were actually manually cherry-picked or partially merged by maintainers (`lynxlynxlynx`, `MarcelHB`, `bradallred`).
 
 ## Commit style & git hygiene
