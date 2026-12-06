@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at db91944: **1895** untranslated GPL sites (no change since d132d86); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at db91944: **4878** untranslated GPL sites (no change since d132d86); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 598 of 824 tasks done (+12 done, +4 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 599 of 825 tasks done (+13 done, +5 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -33,7 +33,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [harness combat expects can match an exact attack result](harness-combat-result-exact.md) - A combat expect "result": "Hit" also matches "Critical Hit", so bout_pacing cannot cap a non-critical rampager hit at 12 (2d6). (P3, S)
 * [Harness: a repeated dialog step passes its trace check on the previous run's DT value](harness-dt-trace-stale-value.md) - CheckEffects only compares DT<dlg> with the expected value, so a second "dialog" step naming a dialog that already ran the same transition is "traced" even when the engine opened another dialog. (P3, S)
 * [Harness: run window-free scenarios on SDL's dummy video driver (no window, no GPU)](harness-dummy-video.md) - A probe (2026-12-05) ran 55 DS1 scenarios on a no-OpenGL GemRB with SDL_VIDEODRIVER=dummy: 55/55 pass, 9% less time, no window at all. Make it a harness mode, used automatically for scenarios that send no window input, so each run costs less and more workers fit. (P3, M)
-* [Check whether workers open the new READ FIRST pitfalls line](read-first-pitfalls-usage.md) - After about 40 worker runs, measure with read_first_usage.py whether the pitfalls line (kb.pitfall_hits) is opened and right; consider phrase matching for tasks named by common words. (P3, S)
 * [Suite gate: a branch that adds a tools/ build module can never match its receipt](receipt-new-module-scope.md) - receipt.check computes the in-scope tools modules from the main checkout's files, so a new module the branch's build imports is out of scope at finish but in scope in the worktree receipt: the receipt is always stale. (P3, S)
 * [Rest only at DS1 fire rings, with DS1's healing](rest-fire-rings-healing.md) - DS1 rests only at a fire ring, and its rest casts the party's cure spells rather than healing everyone to full. The port lets the party rest in every area, and GemRB's rest heals to full. (P3, M)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
@@ -238,6 +237,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds2
 * [DS2: D2RG44 creature scripts of 27-60 MB freeze the game for minutes on entry](ds2-temple-creature-script-size.md) - DS438.BCS is 60 MB, and 13 more DS2 scripts are over 5 MB (438 MB in all). Most of it is clone allegiance lines repeated thousands of times. Entering the Temple of the Cosmos (D2RG44) parses them byte by byte and hangs for 2-6 minutes, so ds2_journal_end runs past its 360 s timeout. (P2, M, from ds2-journal-end-temple-quest)
+
+### workflow
+* [Re-check the READ FIRST pitfalls line after 10 runs that got one](read-first-pitfalls-usage-recheck.md) - Only 1 of 36 worker runs got a pitfalls line by 2026-12-06; once about 10 runs have one, measure again whether it is opened and right, and tune or drop kb.pitfall_hits. (P4, S, from read-first-pitfalls-usage)
 
 ### other
 * [party_member_vanishes: say which member is still in the pen when GN003 = 2 times out](party-member-vanishes-stage2-probe.md) - The one -j4 GN003 timeout in party_member_vanishes (45 s, walk normally 8.5 s) left no trace of who stayed in the pen; add a per-member probe that only matters on failure. (P6, S, from arena-stage2-until-flaky)
@@ -494,6 +496,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Translate party-to-creature RANGE distances by the chosen route](range-party-distance-port.md) - Build step after range-party-distance: translate the ~65 RANGE(gname[5], X) op n script sites (X a creature, owner neither side) by the route the user picks there (mirror global in X's CRE script, or NextTriggerObject on a fixed GemRB). (P3, L)
 * [Find out why workers never open the READ FIRST GemRB page](read-first-gemrb-page.md) - In 40 worker runs the GemRB bundle page was listed 10 times and opened 0 times: check whether it was wrong or just skipped. (P3, S)
 * [Make the READ FIRST pitfalls line fire for matching tasks](read-first-pitfalls-line.md) - kb.read_first never printed a pitfalls line in 40 worker runs: one pitfall bullet cannot hold half of a task's 8-13 query words. (P3, S)
+* [Check whether workers open the new READ FIRST pitfalls line](read-first-pitfalls-usage.md) - After about 40 worker runs, measure with read_first_usage.py whether the pitfalls line (kb.pitfall_hits) is opened and right; consider phrase matching for tasks named by common words. (P3, S)
 * [Check that workers open the READ FIRST pages before their first edit](read-first-usage-check.md) - After 20 worker runs with READ FIRST lines, count how often a listed page is opened before the first Edit, and tune kb.FLOOR or the order if not. (P3, S)
 * [Remove the Dark Sun junctions left in the workspace root](remove-game-junctions.md) - gemrb-folder-layout moved the games to D:\Downloads\gemrb\games and left junctions at the old paths for branches made before the move. Remove them once no such branch is left. (P3, S)
 * [Remove the OKF update log](remove-okf-log.md) - log.md stopped on 2026-11-24 and nothing reads it; change history lives in git and the task concepts. (P3, S)
