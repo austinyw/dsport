@@ -3,7 +3,7 @@ type: task
 title: 'Short checklist page for upstream PR tasks'
 description: 'gemrb-upstream-mrs.md (23 KB, ~5.8 k tokens) is paged through by most upstream PR sessions; it is the top doc by carried tokens since 2026-12-04. Give upstream tasks a ~1 k token checklist and keep the rationale on demand.'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: S
 parent: token-usage-review
@@ -31,3 +31,15 @@ The checklist exists, upstream tasks point at it, and this note gets the new car
 - New page [GemRB upstream PR checklist](/reference/gemrb-upstream-checklist.md): the musts in 41 short lines (about 1.2 k tokens vs ~5.8 k for the full page), grouped as who does what, branch, commits, style and CI, verify for real, review, texts, after submission; each group names the `gemrb-upstream-mrs.md` section with the why. The full page now opens with a pointer to it ("a new must goes in both").
 - Instead of adding `reads:` to the 35 live upstream tasks (none had any) and every future one, `kb.read_first` puts the checklist first for any task tagged `upstream` or named `upstream-*` (`UPSTREAM_CHECKLIST` in `tools/kb.py`). Checked: `kb.py --read-first upstream-gear-palette-shift` and `drmtxt2-override-remove` (tag only) list it first; `ds2-d2rg44-load-hang` does not.
 - The carried-token figure needs a few days of worker runs: [upstream-mrs-checklist-measure](/tasks/upstream-mrs-checklist-measure.md).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-06)
+
+Reasons: The task's "Done when" requires that "this note gets the new carried figure", but the author marked the task `done` without that figure and moved the measurement into a new task, `upstream-mrs-checklist-measure`, which is part of this task's own "Done when" rather than new scope. Either keep `upstream-mrs-checklist` open (for example blocked or waiting) until a `tools/token_report.py --since <merge date>` figure is in its Outcome, or have the user agree to change the "Done when" so the measurement officially becomes a separate task. The checklist page, the pointer from `gemrb-upstream-mrs.md`, the index entry and the `UPSTREAM_CHECKLIST` change in `kb.read_first` are fine as they are.
+
+- check-done-when: fail - Two of three are met: the checklist exists (57 lines including frontmatter, about 41 must lines), and `kb.py --read-first` lists `.okf/reference/gemrb-upstream-checklist.md` first for `upstream-gear-palette-shift` and `drmtxt2-override-remove` but not for `ds2-d2rg44-load-hang`; the third line, "this note gets the new carried figure", is not met, because the Outcome has no post-merge figure and defers it to `upstream-mrs-checklist-measure`.
+- check-scenarios: n/a - `git diff main...HEAD -- tests/` is empty (0 lines); this is a docs and `kb.py` change with no scenarios.
+- check-loosened: n/a - `git diff main...HEAD -- tests/` is empty, so no expect, wait or timeout changed.
+- check-todo-delta: n/a - This is a process and docs task, not a translator task (no `tools/ds1_*` or `tools/ds2_*` files are touched).
+- check-followups: fail - The filed `.okf/tasks/upstream-mrs-checklist-measure.md` has "Done when: The parent task has the before/after figure", which is this task's own third "Done when" line, not new scope.
