@@ -9,6 +9,7 @@ priority: 6
 size: S
 depends_on: []
 touches: [gemrb/pregens/parties_ds2.txt, tools/pregens.py, tests/scenarios/ds2_new_game.json]
+verify: [ds2_new_game]
 tags: [ds2]
 generated:
   by: claude-code/claude-opus-5-5
