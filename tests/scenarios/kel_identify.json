@@ -27,14 +27,31 @@
       "wait": 1000
     },
     {
-      "py": "import GUISTORE\nassert GemRB.GetView('WIN_STORE'), 'no store window'\nassert GUISTORE.S['store']['IDPrice'] == 500, GUISTORE.S['store']\nGUISTORE.ShowService(GUISTORE.IDENTIFY)\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.BTN_SELL).IsVisible() and not w.GetControl(GUISTORE.BTN_BUY).IsVisible(), 'identify view controls'",
+      "py": "import GUISTORE\nassert GemRB.GetView('WIN_STORE'), 'no store window'\nassert GUISTORE.S['store']['IDPrice'] == 500, GUISTORE.S['store']",
       "label": "Kel's store offers Identify at 500 gold"
+    },
+    {
+      "press": ["WIN_STORE", "Identify"]
+    },
+    {
+      "py": "import GUISTORE\nw = GUISTORE.S['win']\nassert GUISTORE.S['view'] == GUISTORE.IDENTIFY, GUISTORE.S['view']\nassert w.GetControl(GUISTORE.BTN_SELL).IsVisible() and not w.GetControl(GUISTORE.BTN_BUY).IsVisible(), 'identify view controls'",
+      "label": "the Identify tab shows the identify view"
     },
     {
       "shot": "kel_identify_view"
     },
     {
-      "py": "import GUISTORE\nfrom ie_slots import SLOT_INVENTORY\nGUISTORE.HarnessIdentify('DI02284')\nassert GemRB.GameGetPartyGold() == 500, GemRB.GameGetPartyGold()\nslot = [GemRB.GetSlotItem(1, s) for s in GemRB.GetSlots(1, SLOT_INVENTORY) if GemRB.GetSlotItem(1, s)['ItemResRef'].upper() == 'DI02284'][0]\nassert slot['Flags'] & 1, 'axe still unidentified'\nreal = GemRB.GetString(GemRB.GetItem('DI02284')['ItemNameIdentified'])\nassert real in GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText(), 'result text lacks the real name'\nassert GUISTORE.Selected() == 0, 'identified item still marked'",
+      "py": "import GUISTORE; w = GUISTORE.S['win']; r = GUISTORE.Find('DI02284', False); assert r == w.GetControl(GUISTORE.RIGHT), ('DI02284 backpack row', [i for i in range(20, 26) if w.GetControl(i) == r])",
+      "label": "the axe is the first backpack row"
+    },
+    {
+      "press": ["WIN_STORE", 20]
+    },
+    {
+      "press": ["WIN_STORE", 2]
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_slots import SLOT_INVENTORY\nassert GemRB.GameGetPartyGold() == 500, GemRB.GameGetPartyGold()\nslot = [GemRB.GetSlotItem(1, s) for s in GemRB.GetSlots(1, SLOT_INVENTORY) if GemRB.GetSlotItem(1, s)['ItemResRef'].upper() == 'DI02284'][0]\nassert slot['Flags'] & 1, 'axe still unidentified'\nreal = GemRB.GetString(GemRB.GetItem('DI02284')['ItemNameIdentified'])\nassert real in GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText(), 'result text lacks the real name'\nassert GUISTORE.Selected() == 0, 'identified item still marked'",
       "label": "identifying the axe at Kel costs 500 gold and reveals its real name"
     },
     {

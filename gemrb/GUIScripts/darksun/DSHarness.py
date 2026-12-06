@@ -256,7 +256,7 @@ def _MenuTick():
 		Emit("key", key=st["key"], delay=st.get("delay", 300))
 		_AwaitDriver(now, st.get("time", 1000))
 	elif k == "press":
-		err = Press(st["press"], st.get("mouse", S["sc"].get("press_mouse", True)))
+		err = Press(st["press"], st.get("mouse", S["sc"].get("press_mouse", True)), st.get("right", False))
 		if err:
 			Emit("fail", step=S["menu_idx"], msg="press %s: %s" % (st["press"], err))
 			Finish("press failed")
@@ -314,7 +314,7 @@ def _ButtonText(c):
 	return t
 
 
-def Press(target, mouse=False):
+def Press(target, mouse=False, right=False):
 	"""Menu step {"press": [window alias, control ID | button text]}: bind F12 as the button's window
 	hotkey and have the driver press F12, so GemRB's own key dispatch runs the button's action (the
 	OnPress binding); GemRB ignores it unless the window has the key focus and the button is visible and
@@ -328,10 +328,14 @@ def Press(target, mouse=False):
 	A mouse press may also click a TextEdit, to give it the key focus before a "type"
 	(clicking a button takes the focus from it, as for a player). Posted clicks once seemed lost in the
 	menus; the cause was the doubled MenuTick timer (task chargen-press-mouse-click). The step's default
-	is mouse; "mouse": false keeps the F12 path."""
+	is mouse; "mouse": false keeps the F12 path.
+	right ("right": true on the step): a right click instead (a mouse press only), for a button's
+	OnRightPress, e.g. a store row's item info (store-harness-helpers)."""
 	from GUIDefines import IE_GUI_VIEW_INVISIBLE, IE_GUI_VIEW_DISABLED
 	from GUIClasses import GButton, GTextEdit
 	alias, which = target
+	if right and not mouse:
+		return "a right press needs the mouse path (drop \"mouse\": false)"
 	win = GemRB.GetView(alias)
 	if not win:
 		return "no window " + alias
@@ -371,7 +375,7 @@ def Press(target, mouse=False):
 			return "button centre (%d,%d) is off the screen" % (x, y)
 		_Sentinel(win)
 		Emit("click", at="%s/%s" % (alias, which), dx=x - sw // 2, dy=y - sh // 2, w=sw, delay=100, then="f11", hold=0,
-		     win=[f["x"], f["y"], f["w"], f["h"]])
+		     win=[f["x"], f["y"], f["w"], f["h"]], right=bool(right))
 		return None
 	# GEM_FUNCTIONX(12): window hotkeys run before the focused control (a TextEdit) sees the key; binding
 	# it again in the same window replaces the old one, stale ones in other windows never get the key
@@ -1472,7 +1476,7 @@ def _Tick():
 	if k == "press":
 		# press a button of an in-game window (e.g. ["DSPAUSE", "Save game"]), as the menu step does; a
 		# press that quits to the start menu (the pause menu's Main menu) acts as a "to_menu" step
-		err = Press(st["press"], st.get("mouse", S["sc"].get("press_mouse", True)))
+		err = Press(st["press"], st.get("mouse", S["sc"].get("press_mouse", True)), st.get("right", False))
 		if err:
 			Emit("fail", step=S["step"], msg="press %s: %s" % (st["press"], err))
 			Finish("press failed")
