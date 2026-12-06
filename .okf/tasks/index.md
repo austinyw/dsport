@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at db91944: **1895** untranslated GPL sites (no change since d132d86); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at db91944: **4878** untranslated GPL sites (no change since d132d86); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 596 of 822 tasks done (+10 done, +2 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 597 of 823 tasks done (+11 done, +3 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -70,7 +70,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Thieves: BG-style stealth mode (Hide in Shadows / Move Silently), so backstab has an "unaware" target](thief-stealth-mode.md) - 2e backstab needs a target that is unaware of the thief. Athasian thieves have Move Silently and Hide in Shadows (Campaign Setting p167), which is what BG's stealth mode uses; GemRB already backstabs from that hidden state. Bring the stealth action to the darksun action bar. (P4, M)
 * [UI mix: lay out the in-game screen (DS panels with BG2 sidebars, action bar)](ui-mix-layout.md) - Design the in-game screen that mixes DS1 and BG2: where the portraits, menu buttons, action bar and message log sit, and which DS1 art frames them. Deliver mockups for the user to choose from. (P4, M)
 * [Push and open the PR: GameScript stops at a truncated or out of step script block](upstream-bcs-truncated-eof-submit.md) - The user pushes pr-bcs-truncated-eof (stacked on pr-bcs-null-response-set) and opens the issue and PR prepared by upstream-bcs-truncated-eof; a short session records the links. (P4, XS)
-* [arena_opening and party_member_vanishes: UNTIL GN003 = 2 still times out, even at -j4](arena-stage2-until-flaky.md) - The stage-2 until (whole party out of the pen) times out about once in six full runs at any -j from 4 to 12; the earlier fixes lengthened waits but it is not a load flake. (P5, S)
 * [Dialog portrait switching](dialog-portrait-switch.md) - Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker's dialog uses several, not only the speaker's main portrait. (P5, M)
 * [Party death: give the port a working death screen and the original game-over rule](ds-party-death-screen.md) - GUIWORLD.DeathWindowEnd fails in the port (LoadWindow 17: "win cannot be null"), so the game pauses with no window after a party death; the port also ends the game on Player1's death (protagonist mode 1), which may not be what DS1/DS2 do. (P5, M)
 * [DS1: convert the 18 scroll spells without an SPL so their scrolls can be copied](ds1-scroll-spells-spl.md) - Only Turn Pebble to Boulder (DSSP054) of the 19 DS1 wizard scroll spells has an SPL, so the other 18 scrolls stay plain items with no cast or learn header. Convert those spells in tools/spells.py. (P5, L)
@@ -233,6 +232,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
 * [Push and open the MapReverb profile gaps PR](upstream-mapreverb-profile-gaps-submit.md) - The user pushes pr-mapreverb-profile-gaps to origin, opens the issue, then the PR (Fixes #<issue>), then puts the PR number into the issue's last line. A short session then checks both and records the links. (P5, XS)
 * [Upstream PR: mono Bink audio gets zero channels](upstream-bik-mono-audio.md) - BIKPlayer never reads the track's channel count: header.channels is only set to 2 by the stereo flag and stays 0 for mono tracks, so mono DCT audio decodes no channels and mono RDFT audio gets a zero sample rate and frame length. Default it to 1 as ffmpeg does; needs a mono Bink sample to test. (P9, S)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### other
+* [party_member_vanishes: say which member is still in the pen when GN003 = 2 times out](party-member-vanishes-stage2-probe.md) - The one -j4 GN003 timeout in party_member_vanishes (45 s, walk normally 8.5 s) left no trace of who stayed in the pen; add a per-member probe that only matters on failure. (P6, S, from arena-stage2-until-flaky)
 
 ## Done
 
@@ -646,6 +652,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Choose how area changes get the DS load screen](area-change-load-screen.md) - Stock GemRB shows the load screen only for the first area of a game: every later area loads with loadscreen = false. The user picks the route: upstream MR, a port-side picture on entering a new area, or first load only. (P5, S)
 * [Show the DS load screen on area changes (the chosen route)](area-change-load-screen-build.md) - Build whichever route the user picks in area-change-load-screen so a region change shows DS2's clawed hand and orb, with a scenario that leaves an area. (P5, S)
 * [Scenario arena_opening is flaky under parallel runs](arena-opening-flaky.md) - arena_opening failed once in harness --all -j4 at "both copies of 269 died" (21/22 expects) and passed on the rerun; likely a timing or combat-roll race. (P5, S)
+* [arena_opening and party_member_vanishes: UNTIL GN003 = 2 still times out, even at -j4](arena-stage2-until-flaky.md) - The stage-2 until (whole party out of the pen) times out about once in six full runs at any -j from 4 to 12; the earlier fixes lengthened waits but it is not a load flake. (P5, S)
 * [bout_pacing fails about 1 run in 3: the rampager outlives Celgor's spells and kills him](bout-pacing-celgor-dies.md) - On main after spell-area-size-check, bout_pacing failed "the rampager dies" and "Celgor survives" in 3 of 6 single runs (with and without the spell-hit-animations override files): Celgor's spells did 120 damage, the rampager lived and a critical for 18 killed him. (P5, M)
 * [Scenario bout_pacing is flaky under parallel runs](bout-pacing-flaky.md) - bout_pacing failed once in harness --all -j4 (Celgor died in round 1, so the "bout still on after one round" expects failed) and passed on the rerun: its expects depend on dice rolls. (P5, S)
 * [Build check: every creature animation has a BAM for each stance](build-check-stance-bams.md) - Stock GemRB crashes on PlaySequence/SetSequence when the stance BAM is missing; the build should fail (or warn) when any CRE in the port uses an animation id whose stance BAMs are not all shipped. (P5, M)

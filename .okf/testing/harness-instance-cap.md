@@ -52,7 +52,9 @@ The best two again while `build_game.py ab` ran back to back into another build 
   scenarios (`UNTIL Global("GN003","GLOBAL",2)` in arena_opening / party_member_vanishes; `click: the target
   is off screen` in exit_side_effects / click_look): those are not load flakes, they fail at N = 4 too
   ([arena-stage2-until-flaky](/tasks/arena-stage2-until-flaky.md),
-  [click-offscreen-flaky-j8](/tasks/click-offscreen-flaky-j8.md)).
+  [click-offscreen-flaky-j8](/tasks/click-offscreen-flaky-j8.md)). Since arena-stage2-until-flaky (2026-12-05)
+  arena_opening's GN003 until has 45 s: its walk out of the pen takes 8.7-11.2 s, which left under 1 s of its old
+  12 s budget, so a loaded game timed out there.
 - N = 16 is where load shows: wall time stops falling (190-361 s) and rerun-passes jump to 2 and 6 in
   scenarios that never flake below it.
 - The task's rule ("highest N with no rerun-pass in all runs") picks nothing, since the baseline flakes exist at
