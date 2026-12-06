@@ -67,23 +67,37 @@ MIN_ROLL = {'ds1': 0, 'ds2': 1}
 TOUCH_RANGE = 4
 TIMER, ROUND = 'DSCASTRD', 6
 
-# DS2 monster-faction infighting (task ds2-faction-infighting; .okf/gameplay/allegiance-hostility.md). DS2's
-# hostility matrix (EXE 0x237dd): {2,7,8} fight {3,4,6,8..11}, {3,9,10} fight {2,5,6,8,11}. IE's EA covers the
-# party's side; the faction-vs-faction part is these blocks, after the plain attack (a hostile still takes the
-# party first). A faction creature carries its allegiance in SPECIFIC (translate.core.ds2_specific); 7 has no
-# mark, so it is "ENEMY with SPECIFIC 0" (DS1 creatures never carry a faction mark, so none is a foe of theirs).
-# Port decisions: 8 does not attack 8 (the matrix says it would, but scripts set whole groups to 8 together,
-# e.g. GPL 66's three Draxans); 2/3 do not attack the party's side 4/5/6 (no faction mark on those).
-FACTION_FOES = {2: (3, 8, 9, 10, 11), 7: (3, 8, 9, 10, 11), 8: (3, 9, 10, 11),
-                3: (2, 8, 11), 9: (2, 8, 11), 10: (2, 8, 11)}
+# DS2 monster-faction infighting (tasks ds2-faction-infighting, ds2-faction-matrix-gaps;
+# .okf/gameplay/allegiance-hostility.md). Exact symmetric hostility matrix from DS2 DSUN.EXE 0x23821-0x23992:
+#   - 0x23821: A.allegiance == B.allegiance -> never hostile (so 8 never fights 8).
+#   - Symmetric over three bitmask pairs:
+#       {0,4,5,6} vs {7,8,9,10,11}  (0x0071 vs 0x0f80) — covered by IE ALLY <-> ENEMY (NearestEnemyOf)
+#       {2,7,8}   vs {3,4,6,10,11}  (0x0184 vs 0x0c58) — 0x0c58 has NO bit 8 or 9
+#       {3,9,10}  vs {2,5,6,8,11}   (0x0608 vs 0x0964)
+# Every fighting DS2 allegiance (2..11) carries its value in CRE SPECIFIC (translate.core.DS2_FACTIONS; DS1
+# creatures all carry 0 so these blocks never fire in DS1). Below are every hostile pair not already covered by
+# IE's ALLY <-> ENEMY, verified 12x12 against DSUN.EXE in --selftest. No DS2 creature with allegiance 2 or 3 has
+# a spell set, so neutral faction casters do not occur.
+DS2_MATRIX_OFF = 0x2383b
+FACTION_FOES = {
+    2: (3, 4, 6, 9, 10, 11),
+    3: (2, 5, 6, 7, 8, 11),
+    4: (2,),
+    5: (3,),
+    6: (2, 3),
+    7: (3, 10, 11),
+    8: (3, 9, 10, 11),
+    9: (2, 8, 11),
+    10: (2, 7, 8, 11),
+    11: (2, 3, 7, 8, 9, 10),
+}
 
 
 def faction_blocks():
     out = []
     for a, foes in FACTION_FOES.items():
-        me = ['Allegiance(Myself,ENEMY)', 'Specifics(Myself,0)'] if a == 7 else [f'Specifics(Myself,{a})']
         for f in foes:
-            out.append(block(me + [f'See([0.0.0.0.{f}])'], ['Attack(LastSeenBy(Myself))']))
+            out.append(block([f'Specifics(Myself,{a})', f'See([0.0.0.0.{f}])'], ['Attack(LastSeenBy(Myself))']))
     return out
 
 HEAD = '''// Generic combat AI for every converted creature (CRE default script slot 0x268; actors.py).
@@ -204,6 +218,25 @@ def script_pick(have, rng, game='ds1'):
     return picks[0] if picks else None
 
 
+def ds2_exe_matrix():
+    """DS2 DSUN.EXE's 3 hostility bitmask pairs (0x2383b-0x238ca), or None without a DS2 install."""
+    try:
+        import creature_spells
+        exe = open(creature_spells.exe_path(True), 'rb').read()
+    except (OSError, AttributeError, ImportError):
+        return None
+    masks, chunk, i = [], exe[DS2_MATRIX_OFF:DS2_MATRIX_OFF + 0x98], 0
+    while i < len(chunk) - 8 and len(masks) < 6:
+        if chunk[i:i + 6] == b'\xb8\x01\x00\xd3\xe0\xa9':
+            imm = int.from_bytes(chunk[i + 6:i + 8], 'little')
+            masks.append({b for b in range(12) if imm & (1 << b)})
+            i += 8
+        else:
+            i += 1
+    assert len(masks) == 6, masks
+    return [(masks[0], masks[1]), (masks[2], masks[3]), (masks[4], masks[5])]
+
+
 def ds2_exe_weights():
     """DS2 DSUN.EXE's 235 SpellWeights ([SPIN id - 1], signed), or None without a DS2 install."""
     try:
@@ -250,6 +283,18 @@ def selftest():
         bad = {s: (w, exe[s]) for s, w in DS2_WEIGHTS.items() if exe[s] != w}
         assert not bad, f'DS2_WEIGHTS vs DSUN.EXE: {bad}'
         print(f'  DS2_WEIGHTS match DSUN.EXE ({len(DS2_WEIGHTS)} set spells)')
+    mat = ds2_exe_matrix()
+    if mat is None:
+        print('  (no DS2 install: FACTION_FOES not checked against DSUN.EXE)')
+    else:
+        from translate.core import DS2_ALLEGIANCE_EA
+        for a in range(12):
+            for b in range(12):
+                in_exe = (a != b) and any((a in x and b in y) or (b in x and a in y) for x, y in mat)
+                ea_a, ea_b = DS2_ALLEGIANCE_EA.get(a, 128), DS2_ALLEGIANCE_EA.get(b, 128)
+                in_port = (ea_a == 4 and ea_b == 255) or (ea_a == 255 and ea_b == 4) or (b in FACTION_FOES.get(a, ()))
+                assert in_exe == in_port, f'FACTION_FOES mismatch ({a},{b}): exe={in_exe} port={in_port}'
+        print('  FACTION_FOES + DS2_ALLEGIANCE_EA match DSUN.EXE 12x12 matrix')
     print('dscombat selftest: ok')
 
 
