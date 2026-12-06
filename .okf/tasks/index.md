@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 87381930: **1832** untranslated GPL sites (no change since c80f141d); 577 conditions assumed true, 392 bodies skipped. Biggest: condition: comparison (...) 432, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 87381930: **4703** untranslated GPL sites (no change since c80f141d); 1202 conditions assumed true, 846 bodies skipped. Biggest: assignment not expressible 967, condition: comparison (...) 917, condition: lnum[N] holds a value the engine computed 451.
-* **Progress**: 637 of 869 tasks done (+51 done, +49 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 638 of 869 tasks done (+52 done, +49 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -23,7 +23,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Ready (no open dependencies)
 
 * [DS2 scenarios time out under machine load: D2RG44 load stall (ds2_death_give, ds2_journal_end) and slow starts (ds2_allegiance)](ds2-d2rg44-load-hang.md) - Since about 02:30 on 2026-12-06, with 8-16 GemRB instances running, ds2_death_give and ds2_journal_end stall entering D2RG44 past their timeouts and ds2_allegiance reaches ready at 53 s of its 60 s; main fails the same way. Find out where the time goes and make the DS2 suite pass at the machine's slot cap. Merged with harness-ds2-load-timeout and ds2-d2rg44-load-timeout (2026-12-06). (P1, M)
-* [Scenarios whose expect reads back a value the scenario set](scenario-self-set-expects.md) - A scan found 24 scenarios with an expect on a global the scenario itself set to that value; check each and make it test the translated behaviour. (P2, M)
 * [Store scenarios use the real buttons; drop the Harness* helpers from DSStore.py](store-harness-helpers.md) - DSStore.py ships HarnessTrade, HarnessIdentify, HarnessDrink and HarnessInfo, test-only entry points the store scenarios call instead of pressing controls. (P2, S)
 * [Board: name the actual scenario files in tasks that touch bare tests/scenarios](touches-name-scenario-files.md) - 52 ready tasks list the whole tests/scenarios folder in touches, so one held scenario file blocks all of them; name the files instead. (P2, M)
 * [Death: DS1 knocks a PC out at 0 HP and kills at -10; the port kills at 0](death-unconscious-band.md) - DS1: 0 HP = unconscious (dying), -10 or less = dead, and damage of HP + 10 or more kills outright. GemRB (BG2) kills at 0 HP. The user decides which way the port goes; then build it. (P3, M)
@@ -369,6 +368,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [OTHER register set at runtime](runtime-other-register.md) - gname[8] (OTHER) set by engine calls (GETPARTY, nearest-object searches, combat) is unknown at translation time: 52 FOLLOW TODOs in GPL 47@0x0676 plus the HUNT/SET_ALLEGIANCE/GETXY leftovers of other-object-register. (P2, M)
 * [Area init after loading a save](save-load-area-init.md) - Loading a save inside an area does not re-run the init (DS_AREA is saved); check what DS did. (P2, S)
 * [New scenarios must fail on the build without the change](scenario-fails-without-fix.md) - Only about 4% of done runs showed their new scenario failing without the fix; let the harness prove it against main and the finish gate require it. (P2, M)
+* [Scenarios whose expect reads back a value the scenario set](scenario-self-set-expects.md) - A scan found 24 scenarios with an expect on a global the scenario itself set to that value; check each and make it test the translated behaviour. (P2, M)
 * [Script dialog portraits](script-dialog-portraits.md) - Script-started dialogs run on Player1, so GemRB shows the PC's face; show the portrait DS gives them (SHOW_PIC), or none for narration. (P2, M)
 * [Fresh GPL locals in script handlers](script-fresh-locals.md) - Talk dialogs now start GPL locals at 0 (dlgbuild fresh_locals); check whether bafbuild handlers need the same. (P2, M)
 * [Semyon re-offers to be untied after freeing](semyon-offer-check.md) - Bug (user-confirmed): freed Semyon (319) still offers "Should I untie you?/I'll free you!"; fix the lflag 27/7 translation. (P2, S)
