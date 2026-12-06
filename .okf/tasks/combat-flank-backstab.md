@@ -32,5 +32,10 @@ Pick the nearest GemRB form (e.g. `backstab.2da` with DS1's multipliers and GemR
 - DS1's rule (+2 from the direction the target was last hit from, thief +2 more and backstab damage with a small weapon) is a computer version of the rear attack; GemRB has neither the rear bonus nor a backstab without invisibility.
 
 ## Decision (user, 2026-12-06)
-Implement the 2e rear attack: +2 to hit from behind, and the attack ignores the defender's shield (and, per 2e, its Dexterity AC bonus). Decide "behind" from the defender's facing (not DS1's last-hit direction, unless the facing route cannot work; then say why).
+Implement the 2e rear attack: +2 to hit from behind, and the attack ignores the defender's shield. The defender keeps its Dexterity AC bonus (see the Player's Handbook check below: only a backstab removes it). Decide "behind" from the defender's facing (not DS1's last-hit direction, unless the facing route cannot work; then say why).
 Backstab is split off: deciding "unaware" needs a sneak mode, and Hide in Shadows / Move Silently are Athasian thief skills, so BG's stealth mode comes in as [thief-stealth-mode](/tasks/thief-stealth-mode.md). This task does not do backstab.
+
+## Checked in the Player's Handbook (`tsr-2101-player-s-handbook`) (2026-12-06)
+- p181, combat modifiers: "Rear attack +2".
+- p156, Shields: "A shield is useful only to protect the front and flanks of the user. Attacks from the rear or rear flanks cannot be blocked by a shield (exception: a shield slung across the back does help defend against rear attacks)." So "behind" is the rear and rear flanks; the side (flank) still gets the shield.
+- The Dexterity bonus is lost only to a backstab (p87), not to every rear attack: the earlier "and its Dexterity AC bonus" (written from memory) was wrong and is corrected above.

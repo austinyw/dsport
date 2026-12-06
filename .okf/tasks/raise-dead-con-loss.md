@@ -35,3 +35,8 @@ Convert RAISE DEAD (`tools/spells.py`) with GemRB's raise opcode plus a permanen
 
 ## Decision (user, 2026-12-06)
 Promoted, with the books' rules as the reference: the resurrection survival roll from the Campaign Setting's Table II (p137, by Constitution), 1 Constitution lost per raise, and no more raises than the character's starting Constitution. Needs a raise spell in the port first (or a temple raise); file that if it is missing.
+
+## Checked in the Player's Handbook (`tsr-2101-player-s-handbook`) (2026-12-06)
+- p491, Raise Dead (priest 5th, necromantic sphere): "The raised person must roll a successful resurrection survival check to survive the ordeal (see Table 3: Constitution) and loses 1 point of Constitution." "A character's starting Constitution is an absolute limit to the number of times he can be revived by this means." The raised person "has 1 hit point when raised" and needs "one full day of rest in bed for each day or fraction he was dead". Time limit: one day dead per priest level. Races: dwarf, gnome, half-elf, halfling or human, others at the DM's option (decide Athas's elves, half-giants, muls, thri-kreen).
+- p32 and p214: the survival roll uses the current Constitution; a failed roll means dead for good ("Only divine intervention can bring such a character back again").
+- On Athas use the Campaign Setting's Table II (p137) survival percentages instead of the PHB's Table 3.
