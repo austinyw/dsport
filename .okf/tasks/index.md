@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 7c457425: **1895** untranslated GPL sites (no change since db91944); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 923a3e1f: **4878** untranslated GPL sites (no change since db91944); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 605 of 829 tasks done (+19 done, +9 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 606 of 830 tasks done (+20 done, +10 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -162,7 +162,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: check the faction matrix cases the port skips (8 vs 8, 2/3 vs the party side, neutral casters)](ds2-faction-matrix-gaps.md) - ds2-faction-infighting left three DS2 hostility-matrix cases out: 8 attacking 8, 2/3 attacking the party side 4/5/6, and a NEUTRAL faction caster casting at its foes. Check them in DS2 and port the ones it really does. (P8, S)
 * [Drop the IsDualClassed monkey-patch once GemRB ships the fix](dualclass-drop-guicommon-patch.md) - After a GemRB release contains the IsDualClassedDetailed bit-scan fix, delete _IsDualClassedDS, _IsDualClassedDetailedDS, PatchGUICommon and Game.FixGUICommon. (P8, S)
 * [Drop DSCOMBAT's ForceMarkedSpell(1) once GemRB ships the HaveSpellRES fix](havespellres-workaround-drop.md) - DSCOMBAT puts ForceMarkedSpell(1) before its HaveSpellRES checks only because GemRB returned false without a marked spell (gemrb#2602). Once the GemRB the port ships has the fix, remove it and rerun the casting scenarios. (P8, XS)
-* [Make Lightning Bolt a 10-cell line centred on the target point](spell-area-line-centred.md) - DS1 Lightning Bolt is a 2.5 x 10 cell box centred on the aimed point along the line of fire; the port PEF_LINE runs from the caster to the point. Find a GemRB projectile setup that matches. (P8, M)
 * [Rendered sprites: two-handed hold for polearm, staff and two-handed attacks](sprite3d-two-handed-hold.md) - The 2H attack suffixes (A2 A4 A6) reuse the one-handed swings, so a halberd or staff is held in the right fist alone; key a two-handed grip and render it for the 2H sequences. (P8, M)
 * [Upstream: equipping a worn item with no animation code clears the shield overlay](upstream-equip-item-clears-shield.md) - Inventory::EquipItem calls UpdateShieldAnimation for every SLOT_EFFECT_ITEM item whose code is not an armour level (rings, boots, belts too), blanking ShieldRef; check it in a BG game and open an issue/PR if it reproduces. (P8, S)
 * [Upstream: HasInnateAbility checks the Sender, its own function is never registered](upstream-hasinnateability-unused.md) - GemRB maps the "hasinnateability" trigger to GameScript::HaveSpell, so HasInnateAbility(O,S) looks at the Sender's spellbook, not O's; GameScript::HasInnateAbility (Triggers.cpp) targets O but is dead code. Check against IESDP and prepare an upstream fix. (P8, S)
@@ -237,6 +236,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Re-check the READ FIRST pitfalls line after 10 runs that got one](read-first-pitfalls-usage-recheck.md) - Only 1 of 36 worker runs got a pitfalls line by 2026-12-06; once about 10 runs have one, measure again whether it is opened and right, and tune or drop kb.pitfall_hits. (P4, S, from read-first-pitfalls-usage)
 
 ### other
+* [Draw the Lightning Bolt box](spell-line-bolt-visual.md) - Since spell-area-line-centred the Lightning Bolt PRO is a GemRB wall (PEF_WALL) with no visual: only the per-target hit effect shows. Give it a bolt along its box as DS1 draws it. (P9, S, from spell-area-line-centred)
 * [party_member_vanishes: say which member is still in the pen when GN003 = 2 times out](party-member-vanishes-stage2-probe.md) - The one -j4 GN003 timeout in party_member_vanishes (45 s, walk normally 8.5 s) left no trace of who stayed in the pen; add a per-member probe that only matters on failure. (P6, S, from arena-stage2-until-flaky)
 
 ## Done
@@ -827,6 +827,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 tracks 22-36 and 41: use the unplayed music in the port?](ds2-class2-songs-decision.md) - The original 1.10 never plays CD tracks 22-36 (DJ class-2 songs) or 41 (5.FLI); the user decides whether the DS2 port uses them. (P8, S)
 * [DS2: monster faction infighting (allegiances 2, 3, 8..11)](ds2-faction-infighting.md) - IE has one ally/enemy axis; DS2 allegiances 2/3/8..11 fight each other (hostility matrix at DS2 EXE 0x237dd). ds2-allegiance-ea collapses 2/3 to NEUTRAL and 8..11 to ENEMY, so these fights never happen. (P8, M)
 * [DS2 SPST: confirm the spellbook bit order with a save](ds2-spst-bit-order-check.md) - ds2-roster-spells-records reads SPST LSB first (bit n = DS2 SPIN n + 1) because that gives the roster a canonical book; confirm with a DS2 save made after a preserver learns one known spell. (P8, S)
+* [Make Lightning Bolt a 10-cell line centred on the target point](spell-area-line-centred.md) - DS1 Lightning Bolt is a 2.5 x 10 cell box centred on the aimed point along the line of fire; the port PEF_LINE runs from the caster to the point. Find a GemRB projectile setup that matches. (P8, M)
 * [Spell damage shows and sounds like DS1 (hit animation and sound per element)](spell-hit-effects-ds1.md) - spell-hit-animations silenced GemRB's BG2 hit effects (damage.2da of *, silent FIRE.wav, HIT_05-07.wav). Find what DS1 itself plays when a spell hits (DSUN.EXE, the spell's element) and ship that instead. (P8, M)
 * [Store window: confirm the ragged band colour with a DS1 capture](store-window-ds1-band.md) - The DS2 captures cannot settle whether BMP 13001's outer ragged band is dark red in the running DS1; one DS1 inventory/SELL screenshot would. (P8, S)
 * [Review token-heavy work](token-usage-review.md) - Periodically find token-heavy tasks and replace them with local tools that print compact results. (P8, S)
