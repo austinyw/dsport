@@ -33,3 +33,6 @@ Find how GemRB can turn off critical damage for every attacker (an option, a tab
 
 ## Decision (user, 2026-12-06)
 No doubling: a natural 20 always hits (and a natural 1 always misses) with normal damage, as in DS1 and core 2e. Remove GemRB's critical double damage for the port.
+
+## Checked in the Player's Handbook (`tsr-2101-player-s-handbook`) (2026-12-06)
+p182: "No matter what number a character needs to hit, a roll of 20 is always considered a hit and a roll of 1 is always a miss, unless the DM rules otherwise." The book has no critical-damage rule. (The library's `dungeonmastersguide` is the 3rd-edition DMG, with threat ranges and multipliers: not a 2e source.)

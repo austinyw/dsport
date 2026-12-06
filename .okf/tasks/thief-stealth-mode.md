@@ -30,3 +30,8 @@ generated:
 
 ## Done when
 A thief can enter stealth from the action bar, a backstab from it deals the 2e multiplier, a scenario proves both, and the full DS1 suite passes.
+
+## Checked in the Player's Handbook (`tsr-2101-player-s-handbook`) (2026-12-06)
+- p87: backstab needs the thief "behind his victim and the victim must be unaware that the thief intends to attack him. If an enemy sees the thief, hears him approach from a blind side, or is warned by another, he is not caught unaware" (the rear attack bonus still applies then). A backstab gets "+4 modifier for rear attack and negate the target's shield and Dexterity bonuses".
+- p87-88: the multiplier applies to the weapon's damage before Strength and magic bonuses; only to the first attack; the victim must be generally humanoid with a definable back, and reachable.
+- Table 30 (p88): levels 1-4 x2, 5-8 x3, 9-12 x4, 13+ x5. Check the port's backstab table and GemRB's backstab rules against all of these.
