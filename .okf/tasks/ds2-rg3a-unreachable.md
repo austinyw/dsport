@@ -3,7 +3,7 @@ type: task
 title: 'DS2: D2RG3A unreachable from D2RG32 (D2RG39 has no exits)'
 description: 'tools/area_reach.py on a DS2 build (main 2026-12-04 and the ds2-ward-door-stairs branch) reports D2RG3A not reachable: its only edge is D2RG3A -> D2RG39 (S09607F2), and D2RG39 has no outgoing edge. ds2-region-reachability reported 17/19 with only D2RG43/44 out, so this is new or was hidden.'
 status: draft
-task_state: done
+task_state: needs-user
 parent: ds2-ward-door-stairs
 priority: 3
 size: S
@@ -46,3 +46,15 @@ Reasons: Add the TODO-site delta that `.okf/tasks/todo-burndown-metric.md` and A
 - check-loosened: pass - `git diff main...HEAD -- tests/` is empty, so no existing expect, wait or timeout was touched.
 - check-todo-delta: fail - the task's Result records no before/after TODO totals, and `todo_summary.py ds2` gives 4909 sites on this branch against 4878 for main's build (+31), with no reason given.
 - check-followups: pass - the new task ds2-rg39-passage-facing covers the D2RG39 passage's facing test, which is separate from this task's reachability goal that Winchester's tunnel now meets.
+
+### Verifier fail 2 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused: ds2-rg3a-unreachable: ds2: flaky (passed only on rerun): ds2_death_give, ds2_journal_end ds2-rg3a-unreachable: merge refused (nothing merged), the suite gate (finish-suite-gate): task ds2-rg3a-unreachable has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - `tools/area_reach.py work/ds2/src` (build stamp c377618f; translator code is unchanged since 7120be70) prints `from D2RG32: 19/19 areas reachable; not reachable: none`.
+- check-scenarios: n/a - `git diff main...HEAD --stat -- tests/ tools/` lists only the three tools/translate files, so no scenario was added or changed.
+- check-loosened: pass - nothing under tests/ differs from main, so no existing expect, wait or timeout was loosened or removed.
+- check-todo-delta: pass - the Result now records DS1 1895 -> 1881 and DS2 4878 -> 4909 with a stated reason; I got 4909/1881 from `todo_summary.py ds2`/`ds1` on this branch and 4878/1895 from `--main`, and comparing `todo_rgn3E.txt` with main's build shows the GPL196 `lnum[11] ==/!= gname[4]` and GPL197 `gname[4] == 62` "body skipped" sites gone, replaced by the GOXY, CLONE, RAND and `>` sites inside those bodies, as the Result says.
+- check-followups: pass - the only task this branch files, ds2-rg39-passage-facing, covers the D2RG39 passage's facing test, which is separate scope because reaching D2RG3A is already met through Winchester's tunnel.
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
