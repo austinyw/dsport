@@ -3,7 +3,7 @@ type: task
 title: 'Temples: healing and other cleric spells for money (BG2 temple screen)'
 description: 'A temple screen where the party pays for healing, cure disease and other cleric spells.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 5
 size: M
 depends_on: [/tasks/store-service-screens.md]
@@ -60,3 +60,5 @@ Reasons: the verifier passed it, but session.py finish refused: rge refused (not
 - check-followups: pass - `neutralize-poison-ds-poison` (the DS Poison spell's delayed kill is not stopped by Neutralize Poison) and `linara-healing-story-gating` (show the healing reply only in fitting story states) are new scope beyond "a healer sells healing and one cure".
 
 **Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
+
+**Answer (user session, 2026-12-06):** fixed by hand: merged main, rebuilt DS1 and DS2, reran `--prove temple_services` and both suites for fresh receipts.
