@@ -17,6 +17,8 @@ generated:
 
 # ship: cherry-pick #2616 (NextTriggerObject)
 
+**Folded into [ship-merged-upstream-fixes-1206](/tasks/ship-merged-upstream-fixes-1206.md)** (2026-12-06), which cherry-picks #2616 with the other ten merged fixes; that task sets this one `done`.
+
 ## Goal
 `ship-install` evaluates the trigger after `NextTriggerObject(X)` as X, like GemRB master since #2616.
 

@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream PR: NextTriggerObject in text-compiled triggers (dialogs, EvaluateString)'
 description: 'The user pushes pr-next-trigger-object-text and opens the issue and PR prepared by upstream-next-trigger-object-text; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 3
 size: XS
 depends_on: [/tasks/upstream-next-trigger-object-text.md, /tasks/upstream-next-trigger-object-submit.md]
@@ -17,6 +17,9 @@ generated:
 # Push and open the PR: Upstream PR: NextTriggerObject in text-compiled triggers (dialogs, EvaluateString)
 
 Second half of the two-task shape ([GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md), "Who does what"): [upstream-next-trigger-object-text](/tasks/upstream-next-trigger-object-text.md) prepares the commit and texts.
+
+## Result (2026-12-06)
+Submitted by the user: issue https://github.com/gemrb/gemrb/issues/2642, PR https://github.com/gemrb/gemrb/pull/2643, **open** (mergeable, SonarCloud gate passed, no review yet). PR head `0152f25cf` = local `pr-next-trigger-object-text`; the issue ends with `A fix is ready: PR #2643.` Recorded in [GemRB reference](/reference/gemrb-reference.md) ([upstream-pr-sync-1206](/tasks/upstream-pr-sync-1206.md)). Review rounds, if any, are handled inline, not as tasks.
 
 ## Goal
 The PR for `pr-next-trigger-object-text` is open on github.com/gemrb/gemrb, with its issue, and both links are recorded.

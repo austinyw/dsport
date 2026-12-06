@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream: equipping a worn item with no animation code clears the shield overlay'
 description: 'The user pushes pr-equip-item-shield and opens the issue and PR prepared by upstream-equip-item-clears-shield; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: upstream-equip-item-clears-shield
 priority: 3
 size: XS
@@ -18,6 +18,9 @@ generated:
 # Push and open the PR: Upstream: equipping a worn item with no animation code clears the shield overlay
 
 Second half of the two-task shape ([GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md), "Who does what"): [upstream-equip-item-clears-shield](/tasks/upstream-equip-item-clears-shield.md) prepares the commit and texts.
+
+## Result (2026-12-06)
+Submitted by the user: issue https://github.com/gemrb/gemrb/issues/2638, PR https://github.com/gemrb/gemrb/pull/2639, **merged 2026-12-06** by lynx (merge `ba0b01c3a`), issue closed. PR head `31bd34e3e` = local `pr-equip-item-shield`; the issue ends with `A fix is ready: PR #2639.` Recorded in [GemRB reference](/reference/gemrb-reference.md) ([upstream-pr-sync-1206](/tasks/upstream-pr-sync-1206.md)).
 
 ## Goal
 The PR for `pr-equip-item-shield` (`D:\Downloads\gemrb\gemrb-wt\pr-equip-item-shield`, one commit on `upstream/master` 7ebfa5f18) is open on github.com/gemrb/gemrb, with its issue, and both links are recorded.
