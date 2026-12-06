@@ -10,6 +10,7 @@ parent: dialog-continue-button-art
 depends_on: []
 touches: [tests/scenarios/ds2_death_give.json, tests/scenarios/ds2_journal_end.json]
 tags: [testing, ds2, suite-fix]
+verify: [ds2_death_give, ds2_journal_end]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-06T03:20:00Z
@@ -46,4 +47,5 @@ Not a hang and not a path or branch issue. GemRB is still parsing the D2RG44 cre
 ## Open questions for the user
 1. Promote [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md) to `open` with priority 1? It is the only real fix, and players would see the same freeze when they enter the temple. The cause is the branch-budget unrolling that repeats the clone allegiance lines in about 3,300 units in DS438, so it is translator design work (size M), not a suite fix.
 2. Until it lands, every worktree's DS2 suite gate fails these two scenarios whenever many workers run at once. Which do you prefer: (a) run fewer workers in parallel (fewer than about 5 GemRB instances, where the trip takes 105-230 s), (b) have the suite gate skip or allow these two scenarios until the script-size task is done, or (c) `--force` merges that fail only these two?
-3. Should this task keep the 600/720 s timeouts? They already cover moderate load (trips of 229-370 s), and the suite takes longer only when a run would have failed anyway.
+3. This branch is **not merged**. `session.py finish` refuses it without a passing DS2 suite receipt, and with 16 GemRB running (04:58) the suite can't pass, because of this same problem. To merge it: run `harness.py --all --ds2` in the worktree on a quiet machine, then finish again (or `--force`, your call).
+4. Should this task keep the 600/720 s timeouts? They already cover moderate load (trips of 229-370 s), and the suite takes longer only when a run would have failed anyway.
