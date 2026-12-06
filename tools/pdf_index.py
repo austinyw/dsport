@@ -3,7 +3,7 @@
     python tools/pdf_index.py [--force]
     python tools/pdf_index.py --monster-list      markdown list of the stat-block pages (from the index)
 
-Reads   MAIN/2e pdfs/*.pdf (git-ignored, third-party: never commit them or their text)
+Reads   ROOT/2e pdfs/*.pdf (the workspace root, outside the repo; third-party: never commit them or their text)
 Writes  MAIN/work/2e-text/<book-slug>/p####.txt   one file per page (pdftotext -layout)
         MAIN/work/2e-text/index.txt                one line per hit: book<TAB>page<TAB>kind<TAB>caption
 Both live in the main checkout so every worktree shares one copy. A book is re-extracted only when
@@ -19,7 +19,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
 
-PDFS = os.path.join(paths.MAIN, '2e pdfs')
+PDFS = os.path.join(paths.ROOT, '2e pdfs')
 OUT = os.path.join(paths.MAIN, 'work', '2e-text')
 INDEX = os.path.join(OUT, 'index.txt')
 
@@ -102,7 +102,10 @@ def extract(pdf, dest, force):
         os.remove(os.path.join(dest, f))
     r = subprocess.run(['pdftotext', '-layout', '-enc', 'UTF-8', pdf, '-'], capture_output=True)
     if r.returncode != 0:
-        raise RuntimeError('pdftotext failed on %s: %s' % (pdf, r.stderr.decode('utf-8', 'replace')[:200]))
+        # a damaged PDF (broken xref table) may still give most pages: keep them, skip the book only if none came out
+        err = r.stderr.decode('utf-8', 'replace').strip().splitlines()[0][:120] if r.stderr.strip() else 'no message'
+        print('warning: pdftotext exit %d on %s (%s)%s' % (r.returncode, os.path.basename(pdf), err,
+                                                           '' if r.stdout.strip() else ': skipped'))
     pages = r.stdout.decode('utf-8', 'replace').split('\f')
     if pages and not pages[-1].strip():
         pages.pop()                                    # pdftotext ends the last page with \f
@@ -170,6 +173,8 @@ def main():
             dest = os.path.join(OUT, book)
             extract(os.path.join(PDFS, name), dest, force)
             files = sorted(os.listdir(dest))
+            if not files:
+                continue
             with_text = sum(1 for f in files if os.path.getsize(os.path.join(dest, f)) > 200)
             hits = index_book(book, dest, out)
             total_p += len(files)

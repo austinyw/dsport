@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: OpenAL EFX init misses filter errors and unchecked function pointers'
 description: 'OpenALBackend EFX init checks `AL_NO_ERROR != AL_NO_ERROR` after alGenFilters (always false) and never checks the alFilteri/alFilterf calls, so a failure leaves a pending AL error and hasEFX true; it also calls alFilteri/alFilterf/alEffect*/aux-slot pointers it never null-checks.'
 status: draft
-task_state: needs-user
+task_state: rejected
 priority: 8
 size: S
 depends_on: [/tasks/upstream-openal-sticky-reverb-error.md]
@@ -55,3 +55,6 @@ Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified f
 - **Result:** neither the always-false `AL_NO_ERROR != AL_NO_ERROR` check, the unchecked filter calls nor the missing null checks can be triggered by any implementation available here. Under "Everything verified for real" this is no PR yet.
 
 **Question for the user:** close this (and [upstream-openal-efx-init-checks-submit](/tasks/upstream-openal-efx-init-checks-submit.md)) as unverifiable, or name an OpenAL implementation/device where the EFX low-pass filter setup fails or an EFX function is missing while `ALC_EXT_EFX` and 2+ aux sends are reported (e.g. a hardware Creative device, Apple's or a console implementation), so it can be reproduced before and after. Recommendation: close; the typo is real but no known implementation reaches it.
+
+## Closed (user, 2026-12-06)
+Rejected: no OpenAL implementation available reaches the changed code, so no PR. [upstream-openal-efx-init-checks-submit](/tasks/upstream-openal-efx-init-checks-submit.md) is closed too; branch `pr-openal-efx-init-checks` is left unpushed.

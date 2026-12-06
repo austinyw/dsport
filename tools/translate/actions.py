@@ -81,7 +81,7 @@ def ds2_request(code, ins, env, chunk, ctx):
         if f == F49_FACING and isinstance(v, int):
             return _who_actions(who, f'Face({ds_facing_ie(v & 7)})'), None
         if f == F49_ALLEGIANCE and isinstance(v, int):
-            return set_allegiance(who, owner_id(ins.args[1], ctx, env), allegiance_ea(v, 'ds2'), ctx), None
+            return ds2_set_allegiance(who, owner_id(ins.args[1], ctx, env), v, ctx), None
         if f == F49_ID:                     # the object takes another id: it answers to that name from now on
             n = _object_id(ins.args[3])
             if n is None:
@@ -631,7 +631,9 @@ def map_action(ins, env, chunk, ctx):
         if code == 18:                      # SET_ALLEGIANCE(who, a): combat-record allegiance of the matches
             who, a = C.obj_ref(ins.args[1], env, chunk), C.static(ins.args[2], env, chunk)
             if who and isinstance(a, int):
-                return set_allegiance(who, owner_id(ins.args[1], ctx, env), allegiance_ea(a, ctx.game), ctx), None
+                if ctx.game == 'ds2':
+                    return ds2_set_allegiance(who, owner_id(ins.args[1], ctx, env), a, ctx), None
+                return set_allegiance(who, owner_id(ins.args[1], ctx, env), allegiance_ea(a), ctx), None
             return [], 'SET_ALLEGIANCE of a computed object/allegiance'
         if code == 15:                      # MOVE_CURSOR (DS pointer mode)
             return [], None
@@ -792,6 +794,25 @@ def door_actions(door, open_it):
 def allegiance_var(oid):
     """GLOBAL: the EA the last SET_ALLEGIANCE gave template `oid`; LOCALS: the EA a copy has applied."""
     return f'AL{oid}'
+
+
+def ds2_set_allegiance(who, oid, a, ctx):
+    """DS2 SET_ALLEGIANCE / SET_FIELD allegiance `a`: the EA, and the SPECIFIC faction mark DSCOMBAT's faction
+    blocks test (core.ds2_specific; 0 clears an earlier faction). Like the EA, a template's mark is also mirrored in
+    a GLOBAL (faction_var) that its CRE script applies (bafbuild.allegiance_blocks): it reaches every TRANSFORM/CLONE
+    copy, also one a TRANSFORM queues behind this action (GPL 97: ChangeSpecifics("DS224") runs before 224 exists)."""
+    s = C.ds2_specific(a)
+    acts = set_allegiance(who, oid, allegiance_ea(a, 'ds2'), ctx) + [f'ChangeSpecifics({who},{s})']
+    if oid is not None and abs(oid) in ctx.templates:
+        ctx.allegiances.setdefault(abs(oid), set()).add(('mark', s))
+        acts.append(f'SetGlobal("{faction_var(abs(oid))}","GLOBAL",{s + 1})')
+    return acts
+
+
+def faction_var(oid):
+    """GLOBAL: the DS2 faction mark + 1 the last SET_ALLEGIANCE gave template `oid` (0: never set); LOCALS: the
+    mark + 1 a copy has applied."""
+    return f'FS{oid}'
 
 
 def set_allegiance(who, oid, ea, ctx):

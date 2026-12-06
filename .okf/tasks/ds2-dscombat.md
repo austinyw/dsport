@@ -27,3 +27,5 @@ DS2 casters (Draxan, VA Members, Templars) pick and cast their DS2 set spells in
 
 ## Done when
 A DS2 scenario shows Draxan casting a set-7 spell at the party.
+
+Moved from [ds2-spell-effects](/tasks/ds2-spell-effects.md) (user, 2026-12-06): a DS2 scenario shows Aravinda casting Cure Serious Wounds on an ally and a set-8 Templar casting Steal Breath at the party, through their combat scripts (no `ForceSpellRES`), and the spells' effects land.

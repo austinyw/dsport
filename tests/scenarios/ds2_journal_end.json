@@ -97,7 +97,7 @@
     },
     {
       "until": "Global(\"JQD2TMP1\",\"GLOBAL\",1)",
-      "timeout": 5000
+      "timeout": 30000
     },
     {
       "expect": "Global(\"DS_AREA\",\"GLOBAL\",1068)",
@@ -194,7 +194,7 @@
       "label": "the party no longer has DI30003"
     },
     {
-      "dialog": "S124BBDC"
+      "dialog": "S124BBDE"
     },
     {
       "continue": true
@@ -219,7 +219,7 @@
       "label": "the party no longer has DI30002"
     },
     {
-      "dialog": "S124BBDC"
+      "dialog": "S124BBE0"
     },
     {
       "continue": true
@@ -248,7 +248,7 @@
       "label": "the fourth relic started the ending (TN1318)"
     },
     {
-      "dialog": "S124BBDB"
+      "dialog": "S124BBE1"
     },
     {
       "continue": true

@@ -3,7 +3,7 @@ type: task
 title: 'Verifier smoke test on Gemini: a done claim with a self-read-back scenario'
 description: 'End-to-end check of workers.py --verifier gemini (task-verifier-gemini): round 1 claims done with a scenario that only reads back its own SetGlobal, so the Gemini verifier must send it back (VERIFY-FAIL).'
 status: draft
-task_state: proposed
+task_state: rejected
 parent: task-verifier-gemini
 priority: 3
 size: S
@@ -29,3 +29,6 @@ This is the verifier's check: no scenario on this branch has an `expect` that on
 
 ## Expected log (for the user)
 `summary.log`: `DONE`, then `VERIFY-FAIL verifier-gemini-smoke` with `### Verifier fail 1` in the worktree's copy of this file; after the resume, `DONE` and `VERIFIED verifier-gemini-smoke ... merged`.
+
+## Closed (user, 2026-12-06)
+Rejected with its parent [task-verifier-gemini](/tasks/task-verifier-gemini.md): the default verifier stays `claude`.

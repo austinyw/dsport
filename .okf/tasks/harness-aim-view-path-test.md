@@ -3,7 +3,7 @@ type: task
 title: 'Harness aim: exercise the view-estimate path in a scenario'
 description: 'DSHarness.Aim falls back to the view estimate (aim: view) only when SDL garbage moves the mouse point, which no suite run hit yet. Add a way to force that path (e.g. a scenario key that ignores the mouse point) and a scenario that clicks by it, including a target by an area edge.'
 status: draft
-task_state: proposed
+task_state: open
 parent: harness-aim-view-position
 priority: 6
 size: S

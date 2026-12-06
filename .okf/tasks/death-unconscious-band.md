@@ -3,7 +3,7 @@ type: task
 title: 'Death: DS1 knocks a PC out at 0 HP and kills at -10; the port kills at 0'
 description: 'DS1: 0 HP = unconscious (dying), -10 or less = dead, and damage of HP + 10 or more kills outright. GemRB (BG2) kills at 0 HP. The user decides which way the port goes; then build it.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 3
 size: M
 parent: rules-ds-vs-bg2-audit
@@ -29,3 +29,6 @@ The policy says DS numbers where DS1 has them, and also "at least as deadly as D
 
 ## GemRB route (if DS)
 GemRB has no dying state for BG2-style games. Options: a permanent MinHP 1 effect plus a helpless state at 1 HP, removed when the overkill reaches 10; or an upstream option. Scenario: a PC hit to 0 falls unconscious and gets up when healed; one hit 10 past 0 dies.
+
+## Decision (user, 2026-12-06)
+Follow DS1: a PC at 0 HP is knocked out (unconscious, skips its turns), and dies at -10 HP. Build that (and decide in the task how HP between 0 and -9 recovers, e.g. healing brings them back); BG2's death at 0 goes.

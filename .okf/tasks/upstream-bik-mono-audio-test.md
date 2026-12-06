@@ -3,7 +3,7 @@ type: task
 title: 'Test the mono Bink audio fix and draft its PR'
 description: 'Once the user supplies a mono Bink sample, confirm the failure on upstream master and the fix on pr-bik-mono-audio (both audio backends), then write the issue and PR drafts and a -submit task.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-bik-mono-audio
 priority: 9
 size: S

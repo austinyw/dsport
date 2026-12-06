@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: OpenAL EFX init checks'
 description: 'The user pushes pr-openal-efx-init-checks and opens the issue and PR prepared by upstream-openal-efx-init-checks; a short session records the links.'
 status: draft
-task_state: open
+task_state: rejected
 priority: 3
 size: XS
 parent: upstream-openal-efx-init-checks
@@ -30,3 +30,6 @@ The PR for `pr-openal-efx-init-checks` is open on github.com/gemrb/gemrb, with i
 Check the issue, PR and pushed commits against the drafts, run `tools/upstream_check.py sonar <PR>`, record the links in [GemRB reference](/reference/gemrb-reference.md), set `done`.
 
 Reopened (user, 2026-12-05): waits for [upstream-openal-efx-init-checks](/tasks/upstream-openal-efx-init-checks.md) to be verified for real again before the push.
+
+## Closed (user, 2026-12-06)
+Rejected with [upstream-openal-efx-init-checks](/tasks/upstream-openal-efx-init-checks.md): nothing to push.

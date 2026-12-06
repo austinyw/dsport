@@ -3,7 +3,7 @@ type: task
 title: 'DS2 spells play DS2''s own hit visual and sound'
 description: 'DS1 SPLs play the hit FX object and hit sound of their DSUN.EXE power record (spells.HIT_FX); DS2 SPLs play none yet.'
 status: draft
-task_state: proposed
+task_state: open
 parent: spell-hit-effects-ds1
 priority: 7
 size: M

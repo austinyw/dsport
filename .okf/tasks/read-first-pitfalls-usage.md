@@ -3,7 +3,7 @@ type: task
 title: 'Check whether workers open the new READ FIRST pitfalls line'
 description: 'After about 40 worker runs, measure with read_first_usage.py whether the pitfalls line (kb.pitfall_hits) is opened and right; consider phrase matching for tasks named by common words.'
 status: draft
-task_state: proposed
+task_state: done
 parent: read-first-pitfalls-line
 priority: 3
 size: S
@@ -15,6 +15,8 @@ generated:
 ---
 
 # Check whether workers open the new READ FIRST pitfalls line
+
+**Result (2026-12-06):** 1 pitfalls line in 36 worker runs since the merge, opened before the first edit and right; 18 of 212 open tasks get one (7 of 9 checked on point). Rule kept; numbers in task-workflow.md "Taking a task".
 
 **Opened (agent, 2026-12-05):** from [read-first-pitfalls-line](/tasks/read-first-pitfalls-line.md).
 

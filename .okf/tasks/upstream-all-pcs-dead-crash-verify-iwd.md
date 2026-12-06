@@ -3,7 +3,7 @@ type: task
 title: 'All-PCs-dead crash: reproduce and verify the fix on stock Icewind Dale'
 description: 'The quicksave/rest crash with every PC dead was only shown on the Dark Sun build with a forced protagonist mode 2; reproduce it on a stock IWD install with GemRB master, then show the pr-upstream-all-pcs-dead-crash fix on the same path, before the push.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 6
 size: S
 parent: upstream-all-pcs-dead-crash-submit

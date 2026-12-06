@@ -3,7 +3,7 @@ type: task
 title: 'GetPC(onlyAlive): push the branch, open the GemRB issue and PR'
 description: 'User pushes pr-upstream-getpc-onlyalive to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 3
 size: XS
 depends_on: [/tasks/upstream-getpc-onlyalive.md]
@@ -44,3 +44,9 @@ Reopened (user, 2026-12-05): waits for [upstream-getpc-onlyalive](/tasks/upstrea
 - Step 0 done: `gh search` for `GetPC` / `PartyHasItem` / `onlyAlive`: no open duplicate. Related: closed #2483 "EE: Crash on death of PC" (MarcelHB, 2026-04), where lynx added the `PartyHasItem` null check (the master `nullptr` skip) without finding the cause; this bug is very likely the cause. Both drafts now name #2483 (issue: after "Not game specific."; PR: after "No caller changes are needed").
 - Author e-mail is the private one, as on every earlier PR branch (left as it was in [bcs-upstream-patch-submit](/tasks/bcs-upstream-patch-submit.md)); change it before the push if wanted.
 - **User:** do steps 2 and 3 above, then mark this `open` again for the short check session.
+
+## Ready to push (2026-12-06, interactive session)
+Picked as one of five PRs for the next batch (user: at most 6 open at a time). Rebased onto upstream/master `2ef491df3` (the 11 new upstream commits touch none of its files; same diff, `patch-id` checked), signed: `b005405cc`. `upstream_check.py lint`: 0 findings; no `.okf/` path; no open duplicate upstream (`gh search`). Drafts normalised (`Title:` first line, closing `A fix is ready: PR #<number>.`; `#<vfs issue>` links the MakeDirectories issue). The user runs `pwsh -File D:\Downloads\gemrb\pr-text\submit-5.ps1` (push, issue, PR, issue link; state in `pr-text\.submit\state.json`); then a short session checks and records the links.
+
+## Result (2026-12-06, done)
+Submitted by the user (`submit-5.ps1`): issue #2629, PR #2630. Checked: the pushed head matches the branch, the PR says `Fixes #`, the issue ends with `A fix is ready: PR #`, the bodies are the drafts. Links recorded in [GemRB reference](/reference/gemrb-reference.md). Review rounds are handled inline, without tasks (user, 2026-12-05).
