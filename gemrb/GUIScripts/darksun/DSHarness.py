@@ -564,9 +564,14 @@ def Aim(cur, now):
 		Emit("fail", step=S["step"], msg="click: the target is off screen", who=cur["click"], pos=[x, y], mouse=m,
 		     ticks=a["n"], moved=a["moved"], aim=used, est=est, raw=a.get("raw"))
 		return
+	# the leave's garbage sat this far from the hovered centre: the driver moves the window by it, so the leave
+	# that follows the click's own moves lands on the click point (harness-aim-real-cursor)
+	# (inside the window only: SDL clamps garbage off the window to its edge, which edge-scrolls the view)
+	lv = [a["raw"][0] - m[0], a["raw"][1] - m[1]] if used == "view" else [0, 0]
+	extra = {"leave": lv} if any(lv) and abs(lv[0]) * 2 < w and abs(lv[1]) * 2 < h else {}
 	# GemRB acts on clicks for the selected party members only
 	Emit("click", at=cur["click"], pos=[x, y], dx=dx, dy=dy, w=w, delay=100, selected=GemRB.GetSelectedSize(),
-	     ticks=a["n"], moved=a["moved"], aim=used, est=est, raw=a.get("raw"))
+	     ticks=a["n"], moved=a["moved"], aim=used, est=est, raw=a.get("raw"), **extra)
 	S["wait_until"] = now + cur.get("time", 2000) / 1000.0
 	if cur.get("recenter", True):
 		S["recenter"] = S["wait_until"]       # follow the party again once the click is done
