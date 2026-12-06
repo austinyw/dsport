@@ -1,0 +1,21 @@
+{
+  "name": "give_computed",
+  "about": "GPL GIVE with computed item NUMTONAME(lnum[0]) (task gap-give-computed, tools/translate/actions.py _item/_give). Clicking Obj1371_0 in D1RG28 (D1RG280A -> S124E127) and choosing 'I do as I wish!' runs GPL 124@0x055a GIVE(1, NUMTONAME(lnum[0]), gname[5], 9999) with lnum[0] = NAMETONUM(name(-30044)), giving Player1 the magical staff DI30044.",
+  "start": {
+    "area": "D1RG28",
+    "pos": [5640, 2466],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 45,
+  "steps": [
+    {"until": "Global(\"TU1371\",\"GLOBAL\",1)", "timeout": 5000},
+    {"expect": "!PartyHasItem(\"DI30044\")", "label": "party has no magical staff yet"},
+    {"click": [5647, 2403]},
+    {"dialog": "S124E127"},
+    {"say": "I do as I wish!"},
+    {"continue": true},
+    {"continue": true},
+    {"wait": 500},
+    {"expect": "PartyHasItem(\"DI30044\")", "label": "party receives DI30044 from NUMTONAME(lnum[0]) GIVE"}
+  ]
+}
