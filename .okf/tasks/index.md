@@ -8,7 +8,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 76bc0c3d: **1895** untranslated GPL sites (no change since 7e84301e); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 76bc0c3d: **4878** untranslated GPL sites (no change since 7e84301e); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 613 of 836 tasks done (+27 done, +16 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -662,6 +661,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [bout_pacing fails about 1 run in 3: the rampager outlives Celgor's spells and kills him](bout-pacing-celgor-dies.md) - On main after spell-area-size-check, bout_pacing failed "the rampager dies" and "Celgor survives" in 3 of 6 single runs (with and without the spell-hit-animations override files): Celgor's spells did 120 damage, the rampager lived and a critical for 18 killed him. (P5, M)
 * [Scenario bout_pacing is flaky under parallel runs](bout-pacing-flaky.md) - bout_pacing failed once in harness --all -j4 (Celgor died in round 1, so the "bout still on after one round" expects failed) and passed on the rerun: its expects depend on dice rolls. (P5, S)
 * [Build check: every creature animation has a BAM for each stance](build-check-stance-bams.md) - Stock GemRB crashes on PlaySequence/SetSequence when the stance BAM is missing; the build should fail (or warn) when any CRE in the port uses an animation id whose stance BAMs are not all shipped. (P5, M)
+* [Exclude tools/lib_ticks/ from buildstamp NOT_BUILD inputs](buildstamp-not-build-lib-ticks.md) - buildstamp._is_input treated non-.py files under tools/lib_ticks/ (CMakeLists.txt, logic_runner.cpp) as DS1+DS2 game build inputs, causing unnecessary full game rebuilds and DS2 suite gate requirements. (P5, S)
 * [Chargen cleanups: dead branch, voice by sex, finalizer side effect, skill caps](chargen-cleanups.md) - Small issues in the chargen code: an unreachable "not yet wired" branch, every PC gets the male001 voice, FinalizePC sets a global difficulty var, and thief skills have no per-skill cap. (P5, S)
 * [Scenario click_far_object fails "PC not adjacent to statue" under load](click-far-object-flaky.md) - click_far_object failed 1 of 3 full harness --all -j4 runs on 2026-12-03: step 9 py assertion "PC not adjacent to statue: (3012,4350)", the PC ended ~410 px south of the statue (3012,3939). (P5, S)
 * [Harness click fails with "target is off screen" under -j4 load](click-off-screen-under-load.md) - door_stuck and pickup_pile each failed once in --all -j4 on 2026-12-03 (passed on rerun) with "click: the target is off screen": the view had not reached the target when the click step aimed. (P5, S)
