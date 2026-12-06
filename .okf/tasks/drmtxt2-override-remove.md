@@ -9,6 +9,7 @@ size: S
 depends_on: [/tasks/ship-merged-upstream-fixes.md]
 touches: [gemrb/override/drmtxt2.2da]
 tags: [gemrb, upstream, rest]
+verify: [rest_clock]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-01T12:00:00Z
