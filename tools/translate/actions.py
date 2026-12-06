@@ -523,6 +523,38 @@ def ends_handler(ins, env, chunk, ctx) -> bool:
             and r != ctx.region and ctx.has_region(r))
 
 
+def _damage_amount(e, env, chunk):
+    """Constant damage amount, or the expected value of RAND(n) / RAND(n)+k / k+RAND(n) (n, k constant)."""
+    v = C.static(e, env, chunk)
+    if isinstance(v, int):
+        return v
+    u = _unwrap(e)
+    if u[0] == 'call' and u[1].name == 'RAND' and u[1].args:
+        n = C.static(u[1].args[0], env, chunk)
+        return max(1, n // 2) if isinstance(n, int) and n > 0 else None
+    if u[0] == 'bin' and len(u[1]) == 3 and u[1][1] == '+':
+        a, b = _damage_amount(u[1][0], env, chunk), _damage_amount(u[1][2], env, chunk)
+        if isinstance(a, int) and isinstance(b, int):
+            return max(1, a + b)
+    return None
+
+
+def _damage_actions(ins, env, chunk, ctx):
+    """DAMAGE / PHYS_DAMAGE(who, amount) -> Kill(who) (>= 1000) or ApplyDamage(who, amount, 0)."""
+    amt = _damage_amount(ins.args[1], env, chunk)
+    if amt is None:
+        return [], f'{ins.name} of a computed amount'
+    if amt <= 0:
+        return [], None
+    act = (lambda w: f'Kill({w})') if amt >= 1000 else (lambda w: f'ApplyDamage({w},{amt},0)')
+    if C.static(ins.args[0], env, chunk) == PARTY:
+        return [act(f'Player{i}') for i in range(1, 7)], None
+    who = _obj_ref(ins.args[0], env, chunk, ctx)
+    if not who:
+        return [], f'{ins.name} of a computed object'
+    return [act(who)], None
+
+
 def map_action(ins, env, chunk, ctx):
     n = ins.name
     C.clobber_registers(ins.args, env)
@@ -810,6 +842,8 @@ def map_action(ins, env, chunk, ctx):
         k = ctx.follow(oid, tgt)
         return ([C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'] +
                 _who_actions(who, f'MoveToObject({tgt})')), None
+    if n in ('DAMAGE', 'PHYS_DAMAGE'):
+        return _damage_actions(ins, env, chunk, ctx)
     if n == 'FLEE':                         # FLEE(who): who runs away from the party
         who = _obj_ref(ins.args[0], env, chunk, ctx)
         if not who:
