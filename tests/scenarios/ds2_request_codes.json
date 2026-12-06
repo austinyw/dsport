@@ -1,24 +1,33 @@
 {
   "name": "ds2_request_codes",
-  "about": "DS2 REQUEST codes (task ds2-request-codes, .okf/reference/ds2-request-codes.md): the actions the translator writes for them work in GemRB. SPEECH (44): build_ds2.speech_lines installs spch<n>.wav from the loose SPCHn.VOC and PlaySoundNotRanged plays it. FADE (37): FadeToColor then FadeFromColor leave the game running. SET_FIELD 32 (49, facing): Face turns the sender. VIEW_CELL (38): MoveViewPoint. The translation itself is checked in the DS2 build's todo reports and scripts.",
+  "about": "DS2 REQUEST codes (task ds2-request-codes, .okf/reference/ds2-request-codes.md) through translated DS2 scripts (task ds2-request-codes-real-scenario). FADE (37): D2RG33's area init (MAS 51, D2RG33.baf) brackets its setup with FadeToColor/FadeFromColor and ends with DS_AREA = 1051; the party still walks afterwards. SPEECH (44) and SET_ALLEGIANCE: GPL 164@0x0091, the move trigger on region Move9 (D2RG3304.baf, Entered(Player1)), sets GF394, plays SPCH77 (build_ds2.speech_lines installs spch77.wav) and turns Matthias (DS172, already ALLY from his CRE; AL172 = 4) and DS168 to ALLY (EA 4) before it opens S1649858/S1649859. DS168 is not placed in D2RG33's start state, and its CRE is ALLY already, so the scenario creates it and makes it NEUTRAL (as D2RG33's init does to DS172 on other paths) as the handler's target; it sets none of what it checks.",
   "game": "ds2",
   "start": {
-    "area": "D2RG3C",
-    "pos": [696, 360]
+    "area": "D2RG33",
+    "pos": [3176, 2502]
   },
-  "timeout": 90,
+  "timeout": 120,
   "steps": [
     {"do": "Explore()", "who": 0, "time": 1000},
-    {"expect": "AreaCheck(\"D2RG3C\")", "label": "the party starts in D2RG3C"},
-    {"do": "PlaySoundNotRanged(\"SPCH87\")", "who": 1, "time": 500},
-    {"log": "(?i)PlaySound\\w*\\(spch87\\)", "label": "SPEECH: the voice line started"},
-    {"no_log": "(?i)spch87\\.wav.*not found|Cannot find.*spch87", "label": "SPEECH: spch87.wav is installed"},
-    {"do": "FadeToColor([1.0],0)", "who": 1, "time": 300},
-    {"do": "FadeFromColor([20.0],0)", "who": 1, "time": 2000},
-    {"do": "Face(0)", "who": 1, "time": 500},
-    {"do": "MoveViewPoint([696.360],0)", "who": 1, "time": 500},
-    {"do": "SetGlobal(\"DSTREQ\",\"GLOBAL\",1)", "who": 1, "time": 500},
-    {"expect": "Global(\"DSTREQ\",\"GLOBAL\",1)", "label": "FADE/VIEW_CELL/Face: Player1's actions still run after the fade"},
+    {"expect": "AreaCheck(\"D2RG33\")", "label": "the party starts in D2RG33"},
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1051)", "timeout": 10000},
+    {"expect": "Global(\"DS_AREA\",\"GLOBAL\",1051)", "label": "FADE: D2RG33's init (FadeToColor ... FadeFromColor) ran to its end"},
+    {"expect": "Global(\"GF394\",\"GLOBAL\",0)", "label": "the Move9 handler has not run yet"},
+    {"expect": "InMyArea(\"DS172\")", "label": "Matthias (DS172) is in D2RG33"},
+    {"expect": "Global(\"AL172\",\"GLOBAL\",0)", "label": "no SET_ALLEGIANCE of Matthias yet (AL172 unset)"},
+    {"do": "CreateCreature(\"D1C00168\",[3300.2560],0)", "who": 0, "time": 1000},
+    {"do": "ChangeEnemyAlly(\"DS168\",NEUTRAL)", "who": 0, "time": 500},
+    {"expect": "InMyArea(\"DS168\")", "label": "setup: DS168 (not placed in D2RG33's start state) is here"},
+    {"expect": "!Allegiance(\"DS168\",ALLY)", "label": "DS168 is not an ally before the handler"},
+    {"do": "MoveToPoint([3936.1656])", "who": 1, "time": 500},
+    {"until": "Global(\"GF394\",\"GLOBAL\",1)", "timeout": 30000},
+    {"expect": "Global(\"GF394\",\"GLOBAL\",1)", "label": "FADE: Player1 walked onto Move9 after the init's fade and D2RG3304 ran"},
+    {"log": "(?i)PlaySound\\w*\\(spch77\\)", "label": "SPEECH: D2RG3304 started voice line SPCH77"},
+    {"no_log": "(?i)spch77\\.wav.*not found|Cannot find.*spch77", "label": "SPEECH: spch77.wav is installed"},
+    {"until": "Allegiance(\"DS168\",ALLY)", "timeout": 5000},
+    {"expect": "Allegiance(\"DS168\",ALLY)", "label": "SET_ALLEGIANCE: D2RG3304's ChangeEnemyAlly turned DS168 to ALLY"},
+    {"expect": "Global(\"AL172\",\"GLOBAL\",4)", "label": "SET_ALLEGIANCE: D2RG3304 set AL172 = ALLY for every copy of Matthias"},
+    {"expect": "Allegiance(\"DS172\",ALLY)", "label": "Matthias (DS172) is an ally"},
     {"shot": "ds2_request_codes"}
   ]
 }

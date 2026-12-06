@@ -51,9 +51,20 @@ def dmg(n, sides, bonus=0, kind='magic', save=None, half=True, timing=1, delay=0
                 timing=timing, dur=delay)
 
 
-def cond(op, seconds, save='spells', p1=0, p2=0, timing=0):
-    """a condition opcode lasting `seconds` (timing 0), or permanent until cured (timing 1)."""
-    return dict(op=op, p1=p1, p2=p2, save=save, timing=timing, dur=seconds)
+def cond(op, seconds, save='spells', p1=0, p2=0, timing=0, sb=0):
+    """a condition opcode lasting `seconds` (timing 0), or permanent until cured (timing 1); `sb` is the
+    save's modifier (Web's -2)."""
+    return dict(op=op, p1=p1, p2=p2, save=save, timing=timing, dur=seconds, sb=sb)
+
+
+def buff(op, seconds, p1=0, p2=0, timing=0):
+    """a help: a condition opcode with no save."""
+    return cond(op, seconds, None, p1, p2, timing)
+
+
+def hp(n, sides, bonus, set_hp=False):
+    """opcode 17 (diced): heal n d sides + bonus, or with `set_hp` set the hit points to that roll."""
+    return dict(op=17, p1=bonus, p2=1 if set_hp else 0, n=n, sides=sides, save=None, timing=1, dur=0)
 
 
 # SPIN id: (name, type, level, DS range, levelled, effects(level) -> [effect]); names from SPIN (catalogue)
@@ -89,6 +100,7 @@ SPELLS = {
 # SPIN id: (shape, DS area); Cone of Cold's area is 40 per level, one projectile per caster level
 AREA = {23: ('B', 40), 28: ('B', 80), 46: ('B', 80), 132: ('B', 20), 33: ('L', 40), 59: ('C', 40)}
 PAF_CONE, PEF_LINE, PSF_IGNORE_CENTER = 0x800, 0x4000, 16
+PAF_ALLIES = 0xC0   # GemRB PAF_TARGET (enemy|party bits): the caster's allies only (Projectile::CalculateTargetFlag)
 CONE_WIDTH = 103   # degrees: 2 * atan2(5, 4), Cone of Cold's DS area template 26 (width 5, length 2)
 # SPIN id: DS range added per caster level (the record's byte -0x04; DSUN.EXE 3CB4:0037 + 0x20 * (id - 1))
 RANGE_PER_LEVEL = {9: 120, 28: 80, 33: 40, 46: 20, 54: 10, 59: 20}
@@ -134,35 +146,65 @@ def same(ds1_sid):
     return SPELLS[ds1_sid][5]
 
 
-NONE = lambda L: []   # effect not ported yet (ds2-spell-effects): castable, does nothing
+NONE = lambda L: []   # effect not ported (a wall object: Wall of Fog 12, no creature casts it): castable, does nothing
+TURN, HOUR = 10 * ROUND, 600 * ROUND
+FIGHT = 5 * TURN      # DS "indefinite": Charmed and Stuck last the fight (yuan-ti LastingEffects.FightOnly)
+MIN_ROUND = ROUND     # DS2's "0d0 rounds" conditions (Channel Stench, Heat Exhaustion): one round (a guess)
+
+
+def curse(penalty, seconds, save='spells'):
+    """DS2 condition 22 Cursed: `penalty` to hit and to every save (the spell texts: Heat Exhaustion -2, Bestow
+    Curse -4)."""
+    return [cond(54, seconds, save, p1=penalty)] + [cond(op, seconds, save, p1=penalty) for op in range(33, 38)]
+
+
+def bless(L):
+    """DS condition Blessed: +1 to hit and saves (yuan-ti CombatRules)."""
+    return [buff(54, 6 * ROUND, p1=1)] + [buff(op, 6 * ROUND, p1=1) for op in range(33, 38)]
+
+
+def stuck(seconds, save='spells', sb=0):
+    """DS2 condition 66 Cannot Move: movement rate 0% (opcode 176), the creature still fights and casts."""
+    return [cond(176, seconds, save, p1=0, p2=2, sb=sb)]
+
+
+def no_attacks(seconds, save):
+    """DS2 condition 65 No Attacks: as DS1's Can't Attack (Stinking Cloud), opcode 39 sleep that damage does
+    not wake."""
+    return [cond(39, seconds, save, p2=1)]
+
+
 # DS2 SPIN id (extract/ds2/records/spells.json = RESOURCE.GFF DATA record + 1): every spell of DS2's creature sets
 # (DS2.EXE, creature_spells.CastRules('ds2')) but Wall of Ash 115 (level 10, never memorised). Type and level as
 # DS2.EXE's level bounds; range, dice, save and element from spell-catalogue-ds2.md (task ds2-spell-spl).
-# Not ported (NONE): buffs, cures, charms, curses, walls and the DS2 conditions whose effect code is not yet read.
+# Conditions (task ds2-spell-effects): the record's effect byte (catalogue `eff`, DS2_EFF) names a condition in
+# DS2.EXE's name table (ds2_condition_name); durations from the record (n d s + per level, average of the dice);
+# a spell whose duration grows with the level is `levelled`.
 # Plus the roster preservers' spellbooks (CHARSAVE.GFF SPST, gemrb/pregens/parties_ds2.txt `spells`; task
 # ds2-roster-spells-records), which list spells no creature set does.
 DS2_ROSTER_BOOK = {1, 4, 9, 12, 14, 17, 18, 23, 25, 28, 30}
 DS2_SPELLS = {
-    1: ('Armor', WIZARD, 1, -2, False, NONE),                                             # roster book
-    3: ('Charm Person', WIZARD, 1, 1440, False, NONE),
+    1: ('Armor', WIZARD, 1, -2, False, lambda L: [buff(0, HOUR, p1=6, p2=16)]),   # AC 6 (DS: until hit; 1 hour)
+    3: ('Charm Person', WIZARD, 1, 1440, False, lambda L: [cond(5, FIGHT)]),
     4: ('Chill Touch', WIZARD, 1, -2, False, lambda L: [dmg(1, 4, save='spells')]),       # roster book
     12: ('Wall of Fog', WIZARD, 1, 360, False, NONE),                                     # roster book
-    14: ('Detect Invisibility', WIZARD, 2, -1, False, NONE),                              # roster book
-    17: ('Glitterdust', WIZARD, 2, 0, False, NONE),                                       # roster book
-    18: ('Invisibility', WIZARD, 2, -2, False, NONE),                                     # roster book
+    14: ('Detect Invisibility', WIZARD, 2, -1, True, lambda L: [buff(193, 5 * L * ROUND)]),  # roster book
+    17: ('Glitterdust', WIZARD, 2, 0, True, lambda L: [cond(74, (2 + L) * ROUND)]),       # blind 1d4+L rounds
+    18: ('Invisibility', WIZARD, 2, -2, False, lambda L: [buff(20, HOUR)]),   # until it attacks (opcode 20 type 0)
     23: ('Stinking Cloud', WIZARD, 2, 90, False, same(23)),                               # roster book
-    30: ('Haste', WIZARD, 3, 180, False, NONE),                                           # roster book
-    8: ('Grease', WIZARD, 1, 120, False, NONE),
+    30: ('Haste', WIZARD, 3, 180, True, lambda L: [buff(16, (3 + L) * ROUND)]),           # allies in the area
+    8: ('Grease', WIZARD, 1, 120, False, lambda L: stuck(ROUND)),                         # cannot move a round
     9: ('Magic Missile', WIZARD, 1, 720, True, same(9)),
-    13: ('Blur', WIZARD, 2, -1, False, NONE),
-    25: ('Web', WIZARD, 2, 0, False, NONE),
+    13: ('Blur', WIZARD, 2, -1, True, lambda L: [buff(0, (3 + L) * ROUND, p1=2)]),        # -2 to be hit
+    25: ('Web', WIZARD, 2, 0, False, lambda L: stuck(FIGHT, sb=-2)),                      # save -2, the fight
     28: ('Fireball', WIZARD, 3, 120, True, same(28)),
     29: ('Flaming Arrow', WIZARD, 3, 90, False, lambda L: [dmg(5, 6, kind='fire')]),
     33: ('Lightning Bolt', WIZARD, 3, 400, True, same(33)),
     34: ('Minute Meteors', WIZARD, 3, 840, True, lambda L: [dmg(L, 4, kind='fire')]),
     37: ('Slow', WIZARD, 3, 200, True, lambda L: [cond(40, (3 + L) * ROUND)]),          # slow, area 160
-    40: ('Charm Monster', WIZARD, 4, 180, False, NONE),
-    43: ('Fire Shield', WIZARD, 4, -1, False, NONE),
+    40: ('Charm Monster', WIZARD, 4, 180, False, lambda L: [cond(5, FIGHT)]),
+    43: ('Fire Shield', WIZARD, 4, -1, True,   # DS: halves fire and cold; the melee return is not ported
+         lambda L: [buff(30, (2 + L) * ROUND, p1=50), buff(28, (2 + L) * ROUND, p1=50)]),
     44: ('Ice Storm', WIZARD, 4, 0, False, same(46)),
     54: ('Pebble to Boulder', WIZARD, 4, 50, False, same(54)),
     59: ('Cone of Cold', WIZARD, 5, 0, True, same(59)),
@@ -170,46 +212,64 @@ DS2_SPELLS = {
     64: ('Hold Monster', WIZARD, 5, 0, True, lambda L: [cond(175, L * ROUND)]),          # hold, 1 round/level
     70: ('Chain Lightning', WIZARD, 6, 480, True,     # one target: its chain (area 40/level) is not ported
          lambda L: [dmg(L, 6, kind='electricity', save='spells')]),
-    74: ('Globe of Invulnerability', WIZARD, 6, -1, False, NONE),
+    74: ('Globe of Invulnerability', WIZARD, 6, -1, True,   # spells of level 1-4 (opcode 102 per level)
+         lambda L: [buff(102, L * ROUND, p1=lv) for lv in range(1, 5)]),
     76: ('Improved Slow', WIZARD, 6, 1080, True, lambda L: [cond(40, (1 + L) * ROUND)]),   # one target (wall shape)
     84: ('Delayed Blast Fireball', WIZARD, 7, 1200, True, lambda L: [dmg(L, 6, L, kind='fire', save='spells')]),
-    91: ('Prismatic Spray', WIZARD, 7, 0, False, NONE),
+    91: ('Prismatic Spray', WIZARD, 7, 0, True,       # condition 70 Petrified; the random colours are not ported
+         lambda L: [dmg(1, 4), cond(134, 0, timing=1)]),
     94: ('Incendiary Cloud', WIZARD, 8, 360, False,   # one burst: the cloud's 5d2 rounds are not ported
          lambda L: [dmg(1, 4, kind='fire', save='spells')]),
-    101: ('Prismatic Wall', WIZARD, 8, 120, False, NONE),
-    105: ('Level Drain', WIZARD, 9, -2, False, NONE),
+    101: ('Prismatic Wall', WIZARD, 8, 120, False,    # one target (the wall is not ported): Petrified
+           lambda L: [cond(134, 0, timing=1)]),
+    105: ('Level Drain', WIZARD, 9, -2, False, lambda L: [cond(216, 0, None, p1=2, timing=1)]),   # 2 levels (2e)
     106: ('Meteor Swarm', WIZARD, 9, 480, False, lambda L: [dmg(10, 4, kind='fire', save='spells')]),
-    116: ('Bless', PRIEST, 1, 180, False, NONE),
+    116: ('Bless', PRIEST, 1, 180, False, bless),                                         # allies in the area
     119: ('Cause Light Wounds', PRIEST, 1, -2, False, same(73)),
-    120: ('Entangle', PRIEST, 1, 200, False, NONE),
+    120: ('Entangle', PRIEST, 1, 200, False, lambda L: stuck(ROUND)),                     # cannot move a round
     122: ('Magic Stone', PRIEST, 1, 360, False, lambda L: [dmg(1, 4, kind='crushing')]),
-    131: ('Channel Stench', PRIEST, 2, 0, False, NONE),
-    141: ('Silence 15 Feet', PRIEST, 2, 1440, False, NONE),
-    143: ('Steal Breath', PRIEST, 2, 1440, False, NONE),
-    151: ('Dispel Magic', PRIEST, 3, 180, False, NONE),
-    152: ('Heat Exhaustion', PRIEST, 3, 150, False, NONE),
-    159: ('Bestow Curse', PRIEST, 3, -2, False, NONE),
-    171: ('Cure Serious Wounds', PRIEST, 4, -2, False, NONE),
+    131: ('Channel Stench', PRIEST, 2, 0, False, lambda L: no_attacks(MIN_ROUND, 'poison')),   # cone
+    141: ('Silence 15 Feet', PRIEST, 2, 1440, True, lambda L: [buff(38, 2 * L * ROUND)]),   # no save, area 60
+    143: ('Steal Breath', PRIEST, 2, 1440, False, lambda L: [buff(38, 3 * ROUND)]),         # can't cast, no save
+    151: ('Dispel Magic', PRIEST, 3, 180, False, lambda L: [buff(58, 0, timing=1)]),         # area 120
+    152: ('Heat Exhaustion', PRIEST, 3, 150, False, lambda L: curse(-2, MIN_ROUND)),
+    159: ('Bestow Curse', PRIEST, 3, -2, True, lambda L: curse(-4, L * TURN)),
+    171: ('Cure Serious Wounds', PRIEST, 4, -2, False, lambda L: [hp(2, 8, 1)]),          # 3-17 (spell text)
     172: ('Cause Serious Wounds', PRIEST, 4, -2, False, lambda L: [dmg(2, 9)]),
     181: ('Produce Fire', PRIEST, 4, 120, False, lambda L: [dmg(1, 4, kind='fire')]),
-    189: ('Thorns of Binding', PRIEST, 4, 30, False, NONE),
-    195: ('Cure Critical Wounds', PRIEST, 5, -2, False, NONE),
+    189: ('Thorns of Binding', PRIEST, 4, 30, True,   # bound (held) 1+2L rounds and 1d4 if the save fails
+          lambda L: [dmg(1, 4, save='spells', half=False), cond(175, (1 + 2 * L) * ROUND)]),
+    195: ('Cure Critical Wounds', PRIEST, 5, -2, False, lambda L: [hp(3, 8, 3)]),         # 6-27 (spell text)
     199: ('Flame Strike', PRIEST, 5, 180, False, same(132)),
     209: ('Blade Barrier', PRIEST, 6, 90, False,     # one target: the barrier (area 240, 3 rounds/level) is not
           lambda L: [dmg(8, 8, kind='slashing', save='spells')]),
-    211: ('Heal', PRIEST, 6, -2, False, NONE),
-    212: ('Harm', PRIEST, 6, -2, False, NONE),
+    211: ('Heal', PRIEST, 6, -2, False, lambda L: [hp(0, 0, 999), buff(79, 0, timing=1)]),   # all HP, disease
+    212: ('Harm', PRIEST, 6, -2, False,   # all but 1d4 HP, and a disease (DS1 Cause Disease's)
+          lambda L: [hp(1, 4, 0, set_hp=True), cond(78, 0, None, p1=10, p2=3, timing=1)]),
     223: ('Firestorm', PRIEST, 7, 1920, True,        # one target: the wall (10 + 80/level) is not ported
           lambda L: [dmg(2, 8, L, kind='fire', save='spells')]),
-    229: ('Symbol of Hopelessness', PRIEST, 7, 28, False, NONE),
-    230: ('Symbol of Pain', PRIEST, 7, -2, False, NONE),
-    231: ('Symbol of Persuasion', PRIEST, 7, -2, False, NONE),
+    229: ('Symbol of Hopelessness', PRIEST, 7, 28, False, lambda L: no_attacks(45 * ROUND, 'spells')),  # 3d4 turns
+    230: ('Symbol of Pain', PRIEST, 7, -2, False, lambda L: [cond(74, 66 * ROUND)]),   # condition 10 Blind, 2d10 turns
+    231: ('Symbol of Persuasion', PRIEST, 7, -2, False, lambda L: [cond(5, 15 * ROUND)]),   # Charmed 1d4 turns
 }
-# DS2 area spells (circle area as the catalogue's; DS1's shapes for the DS1 spells)
+# DS2 record effect byte (catalogue `eff`) of the conditions ported above: DS2.EXE names it (ds2_condition_name)
+DS2_EFF = {1: 5, 3: 20, 8: 66, 13: 13, 14: 25, 17: 10, 18: 53, 25: 66, 30: 42, 40: 20, 43: 38, 74: 55, 91: 70,
+           101: 70, 105: 59, 116: 9, 120: 66, 131: 65, 141: 68, 143: 68, 152: 22, 159: 22, 189: 16, 229: 65,
+           230: 10, 231: 20, 23: 65, 37: 91, 63: 37, 64: 69, 76: 52}
+DS2_CONDITION_NAMES, DS2_CONDITION_FIRST, DS2_CONDITION_SIZE = 0x41B0B, 5, 31   # DS2 DSUN.EXE: 'Armor' is code 5
+# DS2 area spells (circle area as the catalogue's; DS1's shapes for the DS1 spells). 'A': a circle that hits the
+# caster's allies only, the caster too (Bless, Haste).
 DS2_AREA = {37: ('B', 160), 28: ('B', 80), 44: ('B', 80), 84: ('B', 80), 94: ('B', 80), 106: ('B', 120),
-            181: ('B', 48), 199: ('B', 20), 33: ('L', 40), 59: ('C', 40), 23: ('B', 40)}
-# DS1's per-level range for the spells DS2 shares; DS2.EXE's spell records are not read yet (ds2-spell-effects)
-DS2_RANGE_PER_LEVEL = {9: 120, 28: 80, 33: 40, 44: 20, 54: 10, 59: 20}
+            181: ('B', 48), 199: ('B', 20), 33: ('L', 40), 59: ('C', 40), 23: ('B', 40),
+            8: ('B', 40), 17: ('B', 80), 25: ('B', 80), 120: ('B', 160), 141: ('B', 60), 151: ('B', 120),
+            229: ('B', 480), 230: ('B', 120), 231: ('B', 120), 91: ('C', 40), 131: ('C', 40),
+            30: ('A', 160), 116: ('A', 200)}
+# DS2 spells aimed at the caster alone (DS target 7)
+DS2_SELF = {13, 14, 43, 74}
+# the DS range added per caster level: the DS2 power record's byte 3 (RESOURCE.GFF 0x120E8 + 73 * (id - 1))
+DS2_RANGE_PER_LEVEL = {9: 120, 17: 20, 25: 15, 28: 80, 29: 10, 33: 40, 34: 40, 44: 20, 54: 10, 59: 20, 63: 20,
+                       64: 15, 70: 60, 76: 120, 84: 120, 91: 20, 106: 120}
+DS2_POWER_TABLE, DS2_POWER_SIZE = 0x120E8, 73   # RESOURCE.GFF: 73-byte power records (opends extract-catalogue)
 GAMES = {'ds1': (SPELLS, AREA, RANGE_PER_LEVEL), 'ds2': (DS2_SPELLS, DS2_AREA, DS2_RANGE_PER_LEVEL)}
 
 
@@ -220,7 +280,7 @@ def area_size(sid, level, game='ds1'):
 
 def explosion_radius(shape, size):
     """port px: a circle's radius is its DS area, a cone's reach and a line's half width are half of it."""
-    return size * PX_PER_SIXTEENTH // (1 if shape == 'B' else 2)
+    return size * PX_PER_SIXTEENTH // (1 if shape in 'BA' else 2)
 
 
 def pro_name(shape, size):
@@ -245,10 +305,12 @@ def pro(shape, size):
     b = bytearray(0x300)
     b[0:8] = b'PRO V1.0'
     ext = PEF_LINE if shape == 'L' else 0
-    struct.pack_into('<HH', b, 0x08, 3, 0 if shape == 'B' else 20)   # type: area, speed (0: at the target)
-    struct.pack_into('<I', b, 0x0c, PSF_IGNORE_CENTER)            # never the caster (as GemRB's cones)
+    struct.pack_into('<HH', b, 0x08, 3, 0 if shape in 'BA' else 20)  # type: area, speed (0: at the target)
+    # never the caster (as GemRB's cones), but an allies' circle ('A': Bless, Haste) includes it
+    struct.pack_into('<I', b, 0x0c, 0 if shape == 'A' else PSF_IGNORE_CENTER)
     struct.pack_into('<I', b, 0x2c, ext)                          # GemRB extension flags
-    struct.pack_into('<I', b, 0x200, PAF_CONE if shape == 'C' else 0)   # affects everyone, in sight
+    aflags = PAF_CONE if shape == 'C' else PAF_ALLIES if shape == 'A' else 0   # else everyone, in sight
+    struct.pack_into('<I', b, 0x200, aflags)
     struct.pack_into('<HH', b, 0x204, 0, explosion_radius(shape, size))   # trigger radius, explosion radius
     b[0x216], b[0x217] = 1, 0xff                                  # one explosion, no hardcoded explosion type
     struct.pack_into('<H', b, 0x224, CONE_WIDTH if shape == 'C' else 0)
@@ -307,7 +369,8 @@ def feature(e, level):
     special = 0x10000 if e.get('half') else 0                 # word 2: IsSaveForHalfDamage
     save = SAVE[e['save']] if e.get('save') else 0
     return struct.pack('<HBBiiBBIBB8siiiiI', e['op'], 2, level, e['p1'], e['p2'], e['timing'], 1, e['dur'],
-                       100, 0, e.get('res', '').encode(), e.get('n', 0), e.get('sides', 0), save, 0, special)
+                       100, 0, e.get('res', '').encode(), e.get('n', 0), e.get('sides', 0), save, e.get('sb', 0),
+                       special)
 
 
 def spl(sid, name_ref, desc_ref, game='ds1'):
@@ -328,6 +391,8 @@ def spl(sid, name_ref, desc_ref, game='ds1'):
         ext = bytearray(0x28)
         if sid in area:
             ext[0], ext[0x0c], ext[0x0d] = 1, 4, 0                # standard, target a point
+        elif game == 'ds2' and sid in DS2_SELF:
+            ext[0], ext[0x0c], ext[0x0d] = 1, 5, 0                # standard, the caster
         else:
             ext[0], ext[0x0c], ext[0x0d] = 1, 1, 1                # standard, target living actor, 1 target
         struct.pack_into('<H', ext, 0x02, 2)                      # location: spell
@@ -443,7 +508,7 @@ def _ds1_exe():
 
 
 def ds2_catalogue():
-    """{DS2 SPIN id: (level, dice text)} from the opends DS2 spell catalogue."""
+    """{DS2 SPIN id: (level, dice text, effect code)} from the opends DS2 spell catalogue."""
     import re
     import paths
     out = {}
@@ -451,8 +516,53 @@ def ds2_catalogue():
                      encoding='utf-8'):
         c = [x.strip() for x in line.split('|')]
         if len(c) > 9 and re.fullmatch(r'\d+', c[1]):
-            out[int(c[1])] = (c[2], c[8].split(' [')[0])
+            out[int(c[1])] = (c[2], c[8].split(' [')[0], int(c[11]))
     return out
+
+
+def ds2_condition_name(exe, code):
+    """the name DS2's DSUN.EXE gives effect code `code` (its condition name table, 31 bytes a name)."""
+    at = DS2_CONDITION_NAMES + DS2_CONDITION_SIZE * (code - DS2_CONDITION_FIRST)
+    return exe[at:at + DS2_CONDITION_SIZE].split(b'\0')[0].decode('latin-1')
+
+
+def ds2_range_per_level(resource, sid):
+    """the DS range per caster level of DS2 spell `sid`: its RESOURCE.GFF power record's byte 3."""
+    return resource[DS2_POWER_TABLE + DS2_POWER_SIZE * (sid - 1) + 3]
+
+
+def selftest_ds2_exe():
+    """DS2_EFF and DS2_RANGE_PER_LEVEL against the catalogue and the DS2 install (task ds2-spell-effects)."""
+    import paths
+    from gff import game_file
+    bad = []
+    cat = ds2_catalogue()
+    for sid, code in DS2_EFF.items():
+        if cat[sid][2] != code:
+            bad.append(f'ds2 {sid}: effect code {code} vs catalogue {cat[sid][2]}')
+    for sid in DS2_SPELLS:     # a condition spell with no DS2_EFF entry is one not yet ported
+        if cat[sid][2] and sid not in DS2_EFF:
+            bad.append(f'ds2 {sid}: effect code {cat[sid][2]} not in DS2_EFF')
+    try:
+        exe = open(game_file(paths.DS2_DATA, 'DSUN.EXE'), 'rb').read()
+        resource = open(game_file(paths.DS2_DATA, 'RESOURCE.GFF'), 'rb').read()
+    except (OSError, AttributeError):
+        return bad                                        # no DS2 install
+    # one condition: Charm Person's 20 is DS2's 'Controlled'; Grease's 66 'Cannot Move'; Haste's 42 'Hasted'
+    for code, want in ((20, 'Controlled'), (66, 'Cannot Move'), (42, 'Hasted'), (5, 'Armor')):
+        if ds2_condition_name(exe, code) != want:
+            bad.append(f'ds2 condition {code}: DS2.EXE says {ds2_condition_name(exe, code)!r}, not {want!r}')
+    for sid in DS2_SPELLS:
+        got = ds2_range_per_level(resource, sid)
+        if got != DS2_RANGE_PER_LEVEL.get(sid, 0):
+            bad.append(f'ds2 {sid}: range per level {DS2_RANGE_PER_LEVEL.get(sid, 0)} vs RESOURCE.GFF {got}')
+        rng, = struct.unpack_from('<h', resource, DS2_POWER_TABLE + DS2_POWER_SIZE * (sid - 1) + 1)
+        if rng != DS2_SPELLS[sid][3]:
+            bad.append(f'ds2 {sid}: range {DS2_SPELLS[sid][3]} vs RESOURCE.GFF {rng}')
+    # Hold Monster 64 (catalogue range 0): 15 a level, so a level 9 caster reaches (0 + 135) * 4 sixteenths
+    if ds_range(64, 9, 'ds2') != 540:
+        bad.append(f'ds2 Hold Monster range {ds_range(64, 9, "ds2")}')
+    return bad
 
 
 def selftest_ds2():
@@ -494,7 +604,9 @@ def selftest_ds2():
     names = [p[0] for p in projectiles('ds2')]
     if 'DSPB160' not in names or len(set(names)) != len(names) or any(len(n) > 8 for n in names):
         bad.append(f'ds2 projectiles {names}')
-    return bad
+    if 'DSPA200' not in names or struct.unpack_from('<I', pro('A', 200), 0x200)[0] != PAF_ALLIES:
+        bad.append('ds2 Bless: no allies-only circle DSPA200')
+    return bad + selftest_ds2_exe()
 
 
 def selftest():
