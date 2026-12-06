@@ -112,8 +112,7 @@ HEAD = '''// Generic combat AI for every converted creature (CRE default script 
 // Casters first: once a round a creature with memorised DS spells (DSSP<SPIN id>.SPL; actors.py,
 // .okf/gameplay/creature-spell-sets.md) picks one as DS does: each spell it has rolls 1d<weight>
 // (SpellWeights), touch spells only with an enemy in reach, the highest roll is cast (tools/dscombat.py has the
-// details). ForceMarkedSpell(1) (always true) comes before HaveSpellRES because GemRB's HaveSpell returns
-// false while the creature's LastMarkedSpell is 0 (Triggers.cpp; stock 0.9.5). The cast is the plain BG
+// details). HaveSpellRES works directly with GemRB #2602 (on ship-install). The cast is the plain BG
 // SpellRES (walks into range, can be disrupted, spends the memorised copy); StopMoving() first, since
 // ClearActions keeps the walk path and SpellRES waits while InMove() (spellres-bout-stuck).
 '''
@@ -165,13 +164,13 @@ def baf(game='ds1'):
     out = [HEAD + (HEAD_DS2 if game == 'ds2' else '')]
     # not HaveAnySpells(): GemRB's (Spellbook::HaveSpell("", 0)) matches memorised spells against an empty resref,
     # so it is always false (upstream-haveanyspells)
-    out.append(block([f'See({enemy})', f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', 'ForceMarkedSpell(1)',
+    out.append(block([f'See({enemy})', f'!GlobalTimerNotExpired("{TIMER}","LOCALS")',
                       f'OR({len(sids)})'] + [f'  HaveSpellRES("{res(s)}")' for s in sids],
                      [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'SetGlobal("DSPICK","LOCALS",0)']
                      + [f'SetGlobal("{roll(s)}","GLOBAL",0)' for s in sids]
                      + ['SetGlobal("DSROLL","LOCALS",1)', 'Continue()']))
     for s in sids:
-        cond = ['Global("DSROLL","LOCALS",1)', 'ForceMarkedSpell(1)', f'HaveSpellRES("{res(s)}")']
+        cond = ['Global("DSROLL","LOCALS",1)', f'HaveSpellRES("{res(s)}")']
         if touch(s, game):
             cond.append(f'Range({enemy},{TOUCH_RANGE})')
         out.append(block(cond, [f'SetGlobalRandom("{roll(s)}","GLOBAL",1,{w[s]},1)', 'Continue()']))
