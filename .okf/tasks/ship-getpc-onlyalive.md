@@ -3,7 +3,7 @@ type: task
 title: 'Put the GetPC(onlyAlive) fix on the ship GemRB build'
 description: 'Commit the tested Game::GetPC fix on gemrb-wt\ship, rebuild ship-install, and check that ds2_pc_death, ds2_allegiance and the full suite pass; waits for the user''s answer in ds2-pc-death-crash.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 size: S
 depends_on: [/tasks/ds2-pc-death-crash.md]
@@ -51,3 +51,15 @@ Then set this task `open` again: the next session does steps 2-3 of the Approach
 
 ## Depends on
 - [ds2-pc-death-crash](/tasks/ds2-pc-death-crash.md) (the user's answer)
+
+## Verifier
+
+### Verifier fail 1 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused: 2_allegiance, ds2_door, ds2_intr_first_visit ship-getpc-onlyalive: merge refused (nothing merged), the suite gate (finish-suite-gate): new scenario ds2_pc_death has no prove entry (D:\Downloads\gemrb\dsport\.claude\worktrees\ship-getpc-onlyalive\build\prove.json): run `tools/harness.py --prove ds2_pc_death` in the worktree (after its build), or, for a scenario of behaviour that already worked, add `"covers_existing": "<reason>"` to it task ship-getpc-onlyalive has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - My `harness.py --all --ds2` run gave 19/21 with `ds2_pc_death` passing on `ship-install`; the two failures, `ds2_death_give` and `ds2_journal_end`, were already failing on main per `baseline-regression-2026-12-06-1.md`.
+- check-scenarios: pass - `ds2_pc_death` only uses `Kill(Player2)` to cause the death; the code under test (GetPC as the game's scripts call it after a death) runs on its own, and the real check is that the run reaches "steps done" instead of crashing (my run did, at 30.6 s).
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds `tests/scenarios/ds2_pc_death.json`; no existing scenario changed.
+- check-todo-delta: n/a - This is not a translator task; it adds no tools/ds1_* or tools/ds2_* translation or script patch.
+- check-followups: pass - The new `ds2-allegiance-full-party.md` (proposed) rechecks `ds2_allegiance`'s one-PC workaround, which is not part of this task's Done-when.
