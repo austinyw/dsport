@@ -3,7 +3,7 @@ type: task
 title: 'Check why a GUIScript opcode 7 on the gear bytes did not change the BG:EE gear colours'
 description: 'In the BG:EE gear colour check, GemRB.ApplyEffect(1, "Color:SetPalette", 13, 0x10..0x36) set the gear bytes to 0x0d (stats confirm) yet the sword, shield and helmet looked the same as before it, with the gear fix applied; find out whether gradient 13 just looks alike or the palette is not rebuilt.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-gear-palette-shift
 priority: 7
 size: S

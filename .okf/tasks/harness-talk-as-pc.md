@@ -3,7 +3,7 @@ type: task
 title: 'Harness: let a talk step speak as PlayerN'
 description: 'The talk step always speaks as Player1, so a recorded talk by Player2-4 replays differently when the dialog tests LastTalkedToBy (162 Gender(LastTalkedToBy,...) triggers in DS1). Add "pc": N to the talk step and have play2scenario pass the recorded pc.'
 status: draft
-task_state: proposed
+task_state: open
 parent: harness-record-click-vs-talk
 priority: 7
 size: S

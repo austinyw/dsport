@@ -3,7 +3,7 @@ type: task
 title: 'Long Bink movies capture 2-3 % too much sound'
 description: 'IWD2 Middle.mve (62 s, stereo DCT 44.1 kHz) captured as ~64 s of sound on both OpenAL and SDLAudio. Find out whether GemRB stretches or gaps movie audio (A/V drift) or whether it is a capture artefact of the hidden-desktop test.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-bik-rdft-channels
 priority: 9
 size: S

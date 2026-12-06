@@ -25,3 +25,8 @@ generated:
 
 ## Do
 Find how GemRB can turn off critical damage for every attacker (an option, a table, a crit-immunity effect on every creature, or an upstream option) and apply it. Tell [rules-lethality-pass](/tasks/rules-lethality-pass.md) the effect. Scenario: a forced natural 20 deals normal damage.
+
+## What the 2e rules say (2026-12-06, for the user's decision)
+- The tabletop library (`2e pdfs/`) has no Player's Handbook or DMG, only the Dark Sun books; they restate core rules only where Athas differs. None of them gives a critical-hit damage rule: the only "natural 20" rule found is for proficiency checks (Campaign Setting Revised and Expanded (`dark-sun-campaign-setting-revised-and-expanded`) p177: a natural 20 always fails).
+- Core 2e (Player's Handbook ch. 9; from knowledge, not in the library): a natural 20 always hits and a natural 1 always misses; there is no damage doubling. Critical hits with extra effects are only an optional rule (DMG / Player's Option: Combat & Tactics).
+- So 2e and DS1 agree: auto-hit on 20, no double damage. BG2's double damage is the CRPG's own rule.

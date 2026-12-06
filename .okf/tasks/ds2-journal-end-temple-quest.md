@@ -3,7 +3,7 @@ type: task
 title: 'ds2_journal_end: "the temple added its quest" until times out'
 description: 'On full DS2 builds ds2_journal_end now fails 27/28 at UNTIL Global("JQD2TMP1","GLOBAL",1) / "the temple added its quest", in main''s build (2026-12-05 04:24) and in worktrees, alongside the older trace-mismatch failure.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 3
 size: S
 parent: arena-opening-celgor-swing-flaky

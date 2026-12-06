@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: Win32 opendir leaks its DIR on a too-long path'
 description: 'VFS.cpp''s Windows opendir does `new DIR {}` and then returns nullptr without freeing it when the path is longer than _MAX_PATH - 5. Found by /code-review medium on pr-single-file-dir-empty; pre-existing, small.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-single-file-dir-empty
 priority: 9
 size: XS

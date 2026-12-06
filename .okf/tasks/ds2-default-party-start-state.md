@@ -3,7 +3,7 @@ type: task
 title: 'DS2 default party: PSI, AC, starting HP, weapons and gold as the captures show'
 description: 'Compare the port''s DS2 default party at game start with the captures'' PSI, AC, current HP (Thy''rokh 47/72), weapons and 5,000 gold, and fix or file each difference.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-roster-party-portraits
 priority: 6
 size: S

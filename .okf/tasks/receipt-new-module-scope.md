@@ -3,7 +3,7 @@ type: task
 title: 'Suite gate: a branch that adds a tools/ build module can never match its receipt'
 description: 'receipt.check computes the in-scope tools modules from the main checkout''s files, so a new module the branch''s build imports is out of scope at finish but in scope in the worktree receipt: the receipt is always stale.'
 status: draft
-task_state: proposed
+task_state: open
 parent: pc-voice-female-import
 priority: 3
 size: S

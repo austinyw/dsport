@@ -3,7 +3,7 @@ type: task
 title: 'Rest only at DS1 fire rings, with DS1''s healing'
 description: 'DS1 rests only at a fire ring, and its rest casts the party''s cure spells rather than healing everyone to full. The port lets the party rest in every area, and GemRB''s rest heals to full.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 3
 size: M
 parent: rules-ds-vs-bg2-audit
@@ -35,3 +35,6 @@ generated:
 
 ## Done when
 A scenario rests at a fire ring (spells back, HP as in DS1) and cannot rest away from one.
+
+## Decision (user, 2026-12-06)
+No resting anywhere: the party rests only at DS1 fire rings and in taverns. The user did not decide the healing half (DS1's rest casts the party's cure spells instead of healing to full); keep GemRB's rest healing until asked, and note the question in the result.

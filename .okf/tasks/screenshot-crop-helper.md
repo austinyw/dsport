@@ -3,7 +3,7 @@ type: task
 title: 'Smaller screenshots for visual checks'
 description: 'Reading screenshots and sprite montages (build/*.png) is 4.3% of carried output since 2026-12-04 (~1.3-1.5 k tokens each, often wide montages). Offer a crop/scale step so a check reads only the region it needs.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 7
 size: S
 parent: token-usage-review

@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: equipping a worn item with no animation code clears the shield overlay'
 description: 'Inventory::EquipItem calls UpdateShieldAnimation for every SLOT_EFFECT_ITEM item whose code is not an armour level (rings, boots, belts too), blanking ShieldRef; check it in a BG game and open an issue/PR if it reproduces.'
 status: draft
-task_state: proposed
+task_state: open
 parent: sprite3d-armour-clears-shield
 priority: 8
 size: S

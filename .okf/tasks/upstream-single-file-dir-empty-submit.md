@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream: a resource folder with one file is skipped as empty'
 description: 'The user pushes pr-single-file-dir-empty and opens the issue and PR prepared by upstream-single-file-dir-empty; a short session records the links.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-single-file-dir-empty
 priority: 3
 size: XS

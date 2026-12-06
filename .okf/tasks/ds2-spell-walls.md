@@ -3,7 +3,7 @@ type: task
 title: 'DS2 spells: port the walls, chain and cloud shapes'
 description: 'Wall of Fog, Prismatic Wall, Blade Barrier, Firestorm hit one target or nothing; Chain Lightning does not chain; Incendiary Cloud is one burst.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-spell-effects
 priority: 6
 size: L

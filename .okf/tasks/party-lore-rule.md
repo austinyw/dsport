@@ -3,7 +3,7 @@ type: task
 title: 'Party lore rule: identify items in the field the BG2 way'
 description: 'DS1 has no identify spell, power or lore stat; add a BG2-style lore value (level and INT/WIS through GemRB native lore tables) so InventoryCommon.TryAutoIdentification can identify +N items, if the user wants this departure from DS1.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 7
 size: M
 parent: party-identify-lore-spell

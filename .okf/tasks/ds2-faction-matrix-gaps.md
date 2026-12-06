@@ -3,7 +3,7 @@ type: task
 title: 'DS2: check the faction matrix cases the port skips (8 vs 8, 2/3 vs the party side, neutral casters)'
 description: 'ds2-faction-infighting left three DS2 hostility-matrix cases out: 8 attacking 8, 2/3 attacking the party side 4/5/6, and a NEUTRAL faction caster casting at its foes. Check them in DS2 and port the ones it really does.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-faction-infighting
 priority: 8
 size: S

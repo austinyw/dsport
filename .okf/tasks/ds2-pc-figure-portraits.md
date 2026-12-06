@@ -3,7 +3,7 @@ type: task
 title: 'DS2 PCs: show the full-figure picture DS2 uses instead of a D2Pnnn face'
 description: 'DS2 gives its PCs no face portrait (party list: standing figure, inventory: full-figure picture). Find that figure art in RESOURCE.GFF and decide with the user whether DS2 PCs wear it (or a face) as their GemRB portrait.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-roster-party-portraits
 priority: 6
 size: M

@@ -3,7 +3,7 @@ type: task
 title: 'Translated TRANSFORM creates its creature after the rest of the response'
 description: 'TRANSFORM becomes ActionOverride(<who>,CreateCreatureObjectOffset(...)); when <who> is the sender, the creation goes behind the response''s other actions, so actions on the new object in the same response (ChangeEnemyAlly, ChangeSpecifics, SetDialog) find nothing.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-faction-infighting
 priority: 6
 size: M

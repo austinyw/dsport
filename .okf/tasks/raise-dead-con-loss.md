@@ -27,3 +27,8 @@ generated:
 
 ## Do
 Convert RAISE DEAD (`tools/spells.py`) with GemRB's raise opcode plus a permanent CON -1; count raises (a stat or variable) and refuse past the cap. Check the Wyrm chamber and the Genie wish raise without the loss. Scenario.
+
+## What the 2e rules say (2026-12-06, for the user's decision)
+- Campaign Setting Revised and Expanded (`dark-sun-campaign-setting-revised-and-expanded`) p137, Table II: Constitution: "All of the rules concerning the Constitution score presented in the Player's Handbook apply to the DARK SUN setting", with Athas's own table: resurrection survival 40% at CON 3 up to 99% at CON 19+ (e.g. 75% at 10, 90% at 13, 94% at 15, 98% at 18).
+- Core 2e (Player's Handbook; from knowledge, not in the library): a raised or resurrected character must pass the resurrection survival roll or stay dead for good; each raise permanently costs 1 point of Constitution; a character can be raised at most as many times as their starting Constitution score.
+- So DS1's rule (1 CON per raise, CON caps the raises) is the 2e rule; 2e adds the survival roll. The port has no raise spell yet.
