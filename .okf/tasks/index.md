@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at db91944: **1895** untranslated GPL sites (no change since d132d86); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
-* **DS2** at db91944: **4878** untranslated GPL sites (no change since d132d86); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 602 of 827 tasks done (+16 done, +7 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 7c457425: **1895** untranslated GPL sites (no change since db91944); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
+* **DS2** at 923a3e1f: **4878** untranslated GPL sites (no change since db91944); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
+* **Progress**: 602 of 828 tasks done (+16 done, +8 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -20,7 +20,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Ready (no open dependencies)
 
-* [DS2 baseline regression: ds2_allegiance, ds2_death_give, ds2_journal_end now fail on main](baseline-regression-2026-12-06-1.md) - main's DS2 baseline lost 3 scenario(s) that passed before; merged since: pdf-index-root-folder, upstream-savegame-args-fix, arena-stage2-until-flaky, ds2-journal-end-temple-quest, read-first-pitfalls-usage, receipt-new-module-scope. (P1, S)
 * [Scenarios whose expect reads back a value the scenario set](scenario-self-set-expects.md) - A scan found 24 scenarios with an expect on a global the scenario itself set to that value; check each and make it test the translated behaviour. (P2, M)
 * [Store scenarios use the real buttons; drop the Harness* helpers from DSStore.py](store-harness-helpers.md) - DSStore.py ships HarnessTrade, HarnessIdentify, HarnessDrink and HarnessInfo, test-only entry points the store scenarios call instead of pressing controls. (P2, S)
 * [Death: DS1 knocks a PC out at 0 HP and kills at -10; the port kills at 0](death-unconscious-band.md) - DS1: 0 HP = unconscious (dying), -10 or less = dead, and damage of HP + 10 or more kills outright. GemRB (BG2) kills at 0 HP. The user decides which way the port goes; then build it. (P3, M)
@@ -219,6 +218,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
+* [DS2 baseline regression: ds2_allegiance, ds2_death_give, ds2_journal_end now fail on main](baseline-regression-2026-12-06-1.md) - main's DS2 baseline lost 3 scenario(s) that passed before; merged since: pdf-index-root-folder, upstream-savegame-args-fix, arena-stage2-until-flaky, ds2-journal-end-temple-quest, read-first-pitfalls-usage, receipt-new-module-scope. (P1, S)
 * [Push and open the PR: Upstream PR: stereo RDFT Bink audio is queued as one channel](upstream-bik-rdft-channels-submit.md) - The user pushes pr-bik-rdft-channels and opens the issue and PR prepared by upstream-bik-rdft-channels; a short session records the links. (P3, XS)
 * [Push and open the PR: Upstream PR: NextTriggerObject in text-compiled triggers (dialogs, EvaluateString)](upstream-next-trigger-object-text-submit.md) - The user pushes pr-next-trigger-object-text and opens the issue and PR prepared by upstream-next-trigger-object-text; a short session records the links. (P3, XS)
 * [Push and open the PR: Upstream: a resource folder with one file is skipped as empty](upstream-single-file-dir-empty-submit.md) - The user pushes pr-single-file-dir-empty and opens the issue and PR prepared by upstream-single-file-dir-empty; a short session records the links. (P3, XS)
@@ -234,6 +234,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
 
 ### ds2
+* [Harness: DS2 scenarios time out under a full GemRB slot cap (load counted against the timeout)](harness-ds2-load-timeout.md) - Under 9-15 concurrent GemRB instances, ds2_allegiance reaches ready at 53 s of its 60 s timeout and the D2RG44 trips of ds2_death_give/ds2_journal_end exceed 280-400 s; the 16-slot cap was calibrated on DS1 only. (P2, M, from baseline-regression-2026-12-06-1)
 * [DS2: D2RG44 creature scripts of 27-60 MB freeze the game for minutes on entry](ds2-temple-creature-script-size.md) - DS438.BCS is 60 MB, and 13 more DS2 scripts are over 5 MB (438 MB in all). Most of it is clone allegiance lines repeated thousands of times. Entering the Temple of the Cosmos (D2RG44) parses them byte by byte and hangs for 2-6 minutes, so ds2_journal_end runs past its 360 s timeout. (P2, M, from ds2-journal-end-temple-quest)
 
 ### workflow
