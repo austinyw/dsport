@@ -3,7 +3,7 @@ type: task
 title: 'Give READ FIRST a gemrb-facts.md section slot for engine tasks'
 description: 'With the GemRB side fallback gone the GemRB slot fires for 1 of 213 tasks; check whether the best matching gemrb-facts.md section would be opened instead.'
 status: draft
-task_state: proposed
+task_state: open
 parent: read-first-gemrb-page
 priority: 4
 size: S

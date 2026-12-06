@@ -3,7 +3,7 @@ type: task
 title: 'DS1 spell cast and missile effects (cast FX/sound, thrown missile, area FX over the area)'
 description: 'DS1 power records also name a cast FX (+13), cast sound (+15), thrown missile (+16) and its sound (+19), and the area FX of the AoE template; the port plays only the hit visual and sound.'
 status: draft
-task_state: proposed
+task_state: open
 parent: spell-hit-effects-ds1
 priority: 7
 size: M

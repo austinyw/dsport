@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: read the per-level range/area and save path of the DS1 power records'
 description: 'Find the DS1 spell records for SPIN 139-172 in our DSUN.EXE (yuan-ti 3CB4 address does not line up) and read range/area per level, and trace whether a psionic-element power also rolls the save after the psionic defence.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 4
 size: S
 parent: psionics-ds1-rules

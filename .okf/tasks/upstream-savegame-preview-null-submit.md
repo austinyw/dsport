@@ -3,7 +3,7 @@ type: task
 title: 'SaveGame preview: push the branch, open the GemRB issue and PR'
 description: 'User pushes pr-upstream-savegame-preview-null to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: XS
 depends_on: [/tasks/upstream-savegame-preview-null.md]
@@ -39,3 +39,18 @@ Check the issue and PR against the drafts and the pushed commit, record both lin
 Both links are recorded in GemRB reference.
 
 Reopened (user, 2026-12-05): waits for [upstream-savegame-preview-null](/tasks/upstream-savegame-preview-null.md) to be verified for real again before the push.
+
+## Checked before the push (unattended worker, 2026-12-05)
+- Parent [upstream-savegame-preview-null](/tasks/upstream-savegame-preview-null.md) is `done` (verified for real again), so the reopen condition is met.
+- Not pushed yet: `git ls-remote origin pr-upstream-savegame-preview-null` is empty; no PR from `austinyw` for it.
+- Branch is one signed commit (`G`) on upstream/master `e4bb74900`, which is still current master: no rebase needed.
+- Duplicates: no open issue/PR. Related closed issue #2511 (QuickSave crash in `SpriteFromPy`), fixed in `26efe5a0c` by passing `GemRB.GetGamePreview()` from the GUISAVE callers; the C++ `preview = nullptr` default stayed, which our commit fixes. Added a `Related: #2511` line to `pr-savegame-preview-null.md`.
+- Author e-mail is still the private one (as for `bcs-upstream-patch`, where the user left it); switch to the GitHub no-reply address before the push if wanted.
+
+User: do steps 2-3 above, then reply with the issue and PR numbers.
+
+## Ready to push (2026-12-06, interactive session)
+Picked as one of five PRs for the next batch (user: at most 6 open at a time). Rebased onto upstream/master `2ef491df3` (the 11 new upstream commits touch none of its files; same diff, `patch-id` checked), signed: `31b558e2f`. `upstream_check.py lint`: 0 findings; no `.okf/` path; no open duplicate upstream (`gh search`). Drafts normalised (`Title:` first line, closing `A fix is ready: PR #<number>.`; `#<vfs issue>` links the MakeDirectories issue). The user runs `pwsh -File D:\Downloads\gemrb\pr-text\submit-5.ps1` (push, issue, PR, issue link; state in `pr-text\.submit\state.json`); then a short session checks and records the links.
+
+## Result (2026-12-06, done)
+Submitted by the user (`submit-5.ps1`): issue #2633, PR #2634. Checked: the pushed head matches the branch, the PR says `Fixes #`, the issue ends with `A fix is ready: PR #`, the bodies are the drafts. Links recorded in [GemRB reference](/reference/gemrb-reference.md). Review rounds are handled inline, without tasks (user, 2026-12-05).

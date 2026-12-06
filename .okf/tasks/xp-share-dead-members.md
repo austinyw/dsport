@@ -3,7 +3,7 @@ type: task
 title: 'XP sharing: does DS1 divide kill XP among dead party members too?'
 description: 'DS1 divides a hostile''s XP by party_count() and awards it to the four party slots; GemRB divides among living members only. Decode whether DS1 counts and pays dead or unconscious members, and match it.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: S
 parent: rules-ds-vs-bg2-audit

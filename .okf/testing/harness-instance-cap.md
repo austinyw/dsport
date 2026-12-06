@@ -56,11 +56,47 @@ The best two again while `build_game.py ab` ran back to back into another build 
 - N = 16 is where load shows: wall time stops falling (190-361 s) and rerun-passes jump to 2 and 6 in
   scenarios that never flake below it.
 - The task's rule ("highest N with no rerun-pass in all runs") picks nothing, since the baseline flakes exist at
-  every N; the default is the highest N that stays at that baseline both quiet and under a build: **8**
+  every N; the default was the highest N that stays at that baseline both quiet and under a build: **8**
   (`paths.GEMRB_SLOTS`). 8 kept the baseline rate with a build running; 12 saves about 80 s per suite when quiet
   but under a build added a new flake (pickup_pile) and one run took 339 s. 8 is also half the cores, leaving
   room for builds and the workers' own Python.
 - Builds do not take slots: at N = 8 a build in parallel changed nothing measurable (approach step 4 of the task
   not needed).
 - With five workers each running `--all -j 4`, at most 8 GemRB run at once; a suite then takes longer (slots
-  are shared) instead of flaking.
+  are shared) instead of flaking. (Superseded: the default is 16 since the 30 fps recalibration below.)
+
+## Recalibration at 30 fps (2026-12-05)
+[harness-slots-recalibrate-fps](/tasks/harness-slots-recalibrate-fps.md): the tables above were measured with
+every hidden GemRB rendering at 144 fps (VSync); since [paranoia-gpu-usage](/tasks/paranoia-gpu-usage.md) they
+render at 30 fps (`harness.HIDDEN_FPS`). Same machine, full DS1 suite (now 136 scenarios), main's game
+`d132d86`, `ship-install` `db591ffa3`, no other GemRB and no workers; N interleaved (8, 12, 16, 8, ...) so drift
+hits every N alike. Scripts: `build/calibrate*.ps1` in the task's worktree (gone after finish).
+
+| N | wall time per run (s) | rerun-passes per run | which |
+|---|---|---|---|
+| 8 | 353, 347, 347 | 0, 0, 0 | |
+| 12 | 249, 249, 250 | 0, 0, 0 | |
+| 16 | 203, 202, 202 | 0, 0, 0 | |
+| 20 | 221, 284, 180 | 1, 2, 0 | fullscreen_toggle, chargen_clicks, creature_spell_pick |
+| 24 | 173, 217, 214 | 0, 1, 1 | chargen_clicks x2 |
+
+At N = 20 and 24 the parallel phase stays at 168-177 s (the longest scenarios bound it), and each rerun adds
+40-100 s. CPU (Win32_Processor load, 2 s samples) averaged 7-14% with peaks 59-91%; memory in use peaked at
+~31 GB of 62 (whole machine).
+
+While `build_game.py ab` ran back to back into a separate `DS_OUT`/`DS_WORK` (8 builds, 191-202 s each, no
+slower than alone):
+
+| N | wall time per run (s) | rerun-passes per run | which |
+|---|---|---|---|
+| 12 | 255, 258, 287 | 0, 0, 1 | store_services |
+| 16 | 205, 208, 247 | 0, 0, 1 | item_identify |
+
+GPU (`nvidia-smi` utilization.gpu every 500 ms, one quiet run each): N = 8 average 9%, max 55%, 2.9 GB;
+N = 16 average 13%, max 36%, 3.5 GB; no sample at 90% or more.
+
+**Reading:** at 30 fps the load flakes of the 144 fps N = 16 row are gone; 16 is the fastest N with no
+rerun-pass when quiet and the same one-in-three rate as 12 under a build, and about 40% faster than 8 per
+suite. Above 16 nothing is gained (the suite's longest scenarios set the floor) and new flakes appear.
+`paths.GEMRB_SLOTS` = **16**. A worker's `--all -j 4` is unchanged; the cap is what lets more workers run
+their suites at once without slowing each other.

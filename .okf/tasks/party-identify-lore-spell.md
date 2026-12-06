@@ -3,7 +3,7 @@ type: task
 title: 'Identify items without a store: lore, a spell or a psionic power'
 description: 'DS characters have lore 0, so the inventory never auto-identifies; find whether DS1 has an identify spell or psionic power (or a lore-like stat) and wire it to GemRB native identification.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: M
 depends_on: [/tasks/item-identification.md]
@@ -29,3 +29,10 @@ The party can identify a found "+N" item in the field, the way BG2 does with lor
 
 ## Done when
 A party member identifies an item without a store, or the Result explains why DS1 has no such way; scenarios pass.
+
+## Result (2026-12-05)
+DS1 has no way to identify an item in the field, so nothing is wired; the task closes on the survey (no code or game data changed).
+- **Spells and powers**: none of the DS1 spells or powers in the DS1 spell catalogue (`ref/opends/docs/catalogues/spell-catalogue-ds1.md`, names from SPIN: wizard, cleric/druid, the 34 psionic powers SPIN 139-172 and the stat powers) identifies or reads an object. Its only divination is Detect Invisibility; DS1's psionics have no clairsentience discipline (no Object Reading).
+- **Stats**: DS1 characters have STR/DEX/CON/INT/WIS/CHA, the thief skills and PSP; nothing lore-like (CRE lore 0, empty `lorebon.2da`).
+- **Dialogue**: of the DS1 GPL strings with "identif", only Kel's "Show me the item, so that I may identify it." (gpl213) is the service, already a store ([identify-service-ds1-stores](/tasks/identify-service-ds1-stores.md)); the rest are guards ("Identify yourselves!", gpl022, gpl135) and backstory (gpl025).
+- **Proposed to the user**: an added BG2-style lore rule (party lore from level and INT/WIS through GemRB's native lore tables, so `TryAutoIdentification` works): [party-lore-rule](/tasks/party-lore-rule.md), `proposed`. It departs from DS1, so it waits for the user's promotion.
