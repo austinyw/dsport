@@ -3,7 +3,7 @@ type: task
 title: 'Drop the IsDualClassed monkey-patch once GemRB ships the fix'
 description: 'After a GemRB release contains the IsDualClassedDetailed bit-scan fix, delete _IsDualClassedDS, _IsDualClassedDetailedDS, PatchGUICommon and Game.FixGUICommon.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: dualclass-upstream-mr
 priority: 8
 size: S
@@ -36,3 +36,9 @@ Claimed by an unattended worker on 2026-12-04 because `depends_on` (the submit t
 Note (2026-12-05): #2618 is merged into GemRB master (`931d6b835`); still waits for a GemRB release the port ships.
 
 **Reopened (user, 2026-12-05):** no longer waits for a GemRB release. Players will run a release new enough to have the fix (the port may require it), so drop the workaround once [ship-merged-upstream-fixes](/tasks/ship-merged-upstream-fixes.md) has put the fix on `ship-install`, and validate there.
+
+## Result (2026-12-06)
+- Deleted `_IsDualClassedDS`, `_IsDualClassedDetailedDS`, `PatchGUICommon` (and `_patched_guicommon`) and the header comment from `DSCharGenRules.py`, plus the now-unused `CommonTables` import (shared `GUICommon` loads it on import) and `MC_WAS_ANY_CLASS`. `PatchGUICommon` also installed `PatchSetupHP`; that stays, called at module level and from `FinalizePC`.
+- `Game.FixGUICommon` became `Game.UseDSSetupHP`, which still imports `DSCharGenRules` at game start so the SetupHP override covers the shared `LevelUp.py`.
+- Docs updated: [Character rules](/gameplay/character-rules.md), [GemRB reference](/reference/gemrb-reference.md).
+- On `ship-install` (`db591ffa3`, has #2618 as `d33da9c12`): `chargen_rules` passes (its `IsDualClassed(Detailed)` CLASS13 assert runs before `FinalizePC`, and all FinalizePC expects pass).
