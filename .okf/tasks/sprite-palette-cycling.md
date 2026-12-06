@@ -3,7 +3,7 @@ type: task
 title: 'Palette-cycling sprite colours'
 description: 'DS cycles palette entries 240-252 (fire, water); our BAMs hold them still.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 7
 size: M
 depends_on: [sprite-palettes.md]
