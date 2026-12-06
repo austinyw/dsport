@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: BGEE uses BG2''s reverbs.2da instead of BG1''s area mapping'
 description: 'gemrb/unhardcoded/bgee/reverbs.2da is a byte copy of BG2''s table; BGEE''s areas are BG1''s, so 314 BG1 areas with a profile play dry and 62 shared names get a BG2 area''s profile.'
 status: draft
-task_state: done
+task_state: needs-user
 priority: 7
 size: S
 parent: upstream-mapreverb-unlisted-maps
@@ -35,3 +35,13 @@ Commits on `pr-mapreverb-bgee-table` verified before/after, texts written, `-sub
 - **Verified for real** with `tools/gemrb_reverb_bg2ee_test.py <install> <name> AR0111 "<BG:EE dir>" bgee` (new GameType argument; bgee runs GUIScripts/bg2, `GUIScript.cpp`). AR0111 = BG1 profile 5 (DUNGEON), absent from the old table. Before = the same build with master's table copied in (MD5 76463493..., `gemrb-build\pr-mapreverb-bgee-table-before-install`; the commit changes only that data file), after = `pr-mapreverb-bgee-table-install`. -30 to -60 dBFS decay per sound in the area: 0.10 s before, 0.22 s after; 200 ms RMS level at 10.8/11.3/12.0 s (second sound ends ~10.5 s): before -96/-96/-96 dBFS (digital silence), after -65/-78/-92.
 - **Tests:** `-DUSE_TESTS=ON`, `gemrb_build.py --only test`: 283 passed, 0 failures. `upstream_check.py lint`: 0 findings.
 - **Texts:** `D:\Downloads\gemrb\pr-text\issue-mapreverb-bgee-table.md`, `pr-mapreverb-bgee-table.md`. Submit task: [upstream-mapreverb-bgee-table-submit](/tasks/upstream-mapreverb-bgee-table-submit.md).
+
+## Review (`/code-review medium`, 2026-12-06) and the open question
+- **Important (confirmed in `MapReverb.cpp`):** an area with no `reverbs.2da` row gets profile 0 from `obtainProfile` (`configValue = 0`), i.e. reverb off; the area-type fallback only runs for INVALID. So the 47 BG:EE areas listed only in the old (BG2) table, which are BG1's Tales of the Sword Coast areas (Durlag's Tower AR0500-AR0516, Ulgoth's Beard AR1000-AR1010, Balduran's Isle AR1500-AR1505, AR1901, AR2000-AR2012, AR2400; ARE reverb field 0), go from the BG2 namesake's profile (e.g. AR0503 13 Small_Cave, AR1008 10) to **dry**. `bg1/reverbs.2da` lacks them too (so classic bg1 + TotSC is dry there already): the table looks taken from the vanilla BG1 executable. No reference for TotSC values is installed (the BG:EE `Baldur.exe` holds no area names; classic BG1/TotSC not installed). The PR text was corrected (it had said they take the area-type fallback).
+- Nits not acted on: duplicate rows AR0705, AR3000 (inherited from bg1, same values); AR4015/AR6101 rows with no BG:EE area. Pre-existing, already covered by the parent's analysis: unlisted areas get no area-type fallback; `loadProperties` `>` bound (dropped in profile-gaps).
+
+### For the user: choose one
+1. **Pure BG1 copy (branch as is, `d3718126f`):** 314 BG1 areas gain their reverb, 62 get BG1's value, the 47 TotSC areas become dry (matching bg1). Texts are ready for this.
+2. **BG1 rows + keep the 47 old rows (recommended):** no area loses reverb; TotSC keeps BG2-namesake values (status quo, not reference values), said so in the PR. A worker adds a second commit / amends and re-runs the capture.
+3. Hold the PR until unlisted maps take the area-type fallback (parent task found no reference for that change).
+Then set `upstream-mapreverb-bgee-table-submit` going (it stays needs-user).
