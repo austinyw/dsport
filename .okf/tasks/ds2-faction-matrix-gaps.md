@@ -3,11 +3,12 @@ type: task
 title: 'DS2: check the faction matrix cases the port skips (8 vs 8, 2/3 vs the party side, neutral casters)'
 description: 'ds2-faction-infighting left three DS2 hostility-matrix cases out: 8 attacking 8, 2/3 attacking the party side 4/5/6, and a NEUTRAL faction caster casting at its foes. Check them in DS2 and port the ones it really does.'
 status: draft
-task_state: open
+task_state: done
 parent: ds2-faction-infighting
 priority: 8
 size: S
-touches: [tools/dscombat.py, gemrb/baf/DSCOMBAT.baf]
+touches: [tools/dscombat.py, tools/translate/core.py, gemrb/baf/DSCOMBAT.baf, gemrb/baf_ds2/DSCOMBAT.baf, tests/scenarios/ds2_faction_matrix.json]
+verify: [ds2_faction_matrix, ds2_faction_staged]
 tags: [ds2]
 generated:
   by: claude-code/claude-opus-5-5
@@ -15,6 +16,8 @@ generated:
 ---
 
 # DS2: faction matrix cases the port skips
+
+**Result (2026-12-06):** Checked all three cases directly in DS2 `DSUN.EXE` (`0x23821-0x23992`) and DS2's full record/script census: (1) **8 vs 8**: NOT what DS2 does — `0x23821` explicitly skips `A.allegiance == B.allegiance`, and mask `0x0c58` (`0x2388c`) is `{3,4,6,10,11}` (no bit 8 or 9, correcting `opends object-formats.md`); (2) **2/3 vs 4/5/6 & exact matrix**: ported by marking all fighting DS2 allegiances `2..11` in `core.DS2_FACTIONS` (`SPECIFIC`) and updating `dscombat.FACTION_FOES` to the exact symmetric 12x12 EXE matrix (fixing 2/7/10/11 and adding 4/5/6 <-> 2/3, verified against `DSUN.EXE` in `dscombat.py --selftest`); (3) **NEUTRAL 2/3 casters**: not present in DS2 (0 allegiance-2 records/scripts; all three allegiance-3 creatures — Jestris 437, Magnolia 4, White Knight 223 — have `spell_set = 0`). Scenario `ds2_faction_matrix` proved (`--prove`) and passed; `todo_summary.py ds2` unchanged (4878 sites: 1202 conditions, 855 skipped bodies).
 
 **Opened (agent, 2026-12-04):** follow-up of [ds2-faction-infighting](/tasks/ds2-faction-infighting.md); see
 [Allegiance and hostility](/gameplay/allegiance-hostility.md), "Monster-faction infighting".

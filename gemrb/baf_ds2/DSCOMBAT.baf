@@ -1461,7 +1461,15 @@ END
 
 IF
   Specifics(Myself,2)
-  See([0.0.0.0.8])
+  See([0.0.0.0.4])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,2)
+  See([0.0.0.0.6])
 THEN
   RESPONSE #100
     Attack(LastSeenBy(Myself))
@@ -1492,8 +1500,63 @@ THEN
 END
 
 IF
-  Allegiance(Myself,ENEMY)
-  Specifics(Myself,0)
+  Specifics(Myself,3)
+  See([0.0.0.0.2])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,3)
+  See([0.0.0.0.5])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,3)
+  See([0.0.0.0.6])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,3)
+  See([0.0.0.0.7])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,3)
+  See([0.0.0.0.8])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,3)
+  See([0.0.0.0.11])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,4)
+  See([0.0.0.0.2])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,5)
   See([0.0.0.0.3])
 THEN
   RESPONSE #100
@@ -1501,26 +1564,31 @@ THEN
 END
 
 IF
-  Allegiance(Myself,ENEMY)
-  Specifics(Myself,0)
-  See([0.0.0.0.8])
+  Specifics(Myself,6)
+  See([0.0.0.0.2])
 THEN
   RESPONSE #100
     Attack(LastSeenBy(Myself))
 END
 
 IF
-  Allegiance(Myself,ENEMY)
-  Specifics(Myself,0)
-  See([0.0.0.0.9])
+  Specifics(Myself,6)
+  See([0.0.0.0.3])
 THEN
   RESPONSE #100
     Attack(LastSeenBy(Myself))
 END
 
 IF
-  Allegiance(Myself,ENEMY)
-  Specifics(Myself,0)
+  Specifics(Myself,7)
+  See([0.0.0.0.3])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,7)
   See([0.0.0.0.10])
 THEN
   RESPONSE #100
@@ -1528,8 +1596,7 @@ THEN
 END
 
 IF
-  Allegiance(Myself,ENEMY)
-  Specifics(Myself,0)
+  Specifics(Myself,7)
   See([0.0.0.0.11])
 THEN
   RESPONSE #100
@@ -1569,30 +1636,6 @@ THEN
 END
 
 IF
-  Specifics(Myself,3)
-  See([0.0.0.0.2])
-THEN
-  RESPONSE #100
-    Attack(LastSeenBy(Myself))
-END
-
-IF
-  Specifics(Myself,3)
-  See([0.0.0.0.8])
-THEN
-  RESPONSE #100
-    Attack(LastSeenBy(Myself))
-END
-
-IF
-  Specifics(Myself,3)
-  See([0.0.0.0.11])
-THEN
-  RESPONSE #100
-    Attack(LastSeenBy(Myself))
-END
-
-IF
   Specifics(Myself,9)
   See([0.0.0.0.2])
 THEN
@@ -1626,6 +1669,14 @@ END
 
 IF
   Specifics(Myself,10)
+  See([0.0.0.0.7])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,10)
   See([0.0.0.0.8])
 THEN
   RESPONSE #100
@@ -1635,6 +1686,54 @@ END
 IF
   Specifics(Myself,10)
   See([0.0.0.0.11])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,11)
+  See([0.0.0.0.2])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,11)
+  See([0.0.0.0.3])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,11)
+  See([0.0.0.0.7])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,11)
+  See([0.0.0.0.8])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,11)
+  See([0.0.0.0.9])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,11)
+  See([0.0.0.0.10])
 THEN
   RESPONSE #100
     Attack(LastSeenBy(Myself))
