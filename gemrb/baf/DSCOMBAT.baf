@@ -4,6 +4,8 @@
 // (ENEMY) attack the party and its allies, allied ones (ALLY) attack enemies; neutral ones have no
 // NearestEnemyOf and do nothing. DS starts combat with FIGHT (and the party's attacks); here, as in BG,
 // a creature attacks the nearest enemy it sees (port decision: lean to BG rules). FIGHT maps to nothing.
+// Last, DS2's monster factions (CRE SPECIFIC = DS2 allegiance 2, 3, 8..11) attack the foes DS2's hostility
+// matrix gives them (tools/dscombat.py FACTION_FOES).
 //
 // Casters first: once a round a creature with memorised DS spells (DSSP<SPIN id>.SPL; actors.py,
 // .okf/gameplay/creature-spell-sets.md) picks one as DS does: each spell it has rolls 1d<weight>
@@ -859,4 +861,193 @@ IF
 THEN
   RESPONSE #100
     Attack(NearestEnemyOf(Myself))
+END
+
+IF
+  Specifics(Myself,2)
+  See([0.0.0.0.3])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,2)
+  See([0.0.0.0.8])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,2)
+  See([0.0.0.0.9])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,2)
+  See([0.0.0.0.10])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,2)
+  See([0.0.0.0.11])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Allegiance(Myself,ENEMY)
+  Specifics(Myself,0)
+  See([0.0.0.0.3])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Allegiance(Myself,ENEMY)
+  Specifics(Myself,0)
+  See([0.0.0.0.8])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Allegiance(Myself,ENEMY)
+  Specifics(Myself,0)
+  See([0.0.0.0.9])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Allegiance(Myself,ENEMY)
+  Specifics(Myself,0)
+  See([0.0.0.0.10])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Allegiance(Myself,ENEMY)
+  Specifics(Myself,0)
+  See([0.0.0.0.11])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,8)
+  See([0.0.0.0.3])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,8)
+  See([0.0.0.0.9])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,8)
+  See([0.0.0.0.10])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,8)
+  See([0.0.0.0.11])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,3)
+  See([0.0.0.0.2])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,3)
+  See([0.0.0.0.8])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,3)
+  See([0.0.0.0.11])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,9)
+  See([0.0.0.0.2])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,9)
+  See([0.0.0.0.8])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,9)
+  See([0.0.0.0.11])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,10)
+  See([0.0.0.0.2])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,10)
+  See([0.0.0.0.8])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
+END
+
+IF
+  Specifics(Myself,10)
+  See([0.0.0.0.11])
+THEN
+  RESPONSE #100
+    Attack(LastSeenBy(Myself))
 END
