@@ -1,0 +1,21 @@
+{
+  "name": "ds2_spell_conditions",
+  "about": "DS2's condition spells act through a real cast (tools/spells.py, task ds2-spell-effects). In D2RG32 (the new game's start) Player1 casts with ForceSpellRES, the path a combat script's SpellRES takes: DSSP171 Cure Serious Wounds (opcode 17, 2d8+1) on Player2, set to 1 HP first, heals 3 to 17; DSSP030 Haste (condition 42 Hasted, opcode 16) aimed at Player2 hastes Player2 and its caster through the allies-only circle DSPA160 (PRO area flags 0xC0, caster included); DSSP143 Steal Breath (condition 68 Can't Cast, opcode 38, no save) silences Player3. The checks read IE_STATE_ID: STATE_HASTED 0x8000, STATE_SILENCED 0x1000.",
+  "game": "ds2",
+  "timeout": 60,
+  "steps": [
+    {"wait": 500},
+    {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
+    {"wait": 1000},
+    {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nGemRB.SetPlayerStat(2, IE_HITPOINTS, 1)\nprint('Player2 hp set', GemRB.GetPlayerStat(2, IE_HITPOINTS))\nassert GemRB.GetPlayerStat(2, IE_HITPOINTS) == 1", "time": 200},
+    {"do": "ForceSpellRES(\"DSSP171\",Player2)", "who": 1},
+    {"wait": 3000},
+    {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nhp = GemRB.GetPlayerStat(2, IE_HITPOINTS)\nprint('Player2 hp after Cure Serious Wounds', hp)\nassert 4 <= hp <= 18, 'Cure Serious Wounds left Player2 at %d, not 1 + 2d8+1' % hp", "time": 200, "label": "Cure Serious Wounds (DSSP171) heals 2d8+1"},
+    {"do": "ForceSpellRES(\"DSSP030\",Player2)", "who": 1},
+    {"wait": 3000},
+    {"py": "from ie_stats import IE_STATE_ID\nimport GemRB\ns = [GemRB.GetPlayerStat(pc, IE_STATE_ID) for pc in (1, 2)]\nprint('states after Haste', [hex(x) for x in s])\nassert s[1] & 0x8000, 'Haste did not haste Player2'\nassert s[0] & 0x8000, 'Haste did not haste its caster (allies circle)'", "time": 200, "label": "Haste (DSSP030) hastes the target's side and its caster"},
+    {"do": "ForceSpellRES(\"DSSP143\",Player3)", "who": 1},
+    {"wait": 3000},
+    {"py": "from ie_stats import IE_STATE_ID\nimport GemRB\ns = GemRB.GetPlayerStat(3, IE_STATE_ID)\nprint('Player3 state after Steal Breath', hex(s))\nassert s & 0x1000, 'Steal Breath did not silence Player3'", "time": 200, "label": "Steal Breath (DSSP143) silences, no save"}
+  ]
+}
