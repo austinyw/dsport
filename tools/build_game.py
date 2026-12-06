@@ -38,6 +38,7 @@ import paths, buildlock
 DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
 START_REGION = 0x2A                                     # DS1 opens in the arena
 START_PX = (488, 152)                                   # ... in its holding pen (original pixels)
+DS2_START_GOLD = 5000                                   # DS2's new-game party gold (ds2-captures.md "Default party")
 # Development builds trace dialog paths: every transition sets DT<dialog>, and the play cfg's DebugMode=4 logs it
 # to build/ds1/GemRB.log; read it with tools/plain/dlgtrace.py. Set DS_TRACE=0 for a clean build.
 # The test cfg sets no DebugMode: the harness reads DT<dialog> in-engine (DSHarness), and bits 4/8/16 only grow
@@ -232,6 +233,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                     ab.build(oid)
                 except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
                     missing.append(oid)
+            if game == 'ds1':   # creatures the summoning scroll spells bring (spells.SUMMONED, opcode 67)
+                for oid in sorted({o for oids in spells.SUMMONED.values() for o in oids}):
+                    ab.build(oid)
             print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
             if ab.pal_clash:
                 print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes keep the first region\'s')
@@ -288,7 +292,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                 f.write(sprites.effect_bam(g.objex, oid, g.world_pal))
     print(f'  {len(effects) - len(no_art)} placed effects' + (f' (no OJFF: {no_art})' if no_art else ''))
     if game == 'ds1':   # DS1 spell hit visuals (spells.HIT_FX; the SPLs play them with opcode 215)
-        for oid in sorted({o for o, _ in spells.HIT_FX.values()}):
+        for oid in sorted({o for o, _ in spells.HIT_FX.values() if o is not None}):
             with open(os.path.join(bino, spells.hit_fx_name(oid) + '.BAM'), 'wb') as f:
                 f.write(sprites.effect_bam(g.objex, oid, g.world_pal, min_frames=spells.FX_FRAMES))
     # object-trigger dispatch scripts -> the CRE's override script slot (0x248)
@@ -580,6 +584,8 @@ def compile_game(lay=paths.DS1):
     gam = bytearray(open(os.path.join(DEMO, 'override', 'gem-demo.gam'), 'rb').read())
     for off in (0x40, 0x58):
         gam[off:off+8] = start.encode().ljust(8, b'\x00')
+    if lay.name == 'ds2':                  # DS2's new game: party gold 5,000 (captures "Default party"; its source,
+        struct.pack_into('<I', gam, 0x18, DS2_START_GOLD)   # exe or GPL, is not known)
     open(os.path.join(lay.ovr, 'darksun.gam'), 'wb').write(gam)
     # 4. our hand-written override files (gemrb.ini, 2DAs, ids) win over demo copies
     so = os.path.join(SRC, 'override')
