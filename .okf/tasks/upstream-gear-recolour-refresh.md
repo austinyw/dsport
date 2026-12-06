@@ -10,6 +10,7 @@ size: S
 depends_on: []
 touches: [tools/gemrb_gear_colour_bgee_test.py]
 tags: [upstream, gemrb, sprites, claude-only]
+verify_none: investigation of stock GemRB on BG:EE with a standalone tool, no DS1/DS2 game input or scenario changed
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-05T00:00:00Z
