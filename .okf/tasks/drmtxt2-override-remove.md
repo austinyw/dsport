@@ -3,7 +3,7 @@ type: task
 title: 'Drop the empty drmtxt2.2da once GemRB ships the rest-dream null check'
 description: 'The port ships an empty gemrb/override/drmtxt2.2da only so Game::RestParty does not crash; once the upstream fix is in the GemRB the port ships, remove it and rerun rest_clock.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 depends_on: [/tasks/ship-merged-upstream-fixes.md]
@@ -44,3 +44,8 @@ The port carries no placeholder table that only works around an engine crash.
 Note (2026-12-05): #2612 is merged into GemRB master (`3b01ed660`); still waits for a GemRB release the port ships.
 
 **Reopened (user, 2026-12-05):** no longer waits for a GemRB release. Players will run a release new enough to have the fix (the port may require it), so drop the workaround once [ship-merged-upstream-fixes](/tasks/ship-merged-upstream-fixes.md) has put the fix on `ship-install`, and validate there.
+
+## Outcome (2026-12-06)
+- `ship-install` (`ship` = `db591ffa3`, #2612 cherry-picked; `gemrb_core.dll` built 2026-12-05 22:50, after that commit) has the null check at `core/Game.cpp:1759-1762`.
+- Deleted `gemrb/override/drmtxt2.2da`; rebuilt DS1 and DS2 (`find build -iname 'drmtxt2*'` empty; the only `drmtxt2.2da` under `ship-install` are in other game types' overrides: how, iwd, iwd2, pst).
+- `rest_clock` passes: both `RestParty()` (dream 0) and the rest-button rest (dream 2) run without a crash, all 6 expects ok. Its `about`, the reference's Rest fact and the gemrb-facts entry now say the workaround is gone.
