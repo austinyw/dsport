@@ -3,7 +3,7 @@ type: task
 title: 'Kill XP: divide by every party member, pay only the living (DS1 rule)'
 description: 'DS1 divides a hostile''s XP by all occupied party slots (dead included) and pays only members with status <= 2, so a dead member''s share is lost; GemRB divides among the living. Make the port match without shipping our own GemRB.'
 status: draft
-task_state: proposed
+task_state: needs-user
 priority: 5
 size: M
 parent: xp-share-dead-members
@@ -29,5 +29,11 @@ generated:
 ## GemRB
 `Game::ShareXP` (`core/Game.cpp:1248`): `individual = xp / GetPartySize(true)`, skips `STATE_DEAD`. No option to divide by the whole party.
 
+## Question for the user
+GemRB `Game::ShareXP` always divides kill XP by living party members (`GetPartySize(true)`) and has no flag to include dead members in the divisor (losing their share as DS1 does). Which approach do you want?
+1. **Keep GemRB's rule** (living members split the full kill XP — no engine change or parallel script).
+2. **Generated death script** on DS creatures (zero out `CRE` XP or adjust on death via script so living PCs each get `XP / party_size`).
+3. **Upstream GemRB option** (file an upstream PR to add a configurable divisor flag).
+
 ## Do
-Pick a way that needs no GemRB fork (players run a released GemRB): e.g. a generated death script on DS creatures that, for each dead PC, takes back its share, or an upstream GemRB option (then an upstream task pair). Ask the user if the only clean way is upstream. Add a scenario: 4 PCs, one dead, kill a hostile, living PCs each get XP/4.
+Once decided: either record the decision in `ds-vs-gemrb.md` (option 1), implement the death script + scenario (4 PCs, one dead, kill a hostile, living PCs each get XP/4) (option 2), or file the upstream PR task pair (option 3).

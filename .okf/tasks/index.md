@@ -6,9 +6,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 3a284699: **1895** untranslated GPL sites (no change since 7c457425); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
-* **DS2** at 3a284699: **4878** untranslated GPL sites (no change since 923a3e1f); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 609 of 833 tasks done (+23 done, +13 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 76bc0c3d: **1895** untranslated GPL sites (no change since 7e84301e); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
+* **DS2** at 76bc0c3d: **4878** untranslated GPL sites (no change since 7e84301e); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
 
 ## In progress
 
@@ -220,13 +219,11 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Creature click aim queues MoveViewObject and SaveObjectLocation behind Player1's current action](aim-creature-click-player1-queue.md) - A creature click step runs MoveViewObject and SaveObjectLocation with ExecuteString(..., 1): they wait for Player1's walk to end, so the aim can sit until its 60-tick floor. Point clicks moved to slot 0 in aim-still-several-ticks; do the same (or another idle sender) for creature clicks. (P5, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
 * [Push and open the MapReverb profile gaps PR](upstream-mapreverb-profile-gaps-submit.md) - The user pushes pr-mapreverb-profile-gaps to origin, opens the issue, then the PR (Fixes #<issue>), then puts the PR number into the issue's last line. A short session then checks both and records the links. (P5, XS)
+* [Kill XP: divide by every party member, pay only the living (DS1 rule)](xp-share-ds-divisor.md) - DS1 divides a hostile's XP by all occupied party slots (dead included) and pays only members with status <= 2, so a dead member's share is lost; GemRB divides among the living. Make the port match without shipping our own GemRB. (P5, M)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
-
-### ds1
-* [Kill XP: divide by every party member, pay only the living (DS1 rule)](xp-share-ds-divisor.md) - DS1 divides a hostile's XP by all occupied party slots (dead included) and pays only members with status <= 2, so a dead member's share is lost; GemRB divides among the living. Make the port match without shipping our own GemRB. (P5, M, from xp-share-dead-members)
 
 ### ds2
 * [DS2: D2RG44 creature scripts of 27-60 MB freeze the game for minutes on entry](ds2-temple-creature-script-size.md) - DS438.BCS is 60 MB, and 13 more DS2 scripts are over 5 MB (438 MB in all). Most of it is clone allegiance lines repeated thousands of times. Entering the Temple of the Cosmos (D2RG44) parses them byte by byte and hangs for 2-6 minutes, so ds2_journal_end runs past its 360 s timeout. (P2, M, from ds2-journal-end-temple-quest)
@@ -754,7 +751,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Upstream PR: GenerateTrigger over-reads a negated trigger string without "("](upstream-text-trigger-negate-no-paren.md) - ParseText.cpp GenerateTrigger: for "!foo" find_first_of("(") is npos, len wraps to npos and FindString gets a StringView of length SIZE_MAX (heap over-read). (P5, XS)
 * [Scenario use_toggle is flaky under parallel runs](use-toggle-flaky.md) - use_toggle failed once in harness --all -j4 --retry 0 (6/8): the lever 2254 never closed and its gate DR2177 never opened within the until timeouts; it passed in two other full runs. (P5, S)
 * [Keep unattended workers off tasks that need a quiet machine](workers-skip-quiet-tasks.md) - A worker claimed harness-slots-recalibrate-fps, a calibration that is only valid with no other GemRB running. Add a tag (for example needs-quiet) that session.py start skips when CLAUDE_WORKER or another worker marker is set, and tag such tasks with it. (P5, S)
-* [XP sharing: does DS1 divide kill XP among dead party members too?](xp-share-dead-members.md) - DS1 divides a hostile's XP by party_count() and awards it to the four party slots; GemRB divides among living members only. Decode whether DS1 counts and pays dead or unconscious members, and match it. (P5, S)
+* [XP sharing: does DS1 divide kill XP among dead party members too?](xp-share-dead-members.md) - DS1 divides a hostile's XP by party_count() and awards it to the four party slots; GemRB divides among living members only. Decode whether DS1 counts and pays dead or unconscious members, and record the result. (P5, S)
 * [action.ids has no SetAreaScript](action-ids-setareascript.md) - GemRB implements SetAreaScript, but the built override/action.ids does not list it, so a script or harness step using it fails to parse silently. (P6, S)
 * [exit_side_effects and click_look: "click: the target is off screen" still happens at -j8](click-offscreen-flaky-j8.md) - The view has not reached the click point when the click step checks; seen again after click-scenarios-flaky-j4 was closed. (P6, S)
 * [Show the DS1 melee-attack sequence when a creature or PC attacks](creature-attack-sequence.md) - Creature and party sprites are IE_ANI_TWO_FILES, where attack shares the stand cycle, so attacks show no motion; DS1 SCMD slots carry a melee-attack (action 4) and ranged (5) sequence that could drive a separate attack cycle. (P6, M)
