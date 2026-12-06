@@ -3,7 +3,7 @@ type: task
 title: 'DS2 REQUEST 38/49 facing: scenario check of translated VIEW_CELL and Face'
 description: 'ds2_request_codes covers FADE, SPEECH and SET_ALLEGIANCE through translated scripts; VIEW_CELL (MoveViewPoint) and SET_FIELD 32 (Face) still have no scenario that reads their effect.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 size: S
 depends_on: []
@@ -33,3 +33,15 @@ Show in a scenario that a translated DS2 script's `MoveViewPoint` (REQUEST 38) m
 
 ## Depends on
 - None
+
+## Verifier
+
+### Verifier fail 1 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused: 2_death_give, ds2_journal_end ds2-view-facing-probe: merge refused (nothing merged), the suite gate (finish-suite-gate): new scenario ds2_request_facing has no prove entry (D:\Downloads\gemrb\dsport\.claude\worktrees\ds2-view-facing-probe\build\prove.json): run `tools/harness.py --prove ds2_request_facing` in the worktree (after its build), or, for a scenario of behaviour that already worked, add `"covers_existing": "<reason>"` to it task ds2-view-facing-probe has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - I ran `harness.py ds2_request_codes`: "PASS expects 15/15", including "expect ok VIEW_CELL: D2RG3304's MoveViewObject("DS172") put the view on Matthias". I ran `harness.py ds2_request_facing`: "PASS expects 6/6", including "expect ok FACING: D2RG3908's Face(4) turned DS264 west (IE orientation 4)". The task allows `MoveViewObject` as the VIEW_CELL-at-an-object form of MoveViewPoint.
+- check-scenarios: pass - Player1 walks onto Move9 and Move20, so the translated move triggers fire: `D2RG3304.baf:33` has `MoveViewObject("DS172",0)` and `D2RG3908.baf:29` has `ActionOverride("DS264",Face(4))`. The scenarios never set the view or the facing; `DSRG172_147` only picks the handler's branch. My copy without that setup (`build/v_neg_codes.json`) ended "FAIL expects 14/15" on the final VIEW_CELL check.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds steps to `ds2_request_codes.json` and adds `ds2_request_facing.json`; no existing expect, wait or timeout was changed or removed.
+- check-todo-delta: n/a - This is not a translator change: the branch adds a harness view step, a trigger id (`IsRotation` 0x40E8) in `trigger.ids`/`gen_ids.py`, and scenarios, and touches no `ds1_*`/`ds2_*` translation or script patches.
+- check-followups: pass - `git diff main...HEAD --name-status -- .okf/tasks/` lists only the task's own file and `index.md` as changed (M), so the branch files no new tasks.
