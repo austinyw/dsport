@@ -1014,6 +1014,12 @@ def ShowState():
 def Choose(ti):
 	d = Dlg(S["dlg"])
 	t = d["states"][S["state"]]["trans"][ti]
+	# clear the trace variable, so only this choice's own write can match in CheckEffects: a value
+	# left by an earlier run of the same transition would pass even when the engine opened another
+	# dialog. Flush first: a queued transition whose write already landed is matched before the reset,
+	# and one still queued writes after it (its actions run with this choice).
+	CheckEffects()
+	GemRB.SetGlobal("DT" + S["dlg"], "GLOBAL", 0)
 	GemRB.SetVar("DialogChoose", ti)
 	S["pending"] = (S["dlg"], S["state"], ti)
 	if t["next"] is None:
