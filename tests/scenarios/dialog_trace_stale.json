@@ -1,6 +1,7 @@
 {
   "name": "dialog_trace_stale",
   "about": "Negative test of the dialog trace check (task harness-dt-trace-stale-value): a dialog step that names the wrong dialog must fail with a trace mismatch, even when that dialog's DT<dlg> still holds the chosen transition's value from an earlier run. DTS067E778 = 1 stands for an earlier run of S067E778's only transition; clicking statue 2014 in D1RG03 (as click_look) opens S067E77F, but the step names S067E778. DSHarness.Choose clears DT<dlg> before each choice, so the stale 1 no longer passes; before that fix this scenario's choice was reported traced. 'expect_trace_mismatch' makes the scenario pass only when the trace check fails.",
+  "covers_existing": "the fix is in the test driver (DSHarness.Choose), which harness.py --prove syncs into both runs, so --prove cannot show it failing on main; proven by hand on 2026-12-06: with the DT reset line replaced by pass the scenario FAILs (choice reported traced), with it PASSes (trace var mismatch)",
   "start": {
     "area": "D1RG03",
     "pos": [
