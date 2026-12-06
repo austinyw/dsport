@@ -3,7 +3,7 @@ type: task
 title: 'DS2 REQUEST codes 22-28, 36, 40, 46, 47, 51, 53 and SET_FIELD 7/19/25/33'
 description: 'The DS2 build still reports unnamed REQUEST codes (46: 232 lines, 27: 115, 47: 75, 25: 56, 26: 51, ...) and REQUEST 49 fields without a mapping; name each from DSUN.EXE overlay 35 and translate what GemRB can do.'
 status: draft
-task_state: done
+task_state: in-progress
 priority: 5
 size: M
 depends_on: []
@@ -44,3 +44,6 @@ Follow-ups:
 25 FIRST_STRIKE (initiative), 26 PALETTE_TINT, 28 STORE_PRICES, 51 RESET_MODE and 53 DESTROY_SCENE stay named TODOs: GemRB has no equivalent worth a task now.
 
 `tools/x86dis16.py --ds2-request` was broken (`gamedirs.data_dir` now takes the game); fixed.
+
+**Parked (agent, 2026-12-06, budget):** only the suite receipt is missing. DS1 `--all` passed 136/136 on 21c3eba5, the same translator code as now. Both DS2 `--all` runs (05:00-05:25, with 16 other workers' GemRB instances running) failed `ds2_shake` plus the baseline failures ds2_death_give and ds2_journal_end. `ds2_shake` had passed alone 3 times at 03:58 (including `--prove`) and then failed alone under load. In the failing runs D2RG38's area init stops after `FadeFromColor`: the next action (`SaveObjectLocation`) and the harness's `MoveToPoint` are compiled but never executed. A variant that waits for `DS_AREA` 1056 never sees it either, so the init really stalls. D2RG3A03 (Move27) as another site did not work: `start.pos` there is moved to [5896, 4518].
+Next: on a quiet machine (`Get-Process gemrb` empty), run `harness.py ds2_shake`. If it passes, run `harness.py --prove ds2_shake --ds2` and `harness.py --all --ds2`, then set `done`. If it still fails alone, find out why D2RG38's init stops after the fade (compare `run.log` with the 03:58 pass in `build/harness/runs/20261206-035929-ds2_shake`).
