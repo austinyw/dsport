@@ -232,6 +232,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                     ab.build(oid)
                 except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
                     missing.append(oid)
+            if game == 'ds1':   # creatures the summoning scroll spells bring (spells.SUMMONED, opcode 67)
+                for oid in sorted({o for oids in spells.SUMMONED.values() for o in oids}):
+                    ab.build(oid)
             print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
             if ab.pal_clash:
                 print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes keep the first region\'s')
@@ -288,7 +291,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                 f.write(sprites.effect_bam(g.objex, oid, g.world_pal))
     print(f'  {len(effects) - len(no_art)} placed effects' + (f' (no OJFF: {no_art})' if no_art else ''))
     if game == 'ds1':   # DS1 spell hit visuals (spells.HIT_FX; the SPLs play them with opcode 215)
-        for oid in sorted({o for o, _ in spells.HIT_FX.values()}):
+        for oid in sorted({o for o, _ in spells.HIT_FX.values() if o is not None}):
             with open(os.path.join(bino, spells.hit_fx_name(oid) + '.BAM'), 'wb') as f:
                 f.write(sprites.effect_bam(g.objex, oid, g.world_pal, min_frames=spells.FX_FRAMES))
     # object-trigger dispatch scripts -> the CRE's override script slot (0x248)
