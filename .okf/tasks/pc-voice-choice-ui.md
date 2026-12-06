@@ -3,11 +3,12 @@ type: task
 title: 'Chargen: let the player pick a PC voice set'
 description: 'Women can have female1, female2 or female3 through a draft''s voice key, but the chargen screens offer no voice choice; add a picker (with a play-sample button) that sets draft["voice"].'
 status: draft
-task_state: in-progress
+task_state: done
 parent: pc-voice-female-import
 priority: 6
 size: S
-touches: [gemrb/GUIScripts/darksun/DSCharGenScreens.py]
+touches: [gemrb/GUIScripts/darksun/DSCharGenScreens.py, tools/chargenui.py, gemrb/override/guicg.chu]
+verify: [custom_party_chargen]
 tags: [chargen, audio, ui]
 generated:
   by: claude-code/claude-opus-5-5
@@ -18,6 +19,8 @@ generated:
 
 ## Goal
 The player chooses a custom PC's voice set in chargen instead of always getting the sex's default.
+
+Result (2026-12-06): the Portrait & Name screen has a Voice row: a button that steps through `PC_VOICE_SETS` for the draft's sex, plus Play, which plays the set's `i` clip (command 1, the one clip that `male001` and `female1`-`female3` all have). Done stores `draft["voice"]`; a sex change on Gender & Race drops it. The new controls are 15, 16 and `LBL+3` in `tools/chargenui.py` (`guicg.chu` was regenerated). In `custom_party_chargen`, Lyris picks `female2` and the scenario checks `GetPlayerSound` gives slots 1-3 `male001` / `female1` / `female2`; it passed in-engine.
 
 ## Context
 - [pc-voice-female-import](/tasks/pc-voice-female-import.md) added `DSCharGenRules.PC_VOICE_SETS` (`{1: ("male001",), 2: ("female1", "female2", "female3")}`) and an optional draft key `voice`, checked by `ValidateDraft` and applied by `FinalizePC` through `SetPCVoice(slot, voice)`. No chargen screen sets the key, so women always get `female1`.
