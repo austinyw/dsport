@@ -343,6 +343,11 @@ def _give(ins, env, chunk):
     """GIVE(count, item, to, from) -> actions; the GPL result (items moved) is the count."""
     cnt, item, to, frm = ins.args[:4]
     c = C.static(cnt, env, chunk)
+    if c == ALL and C.static(item, env, chunk) == ALL and env.get('_dead') is not None \
+            and C.obj_id(frm, env, chunk) == env['_dead']:
+        # DS2 death handler (GPL 123@0x032e, GPL 80@0x00cd): moves all items from the dead creature into a
+        # cloned Body container. GemRB already drops a dead actor's inventory at its feet (Actor::CheckOnDeath).
+        return [], None
     oid, res = _item(item, env)
     if not isinstance(c, int) or oid is None:
         return [], 'GIVE of a computed item/count'
@@ -464,6 +469,14 @@ def accum_effects(e, env, chunk, ctx):
             c = C.static(x[1].args[0], env, chunk)
             if why or not isinstance(c, int):
                 whys.append(why or 'GIVE of a computed count')
+                return x
+            acts.extend(a)
+            return ('num', c)
+        if x[0] == 'call' and x[1].name == 'CLONE':
+            a, why = map_action(x[1], env, chunk, ctx)
+            c = C.static(x[1].args[1], env, chunk)
+            if why or not isinstance(c, int):
+                whys.append(why or 'CLONE of a computed count')
                 return x
             acts.extend(a)
             return ('num', c)
