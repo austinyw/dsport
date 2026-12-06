@@ -4,7 +4,7 @@ title: 'Art: DS-style art for the new UI windows'
 description: 'Cut and assemble the DS1 frame and button art the UI mix windows need (portrait column, action bar, menu buttons, record, spellbook, map, journal) so they share one look.'
 status: draft
 task_state: open
-priority: 6
+priority: 4
 size: M
 depends_on: [/tasks/ui-mix-layout-choice.md]
 touches: [tools/uimixui.py, tools/build_game.py, gemrb/GUIScripts/darksun/Game.py, gemrb/GUIScripts/darksun/DSUIMix.py, gemrb/override]
