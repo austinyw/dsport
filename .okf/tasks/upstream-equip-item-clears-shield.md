@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: equipping a worn item with no animation code clears the shield overlay'
 description: 'Inventory::EquipItem calls UpdateShieldAnimation for every SLOT_EFFECT_ITEM item whose code is not an armour level (rings, boots, belts too), blanking ShieldRef; check it in a BG game and open an issue/PR if it reproduces.'
 status: draft
-task_state: open
+task_state: done
 parent: sprite3d-armour-clears-shield
 priority: 8
 size: S
@@ -56,3 +56,5 @@ Reasons: the verifier passed it, but session.py finish refused: upstream-equip-i
 - check-followups: pass - upstream-equip-item-clears-shield-submit is the needs-user push/open half of the two-task PR workflow, and upstream-worn-item-code-shield covers non-blank, non-armour codes such as DASBOOT, which this task's "Done when" does not include.
 
 Fixed (2026-12-06): added a `verify_none:` line (upstream-only fix, no dsport scenario applies; the branch changes nothing under `tests/` or the game).
+
+Re-claimed (2026-12-06): the branch was already merged into main (99c01e71), but the task file still said `task_state: open`, so `session.py start` handed it out again. No new work was needed, so the state is now `done`.
