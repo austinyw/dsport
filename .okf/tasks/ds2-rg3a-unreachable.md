@@ -3,7 +3,7 @@ type: task
 title: 'DS2: D2RG3A unreachable from D2RG32 (D2RG39 has no exits)'
 description: 'tools/area_reach.py on a DS2 build (main 2026-12-04 and the ds2-ward-door-stairs branch) reports D2RG3A not reachable: its only edge is D2RG3A -> D2RG39 (S09607F2), and D2RG39 has no outgoing edge. ds2-region-reachability reported 17/19 with only D2RG43/44 out, so this is new or was hidden.'
 status: draft
-task_state: done
+task_state: open
 parent: ds2-ward-door-stairs
 priority: 3
 size: S
@@ -32,3 +32,15 @@ generated:
 - **Check**: `area_reach.py work/ds2/src`: `from D2RG32: 19/19 areas reachable` (was 18/19); D2RG37/38/39 -> D2RG3A.
 - **Side effects**: DS2 script dialogs 1412 -> 1414 (the two new Winchester copies; S200383D/S200B383 are gone and other GPL 200 dialogs changed), and area scripts of 0x3D/0x3E/0x3F/0x37 now resolve `gname[4]` tests (e.g. GPL 196's NPC walks in 0x3E). DS1 gets three new per-region copies of GPL 66 dialogs (S0662652, S0662CE2, S066A281), no names lost; every dialog a scenario names still exists.
 - **Tests** (final code): `harness.py --all` 136/136; `--all --ds2` 19/20: `ds2_death_give` fails (no done event on the D2RG44 trip; pitfalls.md, [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md)). Not this change: the same tree with the three translator files reverted to main failed `ds2_death_give` once and `ds2_journal_end` 3/3 the same way (load timeout entering D2RG44), while the fixed build passed `ds2_journal_end` on rerun.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-06)
+
+Reasons: Add the TODO-site delta that `.okf/tasks/todo-burndown-metric.md` and AGENTS.md ask translator tasks to record: run `tools/todo_summary.py ds2` and `tools/todo_summary.py ds1` on this branch's Stage A and on main's (same base commit), and put the before/after totals in the task's Result. My read-only count shows DS2 going from 4878 sites (main's build) to 4909 (branch build), so if the rise holds on a same-base comparison, explain it in the Result (for example, the new per-region dialog copies each listing their own TODO sites) or fix it.
+
+- check-done-when: pass - `tools/area_reach.py work/ds2/src` (build stamp 7120be70, same translator code as HEAD) prints `from D2RG32: 19/19 areas reachable; not reachable: none`, while main's build prints `18/19 ... not reachable: ['D2RG3A']`.
+- check-scenarios: n/a - `git diff main...HEAD --stat -- tests/` is empty, so no scenario was added or changed.
+- check-loosened: pass - `git diff main...HEAD -- tests/` is empty, so no existing expect, wait or timeout was touched.
+- check-todo-delta: fail - the task's Result records no before/after TODO totals, and `todo_summary.py ds2` gives 4909 sites on this branch against 4878 for main's build (+31), with no reason given.
+- check-followups: pass - the new task ds2-rg39-passage-facing covers the D2RG39 passage's facing test, which is separate from this task's reachability goal that Winchester's tunnel now meets.
