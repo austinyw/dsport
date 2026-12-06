@@ -3,11 +3,11 @@ type: task
 title: 'Psionics: give the Psychokinesis powers their DS1 effects'
 description: 'The Psychokinesis powers in DSPSION.2DA are stub SPLs with no effect. Give each its DS1 effect (damage, condition, duration, range, area) from the catalogue and psionics-ds1-rules.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: M
 depends_on: [/tasks/psionics-ds1-rules.md]
-touches: [tools/pregens.py, tools/spells.py, tests/scenarios]
+touches: [tools/pregens.py, tools/spells.py, tools/build_game.py, tests/scenarios]
 tags: [ds1, rules, psionics]
 generated:
   by: claude-code/claude-opus-5-5
