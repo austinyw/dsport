@@ -3,7 +3,7 @@ type: task
 title: 'DS2: D2RG3A unreachable from D2RG32 (D2RG39 has no exits)'
 description: 'tools/area_reach.py on a DS2 build (main 2026-12-04 and the ds2-ward-door-stairs branch) reports D2RG3A not reachable: its only edge is D2RG3A -> D2RG39 (S09607F2), and D2RG39 has no outgoing edge. ds2-region-reachability reported 17/19 with only D2RG43/44 out, so this is new or was hidden.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: ds2-ward-door-stairs
 priority: 3
 size: S
@@ -24,3 +24,9 @@ generated:
 
 ## Done when
 `tools/area_reach.py` reaches D2RG3A from D2RG32.
+
+## Result (agent, 2026-12-06)
+- **The ways in** (GPL listings, `TELEPORT(32766, 58, ...)`): GPL 95@0x02b1 runs inside region 58 (the barrier), so only two ways lead in from outside: the Old Digs passage in D2RG39 (GPL 269@0x0187 -> @0x01fc "Go down?", @0x031d) and Winchester's tunnel (GPL 82@0x0dba, menu entry "Yes, let's go now." of his talk @0x0689, reached from the tremor handler @0x01ad that his whistle's NOORDERS trigger starts).
+- **Passage**: its move box (D2RG390B, a mid-map wide strip) is gated on walker facing `== 0/1/7/2/6`; `walk_in_facing` gives {0, 4}, so `== 0` stays a TODO and the body is skipped. Not fixed here: [ds2-rg39-passage-facing](/tasks/ds2-rg39-passage-facing.md).
+- **Winchester (fixed)**: the tremor dialog branches on `gname[4] == 58` / `== 56` (current region). One dialog S082F8A8 was started from the area scripts of regions 0x37 and 0x39 (hosts `('area', 5111, 55)`, `('area', 5836, 57)`), so the region stayed unknown, "assumed true" took the region-58 branch (GPL 83's return trip), and the menu path to 0x0dba was never built. Now (a) area-script and sensor hosts make gname[4] static like move boxes (`core.REGION_HOSTS`, `bafbuild.build_handler`, `driver`), and (b) `Ctx.script_dialog` keeps one copy per region when the started code reads gname[4] (`core.reads_reg_from`): S082F8A8 (0x39), S082F8A9 (0x37), S082F8AA (0x3E), each with a LeaveAreaLUA to D2RG3A.
+- **Check**: `area_reach.py work/ds2/src`: `from D2RG32: 19/19 areas reachable` (was 18/19); D2RG37/38/39 -> D2RG3A.
