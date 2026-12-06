@@ -3,7 +3,7 @@ type: task
 title: 'Chargen: let the player pick a PC voice set'
 description: 'Women can have female1, female2 or female3 through a draft''s voice key, but the chargen screens offer no voice choice; add a picker (with a play-sample button) that sets draft["voice"].'
 status: draft
-task_state: open
+task_state: in-progress
 parent: pc-voice-female-import
 priority: 6
 size: S
