@@ -3,7 +3,7 @@ type: task
 title: 'Install/build: find GemRB in its Linux and macOS layouts'
 description: 'install.py, paths.py and the cfg writer assume the Windows zip (one folder with gemrb.exe, plugins/, GUIScripts/, demo/); accept the split layouts of an installed GemRB on Linux and the macOS app bundle.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 7
 size: S
 depends_on: [/tasks/mac-linux-support.md]
