@@ -1,6 +1,7 @@
 {
   "name": "arena_opening",
   "about": "Object triggers: MAS 42 registers NOORDERS(1, GPL 2, gate 2059). The gate is no actor, so its idle handler (the arena stage machine) runs in the area script as resumable units (PN2059_1). Stage 0 starts the announcer's opening as a script-started dialog: 'This day the mage Celgor...' then 'Gladiators: Step forward', which sets gflag[16] and gnum[3] = 1. Stage 1 (GPL 2@0x2bd) walks the party (GETPARTY loop + GETXY cell test y < 23 = the holding pen): translated to Exists([PC][rect]) (object rectangles). It waits while someone is in the pen and advances (gflag[5], gnum[3] = 2) once the party is out in the arena. The party starts in the pen, as in DS1 (488,152). The gate is an ARE door (DR2059): closed at the start, opened by stage 1 so the party can walk out (it blocks while closed, see door_blocks), closed again behind it. REQUEST 14 (ARENA_BOUT) ends the first dialog: Celgor (ALLY, Dexterity 25 and AC -9 through DSCELGOR.SPL), the rampager and two of 269 (hostile) appear in the arena and fight; script dialogs wait (DSBOUT = 1) until one side is dead, then the handler runs again and 'Step forward' opens as its own dialog (S002C980).",
+  "baf": {"CGHIT": "tests/baf/celgorhit.baf"},
   "start": {
     "area": "D1RG2A",
     "pos": [
@@ -9,6 +10,8 @@
     ]
   },
   "watch": [
+    "DTCGHIT",
+    "DTCGSEE",
     "TN2059",
     "PN2059_1",
     "GF009",
@@ -82,16 +85,42 @@
       "label": "the rampager is hostile"
     },
     {
+      "do": "ActionOverride(\"DS171\",ChangeAIScript(\"CGHIT\",1))",
+      "who": 0,
+      "time": 300
+    },
+    {
       "shot": "bout"
     },
     {
-      "wait": 2000
+      "until": ["OR(3)", "Global(\"DTCGSEE\",\"GLOBAL\",1)", "GlobalGT(\"SPRITE_IS_DEADDS171\",\"GLOBAL\",0)", "GlobalGT(\"SPRITE_IS_DEADDS269\",\"GLOBAL\",0)"],
+      "timeout": 3000
     },
     {
-      "combat": {
-        "result": "Damage"
-      },
-      "label": "Celgor fights: he casts his memorised spells first (DSCOMBAT; spell damage is logged without an attacker; creature-spell-ai), so he may not swing at the rampager in the first seconds (bout_pacing)"
+      "expect": ["OR(3)", "Global(\"DTCGSEE\",\"GLOBAL\",1)", "GlobalGT(\"SPRITE_IS_DEADDS171\",\"GLOBAL\",0)", "GlobalGT(\"SPRITE_IS_DEADDS269\",\"GLOBAL\",0)"],
+      "label": "the hurt probe on the rampager (tests/baf/celgorhit.baf) sees both copies of 269, so DTCGHIT below can report a hit on either (a foe already dead satisfies the hurt check by itself)"
+    },
+    {
+      "until": [
+        "OR(5)",
+        "Global(\"DTCGHIT\",\"GLOBAL\",1)",
+        "HPPercentLT(\"DS171\",100)",
+        "HPPercentLT(\"DS269\",100)",
+        "GlobalGT(\"SPRITE_IS_DEADDS171\",\"GLOBAL\",0)",
+        "GlobalGT(\"SPRITE_IS_DEADDS269\",\"GLOBAL\",0)"
+      ],
+      "timeout": 8000
+    },
+    {
+      "expect": [
+        "OR(5)",
+        "Global(\"DTCGHIT\",\"GLOBAL\",1)",
+        "HPPercentLT(\"DS171\",100)",
+        "HPPercentLT(\"DS269\",100)",
+        "GlobalGT(\"SPRITE_IS_DEADDS171\",\"GLOBAL\",0)",
+        "GlobalGT(\"SPRITE_IS_DEADDS269\",\"GLOBAL\",0)"
+      ],
+      "label": "Celgor fights: a foe is hurt or dead before the harness kills them. He casts his memorised spells first (DSCOMBAT, creature-spell-ai; bout_pacing checks the spell damage), and a level-5 cast can land after 2 s, so the step waits for the first hit instead of a fixed 2 s (arena-opening-celgor-swing-flaky: 4 of 7 runs saw no projectile before the kills). DTCGHIT (tests/baf/celgorhit.baf on the rampager) also sees the second DS269, which a name never finds: one run timed out with Celgor's magic missile on that copy"
     },
     {
       "expect": "Global(\"GF016\",\"GLOBAL\",0)",

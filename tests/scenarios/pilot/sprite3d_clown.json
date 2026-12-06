@@ -1,6 +1,6 @@
 {
   "name": "sprite3d_clown",
-  "about": "sprite3d-clown-colours: Player1 turns into the rendered figure (0x7F00, clown-colour BAMs from tools/sprite3d.py bam, avatars.2da PALETTE 0), then its major (tunic) and skin colour stats change and the figure recolours (compare shots clown_before / clown_major / clown_skin). Not in --all: it needs the rendered BAMs.",
+  "about": "sprite3d-clown-colours: Player1 turns into the rendered figure (0x7F00, clown-colour BAMs from tools/sprite3d.py bam, avatars.2da PALETTE 0), then its major (tunic), skin, minor (sleeves) and hair colour stats change and the figure recolours (compare shots clown_before / clown_major / clown_skin / clown_minor / clown_hair; sprite3d-role-regions). Not in --all: it needs the rendered BAMs.",
   "start": {"area": "D1RG1A", "pos": [2248, 1650]},
   "timeout": 60,
   "steps": [
@@ -16,6 +16,12 @@
     {"py": "GemRB.SetPlayerStat(1, 211, 72)\nassert GemRB.GetPlayerStat(1, 211) == 72", "label": "skin colour set to 72"},
     {"wait": 300},
     {"shot": "clown_skin"},
+    {"py": "GemRB.SetPlayerStat(1, 209, 40)\nassert GemRB.GetPlayerStat(1, 209) == 40", "label": "minor colour set to 40"},
+    {"wait": 300},
+    {"shot": "clown_minor"},
+    {"py": "GemRB.SetPlayerStat(1, 214, 2)\nassert GemRB.GetPlayerStat(1, 214) == 2", "label": "hair colour set to 2"},
+    {"wait": 300},
+    {"shot": "clown_hair"},
     {"no_log": "Couldn't create animationfactory", "label": "every stance has its BAM"}
   ],
   "dialogs": {}

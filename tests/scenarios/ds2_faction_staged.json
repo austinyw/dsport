@@ -1,0 +1,30 @@
+{
+  "name": "ds2_faction_staged",
+  "about": "A DS2 staged monster-faction fight through its own script (task ds2-faction-infighting): in D2RG3C, GPL 97's attack handler of object 280 (DS280.baf: AttackedBy) turns 280/279 into creatures 224 and 223 and sets REQUEST(18, 224, 8) and REQUEST(18, 223, 3), translated to ChangeEnemyAlly plus ChangeSpecifics (actions.ds2_set_allegiance), then plays 'You will regret interfering!'. 224 (ENEMY, faction 8) attacks the party; 223 (NEUTRAL, faction 3: no IE enemy) attacks 224 only through DSCOMBAT's faction block (3 fights 8). The party has no AI script in the harness, so a hurt 224 is 223's doing.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG3C",
+    "pos": [1736, 3030]
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 300},
+    {"until": "Global(\"TA280\",\"GLOBAL\",1)", "timeout": 5000},
+    {"expect": "Global(\"TA280\",\"GLOBAL\",1)", "label": "the area script registered GPL 97's attack trigger on object 280"},
+    {"expect": "Exists(\"DS280\")", "label": "object 280 is there"},
+    {"do": "Attack(\"DS280\")", "who": 1},
+    {"until": "Exists(\"DS224\")", "timeout": 20000},
+    {"expect": "Exists(\"DS224\")", "label": "the attack handler created creature 224"},
+    {"expect": "Exists(\"DS223\")", "label": "and creature 223"},
+    {"dialog": "S09721BE"},
+    {"continue": true},
+    {"until": "Specifics(\"DS223\",3)", "timeout": 5000},
+    {"expect": "Specifics(\"DS224\",8)", "label": "224 carries faction 8 (SET_ALLEGIANCE 8 -> ChangeSpecifics)"},
+    {"expect": "Specifics(\"DS223\",3)", "label": "223 carries faction 3"},
+    {"expect": "Allegiance(\"DS224\",ENEMY)", "label": "224 is ENEMY"},
+    {"expect": "Allegiance(\"DS223\",NEUTRAL)", "label": "223 is NEUTRAL"},
+    {"until": "HPPercentLT(\"DS224\",100)", "timeout": 30000},
+    {"shot": "ds2_faction_staged"},
+    {"expect": "HPPercentLT(\"DS224\",100)", "label": "223 (faction 3) attacks 224 (faction 8): 224 is hurt"}
+  ]
+}
