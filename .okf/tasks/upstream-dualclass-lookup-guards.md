@@ -9,6 +9,7 @@ priority: 9
 size: S
 depends_on: [/tasks/dualclass-upstream-mr-submit.md]
 touches: []
+verify_none: upstream GemRB GUIScript fix, checked by the stock BG2:EE run in the log; the branch only adds two standalone test tools
 tags: [upstream, gemrb, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
