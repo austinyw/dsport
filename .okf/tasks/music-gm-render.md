@@ -3,7 +3,7 @@ type: task
 title: 'Music: render the General MIDI score with Windows'' GM set instead of the OPL2 model'
 description: 'The user picked the sound of DS1''s GSEQ score on the Microsoft GS Wavetable Synth (general_midi_mid in Windows Media Player). Render GSEQ at build time with FluidSynth and the PC''s own gm.dls, reverb dialed back; a free soundfont where gm.dls is missing.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 4
 size: L
 depends_on: []
@@ -51,6 +51,25 @@ A Windows build plays the GM-set music in game with correct section loops, the f
 ## User ear check (2026-12-03)
 - The main menu loop wraps correctly (THEMEA/THEMEB): the loop slicing is right.
 - **A has reverb, B does not**: `general_midi_windows_gm_dls_light_reverb\track02.mp3` (the pick) has the light reverb, the build's `port_build_gm\dm02_gm.wav` sounds dry, although `FS_ARGS` passes `-R 1` and the reverb options. Find why: compare the exact command line the light-reverb listening files were rendered with (task [music-gm-reverb-choice](/tasks/music-gm-reverb-choice.md)) against `render_segment_gm` (option names and order, the FluidSynth version, `-o` settings applied after the soundfont loads, the tail cut, gain), also whether `dm02_gm.wav` predates the reverb settings. Fix the build render so B matches A, re-render `port_build_gm\`, and ask the user to listen again (one `needs-user` step with the same Invoke-Item commands).
+
+## Reverb check (2026-12-06, Claude): B has the same reverb as A, measured
+No code change: the build render is not dry. Evidence (scratch scripts, all on track 2, 44,100 Hz):
+- `port_build_gm\dm02_gm.wav` is byte-identical to a fresh `music.py 2` render with today's `FS_ARGS` (SHA-256 `4F865AE9…C535` both), so it does not predate the reverb settings.
+- A (`light_reverb\track02.mp3`, decoded) and B have the same notes and timing: onset-envelope correlation 0.996 at scale 1.000, lag 0 (A just stops 2.5 s earlier, 80.1 s vs 82.7 s).
+- Stereo side/mid energy, which FluidSynth's reverb raises: A 0.213, B 0.211, the same render with `-R 0` (dry) 0.164.
+- Sample residual after gain match, as a share of A's RMS: A - B 0.104, A - dry 0.214. Round-tripping B through a 160 kbit/s MP3 (A's bitrate) alone leaves 0.071, so most of the A - B gap is MP3 coding.
+So whatever the user heard as "A has reverb, B does not" is not in the reverb amount; maybe the MP3 vs WAV format or player, or simply that the light reverb is subtle. Next ear check uses WAVs only (below).
+
+## Ear check 2 (needs-user, 2026-12-06)
+All four are WAV, same track, same player, so only the sound differs:
+```
+$P = "D:\Downloads\gemrb\dsport\work\music-ab\listen\port_build_gm"
+Invoke-Item "$P\track02_pick_as_wav.wav"     # A: your light-reverb pick, decoded from its mp3
+Invoke-Item "$P\dm02_gm.wav"                 # B: the build's render (light reverb)
+Invoke-Item "$P\dm02_gm_dry.wav"             # the same with reverb off, for reference
+Invoke-Item "$P\dm02_gm_more_reverb.wav"     # reverb level 0.5, room 0.4 (about twice the pick)
+```
+Answer one of: "A and B sound the same" (task done after the in-game check above), "I want more_reverb" (Claude switches `FS_ARGS` to level 0.5 / room 0.4 and rebuilds), or say what still differs.
 
 ## Other platforms (user question, 2026-12-03)
 `gm.dls` is a Windows file, so Linux and macOS cannot get this exact sound. There the build uses FluidSynth from the package manager (`apt install fluidsynth`, `brew install fluidsynth`; `tools/fetch_fluidsynth.py` downloads only the Windows build) with the free GeneralUser GS soundfont, and without FluidSynth it falls back to the OPL2 model. So each platform has a route, but non-Windows players hear GeneralUser GS (`dm02_gu.wav` below), not gm.dls. The non-Windows route is untested: [music-gm-posix](/tasks/music-gm-posix.md).

@@ -56,8 +56,8 @@
       "press": ["WIN_STORE", "Rooms"]
     },
     {
-      "py": "import GUISTORE; got = GUISTORE.ShownServices(); assert got[1] == 6, got; w = GUISTORE.S['win']; assert not w.GetControl(GUISTORE.LEFT).IsVisible() and w.GetControl(GUISTORE.PANEL).IsVisible(), 'rooms panel not shown'",
-      "label": "clicking Rooms switches to the rooms panel"
+      "py": "import GUISTORE; got = GUISTORE.ShownServices(); assert got[1] == 6, got; w = GUISTORE.S['win']; assert w.GetControl(GUISTORE.LEFT).IsVisible() and not w.GetControl(GUISTORE.RIGHT).IsVisible() and w.GetControl(GUISTORE.BTN_SELL).IsVisible() and not w.GetControl(GUISTORE.BTN_BUY).IsVisible() and w.GetControl(GUISTORE.PANEL).IsVisible(), 'rooms view not shown'",
+      "label": "clicking Rooms switches to the rooms view"
     },
     {
       "py": "import GUISTORE; GUISTORE.CloseStoreWindow(); assert not GemRB.GetView('WIN_STORE'), 'window still open'"

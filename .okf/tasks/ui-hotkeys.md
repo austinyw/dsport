@@ -7,7 +7,7 @@ task_state: open
 priority: 5
 size: S
 depends_on: [/tasks/ui-menu-buttons.md, /tasks/ui-action-bar.md]
-touches: [gemrb/GUIScripts/darksun, gemrb/override, tests/scenarios]
+touches: [gemrb/GUIScripts/darksun/DSHotkeys.py, gemrb/override/keymap.2da, tests/scenarios/ui_hotkeys.json]
 tags: [ui]
 generated:
   by: claude-code/claude-opus-5-5

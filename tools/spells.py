@@ -18,13 +18,16 @@ Port choices (see .okf/gameplay/creature-spell-sets.md, "Spell files"):
 - Area spells (AREA below) get a PRO V1.0 area projectile, listed in projectl.ids from 1 up (0 stays GemRB's
   default); their extended headers target a point (4) with projectile = ids value + 1. A burst explodes at the
   target at once (speed 0 puts it on the target point; GemRB's PEF_NO_TRAVEL would explode it at the caster),
-  a line hits everyone from the caster to the target (PEF_LINE), a cone spreads from the caster (PAF_CONE).
+  a line is a box centred on the target along the caster's facing (PEF_WALL: Projectile::SetupWall, trigger
+  radius = length along the facing, explosion radius = width; 612E:2A99), a cone spreads from the caster
+  (PAF_CONE).
   None hits its caster (PSF_IGNORE_CENTER): without it, Celgor's Fireball at the sligs in melee killed him in
   the arena bout (bout_pacing); DS1 spares the caster of a cone only (task spell-area-hits-caster).
 - Units (DSUN.EXE, task spell-area-size-check): DS areas and ranges are in sixteenths of a DS cell, and a DS
   cell is 48 port px, so 3 px each. A circle's radius is its area (8BEB:086F doubles it, 612E:2DCC takes
   half): Fireball 80 = 5 cells = 240 px. A cone reaches area / 2 and spans 2 * atan2(5, 4) = 103 degrees
-  (Cone of Cold's template 26: width s, length 2s/5; 612E:2982). A line is area / 2 wide (radius = area * 3/2).
+  (Cone of Cold's template 26: width s, length 2s/5; 612E:2982). A line (template 13: width 2, length 8) is
+  area wide and 4 * area long: Lightning Bolt 40 = 120 x 480 px.
 - Ranges (8BEB:07F3): (record range + per level * caster level) * 4 sixteenths; a cone's range is its area
   (the port uses its reach, area / 2: a cone aimed farther in GemRB hits no one; bout_pacing failed so),
   touch (-1) 8 and a short reach (-2) 28 sixteenths. GemRB's range unit is 16 px across (Feet2Pixels), so
@@ -99,7 +102,9 @@ SPELLS = {
 
 # SPIN id: (shape, DS area); Cone of Cold's area is 40 per level, one projectile per caster level
 AREA = {23: ('B', 40), 28: ('B', 80), 46: ('B', 80), 132: ('B', 20), 33: ('L', 40), 59: ('C', 40)}
-PAF_CONE, PEF_LINE, PSF_IGNORE_CENTER = 0x800, 0x4000, 16
+PAF_CONE, PEF_WALL, PSF_IGNORE_CENTER = 0x800, 0x8000, 16
+LINE_LENGTH = 4    # a line's length / its width (DS area template 13: width 2, length 8; 612E:2A99)
+WALL_DELAY = 30    # ticks a wall target is immune after its hit; the wall itself lasts Delay * count 0 = one pass
 PAF_ALLIES = 0xC0   # GemRB PAF_TARGET (enemy|party bits): the caster's allies only (Projectile::CalculateTargetFlag)
 CONE_WIDTH = 103   # degrees: 2 * atan2(5, 4), Cone of Cold's DS area template 26 (width 5, length 2)
 # SPIN id: DS range added per caster level (the record's byte -0x04; DSUN.EXE 3CB4:0037 + 0x20 * (id - 1))
@@ -279,8 +284,8 @@ def area_size(sid, level, game='ds1'):
 
 
 def explosion_radius(shape, size):
-    """port px: a circle's radius is its DS area, a cone's reach and a line's half width are half of it."""
-    return size * PX_PER_SIXTEENTH // (1 if shape in 'BA' else 2)
+    """port px: a circle's radius and a line's (wall's) full width are its DS area, a cone's reach half of it."""
+    return size * PX_PER_SIXTEENTH // (2 if shape == 'C' else 1)
 
 
 def pro_name(shape, size):
@@ -304,37 +309,23 @@ def pro(shape, size):
     """PRO V1.0 area projectile (0x300 bytes, GemRB PROImporter layout)."""
     b = bytearray(0x300)
     b[0:8] = b'PRO V1.0'
-    ext = PEF_LINE if shape == 'L' else 0
-    struct.pack_into('<HH', b, 0x08, 3, 0 if shape in 'BA' else 20)  # type: area, speed (0: at the target)
+    ext = PEF_WALL if shape == 'L' else 0
+    struct.pack_into('<HH', b, 0x08, 3, 20 if shape == 'C' else 0)  # type: area, speed (0: at the target)
     # never the caster (as GemRB's cones), but an allies' circle ('A': Bless, Haste) includes it
     struct.pack_into('<I', b, 0x0c, 0 if shape == 'A' else PSF_IGNORE_CENTER)
     struct.pack_into('<I', b, 0x2c, ext)                          # GemRB extension flags
     aflags = PAF_CONE if shape == 'C' else PAF_ALLIES if shape == 'A' else 0   # else everyone, in sight
     struct.pack_into('<I', b, 0x200, aflags)
-    struct.pack_into('<HH', b, 0x204, 0, explosion_radius(shape, size))   # trigger radius, explosion radius
-    b[0x216], b[0x217] = 1, 0xff                                  # one explosion, no hardcoded explosion type
+    width = explosion_radius(shape, size)
+    # trigger radius (a wall's length along the caster's facing), explosion radius (a wall's width)
+    struct.pack_into('<HH', b, 0x204, width * LINE_LENGTH if shape == 'L' else 0, width)
+    # a wall lasts Delay * explosion count ticks and re-hits a target after Delay (HasBeenHitRecently): count 0
+    # ends it after one pass, so each target is hit once; others: one explosion. No hardcoded explosion type.
+    if shape == 'L':
+        struct.pack_into('<H', b, 0x210, WALL_DELAY)
+    b[0x216], b[0x217] = 0 if shape == 'L' else 1, 0xff
     struct.pack_into('<H', b, 0x224, CONE_WIDTH if shape == 'C' else 0)
-    if shape == 'L':   # GemRB's DrawLine blits the travel BAM's frame at every path node without a null check
-        b[0x104:0x104 + len(BOLT_BAM)] = BOLT_BAM.encode()
     return bytes(b)
-
-
-BOLT_BAM = 'DSBOLT'
-
-
-def bolt_bam():
-    """the line projectiles' travel animation: one cycle of 3 flickering 12x12 sparks (blue-white)."""
-    import numpy as np
-    from ie import formats as F
-    pal = [(0, 0, 0)] * 256
-    pal[1:4] = [(255, 255, 255), (160, 200, 255), (60, 110, 255)]
-    yy, xx = np.mgrid[0:12, 0:12]
-    frames = []
-    for r in (5, 4, 6):
-        d = np.hypot(yy - 5.5, xx - 5.5)
-        img = np.where(d < r * 0.4, 1, np.where(d < r * 0.7, 2, np.where(d < r, 3, 0))).astype(np.uint8)
-        frames.append((img, 6, 6))
-    return F.write_bam(frames, [[0, 1, 2]], pal)
 
 
 def projectile_value(sid, level, game='ds1'):
@@ -424,7 +415,6 @@ def write(ovr, strref, game='ds1'):
         open(os.path.join(ovr, name + '.PRO'), 'wb').write(pro(shape, size))
         rows.append(f'{i} {name}')
     open(os.path.join(ovr, 'projectl.ids'), 'w').write('\n'.join(rows) + '\n')
-    open(os.path.join(ovr, BOLT_BAM + '.BAM'), 'wb').write(bolt_bam())
     open(os.path.join(ovr, 'damage.2da'), 'w').write(damage_2da())
     open(os.path.join(ovr, 'cgtable.2da'), 'w').write(cgtable_2da())
     for name in HIT_SOUNDS:
@@ -654,8 +644,11 @@ def selftest():
     cone = [names[h[4] - 2] for h in parse(spl(59, 1, 2))[2]]
     check('Cone of Cold cone per level', cone == [pro_name('C', 40 * L) for L in range(1, 10)] and
           struct.unpack_from('<I', pro('C', 40), 0x200)[0] == PAF_CONE)
-    check('line projectile has a travel BAM (GemRB DrawLine crashes without one)',
-          pro('L', 40)[0x104:0x10c].rstrip(b'\0') == BOLT_BAM.encode() and bolt_bam()[:8] == b'BAM V1  ')
+    lb = pro('L', 40)
+    check('Lightning Bolt is a 480 x 120 px wall centred on the point, one pass (612E:2A99)',
+          struct.unpack_from('<I', lb, 0x2c)[0] == PEF_WALL and struct.unpack_from('<HH', lb, 0x08) == (3, 0) and
+          struct.unpack_from('<HH', lb, 0x204) == (480, 120) and lb[0x216] == 0 and
+          struct.unpack_from('<H', lb, 0x210)[0] == WALL_DELAY)
     check('Magic Missile no projectile, one actor', all(h[3:5] == (1, 1) for h in parse(spl(9, 1, 2))[2]))
     check('projectile names fit 8', all(len(n) <= 8 for n in names) and len(set(names)) == len(names))
     kind, level, heads = parse(spl(87, 1, 2))
