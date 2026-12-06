@@ -3,7 +3,7 @@ type: task
 title: 'Raise Dead: DS1 costs 1 CON per raise, and CON caps the raises'
 description: 'In DS1 each successful raise costs the raised character 1 point of Constitution, and Constitution limits how often a character can be raised. The port has no raise spell yet; BG2''s costs no CON.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 4
 size: M
 parent: rules-ds-vs-bg2-audit
@@ -32,3 +32,6 @@ Convert RAISE DEAD (`tools/spells.py`) with GemRB's raise opcode plus a permanen
 - Campaign Setting Revised and Expanded (`dark-sun-campaign-setting-revised-and-expanded`) p137, Table II: Constitution: "All of the rules concerning the Constitution score presented in the Player's Handbook apply to the DARK SUN setting", with Athas's own table: resurrection survival 40% at CON 3 up to 99% at CON 19+ (e.g. 75% at 10, 90% at 13, 94% at 15, 98% at 18).
 - Core 2e (Player's Handbook; from knowledge, not in the library): a raised or resurrected character must pass the resurrection survival roll or stay dead for good; each raise permanently costs 1 point of Constitution; a character can be raised at most as many times as their starting Constitution score.
 - So DS1's rule (1 CON per raise, CON caps the raises) is the 2e rule; 2e adds the survival roll. The port has no raise spell yet.
+
+## Decision (user, 2026-12-06)
+Promoted, with the books' rules as the reference: the resurrection survival roll from the Campaign Setting's Table II (p137, by Constitution), 1 Constitution lost per raise, and no more raises than the character's starting Constitution. Needs a raise spell in the port first (or a temple raise); file that if it is missing.
