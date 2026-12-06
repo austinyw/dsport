@@ -1,0 +1,19 @@
+{
+  "name": "ds2_dscombat_draxan",
+  "about": "A DS2 caster picks and casts its DS2 set spells through DS2's own DSCOMBAT (gemrb/baf_ds2/DSCOMBAT.baf, tools/dscombat.py; task ds2-dscombat). In D2RG32 (the new game's start) a hostile Draxan (D1C00208, spell set 7: Entangle 120 w40, Magic Stone 122 w6, Dispel Magic 151 w40, Flame Strike 199 w51; Silence, Thorns of Binding, Blade Barrier, Harm and Firestorm have DS2 SpellWeights 0, so DS2 never casts them) is created near the party. Its script rolls DS2's weights once a round (a roll of 0 is never cast, DS2's pick starts at best 0) and casts the winner with SpellRES at the nearest enemy; each cast adds 1 to GLOBAL DSC<DS2 SPIN id>. It casts at least one set-7 spell, only weighted ones, and never a DS1-only resref.",
+  "game": "ds2",
+  "timeout": 90,
+  "steps": [
+    {"wait": 500},
+    {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
+    {"do": "CreateCreatureObjectOffset(\"D1C00208\",Player1,[200.0])", "who": 1, "time": 1000},
+    {"expect": "Allegiance(\"DS208\",ENEMY)", "label": "the Draxan (D1C00208, set 7) is hostile"},
+    {"until": ["OR(4)", "GlobalGT(\"DSC120\",\"GLOBAL\",0)", "GlobalGT(\"DSC122\",\"GLOBAL\",0)", "GlobalGT(\"DSC151\",\"GLOBAL\",0)", "GlobalGT(\"DSC199\",\"GLOBAL\",0)"], "timeout": 45000},
+    {"shot": "ds2_dscombat_draxan"},
+    {"expect": ["OR(4)", "GlobalGT(\"DSC120\",\"GLOBAL\",0)", "GlobalGT(\"DSC122\",\"GLOBAL\",0)", "GlobalGT(\"DSC151\",\"GLOBAL\",0)", "GlobalGT(\"DSC199\",\"GLOBAL\",0)"], "label": "the Draxan cast a weighted set-7 spell (Entangle, Magic Stone, Dispel Magic or Flame Strike)"},
+    {"wait": 15000},
+    {"expect": ["Global(\"DSC141\",\"GLOBAL\",0)", "Global(\"DSC189\",\"GLOBAL\",0)", "Global(\"DSC209\",\"GLOBAL\",0)", "Global(\"DSC212\",\"GLOBAL\",0)", "Global(\"DSC223\",\"GLOBAL\",0)"], "label": "after 15 s more, no weight-0 set-7 spell was cast (Silence, Thorns, Blade Barrier, Harm, Firestorm)"},
+    {"expect": ["Global(\"DSC046\",\"GLOBAL\",0)", "Global(\"DSC073\",\"GLOBAL\",0)", "Global(\"DSC132\",\"GLOBAL\",0)", "Global(\"DSC137\",\"GLOBAL\",0)"], "label": "and no DS1-only pick (DS1's DSCOMBAT is not the one running)"},
+    {"py": "import GemRB\nprint('DSHARNESS casts', {s: GemRB.GetGameVar('DSC%03d' % s) for s in (120, 122, 151, 199)})"}
+  ]
+}
