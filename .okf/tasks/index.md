@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 1fa428f0: **1762** untranslated GPL sites (-26 since 9bb0fb6a); 571 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 427, assignment not expressible 310, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 1fa428f0: **4657** untranslated GPL sites (-17 since 9bb0fb6a); 1187 conditions assumed true, 846 bodies skipped. Biggest: assignment not expressible 977, condition: comparison (...) 903, condition: lnum[N] holds a value the engine computed 465.
-* **Progress**: 642 of 882 tasks done (+56 done, +62 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 643 of 882 tasks done (+57 done, +62 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -51,7 +51,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: BITSNOOP conditions (53 sites)](gap-cond-bitsnoop.md) - Conditions on BITSNOOP outside the class-mask form that skill-checks.md maps: 121 lines assumed true, 10 bodies skipped. (P4, M)
 * [DS1 translation gap: conditions on engine-computed gnum and arithmetic between globals (72 sites)](gap-cond-engine-gnum.md) - gnum[95]/[85]/[52] hold values the engine computed (44 condition sites, 138 lines assumed true) and WORD+=/-= between globals is not expressible (28). (P4, M)
 * [DS1 translation gap: which object a register holds (field of special N, 39 sites)](gap-cond-register-is-object.md) - `(special N).72 == name(-M)` switches: GPL124 sets SET_OTHER(gname[8]) and switches on gname[12] (20 sites); gname[8] 9, gname[7] 7. (P4, S)
-* [DS1 translation gap: GIVE of a computed item or to a computed object (70 sites)](gap-give-computed.md) - GIVE(n, gname[7], obj, 9999) creates the used item (33), GIVE(n, obj, gname[7], 9999) gives to the handler object (31), GIVE of NUMTONAME(lnum) (6). (P4, M)
 * [Why object functions are false in the harness's EvaluateString triggers](harness-evaluatestring-object-functions.md) - In arena_opening, Nearest([ENEMY]), SecondNearest([ENEMY]) and NearestEnemyOf(Player1) evaluated false through GemRB.EvaluateString (area context) while Exists([ENEMY]) was true. Find out why, and whether DSHarness's talker check Name(n,LastTalkedToBy(PlayerN)) is affected. (P4, S)
 * [Harness: start.pos check skipped when the position probe gets no answer](harness-start-pos-null-probe.md) - yes_no_exit passed for days with a start.pos the engine moved into a trigger box: the box opened a dialog, the probe timed out ("at": null) and the check was skipped. (P4, S)
 * [Psionics: give the Psychokinesis powers their DS1 effects](psionics-effects-psychokinesis.md) - The Psychokinesis powers in DSPSION.2DA are stub SPLs with no effect. Give each its DS1 effect (damage, condition, duration, range, area) from the catalogue and psionics-ds1-rules. (P4, M)
@@ -617,6 +616,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [G1570001 transition explosion](g1570001-forks.md) - G1570001 has 1,416 states and 33,199 transitions (9.5 MB), one state with 2,032: the translator forks on many variable values. (P4, M)
 * [DS1 translation gap: CLONE / TRAP / PLACE_OBJECT at a computed cell or of a computed object (68 sites)](gap-clone-computed-cell.md) - CLONE at a cell held in lnum/gname (51), CLONE of NUMTONAME(lnum) (12), TRAP and PLACE_OBJECT at a computed cell (5). (P4, M)
 * [DS1 translation gap: DAMAGE and PHYS_DAMAGE (37 sites)](gap-damage.md) - PHYS_DAMAGE(obj, 1000) kills (15 of 21); DAMAGE(gname[5], lnum) hurts the active PC by a computed amount (16). (P4, S)
+* [DS1 translation gap: GIVE of a computed item or to a computed object (70 sites)](gap-give-computed.md) - GIVE(n, gname[7], obj, 9999) creates the used item (33), GIVE(n, obj, gname[7], 9999) gives to the handler object (31), GIVE of NUMTONAME(lnum) (6). (P4, M)
 * [GemRB crashes when an actor stance has no animation BAM](gemrb-crash-missing-animation.md) - With CHMB1G1.BAM removed, Player1 in READY stance logged 421 "Couldn't create animationfactory" errors and then GemRB died with an access violation (0xC0000005); find where and whether it is an upstream bug. (P4, M)
 * [Find why a GemRB window shrunk with SetSize draws its controls' content off by ~29 px](gemrb-window-setsize-control-offset.md) - On GemRB 0.9.5 (ship-install) GUIINV window 9 shrunk from 278 to 203 px draws label/button texts and button images ~29 px left of the controls. (P4, S)
 * [Shared trigger arms in handler scripts](handler-arm-sets.md) - bafbuild.ArmSets only covers area inits; handler scripts (D1RG0B03: 0.72 MB, TP1309 47 arms in each of 3 paths) still repeat the same arms per path. (P4, M)
