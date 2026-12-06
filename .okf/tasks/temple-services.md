@@ -3,7 +3,7 @@ type: task
 title: 'Temples: healing and other cleric spells for money (BG2 temple screen)'
 description: 'A temple screen where the party pays for healing, cure disease and other cleric spells.'
 status: draft
-task_state: done
+task_state: needs-user
 priority: 5
 size: M
 depends_on: [/tasks/store-service-screens.md]
@@ -48,3 +48,15 @@ Reasons: Make `temple_services` reach Linara's store the way a player does: `tal
 - check-loosened: pass - `git diff main...HEAD -- tests/` shows only the new file `tests/scenarios/temple_services.json`, so no existing expect, wait or timeout was changed.
 - check-todo-delta: fail - The branch changes `tools/translate/stores.py`, but the task's result line has no `todo_summary.py` before/after totals as AGENTS.md line 13 requires; my own run gives 1895 sites on both the branch and main (`--main`), a delta of 0.
 - check-followups: pass - `neutralize-poison-ds-poison` (DS Poison's delayed kill not cured by opcode 11) and `linara-healing-story-gating` (gate the reply by story state) are new scope beyond "a healer sells healing and one cure".
+
+### Verifier fail 2 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused: rge refused (nothing merged), the suite gate (finish-suite-gate): ds2: the suite receipt of 2026-12-06 07:29:02 is stale (the game, tests or harness changed since): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again new scenario temple_services: its prove entry of 2026-12-06 06:41:34 is stale (the scenario changed since): run `tools/harness.py --prove temple_services` in the worktree (after its build), or, for a scenario of behaviour that already worked, add `"covers_existing": "<reason>"` to it
+
+- check-done-when: pass - `tools/build_game.py` exited 0 and `harness.py temple_services` gave "scenario temple_services: PASS … end: steps done", showing Linara's reply "[6] Can you tend to our wounds and ills?" chosen, then "hp Torvak 2->9/22 (+7)", with the gold and Neutralize Poison assertions passing.
+- check-scenarios: pass - `temple_services.json` now reaches the store with `talk` DS118 and `say` "tend to our wounds", and buys by `press` on the rows (controls 13 and 14) and on Heal (control 1); the only `py` steps set up HP, gold and poison or check the results, though the last step calls `CurePressed()` directly after asserting Heal is disabled.
+- check-loosened: pass - `git diff main...HEAD -- tests/` shows only the new file `tests/scenarios/temple_services.json`, so no existing expect, wait or timeout changed.
+- check-todo-delta: pass - `todo_summary.py ds1` and `todo_summary.py ds1 --main` both print "1895 untranslated GPL sites", a delta of 0, which matches the 1895 → 1895 now in the task's result line.
+- check-followups: pass - `neutralize-poison-ds-poison` (the DS Poison spell's delayed kill is not stopped by Neutralize Poison) and `linara-healing-story-gating` (show the healing reply only in fitting story states) are new scope beyond "a healer sells healing and one cure".
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
