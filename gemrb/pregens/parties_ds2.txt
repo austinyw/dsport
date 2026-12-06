@@ -18,8 +18,17 @@
 # Portraits: still the port's picks. DS2 gives a PC no face portrait: its party list shows the small standing figure
 # (the party figures, OJFF 300-313) and the inventory a full-figure picture; RESOURCE.GFF PORT (D2Pnnn) holds only
 # 72x72 faces for dialog speakers, none of them these PCs (task ds2-pc-figure-portraits).
-# Also the port's picks: the proficiencies and thief skills (the 66-byte record holds neither, ds2-roster-spells-records).
+# Also the port's picks (proficiencies cover the carried weapons): the proficiencies and thief skills (the 66-byte record holds neither, ds2-roster-spells-records).
 # Elemental clerics, druids and rangers are the port's plain cleric, druid and ranger.
+# items    the CHAR RDFF's item records (23 bytes, as OBJEX's: -id = the OBJEX RDFF, so DI<id>.ITM; last byte = the
+#          enchantment, items.load_records), as [ITM, CRE slot word]: armour by placement (chest 1, arms 3; legs have no
+#          IE slot, so the piece rides in the pack, word 21, and its AC is in `ac`), shield 2, the best melee weapon in
+#          weapon word 9 (selected, as actors.carried_items), the other weapons 10, 11. Task ds2-default-party-start-state.
+# ac       base AC before the worn items: the combat block's +0x12 (10; thri-kreen 5) less the leg armour's AC
+# psp      the record's +12 (= combat block +2), the PSI the captures show (96 31 33 27); not used yet: the port
+#          has no PSP stat until psionics-psp-pool (follow-up ds2-pregen-psp)
+# hp_now   current HP when it is below max: Thy'rokh starts at 47 of 72 in DS2 (captures "Default party"); the
+#          66-byte record stores 72 at +8 and the combat block 72 at +0, so where DS2 takes 47 from is not known
 
 party: "Default Party"
 - name: "Ar'Anda"
@@ -35,7 +44,10 @@ party: "Default Party"
   align: "CN"
   stats: [18, 21, 17, 18, 18, 18]
   portrait: "D2P005"
-  profs: {"SHORT_SWORD": 1, "DAGGER": 1, "SLING": 1}
+  psp: 96
+  ac: 10
+  items: [["DI00633", 9], ["DI00612", 10], ["DI00705", 11], ["DI00810", 1]]
+  profs: {"LONG_SWORD": 1, "DAGGER": 1, "SLING": 1}
   skills: {"PICK_POCKETS": 30, "OPEN_LOCKS": 45, "FIND_TRAPS": 45, "MOVE_SILENTLY": 35, "HIDE_IN_SHADOWS": 35}
   psionics: ["DETONATE", "DISINTEGRATE", "CONTROL BODY", "INERTIAL BARRIER", "ENERGY CONTAINMENT", "LIFE DRAINING", "BIOFEEDBACK", "CELL ADJUSTMENT", "DISPLACEMENT", "FLESH ARMOR", "SUPERIOR INVISIBILITY", "TOWER OF IRON WILL", "EGO WHIP", "INTELLECT FORTRESS", "MIND BLANK", "PSIONIC BLAST", "SYNAPTIC STATIC", "THOUGHT SHIELD"]
 - name: "Terrannus"
@@ -50,7 +62,10 @@ party: "Default Party"
   align: "LG"
   stats: [19, 17, 18, 12, 19, 18]
   portrait: "D2P004"
-  profs: {"BLUNT": 1, "SLING": 1, "SPEAR": 1}
+  psp: 31
+  ac: 9
+  items: [["DI00633", 9], ["DI00842", 2], ["DI00810", 1], ["DI00815", 3], ["DI00820", 21]]
+  profs: {"LONG_SWORD": 1, "BLUNT": 1, "SLING": 1}
   psionics: ["PSYCHIC CRUSH", "SUPERIOR INVISIBILITY", "EGO WHIP", "MIND BLANK", "PSIONIC BLAST"]
 - name: "Thy'rokh"
   sex: "F"
@@ -64,6 +79,10 @@ party: "Default Party"
   align: "TN"
   stats: [19, 21, 19, 16, 19, 15]
   portrait: "D2P030"
+  psp: 33
+  hp_now: 47
+  ac: 5
+  items: [["DI00630", 9], ["DI00733", 10]]
   profs: {"SPEAR": 2, "POLEARM": 2, "THROWN": 1}
   psionics: ["DETONATE", "LIFE DRAINING", "ADRENALIN CONTROL", "BIOFEEDBACK", "LEND HEALTH"]
 - name: "Gerakis"
@@ -78,5 +97,8 @@ party: "Default Party"
   align: "CG"
   stats: [24, 15, 22, 13, 15, 14]
   portrait: "D2P006"
+  psp: 27
+  ac: 9
+  items: [["DI00675", 9], ["DI00633", 10], ["DI00811", 1], ["DI00821", 21]]
   profs: {"POLEARM": 2, "BLUNT": 2, "AXE": 2}
   psionics: ["DETONATE", "LIFE DRAINING", "ADRENALIN CONTROL", "BIOFEEDBACK", "LEND HEALTH"]
