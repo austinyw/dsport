@@ -3,7 +3,8 @@ type: task
 title: 'DS2 area transition progression cinematics'
 description: 'Turn Dark Sun 2 area-transition voicelines and static images into brief one-shot cinematics that play at specific progression intervals instead of repeating on every transition.'
 status: draft
-task_state: open
+task_state: needs-user
+verify_none: 'converted to needs-user: original Nov 29 premise conflicts with Dec 1-3 decisions (area-change-load-screen, ds2-intro-bit-flags) and ds2-ending-cinematic expects this task to build 2.FLI-4.FLI playback'
 priority: 7
 size: M
 depends_on: [/tasks/ds2-region-entry-speech.md, /tasks/area-transition-screens.md]
@@ -36,3 +37,15 @@ In Dark Sun 2, replace the repeated area-transition voicelines and static transi
 ## Depends on
 - [DS2 region entry speech](/tasks/ds2-region-entry-speech.md)
 - [Area transition screens](/tasks/area-transition-screens.md)
+
+## Question for the user (2026-12-06)
+This task was filed on 2026-11-29 before `DSUN.EXE` was decoded, assuming DS2 repeated a static transition image and voicelines on every area transition. Since then (Dec 1–3):
+- **Static transition image (`BMP 11004` + `PAL 1002`)**: built in `LoadScreen.py` ([area-load-picture](/tasks/area-load-picture.md)), and in [area-change-load-screen](/tasks/area-change-load-screen.md) you chose **first load only** (not on area changes).
+- **Area-transition voicelines (`REQUEST 39`, `INTR1`–`INTR41`)**: all 36 sites are already translated (`PlaySoundNotRanged`, non-blocking over the new region) and DS2's own first-visit flags (`gnum[23]` bits, `gflag[83/84/280]`, etc.) already gate the story lines so repeat transitions play ~1 s filler (`INTR39`–`INTR41`) instead ([ds2-build-intr-speech](/tasks/ds2-build-intr-speech.md), [ds2-intro-bit-flags](/tasks/ds2-intro-bit-flags.md); tested by `ds2_intr_speech` and `ds2_intr_first_visit`).
+- **Mid-game FLI cinematics (`REQUEST 6`: `2.FLI`–`4.FLI` + CD tracks 38–40)**: still unimplemented (3 TODOs in DS2: `GPL200@0x1111`, `GPL124@0x09f2`, `GPL1@0x02f8`), and [ds2-ending-cinematic](/tasks/ds2-ending-cinematic.md) (`5.FLI` + track 41) depends on this task assuming it builds FLI+audio playback.
+- **Lord Warrior text pages (`BMP 11101`–`11138`)**: DS2's no-CD fallback for `INTR1`–`INTR38` (`11100 + n`), tracked separately in [ds2-lord-warrior-pages](/tasks/ds2-lord-warrior-pages.md).
+
+How should we proceed?
+1. **Repurpose this task for `2.FLI`–`4.FLI` (`REQUEST 6`)** with CD tracks 38–40 (unblocking [ds2-ending-cinematic](/tasks/ds2-ending-cinematic.md)), keeping `INTRn` non-blocking and `LoadScreen` first-load-only as already decided.
+2. **Wrap `INTR1`–`INTR38` into dismissible `TextScreen` cinematics** (image/text page + `INTRn` audio, gated one-shot, suppressing `INTR39`–`INTR41` repeats; updating `ds2_intr_speech`/`ds2_intr_first_visit`) and split `2.FLI`–`4.FLI` into a separate task.
+3. **Close this task as superseded** by [area-change-load-screen](/tasks/area-change-load-screen.md) and [ds2-intro-bit-flags](/tasks/ds2-intro-bit-flags.md), and split `2.FLI`–`4.FLI` into a separate task (repointing [ds2-ending-cinematic](/tasks/ds2-ending-cinematic.md)).

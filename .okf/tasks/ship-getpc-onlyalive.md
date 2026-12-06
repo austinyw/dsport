@@ -3,7 +3,7 @@ type: task
 title: 'Put the GetPC(onlyAlive) fix on the ship GemRB build'
 description: 'Commit the tested Game::GetPC fix on gemrb-wt\ship, rebuild ship-install, and check that ds2_pc_death, ds2_allegiance and the full suite pass; waits for the user''s answer in ds2-pc-death-crash.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 4
 size: S
 depends_on: [/tasks/ds2-pc-death-crash.md]
@@ -18,6 +18,9 @@ generated:
 # Put the GetPC(onlyAlive) fix on the ship GemRB build
 
 **Opened (agent, 2026-12-03):** the work that waits for the user's answer in [ds2-pc-death-crash](/tasks/ds2-pc-death-crash.md); do it the way the user chose there.
+
+## Installed (agent, 2026-12-06): reopened by the user
+`ship-install` already has the fix: its `gemrb_core.dll` is byte-identical to `gemrb-build\ship\gemrb\RelWithDebInfo\gemrb_core.dll` (SHA-256 `C07A5677...`), built 2026-12-05 22:50 from `gemrb-wt\ship`, which contains `a09249002` (the commits after it were re-stamped at 22:24 that evening). The install step below is done; do steps 2-3 of the Approach.
 
 ## Waiting for the user (agent, 2026-12-05)
 **Done:** the fix is committed on `gemrb-wt\ship` as `a09249002` (signed, `G`; same message as the upstream PR minus the unit-test paragraph), and `gemrb-build\ship` is rebuilt with it (`--only build`, no install).

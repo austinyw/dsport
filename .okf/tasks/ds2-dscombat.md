@@ -3,12 +3,13 @@ type: task
 title: 'DS2 build: DSCOMBAT picks DS2 spells'
 description: 'DSCOMBAT (tools/dscombat.py) rolls SpellWeights for DS1''s 18 set spells by DS1 SPIN id. DS2 casters now memorise DS2 ids (DSSP<DS2 id>), so DS2 needs its own weights and resrefs for the spells in its 13 sets.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 4
 size: M
 depends_on: [/tasks/ds2-spell-spl.md]
 touches: [tools/dscombat.py, gemrb/baf/DSCOMBAT.baf, tools/build_game.py]
 tags: [ds2]
+verify: [ds2_dscombat_draxan]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T00:00:00Z
@@ -29,3 +30,17 @@ DS2 casters (Draxan, VA Members, Templars) pick and cast their DS2 set spells in
 A DS2 scenario shows Draxan casting a set-7 spell at the party.
 
 Moved from [ds2-spell-effects](/tasks/ds2-spell-effects.md) (user, 2026-12-06): a DS2 scenario shows Aravinda casting Cure Serious Wounds on an ally and a set-8 Templar casting Steal Breath at the party, through their combat scripts (no `ForceSpellRES`), and the spells' effects land.
+
+## Result (agent, 2026-12-06)
+- **DS2's weights**: DS2 DSUN.EXE segtab entry `0x310` (file `0x41980`, 235 signed bytes, `[SPIN id - 1]`). It was found by DS1's pattern (Magic Missile 40 at +8, Fireball 63 at +27, Lightning Bolt 47 at +32), and its readers were confirmed: the roll at file `0x5ef2e` (`mov dx,0x310; mov es,dx; mov al,es:[si]`, `rand() * w / 0x8000`) and `|w|` at `0x5ef63`. The pick loop at `0x5eeb6` starts at best roll **0** and needs a strictly higher roll, so a weight-0 spell is never cast, and a roll of 0 never wins (DS1's port: any roll).
+- `tools/dscombat.py` now writes `gemrb/baf_ds2/DSCOMBAT.baf` too: DS2 weights, the sets' order for ties, and pick blocks that need `DSRnnn` > 2. `build_game.compile_game` compiles it over DS1's for DS2. DS1's `DSCOMBAT.baf` is byte-identical.
+- `dscombat.py --selftest` checks the 50 DS2 set-spell weights against the exe. It simulates set 7 (first picks: Flame Strike 0.48, Dispel Magic 0.27, Entangle 0.25, Magic Stone 0.001), set 8 and set 4 against DS2's rule.
+- Scenario `ds2_dscombat_draxan` passes 5/5. A hostile Draxan (D1C00208, set 7) created next to the party in D2RG32 cast Dispel Magic once and Flame Strike twice in about 18 s. It cast no weight-0 spell and no DS1-only pick. `harness --prove`: main's game FAIL (DS1's DSCOMBAT lists only 120 of set 7), this build PASS.
+- Suite: DS1 136/136; DS2 19/21, and both failures (ds2_death_give, ds2_journal_end) also fail in main's baseline. In one `--all -j4` run, ds2_faction_staged and creature_spell_pick failed (the DS1 override is byte-identical to main's). They passed alone (4 of 4) and in the next full runs.
+- Port decision: Cure Critical Wounds (195, weight 20) is left out of DSCOMBAT, because the script's only target is the nearest enemy.
+
+## Open question (needs-user)
+The part of "Done when" moved here from ds2-spell-effects can't be met while the port follows DS2's exe. Aravinda casting Cure Serious Wounds (171) and a set-8 Templar casting Steal Breath (143) both have SpellWeight **0** in DS2 DSUN.EXE, so DS2's pick (`0x5eeb6`) never casts them. Which way should the port go?
+1. Follow the exe: these spells stay uncast, and that part of "Done when" is dropped.
+2. Port decision: give them a weight (and give heals an ally target), so the scenario can show them.
+Before choosing, it may be worth tracing whether DS2 has a separate heal-an-ally path (caller of `0x5ee07`). That trace, and the ally-heal block, are filed as [ds2-ai-heal-ally](/tasks/ds2-ai-heal-ally.md).

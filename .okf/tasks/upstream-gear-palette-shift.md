@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: weapon, offhand and helmet parts always get colour gradient 0'
 description: 'CharAnimations::SetupColors passes the PaletteType value (WEAPON 5, OFFHAND 6, HELMET 7) to SetupPaperdollColours, which shifts each colour stat by 8*type clamped to 31, so gear parts read only bit 31 instead of byte 1/2/3 and item colour effects (opcode 7, 0x1_/0x2_/0x3_) never show; fix and file upstream.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 6
 size: S
 depends_on: []
@@ -60,3 +60,7 @@ Reasons: the verifier passed it, but session.py finish refused: eipt-ds1.json): 
 - check-loosened: n/a - The branch does not change anything under tests/.
 - check-todo-delta: n/a - This is an upstream GemRB engine fix, not a translator task.
 - check-followups: pass - The new `upstream-gear-recolour-refresh.md` looks into why a GUIScript-applied opcode 7 showed no visible change, which is separate from this task's "Done when" (a fix with a test, ready for issue and PR).
+
+### Fix for verifier fail 1 (2026-12-06)
+- The branch now differs from main only in this task file (the BG:EE tool and `verify_none` were merged in earlier commits), so `receipt.check('main', 'HEAD', ...)` returns no problems: "no suite receipt needed: the branch changes no build input, test or run tool".
+- Suites run anyway on 76bc0c3d after `build_game.py` and `build_ds2.py` (both exit 0): DS1 137/137 passed; DS2 19/21, failures `ds2_death_give` and `ds2_journal_end` ("no done event" on the D2RG44 trip, the known pitfall, with 14 GemRB instances running; [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md)); `ds2_faction_staged` passed on rerun. Nothing in this task touches the game.

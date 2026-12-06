@@ -30,3 +30,4 @@ The PR for `pr-dualclass-lookup-guards` is open on github.com/gemrb/gemrb, with 
 Check both against the drafts and the pushed commits (`git ls-remote origin pr-dualclass-lookup-guards`), record the links in [GemRB reference](/reference/gemrb-reference.md) and in [upstream-dualclass-lookup-guards](/tasks/upstream-dualclass-lookup-guards.md), set `done`. If upstream/master moved on `GUICommon.py` before the push, rebase first (`tools/upstream_check.py lint` flags a stale base). Remove the GemRB worktree once the PR is merged.
 
 Reopened (user, 2026-12-05): waits for [upstream-dualclass-lookup-guards](/tasks/upstream-dualclass-lookup-guards.md) to be verified for real again before the push.
+2026-12-05: verified for real on stock BG2:EE (UDPRINCE in the party, 14 tracebacks before, none after), branch rebased onto upstream/master e4bb74900; see the parent's log. Decide there whether a creature that only joins by `CreatePlayer`/console counts as the real trigger.
