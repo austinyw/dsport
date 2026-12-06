@@ -52,3 +52,5 @@ Fixed verifier fail 1: added `verify: [click_look]` and merged main (9d1e963a), 
 The hang does not come from this change. `harness.py --prove ds2_death_give --ds2` fails the same way on main's own built game, and two other worktrees hit the same failures in the same hour. Details and leads are in [ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md) (suite-fix).
 
 Question: merge now with `session.py finish dialog-continue-button-art --force "ds2 D2RG44 hang fails on main's game too (ds2-d2rg44-load-hang)"`, or wait for the suite-fix to land and rerun `harness.py --all --ds2` here?
+
+`session.py finish` (2026-12-06) refused as expected. It also said main changed `tests/repro/savegame_args.json` and `tests/scenarios/arena_opening.json` after this branch's merge (main 6702106c, 51cafeca). Neither touches DS2, and main's own game fails the same way under `--prove`, so merging main again would not clear the gate.
