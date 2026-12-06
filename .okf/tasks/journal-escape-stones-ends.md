@@ -3,7 +3,7 @@ type: task
 title: 'Journal: end of the escape, and the standing stones quest'
 description: 'Find the flags that end the slave-pen escape and that start/end the visionary''s standing-stones quest, and add journal entries.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: M
 depends_on: [/tasks/journal-quest-table.md]
@@ -17,6 +17,8 @@ generated:
 # Journal: end of the escape, and the standing stones quest
 
 ## Goal
+Result (2026-12-06): ESC2 (DS_AREA 1008/1010, the sewer exits) solves ESC1; STN1 (GF655, the visionary's rod) and STN2 (all of GF343..GF348, the six stone hearts) added; scenarios journal_escape (extended) and journal_standing_stones pass. See translator-internals.md, Quest journal.
+
 The "Escape from the Slave Pens" entry (ESC1, GF548) moves to the done section when the party is out of Draj, and the visionary's quest (the hearts of the standing stones) has start and end entries.
 
 ## Context
