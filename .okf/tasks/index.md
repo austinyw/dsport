@@ -6,9 +6,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 1fa428f0: **1762** untranslated GPL sites (-26 since 9bb0fb6a); 571 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 427, assignment not expressible 310, condition: lnum[N] holds a value the engine computed 141.
-* **DS2** at 1fa428f0: **4657** untranslated GPL sites (-17 since 9bb0fb6a); 1187 conditions assumed true, 846 bodies skipped. Biggest: assignment not expressible 977, condition: comparison (...) 903, condition: lnum[N] holds a value the engine computed 465.
-* **Progress**: 643 of 882 tasks done (+57 done, +62 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at b8fc84a1: **1685** untranslated GPL sites (-77 since ?); 566 conditions assumed true, 390 bodies skipped. Biggest: condition: comparison (...) 421, assignment not expressible 310, condition: lnum[N] holds a value the engine computed 141.
+* **DS2** at b8fc84a1: **4642** untranslated GPL sites (-15 since 1fa428f0); 1182 conditions assumed true, 845 bodies skipped. Biggest: assignment not expressible 974, condition: comparison (...) 899, condition: lnum[N] holds a value the engine computed 463.
 
 ## In progress
 
@@ -76,7 +75,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: GET_STATUS and RAND conditions (44 sites)](gap-cond-get-status.md) - Comparisons on GET_STATUS(obj) 22 and RAND (15 in comparisons, 7 as a command). (P5, S)
 * [DS1 translation gap: comparison conditions (337 sites), lflag OR-chains first](gap-cond-lflag-or-chain.md) - The biggest DS1 todo group: `condition: comparison (...)`. About 120 of its sites are one pattern, `IF((lflag[a] || lflag[b] || ...) == N)`, assumed true today. (P5, M)
 * [DS1 translation gap: field comparisons on the active PC and gname[7] (33 sites)](gap-cond-pc-fields.md) - `(special 37).95` (active PC field 95) 25 sites and `(special 39).74 == 4` 3; find the fields and map them. (P5, S)
-* [DS1 translation gap: FIGHT turns only the speaker hostile (40 sites)](gap-fight-speaker-only.md) - DS FIGHT starts a combat at a cell (every creature of the group fights); the port maps it to Enemy() on the speaker only. (P5, M)
 * [DS1 translation gap: PRINT_NUMBER (23 sites)](gap-print-number.md) - Dialog text that prints a number from lnum/lbignum/gnum has no mapping. (P5, S)
 * [DS1 translation gap: talk triggers for objects not placed in the region (41 sites)](gap-talk-trigger-unplaced.md) - CREATE_TALKTO_TRIGGER on an object that only exists after a TRANSFORM or CLONE is dropped, so talking to that creature does nothing. (P5, M)
 * [DS1 translation gap: TELEPORT to storage region 255 of an object that comes back (28 sites)](gap-teleport-storage-return.md) - Objects moved to region 255 (storage) and teleported back later are left in place today. (P5, M)
@@ -718,6 +716,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Scenario follow_clone fails "232 walked up to the party" under load](follow-clone-flaky.md) - follow_clone failed 1 of 3 full harness --all -j4 runs on 2026-12-03 (expects 4/7, UNTIL timeout Global("FTNEAR","GLOBAL",1) three times) while other workers loaded the machine. (P5, S)
 * [DS1 translation gap: CLEAR_LOS of a computed object (26 sites)](gap-clear-los-computed.md) - `CLEAR_LOS(gname[6])` resets a line-of-sight trigger of the handler actor. (P5, S)
 * [DS1 translation gap: movement and AI actions on a computed object (55 sites)](gap-computed-object-actions.md) - GOXY 23, SET_ALLEGIANCE 9, HUNT 8, TRANSFORM 5, AI disposition 4, FOLLOW/GO/SET_OTHER 6 with a register object or cell. (P5, M)
+* [DS1 translation gap: FIGHT turns only the speaker hostile (40 sites)](gap-fight-speaker-only.md) - DS FIGHT starts a combat at a cell (every creature of the group fights); the port maps it to Enemy() on the speaker only. (P5, M)
 * [Logic tests on GemRB as a library: step game ticks faster than real time](gemrb-library-logic-runner.md) - GemRB's UseAsLibrary mode starts the engine with no display, Python or window manager. A small C++ driver could load the DS build, call game->UpdateScripts() in a tight loop and check globals, stats and effects: script, rules and effect tests without frame pacing. (P5, L)
 * [Library logic runner: run logic-only scenarios on gemrb_core without a window](gemrb-library-logic-runner-build.md) - Turn the tools/lib_ticks PoC into a runner beside harness.py. One process loads the engine once and runs many logic-only scenarios (start area, party, actions, ticks, expects on globals, stats and effects). Then port a few scenarios and compare suite time. (P5, L)
 * [Review GemRB MRs and CONTRIBUTING.md for upstream standards](gemrb-mr-conventions.md) - Review every MR/PR in the GemRB repo and CONTRIBUTING.md to learn commit style, review comments, descriptions, and what succeeds vs. fails when submitting upstream MRs. (P5, M)
