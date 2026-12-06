@@ -3,7 +3,7 @@ type: task
 title: 'Harness: a repeated dialog step passes its trace check on the previous run''s DT value'
 description: 'CheckEffects only compares DT<dlg> with the expected value, so a second "dialog" step naming a dialog that already ran the same transition is "traced" even when the engine opened another dialog.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 3
 size: S
 parent: ds2-journal-end-trace-mismatch
