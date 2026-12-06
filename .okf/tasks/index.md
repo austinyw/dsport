@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 3a284699: **1895** untranslated GPL sites (no change since 7c457425); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
-* **DS2** at 3a284699: **4878** untranslated GPL sites (no change since 923a3e1f); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 608 of 833 tasks done (+22 done, +13 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 66db7f3c: **1895** untranslated GPL sites (no change since 72abab84); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
+* **DS2** at 66db7f3c: **4878** untranslated GPL sites (no change since 76bc0c3d); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
+* **Progress**: 609 of 834 tasks done (+23 done, +14 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -124,7 +124,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Rules: make sure the port is at least as deadly as DS1 (nothing softened by BG defaults)](rules-lethality-pass.md) - Check the port against the decision "deadlier than BG for careless players": monster HP, damage, attacks and saves as in DS1, and no BG softening (difficulty damage scaling, max HP at level 1, free healing, easy resting). (P6, M)
 * [search_flag flaky under -j3: start point not free](search-flag-start-flaky.md) - In harness --all -j3, search_flag sometimes fails at once with "start.pos [1440, 420] is not a free walkable point: the engine placed Player1 at [1384, 378]", then passes on its rerun. (P6, S)
 * [Rendered sprites: check the new stances in game, match the walk stride to the move rate](sprite3d-walk-speed-ingame.md) - Install the 13-sequence render of sprite3d-animation-quality, run sprite3d_pilot, measure foot slide on the walk against moverate.2da and tune the stride or frame count. (P6, S)
-* [Tavern rumours follow the quest state](tavern-rumours-quest-state.md) - Give the Gedron rumours quest-flag triggers so the Wyrmias rumours stop (and after-the-fact ones start) once he is dead. (P6, S)
 * [Translated TRANSFORM creates its creature after the rest of the response](transform-queue-order.md) - TRANSFORM becomes ActionOverride(<who>,CreateCreatureObjectOffset(...)); when <who> is the sender, the creation goes behind the response's other actions, so actions on the new object in the same response (ChangeEnemyAlly, ChangeSpecifics, SetDialog) find nothing. (P6, M)
 * [All-PCs-dead crash: reproduce and verify the fix on stock Icewind Dale](upstream-all-pcs-dead-crash-verify-iwd.md) - The quicksave/rest crash with every PC dead was only shown on the Dark Sun build with a forced protagonist mode 2; reproduce it on a stock IWD install with GemRB master, then show the pr-upstream-all-pcs-dead-crash fix on the same path, before the push. (P6, S)
 * [Upstream: weapon, offhand and helmet parts always get colour gradient 0](upstream-gear-palette-shift.md) - CharAnimations::SetupColors passes the PaletteType value (WEAPON 5, OFFHAND 6, HELMET 7) to SetupPaperdollColours, which shifts each colour stat by 8*type clamped to 31, so gear parts read only bit 31 instead of byte 1/2/3 and item colour effects (opcode 7, 0x1_/0x2_/0x3_) never show; fix and file upstream. (P6, S)
@@ -240,6 +239,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### other
 * [Draw the Lightning Bolt box](spell-line-bolt-visual.md) - Since spell-area-line-centred the Lightning Bolt PRO is a GemRB wall (PEF_WALL) with no visual: only the per-target hit effect shows. Give it a bolt along its box as DS1 draws it. (P9, S, from spell-area-line-centred)
 * [party_member_vanishes: say which member is still in the pen when GN003 = 2 times out](party-member-vanishes-stage2-probe.md) - The one -j4 GN003 timeout in party_member_vanishes (45 s, walk normally 8.5 s) left no trace of who stayed in the pen; add a per-member probe that only matters on failure. (P6, S, from arena-stage2-until-flaky)
+* [Teaquetzl and Draj rumours follow the quest state](tavern-rumours-quest-state-more.md) - Give the Teaquetzl (DSRUMTEA) and Draj fields (DSRUMDRJ) rumours that describe the world before the party acts quest-flag triggers and after-the-fact variants, as Gedron has. (P7, S, from tavern-rumours-quest-state)
 
 ## Done
 
@@ -796,6 +796,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Load saved game from the start menu](start-menu-load-game.md) - Enable the start menu's LOAD SAVED GAME button with a load screen for GemRB saves. (P6, M)
 * [Do the Steam and GOG releases of DS1 and DS2 differ?](steam-vs-gog-releases.md) - Compare the Steam "Dark Sun Series" install with the GOG installs the port is built from, file by file, and record whether the installer has to handle both. (P6, S)
 * [Store window: compare with a capture of DS1's SELL screen](store-window-ds1-capture.md) - Get a screenshot of the running DS1 inventory/SELL screen (DOSBox) and compare it with the store_window shot: the ragged band colour, the slot and grid look, the text colours. (P6, S)
+* [Tavern rumours follow the quest state](tavern-rumours-quest-state.md) - Give the Gedron rumours quest-flag triggers so the Wyrmias rumours stop (and after-the-fact ones start) once he is dead. (P6, S)
 * [Offer GemRB upstream a fix for the quicksave/rest crash with every PC dead](upstream-all-pcs-dead-crash.md) - In protagonist mode 2 (IWD) the death screen opens 10 ticks after the last PC is STATE_DEAD; a quicksave or rest key in those ticks reaches GetPC(0, true) == nullptr in CanSave / CanPartyRest and crashes. Reproduced on 0.9.5; same code on master. (P6, S)
 * [Upstream: HaveSpellRES is false while no spell is marked](upstream-havespellres-marked.md) - GemRB GameScript::HaveSpell returns false for a resref argument when LastMarkedSpell is 0, before it checks the resref; prepare an upstream fix on a pr- branch. (P6, S)
 * [Push and open the PR: Upstream: HaveSpellRES is false while no spell is marked](upstream-havespellres-marked-submit.md) - The user pushes pr-havespellres-marked and opens the issue and PR prepared by upstream-havespellres-marked; a short session records the links. (P6, XS)
