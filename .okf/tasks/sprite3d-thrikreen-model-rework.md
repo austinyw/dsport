@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: remodel the thri-kreen to look like a Dark Sun thri-kreen'
 description: 'The scripted-primitive thri-kreen reads as a thin, pale stick figure. Remodel it to the look of the user''s reference renders: a bulky, upright mantis-like insect with four arms, segmented chitin, a wedge head with mandibles and antennae, in sandy-yellow to green-brown chitin.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 5
 size: M
 depends_on: []
@@ -66,3 +66,5 @@ Reasons: the verifier passed it, but session.py finish refused: sprite3d-thrikre
 - check-followups: pass - The new `sprite3d-thrikreen-model-review.md` is the needs-user task that "Done when" itself requires, and `sprite3d-thrikreen-party-figure.md` (an existing task) only gains a note on the palette rows.
 
 **Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
+
+**Answer (user session, 2026-12-06):** fixed by hand: a pilot scenario cannot be a suite `verify:`, so the line is `verify_none: proven by sprite3d_thrikreen (...)` after a fresh pilot run passed on this branch.
