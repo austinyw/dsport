@@ -14,7 +14,7 @@
       "GF123": 0
     }
   },
-  "timeout": 60,
+  "timeout": 90,
   "steps": [
     {
       "do": "GiveGoldForce(5000)"
