@@ -30,6 +30,7 @@ import paths  # noqa: E402
 MAX_LINES = 40
 SNIP = 150
 READ_FIRST = 4     # most READ FIRST lines session.py start prints
+UPSTREAM_CHECKLIST = '.okf/reference/gemrb-upstream-checklist.md'    # READ FIRST for every upstream task
 FLOOR = 0.5        # share of the query's idf weight a READ FIRST match must carry: on the 2026-12-04 open tasks
                    # hub pages (translator-internals, scenario-format, gemrb-reference) matched at 0.25-0.45
 FLOOR_MORE = 0.7   # the floor for the further dsport concepts after the best one: in 40 worker runs (2026-12-04,
@@ -364,6 +365,10 @@ def read_first(slug, n=READ_FIRST, floor=FLOOR):
     for r in t['reads']:
         p, ln = okf_tasks.read_path(r)
         add(p, _line(p, ln) if os.path.isfile(p) else 'READ FIRST %s - MISSING' % _show(p))
+    if 'upstream' in (t['tags'] or []) or slug.startswith('upstream-'):
+        # upstream-mrs-checklist (2026-12-06): the short checklist, not the 23 KB conventions page workers paged through
+        p, ln = okf_tasks.read_path(UPSTREAM_CHECKLIST)
+        add(p, _line(p, ln))
     words = task_words(slug)
     found = {src: [h for h in search(words, (src,), n + 2)[0]
                    if h[0][4] >= floor and os.path.basename(h[2]) != 'index.md']    # an index only lists pages
