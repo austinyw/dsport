@@ -3,13 +3,12 @@ type: task
 title: 'Put the GetPC(onlyAlive) fix on the ship GemRB build'
 description: 'Commit the tested Game::GetPC fix on gemrb-wt\ship, rebuild ship-install, and check that ds2_pc_death, ds2_allegiance and the full suite pass; waits for the user''s answer in ds2-pc-death-crash.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 depends_on: [/tasks/ds2-pc-death-crash.md]
 touches: [.okf/reference/gemrb-source-build.md, tests/scenarios/ds2_pc_death.json]
 tags: [gemrb, ds2, crash, claude-only]
-verify_none: ds2_pc_death is added only after the user installs the fixed ship build (it crashes the current ship-install); this commit changes only gemrb_build.py and docs
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T14:00:00Z
@@ -35,6 +34,8 @@ Then set this task `open` again: the next session does steps 2-3 of the Approach
 
 ## Goal
 `paths.GEMRB` (`gemrb-build\ship-install`, "the shipped commit plus our pending fixes") survives a party member's death: `ds2_pc_death` passes on it.
+
+**Result (agent, 2026-12-06):** `tests/scenarios/ds2_pc_death.json` added; it passes on `ship-install` (run log `GemRBPath=...\ship-install`: `death Terrannus`, expects 2/2, 21 s, steps done). Build doc notes the install. `gemrb-wt\test-getpc-onlyalive` (a no-`.git` copy of `ship` at `db591ffa3` with older working files; nothing that `ship` lacks) and `gemrb-build\test-getpc-onlyalive[-install]` deleted. Suites on `ed898e4a`: DS1 136/136 (`receipt-ds1.json`; flaky on rerun: pause_save_quit, search_flag, store_window, yes_no_exit); DS2 19/21 with `ds2_pc_death` passing and `ds2_allegiance` passing on rerun; `ds2_death_give` and `ds2_journal_end` fail (no done event, exit code 1), both already failing on main's baseline and tracked in their own tasks.
 
 ## Context
 - The fix and why: [upstream-getpc-onlyalive](/tasks/upstream-getpc-onlyalive.md). Tested build: `gemrb-build\test-getpc-onlyalive-install` (source `gemrb-wt\test-getpc-onlyalive`, a copy of `ship` with only `gemrb/core/Game.cpp` changed); run a scenario on it with `$env:DS_GEMRB=<that install>` and `--stale-ok`.

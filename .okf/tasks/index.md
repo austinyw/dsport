@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at db91944: **1895** untranslated GPL sites (no change since d132d86); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
-* **DS2** at db91944: **4878** untranslated GPL sites (no change since d132d86); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 603 of 827 tasks done (+17 done, +7 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 3a284699: **1895** untranslated GPL sites (no change since 7c457425); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
+* **DS2** at 3a284699: **4878** untranslated GPL sites (no change since 923a3e1f); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
+* **Progress**: 604 of 828 tasks done (+18 done, +8 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -62,7 +62,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Psionics: PSPs as a spendable pool (max, spend, refuse when short, regain)](psionics-psp-pool.md) - Give each PC and psionic creature a PSP maximum and a current value, spend the cost when a power is used, refuse a power the PSPs cannot pay for, and regain PSPs as DS1 does. (P4, M)
 * [Raise Dead: DS1 costs 1 CON per raise, and CON caps the raises](raise-dead-con-loss.md) - In DS1 each successful raise costs the raised character 1 point of Constitution, and Constitution limits how often a character can be raised. The port has no raise spell yet; BG2's costs no CON. (P4, M)
 * [Rules: level-up works for every DS class, multi-class and dual-class](rules-level-up-all-classes.md) - Level a PC of each DS class (fighter, gladiator, ranger, cleric, druid, preserver, thief, psionicist) and each multi-class combo through the real level-up screen, and fix what breaks. (P4, M)
-* [Put the GetPC(onlyAlive) fix on the ship GemRB build](ship-getpc-onlyalive.md) - Commit the tested Game::GetPC fix on gemrb-wt\ship, rebuild ship-install, and check that ds2_pc_death, ds2_allegiance and the full suite pass; waits for the user's answer in ds2-pc-death-crash. (P4, S)
 * [Thieves: BG-style stealth mode (Hide in Shadows / Move Silently), so backstab has an "unaware" target](thief-stealth-mode.md) - 2e backstab needs a target that is unaware of the thief. Athasian thieves have Move Silently and Hide in Shadows (Campaign Setting p167), which is what BG's stealth mode uses; GemRB already backstabs from that hidden state. Bring the stealth action to the darksun action bar. (P4, M)
 * [UI mix: lay out the in-game screen (DS panels with BG2 sidebars, action bar)](ui-mix-layout.md) - Design the in-game screen that mixes DS1 and BG2: where the portraits, menu buttons, action bar and message log sit, and which DS1 art frames them. Deliver mockups for the user to choose from. (P4, M)
 * [Dialog portrait switching](dialog-portrait-switch.md) - Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker's dialog uses several, not only the speaker's main portrait. (P5, M)
@@ -231,6 +230,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds2
 * [DS2: D2RG44 creature scripts of 27-60 MB freeze the game for minutes on entry](ds2-temple-creature-script-size.md) - DS438.BCS is 60 MB, and 13 more DS2 scripts are over 5 MB (438 MB in all). Most of it is clone allegiance lines repeated thousands of times. Entering the Temple of the Cosmos (D2RG44) parses them byte by byte and hangs for 2-6 minutes, so ds2_journal_end runs past its 360 s timeout. (P2, M, from ds2-journal-end-temple-quest)
+* [ds2_allegiance: drop the one-PC workaround now that ship-install has the GetPC fix](ds2-allegiance-full-party.md) - ds2_allegiance runs with party 0 only because a PC killed ahead of a living one crashed GemRB; ship-install now has the GetPC(onlyAlive) fix, so check whether the scenario can use the full party again. (P4, S, from ship-getpc-onlyalive)
 
 ### workflow
 * [READ FIRST: stop the UI mix tasks matching unrelated gemrb-facts.md entries](read-first-ui-mix-facts-misfire.md) - ui-journal-window, ui-map-window, ui-hotkeys and ui-portrait-column get a gemrb-facts.md line (CaseSensitive, death screen, reverb) at 0.76-0.90 that has nothing to do with the window. (P4, S, from read-first-engine-facts-slot)
@@ -634,6 +634,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Script round profile](script-round-profile.md) - Profile area/creature script rounds with Tracy in a busy area with no opening dialog; find the costly triggers. (P4, S)
 * [session.py finish: say when main's staged changes block the merge](session-finish-staged-index.md) - finish refuses to merge when main has a staged change, even in a file the branch never touches, and its message wrongly says the branch changes that file. (P4, S)
 * [session.py start skips tasks meant for the other harness](session-harness-filter.md) - A plain `session.py start` claims the first ready task even when it is marked Gemini/Antigravity-only (or Claude Code-only); the session then has to drop it and name another task by hand. (P4, S)
+* [Put the GetPC(onlyAlive) fix on the ship GemRB build](ship-getpc-onlyalive.md) - Commit the tested Game::GetPC fix on gemrb-wt\ship, rebuild ship-install, and check that ds2_pc_death, ds2_allegiance and the full suite pass; waits for the user's answer in ds2-pc-death-crash. (P4, S)
 * [Slim the docs every session reads first](slim-session-docs.md) - AGENTS.md + task-workflow.md + working-rules.md are ~6.4 k tokens, read by nearly every worker session at its start and carried to its end: 13.6% of all carried tool output since 2026-12-02. Split them into a short checklist and reference concepts read on demand. (P4, M)
 * [Sprite pilot: one humanoid rendered from a 3D model in Blender](sprite-3d-pilot.md) - Model, rig and animate one humanoid in Blender, render its sequences from the IE camera angle, write the BAMs with a script and see it stand, walk, attack, cast, get hit and die in the game: measures the real cost per creature before Phase 6 commits to 3D-rendered sprites. (P4, L)
 * [Check which DS1 sprites decode upside down](sprite-orientation-audit.md) - The 15-frame creature sprites (party figures, SCMD-2 NPCs) decode head-down with dsimg and are now flipped in sprites.creature_bam; scenery decodes upright. Single-image NPCs (static_bam), effects (effect_bam) and doors were not checked. (P4, S)
