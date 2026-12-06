@@ -643,11 +643,12 @@ def map_action(ins, env, chunk, ctx):
             return _who_actions(who, 'JoinParty()' if n == 'JOINPARTY' else 'LeaveParty()'), None
         return [], 'party join/leave of a computed object'
     if n == 'FIGHT':
-        # Only emit Enemy() when Myself is a creature speaker/actor (talk dialog or actor script). In script
-        # dialogs (S*.d) or area/region/sensor scripts, bare Enemy() would target Player1 or an invisible sensor.
-        if C.GNAME_OBJECT.get(6) == 'Myself' and not env.get('_sensor'):
-            return ['Enemy()'], 'FIGHT mapped to Enemy() on the speaker only (DS starts a combat at a cell)'
-        return [], 'FIGHT with no creature speaker (DS starts a combat at a cell)'
+        # DS1 0xacfb / DS2 0xd70c (ref/opends combat-flow.md §3): FIGHT only switches the turn-based engine
+        # into combat mode (GSTATE[0x19] = 1) and starts combat music when a hostile is already in range; it
+        # never changes any creature's allegiance (scripts call REQUEST(18, ...) beforehand). GemRB enters
+        # combat automatically whenever an ENEMY sees a PC (DSCOMBAT), and dlgbuild/bafbuild already stop
+        # execution at FIGHT.
+        return [], None
     if n == 'TELEPORT':
         who, reg, x, y = ins.args[:4]
         r, tx, ty = (C.static(e, env, chunk) for e in (reg, x, y))
