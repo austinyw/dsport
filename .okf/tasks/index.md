@@ -146,7 +146,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Drop DSCOMBAT's ForceMarkedSpell(1) once GemRB ships the HaveSpellRES fix](havespellres-workaround-drop.md) - DSCOMBAT puts ForceMarkedSpell(1) before its HaveSpellRES checks only because GemRB returned false without a marked spell (gemrb#2602). Once the GemRB the port ships has the fix, remove it and rerun the casting scenarios. (P8, XS)
 * [Rendered sprites: two-handed hold for polearm, staff and two-handed attacks](sprite3d-two-handed-hold.md) - The 2H attack suffixes (A2 A4 A6) reuse the one-handed swings, so a halberd or staff is held in the right fist alone; key a two-handed grip and render it for the 2H sequences. (P8, M)
 * [Upstream: equipping a worn item with no animation code clears the shield overlay](upstream-equip-item-clears-shield.md) - Inventory::EquipItem calls UpdateShieldAnimation for every SLOT_EFFECT_ITEM item whose code is not an armour level (rings, boots, belts too), blanking ShieldRef; check it in a BG game and open an issue/PR if it reproduces. (P8, S)
-* [Push and open the PR: IsDualClassedDetailed table lookup guards](upstream-dualclass-lookup-guards-submit.md) - The user pushes pr-dualclass-lookup-guards and opens the issue and PR prepared by upstream-dualclass-lookup-guards; a short session records the links. (P9, XS)
 * [Upstream: Win32 opendir leaks its DIR on a too-long path](upstream-win32-opendir-long-path-leak.md) - VFS.cpp's Windows opendir does `new DIR {}` and then returns nullptr without freeing it when the path is longer than _MAX_PATH - 5. Found by /code-review medium on pr-single-file-dir-empty; pre-existing, small. (P9, XS)
 
 ## Blocked (waiting on another task or on worker runs)
@@ -212,6 +211,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Upstream: BGEE uses BG2's reverbs.2da instead of BG1's area mapping](upstream-mapreverb-bgee-table.md) - gemrb/unhardcoded/bgee/reverbs.2da is a byte copy of BG2's table; BGEE's areas are BG1's, so 314 BG1 areas with a profile play dry and 62 shared names get a BG2 area's profile. (P7, S)
 * [Upstream PR (only if verifiable): point parameters step over the end of the string](upstream-text-point-param-overrun.md) - GenerateActionCore and GenerateTriggerCore skip "[", "." and "]" of a point with a blind src++, so a point at the end of the text steps past the NUL. Commit kept on pr-text-point-param-overrun; no visible effect on a stock setup yet, so no PR until one is found. (P7, S)
 * [SaveGame args: push the branch, open the GemRB issue and PR](upstream-savegame-args-fix-submit.md) - User pushes pr-upstream-savegame-args to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links. (P8, XS)
+* [Push and open the PR: IsDualClassedDetailed table lookup guards](upstream-dualclass-lookup-guards-submit.md) - The user pushes pr-dualclass-lookup-guards and opens the issue and PR prepared by upstream-dualclass-lookup-guards; a short session records the links. (P9, XS)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
