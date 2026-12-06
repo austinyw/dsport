@@ -3,7 +3,7 @@ type: task
 title: 'Dialog continue button: Dark Sun art'
 description: 'Replace the demo continue/end dialog button with art in the Dark Sun style.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 6
 size: S
 depends_on: []
@@ -54,3 +54,6 @@ The hang does not come from this change. `harness.py --prove ds2_death_give --ds
 Question: merge now with `session.py finish dialog-continue-button-art --force "ds2 D2RG44 hang fails on main's game too (ds2-d2rg44-load-hang)"`, or wait for the suite-fix to land and rerun `harness.py --all --ds2` here?
 
 `session.py finish` (2026-12-06) refused as expected. It also said main changed `tests/repro/savegame_args.json` and `tests/scenarios/arena_opening.json` after this branch's merge (main 6702106c, 51cafeca). Neither touches DS2, and main's own game fails the same way under `--prove`, so merging main again would not clear the gate.
+
+## Merged (user, 2026-12-06)
+Merged without --force (7c457425): main's DS2 baseline (2026-12-06 03:26) now fails `ds2_death_give` and `ds2_journal_end` too, so the gate accepted them; the hang is tracked in [ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md).

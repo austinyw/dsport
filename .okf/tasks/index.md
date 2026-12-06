@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at db91944: **1895** untranslated GPL sites (no change since d132d86); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at db91944: **4878** untranslated GPL sites (no change since d132d86); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 603 of 828 tasks done (+17 done, +8 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 604 of 828 tasks done (+18 done, +8 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -224,7 +224,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Creature click aim queues MoveViewObject and SaveObjectLocation behind Player1's current action](aim-creature-click-player1-queue.md) - A creature click step runs MoveViewObject and SaveObjectLocation with ExecuteString(..., 1): they wait for Player1's walk to end, so the aim can sit until its 60-tick floor. Point clicks moved to slot 0 in aim-still-several-ticks; do the same (or another idle sender) for creature clicks. (P5, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
 * [Push and open the MapReverb profile gaps PR](upstream-mapreverb-profile-gaps-submit.md) - The user pushes pr-mapreverb-profile-gaps to origin, opens the issue, then the PR (Fixes #<issue>), then puts the PR number into the issue's last line. A short session then checks both and records the links. (P5, XS)
-* [Dialog continue button: Dark Sun art](dialog-continue-button-art.md) - Replace the demo continue/end dialog button with art in the Dark Sun style. (P6, S)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
@@ -755,6 +754,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Show the DS1 melee-attack sequence when a creature or PC attacks](creature-attack-sequence.md) - Creature and party sprites are IE_ANI_TWO_FILES, where attack shares the stand cycle, so attacks show no motion; DS1 SCMD slots carry a melee-attack (action 4) and ranged (5) sequence that could drive a separate attack cycle. (P6, M)
 * [Creature AI picks spells by DS weights and target type](creature-spell-weights.md) - Port the DS creature AI spell choice (SpellWeights, target types) into DSCOMBAT instead of its fixed strongest-first order; touch spells should walk into range. (P6, M)
 * [Find why a D1RG1F start with pos and GF138 freezes scripts](d1rg1f-frozen-start.md) - A harness start in D1RG1F with "pos": [5250, 2600] and globals GF138 = 1 ran no action at all (area, Player1, ActionOverride); dialog actions ran only at the next talk. (P6, S)
+* [Dialog continue button: Dark Sun art](dialog-continue-button-art.md) - Replace the demo continue/end dialog button with art in the Dark Sun style. (P6, S)
 * [Merge a sentence cut by a random switch](dialog-split-sentence-random.md) - A sentence printed in pieces around a RandomNum switch (G0220001 "Goodbye, and may your" + "boots be free of sand." / ...) is still one page per piece: flush_prefix keeps it on the cut page because menu_trans would keep only one case. (P6, M)
 * [Difficulty: which level the game starts at, and the damage suppression](difficulty-default-level.md) - The game starts at GemRB slider 3 (HARD = DS Hard: monsters +1 to-hit) and Suppress Extra Difficulty Damage cancels the +25/+50 % DMG values; the user picks the default level and whether the suppression goes. (P6, S)
 * [Difficulty raises monster to-hit: build](difficulty-monster-tohit-build.md) - Build the user's choice: a ToHitModifier SPL per non-Balanced level (-1 Easy, +1 Hard, +3 Hideous) applied or removed by a shared DSDIFF.BCS in every monster CRE, and a difflvls.2da DMG row of -10/0/+25/+50 %. (P6, M)
