@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 042951c9: **1895** untranslated GPL sites (no change since b725fb63); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
+* **DS1** at 6053e77a: **1895** untranslated GPL sites (no change since 042951c9); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at fdbab60b: **4810** untranslated GPL sites (-68 since b725fb63); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 630 of 862 tasks done (+44 done, +42 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 630 of 864 tasks done (+44 done, +44 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -141,6 +141,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Blocked (waiting on another task or on worker runs)
 
+* [Push and open the PR: Upstream: equipping a worn item with no animation code clears the shield overlay](upstream-equip-item-clears-shield-submit.md) - The user pushes pr-equip-item-shield and opens the issue and PR prepared by upstream-equip-item-clears-shield; a short session records the links. (P3, XS) - waits for [Upstream: equipping a worn item with no animation code clears the shield overlay](upstream-equip-item-clears-shield.md)
 * [Harness: send clicks, keys and text from inside GemRB, not as Windows messages](harness-input-in-game.md) - The 80 DS1 scenarios with click/key/type/hover steps need a real (hidden) window because harness.py posts Windows messages to it. Injected from DSHarness inside GemRB, they could run on the dummy video driver too, and lose the mouse-garbage flakes. (P4, M) - waits for [Harness: run window-free scenarios on SDL's dummy video driver (no window, no GPU)](harness-dummy-video.md)
 * [Push and open the PR: a text action parameter stops at the end of the string](upstream-text-action-param-overrun-submit.md) - The user pushes pr-text-action-param-overrun and opens the issue and PR prepared by upstream-text-action-param-overrun; a short session records the links. (P4, XS) - waits for [Upstream PR: an unclosed action parameter is copied past the end of the string](upstream-text-action-param-overrun.md)
 * [Push and open the PR: #-delimited merged-string parameters lose their context](upstream-text-merged-hash-strings-submit.md) - The user pushes pr-text-merged-hash-strings and opens the issue and PR prepared by upstream-text-merged-hash-strings; a short session records the links. (P4, XS) - waits for [Upstream PR: #-delimited merged-string parameters (iwd2 Global(#name#,#GLOBAL#,1)) lose their context](upstream-text-merged-hash-strings.md)
@@ -231,6 +232,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Upstream: Win32 opendir measures the path limit in UTF-8 bytes, not wide chars](upstream-win32-opendir-utf8-length.md) - VFS.cpp's Windows opendir rejects paths over _MAX_PATH - 5 UTF-8 bytes, so a short non-ASCII path (e.g. 130 Cyrillic chars = 260 bytes, well under 260 wide chars) lists as empty. Unverified; check whether a real install path reaches it. (P9, XS, from upstream-win32-opendir-long-path-leak)
 * [Upstream: make GemRB's UseAsLibrary mode run game logic (script engine, GameControl, dialogs, area actors)](upstream-library-mode-hooks.md) - Library mode (UseAsLibrary=1) cannot tick a game without workarounds: a null GUI script engine is called unchecked, a GameControl must exist, dialogs crash on the null WindowManager, and Map::InitActors returns early so area actors never get their map. Check each on master and propose the smallest engine change upstream. (P6, M, from gemrb-library-logic-runner-build)
 * [Upstream: keep reverb for BG:EE's TotSC areas in the bgee table PR](upstream-mapreverb-bgee-totsc-rows.md) - If the user picks option 2 in upstream-mapreverb-bgee-table: add the 47 old bgee rows that BG1's table lacks (TotSC areas) to the pr-mapreverb-bgee-table commit, re-verify one TotSC area keeps reverb, update the texts. (P7, S, from upstream-mapreverb-bgee-table)
+* [Upstream: a worn item with a non-armour animation code still replaces the shield overlay](upstream-worn-item-code-shield.md) - After pr-equip-item-shield, Inventory::EquipItem still sends worn (SLOT_EFFECT_ITEM) items with a code that is not an armour level to UpdateShieldAnimation, and removing them never restores the shield; check whether any game relies on it before proposing a fix. (P8, S, from upstream-equip-item-clears-shield)
 
 ### workflow
 * [READ FIRST: stop the UI mix tasks matching unrelated gemrb-facts.md entries](read-first-ui-mix-facts-misfire.md) - ui-journal-window, ui-map-window, ui-hotkeys and ui-portrait-column get a gemrb-facts.md line (CaseSensitive, death screen, reverb) at 0.76-0.90 that has nothing to do with the window. (P4, S, from read-first-engine-facts-slot)
