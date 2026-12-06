@@ -31,3 +31,9 @@ generated:
 
 ## Done when
 Windows builds are byte-identical to before (full scenario run passes), and a fake Linux-layout folder tree passes `install.py`'s verification and yields the right cfg paths.
+
+## Result (2026-12-06)
+- `paths.gemrb_layout(root)` returns `(binary, plugins, data)` for GemRB's CMake layouts (`cmake/Helpers.cmake` `CONFIGURE_DIRECTORY_LAYOUT`, `gemrb/CMakeLists.txt`): home (Windows), fhs (`bin/gemrb`, `lib[64]/gemrb/plugins`, `share/gemrb`), opt (`lib/plugins`, `share`), bundle (`gemrb.app/Contents/{MacOS/gemrb,PlugIns,Resources}`, the `.app` or its parent folder). `GEMRB_BIN` / `GEMRB_PLUGINS` / `GEMRB_DATA` take `$DS_GEMRB_BIN` / `_PLUGINS` / `_DATA` overrides; `DEMO = GEMRB_DATA/demo`.
+- `build_game.write_cfgs` writes `GemRBPath=GEMRB_DATA`, `PluginsPath=GEMRB_PLUGINS`; `deploy_guiscripts` reads `GEMRB_DATA/GUIScripts`. `install.py` checks binary, plugins and the data folders, and prints the launch command quoted for the OS.
+- Checked: fake trees for linux, linux64, opt, mac (`gemrb.app`), mac parent folder (`GemRB.app`), win all pass `install.verify_gemrb` and give the right cfg lines; a tree without its plugins folder is refused, naming it. Windows: `build/ds1` (5556 files) and `build/gui` (83) hash-identical to main's build at the same base commit except the runtime `GemRB.log`; cfg `GemRBPath`/`PluginsPath` lines unchanged; `harness.py --all` 137/137.
+- Not checked: a real Linux or macOS GemRB (step 2 of [multi-platform-builds](/tasks/multi-platform-builds.md)).
