@@ -3,7 +3,7 @@ type: task
 title: 'Harness: map clicks failed on main for ~40 min (aim: view, SDL mouse garbage off the corner); cause unknown'
 description: 'On 2026-12-05 ~14:30-15:10 every aimed map click missed on main too; SDL''s hidden-desktop mouse garbage sat 390 px off the centre. It cleared by itself. Find what makes the garbage move, or make clicks independent of it.'
 status: draft
-task_state: done
+task_state: open
 priority: 3
 size: M
 depends_on: []
@@ -42,3 +42,15 @@ generated:
 
 ## Done when
 - The next occurrence is explained from logged data, and a change (with a scenario that forces that garbage, like `harness_aim_topleft` does for the top left) keeps map clicks working through it.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-06)
+
+Reasons: The "Done when" requires map clicks to keep working through the 2026-12-05 garbage, which was raw = est − (390, 390), but Aim in `DSHarness.py` only adds `leave` when `abs(lv[1]) * 2 < h`; with the 720 px window that drops the 390 px offset, so the actual failing clicks would not get the shift, and the only offset tested is `[-390, -300]`. Make the fix handle the real `[-390, -390]` case (or find out why the real event wasn't clamped and simulate that), with `harness_aim_garbage` or a second scenario passing at that offset, instead of moving that requirement into `harness-aim-offwindow-garbage`. Also, "explained from logged data" is not met: no new occurrence has been logged. Either keep the task open until the new note logging catches one, or get the user to agree to change that "Done when" line.
+
+- check-done-when: fail - My runs show `harness_aim_garbage` passes with the fix (`leave [-390, -300]`) and fails with the shift turned off, but the fix skips offsets past half the 720 px window, so the real 2026-12-05 offset `[-390, -390]` would get no shift, and no new occurrence has been explained from logged data.
+- check-scenarios: pass - `harness_aim_garbage` uses a posted click on the statue and waits for the game's own `S067E77F` dialog; its expects read `TK2014`, which D1RG03's init sets, and turning the shift off made it fail.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds `tests/scenarios/harness_aim_garbage.json`; no existing expect, wait or timeout changed.
+- check-todo-delta: n/a - This is a harness task, not a translator task.
+- check-followups: fail - `harness-aim-offwindow-garbage` asks for the 2026-12-05 offset `[-390, -390]` to pass, which is the garbage this task's "Done when" requires map clicks to survive; `ds2-d2rg44-load-hang` is real new scope.
