@@ -3,7 +3,7 @@ type: task
 title: 'Library logic runner: run logic-only scenarios on gemrb_core without a window'
 description: 'Turn the tools/lib_ticks PoC into a runner beside harness.py. One process loads the engine once and runs many logic-only scenarios (start area, party, actions, ticks, expects on globals, stats and effects). Then port a few scenarios and compare suite time.'
 status: draft
-task_state: done
+task_state: open
 parent: gemrb-library-logic-runner
 priority: 5
 size: L
@@ -46,3 +46,15 @@ A batch of at least 3 ported scenarios passes on the runner with the same expect
 - Time: the batch took 12.6 s and the same five on the harness took 59.9 s, about 5 times faster. Per-scenario numbers are in the reference page. The goal was about 10 times: loading the game and its area costs 1-4 s per scenario, and ticking is under 0.1 s.
 - Engine findings: `Map::InitActors` does nothing in library mode, the tick needs `UpdateFog`, and the dialog crash. Upstream follow-up: [upstream-library-mode-hooks](/tasks/upstream-library-mode-hooks.md).
 - Not done: building kit abilities for pregens and custom (list) parties. There is no `move`/`jump`/`journal` step support yet.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused: gemrb-library-logic-runner-build: merge refused (nothing merged), the suite gate (finish-suite-gate): ds2: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\gemrb-library-logic-runner-build\build\receipt-ds2.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --all --ds2` in the worktree (after its build), commit, then finish again task gemrb-library-logic-runner-build has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - I ran `lib_ticks.py run --harness set_area_script baf_roundtrip init_arm_sets creature_items pickup_given baf_roundtrip` and all six runs printed PASS in one process (rc=0, batch 45.5 s on a loaded machine; harness runs 12.9–123.6 s each). A copy of `pickup_given` with two expects deliberately changed failed both (rc=1), so the expects really are checked, and the task and `gemrb-library-mode.md` record per-scenario and batch times and list the qualifying scenarios.
+- check-scenarios: n/a - `git diff main...HEAD --stat -- tests/` is empty, so no scenario was added or changed; the runner loads the existing scenario JSONs unchanged.
+- check-loosened: n/a - `git diff main...HEAD -- tests/` prints nothing, so no expect, wait or timeout was touched.
+- check-todo-delta: n/a - this is a test-runner tool (`tools/lib_ticks*`), not a ds1_/ds2_ translator or script patch task.
+- check-followups: pass - the two filed tasks (`gemrb-library-runner-anim-clock` for deaths on the wall-clock animation timer, `upstream-library-mode-hooks` for engine hooks) are new scope beyond the "Done when" of at least 3 ported scenarios passing with recorded times.
