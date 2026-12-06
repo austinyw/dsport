@@ -3,7 +3,7 @@ type: task
 title: 'DS2 REQUEST 38/49 facing: scenario check of translated VIEW_CELL and Face'
 description: 'ds2_request_codes covers FADE, SPEECH and SET_ALLEGIANCE through translated scripts; VIEW_CELL (MoveViewPoint) and SET_FIELD 32 (Face) still have no scenario that reads their effect.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 4
 size: S
 depends_on: []
@@ -46,3 +46,15 @@ Reasons: the verifier passed it, but session.py finish refused: 2_death_give, ds
 - check-loosened: pass - `git diff main...HEAD -- tests/` only adds steps to `ds2_request_codes.json` and adds `ds2_request_facing.json`; no existing expect, wait or timeout was changed or removed.
 - check-todo-delta: n/a - This is not a translator change: the branch adds a harness view step, a trigger id (`IsRotation` 0x40E8) in `trigger.ids`/`gen_ids.py`, and scenarios, and touches no `ds1_*`/`ds2_*` translation or script patches.
 - check-followups: pass - `git diff main...HEAD --name-status -- .okf/tasks/` lists only the task's own file and `index.md` as changed (M), so the branch files no new tasks.
+
+### Verifier fail 2 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused:  flaky (passed only on rerun): ds2_death_give ds2-view-facing-probe: merge conflict in .okf/reference/ds2-request-codes.md, .okf/tasks/index.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/engine/gemrb-facts.md Auto-merging .okf/reference/ds2-request-codes.md CONFLICT (content): Merge conflict in .okf/reference/ds2-request-codes.md Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Auto-merging .okf/testing/scenario-format.md Automatic merge failed; fix conflicts and then commit the result.
+
+- check-done-when: pass - I ran `harness.py ds2_request_codes` and it ended "PASS expects 15/15", including "expect ok VIEW_CELL: D2RG3304's MoveViewObject("DS172") put the view on Matthias"; `harness.py ds2_request_facing` ended "PASS expects 6/6", including "expect ok FACING: D2RG3908's Face(4) turned DS264 west (IE orientation 4)"; the task now has `verify: [ds2_request_codes, ds2_request_facing]`, `build/prove.json` has a `ds2_request_facing` entry (base FAIL, head PASS, blob 0caaaf5f, which matches the committed file), and my rerun of `ds2_death_give`, the suite receipt's one FAIL, passed 6/6.
+- check-scenarios: pass - Both scenarios trigger the translated move handlers by walking Player1 there with MoveToPoint onto Move9 and Move20 (`work/ds2/merged/baf/D2RG3304.baf:33` `MoveViewObject("DS172",0)` and `D2RG3908.baf:29` `ActionOverride("DS264",Face(4))`); the scenarios never set the view or DS264's facing, and only `DSRG172_147` is set, which picks the handler's branch.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds steps to `ds2_request_codes.json` and adds the new file `ds2_request_facing.json`; no existing expect, wait or timeout was changed or removed.
+- check-todo-delta: n/a - The branch adds a harness view step, the `IsRotation` trigger id 0x40E8 (`trigger.ids` and `gen_ids.py`) and scenarios, and changes no ds1_*/ds2_* translator or script patch.
+- check-followups: pass - `git diff main...HEAD --name-status -- .okf/tasks/` lists only `ds2-view-facing-probe.md` and `index.md` as modified, so the branch files no new tasks.
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
