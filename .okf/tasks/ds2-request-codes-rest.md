@@ -29,7 +29,7 @@ generated:
 Each of these codes has a name in `actions.DS2_REQ` and a row in the reference, and the ones GemRB can do are translated with a scenario.
 
 ## Result (agent, 2026-12-06)
-**Done:** every code is named in `actions.DS2_REQ` and has a row in [DS2 REQUEST codes](/reference/ds2-request-codes.md) (arms read with `x86dis16.py`, far calls resolved through `ovr-map.py --json`). The ones GemRB can do are translated:
+**Done:** every code is named in `actions.DS2_REQ` and has a row in [DS2 REQUEST codes](/reference/ds2-request-codes.md) (arms read with `x86dis16.py`, far calls resolved through `ovr-map.py --json`). DS2 `todo_summary.py` sites: **4878 → 4810** (-68 sites; DS1 unchanged at 1895). The ones GemRB can do are translated:
 - 27 SHAKE becomes `ScreenShake` (todo lines 103 -> 6; the rest have computed arguments).
 - 22 LEAVE_TURN_ORDER and 36 REDRAW_VIEW have nothing to do in GemRB (`DS2_NOOP_REQ`; 6 + 16 lines gone).
 - SET_FIELD 7 sets the `F7_<oid>` global that `obj.7` reads (93 -> 55 lines; the rest name computed objects).
