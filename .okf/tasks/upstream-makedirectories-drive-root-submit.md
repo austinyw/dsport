@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: push and open the MakeDirectories drive-root fix'
 description: 'The user pushes pr-makedirectories-drive-root to austinyw/gemrb, opens the issue then the PR from the drafts in pr-text; a short session checks them and records the links.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 5
 size: S
 depends_on: [/tasks/upstream-makedirectories-drive-root.md]
@@ -36,3 +36,6 @@ Checked (2026-12-05, unattended session): the work task's [Verified for real](/t
 
 ## Ready to push (2026-12-06, interactive session)
 Picked as one of five PRs for the next batch (user: at most 6 open at a time). Rebased onto upstream/master `2ef491df3` (the 11 new upstream commits touch none of its files; same diff, `patch-id` checked), signed: `f7f4505d9 (2 commits)`. `upstream_check.py lint`: 0 findings; no `.okf/` path; no open duplicate upstream (`gh search`). Drafts normalised (`Title:` first line, closing `A fix is ready: PR #<number>.`; `#<vfs issue>` links the MakeDirectories issue). The user runs `pwsh -File D:\Downloads\gemrb\pr-text\submit-5.ps1` (push, issue, PR, issue link; state in `pr-text\.submit\state.json`); then a short session checks and records the links.
+
+## Result (2026-12-06, done)
+Submitted by the user (`submit-5.ps1`): issue #2625, PR #2626. Checked: the pushed head matches the branch, the PR says `Fixes #`, the issue ends with `A fix is ready: PR #`, the bodies are the drafts. Links recorded in [GemRB reference](/reference/gemrb-reference.md). Review rounds are handled inline, without tasks (user, 2026-12-05).
