@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: HasInnateAbility checks the Sender, its own function is never registered'
 description: 'GemRB maps the "hasinnateability" trigger to GameScript::HaveSpell, so HasInnateAbility(O,S) looks at the Sender''s spellbook, not O''s; GameScript::HasInnateAbility (Triggers.cpp) targets O but is dead code. Check against IESDP and prepare an upstream fix.'
 status: draft
-task_state: open
+task_state: done
 priority: 8
 size: S
 depends_on: []
@@ -18,6 +18,8 @@ generated:
 
 ## Goal
 An upstream GemRB fix so `HasInnateAbility(O:Object*,I:Spell*Spell)` checks the object's spellbook, or a clear answer that the shared HaveSpell path is intended.
+
+Result (2026-12-06): bug and fix verified on stock IWD2 (before: Player1's script sees Player2 holding Player1's innate; after: the object's spellbook is read); branch rebased, lint clean, texts updated for the `-submit` task.
 
 ## Context
 - Found by the `/code-review medium` of [upstream-havespellres-marked](/tasks/upstream-havespellres-marked.md) (2026-12-03, pre-existing), verified on upstream/master cd2140f1a: `gemrb/core/GameScript/GameScript.cpp:191` has `{ "hasinnateability", GameScript::HaveSpell, 0 }, //these must be the same`; `GameScript::HasInnateAbility` (`Triggers.cpp:1260`, declared in `GameScript.h:523`) resolves the trigger's object (`GetScriptableFromObject`) and checks its resref/int spell, but nothing references it.
@@ -47,3 +49,18 @@ Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified f
 
 ## User answer (2026-12-06)
 A test script on stock IWD2 counts as verified for real. Next session: run GemRB on the GOG IWD2 install (`D:\GOG Galaxy\Games\Icewind Dale 2`) with a test script that calls `HasInnateAbility("<innate>",Player1)` from another Sender, before and after builds (template `tools/gemrb_nto_bgee_test.py`, iwd2 GUIScripts), record both here, rebase `pr-hasinnateability` onto upstream/master, rerun `tools/upstream_check.py lint`, update the PR text's test section, then set `done` so [upstream-hasinnateability-unused-submit](/tasks/upstream-hasinnateability-unused-submit.md) takes over.
+
+## Verified on stock IWD2 (2026-12-06, worker)
+- Rebased `pr-hasinnateability` onto upstream/master 7ebfa5f18: now 1493343de, signed (`%G?` = G), diff still the one line in `GameScript.cpp`, no `.okf/` path. `tools/upstream_check.py lint`: 0 findings, exit 0. Unit tests (`gemrb_build.py --only test`, USE_TESTS build): 283 passed, 0 known failures.
+- Builds: after = `gemrb-build\pr-hasinnateability-install` (the rebased branch), before = `gemrb-build\pr-hasinnateability-before-install` (upstream/master 7ebfa5f18, the same base; its worktree and build dir are removed, delete the install once verified).
+- Test: `build/hia_iwd2_test.py <install> <name>` in this worktree (untracked, not committed: keeps the task off the suite gate). GemRB on the GOG IWD2 install (game folder only read; the two BCS files go in the run's cache folder with `KeepCache=1`), iwd2 GUIScripts copy with its own Start.py: new game, Player1 10MALE1 learns the innate SPIN275 (Power Attack, `LearnSpell(1,"SPIN275",8,8)`: 1 innate known), Player2 10FEM1 none. The party moves to AR1001, `EndCutSceneMode()`, `ChangeEnemyAlly(Myself,PC)` (see the new pitfalls entry), then override scripts: HIAP1 on Player1 `HasInnateAbility("SPIN275",Player2)` -> HIAD, `("SPIN275",Myself)` -> HIAE; HIAP2 on Player2 `("SPIN275",Player1)` -> HIAA, `("HIANONE",Player1)` -> HIAC. Plus `EvaluateString` from the area. Run with `HIA_DEBUG=24 HIA_WAIT=40`; logs in `build/hiaiwd2/{before,after}/run.log`.
+- Results (each run: 78 PC-sender evaluations of `hasinnateability(s:inateability*,o:object*)`):
+
+  | build | HIAA | HIAC | HIAD | HIAE | area P1 | area P2 |
+  |---|---|---|---|---|---|---|
+  | before (master) | 0 | 0 | **1** | 0 | 0 | 0 |
+  | after (PR) | **1** | 0 | 0 | 1 | **1** | 0 |
+
+  Before, Player1's script reads its own spellbook for `Player2` (HIAD true, wrong; HIAE stays 0 only because HIAD's block comes first), and Player2's reads its own for `Player1` (HIAA false, wrong). After, each check reads the object's spellbook.
+- Texts updated: `D:\Downloads\gemrb\pr-text\issue-hasinnateability.md` (steps on stock IWD2) and `pr-hasinnateability.md` (results table, 283 unit tests).
+- Commit body still says "Tested on the demo game" (true, the earlier test): `git commit --amend` to cite IWD2 was refused by the session's permission classifier. The user may amend before the push; proposed text: "Tested on IWD2: with only Player1 knowing an innate, Player2's script checking HasInnateAbility(<innate>,Player1) never fired and Player1's checking Player2 did; now it is the other way round."
