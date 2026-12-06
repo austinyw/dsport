@@ -3,12 +3,13 @@ type: task
 title: 'Put the GetPC(onlyAlive) fix on the ship GemRB build'
 description: 'Commit the tested Game::GetPC fix on gemrb-wt\ship, rebuild ship-install, and check that ds2_pc_death, ds2_allegiance and the full suite pass; waits for the user''s answer in ds2-pc-death-crash.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 depends_on: [/tasks/ds2-pc-death-crash.md]
 touches: [.okf/reference/gemrb-source-build.md, tests/scenarios/ds2_pc_death.json]
 tags: [gemrb, ds2, crash, claude-only]
+verify: [ds2_pc_death]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T14:00:00Z
