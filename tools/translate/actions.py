@@ -192,8 +192,16 @@ def owner_id(e, ctx, env=None):
         return env[f'_regid{e[2]}']
     if e[0] == 'var' and e[1] == 'gname' and e[2] == 7 and env and env.get('_usewith_item') is not None:
         return env['_usewith_item']                        # USEWITH: gname[7] is the item used
-    if e[0] == 'var' and e[1] == 'gname' and e[2] in (6, 7) and ctx.owner is not None:
-        return ctx.owner
+    if e[0] == 'var' and e[1] == 'gname' and e[2] in (6, 7):
+        if ctx.owner is not None:
+            return ctx.owner
+        ref = C.GNAME_OBJECT.get(e[2])                     # script dialog started by actor/sensor: "DS<oid>"/"TN<oid>"
+        if ref:
+            m = re.fullmatch(r'"(?:DS|TN)(\d+)"', ref)
+            if m:
+                return int(m.group(1))
+        if len(C.DIALOG_SPEAKERS) == 1:                    # talk dialog with a single speaker
+            return C.DIALOG_SPEAKERS[0]
     if e[0] == 'field' and e[1][0] == 'special' and C.fpath(e) == C.F_ID:   # obj_special(0x20 + k).72
         return owner_id(('var', 'gname', e[1][1] - 0x20), ctx, env)
     return None
