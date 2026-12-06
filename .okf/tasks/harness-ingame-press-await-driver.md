@@ -9,6 +9,7 @@ priority: 6
 size: S
 touches: [gemrb/GUIScripts/darksun/DSHarness.py]
 tags: [harness, workflow]
+verify: [pause_save_name, pause_save_quit, chargen_clicks, start_menu, store_services, item_identify, load_game, tavern_drinks]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T21:20:00Z
@@ -49,3 +50,4 @@ Reasons: the verifier passed it, but session.py finish refused: harness-ingame-p
 - check-loosened: pass - `git diff main...HEAD -- tests/` is empty, so no expect, wait or timeout was changed or removed.
 - check-todo-delta: n/a - This is a harness change in DSHarness.py, not a ds1_/ds2_ translator change or a script patch.
 - check-followups: pass - The only new task, upstream-hotkey-unregister-all (proposed), is about reporting or fixing a GemRB bug upstream; the harness already works around it here, so it is new scope and not part of this task's "Done when".
+- Fixed (2026-12-06): added the `verify:` line (the press scenarios measured in the Result). The receipts from the 2026-12-05 suites stay valid: this commit edits only .okf/.
