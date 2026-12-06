@@ -9,7 +9,7 @@ size: S
 parent: ds2-journal-end-trace-mismatch
 depends_on: []
 touches: [gemrb/GUIScripts/darksun/DSHarness.py, tools/harness.py, tools/plain/dlgtrace.py, tests/scenarios/dialog_trace_stale.json]
-verify: [dialog_trace_stale, click_look, ds2_journal_end]
+verify: [dialog_trace_stale, click_look]
 tags: [harness, testing, dialog]
 generated:
   by: claude-code/claude-opus-5-5
@@ -36,3 +36,4 @@ A scenario whose second `dialog` step names a dialog that did not open fails wit
 - New scenario key `"expect_trace_mismatch": true` (harness.py `report`): the scenario passes only when the trace check fails. New scenario `dialog_trace_stale` (DS1, D1RG03): sets `DTS067E778 = 1` as if that dialog had run, clicks statue 2014 (opens `S067E77F`) and names `S067E778`. With the fix: PASS (trace var mismatch). With the reset line replaced by `pass`: FAIL, the choice reported traced (runs `build/harness/runs/20261206-050338-*` and `-050403-*`, local only).
 - `--prove` cannot show this (it syncs the branch's DSHarness into the run on main's game), so the scenario says `covers_existing` with the by-hand proof; follow-up [harness-prove-driver-changes](/tasks/harness-prove-driver-changes.md).
 - Docs: [Dialog path tracing](/testing/dialog-path-tracing.md) ("Stale trace values"), [Scenario format](/testing/scenario-format.md) (`expect_trace_mismatch`).
+- Suites (2026-12-06): DS1 137/137 (talker_look flaky, passed on rerun; it is in `work/flaky.log` twice before). DS2 18/20: `ds2_death_give` and `ds2_journal_end` time out travelling to D2RG44 before any dialog step, as in main's baseline of 03:26 (open task [ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md)), so `ds2_journal_end` is not a `verify:` name here.
