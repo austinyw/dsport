@@ -3,7 +3,8 @@ type: task
 title: 'DS2 spells: read the event and 0d0 durations, Fire Shield and Prismatic Spray in DS2.EXE'
 description: 'ds2-spell-effects guessed a few durations and effects the catalogue does not give; read them in DS2 DSUN.EXE.'
 status: draft
-task_state: open
+task_state: done
+verify_none: comments in DS2_SPELLS and a spells.py --selftest check only, no SPL or game data change
 parent: ds2-spell-effects
 priority: 7
 size: M
