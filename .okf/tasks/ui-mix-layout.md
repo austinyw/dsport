@@ -3,7 +3,8 @@ type: task
 title: 'UI mix: lay out the in-game screen (DS panels with BG2 sidebars, action bar)'
 description: 'Design the in-game screen that mixes DS1 and BG2: where the portraits, menu buttons, action bar and message log sit, and which DS1 art frames them. Deliver mockups for the user to choose from.'
 status: draft
-task_state: open
+task_state: done
+verify_none: design deliverable (mockup PNGs, a standalone mockup script and docs); no build input, scenario or run tool changes
 priority: 4
 size: M
 depends_on: []
@@ -31,3 +32,6 @@ The in-game UI today is mostly the GemRB demo's placeholder ([Dark Sun way or Ge
 
 ## Done when
 The mockups exist, the idea page describes them, and the choice task is filed.
+
+## Result (2026-12-06)
+`tools/uimix_mockups.py` draws three 1920x1080 mockups from DS1 art (dialog panel, ICONs, PORT faces, BMP 12000 frame, FONT 100) over the arena capture at 3x: A BG2 columns, B DS1 open screen, C bottom console; written to `build/ui-mix/` (copies in the main checkout's `build/ui-mix/`). Described in [UI mix](/ideas/ui-mix.md) "Layout mockups"; the user picks in [ui-mix-layout-choice](/tasks/ui-mix-layout-choice.md), and the eight UI-mix tasks now depend on that choice instead of this task. No build input changed.
