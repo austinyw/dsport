@@ -52,7 +52,7 @@ BASE = {
                       req={'STR': 13, 'DEX': 13, 'CON': 14, 'WIS': 14}, prime=['STR', 'DEX', 'WIS'],
                       xp=_X(22, 45, 90, 180, 360, 750, 1500, 3000, 6000, 9000, 12000, 15000, 18000, 21000, 24000,
                             27000, 30000, 33000, 36000)),
-    'psionicist': dict(row='CLASS13', id=22, name='Psionicist', hp='HPPSI', save='SAVEROG', mcwas=0, use=0,
+    'psionicist': dict(row='CLASS13', id=22, name='Psionicist', hp='HPPSI', save='SAVEROG', mcwas=0, use=0x40,
                        req={'CON': 11, 'INT': 12, 'WIS': 15}, prime=['CON', 'WIS'],
                        xp=_X(22, 44, 88, 165, 300, 550, 1000, 2000, 4000, 6000, 8000, 10000, 12000, 15000, 18000,
                              21000, 24000, 27000, 30000)),
@@ -67,6 +67,14 @@ BG2_COMBO = {('fighter', 'preserver'): 7, ('cleric', 'fighter'): 8, ('fighter', 
              ('cleric', 'ranger'): 18}
 BG2_COMBO_USE = {7: 0x2000, 8: 0x4000, 9: 0x20000, 10: 0x10000, 13: 0x80000, 14: 0x100, 15: 0x200, 16: 0x1000,
                  17: 0x8000, 18: 0x400}
+# ITM +0x1E usability bitmask for non-BG2 multi-class combos (unused BG2 Paladin/Monk bits) and preserver-only items
+# (ds1-scroll-preserver-only): every class without a preserver member has a bit set in PRESERVER_ONLY_USE.
+DS_COMBO_USE_OTHER, DS_COMBO_USE_PRESERVER = 0x100000, 0x20000000
+PRESERVER_ONLY_USE = (
+    sum(b['use'] for k, b in BASE.items() if k != 'preserver')
+    | sum(BG2_COMBO_USE[cid] for combo, cid in BG2_COMBO.items() if 'preserver' not in combo)
+    | DS_COMBO_USE_OTHER
+)
 # row-name order = level-stat order (IE_LEVEL, IE_LEVEL2, IE_LEVEL3): BG2's names, else warrior, priest, mage,
 # thief, psionicist
 NAME_ORDER = ['ranger', 'fighter', 'cleric', 'druid', 'preserver', 'thief', 'psionicist']
@@ -327,7 +335,8 @@ def build_model(grid):
         multi = sum(1 << (BASE[k]['id'] - 1) for k in combo)
         hp = BASE[order[0]]['hp']
         classes.append(dict(key='/'.join(order), members=tuple(order), row=row, id=cid, multi=multi, name=name,
-                            hp=hp, save=BASE[order[0]]['save'], mcwas=0, use=BG2_COMBO_USE.get(cid, 0),
+                            hp=hp, save=BASE[order[0]]['save'], mcwas=0,
+                            use=BG2_COMBO_USE.get(cid, DS_COMBO_USE_PRESERVER if 'preserver' in combo else DS_COMBO_USE_OTHER),
                             req=req, prime=[], xp=None))
     classes.sort(key=lambda c: c['id'])
     return classes, race_sets
