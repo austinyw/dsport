@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 3a284699: **1895** untranslated GPL sites (no change since 7c457425); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 3a284699: **4878** untranslated GPL sites (no change since 923a3e1f); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 607 of 831 tasks done (+21 done, +11 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 608 of 832 tasks done (+22 done, +12 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -116,7 +116,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: TOGGLE_STATE left after toggle-state-objects (15 sites)](gap-toggle-state-rest.md) - REQUEST 5 on named objects (9) and on gname[8] / NUMTONAME(lnum) (6) is still a TODO. (P6, S)
 * [Harness aim: exercise the view-estimate path in a scenario](harness-aim-view-path-test.md) - DSHarness.Aim falls back to the view estimate (aim: view) only when SDL garbage moves the mouse point, which no suite run hit yet. Add a way to force that path (e.g. a scenario key that ignores the mouse point) and a scenario that clicks by it, including a target by an area edge. (P6, S)
 * [Harness: a "click" on Jasmine (DS249, D1RG02) cannot aim](harness-click-aim-jasmine.md) - The click step on DS249 failed twice with "click: cannot aim at the target", pos 0, mouse [4058, 0]: SaveObjectLocation gave no position. Find why and fix the click step. (P6, S)
-* [Make in-game press steps wait for the driver and the sentinel](harness-ingame-press-await-driver.md) - An in-game press step counts its time from when it is emitted, while the driver needs ~0.5 s to post the click; menu presses already wait for driver.ack and the F11 sentinel. (P6, S)
 * [Name-wide actions: the copies left after the ChangeEnemyAlly dedupe](instance-hunt-copies.md) - instances.expand_sources still adds ~650,000 DS2 lines (ActionOverride Attack(Player1) 313,338, ChangeEnemyAlly ~360,000) from one FIGHT handler that the translator repeats over ~1,666 blocks of DS433/434/465/467.baf. Shrink the repetition at its source. (P6, M)
 * [Journal: end of the escape, and the standing stones quest](journal-escape-stones-ends.md) - Find the flags that end the slave-pen escape and that start/end the visionary's standing-stones quest, and add journal entries. (P6, M)
 * [Journal entry for the raiders truce (GF134)](journal-raiders-truce.md) - Find what GF134 means (Balkazar raiders promise no more raids) and add a journal entry if it is a quest step. (P6, S)
@@ -229,6 +228,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds2
 * [DS2: D2RG44 creature scripts of 27-60 MB freeze the game for minutes on entry](ds2-temple-creature-script-size.md) - DS438.BCS is 60 MB, and 13 more DS2 scripts are over 5 MB (438 MB in all). Most of it is clone allegiance lines repeated thousands of times. Entering the Temple of the Cosmos (D2RG44) parses them byte by byte and hangs for 2-6 minutes, so ds2_journal_end runs past its 360 s timeout. (P2, M, from ds2-journal-end-temple-quest)
+
+### upstream
+* [Upstream: deleting one button unbinds every global hotkey on its key](upstream-hotkey-unregister-all.md) - EventMgr::UnRegisterHotKeyCallback matches with FunctionTargetsEqual, which is true for any two method callbacks, so removing one button's global hotkey removes all others on that key. (P6, S, from harness-ingame-press-await-driver)
 
 ### workflow
 * [READ FIRST: stop the UI mix tasks matching unrelated gemrb-facts.md entries](read-first-ui-mix-facts-misfire.md) - ui-journal-window, ui-map-window, ui-hotkeys and ui-portrait-column get a gemrb-facts.md line (CaseSensitive, death screen, reverb) at 0.76-0.90 that has nothing to do with the window. (P4, S, from read-first-engine-facts-slot)
@@ -774,6 +776,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [GemRB unit tests do not pass cleanly on our Windows builds](gemrb-ctest-local.md) - With -DUSE_TESTS=ON, ctest cannot start Test_gemrb_core (it is called by bare name), and run by hand two VFS tests fail (MakeDirectories, RemoveDirectory). Same on unmodified master code, so every upstream PR check reports a failure that is not ours. (P6, S)
 * [Run GemRB live-game unit tests in our MSVC build](gemrb-live-tests-msvc.md) - MapTest, MovementTest and GameTest are compiled out of the local MSVC Test_gemrb_core even with OPENGL_BACKEND=OpenGL, and tester.cfg has a single-config PluginsPath; make gemrb_build.py --only test run them. (P6, S)
 * [Local resets that shared_resets leaves inline](handler-local-resets-rest.md) - After handler-local-resets 18,997 local-reset lines remain in the BAF; find which handlers keep them (one block, conditions not proven to cover, mixed dialog paths) and whether more can go. (P6, S)
+* [Make in-game press steps wait for the driver and the sentinel](harness-ingame-press-await-driver.md) - An in-game press step counts its time from when it is emitted, while the driver needs ~0.5 s to post the click; menu presses already wait for driver.ack and the F11 sentinel. (P6, S)
 * [Harness manual mode: visible check by the user](harness-manual-mode-user-check.md) - The user runs harness.py prisoner_free --manual on the visible desktop, frees the prisoner, closes with Alt+F4, and confirms the report shows the recorded play and the archive appears. (P6, S)
 * [Harness: record the player's clicks on actors in manual runs](harness-record-manual-clicks.md) - Manual runs do not record which actor the player clicked or talked to, so play2scenario has to guess the speaker (ARE/CRE dialog lookup) and cannot find actors created in play; record the click target so a draft gets the right talk/click step. (P6, S)
 * [Let the harness seed GemRB's RNG per run](harness-rng-seed.md) - GemRB seeds its RNG from time(), so harness --all runs that start in the same second roll identical dice; a seed knob would let combat scenarios pin their dice and spread parallel runs over different seeds. (P6, M)
