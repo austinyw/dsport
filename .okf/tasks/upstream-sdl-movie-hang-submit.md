@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream PR: SDL audio backend hangs GemRB during IWD intro movies'
 description: 'The user pushes pr-sdl-movie-hang and opens the issue and PR prepared by upstream-sdl-movie-hang; a short session records the links.'
 status: draft
-task_state: open
+task_state: rejected
 parent: upstream-sdl-movie-hang
 priority: 3
 size: XS
@@ -27,3 +27,6 @@ The PR for `pr-sdl-movie-hang` is open on github.com/gemrb/gemrb, with its issue
 2. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
 
 Reopened (user, 2026-12-05): waits for [upstream-sdl-movie-hang](/tasks/upstream-sdl-movie-hang.md) to be verified for real again before the push.
+
+## Closed (user, 2026-12-06)
+Rejected with [upstream-sdl-movie-hang](/tasks/upstream-sdl-movie-hang.md): nothing to push.
