@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 3a284699: **1895** untranslated GPL sites (no change since 7c457425); 580 conditions assumed true, 391 bodies skipped. Biggest: condition: comparison (...) 433, assignment not expressible 316, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 3a284699: **4878** untranslated GPL sites (no change since 923a3e1f); 1202 conditions assumed true, 855 bodies skipped. Biggest: assignment not expressible 964, condition: comparison (...) 916, condition: lnum[N] holds a value the engine computed 450.
-* **Progress**: 608 of 832 tasks done (+22 done, +12 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 609 of 833 tasks done (+23 done, +13 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -92,7 +92,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: TELEPORT to storage region 255 of an object that comes back (28 sites)](gap-teleport-storage-return.md) - Objects moved to region 255 (storage) and teleported back later are left in place today. (P5, M)
 * [DS1 translation gap: CREATE_*_TRIGGER on a computed object (47 sites)](gap-trigger-computed-handler.md) - NOORDERS 28, NOTINLOS 9, INLOS 8, ATTACK 2 triggers registered on gname[6] or a special field. (P5, M)
 * [Library logic runner: run logic-only scenarios on gemrb_core without a window](gemrb-library-logic-runner-build.md) - Turn the tools/lib_ticks PoC into a runner beside harness.py. One process loads the engine once and runs many logic-only scenarios (start area, party, actions, ticks, expects on globals, stats and effects). Then port a few scenarios and compare suite time. (P5, L)
-* [kb.py prints one doc section](kb-section-reader.md) - Workers read .okf pages whole or by guessing a Select-Object -Skip/-First window around the READ FIRST line; .md reads are the largest kind of carried output since 2026-12-04. Add kb.py --section PATH:LINE that prints exactly that heading section. (P5, S)
 * [Loot window in the bone frame](loot-window-bone-frame.md) - Give the container (ground pile, corpse, chest) window the DS2 bone frame instead of the GemRB demo look. (P5, M)
 * [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
 * [Notes and item pop-ups on the paper frame](note-window-paper-frame.md) - Show readable items (scrolls, letters, decrees) and item descriptions on the DS2 torn-parchment sheet, and look for other text windows it suits (journal, text screens). (P5, M)
@@ -239,6 +238,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### other
 * [Draw the Lightning Bolt box](spell-line-bolt-visual.md) - Since spell-area-line-centred the Lightning Bolt PRO is a GemRB wall (PEF_WALL) with no visual: only the per-target hit effect shows. Give it a bolt along its box as DS1 draws it. (P9, S, from spell-area-line-centred)
 * [party_member_vanishes: say which member is still in the pen when GN003 = 2 times out](party-member-vanishes-stage2-probe.md) - The one -j4 GN003 timeout in party_member_vanishes (45 s, walk normally 8.5 s) left no trace of who stayed in the pen; add a per-member probe that only matters on failure. (P6, S, from arena-stage2-until-flaky)
+* [Check that kb.py --section cuts .md reads](kb-section-usage-check.md) - After a day of worker runs with the READ FIRST `kb.py --section` commands, measure whether the .md share of carried output fell from about 16% and whether workers use the printed command. (P6, S, from kb-section-reader)
 
 ## Done
 
@@ -703,6 +703,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Items start unidentified; identify them at temples and shops (BG2 identify screen)](item-identification.md) - In DS every item comes identified. Make magic items start unidentified, behaving as GemRB treats unidentified items natively (as BG2), with identification sold at temples (BG2 identify screen). (P5, L)
 * [Journal entries for the alliance quests](journal-alliance-quests.md) - Add start and end journal entries for each village or tribe that joins the alliance against Draj. (P5, M)
 * [Fill the quest journal table](journal-quest-table.md) - Add journal entries for the main DS1 quests and their outcomes to translate/journal.py. (P5, M)
+* [kb.py prints one doc section](kb-section-reader.md) - Workers read .okf pages whole or by guessing a Select-Object -Skip/-First window around the READ FIRST line; .md reads are the largest kind of carried output since 2026-12-04. Add kb.py --section PATH:LINE that prints exactly that heading section. (P5, S)
 * [GemRB master: our darksun GUIScripts call common-module APIs that changed](master-guiscripts-api-drift.md) - On a master build (1900789bd) the common GUIScripts no longer match ours: _IsDualClassedDS lacks master's verbose argument, GUICommon.SetEncumbranceLabels is gone, and the four chargen scenarios time out. (P5, M)
 * [GemRB master: save_fixture and load_game crash right after the load screen closes](master-save-load-crash.md) - On a master build both scenarios die with 0xC0000005 just after "[LoadScreen] close"; find the stack and whether the cause is ours or upstream's. (P5, M)
 * [Read the DS mind (field 75) in conditions](mind-field-read.md) - GPL 42 tests COMPARE(obj_special(0x27).75) for 9 / 1 (Militza or Akar) after setting it; the test is untranslatable. Mirror the mind in a variable. (P5, S)

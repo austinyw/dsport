@@ -3,12 +3,12 @@ type: task
 title: 'kb.py prints one doc section'
 description: 'Workers read .okf pages whole or by guessing a Select-Object -Skip/-First window around the READ FIRST line; .md reads are the largest kind of carried output since 2026-12-04. Add kb.py --section PATH:LINE that prints exactly that heading section.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 parent: token-usage-review
 depends_on: []
-touches: [tools/kb.py, tools/session.py, AGENTS.md]
+touches: [tools/kb.py, tools/workers.py, AGENTS.md, .okf/project/task-workflow.md]
 tags: [process, tokens]
 generated:
   by: claude-code/claude-opus-5-5
@@ -22,6 +22,8 @@ generated:
 ## Do
 - `tools/kb.py --section PATH[:LINE]` (or `PATH "Heading"`): print the heading section that holds LINE, up to the next heading of the same or higher level, capped at about 80 lines with a `more: --section PATH:N` tail.
 - Have `session.py start` print each READ FIRST line with that command, and name it in AGENTS.md's token must next to `pydef.py`. Doc lookups stay exempt from the token economy; this only trims the window.
+
+**Result (agent, 2026-12-06):** `kb.py --section PATH[:LINE] | PATH "Heading" | PATH:L1,L2 [--bullets]` with `--selftest` (10 checks); every READ FIRST line now ends in `(read: tools/kb.py --section ...)` from the owning heading (pitfalls: `--bullets`), so `session.py` needed no change; AGENTS.md and task-workflow name it. Checked: `task-workflow.md:40` gives lines 40-50, `pitfalls.md:23,85 --bullets` gives the two bullets, `scenario-format.md:40` stops at 80 lines with `more: ...:120`. The `.md` share falling waits for the next token review.
 
 ## Done when
 The option exists with a selftest, READ FIRST shows it, and a later token review shows the `.md` share falling.
