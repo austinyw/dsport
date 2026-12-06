@@ -3,7 +3,7 @@ type: task
 title: 'ds2_death_give and ds2_journal_end hang loading D2RG44 in worktree suite runs'
 description: 'Since about 02:30 on 2026-12-06, GemRB hangs after LeaveAreaLUA("D2RG44") at "Loading actors" in three worktrees, and main''s own built game does the same under --prove. Main''s baseline (01:40) passed 20/20. Find out why and fix it.'
 status: draft
-task_state: in-progress
+task_state: needs-user
 priority: 1
 size: S
 parent: dialog-continue-button-art
@@ -40,4 +40,10 @@ Not a hang and not a path or branch issue. GemRB is still parsing the D2RG44 cre
 
 ## Fix
 - Interim (this task): the scenario timeouts are now 600 s (`ds2_death_give`) and 720 s (`ds2_journal_end`), so a trip slowed down by a loaded machine still fits. On a quiet machine the scenarios end as soon as they are done, so the higher limit costs nothing there.
+- **The interim fix is not enough** (worktree suite at f7e10c07, 2026-12-06 04:45, 15 `gemrb.exe` running): `ds2_death_give` FAIL at 642 s and `ds2_journal_end` FAIL at 743 s, again "no done event"; the other 18 passed. In 600 s the death_give run got through only 8 of the temple's scripts (`DS426, DS523, DS429, DS427, DS3, DS428, DS407`, then stuck in `DS406`), about 175 MB, or about 0.3 MB/s. A quiet machine manages about 3-4 MB/s. At 0.3 MB/s the full 438 MB takes over 20 minutes, so no sensible timeout makes these two pass while 10+ workers run GemRB. Nothing on the test side can fix it: both scenarios need D2RG44 loaded. The per-clone lines in the scripts can't simply be dropped either, because `tools/translate/instances.py` explains that they are needed (hibernated actors run no script).
 - Real fix: shrink the scripts. That is [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md) (proposed). Promote it to make the temple entry quick for players too. Once it lands, lower these timeouts again.
+
+## Open questions for the user
+1. Promote [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md) to `open` with priority 1? It is the only real fix, and players would see the same freeze when they enter the temple. The cause is the branch-budget unrolling that repeats the clone allegiance lines in about 3,300 units in DS438, so it is translator design work (size M), not a suite fix.
+2. Until it lands, every worktree's DS2 suite gate fails these two scenarios whenever many workers run at once. Which do you prefer: (a) run fewer workers in parallel (fewer than about 5 GemRB instances, where the trip takes 105-230 s), (b) have the suite gate skip or allow these two scenarios until the script-size task is done, or (c) `--force` merges that fail only these two?
+3. Should this task keep the 600/720 s timeouts? They already cover moderate load (trips of 229-370 s), and the suite takes longer only when a run would have failed anyway.
