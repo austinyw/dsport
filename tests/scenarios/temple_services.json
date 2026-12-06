@@ -1,0 +1,67 @@
+{
+  "name": "temple_services",
+  "about": "Healing service (task temple-services): Linara, Gedron's healer (ST000118, cures only), opens on the Healing screen (no service row: one service) with five DS1 cleric cures. Buying Cure Light Wounds (15 gold) for a wounded PC takes the gold and heals 1-8 HP; Neutralize Poison (60) clears the poisoned state; a cure the party cannot afford leaves Heal disabled and takes nothing.",
+  "start": {
+    "area": "D1RG03",
+    "pos": [
+      3012,
+      4150
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "py": "from ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\nmx = GemRB.GetPlayerStat(1, IE_MAXHITPOINTS)\nassert mx > 20, mx\nGemRB.SetPlayerStat(1, IE_HITPOINTS, mx - 20)\nGemRB.SetVar('DSTestMaxHP', mx)\nGemRB.GameSetPartyGold(200)\nGemRB.EnterStore('ST000118')"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import GUISTORE\nst = GemRB.GetStore()\nassert st['StoreCureCount'] == 5, st['StoreCureCount']\nassert st['StoreFlags'] & 3 == 0, st['StoreFlags']\nassert [GemRB.GetStoreCure(i)['CureResRef'].upper() for i in range(5)] == ['DSSP072', 'DSSP097', 'DSSP095', 'DSSP119', 'DSSP113']\nassert GUISTORE.ShownServices() == ([], GUISTORE.CURE), GUISTORE.ShownServices()\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.BTN_BUY).QueryText().upper() == 'HEAL', w.GetControl(GUISTORE.BTN_BUY).QueryText()\nassert w.GetControl(GUISTORE.LBL + 0x30).QueryText() == 'Cost: 15', w.GetControl(GUISTORE.LBL + 0x30).QueryText()\nrow = w.GetControl(GUISTORE.LBL + GUISTORE.LEFT).QueryText()\nassert 'Cure Light Wounds' in row and '15 gold' in row, row\ntext = w.GetControl(GUISTORE.PANEL).QueryText()\nassert 'Heals 1 to 8' in text and 'Cast on' in text, text",
+      "label": "Linara's store opens on Healing with five cures, Cure Light Wounds first at 15 gold"
+    },
+    {
+      "shot": "healing_linara"
+    },
+    {
+      "press": ["WIN_STORE", 1]
+    },
+    {
+      "wait": 500
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_stats import IE_HITPOINTS\nmx = GemRB.GetVar('DSTestMaxHP')\nhp = GemRB.GetPlayerStat(1, IE_HITPOINTS)\nassert GemRB.GameGetPartyGold() == 185, GemRB.GameGetPartyGold()\nassert mx - 19 <= hp <= mx - 12, (hp, mx)\ntext = GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText()\nassert 'is cast on' in text, text",
+      "label": "Heal casts Cure Light Wounds on the wounded PC: 15 gold paid, 1-8 HP back"
+    },
+    {
+      "shot": "healing_cast"
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID, STATE_POISONED\nGemRB.SetPlayerStat(1, IE_STATE_ID, GemRB.GetPlayerStat(1, IE_STATE_ID, 1) | STATE_POISONED)\nassert GemRB.GetPlayerStat(1, IE_STATE_ID) & STATE_POISONED, 'not poisoned'"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_stats import IE_STATE_ID, STATE_POISONED\ntext = GUISTORE.HarnessCure(3)\nassert 'Neutralize Poison' in text, text\nassert GemRB.GameGetPartyGold() == 125, GemRB.GameGetPartyGold()",
+      "label": "Neutralize Poison costs 60 gold"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID, STATE_POISONED\nassert not GemRB.GetPlayerStat(1, IE_STATE_ID) & STATE_POISONED, hex(GemRB.GetPlayerStat(1, IE_STATE_ID))",
+      "label": "Neutralize Poison clears the poisoned state"
+    },
+    {
+      "py": "import GUISTORE\nfrom GUIDefines import IE_GUI_VIEW_DISABLED\nGemRB.GameSetPartyGold(10)\nGUISTORE.SelectCure(GUISTORE.S['win'].GetControl(GUISTORE.LEFT + 4))\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.LBL + 0x30).QueryText() == 'Cost: 75', w.GetControl(GUISTORE.LBL + 0x30).QueryText()\nassert w.GetControl(GUISTORE.BTN_BUY).Flags & IE_GUI_VIEW_DISABLED, 'Heal enabled with 10 gold for a 75 gold cure'\nGUISTORE.CurePressed()\nassert GemRB.GameGetPartyGold() == 10, GemRB.GameGetPartyGold()\nGUISTORE.CloseStoreWindow()",
+      "label": "an unaffordable cure (Cure Serious Wounds, 75) disables Heal and takes no gold"
+    }
+  ]
+}
