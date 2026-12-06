@@ -229,13 +229,7 @@ def _MenuTick():
 		S["wait_until"] = now + S["ack_time"]
 		return
 	if S.get("press_wait"):   # a press: wait until GemRB has dispatched the key (see Press)
-		need, alias, deadline, ms = S["press_wait"]
-		win = GemRB.GetView(alias)
-		gone = not win or (win.Flags & 0x40000000)   # IE_GUI_VIEW_INVISIBLE: the press hid or closed it
-		if S.get("sentinel", 0) < need and not gone and now < deadline:
-			return
-		S["press_wait"] = None
-		S["wait_until"] = now + ms / 1000.0
+		_PressWaitDone(now)
 		return
 	steps = S["sc"].get(S.get("menu_key", "menu_steps"), [])
 	S["menu_idx"] += 1
@@ -273,6 +267,22 @@ def _MenuTick():
 		_AwaitDriver(now, st.get("time", 300))
 	else:
 		Emit("fail", step=S["menu_idx"], msg="unknown menu step " + k)
+
+
+def _PressWaitDone(now):
+	"""After a press step (menu or in-game): True once GemRB has handled the press, shown by the F11
+	sentinel (see Press) or by the pressed window hidden or closed, or after 15 s; then the step's time
+	("ms") starts. The driver takes about 0.5 s to post a press click, more behind a screenshot, so the
+	time cannot count from when the press is emitted."""
+	need, alias, deadline, ms = S["press_wait"]
+	win = GemRB.GetView(alias)
+	gone = not win or (win.Flags & 0x40000000)   # IE_GUI_VIEW_INVISIBLE: the press hid or closed it
+	if S.get("sentinel", 0) < need and not gone and now < deadline:
+		return False
+	S["press_wait"] = None
+	S["wait_until"] = now + ms / 1000.0
+	_DropSentinel()
+	return True
 
 
 def _AwaitDriver(now, ms):
@@ -380,12 +390,32 @@ def _Sentinel(win):
 	fixed delay after a press is not enough. The driver posts F11 right after F12; F11 is a global hotkey
 	on an empty 1x1 button in the pressed window, and GemRB dispatches keys in order: once it has fired,
 	the press has been handled. (When the press hides or closes the window, the sentinel cannot fire;
-	_MenuTick then takes the hidden window as the sign.)"""
-	if win.GetControl(_SENTINEL_ID):
-		return
+	_PressWaitDone then takes the hidden window as the sign.)
+	Each press gets a new sentinel, deleted once the press is done (_DropSentinel): GemRB's
+	EventMgr::UnRegisterHotKeyCallback matches callbacks with FunctionTargetsEqual, which is true for any
+	two method callbacks, so deleting any sentinel button unbinds every global F11 hotkey. A sentinel left
+	in a closed window (DSSAVENAME after Save) is deleted when GemRB next makes a window, i.e. inside the
+	next press that opens one, before its F11 arrives; that press then waited the full 15 s."""
+	_DropSentinel()
+	old = win.GetControl(_SENTINEL_ID)   # left over (a press that failed before its wait)
+	if old:
+		GemRB.RemoveView(old, True)
 	s = win.CreateButton(_SENTINEL_ID, 0, 0, 1, 1)
 	s.OnPress(_SentinelPressed)
 	s.SetHotKey(chr(0x8F + 11), 0, True)
+	S["sentinel_btn"] = s   # kept: once the press has closed its window, GetControl no longer finds it
+
+
+def _DropSentinel():
+	"""Delete the last press's sentinel button (also in a closed window GemRB has not deleted yet), see
+	_Sentinel."""
+	s = S.pop("sentinel_btn", None)
+	if not s:
+		return
+	try:
+		GemRB.RemoveView(s, True)
+	except AttributeError:   # "Invalid view": deleted with its window already (a press that quit the game)
+		pass
 
 
 def _SentinelPressed(*_):
@@ -1132,6 +1162,9 @@ def _Tick():
 		return
 	if now < S["wait_until"]:
 		return
+	if S.get("press_wait"):   # an in-game press: its time counts from when GemRB has handled it
+		_PressWaitDone(now)
+		return
 	try:
 		GemRB.GetAreaInfo()
 	except Exception:
@@ -1438,7 +1471,7 @@ def _Tick():
 			Emit("fail", step=S["step"], msg="press %s: %s" % (st["press"], err))
 			Finish("press failed")
 			return
-		S["wait_until"] = now + st.get("time", 1000) / 1000.0
+		S["press_wait"] = (S.get("sentinel", 0) + 1, st["press"][0], now + 15, st.get("time", 1000))
 		return
 	if k == "continue_shown":
 		# expect: the continue/end button is drawn (not covered by the dialog panel). Two shots, with the
