@@ -9,7 +9,8 @@ insect figure of primitives on its own rig (FIGURES: a figure is its bones, its 
 keys its extra bones from the shared sequences; the camera, render loop and frames.json are shared). --body mpfb: a MakeHuman body
 from the MPFB extension (installed in the user's Blender: `blender --online-mode --command extension install
 --sync --enable mpfb`), male and muscular, with its default rig; the mannequin's key poses are retargeted onto it
-(class Retarget) and a tunic, belt and boots are painted onto body regions (no clothes asset pack needed).
+(class Retarget) and clothes are painted onto body regions by bone weights, one per clown-colour role (paint_mpfb:
+tunic major, sleeves minor, trousers armor, belt and boots leather, scalp hair; no clothes asset pack needed).
 Each sequence is keyed on its own stretch of the timeline, and every sequence is rendered in the 8 IE
 directions with an orthographic camera and a transparent background:
   <out dir>/<seq>_d<dir>_<frame>.png   d 0 S, 1 SW, 2 W, 3 NW, 4 N, 5 NE, 6 E, 7 SE (IE orient / 2)
@@ -301,32 +302,69 @@ def build_mpfb(facing):
     body = HS.create_human(macro_detail_dict=macro)
     rig = HS.add_builtin_rig(body, 'default')
     rig.parent = facing
-    # clothing painted on by region (rest pose, metres; the arms hang out sideways there, so |x| picks the torso)
-    mats = (material('skin', (0.55, 0.32, 0.2), 'skin'), material('cloth', (0.62, 0.42, 0.16), 'major'),
-            material('leather', (0.22, 0.12, 0.06), 'leather'), material('hair', (0.12, 0.08, 0.05), 'hair'))
-    base = len(body.data.materials)                   # MPFB may already have given the body a material
-    for m in mats:
-        body.data.materials.append(m)
-    mw = body.matrix_world
-    top = max((mw @ v.co).z for v in body.data.vertices)
-    for p in body.data.polygons:
-        c = mw @ p.center
-        torso = abs(c.x) < 0.22
-        if torso and 0.90 < c.z < 0.97:
-            k = 2                                     # belt
-        elif torso and 0.72 < c.z < 1.42:
-            k = 1                                     # tunic down to mid-thigh
-        elif c.z < 0.30:
-            k = 2                                     # boots
-        elif c.z > top - 0.07 or (c.z > top - 0.17 and c.y > 0.0):
-            k = 3                                     # short hair: the crown and the back of the head (face is -Y)
-        else:
-            k = 0
-        p.material_index = base + k
-    body.data.update()
+    paint_mpfb(body, rig)
     bpy.context.view_layer.objects.active = body
     bpy.ops.object.shade_smooth()
     return rig
+
+
+# MPFB clothing regions, one per clown-colour role: the polygon's bone (the deform bone most of its vertices
+# weigh most on) picks the body part, rest-pose height (metres) cuts it. Hair is the MakeHuman 'scalp' vertex
+# group (the hairline cap; the face, ears and neck stay skin) plus the back of the skull down to the nape.
+MPFB_REGIONS = (('skin', (0.55, 0.32, 0.2), 'skin'), ('tunic', (0.62, 0.42, 0.16), 'major'),
+                ('sleeves', (0.30, 0.36, 0.55), 'minor'), ('leather', (0.22, 0.12, 0.06), 'leather'),
+                ('trousers', (0.28, 0.26, 0.22), 'armor'), ('hair', (0.12, 0.08, 0.05), 'hair'))
+MPFB_TORSO = ('pelvis', 'spine', 'breast', 'clavicle', 'shoulder01')
+MPFB_LEG = ('upperleg', 'lowerleg', 'foot', 'toe')
+MPFB_BARE = ('neck01', 'lowerarm01.L', 'lowerarm01.R')     # these bones and their children are skin
+
+
+def paint_mpfb(body, rig):
+    """Give each body polygon its MPFB_REGIONS material: tunic (major) on the torso from the collar to
+    mid-thigh, belt (leather) at the waist, short sleeves (minor) on the upper arms, trousers (armor) on the
+    legs below the tunic, boots (leather) below mid-shin, hair on the scalp; the rest (face, neck, forearms,
+    hands) is skin."""
+    base = len(body.data.materials)                   # MPFB may already have given the body a material
+    for name, rgb, role in MPFB_REGIONS:
+        body.data.materials.append(material(name, rgb, role))
+    k = {name: base + i for i, (name, _, _) in enumerate(MPFB_REGIONS)}
+    deform = {b.name for b in rig.data.bones if b.use_deform}
+    bare = {b.name for b in rig.data.bones
+            if any(a.name in MPFB_BARE for a in [b, *b.parent_recursive])}   # bones under neck01, lowerarm01
+    names = {g.index: g.name for g in body.vertex_groups}
+    scalp = body.vertex_groups['scalp'].index if 'scalp' in body.vertex_groups else None
+    bone, hair, arm = [], [], []
+    for v in body.data.vertices:
+        w = [(g.weight, names[g.group]) for g in v.groups if names[g.group] in deform]
+        bone.append(max(w)[1] if w else '')
+        hair.append(any(g.group == scalp and g.weight > 0.5 for g in v.groups))
+        arm.append(sum(x for x, n in w if n.startswith('upperarm')) > 0.5)   # summed: a smooth sleeve edge
+    mw = body.matrix_world
+    for p in body.data.polygons:
+        c = mw @ p.center
+        vs = p.vertices
+        part = max(set(bone[i] for i in vs), key=[bone[i] for i in vs].count)
+        torso = part.startswith(MPFB_TORSO)
+        # rest pose: the head spans y -0.17 (nose) to 0.04, z 1.44 (chin) to 1.67, eyes at z 1.55; the scalp group
+        # reaches the brows, so the hairline is cut at z 1.645 over the forehead (y < -0.08): the camera looks
+        # down 50 degrees, so the crown already fills most of the head and the face needs every row it can get
+        if (sum(hair[i] for i in vs) * 2 > len(vs) and not (c.y < -0.08 and c.z < 1.645)
+                or part == 'head' and c.y > -0.02 and c.z > 1.50):
+            r = 'hair'                                # the scalp, and the back of the skull down to the nape
+        elif part in bare:
+            r = 'skin'                                # head, neck, forearms, hands
+        elif torso and 0.90 < c.z < 0.97:
+            r = 'leather'                             # belt
+        elif sum(arm[i] for i in vs) * 2 > len(vs):
+            r = 'sleeves'
+        elif part.startswith(MPFB_LEG) and c.z < 0.30:
+            r = 'leather'                             # boots
+        elif c.z > 0.72 and (not part.startswith(MPFB_LEG) or abs(c.x) < 0.22):
+            r = 'tunic'                               # collar and shoulders down to mid-thigh
+        else:
+            r = 'trousers'
+        p.material_index = k[r]
+    body.data.update()
 
 
 # Equipment (sprite3d-equipment-overlays): each item is its own object, rendered in its own pass with the body as

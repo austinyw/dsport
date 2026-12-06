@@ -1,6 +1,6 @@
 {
   "name": "pc_voice_sets",
-  "about": "Pregen party 1 (SetupGame.CreateParty): each PC's voice set matches its IE_SEX (DSCharGenRules.PC_VOICES: men the demo's male001, women none, since DS1/DS2 ship no PC barks). The party has men and women. Custom PCs are checked in chargen_rules. Task pc-voice-sets.",
+  "about": "Pregen party 1 (SetupGame.CreateParty): each PC's voice set matches its IE_SEX (DSCharGenRules.PC_VOICES: men the demo's male001, women female1 from Cici Fyre's CC0 pack via build_game.install_voices, since DS1/DS2 ship no PC barks). The party has men and women. Custom PCs and the female2/female3 draft choice are checked in chargen_rules. Tasks pc-voice-sets, pc-voice-female-import.",
   "start": {
     "area": "D1RG2A",
     "pre_globals": {"DS_AREA": 1042}
