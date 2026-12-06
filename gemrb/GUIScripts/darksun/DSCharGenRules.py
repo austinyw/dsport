@@ -13,13 +13,9 @@
 #   skills.2da                       thief skill points (40 + 25 * (thief_level - 1)) and stat IDs
 #   dspsion.2da                      all 34 DS1 psionic powers (DSPS139..172) across 3 disciplines
 #   pictures.2da                     DS1 (D1P*) and DS2 (D2P*) portrait sets
-#
-# Also patches GUICommon.IsDualClassed so its multi-class bit scan reaches CLASS13 (psionicist, ID 22, bit 21)
-# instead of stopping at bit 15.
 import random
 
 import GemRB
-import CommonTables
 import GUICommon
 import LUCommon
 from GUIDefines import GTV_INT, GTV_STR
@@ -28,7 +24,6 @@ from ie_stats import (
 	IE_ALIGNMENT, IE_ANIMATION_ID, IE_CHR, IE_CLASS, IE_CON, IE_DEX, IE_EA, IE_HITPOINTS, IE_INT, IE_KIT,
 	IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_MAXHITPOINTS, IE_MC_FLAGS, IE_NUMBEROFATTACKS,
 	IE_RACE, IE_SEX, IE_STR, IE_STREXTRA, IE_TOHIT, IE_WIS, IE_XP,
-	MC_WAS_ANY_CLASS,
 )
 
 STATS = ("STR", "DEX", "CON", "INT", "WIS", "CHR")
@@ -39,121 +34,6 @@ DISCIPLINE_NAMES = {
 	"PSYCHOMETABOLISM": "Psychometabolism",
 	"TELEPATHY": "Telepathy",
 }
-
-_patched_guicommon = False
-
-
-def _IsDualClassedDS(actor, verbose):
-	"""Drop-in replacement for GUICommon.IsDualClassed whose multi-bit scan covers all class IDs
-	(including Dark Sun's psionicist CLASS13, ID 22, bit 21; stock GemRB stops at bit 15)."""
-	Multi = GUICommon.HasMultiClassBits(actor)
-	if Multi == 0:
-		return (0, -1, -1)
-
-	DualedFrom = GemRB.GetPlayerStat(actor, IE_MC_FLAGS) & MC_WAS_ANY_CLASS
-	if DualedFrom == 0:
-		return (0, -1, -1)
-
-	if not verbose:
-		return (1, -1, -1)
-
-	KitIndex = GUICommon.GetKitIndex(actor)
-	if KitIndex:
-		KittedClass = CommonTables.KitList.GetValue(KitIndex, 7)
-		KittedClassIndex = CommonTables.Classes.FindValue("ID", KittedClass)
-	else:
-		KittedClassIndex = 0
-
-	FirstClassIndex = CommonTables.Classes.FindValue("MC_WAS_ID", DualedFrom)
-
-	SecondClassIndex = None
-	i = 1
-	while (1 << (i - 1)) <= Multi:
-		Mask = 1 << (i - 1)
-		if Multi & Mask:
-			ClassIndex = CommonTables.Classes.FindValue("ID", i)
-			if ClassIndex is not None and ClassIndex != FirstClassIndex:
-				SecondClassIndex = ClassIndex
-				break
-		i += 1
-	if SecondClassIndex is None:
-		return (0, -1, -1)
-
-	if KittedClassIndex == FirstClassIndex and KitIndex:
-		return (1, KitIndex, SecondClassIndex)
-	elif KittedClassIndex == SecondClassIndex:
-		return (3, FirstClassIndex, KitIndex)
-	else:
-		return (2, FirstClassIndex, SecondClassIndex)
-
-
-def _IsDualClassedDetailedDS(actor, verbose=True):
-	"""GemRB master's GUICommon.IsDualClassedDetailed (6-tuple of row names) with the same unbounded
-	multi-bit scan. Master split the 0.9.5 IsDualClassed(actor, verbose) into IsDualClassed(actor) -> bool,
-	which calls this through the module global, and IsDualClassedDetailed(actor, verbose=True)."""
-	NotDual = (0, -1, -1, -1, -1, -1)
-	Multi = GUICommon.HasMultiClassBits(actor)
-	if Multi == 0:
-		return NotDual
-
-	DualedFrom = GemRB.GetPlayerStat(actor, IE_MC_FLAGS) & MC_WAS_ANY_CLASS
-	if DualedFrom == 0:
-		return NotDual
-
-	if not verbose:
-		return (1, -1, -1, -1, -1, -1)
-
-	KitIndex = GUICommon.GetKitIndex(actor)
-	if KitIndex:
-		KitName = GUICommon.GetKitRowName(actor, True, KitIndex)
-		KittedClass = CommonTables.KitList.GetValue(str(KitIndex), "CLASS", GTV_STR)
-		KittedClassIndex = CommonTables.ClassText.FindValue("CLASSID", KittedClass)
-		KittedClassName = CommonTables.ClassText.GetRowName(KittedClassIndex)
-	else:
-		KittedClassName = ""
-		KitName = ""
-
-	FirstClassIndex = CommonTables.Classes.FindValue("MC_WAS_ID", DualedFrom)
-	FirstClassName = CommonTables.Classes.GetRowName(FirstClassIndex)
-
-	SecondClassName = None
-	i = 1
-	while (1 << (i - 1)) <= Multi:
-		if Multi & (1 << (i - 1)):
-			ClassIndex = CommonTables.ClassText.FindValue("CLASSID", i)
-			if ClassIndex is not None and ClassIndex >= 0:
-				ClassName = CommonTables.ClassText.GetRowName(ClassIndex)
-				if ClassName != FirstClassName:
-					SecondClassName = ClassName
-					break
-		i += 1
-	if SecondClassName is None:
-		return NotDual
-
-	if KittedClassName == FirstClassName and KitIndex:
-		status = 1
-	elif KittedClassName == SecondClassName:
-		status = 3
-	else:
-		status = 2
-	return (status, FirstClassName, SecondClassName, KitName, None, str(KitIndex))
-
-
-def PatchGUICommon():
-	"""Install the unbounded multi-bit scan on GUICommon's dual-class check (idempotent). GemRB master
-	has IsDualClassedDetailed(actor, verbose=True) and a one-argument IsDualClassed that calls it; 0.9.5
-	has only IsDualClassed(actor, verbose). Patch whichever API the deployed common modules have."""
-	global _patched_guicommon
-	if _patched_guicommon:
-		return
-	CommonTables.Load()
-	if hasattr(GUICommon, "IsDualClassedDetailed"):
-		GUICommon.IsDualClassedDetailed = _IsDualClassedDetailedDS
-	else:
-		GUICommon.IsDualClassed = _IsDualClassedDS
-	_patched_guicommon = True
-	PatchSetupHP()
-
 
 # LUCommon.SetupHP rolls HP only at slider >= 3 ("Difficulty Level"; below it gives every die its maximum).
 # The port starts at slider 2 (CORE = DS Balanced, tools/difficulty.py), and DS rolls HP at every level, so
@@ -185,7 +65,7 @@ def PatchSetupHP():
 		LUCommon.SetupHP = _SetupHPDS
 
 
-PatchGUICommon()
+PatchSetupHP()
 
 
 # ------------------------------------------------------------------ table queries
@@ -560,7 +440,7 @@ def SetPCVoice(slot, voice=None):
 
 def FinalizePC(slot, draft):
 	"""Instantiate a validated character draft into empty party slot (1..4) in GemRB."""
-	PatchGUICommon()
+	PatchSetupHP()
 	errs = ValidateDraft(draft)
 	if errs:
 		raise ValueError("invalid character draft: " + "; ".join(errs))
