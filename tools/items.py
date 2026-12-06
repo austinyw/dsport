@@ -242,7 +242,7 @@ def scroll_headers(sid, icon):
     area = sid in spells.AREA
     cast = bytearray(ext_header(3, 3, spells.ie_range(sid, 2 * spells.SPELLS[sid][2] - 1), 0, 0, 0, 0, 0, 0, 0,
                                 icon=icon, proj=1))
-    cast[0x0C] = 4 if area else 1                            # target: a point, or a living actor
+    cast[0x0C] = 4 if area else 5 if sid in spells.SELF else 1   # target: a point, the reader, or a living actor
     struct.pack_into('<HH', cast, 0x22, 1, 1)                # 1 charge, the item vanishes when used
     learn = bytearray(ext_header(3, 0, 1, 0, 0, 0, 0, 0, 0, 0, icon=icon, proj=1))
     learn[0x0C] = 5                                          # caster
