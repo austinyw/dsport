@@ -3,7 +3,7 @@ type: task
 title: 'DS2 sub-map regions: MAP_BORDER and OVERHEAD_MAP (REQUEST 33/34)'
 description: 'DS2 scripts limit the view to a part of a region (REQUEST 33) and switch its automap picture (34); find which regions hold several sub-maps and give them their own bounds in GemRB.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 5
 size: M
 depends_on: []
@@ -25,3 +25,16 @@ generated:
 
 ## Done when
 No `MAP_BORDER`/`OVERHEAD_MAP` TODO left in the DS2 build, or each that stays has a recorded reason.
+
+## Inventory (2026-12-06)
+- **Sites**: 116 unique `MAP_BORDER` (REQUEST 33) and 50 unique `OVERHEAD_MAP` (REQUEST 34) GPL sites across 16 of the 19 built DS2 regions (9 GPLs compute `MAP_BORDER` dynamically via `lbignum[0]/lbignum[1]`: GPL 4, 21, 30, 38, 74, 119, 244, 268, 313).
+- **Overhead map BMPs in `RESOURCE.GFF`**: 96 BMPs (`20104..21952`, formula `region*25 + a + 20100`):
+  - Single-area / full-map: `D2RG32` (1 rect `0,0+128,98`, BMP 0), `D2RG34` (1 rect `0,0+98,98`, BMPs 0..1), `D2RG3F` (1 rect `24,59+20,13`, no BMP).
+  - Multi-sub-map (2–5 sub-maps): `D2RG33` (3 rects, BMPs 1..3), `D2RG3B` (3 rects, BMP 0), `D2RG3C` (dyn + const, BMPs 1,2,4,5), `D2RG3D` (2 halves, BMPs 0..1), `D2RG3E` (2 halves, BMPs 0..1), `D2RG42` (dyn, BMPs 1..5), `D2RG43` (const + dyn, BMPs 1,3,4), `D2RG44` (2 halves, BMPs 1..2), `D2RG45` (3 rects, no BMP).
+  - Large multi-sub-map (9–24 sub-maps): `D2RG01` (BMPs 0..9), `D2RG36` (dyn + const, BMPs 0..8), `D2RG38` (24 constant interior rooms in GPL 81, BMPs 1..24), `D2RG39` (BMPs 0..10), `D2RG3A` (12 constant rects in GPL 96, no BMP), `D2RG41` (dyn, BMPs 0..8). Plus unused/unbuilt `rgn 0x00` (5 BMPs) and `rgn 0x4a` (3 BMPs).
+
+## Question for the user
+How should DS2 sub-map regions handle `MAP_BORDER` (33) and `OVERHEAD_MAP` (34)?
+1. **Keep one GemRB area per DS2 region (recommended)**: translate 33/34 to no-ops (documented as accepted). All intra-region scripts, object references, party follow, creature teleports, and the 9 dynamic `lbignum` scripts work without cross-area rewrites; unvisited sub-maps stay hidden under GemRB's shroud. Trade-off: the player can scroll past a room border into black void or already-explored rooms on the same 128×98 canvas, and the map window shows the full region instead of DS2's 96 pre-drawn sub-map BMPs.
+2. **Split multi-sub-map DS2 regions into separate `.ARE` areas**: authentic per-room camera bounds and minimaps, but splits ~14 regions into ~90+ `.ARE` files (24 in `D2RG38` alone), requires resolving 9 dynamic `lbignum` scripts, and turns intra-region teleports/triggers/object refs into cross-area logic.
+3. **Keep one area per region now + file an upstream GemRB camera-clamp task**: keeps one `.ARE` per region and avoids cross-area rewrites while tracking scroll clamping as a future engine feature.
