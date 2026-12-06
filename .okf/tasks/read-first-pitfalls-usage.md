@@ -3,7 +3,7 @@ type: task
 title: 'Check whether workers open the new READ FIRST pitfalls line'
 description: 'After about 40 worker runs, measure with read_first_usage.py whether the pitfalls line (kb.pitfall_hits) is opened and right; consider phrase matching for tasks named by common words.'
 status: draft
-task_state: proposed
+task_state: open
 parent: read-first-pitfalls-line
 priority: 3
 size: S

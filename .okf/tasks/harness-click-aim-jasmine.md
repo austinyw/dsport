@@ -3,7 +3,7 @@ type: task
 title: 'Harness: a "click" on Jasmine (DS249, D1RG02) cannot aim'
 description: 'The click step on DS249 failed twice with "click: cannot aim at the target", pos 0, mouse [4058, 0]: SaveObjectLocation gave no position. Find why and fix the click step.'
 status: draft
-task_state: proposed
+task_state: open
 parent: harness-record-click-vs-talk
 priority: 6
 size: S

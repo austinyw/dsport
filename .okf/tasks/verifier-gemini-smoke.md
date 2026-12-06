@@ -3,7 +3,7 @@ type: task
 title: 'Verifier smoke test on Gemini: a done claim with a self-read-back scenario'
 description: 'End-to-end check of workers.py --verifier gemini (task-verifier-gemini): round 1 claims done with a scenario that only reads back its own SetGlobal, so the Gemini verifier must send it back (VERIFY-FAIL).'
 status: draft
-task_state: proposed
+task_state: open
 parent: task-verifier-gemini
 priority: 3
 size: S

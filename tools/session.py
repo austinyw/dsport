@@ -515,7 +515,8 @@ def suite_gate(slug, c, force):
     problems, notes = receipt.check('HEAD', c['branch'], slug, out, games,
                                     {lay.name: mainbuild.read_baseline(lay) for lay in mainbuild.games()},
                                     harness_cmd=lambda g: (f'& "{os.path.join(paths.MAIN, ".venv", "Scripts", "python.exe")}" '
-                                                           f'tools/harness.py --all' + ('' if g == 'ds1' else ' --' + g)))
+                                                           f'tools/harness.py --all' + ('' if g == 'ds1' else ' --' + g)),
+                                    history={lay.name: mainbuild.read_history(lay) for lay in mainbuild.games()})
     for n in notes:
         print(f'{slug}: {n}')
     if not problems or force:     # once per merge, not per refused attempt

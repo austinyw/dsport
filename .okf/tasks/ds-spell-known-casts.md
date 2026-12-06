@@ -3,7 +3,7 @@ type: task
 title: 'Spells: DS1 casting from known spells (casts per level, no memorising) and spell picks at level-up'
 description: 'DS1 casters do not memorise: they cast any known spell up to a number of casts per spell level per rest, and pick new known spells in a Training box at level-up. The port uses BG2 memorisation, and BG2 priests know every spell of their level.'
 status: draft
-task_state: proposed
+task_state: rejected
 priority: 3
 size: M
 parent: rules-ds-vs-bg2-audit
@@ -32,3 +32,6 @@ The policy says DS where DS1 has a system, so the default is DS1's model. Confir
 
 ## Done when
 A preserver and a cleric cast any known spell up to the DS1 count per level, a rest restores the counts, and level-up offers the DS1 picks; a scenario checks it.
+
+## Rejected (user, 2026-12-06)
+Keep memorisation. The user: in the Dark Sun setting rules preservers and defilers memorise their daily spells. Confirmed in the Campaign Setting Revised and Expanded (`dark-sun-campaign-setting-revised-and-expanded`) p160: the energy for spells is gathered "during the same period of time as a wizard is memorizing his spells"; a preserver always gets the full number of spells per level, a defiler makes an Intelligence check by terrain (TABLE XVII: one spell fewer per level on a failure, up to three more on Int-8 or lower in lush terrain). The port keeps BG2-style memorisation.
