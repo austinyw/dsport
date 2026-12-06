@@ -3,7 +3,8 @@ type: task
 title: 'arena_opening and party_member_vanishes: UNTIL GN003 = 2 still times out, even at -j4'
 description: 'The stage-2 until (whole party out of the pen) times out about once in six full runs at any -j from 4 to 12; the earlier fixes lengthened waits but it is not a load flake.'
 status: draft
-task_state: open
+task_state: done
+verify: [arena_opening, party_member_vanishes]
 priority: 5
 size: S
 depends_on: []
@@ -47,3 +48,5 @@ Reasons: the verifier passed it, but session.py finish refused: arena-stage2-unt
 - check-loosened: pass - `git diff main...HEAD -- tests/` shows only that until's timeout raised from 6000 to 45000 ms, and the task explains why (12 s budget for an 11 s walk) while the existing expects GN003=2, GF005=1 and DR2059 closed still check the outcome.
 - check-todo-delta: n/a - The branch only changes a harness scenario and docs, not translation tools or patched scripts.
 - check-followups: pass - The new party-member-vanishes-stage2-probe task adds a per-member failure probe in party_member_vanishes, which is outside this task's "Done when" of ten clean paired runs.
+
+**Fix (agent, 2026-12-06):** added `verify: [arena_opening, party_member_vanishes]`. The DS1 receipt (`build/receipt-ds1.json`, head a298b024, 136/136 passed) still applies: the commits after it edit only `.okf/`.
