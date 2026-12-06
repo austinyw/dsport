@@ -1,0 +1,23 @@
+---
+type: task
+title: 'Thri-kreen PCs fight with their natural attacks (K''Ratchek 4x1D4+7, bite 1D4+8)'
+description: 'DS1 shows K''Ratchek''s claws as <4x1D4+7> and a bite <1D4+8>; monsters get DN* natural-attack ITMs but a thri-kreen PC fights with the generic fist.'
+status: draft
+task_state: proposed
+parent: ds1-starting-party-vs-captures
+priority: 6
+size: M
+depends_on: []
+touches: [tools/pregens.py, tools/actors.py, gemrb/GUIScripts/darksun/, tests/scenarios/]
+tags: [ds1, combat, fidelity]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-06T00:00:00Z
+---
+
+# Thri-kreen PC natural attacks
+
+**Opened (agent, 2026-12-06):** follow-up of [ds1-starting-party-vs-captures](/tasks/ds1-starting-party-vs-captures.md). Captures 010 and 014: K'Ratchek's damage lines are the chatkcha 1D6+2 and, in angle brackets, `<4x1D4+7>` (claws) and `<1D4+8>` (bite); her SEGOBJEX record 32001 has natural_attacks [{halves 8, 1d4}, {halves 2, 1d4+1}]. Monsters already get a natural-attack ITM ([monsters-full-cre](/tasks/monsters-full-cre.md), `DN*`); party 6 and custom thri-kreen PCs get the template's fist. Decide how a PC uses them (a fist replacement per race, as the DS2 thri-kreen too) and check K'Ratchek's attacks in `ds1_default_party`.
+
+## Done when
+A thri-kreen PC unarmed fights with 4 claw attacks of 1D4 (+STR) and the bite, as DS1 shows.
