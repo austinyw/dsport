@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: GameScript stops at a truncated or out of step script block'
 description: 'The user pushes pr-bcs-truncated-eof (stacked on pr-bcs-null-response-set) and opens the issue and PR prepared by upstream-bcs-truncated-eof; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 4
 size: XS
 depends_on: [/tasks/upstream-bcs-truncated-eof.md, /tasks/upstream-bcs-null-response-set-submit.md]
@@ -17,6 +17,9 @@ generated:
 # Push and open the PR: GameScript stops at a truncated or out of step script block
 
 Second half of the two-task shape ([GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md), "Who does what"): [upstream-bcs-truncated-eof](/tasks/upstream-bcs-truncated-eof.md) prepares the commit and texts.
+
+## Result (2026-12-06)
+Submitted by the user: issue https://github.com/gemrb/gemrb/issues/2646, PR https://github.com/gemrb/gemrb/pull/2647, **merged 2026-12-06** by lynx (merge `26e6e4401`), issue closed. PR head `900dfe4c8` = local `pr-bcs-truncated-eof`; the issue ends with `A fix is ready: PR #2647.` Recorded in [GemRB reference](/reference/gemrb-reference.md) ([upstream-pr-sync-1206](/tasks/upstream-pr-sync-1206.md)).
 
 ## Goal
 The PR for `pr-bcs-truncated-eof` is open on github.com/gemrb/gemrb, with its issue, and both links are recorded.
