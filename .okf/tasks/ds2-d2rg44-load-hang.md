@@ -3,7 +3,7 @@ type: task
 title: 'ds2_death_give and ds2_journal_end hang loading D2RG44 in worktree suite runs'
 description: 'Since about 02:30 on 2026-12-06, GemRB hangs after LeaveAreaLUA("D2RG44") at "Loading actors" in three worktrees, and main''s own built game does the same under --prove. Main''s baseline (01:40) passed 20/20. Find out why and fix it.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 1
 size: S
 parent: dialog-continue-button-art
