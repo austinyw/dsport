@@ -3,12 +3,13 @@ type: task
 title: 'Death: DS1 knocks a PC out at 0 HP and kills at -10; the port kills at 0'
 description: 'DS1: 0 HP = unconscious (dying), -10 or less = dead, and damage of HP + 10 or more kills outright. GemRB (BG2) kills at 0 HP. The user decides which way the port goes; then build it.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 parent: rules-ds-vs-bg2-audit
 depends_on: []
-touches: [gemrb/GUIScripts/darksun, tests/scenarios]
+touches: [gemrb/GUIScripts/darksun, gemrb/baf/DSDEATH.baf, tests/scenarios/death_unconscious_band.json]
+verify: [death_unconscious_band]
 tags: [rules, death, ds1, user-decision]
 generated:
   by: claude-code/claude-opus-5-5

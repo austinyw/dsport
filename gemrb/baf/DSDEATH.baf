@@ -1,0 +1,3237 @@
+// DS1 death/unconscious band: decode actor->LastDamage into GLOBAL DS_LD<pc> + DS_LH<pc> when a hit clamps HP to 1 (task death-unconscious-band)
+
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+THEN
+  RESPONSE #100
+    SetGlobal("DS_LD1","GLOBAL",0)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(0)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(1)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(3)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(5)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(6)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(7)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(8)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(9)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(10)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(11)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(12)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(13)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(14)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(15)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(16)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(17)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(18)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(19)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(20)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(21)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(22)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(23)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(24)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(25)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(26)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(27)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(28)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(29)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(30)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(31)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(32)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(33)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(34)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(35)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(36)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(37)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(38)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(39)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(40)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(42)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(43)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(44)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(45)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(46)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(47)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(48)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(49)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(50)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(51)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(52)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(53)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(54)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(55)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(56)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(57)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(59)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(60)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(65)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(70)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(75)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(80)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(85)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(90)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(95)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(100)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(105)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(110)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(115)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(120)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(125)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(130)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(135)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(140)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(145)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+  DamageTakenGT(150)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD1","GLOBAL",50)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,0)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LH1","GLOBAL",1)
+    Continue()
+END
+
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+THEN
+  RESPONSE #100
+    SetGlobal("DS_LD2","GLOBAL",0)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(0)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(1)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(3)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(5)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(6)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(7)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(8)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(9)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(10)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(11)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(12)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(13)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(14)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(15)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(16)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(17)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(18)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(19)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(20)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(21)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(22)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(23)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(24)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(25)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(26)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(27)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(28)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(29)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(30)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(31)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(32)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(33)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(34)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(35)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(36)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(37)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(38)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(39)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(40)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(42)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(43)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(44)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(45)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(46)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(47)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(48)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(49)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(50)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(51)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(52)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(53)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(54)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(55)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(56)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(57)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(59)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(60)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(65)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(70)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(75)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(80)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(85)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(90)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(95)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(100)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(105)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(110)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(115)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(120)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(125)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(130)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(135)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(140)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(145)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+  DamageTakenGT(150)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD2","GLOBAL",50)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,1)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LH2","GLOBAL",1)
+    Continue()
+END
+
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+THEN
+  RESPONSE #100
+    SetGlobal("DS_LD3","GLOBAL",0)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(0)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(1)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(3)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(5)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(6)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(7)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(8)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(9)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(10)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(11)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(12)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(13)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(14)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(15)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(16)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(17)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(18)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(19)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(20)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(21)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(22)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(23)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(24)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(25)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(26)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(27)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(28)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(29)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(30)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(31)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(32)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(33)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(34)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(35)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(36)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(37)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(38)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(39)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(40)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(42)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(43)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(44)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(45)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(46)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(47)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(48)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(49)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(50)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(51)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(52)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(53)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(54)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(55)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(56)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(57)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(59)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(60)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(65)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(70)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(75)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(80)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(85)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(90)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(95)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(100)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(105)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(110)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(115)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(120)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(125)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(130)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(135)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(140)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(145)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+  DamageTakenGT(150)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD3","GLOBAL",50)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LH3","GLOBAL",1)
+    Continue()
+END
+
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+THEN
+  RESPONSE #100
+    SetGlobal("DS_LD4","GLOBAL",0)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(0)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(1)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(3)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(4)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(5)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(6)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(7)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(8)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(9)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(10)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(11)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(12)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(13)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(14)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(15)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(16)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(17)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(18)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(19)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(20)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(21)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(22)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(23)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(24)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(25)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(26)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(27)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(28)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(29)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(30)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(31)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(32)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(33)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(34)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(35)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(36)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(37)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(38)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(39)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(40)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(41)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(42)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(43)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(44)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(45)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(46)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(47)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(48)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(49)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(50)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(51)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(52)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(53)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(54)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(55)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(56)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(57)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(58)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(59)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",1)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(60)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(65)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(70)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(75)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(80)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(85)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(90)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(95)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(100)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(105)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(110)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(115)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(120)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(125)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(130)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(135)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(140)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(145)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",5)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+  DamageTakenGT(150)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LD4","GLOBAL",50)
+    Continue()
+END
+IF
+  HP(Myself,1)
+  TookDamage()
+  InPartySlot(Myself,3)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DS_LH4","GLOBAL",1)
+    Continue()
+END
