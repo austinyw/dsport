@@ -3,7 +3,8 @@ type: task
 title: 'custom_party_chargen uses the real portrait and name controls; drop the test-only chargen entry points'
 description: 'DSCharGenScreens.py ships SelectPortrait and SetCharacterName, called only by custom_party_chargen.json, which set the portrait and name without pressing the controls.'
 status: draft
-task_state: open
+task_state: done
+forced: 'session.py finish --force by the user, 2026-12-07: verifier passed; the only suite failure is the known DS2 D2RG44 load timeout ds2_journal_end (ds2-temple-creature-script-size, ds2-d2rg44-load-hang)'
 parent: store-harness-helpers
 priority: 3
 size: S
