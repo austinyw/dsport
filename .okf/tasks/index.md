@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at dbd07d8c: **1579** untranslated GPL sites (no change since 10231534); 548 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 382, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at d467e2a3: **4560** untranslated GPL sites (no change since 5f22e913); 1168 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 878, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 706 of 931 tasks done (+20 done, +17 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 708 of 931 tasks done (+22 done, +17 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -203,9 +203,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
-* [Submit upstream GemRB PR: GlobalTimer::DoFadeStep FadeFromColor underflow and Update startTime](upstream-fadefromcolor-underflow-submit.md) - Rebase pr-fadefromcolor-underflow onto upstream/master, push to origin, open the GitHub issue and PR on gemrb/gemrb. (P4, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
-* [All-PCs-dead crash: push the branch, open the GemRB issue and PR](upstream-all-pcs-dead-crash-submit.md) - User pushes pr-upstream-all-pcs-dead-crash to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links. (P7, XS)
 
 ## Done
 
@@ -663,6 +661,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Push and open the PR: GameScript stops at a truncated or out of step script block](upstream-bcs-truncated-eof-submit.md) - The user pushes pr-bcs-truncated-eof (stacked on pr-bcs-null-response-set) and opens the issue and PR prepared by upstream-bcs-truncated-eof; a short session records the links. (P4, XS)
 * [Upstream issue/PR: Amiga and Vita path overrides never reach config.h](upstream-cmake-platform-scope.md) - cmake/Helpers.cmake includes platforms/amiga/amiga.cmake and platforms/vita/vita.cmake inside FUNCTION(CONFIGURE_*_SPECIFICS), so their plain SET() of FONTS_DIR, DATA_DIR, SYSCONF_DIR, CMAKE_CXX_FLAGS and others is lost when the function returns. (P4, S)
 * [Upstream issue/PR: Raspberry Pi GLES setup runs after CONFIGURE_OPENGL](upstream-cmake-rpi-gles-order.md) - CONFIGURE_RPI_SPECIFICS sets OPENGL_BACKEND=GLES and forces SDL_BACKEND=SDL2, but CONFIGURE_TARGET_PLATFORM_SPECIFICS runs after CONFIGURE_SDL and CONFIGURE_OPENGL, so the first configure on a Pi finds no GLES libraries; only a second configure uses the cached values. (P4, S)
+* [Submit upstream GemRB PR: GlobalTimer::DoFadeStep FadeFromColor underflow and Update startTime](upstream-fadefromcolor-underflow-submit.md) - Rebase pr-fadefromcolor-underflow onto upstream/master, push to origin, open the GitHub issue and PR on gemrb/gemrb. (P4, S)
 * [Push the window-position fix and open its own issue and PR](upstream-fullscreen-window-position-submit.md) - The user pushes pr-upstream-fullscreen-window-position (prepared by upstream-fullscreen-window-position-pr) and opens the new issue and PR; a short session records them. #2598 was merged without this fix. (P4, XS)
 * [Push and open the PR: fullscreen window size fix](upstream-fullscreen-window-size-submit.md) - The user pushes pr-upstream-fullscreen-window-size and opens the issue and PR prepared by upstream-fullscreen-window-size; a short session records the links. (P4, XS)
 * [Upstream PR: run the live-game test suites on Windows and macOS](upstream-live-tests-windows.md) - Drop the stale "excluding non-linux build bots" guard from Test_Map/Test_Movement/Test_Game/Test_SaveGame (its cause, relative tester.cfg paths, was fixed in cca8e7112) and make tester.cfg PluginsPath work with multi-config (VS) generators. (P4, S)
@@ -879,6 +878,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Store window: DS item slots, scrollbar and a reference capture](store-window-ds-slots.md) - Replace the demo INVSLOTB slots and SCRLBAR1 scrollbars in the store window with Dark Sun art, and compare with a capture of the DS1 inventory/SELL screen. (P7, M)
 * [Drinks and rumours in more DS1 places](tavern-rumours-more-regions.md) - Add drink-pouring keepers and rumour sets for the other DS1 regions (Tyr, Draj, Teaquetzl, the caravans). (P7, M)
 * [Review the Teaquetzl and Draj tavern texts](tavern-rumours-more-review.md) - The user reads the new drinks, prices and 22 rumours of the Bowyer of Teaquetzl and Serf in Draj fields and approves or corrects them. (P7, S)
+* [All-PCs-dead crash: push the branch, open the GemRB issue and PR](upstream-all-pcs-dead-crash-submit.md) - User pushes pr-upstream-all-pcs-dead-crash to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links. (P7, XS)
 * [Check GemRB for crashes when every PC is dead (GetPC(0, true) == nullptr)](upstream-all-pcs-dead-null.md) - Found by the medium review of pr-upstream-getpc-onlyalive, unverified: the can-save check and the rest checks dereference GetPC(0, true) without a null check, which is nullptr once the whole party is dead. (P7, S)
 * [Upstream PR: ctest cannot start Test_gemrb_core on MSVC when the current-directory exe search is off](upstream-ctest-multiconfig.md) - gemrb/CMakeLists.txt registers Test_gemrb_core for MSVC as `cmake -E env PATH=... Test_gemrb_core`, a bare name that only Windows' current-directory search finds; with NoDefaultCurrentDirectoryInExePath set (as in Claude Code shells) ctest fails with "cannot find the file specified". The plugin tests already use the full path. (P7, XS)
 * [Upstream PR: a fresh CMake configure builds OpenAL without EFX](upstream-efx-configure-order.md) - cmake/modules/config.cmake tests OPENAL_INCLUDE_DIR for efx.h before FindDependencies has found OpenAL, so the first configure of a build directory leaves HAVE_OPENAL_EFX_H undefined (no reverb); only a second configure, with the cached path, enables it. (P7, S)

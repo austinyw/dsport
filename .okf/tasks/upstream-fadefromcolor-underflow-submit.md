@@ -3,7 +3,7 @@ type: task
 title: 'Submit upstream GemRB PR: GlobalTimer::DoFadeStep FadeFromColor underflow and Update startTime'
 description: 'Rebase pr-fadefromcolor-underflow onto upstream/master, push to origin, open the GitHub issue and PR on gemrb/gemrb.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 4
 size: S
 parent: upstream-fadefromcolor-underflow
@@ -38,3 +38,6 @@ generated:
    git -C D:\Downloads\gemrb\gemrb-wt\pr-fadefromcolor-underflow push -u origin pr-fadefromcolor-underflow
    ```
 2. Open the issue on `gemrb/gemrb` from `D:\Downloads\gemrb\pr-text\issue-fadefromcolor-underflow.md`, fill in `#<issue>` in `pr-fadefromcolor-underflow.md`, open the PR, and update `#<number>` in the issue body.
+
+## Submitted (2026-12-07)
+Submitted by the user 2026-12-07 (`pr-textatch-2026-12-07b\submit.ps1`): issue https://github.com/gemrb/gemrb/issues/2652, PR https://github.com/gemrb/gemrb/pull/2653, open; PR head `3100e2517` = local branch; PR body starts `Fixes #2652`; the issue ends with `A fix is ready: PR #2653.` Recorded in [GemRB reference](/reference/gemrb-reference.md).
