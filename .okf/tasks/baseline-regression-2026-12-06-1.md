@@ -3,10 +3,10 @@ type: task
 title: 'DS2 baseline regression: ds2_allegiance, ds2_death_give, ds2_journal_end now fail on main'
 description: 'main''s DS2 baseline lost 3 scenario(s) that passed before; merged since: pdf-index-root-folder, upstream-savegame-args-fix, arena-stage2-until-flaky, ds2-journal-end-temple-quest, read-first-pitfalls-usage, receipt-new-module-scope.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 1
 size: S
-depends_on: []
+depends_on: [/tasks/ds2-temple-creature-script-size.md, /tasks/ds2-d2rg44-load-hang.md]
 touches: []
 tags: [testing, regression, baseline]
 verify: [ds2_allegiance, ds2_death_give, ds2_journal_end]
@@ -57,7 +57,10 @@ it was at its `start`; together they broke main.
 - The 16-slot cap was calibrated on the DS1 suite only (`.okf/testing/harness-instance-cap.md`). DS2 area loads
   are much heavier, so under a full cap they run past these scenarios' timeouts.
 
-## Open question for the user (needs-user)
+## Answer (user, 2026-12-07)
+"no, leave it open until its known. closing would be premature." Not closed as load. It now waits on the two fixes for the likely cause, [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md) and [ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md); once both are done, a session runs `harness.py --all --ds2` on main (and these three alone) and closes this only if they pass, else digs into the real regression.
+
+## Open question for the user (answered above)
 "Done when" needs `harness.py --ds2 --all` on main to pass these three, and only a quieter machine can show that.
 Please run on a quiet machine (no workers), from main:
 `.venv/Scripts/python.exe tools/harness.py --all --ds2` (or just the three names). I expect a pass, which would

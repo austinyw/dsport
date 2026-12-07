@@ -3,10 +3,10 @@ type: task
 title: 'DS2 baseline regression: ds2_death_give, ds2_journal_end now fail on main'
 description: 'main''s DS2 baseline lost 2 scenario(s) that passed before; merged since: ds2-spell-durations-exe, sprite3d-thrikreen-model-rework, touches-scenario-dir-new-file.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 1
 size: S
-depends_on: []
+depends_on: [/tasks/ds2-temple-creature-script-size.md, /tasks/ds2-d2rg44-load-hang.md]
 touches: []
 tags: [testing, regression, baseline]
 verify: [ds2_death_give, ds2_journal_end]
@@ -52,7 +52,10 @@ it was at its `start`; together they broke main.
 - No bisect: there is no game change to bisect. The cause is already the open task
   [ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md). No new task.
 
-## Open question for the user (needs-user)
+## Answer (user, 2026-12-07)
+Leave it open until the cause is known; see [baseline-regression-2026-12-06-1](/tasks/baseline-regression-2026-12-06-1.md). Waits on [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md) and [ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md), then a suite run on main decides.
+
+## Open question for the user (answered above)
 This is the same question as -1 and -2. "Done when" needs `--all --ds2` on main to pass, and this machine cannot show
 that under worker load until ds2-d2rg44-load-hang lands. Close -1, -2 and -3 as machine load? Or pause mainbuild's
 DS2 baseline-regression filing until that task lands? Every DS2 baseline taken under load files another copy of this

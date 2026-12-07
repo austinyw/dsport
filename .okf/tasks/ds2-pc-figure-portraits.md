@@ -3,7 +3,7 @@ type: task
 title: 'DS2 PCs: show the full-figure picture DS2 uses instead of a D2Pnnn face'
 description: 'DS2 gives its PCs no face portrait (party list: standing figure, inventory: full-figure picture). Find that figure art in RESOURCE.GFF and decide with the user whether DS2 PCs wear it (or a face) as their GemRB portrait.'
 status: draft
-task_state: needs-user
+task_state: open
 parent: ds2-roster-party-portraits
 priority: 6
 size: M
@@ -37,7 +37,13 @@ The DS2 default party's portraits are the user's choice, and the file header say
 - Preview (main checkout, not committed): `work/ds2-pc-figure-portraits/preview.png` puts each member's current face next to option A (whole figure, 3x) and option B (square cut of the top 76x76, 3x); `work/ds2-pc-figure-portraits/bmp20000-20013.png` is a contact sheet of all 14.
 - Side finding: the current faces D2P004/D2P005 come out with cyan skin (built `build/ds2/override/D2P005L.bmp` centre pixel (0,228,228)): the PORT faces drawn with RGN001 PAL 1 look wrong. Filed [ds2-face-portrait-palette](/tasks/ds2-face-portrait-palette.md).
 
-## Open questions for the user (needs-user)
+## Answer (user, 2026-12-07)
+"a face. your model should be determined by your race/class/sex, but you should still be able to pick your face no matter what, even if it is incongruous."
+- A DS2 PC's GemRB portrait is a **face** (D2Pnnn), not the full-figure picture.
+- The figure/model (the sprite in the world) follows the PC's race, class and sex.
+- Character creation lets the player pick **any face**, whatever the race, class or sex: no filtering of the face list.
+
+## Open questions for the user (answered above)
 1. Should a DS2 PC's GemRB portrait be the figure (BMP 20000-20013 by race and sex), or stay a D2Pnnn face picked by the port?
 2. If the figure: whole figure (option A, a non-square portrait, needs a check that the darksun portrait buttons take it) or a square top cut (option B)?
 3. Should the DS2 chargen portrait list then offer only the 14 figures (one per race/sex, as DS2 does), or the figures plus the faces?
