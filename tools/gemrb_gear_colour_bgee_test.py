@@ -2,13 +2,16 @@
 (upstream-gear-palette-shift: CharAnimations::SetupColors coloured weapon, offhand and helmet parts
 from the wrong stat byte).
 
-usage: gemrb_gear_colour_bgee_test.py <gemrb install dir> <out name> [<BG:EE dir> [<gradient>]]
+usage: gemrb_gear_colour_bgee_test.py <gemrb install dir> <out name> [<BG:EE dir> [<gradient> [early]]]
 The game folder is only read. A GUIScripts copy with its own bg2/Start.py (bgee uses the bg2 scripts)
 skips the menus: a new game with KHALID (Player1, a recoloured 0x6xxx avatar, avatars.2da PALETTE 0),
 who gets a long sword (SW1H01), a large shield (SHLD05) and a helmet (HELM01) in his equipment slots,
 then the view centres on him. Two screenshots: with the CRE's colours, and after opcode 7
 (Color:SetPalette) on the weapon, offhand and helmet bytes only (locations 0x10, 0x20, 0x30 + range,
-gradient <grad>, default 13), as an item's equip effect sets them.
+gradient <grad>, decimal, default 13), as an item's equip effect sets them. With `early` the same
+effects are also applied right after equipping, before the gear is first drawn (shot1 then shows them);
+with `body` shot2 recolours the body bytes (location 0x00 + range) instead, as a control; with `base`
+shot2 sets all four bytes of the base colour stats with GemRB.SetPlayerStat instead of opcode 7.
 Output: build/gearbgee/<name>/run.log, shot1.png (CRE colours), shot2.png (gear colour effects).
 """
 import os
@@ -32,15 +35,23 @@ def Log(msg):
     print("GEARTEST " + msg)
 def Stats(tag):
     Log(tag + " colours " + " ".join("%08x" % (GemRB.GetPlayerStat(1, 208 + i) & 0xffffffff) for i in range(7)))
+    Log(tag + " base colours " + " ".join("%08x" % (GemRB.GetPlayerStat(1, 208 + i, 1) & 0xffffffff) for i in range(7)))
 def Shot2():
     Stats("recoloured")
     Log("shot2")
-def Recolour():
+def ApplyGear():
     # opcode 7 on the gear bytes only: location 0x10 weapon, 0x20 offhand, 0x30 helmet, + colour range 0-6
-    for loc in (0x10, 0x20, 0x30):
+    for loc in %%LOCS%%:
         for rng in range(7):
-            GemRB.ApplyEffect(1, "Color:SetPalette", 0x%%GRAD%%, loc + rng)
-    GemRB.SetTimer(Shot2, 2000, 0)
+            GemRB.ApplyEffect(1, "Color:SetPalette", %%GRAD%%, loc + rng)
+def Recolour():
+    if %%BASE%%:  # control: set the base colour stats (as the colour customisation does), all four bytes
+        for i in range(7):
+            GemRB.SetPlayerStat(1, 208 + i, %%GRAD%% * 0x01010101)
+    else:
+        ApplyGear()
+    GemRB.GamePause(0, 1)  # make sure the game runs, so the actor gets new frames
+    GemRB.SetTimer(Shot2, 3000, 0)
 def Shot1():
     Stats("cre")
     Log("shot1")
@@ -52,6 +63,8 @@ def Step1():
         slot = GemRB.GetSlots(1, typ, -1)[0]
         GemRB.CreateItem(1, res, slot, 1, 0, 0)
         Log("equipped %s in slot %d" % (res, slot))
+    if %%EARLY%%:
+        ApplyGear()  # before the first draw of the gear: the part palettes are made from these bytes
     GemRB.ExecuteString("MoveViewObject(Myself,INSTANT)", 1)
     GemRB.SetTimer(Shot1, 4000, 0)
 def OnLoad():
@@ -72,12 +85,14 @@ def wait_for(logp, key, p, limit=90):
     return False
 
 
-def main(install, name, game=BGEE, grad='13'):
+def main(install, name, game=BGEE, grad='13', early=''):
     d = os.path.join(CHECKOUT, 'build', 'gearbgee', name)
     shutil.rmtree(d, ignore_errors=True)
     gs = os.path.join(d, 'GUIScripts')
     shutil.copytree(os.path.join(install, 'GUIScripts'), gs)
-    for fn, text in (('Start.py', START), ('GearSetup.py', SETUP.replace('0x%%GRAD%%', grad))):
+    for fn, text in (('Start.py', START), ('GearSetup.py', SETUP.replace('%%GRAD%%', str(int(grad))).replace('%%EARLY%%', str(early == 'early'))
+                                          .replace('%%BASE%%', str(early == 'base'))
+                                          .replace('%%LOCS%%', '(0,)' if early == 'body' else '(0x10, 0x20, 0x30)'))):
         with open(os.path.join(gs, 'bg2', fn), 'w', newline='\n') as f:
             f.write(text)
     os.makedirs(os.path.join(d, 'cache'))
