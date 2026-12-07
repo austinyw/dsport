@@ -187,7 +187,10 @@ def _healers(ctx):
 def scribe_replies(b):
     """A built DialogBuilder b: when it is a scribe's (SCRIBES) or a healer's (HEALERS) dialog, add the
     identify or healing reply to each state that says the menu text. The reply opens the service-only store
-    when the dialog ends."""
+    when the dialog ends. Hidden while the owner is hostile (task linara-healing-story-gating: a click on an enemy
+    attacks, but the Talk button still reaches the dialog, e.g. Linara after DS116 turns Gedron hostile). The
+    story states that end her service (@188/@190 lead to @196, she leaves) never reach the menu."""
+    calm = ('not', ('lit', 'Allegiance(Myself,ENEMY)'))
     services = [(oid, d, m, SCRIBE_REPLY) for oid, (d, m, _) in _scribes(b.ctx).items()] + \
         [(oid, d, m, HEALER_REPLY) for oid, (d, m, _) in _healers(b.ctx).items()]
     for oid, dialog, menu, reply in services:
@@ -195,7 +198,7 @@ def scribe_replies(b):
             continue
         for s in b.states:
             if s['text'].strip() == menu and not any(t['text'] == reply for t in s['trans']):
-                s['trans'].append({'text': reply, 'cond': ('const', True),
+                s['trans'].append({'text': reply, 'cond': calm,
                                    'actions': [f'StartStore("{sto_name(oid)}",LastTalkedToBy(Myself))'],
                                    'next': 'END'})
                 b.ctx.opened_stores = getattr(b.ctx, 'opened_stores', set()) | {oid}

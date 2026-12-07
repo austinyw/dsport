@@ -1688,7 +1688,7 @@ def formula(e, env, chunk):
             money = _money_cmp(l, op, r, env, chunk)
             if money is not None:
                 return money
-            cls =_class_mask_cmp(l, op, r, env, chunk)
+            cls = _class_mask_cmp(l, op, r, env, chunk)
             if cls is not None:
                 return cls
             abr = _ability_roll_cmp(l, op, r, env, chunk)
