@@ -3,7 +3,7 @@ type: task
 title: 'custom_party_chargen uses the real portrait and name controls; drop the test-only chargen entry points'
 description: 'DSCharGenScreens.py ships SelectPortrait and SetCharacterName, called only by custom_party_chargen.json, which set the portrait and name without pressing the controls.'
 status: draft
-task_state: open
+task_state: done
 parent: store-harness-helpers
 priority: 3
 size: S
@@ -28,3 +28,6 @@ Replace the calls with `press` steps on the portrait arrows (or filter) and a `p
 
 ## Done when
 Neither function is left, and `custom_party_chargen` passes with the portrait and name set through the controls.
+
+## Result
+**Done (agent, 2026-12-06):** `SelectPortrait` and `SetCharacterName` are gone from `DSCharGenScreens.py`; `custom_party_chargen` now sets all four portraits by pressing the DS1/DS2 filter (11/12) and Next (14) on `WIN_CG_PORTRAIT`, clicks the name field (30) and types the name, presses Done (1) for slot 1, and asserts series, index, field text and the draft (PASS, expects 9/9).
