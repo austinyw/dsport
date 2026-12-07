@@ -3,11 +3,12 @@ type: task
 title: 'Art: DS-style art for the new UI windows'
 description: 'Cut and assemble the DS1 frame and button art the UI mix windows need (portrait column, action bar, menu buttons, record, spellbook, map, journal) so they share one look.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: [/tasks/ui-mix-layout-choice.md]
-touches: [tools/uimixui.py, tools/build_game.py, gemrb/GUIScripts/darksun/Game.py, gemrb/GUIScripts/darksun/DSUIMix.py, gemrb/override]
+touches: [tools/uimixui.py, tools/build_game.py, tools/build_ds2.py, gemrb/GUIScripts/darksun/Game.py, gemrb/GUIScripts/darksun/DSUIMix.py, tests/scenarios/ui_mix_art.json, .okf/ideas/ui-mix.md, .okf/engine/gemrb-facts.md]
+verify: [ui_mix_art]
 tags: [art, ui]
 generated:
   by: claude-code/claude-opus-5-5
@@ -27,3 +28,10 @@ The in-game UI today is mostly the GemRB demo's placeholder ([Dark Sun way or Ge
 
 ## Done when
 The UI tasks can use the art by name, and a contact sheet of every piece is recorded.
+
+## Result (2026-12-07)
+- **Art** `tools/uimixui.py` (`art`, called in Stage A by `build_game.extract` and `build_ds2.extract`): the stone panel cut from one nine-slice of dialogui's panel at 3x into window backgrounds `DSUS0`-`DSUS4` (400x1600, 3840x400, 1024x768, 1600x1200, 3840x1600), the right rim `DSUSRR` (24x1600), bottom rim `DSUSRB` (3840x24) and corner `DSUSCBR`; every ICON as `DSI<id>.bam` (68x68; frames up, pressed, selected with a gold rim, disabled); the portrait frame `DSUPFRM.png` (BMP 12000 at 2x, 96x94). DS1: 301 pieces (292 icons), 0.8 s, 5.8 MB; DS2: 409 (400 icons), 0.9 s, 7.8 MB. DS2 has no ICON 6001/6003/6005/6010.
+- **Hooks** `gemrb/GUIScripts/darksun/DSUIMix.py`: `Frame(win)` (background + three event-ignoring rim buttons, ids 9000-9002; refits after a resize), `Icon`, `HasIcon`, `Background`, `PORTRAIT_FRAME`, and `Install()` (runs each `UI_MODULES` module that exists), called from `Game.EnterGame`. How to use it: [UI mix](/ideas/ui-mix.md) "Shared art and hooks"; why runtime frames: [GemRB facts](/engine/gemrb-facts.md) "GUI".
+- **Contact sheet:** `uimixui.py --sheet <game dir> <pieces dir> <png>`; recorded as `build/ui-mix/art-ui-panels-ds1.png` and `-ds2.png` (not committed; rebuild from any build's override).
+- **Proof:** scenario `ui_mix_art` (frames a 600x300 window with the eight menu icons, checks the rim buttons' frames, refits at 800x420; shots `ui_mix_frame`, `ui_mix_frame_refit`). `--prove`: main's game FAIL (2/3 expects), this build PASS. DS1 `--all`: 153/153 (esc_menu, fullscreen_toggle, set_door passed on rerun). DS2 `--all --ds2`: 23/26; `ds2_death_give` and `ds2_journal_end` are the known D2RG44 load hangs (no done event), and `ds2_door` timed out at 60 s with every expect passed (3/3, 5/5) while 11 GemRB instances ran on the machine; alone it passed, 5/5 in 33 s. Not touched by this task: no UI module installs yet, `DSUIMix.Install` only logs.
+- **Limit (FYI):** DS2's stone (BMP 12003) shows a horizontal seam where its centre tile repeats, as its dialog window already does.
