@@ -355,6 +355,8 @@ def _clobber_walk(x, env):
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
 REG_REGION = 4                    # gname[4], the current region: static while translating code that can only
                                   # run in one region (move-trigger handlers and the dialogs only they start)
+REGION_HOSTS = ('region', 'area', 'sensor')  # script hosts that run only in their own area: a move box, the
+                                  # area script, an area sensor (not 'actor': DS<oid> can follow the party)
 GLOBAL_CONST = {}                 # var_key -> value for globals only ever assigned one constant (scan_constants)
 
 
