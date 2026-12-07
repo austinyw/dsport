@@ -8,7 +8,7 @@ priority: 1
 size: S
 depends_on: [/tasks/ds2-temple-creature-script-size.md, /tasks/ds2-d2rg44-load-hang.md]
 touches: []
-tags: [testing, regression, baseline]
+tags: [testing, regression, baseline, needs-quiet]
 verify: [ds2_death_give, ds2_journal_end]
 generated:
   by: tools/mainbuild.py (baseline-regression-task)

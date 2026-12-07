@@ -3,7 +3,7 @@ type: task
 title: 'ds2_allegiance: drop the one-PC workaround now that ship-install has the GetPC fix'
 description: 'ds2_allegiance runs with party 0 only because a PC killed ahead of a living one crashed GemRB; ship-install now has the GetPC(onlyAlive) fix, so check whether the scenario can use the full party again.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 4
 size: S
 parent: ship-getpc-onlyalive

@@ -8,6 +8,7 @@ priority: 3
 size: M
 depends_on: []
 touches: [tools/translate/core.py, tests/scenarios]
+verify: [money_condition]
 tags: [translation, ds1, todo-gap]
 generated:
   by: claude-code/claude-opus-5-5

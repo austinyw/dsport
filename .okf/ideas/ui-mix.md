@@ -36,6 +36,13 @@ Shared pieces, all DS1 art at the port's scale (areas and the dialog panel are d
 
 All three are built from GemRB windows the port already uses (the message window is the dialog panel today); none needs an engine change as far as the layout goes. The play area is the arena capture (dsun_022) at 3x: sand tiled, one fence band, one PC.
 
+## Shared art and hooks (task art-ui-panels, 2026-12-07)
+Each UI task adds only its own `DS<name>.py` (with an `Install()`) and scenario; the art and the hooks are shared:
+- **Art** (`tools/uimixui.py`, Stage A of both games, built not committed): the stone panel as `DSUS<k>.png` window backgrounds (`BG_SIZES`: 400x1600 column, 3840x400 bar, 1024x768, 1600x1200, 3840x1600), the rim pieces `DSUSRR` (right), `DSUSRB` (bottom), `DSUSCBR` (corner); **every ICON as `DSI<id>.bam`**, 68x68, frames 0 up, 1 pressed, 2 selected (gold rim), 3 disabled (ICONs from 10000 carry their own stone frame; the rest sit in DS1's slot box 11100); the portrait frame `DSUPFRM.png` (BMP 12000 at 2x). DS2 has no 6001/6003/6005/6010 (the select, melee, missile and wait icons): check `DSUIMix.HasIcon`. Contact sheet: `uimixui.py --sheet <game dir> <pieces dir> <png>`.
+- **Hooks** (`gemrb/GUIScripts/darksun/DSUIMix.py`): `Frame(win)` dresses a window of any size in the stone (call it before adding controls, or keep them 24 px clear of the right and bottom edges; call again after a resize); `Icon(btn, id)`; `HasIcon(id)`; `PORTRAIT_FRAME`. `Game.EnterGame` calls `DSUIMix.Install()`, which runs `Install()` of each module of `UI_MODULES` that exists (`DSPortraitColumn`, `DSMenuButtons`, `DSActionBar`, `DSJournal`, `DSMapWindow`, `DSRecord`, `DSSpellbook`). Scenario `ui_mix_art`.
+- **Why runtime frames:** GemRB 0.9.5 neither scales nor tiles a picture; a view's background is blitted at its top-left, clipped to the view (`View.cpp:239-247`, `257-274`). So `Frame` sets the big background (cut by the window's edge) and three event-ignoring buttons whose own backgrounds are the right rim, the bottom rim and the corner, all cut from one nine-slice so the tiles line up.
+- **Limit:** DS2's stone (BMP 12003) shows a horizontal seam where its 126 px centre tile repeats, as its dialog window already does.
+
 ## Tasks
 - [Phase 4: Dark Sun rules and UI](/tasks/phase-4-rules-ui.md)
 - [ui-mix-layout](/tasks/ui-mix-layout.md)
