@@ -24,3 +24,11 @@ generated:
 
 ## Done when
 Every remaining facing TODO is translated or listed here as harmless.
+
+**Note (2026-12-07, from [ds2-rg39-passage-facing](/tasks/ds2-rg39-passage-facing.md)):**
+- A runtime test now exists. gemrb-facts records `IsRotation(O,I)` (GemRB orientation 0 south, 4 west, 8 north,
+  12 east), which `tools/gen_ids.py` adds as 0x40E8. A facing test on the walker could become
+  `IsRotation(LastTrigger, ...)` ORs, but check that `LastTrigger` is the walker in a region script.
+- GPL 269@0x01b4 (D2RG39 passage) was missing from the list above.
+- Narrowing by the search map was tried and rejected: it dropped the D2RG34 ambush (GPL 313).
+- The current count is 50 walker-facing TODOs.
