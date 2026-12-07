@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at dbd07d8c: **1579** untranslated GPL sites (no change since 10231534); 548 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 382, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at d467e2a3: **4560** untranslated GPL sites (no change since 5f22e913); 1168 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 878, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 705 of 929 tasks done (+19 done, +15 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 705 of 931 tasks done (+19 done, +17 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -175,7 +175,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Wall of Fog: a fog that blocks sight (DS1 12, DS2 12)](ds2-wall-of-fog.md) - Wall of Fog casts and does nothing in both games: DS fog hides the cells it covers. (P8, M)
 * [Palette cycling of 224-239 (and 1-15)](palette-cycling-224-239.md) - The DS1 capture shows 224-231 and 232-239 cycling too; only the fire ramp 240-248 cycles in the port. (P8, M)
 * [Rendered sprites: two-handed hold for polearm, staff and two-handed attacks](sprite3d-two-handed-hold.md) - The 2H attack suffixes (A2 A4 A6) reuse the one-handed swings, so a halberd or staff is held in the right fist alone; key a two-handed grip and render it for the 2H sequences. (P8, M)
+* [Art: reimagine the pixel art at painted quality, in the style of BG1/BG2/IWD/PST](art-painted-reimagine.md) - Go beyond upscaling: redo the DS1/DS2 pixel art (areas, portraits, icons, UI) at the painted quality of the Infinity Engine games, using BG1, BG2, IWD and Planescape: Torment art as the style reference. (P9, L)
 * [Draw the Lightning Bolt box](spell-line-bolt-visual.md) - Since spell-area-line-centred the Lightning Bolt PRO is a GemRB wall (PEF_WALL) with no visual: only the per-target hit effect shows. Give it a bolt along its box as DS1 draws it. (P9, S)
+* [Before release: refactor the translated scripts to be smaller](translated-scripts-shrink.md) - Go through the BAF/BCS and dialogs the translator emits for DS1 and DS2 and make them smaller (fewer repeated blocks, shared helpers, tighter conditions) without changing behaviour. One of the last optimisations before release. (P9, L)
 
 ## Blocked (waiting on another task or on worker runs)
 
