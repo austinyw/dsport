@@ -3,7 +3,7 @@ type: task
 title: 'Quarantine repeat flakers: out of the gate and the baseline, one fix task each'
 description: 'A scenario that keeps flaking in work/flaky.log stops counting in the finish gate and in main''s baseline regression check, and gets one task to fix it. Ends the --force overrides and the per-occurrence baseline-regression tasks for the D2RG44 scenarios.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 1
 size: M
 depends_on: []

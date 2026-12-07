@@ -10,6 +10,8 @@ such as harness.py), taken from the working tree when the suite ran and from the
 commit that only edits .okf/, docs or workflow tools keeps the receipt valid.
 
     python tools/receipt.py --selftest    throwaway commits (no checkout, no branch) through check()
+    python tools/receipt.py --flaky [--days N]
+                                          table of flakes from work/flaky.log (default 7 days, marks >= 5)
 """
 import ast
 import hashlib
@@ -26,6 +28,31 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
 
 TOP = ('gemrb', 'patches', 'tests')
+QUARANTINE_REL = 'tests/quarantine.json'
+FLAKY_DAYS = 7
+FLAKY_THRESHOLD = 5
+
+
+def load_quarantine(rev=None, cwd=paths.CHECKOUT):
+    """Committed quarantine map {scenario: {since, task, why}} from tests/quarantine.json (working tree when rev
+    is None, else git commit/tree `rev`). Empty dict if absent or unreadable."""
+    try:
+        if rev is None:
+            with open(os.path.join(cwd, QUARANTINE_REL), encoding='utf-8') as f:
+                data = json.load(f)
+        else:
+            data = json.loads(_git('show', f'{rev}:{QUARANTINE_REL}', cwd=cwd))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError, RuntimeError):
+        return {}
+
+
+def _quarantine_for(base, rev, fork, cwd):
+    """Quarantine map for merging `rev` onto `base`: rev's list if the branch edited tests/quarantine.json, else
+    base's (so a quarantine added on main applies to branches forked before it, while a fix branch removing an
+    entry sees its own removal)."""
+    changed = _git('diff', '--name-only', fork, rev, '--', QUARANTINE_REL, cwd=cwd).strip()
+    return load_quarantine(rev if changed else base, cwd)
 
 
 def _git(*args, cwd=paths.CHECKOUT, env=None, check=True):
@@ -258,6 +285,7 @@ def check(base, rev, slug, out, games, baselines, cwd=paths.MAIN, modules=None, 
     problems, notes, results = [], [], {}
     want = key(rev, cwd, modules)
     fork = _git('merge-base', base, rev, cwd=cwd).strip()
+    quar = _quarantine_for(base, rev, fork, cwd)
     behind = None                                 # in-scope files main changed since the fork (computed once)
     for g in need:
         run = f'run `{harness_cmd(g)}` in the worktree (after its build), commit, then finish again'
@@ -270,8 +298,12 @@ def check(base, rev, slug, out, games, baselines, cwd=paths.MAIN, modules=None, 
             problems.append(f'{g}: the suite receipt of {r.get("at")} is stale (the game, tests or harness changed '
                             f'since): {run}')
             continue
+        q_failed = [n for n in r.get('failed', []) if n in quar]
+        non_q_failed = [n for n in r.get('failed', []) if n not in quar]
+        if q_failed:
+            notes.append(f'{g}: quarantined failure(s) (ignored by gate): {", ".join(q_failed)}')
         base_failed = set((baselines.get(g) or {}).get('failed') or [])
-        new = [n for n in r.get('failed', []) if n not in base_failed]
+        new = [n for n in non_q_failed if n not in base_failed]
         forked = fork_baseline((history or {}).get(g), fork, cwd) if new else None
         fixed = [n for n in new if n in set((forked or {}).get('failed') or [])]
         if fixed:
@@ -289,11 +321,15 @@ def check(base, rev, slug, out, games, baselines, cwd=paths.MAIN, modules=None, 
             else:
                 problems.append(f'{g}: failing and not failing in main\'s baseline: {", ".join(new)} (fix them, '
                                 f'then {run})')
-        old = [n for n in r.get('failed', []) if n in base_failed]
+        old = [n for n in non_q_failed if n in base_failed]
         if old:
             notes.append(f'{g}: accepted failures (they fail in main\'s baseline too): {", ".join(old)}')
-        if r.get('flaky'):
-            notes.append(f'{g}: flaky (passed only on rerun): {", ".join(r["flaky"])}')
+        q_flaky = [n for n in r.get('flaky', []) if n in quar]
+        non_q_flaky = [n for n in r.get('flaky', []) if n not in quar]
+        if q_flaky:
+            notes.append(f'{g}: quarantined flaky (ignored by gate): {", ".join(q_flaky)}')
+        if non_q_flaky:
+            notes.append(f'{g}: flaky (passed only on rerun): {", ".join(non_q_flaky)}')
         for n, v in r.get('results', {}).items():
             results[n] = 'PASS' if (v == 'PASS' or n in r.get('flaky', [])) else 'FAIL'
     p_problems, p_notes = check_proves(base, rev, out, cwd)
@@ -333,6 +369,49 @@ def log_flaky(slug, out, games, logfile):
         os.makedirs(os.path.dirname(logfile), exist_ok=True)
         with open(logfile, 'a', encoding='utf-8') as f:
             f.writelines(lines)
+
+
+def report_flaky(days=FLAKY_DAYS, threshold=FLAKY_THRESHOLD, logfile=None, cwd=paths.CHECKOUT):
+    """Print a table of flaky counts per scenario from work/flaky.log over the last `days` days (0 = all),
+    marking unquarantined scenarios at or over `threshold`."""
+    logfile = logfile or os.path.join(paths.MAIN, 'work', 'flaky.log')
+    if not os.path.exists(logfile):
+        print(f'no flaky log ({logfile})')
+        return 0
+    cutoff = (time.time() - days * 86400) if days > 0 else 0
+    counts, games = {}, {}
+    with open(logfile, encoding='utf-8', errors='replace') as f:
+        for line in f:
+            parts = line.split()
+            if len(parts) < 5:
+                continue
+            dt, tm, _slug, game, sc = parts[:5]
+            if cutoff:
+                try:
+                    ts = time.mktime(time.strptime(f'{dt} {tm}', '%Y-%m-%d %H:%M'))
+                except ValueError:
+                    continue
+                if ts < cutoff:
+                    continue
+            counts[sc] = counts.get(sc, 0) + 1
+            games[sc] = game
+    quar = load_quarantine(cwd=cwd)
+    span = f'last {days} days' if days > 0 else 'all time'
+    print(f'Flakes in {span} ({logfile}; quarantine threshold: {threshold}):')
+    if not counts:
+        print('  (none)')
+        return 0
+    w = max(len('scenario'), *(len(s) for s in counts))
+    print(f'  {"count":>5}  {"game":4}  {"scenario":{w}}  status')
+    for sc, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
+        if sc in quar:
+            st = f'quarantined ({quar[sc].get("task", "?")})'
+        elif n >= threshold:
+            st = f'>= {threshold} (consider quarantine)'
+        else:
+            st = ''
+        print(f'  {n:5d}  {games[sc]:4}  {sc:{w}}  {st}'.rstrip())
+    return 0
 
 
 # ---------------------------------------------------------------------------------------------------- self-test
@@ -484,10 +563,42 @@ def selftest():
     print(('ok   ' if nb_ok else 'FAIL ') + 'key() uses the tree\'s own buildstamp.NOT_BUILD')
     if not nb_ok:
         fails.append('receipt-key-tree-not-build: key() did not honour tree NOT_BUILD')
+    # suite-flaky-quarantine: quarantined failures/flakes are noted and never refuse, unless named in verify:
+    q_json = json.dumps({'sc_b': {'since': '2026-12-07', 'task': 'fix-b', 'why': 'load timeout'}}) + '\n'
+    q_code = _commit(code, {QUARANTINE_REL: q_json}, cwd)
+    q_bad = dict(bad, key=key(q_code, cwd))
+    expect('quarantined failure does not refuse', q_code, True, q_bad, {'failed': []}, has='quarantined failure')
+    q_flaky = dict(good, key=key(q_code, cwd), results={'sc_a': 'PASS', 'sc_b': 'FAIL'}, flaky=['sc_b'])
+    expect('quarantined flaky is noted', q_code, True, q_flaky, has='quarantined flaky')
+    q_vfail = _commit(q_code, {verified: task('verify: [sc_b]\n')}, cwd)
+    expect('quarantined verify failure still refuses', q_vfail, False,
+           dict(bad, key=key(q_vfail, cwd)), {'failed': []}, has='verify: sc_b fails')
+    q_base = _commit(base, {QUARANTINE_REL: q_json}, cwd)
+    expect('quarantine added on main applies to an older branch', code, True, bad, {'failed': []},
+           has='quarantined failure', main=q_base)
     shutil.rmtree(out, ignore_errors=True)
     print('receipt selftest: ' + ('OK' if not fails else f'{len(fails)} FAILED\n' + '\n'.join(fails)))
     return 1 if fails else 0
 
 
+def _cli(argv):
+    if argv == ['--selftest']:
+        return selftest()
+    if argv and argv[0] == '--flaky':
+        days, i = FLAKY_DAYS, 1
+        while i < len(argv):
+            if argv[i] == '--days' and i + 1 < len(argv):
+                try:
+                    days = int(argv[i + 1])
+                except ValueError:
+                    sys.exit(f'--days expects an integer, got {argv[i + 1]!r}')
+                i += 2
+            else:
+                sys.exit(f'unknown argument: {argv[i]}\n' + __doc__)
+        return report_flaky(days=days)
+    print(__doc__)
+    return 2
+
+
 if __name__ == '__main__':
-    sys.exit(selftest() if sys.argv[1:] == ['--selftest'] else (print(__doc__) or 2))
+    sys.exit(_cli(sys.argv[1:]))
