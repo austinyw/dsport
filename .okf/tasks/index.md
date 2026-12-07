@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 85f9704d: **1609** untranslated GPL sites (no change since 0d1478bf); 566 conditions assumed true, 390 bodies skipped. Biggest: condition: comparison (...) 421, assignment not expressible 310, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at ?: **4538** untranslated GPL sites (no change since 52cf4f88); 1182 conditions assumed true, 845 bodies skipped. Biggest: assignment not expressible 974, condition: comparison (...) 899, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 669 of 899 tasks done (+83 done, +79 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 670 of 900 tasks done (+84 done, +80 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -126,7 +126,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [RANGE between a creature and a door or info point, neither the owner](range-creature-door.md) - RANGE(name(-235), name(-1292)) in D1RG271A/D1RG271B (GPL 47@0x0b53, 2 TODO lines): 1292 is a door (DR1292) and info point, not a DS1292 creature; a mirror in the Zombie script could measure Range("DR1292", r). (P6, S)
 * [Translate RANGE(gname[5|6], gname[7]) in actor handlers and USEWITH handlers](range-gname6-actor-handlers.md) - RANGE(gname[6], gname[7]) is left in door-actor ATTACK handlers (DS2141..DS2158, GPL 138@0x0175 "> 1": missile vs melee) and in dialogs started by actor handlers (S1082643 announcer "> 12", S1380EF9/S138456A), where gname[6] (attacker/user) and gname[7] (Myself) both map to Myself. (P6, M)
 * [Rules: make sure the port is at least as deadly as DS1 (nothing softened by BG defaults)](rules-lethality-pass.md) - Check the port against the decision "deadlier than BG for careless players": monster HP, damage, attacks and saves as in DS1, and no BG softening (difficulty damage scaling, max HP at level 1, free healing, easy resting). (P6, M)
-* [Rendered sprites: check the new stances in game, match the walk stride to the move rate](sprite3d-walk-speed-ingame.md) - Install the 13-sequence render of sprite3d-animation-quality, run sprite3d_pilot, measure foot slide on the walk against moverate.2da and tune the stride or frame count. (P6, S)
 * [Translated TRANSFORM creates its creature after the rest of the response](transform-queue-order.md) - TRANSFORM becomes ActionOverride(<who>,CreateCreatureObjectOffset(...)); when <who> is the sender, the creation goes behind the response's other actions, so actions on the new object in the same response (ChangeEnemyAlly, ChangeSpecifics, SetDialog) find nothing. (P6, M)
 * [All-PCs-dead crash: reproduce and verify the fix on stock Icewind Dale](upstream-all-pcs-dead-crash-verify-iwd.md) - The quicksave/rest crash with every PC dead was only shown on the Dark Sun build with a forced protagonist mode 2; reproduce it on a stock IWD install with GemRB master, then show the pr-upstream-all-pcs-dead-crash fix on the same path, before the push. (P6, S)
 * [Upstream: deleting one button unbinds every global hotkey on its key](upstream-hotkey-unregister-all.md) - EventMgr::UnRegisterHotKeyCallback matches with FunctionTargetsEqual, which is true for any two method callbacks, so removing one button's global hotkey removes all others on that key. (P6, S)
@@ -221,6 +220,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### workflow
 * [READ FIRST: re-check the gemrb-facts.md bullet gate against worker runs](read-first-facts-entry-recheck.md) - After about 40 worker runs, check whether the gemrb-facts.md READ FIRST lines (one bullet with 4 task words at 0.25 share) were opened and fit, and whether the dropped 3-word fits (dex-ac-table) matter. (P4, S, from read-first-ui-mix-facts-misfire)
+
+### other
+* [Rendered sprites: no foot slide on the MPFB body walk](sprite3d-walk-ik-mpfb.md) - seq_walk IK is solved for the mannequin leg; --body mpfb retargets those rotations onto longer MPFB legs, so its planted foot moves at a different speed than the game (0.128 m per frame). Solve the IK on the MPFB leg lengths, or retarget positions. (P7, S, from sprite3d-walk-speed-ingame)
 
 ## Done
 
@@ -822,6 +824,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Rendered sprites: equipment overlays (weapon, shield, helmet)](sprite3d-equipment-overlays.md) - Render weapons, shields and helmets as separate overlay animations that GemRB draws over a 3D-rendered PC body, so what a PC wears and wields shows on its figure. (P6, L)
 * [Rendered sprites: gear colours (item colour effects for the overlay parts)](sprite3d-gear-colours.md) - Give weapons, shields and helmets equip effects that set the colour of their overlay part, so the rendered gear is metal and leather, not the pale default gradient. (P6, M)
 * [Rendered sprites: MPFB body holds its arms far forward](sprite3d-mpfb-arm-retarget.md) - With --body mpfb the retargeted upper arms point forward (near horizontal) where the mannequin's hang down; fix Retarget / MPFB_ARM_DOWN. (P6, S)
+* [Rendered sprites: check the new stances in game, match the walk stride to the move rate](sprite3d-walk-speed-ingame.md) - Install the 13-sequence render of sprite3d-animation-quality, run sprite3d_pilot, measure foot slide on the walk against moverate.2da and tune the stride or frame count. (P6, S)
 * [Load saved game from the start menu](start-menu-load-game.md) - Enable the start menu's LOAD SAVED GAME button with a load screen for GemRB saves. (P6, M)
 * [Do the Steam and GOG releases of DS1 and DS2 differ?](steam-vs-gog-releases.md) - Compare the Steam "Dark Sun Series" install with the GOG installs the port is built from, file by file, and record whether the installer has to handle both. (P6, S)
 * [Store window: compare with a capture of DS1's SELL screen](store-window-ds1-capture.md) - Get a screenshot of the running DS1 inventory/SELL screen (DOSBox) and compare it with the store_window shot: the ragged band colour, the slot and grid look, the text colours. (P6, S)
