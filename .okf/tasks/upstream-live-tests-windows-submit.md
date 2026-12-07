@@ -3,7 +3,8 @@ type: task
 title: 'Live-game tests on Windows: push the branch, open the GemRB issue and PR'
 description: 'User pushes pr-live-tests-windows to their gemrb fork and opens the issue, then the PR, from the drafts in pr-text; a short session checks them, watches AppVeyor/macOS CI and records the links.'
 status: draft
-task_state: needs-user
+task_state: rejected
+rejected_reason: 'Not related to the port and not critical (user, 2026-12-06; user-answers-2026-12-06c)'
 priority: 4
 size: XS
 depends_on: [/tasks/upstream-live-tests-windows.md]

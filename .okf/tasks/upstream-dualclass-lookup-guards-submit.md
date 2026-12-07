@@ -3,7 +3,8 @@ type: task
 title: 'Push and open the PR: IsDualClassedDetailed table lookup guards'
 description: 'The user pushes pr-dualclass-lookup-guards and opens the issue and PR prepared by upstream-dualclass-lookup-guards; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: rejected
+rejected_reason: 'Not related to the port and not critical (user, 2026-12-06; user-answers-2026-12-06c)'
 parent: upstream-dualclass-lookup-guards
 priority: 9
 size: XS

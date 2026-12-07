@@ -3,7 +3,8 @@ type: task
 title: 'Upstream: check that constant colour modifications (speed -1) refresh the palette'
 description: 'Actor::SetColorMod writes CharAnimations::ColorMods but never sets change[], and PulseRGBModifiers only flags parts for speed > 0, so a constant tint (opcodes 8, 51, 52) may only show at the next SetColors. Unverified review finding.'
 status: draft
-task_state: open
+task_state: rejected
+rejected_reason: 'Not related to the port and not critical (user, 2026-12-06; user-answers-2026-12-06c)'
 parent: upstream-gear-colormod-index
 priority: 8
 size: S
