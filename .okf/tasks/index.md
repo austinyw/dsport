@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b85b393a: **1594** untranslated GPL sites (no change since 27657a25); 567 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 402, assignment not expressible 311, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 485ff024: **4569** untranslated GPL sites (no change since 97d2d90c); 1185 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 986, condition: comparison (...) 896, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 678 of 906 tasks done (+92 done, +86 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 679 of 907 tasks done (+93 done, +87 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -479,6 +479,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Phase 5: Dark Sun 2](phase-5-ds2.md) - Epic: port DS2, including importing characters from a finished DS1 game. (P3, L)
 * [Phase 6: new art](phase-6-art.md) - Epic: replace placeholder upscaled art. (P3, L)
 * [Project progress: tools/progress.py and a local line-graph page of todo sites and task counts](progress-report.md) - Combine the untranslated-site history (work/todo-history.csv) with task counts by day from git into one dataset, a table in the bundle, a line on the board and a local HTML line graph that picks up new data on refresh. (P3, M)
+* [Narrow psionics-psp-pool touches to the files it needs](psionics-psp-pool-touches.md) - psionics-psp-pool listed the whole darksun GUIScript folder and tests/scenarios, so it overlapped 11 held tasks and could not be claimed; narrow it to the files its design uses. (P3, XS)
 * [Translate party-to-creature RANGE distances by the chosen route](range-party-distance-port.md) - Build step after range-party-distance: translate the ~65 RANGE(gname[5], X) op n script sites (X a creature, owner neither side) by the route the user picks there (mirror global in X's CRE script, or NextTriggerObject on a fixed GemRB). (P3, L)
 * [Find out why workers never open the READ FIRST GemRB page](read-first-gemrb-page.md) - In 40 worker runs the GemRB bundle page was listed 10 times and opened 0 times: check whether it was wrong or just skipped. (P3, S)
 * [Make the READ FIRST pitfalls line fire for matching tasks](read-first-pitfalls-line.md) - kb.read_first never printed a pitfalls line in 40 worker runs: one pitfall bullet cannot hold half of a task's 8-13 query words. (P3, S)
