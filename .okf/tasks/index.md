@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 27657a25: **1594** untranslated GPL sites (-15 since cd6b9fc9); 567 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 402, assignment not expressible 311, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 97d2d90c: **4569** untranslated GPL sites (+31 since cd6b9fc9); 1185 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 986, condition: comparison (...) 896, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 676 of 905 tasks done (+90 done, +85 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 677 of 906 tasks done (+91 done, +86 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -87,7 +87,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: talk triggers for objects not placed in the region (41 sites)](gap-talk-trigger-unplaced.md) - CREATE_TALKTO_TRIGGER on an object that only exists after a TRANSFORM or CLONE is dropped, so talking to that creature does nothing. (P5, M)
 * [DS1 translation gap: TELEPORT to storage region 255 of an object that comes back (28 sites)](gap-teleport-storage-return.md) - Objects moved to region 255 (storage) and teleported back later are left in place today. (P5, M)
 * [DS1 translation gap: CREATE_*_TRIGGER on a computed object (47 sites)](gap-trigger-computed-handler.md) - NOORDERS 28, NOTINLOS 9, INLOS 8, ATTACK 2 triggers registered on gname[6] or a special field. (P5, M)
-* [Library runner: advance actor animations on game ticks, so deaths and attacks finish headless](gemrb-library-runner-anim-clock.md) - GemRB animations advance by wall-clock time (Animation::NextFrame, GetMilliseconds) and only while drawing (Actor::UpdateDrawingState). Headless, a killed creature stays in IE_ANI_DIE and never becomes STATE_DEAD, and a melee attack never reaches its hit frame. Find a way to step animations per game tick in tools/lib_ticks/logic_runner.cpp. (P5, M)
 * [Harness start check skips silently when its probe times out](harness-start-probe-silent-skip.md) - DSHarness.Setup reads Player1 by a queued SaveObjectLocation; when a dialog or anything else holds it past 3 s, start.pos is not checked and nothing is reported, which hid a bad search_flag start point. (P5, S)
 * [Linara's healing reply: check it fits every story state](linara-healing-story-gating.md) - The healing reply is added to every "What do you say?" menu of Linara's dialog; check none comes after the village falls or she turns hostile. (P5, S)
 * [Loot window in the bone frame](loot-window-bone-frame.md) - Give the container (ground pile, corpse, chest) window the DS2 bone frame instead of the GemRB demo look. (P5, M)
@@ -223,6 +222,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### other
 * [Rendered sprites: no foot slide on the MPFB body walk](sprite3d-walk-ik-mpfb.md) - seq_walk IK is solved for the mannequin leg; --body mpfb retargets those rotations onto longer MPFB legs, so its planted foot moves at a different speed than the game (0.128 m per frame). Solve the IK on the MPFB leg lengths, or retarget positions. (P7, S, from sprite3d-walk-speed-ingame)
+* [Library runner: port a combat scenario (attack hit frames on the tick clock)](gemrb-library-runner-combat-port.md) - The runner now steps animations on game ticks (gemrb-library-runner-anim-clock). Check that a melee attack reaches its hit frame headless, by adding the combat step to lib_ticks.to_commands and porting one combat scenario; re-run the baf scenarios on a worktree DS1 build. (P5, M, from gemrb-library-runner-anim-clock)
 
 ## Done
 
@@ -712,6 +712,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: FIGHT turns only the speaker hostile (40 sites)](gap-fight-speaker-only.md) - DS FIGHT starts a combat at a cell (every creature of the group fights); the port maps it to Enemy() on the speaker only. (P5, M)
 * [Logic tests on GemRB as a library: step game ticks faster than real time](gemrb-library-logic-runner.md) - GemRB's UseAsLibrary mode starts the engine with no display, Python or window manager. A small C++ driver could load the DS build, call game->UpdateScripts() in a tight loop and check globals, stats and effects: script, rules and effect tests without frame pacing. (P5, L)
 * [Library logic runner: run logic-only scenarios on gemrb_core without a window](gemrb-library-logic-runner-build.md) - Turn the tools/lib_ticks PoC into a runner beside harness.py. One process loads the engine once and runs many logic-only scenarios (start area, party, actions, ticks, expects on globals, stats and effects). Then port a few scenarios and compare suite time. (P5, L)
+* [Library runner: advance actor animations on game ticks, so deaths and attacks finish headless](gemrb-library-runner-anim-clock.md) - GemRB animations advance by wall-clock time (Animation::NextFrame, GetMilliseconds) and only while drawing (Actor::UpdateDrawingState). Headless, a killed creature stays in IE_ANI_DIE and never becomes STATE_DEAD, and a melee attack never reaches its hit frame. Find a way to step animations per game tick in tools/lib_ticks/logic_runner.cpp. (P5, M)
 * [Review GemRB MRs and CONTRIBUTING.md for upstream standards](gemrb-mr-conventions.md) - Review every MR/PR in the GemRB repo and CONTRIBUTING.md to learn commit style, review comments, descriptions, and what succeeds vs. fails when submitting upstream MRs. (P5, M)
 * [Recheck the Task Manager GPU spikes with the 8-slot cap and the 30 fps harness cap](gpu-spikes-recheck.md) - User check: during a full worker session, does the NVIDIA 3D graph in Task Manager still spike to 100%? paranoia-gpu-usage could not reproduce it with the current caps. (P5, S)
 * [Shared local-variable resets in handler paths](handler-local-resets.md) - Every path of a handler repeats the same SetGlobal("L<chunk>F<nn>"/"L<chunk>N<nn>",0) resets (D1RG28 TP1309: 46 per path, 3 paths); share them like ArmSets does for trigger arms. (P5, M)
