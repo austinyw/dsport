@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 8cfd312c: **1609** untranslated GPL sites (-76 since b8fc84a1); 566 conditions assumed true, 390 bodies skipped. Biggest: condition: comparison (...) 421, assignment not expressible 310, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 9637a958: **4538** untranslated GPL sites (-104 since b8fc84a1); 1182 conditions assumed true, 845 bodies skipped. Biggest: assignment not expressible 974, condition: comparison (...) 899, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 655 of 889 tasks done (+69 done, +69 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 656 of 890 tasks done (+70 done, +70 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -26,7 +26,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * [DS2 scenarios time out under machine load: D2RG44 load stall (ds2_death_give, ds2_journal_end) and slow starts (ds2_allegiance)](ds2-d2rg44-load-hang.md) - Since about 02:30 on 2026-12-06, with 8-16 GemRB instances running, ds2_death_give and ds2_journal_end stall entering D2RG44 past their timeouts and ds2_allegiance reaches ready at 53 s of its 60 s; main fails the same way. Find out where the time goes and make the DS2 suite pass at the machine's slot cap. Merged with harness-ds2-load-timeout and ds2-d2rg44-load-timeout (2026-12-06). (P1, M)
 * [DS2: D2RG44 creature scripts of 27-60 MB freeze the game for minutes on entry](ds2-temple-creature-script-size.md) - DS438.BCS is 60 MB, and 13 more DS2 scripts are over 5 MB (438 MB in all). Most of it is clone allegiance lines repeated thousands of times. Entering the Temple of the Cosmos (D2RG44) parses them byte by byte and hangs for 2-6 minutes, so ds2_journal_end runs past its 360 s timeout. (P2, M)
-* [Store scenarios use the real buttons; drop the Harness* helpers from DSStore.py](store-harness-helpers.md) - DSStore.py ships HarnessTrade, HarnessIdentify, HarnessDrink and HarnessInfo, test-only entry points the store scenarios call instead of pressing controls. (P2, S)
 * [Board: name the actual scenario files in tasks that touch bare tests/scenarios](touches-name-scenario-files.md) - 52 ready tasks list the whole tests/scenarios folder in touches, so one held scenario file blocks all of them; name the files instead. (P2, M)
 * [Death: DS1 knocks a PC out at 0 HP and kills at -10; the port kills at 0](death-unconscious-band.md) - DS1: 0 HP = unconscious (dying), -10 or less = dead, and damage of HP + 10 or more kills outright. GemRB (BG2) kills at 0 HP. The user decides which way the port goes; then build it. (P3, M)
 * [Drop the empty drmtxt2.2da once GemRB ships the rest-dream null check](drmtxt2-override-remove.md) - The port ships an empty gemrb/override/drmtxt2.2da only so Game::RestParty does not crash; once the upstream fix is in the GemRB the port ships, remove it and rerun rest_clock. (P3, S)
@@ -231,6 +230,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Push and open the PR: IsDualClassedDetailed table lookup guards](upstream-dualclass-lookup-guards-submit.md) - The user pushes pr-dualclass-lookup-guards and opens the issue and PR prepared by upstream-dualclass-lookup-guards; a short session records the links. (P9, XS)
 * [Push and open the PR: Upstream: Win32 opendir leaks its DIR on a too-long path](upstream-win32-opendir-long-path-leak-submit.md) - The user pushes pr-win32-opendir-long-path-leak and opens the issue and PR prepared by upstream-win32-opendir-long-path-leak; a short session records the links. (P9, XS)
 
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### other
+* [custom_party_chargen uses the real portrait and name controls; drop the test-only chargen entry points](chargen-harness-entry-points.md) - DSCharGenScreens.py ships SelectPortrait and SetCharacterName, called only by custom_party_chargen.json, which set the portrait and name without pressing the controls. (P3, S, from store-harness-helpers)
+
 ## Done
 
 * [ARE door entries](are-door-entries.md) - Write ARE door entries with DS state, impeded cells and script names, so closed doors block and open doors let the party through. (P1, M)
@@ -365,6 +371,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Sight and attack triggers on area objects](sight-attack-area-objects.md) - INLOS/NOTINLOS/ATTACK handlers registered on objects that are not actors have no GemRB event yet. (P2, M)
 * [Skill checks](skill-checks.md) - Use IE skill checks where DS scripts and objects allow them, so skill points matter in the port. (P2, L)
 * [session.py start prints READ FIRST paths for the task](start-read-first.md) - Push the matching concept pages and pitfalls at the agent when it claims a task, instead of hoping it searches for them. (P2, S)
+* [Store scenarios use the real buttons; drop the Harness* helpers from DSStore.py](store-harness-helpers.md) - DSStore.py ships HarnessTrade, HarnessIdentify, HarnessDrink and HarnessInfo, test-only entry points the store scenarios call instead of pressing controls. (P2, S)
 * [Store scenarios: add UI press coverage and negative checks to item_identify and tavern_drinks](store-identify-drinks-press-coverage.md) - item_identify.json and tavern_drinks.json call GUISTORE functions directly with zero press steps and no negative/edge-case checks. (P2, S)
 * [Store: every visit starts with nothing marked; Esc closes the store](store-selection-reset.md) - User report: opening the shop a second time still showed the items marked for buying in the first visit. Also found: Esc opened the pause menu over the store instead of closing it. (P2, S)
 * [Store window (BG2-style shop UI)](store-window.md) - A store window for the STO stores merchants open: GUISTORE.chu (or a darksun window) and its GUIScript, BG2 layout. (P2, M)
