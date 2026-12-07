@@ -6,9 +6,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at b85b393a: **1594** untranslated GPL sites (no change since 27657a25); 567 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 402, assignment not expressible 311, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 485ff024: **4569** untranslated GPL sites (no change since 97d2d90c); 1185 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 986, condition: comparison (...) 896, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 677 of 906 tasks done (+91 done, +86 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at b4c4e0c8: **1594** untranslated GPL sites (no change since cccc0417); 567 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 402, assignment not expressible 311, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at b4c4e0c8: **4569** untranslated GPL sites (no change since cccc0417); 1185 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 986, condition: comparison (...) 896, condition: lnum[N] holds a value the engine computed 463.
 
 ## In progress
 

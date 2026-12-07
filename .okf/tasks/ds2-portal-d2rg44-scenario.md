@@ -3,8 +3,8 @@ type: task
 title: 'DS2: scenario for the D2RG43 portal to D2RG44 (GPL 20@0x0561)'
 description: 'area_reach shows D2RG43 -> D2RG44 (S02098C2), and the portal dialog S020FFAE''s bit clear now translates, but no scenario walks through the portal: after the stairs dialog brings the party to D2RG43, jump / LeaveAreaLUA / click steps leave the party frozen at the arrival point, and with a start position GiveItemCreate of the relics left PartyHasItem false.'
 status: draft
-task_state: open
-result: 'ds2_portal_d2rg44 walks D2RG43 Exit1 -> S02098C2 -> D2RG44 (PASS 3/3, 222 s) from a start with D2RG43''s init skipped; the init freezes all action queues (ds2-d2rg43-init-freeze)'
+task_state: done
+result: 'ds2_portal_d2rg44 walks D2RG43 Exit1 -> S02098C2 -> D2RG44 (PASS 3/3, 162 s quiet / 222-259 s loaded) from a start with D2RG43''s init skipped; the init freezes all action queues (ds2-d2rg43-init-freeze)'
 parent: ds2-ward-door-stairs
 priority: 3
 size: S
@@ -50,3 +50,6 @@ Reasons: My own run of ds2_portal_d2rg44 did not pass: all three expects held, b
 - check-loosened: pass - `git diff main...HEAD -- tests/` only adds the new `ds2_portal_d2rg44.json`; no existing scenario changed.
 - check-todo-delta: n/a - The branch changes no translator or script-patch file, only one scenario plus task and pitfalls notes.
 - check-followups: pass - The new `ds2-d2rg43-init-freeze` task covers fixing the D2RG43 init freeze so the scenario can start from the stairs, which this task's "Done when" does not require since it accepts a start position.
+
+### Quiet rerun (2026-12-07)
+Reran `harness.py --ds2 ds2_portal_d2rg44` with no other GemRB running: `PASS expects 3/3, 162s, end: steps done` (run `20261207-010303-ds2_portal_d2rg44`, 238 s under the 400 s timeout). Existing `build/receipt-ds2.json` (28/28 passed) still matches the unchanged game/tests.
