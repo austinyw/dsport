@@ -1,0 +1,20 @@
+{
+  "name": "ds2_death_party_of_one",
+  "game": "ds2",
+  "about": "DS1 death band in DS2 with a party of one (task death-unconscious-band): a hit to exactly 1 HP is read by DSDEATH1 (per-slot scripts; one script with InPartySlot(Myself,k) crashed GemRB on that hit, a null GetPC in Triggers.cpp:354), and a further 4 points knock the only PC out at -3 HP instead of killing it",
+  "start": {"area": "D2RG3E", "pos": [1650, 560], "pre_globals": {"GN098": 16384, "GF412": 1}, "party": 0},
+  "timeout": 40,
+  "steps": [
+    {"wait": 500},
+    {"py": "from ie_stats import IE_HITPOINTS; GemRB.SetPlayerStat(1, IE_HITPOINTS, 20)"},
+    {"wait": 300},
+    {"do": "ApplyDamage(Player1,19,0)", "who": 1, "time": 500},
+    {"until": "Global(\"DS_LH1\",\"GLOBAL\",1)", "timeout": 3000},
+    {"expect": "Global(\"DS_LD1\",\"GLOBAL\",19)", "label": "DSDEATH1 read the 19-point hit on the only PC (no InPartySlot crash)"},
+    {"expect": "!StateCheck(Player1,33)", "label": "20 - 19 = 1 HP: awake"},
+    {"do": "ApplyDamage(Player1,4,0)", "who": 1, "time": 500},
+    {"until": "Global(\"DSKO_N1\",\"GLOBAL\",4)", "timeout": 3000},
+    {"expect": "StateCheck(Player1,33)", "label": "1 - 4 = -3 HP: knocked out"},
+    {"expect": "!StateCheck(Player1,2048)", "label": "and not dead"}
+  ]
+}
