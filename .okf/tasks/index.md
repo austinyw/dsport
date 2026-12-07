@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b4c4e0c8: **1594** untranslated GPL sites (no change since cccc0417); 567 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 402, assignment not expressible 311, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at b4c4e0c8: **4569** untranslated GPL sites (no change since cccc0417); 1185 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 986, condition: comparison (...) 896, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 688 of 917 tasks done (+2 done, +3 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 689 of 918 tasks done (+3 done, +4 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -33,7 +33,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: D2RG39 Old Digs passage down to D2RG3A skipped (facing test, GPL 269@0x01b4)](ds2-rg39-passage-facing.md) - The D2RG39 move box D2RG390B (GPL 269@0x0187, "The passage descends into the dark. Go down?") tests the walker facing == 0/1/2/6/7; the box is a mid-map wide strip (N/S), so `== 0` is mixed and the whole body, TELEPORT(32766, 58, 0, 0) included, stays TODO. (P3, S)
 * [DS2: several USEWITH registrations on one object (door 2974 wards)](ds2-usewith-multi-item.md) - Door 2974 in D2RG32 gets four USEWITH registrations (GPL 146@0x04fe-0x051f, items 30000/30002/30001/30003, all to GPL 137@0x0001), translated as handlers 1-4 guarded by TW2974 = k; TW2974 holds one value, so the area init leaves it at 4 and handlers 1-3 never run. Nothing sets UW2974 either: the door has no W entry, so no ward can be removed in play. (P3, M)
 * [DS1 translation gap: comparisons on engine registers gname[1]/[2]/[4]/[10] (~140 sites)](gap-cond-event-registers.md) - The biggest uncovered part of `condition: comparison`: tests of the event cell (gname[1]/[2]), the current region (gname[4]) and gname[10] against constants. (P3, M)
-* [Harness: map clicks failed on main for ~40 min (aim: view, SDL mouse garbage off the corner); cause unknown](harness-aim-real-cursor.md) - On 2026-12-05 ~14:30-15:10 every aimed map click missed on main too; SDL's hidden-desktop mouse garbage sat 390 px off the centre. It cleared by itself. Find what makes the garbage move, or make clicks independent of it. (P3, M)
 * [harness combat expects can match an exact attack result](harness-combat-result-exact.md) - A combat expect "result": "Hit" also matches "Critical Hit", so bout_pacing cannot cap a non-critical rampager hit at 12 (2d6). (P3, S)
 * [Harness: run window-free scenarios on SDL's dummy video driver (no window, no GPU)](harness-dummy-video.md) - A probe (2026-12-05) ran 55 DS1 scenarios on a no-OpenGL GemRB with SDL_VIDEODRIVER=dummy: 55/55 pass, 9% less time, no window at all. Make it a harness mode, used automatically for scenarios that send no window input, so each run costs less and more workers fit. (P3, M)
 * [Rest only at DS1 fire rings, with DS1's healing](rest-fire-rings-healing.md) - DS1 rests only at a fire ring, and its rest casts the party's cure spells rather than healing everyone to full. The port lets the party rest in every area, and GemRB's rest heals to full. (P3, M)
@@ -211,6 +210,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * [Creature click aim queues MoveViewObject and SaveObjectLocation behind Player1's current action](aim-creature-click-player1-queue.md) - A creature click step runs MoveViewObject and SaveObjectLocation with ExecuteString(..., 1): they wait for Player1's walk to end, so the aim can sit until its 60-tick floor. Point clicks moved to slot 0 in aim-still-several-ticks; do the same (or another idle sender) for creature clicks. (P5, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### other
+* [Harness: why the real 2026-12-05 leave garbage off the window was neither clamped nor edge-scrolled](harness-aim-offwindow-garbage.md) - The 2026-12-05 click_look events had the game mouse 30 px above a 720 px window (raw = est - 390) with no clamp and no edge scroll; the simulation clamps it and scrolls. Explain it from the driver note logging the next time it happens. (P4, S, from harness-aim-real-cursor)
 
 ## Done
 
@@ -451,6 +457,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Push and open the PR: GemRB crashes when an actor stance has no animation BAM](gemrb-crash-missing-animation-submit.md) - The user pushes pr-playsequence-missing-anim and opens the issue and PR prepared by gemrb-crash-missing-animation; a short session records the links. (P3, XS)
 * [Malformed BashDoor line in action.ids](gen-ids-bashdoor-fix.md) - gen_ids.py writes a malformed BashDoor('0':Object*) line (baf.py skips it). (P3, S)
 * [Gladiator weapon mastery](gladiator-weapon-mastery.md) - Model the Dark Sun gladiator benefits the port lacks: no non-proficiency penalty with any weapon, and check DS1 for the armor-optimization AC bonus and unarmed bonus. (P3, S)
+* [Harness: map clicks failed on main for ~40 min (aim: view, SDL mouse garbage off the corner); cause unknown](harness-aim-real-cursor.md) - On 2026-12-05 ~14:30-15:10 every aimed map click missed on main too; SDL's hidden-desktop mouse garbage sat 390 px off the centre. It cleared by itself. Find what makes the garbage move, or make clicks independent of it. (P3, M)
 * [Harness click hits a creature at its real screen position](harness-click-actor.md) - The scenario `click` step clicks the window centre after MoveViewObject; after a dialog (EndDialog pans back) or near some spots it misses the creature. Click at its screen position instead. (P3, S)
 * [Harness: combat outcomes](harness-combat-outcomes.md) - Scenarios cannot report combat results (deaths, HP, who attacked whom). (P3, S)
 * [Harness: dialog_open names a stale actor for container/door dialogs and script-started ones](harness-dialog-open-non-actor.md) - DSHarness.TrackDialogOpen reads the speaking PC's LastTalker, which InitDialog only updates for an actor target; a dialog with a container, door or region names the previous actor, and play2scenario cannot tell a script's StartDialog from a player's talk. (P3, S)

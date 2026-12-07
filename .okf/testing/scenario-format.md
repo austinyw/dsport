@@ -73,6 +73,8 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
   "seed": 1234,                    // optional rng_seed for this run (default: a random one); see "Dice" below
   "aim_hover": "topleft",          // harness test only: aimed clicks hover near the client's top left, as SDL's garbage
                                    //   does (harness_aim_topleft; play-test-harness.md, "Aim from the view estimate")
+  "mouse_garbage": [-390, -300],   // harness test only: game px off the posted point where SDL's leave garbage lands (the
+                                   //   driver places the window that far off; harness_aim_garbage, "Aim from the view estimate")
   "cfg": {"Width": 1280, "Height": 720},   // GemRB cfg keys that replace the build cfg's for this run (widescreen)
   "game": "ds2",                   // optional: the game to run on, "ds1" (default) or "ds2" (paths.DS2: build/ds2,
                                    //   darksun-ds2-test.cfg; same as `harness.py --ds2`; --all runs one game's scenarios)
