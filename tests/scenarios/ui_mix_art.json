@@ -1,0 +1,22 @@
+{
+  "name": "ui_mix_art",
+  "about": "The UI-mix art and hooks (task art-ui-panels): tools/uimixui.py writes the stone panel pieces (DSUS<k> backgrounds, DSUSRR/DSUSRB rims, DSUSCBR corner), every ICON as DSI<id>.bam and the portrait frame DSUPFRM; darksun/DSUIMix.py dresses a window of any size in the panel (Frame) and gives buttons icons (Icon); Game.EnterGame runs DSUIMix.Install. The scenario opens a 600x300 test window, frames it, puts mockup A's eight menu icons on it, checks the frame parts, resizes and refits it, and screenshots it.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 500},
+    {"log": "\\[DSUIMix\\] installed: ", "label": "Game.EnterGame ran DSUIMix.Install"},
+    {"py": "import DSUIMix\nfrom ie_restype import RES_PNG\nfor k in range(len(DSUIMix.BG_SIZES)):\n\tassert GemRB.HasResource('DSUS%d' % k, RES_PNG), 'no DSUS%d' % k\nfor r in ('DSUSRR', 'DSUSRB', 'DSUSCBR', DSUIMix.PORTRAIT_FRAME):\n\tassert GemRB.HasResource(r, RES_PNG), 'no ' + r\nfor icon in (10105, 11105, 11102, 10100, 11103, 11104, 10103, 10102, 6001, 10111, 6003, 6005, 3044, 10112, 6010):\n\tassert DSUIMix.HasIcon(icon), 'no icon DSI%d' % icon\nassert DSUIMix.Background(120, 850) == 'DSUS0', DSUIMix.Background(120, 850)\nassert DSUIMix.Background(1920, 230) == 'DSUS1', DSUIMix.Background(1920, 230)\nassert DSUIMix.Background(600, 300) == 'DSUS2', DSUIMix.Background(600, 300)\nassert DSUIMix.Background(1200, 900) == 'DSUS3', DSUIMix.Background(1200, 900)\nassert DSUIMix.Background(1920, 1080) == 'DSUS4', DSUIMix.Background(1920, 1080)\nassert DSUIMix.Background(5000, 900) is None"},
+    {"py": "import DSUIMix\nfrom GUIDefines import *\nwin = GemRB.CreateView(77, 255, {'x': 100, 'y': 60, 'w': 600, 'h': 300})\nwin.AddAlias('UIMIXTEST')\nassert DSUIMix.Frame(win), 'Frame failed'\nfor i, icon in enumerate((10105, 11105, 11102, 10100, 11103, 11104, 10103, 10102)):\n\tb = win.CreateButton(i, 40 + (i % 4) * 80, 60 + (i // 4) * 90, 68, 68)\n\tassert DSUIMix.Icon(b, icon), 'Icon %d failed' % icon\nwin.GetControl(1).SetState(IE_GUI_BUTTON_SELECTED)\nwin.GetControl(7).SetState(IE_GUI_BUTTON_DISABLED)\nfor cid, want in zip(DSUIMix.FRAME_IDS, ((576, 0, 24, 276), (0, 276, 576, 24), (576, 276, 24, 24))):\n\tf = win.GetControl(cid).GetFrame()\n\tassert (f['x'], f['y'], f['w'], f['h']) == want, (cid, f, want)\nwin.Focus()", "time": 800},
+    {"shot": "ui_mix_frame", "label": "a 600x300 window in DS stone (rims on all four sides, rounded corners), mockup A's eight menu icons in two rows, the journal one with a gold rim (selected), the save one dimmed (disabled)"},
+    {"py": "import DSUIMix\nwin = GemRB.GetView('UIMIXTEST')\nwin.SetFrame({'x': 100, 'y': 60, 'w': 800, 'h': 420})\nassert DSUIMix.Frame(win), 'refit failed'\nf = win.GetControl(DSUIMix.FRAME_IDS[2]).GetFrame()\nassert (f['x'], f['y']) == (776, 396), f", "time": 800},
+    {"shot": "ui_mix_frame_refit", "label": "the same window resized to 800x420, its rims moved to the new right and bottom edges"},
+    {"py": "GemRB.GetView('UIMIXTEST').Close()"},
+    {"no_log": "\\[DSUIMix\\] no ", "label": "no frame or icon art missing"},
+    {"no_log": "Couldn't find 'STON", "label": "the framed window is borderless: no STON window frame asked for"}
+  ]
+}

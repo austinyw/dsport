@@ -1,0 +1,103 @@
+# Dark Sun port: the shared hooks of the UI mix (task art-ui-panels).
+#
+# The in-game UI follows mockup A, BG2 columns (.okf/ideas/ui-mix.md): a menu button column, a portrait
+# column, the message log and action bar in a bottom panel, and the journal, map, record and spellbook
+# windows, all in DS art. tools/uimixui.py writes the art (Stage A); this module puts it on windows:
+#
+#   Frame(win)          dress a window of any size in the DS stone panel
+#   Icon(btn, icon)     give a button DS ICON `icon` (DSI<icon>.bam: up, pressed, selected, disabled)
+#   HasIcon(icon)       whether the game has that icon (DS2 lacks some of DS1's action icons)
+#   PORTRAIT_FRAME      the portrait frame picture (DSUPFRM, DS1's inventory frame at 2x)
+#   Install()           called once by Game.EnterGame: runs Install() of each UI module that exists
+#
+# Each UI task adds its own DS<name>.py with an Install() and needs no edit to Game.py or build_game.py.
+#
+# GemRB 0.9.5 can neither scale nor tile a picture: a view's background is blitted at its top-left and
+# clipped to the view (View::DrawBackground, View::Draw). So a panel of any size is the window's
+# background (the stone without its right and bottom rims, BG_SIZES big, cut by the window's edge) plus
+# three buttons whose own backgrounds are the right rim, the bottom rim and the bottom-right corner,
+# each starting at its top-left, so the tiles line up with the background's. The buttons ignore events
+# (clicks go through to what is under them) and are created when Frame is called: call it before
+# adding the window's own controls, or keep controls clear of the right and bottom RIM px.
+import GemRB
+from GUIDefines import *
+from ie_restype import RES_BAM, RES_PNG
+
+RIM = 24                      # uimixui.RIM: the stone's rim on screen
+# uimixui.BG_SIZES, in the same order: the background DSUS<k> is the smallest that covers the window
+BG_SIZES = ((400, 1600), (3840, 400), (1024, 768), (1600, 1200), (3840, 1600))
+KITS = {"stone": "DSUS"}      # uimixui.PREFIX per panel kind
+FRAME_IDS = (9000, 9001, 9002)  # the right rim, bottom rim and corner buttons
+PORTRAIT_FRAME = "DSUPFRM"
+# the UI-mix modules (one per UI task); Install() runs those present, in this order
+UI_MODULES = ("DSPortraitColumn", "DSMenuButtons", "DSActionBar", "DSJournal", "DSMapWindow", "DSRecord",
+              "DSSpellbook")
+
+
+def Background(w, h, kind="stone"):
+	"""-> the background resref for a w x h window (the smallest BG_SIZES picture that covers it: a
+	background is a decoded sprite of its full size), or None when the art is missing or too small."""
+	fits = [(bw * bh, k) for k, (bw, bh) in enumerate(BG_SIZES) if bw >= w and bh >= h]
+	if not fits:
+		return None
+	ref = "%s%d" % (KITS[kind], min(fits)[1])
+	return ref if GemRB.HasResource(ref, RES_PNG) else None
+
+
+def _part(win, cid, frame, pic):
+	"""The frame button `cid` at `frame`, its background `pic`: created once, moved on a later call."""
+	btn = win.GetControl(cid)
+	if btn is None:
+		btn = win.CreateButton(cid, frame["x"], frame["y"], frame["w"], frame["h"])
+		btn.SetFlags(IE_GUI_BUTTON_NO_IMAGE, OP_OR)
+		btn.SetFlags(IE_GUI_VIEW_IGNORE_EVENTS, OP_OR)
+	else:
+		btn.SetFrame(frame)
+	btn.SetBackground(pic)
+	return btn
+
+
+def Frame(win, kind="stone"):
+	"""Dress `win` (any size) in the DS panel of `kind`; call again after resizing it. -> False when the
+	art is missing (the window then keeps its old background)."""
+	f = win.GetFrame()
+	w, h = f["w"], f["h"]
+	bg = Background(w, h, kind)
+	if bg is None or w < 2 * RIM or h < 2 * RIM:
+		print("[DSUIMix] no %s frame for %dx%d" % (kind, w, h))
+		return False
+	prefix = KITS[kind]
+	win.SetBackground(bg)
+	win.SetFlags(WF_BORDERLESS, OP_OR)   # no STON10* frame art in Dark Sun (map-window-ston10l)
+	parts = ((prefix + "RR", {"x": w - RIM, "y": 0, "w": RIM, "h": h - RIM}),
+	         (prefix + "RB", {"x": 0, "y": h - RIM, "w": w - RIM, "h": RIM}),
+	         (prefix + "CBR", {"x": w - RIM, "y": h - RIM, "w": RIM, "h": RIM}))
+	for cid, (pic, frame) in zip(FRAME_IDS, parts):
+		_part(win, cid, frame, pic)
+	return True
+
+
+def HasIcon(icon):
+	return GemRB.HasResource("DSI%d" % icon, RES_BAM)
+
+
+def Icon(btn, icon):
+	"""Give `btn` DS ICON `icon` (frames 0 up, 1 pressed, 2 selected, 3 disabled). -> False if missing."""
+	if not HasIcon(icon):
+		print("[DSUIMix] no icon DSI%d" % icon)
+		return False
+	btn.SetSprites("DSI%d" % icon, 0, 0, 1, 2, 3)
+	return True
+
+
+def Install():
+	"""Called by Game.EnterGame: Install() of each UI module in UI_MODULES that exists. A module that is
+	there but fails to import or install raises, so a broken UI shows up in the log and the tests."""
+	import importlib, importlib.util
+	done = []
+	for name in UI_MODULES:
+		if importlib.util.find_spec(name) is None:
+			continue
+		importlib.import_module(name).Install()
+		done.append(name)
+	print("[DSUIMix] installed: %s" % (", ".join(done) or "no UI modules yet"))
