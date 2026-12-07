@@ -435,6 +435,7 @@ class _RecordCtx:
         self.usewith_first = {}
         self.bout_regions = set()
         self.opened_stores = set()
+        self.click_host = {}          # actions._transform_clicked
         self._log = []
         self._tra_list = []
         self._tra_seen = {}
@@ -592,7 +593,7 @@ def _worker_build_dialog(args):
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
             C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
             C.DIALOG_SPEAKERS = ()
-        deltas = (rctx.allegiances, rctx.usewith_first, rctx.bout_regions, rctx.opened_stores)
+        deltas = (rctx.allegiances, rctx.usewith_first, rctx.bout_regions, rctx.opened_stores, rctx.click_host)
         return (status, name, what, ch, msg, states, pics, todo, nstates, rctx._log, rctx._tra_list, deltas)
     finally:
         if enabled:
@@ -720,7 +721,11 @@ def _apply_log(ctx, log, tra_list, deltas):
         elif kind == 'effect':
             ctx.effect(args)
     ctx.region = saved_region
-    allegiances, usewith_first, bout_regions, opened_stores = deltas
+    allegiances, usewith_first, bout_regions, opened_stores, click_host = deltas
+    if click_host:
+        if not hasattr(ctx, 'click_host'):
+            ctx.click_host = {}
+        ctx.click_host.update(click_host)
     for oid, eas in allegiances.items():
         ctx.allegiances.setdefault(oid, set()).update(eas)
     if usewith_first:

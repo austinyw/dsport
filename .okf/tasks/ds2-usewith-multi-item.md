@@ -3,7 +3,7 @@ type: task
 title: 'DS2: several USEWITH registrations on one object (door 2974 wards)'
 description: 'Door 2974 in D2RG32 gets four USEWITH registrations (GPL 146@0x04fe-0x051f, items 30000/30002/30001/30003, all to GPL 137@0x0001), translated as handlers 1-4 guarded by TW2974 = k; TW2974 holds one value, so the area init leaves it at 4 and handlers 1-3 never run. Nothing sets UW2974 either: the door has no W entry, so no ward can be removed in play.'
 status: draft
-task_state: open
+task_state: done
 parent: ds2-ward-door-stairs
 priority: 3
 size: M
@@ -24,3 +24,9 @@ generated:
 
 ## Done when
 Using each elemental item (30000-30003) on door 2974 in play clears its ward, and a scenario does it through the door's dialog or click rather than by setting `TW2974`/`UW2974`.
+
+## Outcome (agent, 2026-12-06)
+- `TW<oid>` is now a bit set, one bit per USEWITH handler (`actions.usewith_bit`, `trig_check`): a registration is `BitGlobal(TW,1<<(k-1),2)`, every reader is `BitCheck` (handler guard, `usewith_entry`, the `W<oid>` replies, the `usewith<oid>` root). D2RG32's init and S1467D22 now set all four bits (TW2974 = 15); handler 1 is still `TW = 1`, so the DS1 scenarios that set TW directly are unchanged. DS2's largest object has 16 USEWITH handlers (limit 31).
+- Why the door had no item dialog: door 2974 is not placed in region 0x32 (only in test region 0xff). It is tapestry 2973 TRANSFORMed (GPL 146@0x04f0, `REQUEST(9, gname[7], NAMETONUM(name(-2974)), 1)` in the tapestry's USE dialog S1467D22), which was a TODO ("TRANSFORM of a computed object"). Now `actions._transform_clicked` clears TU/TK2973 and records `ctx.click_host[2974] = 2973`; bafbuild hosts 2974's click handlers (W entries, fallback, USEWITH and LOOK blocks) in the tapestry's info point script D2RG3212 (redo pass for handlers built before the dialog drained; worker deltas carry `click_host`). W2974 gets the four item replies and [Use/Look].
+- `tests/scenarios/ds2_ward_door.json` now plays it through clicks: arm the tapestry's USE (D2RG32's init does it at a later story state; set directly), click it, then four clicks with the items → W2974 → [Use <item>] → each ward bit, then [Use/Look] → S13739D1 → Yes → D2RG43. PASS (69 s).
+- The door's LOOK with wards on still has the `REQUEST(24, ..)` TODO at GPL 137@0x0308: already filed as [ds2-ward-door-look](/tasks/ds2-ward-door-look.md).
