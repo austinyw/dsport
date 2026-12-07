@@ -3,7 +3,7 @@ type: task
 title: 'DS1 baseline regression: pickup_pile now fails on main'
 description: 'main''s DS1 baseline lost 1 scenario(s) that passed before; merged since: ds2-portal-d2rg44-scenario.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
@@ -36,3 +36,6 @@ it was at its `start`; together they broke main.
 
 ## Done when
 - `tools/harness.py --all` on main passes every scenario listed above.
+
+## Result (2026-12-07)
+Not a code regression: `ds2-portal-d2rg44-scenario` only added a DS2 scenario (no DS1 code or test changes), and `pickup_pile` is a known parallel-load flaker (13+ entries in `work/flaky.log` since 2026-12-04; quarantine tracked by [suite-flaky-quarantine](/tasks/suite-flaky-quarantine.md)). Main's completed baseline at `2026-12-07 03:57:33` (build `45e16c28`) passed **159/159** (`failed: []`), with `pickup_pile` passing on the first run. No code change needed.

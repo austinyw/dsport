@@ -7,8 +7,7 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
 * **DS1** at 10231534: **1579** untranslated GPL sites (no change since 45e16c28); 548 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 382, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 45e16c28: **4554** untranslated GPL sites (-15 since ade78c5e); 1168 conditions assumed true, 846 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 878, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 698 of 925 tasks done (+12 done, +11 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS2** at 5f22e913: **4560** untranslated GPL sites (+6 since 45e16c28); 1168 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 878, condition: lnum[N] holds a value the engine computed 463.
 
 ## In progress
 
@@ -22,7 +21,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Ready (no open dependencies)
 
-* [DS1 baseline regression: pickup_pile now fails on main](baseline-regression-2026-12-07-2.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: ds2-portal-d2rg44-scenario. (P1, S)
 * [DS2 scenarios time out under machine load: D2RG44 load stall (ds2_death_give, ds2_journal_end) and slow starts (ds2_allegiance)](ds2-d2rg44-load-hang.md) - Since about 02:30 on 2026-12-06, with 8-16 GemRB instances running, ds2_death_give and ds2_journal_end stall entering D2RG44 past their timeouts and ds2_allegiance reaches ready at 53 s of its 60 s; main fails the same way. Find out where the time goes and make the DS2 suite pass at the machine's slot cap. Merged with harness-ds2-load-timeout and ds2-d2rg44-load-timeout (2026-12-06). (P1, M)
 * [Finish gate: targeted scenarios and a smoke set before the merge, the full suite once on main](suite-gate-targeted.md) - Replace the full-suite receipt in session.py finish with the task's verify scenarios, --prove for new ones and a fixed smoke set. The full suite runs once, in main's baseline after the merge, which already files a regression task. (P1, L)
 * [ds2_death_give and ds2_journal_end time out while D2RG44 loads on a busy machine](ds2-d2rg44-load-timeout.md) - Both DS2 scenarios stall entering D2RG44 past their scenario timeout (240 s / 360 s) whenever several workers run GemRB at once; main and other worktrees fail the same way, so the suite gate blocks unrelated branches. (P2, S)
@@ -226,6 +224,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Arena bout: the view on Celgor shows only fog](arena-bout-view.md) - REQUEST 14 centres the view on Celgor, but the arena is unexplored from the pen: the screen is black during the bout. (P1, S)
 * [DS1 baseline regression: place_effect now fails on main](baseline-regression-2026-12-05-1.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: drmtxt2-upstream-mr-submit, worker-park-live-check, upstream-ctest-multiconfig, upstream-gear-colormod-index, upstream-sdl-movie-hang, verifier-smoke-bad, dualclass-drop-guicommon-patch, upstream-lint-macros-stale-base, ds2-roster-spells-records, case-insensitive-inputs, upstream-cmake-object-cast-check, upstream-hasinnateability-unused, doc-usage-after. (P1, S)
 * [DS1 baseline regression: dialog_trace_stale, esc_menu, fullscreen_toggle, item_identify now fail on main](baseline-regression-2026-12-07-1.md) - main's DS1 baseline lost 4 scenario(s) that passed before; merged since: ship-merged-upstream-fixes-1206, harness-aim-real-cursor. (P1, S)
+* [DS1 baseline regression: pickup_pile now fails on main](baseline-regression-2026-12-07-2.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: ds2-portal-d2rg44-scenario. (P1, S)
 * [mainbuild: file a P1 task when a merge makes main's baseline lose a scenario](baseline-regression-task.md) - After a merge, when run_baseline finds a scenario failing that passed in the previous baseline, write a P1 task naming the merged slug(s). (P1, S)
 * [Build stamp taken at the start of a stage, not the end](buildstamp-stage-start.md) - buildstamp.write_a/write_b hash the sources on disk when a stage ends; a merge that lands mid-build is stamped as built, so main's stale build reads "fresh" and session.py finish skips the rebuild. (P1, S)
 * [Combat ends almost instantly: no pacing a human can follow](combat-pacing.md) - User play-test (2026-12-01): a fight ended almost instantly. Find why (round length, game speed, damage/HP, instant deaths) and give combat a pace a human can play. (P1, M)
