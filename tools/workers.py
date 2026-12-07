@@ -109,7 +109,7 @@ queries you used, or none>`."""
 FINISH_RULE = """
    EXCEPTION (a verifier runs after you): when your outcome is `done`, do NOT run finish. Commit everything,
    pass the suite gate's receipt check yourself if the task touches the game or its tests (a passing
-   `harness.py --all [--ds2]` on the final commit), stop background tasks, ExitWorktree with keep, and end.
+   `harness.py --gate <slug> [--ds2]` on the final commit), stop background tasks, ExitWorktree with keep, and end.
    workers.py then starts a fresh verifier session in your worktree; it merges only on its pass. If the task
    file has a "Verifier" section, an earlier attempt was sent back: fix every reason it lists first."""
 

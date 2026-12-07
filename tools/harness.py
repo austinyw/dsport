@@ -1,8 +1,12 @@
 """Run a scripted play-test scenario in GemRB and print a compact, structured report.
 
 usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--manual] [--record] [--raw] [--log-all] [--foreground] [--res WxH] [--debugmode N] [--stale-ok] [--ds2]
+       harness.py --gate [slug] [-j N] [--retry N] [--ds2]
        harness.py --all [-j N] [--retry N] [--ds2] [name ...]
        harness.py --prove <scenario> [--ds2]
+  --gate runs the targeted finish-gate set for this game (tests/smoke.json + the task's verify: scenarios +
+  any scenario added or edited on the branch) and writes the gate receipt session.py finish checks. If slug is
+  omitted, it is taken from the current task/<slug> branch.
   --prove runs a new scenario on main's built game (a copy in build/prove-base/; must FAIL: it tests the change)
   and on this checkout's build (must PASS) and records both in build/prove.json, which session.py finish requires
   for every scenario the branch adds. "covers_existing": "<reason>" in the scenario skips the first half.
@@ -1165,10 +1169,10 @@ def archive(cur, name, text):
     return dst
 
 
-def run_all(names, jobs, retry):
-    """--all: every scenario (or the named ones), `jobs` GemRB instances at once, each in build/harness/slot<n>.
-    One line per scenario as it ends; failures are rerun one at a time (`retry` times) and, if they pass then,
-    reported as flaky. Exit status 1 if any scenario still fails."""
+def run_all(names, jobs, retry, scope='all'):
+    """--all / --gate: every scenario (or the named ones), `jobs` GemRB instances at once, each in
+    build/harness/slot<n>. One line per scenario as it ends; failures are rerun one at a time (`retry` times) and,
+    if they pass then, reported as flaky. Exit status 1 if any non-quarantined scenario still fails."""
     import concurrent.futures as cf
     import glob
     import queue
@@ -1225,10 +1229,12 @@ def run_all(names, jobs, retry):
         q_fail = sorted(r[0] for r in q_ran if not r[1])
         print(f'quarantined: {q_pass} passed, {len(q_fail)} failed'
               + (f' ({", ".join(q_fail)})' if q_fail else ''))
-    if not given:   # the whole suite of this game: the receipt session.py finish checks (finish-suite-gate)
+    if not given or scope == 'gate':   # full suite or --gate: the receipt session.py finish checks
         try:
-            receipt.write(LAY.name, {r[0]: r[1] for r in results}, flaky, summary)
-            print(f'suite receipt: {receipt.receipt_file(LAY.name)}')
+            receipt.write(LAY.name, {r[0]: r[1] for r in results}, flaky, summary,
+                          scope=scope, ran=[sc['name'] for sc in scs])
+            label = 'gate receipt' if scope == 'gate' else 'suite receipt'
+            print(f'{label}: {receipt.receipt_file(LAY.name)}')
         except Exception as e:   # noqa: BLE001 - the run's result stands; finish will ask for a receipt
             print(f'WARNING: no suite receipt written: {e}')
     if flaky:
@@ -1352,6 +1358,22 @@ def main(argv):
     if '--prove' in argv:
         names = [a for a in argv if not a.startswith('-')]
         return prove(names[0], argv) if names else (print(__doc__) or 2)
+    if '--gate' in argv:
+        if not check_build(argv):
+            return 2
+        import receipt
+        i = argv.index('--gate')
+        slug = argv[i + 1] if i + 1 < len(argv) and not argv[i + 1].startswith('-') else ''
+        if not slug:
+            br = subprocess.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], cwd=DSPORT,
+                                capture_output=True, text=True).stdout.strip()
+            slug = br[len('task/'):] if br.startswith('task/') else ''
+        names = receipt.gate_scenarios_worktree(slug, LAY.name, cwd=DSPORT)
+        if not names:
+            print(f'--gate {slug} ({LAY.name}): no scenarios to run')
+            return 2
+        print(f'--gate {slug} ({LAY.name}): {len(names)} scenario(s): {", ".join(names)}', flush=True)
+        return run_all(names, opt(argv, '-j', 4), opt(argv, '--retry', 1), scope='gate')
     if '--all' in argv:
         if not check_build(argv):
             return 2
