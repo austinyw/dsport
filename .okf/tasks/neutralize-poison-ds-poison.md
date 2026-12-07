@@ -3,7 +3,7 @@ type: task
 title: 'Neutralize Poison does not stop the port''s DS Poison spell'
 description: 'The Poison spell (DSSP120) kills by a delayed 1000 damage, which Neutralize Poison (opcode 11) does not remove.'
 status: draft
-task_state: open
+task_state: done
 parent: temple-services
 priority: 4
 size: S
@@ -33,6 +33,8 @@ A scenario: Poison on a PC, Neutralize Poison bought before the count runs out, 
 Scenario `neutralize_poison_ds_poison`: Player1 and Player2 (save vs death 30) take DSSP120 (`CountEffects` Damage from DSSP120: [1, 1]); Player1 buys Neutralize Poison at Linara's store (talk DS118, row 13, Heal, 200 -> 140 gold); after the store closes the count is [0, 1]; when the 10 rounds run out Player2 dies and Player1 lives. `harness.py --prove neutralize_poison_ds_poison`: main's game FAIL, this build PASS (81 s).
 
 Suites on this commit's build: DS1 `harness.py --all` 153/153 (`dialog_trace_stale`, `set_door` flaky in parallel, passed on rerun). DS2 `--all --ds2` 22/25: `ds2_journal_end` (timeout), `ds2_death_give` and `ds2_death_clone_loot` (no done event) failed on rerun too, all three the D2RG44 trip (pitfalls.md, the open ds2-d2rg44-load-hang); this build's DS2 `override/` is identical to main's (`diff -rq` empty, 7092 files each), as the change touches only DS1's SPELLS table.
+
+After verifier fail 1 (2026-12-07): added `verify:`, merged main (137 commits, clean), rebuilt both games. `--prove neutralize_poison_ds_poison`: main's game FAIL ([1, 1], Player1 died), this build PASS. DS1 `--all` 160/160; DS2 `--all --ds2` 28/28 (`ds2_intr_first_visit` flaky in parallel, passed on rerun).
 
 ## Verifier
 
