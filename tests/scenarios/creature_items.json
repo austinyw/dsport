@@ -1,5 +1,6 @@
 {
   "name": "creature_items",
+  "runner": "lib",
   "about": "Creature inventories from RDFF: monsters.json 'carried' items that convert to ITMs go into the CRE backpack (slot-table words 21-36 = slottype.2da rows with SLOTTYPE -1), unequipped. The Trustee (89) in region 29 carries the Slavepen key DI30032; the arena guards (90) carry DI01023/DI01013/DI01022.",
   "start": {
     "area": "D1RG29",
