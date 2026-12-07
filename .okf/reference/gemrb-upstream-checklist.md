@@ -18,6 +18,7 @@ sources:
 Musts only. Each line names the section of [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) (`mrs`) that has the why, the commands and the PR numbers; open that section only when a step needs it.
 
 **Who does what** (`mrs` "Who does what")
+- Scope (user, 2026-12-06): only fixes the port needs (a bug it hits or works around, a feature it needs, its harness or build) or critical ones (crash, data loss, security). Unrelated findings get no task and no PR; a filed upstream follow-up states its port reason.
 - Two tasks per PR: `upstream-<x>` (the work, Opus, ends `done`) and `upstream-<x>-submit` (`needs-user`, `depends_on` the work task; the work task files it).
 - Claude never pushes: the user pushes `pr-<x>` to `origin` (`austinyw/gemrb`) and opens the issue, then the PR.
 - Review rounds on an open PR are handled inline, no new board tasks.

@@ -153,6 +153,10 @@ ACTOR_LEN, INFO_LEN, ENTR_LEN, AMBI_LEN, DOOR_LEN = 0x110, 0xC4, 0x68, 0xD4, 0xC
 DOOR_OPEN, DOOR_LOCKED, DOOR_TRANSPARENT, DOOR_HIDDEN, DOOR_LOCKEDINFOTEXT = 0x1, 0x2, 0x200, 0x2000, 0x8000
 SONG_LEN, REST_LEN = 0x90, 0xE4
 CONT_LEN, ITEM_LEN = 0xC0, 0x14
+ANIM_LEN = 0x4C
+# AreaAnimation::Flags: Active 1, NoShadow 4 (lightmap ignored), NoWall 0x40, Background 0x100 (under the actors),
+# Combat 0x1000 (drawn in combat too)
+ANIM_BACKGROUND = 0x1 | 0x4 | 0x40 | 0x100 | 0x1000
 CONTAINER_PILE = 4
 
 
@@ -169,6 +173,7 @@ class Area:
         self.doors = []     # dicts: name (script name), wed (WED door id), flags, open/closed (polygons),
                             # open_ib/closed_ib (search-map cells), use [(x,y),(x,y)], lock (difficulty), cursor
         self.containers = []  # dicts: name (script name), x, y, type, bbox (l,t,r,b), items [(ITM resref, charges)]
+        self.animations = []  # dicts: name, x, y, bam, flags (AREImporter::GetAreaAnimation)
 
     def build(self) -> bytes:
         verts = []
@@ -247,6 +252,15 @@ class Area:
                 struct.pack_into('<H', r, 0x0A, charges)
                 itm += r
                 n_items += 1
+        # ---- area animations (AREImporter::GetAreaAnimation)
+        anims = b''
+        for an in self.animations:
+            rec = bytearray(ANIM_LEN)
+            rec[0:32] = an['name'].encode('latin1')[:31].ljust(32, b'\0')
+            struct.pack_into('<hhI', rec, 0x20, an['x'], an['y'], 0x00FFFFFF)   # shown all 24 hours
+            rec[0x28:0x30] = resref(an['bam'])
+            struct.pack_into('<I', rec, 0x34, an.get('flags', ANIM_BACKGROUND))
+            anims += rec
         # ---- entrances
         ent = b''
         for nm, x, y, o in self.entrances:
@@ -270,6 +284,7 @@ class Area:
         vert_off = o; o += len(vb)
         song_off = o; o += len(song)
         rest_off = o; o += len(rest)
+        anim_off = o; o += len(anims)
         end = o
         h = bytearray(ARE_HDR)
         h[0:8] = b'AREAV1.0'
@@ -286,12 +301,12 @@ class Area:
         h[0x94:0x9C] = resref(self.script)
         struct.pack_into('<II', h, 0x9C, 0, end)                 # explored bitmap size/offset
         struct.pack_into('<II', h, 0xA4, len(self.doors), door_off)  # doors
-        struct.pack_into('<II', h, 0xAC, 0, end)                 # animations
+        struct.pack_into('<II', h, 0xAC, len(self.animations), anim_off)   # animations
         struct.pack_into('<II', h, 0xB4, 0, end)                 # tiled objects
         struct.pack_into('<II', h, 0xBC, song_off, rest_off)
         struct.pack_into('<II', h, 0xC4, end, 0)                 # automap notes
         struct.pack_into('<II', h, 0xCC, end, 0)                 # projectile traps
-        return bytes(h) + act + info + ent + drs + cnt + itm + vb + bytes(song) + bytes(rest)
+        return bytes(h) + act + info + ent + drs + cnt + itm + vb + bytes(song) + bytes(rest) + anims
 
 
 # ---------------------------------------------------------------- BAM V1 (uncompressed frames)
@@ -455,12 +470,12 @@ STO_ITEM_IDENTIFIED = 0x01
 
 def write_sto(name_ref, items, sell_markup=100, buy_markup=50, flags=STO_BUY | STO_SELL, purchased=(),
               depreciation=0, capacity=0, store_type=0, id_price=0, rooms=0, room_prices=(0, 0, 0, 0),
-              drinks=(), rumours='') -> bytes:
-    """A store without cures. items: [(ITM resref, amount in stock)]; purchased: item type ids
+              drinks=(), rumours='', cures=()) -> bytes:
+    """A store. items: [(ITM resref, amount in stock)]; purchased: item type ids
     the store buys from the party; store_type: STO_TYPES; rooms: available-room bits (1 peasant ..
     8 deluxe) with their room_prices; drinks: [(name strref, price, strength)] (task tavern-drinks-rumors);
-    rumours: the tavern rumour DLG (GemRB.GetRumour picks one of its true root states).
-    Layout: STOImporter.cpp (GetStoreV10) / IESDP sto_v1."""
+    rumours: the tavern rumour DLG (GemRB.GetRumour picks one of its true root states); cures: [(SPL resref,
+    price)] (task temple-services; set STO_CURE in flags). Layout: STOImporter.cpp (GetStoreV10) / IESDP sto_v1."""
     hdr = bytearray(0x9C)
     off_buy = len(hdr)
     off_items = off_buy + 4 * len(purchased)
@@ -470,15 +485,17 @@ def write_sto(name_ref, items, sell_markup=100, buy_markup=50, flags=STO_BUY | S
     struct.pack_into('<I', hdr, 0x40, id_price)
     hdr[0x44:0x4C] = resref(rumours)
     off_drinks = off_items + 0x1C * len(items)
-    end = off_drinks + 0x14 * len(drinks)
+    off_cures = off_drinks + 0x14 * len(drinks)
     struct.pack_into('<II', hdr, 0x4C, off_drinks, len(drinks))
     struct.pack_into('<5I', hdr, 0x5C, rooms, *room_prices)
-    struct.pack_into('<II', hdr, 0x70, end, 0)         # cures: none
+    struct.pack_into('<II', hdr, 0x70, off_cures, len(cures))
     out = hdr + b''.join(struct.pack('<I', t) for t in purchased)
     for res, amount in items:
         out += resref(res) + struct.pack('<HHHHIII', 0, 0, 0, 0, STO_ITEM_IDENTIFIED, amount, 0)
     for name, price, strength in drinks:       # 8 bytes unused rumour resref, name, price, strength
         out += b'\x00' * 8 + struct.pack('<III', name & 0xFFFFFFFF, price, strength)
+    for res, price in cures:                   # 12 bytes: spell resref, price (STOImporter GetCure)
+        out += resref(res) + struct.pack('<I', price)
     return bytes(out)
 
 

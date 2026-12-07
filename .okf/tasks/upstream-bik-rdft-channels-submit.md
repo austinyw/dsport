@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream PR: stereo RDFT Bink audio is queued as one channel'
 description: 'The user pushes pr-bik-rdft-channels and opens the issue and PR prepared by upstream-bik-rdft-channels; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 3
 size: XS
 depends_on: [/tasks/upstream-bik-rdft-channels.md]
@@ -17,6 +17,9 @@ generated:
 # Push and open the PR: Upstream PR: stereo RDFT Bink audio is queued as one channel
 
 Second half of the two-task shape ([GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md), "Who does what"): [upstream-bik-rdft-channels](/tasks/upstream-bik-rdft-channels.md) prepares the commit and texts.
+
+## Result (2026-12-06)
+Submitted by the user: issue https://github.com/gemrb/gemrb/issues/2636, PR https://github.com/gemrb/gemrb/pull/2637, **merged 2026-12-06** by lynx (merge `0b7aa1cb3`), issue closed. PR head `1ee9b571d` = local `pr-bik-rdft-channels`; the issue ends with `A fix is ready: PR #2637.` Recorded in [GemRB reference](/reference/gemrb-reference.md) ([upstream-pr-sync-1206](/tasks/upstream-pr-sync-1206.md)).
 
 ## Goal
 The PR for `pr-bik-rdft-channels` is open on github.com/gemrb/gemrb, with its issue, and both links are recorded.

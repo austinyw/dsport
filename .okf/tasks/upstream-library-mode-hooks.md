@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: make GemRB''s UseAsLibrary mode run game logic (script engine, GameControl, dialogs, area actors)'
 description: 'Library mode (UseAsLibrary=1) cannot tick a game without workarounds: a null GUI script engine is called unchecked, a GameControl must exist, dialogs crash on the null WindowManager, and Map::InitActors returns early so area actors never get their map. Check each on master and propose the smallest engine change upstream.'
 status: draft
-task_state: proposed
+task_state: rejected
 parent: gemrb-library-logic-runner-build
 priority: 6
 size: M

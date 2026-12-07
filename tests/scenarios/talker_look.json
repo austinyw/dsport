@@ -4,14 +4,14 @@
   "start": {
     "area": "D1RG22",
     "pos": [3168, 1980],
-    "globals": {"TK193": 1, "TU193": 0, "TL193": 0, "GF291": 0, "GF615": 0, "GF289": 0, "UC193": 0},
-    "pre_globals": {"DS_AREA": 1034}
+    "globals": {"TU193": 0, "TL193": 0, "GF291": 0, "GF615": 0, "GF289": 0, "UC193": 0}
   },
   "watch": ["TK193", "UC193", "GF615"],
   "timeout": 60,
   "steps": [
-    {"wait": 500},
-    {"expect": "Global(\"TK193\",\"GLOBAL\",1)", "label": "LOOK handler of 193 registered"},
+    {"until": "Global(\"TK193\",\"GLOBAL\",1)", "timeout": 8000},
+    {"do": "SetGlobal(\"TL193\",\"GLOBAL\",0)", "who": 0, "time": 200},
+    {"expect": "Global(\"TK193\",\"GLOBAL\",1)", "label": "D1RG22 init registered LOOK handler of 193"},
     {"talk": "DS193"},
     {"shot": "talker_root"},
     {"say": "[Look]"},

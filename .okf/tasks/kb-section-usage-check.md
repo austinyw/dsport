@@ -3,7 +3,7 @@ type: task
 title: 'Check that kb.py --section cuts .md reads'
 description: 'After a day of worker runs with the READ FIRST `kb.py --section` commands, measure whether the .md share of carried output fell from about 16% and whether workers use the printed command.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 6
 size: S
 parent: kb-section-reader

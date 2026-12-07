@@ -3,7 +3,8 @@ type: task
 title: 'DS2 REQUEST 38/49 facing: scenario check of translated VIEW_CELL and Face'
 description: 'ds2_request_codes covers FADE, SPEECH and SET_ALLEGIANCE through translated scripts; VIEW_CELL (MoveViewPoint) and SET_FIELD 32 (Face) still have no scenario that reads their effect.'
 status: draft
-task_state: needs-user
+task_state: done
+forced: 'session.py finish --force by the user, 2026-12-07: verifier passed twice; refused only for the known DS2 D2RG44 load timeouts and a docs merge conflict (resolved: kept both sides of ds2-request-codes.md Scenario)'
 priority: 4
 size: S
 depends_on: []

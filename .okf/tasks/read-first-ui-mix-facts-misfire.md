@@ -3,7 +3,7 @@ type: task
 title: 'READ FIRST: stop the UI mix tasks matching unrelated gemrb-facts.md entries'
 description: 'ui-journal-window, ui-map-window, ui-hotkeys and ui-portrait-column get a gemrb-facts.md line (CaseSensitive, death screen, reverb) at 0.76-0.90 that has nothing to do with the window.'
 status: draft
-task_state: proposed
+task_state: open
 parent: read-first-engine-facts-slot
 priority: 4
 size: S

@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: DSCOMBAT picks DS2 spells'
 description: 'DSCOMBAT (tools/dscombat.py) rolls SpellWeights for DS1''s 18 set spells by DS1 SPIN id. DS2 casters now memorise DS2 ids (DSSP<DS2 id>), so DS2 needs its own weights and resrefs for the spells in its 13 sets.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 4
 size: M
 depends_on: [/tasks/ds2-spell-spl.md]
@@ -39,7 +39,10 @@ Moved from [ds2-spell-effects](/tasks/ds2-spell-effects.md) (user, 2026-12-06): 
 - Suite: DS1 136/136; DS2 19/21, and both failures (ds2_death_give, ds2_journal_end) also fail in main's baseline. In one `--all -j4` run, ds2_faction_staged and creature_spell_pick failed (the DS1 override is byte-identical to main's). They passed alone (4 of 4) and in the next full runs.
 - Port decision: Cure Critical Wounds (195, weight 20) is left out of DSCOMBAT, because the script's only target is the nearest enemy.
 
-## Open question (needs-user)
+## Answer (user, 2026-12-07)
+**Option 2, a port decision:** give Cure Serious Wounds (171) and Steal Breath (143) a weight, and give heals an ally target, so Aravinda heals an ally and a set-8 Templar casts Steal Breath at the party through their combat scripts. Say in the code and in creature-spell-sets.md that this departs from DS2 DSUN.EXE's weight 0. If [ds2-ai-heal-ally](/tasks/ds2-ai-heal-ally.md) finds DS2's own heal path, prefer that.
+
+## Open question (answered above)
 The part of "Done when" moved here from ds2-spell-effects can't be met while the port follows DS2's exe. Aravinda casting Cure Serious Wounds (171) and a set-8 Templar casting Steal Breath (143) both have SpellWeight **0** in DS2 DSUN.EXE, so DS2's pick (`0x5eeb6`) never casts them. Which way should the port go?
 1. Follow the exe: these spells stay uncast, and that part of "Done when" is dropped.
 2. Port decision: give them a weight (and give heals an ally target), so the scenario can show them.

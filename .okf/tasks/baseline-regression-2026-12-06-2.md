@@ -3,10 +3,10 @@ type: task
 title: 'DS2 baseline regression: ds2_allegiance, ds2_death_give, ds2_journal_end now fail on main'
 description: 'main''s DS2 baseline lost 3 scenario(s) that passed before; merged since: screenshot-crop-helper, ds2-area-transition-cinematics, tavern-rooms, pc-voice-choice-ui, upstream-gear-palette-shift, kb-section-reader, upstream-mrs-checklist, xp-share-dead-members, buildstamp-not-build-lib-ticks, gemrb-library-logic-runner-build, receipt-key-tree-not-build, ds1-scroll-spells-spl, ds2-default-party-start-state.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 1
 size: S
-depends_on: []
+depends_on: [/tasks/ds2-temple-creature-script-size.md, /tasks/ds2-d2rg44-load-hang.md]
 touches: []
 tags: [testing, regression, baseline]
 verify: [ds2_allegiance, ds2_death_give, ds2_journal_end]
@@ -52,7 +52,10 @@ every failure is a timeout. Baseline: `ds2_allegiance` `end: timeout` at 97 s / 
 The cause (load time counted against the scenario timeout, D2RG44's huge BCS loads, a DS1-only slot cap) is already
 the open task [ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md); these numbers are added to it. No new task.
 
-## Open question for the user (needs-user)
+## Answer (user, 2026-12-07)
+Leave it open until the cause is known; see [baseline-regression-2026-12-06-1](/tasks/baseline-regression-2026-12-06-1.md). Waits on [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md) and [ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md), then a suite run on main decides.
+
+## Open question for the user (answered above)
 "Done when" needs `--all --ds2` on main to pass these three, which this machine under worker load cannot show until
 ds2-d2rg44-load-hang lands. Close this (and -1) as load, or keep them open until that task lands? A quiet-machine run
 from main (`.venv/Scripts/python.exe tools/harness.py --all --ds2`) would confirm it.

@@ -3,7 +3,7 @@ type: task
 title: 'DS1: scenarios for the scroll spells (summons, self buffs, Color Spray)'
 description: 'The 18 scroll SPLs from ds1-scroll-spells-spl are checked by spells.py --selftest and the copyable-scroll step only; no scenario casts them in GemRB.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-scroll-spells-spl
 priority: 5
 size: M
