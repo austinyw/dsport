@@ -318,15 +318,57 @@ DS2_POWER_TABLE, DS2_POWER_SIZE = 0x120E8, 73   # RESOURCE.GFF: 73-byte power re
 # SPIN id) no creature set lists. Durations, charges and conditions as yuan-ti reads DSUN.EXE's power records
 # (SpellRules.Default.cs, Condition.cs): dice averaged, charge ("event") effects last an hour. DS condition 34
 # Paralyzed is opcode 175 hold, as Hold Person. Several share DS2's effects of the same name.
-def summon(oids, seconds):
-    """opcode 67: one of `oids` (OJFF ids, their CRE D1C<oid>), picked by the cast's shared 0-99 roll (effect
-    probability ranges), as the caster's ally for `seconds` (yuan-ti Battle.Effects.SummonedBy, 80F5:2687)."""
+def summon(sid, L):
+    """One of SUMMONED[sid] (OJFF ids, their CRE D1C<oid>) as the caster's ally for SUMMON_ROUNDS[sid](L) rounds
+    (yuan-ti Battle.Effects.SummonedBy, 80F5:2687). One creature: opcode 67. Several: one opcode 146 (instant,
+    the cast's caster level) per creature, picked by the cast's shared 0-99 roll (effect probability ranges),
+    casting its sub-spell D1M<oid> (`summon_spl`), whose opcode 67 has the whole range. Not opcode 67 with the
+    ranges directly: GemRB's unsummon (EffectQueue::CreateUnsummonEffect) copies the effect, ranges included,
+    and applies it with a fresh roll, so a creature outside the new roll was never unsummoned
+    (ds1-scroll-spell-scenarios: a D1C00160 still there 90 s after its 42 s)."""
+    oids = SUMMONED[sid]
+    if len(oids) == 1:
+        return [summon_fx(oids[0], SUMMON_ROUNDS[sid](L) * ROUND)]
     n = len(oids)
-    return [dict(op=67, p1=0, p2=0, timing=0, dur=seconds, res=f'D1C{oid:05d}',
+    return [dict(op=146, p1=0, p2=1, timing=1, dur=0, res=summon_sub(oid),
                  prob=(100 * (i + 1) // n - 1, 100 * i // n)) for i, oid in enumerate(oids)]
 
 
+def summon_fx(oid, seconds):
+    """opcode 67: CRE D1C<oid> as an ally (param2 0), unsummoned after `seconds` (timing 0)."""
+    return dict(op=67, p1=0, p2=0, timing=0, dur=seconds, res=f'D1C{oid:05d}')
+
+
+def summon_sub(oid):
+    return f'D1M{oid:05d}'
+
+
+def summon_spl(sid, oid, name_ref):
+    """the sub-spell of `summon`: one header per caster level 1-9 (opcode 146 mode 1 casts at the parent's
+    caster level), aimed at the caster (where the creature appears), bringing D1C<oid> for the parent's rounds."""
+    level = SPELLS[sid][2]
+    hdr = bytearray(0x72)
+    hdr[0:8] = b'SPL V1  '
+    struct.pack_into('<ii', hdr, 0x08, name_ref, name_ref)
+    struct.pack_into('<H', hdr, 0x1c, WIZARD)
+    struct.pack_into('<I', hdr, 0x34, level)
+    struct.pack_into('<H', hdr, 0x38, 1)
+    exts, feats = b'', b''
+    for i, lv in enumerate(range(1, MAX_LEVEL + 1)):
+        ext = bytearray(0x28)
+        ext[0], ext[0x0c], ext[0x0d] = 1, 5, 0                    # standard, the caster
+        struct.pack_into('<H', ext, 0x02, 2)
+        struct.pack_into('<HHH', ext, 0x0e, 0, lv, 0)              # range, level, cast time
+        struct.pack_into('<HH', ext, 0x1e, 1, i)
+        struct.pack_into('<H', ext, 0x26, 1)                       # projectile: none
+        exts += bytes(ext)
+        feats += feature(summon_fx(oid, SUMMON_ROUNDS[sid](lv) * ROUND), level)
+    struct.pack_into('<IHIHH', hdr, 0x64, 0x72, MAX_LEVEL, 0x72 + len(exts), 0, 0)
+    return bytes(hdr) + exts + feats
+
+
 SUMMONED = {66: (53, 156, 160), 67: (153,)}   # SPIN id: the creatures it may bring (build_game builds their CREs)
+SUMMON_ROUNDS = {66: lambda L: 4 + L, 67: lambda L: 1 + L}
 SPELLS.update({
     1: DS2_SPELLS[1],                                          # Armor: AC 6 (DS: 8 hits; an hour)
     5: ('Color Spray', WIZARD, 1, 80, False, lambda L: [cond(175, 5 * ROUND)]),     # Paralyzed 2d4 rounds, cone 160
@@ -349,8 +391,8 @@ SPELLS.update({
     53: ('Stoneskin', WIZARD, 4, -2, True,       # 1d4 + 1 per 2 levels hits stopped (charges)
          lambda L: [buff(218, HOUR, p1=2 + L // 2)]),
     64: ('Hold Monster', WIZARD, 5, 0, True, DS2_SPELLS[64][5]),                    # Paralyzed L rounds
-    66: ('Monster Summoning III', WIZARD, 5, 150, True, lambda L: summon(SUMMONED[66], (4 + L) * ROUND)),
-    67: ('Summon Shadow', WIZARD, 5, 30, True, lambda L: summon(SUMMONED[67], (1 + L) * ROUND)),
+    66: ('Monster Summoning III', WIZARD, 5, 150, True, lambda L: summon(66, L)),
+    67: ('Summon Shadow', WIZARD, 5, 30, True, lambda L: summon(67, L)),
 })
 AREA.update({5: ('C', 160), 25: ('B', 80), 27: ('B', 120), 51: ('B', 120)})
 FIXED_CONES = {('ds1', 5)}   # a cone whose area does not grow with the level (Cone of Cold's does)
@@ -553,7 +595,27 @@ def write(ovr, strref, game='ds1'):
     open(os.path.join(ovr, 'cgtable.2da'), 'w').write(cgtable_2da())
     for name in HIT_SOUNDS:
         open(os.path.join(ovr, name + '.wav'), 'wb').write(silent_wav())
+    if game == 'ds1':
+        for sid, oids in SUMMONED.items():
+            if len(oids) > 1:
+                for oid in oids:
+                    open(os.path.join(ovr, summon_sub(oid) + '.SPL'), 'wb').write(
+                        summon_spl(sid, oid, strref(SPELLS[sid][0])))
+    open(os.path.join(ovr, UNSUMMON_FLASH + '.bam'), 'wb').write(blank_bam())
     return len(table)
+
+
+# GemRB's unsummon (EffectQueue::CreateUnsummonEffect) plays Resource3 of the opcode 67 effect, else the BG2
+# flash SPGFLSH1; an SPL feature block has no Resource3, so every timed summons ends with it. DS1 has none and
+# shows nothing when a summons ends (ds1-scroll-spell-scenarios): a one-pixel clear BAM, so it is found.
+UNSUMMON_FLASH = 'SPGFLSH1'
+
+
+def blank_bam():
+    """a BAM of one transparent 1x1 frame."""
+    import numpy as np
+    from ie import formats as F
+    return F.write_bam([(np.zeros((1, 1), np.uint8), 0, 0)], [[0]], [(0, 0, 0)] * 256)
 
 
 # GemRB's damage hit animations (Actor::PlayDamageAnimation), one row per damage level in its order: without a
@@ -854,10 +916,15 @@ def selftest():
           len(heads) == 1 and projectiles()[heads[0][4] - 2][:2] == ('DSPC160', 'C') and heads[0][1] == 15 and
           (heads[0][2][0]['op'], heads[0][2][0]['save']) == (175, 1))
     kind, level, heads = parse(spl(66, 1, 2))
-    check('Monster Summoning III: one of three D1C CREs by the shared roll, 4+L rounds, at the caster',
-          [(e['res'], e['prob']) for e in heads[0][2]] == [('D1C00053', (32, 0)), ('D1C00156', (65, 33)),
-                                                            ('D1C00160', (99, 66))] and
-          heads[0][3] == 5 and all(h[2][0]['dur'] == (4 + h[0]) * ROUND for h in heads))
+    check('Monster Summoning III: one of three sub-spells (opcode 146, instant) by the shared roll, at the caster',
+          [(e['op'], e['p2'], e['res'], e['prob']) for e in heads[0][2]] ==
+          [(146, 1, 'D1M00053', (32, 0)), (146, 1, 'D1M00156', (65, 33)), (146, 1, 'D1M00160', (99, 66))] and
+          heads[0][3] == 5)
+    kind, level, heads = parse(summon_spl(66, 160, 1))
+    check('D1M00160: D1C00160 for 4+L rounds, whole roll (unsummon is not rerolled away), at the caster',
+          len(heads) == MAX_LEVEL and all(h[3] == 5 and [(e['op'], e['res'], e['prob']) for e in h[2]] ==
+                                          [(67, 'D1C00160', (100, 0))] and h[2][0]['dur'] == (4 + h[0]) * ROUND
+                                          for h in heads))
     check('Armor hit: sound 71 only', [e['op'] for e in parse(spl(1, 1, 2))[2][0][5]] == [174])
     check('Stoneskin 2 + L/2 skins', [h[2][0]['p1'] for h in parse(spl(53, 1, 2))[2]] == [2 + L // 2 for L in range(1, 10)])
     kind, level, heads = parse(spl(28, 1, 2))

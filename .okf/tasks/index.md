@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 10231534: **1579** untranslated GPL sites (no change since 45e16c28); 548 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 382, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 45e16c28: **4554** untranslated GPL sites (-15 since ade78c5e); 1168 conditions assumed true, 846 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 878, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 696 of 924 tasks done (+10 done, +10 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 697 of 925 tasks done (+11 done, +11 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -66,7 +66,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Dialog portrait switching](dialog-portrait-switch.md) - Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker's dialog uses several, not only the speaker's main portrait. (P5, M)
 * [Party death: give the port a working death screen and the original game-over rule](ds-party-death-screen.md) - GUIWORLD.DeathWindowEnd fails in the port (LoadWindow 17: "win cannot be null"), so the game pauses with no window after a party death; the port also ends the game on Player1's death (protagonist mode 1), which may not be what DS1/DS2 do. (P5, M)
 * [DS1: Hold Undead holds undead only](ds1-hold-undead-only.md) - DSSP032 Hold Undead holds any creature: the port does not mark undead CREs. DS1 holds undead only (record flags 0x4200). (P5, S)
-* [DS1: scenarios for the scroll spells (summons, self buffs, Color Spray)](ds1-scroll-spell-scenarios.md) - The 18 scroll SPLs from ds1-scroll-spells-spl are checked by spells.py --selftest and the copyable-scroll step only; no scenario casts them in GemRB. (P5, M)
 * [DS2: multi-unit area init resume blocks run after leaving the area](ds2-area-init-resume-guard.md) - Multi-unit area init resume blocks (e.g. D2RG32.baf PD2RG32 = 1) lack an AreaCheckObject guard, so leaving D2RG32 before its init finishes lets its remaining ticks overwrite shared globals like TU2976 in the new area. (P5, S)
 * [DS2: empty ActionOverride errors on loading D2RG01](ds2-d2rg01-empty-actionoverride.md) - Loading D2RG01 logs 12 "ActionOverride failed ... String0: , String1: / 1" errors for DS131-DS138, DS136_2 and DS432-DS434; find which translated script emits an ActionOverride with no action and fix it. (P5, S)
 * [DS2 unplaced USE handlers: fix death_compared COMPARE depth and stale death/fight-over latches](ds2-death-handler-edge-cases.md) - bafbuild.death_compared breaks on EXIT_GPL inside COMPARE/CMPEND, and death/fight-over global latches can misfire across regions or prior deaths. (P5, S)
@@ -219,6 +218,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: D2RG43's area init stops every action queue in the area](ds2-d2rg43-init-freeze.md) - After D2RG43's init (MAS 67: three DS428 spawned at the stairs arrival, FadeToColor, ActionOverride Attack, MoveViewPoint, FadeFromColor([20.0],0)) no action runs in the area any more, the area's or the PCs': the party stays frozen after the stairs, and GiveItemCreate / SetGlobal never run. Skipping the init (DS_AREA = 1067) avoids it. (P2, M, from ds2-portal-d2rg44-scenario)
 
 ### other
+* [GemRB looks for a missing fatigmod.2da thousands of times a run](fatigmod-2da-missing.md) - Every DS1 harness run logs "Couldn't find 'fatigmod.2da'" 2000-7700 times (scroll_spell_self 2188, scroll_spell_summons 7660); ship a table or find why it is looked up again and again. (P4, S, from ds1-scroll-spell-scenarios)
 * [Harness: why the real 2026-12-05 leave garbage off the window was neither clamped nor edge-scrolled](harness-aim-offwindow-garbage.md) - The 2026-12-05 click_look events had the game mouse 30 px above a 720 px window (raw = est - 390) with no clamp and no edge scroll; the simulation clamps it and scrolls. Explain it from the driver note logging the next time it happens. (P4, S, from harness-aim-real-cursor)
 
 ## Done
@@ -701,6 +701,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Difficulty and monster to-hit: user choice](difficulty-tohit-choice.md) - Pick how harder difficulty makes monsters hit more often: recommended a difficulty-gated ToHitModifier spell from a shared monster script (+2 Hard, +4 Hideous), since no difflvls.2da row reaches enemy to-hit. (P5, S)
 * [Difficulty and monster to-hit: options](difficulty-tohit-options.md) - Find how harder difficulty settings can make monsters hit more often in GemRB 0.9.5 (difflvls.2da luck and damage, or a difficulty-gated script effect), with source evidence, and put the choice to the user. (P5, S)
 * [Dark Sun crashes on a GemRB master build](ds-on-gemrb-master.md) - On a build of upstream master (1900789bd) the port crashes with an access violation right after "[Actor]: Examining classes.2da" in SetupGame; it runs on 0.9.5. Find the cause, so the port survives the next GemRB release and upstream fixes can be tested in-game. (P5, M)
+* [DS1: scenarios for the scroll spells (summons, self buffs, Color Spray)](ds1-scroll-spell-scenarios.md) - The 18 scroll SPLs from ds1-scroll-spells-spl are checked by spells.py --selftest and the copyable-scroll step only; no scenario casts them in GemRB. (P5, M)
 * [DS1: convert the 18 scroll spells without an SPL so their scrolls can be copied](ds1-scroll-spells-spl.md) - Only Turn Pebble to Boulder (DSSP054) of the 19 DS1 wizard scroll spells has an SPL, so the other 18 scrolls stay plain items with no cast or learn header. Convert those spells in tools/spells.py. (P5, L)
 * [DS2 build: animate DS2 creatures from their BMP-numbered SCMD and CBMP](ds2-creature-animation.md) - Done: DS2 creatures (an SCMD numbered like the BMP, with walk slots in all four facings) are TYPE 21 animations; DS1's rule is unchanged. (P5, M)
 * [DS2 build: check DS2 door frames and anchors in game](ds2-door-frames.md) - Checked in game: DS2 doors drawn with BMP frame 0 closed and the last frame open, both at the OJFF anchor, are right (scenario ds2_door); no code change. (P5, S)
