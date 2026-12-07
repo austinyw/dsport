@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream: a resource folder with one file is skipped as empty'
 description: 'The user pushes pr-single-file-dir-empty and opens the issue and PR prepared by upstream-single-file-dir-empty; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: upstream-single-file-dir-empty
 priority: 3
 size: XS
@@ -18,6 +18,9 @@ generated:
 # Push and open the PR: Upstream: a resource folder with one file is skipped as empty
 
 Second half of the two-task shape ([GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md), "Who does what"): [upstream-single-file-dir-empty](/tasks/upstream-single-file-dir-empty.md) prepares the commit and texts.
+
+## Result (2026-12-06)
+Submitted by the user: issue https://github.com/gemrb/gemrb/issues/2644, PR https://github.com/gemrb/gemrb/pull/2645, **merged 2026-12-06** by lynx (merge `e8efabeaf`), issue closed. PR head `e71001db2` = local `pr-single-file-dir-empty`; the issue ends with `A fix is ready: PR #2645.` Recorded in [GemRB reference](/reference/gemrb-reference.md) ([upstream-pr-sync-1206](/tasks/upstream-pr-sync-1206.md)).
 
 ## Goal
 The PR for `pr-single-file-dir-empty` is open on github.com/gemrb/gemrb, with its issue, and both links are recorded.

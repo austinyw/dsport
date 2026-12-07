@@ -11,6 +11,7 @@ commit that only edits .okf/, docs or workflow tools keeps the receipt valid.
 
     python tools/receipt.py --selftest    throwaway commits (no checkout, no branch) through check()
 """
+import ast
 import hashlib
 import json
 import os
@@ -34,13 +35,40 @@ def _git(*args, cwd=paths.CHECKOUT, env=None, check=True):
     return r.stdout
 
 
-def in_scope(path, modules):
+def _tree_not_build(tree, cwd):
+    """NOT_BUILD tuple from `tree`'s own tools/buildstamp.py, so a receipt keyed in an older worktree matches
+    at finish even if main later added a path to NOT_BUILD."""
+    import buildstamp
+    r = subprocess.run(['git', 'show', f'{tree}:tools/buildstamp.py'], cwd=cwd,
+                       capture_output=True, text=True, errors='replace')
+    if r.returncode:
+        return buildstamp.NOT_BUILD
+    try:
+        for node in ast.parse(r.stdout).body:
+            if isinstance(node, ast.Assign):
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Name) and tgt.id == 'NOT_BUILD':
+                        val = ast.literal_eval(node.value)
+                        if isinstance(val, (tuple, list)):
+                            return tuple(val)
+    except (SyntaxError, ValueError):
+        pass
+    return buildstamp.NOT_BUILD
+
+
+def in_scope(path, modules, not_build=None):
     """A path whose change asks for a suite run: gemrb/, patches/, tests/, a tools/ build input or run tool."""
     import buildstamp
     if path.split('/')[0] in TOP:
         return True
     if path.startswith('tools/'):
-        return buildstamp._is_input(path, modules) or path.startswith(buildstamp.RUN_TOOLS)
+        if path.startswith(buildstamp.RUN_TOOLS):
+            return True
+        if not_build is None:
+            return buildstamp._is_input(path, modules)
+        if path.startswith(not_build):
+            return False
+        return (path in modules) if path.endswith('.py') else True
     return False
 
 
@@ -62,15 +90,16 @@ def worktree_tree(cwd=paths.CHECKOUT):
 
 
 def key(tree, cwd=paths.CHECKOUT, modules=None):
-    """sha256 over 'mode sha path' of every in-scope blob of `tree` (a tree or commit id). The tools modules in
-    scope are by default those `tree` itself imports, so a receipt written in a worktree and checked at finish on
-    the branch tip scope a module the branch adds the same way (receipt-new-module-scope)."""
+    """sha256 over 'mode sha path' of every in-scope blob of `tree` (a tree or commit id). The tools modules and
+    NOT_BUILD exclusions in scope are by default those of `tree` itself, so a receipt written in a worktree and
+    checked at finish on the branch tip scope the same files (receipt-new-module-scope, receipt-key-tree-not-build)."""
     import buildstamp
     modules = buildstamp.build_modules(tree=tree, cwd=cwd) if modules is None else modules
+    not_build = _tree_not_build(tree, cwd)
     h = hashlib.sha256()
     for line in _git('ls-tree', '-r', '--full-tree', tree, cwd=cwd).splitlines():
         meta, path = line.split('\t', 1)
-        if in_scope(path, modules):
+        if in_scope(path, modules, not_build):
             mode, _, sha = meta.split()
             h.update(f'{mode} {sha} {path}\n'.encode())
     return h.hexdigest()
@@ -447,6 +476,14 @@ def selftest():
         if got != want:
             fails.append(f'{game} repro scenario: expected {want}, got {got}')
     assert task_verify('verify: [a, "b"]\n') == (['a', 'b'], None)
+    # receipt-key-tree-not-build: key() reads NOT_BUILD from the tree's own buildstamp.py, so changing NOT_BUILD on
+    # main does not invalidate an older worktree's receipt.
+    old_bs = _git('show', 'HEAD:tools/buildstamp.py', cwd=cwd).replace("'tools/lib_ticks/'", "'tools/no_such_dir/'")
+    old_nb = _commit(vnone, {'tools/buildstamp.py': old_bs}, cwd)
+    nb_ok = _tree_not_build(old_nb, cwd) != _tree_not_build(base, cwd) and key(old_nb, cwd) != key(vnone, cwd)
+    print(('ok   ' if nb_ok else 'FAIL ') + 'key() uses the tree\'s own buildstamp.NOT_BUILD')
+    if not nb_ok:
+        fails.append('receipt-key-tree-not-build: key() did not honour tree NOT_BUILD')
     shutil.rmtree(out, ignore_errors=True)
     print('receipt selftest: ' + ('OK' if not fails else f'{len(fails)} FAILED\n' + '\n'.join(fails)))
     return 1 if fails else 0

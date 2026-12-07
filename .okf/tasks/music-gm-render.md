@@ -3,7 +3,7 @@ type: task
 title: 'Music: render the General MIDI score with Windows'' GM set instead of the OPL2 model'
 description: 'The user picked the sound of DS1''s GSEQ score on the Microsoft GS Wavetable Synth (general_midi_mid in Windows Media Player). Render GSEQ at build time with FluidSynth and the PC''s own gm.dls, reverb dialed back; a free soundfont where gm.dls is missing.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 4
 size: L
 depends_on: []
@@ -60,7 +60,11 @@ No code change: the build render is not dry. Evidence (scratch scripts, all on t
 - Sample residual after gain match, as a share of A's RMS: A - B 0.104, A - dry 0.214. Round-tripping B through a 160 kbit/s MP3 (A's bitrate) alone leaves 0.071, so most of the A - B gap is MP3 coding.
 So whatever the user heard as "A has reverb, B does not" is not in the reverb amount; maybe the MP3 vs WAV format or player, or simply that the light reverb is subtle. Next ear check uses WAVs only (below).
 
-## Ear check 2 (needs-user, 2026-12-06)
+## Ear check 2 answer (user, 2026-12-07)
+"A is still the best one. sounds better than B for sure, with _dry being closest." So the measurement above (same reverb amount) does not match what the user hears: B sounds worse than A, and `dm02_gm_dry.wav` sounds closest to A.
+Next: find what differs between A and B other than the reverb send. Re-render A's way exactly (the command, FluidSynth version, gain, chorus, interpolation and sample rate used for the light-reverb listening set in [music-gm-reverb-choice](/tasks/music-gm-reverb-choice.md)) and diff it against `render_segment_gm`'s `FS_ARGS` option by option; check chorus (FluidSynth's default chorus is on), gain/limiting and the loop-tail folding. Make new WAVs that each change one thing, and ask the user again.
+
+## Ear check 2 (2026-12-06, answered above)
 All four are WAV, same track, same player, so only the sound differs:
 ```
 $P = "D:\Downloads\gemrb\dsport\work\music-ab\listen\port_build_gm"

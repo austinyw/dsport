@@ -53,7 +53,7 @@ A new game started with an empty party gets these four, in this order (party slo
 
 - Thy'rokh starts hurt (47 of 72). Her "Druid" and its level are drawn in red, Terrannus's "Cleric 7" in a dim brown; the other class lines are yellow. What the colours mean is not known.
 - Party gold: 5,000.
-- Each PC has a full-figure picture on the inventory's paper sheet and a small standing figure as the party-list portrait (not a face portrait).
+- Each PC has a full-figure picture on the inventory's paper sheet and a small standing figure as the party-list portrait (not a face portrait). The inventory picture is RESOURCE.GFF `BMP ` 20000-20013 (76x106, PAL 1000, paper background included), one per race and sex in the OJFF 300-313 order (human M, F, dwarf M, F, elf M, F, half-elf M, F, half-giant M, F, halfling M, F, mul M, thri-kreen); Gerakis in 012 = 20008 (ds2-pc-figure-portraits, 2026-12-06).
 
 ## Window frames (user preference, 2026-12-04)
 DS2 draws its windows in three materials:

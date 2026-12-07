@@ -3,7 +3,7 @@ type: task
 title: 'DS2: D2RG44 creature scripts of 27-60 MB freeze the game for minutes on entry'
 description: 'DS438.BCS is 60 MB, and 13 more DS2 scripts are over 5 MB (438 MB in all). Most of it is clone allegiance lines repeated thousands of times. Entering the Temple of the Cosmos (D2RG44) parses them byte by byte and hangs for 2-6 minutes, so ds2_journal_end runs past its 360 s timeout.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 2
 size: M
 parent: ds2-journal-end-temple-quest

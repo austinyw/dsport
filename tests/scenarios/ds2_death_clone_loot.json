@@ -1,0 +1,17 @@
+{
+  "name": "ds2_death_clone_loot",
+  "about": "DS2 death handler CLONE + corpse GIVE (task ds2-death-handler-clone-loot): in D2RG44, when Aravinda (object 2, DS2) dies with GF054 == 0, the death handler of pseudo-object 2976 (GPL 123@0x0321/0x032e) folds CLONE(name(-5158), 1, gname[1], gname[2], 6, 0) == 0 to spawn Body container D1C05158 (DS5158) at DS2 and no-ops GIVE(32767, 32767, gname[8], gname[6]) (GemRB already drops dead actors' inventory at their feet).",
+  "game": "ds2",
+  "timeout": 240,
+  "steps": [
+    {"wait": 500},
+    {"do": "LeaveAreaLUA(\"D2RG44\",\"\",[1650.3537],0)", "time": 100},
+    {"until": "AreaCheck(\"D2RG44\")", "timeout": 20000},
+    {"until": "GlobalGT(\"TU2976\",\"GLOBAL\",0)", "timeout": 10000},
+    {"expect": "!Exists(\"DS5158\")", "label": "Body object DS5158 does not exist before Aravinda dies"},
+    {"do": "Kill(\"DS2\")", "time": 100},
+    {"until": "Exists(\"DS5158\")", "timeout": 10000},
+    {"expect": "Exists(\"DS5158\")", "label": "Aravinda's death handler cloned Body object DS5158 (GPL 123@0x0321)"}
+  ],
+  "dialogs": {}
+}

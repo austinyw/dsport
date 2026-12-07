@@ -68,8 +68,8 @@ MPFB_MACRO = {'gender': 1.0, 'muscle': 0.8, 'weight': 0.55, 'height': 0.6}
 
 # sequence: frame count (15 fps, as GemRB plays creature animations by default); one per IE stance file
 # (sprite3d.STANCES): stand SD, headturn SC, walk WK, attack A1, jab A2, shoot A4, conjure CA, cast SP, hit GH,
-# die DE, getup GU, sleep SL, twitch TW. walk keeps the pilot's 8 frames and stride (feet sliding: moverate.2da)
-SEQS = {'stand': 12, 'headturn': 12, 'walk': 8, 'attack': 10, 'jab': 9, 'shoot': 10, 'conjure': 12, 'cast': 10,
+# die DE, getup GU, sleep SL, twitch TW. walk: its stride follows the frame count (seq_walk, WALK_PX_PER_TICK)
+SEQS = {'stand': 12, 'headturn': 12, 'walk': 12, 'attack': 10, 'jab': 9, 'shoot': 10, 'conjure': 12, 'cast': 10,
         'hit': 5, 'die': 10, 'getup': 12, 'sleep': 6, 'twitch': 6}
 SPAN = 100                               # timeline frames reserved per sequence
 
@@ -97,7 +97,7 @@ ROLES = ('metal', 'minor', 'major', 'skin', 'leather', 'armor', 'hair')
 ROLE_RGB = ((1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0), (1, 0, 1), (0, 1, 1), (1, 1, 1))
 
 
-def material(name, rgb, role):
+def material(name, rgb, role, rough=0.8):
     """A lit material (the Principled base colour) whose viewport colour is its role's ID colour, which the
     Workbench role pass draws."""
     m = bpy.data.materials.new(name)
@@ -106,7 +106,7 @@ def material(name, rgb, role):
     bsdf = m.node_tree.nodes.get('Principled BSDF')
     if bsdf:
         bsdf.inputs['Base Color'].default_value = (*rgb, 1)
-        bsdf.inputs['Roughness'].default_value = 0.8
+        bsdf.inputs['Roughness'].default_value = rough
     return m
 
 
@@ -138,58 +138,86 @@ def mannequin_parts():
 THRI_BONES = {
     **{k: v for k, v in BONES.items() if not k.startswith(('upper_arm', 'forearm', 'spine', 'head'))},
     'spine': ((0, 0, 1.05), (0, 0, 1.55), 'hips'),
-    'head': ((0, 0, 1.60), (0, 0, 1.84), 'spine'),
-    'upper_arm.L': ((0.17, 0, 1.50), (0.17, 0, 1.22), 'spine'),
-    'forearm.L': ((0.17, 0, 1.22), (0.17, 0, 0.94), 'upper_arm.L'),
-    'upper_arm.R': ((-0.17, 0, 1.50), (-0.17, 0, 1.22), 'spine'),
-    'forearm.R': ((-0.17, 0, 1.22), (-0.17, 0, 0.94), 'upper_arm.R'),
-    'upper_arm2.L': ((0.15, 0, 1.28), (0.15, 0, 1.06), 'spine'),
-    'forearm2.L': ((0.15, 0, 1.06), (0.15, 0, 0.86), 'upper_arm2.L'),
-    'upper_arm2.R': ((-0.15, 0, 1.28), (-0.15, 0, 1.06), 'spine'),
-    'forearm2.R': ((-0.15, 0, 1.06), (-0.15, 0, 0.86), 'upper_arm2.R'),
-    'abdomen': ((0, 0.08, 0.98), (0, 0.55, 0.80), 'hips'),
+    'head': ((0, -0.04, 1.60), (0, -0.04, 1.84), 'spine'),
+    'upper_arm.L': ((0.22, 0, 1.48), (0.23, 0, 1.20), 'spine'),
+    'forearm.L': ((0.23, 0, 1.20), (0.22, 0, 0.94), 'upper_arm.L'),
+    'upper_arm.R': ((-0.22, 0, 1.48), (-0.23, 0, 1.20), 'spine'),
+    'forearm.R': ((-0.23, 0, 1.20), (-0.22, 0, 0.94), 'upper_arm.R'),
+    'upper_arm2.L': ((0.18, -0.02, 1.27), (0.19, -0.02, 1.07), 'spine'),
+    'forearm2.L': ((0.19, -0.02, 1.07), (0.18, -0.02, 0.88), 'upper_arm2.L'),
+    'upper_arm2.R': ((-0.18, -0.02, 1.27), (-0.19, -0.02, 1.07), 'spine'),
+    'forearm2.R': ((-0.19, -0.02, 1.07), (-0.18, -0.02, 0.88), 'upper_arm2.R'),
+    'abdomen': ((0, 0.08, 0.98), (0, 0.60, 0.76), 'hips'),
 }
 
 
 def thrikreen_parts():
-    """Chitin in the skin role (DS1's thri-kreen is a sandy yellow-green), the back plates, abdomen and claws in
-    minor, a harness strap in major and a belt in leather, the eyes metal; antennae and mandibles on the head."""
-    chitin, plate, strap, belt, eye = (material('chitin', (0.55, 0.52, 0.22), 'skin'),
-                                       material('plate', (0.38, 0.40, 0.16), 'minor'),
+    """A bulky, upright mantis-like body (sprite3d-thrikreen-model-rework): a broad segmented thorax with a back
+    carapace and shoulder plates on a narrow waist, a banded abdomen behind, a forward-pointing wedge head with
+    big compound eyes, mandibles and swept-back antennae, four clawed arms (the lower pair smaller) and
+    digitigrade legs (knee forward, hock back, toe claws). Roles: chitin skin (pal16 row 2, olive-sand, is the
+    thri-kreen's colour), the carapace, bands, joints and claws minor (row 7 green or 4 brown), a harness strap
+    major, the belt leather, the eyes metal. Built from 'cone' segments between two points, spheres and cubes."""
+    chitin, plate, strap, belt, eye = (material('chitin', (0.55, 0.50, 0.20), 'skin', 0.45),
+                                       material('plate', (0.36, 0.38, 0.14), 'minor', 0.5),
                                        material('strap', (0.45, 0.3, 0.12), 'major'),
                                        material('belt', (0.25, 0.15, 0.08), 'leather'),
-                                       material('eye', (0.15, 0.15, 0.12), 'metal'))
+                                       material('eye', (0.12, 0.12, 0.10), 'metal', 0.25))
     parts = [
-        ('hips', 'sphere', (0.13, 0.11, 0.09), (0, 0, 0.98), plate),
-        ('abdomen', 'sphere', (0.12, 0.30, 0.11), (0, 0.32, 0.88), plate, (-20, 0, 0)),
-        ('abdomen', 'sphere', (0.125, 0.04, 0.115), (0, 0.22, 0.92), chitin, (-20, 0, 0)),
-        ('abdomen', 'sphere', (0.11, 0.04, 0.10), (0, 0.40, 0.85), chitin, (-20, 0, 0)),
-        ('spine', 'sphere', (0.15, 0.12, 0.27), (0, 0, 1.30), chitin),
-        ('spine', 'cube', (0.24, 0.05, 0.36), (0, 0.10, 1.32), plate),
-        ('spine', 'cube', (0.06, 0.27, 0.42), (0, 0, 1.28), strap, (0, 32, 0)),
-        ('spine', 'cyl', (0.14, 0.12, 0.05), (0, 0, 1.07), belt),
-        ('spine', 'cyl', (0.04, 0.04, 0.12), (0, 0, 1.56), chitin),
-        ('head', 'sphere', (0.085, 0.11, 0.11), (0, -0.03, 1.70), chitin),
-        ('head', 'sphere', (0.04, 0.05, 0.055), (0.07, -0.07, 1.73), eye),
-        ('head', 'sphere', (0.04, 0.05, 0.055), (-0.07, -0.07, 1.73), eye),
-        ('head', 'cube', (0.025, 0.09, 0.025), (0.035, -0.15, 1.62), plate, (20, 0, 15)),
-        ('head', 'cube', (0.025, 0.09, 0.025), (-0.035, -0.15, 1.62), plate, (20, 0, -15)),
-        ('head', 'cyl', (0.008, 0.008, 0.26), (0.05, 0.03, 1.90), plate, (-40, 15, 0)),
-        ('head', 'cyl', (0.008, 0.008, 0.26), (-0.05, 0.03, 1.90), plate, (-40, -15, 0)),
+        ('hips', 'sphere', (0.15, 0.13, 0.10), (0, 0.02, 0.97), plate),
+        ('spine', 'sphere', (0.11, 0.09, 0.10), (0, 0, 1.08), chitin),
+        ('spine', 'cyl', (0.125, 0.105, 0.04), (0, 0, 1.07), belt),
+        # thorax: a broad chitin barrel, three ridged bands, the back carapace and the shoulder plates
+        ('spine', 'sphere', (0.19, 0.14, 0.24), (0, 0.01, 1.32), chitin),
+        ('spine', 'sphere', (0.17, 0.125, 0.025), (0, 0.0, 1.17), plate),
+        ('spine', 'sphere', (0.195, 0.145, 0.025), (0, 0.0, 1.29), plate),
+        ('spine', 'sphere', (0.185, 0.14, 0.025), (0, 0.0, 1.41), plate),
+        ('spine', 'sphere', (0.20, 0.09, 0.23), (0, 0.08, 1.35), plate),
+        ('spine', 'sphere', (0.09, 0.09, 0.075), (0.20, 0.0, 1.48), plate),
+        ('spine', 'sphere', (0.09, 0.09, 0.075), (-0.20, 0.0, 1.48), plate),
+        ('spine', 'cube', (0.05, 0.25, 0.46), (0, 0, 1.30), strap, (0, 32, 0)),
+        ('spine', 'cone', (0.065, 0.05), ((0, 0, 1.50), (0, -0.05, 1.63)), chitin),
+        # head: a wedge pointing forward and down, a crest, compound eyes, mandibles, antennae
+        ('head', 'sphere', (0.10, 0.17, 0.105), (0, -0.10, 1.69), chitin, (-25, 0, 0)),
+        ('head', 'sphere', (0.035, 0.12, 0.035), (0, -0.06, 1.75), plate, (-20, 0, 0)),
+        ('head', 'sphere', (0.055, 0.07, 0.065), (0.085, -0.10, 1.72), eye),
+        ('head', 'sphere', (0.055, 0.07, 0.065), (-0.085, -0.10, 1.72), eye),
     ]
     for s, sgn in (('L', 1), ('R', -1)):
+        x = sgn
         parts += [
-            (f'upper_arm.{s}', 'cyl', (0.035, 0.035, 0.28), (0.17 * sgn, 0, 1.36), chitin),
-            (f'forearm.{s}', 'cyl', (0.03, 0.03, 0.28), (0.17 * sgn, 0, 1.08), chitin),
-            (f'forearm.{s}', 'cube', (0.05, 0.03, 0.09), (0.17 * sgn, 0, 0.91), plate),
-            (f'upper_arm2.{s}', 'cyl', (0.03, 0.03, 0.22), (0.15 * sgn, 0, 1.17), chitin),
-            (f'forearm2.{s}', 'cyl', (0.025, 0.025, 0.20), (0.15 * sgn, 0, 0.96), chitin),
-            (f'forearm2.{s}', 'cube', (0.04, 0.025, 0.07), (0.15 * sgn, 0, 0.84), plate),
-            (f'thigh.{s}', 'cyl', (0.05, 0.05, 0.44), (0.10 * sgn, 0, 0.73), chitin),
-            (f'shin.{s}', 'cyl', (0.035, 0.035, 0.52), (0.10 * sgn, 0, 0.26), chitin),
-            (f'shin.{s}', 'sphere', (0.05, 0.05, 0.05), (0.10 * sgn, 0, 0.52), plate),
-            (f'foot.{s}', 'cube', (0.07, 0.20, 0.04), (0.10 * sgn, -0.05, 0.02), plate),
+            ('head', 'cone', (0.025, 0.006), ((0.04 * x, -0.19, 1.62), (0.012 * x, -0.27, 1.55)), plate),
+            ('head', 'cone', (0.012, 0.007), ((0.04 * x, -0.10, 1.77), (0.11 * x, -0.02, 1.91)), plate),
+            ('head', 'cone', (0.007, 0.003), ((0.11 * x, -0.02, 1.91), (0.17 * x, 0.12, 2.00)), plate),
+            # upper arms: thick, an elbow spur, three claws
+            (f'upper_arm.{s}', 'cone', (0.065, 0.048), ((0.22 * x, 0, 1.48), (0.23 * x, 0, 1.20)), chitin),
+            (f'upper_arm.{s}', 'sphere', (0.045, 0.045, 0.045), (0.23 * x, 0, 1.20), plate),
+            (f'forearm.{s}', 'cone', (0.052, 0.036), ((0.23 * x, 0, 1.20), (0.22 * x, 0, 0.95)), chitin),
+            (f'forearm.{s}', 'cone', (0.025, 0.004), ((0.23 * x, 0.03, 1.17), (0.25 * x, 0.10, 1.27)), plate),
+            (f'forearm.{s}', 'cone', (0.022, 0.004), ((0.22 * x, -0.01, 0.95), (0.24 * x, -0.05, 0.85)), plate),
+            (f'forearm.{s}', 'cone', (0.022, 0.004), ((0.22 * x, -0.01, 0.95), (0.20 * x, -0.06, 0.85)), plate),
+            (f'forearm.{s}', 'cone', (0.018, 0.004), ((0.22 * x, 0.01, 0.95), (0.22 * x, 0.04, 0.86)), plate),
+            # lower arms: smaller, two claws
+            (f'upper_arm2.{s}', 'cone', (0.042, 0.032), ((0.18 * x, -0.02, 1.27), (0.19 * x, -0.02, 1.07)), chitin),
+            (f'upper_arm2.{s}', 'sphere', (0.035, 0.035, 0.035), (0.19 * x, -0.02, 1.07), plate),
+            (f'forearm2.{s}', 'cone', (0.034, 0.025), ((0.19 * x, -0.02, 1.07), (0.18 * x, -0.02, 0.89)), chitin),
+            (f'forearm2.{s}', 'cone', (0.018, 0.003), ((0.18 * x, -0.03, 0.89), (0.20 * x, -0.06, 0.81)), plate),
+            (f'forearm2.{s}', 'cone', (0.018, 0.003), ((0.18 * x, -0.03, 0.89), (0.16 * x, -0.06, 0.81)), plate),
+            # digitigrade legs: the thigh forward to the knee, the shin back to the hock, the foot claws
+            (f'thigh.{s}', 'cone', (0.08, 0.05), ((0.11 * x, 0, 0.95), (0.13 * x, -0.12, 0.60)), chitin),
+            (f'thigh.{s}', 'sphere', (0.055, 0.055, 0.055), (0.13 * x, -0.12, 0.60), plate),
+            (f'shin.{s}', 'cone', (0.058, 0.042), ((0.13 * x, -0.12, 0.60), (0.12 * x, 0.08, 0.25)), chitin),
+            (f'shin.{s}', 'cone', (0.02, 0.003), ((0.12 * x, 0.0, 0.44), (0.12 * x, 0.08, 0.50)), plate),
+            (f'shin.{s}', 'sphere', (0.04, 0.04, 0.04), (0.12 * x, 0.08, 0.25), plate),
+            (f'shin.{s}', 'cone', (0.042, 0.03), ((0.12 * x, 0.08, 0.25), (0.11 * x, 0.0, 0.04)), chitin),
+            (f'foot.{s}', 'cone', (0.026, 0.005), ((0.11 * x, 0.0, 0.03), (0.14 * x, -0.16, 0.01)), plate),
+            (f'foot.{s}', 'cone', (0.026, 0.005), ((0.11 * x, 0.0, 0.03), (0.08 * x, -0.15, 0.01)), plate),
+            (f'foot.{s}', 'cone', (0.02, 0.004), ((0.11 * x, 0.0, 0.03), (0.11 * x, 0.08, 0.01)), plate),
         ]
+    # abdomen: tapering banded segments behind the hips, chitin and carapace in turn
+    for i, (y, z, r) in enumerate(((0.16, 0.95, 0.13), (0.28, 0.90, 0.145), (0.40, 0.85, 0.13), (0.51, 0.80, 0.10),
+                                   (0.60, 0.76, 0.065))):
+        parts.append(('abdomen', 'sphere', (r, 0.095, r * 0.85), (0, y, z), plate if i % 2 else chitin, (-20, 0, 0)))
     return parts
 
 
@@ -261,14 +289,21 @@ def build_figure(parts_too=True, figure='mannequin'):
 
     bpy.context.view_layer.update()
     for bone, kind, size, centre, mat, *rot in make_parts():
-        if kind == 'cube':
+        if kind == 'cone':
+            # a tapered segment: size (radius at a, radius at b), centre (a, b) its end points
+            a, b = Vector(centre[0]), Vector(centre[1])
+            bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=size[0], radius2=size[1], depth=(b - a).length,
+                                            location=(a + b) / 2,
+                                            rotation=Vector((0, 0, 1)).rotation_difference(b - a).to_euler())
+        elif kind == 'cube':
             bpy.ops.mesh.primitive_cube_add(size=1, location=centre)
         elif kind == 'sphere':
             bpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=centre, segments=16, ring_count=8)
         else:
             bpy.ops.mesh.primitive_cylinder_add(radius=1, depth=1, vertices=12, location=centre)
         o = bpy.context.active_object
-        o.scale = size
+        if kind != 'cone':
+            o.scale = size
         if rot:
             o.rotation_euler = [math.radians(a) for a in rot[0]]
         o.data.materials.append(mat)
@@ -608,22 +643,117 @@ def seq_headturn(n):
     return [(0, look(0)), (3, look(38)), (5, look(36)), (8, look(-32)), (10, look(-30)), (n, look(0))]
 
 
+# Walk speed in game (sprite3d-walk-speed-ingame, GemRB 0.9.5 Movable::DoStep / Map::NormalizeDeltas): an
+# actor at moverate 9 (the PCs', and the rendered figures' moverate.2da row, build_game.py) moves ceil(2 * 566 /
+# (1500 // 9)) = 7 px per AI tick east-west and ceil(1.5 * 566 / 166) = 6 px north-south, 15 ticks a second, and
+# the walk plays one frame per tick (15 fps). On our camera that is 7 / (PPM / STRETCH) = 0.128 m east-west and
+# 6 / (PPM * sin(ELEV)) = 0.131 m north-south per frame (diagonals ~0.126): the planted foot moves back this much
+# per frame, whatever the frame count. 12 frames: a 1.54 m stride, 2.5 steps a second.
+WALK_PX_PER_TICK = 7
+WALK_STANCE = 0.6            # share of the cycle a foot is on the ground (heel strike to toe-off)
+# the leg in the sagittal plane (y back, z up), from BONES: hip joint, thigh, the shin's knee to the foot bone's
+# head (Q, the ankle pivot), and the sole's heel and toe relative to Q (the foot part spans y -0.16..+0.06, z 0..0.06)
+LEG_HIP = 0.95
+LEG_THIGH = 0.43
+LEG_SHIN = math.hypot(0.04, 0.49)
+LEG_SHIN_OFF = math.atan2(0.04, 0.49)     # Q lies this far behind the shin bone's line
+SOLE = {'heel': (0.02, -0.03), 'toe': (-0.20, -0.03)}
+
+
+def _toes_up(v, psi):
+    """Rotate a foot-relative (y, z) vector by the foot's pitch psi (radians, toes up positive)."""
+    return v[0] * math.cos(psi) + v[1] * math.sin(psi), -v[0] * math.sin(psi) + v[1] * math.cos(psi)
+
+
+def _ease(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def walk_foot(u, n, v):
+    """The foot of a leg at cycle phase u (0 = heel strike): (Q's (y, z) relative to the hip joint's ground point,
+    its pitch in radians), with the heel strike at y = 0 (walk_leg_keys centres the stance). On the ground the
+    heel, then the flat foot, then the toe moves back exactly v per frame; in the swing Q arcs forward."""
+    t_st = WALK_STANCE * n
+    flat0, flat1 = 0.15 * t_st, 0.55 * t_st          # heel strike .. foot flat .. heel lifts .. toe-off
+    hs_psi, to_psi = math.radians(14), math.radians(-34)
+
+    def stance(t):
+        if t <= flat0:
+            psi, pt, y = hs_psi * (1 - _ease(t / flat0)), 'heel', v * t
+        elif t <= flat1:
+            psi, pt, y = 0.0, 'heel', v * t
+        else:
+            psi, pt, y = to_psi * _ease((t - flat1) / (t_st - flat1)), 'toe', v * t + SOLE['toe'][0] - SOLE['heel'][0]
+        ry, rz = _toes_up(SOLE[pt], psi)
+        return (y - ry, -rz), psi
+
+    t = (u % 1.0) * n
+    if t <= t_st:
+        return stance(t)
+    (y0, z0), p0 = stance(t_st)
+    (y1, z1), p1 = stance(0.0)                        # relative to the hip the next heel strike is the last one's
+    w =(t - t_st) / (n - t_st)
+    e = _ease(w)
+    return (y0 + (y1 - y0) * e, z0 + (z1 - z0) * e + 0.11 * math.sin(math.pi * w)), p0 + (p1 - p0) * _ease(1.6 * w)
+
+
+def walk_leg_ik(hip_z, q):
+    """Planar two-bone IK: thigh and shin X rotations (degrees, + swings back) putting Q at q (y, z), the hip
+    joint at (0, hip_z); the knee bends forward."""
+    dy, dz = q[0], hip_z - q[1]
+    d = min(math.hypot(dy, dz), LEG_THIGH + LEG_SHIN - 1e-4)
+    toward = math.atan2(dy, dz)                       # hip-to-Q direction, from straight down, + back
+    at_hip = math.acos((LEG_THIGH ** 2 + d * d - LEG_SHIN ** 2) / (2 * LEG_THIGH * d))
+    thigh = toward - at_hip
+    ky, kz = LEG_THIGH * math.sin(thigh), hip_z - LEG_THIGH * math.cos(thigh)
+    shin = math.atan2(q[0] - ky, kz - q[1]) - LEG_SHIN_OFF - thigh
+    return math.degrees(thigh), math.degrees(shin)
+
+
 def seq_walk(n):
-    """A key on every frame: legs swing about the hips, the knee bends most mid-swing, the heel lands toes up and
-    pushes off toes down, the pelvis twists with the forward leg and rolls over the standing one, the chest and
-    arms counter-swing. One cycle is two steps; keep its stride and the frame count, or the feet slide in game."""
+    """A key on every frame, the legs by IK so the feet do not slide in game: each foot lands on its heel toes up,
+    rolls flat and pushes off from its toe while its ground contact moves back exactly the game's walk speed per
+    frame (WALK_PX_PER_TICK), then swings forward lifted; the hips ride as high as the planted legs reach (a
+    slight rise mid-stance), the pelvis twists with the forward leg and rolls over the standing one, the chest
+    and arms counter-swing. Change the frame count freely: the stride follows it."""
+    v = WALK_PX_PER_TICK * STRETCH / PPM
+    reach = (LEG_THIGH + LEG_SHIN) * 0.995
+    hip_max = lambda q: q[1] + math.sqrt(max(0.0, reach ** 2 - q[0] ** 2))
+    # place the stance under the hip so the hips stand equally high where Q lands and where it leaves the ground
+    land, leave = walk_foot(0.0, n, v)[0], walk_foot(WALK_STANCE, n, v)[0]
+    lo, hi = -leave[0], -land[0]
+    for _ in range(40):
+        shift = (lo + hi) / 2
+        if hip_max((land[0] + shift, land[1])) < hip_max((leave[0] + shift, leave[1])):
+            lo = shift
+        else:
+            hi = shift
     keys = []
     for k in range(n + 1):
-        s, c = wave(k, n), wave(k, n, math.pi / 2)
-        pose = {'spine': (4, -9 * s, 0), 'hips': (0, 6 * s, 3 * c), 'head': (-3, 3 * s, 0)}
+        s, c = wave(k, n, math.pi / 2), wave(k, n, math.pi)  # s > 0: the left leg forward; c > 0 it swings forward
+        twist = 6 * s
+        feet = {}
+        hip_z = LEG_HIP - 0.01
+        for side, sgn, ph in (('L', 1, 0.0), ('R', -1, 0.5)):
+            u = (k / n + ph) % 1.0
+            (qy, qz), psi = walk_foot(u, n, v)
+            # the pelvis twist moves this hip joint along y; Q relative to it
+            q = (qy + shift - sgn * BONES['thigh.L'][0][0] * math.sin(math.radians(twist)), qz)
+            feet[side] = (q, psi)
+            if u <= WALK_STANCE:
+                hip_z = min(hip_z, hip_max(q))
+        pose = {'spine': (4, -9 * s, 0), 'hips': (0, twist, 3 * c), 'head': (-3, 3 * s, 0)}
         for side, sgn in (('L', 1), ('R', -1)):
-            ss, cc = sgn * s, sgn * c       # this leg's phase: ss > 0 forward, cc > 0 swinging forward
-            pose[f'thigh.{side}'] = (-28 * ss, 0, 0)
-            pose[f'shin.{side}'] = (6 + 36 * max(0, cc) + 12 * max(0, -ss) * max(0, -cc), 0, 0)
-            pose[f'foot.{side}'] = (12 * max(0, ss) - 22 * max(0, -ss) * max(0, -cc), 0, 0)
+            q, psi = feet[side]
+            thigh, shin = walk_leg_ik(hip_z, q)
+            pose[f'thigh.{side}'] = (thigh, 0, 0)
+            pose[f'shin.{side}'] = (shin, 0, 0)
+            pose[f'foot.{side}'] = (math.degrees(psi) + thigh + shin, 0, 0)   # foot +X lifts the toes
+            ss = sgn * s
             pose[f'upper_arm.{side}'] = (22 * ss, 0, sgn * 5)
             pose[f'forearm.{side}'] = (-12 - 14 * max(0, -ss) - (8 if side == 'R' else 0), 0, 0)
-        keys.append((k, pose, (0, 0, 0), 0.03 * abs(c) - 0.01))
+        keys.append((k, pose, (0, 0, 0), hip_z - LEG_HIP))
     return keys
 
 

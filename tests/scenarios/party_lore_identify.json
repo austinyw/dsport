@@ -1,0 +1,52 @@
+{
+  "name": "party_lore_identify",
+  "about": "BG2-style party lore auto-identification (task party-lore-rule): lore.2da gives per-level class lore (preserver/thief/psionicist 3, warrior/priest 1) and lorebon.2da adds the BG2 INT/WIS bonus at runtime (Actor::RefreshPCStats). Pregens carry their starting base lore (CRE 0x66). Seline (preserver 3, INT 18, WIS 12) starts at lore 19 (base 9 + 10): inspecting an unidentified +1 Axe (DI02284, LoreToID 25) leaves it unidentified; after LUCommon.SetupLore adds two levels (base 15, modified 25), inspecting it in the inventory auto-identifies it and shows its real name.",
+  "start": {
+    "area": "D1RG1A",
+    "pos": [2248, 1650],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 90,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "py": "from ie_stats import IE_LORE\nexpected = [(1, 3, -7), (2, 9, 19), (3, 8, 11), (4, 9, 16)]\nfor pc, exp_base, exp_mod in expected:\n    base = GemRB.GetPlayerStat(pc, IE_LORE, 1)\n    mod = GemRB.GetPlayerStat(pc, IE_LORE)\n    print('pc', pc, 'base', base, 'mod', mod)\n    assert (base, mod) == (exp_base, exp_mod), (pc, base, mod, exp_base, exp_mod)",
+      "label": "all four pregens have base lore from lore.2da and modified lore with lorebon.2da INT/WIS bonuses"
+    },
+    {
+      "py": "from ie_slots import SLOT_INVENTORY\nimport GUIINV, InventoryCommon\nGemRB.CreateItem(2, 'DI02284')\nGemRB.GameSelectPCSingle(2)\nslots = [s for s in GemRB.GetSlots(2, SLOT_INVENTORY) if (GemRB.GetSlotItem(2, s) or {}).get('ItemResRef', '').upper() == 'DI02284']\nassert len(slots) == 1, slots\ns = slots[0]\nit = GemRB.GetSlotItem(2, s)\nassert not (it['Flags'] & 1), 'axe arrived identified'\nGUIINV.OpenInventoryWindow()\nInventoryCommon.OpenItemInfoWindow(it, 2)",
+      "label": "Seline (lore 19) inspects the unidentified +1 Axe (LoreToID 25) in her inventory"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "py": "from ie_slots import SLOT_INVENTORY\nimport LUCommon\nslots = [s for s in GemRB.GetSlots(2, SLOT_INVENTORY) if (GemRB.GetSlotItem(2, s) or {}).get('ItemResRef', '').upper() == 'DI02284']\nit = GemRB.GetSlotItem(2, slots[0])\nassert not (it['Flags'] & 1), 'axe auto-identified at lore 19 < 25'\nLUCommon.SetupLore(2, [2, 0, 0])",
+      "label": "axe stays unidentified at lore 19; Seline gains 2 levels of lore via LUCommon.SetupLore"
+    },
+    {
+      "key": "enter"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "py": "from ie_stats import IE_LORE\nfrom ie_slots import SLOT_INVENTORY\nimport InventoryCommon\nbase = GemRB.GetPlayerStat(2, IE_LORE, 1)\nmod = GemRB.GetPlayerStat(2, IE_LORE)\nprint('Seline after +2 levels: base', base, 'mod', mod)\nassert (base, mod) == (15, 25), (base, mod)\nslots = [s for s in GemRB.GetSlots(2, SLOT_INVENTORY) if (GemRB.GetSlotItem(2, s) or {}).get('ItemResRef', '').upper() == 'DI02284']\nit = GemRB.GetSlotItem(2, slots[0])\nInventoryCommon.OpenItemInfoWindow(it, 2)",
+      "label": "at lore 25 (base 15 + INT 10), inspecting the +1 Axe auto-identifies it"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "py": "from ie_slots import SLOT_INVENTORY\nslots = [s for s in GemRB.GetSlots(2, SLOT_INVENTORY) if (GemRB.GetSlotItem(2, s) or {}).get('ItemResRef', '').upper() == 'DI02284']\nit = GemRB.GetSlotItem(2, slots[0])\nassert it['Flags'] & 1, 'axe not auto-identified at lore 25'\nreal = GemRB.GetString(GemRB.GetItem('DI02284')['ItemNameIdentified'])\nprint('identified:', real)\nassert '+1' in real, real",
+      "label": "the +1 Axe now has IE_INV_ITEM_IDENTIFIED set"
+    },
+    {
+      "shot": "lore_identified"
+    }
+  ]
+}
