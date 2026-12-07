@@ -40,4 +40,4 @@ generated:
 2. Open the issue on `gemrb/gemrb` from `D:\Downloads\gemrb\pr-text\issue-fadefromcolor-underflow.md`, fill in `#<issue>` in `pr-fadefromcolor-underflow.md`, open the PR, and update `#<number>` in the issue body.
 
 ## Submitted (2026-12-07)
-Submitted by the user 2026-12-07 (`pr-textatch-2026-12-07b\submit.ps1`): issue https://github.com/gemrb/gemrb/issues/2652, PR https://github.com/gemrb/gemrb/pull/2653, open; PR head `3100e2517` = local branch; PR body starts `Fixes #2652`; the issue ends with `A fix is ready: PR #2653.` Recorded in [GemRB reference](/reference/gemrb-reference.md).
+Submitted by the user 2026-12-07 (`pr-text\batch-2026-12-07b\submit.ps1`): issue https://github.com/gemrb/gemrb/issues/2652, PR https://github.com/gemrb/gemrb/pull/2653, open; PR head `3100e2517` = local branch; PR body starts `Fixes #2652`; the issue ends with `A fix is ready: PR #2653.` Recorded in [GemRB reference](/reference/gemrb-reference.md).
