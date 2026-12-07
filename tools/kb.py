@@ -40,6 +40,10 @@ PIT_RARE2 = 0.1    # words found in at most PIT_RARE of the dsport bundle's file
 PIT_SHARE = 0.3    # (2 rare among the bullets) carrying PIT_SHARE of the query's bullet idf, one of them in at most
 PIT_MAX = 3        # PIT_RARE2 of the bundle, 2 of them title words outside a slug; or with PIT_PHRASES title
 PIT_PHRASES = 2    # phrases (adjacent title words) each in at most PIT_RARE2 of the bundle; at most PIT_MAX bullets
+PER_ENTRY = {'gemrb-facts.md'}   # read_first needs one bullet of these to hold ENTRY_WORDS distinct task words
+ENTRY_WORDS = 4    # carrying ENTRY_SHARE of the query's weight, and points at it (read-first-ui-mix-facts-misfire,
+ENTRY_SHARE = 0.25 # 2026-12-06): the whole file matched on words spread over unrelated entries; of 19 lines the 8
+                   # fits' bullets held 4-8 words at 0.27-0.93, the loose ones 2-3 words, or 4-5 common ones at 0.14-0.19
 SRCS = ('dsport', 'gemrb', 'doc', 'pitfalls')
 STOP = set('a an and are as at be by for from in into is it its of on or the to with without one when '
            'not no do does all every each this that than then via per new use'.split())
@@ -160,6 +164,40 @@ def _rank(units, pats):
         w = weight(found)    # last key field: the query's weight this unit carries (read_first's floor)
         out.append(((all_td, round(w, 2), head, count, round(w / total, 3)), sum(found), best, info))
     return out
+
+
+def _entries(lines, start):
+    """(first, end) line index of each top-level bullet with its indented continuation lines."""
+    out = []
+    for i in range(start, len(lines)):
+        if lines[i].startswith('- '):
+            j = i + 1
+            while j < len(lines) and lines[j].startswith('  '):
+                j += 1
+            out.append((i, j))
+    return out
+
+
+def entry_hit(p, words):
+    """(share, 1-based line, heading) of the PER_ENTRY file's best bullet: the most query weight (idf over the
+    dsport bundle's files, as search weighs) among the bullets holding ENTRY_WORDS distinct task words (a word
+    another task word is a prefix of counts once: 'pos' and 'position'); share 0 when no bullet holds that many."""
+    words = [w for w in words if not any(v != w and w.lower().startswith(v.lower()) for v in words)]
+    pats = _pats(words)
+    texts = ['\n'.join(_read(f)) for f in _files('dsport', roots()['dsport'], False)]
+    n = len(texts) + 1
+    idf = [math.log((n + 1) / (sum(1 for t in texts if q.search(t)) + 0.5)) for q in pats]
+    total = sum(idf) or 1
+    lines = _read(p)
+    start = _meta(lines)[2]
+    best = (0, start)
+    for i, j in _entries(lines, start):
+        s = ' '.join(lines[i:j])
+        m = [k for k, q in enumerate(pats) if q.search(s)]
+        w = sum(idf[k] for k in m) / total
+        if len(m) >= ENTRY_WORDS and w > best[0]:
+            best = (w, i)
+    return round(best[0], 3), best[1] + 1, _heading_for(_headings(lines, start, False), best[1], '')
 
 
 def _heading_for(heads, i, fallback):
@@ -373,7 +411,14 @@ def read_first(slug, n=READ_FIRST, floor=FLOOR):
     found = {src: [h for h in search(words, (src,), n + 2)[0]
                    if h[0][4] >= floor and os.path.basename(h[2]) != 'index.md']    # an index only lists pages
              for src in ('dsport', 'gemrb')}
-    ds = found['dsport']
+    ds = []
+    for h in found['dsport']:
+        if os.path.basename(h[2]) in PER_ENTRY:    # point at its best bullet, or drop it (see ENTRY_WORDS)
+            w, ln, head = entry_hit(h[2], words)
+            if w < ENTRY_SHARE:
+                continue
+            h = h[:3] + (ln, head) + h[5:]
+        ds.append(h)
     if ds:
         add(ds[0][2], _line(ds[0][2], ds[0][3], ds[0][4]))
     # no `GemRB side:` fallback (read-first-gemrb-page, 2026-12-05): it named the same overview page for a whole
@@ -500,6 +545,12 @@ def selftest():
         check(_cmd(p, 13), '  (read: tools/kb.py --section %s:12)' % _show(p), 'READ FIRST command from the heading')
         check(section(p + ':99')[0].endswith('past the end (18 lines)'), True, 'past end')
         check(section(p, 'zzz')[0].startswith('no heading'), True, 'missing heading')
+    facts = os.path.join(roots()['dsport'], 'engine', 'gemrb-facts.md')
+    if os.path.isfile(facts):    # the PER_ENTRY gate on the real file (read-first-ui-mix-facts-misfire)
+        check(entry_hit(facts, 'darksun override scenarios ui mix journal window frame'.split())[0], 0,
+              'old ui-journal-window words: no facts bullet (was the CaseSensitive line)')
+        w, ln, _ = entry_hit(facts, 'upstream gemrb deleting button unbinds global hotkey key'.split())
+        check((w >= ENTRY_SHARE, 'global hotkey' in _read(facts)[ln - 1]), (True, True), 'hotkey task: its own bullet')
     print('selftest ok' if ok else 'selftest FAILED')
     return 0 if ok else 1
 
