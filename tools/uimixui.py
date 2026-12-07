@@ -1,0 +1,176 @@
+"""UI-mix art: the DS pieces the new in-game windows are built from (task art-ui-panels).
+
+The chosen layout is mockup A, BG2 columns (tools/uimix_mockups.py, .okf/ideas/ui-mix.md): a menu
+button column left, a portrait column right, the message log and the action bar in a bottom panel, plus
+the journal, map, record and spellbook windows. Their sizes follow the screen (logical height 720-1440,
+width = height x the desktop aspect, DSOptions), and GemRB 0.9.5 can neither scale nor tile a picture:
+View::DrawBackground blits a background at the view's top-left, clipped to the view (View.cpp:239-247,
+257-274). So a panel of any size is put together at run time (DSUIMix.Frame) from pieces written here:
+
+  DSUS<k>.png    the stone panel (dialogui's panel, BMP 3007 / DS2 12003, nine-sliced at SCALE 3, rim RIM
+                 px) without its right and bottom rims, BG_SIZES[k]; the window background, cut by the
+                 window's own edge. DSUIMix takes the smallest (by area) that covers the window.
+  DSUSRR.png     the right rim strip (top-right corner, then the rim): RIM x MAX_H, a button's background
+  DSUSRB.png     the bottom rim strip (bottom-left corner, then the rim): MAX_W x RIM
+  DSUSCBR.png    the bottom-right corner, RIM x RIM
+  DSI<id>.bam    every ICON of the game as a BTN x BTN button (frames: 0 up, 1 pressed, 2 selected with a
+                 DS gold rim, 3 disabled). ICONs from FRAMED on carry their own stone frame and are scaled to
+                 fill it; the others sit in DS1's 34x34 slot box (ICON SLOT) at 3x, as in the mockups.
+                 DS2 lacks the action icons 6001/6003/6005/6010; each UI task picks ids the game has.
+  DSUPFRM.png    the portrait frame (BMP 12000, DS1's inventory frame, 48x47) at 2x
+
+Called by build_game.extract (Stage A, the art is the game's, so it is built, not committed).
+Standalone: uimixui.py <game dir> <out dir>         the pieces
+            uimixui.py --sheet <game dir> <pieces dir> <png>   a contact sheet (frame, rims, mockup icons)
+"""
+import os, sys
+sys.path.insert(0, os.path.dirname(__file__))
+from gff import GFF, game_file
+import dsimg
+
+SCALE = 3                         # dialogui.SCALE: the panel at 3x, like the dialog window
+RIM = 24                          # dialogui.RIM (8) x SCALE: the stone's rim on screen
+MAX_W, MAX_H = 3840, 1600         # the largest window: height 1440 at up to 2.67:1 (DSOptions.HEIGHTS)
+# window backgrounds, smallest first (DSUIMix.BG_SIZES): a menu/portrait column, a bottom bar, a dialog-
+# sized window, a large one, and the whole screen
+BG_SIZES = ((400, MAX_H), (MAX_W, 400), (1024, 768), (1600, 1200), (MAX_W, MAX_H))
+PREFIX = 'DSUS'                   # stone; DSUIMix.KITS
+BTN = 68                          # icon button size (the mockups' slots)
+SLOT, FRAMED = 11100, 10000       # uimix_mockups: the slot box ICON; ICONs from FRAMED carry a frame
+PORT_FRAME = 12000                # BMP: DS1's 48x47 inventory portrait frame
+GOLD = (251, 211, 69, 255)        # storeui.GOLD: the selected rim
+
+
+def panel_pieces(panel):
+    """The stone panel -> {name: image}: the window backgrounds, the right and bottom rim strips and the
+    bottom-right corner. Every piece is cut from one nine-slice, so its tiles line up with the others'."""
+    from dialogui import nine_slice
+    big = nine_slice(panel, MAX_W + RIM, MAX_H + RIM, scale=SCALE)
+    out = {f'{PREFIX}{k}': big.crop((0, 0, w, h)) for k, (w, h) in enumerate(BG_SIZES)}
+    out[PREFIX + 'RR'] = big.crop((MAX_W, 0, MAX_W + RIM, MAX_H))
+    out[PREFIX + 'RB'] = big.crop((0, MAX_H, MAX_W, MAX_H + RIM))
+    out[PREFIX + 'CBR'] = big.crop((MAX_W, MAX_H, MAX_W + RIM, MAX_H + RIM))
+    return out
+
+
+def chunk(res, pal, kind, n):
+    """-> RGBA image of chunk `kind` `n`; RLE frames are stored bottom-up, so they are flipped."""
+    f = dsimg.decode(res.get(kind, n))
+    if f.kind == 'RLE':
+        f = dsimg.flipped(f)
+    return f.to_image(pal).convert('RGBA')
+
+
+def icon_face(res, pal, icon, slot_box):
+    """ICON `icon` as a BTN x BTN button face (uimix_mockups.Art.slot)."""
+    from PIL import Image
+    im = chunk(res, pal, 'ICON', icon)
+    if icon >= FRAMED or slot_box is None:
+        return im.resize((BTN, BTN), Image.NEAREST)
+    out = slot_box.copy()
+    k = 3 if im.width * 3 <= BTN - 8 and im.height * 3 <= BTN - 8 else 2
+    ic = im.resize((im.width * k, im.height * k), Image.NEAREST)
+    out.alpha_composite(ic, ((BTN - ic.width) // 2, (BTN - ic.height) // 2))
+    return out
+
+
+def icon_frames(face):
+    """-> [up, pressed, selected, disabled] (storeui's pressed/disabled looks, the gold selected rim)."""
+    from PIL import ImageDraw
+    from storeui import _disabled, _pressed
+    sel = face.copy()
+    d = ImageDraw.Draw(sel)
+    for i in range(3):
+        d.rectangle((i, i, BTN - 1 - i, BTN - 1 - i), outline=GOLD)
+    return [face, _pressed(face), sel, _disabled(face)]
+
+
+def art(game_dir, out_dir):
+    """Write the UI-mix pieces of the game (DS1 or DS2) into out_dir; -> the resrefs written."""
+    from PIL import Image
+    from dialogui import panel_art
+    from storeui import _write_bam
+    res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
+    pal = dsimg.palette(res.get('PAL ', 1000))
+    written = []
+    for name, im in panel_pieces(panel_art(game_dir)).items():
+        im.save(os.path.join(out_dir, name.lower() + '.png'))
+        written.append(name)
+    icons = sorted(res.types.get('ICON', {}))
+    slot_box = chunk(res, pal, 'ICON', SLOT).resize((BTN, BTN), Image.NEAREST) if SLOT in icons else None
+    for icon in icons:
+        try:
+            face = icon_face(res, pal, icon, slot_box)
+        except Exception as e:                        # an ICON that does not decode: skip it, say which
+            print(f'uimixui: ICON {icon} skipped ({e})')
+            continue
+        _write_bam(os.path.join(out_dir, f'dsi{icon}.bam'), icon_frames(face))
+        written.append(f'DSI{icon}')
+    if PORT_FRAME in res.types['BMP ']:
+        fr = chunk(res, pal, 'BMP ', PORT_FRAME)
+        fr.resize((fr.width * 2, fr.height * 2), Image.NEAREST).save(os.path.join(out_dir, 'dsupfrm.png'))
+        written.append('DSUPFRM')
+    return written
+
+
+def sheet(game_dir, pieces_dir, path, icons=(10105, 11105, 11102, 10100, 11103, 11104, 10103, 10102,
+                                             6001, 10111, 6003, 6005, 3044, 10112, 6010)):
+    """A contact sheet: a 600 x 300 frame assembled from the written pieces as DSUIMix.Frame does, each rim
+    piece, the portrait frame, and the given icons in their four BAM frames (drawn from the game data by
+    the functions the BAMs are written with; the menu and action icons of mockup A by default)."""
+    from PIL import Image, ImageDraw
+    load = lambda n: Image.open(os.path.join(pieces_dir, n.lower() + '.png')).convert('RGBA')
+    res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
+    pal = dsimg.palette(res.get('PAL ', 1000))
+    have = res.types.get('ICON', {})
+    slot_box = chunk(res, pal, 'ICON', SLOT).resize((BTN, BTN), Image.NEAREST) if SLOT in have else None
+    W = 1400
+    out = Image.new('RGBA', (W, 1100), (40, 40, 48, 255))
+    d = ImageDraw.Draw(out)
+    # a framed 600 x 300 window, put together like DSUIMix.Frame
+    w, h = 600, 300
+    k = min((bw * bh, k) for k, (bw, bh) in enumerate(BG_SIZES) if bw >= w and bh >= h)[1]   # DSUIMix.Background
+    win = load(f'{PREFIX}{k}').crop((0, 0, w, h))
+    win.alpha_composite(load(PREFIX + 'RR').crop((0, 0, RIM, h - RIM)), (w - RIM, 0))
+    win.alpha_composite(load(PREFIX + 'RB').crop((0, 0, w - RIM, RIM)), (0, h - RIM))
+    win.alpha_composite(load(PREFIX + 'CBR'), (w - RIM, h - RIM))
+    out.alpha_composite(win, (20, 40))
+    d.text((20, 20), f'Frame 600x300 = {PREFIX}{k} + {PREFIX}RR + {PREFIX}RB + {PREFIX}CBR', fill='white')
+    x, y = 660, 40
+    for n in (PREFIX + 'RR', PREFIX + 'CBR', 'DSUPFRM', PREFIX + 'RB'):
+        if not os.path.exists(os.path.join(pieces_dir, n.lower() + '.png')):
+            continue
+        full = load(n)
+        im = full.crop((0, 0, min(full.width, W - 680), min(full.height, 300)))
+        if x + im.width > W - 20:                     # the long bottom strip goes on its own line
+            x, y = 660, 300
+        out.alpha_composite(im, (x, y))
+        d.text((x, y - 20), f'{n} {full.width}x{full.height}', fill='white')
+        x += max(im.width, 150) + 30
+    y = 380
+    d.text((20, y), 'Icons DSI<id>: up, pressed, selected, disabled', fill='white')
+    y += 24
+    col = 0
+    for n in icons:
+        if n not in have or not os.path.exists(os.path.join(pieces_dir, f'dsi{n}.bam')):
+            continue
+        x0 = 20 + col * 340
+        d.text((x0, y), f'DSI{n}', fill='white')
+        for i, im in enumerate(icon_frames(icon_face(res, pal, n, slot_box))):
+            out.alpha_composite(im, (x0 + i * (BTN + 6), y + 16))
+        col += 1
+        if col == 4:
+            col, y = 0, y + BTN + 40
+    out.convert('RGB').save(path)
+    return path
+
+
+if __name__ == '__main__':
+    if len(sys.argv) == 5 and sys.argv[1] == '--sheet':
+        print(sheet(sys.argv[2], sys.argv[3], sys.argv[4]))
+    elif len(sys.argv) == 3:
+        os.makedirs(sys.argv[2], exist_ok=True)
+        n = art(sys.argv[1], sys.argv[2])
+        print(f'{len(n)} pieces -> {sys.argv[2]} ({sum(x.startswith("DSI") for x in n)} icons)')
+    else:
+        sys.exit(__doc__)

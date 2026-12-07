@@ -1,0 +1,27 @@
+{
+  "name": "harness_aim_creature_walking",
+  "covers_existing": "a harness self-test: --prove runs this checkout's DSHarness.py on both sides, so a DSHarness-only fix cannot fail on prove-base; verified by running with slot 1 vs slot 0 on a quiet machine (task aim-creature-click-player1-queue)",
+  "about": "Harness check (aim-creature-click-player1-queue): click creature DS66_10 in D1RG26 immediately after a long move step while Player1 is still walking. With ExecuteString(..., 1), MoveViewObject and SaveObjectLocation queue behind Player1's MoveToPoint walk and Aim waits until the walk finishes (or hits the 60-tick floor). With slot 0, Aim completes within a few ticks and opens G0600001.",
+  "start": {
+    "area": "D1RG26",
+    "pos": [4504, 4280],
+    "globals": {
+      "GF261": 0,
+      "GF254": 0
+    },
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "watch": ["GF254"],
+  "timeout": 40,
+  "steps": [
+    {"move": [4808, 3990], "time": 200},
+    {"click": "DS66_10"},
+    {"dialog": "G0600001"},
+    {"say": "Never mind"},
+    {"continue": true},
+    {"wait": 500},
+    {"expect": "Global(\"GF254\",\"GLOBAL\",1)", "label": "clicking DS66_10 mid-walk opened the talk and set GF254"}
+  ]
+}

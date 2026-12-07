@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: an unclosed action parameter is copied past the end of the string'
 description: 'GenerateActionCore''s action-parameter case (ActionOverride) copies src into a 257-char std::string until ")" or "," with no end-of-string or length check, so "ActionOverride(Player1,SmallWait(1)" reads heap memory past the string (and can write past the buffer).'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 6
 size: S
 depends_on: []
@@ -69,3 +69,6 @@ Reasons: the verifier passed it, but session.py finish refused: : run `& "D:\Dow
 
 ### Worker note (2026-12-05)
 - The verifier passed; the branch was then merged to main (33b7edf, with the probe and texts), but the task was left `open`. Nothing left to do: this branch only differs from main by the task state, so the suite gate (`HEAD...branch`) has no build input or test to check. Re-checked: `verify_none` is present.
+
+## Submitted (2026-12-07)
+Submitted by the user 2026-12-07: issue https://github.com/gemrb/gemrb/issues/2650, PR https://github.com/gemrb/gemrb/pull/2651 (open), head `90042dcb5`. See [upstream-pr-submit-1207](/tasks/upstream-pr-submit-1207.md).
