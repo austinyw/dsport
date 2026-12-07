@@ -6,11 +6,13 @@ usage: install.py --game ds1 --source "<DS1 dir>" --gemrb "<GemRB dir>"
 
 --source   the DS1 install (GOG: the folder with DSUN.EXE, GPLDATA.GFF, RGN*.GFF; Steam: games\Dark Sun-ENG or the
            "Dungeons & Dragons Dark Sun Series" folder, whose GAME\DARKSUN is used)
---gemrb    a stock GemRB install (gemrb.exe, plugins/, GUIScripts/, demo/); nothing is written into it
+--gemrb    a stock GemRB install; nothing is written into it. The Windows zip folder (gemrb.exe, plugins/,
+           GUIScripts/, demo/), a Linux prefix (/usr, /usr/local: bin/gemrb, lib/gemrb/plugins, share/gemrb) or the
+           macOS gemrb.app (or the folder holding it); paths.gemrb_layout tells them apart
 --ds2      optional DS2 install (GOG folder, Steam games\Dark Sun 2 or the series folder): its portraits are offered too
 --work     intermediate files (default dsport/work): <work>/extract/ds1/records (item/monster records),
            <work>/ds1/src (the plaintext sources, Stage A), <work>/ds1/merged (src + patches, Stage B)
---out      the playable game and its cfg (default dsport/build); launch: gemrb.exe -c <out>/darksun-ds1.cfg
+--out      the playable game and its cfg (default dsport/build); launch: <gemrb binary> -c <out>/darksun-ds1.cfg
 --res      play resolution (default: the desktop's aspect at height 1080, fullscreen, see tools/resolution.py)
 --fluidsynth  FluidSynth to render the music with (default: on PATH, or fetched by tools/fetch_fluidsynth.py
            on Windows); its instruments are Windows' gm.dls, else the free GeneralUser GS soundfont (fetched)
@@ -30,8 +32,8 @@ KNOWN = {'ds1': {                                          # GOG Dark Sun: Shatt
     'RESOURCE.GFF': '85d0afe53d40f6f1fa0285041531aeee153f170088826a87d1d3b976b5716179',
     'SEGOBJEX.GFF': '8e9fd18debaa6389621dc72586c63465b88f40234637fd461a3ac84f911397ce',
 }}
-GEMRB_NEEDS = ('gemrb.exe', 'plugins', 'GUIScripts', os.path.join('GUIScripts', 'demo'), 'demo',
-               os.path.join('demo', 'dialog.tlk'), os.path.join('demo', 'override'))
+GEMRB_DATA_NEEDS = ('GUIScripts', os.path.join('GUIScripts', 'demo'), 'demo',   # below paths.GEMRB_DATA
+                    os.path.join('demo', 'dialog.tlk'), os.path.join('demo', 'override'))
 
 
 def find(d, name):
@@ -78,11 +80,21 @@ def verify_source(game, src):
           + (f'; WARNING: not the known release: {", ".join(bad)}' if bad else '; known release'))
 
 
-def verify_gemrb(d):
-    missing = [n for n in GEMRB_NEEDS if not os.path.exists(os.path.join(d, n))]
+def verify_gemrb(paths):
+    """The binary, plugins and data folders paths.gemrb_layout found under --gemrb all exist."""
+    need = [paths.GEMRB_BIN, paths.GEMRB_PLUGINS] + [os.path.join(paths.GEMRB_DATA, n) for n in GEMRB_DATA_NEEDS]
+    missing = [n for n in need if not os.path.exists(n)]
     if missing:
-        sys.exit(f'--gemrb {d}: missing {", ".join(missing)}')
-    print(f'gemrb: {d}')
+        sys.exit(f'--gemrb {paths.GEMRB}: missing {", ".join(missing)}')
+    print(f'gemrb: {paths.GEMRB_BIN}, plugins {paths.GEMRB_PLUGINS}, data {paths.GEMRB_DATA}')
+
+
+def launch_command(binary, cfg):
+    """The command that starts the game, quoted for this OS's shell."""
+    if os.name == 'nt':
+        return subprocess.list2cmdline([binary, '-c', cfg])
+    import shlex
+    return shlex.join([binary, '-c', cfg])
 
 
 def get_music_synth():
@@ -134,7 +146,7 @@ def main(argv):
     sys.path.insert(0, HERE)
     import paths
     if not a.no_verify:
-        verify_gemrb(paths.GEMRB)
+        verify_gemrb(paths)
         if a.stage != 'b':
             verify_source(a.game, paths.DS1_DATA)
     if a.stage != 'b':
@@ -148,7 +160,7 @@ def main(argv):
         build_game.extract()
     if a.stage != 'a':
         build_game.compile_game()
-        print(f'done: {paths.GEMRB}{os.sep}gemrb.exe -c {paths.CFG}')
+        print(f'done: {launch_command(paths.GEMRB_BIN, paths.CFG)}')
 
 
 if __name__ == '__main__':
