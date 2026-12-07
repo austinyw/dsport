@@ -52,7 +52,7 @@ BASE = {
                       req={'STR': 13, 'DEX': 13, 'CON': 14, 'WIS': 14}, prime=['STR', 'DEX', 'WIS'],
                       xp=_X(22, 45, 90, 180, 360, 750, 1500, 3000, 6000, 9000, 12000, 15000, 18000, 21000, 24000,
                             27000, 30000, 33000, 36000)),
-    'psionicist': dict(row='CLASS13', id=22, name='Psionicist', hp='HPPSI', save='SAVEROG', mcwas=0, use=0,
+    'psionicist': dict(row='CLASS13', id=22, name='Psionicist', hp='HPPSI', save='SAVEROG', mcwas=0, use=0x40,
                        req={'CON': 11, 'INT': 12, 'WIS': 15}, prime=['CON', 'WIS'],
                        xp=_X(22, 44, 88, 165, 300, 550, 1000, 2000, 4000, 6000, 8000, 10000, 12000, 15000, 18000,
                              21000, 24000, 27000, 30000)),
@@ -67,6 +67,14 @@ BG2_COMBO = {('fighter', 'preserver'): 7, ('cleric', 'fighter'): 8, ('fighter', 
              ('cleric', 'ranger'): 18}
 BG2_COMBO_USE = {7: 0x2000, 8: 0x4000, 9: 0x20000, 10: 0x10000, 13: 0x80000, 14: 0x100, 15: 0x200, 16: 0x1000,
                  17: 0x8000, 18: 0x400}
+# ITM +0x1E usability bitmask for non-BG2 multi-class combos (unused BG2 Paladin/Monk bits) and preserver-only items
+# (ds1-scroll-preserver-only): every class without a preserver member has a bit set in PRESERVER_ONLY_USE.
+DS_COMBO_USE_OTHER, DS_COMBO_USE_PRESERVER = 0x100000, 0x20000000
+PRESERVER_ONLY_USE = (
+    sum(b['use'] for k, b in BASE.items() if k != 'preserver')
+    | sum(BG2_COMBO_USE[cid] for combo, cid in BG2_COMBO.items() if 'preserver' not in combo)
+    | DS_COMBO_USE_OTHER
+)
 # row-name order = level-stat order (IE_LEVEL, IE_LEVEL2, IE_LEVEL3): BG2's names, else warrior, priest, mage,
 # thief, psionicist
 NAME_ORDER = ['ranger', 'fighter', 'cleric', 'druid', 'preserver', 'thief', 'psionicist']
@@ -118,6 +126,10 @@ WEAPON_PROFS = [   # row, stat, name, description, preserver may use
 # beyond, rangers 2, others 1; at level 1 at most 2, profsmax.2da). Penalties are clskills NO_PROF.
 PROF_SLOTS = {'fighter': (4, 3, 5), 'ranger': (4, 3, 2), 'cleric': (2, 4, 1), 'druid': (2, 4, 1),
               'thief': (2, 4, 1), 'psionicist': (2, 5, 1), 'preserver': (1, 6, 1)}
+# BG2-style lore (task party-lore-rule): per-level class rate (lore.2da, read by LUCommon.SetupLore) and INT/WIS
+# ability bonus (lorebon.2da, read by Interface::ReadAbilityTable and added twice in Actor::RefreshPCStats).
+LORE_RATE = {'preserver': 3, 'thief': 3, 'psionicist': 3, 'fighter': 1, 'cleric': 1, 'druid': 1, 'ranger': 1}
+LORE_BON = [-20] * 7 + [-10] * 3 + [0] * 5 + [3, 5, 7, 10, 12, 15, 20, 25, 30, 35, 40]
 # wspecial.2da rows = stars: to-hit, damage, speed (BG2-style); wspatck.2da extra attacks (-1 = +1/2) by stars x
 # warrior level: 3/2 at 7 (2e PHB), a specialist one step ahead
 WSPECIAL = [(0, 0, 0), (0, 0, 0), (1, 2, 0), (2, 2, 0), (2, 3, 0), (3, 4, 0)]
@@ -137,11 +149,12 @@ GLAD_ABILITIES = [('DSGLADPF', 1, [(233, 1, stat) for _r, stat, *_x in WEAPON_PR
 BOUT_CELGOR_SPL, BOUT_CELGOR_FX = 'DSCELGOR', [(15, 25, 1), (0, -9, 16), (268, 1, 1)]
 
 
-def spl(effects, target=1):
+def spl(effects, target=1, timing=1):
     """A minimal SPL V1: one extended header (innate, self) whose feature blocks are `effects` [(opcode, param1,
-    param2)], each permanent (timing 1) on the caster (feature target 1), or with `target` 2 on the preset target:
-    a script's ApplySpellRES casts as its Sender, so target 1 would hit the speaker, not the creature named.
-    GemRB.ApplySpell applies them (Interface::ApplySpell)."""
+    param2)], each permanent (`timing` 1, or 9 = permanent after death for passive kit abilities so opcode 0
+    modifies Generic AC once instead of mutating Base AC) on the caster (feature target 1), or with `target` 2 on
+    the preset target: a script's ApplySpellRES casts as its Sender, so target 1 would hit the speaker, not the
+    creature named. GemRB.ApplySpell applies them (Interface::ApplySpell)."""
     import struct
     hdr = bytearray(0x72)
     hdr[0:8] = b'SPL V1  '
@@ -154,7 +167,7 @@ def spl(effects, target=1):
     struct.pack_into('<HH', ext, 0x02, 4, 0)                  # location innate, range 0
     struct.pack_into('<H', ext, 0x10, 1)                      # level required
     struct.pack_into('<HH', ext, 0x1e, len(effects), 0)
-    feats = b''.join(struct.pack('<HBBiiBBIBB8siiii4x', op, target, 0, p1, p2, 1, 2, 0, 100, 0, b'', 0, 0, 0, 0)
+    feats = b''.join(struct.pack('<HBBiiBBIBB8siiii4x', op, target, 0, p1, p2, timing, 2, 0, 100, 0, b'', 0, 0, 0, 0)
                      for op, p1, p2 in effects)
     return bytes(hdr + ext) + feats
 
@@ -253,6 +266,9 @@ def read_grid(exe_path):
 # 0x5e8fb) has no caller, so DS1 never slows a loaded PC. GemRB halves speed above WEIGHT_ALLOWANCE and stops
 # the PC above twice it, so WEIGHT_ALLOWANCE = max press: full speed for every load DS1 lets a PC carry.
 STR_DAMAGE_OFFSET, STR_HIT_OFFSET, STR_CARRY_OFFSET = 0x49108, 0x49122, 0x490a0
+# Dexterity (dexmod.2da, rows = DEX 0..25): DSUN.EXE's 26-byte missile/reaction and AC tables (DGROUP 0x7dc /
+# 0x7f6 DS1, 0x84c / 0x866 DS2; ref rules-tables.md section 4, combat-flow.md section 4).
+DEX_MISSILE_OFFSET, DEX_AC_OFFSET = 0x4913c, 0x49156
 STR_BEND_BARS = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 4, 4, 7, 7, 10, 13, 16, 50, 60, 70, 80, 90, 95, 99]
 
 
@@ -269,10 +285,14 @@ def str_tables(exe_path):
     carry = struct.unpack_from('<52h', exe, STR_CARRY_OFFSET + shift)
     press = [carry[2 * i + 1] // 10 for i in range(26)]
     assert carry[20:22] == (400, 1150) and press[18] == 330 and press[25] == 1750, ('not the DS1 carry table', carry)
+    mis, ac = sb(DEX_MISSILE_OFFSET), sb(DEX_AC_OFFSET)
+    assert mis[18] == 2 and ac[18] == -4 and mis[25] == 5 and ac[25] == -6, ('not the DS1 DEX tables', mis, ac)
     cols = ['TO_HIT', 'DAMAGE', 'BEND_BARS_LIFT_GATES', 'WEIGHT_ALLOWANCE']
     return {'STRMOD.2DA': _table(cols, [(str(i), [hit[i], dmg[i], STR_BEND_BARS[i], press[i]])
                                         for i in range(26)], '0'),
-            'STRMODEX.2DA': _table(cols, [(str(i), [0, 0, 0, 0]) for i in range(101)], '0')}
+            'STRMODEX.2DA': _table(cols, [(str(i), [0, 0, 0, 0]) for i in range(101)], '0'),
+            'DEXMOD.2DA': _table(['REACTION', 'MISSILE', 'AC'], [(str(i), [mis[i], mis[i], ac[i]])
+                                                                 for i in range(26)], '0')}
 
 
 def legal_sets(grid, ds_race):
@@ -327,7 +347,8 @@ def build_model(grid):
         multi = sum(1 << (BASE[k]['id'] - 1) for k in combo)
         hp = BASE[order[0]]['hp']
         classes.append(dict(key='/'.join(order), members=tuple(order), row=row, id=cid, multi=multi, name=name,
-                            hp=hp, save=BASE[order[0]]['save'], mcwas=0, use=BG2_COMBO_USE.get(cid, 0),
+                            hp=hp, save=BASE[order[0]]['save'], mcwas=0,
+                            use=BG2_COMBO_USE.get(cid, DS_COMBO_USE_PRESERVER if 'preserver' in combo else DS_COMBO_USE_OTHER),
                             req=req, prime=[], xp=None))
     classes.sort(key=lambda c: c['id'])
     return classes, race_sets
@@ -576,6 +597,12 @@ def tables(grid, strref, level_cap=LEVEL_CAP):
     out['SKILLDEX.2DA'] = _table(sk_cols, [(str(d), list(skill_dex(d))) for d in range(26)], '0')
     out['SKILLRAC.2DA'] = _table(sk_cols, [(r[1], list(SKILL_RACE.get(r[1], (0,) * 5))) for r in races], '0')
 
+    # lore (task party-lore-rule): lore.2da (RATE per level, LUCommon.SetupLore) and lorebon.2da (INT/WIS bonus,
+    # Actor::RefreshPCStats); overrides the demo's empty lorebon.2da stub
+    lrows = [(BASE[k]['row'], [LORE_RATE[k]]) for k in BASE] + [(GLADIATOR['row'], [LORE_RATE['fighter']])]
+    out['LORE.2DA'] = _table(['RATE'], lrows, '0')
+    out['LOREBON.2DA'] = _table(['VALUE'], [(str(i), [v]) for i, v in enumerate(LORE_BON)], '0')
+
     # kitlist.2da: row 0 reserved, row 1 the gladiator (a fighter kit; UNUSABLE doubles as the IE_KIT value;
     # PROFICIENCY = its weapprof.2da column)
     out['KITLIST.2DA'] = _table(['ROWNAME', 'LOWER', 'MIXED', 'HELP', 'ABILITIES', 'PROFICIENCY', 'UNUSABLE', 'CLASS'], [
@@ -587,7 +614,7 @@ def tables(grid, strref, level_cap=LEVEL_CAP):
         (f'ABILITY{i + 1}', ['AP_' + ref if lv == col else '****' for col in range(1, level_cap + 1)])
         for i, (ref, lv, _fx) in enumerate(GLAD_ABILITIES)], '****')
     for ref, _lv, fx in GLAD_ABILITIES:
-        out[ref + '.SPL'] = spl(fx)
+        out[ref + '.SPL'] = spl(fx, timing=9)
     out[BOUT_CELGOR_SPL + '.SPL'] = spl(BOUT_CELGOR_FX, target=2)
 
     # races.2da: column 3 is ID (engine), 4 USABILITY (itemuse.2da), 8 the favoured class (iwd2 only: 0);
