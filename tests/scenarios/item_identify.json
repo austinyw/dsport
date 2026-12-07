@@ -49,7 +49,11 @@
       "shot": "identify_view"
     },
     {
-      "py": "import GUISTORE\nfrom ie_slots import SLOT_INVENTORY\nw = GUISTORE.HarnessInfo('DI02284', False)\nassert w, 'no item info window for the backpack axe'\nb = w.GetControl(8)\nassert b.QueryText() == '', ('identify button offered in the store item info', b.QueryText())\nassert GUISTORE.CloseInfo(), 'item info did not close'\nslot = [GemRB.GetSlotItem(1, s) for s in GemRB.GetSlots(1, SLOT_INVENTORY) if GemRB.GetSlotItem(1, s)['ItemResRef'].upper() == 'DI02284'][0]\nassert not slot['Flags'] & 1 and GemRB.GameGetPartyGold() == 50, 'item info changed the axe or the gold'\nassert GUISTORE.Selected() == 0, GUISTORE.Selected()",
+      "press": ["WIN_STORE", 20],
+      "right": true
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_slots import SLOT_INVENTORY\nw = GemRB.GetView('WIN_DSITEMINFO')\nassert w,'no item info window for the backpack axe'\nb = w.GetControl(8)\nassert b.QueryText() == '', ('identify button offered in the store item info', b.QueryText())\nassert GUISTORE.CloseInfo(), 'item info did not close'\nslot = [GemRB.GetSlotItem(1, s) for s in GemRB.GetSlots(1, SLOT_INVENTORY) if GemRB.GetSlotItem(1, s)['ItemResRef'].upper() == 'DI02284'][0]\nassert not slot['Flags'] & 1 and GemRB.GameGetPartyGold() == 50, 'item info changed the axe or the gold'\nassert GUISTORE.Selected() == 0, GUISTORE.Selected()",
       "label": "right-clicking the unidentified backpack axe shows its info without an Identify button (task store-ui-service-bugs)"
     },
     {

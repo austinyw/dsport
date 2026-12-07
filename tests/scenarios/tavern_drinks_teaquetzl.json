@@ -27,7 +27,20 @@
       "label": "The Bowyer's store offers Buy & Sell, Drinks and Rooms: four drinks and the DSRUMTEA rumours"
     },
     {
-      "py": "import GUISTORE\nfrom ie_stats import IE_INTOXICATION\nGUISTORE.ShowService(GUISTORE.DRINK)\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.LEFT).IsVisible() and not w.GetControl(GUISTORE.RIGHT).IsVisible(), 'drinks view lists'\nassert w.GetControl(GUISTORE.BTN_BUY).IsVisible() and not w.GetControl(GUISTORE.BTN_SELL).IsVisible(), 'drinks view buttons'\nassert 'Cactus wine' in w.GetControl(GUISTORE.LBL + GUISTORE.LEFT + 3).QueryText()\nintox = GemRB.GetPlayerStat(1, IE_INTOXICATION)\ntext = GUISTORE.HarnessDrink(3)\nprint('rumour:', text)\nassert GemRB.GameGetPartyGold() == 93, GemRB.GameGetPartyGold()\nassert GemRB.GetPlayerStat(1, IE_INTOXICATION) == intox + 25, GemRB.GetPlayerStat(1, IE_INTOXICATION)\nassert len(text) > 40 and 'Nobody' not in text, text",
+      "press": ["WIN_STORE", "Drinks"]
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_stats import IE_INTOXICATION\nassert GUISTORE.S['view'] == GUISTORE.DRINK, GUISTORE.S['view']\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.LEFT).IsVisible() and not w.GetControl(GUISTORE.RIGHT).IsVisible(), 'drinks view lists'\nassert w.GetControl(GUISTORE.BTN_BUY).IsVisible() and not w.GetControl(GUISTORE.BTN_SELL).IsVisible(), 'drinks view buttons'\nassert 'Cactus wine' in w.GetControl(GUISTORE.LBL + GUISTORE.LEFT + 3).QueryText()\nGUISTORE.S['intox'] = GemRB.GetPlayerStat(1, IE_INTOXICATION)",
+      "label": "the Drinks tab lists the drinks, the cactus wine on row 3"
+    },
+    {
+      "press": ["WIN_STORE", 13]
+    },
+    {
+      "press": ["WIN_STORE", 1]
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_stats import IE_INTOXICATION\nintox = GUISTORE.S['intox']\ntext = GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText()\nprint('rumour:', text)\nassert GemRB.GameGetPartyGold() == 93, GemRB.GameGetPartyGold()\nassert GemRB.GetPlayerStat(1, IE_INTOXICATION) == intox + 25, GemRB.GetPlayerStat(1, IE_INTOXICATION)\nassert len(text) > 40 and 'Nobody' not in text, text",
       "label": "buying the cactus wine costs 7 gold, raises intoxication by 25 and tells a rumour"
     },
     {

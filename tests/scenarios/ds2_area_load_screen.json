@@ -1,0 +1,24 @@
+{
+  "name": "ds2_area_load_screen",
+  "about": "The area load screen in the DS2 game (task ds1-loadscreen-upside-down; DS1 side: area_load_screen): the first area's load shows darksun/LoadScreen.py with DS2's clawed hand and orb (BMP 11004, PAL 1002, tools/loadui.py frames DSLD<k>.png) and closes HOLD_MS later. Then the screen is reopened by hand at 40% for the orientation shot: upright like DS2 capture 004 (the dragon's head above, the hand holding the orb from below), the orb lit from the bottom up to 40%. Start as ds2_shake (DS_AREA=1056 skips D2RG38's area-init fade).",
+  "covers_existing": "the orientation is a property of the picture, which no step can read (no pixel check in the harness, GUIScript cannot read a bitmap): the proof is the ds2_area_load_40 shot, upright on the branch and upside down in main's DSLD frames (work/ds2/src/bin/override/DSLD5S.png before the fix); the steps themselves cover the DS2 load screen opening and closing, which main already passes",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG38",
+    "pos": [4150, 312],
+    "pre_globals": {"DS_AREA": 1056}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 800},
+    {"py": "import LoadScreen\nassert LoadScreen._state['shown'] >= 1, 'no load screen for the first area'\nassert LoadScreen._state['frame'] == LoadScreen.STEPS, 'the bar is not full after the load (frame %d)' % LoadScreen._state['frame']\nassert not LoadScreen.IsOpen(), 'the load screen is still up after HOLD_MS'"},
+    {"log": "\\[LoadScreen\\] show DSLD0", "label": "the load screen opened with the empty bar"},
+    {"log": "\\[LoadScreen\\] close", "label": "the load screen closed"},
+    {"py": "import LoadScreen\nLoadScreen.HOLD_MS = 4000\nLoadScreen.StartLoadScreen()\nGemRB.SetVar('Progress', 40)\nLoadScreen._OnProgress()\nassert LoadScreen.IsOpen(), 'the load screen did not open'\nassert LoadScreen._state['frame'] == 4, 'frame %d at 40%%' % LoadScreen._state['frame']", "time": 1000},
+    {"shot": "ds2_area_load_40"},
+    {"py": "import LoadScreen\nGemRB.SetVar('Progress', 100)\nLoadScreen._OnProgress()", "time": 1000},
+    {"wait": 4500},
+    {"py": "import LoadScreen\nassert not LoadScreen.IsOpen(), 'the load screen did not close'\nLoadScreen.HOLD_MS = 500"},
+    {"expect": "AreaCheckObject(\"D2RG38\",Player1)", "label": "the party is in the start area"}
+  ]
+}
