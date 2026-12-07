@@ -78,6 +78,12 @@ def gname_maps(host, owner):
     return {5: 'Player1'}, {5: 'Player1'}     # area-hosted (object not an actor): no object for it
 
 
+def _transform_clicked_ins(i):
+    """REQUEST(9, gname[6|7], ..): a TRANSFORM of the clicked object (actions._transform_clicked)."""
+    return (i.name == 'REQUEST' and len(i.args) > 1 and A._unwrap(i.args[0])[:2] == ('num', 9)
+            and A._unwrap(i.args[1])[:3] in (('var', 'gname', 6), ('var', 'gname', 7)))
+
+
 def area_value(rid):
     return 1000 + rid            # 1042 <-> mas042 (MAS listings are numbered in decimal)
 
@@ -155,7 +161,7 @@ class InitBuilder:
         saved, saved_owner, saved_static = dict(C.GNAME_OBJECT), self.ctx.owner, dict(C.GNAME_STATIC)
         C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(self.gname)
         self.ctx.owner = self.owner
-        if self.host == 'region':                 # a move trigger fires in its own region: gname[4] (region) known
+        if self.host in C.REGION_HOSTS:           # runs only in its own region: gname[4] (region) known
             C.GNAME_STATIC[C.REG_REGION] = self.rid
         try:
             if stop is None:
@@ -176,8 +182,15 @@ class InitBuilder:
         # the known object registers too (GPL 47: the zombie a CLONE made is OTHER when the text returns)
         regs = {k: v for k, v in env.items() if isinstance(k, str) and k.startswith('_reg')}
         ins = self.chunk(key).ins
-        if '_click_owner' in env and any(i.name == 'NEXTTO' for i in ins):
-            regs['_click_owner'] = env['_click_owner']
+        # NEXTTO tests the clicked object; a TRANSFORM of it (actions._transform_clicked) needs to know which.
+        # Only when the dialog can reach that REQUEST(9, gname[6|7], ..): seeding it otherwise makes one
+        # identical dialog copy per clicked object (DS1: S137A2F8 became S137A2F9 and usewith_infopoint
+        # failed; GPL 8@0x0b22 / 0x0b48 / 0x01e1 got a copy per wardrobe and chest info point).
+        if '_click_owner' in env:
+            if any(i.name == 'NEXTTO' for i in ins) or (any(_transform_clicked_ins(i) for i in ins) and C.reads_reg_from(
+                    self.ctx, key[1], addr, 'transform_clicked', [(k[1], a) for k, a in stack],
+                    hit=_transform_clicked_ins)):
+                regs['_click_owner'] = env['_click_owner']
         if env.get('_click_gname7') and any(C.has_call(i, C.click_range_call) for i in ins):
             regs['_click_gname7'] = True
         if env.get('_usewith_item') is not None:     # the item used stays gname[7] in the dialog's code
@@ -766,7 +779,8 @@ def merge_paths(paths):
     return out
 
 
-_SET = re.compile(r'(Set|Increment)Global\("([^"]+)","([^"]+)",-?\d+\)')
+# BitGlobal (a USEWITH registration's bit, actions.usewith_bit) is a write too: it reads only its own variable
+_SET = re.compile(r'(Set|Increment|Bit)Global\("([^"]+)","([^"]+)",-?\d+(?:,\d+)?\)')
 
 
 def drop_dead_sets(acts):
@@ -791,11 +805,17 @@ def drop_dead_sets(acts):
     return out
 
 
-_ARM = re.compile(r'SetGlobal\("(T[A-Z]\d+)","GLOBAL",-?\d+\)$')
+# a trigger arm: SetGlobal, or a USEWITH registration's bit OR (actions.usewith_bit: BitGlobal mode 2)
+_ARM = re.compile(r'(?:SetGlobal\("(T[A-Z]\d+)","GLOBAL",-?\d+\)|BitGlobal\("(T[A-Z]\d+)","GLOBAL",\d+,2\))$')
+
+
+def _arm_var(a):
+    m = _ARM.match(a)
+    return m.group(1) or m.group(2)
 MIN_ARMS = 4            # trigger arms a path must set before they move into a shared arm set (ArmSets)
 # actions that finish within the tick they are queued in: an arm block on the next tick interrupts nothing
 ONE_TICK = {'SetGlobal', 'IncrementGlobal', 'SetGlobalTimer', 'SetGlobalRandom', 'SetGlobalTimerRandom',
-            'AddGlobals', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
+            'AddGlobals', 'BitGlobal', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
             'PlaySound', 'PlaySong', 'SetToken', 'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor',
             'CloseDoor', 'Lock', 'Unlock'}
 
@@ -826,9 +846,13 @@ class ArmSets:
             return acts
         arms = [a for a in real if _ARM.match(a)]
         rest = '\n'.join(a for a in real if not _ARM.match(a))
-        names = collections.Counter(_ARM.match(a).group(1) for a in arms)
-        arms = [a for a in arms if names[_ARM.match(a).group(1)] == 1
-                and f'"{_ARM.match(a).group(1)}"' not in rest]
+        names = collections.Counter(_arm_var(a) for a in arms)
+        # bit ORs on one variable commute, so several may move; a SetGlobal must be the variable's only write
+        ors = {_arm_var(a) for a in arms if a.startswith('BitGlobal')}
+        sets = {_arm_var(a) for a in arms if a.startswith('SetGlobal')}
+        arms = [a for a in arms if (names[_arm_var(a)] == 1 or _arm_var(a) not in sets)
+                and not (_arm_var(a) in ors and _arm_var(a) in sets)
+                and f'"{_arm_var(a)}"' not in rest]
         if len(arms) < MIN_ARMS:
             return acts
         self.paths.append(arms)
@@ -1272,7 +1296,7 @@ def usewith_entry(oid, k, item):
     """Info-point block: arriving after a click with the registered item in the party opens the item dialog."""
     lines = [f'// USEWITH handler {k} of object {oid} (item {item}): a click with the item opens W{oid}', '',
              'IF'] + [f'  {c}' for c in CLICK_ARRIVE] + [
-             f'  Global("{A.trig_var("W", oid)}","GLOBAL",{k})',
+             f'  {A.trig_check("W", oid, k)}',
              f'  PartyHasItem("{C.item_res(item)}")', '  ObjectActionListEmpty(Player1)', 'THEN',
              '  RESPONSE #100', f'    ActionOverride(Player1,StartDialogOverride("W{oid}",Player1))', 'END', '']
     return '\n'.join(lines)
@@ -1282,7 +1306,7 @@ def _use_replies(oid, hs):
     out = []
     for k, item, *_ in hs:
         name = C.ITEM_NAMES.get(item) or f'item {item}'
-        out += [f'  IF ~Global("{A.trig_var("W", oid)}","GLOBAL",{k}) PartyHasItem("{C.item_res(item)}")~ THEN',
+        out += [f'  IF ~{A.trig_check("W", oid, k)} PartyHasItem("{C.item_res(item)}")~ THEN',
                 f'    REPLY ~[Use {name}]~ DO ~SetGlobal("{uw_var(oid)}","GLOBAL",{k})~ EXIT']
     return out
 
@@ -1304,7 +1328,7 @@ def write_usewith_dialogs(ctx, src_dir, assign):
         clicks = clicks_of.get(oid, [])
         uses = _use_replies(oid, hs)
         if any(h[2] == 'actor' for h in hs) or clicks:
-            conds = [('and', [('lit', f'Global("{A.trig_var("W", oid)}","GLOBAL",{k})'),
+            conds = [('and', [('lit', A.trig_check("W", oid, k)),
                               ('lit', f'PartyHasItem("{C.item_res(item)}")')]) for k, item, *_ in hs]
             # a talker's USE/LOOK (DS had separate commands; GemRB's click talks): [Use]/[Look] replies,
             # LOOK only while no USE handler is set (as an info point's click, CLICK_ORDER)
@@ -1825,6 +1849,7 @@ def translate_inits(ctx, regions, src_dir):
     # added (blocks, TODOs) is kept in area_hosted, so it can be taken back and the handler run again as actor.
     area_hosted = {}                           # ((letter, oid), i) -> [(dict, key, entry)] it added
     made = None                                # the current handler's list in area_hosted (None: actor host)
+    via_host = set()                           # ((letter, oid), i) built with ctx.click_host[oid] known
 
     def creature_actors():                     # an item's CLONE also lands in ctx.creatures: it runs no DS<oid>
         return {o for o in ctx.creatures if C.item_res(o) is None}
@@ -1839,7 +1864,9 @@ def translate_inits(ctx, regions, src_dir):
         dialog_calls(ctx, actors, placed_in, blocks, todo, calls_done, call_text)
         pending = [(lk, i) for lk, hs in list(ctx.handlers.items()) for i in range(len(hs)) if (lk, i) not in done]
         if not pending:
-            redo = [hk for hk in area_hosted if hk[0][1] in creature_actors()]
+            # also handlers of an object that a TRANSFORM (in a dialog drained after them) gave an info point
+            redo = [hk for hk in area_hosted if hk[0][1] in creature_actors()
+                    or (hk[0][1] in getattr(ctx, 'click_host', {}) and hk not in via_host)]
             if not redo:
                 break
             for hk in redo:                    # take the area version back; the next pass hosts it on the actor
@@ -1848,6 +1875,7 @@ def translate_inits(ctx, regions, src_dir):
                 (letter, oid), i = hk
                 uw = ctx.usewith_handlers.get(oid, [])
                 uw[:] = [u for u in uw if u[0] != i + 1]
+                click_uw_fallback.difference_update([k for k in click_uw_fallback if k[1] == oid])  # block taken back
                 done.discard(hk)
                 for dlg, hs in ctx.dialog_hosts.items():   # its dialogs' calls run in DS<oid>, not the area/sensor
                     for h in [h for h in hs if h[0] in ('area', 'sensor') and h[1] == oid]:
@@ -1923,8 +1951,13 @@ def translate_inits(ctx, regions, src_dir):
                     for t in h.todo:
                         add(todo, rid, (where, t))
                 continue
+            # an object a TRANSFORM made from an info-point object clicks through that object's info point
+            chost = getattr(ctx, 'click_host', {}).get(oid)
+            coid = chost if chost is not None else oid
             click = host == 'area' and letter in CLICK_ORDER + 'W' and a is not None and hasattr(a, 'region') \
-                and object_boxes(a, ctx.scale, oid)
+                and object_boxes(a, ctx.scale, coid)
+            if chost is not None:
+                via_host.add(((letter, oid), i))
             sensor = host == 'area' and letter in 'LA' and a is not None and hasattr(a, 'region') \
                 and object_points(a, ctx.scale, oid)
             eff_host = 'sensor' if sensor else host
@@ -1943,7 +1976,7 @@ def translate_inits(ctx, regions, src_dir):
                 tail = [f'SetGlobal("{uw_var(oid)}","GLOBAL",0)']
                 ctx.usewith_handlers.setdefault(oid, []).append((i + 1, rng, host, rid, bool(click)))
                 if click:
-                    add(blocks, ('click', (rid, oid)), (-3, usewith_entry(oid, i + 1, rng)))
+                    add(blocks, ('click', (rid, coid)), (-3, usewith_entry(oid, i + 1, rng)))
             elif click:
                 guard = click_guard(letter, oid, usewith=oid in ctx.usewith)
                 if letter == 'U':
@@ -1952,7 +1985,7 @@ def translate_inits(ctx, regions, src_dir):
                     tail = [f'SetGlobal("{uw_var(oid)}","GLOBAL",0)']
                     if (rid, oid) not in click_uw_fallback:
                         click_uw_fallback.add((rid, oid))
-                        add(blocks, ('click', (rid, oid)), (-2.5, click_usewith_fallback(oid)))
+                        add(blocks, ('click', (rid, coid)), (-2.5, click_usewith_fallback(oid)))
             elif letter == 'P':
                 det = pickup_detectors(a, oid) if a is not None else None
                 if det is None:
@@ -1985,12 +2018,12 @@ def translate_inits(ctx, regions, src_dir):
             h.usewith_item = rng if letter == 'W' and getattr(ctx, 'usewith_first', {}).get((oid, ch, off, rng)) == rng \
                 else None
             hu = h.build_handler(ch, off)
-            var = f'Global("{A.trig_var(letter, oid)}","GLOBAL",{i + 1})'
+            var = A.trig_check(letter, oid, i + 1)
             head_text = (f'{kind} handler {i + 1} of object {oid}: GPL {ch}@{off:#06x} (region {rid:02X}); '
                     f'{len(hu)} unit(s), {len(h.todo)} TODO(s).')
             # an actor's resumed block must not interrupt what the handler ordered (GOXY, ...)
             if click:
-                hkey, order = ('click', (rid, oid)), -2 if letter == 'W' else CLICK_ORDER.index(letter)
+                hkey, order = ('click', (rid, coid)), -2 if letter == 'W' else CLICK_ORDER.index(letter)
             elif sensor:
                 hkey, order = ('sensor', (rid, oid)), DISPATCH_ORDER.index(letter)
             else:
