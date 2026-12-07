@@ -1075,23 +1075,50 @@ def box_poly(area, scale, box):
 FACING_EDGE = 192         # pixels: a box this close to a map edge is walked into toward that edge
 
 
+def _strip_blocked(sr, l, t, r, b):
+    """For a box (l, t, r, b) in area pixels, return (north_blocked, south_blocked, west_blocked, east_blocked)
+    from the 16x12 search-map row/column immediately outside each edge (0 = impassable)."""
+    if sr is None:
+        return False, False, False, False
+    sh, sw = sr.shape[:2]
+    cx0, cx1 = max(0, l // 16), min(sw, max(l // 16 + 1, (r + 15) // 16))
+    cy0, cy1 = max(0, t // 12), min(sh, max(t // 12 + 1, (b + 11) // 12))
+    n_blk = cy0 == 0 or bool((sr[cy0 - 1, cx0:cx1] == 0).all())
+    s_blk = cy1 >= sh or bool((sr[cy1, cx0:cx1] == 0).all())
+    w_blk = cx0 == 0 or bool((sr[cy0:cy1, cx0 - 1] == 0).all())
+    e_blk = cx1 >= sw or bool((sr[cy0:cy1, cx1] == 0).all())
+    return n_blk, s_blk, w_blk, e_blk
+
+
 def walk_in_facing(area, scale, polys):
     """DS2 move boxes test the walker's facing (field 32, 0-7 clockwise from north: core.F_DS2_FACING) to fire
     for one walking direction only. GemRB has no facing trigger, so the directions a party can walk into the box
     stand in: a strip wider than tall is crossed north or south, a taller one east or west, and one at a map
-    edge only toward that edge (the Tyr west gate, GPL 137@0x0cd9 `> 4`). Diagonal walks count as the nearest
-    of those. All of `polys` (one handler's boxes) together -> frozenset of directions, or None (a squarish
-    box or none: the facing tests stay TODO)."""
+    edge or backed by a solid wall on `area.sr` (e.g. D2RG39 Exit0 passage down to D2RG3A, ds2-rg39-passage-facing)
+    only toward that edge/wall. Diagonal walks count as the nearest of those. All of `polys` (one handler's boxes)
+    together -> frozenset of directions, or None (a squarish box or none: the facing tests stay TODO)."""
     x0, y0, x1, y1 = area.crop
     W, H = (x1 - x0) * scale, (y1 - y0) * scale
+    sr = getattr(area, 'sr', None)
     dirs = set()
     for p in polys:
         xs, ys = [q[0] for q in p], [q[1] for q in p]
         l, t, r, b = min(xs), min(ys), max(xs), max(ys)
+        n_blk, s_blk, w_blk, e_blk = _strip_blocked(sr, l, t, r, b)
         if r - l >= 2 * (b - t):
-            d = {0} if t < FACING_EDGE else {4} if b > H - FACING_EDGE else {0, 4}
+            if t < FACING_EDGE or (n_blk and not s_blk):
+                d = {0}
+            elif b > H - FACING_EDGE or (s_blk and not n_blk):
+                d = {4}
+            else:
+                d = {0, 4}
         elif b - t >= 2 * (r - l):
-            d = {6} if l < FACING_EDGE else {2} if r > W - FACING_EDGE else {2, 6}
+            if l < FACING_EDGE or (w_blk and not e_blk):
+                d = {6}
+            elif r > W - FACING_EDGE or (e_blk and not w_blk):
+                d = {2}
+            else:
+                d = {2, 6}
         else:
             return None
         dirs |= d
