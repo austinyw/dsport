@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 438cf176: **1579** untranslated GPL sites (no change since dbd07d8c); 548 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 382, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 438cf176: **4560** untranslated GPL sites (no change since d467e2a3); 1168 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 878, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 717 of 935 tasks done (+31 done, +21 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 717 of 936 tasks done (+31 done, +22 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -22,6 +22,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Ready (no open dependencies)
 
+* [DS1 baseline regression: click_far_object, click_look, click_use_creature, creature_equipment, creature_spell_damage, creature_spell_memorize, creature_spell_pick, creature_spell_touch, death_unconscious_band, dialog_trace_stale now fail on main](baseline-regression-2026-12-07-3.md) - main's DS1 baseline lost 10 scenario(s) that passed before; merged since: ds2-rg39-passage-facing, monster-immunities-from-pdfs, journal-escape-stones-ends, upstream-rest-cancels-death-window. (P1, S)
 * [DS2: D2RG43's area init stops every action queue in the area](ds2-d2rg43-init-freeze.md) - After D2RG43's init (MAS 67: three DS428 spawned at the stairs arrival, FadeToColor, ActionOverride Attack, MoveViewPoint, FadeFromColor([20.0],0)) no action runs in the area any more, the area's or the PCs': the party stays frozen after the stairs, and GiveItemCreate / SetGlobal never run. Skipping the init (DS_AREA = 1067) avoids it. (P2, M)
 * [Board: name the actual scenario files in tasks that touch bare tests/scenarios](touches-name-scenario-files.md) - 52 ready tasks list the whole tests/scenarios folder in touches, so one held scenario file blocks all of them; name the files instead. (P2, M)
 * [DS2 dialogs: SET(flag, ASK_YES_NO()) gives no Yes/No choice (148 sites, 143 dialogs)](ds2-ask-yes-no-assigned.md) - dlgbuild turns IF(ASK_YES_NO()) into Yes / No replies, but not the form that stores the answer first, SET(lflag[0], ASK_YES_NO()) then IF(lflag[0]). That site is "assignment not expressible" and the later test is "assumed true", so the dialog runs the Yes branch with no choice. (P3, M)
