@@ -1,6 +1,6 @@
 {
   "name": "linara_hostile_no_healing",
-  "about": "Linara's healing reply needs her friendly (task linara-healing-story-gating): once Gedron turns on the party (DS116's ChangeEnemyAlly, here done directly), a click on her attacks but the Talk button still opens G0680001; its 'What do you say?' menu then lacks 'Can you tend to our wounds and ills?' (translate/stores.scribe_replies guards it with !Allegiance(Myself,ENEMY)). temple_services covers the friendly menu offering it.",
+  "about": "Linara's healing reply needs her friendly (task linara-healing-story-gating): once Gedron turns on the party (DS116's ChangeEnemyAlly, here done directly), a click on her attacks but the Talk button still opens G0680001; its 'What do you say?' menu then lacks 'Can you tend to our wounds and ills?' (translate/stores.scribe_replies guards it with !Allegiance(Myself,ENEMY)). temple_services covers the friendly menu offering it. The talk ends with 'Goodbye.': GemRB runs a transition's actions one choice late, so a scenario ending on the menu leaves the greeting's DT trace write queued (trace var mismatch).",
   "start": {
     "area": "D1RG03",
     "pos": [
@@ -31,6 +31,9 @@
     {
       "no_reply": "tend to our wounds",
       "label": "a hostile Linara's 'What do you say?' menu does not offer healing"
+    },
+    {
+      "say": "Goodbye"
     }
   ]
 }
