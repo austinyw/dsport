@@ -7,7 +7,7 @@ task_state: open
 priority: 4
 size: M
 depends_on: [/tasks/psionics-ds1-rules.md]
-touches: [tools/pregens.py, tools/actors.py, gemrb/GUIScripts/darksun, tests/scenarios]
+touches: [tools/pregens.py, tools/actors.py, gemrb/GUIScripts/darksun/DSPsionics.py, gemrb/GUIScripts/darksun/Game.py, tests/scenarios/psionics_psp_pool.json, .okf/gameplay/psionics.md]
 tags: [ds1, rules, psionics]
 generated:
   by: claude-code/claude-opus-5-5
