@@ -3,7 +3,7 @@ type: task
 title: 'DS2: D2RG43''s area init stops every action queue in the area'
 description: 'After D2RG43''s init (MAS 67: three DS428 spawned at the stairs arrival, FadeToColor, ActionOverride Attack, MoveViewPoint, FadeFromColor([20.0],0)) no action runs in the area any more, the area''s or the PCs'': the party stays frozen after the stairs, and GiveItemCreate / SetGlobal never run. Skipping the init (DS_AREA = 1067) avoids it.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-portal-d2rg44-scenario
 priority: 2
 size: M

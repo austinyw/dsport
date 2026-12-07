@@ -3,7 +3,7 @@ type: task
 title: 'Harness: why the real 2026-12-05 leave garbage off the window was neither clamped nor edge-scrolled'
 description: 'The 2026-12-05 click_look events had the game mouse 30 px above a 720 px window (raw = est - 390) with no clamp and no edge scroll; the simulation clamps it and scrolls. Explain it from the driver note logging the next time it happens.'
 status: draft
-task_state: proposed
+task_state: rejected
 parent: harness-aim-real-cursor
 priority: 4
 size: S

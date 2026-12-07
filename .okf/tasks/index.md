@@ -23,10 +23,12 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Ready (no open dependencies)
 
 * [DS2 scenarios time out under machine load: D2RG44 load stall (ds2_death_give, ds2_journal_end) and slow starts (ds2_allegiance)](ds2-d2rg44-load-hang.md) - Since about 02:30 on 2026-12-06, with 8-16 GemRB instances running, ds2_death_give and ds2_journal_end stall entering D2RG44 past their timeouts and ds2_allegiance reaches ready at 53 s of its 60 s; main fails the same way. Find out where the time goes and make the DS2 suite pass at the machine's slot cap. Merged with harness-ds2-load-timeout and ds2-d2rg44-load-timeout (2026-12-06). (P1, M)
+* [DS2: D2RG43's area init stops every action queue in the area](ds2-d2rg43-init-freeze.md) - After D2RG43's init (MAS 67: three DS428 spawned at the stairs arrival, FadeToColor, ActionOverride Attack, MoveViewPoint, FadeFromColor([20.0],0)) no action runs in the area any more, the area's or the PCs': the party stays frozen after the stairs, and GiveItemCreate / SetGlobal never run. Skipping the init (DS_AREA = 1067) avoids it. (P2, M)
 * [ds2_death_give and ds2_journal_end time out while D2RG44 loads on a busy machine](ds2-d2rg44-load-timeout.md) - Both DS2 scenarios stall entering D2RG44 past their scenario timeout (240 s / 360 s) whenever several workers run GemRB at once; main and other worktrees fail the same way, so the suite gate blocks unrelated branches. (P2, S)
 * [Board: name the actual scenario files in tasks that touch bare tests/scenarios](touches-name-scenario-files.md) - 52 ready tasks list the whole tests/scenarios folder in touches, so one held scenario file blocks all of them; name the files instead. (P2, M)
 * [Death: DS1 knocks a PC out at 0 HP and kills at -10; the port kills at 0](death-unconscious-band.md) - DS1: 0 HP = unconscious (dying), -10 or less = dead, and damage of HP + 10 or more kills outright. GemRB (BG2) kills at 0 HP. The user decides which way the port goes; then build it. (P3, M)
 * [DS2: D2RG39 Old Digs passage down to D2RG3A skipped (facing test, GPL 269@0x01b4)](ds2-rg39-passage-facing.md) - The D2RG39 move box D2RG390B (GPL 269@0x0187, "The passage descends into the dark. Go down?") tests the walker facing == 0/1/2/6/7; the box is a mid-map wide strip (N/S), so `== 0` is mixed and the whole body, TELEPORT(32766, 58, 0, 0) included, stays TODO. (P3, S)
+* [DS1 translation gap: event-cell (gname[1]/[2]) and region (gname[4]) comparisons without a static value](gap-cond-event-cell-region.md) - Comparisons of the event cell gname[1]/[2] where no GETXY precedes (talk/use handlers, dialogs) and of the region gname[4] in scripts shared by several regions stay TODO. (P3, M)
 * [harness combat expects can match an exact attack result](harness-combat-result-exact.md) - A combat expect "result": "Hit" also matches "Critical Hit", so bout_pacing cannot cap a non-critical rampager hit at 12 (2d6). (P3, S)
 * [Harness: run window-free scenarios on SDL's dummy video driver (no window, no GPU)](harness-dummy-video.md) - A probe (2026-12-05) ran 55 DS1 scenarios on a no-OpenGL GemRB with SDL_VIDEODRIVER=dummy: 55/55 pass, 9% less time, no window at all. Make it a harness mode, used automatically for scenarios that send no window input, so each run costs less and more workers fit. (P3, M)
 * [Library runner: default start area, travel SetMap, and remaining non-UI steps](library-runner-travel-and-steps.md) - Extend logic_runner.cpp / lib_ticks.py to support default start area, SetMap on newly loaded areas after LeaveAreaLUA, and log/journal/move/jump steps so DS2 D2RG44 scenarios (ds2_death_clone_loot, ds2_death_give) and ~10 more logic scenarios can move off the windowed harness. (P3, M)
@@ -46,8 +48,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 translator gaps: triage the 16,623 TODO lines of the DS2 build](ds2-translator-gaps.md) - Group the DS2 build's work/ds2/src/todo reasons, file one task per gap worth fixing (with a GPL offset each), and fix the cheap ones. (P4, M)
 * [DS2: move-box facing tests the box shape cannot decide](ds2-walker-facing-rest.md) - bafbuild.walk_in_facing turns the walker-facing test (DS2 field 32) constant when a move box's shape fixes the walking direction; about 40 tests in squarish boxes or mid-map strips (GPL 142, 313, 94, 87, 218, 79, 310, ...) stay TODO "walker facing". Check which matter and find a runtime test for them. (P4, M)
 * [DS2: clicking door 2974 after the wards are off (GPL 137@0x02e1)](ds2-ward-door-look.md) - The LOOK/USE half of GPL 137@0x0001 (COMPARE(obj_special(0x27).0) == door 2974 -> CALL_LOCAL @0x02e1: SET_OTHER(gname[7]), all four field-7 ward bits set -> the stairs prompt @0x050e) is not wired: D2RG32.baf sets TK2974 but no script or dialog reads it. (P4, S)
+* [GemRB looks for a missing fatigmod.2da thousands of times a run](fatigmod-2da-missing.md) - Every DS1 harness run logs "Couldn't find 'fatigmod.2da'" 2000-7700 times (scroll_spell_self 2188, scroll_spell_summons 7660); ship a table or find why it is looked up again and again. (P4, S)
 * [DS1 translation gap: BITSNOOP conditions (53 sites)](gap-cond-bitsnoop.md) - Conditions on BITSNOOP outside the class-mask form that skill-checks.md maps: 121 lines assumed true, 10 bodies skipped. (P4, M)
 * [DS1 translation gap: conditions on engine-computed gnum and arithmetic between globals (72 sites)](gap-cond-engine-gnum.md) - gnum[95]/[85]/[52] hold values the engine computed (44 condition sites, 138 lines assumed true) and WORD+=/-= between globals is not expressible (28). (P4, M)
+* [Translation gap: party money compared with a computed value (gname[10] < lbignum/lnum)](gap-cond-money-computed.md) - Money tests against a local (`gname[10] < lbignum[0]`, `gname[10] >= lnum[0]`) stay TODO in DS1 (8 unique sites) and DS2 (GPL 122/129/144). (P4, S)
 * [DS1 translation gap: which object a register holds (field of special N, 39 sites)](gap-cond-register-is-object.md) - `(special N).72 == name(-M)` switches: GPL124 sets SET_OTHER(gname[8]) and switches on gname[12] (20 sites); gname[8] 9, gname[7] 7. (P4, S)
 * [Why object functions are false in the harness's EvaluateString triggers](harness-evaluatestring-object-functions.md) - In arena_opening, Nearest([ENEMY]), SecondNearest([ENEMY]) and NearestEnemyOf(Player1) evaluated false through GemRB.EvaluateString (area context) while Exists([ENEMY]) was true. Find out why, and whether DSHarness's talker check Name(n,LastTalkedToBy(PlayerN)) is affected. (P4, S)
 * [harness --prove: prove a scenario that tests a change to the test driver](harness-prove-driver-changes.md) - --prove syncs the branch's DSHarness.py and harness.py into the run on main's game, so a scenario testing a driver fix passes on both sides and must claim covers_existing. (P4, S)
@@ -201,21 +205,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * [Submit upstream GemRB PR: GlobalTimer::DoFadeStep FadeFromColor underflow and Update startTime](upstream-fadefromcolor-underflow-submit.md) - Rebase pr-fadefromcolor-underflow onto upstream/master, push to origin, open the GitHub issue and PR on gemrb/gemrb. (P4, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
-
-## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
-
-`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
-
-### ds1
-* [DS1 translation gap: event-cell (gname[1]/[2]) and region (gname[4]) comparisons without a static value](gap-cond-event-cell-region.md) - Comparisons of the event cell gname[1]/[2] where no GETXY precedes (talk/use handlers, dialogs) and of the region gname[4] in scripts shared by several regions stay TODO. (P3, M, from gap-cond-event-registers)
-* [Translation gap: party money compared with a computed value (gname[10] < lbignum/lnum)](gap-cond-money-computed.md) - Money tests against a local (`gname[10] < lbignum[0]`, `gname[10] >= lnum[0]`) stay TODO in DS1 (8 unique sites) and DS2 (GPL 122/129/144). (P4, S, from gap-cond-event-registers)
-
-### ds2
-* [DS2: D2RG43's area init stops every action queue in the area](ds2-d2rg43-init-freeze.md) - After D2RG43's init (MAS 67: three DS428 spawned at the stairs arrival, FadeToColor, ActionOverride Attack, MoveViewPoint, FadeFromColor([20.0],0)) no action runs in the area any more, the area's or the PCs': the party stays frozen after the stairs, and GiveItemCreate / SetGlobal never run. Skipping the init (DS_AREA = 1067) avoids it. (P2, M, from ds2-portal-d2rg44-scenario)
-
-### other
-* [GemRB looks for a missing fatigmod.2da thousands of times a run](fatigmod-2da-missing.md) - Every DS1 harness run logs "Couldn't find 'fatigmod.2da'" 2000-7700 times (scroll_spell_self 2188, scroll_spell_summons 7660); ship a table or find why it is looked up again and again. (P4, S, from ds1-scroll-spell-scenarios)
-* [Harness: why the real 2026-12-05 leave garbage off the window was neither clamped nor edge-scrolled](harness-aim-offwindow-garbage.md) - The 2026-12-05 click_look events had the game mouse 30 px above a 720 px window (raw = est - 390) with no clamp and no edge scroll; the simulation clamps it and scrolls. Explain it from the driver note logging the next time it happens. (P4, S, from harness-aim-real-cursor)
 
 ## Done
 
@@ -927,4 +916,4 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Rejected
 
-39 rejected proposals (`task_state: rejected`).
+40 rejected proposals (`task_state: rejected`).
