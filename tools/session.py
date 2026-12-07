@@ -504,6 +504,41 @@ def remove_worktree(c):
     return True
 
 
+def _refused_lines(problems):
+    """Machine-readable REFUSED lines for workers.py (verifier-gate-refusal-retry)."""
+    lines = []
+    for p in problems:
+        m = re.match(r'^(\w+): no suite receipt ', p)
+        if m:
+            lines.append(f'REFUSED receipt-missing {m.group(1)}')
+            continue
+        m = re.match(r'^(\w+): gate receipt is missing scenario\(s\):', p)
+        if m:
+            lines.append(f'REFUSED receipt-missing {m.group(1)}')
+            continue
+        m = re.match(r'^(\w+): the suite receipt of .+ is stale ', p)
+        if m:
+            lines.append(f'REFUSED receipt-stale {m.group(1)}')
+            continue
+        m = re.match(r'^(\w+): failing in gate receipt: ([^\(]+)', p)
+        if m:
+            for sc in m.group(2).split(','):
+                sc = sc.strip()
+                if sc:
+                    lines.append(f'REFUSED gate-failed {m.group(1)} {sc}')
+            continue
+        m = re.match(r'^new scenario (\S+)', p)
+        if m:
+            lines.append(f'REFUSED prove-missing {m.group(1).rstrip(":")}')
+            continue
+        m = re.match(r'^(?:verify: (\S+)|task (\S+) has no `verify:)', p)
+        if m:
+            lines.append(f'REFUSED verify-missing {m.group(1) or m.group(2)}')
+            continue
+        lines.append(f'REFUSED other {p[:120]}')
+    return lines
+
+
 def suite_gate(slug, c, force):
     """finish-suite-gate (suite-gate-targeted): a branch that changes a build input, a test or a run tool merges
     only with a passing gate receipt per touched game (receipt.check); `--force "<reason>"` (the user only) skips it."""
@@ -523,6 +558,8 @@ def suite_gate(slug, c, force):
             f.write(f'{time.strftime("%Y-%m-%d %H:%M")} {slug} {force} | {" / ".join(problems)}\n')
         print(f'{slug}: suite gate overridden (--force: {force}):\n  ' + '\n  '.join(problems), file=sys.stderr)
     elif problems:
+        for line in _refused_lines(problems):
+            print(line, file=sys.stderr)
         sys.exit(f'{slug}: merge refused (nothing merged), the suite gate (finish-suite-gate):\n  '
                  + '\n  '.join(problems))
 
@@ -600,6 +637,8 @@ def finish(args):
                     git('commit', '--no-edit', '-q', wsl=use_wsl_git)
                 else:
                     git('merge', '--abort', check=False, wsl=use_wsl_git)
+                    for f in bad:
+                        print(f'REFUSED conflict {f}', file=sys.stderr)
                     sys.exit(f'{slug}: merge conflict in {", ".join(bad) or "?"}: aborted. In the worktree run '
                              f'`git merge main`, resolve, retest, commit, then finish again.\n{r.stdout}{r.stderr}')
             # the board in main: regenerate so it reflects the merged task states
