@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b4c4e0c8: **1594** untranslated GPL sites (no change since cccc0417); 567 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 402, assignment not expressible 311, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at b4c4e0c8: **4569** untranslated GPL sites (no change since cccc0417); 1185 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 986, condition: comparison (...) 896, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 689 of 918 tasks done (+3 done, +4 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 689 of 919 tasks done (+3 done, +5 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -22,6 +22,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Ready (no open dependencies)
 
+* [DS1 baseline regression: dialog_trace_stale, esc_menu, fullscreen_toggle, item_identify now fail on main](baseline-regression-2026-12-07-1.md) - main's DS1 baseline lost 4 scenario(s) that passed before; merged since: ship-merged-upstream-fixes-1206, harness-aim-real-cursor. (P1, S)
 * [DS2 scenarios time out under machine load: D2RG44 load stall (ds2_death_give, ds2_journal_end) and slow starts (ds2_allegiance)](ds2-d2rg44-load-hang.md) - Since about 02:30 on 2026-12-06, with 8-16 GemRB instances running, ds2_death_give and ds2_journal_end stall entering D2RG44 past their timeouts and ds2_allegiance reaches ready at 53 s of its 60 s; main fails the same way. Find out where the time goes and make the DS2 suite pass at the machine's slot cap. Merged with harness-ds2-load-timeout and ds2-d2rg44-load-timeout (2026-12-06). (P1, M)
 * [Quarantine repeat flakers: out of the gate and the baseline, one fix task each](suite-flaky-quarantine.md) - A scenario that keeps flaking in work/flaky.log stops counting in the finish gate and in main's baseline regression check, and gets one task to fix it. Ends the --force overrides and the per-occurrence baseline-regression tasks for the D2RG44 scenarios. (P1, M)
 * [ds2_death_give and ds2_journal_end time out while D2RG44 loads on a busy machine](ds2-d2rg44-load-timeout.md) - Both DS2 scenarios stall entering D2RG44 past their scenario timeout (240 s / 360 s) whenever several workers run GemRB at once; main and other worktrees fail the same way, so the suite gate blocks unrelated branches. (P2, S)
