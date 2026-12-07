@@ -3,7 +3,7 @@ type: task
 title: 'Check whether opcode 7 applied through ApplyEffectQueue ever repaints a creature (base vs modified colours)'
 description: 'GemRB.ApplyEffect opcode 7 changes the colour stats but not the drawn palettes (body and gear), because effects applied outside RefreshEffects skip pcf_color; find out which colour array the part palettes read after SetAnimationID, whether a stock trigger shows the missed repaint, and whether the gear-palette-shift PR text must stop crediting the items equip effects.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-gear-recolour-refresh
 priority: 6
 size: S

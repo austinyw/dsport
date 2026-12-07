@@ -3,7 +3,7 @@ type: task
 title: 'READ FIRST: re-check the gemrb-facts.md bullet gate against worker runs'
 description: 'After about 40 worker runs, check whether the gemrb-facts.md READ FIRST lines (one bullet with 4 task words at 0.25 share) were opened and fit, and whether the dropped 3-word fits (dex-ac-table) matter.'
 status: draft
-task_state: proposed
+task_state: open
 parent: read-first-ui-mix-facts-misfire
 priority: 4
 size: S
