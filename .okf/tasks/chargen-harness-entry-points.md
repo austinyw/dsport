@@ -31,3 +31,4 @@ Neither function is left, and `custom_party_chargen` passes with the portrait an
 
 ## Result
 **Done (agent, 2026-12-06):** `SelectPortrait` and `SetCharacterName` are gone from `DSCharGenScreens.py`; `custom_party_chargen` now sets all four portraits by pressing the DS1/DS2 filter (11/12) and Next (14) on `WIN_CG_PORTRAIT`, clicks the name field (30) and types the name, presses Done (1) for slot 1, and asserts series, index, field text and the draft (PASS, expects 9/9).
+Suite (2026-12-06, on 17d0eddd): `harness.py --all` 152/152 (pickup_pile flaky, passed on rerun); `--all --ds2` 22/25, the three fails are the D2RG44 temple-load timeouts (ds2_journal_end, ds2_death_give, ds2_death_clone_loot; `ds2_death_give` alone fails the same, stopping after `LeaveAreaLUA("D2RG44")`), see pitfalls.md and the open [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md); no DS2 scenario opens chargen.
