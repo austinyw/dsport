@@ -18,13 +18,12 @@ def UseOwnStore():
 
 UseOwnStore()
 
-def FixGUICommon():
-	"""Patch GUICommon.IsDualClassed so its multi-class bit scan reaches CLASS13 (psionicist, ID 22,
-	bit 21) instead of stopping at bit 15 (task chargen-tables)."""
+def UseDSSetupHP():
+	"""Make LUCommon.SetupHP roll HP at every difficulty slider, for level-up too (DSCharGenRules)."""
 	import DSCharGenRules
-	DSCharGenRules.PatchGUICommon()
+	DSCharGenRules.PatchSetupHP()
 
-FixGUICommon()
+UseDSSetupHP()
 
 # DS talks from a distance (a talk handler refuses only beyond its RANGE guard, e.g. 7 cells for the serfs
 # in D1RG26's crop rows, who stand up to ~312 px inside blocked ground). A click-talk starts once the PC is
@@ -62,6 +61,14 @@ def EnterGame():
 
 	import DSEscGuard
 	DSEscGuard.Install()
+
+	# the UI-mix windows (task art-ui-panels): each UI module that exists installs itself
+	import DSUIMix
+	DSUIMix.Install()
+
+	# psionic strength points: cost, refusal and the rest refill of the innate psionic powers
+	import DSPsionics
+	DSPsionics.Install()
 
 	if GemRB.GetVar("DSHarness"):
 		import DSHarness

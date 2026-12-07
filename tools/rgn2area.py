@@ -421,6 +421,7 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
                     if abs(oid) in actor_ids and x0 <= x < x1 and y0 <= y < y1]
     a.region = r
     a.crop = (x0, y0, x1, y1)
+    a.fire_cycle = tag == 'D1'                 # DS1 cycles 240-248 (sprites.fire_cycle); DS2 arms no cycle
     add_piles(a, r, x0, y0, x1, y1, piles)
     a.door_groups = door_groups              # [(WED door name, [doors.Door], tilemap indexes)]
     a.doors = [are_door(game, wname, grp, (x0, y0), sr, r.gmap) for wname, grp, _cells in door_groups]

@@ -1,0 +1,16 @@
+{
+  "name": "clear_los_computed",
+  "about": "CLEAR_LOS(gname[6]) in a dialog resolves the speaker/owner oid and clears its LOS trigger variable (gap-clear-los-computed). In D1RG09, D1RG09.baf arms Messenger DS194's INLOS trigger (TL194=1); talking to DS194 with GF246=1 runs G05801C3 s0 (GPL 58@0x0353 CLEAR_LOS(gname[6])) which must clear TL194 to 0.",
+  "start": {"area": "D1RG09", "pos": [3224, 2454]},
+  "timeout": 40,
+  "steps": [
+    {"until": "Global(\"TL194\",\"GLOBAL\",1)", "timeout": 5000},
+    {"do": "SetGlobal(\"GF246\",\"GLOBAL\",1)"},
+    {"do": "ActionOverride(\"DS194\",StartDialogueNoSet(Player1))"},
+    {"dialog": "G05801C3"},
+    {"continue": true},
+    {"until": "Global(\"TL194\",\"GLOBAL\",0)", "timeout": 5000},
+    {"expect": "Global(\"TL194\",\"GLOBAL\",0)", "label": "CLEAR_LOS(gname[6]) cleared Messenger's LOS trigger TL194"}
+  ],
+  "dialogs": {}
+}

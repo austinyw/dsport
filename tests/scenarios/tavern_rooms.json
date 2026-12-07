@@ -1,0 +1,130 @@
+{
+  "name": "tavern_rooms",
+  "about": "Tavern rooms (task tavern-rooms): Melkor (ST000233, Gedron) offers Peasant (5g, +2 HP), Merchant (15g, +5 HP) and Noble (40g, +12 HP) rooms, not Royal; Bowyer (ST000283, Teaquetzl) offers Peasant and Merchant; Serf (ST000234, Draj's fields) offers Peasant only. Renting Peasant then Noble at Melkor deducts gold, heals +2 HP then +12 HP (restheal.2da), and advances the DS clock (4 DS hour timer expires after closing the store). Unavailable rooms and unaffordable rooms cannot be rented. A test inn (DSTRYL) with a Royal room (restheal.2da = 0) heals to full HP.",
+  "start": {
+    "area": "D1RG03",
+    "pos": [
+      3012,
+      4150
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "sto": {
+    "DSTRYL": {
+      "type": "inn",
+      "flags": ["rent"],
+      "rooms": 15,
+      "room_prices": [5, 15, 40, 60]
+    }
+  },
+  "watch": [
+    "GB04T300"
+  ],
+  "timeout": 90,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "do": "SetGlobalTimer(\"GB04T300\",\"GLOBAL\",9600)",
+      "who": 0
+    },
+    {
+      "wait": 2000
+    },
+    {
+      "expect": "GlobalTimerNotExpired(\"GB04T300\",\"GLOBAL\")",
+      "label": "the 4 DS hour clock timer is running before resting"
+    },
+    {
+      "py": "from ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\nmx = GemRB.GetPlayerStat(1, IE_MAXHITPOINTS)\nassert mx > 20, mx\nGemRB.SetPlayerStat(1, IE_HITPOINTS, mx - 20)\nGemRB.SetVar('DSTestMaxHP', mx)\nGemRB.GameSetPartyGold(100)\nGemRB.EnterStore('ST000233')"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "press": ["WIN_STORE", "Rooms"]
+    },
+    {
+      "py": "import GUISTORE\nfrom GUIDefines import IE_GUI_VIEW_DISABLED\nst = GemRB.GetStore()\nassert st['StoreRoomPrices'] == (5, 15, 40, None), st['StoreRoomPrices']\nassert GUISTORE.S['view'] == GUISTORE.RENT, GUISTORE.S['view']\nassert GUISTORE.S['room'] == 0, GUISTORE.S['room']\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.BTN_SELL).QueryText().upper() == 'RENT', w.GetControl(GUISTORE.BTN_SELL).QueryText()\nassert w.GetControl(GUISTORE.LBL + 0x31).QueryText() == 'Cost: 5', w.GetControl(GUISTORE.LBL + 0x31).QueryText()\nassert not w.GetControl(GUISTORE.BTN_SELL).Flags & IE_GUI_VIEW_DISABLED, 'Rent disabled for Peasant'\nassert w.GetControl(GUISTORE.LEFT + 3).Flags & IE_GUI_VIEW_DISABLED, 'Royal enabled at Melkor'\nassert 'not offered' in w.GetControl(GUISTORE.LBL + GUISTORE.LEFT + 3).QueryText()",
+      "label": "Melkor's Rooms tab lists Peasant/Merchant/Noble and disables Royal, auto-selecting Peasant (5 gold)"
+    },
+    {
+      "shot": "rooms_melkor"
+    },
+    {
+      "press": ["WIN_STORE", 2]
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_stats import IE_HITPOINTS\nmx = GemRB.GetVar('DSTestMaxHP')\nhp = GemRB.GetPlayerStat(1, IE_HITPOINTS)\nassert GemRB.GameGetPartyGold() == 95, GemRB.GameGetPartyGold()\nassert hp == mx - 18, (hp, mx)\ntext = GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText()\nassert 'Rested for 8 hours' in text and '2 HP' in text, text",
+      "label": "renting a Peasant room costs 5 gold and heals 2 HP"
+    },
+    {
+      "press": ["WIN_STORE", 12]
+    },
+    {
+      "py": "import GUISTORE\nw = GUISTORE.S['win']\nassert GUISTORE.S['room'] == 2, GUISTORE.S['room']\nassert w.GetControl(GUISTORE.LBL + 0x31).QueryText() == 'Cost: 40', w.GetControl(GUISTORE.LBL + 0x31).QueryText()",
+      "label": "selecting Noble updates Cost to 40"
+    },
+    {
+      "press": ["WIN_STORE", 2]
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_stats import IE_HITPOINTS\nmx = GemRB.GetVar('DSTestMaxHP')\nhp = GemRB.GetPlayerStat(1, IE_HITPOINTS)\nassert GemRB.GameGetPartyGold() == 55, GemRB.GameGetPartyGold()\nassert hp == mx - 6, (hp, mx)\ntext = GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText()\nassert 'Rested for 8 hours' in text and '12 HP' in text, text",
+      "label": "renting a Noble room costs 40 gold and heals 12 HP (more than Peasant)"
+    },
+    {
+      "shot": "rooms_rested"
+    },
+    {
+      "py": "import GUISTORE\nfrom GUIDefines import IE_GUI_VIEW_DISABLED\nGUISTORE.SelectRoom(GUISTORE.S['win'].GetControl(GUISTORE.LEFT + 3))\nassert GUISTORE.S['room'] == 2, ('unavailable Royal was selected', GUISTORE.S['room'])\nGemRB.GameSetPartyGold(10)\nGUISTORE.Redraw()\nassert GUISTORE.S['win'].GetControl(GUISTORE.BTN_SELL).Flags & IE_GUI_VIEW_DISABLED, 'Rent enabled with 10 gold for 40 gold room'\nGUISTORE.RentPressed()\nassert GemRB.GameGetPartyGold() == 10, GemRB.GameGetPartyGold()",
+      "label": "unavailable Royal cannot be selected and insufficient gold disables Rent without taking gold"
+    },
+    {
+      "press": ["WIN_STORE", 0]
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "expect": "!GlobalTimerNotExpired(\"GB04T300\",\"GLOBAL\")",
+      "label": "the 4 DS hour clock timer has expired after resting at the inn"
+    },
+    {
+      "py": "GemRB.EnterStore('ST000283')"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import GUISTORE\nst = GemRB.GetStore()\nassert st['StoreRoomPrices'] == (4, 12, None, None), st['StoreRoomPrices']\nGUISTORE.CloseStoreWindow()\nGemRB.EnterStore('ST000234')",
+      "label": "Teaquetzl's Bowyer offers only Peasant and Merchant rooms"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import GUISTORE\nst = GemRB.GetStore()\nassert st['StoreRoomPrices'] == (2, None, None, None), st['StoreRoomPrices']\nGUISTORE.CloseStoreWindow()\nfrom ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\nmx = GemRB.GetPlayerStat(1, IE_MAXHITPOINTS)\nGemRB.SetPlayerStat(1, IE_HITPOINTS, 1)\nGemRB.GameSetPartyGold(100)\nGemRB.EnterStore('DSTRYL')",
+      "label": "Draj's Serf offers only a Peasant room"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import GUISTORE\nassert GUISTORE.S['view'] == GUISTORE.RENT, GUISTORE.S['view']",
+      "label": "an inn opens on Rooms"
+    },
+    {
+      "press": ["WIN_STORE", 13]
+    },
+    {
+      "press": ["WIN_STORE", 2]
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\ntext = GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText()\nassert GemRB.GameGetPartyGold() == 40, GemRB.GameGetPartyGold()\nassert GemRB.GetPlayerStat(1, IE_HITPOINTS) == GemRB.GetPlayerStat(1, IE_MAXHITPOINTS), (GemRB.GetPlayerStat(1, IE_HITPOINTS), GemRB.GetPlayerStat(1, IE_MAXHITPOINTS))\nassert 'fully healed' in text, text\nGUISTORE.CloseStoreWindow()",
+      "label": "an inn opens on Rooms and a Royal room (restheal.2da = 0) heals to full HP"
+    }
+  ]
+}

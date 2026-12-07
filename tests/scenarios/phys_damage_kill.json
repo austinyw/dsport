@@ -1,0 +1,21 @@
+{
+  "name": "phys_damage_kill",
+  "runner": "lib",
+  "about": "PHYS_DAMAGE(who, 1000) translates to Kill(who) (gap-damage). Entering D1RG03 with GF138=1, GF746=1, GN051=136, GN052=64 runs MAS 3@0x0268/0x026e/0x027e PHYS_DAMAGE(name(-117/-118/-233), 1000), killing DS117, DS118, and DS233.",
+  "start": {
+    "area": "D1RG03",
+    "pos": [2984, 2550],
+    "pre_globals": {"GF138": 1, "GF746": 1, "GN051": 136, "GN052": 64}
+  },
+  "timeout": 40,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1003)", "timeout": 5000},
+    {"until": "Dead(\"DS117\")", "timeout": 5000},
+    {"until": "Dead(\"DS118\")", "timeout": 5000},
+    {"until": "Dead(\"DS233\")", "timeout": 5000},
+    {"expect": "Dead(\"DS117\")", "label": "PHYS_DAMAGE(name(-117), 1000) killed DS117"},
+    {"expect": "Dead(\"DS118\")", "label": "PHYS_DAMAGE(name(-118), 1000) killed DS118"},
+    {"expect": "Dead(\"DS233\")", "label": "PHYS_DAMAGE(name(-233), 1000) killed DS233"}
+  ],
+  "dialogs": {}
+}

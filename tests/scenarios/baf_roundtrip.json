@@ -1,5 +1,6 @@
 {
   "name": "baf_roundtrip",
+  "runner": "lib",
   "about": "Loads tests/baf/dstest.baf (compiled to DSTEST.BCS by tools/plain/baf.py) as Player1's override script; each block advances BTSTEP and records what it saw.",
   "baf": {
     "DSTEST": "tests/baf/dstest.baf"

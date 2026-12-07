@@ -1,0 +1,80 @@
+{
+  "name": "neutralize_poison_ds_poison",
+  "about": "Neutralize Poison saves a PC hit by DS1's Poison spell (task neutralize-poison-ds-poison). DSSP120 Poison kills by a delayed 1000 damage (timing 4, 10 rounds = 60 s); DSSP119 Neutralize Poison now also removes every DSSP120 effect (opcode 321), the pending kill too. Player1 and Player2 (save vs death set to 30, so the save always fails) both take Poison; Player1 then buys Neutralize Poison from Linara (talk DS118, 'tend to our wounds', the Neutralize Poison row, Heal, 60 gold) and the store closes. When the count runs out Player2 (the control, uncured) dies and Player1 lives with no DSSP120 effect left.",
+  "start": {
+    "area": "D1RG03",
+    "pos": [
+      3012,
+      4150
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 180,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "py": "from ie_stats import IE_SAVEVSDEATH\nfor pc in (1, 2):\n  GemRB.SetPlayerStat(pc, IE_SAVEVSDEATH, 30)\nGemRB.GameSetPartyGold(200)\nfor pc in (1, 2):\n  GemRB.ApplySpell(pc, 'DSSP120', pc)",
+      "label": "Player1 and Player2 take Poison (DSSP120) and fail the save"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID, STATE_DEAD\nn = [GemRB.CountEffects(pc, 'Damage', -1, -1, '', 'DSSP120') for pc in (1, 2)]\nprint('pending DSSP120 damage', n)\nassert n == [1, 1], n\nassert not any(GemRB.GetPlayerStat(pc, IE_STATE_ID) & STATE_DEAD for pc in (1, 2))",
+      "label": "both carry Poison's pending 1000 damage and are alive"
+    },
+    {
+      "talk": "DS118"
+    },
+    {
+      "say": "tend to our wounds",
+      "label": "Linara's 'What do you say?' menu offers healing"
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "press": ["WIN_STORE", 13],
+      "label": "click the Neutralize Poison row"
+    },
+    {
+      "py": "import GUISTORE\nassert GUISTORE.S['cure'] == 3, GUISTORE.S['cure']\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.LBL + 0x30).QueryText() == 'Cost: 60', w.GetControl(GUISTORE.LBL + 0x30).QueryText()"
+    },
+    {
+      "press": ["WIN_STORE", 1]
+    },
+    {
+      "wait": 300
+    },
+    {
+      "py": "import GUISTORE\ntext = GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText()\nassert 'Neutralize Poison' in text and 'is cast on' in text, text\nGUISTORE.CloseStoreWindow()\nassert GemRB.GameGetPartyGold() == 140, GemRB.GameGetPartyGold()",
+      "label": "Heal casts Neutralize Poison on Player1 (60 gold); the store closes"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "n = [GemRB.CountEffects(pc, 'Damage', -1, -1, '', 'DSSP120') for pc in (1, 2)]\nprint('pending DSSP120 damage after the cure', n)\nassert n == [0, 1], n",
+      "label": "Player1's pending Poison damage is gone (321 marks it expired, the next game tick drops it), Player2's stays"
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID, STATE_DEAD\nassert GemRB.GetPlayerStat(2, IE_STATE_ID) & STATE_DEAD, 'Player2 still alive'",
+      "retry": 120000,
+      "label": "Poison's count runs out: the uncured Player2 dies"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID, STATE_DEAD, IE_HITPOINTS\nassert not GemRB.GetPlayerStat(1, IE_STATE_ID) & STATE_DEAD, 'Player1 died despite Neutralize Poison'\nassert GemRB.GetPlayerStat(1, IE_HITPOINTS) > 0, GemRB.GetPlayerStat(1, IE_HITPOINTS)\nassert GemRB.CountEffects(1, 'Damage', -1, -1, '', 'DSSP120') == 0",
+      "label": "Player1, cured with Neutralize Poison, lives"
+    },
+    {
+      "shot": "after_poison"
+    }
+  ]
+}

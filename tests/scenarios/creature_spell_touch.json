@@ -1,0 +1,30 @@
+{
+  "name": "creature_spell_touch",
+  "about": "DSCOMBAT rolls a touch spell only with the nearest enemy in reach (tools/dscombat.py; task creature-spell-touch-scenario). In D1RG1E (no other caster, so the shared GLOBAL scratch rolls DSR<id> are the Visionary's alone) a Visionary (D1C00114, spell set 3: Cause Light Wounds 73 w10, touch, x3; Hold Person 87 w15, x2) is created about 320 px from the party (pregen party 1) and made hostile. Its first round comes at once, with the PC far out of reach (Range 4, one DS cell): block R zeroes every DSR (DSR073 was set to 99 first), Hold Person rolls (DSR087 > 0) and Cause Light Wounds does not (DSR073 stays 0), so no Cause Light Wounds is cast (DSC073 0). Ungated, Cause Light Wounds would roll too and win 30% of rounds. The Visionary then closes in (Hold Person's SpellRES and its Attack); with the PC in reach it rolls Cause Light Wounds (DSR073 > 0: its roll block is reached only through Range(NearestEnemyOf(Myself),4)) and casts it (DSC073 > 0).",
+  "covers_existing": "live check of the touch gating creature-spell-weights added to DSCOMBAT (tools/dscombat.py), already on main",
+  "start": {
+    "area": "D1RG1E",
+    "pos": [1704, 408],
+    "party": 1,
+    "pre_globals": {"DS_AREA": 1030}
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 1000},
+    {"py": "import GemRB\nGemRB.SetGlobal('DSR073', 'GLOBAL', 99)\nGemRB.SetGlobal('DSR087', 'GLOBAL', 0)"},
+    {"do": "CreateCreatureObjectOffset(\"D1C00114\",Player1,[-300.120])", "who": 1, "time": 500},
+    {"expect": "Exists(\"DS114\")", "label": "the Visionary (D1C00114, set 3) is created"},
+    {"do": "ChangeEnemyAlly(\"DS114\",ENEMY)", "who": 0},
+    {"expect": "Allegiance(\"DS114\",ENEMY)", "label": "the Visionary is hostile"},
+    {"until": "GlobalGT(\"DSR087\",\"GLOBAL\",0)", "timeout": 8000},
+    {"py": "import GemRB\nprint('DSHARNESS far round', {v: GemRB.GetGameVar(v) for v in ('DSR073', 'DSR087', 'DSC073', 'DSC087')})"},
+    {"expect": ["GlobalGT(\"DSR087\",\"GLOBAL\",0)", "Global(\"DSR073\",\"GLOBAL\",0)"], "label": "first round, party about 320 px away: Hold Person rolled, Cause Light Wounds did not (block R zeroed its 99)"},
+    {"expect": "Global(\"DSC073\",\"GLOBAL\",0)", "label": "no Cause Light Wounds cast while the PC is out of reach"},
+    {"shot": "far"},
+    {"until": "GlobalGT(\"DSC073\",\"GLOBAL\",0)", "timeout": 60000},
+    {"py": "import GemRB\nprint('DSHARNESS near round', {v: GemRB.GetGameVar(v) for v in ('DSR073', 'DSR087', 'DSC073', 'DSC087')})"},
+    {"expect": "GlobalGT(\"DSR073\",\"GLOBAL\",0)", "label": "with the PC in reach Cause Light Wounds rolled"},
+    {"expect": "GlobalGT(\"DSC073\",\"GLOBAL\",0)", "label": "and the Visionary cast Cause Light Wounds"},
+    {"shot": "near"}
+  ]
+}
