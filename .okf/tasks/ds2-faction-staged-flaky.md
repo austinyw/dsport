@@ -3,7 +3,7 @@ type: task
 title: 'ds2_faction_staged fails intermittently in full DS2 suite runs (attack handler does not create DS224)'
 description: 'In a full DS2 suite at -j16 (2026-12-07, ds2-d2rg44-load-hang run 3) ds2_faction_staged failed 2/9: the UNTIL Exists("DS224") after Attack("DS280") timed out, then "dialog did not start". It passed in the two runs before and passes alone. Find why the GPL 97 attack handler sometimes does not fire and make the scenario reliable.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: S
 parent: ds2-d2rg44-load-hang
@@ -38,3 +38,19 @@ generated:
 
 ## Done when
 `ds2_faction_staged` passes 5 of 5 full DS2 suite runs at -j16 with `--retry 0`.
+
+## Result
+Done 2026-12-07. The cause was GemRB dropping the Attack short of weapon range, not the handler. Main's archive
+held 4 failing runs (2026-12-06 08:38, 09:49, 10:26, 19:10), each with "Ar'Anda re-pathing ignoring actors",
+"Abandoning because I'm close to the goal" and "Path was just abandoned" in `run.log`. None of the 33 passing runs
+had them. An actor on the last step makes `Movable::DoStep` abandon the path, and `MoveNearerTo` then releases the
+Attack (gemrb-facts "`Attack` / can GemRB drop an attack"; pitfall filed). The scenario now follows the `do` with a
+`py` `"retry"` step that clicks attack again while DS224 is missing and Player1's action list is empty, as a player
+would. Evidence:
+- Unchanged scenario: 6/6 full DS2 suites at -j16 `--retry 0` passed (attack to DS224 in 0.9-1.8 s), so the flake
+  is rare.
+- With the fix: 5/5 full DS2 suites at -j16 `--retry 0`, 28/28 each.
+- The re-click branch: a one-off copy without the first `Attack` (Player1 idle, the state GemRB's release leaves)
+  passed 9/9, with one "attack clicked again" in `run.log`.
+- DS2 gate: 13/13.
+
