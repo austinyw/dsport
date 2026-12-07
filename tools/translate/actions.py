@@ -197,6 +197,23 @@ def trig_var(letter, oid):
     return f'T{letter}{oid}'
 
 
+USEWITH_BITS = 31       # TW<oid> is a bit set, one bit per USEWITH handler (GemRB globals are signed 32-bit)
+
+
+def usewith_bit(k):
+    """USEWITH handler k (1-based) -> its bit in TW<oid>. An object can hold several USEWITH registrations at
+    once, one per item (DS2 door 2974: four elemental items, GPL 146@0x04fe-0x051f), so TW<oid> is a bit set,
+    not a handler number like the other T<letter><oid>."""
+    return 1 << (k - 1)
+
+
+def trig_check(letter, oid, k):
+    """The trigger literal 'handler k of (letter, oid) is registered'."""
+    if letter == 'W':
+        return f'BitCheck("{trig_var(letter, oid)}","GLOBAL",{usewith_bit(k)})'
+    return f'Global("{trig_var(letter, oid)}","GLOBAL",{k})'
+
+
 def owner_id(e, ctx, env=None):
     """Object expression -> object id: name(-id), gname[6]/[7] (the object running the handler), or a
     register the script set (gname[8] after CLONE, gname[12] after SET_OTHER)."""
@@ -222,6 +239,17 @@ def owner_id(e, ctx, env=None):
     return None
 
 
+def _transform_clicked(src, oid, ctx):
+    """TRANSFORM of an object that is no actor (an info point over its sprite) into object `oid`: DS2 GPL
+    146@0x04f0, the tapestry 2973 pulled back becomes door 2974, which then gets its USEWITH and LOOK
+    triggers. No actor to replace: the old object's click triggers go off, and `oid`'s click handlers share
+    the old object's info point (bafbuild: ctx.click_host) at the same place."""
+    if not hasattr(ctx, 'click_host'):
+        ctx.click_host = {}
+    ctx.click_host[oid] = src
+    return [f'SetGlobal("{trig_var(x, src)}","GLOBAL",0)' for x in 'UK']
+
+
 def _register(ins, env, chunk, ctx):
     letter, io, ioff, ich, irng = ENTITY[ins.name]
     oid = owner_id(ins.args[io], ctx, env)
@@ -245,6 +273,10 @@ def _register(ins, env, chunk, ctx):
             ctx.usewith_first = {}
         ctx.usewith_first[(oid, ch, off, rng)] = owner_id(ins.args[io], ctx, env)
     k = ctx.entity_handler(letter, oid, ch, off, rng, ins.name)
+    if letter == 'W':                                      # one bit per registration: they all stay live
+        if k > USEWITH_BITS:
+            return [], f'{ins.name}: object {oid} has more than {USEWITH_BITS} USEWITH handlers'
+        return [f'BitGlobal("{trig_var(letter, oid)}","GLOBAL",{usewith_bit(k)},{C.BIT_MODES["|"]})'], None
     return [f'SetGlobal("{trig_var(letter, oid)}","GLOBAL",{k})'], None
 
 
@@ -707,6 +739,10 @@ def map_action(ins, env, chunk, ctx):
                 # back to Sender->Pos in GemRB's CreateCreatureCore
                 return _who_actions(who, f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Myself,[0.0])') + \
                     _who_actions(who, 'DestroySelf()'), None
+            src = env.get('_click_owner')
+            if oid is not None and src is not None and _unwrap(ins.args[1])[:3] in (('var', 'gname', 6),
+                                                                                   ('var', 'gname', 7)):
+                return _transform_clicked(src, oid, ctx), None
             return [], 'TRANSFORM of a computed object'
         if code == 2:                       # SET_DOOR(door, a): a = 0 opens, 1 closes (forced: locks don't matter)
             oid = _static_object_id(ins.args[1], env, chunk)
