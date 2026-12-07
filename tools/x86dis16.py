@@ -249,7 +249,7 @@ def main(argv):
     if argv and argv[0] == '--ds2-request':
         import gamedirs
         import paths
-        exe = gamedirs.find(gamedirs.data_dir(paths.DS2_DATA), 'DSUN.EXE')
+        exe = gamedirs.find(gamedirs.data_dir('ds2', paths.DS2_DATA), 'DSUN.EXE')
         data, table = ds2_request_arms(exe)
         for n in map(int, argv[1:]):
             ip = table[n - 1]

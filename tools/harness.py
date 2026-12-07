@@ -443,8 +443,8 @@ def post_move(hwnd, x=None, y=None):
     user32.PostMessageW(hwnd, 0x0200, 0, (y << 16) | (x & 0xFFFF))
 
 
-def post_click(hwnd, x=None, y=None, hold=0.1):
-    """Posted left click at client (x, y), default the centre (no real cursor involved, works on the
+def post_click(hwnd, x=None, y=None, hold=0.1, right=False):
+    """Posted left (right: right) click at client (x, y), default the centre (no real cursor involved, works on the
     hidden desktop). SDL takes the position from lParam.
     hold: seconds between button down and up. 0 (a DSHarness "press" on a window's button) posts the
     second move, down and up back to back: the WM_MOUSELEAVE that SDL's handling of that move brings on
@@ -463,10 +463,11 @@ def post_click(hwnd, x=None, y=None, hold=0.1):
     user32.PostMessageW(hwnd, 0x0200, 0, lp)                                 # move
     time.sleep(0.3)                     # hover: lastActor on the move event, cursor kind on the next frame
     user32.PostMessageW(hwnd, 0x0200, 0, lp)                 # move (no move with the button held: a drag)
-    user32.PostMessageW(hwnd, 0x0201, 1, lp)                 # ldown
+    down, up, mk = (0x0204, 0x0205, 2) if right else (0x0201, 0x0202, 1)
+    user32.PostMessageW(hwnd, down, mk, lp)                  # button down
     if hold:
         time.sleep(hold)                                     # held for a few frames, like a real click
-    user32.PostMessageW(hwnd, 0x0202, 0, lp)                 # lup
+    user32.PostMessageW(hwnd, up, 0, lp)                     # button up
 
 
 # key name -> (virtual-key code, scan code); SDL reads the scan code from lParam bits 16-23
@@ -697,7 +698,7 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                     if desk:
                         center_on_cursor(h, x, y)
                     time.sleep(ev.get('delay', 600) / 1000.0)
-                    post_click(h, x, y, ev.get('hold', 0.1))
+                    post_click(h, x, y, ev.get('hold', 0.1), ev.get('right', False))
                     if ev.get('then'):   # a menu "press" by mouse: the sentinel key DSHarness waits for
                         post_key(h, ev['then'])
                 elif ev['ev'] == 'type':

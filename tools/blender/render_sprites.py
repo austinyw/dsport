@@ -97,7 +97,7 @@ ROLES = ('metal', 'minor', 'major', 'skin', 'leather', 'armor', 'hair')
 ROLE_RGB = ((1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0), (1, 0, 1), (0, 1, 1), (1, 1, 1))
 
 
-def material(name, rgb, role):
+def material(name, rgb, role, rough=0.8):
     """A lit material (the Principled base colour) whose viewport colour is its role's ID colour, which the
     Workbench role pass draws."""
     m = bpy.data.materials.new(name)
@@ -106,7 +106,7 @@ def material(name, rgb, role):
     bsdf = m.node_tree.nodes.get('Principled BSDF')
     if bsdf:
         bsdf.inputs['Base Color'].default_value = (*rgb, 1)
-        bsdf.inputs['Roughness'].default_value = 0.8
+        bsdf.inputs['Roughness'].default_value = rough
     return m
 
 
@@ -138,58 +138,86 @@ def mannequin_parts():
 THRI_BONES = {
     **{k: v for k, v in BONES.items() if not k.startswith(('upper_arm', 'forearm', 'spine', 'head'))},
     'spine': ((0, 0, 1.05), (0, 0, 1.55), 'hips'),
-    'head': ((0, 0, 1.60), (0, 0, 1.84), 'spine'),
-    'upper_arm.L': ((0.17, 0, 1.50), (0.17, 0, 1.22), 'spine'),
-    'forearm.L': ((0.17, 0, 1.22), (0.17, 0, 0.94), 'upper_arm.L'),
-    'upper_arm.R': ((-0.17, 0, 1.50), (-0.17, 0, 1.22), 'spine'),
-    'forearm.R': ((-0.17, 0, 1.22), (-0.17, 0, 0.94), 'upper_arm.R'),
-    'upper_arm2.L': ((0.15, 0, 1.28), (0.15, 0, 1.06), 'spine'),
-    'forearm2.L': ((0.15, 0, 1.06), (0.15, 0, 0.86), 'upper_arm2.L'),
-    'upper_arm2.R': ((-0.15, 0, 1.28), (-0.15, 0, 1.06), 'spine'),
-    'forearm2.R': ((-0.15, 0, 1.06), (-0.15, 0, 0.86), 'upper_arm2.R'),
-    'abdomen': ((0, 0.08, 0.98), (0, 0.55, 0.80), 'hips'),
+    'head': ((0, -0.04, 1.60), (0, -0.04, 1.84), 'spine'),
+    'upper_arm.L': ((0.22, 0, 1.48), (0.23, 0, 1.20), 'spine'),
+    'forearm.L': ((0.23, 0, 1.20), (0.22, 0, 0.94), 'upper_arm.L'),
+    'upper_arm.R': ((-0.22, 0, 1.48), (-0.23, 0, 1.20), 'spine'),
+    'forearm.R': ((-0.23, 0, 1.20), (-0.22, 0, 0.94), 'upper_arm.R'),
+    'upper_arm2.L': ((0.18, -0.02, 1.27), (0.19, -0.02, 1.07), 'spine'),
+    'forearm2.L': ((0.19, -0.02, 1.07), (0.18, -0.02, 0.88), 'upper_arm2.L'),
+    'upper_arm2.R': ((-0.18, -0.02, 1.27), (-0.19, -0.02, 1.07), 'spine'),
+    'forearm2.R': ((-0.19, -0.02, 1.07), (-0.18, -0.02, 0.88), 'upper_arm2.R'),
+    'abdomen': ((0, 0.08, 0.98), (0, 0.60, 0.76), 'hips'),
 }
 
 
 def thrikreen_parts():
-    """Chitin in the skin role (DS1's thri-kreen is a sandy yellow-green), the back plates, abdomen and claws in
-    minor, a harness strap in major and a belt in leather, the eyes metal; antennae and mandibles on the head."""
-    chitin, plate, strap, belt, eye = (material('chitin', (0.55, 0.52, 0.22), 'skin'),
-                                       material('plate', (0.38, 0.40, 0.16), 'minor'),
+    """A bulky, upright mantis-like body (sprite3d-thrikreen-model-rework): a broad segmented thorax with a back
+    carapace and shoulder plates on a narrow waist, a banded abdomen behind, a forward-pointing wedge head with
+    big compound eyes, mandibles and swept-back antennae, four clawed arms (the lower pair smaller) and
+    digitigrade legs (knee forward, hock back, toe claws). Roles: chitin skin (pal16 row 2, olive-sand, is the
+    thri-kreen's colour), the carapace, bands, joints and claws minor (row 7 green or 4 brown), a harness strap
+    major, the belt leather, the eyes metal. Built from 'cone' segments between two points, spheres and cubes."""
+    chitin, plate, strap, belt, eye = (material('chitin', (0.55, 0.50, 0.20), 'skin', 0.45),
+                                       material('plate', (0.36, 0.38, 0.14), 'minor', 0.5),
                                        material('strap', (0.45, 0.3, 0.12), 'major'),
                                        material('belt', (0.25, 0.15, 0.08), 'leather'),
-                                       material('eye', (0.15, 0.15, 0.12), 'metal'))
+                                       material('eye', (0.12, 0.12, 0.10), 'metal', 0.25))
     parts = [
-        ('hips', 'sphere', (0.13, 0.11, 0.09), (0, 0, 0.98), plate),
-        ('abdomen', 'sphere', (0.12, 0.30, 0.11), (0, 0.32, 0.88), plate, (-20, 0, 0)),
-        ('abdomen', 'sphere', (0.125, 0.04, 0.115), (0, 0.22, 0.92), chitin, (-20, 0, 0)),
-        ('abdomen', 'sphere', (0.11, 0.04, 0.10), (0, 0.40, 0.85), chitin, (-20, 0, 0)),
-        ('spine', 'sphere', (0.15, 0.12, 0.27), (0, 0, 1.30), chitin),
-        ('spine', 'cube', (0.24, 0.05, 0.36), (0, 0.10, 1.32), plate),
-        ('spine', 'cube', (0.06, 0.27, 0.42), (0, 0, 1.28), strap, (0, 32, 0)),
-        ('spine', 'cyl', (0.14, 0.12, 0.05), (0, 0, 1.07), belt),
-        ('spine', 'cyl', (0.04, 0.04, 0.12), (0, 0, 1.56), chitin),
-        ('head', 'sphere', (0.085, 0.11, 0.11), (0, -0.03, 1.70), chitin),
-        ('head', 'sphere', (0.04, 0.05, 0.055), (0.07, -0.07, 1.73), eye),
-        ('head', 'sphere', (0.04, 0.05, 0.055), (-0.07, -0.07, 1.73), eye),
-        ('head', 'cube', (0.025, 0.09, 0.025), (0.035, -0.15, 1.62), plate, (20, 0, 15)),
-        ('head', 'cube', (0.025, 0.09, 0.025), (-0.035, -0.15, 1.62), plate, (20, 0, -15)),
-        ('head', 'cyl', (0.008, 0.008, 0.26), (0.05, 0.03, 1.90), plate, (-40, 15, 0)),
-        ('head', 'cyl', (0.008, 0.008, 0.26), (-0.05, 0.03, 1.90), plate, (-40, -15, 0)),
+        ('hips', 'sphere', (0.15, 0.13, 0.10), (0, 0.02, 0.97), plate),
+        ('spine', 'sphere', (0.11, 0.09, 0.10), (0, 0, 1.08), chitin),
+        ('spine', 'cyl', (0.125, 0.105, 0.04), (0, 0, 1.07), belt),
+        # thorax: a broad chitin barrel, three ridged bands, the back carapace and the shoulder plates
+        ('spine', 'sphere', (0.19, 0.14, 0.24), (0, 0.01, 1.32), chitin),
+        ('spine', 'sphere', (0.17, 0.125, 0.025), (0, 0.0, 1.17), plate),
+        ('spine', 'sphere', (0.195, 0.145, 0.025), (0, 0.0, 1.29), plate),
+        ('spine', 'sphere', (0.185, 0.14, 0.025), (0, 0.0, 1.41), plate),
+        ('spine', 'sphere', (0.20, 0.09, 0.23), (0, 0.08, 1.35), plate),
+        ('spine', 'sphere', (0.09, 0.09, 0.075), (0.20, 0.0, 1.48), plate),
+        ('spine', 'sphere', (0.09, 0.09, 0.075), (-0.20, 0.0, 1.48), plate),
+        ('spine', 'cube', (0.05, 0.25, 0.46), (0, 0, 1.30), strap, (0, 32, 0)),
+        ('spine', 'cone', (0.065, 0.05), ((0, 0, 1.50), (0, -0.05, 1.63)), chitin),
+        # head: a wedge pointing forward and down, a crest, compound eyes, mandibles, antennae
+        ('head', 'sphere', (0.10, 0.17, 0.105), (0, -0.10, 1.69), chitin, (-25, 0, 0)),
+        ('head', 'sphere', (0.035, 0.12, 0.035), (0, -0.06, 1.75), plate, (-20, 0, 0)),
+        ('head', 'sphere', (0.055, 0.07, 0.065), (0.085, -0.10, 1.72), eye),
+        ('head', 'sphere', (0.055, 0.07, 0.065), (-0.085, -0.10, 1.72), eye),
     ]
     for s, sgn in (('L', 1), ('R', -1)):
+        x = sgn
         parts += [
-            (f'upper_arm.{s}', 'cyl', (0.035, 0.035, 0.28), (0.17 * sgn, 0, 1.36), chitin),
-            (f'forearm.{s}', 'cyl', (0.03, 0.03, 0.28), (0.17 * sgn, 0, 1.08), chitin),
-            (f'forearm.{s}', 'cube', (0.05, 0.03, 0.09), (0.17 * sgn, 0, 0.91), plate),
-            (f'upper_arm2.{s}', 'cyl', (0.03, 0.03, 0.22), (0.15 * sgn, 0, 1.17), chitin),
-            (f'forearm2.{s}', 'cyl', (0.025, 0.025, 0.20), (0.15 * sgn, 0, 0.96), chitin),
-            (f'forearm2.{s}', 'cube', (0.04, 0.025, 0.07), (0.15 * sgn, 0, 0.84), plate),
-            (f'thigh.{s}', 'cyl', (0.05, 0.05, 0.44), (0.10 * sgn, 0, 0.73), chitin),
-            (f'shin.{s}', 'cyl', (0.035, 0.035, 0.52), (0.10 * sgn, 0, 0.26), chitin),
-            (f'shin.{s}', 'sphere', (0.05, 0.05, 0.05), (0.10 * sgn, 0, 0.52), plate),
-            (f'foot.{s}', 'cube', (0.07, 0.20, 0.04), (0.10 * sgn, -0.05, 0.02), plate),
+            ('head', 'cone', (0.025, 0.006), ((0.04 * x, -0.19, 1.62), (0.012 * x, -0.27, 1.55)), plate),
+            ('head', 'cone', (0.012, 0.007), ((0.04 * x, -0.10, 1.77), (0.11 * x, -0.02, 1.91)), plate),
+            ('head', 'cone', (0.007, 0.003), ((0.11 * x, -0.02, 1.91), (0.17 * x, 0.12, 2.00)), plate),
+            # upper arms: thick, an elbow spur, three claws
+            (f'upper_arm.{s}', 'cone', (0.065, 0.048), ((0.22 * x, 0, 1.48), (0.23 * x, 0, 1.20)), chitin),
+            (f'upper_arm.{s}', 'sphere', (0.045, 0.045, 0.045), (0.23 * x, 0, 1.20), plate),
+            (f'forearm.{s}', 'cone', (0.052, 0.036), ((0.23 * x, 0, 1.20), (0.22 * x, 0, 0.95)), chitin),
+            (f'forearm.{s}', 'cone', (0.025, 0.004), ((0.23 * x, 0.03, 1.17), (0.25 * x, 0.10, 1.27)), plate),
+            (f'forearm.{s}', 'cone', (0.022, 0.004), ((0.22 * x, -0.01, 0.95), (0.24 * x, -0.05, 0.85)), plate),
+            (f'forearm.{s}', 'cone', (0.022, 0.004), ((0.22 * x, -0.01, 0.95), (0.20 * x, -0.06, 0.85)), plate),
+            (f'forearm.{s}', 'cone', (0.018, 0.004), ((0.22 * x, 0.01, 0.95), (0.22 * x, 0.04, 0.86)), plate),
+            # lower arms: smaller, two claws
+            (f'upper_arm2.{s}', 'cone', (0.042, 0.032), ((0.18 * x, -0.02, 1.27), (0.19 * x, -0.02, 1.07)), chitin),
+            (f'upper_arm2.{s}', 'sphere', (0.035, 0.035, 0.035), (0.19 * x, -0.02, 1.07), plate),
+            (f'forearm2.{s}', 'cone', (0.034, 0.025), ((0.19 * x, -0.02, 1.07), (0.18 * x, -0.02, 0.89)), chitin),
+            (f'forearm2.{s}', 'cone', (0.018, 0.003), ((0.18 * x, -0.03, 0.89), (0.20 * x, -0.06, 0.81)), plate),
+            (f'forearm2.{s}', 'cone', (0.018, 0.003), ((0.18 * x, -0.03, 0.89), (0.16 * x, -0.06, 0.81)), plate),
+            # digitigrade legs: the thigh forward to the knee, the shin back to the hock, the foot claws
+            (f'thigh.{s}', 'cone', (0.08, 0.05), ((0.11 * x, 0, 0.95), (0.13 * x, -0.12, 0.60)), chitin),
+            (f'thigh.{s}', 'sphere', (0.055, 0.055, 0.055), (0.13 * x, -0.12, 0.60), plate),
+            (f'shin.{s}', 'cone', (0.058, 0.042), ((0.13 * x, -0.12, 0.60), (0.12 * x, 0.08, 0.25)), chitin),
+            (f'shin.{s}', 'cone', (0.02, 0.003), ((0.12 * x, 0.0, 0.44), (0.12 * x, 0.08, 0.50)), plate),
+            (f'shin.{s}', 'sphere', (0.04, 0.04, 0.04), (0.12 * x, 0.08, 0.25), plate),
+            (f'shin.{s}', 'cone', (0.042, 0.03), ((0.12 * x, 0.08, 0.25), (0.11 * x, 0.0, 0.04)), chitin),
+            (f'foot.{s}', 'cone', (0.026, 0.005), ((0.11 * x, 0.0, 0.03), (0.14 * x, -0.16, 0.01)), plate),
+            (f'foot.{s}', 'cone', (0.026, 0.005), ((0.11 * x, 0.0, 0.03), (0.08 * x, -0.15, 0.01)), plate),
+            (f'foot.{s}', 'cone', (0.02, 0.004), ((0.11 * x, 0.0, 0.03), (0.11 * x, 0.08, 0.01)), plate),
         ]
+    # abdomen: tapering banded segments behind the hips, chitin and carapace in turn
+    for i, (y, z, r) in enumerate(((0.16, 0.95, 0.13), (0.28, 0.90, 0.145), (0.40, 0.85, 0.13), (0.51, 0.80, 0.10),
+                                   (0.60, 0.76, 0.065))):
+        parts.append(('abdomen', 'sphere', (r, 0.095, r * 0.85), (0, y, z), plate if i % 2 else chitin, (-20, 0, 0)))
     return parts
 
 
@@ -261,14 +289,21 @@ def build_figure(parts_too=True, figure='mannequin'):
 
     bpy.context.view_layer.update()
     for bone, kind, size, centre, mat, *rot in make_parts():
-        if kind == 'cube':
+        if kind == 'cone':
+            # a tapered segment: size (radius at a, radius at b), centre (a, b) its end points
+            a, b = Vector(centre[0]), Vector(centre[1])
+            bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=size[0], radius2=size[1], depth=(b - a).length,
+                                            location=(a + b) / 2,
+                                            rotation=Vector((0, 0, 1)).rotation_difference(b - a).to_euler())
+        elif kind == 'cube':
             bpy.ops.mesh.primitive_cube_add(size=1, location=centre)
         elif kind == 'sphere':
             bpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=centre, segments=16, ring_count=8)
         else:
             bpy.ops.mesh.primitive_cylinder_add(radius=1, depth=1, vertices=12, location=centre)
         o = bpy.context.active_object
-        o.scale = size
+        if kind != 'cone':
+            o.scale = size
         if rot:
             o.rotation_euler = [math.radians(a) for a in rot[0]]
         o.data.materials.append(mat)

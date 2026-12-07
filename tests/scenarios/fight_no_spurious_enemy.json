@@ -1,0 +1,20 @@
+{
+  "name": "fight_no_spurious_enemy",
+  "about": "GPL FIGHT (opcode 0x35) only toggles DS's combat mode and never changes allegiance (task gap-fight-speaker-only, ref/opends combat-flow.md). In D1RG09, talking to the Drajian Messenger (DS194, G05801C3 s2) runs GPL 58@0x0324 REQUEST(18, name(-278), 2, 0), GOXY(68, 2, name(-194)), and FIGHT(). DS278 is marked hostile (AL278 = 255) while DS194 stays non-hostile instead of receiving a spurious Enemy() from FIGHT().",
+  "start": {
+    "area": "D1RG09",
+    "pos": [4146, 2240],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 45,
+  "steps": [
+    {"wait": 800},
+    {"expect": "Exists(\"DS194\")", "label": "Drajian Messenger is in D1RG09"},
+    {"expect": "!Allegiance(\"DS194\",255)", "label": "Messenger is not hostile before talking"},
+    {"talk": "DS194"},
+    {"continue": true},
+    {"wait": 800},
+    {"expect": "Global(\"AL278\",\"GLOBAL\",255)", "label": "summoned foe 278 is marked hostile via REQUEST(18)"},
+    {"expect": "!Allegiance(\"DS194\",255)", "label": "Messenger stays non-hostile after FIGHT()"}
+  ]
+}

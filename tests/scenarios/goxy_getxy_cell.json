@@ -1,0 +1,16 @@
+{
+  "name": "goxy_getxy_cell",
+  "about": "GOXY(gname[1], gname[2], who) after GETXY(target) translates to MoveToObject(target) + GOXY order (gap-computed-object-actions). In D1RG27, talking to Mow (DS25, G0500010 s0) runs GETXY(25) then GOXY(gname[1], gname[2], 25) (GPL 50@0x0500), which must set OR25 = 15 (GOXY).",
+  "start": {"area": "D1RG27", "pos": [3128, 2490]},
+  "timeout": 40,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1039)", "timeout": 5000},
+    {"do": "ActionOverride(\"DS25\",StartDialogueNoSet(Player1))"},
+    {"dialog": "G0500010"},
+    {"continue": true},
+    {"say": "I must be going"},
+    {"until": "Global(\"OR25\",\"GLOBAL\",15)", "timeout": 5000},
+    {"expect": "Global(\"OR25\",\"GLOBAL\",15)", "label": "GOXY(gname[1], gname[2], 25) set Mow's order OR25 to GOXY (15)"}
+  ],
+  "dialogs": {}
+}

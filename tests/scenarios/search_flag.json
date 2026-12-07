@@ -1,11 +1,11 @@
 {
   "name": "search_flag",
-  "about": "A flag set from SEARCH splits the script path (task rand-assignments). Cragg's sight handler (object 31, D1RG2B, GPL 168@0x0004, TL31 = 2) sets lflag[0] = SEARCH(party, item 30041: his body) and greets by it: with the body 'My body! You strangers have done me a great favor' (S1686355), without it 'Beware all who dare to enter this sacred mausoleum' (S1688406). The SET becomes PartyHasItem(\"DI30041\") blocks and their negation. Before, the SET was a TODO and the IF on the flag was skipped: Cragg thanked a party that had no body. Part 1: no body. Part 2: the body is created first (start items are created after the first script pass, which would race the sight block), then the sight trigger is re-armed.",
+  "about": "A flag set from SEARCH splits the script path (task rand-assignments). Cragg's sight handler (object 31, D1RG2B, GPL 168@0x0004, TL31 = 2) sets lflag[0] = SEARCH(party, item 30041: his body) and greets by it: with the body 'My body! You strangers have done me a great favor' (S1686355), without it 'Beware all who dare to enter this sacred mausoleum' (S1688406). The SET becomes PartyHasItem(\"DI30041\") blocks and their negation. Before, the SET was a TODO and the IF on the flag was skipped: Cragg thanked a party that had no body. Part 1: no body. Part 2: the body is created first (start items are created after the first script pass, which would race the sight block), then the sight trigger is re-armed. Start at [1384, 378], where the engine places Player1 (task search-flag-start-flaky): [1440, 420] is not a free point, and the start check missed it because the greeting fired between the jump and the start-position probe, and its dialog held the probe until it timed out. pre_globals PL31_2 = 1 now holds the greeting until globals clear it.",
   "start": {
     "area": "D1RG2B",
-    "pos": [1440, 420],
+    "pos": [1384, 378],
     "globals": {"TL31": 2, "GF612": 0, "GF614": 0, "PL31_2": 0, "L168F00": 0},
-    "pre_globals": {"DS_AREA": 1042}
+    "pre_globals": {"DS_AREA": 1042, "PL31_2": 1}
   },
   "timeout": 60,
   "steps": [
