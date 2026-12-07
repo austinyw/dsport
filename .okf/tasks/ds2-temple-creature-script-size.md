@@ -8,7 +8,7 @@ priority: 2
 size: M
 parent: ds2-journal-end-temple-quest
 depends_on: []
-touches: [tools/translate]
+touches: [tools/translate/instances.py]
 tags: [translator, ds2, size, performance]
 generated:
   by: claude-code/claude-opus-5-5
