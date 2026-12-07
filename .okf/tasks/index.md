@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b4c4e0c8: **1594** untranslated GPL sites (no change since cccc0417); 567 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 402, assignment not expressible 311, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at b4c4e0c8: **4569** untranslated GPL sites (no change since cccc0417); 1185 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 986, condition: comparison (...) 896, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 691 of 921 tasks done (+5 done, +7 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 692 of 921 tasks done (+6 done, +7 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -92,7 +92,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: CREATE_*_TRIGGER on a computed object (47 sites)](gap-trigger-computed-handler.md) - NOORDERS 28, NOTINLOS 9, INLOS 8, ATTACK 2 triggers registered on gname[6] or a special field. (P5, M)
 * [Harness start check skips silently when its probe times out](harness-start-probe-silent-skip.md) - DSHarness.Setup reads Player1 by a queued SaveObjectLocation; when a dialog or anything else holds it past 3 s, start.pos is not checked and nothing is reported, which hid a bad search_flag start point. (P5, S)
 * [Items: drop the 1A animation code on non-armour worn items now that EquipItem keeps the shield](items-worn-code-blank.md) - tools/items.py gives rings, amulets, belts, boots, cloaks, bracers and legs WORN_CODE 1A only so 0.9.5 Inventory::EquipItem does not blank the shield overlay; GemRB #2639 (on ship-install since ship-merged-upstream-fixes-1206) skips blank codes, so those items can keep a blank code as in the IE games. (P5, S)
-* [Linara's healing reply: check it fits every story state](linara-healing-story-gating.md) - The healing reply is added to every "What do you say?" menu of Linara's dialog; check none comes after the village falls or she turns hostile. (P5, S)
 * [Loot window in the bone frame](loot-window-bone-frame.md) - Give the container (ground pile, corpse, chest) window the DS2 bone frame instead of the GemRB demo look. (P5, M)
 * [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
 * [Notes and item pop-ups on the paper frame](note-window-paper-frame.md) - Show readable items (scrolls, letters, decrees) and item descriptions on the DS2 torn-parchment sheet, and look for other text windows it suits (journal, text screens). (P5, M)
@@ -735,6 +734,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Journal entries for the alliance quests](journal-alliance-quests.md) - Add start and end journal entries for each village or tribe that joins the alliance against Draj. (P5, M)
 * [Fill the quest journal table](journal-quest-table.md) - Add journal entries for the main DS1 quests and their outcomes to translate/journal.py. (P5, M)
 * [kb.py prints one doc section](kb-section-reader.md) - Workers read .okf pages whole or by guessing a Select-Object -Skip/-First window around the READ FIRST line; .md reads are the largest kind of carried output since 2026-12-04. Add kb.py --section PATH:LINE that prints exactly that heading section. (P5, S)
+* [Linara's healing reply: check it fits every story state](linara-healing-story-gating.md) - The healing reply is added to every "What do you say?" menu of Linara's dialog; check none comes after the village falls or she turns hostile. (P5, S)
 * [GemRB master: our darksun GUIScripts call common-module APIs that changed](master-guiscripts-api-drift.md) - On a master build (1900789bd) the common GUIScripts no longer match ours: _IsDualClassedDS lacks master's verbose argument, GUICommon.SetEncumbranceLabels is gone, and the four chargen scenarios time out. (P5, M)
 * [GemRB master: save_fixture and load_game crash right after the load screen closes](master-save-load-crash.md) - On a master build both scenarios die with 0xC0000005 just after "[LoadScreen] close"; find the stack and whether the cause is ours or upstream's. (P5, M)
 * [Read the DS mind (field 75) in conditions](mind-field-read.md) - GPL 42 tests COMPARE(obj_special(0x27).75) for 9 / 1 (Militza or Akar) after setting it; the test is untranslatable. Mirror the mind in a variable. (P5, S)
