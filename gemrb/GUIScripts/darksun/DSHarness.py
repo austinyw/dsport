@@ -600,9 +600,15 @@ def Aim(cur, now):
 		Emit("fail", step=S["step"], msg="click: the target is off screen", who=cur["click"], pos=[x, y], mouse=m,
 		     ticks=a["n"], moved=a["moved"], aim=used, est=est, raw=a.get("raw"))
 		return
+	# the leave's garbage sat this far from the hovered centre: the driver moves the window by it, so the leave
+	# that follows the click's own moves lands on the click point (harness-aim-real-cursor)
+	# Off the window is fine (2026-12-05: 30 px above its top, raw = est - 390 in a 720 px window, no scroll):
+	# up to one window size. Farther is a view that edge-scrolled to the area's edge, not a leave point.
+	lv = [a["raw"][0] - m[0], a["raw"][1] - m[1]] if used == "view" else [0, 0]
+	extra = {"leave": lv} if any(lv) and abs(lv[0]) < w and abs(lv[1]) < h else {}
 	# GemRB acts on clicks for the selected party members only
 	Emit("click", at=cur["click"], pos=[x, y], dx=dx, dy=dy, w=w, delay=100, selected=GemRB.GetSelectedSize(),
-	     ticks=a["n"], moved=a["moved"], aim=used, est=est, raw=a.get("raw"))
+	     ticks=a["n"], moved=a["moved"], aim=used, est=est, raw=a.get("raw"), **extra)
 	S["wait_until"] = now + cur.get("time", 2000) / 1000.0
 	if cur.get("recenter", True):
 		S["recenter"] = S["wait_until"]       # follow the party again once the click is done
@@ -1415,10 +1421,13 @@ def _Tick():
 			# on the window centre, points in the area; the click goes to centre + (Pos - that point)
 			S["speaker"] = st["click"]
 			GemRB.SetGlobal(AIM_VAR, "GLOBAL", 0)
+			# slot 0 (the area, after dropping any hovered actor): Player1's queue waits behind an
+			# unfinished walk from an earlier move step (aim-creature-click-player1-queue)
+			GemRB.GameControlLocateActor(-1)
 			if st.get("center", True):         # false: click him where he is on screen, as a player would
-				GemRB.ExecuteString('MoveViewObject("%s",0)' % st["click"], 1)
+				GemRB.ExecuteString('MoveViewObject("%s",0)' % st["click"], 0)
 			# SaveObjectLocation has no merged strings: the engine names the variable by its first string alone
-			GemRB.ExecuteString('SaveObjectLocation("GLOBAL%s","","%s")' % (AIM_VAR, st["click"]), 1)
+			GemRB.ExecuteString('SaveObjectLocation("GLOBAL%s","","%s")' % (AIM_VAR, st["click"]), 0)
 			S["aim"] = {"deadline": now + st.get("aim_timeout", 5000) / 1000.0}
 			if st.get("center", True):
 				S["aim"]["settle"] = now + 3.0
