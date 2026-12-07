@@ -513,13 +513,15 @@ def compile_game(lay=paths.DS1):
     demo_rows = lambda f: open(os.path.join(DEMO, 'override', f)).read().rstrip('\n').split('\n')
     open(os.path.join(lay.ovr, 'avatars.2da'), 'w').write(
         '\n'.join(demo_rows('avatars.2da') + open(os.path.join(src, AVATAR_ROWS)).read().split('\n')).rstrip('\n') + '\n')
-    sprite3d.add_to_game(lay.ovr)                         # rendered animations whose BAMs exist (gemrb/sprite3d.json)
+    rendered = sprite3d.add_to_game(lay.ovr)              # rendered animations whose BAMs exist (gemrb/sprite3d.json)
     # moverate.2da: an animation it does not list moves at its walk cycle's frame count (Actor::SetAnimationID),
-    # 4 for the DS figures; the PCs keep the demo PC animation's 9 (CHMB1 walks 9 frames)
+    # 4 for the DS figures; the PCs keep the demo PC animation's 9 (CHMB1 walks 9 frames). The rendered figures
+    # walk at the PCs' rate too, whatever their walk's frame count (render_sprites.py seq_walk is keyed to it)
     moverate = demo_rows('moverate.2da')
     n = len(moverate) - 3
-    moverate += [f'{n + k + 1:<4}0x{rules.PC_ANIM_BASE + k:04x}    {actors.PC_SPEED:<13}pc_figure_{k}'
-                 for k in range(sprites.PC_FIGURES)]
+    rows = [(rules.PC_ANIM_BASE + k, f'pc_figure_{k}') for k in range(sprites.PC_FIGURES)]
+    rows += [(e['anim'], f"sprite3d_{e['prefix'].lower()}") for e in rendered]
+    moverate += [f'{n + k + 1:<4}0x{anim:04x}    {actors.PC_SPEED:<13}{name}' for k, (anim, name) in enumerate(rows)]
     open(os.path.join(lay.ovr, 'moverate.2da'), 'w').write('\n'.join(moverate) + '\n')
     binm =os.path.join(src, 'bin', 'music')
     if os.path.isdir(binm):
