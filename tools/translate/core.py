@@ -989,6 +989,23 @@ def _pos_cmp(l, op, r, env, chunk):
     return None
 
 
+# ------------------------------------------------------------------ party money (gname[10])
+REG_MONEY = 10                              # gname[10]: the party's money; CHANGE_MONEY = Give/TakePartyGold
+
+
+def _money_cmp(l, op, r, env, chunk):
+    """gname[10] compared with a constant -> PartyGold/GT/LT formula, else None."""
+    for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
+        if a[0] == 'var' and a[1] == 'gname' and a[2] == REG_MONEY:
+            c = static(b, env, chunk)
+            if not isinstance(c, int):
+                return None
+            lit = {'>': f'PartyGoldGT({c})', '>=': f'PartyGoldGT({c - 1})', '<': f'PartyGoldLT({c})',
+                   '<=': f'PartyGoldLT({c + 1})', '==': f'PartyGold({c})', '!=': f'PartyGold({c})'}[o]
+            return ('not', ('lit', lit)) if o == '!=' else ('lit', lit)
+    return None
+
+
 # ------------------------------------------------------------------ object fields (obj_special(n).f)
 # obj_special(0x20 + k) is the object in register gname[k]: 0x25 the active member, 0x26 the actor, 0x27 the
 # target, 0x28 "other", 0x2C SET_OTHER. Fields (GPLX 1, ref/opends gplx-field-map): 72 id, 73 status (> 2:
@@ -1668,7 +1685,10 @@ def formula(e, env, chunk):
             pos = _pos_cmp(l, op, r, env, chunk)
             if pos is not None:
                 return pos
-            cls = _class_mask_cmp(l, op, r, env, chunk)
+            money = _money_cmp(l, op, r, env, chunk)
+            if money is not None:
+                return money
+            cls =_class_mask_cmp(l, op, r, env, chunk)
             if cls is not None:
                 return cls
             abr = _ability_roll_cmp(l, op, r, env, chunk)
