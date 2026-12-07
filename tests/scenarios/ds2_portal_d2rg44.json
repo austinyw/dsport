@@ -1,0 +1,24 @@
+{
+  "name": "ds2_portal_d2rg44",
+  "about": "DS2 portal from D2RG43 to D2RG44 (task ds2-portal-d2rg44-scenario). D2RG43's region Exit1 (travel, poly x 4560-4704, y 1728-1776, no destination) runs D2RG4305 (GPL 20@0x0561) when clicked. With GN027 bits 1/2/4/8 set and the four relics DI30000-DI30003 carried, it opens S02098C2 ('Stepping through the portal...'), whose last transition (no L020F flag set, DS190 not in the area) LeaveAreaLUAs every PC to D2RG44 (504,4392). The party starts by the exit with the relics given at setup and D2RG43's init skipped (pre_globals DS_AREA = 1067): the init (MAS 67) spawns three DS428 at the stairs arrival, fades out and FadeFromColor([20.0]) back in, and after it no action queue runs any more (area or PCs: GiveItemCreate, SetGlobal and walks never run, triggers still evaluate), which is why the relics never arrived and the party stayed frozen after the stairs in earlier tries. Task ds2-d2rg43-init-freeze has the cause; once fixed, this scenario can start from the stairs.",
+  "game": "ds2",
+  "covers_existing": "new coverage of already-working translation (D2RG4305, S02098C2): the branch changes no game file, only adds this scenario",
+  "start": {
+    "area": "D2RG43",
+    "pos": [4632, 1830],
+    "pre_globals": {"DS_AREA": 1067},
+    "globals": {"GN027": 15},
+    "items": ["DI30000", "DI30001", "DI30002", "DI30003"]
+  },
+  "timeout": 400,
+  "steps": [
+    {"wait": 800},
+    {"expect": "AreaCheckObject(\"D2RG43\",Player1)", "label": "the party starts in D2RG43 south of the portal"},
+    {"expect": ["PartyHasItem(\"DI30000\")", "PartyHasItem(\"DI30001\")", "PartyHasItem(\"DI30002\")", "PartyHasItem(\"DI30003\")"], "label": "the party carries the four relics"},
+    {"click": [4632, 1752]},
+    {"dialog": "S02098C2"},
+    {"continue": true},
+    {"until": "AreaCheckObject(\"D2RG44\",Player1)", "timeout": 300000},
+    {"expect": "AreaCheckObject(\"D2RG44\",Player1)", "label": "with GN027 = 15 and the four relics carried, the portal takes the party to D2RG44"}
+  ]
+}

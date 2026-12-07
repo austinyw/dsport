@@ -25,14 +25,14 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, portraits, pregens, rules, spells, sprites, startui, storeui, traps
+import actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, portraits, pregens, rules, spells, sprites, startui, storeui, traps, uimixui
 from translate import driver, bafbuild, instances, journal, stores
 from translate.core import cre_name, effect_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area, resolution, check_anims, sprite3d
 
-from paths import CHECKOUT as DSPORT, GEMRB, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
+from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, GEMRB_PLUGINS, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock
 
 DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
@@ -116,6 +116,7 @@ def extract(regions=None):
     dialogui.main(DS1_DATA, bino)                          # DSP<w>/DSPD<w>.png, the message window (DSDialogUI.py)
     storeui.art(DS1_DATA, bino)                            # storewin.png, dsstbtn/dsslot/dsscrl.bam: the store window (DSStore.py)
     startui.art(DS1_DATA, bino)                            # dstitle.png, dsstart.bam: the start menu (Start.py)
+    uimixui.art(DS1_DATA, bino)                            # DSUS*.png, DSI<id>.bam, DSUPFRM.png: the UI-mix windows (DSUIMix.py)
     mapflags.main(bino)                                    # flag1.bam: map-note markers every IE_GUI_MAP loads
     cinematics.main(DS1_DATA, bino)                        # DSCIN200/300.png (+ 2x DSC*S.png) for TextScreen.py
     loadui.main(DS2_DATA, bino)                            # DSLD<k>[S].png: the area load screen (LoadScreen.py)
@@ -512,13 +513,15 @@ def compile_game(lay=paths.DS1):
     demo_rows = lambda f: open(os.path.join(DEMO, 'override', f)).read().rstrip('\n').split('\n')
     open(os.path.join(lay.ovr, 'avatars.2da'), 'w').write(
         '\n'.join(demo_rows('avatars.2da') + open(os.path.join(src, AVATAR_ROWS)).read().split('\n')).rstrip('\n') + '\n')
-    sprite3d.add_to_game(lay.ovr)                         # rendered animations whose BAMs exist (gemrb/sprite3d.json)
+    rendered = sprite3d.add_to_game(lay.ovr)              # rendered animations whose BAMs exist (gemrb/sprite3d.json)
     # moverate.2da: an animation it does not list moves at its walk cycle's frame count (Actor::SetAnimationID),
-    # 4 for the DS figures; the PCs keep the demo PC animation's 9 (CHMB1 walks 9 frames)
+    # 4 for the DS figures; the PCs keep the demo PC animation's 9 (CHMB1 walks 9 frames). The rendered figures
+    # walk at the PCs' rate too, whatever their walk's frame count (render_sprites.py seq_walk is keyed to it)
     moverate = demo_rows('moverate.2da')
     n = len(moverate) - 3
-    moverate += [f'{n + k + 1:<4}0x{rules.PC_ANIM_BASE + k:04x}    {actors.PC_SPEED:<13}pc_figure_{k}'
-                 for k in range(sprites.PC_FIGURES)]
+    rows = [(rules.PC_ANIM_BASE + k, f'pc_figure_{k}') for k in range(sprites.PC_FIGURES)]
+    rows += [(e['anim'], f"sprite3d_{e['prefix'].lower()}") for e in rendered]
+    moverate += [f'{n + k + 1:<4}0x{anim:04x}    {actors.PC_SPEED:<13}{name}' for k, (anim, name) in enumerate(rows)]
     open(os.path.join(lay.ovr, 'moverate.2da'), 'w').write('\n'.join(moverate) + '\n')
     binm =os.path.join(src, 'bin', 'music')
     if os.path.isdir(binm):
@@ -660,7 +663,7 @@ def deploy_guiscripts(lay):
     if os.path.isdir(gs):
         shutil.rmtree(gs)
     os.makedirs(gs)
-    base = os.path.join(GEMRB, 'GUIScripts')
+    base = os.path.join(GEMRB_DATA, 'GUIScripts')
     for f in os.listdir(base):
         if os.path.isfile(os.path.join(base, f)):
             shutil.copy2(os.path.join(base, f), os.path.join(gs, f))
@@ -671,9 +674,9 @@ def deploy_guiscripts(lay):
 def write_cfgs(lay):
     text = ('GameType=darksun\n'
             f'GamePath={lay.game}\n'
-            f'GemRBPath={GEMRB}\n'
+            f'GemRBPath={GEMRB_DATA}\n'
             f'GUIScriptsPath={lay.gui}\n'
-            f'PluginsPath={os.path.join(GEMRB, "plugins")}\n'
+            f'PluginsPath={GEMRB_PLUGINS}\n'
             f'CachePath={lay.cache}\n'
             f'SavePath={lay.saves}\n'
             'Bpp=32\n'
