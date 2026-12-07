@@ -3,7 +3,7 @@ type: task
 title: 'Workers: a finish refusal after a verifier pass is not a verifier fail'
 description: 'When the verifier passes and session.py finish refuses, workers.py records a verifier fail and reopens the task (53 of 69 verifier-stage failures; 15 went to needs-user). Handle the refusal by its kind instead: rerun the gate, merge main, or hand back only what a worker must fix.'
 status: draft
-task_state: open
+task_state: done
 priority: 2
 size: M
 depends_on: [/tasks/suite-gate-targeted.md]
@@ -38,3 +38,9 @@ A task the verifier passed is not sent back to a worker, or to the user, because
 - A `workers.py` selftest fakes each refusal kind and checks the action taken and the label logged.
 - `VERIFY-FAIL` / `VERIFY-NEEDS-USER` are only written for a verifier `verdict: fail`.
 - task-workflow.md's "Verifier" bullet describes the new handling.
+
+## Result (2026-12-07)
+- `tools/session.py`: `suite_gate` (`_refused_lines`) and `finish` (merge conflicts) emit machine-readable `REFUSED <kind> <arg>` lines (`receipt-missing`, `receipt-stale`, `gate-failed`, `prove-missing`, `verify-missing`, `conflict`).
+- `tools/workers.py`: added `parse_refused`, `record_finish_refusal` (writes under `## Finish`, sets `task_state: open`, never increments verifier fails or escalates to `needs-user`), and `handle_finish_refusal` (`receipt-stale`/`receipt-missing` runs `--gate` and retries `finish` once -> `GATE-RETRY`; `gate-failed` reruns failing scenario(s) once and refreshes `--gate` if they pass -> `GATE-RETRY`, else `FINISH-REFUSED`; `conflict`/`prove-missing`/`verify-missing`/unknown -> `FINISH-REFUSED`). `VERIFY-FAIL`/`VERIFY-NEEDS-USER` now fire only on a verifier `verdict: fail`.
+- Updated `.okf/project/task-workflow.md` ("Verifier" bullet).
+- Verified: `tools/workers.py --selftest` (`ok`, covering all 7 refusal paths + repeated refusals never escalating) and `session._refused_lines` unit check (`ok`).
