@@ -3,9 +3,9 @@ type: task
 title: 'Library runner: port a combat scenario (attack hit frames on the tick clock)'
 description: 'The runner now steps animations on game ticks (gemrb-library-runner-anim-clock). Check that a melee attack reaches its hit frame headless, by adding the combat step to lib_ticks.to_commands and porting one combat scenario; re-run the baf scenarios on a worktree DS1 build.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gemrb-library-runner-anim-clock
-priority: 5
+priority: 2
 size: M
 touches: [tools/lib_ticks/, tools/lib_ticks.py]
 tags: [harness, performance, testing, gemrb]

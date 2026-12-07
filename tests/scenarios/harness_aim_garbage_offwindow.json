@@ -1,0 +1,68 @@
+{
+  "name": "harness_aim_garbage_offwindow",
+  "mouse_garbage": [
+    -390,
+    -390
+  ],
+  "covers_existing": "a harness self-test: main's driver ignores mouse_garbage; without Aim's leave (the old in-window-only limit) the click gets no window shift and misses (task harness-aim-real-cursor, verifier fail 1)",
+  "about": "Harness check (harness-aim-real-cursor): the exact 2026-12-05 click_look garbage, raw = est - (390, 390) in a 1280x720 window, i.e. 30 px above the client's top. The real runs did not edge-scroll there (moved 1); GameControl::OnGlobalMouseMove scrolls whenever the mouse is outside frame shrunk by EdgeScrollOffset, so cfg EdgeScrollOffset -100 widens that mask to reproduce the no-scroll state (why the real one did not scroll is unknown). Aim must take the view from the estimate and pass leave [-390, -390] (off the window is allowed up to one window size), and the driver shifts the window by it so the click's own leave lands on the click point. Same statue LOOK as harness_aim_garbage: D1RG03's init registers LOOK on statue 2014; clicking it starts S067E77F, two pages clicked through.",
+  "start": {
+    "area": "D1RG03",
+    "pos": [
+      3012,
+      4150
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "watch": [
+    "TK2014",
+    "TU2014"
+  ],
+  "timeout": 40,
+  "steps": [
+    {
+      "until": "Global(\"TK2014\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Global(\"TK2014\",\"GLOBAL\",1)",
+      "label": "D1RG03 init registered the statue's LOOK handler"
+    },
+    {
+      "shot": "before_click"
+    },
+    {
+      "click": [
+        3012,
+        3939
+      ]
+    },
+    {
+      "dialog": "S067E77F"
+    },
+    {
+      "shot": "statue_look"
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 500
+    },
+    {
+      "shot": "statue_end"
+    },
+    {
+      "expect": "!Global(\"TK2014\",\"GLOBAL\",0)",
+      "label": "handler stays registered"
+    }
+  ],
+  "cfg": {
+    "EdgeScrollOffset": -100
+  }
+}

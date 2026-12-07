@@ -427,6 +427,9 @@ def center_on_cursor(hwnd, x=None, y=None):
     dx, dy = -(o.x + x), -(o.y + y)
     if dx or dy:
         user32.SetWindowPos(hwnd, None, w.left + dx, w.top + dy, 0, 0, 0x0001 | 0x0004 | 0x0010)  # NOSIZE|NOZORDER|NOACTIVATE
+    o = wt.POINT(0, 0)   # where the client point ended up: (0, 0) unless Windows refused or clamped the move
+    user32.ClientToScreen(hwnd, ctypes.byref(o))
+    return o.x + x, o.y + y
 
 
 def client_centre(hwnd):
@@ -451,7 +454,9 @@ def post_click(hwnd, x=None, y=None, hold=0.1, right=False):
     can then only come after the up. With a hold, GemRB can handle move, down and the leave in one frame,
     the leave's garbage motion drags the mouse off the button, and the up goes elsewhere (Window keeps the
     button as tracking view, which gets the up only when it is the up's target): the press is lost
-    (task harness-lost-click-after-save)."""
+    (task harness-lost-click-after-save). No hold does not save a map click from garbage off the click point
+    (harness_aim_garbage failed both ways): the leave after the second move still comes before GameControl's
+    per-frame pick. What makes map clicks work is that the leave lands on the click point (place in run)."""
     if x is None:
         x, y, _ = client_centre(hwnd)
     lp = (y << 16) | (x & 0xFFFF)
@@ -662,6 +667,24 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     # manual (--manual): the user plays and closes the window; no time limit, no kill
     seen, missed, shots = 0, [], {}
     limit = float('inf') if sc.get('manual') else sc.get('timeout', 120) + 40
+
+    def place(hwnd, x, y, ev):
+        """center_on_cursor for a hover or click at client (x, y) (None: the centre). SDL's WM_MOUSELEAVE puts
+        its mouse on the client point at screen (0, 0) (task harness-aim-real-cursor), so that is where the
+        leave's garbage lands. A scenario's "mouse_garbage" [dx, dy] (game pixels) places the window that far
+        off, as on 2026-12-05 (harness_aim_garbage); a window that ends elsewhere than asked is noted."""
+        cx, cy, cw = client_centre(hwnd)
+        x, y = (cx, cy) if x is None else (x, y)
+        g = sc.get('mouse_garbage') or (0, 0)
+        # a click whose aim found the garbage off the hovered point ("leave", game pixels; Aim's "view"): move
+        # the window by it, so a leave at a fixed screen point lands on the click point
+        lv = ev.get('leave') or (0, 0)
+        s = cw / ev['w'] if ev.get('w') else 1.0
+        at = center_on_cursor(hwnd, x + round((g[0] - lv[0]) * s), y + round((g[1] - lv[1]) * s))
+        if at != (0, 0):
+            missed.append({'ev': 'note', 'msg': f"driver: {ev['ev']} window placed with the leave point at screen "
+                           f"{list(at)}, not [0, 0]: SDL's mouse rests off the posted point", 't': ev.get('t')})
+
     while p.poll() is None and time.time() - t0 < limit:
         time.sleep(0.2)
         if not os.path.exists(evp):
@@ -686,7 +709,7 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                         s = cw / ev['w'] if ev.get('w') else 1.0
                         x, y = cx + round(ev['dx'] * s), cy + round(ev['dy'] * s)
                     if desk:
-                        center_on_cursor(h, x, y)
+                        place(h, x, y, ev)
                     time.sleep(ev.get('delay', 300) / 1000.0)
                     post_move(h, x, y)
                 elif ev['ev'] == 'click':
@@ -696,7 +719,7 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                         s = cw / ev['w'] if ev.get('w') else 1.0
                         x, y = cx + round(ev['dx'] * s), cy + round(ev['dy'] * s)
                     if desk:
-                        center_on_cursor(h, x, y)
+                        place(h, x, y, ev)
                     time.sleep(ev.get('delay', 600) / 1000.0)
                     post_click(h, x, y, ev.get('hold', 0.1), ev.get('right', False))
                     if ev.get('then'):   # a menu "press" by mouse: the sentinel key DSHarness waits for
