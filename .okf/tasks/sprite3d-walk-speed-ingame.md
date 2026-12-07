@@ -3,12 +3,13 @@ type: task
 title: 'Rendered sprites: check the new stances in game, match the walk stride to the move rate'
 description: 'Install the 13-sequence render of sprite3d-animation-quality, run sprite3d_pilot, measure foot slide on the walk against moverate.2da and tune the stride or frame count.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/sprite-3d-pilot.md]
 touches: [tools/blender/render_sprites.py, tests/scenarios/pilot/sprite3d_pilot.json]
 tags: [art, sprites, blender, animation, claude-only]
+verify: [sprite3d_pilot]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T12:00:00Z
