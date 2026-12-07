@@ -3,7 +3,7 @@ type: task
 title: 'DS2 baseline regression: ds2_death_give, ds2_journal_end now fail on main'
 description: 'main''s DS2 baseline lost 2 scenario(s) that passed before; merged since: ds2-spell-durations-exe, sprite3d-thrikreen-model-rework, touches-scenario-dir-new-file.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: [/tasks/ds2-temple-creature-script-size.md, /tasks/ds2-d2rg44-load-hang.md]
@@ -20,6 +20,8 @@ generated:
 **Opened (mainbuild, 2026-12-06):** the baseline `harness.py --all --ds2` run on main
 found scenarios failing that passed in the previous baseline. Each merge passed its own suite gate against main as
 it was at its `start`; together they broke main.
+
+**Result (2026-12-07):** closed, same cause as [-1](/tasks/baseline-regression-2026-12-06-1.md): D2RG44 script loading under load, fixed by [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md) and ship's buffered BCS read (#2588), measured in [ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md). Main's post-merge DS2 baseline (2026-12-07 13:56, main c208bcee): 28/28 in 177 s at -j4, no reruns; `ds2_death_give` 19 s, `ds2_journal_end` 79 s. At the 16-slot cap (3 runs at -j16, `--retry 0`) both passed every run (24-25 s and 85-86 s).
 
 ## Context
 - Lost scenarios: `ds2_death_give`, `ds2_journal_end`
