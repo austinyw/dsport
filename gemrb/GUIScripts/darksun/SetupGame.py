@@ -5,8 +5,9 @@
 # - one of the pregen parties (DS1: five, DS2: three of its roster; dspregen.2da rows of that PARTY, tools/pregens.py): each member's CRE
 #   carries race, class, levels, stats, HP, THAC0, saves, portraits, thief skills and weapon stars; here it
 #   joins as Player1-4, learns its psionic powers (stub innate SPLs) and, for DS2's preservers, the wizard
-#   spellbook its CHARSAVE.GFF stores (DSSP<DS2 id>, after the powers in the PSI columns) and, for a kit (gladiator), gets
-#   the kit's abilities (CLABGLAD via GUICommon.ResolveClassAbilities, as BG2 chargen does),
+#   spellbook its CHARSAVE.GFF stores (DSSP<DS2 id>, after the powers in the PSI columns). Kit abilities
+#   (CLABGLAD) are applied by GemRB.CreatePlayer itself when the CRE carries IE_KIT; calling
+#   ResolveClassAbilities here would apply them a second time (task dex-ac-table).
 # - a harness scenario's custom party: a list of member specs in start "party", made into chargen drafts
 #   by DSHarness.PartyDrafts and finalized like a custom party, or
 # - Party 0, the demo's protagonist alone: harness scenarios with "party": 0 (without "party" they get
@@ -14,7 +15,7 @@
 import GemRB
 import Start
 from GUIDefines import *
-from ie_stats import IE_STR, IE_KIT
+from ie_stats import IE_STR
 
 
 def Party():
@@ -32,7 +33,6 @@ def CreateCustomParty(drafts):
 
 
 def CreateParty(party):
-	import GUICommon
 	import DSCharGenRules
 	T = GemRB.LoadTable("dspregen")
 	slot = 0
@@ -46,8 +46,6 @@ def CreateParty(party):
 			spl = T.GetValue(r, c, GTV_STR)
 			if spl != "*":
 				GemRB.LearnSpell(slot, spl, 0)
-		if GemRB.GetPlayerStat(slot, IE_KIT):
-			GUICommon.ResolveClassAbilities(slot, GUICommon.GetClassRowName(slot))
 	print("[SetupGame] party %d: %d members" % (party, slot))
 
 
