@@ -62,6 +62,10 @@ def EnterGame():
 	import DSEscGuard
 	DSEscGuard.Install()
 
+	# the UI-mix windows (task art-ui-panels): each UI module that exists installs itself
+	import DSUIMix
+	DSUIMix.Install()
+
 	if GemRB.GetVar("DSHarness"):
 		import DSHarness
 		DSHarness.Start()
