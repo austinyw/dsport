@@ -126,6 +126,11 @@ class Ctx:
             sd.pop(f'_reg{k}', None); sd.pop(f'_regid{k}', None)
         seed = tuple(sorted(sd.items(), key=repr))
         key = site + (seed,) if seed else site
+        if host is not None and host[0] in C.REGION_HOSTS and host[2] == self.region \
+                and C.reads_reg_from(self, chunk, off, C.REG_REGION, stack):
+            # one copy per region when the dialog tests the current region (gname[4]): each copy knows it
+            # (Winchester's tunnel, GPL 82@0x02d2, started in regions 0x37 and 0x39: ds2-rg3a-unreachable)
+            key += (('_region', host[2]),)
         if key not in self.script_dialogs:
             # stable name (scenarios refer to it): S<chunk><16-bit hash of the entry point>, probing on a clash
             h = zlib.crc32(repr(site).encode()) & 0xFFFF
@@ -550,7 +555,7 @@ def _worker_build_dialog(args):
         if gname is not None:
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
         hosts = rctx.dialog_hosts.get(name)
-        if hosts and {(h[0], h[2]) for h in hosts} == {('region', eff_region)}:
+        if hosts and all(h[0] in C.REGION_HOSTS and h[2] == eff_region for h in hosts):
             C.GNAME_STATIC[C.REG_REGION] = eff_region
         status, msg, states, pics, todo, nstates = 'ok', '', None, None, None, 0
         try:
@@ -744,8 +749,8 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
     if gname is not None:
         C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(gname)
     hosts = ctx.dialog_hosts.get(name)
-    if hosts and {(h[0], h[2]) for h in hosts} == {('region', ctx.region)}:
-        C.GNAME_STATIC[C.REG_REGION] = ctx.region      # started only by move triggers of one region
+    if hosts and all(h[0] in C.REGION_HOSTS and h[2] == ctx.region for h in hosts):
+        C.GNAME_STATIC[C.REG_REGION] = ctx.region      # started only by scripts of one region
     ctx.in_dialog = True             # actions.GOXY defers walks to the walker's script (walk_blocks)
     try:
         # too big: retry with less path sensitivity, then without forking on text-free IFs, then
