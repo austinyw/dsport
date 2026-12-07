@@ -363,13 +363,16 @@ TASKS_DIR = os.path.join(paths.CHECKOUT, '.okf', 'tasks')
 MERGE_RE = re.compile(r"^Merge branch '(?:task/)?([^']+)'")
 
 
-def lost_scenarios(prev, now):
+def lost_scenarios(prev, now, quarantined=None):
     """Scenarios failing in baseline `now` that passed in `prev` (same game). A scenario new since `prev`, or failing
-    or flaky there, or flaky now, is not lost. A previous baseline without a `passed` list (older format) counts
-    every scenario it did not list as failing or flaky as passed."""
+    or flaky there, or flaky now, or quarantined (tests/quarantine.json), is not lost. A previous baseline without a
+    `passed` list (older format) counts every scenario it did not list as failing or flaky as passed."""
     if not prev or prev.get('game', 'ds1') != now.get('game', 'ds1') or not prev.get('count'):
         return []
-    was_bad = set(prev.get('failed', [])) | set(prev.get('flaky', []))
+    if quarantined is None:
+        import receipt
+        quarantined = receipt.load_quarantine(cwd=paths.CHECKOUT)
+    was_bad = set(prev.get('failed', [])) | set(prev.get('flaky', [])) | set(quarantined)
     passed = prev.get('passed')
     return sorted(n for n in now.get('failed', []) if n not in was_bad and (passed is None or n in passed))
 
@@ -636,6 +639,20 @@ def _selftest_regression():
         bad.append('lost_scenarios without a passed list')
     if lost_scenarios(None, {'failed': ['b']}) != []:
         bad.append('lost_scenarios with no previous baseline')
+    if lost_scenarios(prev, {'game': 'ds1', 'count': 4, 'failed': ['b', 'c']}, quarantined={'b'}) != ['c']:
+        bad.append('lost_scenarios did not ignore quarantined scenario b')
+    if lost_scenarios(prev, {'game': 'ds1', 'count': 4, 'failed': ['b']}, quarantined={'b'}) != []:
+        bad.append('lost_scenarios with only a quarantined failure should be empty')
+    # also verify default quarantine loading from tests/quarantine.json
+    import receipt as _receipt
+    q_real = _receipt.load_quarantine(cwd=paths.CHECKOUT)
+    if q_real:
+        q_name = next(iter(q_real))
+        q_prev = dict(prev, passed=list(prev['passed']) + [q_name])
+        if lost_scenarios(q_prev, {'game': 'ds1', 'count': 5, 'failed': [q_name]}) != []:
+            bad.append(f'lost_scenarios did not ignore {q_name} from tests/quarantine.json')
+        if report_regression(paths.DS1, q_prev, {'game': 'ds1', 'count': 5, 'failed': [q_name]}, commit=False) is not None:
+            bad.append(f'report_regression filed a task for quarantined {q_name}')
     subj = ["Merge branch 'task/x-one'", 'task board after merging x-one', "Merge branch 'task/y-two' into main",
             "Merge branch 'task/x-one'", 'feat: z']
     if slugs_from_subjects(subj) != ['x-one', 'y-two']:
