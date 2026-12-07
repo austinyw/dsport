@@ -3,7 +3,7 @@ type: task
 title: 'ship: cherry-pick pr-fadefromcolor-underflow (2 commits) and rebuild ship-install'
 description: 'Cherry-pick GlobalTimer::DoFadeStep underflow fix (f4e67e85a) and GlobalTimer::Update startTime fix (3100e2517) onto gemrb-wt/ship and rebuild ship-install so dsport validates against them.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: S
 parent: upstream-fadefromcolor-underflow
@@ -30,3 +30,10 @@ The commits were rebased and reworded on 2026-12-07 (were `3751e2567`, `b24d7738
 
 ## Done when
 `ship-install` carries both commits, both suites pass on it, and `gemrb-source-build.md` lists the new `ship` head.
+
+## Result (Claude, 2026-12-07)
+Done together with the buffered BCS read (#2588, merged upstream as `41d4b966d`, never cherry-picked until now). `ship` = `d34105d13`: `e7bfb4b8b` CacheScript mapped read (backport: 0.9.5 keeps `ResponseBlock*`, so the conflict was one line, `ReadResponseBlock(stream.get())`), `82d57ef31` and `d34105d13` (from `f4e67e85a`, `3100e2517`), all `-x`, signed. `ship-install` rebuilt with no GemRB running.
+- D2RG44 scenarios, quiet machine, -j2: `ds2_death_give` 49 -> 19 s, `ds2_journal_end` 107 -> 80 s, `ds2_allegiance` 27 -> 21 s.
+- D2RG43 init (the `ds2_portal_d2rg44` probe without `pre_globals`): no longer freezes on `ship-install`.
+- Suites on main's game: DS1 163/163 (`chargen_clicks` passed on rerun); DS2 27/28 first: `ds2_spell_conditions` cast Cure Serious Wounds 1.5 s after the new game started, while D2RG32's init (now with real-length fades) still ran, and Player2 stayed at 1 HP (3 of 3). The scenario now waits for `DS_AREA` = 1050 and `PD2RG32` = 0 (set after the init's closing fade): 4 of 4 passes, then DS2 28/28.
+- Recorded in [Building GemRB from source](/reference/gemrb-source-build.md) and the BCS note in [GemRB reference](/reference/gemrb-reference.md).

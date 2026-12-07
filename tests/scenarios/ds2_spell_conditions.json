@@ -1,12 +1,12 @@
 {
   "name": "ds2_spell_conditions",
-  "about": "DS2's condition spells act through a real cast (tools/spells.py, task ds2-spell-effects). In D2RG32 (the new game's start) Player1 casts with ForceSpellRES, the path a combat script's SpellRES takes: DSSP171 Cure Serious Wounds (opcode 17, 2d8+1) on Player2, set to 1 HP first, heals 3 to 17; DSSP030 Haste (condition 42 Hasted, opcode 16) aimed at Player2 hastes Player2 and its caster through the allies-only circle DSPA160 (PRO area flags 0xC0, caster included); DSSP143 Steal Breath (condition 68 Can't Cast, opcode 38, no save) silences Player3. The checks read IE_STATE_ID: STATE_HASTED 0x8000, STATE_SILENCED 0x1000.",
+  "about": "DS2's condition spells act through a real cast (tools/spells.py, task ds2-spell-effects). In D2RG32 (the new game's start), once its init has run to its end (DS_AREA = 1050 and the resume counter PD2RG32 back at 0, set after the closing FadeFromColor([20.0],0)). Since ship-install has the GemRB fade fix (#2653) the init's fades last their real length, and a Cure cast 1.5 s after the start, while the init still ran, left Player2 at 1 HP (3 of 3 runs). Player1 casts with ForceSpellRES, the path a combat script's SpellRES takes: DSSP171 Cure Serious Wounds (opcode 17, 2d8+1) on Player2, set to 1 HP first, heals 3 to 17; DSSP030 Haste (condition 42 Hasted, opcode 16) aimed at Player2 hastes Player2 and its caster through the allies-only circle DSPA160 (PRO area flags 0xC0, caster included); DSSP143 Steal Breath (condition 68 Can't Cast, opcode 38, no save) silences Player3. The checks read IE_STATE_ID: STATE_HASTED 0x8000, STATE_SILENCED 0x1000.",
   "game": "ds2",
   "timeout": 60,
   "steps": [
     {"wait": 500},
     {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
-    {"wait": 1000},
+    {"until": ["Global(\"DS_AREA\",\"GLOBAL\",1050)", "Global(\"PD2RG32\",\"GLOBAL\",0)"], "timeout": 20000},
     {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nGemRB.SetPlayerStat(2, IE_HITPOINTS, 1)\nprint('Player2 hp set', GemRB.GetPlayerStat(2, IE_HITPOINTS))\nassert GemRB.GetPlayerStat(2, IE_HITPOINTS) == 1", "time": 200},
     {"do": "ForceSpellRES(\"DSSP171\",Player2)", "who": 1},
     {"wait": 3000},

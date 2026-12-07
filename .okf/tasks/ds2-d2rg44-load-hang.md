@@ -48,3 +48,6 @@ Three workers filed this one cause separately; this task now holds all of it.
 
 ## Done when
 With the machine at its slot cap, `harness.py --all --ds2` passes all three without reruns (back it with before/after numbers), a scenario timeout is reported as a timeout, and the cause is written down here.
+
+## Buffered BCS read now on ship (Claude, 2026-12-07)
+`ship-install` now has #2588 (loose BCS read through a mapped file, `e7bfb4b8b`) and the fade fix. Same three scenarios, quiet machine, -j2, before -> after: `ds2_death_give` 49 -> 19 s, `ds2_journal_end` 107 -> 80 s, `ds2_allegiance` 27 -> 21 s; DS2 suite 28/28 in 178 s at -j4. Under load not measured yet: rerun the slot-cap measurement of "Approach" 2 on this build before changing timeouts or slot weights.
