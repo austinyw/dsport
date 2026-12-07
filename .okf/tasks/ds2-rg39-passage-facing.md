@@ -3,7 +3,7 @@ type: task
 title: 'DS2: D2RG39 Old Digs passage down to D2RG3A skipped (facing test, GPL 269@0x01b4)'
 description: 'The D2RG39 move box D2RG390B (GPL 269@0x0187, "The passage descends into the dark. Go down?") tests the walker facing == 0/1/2/6/7; the box is a mid-map wide strip (N/S), so `== 0` is mixed and the whole body, TELEPORT(32766, 58, 0, 0) included, stays TODO.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: ds2-rg3a-unreachable
 priority: 3
 size: S
