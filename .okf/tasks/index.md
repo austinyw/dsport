@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at dbd07d8c: **1579** untranslated GPL sites (no change since 10231534); 548 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 382, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at d467e2a3: **4560** untranslated GPL sites (no change since 5f22e913); 1168 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 878, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 715 of 932 tasks done (+29 done, +18 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 716 of 932 tasks done (+30 done, +18 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -24,7 +24,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * [DS2: D2RG43's area init stops every action queue in the area](ds2-d2rg43-init-freeze.md) - After D2RG43's init (MAS 67: three DS428 spawned at the stairs arrival, FadeToColor, ActionOverride Attack, MoveViewPoint, FadeFromColor([20.0],0)) no action runs in the area any more, the area's or the PCs': the party stays frozen after the stairs, and GiveItemCreate / SetGlobal never run. Skipping the init (DS_AREA = 1067) avoids it. (P2, M)
 * [Board: name the actual scenario files in tasks that touch bare tests/scenarios](touches-name-scenario-files.md) - 52 ready tasks list the whole tests/scenarios folder in touches, so one held scenario file blocks all of them; name the files instead. (P2, M)
-* [Death: DS1 knocks a PC out at 0 HP and kills at -10; the port kills at 0](death-unconscious-band.md) - DS1: 0 HP = unconscious (dying), -10 or less = dead, and damage of HP + 10 or more kills outright. GemRB (BG2) kills at 0 HP. The user decides which way the port goes; then build it. (P3, M)
 * [DS2: D2RG39 Old Digs passage down to D2RG3A skipped (facing test, GPL 269@0x01b4)](ds2-rg39-passage-facing.md) - The D2RG39 move box D2RG390B (GPL 269@0x0187, "The passage descends into the dark. Go down?") tests the walker facing == 0/1/2/6/7; the box is a mid-map wide strip (N/S), so `== 0` is mixed and the whole body, TELEPORT(32766, 58, 0, 0) included, stays TODO. (P3, S)
 * [DS1 translation gap: event-cell (gname[1]/[2]) and region (gname[4]) comparisons without a static value](gap-cond-event-cell-region.md) - Comparisons of the event cell gname[1]/[2] where no GETXY precedes (talk/use handlers, dialogs) and of the region gname[4] in scripts shared by several regions stay TODO. (P3, M)
 * [harness combat expects can match an exact attack result](harness-combat-result-exact.md) - A combat expect "result": "Hit" also matches "Critical Hit", so bout_pacing cannot cap a non-critical rampager hit at 12 (2d6). (P3, S)
@@ -414,6 +413,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Continue button label](continue-button-label.md) - The dialog continue/end button shows no label although TLK 66/67 = "Continue"/"End dialog". (P3, S)
 * [Handlers of creatures made by handlers](creature-handler-hosts.md) - translate_inits fixes its actor set before the handler loop, so a handler owned by a creature that a later handler CLONEs/TRANSFORMs may be hosted on the area instead of the creature: check and fix. (P3, S)
 * [Talkers with USE/LOOK handlers](creature-talk-and-use.md) - Creatures that have a talk handler and USE/LOOK handlers (7 TODO) need both reachable from one click. (P3, M)
+* [Death: DS1 knocks a PC out at 0 HP and kills at -10; the port kills at 0](death-unconscious-band.md) - DS1: 0 HP = unconscious (dying), -10 or less = dead, and damage of HP + 10 or more kills outright. GemRB (BG2) kills at 0 HP. The user decides which way the port goes; then build it. (P3, M)
 * [Delete the downloaded GemRB binary from the workspace root (user confirmed)](delete-downloaded-gemrb.md) - dsport now runs gemrb-build\ship-install by default; the downloaded win32 GemRB in D:\Downloads\gemrb\ goes once no worktree still runs it (the user confirmed the delete, 2026-12-02). (P3, S)
 * [Dialog: speaker name prefix and reply numbers](dialog-name-prefix.md) - Decide about GemRB printing "Name - " before the speaker text and "1. - " before replies; DS shows neither. (P3, S)
 * [Keep the random outcomes of a player reply](dialog-reply-random-outcome.md) - A menu reply whose outcome forks on RandomNum keeps only one case (menu_trans: "random outcome after reply ... collapsed to one case", 68 notes in the DS1 todo files); an IE reply cannot fork randomly. (P3, M)

@@ -7,9 +7,9 @@
 #     matching AD&D 2e dying rules and preventing softlock if all PCs are knocked out.
 #
 # GemRB's pcf_hitpoint kills any actor at HP <= 0 unless IE_MINHITPOINTS >= 1. Each living PC keeps
-# IE_MINHITPOINTS = 1 and runs gemrb/baf/DSDEATH.baf on SCR_RACE (slot 5, unused on PCs): whenever a hit
-# clamps HP to 1 (HP(Myself,1) + TookDamage()), DSDEATH records actor->LastDamage into GLOBAL DS_LD<pc>
-# and increments DS_LH<pc>. This module's timer reads DS_LH<pc>/DS_LD<pc>:
+# IE_MINHITPOINTS = 1 and runs gemrb/baf/DSDEATH<pc>.baf (tools/dsdeath.py) on SCR_RACE (slot 5, unused on
+# PCs): whenever a hit clamps HP to 1 (HP(Myself,1) + TookDamage()), DSDEATH<pc> records actor->LastDamage into
+# GLOBAL DS_LD<pc> and increments DS_LH<pc>. This module's timer reads DS_LH<pc>/DS_LD<pc>:
 #   - net_hp = prev_hp - dmg: <= -10 kills (clears IE_MINHITPOINTS, applies Death);
 #     <= 0 knocks out (State:Helpless param2=1 timing=9 source="DSKO", stores ko = 1 - net_hp in DSKO_N<pc>).
 #   - While unconscious (DSKO_N<pc> in 1..10, virtual HP = 1 - ko):
@@ -31,7 +31,6 @@ _installed = False
 _prev_hp = {}       # {pc: last seen HP while awake}
 _last_seq = {}      # {pc: last processed DS_LH<pc>}
 _bleed_at = {}      # {pc: GameTime of last bleed/knockout}
-_script_set = set() # PCs that have DSDEATH assigned on SCR_RACE
 
 
 def _ko_var(pc):
@@ -80,9 +79,10 @@ def Tick():
 
 		if GemRB.GetPlayerStat(pc, IE_MINHITPOINTS) != 1:
 			GemRB.SetPlayerStat(pc, IE_MINHITPOINTS, 1)
-		if pc not in _script_set:
-			GemRB.SetPlayerScript(pc, "DSDEATH", SCR_RACE)
-			_script_set.add(pc)
+		# the script follows its actor, the variables follow the slot: re-check after a party reorder
+		want = "DSDEATH%d" % pc
+		if (GemRB.GetPlayerScript(pc, SCR_RACE) or "").upper() != want:
+			GemRB.SetPlayerScript(pc, want, SCR_RACE)
 
 		cur_hp = GemRB.GetPlayerStat(pc, IE_HITPOINTS)
 		ko = GemRB.GetGameVar(_ko_var(pc))
@@ -142,7 +142,6 @@ def Install():
 	_prev_hp.clear()
 	_last_seq.clear()
 	_bleed_at.clear()
-	_script_set.clear()
 	Tick()
 	if not _installed:
 		_installed = True
