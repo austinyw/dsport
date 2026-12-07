@@ -95,6 +95,8 @@ def to_commands(sc):
             out.append(f'UNTIL\t{ticks(st.get("timeout", 10000))}\t{st["until"]}')
         elif k == 'expect':
             out.append(f'EXPECT\t{st.get("label", st["expect"])}\t{st["expect"]}')
+        elif k == 'combat' and isinstance(st['combat'], dict) and 'death' not in st['combat']:
+            pass   # evaluated in run_batch from the scenario's GemRB combat log (harness.parse_combat)
         else:
             bad.append(f'step {i} {"/".join(kind)}')
     if bad:
@@ -113,6 +115,7 @@ def run_batch(names, log):
     import harness   # compile_scripts: a scenario's "baf" -> the game's override
     lines, order = [], []
     results = {}
+    combat_expects = {}
     for n in names:
         sc = load_scenario(n)
         try:
@@ -123,28 +126,47 @@ def run_batch(names, log):
         harness.compile_scripts(sc)
         lines += cmds
         order.append(sc['name'])
+        ce = [(st.get('label') or ('combat ' + json.dumps(st['combat'])), st['combat'])
+              for st in sc.get('steps', []) if 'combat' in st]
+        if ce:
+            combat_expects[sc['name']] = ce
     cmdfile = os.path.join(OUT, 'batch.txt')
     with open(cmdfile, 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
     env = dict(os.environ, PATH=paths.GEMRB + os.pathsep + os.environ['PATH'])
     first, t0 = 0, time.time()
+    combat_log = os.path.join(OUT, 'scn_combat.log')
     with open(log, 'w', encoding='utf-8', errors='replace') as lf:
         while first < len(order):
             p = subprocess.run([RUNNER, write_cfg(), cmdfile, str(first)], capture_output=True, env=env,
                                text=True, errors='replace')
             lf.write(p.stdout + p.stderr)
-            cur = None
+            cur, cur_name, scn_lines = None, None, []
             for line in p.stdout.splitlines():
                 if not line.startswith('RUN '):
+                    if cur is not None:
+                        scn_lines.append(line)
                     continue
                 w = line.split(' ')
                 if w[1] == 'scn':
+                    cur_name = w[3]
                     key = w[3] if w[3] not in results else f'{w[3]}#{w[2]}'   # a scenario run twice in one batch
                     cur = results[key] = {'status': 'CRASH', 'lines': []}
+                    scn_lines = []
                     first = int(w[2]) + 1
                 elif w[1] == 'end' and cur is not None:
                     cur['status'] = w[3]
                     cur.update(kv.split('=') for kv in w[4:])
+                    if cur_name in combat_expects:
+                        with open(combat_log, 'w', encoding='utf-8') as cf:
+                            cf.write('\n'.join(scn_lines) + '\n')
+                        attacks = harness.parse_combat(combat_log)
+                        for label, spec in combat_expects[cur_name]:
+                            ok = harness.eval_combat_expect(spec, attacks, [])
+                            cur['lines'].append(f'expect {"ok" if ok else "FAIL"} {label} (attacks={len(attacks)})')
+                            if not ok:
+                                cur['status'] = 'FAIL'
+                    scn_lines = []
                 elif w[1] == 'init_s':
                     pass
                 elif cur is not None and w[1] != 'guiscript':
