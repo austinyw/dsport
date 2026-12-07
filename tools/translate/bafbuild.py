@@ -176,9 +176,12 @@ class InitBuilder:
         # the known object registers too (GPL 47: the zombie a CLONE made is OTHER when the text returns)
         regs = {k: v for k, v in env.items() if isinstance(k, str) and k.startswith('_reg')}
         ins = self.chunk(key).ins
-        # NEXTTO tests the clicked object; a TRANSFORM of it (actions._transform_clicked) needs to know which
-        if '_click_owner' in env and any(i.name == 'NEXTTO' or (i.name == 'REQUEST' and i.args
-                                                                and A._unwrap(i.args[0])[:2] == ('num', 9)) for i in ins):
+        # NEXTTO tests the clicked object; a TRANSFORM of it (actions._transform_clicked) needs to know which.
+        # Only REQUEST(9, gname[6|7], ..): any other TRANSFORM never reads _click_owner, and seeding it makes
+        # one dialog copy per clicked object (DS1: S137A2F8 became S137A2F9, usewith_infopoint failed).
+        if '_click_owner' in env and any(i.name == 'NEXTTO' or (
+                i.name == 'REQUEST' and len(i.args) > 1 and A._unwrap(i.args[0])[:2] == ('num', 9)
+                and A._unwrap(i.args[1])[:3] in (('var', 'gname', 6), ('var', 'gname', 7))) for i in ins):
             regs['_click_owner'] = env['_click_owner']
         if env.get('_click_gname7') and any(C.has_call(i, C.click_range_call) for i in ins):
             regs['_click_gname7'] = True
