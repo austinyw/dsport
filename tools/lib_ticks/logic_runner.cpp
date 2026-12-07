@@ -21,7 +21,8 @@
 //
 // One tick is what GlobalTimer::Update does when the game is not fading or in a frozen dialog
 // (UpdateFog, UpdateEffects, UpdateProjectiles, AdvanceTime(1), RealTime++), then Game::UpdateScripts
-// (Interface::GameLoop). Left out: the party banter, area comments and bored sounds (CheckPartyBanter,
+// (Interface::GameLoop), then the actors' animations (Map::DrawMap's UpdateDrawingState), on a game clock
+// that the tick steps (InstallGameClock). Left out: the party banter, area comments and bored sounds (CheckPartyBanter,
 // CheckAreaComment, CheckBored), which only start dialogs and play sounds. Findings: .okf/testing/gemrb-library-mode.md.
 
 #include "GameData.h"
@@ -45,6 +46,7 @@
 #include <clocale>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -87,6 +89,14 @@ struct MemberOf {
 };
 template struct MemberOf<GuiScriptTag, &Interface::guiscript>;
 template struct MemberOf<StartGameControlTag, &Interface::StartGameControl>;
+// Interface::update_scripts: Interface::GameLoop sets it each frame (false while a dialog freezes scripts),
+// and Interface::IsFreezed() is its negation. The runner skips GameLoop, so the flag stayed false and every
+// game Animation::NextFrame held its frame as paused (task gemrb-library-runner-anim-clock).
+struct UpdateScriptsTag {
+	using type = bool Interface::*;
+	friend type Member(UpdateScriptsTag);
+};
+template struct MemberOf<UpdateScriptsTag, &Interface::update_scripts>;
 
 static double Seconds(Clock::time_point since)
 {
@@ -107,8 +117,72 @@ static std::vector<std::string> Split(const std::string& line, size_t maxParts)
 	return parts;
 }
 
+// The game clock (task gemrb-library-runner-anim-clock). GemRB times animations by GetMilliseconds()
+// (globals.h: steady_clock::now(), which the MSVC STL reads through msvcp140's _Query_perf_counter and
+// _Query_perf_frequency). Animation::NextFrame moves one frame per 1000/fps ms of that clock, so at runner
+// speed (a tick takes about 0.03 ms) a death or an attack never ends. The runner replaces those imports
+// in gemrb_core.dll's import table (and kernel32's QueryPerformanceCounter/Frequency, in case anything
+// calls them directly) with a counter at 15 Hz that TickOnce steps once per tick: every GetMilliseconds()
+// in the core then reads game time (66.67 ms a tick), the same in every run. The runner's own Clock
+// (setup_s, run_s) stays on wall time: only the core's imports are replaced.
+static long long gameClock = 15 * 1000; // start at 1000 s: Animation treats starttime 0 as unset
+static long long __cdecl GameQueryPerfCounter() noexcept { return gameClock; }
+static long long __cdecl GameQueryPerfFrequency() noexcept { return 15; }
+static BOOL WINAPI GameQPC(LARGE_INTEGER* count)
+{
+	count->QuadPart = gameClock;
+	return TRUE;
+}
+static BOOL WINAPI GameQPF(LARGE_INTEGER* freq)
+{
+	freq->QuadPart = 15;
+	return TRUE;
+}
+
+// Points every import of `name` in `module` at `fn`; returns how many were replaced.
+static int PatchImport(HMODULE module, const char* name, void* fn)
+{
+	auto* base = reinterpret_cast<BYTE*>(module);
+	auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
+	auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+	const IMAGE_DATA_DIRECTORY& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+	if (!dir.VirtualAddress) return 0;
+	int patched = 0;
+	for (auto* imp = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress); imp->Name; ++imp) {
+		if (!imp->OriginalFirstThunk) continue;
+		auto* names = reinterpret_cast<IMAGE_THUNK_DATA*>(base + imp->OriginalFirstThunk);
+		auto* slots = reinterpret_cast<IMAGE_THUNK_DATA*>(base + imp->FirstThunk);
+		for (; names->u1.AddressOfData; ++names, ++slots) {
+			if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) continue;
+			auto* byName = reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + names->u1.AddressOfData);
+			if (std::strcmp(reinterpret_cast<const char*>(byName->Name), name) != 0) continue;
+			DWORD old;
+			VirtualProtect(&slots->u1.Function, sizeof(slots->u1.Function), PAGE_READWRITE, &old);
+			slots->u1.Function = reinterpret_cast<ULONG_PTR>(fn);
+			VirtualProtect(&slots->u1.Function, sizeof(slots->u1.Function), old, &old);
+			patched++;
+		}
+	}
+	return patched;
+}
+
+static bool InstallGameClock()
+{
+	HMODULE coreDll = GetModuleHandleA("gemrb_core.dll");
+	if (!coreDll) return false;
+	int stl = PatchImport(coreDll, "_Query_perf_counter", reinterpret_cast<void*>(&GameQueryPerfCounter)) +
+		PatchImport(coreDll, "_Query_perf_frequency", reinterpret_cast<void*>(&GameQueryPerfFrequency));
+	int k32 = PatchImport(coreDll, "QueryPerformanceCounter", reinterpret_cast<void*>(&GameQPC)) +
+		PatchImport(coreDll, "QueryPerformanceFrequency", reinterpret_cast<void*>(&GameQPF));
+	std::printf("RUN clock stl=%d kernel32=%d\n", stl, k32);
+	return stl == 2;
+}
+
 static void TickOnce(void*)
 {
+	gameClock++;
+	const GameControl* gc = core->GetGameControl();
+	core->*Member(UpdateScriptsTag()) = !(gc && (gc->GetDialogueFlags() & DF_FREEZE_SCRIPTS));
 	Game* game = core->GetGame();
 	Map* cur = game->GetCurrentArea();
 	if (cur) {
@@ -119,6 +193,16 @@ static void TickOnce(void*)
 	game->AdvanceTime(1);
 	game->RealTime++;
 	game->UpdateScripts();
+	// Map::DrawMap's part that is logic: it advances every actor's animations (and VVC overlays), visible
+	// or not. The stance switches that wait for an animation's end (IE_ANI_DIE -> TWITCH, the attack's hit
+	// frame) happen in Actor::UpdateActorState on the next tick, as in the game.
+	cur = game->GetCurrentArea();
+	if (cur) {
+		for (int i = 0, n = cur->GetActorCount(true); i < n; ++i) {
+			Actor* actor = cur->GetActor(i, true);
+			if (actor) actor->UpdateDrawingState();
+		}
+	}
 }
 
 struct ExecCtx {
@@ -329,6 +413,13 @@ struct Runner {
 				    unsigned(a->GetInternalFlag()), a->Schedule(core->GetGame()->GameTime, false), map->IsVisible(a->Pos),
 				    int(core->GetGame()->GetPC(0, false)->Modified[IE_EXPLORE]), unsigned(core->GetGame()->GameTime),
 				    unsigned(a->GetStat(IE_STATE_ID)), int(a->GetStance()), a->GetCurrentArea() == map, int(core->GetGame()->TimeStoppedFor(a)));
+			// the stance animation (task gemrb-library-runner-anim-clock): deaths wait for its end
+			CharAnimations* ca = a->GetAnims();
+			const auto* parts = ca ? ca->GetAnimation(a->GetStance(), a->GetOrientation()) : nullptr;
+			const Animation* first = parts && !parts->empty() ? parts->at(0).get() : nullptr;
+			std::printf("RUN info %s: anims=%d frame=%d/%d end=%d\n", cmd[1].c_str(), ca != nullptr,
+				    first ? int(first->GetCurrentFrameIndex()) : -1, first ? int(first->GetFrameCount()) : -1,
+				    first ? int(first->endReached) : -1);
 		} else if (op == "WATCH") {
 			watch.push_back(cmd[1]);
 		} else if (op == "TICKS") {
@@ -369,6 +460,10 @@ int main(int argc, char** argv)
 		return 2;
 	}
 
+	if (!InstallGameClock()) {
+		std::fprintf(stderr, "logic_runner: cannot replace the core's clock imports\n");
+		return 2;
+	}
 	auto tInit = Clock::now();
 	const char* cfgArgv[] = { "logic_runner", "-c", argv[1] };
 	auto cfg = LoadFromArgs(3, const_cast<char**>(cfgArgv));

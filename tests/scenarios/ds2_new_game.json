@@ -44,8 +44,8 @@
       "label": "each member carries the CHARSAVE.GFF items, identified, the captures' weapons wielded (+1 Longsword, +1 Longsword, +1 Gythka, +4 Dragonsbane) and named with DS2's plus (the record's last byte)"
     },
     {
-      "py": "ac = [GemRB.GetCombatDetails(pc, 0)['AC'] for pc in range(1, 5)]\nprint('[ds2_new_game] AC %s' % ac)\nt = [a['Total'] - a['Dexterity'] for a in ac]\nassert t == [9, 5, 5, 5], 'AC before DEX %s' % t",
-      "label": "AC before the DEX adjustment 9 5 5 5 (base 10 or the thri-kreen's 5, the worn armour and shield, Gerakis's gladiator -2): the captures' 4 2 0 5 less AD&D's DEX AC -5 -3 -5 -1, which waits for a DEX table (follow-up dex-ac-table)"
+      "py": "ac = [GemRB.GetCombatDetails(pc, 0)['AC'] for pc in range(1, 5)]\nprint('[ds2_new_game] AC %s' % ac)\nt = [a['Total'] for a in ac]\nassert t == [4, 2, 0, 5], 'AC %s details %s' % (t, ac)",
+      "label": "AC 4 2 0 5 with DEXMOD.2DA (-5 -3 -5 -1) matching the DS2 captures (task dex-ac-table)"
     },
     {
       "shot": "ds2_party_figures"

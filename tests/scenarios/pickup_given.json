@@ -1,5 +1,6 @@
 {
   "name": "pickup_given",
+  "runner": "lib",
   "about": "PICKUP trigger of an item that is not on the map (task pickup-triggers). The Horn (object 30113) has a PICKUP handler in D1RG1F (TP30113 = 1 from the area init) but no placement: a script hands it out. The detector fires when the party first has it (PH30113 edge), and handler GPL 41@0x0027 sets GF200. In-sight greetings of the init (TL73-75) are cleared.",
   "start": {
     "area": "D1RG1F",

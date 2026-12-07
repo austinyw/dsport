@@ -1,0 +1,24 @@
+{
+  "name": "scroll_spell_summons",
+  "about": "DS1 summon scroll spells (ds1-scroll-spell-scenarios; tools/spells.py summon, SUMMONED). Player1 casts DSSP067 Summon Shadow (ForceSpellRES on Myself): D1C00153 (script name DS153, built only for the summons) appears as an ally (Allegiance GOODCUTOFF) and is unsummoned after (1+L) rounds (opcode 67 timing 0, EffectQueue::CreateUnsummonEffect), so it is gone within 60 s. Then DSSP066 Monster Summoning III: exactly one of D1C00053, D1C00156, D1C00160 (DS53, DS156, DS160; the three effects split the cast's shared roll) appears as an ally and is gone after (4+L) rounds (spells.summon casts one of three sub-spells D1M<oid> by opcode 146, so the unsummon carries no probability range: with the ranges on opcode 67 itself GemRB rerolled the unsummon and two creatures in three stayed for good). Before each cast none of them exists on D1RG03 (D1RG1D, 1E, 1F and 28 place some of them). The unsummon plays GemRB's SPGFLSH1, a blank BAM spells.py writes (no missing-resource error).",
+  "start": {"area": "D1RG03", "pos": [3012, 4150]},
+  "timeout": 180,
+  "steps": [
+    {"wait": 1000},
+    {"expect": "!Exists(\"DS153\")", "label": "no shadow before the cast"},
+    {"do": "ForceSpellRES(\"DSSP067\",Myself)", "who": 1},
+    {"until": "Exists(\"DS153\")", "timeout": 15000},
+    {"expect": "Allegiance(\"DS153\",GOODCUTOFF)", "label": "Summon Shadow brings D1C00153 as an ally"},
+    {"py": "import GemRB, DSHarness\nDSHarness._shadow_t = GemRB.GetGameTime()\nprint('shadow summoned at', DSHarness._shadow_t)", "time": 100},
+    {"until": "!Exists(\"DS153\")", "timeout": 60000},
+    {"expect": "!Exists(\"DS153\")", "label": "the shadow is unsummoned within 60 s"},
+    {"py": "import GemRB, DSHarness\nt = GemRB.GetGameTime() - DSHarness._shadow_t\nprint('shadow gone after', t, 's')\nassert t >= 12, 'the shadow left after %d s, before (1+L) rounds' % t", "time": 100},
+    {"py": "import GemRB\nfound = [s for s in ('DS53', 'DS156', 'DS160') if GemRB.EvaluateString('Exists(\"%s\")' % s, True)]\nassert not found, 'summons already on the map: %r' % found", "label": "no Monster Summoning III creature before the cast"},
+    {"do": "ForceSpellRES(\"DSSP066\",Myself)", "who": 1},
+    {"py": "import GemRB\nassert any(GemRB.EvaluateString('Exists(\"%s\")' % s, True) for s in ('DS53', 'DS156', 'DS160')), 'nothing summoned yet'", "retry": 15000, "time": 200},
+    {"wait": 1000},
+    {"py": "import GemRB, DSHarness\nfound = [s for s in ('DS53', 'DS156', 'DS160') if GemRB.EvaluateString('Exists(\"%s\")' % s, True)]\nassert len(found) == 1, 'Monster Summoning III brought %r, not exactly one' % found\nassert GemRB.EvaluateString('Allegiance(\"%s\",GOODCUTOFF)' % found[0], True), '%s is not an ally' % found[0]\nDSHarness._ms3 = found[0]\nDSHarness._ms3_t = GemRB.GetGameTime()\nprint('Monster Summoning III brought', found)", "label": "Monster Summoning III brings exactly one of DS53, DS156, DS160 as an ally"},
+    {"py": "import GemRB, DSHarness\nassert not GemRB.EvaluateString('Exists(\"%s\")' % DSHarness._ms3, True), '%s still here' % DSHarness._ms3\nt = GemRB.GetGameTime() - DSHarness._ms3_t\nprint('%s gone after' % DSHarness._ms3, t, 's')\nassert t >= 29, '%s left after %d s, before (4+L) rounds' % (DSHarness._ms3, t)", "retry": 90000, "time": 500, "label": "the Monster Summoning III creature is unsummoned"},
+    {"no_log": "Couldn't find 'SPGFLSH1", "label": "the unsummon flash is found (blank SPGFLSH1.bam)"}
+  ]
+}

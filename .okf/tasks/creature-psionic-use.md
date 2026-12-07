@@ -26,5 +26,8 @@ A creature with a psionic set uses its powers like DS: the set's 10 bytes are th
 - DSCOMBAT: a power branch alongside the spell branch, weighted by the set, paid from the PSP pool.
 - Scenario: a Psurlon uses a power on the party; the expect reads a game-set result.
 
+## Note from psionics-psp-pool (2026-12-07)
+The PC pool (`DSPsionics.py`, [DS1 psionics](/gameplay/psionics.md) "Port pool") keeps the current points in base `IE_XPVALUE`, which works only for party members: a monster's `IE_XPVALUE` is the XP its death awards. A monster's pool needs other storage (an actor LOCALS variable its DSCOMBAT script reads and decrements fits, since only scripts spend it); `DSPsionics` walks the party only.
+
 ## Done when
 The Psurlon scenario passes; all scenarios pass.

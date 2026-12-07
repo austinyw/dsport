@@ -68,8 +68,8 @@ MPFB_MACRO = {'gender': 1.0, 'muscle': 0.8, 'weight': 0.55, 'height': 0.6}
 
 # sequence: frame count (15 fps, as GemRB plays creature animations by default); one per IE stance file
 # (sprite3d.STANCES): stand SD, headturn SC, walk WK, attack A1, jab A2, shoot A4, conjure CA, cast SP, hit GH,
-# die DE, getup GU, sleep SL, twitch TW. walk keeps the pilot's 8 frames and stride (feet sliding: moverate.2da)
-SEQS = {'stand': 12, 'headturn': 12, 'walk': 8, 'attack': 10, 'jab': 9, 'shoot': 10, 'conjure': 12, 'cast': 10,
+# die DE, getup GU, sleep SL, twitch TW. walk: its stride follows the frame count (seq_walk, WALK_PX_PER_TICK)
+SEQS = {'stand': 12, 'headturn': 12, 'walk': 12, 'attack': 10, 'jab': 9, 'shoot': 10, 'conjure': 12, 'cast': 10,
         'hit': 5, 'die': 10, 'getup': 12, 'sleep': 6, 'twitch': 6}
 SPAN = 100                               # timeline frames reserved per sequence
 
@@ -643,22 +643,117 @@ def seq_headturn(n):
     return [(0, look(0)), (3, look(38)), (5, look(36)), (8, look(-32)), (10, look(-30)), (n, look(0))]
 
 
+# Walk speed in game (sprite3d-walk-speed-ingame, GemRB 0.9.5 Movable::DoStep / Map::NormalizeDeltas): an
+# actor at moverate 9 (the PCs', and the rendered figures' moverate.2da row, build_game.py) moves ceil(2 * 566 /
+# (1500 // 9)) = 7 px per AI tick east-west and ceil(1.5 * 566 / 166) = 6 px north-south, 15 ticks a second, and
+# the walk plays one frame per tick (15 fps). On our camera that is 7 / (PPM / STRETCH) = 0.128 m east-west and
+# 6 / (PPM * sin(ELEV)) = 0.131 m north-south per frame (diagonals ~0.126): the planted foot moves back this much
+# per frame, whatever the frame count. 12 frames: a 1.54 m stride, 2.5 steps a second.
+WALK_PX_PER_TICK = 7
+WALK_STANCE = 0.6            # share of the cycle a foot is on the ground (heel strike to toe-off)
+# the leg in the sagittal plane (y back, z up), from BONES: hip joint, thigh, the shin's knee to the foot bone's
+# head (Q, the ankle pivot), and the sole's heel and toe relative to Q (the foot part spans y -0.16..+0.06, z 0..0.06)
+LEG_HIP = 0.95
+LEG_THIGH = 0.43
+LEG_SHIN = math.hypot(0.04, 0.49)
+LEG_SHIN_OFF = math.atan2(0.04, 0.49)     # Q lies this far behind the shin bone's line
+SOLE = {'heel': (0.02, -0.03), 'toe': (-0.20, -0.03)}
+
+
+def _toes_up(v, psi):
+    """Rotate a foot-relative (y, z) vector by the foot's pitch psi (radians, toes up positive)."""
+    return v[0] * math.cos(psi) + v[1] * math.sin(psi), -v[0] * math.sin(psi) + v[1] * math.cos(psi)
+
+
+def _ease(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def walk_foot(u, n, v):
+    """The foot of a leg at cycle phase u (0 = heel strike): (Q's (y, z) relative to the hip joint's ground point,
+    its pitch in radians), with the heel strike at y = 0 (walk_leg_keys centres the stance). On the ground the
+    heel, then the flat foot, then the toe moves back exactly v per frame; in the swing Q arcs forward."""
+    t_st = WALK_STANCE * n
+    flat0, flat1 = 0.15 * t_st, 0.55 * t_st          # heel strike .. foot flat .. heel lifts .. toe-off
+    hs_psi, to_psi = math.radians(14), math.radians(-34)
+
+    def stance(t):
+        if t <= flat0:
+            psi, pt, y = hs_psi * (1 - _ease(t / flat0)), 'heel', v * t
+        elif t <= flat1:
+            psi, pt, y = 0.0, 'heel', v * t
+        else:
+            psi, pt, y = to_psi * _ease((t - flat1) / (t_st - flat1)), 'toe', v * t + SOLE['toe'][0] - SOLE['heel'][0]
+        ry, rz = _toes_up(SOLE[pt], psi)
+        return (y - ry, -rz), psi
+
+    t = (u % 1.0) * n
+    if t <= t_st:
+        return stance(t)
+    (y0, z0), p0 = stance(t_st)
+    (y1, z1), p1 = stance(0.0)                        # relative to the hip the next heel strike is the last one's
+    w =(t - t_st) / (n - t_st)
+    e = _ease(w)
+    return (y0 + (y1 - y0) * e, z0 + (z1 - z0) * e + 0.11 * math.sin(math.pi * w)), p0 + (p1 - p0) * _ease(1.6 * w)
+
+
+def walk_leg_ik(hip_z, q):
+    """Planar two-bone IK: thigh and shin X rotations (degrees, + swings back) putting Q at q (y, z), the hip
+    joint at (0, hip_z); the knee bends forward."""
+    dy, dz = q[0], hip_z - q[1]
+    d = min(math.hypot(dy, dz), LEG_THIGH + LEG_SHIN - 1e-4)
+    toward = math.atan2(dy, dz)                       # hip-to-Q direction, from straight down, + back
+    at_hip = math.acos((LEG_THIGH ** 2 + d * d - LEG_SHIN ** 2) / (2 * LEG_THIGH * d))
+    thigh = toward - at_hip
+    ky, kz = LEG_THIGH * math.sin(thigh), hip_z - LEG_THIGH * math.cos(thigh)
+    shin = math.atan2(q[0] - ky, kz - q[1]) - LEG_SHIN_OFF - thigh
+    return math.degrees(thigh), math.degrees(shin)
+
+
 def seq_walk(n):
-    """A key on every frame: legs swing about the hips, the knee bends most mid-swing, the heel lands toes up and
-    pushes off toes down, the pelvis twists with the forward leg and rolls over the standing one, the chest and
-    arms counter-swing. One cycle is two steps; keep its stride and the frame count, or the feet slide in game."""
+    """A key on every frame, the legs by IK so the feet do not slide in game: each foot lands on its heel toes up,
+    rolls flat and pushes off from its toe while its ground contact moves back exactly the game's walk speed per
+    frame (WALK_PX_PER_TICK), then swings forward lifted; the hips ride as high as the planted legs reach (a
+    slight rise mid-stance), the pelvis twists with the forward leg and rolls over the standing one, the chest
+    and arms counter-swing. Change the frame count freely: the stride follows it."""
+    v = WALK_PX_PER_TICK * STRETCH / PPM
+    reach = (LEG_THIGH + LEG_SHIN) * 0.995
+    hip_max = lambda q: q[1] + math.sqrt(max(0.0, reach ** 2 - q[0] ** 2))
+    # place the stance under the hip so the hips stand equally high where Q lands and where it leaves the ground
+    land, leave = walk_foot(0.0, n, v)[0], walk_foot(WALK_STANCE, n, v)[0]
+    lo, hi = -leave[0], -land[0]
+    for _ in range(40):
+        shift = (lo + hi) / 2
+        if hip_max((land[0] + shift, land[1])) < hip_max((leave[0] + shift, leave[1])):
+            lo = shift
+        else:
+            hi = shift
     keys = []
     for k in range(n + 1):
-        s, c = wave(k, n), wave(k, n, math.pi / 2)
-        pose = {'spine': (4, -9 * s, 0), 'hips': (0, 6 * s, 3 * c), 'head': (-3, 3 * s, 0)}
+        s, c = wave(k, n, math.pi / 2), wave(k, n, math.pi)  # s > 0: the left leg forward; c > 0 it swings forward
+        twist = 6 * s
+        feet = {}
+        hip_z = LEG_HIP - 0.01
+        for side, sgn, ph in (('L', 1, 0.0), ('R', -1, 0.5)):
+            u = (k / n + ph) % 1.0
+            (qy, qz), psi = walk_foot(u, n, v)
+            # the pelvis twist moves this hip joint along y; Q relative to it
+            q = (qy + shift - sgn * BONES['thigh.L'][0][0] * math.sin(math.radians(twist)), qz)
+            feet[side] = (q, psi)
+            if u <= WALK_STANCE:
+                hip_z = min(hip_z, hip_max(q))
+        pose = {'spine': (4, -9 * s, 0), 'hips': (0, twist, 3 * c), 'head': (-3, 3 * s, 0)}
         for side, sgn in (('L', 1), ('R', -1)):
-            ss, cc = sgn * s, sgn * c       # this leg's phase: ss > 0 forward, cc > 0 swinging forward
-            pose[f'thigh.{side}'] = (-28 * ss, 0, 0)
-            pose[f'shin.{side}'] = (6 + 36 * max(0, cc) + 12 * max(0, -ss) * max(0, -cc), 0, 0)
-            pose[f'foot.{side}'] = (12 * max(0, ss) - 22 * max(0, -ss) * max(0, -cc), 0, 0)
+            q, psi = feet[side]
+            thigh, shin = walk_leg_ik(hip_z, q)
+            pose[f'thigh.{side}'] = (thigh, 0, 0)
+            pose[f'shin.{side}'] = (shin, 0, 0)
+            pose[f'foot.{side}'] = (math.degrees(psi) + thigh + shin, 0, 0)   # foot +X lifts the toes
+            ss = sgn * s
             pose[f'upper_arm.{side}'] = (22 * ss, 0, sgn * 5)
             pose[f'forearm.{side}'] = (-12 - 14 * max(0, -ss) - (8 if side == 'R' else 0), 0, 0)
-        keys.append((k, pose, (0, 0, 0), 0.03 * abs(c) - 0.01))
+        keys.append((k, pose, (0, 0, 0), hip_z - LEG_HIP))
     return keys
 
 

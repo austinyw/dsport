@@ -1,0 +1,32 @@
+{
+  "name": "death_unconscious_band",
+  "about": "DS1 death/unconscious band (task death-unconscious-band): a PC hit to 0..-9 HP falls unconscious (STATE_HELPLESS + STATE_SLEEPING, DSKO_N2 = 1 - net_hp) instead of dying at 0 and bleeds 1 HP per round (6 s of game time); healing above 0 HP wakes them up at the net HP; a single hit of HP + 10 or more (-10 HP) kills them outright.",
+  "start": {
+    "area": "D1RG26",
+    "pos": [4504, 4280],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "watch": ["DSKO_N2", "DS_LD2", "DS_LH2"],
+  "timeout": 60,
+  "steps": [
+    {"wait": 500},
+    {"py": "from ie_stats import IE_HITPOINTS; GemRB.SetPlayerStat(2, IE_HITPOINTS, 8)"},
+    {"wait": 300},
+    {"do": "ApplyDamage(Player2,11,0)", "who": 1, "time": 500},
+    {"until": "Global(\"DSKO_N2\",\"GLOBAL\",4)", "timeout": 3000},
+    {"expect": "!StateCheck(Player2,2048)", "label": "Player2 at -3 HP is not dead"},
+    {"expect": "StateCheck(Player2,33)", "label": "Player2 at -3 HP is unconscious (STATE_HELPLESS | STATE_SLEEPING)"},
+    {"expect": "Global(\"DSKO_N2\",\"GLOBAL\",4)", "label": "DSKO_N2 tracks virtual HP -3 (1 - (-3) = 4)"},
+    {"until": "Global(\"DSKO_N2\",\"GLOBAL\",5)", "timeout": 20000},
+    {"expect": "Global(\"DSKO_N2\",\"GLOBAL\",5)", "label": "an unconscious PC bleeds 1 HP per round (-3 -> -4 after 6 s of game time)"},
+    {"expect": "StateCheck(Player2,33)", "label": "and is still unconscious"},
+    {"py": "from ie_stats import IE_HITPOINTS; GemRB.SetPlayerStat(2, IE_HITPOINTS, 9)"},
+    {"until": "Global(\"DSKO_N2\",\"GLOBAL\",0)", "timeout": 3000},
+    {"expect": "!StateCheck(Player2,33)", "label": "healing 8 HP (-4 -> 4) woke Player2 up"},
+    {"expect": "HP(Player2,4)", "label": "Player2 woke up with 4 net HP"},
+    {"wait": 300},
+    {"do": "ApplyDamage(Player2,14,0)", "who": 1, "time": 500},
+    {"until": "StateCheck(Player2,2048)", "timeout": 3000},
+    {"expect": "StateCheck(Player2,2048)", "label": "a single hit of 14 at 4 HP (-10 HP) killed Player2 outright"}
+  ]
+}

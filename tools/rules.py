@@ -149,11 +149,12 @@ GLAD_ABILITIES = [('DSGLADPF', 1, [(233, 1, stat) for _r, stat, *_x in WEAPON_PR
 BOUT_CELGOR_SPL, BOUT_CELGOR_FX = 'DSCELGOR', [(15, 25, 1), (0, -9, 16), (268, 1, 1)]
 
 
-def spl(effects, target=1):
+def spl(effects, target=1, timing=1):
     """A minimal SPL V1: one extended header (innate, self) whose feature blocks are `effects` [(opcode, param1,
-    param2)], each permanent (timing 1) on the caster (feature target 1), or with `target` 2 on the preset target:
-    a script's ApplySpellRES casts as its Sender, so target 1 would hit the speaker, not the creature named.
-    GemRB.ApplySpell applies them (Interface::ApplySpell)."""
+    param2)], each permanent (`timing` 1, or 9 = permanent after death for passive kit abilities so opcode 0
+    modifies Generic AC once instead of mutating Base AC) on the caster (feature target 1), or with `target` 2 on
+    the preset target: a script's ApplySpellRES casts as its Sender, so target 1 would hit the speaker, not the
+    creature named. GemRB.ApplySpell applies them (Interface::ApplySpell)."""
     import struct
     hdr = bytearray(0x72)
     hdr[0:8] = b'SPL V1  '
@@ -166,7 +167,7 @@ def spl(effects, target=1):
     struct.pack_into('<HH', ext, 0x02, 4, 0)                  # location innate, range 0
     struct.pack_into('<H', ext, 0x10, 1)                      # level required
     struct.pack_into('<HH', ext, 0x1e, len(effects), 0)
-    feats = b''.join(struct.pack('<HBBiiBBIBB8siiii4x', op, target, 0, p1, p2, 1, 2, 0, 100, 0, b'', 0, 0, 0, 0)
+    feats = b''.join(struct.pack('<HBBiiBBIBB8siiii4x', op, target, 0, p1, p2, timing, 2, 0, 100, 0, b'', 0, 0, 0, 0)
                      for op, p1, p2 in effects)
     return bytes(hdr + ext) + feats
 
@@ -265,6 +266,9 @@ def read_grid(exe_path):
 # 0x5e8fb) has no caller, so DS1 never slows a loaded PC. GemRB halves speed above WEIGHT_ALLOWANCE and stops
 # the PC above twice it, so WEIGHT_ALLOWANCE = max press: full speed for every load DS1 lets a PC carry.
 STR_DAMAGE_OFFSET, STR_HIT_OFFSET, STR_CARRY_OFFSET = 0x49108, 0x49122, 0x490a0
+# Dexterity (dexmod.2da, rows = DEX 0..25): DSUN.EXE's 26-byte missile/reaction and AC tables (DGROUP 0x7dc /
+# 0x7f6 DS1, 0x84c / 0x866 DS2; ref rules-tables.md section 4, combat-flow.md section 4).
+DEX_MISSILE_OFFSET, DEX_AC_OFFSET = 0x4913c, 0x49156
 STR_BEND_BARS = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 4, 4, 7, 7, 10, 13, 16, 50, 60, 70, 80, 90, 95, 99]
 
 
@@ -281,10 +285,14 @@ def str_tables(exe_path):
     carry = struct.unpack_from('<52h', exe, STR_CARRY_OFFSET + shift)
     press = [carry[2 * i + 1] // 10 for i in range(26)]
     assert carry[20:22] == (400, 1150) and press[18] == 330 and press[25] == 1750, ('not the DS1 carry table', carry)
+    mis, ac = sb(DEX_MISSILE_OFFSET), sb(DEX_AC_OFFSET)
+    assert mis[18] == 2 and ac[18] == -4 and mis[25] == 5 and ac[25] == -6, ('not the DS1 DEX tables', mis, ac)
     cols = ['TO_HIT', 'DAMAGE', 'BEND_BARS_LIFT_GATES', 'WEIGHT_ALLOWANCE']
     return {'STRMOD.2DA': _table(cols, [(str(i), [hit[i], dmg[i], STR_BEND_BARS[i], press[i]])
                                         for i in range(26)], '0'),
-            'STRMODEX.2DA': _table(cols, [(str(i), [0, 0, 0, 0]) for i in range(101)], '0')}
+            'STRMODEX.2DA': _table(cols, [(str(i), [0, 0, 0, 0]) for i in range(101)], '0'),
+            'DEXMOD.2DA': _table(['REACTION', 'MISSILE', 'AC'], [(str(i), [mis[i], mis[i], ac[i]])
+                                                                 for i in range(26)], '0')}
 
 
 def legal_sets(grid, ds_race):
@@ -606,7 +614,7 @@ def tables(grid, strref, level_cap=LEVEL_CAP):
         (f'ABILITY{i + 1}', ['AP_' + ref if lv == col else '****' for col in range(1, level_cap + 1)])
         for i, (ref, lv, _fx) in enumerate(GLAD_ABILITIES)], '****')
     for ref, _lv, fx in GLAD_ABILITIES:
-        out[ref + '.SPL'] = spl(fx)
+        out[ref + '.SPL'] = spl(fx, timing=9)
     out[BOUT_CELGOR_SPL + '.SPL'] = spl(BOUT_CELGOR_FX, target=2)
 
     # races.2da: column 3 is ID (engine), 4 USABILITY (itemuse.2da), 8 the favoured class (iwd2 only: 0);

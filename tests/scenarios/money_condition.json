@@ -1,0 +1,33 @@
+{
+  "name": "money_condition",
+  "about": "Party money comparisons (task gap-cond-event-registers, core._money_cmp): DS1 gname[10] is the party's money, so `gname[10] > c` becomes PartyGoldGT(c). Ssurran (DS84, D1RG05, G0880001 s4, GPL 88@0x09ad/0x09c0) asks 25,000 for the statue piece; the counter-offer 'I'll give you 15,000 for it.' is offered only with more than 15,000 (s5), with 1,001-15,000 the menu s39 lacks it. Before, both tests were assumed true and the offer always showed. With 5,000 gold the offer is missing; with 20,000 it is there.",
+  "start": {
+    "area": "D1RG05",
+    "pos": [1260, 4164],
+    "globals": {"GF357": 0, "GF285": 1, "GF360": 1, "GN051": 1, "GN052": 33},
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "steps": [
+    {"py": "GemRB.GameSetPartyGold(5000)", "label": "the party has 5,000"},
+    {"talk": "DS84"},
+    {"continue": true},
+    {"say": "The gladiators are gone."},
+    {"continue": true},
+    {"continue": true},
+    {"no_reply": "15,000 for it", "label": "with 5,000 gold Ssurran's menu has no 15,000 counter-offer (PartyGoldGT(15000) false)"},
+    {"say": "I only have 1,000"},
+    {"continue": true},
+    {"continue": true},
+    {"continue": true},
+    {"continue": true},
+    {"wait": 500},
+    {"py": "GemRB.GameSetPartyGold(20000)", "label": "the party has 20,000"},
+    {"talk": "DS84"},
+    {"continue": true},
+    {"say": "The gladiators are gone."},
+    {"continue": true},
+    {"continue": true},
+    {"say": "15,000 for it", "label": "with 20,000 gold the counter-offer is there (PartyGoldGT(15000) true)"}
+  ]
+}

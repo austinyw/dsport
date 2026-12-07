@@ -1,0 +1,22 @@
+{
+  "name": "scroll_spell_color_spray",
+  "covers_existing": "Covers the DS1 Color Spray fixed-cone SPL already built by ds1-scroll-spells-spl (DSPC160).",
+  "about": "DS1 Color Spray's fixed cone (ds1-scroll-spell-scenarios; tools/spells.py FIXED_CONES, DSPC160: area 160 sixteenths at every level, so a reach of 80 = 240 px, PAF_CONE 103 degrees, the caster spared). On D1RG1D every member's save vs spell is set to 40 (GetSavingThrow has no natural 20, so nobody saves and the hold always lands). Player1 at [2700.2388] casts DSSP005 at [2900.2388], 200 px east (caster level 1). It holds (opcode 175, stat IE_HELD) Player2 [2860.2388], 160 px in front, and none of Player1 (the caster), Player3 [2600.2388] (100 px behind) or Player4 [3000.2388] (300 px in front, past the 240 px reach). Jumps are confirmed by SaveObjectLocation probes (DSPP1-4), as in spell_area_line_cone.",
+  "start": {"area": "D1RG1D", "pos": [2620, 2388], "pre_globals": {"DS_AREA": 1029}},
+  "timeout": 90,
+  "steps": [
+    {"wait": 1000},
+    {"py": "import GemRB\nfor pc in (1, 2, 3, 4):\n  GemRB.SetGlobal('DSPP%d' % pc, 'GLOBAL', 0)", "time": 100},
+    {"do": "JumpToPoint([2700.2388])", "who": 1},
+    {"do": "JumpToPoint([2860.2388])", "who": 2},
+    {"do": "JumpToPoint([2600.2388])", "who": 3},
+    {"do": "JumpToPoint([3000.2388])", "who": 4},
+    {"py": "import GemRB\nwant = {1: (2700, 2388), 2: (2860, 2388), 3: (2600, 2388), 4: (3000, 2388)}\nbad = {}\nfor pc, (x, y) in want.items():\n  p = GemRB.GetGameVar('DSPP%d' % pc)\n  at = (p & 0xFFFF, p >> 16)\n  if abs(at[0] - x) > 20 or abs(at[1] - y) > 20:\n    bad[pc] = at\n    GemRB.ExecuteString('SaveObjectLocation(\"GLOBALDSPP%d\",\"\",Player%d)' % (pc, pc), pc)\nassert not bad, 'not in place for the spray yet: %s' % bad\nprint('in place for the spray', want)", "retry": 20000, "time": 200},
+    {"py": "import GemRB\nfrom ie_stats import IE_SAVEVSSPELL, IE_HELD\nfor pc in (1, 2, 3, 4):\n  GemRB.SetPlayerStat(pc, IE_SAVEVSSPELL, 40)\nprint('held before spray', [GemRB.GetPlayerStat(pc, IE_HELD) for pc in (1, 2, 3, 4)])", "time": 200},
+    {"do": "ForceSpellPointRES(\"DSSP005\",[2900.2388],1)", "who": 1},
+    {"py": "import GemRB\nfrom ie_stats import IE_HELD\nassert GemRB.GetPlayerStat(2, IE_HELD), 'Color Spray did not hold Player2, 160 px in front'", "retry": 20000, "time": 200},
+    {"wait": 1000},
+    {"py": "import GemRB\nfrom ie_stats import IE_HELD\nst = [GemRB.GetPlayerStat(pc, IE_HELD) for pc in (1, 2, 3, 4)]\nprint('held after spray', st)\nassert st[1], 'Color Spray did not hold Player2, 160 px in front'\nassert not st[0], 'Color Spray held the caster'\nassert not st[2], 'Color Spray held Player3, behind the caster'\nassert not st[3], 'Color Spray held Player4, 300 px out (past the 240 px reach)'", "time": 200, "label": "Color Spray holds only Player2, inside the fixed 160 cone"},
+    {"shot": "after_spray"}
+  ]
+}
