@@ -3,7 +3,8 @@ type: task
 title: 'Upstream PR: OpenAL EFX state is file-static and SetReverbProperties does not check alGenEffects'
 description: 'hasEFX and the EFX object names are file-scope statics, so a second OpenALBackend (driver reload) inherits hasEFX=true and names from a destroyed context; SetReverbProperties regenerates the effect without checking alGenEffects.'
 status: draft
-task_state: open
+task_state: rejected
+rejected_reason: 'Not related to the port and not critical (user, 2026-12-06; user-answers-2026-12-06c)'
 priority: 8
 size: S
 parent: upstream-openal-efx-init-checks

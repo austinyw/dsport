@@ -36,6 +36,9 @@
     {"wait": 500},
     {"expect": "Global(\"L164F02\",\"GLOBAL\",0)", "label": "high Find Traps (>= 48) disarms cleanly without snapping the cord"},
     {"expect": "Global(\"AL215\",\"GLOBAL\",0)", "label": "disarmed trap does not turn thri-kreen hostile"},
+    {"expect": "Global(\"TK2028\",\"GLOBAL\",2)", "label": "disarm-success branch advanced TK2028 from 1 to 2"},
+    {"expect": "Global(\"TU2028\",\"GLOBAL\",1)", "label": "disarm-success branch armed egg USE handler (TU2028=1)"},
+    {"expect": "Global(\"DTG16404F7\",\"GLOBAL\",5001)", "label": "dialog reached the disarm-success XP state (s2 -> s3 -> s4)"},
     {"shot": "skill_dialog_trap"}
   ]
 }

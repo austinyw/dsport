@@ -3,11 +3,12 @@ type: task
 title: 'DS1 translation gap: DAMAGE and PHYS_DAMAGE (37 sites)'
 description: 'PHYS_DAMAGE(obj, 1000) kills (15 of 21); DAMAGE(gname[5], lnum) hurts the active PC by a computed amount (16).'
 status: draft
-task_state: open
+task_state: done
+verify: [phys_damage_kill]
 priority: 4
 size: S
 depends_on: []
-touches: [tools/translate/actions.py, tests/scenarios]
+touches: [tools/translate/actions.py, tests/scenarios/phys_damage_kill.json, .okf/engine/gemrb-facts.md]
 tags: [translation, ds1, todo-gap]
 generated:
   by: claude-code/claude-opus-5-5
@@ -29,3 +30,6 @@ generated:
 
 ## Done when
 The group shrinks (before/after count from `tools/todo_summary.py ds1` in the result line), a scenario for the most common form passes, and `harness.py --all` passes.
+
+## Result (2026-12-06)
+Mapped `DAMAGE` and `PHYS_DAMAGE` in `tools/translate/actions.py` (`>= 1000` -> `Kill(who)`, `0 < amt < 1000` -> `ApplyDamage(who, amt, 0)`, `who == 32766` -> `Player1..6`, `RAND(n)` / `RAND(n)+k` -> expected value) and documented `ApplyDamage` in `.okf/engine/gemrb-facts.md`. `todo_summary.py`: DS1 **1788 -> 1762** (-26; `PHYS_DAMAGE` 21 -> 0, `DAMAGE` 16 -> 11 computed amount), DS2 **4674 -> 4657** (-17; `PHYS_DAMAGE` 4 -> 0, `DAMAGE` 17 -> 4). Proved `tests/scenarios/phys_damage_kill.json` (main FAIL 0/3, head PASS 3/3); DS1 `harness.py --all` 146/146, DS2 `harness.py --all --ds2 -j 2` 24/24.

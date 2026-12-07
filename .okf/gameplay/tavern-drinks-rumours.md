@@ -28,7 +28,14 @@ DS1 has no drinks screen and no tavern you can enter (the Headless Giant Tavern 
 | Broy | 3 | 15 | 80 % |
 | Spiced wine | 8 | 25 | 100 % |
 
-## Rumours (DSRUMGED, all `True()` for now)
+## Rumours (DSRUMGED, by Wyrmias' state)
+Rumours 1, 2, 3 and 11 are told only while Wyrmias rules Gedron, 12-15 only after; the rest are `True()` (task [tavern-rumours-quest-state](/tasks/tavern-rumours-quest-state.md), 2026-12-06). "Rules" means none of these `GN052` bits is set (`rumours.WYRMIAS_RULES` / `WYRMIAS_GONE`):
+- **16** he released the village (the bargain, GPL 69, `G0690001` s338 sets 16|32); Melkor's own thanks (`@448`, `G0710001` s24) test this bit.
+- **64** the party beat him (`DS32.baf`, his HP below 1).
+- **128** he left the region (`S0725C78` "Wyrmias leaves the region", `@7846`; `S08009F8`). Linara's thanks (`@109`, `G0760063` s2) test 64 or 128.
+- The massacre ending (bits 1|256, `GF179`) kills Melkor too, so it needs no rumour state. (`GF277`, `GF308` and the `L0xxF` flags are not this: spell-book reward, "thanked already" and per-dialog reply flags.)
+
+The `.d` trigger of a rumour is one trigger a line (`plain/dsrc` splits on newlines).
 1. They say the traveller who took Gedron came in on foot, alone and silent. A day later the mayor spoke with his voice. Mind-benders or worse; I keep my eyes on my cup.
 2. Gedron's guards did not die defending it. Wyrmias sold the lot to a Drajian patrol, and they marched off quietly. Somewhere to the north a dwarf commander holds them for sale.
 3. That black statue by the well grows a little every few weeks. Wyrmias has people scouring the wastes for the missing pieces. Whatever it is, it is not meant for Gedron.
@@ -40,8 +47,12 @@ DS1 has no drinks screen and no tavern you can enter (the Headless Giant Tavern 
 9. Don't trust the silt. Old men on the shore tell of horrors with tentacles that drag whole skimmers under, crew and all.
 10. Water is worth more than ceramic out here. A cup of it costs me more than this broy, and it should cost you more too.
 11. A defiler's magic leaves the ground grey and dead for years. Watch where Wyrmias walks: nothing grows there again.
+12. (after) Wyrmias is gone, and Gedron breathes again. The mayor speaks with his own voice now, though he still flinches when a stranger walks in on foot.
+13. (after) That black statue by the well stands unfinished. Nobody will touch it, and nobody stands near it after dark. I would sooner see it sunk in the silt.
+14. (after) Strangers broke Wyrmias' hold on Gedron. Linara tells anyone who will listen that the village owes them more than it can ever pay.
+15. (after) The ground where Wyrmias walked is still grey and dead. A defiler's mark outlasts the defiler; it will be years before anything grows there.
 
-Sources: `@140`, `@204`, `@210`, `@226`/`@233`/`@234` (Wyrmias, the statue, the guards sold to Draj), `@173`/`@239` (Father Garyn, Teaquetzl, pith extract), `@242` (Linara), `@2193`/`@2195`/`@2323` (Kel, Jark), `@130` (silt horror). Rumours 1, 2, 3 and 11 describe Wyrmias as still in power: once the quest flag for his death is known they should get `!Global(...)` triggers and after-the-fact variants ([follow-up](/tasks/tavern-rumours-quest-state.md)).
+The after-the-fact rumours say nothing of how he went, since all three endings count. Sources: `@140`, `@204`, `@210`, `@226`/`@233`/`@234` (Wyrmias, the statue, the guards sold to Draj), `@173`/`@239` (Father Garyn, Teaquetzl, pith extract), `@242` (Linara), `@2193`/`@2195`/`@2323` (Kel, Jark), `@130` (silt horror). Checked by scenario `tavern_drinks`: 300 draws for each `GN052` value (0, 16, 64, 128, 0) see exactly the expected 11 rumours, and a real Drink press after the bargain tells no ruling rumour.
 
 ## The Bowyer of Teaquetzl (ST000283, rumours DSRUMTEA)
 | Drink | Price | Strength | Rumour chance |
@@ -89,4 +100,4 @@ Rumours (DSRUMDRJ, all `True()`):
 
 Sources: `@3966`-`@4032` (the fields, Old One-Eye, the guards, the bone-wall, the stone thing and its stolen gem, the campaign, Serf's secret crops), `@177`/`@4043`-`@4078` (Dagolar), `@2425`/`@2570`/`@2576` (Tectuktitlay), `@3771` (Maris).
 
-Teaquetzl is checked by scenario `tavern_drinks_teaquetzl` (Gedron by `tavern_drinks`). Teaquetzl's well water is the cheapest drink in DS1 because its well has never failed (`@1249`); Serf pours fruit drinks from the crops he steals. Rumours that state the situation before the party acts (Teaquetzl waiting for Gedron, the campaign, Tectuktitlay gone, Dagolar alive) should get quest triggers later, as Gedron's ([follow-up](/tasks/tavern-rumours-quest-state.md)).
+Teaquetzl is checked by scenario `tavern_drinks_teaquetzl` (Gedron by `tavern_drinks`). Teaquetzl's well water is the cheapest drink in DS1 because its well has never failed (`@1249`); Serf pours fruit drinks from the crops he steals. Rumours that state the situation before the party acts (Teaquetzl waiting for Gedron, the campaign, Tectuktitlay gone, Dagolar alive) should get quest triggers later, as Gedron's have ([follow-up](/tasks/tavern-rumours-quest-state-more.md)).

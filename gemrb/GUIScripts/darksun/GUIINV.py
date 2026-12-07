@@ -285,5 +285,50 @@ def RefreshInventoryWindow ():
 	GUICommon.AdjustWindowVisibility (Window, pc, False)
 	return
 
+# Dark Sun scroll learning messages (task ds1-scroll-preserver-only): InventoryCommon.ReadItemWindow and
+# OpenErrorWindow hardcode BG2 strrefs (10830/10831/11973, past DS1's ~9400-string dialog.tlk) and missing
+# BG2 sounds (GAM_44/EFF_M10). Patch them with plain DS text on GUIINV window 7.
+_DS_ERR_TEXT = {
+	10830: "Spell learned and added to your spellbook.",
+	10831: "You cannot learn this spell.",
+}
+
+
+def _OpenErrorWindow (msg):
+	Window = GemRB.LoadWindow (7, "GUIINV")
+	Window.AddAlias ("WIN_INVERR")
+	Button = Window.GetControl (0)
+	Button.SetText ("Done")
+	Button.OnPress (lambda: Window.Close ())
+	Button.MakeDefault ()
+	Button.MakeEscape (True)
+	TextArea = Window.GetControl (3)
+	text = _DS_ERR_TEXT.get (msg, msg) if isinstance (msg, int) else msg
+	TextArea.SetText (text)
+	Window.ShowModal (MODAL_SHADOW_GRAY)
+	return Window
+
+
+def _ReadItemWindow (item, pc):
+	import Spellbook
+	ret = Spellbook.CannotLearnSlotSpell (item, pc)
+	if ret == LSR_KNOWN:
+		_OpenErrorWindow ("You already know this spell.")
+		return
+	if ret:
+		_OpenErrorWindow ("You cannot learn this spell.")
+		return
+	ret = Spellbook.LearnFromScroll (pc, item["Slot"])
+	if ret == LSR_OK:
+		_OpenErrorWindow ("Spell learned and added to your spellbook.")
+	else:
+		_OpenErrorWindow ("You failed to learn this spell.")
+
+
+if not getattr (InventoryCommon, "_ds_patched", False):
+	InventoryCommon.OpenErrorWindow = _OpenErrorWindow
+	InventoryCommon.ReadItemWindow = _ReadItemWindow
+	InventoryCommon._ds_patched = True
+
 ###################################################
 # End of file GUIINV.py

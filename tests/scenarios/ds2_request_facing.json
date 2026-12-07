@@ -1,0 +1,24 @@
+{
+  "name": "ds2_request_facing",
+  "about": "DS2 REQUEST 49 field 32 (facing, task ds2-view-facing-probe, .okf/reference/ds2-request-codes.md) through a translated DS2 script: GPL 266@0x0001, the move trigger on region Move20 of D2RG39 (D2RG3908.baf, Entered(Player1)), sets GF604, creates four D1C00264 (DS264) facing 0 (south) and turns DS264 with ActionOverride(\"DS264\",Face(4)): DS facing 6 (west), actions.ds_facing_ie = IE 4, read with GemRB's IsRotation (trigger.ids 0x40E8, tools/gen_ids.py). The scenario sets none of what it checks.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG39",
+    "pos": [2184, 2940]
+  },
+  "timeout": 120,
+  "steps": [
+    {"do": "Explore()", "who": 0, "time": 1000},
+    {"expect": "AreaCheck(\"D2RG39\")", "label": "the party starts in D2RG39"},
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1057)", "timeout": 10000},
+    {"expect": ["!Global(\"GF604\",\"GLOBAL\",1)", "!Global(\"GF605\",\"GLOBAL\",1)"], "label": "the Move20 handler has not run yet (GF604, GF605 unset)"},
+    {"expect": "!InMyArea(\"DS264\")", "label": "no DS264 before the handler"},
+    {"do": "MoveToPoint([2184.2760])", "who": 1, "time": 500},
+    {"until": "Global(\"GF604\",\"GLOBAL\",1)", "timeout": 30000},
+    {"expect": "Global(\"GF604\",\"GLOBAL\",1)", "label": "Player1 walked onto Move20 and D2RG3908 ran"},
+    {"until": "InMyArea(\"DS264\")", "timeout": 3000},
+    {"expect": "!IsRotation(\"DS264\",0)", "label": "FACING: DS264 no longer faces 0 (south, as CreateCreature placed it)"},
+    {"expect": "IsRotation(\"DS264\",4)", "label": "FACING: D2RG3908's Face(4) turned DS264 west (IE orientation 4)"},
+    {"shot": "ds2_request_facing"}
+  ]
+}

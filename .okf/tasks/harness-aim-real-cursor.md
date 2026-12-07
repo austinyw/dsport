@@ -3,12 +3,13 @@ type: task
 title: 'Harness: map clicks failed on main for ~40 min (aim: view, SDL mouse garbage off the corner); cause unknown'
 description: 'On 2026-12-05 ~14:30-15:10 every aimed map click missed on main too; SDL''s hidden-desktop mouse garbage sat 390 px off the centre. It cleared by itself. Find what makes the garbage move, or make clicks independent of it.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 3
 size: M
 depends_on: []
 touches: [tools/harness.py]
 tags: [harness, flaky]
+verify: [harness_aim_garbage, harness_aim_garbage_offwindow, harness_aim_topleft, click_look]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-05T15:40:00Z
@@ -47,10 +48,10 @@ generated:
   - with the old half-window limit: FAIL "dialog did not start", no `leave`, the same shape as 2026-12-05.
   - `harness_aim_garbage` ([-390, -300]): still PASS.
 - The cause of the no-clamp/no-scroll difference is narrowed to that question in [harness-aim-offwindow-garbage](/tasks/harness-aim-offwindow-garbage.md), proposed. It no longer asks for clicks to survive the offset (done here).
-- **Open for the user (why needs-user):** "explained from logged data" cannot be met until the failure comes back, and it has not since 2026-12-05. The logging is in place: the driver note, and the click event's `raw` / `leave`. **Question:** may the first "Done when" item read "a change keeps map clicks working through the forced garbage, in and off the window, and the next occurrence is logged (watched in harness-aim-offwindow-garbage)"? Then this task can close as done. Otherwise it stays open until a real occurrence is logged.
+- **User decision (2026-12-06):** user approved updating "Done when" below so this task closes as done and future occurrences are watched in [harness-aim-offwindow-garbage](/tasks/harness-aim-offwindow-garbage.md).
 
 ## Done when
-- The next occurrence is explained from logged data, and a change (with a scenario that forces that garbage, like `harness_aim_topleft` does for the top left) keeps map clicks working through it.
+- A change keeps map clicks working through the forced garbage, in and off the window, and the next occurrence is logged (watched in [harness-aim-offwindow-garbage](/tasks/harness-aim-offwindow-garbage.md)).
 
 ## Verifier
 

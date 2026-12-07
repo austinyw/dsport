@@ -26,7 +26,7 @@ from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, cdimage_intr, cinematics, items
-import dialogui, fonts, loadui, mapflags, music, portraits, rules, startui, storeui
+import dialogui, fonts, loadui, mapflags, music, portraits, rules, startui, storeui, uimixui
 import buildstamp
 from translate import journal
 from build_game import AVATAR_ROWS, SOURCES, Tlk, compile_game, swap_dir, translate_game
@@ -96,7 +96,7 @@ def extract(regions=None):
     # Not here yet: music (ds2-music-area-wiring).
     portraits.main(bino, DS1_DATA, DS2_DATA)
     fonts.main(DS2_DATA, bino)
-    for write in (dialogui.main, storeui.art, startui.art, cinematics.ds2):
+    for write in (dialogui.main, storeui.art, startui.art, uimixui.art, cinematics.ds2):
         write(DS2_DATA, bino)
     sounds = music.sound_effects(DS2_DATA, bino, 'D2S')
     print(f'  audio: {len(sounds)} sounds (D2S<nnn>.WAV)')
@@ -109,7 +109,7 @@ def extract(regions=None):
     if regions is None:                                    # start region first, as build_game does
         regions = [START_REGION] + [r for r in sorted(g.region_files()) if r not in (START_REGION,) + SKIP]
     strref = Tlk(os.path.join(DEMO, 'dialog.tlk'))         # as build_game.extract: demo strings + ours
-    recs = json.load(open(os.path.join(DS2_RECORDS, 'item_records.json')))
+    recs = items.load_records(os.path.join(DS2_RECORDS, 'item_records.json'), g)
     item_types = items.base_types(g)
     itm_ids = items.converted_ids(item_types, recs)
     charges = {r['rdff']: r['charges'] for r in recs}

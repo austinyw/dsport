@@ -3,7 +3,8 @@ type: task
 title: 'Push and open the MapReverb profile gaps PR'
 description: 'The user pushes pr-mapreverb-profile-gaps to origin, opens the issue, then the PR (Fixes #<issue>), then puts the PR number into the issue''s last line. A short session then checks both and records the links.'
 status: draft
-task_state: needs-user
+task_state: rejected
+rejected_reason: 'Not related to the port and not critical (user, 2026-12-06; user-answers-2026-12-06c)'
 priority: 5
 size: XS
 depends_on: [/tasks/upstream-mapreverb-profile-gaps.md]

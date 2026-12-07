@@ -43,6 +43,8 @@ def main(argv):
         if not m:
             continue
         dlg, v = m.group(1).upper(), int(m.group(2))
+        if v == 0:   # DSHarness.Choose clears the trace before each scripted choice
+            continue
         si, ti = divmod(v - 1, 1000)
         if dlg not in cache:
             p = os.path.join(src, 'dlg', dlg + '.d')

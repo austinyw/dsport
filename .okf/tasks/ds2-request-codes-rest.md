@@ -3,12 +3,13 @@ type: task
 title: 'DS2 REQUEST codes 22-28, 36, 40, 46, 47, 51, 53 and SET_FIELD 7/19/25/33'
 description: 'The DS2 build still reports unnamed REQUEST codes (46: 232 lines, 27: 115, 47: 75, 25: 56, 26: 51, ...) and REQUEST 49 fields without a mapping; name each from DSUN.EXE overlay 35 and translate what GemRB can do.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: []
 touches: [tools/translate/actions.py]
 tags: [ds2, translator]
+verify: [ds2_shake]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T00:00:00Z
@@ -26,3 +27,22 @@ generated:
 
 ## Done when
 Each of these codes has a name in `actions.DS2_REQ` and a row in the reference, and the ones GemRB can do are translated with a scenario.
+
+## Result (agent, 2026-12-06)
+**Done:** every code is named in `actions.DS2_REQ` and has a row in [DS2 REQUEST codes](/reference/ds2-request-codes.md) (arms read with `x86dis16.py`, far calls resolved through `ovr-map.py --json`). DS2 `todo_summary.py` sites: **4878 → 4810** (-68 sites; DS1 unchanged at 1895). The ones GemRB can do are translated:
+- 27 SHAKE becomes `ScreenShake` (todo lines 103 -> 6; the rest have computed arguments).
+- 22 LEAVE_TURN_ORDER and 36 REDRAW_VIEW have nothing to do in GemRB (`DS2_NOOP_REQ`; 6 + 16 lines gone).
+- SET_FIELD 7 sets the `F7_<oid>` global that `obj.7` reads (93 -> 55 lines; the rest name computed objects).
+- Scenario `ds2_shake` covers SHAKE: D2RG3801's Move55, with debugmode 8 so the action is logged. `--prove` passes (main FAIL, branch PASS).
+
+Follow-ups:
+- 23/24/40 work on DS2 conditions: [ds2-request-conditions](/tasks/ds2-request-conditions.md).
+- 46/47 draw scripted missiles: [ds2-missile-visuals](/tasks/ds2-missile-visuals.md).
+- Fields 19/25/33 are scratch bits: [ds2-field-scratch-bits](/tasks/ds2-field-scratch-bits.md).
+- There is no SET_FIELD 7 scenario. The simple site (D2RG3202) is guarded by `InMyArea("DS1014")`, and 1014 is only an info point, so that block never runs. [ds2-info-point-object-guard](/tasks/ds2-info-point-object-guard.md) takes over that scenario.
+
+25 FIRST_STRIKE (initiative), 26 PALETTE_TINT, 28 STORE_PRICES, 51 RESET_MODE and 53 DESTROY_SCENE stay named TODOs: GemRB has no equivalent worth a task now.
+
+`tools/x86dis16.py --ds2-request` was broken (`gamedirs.data_dir` now takes the game); fixed.
+
+**Resolved `ds2_shake` stall (agent, 2026-12-06):** the stall after `D2RG38`'s area-init `FadeFromColor([20.0],0)` was a GemRB bug in `GlobalTimer::DoFadeStep` (`gemrb/core/GlobalTimer.cpp:243` ship, `:227` master): the `fadeFromCounter += count` branch checks and clamps `fadeToCounter` by typo instead of `fadeFromCounter`, so a frame hitch > 1.3 s lets `fadeFromCounter` overshoot `fadeFromMax` and then underflow unsigned `tick_t` on the next tick, leaving `IsFading()` permanently true and freezing all game scripts. Recorded in `.okf/engine/gemrb-facts.md` and filed [upstream-fadefromcolor-underflow](/tasks/upstream-fadefromcolor-underflow.md) (`needs-user`). Set `start.pre_globals: {"DS_AREA": 1056}` in `ds2_shake.json` (skipping `D2RG38`'s area init, which `Move55` does not need); `--prove ds2_shake --ds2` passes (main FAIL 3/4, branch PASS 4/4 in 14 s).

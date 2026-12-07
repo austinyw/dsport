@@ -63,7 +63,8 @@ Two numbers: the **maximum** in the character record (+0x0C, "base PSP") and the
 ## Psionic defence and saves
 - An effect whose element is psionic (0x400) alone (Psychic Crush, Ego Whip, Id Insinuation, Psionic Blast, Domination, Mass Domination: catalogue `fx` 0x0400) goes through the psionic defence (`6698:0E68`): defence = Wis − 7; a party member's best defence mode that is up (record +5 = 254) if its rank + cost ÷ 2 is better and it can pay that cost again now (it pays); a monster's first-class level if better; at least 1. Two rolls of 1..defence that are both over the attacker's kept check roll resist the power.
 - The attack-mode byte (+5: 0 Psychic Crush, 1 Ego Whip, 2 Id Insinuation, 3 Psionic Blast) is never compared with the defence mode: a defence mode works only as a kept-up power that raises the defence number.
-- Otherwise the catalogue's save column applies (save category "poison" = kind 1, "spells"); a psionicist gets +2 on saves against effects with flags 0x06 (exe reference spell record flags); Mind Bar adds 75 to magic resistance against mind spells.
+- **The defence comes first, then the save** (traced in our exe, task [psionics-ds1-record-fields](/tasks/psionics-ds1-record-fields.md); segment `80F5` is at file 0x78BA0 with yuan-ti's offsets unchanged). The resistances routine (`80F5:28F2`, file 0x7B492) returns percent 0 when the element is exactly 0x400 and the defence (a far call through the overlay stub `04F8:0089`) resists (file 0x7B59C). The magic-resistance step (`80F5:161F`) then returns 1 (file 0x7A245 → 0x7A1F0), and the apply routine (`80F5:0079`) skips the rest of the effect (file 0x78D96 → the end at 0x78FAA): no save, no damage, no condition. A power that gets past the defence goes on to the save (`80F5:0ED1`, file 0x79A71, called at 0x78DB0). That routine returns "not saved" without a roll when the record's save byte (+0x18) has bit 0 clear. So Psychic Crush (save 0x21: allowed, poison) and Psionic Blast (0x21) roll a save after the defence: a saved Psychic Crush does half of its 1d8 (flags 0x4010, no 0x8000), and a saved Psionic Blast skips its handler. Domination and Mass Domination (0xA1: allowed, spells) also roll one. Ego Whip and Id Insinuation (0xA0) get no save: only the defence stops them.
+- An effect with any other element uses the catalogue's save column (save category "poison" = kind 1, "spells"); a psionicist gets +2 on saves against effects with flags 0x06 (exe reference spell record flags); Mind Bar adds 75 to magic resistance against mind spells.
 
 ## Who knows which powers
 - **Wild talent** (every PC who is not a psionicist): picks a discipline at creation (`WIND` 3012), then `6ECD:1871` (at creation and for each member when a game starts) forgets every power and teaches four of that discipline plus Mind Blank (169), rank 1. Table `38D4:0006`, 11 bytes per discipline, value + 139, 0xFF = empty (dumped from our exe):
@@ -77,7 +78,7 @@ Two numbers: the **maximum** in the character record (+0x0C, "base PSP") and the
 - The port's pregens currently give one wild talent / three psionicist powers ([Character rules](/gameplay/character-rules.md)), not this rule; DS2's roster (5 / 18 powers) does follow it.
 
 ## The 34 powers
-Discipline, score, cost and maintenance: our exe's power records (`3FB9:0000 + 8 × (id − 139)`; discipline byte +3 low bits 0 PK, 1 PM, 2 T; 0x40 science; 0x80 defence mode). Range, duration, area, target and condition (`eff`): the DS1 catalogue rows. Range: catalogue word, × 4 = sixteenths of a cell (`8BEB:07F3`; the per-level part is not in the catalogue), −1 = 8 sixteenths (every self power has it), −2 = a short reach of 28 sixteenths (the touch powers). Target: 3 touch, 4 a creature, 7 self. Duration "0d1 rounds" = instant; "indefinite" = kept up by maintenance. Condition numbers: exe reference "Conditions".
+Discipline, score, cost and maintenance: our exe's power records (`3FB9:0000 + 8 × (id − 139)`; discipline byte +3 low bits 0 PK, 1 PM, 2 T; 0x40 science; 0x80 defence mode). Range, duration, area, target and condition (`eff`): the DS1 catalogue rows, checked against our exe's spell records (file 0x41F70 + 0x20 × (id − 1), the record yuan-ti points at as `3CB4:0037` minus 7: range word +1, range per level +3, duration dice +4, area word +9, area per level +0x0B, target +0x0C, flags +0x11, condition +0x19, element +0x1A, save +0x1F). All 34 match the catalogue's range, area and target, and every power's range per level and area per level is 0: no power reaches further or wider with level. Range: the word × 4 = sixteenths of a cell (`8BEB:07F3`), −1 = 8 sixteenths (every self power has it), −2 = a short reach of 28 sixteenths (the touch powers). Target: 3 touch, 4 a creature, 7 self. Duration "0d1 rounds" = instant; "indefinite" = kept up by maintenance. Condition numbers: exe reference "Conditions".
 
 | id | power | disc. | score | cost | maint. | range | duration | area | target | effect |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -102,8 +103,8 @@ Discipline, score, cost and maintenance: our exe's power records (`3FB9:0000 + 8
 | 157 | Lend Health | PM | Con−1 | 4 | - | reach (−2) | instant | 1 | 3 | a = min(target's missing HP, caster's HP − 5) moves from caster to target |
 | 158 | Share Strength | PM | Con−4 | 6 | 2 | reach (−2) | kept up | 1 | 3 | a = min(24 − target Str, (caster Str − 3) ÷ 2): target Borrowed (64) +a, caster Lent (65) −2a |
 | 159 | Domination | T sci | Wis−4 | by level (3/8/13/18) | - | 90 | 5 rounds | 1 | 4 | Charmed (10); psionic defence, save vs spells |
-| 160 | Mass Domination | T sci | Wis−6 | by level | - | 120 | 10 rounds | 1 (record area 20) | 4 | Charmed (10); psionic defence, save vs spells |
-| 161 | Psychic Crush | T sci | Wis−4 | 7 | - | 150 | instant | 1 | 4 | 1d8 damage; attack mode 0; psionic defence |
+| 160 | Mass Domination | T sci | Wis−6 | by level | - | 120 | 10 rounds | 1 (one target: the record's first byte 0x14 has purpose bits 0-1 = 0, against a creature; it is not an area) | 4 | Charmed (10); psionic defence, save vs spells |
+| 161 | Psychic Crush | T sci | Wis−4 | 7 | - | 150 | instant | 1 | 4 | 1d8 damage; attack mode 0; psionic defence, then save vs poison for half |
 | 162 | Superior Invisibility | T sci | Int−5 | 5 | 5 | self (−1) | kept up | 1 | 7 | Invisible (23) |
 | 163 | Tower of Iron Will | T sci, defence | Wis−2 | 6 | 0 | self (−1) | kept up | 12 | 7 | defence mode |
 | 164 | Ego Whip | T | Wis−3 | 4 | - | 120 | 1d4 rounds | 1 | 4 | Can't Attack (33); attack mode 1; psionic defence |
@@ -112,15 +113,29 @@ Discipline, score, cost and maintenance: our exe's power records (`3FB9:0000 + 8
 | 167 | Mental Barrier | T, defence | Wis−2 | 3 | 0 | self (−1) | kept up | 1 | 7 | defence mode |
 | 168 | Mind Bar | T | Int−2 | 6 | 4 | self (−1) | kept up | 1 | 7 | Mind Bar (32): +75 magic resistance against mind spells |
 | 169 | Mind Blank | T, defence | Wis−7 | 0 | 0 | self (−1) | kept up | 1 | 7 | defence mode (free) |
-| 170 | Psionic Blast | T | Wis−5 | 10 | - | 60 | instant | 1 | 4 | if not saved, down to a fifth of its HP; attack mode 3; psionic defence |
+| 170 | Psionic Blast | T | Wis−5 | 10 | - | 60 | instant | 1 | 4 | if not saved (vs poison, after the psionic defence), down to a fifth of its HP; attack mode 3 |
 | 171 | Synaptic Static | T | Int−4 | 15 | 10 | self (−1) | kept up | 1 | 7 | Synaptic Static (30): see "Using a power" step 4 |
 | 172 | Thought Shield | T, defence | Wis−3 | 1 | 0 | self (−1) | kept up | 1 | 7 | defence mode |
 
 The score byte's ability for Enhanced Strength is Wis (4), not Str.
 
+## Port effects (the DSPS SPLs)
+`pregens.py` writes each power as an innate SPL `DSPS<id>.SPL` (type 4, level 1, one header). A power in `tools/spells.py` `PSIONICS` (game `'psi'`) gets its effects through the spell machinery (`spells.spl(sid, ..., 'psi', build)`: range from the table, the DS1 hit visual and sound of its power record in a DS1 build, the area projectile from the built game's `projectl.ids`); any other is still a stub without effects. The SPL holds the effect only: the PSP cost, power check and psionic defence are for [psionics-psp-pool](/tasks/psionics-psp-pool.md) and [psionics-use-ui](/tasks/psionics-use-ui.md). A kept-up power lasts an hour until maintenance is ported. Ported (task [psionics-effects-psychokinesis](/tasks/psionics-effects-psychokinesis.md), scenario `psionics_psychokinesis`):
+- **139 Detonate**: its handler's effect 196 (shrapnel, 1d10 bludgeoning, no save, area 40) as a 1d10 crushing burst `DSPB040` on the target; range 135. Breaking the target's most breakable item (`80F5:1F4B`) is not ported.
+- **140 Disintegrate**: 10 000 magic damage unless saved (GemRB save vs death = DS vs poison); range 112.
+- **141 Project Force**, **142 Ballistic Attack**: 1d6 crushing, no save; range 150 / 68.
+- **143 Control Body**: opcode 5 charm for 5 rounds, save vs death (DS vs poison) negates; range 150.
+- **144 Inertial Barrier**: on the caster, AC +10 against missiles (opcode 0, type 2) for an hour: GemRB has no stop for weapon projectiles like DS's Prot Missile (28).
+
+## Port pool (DSPsionics.py)
+Task [psionics-psp-pool](/tasks/psionics-psp-pool.md), 2026-12-07. `gemrb/GUIScripts/darksun/DSPsionics.py`, installed by `Game.EnterGame`, runs one 250 ms timer over the party:
+- **Storage**: the current points in the PC's base `IE_XPVALUE`, packed `0x1000000 | max << 12 | current` (a saved CRE V1.0 dword; a party member never awards kill XP, `Actor::ProcessKillXP` returns for `InParty`). 0 means not set up yet: the pool starts full. A rise of the maximum adds the rise to the current points, as DS1's recompute does.
+- **Maximum**: the formula above from Con, Int, Wis and the levels (`MaxPSP`). The port counts a non-psionicist's 4 × level from the start, not from the end of the first fight.
+- **Cost**: `DSPSION.2DA` `COST` / `MAINT` (maintenance −1 = none), read by `tools/pregens.py` `psi_costs` from the DS1 power records (asserted against this page's table); Enhanced Strength (24 − Str) × 2; Domination and Mass Domination 3 (their cost by the target's level needs the target, which the timer does not know). DS2 uses the same costs (the port's powers are DS1's).
+- **Spend and refuse**: each known power keeps one depleted memorized copy (the sentinel) plus one ready copy while the current points pay its cost. A ready copy that turns depleted was cast: its cost comes off, and the ready copy comes back only if the pool still pays for it. Otherwise the power has no ready copy, so `Spell`/`SpellRES` and the action bar cannot use it, and `DSPSPOOL.2DA` `NO_PSP` ("Insufficient PSPs", DS1's message 0x612, DSUN.EXE file 0x48f72 "Insufficient psps") is shown.
+- **Regain**: every DS rest (fire pits `RestParty()`, the Rest button, inn rooms) goes through `Game::RestParty` → `Actor::Rest` → `Spellbook::ChargeAllSpells`, which readies the sentinel: more ready copies than the module left means a rest, and the pool refills to its maximum.
+- **Why a sentinel**: GUIScript's `MemorizeSpell` always readies an innate and cannot deplete one; only the `RemoveSpellRES` action depletes, and `GemRB.ExecuteString` queues it in front of the actor's actions (it waits behind a walk or a dialog). So readying and removing copies is immediate, and only making the sentinel (first sight, after a rest) waits: the power is "pending" until it shows, and a cast of that power in that window is not charged.
+- Scenario `psionics_psp_pool`. Not yet: the power check (a fail pays half), maintenance, the psionic defence, monsters' pools.
+
 ## Monster use (AI)
 Once a round a monster with a psionic set (record +0x46) draws one of the set's 10 bytes at random and uses that power when the target is in sight, within range (`8BEB:0850`) and the cost (`6698:0C2A`) is no more than its current points, which pay it (exe reference "The AI", step 4). Sets: [Creature spell and psionic sets](/gameplay/creature-spell-sets.md).
-
-## Open points
-- The per-level range and area bytes of the psionic spell records were not read from our exe (the record table did not line up at yuan-ti's `3CB4` address; the PSP tables are also 0x0F off); [psionics-ds1-record-fields](/tasks/psionics-ds1-record-fields.md).
-- Whether a psionic-element power also rolls the catalogue's save after the psionic defence is not traced (Psionic Blast's handler says "if not saved").
