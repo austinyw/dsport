@@ -1,8 +1,14 @@
 """Run a scripted play-test scenario in GemRB and print a compact, structured report.
 
-usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--manual] [--record] [--raw] [--log-all] [--foreground] [--res WxH] [--debugmode N] [--stale-ok] [--ds2]
-       harness.py --all [-j N] [--retry N] [--ds2] [name ...]
+usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--manual] [--record] [--raw] [--log-all] [--foreground] [--windowed] [--res WxH] [--debugmode N] [--stale-ok] [--ds2]
+       harness.py --gate [slug] [-j N] [--retry N] [--windowed] [--ds2]
+       harness.py --all [-j N] [--retry N] [--windowed] [--ds2] [name ...]
        harness.py --prove <scenario> [--ds2]
+  Scenarios with "runner": "lib" run headless on game ticks via tools/lib_ticks.py (one process, no window);
+  pass --windowed to force the windowed GemRB harness path for comparison.
+  --gate runs the targeted finish-gate set for this game (tests/smoke.json + the task's verify: scenarios +
+  any scenario added or edited on the branch) and writes the gate receipt session.py finish checks. If slug is
+  omitted, it is taken from the current task/<slug> branch.
   --prove runs a new scenario on main's built game (a copy in build/prove-base/; must FAIL: it tests the change)
   and on this checkout's build (must PASS) and records both in build/prove.json, which session.py finish requires
   for every scenario the branch adds. "covers_existing": "<reason>" in the scenario skips the first half.
@@ -753,6 +759,9 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
             time.sleep(2)
             if p.poll() is None:
                 p.kill()
+                # still running at the limit: the game never reached its own timeout check (stuck loading an
+                # area, ds2-d2rg44-load-hang), so the report says timeout, not crash
+                missed.append({'ev': 'harness_kill', 'limit': limit, 't': time.time() - t0})
     if desk:
         p.close()
     log.close()
@@ -1054,6 +1063,9 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
         end = done['reason']
     elif manual:
         end = f"manual, closed by the user (exit code {rc})" if ready else f"no ready event (exit code {rc})"
+    elif any(e['ev'] == 'harness_kill' for e in events):
+        lim = next(e['limit'] for e in events if e['ev'] == 'harness_kill')
+        end = f'timeout (no done event; killed by the harness at {lim:.0f} s, the scenario timeout + 40)'
     else:
         end = 'no done event (crash? exit code %s)' % rc
     out.append(f"scenario {sc.get('name', '?')}: {'PASS' if ok else 'FAIL'}  "
@@ -1165,10 +1177,11 @@ def archive(cur, name, text):
     return dst
 
 
-def run_all(names, jobs, retry):
-    """--all: every scenario (or the named ones), `jobs` GemRB instances at once, each in build/harness/slot<n>.
-    One line per scenario as it ends; failures are rerun one at a time (`retry` times) and, if they pass then,
-    reported as flaky. Exit status 1 if any scenario still fails."""
+def run_all(names, jobs, retry, scope='all', windowed=False):
+    """--all / --gate: every scenario (or the named ones). Scenarios marked `"runner": "lib"` run headless in one
+    `lib_ticks` batch (unless `windowed=True`); the rest run `jobs` windowed GemRB instances at once in
+    build/harness/slot<n>. Windowed failures are rerun one at a time (`retry` times; passing then = flaky).
+    Both kinds share one receipt. Exit status 1 if any non-quarantined scenario still fails."""
     import concurrent.futures as cf
     import glob
     import queue
@@ -1178,35 +1191,47 @@ def run_all(names, jobs, retry):
     scs = [load_scenario(n) for n in names]
     if not given:   # every scenario of this game only
         scs = [sc for sc in scs if sc.get('game', 'ds1') == LAY.name]
-    scs = [prepare(sc) for sc in scs]   # serial: compiles test BAFs into the shared override
-    sync_guiscripts()
-    archive_old_log()   # GemRB.log (GamePath) is shared by the instances: reports read each run's own run.log
-    slots = queue.Queue()
-    for i in range(jobs):
-        slots.put(i)
-    lock, t0 = threading.Lock(), time.time()
+    lib_scs = [] if windowed else [sc for sc in scs if sc.get('runner') == 'lib']
+    win_scs = [sc for sc in scs if sc not in lib_scs]
+    t0 = time.time()
+    lib_results = []
+    if lib_scs:
+        import lib_ticks
+        lib_results = lib_ticks.run_for_harness(lib_scs, lay=LAY)
+    win_results = []
+    if win_scs:
+        win_scs = [prepare(sc) for sc in win_scs]   # serial: compiles test BAFs into the shared override
+        sync_guiscripts()
+        archive_old_log()   # GemRB.log (GamePath) is shared by the instances: reports read each run's own run.log
+        slots = queue.Queue()
+        for i in range(jobs):
+            slots.put(i)
+        lock = threading.Lock()
 
-    def one(sc, tag=''):
-        slot = slots.get()
-        try:
-            cur = os.path.join(paths.HARNESS, f'slot{slot}')
-            events, rc, secs = run(sc, cur=cur, slot=slot)
-            text, ok = report(sc, events, rc, secs, cur=cur)
-            dst = archive(cur, sc['name'], text)
-        finally:
-            slots.put(slot)
-        with lock:
-            print(f"{'PASS' if ok else 'FAIL'}{tag} {sc['name']:28} {secs:4.0f}s"
-                  + ('' if ok else f'  {dst}'), flush=True)
-        return sc['name'], ok, text, dst
+        def one(sc, tag=''):
+            slot = slots.get()
+            try:
+                cur = os.path.join(paths.HARNESS, f'slot{slot}')
+                events, rc, secs = run(sc, cur=cur, slot=slot)
+                text, ok = report(sc, events, rc, secs, cur=cur)
+                dst = archive(cur, sc['name'], text)
+            finally:
+                slots.put(slot)
+            with lock:
+                print(f"{'PASS' if ok else 'FAIL'}{tag} {sc['name']:28} {secs:4.0f}s"
+                      + ('' if ok else f'  {dst}'), flush=True)
+            return sc['name'], ok, text, dst
 
-    with cf.ThreadPoolExecutor(jobs) as ex:
-        results = list(ex.map(one, scs))
+        with cf.ThreadPoolExecutor(jobs) as ex:
+            win_results = list(ex.map(one, win_scs))
     wall = time.time() - t0
     import receipt
     quarantined = set(receipt.load_quarantine(cwd=DSPORT))
-    failed = [(sc, r) for sc, r in zip(scs, results) if not r[1]]
-    to_rerun = [(sc, r) for sc, r in failed if sc['name'] not in quarantined]
+    all_pairs = list(zip(lib_scs, lib_results)) + list(zip(win_scs, win_results))
+    results = [r for _, r in all_pairs]
+    lib_names = {sc['name'] for sc in lib_scs}
+    failed = [(sc, r) for sc, r in all_pairs if not r[1]]
+    to_rerun = [(sc, r) for sc, r in failed if sc['name'] not in quarantined and sc['name'] not in lib_names]
     flaky = []
     for sc, r in to_rerun:
         for k in range(retry):
@@ -1216,7 +1241,8 @@ def run_all(names, jobs, retry):
                 break
     still = [(sc, r) for sc, r in failed if sc['name'] not in flaky]
     still_non_q = [(sc, r) for sc, r in still if sc['name'] not in quarantined]
-    summary = (f'{len(scs) - len(still)}/{len(scs)} passed in {wall:.0f}s (-j{jobs})'
+    lib_note = f', {len(lib_scs)} lib' if lib_scs else ''
+    summary = (f'{len(all_pairs) - len(still)}/{len(all_pairs)} passed in {wall:.0f}s (-j{jobs}{lib_note})'
                + (f', reruns {time.time() - t0 - wall:.0f}s' if to_rerun else ''))
     print('\n' + summary)
     q_ran = [r for r in results if r[0] in quarantined]
@@ -1225,10 +1251,12 @@ def run_all(names, jobs, retry):
         q_fail = sorted(r[0] for r in q_ran if not r[1])
         print(f'quarantined: {q_pass} passed, {len(q_fail)} failed'
               + (f' ({", ".join(q_fail)})' if q_fail else ''))
-    if not given:   # the whole suite of this game: the receipt session.py finish checks (finish-suite-gate)
+    if not given or scope == 'gate':   # full suite or --gate: the receipt session.py finish checks
         try:
-            receipt.write(LAY.name, {r[0]: r[1] for r in results}, flaky, summary)
-            print(f'suite receipt: {receipt.receipt_file(LAY.name)}')
+            receipt.write(LAY.name, {r[0]: r[1] for r in results}, flaky, summary,
+                          scope=scope, ran=[sc['name'] for sc, _ in all_pairs])
+            label = 'gate receipt' if scope == 'gate' else 'suite receipt'
+            print(f'{label}: {receipt.receipt_file(LAY.name)}')
         except Exception as e:   # noqa: BLE001 - the run's result stands; finish will ask for a receipt
             print(f'WARNING: no suite receipt written: {e}')
     if flaky:
@@ -1352,12 +1380,29 @@ def main(argv):
     if '--prove' in argv:
         names = [a for a in argv if not a.startswith('-')]
         return prove(names[0], argv) if names else (print(__doc__) or 2)
+    windowed = '--windowed' in argv
+    if '--gate' in argv:
+        if not check_build(argv):
+            return 2
+        import receipt
+        i = argv.index('--gate')
+        slug = argv[i + 1] if i + 1 < len(argv) and not argv[i + 1].startswith('-') else ''
+        if not slug:
+            br = subprocess.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], cwd=DSPORT,
+                                capture_output=True, text=True).stdout.strip()
+            slug = br[len('task/'):] if br.startswith('task/') else ''
+        names = receipt.gate_scenarios_worktree(slug, LAY.name, cwd=DSPORT)
+        if not names:
+            print(f'--gate {slug} ({LAY.name}): no scenarios to run')
+            return 2
+        print(f'--gate {slug} ({LAY.name}): {len(names)} scenario(s): {", ".join(names)}', flush=True)
+        return run_all(names, opt(argv, '-j', 4), opt(argv, '--retry', 1), scope='gate', windowed=windowed)
     if '--all' in argv:
         if not check_build(argv):
             return 2
         vals = {a for i, a in enumerate(argv) if i and argv[i - 1] in ('-j', '--retry')}
         names = [a for a in argv if not a.startswith('-') and a not in vals]
-        return run_all(names, opt(argv, '-j', 4), opt(argv, '--retry', 1))
+        return run_all(names, opt(argv, '-j', 4), opt(argv, '--retry', 1), windowed=windowed)
     res = next((argv[i + 1] for i, a in enumerate(argv[:-1]) if a == '--res'), None)
     dm = opt(argv, '--debugmode', None)   # --debugmode N: these DebugMode bits for this one run
     vals = {argv[i + 1] for i, a in enumerate(argv[:-1]) if a in ('--res', '--debugmode')}
@@ -1373,6 +1418,12 @@ def main(argv):
         use_layout({'ds1': paths.DS1, 'ds2': paths.DS2}[sc['game']])
     if not check_build(argv):
         return 2
+    if (sc.get('runner') == 'lib' and not windowed and not manual and '--foreground' not in argv
+            and '--keep-open' not in argv and '--record' not in argv and not res and dm is None):
+        import lib_ticks
+        _, ok, text, _ = lib_ticks.run_for_harness([sc], lay=LAY)[0]
+        print(text)
+        return 0 if ok else 1
     sc = prepare(sc)
     if res:   # --res WxH: run this scenario at another screen size
         w, h = res.lower().split('x')

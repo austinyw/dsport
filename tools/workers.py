@@ -109,7 +109,7 @@ queries you used, or none>`."""
 FINISH_RULE = """
    EXCEPTION (a verifier runs after you): when your outcome is `done`, do NOT run finish. Commit everything,
    pass the suite gate's receipt check yourself if the task touches the game or its tests (a passing
-   `harness.py --all [--ds2]` on the final commit), stop background tasks, ExitWorktree with keep, and end.
+   `harness.py --gate <slug> [--ds2]` on the final commit), stop background tasks, ExitWorktree with keep, and end.
    workers.py then starts a fresh verifier session in your worktree; it merges only on its pass. If the task
    file has a "Verifier" section, an earlier attempt was sent back: fix every reason it lists first."""
 
@@ -531,6 +531,122 @@ def verify_prompt(wt, slug, budget, kind='claude'):
     return prompt
 
 
+def parse_refused(text):
+    """Parse machine-readable `REFUSED <kind> [args...]` lines printed by session.py finish."""
+    out = []
+    for line in (text or '').splitlines():
+        m = re.match(r'^REFUSED\s+(\S+)(?:\s+(.*))?$', line.strip())
+        if m:
+            out.append((m.group(1), (m.group(2) or '').strip()))
+    return out
+
+
+def record_finish_refusal(wt, slug, reason):
+    """Write a finish refusal into the task file under "## Finish" (NOT "## Verifier"), set task_state to open
+    (never escalated to needs-user by count), and commit it on the task branch."""
+    p = os.path.join(wt, '.okf', 'tasks', slug + '.md')
+    with open(p, encoding='utf-8', newline='') as f:
+        body = f.read()
+    nl = '\r\n' if '\r\n' in body else '\n'
+    n = len(re.findall(r'(?m)^### Finish refusal ', body)) + 1
+    body = re.sub(r'(?m)^task_state: \S+', 'task_state: open', body, count=1)
+    entry = [f'### Finish refusal {n} ({time.strftime("%Y-%m-%d")})', '', f'Reason: {reason}']
+    if not re.search(r'(?m)^## Finish\s*$', body):
+        body = body.rstrip() + nl + nl + '## Finish'
+    body = body.rstrip() + nl + nl + nl.join(entry).rstrip() + nl
+    with open(p, 'w', encoding='utf-8', newline='') as f:
+        f.write(body)
+    _git(wt, 'add', f'.okf/tasks/{slug}.md')
+    c = _git(wt, 'commit', '-m', f'docs(tasks): {slug}: finish refused ({n}), task_state open')
+    if c.returncode:
+        raise RuntimeError(f'commit in {wt}: {(c.stderr or c.stdout).strip()}')
+    return 'open'
+
+
+def _default_run_finish(slug):
+    r = subprocess.run([paths.VENV, SESSION, 'finish', slug], cwd=MAIN, capture_output=True, text=True,
+                       encoding='utf-8', errors='replace')
+    return r.returncode, (r.stdout or '') + (r.stderr or '')
+
+
+def _default_run_gate(wt, slug, game):
+    cmd = [paths.VENV, os.path.join(wt, 'tools', 'harness.py'), '--gate', slug]
+    if game != 'ds1':
+        cmd.append('--' + game)
+    r = subprocess.run(cmd, cwd=wt, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    return r.returncode, (r.stdout or '') + (r.stderr or '')
+
+
+def _default_run_scenario(wt, game, scenario):
+    cmd = [paths.VENV, os.path.join(wt, 'tools', 'harness.py'), scenario]
+    if game != 'ds1':
+        cmd.append('--' + game)
+    r = subprocess.run(cmd, cwd=wt, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    return r.returncode, (r.stdout or '') + (r.stderr or '')
+
+
+def handle_finish_refusal(wid, slug, wt, cost, out, first_output,
+                          run_finish=_default_run_finish, run_gate=_default_run_gate,
+                          run_scenario=_default_run_scenario, log_fn=log):
+    """Handle a session.py finish refusal after a verifier pass (verifier-gate-refusal-retry).
+    Never records a verifier fail or escalates to needs-user. Returns (label, ok)."""
+    refused = parse_refused(first_output)
+    kinds = {k for k, _ in refused}
+    summary = ' '.join((first_output or '').split())[-600:]
+
+    if refused and kinds <= {'receipt-stale', 'receipt-missing'}:
+        games = sorted({arg.split()[0] for _, arg in refused if arg}) or ['ds1']
+        gate_ok = True
+        for g in games:
+            rc, _ = run_gate(wt, slug, g)
+            if rc != 0:
+                gate_ok = False
+                break
+        if gate_ok:
+            rc2, out2 = run_finish(slug)
+            if rc2 == 0:
+                log_fn(f'w{wid} GATE-RETRY {slug} {cost}: merged after --gate ({",".join(games)})  ({out})')
+                return 'GATE-RETRY', True
+            summary = 'after --gate retry, finish refused: ' + ' '.join((out2 or '').split())[-500:]
+        else:
+            summary = f'--gate retry failed for {",".join(games)} (originally: {summary[:300]})'
+    elif refused and kinds <= {'gate-failed', 'receipt-stale', 'receipt-missing'} and 'gate-failed' in kinds:
+        failed_sc = []
+        games = set()
+        for k, arg in refused:
+            parts = arg.split()
+            if k == 'gate-failed' and len(parts) >= 2:
+                games.add(parts[0])
+                failed_sc.append((parts[0], parts[1]))
+            elif parts:
+                games.add(parts[0])
+        still_bad = []
+        for g, sc in failed_sc:
+            rc, _ = run_scenario(wt, g, sc)
+            if rc != 0:
+                still_bad.append(f'{g}:{sc}')
+        if not still_bad:
+            gate_ok = all(run_gate(wt, slug, g)[0] == 0 for g in sorted(games))
+            if gate_ok:
+                rc2, out2 = run_finish(slug)
+                if rc2 == 0:
+                    log_fn(f'w{wid} GATE-RETRY {slug} {cost}: merged after rerun + --gate ({",".join(sorted(games))})  ({out})')
+                    return 'GATE-RETRY', True
+                summary = 'after rerun + --gate, finish refused: ' + ' '.join((out2 or '').split())[-500:]
+            else:
+                summary = f'--gate refresh failed after scenario rerun ({",".join(sorted(games))})'
+        else:
+            summary = f'gate-failed rerun still failed: {", ".join(still_bad)}'
+
+    try:
+        record_finish_refusal(wt, slug, summary)
+    except (OSError, RuntimeError) as e:
+        log_fn(f'w{wid} VERIFY-ERROR {slug} {cost}: finish refused, and recording it failed: {e}  ({out})')
+        return 'VERIFY-ERROR', False
+    log_fn(f'w{wid} FINISH-REFUSED {slug} {cost}: {summary[:300]}  ({out})')
+    return 'FINISH-REFUSED', True
+
+
 def record_fail(wt, slug, reasons, checks):
     """Write a verifier fail into the task file (a new entry under "## Verifier"), set task_state to open, or
     to needs-user at the VERIFY_FAILS-th fail, and commit it on the task branch; return the new state."""
@@ -601,13 +717,12 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
         verdict = 'fail'
         reasons += f' [workers.py: the verifier left tracked files changed: {" ".join(dirty)[:200]}]'
     if verdict == 'pass':
-        r = subprocess.run([paths.VENV, SESSION, 'finish', slug], cwd=MAIN, capture_output=True, text=True,
-                           encoding='utf-8', errors='replace')
-        if r.returncode == 0:
+        rc_f, out_f = _default_run_finish(slug)
+        if rc_f == 0:
             log(f'w{wid} VERIFIED {slug} {cost}: merged  ({out})')
             return True
-        reasons = 'the verifier passed it, but session.py finish refused: ' + \
-            ' '.join((r.stdout + r.stderr).split())[-600:]
+        _, ok = handle_finish_refusal(wid, slug, wt, cost, out, out_f)
+        return ok
     try:
         state = record_fail(wt, slug, reasons, checks)
     except (OSError, RuntimeError) as e:
@@ -694,6 +809,75 @@ def selftest():
         assert '### Verifier fail 2' in body and '\n' not in body.replace('\r\n', ''), body
         assert _git(wt, 'status', '--porcelain').stdout == '', 'record_fail left changes uncommitted'
         assert _git(wt, 'rev-list', '--count', 'HEAD').stdout.strip() == '3'
+    # verifier-gate-refusal-retry: test every refusal kind without touching main or running GemRB
+    with tempfile.TemporaryDirectory() as wt2:
+        os.makedirs(os.path.join(wt2, '.okf', 'tasks'))
+        p2 = os.path.join(wt2, '.okf', 'tasks', 'ref.md')
+        with open(p2, 'w', encoding='utf-8', newline='') as fh:
+            fh.write('---\ntask_state: done\n---\n# Ref\n')
+        for a in (('init', '-q', '-b', 'main'), ('add', '.'), ('commit', '-qm', 'base')):
+            assert _git(wt2, *a).returncode == 0, a
+        logs = []
+        # 1. receipt-stale -> runs --gate ds1, retries finish -> GATE-RETRY
+        calls = []
+        lbl, ok = handle_finish_refusal(
+            1, 'ref', wt2, '1m', 'o.jsonl', 'REFUSED receipt-stale ds1\nstale',
+            run_finish=lambda s: (calls.append(('finish', s)) or 0, 'MERGED'),
+            run_gate=lambda w, s, g: (calls.append(('gate', g)) or 0, 'ok'),
+            run_scenario=lambda w, g, sc: (calls.append(('sc', sc)) or 0, 'ok'),
+            log_fn=logs.append)
+        assert lbl == 'GATE-RETRY' and ok and calls == [('gate', 'ds1'), ('finish', 'ref')], (lbl, calls)
+        assert 'GATE-RETRY' in logs[-1]
+        # 2. receipt-missing ds2 -> runs --gate ds2, retries finish -> GATE-RETRY
+        calls.clear()
+        lbl, ok = handle_finish_refusal(
+            1, 'ref', wt2, '1m', 'o.jsonl', 'REFUSED receipt-missing ds2\nmissing',
+            run_finish=lambda s: (calls.append(('finish', s)) or 0, 'MERGED'),
+            run_gate=lambda w, s, g: (calls.append(('gate', g)) or 0, 'ok'),
+            run_scenario=lambda w, g, sc: (0, 'ok'),
+            log_fn=logs.append)
+        assert lbl == 'GATE-RETRY' and ok and calls == [('gate', 'ds2'), ('finish', 'ref')], (lbl, calls)
+        # 3. gate-failed flake (rerun passes) -> reruns scenario, runs --gate, retries finish -> GATE-RETRY
+        calls.clear()
+        lbl, ok = handle_finish_refusal(
+            1, 'ref', wt2, '1m', 'o.jsonl', 'REFUSED gate-failed ds1 sc_x\nfailed',
+            run_finish=lambda s: (calls.append(('finish', s)) or 0, 'MERGED'),
+            run_gate=lambda w, s, g: (calls.append(('gate', g)) or 0, 'ok'),
+            run_scenario=lambda w, g, sc: (calls.append(('sc', g, sc)) or 0, 'PASS'),
+            log_fn=logs.append)
+        assert lbl == 'GATE-RETRY' and ok and calls == [('sc', 'ds1', 'sc_x'), ('gate', 'ds1'), ('finish', 'ref')], (lbl, calls)
+        # 4. gate-failed real failure (rerun fails) -> FINISH-REFUSED, ## Finish, open (not VERIFY-FAIL)
+        calls.clear()
+        lbl, ok = handle_finish_refusal(
+            1, 'ref', wt2, '1m', 'o.jsonl', 'REFUSED gate-failed ds1 sc_x\nfailed',
+            run_finish=lambda s: (calls.append(('finish', s)) or 0, 'MERGED'),
+            run_gate=lambda w, s, g: (calls.append(('gate', g)) or 0, 'ok'),
+            run_scenario=lambda w, g, sc: (calls.append(('sc', g, sc)) or 1, 'FAIL'),
+            log_fn=logs.append)
+        assert lbl == 'FINISH-REFUSED' and ok and calls == [('sc', 'ds1', 'sc_x')], (lbl, calls)
+        assert 'FINISH-REFUSED' in logs[-1] and 'VERIFY-FAIL' not in logs[-1]
+        # 5. conflict -> FINISH-REFUSED, still open (even on 2nd refusal, never needs-user, never ## Verifier)
+        lbl, ok = handle_finish_refusal(
+            1, 'ref', wt2, '1m', 'o.jsonl', 'REFUSED conflict tools/foo.py\nconflict',
+            run_finish=lambda s: (1, ''), run_gate=lambda w, s, g: (1, ''),
+            run_scenario=lambda w, g, sc: (1, ''), log_fn=logs.append)
+        assert lbl == 'FINISH-REFUSED' and ok
+        # 6. prove-missing -> FINISH-REFUSED, still open (3rd refusal, never needs-user)
+        lbl, ok = handle_finish_refusal(
+            1, 'ref', wt2, '1m', 'o.jsonl', 'REFUSED prove-missing new_sc\nno prove',
+            run_finish=lambda s: (1, ''), run_gate=lambda w, s, g: (1, ''),
+            run_scenario=lambda w, g, sc: (1, ''), log_fn=logs.append)
+        assert lbl == 'FINISH-REFUSED' and ok
+        # 7. unknown refusal -> FINISH-REFUSED
+        lbl, ok = handle_finish_refusal(
+            1, 'ref', wt2, '1m', 'o.jsonl', 'something unexpected',
+            run_finish=lambda s: (1, ''), run_gate=lambda w, s, g: (1, ''),
+            run_scenario=lambda w, g, sc: (1, ''), log_fn=logs.append)
+        assert lbl == 'FINISH-REFUSED' and ok
+        body2 = open(p2, encoding='utf-8').read()
+        assert '## Verifier' not in body2 and 'needs-user' not in body2, body2
+        assert body2.count('## Finish\n') == 1 and '### Finish refusal 4' in body2 and 'task_state: open' in body2, body2
+        assert _git(wt2, 'status', '--porcelain').stdout == ''
     print('workers.py selftest: ok')
 
 

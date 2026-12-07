@@ -1,5 +1,6 @@
 {
   "name": "range_copy_loop",
+  "runner": "lib",
   "about": "RANGE between two copies of one creature (task range-copy-loop): D1RG1D's init with GF076 set (GPL 10@0x00c7) clones the Castle Guards, then WHILE ... RANGE(gname[8], name(-55)) < 30 walks from one guard to the nearest other one, renames each to 261 and sends it hunting. The port takes the walk as one pass over every copy (core.copy_walk): OR55 = 18 (HUNT) and every DS55 copy attacks Player1. Before, the body was a TODO (RANGE between objects the owner is not one of: RANGE(name(-55), name(-55))) and the guards stayed put.",
   "start": {
     "area": "D1RG1D",

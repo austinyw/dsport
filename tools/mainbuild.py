@@ -408,6 +408,14 @@ def write_regression_task(lay, lost, slugs, prev, now, tasks_dir=TASKS_DIR):
     who = ', '.join(slugs) if slugs else (f'unknown (no merge found between {prev.get("head") or "?"} and '
                                           f'{now.get("head") or "?"})')
     rel = lambda p: os.path.relpath(p, paths.CHECKOUT).replace('\\', '/')
+    build_tool = 'tools/build_game.py' if lay is paths.DS1 else f'tools/build_{lay.name}.py'
+    bisect_note = (
+        f'2. More than one merge landed since the previous baseline ({who}). Bisect over those merge commits in a '
+        f'worktree: check out each merge commit (or revert one merged slug at a time), rebuild with `{build_tool}`, '
+        f'and run `{run} <scenario>` on each build to isolate the breaking merge.'
+        if len(slugs) > 1 else
+        f'2. Find why `{who}` broke it (or revert it in the worktree and re-run `{run} <scenario>`).'
+    )
     body = f"""---
 type: task
 title: '{game} baseline regression: {", ".join(lost)} now fail{"s" if len(lost) == 1 else ""} on main'
@@ -428,8 +436,8 @@ generated:
 # {game} baseline regression on main ({date})
 
 **Opened (mainbuild, {date}):** the baseline `harness.py --all{" --ds2" if lay is paths.DS2 else ""}` run on main
-found scenarios failing that passed in the previous baseline. Each merge passed its own suite gate against main as
-it was at its `start`; together they broke main.
+found scenarios failing that passed in the previous baseline. Each merge passed its targeted `--gate` receipt before
+merging; main's post-merge full suite caught the regression.
 
 ## Context
 - Lost scenarios: {", ".join(f"`{s}`" for s in lost)}
@@ -441,7 +449,7 @@ it was at its `start`; together they broke main.
 
 ## Approach
 1. Rerun each lost scenario alone in a worktree (`{run} <name>`) to rule out a flake.
-2. Find which merge broke it (revert one merged slug at a time in the worktree, or `git bisect` over the merges).
+{bisect_note}
 3. Fix it, or file a task for the merged slug's owner area and revert there.
 
 ## Done when
