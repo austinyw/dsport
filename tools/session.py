@@ -18,8 +18,9 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      --dry-run prints what start would do and changes nothing.
   session.py finish SLUG [--no-build] [--force "REASON"]   merge task/SLUG into main (index.md conflicts
                             regenerated), but only past the suite gate (tools/receipt.py: a branch changing a build
-                            input, test or run tool needs a matching passing `harness.py --all [--ds2]` receipt per
-                            touched game and a task `verify:` or `verify_none:`; --force is the user's alone, logged in
+                            input, test or run tool needs a matching passing `harness.py --gate SLUG [--ds2]` receipt
+                            per touched game — tests/smoke.json, verify: scenarios, and any scenario added or edited —
+                            and a task `verify:` or `verify_none:`; --force is the user's alone, logged in
                             work/force.log), remove the worktree + branch, release the claim, then, only when the merge changed a build input,
                             a scenario or the harness (mainbuild.request_reason), queue a rebuild of main's game and return
                             (tools/mainbuild.py: one detached rebuilder builds main's latest sources into build/.next,
@@ -504,17 +505,15 @@ def remove_worktree(c):
 
 
 def suite_gate(slug, c, force):
-    """finish-suite-gate: a branch that changes a build input, a test or a run tool merges only with a passing
-    suite receipt per touched game (receipt.check); `--force "<reason>"` (the user only) skips it, logged."""
+    """finish-suite-gate (suite-gate-targeted): a branch that changes a build input, a test or a run tool merges
+    only with a passing gate receipt per touched game (receipt.check); `--force "<reason>"` (the user only) skips it."""
     import mainbuild
     import receipt
     out = os.path.join(paths.local_path(c['worktree']), 'build')
     games = [lay.name for lay in mainbuild.games()]
     problems, notes = receipt.check('HEAD', c['branch'], slug, out, games,
-                                    {lay.name: mainbuild.read_baseline(lay) for lay in mainbuild.games()},
                                     harness_cmd=lambda g: (f'& "{os.path.join(paths.MAIN, ".venv", "Scripts", "python.exe")}" '
-                                                           f'tools/harness.py --all' + ('' if g == 'ds1' else ' --' + g)),
-                                    history={lay.name: mainbuild.read_history(lay) for lay in mainbuild.games()})
+                                                           f'tools/harness.py --gate {slug}' + ('' if g == 'ds1' else ' --' + g)))
     for n in notes:
         print(f'{slug}: {n}')
     if not problems or force:     # once per merge, not per refused attempt
