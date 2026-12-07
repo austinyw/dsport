@@ -3,7 +3,7 @@ type: task
 title: 'Thri-kreen PCs fight with their natural attacks (K''Ratchek 4x1D4+7, bite 1D4+8)'
 description: 'DS1 shows K''Ratchek''s claws as <4x1D4+7> and a bite <1D4+8>; monsters get DN* natural-attack ITMs but a thri-kreen PC fights with the generic fist.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-starting-party-vs-captures
 priority: 6
 size: M

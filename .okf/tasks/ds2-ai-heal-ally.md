@@ -3,7 +3,7 @@ type: task
 title: 'DS2 AI: heal and buff spells (Cure, Steal Breath) cast by combat script'
 description: 'DS2 DSCOMBAT casts only weighted spells at the nearest enemy. Cure Critical Wounds (weight 20) is left out, and Cure Serious Wounds 171 and Steal Breath 143 weigh 0 in DS2 DSUN.EXE, so DS2 pick never casts them. Find out whether DS2 has another AI path for heals, and port it if so.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 4
 size: M
 parent: ds2-dscombat

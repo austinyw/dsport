@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: Win32 opendir measures the path limit in UTF-8 bytes, not wide chars'
 description: 'VFS.cpp''s Windows opendir rejects paths over _MAX_PATH - 5 UTF-8 bytes, so a short non-ASCII path (e.g. 130 Cyrillic chars = 260 bytes, well under 260 wide chars) lists as empty. Unverified; check whether a real install path reaches it.'
 status: draft
-task_state: proposed
+task_state: rejected
 parent: upstream-win32-opendir-long-path-leak
 priority: 9
 size: XS

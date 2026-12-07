@@ -3,7 +3,7 @@ type: task
 title: 'Linara''s healing reply: check it fits every story state'
 description: 'The healing reply is added to every "What do you say?" menu of Linara''s dialog; check none comes after the village falls or she turns hostile.'
 status: draft
-task_state: proposed
+task_state: open
 parent: temple-services
 priority: 5
 size: S

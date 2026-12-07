@@ -3,7 +3,7 @@ type: task
 title: 'Options on the start menu'
 description: 'The display options (fullscreen, interface scale) reachable from the start menu too, not only from the Esc menu in a game.'
 status: draft
-task_state: proposed
+task_state: open
 parent: options-menu-display
 priority: 4
 size: S

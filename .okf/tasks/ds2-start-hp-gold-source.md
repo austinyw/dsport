@@ -3,7 +3,7 @@ type: task
 title: 'DS2 new game: where Thy''rokh''s 47 HP and the 5,000 gold come from'
 description: 'Find in DS2 DSUN.EXE or the start GPL where a new game takes Thy''rokh''s current HP 47 (record stores 72) and the party gold 5,000, and replace the capture constants with that source.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-default-party-start-state
 priority: 7
 size: S

@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: Win32 DIR destructor calls _findclose on a handle it never opened'
 description: 'VFS.cpp''s Windows DIR always calls _findclose(hFile), also with hFile 0 (readdir never ran) or -1 (_wfindfirst failed). Found by /code-review medium on pr-win32-opendir-long-path-leak; unverified, pre-existing.'
 status: draft
-task_state: proposed
+task_state: rejected
 parent: upstream-win32-opendir-long-path-leak
 priority: 9
 size: XS

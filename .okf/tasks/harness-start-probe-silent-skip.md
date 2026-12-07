@@ -3,7 +3,7 @@ type: task
 title: 'Harness start check skips silently when its probe times out'
 description: 'DSHarness.Setup reads Player1 by a queued SaveObjectLocation; when a dialog or anything else holds it past 3 s, start.pos is not checked and nothing is reported, which hid a bad search_flag start point.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: S
 depends_on: []

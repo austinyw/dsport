@@ -3,7 +3,7 @@ type: task
 title: 'Palette cycling of 224-239 (and 1-15)'
 description: 'The DS1 capture shows 224-231 and 232-239 cycling too; only the fire ramp 240-248 cycles in the port.'
 status: draft
-task_state: proposed
+task_state: open
 parent: sprite-palette-cycling
 priority: 8
 size: M

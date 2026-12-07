@@ -3,7 +3,7 @@ type: task
 title: 'DS1 PC attacks per round: Gerakis''s 1.5x (gladiator 3/2)'
 description: 'DS1 shows Gerakis (gladiator 3) at 1.5 attacks; his record stores attack halves 3 (K''Ratchek 3, Cermak 2, Cilla 2). GemRB gives every PC 1 attack from its weapon-style table, overriding the CRE byte.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-starting-party-vs-captures
 priority: 6
 size: S

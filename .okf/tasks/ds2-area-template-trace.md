@@ -3,7 +3,7 @@ type: task
 title: 'DS2 spells: trace DS2.EXE area templates (walls, Chain Lightning cone)'
 description: 'The DS2 walls and Chain Lightning use DS1 template guesses: wall across the facing, one cell thick, the area as length; cone 103 degrees.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-spell-walls
 priority: 7
 size: M

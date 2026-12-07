@@ -3,7 +3,7 @@ type: task
 title: 'Neutralize Poison does not stop the port''s DS Poison spell'
 description: 'The Poison spell (DSSP120) kills by a delayed 1000 damage, which Neutralize Poison (opcode 11) does not remove.'
 status: draft
-task_state: proposed
+task_state: open
 parent: temple-services
 priority: 4
 size: S

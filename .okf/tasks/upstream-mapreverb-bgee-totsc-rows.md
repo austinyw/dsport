@@ -3,10 +3,11 @@ type: task
 title: 'Upstream: keep reverb for BG:EE''s TotSC areas in the bgee table PR'
 description: 'If the user picks option 2 in upstream-mapreverb-bgee-table: add the 47 old bgee rows that BG1''s table lacks (TotSC areas) to the pr-mapreverb-bgee-table commit, re-verify one TotSC area keeps reverb, update the texts.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 7
 size: S
 parent: upstream-mapreverb-bgee-table
+depends_on: [/tasks/upstream-mapreverb-bgee-table.md]
 touches: [gemrb-wt/pr-mapreverb-bgee-table]
 tags: [gemrb, upstream, audio, claude-only]
 generated:

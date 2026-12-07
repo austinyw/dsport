@@ -3,7 +3,7 @@ type: task
 title: 'DS2 default party: PSP maximum from the roster record (96 31 33 27)'
 description: 'Once the PSP pool exists, write parties_ds2.txt `psp` (record +12) into each DS2 pregen as its PSP maximum and current value, and check them in ds2_new_game.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-default-party-start-state
 priority: 6
 size: S

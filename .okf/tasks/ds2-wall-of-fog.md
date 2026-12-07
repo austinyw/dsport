@@ -3,7 +3,7 @@ type: task
 title: 'Wall of Fog: a fog that blocks sight (DS1 12, DS2 12)'
 description: 'Wall of Fog casts and does nothing in both games: DS fog hides the cells it covers.'
 status: draft
-task_state: proposed
+task_state: needs-user
 parent: ds2-spell-walls
 priority: 8
 size: M

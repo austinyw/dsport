@@ -3,7 +3,7 @@ type: task
 title: 'ship: cherry-pick merged upstream #2616 (NextTriggerObject sets the next trigger''s evaluator) and rebuild ship-install'
 description: 'Bring GemRB #2616 (merged 2026-12-06) onto the ship branch, so DSCOMBAT can evaluate a trigger as its target (creature-spell-area-score).'
 status: draft
-task_state: proposed
+task_state: rejected
 parent: creature-spell-area-score
 priority: 6
 size: S
