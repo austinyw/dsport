@@ -3,7 +3,7 @@ type: task
 title: 'GemRB looks for a missing fatigmod.2da thousands of times a run'
 description: 'Every DS1 harness run logs "Couldn''t find ''fatigmod.2da''" 2000-7700 times (scroll_spell_self 2188, scroll_spell_summons 7660); ship a table or find why it is looked up again and again.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-scroll-spell-scenarios
 priority: 4
 size: S

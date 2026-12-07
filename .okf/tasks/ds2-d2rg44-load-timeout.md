@@ -3,7 +3,7 @@ type: task
 title: 'ds2_death_give and ds2_journal_end time out while D2RG44 loads on a busy machine'
 description: 'Both DS2 scenarios stall entering D2RG44 past their scenario timeout (240 s / 360 s) whenever several workers run GemRB at once; main and other worktrees fail the same way, so the suite gate blocks unrelated branches.'
 status: draft
-task_state: open
+task_state: rejected
 priority: 2
 size: S
 parent: /tasks/drmtxt2-override-remove.md
@@ -31,3 +31,5 @@ Both scenarios pass on a machine where other workers are running GemRB at the sa
 
 ## Done when
 `harness.py --all --ds2` passes both scenarios while 3+ other GemRB suites run, and a scenario timeout is reported as a timeout.
+
+**Rejected as a duplicate (user, 2026-12-07):** [ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md) already holds this task's evidence (its "Merged in" section quotes this context) and its goal (DS2 scenarios pass at the slot cap, a timeout reported as a timeout).
