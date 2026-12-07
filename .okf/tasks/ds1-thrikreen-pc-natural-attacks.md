@@ -19,5 +19,8 @@ generated:
 
 **Opened (agent, 2026-12-06):** follow-up of [ds1-starting-party-vs-captures](/tasks/ds1-starting-party-vs-captures.md). Captures 010 and 014: K'Ratchek's damage lines are the chatkcha 1D6+2 and, in angle brackets, `<4x1D4+7>` (claws) and `<1D4+8>` (bite); her SEGOBJEX record 32001 has natural_attacks [{halves 8, 1d4}, {halves 2, 1d4+1}]. Monsters already get a natural-attack ITM ([monsters-full-cre](/tasks/monsters-full-cre.md), `DN*`); party 6 and custom thri-kreen PCs get the template's fist. Decide how a PC uses them (a fist replacement per race, as the DS2 thri-kreen too) and check K'Ratchek's attacks in `ds1_default_party`.
 
+## Answer (user, 2026-12-06)
+Agreed: an unarmed thri-kreen PC uses a per-race fist replacement carrying the claws and the bite (DS1 and DS2 thri-kreen alike), not the generic fist.
+
 ## Done when
 A thri-kreen PC unarmed fights with 4 claw attacks of 1D4 (+STR) and the bite, as DS1 shows.

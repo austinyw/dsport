@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: BGEE uses BG2''s reverbs.2da instead of BG1''s area mapping'
 description: 'gemrb/unhardcoded/bgee/reverbs.2da is a byte copy of BG2''s table; BGEE''s areas are BG1''s, so 314 BG1 areas with a profile play dry and 62 shared names get a BG2 area''s profile.'
 status: draft
-task_state: needs-user
+task_state: rejected
 priority: 7
 size: S
 parent: upstream-mapreverb-unlisted-maps
@@ -16,6 +16,8 @@ generated:
 ---
 
 # Upstream: BGEE reverb table
+
+**Dropped (user, 2026-12-06):** "I only want to fix things related to this port, not random other things I find, unless they're critical." BG:EE's reverb table does not affect the Dark Sun port. The branch `pr-mapreverb-bgee-table` stays local, unsubmitted. See "Scope" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md).
 
 **Upstream workflow:** as in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md) (verify for real before and after, `/code-review medium`, lint, texts, `-submit` task).
 
