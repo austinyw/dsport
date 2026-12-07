@@ -1203,20 +1203,29 @@ def run_all(names, jobs, retry):
     with cf.ThreadPoolExecutor(jobs) as ex:
         results = list(ex.map(one, scs))
     wall = time.time() - t0
+    import receipt
+    quarantined = set(receipt.load_quarantine(cwd=DSPORT))
     failed = [(sc, r) for sc, r in zip(scs, results) if not r[1]]
+    to_rerun = [(sc, r) for sc, r in failed if sc['name'] not in quarantined]
     flaky = []
-    for sc, r in failed:
+    for sc, r in to_rerun:
         for k in range(retry):
             again = one(sc, ' (rerun %d)' % (k + 1))
             if again[1]:
                 flaky.append(sc['name'])
                 break
     still = [(sc, r) for sc, r in failed if sc['name'] not in flaky]
+    still_non_q = [(sc, r) for sc, r in still if sc['name'] not in quarantined]
     summary = (f'{len(scs) - len(still)}/{len(scs)} passed in {wall:.0f}s (-j{jobs})'
-               + (f', reruns {time.time() - t0 - wall:.0f}s' if failed else ''))
+               + (f', reruns {time.time() - t0 - wall:.0f}s' if to_rerun else ''))
     print('\n' + summary)
+    q_ran = [r for r in results if r[0] in quarantined]
+    if q_ran:
+        q_pass = sum(1 for r in q_ran if r[1])
+        q_fail = sorted(r[0] for r in q_ran if not r[1])
+        print(f'quarantined: {q_pass} passed, {len(q_fail)} failed'
+              + (f' ({", ".join(q_fail)})' if q_fail else ''))
     if not given:   # the whole suite of this game: the receipt session.py finish checks (finish-suite-gate)
-        import receipt
         try:
             receipt.write(LAY.name, {r[0]: r[1] for r in results}, flaky, summary)
             print(f'suite receipt: {receipt.receipt_file(LAY.name)}')
@@ -1224,11 +1233,11 @@ def run_all(names, jobs, retry):
             print(f'WARNING: no suite receipt written: {e}')
     if flaky:
         print('flaky (failed in parallel, passed on rerun): ' + ', '.join(flaky))
-    for sc, (name, _, text, dst) in still:
+    for sc, (name, _, text, dst) in still_non_q:
         lines = text.splitlines()
         bad = [l for l in lines if l.startswith(('expect FAIL', 'FAIL ', 'ERROR ', 'UNTIL', 'DIALOG_UNKNOWN'))]
         print(f'\nFAIL {name}: {lines[0]}\n' + '\n'.join('  ' + l for l in bad[:6]) + f'\n  report: {dst}')
-    return 1 if still else 0
+    return 1 if still_non_q else 0
 
 
 def mirror_main_game(lay):
