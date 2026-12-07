@@ -76,10 +76,13 @@ def ViewControls(action):
 			[LBL + LEFT + i for i in range(ROWS)]
 	if action == RENT:    # BG2's rooms screen: the four rooms left, description + Cost + Rent right (task tavern-rooms)
 		return [BTN_SELL, LBL + 1, LBL + 0x31] + [LEFT + i for i in range(4)] + [LBL + LEFT + i for i in range(4)]
+	if action == CURE:    # BG2's temple screen: the spell list left, its description and the patient right
+		return [BTN_BUY, LBL + 1, LBL + 2, LBL + 0x30, SB_LEFT] + [LEFT + i for i in range(ROWS)] + \
+			[LBL + LEFT + i for i in range(ROWS)]   # (task temple-services)
 	return []
 
 S = {"win": None, "store": None, "pc": 0, "slots": [], "paused": False, "buy": 0, "sell": 0, "view": BUYSELL,
-     "drink": -1, "rumours": [], "room": -1, "rented": ""}
+     "drink": -1, "rumours": [], "room": -1, "rented": "", "cure": -1, "cured": ""}
 
 
 def OpenStoreWindow():
@@ -184,6 +187,7 @@ def ShowService(action, fresh=False):
 	ident = action == IDENTIFY
 	drink = action == DRINK
 	rent = action == RENT
+	cure = action == CURE
 	shown = ViewControls(action)
 	for cid in ShopControls():
 		win.GetControl(cid).SetVisible(cid in shown)
@@ -194,19 +198,20 @@ def ShowService(action, fresh=False):
 	b.SetText("Identify" if ident else "Rent" if rent else "Sell")
 	b.OnPress(IdentifyPressed if ident else RentPressed if rent else SellPressed)
 	b = win.GetControl(BTN_BUY)
-	b.SetText("Drink" if drink else "Buy")
-	b.OnPress(DrinkPressed if drink else BuyPressed)
-	win.GetControl(LBL + 1).SetText("Drinks" if drink else "Rooms" if rent else "Merchant's wares")
+	b.SetText("Drink" if drink else "Heal" if cure else "Buy")
+	b.OnPress(DrinkPressed if drink else CurePressed if cure else BuyPressed)
+	win.GetControl(LBL + 1).SetText("Drinks" if drink else "Rooms" if rent else "Healing" if cure else "Merchant's wares")
 	S["drink"], S["rumours"] = -1, []
 	S["room"], S["rented"] = -1, ""
+	S["cure"], S["cured"] = -1, ""
 	for i in range(ROWS):
 		win.GetControl(RIGHT + i).OnPress(SelectIdentify if ident else SelectSell)
 		b = win.GetControl(LEFT + i)
-		b.OnPress(SelectDrink if drink else SelectRoom if rent else SelectBuy)
-		b.OnRightPress(None if (drink or rent) else InfoBuy)
+		b.OnPress(SelectDrink if drink else SelectRoom if rent else SelectCure if cure else SelectBuy)
+		b.OnRightPress(None if (drink or rent or cure) else InfoBuy)
 	GemRB.SetVar("DSStoreLeftTop", 0)
 	panel = win.GetControl(PANEL)
-	x, y, w, h = LEFT_PANEL if ident else RIGHT_PANEL if (drink or rent) else FULL_PANEL
+	x, y, w, h = LEFT_PANEL if ident else RIGHT_PANEL if (drink or rent or cure) else FULL_PANEL
 	panel.SetPos(x, y)
 	panel.SetSize(w, h)
 	panel.SetVisible(not shop)
@@ -253,7 +258,8 @@ def Update():
 	S["pc"] = pc
 	S["store"] = GemRB.GetStore()
 	S["slots"] = GemRB.GetSlots(pc, SLOT_INVENTORY)
-	left = S["store"]["StoreDrinkCount"] if S["view"] == DRINK else S["store"]["StoreItemCount"]
+	left = S["store"]["StoreDrinkCount"] if S["view"] == DRINK else \
+		S["store"]["StoreCureCount"] if S["view"] == CURE else S["store"]["StoreItemCount"]
 	for sb, var, count in ((SB_LEFT, "DSStoreLeftTop", left),
 	                       (SB_RIGHT, "DSStoreRightTop", len(S["slots"]))):
 		top = max(0, count - ROWS)
@@ -308,6 +314,9 @@ def Redraw():
 		return
 	if S["view"] == RENT:
 		RedrawRooms(win, st)
+		return
+	if S["view"] == CURE:
+		RedrawCures(win, pc, st)
 		return
 	if S["view"] != BUYSELL:
 		return   # another service's panel is shown: the (hidden) lists stay hidden
@@ -713,6 +722,79 @@ def RentPressed():
 		Update()
 
 
+# ---------------------------------------------------------------- healing (task temple-services)
+# BG2's temple screen: pick a spell from the STO's cures, pay its price, and it is cast on the selected
+# character (GemRB.ApplySpell, the character as caster, as GUISTORE.py's BuyHeal for anything but raising).
+# The STO's own price is used (no raisdead.2da: DS1 has no raise dead to sell). Name and description come
+# from the SPL (GetStoreCure's Description reads speldesc.2da, which the port has not).
+
+def CurePanel(win, st):
+	S["cure"] = 0 if st["StoreCureCount"] else -1
+
+PANELS[CURE] = CurePanel
+
+
+def CureText(res):
+	"""The cure spell's name and description from its SPL."""
+	spl = GemRB.GetSpell(res)
+	return GemRB.GetString(spl["SpellName"]), GemRB.GetString(spl["SpellDesc"])
+
+
+def RedrawCures(win, pc, st):
+	top = GemRB.GetVar("DSStoreLeftTop") or 0
+	count = st["StoreCureCount"]
+	for i in range(ROWS):
+		j = top + i
+		btn, lbl = win.GetControl(LEFT + i), win.GetControl(LBL + LEFT + i)
+		btn.SetItemIcon("")
+		btn.SetText("")
+		btn.SetVisible(j < count)
+		if j >= count:
+			lbl.SetText("")
+			continue
+		c = GemRB.GetStoreCure(j)
+		btn.SetState(IE_GUI_BUTTON_SELECTED if j == S["cure"] else IE_GUI_BUTTON_ENABLED)
+		lbl.SetText("%s\n%d gold" % (CureText(c["CureResRef"])[0], c["Price"]))
+	j = S["cure"]
+	c = GemRB.GetStoreCure(j) if 0 <= j < count else None
+	price = c["Price"] if c else 0
+	win.GetControl(LBL + 0x30).SetText("Cost: %d" % price)
+	ok = c is not None and price <= GemRB.GameGetPartyGold()
+	win.GetControl(BTN_BUY).SetState(IE_GUI_BUTTON_ENABLED if ok else IE_GUI_BUTTON_DISABLED)
+	panel = win.GetControl(PANEL)
+	if S["cured"]:
+		panel.SetText(S["cured"])
+	elif c:
+		name, desc = CureText(c["CureResRef"])
+		panel.SetText("%s\n\n%s\n\nCast on %s." % (name, desc, GemRB.GetPlayerName(pc, 0)))
+	else:
+		panel.SetText("No healing is offered here.")
+
+
+def SelectCure(btn):
+	j = btn.Value + (GemRB.GetVar("DSStoreLeftTop") or 0)
+	if j < S["store"]["StoreCureCount"]:
+		S["cure"] = j
+		S["cured"] = ""
+		Redraw()
+
+
+def CurePressed():
+	"""Pay for the selected cure and cast it on the selected character."""
+	st, j, pc = S["store"], S["cure"], S["pc"]
+	if not 0 <= j < st["StoreCureCount"]:
+		return
+	c = GemRB.GetStoreCure(j)
+	gold = GemRB.GameGetPartyGold()
+	if c["Price"] > gold:
+		return
+	GemRB.GameSetPartyGold(gold - c["Price"])
+	GemRB.ApplySpell(pc, c["CureResRef"], pc)
+	S["cured"] = "%s is cast on %s." % (CureText(c["CureResRef"])[0], GemRB.GetPlayerName(pc, 0))
+	print("[DSStore] cure %s on %d, gold %d" % (c["CureResRef"], pc, GemRB.GameGetPartyGold()))
+	Update()
+
+
 def Unselect(pc):
 	"""Drop all selections, so none carries over to another character or the next visit. Covers the
 	identify marks too: GemRB 0.9.5's IsValidStoreItem reports SHOP_SELECT on any selected item (even one
@@ -729,7 +811,7 @@ def Unselect(pc):
 			GemRB.ChangeStoreItem(pc, s, SHOP_SELL | SHOP_SELECT)
 
 
-# ---------------------------------------------------------------- harness helpers (scenario py steps)
+# ---------------------------------------------------------------- lookups for scenario py steps (no actions: scenarios press the controls)
 
 def Find(resref, stock=True):
 	"""Row button of an item in the visible part of a list (scrolls it into view), or None."""
@@ -756,52 +838,5 @@ def Selected():
 	return n + sum(1 for s in GemRB.GetSlots(pc, SLOT_INVENTORY) if GemRB.IsValidStoreItem(pc, s, ITEM_PC) & SHOP_SELECT)
 
 
-def HarnessTrade(resref, stock=True):
-	"""What a player does: click the item's row, then Buy (stock) or Sell. The harness cannot click
-	GUI controls, so it runs the buttons' handlers. Raises when the item is not listed."""
-	btn = Find(resref, stock)
-	if btn is None:
-		raise ValueError("%s not in the %s list" % (resref, "store" if stock else "backpack"))
-	(SelectBuy if stock else SelectSell)(btn)
-	(BuyPressed if stock else SellPressed)()
-
-
-def HarnessIdentify(resref):
-	"""What a player does on the identify screen: click the item's backpack row, then Identify."""
-	ShowService(IDENTIFY)
-	btn = Find(resref, False)
-	if btn is None:
-		raise ValueError("%s not in the backpack list" % resref)
-	SelectIdentify(btn)
-	IdentifyPressed()
-
-
-def HarnessDrink(index):
-	"""What a player does on the drinks screen: click the drink's row, then Drink. Returns the panel text."""
-	if S["view"] != DRINK:
-		ShowService(DRINK)
-	GemRB.SetVar("DSStoreLeftTop", max(0, index - ROWS + 1))
-	Redraw()
-	SelectDrink(S["win"].GetControl(LEFT + index - (GemRB.GetVar("DSStoreLeftTop") or 0)))
-	DrinkPressed()
-	return S["win"].GetControl(PANEL).QueryText()
-
-
-def HarnessRent(room):
-	"""What a player does on the rooms screen: click the room's row, then Rent. Returns the panel text."""
-	if S["view"] != RENT:
-		ShowService(RENT)
-	SelectRoom(S["win"].GetControl(LEFT + room))
-	RentPressed()
-	return S["win"].GetControl(PANEL).QueryText()
-
-
-def HarnessInfo(resref, stock=True):
-	"""Right-click on the item's row (runs the handler, as HarnessTrade does); returns the info window."""
-	btn = Find(resref, stock)
-	if btn is None:
-		raise ValueError("%s not in the %s list" % (resref, "store" if stock else "backpack"))
-	(InfoBuy if stock else InfoSell)(btn)
-	return GemRB.GetView("WIN_DSITEMINFO")
 
 

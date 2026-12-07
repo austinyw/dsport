@@ -6,7 +6,9 @@ MAIN      the main checkout (= CHECKOUT outside a worktree)
 VENV      the main checkout's Windows Python venv (.venv/Scripts/python.exe)
 ROOT      the workspace root, the folder above MAIN (D:\Downloads\gemrb): games\, gemrb\ (the GemRB clone),
           gemrb-wt\ (its worktrees), gemrb-build\ (GemRB builds), profiles\ (layout: .okf/reference/repository-layout.md)
-GEMRB     the GemRB install (read only: gemrb.exe, plugins, demo/, GUIScripts/)
+GEMRB     the GemRB install (read only: gemrb.exe, plugins, demo/, GUIScripts/; or a Linux prefix or macOS
+          gemrb.app, split by gemrb_layout into GEMRB_BIN, GEMRB_PLUGINS, GEMRB_DATA, each overridable by
+          $DS_GEMRB_BIN / $DS_GEMRB_PLUGINS / $DS_GEMRB_DATA)
           $DS_GEMRB, default: ROOT\gemrb-build\ship-install (our build of the ship branch: the shipped
           commit plus our pending fixes; end users run a released GemRB instead)
 OUT       everything a build or a test run writes: $DS_OUT, default CHECKOUT/build
@@ -61,7 +63,44 @@ VENV = os.path.join(MAIN, '.venv', 'Scripts', 'python.exe')
 IS_WORKTREE = os.path.normcase(MAIN) != os.path.normcase(CHECKOUT)
 ROOT = os.path.dirname(MAIN)
 GEMRB = os.path.abspath(os.environ.get('DS_GEMRB') or os.path.join(ROOT, 'gemrb-build', 'ship-install'))
-DEMO = os.path.join(GEMRB, 'demo')
+
+
+def _ci(d, name):
+    """d/name as cased on disk (the joined name when there is none)."""
+    try:
+        return next((os.path.join(d, f) for f in os.listdir(d) if f.lower() == name.lower()), os.path.join(d, name))
+    except OSError:
+        return os.path.join(d, name)
+
+
+def gemrb_layout(root):
+    """(binary, plugins, data) of the GemRB install at root, by GemRB's CMake LAYOUT (cmake/Helpers.cmake):
+    'bundle' (macOS): root is gemrb.app (or holds it): Contents/MacOS/gemrb, Contents/PlugIns, Contents/Resources;
+    'fhs' (Linux default): a prefix: bin/gemrb, lib[64]/gemrb/plugins, share/gemrb;
+    'opt': a prefix: bin/gemrb, lib[64]/plugins, share (GUIScripts right in it);
+    'home' (Windows default, the release zip): all in root: gemrb.exe (gemrb elsewhere), plugins.
+    Data holds GUIScripts, demo, override, unhardcoded."""
+    apps = [root] + [os.path.join(root, f) for f in sorted(os.listdir(root)) if f.lower().endswith('.app')]         if os.path.isdir(root) else []
+    app = next((a for a in apps if os.path.isdir(os.path.join(a, 'Contents', 'MacOS'))), None)
+    if app:
+        c = os.path.join(app, 'Contents')
+        return _ci(os.path.join(c, 'MacOS'), 'gemrb'), os.path.join(c, 'PlugIns'), os.path.join(c, 'Resources')
+    if not os.path.isdir(os.path.join(root, 'GUIScripts')):
+        for data, sub in ((os.path.join(root, 'share', 'gemrb'), 'gemrb'), (os.path.join(root, 'share'), '')):
+            if os.path.isdir(os.path.join(data, 'GUIScripts')):
+                libs = [os.path.join(root, lib, sub, 'plugins') for lib in ('lib64', 'lib', 'lib32')]
+                plugins = next((p for p in libs if os.path.isdir(p)), libs[1])
+                return os.path.join(root, 'bin', 'gemrb'), plugins, data
+    exe = os.path.join(root, 'gemrb.exe')
+    return (exe if os.name == 'nt' or os.path.exists(exe) else os.path.join(root, 'gemrb'),
+            os.path.join(root, 'plugins'), root)
+
+
+_bin, _plugins, _data = gemrb_layout(GEMRB)
+GEMRB_BIN = os.path.abspath(os.environ.get('DS_GEMRB_BIN') or _bin)          # the gemrb executable
+GEMRB_PLUGINS = os.path.abspath(os.environ.get('DS_GEMRB_PLUGINS') or _plugins)   # cfg PluginsPath
+GEMRB_DATA = os.path.abspath(os.environ.get('DS_GEMRB_DATA') or _data)       # cfg GemRBPath: GUIScripts, demo, ...
+DEMO = os.path.join(GEMRB_DATA, 'demo')
 GAMES = os.path.join(ROOT, 'games')
 DS1_DATA = os.path.abspath(os.environ.get('DS_DS1') or os.path.join(GAMES, 'Dark Sun'))   # the original games (read only)
 DS2_DATA = os.path.abspath(os.environ.get('DS_DS2') or os.path.join(GAMES, 'Dark Sun 2'))
@@ -119,5 +158,5 @@ GEMRB_SLOTS = int(os.environ.get('DS_GEMRB_SLOTS') or 16)   # 16 since the 30 fp
 
 
 if __name__ == '__main__':
-    for k in ('CHECKOUT', 'MAIN', 'IS_WORKTREE', 'ROOT', 'GEMRB', 'DS1_DATA', 'DS2_DATA', 'OUT', 'GUI', 'CFG', 'WORK', 'EXTRACT', 'REF', 'FLUIDSYNTH'):
-        print(f'{k:11} {globals()[k]}')
+    for k in ('CHECKOUT', 'MAIN', 'IS_WORKTREE', 'ROOT', 'GEMRB', 'GEMRB_BIN', 'GEMRB_PLUGINS', 'GEMRB_DATA', 'DS1_DATA', 'DS2_DATA', 'OUT', 'GUI', 'CFG', 'WORK', 'EXTRACT', 'REF', 'FLUIDSYNTH'):
+        print(f'{k:13} {globals()[k]}')

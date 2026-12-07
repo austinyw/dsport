@@ -99,7 +99,20 @@ SPELLS = {
     132: ('Flame Strike', PRIEST, 5, 180, False, lambda L: [dmg(6, 8, kind='fire', save='spells')]),
     137: ('Slay Living', PRIEST, 5, 90, False,    # 4d8; unsaved: 1000 (DSUN "without a save")
           lambda L: [dmg(4, 8), dmg(0, 0, 1000, save='poison', half=False)]),
+    # cures no DS1 creature casts: the healer's Healing service sells them (task temple-services)
+    72: ('Cure Light Wounds', PRIEST, 1, -2, False, lambda L: [hp(1, 8, 0)]),               # 1-8 (catalogue)
+    95: ('Cure Blindness', PRIEST, 3, -2, False,    # SPIN 'Cure Blindness or Deafness': the port's Cause
+         lambda L: [buff(75, 0, timing=1), buff(81, 0, timing=1)]),  # Blindness only blinds; and it fits a store row
+    97: ('Cure Disease', PRIEST, 3, -2, False, lambda L: [buff(79, 0, timing=1)]),          # ends Cause Disease
+    113: ('Cure Serious Wounds', PRIEST, 4, -2, False, lambda L: [hp(2, 8, 1)]),            # 3-17 (catalogue)
+    119: ('Neutralize Poison', PRIEST, 4, -2, False, lambda L: [buff(11, 0, timing=1)]),    # cure poisoned
 }
+# the catalogue's description (DSUN, extract/ds1/records/spells.json) of the spells a store sells
+DESCS = {72: "Heals 1 to 8 pts, up to recipient's normal maximum hit points.",
+         95: 'Counters the effects of cause blindness or deafness.',
+         97: 'Removes the effects of disease caused by some monsters or cause disease spells.',
+         113: "Heals 3 to 17 hit points, up to the recipient's normal maximum.",
+         119: 'Detoxifies any sort of poison or venom.'}
 
 
 # SPIN id: (shape, DS area); Cone of Cold's area is 40 per level, one projectile per caster level
@@ -120,7 +133,8 @@ PX_PER_SIXTEENTH = 3   # a DS cell (16 sixteenths) is 48 port px
 # SPIN id: (FX object, BVOC id)
 HIT_FX = {9: (8211, 97), 19: (8200, 94), 23: (8307, 96), 28: (8405, 95), 33: (8210, 97), 46: (8412, 97),
           54: (8213, 98), 59: (8420, 95), 73: (8300, 97), 79: (8302, 95), 87: (8302, 96), 96: (8300, 98),
-          98: (8300, 95), 109: (8308, 97), 115: (8308, 95), 120: (8300, 95), 132: (8406, 97), 137: (8219, 98)}
+          98: (8300, 95), 109: (8308, 97), 115: (8308, 95), 120: (8300, 95), 132: (8406, 97), 137: (8219, 98),
+          72: (8309, 98), 95: (8307, 98), 97: (8307, 98), 113: (8309, 98), 119: (8307, 95)}
 POWER_TABLE, AOE_TABLE = 0x41F70, 0x41C10   # DS1 DSUN.EXE file offsets
 FX_FRAMES = 8   # an FX object with one image (the area FX, no SCMD) shows 8 BAM frames, about 0.5 s (a guess)
 
@@ -345,7 +359,32 @@ RANGE_PER_LEVEL.update({6: 15, 25: 15, 29: 10, 34: 40, 64: 15})
 HIT_FX.update({1: (None, 71), 5: (8302, 97), 6: (8309, 94), 12: (8407, 98), 20: (8309, 97), 25: (8421, 98),
                27: (8211, 98), 29: (8208, 97), 32: (8302, 96), 34: (8212, 97), 39: (None, 95), 45: (None, 96),
                48: (None, 95), 51: (8300, 96), 53: (8301, 94), 64: (8302, 96), 66: (8300, 98), 67: (8300, 97)})
-GAMES ={'ds1': (SPELLS, AREA, RANGE_PER_LEVEL), 'ds2': (DS2_SPELLS, DS2_AREA, DS2_RANGE_PER_LEVEL)}
+
+# DS1 psionic powers (SPIN 139-172, pregens.py writes them as DSPS<id>.SPL innate spells; game 'psi'). Range,
+# duration, area, save and element as DSUN.EXE's power records (.okf/gameplay/psionics.md, "The 34 powers";
+# yuan-ti SpellRules.Default.cs, Battle.Effects.cs); no power's range grows with the level. The PSP cost, power
+# check and the psionic defence are not in the SPL (tasks psionics-psp-pool, psionics-use-ui). A kept-up power
+# (maintenance) lasts an hour until psionics-psp-pool drops it when the points run out.
+INNATE = 4
+PSIONICS = {
+    # Detonate: the record's own damage is 0d1; its handler applies effect 196, shrapnel 1d10 bludgeoning (element
+    # 8), no save, in an area of 40 about the target, then may break the target's item (not ported)
+    139: ('Detonate', INNATE, 1, 180, False, lambda L: [dmg(1, 10, kind='crushing')]),
+    140: ('Disintegrate', INNATE, 1, 150, False,     # unsaved (vs poison): 10 000 damage (80F5:0D32); 0x8200
+          lambda L: [dmg(0, 0, 10000, 'magic', 'poison', half=False)]),
+    141: ('Project Force', INNATE, 1, 200, False, lambda L: [dmg(1, 6, kind='crushing')]),     # no save
+    142: ('Ballistic Attack', INNATE, 1, 90, False, lambda L: [dmg(1, 6, kind='crushing')]),   # no save
+    143: ('Control Body', INNATE, 1, 200, False, lambda L: [cond(5, 5 * ROUND, 'poison')]),  # Charmed 5 rounds
+    # Inertial Barrier: Protection from Missiles (28) stops every missile attack (80F5:14E5); GemRB has no such
+    # stop for weapon projectiles: AC +10 against missiles (opcode 0, type 2)
+    144: ('Inertial Barrier', INNATE, 1, -1, False, lambda L: [buff(0, HOUR, p1=10, p2=2)]),
+}
+PSI_AREA = {139: ('B', 40)}
+PSI_SELF = {144}
+HIT_FX.update({139: (8205, 95), 140: (8305, 96), 141: (8215, 95), 142: (8202, 97), 143: (8300, 96),
+               144: (None, 94)})
+GAMES = {'ds1': (SPELLS, AREA, RANGE_PER_LEVEL), 'ds2': (DS2_SPELLS, DS2_AREA, DS2_RANGE_PER_LEVEL),
+         'psi': (PSIONICS, PSI_AREA, {})}
 
 
 def area_size(sid, level, game='ds1'):
@@ -420,11 +459,12 @@ def pro(shape, size, rounds=0):
     return bytes(b)
 
 
-def projectile_value(sid, level, game='ds1'):
-    """the SPL extended header's projectile field: projectl.ids value + 1 (1 = none)."""
+def projectile_value(sid, level, game='ds1', build=None):
+    """the SPL extended header's projectile field: projectl.ids value + 1 (1 = none), in the projectl.ids of
+    the game being built (`build`, by default `game`)."""
     if sid not in GAMES[game][1]:
         return 1
-    names = [p[0] for p in projectiles(game)]
+    names = [p[0] for p in projectiles(build or ('ds1' if game == 'psi' else game))]
     return names.index(pro_key(sid, level, game)[0]) + 2
 
 
@@ -455,7 +495,10 @@ def feature(e, level):
                        special)
 
 
-def spl(sid, name_ref, desc_ref, game='ds1'):
+def spl(sid, name_ref, desc_ref, game='ds1', build=None):
+    """SPL V1 of `sid` from GAMES[game]; `build` is the game being built (its projectl.ids and hit effects),
+    by default `game` (game 'psi', the psionic powers, is built into either; by default DS1)."""
+    build = build or ('ds1' if game == 'psi' else game)
     table, area, _ = GAMES[game]
     name, kind, level, rng, levelled, effects = table[sid]
     levels = range(1, MAX_LEVEL + 1) if levelled else [1]
@@ -469,11 +512,11 @@ def spl(sid, name_ref, desc_ref, game='ds1'):
     exts, feats = b'', b''
     nfeat = 0
     for lv in levels:
-        fx = [feature(e, level) for e in hit_effects(sid, game) + effects(lv)]
+        fx = [feature(e, level) for e in hit_effects(sid, build) + effects(lv)]
         ext = bytearray(0x28)
         if sid in area:
             ext[0], ext[0x0c], ext[0x0d] = 1, 4, 0                # standard, target a point
-        elif sid in (DS2_SELF if game == 'ds2' else SELF):
+        elif sid in {'ds2': DS2_SELF, 'psi': PSI_SELF}.get(game, SELF):
             ext[0], ext[0x0c], ext[0x0d] = 1, 5, 0                # standard, the caster
         else:
             ext[0], ext[0x0c], ext[0x0d] = 1, 1, 1                # standard, target living actor, 1 target
@@ -481,7 +524,7 @@ def spl(sid, name_ref, desc_ref, game='ds1'):
         caster_level = lv if levelled else 2 * level - 1          # one header: the first level that casts it
         struct.pack_into('<HHH', ext, 0x0e, ie_range(sid, caster_level, game), lv, level)   # range, level, cast time
         struct.pack_into('<HH', ext, 0x1e, len(fx), nfeat)
-        struct.pack_into('<H', ext, 0x26, projectile_value(sid, lv, game))   # 1: none (instant)
+        struct.pack_into('<H', ext, 0x26, projectile_value(sid, lv, game, build))   # 1: none (instant)
         exts += bytes(ext)
         feats += b''.join(fx)
         nfeat += len(fx)
@@ -491,8 +534,8 @@ def spl(sid, name_ref, desc_ref, game='ds1'):
 
 def describe(sid, game='ds1'):
     name, kind, level, *_ = GAMES[game][0][sid]
-    return (f"{name}\n\n{'Wizard' if kind == WIZARD else 'Priest'} spell, level {level}. "
-            f"A spell {game.upper()} creatures cast.")
+    what = DESCS[sid] if game == 'ds1' and sid in DESCS else f"A spell {game.upper()} creatures cast."
+    return f"{name}\n\n{'Wizard' if kind == WIZARD else 'Priest'} spell, level {level}. {what}"
 
 
 def write(ovr, strref, game='ds1'):
@@ -787,7 +830,20 @@ def selftest():
     check('cone 103 degrees', struct.unpack_from('<H', pro('C', 40), 0x224)[0] == 103)
     check('MM hit: D1E08211 visual, D1S097 sound, every header',
           all([(e['op'], e['res']) for e in h[5]] == [(215, 'D1E08211'), (174, 'D1S097')] for h in heads))
-    check('every DS1 spell has a hit effect', set(HIT_FX) == set(SPELLS))
+    check('every DS1 spell and ported power has a hit effect', set(HIT_FX) == set(SPELLS) | set(PSIONICS))
+    kind, level, heads = parse(spl(139, 1, 2, 'psi'))
+    check('Detonate: innate, 1d10 crushing burst of 40 at range 135, DS1 hit effects',
+          (kind, level, len(heads)) == (INNATE, 1, 1) and heads[0][1] == 135 and len(heads[0][5]) == 2 and
+          projectiles()[heads[0][4] - 2][0] == 'DSPB040' and
+          [(e['op'], e['n'], e['sides'], e['save']) for e in heads[0][2]] == [(12, 1, 10, 0)])
+    h2 = parse(spl(139, 1, 2, 'psi', 'ds2'))[2][0]
+    check('Detonate in the DS2 build: DS2 projectl.ids, no DS1 hit effects',
+          projectiles('ds2')[h2[4] - 2][0] == 'DSPB040' and h2[5] == [])
+    _k, _l, heads = parse(spl(143, 1, 2, 'psi'))
+    check('Control Body: charm 5 rounds, save vs death/poison, one actor',
+          [(e['op'], e['save']) for e in heads[0][2]][-1] == (5, SAVE['poison']) and heads[0][3:5] == (1, 1))
+    _k, _l, heads = parse(spl(144, 1, 2, 'psi'))
+    check('Inertial Barrier: on the caster', heads[0][3] == 5)
     exe = _ds1_exe()
     if exe:
         check('HIT_FX matches DSUN.EXE', all(hit_fx_from_exe(exe, sid) == HIT_FX[sid] for sid in HIT_FX))
