@@ -3,7 +3,9 @@ type: task
 title: 'Quarantine repeat flakers: out of the gate and the baseline, one fix task each'
 description: 'A scenario that keeps flaking in work/flaky.log stops counting in the finish gate and in main''s baseline regression check, and gets one task to fix it. Ends the --force overrides and the per-occurrence baseline-regression tasks for the D2RG44 scenarios.'
 status: draft
-task_state: in-progress
+task_state: done
+verify_none: 'tooling/workflow change proven by receipt.py --selftest (32/32 OK), mainbuild.py --selftest (ok), receipt.py --flaky, and both DS1 (156/156) and DS2 (25/27, 2 quarantined failed, exit 0) suite receipts'
+result: 'Added tests/quarantine.json (4 D2RG44 scenarios -> ds2-d2rg44-load-hang), quarantine support in receipt.py/mainbuild.py/harness.py, receipt.py --flaky, and workflow docs; selftests 32/32 + ok, DS1 156/156, DS2 25/27 + 2 quarantined failed (exit 0)'
 priority: 1
 size: M
 depends_on: []
@@ -37,3 +39,8 @@ A scenario known to flake under load no longer blocks a merge, no longer needs a
 - `receipt.py --selftest` covers: quarantined failure does not refuse; quarantined `verify:` failure does refuse.
 - `mainbuild.py`'s regression selftest covers: a quarantined scenario lost between two baselines files no task.
 - The four D2RG44 scenarios are in `tests/quarantine.json`; `task-workflow.md` says how a scenario gets in and out.
+
+## Result (2026-12-07)
+- Added `tests/quarantine.json` seeded with `ds2_allegiance`, `ds2_death_clone_loot`, `ds2_death_give`, `ds2_journal_end` (`task: ds2-d2rg44-load-hang`).
+- Updated `tools/receipt.py` (`load_quarantine`, `_quarantine_for`, `check` notes quarantined failures/flakes without refusing while `verify:` still refuses, `--flaky [--days N]`, 4 new selftest cases), `tools/mainbuild.py` (`lost_scenarios` skips quarantined scenarios + selftest), `tools/harness.py` (no rerun for quarantined scenarios, `quarantined: <P> passed, <F> failed` summary line, exit 0 on quarantined-only failures), and documented entry/exit rules in `.okf/project/task-workflow.md` and `.okf/testing/scenario-format.md`.
+- Verified: `receipt.py --selftest` (32/32 OK), `mainbuild.py --selftest` (ok), `receipt.py --flaky`, DS2 suite `25/27` in 445 s (`quarantined: 2 passed, 2 failed`, exit 0), DS1 suite `156/156` in 836 s + 151 s reruns.
