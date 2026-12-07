@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the BGEE reverb table PR'
 description: 'The user pushes pr-mapreverb-bgee-table to origin, opens the issue, then the PR (Fixes #<issue>), then puts the PR number into the issue''s last line. A short session then checks both and records the links.'
 status: draft
-task_state: needs-user
+task_state: rejected
 priority: 5
 size: XS
 parent: upstream-mapreverb-bgee-table
@@ -16,6 +16,8 @@ generated:
 ---
 
 # Push and open the BGEE reverb table PR
+
+**Dropped (user, 2026-12-06)** with [upstream-mapreverb-bgee-table](/tasks/upstream-mapreverb-bgee-table.md): not related to the port.
 
 Second half of [upstream-mapreverb-bgee-table](/tasks/upstream-mapreverb-bgee-table.md).
 

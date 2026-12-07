@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: keep reverb for BG:EE''s TotSC areas in the bgee table PR'
 description: 'If the user picks option 2 in upstream-mapreverb-bgee-table: add the 47 old bgee rows that BG1''s table lacks (TotSC areas) to the pr-mapreverb-bgee-table commit, re-verify one TotSC area keeps reverb, update the texts.'
 status: draft
-task_state: open
+task_state: rejected
 priority: 7
 size: S
 parent: upstream-mapreverb-bgee-table
@@ -16,6 +16,8 @@ generated:
 ---
 
 # Upstream: keep TotSC reverb rows in the BG:EE table
+
+**Dropped (user, 2026-12-06)** with [upstream-mapreverb-bgee-table](/tasks/upstream-mapreverb-bgee-table.md): not related to the port.
 
 Waits for the user's choice in [upstream-mapreverb-bgee-table](/tasks/upstream-mapreverb-bgee-table.md) ("For the user: choose one"). Only for option 2.
 

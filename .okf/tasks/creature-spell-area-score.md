@@ -3,7 +3,7 @@ type: task
 title: 'Creature AI aims area spells where they catch the most enemy HP'
 description: 'Port DS AreaTarget (6466:0179) for creature casters: score cells near the target by enemy HP less friendly HP, skip a spell with nowhere worth it, step back before casting.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 7
 size: M
 depends_on: [/tasks/creature-spell-weights.md, /tasks/ship-merged-upstream-fixes-1206.md]
@@ -34,6 +34,10 @@ A scenario shows a monster caster not casting an area spell where it would mostl
 - **Planned check once that is in** (for each area spell, at the nearest enemy T): `NextTriggerObject(NearestEnemyOf(Myself))` followed by `Range(NearestEnemyOf(Myself),r)` is evaluated by T, so it reads "the creature of the caster's side nearest to T is within r of T". `Range(SecondNearestEnemyOf(Myself),r)` reads the same for the second nearest. Skip the spell if the second nearest is within r, or if the nearest is within r while the caster itself is not within r of T (the caster is spared by `PSF_IGNORE_CENTER`). r comes from the spell's PRO (burst radius; a line or cone needs its own bound). A fallback target, the second nearest enemy, would stand in for DS's search of the cells within 2 of the target.
 - Not expressible even then: DS's HP sums (enemy HP less friendly HP over the area) and the 5x5 cell search. The port would compare presence, not HP. Also open, and doable natively now: each spell's range gate (`Range(NearestEnemyOf(Myself),n)` in the roll block) and stepping back before a cast. Both are filed as [creature-spell-range-stepback](/tasks/creature-spell-range-stepback.md) (proposed).
 
-## Open questions (needs-user)
+## Answers (user, 2026-12-06)
+1. **Yes:** the port's minimum GemRB is the first release with #2616. This task waits only on [ship-merged-upstream-fixes-1206](/tasks/ship-merged-upstream-fixes-1206.md) putting #2616 on `ship`.
+2. **Yes:** the port rule is presence, not DS's HP score: skip an area spell when another creature of the caster's side is in its area. No engine trigger for HP sums, no new upstream PR.
+
+## Open questions (answered above)
 1. (Cherry-picking #2616 onto `ship` is now part of [ship-merged-upstream-fixes-1206](/tasks/ship-merged-upstream-fixes-1206.md), open; `ship-next-trigger-object` was rejected as a duplicate, 2026-12-06.) Accept the first GemRB release with #2616 as the port's minimum? This task waits on it.
 2. Is "skip an area spell when any other creature of the caster's side is in its area" (a presence check, not DS's HP score) acceptable as the port rule? The alternative is an engine trigger that sums HP around a point, which would mean a new upstream PR.
