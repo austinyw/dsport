@@ -3,7 +3,8 @@ type: task
 title: 'DS2 cyan faces: apply the user''s choice (keep, recolour, or re-pick Terrannus/Ar''Anda)'
 description: 'After ds2-face-portrait-palette''s questions are answered: recolour the cyan-ramp DS2 faces, or tag them X and give Terrannus and Ar''Anda natural-skinned faces.'
 status: draft
-task_state: proposed
+task_state: rejected
+rejected_reason: 'The cyan faces are jann and meant to look that way (user, 2026-12-07): nothing to apply'
 parent: ds2-face-portrait-palette
 priority: 5
 size: S

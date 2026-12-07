@@ -3,7 +3,7 @@ type: task
 title: 'DS2 D2Pnnn faces: some come out cyan-skinned with RGN001 PAL 1'
 description: 'tools/portraits.py draws DS2 PORT faces with RGN001 PAL 1; D2P004 and D2P005 show cyan skin. Find the palette DS2 draws its dialog faces with and use it.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: ds2-pc-figure-portraits
 priority: 5
 size: S
@@ -41,3 +41,6 @@ A contact sheet of all 178 DS2 faces shows natural skin colours, and the palette
 2. If kept: should the cyan faces be tagged `X` in `tools/portrait_genders.txt` (chargen never offers them), and should Terrannus (D2P004) and Ar'Anda (D2P005) in `gemrb/pregens/parties_ds2.txt` get other faces? If so, which (or let an agent pick natural-skinned ones of the right sex)?
 
 Follow-up waiting on the answer: [ds2-cyan-faces-apply](/tasks/ds2-cyan-faces-apply.md).
+
+## Answer (user, 2026-12-07)
+"Those are jann. They're supposed to look like that." So: 1. keep them as they are (faithful, no recolour); 2. no `X` tag (any face stays pickable in chargen, user answer of 2026-12-07 on DS2 portraits), and no re-pick needed for the pregens. RGN001 PAL 1 stays. Done; [ds2-cyan-faces-apply](/tasks/ds2-cyan-faces-apply.md) rejected (nothing to apply).

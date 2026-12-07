@@ -3,12 +3,13 @@ type: task
 title: 'DEX AC and missile adjustment: the port ships an empty dexmod.2da'
 description: 'GemRB takes DEX AC (and missile to-hit, reaction) from dexmod.2da; the port uses the demo stub, so nobody gets a DEX adjustment. Write the AD&D table and settle whether DS monster AC already includes DEX.'
 status: draft
-task_state: open
+task_state: done
+verify: [ds2_new_game, pregen_gladiator, rule_tables]
 parent: ds2-default-party-start-state
 priority: 4
 size: M
 depends_on: []
-touches: [tools/rules.py, tests/scenarios/ds2_new_game.json]
+touches: [tools/rules.py, gemrb/GUIScripts/darksun/SetupGame.py, tests/scenarios/ds2_new_game.json, .okf/engine/gemrb-facts.md]
 tags: [rules, ds2]
 generated:
   by: claude-code/claude-opus-5-5
@@ -32,3 +33,6 @@ generated:
 
 ## Done when
 `ds2_new_game` checks AC 4 2 0 5 and passes, and the full DS1 and DS2 suites still pass.
+
+## Result (2026-12-06)
+Added `DEXMOD.2DA` (columns `REACTION`, `MISSILE`, `AC`, rows 0..25) to `tools/rules.py` (`str_tables`), reading DSUN.EXE's 26-byte missile/reaction (`0x4913c` DS1 / `+DS2_STR_SHIFT` DS2) and AC (`0x49156`) tables directly. Confirmed DS1/DS2 monster records store base AC without DEX (`DSUN.EXE` `compute_AC` adds DEX AC at runtime, matching GemRB `Actor::GetDexterityAC`, and `actors.py` defaults `dex=0` to 10), so monsters need no compensation. Settled Gerakis's AC 5: `GemRB.CreatePlayer` already applies `CLABGLAD` when loading a pregen CRE with `IE_KIT`, so `SetupGame.CreateParty` calling `GUICommon.ResolveClassAbilities` was applying `DSGLADAC` a second time (-2 instead of -1); removed the duplicate call in `gemrb/GUIScripts/darksun/SetupGame.py` and switched `GLAD_ABILITIES` (`DSGLADPF`/`DSGLADAC`) to `timing=9` (permanent after death) in `tools/rules.py`. Documented both in `.okf/engine/gemrb-facts.md`. Updated `tests/scenarios/ds2_new_game.json` to assert `Total == [4, 2, 0, 5]` (matching the DS2 captures). DS1 `harness.py --all` 152/152 (`pregen_gladiator` and `rule_tables` PASS), DS2 `harness.py --all --ds2 -j 2` 23/25 (`ds2_new_game` PASS; the 2 failures `ds2_death_clone_loot` and `ds2_death_give` are pre-existing D2RG44 timeouts in main's DS2 baseline).
