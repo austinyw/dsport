@@ -3,7 +3,7 @@ type: task
 title: 'DS2 AI: heal and buff spells (Cure, Steal Breath) cast by combat script'
 description: 'DS2 DSCOMBAT casts only weighted spells at the nearest enemy. Cure Critical Wounds (weight 20) is left out, and Cure Serious Wounds 171 and Steal Breath 143 weigh 0 in DS2 DSUN.EXE, so DS2 pick never casts them. Find out whether DS2 has another AI path for heals, and port it if so.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 4
 size: M
 parent: ds2-dscombat
@@ -38,6 +38,8 @@ Read with `tools/x86dis16.py` and `ovr-map.py --verify` / `--json` on DS2's DSUN
   - (b) **Port decision, ally heal**: add a DSCOMBAT block that casts 171/195/211 on a hurt ally (for example `HPPercentLT(<ally>,50)`) with a made-up chance. Steal Breath 143 also gets a made-up weight, so the success test holds. This is not in DS2.
   - (c) **Follow the exe to the letter for 195**: Aravinda casts Cure Critical Wounds at the party's cell with weight 20, as the exe's picker would (it heals the party). This needs `0x628:0x9d` traced first.
 - The agent recommends (a), with 195 left out (as now). It is what DS2 does, and (c) would look like a bug to players.
+
+**Answer (user, 2026-12-07): (b).** "a is laziness. the ai should heal you when its a good idea": a port decision, the AI heals a hurt ally when healing is worth more than attacking. The work is [ds2-ai-heal-apply](/tasks/ds2-ai-heal-apply.md) (promoted to open).
 
 ## Approach
 - Trace DS2's turn AI around file `0x5ee07` (the far-call stubs and the turn routine that calls it). Look for a target choice that picks an ally, or uses the spell kind.

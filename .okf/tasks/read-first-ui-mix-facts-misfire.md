@@ -3,7 +3,7 @@ type: task
 title: 'READ FIRST: stop the UI mix tasks matching unrelated gemrb-facts.md entries'
 description: 'ui-journal-window, ui-map-window, ui-hotkeys and ui-portrait-column get a gemrb-facts.md line (CaseSensitive, death screen, reverb) at 0.76-0.90 that has nothing to do with the window.'
 status: draft
-task_state: open
+task_state: done
 parent: read-first-engine-facts-slot
 priority: 4
 size: S
@@ -30,3 +30,5 @@ spread over unrelated entries carry 0.76-0.90 of the query weight: `ui-journal-w
 ## Done when
 - The loose lines are gone and the 16 good ones stay (or the sample shows why not), written in task-workflow.md's
   READ FIRST bullet.
+
+**Result (agent, 2026-12-06):** `kb.read_first` now needs a `gemrb-facts.md` bullet with 4 distinct task words at 0.25 of the query weight and points at it: 14 lines -> 8, all 8 on point; 3 loose and 3 marginal fits dropped. Per-bullet scoring alone lost 11 of 13. The UI mix tasks had already lost the line after their `touches` change; their old words are checked in `kb.py --selftest`. Numbers are in task-workflow.md's READ FIRST bullet. Follow-up: [read-first-facts-entry-recheck](/tasks/read-first-facts-entry-recheck.md).

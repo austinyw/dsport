@@ -355,6 +355,8 @@ def _clobber_walk(x, env):
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
 REG_REGION = 4                    # gname[4], the current region: static while translating code that can only
                                   # run in one region (move-trigger handlers and the dialogs only they start)
+REGION_HOSTS = ('region', 'area', 'sensor')  # script hosts that run only in their own area: a move box, the
+                                  # area script, an area sensor (not 'actor': DS<oid> can follow the party)
 GLOBAL_CONST = {}                 # var_key -> value for globals only ever assigned one constant (scan_constants)
 
 
@@ -984,6 +986,23 @@ def _pos_cmp(l, op, r, env, chunk):
             c = static(b, env, chunk)
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
+    return None
+
+
+# ------------------------------------------------------------------ party money (gname[10])
+REG_MONEY = 10                              # gname[10]: the party's money; CHANGE_MONEY = Give/TakePartyGold
+
+
+def _money_cmp(l, op, r, env, chunk):
+    """gname[10] compared with a constant -> PartyGold/GT/LT formula, else None."""
+    for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
+        if a[0] == 'var' and a[1] == 'gname' and a[2] == REG_MONEY:
+            c = static(b, env, chunk)
+            if not isinstance(c, int):
+                return None
+            lit = {'>': f'PartyGoldGT({c})', '>=': f'PartyGoldGT({c - 1})', '<': f'PartyGoldLT({c})',
+                   '<=': f'PartyGoldLT({c + 1})', '==': f'PartyGold({c})', '!=': f'PartyGold({c})'}[o]
+            return ('not', ('lit', lit)) if o == '!=' else ('lit', lit)
     return None
 
 
@@ -1666,6 +1685,9 @@ def formula(e, env, chunk):
             pos = _pos_cmp(l, op, r, env, chunk)
             if pos is not None:
                 return pos
+            money = _money_cmp(l, op, r, env, chunk)
+            if money is not None:
+                return money
             cls = _class_mask_cmp(l, op, r, env, chunk)
             if cls is not None:
                 return cls

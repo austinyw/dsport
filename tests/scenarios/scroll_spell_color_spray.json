@@ -1,5 +1,6 @@
 {
   "name": "scroll_spell_color_spray",
+  "covers_existing": "Covers the DS1 Color Spray fixed-cone SPL already built by ds1-scroll-spells-spl (DSPC160).",
   "about": "DS1 Color Spray's fixed cone (ds1-scroll-spell-scenarios; tools/spells.py FIXED_CONES, DSPC160: area 160 sixteenths at every level, so a reach of 80 = 240 px, PAF_CONE 103 degrees, the caster spared). On D1RG1D every member's save vs spell is set to 40 (GetSavingThrow has no natural 20, so nobody saves and the hold always lands). Player1 at [2700.2388] casts DSSP005 at [2900.2388], 200 px east (caster level 1). It holds (opcode 175, stat IE_HELD) Player2 [2860.2388], 160 px in front, and none of Player1 (the caster), Player3 [2600.2388] (100 px behind) or Player4 [3000.2388] (300 px in front, past the 240 px reach). Jumps are confirmed by SaveObjectLocation probes (DSPP1-4), as in spell_area_line_cone.",
   "start": {"area": "D1RG1D", "pos": [2620, 2388], "pre_globals": {"DS_AREA": 1029}},
   "timeout": 90,

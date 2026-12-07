@@ -73,6 +73,8 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
   "seed": 1234,                    // optional rng_seed for this run (default: a random one); see "Dice" below
   "aim_hover": "topleft",          // harness test only: aimed clicks hover near the client's top left, as SDL's garbage
                                    //   does (harness_aim_topleft; play-test-harness.md, "Aim from the view estimate")
+  "mouse_garbage": [-390, -300],   // harness test only: game px off the posted point where SDL's leave garbage lands (the
+                                   //   driver places the window that far off; harness_aim_garbage, "Aim from the view estimate")
   "cfg": {"Width": 1280, "Height": 720},   // GemRB cfg keys that replace the build cfg's for this run (widescreen)
   "game": "ds2",                   // optional: the game to run on, "ds1" (default) or "ds2" (paths.DS2: build/ds2,
                                    //   darksun-ds2-test.cfg; same as `harness.py --ds2`; --all runs one game's scenarios)
@@ -142,6 +144,12 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   "ctrl+space" holds Ctrl around it: GemRB's Python console, see tests/repro/savegame_console_no_preview.json)
     {"until": "<trigger>", "timeout": 10000},   // or a list of lines with OR(n) groups, as in expect
     {"expect": "<trigger>", "label": "what it means"},
+    {"view": [648, 2229], "label": "...", "timeout": 3000},   // expect: the view is centred on that area point (after GameControl's
+                                   //   edge clamp; "not": true = it is not). GUIScript has no viewport getter: DSHarness.ViewAt reads it as
+                                   //   Aim does (mouse on the window centre, or SDL's top-left garbage + half the window). Turn
+                                   //   SF_CENTERONACTOR off first (py step) or the view follows the party (ds2_request_codes)
+                                   // An actor's facing: expect IsRotation("DS264",4) (GemRB's, 0 south 4 west 8 north 12 east;
+                                   //   trigger.ids 0x40E8 from tools/gen_ids.py; ds2_request_facing)
     {"combat": {"attacker": "Guard", "target": "Jora", "result": "hit", "min_damage": 9}, "label": "..."},
                                    // expect on parsed combat log (attacker, target, result, min_damage, [a hit takes only its first damage line; later ones are unattributed "Damage"]
                                    // max_damage, min_count, max_count) and/or death events ("death": "name")

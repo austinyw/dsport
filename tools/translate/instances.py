@@ -9,20 +9,37 @@ name an instance an area does not have do nothing there.
 Only action lines are touched (BAF: between RESPONSE and END; dialogs: inside DO ~...~). Triggers on
 an object keep the first instance.
 
-A ChangeEnemyAlly that repeats the last one on its object in the same action list, with only comments,
-SetGlobal and ChangeEnemyAlly on other objects between (all instant, none changes that object's EA), is
-dropped with its copies: the translator unrolls DS loops that set the same allegiance again (DS2 creature
-scripts DS433/434/465/467: ~69,000 such lines, ~250,000 copies). A per-placement script cannot replace the
-copies: GemRB hibernates actors out of sight with no actions, so their scripts would not run (the
-hostile_turn scenario's far guards stay neutral), and it has no action that reaches every actor of a name.
+Two size reductions keep DS2 scripts from blowing up (ds2-instance-expansion-size,
+ds2-temple-creature-script-size):
+1. A ChangeEnemyAlly, ChangeSpecifics or SetGlobal that repeats the last one on its target/variable in
+   the same action list, with only comments, SetGlobal, ChangeEnemyAlly and ChangeSpecifics between
+   (all instant, none changes another target's EA/Specifics/var), is dropped before expansion.
+2. In .baf files, repeated instant actions (especially expanded multi-instance ChangeEnemyAlly,
+   ChangeSpecifics, ActionOverride Attack/DestroySelf, OpenDoor, CloseDoor and non-resume SetGlobal)
+   across safe blocks (no Die(), no Continue(), no non-instant actions) are factored into BitCheck
+   atom blocks at the top of the script (as bafbuild.ArmSets), so each multi-instance expansion is
+   emitted once instead of inlined across thousands of unrolled branch blocks.
 """
-import glob, os, re
+import collections, glob, os, re
 
 FIRST_ARG = re.compile(r'^(\s*\w+\()"DS(\d+)"(.*)$')
-ALLEGIANCE = re.compile(r'^ChangeEnemyAlly\("(DS\d+)",\d+\)$')
-KEEPS_EA = re.compile(r'^(//|SetGlobal\()')        # lines between two ChangeEnemyAlly that change no EA
-ALLEGIANCE = re.compile(r'^ChangeEnemyAlly\("(DS\d+)",\d+\)$')
-KEEPS_EA = re.compile(r'^(//|SetGlobal\()')        # lines between two ChangeEnemyAlly that change no EA
+DEDUP_ACT = re.compile(r'^(ChangeEnemyAlly|ChangeSpecifics|SetGlobal)\(("[^"]+")')
+KEEPS_STATE = re.compile(r'^(//|SetGlobal\(|ChangeEnemyAlly\(|ChangeSpecifics\()')
+
+# Actions that finish within the tick they are queued in (same set as bafbuild.ONE_TICK, plus
+# ChangeSpecifics and MoveViewObject): a BitCheck helper block on the next tick interrupts nothing.
+ONE_TICK = {
+    'SetGlobal', 'IncrementGlobal', 'SetGlobalTimer', 'SetGlobalRandom', 'SetGlobalTimerRandom',
+    'AddGlobals', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
+    'ChangeSpecifics', 'MoveViewObject', 'PlaySound', 'PlaySong', 'SetToken',
+    'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor', 'CloseDoor', 'Lock', 'Unlock',
+}
+DEFER_DIRECT = re.compile(r'^(ChangeEnemyAlly|ChangeSpecifics|OpenDoor|CloseDoor)\(')
+DEFER_OVERRIDE = re.compile(r'^ActionOverride\("DS\d+",(?:Attack|DestroySelf)\(')
+DEFER_GLOBAL = re.compile(r'^SetGlobal\("([^"]+)","GLOBAL",')
+VAR_NAME = re.compile(r'"([^"]+)"')
+ATOM_BITS = 31
+MAX_ATOM_VARS = 4
 
 
 def expand_line(line, counts):
@@ -33,20 +50,224 @@ def expand_line(line, counts):
     return [line] + [f'{m.group(1)}"DS{oid}_{k}"{m.group(3)}' for k in range(2, counts[oid] + 1)]
 
 
+def _expand_weight(line, counts):
+    m = FIRST_ARG.match(line)
+    return counts[int(m.group(2))] if m and int(m.group(2)) in counts else 1
+
+
 def repeated_allegiance(s, last):
-    """True when action `s` (stripped) repeats the ChangeEnemyAlly `last` holds for its object; updates
-    `last` ({script name: its last ChangeEnemyAlly line}, cleared by any line that may change an EA)."""
-    m = ALLEGIANCE.match(s)
+    """True when action `s` (stripped) repeats the ChangeEnemyAlly, ChangeSpecifics or SetGlobal `last`
+    holds for its target/variable; updates `last` (cleared by any line that may alter state)."""
+    m = DEDUP_ACT.match(s)
     if m:
-        if last.get(m.group(1)) == s:
+        key = (m.group(1), m.group(2))
+        if last.get(key) == s:
             return True
-        last[m.group(1)] = s
-    elif not KEEPS_EA.match(s):
+        last[key] = s
+    elif not KEEPS_STATE.match(s):
         last.clear()
     return False
 
 
-def expand_text(text, counts, kind):
+def _is_deferrable(s, multi_vars, has_dialog=False):
+    if DEFER_DIRECT.match(s):
+        if has_dialog and s.startswith(('OpenDoor(', 'CloseDoor(')):
+            return False
+        return True
+    if DEFER_OVERRIDE.match(s):
+        if has_dialog and 'DestroySelf(' in s:
+            return False
+        return True
+    if has_dialog:
+        return False
+    m = DEFER_GLOBAL.match(s)
+    if m:
+        v = m.group(1)
+        if not v.startswith(('PA', 'PW', 'IX', 'AS')) and v not in multi_vars:
+            return True
+    return False
+
+
+def _factor_baf(text, counts, stem):
+    """Factor repeated instant actions in a BAF script into top-of-script BitCheck atom blocks,
+    expanding multi-instance actions only once per atom (or inline in unfactored/unsafe blocks)."""
+    # Split into header/inter-block lines and IF...END blocks.
+    parts = []          # ('raw', [lines]) or ('block', pre_lines, trig_lines, resp_header, act_lines)
+    raw = []
+    state = 'raw'       # 'raw' | 'trig' | 'act'
+    trig, resp_hdr, acts = [], '', []
+    for line in text.split('\n'):
+        s = line.strip()
+        if state == 'raw':
+            if s == 'IF':
+                if raw:
+                    parts.append(('raw', raw))
+                    raw = []
+                trig = [line]
+                state = 'trig'
+            else:
+                raw.append(line)
+        elif state == 'trig':
+            if s.startswith('RESPONSE #'):
+                resp_hdr = line
+                acts = []
+                state = 'act'
+            else:
+                trig.append(line)
+        else:
+            if s == 'END':
+                parts.append(('block', trig, resp_hdr, acts, line))
+                state = 'raw'
+            else:
+                acts.append(line)
+    if raw:
+        parts.append(('raw', raw))
+    if state != 'raw':
+        # Unclosed block (should not happen); fall back to simple expansion.
+        return None
+
+    # Deduplicate each block's action list and collect deferrable actions across safe blocks.
+    block_info = {}     # part_idx -> (safe, deduped_lines, multi_vars)
+    occ = collections.defaultdict(set)
+    for idx, part in enumerate(parts):
+        if part[0] != 'block':
+            continue
+        _, btrig, _, bacts, _ = part
+        deduped, last = [], {}
+        for line in bacts:
+            s = line.strip()
+            if s.startswith('//'):
+                deduped.append(line)
+                continue
+            if not repeated_allegiance(s, last):
+                deduped.append(line)
+        real = [l.strip() for l in deduped if l.strip() and not l.strip().startswith('//')]
+        has_die = any('Die()' in t for t in btrig)
+        has_dialog = any('StartDialog' in a or 'Dialogue(' in a for a in real)
+        safe = not has_die and all(a.split('(')[0] in ONE_TICK for a in real)
+        # Skip factoring any variable referenced more than once in this block's actions
+        # (e.g. written twice with different values, or modified by IncrementGlobal).
+        var_counts = collections.Counter()
+        for a in real:
+            if a.startswith(('SetGlobal(', 'IncrementGlobal(', 'AddGlobals(')):
+                m = VAR_NAME.search(a)
+                if m:
+                    var_counts[m.group(1)] += 1
+        multi_vars = {v for v, c in var_counts.items() if c > 1}
+        block_info[idx] = (safe, deduped, multi_vars, has_dialog)
+        if safe:
+            seen_in_block = set()
+            for a in real:
+                if a not in seen_in_block and _is_deferrable(a, multi_vars, has_dialog):
+                    seen_in_block.add(a)
+                    occ[a].add(idx)
+
+    # Group actions that appear in the exact same set of safe blocks into atoms.
+    atoms = collections.defaultdict(list)
+    for a, ps in occ.items():
+        if len(ps) >= 3:
+            atoms[frozenset(ps)].append(a)
+    gain = {}
+    for ps, arms in atoms.items():
+        w = sum(_expand_weight(a, counts) for a in arms)
+        g = w * (len(ps) - 1) - (w + 7)
+        if g > 12:
+            gain[ps] = g
+    kept = sorted(gain, key=lambda ps: -gain[ps])[:ATOM_BITS * MAX_ATOM_VARS]
+    if not kept:
+        # No profitable atoms: just emit deduplicated + expanded blocks.
+        out = []
+        for idx, part in enumerate(parts):
+            if part[0] == 'raw':
+                out.extend(part[1])
+            else:
+                _, btrig, rhdr, _, end_line = part
+                _, deduped, _, _ = block_info[idx]
+                out.extend(btrig)
+                out.append(rhdr)
+                for line in deduped:
+                    s = line.strip()
+                    if s and not s.startswith('//'):
+                        out.extend(expand_line(line, counts))
+                    else:
+                        out.append(line)
+                out.append(end_line)
+        return '\n'.join(out)
+
+    kept.sort(key=lambda ps: min(ps))
+    is_creature = bool(re.match(r'^DS\d+$', stem, re.I))
+    scope = 'LOCALS' if is_creature else 'MYAREA'
+    var_prefix = 'IX' if is_creature else f'IX{stem}_'
+    atom_slot = {}      # ps -> (var_idx, bit)
+    for i, ps in enumerate(kept):
+        atom_slot[ps] = (i // ATOM_BITS, 1 << (i % ATOM_BITS))
+    n_vars = (len(kept) + ATOM_BITS - 1) // ATOM_BITS
+    factored_map = {}   # action_str -> ps
+    for ps in kept:
+        for a in atoms[ps]:
+            factored_map[a] = ps
+
+    # Build top-of-script BitCheck helper blocks.
+    helpers = [f'// shared instant/expanded action atoms ({len(kept)} atoms, {n_vars} var(s), instances.py)']
+    for ps in kept:
+        vi, bit = atom_slot[ps]
+        vname = f'{var_prefix}{vi}'
+        helpers += ['', 'IF', f'  BitCheck("{vname}","{scope}",{bit})', 'THEN', '  RESPONSE #100']
+        for a in atoms[ps]:
+            for exp in expand_line('    ' + a, counts):
+                helpers.append(exp)
+        helpers += ['    Continue()', 'END']
+    for vi in range(n_vars):
+        vname = f'{var_prefix}{vi}'
+        helpers += ['', 'IF', f'  !Global("{vname}","{scope}",0)', 'THEN', '  RESPONSE #100',
+                    f'    SetGlobal("{vname}","{scope}",0)', '    Continue()', 'END']
+    helpers.append('')
+
+    # Emit script: leading comments stay at the very top, then helpers, then blocks.
+    out = []
+    inserted = False
+    for idx, part in enumerate(parts):
+        if part[0] == 'raw':
+            out.extend(part[1])
+            continue
+        if not inserted:
+            out.extend(helpers)
+            inserted = True
+        _, btrig, rhdr, _, end_line = part
+        safe, deduped, multi_vars, has_dialog = block_info[idx]
+        out.extend(btrig)
+        out.append(rhdr)
+        if not safe:
+            for line in deduped:
+                s = line.strip()
+                if s and not s.startswith('//'):
+                    out.extend(expand_line(line, counts))
+                else:
+                    out.append(line)
+        else:
+            masks = collections.defaultdict(int)
+            for line in deduped:
+                s = line.strip()
+                if not s or s.startswith('//'):
+                    out.append(line)
+                    continue
+                ps = factored_map.get(s)
+                if ps is not None and idx in ps and _is_deferrable(s, multi_vars, has_dialog):
+                    vi, bit = atom_slot[ps]
+                    masks[vi] |= bit
+                    continue
+                out.extend(expand_line(line, counts))
+            for vi in sorted(masks):
+                out.append(f'    SetGlobal("{var_prefix}{vi}","{scope}",{masks[vi]})')
+        out.append(end_line)
+    return '\n'.join(out)
+
+
+def expand_text(text, counts, kind, stem=''):
+    if kind == 'baf':
+        factored = _factor_baf(text, counts, stem)
+        if factored is not None:
+            return factored
     out, in_act, last = [], False, {}
     for line in text.split('\n'):
         s = line.strip()
@@ -79,7 +300,8 @@ def _expand_chunk(args):
     for p in paths:
         with open(p, encoding='utf-8') as f:
             t = f.read()
-        n = expand_text(t, counts, kind)
+        stem = os.path.splitext(os.path.basename(p))[0]
+        n = expand_text(t, counts, kind, stem=stem)
         if n != t:
             added += n.count('\n') - t.count('\n')
             with open(p, 'w', encoding='utf-8', newline='\n') as f:

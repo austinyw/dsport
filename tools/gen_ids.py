@@ -106,6 +106,9 @@ EXTRA_TRIGGERS = [
     # ForceMarkedSpell(1) before each HaveSpellRES: GemRB's HaveSpell returns false for a resref while
     # LastMarkedSpell is 0, before it looks at the resref (creature-spell-ai)
     '0x40E7 ForceMarkedSpell(I:Spell*Spell)',
+    # PST's (GemRB IsRotation: the actor's orientation == the value, 0 south ... 8 north, clockwise via west).
+    # No DS script tests facing; scenarios read a translated Face(n) with it (ds2_request_facing)
+    '0x40E8 IsRotation(O:Object*,I:Value*)',
 ]
 
 
