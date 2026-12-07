@@ -3,7 +3,7 @@ type: task
 title: 'Journal: end of the escape, and the standing stones quest'
 description: 'Find the flags that end the slave-pen escape and that start/end the visionary''s standing-stones quest, and add journal entries.'
 status: draft
-task_state: done
+task_state: needs-user
 priority: 6
 size: M
 depends_on: [/tasks/journal-quest-table.md]
@@ -42,3 +42,15 @@ Reasons: The task changes tools/translate/journal.py but its result line does no
 - check-loosened: pass - The git diff of tests/ changes no existing expect; journal_escape's total timeout went from 40 to 50 only to fit the new D1RG08 steps added after the old checks.
 - check-todo-delta: fail - The branch changes tools/translate/journal.py, but the task's "Result (2026-12-06)" line records no TODO-site before/after totals, which the rule in tasks/todo-burndown-metric.md requires.
 - check-followups: n/a - `git diff --name-status main...HEAD -- .okf/tasks/` shows only index.md and this task's own file changed, so no follow-up tasks were filed.
+
+### Verifier fail 2 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused: journal-escape-stones-ends: ds1: flaky (passed only on rerun): click_look, item_identify, pause_save_quit, talk_click_far_serf journal-escape-stones-ends: ds2: flaky (passed only on rerun): ds2_death_clone_loot, ds2_death_give, ds2_journal_end journal-escape-stones-ends: merge refused (nothing merged), the suite gate (finish-suite-gate): task journal-escape-stones-ends has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - My `harness.py` run of `journal_escape` and `journal_standing_stones` passed 2/2, and between them they see the start and done entries for both the escape (ESC1/ESC2) and the standing stones (STN1/STN2); the built BALDUR.BCS has the `jqesc2`/`jqstn1`/`jqstn2` blocks.
+- check-scenarios: pass - The flags are set by `do`, but the path being tested is the translated BALDUR global-script blocks adding the entries, and the escape end goes through the D1RG08 area script setting DS_AREA=1008 (the only .baf that sets it); the expects read journal sections, not values the scenario set.
+- check-loosened: pass - `git diff main...HEAD -- tests/` removes no expect; the only change to an existing setting is `journal_escape`'s total timeout going from 40 to 50 to fit the new D1RG08 steps.
+- check-todo-delta: pass - The Result line now records 1609→1609, delta 0, with the reason (journal.py only adds BALDUR blocks), and my `todo_summary.py` run on the branch build (a893d9b9) printed 1609 sites (566 assumed true, 390 skipped, 4284 lines), matching main's 1609.
+- check-followups: n/a - `git diff --name-status main...HEAD -- .okf/tasks/` lists only index.md and this task's own file, so the branch files no new tasks.
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
