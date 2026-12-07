@@ -9,6 +9,7 @@ priority: 4
 size: S
 touches: [tools/spells.py]
 tags: [spells, shops]
+verify: [neutralize_poison_ds_poison]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-06T12:00:00Z
