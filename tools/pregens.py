@@ -3,7 +3,7 @@
 Every number comes from the rule tables tools/rules.py wrote into the override (classes, clskills, xplevel, the
 HP/THAC0/save tables, profs/profsmax/weapprof, skills), so a pregen is what the BG2-style chargen would build:
   DSPG<p><m>.CRE   party p (1-5), member m (1-4); template: the GemRB demo's protagon.cre (PC animation)
-  DSPS<id>.SPL     a psionic power as an innate SPL without effects (psionics are stubbed; id = DS1 SPIN id)
+  DSPS<id>.SPL     a psionic power as an innate SPL (id = DS1 SPIN id): spells.PSIONICS' effects, else a stub
   DSPARTY.2DA      party rows 1..5: NAME_REF (the picker's title)
   DSPREGEN.2DA     member rows: PARTY, CRE, DESC_REF (picker line), PSI1..PSIn (SPLs SetupGame.py teaches; n = 3, or
                    the most powers a DS2 roster member knows)
@@ -365,14 +365,17 @@ def ds2_roster(charsave):
     return out
 
 
-def psi_spl(name_ref):
+def psi_spl(sid, name_ref, desc_ref, game='ds1'):
+    """power `sid` as an innate SPL: its DS1 effects (spells.PSIONICS, built into `game`), else a stub."""
+    if sid in spells.PSIONICS:
+        return spells.spl(sid, name_ref, desc_ref, 'psi', game)
     s = bytearray(rules.spl([]))
     struct.pack_into('<ii', s, 0x08, name_ref, name_ref)
     return bytes(s)
 
 
-def compile(src, ovr, template, strref):
-    """Writes the CREs, DSBASE.CRE, all 34 stub psionic SPLs, DSPSION.2DA and pregen 2DAs into ovr."""
+def compile(src, ovr, template, strref, game='ds1'):
+    """Writes the CREs, DSBASE.CRE, all 34 psionic SPLs (stubs but spells.PSIONICS), DSPSION.2DA and pregen 2DAs into ovr."""
     parties = read(src)
     R = Rules(ovr)
     assert parties, f'{src}: no parties'
@@ -404,7 +407,7 @@ def compile(src, ovr, template, strref):
         spl_name = f'DSPS{sid}'
         nref = strref(name.title())
         dref = strref(desc)
-        open(os.path.join(ovr, spl_name + '.SPL'), 'wb').write(psi_spl(nref))
+        open(os.path.join(ovr, spl_name + '.SPL'), 'wb').write(psi_spl(sid, nref, dref, game))
         psi_rows.append((name.replace(' ', '_'), [spl_name, nref, disc, dref]))
     open(os.path.join(ovr, 'DSPSION.2DA'), 'w', newline='\r\n').write(
         rules._table(['SPL', 'NAME_REF', 'DISCIPLINE', 'DESC_REF'], psi_rows, '*'))
