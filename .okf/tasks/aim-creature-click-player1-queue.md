@@ -3,11 +3,13 @@ type: task
 title: 'Creature click aim queues MoveViewObject and SaveObjectLocation behind Player1''s current action'
 description: 'A creature click step runs MoveViewObject and SaveObjectLocation with ExecuteString(..., 1): they wait for Player1''s walk to end, so the aim can sit until its 60-tick floor. Point clicks moved to slot 0 in aim-still-several-ticks; do the same (or another idle sender) for creature clicks.'
 status: draft
-task_state: open
+task_state: done
+result: 'Creature click MoveViewObject + SaveObjectLocation moved to slot 0 (with GameControlLocateActor(-1)); harness_aim_creature_walking dropped from ticks: 20 (6.9 s) to ticks: 4 (2.1 s); DS1 157/157, DS2 28/28'
 priority: 5
 size: S
 depends_on: []
-touches: [gemrb/GUIScripts/darksun/DSHarness.py]
+touches: [gemrb/GUIScripts/darksun/DSHarness.py, tests/scenarios/harness_aim_creature_walking.json]
+verify: [harness_aim_creature_walking]
 tags: [harness, flaky, needs-quiet]
 generated:
   by: claude-code/claude-opus-5-5
@@ -47,3 +49,11 @@ No workers or other GemRB running. `harness.py --all -j4 --retry 0 talk_click_se
 
 ## Question for the user (answered 2026-12-07, see above)
 Rerun when no workers are running: `harness.py --all -j4 --retry 0 talk_click_serf talk_click_far_serf` with slot 1 (main) first, then with slot 0. If slot 0 leaves the view at the corner, try one of these instead: the creature as sender (`ExecuteString(..., <its global ID>)`, slot > 1000), or a call made while nothing is hovered. Then promote this task back to open.
+
+## Result (2026-12-07)
+- Moved creature click `MoveViewObject` and `SaveObjectLocation` in `gemrb/GUIScripts/darksun/DSHarness.py` from slot 1 to slot 0, preceded by `GemRB.GameControlLocateActor(-1)` so a hovered actor cannot hold the queue.
+- Added `tests/scenarios/harness_aim_creature_walking.json` (`move [4808, 3990]` time 200 ms, then `click DS66_10` mid-walk). Quiet-machine comparison (0 other `gemrb.exe`):
+  - Slot 1 (`20261207-015120-harness_aim_creature_walking`): PASS 19 s, `hover` t=4612 -> `click` t=11547 (6.9 s), `ticks: 20`, `moved: 2`.
+  - Slot 0 (`20261207-015258-harness_aim_creature_walking`): PASS 14 s, `hover` t=4517 -> `click` t=6628 (2.1 s), `ticks: 4`, `moved: 1`, `est = raw = [4512, 3984]`.
+- Stress test (`harness.py --all -j4 --retry 0`, 2x each of `harness_aim_creature_walking`, `talk_click_far_serf`, `talk_click_serf`, `record_dialog_starts`): 8/8 PASS in 33 s.
+- Suites: DS1 157/157 in 787 s (0 reruns), DS2 28/28 in 429 s + 380 s reruns (`ds2_death_clone_loot`, `ds2_death_give` passed on rerun 1).
