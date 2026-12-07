@@ -759,6 +759,9 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
             time.sleep(2)
             if p.poll() is None:
                 p.kill()
+                # still running at the limit: the game never reached its own timeout check (stuck loading an
+                # area, ds2-d2rg44-load-hang), so the report says timeout, not crash
+                missed.append({'ev': 'harness_kill', 'limit': limit, 't': time.time() - t0})
     if desk:
         p.close()
     log.close()
@@ -1060,6 +1063,9 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
         end = done['reason']
     elif manual:
         end = f"manual, closed by the user (exit code {rc})" if ready else f"no ready event (exit code {rc})"
+    elif any(e['ev'] == 'harness_kill' for e in events):
+        lim = next(e['limit'] for e in events if e['ev'] == 'harness_kill')
+        end = f'timeout (no done event; killed by the harness at {lim:.0f} s, the scenario timeout + 40)'
     else:
         end = 'no done event (crash? exit code %s)' % rc
     out.append(f"scenario {sc.get('name', '?')}: {'PASS' if ok else 'FAIL'}  "
