@@ -3,11 +3,12 @@ type: task
 title: 'Journal: end of the escape, and the standing stones quest'
 description: 'Find the flags that end the slave-pen escape and that start/end the visionary''s standing-stones quest, and add journal entries.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 6
 size: M
 depends_on: [/tasks/journal-quest-table.md]
-touches: [tools/translate/journal.py, tests/scenarios/]
+touches: [tools/translate/journal.py, tests/scenarios/journal_escape.json, tests/scenarios/journal_standing_stones.json]
+verify: [journal_escape, journal_standing_stones]
 tags: [ui, content]
 generated:
   by: claude-code/claude-opus-5-5
@@ -17,7 +18,7 @@ generated:
 # Journal: end of the escape, and the standing stones quest
 
 ## Goal
-Result (2026-12-06): ESC2 (DS_AREA 1008/1010, the sewer exits) solves ESC1; STN1 (GF655, the visionary's rod) and STN2 (all of GF343..GF348, the six stone hearts) added; scenarios journal_escape (extended) and journal_standing_stones pass. TODO sites (`todo_summary.py`, DS1): main 85f9704d 1609 sites (566 assumed true, 390 bodies skipped, 4284 lines) → branch a893d9b9 (main merged in) 1609 (566, 390, 4284), delta 0: journal.py only adds BALDUR journal blocks, no GPL statement translation. See translator-internals.md, Quest journal.
+Result (2026-12-06): ESC2 (DS_AREA 1008/1010, the sewer exits) solves ESC1; STN1 (GF655, the visionary's rod) and STN2 (all of GF343..GF348, the six stone hearts) added; scenarios journal_escape (extended) and journal_standing_stones pass. TODO sites (`todo_summary.py`, DS1): main 85f9704d 1609 sites (566 assumed true, 390 bodies skipped, 4284 lines) → branch a893d9b9 (main merged in) 1609 (566, 390, 4284), delta 0: journal.py only adds BALDUR journal blocks, no GPL statement translation. Rechecked 2026-12-07 after merging main: DS1 1579 on main and on the branch (548 assumed true, 373 bodies skipped), delta 0. Gates: DS1 16/16, DS2 12/12. See translator-internals.md, Quest journal.
 
 The "Escape from the Slave Pens" entry (ESC1, GF548) moves to the done section when the party is out of Draj, and the visionary's quest (the hearts of the standing stones) has start and end entries.
 
