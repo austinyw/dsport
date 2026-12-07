@@ -3,7 +3,7 @@ type: task
 title: 'DS1: scenarios for the scroll spells (summons, self buffs, Color Spray)'
 description: 'The 18 scroll SPLs from ds1-scroll-spells-spl are checked by spells.py --selftest and the copyable-scroll step only; no scenario casts them in GemRB.'
 status: draft
-task_state: done
+task_state: open
 parent: ds1-scroll-spells-spl
 priority: 5
 size: M
@@ -40,3 +40,15 @@ Findings fixed:
 - **Missing `SPGFLSH1.bam`**: the unsummon plays it (an SPL feature block has no Resource3). `spells.write` ships a blank 1x1 BAM; the summons scenario checks the log has no "Couldn't find 'SPGFLSH1".
 
 Filed: [fatigmod-2da-missing](/tasks/fatigmod-2da-missing.md) (thousands of `fatigmod.2da` errors per run log).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused: its build), or, for a scenario of behaviour that already worked, add `"covers_existing": "<reason>"` to it new scenario scroll_spell_summons has no prove entry (D:\Downloads\gemrb\dsport\.claude\worktrees\ds1-scroll-spell-scenarios\build\prove.json): run `tools/harness.py --prove scroll_spell_summons` in the worktree (after its build), or, for a scenario of behaviour that already worked, add `"covers_existing": "<reason>"` to it task ds1-scroll-spell-scenarios has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+- check-done-when: pass - My run of the three scenarios gave "3/3 passed in 96s" (exit 0) on a current build; the run log shows "Found 'SPGFLSH1.bam'" with no missing-file error, and `spells.py --selftest` says "selftest: ok".
+- check-scenarios: pass - The scenarios cast the SPLs with `ForceSpellRES` and read the scrolls with `UseItem`, as the Approach asks, and every expect reads something the game produced (images, AC and save changes, resistances, IE_MINORGLOBE, IE_HELD, a summon appearing and leaving) rather than a value the scenario set itself.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds three new scenario files and changes no existing scenario.
+- check-todo-delta: n/a - This is not a translator task: the only tool change is `tools/spells.py` (how SPLs are built), with no translation or script-patch changes.
+- check-followups: pass - The filed `fatigmod-2da-missing` task is about log noise from a missing `fatigmod.2da` file, which is unrelated to this task's `Done when` (the scenarios pass and each mismatch found is fixed or filed).
