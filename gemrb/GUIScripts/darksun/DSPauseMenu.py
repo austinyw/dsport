@@ -2,8 +2,10 @@
 #
 # Placeholder look: the demo's small three-button window (GUIINV window 9: a text area and three
 # BTNHOR buttons) shown modal over the paused game. Esc or "Resume" closes it and unpauses
-# (only if the menu paused the game). Two views share the three buttons, control 0 always the Esc one:
-#   main: Resume / Save game / Quit      quit: Back / Main menu / Exit game
+# (only if the menu paused the game). The views share four buttons (the CHU's three moved up a row and a
+# fourth made like them), control 0 always the Esc one; a view with fewer hides the rest:
+#   main: Resume / Save game / Options / Quit      quit: Back / Main menu / Exit game
+#   options: Back / Mode: full|window / Scale: <height>  (DSOptions; task options-menu-display)
 # "Save game" opens the save-name window (dssave.chu window 0, made by tools/savenameui.py: GemRB's
 # GUIScripts cannot create a TextEdit) over the menu, its field filled with "Save N" (the first unused
 # N). Save stores the game under the typed name, overwriting the save of that name if there is one (the
@@ -13,6 +15,8 @@ import GemRB
 from GUIDefines import *
 
 LABEL_ID = 0x10000001
+BTN4_ID = 4                                                # the fourth button, made by Open()
+BUTTONS = (0, 1, 2, BTN4_ID)                               # top to bottom
 LBL_SAVE_TITLE, LBL_SAVE_HINT = 0x10000000, 0x10000001   # dssave.chu labels
 NAME_ID = 30                                               # dssave.chu name TextEdit
 _state = {"win": None, "paused": False, "preview": None, "namewin": None}
@@ -43,13 +47,16 @@ def Open():
 	x, y = win.GetPos()
 	win.SetPos(x + (278 - 203) // 2, y)
 	# the CHU text area draws from the window's left edge whatever its frame: a centred label instead
+	# (two lines: the Options view's hint wraps)
 	win.GetControl(3).SetVisible(False)
-	win.CreateLabel(LABEL_ID, 20, 50, 163, 24, "NORMAL", "",
-	                IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE)
-	for cid in range(3):
+	win.CreateLabel(LABEL_ID, 20, 26, 163, 66, "NORMAL", "", IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE)
+	# the three CHU buttons (y 130/160/190) move up one row and a fourth, made like them, takes y 190
+	btn = win.CreateButton(BTN4_ID, 0, 190, 156, 24)
+	btn.SetSprites("BTNHOR", 0, 0, 1, 0, 2)
+	btn.SetFont("NORMAL")
+	for i, cid in enumerate(BUTTONS):
 		btn = win.GetControl(cid)
-		bx, by = btn.GetPos()
-		btn.SetPos((203 - 156) // 2, by)
+		btn.SetPos((203 - 156) // 2, 100 + 30 * i)
 	win.GetControl(0).MakeEscape(True)
 	_state["win"] = win
 	ShowMain()
@@ -61,18 +68,46 @@ def _ShowView(title, buttons):
 	# short labels: the Dark Sun font (DSFONT, 2x) is ~12 px a letter and the BTNHOR buttons 156 px wide
 	win = _state["win"]
 	win.GetControl(LABEL_ID).SetText(title)
-	for cid, (text, fn) in enumerate(buttons):
+	for i, cid in enumerate(BUTTONS):
 		btn = win.GetControl(cid)
-		btn.SetText(text)
-		btn.OnPress(fn)
+		btn.SetVisible(i < len(buttons))
+		if i < len(buttons):
+			text, fn = buttons[i]
+			btn.SetText(text.upper())   # the CHU buttons capitalise (their flag), the made one does not
+			btn.OnPress(fn)
 
 
 def ShowMain(title="Game paused"):
-	_ShowView(title, (("Resume", Close), ("Save game", OpenSaveName), ("Quit", ShowQuit)))
+	_ShowView(title, (("Resume", Close), ("Save game", OpenSaveName), ("Options", lambda: ShowOptions()), ("Quit", ShowQuit)))
+
+
+def ShowOptions(title=None):
+	"""Display options (DSOptions): fullscreen switches at once, the interface scale (the logical height)
+	applies at the next start. Both are stored in the cfg."""
+	import DSOptions
+	h = DSOptions.StoredHeight()
+	if title is None:
+		title = "Display\nSmaller scale, bigger interface"
+		if h != GemRB.GetSystemVariable(SV_HEIGHT):
+			title = "Display\nScale %d at next start" % h
+	_ShowView(title, (("Back", lambda: ShowMain()), ("Mode: " + ("full" if DSOptions.IsFullScreen() else "window"), ToggleFullScreen),
+	                  ("Scale: %d" % h, NextScale)))
+
+
+def ToggleFullScreen():
+	import DSOptions
+	ok = DSOptions.SetFullScreen(not DSOptions.IsFullScreen())
+	ShowOptions(None if ok else "Display\nCannot store settings")
+
+
+def NextScale():
+	import DSOptions
+	ok = DSOptions.NextHeight() is not None
+	ShowOptions(None if ok else "Display\nCannot store settings")
 
 
 def ShowQuit():
-	_ShowView("Quit the game?", (("Back", ShowMain), ("Main menu", QuitToMenu), ("Exit game", ExitGame)))
+	_ShowView("Quit the game?", (("Back", lambda: ShowMain()), ("Main menu", QuitToMenu), ("Exit game", ExitGame)))
 
 
 def NextSaveName():

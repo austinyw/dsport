@@ -32,12 +32,13 @@ from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area, resolution, check_anims, sprite3d
 
-from paths import CHECKOUT as DSPORT, GEMRB, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
+from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, GEMRB_PLUGINS, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock
 
 DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
 START_REGION = 0x2A                                     # DS1 opens in the arena
 START_PX = (488, 152)                                   # ... in its holding pen (original pixels)
+DS2_START_GOLD = 5000                                   # DS2's new-game party gold (ds2-captures.md "Default party")
 # Development builds trace dialog paths: every transition sets DT<dialog>, and the play cfg's DebugMode=4 logs it
 # to build/ds1/GemRB.log; read it with tools/plain/dlgtrace.py. Set DS_TRACE=0 for a clean build.
 # The test cfg sets no DebugMode: the harness reads DT<dialog> in-engine (DSHarness), and bits 4/8/16 only grow
@@ -232,6 +233,9 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                     ab.build(oid)
                 except KeyError:                   # DS2: 10 ids with no OJFF, BMP link or placement (ds2-missing-ojff)
                     missing.append(oid)
+            if game == 'ds1':   # creatures the summoning scroll spells bring (spells.SUMMONED, opcode 67)
+                for oid in sorted({o for oids in spells.SUMMONED.values() for o in oids}):
+                    ab.build(oid)
             print(f'  {len(ctx.creatures)} script-created creatures' + (f' (no OJFF: {missing})' if missing else ''))
             if ab.pal_clash:
                 print(f'  {len(ab.pal_clash)} sprites placed in regions with different palettes keep the first region\'s')
@@ -288,7 +292,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
                 f.write(sprites.effect_bam(g.objex, oid, g.world_pal))
     print(f'  {len(effects) - len(no_art)} placed effects' + (f' (no OJFF: {no_art})' if no_art else ''))
     if game == 'ds1':   # DS1 spell hit visuals (spells.HIT_FX; the SPLs play them with opcode 215)
-        for oid in sorted({o for o, _ in spells.HIT_FX.values()}):
+        for oid in sorted({o for o, _ in spells.HIT_FX.values() if o is not None}):
             with open(os.path.join(bino, spells.hit_fx_name(oid) + '.BAM'), 'wb') as f:
                 f.write(sprites.effect_bam(g.objex, oid, g.world_pal, min_frames=spells.FX_FRAMES))
     # object-trigger dispatch scripts -> the CRE's override script slot (0x248)
@@ -508,13 +512,15 @@ def compile_game(lay=paths.DS1):
     demo_rows = lambda f: open(os.path.join(DEMO, 'override', f)).read().rstrip('\n').split('\n')
     open(os.path.join(lay.ovr, 'avatars.2da'), 'w').write(
         '\n'.join(demo_rows('avatars.2da') + open(os.path.join(src, AVATAR_ROWS)).read().split('\n')).rstrip('\n') + '\n')
-    sprite3d.add_to_game(lay.ovr)                         # rendered animations whose BAMs exist (gemrb/sprite3d.json)
+    rendered = sprite3d.add_to_game(lay.ovr)              # rendered animations whose BAMs exist (gemrb/sprite3d.json)
     # moverate.2da: an animation it does not list moves at its walk cycle's frame count (Actor::SetAnimationID),
-    # 4 for the DS figures; the PCs keep the demo PC animation's 9 (CHMB1 walks 9 frames)
+    # 4 for the DS figures; the PCs keep the demo PC animation's 9 (CHMB1 walks 9 frames). The rendered figures
+    # walk at the PCs' rate too, whatever their walk's frame count (render_sprites.py seq_walk is keyed to it)
     moverate = demo_rows('moverate.2da')
     n = len(moverate) - 3
-    moverate += [f'{n + k + 1:<4}0x{rules.PC_ANIM_BASE + k:04x}    {actors.PC_SPEED:<13}pc_figure_{k}'
-                 for k in range(sprites.PC_FIGURES)]
+    rows = [(rules.PC_ANIM_BASE + k, f'pc_figure_{k}') for k in range(sprites.PC_FIGURES)]
+    rows += [(e['anim'], f"sprite3d_{e['prefix'].lower()}") for e in rendered]
+    moverate += [f'{n + k + 1:<4}0x{anim:04x}    {actors.PC_SPEED:<13}{name}' for k, (anim, name) in enumerate(rows)]
     open(os.path.join(lay.ovr, 'moverate.2da'), 'w').write('\n'.join(moverate) + '\n')
     binm =os.path.join(src, 'bin', 'music')
     if os.path.isdir(binm):
@@ -555,10 +561,10 @@ def compile_game(lay=paths.DS1):
     # DS2's roster from its shipped CHARSAVE.GFF at DS2's levels (parties_ds2.txt)
     protagon = open(os.path.join(DEMO, 'override', 'protagon.cre'), 'rb').read()
     pfile = 'parties_ds2.txt' if lay.name == 'ds2' else 'parties.txt'
-    print(f"  {pregens.compile(os.path.join(SRC, 'pregens', pfile), lay.ovr, protagon, strref)} pregens")
+    game = 'ds2' if lay.name == 'ds2' else 'ds1'   # the psionic SPLs use this game's projectl.ids
+    print(f"  {pregens.compile(os.path.join(SRC, 'pregens', pfile), lay.ovr, protagon, strref, game)} pregens")
     # the spells the creature spell sets list (DSSP<SPIN id>.SPL; .okf/gameplay/creature-spell-sets.md), each game
     # its own: SPIN ids differ (DS1 Ice Storm 46 is DS2 44)
-    game = 'ds2' if lay.name == 'ds2' else 'ds1'
     print(f"  {spells.write(lay.ovr, strref, game)} {game.upper()} creature spells")
     # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string
     # text as an entry header ("Invalid seek position" errors). Pad with empty entries past it.
@@ -580,6 +586,8 @@ def compile_game(lay=paths.DS1):
     gam = bytearray(open(os.path.join(DEMO, 'override', 'gem-demo.gam'), 'rb').read())
     for off in (0x40, 0x58):
         gam[off:off+8] = start.encode().ljust(8, b'\x00')
+    if lay.name == 'ds2':                  # DS2's new game: party gold 5,000 (captures "Default party"; its source,
+        struct.pack_into('<I', gam, 0x18, DS2_START_GOLD)   # exe or GPL, is not known)
     open(os.path.join(lay.ovr, 'darksun.gam'), 'wb').write(gam)
     # 4. our hand-written override files (gemrb.ini, 2DAs, ids) win over demo copies
     so = os.path.join(SRC, 'override')
@@ -654,7 +662,7 @@ def deploy_guiscripts(lay):
     if os.path.isdir(gs):
         shutil.rmtree(gs)
     os.makedirs(gs)
-    base = os.path.join(GEMRB, 'GUIScripts')
+    base = os.path.join(GEMRB_DATA, 'GUIScripts')
     for f in os.listdir(base):
         if os.path.isfile(os.path.join(base, f)):
             shutil.copy2(os.path.join(base, f), os.path.join(gs, f))
@@ -665,9 +673,9 @@ def deploy_guiscripts(lay):
 def write_cfgs(lay):
     text = ('GameType=darksun\n'
             f'GamePath={lay.game}\n'
-            f'GemRBPath={GEMRB}\n'
+            f'GemRBPath={GEMRB_DATA}\n'
             f'GUIScriptsPath={lay.gui}\n'
-            f'PluginsPath={os.path.join(GEMRB, "plugins")}\n'
+            f'PluginsPath={GEMRB_PLUGINS}\n'
             f'CachePath={lay.cache}\n'
             f'SavePath={lay.saves}\n'
             'Bpp=32\n'

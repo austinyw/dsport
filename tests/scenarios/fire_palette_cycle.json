@@ -1,0 +1,16 @@
+{
+  "name": "fire_palette_cycle",
+  "about": "DS1 palette cycling of the fire ramp (task sprite-palette-cycling): DSUN.EXE rotates colours 240-248 one step toward higher indexes every 2 timer ticks. Stage B (plain/areasrc.fire_animations) adds an ARE animation over every background tile with fire-ramp pixels; its BAM (named DF + a content hash) holds 15 frames with those pixels remapped one ramp step at a time (sprites.fire_cycle). D1RG06's brazier (OJFF 9247, DS 1744,296) is baked into tile 82,13, animation BAM DF6DB929. The two shots 200 ms apart show its flames in other colours.",
+  "start": {
+    "area": "D1RG06",
+    "pos": [5250, 1000]
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 1500},
+    {"py": "from ie_restype import RES_BAM\nassert GemRB.HasResource('DF6DB929', RES_BAM), 'fire animation BAM DF6DB929 missing'\nassert GemRB.GetSprite('DF6DB929', -1, 0, 14) is not None, 'DF6DB929 lacks the 15 cycle frames'", "label": "the brazier's tile has a 15-frame fire cycle BAM"},
+    {"shot": "fire_cycle_a"},
+    {"wait": 200},
+    {"shot": "fire_cycle_b"}
+  ]
+}

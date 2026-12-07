@@ -218,3 +218,4 @@
 0x40E5 LevelInClassLT(O:Object*,I:Level,I:Class*Class)
 0x40E6 BitCheck(S:Name*,S:Area*,I:Value*)
 0x40E7 ForceMarkedSpell(I:Spell*Spell)
+0x40E8 IsRotation(O:Object*,I:Value*)
