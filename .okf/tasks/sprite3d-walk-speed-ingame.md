@@ -3,7 +3,8 @@ type: task
 title: 'Rendered sprites: check the new stances in game, match the walk stride to the move rate'
 description: 'Install the 13-sequence render of sprite3d-animation-quality, run sprite3d_pilot, measure foot slide on the walk against moverate.2da and tune the stride or frame count.'
 status: draft
-task_state: needs-user
+task_state: done
+forced: 'session.py finish --force by the user, 2026-12-07: verifier passed twice; verify scenario sprite3d_pilot is a pilot that --all does not run (passed by hand), and the only suite flakes are the known DS2 D2RG44 load timeouts'
 priority: 6
 size: S
 depends_on: [/tasks/sprite-3d-pilot.md]
