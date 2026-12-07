@@ -78,6 +78,12 @@ def gname_maps(host, owner):
     return {5: 'Player1'}, {5: 'Player1'}     # area-hosted (object not an actor): no object for it
 
 
+def _transform_clicked_ins(i):
+    """REQUEST(9, gname[6|7], ..): a TRANSFORM of the clicked object (actions._transform_clicked)."""
+    return (i.name == 'REQUEST' and len(i.args) > 1 and A._unwrap(i.args[0])[:2] == ('num', 9)
+            and A._unwrap(i.args[1])[:3] in (('var', 'gname', 6), ('var', 'gname', 7)))
+
+
 def area_value(rid):
     return 1000 + rid            # 1042 <-> mas042 (MAS listings are numbered in decimal)
 
@@ -177,12 +183,14 @@ class InitBuilder:
         regs = {k: v for k, v in env.items() if isinstance(k, str) and k.startswith('_reg')}
         ins = self.chunk(key).ins
         # NEXTTO tests the clicked object; a TRANSFORM of it (actions._transform_clicked) needs to know which.
-        # Only REQUEST(9, gname[6|7], ..): any other TRANSFORM never reads _click_owner, and seeding it makes
-        # one dialog copy per clicked object (DS1: S137A2F8 became S137A2F9, usewith_infopoint failed).
-        if '_click_owner' in env and any(i.name == 'NEXTTO' or (
-                i.name == 'REQUEST' and len(i.args) > 1 and A._unwrap(i.args[0])[:2] == ('num', 9)
-                and A._unwrap(i.args[1])[:3] in (('var', 'gname', 6), ('var', 'gname', 7))) for i in ins):
-            regs['_click_owner'] = env['_click_owner']
+        # Only when the dialog can reach that REQUEST(9, gname[6|7], ..): seeding it otherwise makes one
+        # identical dialog copy per clicked object (DS1: S137A2F8 became S137A2F9 and usewith_infopoint
+        # failed; GPL 8@0x0b22 / 0x0b48 / 0x01e1 got a copy per wardrobe and chest info point).
+        if '_click_owner' in env:
+            if any(i.name == 'NEXTTO' for i in ins) or (any(_transform_clicked_ins(i) for i in ins) and C.reads_reg_from(
+                    self.ctx, key[1], addr, 'transform_clicked', [(k[1], a) for k, a in stack],
+                    hit=_transform_clicked_ins)):
+                regs['_click_owner'] = env['_click_owner']
         if env.get('_click_gname7') and any(C.has_call(i, C.click_range_call) for i in ins):
             regs['_click_gname7'] = True
         if env.get('_usewith_item') is not None:     # the item used stays gname[7] in the dialog's code
@@ -771,7 +779,8 @@ def merge_paths(paths):
     return out
 
 
-_SET = re.compile(r'(Set|Increment)Global\("([^"]+)","([^"]+)",-?\d+\)')
+# BitGlobal (a USEWITH registration's bit, actions.usewith_bit) is a write too: it reads only its own variable
+_SET = re.compile(r'(Set|Increment|Bit)Global\("([^"]+)","([^"]+)",-?\d+(?:,\d+)?\)')
 
 
 def drop_dead_sets(acts):
@@ -796,7 +805,13 @@ def drop_dead_sets(acts):
     return out
 
 
-_ARM = re.compile(r'SetGlobal\("(T[A-Z]\d+)","GLOBAL",-?\d+\)$')
+# a trigger arm: SetGlobal, or a USEWITH registration's bit OR (actions.usewith_bit: BitGlobal mode 2)
+_ARM = re.compile(r'(?:SetGlobal\("(T[A-Z]\d+)","GLOBAL",-?\d+\)|BitGlobal\("(T[A-Z]\d+)","GLOBAL",\d+,2\))$')
+
+
+def _arm_var(a):
+    m = _ARM.match(a)
+    return m.group(1) or m.group(2)
 MIN_ARMS = 4            # trigger arms a path must set before they move into a shared arm set (ArmSets)
 # actions that finish within the tick they are queued in: an arm block on the next tick interrupts nothing
 ONE_TICK = {'SetGlobal', 'IncrementGlobal', 'SetGlobalTimer', 'SetGlobalRandom', 'SetGlobalTimerRandom',
@@ -831,9 +846,13 @@ class ArmSets:
             return acts
         arms = [a for a in real if _ARM.match(a)]
         rest = '\n'.join(a for a in real if not _ARM.match(a))
-        names = collections.Counter(_ARM.match(a).group(1) for a in arms)
-        arms = [a for a in arms if names[_ARM.match(a).group(1)] == 1
-                and f'"{_ARM.match(a).group(1)}"' not in rest]
+        names = collections.Counter(_arm_var(a) for a in arms)
+        # bit ORs on one variable commute, so several may move; a SetGlobal must be the variable's only write
+        ors = {_arm_var(a) for a in arms if a.startswith('BitGlobal')}
+        sets = {_arm_var(a) for a in arms if a.startswith('SetGlobal')}
+        arms = [a for a in arms if (names[_arm_var(a)] == 1 or _arm_var(a) not in sets)
+                and not (_arm_var(a) in ors and _arm_var(a) in sets)
+                and f'"{_arm_var(a)}"' not in rest]
         if len(arms) < MIN_ARMS:
             return acts
         self.paths.append(arms)
