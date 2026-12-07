@@ -66,6 +66,10 @@ def EnterGame():
 	import DSUIMix
 	DSUIMix.Install()
 
+	# psionic strength points: cost, refusal and the rest refill of the innate psionic powers
+	import DSPsionics
+	DSPsionics.Install()
+
 	if GemRB.GetVar("DSHarness"):
 		import DSHarness
 		DSHarness.Start()
