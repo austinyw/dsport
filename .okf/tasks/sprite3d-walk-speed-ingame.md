@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: check the new stances in game, match the walk stride to the move rate'
 description: 'Install the 13-sequence render of sprite3d-animation-quality, run sprite3d_pilot, measure foot slide on the walk against moverate.2da and tune the stride or frame count.'
 status: draft
-task_state: done
+task_state: needs-user
 priority: 6
 size: S
 depends_on: [/tasks/sprite-3d-pilot.md]
@@ -50,3 +50,15 @@ Reasons: the verifier passed it, but session.py finish refused: sprite3d-walk-sp
 - check-loosened: pass - `git diff main...HEAD -- tests/` only raises the timeout (90 to 100), reshapes the walk waits around the new shots and adds an assert, with no expect, wait or timeout of an existing check removed or loosened.
 - check-todo-delta: n/a - This is a sprite render and moverate task, not a translator task.
 - check-followups: pass - The only new task, `sprite3d-walk-ik-mpfb`, covers the MPFB body's foot slide, which this task's goal (the mannequin's walk) does not include.
+
+### Verifier fail 2 (2026-12-06)
+
+Reasons: the verifier passed it, but session.py finish refused: sprite3d-walk-speed-ingame: ds2: flaky (passed only on rerun): ds2_death_clone_loot, ds2_death_give sprite3d-walk-speed-ingame: merge refused (nothing merged), the suite gate (finish-suite-gate): verify: sprite3d_pilot is tests/scenarios/pilot/sprite3d_pilot.json, which `harness.py --all` does not run, so no receipt can prove it: name suite scenarios in `verify:` instead, or replace the line with `verify_none: proven by sprite3d_pilot (<how it was run and what it showed>)`
+
+- check-done-when: pass - The task has no "Done when" list, so I checked its goal: Blender `walk_feet.py` printed `v = 0.1283 m per frame` and the planted heel moved 0.127/0.126/0.126/0.130 m per frame (toe 0.126/0.127); after `build_game.py b` the `moverate.2da` row was `0x7f00 9 sprite3d_d3hm`, and `harness.py sprite3d_pilot.json` printed `PASS expects 1/1, 62s` with 16 shots (pilot_walk_west shows the figure walking; the in-place stances are partly hidden behind a party member, which the author already says).
+- check-scenarios: pass - `sprite3d_pilot` turns Player1 into the figure with Polymorph and walks with MoveToPoint; its new assert reads move rate 9, which the build's `moverate.2da` row supplies (the scenario never sets it); the stances use SetSequence because stances like head turn and get up have no player trigger, and the no_log expect proves the engine loaded every BAM.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only raises the scenario timeout from 90 to 100, reshapes the walk waits around the new shots and adds an assert and stances, removing or loosening no existing expect.
+- check-todo-delta: n/a - This is a sprite render and moverate task, not a translator task.
+- check-followups: pass - The only new task, `sprite3d-walk-ik-mpfb`, covers foot slide on the MPFB body, which is outside this task's mannequin walk goal.
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
