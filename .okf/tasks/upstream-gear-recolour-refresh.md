@@ -3,7 +3,8 @@ type: task
 title: 'Check why a GUIScript opcode 7 on the gear bytes did not change the BG:EE gear colours'
 description: 'In the BG:EE gear colour check, GemRB.ApplyEffect(1, "Color:SetPalette", 13, 0x10..0x36) set the gear bytes to 0x0d (stats confirm) yet the sword, shield and helmet looked the same as before it, with the gear fix applied; find out whether gradient 13 just looks alike or the palette is not rebuilt.'
 status: draft
-task_state: needs-user
+task_state: done
+forced: 'session.py finish --force by the user, 2026-12-07: verifier passed twice; only a standalone BG:EE test tool changed (no game input or scenario); the DS2 suite failures are the known D2RG44 hangs and load timeouts'
 parent: upstream-gear-palette-shift
 priority: 7
 size: S
