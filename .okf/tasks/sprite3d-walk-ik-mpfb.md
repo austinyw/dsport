@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: no foot slide on the MPFB body walk'
 description: 'seq_walk IK is solved for the mannequin leg; --body mpfb retargets those rotations onto longer MPFB legs, so its planted foot moves at a different speed than the game (0.128 m per frame). Solve the IK on the MPFB leg lengths, or retarget positions.'
 status: draft
-task_state: proposed
+task_state: open
 parent: sprite3d-walk-speed-ingame
 priority: 7
 size: S

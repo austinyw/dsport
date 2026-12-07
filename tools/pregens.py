@@ -365,6 +365,25 @@ def ds2_roster(charsave):
     return out
 
 
+NO_PSP_TEXT = 'Insufficient PSPs'      # DS1's message 0x612 (DSUN.EXE file 0x48f72 "Insufficient psps")
+PSI_REC_SEG = 0x3FB9                   # DS1 power records: 3FB9:0000 + 8 x (id - 139); +1 cost, +2 maintenance
+                                       # (99 = none); .okf/gameplay/psionics.md "Using a power"
+
+
+def psi_costs(exe=None):
+    """-> {power id: (cost, maintenance)} from DS1's DSUN.EXE power records; maintenance 99 (none) -> -1.
+    Enhanced Strength (154) and Domination (159, 160) cost by Str / the target's level: DSPsionics.py."""
+    import creature_spells
+    b = open(exe or creature_spells.exe_path(), 'rb').read()
+    base = struct.unpack_from('<H', b, 8)[0] * 16 + PSI_REC_SEG * 16
+    out = {}
+    for sid, *_ in PSI_LIST:
+        cost, maint = b[base + 8 * (sid - 139) + 1], b[base + 8 * (sid - 139) + 2]
+        out[sid] = (cost, -1 if maint == 99 else maint)
+    assert out[139] == (18, -1) and out[144] == (7, 5) and out[172] == (1, 0), out   # psionics.md table
+    return out
+
+
 def psi_spl(sid, name_ref, desc_ref, game='ds1'):
     """power `sid` as an innate SPL: its DS1 effects (spells.PSIONICS, built into `game`), else a stub."""
     if sid in spells.PSIONICS:
@@ -401,16 +420,20 @@ def compile(src, ovr, template, strref, game='ds1'):
     protagon = bytearray(template)
     struct.pack_into('<I', protagon, 0x28, rules.pc_anim_id(1, False))
     open(os.path.join(ovr, 'PROTAGON.CRE'), 'wb').write(bytes(protagon))
-    # all 34 DS1 psionic powers as stub innate SPLs + DSPSION.2DA for chargen
+    # all 34 DS1 psionic powers as stub innate SPLs + DSPSION.2DA for chargen and DSPsionics.py (PSP cost and
+    # maintenance), and DSPSPOOL.2DA: the strrefs DSPsionics.py prints
     psi_rows = []
+    costs = psi_costs()
     for sid, name, disc, desc in PSI_LIST:
         spl_name = f'DSPS{sid}'
         nref = strref(name.title())
         dref = strref(desc)
         open(os.path.join(ovr, spl_name + '.SPL'), 'wb').write(psi_spl(sid, nref, dref, game))
-        psi_rows.append((name.replace(' ', '_'), [spl_name, nref, disc, dref]))
+        psi_rows.append((name.replace(' ', '_'), [spl_name, nref, disc, dref, *costs[sid]]))
     open(os.path.join(ovr, 'DSPSION.2DA'), 'w', newline='\r\n').write(
-        rules._table(['SPL', 'NAME_REF', 'DISCIPLINE', 'DESC_REF'], psi_rows, '*'))
+        rules._table(['SPL', 'NAME_REF', 'DISCIPLINE', 'DESC_REF', 'COST', 'MAINT'], psi_rows, '*'))
+    open(os.path.join(ovr, 'DSPSPOOL.2DA'), 'w', newline='\r\n').write(
+        rules._table(['STRREF'], [('NO_PSP', [strref(NO_PSP_TEXT)])], '*'))
     open(os.path.join(ovr, 'DSPARTY.2DA'), 'w').write('\n'.join(prow) + '\n')
     open(os.path.join(ovr, 'DSPREGEN.2DA'), 'w').write('\n'.join(mrow) + '\n')
     return sum(len(ms) for _t, ms in parties)
