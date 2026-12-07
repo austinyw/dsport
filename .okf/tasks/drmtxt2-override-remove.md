@@ -3,7 +3,8 @@ type: task
 title: 'Drop the empty drmtxt2.2da once GemRB ships the rest-dream null check'
 description: 'The port ships an empty gemrb/override/drmtxt2.2da only so Game::RestParty does not crash; once the upstream fix is in the GemRB the port ships, remove it and rerun rest_clock.'
 status: draft
-task_state: needs-user
+task_state: done
+forced: 'session.py finish --force by the user, 2026-12-07: verifier passed; the only suite failures are the known DS2 D2RG44 load timeouts (ds2-temple-creature-script-size, ds2-d2rg44-load-hang)'
 priority: 3
 size: S
 depends_on: [/tasks/ship-merged-upstream-fixes.md]
