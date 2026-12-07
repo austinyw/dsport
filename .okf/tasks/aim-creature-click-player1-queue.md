@@ -8,7 +8,7 @@ priority: 5
 size: S
 depends_on: []
 touches: [gemrb/GUIScripts/darksun/DSHarness.py]
-tags: [harness, flaky]
+tags: [harness, flaky, needs-quiet]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T16:00:00Z
