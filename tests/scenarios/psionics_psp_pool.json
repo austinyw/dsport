@@ -1,0 +1,32 @@
+{
+  "name": "psionics_psp_pool",
+  "about": "PSPs as a spendable pool (task psionics-psp-pool, darksun/DSPsionics.py): a psionicist (Con, Int, Wis 15: DS1's maximum is 20 + 10 per psionicist level after the first) with Flesh Armor (8 PSP), Biofeedback (6) and Mental Barrier (3), costs from DS1's power records (DSPSION.2DA COST). Each power keeps one depleted sentinel copy plus a ready copy while the pool pays for it. With 14 points: Flesh Armor leaves 6 and is then refused (no ready copy, 'Insufficient PSPs'), Biofeedback leaves 0 and every power is refused, a third SpellRES of Flesh Armor does nothing; the fire pits' RestParty() refills the pool to its maximum and Flesh Armor can be used again.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "pre_globals": {"DS_AREA": 1042},
+    "party": [{"name": "Mindbender", "race": "HUMAN", "sex": "M", "class": "CLASS13", "stats": [12, 12, 15, 15, 15, 10],
+               "psionics": ["DSPS155", "DSPS150", "DSPS167"]}]
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 500},
+    {"log": "\\[DSPsionics\\] installed", "label": "Game.EnterGame installed DSPsionics"},
+    {"py": "import DSPsionics as P\nfor spl in ('DSPS155', 'DSPS150', 'DSPS167'):\n\tassert P._state(1, spl) == (1, 1), (spl, P._state(1, spl))\n\tassert (1, spl) not in P._pending, spl\npsi, _ = P._levels(1)\ncur, mx = P.GetPSP(1)\nassert mx == 20 + (psi - 1) * 10, (psi, mx)\nassert cur == mx, (cur, mx)\nassert P.Cost(1, 'DSPS155') == 8 and P.Cost(1, 'DSPS150') == 6 and P.Cost(1, 'DSPS167') == 3\nP.SetPSP(1, 14)\nassert P.GetPSP(1) == (14, mx)", "retry": 5000},
+    {"do": "SpellRES(\"DSPS155\",Myself)", "who": 1, "time": 500},
+    {"py": "import DSPsionics as P\nassert P.GetPSP(1)[0] == 6, P.GetPSP(1)\nassert P._state(1, 'DSPS155') == (0, 1), P._state(1, 'DSPS155')\nassert P._state(1, 'DSPS150') == (1, 1), P._state(1, 'DSPS150')\nassert P._state(1, 'DSPS167') == (1, 1)", "retry": 6000},
+    {"log": "\\[DSPsionics\\] Player1 cast DSPS155: -8 PSP, 6/", "label": "casting Flesh Armor paid its 8 PSP"},
+    {"log": "\\[DSPsionics\\] Player1: Insufficient PSPs for DSPS155 \\(6 left\\)", "label": "Flesh Armor is refused with 6 points left"},
+    {"do": "SpellRES(\"DSPS150\",Myself)", "who": 1, "time": 500},
+    {"py": "import DSPsionics as P\nassert P.GetPSP(1)[0] == 0, P.GetPSP(1)\nfor spl in ('DSPS155', 'DSPS150', 'DSPS167'):\n\tassert P._state(1, spl) == (0, 1), (spl, P._state(1, spl))", "retry": 6000},
+    {"do": "SpellRES(\"DSPS155\",Myself)", "who": 1, "time": 2000},
+    {"py": "import DSPsionics as P\nassert P.GetPSP(1)[0] == 0, P.GetPSP(1)\nassert P._state(1, 'DSPS155') == (0, 1), P._state(1, 'DSPS155')"},
+    {"shot": "psionics_psp_refused", "label": "the psionicist after spending the pool (Flesh Armor and Biofeedback up)"},
+    {"do": "RestParty()", "who": 0, "time": 1500},
+    {"py": "import DSPsionics as P\ncur, mx = P.GetPSP(1)\nassert cur == mx, (cur, mx)\nfor spl in ('DSPS155', 'DSPS150', 'DSPS167'):\n\tassert P._state(1, spl) == (1, 1), (spl, P._state(1, spl))\n\tassert (1, spl) not in P._pending, spl", "retry": 8000},
+    {"log": "\\[DSPsionics\\] Player1 recharged: ", "label": "the rest refilled the pool"},
+    {"do": "SpellRES(\"DSPS155\",Myself)", "who": 1, "time": 500},
+    {"py": "import DSPsionics as P\ncur, mx = P.GetPSP(1)\nassert cur == mx - 8, (cur, mx)", "retry": 6000},
+    {"no_log": "Traceback", "label": "DSPsionics raised nothing"}
+  ]
+}
