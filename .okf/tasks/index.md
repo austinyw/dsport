@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 27657a25: **1594** untranslated GPL sites (-15 since cd6b9fc9); 567 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 402, assignment not expressible 311, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 97d2d90c: **4569** untranslated GPL sites (+31 since cd6b9fc9); 1185 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 986, condition: comparison (...) 896, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 676 of 906 tasks done (+90 done, +86 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at b85b393a: **1594** untranslated GPL sites (no change since 27657a25); 567 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 402, assignment not expressible 311, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 485ff024: **4569** untranslated GPL sites (no change since 97d2d90c); 1185 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 986, condition: comparison (...) 896, condition: lnum[N] holds a value the engine computed 463.
+* **Progress**: 677 of 906 tasks done (+91 done, +86 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -201,7 +201,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
-* [DS2: scenario for the D2RG43 portal to D2RG44 (GPL 20@0x0561)](ds2-portal-d2rg44-scenario.md) - area_reach shows D2RG43 -> D2RG44 (S02098C2), and the portal dialog S020FFAE's bit clear now translates, but no scenario walks through the portal: after the stairs dialog brings the party to D2RG43, jump / LeaveAreaLUA / click steps leave the party frozen at the arrival point, and with a start position GiveItemCreate of the relics left PartyHasItem false. (P3, S)
 * [DS2 AI: heal and buff spells (Cure, Steal Breath) cast by combat script](ds2-ai-heal-ally.md) - DS2 DSCOMBAT casts only weighted spells at the nearest enemy. Cure Critical Wounds (weight 20) is left out, and Cure Serious Wounds 171 and Steal Breath 143 weigh 0 in DS2 DSUN.EXE, so DS2 pick never casts them. Find out whether DS2 has another AI path for heals, and port it if so. (P4, M)
 * [Creature click aim queues MoveViewObject and SaveObjectLocation behind Player1's current action](aim-creature-click-player1-queue.md) - A creature click step runs MoveViewObject and SaveObjectLocation with ExecuteString(..., 1): they wait for Player1's walk to end, so the aim can sit until its 60-tick floor. Point clicks moved to slot 0 in aim-still-several-ticks; do the same (or another idle sender) for creature clicks. (P5, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
@@ -453,6 +452,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [ds2_journal_end: "the temple added its quest" until times out](ds2-journal-end-temple-quest.md) - On full DS2 builds ds2_journal_end now fails 27/28 at UNTIL Global("JQD2TMP1","GLOBAL",1) / "the temple added its quest", in main's build (2026-12-05 04:24) and in worktrees, alongside the older trace-mismatch failure. (P3, S)
 * [DS2: ds2_journal_end fails on a DT trace mismatch for S124BBDB](ds2-journal-end-trace-mismatch.md) - All 28 expects of ds2_journal_end pass on the full DS2 build, but the run fails because the last dialog choice (S124BBDB [1], after the fourth relic) does not show its DT trace value; L124N01 goes 1 -> 17. (P3, S)
 * [Start DS2 in parallel with DS1](ds2-parallel-start.md) - Record the user's decision to port DS2 now, alongside DS1, and open the DS2 build tasks for agents. (P3, XS)
+* [DS2: scenario for the D2RG43 portal to D2RG44 (GPL 20@0x0561)](ds2-portal-d2rg44-scenario.md) - area_reach shows D2RG43 -> D2RG44 (S02098C2), and the portal dialog S020FFAE's bit clear now translates, but no scenario walks through the portal: after the stairs dialog brings the party to D2RG43, jump / LeaveAreaLUA / click steps leave the party frozen at the arrival point, and with a start position GiveItemCreate of the relics left PartyHasItem false. (P3, S)
 * [DS2 travel: reach the regions no exit leads to](ds2-region-reachability.md) - After ds2-teleport-regions, MAS move-box exits connect only regions 1, 50, 54, 55, 59 from the start; the other 14 built regions are entered by party TELEPORTs in USE/talk handlers and dialogs (some with computed destinations). Check each translates, and prove it by scenario. (P3, M)
 * [DS2: D2RG3A unreachable from D2RG32 (D2RG39 has no exits)](ds2-rg3a-unreachable.md) - tools/area_reach.py on a DS2 build (main 2026-12-04 and the ds2-ward-door-stairs branch) reports D2RG3A not reachable: its only edge is D2RG3A -> D2RG39 (S09607F2), and D2RG39 has no outgoing edge. ds2-region-reachability reported 17/19 with only D2RG43/44 out, so this is new or was hidden. (P3, S)
 * [DS2 build: start a new DS2 game in the first region](ds2-start-new-game.md) - A DS2 GameType or Start.py path that starts a new game, with a party, in D2RG01 at the place DS2 starts, from the DS2 build. (P3, M)
