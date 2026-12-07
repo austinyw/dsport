@@ -1,5 +1,6 @@
 {
   "name": "ds2_faction_matrix",
+  "runner": "lib",
   "about": "DS2 exact hostility matrix (task ds2-faction-matrix-gaps): DS2 DSUN.EXE 0x23821-0x23992 marks every fighting allegiance (2..11) in CRE SPECIFIC (core.DS2_FACTIONS) and matches all 12x12 pairs in DSCOMBAT's FACTION_FOES. Spawning Jestris (D1C00437, allegiance 3 -> NEUTRAL, Specifics 3) beside Guard (D1C00374, allegiance 5 -> ALLY, Specifics 5) makes them fight each other (3 <-> 5, a party-side target previously skipped); Draxan (D1C00208, allegiance 7 -> ENEMY) carries Specifics 7 (not 0, so 7 no longer wrongly attacks 8/9 and is targeted by 3/10/11).",
   "game": "ds2",
   "start": {
