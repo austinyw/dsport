@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 27657a25: **1594** untranslated GPL sites (-15 since cd6b9fc9); 567 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 402, assignment not expressible 311, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at cd6b9fc9: **4538** untranslated GPL sites (no change since ?); 1182 conditions assumed true, 845 bodies skipped. Biggest: assignment not expressible 974, condition: comparison (...) 899, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 673 of 904 tasks done (+87 done, +84 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 675 of 905 tasks done (+89 done, +85 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -205,7 +205,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * [DS2 AI: heal and buff spells (Cure, Steal Breath) cast by combat script](ds2-ai-heal-ally.md) - DS2 DSCOMBAT casts only weighted spells at the nearest enemy. Cure Critical Wounds (weight 20) is left out, and Cure Serious Wounds 171 and Steal Breath 143 weigh 0 in DS2 DSUN.EXE, so DS2 pick never casts them. Find out whether DS2 has another AI path for heals, and port it if so. (P4, M)
 * [Creature click aim queues MoveViewObject and SaveObjectLocation behind Player1's current action](aim-creature-click-player1-queue.md) - A creature click step runs MoveViewObject and SaveObjectLocation with ExecuteString(..., 1): they wait for Player1's walk to end, so the aim can sit until its 60-tick floor. Point clicks moved to slot 0 in aim-still-several-ticks; do the same (or another idle sender) for creature clicks. (P5, S)
-* [DS2 D2Pnnn faces: some come out cyan-skinned with RGN001 PAL 1](ds2-face-portrait-palette.md) - tools/portraits.py draws DS2 PORT faces with RGN001 PAL 1; D2P004 and D2P005 show cyan skin. Find the palette DS2 draws its dialog faces with and use it. (P5, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
@@ -214,7 +213,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds2
 * [DS2 AI: apply the heal-spell decision (Cure, Heal, Steal Breath) in DSCOMBAT](ds2-ai-heal-apply.md) - Carry out the user's answer in ds2-ai-heal-ally. DS2's combat AI has no ally-heal path. Either drop the heal part of the ds2-dscombat success test (follow the exe), or add a made-up ally-heal block for 171/195/211 and a weight for Steal Breath 143. (P4, S, from ds2-ai-heal-ally)
-* [DS2 cyan faces: apply the user's choice (keep, recolour, or re-pick Terrannus/Ar'Anda)](ds2-cyan-faces-apply.md) - After ds2-face-portrait-palette's questions are answered: recolour the cyan-ramp DS2 faces, or tag them X and give Terrannus and Ar'Anda natural-skinned faces. (P5, S, from ds2-face-portrait-palette)
 * [DS2: D2RG39 Old Digs passage down to D2RG3A skipped (facing test, GPL 269@0x01b4)](ds2-rg39-passage-facing.md) - The D2RG39 move box D2RG390B (GPL 269@0x0187, "The passage descends into the dark. Go down?") tests the walker facing == 0/1/2/6/7; the box is a mid-map wide strip (N/S), so `== 0` is mixed and the whole body, TELEPORT(32766, 58, 0, 0) included, stays TODO. (P3, S, from ds2-rg3a-unreachable)
 * [ds2_allegiance: drop the one-PC workaround now that ship-install has the GetPC fix](ds2-allegiance-full-party.md) - ds2_allegiance runs with party 0 only because a PC killed ahead of a living one crashed GemRB; ship-install now has the GetPC(onlyAlive) fix, so check whether the scenario can use the full party again. (P4, S, from ship-getpc-onlyalive)
 
@@ -553,6 +551,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [User answers 2026-12-06 (c): drop the upstream tasks unrelated to the port](user-answers-2026-12-06c.md) - Apply the new upstream scope rule (port-related or critical only) to the live upstream tasks: 12 dropped plus the port-side task that waited on one of them; the port-related ones and the three text-parser overrun ones kept. (P3, XS)
 * [User answers 2026-12-06 (d): promote chargen-harness-entry-points and psionics-pk-detonate-break-missile-stop](user-answers-2026-12-06d.md) - The user promoted the two proposals workers filed during the 2026-12-06 triage. (P3, XS)
 * [User answers 2026-12-07: eleven needs-user questions](user-answers-2026-12-07.md) - Record the user's answers to the needs-user list of 2026-12-06: DS2 sub-maps, FLI cinematics, DS2 heal weights, XP share, DS2 portraits, fade underflow, point overrun fold, kb-section-reader, baseline regressions, music ear check, thri-kreen review. (P3, XS)
+* [User answer 2026-12-07: the cyan DS2 faces are jann](user-answers-2026-12-07b.md) - Record the user's answer to ds2-face-portrait-palette: the cyan-skinned DS2 PORT faces are jann and meant to look that way; close it and reject ds2-cyan-faces-apply. (P3, XS)
 * [Wall occlusion polygons](wall-occlusion.md) - Actors walk over baked-in walls; add WED wall polygons from the GMAP wall data. (P3, M)
 * [Clicks on the upper part of an object info point do nothing](well-click-dead-zone.md) - D1RG29 well 1250 (info point Obj1250_0, poly y 3969-4137): a click at (3297, 4053) neither moves the party nor starts W1250, while (3297, 4120) works. (P3, S)
 * [Make sure Windows work correctly signs commits](windows-commit-signing.md) - Verify and fix git commit signing for Windows-side sessions (Claude Code on PowerShell CLI and session.py finish on Windows). Claude Code only — do not take in Gemini/Antigravity (WSL). (P3, S)
@@ -693,6 +692,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1: convert the 18 scroll spells without an SPL so their scrolls can be copied](ds1-scroll-spells-spl.md) - Only Turn Pebble to Boulder (DSSP054) of the 19 DS1 wizard scroll spells has an SPL, so the other 18 scrolls stay plain items with no cast or learn header. Convert those spells in tools/spells.py. (P5, L)
 * [DS2 build: animate DS2 creatures from their BMP-numbered SCMD and CBMP](ds2-creature-animation.md) - Done: DS2 creatures (an SCMD numbered like the BMP, with walk slots in all four facings) are TYPE 21 animations; DS1's rule is unchanged. (P5, M)
 * [DS2 build: check DS2 door frames and anchors in game](ds2-door-frames.md) - Checked in game: DS2 doors drawn with BMP frame 0 closed and the last frame open, both at the OJFF anchor, are right (scenario ds2_door); no code change. (P5, S)
+* [DS2 D2Pnnn faces: some come out cyan-skinned with RGN001 PAL 1](ds2-face-portrait-palette.md) - tools/portraits.py draws DS2 PORT faces with RGN001 PAL 1; D2P004 and D2P005 show cyan skin. Find the palette DS2 draws its dialog faces with and use it. (P5, S)
 * [DS2 build: map DS2 status, race, class-bit, allegiance fields and SEARCH criteria](ds2-field-codes.md) - core.DS2_FIELD_DS1 maps only DS2 fields whose values match DS1 (id, abilities, name, sex). Status 22, race 41 / 15.41, class bits 15.40, allegiance 23 and SEARCH on field 0 stay untranslatable until their DS2 codes are checked. (P5, M)
 * [DS2 build: 967,169 name-wide action lines](ds2-instance-expansion-size.md) - instances.expand_sources adds 967,169 lines to the DS2 sources (DS465.baf alone 8.5 MB) for 51 multiply placed objects; find a smaller form. (P5, S)
 * [DS2 first-visit bit flags (gnum[23] & mask)](ds2-intro-bit-flags.md) - Translate DS2 bit tests and sets on a global (gnum[23] & 256 == 0, gnum[23] |= 256) so the first-visit Dregoth line plays once and the random INTR39-41 line afterwards. (P5, S)
@@ -905,4 +905,4 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Rejected
 
-38 rejected proposals (`task_state: rejected`).
+39 rejected proposals (`task_state: rejected`).
