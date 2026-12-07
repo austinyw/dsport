@@ -3,7 +3,7 @@ type: task
 title: 'Creature click aim queues MoveViewObject and SaveObjectLocation behind Player1''s current action'
 description: 'A creature click step runs MoveViewObject and SaveObjectLocation with ExecuteString(..., 1): they wait for Player1''s walk to end, so the aim can sit until its 60-tick floor. Point clicks moved to slot 0 in aim-still-several-ticks; do the same (or another idle sender) for creature clicks.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 5
 size: S
 depends_on: []
@@ -29,7 +29,8 @@ A creature click's view move and position lookup run at once, even while Player1
 2. Stress `record_dialog_starts`, `talk_click_far_serf` and other creature-click scenarios with `harness.py --all -j4 --retry 0` (copies by repeating names); compare `ticks` in the click events with before.
 
 ## Done when
-Creature clicks aim within a few ticks after a `move` step, and the DS1 suite passes.
+- A scenario clicks a creature while Player1 still walks from a `move` step just before (new, or an existing one changed to do so). Run it with slot 1 and with slot 0 on a quiet machine: slot 1 shows the wait (click `ticks` well above a few, or the 60-tick floor), slot 0 aims within a few ticks.
+- The DS1 suite passes with slot 0.
 
 ## Status (2026-12-04, needs-user)
 Not verifiable on a loaded machine. Tried: `MoveViewObject` and `SaveObjectLocation` moved to slot 0, built (`build_game.py ab`), then stressed the 7 creature-click scenarios twice each with `harness.py --all -j4 --retry 0`: 0/14 passed, every click `"click: the target is off screen", "ticks": 60`. Baseline with slot 1 (the merged code) on `talk_click_serf talk_click_far_serf`: 0/2, same failure at step 0 (Player1 not walking yet), 488 s for two scenarios. About 9 other GemRB instances from other workers were running at the time, so the harness itself was starved.
@@ -38,5 +39,11 @@ One difference to check on a quiet machine: with slot 0 the view stayed at the m
 
 The code change is reverted on this branch (only this note is merged). Its diff: in `DSHarness.py` step `click` with a script name, change the slot of both `ExecuteString` calls from 1 to 0.
 
-## Question for the user
+## Quiet rerun (agent, 2026-12-07): promoted back to open (user)
+No workers or other GemRB running. `harness.py --all -j4 --retry 0 talk_click_serf talk_click_far_serf` on main (db508b1b's game), with the change made only for the run and then reverted:
+- Slot 1 (merged code): 2/2 PASS in 16 s; both clicks `"ticks": 4, "moved": 1, "aim": "mouse"`, `est` = `raw` = the creature's pos (runs `20261207-004358-talk_click_serf`, `20261207-004359-talk_click_far_serf`).
+- Slot 0: 2/2 PASS in 16 s; same click events (`ticks` 4, `est` = `raw`) (runs `20261207-004434-*`). The view did not stay at the map corner: the 2026-12-04 failures were the loaded machine.
+- These two scenarios cannot show the fix: their creature click is step 0, before Player1 walks, so slot 1 has nothing to wait behind. Hence the new "Done when": a move-then-click scenario.
+
+## Question for the user (answered 2026-12-07, see above)
 Rerun when no workers are running: `harness.py --all -j4 --retry 0 talk_click_serf talk_click_far_serf` with slot 1 (main) first, then with slot 0. If slot 0 leaves the view at the corner, try one of these instead: the creature as sender (`ExecuteString(..., <its global ID>)`, slot > 1000), or a call made while nothing is hovered. Then promote this task back to open.
