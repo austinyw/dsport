@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: deleting one button unbinds every global hotkey on its key'
 description: 'EventMgr::UnRegisterHotKeyCallback matches with FunctionTargetsEqual, which is true for any two method callbacks, so removing one button''s global hotkey removes all others on that key.'
 status: draft
-task_state: proposed
+task_state: open
 parent: harness-ingame-press-await-driver
 priority: 6
 size: S

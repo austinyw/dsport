@@ -119,5 +119,13 @@ Discipline, score, cost and maintenance: our exe's power records (`3FB9:0000 + 8
 
 The score byte's ability for Enhanced Strength is Wis (4), not Str.
 
+## Port effects (the DSPS SPLs)
+`pregens.py` writes each power as an innate SPL `DSPS<id>.SPL` (type 4, level 1, one header). A power in `tools/spells.py` `PSIONICS` (game `'psi'`) gets its effects through the spell machinery (`spells.spl(sid, ..., 'psi', build)`: range from the table, the DS1 hit visual and sound of its power record in a DS1 build, the area projectile from the built game's `projectl.ids`); any other is still a stub without effects. The SPL holds the effect only: the PSP cost, power check and psionic defence are for [psionics-psp-pool](/tasks/psionics-psp-pool.md) and [psionics-use-ui](/tasks/psionics-use-ui.md). A kept-up power lasts an hour until maintenance is ported. Ported (task [psionics-effects-psychokinesis](/tasks/psionics-effects-psychokinesis.md), scenario `psionics_psychokinesis`):
+- **139 Detonate**: its handler's effect 196 (shrapnel, 1d10 bludgeoning, no save, area 40) as a 1d10 crushing burst `DSPB040` on the target; range 135. Breaking the target's most breakable item (`80F5:1F4B`) is not ported.
+- **140 Disintegrate**: 10 000 magic damage unless saved (GemRB save vs death = DS vs poison); range 112.
+- **141 Project Force**, **142 Ballistic Attack**: 1d6 crushing, no save; range 150 / 68.
+- **143 Control Body**: opcode 5 charm for 5 rounds, save vs death (DS vs poison) negates; range 150.
+- **144 Inertial Barrier**: on the caster, AC +10 against missiles (opcode 0, type 2) for an hour: GemRB has no stop for weapon projectiles like DS's Prot Missile (28).
+
 ## Monster use (AI)
 Once a round a monster with a psionic set (record +0x46) draws one of the set's 10 bytes at random and uses that power when the target is in sight, within range (`8BEB:0850`) and the cost (`6698:0C2A`) is no more than its current points, which pay it (exe reference "The AI", step 4). Sets: [Creature spell and psionic sets](/gameplay/creature-spell-sets.md).

@@ -3,7 +3,8 @@ type: task
 title: 'Upstream PR: make Test_SaveGame work outside a Linux build tree'
 description: 'Test_SaveGame.cpp writes per-game cfgs with Linux build-relative paths (PluginsPath = ../plugins), looks them up as "./<game>.cfg" (never matches the backslash PathJoinExt on Windows) and runs saveDiffer.sh; with a saveTesting.ini it only works on Linux.'
 status: draft
-task_state: open
+task_state: rejected
+rejected_reason: 'Not related to the port and not critical (user, 2026-12-06; user-answers-2026-12-06c)'
 priority: 8
 size: S
 depends_on: [/tasks/upstream-live-tests-windows-submit.md]

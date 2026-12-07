@@ -3,7 +3,7 @@ type: task
 title: 'DS2 fields 19, 25 and 33 as script scratch bits'
 description: 'DS2 scripts set fields 25 and 33 (combat +0x18 / +0x20; kind 5 objects +0x15 / +0x16) by REQUEST 49 and by assignment, and read the bits back (obj.25 & 2); mirror them in per-object globals as field 7 is (core.F_DS2_FIELD7).'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-request-codes-rest
 priority: 5
 size: M

@@ -23,6 +23,8 @@ _win = {}
 
 
 def OnLoad():
+	import DSOptions
+	DSOptions.Sync()   # the "Full Screen" variable from the cfg, before any Ctrl+F flips it
 	menu_harness = False
 	if GemRB.GetVar("DSHarness"):
 		import DSHarness

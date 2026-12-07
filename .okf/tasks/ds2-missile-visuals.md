@@ -3,7 +3,7 @@ type: task
 title: 'DS2 REQUEST 46/47: scripted missiles'
 description: 'REQUEST 47 sets a target cell and 46 animates a missile to it (232 + 75 todo lines); find the sprite that b selects and play a GemRB projectile or VVC between the two points.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-request-codes-rest
 priority: 6
 size: M

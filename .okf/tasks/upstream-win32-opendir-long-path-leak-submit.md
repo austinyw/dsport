@@ -3,7 +3,8 @@ type: task
 title: 'Push and open the PR: Upstream: Win32 opendir leaks its DIR on a too-long path'
 description: 'The user pushes pr-win32-opendir-long-path-leak and opens the issue and PR prepared by upstream-win32-opendir-long-path-leak; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: rejected
+rejected_reason: 'Not related to the port and not critical (user, 2026-12-06; user-answers-2026-12-06c)'
 parent: upstream-win32-opendir-long-path-leak
 priority: 9
 size: XS

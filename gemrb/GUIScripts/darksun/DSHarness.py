@@ -26,6 +26,8 @@
 #                                    window moved off screen, differ inside the button's frame)
 #   {"no_reply": "text"}             expect: no offered reply contains the text (auto-continues first)
 #   {"expect": "<trigger>", "label": "..."}   evaluate a trigger, record pass/fail
+#   {"view": [x, y], "label": "..."} expect: the view is centred on that area point (ViewAt; "not": true =
+#                                    it is not); turn SF_CENTERONACTOR off first, or the view follows the party
 #   {"shot": "name"}                 ask the driver for a screenshot
 #   {"wait": ms}                     do nothing for a while
 #   {"until": "<trigger>", "timeout": ms}     wait until a trigger (or a list of lines, as in expect) is true
@@ -256,7 +258,7 @@ def _MenuTick():
 		Emit("key", key=st["key"], delay=st.get("delay", 300))
 		_AwaitDriver(now, st.get("time", 1000))
 	elif k == "press":
-		err = Press(st["press"], st.get("mouse", S["sc"].get("press_mouse", True)))
+		err = Press(st["press"], st.get("mouse", S["sc"].get("press_mouse", True)), st.get("right", False))
 		if err:
 			Emit("fail", step=S["menu_idx"], msg="press %s: %s" % (st["press"], err))
 			Finish("press failed")
@@ -314,7 +316,7 @@ def _ButtonText(c):
 	return t
 
 
-def Press(target, mouse=False):
+def Press(target, mouse=False, right=False):
 	"""Menu step {"press": [window alias, control ID | button text]}: bind F12 as the button's window
 	hotkey and have the driver press F12, so GemRB's own key dispatch runs the button's action (the
 	OnPress binding); GemRB ignores it unless the window has the key focus and the button is visible and
@@ -328,10 +330,14 @@ def Press(target, mouse=False):
 	A mouse press may also click a TextEdit, to give it the key focus before a "type"
 	(clicking a button takes the focus from it, as for a player). Posted clicks once seemed lost in the
 	menus; the cause was the doubled MenuTick timer (task chargen-press-mouse-click). The step's default
-	is mouse; "mouse": false keeps the F12 path."""
+	is mouse; "mouse": false keeps the F12 path.
+	right ("right": true on the step): a right click instead (a mouse press only), for a button's
+	OnRightPress, e.g. a store row's item info (store-harness-helpers)."""
 	from GUIDefines import IE_GUI_VIEW_INVISIBLE, IE_GUI_VIEW_DISABLED
 	from GUIClasses import GButton, GTextEdit
 	alias, which = target
+	if right and not mouse:
+		return "a right press needs the mouse path (drop \"mouse\": false)"
 	win = GemRB.GetView(alias)
 	if not win:
 		return "no window " + alias
@@ -371,7 +377,7 @@ def Press(target, mouse=False):
 			return "button centre (%d,%d) is off the screen" % (x, y)
 		_Sentinel(win)
 		Emit("click", at="%s/%s" % (alias, which), dx=x - sw // 2, dy=y - sh // 2, w=sw, delay=100, then="f11", hold=0,
-		     win=[f["x"], f["y"], f["w"], f["h"]])
+		     win=[f["x"], f["y"], f["w"], f["h"]], right=bool(right))
 		return None
 	# GEM_FUNCTIONX(12): window hotkeys run before the focused control (a TextEdit) sees the key; binding
 	# it again in the same window replaces the old one, stale ones in other windows never get the key
@@ -600,6 +606,40 @@ def Aim(cur, now):
 	S["wait_until"] = now + cur.get("time", 2000) / 1000.0
 	if cur.get("recenter", True):
 		S["recenter"] = S["wait_until"]       # follow the party again once the click is done
+
+
+def ViewAt(cur, now):
+	"""Blocking part of a "view" step: is the view centred on the step's point (after GameControl's edge
+	clamp, ViewCentre)? GUIScript cannot read the viewport, so read it as Aim does: the mouse rests on the
+	window centre (AimHover), and GetAreaInfo gives the area point under it, or, when SDL's WM_MOUSELEAVE
+	garbage put the mouse on the client's top left, the view origin (+ half the window = the centre). Passes
+	once either reading is within AIM_EST_TOL of the estimate ("not": true, once neither is); retries every
+	tick until "timeout" ms, then records the expect as failed."""
+	from GUIDefines import SV_WIDTH, SV_HEIGHT
+	a = S["view"]
+	info = GemRB.GetAreaInfo()
+	m = (info["PositionX"], info["PositionY"])
+	w, h = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
+	x, y = cur["view"]
+	est = ViewCentre(x, y, w, h, _aim_mwinh[0]) or (x, y, 0)
+	bottom = est[2]
+
+	def near(p):   # by the bottom edge the message window's height also moves the centre down (see Aim)
+		return abs(p[0] - est[0]) <= AIM_EST_TOL and (abs(p[1] - est[1]) <= AIM_EST_TOL
+		                                               or (bottom and est[1] <= p[1] <= y + AIM_EST_TOL))
+
+	# judge a view that stands still only: EndDialog pans back at DIALOG_MOVE_SPEED, and a reading taken on the
+	# way came within 127 px of the target (ds2_request_codes)
+	a["run"] = a.get("run", 0) + 1 if m == a.get("m") else 0
+	a["m"] = m
+	tl = (m[0] + w // 2, m[1] + h // 2)
+	on = near(m) or near(tl)
+	want = not cur.get("not")
+	if (on != want or a["run"] < AIM_STILL_TICKS - 1) and now <= a["deadline"]:
+		return
+	del S["view"]
+	Emit("expect", label=cur.get("label", "view %s [%d.%d]" % ("not on" if not want else "on", x, y)),
+	     ok=on == want, mouse=m, est=list(est[:2]), still=a["run"])
 
 
 OFF_AREA_X = 8   # game pixels from the window's left edge: left of the area once the view is at its west edge
@@ -1265,6 +1305,9 @@ def _Tick():
 	if cur and "do" in cur and "off_area" in S:
 		DoOnArea(cur, now)
 		return
+	if cur and "view" in cur and "view" in S:
+		ViewAt(cur, now)
+		return
 
 	S["step"] += 1
 	if S["step"] >= len(steps):
@@ -1433,6 +1476,11 @@ def _Tick():
 			Emit("fail", step=S["step"], msg="py: %s: %s (at %s)" % (type(e).__name__, e, where))
 		S["wait_until"] = now + st.get("time", 800) / 1000.0
 		return
+	if k == "view":  # expect: the view is centred on an area point (ViewAt); the step moves nothing
+		AimHover()
+		S["view"] = {"deadline": now + st.get("timeout", 3000) / 1000.0}
+		S["wait_until"] = now + 0.5
+		return
 	if k == "expect":
 		ok = Eval([st["expect"]] if isinstance(st["expect"], str) else st["expect"])
 		Emit("expect", label=st.get("label", st["expect"]), ok=bool(ok))
@@ -1472,7 +1520,7 @@ def _Tick():
 	if k == "press":
 		# press a button of an in-game window (e.g. ["DSPAUSE", "Save game"]), as the menu step does; a
 		# press that quits to the start menu (the pause menu's Main menu) acts as a "to_menu" step
-		err = Press(st["press"], st.get("mouse", S["sc"].get("press_mouse", True)))
+		err = Press(st["press"], st.get("mouse", S["sc"].get("press_mouse", True)), st.get("right", False))
 		if err:
 			Emit("fail", step=S["step"], msg="press %s: %s" % (st["press"], err))
 			Finish("press failed")

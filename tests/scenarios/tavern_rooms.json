@@ -113,7 +113,17 @@
       "wait": 1000
     },
     {
-      "py": "import GUISTORE\nfrom ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\nassert GUISTORE.S['view'] == GUISTORE.RENT, GUISTORE.S['view']\ntext = GUISTORE.HarnessRent(3)\nassert GemRB.GameGetPartyGold() == 40, GemRB.GameGetPartyGold()\nassert GemRB.GetPlayerStat(1, IE_HITPOINTS) == GemRB.GetPlayerStat(1, IE_MAXHITPOINTS), (GemRB.GetPlayerStat(1, IE_HITPOINTS), GemRB.GetPlayerStat(1, IE_MAXHITPOINTS))\nassert 'fully healed' in text, text\nGUISTORE.CloseStoreWindow()",
+      "py": "import GUISTORE\nassert GUISTORE.S['view'] == GUISTORE.RENT, GUISTORE.S['view']",
+      "label": "an inn opens on Rooms"
+    },
+    {
+      "press": ["WIN_STORE", 13]
+    },
+    {
+      "press": ["WIN_STORE", 2]
+    },
+    {
+      "py": "import GUISTORE\nfrom ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\ntext = GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText()\nassert GemRB.GameGetPartyGold() == 40, GemRB.GameGetPartyGold()\nassert GemRB.GetPlayerStat(1, IE_HITPOINTS) == GemRB.GetPlayerStat(1, IE_MAXHITPOINTS), (GemRB.GetPlayerStat(1, IE_HITPOINTS), GemRB.GetPlayerStat(1, IE_MAXHITPOINTS))\nassert 'fully healed' in text, text\nGUISTORE.CloseStoreWindow()",
       "label": "an inn opens on Rooms and a Royal room (restheal.2da = 0) heals to full HP"
     }
   ]

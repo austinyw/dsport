@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream: HasInnateAbility checks the Sender, its own function is never registered'
 description: 'The user pushes pr-hasinnateability and opens the issue and PR prepared by upstream-hasinnateability-unused; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 3
 size: XS
 depends_on: [/tasks/upstream-hasinnateability-unused.md]
@@ -18,6 +18,9 @@ generated:
 # Push and open the PR: Upstream: HasInnateAbility checks the Sender, its own function is never registered
 
 Second half of the two-task shape ([GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md), "Who does what"): [upstream-hasinnateability-unused](/tasks/upstream-hasinnateability-unused.md) prepares the commit and texts.
+
+## Result (2026-12-06)
+Submitted by the user: issue https://github.com/gemrb/gemrb/issues/2640, PR https://github.com/gemrb/gemrb/pull/2641, **merged 2026-12-06** by lynx (merge `51fd8ca3e`), issue closed. PR head `1493343de` = local `pr-hasinnateability`; the issue ends with `A fix is ready: PR #2641.` Recorded in [GemRB reference](/reference/gemrb-reference.md) ([upstream-pr-sync-1206](/tasks/upstream-pr-sync-1206.md)).
 
 ## Goal
 The PR for `pr-hasinnateability` is open on github.com/gemrb/gemrb, with its issue, and both links are recorded.

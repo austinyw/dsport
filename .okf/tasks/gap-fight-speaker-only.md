@@ -3,11 +3,12 @@ type: task
 title: 'DS1 translation gap: FIGHT turns only the speaker hostile (40 sites)'
 description: 'DS FIGHT starts a combat at a cell (every creature of the group fights); the port maps it to Enemy() on the speaker only.'
 status: draft
-task_state: open
+task_state: done
+verify: [fight_no_spurious_enemy]
 priority: 5
 size: M
 depends_on: []
-touches: [tools/translate/actions.py, tests/scenarios]
+touches: [tools/translate/actions.py, tests/scenarios/fight_no_spurious_enemy.json, .okf/gameplay/allegiance-hostility.md]
 tags: [translation, ds1, todo-gap, combat]
 generated:
   by: claude-code/claude-opus-5-5
@@ -31,3 +32,6 @@ generated:
 
 ## Done when
 FIGHT turns the whole group hostile (group before/after count in the result line), the scenario and `harness.py --all` pass.
+
+## Result (2026-12-06)
+Confirmed from `ref/opends/docs/reference/combat-flow.md` §3 (DS1 `0xacfb` -> `ovr22:0x30b`, DS2 `0xd70c` -> `ovr19:0x4a0`) that GPL `FIGHT` (opcode `0x35`) never changes any creature's allegiance: it only switches DS from exploration mode into turn-based combat mode (`GSTATE[0x19] = 1`) and starts combat music when a hostile is already present (scripts always call `REQUEST(18, ...)` beforehand, which already maps to `ChangeEnemyAlly` + `AL<oid>` across all copies). Mapped `FIGHT` in `tools/translate/actions.py` to `[], None` (keeping termination in `dlgbuild`/`bafbuild`/`core`), removing the spurious `Enemy()` on `Myself` that broke fleeing summoners like `DS194` (`G05801C3`, `GPL 58@0x033e`), and documented it in `.okf/gameplay/allegiance-hostility.md`. `todo_summary.py`: DS1 **1685 -> 1609** (-76; both `FIGHT` TODO groups -> 0), DS2 **4642 -> 4538** (-104; both `FIGHT` TODO groups -> 0). Proved `tests/scenarios/fight_no_spurious_enemy.json` (main FAIL 3/4, head PASS 4/4); DS1 `harness.py --all` 150/150, DS2 `harness.py --all --ds2 -j 2` 25/25.

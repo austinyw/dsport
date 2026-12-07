@@ -3,7 +3,7 @@ type: task
 title: 'Measure carried tokens of the upstream pages after the checklist'
 description: 'After a few days of worker runs, check with token_report.py whether upstream sessions read the short checklist instead of paging through gemrb-upstream-mrs.md, and record the figure.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 6
 size: S
 parent: upstream-mrs-checklist

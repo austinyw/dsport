@@ -3,7 +3,8 @@ type: task
 title: 'Drop the local live-test shims from gemrb_build.py once upstream runs the suites on Windows'
 description: 'After pr-live-tests-windows is merged upstream, remove tools/gemrb_live_tests.cmake (CMAKE_PROJECT_INCLUDE) and fix_tester_cfg from tools/gemrb_build.py.'
 status: draft
-task_state: open
+task_state: rejected
+rejected_reason: 'Not related to the port and not critical (user, 2026-12-06; user-answers-2026-12-06c)'
 priority: 9
 size: XS
 depends_on: [/tasks/upstream-live-tests-windows-submit.md]

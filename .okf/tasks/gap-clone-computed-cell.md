@@ -3,11 +3,12 @@ type: task
 title: 'DS1 translation gap: CLONE / TRAP / PLACE_OBJECT at a computed cell or of a computed object (68 sites)'
 description: 'CLONE at a cell held in lnum/gname (51), CLONE of NUMTONAME(lnum) (12), TRAP and PLACE_OBJECT at a computed cell (5).'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: []
-touches: [tools/translate/actions.py, tests/scenarios]
+touches: [tools/translate/actions.py, tests/scenarios/clone_getxy_dialog.json]
+verify: [clone_getxy_dialog]
 tags: [translation, ds1, todo-gap]
 generated:
   by: claude-code/claude-opus-5-5
@@ -30,3 +31,6 @@ generated:
 
 ## Done when
 The group shrinks (before/after count from `tools/todo_summary.py ds1` in the result line), a scenario for the most common form passes, and `harness.py --all` passes.
+
+## Result (2026-12-06)
+Updated `tools/translate/actions.py` to persist `GETXY` across dialog states via `_reg_getxy`, fall back to `Player1` (event cell) in `_create_at` and `PLACE_OBJECT` for `(gname[1]+dx, gname[2]+dy)` without a prior `GETXY`, handle `_cell_offset` in `PLACE_OBJECT`, use `_static_object_id` in `CLONE`, and avoid double-logging failed `CLONE`-in-`ACCUM` TODOs. `todo_summary.py`: DS1 **1836 → 1788** sites (-48; `CLONE` computed cell 45→37, `CLONE` computed object/count 12→3, `PLACE_OBJECT` 3→0), DS2 **4689 → 4674** sites (-15). Added and proved `tests/scenarios/clone_getxy_dialog.json` (`--prove`: main FAIL 1/2, branch PASS 2/2 in 15s); DS1 `harness.py --all` 144/144 (815s), DS2 `--all --ds2` 24/24 (737s + 396s reruns of `ds2_death_clone_loot`, `ds2_death_give`).

@@ -3,7 +3,7 @@ type: task
 title: 'Draw the Lightning Bolt box'
 description: 'Since spell-area-line-centred the Lightning Bolt PRO is a GemRB wall (PEF_WALL) with no visual: only the per-target hit effect shows. Give it a bolt along its box as DS1 draws it.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 9
 size: S
 parent: spell-area-line-centred

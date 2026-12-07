@@ -3,7 +3,7 @@ type: task
 title: 'DS1: Hold Undead holds undead only'
 description: 'DSSP032 Hold Undead holds any creature: the port does not mark undead CREs. DS1 holds undead only (record flags 0x4200).'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-scroll-spells-spl
 priority: 5
 size: S

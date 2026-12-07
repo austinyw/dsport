@@ -3,7 +3,7 @@ type: task
 title: 'DS2 REQUEST 23/24/40: add, test and remove conditions'
 description: 'REQUEST 23 (ADD_CONDITION), 24 (HAS_CONDITION) and 40 (REMOVE_CONDITION) put, test and clear a DS2 condition (35 Afraid, 69 Paralyzed, 70 Petrified, 91 Slowed, ...) on objects; map them onto the condition effects spells.py already builds.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-request-codes-rest
 priority: 5
 size: M

@@ -3,7 +3,7 @@ type: task
 title: 'DS2 spells: does Petrified end with its timer (Prismatic Spray 0 rounds, Prismatic Wall L turns)?'
 description: 'DS2.EXE gives Prismatic Spray''s Petrified a 0 duration and Prismatic Wall''s L turns; the port petrifies for good. Trace condition 70''s handler.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-spell-durations-exe
 priority: 7
 size: M
