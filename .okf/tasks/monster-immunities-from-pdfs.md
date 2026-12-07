@@ -1,0 +1,60 @@
+---
+type: task
+title: 'Monster immunities and resistances from the 2e PDFs (backstab, weapons, spells, elements, ...)'
+description: 'Read the stat-block pages of the Dark Sun monster books (and the other 2e monster books) for each creature the port has: backstab immunity, "+N weapon to hit", magic resistance, immunities to spells, poison, psionics or elements, regeneration and other special defenses. Write them to a reference concept, mapped to DS1/DS2 creatures, with the GemRB mechanism for each kind.'
+status: draft
+task_state: open
+priority: 4
+size: M
+depends_on: []
+touches: [.okf/reference/2e-dark-sun/monster-defenses.md]
+tags: [rules, creatures, ds1, ds2, 2e]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-07T18:45:00Z
+---
+
+# Monster immunities and resistances from the 2e PDFs
+
+**Opened (user, 2026-12-07):** "determine from the pdf texts which monsters are immune to backstab or have other
+immunities/resistances, or anything else."
+
+## Goal
+One reference concept that says, for each monster the port uses, what the 2e books give it beyond its basic stats:
+- backstab immunity, including "no discernible back" or amorphous creatures
+- weapon limits: "+1 or better to hit", silver or iron only, blunt or edged only
+- magic resistance %
+- immunities: sleep, charm, hold, fear, poison, disease, death magic, mind-affecting psionics
+- elemental resistance or vulnerability: fire, cold, electricity, acid
+- regeneration, invisibility, gaze attacks, level drain, and other "SPECIAL DEFENSES" / "SPECIAL ATTACKS"
+
+Each fact cites a book and PDF page, so a later conversion task applies it without reopening the books.
+
+## Sources
+- Per-page text: `work/2e-text/<book>/p####.txt` (main checkout).
+- Stat-block page index: [Monster stat-block pages](/reference/2e-dark-sun/monsters.md) (`tools/pdf_index.py
+  --monster-list`, task [2e-monsters-reference](/tasks/2e-monsters-reference.md)). The fields to read are
+  SPECIAL ATTACKS, SPECIAL DEFENSES and MAGIC RESISTANCE, plus the "Combat:" paragraph that explains them.
+- Then the non-Dark-Sun books: Monster Manual II, the 2e archive's Monstrous Manual, and the 4e Creature Catalog
+  only as a cross-check, since it is a different edition.
+
+## Do
+1. List the port's creatures: the DS1 and DS2 CRE names and kinds in `work/ds1/src/creatures`, `work/ds2/src/...`
+   and `names.yaml`. Match each to a 2e monster, and list the ones with no 2e entry.
+2. For each matched monster, extract the defenses above with book and page. Keep it to facts, not transcribed
+   stat blocks.
+3. For each kind of defense, find what GemRB already offers (Prefer GemRB, AGENTS.md). Look it up first
+   (`tools/kb.py`, gemrb-facts, the GemRB bundle): CRE resistance stats, magic resistance, effect immunities,
+   weapon-enchantment requirements, a backstab protection opcode or flag, if one exists. Note which kinds have
+   no mechanism.
+4. Compare with what DS1/DS2 actually did, where the original data says (opends decodes, the creature files'
+   flags). The port follows DS1/DS2 numbers where they exist and the 2e books where the games are silent
+   ([Dark Sun way or GemRB way](/decisions/ds-vs-gemrb.md)).
+5. Write `.okf/reference/2e-dark-sun/monster-defenses.md`: a table of creature -> defenses -> source -> GemRB
+   mechanism, plus a short list of the defenses with no mechanism.
+6. File follow-up tasks to apply the defenses to the CREs, one per mechanism or per game. Leave those out of this
+   task: it only gathers.
+
+## Done when
+The concept lists every port creature with a 2e match and its defenses (with pages), the unmatched creatures, and
+the GemRB mechanism or "none" per defense kind, and the follow-up tasks to apply them are filed.
