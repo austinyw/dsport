@@ -3,7 +3,8 @@ type: task
 title: 'Push and open the PR: #-delimited merged-string parameters lose their context'
 description: 'The user pushes pr-text-merged-hash-strings and opens the issue and PR prepared by upstream-text-merged-hash-strings; a short session records the links.'
 status: draft
-task_state: open
+task_state: rejected
+rejected_reason: 'Not related to the port and not critical (user, 2026-12-06; user-answers-2026-12-06c)'
 priority: 4
 size: XS
 parent: upstream-text-parser-review-leftovers
