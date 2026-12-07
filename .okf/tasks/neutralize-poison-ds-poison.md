@@ -3,7 +3,7 @@ type: task
 title: 'Neutralize Poison does not stop the port''s DS Poison spell'
 description: 'The Poison spell (DSSP120) kills by a delayed 1000 damage, which Neutralize Poison (opcode 11) does not remove.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: temple-services
 priority: 4
 size: S
@@ -25,3 +25,8 @@ Buying Neutralize Poison from Linara (task temple-services) should save a charac
 
 ## Done when
 A scenario: Poison on a PC, Neutralize Poison bought before the count runs out, the PC lives.
+
+## Result (2026-12-06)
+`tools/spells.py` DSSP119 Neutralize Poison now carries, after opcode 11, opcode 321 `RemoveEffectsByResource` with resource DSSP120 and parameter 2 = 0 (all timings). GemRB's `fx_remove_effects` -> `EffectQueue::RemoveAllEffects(res, MAX_TIMING_MODE + 0)` marks every effect whose source is DSSP120 expired, the delayed (timing 4) 1000 damage included; the next game tick drops it. The port's `gemrb/override/effects.ids` (bg2 copy) maps 0x141. `spells.py --selftest` checks the two effects (ok, 41 DS1 / 57 DS2 spells). Poison itself is unchanged (no `STATE_POISONED`), so other poison cures (none in DS1 yet) would not see it.
+
+Scenario `neutralize_poison_ds_poison`: Player1 and Player2 (save vs death 30) take DSSP120 (`CountEffects` Damage from DSSP120: [1, 1]); Player1 buys Neutralize Poison at Linara's store (talk DS118, row 13, Heal, 200 -> 140 gold); after the store closes the count is [0, 1]; when the 10 rounds run out Player2 dies and Player1 lives. `harness.py --prove neutralize_poison_ds_poison`: main's game FAIL, this build PASS (81 s).
