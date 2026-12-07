@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: Detonate breaks an item, Inertial Barrier stops missiles'
 description: 'Two Psychokinesis effects the SPLs only approximate: Detonate also breaks the target''s most breakable item (80F5:1F4B), and Inertial Barrier (Prot Missile 28) stops every missile, where the port gives AC +10 against missiles.'
 status: draft
-task_state: proposed
+task_state: open
 parent: psionics-effects-psychokinesis
 priority: 5
 size: S

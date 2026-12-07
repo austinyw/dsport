@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 8cfd312c: **1609** untranslated GPL sites (-76 since b8fc84a1); 566 conditions assumed true, 390 bodies skipped. Biggest: condition: comparison (...) 421, assignment not expressible 310, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at 9637a958: **4538** untranslated GPL sites (-104 since b8fc84a1); 1182 conditions assumed true, 845 bodies skipped. Biggest: assignment not expressible 974, condition: comparison (...) 899, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 658 of 892 tasks done (+72 done, +72 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 659 of 893 tasks done (+73 done, +73 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -27,6 +27,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 scenarios time out under machine load: D2RG44 load stall (ds2_death_give, ds2_journal_end) and slow starts (ds2_allegiance)](ds2-d2rg44-load-hang.md) - Since about 02:30 on 2026-12-06, with 8-16 GemRB instances running, ds2_death_give and ds2_journal_end stall entering D2RG44 past their timeouts and ds2_allegiance reaches ready at 53 s of its 60 s; main fails the same way. Find out where the time goes and make the DS2 suite pass at the machine's slot cap. Merged with harness-ds2-load-timeout and ds2-d2rg44-load-timeout (2026-12-06). (P1, M)
 * [DS2: D2RG44 creature scripts of 27-60 MB freeze the game for minutes on entry](ds2-temple-creature-script-size.md) - DS438.BCS is 60 MB, and 13 more DS2 scripts are over 5 MB (438 MB in all). Most of it is clone allegiance lines repeated thousands of times. Entering the Temple of the Cosmos (D2RG44) parses them byte by byte and hangs for 2-6 minutes, so ds2_journal_end runs past its 360 s timeout. (P2, M)
 * [Board: name the actual scenario files in tasks that touch bare tests/scenarios](touches-name-scenario-files.md) - 52 ready tasks list the whole tests/scenarios folder in touches, so one held scenario file blocks all of them; name the files instead. (P2, M)
+* [custom_party_chargen uses the real portrait and name controls; drop the test-only chargen entry points](chargen-harness-entry-points.md) - DSCharGenScreens.py ships SelectPortrait and SetCharacterName, called only by custom_party_chargen.json, which set the portrait and name without pressing the controls. (P3, S)
 * [Death: DS1 knocks a PC out at 0 HP and kills at -10; the port kills at 0](death-unconscious-band.md) - DS1: 0 HP = unconscious (dying), -10 or less = dead, and damage of HP + 10 or more kills outright. GemRB (BG2) kills at 0 HP. The user decides which way the port goes; then build it. (P3, M)
 * [Drop the empty drmtxt2.2da once GemRB ships the rest-dream null check](drmtxt2-override-remove.md) - The port ships an empty gemrb/override/drmtxt2.2da only so Game::RestParty does not crash; once the upstream fix is in the GemRB the port ships, remove it and rerun rest_clock. (P3, S)
 * [DS2: scenario for the D2RG43 portal to D2RG44 (GPL 20@0x0561)](ds2-portal-d2rg44-scenario.md) - area_reach shows D2RG43 -> D2RG44 (S02098C2), and the portal dialog S020FFAE's bit clear now translates, but no scenario walks through the portal: after the stairs dialog brings the party to D2RG43, jump / LeaveAreaLUA / click steps leave the party frozen at the arrival point, and with a start position GiveItemCreate of the relics left PartyHasItem false. (P3, S)
@@ -98,6 +99,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Loot window in the bone frame](loot-window-bone-frame.md) - Give the container (ground pile, corpse, chest) window the DS2 bone frame instead of the GemRB demo look. (P5, M)
 * [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
 * [Notes and item pop-ups on the paper frame](note-window-paper-frame.md) - Show readable items (scrolls, letters, decrees) and item descriptions on the DS2 torn-parchment sheet, and look for other text windows it suits (journal, text screens). (P5, M)
+* [Psionics: Detonate breaks an item, Inertial Barrier stops missiles](psionics-pk-detonate-break-missile-stop.md) - Two Psychokinesis effects the SPLs only approximate: Detonate also breaks the target's most breakable item (80F5:1F4B), and Inertial Barrier (Prot Missile 28) stops every missile, where the port gives AC +10 against missiles. (P5, S)
 * [Art: compare upscalers on a sample of portraits, tiles and icons](art-upscale-trial.md) - Render the same sample (portraits, one areas tiles, item icons, a UI panel) with the current 3x nearest-neighbour and with better scalers, side by side, so the user can pick the method for the rest of the art. (P6, M)
 * [DS1 Start game: offer the default party first, as DS1 does](ds1-default-party-new-game-pick.md) - DS1 gives a game started with an empty party its default party (Gerakis, K'Ratchek, Cermak, Cilla). The port added it as party 6 of the picker; decide whether it becomes the picker's first or only choice. (P6, S)
 * [DS1 default party: identify and teach Cilla's spells and K'Ratchek's psionic powers](ds1-default-party-powers-spells.md) - The DS1 USE captures show Cilla 4 mage and 11 cleric level-1 spells and K'Ratchek 1 metabolic power, as icons only; the SEGOBJEX records hold none. Identify them and give them to party 6. (P6, M)
@@ -215,16 +217,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 PCs: show the full-figure picture DS2 uses instead of a D2Pnnn face](ds2-pc-figure-portraits.md) - DS2 gives its PCs no face portrait (party list: standing figure, inventory: full-figure picture). Find that figure art in RESOURCE.GFF and decide with the user whether DS2 PCs wear it (or a face) as their GemRB portrait. (P6, M)
 * [DS2 area transition progression cinematics](ds2-area-transition-cinematics.md) - Turn Dark Sun 2 area-transition voicelines and static images into brief one-shot cinematics that play at specific progression intervals instead of repeating on every transition. (P7, M)
 * [Upstream PR (only if verifiable): point parameters step over the end of the string](upstream-text-point-param-overrun.md) - GenerateActionCore and GenerateTriggerCore skip "[", "." and "]" of a point with a blind src++, so a point at the end of the text steps past the NUL. Commit kept on pr-text-point-param-overrun; no visible effect on a stock setup yet, so no PR until one is found. (P7, S)
-
-## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
-
-`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
-
-### ds1
-* [Psionics: Detonate breaks an item, Inertial Barrier stops missiles](psionics-pk-detonate-break-missile-stop.md) - Two Psychokinesis effects the SPLs only approximate: Detonate also breaks the target's most breakable item (80F5:1F4B), and Inertial Barrier (Prot Missile 28) stops every missile, where the port gives AC +10 against missiles. (P5, S, from psionics-effects-psychokinesis)
-
-### other
-* [custom_party_chargen uses the real portrait and name controls; drop the test-only chargen entry points](chargen-harness-entry-points.md) - DSCharGenScreens.py ships SelectPortrait and SetCharacterName, called only by custom_party_chargen.json, which set the portrait and name without pressing the controls. (P3, S, from store-harness-helpers)
 
 ## Done
 
@@ -547,6 +539,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [User triage 2026-12-06: promote 43 proposed tasks, reject 4](user-answers-2026-12-06.md) - Record the user's answer on the 47 proposed follow-ups: all promoted except upstream-library-mode-hooks, the two Win32 VFS nits and the duplicate ship-next-trigger-object. (P3, XS)
 * [User answers 2026-12-06 (b): default party pick, Wall of Fog, drop the BG:EE reverb PR, area-spell AI, upstream scope](user-answers-2026-12-06b.md) - Record the user's answers to the decisions left after the triage, and the new rule that upstream work is limited to what the port needs or what is critical. (P3, XS)
 * [User answers 2026-12-06 (c): drop the upstream tasks unrelated to the port](user-answers-2026-12-06c.md) - Apply the new upstream scope rule (port-related or critical only) to the live upstream tasks: 12 dropped plus the port-side task that waited on one of them; the port-related ones and the three text-parser overrun ones kept. (P3, XS)
+* [User answers 2026-12-06 (d): promote chargen-harness-entry-points and psionics-pk-detonate-break-missile-stop](user-answers-2026-12-06d.md) - The user promoted the two proposals workers filed during the 2026-12-06 triage. (P3, XS)
 * [Wall occlusion polygons](wall-occlusion.md) - Actors walk over baked-in walls; add WED wall polygons from the GMAP wall data. (P3, M)
 * [Clicks on the upper part of an object info point do nothing](well-click-dead-zone.md) - D1RG29 well 1250 (info point Obj1250_0, poly y 3969-4137): a click at (3297, 4053) neither moves the party nor starts W1250, while (3297, 4120) works. (P3, S)
 * [Make sure Windows work correctly signs commits](windows-commit-signing.md) - Verify and fix git commit signing for Windows-side sessions (Claude Code on PowerShell CLI and session.py finish on Windows). Claude Code only — do not take in Gemini/Antigravity (WSL). (P3, S)
