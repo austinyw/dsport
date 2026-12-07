@@ -3,7 +3,7 @@ type: task
 title: 'DS1 default party: AC 8 0 6 4 as the captures show'
 description: 'The port gives DS1''s default party AC 10 10 10 10; DS1 shows 8 0 6 4 (Gerakis, K''Ratchek, Cermak, Cilla). Needs the DEX AC table, the thri-kreen''s natural AC 5 and Cilla''s worn piece.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-starting-party-vs-captures
 priority: 6
 size: S

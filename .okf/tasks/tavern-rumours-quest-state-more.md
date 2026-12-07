@@ -3,7 +3,7 @@ type: task
 title: 'Teaquetzl and Draj rumours follow the quest state'
 description: 'Give the Teaquetzl (DSRUMTEA) and Draj fields (DSRUMDRJ) rumours that describe the world before the party acts quest-flag triggers and after-the-fact variants, as Gedron has.'
 status: draft
-task_state: proposed
+task_state: open
 parent: tavern-rumours-quest-state
 priority: 7
 size: S

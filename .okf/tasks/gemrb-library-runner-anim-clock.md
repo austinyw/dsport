@@ -3,7 +3,7 @@ type: task
 title: 'Library runner: advance actor animations on game ticks, so deaths and attacks finish headless'
 description: 'GemRB animations advance by wall-clock time (Animation::NextFrame, GetMilliseconds) and only while drawing (Actor::UpdateDrawingState). Headless, a killed creature stays in IE_ANI_DIE and never becomes STATE_DEAD, and a melee attack never reaches its hit frame. Find a way to step animations per game tick in tools/lib_ticks/logic_runner.cpp.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gemrb-library-logic-runner-build
 priority: 5
 size: M

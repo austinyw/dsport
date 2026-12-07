@@ -3,7 +3,7 @@ type: task
 title: 'Re-check the READ FIRST pitfalls line after 10 runs that got one'
 description: 'Only 1 of 36 worker runs got a pitfalls line by 2026-12-06; once about 10 runs have one, measure again whether it is opened and right, and tune or drop kb.pitfall_hits.'
 status: draft
-task_state: proposed
+task_state: open
 parent: read-first-pitfalls-usage
 priority: 4
 size: S

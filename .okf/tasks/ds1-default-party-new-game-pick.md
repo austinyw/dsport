@@ -3,7 +3,7 @@ type: task
 title: 'DS1 Start game: offer the default party first, as DS1 does'
 description: 'DS1 gives a game started with an empty party its default party (Gerakis, K''Ratchek, Cermak, Cilla). The port added it as party 6 of the picker; decide whether it becomes the picker''s first or only choice.'
 status: draft
-task_state: proposed
+task_state: needs-user
 parent: ds1-starting-party-vs-captures
 priority: 6
 size: S

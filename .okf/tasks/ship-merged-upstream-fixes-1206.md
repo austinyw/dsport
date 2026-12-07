@@ -22,7 +22,7 @@ Second round of [ship-merged-upstream-fixes](/tasks/ship-merged-upstream-fixes.m
 - Cherry-pick with `-x` from the PR head commits (not the merges) onto `D:\Downloads\gemrb\gemrb-wt\ship` (now `db591ffa3`), in merge order: #2620 `debb64df5`, then #2647 (`pr-bcs-truncated-eof`, `900dfe4c8`, stacked on #2620), #2616 (`f65b4695f`, `93a1d54c8`), #2626 (`pr-makedirectories-drive-root`, 2 commits to `f7f4505d9`), #2628 `bb414ac8f`, #2632 `df8fd3bdd`, #2634 `31b558e2f`, #2637 `1ee9b571d`, #2639 `31bd34e3e`, #2641 `1493343de`, #2645 `e71001db2`. Skip #2630 (`a09249002` is already on `ship`). Resolve conflicts against 0.9.5 and note any commit that needs a backport change (#2616 changed `TF_*` into an enum; #2628 is CMake only).
 - With no GemRB running: `tools/gemrb_build.py D:\Downloads\gemrb\gemrb-wt\ship ship`, then `harness.py --all` and `--all --ds2` on main's game.
 - Record the new `ship` head and its commits in [Building GemRB from source](/reference/gemrb-source-build.md), "The ship build".
-- File a workaround-drop task for each port workaround these fixes make unneeded (for example the HaveAnySpells or equip-shield ones, if the port has any), and set [ship-next-trigger-object](/tasks/ship-next-trigger-object.md) `done` pointing here.
+- File a workaround-drop task for each port workaround these fixes make unneeded (for example the HaveAnySpells or equip-shield ones, if the port has any). ([ship-next-trigger-object](/tasks/ship-next-trigger-object.md) was rejected as a duplicate of this task, 2026-12-06.)
 
 ## Done when
 `ship-install` carries all eleven, both suites pass on it (known flakes aside), a probe BAF shows `NextTriggerObject(X) Range(Y,r)` measuring from X, and the reference lists the commits.

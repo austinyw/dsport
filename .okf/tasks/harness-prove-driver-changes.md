@@ -3,7 +3,7 @@ type: task
 title: 'harness --prove: prove a scenario that tests a change to the test driver'
 description: '--prove syncs the branch''s DSHarness.py and harness.py into the run on main''s game, so a scenario testing a driver fix passes on both sides and must claim covers_existing.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 4
 size: S
 parent: harness-dt-trace-stale-value

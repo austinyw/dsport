@@ -6,7 +6,7 @@ status: draft
 task_state: needs-user
 priority: 7
 size: M
-depends_on: [/tasks/creature-spell-weights.md, /tasks/ship-next-trigger-object.md]
+depends_on: [/tasks/creature-spell-weights.md, /tasks/ship-merged-upstream-fixes-1206.md]
 touches: [tools/dscombat.py, gemrb/baf/DSCOMBAT.baf, tests/scenarios/]
 tags: [combat, creatures, spells, ai]
 generated:
@@ -35,5 +35,5 @@ A scenario shows a monster caster not casting an area spell where it would mostl
 - Not expressible even then: DS's HP sums (enemy HP less friendly HP over the area) and the 5x5 cell search. The port would compare presence, not HP. Also open, and doable natively now: each spell's range gate (`Range(NearestEnemyOf(Myself),n)` in the roll block) and stepping back before a cast. Both are filed as [creature-spell-range-stepback](/tasks/creature-spell-range-stepback.md) (proposed).
 
 ## Open questions (needs-user)
-1. Promote [ship-next-trigger-object](/tasks/ship-next-trigger-object.md) (cherry-pick #2616 onto `ship`, rebuild `ship-install`) and accept the first GemRB release with #2616 as the port's minimum? This task waits on it.
+1. (Cherry-picking #2616 onto `ship` is now part of [ship-merged-upstream-fixes-1206](/tasks/ship-merged-upstream-fixes-1206.md), open; `ship-next-trigger-object` was rejected as a duplicate, 2026-12-06.) Accept the first GemRB release with #2616 as the port's minimum? This task waits on it.
 2. Is "skip an area spell when any other creature of the caster's side is in its area" (a presence check, not DS's HP score) acceptable as the port rule? The alternative is an engine trigger that sums HP around a point, which would mean a new upstream PR.

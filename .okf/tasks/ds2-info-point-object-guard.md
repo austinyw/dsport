@@ -3,7 +3,7 @@ type: task
 title: 'DS2 handlers guarded by InMyArea of an info-point object never run'
 description: 'Translated handlers that act on a non-actor object (an info point, e.g. object 1014 in D2RG32) get InMyArea("DS1014") / !StateCheck guards, which are always false since no actor has that name; D2RG3202 (GPL 301) never fires. Drop or replace the guard for objects placed as info points.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-request-codes-rest
 priority: 4
 size: S

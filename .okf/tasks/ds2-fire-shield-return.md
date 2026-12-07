@@ -3,7 +3,7 @@ type: task
 title: 'DS2 Fire Shield: port the melee return (attackers take their damage again as fire)'
 description: 'DS2.EXE (file 0x5D1D1) hits a melee attacker of a Fire Shielded target with the same damage as fire; the port only halves fire and cold.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-spell-durations-exe
 priority: 8
 size: M

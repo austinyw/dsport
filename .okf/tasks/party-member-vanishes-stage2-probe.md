@@ -3,7 +3,7 @@ type: task
 title: 'party_member_vanishes: say which member is still in the pen when GN003 = 2 times out'
 description: 'The one -j4 GN003 timeout in party_member_vanishes (45 s, walk normally 8.5 s) left no trace of who stayed in the pen; add a per-member probe that only matters on failure.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 6
 size: S
 parent: arena-stage2-until-flaky

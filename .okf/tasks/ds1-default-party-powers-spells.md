@@ -3,7 +3,7 @@ type: task
 title: 'DS1 default party: identify and teach Cilla''s spells and K''Ratchek''s psionic powers'
 description: 'The DS1 USE captures show Cilla 4 mage and 11 cleric level-1 spells and K''Ratchek 1 metabolic power, as icons only; the SEGOBJEX records hold none. Identify them and give them to party 6.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-starting-party-vs-captures
 priority: 6
 size: M

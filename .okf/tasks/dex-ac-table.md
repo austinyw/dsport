@@ -3,7 +3,7 @@ type: task
 title: 'DEX AC and missile adjustment: the port ships an empty dexmod.2da'
 description: 'GemRB takes DEX AC (and missile to-hit, reaction) from dexmod.2da; the port uses the demo stub, so nobody gets a DEX adjustment. Write the AD&D table and settle whether DS monster AC already includes DEX.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-default-party-start-state
 priority: 4
 size: M

@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: a worn item with a non-armour animation code still replaces the shield overlay'
 description: 'After pr-equip-item-shield, Inventory::EquipItem still sends worn (SLOT_EFFECT_ITEM) items with a code that is not an armour level to UpdateShieldAnimation, and removing them never restores the shield; check whether any game relies on it before proposing a fix.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-equip-item-clears-shield
 priority: 8
 size: S
