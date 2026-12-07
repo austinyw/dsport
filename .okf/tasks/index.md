@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 27657a25: **1594** untranslated GPL sites (-15 since cd6b9fc9); 567 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 402, assignment not expressible 311, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at cd6b9fc9: **4538** untranslated GPL sites (no change since ?); 1182 conditions assumed true, 845 bodies skipped. Biggest: assignment not expressible 974, condition: comparison (...) 899, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 673 of 904 tasks done (+87 done, +84 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at b85b393a: **1594** untranslated GPL sites (no change since 27657a25); 567 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 402, assignment not expressible 311, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 97d2d90c: **4569** untranslated GPL sites (+31 since cd6b9fc9); 1185 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 986, condition: comparison (...) 896, condition: lnum[N] holds a value the engine computed 463.
+* **Progress**: 674 of 906 tasks done (+88 done, +86 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -31,7 +31,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Death: DS1 knocks a PC out at 0 HP and kills at -10; the port kills at 0](death-unconscious-band.md) - DS1: 0 HP = unconscious (dying), -10 or less = dead, and damage of HP + 10 or more kills outright. GemRB (BG2) kills at 0 HP. The user decides which way the port goes; then build it. (P3, M)
 * [DS2: scenario for the D2RG43 portal to D2RG44 (GPL 20@0x0561)](ds2-portal-d2rg44-scenario.md) - area_reach shows D2RG43 -> D2RG44 (S02098C2), and the portal dialog S020FFAE's bit clear now translates, but no scenario walks through the portal: after the stairs dialog brings the party to D2RG43, jump / LeaveAreaLUA / click steps leave the party frozen at the arrival point, and with a start position GiveItemCreate of the relics left PartyHasItem false. (P3, S)
 * [DS2: several USEWITH registrations on one object (door 2974 wards)](ds2-usewith-multi-item.md) - Door 2974 in D2RG32 gets four USEWITH registrations (GPL 146@0x04fe-0x051f, items 30000/30002/30001/30003, all to GPL 137@0x0001), translated as handlers 1-4 guarded by TW2974 = k; TW2974 holds one value, so the area init leaves it at 4 and handlers 1-3 never run. Nothing sets UW2974 either: the door has no W entry, so no ward can be removed in play. (P3, M)
-* [DS1 translation gap: comparisons on engine registers gname[1]/[2]/[4]/[10] (~140 sites)](gap-cond-event-registers.md) - The biggest uncovered part of `condition: comparison`: tests of the event cell (gname[1]/[2]), the current region (gname[4]) and gname[10] against constants. (P3, M)
 * [Harness: map clicks failed on main for ~40 min (aim: view, SDL mouse garbage off the corner); cause unknown](harness-aim-real-cursor.md) - On 2026-12-05 ~14:30-15:10 every aimed map click missed on main too; SDL's hidden-desktop mouse garbage sat 390 px off the centre. It cleared by itself. Find what makes the garbage move, or make clicks independent of it. (P3, M)
 * [harness combat expects can match an exact attack result](harness-combat-result-exact.md) - A combat expect "result": "Hit" also matches "Critical Hit", so bout_pacing cannot cap a non-critical rampager hit at 12 (2d6). (P3, S)
 * [Harness: run window-free scenarios on SDL's dummy video driver (no window, no GPU)](harness-dummy-video.md) - A probe (2026-12-05) ran 55 DS1 scenarios on a no-OpenGL GemRB with SDL_VIDEODRIVER=dummy: 55/55 pass, 9% less time, no window at all. Make it a harness mode, used automatically for scenarios that send no window input, so each run costs less and more workers fit. (P3, M)
@@ -211,6 +210,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds1
+* [DS1 translation gap: event-cell (gname[1]/[2]) and region (gname[4]) comparisons without a static value](gap-cond-event-cell-region.md) - Comparisons of the event cell gname[1]/[2] where no GETXY precedes (talk/use handlers, dialogs) and of the region gname[4] in scripts shared by several regions stay TODO. (P3, M, from gap-cond-event-registers)
+* [Translation gap: party money compared with a computed value (gname[10] < lbignum/lnum)](gap-cond-money-computed.md) - Money tests against a local (`gname[10] < lbignum[0]`, `gname[10] >= lnum[0]`) stay TODO in DS1 (8 unique sites) and DS2 (GPL 122/129/144). (P4, S, from gap-cond-event-registers)
 
 ### ds2
 * [DS2 AI: apply the heal-spell decision (Cure, Heal, Steal Breath) in DSCOMBAT](ds2-ai-heal-apply.md) - Carry out the user's answer in ds2-ai-heal-ally. DS2's combat AI has no ally-heal path. Either drop the heal part of the ds2-dscombat success test (follow the exe), or add a made-up ally-heal block for 171/195/211 and a weight for Steal Breath 143. (P4, S, from ds2-ai-heal-ally)
@@ -462,6 +465,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 build: DS2 UI art and rule tables in DS2 Stage A](ds2-ui-art-rules.md) - build_ds2.extract takes the message, store and start-menu art from DS1 (DS2 has no BMP 3007 or CINE.GFF) and writes no rule tables, cinematics or sounds. Find the DS2 sources and read them. (P3, M)
 * [DS2: the warded door to region 67 (object field 7 bits)](ds2-ward-door-stairs.md) - Region 67 (D2RG43) and through it 68 (D2RG44) are unreachable: the only way in, GPL 137@0x050e "Do you go down the stairs?", runs once all four wards of a D2RG32 door are off, a bit set kept in the door's own object field 7 (obj_special(0x2c).7 after SET_OTHER(gname[8])), which the translator cannot read or write. (P3, M)
 * [Stale reads in the fortune teller](fortune-teller-stale-reads.md) - G0260001 has 18 stale reads: a self-looping state over a computed value. (P3, S)
+* [DS1 translation gap: comparisons on engine registers gname[1]/[2]/[4]/[10] (~140 sites)](gap-cond-event-registers.md) - The biggest uncovered part of `condition: comparison`: tests of the event cell (gname[1]/[2]), the current region (gname[4]) and gname[10] against constants. (P3, M)
 * [Push and open the PR: GemRB crashes when an actor stance has no animation BAM](gemrb-crash-missing-animation-submit.md) - The user pushes pr-playsequence-missing-anim and opens the issue and PR prepared by gemrb-crash-missing-animation; a short session records the links. (P3, XS)
 * [Malformed BashDoor line in action.ids](gen-ids-bashdoor-fix.md) - gen_ids.py writes a malformed BashDoor('0':Object*) line (baf.py skips it). (P3, S)
 * [Gladiator weapon mastery](gladiator-weapon-mastery.md) - Model the Dark Sun gladiator benefits the port lacks: no non-proficiency penalty with any weapon, and check DS1 for the armor-optimization AC bonus and unarmed bonus. (P3, S)
