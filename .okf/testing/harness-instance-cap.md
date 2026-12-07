@@ -102,3 +102,12 @@ rerun-pass when quiet and the same one-in-three rate as 12 under a build, and ab
 suite. Above 16 nothing is gained (the suite's longest scenarios set the floor) and new flakes appear.
 `paths.GEMRB_SLOTS` = **16**. A worker's `--all -j 4` is unchanged; the cap is what lets more workers run
 their suites at once without slowing each other.
+
+## DS2 at the cap (2026-12-07)
+[ds2-d2rg44-load-hang](/tasks/ds2-d2rg44-load-hang.md): on 2026-12-06 DS2 scenarios entering D2RG44 ran past
+their timeouts with 9-16 GemRB running, which raised the question of a DS2 slot weight. After the temple scripts
+shrank (420 -> 57 MB) and `ship-install` got GemRB's buffered BCS read (#2588), the full DS2 suite (28
+scenarios) at `-j 16 --retry 0`, peak 16 `gemrb.exe`, no other GemRB: 28/28 in 101 s, 28/28 in 96 s, 27/28 in
+96 s (an unrelated flake, [ds2-faction-staged-flaky](/tasks/ds2-faction-staged-flaky.md)). The D2RG44
+scenarios took 24-86 s at the cap against 20-82 s quiet. So DS2 needs no slot weight: one DS2 instance is one
+slot.

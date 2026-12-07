@@ -3,7 +3,8 @@ type: task
 title: 'Library runner: run the logic scenarios headless as part of the suite'
 description: 'Port the scenarios with no UI or click steps to the tick-clock library runner and let harness.py --all and --gate run them there, so machine load cannot make them time out. Prioritised over further harness flake fixes (user, 2026-12-06).'
 status: draft
-task_state: open
+task_state: done
+verify: [baf_roundtrip, creature_items, init_arm_sets, phys_damage_kill, pickup_given, range_copy_loop, range_creature_pair, set_area_script, ds2_faction_matrix]
 priority: 2
 size: L
 depends_on: [/tasks/gemrb-library-runner-combat-port.md]
@@ -35,3 +36,10 @@ Scenarios that test game logic (scripts, dialog state, combat, effects, timers) 
 - The survey table is in `gemrb-library-mode.md`.
 - Every scenario marked `"runner": "lib"` passes on the runner and fails there when its expect is broken.
 - `harness.py --all` runs the marked scenarios headless and writes one receipt for both kinds.
+
+## Result (2026-12-07)
+- Surveyed all 163 DS1 and 28 DS2 scenarios against `lib_ticks.to_commands` and added the table to `.okf/testing/gemrb-library-mode.md`.
+- Added DS2 layout support (`--ds2`) and incremental build skip to `tools/lib_ticks.py`, and wired `"runner": "lib"` + `--windowed` override into `tools/harness.py` (`run_all` runs `"runner": "lib"` scenarios in one headless batch and merges them with windowed scenarios into one receipt).
+- Marked **9 scenarios** `"runner": "lib"` (8 DS1: `baf_roundtrip`, `creature_items`, `init_arm_sets`, `phys_damage_kill`, `pickup_given`, `range_copy_loop`, `range_creature_pair`, `set_area_script`; 1 DS2: `ds2_faction_matrix`); all 9 verified PASS on the runner and FAIL when an expect is broken (`phys_damage_kill` gained `until Dead("DS118")` / `until Dead("DS233")` for tick-exact death animations). None of the 9 had entries in `work/flaky.log`.
+- Gate wall time: DS1 `21/21 in 92s (-j4, 8 lib)` (the 8 lib scenarios took ~16s total vs ~100s windowed serial), DS2 `12/12 in 65s (-j4, 1 lib)` (`ds2_faction_matrix` 1.6s vs 18s windowed); `--windowed` verified on `phys_damage_kill`.
+- Filed follow-up: [library-runner-travel-and-steps](/tasks/library-runner-travel-and-steps.md) (default start area + area-travel `SetMap` for `ds2_death_clone_loot`, `ds2_death_give`, `ds2_pc_death`, plus `log`/`journal`/`move`/`jump` steps).

@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: event-cell (gname[1]/[2]) and region (gname[4]) comparisons without a static value'
 description: 'Comparisons of the event cell gname[1]/[2] where no GETXY precedes (talk/use handlers, dialogs) and of the region gname[4] in scripts shared by several regions stay TODO.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 3
 size: M
 parent: gap-cond-event-registers

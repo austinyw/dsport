@@ -3,9 +3,10 @@ type: task
 title: 'All-PCs-dead crash: reproduce and verify the fix on stock Icewind Dale'
 description: 'The quicksave/rest crash with every PC dead was only shown on the Dark Sun build with a forced protagonist mode 2; reproduce it on a stock IWD install with GemRB master, then show the pr-upstream-all-pcs-dead-crash fix on the same path, before the push.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
+verify_none: 'upstream GemRB verification on stock IWD, no dsport build input changed; results below, tool tools/gemrb_allpcsdead_iwd_test.py'
 parent: upstream-all-pcs-dead-crash-submit
 depends_on: [/tasks/upstream-all-pcs-dead-crash.md]
 touches: [.okf/tasks/upstream-all-pcs-dead-crash-verify-iwd.md, .okf/tasks/upstream-all-pcs-dead-crash.md, .okf/tasks/upstream-all-pcs-dead-crash-submit.md]
@@ -31,3 +32,11 @@ The work task's evidence (`tests/repro/all_pcs_dead_{save,rest,control}.json`) r
 
 ## Done when
 Before: quicksave and rest each crash on stock IWD with master; after: neither crashes on the PR branch, and the death screen still opens. Results, the test script path and exact commands are recorded in [upstream-all-pcs-dead-crash](/tasks/upstream-all-pcs-dead-crash.md) and the PR draft's testing paragraph is updated to name the stock game. If it cannot be reproduced on stock IWD, record why and set [upstream-all-pcs-dead-crash-submit](/tasks/upstream-all-pcs-dead-crash-submit.md) for closing.
+
+## Result (Claude, 2026-12-07)
+Branch rebased onto `upstream/master` `6e16a31c2` (commit `f74183a3a`, signed; message's testing paragraph now names stock IWD). Builds: `gemrb-build/pcsdead-before-install` (master) and `pr-upstream-all-pcs-dead-crash-install`. Tool: `tools/gemrb_allpcsdead_iwd_test.py <install> <name> iwd <save|restcall|none>` (GOG IWD, new game, `CHARBASE` as Player1, stock `Kill(Myself)` outside combat; on `STATE_DEAD` the driver posts the real Q key (IWD `Keymap.ini` Quick Save) or the script calls `MenuWindow.RestPress()`).
+- Quicksave (real Q, log shows `RunFunction(GUISAVE::QuickSavePressed)`): master exit 0xC0000005, 3 of 3 runs; PR keeps running, no save written, death screen opens (paused 3 s later), 3 of 3.
+- Rest (`MenuWindow.RestPress()`, what IWD2's Z key runs; IWD binds no rest key): master exit 0xC0000409, 2 of 2; PR keeps running, 2 of 2, **but the death screen does not open** (pause 0): `RestPress`'s `SetTimedEvent(RealRestPress, 2)` replaces `DeathWindowEnd`. Pre-existing GUIScript issue, written into the PR text as not fixed here.
+- Control (no key): death screen opens on both builds.
+- IWD2 (Q and Z keys) not driven: its new game opens Hedron's dialog (10HEDRON) and posted number keys go to the keymap, not the dialog, so the party cannot be killed.
+- Unit tests 284/284, `upstream_check.py lint` 0 findings, clang-format 17 clean on the changed lines. Drafts in `D:\Downloads\gemrb\pr-text` rewritten: the old text claimed an IWD test with pregenerated characters that never ran, and the GetPC paragraph was stale (`b005405cc`, PR #2630, merged 2026-12-06).

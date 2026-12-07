@@ -3,7 +3,8 @@ type: task
 title: 'Finish gate: targeted scenarios and a smoke set before the merge, the full suite once on main'
 description: 'Replace the full-suite receipt in session.py finish with the task''s verify scenarios, --prove for new ones and a fixed smoke set. The full suite runs once, in main''s baseline after the merge, which already files a regression task.'
 status: draft
-task_state: open
+task_state: done
+verify_none: 'tooling/workflow change proven by receipt.py --selftest (32/32 OK), mainbuild.py --selftest (ok), DS1 --gate (14/14 in 75s) and DS2 --gate (12/12 in 64s)'
 priority: 1
 size: L
 depends_on: [/tasks/suite-flaky-quarantine.md]
@@ -38,3 +39,9 @@ A game-touching task merges after minutes of testing, not after 20-40 minutes of
 - `receipt.py --selftest` covers the new rules: a gate receipt with all passing merges; a failing smoke or `verify:` scenario refuses; a branch behind main with a passing gate receipt merges.
 - A worker run of a real game-touching task merges with a `--gate` receipt and no full-suite run on the branch; its summary.log line and the gate's wall time are in the result line.
 - AGENTS.md, task-workflow.md and working-rules.md describe the new gate and nothing still tells a session to run `--all` before finishing.
+
+## Result (2026-12-07)
+- Added `tests/smoke.json` (14 zero-flake DS1 scenarios, 12 zero-flake DS2 scenarios; none in `work/flaky.log`).
+- Updated `tools/receipt.py` (`load_smoke`, `changed_scenarios`, `gate_scenarios`, `gate_scenarios_worktree`, `write(..., scope, ran)`, and `check()` enforcing smoke + `verify:` + branch-changed scenarios while dropping baseline/fork/behind-main comparisons), `tools/harness.py` (`--gate [slug]`), `tools/session.py`, `tools/workers.py` (`FINISH_RULE`), `tools/mainbuild.py` (bisect steps when >1 merge landed before a regression), and `AGENTS.md`, `.okf/project/task-workflow.md`, `.okf/project/working-rules.md`.
+- Verified: `receipt.py --selftest` (32/32 OK), `mainbuild.py --selftest` (ok), `harness.py --gate suite-gate-targeted` **14/14 in 75s (-j4)**, `harness.py --gate suite-gate-targeted --ds2` **12/12 in 64s (-j4)**.
+- Filed post-merge follow-up: [suite-gate-targeted-worker-check](/tasks/suite-gate-targeted-worker-check.md) (to record the first live worker run's `summary.log` line once `--gate` is on `main`).
