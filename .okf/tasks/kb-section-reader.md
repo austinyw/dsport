@@ -3,7 +3,7 @@ type: task
 title: 'kb.py prints one doc section'
 description: 'Workers read .okf pages whole or by guessing a Select-Object -Skip/-First window around the READ FIRST line; .md reads are the largest kind of carried output since 2026-12-04. Add kb.py --section PATH:LINE that prints exactly that heading section.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 5
 size: S
 parent: token-usage-review
@@ -26,7 +26,10 @@ generated:
 **Result (agent, 2026-12-06):** `kb.py --section PATH[:LINE] | PATH "Heading" | PATH:L1,L2 [--bullets]` with `--selftest` (10 checks); every READ FIRST line now ends in `(read: tools/kb.py --section ...)` from the owning heading (pitfalls: `--bullets`), so `session.py` needed no change; AGENTS.md and task-workflow name it. Checked: `task-workflow.md:40` gives lines 40-50, `pitfalls.md:23,85 --bullets` gives the two bullets, `scenario-format.md:40` stops at 80 lines with `more: ...:120`. The `.md` share falling waits for the next token review.
 
 ## Done when
-The option exists with a selftest, READ FIRST shows it, and a later token review shows the `.md` share falling.
+The option exists with a selftest and READ FIRST shows it. (The token measurement moved to [kb-section-usage-check](/tasks/kb-section-usage-check.md), user 2026-12-07.)
+
+## Result (2026-12-07)
+Done: `kb.py --section` and its READ FIRST lines are on main (`319e5656`); the verifier's other checks passed. The user agreed to move the `.md` share measurement to kb-section-usage-check (open).
 
 ## Open questions (agent, 2026-12-06, needs-user)
 

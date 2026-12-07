@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: look at the remodelled thri-kreen shots'
 description: 'The user looks at the remodelled thri-kreen in work/review/sprite3d-thrikreen-model-rework/ and says whether it reads as a Dark Sun thri-kreen at game size, or what to change.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: sprite3d-thrikreen-model-rework
 priority: 5
 size: S
@@ -19,7 +19,10 @@ generated:
 
 Follow-up of [sprite3d-thrikreen-model-rework](/tasks/sprite3d-thrikreen-model-rework.md).
 
-## For the user
+## Answer (user, 2026-12-07)
+"it looks BETTER but it looks much more like a grasshopper. thri-kreen have longer, more gangly arms, are more orange than green." Follow-up: [sprite3d-thrikreen-arms-colour](/tasks/sprite3d-thrikreen-arms-colour.md).
+
+## For the user (answered above)
 Open `work/review/sprite3d-thrikreen-model-rework/` (main checkout):
 - `closeup_stand.png`, `closeup_attack.png`: the model in the 8 directions at about 3x game scale.
 - `tk_shots.png`: the in-game pilot shots (stand, ready, walk, attack, cast, damage, die, sleep) beside the DS PCs and DS1's thri-kreen figure, coloured skin pal16 row 2 (olive-sand), minor row 7 (green).

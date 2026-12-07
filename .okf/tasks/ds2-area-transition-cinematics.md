@@ -1,9 +1,9 @@
 ---
 type: task
-title: 'DS2 area transition progression cinematics'
-description: 'Turn Dark Sun 2 area-transition voicelines and static images into brief one-shot cinematics that play at specific progression intervals instead of repeating on every transition.'
+title: 'DS2 mid-game FLI cinematics: 2.FLI-4.FLI (REQUEST 6) with CD tracks 38-40'
+description: 'Play DS2''s mid-game movies 2.FLI-4.FLI with their CD audio tracks 38-40 where REQUEST 6 asks for them (GPL200, GPL124, GPL1); unblocks ds2-ending-cinematic. User choice 2026-12-07 (was: area transition progression cinematics).'
 status: draft
-task_state: needs-user
+task_state: open
 verify_none: 'converted to needs-user: original Nov 29 premise conflicts with Dec 1-3 decisions (area-change-load-screen, ds2-intro-bit-flags) and ds2-ending-cinematic expects this task to build 2.FLI-4.FLI playback'
 priority: 7
 size: M
@@ -38,7 +38,10 @@ In Dark Sun 2, replace the repeated area-transition voicelines and static transi
 - [DS2 region entry speech](/tasks/ds2-region-entry-speech.md)
 - [Area transition screens](/tasks/area-transition-screens.md)
 
-## Question for the user (2026-12-06)
+## Answer (user, 2026-12-07)
+**Option 1: this task now covers the mid-game FLI cinematics** `2.FLI`-`4.FLI` (`REQUEST 6`) with CD tracks 38-40, which unblocks [ds2-ending-cinematic](/tasks/ds2-ending-cinematic.md). `INTRn` stays non-blocking and the load screen stays first-load-only, as already decided.
+
+## Question for the user (2026-12-06, answered above)
 This task was filed on 2026-11-29 before `DSUN.EXE` was decoded, assuming DS2 repeated a static transition image and voicelines on every area transition. Since then (Dec 1–3):
 - **Static transition image (`BMP 11004` + `PAL 1002`)**: built in `LoadScreen.py` ([area-load-picture](/tasks/area-load-picture.md)), and in [area-change-load-screen](/tasks/area-change-load-screen.md) you chose **first load only** (not on area changes).
 - **Area-transition voicelines (`REQUEST 39`, `INTR1`–`INTR41`)**: all 36 sites are already translated (`PlaySoundNotRanged`, non-blocking over the new region) and DS2's own first-visit flags (`gnum[23]` bits, `gflag[83/84/280]`, etc.) already gate the story lines so repeat transitions play ~1 s filler (`INTR39`–`INTR41`) instead ([ds2-build-intr-speech](/tasks/ds2-build-intr-speech.md), [ds2-intro-bit-flags](/tasks/ds2-intro-bit-flags.md); tested by `ds2_intr_speech` and `ds2_intr_first_visit`).
