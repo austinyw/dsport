@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: the power check (a fail pays half) and maintenance of kept-up powers'
 description: 'DSPsionics.py charges a power''s full cost on every use; DS1 first rolls the power check (d20 against the power''s score) and charges half on a fail with no effect, and kept-up powers cost their maintenance each round until the points run out.'
 status: draft
-task_state: proposed
+task_state: open
 parent: psionics-psp-pool
 priority: 6
 size: M
