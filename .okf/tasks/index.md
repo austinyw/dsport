@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at dbd07d8c: **1579** untranslated GPL sites (no change since 10231534); 548 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 382, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at d467e2a3: **4560** untranslated GPL sites (no change since 5f22e913); 1168 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 878, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 717 of 934 tasks done (+31 done, +20 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 438cf176: **1579** untranslated GPL sites (no change since dbd07d8c); 548 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 382, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 438cf176: **4560** untranslated GPL sites (no change since d467e2a3); 1168 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 878, condition: lnum[N] holds a value the engine computed 463.
+* **Progress**: 717 of 935 tasks done (+31 done, +21 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -97,6 +97,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [UI mix: BG2-style action bar in DS art](ui-action-bar.md) - The bottom action bar (attack, guard, talk, quick weapons, quick spells and psionics, special abilities) in the chosen layout and DS art. Layout (user, 2026-12-06): mockup A, BG2 columns: the action bar right of the message log in the bottom panel, see [UI mix](/ideas/ui-mix.md) "Layout mockups". (P5, M)
 * [UI mix: menu buttons for map, journal, inventory, record, spells, options, rest](ui-menu-buttons.md) - The menu button column (or bar) that opens every game window, in the chosen layout and DS art. Layout (user, 2026-12-06): mockup A, BG2 columns: a menu button column on the left, see [UI mix](/ideas/ui-mix.md) "Layout mockups". (P5, M)
 * [UI mix: party portrait column in the DS style](ui-portrait-column.md) - The party portraits with HP bars, selection and status, in the chosen layout and DS frame art. Layout (user, 2026-12-06): mockup A, BG2 columns: a portrait column on the right, see [UI mix](/ideas/ui-mix.md) "Layout mockups". (P5, M)
+* [Rest key in the death-screen window cancels the death screen (IWD)](upstream-rest-cancels-death-window.md) - MenuWindow.RestPress replaces GUIWORLD.DeathWindow's pending DeathWindowEnd timed event, so since the all-PCs-dead crash fix (PR #2655, merged) a rest press in those 10 ticks leaves a dead party in a running game with no death screen; find the upstream-acceptable fix and offer it as its own PR. (P5, S)
 * [Art: compare upscalers on a sample of portraits, tiles and icons](art-upscale-trial.md) - Render the same sample (portraits, one areas tiles, item icons, a UI panel) with the current 3x nearest-neighbour and with better scalers, side by side, so the user can pick the method for the rest of the art. (P6, M)
 * [DS1 default party: AC 8 0 6 4 as the captures show](ds1-default-party-ac.md) - The port gives DS1's default party AC 10 10 10 10; DS1 shows 8 0 6 4 (Gerakis, K'Ratchek, Cermak, Cilla). Needs the DEX AC table, the thri-kreen's natural AC 5 and Cilla's worn piece. (P6, S)
 * [DS1 Start game: offer the default party first, as DS1 does](ds1-default-party-new-game-pick.md) - DS1 gives a game started with an empty party its default party (Gerakis, K'Ratchek, Cermak, Cilla). The port added it as party 6 of the picker; decide whether it becomes the picker's first or only choice. (P6, S)
