@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at cd6b9fc9: **1609** untranslated GPL sites (no change since 85f9704d); 566 conditions assumed true, 390 bodies skipped. Biggest: condition: comparison (...) 421, assignment not expressible 310, condition: lnum[N] holds a value the engine computed 141.
 * **DS2** at cd6b9fc9: **4538** untranslated GPL sites (no change since ?); 1182 conditions assumed true, 845 bodies skipped. Biggest: assignment not expressible 974, condition: comparison (...) 899, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 672 of 902 tasks done (+86 done, +82 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 672 of 903 tasks done (+86 done, +83 filed since 2026-12-05); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -73,7 +73,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: empty ActionOverride errors on loading D2RG01](ds2-d2rg01-empty-actionoverride.md) - Loading D2RG01 logs 12 "ActionOverride failed ... String0: , String1: / 1" errors for DS131-DS138, DS136_2 and DS432-DS434; find which translated script emits an ActionOverride with no action and fix it. (P5, S)
 * [DS2 unplaced USE handlers: fix death_compared COMPARE depth and stale death/fight-over latches](ds2-death-handler-edge-cases.md) - bafbuild.death_compared breaks on EXIT_GPL inside COMPARE/CMPEND, and death/fight-over global latches can misfire across regions or prior deaths. (P5, S)
 * [DS2: play the ending after the fourth relic](ds2-ending-sequence.md) - The fourth relic on the Temple of the Cosmos statues sets gnum[26] = 2048 and TN1318 (object 1318 NOORDERS, GPL 126@0x026a -> CALL_LOCAL 0x0432); check that this ending path is translated and runs (movie, end of game), and fix what is not. (P5, M)
-* [DS2 D2Pnnn faces: some come out cyan-skinned with RGN001 PAL 1](ds2-face-portrait-palette.md) - tools/portraits.py draws DS2 PORT faces with RGN001 PAL 1; D2P004 and D2P005 show cyan skin. Find the palette DS2 draws its dialog faces with and use it. (P5, S)
 * [DS2 fields 19, 25 and 33 as script scratch bits](ds2-field-scratch-bits.md) - DS2 scripts set fields 25 and 33 (combat +0x18 / +0x20; kind 5 objects +0x15 / +0x16) by REQUEST 49 and by assignment, and read the bits back (obj.25 & 2); mirror them in per-object globals as field 7 is (core.F_DS2_FIELD7). (P5, M)
 * [DS2 music: give each DS2 area its playlists](ds2-music-area-wiring.md) - Once DS2 areas are built, run tools/ds2music.py in the DS2 build and point each area's day/night and battle song slots at its ds2r/ds2x and ds2b playlists; prove it with a scenario. (P5, S)
 * [DS2: the relic experience award at the temple statues](ds2-relic-xp-award.md) - GPL 124@0x033f-0x0456 (each relic placed on a statue) awards experience from lnum[1]/lbignum[0] sums the translator only partly expresses (TODOs @0x0389, @0x03a8, PRINT_NUMBER @0x0408); make the award and its message match DS2. (P5, S)
@@ -207,6 +206,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * [DS2 AI: heal and buff spells (Cure, Steal Breath) cast by combat script](ds2-ai-heal-ally.md) - DS2 DSCOMBAT casts only weighted spells at the nearest enemy. Cure Critical Wounds (weight 20) is left out, and Cure Serious Wounds 171 and Steal Breath 143 weigh 0 in DS2 DSUN.EXE, so DS2 pick never casts them. Find out whether DS2 has another AI path for heals, and port it if so. (P4, M)
 * [Creature click aim queues MoveViewObject and SaveObjectLocation behind Player1's current action](aim-creature-click-player1-queue.md) - A creature click step runs MoveViewObject and SaveObjectLocation with ExecuteString(..., 1): they wait for Player1's walk to end, so the aim can sit until its 60-tick floor. Point clicks moved to slot 0 in aim-still-several-ticks; do the same (or another idle sender) for creature clicks. (P5, S)
+* [DS2 D2Pnnn faces: some come out cyan-skinned with RGN001 PAL 1](ds2-face-portrait-palette.md) - tools/portraits.py draws DS2 PORT faces with RGN001 PAL 1; D2P004 and D2P005 show cyan skin. Find the palette DS2 draws its dialog faces with and use it. (P5, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
@@ -215,6 +215,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds2
 * [DS2 AI: apply the heal-spell decision (Cure, Heal, Steal Breath) in DSCOMBAT](ds2-ai-heal-apply.md) - Carry out the user's answer in ds2-ai-heal-ally. DS2's combat AI has no ally-heal path. Either drop the heal part of the ds2-dscombat success test (follow the exe), or add a made-up ally-heal block for 171/195/211 and a weight for Steal Breath 143. (P4, S, from ds2-ai-heal-ally)
+* [DS2 cyan faces: apply the user's choice (keep, recolour, or re-pick Terrannus/Ar'Anda)](ds2-cyan-faces-apply.md) - After ds2-face-portrait-palette's questions are answered: recolour the cyan-ramp DS2 faces, or tag them X and give Terrannus and Ar'Anda natural-skinned faces. (P5, S, from ds2-face-portrait-palette)
 * [DS2: D2RG39 Old Digs passage down to D2RG3A skipped (facing test, GPL 269@0x01b4)](ds2-rg39-passage-facing.md) - The D2RG39 move box D2RG390B (GPL 269@0x0187, "The passage descends into the dark. Go down?") tests the walker facing == 0/1/2/6/7; the box is a mid-map wide strip (N/S), so `== 0` is mixed and the whole body, TELEPORT(32766, 58, 0, 0) included, stays TODO. (P3, S, from ds2-rg3a-unreachable)
 * [ds2_allegiance: drop the one-PC workaround now that ship-install has the GetPC fix](ds2-allegiance-full-party.md) - ds2_allegiance runs with party 0 only because a PC killed ahead of a living one crashed GemRB; ship-install now has the GetPC(onlyAlive) fix, so check whether the scenario can use the full party again. (P4, S, from ship-getpc-onlyalive)
 
