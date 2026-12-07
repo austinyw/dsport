@@ -1277,30 +1277,6 @@ def NextPortrait():
 	_RedrawPortrait()
 
 
-def SelectPortrait(base):
-	"""Select a portrait by base resref (e.g. 'D1P061' or 'D2P030'); switches filter to All if needed."""
-	if not P["win"] or not base:
-		return False
-	if base not in P["portraits"]:
-		all_p = Rules.GetPortraits(None)
-		if base not in all_p:
-			return False
-		P["series"] = None
-		P["portraits"] = all_p
-	P["index"] = P["portraits"].index(base)
-	_RedrawPortrait()
-	return True
-
-
-def SetCharacterName(name):
-	"""Set the name in the TextEdit control (callable from harness)."""
-	win = P["win"]
-	if not win:
-		return
-	win.GetControl(30).SetText(name or "")
-	_RedrawPortrait()
-
-
 def _PortraitNameChanged():
 	_RedrawPortrait()
 

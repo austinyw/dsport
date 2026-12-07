@@ -11,6 +11,7 @@ size: S
 depends_on: [/tasks/ds2-ward-door-stairs.md]
 touches: [tests/scenarios, gemrb/GUIScripts/darksun/DSHarness.py]
 tags: [ds2, harness]
+verify: [ds2_portal_d2rg44]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T00:00:00Z
