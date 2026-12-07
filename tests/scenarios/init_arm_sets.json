@@ -1,5 +1,6 @@
 {
   "name": "init_arm_sets",
+  "runner": "lib",
   "about": "Shared trigger arms of an area init (bafbuild ArmSets, task init-shared-tail): D1RG28's init paths no longer each set ~60 trigger-arm SetGlobals; a path sets the bits of its arm groups in PD1RG28_ARM and BitCheck blocks at the top of the script set the arms on the next tick (Continue() goes on to the resume block in the same tick), then clear PD1RG28_ARM. TK2266 is in the largest group (59 arms), TL10 in a small one.",
   "start": {
     "area": "D1RG28",

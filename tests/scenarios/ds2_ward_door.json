@@ -1,8 +1,27 @@
 {
   "name": "ds2_ward_door",
-  "about": "DS2 warded door to region 67 (task ds2-ward-door-stairs). Door 2974 in D2RG32 has four USEWITH handlers (GPL 146@0x04fe registers items 30000/30002/30001/30003, all to GPL 137@0x0001); each item clears its ward by setting a bit of the door's own object field 7 (obj_special(0x2c).7 after SET_OTHER(gname[8])), translated to the per-object global F7_2974 (core.field7_var; BitGlobal OR in the ward dialogs). The handlers are run as their W reply would start them (TW2974 = UW2974 = k; in game TW2974 only holds the last registration, see task ds2-usewith-multi-item). Handlers 1/2/3 open S137AB7E/S13759FD/S137D36A (bits 1/4/2), handler 4 opens S137E467 (bit 8, XP); with all four bits set handler 4 opens S13756C4 'Do you go down the stairs?', whose Yes takes the party to D2RG43 (region 67). The portal on from D2RG43 to D2RG44 (D2RG4305) is in task ds2-portal-d2rg44-scenario.",
+  "about": "DS2 warded door to region 67 (tasks ds2-ward-door-stairs, ds2-usewith-multi-item), all through clicks. Clicking tapestry 2973 (info point Obj2973_0, D2RG3212) runs its USE, GPL 146@0x04a8 (dialog S1467D22): the tapestry TRANSFORMs into door 2974 (actions._transform_clicked: TU/TK2973 off, 2974's click handlers share the tapestry's info point) and USEWITH registers items 30000/30002/30001/30003 on it (GPL 146@0x04fe-0x051f), one bit each in TW2974 (= 15). Each click with the items opens W2974; each [Use <item>] runs its handler (GPL 137@0x0001: S137AB7E/S13759FD/S137D36A/S137E467), which clears its ward bit in the door's field 7 (F7_2974, bits 1/4/2/8). With all four off, [Use/Look] runs the door's LOOK (GPL 137@0x02e1), which opens S13739D1 'Do you go down the stairs?'; Yes takes the party to D2RG43 (region 67). The portal on to D2RG44 is in task ds2-portal-d2rg44-scenario.",
   "game": "ds2",
-  "timeout": 180,
+  "start": {
+    "area": "D2RG32",
+    "pos": [
+      3000,
+      260
+    ],
+    "items": [
+      "DI30000",
+      "DI30001",
+      "DI30002",
+      "DI30003"
+    ]
+  },
+  "watch": [
+    "TW2974",
+    "UW2974",
+    "TU2973",
+    "F7_2974"
+  ],
+  "timeout": 240,
   "steps": [
     {
       "wait": 500
@@ -10,6 +29,14 @@
     {
       "expect": "AreaCheckObject(\"D2RG32\",Player1)",
       "label": "the party starts in D2RG32"
+    },
+    {
+      "do": "SetGlobal(\"TU2973\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "expect": "Global(\"TU2973\",\"GLOBAL\",1)",
+      "label": "the tapestry's USE is armed (D2RG32's init does it once GF373 is set and GN022 bit 1024 is not)"
     },
     {
       "expect": "Global(\"F7_2974\",\"GLOBAL\",0)",
@@ -20,12 +47,49 @@
       "time": 100
     },
     {
-      "do": "SetGlobal(\"TW2974\",\"GLOBAL\",1)",
-      "time": 100
+      "click": [
+        3000,
+        90
+      ]
     },
     {
-      "do": "SetGlobal(\"UW2974\",\"GLOBAL\",1)",
-      "time": 100
+      "dialog": "S1467D22"
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "until": "BitCheck(\"TW2974\",\"GLOBAL\",8)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Global(\"TW2974\",\"GLOBAL\",15)",
+      "label": "pulling the tapestry registers all four items on door 2974 (one bit each)"
+    },
+    {
+      "expect": "Global(\"TU2973\",\"GLOBAL\",0)",
+      "label": "the tapestry's USE is gone (TRANSFORM into the door)"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "click": [
+        3000,
+        90
+      ]
+    },
+    {
+      "dialog": "W2974"
+    },
+    {
+      "say": "[Use Promere hammer]"
     },
     {
       "dialog": "S137AB7E"
@@ -39,18 +103,22 @@
     },
     {
       "expect": "Global(\"F7_2974\",\"GLOBAL\",1)",
-      "label": "item 30000 cleared ward bit 1"
+      "label": "item 30000 on the door's item dialog cleared ward bit 1"
     },
     {
-      "wait": 500
+      "wait": 800
     },
     {
-      "do": "SetGlobal(\"TW2974\",\"GLOBAL\",2)",
-      "time": 100
+      "click": [
+        3000,
+        90
+      ]
     },
     {
-      "do": "SetGlobal(\"UW2974\",\"GLOBAL\",2)",
-      "time": 100
+      "dialog": "W2974"
+    },
+    {
+      "say": "[Use Cup of life]"
     },
     {
       "dialog": "S13759FD"
@@ -64,18 +132,22 @@
     },
     {
       "expect": "Global(\"F7_2974\",\"GLOBAL\",5)",
-      "label": "item 30002 cleared ward bit 4"
+      "label": "item 30002 on the door's item dialog cleared ward bit 4"
     },
     {
-      "wait": 500
+      "wait": 800
     },
     {
-      "do": "SetGlobal(\"TW2974\",\"GLOBAL\",3)",
-      "time": 100
+      "click": [
+        3000,
+        90
+      ]
     },
     {
-      "do": "SetGlobal(\"UW2974\",\"GLOBAL\",3)",
-      "time": 100
+      "dialog": "W2974"
+    },
+    {
+      "say": "[Use Fire ruby]"
     },
     {
       "dialog": "S137D36A"
@@ -89,18 +161,22 @@
     },
     {
       "expect": "Global(\"F7_2974\",\"GLOBAL\",7)",
-      "label": "item 30001 cleared ward bit 2"
+      "label": "item 30001 on the door's item dialog cleared ward bit 2"
     },
     {
-      "wait": 500
+      "wait": 800
     },
     {
-      "do": "SetGlobal(\"TW2974\",\"GLOBAL\",4)",
-      "time": 100
+      "click": [
+        3000,
+        90
+      ]
     },
     {
-      "do": "SetGlobal(\"UW2974\",\"GLOBAL\",4)",
-      "time": 100
+      "dialog": "W2974"
+    },
+    {
+      "say": "[Use Lyre of the Winds]"
     },
     {
       "dialog": "S137E467"
@@ -120,17 +196,25 @@
     },
     {
       "expect": "Global(\"F7_2974\",\"GLOBAL\",15)",
-      "label": "item 30003 cleared the last ward (bit 8)"
+      "label": "item 30003 on the door's item dialog cleared ward bit 8"
     },
     {
-      "wait": 1000
+      "wait": 800
     },
     {
-      "do": "SetGlobal(\"UW2974\",\"GLOBAL\",4)",
-      "time": 100
+      "click": [
+        3000,
+        90
+      ]
     },
     {
-      "dialog": "S13756C4"
+      "dialog": "W2974"
+    },
+    {
+      "say": "[Use/Look]"
+    },
+    {
+      "dialog": "S13739D1"
     },
     {
       "say": "Yes"
@@ -141,7 +225,7 @@
     },
     {
       "expect": "AreaCheckObject(\"D2RG43\",Player1)",
-      "label": "with the wards off, 'Yes' takes the party down to D2RG43"
+      "label": "with the wards off, looking at the door and 'Yes' takes the party down to D2RG43"
     }
   ]
 }

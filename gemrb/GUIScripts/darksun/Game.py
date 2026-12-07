@@ -62,6 +62,18 @@ def EnterGame():
 	import DSEscGuard
 	DSEscGuard.Install()
 
+	# the UI-mix windows (task art-ui-panels): each UI module that exists installs itself
+	import DSUIMix
+	DSUIMix.Install()
+
+	# psionic strength points: cost, refusal and the rest refill of the innate psionic powers
+	import DSPsionics
+	DSPsionics.Install()
+
+	# DS1 death / unconscious band: 0 to -9 HP unconscious (bleeds 1 HP/round), -10 HP dead
+	import DSDeathBand
+	DSDeathBand.Install()
+
 	if GemRB.GetVar("DSHarness"):
 		import DSHarness
 		DSHarness.Start()
