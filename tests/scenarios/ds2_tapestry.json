@@ -1,6 +1,6 @@
 {
   "name": "ds2_tapestry",
-  "about": "DS2 travel by tapestry (task ds2-region-reachability): USE of D2RG32's tapestry, object 1908 (info point Obj1908_0, script D2RG3213), runs GPL 163@0x0001: a COMPARE on the used object sets lnum[0..2] = 60, 20, 30 (lnum[0] = 60 for every tapestry but name -3008's, which goes to 59), prints a description ('<CHARNAME>'s hand fades in and out as he touches the tapestry ...') and asks yes/no; Yes runs @0x0207, whose TELEPORT(32766, lnum[0], lnum[1], lnum[2]) takes the party to region 60 (D2RG3C). The dialog walker branches on each COMPARE case, so each path's destination is static (dialog S16347F5).",
+  "about": "DS2 travel by tapestry (task ds2-region-reachability): USE of D2RG32's tapestry, object 1908 (info point Obj1908_0, script D2RG3213), runs GPL 163@0x0001: a COMPARE on the used object sets lnum[0..2] = 60, 20, 30 (lnum[0] = 60 for every tapestry but name -3008's, which goes to 59), prints the first-touch description (F7_1908 == 0 -> S163EA68: 'The tapestry is woven with remarkable craftsmanship...' + '<CHARNAME>'s hand fades in and out as he touches the tapestry ...') and asks yes/no; Yes runs @0x0207, whose TELEPORT(32766, lnum[0], lnum[1], lnum[2]) takes the party to region 60 (D2RG3C).",
   "game": "ds2",
   "start": {
     "area": "D2RG32",
@@ -12,7 +12,7 @@
     {"wait": 800},
     {"expect": "AreaCheckObject(\"D2RG32\",Player1)", "label": "the party starts in D2RG32 below the tapestry"},
     {"click": [1440, 96]},
-    {"dialog": "S16347F5"},
+    {"dialog": "S163EA68"},
     {"say": "Yes"},
     {"until": "AreaCheckObject(\"D2RG3C\",Player1)", "timeout": 15000},
     {"expect": "AreaCheckObject(\"D2RG3C\",Player1)", "label": "'Yes' takes the party to region 60 (D2RG3C)"}

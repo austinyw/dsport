@@ -23,6 +23,7 @@ SIZES = {False: ('DSP', 156), True: ('DSPD', 300)}   # dialog open -> (backgroun
 # on 3440 or 5120 (21:9, 32:9) a full-width panel makes text lines unreadably long (task ultrawide)
 WIDTHS = (1024, 1280, 1366, 1600, 1920, 2560)
 CONT_H = 50                   # the continue window (GUIW 9): its button is 279x50 at x 200
+CONT_BAM, CONT_BTN = 'DSDLGBTN', (196, 44)   # our button art and size (dialogui.CONT_BAM/CONT_BTN)
 ORANGE = {'r': 255, 'g': 166, 'b': 0}     # DS speaker text and replies (colors.2da DIALOG too)
 YELLOW = {'r': 231, 'g': 235, 'b': 24}    # DS header colour: reply numbers and the hovered reply
 
@@ -73,6 +74,12 @@ def _place():
 	cw.SetBackground(None)
 	# centre the button (x 200..479 in its window) on the panel, above the bottom rim
 	cw.SetPos(f['x'] + f['w'] // 2 - 340, f['y'] + f['h'] - RIM - CONT_H)
+	# DS stone button face instead of the demo's art (tools/dialogui.py continue_button); same centre
+	btn = cw.GetControl(0)
+	if btn:
+		w, h = CONT_BTN
+		btn.SetSprites(CONT_BAM, 0, 0, 1, 0, 2)
+		btn.SetFrame({'x': 340 - w // 2, 'y': (CONT_H - h) // 2, 'w': w, 'h': h})
 
 
 def _front():

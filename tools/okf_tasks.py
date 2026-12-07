@@ -273,19 +273,33 @@ def ready(tasks):
     return sorted((t for t in tasks.values() if bucket(t, tasks) == 'ready' and t['slug'] not in CLAIMED), key=lambda t: (t['prio'], t['slug']))
 
 
+# Bare folder entries that mean "adds a new file here" and overlap nothing;
+# a task editing an existing scenario must name tests/scenarios/<name>.json.
+NEW_FILE_DIRS = {'tests/scenarios'}
+
+
+def _norm_touch(x):
+    """Normalise a `touches` entry; return None for bare NEW_FILE_DIRS entries (they never clash)."""
+    head = x.split(' ')[0].rstrip('/')
+    if head in NEW_FILE_DIRS:
+        return None
+    return head.split('*')[0].rstrip('/')
+
+
+def touches_clash(a, b):
+    """True when two `touches` lists share a file or one contains the other as a directory."""
+    xs = [p for p in (_norm_touch(x) for x in a) if p]
+    ys = [p for p in (_norm_touch(y) for y in b) if p]
+    return any(x == y or x.startswith(y + '/') or y.startswith(x + '/') for x in xs for y in ys)
+
+
 def plan(tasks, n):
     """Greedy: highest priority first, skip a task sharing a touched file with one already picked."""
-    def norm(x):                         # 'gemrb/override/*.2da' -> 'gemrb/override'; '(new)' notes dropped
-        return x.split(' ')[0].split('*')[0].rstrip('/')
-
-    def clash(a, b):                     # same path, or one is a directory containing the other
-        return a == b or a.startswith(b + '/') or b.startswith(a + '/')
     picked, used = [], []
     for t in ready(tasks):
-        files = [norm(x) for x in t['touches']]
-        if any(clash(a, b) for a in files for b in used):
+        if touches_clash(t['touches'], used):
             continue
-        picked.append(t); used += files
+        picked.append(t); used += t['touches']
         if len(picked) == n:
             break
     return picked

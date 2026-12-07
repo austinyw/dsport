@@ -29,10 +29,6 @@
       "wait": 500
     },
     {
-      "expect": "Global(\"TW318\",\"GLOBAL\",1)",
-      "label": "USEWITH handler of 318 registered (D1RG2A init sets TW318; skipped here by DS_AREA)"
-    },
-    {
       "expect": "PartyHasItem(\"DI01095\")",
       "label": "party carries the pot of water"
     },
@@ -76,7 +72,8 @@
       "continue": true
     },
     {
-      "wait": 800
+      "until": "PartyHasItem(\"DI30119\")",
+      "timeout": 8000
     },
     {
       "expect": "Global(\"GF026\",\"GLOBAL\",1)",

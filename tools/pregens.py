@@ -3,7 +3,7 @@
 Every number comes from the rule tables tools/rules.py wrote into the override (classes, clskills, xplevel, the
 HP/THAC0/save tables, profs/profsmax/weapprof, skills), so a pregen is what the BG2-style chargen would build:
   DSPG<p><m>.CRE   party p (1-5), member m (1-4); template: the GemRB demo's protagon.cre (PC animation)
-  DSPS<id>.SPL     a psionic power as an innate SPL without effects (psionics are stubbed; id = DS1 SPIN id)
+  DSPS<id>.SPL     a psionic power as an innate SPL (id = DS1 SPIN id): spells.PSIONICS' effects, else a stub
   DSPARTY.2DA      party rows 1..5: NAME_REF (the picker's title)
   DSPREGEN.2DA     member rows: PARTY, CRE, DESC_REF (picker line), PSI1..PSIn (SPLs SetupGame.py teaches; n = 3, or
                    the most powers a DS2 roster member knows)
@@ -110,7 +110,7 @@ class Rules:
         self.classes, self.clskills, self.xp = t('CLASSES'), t('CLSKILLS'), t('XPLEVEL')
         self.thac0, self.races, self.profs = t('THAC0'), t('RACES'), t('PROFS')
         self.profsmax, self.weapprof, self.skills = t('PROFSMAX'), t('WEAPPROF'), t('SKILLS')
-        self.hpcon, self.clreq, self.ovr = t('HPCONBON'), t('ABCLASRQ'), ovr
+        self.hpcon, self.clreq, self.lore, self.ovr = t('HPCONBON'), t('ABCLASRQ'), t('LORE'), ovr
         self._t = {}
 
     def table(self, name):
@@ -163,7 +163,9 @@ def build(m, R, where):
         row, order = R.row_of(keys + ([dual[0]] if dual else []))
     except KeyError:
         need(False, f'no class row for {keys}')
-    if not dual:
+    # stored members skip the chargen race grid: DS1's default party has an elf preserver/druid/thief (Cilla),
+    # which DSUN.EXE's creation grid does not offer an elf
+    if not dual and 'levels' not in m:
         need(R.classes.get(row if not kit else 'FIGHTER', rrow) == 1, f'{rrow} cannot be {row}')
     stats = m['stats']
     need(len(stats) == 6, 'stats: six values')
@@ -174,22 +176,28 @@ def build(m, R, where):
         for s, v in zip(rules.STATS, stats):
             need(v >= R.clreq.get(rq, 'MIN_' + s), f'{s} {v} below the {rq} minimum')
     need(m['align'] in ALIGN, 'align')
+    words = [w for _r, w in m.get('items', [])]
+    need(len(set(words)) == len(words) and all(0 <= w < 37 for w in words), 'items: one per CRE slot word')
+    need(0 < m.get('hp_now', 1) <= m.get('hp', 255), 'hp_now: 1 up to hp')
     # XP and levels (DS1 creation: STARTXP, shared evenly by a multi-class; a dual's old class keeps its level)
     keys = [rules._engine_key(k) for k in keys]
-    if 'levels' in m:                    # DS2's roster stores its levels and XP (CHARSAVE.GFF CHAR +0, +30..32)
-        need(not dual and len(m['levels']) == len(keys) and 'xp' in m, 'levels: one per class, with xp, no dual')
+    if 'levels' in m:                    # stored levels and XP: DS2's roster (CHARSAVE.GFF CHAR +0, +30..32),
+        # DS1's default party (SEGOBJEX 32000-32003); a dual's `levels` are the new class's only
+        need(len(m['levels']) == len(keys) and 'xp' in m, 'levels: one per class, with xp')
         need(all(1 <= n <= 15 for n in m['levels']), 'levels: 1-15 (DS2 cap)')
         levels, xp = dict(zip(keys, m['levels'])), m['xp']
     else:
         xp = R.clskills.get(R.row_of(keys)[0], 'STARTXP')
         levels = {k: R.level(k, xp // len(keys)) for k in keys}
     if dual:
-        levels[dual[0]] = dual[1]
-        need(levels[keys[0]] > dual[1], 'the new class must pass the old level (both active)')
+        levels[rules._engine_key(dual[0])] = dual[1]     # gladiator -> fighter
+        # DS1 creation makes both classes active; a stored dual (DS1's Cermak, preserver 1 / gladiator 3) may still
+        # be below the old level: the old class stays inactive until the new one passes it, as in GemRB
+        need('levels' in m or levels[keys[0]] > dual[1], 'the new class must pass the old level (both active)')
     lv = [levels[k] for k in order]
     con = stats[2]
     if dual:
-        old, new = R.hp(dual[0], dual[1], con), R.hp(keys[0], levels[keys[0]], con)
+        old, new = R.hp(rules._engine_key(dual[0]), dual[1], con), R.hp(keys[0], levels[keys[0]], con)
         hp = sum(old) + sum(new[dual[1]:])
     else:
         hp = max(1, sum(sum(R.hp(k, levels[k], con)) for k in keys) // len(keys))
@@ -234,16 +242,17 @@ def build(m, R, where):
         need(not skills, 'skills without a thief class')
     psi = m.get('psionics', [])
     need(all(p in PSI_POWERS for p in psi) and len(set(psi)) == len(psi), f'unknown or repeated power in {psi}')
-    if 'levels' in m:                    # DS2's roster: the powers its PSST stores (ds2_roster), any number
-        need(psi, 'psionics: at least one power')
-    else:
+    # stored members take any number: DS2's PSST powers (ds2_roster); DS1's default party's are not known yet (none)
+    if 'levels' not in m:
         need(len(psi) == (3 if 'psionicist' in keys else 1), 'psionics: 1 wild talent, a psionicist 3 powers')
     if 'hp' in m:                        # DS2's roster stores its HP (CHAR record +8); DS1 derives it above
         need('levels' in m and 1 <= m['hp'] <= 999, 'hp: only with stored levels, 1-999')
         hp = m['hp']
     mc = R.classes.get(R.row_of([dual[0]])[0], 'MC_WAS_ID') if dual else 0
+    lore = min(255, sum(levels[k] * R.lore.get(rules.BASE[k]['row'], 'RATE') for k in order))
     return dict(race=rid, cls=R.classes.get(row, 'ID'), kit=kit, row=row, levels=lv, xp=xp, hp=hp, thac0=thac0,
-                saves=saves, stars=stars, skills=skills, psi=[PSI_POWERS[p] for p in psi], mc=mc, book=book)
+                saves=saves, lore=lore, stars=stars, skills=skills, psi=[PSI_POWERS[p] for p in psi], mc=mc,
+                book=book)
 
 
 def describe(m, f, strref):
@@ -259,17 +268,23 @@ def describe(m, f, strref):
     return f"{m['name']}: {'male' if m['sex'] == 'M' else 'female'} {race} {cls}"
 
 
+WEAPON_WORD = 9                         # CRE slot word of weapon slot 0 (items.WEAPON_WORD)
+
+
 def make_cre(template, m, f, name_ref, script_name):
     b = bytearray(template)
     struct.pack_into('<iiI', b, 0x08, name_ref, name_ref, f['mc'])
     struct.pack_into('<II', b, 0x14, 0, f['xp'])
-    struct.pack_into('<HH', b, 0x24, f['hp'], f['hp'])
+    struct.pack_into('<HH', b, 0x24, m.get('hp_now', f['hp']), f['hp'])   # current, max
+    if 'ac' in m:                                           # natural and effective AC before the worn items
+        struct.pack_into('<hh', b, 0x46, m['ac'], m['ac'])
     struct.pack_into('<I', b, 0x28, rules.pc_anim_id(RACE[m['race']][4], m['sex'] == 'F'))   # the DS figure
     b[0x34:0x3C] = F.resref(m['portrait'] + 'S')
     b[0x3C:0x44] = F.resref(m['portrait'] + 'L')
     b[0x52] = f['thac0']
     for k, v in enumerate(f['saves']):
         b[0x54 + k] = v
+    b[0x66] = f['lore']                                     # IE_LORE (lore.2da sum, matching LUCommon.SetupLore)
     b[0x6D] = 0                                             # luck: the demo's protagon.cre has 1 (combat-pacing)
     for k, off in SKILL_OFF.items():
         b[off] = f['skills'].get(k, 0)
@@ -281,12 +296,21 @@ def make_cre(template, m, f, name_ref, script_name):
     struct.pack_into('<I', b, 0x244, (f['kit'] >> 16) | ((f['kit'] & 0xFFFF) << 16))   # stored word-swapped
     b[0x272], b[0x273], b[0x275], b[0x27B] = f['race'], f['cls'], 1 if m['sex'] == 'M' else 2, ALIGN[m['align']]
     b[0x280:0x2A0] = script_name.encode('ascii').ljust(32, b'\x00')
-    # no items (the demo's ruby goes): every slot empty, the fist selected
+    # the demo's ruby goes: every slot empty, the fist selected; then the member's `items` [[ITM, CRE slot word]],
+    # identified (the party knows its own gear), weapon word 9 selected when filled
     slots, = struct.unpack_from('<I', b, 0x2B8)
     struct.pack_into('<I', b, 0x2C0, 0)
     for w in range(38):
         struct.pack_into('<h', b, slots + 2 * w, -1)
     struct.pack_into('<hh', b, slots + 2 * 38, 1000, 0)
+    its = m.get('items', [])
+    if its:
+        struct.pack_into('<II', b, 0x2BC, len(b), len(its))
+        for k, (res, word) in enumerate(its):
+            struct.pack_into('<h', b, slots + 2 * word, k)
+            b += F.resref(res) + struct.pack('<HHHHI', 0, 0, 0, 0, 1)   # flags 1: identified
+        if any(w == WEAPON_WORD for _r, w in its):
+            struct.pack_into('<hh', b, slots + 2 * 38, 0, 0)
     effects = [F.eff_v1(F.FX_PROFICIENCY, n, stat) for n, stat in f['stars']]
     b[0x33] = 0                                             # EFF v1 blocks
     struct.pack_into('<II', b, 0x2C4, len(b), len(effects))
@@ -301,6 +325,7 @@ def make_base_cre(template):
     struct.pack_into('<HH', b, 0x24, 1, 1)                  # HP
     struct.pack_into('<I', b, 0x28, rules.pc_anim_id(1, False))   # human male until chargen sets race/sex
     b[0x33] = 0                                             # EFF v1
+    b[0x66] = 0                                             # IE_LORE (SetupLore sets it on chargen)
     b[0x6D] = 0                                             # luck (protagon.cre has 1: +1 on every roll)
     b[0x234], b[0x235], b[0x236] = 1, 0, 0                  # levels
     struct.pack_into('<I', b, 0x244, 0)                     # kitless = 0 (not 0x4000)
@@ -340,14 +365,36 @@ def ds2_roster(charsave):
     return out
 
 
-def psi_spl(name_ref):
+NO_PSP_TEXT = 'Insufficient PSPs'      # DS1's message 0x612 (DSUN.EXE file 0x48f72 "Insufficient psps")
+PSI_REC_SEG = 0x3FB9                   # DS1 power records: 3FB9:0000 + 8 x (id - 139); +1 cost, +2 maintenance
+                                       # (99 = none); .okf/gameplay/psionics.md "Using a power"
+
+
+def psi_costs(exe=None):
+    """-> {power id: (cost, maintenance)} from DS1's DSUN.EXE power records; maintenance 99 (none) -> -1.
+    Enhanced Strength (154) and Domination (159, 160) cost by Str / the target's level: DSPsionics.py."""
+    import creature_spells
+    b = open(exe or creature_spells.exe_path(), 'rb').read()
+    base = struct.unpack_from('<H', b, 8)[0] * 16 + PSI_REC_SEG * 16
+    out = {}
+    for sid, *_ in PSI_LIST:
+        cost, maint = b[base + 8 * (sid - 139) + 1], b[base + 8 * (sid - 139) + 2]
+        out[sid] = (cost, -1 if maint == 99 else maint)
+    assert out[139] == (18, -1) and out[144] == (7, 5) and out[172] == (1, 0), out   # psionics.md table
+    return out
+
+
+def psi_spl(sid, name_ref, desc_ref, game='ds1'):
+    """power `sid` as an innate SPL: its DS1 effects (spells.PSIONICS, built into `game`), else a stub."""
+    if sid in spells.PSIONICS:
+        return spells.spl(sid, name_ref, desc_ref, 'psi', game)
     s = bytearray(rules.spl([]))
     struct.pack_into('<ii', s, 0x08, name_ref, name_ref)
     return bytes(s)
 
 
-def compile(src, ovr, template, strref):
-    """Writes the CREs, DSBASE.CRE, all 34 stub psionic SPLs, DSPSION.2DA and pregen 2DAs into ovr."""
+def compile(src, ovr, template, strref, game='ds1'):
+    """Writes the CREs, DSBASE.CRE, all 34 psionic SPLs (stubs but spells.PSIONICS), DSPSION.2DA and pregen 2DAs into ovr."""
     parties = read(src)
     R = Rules(ovr)
     assert parties, f'{src}: no parties'
@@ -373,16 +420,20 @@ def compile(src, ovr, template, strref):
     protagon = bytearray(template)
     struct.pack_into('<I', protagon, 0x28, rules.pc_anim_id(1, False))
     open(os.path.join(ovr, 'PROTAGON.CRE'), 'wb').write(bytes(protagon))
-    # all 34 DS1 psionic powers as stub innate SPLs + DSPSION.2DA for chargen
+    # all 34 DS1 psionic powers as stub innate SPLs + DSPSION.2DA for chargen and DSPsionics.py (PSP cost and
+    # maintenance), and DSPSPOOL.2DA: the strrefs DSPsionics.py prints
     psi_rows = []
+    costs = psi_costs()
     for sid, name, disc, desc in PSI_LIST:
         spl_name = f'DSPS{sid}'
         nref = strref(name.title())
         dref = strref(desc)
-        open(os.path.join(ovr, spl_name + '.SPL'), 'wb').write(psi_spl(nref))
-        psi_rows.append((name.replace(' ', '_'), [spl_name, nref, disc, dref]))
+        open(os.path.join(ovr, spl_name + '.SPL'), 'wb').write(psi_spl(sid, nref, dref, game))
+        psi_rows.append((name.replace(' ', '_'), [spl_name, nref, disc, dref, *costs[sid]]))
     open(os.path.join(ovr, 'DSPSION.2DA'), 'w', newline='\r\n').write(
-        rules._table(['SPL', 'NAME_REF', 'DISCIPLINE', 'DESC_REF'], psi_rows, '*'))
+        rules._table(['SPL', 'NAME_REF', 'DISCIPLINE', 'DESC_REF', 'COST', 'MAINT'], psi_rows, '*'))
+    open(os.path.join(ovr, 'DSPSPOOL.2DA'), 'w', newline='\r\n').write(
+        rules._table(['STRREF'], [('NO_PSP', [strref(NO_PSP_TEXT)])], '*'))
     open(os.path.join(ovr, 'DSPARTY.2DA'), 'w').write('\n'.join(prow) + '\n')
     open(os.path.join(ovr, 'DSPREGEN.2DA'), 'w').write('\n'.join(mrow) + '\n')
     return sum(len(ms) for _t, ms in parties)
