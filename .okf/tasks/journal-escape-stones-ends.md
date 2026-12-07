@@ -3,7 +3,7 @@ type: task
 title: 'Journal: end of the escape, and the standing stones quest'
 description: 'Find the flags that end the slave-pen escape and that start/end the visionary''s standing-stones quest, and add journal entries.'
 status: draft
-task_state: needs-user
+task_state: in-progress
 priority: 6
 size: M
 depends_on: [/tasks/journal-quest-table.md]
@@ -54,3 +54,5 @@ Reasons: the verifier passed it, but session.py finish refused: journal-escape-s
 - check-followups: n/a - `git diff --name-status main...HEAD -- .okf/tasks/` lists only index.md and this task's own file, so the branch files no new tasks.
 
 **Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
+
+**User (2026-12-07):** finish it (interactive session): add the `verify:` line, rerun the gate, merge.
