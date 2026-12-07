@@ -52,7 +52,7 @@ BASE = {
                       req={'STR': 13, 'DEX': 13, 'CON': 14, 'WIS': 14}, prime=['STR', 'DEX', 'WIS'],
                       xp=_X(22, 45, 90, 180, 360, 750, 1500, 3000, 6000, 9000, 12000, 15000, 18000, 21000, 24000,
                             27000, 30000, 33000, 36000)),
-    'psionicist': dict(row='CLASS13', id=22, name='Psionicist', hp='HPPSI', save='SAVEROG', mcwas=0, use=0,
+    'psionicist': dict(row='CLASS13', id=22, name='Psionicist', hp='HPPSI', save='SAVEROG', mcwas=0, use=0x40,
                        req={'CON': 11, 'INT': 12, 'WIS': 15}, prime=['CON', 'WIS'],
                        xp=_X(22, 44, 88, 165, 300, 550, 1000, 2000, 4000, 6000, 8000, 10000, 12000, 15000, 18000,
                              21000, 24000, 27000, 30000)),
@@ -67,6 +67,14 @@ BG2_COMBO = {('fighter', 'preserver'): 7, ('cleric', 'fighter'): 8, ('fighter', 
              ('cleric', 'ranger'): 18}
 BG2_COMBO_USE = {7: 0x2000, 8: 0x4000, 9: 0x20000, 10: 0x10000, 13: 0x80000, 14: 0x100, 15: 0x200, 16: 0x1000,
                  17: 0x8000, 18: 0x400}
+# ITM +0x1E usability bitmask for non-BG2 multi-class combos (unused BG2 Paladin/Monk bits) and preserver-only items
+# (ds1-scroll-preserver-only): every class without a preserver member has a bit set in PRESERVER_ONLY_USE.
+DS_COMBO_USE_OTHER, DS_COMBO_USE_PRESERVER = 0x100000, 0x20000000
+PRESERVER_ONLY_USE = (
+    sum(b['use'] for k, b in BASE.items() if k != 'preserver')
+    | sum(BG2_COMBO_USE[cid] for combo, cid in BG2_COMBO.items() if 'preserver' not in combo)
+    | DS_COMBO_USE_OTHER
+)
 # row-name order = level-stat order (IE_LEVEL, IE_LEVEL2, IE_LEVEL3): BG2's names, else warrior, priest, mage,
 # thief, psionicist
 NAME_ORDER = ['ranger', 'fighter', 'cleric', 'druid', 'preserver', 'thief', 'psionicist']
@@ -118,6 +126,10 @@ WEAPON_PROFS = [   # row, stat, name, description, preserver may use
 # beyond, rangers 2, others 1; at level 1 at most 2, profsmax.2da). Penalties are clskills NO_PROF.
 PROF_SLOTS = {'fighter': (4, 3, 5), 'ranger': (4, 3, 2), 'cleric': (2, 4, 1), 'druid': (2, 4, 1),
               'thief': (2, 4, 1), 'psionicist': (2, 5, 1), 'preserver': (1, 6, 1)}
+# BG2-style lore (task party-lore-rule): per-level class rate (lore.2da, read by LUCommon.SetupLore) and INT/WIS
+# ability bonus (lorebon.2da, read by Interface::ReadAbilityTable and added twice in Actor::RefreshPCStats).
+LORE_RATE = {'preserver': 3, 'thief': 3, 'psionicist': 3, 'fighter': 1, 'cleric': 1, 'druid': 1, 'ranger': 1}
+LORE_BON = [-20] * 7 + [-10] * 3 + [0] * 5 + [3, 5, 7, 10, 12, 15, 20, 25, 30, 35, 40]
 # wspecial.2da rows = stars: to-hit, damage, speed (BG2-style); wspatck.2da extra attacks (-1 = +1/2) by stars x
 # warrior level: 3/2 at 7 (2e PHB), a specialist one step ahead
 WSPECIAL = [(0, 0, 0), (0, 0, 0), (1, 2, 0), (2, 2, 0), (2, 3, 0), (3, 4, 0)]
@@ -327,7 +339,8 @@ def build_model(grid):
         multi = sum(1 << (BASE[k]['id'] - 1) for k in combo)
         hp = BASE[order[0]]['hp']
         classes.append(dict(key='/'.join(order), members=tuple(order), row=row, id=cid, multi=multi, name=name,
-                            hp=hp, save=BASE[order[0]]['save'], mcwas=0, use=BG2_COMBO_USE.get(cid, 0),
+                            hp=hp, save=BASE[order[0]]['save'], mcwas=0,
+                            use=BG2_COMBO_USE.get(cid, DS_COMBO_USE_PRESERVER if 'preserver' in combo else DS_COMBO_USE_OTHER),
                             req=req, prime=[], xp=None))
     classes.sort(key=lambda c: c['id'])
     return classes, race_sets
@@ -575,6 +588,12 @@ def tables(grid, strref, level_cap=LEVEL_CAP):
     sk_cols = [r for r, *_ in THIEF_SKILLS]
     out['SKILLDEX.2DA'] = _table(sk_cols, [(str(d), list(skill_dex(d))) for d in range(26)], '0')
     out['SKILLRAC.2DA'] = _table(sk_cols, [(r[1], list(SKILL_RACE.get(r[1], (0,) * 5))) for r in races], '0')
+
+    # lore (task party-lore-rule): lore.2da (RATE per level, LUCommon.SetupLore) and lorebon.2da (INT/WIS bonus,
+    # Actor::RefreshPCStats); overrides the demo's empty lorebon.2da stub
+    lrows = [(BASE[k]['row'], [LORE_RATE[k]]) for k in BASE] + [(GLADIATOR['row'], [LORE_RATE['fighter']])]
+    out['LORE.2DA'] = _table(['RATE'], lrows, '0')
+    out['LOREBON.2DA'] = _table(['VALUE'], [(str(i), [v]) for i, v in enumerate(LORE_BON)], '0')
 
     # kitlist.2da: row 0 reserved, row 1 the gladiator (a fighter kit; UNUSABLE doubles as the IE_KIT value;
     # PROFICIENCY = its weapprof.2da column)

@@ -267,7 +267,7 @@ class ActorBuilder:
             for suf, b in zip(('G1', 'G2'), bams):
                 open(os.path.join(self.out, prefix + suf + '.BAM'), 'wb').write(b)
         else:
-            bam = sprites.static_bam(chunk, pal, anchor=(xo, yo))
+            bam = sprites.static_bam(chunk, pal, anchor=(xo, yo), cycle=not self.g.ds2)
         atype = 3
         if bam is None:
             atype = CREATURE_TYPE
