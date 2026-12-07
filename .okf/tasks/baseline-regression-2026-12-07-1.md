@@ -3,7 +3,7 @@ type: task
 title: 'DS1 baseline regression: dialog_trace_stale, esc_menu, fullscreen_toggle, item_identify now fail on main'
 description: 'main''s DS1 baseline lost 4 scenario(s) that passed before; merged since: ship-merged-upstream-fixes-1206, harness-aim-real-cursor.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
@@ -36,3 +36,6 @@ it was at its `start`; together they broke main.
 
 ## Done when
 - `tools/harness.py --all` on main passes every scenario listed above.
+
+## Result (2026-12-07)
+Not a code regression: the `2026-12-07 00:36:59` baseline on `db508b1b` was killed mid-run (`incomplete (killed?): exit 1, 131 scenarios reported, no summary line`). Main's completed baseline at `2026-12-07 03:57:33` (build `45e16c28`) passed **159/159** (`failed: []`), with `dialog_trace_stale`, `esc_menu`, `fullscreen_toggle`, and `item_identify` all passing on the first run (none flaky). No code change needed.
