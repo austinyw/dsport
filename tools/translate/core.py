@@ -210,11 +210,17 @@ def _graph_reads_reg(ctx, cid, k):
     return gcache[key]
 
 
-def reads_reg_from(ctx, chunk, addr, k, stack=()):
+def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
     """Can execution starting at GPL `(chunk, addr)` (returning through `stack`) read gname[k] or
-    obj_special(0x20+k) before overwriting it? Memoized per `(ctx, chunk, addr, k)`."""
-    if not _graph_reads_reg(ctx, chunk, k) and not any(_graph_reads_reg(ctx, rc, k) for rc, _ in stack):
-        return False
+    obj_special(0x20+k) before overwriting it? Memoized per `(ctx, chunk, addr, k)`.
+    With `hit` (an instruction predicate) instead: can it reach an instruction `hit` accepts? `k` is then
+    only the memo key (not a register number: pick one no other caller uses)."""
+    if hit is None:
+        if not _graph_reads_reg(ctx, chunk, k) and not any(_graph_reads_reg(ctx, rc, k) for rc, _ in stack):
+            return False
+    else:
+        k = ('hit', k)
+    uses = hit or (lambda ins: uses_register(ins, k))
     import gplir
     cache = getattr(ctx, '_reg_live', None)
     if cache is None:
@@ -247,7 +253,7 @@ def reads_reg_from(ctx, chunk, addr, k, stack=()):
                 continue
             ins = ch.ins[idx]
             n, nxt = ins.name, a + ins.size
-            if uses_register(ins, k):
+            if uses(ins):
                 cache[ck] = (True, False)
                 local[(cid, start)] = (True, False, False)
                 return True, False, False
