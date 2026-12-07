@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at dbd07d8c: **1579** untranslated GPL sites (no change since 10231534); 548 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 382, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at d467e2a3: **4560** untranslated GPL sites (no change since 5f22e913); 1168 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 878, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 710 of 932 tasks done (+24 done, +18 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 711 of 932 tasks done (+25 done, +18 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## In progress
 
@@ -22,7 +22,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Ready (no open dependencies)
 
-* [DS2 baseline regression: ds2_allegiance, ds2_death_give, ds2_journal_end now fail on main](baseline-regression-2026-12-06-1.md) - main's DS2 baseline lost 3 scenario(s) that passed before; merged since: pdf-index-root-folder, upstream-savegame-args-fix, arena-stage2-until-flaky, ds2-journal-end-temple-quest, read-first-pitfalls-usage, receipt-new-module-scope. (P1, S)
 * [DS2 baseline regression: ds2_allegiance, ds2_death_give, ds2_journal_end now fail on main](baseline-regression-2026-12-06-2.md) - main's DS2 baseline lost 3 scenario(s) that passed before; merged since: screenshot-crop-helper, ds2-area-transition-cinematics, tavern-rooms, pc-voice-choice-ui, upstream-gear-palette-shift, kb-section-reader, upstream-mrs-checklist, xp-share-dead-members, buildstamp-not-build-lib-ticks, gemrb-library-logic-runner-build, receipt-key-tree-not-build, ds1-scroll-spells-spl, ds2-default-party-start-state. (P1, S)
 * [DS2 baseline regression: ds2_death_give, ds2_journal_end now fail on main](baseline-regression-2026-12-06-3.md) - main's DS2 baseline lost 2 scenario(s) that passed before; merged since: ds2-spell-durations-exe, sprite3d-thrikreen-model-rework, touches-scenario-dir-new-file. (P1, S)
 * [DS2 baseline regression: ds2_death_clone_loot, ds2_death_give now fail on main](baseline-regression-2026-12-06-4.md) - main's DS2 baseline lost 2 scenario(s) that passed before; merged since: store-harness-helpers, psionics-effects-psychokinesis, user-answers-2026-12-06c, user-answers-2026-12-06d, user-answers-2026-12-07, ds2-ai-heal-ally, read-first-pitfalls-usage-recheck. (P1, S)
@@ -208,6 +207,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [ARE door entries](are-door-entries.md) - Write ARE door entries with DS state, impeded cells and script names, so closed doors block and open doors let the party through. (P1, M)
 * [Arena bout: the view on Celgor shows only fog](arena-bout-view.md) - REQUEST 14 centres the view on Celgor, but the arena is unexplored from the pen: the screen is black during the bout. (P1, S)
 * [DS1 baseline regression: place_effect now fails on main](baseline-regression-2026-12-05-1.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: drmtxt2-upstream-mr-submit, worker-park-live-check, upstream-ctest-multiconfig, upstream-gear-colormod-index, upstream-sdl-movie-hang, verifier-smoke-bad, dualclass-drop-guicommon-patch, upstream-lint-macros-stale-base, ds2-roster-spells-records, case-insensitive-inputs, upstream-cmake-object-cast-check, upstream-hasinnateability-unused, doc-usage-after. (P1, S)
+* [DS2 baseline regression: ds2_allegiance, ds2_death_give, ds2_journal_end now fail on main](baseline-regression-2026-12-06-1.md) - main's DS2 baseline lost 3 scenario(s) that passed before; merged since: pdf-index-root-folder, upstream-savegame-args-fix, arena-stage2-until-flaky, ds2-journal-end-temple-quest, read-first-pitfalls-usage, receipt-new-module-scope. (P1, S)
 * [DS1 baseline regression: dialog_trace_stale, esc_menu, fullscreen_toggle, item_identify now fail on main](baseline-regression-2026-12-07-1.md) - main's DS1 baseline lost 4 scenario(s) that passed before; merged since: ship-merged-upstream-fixes-1206, harness-aim-real-cursor. (P1, S)
 * [DS1 baseline regression: pickup_pile now fails on main](baseline-regression-2026-12-07-2.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: ds2-portal-d2rg44-scenario. (P1, S)
 * [mainbuild: file a P1 task when a merge makes main's baseline lose a scenario](baseline-regression-task.md) - After a merge, when run_baseline finds a scenario failing that passed in the previous baseline, write a P1 task naming the merged slug(s). (P1, S)
