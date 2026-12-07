@@ -1,0 +1,29 @@
+{
+  "name": "ds2_faction_matrix",
+  "runner": "lib",
+  "about": "DS2 exact hostility matrix (task ds2-faction-matrix-gaps): DS2 DSUN.EXE 0x23821-0x23992 marks every fighting allegiance (2..11) in CRE SPECIFIC (core.DS2_FACTIONS) and matches all 12x12 pairs in DSCOMBAT's FACTION_FOES. Spawning Jestris (D1C00437, allegiance 3 -> NEUTRAL, Specifics 3) beside Guard (D1C00374, allegiance 5 -> ALLY, Specifics 5) makes them fight each other (3 <-> 5, a party-side target previously skipped); Draxan (D1C00208, allegiance 7 -> ENEMY) carries Specifics 7 (not 0, so 7 no longer wrongly attacks 8/9 and is targeted by 3/10/11).",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG3C",
+    "pos": [1736, 3030],
+    "party": 0
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 300},
+    {"do": "CreateCreature(\"D1C00437\",[1850.3030],0)", "who": 0},
+    {"do": "CreateCreature(\"D1C00374\",[1900.3030],0)", "who": 0},
+    {"do": "CreateCreature(\"D1C00208\",[2400.3030],0)", "who": 0},
+    {"until": "Exists(\"DS437\")", "timeout": 5000},
+    {"until": "Exists(\"DS374\")", "timeout": 5000},
+    {"until": "Exists(\"DS208\")", "timeout": 5000},
+    {"expect": "Specifics(\"DS437\",3)", "label": "Jestris (allegiance 3) carries Specifics 3"},
+    {"expect": "Allegiance(\"DS437\",NEUTRAL)", "label": "Jestris is NEUTRAL"},
+    {"expect": "Specifics(\"DS374\",5)", "label": "Guard (allegiance 5) carries Specifics 5"},
+    {"expect": "Allegiance(\"DS374\",ALLY)", "label": "Guard is ALLY"},
+    {"expect": "Specifics(\"DS208\",7)", "label": "Draxan (allegiance 7) carries Specifics 7"},
+    {"expect": "Allegiance(\"DS208\",ENEMY)", "label": "Draxan is ENEMY"},
+    {"until": "HPPercentLT(\"DS374\",100)", "timeout": 25000},
+    {"expect": "HPPercentLT(\"DS374\",100)", "label": "NEUTRAL faction 3 (Jestris) attacks and hurts ALLY faction 5 (Guard)"}
+  ]
+}

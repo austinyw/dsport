@@ -24,7 +24,7 @@ Copied to `ref/captures/ds1-gog-2026-12-04/` (main checkout, not committed):
 | 005 | King Tectuktitlay's decree scroll ("Let the games begin!") |
 | 007, 008, 022, 023 | Arena play: Gerakis, fight on the stone platform, bone fences |
 | 009-012 | Inventory screen of each starting PC: Gerakis, K'Ratchek, Cermak, Cilla (stats, AC, weapon damage, PSI) |
-| 013-016 | VIEW CHARACTER of each: race, sex, alignment, classes, level, EXP, HP, PSI, AC, damage |
+| 013-016 | VIEW CHARACTER of each (013 Gerakis, 014 K'Ratchek, 015 Cilla, 016 Cermak; checked by scenario `ds1_default_party`): race, sex, alignment, classes, level, EXP, HP, PSI, AC, damage |
 | 017-019 | USE screen spell lists: Cilla mage level 1, Cilla cleric level 1, K'Ratchek psionic |
 | 020, 021 | Options panel (icons) and its sound/music sliders with GAME DIFFICULTY: BALANCED |
 | 024 | Weapon merchant (level 3) pop-up in a market |

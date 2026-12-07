@@ -210,11 +210,17 @@ def _graph_reads_reg(ctx, cid, k):
     return gcache[key]
 
 
-def reads_reg_from(ctx, chunk, addr, k, stack=()):
+def reads_reg_from(ctx, chunk, addr, k, stack=(), hit=None):
     """Can execution starting at GPL `(chunk, addr)` (returning through `stack`) read gname[k] or
-    obj_special(0x20+k) before overwriting it? Memoized per `(ctx, chunk, addr, k)`."""
-    if not _graph_reads_reg(ctx, chunk, k) and not any(_graph_reads_reg(ctx, rc, k) for rc, _ in stack):
-        return False
+    obj_special(0x20+k) before overwriting it? Memoized per `(ctx, chunk, addr, k)`.
+    With `hit` (an instruction predicate) instead: can it reach an instruction `hit` accepts? `k` is then
+    only the memo key (not a register number: pick one no other caller uses)."""
+    if hit is None:
+        if not _graph_reads_reg(ctx, chunk, k) and not any(_graph_reads_reg(ctx, rc, k) for rc, _ in stack):
+            return False
+    else:
+        k = ('hit', k)
+    uses = hit or (lambda ins: uses_register(ins, k))
     import gplir
     cache = getattr(ctx, '_reg_live', None)
     if cache is None:
@@ -247,7 +253,7 @@ def reads_reg_from(ctx, chunk, addr, k, stack=()):
                 continue
             ins = ch.ins[idx]
             n, nxt = ins.name, a + ins.size
-            if uses_register(ins, k):
+            if uses(ins):
                 cache[ck] = (True, False)
                 local[(cid, start)] = (True, False, False)
                 return True, False, False
@@ -355,6 +361,8 @@ def _clobber_walk(x, env):
 GNAME_STATIC = {0: 0}             # mode register: 0 (exploration) whenever a dialog/trigger runs
 REG_REGION = 4                    # gname[4], the current region: static while translating code that can only
                                   # run in one region (move-trigger handlers and the dialogs only they start)
+REGION_HOSTS = ('region', 'area', 'sensor')  # script hosts that run only in their own area: a move box, the
+                                  # area script, an area sensor (not 'actor': DS<oid> can follow the party)
 GLOBAL_CONST = {}                 # var_key -> value for globals only ever assigned one constant (scan_constants)
 
 
@@ -987,6 +995,23 @@ def _pos_cmp(l, op, r, env, chunk):
     return None
 
 
+# ------------------------------------------------------------------ party money (gname[10])
+REG_MONEY = 10                              # gname[10]: the party's money; CHANGE_MONEY = Give/TakePartyGold
+
+
+def _money_cmp(l, op, r, env, chunk):
+    """gname[10] compared with a constant -> PartyGold/GT/LT formula, else None."""
+    for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
+        if a[0] == 'var' and a[1] == 'gname' and a[2] == REG_MONEY:
+            c = static(b, env, chunk)
+            if not isinstance(c, int):
+                return None
+            lit = {'>': f'PartyGoldGT({c})', '>=': f'PartyGoldGT({c - 1})', '<': f'PartyGoldLT({c})',
+                   '<=': f'PartyGoldLT({c + 1})', '==': f'PartyGold({c})', '!=': f'PartyGold({c})'}[o]
+            return ('not', ('lit', lit)) if o == '!=' else ('lit', lit)
+    return None
+
+
 # ------------------------------------------------------------------ object fields (obj_special(n).f)
 # obj_special(0x20 + k) is the object in register gname[k]: 0x25 the active member, 0x26 the actor, 0x27 the
 # target, 0x28 "other", 0x2C SET_OTHER. Fields (GPLX 1, ref/opends gplx-field-map): 72 id, 73 status (> 2:
@@ -1313,15 +1338,16 @@ def mind_formula(o, obj, c, text):
 
 
 # DS2's allegiance enum (ref/opends object-formats.md 2.2, 2.6): 0 party, 1 placed-neutral (civilians, hostile-later
-# villains), 4 friendly, 5 mercenaries, 6 a party-side ally, 7 hostile. Its hostility matrix (DS2 EXE 0x237dd):
-# {0,4,5,6} fight {7..11}; {2,7,8} fight {3,4,6,8..11}; {3,9,10} fight {2,5,6,8,11}; 1 fights nobody. IE has one
-# ally/enemy axis, so: the party's side {0,4,5,6} -> ALLY, its foes 7..11 -> ENEMY, and 1, 2, 3 (neither fights
-# the party nor is fought by it; 2/3 only join monster infighting, which the EA cannot express) -> NEUTRAL.
+# villains), 4 friendly, 5 mercenaries, 6 a party-side ally, 7 hostile. Its symmetric hostility matrix (DS2 EXE
+# 0x23821-0x23992; task ds2-faction-matrix-gaps): same allegiance never fights (0x23821 cmp); {0,4,5,6} vs {7..11}
+# (0x0071 vs 0x0f80), {2,7,8} vs {3,4,6,10,11} (0x0184 vs 0x0c58), {3,9,10} vs {2,5,6,8,11} (0x0608 vs 0x0964);
+# 1 fights nobody. IE has one ally/enemy axis, so: the party's side {0,4,5,6} -> ALLY, its foes 7..11 -> ENEMY,
+# and 1, 2, 3 (neither fights the party nor is fought by it; 2/3 only join faction infighting) -> NEUTRAL.
 DS2_ALLEGIANCE_EA = {0: 4, 4: 4, 5: 4, 6: 4, 7: 255, 8: 255, 9: 255, 10: 255, 11: 255}
-# The monster factions' infighting rides on the CRE SPECIFIC byte (task ds2-faction-infighting): a creature of
-# allegiance 2, 3 or 8..11 carries the value itself there (0 for any other), and DSCOMBAT's faction blocks
-# (tools/dscombat.py FACTION_FOES) attack the matrix's foes by object specifier [0.0.0.0.<value>].
-DS2_FACTIONS = (2, 3, 8, 9, 10, 11)
+# Every fighting DS2 allegiance (2..11) carries its own value in CRE SPECIFIC (task ds2-faction-matrix-gaps;
+# 0 party and 1 non-combatant carry 0), so DSCOMBAT's faction blocks (tools/dscombat.py FACTION_FOES) match the
+# exact 12x12 EXE matrix by object specifier [0.0.0.0.<value>].
+DS2_FACTIONS = (2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
 
 
 def ds2_specific(a):
@@ -1665,6 +1691,9 @@ def formula(e, env, chunk):
             pos = _pos_cmp(l, op, r, env, chunk)
             if pos is not None:
                 return pos
+            money = _money_cmp(l, op, r, env, chunk)
+            if money is not None:
+                return money
             cls = _class_mask_cmp(l, op, r, env, chunk)
             if cls is not None:
                 return cls

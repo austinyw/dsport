@@ -86,7 +86,13 @@ P = {
 	"portraits": [],    # portrait base names for current filter
 	"index": 0,         # current index in portraits
 	"counts": {},       # total counts for All / DS1 / DS2
+	"voices": (),       # Rules.PC_VOICE_SETS for the draft's sex, the default first
+	"voice": 0,         # index of the chosen voice set in voices
 }
+
+# Clip played by the voice row's Play button: command 1, present in every PC set (male001 d, f-k;
+# female1-3 a, e, i-m)
+VOICE_SAMPLE = "i"
 
 
 def Register():
@@ -242,6 +248,8 @@ def DonePressed():
 		old_race, old_sex = draft.get("race"), draft.get("sex")
 		draft["sex"] = sex
 		draft["race"] = race
+		if sex != old_sex:
+			draft.pop("voice", None)   # the voice sets differ per sex
 		if race != old_race:
 			DSCharGen.InvalidateAfter(draft, "gender_race")
 			changed = True
@@ -1188,6 +1196,9 @@ def OpenPortraitName(draft, on_done=None):
 	P["portraits"] = all_p
 	cur_port = draft.get("portrait")
 	P["index"] = all_p.index(cur_port) if cur_port in all_p else 0
+	P["voices"] = Rules.PC_VOICE_SETS.get(1 if draft.get("sex") == "M" else 2, ())
+	cur_voice = draft.get("voice")
+	P["voice"] = P["voices"].index(cur_voice) if cur_voice in P["voices"] else 0
 
 	win = P["win"] = GemRB.LoadWindow(DSCharGen.WIN_PORTRAIT, "GUICG", WINDOW_CENTER)
 	win.AddAlias("WIN_CG_PORTRAIT")
@@ -1216,6 +1227,13 @@ def OpenPortraitName(draft, on_done=None):
 	b_next = win.GetControl(14)
 	b_next.SetText("Next")
 	b_next.OnPress(NextPortrait)
+
+	win.GetControl(LBL + 3).SetText("Voice:")
+	b_voice = win.GetControl(15)
+	b_voice.OnPress(NextVoice)
+	b_play = win.GetControl(16)
+	b_play.SetText("Play")
+	b_play.OnPress(PlayVoiceSample)
 
 	ed = win.GetControl(30)
 	ed.SetText(draft.get("name") or "")
@@ -1259,32 +1277,29 @@ def NextPortrait():
 	_RedrawPortrait()
 
 
-def SelectPortrait(base):
-	"""Select a portrait by base resref (e.g. 'D1P061' or 'D2P030'); switches filter to All if needed."""
-	if not P["win"] or not base:
-		return False
-	if base not in P["portraits"]:
-		all_p = Rules.GetPortraits(None)
-		if base not in all_p:
-			return False
-		P["series"] = None
-		P["portraits"] = all_p
-	P["index"] = P["portraits"].index(base)
+def _PortraitNameChanged():
 	_RedrawPortrait()
+
+
+def SelectVoice(voice):
+	"""Choose a voice set of the draft's sex (e.g. 'female2'; callable from harness) and play its sample."""
+	if not P["win"] or voice not in P["voices"]:
+		return False
+	P["voice"] = P["voices"].index(voice)
+	_RedrawPortrait()
+	PlayVoiceSample()
 	return True
 
 
-def SetCharacterName(name):
-	"""Set the name in the TextEdit control (callable from harness)."""
-	win = P["win"]
-	if not win:
+def NextVoice():
+	if not P["win"] or not P["voices"]:
 		return
-	win.GetControl(30).SetText(name or "")
-	_RedrawPortrait()
+	SelectVoice(P["voices"][(P["voice"] + 1) % len(P["voices"])])
 
 
-def _PortraitNameChanged():
-	_RedrawPortrait()
+def PlayVoiceSample():
+	if P["voices"]:
+		GemRB.PlaySound(P["voices"][P["voice"]] + VOICE_SAMPLE)
 
 
 def _RedrawPortrait():
@@ -1308,6 +1323,12 @@ def _RedrawPortrait():
 		DSCharGen._SetPortrait(win.GetControl(20), None, "L")
 		win.GetControl(LBL + 1).SetText("No portraits available")
 
+	voices = P["voices"]
+	b_voice = win.GetControl(15)
+	b_voice.SetText(voices[P["voice"]] if voices else "-")
+	b_voice.SetState(IE_GUI_BUTTON_ENABLED if len(voices) > 1 else IE_GUI_BUTTON_DISABLED)
+	win.GetControl(16).SetState(IE_GUI_BUTTON_ENABLED if voices else IE_GUI_BUTTON_DISABLED)
+
 	name = (win.GetControl(30).QueryText() or "").strip()
 	can_done = bool(name and ports)
 	win.GetControl(1).SetState(IE_GUI_BUTTON_ENABLED if can_done else IE_GUI_BUTTON_DISABLED)
@@ -1329,9 +1350,12 @@ def PortraitDonePressed():
 		return
 	port = P["portraits"][P["index"]]
 	draft = P["draft"]
-	changed = (draft.get("name") != name or draft.get("portrait") != port)
+	voice = P["voices"][P["voice"]] if P["voices"] else None
+	changed = (draft.get("name") != name or draft.get("portrait") != port or draft.get("voice") != voice)
 	draft["name"] = name
 	draft["portrait"] = port
+	if voice:
+		draft["voice"] = voice
 	cb = P["on_done"]
 	_ClosePortrait()
 	if cb:

@@ -119,5 +119,23 @@ Discipline, score, cost and maintenance: our exe's power records (`3FB9:0000 + 8
 
 The score byte's ability for Enhanced Strength is Wis (4), not Str.
 
+## Port effects (the DSPS SPLs)
+`pregens.py` writes each power as an innate SPL `DSPS<id>.SPL` (type 4, level 1, one header). A power in `tools/spells.py` `PSIONICS` (game `'psi'`) gets its effects through the spell machinery (`spells.spl(sid, ..., 'psi', build)`: range from the table, the DS1 hit visual and sound of its power record in a DS1 build, the area projectile from the built game's `projectl.ids`); any other is still a stub without effects. The SPL holds the effect only: the PSP cost, power check and psionic defence are for [psionics-psp-pool](/tasks/psionics-psp-pool.md) and [psionics-use-ui](/tasks/psionics-use-ui.md). A kept-up power lasts an hour until maintenance is ported. Ported (task [psionics-effects-psychokinesis](/tasks/psionics-effects-psychokinesis.md), scenario `psionics_psychokinesis`):
+- **139 Detonate**: its handler's effect 196 (shrapnel, 1d10 bludgeoning, no save, area 40) as a 1d10 crushing burst `DSPB040` on the target; range 135. Breaking the target's most breakable item (`80F5:1F4B`) is not ported.
+- **140 Disintegrate**: 10 000 magic damage unless saved (GemRB save vs death = DS vs poison); range 112.
+- **141 Project Force**, **142 Ballistic Attack**: 1d6 crushing, no save; range 150 / 68.
+- **143 Control Body**: opcode 5 charm for 5 rounds, save vs death (DS vs poison) negates; range 150.
+- **144 Inertial Barrier**: on the caster, AC +10 against missiles (opcode 0, type 2) for an hour: GemRB has no stop for weapon projectiles like DS's Prot Missile (28).
+
+## Port pool (DSPsionics.py)
+Task [psionics-psp-pool](/tasks/psionics-psp-pool.md), 2026-12-07. `gemrb/GUIScripts/darksun/DSPsionics.py`, installed by `Game.EnterGame`, runs one 250 ms timer over the party:
+- **Storage**: the current points in the PC's base `IE_XPVALUE`, packed `0x1000000 | max << 12 | current` (a saved CRE V1.0 dword; a party member never awards kill XP, `Actor::ProcessKillXP` returns for `InParty`). 0 means not set up yet: the pool starts full. A rise of the maximum adds the rise to the current points, as DS1's recompute does.
+- **Maximum**: the formula above from Con, Int, Wis and the levels (`MaxPSP`). The port counts a non-psionicist's 4 × level from the start, not from the end of the first fight.
+- **Cost**: `DSPSION.2DA` `COST` / `MAINT` (maintenance −1 = none), read by `tools/pregens.py` `psi_costs` from the DS1 power records (asserted against this page's table); Enhanced Strength (24 − Str) × 2; Domination and Mass Domination 3 (their cost by the target's level needs the target, which the timer does not know). DS2 uses the same costs (the port's powers are DS1's).
+- **Spend and refuse**: each known power keeps one depleted memorized copy (the sentinel) plus one ready copy while the current points pay its cost. A ready copy that turns depleted was cast: its cost comes off, and the ready copy comes back only if the pool still pays for it. Otherwise the power has no ready copy, so `Spell`/`SpellRES` and the action bar cannot use it, and `DSPSPOOL.2DA` `NO_PSP` ("Insufficient PSPs", DS1's message 0x612, DSUN.EXE file 0x48f72 "Insufficient psps") is shown.
+- **Regain**: every DS rest (fire pits `RestParty()`, the Rest button, inn rooms) goes through `Game::RestParty` → `Actor::Rest` → `Spellbook::ChargeAllSpells`, which readies the sentinel: more ready copies than the module left means a rest, and the pool refills to its maximum.
+- **Why a sentinel**: GUIScript's `MemorizeSpell` always readies an innate and cannot deplete one; only the `RemoveSpellRES` action depletes, and `GemRB.ExecuteString` queues it in front of the actor's actions (it waits behind a walk or a dialog). So readying and removing copies is immediate, and only making the sentinel (first sight, after a rest) waits: the power is "pending" until it shows, and a cast of that power in that window is not charged.
+- Scenario `psionics_psp_pool`. Not yet: the power check (a fail pays half), maintenance, the psionic defence, monsters' pools.
+
 ## Monster use (AI)
 Once a round a monster with a psionic set (record +0x46) draws one of the set's 10 bytes at random and uses that power when the target is in sight, within range (`8BEB:0850`) and the cost (`6698:0C2A`) is no more than its current points, which pay it (exe reference "The AI", step 4). Sets: [Creature spell and psionic sets](/gameplay/creature-spell-sets.md).

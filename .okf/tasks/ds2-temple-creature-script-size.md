@@ -3,12 +3,14 @@ type: task
 title: 'DS2: D2RG44 creature scripts of 27-60 MB freeze the game for minutes on entry'
 description: 'DS438.BCS is 60 MB, and 13 more DS2 scripts are over 5 MB (438 MB in all). Most of it is clone allegiance lines repeated thousands of times. Entering the Temple of the Cosmos (D2RG44) parses them byte by byte and hangs for 2-6 minutes, so ds2_journal_end runs past its 360 s timeout.'
 status: draft
-task_state: proposed
+task_state: done
+result: 'instances.py dedup (ChangeSpecifics+SetGlobal) + BitCheck atom factoring shrank 12 D2RG44 temple BCS 420 MB -> 57.3 MB (DS438 60.8->10.1 MB), D2RG44 trip 154-370 s -> 26-30 s, DS2 suite 28/28 in 246 s (0 reruns), DS1 158/158; todo_summary unchanged (DS2 4569->4569, DS1 1594->1594); remaining 2^N IF trigger blocks filed in ds2-bafbuild-sequential-if-unroll'
 priority: 2
 size: M
 parent: ds2-journal-end-temple-quest
 depends_on: []
-touches: [tools/translate]
+touches: [tools/translate/instances.py]
+verify: [ds2_journal_end, ds2_death_give, ds2_death_clone_loot, ds2_portal_d2rg44]
 tags: [translator, ds2, size, performance]
 generated:
   by: claude-code/claude-opus-5-5
@@ -32,3 +34,20 @@ Find which translator path emits the clone `ChangeSpecifics`/`ChangeEnemyAlly` r
 
 ## Done when
 No DS2 BCS is over 2 MB (or the remaining size is explained), and the ds2_journal_end trip to D2RG44 takes under 20 s. ds2_journal_end passes 3 runs in a row.
+
+## Result (2026-12-07)
+- **Root causes**:
+  1. `tools/translate/instances.py`'s `repeated_allegiance()` did not include `ChangeSpecifics` in `KEEPS_EA`, so every DS2 `ChangeSpecifics` cleared `last` and defeated intra-block duplicate elimination (197k duplicate lines in `DS438.baf` alone).
+  2. Multi-instance expansions (`ChangeEnemyAlly`, `ChangeSpecifics`, `ActionOverride("DS...", Attack/DestroySelf)`) and repeated instant `SetGlobal`/`OpenDoor`/`CloseDoor` actions were inlined across thousands of unrolled `Range` combination blocks.
+- **Changes** (`tools/translate/instances.py`):
+  1. Extended `repeated_allegiance()` to deduplicate `ChangeEnemyAlly`, `ChangeSpecifics` and `SetGlobal`.
+  2. Added `ArmSets`-style `BitCheck` atom factoring (`_factor_baf`) for repeated instant/expanded actions across safe `.baf` blocks (`LOCALS` for `DS<n>`, `MYAREA` for area/region scripts), factoring hostility actions in dialog blocks while keeping `SetGlobal`/doors/`DestroySelf` inline there.
+- **Sizes**:
+  - DS2 Stage A instance pass: `+1,929,600` -> `-1,068,826` action lines (~3.0M lines removed); DS1: `146,451` -> `99,222`.
+  - 12 D2RG44 temple BCS: **420 MB -> 57.3 MB** (`DS438` 60.8 -> 10.14 MB, `DS467` 48.1 -> 5.14 MB, `DS434` 44.9 -> 4.49 MB, `DS523` 39.9 -> 6.61 MB, `DS433` 38.6 -> 3.77 MB, `DS406..429` 27.3 -> 4.09 MB each, `DS562` 23.0 -> 2.62 MB).
+  - Remaining size (> 2 MB) is the `3,300–5,000` unrolled `2^N` `IF Range(...)` trigger blocks per creature emitted by `bafbuild.py` (GPL 123/245/246); filed follow-up [ds2-bafbuild-sequential-if-unroll](/tasks/ds2-bafbuild-sequential-if-unroll.md) to get every BCS under 2 MB and push the trip further under 20 s.
+- **Verification**:
+  - `ds2_journal_end` 3x in a row (`-j1 --retry 0`): 3/3 PASS (110 s, 112 s, 110 s), D2RG44 trip 26.02–26.77 s (and 30.55 s in a 4th standalone run), down from 154–370 s.
+  - Full DS2 suite (`harness.py --all --ds2`): **28/28 in 246 s (-j4), 0 reruns** (`ds2_portal_d2rg44` 51 s, `ds2_death_clone_loot` 71 s, `ds2_death_give` 82 s, `ds2_journal_end` 124 s).
+  - Full DS1 suite (`harness.py --all`): **158/158 in 946 s + 43 s reruns** (`esc_menu`, `map_window`, `prisoner_free` passed on rerun 1).
+  - `tools/todo_summary.py`: DS2 4569 -> 4569, DS1 1594 -> 1594 (size-only change).

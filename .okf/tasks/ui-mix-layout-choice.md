@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: choose the in-game screen layout (mockup A, B or C)'
 description: 'Pick one of the three 1920x1080 layout mockups from ui-mix-layout (BG2 columns, DS1 open screen, bottom console), or a mix of them; the UI-mix tasks build to the choice.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: ui-mix-layout
 priority: 4
 size: XS
@@ -27,3 +27,6 @@ A mix is fine too (e.g. C's console with B's status box). Details and the icon c
 
 ## Done when
 The choice is written into the idea page's "Layout mockups" section, and the UI-mix tasks ([ui-portrait-column](/tasks/ui-portrait-column.md), [ui-action-bar](/tasks/ui-action-bar.md), [ui-menu-buttons](/tasks/ui-menu-buttons.md)) name it in their Goal.
+
+## Result (user, 2026-12-06)
+**A, BG2 columns.** Written into the idea page's "Layout mockups" section and the Goal of ui-portrait-column, ui-action-bar and ui-menu-buttons.

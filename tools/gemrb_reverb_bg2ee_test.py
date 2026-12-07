@@ -1,7 +1,9 @@
 """Record what a GemRB build plays in a stone-room area of the stock BG2:EE install, to hear whether
 the area reverb is applied (upstream-mapreverb-profile-gaps).
 
-usage: gemrb_reverb_bg2ee_test.py <gemrb install dir> <out name> [<area> [<BG2:EE dir>]]
+usage: gemrb_reverb_bg2ee_test.py <gemrb install dir> <out name> [<area> [<game dir> [<GameType>]]]
+GameType defaults to bg2ee; bgee also works (GemRB runs both on GUIScripts/bg2), e.g. BG:EE's AR0111
+(bg1/reverbs.2da profile 5, DUNGEON; upstream-mapreverb-bgee-table).
 The game folder is only read. GemRB's unhardcoded bg2ee/reverbs.2da gives AR1008 profile 10
 (Med_Stone_Rm, environment STONEROOM in reverb.2da). A GUIScripts copy with its own bg2/Start.py
 starts a new game with IMOEN as Player1, moves her to the area, then has her PlaySound a short
@@ -84,7 +86,7 @@ def decays(path, step=0.02):
     return out
 
 
-def main(install, name, area='AR1008', game=BG2EE):
+def main(install, name, area='AR1008', game=BG2EE, gametype='bg2ee'):
     d = os.path.join(CHECKOUT, 'build', 'reverbbg2ee', name)
     shutil.rmtree(d, ignore_errors=True)
     gs = os.path.join(d, 'GUIScripts')
@@ -100,7 +102,7 @@ def main(install, name, area='AR1008', game=BG2EE):
                 '[wave]\nfile=%s\n' % wav.replace('\\', '/'))
     cfg = os.path.join(d, 'bg2ee.cfg')
     with open(cfg, 'w', newline='\n') as f:
-        f.write(f'GameType=bg2ee\nGamePath={game}\nGameLanguagePath=lang\\en_US\nGemRBPath={install}\n'
+        f.write(f'GameType={gametype}\nGamePath={game}\nGameLanguagePath=lang\\en_US\nGemRBPath={install}\n'
                 f'PluginsPath={install}\\plugins\nGUIScriptsPath={d}\nCachePath={d}\\cache\nSavePath={d}\n'
                 f'Width=800\nHeight=600\nBpp=32\nFullscreen=0\nSkipIntroVideos=1\nAudioDriver=openal\n')
     env = dict(os.environ, ALSOFT_CONF=conf)

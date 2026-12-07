@@ -18,8 +18,9 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      --dry-run prints what start would do and changes nothing.
   session.py finish SLUG [--no-build] [--force "REASON"]   merge task/SLUG into main (index.md conflicts
                             regenerated), but only past the suite gate (tools/receipt.py: a branch changing a build
-                            input, test or run tool needs a matching passing `harness.py --all [--ds2]` receipt per
-                            touched game and a task `verify:` or `verify_none:`; --force is the user's alone, logged in
+                            input, test or run tool needs a matching passing `harness.py --gate SLUG [--ds2]` receipt
+                            per touched game — tests/smoke.json, verify: scenarios, and any scenario added or edited —
+                            and a task `verify:` or `verify_none:`; --force is the user's alone, logged in
                             work/force.log), remove the worktree + branch, release the claim, then, only when the merge changed a build input,
                             a scenario or the harness (mainbuild.request_reason), queue a rebuild of main's game and return
                             (tools/mainbuild.py: one detached rebuilder builds main's latest sources into build/.next,
@@ -217,9 +218,7 @@ def waits_on_user(c, slug):
 
 
 def clash(a, b):
-    norm = lambda x: x.split(' ')[0].split('*')[0].rstrip('/')
-    return any((x == y or x.startswith(y + '/') or y.startswith(x + '/'))
-               for x in map(norm, a) for y in map(norm, b))
+    return okf_tasks.touches_clash(a, b)
 
 
 def held_touches(claims):
@@ -505,18 +504,51 @@ def remove_worktree(c):
     return True
 
 
+def _refused_lines(problems):
+    """Machine-readable REFUSED lines for workers.py (verifier-gate-refusal-retry)."""
+    lines = []
+    for p in problems:
+        m = re.match(r'^(\w+): no suite receipt ', p)
+        if m:
+            lines.append(f'REFUSED receipt-missing {m.group(1)}')
+            continue
+        m = re.match(r'^(\w+): gate receipt is missing scenario\(s\):', p)
+        if m:
+            lines.append(f'REFUSED receipt-missing {m.group(1)}')
+            continue
+        m = re.match(r'^(\w+): the suite receipt of .+ is stale ', p)
+        if m:
+            lines.append(f'REFUSED receipt-stale {m.group(1)}')
+            continue
+        m = re.match(r'^(\w+): failing in gate receipt: ([^\(]+)', p)
+        if m:
+            for sc in m.group(2).split(','):
+                sc = sc.strip()
+                if sc:
+                    lines.append(f'REFUSED gate-failed {m.group(1)} {sc}')
+            continue
+        m = re.match(r'^new scenario (\S+)', p)
+        if m:
+            lines.append(f'REFUSED prove-missing {m.group(1).rstrip(":")}')
+            continue
+        m = re.match(r'^(?:verify: (\S+)|task (\S+) has no `verify:)', p)
+        if m:
+            lines.append(f'REFUSED verify-missing {m.group(1) or m.group(2)}')
+            continue
+        lines.append(f'REFUSED other {p[:120]}')
+    return lines
+
+
 def suite_gate(slug, c, force):
-    """finish-suite-gate: a branch that changes a build input, a test or a run tool merges only with a passing
-    suite receipt per touched game (receipt.check); `--force "<reason>"` (the user only) skips it, logged."""
+    """finish-suite-gate (suite-gate-targeted): a branch that changes a build input, a test or a run tool merges
+    only with a passing gate receipt per touched game (receipt.check); `--force "<reason>"` (the user only) skips it."""
     import mainbuild
     import receipt
     out = os.path.join(paths.local_path(c['worktree']), 'build')
     games = [lay.name for lay in mainbuild.games()]
     problems, notes = receipt.check('HEAD', c['branch'], slug, out, games,
-                                    {lay.name: mainbuild.read_baseline(lay) for lay in mainbuild.games()},
                                     harness_cmd=lambda g: (f'& "{os.path.join(paths.MAIN, ".venv", "Scripts", "python.exe")}" '
-                                                           f'tools/harness.py --all' + ('' if g == 'ds1' else ' --' + g)),
-                                    history={lay.name: mainbuild.read_history(lay) for lay in mainbuild.games()})
+                                                           f'tools/harness.py --gate {slug}' + ('' if g == 'ds1' else ' --' + g)))
     for n in notes:
         print(f'{slug}: {n}')
     if not problems or force:     # once per merge, not per refused attempt
@@ -526,6 +558,8 @@ def suite_gate(slug, c, force):
             f.write(f'{time.strftime("%Y-%m-%d %H:%M")} {slug} {force} | {" / ".join(problems)}\n')
         print(f'{slug}: suite gate overridden (--force: {force}):\n  ' + '\n  '.join(problems), file=sys.stderr)
     elif problems:
+        for line in _refused_lines(problems):
+            print(line, file=sys.stderr)
         sys.exit(f'{slug}: merge refused (nothing merged), the suite gate (finish-suite-gate):\n  '
                  + '\n  '.join(problems))
 
@@ -603,6 +637,8 @@ def finish(args):
                     git('commit', '--no-edit', '-q', wsl=use_wsl_git)
                 else:
                     git('merge', '--abort', check=False, wsl=use_wsl_git)
+                    for f in bad:
+                        print(f'REFUSED conflict {f}', file=sys.stderr)
                     sys.exit(f'{slug}: merge conflict in {", ".join(bad) or "?"}: aborted. In the worktree run '
                              f'`git merge main`, resolve, retest, commit, then finish again.\n{r.stdout}{r.stderr}')
             # the board in main: regenerate so it reflects the merged task states

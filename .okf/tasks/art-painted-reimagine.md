@@ -1,0 +1,32 @@
+---
+type: task
+title: 'Art: reimagine the pixel art at painted quality, in the style of BG1/BG2/IWD/PST'
+description: 'Go beyond upscaling: redo the DS1/DS2 pixel art (areas, portraits, icons, UI) at the painted quality of the Infinity Engine games, using BG1, BG2, IWD and Planescape: Torment art as the style reference.'
+status: draft
+task_state: open
+priority: 9
+size: L
+depends_on: []
+touches: [tools, .okf/ideas/art-tools.md]
+tags: [art, release]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-07T12:00:00Z
+---
+
+# Art: reimagine the pixel art at painted quality
+
+**Opened (user, 2026-12-07):** low priority (P9); the reference is the art of BG1, BG2, IWD and PST (Planescape: Torment).
+
+## Context
+- Today's art is DS's own, upscaled 3x nearest-neighbour as a placeholder. [art-upscale-trial](/tasks/art-upscale-trial.md) compares upscalers; [art-areas-rescale](/tasks/art-areas-rescale.md) and [art-portraits-icons-rescale](/tasks/art-portraits-icons-rescale.md) apply the chosen one. This task goes further: new painted-quality art that keeps DS's content and layout. Options and install costs: [Art tools](/ideas/art-tools.md).
+- The Infinity Engine games' art is the style reference only (palette, lighting, level of detail, painted pre-rendered look). None of their art goes into the port's files.
+- Only Pillow and numpy are installed: any image-generation or model install needs the user's OK first.
+
+## Do
+1. Pick reference sheets from the installed games (areas, portraits, icons, UI) to define the target style.
+2. Trial on a small sample (one area, a few portraits and icons), keeping each area's walkable layout, doors and hotspots exactly where they are. Write side-by-side sheets (DS original, current upscale, reimagined, reference) to `build/art-painted/`.
+3. File a `needs-user` task with the sheets and the method's cost for the user to approve before doing all the art.
+
+## Done when
+The sample sheets exist and the user approved a method (or rejected the idea); follow-up tasks for the full art set are filed.

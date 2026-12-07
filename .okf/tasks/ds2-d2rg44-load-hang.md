@@ -1,16 +1,16 @@
 ---
 type: task
-title: 'ds2_death_give and ds2_journal_end hang loading D2RG44 in worktree suite runs'
-description: 'Since about 02:30 on 2026-12-06, GemRB hangs after LeaveAreaLUA("D2RG44") at "Loading actors" in three worktrees, and main''s own built game does the same under --prove. Main''s baseline (01:40) passed 20/20. Find out why and fix it.'
+title: 'DS2 scenarios time out under machine load: D2RG44 load stall (ds2_death_give, ds2_journal_end) and slow starts (ds2_allegiance)'
+description: 'Since about 02:30 on 2026-12-06, with 8-16 GemRB instances running, ds2_death_give and ds2_journal_end stall entering D2RG44 past their timeouts and ds2_allegiance reaches ready at 53 s of its 60 s; main fails the same way. Find out where the time goes and make the DS2 suite pass at the machine''s slot cap. Merged with harness-ds2-load-timeout and ds2-d2rg44-load-timeout (2026-12-06).'
 status: draft
 task_state: open
 priority: 1
-size: S
+size: M
 parent: dialog-continue-button-art
 depends_on: []
-touches: [tests/scenarios/ds2_death_give.json, tests/scenarios/ds2_journal_end.json]
-tags: [testing, ds2, suite-fix]
-verify: [ds2_death_give, ds2_journal_end]
+touches: [tests/scenarios/ds2_death_give.json, tests/scenarios/ds2_journal_end.json, tests/scenarios/ds2_allegiance.json, tools/harness.py, tools/paths.py]
+tags: [testing, ds2, suite-fix, harness, flaky]
+verify: [ds2_allegiance, ds2_death_give, ds2_journal_end]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-06T03:20:00Z
@@ -33,19 +33,21 @@ generated:
 - The worktree path is longer than main's `build/` path (a fixed-size path buffer in the actor/animation loading?).
 - `gemrb-build/ship-install/plugins/SDLVideo.dll` changed at 2026-12-05 22:50, before the passing baseline, so it is probably not the cause.
 
+## Merged in (user, 2026-12-06)
+Three workers filed this one cause separately; this task now holds all of it.
+- From [harness-ds2-load-timeout](/tasks/harness-ds2-load-timeout.md) (rejected as a duplicate; filed by [baseline-regression-2026-12-06-1](/tasks/baseline-regression-2026-12-06-1.md), see its "Findings"): no game change between main's passing 01:40 and failing 03:26 DS2 baselines; every failure is a timeout. `ds2_allegiance` reaches `ready` at 52.9 s under load (16.4 s quiet) against `"timeout": 60`, counted from the scenario start, so loading uses most of it. The machine-wide cap `paths.GEMRB_SLOTS = 16` was calibrated on the DS1 suite only (`.okf/testing/harness-instance-cap.md`); DS2 area loads are much heavier.
+- From `ds2-d2rg44-load-timeout` (filed on the drmtxt2-override-remove branch; rejected as a duplicate 2026-12-07): unloaded, `ds2_death_give` passes in 183 s against its 240 s timeout, most of it entering D2RG44 (its large BCS files are parsed byte by byte, see the reference's "BCS loading is byte-wise"). Under load the last log line is `Found 'DS429.bcs'`, then 282 s and `no done event (crash? exit code 1)`; `ds2_journal_end` passes 8/8 expects, then 402 s against 360 s. The same stall happens with the empty `drmtxt2.2da` put back.
+- From [baseline-regression-2026-12-06-2](/tasks/baseline-regression-2026-12-06-2.md) (the second time main's DS2 baseline lost these three, 2026-12-06): alone in a worktree at main 2286109d (5-15 other GemRB instances), all three pass: `ds2_allegiance` 10/10 in 32 s, `ds2_death_give` 6/6 in 210 s, `ds2_journal_end` 28/28 in 292 s. `--all --ds2` -j4 in the same worktree right after: 19/21, `ds2_allegiance` timeout at 62/63 s (rerun reached `ready` and 5 expects), `ds2_journal_end` 402 s then 363 s on rerun; `ds2_death_give` 282 s, passed 240 s on rerun. Every baseline will keep filing this until this task lands.
+- From [baseline-regression-2026-12-06-3](/tasks/baseline-regression-2026-12-06-3.md) (third time, 2026-12-06 15:33, main 2ea54733; no game change since the passing c80f141d): alone in a worktree at main ec11d1d9, with 11-13 other GemRB instances running, both fail: `ds2_death_give` 0/0 at 282 s (`crash? exit code 1`), `ds2_journal_end` 8/8 then timeout at 393 s. So under heavy load, running alone no longer passes either.
+
+## Approach (pick after measuring)
+1. Run the three alone on a quiet machine, in main and in a worktree, to confirm load is the whole cause (the baseline task waits on the same run).
+2. Measure where the time goes entering D2RG44 (timestamps in run.log, or the harness's event times), and the DS2 suite at 4, 8, 12, 16 machine-wide instances as in the DS1 calibration; record it in `.okf/testing/harness-instance-cap.md`.
+3. Fix, one or more of: (a) start the scenario timeout at `ready`, with a separate generous load limit, so loading under load does not count against the steps (also helps slow DS1 starts); (b) count a DS2 instance as more than one slot; (c) raise these scenarios' timeouts or start them nearer D2RG44.
+4. If a scenario timeout is reported as `crash? exit code 1`, make it say `timeout` (`ds2_ward_door` reports `end: timeout`).
+
 ## Done when
-Both scenarios pass in a worktree's `harness.py --all --ds2`, and the cause is written down here.
+With the machine at its slot cap, `harness.py --all --ds2` passes all three without reruns (back it with before/after numbers), a scenario timeout is reported as a timeout, and the cause is written down here.
 
-## Cause (2026-12-06)
-Not a hang and not a path or branch issue. GemRB is still parsing the D2RG44 creature scripts at `Loading actors`. Those scripts are 27-60 MB each (DS438 60.8 MB, DS467 48.1, DS434 44.9, DS523 39.9, DS433 38.6, DS406 27.4 in main's `build/ds2/override`), and GemRB 0.9.5 parses BCS byte by byte (gemrb-facts, `CacheScript`). The trip takes about 105-157 s on a quiet machine. On 2026-12-06, 13-14 `gemrb.exe` from parallel workers were running (14 at the start of this task), and each loaded trip took 229 s to over 370 s. That is past `ds2_death_give`'s 240 s (+40) limit and `ds2_journal_end`'s 360 s (+40) limit, so the harness reported "no done event". Main's 01:40 baseline passed on the same scripts because fewer workers were running then. The scripts are large because the per-unit branch-budget expansion repeats each clone's allegiance flip (`ChangeEnemyAlly`/`ChangeSpecifics("DSnnn_k")` for up to 10 clones) in every unit. See `work/ds2/merged/baf/DS438.baf` around line 1140.
-
-## Fix
-- Interim (this task): the scenario timeouts are now 600 s (`ds2_death_give`) and 720 s (`ds2_journal_end`), so a trip slowed down by a loaded machine still fits. On a quiet machine the scenarios end as soon as they are done, so the higher limit costs nothing there.
-- **The interim fix is not enough** (worktree suite at f7e10c07, 2026-12-06 04:45, 15 `gemrb.exe` running): `ds2_death_give` FAIL at 642 s and `ds2_journal_end` FAIL at 743 s, again "no done event"; the other 18 passed. In 600 s the death_give run got through only 8 of the temple's scripts (`DS426, DS523, DS429, DS427, DS3, DS428, DS407`, then stuck in `DS406`), about 175 MB, or about 0.3 MB/s. A quiet machine manages about 3-4 MB/s. At 0.3 MB/s the full 438 MB takes over 20 minutes, so no sensible timeout makes these two pass while 10+ workers run GemRB. Nothing on the test side can fix it: both scenarios need D2RG44 loaded. The per-clone lines in the scripts can't simply be dropped either, because `tools/translate/instances.py` explains that they are needed (hibernated actors run no script).
-- Real fix: shrink the scripts. That is [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md) (proposed). Promote it to make the temple entry quick for players too. Once it lands, lower these timeouts again.
-
-## Open questions for the user
-1. Promote [ds2-temple-creature-script-size](/tasks/ds2-temple-creature-script-size.md) to `open` with priority 1? It is the only real fix, and players would see the same freeze when they enter the temple. The cause is the branch-budget unrolling that repeats the clone allegiance lines in about 3,300 units in DS438, so it is translator design work (size M), not a suite fix.
-2. Until it lands, every worktree's DS2 suite gate fails these two scenarios whenever many workers run at once. Which do you prefer: (a) run fewer workers in parallel (fewer than about 5 GemRB instances, where the trip takes 105-230 s), (b) have the suite gate skip or allow these two scenarios until the script-size task is done, or (c) `--force` merges that fail only these two?
-3. This branch is **not merged**. `session.py finish` refuses it without a passing DS2 suite receipt, and with 16 GemRB running (04:58) the suite can't pass, because of this same problem. To merge it: run `harness.py --all --ds2` in the worktree on a quiet machine, then finish again (or `--force`, your call).
-4. Should this task keep the 600/720 s timeouts? They already cover moderate load (trips of 229-370 s), and the suite takes longer only when a run would have failed anyway.
+## Buffered BCS read now on ship (Claude, 2026-12-07)
+`ship-install` now has #2588 (loose BCS read through a mapped file, `e7bfb4b8b`) and the fade fix. Same three scenarios, quiet machine, -j2, before -> after: `ds2_death_give` 49 -> 19 s, `ds2_journal_end` 107 -> 80 s, `ds2_allegiance` 27 -> 21 s; DS2 suite 28/28 in 178 s at -j4. Under load not measured yet: rerun the slot-cap measurement of "Approach" 2 on this build before changing timeouts or slot weights.

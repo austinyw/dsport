@@ -25,7 +25,47 @@ Proof of concept from task [gemrb-library-logic-runner](/tasks/gemrb-library-log
 - **Dialogs.** `BeginDialog` calls `Interface::SetCutSceneMode`, which calls `WindowManager::SetCursorFeedback` on a null window manager, and that is an access violation. The default start area D1RG2A crashes this way on its opening dialog, so anything with a dialog, a cutscene or input stays on the harness.
 - Rules that live in Python (chargen, the rest window and dream, level-up) are not run: the stub answers them with defaults.
 
+## The logic runner (2026-12-06, task gemrb-library-logic-runner-build)
+`tools/lib_ticks.py run [--harness] <scenario or .json path> ...` runs logic-only scenarios in one `logic_runner.exe` process (`tools/lib_ticks/logic_runner.cpp`). `lib_ticks.to_commands` turns each scenario into tab-separated commands (`SCN`, `PARTY`, `PREGLOBAL`, `AREA`, `GLOBAL`, `ITEM`, `DO`, `TICKS`, `UNTIL`, `EXPECT`, `WATCH`, `INFO` for debugging, `END`) and prints SKIP with the reason for anything else. It handles `start.area/pos/pre_globals/globals/items/actions`, an integer `party`, `baf` (through `harness.compile_scripts`), `watch`, and `wait`/`do`/`until`/`expect` steps with one trigger string. Times in ms become game ticks (15 a second). `expect`/`until` run `GameScript::EvaluateString` with the current area as sender, as `GemRB.EvaluateString` does. `LIB_DEBUGMODE=8` logs GameScript actions (DebugMode bits, `core/Debug.h`).
+- **Each scenario is a new game**: `Interface::LoadGame(nullptr)` again. It deletes the old game and clears the cache, and the runner keeps its one GameControl. `RUN fresh globals=1 gametime=36000` at every start, even after `baf_roundtrip` ran in the same process, shows that no globals leak. `Interface::QuitGame` cannot be used because it calls `SetCutSceneMode(false)` and crashes (see below).
+- **Party**: party 0 is `protagon`. Party n is the rows of `dspregen.2da` for that party, as `SetupGame.CreateParty` builds them (CRE plus psionic SPLs). The kit abilities (`ResolveClassAbilities`) and the voice set are not added.
+- **Needed beyond the PoC**:
+  - `Map::InitActors` returns at once when `UseAsLibrary` is set (`core/Map.cpp:1967`), so the area's own actors have no map, and `Map::UpdateScripts` skips them (`GetCurrentArea() != this`). They never run a script or an ActionOverride. The runner calls `SetMap` itself for the start area. An area a script travels to later still has the problem.
+  - `Map::UpdateFog` on every tick, as `GlobalTimer::Update` does: `Map::SetPriority` activates only actors on visible cells.
+  - The viewport is centred on Player1, with the harness's test cfg Width/Height.
+- **Crashes are guarded**: engine calls run under SEH. An access violation (a dialog: `StartDialogOverride` in D1RG04 crashes `creature_equipment` at tick 9) prints `RUN crash`, and `lib_ticks.py` restarts the runner with the next scenario.
+- **Animations on game ticks** (task [gemrb-library-runner-anim-clock](/tasks/gemrb-library-runner-anim-clock.md)): a death waits for its animation. `Actor::CheckOnDeath` waits while the stance is `IE_ANI_DIE`, and `Actor::UpdateActorState` switches to `IE_ANI_TWITCH` only once the stance animation has `endReached`. Only `Actor::UpdateDrawingState` → `AdvanceAnimations` moves frames, and `Map::DrawMap` calls it. Three things kept the frames still on the runner, and the runner now fixes all three:
+  - Nothing drew. `TickOnce` now calls `UpdateDrawingState` on every actor of the current area after `UpdateScripts`, as `DrawMap` does whether the actor is visible or not.
+  - `Interface::IsFreezed()` is `!update_scripts`, and only `Interface::GameLoop` sets that flag, which the runner skips. While it is false, `Animation::NextFrame` holds every game animation as paused. `TickOnce` sets it the way `GameLoop` does (false only while a dialog has `DF_FREEZE_SCRIPTS`), through the same member-pointer trick as `guiscript`.
+  - `Animation::NextFrame` times frames by `GetMilliseconds()` (`globals.h`: an inline `steady_clock::now()`, which reads msvcp140's `_Query_perf_counter`/`_Query_perf_frequency`). At runner speed a tick takes about 0.03 ms, against 66 ms for a 15 fps frame. At start the runner points those imports in `gemrb_core.dll`'s import table (and kernel32's `QueryPerformanceCounter`/`Frequency`) at a 15 Hz counter, and `TickOnce` steps that counter once per tick. Every `GetMilliseconds()` in the core then reads game time, one frame per tick, the same in every run. The runner prints `RUN clock stl=2 kernel32=1` and exits if the two STL imports are not found. The runner's own `setup_s`/`run_s` stay on wall time. This needs no engine change. An engine-side time source (an upstream PR) would only matter for GemRB's own library users.
+  - Checked on `range_creature_pair` (`INFO DS260` after the `Kill`): stance 5 (DIE), then 9 (TWITCH) with `endReached` within 8 ticks, `STATE_DEAD` (0x800) by tick 16, and `Dead("DS260")` true.
+  - **Combat hit frames** (task [gemrb-library-runner-combat-port](/tasks/gemrb-library-runner-combat-port.md)): `lib_ticks.py` now handles `combat` steps (evaluating each scenario's captured GemRB stdout with `harness.parse_combat` / `harness.eval_combat_expect`; `death` specs still skipped). Checked on `range_copy_loop`: Castle Guards walk up, swing, and land real hits (`[Attack/COMBAT]: ... [Hit]` / `[Missed]`, `[Actor/COMBAT]: 4` and `10 unknown damage taken`) in 231 ticks (`setup 0.91 s, run 9.58 s` vs `harness 23.9 s`).
+- **Suite integration & survey** (2026-12-07, task [library-runner-logic-suite](/tasks/library-runner-logic-suite.md)):
+  - Scenarios marked `"runner": "lib"` run headless in one `logic_runner.exe` batch inside `harness.py --all`, `harness.py --gate`, and single-scenario `harness.py <name>` (writing one shared receipt with windowed scenarios); pass `--windowed` to force the old windowed harness path. `lib_ticks.py` now supports both DS1 and DS2 (`--ds2`) and skips CMake rebuilds when `logic_runner.exe` is already up to date.
+  - **9 scenarios moved to `"runner": "lib"`** (all 9 proven PASS on the runner and FAIL when an expect is broken):
+    - DS1 (8): `baf_roundtrip`, `creature_items`, `init_arm_sets`, `phys_damage_kill`, `pickup_given`, `range_copy_loop`, `range_creature_pair`, `set_area_script` (19.8 s batch vs ~100 s windowed serial; `creature_equipment` still crashes on its dialog at tick 4).
+    - DS2 (1): `ds2_faction_matrix`.
+  - **Full suite survey** (`lib_ticks.to_commands` over all 163 DS1 + 28 DS2 scenarios, 2026-12-07):
+
+    | Game | Runs as is | Needs runner feature (non-UI) | Needs UI / dialogs / shots |
+    |---|---|---|---|
+    | DS1 (163) | 9 (8 pass + 1 dialog crash: `creature_equipment`) | 21 (`py` 9, `journal` 5, `move` 1, `jump` 1, `log`/`no_log`+`py` 2, `expect`+`py` 1, `click/recenter`+`py` 1, `py/retry` 1) | 133 (`shot` 91, `continue` 71, `say` 53, `dialog` 50, `talk` 24, `click` 23, `press` 14, `key` 10, ...) |
+    | DS2 (28) | 1 (`ds2_faction_matrix`) | 7 (default start area + travel `SetMap`: `ds2_death_clone_loot`, `ds2_death_give`, `ds2_pc_death`; `log`: `ds2_shake`; `journal`: `ds2_journal`; `py`/`move`: `ds2_spell_conditions`, `ds2_walk`) | 20 (`shot` 11, `dialog` 11, `click` 8, `continue` 7, `say` 5, ...) |
+
+  - Follow-up filed for default start area + area-travel `SetMap` (which unlocks the quarantined D2RG44 scenarios `ds2_death_clone_loot` and `ds2_death_give`) and missing non-UI steps: [library-runner-travel-and-steps](/tasks/library-runner-travel-and-steps.md).
+
 ## Speed (2026-12-05)
 - D1RG03 with one PC: 10-28 ms per 1000 ticks, which is about 2400-6300 times real time (1000 ticks are 66.7 s of play). Start-up takes 1.3-2.9 s (engine init, GAM, area).
 - The harness `rest_clock` run in the same area takes 20 s wall clock (18.1 s from start to done).
 - A logic-only scenario would take about 2 s instead of 13-20 s. Nearly all of that is start-up, which one process could pay once for many scenarios.
+- Measured with the runner (2026-12-06, the machine shared with other workers). Each pair is runner new game + area load / scenario ticks, then the same scenario alone on `harness.py`:
+
+  | scenario | runner setup | runner ticks | harness |
+  |---|---|---|---|
+  | `set_area_script` | 2.92 s | 0.01 s | 9.9 s |
+  | `baf_roundtrip` | 2.26 s | 0.05 s | 16.4 s |
+  | `init_arm_sets` | 1.75 s | 0.01 s | 10.2 s |
+  | `creature_items` | 4.24 s | 0.07 s | 11.6 s |
+  | `pickup_given` | 0.83 s | 0.01 s | 11.8 s |
+
+  The whole batch took 12.6 s in one process, engine init included. The five harness runs took 59.9 s one after another, so the runner is about 5 times faster. Almost all of its time goes to `LoadGame` and loading the area (D1RG29 is the slowest). Ticking takes almost no time.

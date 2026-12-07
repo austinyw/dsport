@@ -1,0 +1,32 @@
+{
+  "ds1": [
+    "pregen_party",
+    "area_load_screen",
+    "area_init",
+    "talk_lasttalkedtoby",
+    "talk_click_serf",
+    "phys_damage_kill",
+    "spell_area_fireball",
+    "creature_spell_damage",
+    "merchant_store",
+    "temple_services",
+    "start_from_save",
+    "items_inventory",
+    "journal_entries",
+    "rule_tables"
+  ],
+  "ds2": [
+    "ds2_new_game",
+    "ds2_area_load_screen",
+    "ds2_walk",
+    "ds2_travel",
+    "ds2_west_gate",
+    "ds2_npc_walk",
+    "ds2_journal",
+    "ds2_shake",
+    "ds2_dscombat_draxan",
+    "ds2_faction_matrix",
+    "ds2_pc_death",
+    "ds2_spell_conditions"
+  ]
+}

@@ -1,5 +1,6 @@
 {
   "name": "set_area_script",
+  "runner": "lib",
   "about": "SetAreaScript parses in the built game (tools/gen_ids.py EXTRA_ACTIONS 406; action-ids-setareascript): run as the area it puts tests/baf/dsarscr.baf (DSARSCR.BCS) into the area's override slot (7), whose block sets ASTEST to 1. Without the action.ids line GemRB dropped the step silently and ASTEST stayed 0.",
   "baf": {
     "DSARSCR": "tests/baf/dsarscr.baf"

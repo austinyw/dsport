@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: a text action parameter stops at the end of the string'
 description: 'The user pushes pr-text-action-param-overrun and opens the issue and PR prepared by upstream-text-action-param-overrun; a short session records the links.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: XS
 depends_on: [/tasks/upstream-text-action-param-overrun.md]
@@ -26,3 +26,6 @@ The PR for `pr-text-action-param-overrun` is open on github.com/gemrb/gemrb, wit
 2. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
 
 Reopened (user, 2026-12-05): waits for [upstream-text-action-param-overrun](/tasks/upstream-text-action-param-overrun.md) to be verified for real again before the push.
+
+## Submitted (2026-12-07)
+Submitted by the user 2026-12-07 (`pr-text\batch-2026-12-07\submit.ps1`): issue https://github.com/gemrb/gemrb/issues/2650, PR https://github.com/gemrb/gemrb/pull/2651, open; PR head `90042dcb5` = local `pr-text-action-param-overrun`; the issue ends with `A fix is ready: PR #2651.` Recorded in [GemRB reference](/reference/gemrb-reference.md) ([upstream-pr-submit-1207](/tasks/upstream-pr-submit-1207.md)).

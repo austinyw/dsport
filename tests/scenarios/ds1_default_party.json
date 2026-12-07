@@ -1,0 +1,32 @@
+{
+  "name": "ds1_default_party",
+  "about": "DS1's own default party (task ds1-starting-party-vs-captures): party 6 of gemrb/pregens/parties.txt, from SEGOBJEX.GFF's records 32000-32003, checked value by value against the user's DOSBox captures of the original (ref/captures/ds1-gog-2026-12-04 009-016, .okf/reference/ds1-captures.md): names, sex, race, alignment, STR-CHR, classes and levels, EXP, max HP, the records' saves and THAC0, the STR damage bonus, the captured weapons. Not yet checked (follow-ups): AC (ds1-default-party-ac), attacks per round (ds1-pc-attacks-per-round), PSI, spells and powers (ds1-default-party-powers-spells), weapon damage dice (ds1-long-sword-material-damage). The shot shows the party.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "party": 6,
+    "pre_globals": {"TN2059": 0}
+  },
+  "timeout": 40,
+  "steps": [
+    {"wait": 800},
+    {"expect": "NumInParty(4)", "label": "four members"},
+    {"py": "from ie_stats import *\nn = [GemRB.GetPlayerName(pc, 0) for pc in range(1, 5)]\nassert n == ['Gerakis', \"K'Ratchek\", 'Cermak', 'Cilla'], n\nst = [[GemRB.GetPlayerStat(pc, s, 1) for s in (IE_STR, IE_DEX, IE_CON, IE_INT, IE_WIS, IE_CHR)] for pc in range(1, 5)]\nassert st == [[24, 15, 22, 13, 15, 14], [19, 21, 19, 16, 19, 15], [19, 18, 19, 18, 17, 18], [19, 21, 17, 18, 18, 16]], st\nsa = [(GemRB.GetPlayerStat(pc, IE_SEX, 1), GemRB.GetPlayerStat(pc, IE_ALIGNMENT, 1)) for pc in range(1, 5)]\nassert sa == [(1, 0x31), (2, 0x22), (1, 0x21), (2, 0x22)], sa\nx = [(GemRB.GetPlayerStat(pc, IE_XP, 1), GemRB.GetPlayerStat(pc, IE_MAXHITPOINTS, 1), GemRB.GetPlayerStat(pc, IE_HITPOINTS)) for pc in range(1, 5)]\nassert x == [(4000, 54, 54), (2500, 19, 19), (1000, 45, 45), (2500, 15, 15)], x", "label": "the captures' names, STR DEX CON INT WIS CHR, sex and alignment (CG TN NG TN), EXP 4000 2500 1000 2500 and HP 54 19 45 15 (full)", "time": 400},
+    {"py": "from ie_stats import *\nsv = [[GemRB.GetPlayerStat(pc, s, 1) for s in (IE_SAVEVSDEATH, IE_SAVEVSWANDS, IE_SAVEVSPOLY, IE_SAVEVSBREATH, IE_SAVEVSSPELL, IE_TOHIT)] for pc in range(1, 5)]\nassert sv == [[13, 15, 14, 16, 16, 17], [10, 14, 10, 16, 15, 18], [11, 13, 12, 13, 14, 20], [10, 11, 12, 15, 12, 19]], sv\nw = [GemRB.GetCombatDetails(pc, 0)['WeaponStrBonus'] for pc in range(1, 5)]\nassert w == [12, 7, 7, 7], 'STR damage %s' % w\nc = (GemRB.GetPlayerStat(3, IE_CLASS, 1), [GemRB.GetPlayerStat(3, s, 1) for s in (IE_LEVEL, IE_LEVEL2)], GemRB.GetPlayerStat(3, IE_MC_FLAGS, 1) & 8)\nassert c == (7, [3, 1], 8), 'Cermak class/levels/MC_WAS_FIGHTER %s' % (c,)\nassert GemRB.GetPlayerStat(1, IE_KIT, 1) == 0x40000, 'Gerakis gladiator kit'", "label": "the records' saves and THAC0, the captures' STR damage +12 +7 +7 +7, Cermak's FIGHTER_MAGE row at fighter 3 / preserver 1 with MC_WAS_FIGHTER, Gerakis's gladiator kit"},
+    {"py": "g = [[(s, GemRB.GetSlotItem(pc, s)['ItemResRef'].upper()) for s in range(1, 40) if GemRB.GetSlotItem(pc, s)] for pc in range(1, 5)]\nassert g == [[(10, 'DI01185'), (11, 'DI01012')], [(10, 'DI01010')], [(10, 'DI01019'), (11, 'DI01015')], [(10, 'DI01012'), (11, 'DI01015')]], g\nassert [GemRB.GetEquippedQuickSlot(pc) for pc in range(1, 5)] == [10] * 4, 'wielded'\nac = [GemRB.GetCombatDetails(pc, 0)['AC']['Total'] for pc in range(1, 5)]\nprint('[ds1_default_party] AC %s (DS1: 8 0 6 4, follow-up ds1-default-party-ac)' % ac)", "label": "the captures' weapons: Gerakis club + long sword, K'Ratchek chatkcha, Cermak quarterstaff + sling, Cilla long sword + sling (the first wielded); AC only printed (follow-up ds1-default-party-ac)"},
+    {"expect": "Race(Player1,HALF_GIANT)", "label": "Gerakis: half-giant"},
+    {"expect": "Class(Player1,FIGHTER)", "label": "Gerakis: gladiator (the fighter's gladiator kit)"},
+    {"expect": "LevelInClass(Player1,3,FIGHTER)", "label": "Gerakis: level 3"},
+    {"expect": "Race(Player2,THRI_KREEN)", "label": "K'Ratchek: thri-kreen"},
+    {"expect": "LevelInClass(Player2,2,FIGHTER)", "label": "K'Ratchek: fighter 2"},
+    {"expect": "LevelInClass(Player2,2,DRUID)", "label": "K'Ratchek: druid 2"},
+    {"expect": "Race(Player3,HUMAN)", "label": "Cermak: human"},
+    {"expect": "Class(Player3,MAGE)", "label": "Cermak: a preserver while the old gladiator class is inactive (preserver 1 below gladiator 3; the stats above hold both)"},
+    {"expect": "LevelInClass(Player3,1,MAGE)", "label": "Cermak: preserver 1"},
+    {"expect": "Race(Player4,ELF)", "label": "Cilla: elf"},
+    {"expect": "LevelInClass(Player4,2,MAGE)", "label": "Cilla: preserver 2"},
+    {"expect": "LevelInClass(Player4,2,DRUID)", "label": "Cilla: druid 2"},
+    {"expect": "LevelInClass(Player4,3,THIEF)", "label": "Cilla: thief 3"},
+    {"shot": "ds1_default_party"}
+  ]
+}

@@ -21,25 +21,56 @@ if os.path.exists(_reqf):
 # (_REQ). 14 (ARENA_BOUT) and 16 (MUSIC_LEVEL) are empty functions in DS2. Only the codes the DS2 scripts call
 # are listed; others keep "REQUEST n".
 DS2_REQ = {
+    22: ('LEAVE_TURN_ORDER', "in combat, every match drops out of the round's turn order (no IE equivalent)"),
+    23: ('ADD_CONDITION', 'condition a (< 113, spells.ds2_condition_name: 35 Afraid, ...) on every match'),
+    24: ('HAS_CONDITION', 'query: 1 if a match has condition a'),
+    25: ('FIRST_STRIKE', 'the next combat: side a gets +30 initiative (0 allegiances 0/4/5/6, 1 2/7/8, 2 3/9/10)'),
+    26: ('PALETTE_TINT', 'tint the palette toward RGB digits a (r*100+g*10+b) over b/10 steps at speed b%10; '
+                         'b < 10: back to the region palette'),
+    27: ('SHAKE', 'shake the screen: amplitude a/10, axis a%10 (1 vertical, 2 horizontal, 3/4 both), b steps'),
+    28: ('STORE_PRICES', "the next merchant's price modifiers a and b (1..100 add, > 100 percent, < 0 subtract)"),
     29: ('SAVE_LOCALS', "copy the script's locals aside (around CALL_GLOBAL)"),
     30: ('RESTORE_LOCALS', "copy them back"),
     31: ('SET_CELL_FLAG', 'cell (a, b) gets map flag 4'),
     32: ('CLEAR_CELL_FLAG', 'cell (a, b) loses map flag 4'),
     33: ('MAP_BORDER', 'the view scrolls only inside cells (a/1000, a%1000) + (b/1000, b%1000) (sub-map regions)'),
     34: ('OVERHEAD_MAP', 'the automap shows BMP region*25 + a + 20100 (sub-map regions)'),
+    36: ('REDRAW_VIEW', 'redraw the map view at the current camera'),
     37: ('FADE', 'a = 0/1, b = 0: black out the screen; b = 1: fade in from black'),
     38: ('VIEW_CELL', 'scroll the view to cell (a, b)'),
     39: ('TRANSITION_LINE', 'INTRb.VOC plays at the next region change'),
+    40: ('REMOVE_CONDITION', 'condition a (< 113) off every match; a >= 113 removes a fixed list of ailments'),
     44: ('SPEECH', 'play voice line SPCHa.VOC (when the CD speech is on)'),
+    46: ('MISSILE', 'animate a missile from who (9999: from cell a = x*1000+y) to the PROJECTILE_TARGET; '
+                    'b holds its sprite and speed digits'),
+    47: ('PROJECTILE_TARGET', 'the next MISSILE flies to cells a, b (x*1000+y)'),
     49: ('SET_FIELD', 'field a of every matching object = b'),
     50: ('CD_SPEECH', '1 = CD audio with speech, 2 = CD audio, 0 = none'),
+    51: ('RESET_MODE', 'query: back to the normal interface mode; 1 if mode [0xDAB] was 1'),
     52: ('COMBAT_MUSIC_LEVEL', 'combat music intensity a (DJ.DAT bucket: < 4 low, 4-7 mid, > 8 high)'),
+    53: ('DESTROY_SCENE', "centre the view on every match and play BMP 11016's frames over it (Elder Brain)"),
 }
+# Codes with nothing to do in GemRB: 22 (real-time combat has no turn list), 29/30 (IE locals are per chunk),
+# 36 (GemRB redraws every frame).
+DS2_NOOP_REQ = (22, 29, 30, 36)
 DS2_EMPTY_REQ = (14, 16)            # empty arms in DS2: DS1's ARENA_BOUT and MUSIC_LEVEL must not fire there
 # REQUEST 49 fields on a combat record (ovr35+0x259d): 0 id (+6), 23 allegiance (+0x15), 32 facing (+0x1F, 0-7
 # clockwise from north, then the sprite is redrawn); also 13/14 (words +0/+2), 18/19 (+0xE/+0xF), 25 (flags
 # byte +0x18), 33 (+0x20). Other object kinds take other fields (3, 7).
 F49_ID, F49_ALLEGIANCE, F49_FACING = 0, 23, 32
+# Non-combat objects (kind 1, 0x17-byte records at [0x19C1]) take fields 0, 1 (+2), 3 (+6), 7 (+0xE), 8 (+0x10),
+# 10 (+0x13); kind 5 (0x17-byte records at [0x19D1]) 0, 25 (+0x15), 33 (+0x16). Field 7 is the scratch word the
+# scripts read back (core.F_DS2_FIELD7: a GLOBAL F7_<oid>).
+F49_FIELD7 = 7
+
+
+def _field_base(e):
+    """A REQUEST object argument as the base of a ('field', base, path) node: gname[k] -> obj_special(0x20+k)."""
+    if e[0] == 'var' and e[1] == 'gname':
+        return ('special', 0x20 + e[2])
+    if e[0] == 'name':
+        return ('obj', e[1])
+    return e
 
 
 def ds_facing_ie(d):
@@ -49,10 +80,17 @@ def ds_facing_ie(d):
 
 def ds2_request(code, ins, env, chunk, ctx):
     """DS2-only REQUEST codes -> (actions, why), or None when DS1's mapping applies."""
-    if code in DS2_EMPTY_REQ or code in (29, 30):
+    if code in DS2_EMPTY_REQ or code in DS2_NOOP_REQ:
         # 29/30 keep the caller's locals across a CALL_GLOBAL (DS2 shares one local area); IE locals are per chunk
         # (core.var_name), so a callee never clobbers them
         return [], None
+    if code == 27:                          # SHAKE(who, amp*10 + axis, steps): ovr35+0x1f06 -> ovr35+0x0
+        a, b = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
+        if isinstance(a, int) and isinstance(b, int) and a > 0 and b > 0:
+            amp, axis = 2 * (a // 10), a % 10      # DS pixels on its 320x200 screen; GemRB's view is ~2x
+            x, y = (0, amp) if axis == 1 else (amp, 0) if axis == 2 else (amp, amp)
+            return [f'ScreenShake([{x}.{y}],{b})'], None       # one step a frame; Duration is in AI ticks
+        return [], 'SHAKE with a computed amplitude or length'
     if code == 37:                          # FADE(who, a, b)
         a, b = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
         if b == 1:                          # the region's palette back, in steps (ovr35+0x1d2e)
@@ -89,6 +127,11 @@ def ds2_request(code, ins, env, chunk, ctx):
             if n is not None:
                 return [f'{C.ALIAS} "{C.obj_script_name(abs(n))}" {who}'], None
             return [], 'SET_FIELD 0 (id) to a computed id'
+        if f == F49_FIELD7:                 # the scratch word scripts read back as obj.7 (core.F_DS2_FIELD7)
+            acts = C.field7_set_actions(('field', _field_base(ins.args[1]), (7,)), ins.args[3], env, chunk, C.OPAQUE)
+            if acts is not None:
+                return acts, None
+            return [], 'SET_FIELD 7 of an object the translator cannot name'
         if f in (F49_FACING, F49_ALLEGIANCE):
             return [], f'SET_FIELD {f} to a computed value'
         return [], f'SET_FIELD {f}: {"field" if isinstance(f, int) else "computed field"} with no IE equivalent'
@@ -116,14 +159,29 @@ def _object_id(e):
 
 
 def _static_object_id(e, env, chunk):
-    """_object_id, or NUMTONAME(v) of a variable v statically holding an id (GPL 17@0x03dc: lnum[0] =
-    NAMETONUM(name(-2177)) before a shared CALL_LOCAL) -> id, else None."""
+    """_object_id, or NUMTONAME(v) / a static variable or expression holding an id (GPL 17@0x03dc: lnum[0] =
+    NAMETONUM(name(-2177)) before a shared CALL_LOCAL; GPL 14@0x0728: TRANSFORM(281, lnum[3], 1)) -> id, else None."""
     oid = _object_id(e)
+    if oid is not None:
+        return oid
     u = _unwrap(e)
-    if oid is None and u[0] == 'call' and u[1].name == 'NUMTONAME' and u[1].args:
-        v = C.static(u[1].args[0], env, chunk)
-        oid = C.name_value(v) if isinstance(v, tuple) else v
-    return oid if isinstance(oid, int) else None
+    if u[0] == 'call' and u[1].name == 'NUMTONAME' and u[1].args:
+        u = u[1].args[0]
+    v = C.static(u, env, chunk)
+    oid = C.name_value(v) if isinstance(v, tuple) else v
+    return oid if isinstance(oid, int) and oid > 0 else None
+
+
+def _obj_ref(e, env, chunk, ctx):
+    """C.obj_ref, falling back to _static_object_id (NUMTONAME of a static var) and owner_id (gname[6]/[7]
+    from ctx.owner, script-dialog GNAME_OBJECT or single-speaker DIALOG_SPEAKERS)."""
+    who = C.obj_ref(e, env, chunk)
+    if who:
+        return who
+    oid = _static_object_id(e, env, chunk)
+    if oid is None:
+        oid = owner_id(e, ctx, env)
+    return f'"{C.obj_script_name(oid)}"' if oid is not None else None
 
 
 # Object triggers (yuan-ti dsun-exe-reference "Trigger lists" / "Per-creature scripts"): registering one
@@ -139,6 +197,23 @@ def trig_var(letter, oid):
     return f'T{letter}{oid}'
 
 
+USEWITH_BITS = 31       # TW<oid> is a bit set, one bit per USEWITH handler (GemRB globals are signed 32-bit)
+
+
+def usewith_bit(k):
+    """USEWITH handler k (1-based) -> its bit in TW<oid>. An object can hold several USEWITH registrations at
+    once, one per item (DS2 door 2974: four elemental items, GPL 146@0x04fe-0x051f), so TW<oid> is a bit set,
+    not a handler number like the other T<letter><oid>."""
+    return 1 << (k - 1)
+
+
+def trig_check(letter, oid, k):
+    """The trigger literal 'handler k of (letter, oid) is registered'."""
+    if letter == 'W':
+        return f'BitCheck("{trig_var(letter, oid)}","GLOBAL",{usewith_bit(k)})'
+    return f'Global("{trig_var(letter, oid)}","GLOBAL",{k})'
+
+
 def owner_id(e, ctx, env=None):
     """Object expression -> object id: name(-id), gname[6]/[7] (the object running the handler), or a
     register the script set (gname[8] after CLONE, gname[12] after SET_OTHER)."""
@@ -149,11 +224,30 @@ def owner_id(e, ctx, env=None):
         return env[f'_regid{e[2]}']
     if e[0] == 'var' and e[1] == 'gname' and e[2] == 7 and env and env.get('_usewith_item') is not None:
         return env['_usewith_item']                        # USEWITH: gname[7] is the item used
-    if e[0] == 'var' and e[1] == 'gname' and e[2] in (6, 7) and ctx.owner is not None:
-        return ctx.owner
+    if e[0] == 'var' and e[1] == 'gname' and e[2] in (6, 7):
+        if ctx.owner is not None:
+            return ctx.owner
+        ref = C.GNAME_OBJECT.get(e[2])                     # script dialog started by actor/sensor: "DS<oid>"/"TN<oid>"
+        if ref:
+            m = re.fullmatch(r'"(?:DS|TN)(\d+)"', ref)
+            if m:
+                return int(m.group(1))
+        if len(C.DIALOG_SPEAKERS) == 1:                    # talk dialog with a single speaker
+            return C.DIALOG_SPEAKERS[0]
     if e[0] == 'field' and e[1][0] == 'special' and C.fpath(e) == C.F_ID:   # obj_special(0x20 + k).72
         return owner_id(('var', 'gname', e[1][1] - 0x20), ctx, env)
     return None
+
+
+def _transform_clicked(src, oid, ctx):
+    """TRANSFORM of an object that is no actor (an info point over its sprite) into object `oid`: DS2 GPL
+    146@0x04f0, the tapestry 2973 pulled back becomes door 2974, which then gets its USEWITH and LOOK
+    triggers. No actor to replace: the old object's click triggers go off, and `oid`'s click handlers share
+    the old object's info point (bafbuild: ctx.click_host) at the same place."""
+    if not hasattr(ctx, 'click_host'):
+        ctx.click_host = {}
+    ctx.click_host[oid] = src
+    return [f'SetGlobal("{trig_var(x, src)}","GLOBAL",0)' for x in 'UK']
 
 
 def _register(ins, env, chunk, ctx):
@@ -179,6 +273,10 @@ def _register(ins, env, chunk, ctx):
             ctx.usewith_first = {}
         ctx.usewith_first[(oid, ch, off, rng)] = owner_id(ins.args[io], ctx, env)
     k = ctx.entity_handler(letter, oid, ch, off, rng, ins.name)
+    if letter == 'W':                                      # one bit per registration: they all stay live
+        if k > USEWITH_BITS:
+            return [], f'{ins.name}: object {oid} has more than {USEWITH_BITS} USEWITH handlers'
+        return [f'BitGlobal("{trig_var(letter, oid)}","GLOBAL",{usewith_bit(k)},{C.BIT_MODES["|"]})'], None
     return [f'SetGlobal("{trig_var(letter, oid)}","GLOBAL",{k})'], None
 
 
@@ -194,20 +292,24 @@ def _cell_offset(e, var):
     return None
 
 
+def _getxy(env):
+    return env.get('getxy') or env.get('_reg_getxy')
+
+
 def _create_at(cre, x, y, env, chunk, ctx):
-    """Actions creating CRE `cre` at cell (x, y): the cell of the last GETXY object, or a constant cell."""
-    if (x, y) == CELL and env.get('getxy'):
-        if env['getxy'] == 'Myself' and env.get('_transformed_self'):
+    """Actions creating CRE `cre` at cell (x, y): the cell of the last GETXY object (or Player1 for the event
+    cell when gname[1]/[2] is used directly), or a constant cell."""
+    dx, dy = _cell_offset(x, CELL[0]), _cell_offset(y, CELL[1])
+    if dx is not None and dy is not None:
+        tgt = _getxy(env) or 'Player1'
+        if dx == 0 and dy == 0 and tgt == 'Myself' and env.get('_transformed_self'):
             # the cell of the running object, which a TRANSFORM just replaced: it goes away at the end of the
             # response, so the creature takes its exact place ([-1.-1] = the sender's feet, no adjusting).
             # Adjusted outward instead, it can land on the party member who talked (freed prisoner 319 on
             # the PC: a click then selects the PC).
             return [f'CreateCreatureImpassableAllowOverlap("{cre}",[-1.-1],0)'], None
-        return [f'CreateCreatureObjectOffset("{cre}",{env["getxy"]},[0.0])'], None
-    dx, dy = _cell_offset(x, CELL[0]), _cell_offset(y, CELL[1])
-    if dx is not None and dy is not None and env.get('getxy'):
-        # GETXY cell + constant cells (trap rings around the party): one DS cell is 16 original px
-        return [f'CreateCreatureObjectOffset("{cre}",{env["getxy"]},[{dx * 16 * ctx.scale}.{dy * 16 * ctx.scale}])'], None
+        # GETXY / event cell + constant cells (trap rings, ambushes): one DS cell is 16 original px
+        return [f'CreateCreatureObjectOffset("{cre}",{tgt},[{dx * 16 * ctx.scale}.{dy * 16 * ctx.scale}])'], None
     tx, ty = C.static(x, env, chunk), C.static(y, env, chunk)
     if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
         _, px, py = ctx.point(ctx.region, tx, ty)
@@ -258,12 +360,13 @@ def _who_actions(who, action):
 NEW, ALL, PARTY = 9999, 32767, 32766          # GIVE from 9999 creates; TAKE to 9999 destroys; count 32767 = all
 
 
-def _item(e, env=None):
+def _item(e, env=None, chunk=None):
     """Item expression -> (object id, ITM resref or None). obj_special(0x27).72 in a USEWITH handler is the
     item used (GPL 124@0x033f: TAKE(32767, obj_special(0x27).0, 32766, 9999) takes the relic)."""
-    oid = _object_id(e)
+    oid = _static_object_id(e, env, chunk) if chunk is not None else _object_id(e)
     u = _unwrap(e)
-    if oid is None and env and env.get('_usewith_item') is not None and u[0] == 'field'             and u[1] == ('special', 0x27) and C.fpath(u) == C.F_ID:
+    if oid is None and env and env.get('_usewith_item') is not None and u[0] == 'field' \
+            and u[1] == ('special', 0x27) and C.fpath(u) == C.F_ID:
         oid = env['_usewith_item']
     return oid, (C.item_res(oid) if oid is not None else None)
 
@@ -273,16 +376,33 @@ def _is_party(e, env, chunk):
     return C.static(e, env, chunk) == PARTY or e == ('var', 'gname', 5)
 
 
-def _give(ins, env, chunk):
+def _give(ins, env, chunk, ctx):
     """GIVE(count, item, to, from) -> actions; the GPL result (items moved) is the count."""
     cnt, item, to, frm = ins.args[:4]
     c = C.static(cnt, env, chunk)
-    oid, res = _item(item, env)
+    if c == ALL and C.static(item, env, chunk) == ALL and env.get('_dead') is not None \
+            and C.obj_id(frm, env, chunk) == env['_dead']:
+        # DS2 death handler (GPL 123@0x032e, GPL 80@0x00cd): moves all items from the dead creature into a
+        # cloned Body container. GemRB already drops a dead actor's inventory at its feet (Actor::CheckOnDeath).
+        return [], None
+    oid, res = _item(item, env, chunk)
+    if res is None:
+        # GPL 185 stocks merchants with item and receiver swapped: GIVE(n, gname[7], name(-item), 9999)
+        alt_oid, alt_res = _item(to, env, chunk)
+        if alt_res is not None and _obj_ref(item, env, chunk, ctx) is not None:
+            oid, res, to = alt_oid, alt_res, item
     if not isinstance(c, int) or oid is None:
         return [], 'GIVE of a computed item/count'
     if res is None:
         return [], f'GIVE of object {oid}, which is no converted item'
-    tgt = C.obj_ref(to, env, chunk)
+    if C.static(to, env, chunk) == NEW:
+        if _is_party(frm, env, chunk):
+            return ([f'DestroyPartyItem("{res}",1)'] if c == ALL else [f'DestroyPartyItem("{res}",0)'] * max(1, c)), None
+        src = _obj_ref(frm, env, chunk, ctx)
+        if src is None:
+            return [], 'GIVE from a computed object'
+        return _who_actions(src, f'DestroyItem("{res}")') * (1 if c == ALL else max(1, c)), None
+    tgt = _obj_ref(to, env, chunk, ctx)
     if tgt is None:
         return [], 'GIVE to a computed object'
     if env.get('_dead') is not None and C.obj_id(to, env, chunk) == env['_dead']:
@@ -295,7 +415,7 @@ def _give(ins, env, chunk):
         return [f'GiveItemCreate("{res}",{tgt},0,0,0)'] * max(1, c), None
     if _is_party(frm, env, chunk):                     # the party hands it over: the receiver takes it
         return _who_actions(tgt, f'TakePartyItemNum("{res}",{c})'), None
-    src = C.obj_ref(frm, env, chunk)
+    src = _obj_ref(frm, env, chunk, ctx)
     if src is None:
         return [], 'GIVE from a computed object'
     return _move(src, tgt, res, max(1, c)), None
@@ -307,13 +427,13 @@ def _move(src, dst, res, n):
     return (_who_actions(src, f'DestroyItem("{res}")') + [f'GiveItemCreate("{res}",{dst},0,0,0)']) * n
 
 
-def _take(ins, env, chunk):
+def _take(ins, env, chunk, ctx):
     """TAKE(count, item, from, to)."""
     cnt, item, frm, to = ins.args[:4]
     c = C.static(cnt, env, chunk)
     if C.static(item, env, chunk) == ALL:
         return [], 'TAKE of every item'
-    oid, res = _item(item, env)
+    oid, res = _item(item, env, chunk)
     if not isinstance(c, int) or oid is None:
         return [], 'TAKE of a computed item/count'
     if res is None:
@@ -322,30 +442,30 @@ def _take(ins, env, chunk):
     if _is_party(frm, env, chunk):
         if t == NEW:
             return ([f'DestroyPartyItem("{res}",1)'] if c == ALL else [f'DestroyPartyItem("{res}",0)'] * c), None
-        dst = C.obj_ref(to, env, chunk)
+        dst = _obj_ref(to, env, chunk, ctx)
         if dst is None:
             return [], 'TAKE to a computed object'
         return _who_actions(dst, f'TakePartyItemAll("{res}")' if c == ALL else f'TakePartyItemNum("{res}",{c})'), None
-    src = C.obj_ref(frm, env, chunk)
+    src = _obj_ref(frm, env, chunk, ctx)
     if src is None:
         return [], 'TAKE from a computed object'
     if t == NEW:
         return _who_actions(src, f'DestroyItem("{res}")') * (1 if c == ALL else c), \
             ('TAKE of all of an item from an object destroys one' if c == ALL else None)
-    dst = C.obj_ref(to, env, chunk)
+    dst = _obj_ref(to, env, chunk, ctx)
     if dst is None:
         return [], 'TAKE to a computed object'
     return _move(src, dst, res, 1 if c == ALL else c), None
 
 
-def _drop(ins, env, chunk):
+def _drop(ins, env, chunk, ctx):
     """DROP(count, item, who): only 'everything' (32767, 32767) maps (DropInventory)."""
     cnt, item, who = ins.args[:3]
     if C.static(cnt, env, chunk) != ALL or C.static(item, env, chunk) != ALL:
         return [], 'DROP of a single item'
     if C.static(who, env, chunk) == PARTY:
         return [f'ActionOverride(Player{i},DropInventory())' for i in range(1, 7)], None
-    w = C.obj_ref(who, env, chunk)
+    w = _obj_ref(who, env, chunk, ctx)
     if w is None:
         return [], 'DROP by a computed object'
     return _who_actions(w, 'DropInventory()'), None
@@ -401,6 +521,13 @@ def accum_effects(e, env, chunk, ctx):
                 return x
             acts.extend(a)
             return ('num', c)
+        if x[0] == 'call' and x[1].name == 'CLONE':
+            a, why = map_action(x[1], env, chunk, ctx)
+            c = C.static(x[1].args[1], env, chunk)
+            if why or not isinstance(c, int):
+                return x
+            acts.extend(a)
+            return ('num', c)
         if x[0] == 'bin':
             return ('bin', tuple(walk(y) if isinstance(y, tuple) else y for y in x[1]))
         return x
@@ -441,6 +568,38 @@ def ends_handler(ins, env, chunk, ctx) -> bool:
             and r != ctx.region and ctx.has_region(r))
 
 
+def _damage_amount(e, env, chunk):
+    """Constant damage amount, or the expected value of RAND(n) / RAND(n)+k / k+RAND(n) (n, k constant)."""
+    v = C.static(e, env, chunk)
+    if isinstance(v, int):
+        return v
+    u = _unwrap(e)
+    if u[0] == 'call' and u[1].name == 'RAND' and u[1].args:
+        n = C.static(u[1].args[0], env, chunk)
+        return max(1, n // 2) if isinstance(n, int) and n > 0 else None
+    if u[0] == 'bin' and len(u[1]) == 3 and u[1][1] == '+':
+        a, b = _damage_amount(u[1][0], env, chunk), _damage_amount(u[1][2], env, chunk)
+        if isinstance(a, int) and isinstance(b, int):
+            return max(1, a + b)
+    return None
+
+
+def _damage_actions(ins, env, chunk, ctx):
+    """DAMAGE / PHYS_DAMAGE(who, amount) -> Kill(who) (>= 1000) or ApplyDamage(who, amount, 0)."""
+    amt = _damage_amount(ins.args[1], env, chunk)
+    if amt is None:
+        return [], f'{ins.name} of a computed amount'
+    if amt <= 0:
+        return [], None
+    act = (lambda w: f'Kill({w})') if amt >= 1000 else (lambda w: f'ApplyDamage({w},{amt},0)')
+    if C.static(ins.args[0], env, chunk) == PARTY:
+        return [act(f'Player{i}') for i in range(1, 7)], None
+    who = _obj_ref(ins.args[0], env, chunk, ctx)
+    if not who:
+        return [], f'{ins.name} of a computed object'
+    return [act(who)], None
+
+
 def map_action(ins, env, chunk, ctx):
     n = ins.name
     C.clobber_registers(ins.args, env)
@@ -471,7 +630,7 @@ def map_action(ins, env, chunk, ctx):
         from translate import stores
         return stores.shop_action(ins, ctx)
     if n in ITEM_OPS:
-        return ITEM_OPS[n](ins, env, chunk)
+        return ITEM_OPS[n](ins, env, chunk, ctx)
     if n in ENTITY:
         return _register(ins, env, chunk, ctx)
     if n == 'CLEAR_LOS':
@@ -480,7 +639,8 @@ def map_action(ins, env, chunk, ctx):
             return [], 'CLEAR_LOS of a computed object'
         return [f'SetGlobal("{trig_var("L", oid)}","GLOBAL",0)'], None
     if n == 'GETXY':
-        env['getxy'] = C.obj_ref(ins.args[0], env, chunk)     # gname[1..3] = that object's cell
+        env['getxy'] = env['_reg_getxy'] = _obj_ref(ins.args[0], env, chunk, ctx)  # gname[1..3] = that object's cell
+        env['getxy_oid'] = env['_reg_getxy_oid'] = _order_oid(ins.args[0], env, chunk, ctx)
         return [], None if env['getxy'] else 'GETXY of a computed object'
     if n in ('BYTE_INC', 'WORD_INC', 'LONG_INC'):
         return _inc(ins, env, chunk, 1)
@@ -515,11 +675,12 @@ def map_action(ins, env, chunk, ctx):
             return _who_actions(who, 'JoinParty()' if n == 'JOINPARTY' else 'LeaveParty()'), None
         return [], 'party join/leave of a computed object'
     if n == 'FIGHT':
-        # Only emit Enemy() when Myself is a creature speaker/actor (talk dialog or actor script). In script
-        # dialogs (S*.d) or area/region/sensor scripts, bare Enemy() would target Player1 or an invisible sensor.
-        if C.GNAME_OBJECT.get(6) == 'Myself' and not env.get('_sensor'):
-            return ['Enemy()'], 'FIGHT mapped to Enemy() on the speaker only (DS starts a combat at a cell)'
-        return [], 'FIGHT with no creature speaker (DS starts a combat at a cell)'
+        # DS1 0xacfb / DS2 0xd70c (ref/opends combat-flow.md §3): FIGHT only switches the turn-based engine
+        # into combat mode (GSTATE[0x19] = 1) and starts combat music when a hostile is already in range; it
+        # never changes any creature's allegiance (scripts call REQUEST(18, ...) beforehand). GemRB enters
+        # combat automatically whenever an ENEMY sees a PC (DSCOMBAT), and dlgbuild/bafbuild already stop
+        # execution at FIGHT.
+        return [], None
     if n == 'TELEPORT':
         who, reg, x, y = ins.args[:4]
         r, tx, ty = (C.static(e, env, chunk) for e in (reg, x, y))
@@ -546,7 +707,7 @@ def map_action(ins, env, chunk, ctx):
         return [], 'dynamic talk trigger'
     if n == 'CLONE':
         # CLONE(object, count, x, y, ?, ?): `count` copies of the object at cell (x, y)
-        oid, count = _object_id(ins.args[0]), C.static(ins.args[1], env, chunk)
+        oid, count = _static_object_id(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
         if oid is None or not isinstance(count, int):
             return [], 'CLONE of a computed object/count'
         acts, why = _create_at(ctx.creature(oid), ins.args[2], ins.args[3], env, chunk, ctx)
@@ -556,7 +717,7 @@ def map_action(ins, env, chunk, ctx):
         C.set_register(env, C.REG_OTHER, None if why else f'"{C.obj_script_name(oid)}"', oid)
         return acts * max(1, count), why and f'CLONE of object {oid}: {why}'
     if n == 'SET_OTHER':                    # gname[12] = the (first) object matching the argument
-        who = C.obj_ref(ins.args[0], env, chunk)
+        who = _obj_ref(ins.args[0], env, chunk, ctx)
         C.set_register(env, C.REG_OTHER1, who, owner_id(ins.args[0], ctx, env))
         return [], None if who else 'SET_OTHER of a computed object'
     if n == 'REQUEST':
@@ -566,7 +727,7 @@ def map_action(ins, env, chunk, ctx):
             if r is not None:
                 return r
         if code == 9:                      # TRANSFORM: replace the object with OJFF a (b != 0: at its start)
-            who, oid = C.obj_ref(ins.args[1], env, chunk), _object_id(ins.args[2])
+            who, oid = _obj_ref(ins.args[1], env, chunk, ctx), _static_object_id(ins.args[2], env, chunk)
             if who and oid is not None:
                 # at the object's current place; "at its start" (b != 0) is the same unless it moved
                 if who == 'Myself':
@@ -578,6 +739,10 @@ def map_action(ins, env, chunk, ctx):
                 # back to Sender->Pos in GemRB's CreateCreatureCore
                 return _who_actions(who, f'CreateCreatureObjectOffset("{ctx.creature(oid)}",Myself,[0.0])') + \
                     _who_actions(who, 'DestroySelf()'), None
+            src = env.get('_click_owner')
+            if oid is not None and src is not None and _unwrap(ins.args[1])[:3] in (('var', 'gname', 6),
+                                                                                   ('var', 'gname', 7)):
+                return _transform_clicked(src, oid, ctx), None
             return [], 'TRANSFORM of a computed object'
         if code == 2:                       # SET_DOOR(door, a): a = 0 opens, 1 closes (forced: locks don't matter)
             oid = _static_object_id(ins.args[1], env, chunk)
@@ -629,7 +794,7 @@ def map_action(ins, env, chunk, ctx):
                     return [], None         # paired with BLOCK/UNBLOCK_CELL: opaque cell door covers both
                 return [], 'BLOCK/UNBLOCK_SIGHT without BLOCK/UNBLOCK_CELL (GemRB doors cannot block sight alone)'
         if code == 18:                      # SET_ALLEGIANCE(who, a): combat-record allegiance of the matches
-            who, a = C.obj_ref(ins.args[1], env, chunk), C.static(ins.args[2], env, chunk)
+            who, a = _obj_ref(ins.args[1], env, chunk, ctx), C.static(ins.args[2], env, chunk)
             if who and isinstance(a, int):
                 if ctx.game == 'ds2':
                     return ds2_set_allegiance(who, owner_id(ins.args[1], ctx, env), a, ctx), None
@@ -652,8 +817,9 @@ def map_action(ins, env, chunk, ctx):
             if not isinstance(oid, int) or oid <= 0:
                 return [], 'PLACE_OBJECT of a computed object'
             eff = ctx.effect(oid)
-            if (ins.args[2], ins.args[3]) == CELL and env.get('getxy'):
-                return [f'CreateVisualEffectObject("{eff}",{env["getxy"]})'], None
+            dx, dy = _cell_offset(ins.args[2], CELL[0]), _cell_offset(ins.args[3], CELL[1])
+            if dx is not None and dy is not None:
+                return [f'CreateVisualEffectObject("{eff}",{_getxy(env) or "Player1"})'], None
             tx, ty = C.static(ins.args[2], env, chunk), C.static(ins.args[3], env, chunk)
             if isinstance(tx, int) and isinstance(ty, int) and ctx.has_region(ctx.region):
                 _, px, py = ctx.point(ctx.region, tx, ty)
@@ -683,13 +849,13 @@ def map_action(ins, env, chunk, ctx):
         nm, doc = _REQ.get(code, (f'REQUEST {code}', ''))
         return [], f'{nm}: {doc}'
     if n == 'HUNT':                         # HUNT(who): who goes after the active party member
-        who = C.obj_ref(ins.args[0], env, chunk)
+        who = _obj_ref(ins.args[0], env, chunk, ctx)
         if who:
             return _order(ins.args[0], 'HUNT', env, chunk, ctx) + _who_actions(who, 'Attack(Player1)'), None
         return [], 'HUNT by a computed object'
     if n == 'GOXY':                         # GOXY(x, y, who): who walks to cell (x, y) of the current region
         x, y = C.static(ins.args[0], env, chunk), C.static(ins.args[1], env, chunk)
-        who = C.obj_ref(ins.args[2], env, chunk)
+        who = _obj_ref(ins.args[2], env, chunk, ctx)
         if who and isinstance(x, int) and isinstance(y, int) and ctx.has_region(ctx.region):
             _, px, py = ctx.point(ctx.region, x, y)
             oid = _order_oid(ins.args[2], env, chunk, ctx)
@@ -702,9 +868,16 @@ def map_action(ins, env, chunk, ctx):
                         [f'SetGlobal("{C.walk_var(oid)}","GLOBAL",{ctx.dialog_walk(oid, px, py)})']), None
             return (_order(ins.args[2], 'GOXY', env, chunk, ctx) +
                     _who_actions(who, f'MoveToPoint([{px}.{py}])')), None
+        if who and env.get('getxy') and _cell_offset(ins.args[0], ('var', 'gname', 1)) == 0 and \
+                _cell_offset(ins.args[1], ('var', 'gname', 2)) == 0:
+            tgt = env['getxy']
+            same = (tgt == who) or (env.get('getxy_oid') is not None and
+                                    env.get('getxy_oid') == _order_oid(ins.args[2], env, chunk, ctx))
+            move = [] if same else _who_actions(who, f'MoveToObject({tgt})')
+            return _order(ins.args[2], 'GOXY', env, chunk, ctx) + move, None
         return [], 'GOXY with a computed cell/object'
     if n in ('FOLLOW', 'GO'):               # FOLLOW/GO(target, who): who follows / walks to target
-        tgt, who = C.obj_ref(ins.args[0], env, chunk), C.obj_ref(ins.args[1], env, chunk)
+        tgt, who = _obj_ref(ins.args[0], env, chunk, ctx), _obj_ref(ins.args[1], env, chunk, ctx)
         if tuple(C.unwrap(ins.args[0])[:3]) == ('var', 'gname', 5):
             tgt = 'Player1'                 # gname[5], the active member: the party leader (as HUNT)
         if not (tgt and who):
@@ -719,8 +892,10 @@ def map_action(ins, env, chunk, ctx):
         k = ctx.follow(oid, tgt)
         return ([C.order_set(oid, 'FOLLOW'), f'SetGlobal("{C.follow_var(oid)}","GLOBAL",{k})'] +
                 _who_actions(who, f'MoveToObject({tgt})')), None
+    if n in ('DAMAGE', 'PHYS_DAMAGE'):
+        return _damage_actions(ins, env, chunk, ctx)
     if n == 'FLEE':                         # FLEE(who): who runs away from the party
-        who = C.obj_ref(ins.args[0], env, chunk)
+        who = _obj_ref(ins.args[0], env, chunk, ctx)
         if not who:
             return [], 'FLEE by a computed object'
         return _order(ins.args[0], 'FLEE', env, chunk, ctx) + _who_actions(who, f'RunAwayFrom(Player1,{FLEE_TIME})'), None
