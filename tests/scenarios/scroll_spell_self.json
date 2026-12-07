@@ -1,5 +1,6 @@
 {
   "name": "scroll_spell_self",
+  "covers_existing": "Covers the DS1 self scroll SPLs already built by ds1-scroll-spells-spl (Mirror Image, Spirit Armor, Fire Shield, Minor Globe).",
   "about": "DS1 self scroll spells land on the caster (ds1-scroll-spell-scenarios; tools/spells.py SELF, items.scroll_headers cast header target 5). From the SPL (ForceSpellRES on Myself by a non-preserver) and from the scroll (UseItem by the preserver, header 0 = the cast header, opcode 146 at the reader): Mirror Image DSSP020 gives images (IE_MIRRORIMAGES), Spirit Armor DSSP039 changes AC and the save vs spell by 3, Fire Shield DSSP045 adds 50 fire and cold resistance, Minor Globe DSSP048 sets IE_MINORGLOBE bits 1-3 (spell levels 1-3, value 14). The scrolls are found by their ITM Spell field (DI01400-1418), and each used scroll is consumed.",
   "start": {"area": "D1RG1D", "pos": [2620, 2388], "pre_globals": {"DS_AREA": 1029}},
   "timeout": 120,
