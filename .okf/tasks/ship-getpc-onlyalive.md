@@ -3,7 +3,8 @@ type: task
 title: 'Put the GetPC(onlyAlive) fix on the ship GemRB build'
 description: 'Commit the tested Game::GetPC fix on gemrb-wt\ship, rebuild ship-install, and check that ds2_pc_death, ds2_allegiance and the full suite pass; waits for the user''s answer in ds2-pc-death-crash.'
 status: draft
-task_state: needs-user
+task_state: done
+forced: 'session.py finish --force by the user, 2026-12-07: verifier passed; ds2_pc_death passes; the only suite failures are the known DS2 D2RG44 hangs and load timeouts'
 priority: 4
 size: S
 depends_on: [/tasks/ds2-pc-death-crash.md]
