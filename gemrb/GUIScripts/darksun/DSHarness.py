@@ -26,6 +26,8 @@
 #                                    window moved off screen, differ inside the button's frame)
 #   {"no_reply": "text"}             expect: no offered reply contains the text (auto-continues first)
 #   {"expect": "<trigger>", "label": "..."}   evaluate a trigger, record pass/fail
+#   {"view": [x, y], "label": "..."} expect: the view is centred on that area point (ViewAt; "not": true =
+#                                    it is not); turn SF_CENTERONACTOR off first, or the view follows the party
 #   {"shot": "name"}                 ask the driver for a screenshot
 #   {"wait": ms}                     do nothing for a while
 #   {"until": "<trigger>", "timeout": ms}     wait until a trigger (or a list of lines, as in expect) is true
@@ -598,12 +600,52 @@ def Aim(cur, now):
 		Emit("fail", step=S["step"], msg="click: the target is off screen", who=cur["click"], pos=[x, y], mouse=m,
 		     ticks=a["n"], moved=a["moved"], aim=used, est=est, raw=a.get("raw"))
 		return
+	# the leave's garbage sat this far from the hovered centre: the driver moves the window by it, so the leave
+	# that follows the click's own moves lands on the click point (harness-aim-real-cursor)
+	# Off the window is fine (2026-12-05: 30 px above its top, raw = est - 390 in a 720 px window, no scroll):
+	# up to one window size. Farther is a view that edge-scrolled to the area's edge, not a leave point.
+	lv = [a["raw"][0] - m[0], a["raw"][1] - m[1]] if used == "view" else [0, 0]
+	extra = {"leave": lv} if any(lv) and abs(lv[0]) < w and abs(lv[1]) < h else {}
 	# GemRB acts on clicks for the selected party members only
 	Emit("click", at=cur["click"], pos=[x, y], dx=dx, dy=dy, w=w, delay=100, selected=GemRB.GetSelectedSize(),
-	     ticks=a["n"], moved=a["moved"], aim=used, est=est, raw=a.get("raw"))
+	     ticks=a["n"], moved=a["moved"], aim=used, est=est, raw=a.get("raw"), **extra)
 	S["wait_until"] = now + cur.get("time", 2000) / 1000.0
 	if cur.get("recenter", True):
 		S["recenter"] = S["wait_until"]       # follow the party again once the click is done
+
+
+def ViewAt(cur, now):
+	"""Blocking part of a "view" step: is the view centred on the step's point (after GameControl's edge
+	clamp, ViewCentre)? GUIScript cannot read the viewport, so read it as Aim does: the mouse rests on the
+	window centre (AimHover), and GetAreaInfo gives the area point under it, or, when SDL's WM_MOUSELEAVE
+	garbage put the mouse on the client's top left, the view origin (+ half the window = the centre). Passes
+	once either reading is within AIM_EST_TOL of the estimate ("not": true, once neither is); retries every
+	tick until "timeout" ms, then records the expect as failed."""
+	from GUIDefines import SV_WIDTH, SV_HEIGHT
+	a = S["view"]
+	info = GemRB.GetAreaInfo()
+	m = (info["PositionX"], info["PositionY"])
+	w, h = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
+	x, y = cur["view"]
+	est = ViewCentre(x, y, w, h, _aim_mwinh[0]) or (x, y, 0)
+	bottom = est[2]
+
+	def near(p):   # by the bottom edge the message window's height also moves the centre down (see Aim)
+		return abs(p[0] - est[0]) <= AIM_EST_TOL and (abs(p[1] - est[1]) <= AIM_EST_TOL
+		                                               or (bottom and est[1] <= p[1] <= y + AIM_EST_TOL))
+
+	# judge a view that stands still only: EndDialog pans back at DIALOG_MOVE_SPEED, and a reading taken on the
+	# way came within 127 px of the target (ds2_request_codes)
+	a["run"] = a.get("run", 0) + 1 if m == a.get("m") else 0
+	a["m"] = m
+	tl = (m[0] + w // 2, m[1] + h // 2)
+	on = near(m) or near(tl)
+	want = not cur.get("not")
+	if (on != want or a["run"] < AIM_STILL_TICKS - 1) and now <= a["deadline"]:
+		return
+	del S["view"]
+	Emit("expect", label=cur.get("label", "view %s [%d.%d]" % ("not on" if not want else "on", x, y)),
+	     ok=on == want, mouse=m, est=list(est[:2]), still=a["run"])
 
 
 OFF_AREA_X = 8   # game pixels from the window's left edge: left of the area once the view is at its west edge
@@ -1269,6 +1311,9 @@ def _Tick():
 	if cur and "do" in cur and "off_area" in S:
 		DoOnArea(cur, now)
 		return
+	if cur and "view" in cur and "view" in S:
+		ViewAt(cur, now)
+		return
 
 	S["step"] += 1
 	if S["step"] >= len(steps):
@@ -1376,10 +1421,13 @@ def _Tick():
 			# on the window centre, points in the area; the click goes to centre + (Pos - that point)
 			S["speaker"] = st["click"]
 			GemRB.SetGlobal(AIM_VAR, "GLOBAL", 0)
+			# slot 0 (the area, after dropping any hovered actor): Player1's queue waits behind an
+			# unfinished walk from an earlier move step (aim-creature-click-player1-queue)
+			GemRB.GameControlLocateActor(-1)
 			if st.get("center", True):         # false: click him where he is on screen, as a player would
-				GemRB.ExecuteString('MoveViewObject("%s",0)' % st["click"], 1)
+				GemRB.ExecuteString('MoveViewObject("%s",0)' % st["click"], 0)
 			# SaveObjectLocation has no merged strings: the engine names the variable by its first string alone
-			GemRB.ExecuteString('SaveObjectLocation("GLOBAL%s","","%s")' % (AIM_VAR, st["click"]), 1)
+			GemRB.ExecuteString('SaveObjectLocation("GLOBAL%s","","%s")' % (AIM_VAR, st["click"]), 0)
 			S["aim"] = {"deadline": now + st.get("aim_timeout", 5000) / 1000.0}
 			if st.get("center", True):
 				S["aim"]["settle"] = now + 3.0
@@ -1436,6 +1484,11 @@ def _Tick():
 			                   for f in traceback.extract_tb(e.__traceback__)[1:])
 			Emit("fail", step=S["step"], msg="py: %s: %s (at %s)" % (type(e).__name__, e, where))
 		S["wait_until"] = now + st.get("time", 800) / 1000.0
+		return
+	if k == "view":  # expect: the view is centred on an area point (ViewAt); the step moves nothing
+		AimHover()
+		S["view"] = {"deadline": now + st.get("timeout", 3000) / 1000.0}
+		S["wait_until"] = now + 0.5
 		return
 	if k == "expect":
 		ok = Eval([st["expect"]] if isinstance(st["expect"], str) else st["expect"])
