@@ -32,7 +32,7 @@ from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area, resolution, check_anims, sprite3d
 
-from paths import CHECKOUT as DSPORT, GEMRB, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
+from paths import CHECKOUT as DSPORT, GEMRB, GEMRB_DATA, GEMRB_PLUGINS, DEMO, SRC, GAME, OVR, DS1_DATA, DS2_DATA, RECORDS, WORK
 import paths, buildlock
 
 DEMO_SKIP = ('ar0100', 'ar0110', 'gem-demo', 'mastarea', 'startare', 'startpos', 'terrain')
@@ -660,7 +660,7 @@ def deploy_guiscripts(lay):
     if os.path.isdir(gs):
         shutil.rmtree(gs)
     os.makedirs(gs)
-    base = os.path.join(GEMRB, 'GUIScripts')
+    base = os.path.join(GEMRB_DATA, 'GUIScripts')
     for f in os.listdir(base):
         if os.path.isfile(os.path.join(base, f)):
             shutil.copy2(os.path.join(base, f), os.path.join(gs, f))
@@ -671,9 +671,9 @@ def deploy_guiscripts(lay):
 def write_cfgs(lay):
     text = ('GameType=darksun\n'
             f'GamePath={lay.game}\n'
-            f'GemRBPath={GEMRB}\n'
+            f'GemRBPath={GEMRB_DATA}\n'
             f'GUIScriptsPath={lay.gui}\n'
-            f'PluginsPath={os.path.join(GEMRB, "plugins")}\n'
+            f'PluginsPath={GEMRB_PLUGINS}\n'
             f'CachePath={lay.cache}\n'
             f'SavePath={lay.saves}\n'
             'Bpp=32\n'
