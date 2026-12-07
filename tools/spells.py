@@ -105,7 +105,9 @@ SPELLS = {
          lambda L: [buff(75, 0, timing=1), buff(81, 0, timing=1)]),  # Blindness only blinds; and it fits a store row
     97: ('Cure Disease', PRIEST, 3, -2, False, lambda L: [buff(79, 0, timing=1)]),          # ends Cause Disease
     113: ('Cure Serious Wounds', PRIEST, 4, -2, False, lambda L: [hp(2, 8, 1)]),            # 3-17 (catalogue)
-    119: ('Neutralize Poison', PRIEST, 4, -2, False, lambda L: [buff(11, 0, timing=1)]),    # cure poisoned
+    119: ('Neutralize Poison', PRIEST, 4, -2, False,    # cure poisoned (11); and DS Poisoned: the Poison
+          lambda L: [buff(11, 0, timing=1),             # spell's pending kill (321 removes all DSSP120 effects,
+                     dict(buff(321, 0, timing=1), res='DSSP120')]),   # the delayed one too)
 }
 # the catalogue's description (DSUN, extract/ds1/records/spells.json) of the spells a store sells
 DESCS = {72: "Heals 1 to 8 pts, up to recipient's normal maximum hit points.",
@@ -844,6 +846,9 @@ def selftest():
           [(e['op'], e['save']) for e in heads[0][2]][-1] == (5, SAVE['poison']) and heads[0][3:5] == (1, 1))
     _k, _l, heads = parse(spl(144, 1, 2, 'psi'))
     check('Inertial Barrier: on the caster', heads[0][3] == 5)
+    _k, _l, heads = parse(spl(119, 1, 2))
+    check('Neutralize Poison: cures poisoned (11) and removes the Poison spell DSSP120 (321, all timings)',
+          [(e['op'], e['p2'], e['res']) for e in heads[0][2]] == [(11, 0, ''), (321, 0, 'DSSP120')])
     exe = _ds1_exe()
     if exe:
         check('HIT_FX matches DSUN.EXE', all(hit_fx_from_exe(exe, sid) == HIT_FX[sid] for sid in HIT_FX))
