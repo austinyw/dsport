@@ -1,13 +1,19 @@
 {
   "name": "journal_escape",
-  "about": "Quest journal (translate/journal.py): GF548 = 1 (Mirlon in the slave pens, G1430349 s60, agrees to escape with the party) makes the global script BALDUR add the quest entry 'Escape from the Slave Pens'. Starts in D1RG29 out of the well's sight with its init skipped, like journal_entries.",
+  "about": "Quest journal (translate/journal.py): GF548 = 1 (Mirlon in the slave pens, G1430349 s60, agrees to escape with the party) adds 'Escape from the Slave Pens'; reaching D1RG08 (DS_AREA = 1008, an exit from the sewers D1RG26) adds 'Escaped from Draj' to the done section and solves the quest.",
   "start": {"area": "D1RG29", "pos": [2920, 2634], "globals": {"GF548": 0}, "pre_globals": {"DS_AREA": 1042}},
-  "timeout": 40,
+  "timeout": 50,
   "steps": [
     {"wait": 1000},
     {"journal": "Escape from the Slave Pens", "absent": true, "label": "no escape entry before the flag"},
     {"do": "SetGlobal(\"GF548\",\"GLOBAL\",1)", "time": 300},
     {"until": "Global(\"JQESC1\",\"GLOBAL\",1)", "timeout": 3000},
-    {"journal": "Escape from the Slave Pens", "section": "quest", "label": "journal has the escape quest entry"}
+    {"journal": "Escape from the Slave Pens", "section": "quest", "label": "journal has the escape quest entry"},
+    {"do": "LeaveAreaLUA(\"D1RG08\",\"\",[120.3432],0)", "time": 300},
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1008)", "timeout": 10000},
+    {"until": "Global(\"JQESC2\",\"GLOBAL\",1)", "timeout": 5000},
+    {"journal": "Escaped from Draj", "section": "done", "label": "escaped entry in the done section"},
+    {"journal": "Escape from the Slave Pens", "section": "done", "label": "escape quest solved"},
+    {"journal": "Escape from the Slave Pens", "section": "quest", "absent": true, "label": "escape quest no longer open"}
   ]
 }

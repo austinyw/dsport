@@ -25,6 +25,12 @@ ENTRIES = [
      # G1430349 (Mirlon, slave pens, region 29) s60 @4334: "Escape? ... first we will need money."
      'text': 'Escape from the Slave Pens\n\nMirlon, a slave held in the pens below the arena, will try to '
              'escape with us. First he needs something valuable to bribe the guards with.'},
+    {'key': 'ESC2',
+     'trigger': ['OR(2)', 'Global("DS_AREA","GLOBAL",1008)', 'Global("DS_AREA","GLOBAL",1010)'],
+     'section': 'done', 'solves': 'ESC1',
+     # D1RG26 (sewers below Draj) exits only to D1RG08 (S0604F3C, DS_AREA=1008) or D1RG0A (S060D9F1, DS_AREA=1010).
+     'text': 'Escaped from Draj\n\nWe have made it out of the slave pens and the sewers beneath Draj into the '
+             'open desert.'},
     {'key': 'GEM1', 'var': 'GF028', 'value': 1, 'section': 'quest',
      # G00503A3 (arena prisoner 318, region 2A) s13/s19: "Where is the gem?" -> @13
      'text': 'The Hidden Gem\n\nSemyon, a prisoner tied up in the arena, says a gem is hidden in one of the '
@@ -47,6 +53,20 @@ ENTRIES = [
      # G1760001 (Teaquetzl, region 0B): "If you had not turned back the Drajian army, all the slave villages..."
      'text': 'Victory over Draj\n\nThe Drajian army has been turned back. Teaquetzl and the free villages '
              'honor us as the heroes the visionary foretold.'},
+    # Visionary's standing stones (task journal-escape-stones-ends): GF655 is set only by the visionary (G1860001 /
+    # S186*, region 0B) when giving the teleportation rod DI30114; GF343..GF348 are set only by the six standing-stone
+    # USEWITH handlers (GPL 83@0x0001: D1RG0B04, D1RG1F06, D1RG030A, D1RG1A05, D1RG0704, D1RG2603).
+    {'key': 'STN1', 'var': 'GF655', 'value': 1, 'section': 'quest',
+     'text': 'The Hearts of the Standing Stones\n\nThe visionary of Teaquetzl gave us a magical rod that can '
+             'carry us between the ancient standing stones once their sparkling crystal hearts are restored. '
+             'Teaquetzl\'s own heart was cast down its well.'},
+    {'key': 'STN2',
+     'trigger': ['Global("GF343","GLOBAL",1)', 'Global("GF344","GLOBAL",1)',
+                 'Global("GF345","GLOBAL",1)', 'Global("GF346","GLOBAL",1)',
+                 'Global("GF347","GLOBAL",1)', 'Global("GF348","GLOBAL",1)'],
+     'section': 'done', 'solves': 'STN1',
+     'text': 'The Standing Stones Restored\n\nWe have returned all six crystal hearts to the standing stones '
+             'across the Tablelands. Every stone now answers the visionary\'s rod.'},
     # Allies against Draj (task journal-alliance-quests): an entry when the party meets each leader, moved to
     # done when that ally joins. No flag marks a final refusal (Chaya's @3200 sets none).
     {'key': 'CED1', 'var': 'GF192', 'value': 1, 'section': 'quest',
