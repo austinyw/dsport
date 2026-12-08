@@ -3,11 +3,11 @@ type: task
 title: 'DS2 baseline regression: ds2_exit_d2rg01 now fails on main'
 description: 'main''s DS2 baseline lost 1 scenario(s) that passed before; merged since: ds2-ask-yes-no-assigned.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
-touches: []
+touches: [tests/scenarios/ds2_exit_d2rg01.json]
 tags: [testing, regression, baseline]
 verify: [ds2_exit_d2rg01]
 generated:
@@ -36,3 +36,7 @@ merging; main's post-merge full suite caught the regression.
 
 ## Done when
 - `tools/harness.py --ds2 --all` on main passes every scenario listed above.
+
+## Result (Claude, 2026-12-07)
+- Caused by ds2-ask-yes-no-assigned, as intended: S0304D5A "Take the road to Tyr?" is a stored `SET(lflag, ASK_YES_NO())` prompt and now offers Yes (transition 15) / No (20). `ds2_exit_d2rg01` still pressed continue ("no continue/end on this page", then stuck in the dialog, 1/4 expects). That task's gate ran the smoke set and its own scenario, not this one.
+- Fix: the scenario answers `{"say": "Yes"}` (about text says why). On this worktree's DS2 build: PASS 4/4 (GF083 0->1, GN022 0->256, D2RG32 reached). Gate `--ds2`: 13/13. The DS2 baseline lost nothing else (29/30).
