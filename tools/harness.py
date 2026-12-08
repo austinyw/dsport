@@ -879,7 +879,11 @@ def eval_combat_expect(spec, attacks, deaths):
         if 'result' in spec:
             res = spec['result']
             wants = [res] if isinstance(res, str) else list(res)
-            if not any(w.lower() in (a.get('result') or '').lower() for w in wants):
+            got = (a.get('result') or '').lower()
+            if spec.get('result_exact'):            # "Hit" is not "Critical Hit" (harness-combat-result-exact)
+                if got not in (w.lower() for w in wants):
+                    continue
+            elif not any(w.lower() in got for w in wants):
                 continue
         if 'min_damage' in spec and a.get('damage', 0) < spec['min_damage']:
             continue
