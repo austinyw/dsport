@@ -4,7 +4,7 @@ title: 'Tools for basic art from DS1'
 description: 'Which tools exist to make basic art from DS1, and does anything need installing? Answered; the choice waits for Phase 6.'
 status: draft
 idea_state: needs-user
-tasks: [/tasks/phase-6-art.md]
+tasks: [/tasks/phase-6-art.md, /tasks/art-painted-comfyui-install.md, /tasks/art-style-spec.md, /tasks/sprite3d-kiln-install.md]
 tags: [art]
 generated:
   by: claude-code/claude-opus-5-5
@@ -26,3 +26,8 @@ Answer (2026-11-24): today the port uses only Python with Pillow and numpy (in `
 - [art-upscale-trial](/tasks/art-upscale-trial.md)
 - [art-areas-rescale](/tasks/art-areas-rescale.md)
 - [art-portraits-icons-rescale](/tasks/art-portraits-icons-rescale.md)
+
+## Painted art and image-to-model (user, 2026-12-08)
+Local ComfyUI + SDXL img2img (ControlNet, IP-Adapter) for painted areas, chosen for consistency over cloud editors; the user installs it. The same install serves the figures: concept sheets, image-to-3D meshes and painted textures; blender-kiln is trialled as a second image-to-model route.
+- [art-painted-comfyui-install](/tasks/art-painted-comfyui-install.md), [art-style-spec](/tasks/art-style-spec.md), [art-concept-sheets](/tasks/art-concept-sheets.md)
+- [sprite3d-kiln-install](/tasks/sprite3d-kiln-install.md), [sprite3d-kiln-trial](/tasks/sprite3d-kiln-trial.md), [sprite3d-image-to-mesh](/tasks/sprite3d-image-to-mesh.md), [sprite3d-sd-textures](/tasks/sprite3d-sd-textures.md)

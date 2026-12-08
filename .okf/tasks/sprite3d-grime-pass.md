@@ -24,3 +24,5 @@ generated:
 
 ## Done when
 Shots in `work/review/sprite3d-grime-pass/` show grimy figures that sit with the new backgrounds, and a short `needs-user` task asks the user to judge them.
+
+See also (2026-12-08): [sprite3d-sd-textures](/tasks/sprite3d-sd-textures.md), SDXL-painted textures baked onto the models, one way to get the worn look.
