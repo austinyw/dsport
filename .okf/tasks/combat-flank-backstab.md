@@ -1,9 +1,9 @@
 ---
 type: task
-title: 'Combat: DS1 flank bonus and thief backstab from behind'
-description: 'DS1 gives +2 to hit when an attacker strikes from the direction the target was last hit from; a thief there with a small weapon gets another +2 and backstab damage. GemRB has no flank bonus and backstabs only from invisibility.'
+title: 'Combat: rear-attack bonus when the target is busy attacking someone else'
+description: 'Stand-in for the 2e rear attack (+2 to hit, shield ignored) in stock GemRB: an attack counts as from behind when the target is attacking someone other than the attacker (user, 2026-12-08; no upstream PR, no facing). Data and scripts only.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 4
 size: M
 parent: rules-ds-vs-bg2-audit
@@ -51,3 +51,16 @@ The facing route needs an engine change, which the port cannot ship its own GemR
 Options:
 1. **Upstream PR** (recommended if the rule matters): an optional 2e rear-attack rule in GemRB's `GetToHit`/`GetDefense` using `IsBehind`: +2 to hit, the shield AC ignored, switched on by a game-type flag (e.g. a `gemrb.ini`/feature flag, off for the BG/IWD games). It needs a GemRB release before players get it. This means two tasks per the upstream workflow: the work task and the `-submit` task.
 2. **Drop it**: keep GemRB's rule (no rear bonus) and record it in the decisions row as a GemRB-way difference. Play effect is small: +2 to hit and a shield's 1 AC, only when a fighter gets behind a target.
+
+## Decision (user, 2026-12-08): no upstream PR; "busy" stands in for "behind"
+No upstream PR: five games shipped without a rear rule, so it is not worth a GemRB release. Instead, count an attack as a rear attack when **the target is attacking someone other than the attacker** (it is busy with someone else). Facing is not used.
+
+Route to try (stock GemRB, data and scripts only):
+- Scripts can name a creature's target: `LastTargetedBy(X)` is X's own attack target (`objects.MyTarget`, `GameScript/Objects.cpp:370`), `LastAttackerOf(X)` who last attacked X. So "my target's target is not me" may be expressible from the attacker's side (e.g. a chain like `LastTargetedBy(LastTargetedBy(Myself))` compared against `Myself`; find a trigger that compares two objects, or invert the test from the defender's side).
+- Bonus: a short spell (+2 to hit, `IE_HITBONUS`, lasting until the next check) applied while the condition holds. A round-long bonus on an attacker that only fights one target is the same as a per-attack one.
+- The shield part likely cannot be done per attacker (no opcode ignores only the shield, for only one attacker). If not, settle for +2 to hit, or fold the shield into a larger to-hit bonus; say which, with numbers.
+- Player-ordered attacks: check whether the party's AI script runs while a PC attacks (it must, for the bonus to reach the party); if it does not, say so and whether a global or area script can apply it instead.
+- Monsters: their combat scripts (the DS1 AI and DSCOMBAT ports) need the same check, or one shared include.
+
+If the condition cannot be written in stock GemRB scripts, put the task back to `needs-user` with the exact gap; do not fall back to an upstream PR.
+Scenario: two party members fight one monster; the one the monster is not attacking gets +2 to hit (read from the hit roll log), the one it attacks does not.

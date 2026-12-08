@@ -1,9 +1,9 @@
 ---
 type: task
-title: 'DS2: Aravinda has no spell slots (record has no classes), so no DS2 creature can heal'
-description: 'Aravinda (D1C00002) is the only set-6 creature, the only one with cures and Heal, but her DS2 record lists no classes, so the slot rule (DS2.EXE and creature_spells.CastRules) memorises none of her 13 set spells. The ally-heal AI (ds2-ai-heal-apply) therefore never fires in play. Give her made-up priest slots, or leave her a non-caster as in DS2.'
+title: 'DS2: give Aravinda priest spell slots (her record has no classes)'
+description: 'Aravinda (D1C00002) is the only set-6 creature, the only one with cures and Heal, but her DS2 record lists no classes, so the slot rule (DS2.EXE and creature_spells.CastRules) memorises none of her 13 set spells. The ally-heal AI (ds2-ai-heal-apply) therefore never fires in play. User (2026-12-08): give her made-up priest slots so she casts her set.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 4
 size: S
 parent: ds2-ai-heal-apply
@@ -27,6 +27,9 @@ generated:
 ## Decision for the user
 1. **Give her made-up slots** (e.g. as a level 10-12 priest; DS2 does not say her level), so she casts her set, heals included, when she fights beside the party. This is a port decision against DS2's data.
 2. **Leave her a non-caster**, as DS2 plays (the exe deals her nothing). The heal AI then stays for a future caster with cures.
+
+## Decision (user, 2026-12-08)
+Option 1: Aravinda gets spell slots. Pick a priest level that can cast her whole set (Heal 211 is a 6th-level priest spell, so at least level 11 by the 2e table), give the level and its source/reason in the concept, and record it as a port decision against DS2's data.
 
 ## Done when
 The choice is applied: for 1, `actors.py`/`CastRules` gives her slots and `ds2_ai_heal_ally` drops its scripted slots. For 2, the concept notes it and this task closes.

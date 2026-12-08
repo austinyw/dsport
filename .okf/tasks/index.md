@@ -12,6 +12,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Ready (no open dependencies)
 
+* [Combat: rear-attack bonus when the target is busy attacking someone else](combat-flank-backstab.md) - Stand-in for the 2e rear attack (+2 to hit, shield ignored) in stock GemRB: an attack counts as from behind when the target is attacking someone other than the attacker (user, 2026-12-08; no upstream PR, no facing). Data and scripts only. (P4, M)
+* [DS2: give Aravinda priest spell slots (her record has no classes)](ds2-aravinda-spell-slots.md) - Aravinda (D1C00002) is the only set-6 creature, the only one with cures and Heal, but her DS2 record lists no classes, so the slot rule (DS2.EXE and creature_spells.CastRules) memorises none of her 13 set spells. The ally-heal AI (ds2-ai-heal-apply) therefore never fires in play. User (2026-12-08): give her made-up priest slots so she casts her set. (P4, S)
 * [DS2: bafbuild unrolls sequential independent IFs into 2^N blocks (DS438/DS406..429)](ds2-bafbuild-sequential-if-unroll.md) - After instances.py factored out expanded actions (420 MB -> 57.3 MB across the 12 temple BCS), DS438 (10.1 MB), DS523 (6.6 MB), DS467 (5.1 MB) and DS406..429 (4.1 MB each) still have 3,300-5,000 IF blocks because bafbuild unrolls sequential independent IF Range(...) branches in GPL 123/245/246 into their full Cartesian product. (P4, M)
 * [DS2 build: DSCOMBAT picks DS2 spells](ds2-dscombat.md) - DSCOMBAT (tools/dscombat.py) rolls SpellWeights for DS1's 18 set spells by DS1 SPIN id. DS2 casters now memorise DS2 ids (DSSP<DS2 id>), so DS2 needs its own weights and resrefs for the spells in its 13 sets. (P4, M)
 * [DS2 travel: walking into an exit drops its dialog actions](ds2-exit-walk-in.md) - Walking into D2RG01 Exit0 (MoveToPoint) opens S0304D5A but transition 15's actions (LeaveAreaLUA, gflag[83], gnum[22]) never run and object 3508's encounter dialog S045D078 opens next; a click on the exit works. Find why and make walking in work, as in the original game. (P4, S)
@@ -180,8 +182,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
-* [Combat: DS1 flank bonus and thief backstab from behind](combat-flank-backstab.md) - DS1 gives +2 to hit when an attacker strikes from the direction the target was last hit from; a thief there with a small weapon gets another +2 and backstab damage. GemRB has no flank bonus and backstabs only from invisibility. (P4, M)
-* [DS2: Aravinda has no spell slots (record has no classes), so no DS2 creature can heal](ds2-aravinda-spell-slots.md) - Aravinda (D1C00002) is the only set-6 creature, the only one with cures and Heal, but her DS2 record lists no classes, so the slot rule (DS2.EXE and creature_spells.CastRules) memorises none of her 13 set spells. The ally-heal AI (ds2-ai-heal-apply) therefore never fires in play. Give her made-up priest slots, or leave her a non-caster as in DS2. (P4, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
 
 ## Done
