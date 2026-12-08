@@ -22,7 +22,7 @@ SCALES = (('DSCIN{}', 3), ('DSC{}S', 2))
 
 def main(game_dir, out):
     """Extract all CMAT/CPAL pairs from RESOURCE.GFF into out; return list of ids written."""
-    from PIL import Image, ImageOps
+    from PIL import Image
     res_path = game_file(game_dir, 'RESOURCE.GFF')
     if not game_dir or not os.path.exists(res_path):
         print(f'cinematics: skipped, no RESOURCE.GFF in {game_dir}')
@@ -33,7 +33,7 @@ def main(game_dir, out):
     written = []
     for cid in cmat_ids:
         pal = dsimg.palette(res.get('CPAL', cid))
-        im = ImageOps.flip(dsimg.decode(res.get('CMAT', cid), 0).to_image(pal, transparent=None).convert('RGB'))
+        im = dsimg.decode_upright(res.get('CMAT', cid), 0, 'CMAT').to_image(pal, transparent=None).convert('RGB')
         for fmt, k in SCALES:
             name = fmt.format(cid)
             im.resize((im.width * k, im.height * k), Image.NEAREST).save(os.path.join(out, name + '.png'))
@@ -48,14 +48,14 @@ def main(game_dir, out):
 #   BMP 11164:       11157's portal without its caption (not part of the intro, written for later use);
 #   BMP 11166-11174: credit cards (PAL 1000: gold letters, as the title screens);
 #   BMP 11101-11138: 122x154 text pages, the Lord Warrior's mid-game monologues (not the intro; PAL 1000 assumed).
-# Most DS2 BMPs are stored top-down; 11157 and 11164 are upside down (checked on a contact sheet, 2026-12-03).
+# Orientation follows the encoding (dsimg.upright): the RLE ones (11157, 11164 and most text pages) are
+# flipped, the PLNR/PLAN ones are not (image-orientation-by-encoding, 2026-12-08).
 # Names (8-char resrefs): <big prefix><id> at 3x, <small prefix><id> at 2x. A sequence is a 2DA named as the
 # TextScreen() argument; TextScreen.py plays its rows in order (BIG W H SMALL W2 H2 HOLD_MS).
 DS2_INTRO = list(range(11150, 11164))
 DS2_STILLS = DS2_INTRO + [11164]
 DS2_CREDITS = list(range(11166, 11175))
 DS2_PAGES = list(range(11101, 11139))
-DS2_FLIPPED = {11157, 11164}
 DS2_SETS = ((DS2_STILLS, 'D2I', 'D2J', None), (DS2_CREDITS, 'D2C', 'D2D', 1000), (DS2_PAGES, 'D2T', 'D2U', 1000))
 DS2_TABLES = (('D2INTRO', DS2_INTRO, 'D2I', 'D2J', 7000), ('D2CREDIT', DS2_CREDITS, 'D2C', 'D2D', 5000))
 
@@ -63,7 +63,7 @@ DS2_TABLES = (('D2INTRO', DS2_INTRO, 'D2I', 'D2J', 7000), ('D2CREDIT', DS2_CREDI
 def ds2(game_dir, out):
     """Write DS2's intro stills, credit cards and text pages (3x and 2x PNGs) and the D2INTRO/D2CREDIT sequence
     tables into out; return {id: (w, h)} of the pictures written (1x sizes)."""
-    from PIL import Image, ImageOps
+    from PIL import Image
     res_path = game_file(game_dir or '', 'RESOURCE.GFF')
     if not os.path.exists(res_path):
         print(f'cinematics: DS2 skipped, no RESOURCE.GFF in {game_dir}')
@@ -74,9 +74,7 @@ def ds2(game_dir, out):
     for ids, big, small, pal_id in DS2_SETS:
         for i in ids:
             pal = dsimg.palette(res.get('PAL ', pal_id or i))
-            im = dsimg.decode(res.get('BMP ', i), 0).to_image(pal, transparent=None).convert('RGB')
-            if i in DS2_FLIPPED:
-                im = ImageOps.flip(im)
+            im = dsimg.decode_upright(res.get('BMP ', i), 0).to_image(pal, transparent=None).convert('RGB')
             for name, k in ((big + str(i), 3), (small + str(i), 2)):
                 im.resize((im.width * k, im.height * k), Image.NEAREST).save(os.path.join(out, name + '.png'))
             sizes[i] = im.size

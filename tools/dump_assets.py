@@ -32,7 +32,7 @@ def main(root, out):
             ok = bad = 0
             for i in sorted(g.types[tag]):
                 try:
-                    frames = dsimg.decode_all(g.get(tag, i))
+                    frames = dsimg.decode_all_upright(g.get(tag, i), tag)
                 except Exception:
                     bad += 1; continue
                 for k, f in enumerate(frames):
