@@ -29,3 +29,11 @@ In `tools/translate/bafbuild.py`, detect sequential `IF` statements whose condit
 
 ## Done when
 No DS2 BCS exceeds 2 MB, and both DS1 and DS2 suites pass.
+
+## Notes (agent, 2026-12-08; analysis only, returned to open)
+- Main today: `DS438.BCS` 10.1 MB, `D2RG3E.BCS` 8.5 MB (an area script, not in this task's list), `DS523` 6.6, `DS467` 5.1, `D2RG3D` 4.8, `DS434` 4.5, `DS406/407/426..429` 4.1 each, `DS433` 3.8, `D2RG32` 3.7, `DS562` 2.6. `DS406.baf` has 3,535 blocks; its GPL 123 attack handler alone is 54 resume units ("branch budget" cuts, `MAX_PATHS` 32 per unit). Each path is one combination of the `Range(Player1,57)` / `GlobalGT("DSRG<oid>_57","MYAREA",0)` arms, with the actions factored into `IX0` bitmask atoms (`instances.py`).
+- Why a straight `Continue()` side block per `IF cond THEN body` is not a drop-in change in `InitBuilder.run`:
+  1. Paths are assumed mutually exclusive: `blocks_baf` splits an over-wide merged OR back into one block per path; the units' resume resets (`finish(reset=True)`, `shared_resets`); `instances.py`'s per-path `IX0` masks.
+  2. GemRB evaluates the triggers of every `Continue()` block in a pass before the queued actions run. So a side block placed before the path's own block runs the IF body ahead of the path's earlier actions (GPL order is prefix, then body), and its condition sees the state before the prefix ran.
+  3. The body must be straight-line: no SET of a statically tracked variable that a later condition folds, no ELSE/JUMP before the false target, nothing that ends the handler.
+- A workable shape: at such an IF, end the current path with its prefix in a `Continue()` block (guard = path), emit the body as `path & cond` + `Continue()`, then carry on under `path` with no actions. Every later consumer (merge, resets, `IX0` atoms, `ArmSets`) must then accept non-exclusive `Continue()` paths. Check it with `tools/roundtrip.py --ds2` and the full DS1/DS2 suites; DS1 must stay byte-identical or be explained.
