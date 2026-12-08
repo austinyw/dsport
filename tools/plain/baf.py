@@ -650,7 +650,7 @@ def decompile(blocks, ids=None):
             return f'"{x["name"]}"'
         f = [objn.get(v, str(v)) for v in x['filters'] if v]
         s = ''
-        for fn in reversed(f):
+        for fn in f:                    # filters run innermost first (Compiler.obj): [Myself, NearestEnemyOf]
             s = f'{fn}({s})' if s else fn
         if any(x['fields']):
             spec = '[' + '.'.join(str(v) for v in x['fields']) + ']'
