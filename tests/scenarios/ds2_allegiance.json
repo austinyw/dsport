@@ -1,12 +1,11 @@
 {
   "name": "ds2_allegiance",
-  "about": "DS2 allegiance enum -> EA (task ds2-allegiance-ea): DS2 CREs take their EA from the record's allegiance (actors.ActorBuilder(ea_from_records), actions.DS2_ALLEGIANCE_EA). In D2RG3E the Fire Drakes 547 (allegiance 7, hostile; placed at original ~(515,101)) are ENEMY with no script turning them and their DSCOMBAT AI attacks the party; the Fire Elementals 420 (allegiance 1, placed-neutral, which DS1's bit reading made ALLY) are built NEUTRAL; Prosser 62 (allegiance 4, built ALLY) is set to allegiance 1 by the area's entry script (MAS 62 -> GPL 218: SET_ALLEGIANCE(62, 1) -> ChangeEnemyAlly(\"DS62\",128)) and is NEUTRAL; that runs only in a story state, so pre_globals seed the shortest one (task ds2-allegiance-full-build): GN098 bit 16384 (and not 512) takes the fresh entry's PD2RG3E 19 to the resume at 1, where GF412 != 0 with GF478/423/480/481/482 = 0 turns Prosser; both stay NEUTRAL once the fight starts. One PC (party 0): with more, a PC killed ahead of a living one crashes GemRB until ship-getpc-onlyalive lands, and the drake picks its target.",
+  "about": "DS2 allegiance enum -> EA (task ds2-allegiance-ea): DS2 CREs take their EA from the record's allegiance (actors.ActorBuilder(ea_from_records), actions.DS2_ALLEGIANCE_EA). In D2RG3E the Fire Drakes 547 (allegiance 7, hostile; placed at original ~(515,101)) are ENEMY with no script turning them and their DSCOMBAT AI attacks the party; the Fire Elementals 420 (allegiance 1, placed-neutral, which DS1's bit reading made ALLY) are built NEUTRAL; Prosser 62 (allegiance 4, built ALLY) is set to allegiance 1 by the area's entry script (MAS 62 -> GPL 218: SET_ALLEGIANCE(62, 1) -> ChangeEnemyAlly(\"DS62\",128)) and is NEUTRAL; that runs only in a story state, so pre_globals seed the shortest one (task ds2-allegiance-full-build): GN098 bit 16384 (and not 512) takes the fresh entry's PD2RG3E 19 to the resume at 1, where GF412 != 0 with GF478/423/480/481/482 = 0 turns Prosser; both stay NEUTRAL once the fight starts. The full party fights (ds2-allegiance-full-party, 2026-12-08): the one-PC workaround for the crash when a PC died ahead of a living one is gone since ship-getpc-onlyalive landed; the drake picks its target, so the check is that some PC was hurt.",
   "game": "ds2",
   "start": {
     "area": "D2RG3E",
     "pos": [1650, 560],
-    "pre_globals": {"GN098": 16384, "GF412": 1},
-    "party": 0
+    "pre_globals": {"GN098": 16384, "GF412": 1}
   },
   "timeout": 60,
   "steps": [
@@ -18,9 +17,9 @@
     {"expect": "Allegiance(\"DS62\",NEUTRAL)", "label": "Prosser 62 (built ALLY from allegiance 4) is NEUTRAL: the area script's SET_ALLEGIANCE(62, 1) (DS1's bits made 1 ALLY)"},
     {"until": "CombatCounterGT(0)", "timeout": 15000},
     {"expect": "CombatCounterGT(0)", "label": "combat started: the hostile drake attacks the party"},
-    {"until": "HPPercentLT(Player1,100)", "timeout": 20000},
+    {"until": ["OR(4)", "HPPercentLT(Player1,100)", "HPPercentLT(Player2,100)", "HPPercentLT(Player3,100)", "HPPercentLT(Player4,100)"], "timeout": 20000},
     {"shot": "ds2_allegiance_fight"},
-    {"expect": "HPPercentLT(Player1,100)", "label": "a drake hurt Player1"},
+    {"expect": ["OR(4)", "HPPercentLT(Player1,100)", "HPPercentLT(Player2,100)", "HPPercentLT(Player3,100)", "HPPercentLT(Player4,100)"], "label": "a drake hurt a PC"},
     {"expect": "Allegiance(\"DS420\",128)", "label": "Fire Elemental 420 still NEUTRAL after the fight started"},
     {"expect": "Allegiance(\"DS420_2\",128)", "label": "its copy DS420_2 still NEUTRAL"},
     {"expect": "Allegiance(\"DS62\",NEUTRAL)", "label": "Prosser still NEUTRAL after the fight started"}
