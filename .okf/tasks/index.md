@@ -6,13 +6,12 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 9bb4b2e0: **1568** untranslated GPL sites (no change since 08724d9a); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 9bb4b2e0: **4403** untranslated GPL sites (no change since 08724d9a); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 740 of 949 tasks done (+5 done, +6 filed since 2026-12-07); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at b28a8b04: **1568** untranslated GPL sites (no change since 9bb4b2e0); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at b28a8b04: **4403** untranslated GPL sites (no change since 9bb4b2e0); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
+* **Progress**: 741 of 949 tasks done (+6 done, +6 filed since 2026-12-07); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
-* [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Combat: DS1 flank bonus and thief backstab from behind](combat-flank-backstab.md) - DS1 gives +2 to hit when an attacker strikes from the direction the target was last hit from; a thief there with a small weapon gets another +2 and backstab damage. GemRB has no flank bonus and backstabs only from invisibility. (P4, M)
 * [DS1: monster faction hostility, if DS1 has it (reuse the DS2 SPECIFIC mark)](ds1-faction-hostility.md) - DS2 groups fight each other (ds2-faction-infighting: SPECIFIC mark + DSCOMBAT faction blocks). Check whether DS1 has the same: rival groups in its allegiance bits (field 74) or DSUN.EXE, and scripted monster-vs-monster fights. If so, carry the DS2 mechanism over. (P4, M)
 * [DS2 AI: apply the heal-spell decision (Cure, Heal, Steal Breath) in DSCOMBAT](ds2-ai-heal-apply.md) - Carry out the user's answer in ds2-ai-heal-ally. DS2's combat AI has no ally-heal path. Either drop the heal part of the ds2-dscombat success test (follow the exe), or add a made-up ally-heal block for 171/195/211 and a weight for Steal Breath 143. (P4, S)
@@ -489,6 +488,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Resting advances the DS clock by DS hours](rest-advances-ds-clock.md) - GemRB rest adds 8 IE hours = 36,000 ticks = 1 DS hour on the DS clock timers; DS rest adds 8 DS hours. Long DS waits (GPL 136: 8 h 05 min) need eight rests. (P3, S)
 * [Rest only at DS1 fire rings, with DS1's healing](rest-fire-rings-healing.md) - DS1 rests only at a fire ring, and its rest casts the party's cure spells rather than healing everyone to full. The port lets the party rest in every area, and GemRB's rest heals to full. (P3, M)
 * [Review conditions assumed true](review-assumed-true-paths.md) - Over 32 paths, area-script conditions are assumed true (43 cases); check each. (P3, S)
+* [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Sessions build and run the suite only when the task needs it](scoped-baseline.md) - session.py start says from the task's touches whether a game build is needed, and main's background rebuilder runs harness.py --all once per game + scenario state, so sessions read that baseline instead of each running it. (P3, M)
 * [Why vcpkg's SDL2.dll breaks the harness's clicks](sdl2-vcpkg-clicks.md) - Our GemRB source build with vcpkg's SDL 2.0.22 fails all 13 click scenarios (mouse stuck at the window's top left on the hidden desktop); the shipped SDL2.dll of the same version passes. Find the difference and whether real play is affected. (P3, M)
 * [ship: cherry-pick pr-fadefromcolor-underflow (2 commits) and rebuild ship-install](ship-fadefromcolor-underflow.md) - Cherry-pick GlobalTimer::DoFadeStep underflow fix (f4e67e85a) and GlobalTimer::Update startTime fix (3100e2517) onto gemrb-wt/ship and rebuild ship-install so dsport validates against them. (P3, S)
