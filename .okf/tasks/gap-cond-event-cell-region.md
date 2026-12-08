@@ -3,12 +3,13 @@ type: task
 title: 'DS1 translation gap: event-cell (gname[1]/[2]) and region (gname[4]) comparisons without a static value'
 description: 'Comparisons of the event cell gname[1]/[2] where no GETXY precedes (talk/use handlers, dialogs) and of the region gname[4] in scripts shared by several regions stay TODO.'
 status: draft
-task_state: open
+task_state: done
+verify: [event_cell_seed]
 priority: 3
 size: M
 parent: gap-cond-event-registers
 depends_on: []
-touches: [tools/translate/core.py, tools/translate/bafbuild.py, tests/scenarios]
+touches: [tools/translate/bafbuild.py, tests/scenarios/event_cell_seed.json]
 tags: [translation, ds1, todo-gap]
 generated:
   by: claude-code/claude-opus-5-5
@@ -31,3 +32,11 @@ generated:
 
 ## Done when
 The gname[1]/[2]/[4] comparison TODOs shrink (before/after `todo_summary.py ds1`), a scenario covers the most common form, and `harness.py --all` passes.
+
+## Result (Claude, 2026-12-07)
+- Engine: before an object, use, look or move handler runs, DSUN.EXE puts the acting member's cell in gname[1]/[2] (yuan-ti `dsun-exe-reference.md`, "Object": `1A0A:0256`, `477E:001B/1D/1F`), so it is the party's cell, not the handler object's.
+- `tools/translate/bafbuild.py` `build_units`: every handler starts with `getxy` / `_reg_getxy` = `Player1`, so `core._pos_cmp` gives `Exists(Player1[l.t.r.b])` and cell-relative actions get a position.
+- Translator sites (`tools/todo_summary.py`, group: event cell comparisons): DS1 1577 -> 1568 (bodies skipped 373 -> 356), BCS cell TODO lines 89 -> 39 (the rest compare with computed values such as `lnum[0] - 1`); DS2 4449 -> 4403 (bodies skipped 848 -> 800), BCS cell lines 357 -> 166.
+- Example: D1RG1202 (info point 30118, GPL 109@0x07db `gname[1] > 57`): on main every use said "If you plant the seed here, it will die"; now the spot (inside the box) asks "Do you plant the seed?". Scenario `event_cell_seed`; `--prove`: main FAIL, this build PASS.
+- Suites on this branch: DS1 `--all` 166/166 (harness_aim_creature_walking passed on rerun), DS2 `--all --ds2` 31/31. Gates DS1 15/15, DS2 12/12.
+- Not done here: dialogs (113 DS1 lines; DLG triggers take no rectangle objects) and gname[4] (11 BCS + 4 DLG lines): [gap-cond-event-cell-dialogs](/tasks/gap-cond-event-cell-dialogs.md). Concept: translator internals "Event cell".
