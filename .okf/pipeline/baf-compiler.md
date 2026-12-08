@@ -36,5 +36,6 @@ sources:
 - `tools/plain/baf.py` parses BAF, writes BCS, and reads/decompiles BCS for round-trip checks; it mirrors GemRB's own text parser and BCS layout. `tools/ie/gsflags.json` lists merge-string and direct-flag action/trigger names extracted from GemRB source.
 - `compile_dir()` compiles `src/baf/*.baf` into override BCS and checks each reads back the same; `build_game.py` calls it and attaches the results as area scripts ([Area conversion](/conversion/area-conversion.md)).
 - `@id` integer arguments are resolved through `strings.tra` (`strref=` hook, [TRA string tables](/pipeline/tra-string-tables.md)).
+- `decompile` writes nested object functions innermost inside (`NearestEnemyOf(Myself)`, filters stored innermost first); before 2026-12-08 it wrote them inside out (`Myself(NearestEnemyOf)`), found by `tools/roundtrip.py` ([Plaintext sources pipeline](/pipeline/plaintext-sources-pipeline.md)).
 - Object rectangles `<object>[l.t.r.b]` are written and read, with a rectangle slot between filters and name; this needs `ADDITIONAL_RECT 1` in `script.2da` ([Party position checks](/translation/party-position-checks.md)).
 - Test: `tests/baf/dstest.baf` records results in `BT*` globals; `baf_roundtrip.json` sets it as Player1's override script and checks them (6 behaviours PASS at first; later also the rectangle test, waiting for BTSTEP 7).
