@@ -6,15 +6,14 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at bfb140a0: **1568** untranslated GPL sites (no change since 35d8181c); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at bfb140a0: **4403** untranslated GPL sites (no change since 35d8181c); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 737 of 948 tasks done (+2 done, +5 filed since 2026-12-07); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 9bb4b2e0: **1568** untranslated GPL sites (no change since 08724d9a); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 9bb4b2e0: **4403** untranslated GPL sites (no change since 08724d9a); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
+* **Progress**: 738 of 948 tasks done (+3 done, +5 filed since 2026-12-07); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
 * [Rest only at DS1 fire rings, with DS1's healing](rest-fire-rings-healing.md) - DS1 rests only at a fire ring, and its rest casts the party's cure spells rather than healing everyone to full. The port lets the party rest in every area, and GemRB's rest heals to full. (P3, M)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
-* [Combat: a natural 20 hits but does not double damage (DS1)](combat-crit-no-double.md) - In DS1 a natural 20 always hits and a natural 1 always misses, with no damage doubling. GemRB doubles the damage on a natural 20. (P4, S)
 * [Combat: DS1 flank bonus and thief backstab from behind](combat-flank-backstab.md) - DS1 gives +2 to hit when an attacker strikes from the direction the target was last hit from; a thief there with a small weapon gets another +2 and backstab damage. GemRB has no flank bonus and backstabs only from invisibility. (P4, M)
 * [DS1: monster faction hostility, if DS1 has it (reuse the DS2 SPECIFIC mark)](ds1-faction-hostility.md) - DS2 groups fight each other (ds2-faction-infighting: SPECIFIC mark + DSCOMBAT faction blocks). Check whether DS1 has the same: rival groups in its allegiance bits (field 74) or DSUN.EXE, and scripted monster-vs-monster fights. If so, carry the DS2 mechanism over. (P4, M)
 * [DS2 AI: apply the heal-spell decision (Cure, Heal, Steal Breath) in DSCOMBAT](ds2-ai-heal-apply.md) - Carry out the user's answer in ds2-ai-heal-ally. DS2's combat AI has no ally-heal path. Either drop the heal part of the ds2-dscombat success test (follow the exe), or add a made-up ally-heal block for 171/195/211 and a weight for Steal Breath 143. (P4, S)
@@ -563,6 +562,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Art: DS-style art for the new UI windows](art-ui-panels.md) - Cut and assemble the DS1 frame and button art the UI mix windows need (portrait column, action bar, menu buttons, record, spellbook, map, journal) so they share one look. (P4, M)
 * [BLOCK/UNBLOCK_SIGHT on cells](block-sight-cells.md) - REQUEST 12/13 (19 UNBLOCK_SIGHT TODOs) change only line of sight; hidden cell doors cannot do that without blocking movement. (P4, M)
 * [build_game.py runs on one core: parallelize its independent steps](build-game-parallel.md) - A build uses 100% of one core while the machine (16 cores / 32 threads) sits at ~15%; independent per-file steps (script compiles, sprites, CRE/ITM/area conversion) could run in a process pool. (P4, M)
+* [Combat: a natural 20 hits but does not double damage (DS1)](combat-crit-no-double.md) - In DS1 a natural 20 always hits and a natural 1 always misses, with no damage doubling. GemRB doubles the damage on a natural 20. (P4, S)
 * [DSCOMBAT casts memorised spells; Celgor wins the first arena bout](creature-spell-ai.md) - Give the generic creature AI script a casting block so creatures with memorised DS spells cast them at enemies, then check the first arena bout (bout_pacing) against DS. (P4, M)
 * [Give DS1 casters their spell set as memorised spells](creature-spell-memorize.md) - actors.py writes each creature spell set into the CRE as known and memorised spells, with the cast counts DSUN.EXE derives from class, level and hit points, keeping the creature class 0. (P4, M)
 * [Convert the DS1 spells in creature spell sets to SPL](creature-spell-spl.md) - Build SPL files for the 18 distinct spells DS1 creature spell sets use (Magic Missile, Fireball, Hold Person, ...), with damage, save and duration from the DS1 spell catalogue, so caster CREs can memorise them. (P4, M)
