@@ -53,9 +53,27 @@ DS2_WEIGHTS = {3: 30, 8: 12, 9: 40, 13: 10, 25: 18, 28: 63, 29: 35, 33: 47, 34: 
                106: 0, 115: 0, 116: 11, 119: 10, 120: 40, 122: 6, 131: 0, 141: 0, 143: 0, 151: 40, 152: 0,
                159: 30, 171: 0, 172: 30, 181: 0, 189: 0, 195: 20, 199: 51, 209: 0, 211: 0, 212: 0, 223: 0,
                229: 0, 230: 0, 231: 0}
-# Port decision: no heal is cast at the nearest enemy (DSCOMBAT's only target). Cure Critical Wounds (195,
-# weight 20) waits for an ally-healing AI (ds2-ai-heal-ally); the other cures and Heal have weight 0.
+# Port decision: no heal is cast at the nearest enemy (DSCOMBAT's only target): the cures and Heal go to hurt
+# allies through DS2_HEALS below instead of the weighted pick (Cure Critical Wounds weighs 20 in the exe).
 DS2_NOT_AT_ENEMY = {171, 195, 211}
+# Port decisions (user, 2026-12-07, ds2-ai-heal-ally (b): "the ai should heal you when its a good idea"). DS2's AI
+# never heals: every cast aims at the foes' cell (picker file 0x5ef81), and 171/211 weigh 0. Here a caster heals
+# when it is the better move than attacking:
+# - who: itself or one of its 5 nearest allies it sees (its own side by EA: [EVILCUTOFF] for a hostile caster,
+#   [GOODCUTOFF] for an allied one; IDS targeting skips the caster, so Myself is tried on its own), most hurt
+#   first: everyone below 25 % HP before anyone below 50 %.
+# - when: below half HP. An ally that falls loses all its later attacks, which outweighs one round of the
+#   caster's own (DS2 casts one spell a round either way); above half, the attack is the better move.
+# - which: the biggest heal that is not wasted: the ally has lost at least the spell's average heal
+#   (Heal 211 restores everything, so a loss of 30; Cure Critical Wounds 195 3d8+3 = 16; Cure Serious Wounds
+#   171 2d8+1 = 10). A smaller loss gets no heal: the round goes to the attack.
+DS2_HEALS = ((211, 30), (195, 16), (171, 10))           # (SPIN id, HP lost at least), biggest first
+HEAL_TIERS = (25, 50)                                   # HPPercentLT tiers, most hurt first
+HEAL_ALLIES = 5                                         # Myself, then the 1st..5th nearest of the caster's side
+# Steal Breath (143, Silence for 3 rounds at an enemy) weighs 0 in the exe; the port gives it 30, like the
+# set's Bestow Curse and Cause Serious Wounds, so set 8 casters use it (port decision, ds2-ai-heal-ally (b)).
+# DS2_WEIGHTS stays the exe's table (--selftest); weights('ds2') applies this over it.
+DS2_PORT_WEIGHTS = {143: 30}
 # Tie order: the sets' order (sets 1..12, each spell where it first appears)
 DS2_ORDER = [9, 33, 28, 44, 59, 64, 70, 74, 84, 91, 94, 106, 105, 115, 34, 54, 76, 101, 8, 13, 25, 29, 37, 43,
              63, 3, 40, 116, 122, 141, 151, 171, 172, 195, 199, 209, 211, 229, 230, 231, 120, 189, 212, 223, 119,
@@ -119,7 +137,8 @@ HEAD = '''// Generic combat AI for every converted creature (CRE default script 
 HEAD_DS2 = '''//
 // DS2 (gemrb/baf_ds2, compiled over DS1's DSCOMBAT by the DS2 build): DS2 SPIN ids and DS2's SpellWeights
 // (DSUN.EXE file 0x41980); a roll of 0 is never cast (DS2's pick starts at best roll 0), so the pick blocks
-// need DSRnnn above 2. Heals are left out (no ally target here).
+// need DSRnnn above 2. Heals are not in the pick: the first blocks heal a hurt ally or the caster when that beats
+// attacking (port decision, tools/dscombat.py DS2_HEALS); Steal Breath has a port weight (DS2_PORT_WEIGHTS).
 '''
 
 
@@ -128,7 +147,25 @@ def out_path(game='ds1'):
 
 
 def weights(game='ds1'):
-    return DS2_WEIGHTS if game == 'ds2' else WEIGHTS
+    return {**DS2_WEIGHTS, **DS2_PORT_WEIGHTS} if game == 'ds2' else WEIGHTS
+
+
+def heal_blocks():
+    """DS2: heal a hurt ally or itself (the rule at DS2_HEALS), once a round (the cast timer), before the pick."""
+    out = []
+    sides = (('Allegiance(Myself,EVILCUTOFF)', '[EVILCUTOFF]'), ('Allegiance(Myself,GOODCUTOFF)', '[GOODCUTOFF]'))
+    nth = ('', 'SecondNearest', 'ThirdNearest', 'FourthNearest', 'FifthNearest')[:HEAL_ALLIES]
+    for pct in HEAL_TIERS:
+        for side, spec in sides:
+            for who in ['Myself'] + [f'{f}({spec})' if f else spec for f in nth]:
+                for sid, lost in DS2_HEALS:
+                    out.append(block([f'HaveSpellRES("{res(sid)}")', side, 'See(NearestEnemyOf(Myself))',
+                                      f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', f'HPGT({who},0)',
+                                      f'HPPercentLT({who},{pct})', f'HPLostGT({who},{lost - 1})'],
+                                     [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})',
+                                      'StopMoving()', f'SpellRES("{res(sid)}",{who})',
+                                      f'IncrementGlobal("DSH{sid:03d}","GLOBAL",1)']))
+    return out
 
 
 def order(game='ds1'):
@@ -162,6 +199,8 @@ def baf(game='ds1'):
     floor = MIN_ROLL[game] + 1 if MIN_ROLL[game] else 0      # DSRnnn = roll + 2
     enemy = 'NearestEnemyOf(Myself)'
     out = [HEAD + (HEAD_DS2 if game == 'ds2' else '')]
+    if game == 'ds2':
+        out += heal_blocks()
     # not HaveAnySpells(): GemRB's (Spellbook::HaveSpell("", 0)) matches memorised spells against an empty resref,
     # so it is always false (upstream-haveanyspells)
     out.append(block([f'See({enemy})', f'!GlobalTimerNotExpired("{TIMER}","LOCALS")',
@@ -271,9 +310,11 @@ def selftest():
     assert script_pick([98], rng) is None
     for game in ('ds1', 'ds2'):
         text = baf(game)
-        assert text.count(' SpellRES(') == len(castable(game))
+        heals = len(HEAL_TIERS) * 2 * (1 + HEAL_ALLIES) * len(DS2_HEALS) if game == 'ds2' else 0
+        assert text.count(' SpellRES(') == len(castable(game)) + heals
         assert text.count(f'Range(NearestEnemyOf(Myself),{TOUCH_RANGE})') == sum(touch(s, game) for s in castable(game))
-    assert 'DSSP098' not in baf('ds1') and 'DSSP195' not in baf('ds2') and 'DSSP143' not in baf('ds2')
+    assert 'DSSP098' not in baf('ds1') and 'SpellRES("DSSP195",NearestEnemyOf' not in baf('ds2')
+    assert 'SpellRES("DSSP143",NearestEnemyOf(Myself))' in baf('ds2') and 'DSSP195' not in baf('ds1')
     assert set(DS2_ORDER) == {s for st in sets for s in st} == set(DS2_WEIGHTS), 'DS2 sets vs DS2_WEIGHTS'
     exe = ds2_exe_weights()
     if exe is None:
