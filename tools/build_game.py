@@ -86,11 +86,21 @@ class Tlk:
     def __init__(self, path):
         self.strings = F.read_tlk(open(path, 'rb').read())
         self.ref = {s: i for i, s in enumerate(self.strings) if s}
+        self.reserved = {}              # strref -> fixed text, skipped when appending (compile_game: 9371/9372)
 
     def __call__(self, text):
         if text not in self.ref:
+            while len(self.strings) in self.reserved:
+                self.strings.append(self.reserved[len(self.strings)])
             self.strings.append(text); self.ref[text] = len(self.strings) - 1
         return self.ref[text]
+
+    def pad_reserved(self, end):
+        """Pad with empty entries to `end` strings, then give each reserved strref its text."""
+        self.strings += [''] * max(0, end - len(self.strings))
+        for i, s in self.reserved.items():
+            assert self.strings[i] in ('', s), f'strref {i} holds {self.strings[i]!r}, reserved for {s!r}'
+            self.strings[i] = s
 
     def write(self, path):
         open(path, 'wb').write(F.write_tlk(self.strings))
@@ -536,6 +546,12 @@ def compile_game(lay=paths.DS1):
     if os.path.isdir(binm):
         shutil.copytree(binm, os.path.join(lay.game, 'music'), dirs_exist_ok=True)
     strref = Tlk(os.path.join(src, 'bin', 'dialog.tlk'))
+    # GUIWORLD labels the dialog end/continue button with 9371/9372 (66/67 only in the GemRB demo): those two
+    # strrefs are reserved for the demo's texts and every string Stage B adds skips them (Tlk.reserved). DS2's
+    # TLK passes 9372; copying the labels in after the strings were added overwrote two DS2 dialog strings
+    # (G3300001 showed "Continue" and "End dialog"; found by tools/roundtrip.py, 2026-12-08).
+    assert len(strref.strings) <= 9371, f'{len(strref.strings)} strings in bin/dialog.tlk reach 9371/9372'
+    strref.reserved = {9371: strref.strings[67], 9372: strref.strings[66]}
     pool_cm = ProcessPoolExecutor(max_workers=BUILD_WORKERS) if BUILD_WORKERS > 1 else contextlib.nullcontext()
     with pool_cm as pool:
         # 2. dialogs: .d -> DLG (+ strings appended to the TLK)
@@ -576,15 +592,12 @@ def compile_game(lay=paths.DS1):
     # the spells the creature spell sets list (DSSP<SPIN id>.SPL; .okf/gameplay/creature-spell-sets.md), each game
     # its own: SPIN ids differ (DS1 Ice Storm 46 is DS2 44)
     print(f"  {spells.write(lay.ovr, strref, game)} {game.upper()} creature spells")
-    # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string
-    # text as an entry header ("Invalid seek position" errors). Pad with empty entries past it.
-    strref.strings += [''] * max(0, 9400 - len(strref.strings))
-    # GUIWORLD labels the dialog end/continue button with 9371/9372 (66/67 only in the GemRB demo):
-    # give those padding entries the demo's texts so the stock script shows a label.
-    strref.strings[9371], strref.strings[9372] = strref.strings[67], strref.strings[66]
     # the Rest button's refusal (HCStrings::MayNotRest, strings.2da MAYNOTREST): without a row value GemRB falls
     # back to BG's strref 10309, past our TLK's end (rest-fire-rings-healing); DS1 rests only at fire rings
     may_not_rest = strref(MAY_NOT_REST[lay.name if lay.name == 'ds2' else 'ds1'])
+    # GemRB does not bounds-check strrefs: the demo UI asks for 9371, which past the end reads string text as an
+    # entry header ("Invalid seek position" errors). A TLK short of it (DS1) is padded with empty entries.
+    strref.pad_reserved(9400)
     strref.write(os.path.join(lay.game, 'dialog.tlk'))         # after all strings were added
     print(f'  dialog.tlk: {len(strref.strings)} strings')
     # 3. start position + base GAM (demo's, with the area fields pointed at the start area)

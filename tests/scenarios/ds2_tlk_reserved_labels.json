@@ -1,0 +1,22 @@
+{
+  "name": "ds2_tlk_reserved_labels",
+  "about": "GUIWORLD labels the dialog end/continue button with strrefs 9371/9372, which build_game.compile_game fills with the demo's 'End dialog'/'Continue'. DS2's TLK passes 9372, and the labels used to be copied in after Stage B had added its strings, overwriting two DS2 dialog strings: G3300001's 'In the southwest corner of these ruins is our refuse area...' (4 states) and its reply 'Nope, not a thing.' (4 transitions) showed 'Continue' and 'End dialog' and were nowhere in the TLK (task round-trip-test, found by tools/roundtrip.py --ds2). Now 9371/9372 are reserved before any string is added (Tlk.reserved): the labels hold and both lines are in the TLK.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG3E",
+    "pos": [1650, 560],
+    "party": 0
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 300},
+    {
+      "py": "assert GemRB.GetString(9371) == 'End dialog', repr(GemRB.GetString(9371))\nassert GemRB.GetString(9372) == 'Continue', repr(GemRB.GetString(9372))",
+      "label": "strrefs 9371/9372 are the dialog button labels"
+    },
+    {
+      "py": "want = {'In the southwest corner of these ruins is our refuse area.': None, 'Nope, not a thing.': None}\nempty = 0\nfor r in range(40000):\n    s = GemRB.GetString(r)\n    empty = 0 if s else empty + 1\n    if empty > 9000:\n        break\n    for w in want:\n        if want[w] is None and s.startswith(w):\n            want[w] = r\nassert None not in want.values(), 'missing from the TLK: %r' % [w for w in want if want[w] is None]\nassert not set(want.values()) & {9371, 9372}, want",
+      "label": "the two G3300001 lines the labels overwrote are in the TLK, at other strrefs"
+    }
+  ]
+}
