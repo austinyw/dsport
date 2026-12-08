@@ -56,11 +56,8 @@ class Art:
         return im.resize((im.width * k, im.height * k), self.Image.NEAREST)
 
     def chunk(self, kind, n, gff=None, pal=None):
-        """-> RGBA image of chunk `kind` `n`; RLE frames are stored bottom-up, so they are flipped."""
-        f = dsimg.decode((gff or self.res).get(kind, n))
-        if f.kind == 'RLE':
-            f = dsimg.flipped(f)
-        return f.to_image(pal or self.pal).convert('RGBA')
+        """-> RGBA image of chunk `kind` `n`, the right way up (dsimg.upright)."""
+        return dsimg.decode_upright((gff or self.res).get(kind, n), 0, kind).to_image(pal or self.pal).convert('RGBA')
 
     def stone(self, w, h):
         """A w x h DS stone panel with its rim (the dialog panel, nine-sliced)."""

@@ -37,10 +37,10 @@ def decode(game_dir):
     if not os.path.exists(path):
         return None
     res = GFF(path)
-    # 11004 stores its RLE rows top-down like the object BMPs: plain decode() draws it upside down
-    # (ds1-loadscreen-upside-down; upright = DS2 capture 004, the dragon's head above the hand and orb)
-    return dsimg.flipped(dsimg.decode(res.get('BMP ', PIC))).to_image(dsimg.palette(res.get('PAL ', PAL)),
-                                                       transparent=None).convert('RGB')
+    # 11004 is RLE, so it is flipped upright (ds1-loadscreen-upside-down; upright = DS2 capture 004, the
+    # dragon's head above the hand and orb; the rule: dsimg.upright)
+    return dsimg.decode_upright(res.get('BMP ', PIC)).to_image(dsimg.palette(res.get('PAL ', PAL)),
+                                                         transparent=None).convert('RGB')
 
 
 def frame(pic, k):

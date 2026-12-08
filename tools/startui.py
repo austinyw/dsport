@@ -87,9 +87,9 @@ def write_chu(path):
 
 
 def _flipped(res, tag, n, pal):
-    from PIL import ImageOps
+    """-> RGBA image of chunk `tag` `n` the right way up (dsimg.upright: these DS1 chunks are RLE)."""
     import dsimg
-    return ImageOps.flip(dsimg.decode(res.get(tag, n)).to_image(pal).convert('RGBA'))
+    return dsimg.decode_upright(res.get(tag, n), 0, tag).to_image(pal).convert('RGBA')
 
 
 def _font_text(res, text):
@@ -127,7 +127,7 @@ def art(game_dir, out_dir):
     bg.alpha_composite(card.resize((card.width * 2, card.height * 2), Image.NEAREST), TITLE_POS)
     bg.convert('RGB').save(os.path.join(out_dir, 'dstitle.png'))
 
-    face = nine_slice(dsimg.decode(res.get('BMP ', button_bmp(res))).to_image(pal).convert('RGBA'), MENU_W, MENU_H,
+    face = nine_slice(dsimg.decode_upright(res.get('BMP ', button_bmp(res))).to_image(pal).convert('RGBA'), MENU_W, MENU_H,
                       scale=1, rim=8)
     sheet = Image.new('RGBA', (MENU_W, MENU_H * 3 * len(MENU)))
     for k, (_cid, icon) in enumerate(MENU):
