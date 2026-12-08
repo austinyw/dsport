@@ -3,11 +3,12 @@ type: task
 title: 'Harness: run window-free scenarios on SDL''s dummy video driver (no window, no GPU)'
 description: 'A probe (2026-12-05) ran 55 DS1 scenarios on a no-OpenGL GemRB with SDL_VIDEODRIVER=dummy: 55/55 pass, 9% less time, no window at all. Make it a harness mode, used automatically for scenarios that send no window input, so each run costs less and more workers fit.'
 status: draft
-task_state: open
+task_state: done
+verify_none: harness infrastructure: verified by the full DS1/DS2 suites in both video modes and the per-instance measurement
 priority: 3
 size: M
 depends_on: []
-touches: [tools/harness.py, tools/gemrb_build.py, tools/paths.py, tools/build_game.py]
+touches: [tools/harness.py, tools/gemrb_build.py, tools/paths.py, .okf/testing/scenario-format.md, .okf/reference/gpu-usage.md, .okf/reference/gemrb-source-build.md]
 tags: [harness, performance, testing]
 generated:
   by: claude-code/claude-opus-5-5
@@ -38,3 +39,11 @@ Scenarios that need no game window run with no window at all (no hidden desktop,
 ## Follow-ups
 - [harness-input-in-game](/tasks/harness-input-in-game.md): the 80 scenarios with clicks/keys need a window today; moving input into DSHarness lets them use this mode too.
 - [gemrb-library-logic-runner](/tasks/gemrb-library-logic-runner.md): the speed gain beyond 9% needs game time faster than real time.
+
+## Result (Claude, 2026-12-07)
+- **Install**: `gemrb-build\ship-nogl-install`, `gemrb_build.py D:\Downloads\gemrb\gemrb-wt\ship ship-nogl -DOPENGL_BACKEND=None` (CMakeCache `OPENGL_BACKEND:STRING=None`). `gemrb_build.py` now writes `SOURCE.txt` (source commit, `-dirty`, extra `-D`) into each install; both installs carry `d34105d13` (`ship-install` stamped by hand: installed 12:41 from that clean HEAD of 12:39). `paths.GEMRB_NOGL` (`DS_GEMRB_NOGL`, empty = off). Rebuild note in [GemRB source build](/reference/gemrb-source-build.md).
+- **Harness** (`tools/harness.py`): `video_mode` picks per run. A scenario with no step needing the window (`needs_window`: `click`, `key`, `type`, `press`, `view`, `continue_shown`, `continue: "mouse"`, `shots_differ`, in every `*steps` list, nested too) runs on `ship-nogl-install` with `SDL_VIDEODRIVER=dummy`, `SDL_RENDER_DRIVER=software`, its own `GemRBPath`/`PluginsPath` in the run's `harness.cfg`, `CapFPS=30` kept, no desktop. Plain `shot` steps do not need the window (no scenario compares them); a dummy run skips them with one note. Falls back to the hidden desktop when the install is missing or from another commit. `--video auto|hidden|dummy` / `DS_HARNESS_VIDEO` / scenario `"video"` force a mode; each report has a `video` line, `--all` a `video:` count. Documented in [Scenario format](/testing/scenario-format.md).
+- **Coverage**: DS1 107 of 158 GemRB scenarios run with no window, DS2 18 of 30.
+- **Same behaviour**: `journal_teaquetzl` in both modes: the same 5 distinct warnings/errors, plus SDL's `Unable to fetch refresh rate` on dummy; all plugins from `ship-nogl-install` (50 lines, none from `ship-install`).
+- **CPU/GPU per instance** (idle in D1RG2A, side by side, two samples; table in [GPU usage](/reference/gpu-usage.md)): hidden 3.7% / 5.8% CPU of one core, 0.58% 3D, 175 MB; dummy 11.9% / 11.3% CPU, 0% 3D, 110 MB; dummy uncapped 99.7% CPU (the cap is required). The software renderer moves the drawing to the CPU: about +6-8 points of a core per instance (16 instances: about one more core of 32). A cap below 30 would save CPU but slows game time (one tick per frame at most, no catch-up), so it stays 30. The slot cap needs no recalibration: [harness-slots-recalibrate-fps](/tasks/harness-slots-recalibrate-fps.md) found neither CPU (7-14%) nor GPU binding at 16; the longest scenarios set the floor.
+- **Suites**: first DS1 `--all` 165/166: `load_game` presses start-menu buttons in `return_steps`, which the first scan missed (fixed: every `*steps` key); after the fix DS1 `--all` **166/166, no reruns** (787 s; 107 dummy, 51 hidden). Gates DS1 14/14, DS2 12/12. DS2 `--all --ds2` 31/31 (18 dummy). Wall time against the hidden-only runs earlier today on this machine: DS1 787-813 s vs 811-812 s, DS2 204 s vs 206 s (the suite is bound by its longest scenarios, so the per-run saving does not show in wall time).

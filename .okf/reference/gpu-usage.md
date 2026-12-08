@@ -51,6 +51,27 @@ keep_open`). `--foreground`, `--keep-open` and manual runs keep VSync. Override:
 ticks/s clock (GemRB bundle `architecture/main-loop.md`; cap handling in `core/Interface.cpp`), GemRB scales edge-scroll speed by the cap, and DSHarness
 counts frames where frames matter (`ORDER_KEEP`).
 
+## Dummy video runs (2026-12-07)
+Window-free scenarios run with no window at all: the no-OpenGL GemRB on SDL's dummy driver, software renderer
+([harness-dummy-video](/tasks/harness-dummy-video.md)). One idle GemRB in `D1RG2A`, 10 s after an 8 s settle,
+three instances side by side in one `--all -j3` (method below; two samples, other workers running):
+
+| run | CapFPS | CPU (100% = one core) | 3D engine busy | working set |
+|---|---|---|---|---|
+| hidden desktop (OpenGL) | 30 | 3.7%, 5.8% | 0.58%, 0.58% | 174-175 MB |
+| dummy (software), 1280x720 | 30 | 11.9%, 11.3% | 0 | 110 MB |
+| dummy, 800x600 | 30 | 7.5% | 0 | 94 MB |
+| dummy, no cap | -1 | 99.7% | 0 | 110 MB |
+
+- The dummy run trades the GPU for the CPU: the software renderer draws every frame on the CPU, about 2-3x the
+  hidden run's CPU (about +6-8 points of a core; 16 instances = about one more core of the 32), no GPU, 65 MB
+  less memory. Its wall time was 9% lower (55-scenario probe, 2026-12-05).
+- **The cap is essential**: with no refresh rate to VSync to, an uncapped dummy GemRB spins a whole core.
+- **No cap below 30**: GemRB advances at most one game tick per frame and does not catch up
+  (`GlobalTimer::Update`: `AdvanceTime(1)`, then `startTime` = now), so a frame time that is not a divisor of the
+  66 ms tick slows game time (20 fps: a tick every 100 ms, 10 ticks/s instead of 15). `SwapBuffers` would honour
+  any cap; the `>= 30` test in `Interface.cpp` only sets the mouse scroll speed.
+
 ## How to measure
 Scripts used (rebuild them from this page when needed; they lived in the task worktree's `build/gpu/`):
 - **One GemRB**: start a scenario that idles (`{"steps": [{"wait": 25000}]}`), find its `gemrb.exe` by
