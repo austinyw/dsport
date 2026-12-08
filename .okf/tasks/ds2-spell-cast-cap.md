@@ -3,7 +3,7 @@ type: task
 title: 'DS2: check the 2-cast cap in ovr8 cast counting'
 description: 'The ds2-spell-set-table disassembly noted that DS2 ovr8 entry[15] (cs:0x0059) writes 1 to the cast counter right before incrementing it, which would cap every set spell at 2 casts; CastRules uses DS1''s round-robin counts (Draxan 37 casts). Re-check and port the cap if it holds.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 5
 size: S
 depends_on: [/tasks/ds2-spell-set-table.md]

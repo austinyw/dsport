@@ -3,7 +3,7 @@ type: task
 title: 'Check the starting party and its spells against the DS1 captures'
 description: 'The user captured the original DS1 default party (Gerakis, K''Ratchek, Cermak, Cilla): inventory, VIEW CHARACTER and USE spell lists. Compare the port''s pregen party value by value and fix or file every difference.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 5
 size: M
 depends_on: []

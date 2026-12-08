@@ -3,7 +3,7 @@ type: task
 title: 'In-game options menu: display scale and fullscreen'
 description: 'An Options entry in the Esc menu (and the start menu) with, first, the display settings: the logical resolution that sets the interface scale, and fullscreen on/off. Other settings join it later.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 4
 size: M
 depends_on: [/tasks/resolution-default-user-check.md]

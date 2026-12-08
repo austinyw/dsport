@@ -3,7 +3,7 @@ type: task
 title: 'Harness: check when a recorded click on an actor must replay as "click", not "talk"'
 description: 'play2scenario drafts a player''s ordered dialog_open as "talk X", which replays as X''s StartDialogNoSet(Player1); find dialogs whose triggers differ for a real click (NIDSpecial1, PC as Sender) and draft "click" for them, or show none exist.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 8
 size: S
 depends_on: [/tasks/harness-script-dialog-start.md]

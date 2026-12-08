@@ -3,7 +3,7 @@ type: task
 title: 'Drop the IsDualClassed monkey-patch once GemRB ships the fix'
 description: 'After a GemRB release contains the IsDualClassedDetailed bit-scan fix, delete _IsDualClassedDS, _IsDualClassedDetailedDS, PatchGUICommon and Game.FixGUICommon.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: dualclass-upstream-mr
 priority: 8
 size: S
