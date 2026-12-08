@@ -251,6 +251,11 @@ class InitBuilder:
             self.resume_ids[(key, addr, (), ())] = first
         ar = self.ctx.areas.get(self.rid)
         env0 = {'_geom': (ar.crop, self.ctx.scale)} if ar is not None and hasattr(ar, 'crop') else {}
+        if self.handler:
+            # before a handler runs, DSUN.EXE puts the acting party member's cell in gname[1]/[2] (1A0A:0256, as
+            # GETXY; yuan-ti dsun-exe-reference "Object"): scripts compare and use it without a GETXY of their own
+            # (gap-cond-event-cell-region). The party moves as one: Player1 stands in.
+            env0['getxy'] = env0['_reg_getxy'] = 'Player1'
         if self.handler and self.owner is not None and self.host != 'region':
             env0['_owner'] = (self.owner, self.host in ('actor', 'sensor'))  # gname[6]/[7]: id + Range (core)
             if self.host == 'sensor':
