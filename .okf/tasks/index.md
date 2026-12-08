@@ -8,11 +8,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 438cf176: **1579** untranslated GPL sites (no change since dbd07d8c); 548 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 382, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 438cf176: **4560** untranslated GPL sites (no change since d467e2a3); 1168 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 878, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 727 of 940 tasks done (+41 done, +26 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 728 of 940 tasks done (+42 done, +26 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
-* [Board: name the actual scenario files in tasks that touch bare tests/scenarios](touches-name-scenario-files.md) - 52 ready tasks list the whole tests/scenarios folder in touches, so one held scenario file blocks all of them; name the files instead. (P2, M)
 * [mainbuild: no regression task from a killed (incomplete) baseline run](baseline-skip-incomplete-run.md) - A baseline run killed partway reports the scenarios it was running as failures; mainbuild compared them with the last full baseline and filed a P1 regression task for 10 scenarios that pass. (P3, S)
 * [DS2 dialogs: SET(flag, ASK_YES_NO()) gives no Yes/No choice (148 sites, 143 dialogs)](ds2-ask-yes-no-assigned.md) - dlgbuild turns IF(ASK_YES_NO()) into Yes / No replies, but not the form that stores the answer first, SET(lflag[0], ASK_YES_NO()) then IF(lflag[0]). That site is "assignment not expressible" and the later test is "assumed true", so the dialog runs the Yes branch with no choice. (P3, M)
 * [DS1 translation gap: event-cell (gname[1]/[2]) and region (gname[4]) comparisons without a static value](gap-cond-event-cell-region.md) - Comparisons of the event cell gname[1]/[2] where no GETXY precedes (talk/use handlers, dialogs) and of the region gname[4] in scripts shared by several regions stay TODO. (P3, M)
@@ -352,6 +351,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Track untranslated GPL sites per game on the board](todo-burndown-metric.md) - The build lists every GPL statement the translator could not express (todo_rgn*.txt) but nothing counts them over time; record the totals per build and show them on the board. (P2, S)
 * [Backfill the untranslated-site history from git](todo-burndown-metric-historical.md) - Fill work/todo-history.csv with the TODO-site totals of past commits by re-running the translator at each one, so the burn-down starts at 2026-11-23 and not today. (P2, M)
 * [TOGGLE_STATE on non-door objects (REQUEST 5)](toggle-state-objects.md) - Translate REQUEST 5 on objects that are no toggle door (levers, fountains, ...): switch their second SCMD state and picture. (P2, M)
+* [Board: name the actual scenario files in tasks that touch bare tests/scenarios](touches-name-scenario-files.md) - 52 ready tasks list the whole tests/scenarios folder in touches, so one held scenario file blocks all of them; name the files instead. (P2, M)
 * [TRANSFORM reaches every placed instance](transform-all-instances.md) - REQUEST 9 on a multiply placed object (drummers DS322, DS322_2, DS322_3 in D1RG02) transforms only the instance named DS322. (P2, M)
 * [TRANSFORM copies keep the template allegiance](transform-allegiance.md) - Creatures made by TRANSFORM (REQUEST 9) come from the template CRE with its default allegiance and script name, so the hostile drummers in D1RG02 come out neutral. (P2, M)
 * [Trap requests (REQUEST 7)](trap-requests.md) - Translate DS scripted traps (REQUEST 7, items 2030-2040 at a cell): avoided by find/remove traps or Detect Traps, else damage around the cell. (P2, M)

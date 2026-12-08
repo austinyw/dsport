@@ -8,7 +8,7 @@ parent: ds1-starting-party-vs-captures
 priority: 6
 size: M
 depends_on: []
-touches: [tools/pregens.py, tools/actors.py, gemrb/GUIScripts/darksun/, tests/scenarios/]
+touches: [tools/pregens.py, tools/actors.py, gemrb/GUIScripts/darksun/, tests/scenarios/ds1_default_party.json]
 tags: [ds1, combat, fidelity]
 generated:
   by: claude-code/claude-opus-5-5
