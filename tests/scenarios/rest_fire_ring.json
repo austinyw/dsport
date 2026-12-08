@@ -1,0 +1,49 @@
+{
+  "name": "rest_fire_ring",
+  "about": "DS1 rests only at a fire ring (task rest-fire-rings-healing; DS1 manual p5 'Safe places to rest are depicted by a fire ring'): no DS1 area has AT_CAN_REST_INDOORS, so the rest button's check (GemRB.RestParty with RestChecks::Area, as GUICommonWindows.RealRestPress) refuses with 'You may not rest here' and no time passes; a click on the slave pens' fire ring (object 1307 'Rest icon', info point Obj1307_0 over its sprite, bafbuild.rest_ring_block) walks a PC to it and runs RestParty(): 8 hours pass, the wounded Player1 is healed (GemRB's full heal is kept: the user has not chosen DS1's cure-spell healing) and a depleted spell is ready again (the pregens know no wizard or priest spells, so Player1 learns Magic Missile, DSSP009, and memorizes it depleted).",
+  "start": {
+    "area": "D1RG03",
+    "pos": [
+      4600,
+      1860
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import DSHarness\nfrom ie_stats import IE_HITPOINTS\nGemRB.SetPlayerStat(1, IE_HITPOINTS, 1)\npc, typ = 1, 1\nGemRB.LearnSpell(pc, 'DSSP009')\nGemRB.SetMemorizableSpellsCount(pc, 1, typ, 0)\nbefore = GemRB.GetMemorizedSpellsCount(pc, typ, 0, True)\nassert GemRB.MemorizeSpell(pc, typ, 0, 0), 'could not memorize Magic Missile (DSSP009) depleted'\nDSHarness._rest_caster = (pc, typ, before)\nassert GemRB.GetMemorizedSpellsCount(pc, typ, 0, True) == before, 'the new memorized spell is ready, not depleted'\nassert GemRB.GetMemorizedSpellsCount(pc, typ, 0, False) == before + 1\nDSHarness._rest_t = GemRB.GetGameTime()\nprint('hurt Player1 to 1 HP; depleted spell for pc', pc, 'type', typ, 'at', DSHarness._rest_t)",
+      "label": "Player1 is wounded and a spell is depleted",
+      "time": 200
+    },
+    {
+      "py": "import DSHarness\ninfo = GemRB.RestParty(1, 2, 1)\nprint('rest button area check:', info)\nassert info['Error'], 'the area allowed a rest away from a fire ring'\nmsg = GemRB.GetString(info['ErrorMsg'])\nprint('refusal text:', repr(msg))\nassert 'fire ring' in msg, 'the refusal is %r, not the DS1 one (strings.2da MAYNOTREST)' % msg\nassert GemRB.GetGameTime() - DSHarness._rest_t < 60, 'time passed on a refused rest'",
+      "label": "the rest button's area check refuses: no rest away from a fire ring",
+      "time": 500
+    },
+    {
+      "py": "from ie_stats import IE_HITPOINTS\nassert GemRB.GetPlayerStat(1, IE_HITPOINTS) == 1, 'Player1 healed on a refused rest'",
+      "label": "and nobody healed"
+    },
+    {
+      "click": [
+        4608,
+        1719
+      ]
+    },
+    {
+      "py": "import DSHarness\nassert GemRB.GetGameTime() - DSHarness._rest_t >= 2400, 'no rest yet (8 IE hours = 36000 ticks = 2400 GetGameTime seconds)'",
+      "retry": 20000,
+      "label": "clicking the fire ring rests the party: 8 hours pass"
+    },
+    {
+      "py": "import DSHarness\nfrom ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\nhp, mx = GemRB.GetPlayerStat(1, IE_HITPOINTS), GemRB.GetPlayerStat(1, IE_MAXHITPOINTS)\nassert hp == mx, 'Player1 at %d of %d HP after the rest' % (hp, mx)\npc, typ, before = DSHarness._rest_caster\nready = GemRB.GetMemorizedSpellsCount(pc, typ, 0, True)\nassert ready == before + 1, 'the depleted spell is not ready again (%d ready, want %d)' % (ready, before + 1)",
+      "label": "after the rest Player1 is healed and the depleted spell is ready"
+    }
+  ]
+}

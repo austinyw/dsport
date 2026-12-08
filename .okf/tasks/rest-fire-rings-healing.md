@@ -3,12 +3,13 @@ type: task
 title: 'Rest only at DS1 fire rings, with DS1''s healing'
 description: 'DS1 rests only at a fire ring, and its rest casts the party''s cure spells rather than healing everyone to full. The port lets the party rest in every area, and GemRB''s rest heals to full.'
 status: draft
-task_state: open
+task_state: done
+verify: [rest_fire_ring]
 priority: 3
 size: M
 parent: rules-ds-vs-bg2-audit
 depends_on: []
-touches: [tools/ie/formats.py, gemrb/GUIScripts/darksun, tests/scenarios]
+touches: [tools/ie/formats.py, tools/build_game.py, tools/translate/bafbuild.py, gemrb/GUIScripts/darksun, gemrb/override/strings.2da, tests/scenarios, .okf/decisions/ds-vs-gemrb.md, .okf/engine/gemrb-facts.md]
 tags: [rules, rest, ds1, lethality]
 generated:
   by: claude-code/claude-opus-5-5
@@ -38,3 +39,6 @@ A scenario rests at a fire ring (spells back, HP as in DS1) and cannot rest away
 
 ## Decision (user, 2026-12-06)
 No resting anywhere: the party rests only at DS1 fire rings and in taverns. The user did not decide the healing half (DS1's rest casts the party's cure spells instead of healing to full); keep GemRB's rest healing until asked, and note the question in the result.
+
+## Result (2026-12-08)
+DS1 rests only at fire rings, in inns and in scripted story rests. `build_game.py` clears `AT_CAN_REST_INDOORS` on every DS1 area, so the Rest button (`GemRB.RestParty(15, ...)`, area check) refuses with a new TLK string, `You cannot rest here. Safe places to rest are marked by a fire ring.` (`strings.2da` `MAYNOTREST` filled in Stage B; it was empty, so GemRB showed BG's strref 10309, past our TLK). Every placement of object 1307 (`Rest icon`; regions 03 and 1A) gets an `Obj1307_n` info point whose script (`bafbuild.rest_ring_block`) runs `RestParty()`, which has no checks. Inn rooms (DSStore, checks 18) and the translated DS REST commands are unchanged. DS2 still rests anywhere. Scenario `rest_fire_ring`: the area check refuses with the DS1 text and no time passes or HP returns; a click on the slave pens' ring then rests (8 hours pass, Player1 1 -> 22 HP, a depleted Magic Missile is ready again). **Open for the user:** healing is still GemRB's full heal; DS1's rest casts the party's cure spells instead (manual p5), and its own HP gain is not decoded. Follow-up: [ds1-fire-ring-object-1310](/tasks/ds1-fire-ring-object-1310.md) (a `Bag` drawn as a fire ring, 4 placements).
