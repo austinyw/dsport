@@ -121,6 +121,8 @@ class Ctx:
         just before the dialog); the dialog starts from them, and a start with other values is another copy."""
         site = (chunk, off, tuple(stack), tuple(sorted(gname.items())))
         sd = dict(seed or {})
+        if C.WALKER_FACING:       # started by a move-box handler: its facing tests fold the same way in the dialog
+            sd['_facing'] = tuple(sorted(C.WALKER_FACING))
         k = C.REG_OTHER
         if f'_reg{k}' in sd and not C.reads_reg_from(self, chunk, off, k, stack):
             sd.pop(f'_reg{k}', None); sd.pop(f'_regid{k}', None)
@@ -537,6 +539,14 @@ class _RecordCtx:
         return C.effect_name(oid)
 
 
+def _seed_facing(seed):
+    """A start seed -> (the seed without script_dialog's '_facing', core.WALKER_FACING for the dialog build): a
+    dialog a move-box handler starts sees the handler's walker facing (ds2-rg39-passage-facing: the handler's
+    `== 1/7/2/6` tests after the prompt call fold false as they do in the handler)."""
+    f = seed.get('_facing') if seed else None
+    return ({k: v for k, v in seed.items() if k != '_facing'} if f else seed), (frozenset(f) if f else None)
+
+
 def _worker_build_dialog(args):
     """Top-level worker for _drain: build one dialog speculatively and return its states + side-effect log."""
     item, snap, region = args
@@ -550,6 +560,7 @@ def _worker_build_dialog(args):
             ch, off, stack, gname, name, eff_region, seed = item
             what = (f'started by a script @{off:#06x} (region {eff_region:02X})'
                     + (f', inside calls {[(c, hex(a)) for c, a in stack]}' if stack else ''))
+        seed, C.WALKER_FACING = _seed_facing(seed)
         rctx = _RecordCtx(_WCTX, snap, eff_region)
         saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
         C.DIALOG_SPEAKERS = tuple(sorted(rctx.speakers.get(name, ()))) if len(item) == 2 else ()
@@ -593,6 +604,7 @@ def _worker_build_dialog(args):
             C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
             C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
             C.DIALOG_SPEAKERS = ()
+            C.WALKER_FACING = None
         deltas = (rctx.allegiances, rctx.usewith_first, rctx.bout_regions, rctx.opened_stores, rctx.click_host)
         return (status, name, what, ch, msg, states, pics, todo, nstates, rctx._log, rctx._tra_list, deltas)
     finally:
@@ -749,6 +761,7 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
                 + (f', inside calls {[(c, hex(a)) for c, a in stack]}' if stack else ''))
     if ONLY and name not in ONLY:
         return
+    seed, facing = _seed_facing(seed)
     saved, saved_static = dict(C.GNAME_OBJECT), dict(C.GNAME_STATIC)
     C.DIALOG_SPEAKERS = tuple(sorted(ctx.speakers.get(name, ()))) if len(item) == 2 else ()
     if gname is not None:
@@ -757,6 +770,7 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
     if hosts and all(h[0] in C.REGION_HOSTS and h[2] == ctx.region for h in hosts):
         C.GNAME_STATIC[C.REG_REGION] = ctx.region      # started only by scripts of one region
     ctx.in_dialog = True             # actions.GOXY defers walks to the walker's script (walk_blocks)
+    C.WALKER_FACING = facing
     try:
         # too big: retry with less path sensitivity, then without forking on text-free IFs, then
         # without forking on SEARCH / RAND assignments (several independent flags fork 2^n variants)
@@ -782,6 +796,7 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
         stats['recursion'] += 1; todo_lines.append(f'{name}: recursion limit'); return
     finally:
         ctx.in_dialog = False
+        C.WALKER_FACING = None
         C.GNAME_OBJECT.clear(); C.GNAME_OBJECT.update(saved)
         C.GNAME_STATIC.clear(); C.GNAME_STATIC.update(saved_static)
         C.DIALOG_SPEAKERS = ()

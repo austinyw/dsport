@@ -1075,13 +1075,22 @@ def box_poly(area, scale, box):
 FACING_EDGE = 192         # pixels: a box this close to a map edge is walked into toward that edge
 
 
-def walk_in_facing(area, scale, polys):
+FACING_OVERRIDE = {
+    # D2RG39's Old Digs passage (D2RG390B, ds2-rg39-passage-facing): a mid-map N/S strip whose handler fires for
+    # every facing but south; the body is a yes/no prompt ("Go down?"), so north stands in
+    (269, 0x0187): frozenset({0}),
+}
+
+
+def walk_in_facing(area, scale, polys, handler=None):
     """DS2 move boxes test the walker's facing (field 32, 0-7 clockwise from north: core.F_DS2_FACING) to fire
     for one walking direction only. GemRB has no facing trigger, so the directions a party can walk into the box
     stand in: a strip wider than tall is crossed north or south, a taller one east or west, and one at a map
     edge only toward that edge (the Tyr west gate, GPL 137@0x0cd9 `> 4`). Diagonal walks count as the nearest
     of those. All of `polys` (one handler's boxes) together -> frozenset of directions, or None (a squarish
-    box or none: the facing tests stay TODO)."""
+    box or none: the facing tests stay TODO). `handler` (chunk, offset) in FACING_OVERRIDE wins over the shape."""
+    if handler in FACING_OVERRIDE:
+        return FACING_OVERRIDE[handler]
     x0, y0, x1, y1 = area.crop
     W, H = (x1 - x0) * scale, (y1 - y0) * scale
     dirs = set()
@@ -1803,7 +1812,7 @@ def translate_inits(ctx, regions, src_dir):
             if (ch, off) not in scripts:
                 name = f'{a.name}{len(scripts):02X}'
                 h = InitBuilder(ctx, rid, a.name, placed, handler=True, host='region', pc=f'P{name}')
-                C.WALKER_FACING = walk_in_facing(a, ctx.scale, facing.get((ch, off), ()))
+                C.WALKER_FACING = walk_in_facing(a, ctx.scale, facing.get((ch, off), ()), (ch, off))
                 try:
                     hu = h.build_handler(ch, off)
                 finally:

@@ -3,12 +3,13 @@ type: task
 title: 'DS2: D2RG39 Old Digs passage down to D2RG3A skipped (facing test, GPL 269@0x01b4)'
 description: 'The D2RG39 move box D2RG390B (GPL 269@0x0187, "The passage descends into the dark. Go down?") tests the walker facing == 0/1/2/6/7; the box is a mid-map wide strip (N/S), so `== 0` is mixed and the whole body, TELEPORT(32766, 58, 0, 0) included, stays TODO.'
 status: draft
-task_state: open
+task_state: done
+verify: [ds2_rg39_passage]
 parent: ds2-rg3a-unreachable
 priority: 3
 size: S
 depends_on: [/tasks/ds2-rg3a-unreachable.md, /tasks/ds2-ask-yes-no-assigned.md]
-touches: [tools/translate/bafbuild.py, tools/translate/core.py]
+touches: [tools/translate/bafbuild.py, tools/translate/driver.py, tests/scenarios/ds2_rg39_passage.json]
 tags: [ds2, translator]
 generated:
   by: claude-code/claude-opus-5-5
@@ -47,3 +48,10 @@ D2RG390B has a LeaveAreaLUA to D2RG3A behind the yes answer, and a scenario pass
   scenario (enter the box, answer Yes, land in D2RG3A; answer No, stay).
 - The dialog's own facing checks (`== 1/7/2/6` at 0x01c4-0x01f4) are "assumed true" too. Check them when this
   resumes.
+
+## Result (Claude, 2026-12-07)
+- `bafbuild.FACING_OVERRIDE = {(269, 0x0187): frozenset({0})}`, checked first in `walk_in_facing(..., handler=(ch, off))`: D2RG390B's body (0 TODOs) opens S269C7B9.
+- The dialog's own facing checks: the handler tests `== 0/1/7/2/6` as separate IFs, each calling the prompt, so with `== 1/7/2/6` "assumed true" inside the dialog a No asked again up to five times. `driver.script_dialog` now records the handler's `WALKER_FACING` in the start seed (`_facing`) and both dialog build paths set it (`driver._seed_facing`); they fold false there. Only S269C7B9 changed in the DS2 dialog output; no BAF changed.
+- Translator sites (`tools/todo_summary.py`, group: walker facing): DS2 4450 -> 4449 (D2RG390B's facing TODO; S269C7B9 new with 0 facing TODOs); DS1 1577 -> 1577.
+- The prompt needs `GF605 = 1` (set by D2RG39's script once DS5901-DS5909 are dead) and `GF613 = 0`; otherwise the handler only gathers the party. It is a travel region: a click runs it, a plain walk-in does not.
+- Scenario `ds2_rg39_passage`: click the strip, No (stays, one prompt), click again, Yes -> D2RG3A. `--prove`: main FAIL, this build PASS. Gates: DS2 13/13, DS1 14/14. Concept: translator internals "DS2 walker facing".
