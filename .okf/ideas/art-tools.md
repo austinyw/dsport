@@ -31,3 +31,4 @@ Answer (2026-11-24): today the port uses only Python with Pillow and numpy (in `
 Local ComfyUI + SDXL img2img (ControlNet, IP-Adapter) for painted areas, chosen for consistency over cloud editors; the user installs it. The same install serves the figures: concept sheets, image-to-3D meshes and painted textures; blender-kiln is trialled as a second image-to-model route.
 - [art-painted-comfyui-install](/tasks/art-painted-comfyui-install.md), [art-style-spec](/tasks/art-style-spec.md), [art-concept-sheets](/tasks/art-concept-sheets.md)
 - [sprite3d-kiln-install](/tasks/sprite3d-kiln-install.md), [sprite3d-kiln-trial](/tasks/sprite3d-kiln-trial.md), [sprite3d-image-to-mesh](/tasks/sprite3d-image-to-mesh.md), [sprite3d-sd-textures](/tasks/sprite3d-sd-textures.md)
+- Ready-made instead: [art-free-assets-survey](/tasks/art-free-assets-survey.md), free models, rigs and animations (itch.io and others) and their licences; may make the routes above unnecessary.
