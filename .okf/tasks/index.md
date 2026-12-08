@@ -8,10 +8,11 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at bfb140a0: **1568** untranslated GPL sites (no change since 35d8181c); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at bfb140a0: **4403** untranslated GPL sites (no change since 35d8181c); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 736 of 947 tasks done (+1 done, +4 filed since 2026-12-07); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 736 of 948 tasks done (+1 done, +5 filed since 2026-12-07); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
+* [Images: orientation follows the frame encoding (RLE flipped, PLNR/PLAN not), in one place](image-orientation-by-encoding.md) - dsimg's RLE reader writes every RLE frame upside down except TILE and WALL, while PLNR/PLAN frames come out upright; decode_object flips every object frame, so DS2/DSO PLNR/PLAN objects (most of DS2's OBJEX art) are drawn upside down in region renders and probably in the DS2 build's areas, items, doors and creatures. Make dsimg return upright frames by encoding and chunk type, drop the per-tool flips, and re-dump the extract folders. (P2, M)
 * [Rest only at DS1 fire rings, with DS1's healing](rest-fire-rings-healing.md) - DS1 rests only at a fire ring, and its rest casts the party's cure spells rather than healing everyone to full. The port lets the party rest in every area, and GemRB's rest heals to full. (P3, M)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Combat: a natural 20 hits but does not double damage (DS1)](combat-crit-no-double.md) - In DS1 a natural 20 always hits and a natural 1 always misses, with no damage doubling. GemRB doubles the damage on a natural 20. (P4, S)
