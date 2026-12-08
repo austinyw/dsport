@@ -6,13 +6,12 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 4e222ab8: **1577** untranslated GPL sites (-2 since 438cf176); 547 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 382, assignment not expressible 312, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 4e222ab8: **4450** untranslated GPL sites (-110 since 438cf176); 1100 conditions assumed true, 849 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 878, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 731 of 942 tasks done (+45 done, +28 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at c9d51464: **1577** untranslated GPL sites (no change since 4e222ab8); 547 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 382, assignment not expressible 312, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at c9d51464: **4449** untranslated GPL sites (-1 since 4e222ab8); 1100 conditions assumed true, 848 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 878, condition: lnum[N] holds a value the engine computed 463.
+* **Progress**: 732 of 942 tasks done (+46 done, +28 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
-* [DS2 baseline regression: ds2_exit_d2rg01 now fails on main](baseline-regression-2026-12-07-4.md) - main's DS2 baseline lost 1 scenario(s) that passed before; merged since: ds2-ask-yes-no-assigned. (P1, S)
 * [DS1 translation gap: event-cell (gname[1]/[2]) and region (gname[4]) comparisons without a static value](gap-cond-event-cell-region.md) - Comparisons of the event cell gname[1]/[2] where no GETXY precedes (talk/use handlers, dialogs) and of the region gname[4] in scripts shared by several regions stay TODO. (P3, M)
 * [harness combat expects can match an exact attack result](harness-combat-result-exact.md) - A combat expect "result": "Hit" also matches "Critical Hit", so bout_pacing cannot cap a non-critical rampager hit at 12 (2d6). (P3, S)
 * [Harness: run window-free scenarios on SDL's dummy video driver (no window, no GPU)](harness-dummy-video.md) - A probe (2026-12-05) ran 55 DS1 scenarios on a no-OpenGL GemRB with SDL_VIDEODRIVER=dummy: 55/55 pass, 9% less time, no window at all. Make it a harness mode, used automatically for scenarios that send no window input, so each run costs less and more workers fit. (P3, M)
@@ -201,6 +200,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 baseline regression: dialog_trace_stale, esc_menu, fullscreen_toggle, item_identify now fail on main](baseline-regression-2026-12-07-1.md) - main's DS1 baseline lost 4 scenario(s) that passed before; merged since: ship-merged-upstream-fixes-1206, harness-aim-real-cursor. (P1, S)
 * [DS1 baseline regression: pickup_pile now fails on main](baseline-regression-2026-12-07-2.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: ds2-portal-d2rg44-scenario. (P1, S)
 * [DS1 baseline regression: click_far_object, click_look, click_use_creature, creature_equipment, creature_spell_damage, creature_spell_memorize, creature_spell_pick, creature_spell_touch, death_unconscious_band, dialog_trace_stale now fail on main](baseline-regression-2026-12-07-3.md) - main's DS1 baseline lost 10 scenario(s) that passed before; merged since: ds2-rg39-passage-facing, monster-immunities-from-pdfs, journal-escape-stones-ends, upstream-rest-cancels-death-window. (P1, S)
+* [DS2 baseline regression: ds2_exit_d2rg01 now fails on main](baseline-regression-2026-12-07-4.md) - main's DS2 baseline lost 1 scenario(s) that passed before; merged since: ds2-ask-yes-no-assigned. (P1, S)
 * [mainbuild: file a P1 task when a merge makes main's baseline lose a scenario](baseline-regression-task.md) - After a merge, when run_baseline finds a scenario failing that passed in the previous baseline, write a P1 task naming the merged slug(s). (P1, S)
 * [Build stamp taken at the start of a stage, not the end](buildstamp-stage-start.md) - buildstamp.write_a/write_b hash the sources on disk when a stage ends; a merge that lands mid-build is stamped as built, so main's stale build reads "fresh" and session.py finish skips the rebuild. (P1, S)
 * [Combat ends almost instantly: no pacing a human can follow](combat-pacing.md) - User play-test (2026-12-01): a fight ended almost instantly. Find why (round length, game speed, damage/HP, instant deaths) and give combat a pace a human can play. (P1, M)
