@@ -27,6 +27,7 @@ generated:
 - Find what the darksun action bar offers a thief today and how BG2's GUIScripts add the stealth action (`ACT_STEALTH`, hide check by `STAT_HIDEINSHADOWS` / `STAT_STEALTH`); bring it to darksun with the port's thief skill values.
 - Check that GemRB's backstab from the hidden state uses the 2e multipliers above (the port's backstab table), and that breaking stealth by attacking works as in BG.
 - Scenario: a thief hides, attacks from behind, the hit is a backstab with the right multiplier; a non-hidden attack is not.
+- Backstab-immune enemies (user, 2026-12-08): some creatures cannot be backstabbed; the list comes from [monster-immunities-from-pdfs](/tasks/monster-immunities-from-pdfs.md), applied as GemRB's `0x124 Protection:Backstab`. Scenario: a hidden thief's attack on such a creature is a normal hit, not a backstab.
 
 ## Done when
 A thief can enter stealth from the action bar, a backstab from it deals the 2e multiplier, a scenario proves both, and the full DS1 suite passes.

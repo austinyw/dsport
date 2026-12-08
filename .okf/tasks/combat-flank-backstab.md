@@ -64,3 +64,7 @@ Route to try (stock GemRB, data and scripts only):
 
 If the condition cannot be written in stock GemRB scripts, put the task back to `needs-user` with the exact gap; do not fall back to an upstream PR.
 Scenario: two party members fight one monster; the one the monster is not attacking gets +2 to hit (read from the hit roll log), the one it attacks does not.
+
+## Backstab-immune enemies (user, 2026-12-08)
+Some enemies are immune to backstab (e.g. 2e "no discernible back" or amorphous creatures); the list per DS1/DS2 creature comes from [monster-immunities-from-pdfs](/tasks/monster-immunities-from-pdfs.md). A creature with no back has no rear either, so the busy-target bonus must skip them too: key the check on the same marker GemRB uses for backstab immunity (opcode `0x124 Protection:Backstab` on the CRE, if that is how the immunities task applies it), so both rules read one source. Scenario: the bonus is not given against a backstab-immune creature.
+

@@ -54,6 +54,9 @@ Each fact cites a book and PDF page, so a later conversion task applies it witho
    mechanism, plus a short list of the defenses with no mechanism.
 6. File follow-up tasks to apply the defenses to the CREs, one per mechanism or per game. Leave those out of this
    task: it only gathers.
+   The backstab-immunity follow-up has two users (2026-12-08): [thief-stealth-mode](/tasks/thief-stealth-mode.md)
+   (no backstab against them) and [combat-flank-backstab](/tasks/combat-flank-backstab.md) (no "busy target" rear
+   bonus against a creature with no back). Apply it as one marker both can read (e.g. `0x124 Protection:Backstab`).
 
 ## Done when
 The concept lists every port creature with a 2e match and its defenses (with pages), the unmatched creatures, and
