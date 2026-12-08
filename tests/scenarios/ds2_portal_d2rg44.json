@@ -1,17 +1,21 @@
 {
   "name": "ds2_portal_d2rg44",
-  "about": "DS2 portal from D2RG43 to D2RG44 (task ds2-portal-d2rg44-scenario). D2RG43's region Exit1 (travel, poly x 4560-4704, y 1728-1776, no destination) runs D2RG4305 (GPL 20@0x0561) when clicked. With GN027 bits 1/2/4/8 set and the four relics DI30000-DI30003 carried, it opens S02098C2 ('Stepping through the portal...'), whose last transition (no L020F flag set, DS190 not in the area) LeaveAreaLUAs every PC to D2RG44 (504,4392). The party starts by the exit with the relics given at setup and D2RG43's init skipped (pre_globals DS_AREA = 1067): the init (MAS 67) spawns three DS428 at the stairs arrival, fades out and FadeFromColor([20.0]) back in, and after it no action queue runs any more (area or PCs: GiveItemCreate, SetGlobal and walks never run, triggers still evaluate), which is why the relics never arrived and the party stayed frozen after the stairs in earlier tries. Task ds2-d2rg43-init-freeze has the cause; once fixed, this scenario can start from the stairs.",
+  "about": "DS2 portal from D2RG43 to D2RG44 (tasks ds2-portal-d2rg44-scenario, ds2-d2rg43-init-freeze). D2RG43's region Exit1 (travel, poly x 4560-4704, y 1728-1776, no destination) runs D2RG4305 (GPL 20@0x0561) when clicked. With GN027 bits 1/2/4/8 set and the four relics DI30000-DI30003 carried, it opens S02098C2 ('Stepping through the portal...'), whose last transition (no L020F flag set, DS190 not in the area) LeaveAreaLUAs every PC to D2RG44 (504,4392). D2RG43's init runs (MAS 67: three DS428 at the stairs arrival, fades, and SetGlobal TN200 = 1, which arms DS200's no-orders handler GPL 17@0x0297): DS200 then opens S017E7F5 'Intruders! Leave now...' on Player1, and while that dialog is open no action runs (GemRB freezes scripts in dialog): the relics and the portal wait until it is continued. Earlier versions skipped the init with pre_globals DS_AREA = 1067 because that dialog read as a freeze.",
   "game": "ds2",
-  "covers_existing": "new coverage of already-working translation (D2RG4305, S02098C2): the branch changes no game file, only adds this scenario",
+  "covers_existing": "new coverage of already-working translation (D2RG4305, S02098C2, D2RG43's init and DS200's S017E7F5): the branch changes no game file, only this scenario",
   "start": {
     "area": "D2RG43",
     "pos": [4632, 1830],
-    "pre_globals": {"DS_AREA": 1067},
     "globals": {"GN027": 15},
     "items": ["DI30000", "DI30001", "DI30002", "DI30003"]
   },
   "timeout": 400,
   "steps": [
+    {"dialog": "S017E7F5"},
+    {"expect": "Global(\"DS_AREA\",\"GLOBAL\",1067)", "label": "D2RG43's init ran (DS_AREA set after its fades)"},
+    {"continue": true},
+    {"until": "Global(\"OR200\",\"GLOBAL\",15)", "timeout": 5000},
+    {"expect": "Global(\"OR200\",\"GLOBAL\",15)", "label": "the guard's 'Intruders!' line ran its actions once continued"},
     {"wait": 800},
     {"expect": "AreaCheckObject(\"D2RG43\",Player1)", "label": "the party starts in D2RG43 south of the portal"},
     {"expect": ["PartyHasItem(\"DI30000\")", "PartyHasItem(\"DI30001\")", "PartyHasItem(\"DI30002\")", "PartyHasItem(\"DI30003\")"], "label": "the party carries the four relics"},
