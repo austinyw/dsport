@@ -16,7 +16,7 @@ Model
   IE RandomNum re-rolls per evaluation, so random switches are expressed by ordering (see branch()).
 Untranslatable statements are recorded in `todo` and skipped.
 """
-import functools, os, re, sys
+import copy, functools, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gplir
 from translate import core as C
@@ -993,6 +993,8 @@ class DialogBuilder:
             if n in NOOP:
                 self.show_pic(ins, env, chunk); addr = nxt; continue
             if n == 'SET':
+                if self.yes_no_set(ins):
+                    break                                  # the prompt: Yes / No replies (below)
                 if self.set_forks(ins, env, chunk):
                     break                                  # splits the transitions: run() takes it from here
                 self.do_set(ins, env, post, chunk); addr = nxt; continue
@@ -1026,6 +1028,8 @@ class DialogBuilder:
             self.states[idx]['trans'] = self.menu_trans(chunk, addr, stack, env, post)
         elif k is not None and ch.ins[k].name in ('IF', 'WHILE') and has_yes_no(env.get('accum')):
             self.states[idx]['trans'] = self.yes_no_trans(chunk, addr, stack, env, post)
+        elif k is not None and self.yes_no_set(ch.ins[k]):
+            self.states[idx]['trans'] = self.yes_no_trans(chunk, addr, stack, env, post, set_ins=ch.ins[k])
         else:
             self.states[idx]['trans'] = self.capped(self.continue_trans(self.run(chunk, addr, stack, env, post)))
         return idx
@@ -1115,14 +1119,26 @@ class DialogBuilder:
             raise TooBig(self.name)
         return trans
 
-    def yes_no_trans(self, chunk, addr, stack, env, post):
+    @staticmethod
+    def yes_no_set(ins):
+        """SET(var, ASK_YES_NO()): a prompt whose answer is stored and tested later (DS2's usual form)."""
+        return ins.name == 'SET' and ins.args[0][0] == 'var' and has_yes_no(ins.args[1])
+
+    def yes_no_trans(self, chunk, addr, stack, env, post, set_ins=None):
         """ASK_YES_NO (DS1's yes/no prompt after a text) -> 'Yes' / 'No' replies; each runs on with the
-        call replaced by 1 / 0 in the pending condition."""
+        call replaced by 1 / 0 in the pending condition. With `set_ins` (SET(var, ASK_YES_NO()) at `addr`,
+        ds2-ask-yes-no-assigned) each reply does that SET with 1 / 0 and runs on after it."""
         out = []
         for label, v in (('Yes', 1), ('No', 0)):
-            e = dict(env)
-            e['accum'] = subst_yes_no(env['accum'], v)
-            alts = self.reply_run(chunk, addr, stack, e, post)
+            e, p, at = dict(env), list(post), addr
+            if set_ins is None:
+                e['accum'] = subst_yes_no(env['accum'], v)
+            else:
+                sub = copy.copy(set_ins)
+                sub.args = (set_ins.args[0], subst_yes_no(set_ins.args[1], v))
+                self.do_set(sub, e, p, chunk)
+                at = addr + set_ins.size
+            alts = self.reply_run(chunk, at, stack, e, p)
             if len(alts) > 1 and any(self.has_random(a.cond) for a in alts):
                 alts = self.exclusive_alts(alts)
             for a in alts:
