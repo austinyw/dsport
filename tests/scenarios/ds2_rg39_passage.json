@@ -1,0 +1,28 @@
+{
+  "name": "ds2_rg39_passage",
+  "about": "DS2 Old Digs passage from D2RG39 down to D2RG3A (task ds2-rg39-passage-facing). D2RG39's travel region Exit0 (poly 288-384 x 3696-3744, script D2RG390B, GPL 269@0x0187) fires for every walker facing but south; a mid-map N/S strip cannot tell, so bafbuild.FACING_OVERRIDE has it fire for north, and the handler's later facing tests (== 1/7/2/6, one prompt call each) fold false in the dialog too. Once the DS5901-DS5909 group is dead (GF605 = 1, set by D2RG39's script; given at start here) and the party has not gone down before (GF613 = 0), it opens S269C7B9 'The passage descends into the dark. Go down?' (SET(lflag[0], ASK_YES_NO()), ds2-ask-yes-no-assigned): No keeps the party in D2RG39 and asks only once, Yes plays INTR13 and takes the party to D2RG3A (24,24). Clicks after D2RG39's init (DS_AREA = 1057): a travel region runs its script when clicked.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG39",
+    "pos": [336, 3830],
+    "globals": {"GF605": 1}
+  },
+  "timeout": 150,
+  "steps": [
+    {"do": "Explore()", "who": 0, "time": 1000},
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1057)", "timeout": 10000},
+    {"expect": "AreaCheckObject(\"D2RG39\",Player1)", "label": "the party starts in D2RG39 south of the passage"},
+    {"click": [336, 3720]},
+    {"dialog": "S269C7B9", "timeout": 30000},
+    {"say": "No"},
+    {"wait": 1500},
+    {"expect": ["AreaCheckObject(\"D2RG39\",Player1)", "Global(\"L269F00\",\"GLOBAL\",0)"], "label": "'No' keeps the party in D2RG39"},
+    {"click": [336, 3830]},
+    {"wait": 3000},
+    {"click": [336, 3720]},
+    {"dialog": "S269C7B9", "timeout": 30000},
+    {"say": "Yes"},
+    {"until": "AreaCheckObject(\"D2RG3A\",Player1)", "timeout": 20000},
+    {"expect": "AreaCheckObject(\"D2RG3A\",Player1)", "label": "'Yes' takes the party down the passage to D2RG3A"}
+  ]
+}
