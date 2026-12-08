@@ -83,6 +83,11 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   --manual/--record add 4, `--debugmode N` replaces it, an explicit cfg DebugMode wins
   "audio": true,                   // optional: a real but silent audio driver (no -q; AudioDriver=SDLAudio, env SDL_AUDIODRIVER=dummy),
                                    //   so MUSImporter logs "Playing <PL>/<file>" (with -q it logs only "Loading"); default off
+  "video": "hidden",               // optional: auto (default) | hidden | dummy. auto: no window at all (the no-OpenGL GemRB on SDL's
+                                   //   dummy driver; "shot" steps skipped, one note) unless a step needs the window (click, key, type,
+                                   //   press, view, continue_shown, continue "mouse", shots_differ); hidden: always a window on the
+                                   //   private desktop (for the screenshots). --video on the command line wins. The report's
+                                   //   "video" line says which ran and why (harness-dummy-video)
   "menu_steps": [                  // optional: runs on Start.py / DSCharGen before Game.EnterGame() (bypasses SkipIntroVideos);
     {"py": "...", "time": 400},    // supports py, shot, wait, key, press, type; when they enter the game, normal "steps" continue
     {"shot": "chargen_hub"},
