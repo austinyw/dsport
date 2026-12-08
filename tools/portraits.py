@@ -23,7 +23,7 @@ SIZES = (('L', 3), ('M', 2), ('S', 1))
 
 
 def _first_frame(chunk):
-    f = dsimg.decode(chunk, 0)
+    f = dsimg.decode_upright(chunk, 0, 'PORT')   # DS1's RLE flipped, DS2's PLNR as decoded
     if f.w == 0 or f.h == 0:
         raise ValueError('empty frame')
     return f
@@ -31,7 +31,7 @@ def _first_frame(chunk):
 
 def extract(game_dir, prefix, out):
     """Write <prefix>nnn{L,M,S}.bmp for every PORT chunk; return the base names written."""
-    from PIL import Image, ImageOps
+    from PIL import Image
     gpl = GFF(game_file(game_dir, 'GPLDATA.GFF'))
     ds2 = os.path.exists(game_file(game_dir, 'OBJEX.GFF'))
     pal_src = GFF(game_file(game_dir, 'RGN001.GFF')) if ds2 else gpl
@@ -44,8 +44,6 @@ def extract(game_dir, prefix, out):
             print(f'  {prefix} PORT {i}: skipped ({e})')
             continue
         im = f.to_image(pal, transparent=None).convert('RGB')
-        if not ds2:
-            im = ImageOps.flip(im)
         base = f'{prefix}{i:03d}'
         for suffix, k in SIZES:
             im.resize((im.width * k, im.height * k), Image.NEAREST).save(os.path.join(out, base + suffix + '.bmp'))

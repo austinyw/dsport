@@ -54,11 +54,8 @@ def panel_pieces(panel):
 
 
 def chunk(res, pal, kind, n):
-    """-> RGBA image of chunk `kind` `n`; RLE frames are stored bottom-up, so they are flipped."""
-    f = dsimg.decode(res.get(kind, n))
-    if f.kind == 'RLE':
-        f = dsimg.flipped(f)
-    return f.to_image(pal).convert('RGBA')
+    """-> RGBA image of chunk `kind` `n`, the right way up (dsimg.upright)."""
+    return dsimg.decode_upright(res.get(kind, n), 0, kind).to_image(pal).convert('RGBA')
 
 
 def icon_face(res, pal, icon, slot_box):

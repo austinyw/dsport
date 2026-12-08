@@ -17,9 +17,10 @@ sys.path.insert(0, os.path.dirname(__file__))
 from gff import GFF, game_file
 import dsimg
 
-BMP, TOP, ROWS = 3007, 142, 58      # the panel inside BMP 3007
+BMP, TOP, ROWS = 3007, 0, 58        # the panel inside BMP 3007 (rows 0-57 upright; 142 was the upside-down row)
 # (BMP, top row) of the 320x58 panel per game: DS2's RESOURCE.GFF has no BMP 3007; its grey stone panel is
 # BMP 12003, rows 0-57 of a 320x200 frame (ds2-ui-art-rules). panel_art takes the first one the game has.
+# Rows count from the top of the upright image (dsimg.decode_upright, image-orientation-by-encoding).
 PANELS = ((BMP, TOP), (12003, 0))
 # The 98x32 stone button face (store, start menu): DS1 BMP 5016, DS2 BMP 19003 (the same art)
 BUTTONS = (5016, 19003)
@@ -39,7 +40,7 @@ def panel_art(game_dir):
     res = GFF(game_file(game_dir, 'RESOURCE.GFF'))
     pal = dsimg.palette(res.get('PAL ', 1000))
     bmp, top = next((b, t) for b, t in PANELS if b in res.types['BMP '])
-    im = dsimg.decode(res.get('BMP ', bmp)).to_image(pal).convert('RGBA')
+    im = dsimg.decode_upright(res.get('BMP ', bmp)).to_image(pal).convert('RGBA')
     return im.crop((0, top, im.width, top + ROWS))
 
 
@@ -82,13 +83,15 @@ def nine_slice(art, w, h, scale=SCALE, rim=RIM):
 #   holding the full-width torn note sheet (capture 020), DS2 only.
 # Pieces for windows of any size, per game ('ds1' if the GFF has BMP 3007, else 'ds2'): rims (left,
 # top, right, bottom) in unscaled pixels, kept clear of the slots; optional boxes replacing the cut
-# pieces. The two games draw the bone frame differently (DS1's bars stick out top left and bottom right,
-# DS2's top right and bottom left), so its left/right edges come from a clean stretch of pole (the
-# rims' strips cross bar ends) and its fill from the grey between the left pole and the first slot.
+# pieces. The bone frame's bars stick out top right and bottom left in both games (DS1's looked the other way
+# only while its RLE frames were decoded upside down; image-orientation-by-encoding), with slightly different
+# art per game, so its left/right edges come from a clean stretch of pole (the rims' strips cross bar ends)
+# and its fill from the grey between the left pole and the first slot. DS1's numbers are its old ones
+# mirrored in the 85-row image (the same pixels, now upright).
 FRAMES = {
     'DSPAP': (15001, {'ds1': ((12, 12, 12, 12), {}), 'ds2': ((12, 12, 12, 12), {})}),
     'DSBON': (13008, {
-        'ds1': ((35, 20, 37, 24), {'L': (0, 26, 35, 56), 'R': (100, 26, 137, 56), 'C': (28, 22, 36, 58)}),
+        'ds1': ((35, 24, 37, 20), {'L': (0, 29, 35, 59), 'R': (100, 29, 137, 59), 'C': (28, 27, 36, 63)}),
         'ds2': ((35, 22, 37, 19), {'L': (0, 26, 35, 60), 'R': (100, 26, 137, 60), 'C': (28, 24, 36, 64)})}),
 }
 WHOLE = {'DSBONE': 13008, 'DSSCROL': 17000, 'DSPAPI': 15000, 'DSNOTE': 12001}   # written whole
@@ -97,7 +100,7 @@ PIECES = ('TL', 'T', 'TR', 'L', 'C', 'R', 'BL', 'B', 'BR')
 
 def bmp_art(res, pal, bmp):
     """-> RGBA image of BMP `bmp`, cropped to its opaque box (12001 is a sheet inside a 320x200 frame)."""
-    im = dsimg.decode(res.get('BMP ', bmp)).to_image(pal).convert('RGBA')
+    im = dsimg.decode_upright(res.get('BMP ', bmp)).to_image(pal).convert('RGBA')
     return im.crop(im.split()[3].getbbox())
 
 
