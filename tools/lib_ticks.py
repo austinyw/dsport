@@ -9,7 +9,7 @@ build\\lib_ticks\\poc.cfg (UseAsLibrary=1, the DS1 game of paths.GAME) and runs 
 paths.GEMRB on PATH for gemrb_core.dll. Prints the driver's "POC ..." lines; the full log is
 build\\lib_ticks\\poc.log. Findings: task gemrb-library-logic-runner.
 """
-import json, os, subprocess, sys, time
+import json, os, re, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
 
@@ -48,8 +48,11 @@ def screen_size(lay=paths.DS1):
         return []
 
 
-def write_cfg(lay=paths.DS1):
+def write_cfg(lay=paths.DS1, debugmode=0):
+    """The runner's cfg. DebugMode: the scenarios' "debugmode" (e.g. 8 logs each action, which "log" steps match;
+    GemRB reads it at start only, so run_batch runs each value in its own process) or'd with $LIB_DEBUGMODE."""
     cfg = os.path.join(OUT, f'poc-{lay.name}.cfg')
+    debugmode = int(debugmode) | int(os.environ.get('LIB_DEBUGMODE') or 0)
     with open(cfg, 'w') as f:
         f.write('\n'.join([
             'GameType=darksun', f'GamePath={lay.game}', f'GemRBPath={paths.GEMRB}',
@@ -57,7 +60,7 @@ def write_cfg(lay=paths.DS1):
             f'CachePath={os.path.join(OUT, f"cache-{lay.name}")}',
             f'SavePath={os.path.join(OUT, f"saves-{lay.name}")}',
             'UseAsLibrary=1', 'AudioDriver=none', 'MaxPartySize=4', *screen_size(lay),
-            f'DebugMode={os.environ.get("LIB_DEBUGMODE", 0)}', '']))   # e.g. 4: log GameScript actions
+            f'DebugMode={debugmode}', '']))
     return cfg
 
 
@@ -78,8 +81,9 @@ def to_commands(sc):
     party = start.get('party', 1)
     if not isinstance(party, int):
         bad.append('custom party')
-    if 'area' not in start:
-        bad.append('no start.area')
+    if 'pos' in start and 'area' not in start:
+        bad.append('start.pos without start.area')   # the harness travels within the start area: not done here
+    # no start.area: AREA "" is the game's own start area (where JoinParty placed the party, startare.2da)
     out = ['SCN\t' + sc['name'], f'PARTY\t{party}'] + ['WATCH\t' + g for g in sc.get('watch', [])]
     out += [f'PREGLOBAL\t{k}\t{v}' for k, v in start.get('pre_globals', {}).items()]
     x, y = start.get('pos', (-1, -1))
@@ -103,8 +107,13 @@ def to_commands(sc):
             out.append(f'UNTIL\t{ticks(st.get("timeout", 10000))}\t{st["until"]}')
         elif k == 'expect':
             out.append(f'EXPECT\t{st.get("label", st["expect"])}\t{st["expect"]}')
+        elif k in ('move', 'jump'):   # DSHarness: MoveToPoint / JumpToPoint on every PC; a move waits "time"
+            out.append(f'PARTYDO\t{"MoveToPoint" if k == "move" else "JumpToPoint"}([{st[k][0]}.{st[k][1]}])')
+            out.append(f'TICKS\t{ticks(st.get("time", 3000)) if k == "move" else 1}')
         elif k == 'combat' and isinstance(st['combat'], dict) and 'death' not in st['combat']:
             pass   # evaluated in run_batch from the scenario's GemRB combat log (harness.parse_combat)
+        elif k in ('log', 'no_log'):
+            pass   # evaluated in run_batch: the regex over the scenario's GemRB log, as harness.report does
         else:
             bad.append(f'step {i} {"/".join(kind)}')
     if bad:
@@ -118,16 +127,27 @@ def load_scenario(name):
         return json.load(f)
 
 
-def run_batch(names, log, lay=paths.DS1):
-    """Run the named scenarios (or scenario dicts) in one runner process (restarted after a crash).
-    Returns {name: result}."""
+def run_batch(names, log, lay=paths.DS1, debugmode=None, append=False):
+    """Run the named scenarios (or scenario dicts) in one runner process (restarted after a crash), one per
+    "debugmode" value (the cfg sets it). Returns {name: result}."""
+    scs = [n if isinstance(n, dict) else load_scenario(n) for n in names]
+    if debugmode is None:
+        groups = {}
+        for sc in scs:
+            groups.setdefault(int(sc.get('debugmode') or 0), []).append(sc)
+        results, t0 = {}, time.time()
+        for i, (dm, group) in enumerate(sorted(groups.items())):
+            r = run_batch(group, log, lay, dm, append=i > 0)
+            r.pop('_batch_s', None)
+            results.update(r)
+        results['_batch_s'] = time.time() - t0
+        return results
     import harness   # compile_scripts: a scenario's "baf" -> the game's override
     harness.use_layout(lay)
     lines, order = [], []
     results = {}
     combat_expects = {}
-    for n in names:
-        sc = n if isinstance(n, dict) else load_scenario(n)
+    for sc in scs:
         try:
             cmds = to_commands(sc)
         except ValueError as e:
@@ -136,8 +156,10 @@ def run_batch(names, log, lay=paths.DS1):
         harness.compile_scripts(sc)
         lines += cmds
         order.append(sc['name'])
-        ce = [(st.get('label') or ('combat ' + json.dumps(st['combat'])), st['combat'])
+        ce = [(st.get('label') or ('combat ' + json.dumps(st['combat'])), 'combat', st['combat'])
               for st in sc.get('steps', []) if 'combat' in st]
+        ce += [(st.get('label') or (k.replace('_', ' ') + ' ' + st[k]), k, st[k])
+               for st in sc.get('steps', []) for k in ('log', 'no_log') if k in st]
         if ce:
             combat_expects[sc['name']] = ce
     if not order:
@@ -149,9 +171,9 @@ def run_batch(names, log, lay=paths.DS1):
     env = dict(os.environ, PATH=paths.GEMRB + os.pathsep + os.environ['PATH'])
     first, t0 = 0, time.time()
     combat_log = os.path.join(OUT, f'scn_combat-{lay.name}.log')
-    with open(log, 'w', encoding='utf-8', errors='replace') as lf:
+    with open(log, 'a' if append else 'w', encoding='utf-8', errors='replace') as lf:
         while first < len(order):
-            p = subprocess.run([RUNNER, write_cfg(lay), cmdfile, str(first)], capture_output=True, env=env,
+            p = subprocess.run([RUNNER, write_cfg(lay, debugmode), cmdfile, str(first)], capture_output=True, env=env,
                                text=True, errors='replace')
             lf.write(p.stdout + p.stderr)
             cur, cur_name, scn_lines = None, None, []
@@ -174,9 +196,14 @@ def run_batch(names, log, lay=paths.DS1):
                         with open(combat_log, 'w', encoding='utf-8') as cf:
                             cf.write('\n'.join(scn_lines) + '\n')
                         attacks = harness.parse_combat(combat_log)
-                        for label, spec in combat_expects[cur_name]:
-                            ok = harness.eval_combat_expect(spec, attacks, [])
-                            cur['lines'].append(f'expect {"ok" if ok else "FAIL"} {label} (attacks={len(attacks)})')
+                        text = '\n'.join(scn_lines)
+                        for label, kind, spec in combat_expects[cur_name]:
+                            if kind == 'combat':
+                                ok = harness.eval_combat_expect(spec, attacks, [])
+                                label += f' (attacks={len(attacks)})'
+                            else:   # log / no_log: as harness.report over run.log
+                                ok = bool(re.search(spec, text)) != (kind == 'no_log')
+                            cur['lines'].append(f'expect {"ok" if ok else "FAIL"} {label}')
                             if not ok:
                                 cur['status'] = 'FAIL'
                     scn_lines = []
@@ -236,7 +263,7 @@ def main_run(args):
             rc = subprocess.call([sys.executable, os.path.join(paths.HERE, 'harness.py'), '--stale-ok', name],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             print(f'      harness: {"PASS" if rc == 0 else "FAIL"} {time.time() - t:.1f}s')
-    print(f'batch: {len(res)} scenarios in {batch:.1f}s (one process, restarted after a crash)')
+    print(f'batch: {len(res)} scenarios in {batch:.1f}s (one process per debugmode, restarted after a crash)')
     if any(r['status'] not in ('PASS', 'SKIP') for r in res.values()):
         sys.exit(1)
 
