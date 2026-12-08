@@ -128,7 +128,7 @@ def pane_boxes():
 
 def _bmp(res, pal, n):
     import dsimg
-    return dsimg.decode(res.get('BMP ', n)).to_image(pal).convert('RGBA')
+    return dsimg.decode_upright(res.get('BMP ', n)).to_image(pal).convert('RGBA')
 
 
 def stretch_bar(bar, w, h, cap=8):

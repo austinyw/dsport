@@ -10,7 +10,8 @@ Optional flags (before or after subcommand): --scale N (cell pixel scale), --col
 --crop x,y,w,h (crop final sheet), --max-dim N (fit final sheet within N px).
 
 Cells (except `upright`) are drawn as dsimg.decode gives them (RLE rows bottom-up), on a grey ground, 2x.
-The finding: SEGOBJEX object BMPs are stored top-down, so every object reads upright only in `upright`.
+The finding: object RLE frames are stored top-down, so they read upright only in `upright`; PLNR/PLAN frames
+(DS2, DSO) already read upright as decoded (dsimg.upright, image-orientation-by-encoding).
 """
 import argparse, os, struct, sys
 from collections import Counter
