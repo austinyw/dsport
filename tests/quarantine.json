@@ -4,16 +4,6 @@
   "task": "ds2-d2rg44-load-hang",
   "why": "Times out under machine load during DS2 startup (see ds2-d2rg44-load-hang)"
  },
- "ds2_death_clone_loot": {
-  "since": "2026-12-07",
-  "task": "ds2-d2rg44-load-hang",
-  "why": "Times out entering D2RG44 under machine load (see ds2-d2rg44-load-hang)"
- },
- "ds2_death_give": {
-  "since": "2026-12-07",
-  "task": "ds2-d2rg44-load-hang",
-  "why": "Times out entering D2RG44 under machine load (see ds2-d2rg44-load-hang)"
- },
  "ds2_journal_end": {
   "since": "2026-12-07",
   "task": "ds2-d2rg44-load-hang",

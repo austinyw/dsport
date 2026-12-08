@@ -1,5 +1,6 @@
 {
   "name": "cell_door",
+  "runner": "lib",
   "about": "BLOCK/UNBLOCK_CELL on cells that are no door: hidden ARE doors (DOOR_HIDDEN, no tiles) over single GMAP cells (rgn2area.add_cell_doors). Region 2A cells 20-22,36 are blocked at load; the prisoner's dialog G0050304 frees them when he dies (UNBLOCK_CELL -> OpenDoor(\"C2A1424\") ...). A cell blocked at load starts as a closed cell door over walkable SR cells. The party cannot step onto cell (21,36) until the area opens C2A1524. Position via tests/baf/cellpos.baf in an area script slot. Arena init skipped (DS_AREA 1042).",
   "baf": {"CPOS": "tests/baf/cellpos.baf"},
   "start": {
