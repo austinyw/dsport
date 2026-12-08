@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 89c0f207: **1568** untranslated GPL sites (no change since 65d9863f); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 89c0f207: **4403** untranslated GPL sites (no change since c8d69e19); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 745 of 952 tasks done (+10 done, +9 filed since 2026-12-07); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 745 of 953 tasks done (+10 done, +10 filed since 2026-12-07); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -160,7 +160,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Palette cycling of 224-239 (and 1-15)](palette-cycling-224-239.md) - The DS1 capture shows 224-231 and 232-239 cycling too; only the fire ramp 240-248 cycles in the port. (P8, M)
 * [Rendered sprites: two-handed hold for polearm, staff and two-handed attacks](sprite3d-two-handed-hold.md) - The 2H attack suffixes (A2 A4 A6) reuse the one-handed swings, so a halberd or staff is held in the right fist alone; key a two-handed grip and render it for the 2H sequences. (P8, M)
 * [Dim dialog choices already picked (GemRB issue #1245)](upstream-dim-spoken-dialog-choices.md) - Implement gemrb/gemrb#1245 upstream: SelectOption gets its own colour, DialogHandler remembers chosen transition strrefs per dialog for the session and dims them, behind a new GUIEnhancements bit (128); branch, verification on stock games, and PR drafts. (P8, M)
-* [Art: reimagine the pixel art at painted quality, in the style of BG1/BG2/IWD/PST](art-painted-reimagine.md) - Go beyond upscaling: redo the DS1/DS2 pixel art (areas, portraits, icons, UI) at the painted quality of the Infinity Engine games, using BG1, BG2, IWD and Planescape: Torment art as the style reference. (P9, L)
 * [Draw the Lightning Bolt box](spell-line-bolt-visual.md) - Since spell-area-line-centred the Lightning Bolt PRO is a GemRB wall (PEF_WALL) with no visual: only the per-target hit effect shows. Give it a bolt along its box as DS1 draws it. (P9, S)
 * [Before release: refactor the translated scripts to be smaller](translated-scripts-shrink.md) - Go through the BAF/BCS and dialogs the translator emits for DS1 and DS2 and make them smaller (fewer repeated blocks, shared helpers, tighter conditions) without changing behaviour. One of the last optimisations before release. (P9, L)
 
@@ -180,10 +179,12 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Push and open the PR: gear colour modifications tint the wrong palette](upstream-gear-colormod-index-submit.md) - The user pushes pr-gear-colormod-index (stacked on pr-gear-palette-shift) and opens the issue and PR prepared by upstream-gear-colormod-index; a short session records the links. (P7, XS) - waits for [Upstream: gear colour modifications (opcode 8/9 on 0x1_-0x3_) tint the wrong palette](upstream-gear-colormod-index.md)
 * [Rendered sprites: a dirtier, grungier Athas look for every rendered figure](sprite3d-grime-pass.md) - The rendered figures read clean and smooth next to DS art. Once the background art is replaced too, give every figure a worn, dusty, grimy look (materials, wear, sun-bleached cloth, dirt) so the whole game feels like Athas. (P8, M) - waits for [Art: compare upscalers on a sample of portraits, tiles and icons](art-upscale-trial.md)
 * [Push and open the PR: dim dialog choices already picked (#1245)](upstream-dim-spoken-dialog-choices-submit.md) - The user pushes the branch from upstream-dim-spoken-dialog-choices and opens the PR against the existing issue gemrb/gemrb#1245; a short session checks it and records the link. (P8, XS) - waits for [Dim dialog choices already picked (GemRB issue #1245)](upstream-dim-spoken-dialog-choices.md)
+* [Art: reimagine the pixel art at painted quality, in the style of BG1/BG2/IWD/PST](art-painted-reimagine.md) - Go beyond upscaling: redo the DS1/DS2 pixel art (areas, portraits, icons, UI) at the painted quality of the Infinity Engine games, using BG1, BG2, IWD and Planescape: Torment art as the style reference. (P9, L) - waits for [Art: OK to install ComfyUI + SDXL locally for the painted-area trial?](art-painted-comfyui-install.md)
 
 ## Needs the user
 
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
+* [Art: OK to install ComfyUI + SDXL locally for the painted-area trial?](art-painted-comfyui-install.md) - Ask the user to approve installing ComfyUI portable with SDXL, ControlNet (Tile, Depth/Lineart) and IP-Adapter (about 12 GB, under D:\Downloads\gemrb\) as the img2img method that repaints extracted DS area BMPs in the painted Infinity Engine style. (P9, S)
 
 ## Done
 

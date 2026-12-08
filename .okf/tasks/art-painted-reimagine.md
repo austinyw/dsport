@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 9
 size: L
-depends_on: []
+depends_on: [/tasks/art-painted-comfyui-install.md]
 touches: [tools, .okf/ideas/art-tools.md]
 tags: [art, release]
 generated:
@@ -21,7 +21,7 @@ generated:
 ## Context
 - Today's art is DS's own, upscaled 3x nearest-neighbour as a placeholder. [art-upscale-trial](/tasks/art-upscale-trial.md) compares upscalers; [art-areas-rescale](/tasks/art-areas-rescale.md) and [art-portraits-icons-rescale](/tasks/art-portraits-icons-rescale.md) apply the chosen one. This task goes further: new painted-quality art that keeps DS's content and layout. Options and install costs: [Art tools](/ideas/art-tools.md).
 - The Infinity Engine games' art is the style reference only (palette, lighting, level of detail, painted pre-rendered look). None of their art goes into the port's files.
-- Only Pillow and numpy are installed: any image-generation or model install needs the user's OK first.
+- Method chosen (user, 2026-12-08, for consistency): local ComfyUI + SDXL img2img with ControlNet and IP-Adapter, not a cloud image editor; the install waits for [art-painted-comfyui-install](/tasks/art-painted-comfyui-install.md), which also holds the method details.
 
 ## Do
 1. Pick reference sheets from the installed games (areas, portraits, icons, UI) to define the target style.
