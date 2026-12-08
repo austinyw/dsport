@@ -3,12 +3,13 @@ type: task
 title: 'Combat: a natural 20 hits but does not double damage (DS1)'
 description: 'In DS1 a natural 20 always hits and a natural 1 always misses, with no damage doubling. GemRB doubles the damage on a natural 20.'
 status: draft
-task_state: open
+task_state: done
+verify: [crit_no_double]
 priority: 4
 size: S
 parent: rules-ds-vs-bg2-audit
 depends_on: []
-touches: [gemrb/override, tests/scenarios]
+touches: [gemrb/override/itemdata.2da, tests/scenarios, .okf/gameplay/character-rules.md, .okf/decisions/ds-vs-gemrb.md, .okf/tasks/rules-lethality-pass.md]
 tags: [rules, combat, ds1]
 generated:
   by: claude-code/claude-opus-5-5
@@ -36,3 +37,6 @@ No doubling: a natural 20 always hits (and a natural 1 always misses) with norma
 
 ## Checked in the Player's Handbook (`tsr-2101-player-s-handbook`) (2026-12-06)
 p182: "No matter what number a character needs to hit, a roll of 20 is always considered a hit and a roll of 1 is always a miss, unless the DM rules otherwise." The book has no critical-damage rule. (The library's `dungeonmastersguide` is the 3rd-edition DMG, with threat ranges and multipliers: not a 2e source.)
+
+## Result (2026-12-08)
+New `gemrb/override/itemdata.2da`: every one of the 40 item types gets CRITMULTI 1 (FAILURE 0, CRITRANGE 20 and SKILL_PENALTY 0 are GemRB's defaults), so `Actor::ModifyWeaponDamage` multiplies a critical by 1 (`Interface::GetCriticalMultiplier`, ship `core/Interface.cpp:2928`; the default is 2 when the table is missing). A natural 20 still always hits and a natural 1 always misses (`Actor::PerformAttack`), and this applies to both games. Scenario `crit_no_double`: Player1 gets `IE_CRITICALHITBONUS` 20 (every attack a critical), Luck 40 (maxed dice) and STR 10, then hits Player2; the harness logs `Critical Hit` and the hit takes 4, a d4's maximum (doubled it would be 8). On main's game the scenario fails at its first check, `CriticalMultiplier` 2 (`--prove`). Unchanged and not checked here: the critical's combat-log line (`strings.2da` has no `CRITICALHIT` row, so its text is empty) and the screen shake (a user option).

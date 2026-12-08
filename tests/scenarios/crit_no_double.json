@@ -1,0 +1,46 @@
+{
+  "name": "crit_no_double",
+  "about": "A natural 20 hits but does not double damage (task combat-crit-no-double; DS1 apply_hit and PHB p182: 20 always hits, no critical damage). gemrb/override/itemdata.2da gives every item type CRITMULTI 1, so Actor::ModifyWeaponDamage multiplies a critical by 1. Player1's CRITICALHITBONUS 20 makes every attack roll a critical (Actor::PerformAttack: criticalroll = roll + IE_CRITICALHITBONUS), and Luck 40 maxes every damage die (LuckyRoll LR_DAMAGELUCK); STR 10 adds no strength bonus. Player1 attacks Player2 (raised to 999 HP so the hit cannot kill): the first hit takes at most the weapon's maximum (dice x sides + its listed bonuses), where GemRB's default multiplier 2 would take twice that.",
+  "start": {
+    "area": "D1RG03",
+    "pos": [
+      3012,
+      4150
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import DSHarness\nfrom ie_stats import *\nd = GemRB.GetCombatDetails(1, 0)\nprint('details', {k: d[k] for k in ('CriticalMultiplier', 'HitHeaderNumDice', 'HitHeaderDiceSides', 'HitHeaderDiceBonus', 'ProfDmgBon', 'WeaponStrBonus')})\nassert d['CriticalMultiplier'] == 1, 'critical multiplier %r, want 1 (itemdata.2da CRITMULTI)' % d['CriticalMultiplier']\nGemRB.SetPlayerStat(1, IE_STR, 10)\nGemRB.SetPlayerStat(1, IE_STREXTRA, 0)\nGemRB.SetPlayerStat(1, IE_LUCK, 40)\nGemRB.SetPlayerStat(1, IE_CRITICALHITBONUS, 20)\nGemRB.SetPlayerStat(2, IE_MAXHITPOINTS, 999)\nGemRB.SetPlayerStat(2, IE_HITPOINTS, 999)\nGemRB.SetPlayerStat(2, IE_LUCK, 0)",
+      "label": "Player1's weapon has critical multiplier 1; every attack of Player1 will be a critical with maxed dice",
+      "time": 300
+    },
+    {
+      "py": "import DSHarness\nfrom ie_stats import *\nd = GemRB.GetCombatDetails(1, 0)\nDSHarness._crit_max = d['HitHeaderNumDice'] * d['HitHeaderDiceSides'] + d['HitHeaderDiceBonus'] + d['ProfDmgBon'] + d['WeaponStrBonus']\nDSHarness._crit_dice = d['HitHeaderNumDice'] * d['HitHeaderDiceSides']\nDSHarness._crit_hp = GemRB.GetPlayerStat(2, IE_HITPOINTS)\nprint('max normal hit', DSHarness._crit_max, 'dice max', DSHarness._crit_dice, 'Player2 hp', DSHarness._crit_hp)\nassert DSHarness._crit_hp == 999",
+      "time": 100
+    },
+    {
+      "do": "Attack(Player2)",
+      "who": 1
+    },
+    {
+      "py": "import DSHarness\nfrom ie_stats import *\nhp = GemRB.GetPlayerStat(2, IE_HITPOINTS)\nassert hp < DSHarness._crit_hp, 'no hit yet'\nDSHarness._crit_dmg = DSHarness._crit_hp - hp\nprint('first hit took', DSHarness._crit_dmg)",
+      "retry": 20000,
+      "label": "Player1's critical hits Player2"
+    },
+    {
+      "do": "ClearActions(Myself)",
+      "who": 1
+    },
+    {
+      "py": "import DSHarness\ndmg, mx, dice = DSHarness._crit_dmg, DSHarness._crit_max, DSHarness._crit_dice\nassert dice <= dmg <= mx, 'a critical took %d HP: want the normal maximum %d (dice max %d), not doubled' % (dmg, mx, dice)",
+      "label": "the critical deals normal (maxed) damage, not double"
+    }
+  ]
+}
