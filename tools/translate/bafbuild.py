@@ -1414,17 +1414,26 @@ def write_usewith_dialogs(ctx, src_dir, assign):
     return n_changed, n_written
 
 
-REST_ICON = 1307      # DS1's fire ring, item "Rest icon": DSUN.EXE rests the party on its USE, no GPL handler
+# DS1's fire rings: using one of these objects rests the party, in DSUN.EXE itself (no GPL handler). The
+# object-use routine (overlay segment 15, entry at file 0x62b86) compares the object's id with 0x51b and 0x51e
+# and calls segment 38 entry 0 (file 0x8066d), which says "NO RESTING DURING COMBAT" in combat and otherwise
+# rests ("THE PARTY RESTS"). 1307 is item "Rest icon", 1310 item "Bag"; both draw the ring (OJFF BMP 158)
+# (ds1-fire-ring-object-1310, 2026-12-08).
+REST_OBJECTS = (1307, 1310)
+NO_REST_IN_COMBAT = 'No resting during combat.'      # DSUN.EXE ds:0x2524, "NO RESTING DURING COMBAT"
 
 
-def rest_ring_block():
-    """The info-point block of a DS1 fire ring (rest-fire-rings-healing): a PC that walked to it rests the party.
-    DS1 rests only there (manual p5, "Safe places to rest are depicted by a fire ring"); the areas lack
-    AT_CAN_REST_INDOORS (formats.Area), so the Rest button refuses elsewhere, while RestParty() has no checks.
-    The trigger tests are those of the other object info points (units_baf)."""
-    return ('// the fire ring (object 1307, "Rest icon"): rest here (DS1 manual p5)\n'
-            'IF\n  WalkedToTrigger([ANYONE])\n  ObjectActionListEmpty(LastTrigger)\n  Range(LastTrigger,5)\n'
-            'THEN\n  RESPONSE #100\n    RestParty()\nEND\n')
+def rest_ring_block(ctx, oid):
+    """The info-point script of a DS1 fire ring (rest-fire-rings-healing): a PC that walked to it rests the party,
+    unless the party is fighting (CombatCounter, as DSUN.EXE's rest routine refuses in combat). DS1 rests only
+    there (manual p5, "Safe places to rest are depicted by a fire ring"); the areas lack AT_CAN_REST_INDOORS
+    (build_game.py), so the Rest button refuses elsewhere, while RestParty() has no checks. The trigger tests
+    are those of the other object info points (units_baf)."""
+    walked = 'IF\n  WalkedToTrigger([ANYONE])\n  ObjectActionListEmpty(LastTrigger)\n  Range(LastTrigger,5)\n'
+    return (f'// the fire ring (object {oid}): rest here (DS1 manual p5; DSUN.EXE, REST_OBJECTS)\n'
+            f'{walked}  CombatCounter(0)\nTHEN\n  RESPONSE #100\n    RestParty()\nEND\n\n'
+            f'{walked}  !CombatCounter(0)\nTHEN\n  RESPONSE #100\n'
+            f'    DisplayStringNoName(Myself,{ctx.string_ref(NO_REST_IN_COMBAT)})\nEND\n')
 
 
 def object_boxes(a, scale, oid):
@@ -2099,8 +2108,9 @@ def translate_inits(ctx, regions, src_dir):
             blocks.setdefault(('actor', oid), []).append((-6, mirror_blocks(ctx, oid)))
     if ctx.game == 'ds1':                   # the fire rings: clicking one rests the party (rest_ring_block)
         for rid, a in ctx.areas.items():
-            if ('click', (rid, REST_ICON)) not in blocks and object_boxes(a, ctx.scale, REST_ICON):
-                blocks[('click', (rid, REST_ICON))] = [(0, rest_ring_block())]
+            for oid in REST_OBJECTS:
+                if ('click', (rid, oid)) not in blocks and object_boxes(a, ctx.scale, oid):
+                    blocks[('click', (rid, oid))] = [(0, rest_ring_block(ctx, oid))]
     out = {}
     written = set(ctx.dialogs)
     for (host, k), bl in blocks.items():
