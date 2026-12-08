@@ -13,7 +13,11 @@ usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--man
   and on this checkout's build (must PASS) and records both in build/prove.json, which session.py finish requires
   for every scenario the branch adds. "covers_existing": "<reason>" in the scenario skips the first half.
   The game runs on a private, never-shown desktop (no window, no flash, no focus change) unless
-  --foreground, --keep-open or --manual is given.
+  --foreground, --keep-open or --manual is given. A scenario with no step that needs the window (click, key,
+  type, press, view, continue_shown, continue "mouse", shots_differ) runs with no window at all instead (its
+  "shot" steps are skipped): the no-OpenGL
+  GemRB (paths.GEMRB_NOGL) on SDL's dummy video driver, when it is built from GEMRB's commit (harness-dummy-video).
+  --video hidden|dummy (or DS_HARNESS_VIDEO) forces either; the report's "video" line says which ran and why.
   --manual applies the scenario's start (area, party, globals, items), skips its steps and hands the game
   to the user: no timeout, no quit; the report is built from the events so far when the window closes.
   It records the play: dialog pages and replies taken, variables changed, travel, actors created or removed
@@ -294,7 +298,66 @@ HIDDEN_DESKTOP = 'dsharness'
 # ~0.5%; game time runs on its own 15 ticks/s clock, and DSHarness counts frames, not ms, where frames matter.
 # DS_HARNESS_FPS=0 restores VSync. A scenario's own "cfg": {"CapFPS": ...} wins.
 HIDDEN_FPS = int(os.environ.get('DS_HARNESS_FPS') or 30)
+# Window-free runs (harness-dummy-video): a scenario that sends the window nothing runs on the no-OpenGL GemRB
+# (paths.GEMRB_NOGL) with SDL's dummy video driver: no window, no desktop, no GPU. SDL_RENDER_DRIVER=software
+# is needed too: GemRB asks SDL for an accelerated renderer, the dummy driver has only the software one, and
+# without it SDL_CreateRenderer fails and GemRB crashes. The run keeps HIDDEN_FPS: with no refresh rate to
+# VSync to, an uncapped software renderer would spin.
+# --video auto (default) | hidden | dummy, or DS_HARNESS_VIDEO. Scenario steps that need the window: the driver
+# posts input to it (DSHarness Emit "click", "key", "type", "hover") or an expect compares its screenshots
+# (continue_shown, shots_differ). A plain "shot" does not: a dummy run skips it and says so (one note); pass
+# --video hidden for the pictures.
+WINDOW_STEPS = ('click', 'key', 'type', 'press', 'view', 'continue_shown', 'shots_differ')
+VIDEO = os.environ.get('DS_HARNESS_VIDEO') or 'auto'
+DUMMY_ENV = {'SDL_VIDEODRIVER': 'dummy', 'SDL_RENDER_DRIVER': 'software'}
 _SPAWN = threading.Lock()
+
+
+def needs_window(sc):
+    """The first step (of every *steps list: steps, menu_steps, return_steps; nested ones too) that needs a
+    game window, or None."""
+    def walk(x):
+        if isinstance(x, dict):
+            k = next((k for k in WINDOW_STEPS if k in x), None)
+            if k or x.get('continue') == 'mouse':
+                return k or 'continue: mouse'
+            x = list(x.values())
+        if isinstance(x, list):
+            return next((w for w in map(walk, x) if w), None)
+        return None
+    return walk([v for k, v in sc.items() if k.endswith('steps')])
+
+
+def nogl_install():
+    """(install, None) for the no-OpenGL GemRB, or (None, why not): it must exist and be built from the same
+    source commit as GEMRB (gemrb_build's SOURCE.txt), or a run would test another GemRB."""
+    import gemrb_build
+    n = paths.GEMRB_NOGL
+    if not n:
+        return None, 'DS_GEMRB_NOGL is empty'
+    if not os.path.isfile(os.path.join(n, 'gemrb.exe')):
+        return None, f'no {n} (gemrb_build.py <ship source> ship-nogl -DOPENGL_BACKEND=None)'
+    a, b = gemrb_build.source_commit(GEMRB), gemrb_build.source_commit(n)
+    if not a or a != b or a.endswith('-dirty'):
+        return None, f'{n} is built from {b or "an unknown commit"}, {GEMRB} from {a or "an unknown commit"}'
+    return n, None
+
+
+def video_mode(sc, background=True, keep_open=False):
+    """('dummy', install, why) or ('hidden', None, why): how this run shows the game, and why."""
+    if not background or keep_open or sc.get('manual'):
+        return 'hidden', None, 'visible run'
+    want, src = (VIDEO, '--video') if VIDEO != 'auto' else (sc.get('video', 'auto'), 'scenario "video"')
+    if want == 'hidden':
+        return 'hidden', None, f'{src} hidden'
+    if want != 'dummy':
+        w = needs_window(sc)
+        if w:
+            return 'hidden', None, f'step {w!r} needs the window'
+    n, why = nogl_install()
+    if not n:
+        return 'hidden', None, why
+    return 'dummy', n, f'{src} dummy' if want == 'dummy' else 'no step needs the window'
 
 
 class _SI(ctypes.Structure):
@@ -634,6 +697,10 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
         over = dict({'AudioDriver': 'SDLAudio'}, **over)
     if background and not keep_open and HIDDEN_FPS:   # nobody watches a hidden desktop: GemRB's default VSync
         over = dict({'CapFPS': HIDDEN_FPS}, **over)       # renders at the monitor's rate (144 Hz here), see HIDDEN_FPS
+    mode, nogl, why = video_mode(sc, background, keep_open)
+    if nogl:   # the no-OpenGL GemRB's own data and plugins (the game cfg names GEMRB's)
+        _, plugins, data = paths.gemrb_layout(nogl)
+        over = dict(over, GemRBPath=data, PluginsPath=plugins)
     # GemRB seeds its RNG from time(): runs started in the same second roll alike. DSHarness.SpreadRandom skips
     # rng_seed % 4096 rolls, so each run gets its own dice; the report prints it (rng event)
     sc = dict(sc, rng_seed=int(sc['seed']) if 'seed' in sc else random.randrange(1, 1 << 31))
@@ -660,8 +727,13 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     log = open(os.path.join(cur, 'run.log'), 'w', encoding='utf-8', errors='replace')
     t0 = time.time()
     # -q: AudioDriver none (no audio, music too) unless the scenario asks for the silent driver ("audio": true)
-    argv = [os.path.join(GEMRB, 'gemrb.exe')] + ([] if sc.get('audio') else ['-q']) + ['-c', cfgp]
-    if background and not keep_open:
+    argv = [os.path.join(nogl or GEMRB, 'gemrb.exe')] + ([] if sc.get('audio') else ['-q']) + ['-c', cfgp]
+    if nogl:   # no window at all: nothing to hide, so no desktop either
+        env.update(DUMMY_ENV)
+        with _SPAWN:   # as HiddenProcess: no parallel CreateProcess may inherit this run's log handle
+            p = subprocess.Popen(argv, cwd=nogl, stdout=log, stderr=subprocess.STDOUT, env=env,
+                                 stdin=subprocess.DEVNULL, creationflags=0x08000000)   # CREATE_NO_WINDOW
+    elif background and not keep_open:
         # Include the driver PID so concurrent harness.py runs in different worktrees (or main's rebuilder)
         # never open the same hidden desktop (CreateDesktopW opens an existing desktop by name).
         desk_name = f'{HIDDEN_DESKTOP}_{os.getpid()}' + ('' if slot is None else f'_{slot}')
@@ -671,7 +743,7 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     desk = getattr(p, 'desktop', None)
     evp = os.path.join(cur, 'events.jsonl')
     # manual (--manual): the user plays and closes the window; no time limit, no kill
-    seen, missed, shots = 0, [], {}
+    seen, missed, shots, unshot = 0, [{'ev': 'video', 'mode': mode, 'why': why, 't': 0}], {}, []
     limit = float('inf') if sc.get('manual') else sc.get('timeout', 120) + 40
 
     def place(hwnd, x, y, ev):
@@ -703,8 +775,10 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                 break
             seen += 1
             if ev['ev'] in ('shot', 'click', 'key', 'hover', 'type'):
-                h = find_window(p.pid, desk)
-                if not h:   # reported: a silently skipped click looks like a game bug
+                h = None if nogl else find_window(p.pid, desk)
+                if nogl and ev['ev'] == 'shot':   # video dummy: no window to take it from
+                    unshot.append(ev['name'])
+                elif not h:   # reported: a silently skipped click looks like a game bug
                     missed.append({'ev': 'note', 'msg': f"driver: no game window for {ev['ev']}", 't': ev.get('t')})
                 elif ev['ev'] == 'shot':
                     shots[ev['name']] = screenshot(h, os.path.join(cur, 'shots', ev['name'] + '.png'))
@@ -772,6 +846,10 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                 events.append(json.loads(ln))
             except ValueError:
                 pass
+    if unshot:
+        missed.append({'ev': 'note', 'msg': f"video dummy: no window, {len(unshot)} shot(s) not taken "
+                       f"({', '.join(unshot[:6])}{', ...' if len(unshot) > 6 else ''}); --video hidden takes them",
+                       't': 0})
     return events + missed, p.returncode, time.time() - t0
 
 
@@ -1077,6 +1155,9 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
     rng = next((e for e in events if e['ev'] == 'rng'), None)
     if rng:   # GemRB's time() seed still varies, so this spreads runs but cannot replay one
         out.append(f"rng_seed {rng['seed']} (skipped {rng['skipped']} rolls)")
+    vid = next((e for e in events if e['ev'] == 'video'), None)
+    if vid:   # dummy: no window (harness-dummy-video); hidden: a window on a private desktop
+        out.append(f"video  {vid['mode']} ({vid['why']})")
     for ln in id_clash:
         out.append(f'FAIL id table clash: {short(ln, 160)}')
     def render(e):
@@ -1249,6 +1330,9 @@ def run_all(names, jobs, retry, scope='all', windowed=False):
     summary = (f'{len(all_pairs) - len(still)}/{len(all_pairs)} passed in {wall:.0f}s (-j{jobs}{lib_note})'
                + (f', reruns {time.time() - t0 - wall:.0f}s' if to_rerun else ''))
     print('\n' + summary)
+    modes = [m.group(1) for r in results for m in [re.search(r'^video  (\w+)', r[2], re.M)] if m]
+    if modes:   # harness-dummy-video: how many ran with no window
+        print(f"video: {modes.count('dummy')} dummy (no window), {modes.count('hidden')} hidden desktop")
     q_ran = [r for r in results if r[0] in quarantined]
     if q_ran:
         q_pass = sum(1 for r in q_ran if r[1])
@@ -1379,6 +1463,16 @@ def check_build(argv):
 
 
 def main(argv):
+    global VIDEO
+    for i, a in enumerate(argv):   # --video auto|hidden|dummy (or --video=...): taken out before the names are read
+        if a == '--video' or a.startswith('--video='):
+            v = a.split('=', 1)[1] if '=' in a else (argv[i + 1] if i + 1 < len(argv) else '')
+            if v not in ('auto', 'hidden', 'dummy'):
+                print(f'--video {v!r}: auto, hidden or dummy')
+                return 2
+            argv = argv[:i] + argv[i + (1 if '=' in a else 2):]
+            VIDEO = os.environ['DS_HARNESS_VIDEO'] = v   # the env reaches child harness.py runs (--prove)
+            break
     if '--ds2' in argv:
         use_layout(paths.DS2)
     if '--prove' in argv:
