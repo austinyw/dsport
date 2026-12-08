@@ -3,11 +3,12 @@ type: task
 title: 'DS1: monster faction hostility, if DS1 has it (reuse the DS2 SPECIFIC mark)'
 description: 'DS2 groups fight each other (ds2-faction-infighting: SPECIFIC mark + DSCOMBAT faction blocks). Check whether DS1 has the same: rival groups in its allegiance bits (field 74) or DSUN.EXE, and scripted monster-vs-monster fights. If so, carry the DS2 mechanism over.'
 status: draft
-task_state: open
+task_state: done
+verify_none: 'research only: DS1 has no factions (EXE rule, record and script census); no build input changes'
 priority: 4
 size: M
 depends_on: [/tasks/ds2-faction-infighting.md]
-touches: [tools/translate/actions.py, tools/translate/core.py, tools/dscombat.py, gemrb/baf/DSCOMBAT.baf, tools/actors.py, tests/scenarios]
+touches: [.okf/gameplay/allegiance-hostility.md]
 tags: [ds1, translator, combat]
 generated:
   by: claude-code/claude-opus-5-5
@@ -29,3 +30,12 @@ generated:
 
 ## Done when
 A staged DS1 infight plays out in a harness scenario, or the concept records with evidence that DS1 has no factions.
+
+## Result (2026-12-08)
+DS1 has no monster factions; closed per "Do" step 3. The evidence is in [Allegiance and hostility](/gameplay/allegiance-hostility.md), section "DS1: no monster factions":
+- The AI's enemy test is `allegiance & (3 - own)`, which gives two sides only.
+- Record allegiances are 4/2/1 only (193/62/14 of 269).
+- Every SET_ALLEGIANCE write passes 1, 2 or 4: 74,181 writes at 441 sites (52/352/37), from a temporary log in `actions.py` during one Stage A run, reverted afterwards.
+- Berserk and Confused re-roll to 1 or 2.
+
+GemRB's ALLY/ENEMY axis already covers DS1's party-side allies against monsters, so nothing changes in the build.
