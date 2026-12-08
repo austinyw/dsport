@@ -10,6 +10,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * **DS2** at 89c0f207: **4403** untranslated GPL sites (no change since c8d69e19); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
 * **Progress**: 744 of 952 tasks done (+9 done, +9 filed since 2026-12-07); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
+## In progress
+
+* [session.py finish: refuse a merge while the task file still says in-progress](finish-requires-done-state.md) - finish merged seven branches whose task file still said task_state: in-progress, leaving them on the board as stalled work after the claim was gone. (P4, S)
+
 ## Ready (no open dependencies)
 
 * [Combat: rear-attack bonus when the target is busy attacking someone else](combat-flank-backstab.md) - Stand-in for the 2e rear attack (+2 to hit, shield ignored) in stock GemRB: an attack counts as from behind when the target is attacking someone other than the attacker (user, 2026-12-08; no upstream PR, no facing). Data and scripts only. (P4, M)
@@ -23,7 +27,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: move-box facing tests the box shape cannot decide](ds2-walker-facing-rest.md) - bafbuild.walk_in_facing turns the walker-facing test (DS2 field 32) constant when a move box's shape fixes the walking direction; about 40 tests in squarish boxes or mid-map strips (GPL 142, 313, 94, 87, 218, 79, 310, ...) stay TODO "walker facing". Check which matter and find a runtime test for them. (P4, M)
 * [DS2: clicking door 2974 after the wards are off (GPL 137@0x02e1)](ds2-ward-door-look.md) - The LOOK/USE half of GPL 137@0x0001 (COMPARE(obj_special(0x27).0) == door 2974 -> CALL_LOCAL @0x02e1: SET_OTHER(gname[7]), all four field-7 ward bits set -> the stairs prompt @0x050e) is not wired: D2RG32.baf sets TK2974 but no script or dialog reads it. (P4, S)
 * [GemRB looks for a missing fatigmod.2da thousands of times a run](fatigmod-2da-missing.md) - Every DS1 harness run logs "Couldn't find 'fatigmod.2da'" 2000-7700 times (scroll_spell_self 2188, scroll_spell_summons 7660); ship a table or find why it is looked up again and again. (P4, S)
-* [session.py finish: refuse a merge while the task file still says in-progress](finish-requires-done-state.md) - finish merged seven branches whose task file still said task_state: in-progress, leaving them on the board as stalled work after the claim was gone. (P4, S)
 * [DS1 translation gap: BITSNOOP conditions (53 sites)](gap-cond-bitsnoop.md) - Conditions on BITSNOOP outside the class-mask form that skill-checks.md maps: 121 lines assumed true, 10 bodies skipped. (P4, M)
 * [DS1 translation gap: conditions on engine-computed gnum and arithmetic between globals (72 sites)](gap-cond-engine-gnum.md) - gnum[95]/[85]/[52] hold values the engine computed (44 condition sites, 138 lines assumed true) and WORD+=/-= between globals is not expressible (28). (P4, M)
 * [Translation gap: event cell (gname[1]/[2]) in dialogs, and the region register gname[4] in shared scripts](gap-cond-event-cell-dialogs.md) - Handler scripts now read the event cell as Player1's cell (gap-cond-event-cell-region); dialogs cannot (no rectangle objects in DLG triggers), so their 113 DS1 cell tests stay TODO, and so do the gname[4] region tests in scripts run from several regions. (P4, M)
