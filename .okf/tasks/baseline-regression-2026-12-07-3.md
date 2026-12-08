@@ -3,11 +3,11 @@ type: task
 title: 'DS1 baseline regression: click_far_object, click_look, click_use_creature, creature_equipment, creature_spell_damage, creature_spell_memorize, creature_spell_pick, creature_spell_touch, death_unconscious_band, dialog_trace_stale now fail on main'
 description: 'main''s DS1 baseline lost 10 scenario(s) that passed before; merged since: ds2-rg39-passage-facing, monster-immunities-from-pdfs, journal-escape-stones-ends, upstream-rest-cancels-death-window.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
-touches: []
+touches: [.okf/tasks/]
 tags: [testing, regression, baseline]
 verify: [click_far_object, click_look, click_use_creature, creature_equipment, creature_spell_damage, creature_spell_memorize, creature_spell_pick, creature_spell_touch, death_unconscious_band, dialog_trace_stale]
 generated:
@@ -36,3 +36,8 @@ merging; main's post-merge full suite caught the regression.
 
 ## Done when
 - `tools/harness.py --all` on main passes every scenario listed above.
+
+## Result (2026-12-07)
+- Not a regression: the baseline run was killed. `build/rebuild.log`: the DS1 suite started 18:45:09 and ended 18:49:12 with exit 4294967295 (-1) after 40 of 164 scenarios; the DS2 suite started 18:49:14 and died 8 s later with 0 reported. The 10 failures are all 18:47-18:48, GemRB exiting with code 1 mid-step and no crash line in `run.log` (e.g. creature_spell_damage: "no done event (crash? exit code 1)" right after its first dialog), the pattern of processes being killed. No worker stop (`work/workers.stop`) or force entry at that time; what killed them is not logged.
+- Rerun on this worktree's fresh DS1 build (main's sources, 438cf176 + docs): `harness.py --all -j 4 <the 10>` 10/10 passed in 56 s.
+- Root cause on our side: mainbuild files a regression task from an incomplete (killed) baseline: [baseline-skip-incomplete-run](/tasks/baseline-skip-incomplete-run.md). Main's baseline is requeued with `session.py rebuild` after this merge.
