@@ -3,7 +3,7 @@ type: task
 title: 'Combat: DS1 flank bonus and thief backstab from behind'
 description: 'DS1 gives +2 to hit when an attacker strikes from the direction the target was last hit from; a thief there with a small weapon gets another +2 and backstab damage. GemRB has no flank bonus and backstabs only from invisibility.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 4
 size: M
 parent: rules-ds-vs-bg2-audit
@@ -39,3 +39,15 @@ Backstab is split off: deciding "unaware" needs a sneak mode, and Hide in Shadow
 - p181, combat modifiers: "Rear attack +2".
 - p156, Shields: "A shield is useful only to protect the front and flanks of the user. Attacks from the rear or rear flanks cannot be blocked by a shield (exception: a shield slung across the back does help defend against rear attacks)." So "behind" is the rear and rear flanks; the side (flank) still gets the shield.
 - The Dexterity bonus is lost only to a backstab (p87), not to every rear attack: the earlier "and its Dexterity AC bonus" (written from memory) was wrong and is corrected above.
+
+## Needs the user: stock GemRB cannot do the rear attack (2026-12-08)
+The facing route needs an engine change, which the port cannot ship its own GemRB: players run a released one. Checked in GemRB `ship` (`gemrb/core/Scriptable/Actor.cpp`):
+- `Actor::GetToHit` (line 7004) adds dual-wield, ability, armour-proficiency, style, ranged-target +4, unarmed, racial-enemy, `tohit_vs_creature` and `IE_HITBONUS` terms. Nothing depends on where the attacker stands.
+- `Actor::GetDefense` (line 7129) drops the armour and shield AC only for `WEAPON_BYPASS` (and the Dexterity bonus only to an invisible backstabber). Nothing depends on facing.
+- `Actor::IsBehind` (line 10857) is the facing test wanted here: the target's orientation is within 2 steps of the attacker-to-target direction, 5 of 16 directions, about 112 degrees. That matches PHB p156's rear and rear flanks. But it is only called for backstab (lines 9627, 9697).
+- Data cannot stand in. No effect opcode gives to-hit or AC by relative position. Scripts can read the defender's facing (`IsRotation`, [gemrb-facts](/engine/gemrb-facts.md)) but not the attacker's angle to it (object rectangles are absolute area boxes). A script bonus would last a round, not one attack, and could not skip only the shield for one attacker. Player-ordered attacks run no deciding script at all.
+- DS1's own "last hit from" rule has the same problem: GemRB keeps no "last struck from" direction for a to-hit term either.
+
+Options:
+1. **Upstream PR** (recommended if the rule matters): an optional 2e rear-attack rule in GemRB's `GetToHit`/`GetDefense` using `IsBehind`: +2 to hit, the shield AC ignored, switched on by a game-type flag (e.g. a `gemrb.ini`/feature flag, off for the BG/IWD games). It needs a GemRB release before players get it. This means two tasks per the upstream workflow: the work task and the `-submit` task.
+2. **Drop it**: keep GemRB's rule (no rear bonus) and record it in the decisions row as a GemRB-way difference. Play effect is small: +2 to hit and a shield's 1 AC, only when a fighter gets behind a target.

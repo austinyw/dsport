@@ -12,7 +12,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Ready (no open dependencies)
 
-* [Combat: DS1 flank bonus and thief backstab from behind](combat-flank-backstab.md) - DS1 gives +2 to hit when an attacker strikes from the direction the target was last hit from; a thief there with a small weapon gets another +2 and backstab damage. GemRB has no flank bonus and backstabs only from invisibility. (P4, M)
 * [DS1: monster faction hostility, if DS1 has it (reuse the DS2 SPECIFIC mark)](ds1-faction-hostility.md) - DS2 groups fight each other (ds2-faction-infighting: SPECIFIC mark + DSCOMBAT faction blocks). Check whether DS1 has the same: rival groups in its allegiance bits (field 74) or DSUN.EXE, and scripted monster-vs-monster fights. If so, carry the DS2 mechanism over. (P4, M)
 * [DS2 AI: apply the heal-spell decision (Cure, Heal, Steal Breath) in DSCOMBAT](ds2-ai-heal-apply.md) - Carry out the user's answer in ds2-ai-heal-ally. DS2's combat AI has no ally-heal path. Either drop the heal part of the ds2-dscombat success test (follow the exe), or add a made-up ally-heal block for 171/195/211 and a weight for Steal Breath 143. (P4, S)
 * [ds2_allegiance: drop the one-PC workaround now that ship-install has the GetPC fix](ds2-allegiance-full-party.md) - ds2_allegiance runs with party 0 only because a PC killed ahead of a living one crashed GemRB; ship-install now has the GetPC(onlyAlive) fix, so check whether the scenario can use the full party again. (P4, S)
@@ -184,6 +183,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
+* [Combat: DS1 flank bonus and thief backstab from behind](combat-flank-backstab.md) - DS1 gives +2 to hit when an attacker strikes from the direction the target was last hit from; a thief there with a small weapon gets another +2 and backstab damage. GemRB has no flank bonus and backstabs only from invisibility. (P4, M)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
 
 ## Done
