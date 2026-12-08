@@ -278,11 +278,23 @@ def baseline_key(lay=paths.DS1):
     return {'build': b.get('commit'), 'a': (b.get('a') or {}).get('commit'), 'tests': r.stdout.split()}
 
 
-def read_baseline(lay=paths.DS1):
+def read_baseline(lay=paths.DS1, ext='json'):
     try:
-        return json.load(open(baseline_file(lay), encoding='utf-8'))
+        return json.load(open(baseline_file(lay, ext), encoding='utf-8'))
     except (OSError, ValueError):
         return None
+
+
+def complete(bl):
+    """True when baseline `bl` ran to the end: harness printed its 'N/M passed in' summary. A run killed partway
+    (baseline-skip-incomplete-run) reports the scenarios it was running as failures."""
+    return bool(bl) and ' passed in ' in (bl.get('summary') or '')
+
+
+def comparison_base(prev, last_complete):
+    """The baseline a new run is checked against: the previous one if it completed, else the last complete one
+    (saved beside it as baseline[-ds2].complete.json), else None (no check)."""
+    return prev if complete(prev) else last_complete if complete(last_complete) else None
 
 
 def history_file(lay=paths.DS1):
@@ -344,9 +356,12 @@ def run_baseline(lay=paths.DS1):
             'exit': r.returncode, 'summary': summary.strip(), 'failed': failed, 'flaky': flaky,
             'passed': sorted(n for n, v in first.items() if v == 'PASS'),
             'count': len(first), 'game': lay.name, 'head': head}
-    prev = read_baseline(lay)
+    prev = comparison_base(read_baseline(lay), read_baseline(lay, 'complete.json'))
     with open(baseline_file(lay), 'w', encoding='utf-8') as f:
         json.dump(data, f, indent=1)
+    if complete(data):
+        with open(baseline_file(lay, 'complete.json'), 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=1)
     with open(history_file(lay), 'a', encoding='utf-8') as f:
         f.write(json.dumps({k: data[k] for k in ('at', 'head', 'failed', 'flaky', 'summary')}) + '\n')
     with open(baseline_file(lay, 'txt'), 'w', encoding='utf-8') as f:
@@ -483,7 +498,12 @@ def commit_task(path):
 
 
 def report_regression(lay, prev, now, commit=True):
-    """File one P1 task when baseline `now` lost scenarios that passed in `prev`; returns its path or None."""
+    """File one P1 task when baseline `now` lost scenarios that passed in `prev`; returns its path or None. An
+    incomplete `now` (killed run) files none: its failures are the scenarios the kill cut short."""
+    if not complete(now):
+        log(f'baseline {lay.name}: incomplete run, no regression check (the next complete run compares with the '
+            f'last complete baseline)')
+        return None
     lost = lost_scenarios(prev, now)
     if not lost:
         return None
@@ -659,8 +679,32 @@ def _selftest_regression():
         q_prev = dict(prev, passed=list(prev['passed']) + [q_name])
         if lost_scenarios(q_prev, {'game': 'ds1', 'count': 5, 'failed': [q_name]}) != []:
             bad.append(f'lost_scenarios did not ignore {q_name} from tests/quarantine.json')
-        if report_regression(paths.DS1, q_prev, {'game': 'ds1', 'count': 5, 'failed': [q_name]}, commit=False) is not None:
+        if report_regression(paths.DS1, q_prev, {'game': 'ds1', 'count': 5, 'failed': [q_name],
+                                                 'summary': '4/5 passed in 9s'}, commit=False) is not None:
             bad.append(f'report_regression filed a task for quarantined {q_name}')
+    # baseline-skip-incomplete-run: a killed run files nothing and is never the comparison base
+    done = {'summary': '164/164 passed in 809s (-j4, 8 lib)'}
+    killed = {'summary': 'incomplete (killed?): exit 4294967295, 40 scenarios reported, no summary line'}
+    if not complete(done) or complete(killed) or complete(None) or complete({}):
+        bad.append('complete() misreads a summary')
+    full, part = dict(prev, **done), dict(prev, **killed)
+    for p, last, want in ((full, None, full), (part, full, full), (part, None, None), (part, part, None),
+                          (None, full, full), (full, dict(full, head='older'), full)):
+        if comparison_base(p, last) is not want:
+            bad.append(f'comparison_base({p and p["summary"]}, {last and last["summary"]}) is not {want and "it"}')
+    lose_b = {'game': 'ds1', 'count': 4, 'failed': ['b'], 'head': 'h1', 'at': 't1'}
+    global write_regression_task
+    real_write = write_regression_task
+    with tempfile.TemporaryDirectory() as d:
+        write_regression_task = lambda lay, lost, slugs, p, n: real_write(lay, lost, slugs, p, n, d)
+        try:
+            if report_regression(paths.DS1, full, dict(lose_b, **killed), commit=False) is not None:
+                bad.append('report_regression filed a task for an incomplete run')
+            got = report_regression(paths.DS1, full, dict(lose_b, summary='3/4 passed in 9s'), commit=False)
+            if not got or 'verify: [b]' not in open(got, encoding='utf-8').read():
+                bad.append(f'report_regression on a complete run that lost b: {got}')
+        finally:
+            write_regression_task = real_write
     subj = ["Merge branch 'task/x-one'", 'task board after merging x-one', "Merge branch 'task/y-two' into main",
             "Merge branch 'task/x-one'", 'feat: z']
     if slugs_from_subjects(subj) != ['x-one', 'y-two']:
