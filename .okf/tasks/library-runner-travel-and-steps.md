@@ -8,7 +8,7 @@ parent: library-runner-logic-suite
 priority: 3
 size: M
 depends_on: [/tasks/library-runner-logic-suite.md]
-touches: [tools/lib_ticks/logic_runner.cpp, tools/lib_ticks.py, tests/scenarios]
+touches: [tools/lib_ticks/logic_runner.cpp, tools/lib_ticks.py, tests/scenarios, tests/scenarios/ds2_death_clone_loot.json, tests/scenarios/ds2_death_give.json, tests/scenarios/ds2_pc_death.json]
 tags: [harness, testing, performance, gemrb]
 generated:
   by: antigravity/gemini

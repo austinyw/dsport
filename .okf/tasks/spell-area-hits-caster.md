@@ -7,7 +7,7 @@ task_state: open
 priority: 7
 size: S
 depends_on: [/tasks/creature-spell-area-score.md]
-touches: [tools/spells.py, tests/scenarios/]
+touches: [tools/spells.py, tests/scenarios/spell_area_fireball.json]
 tags: [creatures, spells]
 generated:
   by: claude-code/claude-opus-5-5

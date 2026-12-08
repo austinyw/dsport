@@ -8,7 +8,7 @@ parent: options-menu-display
 priority: 5
 size: M
 depends_on: [/tasks/options-menu-display.md]
-touches: [gemrb/GUIScripts/darksun/DSPauseMenu.py, gemrb/GUIScripts/darksun/DSOptions.py, tests/scenarios/]
+touches: [gemrb/GUIScripts/darksun/DSPauseMenu.py, gemrb/GUIScripts/darksun/DSOptions.py, tests/scenarios/, tests/scenarios/options_display.json]
 tags: [ui, options]
 generated:
   by: claude-code/claude-opus-5-5

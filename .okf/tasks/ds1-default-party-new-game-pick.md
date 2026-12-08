@@ -8,7 +8,7 @@ parent: ds1-starting-party-vs-captures
 priority: 6
 size: S
 depends_on: []
-touches: [gemrb/GUIScripts/darksun/Start.py, gemrb/pregens/parties.txt, tests/scenarios/]
+touches: [gemrb/GUIScripts/darksun/Start.py, gemrb/pregens/parties.txt, tests/scenarios/start_menu.json, tests/scenarios/pregen_party.json]
 tags: [ds1, chargen, fidelity, needs-decision]
 generated:
   by: claude-code/claude-opus-5-5
