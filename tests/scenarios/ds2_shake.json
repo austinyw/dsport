@@ -1,5 +1,6 @@
 {
   "name": "ds2_shake",
+  "runner": "lib",
   "about": "DS2 REQUEST 27 SHAKE (task ds2-request-codes-rest, .okf/reference/ds2-request-codes.md): D2RG38's move trigger Move55 (D2RG3801, GPL 82@0x0001, Entered(Player1)) sets GF213 and shakes the screen, REQUEST(27, gname[7], 34, 33) -> ScreenShake([6.6],33) (amplitude 3, axis mode 4: both). pre_globals sets DS_AREA=1056 to skip D2RG38's area-init FadeFromColor([20.0],0), which hits a GemRB GlobalTimer::DoFadeStep unsigned underflow freeze under frame hitches (task upstream-fadefromcolor-underflow); Move55 is a static proximity trigger independent of area init. debugmode 8 logs every executed action.",
   "game": "ds2",
   "start": {

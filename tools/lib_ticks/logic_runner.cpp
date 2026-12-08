@@ -7,17 +7,20 @@
 //                SCN name                 start a scenario: a new game (Interface::LoadGame(nullptr))
 //                PARTY n                  0: the demo protagonist; n: pregen party n (dspregen.2da rows)
 //                PREGLOBAL name value     SetGlobal before any script runs
-//                AREA area x y            load the area, move the party there (x y -1: keep positions)
+//                AREA area x y            load the area, move the party there (x y -1: keep positions; area
+//                                         empty: the game's start area, where the party joined)
 //                GLOBAL name value        SetGlobal after the travel (start.globals)
 //                ITEM res                 CreateItem on Player1 (start.items)
 //                DO who action            GameScript::ExecuteString on Player<who> (0: the area)
+//                PARTYDO action           the same on every party member ("move", "jump" steps)
 //                TICKS n                  step n game ticks (15 a second)
 //                UNTIL n trigger          step ticks until the trigger holds (area context), at most n
 //                EXPECT label trigger     evaluate the trigger now (area context)
 //                WATCH name               print this global at END (scenario "watch")
 //                END                      the scenario is over
 //   [first]    index of the first SCN to run (tools/lib_runner.py restarts after a crash with the next one)
-// Prints "RUN ..." lines: scn, expect ok/FAIL, until ok/TIMEOUT, error, crash, end (with times).
+// Prints "RUN ..." lines: scn, area, travel (a later area's actors given their map), expect ok/FAIL,
+// until ok/TIMEOUT, error, crash, end (with times).
 //
 // One tick is what GlobalTimer::Update does when the game is not fading or in a frozen dialog
 // (UpdateFog, UpdateEffects, UpdateProjectiles, AdvanceTime(1), RealTime++), then Game::UpdateScripts
@@ -30,6 +33,7 @@
 #include "GameScript/GameScript.h"
 #include "GameScript/GSUtils.h"
 #include "GUI/GameControl.h"
+#include "GlobalTimer.h"
 #include "Interface.h"
 #include "InterfaceConfig.h"
 #include "Logging/Loggers/Stdio.h"
@@ -97,6 +101,22 @@ struct UpdateScriptsTag {
 	friend type Member(UpdateScriptsTag);
 };
 template struct MemberOf<UpdateScriptsTag, &Interface::update_scripts>;
+// GlobalTimer's fade and shake state (private): the runner steps the fade as GlobalTimer::DoFadeStep does,
+// without its WindowManager writes (no window manager in library mode). See LibTimerStep.
+#define GLOBALTIMER_MEMBER(Tag, Type, name) \
+	struct Tag { \
+		using type = Type GlobalTimer::*; \
+		friend type Member(Tag); \
+	}; \
+	template struct MemberOf<Tag, &GlobalTimer::name>;
+GLOBALTIMER_MEMBER(FadeToCounterTag, tick_t, fadeToCounter)
+GLOBALTIMER_MEMBER(FadeToFactorTag, unsigned short, fadeToFactor)
+GLOBALTIMER_MEMBER(FadeOutFallbackTag, tick_t, fadeOutFallback)
+GLOBALTIMER_MEMBER(FadeFromCounterTag, tick_t, fadeFromCounter)
+GLOBALTIMER_MEMBER(FadeFromMaxTag, tick_t, fadeFromMax)
+GLOBALTIMER_MEMBER(FadeFromFactorTag, unsigned short, fadeFromFactor)
+GLOBALTIMER_MEMBER(ShakeCounterTag, int, shakeCounter)
+#undef GLOBALTIMER_MEMBER
 
 static double Seconds(Clock::time_point since)
 {
@@ -178,13 +198,152 @@ static bool InstallGameClock()
 	return stl == 2;
 }
 
+// Map::InitActors returns at once in library mode (core/Map.cpp, UseAsLibrary), so a loaded area's own actors
+// have no map: GetCurrentArea() is null and Map::UpdateScripts skips them. Do what InitActors does, for the
+// start area (Runner::Area) and for every area the party travels to later (TickOnce: LeaveAreaLUA and the
+// like load it inside a tick). Returns how many actors it gave a map.
+static int AdoptActors(Map* map)
+{
+	int n = 0;
+	for (int i = map->GetActorCount(true); i--;) {
+		Actor* actor = map->GetActor(i, true);
+		if (actor && actor->GetCurrentArea() != map) {
+			actor->SetMap(map);
+			map->MarkVisited(actor);
+			n++;
+		}
+	}
+	return n;
+}
+
+// Map::InitActors without its library-mode early return. A travel (LeaveAreaLUA -> MoveBetweenAreasCore) loads
+// the new area inside Game::UpdateScripts, whose map loop then gives the new map its first update at once; a
+// just-loaded area's script runs on that first tick only (Scriptable::TickScripting), then every 16. In the game
+// Game::LoadMap has called InitActors by then; in library mode the actors would still have no map, so that run
+// sees InMyArea/Exists of the area's creatures false (D2RG44's init missed its block and waited ~50 ticks).
+// InstallInitActors points the exported Map::InitActors at this, the way InstallGameClock swaps the clock.
+static void LibInitActors(Map* map)
+{
+	AdoptActors(map);
+}
+
+static bool InstallInitActors()
+{
+	HMODULE coreDll = GetModuleHandleA("gemrb_core.dll");
+	auto* fn = coreDll ? reinterpret_cast<BYTE*>(GetProcAddress(coreDll, "?InitActors@Map@GemRB@@QEAAXXZ")) : nullptr;
+	if (!fn) return false;
+	if (fn[0] == 0xE9) { // an incremental-link jump stub: patch the body it jumps to
+		INT32 rel;
+		std::memcpy(&rel, fn + 1, 4);
+		fn += 5 + rel;
+	}
+	// mov rax, LibInitActors; jmp rax (x64: a member function's this arrives in rcx, as LibInitActors' map)
+	BYTE stub[12] = { 0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xE0 };
+	auto target = reinterpret_cast<ULONG_PTR>(&LibInitActors);
+	std::memcpy(stub + 2, &target, sizeof(target));
+	DWORD old;
+	if (!VirtualProtect(fn, sizeof(stub), PAGE_EXECUTE_READWRITE, &old)) return false;
+	std::memcpy(fn, stub, sizeof(stub));
+	VirtualProtect(fn, sizeof(stub), old, &old);
+	FlushInstructionCache(GetCurrentProcess(), fn, sizeof(stub));
+	return true;
+}
+
+// The area the viewport was last centred in: after a travel, centre it on Player1 in the new area, as the
+// game view follows the party (the harness sets SF_CENTERONACTOR). Actors inside it always get a script update.
+static Map* viewArea = nullptr;
+
+static void FollowParty(Game* game)
+{
+	Map* cur = game->GetCurrentArea();
+	if (!cur) return;
+	int adopted = AdoptActors(cur);
+	if (cur != viewArea && game->GetPartySize(false)) {
+		core->GetGameControl()->MoveViewportTo(game->GetPC(0, false)->Pos, true);
+		if (viewArea) {
+			std::printf("RUN travel %s actors=%d\n", cur->GetScriptRef().c_str(), adopted);
+		}
+		viewArea = cur;
+	}
+}
+
+// Map::DrawMap's part that is logic: it advances every actor's animations (and VVC overlays), visible
+// or not. The stance switches that wait for an animation's end (IE_ANI_DIE -> TWITCH, the attack's hit
+// frame) happen in Actor::UpdateActorState on the next tick, as in the game.
+static void AdvanceAnimations(Game* game)
+{
+	Map* cur = game->GetCurrentArea();
+	if (!cur) return;
+	for (int i = 0, n = cur->GetActorCount(true); i < n; ++i) {
+		Actor* actor = cur->GetActor(i, true);
+		if (actor) actor->UpdateDrawingState();
+	}
+}
+
+// GlobalTimer::UpdateViewport for one tick: the viewport pan and shake (DoStep) and the fade (DoFadeStep, whose
+// WindowManager::FadeColor writes are left out). Returns true while a fade or shake is on: then
+// GlobalTimer::Update runs no scripts and advances no game time. Without this a fade never ended in the runner,
+// and Scriptable::ProcessActions, which stops after each action while IsFading(), ran a response one action per
+// tick (D2RG44's arrival block, FadeToColor first, took ~50 ticks instead of 2).
+static bool LibTimerStep(GlobalTimer& t)
+{
+	t.DoStep(1);
+	tick_t& fadeTo = t.*Member(FadeToCounterTag());
+	tick_t& fallback = t.*Member(FadeOutFallbackTag());
+	tick_t& fadeFrom = t.*Member(FadeFromCounterTag());
+	const tick_t fadeFromMax = t.*Member(FadeFromMaxTag());
+	const bool shaking = t.*Member(ShakeCounterTag()) != 0;
+	if (fallback > 0) {
+		--fallback;
+		if (fallback == 0) { // DoFadeStep: no fade out was scheduled, clear the fade colour and stop here
+			return t.IsFading() || shaking;
+		}
+	}
+	if (fadeTo) {
+		if (fallback > 0) ++fallback;
+		if (1 > fadeTo) {
+			fadeTo = 0;
+			t.*Member(FadeToFactorTag()) = 1;
+		} else {
+			fadeTo -= 1;
+		}
+	} else if (fadeFrom < fadeFromMax) {
+		if (1 >= fadeFromMax - fadeFrom) {
+			fadeFrom = fadeFromMax;
+			t.*Member(FadeFromFactorTag()) = 1;
+		} else {
+			fadeFrom += 1;
+		}
+	}
+	return t.IsFading() || t.*Member(ShakeCounterTag());
+}
+
 static void TickOnce(void*)
 {
 	gameClock++;
+	{
+		// Interface::GameLoop, before the scripts: the current area becomes the first selected PC's
+		// (GameControl::ChangeMap), so a LeaveAreaLUA on Player1 takes the game to the new area. Nobody is
+		// selected in the runner (EnterGame's selection is GUI script): Player1 stands in.
+		Game* game = core->GetGame();
+		const Actor* lead = core->GetFirstSelectedPC(true);
+		if (!lead && game->GetPartySize(false)) lead = game->GetPC(0, false);
+		if (lead) core->GetGameControl()->ChangeMap(lead, false);
+	}
+	FollowParty(core->GetGame());
 	const GameControl* gc = core->GetGameControl();
 	core->*Member(UpdateScriptsTag()) = !(gc && (gc->GetDialogueFlags() & DF_FREEZE_SCRIPTS));
 	Game* game = core->GetGame();
 	Map* cur = game->GetCurrentArea();
+	if (LibTimerStep(core->timer)) {
+		// GlobalTimer::Update while fading or shaking: no scripts and no game time, only the fog (once the
+		// fade-out is over), the projectiles of a shake, and RealTime. The animations still advance (DrawMap).
+		if (cur && !(core->timer.*Member(FadeToCounterTag()))) cur->UpdateFog();
+		if (cur && core->timer.*Member(ShakeCounterTag())) cur->UpdateProjectiles();
+		game->RealTime++;
+		AdvanceAnimations(game);
+		return;
+	}
 	if (cur) {
 		cur->UpdateFog(); // the visibility map: Map::SetPriority activates only actors on visible cells
 		cur->UpdateEffects();
@@ -192,17 +351,21 @@ static void TickOnce(void*)
 	}
 	game->AdvanceTime(1);
 	game->RealTime++;
+	bool frozenBefore = gc && (gc->GetDialogueFlags() & DF_FREEZE_SCRIPTS);
 	game->UpdateScripts();
-	// Map::DrawMap's part that is logic: it advances every actor's animations (and VVC overlays), visible
-	// or not. The stance switches that wait for an animation's end (IE_ANI_DIE -> TWITCH, the attack's hit
-	// frame) happen in Actor::UpdateActorState on the next tick, as in the game.
-	cur = game->GetCurrentArea();
-	if (cur) {
-		for (int i = 0, n = cur->GetActorCount(true); i < n; ++i) {
-			Actor* actor = cur->GetActor(i, true);
-			if (actor) actor->UpdateDrawingState();
-		}
+	// TextScreen() pauses the game and sets EF_TEXTSCREEN; Interface::HandleEvents then runs
+	// TextScreen.StartTextScreen, which the runner's stub does not. With the test cfg's SkipIntroVideos the port's
+	// script skips a sequence (DS2's D2INTRO, the new game's first script line) and unpauses at once
+	// (GamePause(0, 3)); a picture screen holds while the game is paused, so no game time passes either way.
+	if (core->EventFlag & EF_TEXTSCREEN) {
+		core->ResetEventFlag(EF_TEXTSCREEN);
+		core->SetPause(PauseState::Off, PF_QUIET | PF_FORCED);
+		std::printf("RUN textscreen %s closed\n", game->TextScreen.c_str());
+	} else if (gc && !frozenBefore && (gc->GetDialogueFlags() & DF_FREEZE_SCRIPTS)) {
+		std::printf("RUN frozen gametime=%u dialog=%d\n", unsigned(game->GameTime), int(gc->InDialog()));
 	}
+	FollowParty(game); // a travel in this tick: the new area's actors get their map before they draw
+	AdvanceAnimations(game);
 }
 
 struct ExecCtx {
@@ -291,6 +454,7 @@ struct Runner {
 
 	void NewGame()
 	{
+		viewArea = nullptr;
 		core->LoadGame(nullptr, static_cast<GAMVersion>(0));
 		if (!core->GetGame()) {
 			std::printf("RUN crash %s: no game loaded\n", scn.c_str());
@@ -340,21 +504,20 @@ struct Runner {
 		if (!slot) Error("no pregen party " + std::to_string(party));
 	}
 
-	void Area(const std::string& area, int x, int y)
+	// area "": the game's own start, as a scenario without start.area gets it: the party joined with
+	// JP_INITPOS (Game::InitActorPos: startare.2da's area, startpos.2da's points), so Player1's AreaName
+	void Area(std::string area, int x, int y)
 	{
 		Game* game = core->GetGame();
+		if (area.empty()) {
+			area = game->GetPartySize(false) ? game->GetPC(0, false)->AreaName.c_str() : game->CurrentArea.c_str();
+		}
 		Map* map = game->GetMap(ResRef(area), true);
 		if (!map) {
 			Error("area " + area + " did not load");
 			return;
 		}
-		// Map::InitActors returns early in library mode, so the area's own actors have no map (GetCurrentArea()
-		// is null) and Map::UpdateScripts skips them: do what it does. An area a script travels to later
-		// stays like that.
-		for (int i = map->GetActorCount(true); i--;) {
-			Actor* actor = map->GetActor(i, true);
-			if (actor->GetCurrentArea() != map) actor->SetMap(map);
-		}
+		AdoptActors(map); // Map::InitActors' work, skipped in library mode
 		for (int i = 0; i < game->GetPartySize(false); i++) {
 			Actor* pc = game->GetPC(i, false);
 			pc->AreaName = ResRef(area);
@@ -366,6 +529,8 @@ struct Runner {
 		if (game->GetPartySize(false)) {
 			core->GetGameControl()->MoveViewportTo(game->GetPC(0, false)->Pos, true);
 		}
+		viewArea = game->GetCurrentArea();
+		std::printf("RUN area %s\n", area.c_str());
 	}
 
 	void End()
@@ -402,9 +567,17 @@ struct Runner {
 				return;
 			}
 			Exec(who, a[1]);
+		} else if (op == "PARTYDO") { // the "move" and "jump" steps: DSHarness runs the action on every PC
+			Game* game = core->GetGame();
+			for (int i = 1; i <= game->GetPartySize(false); i++) {
+				Exec(Who(i), cmd[1]);
+			}
 		} else if (op == "INFO") { // debugging: why does an actor (not) run its scripts
 			Map* map = core->GetGame()->GetCurrentArea();
 			Actor* a = map ? map->GetActorByScriptName(ieVariable(cmd[1])) : nullptr;
+			if (!a && cmd[1].rfind("Player", 0) == 0) { // a party member by slot
+				a = core->GetGame()->FindPC(static_cast<unsigned int>(std::atoi(cmd[1].c_str() + 6)));
+			}
 			if (!a) {
 				std::printf("RUN info %s: none\n", cmd[1].c_str());
 				return;
@@ -417,6 +590,11 @@ struct Runner {
 			CharAnimations* ca = a->GetAnims();
 			const auto* parts = ca ? ca->GetAnimation(a->GetStance(), a->GetOrientation()) : nullptr;
 			const Animation* first = parts && !parts->empty() ? parts->at(0).get() : nullptr;
+			const GameControl* gc = core->GetGameControl();
+			std::printf("RUN info dialog=%d flags=%x cutscene=%d area %s ticks=%u scriptticks=%u idle=%u action=%d id=%u\n",
+				    gc->InDialog(), unsigned(gc->GetDialogueFlags()), int(core->InCutSceneMode()),
+				    map->GetScriptRef().c_str(), unsigned(map->Ticks), unsigned(map->ScriptTicks), unsigned(map->IdleTicks),
+				    map->GetCurrentAction() != nullptr, unsigned(map->GetGlobalID()));
 			std::printf("RUN info %s: anims=%d frame=%d/%d end=%d\n", cmd[1].c_str(), ca != nullptr,
 				    first ? int(first->GetCurrentFrameIndex()) : -1, first ? int(first->GetFrameCount()) : -1,
 				    first ? int(first->endReached) : -1);
@@ -464,6 +642,11 @@ int main(int argc, char** argv)
 		std::fprintf(stderr, "logic_runner: cannot replace the core's clock imports\n");
 		return 2;
 	}
+	if (!InstallInitActors()) {
+		std::fprintf(stderr, "logic_runner: cannot find Map::InitActors in gemrb_core.dll\n");
+		return 2;
+	}
+	std::printf("RUN initactors patched\n");
 	auto tInit = Clock::now();
 	const char* cfgArgv[] = { "logic_runner", "-c", argv[1] };
 	auto cfg = LoadFromArgs(3, const_cast<char**>(cfgArgv));
