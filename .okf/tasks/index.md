@@ -8,11 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 89c0f207: **1568** untranslated GPL sites (no change since 65d9863f); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 89c0f207: **4403** untranslated GPL sites (no change since c8d69e19); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 744 of 952 tasks done (+9 done, +9 filed since 2026-12-07); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
-
-## In progress
-
-* [session.py finish: refuse a merge while the task file still says in-progress](finish-requires-done-state.md) - finish merged seven branches whose task file still said task_state: in-progress, leaving them on the board as stalled work after the claim was gone. (P4, S)
+* **Progress**: 745 of 952 tasks done (+10 done, +9 filed since 2026-12-07); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -610,6 +606,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: USE triggers on unplaced objects 2975/2976](ds2-unplaced-use-triggers.md) - D2RG44/D2RG45 register CREATE_USE_TRIGGER handlers on objects 2975 and 2976, which no region places (GPL 123@0x00e4/0x02a9, GPL 324@0x08d5, GPL 325@0x0cbb); find in DS2 DSUN.EXE what these ids are (pseudo-objects? runtime clones?) and translate the handlers. (P4, M)
 * [DS2 REQUEST 38/49 facing: scenario check of translated VIEW_CELL and Face](ds2-view-facing-probe.md) - ds2_request_codes covers FADE, SPEECH and SET_ALLEGIANCE through translated scripts; VIEW_CELL (MoveViewPoint) and SET_FIELD 32 (Face) still have no scenario that reads their effect. (P4, S)
 * [Push and open the PR: IsDualClassedDetailed scans all set MULTI bits](dualclass-upstream-mr-submit.md) - The user pushes pr-dualclass-upstream-mr and opens the issue and PR prepared by dualclass-upstream-mr; a short session records the links. (P4, XS)
+* [session.py finish: refuse a merge while the task file still says in-progress](finish-requires-done-state.md) - finish merged seven branches whose task file still said task_state: in-progress, leaving them on the board as stalled work after the claim was gone. (P4, S)
 * [G1570001 transition explosion](g1570001-forks.md) - G1570001 has 1,416 states and 33,199 transitions (9.5 MB), one state with 2,032: the translator forks on many variable values. (P4, M)
 * [DS1 translation gap: CLONE / TRAP / PLACE_OBJECT at a computed cell or of a computed object (68 sites)](gap-clone-computed-cell.md) - CLONE at a cell held in lnum/gname (51), CLONE of NUMTONAME(lnum) (12), TRAP and PLACE_OBJECT at a computed cell (5). (P4, M)
 * [DS1 translation gap: DAMAGE and PHYS_DAMAGE (37 sites)](gap-damage.md) - PHYS_DAMAGE(obj, 1000) kills (15 of 21); DAMAGE(gname[5], lnum) hurts the active PC by a computed amount (16). (P4, S)
