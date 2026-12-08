@@ -6,13 +6,13 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at bfb140a0: **1568** untranslated GPL sites (no change since 35d8181c); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at bfb140a0: **4403** untranslated GPL sites (no change since 35d8181c); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 737 of 948 tasks done (+2 done, +5 filed since 2026-12-07); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 08724d9a: **1568** untranslated GPL sites (no change since bfb140a0); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 08724d9a: **4403** untranslated GPL sites (no change since bfb140a0); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
+* **Progress**: 738 of 949 tasks done (+3 done, +6 filed since 2026-12-07); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
-* [Rest only at DS1 fire rings, with DS1's healing](rest-fire-rings-healing.md) - DS1 rests only at a fire ring, and its rest casts the party's cure spells rather than healing everyone to full. The port lets the party rest in every area, and GemRB's rest heals to full. (P3, M)
+* [DS1: does object 1310 (a "Bag" drawn as a fire ring) rest the party?](ds1-fire-ring-object-1310.md) - Object 1310 uses the fire ring sprite (OJFF BMP 158, like the Rest icon 1307) but is named "Bag", and is placed 4 times (regions 1C, 1E twice, 29). The port rests only at 1307. Find in DSUN.EXE which objects start a camp, and give 1310 the rest info point if DS1 rests there. (P3, S)
 * [Round-trip test](round-trip-test.md) - Plaintext-pipeline step 4: extract → compile → decompile/compare round trip. (P3, M)
 * [Combat: a natural 20 hits but does not double damage (DS1)](combat-crit-no-double.md) - In DS1 a natural 20 always hits and a natural 1 always misses, with no damage doubling. GemRB doubles the damage on a natural 20. (P4, S)
 * [Combat: DS1 flank bonus and thief backstab from behind](combat-flank-backstab.md) - DS1 gives +2 to hit when an attacker strikes from the direction the target was last hit from; a thief there with a small weapon gets another +2 and backstab damage. GemRB has no flank bonus and backstabs only from invisibility. (P4, M)
@@ -488,6 +488,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Remove the Dark Sun junctions left in the workspace root](remove-game-junctions.md) - gemrb-folder-layout moved the games to D:\Downloads\gemrb\games and left junctions at the old paths for branches made before the move. Remove them once no such branch is left. (P3, S)
 * [Remove the OKF update log](remove-okf-log.md) - log.md stopped on 2026-11-24 and nothing reads it; change history lives in git and the task concepts. (P3, S)
 * [Resting advances the DS clock by DS hours](rest-advances-ds-clock.md) - GemRB rest adds 8 IE hours = 36,000 ticks = 1 DS hour on the DS clock timers; DS rest adds 8 DS hours. Long DS waits (GPL 136: 8 h 05 min) need eight rests. (P3, S)
+* [Rest only at DS1 fire rings, with DS1's healing](rest-fire-rings-healing.md) - DS1 rests only at a fire ring, and its rest casts the party's cure spells rather than healing everyone to full. The port lets the party rest in every area, and GemRB's rest heals to full. (P3, M)
 * [Review conditions assumed true](review-assumed-true-paths.md) - Over 32 paths, area-script conditions are assumed true (43 cases); check each. (P3, S)
 * [Sessions build and run the suite only when the task needs it](scoped-baseline.md) - session.py start says from the task's touches whether a game build is needed, and main's background rebuilder runs harness.py --all once per game + scenario state, so sessions read that baseline instead of each running it. (P3, M)
 * [Why vcpkg's SDL2.dll breaks the harness's clicks](sdl2-vcpkg-clicks.md) - Our GemRB source build with vcpkg's SDL 2.0.22 fails all 13 click scenarios (mouse stuck at the window's top left on the hidden desktop); the shipped SDL2.dll of the same version passes. Find the difference and whether real play is affected. (P3, M)

@@ -1414,6 +1414,19 @@ def write_usewith_dialogs(ctx, src_dir, assign):
     return n_changed, n_written
 
 
+REST_ICON = 1307      # DS1's fire ring, item "Rest icon": DSUN.EXE rests the party on its USE, no GPL handler
+
+
+def rest_ring_block():
+    """The info-point block of a DS1 fire ring (rest-fire-rings-healing): a PC that walked to it rests the party.
+    DS1 rests only there (manual p5, "Safe places to rest are depicted by a fire ring"); the areas lack
+    AT_CAN_REST_INDOORS (formats.Area), so the Rest button refuses elsewhere, while RestParty() has no checks.
+    The trigger tests are those of the other object info points (units_baf)."""
+    return ('// the fire ring (object 1307, "Rest icon"): rest here (DS1 manual p5)\n'
+            'IF\n  WalkedToTrigger([ANYONE])\n  ObjectActionListEmpty(LastTrigger)\n  Range(LastTrigger,5)\n'
+            'THEN\n  RESPONSE #100\n    RestParty()\nEND\n')
+
+
 def object_boxes(a, scale, oid):
     """Area pixel polygons of the placements of object `oid` in area `a` (its sprite's box, clamped to the crop)."""
     x0, y0, x1, y1 = a.crop
@@ -2084,6 +2097,10 @@ def translate_inits(ctx, regions, src_dir):
         rs &= {k for k in set(rs) if C.mirror_key_var(oid, k) in read}
         if rs:
             blocks.setdefault(('actor', oid), []).append((-6, mirror_blocks(ctx, oid)))
+    if ctx.game == 'ds1':                   # the fire rings: clicking one rests the party (rest_ring_block)
+        for rid, a in ctx.areas.items():
+            if ('click', (rid, REST_ICON)) not in blocks and object_boxes(a, ctx.scale, REST_ICON):
+                blocks[('click', (rid, REST_ICON))] = [(0, rest_ring_block())]
     out = {}
     written = set(ctx.dialogs)
     for (host, k), bl in blocks.items():
