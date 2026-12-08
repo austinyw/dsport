@@ -9,7 +9,7 @@ priority: 3
 size: XS
 depends_on: [/tasks/upstream-sdl-movie-hang.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+tags: [gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T23:59:00Z

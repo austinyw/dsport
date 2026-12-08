@@ -8,7 +8,7 @@ priority: 2
 size: XS
 depends_on: [/tasks/upstream-bcs-trigger-id-bounds-review.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+tags: [gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-05T02:00:00Z

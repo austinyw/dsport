@@ -9,7 +9,7 @@ priority: 4
 size: XS
 depends_on: [/tasks/upstream-live-tests-windows.md]
 touches: [.okf/reference/gemrb-reference.md, .okf/tasks/upstream-live-tests-windows-submit.md]
-tags: [gemrb, upstream, tests, claude-only]
+tags: [gemrb, upstream, tests]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T21:00:00Z

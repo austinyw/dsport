@@ -8,7 +8,7 @@ priority: 4
 size: XS
 depends_on: [/tasks/upstream-fullscreen-window-size.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, display, claude-only]
+tags: [gemrb, upstream, display]
 generated:
   by: claude-code/claude-fable-5-2
   at: 2026-12-01T22:10:00Z

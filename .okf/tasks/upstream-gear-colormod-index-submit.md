@@ -3,13 +3,13 @@ type: task
 title: 'Push and open the PR: gear colour modifications tint the wrong palette'
 description: 'The user pushes pr-gear-colormod-index (stacked on pr-gear-palette-shift) and opens the issue and PR prepared by upstream-gear-colormod-index; a short session records the links.'
 status: draft
-task_state: open
+task_state: needs-user
 parent: upstream-gear-colormod-index
 priority: 7
 size: XS
 depends_on: [/tasks/upstream-gear-colormod-index.md, /tasks/upstream-gear-palette-shift-submit.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+tags: [gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T00:00:00Z

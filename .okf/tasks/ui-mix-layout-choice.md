@@ -9,7 +9,7 @@ priority: 4
 size: XS
 depends_on: [/tasks/ui-mix-layout.md]
 touches: [.okf/ideas/ui-mix.md]
-tags: [ui, design, claude-only]
+tags: [ui, design]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-06T06:00:00Z

@@ -8,7 +8,7 @@ priority: 2
 size: S
 depends_on: []
 touches: [.claude/settings.json, tools/hooks/claude_guard.py, CLAUDE.md]
-tags: [workflow, claude-only]
+tags: [workflow]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-01T00:00:00Z

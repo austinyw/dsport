@@ -9,7 +9,7 @@ priority: 4
 size: M
 depends_on: []
 touches: [tools/harness.py]
-tags: [harness, performance, investigation, claude-only]
+tags: [harness, performance, investigation]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T20:00:00Z

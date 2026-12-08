@@ -10,7 +10,7 @@ priority: 9
 size: XS
 depends_on: [/tasks/upstream-win32-opendir-long-path-leak.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+tags: [gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-06T00:00:00Z

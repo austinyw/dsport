@@ -3,12 +3,12 @@ type: task
 title: 'Push and open the PR: text object and string parameters stop at the end of the string'
 description: 'The user pushes pr-text-param-blind-skips and opens the issue and PR prepared by upstream-text-param-blind-skips; a short session records the links.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 4
 size: XS
 depends_on: [/tasks/upstream-text-param-blind-skips.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+tags: [gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T00:00:00Z

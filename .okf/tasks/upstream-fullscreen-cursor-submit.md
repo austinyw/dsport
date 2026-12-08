@@ -8,7 +8,7 @@ priority: 3
 size: XS
 depends_on: [/tasks/upstream-fullscreen-cursor.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, display, input, claude-only]
+tags: [gemrb, upstream, display, input]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-01T12:00:00Z

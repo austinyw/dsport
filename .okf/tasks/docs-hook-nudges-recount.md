@@ -10,7 +10,7 @@ wait_since: '2026-12-04 01:44:42'
 size: S
 depends_on: [/tasks/docs-hook-nudges-adoption.md]
 touches: [tools/hooks/claude_guard.py]
-tags: [workflow, docs, hooks, audit, claude-only]
+tags: [workflow, docs, hooks, audit]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T15:00:00Z

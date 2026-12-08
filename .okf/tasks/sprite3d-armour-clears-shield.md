@@ -8,7 +8,7 @@ priority: 7
 size: S
 depends_on: [/tasks/sprite3d-equipment-overlays.md]
 touches: [tools/items.py]
-tags: [sprites, items, equipment, claude-only]
+tags: [sprites, items, equipment]
 verify_none: the proving scenario pilot/sprite3d_armour_shield needs locally rendered sprite3d BAMs, so it is not in --all and has no receipt; it was run by hand (see Result), and --all guards the rest
 generated:
   by: claude-code/claude-opus-5-5

@@ -9,7 +9,7 @@ size: XS
 parent: upstream-mapreverb-bgee-table
 depends_on: [/tasks/upstream-mapreverb-bgee-table.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+tags: [gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-06T12:00:00Z

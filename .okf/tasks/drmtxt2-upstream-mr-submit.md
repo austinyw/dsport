@@ -8,7 +8,7 @@ priority: 3
 size: XS
 depends_on: [/tasks/drmtxt2-upstream-mr.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+tags: [gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-02T23:59:00Z

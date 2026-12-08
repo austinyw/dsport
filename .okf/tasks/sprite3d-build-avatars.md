@@ -8,7 +8,7 @@ priority: 5
 size: M
 depends_on: [/tasks/sprite-3d-pilot.md]
 touches: [tools/build_game.py, tools/sprite3d.py, tools/actors.py, tools/check_anims.py]
-tags: [art, sprites, build, claude-only]
+tags: [art, sprites, build]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T12:00:00Z

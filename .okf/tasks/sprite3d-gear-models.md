@@ -9,7 +9,7 @@ size: M
 depends_on: [/tasks/sprite3d-equipment-overlays.md]
 verify_none: 'the proof is pilot scenarios outside --all (they need the rendered BAMs): pilot/sprite3d_gear_all, pilot/sprite3d_gear_ds2 and pilot/sprite3d_gear passed in the worktree, shots in work/review/sprite3d-gear-models'
 touches: [tools/blender/render_sprites.py, tools/sprite3d.py]
-tags: [art, sprites, blender, equipment, claude-only]
+tags: [art, sprites, blender, equipment]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T19:00:00Z

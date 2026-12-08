@@ -8,7 +8,7 @@ priority: 5
 size: M
 depends_on: []
 touches: [tools/blender/render_sprites.py, tests/scenarios/pilot]
-tags: [art, sprites, blender, thri-kreen, claude-only]
+tags: [art, sprites, blender, thri-kreen]
 verify_none: proven by sprite3d_thrikreen (pilot, run 2026-12-06 14:44 on this branch's build, harness.py tests/scenarios/pilot/sprite3d_thrikreen.json: "expect ok every stance has its BAM", shots of all 8 stances show the four-armed green chitin thri-kreen)
 generated:
   by: claude-code/claude-opus-5-5

@@ -8,7 +8,7 @@ priority: 5
 size: S
 depends_on: [/tasks/installer-resolution-default.md]
 touches: [tools/resolution.py, tools/build_game.py, tools/install.py, .okf/reference/gemrb-reference.md]
-tags: [display, installer, claude-only]
+tags: [display, installer]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-02T12:00:00Z

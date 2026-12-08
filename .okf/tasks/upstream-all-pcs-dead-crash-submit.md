@@ -8,7 +8,7 @@ priority: 7
 size: XS
 depends_on: [/tasks/upstream-all-pcs-dead-crash.md, /tasks/upstream-all-pcs-dead-crash-verify-iwd.md]
 touches: [.okf/reference/gemrb-reference.md, .okf/tasks/upstream-all-pcs-dead-crash-submit.md, .okf/tasks/upstream-all-pcs-dead-crash-verify-iwd.md]
-tags: [gemrb, upstream, crash, claude-only]
+tags: [gemrb, upstream, crash]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T03:10:00Z

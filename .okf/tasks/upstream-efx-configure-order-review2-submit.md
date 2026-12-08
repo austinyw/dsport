@@ -8,7 +8,7 @@ priority: 3
 size: XS
 depends_on: [/tasks/upstream-efx-configure-order-review2.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, build, claude-only]
+tags: [gemrb, upstream, build]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T20:40:00Z

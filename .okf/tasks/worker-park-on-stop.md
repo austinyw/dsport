@@ -8,7 +8,7 @@ priority: 3
 size: M
 depends_on: []
 touches: [tools/workers.py, tools/session.py, tools/hooks/claude_guard.py, .okf/project/task-workflow.md]
-tags: [workers, harness-infra, claude-only]
+tags: [workers, harness-infra]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T19:20:00Z

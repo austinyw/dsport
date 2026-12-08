@@ -9,7 +9,7 @@ priority: 6
 size: S
 depends_on: [/tasks/sprite-3d-pilot.md]
 touches: [tools/blender/render_sprites.py, tests/scenarios/pilot/sprite3d_pilot.json]
-tags: [art, sprites, blender, animation, claude-only]
+tags: [art, sprites, blender, animation]
 verify: [sprite3d_pilot]
 generated:
   by: claude-code/claude-opus-5-5

@@ -8,7 +8,7 @@ priority: 4
 size: XS
 depends_on: [/tasks/upstream-text-trigger-negate-no-paren.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+tags: [gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T20:00:00Z

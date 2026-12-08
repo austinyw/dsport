@@ -8,7 +8,7 @@ priority: 3
 size: S
 depends_on: [/tasks/ship-own-gemrb-build.md, /tasks/combat-pacing.md, /tasks/dialog-switch-print-merge.md, /tasks/range-party-distance-port.md, /tasks/start-menu-load-game.md, /tasks/store-window-ds-slots.md]
 touches: [.okf/reference/repository-layout.md]
-tags: [gemrb, build, claude-only]
+tags: [gemrb, build]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-01T23:30:00Z

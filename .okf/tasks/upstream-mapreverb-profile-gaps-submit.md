@@ -9,7 +9,7 @@ priority: 5
 size: XS
 depends_on: [/tasks/upstream-mapreverb-profile-gaps.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+tags: [gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-05T12:00:00Z

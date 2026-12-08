@@ -8,7 +8,7 @@ priority: 4
 size: XS
 depends_on: [/tasks/upstream-bcs-truncated-eof.md, /tasks/upstream-bcs-null-response-set-submit.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+tags: [gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T19:00:00Z

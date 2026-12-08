@@ -8,7 +8,7 @@ priority: 7
 size: S
 depends_on: [/tasks/sprite3d-clown-colours.md]
 touches: [tools/blender/render_sprites.py]
-tags: [art, sprites, blender, palette, claude-only]
+tags: [art, sprites, blender, palette]
 verify_none: proven by pilot/sprite3d_clown (needs locally rendered sprite3d BAMs, so not in --all; run by hand, shots in Result); --all guards the rest
 generated:
   by: claude-code/claude-opus-5-5

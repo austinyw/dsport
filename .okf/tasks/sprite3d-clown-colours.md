@@ -8,7 +8,7 @@ priority: 5
 size: M
 depends_on: [/tasks/sprite-3d-pilot.md]
 touches: [tools/blender/render_sprites.py, tools/sprite3d.py, gemrb/sprite3d.json, tests/scenarios/pilot/sprite3d_clown.json]
-tags: [art, sprites, blender, palette, claude-only]
+tags: [art, sprites, blender, palette]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T03:00:00Z

@@ -8,7 +8,7 @@ priority: 5
 size: S
 depends_on: [/tasks/upstream-makedirectories-drive-root.md]
 touches: [gemrb-wt/pr-makedirectories-drive-root, .okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+tags: [gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T22:00:00Z

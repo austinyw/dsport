@@ -8,7 +8,7 @@ priority: 1
 size: XS
 depends_on: []
 touches: [.okf/tasks/verifier-smoke-bad.md]
-tags: [workflow, workers, claude-only]
+tags: [workflow, workers]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T23:30:00Z

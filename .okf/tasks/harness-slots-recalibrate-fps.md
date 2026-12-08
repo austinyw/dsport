@@ -9,7 +9,7 @@ size: M
 depends_on: []
 touches: [tools/paths.py]
 verify_none: 'a harness concurrency default; checked by 17 full DS1 suites at N = 8..24 (calibration tables in harness-instance-cap), no scenario tests the slot count'
-tags: [harness, performance, testing, claude-only, needs-quiet]
+tags: [harness, performance, testing, needs-quiet]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T15:40:00Z

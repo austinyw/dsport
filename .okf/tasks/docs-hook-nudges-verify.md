@@ -8,7 +8,7 @@ priority: 3
 size: S
 depends_on: [/tasks/docs-hook-nudges.md]
 touches: [tools/hooks/claude_guard.py]
-tags: [workflow, docs, hooks, audit, claude-only]
+tags: [workflow, docs, hooks, audit]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T12:00:00Z

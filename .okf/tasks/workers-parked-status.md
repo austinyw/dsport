@@ -8,7 +8,7 @@ priority: 2
 size: S
 depends_on: []
 touches: [tools/workers.py, tools/hooks/claude_guard.py, .okf/project/task-workflow.md, .okf/tasks/worker-park-on-stop.md]
-tags: [workers, workflow, claude-only]
+tags: [workers, workflow]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T07:10:00Z

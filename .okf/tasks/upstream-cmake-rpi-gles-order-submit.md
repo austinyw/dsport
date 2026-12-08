@@ -8,7 +8,7 @@ priority: 4
 size: XS
 depends_on: [/tasks/upstream-cmake-rpi-gles-order.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, build, display, claude-only]
+tags: [gemrb, upstream, build, display]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-02T23:59:00Z

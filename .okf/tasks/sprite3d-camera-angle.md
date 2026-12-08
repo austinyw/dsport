@@ -8,7 +8,7 @@ priority: 5
 size: S
 depends_on: [/tasks/sprite-3d-pilot.md]
 touches: [tools/blender/render_sprites.py]
-tags: [art, sprites, blender, camera, claude-only]
+tags: [art, sprites, blender, camera]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T03:00:00Z

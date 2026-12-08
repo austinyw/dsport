@@ -8,7 +8,7 @@ priority: 5
 size: XS
 depends_on: [/tasks/sprite3d-camera-angle.md]
 touches: [tools/blender/render_sprites.py]
-tags: [art, sprites, blender, camera, claude-only]
+tags: [art, sprites, blender, camera]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T05:30:00Z

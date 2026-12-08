@@ -9,7 +9,7 @@ priority: 7
 size: M
 depends_on: [/tasks/sprite3d-nonhuman-rigs.md, /tasks/sprite3d-thrikreen-model-rework.md]
 touches: [tools/blender/, tools/sprite3d.py, gemrb/sprite3d.json]
-tags: [art, sprites, blender, thri-kreen, claude-only]
+tags: [art, sprites, blender, thri-kreen]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T12:00:00Z

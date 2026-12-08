@@ -10,7 +10,7 @@ priority: 8
 size: XS
 depends_on: [/tasks/upstream-savegame-args-fix.md]
 touches: [.okf/reference/gemrb-reference.md, .okf/tasks/upstream-savegame-args-fix-submit.md]
-tags: [gemrb, upstream, saves, claude-only]
+tags: [gemrb, upstream, saves]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-05T00:00:00Z

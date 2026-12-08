@@ -8,7 +8,7 @@ priority: 3
 size: XS
 depends_on: [/tasks/upstream-savegame-preview-null.md]
 touches: [.okf/reference/gemrb-reference.md, .okf/tasks/upstream-savegame-preview-null-submit.md]
-tags: [gemrb, upstream, saves, claude-only]
+tags: [gemrb, upstream, saves]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T03:30:00Z

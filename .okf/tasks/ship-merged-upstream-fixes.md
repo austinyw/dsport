@@ -8,7 +8,7 @@ priority: 3
 size: S
 depends_on: []
 touches: [.okf/reference/gemrb-source-build.md]
-tags: [gemrb, claude-only, needs-quiet]
+tags: [gemrb, needs-quiet]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-05T14:00:00Z

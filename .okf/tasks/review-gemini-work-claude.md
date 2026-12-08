@@ -8,7 +8,7 @@ priority: 2
 size: M
 depends_on: []
 touches: [.okf/tasks/review-gemini-work-claude.md, .okf/tasks/skill-check-semantics.md, .okf/tasks/skill-check-scenario-gaps.md, .okf/tasks/chargen-ui-press-coverage.md, .okf/tasks/dualclass-upstream-mr.md, .okf/tasks/chargen-cleanups.md]
-tags: [review, audit, quality, claude-only]
+tags: [review, audit, quality]
 generated:
   by: antigravity/gemini
   at: 2026-11-30T00:59:00Z

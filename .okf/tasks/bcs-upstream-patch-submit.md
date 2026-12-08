@@ -8,7 +8,7 @@ priority: 3
 size: S
 depends_on: [/tasks/bcs-upstream-patch.md]
 touches: [gemrb-wt/pr-bcs-upstream-patch, tools/tracy/buffered-bcs.patch, .okf/reference/gemrb-reference.md]
-tags: [performance, gemrb, upstream, claude-only]
+tags: [performance, gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-01T23:30:00Z

@@ -8,7 +8,7 @@ priority: 3
 size: XS
 depends_on: [/tasks/upstream-getpc-onlyalive.md]
 touches: [.okf/reference/gemrb-reference.md, .okf/tasks/upstream-getpc-onlyalive-submit.md]
-tags: [gemrb, upstream, crash, claude-only]
+tags: [gemrb, upstream, crash]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T16:00:00Z

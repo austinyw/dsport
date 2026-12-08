@@ -9,7 +9,7 @@ size: L
 depends_on: [/tasks/sprite-3d-pilot.md]
 verify_none: 'the proof is pilot/sprite3d_thrikreen, outside --all (it needs the rendered BAMs): passed in the worktree, shots in work/review/sprite3d-nonhuman-rigs'
 touches: [tools/blender/]
-tags: [art, sprites, blender, thri-kreen, claude-only]
+tags: [art, sprites, blender, thri-kreen]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T03:00:00Z

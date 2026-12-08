@@ -8,7 +8,7 @@ priority: 4
 size: L
 depends_on: []
 touches: [tools/blender/, tools/actors.py, tools/check_anims.py]
-tags: [art, sprites, blender, claude-only]
+tags: [art, sprites, blender]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-02T23:59:00Z

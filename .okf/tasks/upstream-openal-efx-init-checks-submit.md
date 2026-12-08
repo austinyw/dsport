@@ -9,7 +9,7 @@ size: XS
 parent: upstream-openal-efx-init-checks
 depends_on: [/tasks/upstream-openal-efx-init-checks.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+tags: [gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-05T00:00:00Z

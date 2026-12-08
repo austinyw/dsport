@@ -8,7 +8,7 @@ priority: 6
 size: XS
 depends_on: [/tasks/upstream-havespellres-marked.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+tags: [gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T18:00:00Z

@@ -8,7 +8,7 @@ parent: sprite3d-gear-models
 priority: 7
 size: S
 touches: [tools/blender/render_sprites.py]
-tags: [art, sprites, blender, claude-only]
+tags: [art, sprites, blender]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T12:00:00Z

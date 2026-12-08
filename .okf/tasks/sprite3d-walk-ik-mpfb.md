@@ -8,7 +8,7 @@ parent: sprite3d-walk-speed-ingame
 priority: 7
 size: S
 touches: [tools/blender/render_sprites.py]
-tags: [art, sprites, blender, animation, claude-only]
+tags: [art, sprites, blender, animation]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-06T18:00:00Z

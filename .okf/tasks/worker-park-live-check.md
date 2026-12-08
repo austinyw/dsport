@@ -9,7 +9,7 @@ priority: 3
 size: S
 depends_on: []
 touches: [tools/workers.py, tools/session.py, tools/hooks/claude_guard.py]
-tags: [workers, harness-infra, claude-only]
+tags: [workers, harness-infra]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T15:00:00Z

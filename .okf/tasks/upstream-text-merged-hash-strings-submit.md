@@ -10,7 +10,7 @@ size: XS
 parent: upstream-text-parser-review-leftovers
 depends_on: [/tasks/upstream-text-merged-hash-strings.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+tags: [gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T00:00:00Z

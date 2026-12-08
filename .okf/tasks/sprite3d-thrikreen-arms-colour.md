@@ -9,7 +9,7 @@ size: M
 parent: sprite3d-thrikreen-model-review
 depends_on: []
 touches: [tools/blender/render_sprites.py, tests/scenarios/pilot]
-tags: [art, sprites, blender, thri-kreen, claude-only]
+tags: [art, sprites, blender, thri-kreen]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-07T00:30:00Z

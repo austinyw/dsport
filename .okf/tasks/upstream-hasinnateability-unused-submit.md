@@ -9,7 +9,7 @@ size: XS
 depends_on: [/tasks/upstream-hasinnateability-unused.md]
 parent: upstream-hasinnateability-unused
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+tags: [gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T12:00:00Z

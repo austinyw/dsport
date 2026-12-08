@@ -8,7 +8,7 @@ priority: 6
 size: S
 depends_on: [/tasks/sprite3d-gear-colours.md]
 touches: [tools/items.py]
-tags: [art, sprites, items, claude-only]
+tags: [art, sprites, items]
 verify_none: the proving scenario pilot/sprite3d_gear needs the rendered BAMs and is not in --all; run by hand (PASS 5/5, shots in work/review/sprite3d-gear-colours/)
 generated:
   by: claude-code/claude-opus-5-5

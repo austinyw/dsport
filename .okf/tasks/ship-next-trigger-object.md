@@ -9,7 +9,7 @@ priority: 6
 size: S
 depends_on: []
 touches: [gemrb-wt/ship]
-tags: [gemrb, ship, claude-only]
+tags: [gemrb, ship]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-06T00:00:00Z

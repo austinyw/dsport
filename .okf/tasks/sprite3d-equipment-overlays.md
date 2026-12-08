@@ -8,7 +8,7 @@ priority: 6
 size: L
 depends_on: [/tasks/sprite-3d-pilot.md]
 touches: [tools/blender/render_sprites.py, tools/sprite3d.py, tools/actors.py, tools/items.py, tools/check_anims.py, gemrb/sprite3d.json]
-tags: [art, sprites, blender, equipment, claude-only]
+tags: [art, sprites, blender, equipment]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T03:00:00Z

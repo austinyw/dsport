@@ -9,7 +9,7 @@ size: M
 depends_on: [/tasks/sprite3d-equipment-overlays.md]
 touches: [tools/items.py]
 verify_none: 'the colours cannot show on GemRB 0.9.5 (upstream-gear-palette-shift); pilot sprite3d_gear (not in --all, needs rendered BAMs) shows the effects set the stats, sprite3d-gear-colours-show verifies the look'
-tags: [art, sprites, items, claude-only]
+tags: [art, sprites, items]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T19:00:00Z

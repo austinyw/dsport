@@ -3,13 +3,13 @@ type: task
 title: 'Push and open the PR: dim dialog choices already picked (#1245)'
 description: 'The user pushes the branch from upstream-dim-spoken-dialog-choices and opens the PR against the existing issue gemrb/gemrb#1245; a short session checks it and records the link.'
 status: draft
-task_state: open
+task_state: needs-user
 parent: upstream-dim-spoken-dialog-choices
 priority: 8
 size: XS
 depends_on: [/tasks/upstream-dim-spoken-dialog-choices.md]
 touches: [.okf/reference/gemrb-reference.md]
-tags: [gemrb, upstream, claude-only]
+tags: [gemrb, upstream]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-08T12:00:00Z

@@ -8,7 +8,7 @@ priority: 3
 size: S
 depends_on: []
 touches: [CLAUDE.md, tools/session.py]
-tags: [workflow, git, windows, claude-only]
+tags: [workflow, git, windows]
 generated:
   by: antigravity/gemini
   at: 2026-11-29T22:38:00Z
