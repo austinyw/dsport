@@ -3,7 +3,8 @@ type: task
 title: 'harness combat expects can match an exact attack result'
 description: 'A combat expect "result": "Hit" also matches "Critical Hit", so bout_pacing cannot cap a non-critical rampager hit at 12 (2d6).'
 status: draft
-task_state: open
+task_state: done
+verify: [bout_pacing]
 parent: bout-pacing-seeded
 priority: 3
 size: S
@@ -29,3 +30,8 @@ generated:
 
 ## Done when
 `harness.py bout_pacing` passes with the new expect, and an `--all` run stays green.
+
+## Result (Claude, 2026-12-07)
+- `tools/harness.py` `eval_combat_expect`: `"result_exact": true` compares the whole result case-insensitively (a string or a list of them); without it `result` stays a substring match. Documented in [Scenario format](/testing/scenario-format.md).
+- Unit check: with `result_exact`, a Rampager `Critical Hit` for 20 no longer counts against "no Hit of 13+" (pass), a plain `Hit` for 14 fails it; without the flag the critical hit made it fail.
+- `bout_pacing`: new expect "no plain (not critical) rampager hit does more than 2d6 = 12": PASS 3 of 3 runs (12/12 expects). DS1 `--all`: 166/166 (811 s). Gates DS1 15/15, DS2 12/12.

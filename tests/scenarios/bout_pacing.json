@@ -118,6 +118,17 @@
       "label": "no rampager hit does more than a critical 2d6 x2 = 24 (the game runs at DS Balanced, DMG 0 %; GemRB's old default Hard +50 % gave up to 36)"
     },
     {
+      "combat": {
+        "attacker": "Rampager",
+        "result": "Hit",
+        "result_exact": true,
+        "min_damage": 13,
+        "min_count": 0,
+        "max_count": 0
+      },
+      "label": "no plain (not critical) rampager hit does more than 2d6 = 12: no difficulty damage bonus (Hard's +25 % gives 13-15 on 2d6 >= 11)"
+    },
+    {
       "expect": [
         "OR(2)",
         "Dead(\"DS269\")",
