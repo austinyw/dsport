@@ -21,7 +21,9 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                             input, test or run tool needs a matching passing `harness.py --gate SLUG [--ds2]` receipt
                             per touched game — tests/smoke.json, verify: scenarios, and any scenario added or edited —
                             and a task `verify:` or `verify_none:`; --force is the user's alone, logged in
-                            work/force.log), remove the worktree + branch, release the claim, then, only when the merge changed a build input,
+                            work/force.log), and only when the branch's task file is in a finish state (done,
+                            needs-user, rejected, later, open, proposed; never in-progress: REFUSED task-state, not
+                            overridden by --force), remove the worktree + branch, release the claim, then, only when the merge changed a build input,
                             a scenario or the harness (mainbuild.request_reason), queue a rebuild of main's game and return
                             (tools/mainbuild.py: one detached rebuilder builds main's latest sources into build/.next,
                             Stage A+B when tools/ changed, else B, log build/build_last.txt, and swaps the game in;
@@ -33,6 +35,7 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                             WIP commit, mark the claim parked (held, never offered to others; finish refuses it). The
                             next plain start, or start --task SLUG, resumes a parked claim first, with no idle wait.
   session.py rebuild [--wait]   queue a rebuild of main's game, as finish does (--wait: build in this process).
+  session.py --selftest     check the finish task-state gate (task_state_problem) on sample task files.
   session.py status         claims, their worktrees and idle time, and main's rebuild state (Windows)
                             (also safe under WSL Linux python3).
 Claims live in <main>/.git/dsport-claims.json: shared by every worktree, never committed.
@@ -595,6 +598,62 @@ def worker_followups_to_proposed(slug, c):
     return fixed
 
 
+# task states a branch may reach main with (finish-requires-done-state): `open`/`proposed` cover a task handed back
+# unfinished (analysis notes, back to open) or a split-off; `in-progress` is only ever set by start, in the worktree.
+FINISH_STATES = ('done', 'needs-user', 'rejected', 'later', 'open', 'proposed')
+
+
+def task_state_problem(text, slug):
+    """Why the task file `text` (the branch's copy) must not reach main, or None. None for a missing file too:
+    a slug with no task file has no board state to get wrong."""
+    if text is None:
+        return None
+    m = re.search(r'(?m)^task_state:[ \t]*([^\r\n]*)', text)
+    state = okf_tasks._scalar(m.group(1)) if m else ''
+    if state in FINISH_STATES:
+        return None
+    return (f'task {slug}: task_state is {state or "missing"!r} on the branch; it must not reach main as that. '
+            f'Set `task_state: done` and add a Result line (or needs-user / open with the reason), '
+            f'commit in the worktree, then finish again.')
+
+
+def task_state_gate(slug, c):
+    """finish-requires-done-state: refuse the merge while the branch's task file still says in-progress."""
+    r = git('show', f'{c["branch"]}:.okf/tasks/{slug}.md', check=False)
+    p = task_state_problem(r.stdout if not r.returncode else None, slug)
+    if p:
+        print(f'REFUSED task-state {slug}', file=sys.stderr)
+        sys.exit(f'{slug}: merge refused (nothing merged): {p}')
+
+
+def selftest():
+    fails = []
+
+    def expect(name, text, ok, has=''):
+        p = task_state_problem(text, 't')
+        good = (p is None) == ok and (not has or has in (p or ''))
+        if not good:
+            fails.append(name)
+        print(('ok   ' if good else 'FAIL ') + f'{name}: {p}')
+
+    fm = lambda s, nl='\n': nl.join(['---', 'type: task', s, 'priority: 4', '---', '', '# t', ''])
+    expect('in-progress refused', fm('task_state: in-progress'), False, "'in-progress'")
+    expect('in-progress CRLF refused', fm('task_state: in-progress', '\r\n'), False, "'in-progress'")
+    expect('quoted in-progress refused', fm("task_state: 'in-progress'"), False, "'in-progress'")
+    expect('no state refused', fm('title: t'), False, "'missing'")
+    expect('unknown state refused', fm('task_state: finished'), False, "'finished'")
+    for s in FINISH_STATES:
+        expect(f'{s} merges', fm(f'task_state: {s}'), True)
+    expect('done CRLF merges', fm('task_state: done', '\r\n'), True)
+    expect('no task file merges', None, True)
+    # the real read path (git show <rev>:<task file>, as task_state_gate does): a done task merges, a missing one too
+    r = git('show', 'HEAD:.okf/tasks/board-stale-in-progress.md', cwd=paths.CHECKOUT, check=False)
+    expect('git-read done task merges', r.stdout if not r.returncode else 'task_state: (not read)', True)
+    r = git('show', 'HEAD:.okf/tasks/no-such-task-selftest.md', cwd=paths.CHECKOUT, check=False)
+    expect('git-read missing task merges', r.stdout if not r.returncode else None, True)
+    sys.exit(f'{len(fails)} selftest failure(s): {", ".join(fails)}' if fails else 0)
+
+
 def finish(args):
     opts, (slug,) = parse(args, flags=('--no-build',), values=('--force',), positional=1)
     need_main()
@@ -617,6 +676,7 @@ def finish(args):
             sys.exit(f'{slug}: {c["branch"]} has no commits beyond main (nothing to merge; use drop)')
         changed = None                              # files the merge changed in main (None: not known)
         if not already_merged:
+            task_state_gate(slug, c)
             if is_reg:
                 worker_followups_to_proposed(slug, c)
             suite_gate(slug, c, opts.get('--force'))
@@ -784,7 +844,8 @@ def status(args):
 
 if __name__ == '__main__':
     cmd, rest = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ('status', [])
-    cmds = {'start': start, 'finish': finish, 'drop': drop, 'park': park, 'status': status, 'rebuild': rebuild}
+    cmds = {'start': start, 'finish': finish, 'drop': drop, 'park': park, 'status': status, 'rebuild': rebuild,
+            '--selftest': lambda _: selftest()}
     if cmd not in cmds:
         usage(None if cmd in ('-h', '--help') else f'unknown command: {cmd}')
     cmds[cmd](rest)

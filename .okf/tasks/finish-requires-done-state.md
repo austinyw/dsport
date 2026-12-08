@@ -3,7 +3,7 @@ type: task
 title: 'session.py finish: refuse a merge while the task file still says in-progress'
 description: 'finish merged seven branches whose task file still said task_state: in-progress, leaving them on the board as stalled work after the claim was gone.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: S
 depends_on: []
