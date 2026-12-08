@@ -3,7 +3,8 @@ type: task
 title: 'Images: orientation follows the frame encoding (RLE flipped, PLNR/PLAN not), in one place'
 description: 'dsimg''s RLE reader writes every RLE frame upside down except TILE and WALL, while PLNR/PLAN frames come out upright; decode_object flips every object frame, so DS2/DSO PLNR/PLAN objects (most of DS2''s OBJEX art) are drawn upside down in region renders and probably in the DS2 build''s areas, items, doors and creatures. Make dsimg return upright frames by encoding and chunk type, drop the per-tool flips, and re-dump the extract folders.'
 status: draft
-task_state: open
+task_state: done
+verify_none: 'art conversion only: checked by Stage A before/after file diffs, exact-flip checks against main''s build and hidden-desktop shots; the DS1 and DS2 gates pass'
 priority: 2
 size: M
 depends_on: []
@@ -37,3 +38,14 @@ generated:
 
 ## Done when
 DS2 objects, item icons and the Lord Warrior pages are upright in the built game (shots), the DS1 build's images are byte-identical except ones shown wrong before, the dumps are upright, and the suites pass.
+
+## Result (2026-12-08)
+`dsimg.upright` / `decode_upright` / `decode_all_upright(chunk, tag)`: an RLE frame is flipped unless its chunk is TILE or WALL; PLNR/PLAN frames are kept as decoded; `decode_object` follows the same rule. loadui, startui, cinematics (`DS2_FLIPPED` removed), portraits, uimixui, uimix_mockups, dialogui, storeui and dump_assets now use it. dialogui's DS1 panel row (142 -> 0) and bone-frame rims were mirrored to match. Stage A before/after:
+- DS1: 47 of 5760 files changed, all UI art made from RLE RESOURCE BMPs (dialog/store/UI-mix stone panels, paper and bone frames, buttons), which had been drawn upside down. The panels are now lit from the top, and DSBONE/DSPAPI/DSSCROL are exact vertical flips. Objects, creatures, portraits and areas did not change.
+- DS2: 934 of 7245 changed:
+  - 820 BAMs (items, creatures, objects, buttons): 754 are exact flips of main's frame 0, 49 are exact once cropped to the 32x32 icon cell, and 17 were downscaled icons.
+  - The Lord Warrior text pages D2T/D2U 11101-11138, which now read correctly.
+  - 15 areas' backgrounds and minimaps, plus the door boxes in 3 area YAMLs.
+- Hidden-desktop shots of DS2 D2RG32 show the party upright, and the inventory shows potion DI03078 (DIB2928) upright.
+- Re-dumped extract/ds1, ds2 and dso images (0 failures), and re-rendered the 90 DSO `--objects` maps (rgn0f is now upright).
+- Gates: DS1 14/14, DS2 12/12.
