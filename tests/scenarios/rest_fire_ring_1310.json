@@ -1,0 +1,40 @@
+{
+  "name": "rest_fire_ring_1310",
+  "about": "Object 1310 (item 'Bag', drawn as a fire ring, OJFF BMP 158) rests the party like the Rest icon 1307 (task ds1-fire-ring-object-1310): DSUN.EXE's object-use routine (overlay segment 15, file 0x62b86) calls its rest routine (segment 38 entry 0, 'NO RESTING DURING COMBAT' / 'THE PARTY RESTS') for object ids 0x51b and 0x51e. bafbuild.REST_OBJECTS gives every placement an Obj<id>_n info point running RestParty() out of combat. In D1RG1E a click on Obj1310_0 walks a PC there and rests: 8 IE hours pass (2400 GetGameTime seconds) and the wounded Player1 is healed.",
+  "start": {
+    "area": "D1RG1E",
+    "pos": [
+      3928,
+      2930
+    ],
+    "pre_globals": {
+      "DS_AREA": 1030
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import DSHarness\nfrom ie_stats import IE_HITPOINTS\nGemRB.SetPlayerStat(1, IE_HITPOINTS, 1)\nDSHarness._rest_t = GemRB.GetGameTime()\nassert GemRB.EvaluateString('CombatCounter(0)', True), 'the party is in combat at the start'",
+      "label": "Player1 is wounded, no combat",
+      "time": 200
+    },
+    {
+      "click": [
+        3954,
+        2826
+      ]
+    },
+    {
+      "py": "import DSHarness\nassert GemRB.GetGameTime() - DSHarness._rest_t >= 2400, 'no rest yet'",
+      "retry": 20000,
+      "label": "clicking object 1310 (a fire ring) rests the party: 8 hours pass"
+    },
+    {
+      "py": "from ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\nhp, mx = GemRB.GetPlayerStat(1, IE_HITPOINTS), GemRB.GetPlayerStat(1, IE_MAXHITPOINTS)\nassert hp == mx, 'Player1 at %d of %d HP after the rest' % (hp, mx)",
+      "label": "and Player1 is healed"
+    }
+  ]
+}
