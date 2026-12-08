@@ -161,6 +161,27 @@ def run_tests(build, config, log):
         sys.exit(1)
 
 
+SOURCE_STAMP = 'SOURCE.txt'
+
+
+def write_source_stamp(src, install, extra=()):
+    """<install>/SOURCE.txt: the source commit (+ '-dirty' with local changes) and the extra -D options, so two
+    installs of one tree can be checked to match (harness-dummy-video: ship-install and ship-nogl-install)."""
+    head = subprocess.run(['git', '-C', src, 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
+    dirty = subprocess.run(['git', '-C', src, 'status', '--porcelain', '--untracked-files=no'],
+                           capture_output=True, text=True).stdout.strip()
+    with open(os.path.join(install, SOURCE_STAMP), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(f'{head}{"-dirty" if dirty else ""}\n{" ".join(extra)}\n')
+
+
+def source_commit(install):
+    """The source commit an install was built from (SOURCE.txt), or None."""
+    try:
+        return open(os.path.join(install, SOURCE_STAMP), encoding='utf-8').readline().strip() or None
+    except OSError:
+        return None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('source')
@@ -199,6 +220,7 @@ def main():
             run([CMAKE, '--install', build, '--config', args.config], log, step)
             copy_pdbs(build, install)
             use_shipped_runtime(install)
+            write_source_stamp(src, install, extra)
     if step != 'test':
         print(f'installed {install}' if 'install' in steps else f'build dir {build}')
 
