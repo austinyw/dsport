@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: make the gear colours show on the shipped GemRB'
 description: 'The gear colour effects are in the items, but GemRB 0.9.5 gives gear parts gradient 0 or 1 only (upstream-gear-palette-shift); pick a way to show metal and leather gear until a fixed GemRB ships, then check the sprite3d_gear shots.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/sprite3d-gear-colours.md]

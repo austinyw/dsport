@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: hit and lying frames for the party figures from their CBMP sheets'
 description: 'DS1 party figures now take damage and die with their combat sheet''s crouched and lying frames; DS2 figures still show the stand frame and a rotated stand frame, as the CBMP frame order is unmapped.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 4
 size: S
 depends_on: [/tasks/combat-bmp-hit-die-frames.md]
