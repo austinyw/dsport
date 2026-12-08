@@ -74,6 +74,12 @@ def empty_key():
     return b'KEY V1  ' + struct.pack('<IIII', 0, 0, 0x18, 0x18)
 
 
+# The Rest button's refusal per game (strings.2da MAYNOTREST, stage B). DS1 rests only at fire rings and inns
+# (manual p5: "Safe places to rest are depicted by a fire ring"); DS2's areas still allow resting.
+MAY_NOT_REST = {'ds1': 'You cannot rest here. Safe places to rest are marked by a fire ring.',
+                'ds2': 'You cannot rest here.'}
+
+
 class Tlk:
     """A TLK being built: text -> strref, appending each new string once."""
 
@@ -141,6 +147,9 @@ def extract(regions=None):
                  if o in itm_ids and o not in ids}
         name, entry, area = rgn2area.convert(g, r, bino, actor_ids=ids, write_are=False, piles=piles)
         area.songs = region_songs.get(r, [0, 0, 0, 0, 0])
+        # DS1 rests only at fire rings (bafbuild.rest_ring_block) and inns (DSStore rooms), so no area may be
+        # rested in from the Rest button: GemRB's area check then says "You may not rest here" (rest-fire-rings-healing)
+        area.area_type &= ~F.AT_CAN_REST_INDOORS
         ab.add_to_area(area, reg.pal)                       # sprites take the region's palette
         areas[r] = area
         conv.append((name, entry))
@@ -573,6 +582,9 @@ def compile_game(lay=paths.DS1):
     # GUIWORLD labels the dialog end/continue button with 9371/9372 (66/67 only in the GemRB demo):
     # give those padding entries the demo's texts so the stock script shows a label.
     strref.strings[9371], strref.strings[9372] = strref.strings[67], strref.strings[66]
+    # the Rest button's refusal (HCStrings::MayNotRest, strings.2da MAYNOTREST): without a row value GemRB falls
+    # back to BG's strref 10309, past our TLK's end (rest-fire-rings-healing); DS1 rests only at fire rings
+    may_not_rest = strref(MAY_NOT_REST[lay.name if lay.name == 'ds2' else 'ds1'])
     strref.write(os.path.join(lay.game, 'dialog.tlk'))         # after all strings were added
     print(f'  dialog.tlk: {len(strref.strings)} strings')
     # 3. start position + base GAM (demo's, with the area fields pointed at the start area)
@@ -594,9 +606,9 @@ def compile_game(lay=paths.DS1):
     so = os.path.join(SRC, 'override')
     for f in os.listdir(so):
         shutil.copy2(os.path.join(so, f), os.path.join(lay.ovr, f))
-    for f in ('startare.2da', 'mastarea.2da'):
+    for f in ('startare.2da', 'mastarea.2da', 'strings.2da'):
         p = os.path.join(lay.ovr, f)
-        text = open(p).read().replace('@START@', start)
+        text = open(p).read().replace('@START@', start).replace('@MAYNOTREST@', str(may_not_rest))
         open(p, 'w').write(text)
     # 5. GUIScripts, per build (GUIScriptsPath): GemRB's common modules, then darksun = demo scripts + ours.
     # Nothing is written into the GemRB folder, so two checkouts can build side by side.
