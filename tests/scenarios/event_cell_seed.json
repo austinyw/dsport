@@ -1,0 +1,18 @@
+{
+  "name": "event_cell_seed",
+  "about": "Event cell test without a GETXY (task gap-cond-event-cell-region). D1RG12's info point 30118 (Obj30118_0..5, script D1RG1202, USE handler GPL 109@0x0784) tests the acting member's cell, gname[1]/[2], which DSUN.EXE fills before a handler runs (1A0A:0256): in the box (x > 57 cells, y > 61) it asks 'Do you plant the seed?' (S109E6CB), elsewhere 'If you plant the seed here, it will die...' (S1098FB8). Before, gname[1] > 57 was a TODO with its body skipped, so every use said the seed would die. The info point is armed with TU30118 = 1 (D1RG12.baf sets it in the story).",
+  "start": {
+    "area": "D1RG12",
+    "pos": [4952, 3700],
+    "globals": {"TU30118": 1}
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 800},
+    {"expect": "AreaCheckObject(\"D1RG12\",Player1)", "label": "the party starts in D1RG12 by the seed spot"},
+    {"click": [4960, 3558]},
+    {"dialog": "S109E6CB", "timeout": 15000},
+    {"no_reply": "die"},
+    {"say": "No"}
+  ]
+}
