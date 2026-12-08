@@ -6,12 +6,13 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 438cf176: **1579** untranslated GPL sites (no change since dbd07d8c); 548 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 382, assignment not expressible 313, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 438cf176: **4560** untranslated GPL sites (no change since d467e2a3); 1168 conditions assumed true, 847 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 878, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 730 of 941 tasks done (+44 done, +27 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 4e222ab8: **1577** untranslated GPL sites (-2 since 438cf176); 547 conditions assumed true, 373 bodies skipped. Biggest: condition: comparison (...) 382, assignment not expressible 312, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 4e222ab8: **4450** untranslated GPL sites (-110 since 438cf176); 1100 conditions assumed true, 849 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 878, condition: lnum[N] holds a value the engine computed 463.
+* **Progress**: 730 of 942 tasks done (+44 done, +28 filed since 2026-12-06); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
+* [DS2 baseline regression: ds2_exit_d2rg01 now fails on main](baseline-regression-2026-12-07-4.md) - main's DS2 baseline lost 1 scenario(s) that passed before; merged since: ds2-ask-yes-no-assigned. (P1, S)
 * [DS2: D2RG39 Old Digs passage down to D2RG3A skipped (facing test, GPL 269@0x01b4)](ds2-rg39-passage-facing.md) - The D2RG39 move box D2RG390B (GPL 269@0x0187, "The passage descends into the dark. Go down?") tests the walker facing == 0/1/2/6/7; the box is a mid-map wide strip (N/S), so `== 0` is mixed and the whole body, TELEPORT(32766, 58, 0, 0) included, stays TODO. (P3, S)
 * [DS1 translation gap: event-cell (gname[1]/[2]) and region (gname[4]) comparisons without a static value](gap-cond-event-cell-region.md) - Comparisons of the event cell gname[1]/[2] where no GETXY precedes (talk/use handlers, dialogs) and of the region gname[4] in scripts shared by several regions stay TODO. (P3, M)
 * [harness combat expects can match an exact attack result](harness-combat-result-exact.md) - A combat expect "result": "Hit" also matches "Critical Hit", so bout_pacing cannot cap a non-critical rampager hit at 12 (2d6). (P3, S)
