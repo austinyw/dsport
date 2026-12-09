@@ -3,12 +3,13 @@ type: task
 title: 'Combat: rear-attack bonus when the target is busy attacking someone else'
 description: 'Stand-in for the 2e rear attack (+2 to hit, shield ignored) in stock GemRB: an attack counts as from behind when the target is attacking someone other than the attacker (user, 2026-12-08; no upstream PR, no facing). Data and scripts only.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 parent: rules-ds-vs-bg2-audit
 depends_on: []
-touches: [gemrb/override, tests/scenarios]
+touches: [gemrb/override, gemrb/GUIScripts/darksun, tools/rearattack.py, tools/difficulty.py, tools/build_game.py, tools/gen_ids.py, tests/scenarios]
+verify: [rear_attack_busy]
 tags: [rules, combat, thief, ds1]
 generated:
   by: claude-code/claude-opus-5-5
@@ -68,3 +69,14 @@ Scenario: two party members fight one monster; the one the monster is not attack
 ## Backstab-immune enemies (user, 2026-12-08)
 Some enemies are immune to backstab (e.g. 2e "no discernible back" or amorphous creatures); the list per DS1/DS2 creature comes from [monster-immunities-from-pdfs](/tasks/monster-immunities-from-pdfs.md). A creature with no back has no rear either, so the busy-target bonus must skip them too: key the check on the same marker GemRB uses for backstab immunity (opcode `0x124 Protection:Backstab` on the CRE, if that is how the immunities task applies it), so both rules read one source. Scenario: the bonus is not given against a backstab-immune creature.
 
+## Result (2026-12-08): done
+**Result:** +2 to hit for an attacker whose target is attacking someone else, none against a backstab-immune target; the shield part is not done. Scenario `rear_attack_busy` passes (6 of 6 runs in a row); `--prove`: main's game FAIL, this build PASS.
+
+- The busy test: T = `LastTargetedBy(attacker)`, X = `LastTargetedBy(T)`; both exist and live, T's stat 175 (IE_DISABLEBACKSTAB, opcode 0x124) is 0, X is not the attacker. `tools/rearattack.py` holds the rule.
+- **Party** (`gemrb/GUIScripts/darksun/DSRearAttack.py`, installed from `Game.py`): a 0.5 s GUIScript timer runs the test per PC through `GemRB.EvaluateString` and applies or removes a ToHitModifier +2 effect (source `DSREAR`). "X is not PCn" is `!IsPlayerNumber(X,n)`, newly in trigger.ids (0x40E9, `tools/gen_ids.py`). Not a party script: a block that matches while a PC is busy calls `Stop()` and would drop the player's attack order (`GameScript.cpp:1919`).
+- **Monsters and allies**: the first block of DSDIFF (race-slot script of every non-party creature, `tools/difficulty.py`), every 3 s: "X is not me" is `!Range(X,0)`; it removes the old bonus (DSREAR0.SPL, opcode 321) and applies DSREAR.SPL (opcode 54 +2, 4 s), so it never stacks. Not DSCOMBAT: Chaero's own object script (override slot) ends his pass before the default slot, and he never got it there.
+- **Player-ordered attacks** get the bonus (the Python route needs no script pass). A creature's `LastTarget` is set only when it swings (`GSUtils.cpp:1620`) and cleared by any `Stop()` (`Scriptable.cpp:465`), so the bonus starts with the first swing at T, and a DSDIFF firing re-targets through DSCOMBAT's attack block.
+- **Shield not ignored** (the second half of the 2e rule): no opcode drops only the shield AC for one attacker; settled for +2 to hit, as the decision allowed.
+- **Backstab immunity**: keyed on stat 175, which opcode 0x124 sets; [monster-immunities-from-pdfs](/tasks/monster-immunities-from-pdfs.md) must apply backstab immunity with that opcode for both rules to read one source.
+- Facts added to `gemrb-facts.md` (a matching block cancels the current action; no two-object trigger, `Range(O,0)` and `IsPlayerNumber` as stand-ins). Row updated in [Dark Sun way or GemRB way](/decisions/ds-vs-gemrb.md).
+- Follow-up: [navo-hit-star-spl](/tasks/navo-hit-star-spl.md) (an old `'*.spl'` lookup on Navo's hits, seen in this scenario, also on main).
