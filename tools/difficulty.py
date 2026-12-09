@@ -62,6 +62,11 @@ def write_baf():
     def block(cond, acts):
         out.extend(['IF'] + [f'  {c}' for c in cond] + ['THEN', '  RESPONSE #100'] +
                    [f'    {a}' for a in acts] + ['END', ''])
+    # rear-attack stand-in first (tools/rearattack.py, combat-flank-backstab): this race-slot script runs for every
+    # non-party creature, also those whose own object script ends the pass before DSCOMBAT (Chaero, DS41)
+    import rearattack
+    out[0] += '; first block: the rear-attack bonus (tools/rearattack.py)'
+    block(*rearattack.monster_block())
     # actions before SetGlobal: a cleared action queue leaves the flag unset and the block fires again
     block(['InParty(Myself)', f'!Global("{VAR}","LOCALS",0)'],
           [f'ApplySpellRES("{REMOVE}",Myself)', f'SetGlobal("{VAR}","LOCALS",0)'])
