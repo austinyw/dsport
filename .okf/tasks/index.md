@@ -6,12 +6,13 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 89c0f207: **1568** untranslated GPL sites (no change since 65d9863f); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 89c0f207: **4403** untranslated GPL sites (no change since c8d69e19); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 746 of 961 tasks done (+1 done, +1 filed since 2026-12-08); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at dc808798: **1568** untranslated GPL sites (no change since 89c0f207); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at dc808798: **4403** untranslated GPL sites (no change since 89c0f207); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
+* **Progress**: 746 of 962 tasks done (+1 done, +2 filed since 2026-12-08); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
+* [DS1 baseline regression: chargen_rules now fails on main](baseline-regression-2026-12-09-1.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: finish-requires-done-state, combat-flank-backstab. (P1, S)
 * [DS2: give Aravinda priest spell slots (her record has no classes)](ds2-aravinda-spell-slots.md) - Aravinda (D1C00002) is the only set-6 creature, the only one with cures and Heal, but her DS2 record lists no classes, so the slot rule (DS2.EXE and creature_spells.CastRules) memorises none of her 13 set spells. The ally-heal AI (ds2-ai-heal-apply) therefore never fires in play. User (2026-12-08): give her made-up priest slots so she casts her set. (P4, S)
 * [DS2: bafbuild unrolls sequential independent IFs into 2^N blocks (DS438/DS406..429)](ds2-bafbuild-sequential-if-unroll.md) - After instances.py factored out expanded actions (420 MB -> 57.3 MB across the 12 temple BCS), DS438 (10.1 MB), DS523 (6.6 MB), DS467 (5.1 MB) and DS406..429 (4.1 MB each) still have 3,300-5,000 IF blocks because bafbuild unrolls sequential independent IF Range(...) branches in GPL 123/245/246 into their full Cartesian product. (P4, M)
 * [DS2 build: DSCOMBAT picks DS2 spells](ds2-dscombat.md) - DSCOMBAT (tools/dscombat.py) rolls SpellWeights for DS1's 18 set spells by DS1 SPIN id. DS2 casters now memorise DS2 ids (DSSP<DS2 id>), so DS2 needs its own weights and resrefs for the spells in its 13 sets. (P4, M)

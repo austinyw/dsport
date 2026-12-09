@@ -1,0 +1,38 @@
+---
+type: task
+title: 'DS1 baseline regression: chargen_rules now fails on main'
+description: 'main''s DS1 baseline lost 1 scenario(s) that passed before; merged since: finish-requires-done-state, combat-flank-backstab.'
+status: draft
+task_state: open
+priority: 1
+size: S
+depends_on: []
+touches: []
+tags: [testing, regression, baseline]
+verify: [chargen_rules]
+generated:
+  by: tools/mainbuild.py (baseline-regression-task)
+  at: 2026-12-09T06:04:11Z
+---
+
+# DS1 baseline regression on main (2026-12-09)
+
+**Opened (mainbuild, 2026-12-09):** the baseline `harness.py --all` run on main
+found scenarios failing that passed in the previous baseline. Each merge passed its targeted `--gate` receipt before
+merging; main's post-merge full suite caught the regression.
+
+## Context
+- Lost scenarios: `chargen_rules`
+- Merged since the previous baseline: finish-requires-done-state, combat-flank-backstab
+- Previous baseline: 2026-12-08 05:14:14 at main ccbc4a7fd14261a26bc765d14aeb45cddea36489 (169/169 passed in 791s (-j4, 9 lib))
+- This baseline: 2026-12-09 01:04:11 at main dc80879896185a93275f17fca97ded4c243af806 (169/170 passed in 800s (-j4, 9 lib), reruns 10s)
+- Full output: `build/baseline.txt`; result `build/baseline.json` (both overwritten by the next
+  baseline: copy what you need first).
+
+## Approach
+1. Rerun each lost scenario alone in a worktree (`tools/harness.py <name>`) to rule out a flake.
+2. More than one merge landed since the previous baseline (finish-requires-done-state, combat-flank-backstab). Bisect over those merge commits in a worktree: check out each merge commit (or revert one merged slug at a time), rebuild with `tools/build_game.py`, and run `tools/harness.py <scenario>` on each build to isolate the breaking merge.
+3. Fix it, or file a task for the merged slug's owner area and revert there.
+
+## Done when
+- `tools/harness.py --all` on main passes every scenario listed above.
