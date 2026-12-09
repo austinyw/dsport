@@ -74,6 +74,10 @@ def EnterGame():
 	import DSDeathBand
 	DSDeathBand.Install()
 
+	# rear-attack stand-in: +2 to hit for a PC whose target is attacking someone else (combat-flank-backstab)
+	import DSRearAttack
+	DSRearAttack.Install()
+
 	if GemRB.GetVar("DSHarness"):
 		import DSHarness
 		DSHarness.Start()

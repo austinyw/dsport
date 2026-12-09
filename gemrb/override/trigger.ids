@@ -219,3 +219,4 @@
 0x40E6 BitCheck(S:Name*,S:Area*,I:Value*)
 0x40E7 ForceMarkedSpell(I:Spell*Spell)
 0x40E8 IsRotation(O:Object*,I:Value*)
+0x40E9 IsPlayerNumber(O:Object*,I:Value*)
