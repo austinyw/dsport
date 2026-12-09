@@ -1,0 +1,111 @@
+{
+  "name": "rear_attack_busy",
+  "about": "Rear-attack stand-in (task combat-flank-backstab, tools/rearattack.py): an attacker whose target is attacking someone else gets +2 to hit. Party side (DSRearAttack.py, a GUIScript timer with GemRB.EvaluateString and IsPlayerNumber): Player2 attacks Player3 and Player1 attacks Player2, so Player1 gets +2 and Player3 (the one Player2 attacks) none; when Player2 turns on Player1, Player1 loses it and Player3 (now attacking Player2) gets it. A backstab-immune target (stat 175 IE_DISABLEBACKSTAB, opcode 0x124) gives none. Monster side (the first block of DSDIFF, the race-slot script of every non-party creature; DSCOMBAT would not do: a creature's own object script, e.g. Chaero's, can end its pass before it): a spawned neutral D1C00122 (DS122) attacking Player2, who attacks Player1, gets +2. ToHitStats Generic is THAC0-style, so a +2 bonus lowers it by 2. Everyone has 999 HP so nobody dies.",
+  "start": {
+    "area": "D1RG1D",
+    "pos": [
+      2620,
+      2388
+    ],
+    "pre_globals": {
+      "DS_AREA": 1029
+    }
+  },
+  "timeout": 120,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "Exists(\"DS41\")",
+      "label": "Chaero is in the area"
+    },
+    {
+      "py": "import DSHarness\nfrom ie_stats import *\nassert GemRB.GetPartySize() >= 3, 'party of %d, want 3+' % GemRB.GetPartySize()\nfor pc in (1, 2, 3):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\ndef _gen(pc):\n    return GemRB.GetCombatDetails(pc, 0)['ToHitStats']['Generic']\nDSHarness._rear_gen = _gen\nDSHarness._rear_base = {pc: _gen(pc) for pc in (1, 2, 3)}\nprint('base generic to-hit', DSHarness._rear_base)",
+      "label": "Players 1-3 have 999 HP; base to-hit read",
+      "time": 600
+    },
+    {
+      "py": "import DSHarness\nfor pc in (1, 2, 3):\n    d = DSHarness._rear_base[pc] - DSHarness._rear_gen(pc)\n    assert d == 0, 'Player%d has %+d before any attack' % (pc, d)",
+      "label": "nobody has the bonus before the fight"
+    },
+    {
+      "do": "Attack(Player3)",
+      "who": 2
+    },
+    {
+      "do": "Attack(Player2)",
+      "who": 1
+    },
+    {
+      "py": "import DSHarness\nd = DSHarness._rear_base[1] - DSHarness._rear_gen(1)\nassert d == 2, 'Player1 (attacking Player2, who attacks Player3): %+d, want +2' % d",
+      "retry": 5000,
+      "label": "Player1 gets +2: its target Player2 is attacking Player3"
+    },
+    {
+      "py": "import DSHarness\nfor pc in (2, 3):\n    d = DSHarness._rear_base[pc] - DSHarness._rear_gen(pc)\n    assert d == 0, 'Player%d: %+d, want 0' % (pc, d)",
+      "label": "Player2 and Player3 get nothing (Player3 attacks nobody)"
+    },
+    {
+      "do": "Attack(Player2)",
+      "who": 3
+    },
+    {
+      "py": "import DSHarness\nd = DSHarness._rear_base[3] - DSHarness._rear_gen(3)\nassert d == 0, 'Player3 attacking Player2, who attacks Player3: %+d, want 0' % d",
+      "time": 1500,
+      "label": "Player3 gets nothing: Player2 is attacking Player3 itself"
+    },
+    {
+      "py": "GemRB.ClearActions(2)",
+      "label": "Player2 drops its attack on Player3 (a do step queues behind the current action)"
+    },
+    {
+      "do": "Attack(Player1)",
+      "who": 2
+    },
+    {
+      "py": "import DSHarness\nd1 = DSHarness._rear_base[1] - DSHarness._rear_gen(1)\nd3 = DSHarness._rear_base[3] - DSHarness._rear_gen(3)\nassert (d1, d3) == (0, 2), 'Player2 turned on Player1: Player1 %+d (want 0), Player3 %+d (want +2)' % (d1, d3)",
+      "retry": 5000,
+      "label": "Player2 turns on Player1: Player1 loses the bonus, Player3 gains it"
+    },
+    {
+      "py": "from ie_stats import *\nGemRB.SetPlayerStat(2, 175, 1)",
+      "label": "Player2 becomes immune to backstab (IE_DISABLEBACKSTAB)"
+    },
+    {
+      "py": "import DSHarness\nd3 = DSHarness._rear_base[3] - DSHarness._rear_gen(3)\nassert d3 == 0, 'Player3 against a backstab-immune Player2: %+d, want 0' % d3",
+      "retry": 5000,
+      "label": "no bonus against a backstab-immune target"
+    },
+    {
+      "expect": "!Exists(\"DS122\")",
+      "label": "no DS122 in the area yet (so the spawned one is the only one here)"
+    },
+    {
+      "py": "from ie_stats import *\nGemRB.SetPlayerStat(2, 175, 0)\nGemRB.ExecuteString('CreateCreatureObject(\"D1C00122\",Player2,0,0,0)')",
+      "time": 1500,
+      "label": "spawn D1C00122 (DS122: neutral, no object script, DSDIFF race script, DSCOMBAT) next to Player2"
+    },
+    {
+      "py": "import DSHarness\nimport time\ng = 0\nfor i in range(10001, 200000):\n    try:\n        n = GemRB.GetPlayerName(i, 2)\n    except Exception:\n        continue\n    if n.upper() == 'DS122':\n        g = i\nassert g, 'no global id for DS122'\nDSHarness._rear_mon = g\nDSHarness._rear_mon_base = GemRB.GetCombatDetails(g, 0)['ToHitStats']['Generic']\nGemRB.ExecuteString('Attack(Player2)', g)\nDSHarness._rear_issued = time.time()",
+      "label": "DS122 (the newest global id with that name) attacks Player2, who is attacking Player1"
+    },
+    {
+      "py": "import DSHarness\nimport time\ng = DSHarness._rear_mon\n# LastTarget is set only once it swings (GSUtils.cpp:1620) and reset by any Stop (Scriptable.cpp:465): re-issue\n# the attack if it has no target, at most every 4 s so a walk to Player2 is not cut short\nif not GemRB.EvaluateString('IsPlayerNumber(LastTargetedBy(\"DS122\"),2)', True) and time.time() - DSHarness._rear_issued > 4:\n    DSHarness._rear_issued = time.time()\n    GemRB.ExecuteString('Attack(Player2)', g)\nd = DSHarness._rear_mon_base - GemRB.GetCombatDetails(g, 0)['ToHitStats']['Generic']\nt = 'LastTargetedBy(\"DS122\")'\nx = 'LastTargetedBy(%s)' % t\nwhy = {q: GemRB.EvaluateString(q, True) for q in ('Exists(%s)' % t, 'IsPlayerNumber(%s,2)' % t, 'Exists(%s)' % x, 'IsPlayerNumber(%s,1)' % x)}\nassert d == 2, 'DS122 attacking Player2 (busy with Player1): %+d, want +2 (DSDIFF rear block); %r' % (d, why)",
+      "retry": 15000,
+      "label": "the monster gets +2 from DSDIFF's first block: Player2 is attacking Player1"
+    },
+    {
+      "do": "ClearActions(Myself)",
+      "who": 1
+    },
+    {
+      "do": "ClearActions(Myself)",
+      "who": 2
+    },
+    {
+      "do": "ClearActions(Myself)",
+      "who": 3
+    }
+  ]
+}

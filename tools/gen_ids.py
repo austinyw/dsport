@@ -109,6 +109,9 @@ EXTRA_TRIGGERS = [
     # PST's (GemRB IsRotation: the actor's orientation == the value, 0 south ... 8 north, clockwise via west).
     # No DS script tests facing; scenarios read a translated Face(n) with it (ds2_request_facing)
     '0x40E8 IsRotation(O:Object*,I:Value*)',
+    # IWD2's (GemRB IsPlayerNumber: the object is party member n, matched as PlayerN is). DSRearAttack.py asks
+    # "is my target's target me?" with it, Sender-free, from GemRB.EvaluateString (combat-flank-backstab)
+    '0x40E9 IsPlayerNumber(O:Object*,I:Value*)',
 ]
 
 
