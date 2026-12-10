@@ -193,33 +193,58 @@ PC_FIGURE_OJFF = 300            # OJFF 300-313: the party figures (see the modul
 PC_FIGURES = 14                 # animation IDs rules.PC_ANIM_BASE + figure (rules.pc_figure)
 
 
-# DS1 colour cycling (DSUN.EXE StartCycle at boot, opends dsun-exe-re.md 4.5.6): the fire ramp 240-248
-# rotates toward higher indexes (colour[first] gets the old colour[last]) every 2 timer ticks, about 9 steps
-# a second at the PC's 18.2 Hz timer. GemRB BAMs have no palette cycling, so a static sprite that uses the
-# ramp gets CYCLE_FRAMES frames with its ramp pixels remapped one step at a time: one turn a second at
-# GemRB's 15 fps animation rate (DS2 arms no cycle: no frames there).
-FIRE_FIRST, FIRE_COUNT = 240, 9
-CYCLE_FRAMES = 15
+# DS1 colour cycling (DSUN.EXE pump VGAColorCycle and StartCycle(slot, first, count, delay), opends
+# dsun-exe-re.md 4.5.5-4.5.6): each armed range rotates toward higher indexes (colour[first] gets the old
+# colour[last]) once every `delay` ticks of the PC's 18.2 Hz timer (StartCycle loads delay into the counter
+# and its reload; the pump fires when `dec counter` reaches 0, so delay 0 wraps and turns once an hour:
+# never, for us). Boot arms slots 0-3 (BOOT_CYCLES; file 0x1cecf..0x1cf0b: 11-15 has delay 1, not 2).
+# The far calls at DS1 file 0x623c2/0x6240a (StopCycle 0x623ce/0x62416) arm slots 4 and 5 from the bytes
+# at 0x348:0x25d..0x262, which match RESOURCE.GFF RDAT <region id> bytes 0-5: two (first, count, delay*10)
+# records, count 0 = slot stopped (region_cycles; region 07: 224-231 and 232-239, delay 2). GemRB BAMs have
+# no palette cycling, so the pixels of a range get one frame per ramp step, played at GemRB's 15 fps
+# (cycle_steps). DS2 arms no cycle (no static StartCycle call): no frames there.
+TICK_HZ, ANIM_FPS = 18.2, 15
+BOOT_CYCLES = ((1, 5, 2), (6, 5, 2), (11, 5, 1), (240, 9, 2))
+FIRE_FIRST, FIRE_COUNT, FIRE_DELAY = 240, 9, 2
+
+
+def region_cycles(resource, rid: int) -> list:
+    """The two (first, count, delay) ranges a DS1 region arms (RDAT <rid> bytes 0-5), [] when stopped."""
+    if rid not in resource.types.get('RDAT', {}):
+        return []
+    d = resource.get('RDAT', rid)
+    return [(d[i], d[i + 1], d[i + 2] // 10) for i in (0, 3) if d[i + 1]]
+
+
+def cycle_steps(count: int, delay: int) -> list:
+    """Ramp step shown at each 15 fps frame of one full turn of a range of `count` colours that moves one
+    step every `delay` ticks: round(count*delay*15/18.2) frames (fire 240-248, delay 2: 15 frames, one turn
+    a second), frame k at step round(k*count/frames). [] when the range never turns (delay 0, count < 2)."""
+    if delay <= 0 or count < 2:
+        return []
+    n = max(1, round(count * delay * ANIM_FPS / TICK_HZ))
+    return [(2 * k * count + n) // (2 * n) % count for k in range(n)]
+
+
+def cycle_image(img: np.ndarray, first: int, count: int, step: int) -> np.ndarray:
+    """img at ramp step `step`: the screen colour of index i is the stored colour of i - step, so pixel p in
+    the range becomes first + (p - first - step) mod count over the same palette."""
+    lut = np.arange(256, dtype=np.uint8)
+    lut[first:first + count] = first + (np.arange(count) - step) % count
+    return lut[img]
 
 
 def fire_cycle(img: np.ndarray) -> list:
-    """The cycle of index images for one frame: [img] when it has no fire-ramp pixel. Frame k shows ramp
-    step k*9//15: at step s the screen colour of index i is the stored colour of i - s, so pixel p becomes
-    FIRE_FIRST + (p - FIRE_FIRST - s) mod 9 over the same palette."""
+    """The cycle of index images for one frame of a static sprite: [img] when it has no fire-ramp pixel,
+    else one image per cycle_steps(FIRE_COUNT, FIRE_DELAY) frame."""
     if not ((img >= FIRE_FIRST) & (img < FIRE_FIRST + FIRE_COUNT)).any():
         return [img]
-    out = []
-    for k in range(CYCLE_FRAMES):
-        step = k * FIRE_COUNT // CYCLE_FRAMES
-        lut = np.arange(256, dtype=np.uint8)
-        lut[FIRE_FIRST:FIRE_FIRST + FIRE_COUNT] = FIRE_FIRST + (np.arange(FIRE_COUNT) - step) % FIRE_COUNT
-        out.append(lut[img])
-    return out
+    return [cycle_image(img, FIRE_FIRST, FIRE_COUNT, s) for s in cycle_steps(FIRE_COUNT, FIRE_DELAY)]
 
 
 def static_bam(bmp_chunk: bytes, pal, anchor, frame=0, cycle=False) -> bytes:
     """Single-image object (most DS1 NPCs): every cycle shows the same frame. cycle: animate the fire ramp
-    (DS1; fire_cycle), every cycle then loops through the same CYCLE_FRAMES frames."""
+    (DS1; fire_cycle), every cycle then loops through the same fire frames."""
     f = dsimg.decode_object(bmp_chunk, frame)
     img, ax, ay = _frame(f, anchor=anchor)
     frames = [(im, ax, ay) for im in (fire_cycle(img) if cycle else [img])]
