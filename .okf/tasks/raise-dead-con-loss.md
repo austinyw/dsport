@@ -3,7 +3,7 @@ type: task
 title: 'Raise Dead: DS1 costs 1 CON per raise, and CON caps the raises'
 description: 'In DS1 each successful raise costs the raised character 1 point of Constitution, and Constitution limits how often a character can be raised. The port has no raise spell yet; BG2''s costs no CON.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 size: M
 parent: rules-ds-vs-bg2-audit
@@ -51,3 +51,15 @@ Promoted, with the books' rules as the reference: the resurrection survival roll
 - Runs: `raise_dead_con` passed 10 of 10 sequential runs (a failed roll after 0-1 raises at CON 3, one run raising once first, base CON 3 -> 2); one more run crashed at startup only when I launched three bare `harness.py` runs at once (shared slot), not repeated sequentially. `--prove raise_dead_con`: main's game FAIL, this build PASS. `spells.py --selftest` ok (4 new Raise Dead checks).
 
 **Result (2026-12-10):** Raise Dead `DSSP136` converted: non-elves only, Athas survival roll by CON, 1 base CON per raise, refused at CON 1, a failed roll bars that corpse for good; scenario `raise_dead_con`. Follow-ups proposed: [raise-dead-caster](/tasks/raise-dead-caster.md), [raise-free-wyrm-genie](/tasks/raise-free-wyrm-genie.md).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-10)
+
+Reasons: The task's own "Do" says to check the Wyrm healing chamber and the Genie wish raise without the CON loss, but the branch moved that into the follow-up `raise-free-wyrm-genie`. The author must do that check in this task: find which GPL request raises the fallen there, run it in-game with a dead PC, and record whether the port raises without the CON loss. The other way out is a stated user decision to split it off, written into the task file. Separately, `raise_dead_con` reaches DSSP136 only through `GemRB.ApplySpell` in `py` steps, not through any path a player or the game uses. Either drive it through a real cast path (for example GemRB's store raise, GUISTORE BuyHeal, with a dead PC), or record in the task the user's acceptance that ApplySpell is the only path until `raise-dead-caster` lands.
+
+- check-done-when: fail - `spells.py --selftest` gave "selftest: ok (42 DS1, 57 DS2 spells)", `harness.py raise_dead_con` gave "PASS … failed roll after 0 raises at CON 3", `--prove raise_dead_con` gave "OK (main's game FAIL, this build PASS)" and `temple_services` gave PASS; but the task has no "Done when" section, and its "Do" line "Check the Wyrm chamber and the Genie wish raise without the loss" was not done.
+- check-scenarios: fail - in `tests/scenarios/raise_dead_con.json` every raise is a raw `GemRB.ApplySpell(2, 'DSSP136', 1)` in a `py` step, and the CON values are set with `SetPlayerStat`; no spell cast, store service or translated script reaches DSSP136, though the expects do read CON and HP that the spell itself changed.
+- check-loosened: pass - `git diff main...HEAD --name-only -- tests/` lists only the new `tests/scenarios/raise_dead_con.json`, so no existing expect, wait or timeout changed.
+- check-todo-delta: n/a - the branch changes `tools/spells.py` (spell files), not the `ds1_*`/`ds2_*` translators or script patches; the diff shows no translator files.
+- check-followups: fail - `raise-dead-caster` is new scope that the user's 2026-12-06 decision asked to be filed ("file that if it is missing"), but `raise-free-wyrm-genie` ("Find the chamber's and the Genie's GPL … check the built BAF in-game") is this task's own "Do" item "Check the Wyrm chamber and the Genie wish raise without the loss", moved out as a follow-up.
