@@ -3,7 +3,7 @@ type: task
 title: 'DS2 journal: side quests'
 description: 'The DS2 journal follows the main quest only; add entries for the side quests (Asim''s village G0640001 GF096/GF100/GF101, the mines and others) from the flags their dialogs set.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 7
 size: M
 depends_on: [/tasks/ds2-journal-relics-ending.md]
@@ -27,3 +27,10 @@ generated:
 
 ## Done when
 A scenario sets each side quest's flags and the journal shows the entries, the solved ones in the done section.
+
+## Findings (agent, 2026-12-10)
+- **Humbleton** (region 01): `D2HUM1` (quest) opens on bit 64 of `GN042` (`BitCheck`; set when the leader's request is accepted, GPL 50@0x2117 friends / @0x220d pool, and by the dying elder's "Save Humbleton", GPL 49@0x0c06) or any of the three steps. Steps (main): `D2HUMP` GF136 (S241B8D4, the flask filled at the Pool of Heroism, region 36, only writer), `D2HUMR` GF137 (GPL 236@0x0b79 "Another halfling escapes the tunnels", GPL 244@0x06c0), `D2HUMY` GF138 (GPL 245@0x066a, the yuan-ti's prisoners escape). `D2HUM2` (done) GF134: GPL 48@0x0350 in D2RG01.baf, needs GF136+137+138; solves D2HUM1.
+- **Iron mines**: `D2MINE1` GN059 = 1 (the foreman, object 74, GPL 77@0x01fb/@0x17d3: only writers of 1; GN059 is his walk state, 3 and 0 later, but the entry fires once). `D2MINE2` (done) GF126: GPL 291 (the foreman's "Submit to a brain peek" greeting, armed by MAS 57 once gflag 605 is set by GPL 272); GPL 78@0x0195 reads GF126 as "you stop the mind flayers". The task's "Boric's treasure @503" was a wrong lead: @503 in the port is "Can you recommend a place to buy goods?".
+- **Humbleton's Pool @1025/@1028** (G0310ADF, Cleave) tracks its state in object field 25 only, no flag: covered by D2HUMP instead.
+- **Asim's village** (G0640001, GF096/GF100/GF101): not usable. GPL 64 keeps eight gflags as bits of object field 25 and other region-3B talks decode them; with no field 25 in the port every decode test is assumed true, so any talk there sets all eight (G0640001 s0, G0560001 s0...). Follow-up [ds2-journal-asim-village](/tasks/ds2-journal-asim-village.md), after [ds2-field-scratch-bits](/tasks/ds2-field-scratch-bits.md).
+- Scenario `ds2_journal_side`.
