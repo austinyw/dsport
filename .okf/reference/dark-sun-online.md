@@ -22,6 +22,13 @@ the gitignored `extract/dso/`. Only methods and counts go into this page.
 `extract/dso/game/` is a hard-linked view of its GFFs with `RESFLOP.GFF` linked as `RESOURCE.GFF`, so the DS1/DS2
 tools run on it unchanged.
 
+## Music
+
+`tools/dso_music.py` renders the 18 `GSEQ` tracks (ids 1-4, 6-9, 11-20; 78-131 s each) through `music.py`'s General
+MIDI route into `extract/dso/music/` (whole + loop slice per track, `README.txt` with lengths and peaks; task
+dso-music-preview, 2026-12-10). None has XMIDI branch or loop markers. Which region plays which track is not known:
+there is no `RDAT`, no GPL script names music, and the six `PLYL` entries look like track-id lists (`ff`-separated).
+
 ## GPL text
 
 Every string of the GPL and MAS scripts, searchable like `work/2e-text` (task dso-gpl-text-index, 2026-12-10).
