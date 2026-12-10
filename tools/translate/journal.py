@@ -93,6 +93,14 @@ ENTRIES = [
      # G20809E0 @731 "we'll gladly join your alliance... Where shall we meet you?" @732 "Meet me at Teaquetzl." @733
      'text': 'Kalinin Joins the Alliance\n\nKalinin\'s people will hide their wagons and children in a village, '
              'then meet us at Teaquetzl to fight Draj.'},
+    {'key': 'RAID', 'var': 'GF134', 'value': 1, 'section': 'main',
+     # GF134 = the Mageran raiders stop raiding the caravans (task journal-raiders-truce). Set by G2150001 (region
+     # 0E) @1572 "Of course, we agree. No more raids." (GPL 215@0x187c), by GPL 215@0x1a81, and on entering
+     # region 1A once gflag 34/45 is set (GPL 28@0x0292). The caravan master (GPL 27@0x1a18) then names only
+     # the wyvern riders (GF065) as raiders left; GPL 62 counts GF134/GF268/GF065 as allies who divert the
+     # templars at the battle, and resets them (GPL 62@0x0192) only when the battle is replayed (gflag 269).
+     'text': 'The Raids End\n\nThe Mageran raiders have promised to stop raiding the caravans. With the roads '
+             'safer, our allies can turn their strength against Draj.'},
 ]
 
 # DS2 (task ds2-journal): the main quest, from the DS2 Stage A dialogs (work/ds2/src/dlg). Keys start with D2 so a
