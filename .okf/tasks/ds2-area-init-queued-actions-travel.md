@@ -3,7 +3,7 @@ type: task
 title: 'Area init: queued response actions finishing after a travel'
 description: 'An area-init response already queued when the party leaves (FadeToColor ... SetGlobal ... FadeFromColor) is still run by ProcessActions in the left master area, so its SetGlobals could land after the new area''s init; check whether this happens in play and matters.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-area-init-resume-guard
 priority: 5
 size: S

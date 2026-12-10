@@ -3,7 +3,7 @@ type: task
 title: 'One install: give DS2 its own resref namespace in the build writers'
 description: 'DS1 and DS2 builds write 1482 override files under the same name with different content (BAM 913, CRE 193, BCS 149, ITM 74, SPL 52, PNG 44, DLG 31); move every hard-coded resref prefix into one per-game naming module so DS2 writes D2-prefixed names and the two overrides can share one folder.'
 status: draft
-task_state: proposed
+task_state: open
 parent: game-select-one-install
 priority: 6
 size: L

@@ -3,7 +3,7 @@ type: task
 title: 'Decode DS2 special attack/defense bytes (combat +0xE/+0xF) and DS2 magic resistance in DS2.EXE'
 description: 'DS2 creatures carry a special-defense code (1-16: elementals 9/10, golems 3/11, tarrasque 5, ...) and an attack code whose meaning is unknown; find the DS2.EXE tables they index, like DS1 creature types, and DS2 magic resistance.'
 status: draft
-task_state: proposed
+task_state: open
 parent: monster-immunities-from-pdfs
 priority: 4
 size: M

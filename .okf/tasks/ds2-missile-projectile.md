@@ -3,7 +3,7 @@ type: task
 title: 'DS2 REQUEST 46: fly the scripted missile'
 description: 'REQUEST 46 shows its missile sprite at the target only; make it fly from the source to the target as a GemRB projectile.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-missile-visuals
 priority: 7
 size: M

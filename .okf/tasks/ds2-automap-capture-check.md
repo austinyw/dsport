@@ -3,7 +3,7 @@ type: task
 title: 'Compare the DS2 sub-area maps with a DS2 automap capture'
 description: 'Check against a DOSBox capture of DS2''s automap that interior pictures (D2RG01 room 0, BMP 20126) use the region palette, and how DS2 places the picture in its frame.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 7
 size: S
 parent: ds2-submap-minimaps

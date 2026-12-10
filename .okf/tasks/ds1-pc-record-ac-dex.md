@@ -3,7 +3,7 @@ type: task
 title: 'DS1 record AC vs DEX: why Cermak''s record 6 shows 6'
 description: 'DSUN.EXE uses the record base AC (+0x27) plus equipment; with DEX added, Gerakis 9 -> 8 and K''Ratchek 5 -> 0 fit the captures, but Cermak''s record 6 with DEX 18 would show 2, not 6. Find the rule in DSUN.EXE.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-default-party-ac
 priority: 7
 size: S

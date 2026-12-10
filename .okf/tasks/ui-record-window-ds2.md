@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: character record window on DS2'
 description: 'Run and check DSRecord on DS2: its pregens, races, classes, psionics and stone art (BMP 12003 seam).'
 status: draft
-task_state: proposed
+task_state: open
 parent: ui-record-window
 priority: 7
 size: S

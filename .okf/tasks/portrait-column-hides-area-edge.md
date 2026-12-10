@@ -3,7 +3,7 @@ type: task
 title: 'Portrait column hides the right 86 px of every area'
 description: 'The 150 px portrait column overlays GameControl, but the view only scrolls 64 px past an area edge, so exits and creatures at an area east edge sit under the column (D2RG01 Exit0: 10 of its 94 px are clickable).'
 status: draft
-task_state: proposed
+task_state: open
 priority: 2
 size: S
 depends_on: []

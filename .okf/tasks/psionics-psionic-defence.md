@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: the psionic defence and the defence modes'
 description: 'DS1 rolls a psionic defence (Wis − 7, raised by a kept-up defence mode) before the save of every psionic-element attack (Domination, Psychic Crush, Ego Whip, Id Insinuation, Psionic Blast); the port has no defence step, and the five defence modes only set a scripting-state marker.'
 status: draft
-task_state: proposed
+task_state: open
 parent: psionics-effects-telepathy
 priority: 5
 size: M

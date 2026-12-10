@@ -3,7 +3,7 @@ type: task
 title: 'DS1 default party: capture the spell books and psionic lists not yet seen'
 description: 'Only Cilla''s mage/cleric level 1 and K''Ratchek''s Metabolic list were captured. Capture the other USE lists (K''Ratchek druid and other disciplines, Cermak''s mage book, every member''s psionic lists) and add them to party 6.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-default-party-powers-spells
 priority: 6
 size: S

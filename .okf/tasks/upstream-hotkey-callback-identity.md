@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: unregister only the given global hotkey callback'
 description: 'Fix EventMgr::UnRegisterHotKeyCallback (and check Window::UnRegisterHotKeyCallback) so deleting or rebinding one button removes only its own hotkey, not every callback on the key; reproduced on stock IWD with master and 0.9.5.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-hotkey-unregister-all
 priority: 6
 size: M

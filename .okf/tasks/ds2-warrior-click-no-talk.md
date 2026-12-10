@@ -3,7 +3,7 @@ type: task
 title: 'DS2: clicking the Warrior DS123 in D2RG32 opens no dialog'
 description: 'A click on D2RG32''s Warrior (DS123, ARE dialog G1550001, which has a page for DS123) walked the party up to him but opened no dialog within 10 s. Find out whether the click, the dialog''s root triggers or the actor setup is at fault.'
 status: draft
-task_state: proposed
+task_state: open
 parent: harness-aim-view-path-test
 priority: 5
 size: S

@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream PR: unregister only the given global hotkey callback'
 description: 'The user pushes pr-hotkey-callback-identity and opens the issue and PR prepared by upstream-hotkey-callback-identity; a short session records the links.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-hotkey-unregister-all
 priority: 6
 size: XS

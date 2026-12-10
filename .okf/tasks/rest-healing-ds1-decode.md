@@ -3,7 +3,7 @@ type: task
 title: 'Rest healing: decode what a DS1 rest heals, then let the user pick the port''s rest healing'
 description: 'The port rests only at fire rings and inns but still heals the party to full (GemRB RestParty). DS1 casts the party''s cure spells on rest; whether it also heals HP on its own is not decoded. Decode the DSUN.EXE rest handler and put the choice to the user.'
 status: draft
-task_state: proposed
+task_state: open
 parent: rules-lethality-pass
 priority: 5
 size: M
