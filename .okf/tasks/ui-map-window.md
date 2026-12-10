@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: area map window in a DS frame'
 description: 'The area map window (party position, notes) in a DS frame.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: M
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
@@ -40,3 +40,5 @@ Result: `darksun/DSMapWindow.py` (installed by `DSUIMix`) lays GUIMA's map windo
 ### Finish refusal 1 (2026-12-10)
 
 Reason: REFUSED conflict .okf/ideas/ui-mix.md ui-map-window: merge conflict in .okf/ideas/ui-mix.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/ideas/ui-mix.md CONFLICT (content): Merge conflict in .okf/ideas/ui-mix.md Automatic merge failed; fix conflicts and then commit the result.
+
+Resolved (2026-12-10): merged main, kept both the map window and the record window entries in ui-mix.md; DSUIMix's UI_MODULES has both modules.
