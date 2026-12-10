@@ -5,7 +5,8 @@
 # (only if the menu paused the game). The views share four buttons (the CHU's three moved up a row and a
 # fourth made like them), control 0 always the Esc one; a view with fewer hides the rest:
 #   main: Resume / Save game / Options / Quit      quit: Back / Main menu / Exit game
-#   options: Back / Mode: full|window / Scale: <height>  (DSOptions; task options-menu-display)
+# "Options" hides the menu and opens the options panel (DSOptionsPanel, dsopts.chu; task
+# options-menu-ds-panel); its Back shows the main view again.
 # "Save game" opens the save-name window (dssave.chu window 0, made by tools/savenameui.py: GemRB's
 # GUIScripts cannot create a TextEdit) over the menu, its field filled with "Save N" (the first unused
 # N). Save stores the game under the typed name, overwriting the save of that name if there is one (the
@@ -78,32 +79,23 @@ def _ShowView(title, buttons):
 
 
 def ShowMain(title="Game paused"):
-	_ShowView(title, (("Resume", Close), ("Save game", OpenSaveName), ("Options", lambda: ShowOptions()), ("Quit", ShowQuit)))
+	_ShowView(title, (("Resume", Close), ("Save game", OpenSaveName), ("Options", ShowOptions), ("Quit", ShowQuit)))
 
 
-def ShowOptions(title=None):
-	"""Display options (DSOptions): fullscreen switches at once, the interface scale (the logical height)
-	applies at the next start. Both are stored in the cfg."""
-	import DSOptions
-	h = DSOptions.StoredHeight()
-	if title is None:
-		title = "Display\nSmaller scale, bigger interface"
-		if h != GemRB.GetSystemVariable(SV_HEIGHT):
-			title = "Display\nScale %d at next start" % h
-	_ShowView(title, (("Back", lambda: ShowMain()), ("Mode: " + ("full" if DSOptions.IsFullScreen() else "window"), ToggleFullScreen),
-	                  ("Scale: %d" % h, NextScale)))
+def ShowOptions():
+	"""Open the options panel (DSOptionsPanel) in place of the menu; its Back shows the menu again."""
+	import DSOptionsPanel
+	win = _state["win"]
+	win.SetVisible(False)
+	DSOptionsPanel.Open(_OptionsClosed)
 
 
-def ToggleFullScreen():
-	import DSOptions
-	ok = DSOptions.SetFullScreen(not DSOptions.IsFullScreen())
-	ShowOptions(None if ok else "Display\nCannot store settings")
-
-
-def NextScale():
-	import DSOptions
-	ok = DSOptions.NextHeight() is not None
-	ShowOptions(None if ok else "Display\nCannot store settings")
+def _OptionsClosed():
+	win = _state["win"]
+	if win:
+		win.SetVisible(True)
+		ShowMain()
+		win.Focus()
 
 
 def ShowQuit():
@@ -207,6 +199,8 @@ def Close():
 		return
 	CloseSaveName()
 	_state["win"] = _state["preview"] = None
+	import DSOptionsPanel
+	DSOptionsPanel.Close()   # its callback finds no menu window: nothing to show again
 	win.Close()
 	if _state["paused"]:
 		GemRB.GamePause(0, 3)
