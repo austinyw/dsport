@@ -75,7 +75,9 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
   "aim_hover": "topleft",          // harness test only: aimed clicks hover near the client's top left, as SDL's garbage
                                    //   does (harness_aim_topleft; play-test-harness.md, "Aim from the view estimate")
   "mouse_garbage": [-390, -300],   // harness test only: game px off the posted point where SDL's leave garbage lands (the
-                                   //   driver places the window that far off; harness_aim_garbage, "Aim from the view estimate")
+                                   //   driver places the window that far off; harness_aim_garbage, "Aim from the view estimate");
+                                   //   each aimed click appends its path (mouse/topleft/view) to DSHarness.S["aims"],
+                                   //   which a py step can assert (harness_aim_view)
   "cfg": {"Width": 1280, "Height": 720},   // GemRB cfg keys that replace the build cfg's for this run (widescreen)
   "game": "ds2",                   // optional: the game to run on, "ds1" (default) or "ds2" (paths.DS2: build/ds2,
                                    //   darksun-ds2-test.cfg; same as `harness.py --ds2`; --all runs one game's scenarios)
@@ -150,7 +152,9 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   and after 60 aim ticks (DSHarness.AIM_MIN_TICKS: under -j8 a view arrived
                                    //   just after the 5 s, click-scenarios-flaky-j4):
                                    //   MoveViewObject runs late under load, talk-click-serf-flaky;
-                                   //   "center": false leaves the view as it is, e.g. right after a dialog)
+                                   //   "center": false leaves the view as it is, e.g. right after a dialog;
+                                   //   "aim": "view" (harness test only) ignores the mouse point, waits out the
+                                   //   3 s settle and aims from the view estimate: harness_aim_view)
                                    //   Use a click to take an exit: a `do` MoveToPoint into a DS2 exit opened its
                                    //   dialog but dropped the chosen transition's actions (ds2_exit_d2rg01, ds2-exit-walk-in)
     {"do": "IE action", "who": 1, "time": 500},   // who 0 = the area (the harness drops a hovered actor first); GemRB drops an action missing from action.ids/gemact.ids silently, so the report prints "WARN ... not in action.ids" for one (harness.unknown_do_actions; add missing GemRB actions to tools/gen_ids.py EXTRA_ACTIONS)
