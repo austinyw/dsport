@@ -11,6 +11,10 @@ Edit / Write / NotebookEdit. Each line gets a kind:
   concept   the first other dsport page (kb's best concept)
   concept+  further dsport pages
 
+Each opened line also records how the first call opened it (kb-section-usage-check, 2026-12-10): section
+(`kb.py --section`), slice (ranged Read / Get-Content -First / sed -n), whole, or search (Grep / Select-String);
+the summary ends with that tally and how many runs used `--section` at all.
+
 usage: read_first_usage.py [FILES or DIRS ...] [--since 'YYYY-MM-DD HH:MM'] [--runs]
   default input: work/worker-logs/w*.jsonl of the main checkout.
 """
@@ -73,7 +77,7 @@ def run(path):
                     starts[c['id']] = n
                 for p in lines:
                     if p not in opened and key(p) in s and 'session.py' not in s:
-                        opened[p] = n
+                        opened[p] = (n, via(c.get('name'), s, inp))
             elif c.get('type') == 'tool_result' and c.get('tool_use_id') in starts and not lines:
                 lines = LINE.findall(text_of(c.get('content')))
     if not lines:
@@ -83,9 +87,23 @@ def run(path):
     for p in lines:
         k = kind(p, reads, concept)
         concept = concept or k == 'concept'
-        at = opened.get(p)
-        out.append((k, p, 'before' if at and (first_edit is None or at < first_edit) else 'after' if at else 'never'))
+        at, how = opened.get(p, (None, None))
+        out.append((k, p, 'before' if at and (first_edit is None or at < first_edit) else 'after' if at else 'never', how))
     return {'log': os.path.basename(path), 'slug': slug, 'lines': out, 'edit': first_edit is not None}
+
+
+def via(tool, s, inp):
+    """How a call opened a page: section (kb.py --section), search (Grep / Select-String / grep),
+    slice (Read with offset/limit, Get-Content -First/-Skip/-TotalCount, sed -n, head/tail), whole (the rest)."""
+    if 'kb.py' in s and '--section' in s:
+        return 'section'
+    if tool in ('Grep', 'Glob') or re.search(r'select-string|\bgrep\b|\brg\b', s):
+        return 'search'
+    if tool == 'Read':
+        return 'slice' if (inp.get('offset') or inp.get('limit')) else 'whole'
+    if re.search(r'-first|-skip|-totalcount|-tail|-last|sed -n|\bhead\b|\btail\b', s):
+        return 'slice'
+    return 'whole'
 
 
 def main():
@@ -103,15 +121,23 @@ def main():
     runs = [r for r in map(run, files) if r]
     if a.runs:
         for r in runs:
-            print('%-28s %-34s %s' % (r['log'], r['slug'][:34], ' '.join('%s:%s' % (k, w) for k, _, w in r['lines'])))
-    any_before = sum(any(w == 'before' for _, _, w in r['lines']) for r in runs)
+            print('%-28s %-34s %s' % (r['log'], r['slug'][:34], ' '.join(
+                '%s:%s%s' % (k, w, '/' + h if h else '') for k, _, w, h in r['lines'])))
+    any_before = sum(any(w == 'before' for _, _, w, _ in r['lines']) for r in runs)
     print('runs with READ FIRST lines: %d (of %d logs); opened >=1 before the first edit: %d' % (
         len(runs), len(files), any_before))
     for k in KINDS:
-        ws = [w for r in runs for kk, _, w in r['lines'] if kk == k]
+        ws = [w for r in runs for kk, _, w, _ in r['lines'] if kk == k]
         if ws:
             print('  %-9s lines %3d  before %3d  after %3d  never %3d' % (
                 k, len(ws), ws.count('before'), ws.count('after'), ws.count('never')))
+    hs = [h for r in runs for _, _, _, h in r['lines'] if h]
+    if hs:
+        print('opened via: ' + '  '.join('%s %d' % (h, hs.count(h)) for h in ('section', 'slice', 'whole', 'search')))
+        ok = [r for r in runs if any(h for *_, h in r['lines'])]
+        print('runs that opened a page: %d; via section: %d; only other ways: %d' % (
+            len(ok), sum(any(h == 'section' for *_, h in r['lines']) for r in ok),
+            sum(not any(h == 'section' for *_, h in r['lines']) for r in ok)))
 
 
 if __name__ == '__main__':
