@@ -18,6 +18,34 @@ SETS_SEG, SETS_OFF, SETS = 0x3FB9, 0x110, 10       # DS1: 10 sets of 7 int16 (SP
 DGROUP_FILE = 0x490A0 - 0x740                      # DS1 DS:0000 in the file (rules.py STR carry DS:0740 = 0x490a0)
 CLASS_ROWS, CLASS_CODES = 0x664, 20                # DS1 DS:0664 + class code: row numbers, low and high nibble
 SLOT_ROWS = 0x678                                  # DS1 DS:0678 + 2*row: bits 8-11 max, 4-7 offset, 0 parity
+# DS1 psionic sets (record +0x46, 1-9): 37F0:001C + 10 * (set - 1), 10 bytes, power = byte + 139 (SPIN id). The AI
+# (6466:0453) draws one of the 10 at random, so a repeat is a weight. Checked against DSUN.EXE by selftest.
+PSI_SETS_SEG, PSI_SETS_OFF = 0x37F0, 0x1C
+PSI_SETS = {
+    1: (140, 165, 139, 147, 140, 139, 147, 140, 140, 147),
+    2: (142, 140, 170, 139, 161, 142, 170, 139, 165, 161),
+    3: (139, 142, 143, 144, 139, 142, 143, 144, 139, 142),
+    4: (170, 170, 164, 161, 170, 161, 164, 161, 170, 161),
+    5: (160, 147, 139, 159, 141, 160, 147, 139, 159, 141),
+    6: (161, 161, 161, 161, 166, 161, 161, 161, 161, 161),
+    7: (163, 164, 164, 164, 164, 161, 161, 161, 161, 161),
+    8: (160, 162, 165, 165, 161, 147, 143, 154, 140, 144),
+    9: (161,) * 10,
+}
+
+
+def psi_sets(exe=None):
+    """{set: 10 SPIN ids} read from DS1's DSUN.EXE (the table above is what --selftest compares it with)."""
+    b = open(exe or exe_path(False), 'rb').read()
+    base = struct.unpack_from('<H', b, 8)[0] * 16 + PSI_SETS_SEG * 16 + PSI_SETS_OFF
+    return {s: tuple(v + 139 for v in b[base + 10 * (s - 1):base + 10 * s]) for s in range(1, 10)}
+
+
+def psionic_powers(monster):
+    """CRE innate list for make_cre: one memorised copy of each power of a DS1 monster's psionic set (the AI casts
+    them with SpellNoDecRES, which spends nothing; DSCOMBAT pays from the LOCALS pool DSPSP)."""
+    row = PSI_SETS.get(monster.get('psionic_set') or 0)
+    return [(f'DSPS{p}', 2, 0, 1) for p in sorted(set(row))] if row and monster.get('psp') else []
 
 # DS2 ovr8 entry[15] (0x0059) / entry[6] (0x09c5) / entry[20] (0x0910): segtab[0x478 >> 3] = 0x429C
 DS2_PTRS_SEG, DS2_PTRS_OFF, DS2_SETS, DS2_SET_MAX = 0x429C, 0x14, 13, 15   # 13 far ptrs to -1-ended int16 arrays
@@ -183,6 +211,9 @@ def selftest(exe=None):
     r = CastRules(exe)
     assert r.sets[1] == [9, 28, 19, 46, 59], r.sets[1]
     assert r.sets[8] == [79, 87, 96, 115], r.sets[8]
+    if not r.ds2:
+        assert psi_sets(exe) == PSI_SETS, psi_sets(exe)
+        assert psionic_powers({'psionic_set': 9, 'psp': 60}) == [('DSPS161', 2, 0, 1)]
     assert r.rows[1:5] == [(5, 0, 0), (3, 3, 1), (9, 0, 0), (3, 6, 0)], r.rows
     # Celgor's "Defiler" (296): defiler 9, set 1, Wisdom 12. Row 1: 9 - 4 - (s - 1) = 5 4 3 2 1 casts of levels
     # 1-5, one spell per level, so Magic Missile 5, Fireball 3, Melf's Acid Arrow 4, Ice Storm 2, Cone of Cold 1.
