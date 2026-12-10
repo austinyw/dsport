@@ -8,11 +8,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b05b0a23: **1543** untranslated GPL sites (no change since df176be0); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 7b98727d: **4232** untranslated GPL sites (no change since 182172aa); 1101 conditions assumed true, 799 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 829, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 812 of 1032 tasks done (+66 done, +70 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 812 of 1033 tasks done (+66 done, +71 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
-* [Portrait column hides the right 86 px of every area](portrait-column-hides-area-edge.md) - The 150 px portrait column overlays GameControl, but the view only scrolls 64 px past an area edge, so exits and creatures at an area east edge sit under the column (D2RG01 Exit0: 10 of its 94 px are clickable). (P2, S)
 * [Backstab immunity (0x124) on non-humanoid and backless monsters, DS1 and DS2](monster-backstab-immunity.md) - Give every port monster the 2e PHB p87-88 rule excludes (not generally humanoid, or no definable back) opcode 0x124 Protection:Backstab in its CRE, so thief backstab and the rear-attack stand-in both skip it. (P3, S)
 * [DS1 monster defenses from DSUN.EXE tables: weapon limits, resistances, MR, regeneration, immunities](monster-defenses-ds1-tables.md) - Convert DS1 creature-type resistance rows and ability bits plus character record +0x29 magic resistance into CRE resist bytes and effects (0x78, 0x62, 0x65), so DS1 monsters need +N weapons and resist as in the original. (P3, M)
 * [DS2: BCS scripts still over 2 MB after the side-block change (DS438/467/434/433, D2RG3E/3D/32, DS562, DS73/156/194x)](ds2-bcs-size-remaining.md) - ds2-bafbuild-sequential-if-unroll fixed the 2^N unroll of plain IF runs (DS406..429, DS523), but 13 DS2 BCS still exceed 2 MB, driven by other patterns (budget-cut units with many creature-state literals in GPL 245/246, area init paths). (P4, M)
@@ -174,6 +173,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
+* [Portrait column hides the right 86 px of every area](portrait-column-hides-area-edge.md) - The 150 px portrait column overlays GameControl, but the view only scrolls 64 px past an area edge, so exits and creatures at an area east edge sit under the column (D2RG01 Exit0: 10 of its 94 px are clickable). (P2, S)
 * [DS2: bafbuild unrolls sequential independent IFs into 2^N blocks (DS438/DS406..429)](ds2-bafbuild-sequential-if-unroll.md) - After instances.py factored out expanded actions (420 MB -> 57.3 MB across the 12 temple BCS), DS438 (10.1 MB), DS523 (6.6 MB), DS467 (5.1 MB) and DS406..429 (4.1 MB each) still have 3,300-5,000 IF blocks because bafbuild unrolls sequential independent IF Range(...) branches in GPL 123/245/246 into their full Cartesian product. (P4, M)
 * [Music: render the General MIDI score with Windows' GM set instead of the OPL2 model](music-gm-render.md) - The user picked the sound of DS1's GSEQ score on the Microsoft GS Wavetable Synth (general_midi_mid in Windows Media Player). Render GSEQ at build time with FluidSynth and the PC's own gm.dls, reverb dialed back; a free soundfont where gm.dls is missing. (P4, L)
 * [Push and open the PR: dim dialog choices already picked (#1245)](upstream-dim-spoken-dialog-choices-submit.md) - The user pushes the branch from upstream-dim-spoken-dialog-choices and opens the PR against the existing issue gemrb/gemrb#1245; a short session checks it and records the link. (P4, XS)
@@ -191,6 +191,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### upstream
+* [Upstream: GameControl viewport follows its frame size](upstream-gamecontrol-viewport-follows-frame.md) - GameControl sizes its viewport only in the constructor, so a GameControl shrunk beside an overlay window (our portrait column) still clamps scrolling to the full screen width and hides the area edge. (P3, M, from portrait-column-hides-area-edge)
 
 ### other
 * [Music: OPL2 fallback drops duration-0 XMIDI notes](music-opl-zero-dur-notes.md) - parse_xmi skips XMIDI notes with duration 0 (372 drum hits and accents in 19 GSEQ tracks); the General MIDI route keeps them since 2026-12-10. The OPL2 fallback (no FluidSynth, DS_MUSIC=opl) still loses them. (P5, S, from music-gm-render)

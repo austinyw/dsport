@@ -3,7 +3,7 @@ type: task
 title: 'Portrait column hides the right 86 px of every area'
 description: 'The 150 px portrait column overlays GameControl, but the view only scrolls 64 px past an area edge, so exits and creatures at an area east edge sit under the column (D2RG01 Exit0: 10 of its 94 px are clickable).'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 2
 size: S
 depends_on: []
@@ -32,6 +32,16 @@ The overlay makes edge exits nearly impossible to click (D2RG01's road to Tyr), 
 - (a) Shrink GameControl's frame by `COL_W` while the column is open, so the view clamps to the visible width. The map then stops at the column (BG2 look).
 - (b) Keep the overlay and give the column a hide toggle.
 - (c) Accept it, and move edge exits inward in conversion.
+
+## Findings (worker, 2026-12-10)
+- **(a) cannot be done in GUIScript on 0.9.5 / `ship`.** `GameControl::viewport` takes its size only in the constructor (`GameControl.cpp:116`, `viewport(Point{0,0}, frame.size)`) and in `ScaleViewport` (zoom). GameControl has no `SizeChanged` override, so a smaller GameControl frame still clamps with the full screen width: the map would only be clipped earlier and the hidden strip would grow by the clamp, not shrink. `MoveViewportTo` (`GameControl.cpp:1740-1802`) hard-codes the 64 px east overflow and has no GUIScript entry point (no `MoveViewport` in `plugins/GUIScript`), so Python cannot pan further either.
+- (a) therefore needs an engine change (GameControl resizes `viewport` in `SizeChanged`, or the overflow becomes configurable). It reaches players only in a GemRB release (we never ship our own GemRB). Filed as the proposed task `upstream-gamecontrol-viewport-follows-frame`.
+- Bottom edge: `MoveViewportTo` lets the view go `mwinh + 50` px past the south edge, where `mwinh` is the height of the message TextArea's window (`core->GetMessageTextArea()->GetWindow()`). Whether that covers the 230 px bottom panel depends on the MSGWIN height in the finished bottom panel (the action bar is a separate window, not counted). Not measured: it can be checked once the bottom-panel layout is settled.
+- No code changed.
+
+## Open questions for the user
+1. Which way: (a) via the upstream engine change (players get it with a later GemRB release; until then the edge stays hidden), (b) a hide toggle for the column in Python now, (c) move edge exits inward in conversion, or a mix (for example (b) now and (a) upstream)?
+2. If (b): which key or button toggles the column?
 
 ## Done when
 The chosen fix is in. A scenario clicks D2RG01 Exit0 at x 6120 and reaches D2RG32, and `ds2_exit_d2rg01` can go back to its centre click.
