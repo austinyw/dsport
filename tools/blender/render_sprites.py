@@ -2,7 +2,7 @@
 
 usage: blender.exe --background --factory-startup --python tools/blender/render_sprites.py -- <out dir> [--size N]
                    [--elev DEG] [--ppm PX] [--seq name,...] [--body mannequin|thrikreen|mpfb]
-                   [--gear sword,axe,...|none]
+                   [--gear sword,axe,...|all|weapons|none]
 
 --body mannequin (default): primitive body parts parented to a simple armature. --body thrikreen: a four-armed
 insect figure of primitives on its own rig (FIGURES: a figure is its bones, its parts and a pose derivation that
@@ -53,7 +53,7 @@ PPM = opt('--ppm', 60.0)                # px per metre in the image plane, verti
 STRETCH = opt('--stretch', 1.1)         # vertical : horizontal scale of the figure; 1 = true orthographic
 ONLY = set(opt('--seq', '', str).split(',')) - {''}
 BODY = opt('--body', 'mannequin', str)
-GEAR_NAMES = [g for g in opt('--gear', 'all', str).split(',') if g and g != 'none']   # 'all': every GEAR item
+GEAR_NAMES = [g for g in opt('--gear', 'all', str).split(',') if g and g != 'none']   # 'all' / 'weapons': GEAR_SETS
 
 # mannequin bone -> MPFB default-rig bone; MPFB splits each limb in two (01 parent of 02): the 01 bone moves it
 MPFB_BONES = {'hips': 'root', 'spine': 'spine03', 'head': 'head',
@@ -461,11 +461,20 @@ GEAR = {
     'sling': (('forearm.R', 1.0), [('cyl', (0.006, 0.006, 0.36), (0, 0, -0.18), (0, 0, 0)),         # strap
                                    ('sphere', (0.035, 0.025, 0.035), (0, 0, -0.38), (0, 0, 0))],   # pouch
               ('leather', (0.3, 0.2, 0.1), 'leather')),
+    # chatkcha (sprite3d-thrikreen-gear): the thri-kreen's crystal throwing wedge, a flat hub with three blades
+    # in the plane of the forearm's swing (Y-Z), one pointing forward from the fist; ITM animation code CK
+    'chatkcha': (('forearm.R', 1.0), [('cyl', (0.05, 0.05, 0.02), (0, -0.11, -0.02), (0, 90, 0)),      # hub
+                                      *[('cone', (0.008, 0.04, 0.16), (0, -0.11 - 0.11 * math.sin(math.radians(a)),
+                                                                        -0.02 + 0.11 * math.cos(math.radians(a))),
+                                         (a, 0, 0)) for a in (90, 210, 330)]],                       # blades
+                 ('crystal', (0.70, 0.72, 0.75), 'metal')),
     'shield': (('forearm.L', 0.55), [('cyl', (0.24, 0.24, 0.035), (0.08, 0, 0), (0, 90, 0))],
                ('leather', (0.35, 0.22, 0.1), 'leather')),
     'helmet': (('head', 0.0), [('dome', (0.150, 0.155, 0.16), (0, 0.005, 0.135), (0, 0, 0))],
                ('metal', (0.5, 0.5, 0.52), 'metal')),
 }
+# --gear all: every item; --gear weapons: no shield or helmet (thri-kreen wear neither, sprite3d-thrikreen-gear)
+GEAR_SETS = {'all': lambda: list(GEAR), 'weapons': lambda: [g for g in GEAR if g not in ('shield', 'helmet')]}
 # mannequin bone -> ((first, last bone of the target rig's span: its head-to-tail is compared with the mannequin
 # bone's, and frac runs along it), grip bone or None). MPFB splits the forearm in two (lowerarm01 ends mid-forearm)
 # and has a hand: an anchor at the forearm's tail (frac 1.0, the mannequin's hand point) goes to the grip bone's
@@ -479,7 +488,7 @@ def build_gear(man, rig, bone_map, names):
     import bmesh
     bpy.context.view_layer.update()
     out = {}
-    for name in (list(GEAR) if names == ['all'] else names):
+    for name in GEAR_SETS[names[0]]() if names[:1] and names[0] in GEAR_SETS else names:
         (mbone, frac), pieces, item_mat = GEAR[name]
         mats = list(dict.fromkeys([item_mat] + [p[4] for p in pieces if len(p) > 4]))
         mb = man.data.bones[mbone]
