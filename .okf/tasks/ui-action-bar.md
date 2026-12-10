@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: BG2-style action bar in DS art'
 description: 'The bottom action bar (attack, guard, talk, quick weapons, quick spells and psionics, special abilities) in the chosen layout and DS art. Layout (user, 2026-12-06): mockup A, BG2 columns: the action bar right of the message log in the bottom panel, see [UI mix](/ideas/ui-mix.md) "Layout mockups".'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: M
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
@@ -55,3 +55,7 @@ Reasons: The "all scenarios pass" line was not met in my runs. In DS1 `psionics_
 ### Finish refusal 1 (2026-12-10)
 
 Reason: gate-failed rerun still failed: ds1:ui_portrait_column, ds2:ds2_exit_d2rg01
+
+### Finish refusal 2 (2026-12-10)
+
+Reason: gate-failed rerun still failed: ds1:ui_portrait_column
