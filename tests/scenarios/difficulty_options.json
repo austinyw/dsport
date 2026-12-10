@@ -1,0 +1,28 @@
+{
+  "name": "difficulty_options",
+  "about": "The Esc menu's options panel (DSOPTS, task options-menu-ds-panel) has a difficulty row (button 2, task difficulty-settings). The run's harness.cfg starts with Difficulty Level=3, which GemRB prefers to the build's darksun.ini (2): the game starts on Hard, so a stored choice persists across starts. Each press of the button moves Easy (slider 1) -> Balanced (2) -> Hard (3) -> Hideous (4) -> Easy, sets the 'Difficulty Level' variable at once (GemRB.SetVar re-reads it into the engine) and stores it in the cfg. Shots: hard, hideous.",
+  "start": {
+    "area": "D1RG2A",
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "cfg": {"Difficulty Level": 3},
+  "timeout": 60,
+  "steps": [
+    {"wait": 1500},
+    {"py": "import DSOptions\nassert GemRB.GetVar('Difficulty Level') == 3, GemRB.GetVar('Difficulty Level')\nassert DSOptions.DifficultyName() == 'Hard'\nassert DSOptions.ReadCfg()['difficulty level'] == '3', DSOptions.ReadCfg()\nprint('start difficulty from cfg: 3 Hard')", "time": 200},
+    {"key": "esc", "time": 1000},
+    {"press": ["DSPAUSE", "Options"], "time": 800},
+    {"py": "t = GemRB.GetView('DSOPTS').GetControl(2).QueryText()\nassert t == 'HARD', t", "time": 200},
+    {"shot": "hard"},
+    {"press": ["DSOPTS", 2], "time": 500},
+    {"py": "import DSOptions, DSOptionsPanel\nw = GemRB.GetView('DSOPTS')\nassert GemRB.GetVar('Difficulty Level') == 4, GemRB.GetVar('Difficulty Level')\nassert DSOptions.ReadCfg()['difficulty level'] == '4', DSOptions.ReadCfg()\nassert w.GetControl(2).QueryText() == 'HIDEOUS', w.GetControl(2).QueryText()\nlab = w.GetControl(DSOptionsPanel.CAPTION_ID).QueryText()\nassert lab == 'Difficulty: Hideous', lab", "time": 200},
+    {"shot": "hideous"},
+    {"press": ["DSOPTS", 2], "time": 500},
+    {"py": "import DSOptions\nassert GemRB.GetVar('Difficulty Level') == 1 and DSOptions.ReadCfg()['difficulty level'] == '1', (GemRB.GetVar('Difficulty Level'), DSOptions.ReadCfg())\nt = GemRB.GetView('DSOPTS').GetControl(2).QueryText()\nassert t == 'EASY', t", "time": 200},
+    {"press": ["DSOPTS", 2], "time": 500},
+    {"py": "import DSOptions\nassert GemRB.GetVar('Difficulty Level') == 2 and DSOptions.ReadCfg()['difficulty level'] == '2', (GemRB.GetVar('Difficulty Level'), DSOptions.ReadCfg())\nt = GemRB.GetView('DSOPTS').GetControl(2).QueryText()\nassert t == 'BALANCED', t\nprint('cycle Hard -> Hideous -> Easy -> Balanced stored')", "time": 200},
+    {"press": ["DSOPTS", "Back"], "time": 500},
+    {"press": ["DSPAUSE", "Resume"], "time": 500},
+    {"py": "import DSPauseMenu\nassert not DSPauseMenu.IsOpen(), 'menu still open'", "time": 200}
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "name": "ds2_area_init_queued_travel",
+  "about": "A travel while a left area's init response is still queued (task ds2-area-init-queued-actions-travel): the party's LeaveAreaLUA is ordered at once on arrival in D2RG32, so it runs in the tick D2RG32's first init block queues its response (FadeToColor, then the SetGlobals, ending PD2RG32 = 1, DS_AREA = 1050). D2RG32 is DS2's master area and stays loaded, so its queue finishes in the background (Map::UpdateScripts: ProcessActions only). Checks that those leftover SetGlobals do not land after D2RG45's init: DS_AREA ends at D2RG45's 1069 (not D2RG32's 1050, which would re-run D2RG45's init) and D2RG45's death handler 11 (TU2976 = 11, GPL 325@0x0cbb) stays registered.",
+  "covers_existing": "a probe, no fix: GemRB finishes the left area's queued response in the travel tick, before the new area's init can run (its fade pauses all scripts first). Kept as a guard of that ordering, which the DS2 multi-tick area inits rely on",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG32"
+  },
+  "timeout": 120,
+  "steps": [
+    {"py": "print('PROBE start PD2RG32=%d DS_AREA=%d TU2976=%d' % (GemRB.GetGameVar('PD2RG32'), GemRB.GetGameVar('DS_AREA'), GemRB.GetGameVar('TU2976')))", "time": 0},
+    {"do": "LeaveAreaLUA(\"D2RG45\",\"\",[2256.650],0)", "who": 1, "time": 0},
+    {"do": "LeaveAreaLUA(\"D2RG45\",\"\",[2256.650],0)", "who": 2, "time": 0},
+    {"do": "LeaveAreaLUA(\"D2RG45\",\"\",[2256.650],0)", "who": 3, "time": 0},
+    {"do": "LeaveAreaLUA(\"D2RG45\",\"\",[2256.650],0)", "who": 4, "time": 100},
+    {"until": "AreaCheck(\"D2RG45\")", "timeout": 20000},
+    {"py": "print('PROBE arrival PD2RG32=%d DS_AREA=%d TU2976=%d' % (GemRB.GetGameVar('PD2RG32'), GemRB.GetGameVar('DS_AREA'), GemRB.GetGameVar('TU2976')))", "time": 0},
+    {"wait": 3000},
+    {"py": "print('PROBE later PD2RG32=%d DS_AREA=%d TU2976=%d' % (GemRB.GetGameVar('PD2RG32'), GemRB.GetGameVar('DS_AREA'), GemRB.GetGameVar('TU2976')))", "time": 0},
+    {"expect": "AreaCheckObject(\"D2RG45\",Player2)", "label": "Player2 in D2RG45"},
+    {"expect": "AreaCheckObject(\"D2RG45\",Player3)", "label": "Player3 in D2RG45"},
+    {"expect": "AreaCheckObject(\"D2RG45\",Player4)", "label": "Player4 in D2RG45"},
+    {"wait": 3000},
+    {"py": "print('PROBE end PD2RG32=%d DS_AREA=%d TU2976=%d' % (GemRB.GetGameVar('PD2RG32'), GemRB.GetGameVar('DS_AREA'), GemRB.GetGameVar('TU2976')))", "time": 0},
+    {"expect": "AreaCheck(\"D2RG45\")", "label": "the party is in D2RG45"},
+    {"expect": "Global(\"DS_AREA\",\"GLOBAL\",1069)", "label": "D2RG45's init has the last word on DS_AREA: D2RG32's queued DS_AREA = 1050 did not land after it"},
+    {"expect": "Global(\"TU2976\",\"GLOBAL\",11)", "label": "D2RG45's death handler 11 (object 2976) is still registered"},
+    {"expect": "!Global(\"PD2RG32\",\"GLOBAL\",0)", "label": "D2RG32's queued init response finished (in the background or before the travel)"}
+  ]
+}
