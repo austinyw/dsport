@@ -8,10 +8,11 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at bdb1e0c5: **1543** untranslated GPL sites (no change since 79fd7425); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at bdb1e0c5: **4271** untranslated GPL sites (no change since 79fd7425); 1101 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 777 of 998 tasks done (+31 done, +36 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 777 of 999 tasks done (+31 done, +37 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
+* [DS1 baseline regression: walk_jog_toggle now fails on main](baseline-regression-2026-12-10-2.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: baseline-regression-2026-12-10-1, ui-portrait-column, library-runner-creature-equipment, ds2-submap-table. (P1, S)
 * [DS2 build: DSCOMBAT picks DS2 spells](ds2-dscombat.md) - DSCOMBAT (tools/dscombat.py) rolls SpellWeights for DS1's 18 set spells by DS1 SPIN id. DS2 casters now memorise DS2 ids (DSSP<DS2 id>), so DS2 needs its own weights and resrefs for the spells in its 13 sets. (P4, M)
 * [DS2 travel: walking into an exit drops its dialog actions](ds2-exit-walk-in.md) - Walking into D2RG01 Exit0 (MoveToPoint) opens S0304D5A but transition 15's actions (LeaveAreaLUA, gflag[83], gnum[22]) never run and object 3508's encounter dialog S045D078 opens next; a click on the exit works. Find why and make walking in work, as in the original game. (P4, S)
 * [DS2 handlers guarded by InMyArea of an info-point object never run](ds2-info-point-object-guard.md) - Translated handlers that act on a non-actor object (an info point, e.g. object 1014 in D2RG32) get InMyArea("DS1014") / !StateCheck guards, which are always false since no actor has that name; D2RG3202 (GPL 301) never fires. Drop or replace the guard for objects placed as info points. (P4, S)
