@@ -65,7 +65,7 @@ def CreateParty(party):
 		DSCharGenRules.SetPCVoice(slot)                                   # by the CRE's sex
 		pspcol = T.GetColumnIndex("PSP")
 		psp = T.GetValue(r, pspcol)
-		if psp:                                                           # a stored PSP maximum (DS1's default party)
+		if psp:                                                           # a stored PSP maximum (DS1's and DS2's default parties)
 			import DSPsionics
 			DSPsionics.SetMaxPSP(slot, psp)
 		for c in range(pspcol + 1, T.GetColumnCount()):
