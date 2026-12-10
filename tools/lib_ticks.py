@@ -257,7 +257,8 @@ def main_run(args):
             if 'FAIL' in line or 'TIMEOUT' in line or line.startswith(('error', 'crash', 'watch', 'fresh')):
                 print('      ' + line)
         if r['status'] == 'CRASH':
-            print('      (an access violation: most likely a dialog, BeginDialog -> SetCutSceneMode needs the window manager)')
+            print('      (the "crashframe" lines are the stack, symbolized from the pdbs: look for a call into the '
+                  'GUI/WindowManager, which library mode lacks)')
         if with_harness and r['status'] != 'SKIP' and '#' not in name:
             t = time.time()
             rc = subprocess.call([sys.executable, os.path.join(paths.HERE, 'harness.py'), '--stale-ok', name],
