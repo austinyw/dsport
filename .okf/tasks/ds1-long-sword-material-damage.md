@@ -3,12 +3,13 @@ type: task
 title: 'DS1 weapon material: the default party''s long sword does 1 less damage'
 description: 'DS1 shows Gerakis''s long sword 1.5x1D8+11 next to his club 1.5x1D6+12, and Cilla''s 1D8+6 at STR 19 (+7): a -1 damage the port''s three long sword ITMs (DI01012/13/14, materials 1/3/4) do not have.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: ds1-starting-party-vs-captures
 priority: 7
 size: S
 depends_on: []
-touches: [tools/items.py, gemrb/pregens/parties.txt]
+touches: [tools/items.py, gemrb/pregens/parties.txt, tests/scenarios/ds1_default_party.json]
+verify: [ds1_default_party]
 tags: [ds1, items, fidelity]
 generated:
   by: claude-code/claude-opus-5-5
