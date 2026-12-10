@@ -3,7 +3,7 @@ type: task
 title: 'DS2: bafbuild unrolls sequential independent IFs into 2^N blocks (DS438/DS406..429)'
 description: 'After instances.py factored out expanded actions (420 MB -> 57.3 MB across the 12 temple BCS), DS438 (10.1 MB), DS523 (6.6 MB), DS467 (5.1 MB) and DS406..429 (4.1 MB each) still have 3,300-5,000 IF blocks because bafbuild unrolls sequential independent IF Range(...) branches in GPL 123/245/246 into their full Cartesian product.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 4
 size: M
 parent: ds2-temple-creature-script-size
@@ -37,3 +37,9 @@ No DS2 BCS exceeds 2 MB, and both DS1 and DS2 suites pass.
   2. GemRB evaluates the triggers of every `Continue()` block in a pass before the queued actions run. So a side block placed before the path's own block runs the IF body ahead of the path's earlier actions (GPL order is prefix, then body), and its condition sees the state before the prefix ran.
   3. The body must be straight-line: no SET of a statically tracked variable that a later condition folds, no ELSE/JUMP before the false target, nothing that ends the handler.
 - A workable shape: at such an IF, end the current path with its prefix in a `Continue()` block (guard = path), emit the body as `path & cond` + `Continue()`, then carry on under `path` with no actions. Every later consumer (merge, resets, `IX0` atoms, `ArmSets`) must then accept non-exclusive `Continue()` paths. Check it with `tools/roundtrip.py --ds2` and the full DS1/DS2 suites; DS1 must stay byte-identical or be explained.
+
+## Result (2026-12-10)
+- `tools/translate/bafbuild.py` (716bc761): runs of plain IFs (straight-line bodies that leave the static env unchanged) become `Continue()` side blocks instead of 2^N paths; Continue blocks go first, unmerged, with no head/tail/ArmSets; travel regions are excluded. Write-up: `.okf/translation/translator-internals.md`, "Side blocks for runs of plain IFs".
+- Sizes: DS406..429 4.1 MB -> ~45 KB each, DS523 6.6 MB -> 68 KB; DS2 BAF total 70.0 -> 53.4 MB. DS1: 6 area BAFs change, all smaller (D1RG28 318 -> 33 KB).
+- Suites on 09a31c27: DS1 `--all` 169/170 (only `chargen_rules`, which fails on main's baseline too; `bout_pacing`, `pickup_pile` flaky in parallel, passed on rerun); DS2 `--all --ds2` 33/33 (`ds2_tapestry` flaky, passed on rerun).
+- The "no DS2 BCS over 2 MB" part of Done-when is moved to the follow-up [ds2-bcs-size-remaining](/tasks/ds2-bcs-size-remaining.md) (proposed): 13 DS2 BCS are still over 2 MB from other patterns (DS438 GPL 246 clone loop/budget cuts, D2RG3E/3D/32 area scripts, DS562, DS73/156/194x).
