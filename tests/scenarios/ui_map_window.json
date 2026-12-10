@@ -1,0 +1,23 @@
+{
+  "name": "ui_map_window",
+  "about": "The area map window of the UI mix (task ui-map-window, mockup A): darksun/DSMapWindow.py lays GUIMA's GUIMAP window out in the DS stone frame (DSUIMix.Frame): a yellow 'Area Map' title, the 672x582 map (areasrc.fit_minimap's size) with the engine's party marker and map notes, and a Close button in DS stone button art; the demo's WMAP toggle is hidden (Dark Sun has no world map). A real press on the message window's map button opens it and a real press on Close shuts it.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [2100, 1060],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 1500},
+    {"py": "GemRB.SetMapnote(2160, 1000, 5, 'harness note')", "time": 200},
+    {"press": ["MSGWIN", 3], "time": 1000},
+    {"log": "\\[DSMapWindow\\] area map 672x582 in a 728x712 DS frame", "label": "the map window got the DS layout"},
+    {"py": "import GUIMA, DSMapWindow as M, DSUIMix\nfrom GUIDefines import *\nwin = GemRB.GetView('WIN_TOP')\nassert win, 'no map window'\nassert GUIMA.AreaMapControl, 'area map not open'\nf = win.GetFrame()\nassert (f['w'], f['h']) == (M.WIN_W, M.WIN_H), f\nm = GUIMA.AreaMapControl.GetFrame()\nassert (m['w'], m['h']) == (672, 582), m\nassert m['x'] >= DSUIMix.RIM and m['x'] + m['w'] <= f['w'] - DSUIMix.RIM and m['y'] + m['h'] <= f['h'] - DSUIMix.RIM, m\nfor cid in DSUIMix.FRAME_IDS:\n\tassert win.GetControl(cid), 'no frame part %d' % cid\nassert win.GetControl(1).Flags & IE_GUI_VIEW_INVISIBLE, 'WMAP toggle visible'\nassert win.GetControl(3).QueryText().lower() == 'close', repr(win.GetControl(3).QueryText())", "time": 300},
+    {"shot": "ui_map_window", "label": "the DS stone-framed area map window centred left of the portrait column, its title, map and Close button inside the stone rims: yellow 'Area Map' title, the whole D1RG2A minimap with the party marker on the party and the red note pennant above it, a stone 'Close' button under the map, no grey demo art and no WMAP button"},
+    {"press": ["WIN_TOP", 3], "time": 800},
+    {"py": "import GUIMA\nassert not GUIMA.AreaMapControl, 'area map still open'\nassert not GemRB.GetView('WIN_TOP'), 'map window still open'", "retry": 2000},
+    {"no_log": "\\[DSUIMix\\] no ", "label": "no frame art missing"},
+    {"no_log": "Couldn't find 'DSDLGBTN", "label": "the stone button art is there"},
+    {"no_log": "Traceback", "label": "no Python error"}
+  ]
+}
