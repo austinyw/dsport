@@ -392,10 +392,19 @@ def _addsub(ins, env, chunk, sign, ctx=None):
         # `lnum[0] += gnum[62]`): AddGlobals (BG2 action.ids 255) / GlobalSubGlobal (IWD2's, merged scopes)
         name, src = C.var_name(v[1], v[2], chunk), C.var_name(u[1], u[2], chunk)
         if name and src:
-            env[C.var_key(v, chunk)] = C.OPAQUE
-            if sign == 1:
-                return [f'AddGlobals("{name}","{src}")'], None
-            return [f'GlobalSubGlobal("{name}","GLOBAL","{src}","GLOBAL")'], None
+            key = C.var_key(v, chunk)
+            cur, w = env.get(key), env.get(C.var_key(u, chunk))
+            # The IE global holds the sum only when both globals were written: a value known here may
+            # never have been stored (GPL 157@0x0c00 `lnum[0] = 0` then `lnum[0] += gnum[60]`), so store
+            # it first. A target or source the translation never wrote (GPL 157@0x0be3 `gnum[62] = SEARCH(..)`,
+            # OPAQUE) would make the global sum wrong: not expressible, as before (dialog_self_move).
+            unwritten = lambda x: x is C.OPAQUE or x is C.STALE or (isinstance(x, tuple) and x[:1] == ('bits',))
+            if not unwritten(cur) and not unwritten(w):
+                pre = [f'SetGlobal("{name}","GLOBAL",{cur})'] if isinstance(cur, int) and not isinstance(cur, bool) else []
+                env.pop(key, None)                    # a runtime value: later tests read the global
+                if sign == 1:
+                    return pre + [f'AddGlobals("{name}","{src}")'], None
+                return pre + [f'GlobalSubGlobal("{name}","GLOBAL","{src}","GLOBAL")'], None
     return [], 'arithmetic assignment not expressible'
 
 
