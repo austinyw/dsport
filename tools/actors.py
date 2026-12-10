@@ -154,6 +154,42 @@ def monster_stars(classes, profs):
     return stars
 
 
+# Backstab immunity (2e PHB p87-88: the victim must be generally humanoid and have a definable back), per
+# .okf/reference/2e-dark-sun/monster-defenses.md "DS1 creatures" / "DS2 creatures" (Backstab column "no").
+# DS1: by creature type (combat record +0x16, special_atk), plus the type-0/31 kinds by name.
+BACKSTAB_IMMUNE_DS1_TYPES = {
+    1, 5,                # dark spiders, spider mage, the -tunk! spiders
+    4, 6, 9, 12, 14,     # bulette, dune reaper, fire eel, rampager, sand howler
+    7, 8, 32, 33,        # elementals
+    11,                  # mastyrials
+    13, 15,              # shadows
+    21, 22, 23,          # animated statue, slimes, psurlons
+    26, 27,              # wyvern, xorn
+}
+BACKSTAB_IMMUNE_DS1_NAMES = {'Dust Devil', 'Insect Swarm', 'Otyugh', 'Silt Horror', 'Screamer Beetle',
+                             "Evard's Tentacle"}
+# DS2: by name (the special-defense codes mix kinds: code 5 is the tarrasques, Traxiss and a giant snake)
+BACKSTAB_IMMUNE_DS2_NAMES = {
+    'Air Elemental', 'Earth Elemental', 'Fire Elemental', 'Water Elemental',
+    'Gr. Fire Elem', 'Grt Air Elem', 'Grt Earth Elem', 'Grt Fire Elem', 'Grtr Water Elem',
+    'Air Drake', 'Earth Drake', 'Fire Drake', 'Obsidian Golem', 'Magma Golem', 'Tarrasque', "Bit o'Tarrasque",
+    'Shambling Mound', 'Aurumvorax', 'Giant Skeleton', 'SkeletonWarrior', 'Lord Warrior',
+    'Revenant', 'Shadow', 'Soulshard', 'Int. Devourer', 'Int.Devourer', 'Umber Hulk', 'Giant Snake',
+    'Great Feyr', 'Greater Feyr', 'Beasthead Giant',   # a giant: only from a height (PHB p88), never in the port
+    'Dust devil', 'Sundew', 'Psurlon',
+}
+
+
+def backstab_immune(m, ds2):
+    """True when the monster record `m` takes no backstab (opcode 0x124) by the tables above."""
+    if not m:
+        return False
+    name = (m.get('name') or '').rstrip('\x04').strip()
+    if ds2:
+        return name in BACKSTAB_IMMUNE_DS2_NAMES
+    return m.get('special_atk') in BACKSTAB_IMMUNE_DS1_TYPES or name in BACKSTAB_IMMUNE_DS1_NAMES
+
+
 def ds_ac(ac):
     """The combat record's AC is a signed byte; records dumped before the ds1_parsers fix (combat-pacing) read it
     unsigned, so AC -4 came out as 252 and GemRB's attackers hit the creature every time."""
@@ -329,7 +365,8 @@ class ActorBuilder:
                          script_name=f'DS{oid}',
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
-                         if oid in self.invisible else [F.eff_v1(F.FX_PROFICIENCY, n, st) for st, n in stars.items() if n],
+                         if oid in self.invisible else [F.eff_v1(F.FX_PROFICIENCY, n, st) for st, n in stars.items() if n]
+                         + ([F.eff_v1(F.FX_NO_BACKSTAB, 0, 1)] if backstab_immune(m, self.g.ds2) else []),
                          items=pack, slot_words=self.backpack, worn=worn,
                          default_script='' if oid in self.invisible else mind_script(m.get('mind', 2)),
                          race_script='' if oid in self.invisible else difficulty.SCRIPT,
