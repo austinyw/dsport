@@ -1,0 +1,180 @@
+# Dark Sun port: the party portrait column of the UI mix (task ui-portrait-column).
+#
+# Mockup A, BG2 columns (.okf/ideas/ui-mix.md): a 150 px stone column on the right edge, above the 230 px
+# bottom panel, one DS portrait slot per party member: the face in DS1's inventory portrait frame
+# (DSUIMix.PORTRAIT_FRAME) and DS1's yellow "HP/max Okay" line under it.
+#   click            select that PC (GUICommonWindows.PortraitButtonOnPress: a target mode casts on the PC,
+#                    a click on the selected PC centres the view on it)
+#   shift/ctrl click add to / take from the selection
+#   double click     open the inventory on that PC (BG2)
+#   hover            the PC's feet circle flashes on the map
+# The selected PCs get a gold rim; the face darkens bottom-up with lost HP (the BG2 blood overlay).
+#
+# The window has the alias PORTWIN, so the engine's portrait refresh (EF_PORTRAIT: HP, states, party
+# changes) and GUICommonWindows.SelectionChanged both run PortraitWindow.UpdatePortraitWindow; Install points
+# that at Update here (the generic one expects a CHU portrait window, which the demo pack lacks).
+import GemRB
+import GUICommonWindows
+import DSUIMix
+from GUIDefines import *
+from ie_stats import (IE_HITPOINTS, IE_MAXHITPOINTS, IE_STATE_ID, STATE_DEAD, STATE_PETRIFIED, STATE_HELPLESS,
+                      STATE_PANIC, STATE_POISONED)
+from ie_restype import RES_BMP
+
+COL_W = 150            # mockup A: the portrait column's width
+BOTTOM = 230           # mockup A: the bottom panel's height (log + action bar), left free
+TOP = 16               # first slot's top
+FRAME_W, FRAME_H = 96, 94   # DSUPFRM: BMP 12000 (48x47) at 2x
+LINE_H = 18            # the HP line under the frame
+GAP = 14               # between slots, at most (less when the column is short: 720 px screens)
+LABEL_BASE = 200       # HP line label of PC n: LABEL_BASE + n; the portrait button of PC n: n - 1
+FRAME_BASE = 100       # the frame over PC n's face: FRAME_BASE + n
+SEL_RIMS = (0, 1)      # the selection rim: border k, inset k px
+GOLD = {'r': 255, 'g': 204, 'b': 0, 'a': 255}      # the DSI icons' selected rim
+YELLOW = {'r': 255, 'g': 230, 'b': 40}             # DS1's HP line (inventory, "54/54 Okay")
+GREY = {'r': 150, 'g': 150, 'b': 150}
+BLOOD_DARK = {'r': 0x70, 'g': 0, 'b': 0, 'a': 0xff}
+BLOOD = {'r': 0xf7, 'g': 0, 'b': 0, 'a': 0xff}
+DEAD = {'r': 64, 'g': 64, 'b': 64, 'a': 255}
+# STATE_ID bits (ie_stats STATE_*) shown instead of "Okay", first match wins
+STATUS = ((STATE_DEAD, "Dead"), (STATE_PETRIFIED, "Stone"), (STATE_HELPLESS, "Helpless"),
+          (STATE_PANIC, "Panic"), (STATE_POISONED, "Poisoned"))
+
+
+def Slots():
+	"""-> how many portrait slots the column has (the game's party size limit)."""
+	from GameCheck import MAX_PARTY_SIZE
+	return MAX_PARTY_SIZE
+
+
+def Face(pc):
+	"""-> the PC's face picture (a sprite or resref) for the frame, or "" for none. DS1 small portraits
+	(D1Pnnn S) are 32x32, so its 2x picture (D1PnnnM, 64x64, the mockup's) fills the frame's opening;
+	DS2's are 72x72 already (portraits.py)."""
+	port = GemRB.GetPlayerPortrait(pc, 1)
+	if not port:
+		return ""
+	ref = port.get("ResRef", "")
+	if ref.upper().startswith("D1P") and ref[-1:].upper() == "S":
+		big = ref[:-1] + "M"
+		if GemRB.HasResource(big, RES_BMP):
+			return big
+	return port["Sprite"]
+
+
+def Status(pc):
+	"""-> the word after the HP numbers: the first STATUS state the PC has, Down at 0 HP or less (the DS1
+	death band's unconscious, DSDeathBand), else Okay."""
+	state = GemRB.GetPlayerStat(pc, IE_STATE_ID)
+	for bit, word in STATUS:
+		if state & bit:
+			return word
+	if GemRB.GetPlayerStat(pc, IE_HITPOINTS) < 1:
+		return "Down"
+	return "Okay"
+
+
+def Select(btn):
+	"""Click: select that PC (GUICommonWindows.PortraitButtonOnPress: a target mode acts on the PC, a click on the
+	selected PC centres the view on it)."""
+	print("[DSPortraitColumn] press PC %d" % btn.Value)
+	GUICommonWindows.PortraitButtonOnPress(btn)
+
+
+def OpenInventory(btn):
+	"""Double click: the inventory on that PC (BG2)."""
+	import GUIINV
+	print("[DSPortraitColumn] double press PC %d" % btn.Value)
+	GemRB.GameSelectPC(btn.Value, True, SELECT_REPLACE)
+	GUIINV.OpenInventoryWindow()
+
+
+def _Slot(win, i, pitch):
+	pc = i + 1
+	x = (COL_W - DSUIMix.RIM - FRAME_W) // 2 + DSUIMix.RIM // 2
+	y = TOP + i * pitch
+	btn = win.CreateButton(i, x, y, FRAME_W, FRAME_H)
+	btn.SetFlags(IE_GUI_BUTTON_PICTURE, OP_SET)
+	btn.SetVarAssoc("portrait", pc)
+	btn.OnPress(Select)
+	btn.OnRightPress(Select)
+	btn.OnShiftPress(GUICommonWindows.PortraitButtonOnShiftPress)
+	btn.SetAction(GUICommonWindows.PortraitButtonOnShiftPress, IE_ACT_MOUSE_PRESS, GEM_MB_ACTION, GEM_MOD_CTRL, 1)
+	btn.OnDoublePress(OpenInventory)
+	btn.SetAction(lambda b: GemRB.GameControlLocateActor(b.Value), IE_ACT_MOUSE_ENTER)
+	btn.SetAction(lambda: GemRB.GameControlLocateActor(-1), IE_ACT_MOUSE_LEAVE)
+	btn.SetHotKey(chr(ord('0') + pc), 0, True)
+	# the frame on top of the face, on its own button that ignores events: as the portrait button's background
+	# its transparent opening made View::HitTest miss the button, so clicks on the face went to the window
+	rim = win.CreateButton(FRAME_BASE + pc, x, y, FRAME_W, FRAME_H)
+	rim.SetFlags(IE_GUI_VIEW_IGNORE_EVENTS, OP_OR)   # not NO_IMAGE: Button::DrawSelf skips borders then
+	rim.SetBackground(DSUIMix.PORTRAIT_FRAME)
+	for k in SEL_RIMS:   # a 2 px gold rim on the frame's edge
+		rim.SetBorder(k, GOLD, 0, 0, rim.GetInsetFrame(k, k, k, k))
+	label = win.CreateLabel(LABEL_BASE + pc, 4, y + FRAME_H, COL_W - DSUIMix.RIM - 4, LINE_H, "NORMAL", "",
+	                        IE_FONT_ALIGN_CENTER | IE_FONT_ALIGN_MIDDLE | IE_FONT_SINGLE_LINE)
+	label.SetFlags(IE_GUI_VIEW_IGNORE_EVENTS, OP_OR)
+
+
+def Open():
+	"""Create the column (once) at the right edge, above the bottom panel; -> the window."""
+	win = GemRB.GetView("PORTWIN")
+	if win:
+		return win
+	sw, sh = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
+	h = sh - BOTTOM
+	n = Slots()
+	slot = FRAME_H + LINE_H
+	gap = min(GAP, (h - DSUIMix.RIM - TOP - n * slot) // max(1, n - 1))
+	if gap < 0:
+		print("[DSPortraitColumn] %d slots need %d px, the column has %d" % (n, TOP + n * slot, h - DSUIMix.RIM))
+	win = GemRB.CreateView(78, 255, {'x': sw - COL_W, 'y': 0, 'w': COL_W, 'h': h})
+	win.AddAlias("PORTWIN")
+	win.AddAlias("HIDE_CUT", 2)
+	DSUIMix.Frame(win)
+	for i in range(n):
+		_Slot(win, i, slot + gap)
+	win.Focus()
+	Update()
+	return win
+
+
+def Update():
+	"""Faces, HP lines, blood overlays and selection rims of every slot (PortraitWindow.UpdatePortraitWindow)."""
+	win = GemRB.GetView("PORTWIN")
+	if not win:
+		return
+	party = GemRB.GetPartySize()
+	for i in range(Slots()):
+		pc = i + 1
+		btn, label, rim = win.GetControl(i), win.GetControl(LABEL_BASE + pc), win.GetControl(FRAME_BASE + pc)
+		if btn is None:
+			continue
+		shown = pc <= party
+		btn.SetVisible(shown)
+		label.SetVisible(shown)
+		rim.SetVisible(shown)
+		if not shown:
+			continue
+		btn.SetPicture(Face(pc), "NOPORTSM")
+		hp, hp_max = GemRB.GetPlayerStat(pc, IE_HITPOINTS), GemRB.GetPlayerStat(pc, IE_MAXHITPOINTS)
+		status = Status(pc)
+		if status == "Dead":
+			btn.SetOverlay(0, DEAD, DEAD)
+		else:
+			ratio = max(0.0, min(1.0, hp / float(hp_max))) if hp_max > 0 else 0.0
+			btn.SetOverlay(ratio, BLOOD_DARK, BLOOD)
+		line = "%d/%d %s" % (hp, hp_max, status)
+		label.SetText(line)
+		label.SetColor(YELLOW if status == "Okay" else GREY)
+		btn.SetTooltip(GemRB.GetPlayerName(pc, 1) + "\n" + line)
+		for k in SEL_RIMS:
+			rim.EnableBorder(k, GemRB.GameIsPCSelected(pc))
+
+
+def Install():
+	"""DSUIMix.Install (Game.EnterGame): open the column and route the engine's portrait refresh to Update."""
+	import PortraitWindow
+	PortraitWindow.UpdatePortraitWindow = Update
+	Open()
+	print("[DSPortraitColumn] %d slots, party of %d" % (Slots(), GemRB.GetPartySize()))
