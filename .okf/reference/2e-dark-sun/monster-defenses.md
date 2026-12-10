@@ -65,13 +65,14 @@ Type = DS1 creature type. "DS1" = what the DS1 tables give. Backstab = PHB p87-8
 | Psurlon, Psurlon Adept (23) | physical, poison, negative 0 %; any +N weapon; immune to charm/hold; MR 45 | +1 weapon or 6 HD attacker to hit, MR 40-60 % (MC2 p83) | no (worm) |
 | Xorn (27) | fire and cold 0 %, electricity 50 %; burrows; can't be Stuck | immune to fire and cold, electricity half (none on a save), edged weapons half (MM p1973) | no |
 | Wyvern (26) | flies; poison sting (death after 10 charges) | poison sting, nil defenses (MM p1971) | no |
+| Otyugh (0, race 12; D1C00178, spawned by D1RG2A.baf and DS1203.baf) | none (type 0, MR 0); bite 1d8 + 1d4+1 | grab, disease (bite 90 % to infect: 80 % debilitating, 20 % fatal; immune to its own diseases), never surprised, MR nil (archive MM p1773-1775) | no (three-legged blob, no definable back) |
 | Bulette (4) | burrows | nil (MM p1151) | no |
 | Dune Reaper (6) | burrows; MR 10 | MR 10 % drone / 25 % warrior (MC2 p33) | no |
 | Fire Eel (9) | burrows | no 2e entry | no |
 | Sand Howler (14) | (AI ability only) | paralysing gaze, nil defenses (MC2 p91) | no |
 | Silt Horror, Silt Runner | none | silt horror: air jet escape (MC p80); runner nil (MC p82) | horror no; runner yes |
 | Thri-kreen, Tohr-kreen, K'ratchek, Mehtar, Guardian (race 8) | paralysing last attack above level 4 | thri-kreen immune to charm person and hold person, dodge missiles (MC2 p111); tohr-kreen dodge missiles on 11+ (MC p92) | yes (humanoid enough) |
-| Zombie and other race 9 | undead immunities | MM Zombie (p1990): immune to sleep, charm, hold, death magic, poison, cold | yes |
+| Zombie and other race 9 (Skull Elder) | undead immunities | MM Zombie (p1990): immune to sleep, charm, hold, death magic, poison, cold | yes |
 | Djinn (race 14) | none | MM Genie (p1398): djinni MR nil; flies, invisibility | yes |
 | Slig, Styr (0, MR 30), Strine (20), First Folk/Outcast/Undermt Folk (24), Magera, Screamer Beetle, Drummer, Blind One (31), Daggoran (30), Evard's Tentacle, Mountain Stalker | First Folk immune to charm/hold (bit 5); Styr can't be surprised (guess) | Slig nil (MC2 p99); Evard's tentacles is a spell (MC2 p105); the rest have no 2e stat block | beetle, tentacle no; humanoids yes |
 
@@ -105,7 +106,9 @@ DS2 code = the undecoded special-defense byte (above). All defenses below are fr
 | Psurlon | see DS1 (MC2 p83) | no |
 | No 2e entry: Snappersaw, Brainsniffer, Mordenk's Sword (a spell), Rybochka (16), Scout (12) | — | — |
 
-The named NPCs of race 12 (Aravinda, Elovan, Kell, Verini, ...) are people of DS2's monster races, not monsters; they take nothing here.
+The named NPCs of race 12 (Aravinda, Elovan, Kell, Verini, ...) are people of DS2's monster races, not monsters; they take nothing here. So are the other named race-12/15/0 records with no 2e stat block (Ptar and Ptar's Friend, Garzak, Asim Drac, Treasure Guard, Jestris, the special-attack-15 group Brotel/Fori/Galinix/Xarax/Zydeko/...), and Thy-rohk (race 8) takes the thri-kreen row.
+
+**Coverage check (2026-12-10, after verifier fail 1):** every DS1 record with no class (the monsters: 30 names in `extract/ds1/records/monsters.json`) is in the DS1 table; Otyugh had been missed and is now in it. The classed DS1 records are people, except the -tunk! spiders (race 10, type 5: dark spider row) and Skull Elder (race 9: undead row). DS2: every record of race 0, 8, 9, 12, 14, 15, 16 was read by name; the monsters are in the DS2 table, the rest are the named NPCs above.
 
 ## GemRB mechanism per defense kind
 

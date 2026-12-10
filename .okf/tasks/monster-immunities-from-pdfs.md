@@ -3,12 +3,13 @@ type: task
 title: 'Monster immunities and resistances from the 2e PDFs (backstab, weapons, spells, elements, ...)'
 description: 'Read the stat-block pages of the Dark Sun monster books (and the other 2e monster books) for each creature the port has: backstab immunity, "+N weapon to hit", magic resistance, immunities to spells, poison, psionics or elements, regeneration and other special defenses. Write them to a reference concept, mapped to DS1/DS2 creatures, with the GemRB mechanism for each kind.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: []
 touches: [.okf/reference/2e-dark-sun/monster-defenses.md, .okf/reference/2e-dark-sun/index.md]
 tags: [rules, creatures, ds1, ds2, 2e]
+verify_none: docs-only reference concept; no game, tool or scenario change
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-07T18:45:00Z
@@ -70,6 +71,13 @@ Each fact cites a book and PDF page, so a later conversion task applies it witho
   [monster-defenses-ds1-tables](/tasks/monster-defenses-ds1-tables.md),
   [ds2-special-defense-decode](/tasks/ds2-special-defense-decode.md),
   [monster-defenses-ds2](/tasks/monster-defenses-ds2.md).
+
+- Verifier fail 1 fixed (2026-12-10): Otyugh added to the DS1 table (archive MM p1773-1775: grab, disease, never
+  surprised, MR nil; DS1 type 0, MR 0; backstab no). Re-checked: all 30 classless DS1 records are in the table;
+  DS2 records of non-player races read by name, the non-monsters listed as named NPCs.
+
+**Result:** monster-defenses concept covers every DS1/DS2 monster with book pages, GemRB mechanism per kind, and
+four proposed follow-ups to apply them.
 
 ## Done when
 The concept lists every port creature with a 2e match and its defenses (with pages), the unmatched creatures, and
