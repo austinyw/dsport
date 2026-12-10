@@ -3,12 +3,13 @@ type: task
 title: 'DS2 journal: side quests'
 description: 'The DS2 journal follows the main quest only; add entries for the side quests (Asim''s village G0640001 GF096/GF100/GF101, the mines and others) from the flags their dialogs set.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 7
 size: M
 depends_on: [/tasks/ds2-journal-relics-ending.md]
 touches: [tools/translate/journal.py, tests/scenarios/]
 tags: [ds2, journal]
+verify: [ds2_journal_side, ds2_journal_end, ds2_journal]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-03T00:00:00Z
@@ -34,3 +35,5 @@ A scenario sets each side quest's flags and the journal shows the entries, the s
 - **Humbleton's Pool @1025/@1028** (G0310ADF, Cleave) tracks its state in object field 25 only, no flag: covered by D2HUMP instead.
 - **Asim's village** (G0640001, GF096/GF100/GF101): not usable. GPL 64 keeps eight gflags as bits of object field 25 and other region-3B talks decode them; with no field 25 in the port every decode test is assumed true, so any talk there sets all eight (G0640001 s0, G0560001 s0...). Follow-up [ds2-journal-asim-village](/tasks/ds2-journal-asim-village.md), after [ds2-field-scratch-bits](/tasks/ds2-field-scratch-bits.md).
 - Scenario `ds2_journal_side`.
+
+**Result (2026-12-10):** done. Seven DS2 entries: Humbleton (open, three steps, solved) and the iron mines (open, solved). Scenario `ds2_journal_side` passes 13/13 on this build and fails on main's game (4/13, `--prove`). Asim's village waits on field 25: proposed [ds2-journal-asim-village](/tasks/ds2-journal-asim-village.md).
