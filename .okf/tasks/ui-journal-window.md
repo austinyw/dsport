@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: journal window in a DS frame'
 description: 'The BG2 journal window (quests, done quests, entries) restyled to DS art.'
 status: draft
-task_state: done
+task_state: needs-user
 priority: 6
 size: S
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
@@ -56,3 +56,15 @@ Reasons: The check is incomplete, not a code defect: the user's workers.stop fil
 - check-followups: pass - The branch adds only .okf/tasks/ui-journal-tabs-polish.md (marking the open tab and adding a scrollbar), which the task lists as Limits, not as part of its "Done when".
 
 Resolved (2026-12-10, no code change): reran everything the verifier was missing on the same code. `session.py gate ui-journal-window --build` passed DS1 and DS2 and printed "finish precheck passed". `tools/harness.py ui_journal_window --video hidden` passed and wrote `build/harness/current/shots/ui_journal_window.png`, which shows the stone frame, the four tabs and the "Escape from the Slave Pens" entry on Quests. `tools/harness.py --all --ds2` passed 46/46 (`build/ds2_all.log`).
+
+### Verifier fail 2 (2026-12-10)
+
+Reasons: The check is incomplete, not a code defect: the user's `work/workers.stop` file appeared during my full DS2 run and killed it (`ds2_ask_yes_no_set` and `ds2_death_party_of_one` failed 2 seconds after the stop file was written), and the hook then refused all further runs, so I could not show that every scenario passes; once the user removes the stop file, verify again with nothing changed, including a full DS1 and DS2 run (`ui_journal_window` with its shot already passed in my run).
+
+- check-done-when: fail - My `ui_journal_window --video hidden` run passed and its screenshot shows the DS look, but my full DS2 run was cut off when the user's `work/workers.stop` appeared (12 passed, then `ds2_ask_yes_no_set` and `ds2_death_party_of_one` ended as FAIL 2 seconds after the stop file was written) and the hook then refused all further runs, so "all scenarios pass" is not shown by my own runs.
+- check-scenarios: pass - `tests/scenarios/ui_journal_window.json` sets the quest only with `do SetGlobal(GF548)`, opens the journal with a real `j` key (my run matched the expect for `RunFunction(DSJournal::ToggleJournalWindow)`), drives the tabs and Close with real `press` steps, and checks journal text and pause state that the scenario never set itself.
+- check-loosened: pass - `git diff main...HEAD -- tests/` shows only the new `ui_journal_window.json`; no existing scenario was changed.
+- check-todo-delta: n/a - This is a UI task (`DSJournal.py`, keymap files, a harness key) with no translator changes.
+- check-followups: pass - The branch files only `.okf/tasks/ui-journal-tabs-polish.md` (marking the open tab, adding a scrollbar), which the task lists under Limits, not in its "Done when".
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
