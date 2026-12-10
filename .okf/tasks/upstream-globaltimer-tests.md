@@ -3,7 +3,7 @@ type: task
 title: 'Upstream #2653 review: a GlobalTimer test suite (fades, shakes, frame hitches)'
 description: 'lynx (2026-12-07, PR #2653) asks for a systematic GlobalTimer test suite like the VFS one, on LiveGameFixture or a dedicated fixture. Write it upstream-ready: it must fail on master where #2653 fixes a bug and pass on the branch.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 3
 size: M
 depends_on: []
@@ -37,3 +37,6 @@ The cutscene runs (the "more testing" half) are done separately and posted as a 
 
 ## Done when
 The test commit is ready to push, with the before/after runs recorded here, and the `-submit` task says what the user pushes and posts.
+
+## Progress (2026-12-10)
+- #2653 still open: rebased `pr-fadefromcolor-underflow` onto upstream/master `56871aa4a`, added `c1d9c793b` (DoFadeStep: no WindowManager in UseAsLibrary) and `20e7b2d6d` (Test_GlobalTimer, 7 tests on LiveGameTest).
