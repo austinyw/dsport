@@ -14,6 +14,7 @@
 # changes) and GUICommonWindows.SelectionChanged both run PortraitWindow.UpdatePortraitWindow; Install points
 # that at Update here (the generic one expects a CHU portrait window, which the demo pack lacks).
 import GemRB
+import GUICommon
 import GUICommonWindows
 import DSUIMix
 from GUIDefines import *
@@ -134,6 +135,10 @@ def Open():
 	DSUIMix.Frame(win)
 	for i in range(n):
 		_Slot(win, i, slot + gap)
+	# the column is the front window, so WindowManager::GetFocusWindow sends it every key; only GameControl
+	# resolves keymap.2da keys (R = Toggle Always Run, walk_jog_toggle), so pass the keys the column does not
+	# handle on to it (Window::OnKeyPress -> event proxy), as the stock Container window does
+	win.SetEventProxy(GUICommon.GameControl)
 	win.Focus()
 	Update()
 	return win
