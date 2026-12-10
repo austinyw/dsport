@@ -158,8 +158,10 @@ def build(m, R, where, game='ds1'):
     if dual:
         need(can_dual and len(keys) == 1, 'only a human single class can be dual-classed')
         need(dual[0] not in keys and dual[0] != 'psionicist', 'bad old class')
-    kit = 0x40000 if 'gladiator' in keys else 0
-    need(not (kit and len(keys) > 1), 'gladiators never multi-class')
+    # a human dual from gladiator keeps the kit, as BG2's kitted fighters do (DS1's Cermak: "Preserver/Gladiator";
+    # GemRB applies CLABGLAD only while the old class is active, Actor::ApplyClab2MC / IsKitInactive)
+    kit = 0x40000 if 'gladiator' in keys or (dual and dual[0] == 'gladiator') else 0
+    need(not ('gladiator' in keys and len(keys) > 1), 'gladiators never multi-class')
     try:
         row, order = R.row_of(keys + ([dual[0]] if dual else []))
     except KeyError:
@@ -172,7 +174,7 @@ def build(m, R, where, game='ds1'):
     need(len(stats) == 6, 'stats: six values')
     for s, v, mod in zip(rules.STATS, stats, mods):
         need(rules.ROLL_MIN <= v - mod <= rules.ROLL_MAX, f'{s} {v}: roll {v - mod} outside 8-20')
-    req_rows = [rules.GLADIATOR['row']] if kit else [rules.BASE[rules._engine_key(k)]['row'] for k in order]
+    req_rows = [rules.GLADIATOR['row'] if kit and k == 'fighter' else rules.BASE[k]['row'] for k in order]
     for rq in req_rows:
         for s, v in zip(rules.STATS, stats):
             need(v >= R.clreq.get(rq, 'MIN_' + s), f'{s} {v} below the {rq} minimum')
@@ -265,11 +267,9 @@ def build(m, R, where, game='ds1'):
 def describe(m, f, strref):
     """The picker line: 'Torvak: male mul gladiator 3'."""
     race = RACE[m['race']][3].lower()
-    if f['kit']:
-        cls = 'gladiator %d' % f['levels'][0]
-    else:
-        names = [rules.BASE[ROW_KEY[t]]['name'].lower() for t in Rules._split(f['row'])]
-        cls = '/'.join(names) + ' ' + '/'.join(map(str, f['levels']))
+    names = ['gladiator' if f['kit'] and ROW_KEY[t] == 'fighter' else rules.BASE[ROW_KEY[t]]['name'].lower()
+             for t in Rules._split(f['row'])]
+    cls = '/'.join(names) + ' ' + '/'.join(map(str, f['levels']))
     if m.get('dual'):
         cls += ' (dual-classed)'
     return f"{m['name']}: {'male' if m['sex'] == 'M' else 'female'} {race} {cls}"
