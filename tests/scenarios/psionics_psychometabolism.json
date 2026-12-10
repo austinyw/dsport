@@ -1,0 +1,29 @@
+{
+  "name": "psionics_psychometabolism",
+  "about": "The Psychometabolism powers act through a real cast (tools/spells.py PSIONICS, written by pregens.py as DSPS<id>.SPL; task psionics-effects-psychometabolism). Player2 jumps 50 px east of Player1, inside Life Draining's short reach. Player1 casts DSPS147 Life Draining (1d6, no save; the user gains Extra Hit Points) at Player2 with ForceSpellRES: Player2 loses 1 to 6 HP, Player1's maximum HP rises by 1 to 6 (GemRB rolls the user's gain on its own), and the hit plays DS1's visual D1E08221 and sound D1S097. Then Player1 casts DSPS153 Displacement (condition 58, AC -2) on itself: its armour class drops by 2. The game starts at the arena opening (S002E051), clicked through first; the bout running meanwhile may open a narration dialog, which freezes script triggers, so the checks are py steps.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [2100, 1060],
+    "party": 1
+  },
+  "timeout": 60,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1042)", "timeout": 5000},
+    {"dialog": "S002E051"},
+    {"continue": true},
+    {"wait": 1000},
+    {"do": "JumpToPoint([2150.1060])", "who": 2},
+    {"wait": 1000},
+    {"py": "from ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS, IE_ARMORCLASS\nimport GemRB\nGemRB.SetVar('DSHP2', GemRB.GetPlayerStat(2, IE_HITPOINTS))\nGemRB.SetVar('DSMAX1', GemRB.GetPlayerStat(1, IE_MAXHITPOINTS))\nGemRB.SetVar('DSAC1', GemRB.GetPlayerStat(1, IE_ARMORCLASS))\nprint('Player2 hp before', GemRB.GetPlayerStat(2, IE_HITPOINTS), 'Player1 max hp', GemRB.GetPlayerStat(1, IE_MAXHITPOINTS), 'Player1 AC', GemRB.GetPlayerStat(1, IE_ARMORCLASS))", "time": 200},
+    {"do": "ForceSpellRES(\"DSPS147\",Player2)", "who": 1},
+    {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nassert GemRB.GetPlayerStat(2, IE_HITPOINTS) < GemRB.GetVar('DSHP2'), 'Life Draining has not hit Player2 yet'", "retry": 6000, "label": "wait for Life Draining's hit"},
+    {"wait": 1000},
+    {"py": "from ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\nimport GemRB\nlost = GemRB.GetVar('DSHP2') - GemRB.GetPlayerStat(2, IE_HITPOINTS)\ngained = GemRB.GetPlayerStat(1, IE_MAXHITPOINTS) - GemRB.GetVar('DSMAX1')\nprint('Life Draining did', lost, 'and gave', gained)\nassert 1 <= lost <= 6, 'Life Draining did %d to Player2, not 1d6' % lost\nassert 1 <= gained <= 6, 'Life Draining gave Player1 %d max HP, not 1d6' % gained", "time": 200, "label": "Life Draining (DSPS147) does 1d6 and gives the user 1d6 max HP"},
+    {"log": "Found 'D1E08221\\.bam'", "label": "Life Draining's hit plays DS1's visual (OJFF 8221)"},
+    {"log": "Found 'D1S097\\.wav'", "label": "Life Draining's hit plays DS1's hit sound 97"},
+    {"do": "ForceSpellRES(\"DSPS153\",Player1)", "who": 1},
+    {"py": "from ie_stats import IE_ARMORCLASS\nimport GemRB\nassert GemRB.GetPlayerStat(1, IE_ARMORCLASS) == GemRB.GetVar('DSAC1') - 2, 'Player1 AC %d, not %d' % (GemRB.GetPlayerStat(1, IE_ARMORCLASS), GemRB.GetVar('DSAC1') - 2)", "retry": 6000, "label": "Displacement (DSPS153) lowers Player1's AC by 2"},
+    {"no_log": "Couldn't find 'D1[ES]", "label": "no DS1 hit visual or sound is missing"},
+    {"shot": "after_powers"}
+  ]
+}
