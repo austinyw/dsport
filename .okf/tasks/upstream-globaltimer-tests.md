@@ -49,7 +49,7 @@ Branch `pr-fadefromcolor-underflow` (#2653 still open), rebased on upstream/mast
 - **Runs** (MSVC RelWithDebInfo, 15 ticks/s, interval 66 ms; logs `D:\Downloads\gemrb\gemrb-build\pr-globaltimer-tests-{before,fix2only,after}-full.log`, the after log's last block is the final run):
   - master + guard + tests: 4/7 fail. FadeTo 184 ms, FadeFrom 183 ms, shake 199 ms (need >= 726); hitch test still `IsFading()` after the 5 s limit.
   - + startTime fix only: only `FadeFromColorSurvivesHitches` fails, so each fix has its own test.
-  - branch: `gemrb_build.py --only test` 291 passed, 0 new; `--gtest_filter=GlobalTimer* --gtest_repeat=10` 10/10.
+  - branch: `gemrb_build.py --only test` 291 passed, 0 new; `--gtest_filter=GlobalTimer* --gtest_repeat=10` 10/10 (before and after the review fixes).
 - clang-format 17: no replacements; `upstream_check.py lint`: 0 findings.
 - `/code-review medium` (6 findings): fixed 3 test ones (second hitch longer than the first, a 30-tick fade in the GameTime test, GameTime pinned away from the hourly `Clock` call that needs the GUI script engine); kept `FadeToColorSurvivesHitches` as a baseline case. Two pre-existing `DoFadeStep` quirks left alone (port scope): a fade-to hitch resets `fadeToFactor` to 1, and `fadeOutFallback` counts calls, not ticks.
 - Texts: `D:\Downloads\gemrb\pr-text\reply-2653-globaltimer-tests.md` (new) and `pr-fadefromcolor-underflow.md` (updated). Push command in [upstream-globaltimer-tests-submit](/tasks/upstream-globaltimer-tests-submit.md).
