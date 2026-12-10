@@ -423,10 +423,96 @@ PSIONICS = {
     # stop for weapon projectiles: AC +10 against missiles (opcode 0, type 2)
     144: ('Inertial Barrier', INNATE, 1, -1, False, lambda L: [buff(0, HOUR, p1=10, p2=2)]),
 }
+
+
+def on_caster(e):
+    """effect `e` on the power's user (SPL feature target 1) instead of its target."""
+    return dict(e, tgt=1)
+
+
+def rolled(sides, make):
+    """1d`sides` of a value an opcode cannot dice (Strength): one copy of make(k) per face k, each in its own
+    band of GemRB's 0-99 effect roll (one roll per target's queue, so exactly one copy applies)."""
+    return [dict(make(k), prob=(100 * k // sides - 1, 100 * (k - 1) // sides)) for k in range(1, sides + 1)]
+
+
+# Psychometabolism (145-158). The conditions as yuan-ti CombatRules.cs / Battle.Effects.cs (80F5 handlers,
+# .okf/gameplay/psionics.md "Port effects"); Extra Hit Points (69) last 600 rounds as Aid's (80F5:3142).
+PSIONICS.update({
+    # Animal Affinity (61) / Body Weaponry (62): the natural attack's damage at least 1d10 / 2d4
+    # (Battle.Attacks.cs). GemRB has no natural-attack dice: + the average gain over a fist's 1d2
+    145: ('Animal Affinity', INNATE, 1, -1, False, lambda L: [buff(73, HOUR, p1=4)]),
+    # Prot Energy (37) stops fire, cold, electricity and magic damage: 100% resistance to each
+    146: ('Energy Containment', INNATE, 1, -1, False,
+          lambda L: [buff(op, HOUR, p1=100) for op in (28, 29, 30, 31)]),
+    # 1d6 damage; the user gains Extra Hit Points (69) as many (80F5:316E). GemRB rolls the user's queue on its
+    # own: the max-HP gain is a second 1d6
+    147: ('Life Draining', INNATE, 1, -2, False,
+          lambda L: [dmg(1, 6), on_caster(dict(op=18, p1=0, p2=0, n=1, sides=6, save=None, timing=0, dur=HOUR))]),
+    # the user takes the target's disease (not ported: an SPL cannot ask whether the target has one); the
+    # handler's 1d6 Strength after it is a DS bug (yuan-ti Fixes.NoStrengthFromAbsorbDisease): not ported
+    148: ('Absorb Disease', INNATE, 1, -2, False, lambda L: [buff(79, 0, timing=1)]),
+    # Adrenalin Control (66): Strength + 1d6 (opcode 44 is not diced: rolled)
+    149: ('Adrenalin Control', INNATE, 1, -1, False, lambda L: rolled(6, lambda k: buff(44, HOUR, p1=k))),
+    150: ('Biofeedback', INNATE, 1, -1, False, lambda L: [buff(0, HOUR, p1=1)]),            # AC -1
+    151: ('Body Weaponry', INNATE, 1, -1, False, lambda L: [buff(73, HOUR, p1=3)]),
+    152: ('Cell Adjustment', INNATE, 1, -2, False,     # heal 2, ends Diseased
+          lambda L: [hp(0, 0, 2), buff(79, 0, timing=1)]),
+    153: ('Displacement', INNATE, 1, -1, False, lambda L: [buff(0, HOUR, p1=2)]),           # AC -2
+    154: ('Enhanced Strength', INNATE, 1, -1, False, lambda L: [buff(44, HOUR, p1=24, p2=1)]),   # Str 24
+    # Flesh Armor (59): AC at most 10 - the user's level (opcode 0 type 16, as Spirit Armor)
+    155: ('Flesh Armor', INNATE, 1, -1, True, lambda L: [buff(0, HOUR, p1=10 - L, p2=16)]),
+    156: ('Graft Weapon', INNATE, 1, -1, False, lambda L: [buff(54, HOUR, p1=1)]),          # +1 to hit
+    # Lend Health: min(target's missing HP, user's HP - 5) moves from the user to the target. An SPL cannot
+    # read either: a fixed 5 HP (DS keeps the user above 5 HP; here a user at 5 HP or less can drop to 0)
+    157: ('Lend Health', INNATE, 1, -2, False, lambda L: [hp(0, 0, 5), on_caster(hp(0, 0, -5))]),
+    # Share Strength: a = min(24 - target Str, (user Str - 3) / 2): Borrowed (64) +a, the user Lent (65) -2a.
+    # An SPL cannot read the Strengths: a fixed a = 3
+    158: ('Share Strength', INNATE, 1, -2, False,
+          lambda L: [buff(44, HOUR, p1=3), on_caster(buff(44, HOUR, p1=-6))]),
+})
+
+
+# Telepathy (159-172), yuan-ti SpellRules.Default.cs / Battle.Effects.cs. The psionic defence that DS rolls
+# before the save of a psionic-element attack (159-161, 164, 165, 170; .okf/gameplay/psionics.md "Psionic
+# defence and saves") is not ported: the SPL keeps DS's save only. The defence modes and Synaptic Static act
+# only through the psionic defence and the power check; until those are ported each sets a marker,
+# GemRB scripting state SCRIPTINGSTATE<n+1> = 1 (opcode 282, p2 = n), for them to read.
+PSI_MARK = {163: 0, 166: 1, 167: 2, 169: 3, 171: 4, 172: 5}
+MIND_OPCODES = (5, 24, 76, 128, 175)   # the port's charm, panic, feeblemind, confusion, hold (DS flags 0x26)
+PSIONICS.update({
+    # Charmed (10) 5 / 10 rounds, save vs spells; Mass Domination's record has area 1 (one target) too
+    159: ('Domination', INNATE, 1, 90, False, lambda L: [cond(5, 5 * ROUND)]),
+    160: ('Mass Domination', INNATE, 1, 120, False, lambda L: [cond(5, 10 * ROUND)]),
+    # 1d8, save vs poison for half (flags 0x4010; GemRB save vs death = DS vs poison)
+    161: ('Psychic Crush', INNATE, 1, 150, False, lambda L: [dmg(1, 8, kind='magic', save='poison')]),
+    # Invisible (23), as the Invisibility spell: attacking ends it (opcode 20 type 0)
+    162: ('Superior Invisibility', INNATE, 1, -1, False, lambda L: [buff(20, HOUR)]),
+    # Can't Attack (33) 1d4 rounds, no save: opcode 39 sleep that damage does not wake (as Stinking Cloud)
+    164: ('Ego Whip', INNATE, 1, 120, False, lambda L: rolled(4, lambda k: buff(39, k * ROUND, p2=1))),
+    # Paralyzed (34) 1d4 rounds, no save (opcode 109, as Blood Flow)
+    165: ('Id Insinuation', INNATE, 1, 180, False, lambda L: rolled(4, lambda k: buff(109, k * ROUND))),
+    # Mind Bar (32): +75 magic resistance against mind spells (flags 0x26). GemRB has no resistance by kind: a
+    # 75% roll at the cast makes the user immune to the port's mind opcodes for the hour (Domination's charm too)
+    168: ('Mind Bar', INNATE, 1, -1, False,
+          lambda L: [dict(buff(101, HOUR, p2=op), prob=(74, 0)) for op in MIND_OPCODES]),
+    # Psionic Blast (170): unless saved (vs poison), hit points down to a fifth of the maximum (opcode 17 mode 2
+    # sets them to 20% of the maximum; a target already below is raised to it, DS's negative Hurt is untraced)
+    170: ('Psionic Blast', INNATE, 1, 60, False,
+          lambda L: [dict(op=17, p1=20, p2=2, save='poison', timing=1, dur=0)]),
+})
+PSIONICS.update({sid: (name, INNATE, 1, -1, False, (lambda n: lambda L: [buff(282, HOUR, p1=1, p2=n)])(PSI_MARK[sid]))
+                 for sid, name in ((163, 'Tower of Iron Will'), (166, 'Intellect Fortress'), (167, 'Mental Barrier'),
+                                   (169, 'Mind Blank'), (171, 'Synaptic Static'), (172, 'Thought Shield'))})
 PSI_AREA = {139: ('B', 40)}
-PSI_SELF = {144}
+PSI_SELF = {144, 145, 146, 149, 150, 151, 153, 154, 155, 156, 162, 163, 166, 167, 168, 169, 171, 172}
 HIT_FX.update({139: (8205, 95), 140: (8305, 96), 141: (8215, 95), 142: (8202, 97), 143: (8300, 96),
-               144: (None, 94)})
+               144: (None, 94), 145: (None, 96), 146: (None, 96), 147: (8221, 97), 148: (8307, 98),
+               149: (None, 98), 150: (None, 96), 151: (None, 95), 152: (None, 97), 153: (None, 96),
+               154: (None, 98), 155: (None, 95), 156: (None, 96), 157: (8309, 98), 158: (8309, 98),
+               159: (8302, 98), 160: (8302, 97), 161: (8217, 97), 162: (None, 98), 163: (None, 94),
+               164: (8206, 94), 165: (8217, 95), 166: (None, 97), 167: (None, 97), 168: (None, 96),
+               169: (None, 94), 170: (8216, 97), 171: (None, 96), 172: (None, 97)})
 GAMES = {'ds1': (SPELLS, AREA, RANGE_PER_LEVEL), 'ds2': (DS2_SPELLS, DS2_AREA, DS2_RANGE_PER_LEVEL),
          'psi': (PSIONICS, PSI_AREA, {})}
 
@@ -534,7 +620,8 @@ def ie_range(sid, level, game='ds1'):
 def feature(e, level):
     special = 0x10000 if e.get('half') else 0                 # word 2: IsSaveForHalfDamage
     save = SAVE[e['save']] if e.get('save') else 0
-    return struct.pack('<HBBiiBBIBB8siiiiI', e['op'], 2, level, e['p1'], e['p2'], e['timing'], 1, e['dur'],
+    # target: 2 preset (the spell's target), 1 the caster (on_caster)
+    return struct.pack('<HBBiiBBIBB8siiiiI', e['op'], e.get('tgt', 2), level, e['p1'], e['p2'], e['timing'], 1, e['dur'],
                        *e.get('prob', (100, 0)), e.get('res', '').encode(), e.get('n', 0), e.get('sides', 0), save, e.get('sb', 0),
                        special)
 
@@ -908,6 +995,25 @@ def selftest():
           [(e['op'], e['save']) for e in heads[0][2]][-1] == (5, SAVE['poison']) and heads[0][3:5] == (1, 1))
     _k, _l, heads = parse(spl(144, 1, 2, 'psi'))
     check('Inertial Barrier: on the caster', heads[0][3] == 5)
+    _k, _l, heads = parse(spl(147, 1, 2, 'psi'))
+    check('Life Draining: 1d6 on the target at reach 5, then 1d6 max HP on the user, DS1 hit effects',
+          [(e['op'], e['target'], e['n'], e['sides']) for e in heads[0][2]] == [(12, 2, 1, 6), (18, 1, 1, 6)] and
+          heads[0][1] == 5 and len(heads[0][5]) == 2)
+    bands = [e['prob'] for e in rolled(6, lambda k: buff(44, HOUR, p1=k))]
+    check('rolled 1d6: six bands covering 0-99 once',
+          sorted(v for hi, lo in bands for v in range(lo, hi + 1)) == list(range(100)))
+    check('Flesh Armor: AC 10 - level, one header a level',
+          [h[2][-1]['p1'] for h in parse(spl(155, 1, 2, 'psi'))[2]] == [10 - L for L in range(1, MAX_LEVEL + 1)])
+    check('no Psychometabolism power is a stub', all(PSIONICS[s][5](1) for s in range(145, 159)))
+    check('no Telepathy power is a stub', all(PSIONICS[s][5](1) for s in range(159, 173)))
+    _k, _l, heads = parse(spl(170, 1, 2, 'psi'))
+    check('Psionic Blast: HP set to 20% of max (17 mode 2) unless saved vs death',
+          [(e['op'], e['p1'], e['p2'], e['save']) for e in heads[0][2]] == [(17, 20, 2, SAVE['poison'])])
+    check('Ego Whip: 1d4 rounds of sleep damage does not end, one band a face',
+          [(e['op'], e['p2'], e['dur']) for e in PSIONICS[164][5](1)] == [(39, 1, k * ROUND) for k in range(1, 5)])
+    _k, _l, heads = parse(spl(171, 1, 2, 'psi'))
+    check('Synaptic Static: on the caster, SCRIPTINGSTATE5 marker',
+          heads[0][3] == 5 and [(e['op'], e['p1'], e['p2']) for e in heads[0][2]] == [(282, 1, 4)])
     _k, _l, heads = parse(spl(119, 1, 2))
     check('Neutralize Poison: cures poisoned (11) and removes the Poison spell DSSP120 (321, all timings)',
           [(e['op'], e['p2'], e['res']) for e in heads[0][2]] == [(11, 0, ''), (321, 0, 'DSSP120')])
