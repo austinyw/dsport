@@ -3,7 +3,7 @@ type: task
 title: 'Backstab immunity (0x124) on non-humanoid and backless monsters, DS1 and DS2'
 description: 'Give every port monster the 2e PHB p87-88 rule excludes (not generally humanoid, or no definable back) opcode 0x124 Protection:Backstab in its CRE, so thief backstab and the rear-attack stand-in both skip it.'
 status: draft
-task_state: proposed
+task_state: open
 parent: monster-immunities-from-pdfs
 priority: 3
 size: S

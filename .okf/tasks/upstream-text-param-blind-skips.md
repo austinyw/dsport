@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: the remaining text-script delimiter skips step past the end of the string'
 description: 'ParseText.cpp still skips a quote, "]", ")" or "," with a blind src++ in ParseObject, ParseIdsTarget and the string case, so truncated text actions and triggers read past the string; verify each, fix without rejecting what parses today.'
 status: draft
-task_state: open
+task_state: rejected
 priority: 6
 size: S
 depends_on: [/tasks/upstream-text-action-param-overrun.md]
@@ -46,3 +46,16 @@ Signed commits on `pr-text-param-blind-skips` with issue and PR texts, and its `
 - Texts: `D:\Downloads\gemrb\pr-text\issue-text-param-blind-skips.md`, `pr-text-param-blind-skips.md` (placeholders for the overrun PR's issue/PR numbers). Submit task: [upstream-text-param-blind-skips-submit](/tasks/upstream-text-param-blind-skips-submit.md).
 
 Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified for real, per "Everything verified for real" in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md). Check the evidence above against it: reproduce on a stock setup through the shipped code path with the real trigger, show the fix on that same path (before and after), record both here, rebase onto current upstream/master and rerun `tools/upstream_check.py lint`. If it cannot be verified, set `needs-user` asking for what is missing, or close it. Known gap: The task notes say "unverified"; reproduce with real script text in a running game.
+
+## Re-verification (2026-12-10): no visible effect on a stock setup
+- Real trigger, as for the sibling PR: stock BG:EE (only read, its own `action.ids`), text typed through the console's `Console.Exec('ex(...)')` with `tools/gemrb_console_action_bgee_test.py`, on GemRB 0.9.5 (`gemrb-build/ship-install`, the release players run; these ParseText lines are unchanged on upstream/master 56871aa4a).
+- Strings tried, one per site kind: `OpenDoor(Player1` (IDS symbol), `Attack("goblin` (quoted object), `SetGlobal("CONTESTB",`, `SetGlobal("CONTESTC"`, `SetGlobal("CONTESTD","GLOBAL",`, `IncrementGlobal("CONTESTE",`, `StartCutScene("cut01"` (string case and merged-string checks). `StartCutScene(` and `SetGlobal(` are rejected earlier as `Malformed scripting action`, so the string case's leading skip cannot start at the NUL that way.
+- Result: every string logs only its own `Compiling: '<input>'` line, no junk, no error, no crash; the process is alive after 20 s (log `build/conbgee/ship/run.log` in this worktree, second run). Unlike the sibling's nested-action copy, none of these sites copies the over-read bytes into anything the log or the game shows: the extra bytes past the NUL are heap slack and the parse ends there.
+- So "Everything verified for real" is not met, and the user's 2026-12-07 condition (this PR must stand on its own reproduction before the point fix rides along) is not met either. Also against the 2026-12-06 scope rule: the port never feeds truncated text actions to the parser (its scripts and dialogs are compiled from well-formed source), and a 1-byte read into heap slack is not a crash.
+
+## Open questions for the user (2026-12-10)
+1. **Close (recommended):** set this task, [upstream-text-param-blind-skips-submit](/tasks/upstream-text-param-blind-skips-submit.md) and [upstream-text-point-param-overrun](/tasks/upstream-text-point-param-overrun.md) to done/rejected with "not verifiable on a stock setup, outside port scope"; branches `pr-text-param-blind-skips` and `pr-text-point-param-overrun` stay unpushed.
+2. **Or accept detector evidence:** an MSVC `/fsanitize=address` build of upstream/master, before and after, on the same BG:EE console strings (padded so the input ends at its heap allocation's end). Only worth doing if you count an ASan report on console text as "real"; if yes, set this back to `open` with that answer.
+
+## Closed (user, 2026-12-10)
+Rejected (option 1 above): not verifiable on a stock setup through the real path, and outside the port's scope (the port never feeds truncated text actions to the parser). Branches `pr-text-param-blind-skips` and `pr-text-point-param-overrun` stay unpushed. Closed with it: [upstream-text-param-blind-skips-submit](/tasks/upstream-text-param-blind-skips-submit.md), [upstream-text-point-param-overrun](/tasks/upstream-text-point-param-overrun.md).

@@ -4,7 +4,7 @@
 # - a custom party built in DSCharGen (Start.CustomParty: list of draft dicts finalized via DSCharGenRules),
 # - one of the pregen parties (DS1: five, DS2: three of its roster; dspregen.2da rows of that PARTY, tools/pregens.py): each member's CRE
 #   carries race, class, levels, stats, HP, THAC0, saves, portraits, thief skills and weapon stars; here it
-#   joins as Player1-4, learns its psionic powers (stub innate SPLs) and, for DS2's preservers, the wizard
+#   joins as Player1-4, gets its stored PSP maximum (PSP column, if any), learns its psionic powers (stub innate SPLs) and, for DS2's preservers, the wizard
 #   spellbook its CHARSAVE.GFF stores (DSSP<DS2 id>, after the powers in the PSI columns). Kit abilities
 #   (CLABGLAD) are applied by GemRB.CreatePlayer itself when the CRE carries IE_KIT; calling
 #   ResolveClassAbilities here would apply them a second time (task dex-ac-table).
@@ -32,6 +32,26 @@ def CreateCustomParty(drafts):
 	print("[SetupGame] custom party: %d members" % len(drafts))
 
 
+WEAPON_GUI_SLOTS = (10, 11, 12, 13)   # slottype.2da rows of the four weapon slots (internal slots 35-38)
+ACT_WEAPON1 = 16                       # PCStatStruct.h, ie_action.py
+
+
+def WieldCREWeapons(pc):
+	"""Make a pregen fight with the weapons its CRE carries (task ds1-pc-attacks-per-round).
+
+	CreatePlayer leaves a CRE's weapons unwielded: when the PC joins, Actor::CheckWeaponQuickSlot finds the
+	quick weapon slots still unset (0xffff) and points all four at the fist, so Actor::SetPersistent skips its
+	weapon-slot set-up, and the area entry's EquipItem returns early (the CRE's selected slot 0 is already
+	Equipped) without caching the weapon. The PC then attacks with FIST.ITM (no proficiency, so no wspatck
+	extra attacks) while GetEquippedQuickSlot still reports weapon slot 1. Point each filled weapon quick slot
+	at its slot and equip the first, which caches the weapon (Inventory::SetEquippedSlot)."""
+	filled = [i for i, s in enumerate(WEAPON_GUI_SLOTS) if GemRB.GetSlotItem(pc, s)]
+	for i in filled:
+		GemRB.SetupQuickItemSlot(pc, ACT_WEAPON1 + i, WEAPON_GUI_SLOTS[i], 0)
+	if filled:
+		GemRB.SetEquippedQuickSlot(pc, filled[0], 0)
+
+
 def CreateParty(party):
 	import DSCharGenRules
 	T = GemRB.LoadTable("dspregen")
@@ -41,8 +61,14 @@ def CreateParty(party):
 			continue
 		slot += 1
 		GemRB.CreatePlayer(T.GetValue(r, 1, GTV_STR), slot | 0x8000)   # exportable
+		WieldCREWeapons(slot)
 		DSCharGenRules.SetPCVoice(slot)                                   # by the CRE's sex
-		for c in range(3, T.GetColumnCount()):
+		pspcol = T.GetColumnIndex("PSP")
+		psp = T.GetValue(r, pspcol)
+		if psp:                                                           # a stored PSP maximum (DS1's and DS2's default parties)
+			import DSPsionics
+			DSPsionics.SetMaxPSP(slot, psp)
+		for c in range(pspcol + 1, T.GetColumnCount()):
 			spl = T.GetValue(r, c, GTV_STR)
 			if spl != "*":
 				GemRB.LearnSpell(slot, spl, 0)

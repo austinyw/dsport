@@ -3,7 +3,7 @@ type: task
 title: 'One install for both games: build DS1 and DS2 into one game folder'
 description: 'Build DS1 and DS2 into a single GemRB game folder (one dialog.tlk, one chitin.key, one override) with clashing resrefs namespaced, so one launch can offer either game; prerequisite of the start-menu game choice.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 6
 size: L
 depends_on: []
@@ -34,3 +34,18 @@ Split out follow-up tasks where a step turns out large (the TLK merge and the na
 
 ## Done when
 One game folder holds both games; DS1 and DS2 suites pass on it (`harness.py --all`, `--all --ds2`), and a scenario starts each game from the same install.
+
+## Findings (worker, 2026-12-10)
+**Inventory** (`tools/oneinstall_inventory.py`, new, read-only; main's `build/ds1` vs `build/ds2` and `gui` vs `gui-ds2`):
+- override: DS1-only 4440, DS2-only 5116, shared identical 1165 (BMP 870, PNG 99, 2DA 67, BAM 28, ...), shared **different 1482**: BAM 913 (animations `D00*`/`D01*` 591, icons `DSI*`/`DIB*` 284, portraits `DPC*` 24), CRE 193 (`D1C<oid>` 174), BCS 149 (`DS<n>`, `BALDUR`), ITM 74, SPL 52 (`DSPS*`, `DSS*`), PNG 44, DLG 31 (`G<nnn>0001`), 2DA 24, GAM 1, IDS 1.
+- `data/` (32 vs 138 BIFs) and `music/` (298 vs 61) share no names; `sounds/` is 30 identical files; `darksun.ini` is identical; GUIScripts differ only in `DSHarness.py`.
+- `dialog.tlk`: 9400 vs 12794 entries.
+- Resref prefixes are hard-coded across the writers (`actors.py`, `items.py`, `spells.py`, `pregens.py`, `uimixui.py`, `translate/core.py`, `harness.py`), and `build_ds2.py` reuses those modules, so namespacing is a refactor of shared code.
+
+**Engine hooks** (ship source, recorded in [gemrb-facts](/engine/gemrb-facts.md) "Two games in one install"): GamePath, TLK and the new-game GAM name are fixed at startup; what can switch per game is `PlayMode` 2 (`start.2da` `EXPANSION` row -> start area and positions), `SetMasterScript` (script + world map) and the `SaveDir` token (save subfolder). So DS2 can be the install's "expansion" the way ToB is BG2's.
+
+**Split** (step 6 said to split large steps; each is L or M): [ds2-resref-namespace](/tasks/ds2-resref-namespace.md) (L), [one-install-tlk-merge](/tasks/one-install-tlk-merge.md) (M), [one-install-game-tables](/tasks/one-install-game-tables.md) (M, steps 4-5), [one-install-build-harness](/tasks/one-install-build-harness.md) (M, step 6; its Done-when is this task's). All filed `proposed`.
+
+## Open questions (user)
+1. Promote the four split tasks (or reject the plan)? This task stays unfinished until `one-install-build-harness` lands; it could then be closed as an umbrella.
+2. Design choices to confirm before the namespace work starts: DS1 resrefs stay unchanged and DS2 takes a `D2` form (breaks existing DS2 test saves, keeps DS1 saves); DS2 runs as GemRB's expansion play mode (`PlayMode` 2) from one shared `darksun.gam`, with its start state set by its master script; DS2 strrefs start at a fixed base (proposed 100000) so DS1 string growth never shifts them; saves in `save` vs `save2`.

@@ -3,7 +3,7 @@ type: task
 title: 'DS1: TELEPORT back from storage issued by another area''s script cannot find the actor'
 description: 'MoveGlobal/Activate of a stored (hidden) object from a script in a different area finds nothing in GemRB.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-teleport-storage-return
 priority: 5
 size: M
