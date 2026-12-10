@@ -32,3 +32,6 @@ Local ComfyUI + SDXL img2img (ControlNet, IP-Adapter) for painted areas, chosen 
 - [art-painted-comfyui-install](/tasks/art-painted-comfyui-install.md), [art-style-spec](/tasks/art-style-spec.md), [art-concept-sheets](/tasks/art-concept-sheets.md)
 - [sprite3d-kiln-install](/tasks/sprite3d-kiln-install.md), [sprite3d-kiln-trial](/tasks/sprite3d-kiln-trial.md), [sprite3d-image-to-mesh](/tasks/sprite3d-image-to-mesh.md), [sprite3d-sd-textures](/tasks/sprite3d-sd-textures.md)
 - Ready-made instead: [art-free-assets-survey](/tasks/art-free-assets-survey.md), free models, rigs and animations (itch.io and others) and their licences; may make the routes above unnecessary.
+
+## Free assets (survey, 2026-12-10)
+[Free 3D art assets](/reference/free-art-assets.md). Short answer: free CC0 assets can replace most **animation** (KayKit Character Animations, Quaternius UAL, CMU/100STYLE mocap, retargeted onto MPFB) and the **shapes of most gear** (KayKit, Quaternius weapons), and give CC0 **materials**. They do not replace the **human bodies** (MPFB stays, also CC0) or the **thri-kreen** (no free four-armed mantis man exists; it stays our own model). NC and QAL sources are excluded or need the author's word, since the BAMs ship under CC BY-SA 4.0. Downloads to approve: [art-free-assets-downloads](/tasks/art-free-assets-downloads.md).

@@ -3,7 +3,7 @@ type: task
 title: 'Why object functions are false in the harness''s EvaluateString triggers'
 description: 'In arena_opening, Nearest([ENEMY]), SecondNearest([ENEMY]) and NearestEnemyOf(Player1) evaluated false through GemRB.EvaluateString (area context) while Exists([ENEMY]) was true. Find out why, and whether DSHarness''s talker check Name(n,LastTalkedToBy(PlayerN)) is affected.'
 status: draft
-task_state: open
+task_state: done
 parent: arena-opening-celgor-swing-flaky
 priority: 4
 size: S
@@ -19,6 +19,8 @@ generated:
 
 ## Goal
 Know which object forms work in `expect`/`until` lines, and whether the harness's own talker check is affected.
+
+Result (2026-12-10): GemRB's text parser breaks every `Func([spec])`: `ParseText.cpp:154-156` calls `ParseIdsTarget` without skipping the `[`, so the spec matches nobody (also in v0.9.5 and master). Chains without a spec work, so the talker check `Name("X",LastTalkedToBy(PlayerN))` is fine (`record_dialog_starts` asserts `who == 'DS318'`); no DSHarness change. Probe results: `Nearest([PC])`/`Nearest([ENEMY])`/`Nearest([2])` false, `Nearest(Player1)` and `StrongestOf([PC])` true. `ActionOverride(Nearest([ENEMY]),...)` is rejected as malformed (`'nemy]...'`). `NearestEnemyOf(Player1)` was false through `ActionOverride` too, so the context is not the cause there (likely Player1's sight). Written to gemrb-facts.md (Triggers), scenario-format.md and pitfalls.md.
 
 ## Context
 - Found in [arena-opening-celgor-swing-flaky](/tasks/arena-opening-celgor-swing-flaky.md) (2026-12-05), with probe expects during the bout in D1RG2A: `Exists([ENEMY])`, `HPGT([ENEMY],0)` and `Exists([255])` were true; `Exists(Nearest([ENEMY]))`, `Exists(SecondNearest([ENEMY]))`, `Exists(NearestEnemyOf(Player1))` and `Exists(LastTalkedToBy(Player1))` were false. A quoted name inside a function (`NearestEnemyOf("DS296")`) is not parsed at all: `ParseText.cpp` `ParseObject` takes only nested functions or a `[spec]` inside one. The two `Nearest([ENEMY])` results are not explained: with the area as Sender, `DoObjectChecks` returns true (`Matching.cpp`), so the list should hold the foes.

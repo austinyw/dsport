@@ -3,12 +3,13 @@ type: task
 title: 'Library runner: access violation when the D1RG27 zombie dies (range_mirror)'
 description: 'logic_runner.exe crashes (c0000005) a few ticks after ActionOverride("DS235",Kill(Myself)) in D1RG27, in 2 of 3 runs on main''s runner too, so range_mirror cannot move to "runner": "lib".'
 status: draft
-task_state: open
+task_state: done
+verify: [range_mirror, range_creature_pair, cell_door]
 parent: library-runner-travel-and-steps
 priority: 4
 size: S
 depends_on: []
-touches: [tools/lib_ticks/logic_runner.cpp, tests/scenarios/range_mirror.json]
+touches: [tools/lib_ticks/logic_runner.cpp, tools/lib_ticks.py, tests/scenarios/range_mirror.json]
 tags: [harness, testing, gemrb]
 generated:
   by: claude-code/claude-opus-5-5
@@ -27,3 +28,8 @@ generated:
 
 ## Done when
 `range_mirror` passes on the runner in 5 of 5 runs (and fails with an expect broken), and is marked `"runner": "lib"`.
+
+## Result (2026-12-10)
+- The crash stack (new `RUN crashinfo`/`RUN crashframe` lines, dbghelp `StackWalk64` over the ship pdbs): `WindowManager::SetCursorFeedback` (read of 0, the null window manager) ← `GameControl::SetCutSceneMode` ← `Interface::SetCutSceneMode(false)` ← `BeginDialog` (GSUtils.cpp:1241) ← `ProcessActions`. The Zombie's death spawns the narrator `d1nar000` (`DSNARR.bcs`), whose dialog `s051423d` starts a few ticks later; when it started before the scenario's last check (tick 44 of 45) the runner died. So not death-specific, and the same crash as `creature_equipment`'s `StartDialogOverride`.
+- Fix (runner only, no GemRB change): `PatchExport` (generalised from the `Map::InitActors` patch) points the exported `WindowManager::SetCursorFeedback` at a no-op. The dialog then opens and freezes scripts (`RUN frozen gametime=36046 dialog=1`), as in the game.
+- Checks: `range_mirror` PASS 5/5 on the runner (45 ticks); a copy with 3 s more after the death (the dialog always opens, 90 ticks) PASS; the last expect inverted FAILs (`expect FAIL dead Zombie leaves the count`). `creature_equipment` now PASSes on the runner too (15 ticks); moving it is follow-up [library-runner-creature-equipment](/tasks/library-runner-creature-equipment.md). `range_mirror` is `"runner": "lib"`.

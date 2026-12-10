@@ -22,8 +22,9 @@ EXTRACT   extracted SSI data, REF reference clones: $DS_EXTRACT / $DS_REF, defau
           if it exists, else the main checkout's (both are gitignored, so a new worktree has neither)
 FLUIDSYNTH  FluidSynth (bin/) and the fallback GM soundfont, downloaded by tools/fetch_fluidsynth.py, shared by
           all checkouts: $DS_FLUIDSYNTH_DIR, default ROOT/fluidsynth (never committed)
+user_data_dir()  the player's per-user folder (install.py; a fetched GemRB lands in its gemrb/<version>)
 """
-import os
+import os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECKOUT = os.path.dirname(HERE)
@@ -94,6 +95,21 @@ def gemrb_layout(root):
     exe = os.path.join(root, 'gemrb.exe')
     return (exe if os.name == 'nt' or os.path.exists(exe) else os.path.join(root, 'gemrb'),
             os.path.join(root, 'plugins'), root)
+
+
+def user_data_dir():
+    """The player's per-user folder for the installer (installer-player-defaults): Windows
+    %LOCALAPPDATA%\\Dark Sun for GemRB, macOS ~/Library/Application Support/dsport, else $XDG_DATA_HOME/dsport.
+    Override: DS_USER_DIR. A GemRB the installer fetches goes to <it>/gemrb/<version> (gemrb_fetch.py)."""
+    if os.environ.get('DS_USER_DIR'):
+        return os.path.abspath(os.environ['DS_USER_DIR'])
+    home = os.path.expanduser('~')
+    if os.name == 'nt':
+        return os.path.join(os.environ.get('LOCALAPPDATA') or os.path.join(home, 'AppData', 'Local'),
+                            'Dark Sun for GemRB')
+    if sys.platform == 'darwin':
+        return os.path.join(home, 'Library', 'Application Support', 'dsport')
+    return os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.join(home, '.local', 'share'), 'dsport')
 
 
 _bin, _plugins, _data = gemrb_layout(GEMRB)

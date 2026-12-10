@@ -5,7 +5,7 @@ description: 'The user pushes the branch from upstream-dim-spoken-dialog-choices
 status: draft
 task_state: needs-user
 parent: upstream-dim-spoken-dialog-choices
-priority: 8
+priority: 4
 size: XS
 depends_on: [/tasks/upstream-dim-spoken-dialog-choices.md]
 touches: [.okf/reference/gemrb-reference.md]

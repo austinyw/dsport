@@ -27,6 +27,16 @@ DS2_WIZ_END, DS2_CLR_END = 0x73, 0xEB              # raw 0..0x72 wizard (SPIN 1.
 DS2_CLASS_ROWS = 0x670                             # DS2 DS:0670 (20 bytes; class 19 = 0x43)
 DS2_SLOT_ROWS = 0x684                              # DS2 DS:0684 (16 words)
 HUMAN = 1                                          # DS race code (rules.RACES)
+# Port decision against DS2's data (ds2-aravinda-spell-slots, user 2026-12-08): DS2 records whose classes are
+# replaced, rdff id -> [(class code, level)]. Aravinda (set 6, the only set with cures and Heal) has no class in DS2,
+# so the exe deals her no slot. Air Cleric 17 is the lowest priest level whose slots (Wis 10) reach every position
+# of set 6, its three 7th-level Symbols included; the element is arbitrary (codes 1-4 share rows and cleric profs).
+DS2_PORT_CLASSES = {2: [[1, 17]]}
+
+
+def port_classes(ds2):
+    """{rdff id: classes} the port gives in place of the record's (DS2_PORT_CLASSES; none for DS1)."""
+    return DS2_PORT_CLASSES if ds2 else {}
 
 
 def exe_path(ds2=False):
@@ -111,7 +121,7 @@ class CastRules:
         record's). Spells whose level has no slot get 0."""
         s = monster.get('spell_set') or 0
         ids = self.sets[s] if 0 <= s < len(self.sets) else []
-        # DS1 set 9 (Vrock) is Armor (id 1) x7, no DSSP SPL; DS2 skips spell levels > 9 (e.g. Wall of Ash 115)
+        # spells without a 1-9 level are skipped: DS2 levels > 9 (e.g. Wall of Ash 115), DS1 ids not in spells.SPELLS
         ids = [i for i in ids if 1 <= self.spell_info(i)[1] <= 9]
         if not ids:
             return []
@@ -187,7 +197,8 @@ def selftest(exe=None):
     assert r.casts({'spell_set': 8, 'classes': [[4, 7]], 'hp': 28, 'wis': 12}) == [(79, 4), (87, 3), (96, 2), (115, 1)]
     # Wyverns (set 8, no class) and class code 9 (Vrock, set 9) get no slots
     assert r.casts({'spell_set': 8, 'classes': [], 'hp': 42}) == [(79, 0), (87, 0), (96, 0), (115, 0)]
-    assert r.casts({'spell_set': 9, 'classes': [[9, 8]], 'hp': 40}) == []
+    # set 9 is Armor (id 1) x7: it has a DSSP SPL now, known once with no cast
+    assert r.casts({'spell_set': 9, 'classes': [[9, 8]], 'hp': 40}) == [(1, 0)]
     assert r.memorised(celgor)[1] == ('DSSP028', 1, 2, 3)
     # the CRE lists them: known once, memorised per cast, one memorisation entry per level
     from ie import formats as F
@@ -217,6 +228,10 @@ def selftest(exe=None):
         assert len(set6) == len({i for i, _ in set6}), set6
         # Set 1 skips Wall of Ash (115, level 10)
         assert 115 not in dict(r2.casts({'spell_set': 1, 'classes': [[18, 18]], 'hp': 60, 'wis': 14}))
+        # Aravinda's port classes reach every position of set 6; one level less misses a 7th-level Symbol
+        arav = {'spell_set': 6, 'classes': DS2_PORT_CLASSES[2], 'hp': 105, 'wis': 10}
+        assert all(n for _i, n in r2.casts(arav)), r2.casts(arav)
+        assert not all(n for _i, n in r2.casts({**arav, 'classes': [[1, 16]]}))
         cre2 = F.make_cre(tpl, -1, 0x7000, hp=60, levels=[15], spells=r2.memorised(draxan7))
         assert dump(cre2)['DSSP199'] == (0, 4, 2) and dump(cre2)['DSSP223'] == (0, 6, 2), dump(cre2)
     print('creature_spells selftest: ok')
