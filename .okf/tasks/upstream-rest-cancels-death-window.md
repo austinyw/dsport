@@ -3,12 +3,13 @@ type: task
 title: 'Rest key in the death-screen window cancels the death screen (IWD)'
 description: 'MenuWindow.RestPress replaces GUIWORLD.DeathWindow''s pending DeathWindowEnd timed event, so since the all-PCs-dead crash fix (PR #2655, merged) a rest press in those 10 ticks leaves a dead party in a running game with no death screen; find the upstream-acceptable fix and offer it as its own PR.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 5
 size: S
 parent: upstream-all-pcs-dead-crash
 depends_on: []
-touches: [.okf/tasks/upstream-rest-cancels-death-window.md]
+touches: [.okf/tasks/upstream-rest-cancels-death-window.md, .okf/tasks/upstream-rest-cancels-death-window-submit.md, .okf/project/pitfalls.md]
+verify_none: 'GemRB upstream branch only (D:\Downloads\gemrb\gemrb-wt\pr-rest-cancels-death-window); no dsport game, tool or scenario changed'
 tags: [gemrb, upstream, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
@@ -46,14 +47,20 @@ still shows the death screen.
 
 ## Work log (2026-12-10)
 - Upstream search: no open issue or PR on the death window or `SetTimedEvent` (only #2655).
-- Fix chosen: the engine keeps every pending timed event (`Game::timedEvents`, `Game::RunTimedEvents`), the
-  third candidate. It covers every pair of `SetTimedEvent` callers (rest, death, CharGenEnd `postSetup`, IWD2
-  GUIREC, party formation), all games (BG mode 1 too: Player1 dead, rest press), and handlers that schedule from
-  inside the handler. A RestPress guard would cover only one key, and the engine has no clean "death pending" state.
-  Branch `pr-rest-cancels-death-window` (`D:\Downloads\gemrb\gemrb-wt\pr-rest-cancels-death-window`), commit
-  `89d7fa23c` on upstream/master `56871aa4a`, signed (`G`).
+- How a real press gets there: the Rest *button* can't fire (DeathWindow hides the GUI and `UpdateScripts`
+  disables the views in the same tick; `Button::HandleHotKey` needs `IsReceivingEvents`), but the keymap hotkey
+  does: `keymap.2da` `Rest -> MenuWindow.RestPress`, resolved by `GameControl::OnKeyPress`. Stock BG2 Keymap.ini
+  binds Rest=Z, IWD2 Z, IWD none (so on IWD only a direct call reaches it).
+- First fix (dropped): keep a list of timed events. `/code-review medium` found that repeated Rest presses while
+  paused would each rest, IWD2's `DeathWindowPlot` + `DeathWindow` would stack two death windows, and a dead party
+  would still rest before the window.
+- Fix: `Game::keepTimedEvent`, set after `UpdateScripts` runs `GUIWORLD.DeathWindow`; `SetTimedEvent` ignores new
+  events while it is set and an event is pending. Branch `pr-rest-cancels-death-window`
+  (`D:\Downloads\gemrb\gemrb-wt\pr-rest-cancels-death-window`), commit `e9d3fb03c` on upstream/master `56871aa4a`,
+  signed (`G`), +6 lines.
 - Checks: build with `-DUSE_TESTS=ON` ok, unit tests 284 passed / 0 failed; `upstream_check.py lint` 0 findings;
-  clang-format 17 on changed lines: 0 replacements.
+  clang-format 17 on changed lines: 0 replacements. Review: the one `/code-review medium` ran on the first fix;
+  its findings led to this one. A second review was not allowed; I read the final diff as a maintainer would.
 - Stock IWD could not be run (any build, including the 12/7 `pr-upstream-all-pcs-dead-crash-install` that worked
   then): `override\WorldMap.WMP` is now found in Override instead of chitin.key, names the MOS `WMAP1`, which
   does not exist, and GemRB stops with `[WMPImporter/FATAL]: Worldmap image not found.` The game folder's own
@@ -61,12 +68,21 @@ still shows the death screen.
   Override subfolders, GemRB.cfg). The game folder was not touched. Logged in pitfalls.md.
 - Verified on stock GOG BG2 instead (no WeiDU.log), the shared `GUIWORLD.DeathWindow` / `MenuWindow.RestPress`
   path, with `D:\Downloads\gemrb\pr-text\rest-cancels-death-window\rest_on_death.py` (wraps
-  `tools/gemrb_allpcsdead_iwd_test.py`: new game, CHARBASE as Player1, `Kill(Myself)`, RestPress called right after
-  the engine runs `GUIWORLD.DeathWindow`):
-  - master `56871aa4a`, restondeath: `RESTDUNG.mve` (rest), no `deathand`, `alive 3 s after the death, pause 0`.
-  - master, none: `deathand.mve` found (death screen opens).
-  - fix `89d7fa23c`, restondeath: `RESTDUNG.mve`, then `deathand.mve` (death screen opens after the rest).
+  `tools/gemrb_allpcsdead_iwd_test.py`: new game, CHARBASE as Player1, `Kill(Myself)`; mode `rest` posts the real
+  Z key at STATE_DEAD, mode `restondeath` calls RestPress on the GUI tick after DeathWindow returned). `deathand`
+  is the death movie DeathWindowEnd plays, so its lookup marks the death window opening:
+  - master `56871aa4a`, rest (Z): `KeyMap: RunFunction(MenuWindow::RestPress)`, no `deathand`,
+    `alive 3 s after the death, pause 0`.
+  - master, restondeath: `RESTDUNG.mve` (the party rests), no `deathand`, `pause 0` 3 s later.
+  - master, none: `deathand.mve`.
+  - fix `e9d3fb03c` (same source as `6a5a2cf83`, message amended), rest (Z): RestPress ran, then `deathand.mve`, no rest.
+  - fix, restondeath: RestPress ran, no `RESTDUNG`, `deathand.mve`.
   - fix, none: `deathand.mve`.
+- Texts: `D:\Downloads\gemrb\pr-text\upstream-rest-cancels-death-window.md` (issue + PR). Push: the `-submit` task.
+
+Result: fix `e9d3fb03c` on `pr-rest-cancels-death-window`, verified before/after on stock BG2 with the real Rest key;
+issue and PR texts written; [upstream-rest-cancels-death-window-submit](/tasks/upstream-rest-cancels-death-window-submit.md)
+filed (needs-user). IWD could not be run (install broken, pitfalls.md).
 
 ## Done when
 A signed commit on its own `pr-` branch from current upstream master, verified on stock IWD (rest press, then the
