@@ -3,12 +3,13 @@ type: task
 title: 'Music: render the General MIDI score with Windows'' GM set instead of the OPL2 model'
 description: 'The user picked the sound of DS1''s GSEQ score on the Microsoft GS Wavetable Synth (general_midi_mid in Windows Media Player). Render GSEQ at build time with FluidSynth and the PC''s own gm.dls, reverb dialed back; a free soundfont where gm.dls is missing.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 4
 size: L
 depends_on: []
 touches: [tools/music.py, tools/build_game.py, tests/scenarios/music_sound.json]
 tags: [audio, music]
+verify: [music_sound]
 generated:
   by: claude-code/claude-fable-5-2
   at: 2026-12-02T06:10:00Z
@@ -63,6 +64,21 @@ So whatever the user heard as "A has reverb, B does not" is not in the reverb am
 ## Ear check 2 answer (user, 2026-12-07)
 "A is still the best one. sounds better than B for sure, with _dry being closest." So the measurement above (same reverb amount) does not match what the user hears: B sounds worse than A, and `dm02_gm_dry.wav` sounds closest to A.
 Next: find what differs between A and B other than the reverb send. Re-render A's way exactly (the command, FluidSynth version, gain, chorus, interpolation and sample rate used for the light-reverb listening set in [music-gm-reverb-choice](/tasks/music-gm-reverb-choice.md)) and diff it against `render_segment_gm`'s `FS_ARGS` option by option; check chorus (FluidSynth's default chorus is on), gain/limiting and the loop-tail folding. Make new WAVs that each change one thing, and ask the user again.
+
+## What differed: dropped duration-0 notes (2026-12-10, Claude, fixed)
+- A re-rendered exactly (`general_midi_mid\track02.mid`, today's `FS_ARGS`, same FluidSynth and gm.dls) matches the decoded MP3 (RMS 0.0424 both, same band energies), so A's render settings are the build's. Loudness, peaks (0.64, no clipping) and spectrum bands of A, B and dry are all within 2 %.
+- A minus B (both straight from FluidSynth, no MP3) left residual only in seconds 3, 14-16, 19-20, 29-30 and 60-61. The MIDI diff: A has 10 notes B lacks, all XMIDI notes with **duration 0**: crash cymbals (49), snares (40), toms (48), a side stick (37) on channel 10 and one channel-8 note. `xmi_events` dropped them (`vel > 0 and dur > 0`); A's scratch converter kept them, and on a GM synth they ring. So B lacked accents A has; the user heard that as reverb/space.
+- Fix (`tools/music.py`, `xmi_events`): duration-0 notes are kept and held until the next strike or off of the same key on that channel, at most `ZERO_DUR_HOLD` (2 s). After it, A minus B residual is 0.0007 of A's RMS (was 0.089), no second above 1e-3. Across DS1, 372 notes in 19 of the 23 GSEQ tracks came back (track 13: 69, 14: 46, 20: 38, 12: 35, 19: 30, 21: 28, ...).
+- The OPL2 fallback (`parse_xmi`) still drops them: [music-opl-zero-dur-notes](/tasks/music-opl-zero-dur-notes.md).
+
+## Ear check 3 (2026-12-10): for the user
+```
+$P = "D:\Downloads\gemrb\dsport\work\music-ab\listen\port_build_gm"
+Invoke-Item "$P\track02_pick_as_wav.wav"     # A: your pick
+Invoke-Item "$P\dm02_gm_v2.wav"              # B now: the build's render with the fix (SHA-256 5FDF7379...2C2D)
+Invoke-Item "$P\dm02_gm.wav"                 # B before the fix, for reference (drum hits missing at 0:03, 0:15, 0:16, 0:19-0:20, 0:30, 1:01)
+```
+Answer "A and B v2 sound the same" (then the in-game check: main menu and arena D1RG2A, loop seams), or say what still differs.
 
 ## Ear check 2 (2026-12-06, answered above)
 All four are WAV, same track, same player, so only the sound differs:
