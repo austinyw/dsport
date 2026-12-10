@@ -596,6 +596,23 @@ def gate(args):
     if failed:
         sys.exit(f'GATE {slug}: failed: {", ".join(failed)}')
     print(f'GATE {slug}: passed for {", ".join(games)}')
+    finish_precheck(slug)
+
+
+def finish_precheck(slug):
+    """gate-finish-precheck: run finish's own suite-gate check (receipt.check) on the committed HEAD, so a worker
+    sees a missing `verify:` line, prove entry or receipt before it ends, not as a FINISH-REFUSED afterwards
+    (six such refusals on 2026-12-10, each a verifier session spent for nothing)."""
+    import mainbuild
+    import receipt
+    problems, notes = receipt.check('main', 'HEAD', slug, paths.OUT, [lay.name for lay in mainbuild.games()],
+                                    cwd=paths.CHECKOUT)
+    for n in notes:
+        print(f'GATE {slug}: {n}')
+    if problems:
+        sys.exit(f'GATE {slug}: finish would still refuse this commit (fix each, commit, then gate again):\n  '
+                 + '\n  '.join(problems))
+    print(f'GATE {slug}: finish precheck passed (verify:, prove entries, receipts on the committed HEAD)')
 
 
 def suite_gate(slug, c, force):
