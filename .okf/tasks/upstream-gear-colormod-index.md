@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: gear colour modifications (opcode 8/9 on 0x1_-0x3_) tint the wrong palette'
 description: 'Actor::SetColorMod stores a location 0xL_ mod at ColorMods[8*L + role] (L = 0 body, 1 weapon, 2 offhand, 3 helmet), but CharAnimations reads ColorMods[8 * PaletteType], and CheckColorMod marks change[location >> 3]: a weapon glow lands on MAIN_2 and the WEAPON palette reads block 5. Same PaletteType-vs-byte mixup as upstream-gear-palette-shift.'
 status: draft
-task_state: open
+task_state: done
 parent: upstream-gear-palette-shift
 priority: 7
 size: S
@@ -40,3 +40,15 @@ Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified f
 
 ## Rebased (2026-12-10)
 Rebased onto upstream/master `56871aa4a` (no conflicts; the 5 new upstream commits touch no CharAnimations file): commit now `ce1d9b8b5` (signed). `upstream_check.py lint` 0 findings; `gemrb_build.py --only test`: 286 passed, 0 failures, both `GearColorMod*` tests OK. Build dir reconfigured to `dsport\tools\gemrb_live_tests.cmake` (it pointed at a deleted worktree). Still open: the in-game before/after asked for above. The submit script `D:\Downloads\gemrb\pr-text\submit-2026-12-10.ps1` skips it unless run with `-IncludeGearColormod`.
+
+## Verified for real (2026-12-10)
+- Real trigger found by scanning stock BG:EE ITM/SPL (KEY + BIFF V1, `build/scan_itm.py`, untracked): the mace `BLUN11` has opcode 8 glow pulses as equip effects on locations 0x10 (`p1` 0x20456f00), 0x14 and 0x15 (0x002a5100). Other stock items with gear-location op 8/9: BLAKBLAD, FBLADE, MORSWORD, PHANBLAD, HAMM03, PLAT98 (armour with weapon/offhand/helmet glows), GHOST.
+- Driven by the new `tools/bgee_colormod_check.py` (reuses `gemrb_gear_colour_bgee_test.py`: stock BG:EE, only read; new game, Khalid with `BLUN11` created and equipped in slot 11, no other effect applied; two shots 0.7 s apart). Log: `slots ... 11:BLUN11 ... equipped weapon 11`.
+- Before = `56871aa4a` (upstream/master, the commit's parent, built in the same build dir), after = `ce1d9b8b5`; both `gemrb_build.py` exit 0, then the build dir was rebuilt at `ce1d9b8b5` again.
+  - Before: the mace is plain gold in both shots; after: the mace head and shaft glow orange (pulse). `build/gearbgee/cmp.png` (copied to `D:\Downloads\gemrb\pr-text\gear-colormod-index-bgee.png`): before shot1, shot2, after shot1, shot2, actor zoomed 4x.
+  - Pixel diff before vs after shot1 (threshold 24): 253 px, all in bbox (382,252)-(418,306) = the weapon hand; 0 px elsewhere on screen. Mean RGB of those px (117,99,86) before -> (133,111,88) after.
+- `upstream_check.py lint` after: 0 finding(s). Issue steps now use BG:EE + BLUN11; the PR "Tested" paragraph names the in-game check. The submit script still needs `-IncludeGearColormod` (the `-submit` task's call).
+
+Result (2026-12-10): bug and fix shown in stock BG:EE with the stock BLUN11 mace's own equip effects (plain gold on master, orange pulse with the fix); ready for the -submit task.
+
+verify_none: upstream GemRB engine fix; proven by the GemRB unit tests and the stock BG:EE before/after run (tools/bgee_colormod_check.py), no port scenario changes
