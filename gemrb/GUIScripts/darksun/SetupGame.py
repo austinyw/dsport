@@ -4,7 +4,7 @@
 # - a custom party built in DSCharGen (Start.CustomParty: list of draft dicts finalized via DSCharGenRules),
 # - one of the pregen parties (DS1: five, DS2: three of its roster; dspregen.2da rows of that PARTY, tools/pregens.py): each member's CRE
 #   carries race, class, levels, stats, HP, THAC0, saves, portraits, thief skills and weapon stars; here it
-#   joins as Player1-4, learns its psionic powers (stub innate SPLs) and, for DS2's preservers, the wizard
+#   joins as Player1-4, gets its stored PSP maximum (PSP column, if any), learns its psionic powers (stub innate SPLs) and, for DS2's preservers, the wizard
 #   spellbook its CHARSAVE.GFF stores (DSSP<DS2 id>, after the powers in the PSI columns). Kit abilities
 #   (CLABGLAD) are applied by GemRB.CreatePlayer itself when the CRE carries IE_KIT; calling
 #   ResolveClassAbilities here would apply them a second time (task dex-ac-table).
@@ -42,7 +42,12 @@ def CreateParty(party):
 		slot += 1
 		GemRB.CreatePlayer(T.GetValue(r, 1, GTV_STR), slot | 0x8000)   # exportable
 		DSCharGenRules.SetPCVoice(slot)                                   # by the CRE's sex
-		for c in range(3, T.GetColumnCount()):
+		pspcol = T.GetColumnIndex("PSP")
+		psp = T.GetValue(r, pspcol)
+		if psp:                                                           # a stored PSP maximum (DS1's default party)
+			import DSPsionics
+			DSPsionics.SetMaxPSP(slot, psp)
+		for c in range(pspcol + 1, T.GetColumnCount()):
 			spl = T.GetValue(r, c, GTV_STR)
 			if spl != "*":
 				GemRB.LearnSpell(slot, spl, 0)

@@ -247,6 +247,18 @@ def effect_bam(objex, oid: int, pal, min_frames: int = 1) -> bytes:
     return F.write_bam(frames, [list(range(len(frames)))], pal)
 
 
+def missile_bam(objex, oid: int, pal) -> bytes:
+    """One-shot BAM of a DS2 missile object (REQUEST 46, OJFF 8100 + n, no SCMD): every frame of its BMP in
+    order at the object's anchor. The frames are the missile in its flight facings (which frame is which
+    facing is not traced), so the BAM shows the missile turning in place at the target, centred on it."""
+    chunk = objex.get('BMP ', struct.unpack_from('<H', objex.get('OJFF', oid), 12)[0])
+    frames = []
+    for k in range(dsimg.frame_count(chunk)):
+        f = dsimg.decode_object(chunk, k)
+        frames.append(_frame(f, anchor=(f.w // 2, f.h // 2)))
+    return F.write_bam(frames, [list(range(len(frames)))], pal)
+
+
 def is_creature_sprite(bmp_chunk: bytes, scmd_id: int) -> bool:
     return scmd_id == 2 and dsimg.frame_count(bmp_chunk) >= 15
 
