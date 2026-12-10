@@ -3,7 +3,8 @@ type: task
 title: 'Translator: keep RANGE mirrors that only an area init script reads'
 description: 'bafbuild keeps a creature''s RANGE mirror blocks (DSRG<oid>_<r>) only when a handler block reads them; the area init scripts (area_text) are not scanned, so a mirror read only there (D2RG3E: DSRG72_897, MAS 62 entry) is never maintained and stays 0.'
 status: draft
-task_state: in-progress
+task_state: done
+verify: [range_mirror, range_mirror_leave, range_creature_pair]
 parent: ds2-allegiance-full-build
 priority: 4
 size: S
@@ -40,7 +41,13 @@ generated:
   DS1 39/47 maintained (8 missing, all region/init scripts: DSRG13_297, DSRG25_27, DSRG322_24, DSRG52_90,
   DSRG54_87, DSRG55_57, DSRG55_90, DSRG71_300), DS2 60/76 (16 missing, incl. DSRG72_897 from D2RG3E and
   DSRG72_57); this branch: DS1 47/47, DS2 76/76. `DS72.baf` now keeps the 897 and 57 mirrors besides 1200.
+- Suites on f20f696f: DS1 175/176 (ui_portrait_column, a known main failure owned by
+  ui-portrait-column-double-click), DS2 37/38 (ds2_exit_d2rg01, the known main failure); range_mirror,
+  range_mirror_leave and range_creature_pair pass.
 - Changed generated scripts: DS1 7 (`DS13 DS25 DS322 DS52 DS54 DS55 DS71`), DS2 13 creature scripts.
 
 ## Done when
 Every `DSRG` name an area init script reads has its mirror blocks in the creature's script.
+
+**Result (2026-12-10):** done. Every `DSRG` name any generated script reads (init, region, handler) is now
+maintained by a mirror: DS1 47/47, DS2 76/76 (main: 39/47, 60/76).
