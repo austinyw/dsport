@@ -162,6 +162,10 @@ def _InputQueue(ev):
 		# a frame between the move and the button: GameControl picks the object under the mouse per frame
 		acts = [(t, "move", p), (t + 0.3, "move", p), (t + 0.3, "down", p + (btn,)),
 		        (t + 0.3 + ev.get("hold", 0.1), "up", p + (btn,))]
+		# a double press ("clicks": 2): further down/up pairs at the same point, well inside GemRB's
+		# double-click delay (EventMgr counts repeats itself: same button, radius, DCDelay)
+		for _ in range(ev.get("clicks", 1) - 1):
+			acts += [(acts[-1][0] + 0.05, "down", p + (btn,)), (acts[-1][0] + 0.1, "up", p + (btn,))]
 		if ev.get("then"):
 			acts += _KeyActs(ev["then"], acts[-1][0] + 0.05)
 	elif k == "key":
@@ -461,7 +465,7 @@ def Press(target, mouse=False, right=False, double=False):
 	is mouse; "mouse": false keeps the F12 path.
 	right ("right": true on the step): a right click instead (a mouse press only), for a button's
 	OnRightPress, e.g. a store row's item info (store-harness-helpers).
-	double ("double": true on the step): two clicks back to back (a mouse press only), so SDL counts a
+	double ("double": true on the step): two clicks back to back (a mouse press only), so GemRB's EventMgr counts a
 	double click and GemRB runs the button's OnDoublePress (a portrait opens the inventory, ui-portrait-column)."""
 	from GUIDefines import IE_GUI_VIEW_INVISIBLE, IE_GUI_VIEW_DISABLED
 	from GUIClasses import GButton, GTextEdit
