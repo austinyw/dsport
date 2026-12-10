@@ -1,0 +1,243 @@
+# Dark Sun port: the action bar of the UI mix (task ui-action-bar).
+#
+# Mockup A, BG2 columns (.okf/ideas/ui-mix.md "Layout mockups"): the message log and a 2 x 5 bar of DS1
+# action ICONs share the bottom stone panel, the bar at its right end. The bar's buttons are controls of
+# the message window (MSGWIN, ids BASE..BASE+9) and DSDialogUI lays them out with the log (Place): a
+# window of their own would sit under MSGWIN whenever the log got the focus, and a narrower MSGWIN drew
+# its controls far from their frames in GemRB 0.9.5. The buttons act on the first selected PC through
+# GemRB's own commands, as the stock ActionsWindow does (target modes, quick slots, SpellCast):
+#
+#   row 1: talk (10111), melee = quick weapon 1 (6003), missile = quick weapon 2 (6005),
+#          guard (10112), special abilities and psionics (3047: a chooser of the PC's innates)
+#   row 2: quick spells 1-3 (3044-3046), stop (6001), pause (6010)
+#
+# Not the engine's ACTWIN, so ActionsWindow.UpdateActionsWindow never fills it. Quick slots follow the
+# selected PC: GUICommonWindows.SelectionChanged (the core calls it by name) is wrapped to refresh the
+# bar. DS2 lacks the 6001/6003/6005/6010 ICONs: a missing icon falls back to the empty slot box (11100)
+# with a short label.
+import GemRB
+import GUICommonWindows
+import DSUIMix
+from GUIDefines import *
+from ie_stats import *
+from ie_restype import RES_BAM
+
+BASE = 100                    # the bar's control ids in MSGWIN
+ABIL_ID, ABIL_ALIAS = 79, "DSABIL"
+ICON, GAP, COLS, ROWS = 68, 6, 5, 2
+PAD = DSUIMix.RIM
+W = COLS * ICON + (COLS - 1) * GAP + PAD          # 364: the grid plus the panel's right rim
+H = 2 * PAD + ROWS * ICON + (ROWS - 1) * GAP      # 190: the bottom panel's height while the bar shows
+SLOT_BOX = 11100
+WINDOW_VIEW = 255             # CreateView type of a window (no GUIDefines name)
+# grid position -> (icon, fallback label, tooltip), row by row
+BUTTONS = {
+	0: (10111, "TALK", "Talk"),
+	1: (6003, "MELEE", "Attack (melee weapon)"),
+	2: (6005, "MISSL", "Attack (missile weapon)"),
+	3: (10112, "GUARD", "Guard"),
+	4: (3047, "ABIL", "Special abilities and psionics"),
+	5: (3044, "SP 1", "Quick spell 1"),
+	6: (3045, "SP 2", "Quick spell 2"),
+	7: (3046, "SP 3", "Quick spell 3"),
+	8: (6001, "STOP", "Stop"),
+	9: (6010, "PAUSE", "Pause"),
+}
+QSPELLS = (5, 6, 7)
+QWEAPONS = (1, 2)
+_orig = {}
+Tips = {}                     # grid position -> the tooltip Update gave it (scenario ui_action_bar)
+
+
+def Button(i):
+	"""-> the bar's button at grid position i, or None before Open."""
+	msg = GemRB.GetView("MSGWIN")
+	return msg.GetControl(BASE + i) if msg else None
+
+
+def _pc():
+	return GemRB.GameGetFirstSelectedActor()
+
+
+def Talk(btn=None):
+	GemRB.GameControlSetTargetMode(TARGET_MODE_TALK, GA_NO_DEAD | GA_NO_ENEMY | GA_NO_HIDDEN)
+
+
+def Guard(btn=None):
+	GemRB.GameControlSetTargetMode(TARGET_MODE_DEFEND, GA_NO_SELF | GA_NO_ENEMY | GA_NO_HIDDEN)
+
+
+def Weapon(which):
+	"""Arm quick weapon `which` (0 melee, 1 missile) and pick a target to attack, as the stock
+	ActionQWeaponPressed: the quick slot is equipped first when it is not the one in use."""
+	pc = _pc()
+	if not pc:
+		return
+	stats = GemRB.GetPCStats(pc)
+	if stats and stats["QuickWeaponSlots"][which] not in (0xffff, -1) and GemRB.GetEquippedQuickSlot(pc, 1) != which:
+		GemRB.SetEquippedQuickSlot(pc, which, -1)
+	GemRB.GameControlSetTargetMode(TARGET_MODE_ATTACK, GA_NO_DEAD | GA_NO_SELF | GA_NO_HIDDEN)
+	Update()
+
+
+def QuickSpell(which):
+	pc = _pc()
+	if pc:
+		GemRB.SpellCast(pc, -2, which)
+
+
+def Stop(btn=None):
+	GemRB.GameControlSetTargetMode(TARGET_MODE_NONE)
+	for pc in GemRB.GetSelectedActors():
+		GemRB.ClearActions(pc)
+
+
+def Pause(btn=None):
+	GemRB.GamePause(2, 0)   # toggle
+
+
+def Abilities(btn=None):
+	"""Open (or close) the chooser of the PC's special abilities and psionics (innate spells), a small
+	stone window above the bar."""
+	win = GemRB.GetView(ABIL_ALIAS)
+	if win:
+		win.Close()
+		return
+	pc = _pc()
+	msg = GemRB.GetView("MSGWIN")
+	if not pc or not msg:
+		return
+	import Spellbook
+	GemRB.SpellCast(pc, -1, 0)   # reinit the GUI spell list, as the stock action bar does
+	spells = Spellbook.GetUsableMemorizedSpells(pc, IE_SPELL_TYPE_INNATE)[:COLS * ROWS]
+	if not spells:
+		print("[DSActionBar] no special abilities")
+	f = msg.GetFrame()
+	n = max(1, len(spells))
+	cols, rows = min(COLS, n), (n + COLS - 1) // COLS
+	w = 2 * PAD + cols * ICON + (cols - 1) * GAP
+	h = 2 * PAD + rows * ICON + (rows - 1) * GAP
+	win = GemRB.CreateView(ABIL_ID, WINDOW_VIEW, {'x': f['x'] + f['w'] - w, 'y': f['y'] - h, 'w': w, 'h': h})
+	win.AddAlias(ABIL_ALIAS)
+	DSUIMix.Frame(win)
+	for i, spell in enumerate(spells):
+		b = win.CreateButton(i, PAD + (i % COLS) * (ICON + GAP), PAD + (i // COLS) * (ICON + GAP), ICON, ICON)
+		name = GemRB.GetString(spell['SpellName'])
+		icon = spell.get('SpellbookIcon')
+		if icon and GemRB.HasResource(icon, RES_BAM):
+			b.SetSpellIcon(spell['SpellResRef'], 1)
+		else:
+			# the port's psionic SPLs carry no icon BAM: the slot box with the power's name
+			DSUIMix.Icon(b, SLOT_BOX)
+			b.SetText(name[:8])
+		b.SetTooltip(name)
+		b.OnPress(lambda btn, idx=spell['SpellIndex']: _cast(idx))
+
+
+def _cast(index):
+	"""Cast the innate of SpellIndex `index` (type * 1000 + spell info index, Spellbook's encoding)."""
+	win = GemRB.GetView(ABIL_ALIAS)
+	if win:
+		win.Close()
+	pc = _pc()
+	if pc:
+		GemRB.SpellCast(pc, index // 1000, index % 1000)
+
+
+HANDLERS = {
+	0: Talk, 1: lambda btn: Weapon(0), 2: lambda btn: Weapon(1), 3: Guard, 4: Abilities,
+	5: lambda btn: QuickSpell(0), 6: lambda btn: QuickSpell(1), 7: lambda btn: QuickSpell(2),
+	8: Stop, 9: Pause,
+}
+
+
+def ItemName(slot_item):
+	"""-> the shown name of an inventory slot item (identified name, else the plain one, else resref)."""
+	info = GemRB.GetItem(slot_item["ItemResRef"])
+	for key in ("ItemNameIdentified", "ItemName"):
+		if info and info[key] not in (-1, 0xffffffff):
+			name = GemRB.GetString(info[key])
+			if name:
+				return name
+	return slot_item["ItemResRef"]
+
+
+def Update():
+	"""Refresh the bar for the selected PC: tooltips name its quick weapons and spells; an empty quick
+	spell or missile slot is disabled."""
+	if not Button(0):
+		return
+	pc = _pc()
+	stats = GemRB.GetPCStats(pc) if pc else None
+	for i in BUTTONS:
+		tip, enabled = BUTTONS[i][2], bool(pc)
+		if stats and i in QSPELLS:
+			ref = stats["QuickSpells"][QSPELLS.index(i)]
+			spell = GemRB.GetSpell(ref) if ref else None
+			enabled = bool(spell)
+			if spell:
+				tip = "%s: %s" % (tip, GemRB.GetString(spell['SpellName']))
+		elif stats and i in QWEAPONS:
+			slot = stats["QuickWeaponSlots"][QWEAPONS.index(i)]
+			item = GemRB.GetSlotItem(pc, slot, 1) if slot not in (0xffff, -1) else None
+			if item:
+				tip = "%s: %s" % (tip, ItemName(item))
+			elif i == 2:
+				enabled = False   # no missile weapon in quick slot 2
+		btn = Button(i)
+		btn.SetTooltip(tip)
+		btn.SetState(IE_GUI_BUTTON_UNPRESSED if enabled else IE_GUI_BUTTON_DISABLED)
+		Tips[i] = tip
+
+
+def Place(msg, dialog):
+	"""Lay the bar out at the right end of MSGWIN (DSDialogUI._layout, after it sized the window);
+	hidden while a dialog has the panel. -> the width the log's own controls keep clear of (0: none)."""
+	if dialog:
+		_close_abilities()
+	if not msg.GetControl(BASE):
+		return 0
+	f = msg.GetFrame()
+	x0 = f['w'] - W
+	for i in BUTTONS:
+		b = msg.GetControl(BASE + i)
+		b.SetFrame({'x': x0 + (i % COLS) * (ICON + GAP), 'y': PAD + (i // COLS) * (ICON + GAP), 'w': ICON, 'h': ICON})
+		b.SetVisible(not dialog)
+	return 0 if dialog else W + GAP
+
+
+def _close_abilities():
+	win = GemRB.GetView(ABIL_ALIAS)
+	if win:
+		win.Close()
+
+
+def _selection_changed():
+	_orig["SelectionChanged"]()
+	_close_abilities()
+	Update()
+
+
+def Open():
+	"""Create the bar's buttons in MSGWIN (once) and lay the bottom panel out again."""
+	msg = GemRB.GetView("MSGWIN")
+	if not msg:
+		return
+	if not msg.GetControl(BASE):
+		for i, (icon, label, tip) in BUTTONS.items():
+			b = msg.CreateButton(BASE + i, 0, 0, ICON, ICON)
+			if not DSUIMix.Icon(b, icon):
+				DSUIMix.Icon(b, SLOT_BOX)
+				b.SetText(label)
+			b.OnPress(HANDLERS[i])
+	import DSDialogUI
+	DSDialogUI.Relayout()
+	Update()
+
+
+def Install():
+	"""Called by DSUIMix.Install (Game.EnterGame), after DSDialogUI.Install."""
+	if "SelectionChanged" not in _orig:
+		_orig["SelectionChanged"] = GUICommonWindows.SelectionChanged
+		GUICommonWindows.SelectionChanged = _selection_changed
+	Open()
