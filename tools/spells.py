@@ -144,6 +144,12 @@ SURVIVAL = {3: 40, 4: 45, 5: 50, 6: 55, 7: 60, 8: 65, 9: 70, 10: 75, 11: 80, 12:
 RAISE_MIN_CON, MAX_CON = 2, 25
 SPLPROT_NOT_ELF, SPLPROT_CON_GE, SPLPROT_CON_LT = 16, 157, 158
 RAISE_HUB = 'DSRAISE'
+# DS's REQUEST 1 (REST_RAISE: DS1 GPL 75 the Wyrm's healing chamber, GPL 66 the Genie, GPL 12 the Druid; DS2's
+# arm 1 is the same) raises the fallen without Raise Dead's cost (cluebook p59: "resurrected without losing
+# Constitution points"): opcode 32 only, no roll, no CON loss; the translator casts it on each PC before
+# RestParty() (translate/actions.py), and the rest then heals the raised.
+FREE_RAISE = 'DSRAISEF'
+FREE_RAISE_FX = [dict(op=32, p1=0, p2=0, timing=1, dur=0)]
 
 
 def raise_bands():
@@ -772,6 +778,7 @@ def write(ovr, strref, game='ds1'):
                         summon_spl(sid, oid, strref(SPELLS[sid][0])))
         for name, fx in raise_spls().items():
             open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(strref(SPELLS[136][0]), fx, SPELLS[136][2]))
+    open(os.path.join(ovr, FREE_RAISE + '.SPL'), 'wb').write(sub_spl(-1, FREE_RAISE_FX, 5))
     open(os.path.join(ovr, UNSUMMON_FLASH + '.bam'), 'wb').write(blank_bam())
     return len(table)
 
@@ -1116,6 +1123,9 @@ def selftest():
           [(e['p1'], e['p2']) for e in gates[RAISE_HUB]] == [(lo, 157) for lo, _, _ in bands]
           and all(gates[f'DSRG{lo:02d}'][0]['p1'] == hi + 1 and gates[f'DSRG{lo:02d}'][0]['p2'] == 158
                   for lo, hi, _ in bands))
+    _k, _l, heads = parse(sub_spl(-1, FREE_RAISE_FX, 5))
+    check('free raise (REST_RAISE): opcode 32 only, always (no roll, no CON loss)',
+          [(e['op'], e['prob']) for e in heads[0][2]] == [(32, (100, 0))])
     exe = _ds1_exe()
     if exe:
         check('HIT_FX matches DSUN.EXE', all(hit_fx_from_exe(exe, sid) == HIT_FX[sid] for sid in HIT_FX))
