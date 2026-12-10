@@ -3,12 +3,13 @@ type: task
 title: 'DS2 music: give each DS2 area its playlists'
 description: 'Once DS2 areas are built, run tools/ds2music.py in the DS2 build and point each area''s day/night and battle song slots at its ds2r/ds2x and ds2b playlists; prove it with a scenario.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 5
 size: S
 depends_on: [/tasks/ds2-start-new-game.md, /tasks/ds2-music-director.md, /tasks/harness-silent-audio.md]
 touches: [tools/build_game.py, tools/ds2music.py, tests/scenarios]
 tags: [audio, ds2]
+verify: [ds2_music_area]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-02T12:00:00Z
@@ -33,3 +34,8 @@ A DS2 scenario entering a region logs `MUSImporter ... Playing DS2/DS2Tnn` for i
 - [Phase 5: Dark Sun 2](/tasks/phase-5-ds2.md)
 - [DS2 music from the CD tracks](/tasks/ds2-music-director.md)
 - [Harness: silent audio](/tasks/harness-silent-audio.md)
+
+## Result (2026-12-10)
+- Result: `build_ds2.py` Stage A runs `ds2music.write` into `bin/music` (21 playlists, Stage B copies them to the game's `music/`), writes `songlist.2da` (`ds2music.songlist`) and sets each ARE's song slots with `ds2music.area_songs`: day = night = the region playlist (`ds2r<rr>`, else `ds2x<region % 9>`; RGN039/03A use region 0x38), battle = `ds2b2`. `--selftest` ok (17 checks).
+- Scenario `ds2_music_area` (new game in D2RG32 -> `ds2x05` plays `DS2/DS2T17`; a hostile Draxan switches to `ds2b2` and a track 03/07/10): `harness.py --prove` main's game FAIL 2/6, this build PASS 6/6.
+- Follow-up proposed: [ds2-combat-music-level](/tasks/ds2-combat-music-level.md) (pick ds2b1/b3 by COMBAT_MUSIC_LEVEL).
