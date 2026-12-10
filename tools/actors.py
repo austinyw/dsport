@@ -188,6 +188,9 @@ class ActorBuilder:
         self.backpack = backpack_words()
         self.slot_types = slot_words_by_type()
         self.monsters = {m['rdff_id']: m for m in json.load(open(os.path.join(records_dir, 'monsters.json')))}
+        for i, cls in creature_spells.port_classes(getattr(game, 'ds2', False)).items():   # port decision: classes DS2 lacks
+            if i in self.monsters:
+                self.monsters[i] = {**self.monsters[i], 'classes': cls}
         for i, m in self.monsters.items():
             self.names[i] = m['name'].split('\x04')[0]
         self.done = {}                               # oid -> cre resref

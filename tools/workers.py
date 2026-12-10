@@ -107,9 +107,15 @@ out, and you saved WIP and ended without finish), `why: <one sentence>`, `propos
 queries you used, or none>`."""
 
 FINISH_RULE = """
-   EXCEPTION (a verifier runs after you): when your outcome is `done`, do NOT run finish. Commit everything,
-   pass the suite gate's receipt check yourself if the task touches the game or its tests (a passing
-   `harness.py --gate <slug> [--ds2]` on the final commit), stop background tasks, ExitWorktree with keep, and end.
+   EXCEPTION (a verifier runs after you): when your outcome is `done`, do NOT run finish. Set `task_state: done`
+   (and a Result line) in the task file and commit it, commit everything,
+   pass the suite gate's receipt check yourself if the task touches the game or its tests: run
+   `session.py gate <slug> --build` in your worktree on the final commit. It gates EVERY game finish wants a
+   receipt for (a scenario file: its own game; any other changed tool or build input: DS1 and DS2, even for a
+   "DS2 task"), building a missing or stale game first, and ends with finish's own check on the committed HEAD
+   (the task's `verify: [...]` or `verify_none: <reason>` line, a `harness.py --prove <name>` entry for each new
+   scenario): until it prints "finish precheck passed", you are not done. Then stop background tasks,
+   ExitWorktree with keep, and end.
    workers.py then starts a fresh verifier session in your worktree; it merges only on its pass. If the task
    file has a "Verifier" section, an earlier attempt was sent back: fix every reason it lists first."""
 
@@ -569,11 +575,33 @@ def _default_run_finish(slug):
     return r.returncode, (r.stdout or '') + (r.stderr or '')
 
 
-def _default_run_gate(wt, slug, game):
+STALE_RE = re.compile(r'STALE BUILD \((\w+)\).*?rebuild: .*?tools[\\/](build_\w+\.py) (ab|b)\b', re.S)
+
+
+def stale_rebuild(output):
+    """(build script, stage) from harness.py's `STALE BUILD (<game>): ... rebuild: <venv> tools/<script> <stage>`
+    (check_build), or None: the gate stopped because the worktree's game is missing or out of date."""
+    m = STALE_RE.search(output or '')
+    return (m.group(2), m.group(3)) if m else None
+
+
+def _default_run_gate(wt, slug, game, run=subprocess.run):
+    """`harness.py --gate slug [--game]` in the worktree. A game that is not built there or is stale (the worker
+    built and gated one game, but a tools/ change wants a receipt for every game: worker-gate-every-game) is
+    built first with the stage harness.py names, then the gate runs once more."""
     cmd = [paths.VENV, os.path.join(wt, 'tools', 'harness.py'), '--gate', slug]
     if game != 'ds1':
         cmd.append('--' + game)
-    r = subprocess.run(cmd, cwd=wt, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    r = run(cmd, cwd=wt, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    text = (r.stdout or '') + (r.stderr or '')
+    rebuild = stale_rebuild(text) if r.returncode else None
+    if not rebuild:
+        return r.returncode, text
+    b = run([paths.VENV, os.path.join(wt, 'tools', rebuild[0]), rebuild[1]], cwd=wt, capture_output=True,
+            text=True, encoding='utf-8', errors='replace')
+    if b.returncode:
+        return b.returncode, text + f'\n{rebuild[0]} {rebuild[1]} failed: ' + ((b.stdout or '') + (b.stderr or ''))[-400:]
+    r = run(cmd, cwd=wt, capture_output=True, text=True, encoding='utf-8', errors='replace')
     return r.returncode, (r.stdout or '') + (r.stderr or '')
 
 
@@ -647,6 +675,34 @@ def handle_finish_refusal(wid, slug, wt, cost, out, first_output,
     return 'FINISH-REFUSED', True
 
 
+def flip_done_state(wt, slug):
+    """The worker said `outcome: done`: if the task file at the branch HEAD still says `task_state: in-progress`
+    and the worktree has no uncommitted tracked change, set it to done and commit, so finish's task-state gate
+    does not refuse work the verifier passed (worker-done-state-precheck, 2026-12-10). The verifier still judges
+    the work. Return 'flipped', or None when nothing changed (another state, no file, a dirty worktree)."""
+    rel = f'.okf/tasks/{slug}.md'
+    shown = _git(wt, 'show', f'HEAD:{rel}')
+    m = re.search(r'(?m)^task_state:[ \t]*([^\r\n]*)', shown.stdout) if shown.returncode == 0 else None
+    if not m or m.group(1).strip().strip('\'"') != 'in-progress':
+        return None
+    if _git(wt, 'status', '--porcelain', '--untracked-files=no').stdout.strip():
+        return None
+    p = os.path.join(wt, *rel.split('/'))
+    with open(p, encoding='utf-8', newline='') as f:
+        body = f.read()
+    new = re.sub(r'(?m)^task_state:[ \t]*[\'"]?in-progress[\'"]?[ \t]*(?=\r?$)', 'task_state: done', body, count=1)
+    if new == body:
+        return None
+    body = new
+    with open(p, 'w', encoding='utf-8', newline='') as f:
+        f.write(body)
+    _git(wt, 'add', rel)
+    c = _git(wt, 'commit', '-m', f'docs(tasks): {slug}: task_state done (worker said done)')
+    if c.returncode:
+        raise RuntimeError(f'commit in {wt}: {(c.stderr or c.stdout).strip()}')
+    return 'flipped'
+
+
 def record_fail(wt, slug, reasons, checks):
     """Write a verifier fail into the task file (a new entry under "## Verifier"), set task_state to open, or
     to needs-user at the VERIFY_FAILS-th fail, and commit it on the task branch; return the new state."""
@@ -685,6 +741,11 @@ def verify(wid, claude, slug, model, budget, kind='claude'):
         return True
     wt = paths.local_path(c['worktree'])
     out = os.path.join(LOGS, f'w{wid}-{time.strftime("%Y%m%d-%H%M%S")}-verify.jsonl')
+    try:
+        if flip_done_state(wt, slug):
+            log(f'w{wid} STATE-FLIPPED {slug}: the worker said done but left task_state: in-progress; set done')
+    except (OSError, RuntimeError) as e:
+        log(f'w{wid} STATE-FLIP-ERROR {slug}: {e}')
     t0 = time.time()
     try:
         prompt = verify_prompt(wt, slug, budget, kind)
@@ -769,8 +830,9 @@ def worker(wid, claude, idle, once, task, model, budget, verifier):
 
 
 def selftest():
-    """fields_of on a verifier's closing lines, verify_prompt's fill, and record_fail twice (open, then
-    needs-user, CRLF kept, one "## Verifier" heading) in a throwaway git repo."""
+    """fields_of on a verifier's closing lines, verify_prompt's fill, record_fail twice (open, then
+    needs-user, CRLF kept, one "## Verifier" heading), the finish refusal kinds and flip_done_state in throwaway
+    git repos."""
     import tempfile
     text = ['Ran it.', 'check-done-when: fail - expect reads back its own SetGlobal', 'Verdict: FAIL',
             'reasons: the scenario sets X then expects X: {x}']
@@ -878,6 +940,57 @@ def selftest():
         assert '## Verifier' not in body2 and 'needs-user' not in body2, body2
         assert body2.count('## Finish\n') == 1 and '### Finish refusal 4' in body2 and 'task_state: open' in body2, body2
         assert _git(wt2, 'status', '--porcelain').stdout == ''
+    # worker-done-state-precheck: a done outcome left in-progress is flipped before the verifier (CRLF kept);
+    # another state, a dirty worktree or a missing file is left alone
+    with tempfile.TemporaryDirectory() as wt3:
+        os.makedirs(os.path.join(wt3, '.okf', 'tasks'))
+        p3 = os.path.join(wt3, '.okf', 'tasks', 'fl.md')
+        p4 = os.path.join(wt3, '.okf', 'tasks', 'nu.md')
+        with open(p3, 'w', encoding='utf-8', newline='') as fh:
+            fh.write('---\r\ntask_state: in-progress\r\n---\r\n# Fl\r\n')
+        with open(p4, 'w', encoding='utf-8', newline='') as fh:
+            fh.write('---\ntask_state: needs-user\n---\n# Nu\n')
+        for a in (('init', '-q', '-b', 'main'), ('add', '.'), ('commit', '-qm', 'base')):
+            assert _git(wt3, *a).returncode == 0, a
+        assert flip_done_state(wt3, 'nu') is None and flip_done_state(wt3, 'missing') is None
+        with open(p4, 'a', encoding='utf-8') as fh:
+            fh.write('dirty\n')
+        assert flip_done_state(wt3, 'fl') is None, 'flipped in a dirty worktree'
+        assert _git(wt3, 'checkout', '--', '.okf/tasks/nu.md').returncode == 0
+        assert flip_done_state(wt3, 'fl') == 'flipped'
+        body3 = open(p3, encoding='utf-8', newline='').read()
+        assert body3 == '---\r\ntask_state: done\r\n---\r\n# Fl\r\n', body3
+        assert 'task_state: needs-user' in open(p4, encoding='utf-8').read()
+        assert _git(wt3, 'status', '--porcelain').stdout == ''
+        assert 'worker said done' in _git(wt3, 'log', '-1', '--format=%s').stdout
+        assert flip_done_state(wt3, 'fl') is None, 'flipped twice'
+
+    # worker-gate-every-game: a gate stopped by a missing/stale build builds the game, then gates again
+    stale_out = ('STALE BUILD (ds2): no Stage A output in D:\\w\\work\\ds2\\src\n  rebuild: D:\\v\\python.exe '
+                 'tools/build_ds2.py ab   (or pass --stale-ok to run anyway)\n')
+    assert stale_rebuild(stale_out) == ('build_ds2.py', 'ab'), stale_rebuild(stale_out)
+    assert stale_rebuild('STALE BUILD (ds1): x\n  rebuild: v tools\\build_game.py b   (or') == ('build_game.py', 'b')
+    assert stale_rebuild('--gate s (ds1): 3 scenario(s)\n1 failed') is None
+
+    class R:
+        def __init__(self, rc, out=''):
+            self.returncode, self.stdout, self.stderr = rc, out, ''
+
+    def fake(results):
+        calls = []
+
+        def run(cmd, **_kw):
+            calls.append(os.path.basename(cmd[1]) + ' ' + ' '.join(cmd[2:]))
+            return results.pop(0)
+        return run, calls
+    run, calls = fake([R(2, stale_out), R(0), R(0, 'gate ok')])
+    assert _default_run_gate('wt', 's', 'ds2', run=run) == (0, 'gate ok')
+    assert calls == ['harness.py --gate s --ds2', 'build_ds2.py ab', 'harness.py --gate s --ds2'], calls
+    run, calls = fake([R(2, stale_out), R(1, 'boom')])
+    rc, text = _default_run_gate('wt', 's', 'ds2', run=run)
+    assert rc == 1 and 'build_ds2.py ab failed' in text and len(calls) == 2, (rc, calls)
+    run, calls = fake([R(1, '1 failed')])
+    assert _default_run_gate('wt', 's', 'ds1', run=run) == (1, '1 failed') and calls == ['harness.py --gate s'], calls
     print('workers.py selftest: ok')
 
 
