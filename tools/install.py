@@ -1,17 +1,30 @@
 r"""Install Dark Sun for GemRB from the user's own copy of the game: verify -> Stage A (extract) -> Stage B (compile).
 
-usage: install.py --game ds1 --source "<DS1 dir>" --gemrb "<GemRB dir>"
-                  [--ds2 "<DS2 dir>"] [--work <dir>] [--out <dir>] [--stage all|a|b] [--res WxH] [--no-verify]
-                  [--fluidsynth <fluidsynth.exe>] [--opl-music]
+usage: install.py --game ds1|ds2 --source "<game dir>" [--gemrb "<GemRB dir>"] [--no-fetch] [--gemrb-archive FILE]
+                  [--ds2 "<DS2 dir>" | --ds1 "<DS1 dir>"] [--work <dir>] [--out <dir>] [--stage all|a|b] [--res WxH]
+                  [--no-verify] [--fluidsynth <fluidsynth.exe>] [--opl-music]
 
---source   the DS1 install (GOG: the folder with DSUN.EXE, GPLDATA.GFF, RGN*.GFF; Steam: games\Dark Sun-ENG or the
-           "Dungeons & Dragons Dark Sun Series" folder, whose GAME\DARKSUN is used)
---gemrb    a stock GemRB install; nothing is written into it. The Windows zip folder (gemrb.exe, plugins/,
-           GUIScripts/, demo/), a Linux prefix (/usr, /usr/local: bin/gemrb, lib/gemrb/plugins, share/gemrb) or the
-           macOS gemrb.app (or the folder holding it); paths.gemrb_layout tells them apart
---ds2      optional DS2 install (GOG folder, Steam games\Dark Sun 2 or the series folder): its portraits are offered too
---work     intermediate files (default dsport/work): <work>/extract/ds1/records (item/monster records),
-           <work>/ds1/src (the plaintext sources, Stage A), <work>/ds1/merged (src + patches, Stage B)
+--game     ds1 (default): Shattered Lands, launched with <out>/darksun-ds1.cfg; ds2: Wake of the Ravager
+           (build_ds2.py's Stage A, then Stage B into <out>/ds2), launched with <out>/darksun-ds2.cfg, its own
+           cache-ds2, saves-ds2 and gui-ds2. Both can go into the same --work and --out.
+--source   the --game install (GOG: the folder with DSUN.EXE, GPLDATA.GFF, RGN*.GFF; Steam: games\Dark Sun-ENG /
+           games\Dark Sun 2 or the "Dungeons & Dragons Dark Sun Series" folder, whose GAME\DARKSUN / GAME\RAVAGER
+           is used)
+--gemrb    a stock GemRB install, at least gemrb_fetch.MIN_GEMRB; nothing is written into it. The Windows zip folder
+           (gemrb.exe, plugins/, GUIScripts/, demo/), a Linux prefix (/usr, /usr/local: bin/gemrb, lib/gemrb/plugins,
+           share/gemrb) or the macOS gemrb.app (or the folder holding it); paths.gemrb_layout tells them apart.
+           Default: one found by gemrb_fetch.find (an earlier fetch, Program Files, the user's folders, PATH,
+           /Applications), else the official GemRB release downloaded, checked against its pinned SHA-256 and
+           unpacked into the per-user folder (paths.user_data_dir()/gemrb/<version>)
+--no-fetch never download GemRB: without one found, say where to get it
+--gemrb-archive  an already downloaded GemRB release file to unpack instead of the network (pinned hash still checked)
+--ds2      with --game ds1: optional DS2 install (GOG folder, Steam games\Dark Sun 2 or the series folder): its
+           portraits are offered too
+--ds1      with --game ds2: the DS1 install, needed for Stage B for now (the psionic power costs are read from DS1's
+           DSUN.EXE: ds2-psionic-costs); DS1's portraits are offered too
+--work     intermediate files (default dsport/work): <work>/extract/<game>/records (item/monster records),
+           <work>/<game>/src (the plaintext sources, Stage A), <work>/<game>/merged (src + patches, Stage B)
+DS2 has no music yet (ds2-music-area-wiring): --fluidsynth and --opl-music only matter for ds1.
 --out      the playable game and its cfg (default dsport/build); launch: <gemrb binary> -c <out>/darksun-ds1.cfg
 --res      play resolution (default: the desktop's aspect at height 1080, fullscreen, see tools/resolution.py)
 --fluidsynth  FluidSynth to render the music with (default: on PATH, or fetched by tools/fetch_fluidsynth.py
@@ -31,6 +44,11 @@ KNOWN = {'ds1': {                                          # GOG Dark Sun: Shatt
     'GPLDATA.GFF': '405fdadcf703b9ac15d05735e0a74cb41419e9178c6aced9f02538314dd6eb04',
     'RESOURCE.GFF': '85d0afe53d40f6f1fa0285041531aeee153f170088826a87d1d3b976b5716179',
     'SEGOBJEX.GFF': '8e9fd18debaa6389621dc72586c63465b88f40234637fd461a3ac84f911397ce',
+}, 'ds2': {                                                # GOG Dark Sun: Wake of the Ravager
+    'DSUN.EXE': 'ce02ee1f31c2339fc3e16926e370639af782a5ecd6c8a6081140fa23445fc92c',
+    'GPLDATA.GFF': 'be5efb2b76a5f77b9858b9583bd34c452ea86869f0c866436cf8e298ad96fbb8',
+    'RESOURCE.GFF': '828455c0627998ef1101c6ee4ee66f270a1a8de6d862bba78c7b0e723352730d',
+    'OBJEX.GFF': '8e1e2db24df80dd605bb1d55df709cc550cc8b379dc4d2c2c23becaa5975b9a6',
 }}
 GEMRB_DATA_NEEDS = ('GUIScripts', os.path.join('GUIScripts', 'demo'), 'demo',   # below paths.GEMRB_DATA
                     os.path.join('demo', 'dialog.tlk'), os.path.join('demo', 'override'))
@@ -113,8 +131,11 @@ def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--game', default='ds1', choices=sorted(KNOWN))
     ap.add_argument('--source')
-    ap.add_argument('--gemrb', required=True)
+    ap.add_argument('--gemrb')
+    ap.add_argument('--no-fetch', action='store_true')
+    ap.add_argument('--gemrb-archive')
     ap.add_argument('--ds2')
+    ap.add_argument('--ds1')
     ap.add_argument('--work')
     ap.add_argument('--out')
     ap.add_argument('--stage', default='all', choices=('all', 'a', 'b'))
@@ -127,12 +148,27 @@ def main(argv):
         ap.error('--source is needed for Stage A')
     if a.res and not (len(a.res.lower().split('x')) == 2 and all(p.isdigit() for p in a.res.lower().split('x'))):
         ap.error('--res must look like 1366x768')
+    other = 'ds2' if a.game == 'ds1' else 'ds1'          # the other game: only its portraits are used
+    if getattr(a, other) and a.source and os.path.normcase(os.path.abspath(getattr(a, other))) == \
+            os.path.normcase(os.path.abspath(a.source)):
+        ap.error(f'--{other} is the other game\'s folder; --source is the {a.game.upper()} one')
+    sys.path.insert(0, HERE)
+    if a.game == 'ds2' and a.stage != 'a' and not a.ds1:
+        # pregens.psi_costs reads the 34 powers' PSP costs from DS1's DSUN.EXE (DS2's table is elsewhere and laid
+        # out differently: ds2-psionic-costs), so the DS2 game cannot be compiled without a DS1 install yet
+        ap.error('--game ds2 needs --ds1 "<DS1 dir>" too: the psionic power costs come from DS1\'s DSUN.EXE')
     if a.stage != 'b':
         a.source = resolve_source(a.game, a.source, '--source')
-    if a.ds2:
-        a.ds2 = resolve_source('ds2', a.ds2, '--ds2')
-    # paths.py reads these at import, so set them before importing the build
-    env = {'DS_GEMRB': a.gemrb, 'DS_DS1': a.source, 'DS_DS2': a.ds2 or os.path.join(a.gemrb, '-no-ds2-'),
+    if getattr(a, other):
+        setattr(a, other, resolve_source(other, getattr(a, other), f'--{other}'))
+        if a.game == 'ds2' and not (os.path.isdir(a.ds1) and find(a.ds1, 'DSUN.EXE')):
+            ap.error(f'--ds1 {a.ds1}: no DSUN.EXE (is this the DS1 install folder?)')
+    import gemrb_fetch
+    a.gemrb = gemrb_fetch.ensure(a.gemrb, allow_fetch=not a.no_fetch, archive=a.gemrb_archive)
+    # paths.py reads these at import (gemrb_fetch imported it already: reloaded below), so set them first.
+    # A missing other game points at a folder that does not exist, so its portraits are skipped (portraits.main).
+    games = {a.game: a.source, other: getattr(a, other) or os.path.join(a.gemrb, f'-no-{other}-')}
+    env = {'DS_GEMRB': a.gemrb, 'DS_DS1': games['ds1'], 'DS_DS2': games['ds2'],
            'DS_WORK': a.work, 'DS_OUT': a.out, 'DS_FLUIDSYNTH': a.fluidsynth}
     if a.opl_music:
         os.environ['DS_MUSIC'] = 'opl'      # music.build_audio reads it
@@ -143,24 +179,30 @@ def main(argv):
             os.environ[k] = os.path.abspath(v)
     work = os.environ.get('DS_WORK') or os.path.join(os.path.dirname(HERE), 'work')
     os.environ['DS_EXTRACT'] = os.path.join(work, 'extract')
-    sys.path.insert(0, HERE)
-    import paths
+    import importlib, paths
+    importlib.reload(paths)
+    data = paths.DS1_DATA if a.game == 'ds1' else paths.DS2_DATA
     if not a.no_verify:
         verify_gemrb(paths)
         if a.stage != 'b':
-            verify_source(a.game, paths.DS1_DATA)
+            verify_source(a.game, data)
     if a.stage != 'b':
-        records = os.path.join(os.environ['DS_EXTRACT'], 'ds1', 'records')
+        records = paths.RECORDS if a.game == 'ds1' else paths.DS2_RECORDS
         print('records ->', records)
-        subprocess.run([sys.executable, os.path.join(HERE, 'dump_records.py'), paths.DS1_DATA, records], check=True)
-    if a.stage != 'b' and not a.opl_music:
+        subprocess.run([sys.executable, os.path.join(HERE, 'dump_records.py'), data, records], check=True)
+    if a.stage != 'b' and a.game == 'ds1' and not a.opl_music:   # DS2 has no music yet (ds2-music-area-wiring)
         get_music_synth()
     import build_game
+    lay = paths.DS1 if a.game == 'ds1' else paths.DS2
     if a.stage != 'b':
-        build_game.extract()
+        if a.game == 'ds1':
+            build_game.extract()
+        else:
+            import build_ds2
+            build_ds2.extract()
     if a.stage != 'a':
-        build_game.compile_game()
-        print(f'done: {launch_command(paths.GEMRB_BIN, paths.CFG)}')
+        build_game.compile_game(lay)
+        print(f'done: {launch_command(paths.GEMRB_BIN, lay.cfg)}')
 
 
 if __name__ == '__main__':
