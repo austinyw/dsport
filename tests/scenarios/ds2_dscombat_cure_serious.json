@@ -1,0 +1,31 @@
+{
+  "name": "ds2_dscombat_cure_serious",
+  "about": "Aravinda casts Cure Serious Wounds on a hurt ally through her combat script, and the heal lands (task ds2-dscombat, user's answer option 2; port decision: DS2 DSUN.EXE gives Cure Serious Wounds 171 SpellWeight 0 and has no ally-heal AI; tools/dscombat.py DS2_HEALS). As ds2_ai_heal_ally (which shows Heal 211), but she memorises only Cure Serious Wounds: in D2RG32 Aravinda (D1C00002, EA ALLY, set 6) is created beside the party, given one priest level-4 slot by script (her DS2 record has no classes, so the slot rule memorises nothing: ds2-aravinda-spell-slots) and DSSP171. A hostile Draxan (D1C00208), its AI script removed, puts her in combat. Player1 at 1 HP (below 25 %, lost at least 10): her DSCOMBAT heal blocks cast Cure Serious Wounds (2d8+1, opcode 17) at Player1, GLOBAL DSH171 rises, and Player1's HP rises by 3..17.",
+  "covers_existing": "ds2-ai-heal-apply already added the heal blocks on main; ds2_ai_heal_ally shows Heal 211, this shows ds2-dscombat's success test (Cure Serious Wounds 171 on an ally)",
+  "game": "ds2",
+  "timeout": 90,
+  "steps": [
+    {"wait": 500},
+    {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
+    {"do": "CreateCreatureObjectOffset(\"D1C00002\",Player1,[60.0])", "who": 1, "time": 800},
+    {"do": "CreateCreatureObjectOffset(\"D1C00208\",Player1,[320.0])", "who": 1, "time": 800},
+    {"do": "ActionOverride(\"DS208\",ChangeAIScript(\"NONE\",7))", "who": 1, "time": 300},
+    {"expect": ["Allegiance(\"DS2\",ALLY)", "Allegiance(\"DS208\",ENEMY)"], "label": "Aravinda (set 6) is an ally, the Draxan hostile"},
+    {
+      "py": "import GemRB, DSHarness\ngid = DSHarness.SpeakerID('DS2')\nassert gid, 'Aravinda (DS2) not found'\ngot = []\nGemRB.SetMemorizableSpellsCount(gid, 1, 0, 3)\nfor i in range(GemRB.GetKnownSpellsCount(gid, 0, 3)):\n    if GemRB.GetKnownSpell(gid, 0, 3, i)['SpellResRef'].upper() == 'DSSP171':\n        got.append(bool(GemRB.MemorizeSpell(gid, 0, 3, i, 1)))\nprint('DSHARNESS Aravinda', gid, 'memorised Cure Serious Wounds', got)\nassert got == [True], got",
+      "label": "Aravinda gets one priest level-4 slot and memorises Cure Serious Wounds only"
+    },
+    {
+      "py": "import GemRB\nfrom ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\nGemRB.SetPlayerStat(1, IE_HITPOINTS, 1)\nmx = GemRB.GetPlayerStat(1, IE_MAXHITPOINTS)\nprint('DSHARNESS Player1 max HP', mx)\nassert mx >= 11, 'Player1 has too few HP to have lost a cure (10)'",
+      "label": "Player1 is at 1 HP"
+    },
+    {"until": "GlobalGT(\"DSH171\",\"GLOBAL\",0)", "timeout": 30000},
+    {"wait": 3000},
+    {"shot": "ds2_dscombat_cure_serious"},
+    {"expect": ["GlobalGT(\"DSH171\",\"GLOBAL\",0)", "Global(\"DSH195\",\"GLOBAL\",0)", "Global(\"DSH211\",\"GLOBAL\",0)"], "label": "Aravinda cast Cure Serious Wounds (and no other heal)"},
+    {
+      "py": "import GemRB\nfrom ie_stats import IE_HITPOINTS\nhp = GemRB.GetPlayerStat(1, IE_HITPOINTS)\nprint('DSHARNESS Player1 HP after Cure Serious Wounds', hp)\nassert 4 <= hp <= 18, 'Player1 at %d HP, not 1 + 2d8+1' % hp",
+      "label": "and Player1's HP rose by 2d8+1"
+    }
+  ]
+}
