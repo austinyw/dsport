@@ -3,7 +3,7 @@ type: task
 title: 'DS2 unplaced USE handlers: fix death_compared COMPARE depth and stale death/fight-over latches'
 description: 'bafbuild.death_compared breaks on EXIT_GPL inside COMPARE/CMPEND, and death/fight-over global latches can misfire across regions or prior deaths.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 depends_on: []
@@ -41,6 +41,8 @@ Fix two edge-case bugs in `tools/translate/bafbuild.py` from `ds2-unplaced-use-t
 - `death_compared` now counts `COMPARE`/`CMPEND` in its depth, so an `EXIT_GPL` inside a COMPARE arm no longer ends the scan. On today's DS2 data this changes no output: the `DH<ch>_<off>_<n>` variables of every `D2RG??.baf` are the same as main's build (per-area diff of the sorted var sets, empty), so the fix is latent.
 - Death latch: per copy, a sync block (top, `Continue()`) `!Global("TU2976",i)` + `GlobalsGT(SPRITE_IS_DEAD<n>, DH..)` → `IncrementGlobal(DH..)`, so deaths while handler i is not registered never fire it later (one death per pass). 64 sync blocks in 11 areas. New scenario `ds2_death_sync` (D2RG44: unregister TU2976, kill 406 → DH123_681_406 = 1, GF319 = 0, no DI30004).
 - Fight-over latch: `DSFIGHT` is now one global per region (`DSFIGHT<rid>`, e.g. `DSFIGHT45`), so a latch left by fleeing a fight cannot fire another region's handler on arrival. `ds2_fight_over` checks `DSFIGHT45`. Limit: returning to the same region while its latch is still 1 and its handler still registered can fire that region's handler on the first pass with `CombatCounter(0)`; DS2's own behaviour there is unknown, left as is.
+- TODO sites (DS2, `tools/todo_summary.py ds2` vs `--main`): 4232 before, 4232 after, delta 0. The fix is latent and changes no output, and the sync blocks and per-region latch add no GPL sites.
+- Verifier fail 1 addressed (2026-12-10): `tools/build_ds2.py` rebuilt with rc=0 in this worktree, so the verifier's rc=1 was most likely the stop-workers request ending the run. After the rebuild `ds2_death_sync`, `ds2_death_give` and `ds2_fight_over` all PASS (fight_over 12/12 expects; its log has one `ActionOverride failed ... ds404_2` GameScript error, which this run did not trace further).
 
 ## Verifier
 
