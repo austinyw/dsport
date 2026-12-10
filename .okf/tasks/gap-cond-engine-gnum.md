@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: conditions on engine-computed gnum and arithmetic between globals (72 sites)'
 description: 'gnum[95]/[85]/[52] hold values the engine computed (44 condition sites, 138 lines assumed true) and WORD+=/-= between globals is not expressible (28).'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 size: M
 depends_on: []
@@ -38,3 +38,15 @@ The group shrinks (before/after count from `tools/todo_summary.py ds1` in the re
 - `v += w` / `v -= w` with both variables -> `AddGlobals` / `GlobalSubGlobal` (in 0.9.5's action table; added to `gemrb/override/action.ids` as 411 with four S params, merged by `baf.py` to `"GLOBALname"`). Added to the ONE_TICK sets in bafbuild/instances.
 - gnum[52] (`gnum[51] | 256`) and the other 14 sites are a separate mechanism: [gap-cond-gnum-leftovers](/tasks/gap-cond-gnum-leftovers.md).
 - Scenario `count_creatures_cap` (`--prove` OK: main FAIL, this build PASS). It reruns the init in the settled area, because on arrival the init's queued actions were lost: [init-queue-lost-on-arrival](/tasks/init-queue-lost-on-arrival.md), pitfall added.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-10)
+
+Reasons: Not a code defect: the `harness.py --all` part of "Done when" could not be checked, because the user's work/workers.stop killed my full DS1 run after 48 scenarios (dialog_self_move, door_stuck and door_blocks were cut off mid-run) and the guard refused a rerun. Once the stop is lifted, run `harness.py --all` (and `--prove count_creatures_cap`) again; if they pass, nothing in the branch needs changing. The author could also make the GlobalSubGlobal check run through a translated script (e.g. the G20304C7 dialog path) instead of a raw `do`.
+
+- check-done-when: fail - `todo_summary.py ds1` vs `--main` shows the engine-computed gnum group at 40 -> 14 and "arithmetic assignment not expressible" at 31 -> 1, and `count_creatures_cap` passed in my run, but `harness.py --all` was killed by the user's workers.stop after 48 scenarios (the 3 running at that moment, dialog_self_move/door_stuck/door_blocks, show FAIL, door_stuck with "no done event") and the rerun was refused, so "--all passes" is unverified.
+- check-scenarios: pass - `count_creatures_cap` checks GN095 == 6 and the DS150 gladiators after D1RG1E's translated init fires (it reruns the init by resetting DS_AREA), which tests the COUNT_CREATURES = 0 path, though its GlobalSubGlobal check is only a raw `do` of the action, not a translated script.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds `tests/scenarios/count_creatures_cap.json`; no existing expect, wait or timeout was changed.
+- check-todo-delta: pass - the Result line records all sites 1543 -> 1430, and my own `todo_summary.py ds1` run shows 1505 (main's work/) -> 1430 on this branch, a positive burndown.
+- check-followups: pass - gap-cond-gnum-leftovers covers the 14 remaining sites with a different mechanism and init-queue-lost-on-arrival is a separate harness/init bug, neither is part of this task's "Done when".
