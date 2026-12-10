@@ -85,7 +85,7 @@ def Emit(ev, **kw):
 # and writes driver.ack. The positions are exact: no WM_MOUSELEAVE garbage as on the hidden desktop.
 DRIVER_EVENTS = ("click", "hover", "key", "type", "shot")
 _SDL_KEYS = {   # name -> (SDL_Keycode, SDL_Scancode)
-	"esc": (27, 41), "space": (32, 44), "enter": (13, 40), "tab": (9, 43), "r": (114, 21),
+	"esc": (27, 41), "space": (32, 44), "enter": (13, 40), "tab": (9, 43), "r": (114, 21), "j": (106, 13),
 	"f11": (0x40000044, 68), "f12": (0x40000045, 69), "ctrl": (0x400000E0, 224)}
 KMOD_LCTRL = 0x40
 _inq = []          # [due time, action, arg] in order; one at a time
