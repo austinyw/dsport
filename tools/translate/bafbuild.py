@@ -1928,6 +1928,7 @@ def translate_inits(ctx, regions, src_dir):
     os.makedirs(bdir, exist_ok=True)
     todo = {}                                  # rid -> [(script, (where, text, why))]
     area_text = {}                             # rid -> init BAF text
+    region_text = {}                           # script name -> move-trigger handler BAF text
     area_extra = {}                            # rid -> dispatch blocks of area-hosted objects
     placed_in = {}                             # rid -> placed object ids
     n_scripts = {}                             # rid -> region scripts named so far (<AREA><nn>)
@@ -1972,9 +1973,10 @@ def translate_inits(ctx, regions, src_dir):
                 # DS moves the party as one figure (the leader's cell): a box fires for Player1 only, else each
                 # member walking in after it restarts the handler (and its dialog cancels a 'Yes' teleport)
                 who = 'Player1' if kind == 'proximity region' else '[ANYONE]'
-                _write(bdir, name, units_baf(hu, h.pc, [f'Entered({who})'], hhead,
-                                             start_head=EXIT_RELEASE if kind == 'travel region' else (),
-                                             arm_sets=True))
+                region_text[name] = units_baf(hu, h.pc, [f'Entered({who})'], hhead,
+                                              start_head=EXIT_RELEASE if kind == 'travel region' else (),
+                                              arm_sets=True)
+                _write(bdir, name, region_text[name])
                 scripts[(ch, off)] = name
                 todo[rid] += [(f'{name}.baf', t) for t in h.todo]
             return scripts[(ch, off)]
@@ -2222,8 +2224,10 @@ def translate_inits(ctx, regions, src_dir):
     for oid in ctx.allegiances:     # first: an instance takes its side before it acts on a handler
         blocks.setdefault(('actor', oid), []).append((-3, allegiance_blocks(ctx, oid)))
     # RANGE mirrors that a kept script reads (a formula can be recorded by a translation that was then dropped,
-    # e.g. a retried handler); before everything: the count must not wait for a handler
-    read = set(re.findall(r'GlobalGT\("(DSRG\d+_\d+(?:_\d+)?)"', ''.join(t for bl in blocks.values() for _o, t in bl)))
+    # e.g. a retried handler), an area init script or a move-trigger region script reads; before everything: the
+    # count must not wait for a handler
+    read = set(re.findall(r'GlobalGT\("(DSRG\d+_\d+(?:_\d+)?)"', ''.join(t for bl in blocks.values() for _o, t in bl)
+                          + ''.join(area_text.values()) + ''.join(region_text.values())))
     for oid, rs in getattr(ctx, 'range_mirrors', {}).items():
         rs &= {k for k in set(rs) if C.mirror_key_var(oid, k) in read}
         if rs:
