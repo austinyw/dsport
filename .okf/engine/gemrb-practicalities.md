@@ -27,7 +27,7 @@ Links and verified source facts: [GemRB reference](/reference/gemrb-reference.md
 ## Area-script execution (GameScript.cpp/Map.cpp/Game.cpp)
 - Blocks are evaluated in order. With `Continue()`, a later block's condition is evaluated after the earlier block has *queued* its actions, but before they run (SetGlobal is queued). So all blocks in one pass see the values from before that pass.
 - Maps are `IF_NOINT`: while an action is queued on the area, no new block starts.
-- `OnCreation` fires once per Scriptable construction. `MAX_MAPS_LOADED` is 1, but master areas (mastarea.2da) stay loaded and keep running their scripts without PCs, so OnCreation is no "party entered" signal: use the DS_AREA guard.
+- `OnCreation` fires once per Scriptable construction. `MAX_MAPS_LOADED` is 1, but master areas (mastarea.2da) stay loaded, so OnCreation is no "party entered" signal: use the DS_AREA guard. A loaded area with no party member does not evaluate its script blocks (`Map::UpdateScripts`: `Update()` only `if (has_pcs)`, else just `ProcessActions()` for a master area with actors; task ds2-area-init-resume-guard, 2026-12-10), so an area init cut by a travel waits at its resume point (`P<area>` stays n) and goes on when the party returns; only actions already queued can still finish in the background. Scenario `ds2_area_init_leave`.
 
 ## Resources and ids
 - Area resrefs are at most 6 chars. `SetTimer` repeats=0 fires once.
