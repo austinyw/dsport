@@ -37,7 +37,7 @@ field straight off a combat object (gplx-field-map: field 43); DS2's scripts do 
 | 13 / 14 | combat +0 / +2 | current HP / PSP | 67 / 68 |
 | 15 | combat +4 | charrec pointer | 71 |
 | 16, 17, 4 | combat +8, +0xA, +0xC | ready / weapon / pack | |
-| 18, 19 | combat +0xE, +0xF | special attack / defense | 89 |
+| 18, 19 | combat +0xE, +0xF | special attack (monster power code: DSUN.EXE ovr29+0x149 maps it to a `MONS` power id) / defense (resistance code: ovr28+0x1C52 indexes immunity words `DS:0x2588` and halving words `DS:0x25AC`); tables in [Monster defenses](/reference/2e-dark-sun/monster-defenses.md) "DS2 codes in DS2.EXE" | 89 |
 | 20 / 21 | combat +0x12 / +0x13 | AC / move | |
 | 22 | combat +0x14 | status (1 in 347/352 rows; DS1's condition names, ds2-field-codes) | 73 |
 | 23 | combat +0x15 | allegiance (DS2 enum, ds2-allegiance-ea) | 74 (other enum) |
@@ -53,7 +53,7 @@ field straight off a combat object (gplx-field-map: field 43); DS2's scripts do 
 | 41 / 42 / 43 | charrec +0x12 / +0x13 / +0x14 | race (DS1's PC codes; 9+ monsters) / sex (1 male, 2 female) / alignment | 20 / 21 / 22 |
 | 44-49 | charrec +0x15..0x1A | Str..Cha | 29-34 |
 | 50-52 / 53-55 | charrec +0x1B.. / +0x1E.. | class codes / levels | 35-40 |
-| 56-71 | charrec +0x21..0x30 | base AC, move, MR, blows, attacks, damage | |
+| 56-71 | charrec +0x21..0x30 | base AC, move, MR (+0x23 = DS1 +0x29; read by DSUN.EXE ovr28+0x16B5), blows, attacks, damage | |
 | 72-76 | charrec +0x31..0x35 | saving throws | 62-66 |
 | 77 | charrec +0x36 | allegiance (charrec default) | |
 | 78-86 | charrec +0x37..0x41 | save descriptor, tail | |

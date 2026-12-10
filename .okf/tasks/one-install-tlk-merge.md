@@ -3,7 +3,7 @@ type: task
 title: 'One install: one dialog.tlk holding DS1 and DS2 strings'
 description: 'GemRB loads one TLK at startup; write DS1 strings first and DS2 strings from a fixed base strref, shift every DS2 strref the build writes, and dedupe the shared table strings.'
 status: draft
-task_state: proposed
+task_state: open
 parent: game-select-one-install
 priority: 6
 size: M

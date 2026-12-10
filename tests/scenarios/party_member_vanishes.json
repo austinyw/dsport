@@ -1,6 +1,7 @@
 {
   "name": "party_member_vanishes",
-  "about": "A new game with a full pregen party (party 3, four members) in the arena pen (D1RG2A), through the opening dialog, the bout and 'Step forward'. Before party-member-vanishes, STARTPOS put Players 1-3 on blocked search-map cells (SR 2, the pen's tunnel mouth, from DS1's one-icon start point 488,152): they never moved, so the user saw members missing and the arena's stage 1 (waits until nobody is in the pen) never advanced. build_game.start_slots now moves each slot to the nearest walkable cell. Checks: all four exist before and after the opening dialog, every member walks when ordered (none left at its slot), and all four leave the pen so stage 1 closes the gate (GN003 = 2). Out of the pen, GN003 = 2 is the check (the game's own Exists([PC][pen rect]) test): stage 2's announcer dialog opens right after, and SaveObjectLocation queued behind a dialog never runs, so a per-member DSPP read there timed out (party-member-vanishes-load-timeout). The walks use until, not fixed waits, and the overall timeout leaves room for a slowed game.",
+  "about": "A new game with a full pregen party (party 3, four members) in the arena pen (D1RG2A), through the opening dialog, the bout and 'Step forward'. Before party-member-vanishes, STARTPOS put Players 1-3 on blocked search-map cells (SR 2, the pen's tunnel mouth, from DS1's one-icon start point 488,152): they never moved, so the user saw members missing and the arena's stage 1 (waits until nobody is in the pen) never advanced. build_game.start_slots now moves each slot to the nearest walkable cell. Checks: all four exist before and after the opening dialog, every member walks when ordered (none left at its slot), and all four leave the pen so stage 1 closes the gate (GN003 = 2). Out of the pen, GN003 = 2 is the check (the game's own Exists([PC][pen rect]) test): stage 2's announcer dialog opens right after, and SaveObjectLocation queued behind a dialog never runs, so a per-member DSPP read there timed out (party-member-vanishes-load-timeout). Instead an area-slot probe (tests/baf/penprobe.baf) keeps DSPEN<n> = 1 while Player<n> is in the game's own pen rectangle; it must see all four before the walk, and if GN003 = 2 times out, the per-member expects after it name who stayed in the pen (all four passing then = the stage-1 handler did not run). The walks use until, not fixed waits, and the overall timeout leaves room for a slowed game.",
+  "baf": {"PPEN": "tests/baf/penprobe.baf"},
   "start": {
     "area": "D1RG2A",
     "party": 3
@@ -122,6 +123,20 @@
       "expect": "OpenState(\"DR2059\",TRUE)",
       "label": "stage 1 opened the pen gate (move only once it is open: a move ordered while it is closed stops short and is not retried)"
     },
+    {"do": "ChangeAIScript(\"PPEN\",1)", "who": 0, "time": 300},
+    {"until": "Global(\"DSPEN1\",\"GLOBAL\",1)", "timeout": 5000},
+    {"until": "Global(\"DSPEN2\",\"GLOBAL\",1)", "timeout": 5000},
+    {"until": "Global(\"DSPEN3\",\"GLOBAL\",1)", "timeout": 5000},
+    {"until": "Global(\"DSPEN4\",\"GLOBAL\",1)", "timeout": 5000},
+    {
+      "expect": [
+        "Global(\"DSPEN1\",\"GLOBAL\",1)",
+        "Global(\"DSPEN2\",\"GLOBAL\",1)",
+        "Global(\"DSPEN3\",\"GLOBAL\",1)",
+        "Global(\"DSPEN4\",\"GLOBAL\",1)"
+      ],
+      "label": "the pen probe (tests/baf/penprobe.baf) sees all four members in the pen before the walk"
+    },
     {
       "move": [
         1446,
@@ -137,6 +152,10 @@
       "expect": "Global(\"GN003\",\"GLOBAL\",2)",
       "label": "stage 1 advanced once the whole party was out (gate closed)"
     },
+    {"expect": ["OR(2)", "Global(\"GN003\",\"GLOBAL\",2)", "Global(\"DSPEN1\",\"GLOBAL\",0)"], "label": "Player1 left the pen (read only if GN003 = 2 timed out)"},
+    {"expect": ["OR(2)", "Global(\"GN003\",\"GLOBAL\",2)", "Global(\"DSPEN2\",\"GLOBAL\",0)"], "label": "Player2 left the pen (read only if GN003 = 2 timed out)"},
+    {"expect": ["OR(2)", "Global(\"GN003\",\"GLOBAL\",2)", "Global(\"DSPEN3\",\"GLOBAL\",0)"], "label": "Player3 left the pen (read only if GN003 = 2 timed out)"},
+    {"expect": ["OR(2)", "Global(\"GN003\",\"GLOBAL\",2)", "Global(\"DSPEN4\",\"GLOBAL\",0)"], "label": "Player4 left the pen (read only if GN003 = 2 timed out)"},
     {
       "shot": "out_of_pen"
     },

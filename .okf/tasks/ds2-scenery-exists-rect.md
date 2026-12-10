@@ -3,7 +3,7 @@ type: task
 title: 'DS2 Exists("DS<oid>"[rect]) on a scenery object is always false'
 description: 'Box tests on an object that is only an info point (no actor, e.g. 1002 in D2RG33: 83 Exists("DS1002"[2928.0.6144.4704]) lines) can never match, since no actor carries its name. Fold them with bafbuild.scenery_ids and the placement position, as the presence guard now is.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-info-point-object-guard
 priority: 4
 size: S

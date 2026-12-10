@@ -3,7 +3,7 @@ type: task
 title: 'DS1 default party: capture the spell books and psionic lists not yet seen'
 description: 'Only Cilla''s mage/cleric level 1 and K''Ratchek''s Metabolic list were captured. Capture the other USE lists (K''Ratchek druid and other disciplines, Cermak''s mage book, every member''s psionic lists) and add them to party 6.'
 status: draft
-task_state: proposed
+task_state: needs-user
 parent: ds1-default-party-powers-spells
 priority: 6
 size: S
@@ -28,3 +28,18 @@ generated:
 
 ## Done when
 `ds1_default_party` checks every member's captured spells and powers by resref.
+
+## Needs user (agent, 2026-12-10)
+No new DS1 captures exist: `ref/captures/ds1-gog-2026-12-04/` still ends at dsun_027 (017-019 are the only USE shots, per `.okf/reference/ds1-captures.md`), so the icon match cannot run. Tried the other source the parent task named, a save's `CHARSAVE.GFF` (`CHAR` names, `PSIN`, `PSST`, `SPST` dumped with `gff.GFF` + `rdff_entries`):
+- `D:\GOG Galaxy\Games\Dark Sun\CHARSAVE.GFF` (shipped, 2020): CHAR 15-19 = Garn, Aticus, Seneca, Deestan, Shandra.
+- `D:\GOG Galaxy\Games\Dark Sun\cloud_saves\CHARSAVE.GFF` (2026-10-17): CHAR 1-19 = Shandra, Terranus, Aravinda, Oronis, C'lex'at, Promere, Cenna, Ar'Anda, Railune, Balthbeor, Roxpar, ...
+- Neither holds Gerakis, K'Ratchek, Cermak or Cilla, so the default party's books are not in any local save.
+
+Leads from those saves (DS1 `SPST` = one byte per SPIN id, byte n = id n + 1; `PSST` one byte per power, 8 = known):
+- Every level-1 preserver there (Oronis, Promere, Terranus 18, Aravinda 14, Ar'Anda 10) has SPST bytes 7 8 9 11 set = mage 8 9 10 12 (Grease, Magic Missile, Shield, Wall of Fog), exactly Cilla's captured book. So DS1 most likely gives every new mage this book, and Cermak (preserver 1) would carry 8 9 10 12.
+- Priests there have bytes 69+ set (every priest spell of their castable levels), as Cilla's 70-80: K'Ratchek's druid list is most likely 70-80 too.
+- Psionics follow no such rule: the one-discipline characters' PSST is 139 142 143 144 168, a psionicist's 139 142 144 147 162 169 170, but capture 019 shows K'Ratchek's Metabolic list with only Life Draining (147). The default party's powers really need captures.
+
+Questions for the user:
+1. Take the DOSBox USE captures listed under "Do" (Start game with an empty party: Cermak MAGE, K'Ratchek CLERIC and each PSIONIC discipline, Gerakis/Cermak/Cilla PSIONIC), or
+2. accept the save-based rule for the books now (Cermak mage 8 9 10 12, K'Ratchek priest 70-80) and keep only the psionics waiting for captures?
