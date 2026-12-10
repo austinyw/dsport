@@ -331,7 +331,7 @@ def describe(bt, itype, dmg_type, rec, weight_lb, ac, scroll_sid=None):
         lines.append(f'Spell: {sname} (Level {slvl} Wizard)')
         lines.append('Usable only by: Preserver')
     if bt.is_weapon:
-        bonus = bt.mod + rec['bonus']
+        bonus = bt.mod + rec['bonus'] + material_damage(bt)
         lines.append(f'Damage: {bt.dice}d{bt.sides}' + (f'{bonus:+d}' if bonus else '')
                      + (f' ({DAMAGE_WORD[dmg_type]})' if dmg_type in DAMAGE_WORD else ''))
         if bt.attacks:
@@ -353,6 +353,13 @@ WEAPON_WORD = 9                                    # CRE slot word of the first 
 
 METAL = 4                                          # IT1R +8 material: 0 wooden, 1 bone, 2 stone, 3 obsidian, 4 metal
 MATERIAL_DAMAGE = {0: -2, 1: -1, 2: -1, 3: -1}     # 6868:0489
+
+
+def material_damage(bt):
+    """DS1's damage penalty of a non-metal weapon (6868:0489, keyed on the exact IT1R material byte: clubs and
+    staves carry 128 and get none). Captures 009/012: Gerakis's long sword 1.5x1D8+11 beside his club +12 at
+    STR 24 (+12). DS2's material byte is another table: no penalty there."""
+    return 0 if isinstance(bt, DS2BaseType) else MATERIAL_DAMAGE.get(bt.material, 0)
 
 
 def is_melee(bt):
@@ -436,6 +443,7 @@ def convert(game, records, out_dir, strref):
         exts = []
         if bt.is_weapon:
             bonus = bt.mod + rec['bonus']
+            dmg = bonus + material_damage(bt)                # to-hit keeps the plain bonus
             launcher = launcher_of(itype)
             if bt.placement == 11:                           # ammo: fired from a launcher
                 kind, rng, eflags = 2, bt.range, 0
@@ -445,11 +453,11 @@ def convert(game, records, out_dir, strref):
                 kind, rng, eflags = 2, bt.range, (1 if bt.equip & 0x10 else 0)
             else:
                 kind, rng, eflags = 1, 1, 1                  # melee; add strength bonus
-            ex = ext_header(kind, 1, rng, bt.sides, bt.dice, bonus, bonus, dmg_type,
+            ex = ext_header(kind, 1, rng, bt.sides, bt.dice, bonus, dmg, dmg_type,
                             launcher if kind == 2 else 0, eflags, icon=F.resref(icon))
             exts.append((ex, []))
             if bt.equip & 0x11 == 0x11 and bt.placement == 5:   # melee weapon that can also be thrown
-                exts.append((ext_header(2, 1, max(bt.range, 6), bt.sides, bt.dice, bonus, bonus, dmg_type,
+                exts.append((ext_header(2, 1, max(bt.range, 6), bt.sides, bt.dice, bonus, dmg, dmg_type,
                                         0, 1, icon=F.resref(icon)), []))
         usability = 0
         if sid is not None:
