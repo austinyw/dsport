@@ -101,7 +101,9 @@ def Abilities(btn=None):
 	stone window above the bar."""
 	win = GemRB.GetView(ABIL_ALIAS)
 	if win:
-		win.Close()
+		# close it on the next tick, not inside this press: closed from the button's handler, the
+		# next attack-mode click on a creature did nothing (scenario ui_action_bar)
+		GemRB.SetTimer(_close_abilities, 1, 0)
 		return
 	pc = _pc()
 	msg = GemRB.GetView("MSGWIN")
@@ -136,9 +138,7 @@ def Abilities(btn=None):
 
 def _cast(index):
 	"""Cast the innate of SpellIndex `index` (type * 1000 + spell info index, Spellbook's encoding)."""
-	win = GemRB.GetView(ABIL_ALIAS)
-	if win:
-		win.Close()
+	GemRB.SetTimer(_close_abilities, 1, 0)   # not inside the press, see Abilities
 	pc = _pc()
 	if pc:
 		GemRB.SpellCast(pc, index // 1000, index % 1000)
