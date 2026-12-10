@@ -3,7 +3,7 @@ type: task
 title: 'DS2 mid-game FLI cinematics: 2.FLI-4.FLI (REQUEST 6) with CD tracks 38-40'
 description: 'Play DS2''s mid-game movies 2.FLI-4.FLI with their CD audio tracks 38-40 where REQUEST 6 asks for them (GPL200, GPL124, GPL1); unblocks ds2-ending-cinematic. User choice 2026-12-07 (was: area transition progression cinematics).'
 status: draft
-task_state: done
+task_state: open
 verify: [ds2_fli_movie]
 priority: 7
 size: M
@@ -61,3 +61,15 @@ How should we proceed?
 1. **Repurpose this task for `2.FLI`–`4.FLI` (`REQUEST 6`)** with CD tracks 38–40 (unblocking [ds2-ending-cinematic](/tasks/ds2-ending-cinematic.md)), keeping `INTRn` non-blocking and `LoadScreen` first-load-only as already decided.
 2. **Wrap `INTR1`–`INTR38` into dismissible `TextScreen` cinematics** (image/text page + `INTRn` audio, gated one-shot, suppressing `INTR39`–`INTR41` repeats; updating `ds2_intr_speech`/`ds2_intr_first_visit`) and split `2.FLI`–`4.FLI` into a separate task.
 3. **Close this task as superseded** by [area-change-load-screen](/tasks/area-change-load-screen.md) and [ds2-intro-bit-flags](/tasks/ds2-intro-bit-flags.md), and split `2.FLI`–`4.FLI` into a separate task (repointing [ds2-ending-cinematic](/tasks/ds2-ending-cinematic.md)).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-10)
+
+Reasons: Rewrite `ds2_fli_movie` so the movie starts the way the game starts it: set up the state that the translated script checks (for example the DS415/D2RG4203 block that sets GF003 and then calls `StartMovie("D2FLI4")`), let that script fire on its own, and check the engine-set `D2FLI4` variable and the play time. Drop the raw `do StartMovie` step and the `SetGlobal("DSFLI_OK")` / `Global("DSFLI_OK")` pair, which only reads back the scenario's own write; then prove the rewritten scenario again (main FAIL, branch PASS).
+
+- check-done-when: pass - My `build_ds2.py ab` (exit 0) wrote D2FLI2/3/4.mve (373/575/284 frames, tracks 38/39/40) and mvesnd.2da mapping D2FLI<n> to D2FLS<n>; the translated scripts contain StartMovie D2FLI2 ×1 (DS66), D2FLI3 ×279 (D2RG4400) and D2FLI4 ×3 (D2RG4203, DS415), with 0 CINEMATIC TODO lines left; `harness.py --ds2 ds2_fli_movie` exited 0 with every expect ok, including that the movie ran its whole length.
+- check-scenarios: fail - `tests/scenarios/ds2_fli_movie.json` starts the movie with a raw `{"do": "StartMovie(\"D2FLI4\")"}` instead of letting a translated script reach its StartMovie (DS415.baf:157 or D2RG4203.baf:64, after `SetGlobal("GF003")`); its final expect `Global("DSFLI_OK","GLOBAL",1)` only reads back the scenario's own `SetGlobal`.
+- check-loosened: pass - `git diff main...HEAD -- tests/` adds only the new `ds2_fli_movie.json` and changes no existing scenario.
+- check-todo-delta: pass - `todo_summary.py ds2` gives main (build 5acd42b9) 4232 sites and this branch 4229 (-3, the three CINEMATIC sites), and the task's Result records that 0 CINEMATIC TODOs are left.
+- check-followups: pass - The only filed task, `ds2-fli-frame-timing`, is about matching DSUN.EXE's frame pacing, which is outside this task's "Done when" (movies translate and play to their end).
