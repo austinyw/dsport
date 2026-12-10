@@ -3,7 +3,7 @@ type: task
 title: 'DS2 mid-game FLI cinematics: 2.FLI-4.FLI (REQUEST 6) with CD tracks 38-40'
 description: 'Play DS2''s mid-game movies 2.FLI-4.FLI with their CD audio tracks 38-40 where REQUEST 6 asks for them (GPL200, GPL124, GPL1); unblocks ds2-ending-cinematic. User choice 2026-12-07 (was: area transition progression cinematics).'
 status: draft
-task_state: open
+task_state: in-progress
 verify_none: 'converted to needs-user: original Nov 29 premise conflicts with Dec 1-3 decisions (area-change-load-screen, ds2-intro-bit-flags) and ds2-ending-cinematic expects this task to build 2.FLI-4.FLI playback'
 priority: 7
 size: M

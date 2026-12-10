@@ -26,7 +26,7 @@ from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, cdimage_intr, cinematics, items
-import dialogui, ds2music, fonts, loadui, mapflags, music, optionsui, portraits, rules, startui, storeui, uimixui
+import dialogui, ds2music, fli2mve, fonts, loadui, mapflags, music, optionsui, portraits, rules, startui, storeui, uimixui
 import buildstamp
 from translate import journal
 from build_game import AVATAR_ROWS, SOURCES, Tlk, compile_game, swap_dir, translate_game
@@ -185,6 +185,9 @@ def extract(regions=None):
     rows, song_idx = ds2music.songlist(playlists)
     open(os.path.join(bino, 'songlist.2da'), 'w', encoding='ascii', newline='\n').write(rows)
     print(f'  audio: {len(sounds)} sounds (D2S<nnn>.WAV), {len(playlists)} music playlists')
+    # REQUEST 6 cinematics 2.FLI-4.FLI as MVE movies in bin/movies (Stage B: the game's movies/), each with its
+    # CD track through mvesnd.2da (tools/fli2mve.py; ds2-area-transition-cinematics)
+    fli2mve.ds2(DS2_DATA, os.path.join(src, 'bin', 'movies'), bino)
     speech_lines(bino)
     mapflags.main(bino)
     loadui.main(DS2_DATA, bino)
