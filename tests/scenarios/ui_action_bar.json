@@ -1,0 +1,36 @@
+{
+  "name": "ui_action_bar",
+  "about": "The UI-mix action bar (task ui-action-bar, mockup A): darksun/DSActionBar.py puts a 2 x 5 bar of DS action ICONs (talk, melee, missile, guard, special abilities; quick spells 1-3, stop, pause) at the right end of the bottom panel, as controls 100-109 of the message window, and DSDialogUI makes that panel 190 px high in the UI-mix stone (DSUIMix.Frame) with the log's own controls left of the bar. The scenario checks the layout; that the quick slots follow the selected PC (a PC other than Player1 gets its first special ability as quick spell 1: the quick spell 1 tooltip names it while that PC is selected and not after Player1 is selected again; the party starts unarmed, so every quick weapon 1 is the fist and cannot show this); that the special-abilities button opens and closes the chooser; then, with party AI off and only Player1 selected, it makes the drummer DS325_2 in D1RG02 hostile, presses the melee button with a real click (target mode becomes attack) and clicks the drummer: the party attacks it. The dialog layout hides the bar.",
+  "start": {
+    "area": "D1RG02",
+    "pos": [2643, 3110],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 800},
+    {"log": "\\[DSUIMix\\] installed: .*DSActionBar", "label": "DSUIMix.Install ran DSActionBar.Install"},
+    {"py": "from GUIDefines import *\nimport DSActionBar\nW, H = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)\nmw = GemRB.GetView('MSGWIN')\nm = mw.GetFrame()\nprint('log', m, 'screen', W, H)\nassert m['h'] == DSActionBar.H and m['y'] + m['h'] == H and m['x'] >= 0 and m['x'] + m['w'] <= W, ('bottom panel', m)\nb0, b9 = DSActionBar.Button(0).GetFrame(), DSActionBar.Button(9).GetFrame()\nprint('bar', b0, b9)\nassert b9['x'] + b9['w'] == m['w'] - DSActionBar.PAD and b9['y'] + b9['h'] == m['h'] - DSActionBar.PAD, ('bar not at the panel right end', b9, m)\nfor i in range(10):\n\tassert DSActionBar.Button(i).IsVisible(), 'button %d hidden' % i\nfor c in (0, 1, 2, 3, 4, 5):\n\tf = mw.GetControl(c).GetFrame()\n\tassert f['x'] + f['w'] <= b0['x'], ('log control %d under the bar' % c, f, b0)\nassert not (DSActionBar.Button(1).Flags & IE_GUI_VIEW_DISABLED), 'melee button disabled'", "label": "the bottom panel (190 px) holds the message log and, at its right end, the 2 x 5 action bar; the log's own controls stay left of the bar"},
+    {"shot": "ui_action_bar", "label": "mockup A's bottom panel: the message log, and right of it the stone action bar with two rows of five DS icons (talk, melee, missile, combat, sphere icons, select, wait)"},
+    {"py": "import DSHarness, Spellbook\nfrom GUIDefines import *\nfor pc in range(1, GemRB.GetPartySize() + 1):\n\tGemRB.SpellCast(pc, -1, 0)\n\tsp = Spellbook.GetUsableMemorizedSpells(pc, IE_SPELL_TYPE_INNATE)\n\tprint('innates of', pc, [s['SpellResRef'] for s in sp])\n\tif pc > 1 and sp:\n\t\tbreak\nassert pc > 1 and sp, 'no PC but Player1 has special abilities'\nGemRB.SetupQuickSpell(pc, 0, sp[0]['SpellIndex'] % 1000, sp[0]['SpellIndex'] // 1000)\nname = GemRB.GetString(sp[0]['SpellName'])\nassert GemRB.GetPCStats(pc)['QuickSpells'][0].lower() == sp[0]['SpellResRef'], GemRB.GetPCStats(pc)['QuickSpells']\nassert GemRB.GetPCStats(1)['QuickSpells'][0].lower() != sp[0]['SpellResRef'], 'Player1 has the same quick spell 1'\nDSHarness._ab = (pc, name)\nGemRB.GameSelectPC(pc, True, SELECT_REPLACE)", "time": 400, "label": "a PC other than Player1 gets its first special ability as quick spell 1, and is selected"},
+    {"py": "import DSHarness, DSActionBar\nfrom GUIDefines import *\npc, name = DSHarness._ab\nt = DSActionBar.Tips[5]\nprint('quick spell 1 tooltip with Player%d selected:' % pc, t)\nassert t == 'Quick spell 1: ' + name, (t, name)\nassert not DSActionBar.Button(5).Flags & IE_GUI_VIEW_DISABLED\nGemRB.GameSelectPC(1, True, SELECT_REPLACE)", "time": 400, "label": "the selection change refreshed the bar: quick spell 1 names that PC's ability and is enabled"},
+    {"py": "import DSHarness, DSActionBar\nt = DSActionBar.Tips[5]\nprint('quick spell 1 tooltip with Player1 selected:', t)\nassert t != 'Quick spell 1: ' + DSHarness._ab[1], t", "label": "back on Player1: quick spell 1 no longer shows the other PC's ability"},
+    {"press": ["MSGWIN", 104], "time": 400},
+    {"py": "import DSActionBar\nw = GemRB.GetView(DSActionBar.ABIL_ALIAS)\nn = sum(1 for c in range(10) if w and w.GetControl(c))\nprint('ability buttons for Player1:', n)\nassert w, 'no abilities window'\nassert n >= 1, 'no ability buttons'", "label": "the special-abilities button opens the chooser of the selected PC's innates", "time": 500},
+    {"shot": "ui_action_bar_abilities", "label": "the abilities chooser above the bar: Player1's psionic power in a DS slot box with its name"},
+    {"press": ["MSGWIN", 104], "time": 300},
+    {"py": "import DSActionBar\nassert not GemRB.GetView(DSActionBar.ABIL_ALIAS), 'chooser still open'", "label": "a second press closes the chooser (on a timer after the press: closed inside the press handler, or focused, it left the next attack click doing nothing)"},
+    {"py": "from GUIDefines import *\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI", "label": "party AI off: only a player order makes Player1 attack"},
+    {"py": "for pc in range(2, GemRB.GetPartySize() + 1):\n\tGemRB.ExecuteString(\"JumpToPoint([2643.3260])\", pc)\nGemRB.ExecuteString(\"JumpToPoint([2611.3080])\", 1)\nfrom ie_stats import IE_MAXHITPOINTS, IE_HITPOINTS\nGemRB.SetPlayerStat(1, IE_MAXHITPOINTS, 200)\nGemRB.SetPlayerStat(1, IE_HITPOINTS, 200)", "time": 500, "label": "Torvak (200 HP: the drummer hits for up to 16 and once nearly killed him, opening the death window) stands just south of the drummer (at about [2611.3035]) and the rest of the party well south: with the party around it, the hostile drummer went for Kitik or Seline and Torvak's path to it was abandoned in about half the runs"},
+    {"do": "ChangeEnemyAlly(\"DS325_2\",ENEMY)", "who": 0, "time": 500},
+    {"press": ["MSGWIN", 101], "time": 300},
+    {"py": "from GUIDefines import *\nassert GemRB.GameControlGetTargetMode() == TARGET_MODE_ATTACK, GemRB.GameControlGetTargetMode()", "label": "the melee button put the cursor in attack mode"},
+    {"click": "DS325_2"},
+    {"wait": 6000},
+    {"combat": {"target": "Drummer", "min_count": 1}, "label": "Player1, the only PC selected (party AI off), attacked the hostile drummer"},
+    {"py": "from GUIDefines import *\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_OR)"},
+    {"py": "import DSDialogUI, DSActionBar\nDSDialogUI._layout(True)\nassert not DSActionBar.Button(0).IsVisible(), 'bar shown over a dialog'\nmw = GemRB.GetView('MSGWIN')\nm = mw.GetFrame()\nassert m['h'] == DSDialogUI.SIZES[True][1], m\nDSDialogUI._layout(False)\nassert DSActionBar.Button(0).IsVisible(), 'bar not back after the dialog'\nassert GemRB.GetView('MSGWIN').GetFrame()['h'] == DSActionBar.H", "label": "the dialog layout hides the bar (the log takes the full width), the normal layout shows it again"},
+    {"no_log": "\\[DSUIMix\\] no ", "label": "no frame or icon art missing"},
+    {"no_log": "Traceback", "label": "no GUIScript error"}
+  ]
+}

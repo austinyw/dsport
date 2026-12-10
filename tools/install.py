@@ -3,6 +3,7 @@ r"""Install Dark Sun for GemRB from the user's own copy of the game: verify -> S
 usage: install.py [--game ds1|ds2] [--source "<game dir>"] [--gemrb "<GemRB dir>"] [--no-fetch] [--gemrb-archive FILE]
                   [--ds2 "<DS2 dir>" | --ds1 "<DS1 dir>"] [--work <dir>] [--out <dir>] [--stage all|a|b] [--res WxH]
                   [--no-verify] [--fluidsynth <fluidsynth.exe>] [--opl-music] [--[no-]shortcut]
+                  [--voices <zip>]
 
 A player runs it with no path options: the games are found (gamedirs.detect: GOG registry and default folders, then
 every Steam library), GemRB is found or fetched, the game goes to the per-user folder (paths.user_data_dir()) and a
@@ -27,8 +28,8 @@ defaults and no shortcut is made unless --shortcut.
 --gemrb-archive  an already downloaded GemRB release file to unpack instead of the network (pinned hash still checked)
 --ds2      with --game ds1: optional DS2 install (GOG folder, Steam games\Dark Sun 2 or the series folder): its
            portraits are offered too
---ds1      with --game ds2: the DS1 install, needed for Stage B for now (the psionic power costs are read from DS1's
-           DSUN.EXE: ds2-psionic-costs); DS1's portraits are offered too
+--ds1      with --game ds2: optional DS1 install: its portraits are offered too (the psionic power costs are read
+           from DS2's own DSUN.EXE: ds2-psionic-costs)
 --work     intermediate files (default dsport/work; a release: <per-user folder>/work): <work>/extract/<game>/records (item/monster records),
            <work>/<game>/src (the plaintext sources, Stage A), <work>/<game>/merged (src + patches, Stage B)
 DS2 has no music yet (ds2-music-area-wiring): --fluidsynth and --opl-music only matter for ds1.
@@ -37,6 +38,9 @@ DS2 has no music yet (ds2-music-area-wiring): --fluidsynth and --opl-music only 
 --fluidsynth  FluidSynth to render the music with (default: on PATH, or fetched by tools/fetch_fluidsynth.py
            on Windows); its instruments are Windows' gm.dls, else the free GeneralUser GS soundfont (fetched)
 --opl-music  render the music with the built-in OPL2 (AdLib) model instead (also the fallback without FluidSynth)
+--voices   a copy of Cici Fyre's CC0 "RPG Voice Starter Pack" zip (female PC voices); default: Stage B downloads it
+           from OpenGameArt (SHA-256 pinned) into <work>/extract/voices/. The release never ships it; without it the
+           game has no female voice sets (only a warning).
 --stage    a: extract only (needs --source); b: compile only (needs only <work>/ds1/src); default both
 Hand edits go in dsport/patches/ds1/ at the path of the src file they replace (e.g. dlg/G0010001.d); they
 survive re-extraction and win over src by name.
@@ -139,6 +143,43 @@ def get_music_synth():
         print(f'warning: could not get FluidSynth or a GM soundfont ({e}); the music will use the OPL2 model')
 
 
+VOICE_URL = 'https://opengameart.org/sites/default/files/RPG%20Voice%20Starter%20Pack.zip'
+VOICE_SHA256 = '6ad46457e66c25e1318f2d45251afc549df22c3cab05b553dd6717ca2a1c7d04'
+
+
+def get_voices(dest, local=None):
+    """Put the CC0 female voice pack at dest (build_game.VOICE_ZIP): copy --voices, else download it from its
+    original source (OpenGameArt) and check the pinned SHA-256. A failure only warns: the game then has no female
+    voice sets. Returns True when dest holds the pack."""
+    import shutil, urllib.request
+    if os.path.isfile(dest) and sha256(dest) == VOICE_SHA256:
+        return True
+    if os.path.isdir(os.path.splitext(dest)[0]) and not local:   # a dev's unpacked copy: install_voices reads it
+        return True
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    tmp = dest + '.part'
+    try:
+        if local:
+            shutil.copyfile(local, tmp)
+        else:
+            print(f'voices: downloading {VOICE_URL}')
+            with urllib.request.urlopen(VOICE_URL, timeout=60) as r, open(tmp, 'wb') as f:
+                shutil.copyfileobj(r, f)
+        got = sha256(tmp)
+        if got != VOICE_SHA256:
+            if not local:
+                raise OSError(f'SHA-256 {got} is not the pinned {VOICE_SHA256}')
+            print(f'warning: --voices {local}: SHA-256 differs from the known pack; using it anyway')
+        os.replace(tmp, dest)
+        return True
+    except OSError as e:
+        print(f'warning: could not get the female voice pack ({e}); the game will have no female PC voices '
+              f'(give --voices "<RPG Voice Starter Pack.zip>")')
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        return False
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--game', default='ds1', choices=sorted(KNOWN))
@@ -155,6 +196,7 @@ def main(argv):
     ap.add_argument('--no-verify', action='store_true')
     ap.add_argument('--fluidsynth')
     ap.add_argument('--opl-music', action='store_true')
+    ap.add_argument('--voices')
     ap.add_argument('--shortcut', action=argparse.BooleanOptionalAction, default=None)
     a = ap.parse_args(argv)
     sys.path.insert(0, HERE)
@@ -179,10 +221,6 @@ def main(argv):
     if getattr(a, other) and a.source and os.path.normcase(os.path.abspath(getattr(a, other))) == \
             os.path.normcase(os.path.abspath(a.source)):
         ap.error(f'--{other} is the other game\'s folder; --source is the {a.game.upper()} one')
-    if a.game == 'ds2' and a.stage != 'a' and not a.ds1:
-        # pregens.psi_costs reads the 34 powers' PSP costs from DS1's DSUN.EXE (DS2's table is elsewhere and laid
-        # out differently: ds2-psionic-costs), so the DS2 game cannot be compiled without a DS1 install yet
-        ap.error('--game ds2 needs --ds1 "<DS1 dir>" too: the psionic power costs come from DS1\'s DSUN.EXE')
     if a.stage != 'b':
         a.source = resolve_source(a.game, a.source, '--source')
     if getattr(a, other):
@@ -227,6 +265,7 @@ def main(argv):
             import build_ds2
             build_ds2.extract()
     if a.stage != 'a':
+        get_voices(build_game.VOICE_ZIP, a.voices)
         build_game.compile_game(lay)
         print(f'done: {launch_command(paths.GEMRB_BIN, lay.cfg)}')
         if a.shortcut:

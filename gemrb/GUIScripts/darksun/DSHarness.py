@@ -162,6 +162,10 @@ def _InputQueue(ev):
 		# a frame between the move and the button: GameControl picks the object under the mouse per frame
 		acts = [(t, "move", p), (t + 0.3, "move", p), (t + 0.3, "down", p + (btn,)),
 		        (t + 0.3 + ev.get("hold", 0.1), "up", p + (btn,))]
+		# a double press ("clicks": 2): further down/up pairs at the same point, well inside GemRB's
+		# double-click delay (EventMgr counts repeats itself: same button, radius, DCDelay)
+		for _ in range(ev.get("clicks", 1) - 1):
+			acts += [(acts[-1][0] + 0.05, "down", p + (btn,)), (acts[-1][0] + 0.1, "up", p + (btn,))]
 		if ev.get("then"):
 			acts += _KeyActs(ev["then"], acts[-1][0] + 0.05)
 	elif k == "key":
@@ -461,7 +465,7 @@ def Press(target, mouse=False, right=False, double=False):
 	is mouse; "mouse": false keeps the F12 path.
 	right ("right": true on the step): a right click instead (a mouse press only), for a button's
 	OnRightPress, e.g. a store row's item info (store-harness-helpers).
-	double ("double": true on the step): two clicks back to back (a mouse press only), so SDL counts a
+	double ("double": true on the step): two clicks back to back (a mouse press only), so GemRB's EventMgr counts a
 	double click and GemRB runs the button's OnDoublePress (a portrait opens the inventory, ui-portrait-column)."""
 	from GUIDefines import IE_GUI_VIEW_INVISIBLE, IE_GUI_VIEW_DISABLED
 	from GUIClasses import GButton, GTextEdit
@@ -678,7 +682,12 @@ def Aim(cur, now):
 	if not (pos and still):
 		if AimExpired(a, now):
 			del S["aim"]
-			Emit("fail", step=S["step"], msg="click: cannot aim at the target", who=cur["click"], pos=pos, mouse=m,
+			msg = "click: cannot aim at the target"
+			if not pos and InDialog():
+				# a dialog freezes scripts, so the area never runs SaveObjectLocation (harness-click-aim-jasmine:
+				# an earlier do of ActionOverride(X,StartDialogNoSet(Player1)) had opened X's dialog)
+				msg += ": a dialog is open (an earlier step started it?), so SaveObjectLocation never ran"
+			Emit("fail", step=S["step"], msg=msg, who=cur["click"], pos=pos, mouse=m,
 			     ticks=a["n"], moved=a["moved"])
 		return
 	del S["aim"]
@@ -712,7 +721,15 @@ def Aim(cur, now):
 		# 103 px lower than the target, so a click on the bare estimate missed)
 		inset = AIM_TEST_INSET if S["sc"].get("aim_hover") == "topleft" else 0
 		tl = (m[0] - inset + w // 2, m[1] - inset + h // 2)
-		if near(m):
+		# step key "aim": "view" treats every mouse point as garbage (harness_aim_view): in-game input has none,
+		# so without it the settle wait and the estimate's edge clamps never run
+		forced = cur.get("aim") == "view"
+		if forced and now >= a["settle"]:
+			m, used = (est[0] + _aim_off[0], est[1] + _aim_off[1]), "view"
+		elif forced:
+			S["aim"] = a
+			return
+		elif near(m):
 			learn(m)
 		elif now >= a["settle"] and near(tl):
 			m, used = tl, "topleft"
@@ -734,11 +751,12 @@ def Aim(cur, now):
 	# that follows the click's own moves lands on the click point (harness-aim-real-cursor)
 	# Off the window is fine (2026-12-05: 30 px above its top, raw = est - 390 in a 720 px window, no scroll):
 	# up to one window size. Farther is a view that edge-scrolled to the area's edge, not a leave point.
-	lv = [a["raw"][0] - m[0], a["raw"][1] - m[1]] if used == "view" else [0, 0]
+	lv = [a["raw"][0] - m[0], a["raw"][1] - m[1]] if used == "view" and cur.get("aim") != "view" else [0, 0]
 	extra = {"leave": lv} if any(lv) and abs(lv[0]) < w and abs(lv[1]) < h else {}
 	# GemRB acts on clicks for the selected party members only
 	Emit("click", at=cur["click"], pos=[x, y], dx=dx, dy=dy, w=w, delay=100, selected=GemRB.GetSelectedSize(),
 	     ticks=a["n"], moved=a["moved"], aim=used, est=est, raw=a.get("raw"), **extra)
+	S.setdefault("aims", []).append(used)   # a py step can assert the path each click took (harness_aim_view)
 	S["wait_until"] = now + cur.get("time", 2000) / 1000.0
 	if cur.get("recenter", True):
 		S["recenter"] = S["wait_until"]       # follow the party again once the click is done
@@ -909,6 +927,9 @@ def PinRandom():
 	random root and reply branch that Eval predicts instead of rolling separately."""
 	S["pin"] = int(S["sc"].get("random", 1))
 	GemRB.SetGlobal(RAND_PIN, "GLOBAL", S["pin"])
+	# DSPsionics' power check (a fail readies a power's fail variant and pays half): the scenario's "psi_check"
+	# (default 1 = every check passes; 2 = every check fails; 0 = rolled) keeps casts and spellbooks fixed
+	GemRB.SetVar("DSPsiCheck", int(S["sc"].get("psi_check", 1)))
 
 
 def Eval(lines):
