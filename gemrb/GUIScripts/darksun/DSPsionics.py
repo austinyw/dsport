@@ -131,7 +131,8 @@ def GetPSP(pc):
 def SetPSP(pc, cur, mx=None):
 	mx = MaxPSP(pc) if mx is None else mx
 	cur = max(0, min(cur, mx))
-	off = GemRB.GetPlayerStat(pc, IE_XPVALUE, 1) & (OFFSET_MASK << OFFSET_SHIFT)
+	v = GemRB.GetPlayerStat(pc, IE_XPVALUE, 1)
+	off = v & (OFFSET_MASK << OFFSET_SHIFT) if v & SET else BIAS << OFFSET_SHIFT   # no stored maximum: offset 0
 	GemRB.SetPlayerStat(pc, IE_XPVALUE, off | SET | (mx << MAX_SHIFT) | cur)
 
 
