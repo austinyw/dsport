@@ -30,3 +30,6 @@ The PR for `pr-rest-cancels-death-window` (`8a9c02796`, `Game: keep the death wi
 
 ## For the user (FYI)
 The fix was verified on stock GOG BG2, not IWD: the IWD install no longer starts a GemRB new game with any build (pitfalls.md, 2026-12-10: `override\WorldMap.WMP` names a missing `WMAP1`; a GemRB install was copied into that folder on 12/8). IWD has no Rest key, so the real-key bug only reaches BG-style games and IWD2 (Z).
+
+## Round 2 (2026-12-10)
+The branch is now `49a5a7cd8` (warning on dropped events; review finding). Tested on BG1, BG2, IWD and IWD2 (PST not affected); the texts and the script's commit are updated. Details: `D:\Downloads\gemrb\pr-text\test-plan-2026-12-10.md` and the work task's "Round 2".

@@ -52,3 +52,6 @@ Rebased onto upstream/master `56871aa4a` (no conflicts; the 5 new upstream commi
 Result (2026-12-10): bug and fix shown in stock BG:EE with the stock BLUN11 mace's own equip effects (plain gold on master, orange pulse with the fix); ready for the -submit task.
 
 verify_none: upstream GemRB engine fix; proven by the GemRB unit tests and the stock BG:EE before/after run (tools/bgee_colormod_check.py), no port scenario changes
+
+## In-game test, started (2026-12-10)
+Tool `pr-text\gear-colormod-index\colormod_all_games.py`. The first BG2 probe failed for setup reasons (opening cutscene; `GetSlots` flag -1 returns empty slots). PST can't show the bug (no gear parts). What's left: `D:\Downloads\gemrb\pr-text\test-plan-2026-12-10.md`, section "Colormod".
