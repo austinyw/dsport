@@ -3,11 +3,11 @@ type: task
 title: 'DS1 baseline regression: psionics_psp_pool now fails on main'
 description: 'main''s DS1 baseline lost 1 scenario(s) that passed before; merged since: psionics-effects-psychometabolism, installer-fetch-gemrb.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
-touches: []
+touches: [tests/scenarios/psionics_psp_pool.json, .okf/engine/gemrb-facts.md, .okf/gameplay/psionics.md]
 tags: [testing, regression, baseline]
 verify: [psionics_psp_pool]
 generated:
@@ -16,6 +16,8 @@ generated:
 ---
 
 # DS1 baseline regression on main (2026-12-10)
+
+**Result (2026-12-10):** not a flake (failed alone in the worktree: (24, 40) at step 16) and not a game bug: the third, refused Flesh Armor `SpellRES` sat in the queue behind GemRB's one-round aura cooldown (SpellCore `SC_AURA_CHECK`), the scenario rested within that round, so the queued cast went through on the refilled pool (log: `recharged: 40/40` then `cast DSPS155: -8 PSP, 32/40`). The scenario now waits for `ObjectActionListEmpty(Player1)` before resting and expects GemRB's `aborting cast` line; `harness.py psionics_psp_pool --retry 0` PASS 6/6. Engine fact in `gemrb-facts.md`, port note in `psionics.md`.
 
 **Opened (mainbuild, 2026-12-10):** the baseline `harness.py --all` run on main
 found scenarios failing that passed in the previous baseline. Each merge passed its targeted `--gate` receipt before
