@@ -1115,6 +1115,36 @@ POS_VAR = "DSHPOS"     # Player1's Pos after the start move, (y << 16) | x (Save
 START_POS_SLACK = 32   # px: placement snaps to the 16x12 searchmap; more than this means start.pos was moved
 
 
+def StartPosMoved(pos, at, late=False):
+	"""Emit a fail and return True when the engine placed Player1 more than START_POS_SLACK from start.pos."""
+	if not (pos and at and max(abs(at[0] - pos[0]), abs(at[1] - pos[1])) > START_POS_SLACK):
+		return False
+	Emit("fail", step=-1, msg="start.pos %s is not a free walkable point: the engine placed Player1 at %s%s"
+	     % (list(pos), at, " (read late: the probe had no answer during the start setup)" if late else ""),
+	     pos=list(pos), at=at)
+	return True
+
+
+def CheckStartPos(final=False):
+	"""The start.pos check for a probe that got no answer during the setup (S["pos_late"]): Player1's queued
+	SaveObjectLocation runs once the start dialog closes. Never answered by the end: warn, the check did not run."""
+	pos = S.get("pos_late")
+	if not pos:
+		return False
+	at = GemRB.GetGameVar(POS_VAR)
+	if not at:
+		if final:
+			del S["pos_late"]
+			Emit("warn", msg="start.pos %s was not checked: the position probe never ran (a dialog opened during"
+			     " the start setup and Player1's queue was cleared or never ran again)" % pos)
+		return False
+	del S["pos_late"]
+	at = [at & 0xFFFF, at >> 16]
+	S["start_at"] = at
+	Emit("start_pos", pos=pos, at=at)
+	return StartPosMoved(pos, at, late=True)
+
+
 def Setup():
 	sc = S["sc"]
 	st = sc.get("start", {})
@@ -1147,9 +1177,11 @@ def Setup():
 		return False   # the queued action runs on Player1's next script round
 	at = [at & 0xFFFF, at >> 16] if at else None
 	S["start_at"] = at
-	if pos and at and max(abs(at[0] - pos[0]), abs(at[1] - pos[1])) > START_POS_SLACK:
-		Emit("fail", step=-1, msg="start.pos %s is not a free walkable point: the engine placed Player1 at %s"
-		     % (list(pos), at), pos=list(pos), at=at)
+	if pos and not at:
+		# no answer: a dialog opened during the setup (e.g. Player1 was placed in a trigger box) holds Player1's
+		# queue. The probe stays queued and runs once the dialog closes; CheckStartPos reads it then.
+		S["pos_late"] = list(pos)
+	if StartPosMoved(pos, at):
 		Finish("start.pos")
 		return False
 	for name, val in st.get("globals", {}).items():
@@ -1190,6 +1222,7 @@ def Finish(reason):
 		except Exception:
 			pass
 	CheckEffects(final=True)
+	CheckStartPos(final=True)
 	Emit("done", reason=reason)
 	if not S["sc"].get("manual"):   # manual mode: the user closes the game, never the harness
 		GemRB.Quit()
@@ -1235,6 +1268,9 @@ def _Tick():
 			S["wait_until"] = now + 1.0
 		return
 	CheckEffects()
+	if CheckStartPos():
+		Finish("start.pos")
+		return
 	TrackCombat()
 	if manual:   # hand the game to the user: keep recording hp/deaths, run no steps
 		if S["phase"] != "manual":
