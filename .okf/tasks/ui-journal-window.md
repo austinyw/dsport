@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: journal window in a DS frame'
 description: 'The BG2 journal window (quests, done quests, entries) restyled to DS art.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
@@ -40,3 +40,5 @@ Limits: the BTNHOR tab art's left curl overhangs each tab and its pressed frame 
 ### Finish refusal 1 (2026-12-10)
 
 Reason: REFUSED conflict .okf/ideas/ui-mix.md ui-journal-window: merge conflict in .okf/ideas/ui-mix.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/engine/gemrb-facts.md Auto-merging .okf/ideas/ui-mix.md CONFLICT (content): Merge conflict in .okf/ideas/ui-mix.md Auto-merging gemrb/GUIScripts/darksun/DSHarness.py Automatic merge failed; fix conflicts and then commit the result.
+
+Resolved (2026-12-10): merged main, kept both the Journal and the Map window / Character record lines in `.okf/ideas/ui-mix.md`; retested through `session.py gate --build`.
