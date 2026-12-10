@@ -107,6 +107,8 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   button's window hotkey, focus the window, post F12 then F11 (no frame/hit test check).
                                    //   "right": true on the step: a right click (mouse path only), for a button's
                                    //   OnRightPress, e.g. a store row's item info (store_window, store-harness-helpers).
+                                   //   "double": true on the step: two clicks back to back (mouse path only), so SDL
+                                   //   counts a double click and the button's OnDoublePress runs (ui_portrait_column).
                                    //   GemRB skips the press if the button is hidden or disabled. Fails the run if the window
                                    //   is missing/hidden or the control is missing, hidden, disabled or not a button. Text
                                    //   matches exactly one visible button (case-insensitive, "> "/"* " markers ignored); use
