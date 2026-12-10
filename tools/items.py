@@ -32,7 +32,8 @@ PROF_STAT = {BGSWORD: 90, SMSWORD: 91, AXE: 92, DAGGER: 96, SPEAR: 98, POLEARM: 
 # WP<size><code><stance> (sprite3d.GEAR renders S1 AX D3 H1; a code without BAMs draws nothing). BG1's codes,
 # so other games' overlays line up; DS animations of other types ignore it.
 ANIM_CODE = {BGSWORD: 'S1', SMSWORD: 'SS', AXE: 'AX', MACE: 'MC', DAGGER: 'DD', SPEAR: 'SP', POLEARM: 'HB',
-             STAFF: 'QS', BOW: 'BW', XBOW: 'CB', SLING: 'SL', SHIELD: 'D3', HELMET: 'H1'}
+             STAFF: 'QS', BOW: 'BW', XBOW: 'CB', SLING: 'SL', SHIELD: 'D3', HELMET: 'H1',
+             DART: 'CK'}   # CK: the chatkcha (no BG code; sprite3d-thrikreen-gear)
 # Armour gets '1A': Inventory::EquipItem reads the first character as the body's armour level (avatars.2da
 # AT_1..AT_4); '1A' is armour level 0, the level a figure has without armour, and every DS avatars.2da row has the
 # same prefix in all four AT_ columns. The other worn items (gloves, rings, amulet, belt, boots, cloak, legs) keep a
