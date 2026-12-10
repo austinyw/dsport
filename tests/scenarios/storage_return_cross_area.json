@@ -1,0 +1,22 @@
+{
+  "name": "storage_return_cross_area",
+  "about": "A return from storage run in another area (task gap-teleport-return-cross-area). The D1RG1F init (MAS 31, GF194 set, GF138 = 1, GF136 = 0) sends Uskuye (object 75, placed in D1RG1F) to storage region 255: it becomes MakeGlobal + Deactivate(Myself) run by DS75, so the hidden actor is a global NPC (Game::AddNPC). The party then travels to D1RG0A, where GPL 62@0x1328 TELEPORTs object 75 to region 10 (0x0A) cell 85,20; that site is not in the build yet (handler 3 of object 1297 never reaches COMPARE case 2, see task handler-1297-compare-cases), so the py step runs the exact actions the translator emits for it: Activate(\"DS75\") + MoveGlobal(\"D1RG0A\",\"DS75\",[4104.984]) (a returning object always moves by MoveGlobal: JumpToPoint keeps an actor on its own map). GemRB's GetScriptableFromObject searches only the sender's area and then PCs/NPCs, so before MakeGlobal the return found nothing and Uskuye stayed hidden in D1RG1F.",
+  "start": {
+    "area": "D1RG1F",
+    "pre_globals": {"GF194": 1, "GF138": 1, "GF136": 0, "TL75": 0}
+  },
+  "watch": ["PD1RG1F", "DS_AREA"],
+  "timeout": 90,
+  "steps": [
+    {"until": "!IsActive(\"DS75\")", "timeout": 8000},
+    {"expect": "InMyArea(\"DS75\")", "label": "D1RG1F init: Uskuye stored (hidden in place)"},
+    {"expect": "!IsActive(\"DS75\")", "label": "the stored Uskuye is out of play"},
+    {"do": "LeaveAreaLUA(\"D1RG0A\",\"\",[3112.2430],0)"},
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1010)", "timeout": 8000},
+    {"expect": "!InMyArea(\"DS75\")", "label": "in D1RG0A: Uskuye is still stored in D1RG1F"},
+    {"py": "import GemRB\nGemRB.ExecuteString('Activate(\"DS75\")', 1)\nGemRB.ExecuteString('MoveGlobal(\"D1RG0A\",\"DS75\",[4104.984])', 1)"},
+    {"until": "InMyArea(\"DS75\")", "timeout": 4000},
+    {"expect": "InMyArea(\"DS75\")", "label": "GPL 62@0x1328 from D1RG0A: the return finds Uskuye in D1RG1F and moves him here"},
+    {"expect": "IsActive(\"DS75\")", "label": "and shows him again (Activate)"}
+  ]
+}
