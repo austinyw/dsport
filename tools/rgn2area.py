@@ -9,7 +9,7 @@ Search-map values (must match override/terrain.2da of the darksun game type):
   3 = walkable, opaque     (GMAP 0x80: overhang)
   0 = blocked + opaque     (GMAP 0xC0)
 """
-import argparse, math, os, sys
+import argparse, copy, math, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 from region import Game, Region, W, H, T, GM_WALLMASK, GM_BLOCK, GM_LOS
@@ -439,6 +439,153 @@ def convert(game: Game, rid: int, out: str, tag: str = 'D1', full=False, actor_i
           + (f', {len(door_groups)} doors ({len(extra)} door tiles)' if door_groups else '')
           + (f', {len(a.wed_walls)} walls' if a.wed_walls else ''))
     return name, (ex, ey), a
+
+
+def submap_name(game_tag: str, rid: int, i: int) -> str:
+    """Sub-area of DS2 sub-map i (submaps.table order) of region rid: D2<rid hex><i>, e.g. D23605 (6 chars
+    like area_name: GemRB appends SR/HT/LM to it, so 'D2RG36' + index would not fit 8)."""
+    return f'{game_tag}{rid:02X}{i:02d}'
+
+
+ALIGN = 4      # sub-area origins step by 4 cells = 192 area px: whole 64-px tiles, 16x12 search cells, 1x minimap
+
+
+def _shift_pts(pts, dx, dy):
+    return [[x - dx, y - dy] for x, y in pts]
+
+
+def split_submaps(area, rects, names):
+    """Cut a converted (and translated) area into one area per sub-map rect (cells, x,y,w,h).
+
+    Each sub-area's origin is the rect's corner snapped down to ALIGN cells of the area grid, so tiles,
+    search-map cells and door tile indexes move by whole units; the pixels and search cells outside the
+    rect are painted dark / blocked. Actors, doors, containers, info and travel regions go to the
+    smallest rect that holds their cell (overlapping rects: the most specific room wins); entrances go
+    to every rect that holds them. Returns (sub-areas, [(kind, name) of objects in no rect])."""
+    cell = T * SCALE
+    x0, y0, x1, y1 = area.crop
+    cx0, cy0, cx1, cy1 = x0 // T, y0 // T, x1 // T, y1 // T
+    clip = []                                            # rects in area cells, clipped to the crop
+    for rx, ry, rw, rh in rects:
+        a, b = max(rx, cx0) - cx0, max(ry, cy0) - cy0
+        c, d = min(rx + rw, cx1) - cx0, min(ry + rh, cy1) - cy0
+        clip.append((a, b, c, d) if a < c and b < d else None)
+
+    def owner(px, py):
+        cx, cy = int(px) // cell, int(py) // cell
+        best = None
+        for i, r in enumerate(clip):
+            if r and r[0] <= cx < r[2] and r[1] <= cy < r[3]:
+                size = (r[2] - r[0]) * (r[3] - r[1])
+                if best is None or size < best[0]:
+                    best = (size, i)
+        return best and best[1]
+
+    def centre(pts):
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        return (min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2
+
+    where = {k: [] for k in ('actors', 'doors', 'containers', 'regions', 'animations')}
+    lost = []
+    for k, items in where.items():
+        for it in getattr(area, k):
+            if k == 'doors':
+                p = centre(it['closed'] or it['open'])
+            elif k == 'regions':
+                p = centre(it['poly'])
+            else:
+                p = (it['x'], it['y'])
+            i = owner(*p)
+            items.append(i)
+            if i is None:
+                lost.append((k, it.get('name', '?')))
+    pal = area.art['pal']
+    dark = int(np.argmin([sum(c) for c in pal]))
+    w_old = area.wed_spec[0]
+    out = []
+    for i, (r, name) in enumerate(zip(clip, names)):
+        if r is None:
+            print(f'  warning: {name}: rect {rects[i]} lies outside {area.name}\'s crop')
+            continue
+        ax, ay = r[0] // ALIGN * ALIGN, r[1] // ALIGN * ALIGN
+        X0, Y0 = ax * cell, ay * cell
+        pw, ph = -(-(r[2] * cell - X0) // 64) * 64, -(-(r[3] * cell - Y0) // 64) * 64
+        bx0, by0, bx1, by1 = r[0] * cell - X0, r[1] * cell - Y0, r[2] * cell - X0, r[3] * cell - Y0
+        s = F.Area(name, pw, ph)
+        for k in ('flags', 'area_type', 'script', 'songs', 'fire_cycle', 'region'):
+            setattr(s, k, copy.deepcopy(getattr(area, k, None)))
+        s.crop = (x0 + X0 // SCALE, y0 + Y0 // SCALE, x0 + (X0 + pw) // SCALE, y0 + (Y0 + ph) // SCALE)
+        s.parent = area.name
+        tiles = area.art['tiles'][Y0:Y0 + ph, X0:X0 + pw].copy()
+        keep = np.zeros(tiles.shape, bool)
+        keep[by0:by1, bx0:bx1] = True
+        tiles[~keep] = dark
+        mini = area.art['mini'][Y0 // SCALE:(Y0 + ph) // SCALE, X0 // SCALE:(X0 + pw) // SCALE].copy()
+        mkeep = np.zeros(mini.shape, bool)
+        mkeep[by0 // SCALE:by1 // SCALE, bx0 // SCALE:bx1 // SCALE] = True
+        mini[~mkeep] = dark
+        sw, sh, sx, sy = pw // 16, -(-ph // 12), X0 // 16, Y0 // 12
+        sr = np.zeros((sh, sw), np.uint8)
+        part = area.sr[sy:sy + sh, sx:sx + sw]
+        sr[:part.shape[0], :part.shape[1]] = part
+        sr[:by0 // 12] = 0; sr[-(-by1 // 12):] = 0; sr[:, :bx0 // 16] = 0; sr[:, -(-bx1 // 16):] = 0
+        s.sr = sr
+        s.art = {'pal': pal, 'tiles': tiles, 'doors': area.art['doors'][Y0:Y0 + ph, X0:X0 + pw].copy(), 'mini': mini}
+        inside = lambda x, y: bx0 <= x - X0 < bx1 and by0 <= y - Y0 < by1
+        for k, owners in where.items():
+            for it, o in zip(getattr(area, k), owners):
+                if o != i:
+                    continue
+                it = copy.deepcopy(it)
+                if k == 'doors':
+                    for pk in ('open', 'closed', 'use'):
+                        it[pk] = _shift_pts(it[pk], X0, Y0)
+                    for ib in ('open_ib', 'closed_ib'):
+                        it[ib] = [[x - sx, y - sy] for x, y in it[ib]]
+                elif k == 'regions':
+                    # clamped into the sub-area (its centre lies inside, so the box keeps a size)
+                    it['poly'] = [[min(max(x, 0), pw), min(max(y, 0), ph)] for x, y in _shift_pts(it['poly'], X0, Y0)]
+                    if it.get('use_x') or it.get('use_y'):
+                        it['use_x'], it['use_y'] = it['use_x'] - X0, it['use_y'] - Y0
+                else:
+                    it['x'], it['y'] = it['x'] - X0, it['y'] - Y0
+                    if k == 'containers':
+                        l, t, rr, b = it['bbox']
+                        it['bbox'] = [l - X0, t - Y0, rr - X0, b - Y0]
+                getattr(s, k).append(it)
+        # the WED doors of this sub-area's ARE doors (cell doors included), their tiles moved to the new grid
+        mine = {d['wed'] for d in s.doors}
+        wed_doors = []
+        for wname, cells in area.wed_spec[2]:
+            if wname not in mine:
+                continue
+            moved = []
+            for c in cells:
+                ty, tx = divmod(c, w_old)
+                ty, tx = ty - Y0 // 64, tx - X0 // 64
+                if 0 <= ty < ph // 64 and 0 <= tx < pw // 64:
+                    moved.append(ty * (pw // 64) + tx)
+            wed_doors.append((wname, moved))
+        s.wed_spec = (pw // 64, ph // 64, wed_doors)
+        s.wed_walls = [(by - Y0, _shift_pts(pts, X0, Y0)) for by, pts in getattr(area, 'wed_walls', ()) or ()
+                       if all(inside(x, y) for x, y in pts)]
+        # entrances: an Entry at the walkable cell nearest the rect's centre (as convert) that lies in no
+        # region (a party loaded onto a move trigger runs its script: D23B07's D2RG3B00 opens a dialog), then
+        # the region's named entrances inside the rect
+        free = sr == 1
+        for reg in s.regions:
+            xs_, ys_ = [p[0] for p in reg['poly']], [p[1] for p in reg['poly']]
+            free[min(ys_) // 12:max(ys_) // 12 + 1, min(xs_) // 16:max(xs_) // 16 + 1] = False
+        ys, xs = np.where(free if free.any() else sr == 1)
+        mx, my = (bx0 + bx1) / 2, (by0 + by1) / 2
+        if len(xs):
+            k = int(np.argmin((xs * 16 + 8 - mx) ** 2 + (ys * 12 + 6 - my) ** 2))
+            s.entrances.append(('Entry', int(xs[k] * 16 + 8), int(ys[k] * 12 + 6), 0))
+        else:
+            s.entrances.append(('Entry', int(mx), int(my), 0))
+        s.entrances += [(n, x - X0, y - Y0, o) for n, x, y, o in area.entrances if n != 'Entry' and inside(x, y)]
+        out.append(s)
+    return out, lost
 
 
 if __name__ == '__main__':
