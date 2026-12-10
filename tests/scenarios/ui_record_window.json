@@ -1,0 +1,25 @@
+{
+  "name": "ui_record_window",
+  "about": "The character record window of the UI mix (task ui-record-window): darksun/DSRecord.py opens a centred DS stone window with the PC's DS1 stats (race, classes and levels, alignment, XP, HP, AC, THAC0, abilities, saves, proficiencies, thief skills, PSPs and powers). On pregen party 1 the record of PC 3 (DSPG13, a cleric/thief 2/2) shows the CRE's abilities, saves, levels, XP and HP; a real press of Next moves the record and the selection to PC 4 (DSPG14, a psionicist with three powers and a PSP pool); a real press of Close closes it.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 500},
+    {"log": "\\[DSRecord\\] installed", "label": "DSUIMix.Install installed the record window"},
+    {"py": "import GUICommonWindows, DSRecord\nfrom GUIDefines import *\nassert GUICommonWindows.OpenRecordsWindow is DSRecord.Toggle\nGemRB.GameSelectPC(3, True, SELECT_REPLACE)\nGUICommonWindows.OpenRecordsWindow()\nassert GemRB.GetView('WIN_REC'), 'no WIN_REC'", "time": 600},
+    {"py": "import DSRecord as R\nfrom ie_stats import *\nwin = GemRB.GetView('WIN_REC')\nq = lambda cid: win.GetControl(cid).QueryText()\nbase = lambda s: GemRB.GetPlayerStat(3, s, 1)\ncre = {IE_STR: 13, IE_INT: 11, IE_WIS: 15, IE_DEX: 17, IE_CON: 12, IE_CHR: 10, IE_SAVEVSDEATH: 10, IE_SAVEVSWANDS: 14, IE_SAVEVSPOLY: 12, IE_SAVEVSBREATH: 16, IE_SAVEVSSPELL: 15, IE_LEVEL: 2, IE_LEVEL2: 2, IE_XP: 3000, IE_MAXHITPOINTS: 11, IE_CLASS: 15}\nbad = {s: (base(s), v) for s, v in cre.items() if base(s) != v}\nassert not bad, ('PC 3 is not DSPG13', bad)\nst = lambda s: GemRB.GetPlayerStat(3, s)\nassert q(R.NAME_ID) == GemRB.GetPlayerName(3, 1), q(R.NAME_ID)\nsm, ab, sv = q(10), q(11), q(12)\nfor want in ('Experience: 3000', 'Hit Points: %d/11' % st(IE_HITPOINTS), 'THAC0: %d' % st(IE_TOHIT), 'Armor Class: %d' % st(IE_ARMORCLASS)):\n\tassert want in sm, (want, sm)\ncl = [l for l in sm.split('\\n') if l.startswith('Class: ')][0]\nassert cl.count(' 2') == 2 and ' / ' in cl, cl\nassert '?' not in sm, sm\nfor name, s in R.ABILITIES:\n\tassert '%s: %d' % (name, st(s)) in ab, (name, ab)\nfor name, s in R.SAVES:\n\tassert '%s: %d' % (name, st(s)) in sv, (name, sv)\nsk = q(14)\nassert 'Open Locks' in sk or 'OPEN' in sk.upper(), sk\nassert '%d%%' % st(26) in sk, (st(26), sk)\nps = q(15)\nassert 'PSPs: ' in ps, ps\nassert 'PROFICIENCIES' in q(13), q(13)\nprint('[ui_record_window] PC 3:', sm.replace('\\n', ' | '))"},
+    {"shot": "ui_record_window", "label": "the DS stone record window centred on the area: PC 3's name in yellow on top, race, class 'Cleric 2 / Thief 2', alignment, XP, HP, AC and THAC0, then abilities and saving throws on the left; proficiencies, thief skills and PSPs on the right; Previous, Next and Close buttons with gold rims at the bottom"},
+    {"press": ["WIN_REC", 21], "time": 600},
+    {"py": "import DSRecord as R\nfrom ie_stats import IE_CLASS\nwin = GemRB.GetView('WIN_REC')\nassert win, 'record closed by Next'\nassert GemRB.GameIsPCSelected(4) and not GemRB.GameIsPCSelected(3), 'PC 4 not selected'\nassert win.GetControl(R.NAME_ID).QueryText() == GemRB.GetPlayerName(4, 1)\nassert GemRB.GetPlayerStat(4, IE_CLASS, 1) == 22, 'PC 4 is not DSPG14'\nimport DSPsionics\ncur, mx = DSPsionics.GetPSP(4)\nps = win.GetControl(15).QueryText()\nassert 'PSPs: %d/%d' % (cur, mx) in ps and mx > 0, ps\nassert ps.split('\\n')[2].count(', ') == 2, ps\nassert win.GetControl(14).QueryText().endswith('none'), 'a psionicist has no thief skills'", "retry": 3000},
+    {"shot": "ui_record_window_pc4", "label": "the record on PC 4 after the Next press: a psionicist, its PSPs and three psionic powers on the right, thief skills 'none'"},
+    {"press": ["WIN_REC", 22], "time": 600},
+    {"py": "assert not GemRB.GetView('WIN_REC'), 'record still open after Close'", "retry": 3000},
+    {"log": "\\[DSRecord\\] closed"},
+    {"no_log": "\\[DSUIMix\\] no ", "label": "no frame art missing"},
+    {"no_log": "Traceback", "label": "no Python error"}
+  ]
+}
