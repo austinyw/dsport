@@ -203,7 +203,7 @@ h1{font-size:20px;margin:0 0 4px} .sub{color:#666;margin-bottom:16px}
 <div class="chart"><h2>Untranslated GPL sites (what is left)</h2><div class="legend" id="lg1"></div><svg id="c1"></svg></div>
 <div class="chart"><h2>Tasks (work done and filed)</h2><div class="legend" id="lg2"></div><svg id="c2"></svg></div>
 <p class="note">Reading: most tasks are filed by other tasks, so "not done" rises on busy days; tasks done
-shows work, untranslated sites show what is left. Both y axes are logarithmic; 0 has no logarithm, so
+shows work, untranslated sites show what is left. The tasks chart's y axis is logarithmic; 0 has no logarithm, so
 zeros get their own "0" line at the bottom. Hollow points are days without a new measurement
 (value carried forward). Refresh after running <code>tools/progress.py</code> (also run by every
 <code>tools/okf_tasks.py</code> board write in the main checkout).</p>
@@ -223,15 +223,15 @@ else {
     {key: 'not_done', label: 'not done', color: '#ff7f0e', commit: 'task_commit'},
     {key: 'needs-user', label: 'needs user', color: '#9467bd', commit: 'task_commit'},
     {key: 'proposed', label: 'proposed', color: '#17becf', commit: 'task_commit'},
-    {key: 'total', label: 'total', color: '#7f7f7f', commit: 'task_commit'}]);
+    {key: 'total', label: 'total', color: '#7f7f7f', commit: 'task_commit'}], true);
 }
-function chart(id, lgid, series) {
+function chart(id, lgid, series, log = false) {
   const NS = 'http://www.w3.org/2000/svg', W = 960, H = 280, L = 50, R = 10, T = 10, B = 30;
   const svg = document.getElementById(id); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const rows = P.rows, n = rows.length;
   series = series.filter(s => rows.some(r => r[s.key] != null));
   document.getElementById(lgid).innerHTML = series.map(s => `<span><i style="background:${s.color}"></i>${s.label}</span>`).join('');
-  // log y axis (user, 2026-12-10) with equal gridline steps: every step multiplies by the same factor,
+  // linear y axis from 0 (sites chart), or log (tasks chart, user 2026-12-10) with equal gridline steps: every step multiplies by the same factor,
   // x10 when the values span 2+ decades above the bottom one, else x2 from the decade below the minimum. 0 has no log, so
   // when a series has zeros they get their own "0" line one step below the lowest one.
   let max = 1, min = Infinity, zero = false;
@@ -239,11 +239,14 @@ function chart(id, lgid, series) {
   const lo = Math.pow(10, Math.floor(Math.log10(min === Infinity ? 1 : min)));
   const f = Math.log10(max / lo) >= 2 ? 10 : 2, steps = Math.max(1, Math.ceil(Math.log(max / lo) / Math.log(f) - 1e-9));
   const span = steps + (zero ? 1 : 0);   // in steps
+  const step = Math.pow(10, Math.floor(Math.log10(max))), top = Math.ceil(max / step) * step;   // linear
   const x = i => L + (n > 1 ? i * (W - L - R) / (n - 1) : (W - L - R) / 2);
-  const y = v => T + (H - T - B) * (1 - (v > 0 ? Math.log(v / lo) / Math.log(f) + (zero ? 1 : 0) : 0) / span);
+  const y = log ? v => T + (H - T - B) * (1 - (v > 0 ? Math.log(v / lo) / Math.log(f) + (zero ? 1 : 0) : 0) / span)
+                : v => T + (H - T - B) * (1 - v / top);
   const el = (tag, a, parent = svg) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); parent.appendChild(e); return e; };
   const ax = el('g', {class: 'axis'});
-  const ticks = (zero ? [0] : []).concat(Array.from({length: steps + 1}, (_, k) => lo * Math.pow(f, k)));
+  const ticks = !log ? [0, 1, 2, 3, 4].map(i => Math.round(top * i / 4))
+    : (zero ? [0] : []).concat(Array.from({length: steps + 1}, (_, k) => lo * Math.pow(f, k)));
   for (const v of ticks) { el('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'grid'}, ax);
     el('text', {x: L - 6, y: y(v) + 4, 'text-anchor': 'end'}, ax).textContent = v.toLocaleString('en-US'); }
   const every = Math.max(1, Math.ceil(n / 12));
