@@ -25,7 +25,7 @@ import buildstamp
 from gff import game_file
 SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'MainProcess' else None)     # before the imports below: the stamps name the sources this build read
 from region import Game, Region
-import actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, uimixui
+import actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, optionsui, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, uimixui
 from translate import driver, bafbuild, instances, journal, stores
 from translate.core import cre_name, effect_name, missile_name
 from plain import dsrc, baf, areasrc, storesrc
@@ -132,6 +132,7 @@ def extract(regions=None):
     dialogui.main(DS1_DATA, bino)                          # DSP<w>/DSPD<w>.png, the message window (DSDialogUI.py)
     storeui.art(DS1_DATA, bino)                            # storewin.png, dsstbtn/dsslot/dsscrl.bam: the store window (DSStore.py)
     startui.art(DS1_DATA, bino)                            # dstitle.png, dsstart.bam: the start menu (Start.py)
+    optionsui.art(DS1_DATA, bino)                          # dsoptwin.png: the options panel (DSOptionsPanel.py)
     uimixui.art(DS1_DATA, bino)                            # DSUS*.png, DSI<id>.bam, DSUPFRM.png: the UI-mix windows (DSUIMix.py)
     mapflags.main(bino)                                    # flag1.bam: map-note markers every IE_GUI_MAP loads
     cinematics.main(DS1_DATA, bino)                        # DSCIN200/300.png (+ 2x DSC*S.png) for TextScreen.py

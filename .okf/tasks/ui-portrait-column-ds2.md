@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: check the portrait column in DS2'
 description: 'Run the portrait column in the DS2 game with a DS2 scenario and a shot: DS2 faces are 72x72 (portraits.py S size), the DS1 frame opening is about 68 px at 2x, so the face may cover the frame rim.'
 status: draft
-task_state: open
+task_state: done
 verify: [ds2_ui_portrait_column, ui_portrait_column, ui_mix_art]
 parent: ui-portrait-column
 priority: 6
