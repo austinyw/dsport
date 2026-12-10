@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: conditions on engine-computed gnum and arithmetic between globals (72 sites)'
 description: 'gnum[95]/[85]/[52] hold values the engine computed (44 condition sites, 138 lines assumed true) and WORD+=/-= between globals is not expressible (28).'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 size: M
 depends_on: []
@@ -52,3 +52,9 @@ Reasons: Not a code defect: the `harness.py --all` part of "Done when" could not
 - check-loosened: pass - `git diff main...HEAD -- tests/` only adds `tests/scenarios/count_creatures_cap.json`; no existing expect, wait or timeout was changed.
 - check-todo-delta: pass - the Result line records all sites 1543 -> 1430, and my own `todo_summary.py ds1` run shows 1505 (main's work/) -> 1430 on this branch, a positive burndown.
 - check-followups: pass - gap-cond-gnum-leftovers covers the 14 remaining sites with a different mechanism and init-queue-lost-on-arrival is a separate harness/init bug, neither is part of this task's "Done when".
+
+## Finish
+
+### Finish refusal 1 (2026-12-10)
+
+Reason: gap-cond-engine-gnum: ds1: flaky (passed only on rerun): record_dialog_starts REFUSED conflict gemrb/override/action.ids gap-cond-engine-gnum: merge conflict in gemrb/override/action.ids: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/translation/translator-internals.md Auto-merging gemrb/override/action.ids CONFLICT (content): Merge conflict in gemrb/override/action.ids Auto-merging tools/translate/actions.py Automatic merge failed; fix conflicts and then commit the result.
