@@ -84,10 +84,14 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
   "audio": true,                   // optional: a real but silent audio driver (no -q; AudioDriver=SDLAudio, env SDL_AUDIODRIVER=dummy),
                                    //   so MUSImporter logs "Playing <PL>/<file>" (with -q it logs only "Loading"); default off
   "video": "hidden",               // optional: auto (default) | hidden | dummy. auto: no window at all (the no-OpenGL GemRB on SDL's
-                                   //   dummy driver; "shot" steps skipped, one note) unless a step needs the window (click, key, type,
-                                   //   press, view, continue_shown, continue "mouse", shots_differ); hidden: always a window on the
-                                   //   private desktop (for the screenshots). --video on the command line wins. The report's
-                                   //   "video" line says which ran and why (harness-dummy-video)
+                                   //   dummy driver; "shot" steps skipped, one note) unless a step needs the window: continue_shown and
+                                   //   shots_differ (they compare screenshots); with no in-game input (below) also click, key, type,
+                                   //   press, view, continue "mouse". hidden: always a window on the private desktop (for the
+                                   //   screenshots). --video on the command line wins. The report's "video" line says which ran and
+                                   //   why, plus ", input in game" (harness-dummy-video, harness-input-in-game)
+  "input": "window",               // optional: on a dummy run DSHarness pushes the input itself (SDL events, see play-test-harness,
+                                   //   "In-game input"); "window" (or DS_HARNESS_INPUT=window) keeps the driver's posted Windows
+                                   //   messages, so input steps run on the hidden desktop again
   "menu_steps": [                  // optional: runs on Start.py / DSCharGen before Game.EnterGame() (bypasses SkipIntroVideos);
     {"py": "...", "time": 400},    // supports py, shot, wait, key, press, type; when they enter the game, normal "steps" continue
     {"shot": "chargen_hub"},
