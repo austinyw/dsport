@@ -3,13 +3,14 @@ type: task
 title: 'Psionics: the power check (a fail pays half) and maintenance of kept-up powers'
 description: 'DSPsionics.py charges a power''s full cost on every use; DS1 first rolls the power check (d20 against the power''s score) and charges half on a fail with no effect, and kept-up powers cost their maintenance each round until the points run out.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: psionics-psp-pool
 priority: 6
 size: M
 depends_on: [/tasks/psionics-psp-pool.md]
 touches: [gemrb/GUIScripts/darksun/DSPsionics.py, tools/pregens.py]
 tags: [psionics, rules]
+verify: [psionics_power_check, psionics_psp_pool]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-07T06:00:00Z
@@ -39,3 +40,5 @@ generated:
 
 ## Done when
 A scenario sees a failed check pay half with no effect, and a kept-up power drain its maintenance and drop when the points run out.
+
+**Result (2026-12-10):** done. A failed check readies the fail variant DSPS<id>F; its cast paid half (20 -> 17) and left no effect; a passed Biofeedback paid 6 (-> 11), was charged its maintenance 3 a round later (-> 8), and with 2 points the next round dropped it (effects gone, pool 2): scenario psionics_power_check PASS 5/5; psionics_psp_pool PASS 6/6 (check forced to pass, maintenance cleared). An earlier run with a 40-point pool logged the drain round by round (31, 28, 25, ... 10). The rolled check (DSPsiCheck 0) has no scenario. Follow-ups: psionics-power-ranks, psionics-share-strength-drop (proposed).
