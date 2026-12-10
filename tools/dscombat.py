@@ -16,8 +16,10 @@ earlier spell. The script does this natively, in one script pass (all actions in
       then interrupt its own cast).
   C   per spell: DSPICK = nnn -> StopMoving(), SpellRES at the nearest enemy, DSPICK = 0 (one cast a round),
       and GLOBAL DSCnnn += 1 (casts of nnn by all creatures, for scenarios: creature_spell_pick).
-Then the plain attack. Not ported: DS's area scoring (cells within 2 of the target, the most enemy HP less
-friendly HP; creature-spell-area-score), stepping back before a cast, and the per-spell range (SpellRES walks).
+Then the plain attack. An area spell rolls only with no other creature of the caster's side within its reach of
+the target (CONE_AIM, area_conds; creature-spell-area-score): presence, not DS's scoring (cells within 2 of the
+target, the most enemy HP less friendly HP). Not ported: stepping back before a cast, and the per-spell range
+(SpellRES walks).
 DS2 gets its own script, gemrb/baf_ds2/DSCOMBAT.baf (the DS2 build compiles it over DS1's): DS2's weights and
 set spells (SPIN ids differ, DSSP<DS2 id>), and DS2's pick floor (a roll of 0 is never cast; DS2_WEIGHTS).
 
@@ -25,6 +27,7 @@ Usage: dscombat.py            writes gemrb/baf/DSCOMBAT.baf and gemrb/baf_ds2/DS
        dscombat.py --check    fails if either file is not what this writes
        dscombat.py --selftest simulates the pick blocks against DS's rule
 """
+import math
 import os
 import random
 import sys
@@ -84,6 +87,48 @@ MIN_ROLL = {'ds1': 0, 'ds2': 1}
 # "In reach" for a touch spell: DS one cell (48 port px). Range(o,n) is true within n + 1 search-map cells
 # (16 x 12 px, squared distance), so a diagonal neighbour cell (3, 4) needs n = 4.
 TOUCH_RANGE = 4
+# Area aim (creature-spell-area-score; user decision 2026-12-06: presence, not DS's HP score): an area spell rolls
+# only if no other creature of the caster's side stands within its reach of the target (the nearest enemy T).
+# NextTriggerObject(T) runs the next trigger with T as its Sender (GemRB #2616, on ship-install), so there
+# NearestEnemyOf(Myself) is the caster's side nearest T (the caster included: XthNearestEnemyOf skips only T).
+# The caster itself is spared (every area PRO has PSF_IGNORE_CENTER; a cone never hits its caster), so with the
+# caster within reach of T the second nearest is tested, else the nearest. Reach (port px around T): a burst's
+# radius, half a line's or wall's diagonal; a cone spreads from the caster and BAF cannot test its wedge, so the
+# port tests a circle of CONE_AIM px around T (5 DS cells, Fireball's radius; a per-level reach would grow to
+# 540 px at level 9). 'A' (allies' circles) is never aimed at an enemy. Range(o,n) is true within n + 1
+# search-map units, the same 16:12 px ellipse GemRB's explosion uses, so n = ceil(px / 16) leaves one unit for
+# the creatures' own size. Not ported: DS's HP sums, its search of the cells within 2 of the target (no fallback
+# target: the spell just sits out the roll), and the caster's step back (creature-spell-range-stepback).
+CONE_AIM = 240
+SEARCH_UNIT = 16
+
+
+def area_reach(sid, game='ds1'):
+    """Range n of area spell sid's reach around its target, or None for a non-area spell (see CONE_AIM)."""
+    area = spells.GAMES[game][1]
+    if sid not in area or area[sid][0] == 'A':
+        return None
+    shape = area[sid][0]
+    size = max(spells.area_size(sid, lv, game) for lv in range(1, spells.MAX_LEVEL + 1))
+    if shape == 'C':
+        px = CONE_AIM
+    elif shape == 'B':
+        px = spells.explosion_radius(shape, size)
+    else:                               # a box: L long along the facing, W across it, one cell thick
+        width = spells.explosion_radius(shape, size)
+        other = width * spells.LINE_LENGTH if shape == 'L' else spells.WALL_THICKNESS * spells.PX_PER_SIXTEENTH
+        px = math.hypot(width, other) / 2
+    return math.ceil(px / SEARCH_UNIT)
+
+
+def area_conds(sid, game='ds1'):
+    """[trigger lists], one roll block each, for area spell sid's aim check (none: [[]])."""
+    n = area_reach(sid, game)
+    if n is None:
+        return [[]]
+    enemy, nto = 'NearestEnemyOf(Myself)', 'NextTriggerObject(NearestEnemyOf(Myself))'
+    return [[f'Range({enemy},{n})', nto, f'!Range(SecondNearestEnemyOf(Myself),{n})'],
+            [f'!Range({enemy},{n})', nto, f'!Range({enemy},{n})']]
 TIMER, ROUND = 'DSCASTRD', 6
 # DS1 psionic powers in the monster sets (creature_spells.PSI_SETS): PSP cost (power record byte +1, DSUN.EXE
 # 3FB9:0000; --selftest checks pregens.psi_costs), self powers (target 7) and touch powers (range -2, a reach).
@@ -149,8 +194,8 @@ HEAD = '''// Generic combat AI for every converted creature (CRE default script 
 //
 // Casters first: once a round a creature with memorised DS spells (DSSP<SPIN id>.SPL; actors.py,
 // .okf/gameplay/creature-spell-sets.md) picks one as DS does: each spell it has rolls 1d<weight>
-// (SpellWeights), touch spells only with an enemy in reach, the highest roll is cast (tools/dscombat.py has the
-// details). HaveSpellRES works directly with GemRB #2602 (on ship-install). The cast is the plain BG
+// (SpellWeights), touch spells only with an enemy in reach, area spells only with none of the caster's side near
+// the target (NextTriggerObject, GemRB #2616), the highest roll is cast (tools/dscombat.py has the details). HaveSpellRES works directly with GemRB #2602 (on ship-install). The cast is the plain BG
 // SpellRES (walks into range, can be disrupted, spends the memorised copy); StopMoving() first, since
 // ClearActions keeps the walk path and SpellRES waits while InMove() (spellres-bout-stuck).
 // DS1 psionics: a monster with a psionic set and no set spell left draws one of the set's 10 powers a round and
@@ -285,7 +330,8 @@ def baf(game='ds1'):
         cond = ['Global("DSROLL","LOCALS",1)', f'HaveSpellRES("{res(s)}")']
         if touch(s, game):
             cond.append(f'Range({enemy},{TOUCH_RANGE})')
-        out.append(block(cond, [f'SetGlobalRandom("{roll(s)}","GLOBAL",1,{w[s]},1)', 'Continue()']))
+        for aim in area_conds(s, game):
+            out.append(block(cond + aim, [f'SetGlobalRandom("{roll(s)}","GLOBAL",1,{w[s]},1)', 'Continue()']))
     for i, s in enumerate(sids):
         cond = ['Global("DSROLL","LOCALS",1)', f'GlobalGT("{roll(s)}","GLOBAL",{floor})']
         cond += [f'GlobalsGT("{roll(s)}","{roll(t)}")' for t in sids[:i]]
@@ -388,8 +434,13 @@ def selftest():
         heals = len(HEAL_TIERS) * 2 * (1 + HEAL_ALLIES) * len(DS2_HEALS) if game == 'ds2' else 0
         assert text.count(' SpellRES(') == len(castable(game)) + heals
         psi_touch = sum(p in PSI_TOUCH for r in creature_spells.PSI_SETS.values() for p in set(r)) if game == 'ds1' else 0
-        assert text.count(f'Range(NearestEnemyOf(Myself),{TOUCH_RANGE})') == \
-            sum(touch(s, game) for s in castable(game)) + psi_touch
+        areas = [area_reach(s, game) for s in castable(game) if area_reach(s, game)]
+        # an area spell's reach can equal TOUCH_RANGE (Flame Strike's 4): its first aim block has that Range too
+        assert text.count(f'  Range(NearestEnemyOf(Myself),{TOUCH_RANGE})') == \
+            sum(touch(s, game) for s in castable(game)) + psi_touch + areas.count(TOUCH_RANGE)
+        assert text.count('NextTriggerObject(NearestEnemyOf(Myself))') == 2 * len(areas) and \
+            text.count('!Range(SecondNearestEnemyOf(Myself),') == len(areas)
+        assert not any(touch(s, game) and area_reach(s, game) for s in castable(game))
     assert 'DSSP098' not in baf('ds1') and 'SpellRES("DSSP195",NearestEnemyOf' not in baf('ds2')
     assert 'SpellRES("DSSP143",NearestEnemyOf(Myself))' in baf('ds2') and 'DSSP195' not in baf('ds1')
     assert set(DS2_ORDER) == {s for st in sets for s in st} == set(DS2_WEIGHTS), 'DS2 sets vs DS2_WEIGHTS'
