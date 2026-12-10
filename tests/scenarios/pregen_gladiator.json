@@ -17,8 +17,8 @@
     {"expect": "Race(Player4,THRI_KREEN)", "label": "Kitik is a thri-kreen"},
     {"expect": "Class(Player4,CLASS13)", "label": "psionicist"},
     {"expect": "Class(Player2,MAGE)", "label": "Seline is a preserver"},
-    {"py": "import Start\nw = Start._win['w'] = GemRB.LoadWindow(0, 'START')\nStart.ShowParties()\nStart.NextParty()\nt = w.GetControl(Start.TITLE_ID).QueryText()\nassert t == '2. Desert Raiders', t\nl = w.GetControl(Start.LINE_ID).QueryText()\nassert l.startswith('Gorrum: male half-giant fighter 3'), l\nw.ShowModal(0)", "time": 400},
+    {"py": "import Start\nw = Start._win['w'] = GemRB.LoadWindow(0, 'START')\nStart.Party = 1\nStart.ShowParties()\nStart.NextParty()\nt = w.GetControl(Start.TITLE_ID).QueryText()\nassert t == '2. Desert Raiders', t\nl = w.GetControl(Start.LINE_ID).QueryText()\nassert l.startswith('Gorrum: male half-giant fighter 3'), l\nw.ShowModal(0)", "time": 400},
     {"shot": "party_picker"},
-    {"py": "import Start\nStart._win['w'].Close()\nStart.Party = 1", "time": 200}
+    {"py": "import Start\nStart._win['w'].Close()\nStart.Party = 6", "time": 200}
   ]
 }
