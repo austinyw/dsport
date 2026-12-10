@@ -3,7 +3,7 @@ type: task
 title: 'DS2 sub-areas: scripts and objects across rooms'
 description: 'After the split, fix what a DS2 region script did across its rooms: MAS init blocks per area, triggers and actions on creatures now in another sub-area, region-wide state.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: M
 parent: ds2-sub-map-regions

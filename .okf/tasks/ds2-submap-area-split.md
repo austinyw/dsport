@@ -3,7 +3,7 @@ type: task
 title: 'DS2: one GemRB area per sub-map'
 description: 'build_ds2 splits each multi-sub-map DS2 region into one .ARE per sub-map rect: tiles, search and height maps, actors, doors, containers and info points by containment.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: L
 parent: ds2-sub-map-regions
