@@ -224,7 +224,10 @@ party: "Templar's Bane"
 # (captures ref/captures/ds1-gog-2026-12-04 009-019, .okf/reference/ds1-captures.md). Values from SEGOBJEX.GFF's
 # party records 32000-32003 (extract/ds1/records/monsters.json; they match the captures' VIEW CHARACTER screens):
 # stats, race, alignment, classes and levels, xp (the record's xp_value), hp, saves, thac0. The records' attack halves
-# (3 3 2 2: Gerakis's 1.5x) wait for ds1-pc-attacks-per-round (GemRB sets a PC's APR from wspatck). Stored levels, as
+# (+0x2A: 3 3 2 2, Gerakis's 1.5x) come from the port's wspatck.2da (ds1-pc-attacks-per-round): 2 stars (a
+# specialist) give +1/2 below level 7, so Gerakis (club 2) and K'Ratchek (chatkcha 2) get 3, Cermak and Cilla 2;
+# Cermak's 4 stars are spread at 1 each for that (DS1 shows him 1x). SetupGame.WieldCREWeapons makes the CRE's
+# weapons wielded (GemRB left them on the fist). Stored levels, as
 # parties_ds2.txt's keys: a dual's `levels` are its new class's (Cermak: preserver 1, gladiator 3 still inactive).
 # Stored members skip DSUN.EXE's creation race grid, which offers an elf no preserver/druid/thief (Cilla is one).
 # AC (ds1-default-party-ac; captures 8 0 6 4): DSUN.EXE's combat AC is the record's base AC (+0x27; opends
@@ -290,7 +293,7 @@ party: "Default Party"
   portrait: "D1P020"
   psp: 31
   items: [["DI01019", 9], ["DI01015", 10]]
-  profs: {"QUARTERSTAFF": 2, "SLING": 2}
+  profs: {"QUARTERSTAFF": 1, "SLING": 1, "BLUNT": 1, "DAGGER": 1}
 - name: "Cilla"
   sex: "F"
   race: "elf"

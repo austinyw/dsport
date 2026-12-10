@@ -682,7 +682,12 @@ def Aim(cur, now):
 	if not (pos and still):
 		if AimExpired(a, now):
 			del S["aim"]
-			Emit("fail", step=S["step"], msg="click: cannot aim at the target", who=cur["click"], pos=pos, mouse=m,
+			msg = "click: cannot aim at the target"
+			if not pos and InDialog():
+				# a dialog freezes scripts, so the area never runs SaveObjectLocation (harness-click-aim-jasmine:
+				# an earlier do of ActionOverride(X,StartDialogNoSet(Player1)) had opened X's dialog)
+				msg += ": a dialog is open (an earlier step started it?), so SaveObjectLocation never ran"
+			Emit("fail", step=S["step"], msg=msg, who=cur["click"], pos=pos, mouse=m,
 			     ticks=a["n"], moved=a["moved"])
 		return
 	del S["aim"]
