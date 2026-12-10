@@ -1,0 +1,83 @@
+{
+  "name": "ds1_shadow_weapon_immunity",
+  "about": "DS1 creature-type defenses (task monster-defenses-ds1-tables, actors.ds1_defenses): a Shadow (D1C00154, DS1 type 13, race 9, 30 HP) carries opcode 0x78 Protection:Weapons with P1 0, so an unenchanted weapon does no damage and a +1 one does, as DSUN.EXE's resistance row 13 (physical 0 %, +1 100 %). Player1 gets luck +20 (no misses, Actor::LuckyRoll) and damage luck 127 (maximum damage dice) and is protected from hold (Protection:Opcode 109/175: the shadow's touch paralyses). Phase 1: Player1 attacks with a plain Long Sword (DI01012, enchantment 0) for 12 s and the shadow stays at 100 % HP. Phase 2: with the +1 Axe (DI02284) it loses HP. The party has 999 HP.",
+  "start": {
+    "area": "D1RG1D",
+    "pos": [
+      2620,
+      2388
+    ],
+    "pre_globals": {
+      "DS_AREA": 1029
+    }
+  },
+  "timeout": 150,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "!Exists(\"DS154\")",
+      "label": "no Shadow DS154 in the area yet"
+    },
+    {
+      "py": "from ie_stats import *\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nGemRB.ApplyEffect(1, 'LuckModifier', 20, 0)\nGemRB.SetPlayerStat(1, IE_DAMAGELUCK, 127)\nfor op in (109, 175):\n    GemRB.ApplyEffect(1, 'Protection:Opcode', 0, op)\nn = GemRB.GetSlotType(-1)['Count']\nfirst = lambda bit: next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] & bit)\nweapon = lambda: next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in (first(4), weapon()):\n    if GemRB.GetSlotItem(1, s):\n        GemRB.RemoveItem(1, s)\nGemRB.CreateItem(1, 'DI01012', weapon())\nGemRB.SetEquippedQuickSlot(1, 0)\nGemRB.ExecuteString('CreateCreatureObject(\"D1C00154\",Player1,0,0,0)')\nprint('Player1', GemRB.GetPlayerName(1, 1), 'weapon', GemRB.GetSlotItem(1, weapon())['ItemResRef'])",
+      "time": 1500,
+      "label": "party 999 HP; Player1 never misses, rolls maximum damage, can't be held, wields a plain long sword; spawn the Shadow next to it"
+    },
+    {
+      "expect": "HPPercent(\"DS154\",100)",
+      "label": "the Shadow starts unhurt"
+    },
+    {
+      "do": "Attack(\"DS154\")",
+      "who": 1
+    },
+    {
+      "wait": 12000
+    },
+    {
+      "do": "ClearActions(Myself)",
+      "who": 1
+    },
+    {
+      "combat": {
+        "target": "Shadow",
+        "min_count": 2
+      },
+      "label": "Player1 swung at the Shadow with the plain sword"
+    },
+    {
+      "expect": "HPPercent(\"DS154\",100)",
+      "label": "the unenchanted sword did no damage (Protection:Weapons P1 0)"
+    },
+    {
+      "py": "n = GemRB.GetSlotType(-1)['Count']\nweapon = lambda: next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nGemRB.RemoveItem(1, weapon())\nGemRB.CreateItem(1, 'DI02284', weapon())\nGemRB.SetEquippedQuickSlot(1, 0)\nprint('weapon', GemRB.GetSlotItem(1, weapon())['ItemResRef'])",
+      "time": 500,
+      "label": "Player1 swaps to the +1 Axe"
+    },
+    {
+      "do": "Attack(\"DS154\")",
+      "who": 1
+    },
+    {
+      "wait": 6000
+    },
+    {
+      "do": "ClearActions(Myself)",
+      "who": 1
+    },
+    {
+      "combat": {
+        "target": "Shadow",
+        "min_damage": 1,
+        "min_count": 1
+      },
+      "label": "the +1 axe hurt the Shadow"
+    },
+    {
+      "expect": "!HPPercent(\"DS154\",100)",
+      "label": "the Shadow is no longer at full HP (or dead)"
+    }
+  ]
+}

@@ -190,6 +190,74 @@ def backstab_immune(m, ds2):
     return m.get('special_atk') in BACKSTAB_IMMUNE_DS1_TYPES or name in BACKSTAB_IMMUNE_DS1_NAMES
 
 
+# DS1 creature defenses by type (combat +0x16, special_atk): DSUN.EXE's resistance rows (3E45:00A8 -> 3E45:00D2) and
+# ability masks (3E45:0000), as decoded in yuan-ti CreatureRules.cs. A row's "physical 0 %, magic/+N 100 %" is
+# "+1 weapon to hit" (opcode 0x78, P1 0); "physical and +1 at 0 %" is "+2" (P1 1). Psionic and negative-energy
+# entries (types 2, 10, 12, 15, 23) have no GemRB mechanism. Fire elementals: DS1's rows for 32 and 33 are the wrong
+# way round (lesser needs +2, greater +1); fixed as yuan-ti's FireElementalResistances: 32 +2, 33 +1, both fire-immune.
+# .okf/reference/2e-dark-sun/monster-defenses.md "DS1 creatures".
+_PHYS_50 = {F.RES_SLASH: 50, F.RES_CRUSH: 50, F.RES_PIERCE: 50, F.RES_MISSILE: 50}
+_FIRE = {F.RES_FIRE: 100, F.RES_MFIRE: 100}
+_COLD = {F.RES_COLD: 100, F.RES_MCOLD: 100}
+DS1_TYPE_DEFENSES = {   # type: (highest enchantment it ignores or None, resist bytes, immune to poison)
+    3: (0, {}, False),                    # babau
+    5: (None, {}, True),                  # spiders
+    7: (1, {}, False),                    # air/earth/water elementals
+    8: (0, {}, False),                    # lesser elementals
+    11: (None, {F.RES_CRUSH: 100}, False),            # mastyrials
+    12: (None, _PHYS_50, False),          # rampager: unmagical blows half (a magic weapon full in DS1: not expressible)
+    13: (0, {}, False),                   # shadows
+    15: (0, {}, True),                    # shadow
+    17: (0, {}, False), 18: (0, {}, False),           # blue slaad, 18
+    19: (None, {F.RES_FIRE: 50, F.RES_MFIRE: 50}, False),   # ssurrans, tribesmen
+    21: (None, {**_FIRE, **_COLD}, False),            # animated statue
+    22: (None, {**_FIRE, F.RES_ACID: 100, F.RES_CRUSH: 100, F.RES_PIERCE: 100, F.RES_MISSILE: 100}, False),  # slimes
+    23: (0, {}, True),                    # psurlons
+    25: (1, {}, False),                   # vrock
+    27: (None, {**_FIRE, **_COLD, F.RES_ELEC: 50}, False),  # xorn
+    32: (1, _FIRE, False),                # fire elemental (fixed, see above)
+    33: (0, _FIRE, False),                # lesser fire elemental (fixed)
+    35: (1, {}, False), 36: (0, {}, False), 37: (1, {}, False), 38: (0, {}, False),
+}
+DS1_TYPE_BITS = [   # ability mask per type (3E45:0000); bit 5 no charm/hold, 9 can't be Stuck, 17 regenerates
+    [], [5, 7, 17], [], [10, 22, 24], [0], [7, 13, 28], [0], [11], [10], [0, 20, 28],
+    [5, 19, 28], [14, 17], [0, 16, 29], [3, 5, 9, 10], [18], [2, 5, 9, 10], [17, 21, 28], [10, 25, 28],
+    [10, 26, 27, 28, 29], [], [19], [28, 31], [4, 12, 28], [5, 7, 10], [5, 7], [1, 11, 28], [1, 15],
+    [0, 9, 28], [10, 27, 28, 29], [28], [6], [7], [1, 11], [1, 10], [5, 11, 17, 24, 27, 28],
+    [1, 11], [1, 10], [0, 9, 11], [0, 9, 10], [5, 23], [5], [],
+]
+OP_CHARM, OP_HOLD, OP_HOLD2, OP_SLEEP, OP_FEAR, OP_POISON, OP_STUCK, OP_DRAIN = 5, 109, 175, 39, 24, 25, 176, 216
+UNDEAD_RACE = 9     # DS1 race 9 (80F5:3280): immune to mind effects, negative energy and poison
+
+
+def ds1_defenses(m):
+    """(CRE resist bytes, EFF v1 blocks) for DS1 monster record `m` from the tables above and its magic resistance."""
+    if not m:
+        return {}, []
+    t = m.get('special_atk') or 0
+    plus, resists, poison = DS1_TYPE_DEFENSES.get(t, (None, {}, False))
+    resists = dict(resists)
+    if m.get('magic_resist'):
+        resists[F.RES_MAGIC] = m['magic_resist']
+    bits = DS1_TYPE_BITS[t] if 0 <= t < len(DS1_TYPE_BITS) else []
+    undead = m.get('race') == UNDEAD_RACE
+    ops = set()
+    if 5 in bits or undead:
+        ops |= {OP_CHARM, OP_HOLD, OP_HOLD2}
+    if undead:
+        ops |= {OP_SLEEP, OP_FEAR, OP_DRAIN}
+    if poison or undead:
+        ops.add(OP_POISON)
+    if 9 in bits:
+        ops.add(OP_STUCK)
+    fx = [F.eff_v1(F.FX_PROT_OPCODE, 0, op) for op in sorted(ops)]
+    if plus is not None:
+        fx.append(F.eff_v1(F.FX_PROT_WEAPONS, plus, 0))
+    if 17 in bits:
+        fx.append(F.eff_v1(F.FX_REGENERATE, 2, 3))    # 1 hp every 2 s = 3 a round (8053:0163)
+    return resists, fx
+
+
 def ds_ac(ac):
     """The combat record's AC is a signed byte; records dumped before the ds1_parsers fix (combat-pacing) read it
     unsigned, so AC -4 came out as 252 and GemRB's attackers hit the creature every time."""
@@ -355,6 +423,7 @@ class ActorBuilder:
         # DS1 psionic set (record +0x46): its powers (innate) and the pool's init script (creature-psionic-use)
         psi = creature_spells.psionic_powers(m) if m and not self.g.ds2 and oid not in self.invisible else []
         psi_init = self.psi_script(m) if psi else ''
+        resists, defenses = ds1_defenses(m) if not self.g.ds2 and oid not in self.invisible else ({}, [])
         cre = F.make_cre(self.template, -1, anim_id,                 # name strref: set_names (Stage B)
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
                          ea=allegiance_ea(m['allegiance'], 'ds2')
@@ -366,8 +435,8 @@ class ActorBuilder:
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
                          if oid in self.invisible else [F.eff_v1(F.FX_PROFICIENCY, n, st) for st, n in stars.items() if n]
-                         + ([F.eff_v1(F.FX_NO_BACKSTAB, 0, 1)] if backstab_immune(m, self.g.ds2) else []),
-                         items=pack, slot_words=self.backpack, worn=worn,
+                         + ([F.eff_v1(F.FX_NO_BACKSTAB, 0, 1)] if backstab_immune(m, self.g.ds2) else []) + defenses,
+                         resists=resists, items=pack, slot_words=self.backpack, worn=worn,
                          default_script='' if oid in self.invisible else mind_script(m.get('mind', 2)),
                          race_script='' if oid in self.invisible else difficulty.SCRIPT,
                          attacks=F.apr_code(halves), saves=m.get('saves') or (),
