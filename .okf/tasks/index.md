@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at dc808798: **1568** untranslated GPL sites (no change since 89c0f207); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at dc808798: **4403** untranslated GPL sites (no change since 89c0f207); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 755 of 978 tasks done (+9 done, +16 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 5c8f77b2: **1568** untranslated GPL sites (no change since 6ab075eb); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 6ab075eb: **4403** untranslated GPL sites (no change since 7d5b35d7); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
+* **Progress**: 756 of 979 tasks done (+10 done, +17 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -62,7 +62,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: field comparisons on the active PC and gname[7] (33 sites)](gap-cond-pc-fields.md) - `(special 37).95` (active PC field 95) 25 sites and `(special 39).74 == 4` 3; find the fields and map them. (P5, S)
 * [DS1 translation gap: PRINT_NUMBER (23 sites)](gap-print-number.md) - Dialog text that prints a number from lnum/lbignum/gnum has no mapping. (P5, S)
 * [DS1 translation gap: talk triggers for objects not placed in the region (41 sites)](gap-talk-trigger-unplaced.md) - CREATE_TALKTO_TRIGGER on an object that only exists after a TRANSFORM or CLONE is dropped, so talking to that creature does nothing. (P5, M)
-* [DS1 translation gap: TELEPORT to storage region 255 of an object that comes back (28 sites)](gap-teleport-storage-return.md) - Objects moved to region 255 (storage) and teleported back later are left in place today. (P5, M)
 * [DS1 translation gap: CREATE_*_TRIGGER on a computed object (47 sites)](gap-trigger-computed-handler.md) - NOORDERS 28, NOTINLOS 9, INLOS 8, ATTACK 2 triggers registered on gname[6] or a special field. (P5, M)
 * [Harness start check skips silently when its probe times out](harness-start-probe-silent-skip.md) - DSHarness.Setup reads Player1 by a queued SaveObjectLocation; when a dialog or anything else holds it past 3 s, start.pos is not checked and nothing is reported, which hid a bad search_flag start point. (P5, S)
 * [Installer: convert DS2 as a playable game, not only as a portrait source](installer-ds2.md) - install.py takes a DS2 install and runs the DS2 build (build_ds2.py Stage A + compile_game(paths.DS2)) from the player's own copy, verified by hash like DS1; later it writes the combined one-folder game of game-select-one-install. (P5, M)
@@ -198,6 +197,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds1
+* [DS1: TELEPORT back from storage issued by another area's script cannot find the actor](gap-teleport-return-cross-area.md) - MoveGlobal/Activate of a stored (hidden) object from a script in a different area finds nothing in GemRB. (P5, M, from gap-teleport-storage-return)
 
 ### ds2
 * [DS2: one GemRB area per sub-map](ds2-submap-area-split.md) - build_ds2 splits each multi-sub-map DS2 region into one .ARE per sub-map rect: tiles, search and height maps, actors, doors, containers and info points by containment. (P5, L, from ds2-sub-map-regions)
@@ -761,6 +763,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: CLEAR_LOS of a computed object (26 sites)](gap-clear-los-computed.md) - `CLEAR_LOS(gname[6])` resets a line-of-sight trigger of the handler actor. (P5, S)
 * [DS1 translation gap: movement and AI actions on a computed object (55 sites)](gap-computed-object-actions.md) - GOXY 23, SET_ALLEGIANCE 9, HUNT 8, TRANSFORM 5, AI disposition 4, FOLLOW/GO/SET_OTHER 6 with a register object or cell. (P5, M)
 * [DS1 translation gap: FIGHT turns only the speaker hostile (40 sites)](gap-fight-speaker-only.md) - DS FIGHT starts a combat at a cell (every creature of the group fights); the port maps it to Enemy() on the speaker only. (P5, M)
+* [DS1 translation gap: TELEPORT to storage region 255 of an object that comes back (28 sites)](gap-teleport-storage-return.md) - Objects moved to region 255 (storage) and teleported back later are left in place today. (P5, M)
 * [Logic tests on GemRB as a library: step game ticks faster than real time](gemrb-library-logic-runner.md) - GemRB's UseAsLibrary mode starts the engine with no display, Python or window manager. A small C++ driver could load the DS build, call game->UpdateScripts() in a tight loop and check globals, stats and effects: script, rules and effect tests without frame pacing. (P5, L)
 * [Library logic runner: run logic-only scenarios on gemrb_core without a window](gemrb-library-logic-runner-build.md) - Turn the tools/lib_ticks PoC into a runner beside harness.py. One process loads the engine once and runs many logic-only scenarios (start area, party, actions, ticks, expects on globals, stats and effects). Then port a few scenarios and compare suite time. (P5, L)
 * [Library runner: advance actor animations on game ticks, so deaths and attacks finish headless](gemrb-library-runner-anim-clock.md) - GemRB animations advance by wall-clock time (Animation::NextFrame, GetMilliseconds) and only while drawing (Actor::UpdateDrawingState). Headless, a killed creature stays in IE_ANI_DIE and never becomes STATE_DEAD, and a melee attack never reaches its hit frame. Find a way to step animations per game tick in tools/lib_ticks/logic_runner.cpp. (P5, M)
