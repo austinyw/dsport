@@ -1,0 +1,28 @@
+{
+  "name": "psionics_telepathy",
+  "about": "The Telepathy powers act through a real cast (tools/spells.py PSIONICS, written by pregens.py as DSPS<id>.SPL; task psionics-effects-telepathy). Player2 jumps 50 px east of Player1 and its save vs death is set to 40, so it fails every save. Player1 casts DSPS170 Psionic Blast (unless saved vs poison = GemRB death, hit points down to a fifth of the maximum) at Player2 with ForceSpellRES: Player2's HP becomes 20% of its maximum, and the hit plays DS1's visual D1E08216 and sound D1S097. Then Player1 casts DSPS164 Ego Whip (Can't Attack 1d4 rounds, no save: opcode 39 sleep that damage does not wake) at Player2: it is asleep (STATE_SLEEP). The game starts at the arena opening (S002E051), clicked through first; the bout running meanwhile may open a narration dialog, which freezes script triggers, so the checks are py steps.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [2100, 1060],
+    "party": 1
+  },
+  "timeout": 60,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1042)", "timeout": 5000},
+    {"dialog": "S002E051"},
+    {"continue": true},
+    {"wait": 1000},
+    {"do": "JumpToPoint([2150.1060])", "who": 2},
+    {"wait": 1000},
+    {"py": "from ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS, IE_SAVEVSDEATH\nimport GemRB\nGemRB.SetPlayerStat(2, IE_SAVEVSDEATH, 40)\nGemRB.SetVar('DSHP2', GemRB.GetPlayerStat(2, IE_HITPOINTS))\nprint('Player2 hp before', GemRB.GetPlayerStat(2, IE_HITPOINTS), 'of', GemRB.GetPlayerStat(2, IE_MAXHITPOINTS), 'save vs death', GemRB.GetPlayerStat(2, IE_SAVEVSDEATH))\nassert GemRB.GetPlayerStat(2, IE_HITPOINTS) > GemRB.GetPlayerStat(2, IE_MAXHITPOINTS) * 20 // 100, 'Player2 already at a fifth of its HP'", "time": 200},
+    {"do": "ForceSpellRES(\"DSPS170\",Player2)", "who": 1},
+    {"py": "from ie_stats import IE_HITPOINTS\nimport GemRB\nassert GemRB.GetPlayerStat(2, IE_HITPOINTS) < GemRB.GetVar('DSHP2'), 'Psionic Blast has not hit Player2 yet'", "retry": 6000, "label": "wait for Psionic Blast's hit"},
+    {"py": "from ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\nimport GemRB\nhp, mx = GemRB.GetPlayerStat(2, IE_HITPOINTS), GemRB.GetPlayerStat(2, IE_MAXHITPOINTS)\nprint('Psionic Blast left Player2 at', hp, 'of', mx)\nassert hp == mx * 20 // 100, 'Player2 at %d HP, not a fifth of %d' % (hp, mx)", "time": 200, "label": "Psionic Blast (DSPS170) leaves Player2 at a fifth of its maximum HP"},
+    {"log": "Found 'D1E08216\\.bam'", "label": "Psionic Blast's hit plays DS1's visual (OJFF 8216)"},
+    {"log": "Found 'D1S097\\.wav'", "label": "Psionic Blast's hit plays DS1's hit sound 97"},
+    {"do": "ForceSpellRES(\"DSPS164\",Player2)", "who": 1},
+    {"py": "from ie_stats import IE_STATE_ID\nimport GemRB\nassert GemRB.GetPlayerStat(2, IE_STATE_ID) & 1, 'Player2 state 0x%x has no STATE_SLEEP' % GemRB.GetPlayerStat(2, IE_STATE_ID)", "retry": 6000, "label": "Ego Whip (DSPS164) leaves Player2 unable to act (opcode 39 sleep)"},
+    {"no_log": "Couldn't find 'D1[ES]", "label": "no DS1 hit visual or sound is missing"},
+    {"shot": "after_powers"}
+  ]
+}
