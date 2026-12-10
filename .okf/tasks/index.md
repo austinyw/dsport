@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at e0546c11: **1568** untranslated GPL sites (no change since b255a923); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at e0546c11: **4401** untranslated GPL sites (no change since b255a923); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 769 of 995 tasks done (+23 done, +33 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 79fd7425: **1543** untranslated GPL sites (-25 since e0546c11); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 79fd7425: **4271** untranslated GPL sites (-130 since e0546c11); 1101 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 464.
+* **Progress**: 770 of 996 tasks done (+24 done, +34 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -27,7 +27,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Translation gap: event cell (gname[1]/[2]) in dialogs, and the region register gname[4] in shared scripts](gap-cond-event-cell-dialogs.md) - Handler scripts now read the event cell as Player1's cell (gap-cond-event-cell-region); dialogs cannot (no rectangle objects in DLG triggers), so their 113 DS1 cell tests stay TODO, and so do the gname[4] region tests in scripts run from several regions. (P4, M)
 * [Translation gap: party money compared with a computed value (gname[10] < lbignum/lnum)](gap-cond-money-computed.md) - Money tests against a local (`gname[10] < lbignum[0]`, `gname[10] >= lnum[0]`) stay TODO in DS1 (8 unique sites) and DS2 (GPL 122/129/144). (P4, S)
 * [DS1 translation gap: which object a register holds (field of special N, 39 sites)](gap-cond-register-is-object.md) - `(special N).72 == name(-M)` switches: GPL124 sets SET_OTHER(gname[8]) and switches on gname[12] (20 sites); gname[8] 9, gname[7] 7. (P4, S)
-* [Harness: send clicks, keys and text from inside GemRB, not as Windows messages](harness-input-in-game.md) - The 80 DS1 scenarios with click/key/type/hover steps need a real (hidden) window because harness.py posts Windows messages to it. Injected from DSHarness inside GemRB, they could run on the dummy video driver too, and lose the mouse-garbage flakes. (P4, M)
 * [DS1-only install: pre-generated parties lose their DS2 portraits](installer-ds1-only-pregen-portraits.md) - An install.py run without --ds2 has no D2P*.bmp portraits, yet the DS1 pregen parties use them (party 3 Arren: D2P012), so those PCs get no portrait sprite. (P4, S)
 * [Library runner: move creature_equipment to "runner": "lib"](library-runner-creature-equipment.md) - Its D1RG04 StartDialogOverride no longer crashes the runner (SetCursorFeedback no-op from library-runner-death-crash) and it passed once (15 ticks); prove it 3/3 and against a broken expect, then mark it "runner": "lib". (P4, S)
 * [Music: render the General MIDI score with Windows' GM set instead of the OPL2 model](music-gm-render.md) - The user picked the sound of DS1's GSEQ score on the Microsoft GS Wavetable Synth (general_midi_mid in Windows Media Player). Render GSEQ at build time with FluidSynth and the PC's own gm.dls, reverb dialed back; a free soundfont where gm.dls is missing. (P4, L)
@@ -211,6 +210,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: BCS scripts still over 2 MB after the side-block change (DS438/467/434/433, D2RG3E/3D/32, DS562, DS73/156/194x)](ds2-bcs-size-remaining.md) - ds2-bafbuild-sequential-if-unroll fixed the 2^N unroll of plain IF runs (DS406..429, DS523), but 13 DS2 BCS still exceed 2 MB, driven by other patterns (budget-cut units with many creature-state literals in GPL 245/246, area init paths). (P4, M, from ds2-bafbuild-sequential-if-unroll)
 * [Decode DS2 special attack/defense bytes (combat +0xE/+0xF) and DS2 magic resistance in DS2.EXE](ds2-special-defense-decode.md) - DS2 creatures carry a special-defense code (1-16: elementals 9/10, golems 3/11, tarrasque 5, ...) and an attack code whose meaning is unknown; find the DS2.EXE tables they index, like DS1 creature types, and DS2 magic resistance. (P4, M, from monster-immunities-from-pdfs)
 * [DS2 monster defenses: weapon limits, resistances, MR, regeneration, immunities on the DS2 CREs](monster-defenses-ds2.md) - Apply the DS2 table of monster-defenses.md (DS2 decode first, else the 2e books) to DS2 CREs: 0x78 weapon limits, CRE resist bytes, magic resistance, 0x62 regeneration, 0x65 immunities. (P4, M, from monster-immunities-from-pdfs)
+
+### other
+* [Harness: take screenshots from inside GemRB on the dummy video driver](harness-shots-in-game.md) - continue_shown and shots_differ (scenario store_window) are the last steps that need the hidden desktop: they compare PrintWindow screenshots. DSHarness already has ctypes on SDL2.dll; SDL_RenderReadPixels could write the frame itself. (P5, S, from harness-input-in-game)
 
 ## Done
 
@@ -651,6 +653,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Shared trigger arms in handler scripts](handler-arm-sets.md) - bafbuild.ArmSets only covers area inits; handler scripts (D1RG0B03: 0.72 MB, TP1309 47 arms in each of 3 paths) still repeat the same arms per path. (P4, M)
 * [Harness: custom parties](harness-custom-party.md) - Scenarios should create specific parties (classes, items) for tests. (P4, M)
 * [Why object functions are false in the harness's EvaluateString triggers](harness-evaluatestring-object-functions.md) - In arena_opening, Nearest([ENEMY]), SecondNearest([ENEMY]) and NearestEnemyOf(Player1) evaluated false through GemRB.EvaluateString (area context) while Exists([ENEMY]) was true. Find out why, and whether DSHarness's talker check Name(n,LastTalkedToBy(PlayerN)) is affected. (P4, S)
+* [Harness: send clicks, keys and text from inside GemRB, not as Windows messages](harness-input-in-game.md) - The 80 DS1 scenarios with click/key/type/hover steps need a real (hidden) window because harness.py posts Windows messages to it. Injected from DSHarness inside GemRB, they could run on the dummy video driver too, and lose the mouse-garbage flakes. (P4, M)
 * [Harness: journal and quest checks](harness-journal-checks.md) - Scenarios cannot check journal/quest state yet. (P4, S)
 * [Harness: manual mode](harness-manual-mode.md) - harness.py <scenario> --manual starts the scenario, then leaves the game to the user: no steps, no quit, no timeout kill; the report is written when the window closes (Alt+F4 too). (P4, S)
 * [harness --prove: prove a scenario that tests a change to the test driver](harness-prove-driver-changes.md) - --prove syncs the branch's DSHarness.py and harness.py into the run on main's game, so a scenario testing a driver fix passes on both sides and must claim covers_existing. (P4, S)
