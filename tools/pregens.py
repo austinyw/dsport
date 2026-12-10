@@ -278,6 +278,20 @@ def describe(m, f, strref):
 WEAPON_WORD = 9                         # CRE slot word of weapon slot 0 (items.WEAPON_WORD)
 
 
+def portrait(m, have, game='ds1'):
+    """The base name a member's CRE gets: its `portrait`, or in the DS1 game its `portrait_ds1` when the override
+    holds no <portrait>L.bmp (an install without DS2 has no D2P faces; installer-ds1-only-pregen-portraits).
+    have = the override's file names, upper case."""
+    p = m['portrait']
+    if game == 'ds1' and p.startswith('D2P'):
+        assert m.get('portrait_ds1', '').startswith('D1P'), \
+            f'{m["name"]}: a D2P portrait needs a portrait_ds1 (D1Pnnn) for a DS1 install without DS2'
+        if p + 'L.BMP' not in have:
+            p = m['portrait_ds1']
+    assert p + 'L.BMP' in have, f'{m["name"]}: no {p}L.bmp in the override'
+    return p
+
+
 def make_cre(template, m, f, name_ref, script_name):
     b = bytearray(template)
     struct.pack_into('<iiI', b, 0x08, name_ref, name_ref, f['mc'])
@@ -411,10 +425,12 @@ def compile(src, ovr, template, strref, game='ds1'):
     learn = [[[f'DSPS{x}' for x in f['psi']] + [spells.resref(s) for s in f['book']] for f in fs] for fs in built]
     psi_max = max([PSI_MAX] + [len(x) for xs in learn for x in xs])
     mrow = ['2DA V1.0', '*', ' ' * 8 + 'PARTY  CRE       DESC_REF  PSP  ' + '  '.join(f'PSI{i + 1}    ' for i in range(psi_max))]
+    have = {n.upper() for n in os.listdir(ovr)}
     for p, (title, members) in enumerate(parties, 1):
         assert len(members) == PARTY_SIZE, f'party {p}: {len(members)} members'
         prow.append(f'{p:<8}{strref(title)}')
         for i, (m, f) in enumerate(zip(members, built[p - 1]), 1):
+            m = dict(m, portrait=portrait(m, have, game))
             cre = f'DSPG{p}{i}'
             open(os.path.join(ovr, cre + '.CRE'), 'wb').write(make_cre(template, m, f, strref(m['name']), cre))
             psi = learn[p - 1][i - 1] + ['*'] * (psi_max - len(learn[p - 1][i - 1]))
