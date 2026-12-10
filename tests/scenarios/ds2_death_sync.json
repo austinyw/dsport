@@ -1,0 +1,25 @@
+{
+  "name": "ds2_death_sync",
+  "runner": "lib",
+  "about": "DS2 death handler stale latch (task ds2-death-handler-edge-cases): a death while the 'a creature died' handler of pseudo-object 2976 is not registered must not fire it later. D2RG44's area init registers handler GPL 123@0x02a9 (TU2976 > 0); the scenario unregisters it (TU2976 = 0) and kills Skeleton Warrior 406. The copy for 406 does not run (no DI30004, GF319 = 0), and bafbuild's sync block moves its handled-deaths count DH123_681_406 up to SPRITE_IS_DEADDS406 (1), so its guard GlobalsGT(SPRITE_IS_DEADDS406, DH123_681_406) stays false once the handler is registered again.",
+  "game": "ds2",
+  "timeout": 240,
+  "steps": [
+    {"wait": 500},
+    {"do": "LeaveAreaLUA(\"D2RG44\",\"\",[4008.1320],0)", "time": 100},
+    {"until": "AreaCheck(\"D2RG44\")", "timeout": 20000},
+    {"wait": 500},
+    {"expect": "AreaCheck(\"D2RG44\")", "label": "the party is in the Temple of the Cosmos (D2RG44)"},
+    {"expect": "GlobalGT(\"TU2976\",\"GLOBAL\",0)", "label": "the area init registered the death handler of object 2976"},
+    {"do": "SetGlobal(\"TU2976\",\"GLOBAL\",0)", "time": 100},
+    {"wait": 300},
+    {"do": "Kill(\"DS406\")", "time": 100},
+    {"until": "Global(\"DH123_681_406\",\"GLOBAL\",1)", "timeout": 10000},
+    {"expect": "Global(\"SPRITE_IS_DEADDS406\",\"GLOBAL\",1)", "label": "406 died once"},
+    {"expect": "Global(\"DH123_681_406\",\"GLOBAL\",1)", "label": "the sync block counted the death as not the handler's own"},
+    {"wait": 1000},
+    {"expect": "Global(\"GF319\",\"GLOBAL\",0)", "label": "the unregistered death handler did not run (GF319 not set)"},
+    {"expect": "!PartyHasItem(\"DI30004\")", "label": "no DI30004 given"},
+    {"expect": "!GlobalsGT(\"SPRITE_IS_DEADDS406\",\"DH123_681_406\")", "label": "the copy's guard is false, so re-registering the handler would not fire it for this old death"}
+  ]
+}
