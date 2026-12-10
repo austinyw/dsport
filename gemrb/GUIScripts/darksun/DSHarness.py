@@ -927,6 +927,9 @@ def PinRandom():
 	random root and reply branch that Eval predicts instead of rolling separately."""
 	S["pin"] = int(S["sc"].get("random", 1))
 	GemRB.SetGlobal(RAND_PIN, "GLOBAL", S["pin"])
+	# DSPsionics' power check (a fail readies a power's fail variant and pays half): the scenario's "psi_check"
+	# (default 1 = every check passes; 2 = every check fails; 0 = rolled) keeps casts and spellbooks fixed
+	GemRB.SetVar("DSPsiCheck", int(S["sc"].get("psi_check", 1)))
 
 
 def Eval(lines):
