@@ -1,0 +1,30 @@
+{
+  "name": "creature_psionic_psurlon",
+  "about": "A DS1 monster with a psionic set uses its set's powers, paid from its pool (task creature-psionic-use; tools/dscombat.py psi_blocks, tools/actors.py psi_script). A Psurlon (D1C00163, psionic set 8: 160 162 165 165 161 147 143 154 140 144, PSP 200, no spell set) is created about 320 px from the party (pregen party 1) in D1RG1E and made hostile. Its GENERAL script DSPI8200 sets LOCALS DSPSET 8 and DSPSP 200; each round DSCOMBAT draws one of the 10 slots and uses the power if the pool pays. Uses count in GLOBAL DSU<id> (all in DSUSES). Phase 1: it uses set-8 powers and none outside the set (Psionic Blast 170, Detonate 139, Ballistic Attack 142, Ego Whip 164 stay 0). Phase 2: its pool is emptied (ActionOverride SetGlobal DSPSP 0); over 4 more rounds it uses nothing (every set-8 power costs at least 3).",
+  "start": {
+    "area": "D1RG1E",
+    "pos": [1704, 408],
+    "party": 1,
+    "pre_globals": {"DS_AREA": 1030}
+  },
+  "timeout": 120,
+  "steps": [
+    {"wait": 1000},
+    {"py": "import GemRB\nfor v in ('DSUSES', 'DSU160', 'DSU162', 'DSU165', 'DSU161', 'DSU147', 'DSU143', 'DSU154', 'DSU140', 'DSU144', 'DSU170', 'DSU139', 'DSU142', 'DSU164'):\n    GemRB.SetGlobal(v, 'GLOBAL', 0)"},
+    {"do": "CreateCreatureObjectOffset(\"D1C00163\",Player1,[-300.120])", "who": 1, "time": 500},
+    {"expect": "Exists(\"DS163\")", "label": "the Psurlon (D1C00163, psionic set 8) is created"},
+    {"do": "ChangeEnemyAlly(\"DS163\",ENEMY)", "who": 0},
+    {"expect": "Allegiance(\"DS163\",ENEMY)", "label": "the Psurlon is hostile"},
+    {"until": "GlobalGT(\"DSUSES\",\"GLOBAL\",1)", "timeout": 40000},
+    {"py": "import GemRB\nprint('DSHARNESS uses', {v: GemRB.GetGameVar(v) for v in ('DSUSES', 'DSU160', 'DSU162', 'DSU165', 'DSU161', 'DSU147', 'DSU143', 'DSU154', 'DSU140', 'DSU144', 'DSU170', 'DSU139', 'DSU142', 'DSU164')})"},
+    {"expect": "GlobalGT(\"DSUSES\",\"GLOBAL\",1)", "label": "the Psurlon used psionic powers (at least 2)"},
+    {"expect": ["Global(\"DSU170\",\"GLOBAL\",0)", "Global(\"DSU139\",\"GLOBAL\",0)", "Global(\"DSU142\",\"GLOBAL\",0)", "Global(\"DSU164\",\"GLOBAL\",0)"], "label": "only set-8 powers were drawn (no Psionic Blast, Detonate, Ballistic Attack, Ego Whip)"},
+    {"shot": "powers"},
+    {"do": "ActionOverride(\"DS163\",SetGlobal(\"DSPSP\",\"LOCALS\",0))", "who": 0, "time": 500},
+    {"py": "import GemRB\nGemRB.SetGlobal('DSUSES', 'GLOBAL', 0)"},
+    {"wait": 25000},
+    {"py": "import GemRB\nprint('DSHARNESS empty pool', GemRB.GetGameVar('DSUSES'))"},
+    {"expect": "Exists(\"DS163\")", "label": "the Psurlon is still there (the party did not kill it)"},
+    {"expect": "Global(\"DSUSES\",\"GLOBAL\",0)", "label": "with its pool at 0 the Psurlon uses no power over 4 rounds"}
+  ]
+}

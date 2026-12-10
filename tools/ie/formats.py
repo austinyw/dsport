@@ -371,7 +371,7 @@ def read_tlk(b: bytes):
 def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x80,
              dialog='', script_override='', level=1, ac=10, thac0=20, stats=None, script_name='',
              effects=(), items=(), slot_words=(), default_script='', attacks=1, saves=(), levels=(),
-             alignment=0, weapon=None, worn=(), spells=(), race_script=None, specific=None) -> bytes:
+             alignment=0, weapon=None, worn=(), spells=(), race_script=None, specific=None, general_script='') -> bytes:
     """effects: EFF v1 blocks (eff_v1) applied when the creature loads; the template must have none.
     items: [(ITM resref, charges)] put into the slot-table words `slot_words` (backpack, unequipped); the template
     must have no items and its slot table must be at its end-of-header offset (CREImporter::ReadInventory).
@@ -402,6 +402,8 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
     b[0x268:0x270] = resref(default_script)                 # DEFAULT script slot (generic AI)
     if race_script is not None:
         b[0x258:0x260] = resref(race_script)                # RACE slot: runs before DEFAULT (difficulty.py)
+    if general_script:
+        b[0x260:0x268] = resref(general_script)             # GENERAL slot: DS1 psionic pool init (actors.psi_script)
     b[0x270] = ea
     if specific is not None:
         b[0x274] = specific                                 # SPECIFIC (object field 5; DS2 faction, dscombat.py)
