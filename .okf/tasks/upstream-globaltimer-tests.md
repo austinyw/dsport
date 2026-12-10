@@ -40,7 +40,7 @@ The cutscene runs (the "more testing" half) are done separately and posted as a 
 The test commit is ready to push, with the before/after runs recorded here, and the `-submit` task says what the user pushes and posts.
 
 ## Progress (2026-12-10)
-- #2653 still open: rebased `pr-fadefromcolor-underflow` onto upstream/master `56871aa4a`, added `c1d9c793b` (DoFadeStep: no WindowManager in UseAsLibrary) and `20e7b2d6d` (Test_GlobalTimer, 7 tests on LiveGameTest).
+- #2653 still open: rebased `pr-fadefromcolor-underflow` onto upstream/master `56871aa4a`, added `c1d9c793b` (DoFadeStep: no WindowManager in UseAsLibrary) and the tests (first `20e7b2d6d`, after the review fixes `53f4d02d5`).
 
 ## Result (2026-12-10)
 Branch `pr-fadefromcolor-underflow` (#2653 still open), rebased on upstream/master `56871aa4a`, 4 signed commits: `01e142454` clamp, `ab58a6bd9` startTime, `c1d9c793b` `GlobalTimer::DoFadeStep: don't need a WindowManager`, `53f4d02d5` `Test_GlobalTimer: add tests for fades and screen shakes`.
