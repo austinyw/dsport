@@ -11,7 +11,7 @@
     {"py": "import DSOptions\nv = DSOptions.ReadCfg()\nassert DSOptions.CfgPath() and v['fullscreen'] == '0' and v['height'] == '720', (DSOptions.CfgPath(), v)\nassert not DSOptions.IsFullScreen()", "time": 200},
     {"key": "esc", "time": 1000},
     {"press": ["DSPAUSE", "Options"], "time": 800},
-    {"py": "w = GemRB.GetView('DSPAUSE')\nt = [w.GetControl(c).QueryText() for c in (0, 1, 2)]\nassert t == ['BACK', 'MODE: WINDOW', 'SCALE: 720'], t\nassert not w.GetControl(4).IsVisible(), 'fourth button shown in options'\nprint('options view', t)", "time": 200},
+    {"py": "w = GemRB.GetView('DSPAUSE')\nt = [w.GetControl(c).QueryText() for c in (0, 1, 2)]\nassert t == ['BACK', 'MODE: WINDOW', 'SCALE: 720'], t\nassert w.GetControl(4).QueryText() == 'BALANCED GAME', w.GetControl(4).QueryText()\nprint('options view', t)", "time": 200},
     {"shot": "options"},
     {"press": ["DSPAUSE", 1], "time": 1200},
     {"py": "import DSOptions\nassert DSOptions.ReadCfg()['fullscreen'] == '1', DSOptions.ReadCfg()\nassert GemRB.GetVar('Full Screen') == 1\nt = GemRB.GetView('DSPAUSE').GetControl(1).QueryText()\nassert t == 'MODE: FULL', t", "time": 200},
