@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: spellbook windows for preservers and priests in DS art'
 description: 'The wizard and priest spellbook windows (memorise, cast) restyled to DS art, working for DS classes (preserver, cleric, druid, ranger).'
 status: draft
-task_state: done
+task_state: open
 priority: 6
 size: M
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
@@ -44,3 +44,7 @@ The window or bar works through the real buttons in a scenario, a shot shows the
 Reason: REFUSED conflict .okf/ideas/ui-mix.md REFUSED conflict .okf/tasks/index.md ui-spellbook-windows: merge conflict in .okf/ideas/ui-mix.md, .okf/tasks/index.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/ideas/ui-mix.md CONFLICT (content): Merge conflict in .okf/ideas/ui-mix.md Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Automatic merge failed; fix conflicts and then commit the result.
 
 Resolved 2026-12-10: merged main (kept both ui-mix.md entries: map window/record and spellbook; board regenerated), re-gated with `session.py gate ui-spellbook-windows --build`.
+
+### Finish refusal 2 (2026-12-10)
+
+Reason: ui-spellbook-windows: ds2: flaky (passed only on rerun): ds2_exit_d2rg01 REFUSED conflict .okf/ideas/ui-mix.md REFUSED conflict .okf/tasks/index.md ui-spellbook-windows: merge conflict in .okf/ideas/ui-mix.md, .okf/tasks/index.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/ideas/ui-mix.md CONFLICT (content): Merge conflict in .okf/ideas/ui-mix.md Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Automatic merge failed; fix conflicts and then commit the result.
