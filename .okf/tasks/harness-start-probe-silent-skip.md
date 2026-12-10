@@ -3,7 +3,7 @@ type: task
 title: 'Harness start check skips silently when its probe times out'
 description: 'DSHarness.Setup reads Player1 by a queued SaveObjectLocation; when a dialog or anything else holds it past 3 s, start.pos is not checked and nothing is reported, which hid a bad search_flag start point.'
 status: draft
-task_state: done
+task_state: open
 verify_none: no code or scenario change; the fix landed in harness-start-pos-null-probe (feb1315c), this task only re-checked both suites for unchecked start positions
 priority: 5
 size: S
@@ -34,3 +34,15 @@ Emit a NOTE (or fail) when the probe times out with `start.pos` set, run `harnes
 ## Result (2026-12-10)
 Already fixed by [harness-start-pos-null-probe](/tasks/harness-start-pos-null-probe.md) (feb1315c, on main): when the probe times out with `start.pos` set, `Setup` keeps it queued (`S["pos_late"]`), `CheckStartPos` checks it once it answers (`start pos=.. at=..`, fail beyond `START_POS_SLACK`), and at the end it emits `WARN start.pos [..] was not checked` if it never answered (`DSHarness.py` `CheckStartPos`/`Setup`). The skip is no longer silent, so this branch changes no code.
 Re-check on main's tree (b0cd4d2b) in this worktree: DS1 `harness.py --all` 173/175 and DS2 `--all --ds2` 33/34. No report under `build/harness/runs` contains `was not checked`, so every start position was checked. The 3 failures are unrelated to the start probe and fail every time with input sent inside GemRB under dummy video (`walk_jog_toggle` R key, `ui_portrait_column` double click, `ds2_exit_d2rg01` exit click). They are filed as suite-fix task [suite-fix-dummy-input-keys](/tasks/suite-fix-dummy-input-keys.md).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-10)
+
+Reasons: The task's "Done when" requires `harness.py --all` to pass, but my own runs on this branch exit 1 in both games (DS1 173/175 with `walk_jog_toggle` and `ui_portrait_column` failing, DS2 33/34 with `ds2_exit_d2rg01` failing), and the author moved those failures into suite-fix-dummy-input-keys instead of meeting the condition. Either make the three scenarios pass so both `--all` runs exit 0, or have the user agree to narrow this task's "Done when" to "no run reports an unchecked start position" and say in the task file that suite-fix-dummy-input-keys now covers the passing-suite condition; the unchecked-start part is already met (0 "was not checked" in 394 run reports).
+
+- check-done-when: fail - My own runs of `harness.py --all` (exit 1, 173/175) and `--all --ds2` (exit 1, 33/34) do not pass, though 0 runs reported "was not checked".
+- check-scenarios: n/a - The branch adds and changes no scenarios (`git diff main...HEAD -- tests/` is empty).
+- check-loosened: n/a - No file under tests/ changed on this branch, so no expect, wait or timeout was loosened.
+- check-todo-delta: n/a - This is a harness task with no translator or script-patch change, only two .okf task files.
+- check-followups: fail - The filed task suite-fix-dummy-input-keys exists to make the three failing scenarios pass, which is this task's own "`harness.py --all` passes" condition moved to another task rather than new scope.
