@@ -3,7 +3,7 @@ type: task
 title: 'Rest key in the death-screen window cancels the death screen (IWD)'
 description: 'MenuWindow.RestPress replaces GUIWORLD.DeathWindow''s pending DeathWindowEnd timed event, so since the all-PCs-dead crash fix (PR #2655, merged) a rest press in those 10 ticks leaves a dead party in a running game with no death screen; find the upstream-acceptable fix and offer it as its own PR.'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: S
 parent: upstream-all-pcs-dead-crash
@@ -88,3 +88,15 @@ filed (needs-user). IWD could not be run (install broken, pitfalls.md).
 A signed commit on its own `pr-` branch from current upstream master, verified on stock IWD (rest press, then the
 death screen opens; before: it does not), reviewed with `/code-review medium`, and issue and PR drafts in
 `D:\Downloads\gemrb\pr-text`. Then a short `-submit` task (needs-user) for the push.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-10)
+
+Reasons: The Done-when requires verification on stock IWD (Rest press, then the death screen opens; before the fix it does not) and a `/code-review medium` of the fix, but the author verified on stock BG2 because the IWD install is broken (`override\WorldMap.WMP` names a missing MOS), and the only review ran on the dropped first fix, not on `e9d3fb03c`. The author must either repair the IWD install (or have the user do it) and rerun the before/after with `tools/gemrb_allpcsdead_iwd_test.py ... iwd` on master and on `e9d3fb03c`, or get the user's written approval to accept BG2 instead and amend the Done-when. The author must also run `/code-review medium` on the final commit, or record the user's approval to skip it.
+
+- check-done-when: fail - `git log --show-signature` shows `e9d3fb03c` signed (G) on `upstream/master` `56871aa4a`, and the pr-text file and `-submit` task exist, but the required stock-IWD before/after was not run (the IWD install's `GemRB.log` shows `[WMPImporter/FATAL]: Worldmap image not found.`) and `/code-review medium` was never run on the final commit, only on the dropped first fix.
+- check-scenarios: n/a - the diff touches only `.okf` files and adds or changes no scenarios under tests/scenarios/.
+- check-loosened: n/a - `git diff main...HEAD --stat` shows no changes under tests/.
+- check-todo-delta: n/a - this is an upstream GemRB engine task, not a translator task.
+- check-followups: pass - the only task filed is `upstream-rest-cancels-death-window-submit.md`, the needs-user push step the Done-when itself asks for, so it adds no new scope and takes over no work this task should have finished.
