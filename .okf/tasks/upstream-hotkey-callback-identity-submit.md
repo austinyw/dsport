@@ -27,5 +27,5 @@ The PR for `pr-hotkey-callback-identity` is open on github.com/gemrb/gemrb, with
 2. A short session checks both against the drafts and the pushed commits, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
 
 ## Notes from the work task (2026-12-10)
-- Commit `1aed172f6` on `pr-hotkey-callback-identity` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-hotkey-callback-identity`), 9 files, +85/-47, includes `tests/core/Test_EventMgr.cpp`.
+- Commit `4cb6dabab` on `pr-hotkey-callback-identity` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-hotkey-callback-identity`), 9 files, +86/-47, includes `tests/core/Test_EventMgr.cpp`.
 - Real runs covered the global-hotkey path only (`tools/gemrb_hotkey_unregister_test.py`); the per-window path (`Window::UnRegisterHotKeyCallback`, same cause, same fix) is not driven by a real trigger. If a maintainer asks, a non-global variant of that script (two buttons on one window, same key, delete the first) would show it.
