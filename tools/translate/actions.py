@@ -135,10 +135,47 @@ def ds2_request(code, ins, env, chunk, ctx):
         if f in (F49_FACING, F49_ALLEGIANCE):
             return [], f'SET_FIELD {f} to a computed value'
         return [], f'SET_FIELD {f}: {"field" if isinstance(f, int) else "computed field"} with no IE equivalent'
+    if code == 47:                          # PROJECTILE_TARGET(who, a, b): the next MISSILE's target cell a
+        a = C.static(ins.args[2], env, chunk)
+        ctx.missile_to = (chunk, ctx.point(ctx.region, a // 1000, a % 1000)[1:]) \
+            if isinstance(a, int) and a > 0 and ctx.has_region(ctx.region) else (chunk, None)
+        return [], None if ctx.missile_to[1] else 'PROJECTILE_TARGET at a computed cell'
+    if code == 46:
+        return ds2_missile(ins, env, chunk, ctx)
     if code in DS2_REQ:
         nm, doc = DS2_REQ[code]
         return [], f'{nm}: {doc}'
     return None
+
+
+def ds2_missile(ins, env, chunk, ctx):
+    """MISSILE(who, a, b) -> one-shot effects: the spell record's cast effect at the source (cell a when who =
+    9999, else the object) and its missile sprite at the PROJECTILE_TARGET (REQUEST 47 just before). b % 1000
+    is a DS2 spell record (RESOURCE.GFF DATA, ovr24+0x0 -> resident 0xb8:0x3), driver.Ctx.missile_fx. GemRB
+    has no caster-less projectile, so the missile does not fly (ds2-missile-projectile)."""
+    b = C.static(ins.args[3], env, chunk)
+    tgt = getattr(ctx, 'missile_to', (None, None))
+    tgt = tgt[1] if tgt[0] == chunk else None
+    if not isinstance(b, int):
+        return [], 'MISSILE of a computed spell'
+    cast, missile = ctx.missile_fx(b % 1000)
+    acts = []
+    if cast:
+        if C.static(ins.args[1], env, chunk) == 9999:
+            a = C.static(ins.args[2], env, chunk)
+            if isinstance(a, int) and a > 0 and ctx.has_region(ctx.region):
+                _, px, py = ctx.point(ctx.region, a // 1000, a % 1000)
+                acts.append(f'CreateVisualEffect("{ctx.effect(cast)}",[{px}.{py}])')
+        else:
+            who = C.obj_ref(ins.args[1], env, chunk)
+            if who:
+                acts.append(f'CreateVisualEffectObject("{ctx.effect(cast)}",{who})')
+    if tgt and (missile or cast):
+        fx = ctx.missile(missile) if missile else ctx.effect(cast)
+        acts.append(f'CreateVisualEffect("{fx}",[{tgt[0]}.{tgt[1]}])')
+    if not acts:
+        return [], f'MISSILE of spell {b % 1000}: ' + ('no target cell' if not tgt else 'no effect objects')
+    return acts, None
 
 
 CELL = (('var', 'gname', 1), ('var', 'gname', 2))        # the cell GETXY(obj) wrote
