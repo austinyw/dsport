@@ -1,0 +1,18 @@
+{
+  "name": "ds2_music_area",
+  "about": "DS2 area music (task ds2-music-area-wiring; tools/ds2music.py, /engine/ds2-cd-audio.md): every DS2 ARE's day/night song slots point at its DJ region's playlist in songlist.2da and its battle slot at ds2b2. D2RG32 (the new game's start) has no DJ.DAT records, so it gets the pool theme ds2x05 (0x32 % 9 = 5: song 16, CD track 17, then the class-2 pool); its first entry plays DS2/DS2T17.ogg. A hostile Draxan created next to the party starts a fight, and GemRB switches to the battle slot, ds2b2 (songs 2, 6, 9: tracks 03, 07, 10). Before the task every DS2 ARE had song slots 0 and no songlist.2da or ds2*.mus was built, so no DS2 playlist was ever loaded.",
+  "game": "ds2",
+  "timeout": 90,
+  "audio": true,
+  "steps": [
+    {"wait": 1500},
+    {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
+    {"log": "MUSImporter.*Loading .*ds2x05\\.mus", "label": "D2RG32 loaded its region playlist ds2x05 from its ARE song slot"},
+    {"log": "MUSImporter.*Playing .*DS2.DS2T17", "label": "the playlist's first entry, CD track 17 (DS2 song 16), resolved to music/DS2/DS2T17.ogg and played"},
+    {"do": "CreateCreatureObjectOffset(\"D1C00208\",Player1,[200.0])", "who": 1, "time": 1000},
+    {"expect": "Allegiance(\"DS208\",ENEMY)", "label": "a hostile Draxan stands next to the party"},
+    {"wait": 8000},
+    {"log": "MUSImporter.*Loading .*ds2b2\\.mus", "label": "the fight switched to the area's battle slot, ds2b2"},
+    {"log": "MUSImporter.*Playing .*DS2.DS2T(03|07|10)", "label": "and a mid-bucket combat track (03, 07 or 10) played"}
+  ]
+}

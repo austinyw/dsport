@@ -27,7 +27,7 @@ SOURCES = (buildstamp.snapshot() if multiprocessing.current_process().name == 'M
 from region import Game, Region
 import actors, cinematics, dialogui, difficulty, exits, fonts, items, loadui, mapflags, music, portraits, pregens, rearattack, rules, spells, sprites, startui, storeui, traps, uimixui
 from translate import driver, bafbuild, instances, journal, stores
-from translate.core import cre_name, effect_name
+from translate.core import cre_name, effect_name, missile_name
 from plain import dsrc, baf, areasrc, storesrc
 from ie import formats as F
 import rgn2area, resolution, check_anims, sprite3d
@@ -313,6 +313,13 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
             with open(os.path.join(bino, effect_name(oid) + '.BAM'), 'wb') as f:
                 f.write(sprites.effect_bam(g.objex, oid, g.world_pal))
     print(f'  {len(effects) - len(no_art)} placed effects' + (f' (no OJFF: {no_art})' if no_art else ''))
+    # DS2 scripted missiles (REQUEST 46: actions.ds2_missile)
+    missiles = sorted(o for o in getattr(ctx, 'missiles', ()) if o in g.objex.types.get('OJFF', {}))
+    for oid in missiles:
+        with open(os.path.join(bino, missile_name(oid) + '.BAM'), 'wb') as f:
+            f.write(sprites.missile_bam(g.objex, oid, g.world_pal))
+    if missiles:
+        print(f'  {len(missiles)} scripted missiles')
     if game == 'ds1':   # DS1 spell hit visuals (spells.HIT_FX; the SPLs play them with opcode 215)
         for oid in sorted({o for o, _ in spells.HIT_FX.values() if o is not None}):
             with open(os.path.join(bino, spells.hit_fx_name(oid) + '.BAM'), 'wb') as f:

@@ -4,7 +4,8 @@
 # EXIT TO DOS as stone buttons carrying the original lettering (start.chu, art by tools/startui.py).
 # "Start game" turns the window into the party picker (task ds1-party-chargen): the name and the four
 # members of one pre-generated party (dsparty.2da / dspregen.2da, tools/pregens.py) under the title card,
-# "Next party" cycles through the five, "Begin" starts the game with that party (SetupGame.py reads
+# "Next party" cycles through the six (it opens on party 6, DS1's own default party: task
+# ds1-default-party-new-game-pick; the five made-up ones stay selectable), "Begin" starts the game with that party (SetupGame.py reads
 # Start.Party), "Back" returns to the menu. "Create characters" opens DSCharGen (task chargen-hub;
 # SetupGame.py reads Start.CustomParty). "Load saved game" (enabled when GemRB has saves) turns the picker into
 # a load view, one save at a time (task start-menu-load-game). "Options" (a text button beside the stone ones:
@@ -14,7 +15,7 @@ import GemRB
 from GUIDefines import *
 
 Name = "Jora the Seeker"   # the demo protagonist's name (harness scenarios with "party": 0, SetupGame.py)
-Party = 1                  # the chosen pregen party (dsparty.2da row)
+Party = 6                  # the chosen pregen party (dsparty.2da row); 6 = DS1's default party, shown first
 CustomParty = None         # list of DSCharGenRules draft dicts when starting a custom party
 
 START_ID, QUIT_ID, LOAD_ID, CUSTOM_ID, OPTIONS_ID = 0, 1, 2, 5, 8   # the DS1 menu (start.chu) + Options

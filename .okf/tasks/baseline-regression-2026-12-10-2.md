@@ -3,11 +3,11 @@ type: task
 title: 'DS1 baseline regression: walk_jog_toggle now fails on main'
 description: 'main''s DS1 baseline lost 1 scenario(s) that passed before; merged since: baseline-regression-2026-12-10-1, ui-portrait-column, library-runner-creature-equipment, ds2-submap-table.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
-touches: []
+touches: [gemrb/GUIScripts/darksun/DSPortraitColumn.py]
 tags: [testing, regression, baseline]
 verify: [walk_jog_toggle]
 generated:
@@ -20,6 +20,12 @@ generated:
 **Opened (mainbuild, 2026-12-10):** the baseline `harness.py --all` run on main
 found scenarios failing that passed in the previous baseline. Each merge passed its targeted `--gate` receipt before
 merging; main's post-merge full suite caught the regression.
+
+**Result (2026-12-10):** not a flake (reran: `Always Run 1 after one R`). Cause: ui-portrait-column's new
+`PORTWIN` is the front window, so `WindowManager::GetFocusWindow` sent it the R key and GameControl's KeyMap never
+saw it. Fixed in `DSPortraitColumn.Open` with `win.SetEventProxy(GUICommon.GameControl)` (as stock `Container.py`):
+`walk_jog_toggle` passes again. `ui_portrait_column` fails on main too (double click never runs OnDoublePress), filed
+as suite-fix [ui-portrait-column-double-click](/tasks/ui-portrait-column-double-click.md).
 
 ## Context
 - Lost scenarios: `walk_jog_toggle`
