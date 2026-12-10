@@ -3,7 +3,7 @@ type: task
 title: 'DS1 default party: PSP maximum 39 52 31 37'
 description: 'Once the PSP pool exists, give DS1''s default party the captured PSI maxima (parties.txt party 6 `psp`) and check them in ds1_default_party.'
 status: draft
-task_state: open
+task_state: done
 parent: ds1-starting-party-vs-captures
 priority: 6
 size: S
@@ -34,3 +34,7 @@ generated:
 ### Finish refusal 1 (2026-12-10)
 
 Reason: REFUSED conflict .okf/gameplay/character-rules.md REFUSED conflict .okf/tasks/index.md ds1-default-party-psp: merge conflict in .okf/gameplay/character-rules.md, .okf/tasks/index.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/gameplay/character-rules.md CONFLICT (content): Merge conflict in .okf/gameplay/character-rules.md Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Automatic merge failed; fix conflicts and then commit the result.
+
+Merged main after refusal 1 (character-rules.md: kept main's DS2 portrait text and this task's PSP line; board regenerated).
+
+Result: DS1 default party gets PSP maxima 39 52 31 37 via parties.txt `psp` -> dspregen.2da -> DSPsionics.SetMaxPSP; `ds1_default_party` proves it.
