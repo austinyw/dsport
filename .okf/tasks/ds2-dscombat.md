@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: DSCOMBAT picks DS2 spells'
 description: 'DSCOMBAT (tools/dscombat.py) rolls SpellWeights for DS1''s 18 set spells by DS1 SPIN id. DS2 casters now memorise DS2 ids (DSSP<DS2 id>), so DS2 needs its own weights and resrefs for the spells in its 13 sets.'
 status: draft
-task_state: in-progress
+task_state: open
 priority: 4
 size: M
 depends_on: [/tasks/ds2-spell-spl.md]
@@ -54,3 +54,9 @@ The part of "Done when" moved here from ds2-spell-effects can't be met while the
 1. Follow the exe: these spells stay uncast, and that part of "Done when" is dropped.
 2. Port decision: give them a weight (and give heals an ally target), so the scenario can show them.
 Before choosing, it may be worth tracing whether DS2 has a separate heal-an-ally path (caller of `0x5ee07`). That trace, and the ally-heal block, are filed as [ds2-ai-heal-ally](/tasks/ds2-ai-heal-ally.md).
+
+## Finish
+
+### Finish refusal 1 (2026-12-10)
+
+Reason: REFUSED task-state ds2-dscombat ds2-dscombat: merge refused (nothing merged): task ds2-dscombat: task_state is 'in-progress' on the branch; it must not reach main as that. Set `task_state: done` and add a Result line (or needs-user / open with the reason), commit in the worktree, then finish again.
