@@ -1,6 +1,6 @@
 {
   "name": "start_menu",
-  "about": "The DS1-style start menu (task startup-menu): start.chu over dstitle.png (the CINE.GFF title card at 2x) with DS1's four menu entries as DSSTART stone buttons (START GAME 0, CREATE CHARACTERS 5, LOAD SAVED GAME 2 disabled, EXIT TO DOS 1). Start game -> the party picker under the title card; Next party shows party 2; Back returns to the menu; Start game -> Begin starts the game with Start.Party 2 (the harness then creates its own scenario party, DSHarness.ScenarioParty). Shots: menu, picker.",
+  "about": "The DS1-style start menu (task startup-menu): start.chu over dstitle.png (the CINE.GFF title card at 2x) with DS1's four menu entries as DSSTART stone buttons (START GAME 0, CREATE CHARACTERS 5, LOAD SAVED GAME 2 disabled, EXIT TO DOS 1). Start game -> the party picker under the title card, opening on party 6 (DS1's own default party, task ds1-default-party-new-game-pick); Next party wraps to party 1; Back returns to the menu; Start game -> Begin starts the game with Start.Party 1 (the harness then creates its own scenario party, DSHarness.ScenarioParty). Shots: menu, picker.",
   "start": {
     "area": "D1RG2A",
     "pre_globals": {"DS_AREA": 1042}
@@ -11,9 +11,10 @@
     {"py": "import Start\nw = Start._win['w']\nfor c in Start.MENU_IDS:\n  assert w.GetControl(c).IsVisible(), c\nfor c in Start.PICKER_IDS:\n  assert not w.GetControl(c).IsVisible(), c\nprint('start menu ok')", "time": 200},
     {"shot": "menu"},
     {"press": ["WIN_START", 0]},
-    {"press": ["WIN_START", 4]},
-    {"py": "import Start\nw = Start._win['w']\nt = w.GetControl(Start.TITLE_ID).QueryText()\nassert t == '2. Desert Raiders', t\nassert not w.GetControl(Start.START_ID).IsVisible(), 'menu hidden'\nprint('picker ok')", "time": 200},
+    {"py": "import Start\nw = Start._win['w']\nt = w.GetControl(Start.TITLE_ID).QueryText()\nassert t == '6. Default Party', t\nassert not w.GetControl(Start.START_ID).IsVisible(), 'menu hidden'\nprint('picker opens on the default party')", "time": 200},
     {"shot": "picker"},
+    {"press": ["WIN_START", 4]},
+    {"py": "import Start\nw = Start._win['w']\nt = w.GetControl(Start.TITLE_ID).QueryText()\nassert t == '1. Slaves of the Pens', t\nprint('next party wraps to 1')", "time": 200},
     {"press": ["WIN_START", 7]},
     {"py": "import Start\nw = Start._win['w']\nassert w.GetControl(Start.START_ID).IsVisible() and not w.GetControl(Start.BEGIN_ID).IsVisible(), 'back to menu'\nprint('back ok')", "time": 200},
     {"press": ["WIN_START", 0]},
@@ -21,6 +22,6 @@
   ],
   "steps": [
     {"wait": 800},
-    {"py": "import Start\nassert Start.Party == 2 and Start.CustomParty is None, (Start.Party, Start.CustomParty)\nprint('Begin started the game with party 2')", "time": 400}
+    {"py": "import Start\nassert Start.Party == 1 and Start.CustomParty is None, (Start.Party, Start.CustomParty)\nprint('Begin started the game with party 1')", "time": 400}
   ]
 }
