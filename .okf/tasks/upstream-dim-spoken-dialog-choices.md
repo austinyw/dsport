@@ -4,7 +4,7 @@ title: 'Dim dialog choices already picked (GemRB issue #1245)'
 description: 'Implement gemrb/gemrb#1245 upstream: SelectOption gets its own colour, DialogHandler remembers chosen transition strrefs per dialog for the session and dims them, behind a new GUIEnhancements bit (128); branch, verification on stock games, and PR drafts.'
 status: draft
 task_state: open
-priority: 8
+priority: 4
 size: M
 depends_on: []
 touches: [.okf/tasks/upstream-dim-spoken-dialog-choices.md]
@@ -20,10 +20,17 @@ generated:
 **Decision (user, 2026-12-08):** take this upstream for the port's sake. Low priority. The port does not need it to
 work. It helps players in Dark Sun's "ask another question" dialog loops. Once a GemRB release has it, we turn it on
 by adding the bit to the `GUIEnhancements` value `build_game.write_cfgs` writes (31 today).
+**Update (user, 2026-12-10):** raised to P4, a feature the user wants. Track choices for the session only: saving
+them (as game variables or a save-folder file) was weighed and dropped.
+**Opt-in (user, 2026-12-10):** lynx's comment means it must be a player *option*, not a universal change, because
+players complain when GemRB differs from the original. So: off by default (do not add the bit to the
+`InterfaceConfig.h` default or to `unhardcoded/shared/defaults.ini`), turned on by the checkbox or the cfg. Say so
+in the PR. If a maintainer asks for it on by default, that is their call. The port turns it on in our own cfg.
 
 ## Goal
 With the new `GUIEnhancements` bit set, a dialog choice the player already picked in this session shows in a dimmed
-colour the next time the same dialog offers it. With the bit clear, nothing changes.
+colour the next time the same dialog offers it. With the bit clear, nothing changes. The bit is clear by default:
+a player opts in from the GUI enhancements options window or the cfg.
 
 ## Context
 Issue: https://github.com/gemrb/gemrb/issues/1245 (lynxlynxlynx, 2021, open, no PR). Maintainer comments:
