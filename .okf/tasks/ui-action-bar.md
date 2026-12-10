@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: BG2-style action bar in DS art'
 description: 'The bottom action bar (attack, guard, talk, quick weapons, quick spells and psionics, special abilities) in the chosen layout and DS art. Layout (user, 2026-12-06): mockup A, BG2 columns: the action bar right of the message log in the bottom panel, see [UI mix](/ideas/ui-mix.md) "Layout mockups".'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
@@ -33,6 +33,8 @@ The in-game UI today is mostly the GemRB demo's placeholder ([Dark Sun way or Ge
 The window or bar works through the real buttons in a scenario, a shot shows the DS look, and all scenarios pass.
 
 **Result (2026-12-10):** done. `DSActionBar.py`: mockup A's 2 x 5 bar of DS ICONs (talk, melee, missile, guard, abilities chooser; quick spells 1-3, stop, pause) as controls 100-109 at the right end of MSGWIN, which `DSDialogUI` makes 190 px high in the `DSUIMix.Frame` stone (hidden in dialogs). Scenario `ui_action_bar` (PASS): layout, quick spell 1 follows the selected PC, chooser opens and closes by real presses, melee press + click on the hostile drummer makes Player1 (Torvak) attack it, dialog layout hides the bar. Fix found on the way: closing the chooser inside the press handler left the next attack click doing nothing (2 of 2 FAIL; close from a `py` step PASS); it now closes on a 1 ms timer (pitfalls.md). Follow-ups: [ds1-quick-weapon-slots](/tasks/ds1-quick-weapon-slots.md), [psionic-power-icons](/tasks/psionic-power-icons.md).
+
+**Result after Verifier fail 1 (2026-12-10):** done. (1) `psionics_psp_pool` failed because the branch predated main's fix 993d9902 (baseline-regression-2026-12-10-1); main merged in, it passes in the full DS1 run. (2) After the merge, main's in-game (SDL) harness input made `ui_action_bar`'s attack click fail again 2 of 2 (combat showed no Torvak -> Drummer attack; the same scenario without the chooser steps PASSED); `_close_abilities` now also focuses GAMEWIN after `Close()`: 3 of 3 PASS (pitfalls.md entry extended). (3) Full suites on this branch: DS1 `--all -j4` 175/176, DS2 `--all --ds2 -j4` 36/37 (quarantined 2/2). The one failure in each also fails on main, with the same messages, in main's own runs at 07:04 and 07:06: `ui_portrait_column` step 9 "no inventory window after the double click" (open suite-fix task [ui-portrait-column-double-click](/tasks/ui-portrait-column-double-click.md)) and `ds2_exit_d2rg01` "Exit0 takes the party to D2RG32" (open task [ds2-exit-walk-in](/tasks/ds2-exit-walk-in.md)). Neither scenario touches the action bar.
 
 ## Verifier
 
