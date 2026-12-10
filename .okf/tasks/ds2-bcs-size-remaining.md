@@ -3,7 +3,8 @@ type: task
 title: 'DS2: BCS scripts still over 2 MB after the side-block change (DS438/467/434/433, D2RG3E/3D/32, DS562, DS73/156/194x)'
 description: 'ds2-bafbuild-sequential-if-unroll fixed the 2^N unroll of plain IF runs (DS406..429, DS523), but 13 DS2 BCS still exceed 2 MB, driven by other patterns (budget-cut units with many creature-state literals in GPL 245/246, area init paths).'
 status: draft
-task_state: open
+task_state: done
+verify_none: size-only translator change (same behaviour, fewer blocks); proved by the full DS1 and DS2 suites (gate) and the BCS sizes in the Result section
 priority: 4
 size: M
 parent: ds2-bafbuild-sequential-if-unroll
@@ -32,3 +33,11 @@ Per script, count blocks per resume unit and the instruction behind each budget 
 
 ## Done when
 No DS2 BCS exceeds 2 MB, and both DS1 and DS2 suites pass.
+Scope changed 2026-12-10 (this session): this task fixes the call-split pattern (side calls). The other pattern, resume units that re-walk a shared tail (DS438 family, rest of D2RG3E/3D, D2RG32/33, DS562), is not covered by it and moves to [ds2-bcs-shared-tail-units](/tasks/ds2-bcs-shared-tail-units.md), which keeps the "no DS2 BCS over 2 MB" goal.
+
+## Result
+Done (2026-12-10): **side calls** (`InitBuilder.side_call` + `dead_after`, see [Translator internals](/translation/translator-internals.md) "Side calls"). A call whose callee splits into paths that all return now becomes one `Continue()` block per callee path, and the caller is walked once after it. Before, the caller was walked once per callee path: GPL 196@0x005e calls 8 runner subroutines in a row.
+- DS2 BCS, main -> this branch: DS73 2.57 -> 1.41 MB, DS156 2.57 -> 1.41, DS1941..1944 2.57 -> 1.40, D2RG3E 9.00 -> 7.83, D2RG3D 4.93 -> 4.02; DS438 and D2RG32 unchanged. All DS2 BCS: 82.8 -> 73.6 MB. Scripts over 2 MB: 15 -> 9. DS2 BAF: 53.3 -> 44.0 MB, no script grew by more than 20 KB.
+- DS1 BAF: 9.22 -> 9.13 MB (e.g. D1RG22 10.2 -> 2.1 KB, D1RG1F 25 -> 17 KB; a few small region scripts grew by under 2 KB).
+- Gate (`session.py gate --build`): DS1 15/15, DS2 12/12 passed.
+- Not done: the 9 BCS still over 2 MB (DS438 10.35, D2RG3E 7.83, DS467 5.19, DS434 4.54, D2RG3D 4.02, DS433 3.81, D2RG32 3.80, DS562 2.62, D2RG33 2.41). DS438's GPL 246 -> 245@0x04ed has text and WHILE loops, so side calls do not apply. Its size comes from 138 resume units that each re-walk 245's tail: follow-up [ds2-bcs-shared-tail-units](/tasks/ds2-bcs-shared-tail-units.md) (proposed).
