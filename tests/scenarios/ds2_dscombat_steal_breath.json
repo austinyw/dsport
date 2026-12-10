@@ -1,0 +1,22 @@
+{
+  "name": "ds2_dscombat_steal_breath",
+  "about": "A set-8 DS2 caster casts Steal Breath at the party through its combat script, and the Silence lands (task ds2-dscombat, user's answer option 2; port decision: DS2 DSUN.EXE gives Steal Breath 143 SpellWeight 0, the port 30, tools/dscombat.py DS2_PORT_WEIGHTS). In D2RG32 a hostile set-8 Templar (D1C00192, EA ENEMY; memorises Cause Light Wounds 119 w10, Magic Stone 122 w6, Steal Breath 143 w30, Bestow Curse 159 w30, Cause Serious Wounds 172 w30, the rest weight 0) is created near the party. Its DSCOMBAT rolls the weights once a round and casts the winner with SpellRES at the nearest enemy, adding 1 to GLOBAL DSC<id>. Steal Breath (DSSP143: opcode 38, can't cast, 3 rounds, no save) then silences a party member (STATE_SILENCED). On main before ds2-ai-heal-apply, 143 weighed 0 and was never cast.",
+  "covers_existing": "ds2-ai-heal-apply already gave Steal Breath its port weight on main; this checks ds2-dscombat's success test (set-8 caster, Silence lands), which no scenario covered",
+  "game": "ds2",
+  "timeout": 120,
+  "steps": [
+    {"wait": 500},
+    {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
+    {"do": "CreateCreatureObjectOffset(\"D1C00192\",Player1,[200.0])", "who": 1, "time": 1000},
+    {"expect": "Allegiance(\"DS192\",ENEMY)", "label": "the set-8 Templar (D1C00192) is hostile"},
+    {"until": "GlobalGT(\"DSC143\",\"GLOBAL\",0)", "timeout": 80000},
+    {"wait": 2500},
+    {"shot": "ds2_dscombat_steal_breath"},
+    {"expect": "GlobalGT(\"DSC143\",\"GLOBAL\",0)", "label": "the Templar cast Steal Breath (port weight 30; DS2's exe weight 0)"},
+    {
+      "py": "import GemRB\nfrom ie_stats import IE_STATE_ID\nsil = [p for p in range(1, GemRB.GetPartySize() + 1) if GemRB.GetPlayerStat(p, IE_STATE_ID) & 0x1000]\nprint('DSHARNESS silenced', sil)\nassert sil, 'no party member is silenced (STATE_SILENCED 0x1000)'",
+      "label": "and a party member is silenced (Steal Breath: can't cast, 3 rounds)"
+    },
+    {"py": "import GemRB\nprint('DSHARNESS casts', {s: GemRB.GetGameVar('DSC%03d' % s) for s in (119, 122, 143, 159, 172)})"}
+  ]
+}
