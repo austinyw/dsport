@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at fe1b26bb: **1568** untranslated GPL sites (no change since 5c8f77b2); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at fe1b26bb: **4403** untranslated GPL sites (no change since 6ab075eb); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 762 of 986 tasks done (+16 done, +24 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 763 of 987 tasks done (+17 done, +25 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -499,6 +499,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Centre the pause menu's label and button texts](pause-menu-text-centering.md) - DSPauseMenu texts sit ~30 px left of their controls' centres (likely DSFONT drawn at 2x but measured at 1x). (P3, S)
 * [Give the party characters real Dark Sun sprites](pc-animation.md) - The PCs still use the GemRB demo animation 0xC800 (CHMB1) with stand-only placeholders for every other stance, so a dead or sleeping PC stands upright; convert the DS1 party sprites into a PC animation. (P3, L)
 * [pdf_index.py: read the tabletop PDFs from the workspace root, skip a damaged PDF](pdf-index-root-folder.md) - The user moved "2e pdfs" to D:\Downloads\gemrb\ and added the 2e Player's Handbook and core books; pdf_index.py looked in dsport\ and aborted on one damaged PDF. (P3, XS)
+* [pdf_index.py: read PDFs in subfolders of "2e pdfs" (Dregoth Ascending had no text)](pdf-index-subfolders.md) - The three Dregoth Ascending PDFs sit in their own subfolder, and pdf_index.py only listed the top level, so they had no per-page text; it now walks subfolders. (P3, XS)
 * [Phase 4: Dark Sun rules and UI](phase-4-rules-ui.md) - Epic: DS rules under BG2-style interpretation, the mixed original/BG2 UI, sidebars, action bar, hotkeys. (P3, L)
 * [Phase 5: Dark Sun 2](phase-5-ds2.md) - Epic: port DS2, including importing characters from a finished DS1 game. (P3, L)
 * [Phase 6: new art](phase-6-art.md) - Epic: replace placeholder upscaled art. (P3, L)

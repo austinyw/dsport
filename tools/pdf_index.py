@@ -3,7 +3,8 @@
     python tools/pdf_index.py [--force]
     python tools/pdf_index.py --monster-list      markdown list of the stat-block pages (from the index)
 
-Reads   ROOT/2e pdfs/*.pdf (the workspace root, outside the repo; third-party: never commit them or their text)
+Reads   ROOT/2e pdfs/**/*.pdf, subfolders included (the workspace root, outside the repo; third-party:
+        never commit them or their text)
 Writes  MAIN/work/2e-text/<book-slug>/p####.txt   one file per page (pdftotext -layout)
         MAIN/work/2e-text/index.txt                one line per hit: book<TAB>page<TAB>kind<TAB>caption
 Both live in the main checkout so every worktree shares one copy. A book is re-extracted only when
@@ -156,6 +157,16 @@ def monster_list():
                 print('- p%s %s' % (r[1], r[3]))
 
 
+def find_pdfs():
+    """Relative paths of every PDF under PDFS, subfolders included (a multi-part book such as
+    Dregoth Ascending sits in its own folder); the slug comes from the file name alone."""
+    found = []
+    for root, dirs, names in os.walk(PDFS):
+        dirs.sort()
+        found += [os.path.relpath(os.path.join(root, n), PDFS) for n in names if n.lower().endswith('.pdf')]
+    return sorted(found, key=lambda rel: (os.path.dirname(rel) != '', rel.lower()))
+
+
 def main():
     if '--monster-list' in sys.argv:
         return monster_list()
@@ -165,13 +176,15 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     total_p = total_h = 0
     scanned = []
+    pdfs = find_pdfs()
+    slugs = [slug(os.path.basename(rel)) for rel in pdfs]
+    dupes = sorted({s for s in slugs if slugs.count(s) > 1})
+    if dupes:
+        sys.exit('two PDFs share a slug (rename one): %s' % ', '.join(dupes))
     with open(INDEX, 'w', encoding='utf-8', newline='\n') as out:
-        for name in sorted(os.listdir(PDFS)):
-            if not name.lower().endswith('.pdf'):
-                continue
-            book = slug(name)
+        for rel, book in zip(pdfs, slugs):
             dest = os.path.join(OUT, book)
-            extract(os.path.join(PDFS, name), dest, force)
+            extract(os.path.join(PDFS, rel), dest, force)
             files = sorted(os.listdir(dest))
             if not files:
                 continue
@@ -182,8 +195,7 @@ def main():
             if with_text < len(files) // 2:
                 scanned.append(book)
             print('%-40s pages %4d  text %4d  hits %5d' % (book, len(files), with_text, hits))
-    print('total: %d books, %d pages, %d index lines -> %s' % (
-        len([n for n in os.listdir(PDFS) if n.lower().endswith('.pdf')]), total_p, total_h, INDEX))
+    print('total: %d books, %d pages, %d index lines -> %s' % (len(pdfs), total_p, total_h, INDEX))
     if scanned:
         print('mostly without a text layer (OCR needed): ' + ', '.join(scanned))
 
