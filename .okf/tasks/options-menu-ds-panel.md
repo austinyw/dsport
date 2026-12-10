@@ -3,7 +3,7 @@ type: task
 title: 'Options menu: a Dark Sun options panel with rows'
 description: 'Replace the placeholder Options view (the pause window''s four buttons) with a DS1-styled options panel that has room for more settings rows (sound, difficulty, walk/jog).'
 status: draft
-task_state: in-progress
+task_state: done
 parent: options-menu-display
 priority: 5
 size: M
@@ -30,3 +30,5 @@ Follow-up of [options-menu-display](/tasks/options-menu-display.md).
 
 ## Done when
 The Options panel looks like DS1's, holds the display rows and leaves rows for the planned settings; the scenario passes with all others.
+
+Result (2026-12-10): done. Options in the Esc menu now hides the menu and opens `dsopts.chu` window 0 (`DSOptionsPanel.py`; CHU by `tools/optionsui.py`, background `dsoptwin.png` built in Stage A for DS1 and DS2 from the game's dialog-panel stone, nine-sliced, with a dark slot per row and a caption strip as in DS1 capture 021). Six rows: name label + stone value button (DSDLGBTN); row 0 Display mode FULL/WINDOW, row 1 Interface scale <height>; rows 2-5 hidden, their empty slots waiting for sound, music, difficulty, walk/jog. Back or Esc returns to the menu. `options_display` updated to the panel and PASSes (shot `scaled`: the panel with the caption 'Scale 768 at next start'). Follow-up: [options-sound-volume-rows](/tasks/options-sound-volume-rows.md) (proposed). Pitfall met: `AddAlias` with the CHU's own name fails ('ref cannot be null'), since LoadWindow already registers (name, 0).
