@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: BITSNOOP conditions (53 sites)'
 description: 'Conditions on BITSNOOP outside the class-mask form that skill-checks.md maps: 121 lines assumed true, 10 bodies skipped.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 size: M
 depends_on: []
@@ -37,3 +37,9 @@ The group shrinks (before/after count from `tools/todo_summary.py ds1` in the re
 - **Count**: `todo_summary.py ds1` group "condition on command BITSNOOP" 53 -> 15; all sites 1568 -> 1530 (assumed true 548 -> 510). Dialog sources +3% (120.5 MB -> 124.0 MB; G1870250 1.0 -> 2.4 MB, both branches of its gnum[72] tests are now kept).
 - **Scenario** `bitsnoop_gnum_bit`: S179C716 with GN072 = 8 reaches s168 (bit 4 clear); `--prove` FAIL on main, PASS here.
 - **Not expressible (left)**: 15 sites. `obj_special(0x28).0, 1` after `RANGE(gname[5], NUMTONAME(gnum[59]))` (GPL 74@0x0621/0x0659) and `obj_special(0x27).0, 1` in GPL 114/138 talk handlers: the object is computed or the owner is not a door, so `door_of` finds no door; `obj_special(0x26).71.35-37, 512` (GPL 210, field meaning unknown) and `.17, 512` (GPL 119); a mask from a local the engine computed (`lnum[1]`/`lnum[3]`, GPL 187). Follow-up for the object-flag forms: [gap-bitsnoop-object-flags](/tasks/gap-bitsnoop-object-flags.md).
+
+## Finish
+
+### Finish refusal 1 (2026-12-10)
+
+Reason: REFUSED receipt-missing ds2 REFUSED verify-missing gap-cond-bitsnoop gap-cond-bitsnoop: merge refused (nothing merged), the suite gate (finish-suite-gate): ds2: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\gap-cond-bitsnoop\build\receipt-ds2.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate gap-cond-bitsnoop --ds2` in the worktree (after its build), commit, then finish again task gap-cond-bitsnoop has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
