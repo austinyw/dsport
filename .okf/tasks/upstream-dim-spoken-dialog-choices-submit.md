@@ -37,4 +37,4 @@ and set this task `done`. Review rounds are handled inline, not as new tasks.
 The PR link is recorded in GemRB reference.
 
 ## All-games test (2026-12-10)
-Tested on BG1, BG2, IWD and IWD2 (each game's own looping dialog, master and the fix, bit on and off): the picked reply is grey only with the bit set and the fix. PR text has a table per game. PST is not tested: a second PC crashes the start area, and Morte's opening dialog blocks others; a user save past the opening is needed. Details: `D:\Downloads\gemrb\pr-text\test-plan-2026-12-10.md`.
+Tested on BG1, BG2, IWD and IWD2 (each game's own looping dialog, master and the fix, bit on and off): the picked reply is grey only with the bit set and the fix. PR text has a table per game. PST tested later the same day without a save (leave AR0202 before Morte's opening, the stock SOEGO speaks `DDRNGHGD`): option-red px 1904 -> 1682 with the fix and bit on, unchanged with the bit off and on master; the send-ready PR text has the PST row. All 5 games done. Details: `D:\Downloads\gemrb\pr-text\test-plan-2026-12-10.md`.
