@@ -42,11 +42,12 @@ def CreateParty(party):
 		slot += 1
 		GemRB.CreatePlayer(T.GetValue(r, 1, GTV_STR), slot | 0x8000)   # exportable
 		DSCharGenRules.SetPCVoice(slot)                                   # by the CRE's sex
-		psp = T.GetValue(r, "PSP")
+		pspcol = T.GetColumnIndex("PSP")
+		psp = T.GetValue(r, pspcol)
 		if psp:                                                           # a stored PSP maximum (DS1's default party)
 			import DSPsionics
 			DSPsionics.SetMaxPSP(slot, psp)
-		for c in range(T.GetColumnIndex("PSP") + 1, T.GetColumnCount()):
+		for c in range(pspcol + 1, T.GetColumnCount()):
 			spl = T.GetValue(r, c, GTV_STR)
 			if spl != "*":
 				GemRB.LearnSpell(slot, spl, 0)
