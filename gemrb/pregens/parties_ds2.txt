@@ -15,9 +15,13 @@
 # DS2's Create party starts empty and offers no pre-made parties; a game started with an empty party gets one default
 # party, Ar'Anda, Terrannus, Thy'rokh, Gerakis in party slots 1-4. So this file holds that one party, in that order.
 # The other six roster members (Frin'kal'kan, Bzz'klkd'ng, Clk'whrr, Meggyn, Zontorra, Borzak) are not in it.
-# Portraits: still the port's picks. DS2 gives a PC no face portrait: its party list shows the small standing figure
-# (the party figures, OJFF 300-313) and the inventory a full-figure picture; RESOURCE.GFF PORT (D2Pnnn) holds only
-# 72x72 faces for dialog speakers, none of them these PCs (task ds2-pc-figure-portraits).
+# Portraits: D2Pnnn faces from DS2's RESOURCE.GFF PORT (72x72 dialog-speaker faces), picked by the port to look like
+# each PC's DS2 figure. DS2 gives a PC no face: its party list shows the small standing figure (OJFF 300-313) and the
+# inventory a full-figure picture (RESOURCE.GFF BMP 20000-20013, one per race and sex); the user chose a face, not
+# that figure, and chargen offers every face whatever the race or sex (port-decisions "DS2 portraits",
+# task ds2-pc-figure-portraits). Ar'Anda 043 (red hair), Terrannus 116 (purple headband), Gerakis 037 (bald, heavy
+# brow). PORT holds no thri-kreen face (its non-human faces are lizard and serpent heads), so Thy'rokh wears 066, the
+# nearest: a yellow non-human head with large dark eyes.
 # Also the port's picks (proficiencies cover the carried weapons): the proficiencies and thief skills (the 66-byte record holds neither, ds2-roster-spells-records).
 # Elemental clerics, druids and rangers are the port's plain cleric, druid and ranger.
 # items    the CHAR RDFF's item records (23 bytes, as OBJEX's: -id = the OBJEX RDFF, so DI<id>.ITM; last byte = the
@@ -43,7 +47,7 @@ party: "Default Party"
   spells: [1, 4, 9, 12, 14, 18, 25, 28, 30]
   align: "CN"
   stats: [18, 21, 17, 18, 18, 18]
-  portrait: "D2P005"
+  portrait: "D2P043"
   psp: 96
   ac: 10
   items: [["DI00633", 9], ["DI00612", 10], ["DI00705", 11], ["DI00810", 1]]
@@ -61,7 +65,7 @@ party: "Default Party"
   thac0: 16
   align: "LG"
   stats: [19, 17, 18, 12, 19, 18]
-  portrait: "D2P004"
+  portrait: "D2P116"
   psp: 31
   ac: 9
   items: [["DI00633", 9], ["DI00842", 2], ["DI00810", 1], ["DI00815", 3], ["DI00820", 21]]
@@ -78,7 +82,7 @@ party: "Default Party"
   thac0: 15
   align: "TN"
   stats: [19, 21, 19, 16, 19, 15]
-  portrait: "D2P030"
+  portrait: "D2P066"
   psp: 33
   hp_now: 47
   ac: 5
@@ -96,7 +100,7 @@ party: "Default Party"
   thac0: 14
   align: "CG"
   stats: [24, 15, 22, 13, 15, 14]
-  portrait: "D2P006"
+  portrait: "D2P037"
   psp: 27
   ac: 9
   items: [["DI00675", 9], ["DI00633", 10], ["DI00811", 1], ["DI00821", 21]]
