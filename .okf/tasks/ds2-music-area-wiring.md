@@ -3,7 +3,7 @@ type: task
 title: 'DS2 music: give each DS2 area its playlists'
 description: 'Once DS2 areas are built, run tools/ds2music.py in the DS2 build and point each area''s day/night and battle song slots at its ds2r/ds2x and ds2b playlists; prove it with a scenario.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: S
 depends_on: [/tasks/ds2-start-new-game.md, /tasks/ds2-music-director.md, /tasks/harness-silent-audio.md]
