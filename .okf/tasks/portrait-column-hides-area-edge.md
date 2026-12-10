@@ -1,0 +1,37 @@
+---
+type: task
+title: 'Portrait column hides the right 86 px of every area'
+description: 'The 150 px portrait column overlays GameControl, but the view only scrolls 64 px past an area edge, so exits and creatures at an area east edge sit under the column (D2RG01 Exit0: 10 of its 94 px are clickable).'
+status: draft
+task_state: proposed
+priority: 2
+size: S
+depends_on: []
+parent: suite-fix-dummy-input-keys
+touches: [gemrb/GUIScripts/darksun/DSPortraitColumn.py, tests/scenarios]
+tags: [ui, portrait-column, ds1, ds2]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-10T12:00:00Z
+---
+
+# Portrait column hides the right edge of areas
+
+## Goal
+A player can see and click everything up to an area's east edge while the portrait column is open.
+
+## Context
+- Found by suite-fix-dummy-input-keys (2026-12-10): `ds2_exit_d2rg01` clicked Exit0 at area x 6090 and the press went to portrait PC 4 (`[DSPortraitColumn] press PC 4` in run.log). The scenario's runs failed from the first one after 3c0779da (ui-portrait-column) and passed before it.
+- The numbers: `GameControl::MoveViewportTo` (0.9.5, `core/GUI/GameControl.cpp`) clamps the view origin to `mapsize.w - viewport.w + 64`, so the area's east edge is drawn at screen x `w - 64`. The column (`DSPortraitColumn.Open`) covers `w - 150 .. w`, so the last 86 area px are under it at any resolution. D2RG01 (6144 wide) Exit0 is x 6048-6141, and only 6048-6057 is visible. The scenario now clicks x 6052.
+- The bottom edge has the same issue with the 230 px bottom panel, unless the message-window offset in `MoveViewportTo` already covers it (check).
+
+## Why it matters
+The overlay makes edge exits nearly impossible to click (D2RG01's road to Tyr), and the same goes for any edge exit in DS1 or DS2.
+
+## Approach (needs the user's choice)
+- (a) Shrink GameControl's frame by `COL_W` while the column is open, so the view clamps to the visible width. The map then stops at the column (BG2 look).
+- (b) Keep the overlay and give the column a hide toggle.
+- (c) Accept it, and move edge exits inward in conversion.
+
+## Done when
+The chosen fix is in. A scenario clicks D2RG01 Exit0 at x 6120 and reaches D2RG32, and `ds2_exit_d2rg01` can go back to its centre click.

@@ -1,0 +1,26 @@
+{
+  "name": "ds2_missile",
+  "runner": "lib",
+  "about": "DS2 REQUEST 47/46 PROJECTILE_TARGET + MISSILE (task ds2-missile-visuals, .okf/reference/ds2-request-codes.md rows 46/47): D2RG3A's area init with GF225 and GF253 set and GF276/GF244 clear runs GPL 89@0x0066/0x0075, REQUEST(47, gname[7], 125093, 125093) then REQUEST(46, 9999, 117095, 1108027): spell record 27 (Fireball) has no cast effect and missile object 8105, so actions.ds2_missile plays the one-shot missile BAM D1M08105 at cell (125, 93) = [6024.4488]. The action must run (debugmode 8 logs every executed action) and GemRB must not log 'Failed to create effect'. GemRB logs the action by its signature only; every CreateVisualEffect in D2RG3A.baf is this missile.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG3A",
+    "pos": [5928, 4488],
+    "pre_globals": {
+      "GF225": 1,
+      "GF253": 1,
+      "GF276": 0,
+      "GF244": 0,
+      "PD2RG3A": 0
+    }
+  },
+  "timeout": 90,
+  "debugmode": 8,
+  "steps": [
+    {"until": "Global(\"GF276\",\"GLOBAL\",1)", "timeout": 20000},
+    {"expect": "Global(\"GF276\",\"GLOBAL\",1)", "label": "D2RG3A's init block (GPL 96/89) ran"},
+    {"wait": 3000, "label": "CreateVisualEffect runs a few actions after SetGlobal GF276; the lib runner reads only log lines printed before RUN end"},
+    {"log": "Action: \\d+ createvisualeffect\\(", "label": "MISSILE: the init block ran CreateVisualEffect (D1M08105)"},
+    {"no_log": "Failed to create effect", "label": "the missile BAM loaded"}
+  ]
+}
