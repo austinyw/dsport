@@ -6,6 +6,8 @@
 # fourth made like them), control 0 always the Esc one; a view with fewer hides the rest:
 #   main: Resume / Save game / Options / Quit      quit: Back / Main menu / Exit game
 #   options: Back / Mode: full|window / Scale: <height>  (DSOptions; task options-menu-display)
+#            / Easy|Balanced|Hard|Hideous game  (the difficulty; task difficulty-settings; "Game: Balanced"
+#            is too wide for the button and wraps)
 # "Save game" opens the save-name window (dssave.chu window 0, made by tools/savenameui.py: GemRB's
 # GUIScripts cannot create a TextEdit) over the menu, its field filled with "Save N" (the first unused
 # N). Save stores the game under the typed name, overwriting the save of that name if there is one (the
@@ -91,7 +93,14 @@ def ShowOptions(title=None):
 		if h != GemRB.GetSystemVariable(SV_HEIGHT):
 			title = "Display\nScale %d at next start" % h
 	_ShowView(title, (("Back", lambda: ShowMain()), ("Mode: " + ("full" if DSOptions.IsFullScreen() else "window"), ToggleFullScreen),
-	                  ("Scale: %d" % h, NextScale)))
+	                  ("Scale: %d" % h, NextScale), (DSOptions.DifficultyName() + " game", NextDifficulty)))
+
+
+def NextDifficulty():
+	"""Next difficulty level: applies at once, stored in the cfg (DSOptions.NextDifficulty)."""
+	import DSOptions
+	ok = DSOptions.NextDifficulty()
+	ShowOptions("Difficulty: %s" % DSOptions.DifficultyName() if ok else "Difficulty\nCannot store settings")
 
 
 def ToggleFullScreen():
