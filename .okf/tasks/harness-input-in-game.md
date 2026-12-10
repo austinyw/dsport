@@ -3,7 +3,7 @@ type: task
 title: 'Harness: send clicks, keys and text from inside GemRB, not as Windows messages'
 description: 'The 80 DS1 scenarios with click/key/type/hover steps need a real (hidden) window because harness.py posts Windows messages to it. Injected from DSHarness inside GemRB, they could run on the dummy video driver too, and lose the mouse-garbage flakes.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 size: M
 depends_on: [/tasks/harness-dummy-video.md]
@@ -34,3 +34,9 @@ The click/key/type scenarios pass on the dummy driver with in-game input, the hi
 - **Suites**: DS1 `--all -j4` 170/170 in 801 s, video 159 dummy / 1 hidden (was 107 dummy), all 159 dummy reports say "input in game"; DS2 `--all --ds2 -j4` 33/33 in 208 s, 28 dummy / 0 hidden (was 18).
 - **Still needs a window**: `continue_shown` and `shots_differ` (only `store_window`): they compare screenshots, and GemRB 0.9.5 cannot write its own frame (`WindowManager::GetScreenshot` only feeds the save preview, game window only). A dummy run's plain `shot`s are still skipped with a note. Follow-up proposed: [harness-shots-in-game](/tasks/harness-shots-in-game.md).
 - Docs: play-test-harness "Window handling" (In-game input paragraph), scenario-format `video`/`input` keys.
+
+## Finish
+
+### Finish refusal 1 (2026-12-10)
+
+Reason: REFUSED verify-missing harness-input-in-game harness-input-in-game: merge refused (nothing merged), the suite gate (finish-suite-gate): task harness-input-in-game has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
