@@ -3,11 +3,12 @@ type: task
 title: 'Installer: find GemRB, or download the official release if the player has none'
 description: 'install.py looks for an installed GemRB (at least the port''s minimum version); if none is found it downloads the official GemRB release from GemRB''s GitHub releases, checks its hash and unpacks it in the per-user folder.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 5
 size: M
 depends_on: []
-touches: [tools/install.py, tools/paths.py]
+touches: [tools/install.py, tools/paths.py, tools/gemrb_fetch.py]
+verify_none: 'installer path, not reachable from a gate scenario: gemrb_fetch.py --selftest plus a real fetch, install and launch (see Result)'
 tags: [installer, gemrb]
 generated:
   by: claude-code/claude-opus-5-5
@@ -26,3 +27,12 @@ generated:
 
 ## Done when
 On a Windows account without GemRB, the installer downloads and verifies the official release and the game launches with it; with an older GemRB installed it says the minimum and fetches a current one.
+
+## Result (2026-12-10)
+`tools/gemrb_fetch.py` finds a GemRB (`--gemrb`, the per-user folder `paths.user_data_dir()/gemrb/<ver>`, common places) at least `MIN_GEMRB = (0, 9, 5)`, else downloads the official release. GemRB's GitHub releases carry no binaries (`gh api repos/gemrb/gemrb/releases`), so the assets come from SourceForge `Releases/0.9.5/`, pinned by name, size and SHA-256 (Windows zip, both macOS archives; SourceForge's MD5s matched). Version read from the core library's `GemRB core version v<x>` string. `install.py`: `--gemrb` optional, `--no-fetch`, `--gemrb-archive`. Linux: release URL + `--gemrb` hint (follow-up [installer-gemrb-linux-detect](/tasks/installer-gemrb-linux-detect.md)). Docs: [platform-support](/project/platform-support.md) item 1.
+
+Checked:
+- `gemrb_fetch.py --selftest` ok; real download into `DS_USER_DIR=build/userdir`: 34082506 bytes, hash verified, unpacked, version 0.9.5 read.
+- Older GemRB (fake 0.9.4) in the user folder -> prints the minimum, then fetches; `--gemrb` at 0.9.4 -> exits with the minimum + URL; `--no-fetch` with none -> URL + `--gemrb` hint; tampered archive -> refused with size/hash.
+- `install.py --source "<Dark Sun>"` with no `--gemrb`: `gemrb: found 0.9.5 in build/userdir/gemrb/0.9.5`, exit 0, ends `done: ...\build\userdir\gemrb\0.9.5\gemrb.exe -c ...\darksun-ds1.cfg`.
+- Launch on that stock 0.9.5 + install (`DS_GEMRB`/`DS_OUT`/`DS_WORK`, `--video hidden`): `area_init` and `talk_click_serf` pass. `pregen_party` fails only on DS2 portraits (`D2P012L`), absent from a DS1-only install: filed [installer-ds1-only-pregen-portraits](/tasks/installer-ds1-only-pregen-portraits.md).
