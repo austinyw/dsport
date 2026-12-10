@@ -10,9 +10,13 @@
   "steps": [
     {"until": "!Global(\"PD2RG32\",\"GLOBAL\",0)", "timeout": 20000},
     {"expect": "!Global(\"TU2976\",\"GLOBAL\",1)", "label": "D2RG32's init has started but not yet set TU2976"},
-    {"do": "LeaveAreaLUA(\"D2RG45\",\"\",[2256.650],0)", "time": 100},
+    {"do": "LeaveAreaLUA(\"D2RG45\",\"\",[2256.650],0)", "who": 1, "time": 0},
+    {"do": "LeaveAreaLUA(\"D2RG45\",\"\",[2256.650],0)", "who": 2, "time": 0},
+    {"do": "LeaveAreaLUA(\"D2RG45\",\"\",[2256.650],0)", "who": 3, "time": 0},
+    {"do": "LeaveAreaLUA(\"D2RG45\",\"\",[2256.650],0)", "who": 4, "time": 100},
     {"until": "AreaCheck(\"D2RG45\")", "timeout": 20000},
-    {"wait": 3000},
+    {"wait": 6000},
+    {"expect": "AreaCheckObject(\"D2RG45\",Player4)", "label": "the whole party travelled (a PC left in D2RG32 keeps its script blocks running)"},
     {"expect": "AreaCheck(\"D2RG45\")", "label": "the party is in D2RG45"},
     {"expect": "Global(\"TU2976\",\"GLOBAL\",11)", "label": "D2RG45's death handler 11 (object 2976) is still registered: D2RG32's unfinished init did not overwrite it"},
     {"expect": "!Global(\"PD2RG32\",\"GLOBAL\",0)", "label": "D2RG32's init waits at its resume point while the party is away"}
