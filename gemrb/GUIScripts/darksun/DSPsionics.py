@@ -18,7 +18,8 @@
 #
 # The current points live in the PC's base IE_XPVALUE (a saved CRE V1.0 field; a party member never awards kill
 # XP, Actor::ProcessKillXP), packed with the maximum last seen so a rise of the maximum adds the rise, as DS1's
-# recompute does. The maximum follows DS1's formula from Con, Int, Wis and the levels.
+# recompute does. The maximum follows DS1's formula from Con, Int, Wis and the levels, plus an offset a pregen
+# with a stored maximum gets (SetMaxPSP; DS1's default party, whose captured maxima the formula does not give).
 #
 # Not here (follow-ups): the power check (a failed check pays half), maintenance of kept-up powers, the
 # psionic defence, monsters' pools, Domination's cost by the target's level (charged as its lowest tier, 3).
@@ -28,8 +29,9 @@ from GUIDefines import IE_SPELL_TYPE_INNATE
 from ie_stats import IE_XPVALUE, IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_STR, IE_INT, IE_WIS, IE_CON
 
 TICK_MS = 250
-SET = 0x1000000                   # IE_XPVALUE packing: SET | (max << 12) | current
+SET = 0x1000000                   # IE_XPVALUE packing: (offset + BIAS) << 25 | SET | (max << 12) | current
 MASK = 0xFFF
+OFFSET_SHIFT, OFFSET_MASK, BIAS = 25, 0x3F, 32   # 6 bits (bit 31 stays clear): the maximum's offset, -32..31
 # DS1 bonus tables (DSUN.EXE 38D4:012B onward, 8 bytes each, indexed by score - 15; a score past 22 reads on
 # into the next table, no bound check)
 _TABLES = [0, 1, 2, 3, 4, 5, 6, 7,        # Con 15..22
@@ -88,7 +90,25 @@ def MaxPSP(pc):
 		n += (psi - 1) * (10 + _bonus(WIS_LEVEL, wis))
 	elif other:
 		n += 4 * other
-	return min(n, MASK)
+	n += _offset(GemRB.GetPlayerStat(pc, IE_XPVALUE, 1))
+	return max(0, min(n, MASK))
+
+
+def _offset(v):
+	return ((v >> OFFSET_SHIFT) & OFFSET_MASK) - BIAS if v & SET else 0
+
+
+def SetMaxPSP(pc, mx):
+	"""A pregen's stored maximum (dspregen.2da PSP, SetupGame.py): kept as an offset from the formula, so a later
+	rise of the formula (a level, a stat) still adds to it; the pool starts full."""
+	GemRB.SetPlayerStat(pc, IE_XPVALUE, 0)
+	off = mx - MaxPSP(pc)
+	if not -BIAS <= off < BIAS:
+		print("[DSPsionics] PSP maximum %d is %d from the formula: kept within %d..%d" % (mx, off, -BIAS, BIAS - 1))
+		off = max(-BIAS, min(off, BIAS - 1))
+	GemRB.SetPlayerStat(pc, IE_XPVALUE, (off + BIAS) << OFFSET_SHIFT | SET)
+	mx = MaxPSP(pc)
+	SetPSP(pc, mx, mx)
 
 
 def GetPSP(pc):
@@ -109,7 +129,8 @@ def GetPSP(pc):
 def SetPSP(pc, cur, mx=None):
 	mx = MaxPSP(pc) if mx is None else mx
 	cur = max(0, min(cur, mx))
-	GemRB.SetPlayerStat(pc, IE_XPVALUE, SET | (mx << 12) | cur)
+	off = GemRB.GetPlayerStat(pc, IE_XPVALUE, 1) & (OFFSET_MASK << OFFSET_SHIFT)
+	GemRB.SetPlayerStat(pc, IE_XPVALUE, off | SET | (mx << 12) | cur)
 
 
 def Cost(pc, spl):

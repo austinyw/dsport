@@ -223,7 +223,7 @@ party: "Templar's Bane"
 # combat-flow.md compute_AC) plus equipment, less DEX (dexmod.2da). `ac` = the records' 9 (Gerakis) and 5 (K'Ratchek);
 # Cilla 10 wears a Chest Armor (DI01022, capture 012's chest slot; the record carries no items). Cermak's record says 6
 # but the capture's 6 is 10 less DEX 18, so he keeps 10 (ds1-pc-record-ac-dex).
-# psp the captures' PSI (the records store 27 52 20 30, the creation value without the level part); not used yet.
+# psp the captures' PSI (the records store 27 52 20 30, the creation value without the level part); SetupGame.py gives it to the PSP pool (DSPsionics.SetMaxPSP), as DS1's formula gives 39 47 43 43.
 # items the captures' weapons (DSUN.EXE gives them; the records carry none): club DI01185, long sword DI01012
 #  (the port's three long swords are alike; DS1 shows it 1 damage below the club), chatkcha DI01010, sling
 #  DI01015, quarterstaff DI01019. Cilla's worn piece (right column, 2nd slot) is not identified yet.
