@@ -3,7 +3,8 @@ type: task
 title: 'Installer: female PC voices on a player install'
 description: 'build_game.install_voices reads the CC0 voice pack from <extract>/voices, which only the dev checkout has; install.py fetches it from its source (pinned hash) at install time so player installs get female voices; the release never ships the pack.'
 status: draft
-task_state: in-progress
+task_state: done
+verify_none: install.py is not a build input (session.py gate: no game needs a receipt); checked by calling get_voices and build_game.install_voices directly (Result)
 parent: installer-ds2
 priority: 6
 size: S
