@@ -3,7 +3,8 @@ type: task
 title: 'DS2: one GemRB area per sub-map'
 description: 'build_ds2 splits each multi-sub-map DS2 region into one .ARE per sub-map rect: tiles, search and height maps, actors, doors, containers and info points by containment.'
 status: draft
-task_state: open
+task_state: done
+verify: [ds2_submap_areas, ds2_new_game, ds2_walk, ds2_door, ds2_allegiance, ds2_area_load_screen]
 priority: 5
 size: L
 parent: ds2-sub-map-regions
@@ -28,6 +29,24 @@ generated:
 
 ## Done when
 The DS2 build writes the sub-areas, a party can be placed in each (a smoke scenario loads every sub-area), and the DS2 suite passes. Scripts still name the old areas until [ds2-submap-teleports](/tasks/ds2-submap-teleports.md): list what breaks.
+
+**Result (2026-12-10):** the DS2 build writes 119 sub-areas (`D2<region><index>`) in 17 regions next to the whole region areas, cropped to each sub-map rect with its objects by containment; `ds2_submap_areas` loads the party into every one (119/119). GPL 38's room is D2RG36's. What breaks once scripts travel there is listed below; follow-up ds2-submap-region-remainder.
+
+## Work log (agent, 2026-12-10)
+- `build_ds2.split_submaps` (after translation, before the area sources are dumped) calls `rgn2area.split_submaps` per region: 119 sub-areas in 17 regions (D2RG32's only rect is the whole region, so it stays one area). Details in [Area conversion](/conversion/area-conversion.md), "DS2 sub-map areas".
+- **Names**: `D2<region hex><table index>` (`D23605`), not `D2RG36` + index: area names must stay at 6 characters because GemRB appends SR/HT/LM (`rgn2area.area_name`).
+- **Crop**: the origin snaps down to 4 cells (192 area px) so tiles, search cells, the 1x minimap and door tile indexes move by whole units; pixels and search cells outside the rect are painted dark / blocked (checked by eye on `D23606.png`: one cave room, black round it).
+- **Overlaps**: each actor, door, container and region goes to the smallest rect holding its cell (the most specific room); entrances to every rect holding them. Region polygons are clamped into the sub-area.
+- **GPL 38's room** (`63,0+63,27`): D2RG36 only. D2RG36 has the cell doors at 97,14..19 that GPL 38's IF chain moves the border round (`C36610E`, `C366113`, `C366213`); D2RG01 has no door there (`build_ds2.SUBMAP_DROP`, reference page updated).
+- **Remainder**: the region areas D2RGxx stay whole (every object, the scripts' and suite's area names), so nothing that works today breaks. Objects in no rect are printed by the build and stay only in the region area: D2RG3F 73, D2RG3D 29, D2RG3C 14, D2RG01 12, D2RG42 1 (Exit0). Follow-up: [ds2-submap-region-remainder](/tasks/ds2-submap-region-remainder.md).
+- **Entry**: the walkable cell nearest the rect's centre outside every region. The first smoke run loaded the party onto D23B07's move trigger, whose script `D2RG3B00` opened dialog `S074AD44` and froze the queues; the 32 sub-areas after it then failed to load.
+- **Scenario** `ds2_submap_areas`: LeaveAreaLUA into each of the 119 sub-areas, AreaCheck each: PASS 119/119 in 117 s.
+
+**What breaks once scripts move the party into sub-areas** (none of it today, since nothing travels there yet):
+- The sub-areas keep the region's area script; its init guard `AreaCheckObject("D2RGxx",Player1)` is false in a sub-area, so a region's init does not run there ([ds2-submap-cross-area-refs](/tasks/ds2-submap-cross-area-refs.md)).
+- Every TELEPORT/LeaveAreaLUA, move-trigger and exit handler names D2RGxx coordinates ([ds2-submap-teleports](/tasks/ds2-submap-teleports.md)).
+- Objects exist twice (region area and sub-area) and handlers that touch objects in another room act across areas ([ds2-submap-region-remainder](/tasks/ds2-submap-region-remainder.md), ds2-submap-cross-area-refs).
+- Minimaps are the cropped region art, not the REQUEST 34 pictures ([ds2-submap-minimaps](/tasks/ds2-submap-minimaps.md)).
 
 ## Justification
 The user's option 2 (2026-12-07): the per-room camera bounds come from the area size, since GemRB has no scroll clamp.
