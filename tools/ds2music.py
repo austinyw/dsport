@@ -116,6 +116,41 @@ def write(ds2_dir: str, music_dir: str, copy: bool = True) -> dict:
     return pls
 
 
+SHARED_REGION = {0x39: 0x38, 0x3A: 0x38}   # RGN files whose DJ region is another's (ds2-cd-audio.md table)
+BATTLE = 'ds2b2'                           # one battle slot per area: the mid bucket (DS2 picks by intensity)
+
+
+def dj_region(rgn: int) -> int:
+    """RGN file number -> DJ.DAT region id (the region number, but for the RGN files that share one)."""
+    return SHARED_REGION.get(rgn, rgn)
+
+
+def explore_playlist(pls: dict, rgn: int) -> str:
+    """The exploration playlist of one RGN: its own ds2r<rr>, else the pool theme ds2x<region % pool size>."""
+    rg = dj_region(rgn)
+    own = f'ds2r{rg:02x}'
+    if own in pls:
+        return own
+    npool = len([p for p in pls if p.startswith('ds2x')])
+    return f'ds2x{rg % npool:02d}'
+
+
+def songlist(pls: dict) -> tuple:
+    """songlist.2da text over every playlist (row 0 = no music) and {playlist: row} for the ARE song slots."""
+    rows = ['2DA V1.0', '*', '        Name            RESOURCE', '0       no_music        *']
+    idx = {}
+    for k, name in enumerate(pls, 1):
+        idx[name] = k
+        rows.append(f'{k:<8}{name:<16}{name}.mus')
+    return '\n'.join(rows) + '\n', idx
+
+
+def area_songs(idx: dict, pls: dict, rgn: int) -> list:
+    """ARE song slots (day, night, win, battle, lose) for one RGN."""
+    ex = idx[explore_playlist(pls, rgn)]
+    return [ex, ex, 0, idx[BATTLE], 0]
+
+
 def selftest(ds2_dir: str) -> int:
     recs = parse_dj(open(os.path.join(ds2_dir, 'DJ.DAT'), 'rb').read())
     p = plan(recs)
@@ -131,7 +166,12 @@ def selftest(ds2_dir: str) -> int:
         (p['ds2b3'] == [2, 4, 6], 'high bucket = tracks 2, 4, 6'),
         (p['ds2fli1'] == [37] and p['ds2fli5'] == [41], 'n.FLI = track n + 36'),
         (all(22 <= t <= 36 for t in p['ds2x00'][1:]) and len(p['ds2x00']) == 10, 'pool playlist: theme + 9 class-2'),
+        (explore_playlist(p, 0x3A) == 'ds2r38' and explore_playlist(p, 0x01) == 'ds2r01', 'RGN03A, RGN001 own lists'),
+        (explore_playlist(p, 0x10) == 'ds2x%02d' % (0x10 % 9), 'region without records: pool theme'),
     ]
+    sl, idx = songlist(p)
+    checks.append((area_songs(idx, p, 0x42) == [idx['ds2r42']] * 2 + [0, idx['ds2b2'], 0], 'RGN042 ARE song slots'))
+    checks.append((sl.count('.mus') == len(p), 'songlist.2da: one row per playlist'))
     with tempfile.TemporaryDirectory() as td:
         write(ds2_dir, td, copy=False)
         txt = open(os.path.join(td, 'ds2r01.mus'), encoding='ascii').read()
