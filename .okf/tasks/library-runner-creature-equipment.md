@@ -3,7 +3,8 @@ type: task
 title: 'Library runner: move creature_equipment to "runner": "lib"'
 description: 'Its D1RG04 StartDialogOverride no longer crashes the runner (SetCursorFeedback no-op from library-runner-death-crash) and it passed once (15 ticks); prove it 3/3 and against a broken expect, then mark it "runner": "lib".'
 status: draft
-task_state: in-progress
+task_state: done
+verify: [creature_equipment]
 parent: library-runner-death-crash
 priority: 4
 size: S
@@ -27,3 +28,6 @@ generated:
 
 ## Done when
 `creature_equipment` passes on the runner 3/3, fails with an expect broken, and is marked `"runner": "lib"`.
+
+## Result
+Done 2026-12-10: `lib_ticks.py run creature_equipment` PASS 3/3 (15 ticks, setup 0.26-0.47 s); a copy with the long-sword wield and AC 8 expects inverted FAILs on both; `harness.py creature_equipment` passes through the runner. Marked `"runner": "lib"`; the concept page's move list and survey table updated. The checks read items and stats set up at load, so the guard's dialog freezing scripts does not change what they test.
