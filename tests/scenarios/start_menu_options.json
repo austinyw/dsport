@@ -26,6 +26,6 @@
   ],
   "steps": [
     {"wait": 800},
-    {"py": "import Start\nassert Start.Party == 1 and Start.CustomParty is None, (Start.Party, Start.CustomParty)\nprint('Begin started the game after Options')", "time": 400}
+    {"py": "import Start\nassert Start.Party == 6 and Start.CustomParty is None, (Start.Party, Start.CustomParty)\nprint('Begin started the game after Options')", "time": 400}
   ]
 }

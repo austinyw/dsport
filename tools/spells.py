@@ -395,14 +395,30 @@ SPELLS.update({
     64: ('Hold Monster', WIZARD, 5, 0, True, DS2_SPELLS[64][5]),                    # Paralyzed L rounds
     66: ('Monster Summoning III', WIZARD, 5, 150, True, lambda L: summon(66, L)),
     67: ('Summon Shadow', WIZARD, 5, 30, True, lambda L: summon(67, L)),
+    # the rest of DS1's default party's level-1 books (ds1-default-party-powers-spells: Cilla's mage 8 9 10 12,
+    # cleric 70-80); no DS1 creature casts them. Catalogue range, area and duration; effects as DS2's where it has
+    # the spell, else the 2e reading; NONE where the DS condition has no port yet.
+    8: ('Grease', WIZARD, 1, 120, False, DS2_SPELLS[8][5]),                          # cannot move a round
+    10: ('Shield', WIZARD, 1, -1, True, lambda L: [buff(0, 5 * L * ROUND, p1=4, p2=16)]),   # AC 4, 5 rounds a level
+    70: ('Bless', PRIEST, 1, 180, False, bless),                                      # allies in the area
+    71: ('Curse', PRIEST, 1, 180, False, lambda L: curse(-1, 6 * ROUND, None)),       # Bless reversed, no save
+    74: ('Entangle', PRIEST, 1, 200, False, DS2_SPELLS[120][5]),                      # cannot move a round
+    75: ('Invisibility to Undead', PRIEST, 1, -2, False, NONE),   # undead are not told apart yet: not ported
+    76: ('Magical Stone', PRIEST, 1, 360, False, lambda L: [dmg(1, 4)]),
+    77: ('Protection from Evil', PRIEST, 1, -2, True, NONE),      # DS condition 38: not ported
+    78: ('Remove Fear', PRIEST, 1, 30, False, lambda L: [buff(161, 0, timing=1)]),   # ends panic (Cause Fear)
+    80: ('Shillelagh', PRIEST, 1, -1, True, NONE),                # a conjured weapon: not ported
 })
-AREA.update({5: ('C', 160), 25: ('B', 80), 27: ('B', 120), 51: ('B', 120)})
+AREA.update({5: ('C', 160), 25: ('B', 80), 27: ('B', 120), 51: ('B', 120),
+             8: ('B', 40), 70: ('A', 200), 71: ('B', 200), 74: ('B', 160)})
 FIXED_CONES = {('ds1', 5)}   # a cone whose area does not grow with the level (Cone of Cold's does)
-SELF = {20, 39, 45, 48, 66, 67}   # DS1 spells aimed at the caster (DS target 7); a summons appears by the caster
+SELF = {10, 20, 39, 45, 48, 66, 67, 80}   # DS1 spells aimed at the caster (DS target 7); a summons by the caster
 RANGE_PER_LEVEL.update({6: 15, 25: 15, 29: 10, 34: 40, 64: 15})
 HIT_FX.update({1: (None, 71), 5: (8302, 97), 6: (8309, 94), 12: (8407, 98), 20: (8309, 97), 25: (8421, 98),
                27: (8211, 98), 29: (8208, 97), 32: (8302, 96), 34: (8212, 97), 39: (None, 95), 45: (None, 96),
-               48: (None, 95), 51: (8300, 96), 53: (8301, 94), 64: (8302, 96), 66: (8300, 98), 67: (8300, 97)})
+               48: (None, 95), 51: (8300, 96), 53: (8301, 94), 64: (8302, 96), 66: (8300, 98), 67: (8300, 97),
+               8: (8411, 98), 10: (8301, 94), 70: (8301, 96), 71: (8305, 97), 74: (8308, 96), 75: (8301, 96),
+               76: (8204, 97), 77: (8301, 96), 78: (8308, 98), 80: (None, 97)})   # the default party's books
 
 # DS1 psionic powers (SPIN 139-172, pregens.py writes them as DSPS<id>.SPL innate spells; game 'psi'). Range,
 # duration, area, save and element as DSUN.EXE's power records (.okf/gameplay/psionics.md, "The 34 powers";

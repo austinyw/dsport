@@ -1,6 +1,6 @@
 {
   "name": "ds1_default_party",
-  "about": "DS1's own default party (task ds1-starting-party-vs-captures): party 6 of gemrb/pregens/parties.txt, from SEGOBJEX.GFF's records 32000-32003, checked value by value against the user's DOSBox captures of the original (ref/captures/ds1-gog-2026-12-04 009-016, .okf/reference/ds1-captures.md): names, sex, race, alignment, STR-CHR, classes and levels, EXP, max HP, the records' saves and THAC0, the STR damage bonus, the captured weapons. AC 8 0 6 4 (ds1-default-party-ac). Not yet checked (follow-ups): attacks per round (ds1-pc-attacks-per-round), PSI, spells and powers (ds1-default-party-powers-spells), weapon damage dice (ds1-long-sword-material-damage). The shot shows the party.",
+  "about": "DS1's own default party (task ds1-starting-party-vs-captures): party 6 of gemrb/pregens/parties.txt, from SEGOBJEX.GFF's records 32000-32003, checked value by value against the user's DOSBox captures of the original (ref/captures/ds1-gog-2026-12-04 009-016, .okf/reference/ds1-captures.md): names, sex, race, alignment, STR-CHR, classes and levels, EXP, max HP, the records' saves and THAC0, the STR damage bonus, the captured weapons. AC 8 0 6 4 (ds1-default-party-ac). Spells and powers of the USE captures 017-019 (ds1-default-party-powers-spells). Not yet checked (follow-ups): attacks per round (ds1-pc-attacks-per-round), PSI, weapon damage dice (ds1-long-sword-material-damage). The shot shows the party.",
   "start": {
     "area": "D1RG2A",
     "pos": [1416, 312],
@@ -27,6 +27,7 @@
     {"expect": "LevelInClass(Player4,2,MAGE)", "label": "Cilla: preserver 2"},
     {"expect": "LevelInClass(Player4,2,DRUID)", "label": "Cilla: druid 2"},
     {"expect": "LevelInClass(Player4,3,THIEF)", "label": "Cilla: thief 3"},
+    {"py": "def known(pc, kind):\n    return sorted(GemRB.GetKnownSpell(pc, kind, lv, i)['SpellResRef'].upper() for lv in range(9) for i in range(GemRB.GetKnownSpellsCount(pc, kind, lv)))\nw = known(4, 1)\nassert w == ['DSSP008', 'DSSP009', 'DSSP010', 'DSSP012'], 'Cilla mage %s' % w\np = known(4, 0)\nassert p == ['DSSP%03d' % s for s in range(70, 81)], 'Cilla cleric %s' % p\nk = known(2, 2)\nassert 'DSPS147' in k, \"K'Ratchek powers %s\" % k", "label": "the USE captures 017-019 (icons matched to RESOURCE.GFF ICON 21000 + SPIN id - 1 and 3000 + id - 139): Cilla's mage book Grease, Magic Missile, Shield, Wall of Fog; her cleric book every level-1 priest spell (Bless .. Shillelagh, 70-80); K'Ratchek's Metabolic power Life Draining"},
     {"shot": "ds1_default_party"}
   ]
 }
