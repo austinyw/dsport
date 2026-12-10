@@ -471,12 +471,48 @@ PSIONICS.update({
     158: ('Share Strength', INNATE, 1, -2, False,
           lambda L: [buff(44, HOUR, p1=3), on_caster(buff(44, HOUR, p1=-6))]),
 })
+
+
+# Telepathy (159-172), yuan-ti SpellRules.Default.cs / Battle.Effects.cs. The psionic defence that DS rolls
+# before the save of a psionic-element attack (159-161, 164, 165, 170; .okf/gameplay/psionics.md "Psionic
+# defence and saves") is not ported: the SPL keeps DS's save only. The defence modes and Synaptic Static act
+# only through the psionic defence and the power check; until those are ported each sets a marker,
+# GemRB scripting state SCRIPTINGSTATE<n+1> = 1 (opcode 282, p2 = n), for them to read.
+PSI_MARK = {163: 0, 166: 1, 167: 2, 169: 3, 171: 4, 172: 5}
+MIND_OPCODES = (5, 24, 76, 128, 175)   # the port's charm, panic, feeblemind, confusion, hold (DS flags 0x26)
+PSIONICS.update({
+    # Charmed (10) 5 / 10 rounds, save vs spells; Mass Domination's record has area 1 (one target) too
+    159: ('Domination', INNATE, 1, 90, False, lambda L: [cond(5, 5 * ROUND)]),
+    160: ('Mass Domination', INNATE, 1, 120, False, lambda L: [cond(5, 10 * ROUND)]),
+    # 1d8, save vs poison for half (flags 0x4010; GemRB save vs death = DS vs poison)
+    161: ('Psychic Crush', INNATE, 1, 150, False, lambda L: [dmg(1, 8, kind='magic', save='poison')]),
+    # Invisible (23), as the Invisibility spell: attacking ends it (opcode 20 type 0)
+    162: ('Superior Invisibility', INNATE, 1, -1, False, lambda L: [buff(20, HOUR)]),
+    # Can't Attack (33) 1d4 rounds, no save: opcode 39 sleep that damage does not wake (as Stinking Cloud)
+    164: ('Ego Whip', INNATE, 1, 120, False, lambda L: rolled(4, lambda k: buff(39, k * ROUND, p2=1))),
+    # Paralyzed (34) 1d4 rounds, no save (opcode 109, as Blood Flow)
+    165: ('Id Insinuation', INNATE, 1, 180, False, lambda L: rolled(4, lambda k: buff(109, k * ROUND))),
+    # Mind Bar (32): +75 magic resistance against mind spells (flags 0x26). GemRB has no resistance by kind: a
+    # 75% roll at the cast makes the user immune to the port's mind opcodes for the hour (Domination's charm too)
+    168: ('Mind Bar', INNATE, 1, -1, False,
+          lambda L: [dict(buff(101, HOUR, p2=op), prob=(74, 0)) for op in MIND_OPCODES]),
+    # Psionic Blast (170): unless saved (vs poison), hit points down to a fifth of the maximum (opcode 17 mode 2
+    # sets them to 20% of the maximum; a target already below is raised to it, DS's negative Hurt is untraced)
+    170: ('Psionic Blast', INNATE, 1, 60, False,
+          lambda L: [dict(op=17, p1=20, p2=2, save='poison', timing=1, dur=0)]),
+})
+PSIONICS.update({sid: (name, INNATE, 1, -1, False, (lambda n: lambda L: [buff(282, HOUR, p1=1, p2=n)])(PSI_MARK[sid]))
+                 for sid, name in ((163, 'Tower of Iron Will'), (166, 'Intellect Fortress'), (167, 'Mental Barrier'),
+                                   (169, 'Mind Blank'), (171, 'Synaptic Static'), (172, 'Thought Shield'))})
 PSI_AREA = {139: ('B', 40)}
-PSI_SELF = {144, 145, 146, 149, 150, 151, 153, 154, 155, 156}
+PSI_SELF = {144, 145, 146, 149, 150, 151, 153, 154, 155, 156, 162, 163, 166, 167, 168, 169, 171, 172}
 HIT_FX.update({139: (8205, 95), 140: (8305, 96), 141: (8215, 95), 142: (8202, 97), 143: (8300, 96),
                144: (None, 94), 145: (None, 96), 146: (None, 96), 147: (8221, 97), 148: (8307, 98),
                149: (None, 98), 150: (None, 96), 151: (None, 95), 152: (None, 97), 153: (None, 96),
-               154: (None, 98), 155: (None, 95), 156: (None, 96), 157: (8309, 98), 158: (8309, 98)})
+               154: (None, 98), 155: (None, 95), 156: (None, 96), 157: (8309, 98), 158: (8309, 98),
+               159: (8302, 98), 160: (8302, 97), 161: (8217, 97), 162: (None, 98), 163: (None, 94),
+               164: (8206, 94), 165: (8217, 95), 166: (None, 97), 167: (None, 97), 168: (None, 96),
+               169: (None, 94), 170: (8216, 97), 171: (None, 96), 172: (None, 97)})
 GAMES = {'ds1': (SPELLS, AREA, RANGE_PER_LEVEL), 'ds2': (DS2_SPELLS, DS2_AREA, DS2_RANGE_PER_LEVEL),
          'psi': (PSIONICS, PSI_AREA, {})}
 
@@ -969,6 +1005,15 @@ def selftest():
     check('Flesh Armor: AC 10 - level, one header a level',
           [h[2][-1]['p1'] for h in parse(spl(155, 1, 2, 'psi'))[2]] == [10 - L for L in range(1, MAX_LEVEL + 1)])
     check('no Psychometabolism power is a stub', all(PSIONICS[s][5](1) for s in range(145, 159)))
+    check('no Telepathy power is a stub', all(PSIONICS[s][5](1) for s in range(159, 173)))
+    _k, _l, heads = parse(spl(170, 1, 2, 'psi'))
+    check('Psionic Blast: HP set to 20% of max (17 mode 2) unless saved vs death',
+          [(e['op'], e['p1'], e['p2'], e['save']) for e in heads[0][2]] == [(17, 20, 2, SAVE['poison'])])
+    check('Ego Whip: 1d4 rounds of sleep damage does not end, one band a face',
+          [(e['op'], e['p2'], e['dur']) for e in PSIONICS[164][5](1)] == [(39, 1, k * ROUND) for k in range(1, 5)])
+    _k, _l, heads = parse(spl(171, 1, 2, 'psi'))
+    check('Synaptic Static: on the caster, SCRIPTINGSTATE5 marker',
+          heads[0][3] == 5 and [(e['op'], e['p1'], e['p2']) for e in heads[0][2]] == [(282, 1, 4)])
     _k, _l, heads = parse(spl(119, 1, 2))
     check('Neutralize Poison: cures poisoned (11) and removes the Poison spell DSSP120 (321, all timings)',
           [(e['op'], e['p2'], e['res']) for e in heads[0][2]] == [(11, 0, ''), (321, 0, 'DSSP120')])

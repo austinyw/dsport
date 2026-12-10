@@ -1,6 +1,6 @@
 {
   "name": "sprite3d_armour_shield",
-  "about": "sprite3d-armour-clears-shield: Player1 turns into the rendered figure (0x7F00, TYPE 6) with an axe and a shield (D3), then puts on chain chest armour (DI01036) and a ring during play. Worn items carry ITM animation code 1A (tools/items.py WORN_CODE): without it Inventory::EquipItem passes the item to UpdateShieldAnimation and the shield overlay vanished. Compare armour_shield_before / _armour / _ring: the shield must stay drawn; armour_shield_none (shield taken off) is the control. Not in --all: it needs the rendered BAMs (as sprite3d_gear).",
+  "about": "sprite3d-armour-clears-shield: Player1 turns into the rendered figure (0x7F00, TYPE 6) with an axe and a shield (D3), then puts on chain chest armour (DI01036) and a ring during play. Armour carries ITM animation code 1A (tools/items.py WORN_CODE), the ring a blank code as in BG/IWD (items-worn-code-blank): 0.9.5 Inventory::EquipItem passed such an item to UpdateShieldAnimation and the shield overlay vanished; GemRB #2639 (on ship-install) skips blank codes. Compare armour_shield_before / _armour / _ring: the shield must stay drawn; armour_shield_none (shield taken off) is the control. Not in --all: it needs the rendered BAMs (as sprite3d_gear).",
   "start": {"area": "D1RG1A", "pos": [2248, 1650]},
   "timeout": 60,
   "steps": [
@@ -8,6 +8,7 @@
     {"wait": 1000},
     {"do": "Polymorph(32512)"}, {"wait": 800},
     {"do": "Explore()", "who": 0, "time": 300},
+    {"py": "for pc in range(2, GemRB.GetPartySize() + 1):\n    GemRB.ExecuteString('JumpToPoint([%d.1450])' % (1900 + 60 * pc), pc)", "label": "the rest of the party moved out of the shot"},
     {"py": "GemRB.GameSelectPC(1, 1, 1)\nGemRB.GameControlSetScreenFlags(1, 2)", "label": "the view follows Player1"},
     {"wait": 800},
     {"py": "a = GemRB.GetPlayerStat(1, 205)\nassert a == 0x7F00, hex(a)", "label": "Player1 uses the rendered animation"},
@@ -18,7 +19,7 @@
     {"py": "n = GemRB.GetSlotType(-1)['Count']\nfirst = lambda bit: next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] & bit)\nGemRB.CreateItem(1, 'DI01036', first(2))\nassert GemRB.GetItem('DI01036')['AnimationType'] == '1A'", "label": "chain chest armour put on (code 1A)"},
     {"expect": "HasItemEquiped(\"DI01036\",Player1)", "label": "the armour is equipped"},
     {"wait": 500}, {"shot": "armour_shield_armour"},
-    {"py": "n = GemRB.GetSlotType(-1)['Count']\nfirst = lambda bit: next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] & bit)\nring = 'DI01508'\nassert GemRB.GetItem(ring)['Type'] == 10\nGemRB.CreateItem(1, ring, first(16))\nassert GemRB.GetItem(ring)['AnimationType'] == '1A', ring", "label": "a ring put on (code 1A)"},
+    {"py": "n = GemRB.GetSlotType(-1)['Count']\nfirst = lambda bit: next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] & bit)\nring = 'DI01508'\nassert GemRB.GetItem(ring)['Type'] == 10\nGemRB.CreateItem(1, ring, first(16))\nassert GemRB.GetItem(ring)['AnimationType'].strip('\\x00 ') == '', ring", "label": "a ring put on (blank code)"},
     {"wait": 500}, {"shot": "armour_shield_ring"},
     {"expect": "HasItemEquiped(\"DI01020\",Player1)", "label": "the shield is still equipped"},
     {"py": "n = GemRB.GetSlotType(-1)['Count']\nfirst = lambda bit: next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] & bit)\nGemRB.RemoveItem(1, first(4))", "label": "control: the shield taken off"},
