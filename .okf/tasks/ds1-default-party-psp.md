@@ -3,7 +3,7 @@ type: task
 title: 'DS1 default party: PSP maximum 39 52 31 37'
 description: 'Once the PSP pool exists, give DS1''s default party the captured PSI maxima (parties.txt party 6 `psp`) and check them in ds1_default_party.'
 status: draft
-task_state: done
+task_state: open
 parent: ds1-starting-party-vs-captures
 priority: 6
 size: S
@@ -28,3 +28,9 @@ generated:
 - **Packing changed**: the offset needs room in `IE_XPVALUE`; a value with bit 30 set came back as `0x3B......` (GemRB keeps a stat under 1e9), so the pool now packs `(offset + 128) << 21 | 1 << 20 | max << 10 | current` (under 2^29; PSP up to 1023). A pool without a stored maximum writes offset 0 (bias) — the first try left those bits 0 = -128 and broke `psionics_psp_pool`.
 - **Proof**: `ds1_default_party` checks `GetPSP` (39,39) (52,52) (31,31) (37,37): `--prove` main's game FAIL, this build PASS. `psionics_psp_pool` PASS on this build (it failed with the -128 bug, main PASS).
 - Docs: psionics.md "Port pool" (storage, stored maximum), character-rules.md pregen bullet. Follow-up: [ds1-psp-max-vs-formula](/tasks/ds1-psp-max-vs-formula.md) (proposed).
+
+## Finish
+
+### Finish refusal 1 (2026-12-10)
+
+Reason: REFUSED conflict .okf/gameplay/character-rules.md REFUSED conflict .okf/tasks/index.md ds1-default-party-psp: merge conflict in .okf/gameplay/character-rules.md, .okf/tasks/index.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/gameplay/character-rules.md CONFLICT (content): Merge conflict in .okf/gameplay/character-rules.md Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Automatic merge failed; fix conflicts and then commit the result.
