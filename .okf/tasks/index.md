@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at fe1b26bb: **1568** untranslated GPL sites (no change since 5c8f77b2); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at fe1b26bb: **4403** untranslated GPL sites (no change since 6ab075eb); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 763 of 987 tasks done (+17 done, +25 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 764 of 987 tasks done (+18 done, +25 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -185,7 +185,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
-* [Push the #2653 GlobalTimer test suite](upstream-globaltimer-tests-submit.md) - The user pushes the GlobalTimer test commit from upstream-globaltimer-tests (onto #2653 or as a new PR) and posts its reply; a short session checks it and records it. (P3, XS)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
 * [Art: approve the free asset downloads to trial (animations, gear, materials)](art-free-assets-downloads.md) - The user approves (or strikes) the free downloads the survey found worth a trial: KayKit and Quaternius animation sets, CMU/100STYLE mocap, KayKit and Quaternius weapons, a few CC0 materials, Quaternius Ultimate Monsters; each with its licence. (P7, S)
 * [Rendered sprites: user installs blender-kiln and a Blender MCP server](sprite3d-kiln-install.md) - The user installs the blender-kiln Claude Code plugin (github.com/elithril/blender-kiln, MIT), a Blender MCP server and gltf-transform, so sprite3d-kiln-trial can test it as the image-to-model route. (P7, S)
@@ -549,6 +548,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Offer a fix for Game::GetPC(slot, onlyAlive) to GemRB upstream](upstream-getpc-onlyalive.md) - GetPC(slot, true) also counts dead PCs down, so with a dead PC before a living one it returns the wrong PC or nullptr; PartyHasItem and other callers then crash (0xC0000005). Same code on master and 0.9.5. (P3, S)
 * [GetPC(onlyAlive): push the branch, open the GemRB issue and PR](upstream-getpc-onlyalive-submit.md) - User pushes pr-upstream-getpc-onlyalive to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links. (P3, XS)
 * [Upstream #2653 review: a GlobalTimer test suite (fades, shakes, frame hitches)](upstream-globaltimer-tests.md) - lynx (2026-12-07, PR #2653) asks for a systematic GlobalTimer test suite like the VFS one, on LiveGameFixture or a dedicated fixture. Write it upstream-ready: it must fail on master where #2653 fixes a bug and pass on the branch. (P3, M)
+* [Push the #2653 GlobalTimer test suite](upstream-globaltimer-tests-submit.md) - The user pushes the GlobalTimer test commit from upstream-globaltimer-tests (onto #2653 or as a new PR) and posts its reply; a short session checks it and records it. (P3, XS)
 * [Push and open the PR: Upstream: HasInnateAbility checks the Sender, its own function is never registered](upstream-hasinnateability-unused-submit.md) - The user pushes pr-hasinnateability and opens the issue and PR prepared by upstream-hasinnateability-unused; a short session records the links. (P3, XS)
 * [Upstream: HaveAnySpells() is always false](upstream-haveanyspells.md) - GemRB HaveAnySpells calls Spellbook::HaveSpell("", 0), which compares every memorised spell with an empty resref, so the trigger never fires; check and file upstream. (P3, S)
 * [Push and open the PR: Upstream: HaveAnySpells() is always false](upstream-haveanyspells-submit.md) - The user pushes pr-haveanyspells and opens the issue and PR prepared by upstream-haveanyspells; a short session records the links. (P3, XS)

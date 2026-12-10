@@ -3,7 +3,7 @@ type: task
 title: 'Push the #2653 GlobalTimer test suite'
 description: 'The user pushes the GlobalTimer test commit from upstream-globaltimer-tests (onto #2653 or as a new PR) and posts its reply; a short session checks it and records it.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 3
 size: XS
 depends_on: [/tasks/upstream-globaltimer-tests.md]
@@ -17,6 +17,9 @@ generated:
 # Push the #2653 GlobalTimer test suite
 
 Second half of [upstream-globaltimer-tests](/tasks/upstream-globaltimer-tests.md).
+
+**Result (checked 2026-12-10):** pushed, #2653 head `53f4d02d5` (4 commits); reply posted 06:43 UTC; PR body has
+the "GlobalTimer tests" section and 291/291. Recorded in the #2653 line of the GemRB reference. PR still open.
 
 ## For the user
 #2653 is still open, so the tests went onto its branch `pr-fadefromcolor-underflow` (rebased on upstream/master `56871aa4a`, head `53f4d02d5`, 4 signed commits). The rebase means a force push:
