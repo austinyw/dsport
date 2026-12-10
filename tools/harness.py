@@ -308,19 +308,37 @@ HIDDEN_FPS = int(os.environ.get('DS_HARNESS_FPS') or 30)
 # posts input to it (DSHarness Emit "click", "key", "type", "hover") or an expect compares its screenshots
 # (continue_shown, shots_differ). A plain "shot" does not: a dummy run skips it and says so (one note); pass
 # --video hidden for the pictures.
+# In-game input (harness-input-in-game): with a CPython 3.10 _ctypes (paths.PY310_DLLS) DSHarness pushes the SDL
+# events of clicks, hovers, keys and text itself (scenario "input": "game"), so only the picture steps
+# (PICTURE_STEPS) still need the window. DS_HARNESS_INPUT=window or a scenario's "input": "window" keeps the
+# driver's posted Windows messages (and so the hidden desktop for input steps).
 WINDOW_STEPS = ('click', 'key', 'type', 'press', 'view', 'continue_shown', 'shots_differ')
+PICTURE_STEPS = ('continue_shown', 'shots_differ')
 VIDEO = os.environ.get('DS_HARNESS_VIDEO') or 'auto'
+INPUT = os.environ.get('DS_HARNESS_INPUT') or 'auto'
 DUMMY_ENV = {'SDL_VIDEODRIVER': 'dummy', 'SDL_RENDER_DRIVER': 'software'}
 _SPAWN = threading.Lock()
 
 
-def needs_window(sc):
+def ingame_input(sc):
+    """(ctypes dir, None) when DSHarness can push the run's input itself, else (None, why not)."""
+    if INPUT == 'window' or sc.get('input') == 'window':
+        return None, 'input: window asked'
+    d = paths.PY310_DLLS
+    if not d or not os.path.isfile(os.path.join(d, '_ctypes.pyd')):
+        return None, f'no CPython 3.10 _ctypes.pyd in {d or "DS_PY310_DLLS"}'
+    return d, None
+
+
+def needs_window(sc, ingame=False):
     """The first step (of every *steps list: steps, menu_steps, return_steps; nested ones too) that needs a
-    game window, or None."""
+    game window, or None. ingame: DSHarness sends the input itself, so only the picture steps need it."""
+    keys = PICTURE_STEPS if ingame else WINDOW_STEPS
+
     def walk(x):
         if isinstance(x, dict):
-            k = next((k for k in WINDOW_STEPS if k in x), None)
-            if k or x.get('continue') == 'mouse':
+            k = next((k for k in keys if k in x), None)
+            if k or (x.get('continue') == 'mouse' and not ingame):
                 return k or 'continue: mouse'
             x = list(x.values())
         if isinstance(x, list):
@@ -352,7 +370,7 @@ def video_mode(sc, background=True, keep_open=False):
     if want == 'hidden':
         return 'hidden', None, f'{src} hidden'
     if want != 'dummy':
-        w = needs_window(sc)
+        w = needs_window(sc, bool(ingame_input(sc)[0]))
         if w:
             return 'hidden', None, f'step {w!r} needs the window'
     n, why = nogl_install()
@@ -516,7 +534,7 @@ def post_move(hwnd, x=None, y=None):
     user32.PostMessageW(hwnd, 0x0200, 0, (y << 16) | (x & 0xFFFF))
 
 
-def post_click(hwnd, x=None, y=None, hold=0.1, right=False):
+def post_click(hwnd, x=None, y=None, hold=0.1, right=False, clicks=1):
     """Posted left (right: right) click at client (x, y), default the centre (no real cursor involved, works on the
     hidden desktop). SDL takes the position from lParam.
     hold: seconds between button down and up. 0 (a DSHarness "press" on a window's button) posts the
@@ -543,6 +561,9 @@ def post_click(hwnd, x=None, y=None, hold=0.1, right=False):
     if hold:
         time.sleep(hold)                                     # held for a few frames, like a real click
     user32.PostMessageW(hwnd, up, 0, lp)                     # button up
+    for _ in range(clicks - 1):          # a double click: SDL counts a second down at the same point in time
+        user32.PostMessageW(hwnd, down, mk, lp)
+        user32.PostMessageW(hwnd, up, 0, lp)
 
 
 # key name -> (virtual-key code, scan code); SDL reads the scan code from lParam bits 16-23
@@ -704,6 +725,12 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     if nogl:   # the no-OpenGL GemRB's own data and plugins (the game cfg names GEMRB's)
         _, plugins, data = paths.gemrb_layout(nogl)
         over = dict(over, GemRBPath=data, PluginsPath=plugins)
+    cdir, no_ingame = ingame_input(sc) if nogl else (None, None)
+    if cdir:   # no window to post to: DSHarness pushes the SDL input events itself and acks them
+        sc = dict(sc, input='game', ctypes_dir=cdir)
+        why += ', input in game'
+    elif nogl:
+        why += f', no in-game input ({no_ingame})'
     # GemRB seeds its RNG from time(): runs started in the same second roll alike. DSHarness.SpreadRandom skips
     # rng_seed % 4096 rolls, so each run gets its own dice; the report prints it (rng event)
     sc = dict(sc, rng_seed=int(sc['seed']) if 'seed' in sc else random.randrange(1, 1 << 31))
@@ -777,7 +804,10 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
             except ValueError:
                 break
             seen += 1
-            if ev['ev'] in ('shot', 'click', 'key', 'hover', 'type'):
+            if ev['ev'] in ('shot', 'click', 'key', 'hover', 'type') and sc.get('input') == 'game':
+                if ev['ev'] == 'shot':   # DSHarness carries out (and acks) the input; shots: no window
+                    unshot.append(ev['name'])
+            elif ev['ev'] in ('shot', 'click', 'key', 'hover', 'type'):
                 h = None if nogl else find_window(p.pid, desk)
                 if nogl and ev['ev'] == 'shot':   # video dummy: no window to take it from
                     unshot.append(ev['name'])
@@ -804,7 +834,7 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                     if desk:
                         place(h, x, y, ev)
                     time.sleep(ev.get('delay', 600) / 1000.0)
-                    post_click(h, x, y, ev.get('hold', 0.1), ev.get('right', False))
+                    post_click(h, x, y, ev.get('hold', 0.1), ev.get('right', False), ev.get('clicks', 1))
                     if ev.get('then'):   # a menu "press" by mouse: the sentinel key DSHarness waits for
                         post_key(h, ev['then'])
                 elif ev['ev'] == 'type':

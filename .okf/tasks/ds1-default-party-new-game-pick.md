@@ -3,12 +3,13 @@ type: task
 title: 'DS1 Start game: offer the default party first, as DS1 does'
 description: 'DS1 gives a game started with an empty party its default party (Gerakis, K''Ratchek, Cermak, Cilla). The port added it as party 6 of the picker; decide whether it becomes the picker''s first or only choice.'
 status: draft
-task_state: open
+task_state: done
 parent: ds1-starting-party-vs-captures
 priority: 6
 size: S
 depends_on: []
-touches: [gemrb/GUIScripts/darksun/Start.py, gemrb/pregens/parties.txt, tests/scenarios/start_menu.json, tests/scenarios/pregen_party.json]
+touches: [gemrb/GUIScripts/darksun/Start.py, tests/scenarios/start_menu.json, tests/scenarios/pregen_party.json, tests/scenarios/start_menu_options.json, tests/scenarios/pregen_gladiator.json]
+verify: [start_menu, start_menu_options, pregen_party, pregen_gladiator]
 tags: [ds1, chargen, fidelity, needs-decision]
 generated:
   by: claude-code/claude-opus-5-5
@@ -27,3 +28,6 @@ generated:
 
 ## Done when
 The picker follows the decision and `start_menu` / `pregen_party` check it.
+
+## Result (agent, 2026-12-10)
+`Start.Party = 6` (Start.py): Start game's picker opens on "6. Default Party"; Next party wraps to 1, numbers and order unchanged, parties.txt untouched. `start_menu` checks the picker opens on `6. Default Party`, Next shows `1. Slaves of the Pens` and Begin starts with party 1; `start_menu_options` (Begin without Next) now expects party 6; `pregen_party` asserts `Start.Party == 6` and row 6 is "Default Party"; `pregen_gladiator`'s picker shot sets party 1 first so it still shows "2. Desert Raiders". All four PASS on the DS1 build (`harness.py --all ...`: 4/4); `pregen_gladiator` failed (`1. Slaves of the Pens`) before its fix, which shows the default changed.
