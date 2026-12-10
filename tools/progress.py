@@ -203,7 +203,8 @@ h1{font-size:20px;margin:0 0 4px} .sub{color:#666;margin-bottom:16px}
 <div class="chart"><h2>Untranslated GPL sites (what is left)</h2><div class="legend" id="lg1"></div><svg id="c1"></svg></div>
 <div class="chart"><h2>Tasks (work done and filed)</h2><div class="legend" id="lg2"></div><svg id="c2"></svg></div>
 <p class="note">Reading: most tasks are filed by other tasks, so "not done" rises on busy days; tasks done
-shows work, untranslated sites show what is left. Hollow points are days without a new measurement
+shows work, untranslated sites show what is left. Both y axes are logarithmic; 0 has no logarithm, so
+zeros get their own "0" line at the bottom. Hollow points are days without a new measurement
 (value carried forward). Refresh after running <code>tools/progress.py</code> (also run by every
 <code>tools/okf_tasks.py</code> board write in the main checkout).</p>
 <div id="tip"></div>
@@ -230,13 +231,21 @@ function chart(id, lgid, series) {
   const rows = P.rows, n = rows.length;
   series = series.filter(s => rows.some(r => r[s.key] != null));
   document.getElementById(lgid).innerHTML = series.map(s => `<span><i style="background:${s.color}"></i>${s.label}</span>`).join('');
-  let max = 0; for (const r of rows) for (const s of series) if (r[s.key] != null) max = Math.max(max, r[s.key]);
-  const step = Math.pow(10, Math.floor(Math.log10(max || 1))), top = Math.ceil((max || 1) / step) * step;
-  const x = i => L + (n > 1 ? i * (W - L - R) / (n - 1) : (W - L - R) / 2), y = v => T + (H - T - B) * (1 - v / top);
+  // log y axis (user, 2026-12-10): decades around the positive values; 0 has no log, so when a series
+  // has zeros they get their own "0" line half a decade below the lowest one
+  let max = 1, min = Infinity, zero = false;
+  for (const r of rows) for (const s of series) { const v = r[s.key]; if (v > 0) { max = Math.max(max, v); min = Math.min(min, v); } else if (v === 0) zero = true; }
+  const lo = Math.pow(10, Math.floor(Math.log10(min === Infinity ? 1 : min))), hi = Math.pow(10, Math.ceil(Math.log10(max * 1.0001)));
+  const span = Math.log10(hi / lo) + (zero ? 0.5 : 0);
+  const x = i => L + (n > 1 ? i * (W - L - R) / (n - 1) : (W - L - R) / 2);
+  const y = v => T + (H - T - B) * (1 - (v > 0 ? Math.log10(v / lo) + (zero ? 0.5 : 0) : 0) / span);
   const el = (tag, a, parent = svg) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); parent.appendChild(e); return e; };
   const ax = el('g', {class: 'axis'});
-  for (let i = 0; i <= 4; i++) { const v = top * i / 4; el('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'grid'}, ax);
-    el('text', {x: L - 6, y: y(v) + 4, 'text-anchor': 'end'}, ax).textContent = Math.round(v); }
+  if (zero) { el('line', {x1: L, x2: W - R, y1: y(0), y2: y(0), class: 'grid'}, ax);
+    el('text', {x: L - 6, y: y(0) + 4, 'text-anchor': 'end'}, ax).textContent = '0'; }
+  for (let d = lo; d <= hi; d *= 10) for (const m of [1, 2, 5]) { const v = d * m; if (v > hi) break;
+    el('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'grid'}, ax);
+    el('text', {x: L - 6, y: y(v) + 4, 'text-anchor': 'end'}, ax).textContent = v >= 1 ? v.toLocaleString('en-US') : v; }
   const every = Math.max(1, Math.ceil(n / 12));
   rows.forEach((r, i) => { if (i % every === 0 || i === n - 1) el('text', {x: x(i), y: H - 10, 'text-anchor': 'middle'}, ax).textContent = r.date.slice(5); });
   for (const s of series) {
