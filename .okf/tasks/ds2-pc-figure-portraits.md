@@ -3,13 +3,14 @@ type: task
 title: 'DS2 PCs: show the full-figure picture DS2 uses instead of a D2Pnnn face'
 description: 'DS2 gives its PCs no face portrait (party list: standing figure, inventory: full-figure picture). Find that figure art in RESOURCE.GFF and decide with the user whether DS2 PCs wear it (or a face) as their GemRB portrait.'
 status: draft
-task_state: open
+task_state: done
 parent: ds2-roster-party-portraits
 priority: 6
 size: M
 depends_on: []
 touches: [gemrb/pregens/parties_ds2.txt, tools/portraits.py]
 tags: [ds2]
+verify: [ds2_new_game]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-05T00:00:00Z
@@ -47,3 +48,6 @@ The DS2 default party's portraits are the user's choice, and the file header say
 1. Should a DS2 PC's GemRB portrait be the figure (BMP 20000-20013 by race and sex), or stay a D2Pnnn face picked by the port?
 2. If the figure: whole figure (option A, a non-square portrait, needs a check that the darksun portrait buttons take it) or a square top cut (option B)?
 3. Should the DS2 chargen portrait list then offer only the 14 figures (one per race/sex, as DS2 does), or the figures plus the faces?
+
+## Result (agent, 2026-12-10)
+Done as the user answered: faces, not figures. `parties_ds2.txt` now gives the default party faces picked from a contact sheet of all 178 PORT faces to match each DS2 figure: Ar'Anda D2P043 (red hair, F), Terrannus D2P116 (purple headband, M), Gerakis D2P037 (bald, heavy brow, M), Thy'rokh D2P066 (PORT has no thri-kreen face; its non-human faces are lizard/serpent heads, 066 is the nearest yellow head with large dark eyes). The old picks 004/005 were cyan jann faces. The file header now says where the faces come from. The chargen Portrait & Name screen already lists every face (All/DS1/DS2 filters only, no race/sex filter: `DSCharGenScreens.OpenPortraitName`), and the PC models already follow race and sex (pc-animation, ds2-party-figures), so nothing else needed changing. Scenario `ds2_new_game` now checks the four portraits (L and S).
