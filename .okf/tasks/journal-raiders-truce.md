@@ -29,6 +29,8 @@ If GF134 marks the raiders' promise to stop raiding (and so a step toward Cedril
 ## Done when
 GF134's meaning is written down in the task, and either an entry with a passing scenario exists or the task says why none fits.
 
+Result (2026-12-10): done: GF134 = the Mageran raiders stop raiding the caravans; entry RAID "The Raids End" (main section); scenario journal_raiders proven (main FAIL 1/2, branch PASS 2/2).
+
 ## Findings (2026-12-10)
 GF134 = the Mageran raiders stop raiding the caravans (read from the GPL listings in `extract/ds1/gpl`):
 - Set by G2150001 (GPL 215@0x187c) "Of course, we agree. No more raids." after "Stop raiding the caravans!" (offered while gflag 132 = 1 and GF134 = 0), by GPL 215@0x1a81 (with gflag 48), and by GPL 28@0x0292 (region 1A's area handler) when gflag 34 or 45 is set: that is the D1RG1A/D1RG1A01 `SetGlobal("GF134",1)` lines, not a general hostility state.
