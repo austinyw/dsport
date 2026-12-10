@@ -112,7 +112,10 @@ FINISH_RULE = """
    pass the suite gate's receipt check yourself if the task touches the game or its tests: run
    `session.py gate <slug> --build` in your worktree on the final commit. It gates EVERY game finish wants a
    receipt for (a scenario file: its own game; any other changed tool or build input: DS1 and DS2, even for a
-   "DS2 task"), building a missing or stale game first. Then stop background tasks, ExitWorktree with keep, and end.
+   "DS2 task"), building a missing or stale game first, and ends with finish's own check on the committed HEAD
+   (the task's `verify: [...]` or `verify_none: <reason>` line, a `harness.py --prove <name>` entry for each new
+   scenario): until it prints "finish precheck passed", you are not done. Then stop background tasks,
+   ExitWorktree with keep, and end.
    workers.py then starts a fresh verifier session in your worktree; it merges only on its pass. If the task
    file has a "Verifier" section, an earlier attempt was sent back: fix every reason it lists first."""
 

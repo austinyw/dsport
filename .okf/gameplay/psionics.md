@@ -127,6 +127,30 @@ The score byte's ability for Enhanced Strength is Wis (4), not Str.
 - **143 Control Body**: opcode 5 charm for 5 rounds, save vs death (DS vs poison) negates; range 150.
 - **144 Inertial Barrier**: on the caster, AC +10 against missiles (opcode 0, type 2) for an hour: GemRB has no stop for weapon projectiles like DS's Prot Missile (28).
 
+Psychometabolism (task [psionics-effects-psychometabolism](/tasks/psionics-effects-psychometabolism.md), scenario `psionics_psychometabolism`; condition rules from yuan-ti `CombatRules.cs`, `Battle.Effects.cs`, `Battle.Attacks.cs`). Kept-up powers last an hour; the touch powers have the short reach (range 5). `spells.py` `on_caster` puts an effect on the user (SPL feature target 1), and `rolled` gives a value no opcode can dice (Strength) one copy per face in its own band of GemRB's 0-99 effect roll:
+- **145 Animal Affinity** / **151 Body Weaponry**: DS sets the natural attack's damage to at least 1d10 / 2d4; GemRB has no natural-attack dice, so +4 / +3 damage (opcode 73, the average gain over a fist's 1d2) on every attack, armed or not.
+- **146 Energy Containment**: Prot Energy (37) stops fire, cold, electricity and magic damage: 100% resistance to each (opcodes 28-31).
+- **147 Life Draining**: 1d6 magic damage, no save; the user gains 1d6 maximum and current HP (opcode 18) for 600 rounds, like Aid's Extra Hit Points (69). DS gives the user the damage done; GemRB rolls the user's queue on its own, so the gain is a second 1d6.
+- **148 Absorb Disease**: ends the target's disease (opcode 79). The user catching it is not ported (an SPL cannot ask whether the target has one), nor the handler's 1d6 Strength after it (a DS bug, yuan-ti `Fixes.NoStrengthFromAbsorbDisease`).
+- **149 Adrenalin Control**: Strength +1d6 (`rolled`, opcode 44).
+- **150 Biofeedback**, **153 Displacement**: AC −1 / −2 (opcode 0).
+- **152 Cell Adjustment**: heals 2 and ends disease (opcodes 17, 79).
+- **154 Enhanced Strength**: Strength 24 (opcode 44 set; DS floors it at 24).
+- **155 Flesh Armor**: AC at most 10 − level (opcode 0 type 16, one header per level 1-9).
+- **156 Graft Weapon**: +1 to hit (opcode 54).
+- **157 Lend Health**: DS moves min(target's missing HP, user's HP − 5); an SPL cannot read either, so a fixed 5 HP (target +5, user −5 with opcode 17; a user at 5 HP or less can drop to 0).
+- **158 Share Strength**: DS a = min(24 − target Str, (user Str − 3) ÷ 2), target +a, user −2a; a fixed a = 3 (target +3, user −6 Strength).
+
+Telepathy (task [psionics-effects-telepathy](/tasks/psionics-effects-telepathy.md), scenario `psionics_telepathy`; rows of yuan-ti `SpellRules.Default.cs`, handlers in `Battle.Effects.cs`). The psionic defence DS rolls before the save of the psionic-element attacks (159-161, 164, 165, 170; see "Psionic defence and saves") is not ported: the SPLs keep DS's save only ([psionics-psionic-defence](/tasks/psionics-psionic-defence.md), proposed). Kept-up powers last an hour; all but the attacks are on the user:
+- **159 Domination** / **160 Mass Domination**: opcode 5 charm for 5 / 10 rounds, save vs spells negates; range 90 / 120. Mass Domination's record has area 1 too: one target.
+- **161 Psychic Crush**: 1d8 magic damage, save vs poison (GemRB death) for half; range 150.
+- **162 Superior Invisibility**: Invisible (23), the Invisibility spell's condition, which attacking ends: opcode 20 type 0.
+- **164 Ego Whip**: Can't Attack (33) 1d4 rounds, no save: opcode 39 sleep that damage does not wake (as Stinking Cloud); range 120. The 1d4 is `rolled` (one band a duration).
+- **165 Id Insinuation**: Paralyzed (34) 1d4 rounds, no save: opcode 109 (as Blood Flow), `rolled`; range 180.
+- **168 Mind Bar**: DS adds 75 to magic resistance against mind spells (flags 0x26). GemRB has no resistance by kind: a 75% band at the cast gives opcode 101 immunity for the hour to the port's mind opcodes 5, 24, 76, 128, 175 (charm, panic, feeblemind, confusion, hold), Domination's charm included, which DS's flags leave out.
+- **170 Psionic Blast**: unless saved vs poison, hit points to a fifth of the maximum (handler `lost = HP − max·2/10`): opcode 17 mode 2 sets HP to 20% of the maximum; range 60. A target already below that is raised to it (what DS's negative Hurt does is not traced).
+- **163 Tower of Iron Will**, **166 Intellect Fortress**, **167 Mental Barrier**, **169 Mind Blank**, **172 Thought Shield** (the defence modes) and **171 Synaptic Static**: DS gives them no condition (Synaptic Static's condition 30 is read only by the power check); they act only through the psionic defence and the power check. Until those are ported, each sets a marker on the user for the hour, `SCRIPTINGSTATE<n+1>` = 1 (opcode 282, p2 = n; `spells.py` `PSI_MARK`: 163 → 1, 166 → 2, 167 → 3, 169 → 4, 171 → 5, 172 → 6), for [psionics-psionic-defence](/tasks/psionics-psionic-defence.md) and [psionics-power-check-maintenance](/tasks/psionics-power-check-maintenance.md) to read.
+
 ## Port pool (DSPsionics.py)
 Task [psionics-psp-pool](/tasks/psionics-psp-pool.md), 2026-12-07. `gemrb/GUIScripts/darksun/DSPsionics.py`, installed by `Game.EnterGame`, runs one 250 ms timer over the party:
 - **Storage**: the current points in the PC's base `IE_XPVALUE`, packed `0x1000000 | max << 12 | current` (a saved CRE V1.0 dword; a party member never awards kill XP, `Actor::ProcessKillXP` returns for `InParty`). 0 means not set up yet: the pool starts full. A rise of the maximum adds the rise to the current points, as DS1's recompute does.
