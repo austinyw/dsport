@@ -478,20 +478,35 @@ def wav_to_pcm16(data):
 
 
 def install_voices(sounds_dir, zip_path=VOICE_ZIP):
-    """Write the female voice sets into sounds_dir; returns the file count (0 and a warning without the zip)."""
+    """Write the female voice sets into sounds_dir; returns the file count (0 and a warning without the pack).
+
+    Reads the zip, or the same pack unpacked next to it (`<zip without .zip>/Type N/*.wav`): on 2026-12-09 the
+    zip had been unpacked in place and removed, and the build silently made no voices (baseline-regression-2026-12-09-1)."""
     import zipfile
-    if not os.path.isfile(zip_path):
-        print(f'  WARNING: {zip_path} missing: no female PC voices (task pc-voice-female)')
+    folder = os.path.splitext(zip_path)[0]
+    if os.path.isfile(zip_path):
+        z = zipfile.ZipFile(zip_path)
+        read = lambda rel: z.read('RPG Voice Starter Pack/' + rel)
+    elif os.path.isdir(folder):
+        z = None
+        def read(rel):
+            with open(os.path.join(folder, rel), 'rb') as f:
+                return f.read()
+    else:
+        print(f'  WARNING: {zip_path} (or the unpacked folder) missing: no female PC voices (task pc-voice-female)')
         return 0
     os.makedirs(sounds_dir, exist_ok=True)
     n = 0
-    with zipfile.ZipFile(zip_path) as z:
+    try:
         for name, voice in VOICE_SETS.items():
             for letter, clip in VOICE_SLOTS.items():
-                data = z.read(f'RPG Voice Starter Pack/{voice}/{clip}.wav')
+                data = read(f'{voice}/{clip}.wav')
                 with open(os.path.join(sounds_dir, f'{name}{letter}.wav'), 'wb') as f:
                     f.write(wav_to_pcm16(data))
                 n += 1
+    finally:
+        if z:
+            z.close()
     return n
 
 

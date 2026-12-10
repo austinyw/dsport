@@ -3,7 +3,7 @@ type: task
 title: 'READ FIRST: re-check the gemrb-facts.md bullet gate against worker runs'
 description: 'After about 40 worker runs, check whether the gemrb-facts.md READ FIRST lines (one bullet with 4 task words at 0.25 share) were opened and fit, and whether the dropped 3-word fits (dex-ac-table) matter.'
 status: draft
-task_state: open
+task_state: done
 parent: read-first-ui-mix-facts-misfire
 priority: 4
 size: S
@@ -17,6 +17,8 @@ generated:
 # READ FIRST: re-check the gemrb-facts.md bullet gate against worker runs
 
 **Opened (agent, 2026-12-06):** from [read-first-ui-mix-facts-misfire](/tasks/read-first-ui-mix-facts-misfire.md).
+
+**Result (2026-12-10):** gate kept. 0 of 36 runs since the merge got a facts line; at 3 words the runs would gain 1 misfire (`harness-start-pos-null-probe`) and the 182 live tasks 1 fit (`ds2-exit-walk-in`); 4 words give 8 lines, all on point. Counts in task-workflow.md.
 
 ## Context
 `kb.PER_ENTRY` / `ENTRY_WORDS` / `ENTRY_SHARE` cut the `gemrb-facts.md` lines from 14 to 8 over 194 live tasks. All 8

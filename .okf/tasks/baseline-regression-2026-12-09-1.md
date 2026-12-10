@@ -3,11 +3,11 @@ type: task
 title: 'DS1 baseline regression: chargen_rules now fails on main'
 description: 'main''s DS1 baseline lost 1 scenario(s) that passed before; merged since: finish-requires-done-state, combat-flank-backstab.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
-touches: []
+touches: [tools/build_game.py, README.md, .okf/gameplay/character-rules.md]
 tags: [testing, regression, baseline]
 verify: [chargen_rules]
 generated:
@@ -20,6 +20,8 @@ generated:
 **Opened (mainbuild, 2026-12-09):** the baseline `harness.py --all` run on main
 found scenarios failing that passed in the previous baseline. Each merge passed its targeted `--gate` receipt before
 merging; main's post-merge full suite caught the regression.
+
+**Result (2026-12-10):** not a merge: `extract/voices/RPG Voice Starter Pack.zip` (outside git) had been unpacked in place and removed, so Stage B built 0 female voice clips and `chargen_rules` failed `female voice clips built` (reproduced alone in the worktree, 2/2). `build_game.install_voices` now also reads the unpacked folder: the build makes 21 clips again, `chargen_rules` 11/11 and `pc_voice_sets` 1/1 pass.
 
 ## Context
 - Lost scenarios: `chargen_rules`
@@ -36,3 +38,11 @@ merging; main's post-merge full suite caught the regression.
 
 ## Done when
 - `tools/harness.py --all` on main passes every scenario listed above.
+
+## Finish
+
+### Finish refusal 1 (2026-12-10)
+
+Reason: --gate retry failed for ds2 (originally: REFUSED receipt-missing ds2 baseline-regression-2026-12-09-1: merge refused (nothing merged), the suite gate (finish-suite-gate): ds2: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\baseline-regression-2026-12-09-1\build\receipt-ds2.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scrip)
+
+Resolved (2026-12-10, worker-gate-every-game): the change to `tools/build_game.py` needs a DS2 receipt too; the new build-then-gate retry built DS2 in this worktree and its gate passed 12/12 (`build/receipt-ds2.json`). The verifier had passed the work; state back to done.
