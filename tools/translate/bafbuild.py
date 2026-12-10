@@ -90,6 +90,10 @@ def _transform_clicked_ins(i):
             and A._unwrap(i.args[1])[:3] in (('var', 'gname', 6), ('var', 'gname', 7)))
 
 
+class _SideAbort(Exception):
+    """InitBuilder.side_call: the callee cannot run as side blocks (a path cut, ended or started a dialog)."""
+
+
 def area_value(rid):
     return 1000 + rid            # 1042 <-> mas042 (MAS listings are numbered in decimal)
 
@@ -115,7 +119,8 @@ class InitBuilder:
         self.max_depth = MAX_DEPTH
         self.moves = []          # init only: (box (x,y,w,h), offset, chunk, gate, path formula)
         self.todo = []           # (where, instr text, reason)
-        self.side_ifs = True     # side blocks for straight-line IF bodies (run: side_body)
+        self.side_ifs = True     # side blocks for straight-line IF bodies (run: side_body) and calls (side_call)
+        self.side_ret = None     # side_call: the call stack its callee returns to (walking the callee)
 
     # chunk keys: ('MAS ', n) / ('GPL ', n); GPL locals are named per chunk number, MAS locals 1000+n
     def chunk(self, key):
@@ -185,6 +190,8 @@ class InitBuilder:
         here, inside the current GPL calls. False if it can't (MAS frames: init text stays DisplayString)."""
         if not self.handler or key[0] != 'GPL ' or any(k[0] != 'GPL ' for k, _ in stack):
             return False
+        if self.side_ret is not None:
+            raise _SideAbort
         self.flush(env, actions)
         # the known object registers too (GPL 47: the zombie a CLONE made is OTHER when the text returns)
         regs = {k: v for k, v in env.items() if isinstance(k, str) and k.startswith('_reg')}
@@ -334,6 +341,8 @@ class InitBuilder:
         """End this path here; the next tick resumes at (key, addr, stack). The static values of GPL locals
         go with it (part of the resume point): they are per-call state, and the runtime GLOBALs may have
         been changed by another run of the same chunk meanwhile."""
+        if self.side_ret is not None:
+            raise _SideAbort
         self.flush(env, actions)
         # not across a loop's back edge: a counter would unroll the loop (BAF 6 -> 241 MB), and only flags:
         # carried lnum counters split one handler's resume points 28 -> 165
@@ -350,6 +359,8 @@ class InitBuilder:
         self.finish(path, actions, reset=False)
 
     def finish(self, path, actions, reset=True, cont=False):
+        if self.side_ret is not None:                 # a callee path ended before returning: no side call
+            raise _SideAbort
         if reset and self.unit:
             actions.append(f'SetGlobal("{self.pc}","{self.scope}",0)')
         f = C.simplify(path)
@@ -411,6 +422,136 @@ class InitBuilder:
             acts.insert(at, f'// TODO {w[0]} {w[1]}  -- {w[2]}')
         return acts
 
+    # env keys besides variables a callee may leave different on its paths (side_call): ACCUM state is checked
+    # as 'accum' by dead_after, the rest is walk bookkeeping the caller sets again before it reads it
+    SIDE_SCRATCH = {'accum', 'accumv', 'accum_at', 'cmp_at', '_side_next', '_side'}
+
+    def side_call(self, key, ins, nxt, stack, env, path, actions):
+        """Task ds2-bcs-size-remaining: a call whose callee splits into paths that all return (no cut, end, text,
+        dialog or DestroySelf) runs as side blocks, one Continue() block per callee path under `path & its
+        condition`, and the walk goes on after the call once, under `path`, instead of once per callee path.
+        GPL 196@0x005e (DS73, DS156, DS194x) calls 8 runner subroutines in a row, each splitting 2-4 ways;
+        DS438's GPL 246 calls GPL 245 in a CLONE loop. As for side IFs, GemRB tests every block's triggers
+        before the queued actions run, so each side block tests what the split path tested. Values the callee
+        paths leave different become STALE (a read cuts, next tick reads the written globals); only when no
+        later read can come before a write (dead_after) does the call go this way. -> (env, actions) or None."""
+        cid = self.cid(key)
+        if ins.name == 'CALL_GLOBAL':
+            t = C.static(ins.args[1], env, cid)
+            if not isinstance(t, int):
+                return None
+            tkey = ('GPL ', t)
+        else:
+            tkey = key
+        ret = stack + ((key, nxt),)
+        saved_paths, ntodo, nmoves = self.paths, len(self.todo), len(self.moves)
+        self.paths, self.side_ret = [], ret
+        try:
+            self.run(tkey, gplir.addr_of(ins.args[0]), ret, dict(env), path, [])
+            rets = self.paths
+        except _SideAbort:
+            rets = None
+        finally:
+            self.paths, self.side_ret = saved_paths, None
+        ok = rets is not None and len(rets) >= 2 and len(self.paths) + len(rets) + 2 < self.max_paths
+        if ok:
+            ok = not any('DestroySelf' in a or a.startswith(DIALOG_START[:40]) for _, acts, _ in rets for a in acts)
+        merged, differ, none = dict(rets[0][2]) if ok else {}, set(), object()
+        if ok:
+            for _, _, e in rets[1:]:
+                for k in set(merged) | set(e):
+                    x, y = merged.get(k, none), e.get(k, none)
+                    if x is not y and (type(x) is not type(y) or x != y):
+                        differ.add(k)
+            vars_ = {k for k in differ if isinstance(k, tuple) and k and isinstance(k[0], str) and k[0] != 'cmp'}
+            ok = differ - vars_ <= self.SIDE_SCRATCH and \
+                self.dead_after(vars_ | ({'accum'} & differ), key, nxt, stack)
+        if not ok:
+            del self.todo[ntodo:]; del self.moves[nmoves:]
+            return None
+        for k in differ:
+            if k in self.SIDE_SCRATCH:
+                merged.pop(k, None)
+            else:
+                merged[k] = C.STALE
+        self.flush(env, actions)
+        if any(not a.startswith('//') for a in actions):
+            self.finish(path, actions, reset=False, cont=True)
+            actions = []
+        acted = False
+        for p, acts, _ in rets:
+            if any(not a.startswith('//') for a in acts):
+                self.finish(p, acts, reset=False, cont=True); acted = True
+            else:
+                actions.extend(acts)                      # TODOs only: keep them with the caller
+        if acted:
+            merged['_side'] = True
+        for k in ('text', '_side'):
+            if k in env and k not in merged:
+                merged[k] = env[k]
+        return merged, actions
+
+    def dead_after(self, keys, key, addr, stack, limit=6000):
+        """True if no walk from (key, addr, stack) reads one of `keys` (variable keys, or 'accum' for the ACCUM an
+        IF/WHILE tests) before writing it. Text or a menu reads everything (a dialog reads locals at runtime)."""
+        from translate.dlgbuild import DialogBuilder
+        todo, seen = [(key, addr, stack, frozenset(keys))], set()
+        while todo:
+            st = todo.pop()
+            if st in seen or not st[3]:
+                continue
+            seen.add(st)
+            if len(seen) > limit:
+                return False
+            k, a, stk, live = st
+            if self.stop is not None and not stk and (k, a) == self.stop:
+                continue
+            ch = self.chunk(k); i = ch.index(a)
+            if i is None:
+                return False
+            ins = ch.ins[i]; n = ins.name; nx = a + ins.size; cid = self.cid(k)
+            if n in ('PRINT_STRING', 'MENU'):
+                return False
+            reads, writes = set(), set()
+            tgt = C.unwrap(ins.args[0]) if n == 'SET' and ins.args else None
+            if tgt is not None and tgt[0] == 'var':
+                DialogBuilder._reads(ins.args[1:], cid, reads); writes.add(C.var_key(tgt, cid))
+            else:
+                DialogBuilder._reads(ins.args, cid, reads)
+                if n == 'ACCUM':
+                    writes.add('accum')
+                elif n in ('IF', 'WHILE'):
+                    reads.add('accum')
+            if reads & live:
+                return False
+            live = live - writes
+            if n in ('IF', 'WHILE'):
+                succ = [(k, nx, stk), (k, self.false_target(k, gplir.addr_of(ins.args[0])), stk)]
+            elif n in ('ELSE', 'WEND', 'JUMP'):
+                succ = [(k, gplir.addr_of(ins.args[0]), stk)]
+            elif n == 'IFCOMPARE':
+                succ = [(k, nx, stk), (k, gplir.addr_of(ins.args[1]), stk)]
+            elif n == 'ORELSE':
+                succ = [(k, nx, stk), (k, gplir.addr_of(ins.args[0]), stk)]
+            elif n in ('CALL_LOCAL', 'CALL_GLOBAL'):
+                if len(stk) >= MAX_CALLS:
+                    return False
+                t = k
+                if n == 'CALL_GLOBAL':
+                    v = C.static(ins.args[1], {}, cid)
+                    if not isinstance(v, int):
+                        return False
+                    t = ('GPL ', v)
+                succ = [(t, gplir.addr_of(ins.args[0]), stk + ((k, nx),))]
+            elif n in ('LOCAL_RET', 'END_FUNCTION'):
+                succ = [(*stk[-1], stk[:-1])] if stk else []
+            elif n == 'EXIT_GPL':
+                succ = []
+            else:
+                succ = [(k, nx, stk)]
+            todo.extend((sk, sa, sst, live) for sk, sa, sst in succ)
+        return True
+
     def run(self, key, addr, stack, env, path, actions, depth=0):
         env = dict(env); actions = list(actions)
         steps = 0
@@ -441,6 +582,8 @@ class InitBuilder:
                     # rather than act at once (GPL 96@0x00ce: 248 attacks only after 30 minutes)
                     self.note(key, ins, 'condition on the time (gname[9]) before EXIT_GPL; assumed true '
                               '(waits forever)', actions)
+                    if self.side_ret is not None:
+                        raise _SideAbort
                     if env.get('_side') or any(not a.startswith('//') and a not in self.resets for a in actions):
                         break                             # (after side blocks: the path's last block ends them)
                     return                                # nothing done yet: no block (an empty true block
@@ -475,7 +618,7 @@ class InitBuilder:
                     addr = nxt if f[1] else tgt; continue
                 raw_tgt = gplir.addr_of(ins.args[0])
                 body = None
-                if n == 'IF' and self.side_ifs and tgt == raw_tgt > nxt and len(self.paths) + 2 < self.max_paths \
+                if n == 'IF' and self.side_ifs and self.side_ret is None and tgt == raw_tgt > nxt and len(self.paths) + 2 < self.max_paths \
                         and not any('DestroySelf' in a for a in actions) \
                         and (env.get('_side_next') == (key, env.get('accum_at')) or self.side_next(key, tgt)):
                     body = self.side_body(key, nxt, tgt, stack, env, cid)
@@ -508,6 +651,11 @@ class InitBuilder:
                 if tgt <= addr:                           # a loop: one iteration per tick
                     return self.cut(key, tgt, stack, env, path, actions, 'loop')
                 addr = tgt; continue
+            if n in ('CALL_LOCAL', 'CALL_GLOBAL') and self.side_ifs and self.side_ret is None \
+                    and len(stack) < MAX_CALLS and not any('DestroySelf' in a for a in actions):
+                got = self.side_call(key, ins, nxt, stack, env, path, actions)
+                if got is not None:
+                    env, actions = got; addr = nxt; continue
             if n == 'CALL_LOCAL':
                 if len(stack) >= MAX_CALLS:
                     self.note(key, ins, 'call depth limit', actions); addr = nxt; continue
@@ -522,6 +670,11 @@ class InitBuilder:
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 if not stack:
                     break
+                if stack == self.side_ret:                # side_call: this callee path is done
+                    if env.get('text'):
+                        raise _SideAbort
+                    self.paths.append((path, actions, env))
+                    return
                 (key, addr), stack = stack[-1], stack[:-1]; continue
             if n == 'EXIT_GPL':
                 break
