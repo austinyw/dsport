@@ -3,7 +3,7 @@ type: task
 title: 'Creatures with a psionic set use their powers in combat'
 description: 'DS1 monsters with a psionic set (+0x46: Psurlons, Screamer Beetle, Blind One, ...) get the sets powers and PSPs, and DSCOMBAT picks a power by the sets weighted list as DS does.'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: M
 depends_on: [/tasks/psionics-psp-pool.md, /tasks/psionics-effects-psychokinesis.md, /tasks/psionics-effects-psychometabolism.md, /tasks/psionics-effects-telepathy.md]
@@ -56,3 +56,7 @@ Reasons: The new scenario `creature_psionic_psurlon` is flaky: in 2 of 7 runs th
 - check-followups: pass - the only task the branch files, `creature-psionic-check-range` (power check, half cost on a fail, range gate), is outside this task's "Done when".
 
 **Fixed (2026-12-10, after verifier fail 1):** the slow runs are not random. In every 1-use run that use was Superior Invisibility (`DSU162` = 1), and after it the Psurlon's DSCOMBAT stops running completely. Temporary counters with the Psurlon made invisible at the start showed 1 draw, 0 power attempts, 0 attack-block runs in 40 s, also with an added per-round `AttackOneRound` block (so it is not the endless-Attack re-evaluation rule). The engine cause was not found within this session. It is filed as [creature-psionic-invisible-stall](/tasks/creature-psionic-invisible-stall.md) with the evidence and what was ruled out. The scenario now expects at least 1 use (the `until` and the expect are `GlobalGT(DSUSES,0)`; the "about" says why). Any draw other than an out-of-reach Life Draining is used, so the first usable draw passes it. On the full rebuild (`build_game.py ab`), 5 of 5 runs PASS 6/6 (40-46 s, 1 use each). The code changes of this task are unchanged.
+
+### Finish refusal 2 (2026-12-10)
+
+Reason: gate-failed rerun still failed: ds1:ui_portrait_column
