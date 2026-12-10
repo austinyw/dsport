@@ -20,8 +20,8 @@ import paths  # noqa: E402
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gemrb', 'override', 'pal16.png')
 # row: (lightest, middle, darkest) RGB; the 12 shades run lightest -> middle -> darkest
 DS_ROWS = {
-    88: ((252, 210, 138), (206, 122, 46), (62, 28, 8)),
-    89: ((224, 146, 76), (150, 72, 26), (38, 15, 5)),
+    88: ((240, 168, 84), (192, 98, 30), (64, 26, 6)),
+    89: ((206, 118, 54), (136, 58, 20), (36, 13, 4)),
 }
 
 

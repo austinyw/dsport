@@ -1,11 +1,13 @@
 {
   "name": "sprite3d_thrikreen",
-  "about": "sprite3d-nonhuman-rigs: Player1 turns into the Blender-rendered thri-kreen (animation 0x7F01, TYPE 6, prefix D3TK; tools/blender/render_sprites.py --body thrikreen --gear none, then tools/sprite3d.py bam --prefix D3TK --size K into build/sprite3d/bam before the build, which adds them by gemrb/sprite3d.json) then gives it thri-kreen chitin colours (sprite3d-thrikreen-model-rework: a human PC's skin row would make it pale) and plays stand, ready, walk, attack, cast, damage, die and sleep in D1RG1A (the arena's bout dialog keeps Player1 busy); no 'Couldn't create animationfactory' line may appear. Not in --all: it needs the rendered BAMs.",
+  "about": "sprite3d-nonhuman-rigs: Player1 first shows DS1's own thri-kreen party figure (0x6F0D, shot ds1_tk_figure, for the side-by-side review), then turns into the Blender-rendered thri-kreen (animation 0x7F01, TYPE 6, prefix D3TK; tools/blender/render_sprites.py --body thrikreen --gear none, then tools/sprite3d.py bam --prefix D3TK --size K into build/sprite3d/bam before the build, which adds them by gemrb/sprite3d.json) then gives it thri-kreen chitin colours (sprite3d-thrikreen-model-rework: a human PC's skin row would make it pale) and plays stand, ready, walk, attack, cast, damage, die and sleep in D1RG1A (the arena's bout dialog keeps Player1 busy); no 'Couldn't create animationfactory' line may appear. Not in --all: it needs the rendered BAMs.",
   "start": {"area": "D1RG1A", "pos": [2248, 1650]},
   "timeout": 90,
   "steps": [
     {"until": "Global(\"DS_AREA\",\"GLOBAL\",1026)", "timeout": 8000},
     {"wait": 1000},
+    {"do": "Polymorph(28429)"}, {"wait": 800},
+    {"shot": "ds1_tk_figure"},
     {"do": "Polymorph(32513)"}, {"wait": 800},
     {"py": "a = GemRB.GetPlayerStat(1, 205)\nassert a == 0x7F01, hex(a)", "label": "Player1 uses the thri-kreen animation"},
     {"py": "for stat, row in ((211, 88), (209, 89), (208, 4)):\n    GemRB.SetPlayerStat(1, stat, row)\nassert GemRB.GetPlayerStat(1, 211) == 88", "label": "thri-kreen chitin colours: skin our pal16 row 88 (sandy orange), minor row 89 (rust orange-brown), metal (eyes) row 4 (dark brown)"},
