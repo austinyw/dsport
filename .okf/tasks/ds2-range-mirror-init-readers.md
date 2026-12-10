@@ -3,7 +3,7 @@ type: task
 title: 'Translator: keep RANGE mirrors that only an area init script reads'
 description: 'bafbuild keeps a creature''s RANGE mirror blocks (DSRG<oid>_<r>) only when a handler block reads them; the area init scripts (area_text) are not scanned, so a mirror read only there (D2RG3E: DSRG72_897, MAS 62 entry) is never maintained and stays 0.'
 status: draft
-task_state: open
+task_state: done
 verify: [range_mirror, range_mirror_leave, range_creature_pair]
 parent: ds2-allegiance-full-build
 priority: 4
@@ -52,7 +52,10 @@ generated:
 Every `DSRG` name an area init script reads has its mirror blocks in the creature's script.
 
 **Result (2026-12-10):** done. Every `DSRG` name any generated script reads (init, region, handler) is now
-maintained by a mirror: DS1 47/47, DS2 76/76 (main: 39/47, 60/76).
+maintained by a mirror: DS1 47/47, DS2 76/76 (main: 39/47, 60/76). Untranslated sites
+(`todo_summary.py ds1 ds2`, this build at dbd30e15 vs main's build of the same base): DS1 1543 → 1543,
+DS2 4270 → 4270 (delta 0; the change adds mirror blocks only, no Stage A site changes). Main's later
+merges (f803970a) put main's DS2 at 4232, which is not this branch's change.
 
 ## Verifier
 
