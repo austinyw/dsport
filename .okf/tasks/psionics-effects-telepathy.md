@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: give the Telepathy powers their DS1 effects'
 description: 'The Telepathy powers in DSPSION.2DA are stub SPLs with no effect. Give each its DS1 effect (damage, condition, duration, range, area) from the catalogue and psionics-ds1-rules.'
 status: draft
-task_state: open
+task_state: done
 verify: [psionics_telepathy]
 priority: 4
 size: M
@@ -40,3 +40,5 @@ No Telepathy power is a no-effect stub, the scenario passes, and the psionics co
 ### Finish refusal 1 (2026-12-10)
 
 Reason: REFUSED prove-missing psionics_telepathy psionics-effects-telepathy: merge refused (nothing merged), the suite gate (finish-suite-gate): new scenario psionics_telepathy has no prove entry (D:\Downloads\gemrb\dsport\.claude\worktrees\psionics-effects-telepathy\build\prove.json): run `tools/harness.py --prove psionics_telepathy` in the worktree (after its build), or, for a scenario of behaviour that already worked, add `"covers_existing": "<reason>"` to it
+
+Fix: ran `tools/harness.py --prove psionics_telepathy` (main's game FAIL 1/3, this build PASS 3/3; build/prove.json).
