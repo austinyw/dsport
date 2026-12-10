@@ -11,7 +11,8 @@ usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--man
   omitted, it is taken from the current task/<slug> branch.
   --prove runs a new scenario on main's built game (a copy in build/prove-base/; must FAIL: it tests the change)
   and on this checkout's build (must PASS) and records both in build/prove.json, which session.py finish requires
-  for every scenario the branch adds. "covers_existing": "<reason>" in the scenario skips the first half.
+  for every scenario the branch adds. "covers_existing": "<reason>" in the scenario skips the first half;
+  "proves_driver": true | "<commit>" (a scenario of a DSHarness change) runs the first half without that change.
   The game runs on a private, never-shown desktop (no window, no flash, no focus change) unless
   --foreground, --keep-open or --manual is given. A scenario with no step that needs the window (click, key,
   type, press, view, continue_shown, continue "mouse", shots_differ) runs with no window at all instead (its
@@ -592,12 +593,14 @@ def write_png(path, w, h, bgra):
 
 def sync_guiscripts():
     own = os.path.join(paths.SRC, 'GUIScripts', 'darksun')
-    # --prove's run on main's game: main's GUIScripts, but this checkout's test driver (DSHarness*.py)
+    # --prove's run on main's game: main's GUIScripts, but this checkout's test driver (DSHarness*.py), or
+    # the driver prove_driver() made with the tested driver change taken out (a "proves_driver" scenario)
     src = os.environ.get('DS_PROVE_GUISRC') or own
+    drv = os.environ.get('DS_PROVE_DRIVER') or own
     dst = os.path.join(LAY.gui, 'GUIScripts', 'darksun')   # this build's copy (GUIScriptsPath in the cfg)
-    names = set(os.listdir(src)) | {f for f in os.listdir(own) if f.startswith('DSHarness')}
+    names = set(os.listdir(src)) | {f for f in os.listdir(drv) if f.startswith('DSHarness')}
     for f in sorted(names):
-        a, b = os.path.join(own if f.startswith('DSHarness') else src, f), os.path.join(dst, f)
+        a, b = os.path.join(drv if f.startswith('DSHarness') else src, f), os.path.join(dst, f)
         if os.path.isfile(a) and (not os.path.exists(b) or open(a, 'rb').read() != open(b, 'rb').read()):
             shutil.copy2(a, b)
 
@@ -1195,7 +1198,9 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
             o.append(f"death  {e['who']}")
         elif k == 'manual':
             o.append(f"manual {e['msg']}")
-        elif k in ('fail', 'error', 'dialog_unknown', 'note'):
+        elif k == 'start_pos':   # the start.pos probe answered only after the start dialog closed
+            o.append(f"start  pos={e['pos']} at={e['at']} (probed after the start dialog)")
+        elif k in ('fail', 'error', 'dialog_unknown', 'note', 'warn'):
             o.append(f"{k.upper():6} " + json.dumps({x: y for x, y in e.items() if x not in ('ev', 't')})[:400])
         elif k == 'until' and not e['ok']:
             o.append(f"UNTIL timeout: {e['cond']}")
@@ -1396,12 +1401,44 @@ def mirror_main_game(lay):
     return base
 
 
+def prove_driver(rev, base):
+    """--prove's test driver for the run on main's game when the scenario says "proves_driver": this checkout's
+    DSHarness*.py with the tested driver change taken out, in <base>/driver/. rev true: main's DSHarness*.py (the
+    branch's change is not on main yet); rev a commit: that commit's own change to DSHarness*.py reversed on top
+    of this checkout's (the change is already merged; other driver changes since stay)."""
+    rel = 'gemrb/GUIScripts/darksun'
+    own, drv = os.path.join(paths.SRC, 'GUIScripts', 'darksun'), os.path.join(base, 'driver')
+    shutil.rmtree(drv, ignore_errors=True)
+    os.makedirs(drv)
+    take = os.path.join(paths.MAIN, *rel.split('/')) if rev is True else own
+    for f in os.listdir(take):
+        if f.startswith('DSHarness'):
+            shutil.copy2(os.path.join(take, f), drv)
+    if rev is True:
+        return drv
+    git = ['git', '-C', DSPORT]
+    diff = subprocess.run(git + ['diff', '--binary', rev, rev + '^', '--', rel + '/DSHarness*.py'],
+                          capture_output=True)   # bytes: text mode would write the patch back with CRLF
+    if diff.returncode or not diff.stdout.strip():
+        raise SystemExit(f'--prove: proves_driver {rev!r} changes no {rel}/DSHarness*.py '
+                         f'({diff.stderr.decode(errors="replace").strip()})')
+    # --directory: apply to the copies in drv (relative to the checkout; build/ is git-ignored)
+    sub = os.path.relpath(drv, DSPORT).replace('\\', '/')
+    r = subprocess.run(git + ['apply', f'-p{rel.count("/") + 2}', f'--directory={sub}', '-'],
+                       input=diff.stdout, capture_output=True)
+    if r.returncode:
+        raise SystemExit(f'--prove: cannot take {rev}\'s driver change out of this checkout\'s driver '
+                         f'(later edits overlap it):\n{r.stderr.decode(errors="replace").strip()}')
+    return drv
+
+
 def prove(arg, argv):
     """--prove <scenario>: run it on main's built game (the state before this branch; must FAIL) and on this
     checkout's build (must PASS); record both in build/prove.json, which session.py finish checks for every
     scenario the branch adds (receipt.check_proves). A scenario with "covers_existing": "<reason>" skips the
     first half. The run on main's game uses main's work/ sources and GUIScripts but this checkout's scenario,
-    test files, harness.py and DSHarness.py."""
+    test files, harness.py and DSHarness.py; with "proves_driver" (a scenario of a DSHarness change) that run's
+    DSHarness has the change taken out (prove_driver)."""
     import receipt
     sc = load_scenario(arg)
     path = arg if os.path.exists(arg) else os.path.join(DSPORT, 'tests', 'scenarios', sc['name'] + '.json')
@@ -1427,6 +1464,10 @@ def prove(arg, argv):
         out = mirror_main_game(lay)
         env = dict(os.environ, DS_OUT=out, DS_WORK=os.path.join(paths.MAIN, 'work'),
                    DS_PROVE_GUISRC=os.path.join(paths.MAIN, 'gemrb', 'GUIScripts', 'darksun'))
+        if sc.get('proves_driver'):   # the scenario tests a test-driver change: take it out of the base run
+            env['DS_PROVE_DRIVER'] = prove_driver(sc['proves_driver'], out)
+            print(f'main\'s game  driver without {"this branch" if sc["proves_driver"] is True else sc["proves_driver"]}'
+                  f'\'s DSHarness change ({env["DS_PROVE_DRIVER"]})', flush=True)
         base = half('main\'s game', env, ['--stale-ok'])
     head = half('this build', None, [])
     main_head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=paths.MAIN, capture_output=True,

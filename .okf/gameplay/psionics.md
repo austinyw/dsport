@@ -127,6 +127,20 @@ The score byte's ability for Enhanced Strength is Wis (4), not Str.
 - **143 Control Body**: opcode 5 charm for 5 rounds, save vs death (DS vs poison) negates; range 150.
 - **144 Inertial Barrier**: on the caster, AC +10 against missiles (opcode 0, type 2) for an hour: GemRB has no stop for weapon projectiles like DS's Prot Missile (28).
 
+Psychometabolism (task [psionics-effects-psychometabolism](/tasks/psionics-effects-psychometabolism.md), scenario `psionics_psychometabolism`; condition rules from yuan-ti `CombatRules.cs`, `Battle.Effects.cs`, `Battle.Attacks.cs`). Kept-up powers last an hour; the touch powers have the short reach (range 5). `spells.py` `on_caster` puts an effect on the user (SPL feature target 1), and `rolled` gives a value no opcode can dice (Strength) one copy per face in its own band of GemRB's 0-99 effect roll:
+- **145 Animal Affinity** / **151 Body Weaponry**: DS sets the natural attack's damage to at least 1d10 / 2d4; GemRB has no natural-attack dice, so +4 / +3 damage (opcode 73, the average gain over a fist's 1d2) on every attack, armed or not.
+- **146 Energy Containment**: Prot Energy (37) stops fire, cold, electricity and magic damage: 100% resistance to each (opcodes 28-31).
+- **147 Life Draining**: 1d6 magic damage, no save; the user gains 1d6 maximum and current HP (opcode 18) for 600 rounds, like Aid's Extra Hit Points (69). DS gives the user the damage done; GemRB rolls the user's queue on its own, so the gain is a second 1d6.
+- **148 Absorb Disease**: ends the target's disease (opcode 79). The user catching it is not ported (an SPL cannot ask whether the target has one), nor the handler's 1d6 Strength after it (a DS bug, yuan-ti `Fixes.NoStrengthFromAbsorbDisease`).
+- **149 Adrenalin Control**: Strength +1d6 (`rolled`, opcode 44).
+- **150 Biofeedback**, **153 Displacement**: AC −1 / −2 (opcode 0).
+- **152 Cell Adjustment**: heals 2 and ends disease (opcodes 17, 79).
+- **154 Enhanced Strength**: Strength 24 (opcode 44 set; DS floors it at 24).
+- **155 Flesh Armor**: AC at most 10 − level (opcode 0 type 16, one header per level 1-9).
+- **156 Graft Weapon**: +1 to hit (opcode 54).
+- **157 Lend Health**: DS moves min(target's missing HP, user's HP − 5); an SPL cannot read either, so a fixed 5 HP (target +5, user −5 with opcode 17; a user at 5 HP or less can drop to 0).
+- **158 Share Strength**: DS a = min(24 − target Str, (user Str − 3) ÷ 2), target +a, user −2a; a fixed a = 3 (target +3, user −6 Strength).
+
 ## Port pool (DSPsionics.py)
 Task [psionics-psp-pool](/tasks/psionics-psp-pool.md), 2026-12-07. `gemrb/GUIScripts/darksun/DSPsionics.py`, installed by `Game.EnterGame`, runs one 250 ms timer over the party:
 - **Storage**: the current points in the PC's base `IE_XPVALUE`, packed `0x1000000 | max << 12 | current` (a saved CRE V1.0 dword; a party member never awards kill XP, `Actor::ProcessKillXP` returns for `InParty`). 0 means not set up yet: the pool starts full. A rise of the maximum adds the rise to the current points, as DS1's recompute does.

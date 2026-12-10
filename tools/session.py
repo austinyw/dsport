@@ -16,6 +16,10 @@ Run from the MAIN checkout (dsport/) with .venv/Scripts/python.exe (under WSL, a
                      Antigravity). Tasks tagged `needs-quiet` (no other GemRB may run) are never taken by an
                      unattended worker (--worker, or CLAUDE_HEADLESS_WORKER=1 as workers.py sets).
                      --dry-run prints what start would do and changes nothing.
+  session.py gate [SLUG] [--build]   IN THE WORKTREE, before finish: run `harness.py --gate SLUG [--ds2]` for
+                     every game finish will want a receipt for (a scenario file: its own game; any other build
+                     input, test or run tool: every game, so a tools/ change gates DS1 and DS2). A missing or stale
+                     game build is built first with --build, else its build command is printed (exit 2).
   session.py finish SLUG [--no-build] [--force "REASON"]   merge task/SLUG into main (index.md conflicts
                             regenerated), but only past the suite gate (tools/receipt.py: a branch changing a build
                             input, test or run tool needs a matching passing `harness.py --gate SLUG [--ds2]` receipt
@@ -542,6 +546,75 @@ def _refused_lines(problems):
     return lines
 
 
+def gate_plan(base='main', rev='HEAD', cwd=None):
+    """worker-gate-every-game: the games finish will want a gate receipt for (receipt.touched_games over
+    base...rev: a scenario file its own game, any other in-scope path every game main builds)."""
+    import mainbuild
+    import receipt
+    games = [lay.name for lay in mainbuild.games()]
+    return receipt.touched_games(base, rev, games, cwd=cwd or paths.CHECKOUT)
+
+
+def gate(args):
+    """session.py gate [SLUG] [--build]: run `harness.py --gate SLUG [--ds2]` for every game the branch touches
+    (gate_plan), in this checkout. A game whose build is missing or stale is built first with --build
+    (buildstamp.stale's stage), else the exact build command is printed and nothing runs (exit 2)."""
+    import buildstamp
+    opts, pos = parse(args, flags=('--build',), positional=1 if any(not a.startswith('-') for a in args) else 0)
+    slug = pos[0] if pos else ''
+    if not slug:
+        br = git('rev-parse', '--abbrev-ref', 'HEAD', cwd=paths.CHECKOUT).stdout.strip()
+        slug = br[len('task/'):] if br.startswith('task/') else ''
+    if not slug:
+        usage('no slug given and the branch is not task/<slug>')
+    games = gate_plan()
+    if not games:
+        print(f'GATE {slug}: no game needs a receipt (no build input, test or run tool changed)')
+        return
+    print(f'GATE {slug}: receipts needed for {", ".join(games)}', flush=True)
+    lays = {lay.name: lay for lay in (paths.DS1, paths.DS2)}
+    stale = {g: buildstamp.stale(ignore_gui=True, lay=lays[g]) for g in games}
+    if not opts.get('--build') and any(stale.values()):
+        for g, s in stale.items():
+            if s:
+                print(f'GATE {g}: build missing or stale ({s["why"]})\n  build: & "{paths.VENV}" '
+                      f'tools/{_build_cmd(lays[g])} {s["stage"]}   (or: session.py gate {slug} --build)')
+        sys.exit(2)
+    failed = []
+    for g in games:
+        if stale[g]:
+            print(f'GATE {g}: building ({stale[g]["why"]})', flush=True)
+            r = subprocess.run([paths.VENV, os.path.join('tools', _build_cmd(lays[g])), stale[g]['stage']],
+                               cwd=paths.CHECKOUT)
+            if r.returncode:
+                failed.append(f'{g} build')
+                continue
+        cmd = [paths.VENV, os.path.join('tools', 'harness.py'), '--gate', slug] + ([] if g == 'ds1' else ['--' + g])
+        print(f'GATE {g}: {" ".join(cmd[1:])}', flush=True)
+        if subprocess.run(cmd, cwd=paths.CHECKOUT).returncode:
+            failed.append(g)
+    if failed:
+        sys.exit(f'GATE {slug}: failed: {", ".join(failed)}')
+    print(f'GATE {slug}: passed for {", ".join(games)}')
+    finish_precheck(slug)
+
+
+def finish_precheck(slug):
+    """gate-finish-precheck: run finish's own suite-gate check (receipt.check) on the committed HEAD, so a worker
+    sees a missing `verify:` line, prove entry or receipt before it ends, not as a FINISH-REFUSED afterwards
+    (six such refusals on 2026-12-10, each a verifier session spent for nothing)."""
+    import mainbuild
+    import receipt
+    problems, notes = receipt.check('main', 'HEAD', slug, paths.OUT, [lay.name for lay in mainbuild.games()],
+                                    cwd=paths.CHECKOUT)
+    for n in notes:
+        print(f'GATE {slug}: {n}')
+    if problems:
+        sys.exit(f'GATE {slug}: finish would still refuse this commit (fix each, commit, then gate again):\n  '
+                 + '\n  '.join(problems))
+    print(f'GATE {slug}: finish precheck passed (verify:, prove entries, receipts on the committed HEAD)')
+
+
 def suite_gate(slug, c, force):
     """finish-suite-gate (suite-gate-targeted): a branch that changes a build input, a test or a run tool merges
     only with a passing gate receipt per touched game (receipt.check); `--force "<reason>"` (the user only) skips it."""
@@ -845,6 +918,7 @@ def status(args):
 if __name__ == '__main__':
     cmd, rest = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ('status', [])
     cmds = {'start': start, 'finish': finish, 'drop': drop, 'park': park, 'status': status, 'rebuild': rebuild,
+            'gate': gate,
             '--selftest': lambda _: selftest()}
     if cmd not in cmds:
         usage(None if cmd in ('-h', '--help') else f'unknown command: {cmd}')
