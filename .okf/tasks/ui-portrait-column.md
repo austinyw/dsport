@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: party portrait column in the DS style'
 description: 'The party portraits with HP bars, selection and status, in the chosen layout and DS frame art. Layout (user, 2026-12-06): mockup A, BG2 columns: a portrait column on the right, see [UI mix](/ideas/ui-mix.md) "Layout mockups".'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: M
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
@@ -37,3 +37,9 @@ The window or bar works through the real buttons in a scenario, a shot shows the
 - Harness: a press step takes `"double": true` (two clicks back to back; `DSHarness.Press` + `harness.post_click(clicks=)`), documented in scenario-format.md.
 - Found on the way (gemrb-facts.md): a button whose background has a transparent pixel under the click is missed by `View::HitTest` (the frame's opening ate every click), and borders are not drawn on a `NO_IMAGE` button; the frame is therefore its own event-ignoring button over the face.
 - At 1280x720 (the harness) the four slots fit only with no gap; the column logs `[DSPortraitColumn] N slots need` when a party does not fit.
+
+## Finish
+
+### Finish refusal 1 (2026-12-10)
+
+Reason: USED verify-missing ui-portrait-column ui-portrait-column: merge refused (nothing merged), the suite gate (finish-suite-gate): new scenario ui_portrait_column has no prove entry (D:\Downloads\gemrb\dsport\.claude\worktrees\ui-portrait-column\build\prove.json): run `tools/harness.py --prove ui_portrait_column` in the worktree (after its build), or, for a scenario of behaviour that already worked, add `"covers_existing": "<reason>"` to it task ui-portrait-column has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
