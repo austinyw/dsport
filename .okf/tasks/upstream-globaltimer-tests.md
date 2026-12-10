@@ -3,7 +3,8 @@ type: task
 title: 'Upstream #2653 review: a GlobalTimer test suite (fades, shakes, frame hitches)'
 description: 'lynx (2026-12-07, PR #2653) asks for a systematic GlobalTimer test suite like the VFS one, on LiveGameFixture or a dedicated fixture. Write it upstream-ready: it must fail on master where #2653 fixes a bug and pass on the branch.'
 status: draft
-task_state: open
+task_state: done
+result: 'Test_GlobalTimer (7 LiveGameTest tests) plus a DoFadeStep no-WindowManager guard on rebased pr-fadefromcolor-underflow (head 53f4d02d5); master fails 4 of 7, startTime-fix-only fails the hitch test, branch 291/291 and 10/10 repeats; lint and clang-format clean, /code-review medium findings fixed'
 priority: 3
 size: M
 depends_on: []
@@ -37,3 +38,18 @@ The cutscene runs (the "more testing" half) are done separately and posted as a 
 
 ## Done when
 The test commit is ready to push, with the before/after runs recorded here, and the `-submit` task says what the user pushes and posts.
+
+## Progress (2026-12-10)
+- #2653 still open: rebased `pr-fadefromcolor-underflow` onto upstream/master `56871aa4a`, added `c1d9c793b` (DoFadeStep: no WindowManager in UseAsLibrary) and the tests (first `20e7b2d6d`, after the review fixes `53f4d02d5`).
+
+## Result (2026-12-10)
+Branch `pr-fadefromcolor-underflow` (#2653 still open), rebased on upstream/master `56871aa4a`, 4 signed commits: `01e142454` clamp, `ab58a6bd9` startTime, `c1d9c793b` `GlobalTimer::DoFadeStep: don't need a WindowManager`, `53f4d02d5` `Test_GlobalTimer: add tests for fades and screen shakes`.
+- **Fixture**: `LiveGameTest` + `GetMap(CurrentArea, true)`, `GameTime` pinned to an hour start. GlobalTimer reads the wall clock (`GetMilliseconds()` in `globals.h`), so the tests call `Update()` 4x per tick and check lower bounds (n ticks can't end before ~n tick lengths), never upper bounds. An injected clock would need a core API change; not done.
+- **Why the extra core commit**: `UseAsLibrary` (tester.cfg) creates no WindowManager (`Interface.cpp` ~561), so every `DoFadeStep` crashed (SEH 0xc0000005 on all 6 fade tests in the first run).
+- **Runs** (MSVC RelWithDebInfo, 15 ticks/s, interval 66 ms; logs `D:\Downloads\gemrb\gemrb-build\pr-globaltimer-tests-{before,fix2only,after}-full.log`, the after log's last block is the final run):
+  - master + guard + tests: 4/7 fail. FadeTo 184 ms, FadeFrom 183 ms, shake 199 ms (need >= 726); hitch test still `IsFading()` after the 5 s limit.
+  - + startTime fix only: only `FadeFromColorSurvivesHitches` fails, so each fix has its own test.
+  - branch: `gemrb_build.py --only test` 291 passed, 0 new; `--gtest_filter=GlobalTimer* --gtest_repeat=10` 10/10 (before and after the review fixes).
+- clang-format 17: no replacements; `upstream_check.py lint`: 0 findings.
+- `/code-review medium` (6 findings): fixed 3 test ones (second hitch longer than the first, a 30-tick fade in the GameTime test, GameTime pinned away from the hourly `Clock` call that needs the GUI script engine); kept `FadeToColorSurvivesHitches` as a baseline case. Two pre-existing `DoFadeStep` quirks left alone (port scope): a fade-to hitch resets `fadeToFactor` to 1, and `fadeOutFallback` counts calls, not ticks.
+- Texts: `D:\Downloads\gemrb\pr-text\reply-2653-globaltimer-tests.md` (new) and `pr-fadefromcolor-underflow.md` (updated). Push command in [upstream-globaltimer-tests-submit](/tasks/upstream-globaltimer-tests-submit.md).
