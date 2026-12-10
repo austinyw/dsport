@@ -3,7 +3,8 @@ type: task
 title: 'Harness: let a talk step speak as PlayerN'
 description: 'The talk step always speaks as Player1, so a recorded talk by Player2-4 replays differently when the dialog tests LastTalkedToBy (162 Gender(LastTalkedToBy,...) triggers in DS1). Add "pc": N to the talk step and have play2scenario pass the recorded pc.'
 status: draft
-task_state: in-progress
+task_state: done
+verify: [talk_as_pc]
 parent: harness-record-click-vs-talk
 priority: 7
 size: S
@@ -32,3 +33,6 @@ A recorded talk by any party member replays with that member as the talker.
 
 ## Done when
 `{"talk": X, "pc": 2}` makes Player2 the talker (a scenario checks `Gender(LastTalkedToBy...)` or `LastTalkedToBy(Player2)`), and play2scenario drafts it from a recorded `pc`.
+
+## Result
+Done 2026-12-10: `{"talk": X, "pc": N}` runs `StartDialogNoSet(PlayerN)` and the `talk` event carries `pc`. Scenario `talk_as_pc` (female Player2: `IsGabber(Player2)`, `Gender(LastTalkedToBy(LastTalkedToBy(Player2)),2)`) is proven: FAIL with main's driver (0/2), PASS here (2/2). play2scenario writes `"pc": N` from an ordered `dialog_open` (or a `talk` event) whose pc is not 1, replacing the old "speaks as Player1" note: on the `record_dialog_starts` run with its click dropped and `pc` set to 2 it drafted `{"talk": "DS318", "pc": 2}` (pc 1: `{"talk": "DS318"}`).
