@@ -17,7 +17,8 @@ View::DrawBackground blits a background at the view's top-left, clipped to the v
                  DS gold rim, 3 disabled). ICONs from FRAMED on carry their own stone frame and are scaled to
                  fill it; the others sit in DS1's 34x34 slot box (ICON SLOT) at 3x, as in the mockups.
                  DS2 lacks the action icons 6001/6003/6005/6010; each UI task picks ids the game has.
-  DSUPFRM.png    the portrait frame (BMP 12000, DS1's inventory frame, 48x47) at 2x
+  DSUPFRM.png    the portrait frame (BMP 12000): DS1's 48x47 inventory frame at 2x (96x94); DS2's 73x73 one
+                 as is (it fits DS2's 72x72 faces; at 2x it would not fit the 150 px column)
 
 Called by build_game.extract (Stage A, the art is the game's, so it is built, not committed).
 Standalone: uimixui.py <game dir> <out dir>         the pieces
@@ -105,7 +106,8 @@ def art(game_dir, out_dir):
         written.append(f'DSI{icon}')
     if PORT_FRAME in res.types['BMP ']:
         fr = chunk(res, pal, 'BMP ', PORT_FRAME)
-        fr.resize((fr.width * 2, fr.height * 2), Image.NEAREST).save(os.path.join(out_dir, 'dsupfrm.png'))
+        k = 2 if fr.width < 60 else 1                 # DS1's 48x47 at 2x (96x94); DS2's 73x73 as is (its 72x72 faces)
+        fr.resize((fr.width * k, fr.height * k), Image.NEAREST).save(os.path.join(out_dir, 'dsupfrm.png'))
         written.append('DSUPFRM')
     return written
 

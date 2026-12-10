@@ -7,7 +7,8 @@
 #   Frame(win)          dress a window of any size in the DS stone panel
 #   Icon(btn, icon)     give a button DS ICON `icon` (DSI<icon>.bam: up, pressed, selected, disabled)
 #   HasIcon(icon)       whether the game has that icon (DS2 lacks some of DS1's action icons)
-#   PORTRAIT_FRAME      the portrait frame picture (DSUPFRM, DS1's inventory frame at 2x)
+#   PORTRAIT_FRAME      the portrait frame picture (DSUPFRM: DS1's inventory frame at 2x, DS2's at 1x);
+#                       PortraitFrameSize() its size
 #   Install()           called once by Game.EnterGame: runs Install() of each UI module that exists
 #
 # Each UI task adds its own DS<name>.py with an Install() and needs no edit to Game.py or build_game.py.
@@ -29,6 +30,13 @@ BG_SIZES = ((400, 1600), (3840, 400), (1024, 768), (1600, 1200), (3840, 1600))
 KITS = {"stone": "DSUS"}      # uimixui.PREFIX per panel kind
 FRAME_IDS = (9000, 9001, 9002)  # the right rim, bottom rim and corner buttons
 PORTRAIT_FRAME = "DSUPFRM"
+
+
+def PortraitFrameSize():
+	"""-> (w, h) of PORTRAIT_FRAME as uimixui writes it: DS1's BMP 12000 (48x47) at 2x, DS2's (73x73, fits
+	its 72x72 faces) as is. Scripts cannot read a picture's size; DS2 is the game with DS2's areas."""
+	from ie_restype import RES_ARE
+	return (73, 73) if GemRB.HasResource("D2RG01", RES_ARE) else (96, 94)
 # the UI-mix modules (one per UI task); Install() runs those present, in this order
 UI_MODULES = ("DSPortraitColumn", "DSMenuButtons", "DSActionBar", "DSJournal", "DSMapWindow", "DSRecord",
               "DSSpellbook")
