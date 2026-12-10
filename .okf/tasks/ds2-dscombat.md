@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: DSCOMBAT picks DS2 spells'
 description: 'DSCOMBAT (tools/dscombat.py) rolls SpellWeights for DS1''s 18 set spells by DS1 SPIN id. DS2 casters now memorise DS2 ids (DSSP<DS2 id>), so DS2 needs its own weights and resrefs for the spells in its 13 sets.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: [/tasks/ds2-spell-spl.md]
