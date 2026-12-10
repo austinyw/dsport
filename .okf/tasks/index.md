@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at fe1b26bb: **1568** untranslated GPL sites (no change since 5c8f77b2); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at fe1b26bb: **4403** untranslated GPL sites (no change since 6ab075eb); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 761 of 983 tasks done (+15 done, +21 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 761 of 984 tasks done (+15 done, +22 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -204,6 +204,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 sub-area maps from the OVERHEAD_MAP pictures](ds2-submap-minimaps.md) - Give each DS2 sub-area its map-window picture from RESOURCE.GFF BMPs 20100+ (region*25 + a + 20100), and a drawn map for the sub-maps without one. (P5, S, from ds2-sub-map-regions)
 * [DS2 sub-map table: every region's rooms, borders and pictures](ds2-submap-table.md) - Build-time table of each DS2 region's sub-maps (cell rect from REQUEST 33, picture from REQUEST 34, the TELEPORT cells that enter it), with the COMPARE-table borders resolved. (P5, M, from ds2-sub-map-regions)
 * [DS2: TELEPORT into a sub-map travels to its sub-area](ds2-submap-teleports.md) - Translate TELEPORT to a cell of a split region as travel to the sub-area that holds it; REQUEST 33/34 then need nothing and 38 is rebased; scenario for one room change. (P5, M, from ds2-sub-map-regions)
+* [UI mix: check the portrait column in DS2](ui-portrait-column-ds2.md) - Run the portrait column in the DS2 game with a DS2 scenario and a shot: DS2 faces are 72x72 (portraits.py S size), the DS1 frame opening is about 68 px at 2x, so the face may cover the frame rim. (P6, S, from ui-portrait-column)
 
 ### other
 * [Library runner: move creature_equipment to "runner": "lib"](library-runner-creature-equipment.md) - Its D1RG04 StartDialogOverride no longer crashes the runner (SetCursorFeedback no-op from library-runner-death-crash) and it passed once (15 ticks); prove it 3/3 and against a broken expect, then mark it "runner": "lib". (P4, S, from library-runner-death-crash)
