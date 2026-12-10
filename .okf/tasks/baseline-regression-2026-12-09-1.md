@@ -3,11 +3,11 @@ type: task
 title: 'DS1 baseline regression: chargen_rules now fails on main'
 description: 'main''s DS1 baseline lost 1 scenario(s) that passed before; merged since: finish-requires-done-state, combat-flank-backstab.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
-touches: []
+touches: [tools/build_game.py, README.md, .okf/gameplay/character-rules.md]
 tags: [testing, regression, baseline]
 verify: [chargen_rules]
 generated:
@@ -20,6 +20,8 @@ generated:
 **Opened (mainbuild, 2026-12-09):** the baseline `harness.py --all` run on main
 found scenarios failing that passed in the previous baseline. Each merge passed its targeted `--gate` receipt before
 merging; main's post-merge full suite caught the regression.
+
+**Result (2026-12-10):** not a merge: `extract/voices/RPG Voice Starter Pack.zip` (outside git) had been unpacked in place and removed, so Stage B built 0 female voice clips and `chargen_rules` failed `female voice clips built` (reproduced alone in the worktree, 2/2). `build_game.install_voices` now also reads the unpacked folder: the build makes 21 clips again, `chargen_rules` 11/11 and `pc_voice_sets` 1/1 pass.
 
 ## Context
 - Lost scenarios: `chargen_rules`
