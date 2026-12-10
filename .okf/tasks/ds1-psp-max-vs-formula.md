@@ -3,12 +3,13 @@ type: task
 title: 'DS1: why the default party''s PSP maxima differ from the formula'
 description: 'Trace in DSUN.EXE why K''Ratchek, Cermak and Cilla start at 52 31 37 PSP when the PC formula gives 47 43 43, and replace the stored offsets with the rule if one exists.'
 status: draft
-task_state: open
+task_state: done
 parent: ds1-default-party-psp
 priority: 7
 size: M
 touches: [gemrb/GUIScripts/darksun/DSPsionics.py, gemrb/pregens/parties.txt]
 tags: [ds1, psionics, research]
+verify: [ds1_default_party, psionics_psp_pool]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-10T00:00:00Z
@@ -26,3 +27,7 @@ generated:
 
 ## Done when
 The rule (or "no rule, the records were edited") is written in psionics.md, and `ds1_default_party` still checks 39 52 31 37.
+
+## Result (2026-12-10)
+Rule found (psionics.md "PC maximum"): DSUN.EXE's end-of-fight recompute `8E77:0162` takes the base Wis bonus from the **selected member's** Wis (`DS:11A0` is a far pointer to the selected member's stats record, or creation's buffer; yuan-ti called it the creation screen's record), and `6868:013F` gives a human dual its **current** class's level (first slot). With Gerakis selected (Wis 15): Gerakis 39, Cermak 27 + 4 = 31, Cilla 27 + 12 = 37, K'Ratchek 39 under her record's 52, which is kept. K'Ratchek's 52 has no rule (record set so).
+- Port: `DSPsionics._levels` now drops a dual's old class (MC_WAS bit), so Cermak's formula is 35, not 43; the selected-member Wis bug is not copied, so the offsets (0 +5 -4 -6) stay for the default party. `ds1_default_party` still checks 39 52 31 37.
