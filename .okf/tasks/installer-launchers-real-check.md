@@ -7,7 +7,7 @@ task_state: proposed
 priority: 5
 size: S
 parent: installer-player-defaults
-depends_on: [installer-player-defaults]
+depends_on: []
 touches: [tools/shortcut.py, tools/install.py]
 tags: [installer]
 generated:
