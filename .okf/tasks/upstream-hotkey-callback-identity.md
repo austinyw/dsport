@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: unregister only the given global hotkey callback'
 description: 'Fix EventMgr::UnRegisterHotKeyCallback (and check Window::UnRegisterHotKeyCallback) so deleting or rebinding one button removes only its own hotkey, not every callback on the key; reproduced on stock IWD with master and 0.9.5.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: upstream-hotkey-unregister-all
 priority: 6
 size: M
@@ -34,3 +34,9 @@ The harness works around it (one sentinel hotkey at a time, [harness-ingame-pres
 
 ## Done when
 The commit is reviewed (`/code-review medium <target>`), lint/clang-format clean, verified before/after for real, the texts are drafted, and [upstream-hotkey-callback-identity-submit](/tasks/upstream-hotkey-callback-identity-submit.md) is ready for the user.
+
+## Work log (2026-12-10)
+- Fix: `RegisterHotKeyCallback` (EventMgr and Window) returns a `HotKeyId` (0 = refused); `Button` stores it in `hotKey.id` and unregisters by id; `FunctionTargetsEqual` (no other users, `git grep`) removed. Window: same cause (its one-per-key map erased whatever was on the key), fixed the same way. Commit `1aed172f6` on `pr-hotkey-callback-identity` from upstream/master `56871aa4a`.
+- Before (clean master build `pr-hotkey-callback-identity-before-install`): `same` = press 1 `pressed A`, press 2 nothing; `other` = `pressed A` both. After (`pr-hotkey-callback-identity-install`): `same` and `other` both log `pressed A` on both presses.
+- `-DUSE_TESTS=ON`, `gemrb_build.py --only test`: 286 passed (284 before + 2 new `EventMgrTest`), 0 failures. clang-format 17: 0 replacements on every changed line and the new test; `upstream_check.py lint`: 0 findings.
+- Texts: `D:\Downloads\gemrb\pr-text\issue-hotkey-callback-identity.md`, `pr-hotkey-callback-identity.md`.
