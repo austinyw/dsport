@@ -3,7 +3,7 @@ type: task
 title: 'DS2: one GemRB area per sub-map'
 description: 'build_ds2 splits each multi-sub-map DS2 region into one .ARE per sub-map rect: tiles, search and height maps, actors, doors, containers and info points by containment.'
 status: draft
-task_state: done
+task_state: open
 verify: [ds2_submap_areas, ds2_new_game, ds2_walk, ds2_door, ds2_allegiance, ds2_area_load_screen]
 priority: 5
 size: L
@@ -50,3 +50,9 @@ The DS2 build writes the sub-areas, a party can be placed in each (a smoke scena
 
 ## Justification
 The user's option 2 (2026-12-07): the per-room camera bounds come from the area size, since GemRB has no scroll clamp.
+
+## Finish
+
+### Finish refusal 1 (2026-12-10)
+
+Reason: gate-failed rerun still failed: ds2:ds2_exit_d2rg01
