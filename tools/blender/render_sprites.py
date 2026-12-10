@@ -796,12 +796,16 @@ def seq_jab(n):
 
 
 def seq_shoot(n):
-    """A4: a bow shot: the left arm aims, the right draws to the chin, releases and flies back, then lowers."""
-    aim = {**REST, 'upper_arm.L': (-88, 0, 12), 'forearm.L': (0, 0, 0), 'upper_arm.R': (-85, 0, -25),
-           'forearm.R': (-110, 0, 0), 'spine': (2, 22, 0), 'head': (0, -20, 0), 'hips': (0, 10, 0),
+    """A4: a bow shot: the left arm aims, the right draws to the chin, releases and flies back, then lowers.
+    The torso turns right (hips + spine Y negative), bringing the left shoulder forward; upper_arm.L's Y
+    (a yaw once X has raised the arm; Z would only twist it) turns the arm back by the same angle, so the bow
+    arm points straight ahead and the bow stands upright in front of the figure."""
+    aim = {**REST, 'upper_arm.L': (-88, -32, 0), 'forearm.L': (0, 0, 0), 'upper_arm.R': (-85, 0, -25),
+           'forearm.R': (-110, 0, 0), 'spine': (2, -22, 0), 'head': (0, 20, 0), 'hips': (0, -10, 0),
            'thigh.L': (-10, 0, 4), 'thigh.R': (8, 0, -4)}
-    drawn = {**aim, 'upper_arm.R': (-80, 0, -55), 'forearm.R': (-150, 0, 0), 'spine': (-2, 26, 0)}
-    loose = {**drawn, 'upper_arm.R': (-60, 0, -70), 'forearm.R': (-60, 0, 0), 'upper_arm.L': (-84, 0, 14)}
+    drawn = {**aim, 'upper_arm.R': (-80, 0, -55), 'forearm.R': (-150, 0, 0), 'spine': (-2, -26, 0),
+             'upper_arm.L': (-88, -36, 0)}
+    loose = {**drawn, 'upper_arm.R': (-60, 0, -70), 'forearm.R': (-60, 0, 0), 'upper_arm.L': (-84, -36, 0)}
     return [(0, REST), (3, aim), (6, drawn), (7, loose), (8, loose), (n, REST)]
 
 
