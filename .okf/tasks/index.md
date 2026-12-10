@@ -8,13 +8,16 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at dc808798: **1568** untranslated GPL sites (no change since 89c0f207); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at dc808798: **4403** untranslated GPL sites (no change since 89c0f207); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 746 of 962 tasks done (+1 done, +2 filed since 2026-12-08); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 746 of 963 tasks done (+0 done, +1 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+
+## In progress
+
+* [DS2: bafbuild unrolls sequential independent IFs into 2^N blocks (DS438/DS406..429)](ds2-bafbuild-sequential-if-unroll.md) - After instances.py factored out expanded actions (420 MB -> 57.3 MB across the 12 temple BCS), DS438 (10.1 MB), DS523 (6.6 MB), DS467 (5.1 MB) and DS406..429 (4.1 MB each) still have 3,300-5,000 IF blocks because bafbuild unrolls sequential independent IF Range(...) branches in GPL 123/245/246 into their full Cartesian product. (P4, M)
 
 ## Ready (no open dependencies)
 
 * [DS1 baseline regression: chargen_rules now fails on main](baseline-regression-2026-12-09-1.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: finish-requires-done-state, combat-flank-backstab. (P1, S)
 * [DS2: give Aravinda priest spell slots (her record has no classes)](ds2-aravinda-spell-slots.md) - Aravinda (D1C00002) is the only set-6 creature, the only one with cures and Heal, but her DS2 record lists no classes, so the slot rule (DS2.EXE and creature_spells.CastRules) memorises none of her 13 set spells. The ally-heal AI (ds2-ai-heal-apply) therefore never fires in play. User (2026-12-08): give her made-up priest slots so she casts her set. (P4, S)
-* [DS2: bafbuild unrolls sequential independent IFs into 2^N blocks (DS438/DS406..429)](ds2-bafbuild-sequential-if-unroll.md) - After instances.py factored out expanded actions (420 MB -> 57.3 MB across the 12 temple BCS), DS438 (10.1 MB), DS523 (6.6 MB), DS467 (5.1 MB) and DS406..429 (4.1 MB each) still have 3,300-5,000 IF blocks because bafbuild unrolls sequential independent IF Range(...) branches in GPL 123/245/246 into their full Cartesian product. (P4, M)
 * [DS2 build: DSCOMBAT picks DS2 spells](ds2-dscombat.md) - DSCOMBAT (tools/dscombat.py) rolls SpellWeights for DS1's 18 set spells by DS1 SPIN id. DS2 casters now memorise DS2 ids (DSSP<DS2 id>), so DS2 needs its own weights and resrefs for the spells in its 13 sets. (P4, M)
 * [DS2 travel: walking into an exit drops its dialog actions](ds2-exit-walk-in.md) - Walking into D2RG01 Exit0 (MoveToPoint) opens S0304D5A but transition 15's actions (LeaveAreaLUA, gflag[83], gnum[22]) never run and object 3508's encounter dialog S045D078 opens next; a click on the exit works. Find why and make walking in work, as in the original game. (P4, S)
 * [DS2 handlers guarded by InMyArea of an info-point object never run](ds2-info-point-object-guard.md) - Translated handlers that act on a non-actor object (an info point, e.g. object 1014 in D2RG32) get InMyArea("DS1014") / !StateCheck guards, which are always false since no actor has that name; D2RG3202 (GPL 301) never fires. Drop or replace the guard for objects placed as info points. (P4, S)
@@ -193,6 +196,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
 * [Rendered sprites: user installs blender-kiln and a Blender MCP server](sprite3d-kiln-install.md) - The user installs the blender-kiln Claude Code plugin (github.com/elithril/blender-kiln, MIT), a Blender MCP server and gltf-transform, so sprite3d-kiln-trial can test it as the image-to-model route. (P7, S)
 * [Art: user installs ComfyUI + SDXL locally for the painted-area trial](art-painted-comfyui-install.md) - The user installs ComfyUI portable with SDXL, ControlNet (Tile, Depth/Lineart) and IP-Adapter (about 12 GB, under D:\Downloads\gemrb\) as the img2img method that repaints extracted DS area BMPs in the painted Infinity Engine style. (P9, S)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds2
+* [DS2: BCS scripts still over 2 MB after the side-block change (DS438/467/434/433, D2RG3E/3D/32, DS562, DS73/156/194x)](ds2-bcs-size-remaining.md) - ds2-bafbuild-sequential-if-unroll fixed the 2^N unroll of plain IF runs (DS406..429, DS523), but 13 DS2 BCS still exceed 2 MB, driven by other patterns (budget-cut units with many creature-state literals in GPL 245/246, area init paths). (P4, M, from ds2-bafbuild-sequential-if-unroll)
 
 ## Done
 
