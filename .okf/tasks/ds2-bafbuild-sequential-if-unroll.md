@@ -3,7 +3,8 @@ type: task
 title: 'DS2: bafbuild unrolls sequential independent IFs into 2^N blocks (DS438/DS406..429)'
 description: 'After instances.py factored out expanded actions (420 MB -> 57.3 MB across the 12 temple BCS), DS438 (10.1 MB), DS523 (6.6 MB), DS467 (5.1 MB) and DS406..429 (4.1 MB each) still have 3,300-5,000 IF blocks because bafbuild unrolls sequential independent IF Range(...) branches in GPL 123/245/246 into their full Cartesian product.'
 status: draft
-task_state: open
+task_state: needs-user
+verify_none: size-only translator change (same behaviour, fewer blocks); proved by the full DS1 and DS2 suites and the BCS sizes in the Result section
 priority: 4
 size: M
 parent: ds2-temple-creature-script-size
@@ -37,3 +38,28 @@ No DS2 BCS exceeds 2 MB, and both DS1 and DS2 suites pass.
   2. GemRB evaluates the triggers of every `Continue()` block in a pass before the queued actions run. So a side block placed before the path's own block runs the IF body ahead of the path's earlier actions (GPL order is prefix, then body), and its condition sees the state before the prefix ran.
   3. The body must be straight-line: no SET of a statically tracked variable that a later condition folds, no ELSE/JUMP before the false target, nothing that ends the handler.
 - A workable shape: at such an IF, end the current path with its prefix in a `Continue()` block (guard = path), emit the body as `path & cond` + `Continue()`, then carry on under `path` with no actions. Every later consumer (merge, resets, `IX0` atoms, `ArmSets`) must then accept non-exclusive `Continue()` paths. Check it with `tools/roundtrip.py --ds2` and the full DS1/DS2 suites; DS1 must stay byte-identical or be explained.
+
+## Result (2026-12-10)
+- `tools/translate/bafbuild.py` (716bc761): runs of plain IFs (straight-line bodies that leave the static env unchanged) become `Continue()` side blocks instead of 2^N paths; Continue blocks go first, unmerged, with no head/tail/ArmSets; travel regions are excluded. Write-up: `.okf/translation/translator-internals.md`, "Side blocks for runs of plain IFs".
+- Sizes: DS406..429 4.1 MB -> ~45 KB each, DS523 6.6 MB -> 68 KB; DS2 BAF total 70.0 -> 53.4 MB. DS1: 6 area BAFs change, all smaller (D1RG28 318 -> 33 KB).
+- Suites on 09a31c27: DS1 `--all` 169/170 (only `chargen_rules`, which fails on main's baseline too; `bout_pacing`, `pickup_pile` flaky in parallel, passed on rerun); DS2 `--all --ds2` 33/33 (`ds2_tapestry` flaky, passed on rerun).
+- The "no DS2 BCS over 2 MB" part of Done-when is moved to the follow-up [ds2-bcs-size-remaining](/tasks/ds2-bcs-size-remaining.md) (proposed): 13 DS2 BCS are still over 2 MB from other patterns (DS438 GPL 246 clone loop/budget cuts, D2RG3E/3D/32 area scripts, DS562, DS73/156/194x).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-10)
+
+Reasons: The "Done when" requires no DS2 BCS over 2 MB, but this branch's own build still has 15 over that size (DS438 10.1 MB, D2RG3E 8.5 MB, DS467 5.1 MB, DS434 4.5 MB, D2RG3D 4.8 MB, DS433 3.8 MB, D2RG32 3.7 MB, DS562 2.6 MB, DS73/DS156/DS1941..1944 2.57 MB each, D2RG33 2.26 MB). Filing ds2-bcs-size-remaining with the same "Done when" does not count as new scope. The author must either get those scripts under 2 MB in this task, or have the user agree to narrow this task's "Done when" (for example to the DS406..429/DS523 run-of-plain-IFs pattern) before marking it done. The author must also record the TODO-site delta for this bafbuild.py change as tasks/todo-burndown-metric.md asks, and explain it if it is negative.
+
+- check-done-when: fail - Running `find build/ds2 -iname '*.bcs' -size +2048k` on this worktree's DS2 build (stamp commit 3e57cc42) finds 15 BCS over 2 MB, including DS438.BCS at 10135580 bytes, D2RG3E.BCS at 8488343 and DS467.BCS at 5138620, so "No DS2 BCS exceeds 2 MB" is not met (DS406.BCS did shrink to 44990 bytes and DS523.BCS to 67579).
+- check-scenarios: n/a - `git diff main...HEAD --stat -- tests/` prints nothing, so the branch adds or changes no scenario.
+- check-loosened: pass - `git diff main...HEAD --stat -- tests/` is empty, so no expect, wait or timeout was loosened or removed.
+- check-todo-delta: fail - This is a translator change to tools/translate/bafbuild.py, and `grep -i todo` on the task file finds no recorded TODO-site delta in the form tasks/todo-burndown-metric.md asks for.
+- check-followups: fail - The new .okf/tasks/ds2-bcs-size-remaining.md has the same "Done when" as this task ("No DS2 BCS exceeds 2 MB, and both DS1 and DS2 suites pass") and calls it "that task's 'done when', not met by it alone", so it moves part of this task's own Done-when to a follow-up instead of adding new scope.
+
+### Response to verifier fail 1 (agent, 2026-12-10)
+- **TODO-site delta** (`tools/todo_summary.py`, main's build at fe1b26bb vs this branch's at 3e57cc42; no `tools/translate/` commit between fe1b26bb and the merged main 6ab075eb): DS1 1,568 -> 1,568 (0); DS2 4,403 -> 4,401 (-2 sites, -8 lines). The 8 removed lines are `GPL123@0x00df CALL_LOCAL(279) -- call depth limit` in DS406/407/426..429/523 and `GPL123@0x0208 CALL_LOCAL(168)` in DS523: with the side blocks the handler no longer runs out of path budget before those calls, so they now translate. Fewer gaps, no new ones.
+- **Done-when not met:** 15 DS2 BCS are still over 2 MB (DS438 10.1 MB, D2RG3E 8.5, DS467 5.1, D2RG3D 4.8, DS434 4.5, DS433 3.8, D2RG32 3.7, DS562 2.6, DS73/DS156/DS1941..1944 2.57 each, D2RG33 2.26). They come from other patterns than runs of plain IFs (GPL 246 clone loop with branch-budget cuts, area scripts, ELSE/JUMP-bearing IFs), not from this change.
+
+## Open question for the user
+Narrow this task's "Done when" to "the run-of-plain-IFs pattern no longer multiplies paths (DS406..429 and DS523 under 2 MB), DS1 and DS2 suites pass", and keep the rest of the 2 MB goal in [ds2-bcs-size-remaining](/tasks/ds2-bcs-size-remaining.md)? If yes, set `task_state: open` with that Done-when (the next session only re-runs both gates and marks it done). If no, the remaining 15 scripts stay in this task and it is a much larger L-size job (each is a different pattern).

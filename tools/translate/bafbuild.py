@@ -45,6 +45,12 @@ MAX_CALLS = 12          # GPL call depth (recursive GPL functions)
 MAX_LOCAL_VARIANTS = 4  # resume points per address that differ only in carried lflag values (cut)
 INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
           'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
+# InitBuilder.side_body: instructions an IF body that becomes a side block may not hold (control flow, static
+# writes, text, calls, registrations the walk itself handles)
+SIDE_STOP = {'IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION',
+             'EXIT_GPL', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'SET', 'ACCUM', 'PRINT_STRING', 'PRINT_NEWLINE',
+             'MENU', 'CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER', 'CREATE_TALKTO_TRIGGER', 'FIGHT'} | INCDEC
+CONTINUE = 'Continue()'
 AREA_VAR = 'DS_AREA'
 TRAP_INVISIBLE, TRAP_RESET = 1, 2
 DIALOG_START = 'ActionOverride(Player1,StartDialogOverride("{}",Player1))'
@@ -109,6 +115,7 @@ class InitBuilder:
         self.max_depth = MAX_DEPTH
         self.moves = []          # init only: (box (x,y,w,h), offset, chunk, gate, path formula)
         self.todo = []           # (where, instr text, reason)
+        self.side_ifs = True     # side blocks for straight-line IF bodies (run: side_body)
 
     # chunk keys: ('MAS ', n) / ('GPL ', n); GPL locals are named per chunk number, MAS locals 1000+n
     def chunk(self, key):
@@ -341,12 +348,67 @@ class InitBuilder:
         actions.append(f'SetGlobal("{self.pc}","{self.scope}",{self.resume_ids[rk]})  // resume: {why}')
         self.finish(path, actions, reset=False)
 
-    def finish(self, path, actions, reset=True):
+    def finish(self, path, actions, reset=True, cont=False):
         if reset and self.unit:
             actions.append(f'SetGlobal("{self.pc}","{self.scope}",0)')
         f = C.simplify(path)
         if f != ('const', False):
-            self.paths.append((f, C.order_actions(actions)))
+            self.paths.append((f, C.order_actions(actions) + ([CONTINUE] if cont else [])))
+
+    def side_next(self, key, end):
+        """The ACCUM address of a plain IF (no ELSE, body without SIDE_STOP instructions) right after `end`
+        (NOOPs skipped), or None: side blocks pay only in a run of such IFs (a lone one would split its path into
+        Continue() blocks that, unlike whole paths, never merge: DS438 grew 10.1 -> 11.0 MB)."""
+        ch = self.chunk(key)
+        k = ch.index(end)
+        while k is not None and k < len(ch.ins) and ch.ins[k].name in NOOP:
+            k += 1
+        if k is None or k + 1 >= len(ch.ins) or ch.ins[k].name != 'ACCUM' or ch.ins[k + 1].name != 'IF':
+            return None
+        at, ins = ch.ins[k].addr, ch.ins[k + 1]
+        tgt = gplir.addr_of(ins.args[0])
+        if self.false_target(key, tgt) != tgt or tgt <= ins.addr:
+            return None
+        j = k + 2
+        while j < len(ch.ins) and ch.ins[j].addr < tgt:
+            if ch.ins[j].name in SIDE_STOP:
+                return None
+            j += 1
+        return at
+
+    def side_body(self, key, nxt, end, stack, env, cid):
+        """Task ds2-bafbuild-sequential-if-unroll: the actions of an IF body [nxt, end) that can run as a side
+        block (`path & cond`, Continue()) instead of splitting the path in two, or None. N such IFs in a row
+        (GPL 123@0x0117: 7 x `IF RANGE(gname[5], name(-4xx)) < 20: REQUEST, HUNT`) then make N blocks, not 2^N.
+        Only straight-line bodies whose actions leave the static values alone (the walk goes on after the IF
+        with the values of the false side), end nothing and start no dialog: GemRB tests every block's
+        triggers before the queued actions run, so splitting the path tested the same values."""
+        if self.stop is not None and not stack and self.stop[0] == key and nxt <= self.stop[1] < end:
+            return None
+        ch = self.chunk(key); t_env = dict(env); acts, notes = [], []; a = nxt
+        while a < end:
+            k = ch.index(a)
+            if k is None:
+                return None
+            ins = ch.ins[k]
+            if ins.name not in NOOP:
+                if ins.name in SIDE_STOP:
+                    return None
+                got, why = A.map_action(ins, t_env, cid, self.ctx)
+                if A.ends_handler(ins, t_env, cid, self.ctx) or \
+                        any('DestroySelf' in x or 'StartDialog' in x for x in got):
+                    return None
+                acts.extend(got)
+                if why:
+                    notes.append((ins, why, len(acts)))
+            a += ins.size
+        if a != end or t_env != env:
+            return None
+        for ins, why, at in reversed(notes):         # the TODO after the actions it came with, as run() puts it
+            self.note(key, ins, why)
+            w = self.todo[-1]
+            acts.insert(at, f'// TODO {w[0]} {w[1]}  -- {w[2]}')
+        return acts
 
     def run(self, key, addr, stack, env, path, actions, depth=0):
         env = dict(env); actions = list(actions)
@@ -378,8 +440,8 @@ class InitBuilder:
                     # rather than act at once (GPL 96@0x00ce: 248 attacks only after 30 minutes)
                     self.note(key, ins, 'condition on the time (gname[9]) before EXIT_GPL; assumed true '
                               '(waits forever)', actions)
-                    if any(not a.startswith('//') and a not in self.resets for a in actions):
-                        break
+                    if env.get('_side') or any(not a.startswith('//') and a not in self.resets for a in actions):
+                        break                             # (after side blocks: the path's last block ends them)
                     return                                # nothing done yet: no block (an empty true block
                                                           # would fire every pass and starve the later ones)
                 f = self.cond(e, env, key, ins, actions)
@@ -410,6 +472,27 @@ class InitBuilder:
                     if f[1] and C.copy_walk(e, env, cid):
                         env['_copy_walk'] = True          # the next WEND leaves the loop (copy_walk)
                     addr = nxt if f[1] else tgt; continue
+                raw_tgt = gplir.addr_of(ins.args[0])
+                body = None
+                if n == 'IF' and self.side_ifs and tgt == raw_tgt > nxt and len(self.paths) + 2 < self.max_paths \
+                        and not any('DestroySelf' in a for a in actions) \
+                        and (env.get('_side_next') == (key, env.get('accum_at')) or self.side_next(key, tgt)):
+                    body = self.side_body(key, nxt, tgt, stack, env, cid)
+                if body is not None:
+                    # the path so far ends in a Continue() block (its actions queue first), the body is a side block
+                    # under `path & f`, and the walk goes on under `path` with no actions yet (blocks_baf keeps
+                    # Continue() blocks in this order, above the rest)
+                    self.flush(env, actions)
+                    if any(not a.startswith('//') for a in body):
+                        if any(not a.startswith('//') for a in actions):
+                            self.finish(path, actions, reset=False, cont=True)
+                            actions = []
+                        self.finish(('and', [path, f]), body, reset=False, cont=True)
+                        env['_side'] = True               # this path's last block must end the tick (clock_wait)
+                    else:
+                        actions.extend(body)              # only TODOs: nothing to run either way
+                    env['_side_next'] = (key, self.side_next(key, tgt))   # the run goes on at that IF
+                    addr = tgt; continue
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'branch budget')
                 t_env = dict(env); self.refine(e, t_env, cid, True)
@@ -1027,7 +1110,18 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
     the end of an arena bout (DS's ARENA_BOUT holds the script that ran it: GPL 2 would start its next line
     at once; actions.arena_bout)."""
     out = [f'// {line}' for line in header.splitlines()]
+    # side blocks (InitBuilder.run, side_body) end in Continue(): first, in walk order and never merged (a path's
+    # Continue() blocks queue in program order, and the one non-Continue block of its path ends the tick). They
+    # get no head, tail or shared arms: the path's last block has those, once per tick.
     blocks = []
+    for f, acts in paths:
+        if acts and acts[-1] == CONTINUE:
+            try:
+                blocks.append((C.to_triggers(f), acts, True))
+            except C.Untranslatable as e:
+                if C.simplify(f) != ('const', False):
+                    out.append(f'// TODO path condition not expressible: {e}; block left out')
+    paths = [(f, acts) for f, acts in paths if not (acts and acts[-1] == CONTINUE)]
     for f, acts in merge_paths(paths):
         # a merged block whose OR grows too big for CNF goes back to one block per path (the paths are
         # mutually exclusive, so this matches the same ticks; task ds1-translator-gaps). Not for a path that
@@ -1038,7 +1132,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
             [pf for pf, pa in paths if [a for a in pa if not a.startswith('//')] == real]
         for i, pf in enumerate([f] + (parts if len(parts) > 1 else [])):
             try:
-                blocks.append((C.to_triggers(pf), acts))
+                blocks.append((C.to_triggers(pf), acts, False))
             except C.Untranslatable as e:
                 if i == 0 and len(parts) > 1:
                     continue
@@ -1047,15 +1141,18 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
                 continue
             if i == 0:
                 break
-    for cond, acts in blocks:
+    for cond, acts, side in blocks:
         g = list(guard)
         if dlg_guard and any('StartDialogOverride' in a for a in acts):
             g += dialog_wait()
         out += ['', 'IF'] + ['  ' + x for x in g]
         out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
         out += ['THEN', '  RESPONSE #100']
-        acts = drop_dead_sets(list(head) + list(acts) + list(tail))
-        out += ['    ' + a for a in (arms.apply(acts) if arms else acts)]
+        if side:
+            out += ['    ' + a for a in drop_dead_sets(list(acts))]
+        else:
+            acts = drop_dead_sets(list(head) + list(acts) + list(tail))
+            out += ['    ' + a for a in (arms.apply(acts) if arms else acts)]
         out += ['END']
     return '\n'.join(out) + '\n'
 
@@ -1839,6 +1936,7 @@ def translate_inits(ctx, regions, src_dir):
             if (ch, off) not in scripts:
                 name = f'{a.name}{len(scripts):02X}'
                 h = InitBuilder(ctx, rid, a.name, placed, handler=True, host='region', pc=f'P{name}')
+                h.side_ifs = kind != 'travel region'   # EXIT_RELEASE (start_head) leads the tick's first block
                 C.WALKER_FACING = walk_in_facing(a, ctx.scale, facing.get((ch, off), ()), (ch, off))
                 try:
                     hu = h.build_handler(ch, off)
