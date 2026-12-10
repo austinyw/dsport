@@ -18,9 +18,10 @@ defaults and no shortcut is made unless --shortcut.
            is used). Default: detected (gamedirs.detect); --ds2 / --ds1 too
 --gemrb    a stock GemRB install, at least gemrb_fetch.MIN_GEMRB; nothing is written into it. The Windows zip folder
            (gemrb.exe, plugins/, GUIScripts/, demo/), a Linux prefix (/usr, /usr/local: bin/gemrb, lib/gemrb/plugins,
-           share/gemrb) or the macOS gemrb.app (or the folder holding it); paths.gemrb_layout tells them apart.
+           share/gemrb), an unpacked Linux AppImage (the squashfs-root folder: AppRun, usr/) or the macOS
+           gemrb.app (or the folder holding it); paths.gemrb_layout tells them apart.
            Default: one found by gemrb_fetch.find (an earlier fetch, Program Files, the user's folders, PATH,
-           /Applications), else the official GemRB release downloaded, checked against its pinned SHA-256 and
+           /Applications, a GemRB AppImage in ~/Applications or ~/Downloads, unpacked once), else the official GemRB release downloaded, checked against its pinned SHA-256 and
            unpacked into the per-user folder (paths.user_data_dir()/gemrb/<version>)
 --no-fetch never download GemRB: without one found, say where to get it
 --gemrb-archive  an already downloaded GemRB release file to unpack instead of the network (pinned hash still checked)
