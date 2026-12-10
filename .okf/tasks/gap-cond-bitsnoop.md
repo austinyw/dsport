@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: BITSNOOP conditions (53 sites)'
 description: 'Conditions on BITSNOOP outside the class-mask form that skill-checks.md maps: 121 lines assumed true, 10 bodies skipped.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: M
 depends_on: []
