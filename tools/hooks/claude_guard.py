@@ -2,7 +2,9 @@
 
 Registered in .claude/settings.json (Claude Code only; Gemini does not read it):
   claude_guard.py pre   PreToolUse on Bash|PowerShell: exit 2 blocks a cd / Set-Location / pushd / chdir
-                        command and any commit that turns signing off. For a headless worker
+                        command, any commit that turns signing off, and a visible game launch (gemrb.exe or a
+                        .lnk run directly, Start-Process / Invoke-Item / start / startfile on one; allowed with
+                        SDL_VIDEODRIVER=dummy or DSPORT_VISIBLE=1 in the environment). For a headless worker
                         (CLAUDE_HEADLESS_WORKER=1) once work/workers.stop exists in the main checkout, it also
                         blocks builds, suites and renders and tells the session to save WIP and end.
   claude_guard.py post  PostToolUse on Bash|PowerShell (and, in a headless worker only, Read|Edit|Write|Grep|Glob:
@@ -83,12 +85,83 @@ def stop_requested(env=None):
         os.path.exists(os.path.join(main_checkout(), 'work', 'workers.stop'))
 
 
-def check_pre(cmd, stopping=False):
+# A game started outside harness.py shows on the user's desktop (fullscreen with the player defaults) and plays
+# its music through the speakers (user report 2026-12-10: installer-player-defaults ran Start-Process on its
+# .lnk). harness.py runs hidden; DSPORT_VISIBLE=1 in the user's own environment allows a visible run.
+LAUNCHERS = {'start-process', 'saps', 'start', 'invoke-item', 'ii', 'explorer', 'explorer.exe'}
+GAME_TARGET = re.compile(r'gemrb(\.exe)?\b|\.lnk\b', re.I)
+GAME_EXE = re.compile(r'(^|[\\/])gemrb(\.exe)?$|\.lnk$', re.I)
+WINDOWLESS = re.compile(r'SDL_VIDEODRIVER\W+(dummy|offscreen)', re.I)
+VISIBLE_MSG = ('Blocked by tools/hooks/claude_guard.py: this starts GemRB (or a game launcher) on the user\'s '
+               'desktop. It opens fullscreen and plays music through the speakers. Agents never show the game: '
+               'use tools/harness.py (hidden desktop or dummy video), or run gemrb.exe with SDL_VIDEODRIVER=dummy '
+               'and SDL_RENDER_DRIVER=software. To check a launcher or shortcut for real, list the command for the '
+               'user to run (needs-user) instead.')
+
+
+def split_commands(text):
+    """Split on ; | && || and newlines outside quotes (a quoted grep pattern like "a\\|gemrb" is one argument)."""
+    segs, cur, quote, i = [], [], None, 0
+    while i < len(text):
+        c = text[i]
+        if c == '\\' and quote != "'":  # bash: \" and \| are escaped, except inside '...'
+            cur.append(text[i:i + 2])
+            i += 2
+            continue
+        if quote:
+            quote = None if c == quote else quote
+        elif c in '"\'':
+            quote = c
+        elif c in ';|\n' or text.startswith('&&', i):
+            segs.append(''.join(cur))
+            cur = []
+            i += 2 if text.startswith(('&&', '||'), i) else 1
+            continue
+        cur.append(c)
+        i += 1
+    segs.append(''.join(cur))
+    return segs
+
+
+# NAME=value before a command is a shell assignment (alone, or an env prefix): the command is what follows it
+ASSIGNMENT = re.compile(r'''[A-Za-z_]\w*=("[^"]*"|'[^']*'|\S*)\s*''')
+
+
+def launches_game(cmd, env=None):
+    """True for a command that starts gemrb.exe or a .lnk / gemrb launcher where the user can see it."""
+    env = os.environ if env is None else env
+    if env.get('DSPORT_VISIBLE') == '1' or WINDOWLESS.search(cmd):
+        return False
+    # heredoc bodies and here-strings (commit messages) are text, not commands; quotes stay (paths are quoted)
+    text = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n\1[ \t]*(\n|$)", '\n', cmd, flags=re.S)
+    text = re.sub(r"@'.*?\n'@|@\".*?\n\"@", "''", text, flags=re.S)
+    for seg in split_commands(text):
+        s = seg.strip().lstrip('&({ \t')
+        while m := ASSIGNMENT.match(s):
+            s = s[m.end():]
+        m = re.match(r'''"([^"]*)"|'([^']*)'|(\S+)''', s)
+        if not m:
+            continue
+        first = next(g for g in m.groups() if g is not None).rstrip(')}').lower()
+        if GAME_EXE.search(first):
+            return True
+        if first in LAUNCHERS and GAME_TARGET.search(s):
+            return True
+        if first in ('cmd', 'cmd.exe') and re.search(r'/c\s+start\b', s, re.I) and GAME_TARGET.search(s):
+            return True
+        if re.search(r'\bstartfile\b', s) and GAME_TARGET.search(s):
+            return True
+    return False
+
+
+def check_pre(cmd, stopping=False, env=None):
     """Return a block message, or None to allow."""
     if has_cd(cmd):
         return CD_MSG
     if UNSIGNED.search(strip_literals(cmd)):
         return SIGN_MSG
+    if launches_game(cmd, env):
+        return VISIBLE_MSG
     if stopping and LONG_JOB.search(cmd):
         return STOP_MSG
     return None
@@ -388,6 +461,26 @@ def selftest():
     jobs = ['python tools/harness.py --all -j4', '& "D:/x/python.exe" tools/build_game.py ab',
             'D:/w/tools/harness.py x.json', 'python tools/gemrb_build.py D:/w pr', '"blender.exe" --background']
     free = ['git status', 'git commit -m "wip(x): y"', 'python tools/session.py status', 'cat build/build.log']
+    launch = ['Start-Process (Resolve-Path "build/player-test/Dark Sun - Shattered Lands (GemRB).lnk").Path',
+              '& "C:\\Users\\x\\AppData\\Local\\Dark Sun for GemRB\\gemrb\\0.9.5\\gemrb.exe" -c x.cfg',
+              'D:/Downloads/gemrb/gemrb-build/ship-install/gemrb.exe -c a.cfg', '$x=1; ./gemrb -c a.cfg',
+              'Invoke-Item "$env:USERPROFILE\\Desktop\\Dark Sun.lnk"', 'start "" "C:/g/gemrb.exe"',
+              'cmd /c start gemrb.exe', 'python -c "import os; os.startfile(r\'x.lnk\')"',
+              'Start-Process -FilePath $bin -ArgumentList "-c", "gemrb.cfg"', 'X=1 ./gemrb -c a.cfg',
+              'A="b c" D:/g/gemrb.exe -c a.cfg', 'ls x | gemrb -c a.cfg']
+    quiet = ['tools/harness.py walk_basic', 'python tools/gemrb_fullscreen_probe.py D:/g/ship-install',
+             'Get-Process gemrb', 'Get-Item D:/g/gemrb.exe', 'git commit -m "Start-Process the .lnk"',
+             "git commit -F - <<'EOF'\nStart-Process x.lnk\nD:/g/gemrb.exe -c a\nEOF",
+             '$env:SDL_VIDEODRIVER="dummy"; & D:/g/gemrb.exe -c a.cfg', 'ls D:/g/gemrb-build/ship-install',
+             'Start-Process notepad', 'python tools/shortcut.py --selftest', 'Select-String gemrb.exe -Path x',
+             # 2026-12-10 false positives: a quoted grep alternation, a path ending in the GemRB source folder
+             'ls /d/g/; grep -n "a-src\\|GemRB source\\|b" -r x.md | head', 'd=/d/g/gemrb/gemrb; git -C $d log',
+             'git -C D:/Downloads/gemrb/gemrb log -1', 'ls /d/Downloads/gemrb/gemrb/gemrb/core',
+             'git commit -m "x: a\n\nb (\\"a\\\\|GemRB source\\") c\n" && git log -1']
+    bad += [c for c in launch if check_pre(c, env={}) != VISIBLE_MSG]
+    bad += [c for c in quiet if check_pre(c, env={})]
+    if check_pre(launch[0], env={'DSPORT_VISIBLE': '1'}):
+        bad.append('DSPORT_VISIBLE')
     bad += [c for c in jobs if check_pre(c, True) != STOP_MSG or check_pre(c)]
     bad += [c for c in free if check_pre(c, True)]
     if not stop_requested({}) is False or main_checkout().endswith(('hooks', 'tools')):
