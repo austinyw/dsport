@@ -1198,7 +1198,9 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
             o.append(f"death  {e['who']}")
         elif k == 'manual':
             o.append(f"manual {e['msg']}")
-        elif k in ('fail', 'error', 'dialog_unknown', 'note'):
+        elif k == 'start_pos':   # the start.pos probe answered only after the start dialog closed
+            o.append(f"start  pos={e['pos']} at={e['at']} (probed after the start dialog)")
+        elif k in ('fail', 'error', 'dialog_unknown', 'note', 'warn'):
             o.append(f"{k.upper():6} " + json.dumps({x: y for x, y in e.items() if x not in ('ev', 't')})[:400])
         elif k == 'until' and not e['ok']:
             o.append(f"UNTIL timeout: {e['cond']}")
