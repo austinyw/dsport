@@ -534,7 +534,7 @@ def post_move(hwnd, x=None, y=None):
     user32.PostMessageW(hwnd, 0x0200, 0, (y << 16) | (x & 0xFFFF))
 
 
-def post_click(hwnd, x=None, y=None, hold=0.1, right=False):
+def post_click(hwnd, x=None, y=None, hold=0.1, right=False, clicks=1):
     """Posted left (right: right) click at client (x, y), default the centre (no real cursor involved, works on the
     hidden desktop). SDL takes the position from lParam.
     hold: seconds between button down and up. 0 (a DSHarness "press" on a window's button) posts the
@@ -561,6 +561,9 @@ def post_click(hwnd, x=None, y=None, hold=0.1, right=False):
     if hold:
         time.sleep(hold)                                     # held for a few frames, like a real click
     user32.PostMessageW(hwnd, up, 0, lp)                     # button up
+    for _ in range(clicks - 1):          # a double click: SDL counts a second down at the same point in time
+        user32.PostMessageW(hwnd, down, mk, lp)
+        user32.PostMessageW(hwnd, up, 0, lp)
 
 
 # key name -> (virtual-key code, scan code); SDL reads the scan code from lParam bits 16-23
@@ -831,7 +834,7 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                     if desk:
                         place(h, x, y, ev)
                     time.sleep(ev.get('delay', 600) / 1000.0)
-                    post_click(h, x, y, ev.get('hold', 0.1), ev.get('right', False))
+                    post_click(h, x, y, ev.get('hold', 0.1), ev.get('right', False), ev.get('clicks', 1))
                     if ev.get('then'):   # a menu "press" by mouse: the sentinel key DSHarness waits for
                         post_key(h, ev['then'])
                 elif ev['ev'] == 'type':
