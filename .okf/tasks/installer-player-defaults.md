@@ -3,7 +3,8 @@ type: task
 title: 'Installer: player defaults (per-user game folder, shortcut, auto-detected Dark Sun folders)'
 description: 'install.py writes the game to a per-user folder instead of dsport/build, makes a desktop/Start-menu shortcut running gemrb -c <cfg>, and finds GOG and Steam Dark Sun installs itself.'
 status: draft
-task_state: open
+task_state: done
+verify_none: 'installer tooling (install.py, gamedirs.py, shortcut.py); proven by gamedirs.py/shortcut.py --selftest and an end-to-end install on this PC, no game scenario change'
 priority: 5
 size: M
 depends_on: []
