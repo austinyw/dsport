@@ -111,11 +111,22 @@ FACTION_FOES = {
 }
 
 
-def faction_blocks():
+# DS2: no fight without the party (task ds2-yuanti-infighting). DS runs the AI only in combat mode, which only a
+# script (GPL FIGHT, an attack trigger) or the party's attack starts, and even then a monster with no visible
+# party-side target skips its round (ref/opends combat-flow.md section 3, the placement target scan). So DS2's
+# placed mixed groups (D2RG37: Yuan-ti 432..434 = allegiance 5 among 467 = 7, interleaved) stand side by side
+# until the party arrives. GemRB runs DSCOMBAT all the time, so every attack and cast at a non-party foe also
+# needs the party in a fight (CombatCounter: a PC attacked or was attacked in the last 150 ticks) or a PC in
+# sight. Before the faction See, so LastSeenBy stays the faction foe.
+PARTY_GATE = ['OR(2)', '  CombatCounterGT(0)', '  See([PC])']
+
+
+def faction_blocks(gate=()):
     out = []
     for a, foes in FACTION_FOES.items():
         for f in foes:
-            out.append(block([f'Specifics(Myself,{a})', f'See([0.0.0.0.{f}])'], ['Attack(LastSeenBy(Myself))']))
+            out.append(block([f'Specifics(Myself,{a})', *gate, f'See([0.0.0.0.{f}])'],
+                             ['Attack(LastSeenBy(Myself))']))
     return out
 
 HEAD = '''// Generic combat AI for every converted creature (CRE default script slot 0x268; actors.py).
@@ -139,6 +150,8 @@ HEAD_DS2 = '''//
 // (DSUN.EXE file 0x41980); a roll of 0 is never cast (DS2's pick starts at best roll 0), so the pick blocks
 // need DSRnnn above 2. Heals are not in the pick: the first blocks heal a hurt ally or the caster when that beats
 // attacking (port decision, tools/dscombat.py DS2_HEALS); Steal Breath has a port weight (DS2_PORT_WEIGHTS).
+// No fight without the party: the pick, the attack and the faction blocks also need the party in a fight
+// (CombatCounterGT) or a PC in sight, as DS runs its AI only in combat (tools/dscombat.py PARTY_GATE).
 '''
 
 
@@ -199,11 +212,12 @@ def baf(game='ds1'):
     floor = MIN_ROLL[game] + 1 if MIN_ROLL[game] else 0      # DSRnnn = roll + 2
     enemy = 'NearestEnemyOf(Myself)'
     out = [HEAD + (HEAD_DS2 if game == 'ds2' else '')]
+    gate = PARTY_GATE if game == 'ds2' else []
     if game == 'ds2':
         out += heal_blocks()
     # not HaveAnySpells(): GemRB's (Spellbook::HaveSpell("", 0)) matches memorised spells against an empty resref,
     # so it is always false (upstream-haveanyspells)
-    out.append(block([f'See({enemy})', f'!GlobalTimerNotExpired("{TIMER}","LOCALS")',
+    out.append(block(gate + [f'See({enemy})', f'!GlobalTimerNotExpired("{TIMER}","LOCALS")',
                       f'OR({len(sids)})'] + [f'  HaveSpellRES("{res(s)}")' for s in sids],
                      [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'SetGlobal("DSPICK","LOCALS",0)']
                      + [f'SetGlobal("{roll(s)}","GLOBAL",0)' for s in sids]
@@ -223,8 +237,8 @@ def baf(game='ds1'):
         out.append(block([f'See({enemy})', f'Global("DSPICK","LOCALS",{s})'],
                          ['StopMoving()', f'SpellRES("{res(s)}",{enemy})', 'SetGlobal("DSPICK","LOCALS",0)',
                           f'IncrementGlobal("DSC{s:03d}","GLOBAL",1)']))
-    out.append(block([f'See({enemy})'], [f'Attack({enemy})']))
-    out += faction_blocks()
+    out.append(block(gate + [f'See({enemy})'], [f'Attack({enemy})']))
+    out += faction_blocks(gate)
     return '\n'.join(out)
 
 
