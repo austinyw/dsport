@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: journal window in a DS frame'
 description: 'The BG2 journal window (quests, done quests, entries) restyled to DS art.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
@@ -54,3 +54,5 @@ Reasons: The check is incomplete, not a code defect: the user's workers.stop fil
 - check-loosened: pass - `git diff main...HEAD -- tests/` shows only the new file ui_journal_window.json; no existing scenario was changed.
 - check-todo-delta: n/a - This is a UI task (DSJournal.py, keymap, harness key) with no translator changes.
 - check-followups: pass - The branch adds only .okf/tasks/ui-journal-tabs-polish.md (marking the open tab and adding a scrollbar), which the task lists as Limits, not as part of its "Done when".
+
+Resolved (2026-12-10, no code change): reran everything the verifier was missing on the same code. `session.py gate ui-journal-window --build` passed DS1 and DS2 and printed "finish precheck passed". `tools/harness.py ui_journal_window --video hidden` passed and wrote `build/harness/current/shots/ui_journal_window.png`, which shows the stone frame, the four tabs and the "Escape from the Slave Pens" entry on Quests. `tools/harness.py --all --ds2` passed 46/46 (`build/ds2_all.log`).
