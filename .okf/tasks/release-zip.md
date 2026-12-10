@@ -3,7 +3,7 @@ type: task
 title: 'Release zip: build the player package from the repo'
 description: 'A script builds the player release from this repo: the standalone installer, gemrb/ (GUIScripts, override, BAF sources), committed art, the converted CC0 voices, licences and a player README; no .okf, tests or harness.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: M
 depends_on: [/tasks/installer-standalone-exe.md, /tasks/installer-ds2.md, /tasks/installer-player-defaults.md, /tasks/installer-fetch-gemrb.md]
