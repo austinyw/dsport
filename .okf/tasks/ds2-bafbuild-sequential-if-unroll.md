@@ -3,7 +3,7 @@ type: task
 title: 'DS2: bafbuild unrolls sequential independent IFs into 2^N blocks (DS438/DS406..429)'
 description: 'After instances.py factored out expanded actions (420 MB -> 57.3 MB across the 12 temple BCS), DS438 (10.1 MB), DS523 (6.6 MB), DS467 (5.1 MB) and DS406..429 (4.1 MB each) still have 3,300-5,000 IF blocks because bafbuild unrolls sequential independent IF Range(...) branches in GPL 123/245/246 into their full Cartesian product.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 size: M
 parent: ds2-temple-creature-script-size
@@ -43,3 +43,15 @@ No DS2 BCS exceeds 2 MB, and both DS1 and DS2 suites pass.
 - Sizes: DS406..429 4.1 MB -> ~45 KB each, DS523 6.6 MB -> 68 KB; DS2 BAF total 70.0 -> 53.4 MB. DS1: 6 area BAFs change, all smaller (D1RG28 318 -> 33 KB).
 - Suites on 09a31c27: DS1 `--all` 169/170 (only `chargen_rules`, which fails on main's baseline too; `bout_pacing`, `pickup_pile` flaky in parallel, passed on rerun); DS2 `--all --ds2` 33/33 (`ds2_tapestry` flaky, passed on rerun).
 - The "no DS2 BCS over 2 MB" part of Done-when is moved to the follow-up [ds2-bcs-size-remaining](/tasks/ds2-bcs-size-remaining.md) (proposed): 13 DS2 BCS are still over 2 MB from other patterns (DS438 GPL 246 clone loop/budget cuts, D2RG3E/3D/32 area scripts, DS562, DS73/156/194x).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-10)
+
+Reasons: The "Done when" requires no DS2 BCS over 2 MB, but this branch's own build still has 15 over that size (DS438 10.1 MB, D2RG3E 8.5 MB, DS467 5.1 MB, DS434 4.5 MB, D2RG3D 4.8 MB, DS433 3.8 MB, D2RG32 3.7 MB, DS562 2.6 MB, DS73/DS156/DS1941..1944 2.57 MB each, D2RG33 2.26 MB). Filing ds2-bcs-size-remaining with the same "Done when" does not count as new scope. The author must either get those scripts under 2 MB in this task, or have the user agree to narrow this task's "Done when" (for example to the DS406..429/DS523 run-of-plain-IFs pattern) before marking it done. The author must also record the TODO-site delta for this bafbuild.py change as tasks/todo-burndown-metric.md asks, and explain it if it is negative.
+
+- check-done-when: fail - Running `find build/ds2 -iname '*.bcs' -size +2048k` on this worktree's DS2 build (stamp commit 3e57cc42) finds 15 BCS over 2 MB, including DS438.BCS at 10135580 bytes, D2RG3E.BCS at 8488343 and DS467.BCS at 5138620, so "No DS2 BCS exceeds 2 MB" is not met (DS406.BCS did shrink to 44990 bytes and DS523.BCS to 67579).
+- check-scenarios: n/a - `git diff main...HEAD --stat -- tests/` prints nothing, so the branch adds or changes no scenario.
+- check-loosened: pass - `git diff main...HEAD --stat -- tests/` is empty, so no expect, wait or timeout was loosened or removed.
+- check-todo-delta: fail - This is a translator change to tools/translate/bafbuild.py, and `grep -i todo` on the task file finds no recorded TODO-site delta in the form tasks/todo-burndown-metric.md asks for.
+- check-followups: fail - The new .okf/tasks/ds2-bcs-size-remaining.md has the same "Done when" as this task ("No DS2 BCS exceeds 2 MB, and both DS1 and DS2 suites pass") and calls it "that task's 'done when', not met by it alone", so it moves part of this task's own Done-when to a follow-up instead of adding new scope.
