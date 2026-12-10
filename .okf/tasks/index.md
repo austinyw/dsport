@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 4ea2fc33: **1543** untranslated GPL sites (no change since ec6ec01e); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 4ea2fc33: **4271** untranslated GPL sites (no change since ec6ec01e); 1101 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 787 of 1007 tasks done (+41 done, +45 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 788 of 1009 tasks done (+42 done, +47 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -86,7 +86,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Harness: a "click" on Jasmine (DS249, D1RG02) cannot aim](harness-click-aim-jasmine.md) - The click step on DS249 failed twice with "click: cannot aim at the target", pos 0, mouse [4058, 0]: SaveObjectLocation gave no position. Find why and fix the click step. (P6, S)
 * [Installer: female PC voices on a player install](installer-voice-pack.md) - build_game.install_voices reads the CC0 voice pack from <extract>/voices, which only the dev checkout has; install.py fetches it from its source (pinned hash) at install time so player installs get female voices; the release never ships the pack. (P6, S)
 * [Name-wide actions: the copies left after the ChangeEnemyAlly dedupe](instance-hunt-copies.md) - instances.expand_sources still adds ~650,000 DS2 lines (ActionOverride Attack(Player1) 313,338, ChangeEnemyAlly ~360,000) from one FIGHT handler that the translator repeats over ~1,666 blocks of DS433/434/465/467.baf. Shrink the repetition at its source. (P6, M)
-* [Check that kb.py --section cuts .md reads](kb-section-usage-check.md) - After a day of worker runs with the READ FIRST `kb.py --section` commands, measure whether the .md share of carried output fell from about 16% and whether workers use the printed command. (P6, S)
 * [Mind change on every copy of an object](mind-all-copies.md) - SETRECORD obj(n).75 maps to ForceAIScript("...","DSn",7), which reaches one object of the name; TRANSFORM/CLONE copies keep their old AI script. (P6, S)
 * [party_member_vanishes: say which member is still in the pen when GN003 = 2 times out](party-member-vanishes-stage2-probe.md) - The one -j4 GN003 timeout in party_member_vanishes (45 s, walk normally 8.5 s) left no trace of who stayed in the pen; add a per-member probe that only matters on failure. (P6, S)
 * [Psionics: the power check (a fail pays half) and maintenance of kept-up powers](psionics-power-check-maintenance.md) - DSPsionics.py charges a power's full cost on every use; DS1 first rolls the power check (d20 against the power's score) and charges half on a fail with no effect, and kept-up powers cost their maintenance each round until the points run out. (P6, M)
@@ -207,6 +206,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)](installer-gemrb-flatpak.md) - find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder. (P8, M, from installer-gemrb-linux-detect)
 * [Installer: fetch GemRB's Linux AppImage when none is found](installer-gemrb-linux-fetch.md) - Pin gemrb-linux-v0.9.5.AppImage in gemrb_fetch.ASSETS and fetch + unpack it like the Windows/macOS releases, so a Linux player needs no manual step. (P6, S, from installer-gemrb-linux-detect)
 * [Turn on dimmed dialog replies in the port once a GemRB release has it](ds-dim-spoken-choices-enable.md) - When a GemRB release contains the #1245 change (GUIEnhancements bit 128, TA_LB_SPOKEN), add the bit to the GUIEnhancements value build_game.write_cfgs writes and the TA_LB_SPOKEN row to our override colors.2da. (P4, S, from upstream-dim-spoken-dialog-choices)
+* [Trim kb.py --section output](kb-section-output-size.md) - kb.py --section calls average 1645 tokens (max 6.9 k) and carried 8.8% of worker output since 2026-12-07; check whether the 80-line cap or section choice overshoots. (P6, S, from kb-section-usage-check)
+* [Cut whole reads of task files](task-file-read-share.md) - Since 2026-12-06 reading .okf/tasks/*.md is 8.7 M tokens carried (6.8% of worker output, 270 calls), the largest doc-read item left after kb.py --section. (P6, S, from kb-section-usage-check)
 
 ## Done
 
@@ -904,6 +905,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Installer: find a Linux GemRB beyond PATH (distro package, AppImage, Flatpak)](installer-gemrb-linux-detect.md) - gemrb_fetch only finds a Linux GemRB through PATH and /usr; detect the distro package layout, a Flatpak and an AppImage, and read their version. (P6, M)
 * [Journal: end of the escape, and the standing stones quest](journal-escape-stones-ends.md) - Find the flags that end the slave-pen escape and that start/end the visionary's standing-stones quest, and add journal entries. (P6, M)
 * [Journal entry for the raiders truce (GF134)](journal-raiders-truce.md) - Find what GF134 means (Balkazar raiders promise no more raids) and add a journal entry if it is a quest step. (P6, S)
+* [Check that kb.py --section cuts .md reads](kb-section-usage-check.md) - After a day of worker runs with the READ FIRST `kb.py --section` commands, measure whether the .md share of carried output fell from about 16% and whether workers use the printed command. (P6, S)
 * [Map window STON10L warning](map-window-ston10l.md) - Opening the area map logs "Couldn't find 'STON10L'" (bmp/mos/png/pvrz); find who asks for it and ship or drop it. (P6, S)
 * [Chargen: let the player pick a PC voice set](pc-voice-choice-ui.md) - Women can have female1, female2 or female3 through a draft's voice key, but the chargen screens offer no voice choice; add a picker (with a play-sample button) that sets draft["voice"]. (P6, S)
 * [Upstream SDL2 fix: check GetCursorPos in the WM_MOUSELEAVE handler](sdl-mouseleave-upstream-fix.md) - SDL2 sends a mouse motion to an uninitialised POINT when GetCursorPos fails in WM_MOUSELEAVE (off the input desktop). Prepare a one-line SDL2 patch so posted clicks on a hidden desktop keep their position; only if the user picks this route. (P6, S)
