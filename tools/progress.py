@@ -231,21 +231,21 @@ function chart(id, lgid, series) {
   const rows = P.rows, n = rows.length;
   series = series.filter(s => rows.some(r => r[s.key] != null));
   document.getElementById(lgid).innerHTML = series.map(s => `<span><i style="background:${s.color}"></i>${s.label}</span>`).join('');
-  // log y axis (user, 2026-12-10): decades around the positive values; 0 has no log, so when a series
-  // has zeros they get their own "0" line half a decade below the lowest one
+  // log y axis (user, 2026-12-10) with equal gridline steps: every step multiplies by the same factor,
+  // x10 when the values span 2+ decades above the bottom one, else x2 from the decade below the minimum. 0 has no log, so
+  // when a series has zeros they get their own "0" line one step below the lowest one.
   let max = 1, min = Infinity, zero = false;
   for (const r of rows) for (const s of series) { const v = r[s.key]; if (v > 0) { max = Math.max(max, v); min = Math.min(min, v); } else if (v === 0) zero = true; }
-  const lo = Math.pow(10, Math.floor(Math.log10(min === Infinity ? 1 : min))), hi = Math.pow(10, Math.ceil(Math.log10(max * 1.0001)));
-  const span = Math.log10(hi / lo) + (zero ? 0.5 : 0);
+  const lo = Math.pow(10, Math.floor(Math.log10(min === Infinity ? 1 : min)));
+  const f = Math.log10(max / lo) >= 2 ? 10 : 2, steps = Math.max(1, Math.ceil(Math.log(max / lo) / Math.log(f) - 1e-9));
+  const span = steps + (zero ? 1 : 0);   // in steps
   const x = i => L + (n > 1 ? i * (W - L - R) / (n - 1) : (W - L - R) / 2);
-  const y = v => T + (H - T - B) * (1 - (v > 0 ? Math.log10(v / lo) + (zero ? 0.5 : 0) : 0) / span);
+  const y = v => T + (H - T - B) * (1 - (v > 0 ? Math.log(v / lo) / Math.log(f) + (zero ? 1 : 0) : 0) / span);
   const el = (tag, a, parent = svg) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); parent.appendChild(e); return e; };
   const ax = el('g', {class: 'axis'});
-  if (zero) { el('line', {x1: L, x2: W - R, y1: y(0), y2: y(0), class: 'grid'}, ax);
-    el('text', {x: L - 6, y: y(0) + 4, 'text-anchor': 'end'}, ax).textContent = '0'; }
-  for (let d = lo; d <= hi; d *= 10) for (const m of [1, 2, 5]) { const v = d * m; if (v > hi) break;
-    el('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'grid'}, ax);
-    el('text', {x: L - 6, y: y(v) + 4, 'text-anchor': 'end'}, ax).textContent = v >= 1 ? v.toLocaleString('en-US') : v; }
+  const ticks = (zero ? [0] : []).concat(Array.from({length: steps + 1}, (_, k) => lo * Math.pow(f, k)));
+  for (const v of ticks) { el('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'grid'}, ax);
+    el('text', {x: L - 6, y: y(v) + 4, 'text-anchor': 'end'}, ax).textContent = v.toLocaleString('en-US'); }
   const every = Math.max(1, Math.ceil(n / 12));
   rows.forEach((r, i) => { if (i % every === 0 || i === n - 1) el('text', {x: x(i), y: H - 10, 'text-anchor': 'middle'}, ax).textContent = r.date.slice(5); });
   for (const s of series) {
