@@ -478,20 +478,35 @@ def wav_to_pcm16(data):
 
 
 def install_voices(sounds_dir, zip_path=VOICE_ZIP):
-    """Write the female voice sets into sounds_dir; returns the file count (0 and a warning without the zip)."""
+    """Write the female voice sets into sounds_dir; returns the file count (0 and a warning without the pack).
+
+    Reads the zip, or the same pack unpacked next to it (`<zip without .zip>/Type N/*.wav`): on 2026-12-09 the
+    zip had been unpacked in place and removed, and the build silently made no voices (baseline-regression-2026-12-09-1)."""
     import zipfile
-    if not os.path.isfile(zip_path):
-        print(f'  WARNING: {zip_path} missing: no female PC voices (task pc-voice-female)')
+    folder = os.path.splitext(zip_path)[0]
+    if os.path.isfile(zip_path):
+        z = zipfile.ZipFile(zip_path)
+        read = lambda rel: z.read('RPG Voice Starter Pack/' + rel)
+    elif os.path.isdir(folder):
+        z = None
+        def read(rel):
+            with open(os.path.join(folder, rel), 'rb') as f:
+                return f.read()
+    else:
+        print(f'  WARNING: {zip_path} (or the unpacked folder) missing: no female PC voices (task pc-voice-female)')
         return 0
     os.makedirs(sounds_dir, exist_ok=True)
     n = 0
-    with zipfile.ZipFile(zip_path) as z:
+    try:
         for name, voice in VOICE_SETS.items():
             for letter, clip in VOICE_SLOTS.items():
-                data = z.read(f'RPG Voice Starter Pack/{voice}/{clip}.wav')
+                data = read(f'{voice}/{clip}.wav')
                 with open(os.path.join(sounds_dir, f'{name}{letter}.wav'), 'wb') as f:
                     f.write(wav_to_pcm16(data))
                 n += 1
+    finally:
+        if z:
+            z.close()
     return n
 
 
@@ -514,9 +529,11 @@ def compile_game(lay=paths.DS1):
         if f.lower().startswith(DEMO_SKIP) or os.path.isdir(os.path.join(DEMO, 'override', f)):
             continue
         shutil.copy2(os.path.join(DEMO, 'override', f), os.path.join(lay.ovr, f))
-    for d in ('music', 'sounds'):
-        if os.path.isdir(os.path.join(DEMO, d)):
-            shutil.copytree(os.path.join(DEMO, d), os.path.join(lay.game, d), dirs_exist_ok=True)
+    # sounds only: the demo's music is its own (released GemRB ships demo/music/theme/themea.ogg, which GemRB
+    # plays ahead of our THEME/THEMEA.wav: the main menu got the demo's theme, user report 2026-12-10); the
+    # port writes every playlist it uses (audio stage)
+    if os.path.isdir(os.path.join(DEMO, 'sounds')):
+        shutil.copytree(os.path.join(DEMO, 'sounds'), os.path.join(lay.game, 'sounds'), dirs_exist_ok=True)
     print(f'  {install_voices(os.path.join(lay.game, "sounds"))} female PC voice clips (Cici Fyre, CC0)')
     # GemRB's shared defaults.ini sets Difficulty Level = 3 (slider 0-4 -> difflvls.2da EASY..INSANE), which the
     # port maps to DS Hard (tools/difficulty.py). A new game starts at slider 2 = CORE = DS Balanced (user,
