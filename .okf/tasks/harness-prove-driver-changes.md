@@ -3,7 +3,7 @@ type: task
 title: 'harness --prove: prove a scenario that tests a change to the test driver'
 description: '--prove syncs the branch''s DSHarness.py and harness.py into the run on main''s game, so a scenario testing a driver fix passes on both sides and must claim covers_existing.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 size: S
 parent: harness-dt-trace-stale-value
@@ -33,3 +33,9 @@ Let `--prove` take main's `DSHarness.py` (and main's `harness.py` report code, o
 - `dialog_trace_stale` drops `covers_existing` for `"proves_driver": "5b2043bf"`. `harness.py --prove dialog_trace_stale`: main's game FAIL (the choice is reported traced, as the 2026-12-06 hand proof), this build PASS; `prove dialog_trace_stale: OK`. The reversed driver differs from the checkout's by exactly the 6 reset lines (`git diff --no-index --stat`: 6 deletions).
 - Checked by hand: `proves_driver: true` copies main's driver; a commit that does not touch `DSHarness*.py` (`HEAD~3`) stops with "changes no ...DSHarness*.py".
 - Not done: `harness.py` changes are not taken out of the base run (the base run executes this checkout's `harness.py`); no scenario needs that yet.
+
+## Finish
+
+### Finish refusal 1 (2026-12-10)
+
+Reason: g harness-prove-driver-changes harness-prove-driver-changes: merge refused (nothing merged), the suite gate (finish-suite-gate): ds2: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\harness-prove-driver-changes\build\receipt-ds2.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate harness-prove-driver-changes --ds2` in the worktree (after its build), commit, then finish again task harness-prove-driver-changes has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
