@@ -1,6 +1,6 @@
 {
   "name": "raise_dead_con",
-  "about": "Raise Dead (DSSP136, task raise-dead-con-loss): DS1's rule (manual p10: each raise costs 1 CON, CON caps the raises; SPIN 136: non-elves only) with the 2e survival roll by CON (Campaign Setting p137 Table II). Cast by GemRB.ApplySpell on a dead Player2 (no PC or healer casts it yet). CON 24 (100%) raises at 1 HP and leaves CON 23; CON 1 and an elf are refused; at CON 3 (40%) the spell is cast until a roll fails, after which the corpse can never be raised by it, even at CON 25.",
+  "about": "Raise Dead (DSSP136, task raise-dead-con-loss): DS1's rule (manual p10: each raise costs 1 CON, CON caps the raises; SPIN 136: non-elves only) with the 2e survival roll by CON (Campaign Setting p137 Table II). Player1 casts it on a dead Player2 by a real cast (ForceSpellRES, the action a caster's script uses, as in creature_spell_damage; no PC or healer has the spell yet, task raise-dead-caster). CON 24 (100%) raises at 1 HP and leaves CON 23; CON 1 and an elf are refused; at CON 3 (40%) the spell is cast until a roll fails, after which the corpse can never be raised by it, even at CON 25.",
   "start": {
     "area": "D1RG03",
     "pos": [
@@ -11,7 +11,7 @@
       "DS_AREA": 1042
     }
   },
-  "timeout": 90,
+  "timeout": 150,
   "steps": [
     {
       "wait": 1000
@@ -29,7 +29,12 @@
       "wait": 500
     },
     {
-      "py": "from ie_stats import IE_STATE_ID, IE_CON, IE_HITPOINTS\nGemRB.ApplySpell(2, 'DSSP136', 1)\nst = GemRB.GetPlayerStat(2, IE_STATE_ID)\nassert not st & 0x800, hex(st)\nassert GemRB.GetPlayerStat(2, IE_CON, 1) == 23, GemRB.GetPlayerStat(2, IE_CON, 1)\nassert GemRB.GetPlayerStat(2, IE_HITPOINTS) == 1, GemRB.GetPlayerStat(2, IE_HITPOINTS)",
+      "py": "from ie_stats import IE_STATE_ID\nGemRB.ExecuteString('ForceSpellRES(\"DSSP136\",Player2)', 1)",
+      "label": "Player1 casts Raise Dead on Player2 (CON 24, 100%)"
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID, IE_CON, IE_HITPOINTS\nassert not GemRB.GetPlayerStat(2, IE_STATE_ID) & 0x800, 'not raised yet'\nassert GemRB.GetPlayerStat(2, IE_CON, 1) == 23, GemRB.GetPlayerStat(2, IE_CON, 1)\nassert GemRB.GetPlayerStat(2, IE_HITPOINTS) == 1, GemRB.GetPlayerStat(2, IE_HITPOINTS)",
+      "retry": 10000,
       "label": "Raise Dead at CON 24 (100%) raises Player2 at 1 HP, base CON now 23"
     },
     {
@@ -50,16 +55,37 @@
       "wait": 500
     },
     {
-      "py": "from ie_stats import IE_STATE_ID, IE_CON, IE_RACE\nGemRB.SetPlayerStat(2, IE_CON, 1)\nGemRB.ApplySpell(2, 'DSSP136', 1)\nassert GemRB.GetPlayerStat(2, IE_STATE_ID) & 0x800, 'raised at CON 1'\nassert GemRB.GetPlayerStat(2, IE_CON, 1) == 1, GemRB.GetPlayerStat(2, IE_CON, 1)\nGemRB.SetPlayerStat(2, IE_CON, 20)\nGemRB.SetPlayerStat(2, IE_RACE, 2)\nGemRB.ApplySpell(2, 'DSSP136', 1)\nassert GemRB.GetPlayerStat(2, IE_STATE_ID) & 0x800, 'raised an elf'\nassert GemRB.GetPlayerStat(2, IE_CON, 1) == 20, GemRB.GetPlayerStat(2, IE_CON, 1)\nGemRB.SetPlayerStat(2, IE_RACE, GemRB.GetVar('DSTestRace'))",
-      "label": "refused: CON 1 (the cap: no raise leaves CON 0) and an elf (SPIN 136 'non-elf'); CON untouched"
+      "py": "from ie_stats import IE_CON\nGemRB.SetPlayerStat(2, IE_CON, 1)\nGemRB.ExecuteString('ForceSpellRES(\"DSSP136\",Player2)', 1)",
+      "label": "cast at CON 1"
     },
     {
-      "py": "from ie_stats import IE_STATE_ID, IE_CON\nif not GemRB.GetPlayerStat(2, IE_STATE_ID) & 0x800:\n    GemRB.ApplyEffect(2, 'Death', 0, 0)\n    raise AssertionError('raised: killing again')\nGemRB.SetPlayerStat(2, IE_CON, 3)\nGemRB.ApplySpell(2, 'DSSP136', 1)\nif not GemRB.GetPlayerStat(2, IE_STATE_ID) & 0x800:\n    assert GemRB.GetPlayerStat(2, IE_CON, 1) == 2, GemRB.GetPlayerStat(2, IE_CON, 1)\n    GemRB.SetVar('DSTestRaised', (GemRB.GetVar('DSTestRaised') or 0) + 1)\n    raise AssertionError('survived the 40% roll: again')\nassert GemRB.CountEffects(2, 'Protection:Spell', -1, -1, 'DSSP136') == 1, 'no bar: refused, not a failed roll'\nprint('failed roll after', GemRB.GetVar('DSTestRaised') or 0, 'raises at CON 3')",
-      "retry": 30000,
-      "label": "at CON 3 (40%) the spell is cast until a survival roll fails; the failure bars DSSP136 (opcode 206)"
+      "wait": 4000
     },
     {
-      "py": "from ie_stats import IE_STATE_ID, IE_CON\nGemRB.SetPlayerStat(2, IE_CON, 25)\nfor _ in range(3):\n    GemRB.ApplySpell(2, 'DSSP136', 1)\nassert GemRB.GetPlayerStat(2, IE_STATE_ID) & 0x800, 'raised after a failed roll'\nassert GemRB.GetPlayerStat(2, IE_CON, 1) == 25, GemRB.GetPlayerStat(2, IE_CON, 1)",
+      "py": "from ie_stats import IE_STATE_ID, IE_CON, IE_RACE\nassert GemRB.GetPlayerStat(2, IE_STATE_ID) & 0x800, 'raised at CON 1'\nassert GemRB.GetPlayerStat(2, IE_CON, 1) == 1, GemRB.GetPlayerStat(2, IE_CON, 1)\nGemRB.SetPlayerStat(2, IE_CON, 20)\nGemRB.SetPlayerStat(2, IE_RACE, 2)\nGemRB.ExecuteString('ForceSpellRES(\"DSSP136\",Player2)', 1)",
+      "label": "refused at CON 1 (the cap: no raise leaves CON 0), CON untouched; cast on an elf at CON 20"
+    },
+    {
+      "wait": 4000
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID, IE_CON, IE_RACE\nassert GemRB.GetPlayerStat(2, IE_STATE_ID) & 0x800, 'raised an elf'\nassert GemRB.GetPlayerStat(2, IE_CON, 1) == 20, GemRB.GetPlayerStat(2, IE_CON, 1)\nGemRB.SetPlayerStat(2, IE_RACE, GemRB.GetVar('DSTestRace'))",
+      "label": "refused: an elf (SPIN 136 'non-elf'); CON untouched"
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID, IE_CON\n# DSTestCast: 0 idle, 1 cast queued, 2 raised and being killed again\nphase = GemRB.GetVar('DSTestCast') or 0\ndead = GemRB.GetPlayerStat(2, IE_STATE_ID) & 0x800\nif dead and GemRB.CountEffects(2, 'Protection:Spell', -1, -1, 'DSSP136') == 1:\n    print('failed roll after', GemRB.GetVar('DSTestRaised') or 0, 'raises at CON 3')\nelif not dead:\n    if phase == 1:\n        assert GemRB.GetPlayerStat(2, IE_CON, 1) == 2, GemRB.GetPlayerStat(2, IE_CON, 1)\n        GemRB.SetVar('DSTestRaised', (GemRB.GetVar('DSTestRaised') or 0) + 1)\n        GemRB.ApplyEffect(2, 'Death', 0, 0)\n        GemRB.SetVar('DSTestCast', 2)\n    raise AssertionError('survived the 40% roll: killing again')\nelif phase != 1:\n    GemRB.SetPlayerStat(2, IE_CON, 3)\n    GemRB.ExecuteString('ForceSpellRES(\"DSSP136\",Player2)', 1)\n    GemRB.SetVar('DSTestCast', 1)\n    raise AssertionError('cast queued')\nelse:\n    raise AssertionError('waiting for the cast')",
+      "retry": 60000,
+      "label": "at CON 3 (40%) Player1 casts until a survival roll fails; the failure bars DSSP136 (opcode 206)"
+    },
+    {
+      "py": "from ie_stats import IE_CON\nGemRB.SetPlayerStat(2, IE_CON, 25)\nfor _ in range(3):\n    GemRB.ExecuteString('ForceSpellRES(\"DSSP136\",Player2)', 1)",
+      "label": "three casts at CON 25 (100%) on the barred corpse"
+    },
+    {
+      "wait": 10000
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID, IE_CON\nassert GemRB.GetPlayerStat(2, IE_STATE_ID) & 0x800, 'raised after a failed roll'\nassert GemRB.GetPlayerStat(2, IE_CON, 1) == 25, GemRB.GetPlayerStat(2, IE_CON, 1)",
       "label": "after the failed roll Raise Dead never works on that corpse, even at CON 25 (100%)"
     },
     {
