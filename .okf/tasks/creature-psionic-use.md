@@ -3,7 +3,7 @@ type: task
 title: 'Creatures with a psionic set use their powers in combat'
 description: 'DS1 monsters with a psionic set (+0x46: Psurlons, Screamer Beetle, Blind One, ...) get the sets powers and PSPs, and DSCOMBAT picks a power by the sets weighted list as DS does.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: [/tasks/psionics-psp-pool.md, /tasks/psionics-effects-psychokinesis.md, /tasks/psionics-effects-psychometabolism.md, /tasks/psionics-effects-telepathy.md]
@@ -60,3 +60,5 @@ Reasons: The new scenario `creature_psionic_psurlon` is flaky: in 2 of 7 runs th
 ### Finish refusal 2 (2026-12-10)
 
 Reason: gate-failed rerun still failed: ds1:ui_portrait_column
+
+Resolved (2026-12-10): merged main (e7a617c4, which carries the ui-portrait-column-ds2 fix) into the branch; `session.py gate creature-psionic-use --build` passed DS1 and DS2 (12/12) and printed "finish precheck passed". On this build `harness.py ui_portrait_column` PASS 4/4 and `creature_psionic_psurlon` PASS 6/6 (40 s).
