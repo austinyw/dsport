@@ -79,8 +79,17 @@ def gemrb_layout(root):
     'bundle' (macOS): root is gemrb.app (or holds it): Contents/MacOS/gemrb, Contents/PlugIns, Contents/Resources;
     'fhs' (Linux default): a prefix: bin/gemrb, lib[64]/gemrb/plugins, share/gemrb;
     'opt': a prefix: bin/gemrb, lib[64]/plugins, share (GUIScripts right in it);
-    'home' (Windows default, the release zip): all in root: gemrb.exe (gemrb elsewhere), plugins.
+    'home' (Windows default, the release zip): all in root: gemrb.exe (gemrb elsewhere), plugins;
+    an extracted AppImage (root holds AppRun and usr/, a static build): AppRun (it sets PYTHONHOME, then runs
+    usr/bin/gemrb), usr/share/gemrb; PluginsPath is unused there (Interface.cpp: #ifndef STATIC_LINK), so plugins
+    names usr/lib/gemrb/plugins when present, else usr/lib (present, so install.py's check passes).
+    Debian/Ubuntu put the fhs binary in games/gemrb (/usr/games) instead of bin/gemrb.
     Data holds GUIScripts, demo, override, unhardcoded."""
+    usr = os.path.join(root, 'usr')
+    if os.path.isfile(os.path.join(root, 'AppRun')) and os.path.isdir(os.path.join(usr, 'share', 'gemrb', 'GUIScripts')):
+        plugins = os.path.join(usr, 'lib', 'gemrb', 'plugins')
+        return (os.path.join(root, 'AppRun'), plugins if os.path.isdir(plugins) else os.path.join(usr, 'lib'),
+                os.path.join(usr, 'share', 'gemrb'))
     apps = [root] + [os.path.join(root, f) for f in sorted(os.listdir(root)) if f.lower().endswith('.app')]         if os.path.isdir(root) else []
     app = next((a for a in apps if os.path.isdir(os.path.join(a, 'Contents', 'MacOS'))), None)
     if app:
@@ -91,7 +100,9 @@ def gemrb_layout(root):
             if os.path.isdir(os.path.join(data, 'GUIScripts')):
                 libs = [os.path.join(root, lib, sub, 'plugins') for lib in ('lib64', 'lib', 'lib32')]
                 plugins = next((p for p in libs if os.path.isdir(p)), libs[1])
-                return os.path.join(root, 'bin', 'gemrb'), plugins, data
+                binary = os.path.join(root, 'bin', 'gemrb')
+                games = os.path.join(root, 'games', 'gemrb')
+                return games if os.path.isfile(games) and not os.path.isfile(binary) else binary, plugins, data
     exe = os.path.join(root, 'gemrb.exe')
     return (exe if os.name == 'nt' or os.path.exists(exe) else os.path.join(root, 'gemrb'),
             os.path.join(root, 'plugins'), root)
@@ -121,6 +132,11 @@ GEMRB_DATA = os.path.abspath(os.environ.get('DS_GEMRB_DATA') or _data)       # c
 # the same commit as GEMRB's (gemrb_build.source_commit). Override: DS_GEMRB_NOGL ("" turns the mode off)
 GEMRB_NOGL = os.environ.get('DS_GEMRB_NOGL', os.path.join(ROOT, 'gemrb-build', 'ship-nogl-install'))
 GEMRB_NOGL = os.path.abspath(GEMRB_NOGL) if GEMRB_NOGL else ''
+# a CPython 3.10 DLLs folder (_ctypes.pyd + libffi): GemRB's embedded python310 ships no _ctypes, and DSHarness
+# needs ctypes to push SDL input events itself on a window-free run (harness-input-in-game). Test-only, never
+# shipped. Override: DS_PY310_DLLS ("" turns in-game input off)
+PY310_DLLS = os.environ.get('DS_PY310_DLLS', os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Programs', 'Python',
+                                                          'Python310', 'DLLs'))
 DEMO = os.path.join(GEMRB_DATA, 'demo')
 GAMES = os.path.join(ROOT, 'games')
 DS1_DATA = os.path.abspath(os.environ.get('DS_DS1') or os.path.join(GAMES, 'Dark Sun'))   # the original games (read only)
