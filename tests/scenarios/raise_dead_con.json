@@ -54,9 +54,9 @@
       "label": "refused: CON 1 (the cap: no raise leaves CON 0) and an elf (SPIN 136 'non-elf'); CON untouched"
     },
     {
-      "py": "from ie_stats import IE_STATE_ID, IE_CON\nif not GemRB.GetPlayerStat(2, IE_STATE_ID) & 0x800:\n    GemRB.SetVar('DSTestRaised', GemRB.GetVar('DSTestRaised') + 1)\n    GemRB.ApplyEffect(2, 'Death', 0, 0)\n    raise AssertionError('raised: killing again')\nGemRB.SetPlayerStat(2, IE_CON, 3)\nGemRB.ApplySpell(2, 'DSSP136', 1)\nif not GemRB.GetPlayerStat(2, IE_STATE_ID) & 0x800:\n    assert GemRB.GetPlayerStat(2, IE_CON, 1) == 2, GemRB.GetPlayerStat(2, IE_CON, 1)\n    raise AssertionError('survived the 40% roll: again')\nprint('failed roll after', GemRB.GetVar('DSTestRaised'), 'raises at CON 3')",
+      "py": "from ie_stats import IE_STATE_ID, IE_CON\nif not GemRB.GetPlayerStat(2, IE_STATE_ID) & 0x800:\n    GemRB.ApplyEffect(2, 'Death', 0, 0)\n    raise AssertionError('raised: killing again')\nGemRB.SetPlayerStat(2, IE_CON, 3)\nGemRB.ApplySpell(2, 'DSSP136', 1)\nif not GemRB.GetPlayerStat(2, IE_STATE_ID) & 0x800:\n    assert GemRB.GetPlayerStat(2, IE_CON, 1) == 2, GemRB.GetPlayerStat(2, IE_CON, 1)\n    GemRB.SetVar('DSTestRaised', (GemRB.GetVar('DSTestRaised') or 0) + 1)\n    raise AssertionError('survived the 40% roll: again')\nassert GemRB.CountEffects(2, 'Protection:Spell', -1, -1, 'DSSP136') == 1, 'no bar: refused, not a failed roll'\nprint('failed roll after', GemRB.GetVar('DSTestRaised') or 0, 'raises at CON 3')",
       "retry": 30000,
-      "label": "at CON 3 (40%) the spell is cast until a survival roll fails"
+      "label": "at CON 3 (40%) the spell is cast until a survival roll fails; the failure bars DSSP136 (opcode 206)"
     },
     {
       "py": "from ie_stats import IE_STATE_ID, IE_CON\nGemRB.SetPlayerStat(2, IE_CON, 25)\nfor _ in range(3):\n    GemRB.ApplySpell(2, 'DSSP136', 1)\nassert GemRB.GetPlayerStat(2, IE_STATE_ID) & 0x800, 'raised after a failed roll'\nassert GemRB.GetPlayerStat(2, IE_CON, 1) == 25, GemRB.GetPlayerStat(2, IE_CON, 1)",

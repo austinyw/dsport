@@ -3,7 +3,7 @@ type: task
 title: 'Raise Dead: DS1 costs 1 CON per raise, and CON caps the raises'
 description: 'In DS1 each successful raise costs the raised character 1 point of Constitution, and Constitution limits how often a character can be raised. The port has no raise spell yet; BG2''s costs no CON.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 4
 size: M
 parent: rules-ds-vs-bg2-audit
@@ -48,3 +48,6 @@ Promoted, with the books' rules as the reference: the resurrection survival roll
 - The cap: CON drops 1 per raise and nothing else lowers base CON for good, so raises so far = starting CON - CON, and "raises <= starting CON" is CON >= 1 before a raise. The port refuses CON 1 too (no band), so a raise never leaves CON 0: one raise fewer than the PHB limit, a port choice.
 - Not ported: the time limit (one day dead per caster level) and the bed rest; nobody casts the spell yet ([raise-dead-caster](/tasks/raise-dead-caster.md)); the Wyrm chamber and the Genie free raises are not checked ([raise-free-wyrm-genie](/tasks/raise-free-wyrm-genie.md)).
 - Scenario `raise_dead_con`: CON 24 raises at 1 HP and leaves base CON 23; CON 1 and an elf are refused with CON untouched; at CON 3 casts repeat until a roll fails, after which 3 casts at CON 25 leave the corpse dead.
+- Runs: `raise_dead_con` passed 10 of 10 sequential runs (a failed roll after 0-1 raises at CON 3, one run raising once first, base CON 3 -> 2); one more run crashed at startup only when I launched three bare `harness.py` runs at once (shared slot), not repeated sequentially. `--prove raise_dead_con`: main's game FAIL, this build PASS. `spells.py --selftest` ok (4 new Raise Dead checks).
+
+**Result (2026-12-10):** Raise Dead `DSSP136` converted: non-elves only, Athas survival roll by CON, 1 base CON per raise, refused at CON 1, a failed roll bars that corpse for good; scenario `raise_dead_con`. Follow-ups proposed: [raise-dead-caster](/tasks/raise-dead-caster.md), [raise-free-wyrm-genie](/tasks/raise-free-wyrm-genie.md).
