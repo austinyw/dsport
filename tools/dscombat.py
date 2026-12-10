@@ -272,8 +272,10 @@ def baf(game='ds1'):
     gate = PARTY_GATE if game == 'ds2' else []
     if game == 'ds2':
         out += heal_blocks()
-    # not HaveAnySpells(): GemRB's (Spellbook::HaveSpell("", 0)) matches memorised spells against an empty resref,
-    # so it is always false (upstream-haveanyspells)
+    # an OR of the castable spells, not HaveAnySpells() (works since GemRB #2632): creatures also memorise spells
+    # this pick never casts (DS1 Cause Disease, weight 0; DS2 heals and weight-0 spells, in 26 of 34 DS2 casters),
+    # and once only those are left HaveAnySpells() stays true, so this block would rerun every round with nothing
+    # to roll and reset the cast timer the psionic draw needs (dscombat-haveanyspells)
     out.append(block(gate + [f'See({enemy})', f'!GlobalTimerNotExpired("{TIMER}","LOCALS")',
                       f'OR({len(sids)})'] + [f'  HaveSpellRES("{res(s)}")' for s in sids],
                      [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'SetGlobal("DSPICK","LOCALS",0)']
