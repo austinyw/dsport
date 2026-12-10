@@ -1,0 +1,26 @@
+{
+  "name": "ds2_ui_portrait_column",
+  "about": "The UI mix's party portrait column in DS2 (task ui-portrait-column-ds2; the DS1 scenario is ui_portrait_column): darksun/DSPortraitColumn.py opens the 150 px stone column at the right edge above the 230 px bottom panel, one DS portrait frame per party member with the yellow 'HP/max Okay' line. DS2's frame art (BMP 12000) is 73x73, not DS1's 48x47, and at 2x (146 px) did not fit the column (126 px inside the rim) and was clipped to the 96x94 slot; uimixui now writes it at 1x and DSUIMix.PortraitFrameSize gives each slot that size. DS2's 72x72 faces fill it the way the original's inventory shows them: the face button draws its picture centred and the frame, on its own button on top, covers the face's outer pixels (the shot shows it). A real click on PC 2's portrait selects only PC 2; the engine's portrait refresh redraws PC 3's line after its HP drops; a real double click on PC 3's portrait opens the inventory on PC 3.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG32"
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 500},
+    {"log": "\\[DSPortraitColumn\\] \\d+ slots, party of \\d+", "label": "DSUIMix.Install opened the portrait column"},
+    {"py": "import DSPortraitColumn as P\nfrom GUIDefines import *\nwin = GemRB.GetView('PORTWIN')\nassert win, 'no PORTWIN'\nsw, sh = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)\nf = win.GetFrame()\nassert (f['x'], f['y'], f['w'], f['h']) == (sw - 150, 0, 150, sh - 230), f\nn = GemRB.GetPartySize()\nassert n >= 3, n\nfor i in range(P.Slots()):\n\tb = win.GetControl(i)\n\tassert b, 'no slot %d' % i\n\tassert bool(b.Flags & IE_GUI_VIEW_INVISIBLE) == (i >= n), (i, b.Flags)\n\tbf = b.GetFrame()\n\tassert (bf['w'], bf['h']) == (73, 73), ('DS2 frame is BMP 12000 at 1x', i, bf)\nfor pc in range(1, n + 1):\n\tport = GemRB.GetPlayerPortrait(pc, 1)\n\tassert port and port.get('Sprite'), (pc, port)\n\tt = win.GetControl(P.LABEL_BASE + pc).QueryText()\n\tassert t.endswith(' Okay') and '/' in t, (pc, t)\nGemRB.GameSelectPC(0, True, SELECT_REPLACE)\nGemRB.GameSelectPC(1, True, SELECT_REPLACE)\nassert GemRB.GameIsPCSelected(1) and not GemRB.GameIsPCSelected(2)", "time": 500},
+    {"press": ["PORTWIN", 1], "time": 600},
+    {"py": "assert GemRB.GameIsPCSelected(2), 'PC 2 not selected'\nassert not GemRB.GameIsPCSelected(1), 'PC 1 still selected'"},
+    {"py": "from ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\nm = GemRB.GetPlayerStat(3, IE_MAXHITPOINTS)\nGemRB.SetPlayerStat(3, IE_HITPOINTS, max(1, m // 3))", "time": 800},
+    {"py": "import DSPortraitColumn as P\nfrom ie_stats import IE_HITPOINTS, IE_MAXHITPOINTS\nt = GemRB.GetView('PORTWIN').GetControl(P.LABEL_BASE + 3).QueryText()\nwant = '%d/%d' % (GemRB.GetPlayerStat(3, IE_HITPOINTS), GemRB.GetPlayerStat(3, IE_MAXHITPOINTS))\nassert t.startswith(want + ' '), (t, want)", "retry": 3000},
+    {"shot": "ds2_ui_portrait_column", "label": "the stone portrait column on the right edge above the bottom panel: each DS2 face inside its DS portrait frame (the frame's rim drawn over the face's edge, no face pixels outside the frame) with a yellow 'HP/max Okay' line under it, PC 2 with a gold selection rim, PC 3's face partly reddened from the bottom (a third of its HP)"},
+    {"press": ["PORTWIN", 2], "double": true, "time": 1200},
+    {"py": "assert GemRB.GetView('WIN_INV'), 'no inventory window after the double click'\nassert GemRB.GameIsPCSelected(3) and not GemRB.GameIsPCSelected(2), 'PC 3 not the selected PC'", "retry": 3000},
+    {"shot": "ds2_ui_portrait_column_inventory", "label": "the inventory open on PC 3 after the double click on its portrait"},
+    {"py": "GemRB.GetView('WIN_INV').Close()"},
+    {"no_log": "\\[DSPortraitColumn\\] \\d+ slots need", "label": "every slot fits in the column"},
+    {"no_log": "\\[DSUIMix\\] no ", "label": "no frame art missing"},
+    {"no_log": "Traceback", "label": "no Python error"}
+  ]
+}
