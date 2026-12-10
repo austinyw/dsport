@@ -27,8 +27,8 @@ defaults and no shortcut is made unless --shortcut.
 --gemrb-archive  an already downloaded GemRB release file to unpack instead of the network (pinned hash still checked)
 --ds2      with --game ds1: optional DS2 install (GOG folder, Steam games\Dark Sun 2 or the series folder): its
            portraits are offered too
---ds1      with --game ds2: the DS1 install, needed for Stage B for now (the psionic power costs are read from DS1's
-           DSUN.EXE: ds2-psionic-costs); DS1's portraits are offered too
+--ds1      with --game ds2: optional DS1 install: its portraits are offered too (the psionic power costs are read
+           from DS2's own DSUN.EXE: ds2-psionic-costs)
 --work     intermediate files (default dsport/work; a release: <per-user folder>/work): <work>/extract/<game>/records (item/monster records),
            <work>/<game>/src (the plaintext sources, Stage A), <work>/<game>/merged (src + patches, Stage B)
 DS2 has no music yet (ds2-music-area-wiring): --fluidsynth and --opl-music only matter for ds1.
@@ -179,10 +179,6 @@ def main(argv):
     if getattr(a, other) and a.source and os.path.normcase(os.path.abspath(getattr(a, other))) == \
             os.path.normcase(os.path.abspath(a.source)):
         ap.error(f'--{other} is the other game\'s folder; --source is the {a.game.upper()} one')
-    if a.game == 'ds2' and a.stage != 'a' and not a.ds1:
-        # pregens.psi_costs reads the 34 powers' PSP costs from DS1's DSUN.EXE (DS2's table is elsewhere and laid
-        # out differently: ds2-psionic-costs), so the DS2 game cannot be compiled without a DS1 install yet
-        ap.error('--game ds2 needs --ds1 "<DS1 dir>" too: the psionic power costs come from DS1\'s DSUN.EXE')
     if a.stage != 'b':
         a.source = resolve_source(a.game, a.source, '--source')
     if getattr(a, other):

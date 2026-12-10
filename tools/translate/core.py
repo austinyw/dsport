@@ -1332,6 +1332,26 @@ def bitsnoop_formula(ins, env, chunk):
         door = door_of(fo[1], env) if fo and fo[0] == 'ref' else None
         if door is not None and door[1] and door[0].cells and b == 1:
             return ('lit', f'OpenState("{door[0].name}",FALSE)')
+        # BITSNOOP(v, k) on a variable is `(v & k) == k` (all bits of k set; GPL 186's `BITSNOOP(gnum[72], 4)`,
+        # the villages allied) -> BitCheck, an AND of BitChecks for several bits (task gap-cond-bitsnoop)
+        if isinstance(b, int) and not isinstance(b, bool) and b > 0:
+            f = _bit_test(('bin', (ins.args[0], '&', ins.args[1])), '==', b, env, chunk)
+            if f is not None:
+                return f
+        # Constant first, `BITSNOOP(4, gnum[72])` (GPL 189@0x0ba4): `(4 & v) == v`, v has no bit outside 4,
+        # so v is 0 or 4 (DS variables are never negative here)
+        k = static(ins.args[0], env, chunk)
+        bt = _bit_target(unwrap(ins.args[1]), env, chunk)
+        if isinstance(k, int) and not isinstance(k, bool) and k > 0 and k & (k - 1) == 0 and bt is not None:
+            x = env.get(bt[1])
+            if x is OPAQUE:
+                raise Untranslatable(f'{gpl_text(unwrap(ins.args[1]))} holds a value the engine computed')
+            if x is STALE:
+                raise NeedsCut(gpl_text(unwrap(ins.args[1])))
+            if isinstance(x, int) and not isinstance(x, bool):
+                return ('const', (k & x) == x)
+            if x is None:
+                return ('or', [('lit', f'Global("{bt[0]}","GLOBAL",{v})') for v in (0, k)])
     raise Untranslatable('condition on command BITSNOOP')
 
 
