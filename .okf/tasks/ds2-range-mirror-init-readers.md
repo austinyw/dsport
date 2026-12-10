@@ -43,7 +43,9 @@ generated:
   DSRG72_57); this branch: DS1 47/47, DS2 76/76. `DS72.baf` now keeps the 897 and 57 mirrors besides 1200.
 - Suites on f20f696f: DS1 175/176 (ui_portrait_column, a known main failure owned by
   ui-portrait-column-double-click), DS2 37/38 (ds2_exit_d2rg01, the known main failure); range_mirror,
-  range_mirror_leave and range_creature_pair pass.
+  range_mirror_leave and range_creature_pair pass. After merging main (72d19cac, which fixed
+  ds2_exit_d2rg01's click): `session.py gate --build` passed DS1 17/17, DS2 12/12; ds2_exit_d2rg01 alone
+  passed on its rerun (first try failed, flaky like main's 07:26/07:29 runs).
 - Changed generated scripts: DS1 7 (`DS13 DS25 DS322 DS52 DS54 DS55 DS71`), DS2 13 creature scripts.
 
 ## Done when
