@@ -3,7 +3,7 @@ type: task
 title: 'Translator: keep RANGE mirrors that only an area init script reads'
 description: 'bafbuild keeps a creature''s RANGE mirror blocks (DSRG<oid>_<r>) only when a handler block reads them; the area init scripts (area_text) are not scanned, so a mirror read only there (D2RG3E: DSRG72_897, MAS 62 entry) is never maintained and stays 0.'
 status: draft
-task_state: done
+task_state: open
 verify: [range_mirror, range_mirror_leave, range_creature_pair]
 parent: ds2-allegiance-full-build
 priority: 4
@@ -53,3 +53,15 @@ Every `DSRG` name an area init script reads has its mirror blocks in the creatur
 
 **Result (2026-12-10):** done. Every `DSRG` name any generated script reads (init, region, handler) is now
 maintained by a mirror: DS1 47/47, DS2 76/76 (main: 39/47, 60/76).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-10)
+
+Reasons: The task changes `tools/translate/bafbuild.py`, and AGENTS.md says such a task records its before/after untranslated-site totals in its result line. The result line in `.okf/tasks/ds2-range-mirror-init-readers.md` has none. My runs give an unchanged delta of 0 (DS1 1543 → 1543, DS2 4270 → 4270 from `tools/todo_summary.py ds1 ds2` against `--main`), so the author only needs to add that line; the code change and its done-when are otherwise verified.
+
+- check-done-when: pass - After `build_game.py ab` and `build_ds2.py ab` at HEAD (both rc=0), my checker of `DSRG` reads against `SetGlobal`/`IncrementGlobal` writes in `work/<game>/src/baf` gives DS1 47/47 and DS2 76/76 maintained (main's output: 39/47 and 60/76, with `DSRG72_897` read by D2RG3E among the missing), and `DS72.baf` now has 10 `DSRG72_897` lines against 0 on main.
+- check-scenarios: n/a - `git diff main...HEAD --name-only -- tests/` is empty, so no scenario was added or changed (the existing `range_mirror`, `range_mirror_leave` and `range_creature_pair` pass 3/3 on DS1, and the DS2 gate passes 12/12).
+- check-loosened: pass - `git diff main...HEAD -- tests/` is empty, so no expect, wait or timeout was touched.
+- check-todo-delta: fail - The branch touches `tools/translate/bafbuild.py`, but the task's result line records no before/after totals; `todo_summary.py` gives the same counts on this build and on main's (DS1 1543 sites, DS2 4270), so the delta is 0 but not recorded.
+- check-followups: n/a - The only file this branch changes under `.okf/tasks/` is the task's own file; it files no new tasks.
