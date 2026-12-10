@@ -43,6 +43,10 @@ def effect_name(oid):
     return f'D1E{oid:05d}'         # one-shot effect BAM of object `oid` (sprites.effect_bam, REQUEST 17)
 
 
+def missile_name(oid):
+    return f'D1M{oid:05d}'         # one-shot BAM of missile object `oid` (sprites.missile_bam, DS2 REQUEST 46)
+
+
 def dlg_name(chunk, offset):
     return f'G{chunk:03d}{offset:04X}'
 
