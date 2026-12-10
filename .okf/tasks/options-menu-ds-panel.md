@@ -3,7 +3,7 @@ type: task
 title: 'Options menu: a Dark Sun options panel with rows'
 description: 'Replace the placeholder Options view (the pause window''s four buttons) with a DS1-styled options panel that has room for more settings rows (sound, difficulty, walk/jog).'
 status: draft
-task_state: open
+task_state: done
 parent: options-menu-display
 priority: 5
 size: M
@@ -18,6 +18,8 @@ generated:
 # Options menu: a Dark Sun options panel with rows
 
 Follow-up of [options-menu-display](/tasks/options-menu-display.md).
+
+verify: [options_display, pause_save_quit, pause_save_name]
 
 ## Context
 - The first Options view reuses the Esc menu's placeholder window (GUIINV window 9: the CHU's three BTNHOR buttons moved up a row plus a made fourth): Back / MODE: FULL|WINDOW / SCALE: <height>, with a three-line label for hints. It has no room for further rows.
