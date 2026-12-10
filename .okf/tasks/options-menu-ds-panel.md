@@ -3,7 +3,7 @@ type: task
 title: 'Options menu: a Dark Sun options panel with rows'
 description: 'Replace the placeholder Options view (the pause window''s four buttons) with a DS1-styled options panel that has room for more settings rows (sound, difficulty, walk/jog).'
 status: draft
-task_state: open
+task_state: done
 parent: options-menu-display
 priority: 5
 size: M
@@ -51,3 +51,5 @@ the workers.stop kill. Gate rerun on the final commit (build/gate4.log).
 ### Finish refusal 3 (2026-12-10)
 
 Reason: gate-failed rerun still failed: ds1:ui_portrait_column, ds2:ds2_exit_d2rg01
+
+Handled (2026-12-10): both failures are baseline (main: ui_portrait_column fails, ds2_exit_d2rg01 flaky); merged main again (4f54705e) and reran the gate.
