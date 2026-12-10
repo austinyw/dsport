@@ -2,3 +2,4 @@
 *
                       MODULE           FUNCTION                          GROUP
 Toggle_Always_Run     Game             ToggleAlwaysRun                   0
+Toggle_Journal        DSJournal        ToggleJournalWindow               0

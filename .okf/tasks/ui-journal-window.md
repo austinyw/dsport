@@ -3,11 +3,12 @@ type: task
 title: 'UI mix: journal window in a DS frame'
 description: 'The BG2 journal window (quests, done quests, entries) restyled to DS art.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
-touches: [gemrb/GUIScripts/darksun/DSJournal.py, tests/scenarios/ui_journal_window.json]
+touches: [gemrb/GUIScripts/darksun/DSJournal.py, tests/scenarios/ui_journal_window.json, gemrb/override/keymap.ini, gemrb/override/keymap.2da, gemrb/GUIScripts/darksun/DSHarness.py, tools/harness.py]
+verify: [ui_journal_window, walk_jog_toggle, journal_escape]
 tags: [ui]
 generated:
   by: claude-code/claude-opus-5-5
@@ -30,3 +31,6 @@ The in-game UI today is mostly the GemRB demo's placeholder ([Dark Sun way or Ge
 
 ## Done when
 The window or bar works through the real buttons in a scenario, a shot shows the DS look, and all scenarios pass.
+
+**Result:** done. `gemrb/GUIScripts/darksun/DSJournal.py` (run by `DSUIMix.Install`): BG2's journal built in code (DS has no `GUIJRNL.chu`; the demo's `GUIJRNL.py` is empty), alias `WIN_JRNL`, a modal stone window (`DSUIMix.Frame`, 760x560 at most) that pauses the game quietly while open. BG2's sections are four BTNHOR radio tabs: Quests (section 1), Done quests (2), Journal (0), Notes (3/4). The text area lists every chapter's entries newest first as a gold title, a "Day N, hour H" line and the text. Close or Esc shuts it and restores the pause state. The **J** key opens and closes it (`override/keymap.ini` + `keymap.2da` -> `DSJournal.ToggleJournalWindow`, the function the menu column should call); the harness learned the `j` key (`DSHarness._SDL_KEYS`, `harness.py` `KEYS`). Scenario `ui_journal_window` (DS1): GF548 adds the escape quest, a posted J opens the journal on Quests with the entry, real presses on Done quests (empty) and Quests (entry back), Close shuts it and unpauses; shot `ui_journal_window` shows the DS look. Two GemRB facts went into `gemrb-facts.md` (GUI): a script-made TextArea asserts on `[color]` until `SetColor` is called, and binding a radio button writes its var.
+Limits: the BTNHOR tab art's left curl overhangs each tab and its pressed frame barely differs, so the open tab is not clearly marked; no scrollbar (the mouse wheel scrolls); no user-note editing (BG2's Add needs its CHU sub-windows).
