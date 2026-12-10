@@ -3,11 +3,11 @@ type: task
 title: 'Monster immunities and resistances from the 2e PDFs (backstab, weapons, spells, elements, ...)'
 description: 'Read the stat-block pages of the Dark Sun monster books (and the other 2e monster books) for each creature the port has: backstab immunity, "+N weapon to hit", magic resistance, immunities to spells, poison, psionics or elements, regeneration and other special defenses. Write them to a reference concept, mapped to DS1/DS2 creatures, with the GemRB mechanism for each kind.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: []
-touches: [.okf/reference/2e-dark-sun/monster-defenses.md]
+touches: [.okf/reference/2e-dark-sun/monster-defenses.md, .okf/reference/2e-dark-sun/index.md]
 tags: [rules, creatures, ds1, ds2, 2e]
 generated:
   by: claude-code/claude-opus-5-5
@@ -57,6 +57,19 @@ Each fact cites a book and PDF page, so a later conversion task applies it witho
    The backstab-immunity follow-up has two users (2026-12-08): [thief-stealth-mode](/tasks/thief-stealth-mode.md)
    (no backstab against them) and [combat-flank-backstab](/tasks/combat-flank-backstab.md) (no "busy target" rear
    bonus against a creature with no back). Apply it as one marker both can read (e.g. `0x124 Protection:Backstab`).
+
+## Outcome (2026-12-10)
+- [Monster defenses](/reference/2e-dark-sun/monster-defenses.md): DS1 and DS2 tables (creature -> defenses -> book
+  page), the GemRB mechanism per defense kind, and the kinds with none.
+- Found that DS1 already has the data: the parsed `special_atk` byte is the creature type (combat +0x16) that indexes
+  DSUN.EXE's ability masks and resistance rows (decoded in yuan-ti's `dsun-exe-reference.md`, `CreatureRules.cs`);
+  DS1 magic resistance is character record +0x29 (12 monsters, listed). `special_def` is 0 on all 269 DS1 records.
+- DS2's +0xF special-defense byte groups creatures like the books but is not decoded (follow-up).
+- Backstab: no game marks immunity; the 2e rule is PHB p87-88 (humanoid, definable back).
+- Follow-ups (proposed): [monster-backstab-immunity](/tasks/monster-backstab-immunity.md),
+  [monster-defenses-ds1-tables](/tasks/monster-defenses-ds1-tables.md),
+  [ds2-special-defense-decode](/tasks/ds2-special-defense-decode.md),
+  [monster-defenses-ds2](/tasks/monster-defenses-ds2.md).
 
 ## Done when
 The concept lists every port creature with a 2e match and its defenses (with pages), the unmatched creatures, and

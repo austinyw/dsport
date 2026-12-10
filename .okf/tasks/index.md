@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at dc808798: **1568** untranslated GPL sites (no change since 89c0f207); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at dc808798: **4403** untranslated GPL sites (no change since 89c0f207); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 748 of 965 tasks done (+2 done, +3 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 749 of 969 tasks done (+3 done, +7 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -32,7 +32,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [harness --prove: prove a scenario that tests a change to the test driver](harness-prove-driver-changes.md) - --prove syncs the branch's DSHarness.py and harness.py into the run on main's game, so a scenario testing a driver fix passes on both sides and must claim covers_existing. (P4, S)
 * [Harness: start.pos check skipped when the position probe gets no answer](harness-start-pos-null-probe.md) - yes_no_exit passed for days with a start.pos the engine moved into a trigger box: the box opened a dialog, the probe timed out ("at": null) and the check was skipped. (P4, S)
 * [Library runner: access violation when the D1RG27 zombie dies (range_mirror)](library-runner-death-crash.md) - logic_runner.exe crashes (c0000005) a few ticks after ActionOverride("DS235",Kill(Myself)) in D1RG27, in 2 of 3 runs on main's runner too, so range_mirror cannot move to "runner": "lib". (P4, S)
-* [Monster immunities and resistances from the 2e PDFs (backstab, weapons, spells, elements, ...)](monster-immunities-from-pdfs.md) - Read the stat-block pages of the Dark Sun monster books (and the other 2e monster books) for each creature the port has: backstab immunity, "+N weapon to hit", magic resistance, immunities to spells, poison, psionics or elements, regeneration and other special defenses. Write them to a reference concept, mapped to DS1/DS2 creatures, with the GemRB mechanism for each kind. (P4, M)
 * [Music: render the General MIDI score with Windows' GM set instead of the OPL2 model](music-gm-render.md) - The user picked the sound of DS1's GSEQ score on the Microsoft GS Wavetable Synth (general_midi_mid in Windows Media Player). Render GSEQ at build time with FluidSynth and the PC's own gm.dls, reverb dialed back; a free soundfont where gm.dls is missing. (P4, L)
 * [Options on the start menu](options-menu-start-screen.md) - The display options (fullscreen, interface scale) reachable from the start menu too, not only from the Esc menu in a game. (P4, S)
 * [Psionics: give the Psychometabolism powers their DS1 effects](psionics-effects-psychometabolism.md) - The Psychometabolism powers in DSPSION.2DA are stub SPLs with no effect. Give each its DS1 effect (damage, condition, duration, range, area) from the catalogue and psionics-ds1-rules. (P4, M)
@@ -194,6 +193,18 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Art: approve the free asset downloads to trial (animations, gear, materials)](art-free-assets-downloads.md) - The user approves (or strikes) the free downloads the survey found worth a trial: KayKit and Quaternius animation sets, CMU/100STYLE mocap, KayKit and Quaternius weapons, a few CC0 materials, Quaternius Ultimate Monsters; each with its licence. (P7, S)
 * [Rendered sprites: user installs blender-kiln and a Blender MCP server](sprite3d-kiln-install.md) - The user installs the blender-kiln Claude Code plugin (github.com/elithril/blender-kiln, MIT), a Blender MCP server and gltf-transform, so sprite3d-kiln-trial can test it as the image-to-model route. (P7, S)
 * [Art: user installs ComfyUI + SDXL locally for the painted-area trial](art-painted-comfyui-install.md) - The user installs ComfyUI portable with SDXL, ControlNet (Tile, Depth/Lineart) and IP-Adapter (about 12 GB, under D:\Downloads\gemrb\) as the img2img method that repaints extracted DS area BMPs in the painted Infinity Engine style. (P9, S)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds1
+* [Backstab immunity (0x124) on non-humanoid and backless monsters, DS1 and DS2](monster-backstab-immunity.md) - Give every port monster the 2e PHB p87-88 rule excludes (not generally humanoid, or no definable back) opcode 0x124 Protection:Backstab in its CRE, so thief backstab and the rear-attack stand-in both skip it. (P3, S, from monster-immunities-from-pdfs)
+* [DS1 monster defenses from DSUN.EXE tables: weapon limits, resistances, MR, regeneration, immunities](monster-defenses-ds1-tables.md) - Convert DS1 creature-type resistance rows and ability bits plus character record +0x29 magic resistance into CRE resist bytes and effects (0x78, 0x62, 0x65), so DS1 monsters need +N weapons and resist as in the original. (P3, M, from monster-immunities-from-pdfs)
+
+### ds2
+* [Decode DS2 special attack/defense bytes (combat +0xE/+0xF) and DS2 magic resistance in DS2.EXE](ds2-special-defense-decode.md) - DS2 creatures carry a special-defense code (1-16: elementals 9/10, golems 3/11, tarrasque 5, ...) and an attack code whose meaning is unknown; find the DS2.EXE tables they index, like DS1 creature types, and DS2 magic resistance. (P4, M, from monster-immunities-from-pdfs)
+* [DS2 monster defenses: weapon limits, resistances, MR, regeneration, immunities on the DS2 CREs](monster-defenses-ds2.md) - Apply the DS2 table of monster-defenses.md (DS2 decode first, else the 2e books) to DS2 CREs: 0x78 weapon limits, CRE resist bytes, magic resistance, 0x62 regeneration, 0x65 immunities. (P4, M, from monster-immunities-from-pdfs)
 
 ## Done
 
@@ -641,6 +652,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Map note flags BAM](map-note-flags.md) - Opening the area map logs "Couldn't find FLAG1.bam": GemRB loads it for map-note markers and the demo data has none. (P4, S)
 * [Minimap MOS size](minimap-mos-size.md) - The minimap MOS files take 123 MB (about 2000x1500 px each, 1x DS scale). (P4, S)
 * [Missing animation CHMB1G1 (0xc800) floods the log in manual play](missing-animation-chmb1.md) - A manual session (arena, then D1RG1A) logged "Couldn't create animationfactory: CHMB1g1 (0xc800)" 26,940 times (3 MB of GemRB.log): some creature uses animation id 0xC800, which the port has no BAM for. (P4, S)
+* [Monster immunities and resistances from the 2e PDFs (backstab, weapons, spells, elements, ...)](monster-immunities-from-pdfs.md) - Read the stat-block pages of the Dark Sun monster books (and the other 2e monster books) for each creature the port has: backstab immunity, "+N weapon to hit", magic resistance, immunities to spells, poison, psionics or elements, regeneration and other special defenses. Write them to a reference concept, mapped to DS1/DS2 creatures, with the GemRB mechanism for each kind. (P4, M)
 * [Music: play DS2's CD tracks for the DS1 tunes when the DS2 path is given](music-ds2-cd-tracks.md) - DS2 reuses DS1's music in a nicer arrangement (CD audio). When the user gives both game paths, the DS1 port plays the matching DS2 CD track instead of the OPL2 render; with DS1 alone it keeps the OPL2 render. (P4, M)
 * [Music: the user's reverb pick for the General MIDI render](music-gm-reverb-choice.md) - The user compared the dry and light-reverb FluidSynth renders: light reverb is the sound they are used to. Written into music-gm-render. (P4, S)
 * [Music: render at 44,100 Hz with a gentler low-pass (if the user picks B or C)](music-render-44k.md) - Brighten the OPL2 music: output at 44,100 Hz (the internal FS) with a 14 kHz low-pass, or none, instead of 22,050 Hz with a 10 kHz low-pass. Waits for the user's A/B pick in music-sound-match. (P4, S)
