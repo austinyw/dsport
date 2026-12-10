@@ -41,3 +41,11 @@ generated:
 
 ## Submitted (2026-12-07)
 Submitted by the user 2026-12-07 (`pr-text\batch-2026-12-07b\submit.ps1`): issue https://github.com/gemrb/gemrb/issues/2652, PR https://github.com/gemrb/gemrb/pull/2653, open; PR head `3100e2517` = local branch; PR body starts `Fixes #2652`; the issue ends with `A fix is ready: PR #2653.` Recorded in [GemRB reference](/reference/gemrb-reference.md).
+
+## Review round 1 (lynx, 2026-12-07; handled inline 2026-12-10)
+lynx: "deserves more testing", best with cutscenes but not BG1's; and GlobalTimer deserves a systematic test suite (that part: [upstream-globaltimer-tests](/tasks/upstream-globaltimer-tests.md)).
+Cutscene runs, master `6e16a31c2` (`gemrb-build/fade-before-install`) vs branch `3100e2517`, stock BG2:EE and IWD2 installs, `tools/gemrb_cutscene_fade_test.py` (timestamp per frame + DebugMode 8 action log; logs `build/cutscenefade/`), two runs each:
+- BG2:EE new game (AR0602 + NewGame cutscene) and CUT204A: every 30-tick Fade*Color 0.56-0.63 s on master, 2.08 s on the branch; CUT204A's `ScreenShake(...,20)` + `Wait(2)` 2.43 vs 3.47 s.
+- IWD2 61cEfSum (Lothar, AR6104, #2109; started directly, the day-3 plot state keeps Lothar4 hidden): KillEastWall's 50-tick shake blocks the cutscene 0.63 s on master, 3.48 s on the branch; HideGUI to EndCutSceneMode 37.2 vs 40.1 s. Both builds finish every cutscene.
+- Open point raised in the reply: b0357bd45 tuned this scene's shake blocking while shakes lasted ~0.6 s; the efreeti now come ~2.9 s later.
+Reply draft: `D:\Downloads\gemrb\pr-text\reply-2653-round1.md` (the user posts it).
