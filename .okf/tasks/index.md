@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 46183c0f: **1505** untranslated GPL sites (no change since 2eefd213); 510 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 5acd42b9: **4232** untranslated GPL sites (no change since ee6bbaba); 1101 conditions assumed true, 799 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 829, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 833 of 1054 tasks done (+87 done, +92 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 834 of 1055 tasks done (+88 done, +93 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -79,7 +79,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Translate RANGE(gname[5|6], gname[7]) in actor handlers and USEWITH handlers](range-gname6-actor-handlers.md) - RANGE(gname[6], gname[7]) is left in door-actor ATTACK handlers (DS2141..DS2158, GPL 138@0x0175 "> 1": missile vs melee) and in dialogs started by actor handlers (S1082643 announcer "> 12", S1380EF9/S138456A), where gname[6] (attacker/user) and gname[7] (Myself) both map to Myself. (P6, M)
 * [Translated TRANSFORM creates its creature after the rest of the response](transform-queue-order.md) - TRANSFORM becomes ActionOverride(<who>,CreateCreatureObjectOffset(...)); when <who> is the sender, the creation goes behind the response's other actions, so actions on the new object in the same response (ChangeEnemyAlly, ChangeSpecifics, SetDialog) find nothing. (P6, M)
 * [UI mix: journal window in a DS frame](ui-journal-window.md) - The BG2 journal window (quests, done quests, entries) restyled to DS art. (P6, S)
-* [UI mix: check the portrait column in DS2](ui-portrait-column-ds2.md) - Run the portrait column in the DS2 game with a DS2 scenario and a shot: DS2 faces are 72x72 (portraits.py S size), the DS1 frame opening is about 68 px at 2x, so the face may cover the frame rim. (P6, S)
 * [UI mix: spellbook windows for preservers and priests in DS art](ui-spellbook-windows.md) - The wizard and priest spellbook windows (memorise, cast) restyled to DS art, working for DS classes (preserver, cleric, druid, ranger). (P6, M)
 * [Creature AI aims area spells where they catch the most enemy HP](creature-spell-area-score.md) - Port DS AreaTarget (6466:0179) for creature casters: score cells near the target by enemy HP less friendly HP, skip a spell with nowhere worth it, step back before casting. (P7, M)
 * [Creature AI rolls only spells in range and steps back before casting](creature-spell-range-stepback.md) - DS TrySpells: roll only spells whose target is in the spell's range, and a caster within StepBackRange of its target steps back first. Both can be written in BAF with Range from the caster. (P7, M)
@@ -178,6 +177,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds2
 * [DS2 journal: Asim's village and the chief's daughter](ds2-journal-asim-village.md) - Add journal entries for the region 3B quest (the chief's kidnapped daughter, GPL 40/64, gnum[41]; Asim, object 469, gflag 101) once ds2-field-scratch-bits makes its flags trustworthy. (P7, S, from ds2-journal-side-quests)
+* [UI mix: the portrait column cuts long HP lines](ui-portrait-column-hp-line-width.md) - A 3-digit HP line ("165/165 Okay") is wider than the 122 px label in the 150 px portrait column, so its status word is cut off (seen in DS2, where PCs reach 3-digit HP). (P6, S, from ui-portrait-column-ds2)
 * [DS2 monster attack powers: breath, engulf and on-hit effects from the combat +0xE code](ds2-monster-attack-powers.md) - DS2.EXE maps the special-attack byte to innate MONS powers (drake breath, elemental engulf, mind blast, umber hulk confusion, on-hit paralysis/burning); give the DS2 CREs those powers. (P5, M, from ds2-special-defense-decode)
 
 ### upstream
@@ -959,6 +959,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Store window: compare with a capture of DS1's SELL screen](store-window-ds1-capture.md) - Get a screenshot of the running DS1 inventory/SELL screen (DOSBox) and compare it with the store_window shot: the ragged band colour, the slot and grid look, the text colours. (P6, S)
 * [Tavern rumours follow the quest state](tavern-rumours-quest-state.md) - Give the Gedron rumours quest-flag triggers so the Wyrmias rumours stop (and after-the-fact ones start) once he is dead. (P6, S)
 * [UI mix: area map window in a DS frame](ui-map-window.md) - The area map window (party position, notes) in a DS frame. (P6, M)
+* [UI mix: check the portrait column in DS2](ui-portrait-column-ds2.md) - Run the portrait column in the DS2 game with a DS2 scenario and a shot: DS2 faces are 72x72 (portraits.py S size), the DS1 frame opening is about 68 px at 2x, so the face may cover the frame rim. (P6, S)
 * [UI mix: character record window with DS stats](ui-record-window.md) - A character record that shows DS1 stats: race, classes and levels, abilities, THAC0, saves, proficiencies, thief skills, psionics and PSPs, in DS art. (P6, M)
 * [Offer GemRB upstream a fix for the quicksave/rest crash with every PC dead](upstream-all-pcs-dead-crash.md) - In protagonist mode 2 (IWD) the death screen opens 10 ticks after the last PC is STATE_DEAD; a quicksave or rest key in those ticks reaches GetPC(0, true) == nullptr in CanSave / CanPartyRest and crashes. Reproduced on 0.9.5; same code on master. (P6, S)
 * [All-PCs-dead crash: reproduce and verify the fix on stock Icewind Dale](upstream-all-pcs-dead-crash-verify-iwd.md) - The quicksave/rest crash with every PC dead was only shown on the Dark Sun build with a forced protagonist mode 2; reproduce it on a stock IWD install with GemRB master, then show the pr-upstream-all-pcs-dead-crash fix on the same path, before the push. (P6, S)
