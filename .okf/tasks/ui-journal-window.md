@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: journal window in a DS frame'
 description: 'The BG2 journal window (quests, done quests, entries) restyled to DS art.'
 status: draft
-task_state: done
+task_state: open
 priority: 6
 size: S
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
@@ -42,3 +42,15 @@ Limits: the BTNHOR tab art's left curl overhangs each tab and its pressed frame 
 Reason: REFUSED conflict .okf/ideas/ui-mix.md ui-journal-window: merge conflict in .okf/ideas/ui-mix.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/engine/gemrb-facts.md Auto-merging .okf/ideas/ui-mix.md CONFLICT (content): Merge conflict in .okf/ideas/ui-mix.md Auto-merging gemrb/GUIScripts/darksun/DSHarness.py Automatic merge failed; fix conflicts and then commit the result.
 
 Resolved (2026-12-10): merged main, kept both the Journal and the Map window / Character record lines in `.okf/ideas/ui-mix.md`; retested through `session.py gate --build`.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-10)
+
+Reasons: The check is incomplete, not a code defect: the user's workers.stop file ended my DS2 run partway (27 scenarios passed, none failed) and the hook then refused any more runs, and my DS1 run took no screenshot because it used dummy video; rerun the full DS2 suite and `tools/harness.py ui_journal_window --video hidden` to get the shot, then verify again with nothing changed if both pass.
+
+- check-done-when: fail - My DS1 run passed 185/185 including `ui_journal_window`, `journal_escape` and `walk_jog_toggle` (build/verify_ds1_all.log), but its dummy-video run skipped the shot, and my DS2 run (build/verify_ds2_all.log) stopped after 27 passes because the workers.stop file ended runs, so "a shot shows the DS look" and "all scenarios pass" are not shown by my own runs.
+- check-scenarios: pass - The diff of tests/scenarios/ui_journal_window.json shows it only uses `do SetGlobal(GF548)` to set the quest entry, then opens the journal with a real `j` key through keymap.ini/keymap.2da (its log expect matched `RunFunction(DSJournal::ToggleJournalWindow)`) and drives the tabs and Close with real `press` steps; its expects read journal text and pause state the scenario did not set itself.
+- check-loosened: pass - `git diff main...HEAD -- tests/` shows only the new file ui_journal_window.json; no existing scenario was changed.
+- check-todo-delta: n/a - This is a UI task (DSJournal.py, keymap, harness key) with no translator changes.
+- check-followups: pass - The branch adds only .okf/tasks/ui-journal-tabs-polish.md (marking the open tab and adding a scrollbar), which the task lists as Limits, not as part of its "Done when".
