@@ -296,6 +296,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     have = {p for d in ctx.pics.values() for p in d if os.path.exists(os.path.join(bino, f'{pic_prefix}{p:03d}L.bmp'))}
     by_id, wrapped = bafbuild.narrator_dialogs(ctx, src, have)
     actors.write_narrators(ab, bino, os.path.join(src, 'baf'), by_id, pic_prefix)
+    print(f'  {ab.write_psi_scripts(os.path.join(src, "baf"))} psionic pool init scripts (DSPI<set><psp>)')
     print(f'  script dialogs: {sum(map(len, by_id.values()))} on helper owners '
           f'({len(by_id.get(0, []))} narration, {len(by_id) - (0 in by_id)} portraits); '
           f'{wrapped} owner actions kept on Player1')
