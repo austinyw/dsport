@@ -3,7 +3,7 @@ type: task
 title: 'Raise Dead: DS1 costs 1 CON per raise, and CON caps the raises'
 description: 'In DS1 each successful raise costs the raised character 1 point of Constitution, and Constitution limits how often a character can be raised. The port has no raise spell yet; BG2''s costs no CON.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 parent: rules-ds-vs-bg2-audit
@@ -75,3 +75,5 @@ Reasons: The task's own "Do" says to check the Wyrm healing chamber and the Geni
 ### Finish refusal 1 (2026-12-10)
 
 Reason: SED conflict .okf/engine/gemrb-facts.md REFUSED conflict .okf/tasks/index.md raise-dead-con-loss: merge conflict in .okf/engine/gemrb-facts.md, .okf/tasks/index.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/engine/gemrb-facts.md CONFLICT (content): Merge conflict in .okf/engine/gemrb-facts.md Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Auto-merging .okf/translation/translator-internals.md Auto-merging tools/spells.py Automatic merge failed; fix conflicts and then commit the result.
+
+Merged main in the worktree (5b9fb5dc): kept both new gemrb-facts.md entries, regenerated index.md; gate rerun on the merged HEAD.
