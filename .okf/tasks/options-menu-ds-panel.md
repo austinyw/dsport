@@ -3,7 +3,7 @@ type: task
 title: 'Options menu: a Dark Sun options panel with rows'
 description: 'Replace the placeholder Options view (the pause window''s four buttons) with a DS1-styled options panel that has room for more settings rows (sound, difficulty, walk/jog).'
 status: draft
-task_state: open
+task_state: done
 parent: options-menu-display
 priority: 5
 size: M
@@ -19,7 +19,7 @@ generated:
 
 Follow-up of [options-menu-display](/tasks/options-menu-display.md).
 
-verify: [options_display, pause_save_quit, pause_save_name]
+verify: [options_display, difficulty_options, pause_save_quit, pause_save_name]
 
 ## Context
 - The first Options view reuses the Esc menu's placeholder window (GUIINV window 9: the CHU's three BTNHOR buttons moved up a row plus a made fourth): Back / MODE: FULL|WINDOW / SCALE: <height>, with a three-line label for hints. It has no room for further rows.
@@ -57,3 +57,8 @@ Handled (2026-12-10): both failures are baseline (main: ui_portrait_column fails
 ### Finish refusal 4 (2026-12-10)
 
 Reason: gate-failed rerun still failed: ds1:ui_portrait_column
+
+Handled (2026-12-10): main's ui-action-bar merge fixed ui_portrait_column; merged main again (5fd9b912). Main had
+added a difficulty button to the old Options view (task difficulty-settings), which the panel replaces: it is
+now panel row 2 (`DSOptionsPanel.NextDifficulty`, value EASY/BALANCED/HARD/HIDEOUS, caption 'Difficulty: <name>'),
+and `difficulty_options` drives the panel (DSOPTS button 2). Gate rerun on the final commit.
