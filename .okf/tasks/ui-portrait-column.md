@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: party portrait column in the DS style'
 description: 'The party portraits with HP bars, selection and status, in the chosen layout and DS frame art. Layout (user, 2026-12-06): mockup A, BG2 columns: a portrait column on the right, see [UI mix](/ideas/ui-mix.md) "Layout mockups".'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
