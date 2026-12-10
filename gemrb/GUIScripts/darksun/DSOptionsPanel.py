@@ -28,7 +28,8 @@ def Open(on_close=None):
 	if _state["win"]:
 		return
 	win = GemRB.LoadWindow(0, "DSOPTS", WINDOW_CENTER)
-	win.AddAlias("DSOPTS")
+	# no AddAlias("DSOPTS"): LoadWindow already registers the window as ("DSOPTS", 0), and AddAlias of a
+	# taken group/id fails ("ref cannot be null"); GemRB.GetView("DSOPTS") finds it
 	_state["win"], _state["on_close"] = win, on_close
 	win.GetControl(TITLE_ID).SetText("OPTIONS")
 	rows = {MODE_ROW: ("Display mode", ToggleFullScreen), SCALE_ROW: ("Interface scale", NextScale)}
