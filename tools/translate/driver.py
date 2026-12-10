@@ -47,7 +47,9 @@ class Ctx:
                    if os.path.exists(mons) else {})
         self.usewith = C.scan_usewith(gpldata, self.ft)       # object -> items it reacts to (USEWITH)
         self.clock = C.scan_clock(gpldata, self.ft)           # variable -> offsets compared with the time
-        self.templates = C.scan_templates(gpldata, self.ft)   # objects TRANSFORM/CLONE copy
+        # objects TRANSFORM/CLONE copy; objects a TRANSFORM replaces
+        self.templates, self.transformed = C.scan_transforms(gpldata, self.ft)
+        self.sensed = C.scan_sensed(gpldata, self.ft)          # objects with a sight/attack trigger
         from translate import actions as A                     # and ARENA_BOUT's fighters
         self.templates |= {A.BOUT_CELGOR} | {oid for oid, _, _ in A.BOUT_FOES}
         self.allegiances = {}         # template oid -> {EA} SET_ALLEGIANCE gives it (bafbuild.allegiance_blocks)
