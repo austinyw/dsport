@@ -512,6 +512,7 @@ GM_TAIL_S = 3.0          # rendered past a slice's end: note releases plus the l
 _SMF_DIVISION = 60       # ticks per quarter; at 500000 us per quarter this is XMI_HZ (120 ticks/s)
 _XMI_CC = range(110, 121)   # XMIDI's own controllers (loops, branches, callbacks): no GM meaning
 _RESET_CC = (1, 11, 64, 65, 66, 67)   # what controller 121 (reset all controllers) clears in GM
+ZERO_DUR_HOLD = int(2 * XMI_HZ)  # longest a duration-0 XMIDI note is held (xmi_events)
 
 
 def xmi_events(data: bytes):
@@ -522,6 +523,7 @@ def xmi_events(data: bytes):
     """
     evnt = _evnt(data)
     out = []
+    zero = []   # indexes of note-ons with duration 0
     tick = pos = 0
     n = len(evnt)
     while pos < n:
@@ -552,6 +554,9 @@ def xmi_events(data: bytes):
             if vel > 0 and dur > 0:
                 out.append((tick, 1, bytes((status, note, vel))))
                 out.append((tick + dur, 0, bytes((0x80 | (status & 0x0F), note, 0))))
+            elif vel > 0:
+                zero.append(len(out))
+                out.append((tick, 1, bytes((status, note, vel))))
         elif hi in (0xC0, 0xD0):
             out.append((tick, 1, bytes((status, evnt[pos])))); pos += 1
         elif hi == 0xB0:
@@ -560,6 +565,18 @@ def xmi_events(data: bytes):
                 out.append((tick, 1, bytes((status, cc, val))))
         else:   # 0x80, 0xA0, 0xE0
             out.append((tick, 1, bytes((status, evnt[pos], evnt[pos + 1])))); pos += 2
+    # Duration-0 notes are real hits (GSEQ 2's crash cymbals, snares and toms). A General MIDI player
+    # lets them ring like the user's pick (general_midi_mid on the Microsoft synth): hold each until its
+    # key's next strike or off on that channel, at most ZERO_DUR_HOLD ticks.
+    if zero:
+        keyed = {}
+        for tk, _o, m in out:
+            if m[0] & 0xE0 == 0x80:   # note on or off
+                keyed.setdefault((m[0] & 0x0F, m[1]), []).append(tk)
+        for i in zero:
+            tk, _o, m = out[i]
+            later = [t for t in keyed[(m[0] & 0x0F, m[1])] if t > tk]
+            out.append((min([tk + ZERO_DUR_HOLD, *later]), 0, bytes((0x80 | (m[0] & 0x0F), m[1], 0))))
     out.sort(key=lambda e: (e[0], e[1]))
     return out
 
