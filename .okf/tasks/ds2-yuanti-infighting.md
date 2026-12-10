@@ -3,7 +3,8 @@ type: task
 title: 'DS2: Yuan-ti attack each other around D2RG36/D2RG37'
 description: 'A short run through D2RG37 and down the hole to D2RG36 logs dozens of "Yuan-ti -> Yuan-ti" attacks with no party involvement; check whether the original has two hostile Yuan-ti groups there or the port sets allegiances wrong.'
 status: draft
-task_state: open
+task_state: done
+verify: [ds2_yuanti_no_infight, ds2_faction_staged, ds2_faction_matrix]
 parent: ds2-ask-yes-no-assigned
 priority: 5
 size: S
