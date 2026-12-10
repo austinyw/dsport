@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 13d4d22a: **1505** untranslated GPL sites (no change since 85514974); 510 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
+* **DS1** at 471b0d22: **1491** untranslated GPL sites (-14 since 13d4d22a); 510 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at b7211dcb: **4232** untranslated GPL sites (no change since e7a617c4); 1101 conditions assumed true, 799 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 829, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 840 of 1061 tasks done (+94 done, +99 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 841 of 1062 tasks done (+95 done, +100 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -50,7 +50,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: field comparisons on the active PC and gname[7] (33 sites)](gap-cond-pc-fields.md) - `(special 37).95` (active PC field 95) 25 sites and `(special 39).74 == 4` 3; find the fields and map them. (P5, S)
 * [DS1 translation gap: PRINT_NUMBER (23 sites)](gap-print-number.md) - Dialog text that prints a number from lnum/lbignum/gnum has no mapping. (P5, S)
 * [DS1 translation gap: talk triggers for objects not placed in the region (41 sites)](gap-talk-trigger-unplaced.md) - CREATE_TALKTO_TRIGGER on an object that only exists after a TRANSFORM or CLONE is dropped, so talking to that creature does nothing. (P5, M)
-* [DS1: TELEPORT back from storage issued by another area's script cannot find the actor](gap-teleport-return-cross-area.md) - MoveGlobal/Activate of a stored (hidden) object from a script in a different area finds nothing in GemRB. (P5, M)
 * [DS1 translation gap: CREATE_*_TRIGGER on a computed object (47 sites)](gap-trigger-computed-handler.md) - NOORDERS 28, NOTINLOS 9, INLOS 8, ATTACK 2 triggers registered on gname[6] or a special field. (P5, M)
 * [Loot window in the bone frame](loot-window-bone-frame.md) - Give the container (ground pile, corpse, chest) window the DS2 bone frame instead of the GemRB demo look. (P5, M)
 * [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
@@ -166,6 +165,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 gap: BITSNOOP on object flag words (15 sites left)](gap-bitsnoop-object-flags.md) - BITSNOOP on obj_special(0x27|0x28).0 (door closed bit of a computed object) and obj_special(0x26).71.35-37 / .17 with mask 512, still assumed true. (P5, S, from gap-cond-bitsnoop)
 * [DS1 rest side effects: cleric/druid cures and the poison hit on rest](ds1-rest-cures-poison.md) - DSUN.EXE's rest also cures conditions when the party has a cleric or druid of level 5+ (druid 7+ for poison) and hits a member who is poisoned when the rest starts for 1000 damage. The port's RestParty does neither. Check the poison hit more closely, then port the cures (and the hit if it holds). (P5, M, from rest-healing-ds1-decode)
 * [DS1 translation gap: AWARD of a variable times a constant (GPL 210, 1 site)](gap-xp-award-product.md) - AWARD(gname[6], lnum[4] * 75) in GPL 210@0x06df stays untranslated. (P7, S, from gap-money-computed)
+* [DS1: D1RG0A handler 3 of object 1297 never translates COMPARE(gnum[49]) cases 2 and 3](handler-1297-compare-cases.md) - GPL 62@0x0114 cases 2 (wave 2 at 0x111c: clones, companions back to region 10) and 3 are missing from D1RG0A.baf. (P5, M, from gap-teleport-return-cross-area)
 * [money_computed: cover the negative CHANGE_MONEY and the AWARD of a variable through their real scripts](money-computed-real-paths.md) - Replace the raw-action steps for GPL 88 (lbignum * -1), the area sender and GPL 74 (AWARD gnum[16]) with talks or region triggers that run the translated code. (P7, S, from gap-money-computed)
 
 ### ds2
@@ -795,6 +795,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: CLEAR_LOS of a computed object (26 sites)](gap-clear-los-computed.md) - `CLEAR_LOS(gname[6])` resets a line-of-sight trigger of the handler actor. (P5, S)
 * [DS1 translation gap: movement and AI actions on a computed object (55 sites)](gap-computed-object-actions.md) - GOXY 23, SET_ALLEGIANCE 9, HUNT 8, TRANSFORM 5, AI disposition 4, FOLLOW/GO/SET_OTHER 6 with a register object or cell. (P5, M)
 * [DS1 translation gap: FIGHT turns only the speaker hostile (40 sites)](gap-fight-speaker-only.md) - DS FIGHT starts a combat at a cell (every creature of the group fights); the port maps it to Enemy() on the speaker only. (P5, M)
+* [DS1: TELEPORT back from storage issued by another area's script cannot find the actor](gap-teleport-return-cross-area.md) - MoveGlobal/Activate of a stored (hidden) object from a script in a different area finds nothing in GemRB. (P5, M)
 * [DS1 translation gap: TELEPORT to storage region 255 of an object that comes back (28 sites)](gap-teleport-storage-return.md) - Objects moved to region 255 (storage) and teleported back later are left in place today. (P5, M)
 * [Logic tests on GemRB as a library: step game ticks faster than real time](gemrb-library-logic-runner.md) - GemRB's UseAsLibrary mode starts the engine with no display, Python or window manager. A small C++ driver could load the DS build, call game->UpdateScripts() in a tight loop and check globals, stats and effects: script, rules and effect tests without frame pacing. (P5, L)
 * [Library logic runner: run logic-only scenarios on gemrb_core without a window](gemrb-library-logic-runner-build.md) - Turn the tools/lib_ticks PoC into a runner beside harness.py. One process loads the engine once and runs many logic-only scenarios (start area, party, actions, ticks, expects on globals, stats and effects). Then port a few scenarios and compare suite time. (P5, L)

@@ -774,15 +774,22 @@ def map_action(ins, env, chunk, ctx):
             if oid is not None:
                 # it comes back later (some TELEPORT moves it into a real region): hide it in place.
                 # GemRB Deactivate = Scriptable::Hide (not drawn, no scripts); Activate below brings it back.
-                return [f'Deactivate({w})'], None
+                # MakeGlobal first (Game::AddNPC): GetScriptableFromObject finds a global actor from any area
+                # (FindNPC), so a return run by another area's script or dialog reaches it. The object runs both
+                # itself, in order: a hidden actor may never run a MakeGlobal queued on it.
+                return _who_actions(w, 'MakeGlobal()') + _who_actions(w, 'Deactivate(Myself)'), None
             return [], 'TELEPORT to region 255 (storage) of an object that comes back later'
         if isinstance(r, int) and isinstance(tx, int) and isinstance(ty, int) and w and ctx.has_region(r):
             area, px, py = ctx.point(r, tx, ty)
             if w == 'Player1':
                 return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{px}.{py}],0))' for i in range(1, 7)], None
             # an object a storage TELEPORT may have hidden (Deactivate above) is shown again first
-            show = [f'Activate({w})'] if owner_id(who, ctx, env) in ctx.returning else []
-            return show + (_who_actions(w, f'JumpToPoint([{px}.{py}])') if area == ctx.region_area(ctx.region) else
+            # and moved by MoveGlobal even into the script's own area: it may be stored in another area
+            # (JumpToPoint keeps an actor on its own map).
+            back = owner_id(who, ctx, env) in ctx.returning
+            show = [f'Activate({w})'] if back else []
+            return show + (_who_actions(w, f'JumpToPoint([{px}.{py}])')
+                           if area == ctx.region_area(ctx.region) and not back else
                            [f'MoveGlobal("{area}",{w},[{px}.{py}])']), None
         return [], 'teleport with computed/unknown destination'
     if n == 'CREATE_TALKTO_TRIGGER':
