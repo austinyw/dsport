@@ -3,7 +3,7 @@ type: task
 title: 'Creature AI aims area spells where they catch the most enemy HP'
 description: 'Port DS AreaTarget (6466:0179) for creature casters: score cells near the target by enemy HP less friendly HP, skip a spell with nowhere worth it, step back before casting.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 7
 size: M
 depends_on: [/tasks/creature-spell-weights.md, /tasks/ship-merged-upstream-fixes-1206.md]
