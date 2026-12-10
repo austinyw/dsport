@@ -210,11 +210,6 @@ def _close_abilities():
 	win = GemRB.GetView(ABIL_ALIAS)
 	if win:
 		win.Close()
-		# hand the focus back to the game: with in-game (SDL) input the next attack-mode click on a
-		# creature did nothing after the chooser closed, even on a timer (ui_action_bar 2 of 2)
-		game = GemRB.GetView("GAMEWIN")
-		if game:
-			game.Focus()
 
 
 def _selection_changed():
