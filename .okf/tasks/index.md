@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 46183c0f: **1505** untranslated GPL sites (no change since 2eefd213); 510 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 5acd42b9: **4232** untranslated GPL sites (no change since ee6bbaba); 1101 conditions assumed true, 799 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 829, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 834 of 1055 tasks done (+88 done, +93 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 835 of 1057 tasks done (+89 done, +95 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -67,7 +67,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 music: pick the combat bucket by COMBAT_MUSIC_LEVEL](ds2-combat-music-level.md) - DS2 scripts set the combat music intensity with request 52 (COMBAT_MUSIC_LEVEL); the port plays ds2b2 in every fight. Make a high or low level switch the battle playlist to ds2b3 / ds2b1. (P6, S)
 * [DS2 multi-bit and variable masks on globals (gnum[85] & 7, gnum[92] packed, gnum[131] & lnum[0])](ds2-packed-global-bits.md) - Translate the DS2 global bit tests and sets that are not a single constant bit: small counters packed in low bits, two-bit patterns, and masks held in a local. (P6, M)
 * [One install: give DS2 its own resref namespace in the build writers](ds2-resref-namespace.md) - DS1 and DS2 builds write 1482 override files under the same name with different content (BAM 913, CRE 193, BCS 149, ITM 74, SPL 52, PNG 44, DLG 31); move every hard-coded resref prefix into one per-game naming module so DS2 writes D2-prefixed names and the two overrides can share one folder. (P6, L)
-* [DS2 map pictures no REQUEST 34 site names](ds2-submap-picture-gaps.md) - Match the 63 DS2 automap BMPs (20100+) no table site uses to the 85 sub-areas without a picture (D2RG38 has 35 pictures and 25 rooms but no site sets one). (P6, S)
 * [DS1 translation gap: object identity conditions (43 sites)](gap-cond-object-identity.md) - Conditions comparing two special objects (`(special, a).f == (special, b).f`, e.g. "is the speaker the active PC") are skipped (31) or assumed true (10). (P6, S)
 * [DS1 translation gap: CHANGE_MONEY and xp awards of a computed amount (14 sites)](gap-money-computed.md) - CHANGE_MONEY(lbignum/lnum) 11 and computed xp 3. (P6, S)
 * [DS1 translation gap: SETRECORD of fields other than .75 (10 sites)](gap-setrecord-rest.md) - SETRECORD obj.74 = 2 (8) and (special 40).86 = lnum (2) after setrecord-disposition mapped .75. (P6, S)
@@ -177,6 +176,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds2
 * [DS2 journal: Asim's village and the chief's daughter](ds2-journal-asim-village.md) - Add journal entries for the region 3B quest (the chief's kidnapped daughter, GPL 40/64, gnum[41]; Asim, object 469, gflag 101) once ds2-field-scratch-bits makes its flags trustworthy. (P7, S, from ds2-journal-side-quests)
+* [DS2 region areas get their init picture](ds2-region-area-pictures.md) - MAS 61 (D2RG3D, 21625/21626 by gflag[442]) and D2RG32 (21350) show a picture for the whole region; only sub-areas get one now. (P7, S, from ds2-submap-picture-gaps)
+* [DS2 D2RG01 tree-top views as sub-maps](ds2-submap-tree-tops.md) - GPL 30 climbs four trees in D2RG01 with borders x..x2 by y 0..14 set across two routines; the table resolves only the last by accident, so 20131-20133 have no sub-area. (P7, S, from ds2-submap-picture-gaps)
 * [UI mix: the portrait column cuts long HP lines](ui-portrait-column-hp-line-width.md) - A 3-digit HP line ("165/165 Okay") is wider than the 122 px label in the 150 px portrait column, so its status word is cut off (seen in DS2, where PCs reach 3-digit HP). (P6, S, from ui-portrait-column-ds2)
 * [DS2 monster attack powers: breath, engulf and on-hit effects from the combat +0xE code](ds2-monster-attack-powers.md) - DS2.EXE maps the special-attack byte to innate MONS powers (drake breath, elemental engulf, mind blast, umber hulk confusion, on-hit paralysis/burning); give the DS2 CREs those powers. (P5, M, from ds2-special-defense-decode)
 
@@ -921,6 +922,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 pregens: regroup the parties and set the portraits DS2 shows](ds2-roster-party-portraits.md) - Apply the DOSBox answer of ds2-roster-dosbox-check to gemrb/pregens/parties_ds2.txt: the party (or parties) DS2 offers and each member's own D2Pnnn portrait. (P6, S)
 * [DS2 build: SEARCH range 16-17 and value SEARCHes](ds2-search-leftovers.md) - core.search_formula now takes DS2's whole-inventory SEARCH (field 0, range 16-18); range 16-17 (14 lines), SEARCH used as a number (33 assignments, quantity totals) and computed targets stay untranslatable. (P6, S)
 * [DS2 spells: port the walls, chain and cloud shapes](ds2-spell-walls.md) - Wall of Fog, Prismatic Wall, Blade Barrier, Firestorm hit one target or nothing; Chain Lightning does not chain; Incendiary Cloud is one burst. (P6, L)
+* [DS2 map pictures no REQUEST 34 site names](ds2-submap-picture-gaps.md) - Match the 63 DS2 automap BMPs (20100+) no table site uses to the 85 sub-areas without a picture (D2RG38 has 35 pictures and 25 rooms but no site sets one). (P6, S)
 * [GemRB unit tests do not pass cleanly on our Windows builds](gemrb-ctest-local.md) - With -DUSE_TESTS=ON, ctest cannot start Test_gemrb_core (it is called by bare name), and run by hand two VFS tests fail (MakeDirectories, RemoveDirectory). Same on unmodified master code, so every upstream PR check reports a failure that is not ours. (P6, S)
 * [Run GemRB live-game unit tests in our MSVC build](gemrb-live-tests-msvc.md) - MapTest, MovementTest and GameTest are compiled out of the local MSVC Test_gemrb_core even with OPENGL_BACKEND=OpenGL, and tester.cfg has a single-config PluginsPath; make gemrb_build.py --only test run them. (P6, S)
 * [Local resets that shared_resets leaves inline](handler-local-resets-rest.md) - After handler-local-resets 18,997 local-reset lines remain in the BAF; find which handlers keep them (one block, conditions not proven to cover, mixed dialog paths) and whether more can go. (P6, S)
