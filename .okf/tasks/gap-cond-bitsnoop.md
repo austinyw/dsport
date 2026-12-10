@@ -3,8 +3,9 @@ type: task
 title: 'DS1 translation gap: BITSNOOP conditions (53 sites)'
 description: 'Conditions on BITSNOOP outside the class-mask form that skill-checks.md maps: 121 lines assumed true, 10 bodies skipped.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
+verify: [bitsnoop_gnum_bit]
 size: M
 depends_on: []
 touches: [tools/translate/core.py, tests/scenarios]
