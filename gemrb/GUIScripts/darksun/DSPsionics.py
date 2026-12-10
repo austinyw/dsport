@@ -29,9 +29,11 @@ from GUIDefines import IE_SPELL_TYPE_INNATE
 from ie_stats import IE_XPVALUE, IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_STR, IE_INT, IE_WIS, IE_CON
 
 TICK_MS = 250
-SET = 0x1000000                   # IE_XPVALUE packing: (offset + BIAS) << 25 | SET | (max << 12) | current
-MASK = 0xFFF
-OFFSET_SHIFT, OFFSET_MASK, BIAS = 25, 0x3F, 32   # 6 bits (bit 31 stays clear): the maximum's offset, -32..31
+# IE_XPVALUE packing: (offset + BIAS) << OFFSET_SHIFT | SET | (max << MAX_SHIFT) | current, below 2^29: GemRB
+# keeps a stat under 1e9 (a value with bit 30 set came back as 0x3B......; ds1-default-party-psp)
+MASK, MAX_SHIFT = 0x3FF, 10       # current and maximum: 10 bits each
+SET = 1 << 20
+OFFSET_SHIFT, OFFSET_MASK, BIAS = 21, 0xFF, 128   # the stored maximum's offset from the formula, -128..127
 # DS1 bonus tables (DSUN.EXE 38D4:012B onward, 8 bytes each, indexed by score - 15; a score past 22 reads on
 # into the next table, no bound check)
 _TABLES = [0, 1, 2, 3, 4, 5, 6, 7,        # Con 15..22
@@ -118,7 +120,7 @@ def GetPSP(pc):
 	if not v & SET:
 		cur = mx
 	else:
-		cur, last = v & MASK, (v >> 12) & MASK
+		cur, last = v & MASK, (v >> MAX_SHIFT) & MASK
 		if mx > last:
 			cur += mx - last
 	cur = min(cur, mx)
@@ -130,7 +132,7 @@ def SetPSP(pc, cur, mx=None):
 	mx = MaxPSP(pc) if mx is None else mx
 	cur = max(0, min(cur, mx))
 	off = GemRB.GetPlayerStat(pc, IE_XPVALUE, 1) & (OFFSET_MASK << OFFSET_SHIFT)
-	GemRB.SetPlayerStat(pc, IE_XPVALUE, off | SET | (mx << 12) | cur)
+	GemRB.SetPlayerStat(pc, IE_XPVALUE, off | SET | (mx << MAX_SHIFT) | cur)
 
 
 def Cost(pc, spl):
