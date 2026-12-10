@@ -5,6 +5,7 @@ Extend this table as hand-porting reveals the right IE equivalent; keep each map
 import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
+import fli2mve
 import gplir
 import paths
 import rules
@@ -878,6 +879,8 @@ def map_action(ins, env, chunk, ctx):
             return arena_bout(ctx), None
         if code == 6:                       # CINEMATIC(who, n): CMAT/CPAL 200, 300 or ending 100 (TextScreen)
             cid = C.static(ins.args[2], env, chunk)
+            if ctx.game == 'ds2' and cid in fli2mve.MOVIES:      # DS2: n.FLI with CD track n + 36 (fli2mve)
+                return [f'StartMovie("{fli2mve.movie_name(cid)}")'], None
             if cid in (100, 200, 300):
                 return [f'TextScreen("DSCIN{cid}")'], None
             return [], f'CINEMATIC {cid}'

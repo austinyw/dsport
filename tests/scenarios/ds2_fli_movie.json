@@ -1,0 +1,18 @@
+{
+  "name": "ds2_fli_movie",
+  "about": "DS2 mid-game cinematics (task ds2-area-transition-cinematics): GPL REQUEST(6, who, n) for n = 2-4 translates to StartMovie(\"D2FLI<n>\"). tools/fli2mve.py re-encodes n.FLI as an 8-bit Interplay MVE (640x400) in the game's movies/ folder, stretched over CD track n + 36, which mvesnd.2da plays beside it (sound_override D2FLS<n>.ogg). The shortest, D2FLI4 (284 frames over track 40's ~34 s), plays to its end: GemRB sets the variable D2FLI4 only after a movie it found has played, and the game runs actions afterwards.",
+  "game": "ds2",
+  "timeout": 150,
+  "steps": [
+    {"wait": 1000},
+    {"py": "import time\nGemRB.SetVar('DSFLIT0', int(time.time()))\nassert GemRB.GetVar('D2FLI4') in (0, None), GemRB.GetVar('D2FLI4')"},
+    {"do": "StartMovie(\"D2FLI4\")", "who": 0, "time": 500},
+    {"wait": 1000},
+    {"py": "import time\nt = int(time.time()) - GemRB.GetVar('DSFLIT0')\nprint('[ds2_fli_movie] D2FLI4 played for %d s' % t)\nassert GemRB.GetVar('D2FLI4') == 1, 'movie not played'\nassert 30 <= t <= 60, t"},
+    {"log": "\\[ds2_fli_movie\\] D2FLI4 played for (3[0-9]|4[0-9]) s", "label": "the movie ran its whole length (~34 s, the CD track's)"},
+    {"no_log": "(?i)(couldn't|cannot|unable|failed|not found|unknown segment).{0,60}(d2fli|d2fls|mveplayer)", "label": "the movie, its track and mvesnd.2da are installed and the MVE parses"},
+    {"do": "SetGlobal(\"DSFLI_OK\",\"GLOBAL\",1)", "who": 0, "time": 300},
+    {"until": "Global(\"DSFLI_OK\",\"GLOBAL\",1)", "timeout": 5000},
+    {"expect": "Global(\"DSFLI_OK\",\"GLOBAL\",1)", "label": "the game runs actions after the movie"}
+  ]
+}
