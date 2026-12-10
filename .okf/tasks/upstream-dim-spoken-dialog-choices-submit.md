@@ -38,3 +38,6 @@ The PR link is recorded in GemRB reference.
 
 ## All-games test (2026-12-10)
 Tested on BG1, BG2, IWD and IWD2 (each game's own looping dialog, master and the fix, bit on and off): the picked reply is grey only with the bit set and the fix. PR text has a table per game. PST tested later the same day without a save (leave AR0202 before Morte's opening, the stock SOEGO speaks `DDRNGHGD`): option-red px 1904 -> 1682 with the fix and bit on, unchanged with the bit off and on master; the send-ready PR text has the PST row. All 5 games done. Details: `D:\Downloads\gemrb\pr-text\test-plan-2026-12-10.md`.
+
+## Colour (2026-12-10)
+The user tried it in BG2 and asked for a slightly dimmer red instead of grey: `TA_LB_SPOKEN` is now 0xb40000ff (option red is 0xff0000), commit amended to `834afe2bb` (signed), submit script updated. Rerun on BG1, BG2, PST, IWD, IWD2 and BG2:EE (hover included) with the new build; PR text numbers and `options-compare.png` updated. Pre-send checks pass; the PR body says `Fixes #1245` (open issue by lynxlynxlynx, no other PR references it). Details: `D:\Downloads\gemrb\pr-text\test-plan-2026-12-10.md`.
