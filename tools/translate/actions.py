@@ -689,13 +689,19 @@ def map_action(ins, env, chunk, ctx):
             oid = owner_id(who, ctx, env)
             if oid is not None and oid not in ctx.returning:
                 return _who_actions(w, 'DestroySelf()'), None
+            if oid is not None:
+                # it comes back later (some TELEPORT moves it into a real region): hide it in place.
+                # GemRB Deactivate = Scriptable::Hide (not drawn, no scripts); Activate below brings it back.
+                return [f'Deactivate({w})'], None
             return [], 'TELEPORT to region 255 (storage) of an object that comes back later'
         if isinstance(r, int) and isinstance(tx, int) and isinstance(ty, int) and w and ctx.has_region(r):
             area, px, py = ctx.point(r, tx, ty)
             if w == 'Player1':
                 return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{px}.{py}],0))' for i in range(1, 7)], None
-            return _who_actions(w, f'JumpToPoint([{px}.{py}])') if area == ctx.region_area(ctx.region) else \
-                [f'MoveGlobal("{area}",{w},[{px}.{py}])'], None
+            # an object a storage TELEPORT may have hidden (Deactivate above) is shown again first
+            show = [f'Activate({w})'] if owner_id(who, ctx, env) in ctx.returning else []
+            return show + (_who_actions(w, f'JumpToPoint([{px}.{py}])') if area == ctx.region_area(ctx.region) else
+                           [f'MoveGlobal("{area}",{w},[{px}.{py}])']), None
         return [], 'teleport with computed/unknown destination'
     if n == 'CREATE_TALKTO_TRIGGER':
         off, ch, who = ins.args
