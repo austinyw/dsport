@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at bdb1e0c5: **1543** untranslated GPL sites (no change since 79fd7425); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at bdb1e0c5: **4271** untranslated GPL sites (no change since 79fd7425); 1101 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 774 of 998 tasks done (+28 done, +36 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 3908758f: **1543** untranslated GPL sites (no change since 4ea2fc33); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 4ea2fc33: **4271** untranslated GPL sites (no change since ec6ec01e); 1101 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 464.
+* **Progress**: 774 of 997 tasks done (+28 done, +35 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -202,7 +202,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 monster defenses from DSUN.EXE tables: weapon limits, resistances, MR, regeneration, immunities](monster-defenses-ds1-tables.md) - Convert DS1 creature-type resistance rows and ability bits plus character record +0x29 magic resistance into CRE resist bytes and effects (0x78, 0x62, 0x65), so DS1 monsters need +N weapons and resist as in the original. (P3, M, from monster-immunities-from-pdfs)
 * [Psionics: the psionic defence and the defence modes](psionics-psionic-defence.md) - DS1 rolls a psionic defence (Wis − 7, raised by a kept-up defence mode) before the save of every psionic-element attack (Domination, Psychic Crush, Ego Whip, Id Insinuation, Psionic Blast); the port has no defence step, and the five defence modes only set a scripting-state marker. (P5, M, from psionics-effects-telepathy)
 * [Raise Dead: give the player a way to cast it (PC priest or a healer raise)](raise-dead-caster.md) - DSSP136 exists (raise-dead-con-loss) but nothing in the game casts it: no PC spellcasting and no healer sells it, so a dead PC stays dead. (P4, M, from raise-dead-con-loss)
-* [Free raises: the Wyrm healing chamber and the Genie (no CON loss)](raise-free-wyrm-genie.md) - Cluebook p59: the healing chamber in the Wyrm (Tanelyv) and the Genie at the finale raise without the CON loss; check what their DS1 scripts do and how the port converts them. (P5, S, from raise-dead-con-loss)
 
 ### ds2
 * [DS2: BCS scripts still over 2 MB after the side-block change (DS438/467/434/433, D2RG3E/3D/32, DS562, DS73/156/194x)](ds2-bcs-size-remaining.md) - ds2-bafbuild-sequential-if-unroll fixed the 2^N unroll of plain IF runs (DS406..429, DS523), but 13 DS2 BCS still exceed 2 MB, driven by other patterns (budget-cut units with many creature-state literals in GPL 245/246, area init paths). (P4, M, from ds2-bafbuild-sequential-if-unroll)

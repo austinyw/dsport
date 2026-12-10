@@ -3,13 +3,13 @@ type: task
 title: 'Raise Dead: DS1 costs 1 CON per raise, and CON caps the raises'
 description: 'In DS1 each successful raise costs the raised character 1 point of Constitution, and Constitution limits how often a character can be raised. The port has no raise spell yet; BG2''s costs no CON.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 parent: rules-ds-vs-bg2-audit
 depends_on: []
-touches: [tools/spells.py, tests/scenarios]
-verify: [raise_dead_con, temple_services]
+touches: [tools/spells.py, tools/translate/actions.py, tests/scenarios]
+verify: [raise_dead_con, raise_free_chamber, temple_services]
 tags: [rules, death, spells, ds1]
 generated:
   by: claude-code/claude-opus-5-5
@@ -46,11 +46,17 @@ Promoted, with the books' rules as the reference: the resurrection survival roll
 - `tools/spells.py`: SPELLS 136 Raise Dead (`DSSP136`, priest 5, target type 3 dead actor like BG2's, DS1's hit visual 8309 and sound 98 read from DSUN.EXE). It casts the hub `DSRAISE` on non-elves only (opcode 326, GemRB's shared `splprot.2da` row 16; SPIN 136 text: "non-elf"). A spell file cannot test CON == n, so the hub casts a gate `DSRG<lo>` per survival band (326, row 157 CON >= lo), the gate the band's roll `DSRS<lo>` (326, row 158 CON < hi+1). The roll spell's effects share GemRB's one 0-99 roll per cast (`EffectQueue::AddAllEffects`): below the chance, opcode 32 raises (1 HP, `Actor::Resurrect`) and opcode 10 takes 1 base CON; otherwise opcode 206 bars `DSSP136` from that corpse for good (PHB p32/p214: a failed roll is dead for good).
 - Chances: Campaign Setting p137 Table II (3: 40% ... 14: 92%, 18: 98%, 19-23: 99%, 24-25: 100%); CON 2 uses the CON 3 row.
 - The cap: CON drops 1 per raise and nothing else lowers base CON for good, so raises so far = starting CON - CON, and "raises <= starting CON" is CON >= 1 before a raise. The port refuses CON 1 too (no band), so a raise never leaves CON 0: one raise fewer than the PHB limit, a port choice.
-- Not ported: the time limit (one day dead per caster level) and the bed rest; nobody casts the spell yet ([raise-dead-caster](/tasks/raise-dead-caster.md)); the Wyrm chamber and the Genie free raises are not checked ([raise-free-wyrm-genie](/tasks/raise-free-wyrm-genie.md)).
-- Scenario `raise_dead_con`: CON 24 raises at 1 HP and leaves base CON 23; CON 1 and an elf are refused with CON untouched; at CON 3 casts repeat until a roll fails, after which 3 casts at CON 25 leave the corpse dead.
+- Not ported: the time limit (one day dead per caster level) and the bed rest; nobody casts the spell yet ([raise-dead-caster](/tasks/raise-dead-caster.md)); the Wyrm chamber and the Genie: see "Free raises" below.
+- Scenario `raise_dead_con` (after verifier fail 1: Player1 casts DSSP136 with `ForceSpellRES`, the real cast action a caster's script uses, as `creature_spell_damage` does; no `ApplySpell`): CON 24 raises at 1 HP and leaves base CON 23; CON 1 and an elf are refused with CON untouched; at CON 3 casts repeat until a roll fails, after which 3 casts at CON 25 leave the corpse dead.
 - Runs: `raise_dead_con` passed 10 of 10 sequential runs (a failed roll after 0-1 raises at CON 3, one run raising once first, base CON 3 -> 2); one more run crashed at startup only when I launched three bare `harness.py` runs at once (shared slot), not repeated sequentially. `--prove raise_dead_con`: main's game FAIL, this build PASS. `spells.py --selftest` ok (4 new Raise Dead checks).
 
-**Result (2026-12-10):** Raise Dead `DSSP136` converted: non-elves only, Athas survival roll by CON, 1 base CON per raise, refused at CON 1, a failed roll bars that corpse for good; scenario `raise_dead_con`. Follow-ups proposed: [raise-dead-caster](/tasks/raise-dead-caster.md), [raise-free-wyrm-genie](/tasks/raise-free-wyrm-genie.md).
+**Result (2026-12-10):** Raise Dead `DSSP136` converted: non-elves only, Athas survival roll by CON, 1 base CON per raise, refused at CON 1, a failed roll bars that corpse for good; scenario `raise_dead_con`. DS's REST_RAISE (Wyrm chamber, Genie, Druid) now raises the fallen for free (`DSRAISEF`), scenario `raise_free_chamber`. Follow-up proposed: [raise-dead-caster](/tasks/raise-dead-caster.md).
+
+## Free raises: Wyrm chamber, Genie (agent, 2026-12-10, after verifier fail 1)
+- The raising request is DS's REQUEST 1 (REST_RAISE). `extract/ds1/gpl` has three: GPL 75 @0x04b5 (D1RG2C info point 2017, the Wyrm's healing chamber: "You have been healed", needs GF049), GPL 66 @0x0d0b (the Genie: "I heal you and your party of all ailments! Even death must yield to my powers!"), GPL 12 @0x0c7a (the Druid of the Howling Wind, D1RG1C: "Yes, I'm glad to be of service.").
+- Before: all three were translated to a bare `RestParty()` (`actions.map_action` codes 1/4), and GemRB's rest does not raise the dead. In-game check: `raise_free_chamber` on main's game fails with Player2 still dead after the chamber (`still dead: 0x800`).
+- Now: code 1 casts `ApplySpellRES("DSRAISEF",Player1..6)` first (`spells.FREE_RAISE`: opcode 32 only, no survival roll, no CON loss, cluebook p59), then `RestParty()`; code 4 (REST) is unchanged. DS2's arm 1 is the same REST_RAISE (`ds2-request-codes.md`), so DS2 gets it too.
+- Checked: `raise_free_chamber` (Player2 killed at CON 12, Player1 clicks into the chamber: the narration runs, Player2 is alive with base CON 12 and full HP from the rest) PASS on this build. The Genie's dialogs S0662652 / S0662CE2 and the Druid's G0120064 carry the same `ApplySpellRES("DSRAISEF",...)` lines in the built `work/ds1/merged/dlg` (the Genie sits at the finale, not reached by a scenario; same translation as the chamber).
 
 ## Verifier
 
