@@ -21,7 +21,7 @@ Follow-up of [gear steel flag drop](/tasks/sprite3d-gear-steel-flag-drop.md); sa
 ## Facts
 - PR https://github.com/gemrb/gemrb/pull/2649 merged 2026-12-07 (merge `6e16a31c2`, PR commit `282f8c040`); `ship` (`d34105d13` on 2026-12-10) does not contain it (`merge-base --is-ancestor` exit 1).
 - `items.py` no longer writes the 0.9.5 `STEEL_FLAG` workaround, so on today's `ship-install` the rendered gear (`sprite3d_gear`) is pal16 row 0 (pale). No `--all` scenario checks gear colour.
-- The backport onto 0.9.5 was done once for the check in sprite3d-gear-steel-flag-drop: two conflicts. `CharAnimations::SetupColors`: master's `PaletteType::WEAPON` / `UnderType()` become `PAL_WEAPON` / `unsigned()`. `gemrb/CMakeLists.txt`: the test list differs from master (0.9.5 has no `Test_BucketPriorityQueue`, `Test_Game`), so add only `tests/core/Test_CharAnimations.cpp` if it builds against 0.9.5, else leave the test out and say so.
+- The backport onto 0.9.5 was done once for the check in sprite3d-gear-steel-flag-drop (GemRB branch `tmp-ship-gearfix`, `597cafa0d` on `ship` `d34105d13`; its worktree and build were removed, so cherry-pick that commit or redo it): two conflicts. `CharAnimations::SetupColors`: master's `PaletteType::WEAPON` / `UnderType()` become `PAL_WEAPON` / `unsigned()`. `gemrb/CMakeLists.txt`: the test list differs from master (0.9.5 has no `Test_BucketPriorityQueue`, `Test_Game`), so add only `tests/core/Test_CharAnimations.cpp` if it builds against 0.9.5, else leave the test out and say so.
 - Consider taking `ce1d9b8b5` ([upstream-gear-colormod-index](/tasks/upstream-gear-colormod-index.md)) in the same round once it is merged.
 
 ## Done when
