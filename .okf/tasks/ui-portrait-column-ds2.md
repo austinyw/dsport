@@ -3,7 +3,8 @@ type: task
 title: 'UI mix: check the portrait column in DS2'
 description: 'Run the portrait column in the DS2 game with a DS2 scenario and a shot: DS2 faces are 72x72 (portraits.py S size), the DS1 frame opening is about 68 px at 2x, so the face may cover the frame rim.'
 status: draft
-task_state: in-progress
+task_state: done
+verify: [ds2_ui_portrait_column, ui_portrait_column, ui_mix_art]
 parent: ui-portrait-column
 priority: 6
 size: S
@@ -31,3 +32,6 @@ The portrait column looks right and works in DS2 too.
 
 ## Done when
 The DS2 scenario passes and its shot shows the faces inside the frames.
+
+## Result
+Done (2026-12-10). DS2's BMP 12000 is its own 73x73 frame (opening about 55x57, made for its 72x72 faces), not DS1's 48x47 one: at 2x (146 px) it was clipped to DS1's 96x94 slot and could not fit the column (126 px inside the rim). `uimixui` now writes DS1's frame at 2x and DS2's at 1x; `DSUIMix.PortraitFrameSize()` gives the slot size (DS2 = the game with `D2RG01.ARE`). Faces of either game fit either frame (the frame on top hides the face's outer 4-9 px). New scenario `ds2_ui_portrait_column` (D2RG32, party of 4): passes; `--prove` OK (main's game FAIL on the 96x94 slot size, this build PASS). Shot: four DS2 faces inside their frames, gold rim on PC 2, PC 3 reddened at 24/72; inventory opens on PC 3. Seen: PC 4's line `165/165 Okay` is cut to `165/165` (follow-up [ui-portrait-column-hp-line-width](/tasks/ui-portrait-column-hp-line-width.md)). Documented in [UI mix](/ideas/ui-mix.md).
