@@ -3,13 +3,13 @@ type: task
 title: 'DS2 build: DSCOMBAT picks DS2 spells'
 description: 'DSCOMBAT (tools/dscombat.py) rolls SpellWeights for DS1''s 18 set spells by DS1 SPIN id. DS2 casters now memorise DS2 ids (DSSP<DS2 id>), so DS2 needs its own weights and resrefs for the spells in its 13 sets.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: [/tasks/ds2-spell-spl.md]
 touches: [tools/dscombat.py, gemrb/baf/DSCOMBAT.baf, tools/build_game.py]
 tags: [ds2]
-verify: [ds2_dscombat_draxan]
+verify: [ds2_dscombat_draxan, ds2_dscombat_cure_serious, ds2_dscombat_steal_breath]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T00:00:00Z
@@ -42,8 +42,22 @@ Moved from [ds2-spell-effects](/tasks/ds2-spell-effects.md) (user, 2026-12-06): 
 ## Answer (user, 2026-12-07)
 **Option 2, a port decision:** give Cure Serious Wounds (171) and Steal Breath (143) a weight, and give heals an ally target, so Aravinda heals an ally and a set-8 Templar casts Steal Breath at the party through their combat scripts. Say in the code and in creature-spell-sets.md that this departs from DS2 DSUN.EXE's weight 0. If [ds2-ai-heal-ally](/tasks/ds2-ai-heal-ally.md) finds DS2's own heal path, prefer that.
 
+## Result (agent, 2026-12-10): the moved success test
+Option 2 itself was built by [ds2-ai-heal-apply](/tasks/ds2-ai-heal-apply.md) (heal blocks `DS2_HEALS`, Steal Breath port weight 30 `DS2_PORT_WEIGHTS`, both marked as port decisions in `tools/dscombat.py` and creature-spell-sets.md). This round adds the two scenarios for this task's "Done when", both through the creatures' own DSCOMBAT (no `ForceSpellRES`):
+- `ds2_dscombat_steal_breath`: a hostile set-8 Templar (D1C00192) created near the party in D2RG32 cast Steal Breath (`DSC143` = 1, alongside Bestow Curse 2 and Cause Serious Wounds 2) and Player2 was silenced (`IE_STATE_ID & 0x1000`). Passes (2 runs: 49 s, 48 s).
+- `ds2_dscombat_cure_serious`: Aravinda with only Cure Serious Wounds memorised (one priest level-4 slot by script, as `ds2_ai_heal_ally`; her record gets none, [ds2-aravinda-spell-slots](/tasks/ds2-aravinda-spell-slots.md)) healed Player1 from 1 to 16 HP (`DSH171` = 1; 1 + 2d8+1). Passes.
+- `harness --prove`: main's game passes too (ds2-ai-heal-apply is merged), so both carry `covers_existing`.
+- Draxan set 7 is still `ds2_dscombat_draxan`.
+- After merging main (2026-12-10), [ds2-aravinda-spell-slots](/tasks/ds2-aravinda-spell-slots.md) gives Aravinda built priest slots (Heal, Cure Critical Wounds), so she cast Heal (Player1 1 -> 48 HP) and the scenario failed 2 of 2. The scenario now unmemorises all her priest spells (levels 1-7) before the one Cure Serious slot; it passes again.
+
 ## Open question (answered above)
 The part of "Done when" moved here from ds2-spell-effects can't be met while the port follows DS2's exe. Aravinda casting Cure Serious Wounds (171) and a set-8 Templar casting Steal Breath (143) both have SpellWeight **0** in DS2 DSUN.EXE, so DS2's pick (`0x5eeb6`) never casts them. Which way should the port go?
 1. Follow the exe: these spells stay uncast, and that part of "Done when" is dropped.
 2. Port decision: give them a weight (and give heals an ally target), so the scenario can show them.
 Before choosing, it may be worth tracing whether DS2 has a separate heal-an-ally path (caller of `0x5ee07`). That trace, and the ally-heal block, are filed as [ds2-ai-heal-ally](/tasks/ds2-ai-heal-ally.md).
+
+## Finish
+
+### Finish refusal 1 (2026-12-10)
+
+Reason: REFUSED task-state ds2-dscombat ds2-dscombat: merge refused (nothing merged): task ds2-dscombat: task_state is 'in-progress' on the branch; it must not reach main as that. Set `task_state: done` and add a Result line (or needs-user / open with the reason), commit in the worktree, then finish again.
