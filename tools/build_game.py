@@ -530,9 +530,11 @@ def compile_game(lay=paths.DS1):
         if f.lower().startswith(DEMO_SKIP) or os.path.isdir(os.path.join(DEMO, 'override', f)):
             continue
         shutil.copy2(os.path.join(DEMO, 'override', f), os.path.join(lay.ovr, f))
-    for d in ('music', 'sounds'):
-        if os.path.isdir(os.path.join(DEMO, d)):
-            shutil.copytree(os.path.join(DEMO, d), os.path.join(lay.game, d), dirs_exist_ok=True)
+    # sounds only: the demo's music is its own (released GemRB ships demo/music/theme/themea.ogg, which GemRB
+    # plays ahead of our THEME/THEMEA.wav: the main menu got the demo's theme, user report 2026-12-10); the
+    # port writes every playlist it uses (audio stage)
+    if os.path.isdir(os.path.join(DEMO, 'sounds')):
+        shutil.copytree(os.path.join(DEMO, 'sounds'), os.path.join(lay.game, 'sounds'), dirs_exist_ok=True)
     print(f'  {install_voices(os.path.join(lay.game, "sounds"))} female PC voice clips (Cici Fyre, CC0)')
     # GemRB's shared defaults.ini sets Difficulty Level = 3 (slider 0-4 -> difflvls.2da EASY..INSANE), which the
     # port maps to DS Hard (tools/difficulty.py). A new game starts at slider 2 = CORE = DS Balanced (user,
