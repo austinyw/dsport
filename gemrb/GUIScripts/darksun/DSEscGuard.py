@@ -47,6 +47,11 @@ def _OnEsc():
 		print("[DSEscGuard] Esc caught: close the save-name window")
 		DSPauseMenu.CloseSaveName()
 		return
+	import DSOptionsPanel
+	if DSOptionsPanel.IsOpen():
+		print("[DSEscGuard] Esc caught: options panel back to the pause menu")
+		DSOptionsPanel.Close()
+		return
 	if DSPauseMenu.IsOpen():
 		print("[DSEscGuard] Esc caught: close the pause menu")
 		DSPauseMenu.Close()
