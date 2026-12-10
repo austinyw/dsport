@@ -65,8 +65,13 @@ def unix_targets(game, home=None, platform=None, env=None):
 
 def make(game, binary, cfg, dirs=None):
     """Create or update game's launchers; returns their paths. A failure only warns (the game is installed).
-    dirs (Windows only): folders for the .lnk instead of the desktop and Start menu (the selftest's --lnk check)."""
+    dirs: folders for the launchers instead of the desktop and Start menu / applications folder (the selftest's
+    .lnk check); $DS_SHORTCUT_DIR sets one such folder for a whole install run (a test install that must not touch
+    the real desktop)."""
     binary, cfg = os.path.abspath(binary), os.path.abspath(cfg)
+    if dirs is None and os.environ.get('DS_SHORTCUT_DIR'):
+        dirs = [os.path.abspath(os.environ['DS_SHORTCUT_DIR'])]
+        os.makedirs(dirs[0], exist_ok=True)
     try:
         if os.name == 'nt':
             env = dict(os.environ, DS_LNK_NAME=TITLES[game], DS_LNK_BIN=binary, DS_LNK_DIRS='|'.join(dirs or ()),
@@ -75,7 +80,10 @@ def make(game, binary, cfg, dirs=None):
                                capture_output=True, text=True, check=True)
             return [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]
         made = []
-        for path, maker in unix_targets(game):
+        targets = unix_targets(game)
+        if dirs:
+            targets = [(os.path.join(d, os.path.basename(targets[0][0])), targets[0][1]) for d in dirs]
+        for path, maker in targets:
             text = (maker or (lambda b, c: desktop_entry(TITLES[game], b, c)))(binary, cfg)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, 'w', encoding='utf-8', newline='\n') as f:
