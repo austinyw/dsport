@@ -3,7 +3,7 @@ type: task
 title: 'Options menu: a Dark Sun options panel with rows'
 description: 'Replace the placeholder Options view (the pause window''s four buttons) with a DS1-styled options panel that has room for more settings rows (sound, difficulty, walk/jog).'
 status: draft
-task_state: done
+task_state: open
 parent: options-menu-display
 priority: 5
 size: M
@@ -40,3 +40,7 @@ Result (2026-12-10): done. Options in the Esc menu now hides the menu and opens 
 ### Finish refusal 1 (2026-12-10)
 
 Reason: REFUSED verify-missing options-menu-ds-panel options-menu-ds-panel: merge refused (nothing merged), the suite gate (finish-suite-gate): task options-menu-ds-panel has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+### Finish refusal 2 (2026-12-10)
+
+Reason: gate-failed rerun still failed: ds1:psionics_psp_pool
