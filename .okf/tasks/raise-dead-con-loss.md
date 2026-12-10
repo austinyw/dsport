@@ -3,7 +3,7 @@ type: task
 title: 'Raise Dead: DS1 costs 1 CON per raise, and CON caps the raises'
 description: 'In DS1 each successful raise costs the raised character 1 point of Constitution, and Constitution limits how often a character can be raised. The port has no raise spell yet; BG2''s costs no CON.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 size: M
 parent: rules-ds-vs-bg2-audit
@@ -69,3 +69,9 @@ Reasons: The task's own "Do" says to check the Wyrm healing chamber and the Geni
 - check-loosened: pass - `git diff main...HEAD --name-only -- tests/` lists only the new `tests/scenarios/raise_dead_con.json`, so no existing expect, wait or timeout changed.
 - check-todo-delta: n/a - the branch changes `tools/spells.py` (spell files), not the `ds1_*`/`ds2_*` translators or script patches; the diff shows no translator files.
 - check-followups: fail - `raise-dead-caster` is new scope that the user's 2026-12-06 decision asked to be filed ("file that if it is missing"), but `raise-free-wyrm-genie` ("Find the chamber's and the Genie's GPL … check the built BAF in-game") is this task's own "Do" item "Check the Wyrm chamber and the Genie wish raise without the loss", moved out as a follow-up.
+
+## Finish
+
+### Finish refusal 1 (2026-12-10)
+
+Reason: SED conflict .okf/engine/gemrb-facts.md REFUSED conflict .okf/tasks/index.md raise-dead-con-loss: merge conflict in .okf/engine/gemrb-facts.md, .okf/tasks/index.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/engine/gemrb-facts.md CONFLICT (content): Merge conflict in .okf/engine/gemrb-facts.md Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Auto-merging .okf/translation/translator-internals.md Auto-merging tools/spells.py Automatic merge failed; fix conflicts and then commit the result.
