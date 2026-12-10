@@ -3,7 +3,7 @@ type: task
 title: 'DS1: why the default party''s PSP maxima differ from the formula'
 description: 'Trace in DSUN.EXE why K''Ratchek, Cermak and Cilla start at 52 31 37 PSP when the PC formula gives 47 43 43, and replace the stored offsets with the rule if one exists.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-default-party-psp
 priority: 7
 size: M

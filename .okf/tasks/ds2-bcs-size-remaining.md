@@ -3,7 +3,7 @@ type: task
 title: 'DS2: BCS scripts still over 2 MB after the side-block change (DS438/467/434/433, D2RG3E/3D/32, DS562, DS73/156/194x)'
 description: 'ds2-bafbuild-sequential-if-unroll fixed the 2^N unroll of plain IF runs (DS406..429, DS523), but 13 DS2 BCS still exceed 2 MB, driven by other patterns (budget-cut units with many creature-state literals in GPL 245/246, area init paths).'
 status: draft
-task_state: proposed
+task_state: open
 priority: 4
 size: M
 parent: ds2-bafbuild-sequential-if-unroll

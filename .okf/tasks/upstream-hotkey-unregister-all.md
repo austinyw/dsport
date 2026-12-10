@@ -3,11 +3,12 @@ type: task
 title: 'Upstream: deleting one button unbinds every global hotkey on its key'
 description: 'EventMgr::UnRegisterHotKeyCallback matches with FunctionTargetsEqual, which is true for any two method callbacks, so removing one button''s global hotkey removes all others on that key.'
 status: draft
-task_state: open
+task_state: done
+verify_none: 'investigation: a standalone stock-IWD repro tool (not part of the game, suite or harness) plus task and reference pages; run results recorded below'
 parent: harness-ingame-press-await-driver
 priority: 6
 size: S
-touches: []
+touches: [tools/gemrb_hotkey_unregister_test.py, .okf/engine/gemrb-facts.md]
 tags: [upstream, gemrb]
 generated:
   by: claude-code/claude-opus-5-5
@@ -32,3 +33,11 @@ Check 0.9.5 and current master; build a stock reproduction (no dsport data) per 
 
 ## Done when
 A reproduction on stock GemRB exists and the fix or report is drafted as an upstream PR task pair, or the task records why it is not worth it.
+
+## Result (2026-12-10)
+Real, on master (`56871aa4a`) and v0.9.5: same code in both. Worth a PR (the harness works around it); filed the pair [upstream-hotkey-callback-identity](/tasks/upstream-hotkey-callback-identity.md) + [upstream-hotkey-callback-identity-submit](/tasks/upstream-hotkey-callback-identity-submit.md) as `proposed`. No existing upstream issue or PR (`gh search issues/prs --repo gemrb/gemrb hotkey`; #2559, IWD2 F4 on two buttons, is closed and not checked against this).
+- Cause, sharper than the parent's note: `FunctionTargetsEqual` asks `target<fnType*>()` with `fnType` already `R(*)(ARGS...)`, so it asks for a pointer to a function pointer, which no stored callable is: it is `nullptr == nullptr` for every pair, free functions and lambdas included, so a button on Ctrl+F or Ctrl+Space would also unbind the engine's own fullscreen/console hotkeys.
+- Reproduction: `tools/gemrb_hotkey_unregister_test.py <install> <name> same|other` on stock IWD (GOG) data, real posted `q` presses. Start.py loads GUICONN windows A and B, each with a new button and `SetHotKey(key, 0, True)`; press 1; closes B and loads C (MakeWindow deletes B); press 2.
+  - `pr-dim-spoken-choices-install` (master + an unrelated DialogHandler fix), `same`: `pressed A` after press 1, nothing after press 2.
+  - same build, `other` (B on `w`, control): `pressed A` after both presses.
+  - `ship-install` (0.9.5 based), `same`: `pressed A` after press 1, nothing after press 2.

@@ -3,7 +3,7 @@ type: task
 title: 'DS1 monster defenses from DSUN.EXE tables: weapon limits, resistances, MR, regeneration, immunities'
 description: 'Convert DS1 creature-type resistance rows and ability bits plus character record +0x29 magic resistance into CRE resist bytes and effects (0x78, 0x62, 0x65), so DS1 monsters need +N weapons and resist as in the original.'
 status: draft
-task_state: proposed
+task_state: open
 parent: monster-immunities-from-pdfs
 priority: 3
 size: M

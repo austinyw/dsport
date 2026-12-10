@@ -28,7 +28,7 @@ sources:
 
 Gathered by task [monster-immunities-from-pdfs](/tasks/monster-immunities-from-pdfs.md) (2026-12-10). Nothing here is applied yet; the follow-up tasks at the end do that. Pages are PDF pages (`work/2e-text/<book>/p####.txt` in the main checkout), page lookup from [Monster stat-block pages](monsters.md).
 
-**Which source wins** ([Dark Sun way or GemRB way](/decisions/ds-vs-gemrb.md)): DS1's own tables where they exist (the DS1 column), the 2e books where the game is silent. DS2's defense byte is not decoded yet, so DS2 creatures take the books for now.
+**Which source wins** ([Dark Sun way or GemRB way](/decisions/ds-vs-gemrb.md)): DS1's own tables where they exist (the DS1 column), the 2e books where the game is silent. DS2's defense byte is now decoded ("DS2 codes in DS2.EXE"), but the DS2 table below still lists the books: applying DS2's own codes is follow-up work ([monster-defenses-ds2](/tasks/monster-defenses-ds2.md); the attack codes' powers: [ds2-monster-attack-powers](/tasks/ds2-monster-attack-powers.md)).
 
 ## What DS1 and DS2 store
 
@@ -36,8 +36,65 @@ Gathered by task [monster-immunities-from-pdfs](/tasks/monster-immunities-from-p
 - **DS1 magic resistance** = character record +0x29 (DSUN.EXE `80F5:1901`). Non-zero on: Styr 30, Dark Spider 18, Churr-te-tunk! 18, Babau 50, Dune Reaper 10, Black Mastyrial 10, Rampager 25, Red Slaad 30, Blue Slaad 40, Animated Statue 20, Psurlon/Psurlon Adept 45, Vrock 70 (read 2026-12-10 from SEGOBJEX.GFF; `monsters.json` does not carry it).
 - **DS1 race 9 (undead)** is engine-coded (`80F5:3280`): immune to mind effects (spell flags 0x26), negative energy and poison.
 - **DS1 thri-kreen (race 8)** above level 4 paralyse on their last attack (2d8 rounds).
-- **DS2**: combat +0xE / +0xF are a special attack and a special defense byte (`ds2-field-map.md` 18, 19). Meaning not decoded. Non-zero defense codes: Aurumvorax 1, Giant Skeleton 2, Magma Golem 3, Shambling Mound 4, Bit o'Tarrasque/Tarrasque 5 (Tarrasque also attack 13), Traxiss/Giant Snake 5, Kartang 6, Skeleton Warrior 7, lesser elementals 9, greater elementals 10, Obsidian Golem/Int. Devourer 11, Int.Devourer/Scout 12, Lord Warrior 13, Air Drake 14, Fire Drake 15, Rybochka 16. The groupings match the books (elementals by size, golems, drakes), so it is a per-kind defense table like DS1's.
+- **DS2**: combat +0xE / +0xF are a special attack and a special defense byte (`ds2-field-map.md` 18, 19), decoded in DS2.EXE in "DS2 codes in DS2.EXE" below (task [ds2-special-defense-decode](/tasks/ds2-special-defense-decode.md)). **DS2 magic resistance** = charrec +0x23 (ovr28+0x16B5). Non-zero defense codes: Aurumvorax 1, Giant Skeleton 2, Magma Golem 3, Shambling Mound 4, Bit o'Tarrasque/Tarrasque 5 (Tarrasque also attack 13), Traxiss/Giant Snake 5, Kartang 6, Skeleton Warrior 7, lesser elementals 9, greater elementals 10, Obsidian Golem/Int. Devourer 11, Int.Devourer/Scout 12, Lord Warrior 13, Air Drake 14, Fire Drake 15, Rybochka 16. The groupings match the books (elementals by size, golems, drakes), so it is a per-kind defense table like DS1's (confirmed: it indexes two DS2.EXE masks, below).
 - **Backstab**: neither game marks a creature as immune (DS1's rear rule in [ds-vs-gemrb](/decisions/ds-vs-gemrb.md) "Flank and backstab" names no exemption). The 2e rule, PHB p87-88: the victim must be "generally humanoid" (an ogre yes, a beholder no), have "a definable back (which leaves out most slimes, jellies, oozes)", and the thief must reach a vital area (giants only from a ledge).
+
+## DS2 codes in DS2.EXE
+
+Read 2026-12-10 (task [ds2-special-defense-decode](/tasks/ds2-special-defense-decode.md)) in `games/Dark Sun 2/DSUN.EXE` with `tools/x86dis16.py`. Overlays are located with `ovr-map.py --json`. Overlay file starts: ovr4 `0x5A920`, ovr28 `0x83400`, ovr29 `0x87310`. DGROUP is file `0x4D000`. Combat records are 0x31 bytes at far pointer `DS:0x19C9`; charrecs are 0x42 bytes at `DS:0x19C5`, indexed by combat +4.
+
+**Defense byte +0xF: resistance routine ovr28+0x1C52** (args: creature, a far record, element mask `[bp+0xC]`; result = % of damage taken, start 100):
+1. Code c ≥ 0x12: no table, so 100 %.
+2. Immunity word I = `DS:0x2588 + 2c` (file `0x4F588`, 18 words). Case A: I & elements & 0x38 (bludgeon/slash/pierce) is non-zero. Then the creature takes 0 % only when I's plus bits (& 0xB000) are above the weapon's (elements & 0xB000). Case B: otherwise, any overlap of I with the elements gives 0 %.
+3. If c < 7, the halving word H = `DS:0x25AC + 2c` (file `0x4F5AC`): any overlap with the elements halves the result.
+4. Then the target's protection conditions halve it again (bits 0x4 / 0x2 / 0x80 / 0x6 from the far record's flags, as DS1 does).
+
+The element bits are DS1's (poison 0x1, fire 0x2, cold 0x4, bludgeon 0x8, slash 0x10, pierce 0x20, acid 0x40, electricity 0x80, negative 0x100, magic 0x200, psionic 0x400, death 0x800; weapon +1/+2/+3 = 0x1000/0x3000/0xB000). Evidence: the routine masks 0x38 and 0xB000, the Fire Drake's word is 0x2, and Fire Shield returns fire as 0x202. A physical bit in I with no plus bits never protects, because 0 is never above the weapon's plus. So the physical bits of codes 2, 3, 4, 5, 7, 8, 11 and 13 have no effect. Their non-physical bits still give immunity to spells that carry no physical bit.
+
+| code | I | H (c < 7) | effect in DS2.EXE | DS2 creatures |
+|---|---|---|---|---|
+| 0 | 0 | 0 | none | most |
+| 1 | 0x0001 | 0x000A | immune poison; half fire, bludgeon | Aurumvorax |
+| 2 | 0x07FF | 0x0014 | immune poison, fire, cold, acid, electricity, negative, magic, psionic; half cold, slash | Giant Skeleton |
+| 3 | 0x0D3F | 0x0080 | immune poison, fire, cold, negative, psionic, death; half electricity | Magma Golem |
+| 4 | 0x000A | 0x0030 | immune fire; half slash, pierce | Shambling Mound |
+| 5 | 0x003A | 0 | immune fire | Tarrasque, Bit o'Tarrasque, Traxiss, Giant Snake |
+| 6 | 0 | 0x0086 | half fire, cold, electricity | Kartang |
+| 7 | 0x093D | (not read) | immune poison, cold, negative, death | Skeleton Warrior |
+| 8 | 0x0038 | (not read) | nothing (physical bits only, no plus) | none |
+| 9 | 0x1038 | (not read) | physical damage only from +1 or better | lesser elementals |
+| 10 | 0x3038 | (not read) | physical damage only from +2 or better | greater elementals |
+| 11 | 0x0D39 | (not read) | immune poison, negative, psionic, death | Obsidian Golem, Int. Devourer |
+| 12 | 0x303A | (not read) | immune fire; physical only from +2 or better | Int.Devourer, Scout |
+| 13 | 0x09BD | (not read) | immune poison, cold, electricity, negative, death | Lord Warrior |
+| 14 | 0x4000 | (not read) | bit 0x4000 only (no DS1 meaning); see the spell filter | Air Drake |
+| 15 | 0x0002 | (not read) | immune fire | Fire Drake |
+| 16 | 0xFFFF | (not read) | immune to every non-physical element; physical only from +3 | Rybochka |
+| 17 | 0x0400 | (not read) | immune psionic | none |
+
+**Spell filter in ovr28** (purpose not traced further; it rejects a spell by jumping to ovr28+0x1162):
+- I = 0xFFFF (code 16) rejects at +0xED4 and +0x1151.
+- I & 0x4000 (code 14) rejects at +0x1621.
+- Codes 2 and 12 get a special check at +0x192 and +0x1CF (far `0xC8:0x35EF`).
+
+**Attack byte +0xE: ovr29+0x149 `(code, mode)` returns a monster power id, or −1.** Ids 270–319 are the catalogue's innate `MONS<id>` rows (`ref/opends/docs/catalogues/spell-catalogue-ds2.md`). Example: Fire Drake 3 maps to MONS291, 4d10 fire breath.
+- **Mode 0** (the creature's own power; read by ovr4+0x15D6, ovr5+0x80E/0x83C and ovr28+0x1526): 1 → 289 (2d6 bludgeon breath), 2 → 290 (1d2, Suffocating, save vs petrification), 3 → 291 (4d10 fire breath), 4 → 292, 6 → 293 (4d6 bludgeon, area 720), 7 → 288 (Engulfed), 9 → 295 (2d6, Blind), 10 → 298 (10d6 fire), 12 → 300 (psionic blast, Paralyzed 3d4 rounds), 15 → 304 (Paralyzed 2d4 rounds, save vs poison), 17 → 27 (Dispel Magic), 19 → 319 (Confused), 20 → 288 (Engulfed).
+- **On-hit modes** (ovr29+0x0, the attacker's code; the mode comes from the attack index: 0 gives mode 1, equal to the last index gives mode 2, otherwise mode 3).
+  - Mode 1: 1–4 and 18 → 286 (eff 65, No Attacks), 8 → 294 (Afraid), 16 → 318 (Bitten).
+  - Mode 2: 1–4 and 18 → 287 (eff 66, Cannot Move) while global `DS:0x420E` ≤ 0x13, else 288. 13 → 288 when `DS:0x420E` ≥ 0x12. 14 → 303 (2d9, Petrified).
+  - Modes 1–3 then override: 10 and 20 → 297 (Burning 1d10), 11 → 270 (Paralyzed), 12 → 301.
+  - A 288 (Engulfed) is dropped when the target is already engulfed (condition 30).
+- **Mode 4** (ovr29+0x110) is checked after the hit. Code 10 → 284, cast back at the other creature. It tests the second creature's code but reads the first's, so it looks like a DS2 bug.
+- ovr28+0x1502–0x159C also rejects a spell that is one of the creature's own mode 0, 1 or 4 powers.
+- Codes 5, 8, 11, 13, 14, 16 and 18 have no mode-0 power. Code 15 is the race-12 NPC group (Elovan, Kell, Verini, ...).
+
+**Magic resistance: ovr28+0x16B5** `(slot, spell)`. MR = charrec +0x23 (signed byte). Then:
+1. +75 when byte 8 bit 0x1 of the slot's condition summary (`0x608:0x25`, a buffer at `[bp-0x12]`) is set and the spell record's +0x11 has a 0x26 bit (DS1's mind-effect flags).
+2. MR is halved when byte 7 bit 0x20 of that summary is set.
+3. Spell 0x40 subtracts 30 + `[bp+0xA]`.
+4. The result is at least 0, and is returned as the % for the d100.
+
+There is no DS1-style +0x29 byte: DS2's charrec drops 6 bytes before the stats, so +0x29 − 6 = +0x23. Values follow the clue book (Mindflayer 90; `object-formats.md` 2.4).
 
 ## DS1 creatures
 
@@ -78,7 +135,7 @@ Type = DS1 creature type. "DS1" = what the DS1 tables give. Backstab = PHB p87-8
 
 ## DS2 creatures
 
-DS2 code = the undecoded special-defense byte (above). All defenses below are from the books.
+DS2 code = the special-defense byte (decoded in "DS2 codes in DS2.EXE" above). All defenses below are from the books.
 
 | Creature (DS2 code) | 2e books (page) | Backstab |
 |---|---|---|

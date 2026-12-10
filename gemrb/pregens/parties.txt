@@ -11,6 +11,7 @@
 #   align    LG LN LE NG TN NE CG CN CE
 #   stats    [STR, DEX, CON, INT, WIS, CHA] after the racial modifier (rolls 8-20 before it)
 #   portrait a D1Pnnn / D2Pnnn base name (tools/portraits.py)
+#   portrait_ds1  a D1Pnnn face for a D2P portrait: used when the install has no DS2 (no D2P faces)
 #   profs    {"WEAPPROF row": stars}: at most 2 stars, cost = stars, total = the class's slots
 #   skills   {"SKILLS row": points}: the thief's points (40 + 25 per level after 1), all spent
 #   psionics DS1 power names (tools/pregens.py PSI_POWERS): 1 wild talent, a psionicist 3 powers
@@ -71,6 +72,7 @@ party: "Desert Raiders"
   align: "CN"
   stats: [14, 19, 14, 12, 14, 10]
   portrait: "D2P030"
+  portrait_ds1: "D1P058"
   profs: {"BOW": 2, "LONG_SWORD": 1, "DAGGER": 1}
   skills: {"PICK_POCKETS": 10, "OPEN_LOCKS": 15, "MOVE_SILENTLY": 20, "HIDE_IN_SHADOWS": 20}
   psionics: ["ANIMAL AFFINITY"]
@@ -90,6 +92,7 @@ party: "Desert Raiders"
   align: "TN"
   stats: [9, 17, 12, 13, 16, 15]
   portrait: "D2P024"
+  portrait_ds1: "D1P102"
   profs: {"SLING": 1, "QUARTERSTAFF": 1}
   psionics: ["ABSORB DISEASE"]
 
@@ -102,6 +105,7 @@ party: "Rebels of Tyr"
   align: "NG"
   stats: [16, 17, 14, 12, 11, 13]
   portrait: "D2P012"
+  portrait_ds1: "D1P039"
   profs: {"LONG_SWORD": 2, "BOW": 2}
   skills: {"PICK_POCKETS": 15, "OPEN_LOCKS": 30, "FIND_TRAPS": 25, "MOVE_SILENTLY": 10, "HIDE_IN_SHADOWS": 10}
   psionics: ["DOMINATION"]
@@ -112,6 +116,7 @@ party: "Rebels of Tyr"
   align: "CG"
   stats: [14, 18, 12, 16, 10, 12]
   portrait: "D2P054"
+  portrait_ds1: "D1P054"
   profs: {"LONG_SWORD": 2, "DAGGER": 1, "BOW": 1}
   skills: {"OPEN_LOCKS": 30, "FIND_TRAPS": 25, "MOVE_SILENTLY": 20, "HIDE_IN_SHADOWS": 15}
   psionics: ["INERTIAL BARRIER"]
@@ -131,6 +136,7 @@ party: "Rebels of Tyr"
   align: "NG"
   stats: [10, 14, 12, 16, 15, 16]
   portrait: "D2P063"
+  portrait_ds1: "D1P031"
   profs: {"QUARTERSTAFF": 1, "SLING": 1}
   psionics: ["LIFE DRAINING"]
 
@@ -160,6 +166,7 @@ party: "The Veiled Alliance"
   align: "NE"
   stats: [10, 20, 13, 13, 14, 10]
   portrait: "D2P015"
+  portrait_ds1: "D1P062"
   profs: {"DAGGER": 1, "SLING": 1}
   skills: {"PICK_POCKETS": 25, "OPEN_LOCKS": 20, "FIND_TRAPS": 15, "MOVE_SILENTLY": 15, "HIDE_IN_SHADOWS": 15}
   psionics: ["SUPERIOR INVISIBILITY"]
@@ -170,6 +177,7 @@ party: "The Veiled Alliance"
   align: "LN"
   stats: [19, 13, 20, 9, 11, 7]
   portrait: "D2P014"
+  portrait_ds1: "D1P063"
   profs: {"BLUNT": 2, "SPEAR": 2}
   psionics: ["FLESH ARMOR"]
 
@@ -216,7 +224,10 @@ party: "Templar's Bane"
 # (captures ref/captures/ds1-gog-2026-12-04 009-019, .okf/reference/ds1-captures.md). Values from SEGOBJEX.GFF's
 # party records 32000-32003 (extract/ds1/records/monsters.json; they match the captures' VIEW CHARACTER screens):
 # stats, race, alignment, classes and levels, xp (the record's xp_value), hp, saves, thac0. The records' attack halves
-# (3 3 2 2: Gerakis's 1.5x) wait for ds1-pc-attacks-per-round (GemRB sets a PC's APR from wspatck). Stored levels, as
+# (+0x2A: 3 3 2 2, Gerakis's 1.5x) come from the port's wspatck.2da (ds1-pc-attacks-per-round): 2 stars (a
+# specialist) give +1/2 below level 7, so Gerakis (club 2) and K'Ratchek (chatkcha 2) get 3, Cermak and Cilla 2;
+# Cermak's 4 stars are spread at 1 each for that (DS1 shows him 1x). SetupGame.WieldCREWeapons makes the CRE's
+# weapons wielded (GemRB left them on the fist). Stored levels, as
 # parties_ds2.txt's keys: a dual's `levels` are its new class's (Cermak: preserver 1, gladiator 3 still inactive).
 # Stored members skip DSUN.EXE's creation race grid, which offers an elf no preserver/druid/thief (Cilla is one).
 # AC (ds1-default-party-ac; captures 8 0 6 4): DSUN.EXE's combat AC is the record's base AC (+0x27; opends
@@ -245,6 +256,7 @@ party: "Default Party"
   align: "CG"
   stats: [24, 15, 22, 13, 15, 14]
   portrait: "D2P006"
+  portrait_ds1: "D1P078"
   psp: 39
   ac: 9
   items: [["DI01185", 9], ["DI01012", 10]]
@@ -281,7 +293,7 @@ party: "Default Party"
   portrait: "D1P020"
   psp: 31
   items: [["DI01019", 9], ["DI01015", 10]]
-  profs: {"QUARTERSTAFF": 2, "SLING": 2}
+  profs: {"QUARTERSTAFF": 1, "SLING": 1, "BLUNT": 1, "DAGGER": 1}
 - name: "Cilla"
   sex: "F"
   race: "elf"
@@ -294,6 +306,7 @@ party: "Default Party"
   align: "TN"
   stats: [19, 21, 17, 18, 18, 16]
   portrait: "D2P054"
+  portrait_ds1: "D1P054"
   psp: 37
   items: [["DI01012", 9], ["DI01015", 10], ["DI01022", 1]]
   profs: {"LONG_SWORD": 1, "SLING": 1}

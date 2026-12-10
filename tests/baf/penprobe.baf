@@ -1,0 +1,68 @@
+// Pen probe for tests/scenarios/party_member_vanishes.json, installed in an area script slot
+// (ChangeAIScript("PPEN",1) run as the area; see doorpos.baf for why not on Player1).
+// DSPEN<n>: Player<n> stands in the arena pen, the rectangle D1RG2A's stage 1 tests before it
+// sets GN003 = 2 (Exists([PC][0.0.2976.960])). The scenario reads these only while GN003 is
+// still 1, so a stage-2 timeout names the member left in the pen.
+IF
+  Exists(Player1[0.0.2976.960])
+  !Global("DSPEN1","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("DSPEN1","GLOBAL",1)
+END
+
+IF
+  !Exists(Player1[0.0.2976.960])
+  !Global("DSPEN1","GLOBAL",0)
+THEN
+  RESPONSE #100
+    SetGlobal("DSPEN1","GLOBAL",0)
+END
+
+IF
+  Exists(Player2[0.0.2976.960])
+  !Global("DSPEN2","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("DSPEN2","GLOBAL",1)
+END
+
+IF
+  !Exists(Player2[0.0.2976.960])
+  !Global("DSPEN2","GLOBAL",0)
+THEN
+  RESPONSE #100
+    SetGlobal("DSPEN2","GLOBAL",0)
+END
+
+IF
+  Exists(Player3[0.0.2976.960])
+  !Global("DSPEN3","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("DSPEN3","GLOBAL",1)
+END
+
+IF
+  !Exists(Player3[0.0.2976.960])
+  !Global("DSPEN3","GLOBAL",0)
+THEN
+  RESPONSE #100
+    SetGlobal("DSPEN3","GLOBAL",0)
+END
+
+IF
+  Exists(Player4[0.0.2976.960])
+  !Global("DSPEN4","GLOBAL",1)
+THEN
+  RESPONSE #100
+    SetGlobal("DSPEN4","GLOBAL",1)
+END
+
+IF
+  !Exists(Player4[0.0.2976.960])
+  !Global("DSPEN4","GLOBAL",0)
+THEN
+  RESPONSE #100
+    SetGlobal("DSPEN4","GLOBAL",0)
+END

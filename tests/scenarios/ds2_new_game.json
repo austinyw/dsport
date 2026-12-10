@@ -40,6 +40,10 @@
       "label": "the captures' start: current HP 48 64 47 165 (Thy'rokh hurt, 47 of 72) and party gold 5,000 (task ds2-default-party-start-state)"
     },
     {
+      "py": "import DSPsionics\np = [DSPsionics.GetPSP(pc) for pc in range(1, 5)]\nassert p == [(96, 96), (31, 31), (33, 33), (27, 27)], 'PSP %s' % p",
+      "label": "the captures' PSI 96/96 31/31 33/33 27/27 (current, maximum; parties_ds2.txt psp, task ds2-pregen-psp)"
+    },
+    {
       "py": "def gear(pc):\n    out = []\n    for s in range(40):\n        it = GemRB.GetSlotItem(pc, s)\n        if it and it['ItemResRef'].upper() != 'FIST':\n            out.append((it['ItemResRef'].upper(), it['Flags'] & 1))\n    return sorted(out)\ng = [gear(pc) for pc in range(1, 5)]\nprint('[ds2_new_game] gear %s' % g)\nwant = [['DI00612', 'DI00633', 'DI00705', 'DI00810'], ['DI00633', 'DI00810', 'DI00815', 'DI00820', 'DI00842'], ['DI00630', 'DI00733'], ['DI00633', 'DI00675', 'DI00811', 'DI00821']]\nassert [[r for r, _f in x] for x in g] == want, g\nassert all(f for x in g for _r, f in x), 'the party gear is identified'\nw = [GemRB.GetSlotItem(pc, GemRB.GetEquippedQuickSlot(pc))['ItemResRef'].upper() for pc in range(1, 5)]\nassert w == ['DI00633', 'DI00633', 'DI00630', 'DI00675'], 'wielded %s' % w\nn = [GemRB.GetString(GemRB.GetItem(r)['ItemNameIdentified']) for r in ('DI00633', 'DI00630', 'DI00733', 'DI00675', 'DI00612')]\nassert n == ['+1 Longsword', '+1 Gythka', '+1 Chatchka', '+4 Dragonsbane', 'Dagger'], n\nu = GemRB.GetString(GemRB.GetItem('DI00675')['ItemName'])\nassert u == 'Dragonsbane', 'unidentified name %s' % u",
       "label": "each member carries the CHARSAVE.GFF items, identified, the captures' weapons wielded (+1 Longsword, +1 Longsword, +1 Gythka, +4 Dragonsbane) and named with DS2's plus (the record's last byte)"
     },
