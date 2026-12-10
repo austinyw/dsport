@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: BITSNOOP conditions (53 sites)'
 description: 'Conditions on BITSNOOP outside the class-mask form that skill-checks.md maps: 121 lines assumed true, 10 bodies skipped.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 verify: [bitsnoop_gnum_bit]
 size: M
@@ -60,3 +60,7 @@ Reason: gate-failed rerun still failed: ds1:ui_portrait_column
 ### Resume 2 (2026-12-10)
 
 Refusal 3 was main's own `ui_portrait_column` failure (owned by suite-fix [ui-portrait-column-double-click](/tasks/ui-portrait-column-double-click.md), not in this branch's gate set); main merged in again, gate rerun.
+
+### Finish refusal 4 (2026-12-10)
+
+Reason: gate-failed rerun still failed: ds1:ui_portrait_column
