@@ -49,6 +49,8 @@ File offset = MZ header size (`e_cparhdr * 16`) + `seg * 16` + offset.
 | 8 | 160 162 165 165 161 147 143 154 140 144 | Psurlon, Psurlon Adept |
 | 9 | 161 x10 | Screamer Beetle |
 
+The psionic table is `creature_spells.PSI_SETS` (checked against the exe by `creature_spells.py --selftest`); the port's use of it: [DS1 psionics](/gameplay/psionics.md) "Monster use (AI)" (creature-psionic-use, 2026-12-10).
+
 ## Casts (DSUN.EXE `6798:071C`, `6798:0B32`)
 Counted the first time the AI asks: for spell levels 1-9 add the slots of the creature's classes, scale by current / record HP, then deal one cast at a time to the set's spells in order, round and round, while that level has slots left. Slot rows: class codes 1-8 (clerics, druids) row 3 (max 9) plus a Wisdom row (offset 6, max 3); 11, 18, 19 (preserver, defiler, templar) row 1 (max 5); 13-16 (rangers) row 2. A level 5 preserver gets 3/2/1 casts of levels 1-3. Exact row formula: the exe reference, "A creature's casts".
 

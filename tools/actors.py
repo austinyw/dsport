@@ -202,6 +202,26 @@ class ActorBuilder:
         self.invisible = set()                       # door leaves drawn by their ARE door (no sprite)
         # DSUN.EXE spell sets and slot rows (memorised spells), DS1 and DS2
         self.casts = creature_spells.CastRules(game)
+        self.psi_scripts = {}                        # DS1 psionic pool init scripts: name -> BAF (write_psi_scripts)
+
+    def psi_script(self, m):
+        """GENERAL-slot script of a DS1 monster with a psionic set: the first pass sets LOCALS DSPSET (the set) and
+        DSPSP (the record's PSP, the monster pool: psionics.md "Monster pool"), which DSCOMBAT's psionic blocks
+        read and spend; Continue() lets DSCOMBAT (DEFAULT slot) run in the same pass. Named by set and PSP."""
+        s, psp = m['psionic_set'], m['psp']
+        name = f'DSPI{s}{psp:03d}'
+        assert 0 < s < 10 and 0 < psp < 1000, (s, psp)
+        self.psi_scripts[name] = (
+            '// DS1 psionic pool init (tools/actors.py psi_script; DSCOMBAT spends it, tools/dscombat.py)\n'
+            f'IF\n  Global("DSPSET","LOCALS",0)\nTHEN\n  RESPONSE #100\n    SetGlobal("DSPSET","LOCALS",{s})\n'
+            f'    SetGlobal("DSPSP","LOCALS",{psp})\n    Continue()\nEND\n')
+        return name
+
+    def write_psi_scripts(self, baf_dir):
+        """Stage A: the psionic pool init scripts (psi_script) into <src>/baf."""
+        for name, text in sorted(self.psi_scripts.items()):
+            open(os.path.join(baf_dir, name + '.baf'), 'w', newline='\n').write(text)
+        return len(self.psi_scripts)
 
     def candidates(self, region):
         ids = trigger_ids(self.g.gpldata, region.id)
@@ -296,6 +316,9 @@ class ActorBuilder:
         # with a weapon, the character record's attacks per round (+0x2A); with none, the natural attacks' halves
         halves = (m.get('attacks_halves') if armed else (atk[3] if atk else 0)) or m.get('attacks_halves') or 2
         self.cre_names[cre_ref] = name
+        # DS1 psionic set (record +0x46): its powers (innate) and the pool's init script (creature-psionic-use)
+        psi = creature_spells.psionic_powers(m) if m and not self.g.ds2 and oid not in self.invisible else []
+        psi_init = self.psi_script(m) if psi else ''
         cre = F.make_cre(self.template, -1, anim_id,                 # name strref: set_names (Stage B)
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
                          ea=allegiance_ea(m['allegiance'], 'ds2')
@@ -312,7 +335,8 @@ class ActorBuilder:
                          race_script='' if oid in self.invisible else difficulty.SCRIPT,
                          attacks=F.apr_code(halves), saves=m.get('saves') or (),
                          levels=[lv for _c, lv in m.get('classes') or []], alignment=ds_alignment(m.get('alignment')),
-                         weapon=weapon, spells=self.casts.memorised(m) if m and self.casts else ())
+                         weapon=weapon, general_script=psi_init,
+                         spells=(self.casts.memorised(m) if m and self.casts else []) + psi)
         open(os.path.join(self.out, cre_ref + '.CRE'), 'wb').write(cre)
         self.done[oid] = cre_ref
         return cre_ref
