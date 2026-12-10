@@ -3,7 +3,8 @@ type: task
 title: 'Art: survey free 3D models, rigs and animations we may use (itch.io and others)'
 description: 'Exploratory: find free meshes, rigs, animations and textures (itch.io, OpenGameArt, Quaternius, Kenney, Poly Pizza, Sketchfab, CMU mocap and others) that fit Dark Sun figures and gear, and record exactly what each licence lets us do, to judge whether they can replace building our own models.'
 status: draft
-task_state: open
+task_state: done
+verify_none: 'survey only: a reference page and a needs-user task, no game, tool or test change'
 priority: 7
 size: M
 depends_on: []
@@ -17,6 +18,8 @@ generated:
 # Art: survey free 3D models, rigs and animations we may use
 
 **Opened (user, 2026-12-08):** "there's also a chance we can skip this entirely and just use free models, rigging, animation, meshes from itch.io". Exploratory: what exists, and what can be freely used.
+
+**Result (2026-12-10): done.** [Free 3D art assets](/reference/free-art-assets.md): CC0 animation sets (KayKit Character Animations, Quaternius UAL 1/2) plus CMU and 100STYLE mocap cover most IE stances once retargeted onto MPFB; CC0 weapon packs give most gear shapes; Poly Haven / ambientCG give materials; human bodies stay MPFB and the thri-kreen stays our own (nothing fits). NC sources are excluded and QAL kits need the author's word (BAMs ship under CC BY-SA 4.0). itch.io browse, OpenGameArt and Blender Studio refused the fetcher (403). Downloads to approve: [art-free-assets-downloads](/tasks/art-free-assets-downloads.md).
 
 ## Why
 The image-to-model tasks ([sprite3d-kiln-trial](/tasks/sprite3d-kiln-trial.md), [sprite3d-image-to-mesh](/tasks/sprite3d-image-to-mesh.md), [art-concept-sheets](/tasks/art-concept-sheets.md)) build every figure ourselves. Ready-made assets could skip most of that, and good animations would fix the weakest part today: hand-keyed key poses ([sprite3d-animation-quality](/tasks/sprite3d-animation-quality.md)).
