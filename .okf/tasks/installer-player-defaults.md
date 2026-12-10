@@ -3,7 +3,7 @@ type: task
 title: 'Installer: player defaults (per-user game folder, shortcut, auto-detected Dark Sun folders)'
 description: 'install.py writes the game to a per-user folder instead of dsport/build, makes a desktop/Start-menu shortcut running gemrb -c <cfg>, and finds GOG and Steam Dark Sun installs itself.'
 status: draft
-task_state: done
+task_state: open
 verify_none: 'installer tooling (install.py, gamedirs.py, shortcut.py); proven by gamedirs.py/shortcut.py --selftest and an end-to-end install on this PC, no game scenario change'
 priority: 5
 size: M
@@ -42,3 +42,15 @@ On a machine with GOG or Steam Dark Sun, `install.py` with no path options finds
 ### Finish refusal 1 (2026-12-10)
 
 Reason: REFUSED verify-missing installer-player-defaults installer-player-defaults: merge refused (nothing merged), the suite gate (finish-suite-gate): task installer-player-defaults has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+## Verifier
+
+### Verifier fail 1 (2026-12-10)
+
+Reasons: The per-user defaults only take effect when `is_dev_checkout()` is False, but in that mode install.py crashes while importing build_game, because `buildstamp.snapshot()` calls `head()`, which runs `git rev-parse` and raises when there is no repository; my run from a git-archive copy with GIT_CEILING_DIRECTORIES set reproduced it. The author must make the build path work without git (for example, `head()` returning a release id or None when there is no repo) and then run install.py from an unpacked copy with no `.git` and no path options. That run must show the game written to the per-user folder (DS_USER_DIR may point it into build/) and a working .lnk, and the "no .git release run" part must come back from installer-launchers-real-check into this task's own evidence.
+
+- check-done-when: fail - A simulated release (`git archive HEAD` into `build/vrel`, no .git) running `install.py --no-shortcut --no-fetch --gemrb <per-user 0.9.5>` found both GOG games but crashed with exit 1 (`buildstamp.head()`: `git rev-parse --short HEAD: fatal: not a git repository`), so no game or shortcut reached the per-user folder; only the selftests and `gamedirs.py ds1`/`ds2` detection passed.
+- check-scenarios: n/a - `git diff main...HEAD -- tests/` is empty and the task declares `verify_none` as installer tooling.
+- check-loosened: n/a - `git diff main...HEAD -- tests/` has 0 lines, so no expect, wait or timeout changed.
+- check-todo-delta: n/a - Installer tooling only (install.py, gamedirs.py, shortcut.py), no translator or script-patch change.
+- check-followups: fail - The filed installer-launchers-real-check is to "Run install.py from an unpacked release (no .git) and confirm the desktop and Start-menu shortcuts start the game", which is this task's own "working shortcut (checked on Windows)" done-when, moved to a later task.
