@@ -1,0 +1,19 @@
+{
+  "name": "ds2_yuanti_no_infight",
+  "about": "No NPC fight without the party (task ds2-yuanti-infighting): D2RG37 places Yuan-ti 432..434 (DS2 allegiance 5 -> ALLY) interleaved with Yuan-ti 467 (allegiance 7 -> ENEMY). DS2's hostility matrix makes 5 and 7 foes, but DS runs its AI only in combat mode (started by a script or the party) and skips a monster with no visible party-side target, so in the original they stand side by side. DSCOMBAT (DS2) now attacks or casts at a foe only with the party in a fight (CombatCounterGT) or a PC in sight (tools/dscombat.py PARTY_GATE). Before the fix this run logged dozens of 'Yuan-ti -> Yuan-ti' attacks with the party far away at the hole. Fights near the party still happen: ds2_faction_staged, ds2_faction_matrix.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG37",
+    "pos": [4968, 3700]
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 800},
+    {"expect": "AreaCheckObject(\"D2RG37\",Player1)", "label": "the party starts in D2RG37 south of the hole, far from the Yuan-ti"},
+    {"expect": ["Allegiance(\"DS433\",ALLY)", "Allegiance(\"DS467\",ENEMY)"], "label": "433 (allegiance 5) is ALLY and 467 (allegiance 7) ENEMY: foes by DS2's matrix"},
+    {"wait": 25000},
+    {"expect": "CombatCounter(0)", "label": "the party is in no fight"},
+    {"expect": ["!HPPercentLT(\"DS433\",100)", "!HPPercentLT(\"DS433_2\",100)", "!HPPercentLT(\"DS433_3\",100)", "!HPPercentLT(\"DS433_4\",100)", "!HPPercentLT(\"DS434\",100)", "!HPPercentLT(\"DS434_2\",100)", "!HPPercentLT(\"DS434_3\",100)", "!HPPercentLT(\"DS434_4\",100)", "!HPPercentLT(\"DS432\",100)"], "label": "no allegiance-5 Yuan-ti is hurt"},
+    {"expect": ["!HPPercentLT(\"DS467\",100)", "!HPPercentLT(\"DS467_2\",100)", "!HPPercentLT(\"DS467_3\",100)", "!HPPercentLT(\"DS467_4\",100)", "!HPPercentLT(\"DS467_5\",100)", "!HPPercentLT(\"DS467_6\",100)", "!HPPercentLT(\"DS467_7\",100)", "!HPPercentLT(\"DS467_8\",100)", "!HPPercentLT(\"DS467_9\",100)", "!HPPercentLT(\"DS467_10\",100)"], "label": "no allegiance-7 Yuan-ti is hurt"}
+  ]
+}
