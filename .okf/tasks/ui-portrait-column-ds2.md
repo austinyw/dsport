@@ -41,3 +41,5 @@ Done (2026-12-10). DS2's BMP 12000 is its own 73x73 frame (opening about 55x57, 
 ### Finish refusal 1 (2026-12-10)
 
 Reason: REFUSED conflict .okf/ideas/ui-mix.md ui-portrait-column-ds2: merge conflict in .okf/ideas/ui-mix.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/ideas/ui-mix.md CONFLICT (content): Merge conflict in .okf/ideas/ui-mix.md Automatic merge failed; fix conflicts and then commit the result.
+
+Resolved (2026-12-10): merged main; `ui-mix.md` keeps this task's DS2 portrait text and main's new map-window line. After the merge `ds2_ui_portrait_column` failed its `[DSUIMix] no ` check on main's new action bar, which logs `no icon DSI6001/6003/6005/6010` in DS2 on purpose (DS2 has no such ICONs; `DSActionBar` falls back to the slot box). The check now matches only frame lines (`[DSUIMix] no \S+ frame`). Gate: ds1 17/17, ds2 13/13. `--prove` OK: main's game fails the 73x73 slot check (96x94), this build passes.

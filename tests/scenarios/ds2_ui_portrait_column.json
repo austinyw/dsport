@@ -20,7 +20,7 @@
     {"shot": "ds2_ui_portrait_column_inventory", "label": "the inventory open on PC 3 after the double click on its portrait"},
     {"py": "GemRB.GetView('WIN_INV').Close()"},
     {"no_log": "\\[DSPortraitColumn\\] \\d+ slots need", "label": "every slot fits in the column"},
-    {"no_log": "\\[DSUIMix\\] no ", "label": "no frame art missing"},
+    {"no_log": "\\[DSUIMix\\] no \\S+ frame", "label": "no frame art missing (DS2 lacks ICON 6001/6003/6005/6010 on purpose: the action bar's 'no icon' lines are expected)"},
     {"no_log": "Traceback", "label": "no Python error"}
   ]
 }
