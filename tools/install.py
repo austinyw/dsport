@@ -1,14 +1,19 @@
 r"""Install Dark Sun for GemRB from the user's own copy of the game: verify -> Stage A (extract) -> Stage B (compile).
 
-usage: install.py --game ds1 --source "<DS1 dir>" --gemrb "<GemRB dir>"
+usage: install.py --game ds1 --source "<DS1 dir>" [--gemrb "<GemRB dir>"] [--no-fetch] [--gemrb-archive FILE]
                   [--ds2 "<DS2 dir>"] [--work <dir>] [--out <dir>] [--stage all|a|b] [--res WxH] [--no-verify]
                   [--fluidsynth <fluidsynth.exe>] [--opl-music]
 
 --source   the DS1 install (GOG: the folder with DSUN.EXE, GPLDATA.GFF, RGN*.GFF; Steam: games\Dark Sun-ENG or the
            "Dungeons & Dragons Dark Sun Series" folder, whose GAME\DARKSUN is used)
---gemrb    a stock GemRB install; nothing is written into it. The Windows zip folder (gemrb.exe, plugins/,
-           GUIScripts/, demo/), a Linux prefix (/usr, /usr/local: bin/gemrb, lib/gemrb/plugins, share/gemrb) or the
-           macOS gemrb.app (or the folder holding it); paths.gemrb_layout tells them apart
+--gemrb    a stock GemRB install, at least gemrb_fetch.MIN_GEMRB; nothing is written into it. The Windows zip folder
+           (gemrb.exe, plugins/, GUIScripts/, demo/), a Linux prefix (/usr, /usr/local: bin/gemrb, lib/gemrb/plugins,
+           share/gemrb) or the macOS gemrb.app (or the folder holding it); paths.gemrb_layout tells them apart.
+           Default: one found by gemrb_fetch.find (an earlier fetch, Program Files, the user's folders, PATH,
+           /Applications), else the official GemRB release downloaded, checked against its pinned SHA-256 and
+           unpacked into the per-user folder (paths.user_data_dir()/gemrb/<version>)
+--no-fetch never download GemRB: without one found, say where to get it
+--gemrb-archive  an already downloaded GemRB release file to unpack instead of the network (pinned hash still checked)
 --ds2      optional DS2 install (GOG folder, Steam games\Dark Sun 2 or the series folder): its portraits are offered too
 --work     intermediate files (default dsport/work): <work>/extract/ds1/records (item/monster records),
            <work>/ds1/src (the plaintext sources, Stage A), <work>/ds1/merged (src + patches, Stage B)
@@ -113,7 +118,9 @@ def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--game', default='ds1', choices=sorted(KNOWN))
     ap.add_argument('--source')
-    ap.add_argument('--gemrb', required=True)
+    ap.add_argument('--gemrb')
+    ap.add_argument('--no-fetch', action='store_true')
+    ap.add_argument('--gemrb-archive')
     ap.add_argument('--ds2')
     ap.add_argument('--work')
     ap.add_argument('--out')
@@ -131,7 +138,10 @@ def main(argv):
         a.source = resolve_source(a.game, a.source, '--source')
     if a.ds2:
         a.ds2 = resolve_source('ds2', a.ds2, '--ds2')
-    # paths.py reads these at import, so set them before importing the build
+    sys.path.insert(0, HERE)
+    import gemrb_fetch
+    a.gemrb = gemrb_fetch.ensure(a.gemrb, allow_fetch=not a.no_fetch, archive=a.gemrb_archive)
+    # paths.py reads these at import (gemrb_fetch imported it already: reloaded below), so set them first
     env = {'DS_GEMRB': a.gemrb, 'DS_DS1': a.source, 'DS_DS2': a.ds2 or os.path.join(a.gemrb, '-no-ds2-'),
            'DS_WORK': a.work, 'DS_OUT': a.out, 'DS_FLUIDSYNTH': a.fluidsynth}
     if a.opl_music:
@@ -143,8 +153,8 @@ def main(argv):
             os.environ[k] = os.path.abspath(v)
     work = os.environ.get('DS_WORK') or os.path.join(os.path.dirname(HERE), 'work')
     os.environ['DS_EXTRACT'] = os.path.join(work, 'extract')
-    sys.path.insert(0, HERE)
-    import paths
+    import importlib, paths
+    importlib.reload(paths)
     if not a.no_verify:
         verify_gemrb(paths)
         if a.stage != 'b':
