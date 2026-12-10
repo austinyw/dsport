@@ -3,7 +3,7 @@ type: task
 title: 'DS2 map pictures no REQUEST 34 site names'
 description: 'Match the 63 DS2 automap BMPs (20100+) no table site uses to the 85 sub-areas without a picture (D2RG38 has 35 pictures and 25 rooms but no site sets one).'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 6
 size: S
 parent: ds2-submap-minimaps
