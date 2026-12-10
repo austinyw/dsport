@@ -121,6 +121,11 @@ GEMRB_DATA = os.path.abspath(os.environ.get('DS_GEMRB_DATA') or _data)       # c
 # the same commit as GEMRB's (gemrb_build.source_commit). Override: DS_GEMRB_NOGL ("" turns the mode off)
 GEMRB_NOGL = os.environ.get('DS_GEMRB_NOGL', os.path.join(ROOT, 'gemrb-build', 'ship-nogl-install'))
 GEMRB_NOGL = os.path.abspath(GEMRB_NOGL) if GEMRB_NOGL else ''
+# a CPython 3.10 DLLs folder (_ctypes.pyd + libffi): GemRB's embedded python310 ships no _ctypes, and DSHarness
+# needs ctypes to push SDL input events itself on a window-free run (harness-input-in-game). Test-only, never
+# shipped. Override: DS_PY310_DLLS ("" turns in-game input off)
+PY310_DLLS = os.environ.get('DS_PY310_DLLS', os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Programs', 'Python',
+                                                          'Python310', 'DLLs'))
 DEMO = os.path.join(GEMRB_DATA, 'demo')
 GAMES = os.path.join(ROOT, 'games')
 DS1_DATA = os.path.abspath(os.environ.get('DS_DS1') or os.path.join(GAMES, 'Dark Sun'))   # the original games (read only)

@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: exact amounts for the Psychometabolism powers the SPLs approximate'
 description: 'Life Draining, Lend Health, Share Strength, Absorb Disease, Animal Affinity and Body Weaponry depend on values an SPL cannot read (the damage done, the target''s missing HP or Strength, whether it is diseased, the natural attack); the port uses fixed or separately rolled amounts.'
 status: draft
-task_state: proposed
+task_state: open
 parent: psionics-effects-psychometabolism
 priority: 5
 size: M

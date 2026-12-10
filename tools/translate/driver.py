@@ -34,6 +34,8 @@ class Ctx:
         self.ft = gpl.field_types(gpldata)
         self.consts = C.scan_constants(gpldata, self.ft)
         self.returning = C.scan_returning(gpldata, self.ft)   # objects that come back from region 255
+        C.STORED_NAMES.clear()
+        C.STORED_NAMES.update(f'"{C.obj_script_name(o)}"' for o in self.returning)
         self.talkers = C.scan_talkers(gpldata, self.ft)       # objects with a talk handler somewhere
         records = records or paths.RECORDS
         recs = os.path.join(records, 'item_records.json')
@@ -247,7 +249,7 @@ class Ctx:
         if self._placed[oid] > 1 or oid in self.creatures or oid in self.templates:
             return near
         name = f'"{C.obj_script_name(oid)}"'
-        return ('and', [near, ('lit', f'InMyArea({name})'), ('not', ('lit', f'StateCheck({name},{C.STATE_DEAD})'))])
+        return ('and', [near] + C.here_formula(name)[1])
 
     def creature(self, oid):
         """CRE resref for object `oid`, recorded so the build writes that CRE."""

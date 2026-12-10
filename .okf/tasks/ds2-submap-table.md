@@ -3,7 +3,7 @@ type: task
 title: 'DS2 sub-map table: every region''s rooms, borders and pictures'
 description: 'Build-time table of each DS2 region''s sub-maps (cell rect from REQUEST 33, picture from REQUEST 34, the TELEPORT cells that enter it), with the COMPARE-table borders resolved.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: M
 parent: ds2-sub-map-regions

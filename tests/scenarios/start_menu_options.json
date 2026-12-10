@@ -1,0 +1,31 @@
+{
+  "name": "start_menu_options",
+  "about": "The start menu's Options button (control 8, task options-menu-start-screen): it turns the start window into the display options, the same settings as the Esc menu's (options_display): the values show on the picker lines (mode first, scale second, the note fourth); Mode (control 4) switches to fullscreen and its handler back (a posted click cannot reach a fullscreen window, see fullscreen_toggle), each time stored as Fullscreen in the run's harness.cfg and kept in the 'Full Screen' variable; Scale (control 6) stores the next height of DSOptions.Heights() with Width at the desktop aspect, and the note says it applies at the next start; Back returns to the menu, and Start game -> Begin still starts the game. Shots: menu_options (the menu with Options), options, scaled.",
+  "start": {
+    "area": "D1RG2A",
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 60,
+  "menu_steps": [
+    {"wait": 600},
+    {"py": "import Start, DSOptions\nw = Start._win['w']\nassert w.GetControl(Start.OPTIONS_ID).IsVisible() and w.GetControl(Start.OPTIONS_ID).QueryText() == 'OPTIONS', w.GetControl(8).QueryText()\nv = DSOptions.ReadCfg()\nassert DSOptions.CfgPath() and v['fullscreen'] == '0' and v['height'] == '720', (DSOptions.CfgPath(), v)\nassert not DSOptions.IsFullScreen()", "time": 200},
+    {"shot": "menu_options"},
+    {"press": ["WIN_START", 8], "time": 500},
+    {"py": "import Start\nw = Start._win['w']\nt = [w.GetControl(c).QueryText() for c in (4, 6, 7)] + [w.GetControl(Start.LINE_ID + i).QueryText() for i in (0, 1)]\nassert t == ['MODE', 'SCALE', 'BACK', 'Mode: window', 'Scale: 720'], t\nassert w.GetControl(Start.TITLE_ID).QueryText() == 'Display', w.GetControl(Start.TITLE_ID).QueryText()\nfor c in Start.MENU_IDS:\n  assert not w.GetControl(c).IsVisible(), c\nprint('options view', t)", "time": 200},
+    {"shot": "options"},
+    {"press": ["WIN_START", 4], "time": 1200},
+    {"py": "import Start, DSOptions\nassert DSOptions.ReadCfg()['fullscreen'] == '1', DSOptions.ReadCfg()\nassert GemRB.GetVar('Full Screen') == 1\nt = Start._win['w'].GetControl(Start.LINE_ID).QueryText()\nassert t == 'Mode: full screen', t\nStart.ToggleFullScreen()", "time": 1200},
+    {"py": "import Start, DSOptions\nassert DSOptions.ReadCfg()['fullscreen'] == '0', DSOptions.ReadCfg()\nassert GemRB.GetVar('Full Screen') == 0\nt = Start._win['w'].GetControl(Start.LINE_ID).QueryText()\nassert t == 'Mode: window', t", "time": 200},
+    {"press": ["WIN_START", 6], "time": 500},
+    {"py": "import Start, DSOptions\nhs = DSOptions.Heights()\nh = hs[(hs.index(720) + 1) % len(hs)]\nv = DSOptions.ReadCfg()\nassert v['height'] == str(h) and v['width'] == str(DSOptions.WidthFor(h)), (hs, v)\nw = Start._win['w']\nassert w.GetControl(Start.LINE_ID + 1).QueryText() == 'Scale: %d' % h, w.GetControl(Start.LINE_ID + 1).QueryText()\nnote = w.GetControl(Start.LINE_ID + 3).QueryText()\nassert h == 720 or 'next start' in note, note\nassert GemRB.GetSystemVariable(2) == 720\nprint('scale stored', h, v['width'], 'heights', hs)", "time": 200},
+    {"shot": "scaled"},
+    {"press": ["WIN_START", 7], "time": 400},
+    {"py": "import Start\nw = Start._win['w']\nassert w.GetControl(Start.START_ID).IsVisible() and w.GetControl(Start.OPTIONS_ID).IsVisible() and not w.GetControl(Start.BEGIN_ID).IsVisible(), 'back to menu'\nprint('back ok')", "time": 200},
+    {"press": ["WIN_START", 0]},
+    {"press": ["WIN_START", 6]}
+  ],
+  "steps": [
+    {"wait": 800},
+    {"py": "import Start\nassert Start.Party == 1 and Start.CustomParty is None, (Start.Party, Start.CustomParty)\nprint('Begin started the game after Options')", "time": 400}
+  ]
+}
