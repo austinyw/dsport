@@ -3,7 +3,7 @@ type: task
 title: 'Installer: player defaults (per-user game folder, shortcut, auto-detected Dark Sun folders)'
 description: 'install.py writes the game to a per-user folder instead of dsport/build, makes a desktop/Start-menu shortcut running gemrb -c <cfg>, and finds GOG and Steam Dark Sun installs itself.'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: M
 depends_on: []
@@ -35,3 +35,9 @@ generated:
 
 ## Done when
 On a machine with GOG or Steam Dark Sun, `install.py` with no path options finds the games and GemRB, writes the game to the per-user folder and a working shortcut (checked on Windows; Linux/macOS paths at least unit-tested).
+
+## Finish
+
+### Finish refusal 1 (2026-12-10)
+
+Reason: REFUSED verify-missing installer-player-defaults installer-player-defaults: merge refused (nothing merged), the suite gate (finish-suite-gate): task installer-player-defaults has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
