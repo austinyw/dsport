@@ -3,7 +3,7 @@ type: task
 title: 'Options menu: a Dark Sun options panel with rows'
 description: 'Replace the placeholder Options view (the pause window''s four buttons) with a DS1-styled options panel that has room for more settings rows (sound, difficulty, walk/jog).'
 status: draft
-task_state: open
+task_state: in-progress
 parent: options-menu-display
 priority: 5
 size: M
