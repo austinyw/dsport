@@ -3,7 +3,7 @@ type: task
 title: 'Options menu: a Dark Sun options panel with rows'
 description: 'Replace the placeholder Options view (the pause window''s four buttons) with a DS1-styled options panel that has room for more settings rows (sound, difficulty, walk/jog).'
 status: draft
-task_state: open
+task_state: done
 parent: options-menu-display
 priority: 5
 size: M
@@ -44,3 +44,6 @@ Reason: REFUSED verify-missing options-menu-ds-panel options-menu-ds-panel: merg
 ### Finish refusal 2 (2026-12-10)
 
 Reason: gate-failed rerun still failed: ds1:psionics_psp_pool
+
+Handled (2026-12-10): after merging main (a607760b) the gate's DS1 suite passed 17/17; the DS2 failure was
+the workers.stop kill. Gate rerun on the final commit (build/gate4.log).
