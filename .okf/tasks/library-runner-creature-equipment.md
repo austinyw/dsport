@@ -3,7 +3,7 @@ type: task
 title: 'Library runner: move creature_equipment to "runner": "lib"'
 description: 'Its D1RG04 StartDialogOverride no longer crashes the runner (SetCursorFeedback no-op from library-runner-death-crash) and it passed once (15 ticks); prove it 3/3 and against a broken expect, then mark it "runner": "lib".'
 status: draft
-task_state: open
+task_state: in-progress
 parent: library-runner-death-crash
 priority: 4
 size: S
