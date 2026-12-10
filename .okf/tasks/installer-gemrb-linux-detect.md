@@ -3,7 +3,7 @@ type: task
 title: 'Installer: find a Linux GemRB beyond PATH (distro package, AppImage, Flatpak)'
 description: 'gemrb_fetch only finds a Linux GemRB through PATH and /usr; detect the distro package layout, a Flatpak and an AppImage, and read their version.'
 status: draft
-task_state: proposed
+task_state: open
 parent: installer-fetch-gemrb
 priority: 6
 size: M

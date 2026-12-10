@@ -14,11 +14,13 @@ game's, so it is built, not committed) writes into the build's override:
   dsstart.bam   the menu buttons: cycle k = menu entry k (START, CREATE, LOAD, EXIT); frames per cycle:
                 0 up, 1 pressed (darker, shifted 1 px), 2 disabled (dimmed)
 The party picker (START GAME) reuses the window: labels for the party below the title card and three
-DSSTBTN text buttons (Next party, Begin, Back).
+DSSTBTN text buttons (Next party, Begin, Back). DS1's menu has no options entry, so the display options
+(task options-menu-start-screen) are a DSSTBTN text button "Options" at the bottom right, beside the stone
+buttons; its view reuses the picker controls.
 
-Control ids (Start.py): 0 START GAME, 5 CREATE CHARACTERS, 2 LOAD SAVED GAME (disabled: no load screen
-yet), 1 EXIT TO DOS; picker 4 Next party, 6 Begin, 7 Back; labels 0x10000010 party name, 0x10000011-14
-members.
+Control ids (Start.py): 0 START GAME, 5 CREATE CHARACTERS, 2 LOAD SAVED GAME (disabled without saves),
+1 EXIT TO DOS, 8 Options; picker 4 Next party, 6 Begin, 7 Back; labels 0x10000010 party name,
+0x10000011-14 members.
 
 Run: .venv/Scripts/python.exe tools/startui.py              (rewrites start.chu; rerun after layout changes)
      .venv/Scripts/python.exe tools/startui.py <game> <out>  (the art only, as the build does)
@@ -51,6 +53,7 @@ PICK_BTN = 'DSSTBTN'                # the store's 117x25 stone text button (stor
 PICK_W, PICK_H = 117, 25
 PICKER = ((4, 150), (6, 341), (7, 533))   # Next party, Begin, Back (x); y = PICK_Y
 PICK_Y = 556
+OPTIONS = (8, 668, 560)             # the start menu's Options text button (DSSTBTN), right of EXIT TO DOS
 
 
 def button(cid, x, y, w, h, bam, cycle, frames):
@@ -65,6 +68,8 @@ def controls():
         c.append(button(cid, MENU_X, MENU_Y + k * MENU_STEP, MENU_W, MENU_H, BAM, k, (0, 1, 0, 2)))
     for cid, x in PICKER:
         c.append(button(cid, x, PICK_Y, PICK_W, PICK_H, PICK_BTN, 0, (0, 1, 0, 2)))
+    cid, x, y = OPTIONS
+    c.append(button(cid, x, y, PICK_W, PICK_H, PICK_BTN, 0, (0, 1, 0, 2)))
     c.append(label(LBL + 0x10, 20, 408, 760, 30, ALIGN_CENTER, color=TITLE))   # party name
     for i in range(4):
         c.append(label(LBL + 0x11 + i, 20, 440 + 26 * i, 760, 26, ALIGN_CENTER, color=TEXT))

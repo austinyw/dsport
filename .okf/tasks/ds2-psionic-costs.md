@@ -3,7 +3,7 @@ type: task
 title: 'DS2 build: psionic power costs without a DS1 install'
 description: 'pregens.psi_costs reads the PSP costs from DS1''s DSUN.EXE even for the DS2 game, so install.py --game ds2 needs --ds1; read DS2''s own table (or the DS2 build''s source of costs) so a DS2-only player can install.'
 status: draft
-task_state: proposed
+task_state: open
 parent: installer-ds2
 priority: 5
 size: S

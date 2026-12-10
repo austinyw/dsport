@@ -3,7 +3,7 @@ type: task
 title: 'DS2 sub-area maps from the OVERHEAD_MAP pictures'
 description: 'Give each DS2 sub-area its map-window picture from RESOURCE.GFF BMPs 20100+ (region*25 + a + 20100), and a drawn map for the sub-maps without one.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: S
 parent: ds2-sub-map-regions
