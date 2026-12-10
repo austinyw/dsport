@@ -25,3 +25,5 @@ generated:
 
 ## Done when
 `ds2_new_game` checks PSP 96 31 33 27 (full) for the default party and passes.
+
+**Note (agent, 2026-12-10, ds1-default-party-psp):** the mechanism exists for DS1: dspregen.2da `PSP` -> SetupGame.py -> `DSPsionics.SetMaxPSP` (an offset from the formula, -128..127, in bits 21-28 of `IE_XPVALUE`). `pregens.compile` writes 0 there for DS2 (`game == "ds1"` only); drop that condition (a maximum further than that from the formula is clamped, with a print).

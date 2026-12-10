@@ -5,8 +5,9 @@ HP/THAC0/save tables, profs/profsmax/weapprof, skills), so a pregen is what the 
   DSPG<p><m>.CRE   party p (1-5), member m (1-4); template: the GemRB demo's protagon.cre (PC animation)
   DSPS<id>.SPL     a psionic power as an innate SPL (id = DS1 SPIN id): spells.PSIONICS' effects, else a stub
   DSPARTY.2DA      party rows 1..5: NAME_REF (the picker's title)
-  DSPREGEN.2DA     member rows: PARTY, CRE, DESC_REF (picker line), PSI1..PSIn (SPLs SetupGame.py teaches; n = 3, or
-                   the most powers a DS2 roster member knows)
+  DSPREGEN.2DA     member rows: PARTY, CRE, DESC_REF (picker line), PSP (the member's `psp`: its PSP maximum, which
+                   SetupGame.py gives DSPsionics.SetMaxPSP; 0: DS1's formula; DS2's is ds2-pregen-psp's), PSI1..PSIn (SPLs SetupGame.py
+                   teaches; n = 3, or the most powers a DS2 roster member knows)
 The CRE carries race, class (multi = the combo row; dual = the pair's row and MC_WAS of the old class), kit,
 gender, alignment, abilities, levels, XP, HP, THAC0, saves, portraits, thief skills and proficiency stars
 (opcode 233 effects). A rule broken in parties.txt stops the build with the member's name.
@@ -179,6 +180,7 @@ def build(m, R, where, game='ds1'):
     words = [w for _r, w in m.get('items', [])]
     need(len(set(words)) == len(words) and all(0 <= w < 37 for w in words), 'items: one per CRE slot word')
     need(0 < m.get('hp_now', 1) <= m.get('hp', 255), 'hp_now: 1 up to hp')
+    need(0 <= m.get('psp', 0) <= 1023, 'psp: 0 up to 1023')   # DSPsionics.MASK
     # XP and levels (DS1 creation: STARTXP, shared evenly by a multi-class; a dual's old class keeps its level)
     keys = [rules._engine_key(k) for k in keys]
     if 'levels' in m:                    # stored levels and XP: DS2's roster (CHARSAVE.GFF CHAR +0, +30..32),
@@ -408,7 +410,7 @@ def compile(src, ovr, template, strref, game='ds1'):
     # the SPLs SetupGame.py teaches: psionic powers (DS2's psionicists know 18), then the wizard spellbook (DS2)
     learn = [[[f'DSPS{x}' for x in f['psi']] + [spells.resref(s) for s in f['book']] for f in fs] for fs in built]
     psi_max = max([PSI_MAX] + [len(x) for xs in learn for x in xs])
-    mrow = ['2DA V1.0', '*', ' ' * 8 + 'PARTY  CRE       DESC_REF  ' + '  '.join(f'PSI{i + 1}    ' for i in range(psi_max))]
+    mrow = ['2DA V1.0', '*', ' ' * 8 + 'PARTY  CRE       DESC_REF  PSP  ' + '  '.join(f'PSI{i + 1}    ' for i in range(psi_max))]
     for p, (title, members) in enumerate(parties, 1):
         assert len(members) == PARTY_SIZE, f'party {p}: {len(members)} members'
         prow.append(f'{p:<8}{strref(title)}')
@@ -416,7 +418,7 @@ def compile(src, ovr, template, strref, game='ds1'):
             cre = f'DSPG{p}{i}'
             open(os.path.join(ovr, cre + '.CRE'), 'wb').write(make_cre(template, m, f, strref(m['name']), cre))
             psi = learn[p - 1][i - 1] + ['*'] * (psi_max - len(learn[p - 1][i - 1]))
-            mrow.append(f'P{p}M{i:<6}{p:<7}{cre:<10}{strref(describe(m, f, strref)):<10}' +
+            mrow.append(f'P{p}M{i:<6}{p:<7}{cre:<10}{strref(describe(m, f, strref)):<10}{m.get("psp", 0) if game == "ds1" else 0:<5}' +
                         ''.join(f'{x:<9}' for x in psi))
     # clean empty PC template for custom chargen
     open(os.path.join(ovr, 'DSBASE.CRE'), 'wb').write(make_base_cre(template))
