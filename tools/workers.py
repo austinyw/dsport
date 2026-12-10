@@ -109,8 +109,10 @@ queries you used, or none>`."""
 FINISH_RULE = """
    EXCEPTION (a verifier runs after you): when your outcome is `done`, do NOT run finish. Set `task_state: done`
    (and a Result line) in the task file and commit it, commit everything,
-   pass the suite gate's receipt check yourself if the task touches the game or its tests (a passing
-   `harness.py --gate <slug> [--ds2]` on the final commit), stop background tasks, ExitWorktree with keep, and end.
+   pass the suite gate's receipt check yourself if the task touches the game or its tests: run
+   `session.py gate <slug> --build` in your worktree on the final commit. It gates EVERY game finish wants a
+   receipt for (a scenario file: its own game; any other changed tool or build input: DS1 and DS2, even for a
+   "DS2 task"), building a missing or stale game first. Then stop background tasks, ExitWorktree with keep, and end.
    workers.py then starts a fresh verifier session in your worktree; it merges only on its pass. If the task
    file has a "Verifier" section, an earlier attempt was sent back: fix every reason it lists first."""
 
@@ -570,11 +572,33 @@ def _default_run_finish(slug):
     return r.returncode, (r.stdout or '') + (r.stderr or '')
 
 
-def _default_run_gate(wt, slug, game):
+STALE_RE = re.compile(r'STALE BUILD \((\w+)\).*?rebuild: .*?tools[\\/](build_\w+\.py) (ab|b)\b', re.S)
+
+
+def stale_rebuild(output):
+    """(build script, stage) from harness.py's `STALE BUILD (<game>): ... rebuild: <venv> tools/<script> <stage>`
+    (check_build), or None: the gate stopped because the worktree's game is missing or out of date."""
+    m = STALE_RE.search(output or '')
+    return (m.group(2), m.group(3)) if m else None
+
+
+def _default_run_gate(wt, slug, game, run=subprocess.run):
+    """`harness.py --gate slug [--game]` in the worktree. A game that is not built there or is stale (the worker
+    built and gated one game, but a tools/ change wants a receipt for every game: worker-gate-every-game) is
+    built first with the stage harness.py names, then the gate runs once more."""
     cmd = [paths.VENV, os.path.join(wt, 'tools', 'harness.py'), '--gate', slug]
     if game != 'ds1':
         cmd.append('--' + game)
-    r = subprocess.run(cmd, cwd=wt, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    r = run(cmd, cwd=wt, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    text = (r.stdout or '') + (r.stderr or '')
+    rebuild = stale_rebuild(text) if r.returncode else None
+    if not rebuild:
+        return r.returncode, text
+    b = run([paths.VENV, os.path.join(wt, 'tools', rebuild[0]), rebuild[1]], cwd=wt, capture_output=True,
+            text=True, encoding='utf-8', errors='replace')
+    if b.returncode:
+        return b.returncode, text + f'\n{rebuild[0]} {rebuild[1]} failed: ' + ((b.stdout or '') + (b.stderr or ''))[-400:]
+    r = run(cmd, cwd=wt, capture_output=True, text=True, encoding='utf-8', errors='replace')
     return r.returncode, (r.stdout or '') + (r.stderr or '')
 
 
@@ -937,6 +961,33 @@ def selftest():
         assert _git(wt3, 'status', '--porcelain').stdout == ''
         assert 'worker said done' in _git(wt3, 'log', '-1', '--format=%s').stdout
         assert flip_done_state(wt3, 'fl') is None, 'flipped twice'
+
+    # worker-gate-every-game: a gate stopped by a missing/stale build builds the game, then gates again
+    stale_out = ('STALE BUILD (ds2): no Stage A output in D:\\w\\work\\ds2\\src\n  rebuild: D:\\v\\python.exe '
+                 'tools/build_ds2.py ab   (or pass --stale-ok to run anyway)\n')
+    assert stale_rebuild(stale_out) == ('build_ds2.py', 'ab'), stale_rebuild(stale_out)
+    assert stale_rebuild('STALE BUILD (ds1): x\n  rebuild: v tools\\build_game.py b   (or') == ('build_game.py', 'b')
+    assert stale_rebuild('--gate s (ds1): 3 scenario(s)\n1 failed') is None
+
+    class R:
+        def __init__(self, rc, out=''):
+            self.returncode, self.stdout, self.stderr = rc, out, ''
+
+    def fake(results):
+        calls = []
+
+        def run(cmd, **_kw):
+            calls.append(os.path.basename(cmd[1]) + ' ' + ' '.join(cmd[2:]))
+            return results.pop(0)
+        return run, calls
+    run, calls = fake([R(2, stale_out), R(0), R(0, 'gate ok')])
+    assert _default_run_gate('wt', 's', 'ds2', run=run) == (0, 'gate ok')
+    assert calls == ['harness.py --gate s --ds2', 'build_ds2.py ab', 'harness.py --gate s --ds2'], calls
+    run, calls = fake([R(2, stale_out), R(1, 'boom')])
+    rc, text = _default_run_gate('wt', 's', 'ds2', run=run)
+    assert rc == 1 and 'build_ds2.py ab failed' in text and len(calls) == 2, (rc, calls)
+    run, calls = fake([R(1, '1 failed')])
+    assert _default_run_gate('wt', 's', 'ds1', run=run) == (1, '1 failed') and calls == ['harness.py --gate s'], calls
     print('workers.py selftest: ok')
 
 
