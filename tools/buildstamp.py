@@ -150,8 +150,49 @@ def touched_inputs(touches):
     return hits
 
 
+_HAS_GIT = None
+
+
+def has_git():
+    """True if paths.CHECKOUT is the top of a git work tree; an unpacked release (no .git) is not, even when it sits
+    inside another repository's folder, and is stamped without git."""
+    global _HAS_GIT
+    if _HAS_GIT is None:
+        try:
+            top = _git('rev-parse', '--show-toplevel').strip()
+            _HAS_GIT = os.path.normcase(os.path.abspath(top)) == os.path.normcase(os.path.abspath(paths.CHECKOUT))
+        except (OSError, RuntimeError):
+            _HAS_GIT = False
+    return _HAS_GIT
+
+
+def _blob_id(data):
+    import hashlib
+    return hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest()
+
+
+def _current_nogit():
+    """current() for a release copy: the same {path: blob id} (git's blob hash, so a stamp reads alike), from a walk
+    of the input folders; caches (__pycache__, *.pyc) are skipped as git's ignore rules would."""
+    files, modules = {}, build_modules()
+    for d in INPUTS:
+        for root, dirs, names in os.walk(os.path.join(paths.CHECKOUT, d)):
+            dirs[:] = sorted(x for x in dirs if x != '__pycache__')
+            for n in sorted(names):
+                if n.endswith('.pyc'):
+                    continue
+                full = os.path.join(root, n)
+                rel = os.path.relpath(full, paths.CHECKOUT).replace(os.sep, '/')
+                if _is_input(rel, modules):
+                    with open(full, 'rb') as f:
+                        files[rel] = _blob_id(f.read())
+    return files
+
+
 def current():
     """{path: blob id} of the build inputs as they are on disk (a scratch index, so the real one is untouched)."""
+    if not has_git():
+        return _current_nogit()
     real = _git('rev-parse', '--path-format=absolute', '--git-path', 'index').strip()
     fd, idx = tempfile.mkstemp(prefix='dsstamp-', suffix='.idx')
     os.close(fd)
@@ -178,7 +219,8 @@ def current():
 
 
 def head():
-    return _git('rev-parse', '--short', 'HEAD').strip()
+    """The short commit id, or 'release' in a copy without git (an unpacked release)."""
+    return _git('rev-parse', '--short', 'HEAD').strip() if has_git() else 'release'
 
 
 def _read(p):
