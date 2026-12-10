@@ -3,7 +3,7 @@ type: task
 title: 'Rest key in the death-screen window cancels the death screen (IWD)'
 description: 'MenuWindow.RestPress replaces GUIWORLD.DeathWindow''s pending DeathWindowEnd timed event, so since the all-PCs-dead crash fix (PR #2655, merged) a rest press in those 10 ticks leaves a dead party in a running game with no death screen; find the upstream-acceptable fix and offer it as its own PR.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: S
 parent: upstream-all-pcs-dead-crash
@@ -80,9 +80,24 @@ still shows the death screen.
   - fix, none: `deathand.mve`.
 - Texts: `D:\Downloads\gemrb\pr-text\upstream-rest-cancels-death-window.md` (issue + PR). Push: the `-submit` task.
 
-Result: fix `e9d3fb03c` on `pr-rest-cancels-death-window`, verified before/after on stock BG2 with the real Rest key;
-issue and PR texts written; [upstream-rest-cancels-death-window-submit](/tasks/upstream-rest-cancels-death-window-submit.md)
-filed (needs-user). IWD could not be run (install broken, pitfalls.md).
+## Work log (2026-12-10, after verifier fail 1)
+- IWD cause: the GOG folder's `Override\WorldMap.WMP` (17656 bytes) is not stock. It holds 3 maps whose MOS are
+  `WMAP1`-`WMAP3`, and no `WMAP*` resource exists in `CHITIN.KEY` (only `WORLDMAP` wmp + mos) or anywhere in the
+  folder. `goggame-galaxyFileList.ini` lists 317 Override files and not this one. The 12/7 runs found `WORLDMAP.wmp`
+  in chitin.key, so the file was not read then.
+- Workaround, game folder untouched: `D:\Downloads\gemrb\gemrb-build\iwd-stock-override` holds hardlinks to the
+  other 502 Override files. `rest_on_death.py` adds `GameOverridePath=` pointing there to the `iwd.cfg`. The runs
+  find `WORLDMAP.wmp`/`.mos` in chitin.key again.
+- IWD before/after (`rest_on_death.py <install> <name> iwd <mode>`; the marker is `PCSDEAD alive 3 s after the
+  death, pause N`, where pause 1 = DeathWindowEnd opened the death window, and SOURCE.txt is the install's commit):
+  - master `56871aa4a`: none pause 1; restcall (`RestPress` on the tick the death is seen) pause 0; restondeath
+    (`RestPress` on the GUI tick after `DeathWindow` returned) pause 0.
+  - fix `e9d3fb03c` (install rebuilt from it afterwards): none, restcall, restondeath all pause 1.
+- PR text: an IWD paragraph added after the BG2 results.
+
+Result: fix `e9d3fb03c` on `pr-rest-cancels-death-window`, verified before/after on stock BG2 (real Rest key) and
+on stock IWD (`RestPress` call; IWD has no Rest key); issue and PR texts written;
+[upstream-rest-cancels-death-window-submit](/tasks/upstream-rest-cancels-death-window-submit.md) filed (needs-user).
 
 ## Done when
 A signed commit on its own `pr-` branch from current upstream master, verified on stock IWD (rest press, then the
