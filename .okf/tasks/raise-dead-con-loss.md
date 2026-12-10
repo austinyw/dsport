@@ -3,7 +3,7 @@ type: task
 title: 'Raise Dead: DS1 costs 1 CON per raise, and CON caps the raises'
 description: 'In DS1 each successful raise costs the raised character 1 point of Constitution, and Constitution limits how often a character can be raised. The port has no raise spell yet; BG2''s costs no CON.'
 status: draft
-task_state: done
+task_state: needs-user
 priority: 4
 size: M
 parent: rules-ds-vs-bg2-audit
@@ -77,3 +77,15 @@ Reasons: The task's own "Do" says to check the Wyrm healing chamber and the Geni
 Reason: SED conflict .okf/engine/gemrb-facts.md REFUSED conflict .okf/tasks/index.md raise-dead-con-loss: merge conflict in .okf/engine/gemrb-facts.md, .okf/tasks/index.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/engine/gemrb-facts.md CONFLICT (content): Merge conflict in .okf/engine/gemrb-facts.md Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Auto-merging .okf/translation/translator-internals.md Auto-merging tools/spells.py Automatic merge failed; fix conflicts and then commit the result.
 
 Merged main in the worktree (5b9fb5dc): kept both new gemrb-facts.md entries, regenerated index.md; gate rerun on the merged HEAD.
+
+### Verifier fail 2 (2026-12-10)
+
+Reasons: Verifier fail 1 asked for one of two fixes for `raise_dead_con`, and neither was done: reach DSSP136 through a path a player or the game uses, or record in the task the user's acceptance of a stand-in path until `raise-dead-caster` lands. The scenario now runs `GemRB.ExecuteString('ForceSpellRES("DSSP136",Player2)', 1)` from `py` steps, which runs the engine action directly. To fix it, either give Player1 the spell in their spell book and cast it through the spell UI by clicks or keys (or use another real path, such as a store or temple raise or a translated script firing), or write the user's stated acceptance of the `ForceSpellRES` stand-in into the task file. Then rerun `--prove raise_dead_con`, because my run was cut off by the workers-stop hook.
+
+- check-done-when: pass - The task has no "Done when" section, so I checked its "Do" items: `spells.py --selftest` printed "selftest: ok (52 DS1, 57 DS2 spells)", `harness.py --all -j 3 raise_dead_con raise_free_chamber temple_services` printed "3/3 passed in 51s", and `--prove raise_free_chamber` printed "OK (main's game FAIL, this build PASS)", so the Wyrm chamber now raises a dead PC with no CON loss in-game; the Genie was checked only from the dialog text, not run in-game (my `--prove raise_dead_con` was stopped by the hook after "main's game FAIL").
+- check-scenarios: fail - `raise_free_chamber` is driven by a real click into the chamber, but every raise in `tests/scenarios/raise_dead_con.json` is a `py` step that calls `GemRB.ExecuteString('ForceSpellRES("DSSP136",Player2)', 1)`, which runs the engine action directly; no spell-book cast, store service or translated script reaches DSSP136, and every CON value is set by the scenario with `SetPlayerStat`.
+- check-loosened: pass - `git diff main...HEAD -- tests/` adds only the new `raise_dead_con.json` and `raise_free_chamber.json` and changes no existing scenario's expect, wait or timeout.
+- check-todo-delta: n/a - The only translator change is the REQUEST 1 arm in `tools/translate/actions.py`, which adds `ApplySpellRES("DSRAISEF",...)` before the existing `RestParty()` and neither opens nor closes a TODO site; the rest is spell files in `tools/spells.py`.
+- check-followups: pass - The only task the branch files is `.okf/tasks/raise-dead-caster.md` (giving a caster or healer the spell), which the user's 2026-12-06 decision asked for ("file that if it is missing"); the earlier `raise-free-wyrm-genie` split is gone, and the chamber work is now done in this task.
+
+**Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
