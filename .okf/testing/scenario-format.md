@@ -71,6 +71,7 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
   "watch_actors": ["DS248"],       // optional: emit a death event when Dead(actor) becomes true
   "auto_continue": true,           // a "say" passes reply-less pages first (default true)
   "random": 1,                     // dialog RandomNum(n,k) is true only for k = this (default 1; 0 = really random)
+  "psi_check": 1,                  // DSPsionics power check: 1 every check passes (default), 2 every one fails, 0 rolled
   "seed": 1234,                    // optional rng_seed for this run (default: a random one); see "Dice" below
   "aim_hover": "topleft",          // harness test only: aimed clicks hover near the client's top left, as SDL's garbage
                                    //   does (harness_aim_topleft; play-test-harness.md, "Aim from the view estimate")
