@@ -3,7 +3,8 @@ type: task
 title: 'DS1 translation gap: TELEPORT to storage region 255 of an object that comes back (28 sites)'
 description: 'Objects moved to region 255 (storage) and teleported back later are left in place today.'
 status: draft
-task_state: open
+task_state: done
+verify: [storage_return]
 priority: 5
 size: M
 depends_on: []
@@ -39,3 +40,5 @@ The group shrinks (before/after count from `tools/todo_summary.py ds1` in the re
 ### Finish refusal 1 (2026-12-10)
 
 Reason: port-storage-return gap-teleport-storage-return: merge refused (nothing merged), the suite gate (finish-suite-gate): new scenario storage_return has no prove entry (D:\Downloads\gemrb\dsport\.claude\worktrees\gap-teleport-storage-return\build\prove.json): run `tools/harness.py --prove storage_return` in the worktree (after its build), or, for a scenario of behaviour that already worked, add `"covers_existing": "<reason>"` to it task gap-teleport-storage-return has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+Fixed (agent, 2026-12-10): added `verify: [storage_return]`; `harness.py --prove storage_return` OK (main's game FAIL 2/3, this build PASS 3/3).
