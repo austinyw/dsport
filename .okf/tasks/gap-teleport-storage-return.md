@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: TELEPORT to storage region 255 of an object that comes back (28 sites)'
 description: 'Objects moved to region 255 (storage) and teleported back later are left in place today.'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: M
 depends_on: []
@@ -33,3 +33,9 @@ The group shrinks (before/after count from `tools/todo_summary.py ds1` in the re
 **Result (agent, 2026-12-10):** done. A storage TELEPORT of a returning object becomes `Deactivate(obj)` (hidden in place; extra action 410 in `gen_ids.py`), its TELEPORTs into a real region start with `Activate(obj)`, and presence tests of these objects add `IsActive` (`core.here_formula`, `core.STORED_NAMES`), since GemRB still finds a hidden actor by name. Not a holding area: `GetScriptableFromObject` (ship Matching.cpp) only searches the sender's area plus PCs/NPCs, so a moved actor could not be found by a later return. `todo_summary.py ds1`: group "TELEPORT to region N (...) of an object that comes back later" 25 → 0; all sites 1568 → 1543. Scenario `storage_return` (Chahl 110, D1RG0B init, GPL 177@0x00f8 store / @0x01c8 return) passes; `harness.py --all` 171/171; `session.py gate --build` passed DS1 + DS2.
 - FYI: D1RG29.baf grows 7,640 → 36,752 lines (blocks 173 → 274): the MAS 41 init paths that hit the old TODOs now translate on (Deactivate of 29/180/181/183/229/87, Activate of 37) and branch on the new `IsActive` literals. The build compiles it and the suite passes.
 - Follow-up: [gap-teleport-return-cross-area](/tasks/gap-teleport-return-cross-area.md) (returns from another area's script cannot find the stored actor).
+
+## Finish
+
+### Finish refusal 1 (2026-12-10)
+
+Reason: port-storage-return gap-teleport-storage-return: merge refused (nothing merged), the suite gate (finish-suite-gate): new scenario storage_return has no prove entry (D:\Downloads\gemrb\dsport\.claude\worktrees\gap-teleport-storage-return\build\prove.json): run `tools/harness.py --prove storage_return` in the worktree (after its build), or, for a scenario of behaviour that already worked, add `"covers_existing": "<reason>"` to it task gap-teleport-storage-return has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
