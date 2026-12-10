@@ -30,6 +30,10 @@ From the `dsport/` directory (Windows PowerShell example):
    gemrb.exe -c dsport\build\darksun-ds1.cfg
    ```
 
+## Player release
+
+`.venv/Scripts/python.exe tools/release/make_release.py <version>` builds `build/release/dsport-<version>-<platform>.zip` for the platform it runs on: the frozen installer (no Python needed), the tools it runs, `gemrb/`, the licences and a player README (`tools/release/README-player.md` plus the licence section below). It holds no Dark Sun data and no voice pack; `VERSION` and `MANIFEST.txt` (SHA-256 of every file) are inside.
+
 ## For agents
 
 For detailed architecture notes, build/test commands, and the task board, see [.okf/index.md](.okf/index.md) and [.okf/reference/repository-layout.md](.okf/reference/repository-layout.md).
