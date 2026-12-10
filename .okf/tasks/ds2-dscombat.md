@@ -48,6 +48,7 @@ Option 2 itself was built by [ds2-ai-heal-apply](/tasks/ds2-ai-heal-apply.md) (h
 - `ds2_dscombat_cure_serious`: Aravinda with only Cure Serious Wounds memorised (one priest level-4 slot by script, as `ds2_ai_heal_ally`; her record gets none, [ds2-aravinda-spell-slots](/tasks/ds2-aravinda-spell-slots.md)) healed Player1 from 1 to 16 HP (`DSH171` = 1; 1 + 2d8+1). Passes.
 - `harness --prove`: main's game passes too (ds2-ai-heal-apply is merged), so both carry `covers_existing`.
 - Draxan set 7 is still `ds2_dscombat_draxan`.
+- After merging main (2026-12-10), [ds2-aravinda-spell-slots](/tasks/ds2-aravinda-spell-slots.md) gives Aravinda built priest slots (Heal, Cure Critical Wounds), so she cast Heal (Player1 1 -> 48 HP) and the scenario failed 2 of 2. The scenario now unmemorises all her priest spells (levels 1-7) before the one Cure Serious slot; it passes again.
 
 ## Open question (answered above)
 The part of "Done when" moved here from ds2-spell-effects can't be met while the port follows DS2's exe. Aravinda casting Cure Serious Wounds (171) and a set-8 Templar casting Steal Breath (143) both have SpellWeight **0** in DS2 DSUN.EXE, so DS2's pick (`0x5eeb6`) never casts them. Which way should the port go?
