@@ -1,0 +1,16 @@
+{
+  "name": "region_palette_cycle",
+  "about": "DS1 region palette cycling (task palette-cycling-224-239): besides the boot ranges, DSUN.EXE arms two cycle slots per region from RESOURCE.GFF RDAT <region> bytes 0-5 (sprites.region_cycles); region 07 turns 224-231 and 232-239 one step every 2 ticks. Stage B (plain/areasrc.cycle_animations) adds one ARE animation per background tile and range. D1RG07 tile 41,62 holds 153 pixels of 224-231 at 2652,4020 (BAM DN4BT0XB: 8 step frames, 13-entry cycle); tile 52,58 holds 232-239 pixels at 3328,3714 (BAM D6BJBXXT). The two shots 200 ms apart show the 224-231 patch in other colours.",
+  "start": {
+    "area": "D1RG07",
+    "pos": [2662, 4024]
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 1500},
+    {"py": "from ie_restype import RES_BAM\nfor ref in ('DN4BT0XB', 'D6BJBXXT'):\n    assert GemRB.HasResource(ref, RES_BAM), 'cycle animation BAM %s missing' % ref\n    assert GemRB.GetSprite(ref, -1, 0, 12) is not None, '%s lacks the 13-entry cycle' % ref", "label": "region 07's 224-231 and 232-239 tiles have 13-entry cycle BAMs"},
+    {"shot": "region_cycle_a"},
+    {"wait": 200},
+    {"shot": "region_cycle_b"}
+  ]
+}
