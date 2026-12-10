@@ -747,6 +747,19 @@ RANGE_ABSENT = 900     # RANGE(a, b) is 999 when b is not in the area (dead or g
 TALKER_SIDE = ('LastTalkedToBy', 'Player1')
 STATE_DEAD = 0x800     # GemRB state bit; the port ships no state.ids, so the number
 STATE_STUNNED = 0x8    # GemRB state bit (ie_stats.h STATE_STUNNED)
+# script names ('"DS<oid>"') of objects a TELEPORT to storage region 255 hides (Deactivate) and a later TELEPORT
+# shows again (driver.Ctx sets it from scan_returning). GemRB finds a hidden actor by name, so InMyArea stays
+# true; IsActive (Actor::Schedule with checkhide) is false while it is hidden.
+STORED_NAMES = set()
+
+
+def here_formula(a):
+    """Object `a` (a script name or object spec) is in the script's area: InMyArea, alive, and not hidden in
+    storage (`STORED_NAMES`)."""
+    parts = [('lit', f'InMyArea({a})'), ('not', ('lit', f'StateCheck({a},{STATE_DEAD})'))]
+    if a in STORED_NAMES:
+        parts.append(('lit', f'IsActive({a})'))
+    return ('and', parts)
 
 
 # objects always in the area a script runs in (the party's; LastTrigger: who entered the trigger region)
@@ -773,7 +786,7 @@ def presence_formula(a, b, env):
         return ('const', door[1])
     if b == 'Myself':
         return None                      # range_formula's own InMyArea case (and its area-host check)
-    return ('and', [('lit', f'InMyArea({a})'), ('not', ('lit', f'StateCheck({a},{STATE_DEAD})'))])
+    return here_formula(a)
 
 
 MIRROR_PARTY = ('Player1', 'LastTrigger', 'LastTalkedToBy')   # the party's side of a mirrored RANGE
@@ -902,7 +915,7 @@ def range_formula(ins, op, n, env, chunk):
     if a in TALKER_SIDE and b == 'Myself' and n >= RANGE_ABSENT:
         return ('const', op in ('<', '<=', '!='))      # the talker is always in the owner's area
     if n >= RANGE_ABSENT:
-        here = ('and', [('lit', f'InMyArea({a})'), ('not', ('lit', f'StateCheck({a},{STATE_DEAD})'))])
+        here = here_formula(a)
         if op in ('<', '<=', '!='):
             return here
         if op in ('==', '>=', '>'):
