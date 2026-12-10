@@ -180,7 +180,7 @@ def build(m, R, where, game='ds1'):
     words = [w for _r, w in m.get('items', [])]
     need(len(set(words)) == len(words) and all(0 <= w < 37 for w in words), 'items: one per CRE slot word')
     need(0 < m.get('hp_now', 1) <= m.get('hp', 255), 'hp_now: 1 up to hp')
-    need(0 <= m.get('psp', 0) <= 0xFFF, 'psp: 0 up to 4095')
+    need(0 <= m.get('psp', 0) <= 1023, 'psp: 0 up to 1023')   # DSPsionics.MASK
     # XP and levels (DS1 creation: STARTXP, shared evenly by a multi-class; a dual's old class keeps its level)
     keys = [rules._engine_key(k) for k in keys]
     if 'levels' in m:                    # stored levels and XP: DS2's roster (CHARSAVE.GFF CHAR +0, +30..32),
