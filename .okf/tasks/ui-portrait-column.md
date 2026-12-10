@@ -9,6 +9,7 @@ size: M
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
 touches: [gemrb/GUIScripts/darksun/DSPortraitColumn.py, tests/scenarios/ui_portrait_column.json]
 tags: [ui]
+verify: [ui_portrait_column]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-05T13:00:00Z
