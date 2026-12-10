@@ -3,12 +3,13 @@ type: task
 title: 'UI mix: area map window in a DS frame'
 description: 'The area map window (party position, notes) in a DS frame.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: M
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
 touches: [gemrb/GUIScripts/darksun/DSMapWindow.py, tests/scenarios/ui_map_window.json]
 tags: [ui]
+verify: [ui_map_window, map_window]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-05T13:00:00Z
@@ -30,3 +31,6 @@ The in-game UI today is mostly the GemRB demo's placeholder ([Dark Sun way or Ge
 
 ## Done when
 The window or bar works through the real buttons in a scenario, a shot shows the DS look, and all scenarios pass.
+
+## Result (2026-12-10)
+Result: `darksun/DSMapWindow.py` (installed by `DSUIMix`) lays GUIMA's map window out in the DS stone frame: 728x712, fits a 720 px screen, centred left of the portrait column; yellow "Area Map" title, the map at its full 672x582 with the engine's party marker and map notes, a stone Close button (`DSDLGBTN`); the world-map toggle and placeholder hidden (Dark Sun has no world map). The message window's map button opens it and Close shuts it, both real presses in scenario `ui_map_window` (shot checked: stone rims, party marker and the red note pennant on the minimap, no demo art). Exit travel is left out: GemRB's area map control has no travel. Found on the way: shrinking a CHU window scrolls its content view by the shrink, which drew every control 54 px left of its frame; fixed by laying the controls out before resizing and calling `ScrollTo(0, 0)` (written up in [UI mix](/ideas/ui-mix.md)).
