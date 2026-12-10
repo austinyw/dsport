@@ -129,7 +129,7 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    // shot, key, type: "time" counts from when the driver has done them (driver.ack)
   ],
   "steps": [
-    {"talk": "DS318"},             // actor script name; dialog resolved from the ARE/CRE ("dlg" to override)
+    {"talk": "DS318"},             // actor script name; dialog resolved from the ARE/CRE ("dlg" to override; "pc": N speaks as PlayerN, default 1)
     {"dialog": "S002E051"},        // wait for a dialog a script starts, then follow it like a talk
                                    //   ("speaker": "DS2151" sets whom Myself means in triggers; talk/click set it).
                                    //   a talk/dialog step first waits for a dialog the harness still follows to close
