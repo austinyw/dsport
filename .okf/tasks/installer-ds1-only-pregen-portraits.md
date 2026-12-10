@@ -3,7 +3,7 @@ type: task
 title: 'DS1-only install: pre-generated parties lose their DS2 portraits'
 description: 'An install.py run without --ds2 has no D2P*.bmp portraits, yet the DS1 pregen parties use them (party 3 Arren: D2P012), so those PCs get no portrait sprite.'
 status: draft
-task_state: proposed
+task_state: open
 parent: installer-fetch-gemrb
 priority: 4
 size: S

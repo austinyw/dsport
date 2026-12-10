@@ -3,7 +3,7 @@ type: task
 title: 'DS2: TELEPORT into a sub-map travels to its sub-area'
 description: 'Translate TELEPORT to a cell of a split region as travel to the sub-area that holds it; REQUEST 33/34 then need nothing and 38 is rebased; scenario for one room change.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: M
 parent: ds2-sub-map-regions
