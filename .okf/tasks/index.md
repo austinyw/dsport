@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 16c9a0dc: **1505** untranslated GPL sites (no change since ac8ef18b); 510 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 16c9a0dc: **4232** untranslated GPL sites (no change since dcaf32b8); 1101 conditions assumed true, 799 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 829, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 824 of 1049 tasks done (+78 done, +87 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at d8a6de26: **1505** untranslated GPL sites (no change since 16c9a0dc); 510 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at d8a6de26: **4232** untranslated GPL sites (no change since 16c9a0dc); 1101 conditions assumed true, 799 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 829, condition: lnum[N] holds a value the engine computed 464.
+* **Progress**: 825 of 1049 tasks done (+79 done, +87 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -82,7 +82,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Translate RANGE(gname[5|6], gname[7]) in actor handlers and USEWITH handlers](range-gname6-actor-handlers.md) - RANGE(gname[6], gname[7]) is left in door-actor ATTACK handlers (DS2141..DS2158, GPL 138@0x0175 "> 1": missile vs melee) and in dialogs started by actor handlers (S1082643 announcer "> 12", S1380EF9/S138456A), where gname[6] (attacker/user) and gname[7] (Myself) both map to Myself. (P6, M)
 * [Translated TRANSFORM creates its creature after the rest of the response](transform-queue-order.md) - TRANSFORM becomes ActionOverride(<who>,CreateCreatureObjectOffset(...)); when <who> is the sender, the creation goes behind the response's other actions, so actions on the new object in the same response (ChangeEnemyAlly, ChangeSpecifics, SetDialog) find nothing. (P6, M)
 * [UI mix: journal window in a DS frame](ui-journal-window.md) - The BG2 journal window (quests, done quests, entries) restyled to DS art. (P6, S)
-* [UI mix: area map window in a DS frame](ui-map-window.md) - The area map window (party position, notes) in a DS frame. (P6, M)
 * [UI mix: check the portrait column in DS2](ui-portrait-column-ds2.md) - Run the portrait column in the DS2 game with a DS2 scenario and a shot: DS2 faces are 72x72 (portraits.py S size), the DS1 frame opening is about 68 px at 2x, so the face may cover the frame rim. (P6, S)
 * [UI mix: spellbook windows for preservers and priests in DS art](ui-spellbook-windows.md) - The wizard and priest spellbook windows (memorise, cast) restyled to DS art, working for DS classes (preserver, cleric, druid, ranger). (P6, M)
 * [Upstream PR: unregister only the given global hotkey callback](upstream-hotkey-callback-identity.md) - Fix EventMgr::UnRegisterHotKeyCallback (and check Window::UnRegisterHotKeyCallback) so deleting or rebinding one button removes only its own hotkey, not every callback on the key; reproduced on stock IWD with master and 0.9.5. (P6, M)
@@ -958,6 +957,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Do the Steam and GOG releases of DS1 and DS2 differ?](steam-vs-gog-releases.md) - Compare the Steam "Dark Sun Series" install with the GOG installs the port is built from, file by file, and record whether the installer has to handle both. (P6, S)
 * [Store window: compare with a capture of DS1's SELL screen](store-window-ds1-capture.md) - Get a screenshot of the running DS1 inventory/SELL screen (DOSBox) and compare it with the store_window shot: the ragged band colour, the slot and grid look, the text colours. (P6, S)
 * [Tavern rumours follow the quest state](tavern-rumours-quest-state.md) - Give the Gedron rumours quest-flag triggers so the Wyrmias rumours stop (and after-the-fact ones start) once he is dead. (P6, S)
+* [UI mix: area map window in a DS frame](ui-map-window.md) - The area map window (party position, notes) in a DS frame. (P6, M)
 * [UI mix: character record window with DS stats](ui-record-window.md) - A character record that shows DS1 stats: race, classes and levels, abilities, THAC0, saves, proficiencies, thief skills, psionics and PSPs, in DS art. (P6, M)
 * [Offer GemRB upstream a fix for the quicksave/rest crash with every PC dead](upstream-all-pcs-dead-crash.md) - In protagonist mode 2 (IWD) the death screen opens 10 ticks after the last PC is STATE_DEAD; a quicksave or rest key in those ticks reaches GetPC(0, true) == nullptr in CanSave / CanPartyRest and crashes. Reproduced on 0.9.5; same code on master. (P6, S)
 * [All-PCs-dead crash: reproduce and verify the fix on stock Icewind Dale](upstream-all-pcs-dead-crash-verify-iwd.md) - The quicksave/rest crash with every PC dead was only shown on the Dark Sun build with a forced protagonist mode 2; reproduce it on a stock IWD install with GemRB master, then show the pr-upstream-all-pcs-dead-crash fix on the same path, before the push. (P6, S)
