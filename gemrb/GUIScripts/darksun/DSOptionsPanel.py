@@ -3,10 +3,11 @@
 # DS1's options panel in the port's stone: dsopts.chu window 0 (tools/optionsui.py; background DSOPTWIN,
 # Stage A). One row per setting, a name on the left and its value button on the right; the caption strip
 # under the rows takes the hints. Rows without a setting stay hidden, their empty slots in the plate wait
-# for the planned ones (sound, music: GemRB variables; difficulty: difficulty-settings; walk/jog:
-# walk-jog-button). Display rows (DSOptions, stored in the cfg):
+# for the planned ones (sound, music: GemRB variables; walk/jog: walk-jog-button). Rows (DSOptions, stored
+# in the cfg):
 #   row 0  Display mode: FULL | WINDOW   (switches at once)
 #   row 1  Interface scale: <height>     (the logical height, applies at the next start)
+#   row 2  Difficulty: EASY | BALANCED | HARD | HIDEOUS  (applies at once; task difficulty-settings)
 # Back (or Esc) closes the panel and returns to the Esc menu's main view.
 import GemRB
 from GUIDefines import *
@@ -15,7 +16,7 @@ TITLE_ID, CAPTION_ID = 0x10000000, 0x10000001
 NAME_ID = 0x10000010              # + row
 ROWS = 6                          # optionsui.ROWS
 BACK_ID = 20                      # optionsui.BACK_ID
-MODE_ROW, SCALE_ROW = 0, 1
+MODE_ROW, SCALE_ROW, DIFF_ROW = 0, 1, 2
 _state = {"win": None, "on_close": None}
 
 
@@ -32,7 +33,8 @@ def Open(on_close=None):
 	# taken group/id fails ("ref cannot be null"); GemRB.GetView("DSOPTS") finds it
 	_state["win"], _state["on_close"] = win, on_close
 	win.GetControl(TITLE_ID).SetText("OPTIONS")
-	rows = {MODE_ROW: ("Display mode", ToggleFullScreen), SCALE_ROW: ("Interface scale", NextScale)}
+	rows = {MODE_ROW: ("Display mode", ToggleFullScreen), SCALE_ROW: ("Interface scale", NextScale),
+	        DIFF_ROW: ("Difficulty", NextDifficulty)}
 	for i in range(ROWS):
 		name, fn = rows.get(i, (None, None))
 		win.GetControl(NAME_ID + i).SetVisible(name is not None)
@@ -60,6 +62,7 @@ def Update(caption=None):
 	h = DSOptions.StoredHeight()
 	win.GetControl(MODE_ROW).SetText("FULL" if DSOptions.IsFullScreen() else "WINDOW")
 	win.GetControl(SCALE_ROW).SetText(str(h))
+	win.GetControl(DIFF_ROW).SetText(DSOptions.DifficultyName().upper())
 	if caption is None:
 		caption = "Smaller scale, bigger interface"
 		if h != GemRB.GetSystemVariable(SV_HEIGHT):
@@ -77,6 +80,13 @@ def NextScale():
 	import DSOptions
 	ok = DSOptions.NextHeight() is not None
 	Update(None if ok else "Cannot store settings")
+
+
+def NextDifficulty():
+	"""Next difficulty level: applies at once, stored in the cfg (DSOptions.NextDifficulty)."""
+	import DSOptions
+	ok = DSOptions.NextDifficulty()
+	Update("Difficulty: %s" % DSOptions.DifficultyName() if ok else "Cannot store settings")
 
 
 def Close():

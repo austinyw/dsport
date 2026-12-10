@@ -3,7 +3,7 @@ type: task
 title: 'DS2 music: pick the combat bucket by COMBAT_MUSIC_LEVEL'
 description: 'DS2 scripts set the combat music intensity with request 52 (COMBAT_MUSIC_LEVEL); the port plays ds2b2 in every fight. Make a high or low level switch the battle playlist to ds2b3 / ds2b1.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 6
 size: S
 parent: ds2-music-area-wiring

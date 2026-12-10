@@ -34,12 +34,13 @@ Musts only. Each line names the section of [GemRB upstream MR conventions](/refe
 - No AI-narration comments, dead code, debug leftovers; the smallest change that fixes the cause; correct for every IE game.
 
 **Style and CI** (`mrs` "Formatting, style & CI checks", checklist 2, 3b)
-- clang-format 17 clean on changed lines (`D:\Downloads\gemrb\tools-cf17\...\clang-format.exe`, empty `<replacements>`).
+- clang-format 17 clean on changed lines: `D:\Downloads\gemrb\tools-cf17\clang_format\data\bin\clang-format.exe --style=file --lines=<from>:<to> --output-replacements-xml <absolute path to file>` prints an empty `<replacements>` list.
 - `tools/upstream_check.py lint <worktree>` exits 0 (SonarCloud rules, stale base).
 - New lines use `std::unique_ptr` / containers, `constexpr` not `#define`, `nullptr`; keep long functions' complexity (put new logic in a `static` helper).
 
 **Verify for real** (`mrs` "Everything verified for real", checklist 3, 3a, 3c)
 - Reproduce the bug on a stock setup through the shipped code path, then show the fix on the same trigger. No faked config, no PC-only condition (WindowBlinds), no emulation or reasoning alone.
+- Engine bug on an EE game: drive the PR build on the stock install with `tools/gemrb_nto_bgee_test.py` as the template (cfg `GamePath` read-only, changed files under `ModPath`); its three traps are in `mrs` "Everything verified for real", last paragraph.
 - Cannot verify it: no PR; set `needs-user` asking for what is missing.
 - Build with `-DUSE_TESTS=ON` and run `gemrb_build.py ... --only test` (2 known VFS failures).
 - Cite only build paths GemRB supports (CI, INSTALL, a maintainer's word).

@@ -3,7 +3,7 @@ type: task
 title: 'DS1: give Invisibility to Undead, Protection from Evil and Shillelagh their effects'
 description: 'Cilla''s cleric book has three level-1 spells written as castable stubs (spells.NONE). Port their DS conditions (24, 38) and the conjured club.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-default-party-powers-spells
 priority: 7
 size: M

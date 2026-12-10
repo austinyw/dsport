@@ -3,7 +3,7 @@ type: task
 title: 'DS2 sub-areas: what stays in the whole region areas'
 description: 'Decide the region areas D2RGxx once the party travels into sub-areas: drop the objects the sub-areas now hold, and place the objects that stand in no sub-map (D2RG3F 73 actors, D2RG3D 29 doors, D2RG3C 14, D2RG01 12, D2RG42 Exit0).'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: M
 parent: ds2-submap-area-split

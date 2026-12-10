@@ -3,7 +3,7 @@ type: task
 title: 'DS2 monster defenses: weapon limits, resistances, MR, regeneration, immunities on the DS2 CREs'
 description: 'Apply the DS2 table of monster-defenses.md (DS2 decode first, else the 2e books) to DS2 CREs: 0x78 weapon limits, CRE resist bytes, magic resistance, 0x62 regeneration, 0x65 immunities.'
 status: draft
-task_state: proposed
+task_state: open
 parent: monster-immunities-from-pdfs
 priority: 4
 size: M
