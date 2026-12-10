@@ -7,7 +7,7 @@ builds the same plate from the game's own stone (the dialog panel, dialogui.pane
 dialogui.SCALE) and draws a dark slot per row and the caption strip into it. One CHU window:
   window 0, W x H, background DSOPTWIN:
     LBL+0  title ("OPTIONS")                LBL+1  caption strip (hints)
-    per row i (ROWS of them, top to bottom): LBL+10+i the setting's name, button i its value
+    per row i (ROWS of them, top to bottom): LBL+0x10+i the setting's name, button i its value
     BACK_ID  Back (DSDLGBTN, the dialog's stone button, dialogui.CONT_BAM / CONT_BTN)
 DSOptionsPanel.py fills the rows; rows it has no setting for stay hidden, their empty slots in the plate
 (the planned settings: sound, music, difficulty, walk/jog).
@@ -44,7 +44,7 @@ def controls():
            label(LBL + 1, CAPTION[0] + 6, CAPTION[1], CAPTION[2] - 12, CAPTION[3], ALIGN_CENTER)]
     for i in range(ROWS):
         y = row_y(i)
-        out.append(label(LBL + 10 + i, NAME_X, y, NAME_W, ROW_H, ALIGN_LEFT))
+        out.append(label(LBL + 0x10 + i, NAME_X, y, NAME_W, ROW_H, ALIGN_LEFT))
         out.append(button(i, BTN_X, y, BTN_W, BTN_H, bam=BTN_BAM, frames=BTN_FRAMES))
     out.append(button(BACK_ID, (W - BTN_W) // 2, BACK_Y, BTN_W, BTN_H, bam=BTN_BAM, frames=BTN_FRAMES))
     return out
