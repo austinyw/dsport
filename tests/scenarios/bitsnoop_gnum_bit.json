@@ -1,0 +1,24 @@
+{
+  "name": "bitsnoop_gnum_bit",
+  "about": "BITSNOOP(gnum[72], 4) is (GN072 & 4) == 4 (gap-cond-bitsnoop). The GPL 179 runner report S179C716 (DS115's script starts it) branches on the alliance bits in GN072: with GN072 = 8 (bit 8 set, bit 4 not) s0 goes to s1 ('Runners arrived from'), whose BITSNOOP(gnum[72], 4) is false, so it continues to s168 (one village joined; its first choice traces DTS179C716 = 168003). Before the fix the BITSNOOP was assumed true and s1 always went to s2 (both villages).",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [2100, 1060],
+    "globals": {"GN072": 8, "GN117": 1, "GF135": 0},
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 40,
+  "steps": [
+    {"do": "CreateCreatureObjectOffset(\"D1NAR000\",Player1,[0.0])", "who": 1, "time": 500},
+    {"do": "ActionOverride(Player1,StartDialogOverride(\"S179C716\",\"DSNAR000\"))"},
+    {"dialog": "S179C716"},
+    {"continue": true},
+    {"continue": true},
+    {"continue": true},
+    {"until": "GlobalGT(\"DTS179C716\",\"GLOBAL\",1002)", "timeout": 3000},
+    {"expect": "Global(\"DTS179C716\",\"GLOBAL\",168003)", "label": "BITSNOOP(gnum[72], 4) false with GN072 = 8: s1 went on to s168 (one village joined), not s2"},
+    {"say": "Goodbye."},
+    {"continue": true}
+  ],
+  "dialogs": {}
+}

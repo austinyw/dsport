@@ -1,0 +1,22 @@
+{
+  "name": "click_jasmine",
+  "covers_existing": "the click on DS249 already works: the 2026-12-04 'cannot aim' failures came from the scenario, whose earlier do of ActionOverride(\"DS249\",StartDialogNoSet(Player1)) had opened her dialog 45 ms later, which freezes scripts so the click's SaveObjectLocation never ran (task harness-click-aim-jasmine; that sequence now fails with 'a dialog is open')",
+  "about": "A click step on Jasmine (DS249, D1RG02) while Player1 is still walking from a move step aims at her Pos and opens her dialog G0760063 (task harness-click-aim-jasmine).",
+  "start": {
+    "area": "D1RG02",
+    "pos": [4698, 330],
+    "party": 1,
+    "pre_globals": {"DS_AREA": 1042},
+    "globals": {"GF328": 0, "GF327": 0, "GF277": 0, "GF326": 0}
+  },
+  "timeout": 60,
+  "steps": [
+    {"move": [4420, 620], "time": 200},
+    {"click": "DS249"},
+    {"dialog": "G0760063"},
+    {"say": "No"},
+    {"continue": true},
+    {"wait": 300},
+    {"expect": "Global(\"DTG0760063\",\"GLOBAL\",29001)", "label": "the click opened G0760063 and 'No' led to s29"}
+  ]
+}

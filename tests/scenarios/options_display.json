@@ -11,7 +11,7 @@
     {"py": "import DSOptions\nv = DSOptions.ReadCfg()\nassert DSOptions.CfgPath() and v['fullscreen'] == '0' and v['height'] == '720', (DSOptions.CfgPath(), v)\nassert not DSOptions.IsFullScreen()", "time": 200},
     {"key": "esc", "time": 1000},
     {"press": ["DSPAUSE", "Options"], "time": 800},
-    {"py": "import DSOptionsPanel as P\nassert P.IsOpen() and not GemRB.GetView('DSPAUSE').IsVisible()\nw = GemRB.GetView('DSOPTS')\nt = [w.GetControl(c).QueryText() for c in (0, 1, P.BACK_ID)]\nassert t == ['WINDOW', '720', 'BACK'], t\nn = [w.GetControl(P.NAME_ID + r).QueryText() for r in (0, 1)]\nassert n == ['Display mode', 'Interface scale'], n\nassert not any(w.GetControl(r).IsVisible() for r in range(2, P.ROWS)), 'planned rows shown'\nprint('options panel', t, n)", "time": 200},
+    {"py": "import DSOptionsPanel as P\nassert P.IsOpen() and not GemRB.GetView('DSPAUSE').IsVisible()\nw = GemRB.GetView('DSOPTS')\nt = [w.GetControl(c).QueryText() for c in (0, 1, 2, P.BACK_ID)]\nassert t == ['WINDOW', '720', 'BALANCED', 'BACK'], t\nn = [w.GetControl(P.NAME_ID + r).QueryText() for r in (0, 1, 2)]\nassert n == ['Display mode', 'Interface scale', 'Difficulty'], n\nassert not any(w.GetControl(r).IsVisible() for r in range(3, P.ROWS)), 'planned rows shown'\nprint('options panel', t, n)", "time": 200},
     {"shot": "options"},
     {"press": ["DSOPTS", 0], "time": 1200},
     {"py": "import DSOptions\nassert DSOptions.ReadCfg()['fullscreen'] == '1', DSOptions.ReadCfg()\nassert GemRB.GetVar('Full Screen') == 1\nt = GemRB.GetView('DSOPTS').GetControl(0).QueryText()\nassert t == 'FULL', t", "time": 200},
