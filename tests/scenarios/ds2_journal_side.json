@@ -1,0 +1,115 @@
+{
+  "name": "ds2_journal_side",
+  "about": "DS2 quest journal, side quests (task ds2-journal-side-quests, translate/journal.py DS2_ENTRIES). On a DS2 new game: bit 64 of GN042 (the Humbleton leader's request, GPL 50@0x2117) opens 'Humbleton' in the quest section; GF136 (pool flask filled), GF137 (the tunnel captives escape) and GF138 (the yuan-ti's prisoners escape) add their main-section steps; GF134 (GPL 48, all three done) adds 'Humbleton Saved' to the done section and moves the Humbleton quest there. GN059 = 1 (the mine foreman, GPL 77) opens 'The Iron Mines'; GF126 (the foreman's greeting after the mind flayers' nest, GPL 291) solves it.",
+  "game": "ds2",
+  "timeout": 240,
+  "steps": [
+    {
+      "wait": 500
+    },
+    {
+      "expect": "AreaCheck(\"D2RG32\")",
+      "label": "the new game starts in D2RG32"
+    },
+    {
+      "journal": "Humbleton",
+      "absent": true,
+      "label": "no Humbleton entry before the request"
+    },
+    {
+      "journal": "The Iron Mines",
+      "absent": true,
+      "label": "no mines entry before the foreman"
+    },
+    {
+      "do": "SetGlobal(\"GN042\",\"GLOBAL\",67)",
+      "time": 100
+    },
+    {
+      "do": "SetGlobal(\"GN059\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "until": "Global(\"JQD2MINE1\",\"GLOBAL\",1)",
+      "timeout": 3000
+    },
+    {
+      "journal": "The halflings of Humbleton are being hunted",
+      "section": "quest",
+      "label": "bit 64 of GN042 opened the Humbleton quest"
+    },
+    {
+      "journal": "The foreman of the iron mines",
+      "section": "quest",
+      "label": "GN059 = 1 opened the mines quest"
+    },
+    {
+      "do": "SetGlobal(\"GF136\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "do": "SetGlobal(\"GF137\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "do": "SetGlobal(\"GF138\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "until": "Global(\"JQD2HUMY\",\"GLOBAL\",1)",
+      "timeout": 3000
+    },
+    {
+      "journal": "The Pool of Heroism",
+      "section": "main",
+      "label": "GF136 added the pool step"
+    },
+    {
+      "journal": "The Captives in the Tunnels",
+      "section": "main",
+      "label": "GF137 added the tunnel captives step"
+    },
+    {
+      "journal": "The Yuan-ti's Prisoners",
+      "section": "main",
+      "label": "GF138 added the yuan-ti prisoners step"
+    },
+    {
+      "journal": "Humbleton Saved",
+      "absent": true,
+      "label": "Humbleton is not saved before GF134"
+    },
+    {
+      "do": "SetGlobal(\"GF134\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "do": "SetGlobal(\"GF126\",\"GLOBAL\",1)",
+      "time": 100
+    },
+    {
+      "until": "Global(\"JQD2MINE2\",\"GLOBAL\",1)",
+      "timeout": 3000
+    },
+    {
+      "journal": "Humbleton Saved",
+      "section": "done",
+      "label": "GF134 added 'Humbleton Saved'"
+    },
+    {
+      "journal": "The halflings of Humbleton are being hunted",
+      "section": "done",
+      "label": "the Humbleton quest is done"
+    },
+    {
+      "journal": "The Mind Flayers",
+      "section": "done",
+      "label": "GF126 added 'The Mind Flayers'"
+    },
+    {
+      "journal": "The foreman of the iron mines",
+      "section": "done",
+      "label": "the mines quest is done"
+    }
+  ]
+}
