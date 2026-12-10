@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: BITSNOOP conditions (53 sites)'
 description: 'Conditions on BITSNOOP outside the class-mask form that skill-checks.md maps: 121 lines assumed true, 10 bodies skipped.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 verify: [bitsnoop_gnum_bit]
 size: M
@@ -52,3 +52,7 @@ Reason: gate-failed rerun still failed: ds1:psionics_psp_pool
 ### Resume (2026-12-10)
 
 Refusal 2 was main's own `psionics_psp_pool` regression, fixed on main by [baseline-regression-2026-12-10-1](/tasks/baseline-regression-2026-12-10-1.md); main merged in, gate rerun.
+
+### Finish refusal 3 (2026-12-10)
+
+Reason: gate-failed rerun still failed: ds1:ui_portrait_column
