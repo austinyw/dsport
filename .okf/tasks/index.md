@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at ee6bbaba: **1505** untranslated GPL sites (no change since d8a6de26); 510 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at ee6bbaba: **4232** untranslated GPL sites (no change since d8a6de26); 1101 conditions assumed true, 799 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 829, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 827 of 1049 tasks done (+81 done, +87 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 828 of 1049 tasks done (+82 done, +87 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -72,7 +72,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: CHANGE_MONEY and xp awards of a computed amount (14 sites)](gap-money-computed.md) - CHANGE_MONEY(lbignum/lnum) 11 and computed xp 3. (P6, S)
 * [DS1 translation gap: SETRECORD of fields other than .75 (10 sites)](gap-setrecord-rest.md) - SETRECORD obj.74 = 2 (8) and (special 40).86 = lnum (2) after setrecord-disposition mapped .75. (P6, S)
 * [DS1 translation gap: TOGGLE_STATE left after toggle-state-objects (15 sites)](gap-toggle-state-rest.md) - REQUEST 5 on named objects (9) and on gname[8] / NUMTONAME(lnum) (6) is still a TODO. (P6, S)
-* [Installer: female PC voices on a player install](installer-voice-pack.md) - build_game.install_voices reads the CC0 voice pack from <extract>/voices, which only the dev checkout has; install.py fetches it from its source (pinned hash) at install time so player installs get female voices; the release never ships the pack. (P6, S)
 * [Name-wide actions: the copies left after the ChangeEnemyAlly dedupe](instance-hunt-copies.md) - instances.expand_sources still adds ~650,000 DS2 lines (ActionOverride Attack(Player1) 313,338, ChangeEnemyAlly ~360,000) from one FIGHT handler that the translator repeats over ~1,666 blocks of DS433/434/465/467.baf. Shrink the repetition at its source. (P6, M)
 * [Mind change on every copy of an object](mind-all-copies.md) - SETRECORD obj(n).75 maps to ForceAIScript("...","DSn",7), which reaches one object of the name; TRANSFORM/CLONE copies keep their old AI script. (P6, S)
 * [One install: one dialog.tlk holding DS1 and DS2 strings](one-install-tlk-merge.md) - GemRB loads one TLK at startup; write DS1 strings first and DS2 strings from a fixed base strref, shift every DS2 strref the build writes, and dedupe the shared table strings. (P6, M)
@@ -934,6 +933,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Harness: predict dialog pages with the speaker's LOCALS](harness-speaker-locals.md) - The harness evaluates state triggers in the area context, so Global(..,"LOCALS",..) reads the area's locals, not the speaker's; a LOCALS-gated page is mispredicted and fails as a trace var mismatch. (P6, S)
 * [Harness "do" with who 0: run on the area even with a door, container or info point hovered](harness-who0-area-explicit.md) - DSHarness drops the hovered actor before GemRB.ExecuteString(action, 0), but GameControl's overMe (door, container, info point under the mouse) still takes the action; GUIScript has no call to clear it or to name the area as Sender. (P6, S)
 * [Installer: find a Linux GemRB beyond PATH (distro package, AppImage, Flatpak)](installer-gemrb-linux-detect.md) - gemrb_fetch only finds a Linux GemRB through PATH and /usr; detect the distro package layout, a Flatpak and an AppImage, and read their version. (P6, M)
+* [Installer: female PC voices on a player install](installer-voice-pack.md) - build_game.install_voices reads the CC0 voice pack from <extract>/voices, which only the dev checkout has; install.py fetches it from its source (pinned hash) at install time so player installs get female voices; the release never ships the pack. (P6, S)
 * [Journal: end of the escape, and the standing stones quest](journal-escape-stones-ends.md) - Find the flags that end the slave-pen escape and that start/end the visionary's standing-stones quest, and add journal entries. (P6, M)
 * [Journal entry for the raiders truce (GF134)](journal-raiders-truce.md) - Find what GF134 means (Balkazar raiders promise no more raids) and add a journal entry if it is a quest step. (P6, S)
 * [Check that kb.py --section cuts .md reads](kb-section-usage-check.md) - After a day of worker runs with the READ FIRST `kb.py --section` commands, measure whether the .md share of carried output fell from about 16% and whether workers use the printed command. (P6, S)
