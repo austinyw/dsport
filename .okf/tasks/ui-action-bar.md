@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: BG2-style action bar in DS art'
 description: 'The bottom action bar (attack, guard, talk, quick weapons, quick spells and psionics, special abilities) in the chosen layout and DS art. Layout (user, 2026-12-06): mockup A, BG2 columns: the action bar right of the message log in the bottom panel, see [UI mix](/ideas/ui-mix.md) "Layout mockups".'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
@@ -59,3 +59,5 @@ Reason: gate-failed rerun still failed: ds1:ui_portrait_column, ds2:ds2_exit_d2r
 ### Finish refusal 2 (2026-12-10)
 
 Reason: gate-failed rerun still failed: ds1:ui_portrait_column
+
+Result after finish refusal 2 (2026-12-10): merged main (ui-portrait-column-double-click fix included); gate rerun on the merge commit.
