@@ -8,10 +8,11 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at fe1b26bb: **1568** untranslated GPL sites (no change since 5c8f77b2); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at fe1b26bb: **4403** untranslated GPL sites (no change since 6ab075eb); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 761 of 985 tasks done (+15 done, +23 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 761 of 986 tasks done (+15 done, +24 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
+* [DS1 baseline regression: psionics_psp_pool now fails on main](baseline-regression-2026-12-10-1.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: psionics-effects-psychometabolism, installer-fetch-gemrb. (P1, S)
 * [Upstream #2653 review: a GlobalTimer test suite (fades, shakes, frame hitches)](upstream-globaltimer-tests.md) - lynx (2026-12-07, PR #2653) asks for a systematic GlobalTimer test suite like the VFS one, on LiveGameFixture or a dedicated fixture. Write it upstream-ready: it must fail on master where #2653 fixes a bug and pass on the branch. (P3, M)
 * [DS2: bafbuild unrolls sequential independent IFs into 2^N blocks (DS438/DS406..429)](ds2-bafbuild-sequential-if-unroll.md) - After instances.py factored out expanded actions (420 MB -> 57.3 MB across the 12 temple BCS), DS438 (10.1 MB), DS523 (6.6 MB), DS467 (5.1 MB) and DS406..429 (4.1 MB each) still have 3,300-5,000 IF blocks because bafbuild unrolls sequential independent IF Range(...) branches in GPL 123/245/246 into their full Cartesian product. (P4, M)
 * [DS2 build: DSCOMBAT picks DS2 spells](ds2-dscombat.md) - DSCOMBAT (tools/dscombat.py) rolls SpellWeights for DS1's 18 set spells by DS1 SPIN id. DS2 casters now memorise DS2 ids (DSSP<DS2 id>), so DS2 needs its own weights and resrefs for the spells in its 13 sets. (P4, M)
