@@ -152,6 +152,10 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   and after 60 aim ticks (DSHarness.AIM_MIN_TICKS: under -j8 a view arrived
                                    //   just after the 5 s, click-scenarios-flaky-j4):
                                    //   MoveViewObject runs late under load, talk-click-serf-flaky;
+                                   //   never while a dialog is open: it freezes scripts, so the area's
+                                   //   SaveObjectLocation never runs and the aim fails "a dialog is open"
+                                   //   (a do of ActionOverride(X,StartDialogNoSet(Player1)) opens X's dialog
+                                   //   within ~50 ms; end it first: harness-click-aim-jasmine, click_jasmine);
                                    //   "center": false leaves the view as it is, e.g. right after a dialog;
                                    //   "aim": "view" (harness test only) ignores the mouse point, waits out the
                                    //   3 s settle and aims from the view estimate: harness_aim_view)
