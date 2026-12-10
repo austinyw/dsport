@@ -1,7 +1,7 @@
 ---
 type: task
 title: 'Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)'
-description: 'Run install.py from an unpacked release (no .git) and confirm the desktop and Start-menu shortcuts start the game; try the .desktop / .command launchers on Linux and macOS.'
+description: 'The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS.'
 status: draft
 task_state: proposed
 priority: 5
@@ -17,10 +17,10 @@ generated:
 
 # Installer: check the launchers where players see them
 
-**Why**: [installer-player-defaults](/tasks/installer-player-defaults.md) checked the Windows .lnk in a build folder (made by `shortcut.make(..., dirs=[...])`, started through the shell, GemRB 0.9.5 loaded the game); the auto-mode guard refused writing to the real desktop from an unattended worker, and the Linux/macOS launchers are only unit-tested (`shortcut.py --selftest`).
+**Why**: [installer-player-defaults](/tasks/installer-player-defaults.md) proved a no-.git release install end to end on Windows: per-user folder (`DS_USER_DIR` pointed into `build/`), the .lnk (put in a test folder by `DS_SHORTCUT_DIR`) and its exact command line run with SDL dummy video got past the cache and loaded the game files. What an agent cannot do: write to the real desktop / Start menu (auto-mode guard) or open the game visibly (claude_guard.py). The Linux/macOS launchers are only unit-tested (`shortcut.py --selftest`).
 
 ## Do
-- From an unpacked release (or a copy of `tools/` without `.git`), run `install.py` with no path options; check `%LOCALAPPDATA%\Dark Sun for GemRB` holds the game, and that the desktop and Start-menu "Dark Sun - Shattered Lands (GemRB)" shortcuts start it. Re-run and check a save survives.
+- User: run `install.py` from an unpacked release with no path options; double-click the desktop and the Start-menu "Dark Sun - Shattered Lands (GemRB)" shortcut; the game should open at the start menu.
 - On Linux (and macOS if available): the `.desktop` entry shows in the menu and starts GemRB; the `.command` file runs from Finder.
 
 ## Done when

@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at bdb1e0c5: **1543** untranslated GPL sites (no change since 79fd7425); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at bdb1e0c5: **4271** untranslated GPL sites (no change since 79fd7425); 1101 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 772 of 997 tasks done (+26 done, +35 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 4ea2fc33: **1543** untranslated GPL sites (no change since ec6ec01e); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 4ea2fc33: **4271** untranslated GPL sites (no change since ec6ec01e); 1101 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 464.
+* **Progress**: 772 of 998 tasks done (+26 done, +36 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -211,7 +211,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### other
 * [Harness: take screenshots from inside GemRB on the dummy video driver](harness-shots-in-game.md) - continue_shown and shots_differ (scenario store_window) are the last steps that need the hidden desktop: they compare PrintWindow screenshots. DSHarness already has ctypes on SDL2.dll; SDL_RenderReadPixels could write the frame itself. (P5, S, from harness-input-in-game)
-* [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - Run install.py from an unpacked release (no .git) and confirm the desktop and Start-menu shortcuts start the game; try the .desktop / .command launchers on Linux and macOS. (P5, S, from installer-player-defaults)
+* [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S, from installer-player-defaults)
+* [Harness: start GemRB in the build folder so a released GemRB on another drive runs](harness-released-gemrb-cwd.md) - harness.py starts GemRB with cwd = the GemRB folder; released 0.9.5 then aborts ("Unable to create cache directory") when DS_OUT is on another drive. Start it in a folder on the cache drive instead. (P6, S, from installer-player-defaults)
 
 ## Done
 
