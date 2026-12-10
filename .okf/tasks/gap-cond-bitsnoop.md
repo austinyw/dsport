@@ -64,3 +64,7 @@ Refusal 3 was main's own `ui_portrait_column` failure (owned by suite-fix [ui-po
 ### Finish refusal 4 (2026-12-10)
 
 Reason: gate-failed rerun still failed: ds1:ui_portrait_column
+
+### Resume 3 (2026-12-10)
+
+Main now has the `ui_portrait_column` fix ([ui-portrait-column-double-click](/tasks/ui-portrait-column-double-click.md) done, main 7b98727d); main merged in, gate rerun.
