@@ -3,7 +3,7 @@ type: task
 title: 'Creatures with a psionic set use their powers in combat'
 description: 'DS1 monsters with a psionic set (+0x46: Psurlons, Screamer Beetle, Blind One, ...) get the sets powers and PSPs, and DSCOMBAT picks a power by the sets weighted list as DS does.'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: M
 depends_on: [/tasks/psionics-psp-pool.md, /tasks/psionics-effects-psychokinesis.md, /tasks/psionics-effects-psychometabolism.md, /tasks/psionics-effects-telepathy.md]
@@ -42,3 +42,15 @@ The Psurlon scenario passes; all scenarios pass.
 Reason: gate-failed rerun still failed: ds1:ui_portrait_column, ds1:walk_jog_toggle, ds2:ds2_exit_d2rg01
 
 Resolved (2026-12-10): merged main (71cf7238) into the branch, rebuilt; `session.py gate creature-psionic-use --build` passed DS1 16/16 and DS2 12/12 , "finish precheck passed". The three refused scenarios are not in this task's gate set; `harness.py --prove` on them: ds2_exit_d2rg01 PASS on main's game and this build (earlier failure was flaky), ui_portrait_column FAIL on main's game and this build (pre-existing, tracked by [ui-portrait-column-double-click](/tasks/ui-portrait-column-double-click.md)); walk_jog_toggle PASS on this build.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-10)
+
+Reasons: The new scenario `creature_psionic_psurlon` is flaky: in 2 of 7 runs the Psurlon used only 1 power within the 40 s `until GlobalGT("DSUSES","GLOBAL",1)` window (for example seed 958181858, archived run `build/harness/runs/20261210-113950-creature_psionic_psurlon`), so the "at least 2 uses" expect failed. The author must make the scenario pass reliably on this build, for example by expecting at least 1 use, allowing a longer window with a stated reason, or making the draw deterministic, or by fixing the DSCOMBAT power branch if its slow draw rate is a real bug. Then rerun `harness.py --prove creature_psionic_psurlon`, because this verification overwrote `build/prove.json` with NOT PROVEN entries.
+
+- check-done-when: fail - `harness.py creature_psionic_psurlon` failed 2 of the 7 times I ran it on this build, so "the Psurlon scenario passes" does not hold reliably (the `--prove` run gave "this build FAIL expects 5/6" with `DSUSES` at 1 after the 40 s `until`, and four repeats gave PASS, FAIL 5/6 at seed 958181858, PASS, PASS); otherwise `--all` passed DS1 176/177, missing only `ui_portrait_column`, which `--prove` shows failing on main's game too, and DS2 39/39.
+- check-scenarios: pass - `creature_psionic_psurlon` uses `do` only to set up (create the Psurlon, make it hostile, empty its pool), and its key expect reads the GLOBAL DSUSES/DSU<id> counters that only the translated DSCOMBAT power branch raises, which is why main's game fails it at 5/6.
+- check-loosened: pass - `git diff main...HEAD -- tests/` only adds the new `creature_psionic_psurlon.json` and changes no existing expect, wait or timeout.
+- check-todo-delta: n/a - the branch changes no `tools/ds1_*`/`ds2_*` translator or script patch, only the port-authored `dscombat.py`, `actors.py` and `DSCOMBAT.baf` generation.
+- check-followups: pass - the only task the branch files, `creature-psionic-check-range` (power check, half cost on a fail, range gate), is outside this task's "Done when".
