@@ -1,15 +1,21 @@
 r"""Install Dark Sun for GemRB from the user's own copy of the game: verify -> Stage A (extract) -> Stage B (compile).
 
-usage: install.py --game ds1|ds2 --source "<game dir>" [--gemrb "<GemRB dir>"] [--no-fetch] [--gemrb-archive FILE]
+usage: install.py [--game ds1|ds2] [--source "<game dir>"] [--gemrb "<GemRB dir>"] [--no-fetch] [--gemrb-archive FILE]
                   [--ds2 "<DS2 dir>" | --ds1 "<DS1 dir>"] [--work <dir>] [--out <dir>] [--stage all|a|b] [--res WxH]
-                  [--no-verify] [--fluidsynth <fluidsynth.exe>] [--opl-music]
+                  [--no-verify] [--fluidsynth <fluidsynth.exe>] [--opl-music] [--[no-]shortcut]
+
+A player runs it with no path options: the games are found (gamedirs.detect: GOG registry and default folders, then
+every Steam library), GemRB is found or fetched, the game goes to the per-user folder (paths.user_data_dir()) and a
+desktop / Start-menu shortcut is made (shortcut.py). Running it again updates the game in place; the saves
+(<out>/saves, saves-ds2) are kept. In a git checkout (dev) --out / --work keep their dsport/build, dsport/work
+defaults and no shortcut is made unless --shortcut.
 
 --game     ds1 (default): Shattered Lands, launched with <out>/darksun-ds1.cfg; ds2: Wake of the Ravager
            (build_ds2.py's Stage A, then Stage B into <out>/ds2), launched with <out>/darksun-ds2.cfg, its own
            cache-ds2, saves-ds2 and gui-ds2. Both can go into the same --work and --out.
 --source   the --game install (GOG: the folder with DSUN.EXE, GPLDATA.GFF, RGN*.GFF; Steam: games\Dark Sun-ENG /
            games\Dark Sun 2 or the "Dungeons & Dragons Dark Sun Series" folder, whose GAME\DARKSUN / GAME\RAVAGER
-           is used)
+           is used). Default: detected (gamedirs.detect); --ds2 / --ds1 too
 --gemrb    a stock GemRB install, at least gemrb_fetch.MIN_GEMRB; nothing is written into it. The Windows zip folder
            (gemrb.exe, plugins/, GUIScripts/, demo/), a Linux prefix (/usr, /usr/local: bin/gemrb, lib/gemrb/plugins,
            share/gemrb) or the macOS gemrb.app (or the folder holding it); paths.gemrb_layout tells them apart.
@@ -22,10 +28,10 @@ usage: install.py --game ds1|ds2 --source "<game dir>" [--gemrb "<GemRB dir>"] [
            portraits are offered too
 --ds1      with --game ds2: the DS1 install, needed for Stage B for now (the psionic power costs are read from DS1's
            DSUN.EXE: ds2-psionic-costs); DS1's portraits are offered too
---work     intermediate files (default dsport/work): <work>/extract/<game>/records (item/monster records),
+--work     intermediate files (default dsport/work; a release: <per-user folder>/work): <work>/extract/<game>/records (item/monster records),
            <work>/<game>/src (the plaintext sources, Stage A), <work>/<game>/merged (src + patches, Stage B)
 DS2 has no music yet (ds2-music-area-wiring): --fluidsynth and --opl-music only matter for ds1.
---out      the playable game and its cfg (default dsport/build); launch: <gemrb binary> -c <out>/darksun-ds1.cfg
+--out      the playable game and its cfg (default dsport/build; a release: the per-user folder); launch: <gemrb binary> -c <out>/darksun-ds1.cfg
 --res      play resolution (default: the desktop's aspect at height 1080, fullscreen, see tools/resolution.py)
 --fluidsynth  FluidSynth to render the music with (default: on PATH, or fetched by tools/fetch_fluidsynth.py
            on Windows); its instruments are Windows' gm.dls, else the free GeneralUser GS soundfont (fetched)
@@ -52,6 +58,11 @@ KNOWN = {'ds1': {                                          # GOG Dark Sun: Shatt
 }}
 GEMRB_DATA_NEEDS = ('GUIScripts', os.path.join('GUIScripts', 'demo'), 'demo',   # below paths.GEMRB_DATA
                     os.path.join('demo', 'dialog.tlk'), os.path.join('demo', 'override'))
+
+
+def is_dev_checkout():
+    """True in a git checkout of dsport (main or worktree: .git folder or file), False in an unpacked release."""
+    return os.path.exists(os.path.join(os.path.dirname(HERE), '.git'))
 
 
 def find(d, name):
@@ -143,16 +154,30 @@ def main(argv):
     ap.add_argument('--no-verify', action='store_true')
     ap.add_argument('--fluidsynth')
     ap.add_argument('--opl-music', action='store_true')
+    ap.add_argument('--shortcut', action=argparse.BooleanOptionalAction, default=None)
     a = ap.parse_args(argv)
+    sys.path.insert(0, HERE)
+    import gamedirs, paths
+    player = not is_dev_checkout()
+    if player:                     # a release: the game and its sources go to the per-user folder, not the release's
+        a.out = a.out or paths.user_data_dir()
+        a.work = a.work or os.path.join(paths.user_data_dir(), 'work')
+    if a.shortcut is None:
+        a.shortcut = player
+    other = 'ds2' if a.game == 'ds1' else 'ds1'          # the other game: only its portraits are used
+    for opt, game, need in (('source', a.game, a.stage != 'b'), (other, other, True)):
+        if need and not getattr(a, opt):
+            found = gamedirs.detect(game)
+            if found:
+                print(f'--{opt}: found {game.upper()} at {found}')
+                setattr(a, opt, found)
     if a.stage != 'b' and not a.source:
-        ap.error('--source is needed for Stage A')
+        ap.error(f'no {a.game.upper()} install found (GOG or Steam): give --source "<its folder>"')
     if a.res and not (len(a.res.lower().split('x')) == 2 and all(p.isdigit() for p in a.res.lower().split('x'))):
         ap.error('--res must look like 1366x768')
-    other = 'ds2' if a.game == 'ds1' else 'ds1'          # the other game: only its portraits are used
     if getattr(a, other) and a.source and os.path.normcase(os.path.abspath(getattr(a, other))) == \
             os.path.normcase(os.path.abspath(a.source)):
         ap.error(f'--{other} is the other game\'s folder; --source is the {a.game.upper()} one')
-    sys.path.insert(0, HERE)
     if a.game == 'ds2' and a.stage != 'a' and not a.ds1:
         # pregens.psi_costs reads the 34 powers' PSP costs from DS1's DSUN.EXE (DS2's table is elsewhere and laid
         # out differently: ds2-psionic-costs), so the DS2 game cannot be compiled without a DS1 install yet
@@ -203,6 +228,10 @@ def main(argv):
     if a.stage != 'a':
         build_game.compile_game(lay)
         print(f'done: {launch_command(paths.GEMRB_BIN, lay.cfg)}')
+        if a.shortcut:
+            import shortcut
+            for p in shortcut.make(a.game, paths.GEMRB_BIN, lay.cfg):
+                print(f'shortcut: {p}')
 
 
 if __name__ == '__main__':
