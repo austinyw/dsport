@@ -63,6 +63,10 @@ def unix_targets(game, home=None, platform=None, env=None):
     return out
 
 
+# The Windows launcher starts in the cfg's folder, not GemRB's: a released GemRB (0.9.5) makes CachePath with
+# _wmkdir on each prefix, starting with the bare drive "X:", which is EEXIST only when the process's current folder is
+# on drive X (else EACCES, "Unable to create cache directory"). The cache sits beside the cfg, so its drive then
+# always matches, even with GemRB on C: and the game on D: (upstream gemrb#2625 fixes the engine side).
 def make(game, binary, cfg, dirs=None):
     """Create or update game's launchers; returns their paths. A failure only warns (the game is installed).
     dirs: folders for the launchers instead of the desktop and Start menu / applications folder (the selftest's
@@ -75,7 +79,7 @@ def make(game, binary, cfg, dirs=None):
     try:
         if os.name == 'nt':
             env = dict(os.environ, DS_LNK_NAME=TITLES[game], DS_LNK_BIN=binary, DS_LNK_DIRS='|'.join(dirs or ()),
-                       DS_LNK_ARGS=subprocess.list2cmdline(['-c', cfg]), DS_LNK_DIR=os.path.dirname(binary))
+                       DS_LNK_ARGS=subprocess.list2cmdline(['-c', cfg]), DS_LNK_DIR=os.path.dirname(cfg))
             r = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', _PS], env=env,
                                capture_output=True, text=True, check=True)
             return [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]
@@ -125,7 +129,7 @@ def selftest():
                                 '$l.TargetPath; $l.Arguments; $l.WorkingDirectory'],
                                env=dict(os.environ, P=made[0]), capture_output=True, text=True, check=True)
             got = r.stdout.splitlines()
-            assert got == [binary, f'-c "{cfg}"', os.path.dirname(binary)], got
+            assert got == [binary, f'-c "{cfg}"', os.path.dirname(cfg)], got   # cfg's folder: see make()
     print('shortcut selftest: ok')
 
 
