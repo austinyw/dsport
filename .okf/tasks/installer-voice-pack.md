@@ -49,5 +49,5 @@ Checked in the worktree: the download is 200 and matches the hash; `--voices` co
 and leaves no file; `build_game.install_voices` makes 21 clips from the downloaded zip (the dev build's count).
 Packaging: `tools/release/freeze_installer.py` copies only `tools gemrb patches COPYING LICENSES README.md`, so
 `extract/`, `work/` and the zip never reach the release (build_game.py needed no change).
-Not run: a full clean player `install.py` (both games' Stage A+B from the GOG copies); the suite gate built the dev
-games with `pc_voice_sets` / `chargen_rules`.
+Not run: a full clean player `install.py` (both games' Stage A+B from the GOG copies) and `pc_voice_sets` on it; `session.py gate`
+said no game needs a receipt, so no scenario ran in this task.
