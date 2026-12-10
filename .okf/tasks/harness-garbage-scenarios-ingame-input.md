@@ -25,7 +25,7 @@ generated:
 ## Context
 - `harness.py` `ingame_input` / `video_mode`: a scenario's `"input": "window"` keeps the hidden desktop.
 - `harness_aim_view` (this parent) covers the `view` branch deterministically with `"aim": "view"`. It does not cover the window shift.
-- Check: run `harness_aim_garbage` and read its click event's `aim` (expected `mouse` now).
+- Checked 2026-12-10: `harness_aim_garbage` ran with `video dummy (no step needs the window, input in game)` and passed, and its click event was `aim: mouse`, raw = est = [3012, 3939], no `leave`.
 
 ## Done when
 The garbage scenarios fail when the `leave` shift is removed again, or they are retired with the reason recorded.

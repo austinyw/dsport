@@ -1,5 +1,6 @@
 {
   "name": "harness_aim_view",
+  "covers_existing": "a harness self-test: --prove runs main's game with this build's DSHarness, so it passes there too; without the step key the same scenario fails ['mouse', 'mouse'] (task harness-aim-view-path-test)",
   "about": "Harness check (harness-aim-view-path-test): step key \"aim\": \"view\" makes DSHarness.Aim treat the mouse point as SDL's garbage, so it waits for settle (3 s) and aims from ViewCentre's estimate. In-game input has no garbage, so the suite never ran this path otherwise. Both clicks are by D1RG26's left edge (6080x4736 px), where the estimate's left clamp (64 px past the edge) holds: serf DS66_3 at (336, 1296) has the same talk as talk_click_serf's DS66_4 (G0600001), then a walk click 120 px from the edge; a probe checks the PC got there. DSHarness.S['aims'] must show view for both.",
   "start": {
     "area": "D1RG26",
