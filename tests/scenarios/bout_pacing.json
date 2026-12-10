@@ -90,6 +90,10 @@
       "timeout": 150000
     },
     {
+      "py": "import GemRB\nprint('DSHARNESS bout winner', 'Celgor' if GemRB.EvaluateString('Dead(\"DS171\")') else 'rampager')",
+      "label": "print the winner (run.log DSHARNESS line), to count Celgor's wins over runs (creature-spell-area-score)"
+    },
+    {
       "expect": "Global(\"DSBOUT\",\"GLOBAL\",2)",
       "label": "the bout ends by itself (one side dead)"
     },
