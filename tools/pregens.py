@@ -5,8 +5,9 @@ HP/THAC0/save tables, profs/profsmax/weapprof, skills), so a pregen is what the 
   DSPG<p><m>.CRE   party p (1-5), member m (1-4); template: the GemRB demo's protagon.cre (PC animation)
   DSPS<id>.SPL     a psionic power as an innate SPL (id = DS1 SPIN id): spells.PSIONICS' effects, else a stub
   DSPARTY.2DA      party rows 1..5: NAME_REF (the picker's title)
-  DSPREGEN.2DA     member rows: PARTY, CRE, DESC_REF (picker line), PSI1..PSIn (SPLs SetupGame.py teaches; n = 3, or
-                   the most powers a DS2 roster member knows)
+  DSPREGEN.2DA     member rows: PARTY, CRE, DESC_REF (picker line), PSP (the member's `psp`: its PSP maximum, which
+                   SetupGame.py gives DSPsionics.SetMaxPSP; 0: DS1's formula), PSI1..PSIn (SPLs SetupGame.py
+                   teaches; n = 3, or the most powers a DS2 roster member knows)
 The CRE carries race, class (multi = the combo row; dual = the pair's row and MC_WAS of the old class), kit,
 gender, alignment, abilities, levels, XP, HP, THAC0, saves, portraits, thief skills and proficiency stars
 (opcode 233 effects). A rule broken in parties.txt stops the build with the member's name.
@@ -179,6 +180,7 @@ def build(m, R, where, game='ds1'):
     words = [w for _r, w in m.get('items', [])]
     need(len(set(words)) == len(words) and all(0 <= w < 37 for w in words), 'items: one per CRE slot word')
     need(0 < m.get('hp_now', 1) <= m.get('hp', 255), 'hp_now: 1 up to hp')
+    need(0 <= m.get('psp', 0) <= 1023, 'psp: 0 up to 1023')   # DSPsionics.MASK
     # XP and levels (DS1 creation: STARTXP, shared evenly by a multi-class; a dual's old class keeps its level)
     keys = [rules._engine_key(k) for k in keys]
     if 'levels' in m:                    # stored levels and XP: DS2's roster (CHARSAVE.GFF CHAR +0, +30..32),
@@ -276,6 +278,20 @@ def describe(m, f, strref):
 WEAPON_WORD = 9                         # CRE slot word of weapon slot 0 (items.WEAPON_WORD)
 
 
+def portrait(m, have, game='ds1'):
+    """The base name a member's CRE gets: its `portrait`, or in the DS1 game its `portrait_ds1` when the override
+    holds no <portrait>L.bmp (an install without DS2 has no D2P faces; installer-ds1-only-pregen-portraits).
+    have = the override's file names, upper case."""
+    p = m['portrait']
+    if game == 'ds1' and p.startswith('D2P'):
+        assert m.get('portrait_ds1', '').startswith('D1P'), \
+            f'{m["name"]}: a D2P portrait needs a portrait_ds1 (D1Pnnn) for a DS1 install without DS2'
+        if p + 'L.BMP' not in have:
+            p = m['portrait_ds1']
+    assert p + 'L.BMP' in have, f'{m["name"]}: no {p}L.bmp in the override'
+    return p
+
+
 def make_cre(template, m, f, name_ref, script_name):
     b = bytearray(template)
     struct.pack_into('<iiI', b, 0x08, name_ref, name_ref, f['mc'])
@@ -371,21 +387,40 @@ def ds2_roster(charsave):
 
 
 NO_PSP_TEXT = 'Insufficient PSPs'      # DS1's message 0x612 (DSUN.EXE file 0x48f72 "Insufficient psps")
-PSI_REC_SEG = 0x3FB9                   # DS1 power records: 3FB9:0000 + 8 x (id - 139); +1 cost, +2 maintenance
-                                       # (99 = none); .okf/gameplay/psionics.md "Using a power"
+# power records in each game's DSUN.EXE: (segment, record size); +1 cost, +2 maintenance (99 = none);
+# .okf/gameplay/psionics.md "Using a power". DS1: 3FB9:0000 + 8 x (id - 139). DS2 (ds2-psionic-costs): 3-byte
+# records at 426F:0000 (file 0x478F0), the same 34 costs and maintenances as DS1's. Byte +0 (both games, the same
+# 34 values): the power check's ability (low 3 bits, 0 Str .. 5 Cha) and signed modifier (high 5 bits)
+PSI_REC = {'ds1': (0x3FB9, 8), 'ds2': (0x426F, 3)}
 
 
-def psi_costs(exe=None):
-    """-> {power id: (cost, maintenance)} from DS1's DSUN.EXE power records; maintenance 99 (none) -> -1.
+def psi_costs(game='ds1', exe=None):
+    """-> {power id: (cost, maintenance, check ability 0..5, check modifier)} from `game`'s DSUN.EXE power records;
+    maintenance 99 (none) -> -1.
     Enhanced Strength (154) and Domination (159, 160) cost by Str / the target's level: DSPsionics.py."""
     import creature_spells
-    b = open(exe or creature_spells.exe_path(), 'rb').read()
-    base = struct.unpack_from('<H', b, 8)[0] * 16 + PSI_REC_SEG * 16
+    b = open(exe or creature_spells.exe_path(game == 'ds2'), 'rb').read()
+    seg, size = PSI_REC[game]
+    base = struct.unpack_from('<H', b, 8)[0] * 16 + seg * 16
     out = {}
     for sid, *_ in PSI_LIST:
-        cost, maint = b[base + 8 * (sid - 139) + 1], b[base + 8 * (sid - 139) + 2]
-        out[sid] = (cost, -1 if maint == 99 else maint)
-    assert out[139] == (18, -1) and out[144] == (7, 5) and out[172] == (1, 0), out   # psionics.md table
+        score, cost, maint = b[base + size * (sid - 139):base + size * (sid - 139) + 3]
+        out[sid] = (cost, -1 if maint == 99 else maint, score & 7, ((score >> 3) ^ 16) - 16)
+    # psionics.md table: Detonate Con-3, Superior Invisibility Int-5, Thought Shield Wis-3
+    assert out[139] == (18, -1, 2, -3) and out[144] == (7, 5, 2, -3) and out[162][2:] == (3, -5) \
+        and out[172] == (1, 0, 4, -3), out
+    return out
+
+
+def psi_fail_spl(b):
+    """The power `b` (SPL bytes) without its effects: the ready copy DSPsionics.py gives a power whose next power
+    check fails (same name, icon, target and projectile; a failed check pays half and nothing happens)."""
+    s = bytearray(b)
+    ext, n = struct.unpack_from('<IH', s, 0x64)
+    for i in range(n):
+        struct.pack_into('<H', s, ext + 0x28 * i + 0x1E, 0)    # the ability's effect count
+    struct.pack_into('<H', s, 0x70, 0)                          # casting effects
+    return bytes(s)
     return out
 
 
@@ -408,15 +443,17 @@ def compile(src, ovr, template, strref, game='ds1'):
     # the SPLs SetupGame.py teaches: psionic powers (DS2's psionicists know 18), then the wizard spellbook (DS2)
     learn = [[[f'DSPS{x}' for x in f['psi']] + [spells.resref(s) for s in f['book']] for f in fs] for fs in built]
     psi_max = max([PSI_MAX] + [len(x) for xs in learn for x in xs])
-    mrow = ['2DA V1.0', '*', ' ' * 8 + 'PARTY  CRE       DESC_REF  ' + '  '.join(f'PSI{i + 1}    ' for i in range(psi_max))]
+    mrow = ['2DA V1.0', '*', ' ' * 8 + 'PARTY  CRE       DESC_REF  PSP  ' + '  '.join(f'PSI{i + 1}    ' for i in range(psi_max))]
+    have = {n.upper() for n in os.listdir(ovr)}
     for p, (title, members) in enumerate(parties, 1):
         assert len(members) == PARTY_SIZE, f'party {p}: {len(members)} members'
         prow.append(f'{p:<8}{strref(title)}')
         for i, (m, f) in enumerate(zip(members, built[p - 1]), 1):
+            m = dict(m, portrait=portrait(m, have, game))
             cre = f'DSPG{p}{i}'
             open(os.path.join(ovr, cre + '.CRE'), 'wb').write(make_cre(template, m, f, strref(m['name']), cre))
             psi = learn[p - 1][i - 1] + ['*'] * (psi_max - len(learn[p - 1][i - 1]))
-            mrow.append(f'P{p}M{i:<6}{p:<7}{cre:<10}{strref(describe(m, f, strref)):<10}' +
+            mrow.append(f'P{p}M{i:<6}{p:<7}{cre:<10}{strref(describe(m, f, strref)):<10}{m.get("psp", 0):<5}' +
                         ''.join(f'{x:<9}' for x in psi))
     # clean empty PC template for custom chargen
     open(os.path.join(ovr, 'DSBASE.CRE'), 'wb').write(make_base_cre(template))
@@ -428,15 +465,17 @@ def compile(src, ovr, template, strref, game='ds1'):
     # all 34 DS1 psionic powers as stub innate SPLs + DSPSION.2DA for chargen and DSPsionics.py (PSP cost and
     # maintenance), and DSPSPOOL.2DA: the strrefs DSPsionics.py prints
     psi_rows = []
-    costs = psi_costs()
+    costs = psi_costs(game)
     for sid, name, disc, desc in PSI_LIST:
         spl_name = f'DSPS{sid}'
         nref = strref(name.title())
         dref = strref(desc)
-        open(os.path.join(ovr, spl_name + '.SPL'), 'wb').write(psi_spl(sid, nref, dref, game))
+        b = psi_spl(sid, nref, dref, game)
+        open(os.path.join(ovr, spl_name + '.SPL'), 'wb').write(b)
+        open(os.path.join(ovr, spl_name + 'F.SPL'), 'wb').write(psi_fail_spl(b))   # DSPsionics.py: a failed check
         psi_rows.append((name.replace(' ', '_'), [spl_name, nref, disc, dref, *costs[sid]]))
     open(os.path.join(ovr, 'DSPSION.2DA'), 'w', newline='\r\n').write(
-        rules._table(['SPL', 'NAME_REF', 'DISCIPLINE', 'DESC_REF', 'COST', 'MAINT'], psi_rows, '*'))
+        rules._table(['SPL', 'NAME_REF', 'DISCIPLINE', 'DESC_REF', 'COST', 'MAINT', 'ABILITY', 'MOD'], psi_rows, '*'))
     open(os.path.join(ovr, 'DSPSPOOL.2DA'), 'w', newline='\r\n').write(
         rules._table(['STRREF'], [('NO_PSP', [strref(NO_PSP_TEXT)])], '*'))
     open(os.path.join(ovr, 'DSPARTY.2DA'), 'w').write('\n'.join(prow) + '\n')

@@ -25,7 +25,7 @@ from ie_restype import RES_BMP
 COL_W = 150            # mockup A: the portrait column's width
 BOTTOM = 230           # mockup A: the bottom panel's height (log + action bar), left free
 TOP = 16               # first slot's top
-FRAME_W, FRAME_H = 96, 94   # DSUPFRM: BMP 12000 (48x47) at 2x
+FRAME_W, FRAME_H = 96, 94   # DSUPFRM's size, set by Open (DSUIMix.PortraitFrameSize: DS1 96x94, DS2 73x73)
 LINE_H = 18            # the HP line under the frame
 GAP = 14               # between slots, at most (less when the column is short: 720 px screens)
 LABEL_BASE = 200       # HP line label of PC n: LABEL_BASE + n; the portrait button of PC n: n - 1
@@ -51,7 +51,8 @@ def Slots():
 def Face(pc):
 	"""-> the PC's face picture (a sprite or resref) for the frame, or "" for none. DS1 small portraits
 	(D1Pnnn S) are 32x32, so its 2x picture (D1PnnnM, 64x64, the mockup's) fills the frame's opening;
-	DS2's are 72x72 already (portraits.py)."""
+	DS2's are 72x72 already (portraits.py). Either fits either game's frame: the frame, drawn on top, covers the
+	face's outer 4-9 px (DS1's frame opening is 64x64, DS2's 55x57: its own faces overlap it in the original)."""
 	port = GemRB.GetPlayerPortrait(pc, 1)
 	if not port:
 		return ""
@@ -124,6 +125,8 @@ def Open():
 		return win
 	sw, sh = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
 	h = sh - BOTTOM
+	global FRAME_W, FRAME_H
+	FRAME_W, FRAME_H = DSUIMix.PortraitFrameSize()
 	n = Slots()
 	slot = FRAME_H + LINE_H
 	gap = min(GAP, (h - DSUIMix.RIM - TOP - n * slot) // max(1, n - 1))

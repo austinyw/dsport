@@ -29,8 +29,8 @@
 #          IE slot, so the piece rides in the pack, word 21, and its AC is in `ac`), shield 2, the best melee weapon in
 #          weapon word 9 (selected, as actors.carried_items), the other weapons 10, 11. Task ds2-default-party-start-state.
 # ac       base AC before the worn items: the combat block's +0x12 (10; thri-kreen 5) less the leg armour's AC
-# psp      the record's +12 (= combat block +2), the PSI the captures show (96 31 33 27); not used yet: the port
-#          has no PSP stat until psionics-psp-pool (follow-up ds2-pregen-psp)
+# psp      the record's +12 (= combat block +2), the PSI the captures show (96 31 33 27): the PSP maximum,
+#          dspregen.2da PSP -> SetupGame.py -> DSPsionics.SetMaxPSP, the pool starting full (ds2-pregen-psp)
 # hp_now   current HP when it is below max: Thy'rokh starts at 47 of 72 in DS2 (captures "Default party"); the
 #          66-byte record stores 72 at +8 and the combat block 72 at +0, so where DS2 takes 47 from is not known
 
