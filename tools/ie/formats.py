@@ -465,6 +465,7 @@ def apr_code(halves):
 
 FX_SET_STAT, IE_DONOTJUMP, DNJ_UNHINDERED = 0x13E, 75, 2         # GemRB Stat:SetStat; Actor.h DNJ_*
 FX_PROFICIENCY = 0xE9                                             # param1 stars, param2 proficiency stat
+FX_NO_BACKSTAB = 0x124        # Protection:Backstab; param2 1 sets IE_DISABLEBACKSTAB 175 (fx_no_backstab_modifier)
 
 
 # ---------------------------------------------------------------- STO V1.0 (BG2 layout, 0x9C header)
