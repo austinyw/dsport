@@ -281,6 +281,7 @@ class InitBuilder:
         here = {d.oid for _w, grp, _t in getattr(ar, 'door_groups', []) for d in grp}
         # core.door_of: object id -> (its ARE door, placed in this region), or None
         env0['_door'] = lambda oid: (lambda ref: ref and (ref, oid in here))(self.ctx.door(oid))
+        env0['_scenery'] = lambda oid: oid in scenery_ids(self.ctx, self.rid)   # core.scenery_of
         env0['_mirror'] = self.ctx.range_mirror      # core.mirror_formula: party-to-creature RANGE
         env0.update(self.seed)
         fresh, resets = {}, []
@@ -1531,6 +1532,29 @@ def rest_ring_block(ctx, oid):
             f'{walked}  CombatCounter(0)\nTHEN\n  RESPONSE #100\n    RestParty()\nEND\n\n'
             f'{walked}  !CombatCounter(0)\nTHEN\n  RESPONSE #100\n'
             f'    DisplayStringNoName(Myself,{ctx.string_ref(NO_REST_IN_COMBAT)})\nEND\n')
+
+
+def scenery_ids(ctx, rid):
+    """Object ids placed in region `rid` (its ETAB) that are no actor anywhere: not an ARE actor of any area, not
+    a creature a CLONE/TRANSFORM makes or an object a TRANSFORM replaces, not moved by a TELEPORT into a region
+    (ctx.returning), no sensor host (ctx.sensed: an actor named DS<oid>). They become info points and stay in
+    the region, so a script's "is it here" test is a constant (task ds2-info-point-object-guard;
+    InMyArea("DS<oid>") found no actor and was always false). Cached on ctx, but ctx.creatures is read each
+    call (handlers add to it)."""
+    cache = ctx.__dict__.setdefault('_scenery_ids', {})
+    if rid not in cache:
+        a = ctx.areas.get(rid)
+        if a is None or not hasattr(a, 'region'):
+            cache[rid] = frozenset()
+        else:
+            if '_actor_ids' not in ctx.__dict__:     # placed ARE actors (sensor hosts carry -oid: not counted)
+                ctx._actor_ids = {act['oid'] for ar in ctx.areas.values() for act in ar.actors
+                                  if act.get('oid', 0) > 0}
+            busy = ctx._actor_ids | set(getattr(ctx, 'returning', ())) | set(getattr(ctx, 'templates', ())) \
+                | set(getattr(ctx, 'transformed', ())) | set(getattr(ctx, 'sensed', ()))
+            cache[rid] = frozenset(abs(o) for *_xyz, o in a.region.etab if o and abs(o) not in busy)
+    # an info point a dialog TRANSFORMs into another object (ctx.click_host: new -> old) is gone afterwards
+    return cache[rid] - set(ctx.creatures) - set(getattr(ctx, 'click_host', {}).values())
 
 
 def object_boxes(a, scale, oid):

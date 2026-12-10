@@ -1,7 +1,7 @@
 """Stage A for dialogs: GPL talk handlers -> plaintext <src>/dlg/*.d + strings (ctx.tra) + TODO reports.
 Stage B (tools/plain/dsrc.compile_d) turns those into DLG/TLK.
 """
-import collections, gc, json, os, re, sys, zlib
+import collections, gc, json, os, re, struct, sys, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import gff, gpl, gplir, items
 import paths
@@ -47,7 +47,9 @@ class Ctx:
                    if os.path.exists(mons) else {})
         self.usewith = C.scan_usewith(gpldata, self.ft)       # object -> items it reacts to (USEWITH)
         self.clock = C.scan_clock(gpldata, self.ft)           # variable -> offsets compared with the time
-        self.templates = C.scan_templates(gpldata, self.ft)   # objects TRANSFORM/CLONE copy
+        # objects TRANSFORM/CLONE copy; objects a TRANSFORM replaces
+        self.templates, self.transformed = C.scan_transforms(gpldata, self.ft)
+        self.sensed = C.scan_sensed(gpldata, self.ft)          # objects with a sight/attack trigger
         from translate import actions as A                     # and ARENA_BOUT's fighters
         self.templates |= {A.BOUT_CELGOR} | {oid for oid, _, _ in A.BOUT_FOES}
         self.allegiances = {}         # template oid -> {EA} SET_ALLEGIANCE gives it (bafbuild.allegiance_blocks)
@@ -271,6 +273,31 @@ class Ctx:
             self.effects = set()
         self.effects.add(oid)
         return C.effect_name(oid)
+
+    def missile(self, oid):
+        """Missile sprite BAM resref for object `oid` (REQUEST 46), recorded so the build writes it
+        (sprites.missile_bam)."""
+        if not hasattr(self, 'missiles'):
+            self.missiles = set()
+        self.missiles.add(oid)
+        return C.missile_name(oid)
+
+    def missile_fx(self, spell):
+        """DS2 spell record `spell` (RESOURCE.GFF DATA) -> (cast effect OJFF, missile OJFF), each None if the
+        record has none. The missile code (DSUN.EXE ovr24+0x3c) shows word +0xD as an effect object
+        (0xFFFF: none) and flies object 0x1FA4 (8100) + byte +0x10 (0xFF: none), e.g. Fireball 8105, Magic
+        Missile 8109, Disintegrate 8115 (task ds2-missile-visuals)."""
+        if not hasattr(self, '_spell_data'):
+            try:
+                self._spell_data = gff.GFF(gff.game_file(os.path.dirname(self.g.path), 'RESOURCE.GFF'))
+            except OSError:
+                self._spell_data = None
+        g = self._spell_data
+        if g is None or spell not in g.types.get('DATA', {}):
+            return None, None
+        d = g.get('DATA', spell)
+        cast, idx = struct.unpack_from('<H', d, 0xD)[0], d[0x10]
+        return (None if cast == 0xFFFF else cast), (None if idx == 0xFF else 8100 + idx)
 
     def string_ref(self, text):
         """A string used inside an action argument -> '@id' (resolved to a strref by the D compiler)."""
@@ -540,6 +567,10 @@ class _RecordCtx:
         self._log.append(('effect', oid, None))
         return C.effect_name(oid)
 
+    def missile(self, oid):
+        self._log.append(('missile', oid, None))
+        return C.missile_name(oid)
+
 
 def _seed_facing(seed):
     """A start seed -> (the seed without script_dialog's '_facing', core.WALKER_FACING for the dialog build): a
@@ -734,6 +765,8 @@ def _apply_log(ctx, log, tra_list, deltas):
             ctx.trap(args)
         elif kind == 'effect':
             ctx.effect(args)
+        elif kind == 'missile':
+            ctx.missile(args)
     ctx.region = saved_region
     allegiances, usewith_first, bout_regions, opened_stores, click_host = deltas
     if click_host:
