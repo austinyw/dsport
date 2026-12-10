@@ -94,6 +94,33 @@ def SetFullScreen(on):
 	return WriteCfg({"Fullscreen": on})
 
 
+# Difficulty (task difficulty-settings): the DS levels on GemRB's options slider ("Difficulty Level" 0-4,
+# difflvls.2da column = slider + 1; tools/difficulty.py LEVELS: sliders 0 and 1 are both DS Easy).
+# GemRB.SetVar applies it at once (it calls UpdateActorConfig, which re-reads the slider). It is stored in
+# the cfg, not by GemRB.SaveConfig: that writes gem-darksun.ini into the game folder, which every harness
+# run shares and which would shadow the build's darksun.ini from then on; a cfg key has priority over the
+# game ini at start (Interface::InitializeVarsWithINI skips variables the cfg already set).
+DIFFICULTIES = (("Easy", 1), ("Balanced", 2), ("Hard", 3), ("Hideous", 4))
+
+
+def DifficultyIndex():
+	"""The DIFFICULTIES row of the current slider."""
+	slider = _int(GemRB.GetVar("Difficulty Level"), 2)
+	return max(i for i, (_, s) in enumerate(DIFFICULTIES) if s <= max(slider, 1))
+
+
+def DifficultyName():
+	return DIFFICULTIES[DifficultyIndex()][0]
+
+
+def NextDifficulty():
+	"""Switch to the next level (wrapping) now and store it. Returns whether it was stored."""
+	name, slider = DIFFICULTIES[(DifficultyIndex() + 1) % len(DIFFICULTIES)]
+	GemRB.SetVar("Difficulty Level", slider)
+	print("[DSOptions] difficulty %s (slider %d)" % (name, slider))
+	return WriteCfg({"Difficulty Level": slider})
+
+
 def DesktopSize():
 	"""The primary desktop (w, h) in physical pixels, or None (as tools/resolution.py desktop_size, but
 	by GetDeviceCaps DESKTOPHORZRES/DESKTOPVERTRES: SetProcessDPIAware would change GemRB's own window)."""
