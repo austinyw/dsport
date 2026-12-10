@@ -1,0 +1,1439 @@
+{
+ "name": "ds2_submap_areas",
+ "about": "DS2 sub-map areas (task ds2-submap-area-split): build_ds2.split_submaps writes one area D2<region><index> per sub-map of .okf/reference/ds2-sub-maps.md next to the region areas; the party is moved into each of the 119 sub-areas (LeaveAreaLUA to its Entry, the walkable cell nearest the sub-map's centre) and each one loads.",
+ "game": "ds2",
+ "timeout": 360,
+ "steps": [
+  {
+   "wait": 500
+  },
+  {
+   "do": "LeaveAreaLUA(\"D20100\",\"\",[568.354],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D20100\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D20100\")",
+   "label": "the party is in sub-area D20100"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D20101\",\"\",[520.450],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D20101\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D20101\")",
+   "label": "the party is in sub-area D20101"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D20102\",\"\",[568.666],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D20102\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D20102\")",
+   "label": "the party is in sub-area D20102"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D20103\",\"\",[600.498],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D20103\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D20103\")",
+   "label": "the party is in sub-area D20103"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D20104\",\"\",[632.498],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D20104\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D20104\")",
+   "label": "the party is in sub-area D20104"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D20105\",\"\",[2536.2106],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D20105\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D20105\")",
+   "label": "the party is in sub-area D20105"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D20107\",\"\",[760.330],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D20107\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D20107\")",
+   "label": "the party is in sub-area D20107"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23300\",\"\",[1512.1962],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23300\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23300\")",
+   "label": "the party is in sub-area D23300"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23301\",\"\",[1528.474],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23301\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23301\")",
+   "label": "the party is in sub-area D23301"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23302\",\"\",[1528.1962],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23302\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23302\")",
+   "label": "the party is in sub-area D23302"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23400\",\"\",[2344.2346],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23400\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23400\")",
+   "label": "the party is in sub-area D23400"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23401\",\"\",[824.1302],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23401\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23401\")",
+   "label": "the party is in sub-area D23401"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23600\",\"\",[1384.2406],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23600\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23600\")",
+   "label": "the party is in sub-area D23600"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23601\",\"\",[1656.642],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23601\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23601\")",
+   "label": "the party is in sub-area D23601"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23602\",\"\",[1528.570],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23602\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23602\")",
+   "label": "the party is in sub-area D23602"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23603\",\"\",[1528.474],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23603\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23603\")",
+   "label": "the party is in sub-area D23603"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23604\",\"\",[1672.450],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23604\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23604\")",
+   "label": "the party is in sub-area D23604"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23605\",\"\",[1672.534],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23605\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23605\")",
+   "label": "the party is in sub-area D23605"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23606\",\"\",[600.498],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23606\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23606\")",
+   "label": "the party is in sub-area D23606"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23607\",\"\",[1032.450],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23607\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23607\")",
+   "label": "the party is in sub-area D23607"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23608\",\"\",[904.498],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23608\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23608\")",
+   "label": "the party is in sub-area D23608"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23800\",\"\",[472.306],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23800\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23800\")",
+   "label": "the party is in sub-area D23800"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23801\",\"\",[808.822],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23801\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23801\")",
+   "label": "the party is in sub-area D23801"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23802\",\"\",[472.522],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23802\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23802\")",
+   "label": "the party is in sub-area D23802"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23803\",\"\",[472.498],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23803\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23803\")",
+   "label": "the party is in sub-area D23803"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23804\",\"\",[760.738],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23804\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23804\")",
+   "label": "the party is in sub-area D23804"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23805\",\"\",[760.534],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23805\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23805\")",
+   "label": "the party is in sub-area D23805"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23806\",\"\",[472.342],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23806\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23806\")",
+   "label": "the party is in sub-area D23806"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23807\",\"\",[520.498],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23807\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23807\")",
+   "label": "the party is in sub-area D23807"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23808\",\"\",[520.522],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23808\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23808\")",
+   "label": "the party is in sub-area D23808"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23809\",\"\",[1032.390],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23809\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23809\")",
+   "label": "the party is in sub-area D23809"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23810\",\"\",[888.342],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23810\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23810\")",
+   "label": "the party is in sub-area D23810"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23811\",\"\",[856.402],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23811\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23811\")",
+   "label": "the party is in sub-area D23811"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23812\",\"\",[696.342],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23812\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23812\")",
+   "label": "the party is in sub-area D23812"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23813\",\"\",[712.306],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23813\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23813\")",
+   "label": "the party is in sub-area D23813"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23814\",\"\",[776.618],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23814\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23814\")",
+   "label": "the party is in sub-area D23814"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23815\",\"\",[984.306],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23815\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23815\")",
+   "label": "the party is in sub-area D23815"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23816\",\"\",[856.426],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23816\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23816\")",
+   "label": "the party is in sub-area D23816"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23817\",\"\",[568.354],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23817\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23817\")",
+   "label": "the party is in sub-area D23817"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23818\",\"\",[568.450],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23818\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23818\")",
+   "label": "the party is in sub-area D23818"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23819\",\"\",[568.342],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23819\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23819\")",
+   "label": "the party is in sub-area D23819"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23820\",\"\",[584.678],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23820\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23820\")",
+   "label": "the party is in sub-area D23820"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23821\",\"\",[1032.1026],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23821\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23821\")",
+   "label": "the party is in sub-area D23821"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23822\",\"\",[712.786],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23822\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23822\")",
+   "label": "the party is in sub-area D23822"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23823\",\"\",[616.402],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23823\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23823\")",
+   "label": "the party is in sub-area D23823"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23824\",\"\",[472.306],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23824\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23824\")",
+   "label": "the party is in sub-area D23824"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23900\",\"\",[472.306],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23900\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23900\")",
+   "label": "the party is in sub-area D23900"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23901\",\"\",[840.714],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23901\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23901\")",
+   "label": "the party is in sub-area D23901"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23902\",\"\",[3064.570],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23902\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23902\")",
+   "label": "the party is in sub-area D23902"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23903\",\"\",[472.678],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23903\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23903\")",
+   "label": "the party is in sub-area D23903"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23904\",\"\",[472.666],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23904\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23904\")",
+   "label": "the party is in sub-area D23904"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23905\",\"\",[984.378],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23905\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23905\")",
+   "label": "the party is in sub-area D23905"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23906\",\"\",[1000.810],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23906\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23906\")",
+   "label": "the party is in sub-area D23906"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23907\",\"\",[1288.714],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23907\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23907\")",
+   "label": "the party is in sub-area D23907"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23908\",\"\",[472.738],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23908\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23908\")",
+   "label": "the party is in sub-area D23908"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23909\",\"\",[520.522],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23909\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23909\")",
+   "label": "the party is in sub-area D23909"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23910\",\"\",[1176.1242],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23910\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23910\")",
+   "label": "the party is in sub-area D23910"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23911\",\"\",[1224.714],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23911\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23911\")",
+   "label": "the party is in sub-area D23911"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23A00\",\"\",[936.570],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23A00\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23A00\")",
+   "label": "the party is in sub-area D23A00"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23A01\",\"\",[1000.954],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23A01\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23A01\")",
+   "label": "the party is in sub-area D23A01"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23A02\",\"\",[808.618],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23A02\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23A02\")",
+   "label": "the party is in sub-area D23A02"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23A03\",\"\",[616.354],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23A03\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23A03\")",
+   "label": "the party is in sub-area D23A03"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23A04\",\"\",[536.882],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23A04\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23A04\")",
+   "label": "the party is in sub-area D23A04"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23A05\",\"\",[520.354],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23A05\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23A05\")",
+   "label": "the party is in sub-area D23A05"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23A06\",\"\",[1048.438],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23A06\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23A06\")",
+   "label": "the party is in sub-area D23A06"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23A07\",\"\",[1496.858],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23A07\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23A07\")",
+   "label": "the party is in sub-area D23A07"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23A08\",\"\",[600.930],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23A08\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23A08\")",
+   "label": "the party is in sub-area D23A08"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23A09\",\"\",[600.354],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23A09\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23A09\")",
+   "label": "the party is in sub-area D23A09"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23A10\",\"\",[600.378],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23A10\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23A10\")",
+   "label": "the party is in sub-area D23A10"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23A11\",\"\",[1048.1578],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23A11\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23A11\")",
+   "label": "the party is in sub-area D23A11"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23A12\",\"\",[696.834],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23A12\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23A12\")",
+   "label": "the party is in sub-area D23A12"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23B00\",\"\",[504.474],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23B00\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23B00\")",
+   "label": "the party is in sub-area D23B00"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23B01\",\"\",[472.474],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23B01\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23B01\")",
+   "label": "the party is in sub-area D23B01"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23B02\",\"\",[472.474],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23B02\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23B02\")",
+   "label": "the party is in sub-area D23B02"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23B03\",\"\",[984.882],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23B03\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23B03\")",
+   "label": "the party is in sub-area D23B03"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23B04\",\"\",[504.738],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23B04\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23B04\")",
+   "label": "the party is in sub-area D23B04"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23B05\",\"\",[472.474],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23B05\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23B05\")",
+   "label": "the party is in sub-area D23B05"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23B06\",\"\",[504.474],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23B06\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23B06\")",
+   "label": "the party is in sub-area D23B06"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23B07\",\"\",[2136.2298],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23B07\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23B07\")",
+   "label": "the party is in sub-area D23B07"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23C00\",\"\",[696.666],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23C00\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23C00\")",
+   "label": "the party is in sub-area D23C00"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23C01\",\"\",[712.1314],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23C01\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23C01\")",
+   "label": "the party is in sub-area D23C01"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23C02\",\"\",[776.522],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23C02\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23C02\")",
+   "label": "the party is in sub-area D23C02"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23C03\",\"\",[664.378],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23C03\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23C03\")",
+   "label": "the party is in sub-area D23C03"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23C04\",\"\",[808.1242],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23C04\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23C04\")",
+   "label": "the party is in sub-area D23C04"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23C05\",\"\",[664.666],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23C05\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23C05\")",
+   "label": "the party is in sub-area D23C05"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23D00\",\"\",[1000.2298],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23D00\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23D00\")",
+   "label": "the party is in sub-area D23D00"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23E00\",\"\",[3048.1170],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23E00\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23E00\")",
+   "label": "the party is in sub-area D23E00"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23E01\",\"\",[3048.1218],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23E01\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23E01\")",
+   "label": "the party is in sub-area D23E01"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23E02\",\"\",[2056.2346],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23E02\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23E02\")",
+   "label": "the party is in sub-area D23E02"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D23F00\",\"\",[472.450],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D23F00\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D23F00\")",
+   "label": "the party is in sub-area D23F00"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24100\",\"\",[1016.534],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24100\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24100\")",
+   "label": "the party is in sub-area D24100"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24101\",\"\",[2136.1914],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24101\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24101\")",
+   "label": "the party is in sub-area D24101"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24102\",\"\",[2088.1914],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24102\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24102\")",
+   "label": "the party is in sub-area D24102"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24103\",\"\",[664.522],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24103\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24103\")",
+   "label": "the party is in sub-area D24103"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24104\",\"\",[904.882],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24104\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24104\")",
+   "label": "the party is in sub-area D24104"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24105\",\"\",[920.282],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24105\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24105\")",
+   "label": "the party is in sub-area D24105"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24106\",\"\",[648.1026],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24106\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24106\")",
+   "label": "the party is in sub-area D24106"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24107\",\"\",[968.354],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24107\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24107\")",
+   "label": "the party is in sub-area D24107"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24108\",\"\",[728.906],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24108\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24108\")",
+   "label": "the party is in sub-area D24108"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24109\",\"\",[632.1026],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24109\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24109\")",
+   "label": "the party is in sub-area D24109"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24200\",\"\",[2488.2370],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24200\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24200\")",
+   "label": "the party is in sub-area D24200"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24201\",\"\",[968.858],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24201\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24201\")",
+   "label": "the party is in sub-area D24201"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24202\",\"\",[776.450],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24202\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24202\")",
+   "label": "the party is in sub-area D24202"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24203\",\"\",[744.570],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24203\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24203\")",
+   "label": "the party is in sub-area D24203"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24204\",\"\",[568.546],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24204\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24204\")",
+   "label": "the party is in sub-area D24204"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24300\",\"\",[472.330],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24300\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24300\")",
+   "label": "the party is in sub-area D24300"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24301\",\"\",[1640.2010],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24301\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24301\")",
+   "label": "the party is in sub-area D24301"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24302\",\"\",[472.330],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24302\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24302\")",
+   "label": "the party is in sub-area D24302"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24303\",\"\",[472.330],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24303\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24303\")",
+   "label": "the party is in sub-area D24303"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24304\",\"\",[472.330],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24304\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24304\")",
+   "label": "the party is in sub-area D24304"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24305\",\"\",[1640.834],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24305\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24305\")",
+   "label": "the party is in sub-area D24305"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24306\",\"\",[1736.1002],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24306\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24306\")",
+   "label": "the party is in sub-area D24306"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24307\",\"\",[456.330],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24307\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24307\")",
+   "label": "the party is in sub-area D24307"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24308\",\"\",[488.330],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24308\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24308\")",
+   "label": "the party is in sub-area D24308"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24400\",\"\",[1528.2358],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24400\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24400\")",
+   "label": "the party is in sub-area D24400"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24401\",\"\",[1480.1434],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24401\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24401\")",
+   "label": "the party is in sub-area D24401"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24500\",\"\",[1896.2322],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24500\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24500\")",
+   "label": "the party is in sub-area D24500"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24501\",\"\",[1320.2298],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24501\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24501\")",
+   "label": "the party is in sub-area D24501"
+  },
+  {
+   "do": "LeaveAreaLUA(\"D24502\",\"\",[472.522],0)",
+   "time": 100
+  },
+  {
+   "until": "AreaCheck(\"D24502\")",
+   "timeout": 20000
+  },
+  {
+   "expect": "AreaCheck(\"D24502\")",
+   "label": "the party is in sub-area D24502"
+  }
+ ]
+}

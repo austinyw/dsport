@@ -26,7 +26,7 @@ from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, cdimage_intr, cinematics, items
-import dialogui, fonts, loadui, mapflags, music, portraits, rules, startui, storeui, uimixui
+import dialogui, ds2music, fonts, loadui, mapflags, music, portraits, rules, startui, storeui, uimixui
 import buildstamp
 from translate import journal
 from build_game import AVATAR_ROWS, SOURCES, Tlk, compile_game, swap_dir, translate_game
@@ -35,6 +35,35 @@ START_REGION = 0x32      # DS2 opens in region 50 (RGN032.GFF) ...
 START_PX = (1192, 1496)  # ... at these original pixels: DS2 DSUN.EXE file offset 0x1CD71 sets DS:140C/140E/1410
                          # to 50/1192/1496 on a new game, the same code as DS1's DS:117C/117E/1180 (0x2A/488/152)
 SKIP = (0xFF,)           # the scratch region, as in DS1
+# sub-map rects (cells x, y, w, h) the split leaves out of a region: GPL 38@0x0b03's room is reached from the MAS
+# of D2RG01 and D2RG36, but only D2RG36 has the cell doors at 97,14..19 its door IF chain moves the border
+# around (C36610E, C366113, C366213; ds2-submap-area-split, 2026-12-10)
+SUBMAP_DROP = {0x01: {(63, 0, 63, 27)}}
+
+
+def split_submaps(areas, table=None):
+    """One sub-area per DS2 sub-map (submaps.table, .okf/reference/ds2-sub-maps.md) next to each region area.
+
+    The region areas stay whole (every object, the scripts' area names) until ds2-submap-teleports moves the
+    party into the sub-areas; a rect that covers the whole crop is the region area itself. Returns the
+    sub-areas."""
+    if table is None:
+        from translate import submaps
+        table = submaps.table('ds2')
+    out = []
+    for r, area in areas.items():
+        x0, y0, x1, y1 = area.crop
+        whole = (x0 // 16, y0 // 16, x1 // 16, y1 // 16)
+        idx = [i for i, s in enumerate(table.get(r, ())) if tuple(s.rect) not in SUBMAP_DROP.get(r, ())]
+        rects = [table[r][i].rect for i in idx]
+        if all(x <= whole[0] and y <= whole[1] and x + w >= whole[2] and y + h >= whole[3] for x, y, w, h in rects):
+            continue                                       # no rect, or one that is the whole region (D2RG32)
+        subs, lost = rgn2area.split_submaps(area, rects, [rgn2area.submap_name('D2', r, i) for i in idx])
+        out += subs
+        print(f'  {area.name}: {len(subs)} sub-areas'
+              + (f'; in no sub-map (region area only): {len(lost)} ' + ', '.join(f'{k[:-1]} {n}' for k, n in lost[:8])
+                 + (' ...' if len(lost) > 8 else '') if lost else ''))
+    return out
 
 
 NEW_GAME_LINE = 'DS2INTR49'                                # the global that plays INTR49 once per new game
@@ -93,13 +122,17 @@ def extract(regions=None):
     # UI art (as build_game.extract), all from DS2's own RESOURCE.GFF but the portraits (both sets, as DS1): DS2 has
     # no BMP 3007 or CINE.GFF, so the panel, button and title card are other ids (dialogui.PANELS/BUTTONS,
     # startui.DS2_TITLE; ds2-ui-art-rules); the intro stills, credits and text pages are BMPs too (cinematics.ds2).
-    # Not here yet: music (ds2-music-area-wiring).
     portraits.main(bino, DS1_DATA, DS2_DATA)
     fonts.main(DS2_DATA, bino)
     for write in (dialogui.main, storeui.art, startui.art, uimixui.art, cinematics.ds2):
         write(DS2_DATA, bino)
     sounds = music.sound_effects(DS2_DATA, bino, 'D2S')
-    print(f'  audio: {len(sounds)} sounds (D2S<nnn>.WAV)')
+    # music: DS2's CD tracks as ds2*.mus playlists (tools/ds2music.py) in bin/music (Stage B copies it to the
+    # game's music/), songlist.2da over them; each area gets its region's playlist (ds2-music-area-wiring)
+    playlists = ds2music.write(DS2_DATA, os.path.join(src, 'bin', 'music'))
+    rows, song_idx = ds2music.songlist(playlists)
+    open(os.path.join(bino, 'songlist.2da'), 'w', encoding='ascii', newline='\n').write(rows)
+    print(f'  audio: {len(sounds)} sounds (D2S<nnn>.WAV), {len(playlists)} music playlists')
     speech_lines(bino)
     mapflags.main(bino)
     loadui.main(DS2_DATA, bino)
@@ -123,13 +156,13 @@ def extract(regions=None):
         piles = {o: (items.itm_name(o), charges.get(o, 0)) for o in rgn2area.pickup_ids(g.gpldata, r)
                  if o in itm_ids and o not in ids}
         name, entry, area = rgn2area.convert(g, r, bino, tag='D2', actor_ids=ids, write_are=False, piles=piles)
-        area.songs = [0, 0, 0, 0, 0]                       # DS2 music: ds2-music-area-wiring
+        area.songs = ds2music.area_songs(song_idx, playlists, r)   # region playlist day/night, ds2b2 battle
         ab.add_to_area(area, reg.pal)                       # sprites take the region's palette
         placed += len(area.actors)
         areas[r] = area
         conv.append((name, entry))
     # exits, dialogs, scripts, stores, journal, strings.tra (CRE names included), cell doors: as build_game.extract;
-    # journal.DS2_ENTRIES (DS2's main quest); no music sections (ds2-music-area-wiring) yet; DS2's sounds and portraits
+    # journal.DS2_ENTRIES (DS2's main quest); DS2's sounds and portraits
     # the party figures: DS2's own OJFF 300-313 (ds2-party-figures)
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
                                   item_types=item_types, sound_prefix='D2S', pic_prefix='D2P',
@@ -137,7 +170,9 @@ def extract(regions=None):
     intr = intr_lines(bino)
     if START_REGION in areas:
         new_game_line(src, areas[START_REGION], line=49 in intr)
-    for a in areas.values():
+    subs = split_submaps(areas)
+    print(f'  {len(subs)} sub-map areas')
+    for a in list(areas.values()) + subs:
         areasrc.dump(a, os.path.join(src, 'areas', a.name + '.yaml'))
     open(os.path.join(src, AVATAR_ROWS), 'w').write('\n'.join(avatars) + '\n')
     print(f'  {len(ab.done)} actor types, {placed} actors placed, {n_exits} exits')

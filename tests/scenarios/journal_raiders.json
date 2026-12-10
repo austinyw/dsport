@@ -1,0 +1,13 @@
+{
+  "name": "journal_raiders",
+  "about": "Quest journal (translate/journal.py), the raiders' truce: GF134 (the Mageran raiders stop raiding the caravans; G2150001 @1572 'No more raids.', GPL 215@0x187c) adds the main-section entry 'The Raids End' once. Starts in D1RG29 like journal_alliance.",
+  "start": {"area": "D1RG29", "pos": [2920, 2634], "globals": {"GF134": 0}, "pre_globals": {"DS_AREA": 1042}},
+  "timeout": 60,
+  "steps": [
+    {"wait": 1000},
+    {"journal": "The Raids End", "absent": true, "label": "no raids entry before the flag"},
+    {"do": "SetGlobal(\"GF134\",\"GLOBAL\",1)", "time": 300},
+    {"until": "Global(\"JQRAID\",\"GLOBAL\",1)", "timeout": 3000},
+    {"journal": "The Raids End", "section": "main", "label": "raids entry added"}
+  ]
+}
