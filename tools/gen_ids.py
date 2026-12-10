@@ -76,7 +76,10 @@ EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)',
                  408: 'PlaySoundNotRanged(S:Sound*)',
                  # GemRB BitGlobal (Actions.cpp, HandleBitMod): Mode 2 = OR, 4 = NAND (globals.h BitOp).
                  # GPL `v = v | k` / `v = v &~ k` (C.bit_set_actions; DS2 gate flags like gnum[84])
-                 409: 'BitGlobal(S:Name*,S:Area*,I:Value*,I:Mode*)'}
+                 409: 'BitGlobal(S:Name*,S:Area*,I:Value*,I:Mode*)',
+                 # GemRB Deactivate (BG2 147; Actions.cpp: Scriptable::Hide): a TELEPORT to storage region 255
+                 # of an object that comes back later (actions.map_action TELEPORT; Activate shows it again)
+                 410: 'Deactivate(O:Object*)'}
 
 
 def triggers():
