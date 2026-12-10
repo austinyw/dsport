@@ -1,6 +1,7 @@
 {
   "name": "talk_as_pc",
   "about": "A talk step with \"pc\": 2 speaks as Player2 (task harness-talk-as-pc). The step runs ActionOverride(npc,StartDialogNoSet(Player2)); BeginDialog swaps a party target in as the speaker, so Notaku's (DS264, D1RG07, G1570001) LastTalkedToBy is Player2. Player2 is made female (IE_SEX 35 = 2) while Player1 stays male, so Gender(LastTalkedToBy(LastTalkedToBy(Player2)),2), the form DS1 dialogs use as Gender(LastTalkedToBy,...), tells the two apart.",
+  "proves_driver": true,
   "start": {
     "area": "D1RG07",
     "pos": [3000, 3900],
