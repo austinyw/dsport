@@ -7,8 +7,9 @@ task_state: done
 priority: 6
 size: S
 depends_on: []
-touches: [tools/translate/actions.py]
+touches: [tools/translate/actions.py, tools/gen_ids.py, gemrb/override/action.ids]
 tags: [translation, ds1, todo-gap]
+verify: [money_computed]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-04T12:00:00Z
@@ -30,5 +31,3 @@ The group shrinks (before/after count from `tools/todo_summary.py ds1` in the re
 
 ## Result
 **Result (agent, 2026-12-10):** money/xp gap 15 → 1 unique DS1 sites (main's `work/ds1/src/todo` vs this build; left: `AWARD(gname[6], lnum[4] * 75)`, GPL 210, a product). `CHANGE_MONEY(var)` → `GiveObjectGoldGlobal(var,"GLOBAL",Myself)` + `GivePartyGoldGlobal(var,"GLOBAL")` (new action.ids 411: GemRB's Give*PartyGold* run by an actor caps at that actor's gold, 0 on our CREs); `var * -1` negates into `DSGOLD` first; `AWARD(who, var)` → `AddExperiencePartyGlobal`. Found on the way: every constant `GivePartyGold(n)` in a dialog gave nothing (the same cap); constants now use `GiveGoldForce(n)`. Scenario `money_computed` (actor and area senders, positive, negative, constant, xp): PASS.
-
-verify: [money_computed]
