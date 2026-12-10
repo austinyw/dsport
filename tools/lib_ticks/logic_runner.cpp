@@ -45,6 +45,8 @@
 #include "ie_stats.h"
 
 #include <windows.h>
+#include <dbghelp.h>
+#pragma comment(lib, "dbghelp.lib")
 
 #include <chrono>
 #include <clocale>
@@ -227,26 +229,48 @@ static void LibInitActors(Map* map)
 	AdoptActors(map);
 }
 
-static bool InstallInitActors()
+// Points the exported gemrb_core.dll function `name` at `target` (x64: a member function's this arrives in rcx,
+// as the replacement's first argument).
+static bool PatchExport(const char* name, void* target)
 {
 	HMODULE coreDll = GetModuleHandleA("gemrb_core.dll");
-	auto* fn = coreDll ? reinterpret_cast<BYTE*>(GetProcAddress(coreDll, "?InitActors@Map@GemRB@@QEAAXXZ")) : nullptr;
+	auto* fn = coreDll ? reinterpret_cast<BYTE*>(GetProcAddress(coreDll, name)) : nullptr;
 	if (!fn) return false;
 	if (fn[0] == 0xE9) { // an incremental-link jump stub: patch the body it jumps to
 		INT32 rel;
 		std::memcpy(&rel, fn + 1, 4);
 		fn += 5 + rel;
 	}
-	// mov rax, LibInitActors; jmp rax (x64: a member function's this arrives in rcx, as LibInitActors' map)
+	// mov rax, target; jmp rax
 	BYTE stub[12] = { 0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xE0 };
-	auto target = reinterpret_cast<ULONG_PTR>(&LibInitActors);
-	std::memcpy(stub + 2, &target, sizeof(target));
+	auto addr = reinterpret_cast<ULONG_PTR>(target);
+	std::memcpy(stub + 2, &addr, sizeof(addr));
 	DWORD old;
 	if (!VirtualProtect(fn, sizeof(stub), PAGE_EXECUTE_READWRITE, &old)) return false;
 	std::memcpy(fn, stub, sizeof(stub));
 	VirtualProtect(fn, sizeof(stub), old, &old);
 	FlushInstructionCache(GetCurrentProcess(), fn, sizeof(stub));
 	return true;
+}
+
+static bool InstallInitActors()
+{
+	return PatchExport("?InitActors@Map@GemRB@@QEAAXXZ", reinterpret_cast<void*>(&LibInitActors));
+}
+
+// Library mode has no WindowManager (core->GetWindowManager() is null), yet GameControl::SetCutSceneMode calls
+// wm->SetCursorFeedback, and BeginDialog calls SetCutSceneMode(false) on every dialog start: a script's dialog
+// (DSNARR's narrator after D1RG27's Zombie dies, range_mirror) crashed the runner. The cursor has no meaning
+// here, so the exported WindowManager::SetCursorFeedback becomes a no-op that reports MOUSE_ALL (0).
+static int LibSetCursorFeedback(void* /*wm*/, int /*feedback*/)
+{
+	return 0;
+}
+
+static bool InstallNoCursor()
+{
+	return PatchExport("?SetCursorFeedback@WindowManager@GemRB@@QEAA?AW4CursorFeedback@12@W4312@@Z",
+		reinterpret_cast<void*>(&LibSetCursorFeedback));
 }
 
 // The area the viewport was last centred in: after a travel, centre it on Player1 in the new area, as the
@@ -381,12 +405,60 @@ static void ExecOnce(void* p)
 // Dialogs crash library mode (BeginDialog -> SetCutSceneMode -> the null WindowManager): run engine code
 // under SEH, so the batch reports the crash instead of dying silently. After one the process state is
 // suspect, so the runner exits and tools/lib_runner.py restarts it with the next scenario.
+// Prints where the exception happened (module+offset and, from the pdbs next to the binaries, function
+// and line) for up to 16 frames, so a crash can be traced without a debugger: "RUN crashframe ...".
+static int CrashFrames(EXCEPTION_POINTERS* ep)
+{
+	HANDLE proc = GetCurrentProcess();
+	SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES);
+	SymInitialize(proc, nullptr, TRUE);
+	CONTEXT ctx = *ep->ContextRecord;
+	STACKFRAME64 frame {};
+	frame.AddrPC.Offset = ctx.Rip;
+	frame.AddrPC.Mode = AddrModeFlat;
+	frame.AddrFrame.Offset = ctx.Rbp;
+	frame.AddrFrame.Mode = AddrModeFlat;
+	frame.AddrStack.Offset = ctx.Rsp;
+	frame.AddrStack.Mode = AddrModeFlat;
+	const auto* rec = ep->ExceptionRecord;
+	std::printf("RUN crashinfo addr=%p", rec->ExceptionAddress);
+	if (rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && rec->NumberParameters >= 2) {
+		std::printf(" %s=%p", rec->ExceptionInformation[0] ? "write" : "read",
+			reinterpret_cast<void*>(rec->ExceptionInformation[1]));
+	}
+	std::printf("\n");
+	for (int i = 0; i < 16; i++) {
+		if (!StackWalk64(IMAGE_FILE_MACHINE_AMD64, proc, GetCurrentThread(), &frame, &ctx, nullptr,
+				SymFunctionTableAccess64, SymGetModuleBase64, nullptr) || !frame.AddrPC.Offset) break;
+		DWORD64 pc = frame.AddrPC.Offset;
+		char modname[MAX_PATH] = "?";
+		DWORD64 base = SymGetModuleBase64(proc, pc);
+		if (base) GetModuleFileNameA(reinterpret_cast<HMODULE>(base), modname, MAX_PATH);
+		const char* mod = std::strrchr(modname, '\\');
+		mod = mod ? mod + 1 : modname;
+		alignas(SYMBOL_INFO) char buf[sizeof(SYMBOL_INFO) + 256] {};
+		auto* sym = reinterpret_cast<SYMBOL_INFO*>(buf);
+		sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+		sym->MaxNameLen = 255;
+		DWORD64 disp = 0;
+		const char* name = SymFromAddr(proc, pc, &disp, sym) ? sym->Name : "?";
+		IMAGEHLP_LINE64 line { sizeof(IMAGEHLP_LINE64) };
+		DWORD ldisp = 0;
+		bool hasLine = SymGetLineFromAddr64(proc, pc, &ldisp, &line);
+		std::printf("RUN crashframe %d %s+0x%llx %s+0x%llx %s:%lu\n", i, mod,
+			static_cast<unsigned long long>(pc - base), name, static_cast<unsigned long long>(disp),
+			hasLine ? line.FileName : "?", hasLine ? line.LineNumber : 0);
+	}
+	std::fflush(stdout);
+	return EXCEPTION_EXECUTE_HANDLER;
+}
+
 static bool Guarded(void (*fn)(void*), void* ctx, DWORD* code)
 {
 	__try {
 		fn(ctx);
 		return true;
-	} __except (*code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+	} __except (*code = GetExceptionCode(), CrashFrames(GetExceptionInformation())) {
 		return false;
 	}
 }
@@ -647,6 +719,10 @@ int main(int argc, char** argv)
 		return 2;
 	}
 	std::printf("RUN initactors patched\n");
+	if (!InstallNoCursor()) {
+		std::fprintf(stderr, "logic_runner: cannot find WindowManager::SetCursorFeedback in gemrb_core.dll\n");
+		return 2;
+	}
 	auto tInit = Clock::now();
 	const char* cfgArgv[] = { "logic_runner", "-c", argv[1] };
 	auto cfg = LoadFromArgs(3, const_cast<char**>(cfgArgv));
