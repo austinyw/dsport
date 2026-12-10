@@ -3,11 +3,12 @@ type: task
 title: 'DS2 sub-map regions: MAP_BORDER and OVERHEAD_MAP (REQUEST 33/34)'
 description: 'DS2 scripts limit the view to a part of a region (REQUEST 33) and switch its automap picture (34); find which regions hold several sub-maps and give them their own bounds in GemRB.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: []
 touches: [tools/translate/actions.py, tools/build_ds2.py]
+verify_none: "planning only (user, 2026-12-07: plan the split as several tasks before coding); no code or game change, the five child tasks carry the scenarios"
 tags: [ds2, translator, areas]
 generated:
   by: claude-code/claude-opus-5-5
@@ -35,6 +36,20 @@ No `MAP_BORDER`/`OVERHEAD_MAP` TODO left in the DS2 build, or each that stays ha
 
 ## Answer (user, 2026-12-07)
 **Option 2: split the multi-sub-map DS2 regions into separate `.ARE` areas**, with DS2's per-room camera bounds and its sub-map pictures as their maps. This brings the cross-area work listed below (the 9 dynamic `lbignum` scripts, intra-region teleports, triggers and object references across the new areas). Plan it as several atomic tasks (e.g. the area split in the build first, then the script rewrites, then REQUEST 33/34) before coding.
+
+## Plan (agent, 2026-12-10)
+What the scripts do, checked in `extract/ds2/gpl/gpl004.gpl`: a sub-map change is always one sequence: `TELEPORT(32766, region, x, y, 0)`, then `REQUEST(34, .., bmp, 0)` (picture), `REQUEST(33, .., origin, size)` (border), `REQUEST(38, .., x, y)` (view), `REQUEST(37, .., 0, 1)` (fade in). The "dynamic" borders are not computed at run time: GPL 4@0x03cd is a `COMPARE(gnum[12])` table that sets `lnum[6..9]` (corners) to constants per case (case 0: cells 1,1..102,97), and 0x0215 turns them into `lbignum[0]/[1]`. So every border can be found at build time, and the TELEPORT target cell decides the sub-map (the rect that contains it). The DS2 build has 4418 `MAP_BORDER`/`OVERHEAD_MAP` TODO lines today (most in `D2RG32.baf` 1716, `D2RG3E` 593, `D2RG4400` 382: the same chunks inlined many times).
+
+Steps, one task each (all `proposed`, `parent: ds2-sub-map-regions`), in order:
+1. [ds2-submap-table](/tasks/ds2-submap-table.md): a build-time table of every region's sub-maps (rect, BMP, entry cells), the COMPARE-table borders resolved; checks rects don't overlap.
+2. [ds2-submap-area-split](/tasks/ds2-submap-area-split.md): build_ds2 writes one `.ARE` per sub-map (tiles, search/height maps, actors, doors, containers, info points by containment).
+3. [ds2-submap-minimaps](/tasks/ds2-submap-minimaps.md): the BMPs 20100+ as each sub-area's map picture; a drawn map for sub-maps without one.
+4. [ds2-submap-teleports](/tasks/ds2-submap-teleports.md): TELEPORT to a sub-map becomes travel to its sub-area; REQUEST 33/34 become nothing (the area is the border), 38 rebased; scenario.
+5. [ds2-submap-cross-area-refs](/tasks/ds2-submap-cross-area-refs.md): script, trigger and object references that now cross sub-areas (MAS init, creatures acted on from another room).
+
+This task ends with the plan; the code work and its "Done when" move to the five tasks.
+
+**Result (agent, 2026-12-10):** planned as five proposed tasks above (the user promotes them); no code change here.
 
 ## Question for the user (answered above)
 How should DS2 sub-map regions handle `MAP_BORDER` (33) and `OVERHEAD_MAP` (34)?

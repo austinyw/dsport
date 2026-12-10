@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at dc808798: **1568** untranslated GPL sites (no change since 89c0f207); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at dc808798: **4403** untranslated GPL sites (no change since 89c0f207); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 754 of 973 tasks done (+8 done, +11 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 755 of 978 tasks done (+9 done, +16 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -51,7 +51,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 music: give each DS2 area its playlists](ds2-music-area-wiring.md) - Once DS2 areas are built, run tools/ds2music.py in the DS2 build and point each area's day/night and battle song slots at its ds2r/ds2x and ds2b playlists; prove it with a scenario. (P5, S)
 * [DS2: the relic experience award at the temple statues](ds2-relic-xp-award.md) - GPL 124@0x033f-0x0456 (each relic placed on a statue) awards experience from lnum[1]/lbignum[0] sums the translator only partly expresses (TODOs @0x0389, @0x03a8, PRINT_NUMBER @0x0408); make the award and its message match DS2. (P5, S)
 * [DS2 REQUEST 23/24/40: add, test and remove conditions](ds2-request-conditions.md) - REQUEST 23 (ADD_CONDITION), 24 (HAS_CONDITION) and 40 (REMOVE_CONDITION) put, test and clear a DS2 condition (35 Afraid, 69 Paralyzed, 70 Petrified, 91 Slowed, ...) on objects; map them onto the condition effects spells.py already builds. (P5, M)
-* [DS2 sub-map regions: MAP_BORDER and OVERHEAD_MAP (REQUEST 33/34)](ds2-sub-map-regions.md) - DS2 scripts limit the view to a part of a region (REQUEST 33) and switch its automap picture (34); find which regions hold several sub-maps and give them their own bounds in GemRB. (P5, M)
 * [DS2: Yuan-ti attack each other around D2RG36/D2RG37](ds2-yuanti-infighting.md) - A short run through D2RG37 and down the hole to D2RG36 logs dozens of "Yuan-ti -> Yuan-ti" attacks with no party involvement; check whether the original has two hostile Yuan-ti groups there or the port sets allegiances wrong. (P5, S)
 * [Creature spell AI: gate the spell roll with HaveAnySpells() now that it works](dscombat-haveanyspells.md) - tools/dscombat.py avoids HaveAnySpells() because 0.9.5 always returned false (upstream-haveanyspells, GemRB #2632); with #2632 on ship-install, decide whether the OR(n) HaveSpellRES gate becomes HaveAnySpells() and drop the workaround comment. (P5, S)
 * [DS1 translation gap: USE/ATTACK/INLOS/LOOK triggers on an area object (28 sites)](gap-area-object-triggers.md) - Triggers registered on an object that becomes the area itself have no GemRB event. (P5, S)
@@ -199,6 +198,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds2
+* [DS2: one GemRB area per sub-map](ds2-submap-area-split.md) - build_ds2 splits each multi-sub-map DS2 region into one .ARE per sub-map rect: tiles, search and height maps, actors, doors, containers and info points by containment. (P5, L, from ds2-sub-map-regions)
+* [DS2 sub-areas: scripts and objects across rooms](ds2-submap-cross-area-refs.md) - After the split, fix what a DS2 region script did across its rooms: MAS init blocks per area, triggers and actions on creatures now in another sub-area, region-wide state. (P5, M, from ds2-sub-map-regions)
+* [DS2 sub-area maps from the OVERHEAD_MAP pictures](ds2-submap-minimaps.md) - Give each DS2 sub-area its map-window picture from RESOURCE.GFF BMPs 20100+ (region*25 + a + 20100), and a drawn map for the sub-maps without one. (P5, S, from ds2-sub-map-regions)
+* [DS2 sub-map table: every region's rooms, borders and pictures](ds2-submap-table.md) - Build-time table of each DS2 region's sub-maps (cell rect from REQUEST 33, picture from REQUEST 34, the TELEPORT cells that enter it), with the COMPARE-table borders resolved. (P5, M, from ds2-sub-map-regions)
+* [DS2: TELEPORT into a sub-map travels to its sub-area](ds2-submap-teleports.md) - Translate TELEPORT to a cell of a split region as travel to the sub-area that holds it; REQUEST 33/34 then need nothing and 38 is rebased; scenario for one room change. (P5, M, from ds2-sub-map-regions)
 
 ### other
 * [Library runner: move creature_equipment to "runner": "lib"](library-runner-creature-equipment.md) - Its D1RG04 StartDialogOverride no longer crashes the runner (SetCursorFeedback no-op from library-runner-death-crash) and it passed once (15 ticks); prove it 3/3 and against a broken expect, then mark it "runner": "lib". (P4, S, from library-runner-death-crash)
@@ -748,6 +754,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 spells: port the effects of the 26 no-effect SPLs and DS2.EXE ranges](ds2-spell-effects.md) - ds2-spell-spl writes 49 DS2 SPLs; 26 (buffs, cures, charms, curses, symbols, walls, Web, Entangle, ...) have no effect yet, and DS2-only spells have no per-level range. (P5, L)
 * [DS2 build: SPL files for the spells DS2 creatures cast](ds2-spell-spl.md) - tools/spells.py writes DSSP<DS1 SPIN id>.SPL for the 18 DS1 set spells only. DS2 ids differ (Ice Storm 46 -> 44, Hold Person 87 -> 137), so the DS2 build needs its own SPLs for the spells in DS2's creature sets. (P5, M)
 * [DS2 build: translate status "Okay" tests (status != 1, == 1, > 1)](ds2-status-okay-tests.md) - DS2 scripts test their own object's status against 1 (Okay) 215 times; core.field_formula only knows DS1's `> 2` = down or dead, so `!= 1` / `== 1` / `> 1` stay untranslatable. (P5, S)
+* [DS2 sub-map regions: MAP_BORDER and OVERHEAD_MAP (REQUEST 33/34)](ds2-sub-map-regions.md) - DS2 scripts limit the view to a part of a region (REQUEST 33) and switch its automap picture (34); find which regions hold several sub-maps and give them their own bounds in GemRB. (P5, M)
 * [DS2: the Temple of the Cosmos statues and the urn sealing](ds2-temple-statues.md) - The four elemental statues in D2RG44/D2RG45 take the relics through area USE triggers (CREATE_USE_TRIGGER objects 2975/2976) that the translator leaves as TODO; translate them so placing the relics seals the urn, then give the journal a real urn-sealed entry. (P5, M)
 * [DS2 REQUEST 39 with a computed line](ds2-transition-line-computed.md) - Translate the 10 DS2 REQUEST 39 sites whose transition line comes from a local (lnum) instead of a literal. (P5, S)
 * [Scenario follow_clone fails "232 walked up to the party" under load](follow-clone-flaky.md) - follow_clone failed 1 of 3 full harness --all -j4 runs on 2026-12-03 (expects 4/7, UNTIL timeout Global("FTNEAR","GLOBAL",1) three times) while other workers loaded the machine. (P5, S)
