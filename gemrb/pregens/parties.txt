@@ -236,7 +236,7 @@ party: "Templar's Bane"
 # but the capture's 6 is 10 less DEX 18, so he keeps 10 (ds1-pc-record-ac-dex).
 # psp the captures' PSI (the records store 27 52 20 30, the creation value without the level part); SetupGame.py gives it to the PSP pool (DSPsionics.SetMaxPSP), as DS1's formula gives 39 47 43 43.
 # items the captures' weapons (DSUN.EXE gives them; the records carry none): club DI01185, long sword DI01012
-#  (the port's three long swords are alike; DS1 shows it 1 damage below the club), chatkcha DI01010, sling
+#  (bone, -1 damage: DS1 shows 1D8+11 beside the club's +12; obsidian DI01013 is -1 too, metal DI01014 0), chatkcha DI01010, sling
 #  DI01015, quarterstaff DI01019. Cilla's worn piece (right column, 2nd slot) is not identified yet.
 # Port's picks: portraits (Gerakis as in DS2), profs, Cilla's thief skills.
 # spells/psionics (ds1-default-party-powers-spells): the USE captures 017-019's icons, matched pixel for pixel to
