@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at b05b0a23: **1543** untranslated GPL sites (no change since df176be0); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 7b98727d: **4232** untranslated GPL sites (no change since 182172aa); 1101 conditions assumed true, 799 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 829, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 818 of 1044 tasks done (+72 done, +82 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 819 of 1045 tasks done (+73 done, +83 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -103,7 +103,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 mid-game FLI cinematics: 2.FLI-4.FLI (REQUEST 6) with CD tracks 38-40](ds2-area-transition-cinematics.md) - Play DS2's mid-game movies 2.FLI-4.FLI with their CD audio tracks 38-40 where REQUEST 6 asks for them (GPL200, GPL124, GPL1); unblocks ds2-ending-cinematic. User choice 2026-12-07 (was: area transition progression cinematics). (P7, M)
 * [Compare the DS2 sub-area maps with a DS2 automap capture](ds2-automap-capture-check.md) - Check against a DOSBox capture of DS2's automap that interior pictures (D2RG01 room 0, BMP 20126) use the region palette, and how DS2 places the picture in its frame. (P7, S)
 * [DS2 build: import a DS1 party into a DS2 new game (CHARTRAN)](ds2-import-ds1-party.md) - DS2 ships CHARTRAN.EXE to bring a DS1 party into Wake of the Ravager. Offer the same in the port: start a DS2 new game with the party of a DS1 GemRB save, at the levels it has. (P7, L)
-* [DS2 journal: side quests](ds2-journal-side-quests.md) - The DS2 journal follows the main quest only; add entries for the side quests (Asim's village G0640001 GF096/GF100/GF101, the mines and others) from the flags their dialogs set. (P7, M)
 * [DS2: show the Lord Warrior text pages where the game does](ds2-lord-warrior-pages.md) - RESOURCE.GFF BMP 11101-11138 are 122x154 pages of the Lord Warrior's monologues, shown mid-game. cinematics.ds2 writes them as D2T<n>/D2U<n> (PAL 1000 assumed); find their trigger and palette and show them. (P7, M)
 * [DS2 REQUEST 46: fly the scripted missile](ds2-missile-projectile.md) - REQUEST 46 shows its missile sprite at the target only; make it fly from the source to the target as a GemRB projectile. (P7, M)
 * [DS2 spells: does Petrified end with its timer (Prismatic Spray 0 rounds, Prismatic Wall L turns)?](ds2-petrified-duration.md) - DS2.EXE gives Prismatic Spray's Petrified a 0 duration and Prismatic Wall's L turns; the port petrifies for good. Trace condition 70's handler. (P7, M)
@@ -191,6 +190,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 rest side effects: cleric/druid cures and the poison hit on rest](ds1-rest-cures-poison.md) - DSUN.EXE's rest also cures conditions when the party has a cleric or druid of level 5+ (druid 7+ for poison) and hits a member who is poisoned when the rest starts for 1000 damage. The port's RestParty does neither. Check the poison hit more closely, then port the cures (and the hit if it holds). (P5, M, from rest-healing-ds1-decode)
 
 ### ds2
+* [DS2 journal: Asim's village and the chief's daughter](ds2-journal-asim-village.md) - Add journal entries for the region 3B quest (the chief's kidnapped daughter, GPL 40/64, gnum[41]; Asim, object 469, gflag 101) once ds2-field-scratch-bits makes its flags trustworthy. (P7, S, from ds2-journal-side-quests)
 * [DS2 monster attack powers: breath, engulf and on-hit effects from the combat +0xE code](ds2-monster-attack-powers.md) - DS2.EXE maps the special-attack byte to innate MONS powers (drake breath, elemental engulf, mind blast, umber hulk confusion, on-hit paralysis/burning); give the DS2 CREs those powers. (P5, M, from ds2-special-defense-decode)
 
 ### upstream
@@ -975,6 +975,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Support difficulty settings](difficulty-settings.md) - Implement Easy, Balanced, Hard, and Hideous difficulty levels (hit/spell accuracy, enemy HP, non-magical wood/bone/obsidian weapon and leather armor degradation/breakage, smarter enemy AI, and original game audio cues on change). (P7, L)
 * [Offer the rest-dream null check to GemRB upstream](drmtxt2-upstream-mr.md) - Game::RestParty dereferences GetResourceStream("drmtxt2") without a null check (and leaks the stream), so any rest with a dream crashes a game type without drmtxt2.2da. The port works around it with an empty override/drmtxt2.2da. (P7, S)
 * [Support the German DS1 (Steam "Dark Sun-GER")?](ds1-german-version.md) - Decide whether the port should convert the German DS1 that ships on Steam, and what that would take. (P7, M)
+* [DS2 journal: side quests](ds2-journal-side-quests.md) - The DS2 journal follows the main quest only; add entries for the side quests (Asim's village G0640001 GF096/GF100/GF101, the mines and others) from the flags their dialogs set. (P7, M)
 * [DS2 pregens: the roster's spellbooks (SPST) and the rest of its character record](ds2-roster-spells-records.md) - Decode SPST (15 bytes, a bitmask) and the character record's saves/THAC0/proficiency/thief-skill bytes for DS2's roster, and teach the preservers their stored spells once DS2 SPLs exist. (P7, M)
 * [DS2 build: place creature frames by their SCMD hot spots](ds2-scmd-hot-spots.md) - DS2 SCMD walk records carry flag 0x40 hot spots (hx, hy); creature_bam anchors every frame at its bottom centre instead. Work out what hx/hy mean and whether walking figures jitter. (P7, S)
 * [DS2 spells: read the event and 0d0 durations, Fire Shield and Prismatic Spray in DS2.EXE](ds2-spell-durations-exe.md) - ds2-spell-effects guessed a few durations and effects the catalogue does not give; read them in DS2 DSUN.EXE. (P7, M)
