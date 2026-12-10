@@ -3,13 +3,14 @@ type: task
 title: 'DS2 sub-map table: every region''s rooms, borders and pictures'
 description: 'Build-time table of each DS2 region''s sub-maps (cell rect from REQUEST 33, picture from REQUEST 34, the TELEPORT cells that enter it), with the COMPARE-table borders resolved.'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 parent: ds2-sub-map-regions
 depends_on: []
-touches: [tools/translate/submaps.py]
+touches: [tools/translate/submaps.py, .okf/reference/ds2-sub-maps.md]
 tags: [ds2, translator, areas]
+verify_none: 'build-time table module and reference page only; no build input, game file or scenario changes (nothing imports submaps.py yet); proof is tools/translate/submaps.py --selftest'
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-10T00:00:00Z
@@ -30,3 +31,5 @@ A selftest prints the table for all 16 regions that call REQUEST 33, with every 
 
 ## Justification
 Steps 2-5 all need region → rects. The parent's inventory counts sites but has no rects for the large regions (D2RG38: 24 rooms).
+
+**Result (2026-12-10):** `tools/translate/submaps.py` scans all 92 REQUEST 33 sites in the GPL/MAS IR (the build reaches 59 today) and `table('ds2')` returns 121 sub-maps in 18 regions (exactly the region BAFs with MAP_BORDER TODOs; the 16 in the plan was low). All 9 computed borders resolve (COMPARE cases or constant runs; GPL 4: 9 cases over D2RG41/42); 3 runs in GPL 241/244 that set the corners for another use are ignored. `--selftest` prints the table and checks (passed): overlaps, entries outside every rect, and one ambiguous site (GPL 38, D2RG01 or D2RG36) handed to [ds2-submap-area-split](/tasks/ds2-submap-area-split.md). Page: [DS2 sub-maps](/reference/ds2-sub-maps.md).

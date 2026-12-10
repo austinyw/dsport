@@ -4,20 +4,23 @@
 # EXIT TO DOS as stone buttons carrying the original lettering (start.chu, art by tools/startui.py).
 # "Start game" turns the window into the party picker (task ds1-party-chargen): the name and the four
 # members of one pre-generated party (dsparty.2da / dspregen.2da, tools/pregens.py) under the title card,
-# "Next party" cycles through the five, "Begin" starts the game with that party (SetupGame.py reads
+# "Next party" cycles through the six (it opens on party 6, DS1's own default party: task
+# ds1-default-party-new-game-pick; the five made-up ones stay selectable), "Begin" starts the game with that party (SetupGame.py reads
 # Start.Party), "Back" returns to the menu. "Create characters" opens DSCharGen (task chargen-hub;
 # SetupGame.py reads Start.CustomParty). "Load saved game" (enabled when GemRB has saves) turns the picker into
-# a load view, one save at a time (task start-menu-load-game).
+# a load view, one save at a time (task start-menu-load-game). "Options" (a text button beside the stone ones:
+# DS1's menu has none) turns it into the display options, the same settings as the Esc menu's Options view
+# (DSOptions; task options-menu-start-screen): Mode switches fullscreen, Scale steps the stored height.
 import GemRB
 from GUIDefines import *
 
 Name = "Jora the Seeker"   # the demo protagonist's name (harness scenarios with "party": 0, SetupGame.py)
-Party = 1                  # the chosen pregen party (dsparty.2da row)
+Party = 6                  # the chosen pregen party (dsparty.2da row); 6 = DS1's default party, shown first
 CustomParty = None         # list of DSCharGenRules draft dicts when starting a custom party
 
-START_ID, QUIT_ID, LOAD_ID, CUSTOM_ID = 0, 1, 2, 5       # the DS1 menu (start.chu)
+START_ID, QUIT_ID, LOAD_ID, CUSTOM_ID, OPTIONS_ID = 0, 1, 2, 5, 8   # the DS1 menu (start.chu) + Options
 NEXT_ID, BEGIN_ID, BACK_ID = 4, 6, 7                     # the party picker
-MENU_IDS, PICKER_IDS = (START_ID, CUSTOM_ID, LOAD_ID, QUIT_ID), (NEXT_ID, BEGIN_ID, BACK_ID)
+MENU_IDS, PICKER_IDS = (START_ID, CUSTOM_ID, LOAD_ID, QUIT_ID, OPTIONS_ID), (NEXT_ID, BEGIN_ID, BACK_ID)
 TITLE_ID, LINE_ID = 0x10000010, 0x10000011
 _win = {}
 
@@ -47,8 +50,10 @@ def OnLoad():
 	win.GetControl(CUSTOM_ID).OnPress(OpenCustomParty)
 	win.GetControl(LOAD_ID).OnPress(ShowSaves)
 	win.GetControl(QUIT_ID).OnPress(lambda: GemRB.Quit())
-	for cid in PICKER_IDS:
+	for cid in PICKER_IDS + (OPTIONS_ID,):
 		win.GetControl(cid).SetFont("NORMAL")
+	win.GetControl(OPTIONS_ID).SetText("Options")
+	win.GetControl(OPTIONS_ID).OnPress(lambda: ShowOptions())
 	win.GetControl(BACK_ID).SetText("Back")
 	win.GetControl(BACK_ID).OnPress(ShowMenu)
 	ShowMenu()
@@ -87,6 +92,36 @@ def _ShowPicker(next_text, next_handler, begin_text, begin_handler):
 		win.GetControl(cid).SetText(text)
 		win.GetControl(cid).OnPress(handler)
 	win.GetControl(BACK_ID).MakeEscape()
+
+
+# ---------------------------------------------------------------- display options
+# The picker as the Esc menu's Options view (DSPauseMenu.ShowOptions): Next = Mode, Begin = Scale, Back. The
+# values go on the lines, not the buttons: "Mode: window" does not fit the picker's 117 px stone button.
+def ShowOptions(note=None):
+	import DSOptions
+	h = DSOptions.StoredHeight()
+	if note is None:
+		note = "Smaller scale, bigger interface"
+		if h != GemRB.GetSystemVariable(SV_HEIGHT):
+			note = "Scale %d at next start" % h
+	_ShowPicker("Mode", ToggleFullScreen, "Scale", NextScale)
+	win = _win["w"]
+	win.GetControl(TITLE_ID).SetText("Display")
+	lines = ["Mode: " + ("full screen" if DSOptions.IsFullScreen() else "window"), "Scale: %d" % h, "", note]
+	for i in range(4):
+		win.GetControl(LINE_ID + i).SetText(lines[i])
+
+
+def ToggleFullScreen():
+	import DSOptions
+	ok = DSOptions.SetFullScreen(not DSOptions.IsFullScreen())
+	ShowOptions(None if ok else "Cannot store settings")
+
+
+def NextScale():
+	import DSOptions
+	ok = DSOptions.NextHeight() is not None
+	ShowOptions(None if ok else "Cannot store settings")
 
 
 def ShowParties():

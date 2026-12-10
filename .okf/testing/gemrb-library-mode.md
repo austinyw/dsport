@@ -44,13 +44,13 @@ Proof of concept from task [gemrb-library-logic-runner](/tasks/gemrb-library-log
 - **Suite integration & survey** (2026-12-07, task [library-runner-logic-suite](/tasks/library-runner-logic-suite.md)):
   - Scenarios marked `"runner": "lib"` run headless in one `logic_runner.exe` batch inside `harness.py --all`, `harness.py --gate`, and single-scenario `harness.py <name>` (writing one shared receipt with windowed scenarios); pass `--windowed` to force the old windowed harness path. `lib_ticks.py` now supports both DS1 and DS2 (`--ds2`) and skips CMake rebuilds when `logic_runner.exe` is already up to date.
   - **9 scenarios moved to `"runner": "lib"`** (all 9 proven PASS on the runner and FAIL when an expect is broken):
-    - DS1 (8): `baf_roundtrip`, `creature_items`, `init_arm_sets`, `phys_damage_kill`, `pickup_given`, `range_copy_loop`, `range_creature_pair`, `set_area_script` (19.8 s batch vs ~100 s windowed serial; `creature_equipment` still crashes on its dialog at tick 4).
+    - DS1 (8): `baf_roundtrip`, `creature_items`, `init_arm_sets`, `phys_damage_kill`, `pickup_given`, `range_copy_loop`, `range_creature_pair`, `set_area_script` (19.8 s batch vs ~100 s windowed serial). `creature_equipment` crashed on its dialog at tick 4 until the `SetCursorFeedback` no-op (see "Dialogs start"); it moved on 2026-12-10 ([library-runner-creature-equipment](/tasks/library-runner-creature-equipment.md): PASS 3/3 in 15 ticks, ~0.3 s setup; FAIL with its wield and AC expects inverted).
     - DS2 (1): `ds2_faction_matrix`.
   - **Full suite survey** (`lib_ticks.to_commands` over all 163 DS1 + 28 DS2 scenarios, 2026-12-07):
 
     | Game | Runs as is | Needs runner feature (non-UI) | Needs UI / dialogs / shots |
     |---|---|---|---|
-    | DS1 (163) | 9 (8 pass + 1 dialog crash: `creature_equipment`) | 21 (`py` 9, `journal` 5, `move` 1, `jump` 1, `log`/`no_log`+`py` 2, `expect`+`py` 1, `click/recenter`+`py` 1, `py/retry` 1) | 133 (`shot` 91, `continue` 71, `say` 53, `dialog` 50, `talk` 24, `click` 23, `press` 14, `key` 10, ...) |
+    | DS1 (163) | 9 (8 pass + 1 dialog crash: `creature_equipment`, passes and moved since 2026-12-10) | 21 (`py` 9, `journal` 5, `move` 1, `jump` 1, `log`/`no_log`+`py` 2, `expect`+`py` 1, `click/recenter`+`py` 1, `py/retry` 1) | 133 (`shot` 91, `continue` 71, `say` 53, `dialog` 50, `talk` 24, `click` 23, `press` 14, `key` 10, ...) |
     | DS2 (28) | 1 (`ds2_faction_matrix`) | 7 (default start area + travel `SetMap`: `ds2_death_clone_loot`, `ds2_death_give`, `ds2_pc_death`; `log`: `ds2_shake`; `journal`: `ds2_journal`; `py`/`move`: `ds2_spell_conditions`, `ds2_walk`) | 20 (`shot` 11, `dialog` 11, `click` 8, `continue` 7, `say` 5, ...) |
 
   - Follow-up filed for default start area + area-travel `SetMap` (which unlocks the quarantined D2RG44 scenarios `ds2_death_clone_loot` and `ds2_death_give`) and missing non-UI steps: [library-runner-travel-and-steps](/tasks/library-runner-travel-and-steps.md).

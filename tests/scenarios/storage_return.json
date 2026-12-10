@@ -1,0 +1,19 @@
+{
+  "name": "storage_return",
+  "about": "TELEPORT to storage region 255 of an object that comes back (task gap-teleport-storage-return). MAS 11 (D1RG0B init) runs GPL 177: on the branch with gflag[136] = 1, gflag[138] = 1 and gflag[182] = 0 it sends Chahl (object 110) to region 255 (GPL 177@0x00f8); on the branch reached with gflag[182] = 1, gflag[179] = 1 and gflag[138] = 0 it teleports Chahl back into region 0B (GPL 177@0x01c8, cell 57,26). Storage of a returning object is Deactivate (hidden in place: InMyArea still finds the actor by name, IsActive does not), the return TELEPORT is Activate + JumpToPoint. The second init pass is forced by clearing DS_AREA and the init's stage variable in a py step.",
+  "start": {
+    "area": "D1RG0B",
+    "pos": [2790, 1400],
+    "globals": {"GF633": 1, "GF336": 1, "GF136": 1, "GF182": 0, "GF137": 0, "GF179": 0, "GF138": 1, "GN107": 0, "GF634": 0}
+  },
+  "watch": ["PD1RG0B", "GN035", "GF182", "GF179"],
+  "timeout": 60,
+  "steps": [
+    {"until": "!IsActive(\"DS110\")", "timeout": 8000},
+    {"expect": "InMyArea(\"DS110\")", "label": "GPL 177@0x00f8: Chahl stored (hidden in place), not destroyed"},
+    {"expect": "!IsActive(\"DS110\")", "label": "the stored Chahl is out of play (Deactivate)"},
+    {"py": "import GemRB\nfor k, v in (('GF182', 1), ('GF179', 1), ('GF138', 0), ('GF135', 1), ('GN037', 1), ('GF627', 1), ('GF635', 1), ('GF278', 0), ('GN107', 0), ('PD1RG0B_ARM', 0), ('PD1RG0B', 0), ('DS_AREA', 0)):\n    GemRB.SetGlobal(k, 'GLOBAL', v)"},
+    {"until": "IsActive(\"DS110\")", "timeout": 8000},
+    {"expect": "IsActive(\"DS110\")", "label": "GPL 177@0x01c8: the return TELEPORT shows Chahl again (Activate)"}
+  ]
+}
