@@ -99,6 +99,34 @@ VISIBLE_MSG = ('Blocked by tools/hooks/claude_guard.py: this starts GemRB (or a 
                'user to run (needs-user) instead.')
 
 
+def split_commands(text):
+    """Split on ; | && || and newlines outside quotes (a quoted grep pattern like "a\\|gemrb" is one argument)."""
+    segs, cur, quote, i = [], [], None, 0
+    while i < len(text):
+        c = text[i]
+        if c == '\\' and quote != "'":  # bash: \" and \| are escaped, except inside '...'
+            cur.append(text[i:i + 2])
+            i += 2
+            continue
+        if quote:
+            quote = None if c == quote else quote
+        elif c in '"\'':
+            quote = c
+        elif c in ';|\n' or text.startswith('&&', i):
+            segs.append(''.join(cur))
+            cur = []
+            i += 2 if text.startswith(('&&', '||'), i) else 1
+            continue
+        cur.append(c)
+        i += 1
+    segs.append(''.join(cur))
+    return segs
+
+
+# NAME=value before a command is a shell assignment (alone, or an env prefix): the command is what follows it
+ASSIGNMENT = re.compile(r'''[A-Za-z_]\w*=("[^"]*"|'[^']*'|\S*)\s*''')
+
+
 def launches_game(cmd, env=None):
     """True for a command that starts gemrb.exe or a .lnk / gemrb launcher where the user can see it."""
     env = os.environ if env is None else env
@@ -107,8 +135,10 @@ def launches_game(cmd, env=None):
     # heredoc bodies and here-strings (commit messages) are text, not commands; quotes stay (paths are quoted)
     text = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n\1[ \t]*(\n|$)", '\n', cmd, flags=re.S)
     text = re.sub(r"@'.*?\n'@|@\".*?\n\"@", "''", text, flags=re.S)
-    for seg in re.split(r'&&|\|\||[;|\n]', text):
+    for seg in split_commands(text):
         s = seg.strip().lstrip('&({ \t')
+        while m := ASSIGNMENT.match(s):
+            s = s[m.end():]
         m = re.match(r'''"([^"]*)"|'([^']*)'|(\S+)''', s)
         if not m:
             continue
@@ -436,12 +466,17 @@ def selftest():
               'D:/Downloads/gemrb/gemrb-build/ship-install/gemrb.exe -c a.cfg', '$x=1; ./gemrb -c a.cfg',
               'Invoke-Item "$env:USERPROFILE\\Desktop\\Dark Sun.lnk"', 'start "" "C:/g/gemrb.exe"',
               'cmd /c start gemrb.exe', 'python -c "import os; os.startfile(r\'x.lnk\')"',
-              'Start-Process -FilePath $bin -ArgumentList "-c", "gemrb.cfg"']
+              'Start-Process -FilePath $bin -ArgumentList "-c", "gemrb.cfg"', 'X=1 ./gemrb -c a.cfg',
+              'A="b c" D:/g/gemrb.exe -c a.cfg', 'ls x | gemrb -c a.cfg']
     quiet = ['tools/harness.py walk_basic', 'python tools/gemrb_fullscreen_probe.py D:/g/ship-install',
              'Get-Process gemrb', 'Get-Item D:/g/gemrb.exe', 'git commit -m "Start-Process the .lnk"',
              "git commit -F - <<'EOF'\nStart-Process x.lnk\nD:/g/gemrb.exe -c a\nEOF",
              '$env:SDL_VIDEODRIVER="dummy"; & D:/g/gemrb.exe -c a.cfg', 'ls D:/g/gemrb-build/ship-install',
-             'Start-Process notepad', 'python tools/shortcut.py --selftest', 'Select-String gemrb.exe -Path x']
+             'Start-Process notepad', 'python tools/shortcut.py --selftest', 'Select-String gemrb.exe -Path x',
+             # 2026-12-10 false positives: a quoted grep alternation, a path ending in the GemRB source folder
+             'ls /d/g/; grep -n "a-src\\|GemRB source\\|b" -r x.md | head', 'd=/d/g/gemrb/gemrb; git -C $d log',
+             'git -C D:/Downloads/gemrb/gemrb log -1', 'ls /d/Downloads/gemrb/gemrb/gemrb/core',
+             'git commit -m "x: a\n\nb (\\"a\\\\|GemRB source\\") c\n" && git log -1']
     bad += [c for c in launch if check_pre(c, env={}) != VISIBLE_MSG]
     bad += [c for c in quiet if check_pre(c, env={})]
     if check_pre(launch[0], env={'DSPORT_VISIBLE': '1'}):
