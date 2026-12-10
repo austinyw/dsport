@@ -3,7 +3,7 @@ type: task
 title: 'Installer: find GemRB, or download the official release if the player has none'
 description: 'install.py looks for an installed GemRB (at least the port''s minimum version); if none is found it downloads the official GemRB release from GemRB''s GitHub releases, checks its hash and unpacks it in the per-user folder.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: M
 depends_on: []
