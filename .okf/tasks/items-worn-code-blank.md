@@ -3,7 +3,8 @@ type: task
 title: 'Items: drop the 1A animation code on non-armour worn items now that EquipItem keeps the shield'
 description: 'tools/items.py gives rings, amulets, belts, boots, cloaks, bracers and legs WORN_CODE 1A only so 0.9.5 Inventory::EquipItem does not blank the shield overlay; GemRB #2639 (on ship-install since ship-merged-upstream-fixes-1206) skips blank codes, so those items can keep a blank code as in the IE games.'
 status: draft
-task_state: open
+task_state: done
+verify_none: proven by sprite3d_armour_shield (pilot scenario, run by hand on ship-install with locally rendered BAMs; see Result)
 priority: 5
 size: S
 depends_on: [/tasks/ship-merged-upstream-fixes-1206.md]
