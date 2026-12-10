@@ -3,7 +3,7 @@ type: task
 title: 'DS1: TELEPORT back from storage issued by another area''s script cannot find the actor'
 description: 'MoveGlobal/Activate of a stored (hidden) object from a script in a different area finds nothing in GemRB.'
 status: draft
-task_state: done
+task_state: open
 parent: gap-teleport-storage-return
 priority: 5
 size: M
@@ -39,3 +39,15 @@ A scenario for object 75's return to D1RG0A passes and `harness.py --all` passes
 - Step 1 (list): in area BAFs the storage/return pairs are same-area (0B, 29) or have the return in a dialog (area unknown at build time: 1297 stored by D1RG09 exits, returned to D1RG1E by the region-29 dialog G134004E; 28, 32, 144, 192 and others are returned by dialogs too), so the fix is global rather than per site.
 - GPL 62@0x1328 itself (and 0x1303 for 19) is not in the build: handler 3 of object 1297 never translates COMPARE(gnum[49]) cases 2/3. The return there is of the arena helper CLONE'd at 0x0698 in D1RG0A, not of the D1RG1F original. Filed [handler-1297-compare-cases](/tasks/handler-1297-compare-cases.md) (proposed). The scenario's return step therefore runs the translator's actions for that site with `ExecuteString` (the storage is the real init path).
 - Edge: the hide now lands when the object runs its own queue (same tick or the next; after a dialog that freezes scripts).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-10)
+
+Reasons: The new scenario does not test the return the way the game triggers it. It runs `Activate`/`MoveGlobal` through a `py` ExecuteString step, so the changed cross-area return is never fired by a translated script or a dialog. Rework the scenario (or add a second one) to drive a real cross-area return that is already built, such as object 1297 stored by the D1RG09 exit scripts and brought back to D1RG1E by talking through dialog G134004E. Alternatively, change "Done when" to say that object 75's real return waits on handler-1297-compare-cases. Also add the before/after TODO-site totals to the Result as AGENTS.md asks (I measured 1491 → 1491). Then rerun the whole `harness.py --all` once workers are allowed again: my run stopped after 168 of 188 DS1 scenarios with no failures, because the user asked workers to stop.
+
+- check-done-when: fail - `harness.py --all storage_return_cross_area storage_return` gave "2/2 passed", but my full `harness.py --all` passed 168 of 188 DS1 scenarios, with no failures, before the user's workers.stop killed it (rc=1, no summary). Separately, the "object 75's return to D1RG0A" part is only met by running the actions directly, because GPL 62@0x1328 is not in the build.
+- check-scenarios: fail - in `storage_return_cross_area` the storage half goes through the real D1RG1F init, but the return under test is a `py` step that runs `GemRB.ExecuteString('Activate("DS75")')` and `MoveGlobal(...)`, which is a raw call of the engine actions. A real cross-area return is already in the build and could be reached by talking: dialog `G134004E.d:62-63` (`Activate("DS1297")` + `MoveGlobal("D1RG1E","DS1297",...)`).
+- check-loosened: pass - `git diff main...HEAD --stat -- tests/` shows only the new `storage_return_cross_area.json` (22 insertions), so no existing expect, wait or timeout was changed.
+- check-todo-delta: fail - the task changes `tools/translate/actions.py`, but its Result has no before/after TODO totals. My `todo_summary.py` run shows 1491 sites on both this worktree and main (delta 0), so the omission is the only problem.
+- check-followups: pass - `handler-1297-compare-cases.md` (proposed) is about bafbuild dropping COMPARE cases 2 and 3 of GN049, which is separate from this task's storage/return lookup fix.
