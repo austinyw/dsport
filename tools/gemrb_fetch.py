@@ -10,8 +10,13 @@ No GemRB folder is ever written to.
   gemrb_fetch.py --selftest
 
 --archive takes an already downloaded release file instead of the network (it must match the pinned hash).
-Linux has no fetch: GemRB's AppImage is a single file without the data folders the build reads, so the
-installer asks for the distribution's gemrb package (or --gemrb) instead.
+Linux has no fetch. find() looks at PATH's gemrb (bin/ or Debian's games/), /usr/local, /usr, /opt/gemrb, and a
+GemRB AppImage the player has (~/Applications, ~/Downloads, ...): that one is unpacked with its own
+--appimage-extract into paths.user_data_dir()/gemrb/<its name> (the AppImage itself mounts at a random
+/tmp/.mount_* path, so a cfg cannot point at its data). Debian and Ubuntu's gemrb package lacks the demo
+data the build reads (stripped for its license), and a Flatpak (org.gemrb.gemrb) runs sandboxed without
+access to the game folder and sees its own files as /app: both are reported, not used. Otherwise the
+installer asks for a GemRB release (or --gemrb).
 """
 import argparse, glob, hashlib, os, platform, re, shutil, subprocess, sys, tempfile, urllib.error, urllib.request, \
     zipfile
@@ -64,7 +69,7 @@ def version_of(root):
     for d in (bindir, os.path.join(os.path.dirname(bindir), 'Frameworks'),       # Windows zip / macOS bundle
               *[os.path.join(root, lib, sub) for lib in ('lib64', 'lib', 'lib32') for sub in ('', 'gemrb')]):
         cands += sorted(glob.glob(os.path.join(d, '*gemrb_core*')))
-    for f in cands + [binary]:
+    for f in cands + [binary, os.path.join(root, 'usr', 'bin', 'gemrb')]:      # the last: an AppImage's static binary
         if not os.path.isfile(f):
             continue
         with open(f, 'rb') as fh:
@@ -93,6 +98,7 @@ def candidates():
         if exe:
             out.append(os.path.dirname(os.path.dirname(os.path.realpath(exe))))
         out += ['/usr/local', '/usr', '/opt/gemrb']
+        out += sorted(glob.glob(os.path.join('/opt', '[Gg][Ee][Mm][Rr][Bb]*')))
     seen, res = set(), []
     for d in out:
         k = os.path.normcase(os.path.abspath(d))
@@ -102,20 +108,96 @@ def candidates():
     return res
 
 
+DEMO_NEEDS = (os.path.join('GUIScripts', 'demo'), os.path.join('demo', 'dialog.tlk'))   # see install.GEMRB_DATA_NEEDS
+
+
+def lacks(root):
+    """The first demo data part the build reads that root's data folder lacks (Debian's package strips them), or
+    None."""
+    data = paths.gemrb_layout(root)[2]
+    return next((n for n in DEMO_NEEDS if not os.path.exists(os.path.join(data, n))), None)
+
+
+def appimages():
+    """GemRB AppImage files in the usual places a Linux player keeps them, newest name first."""
+    home = os.path.expanduser('~')
+    out = []
+    for d in ('Applications', 'Downloads', 'Desktop', 'bin', os.path.join('.local', 'bin'), ''):
+        out += sorted(glob.glob(os.path.join(home, d, '[Gg][Ee][Mm][Rr][Bb]*.[Aa]pp[Ii]mage')), reverse=True)
+    return out
+
+
+def extract_appimage(image):
+    """Unpack a GemRB AppImage with its own --appimage-extract into the per-user folder (once): the tree root
+    holding AppRun and usr/, or None when it cannot be unpacked."""
+    dest = os.path.join(paths.user_data_dir(), 'gemrb', os.path.splitext(os.path.basename(image))[0])
+    if os.path.isfile(os.path.join(dest, 'AppRun')):
+        return dest
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(dest)) as tmp:
+        try:
+            subprocess.run([os.path.abspath(image), '--appimage-extract'], cwd=tmp, check=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
+        except (OSError, subprocess.SubprocessError) as e:
+            print(f'gemrb: could not unpack {image}: {e}')
+            return None
+        tree = os.path.join(tmp, 'squashfs-root')
+        if not os.path.isfile(os.path.join(tree, 'AppRun')):
+            print(f'gemrb: {image} unpacked without an AppRun; not a GemRB AppImage')
+            return None
+        shutil.rmtree(dest, ignore_errors=True)
+        os.replace(tree, dest)
+    print(f'gemrb: unpacked {image} into {dest}')
+    return dest
+
+
+def flatpaks():
+    """The files/ tree of each installed GemRB Flatpak (app-id org.gemrb.gemrb, user then system install)."""
+    bases = [os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.expanduser(os.path.join('~', '.local', 'share')),
+                          'flatpak'), '/var/lib/flatpak']
+    out = []
+    for b in bases:
+        out += glob.glob(os.path.join(b, 'app', 'org.gemrb.[Gg]em[Rr][Bb]', 'current', 'active', 'files'))
+    return [d for d in out if os.path.isdir(d)]
+
+
+def _check(d, verbose, older):
+    """(root, version) when d holds a usable GemRB at least MIN_GEMRB, else None (d noted in older)."""
+    binary = paths.gemrb_layout(d)[0]
+    if not os.path.isfile(binary):
+        return None
+    v = version_of(d)
+    if not v or v[:3] < MIN_GEMRB:
+        older.append((d, v, None))
+        return None
+    missing = lacks(d)
+    if missing:
+        older.append((d, v, f'its data lacks {missing} (Debian and Ubuntu strip GemRB\'s demo data)'))
+        return None
+    if verbose:
+        print(f'gemrb: found {version_text(v)} in {d}')
+    return d, v
+
+
 def find(verbose=True):
-    """(root, version) of the first candidate GemRB at least MIN_GEMRB; (None, older) when only older ones
-    exist, older being a list of (root, version) for the message."""
+    """(root, version) of the first candidate GemRB at least MIN_GEMRB with the demo data; (None, older)
+    otherwise, older being a list of (root, version, reason or None for too old) for the message. On Linux an
+    AppImage found in the player's folders is unpacked (once) and checked after the installed ones."""
     older = []
     for d in candidates():
-        binary = paths.gemrb_layout(d)[0]
-        if not os.path.isfile(binary):
-            continue
-        v = version_of(d)
-        if v and v[:3] >= MIN_GEMRB:
-            if verbose:
-                print(f'gemrb: found {version_text(v)} in {d}')
-            return d, v
-        older.append((d, v))
+        hit = _check(d, verbose, older)
+        if hit:
+            return hit
+    if platform_key() == 'linux':
+        for image in appimages():
+            d = extract_appimage(image)
+            hit = d and _check(d, verbose, older)
+            if hit:
+                return hit
+        for d in flatpaks():
+            v = version_of(d)
+            older.append((d, v, 'a Flatpak runs sandboxed: it cannot read the game folder and sees its own '
+                                'files as /app, so the installer cannot point a cfg at it'))
     return None, older
 
 
@@ -128,6 +210,10 @@ def _sha256(p):
 
 
 def manual_hint(version=RELEASE):
+    if platform_key() == 'linux':
+        return (f'get GemRB {version_text(MIN_GEMRB)} or newer from {RELEASE_PAGE.format(ver=version)}: put its '
+                f'AppImage in ~/Applications and run the installer again (it unpacks it), or unpack it yourself '
+                f'(--appimage-extract) and pass --gemrb <the squashfs-root folder>')
     return (f'get GemRB {version_text(MIN_GEMRB)} or newer from {RELEASE_PAGE.format(ver=version)} (or your '
             f'system\'s gemrb package), unpack it and run the installer again with --gemrb <its folder>')
 
@@ -221,9 +307,9 @@ def ensure(gemrb=None, allow_fetch=True, archive=None):
     root, older = find()
     if root:
         return root
-    for d, v in older:
-        print(f'gemrb: {d} has GemRB {version_text(v) if v else "of unknown version"}; this port needs {need} '
-              f'or newer')
+    for d, v, why in older:
+        print(f'gemrb: {d} has GemRB {version_text(v) if v else "of unknown version"}; '
+              + (f'not used: {why}' if why else f'this port needs {need} or newer'))
     if not older:
         print(f'gemrb: no GemRB {need} or newer found')
     if not allow_fetch:
@@ -242,7 +328,9 @@ def selftest():
         try:
             for ver, ok in (('0.9.4', False), ('0.9.5', True)):
                 root = os.path.join(tmp, 'gemrb', ver)
-                os.makedirs(os.path.join(root, 'GUIScripts'))
+                os.makedirs(os.path.join(root, 'GUIScripts', 'demo'))
+                os.makedirs(os.path.join(root, 'demo'))
+                open(os.path.join(root, 'demo', 'dialog.tlk'), 'wb').close()
                 binary = paths.gemrb_layout(root)[0]
                 with open(binary, 'wb') as f:
                     f.write(b'MZ')
@@ -252,6 +340,31 @@ def selftest():
                 assert version_of(root)[:3] == tuple(map(int, ver.split('.')))
             root, v = find(verbose=False)
             assert root and root.endswith('0.9.5') and v[:3] == (0, 9, 5), (root, v)
+            core = b'\0GemRB core version v0.9.5 loading ...\0'
+            # an extracted AppImage (as unpacked 2026-12-10 from gemrb-linux-v0.9.5.AppImage): AppRun, a static
+            # usr/bin/gemrb holding the version, usr/share/gemrb, no plugins folder
+            app = os.path.join(tmp, 'appimage')
+            for d in ('usr/bin', 'usr/lib', 'usr/share/gemrb/GUIScripts/demo', 'usr/share/gemrb/demo'):
+                os.makedirs(os.path.join(app, *d.split('/')))
+            for f, body in (('AppRun', b'#!/bin/bash\n'), ('usr/bin/gemrb', core),
+                            ('usr/share/gemrb/demo/dialog.tlk', b'')):
+                with open(os.path.join(app, *f.split('/')), 'wb') as fh:
+                    fh.write(body)
+            b, p, d = paths.gemrb_layout(app)
+            assert (b, p, d) == (os.path.join(app, 'AppRun'), os.path.join(app, 'usr', 'lib'),
+                                 os.path.join(app, 'usr', 'share', 'gemrb')), (b, p, d)
+            assert version_of(app)[:3] == (0, 9, 5) and _check(app, False, []) == (app, version_of(app))
+            # Debian/Ubuntu's package (as unpacked from Ubuntu 26.04's 0.9.4 debs): games/gemrb, lib/gemrb, no demo
+            deb = os.path.join(tmp, 'deb')
+            for d in ('games', 'lib/gemrb/plugins', 'share/gemrb/GUIScripts'):
+                os.makedirs(os.path.join(deb, *d.split('/')))
+            with open(os.path.join(deb, 'games', 'gemrb'), 'wb') as fh:
+                fh.write(b'ELF')
+            with open(os.path.join(deb, 'lib', 'gemrb', 'libgemrb_core.so.0.9.5'), 'wb') as fh:
+                fh.write(core)
+            assert paths.gemrb_layout(deb)[0] == os.path.join(deb, 'games', 'gemrb')
+            older = []
+            assert _check(deb, False, older) is None and older[0][2] and 'demo' in older[0][2], older
             z = os.path.join(tmp, 'evil.zip')
             with zipfile.ZipFile(z, 'w') as zf:
                 zf.writestr('../evil.txt', 'x')
