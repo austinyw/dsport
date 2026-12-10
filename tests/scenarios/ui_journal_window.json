@@ -1,0 +1,25 @@
+{
+  "name": "ui_journal_window",
+  "about": "The journal window of the UI mix (task ui-journal-window): darksun/DSJournal.py builds BG2's journal (quests, done quests, journal, notes tabs) in the DS stone frame. GF548 = 1 adds the quest entry 'Escape from the Slave Pens' (journal_escape); a posted J key opens the journal through the keymap (override/keymap.ini + keymap.2da), the Quests tab lists the entry, a real press on the Done quests tab empties the list, a press on Quests brings it back, and the Close button shuts the window and unpauses the game.",
+  "start": {"area": "D1RG29", "pos": [2920, 2634], "globals": {"GF548": 0}, "pre_globals": {"DS_AREA": 1042}},
+  "timeout": 60,
+  "steps": [
+    {"wait": 1000},
+    {"do": "SetGlobal(\"GF548\",\"GLOBAL\",1)", "time": 300},
+    {"until": "Global(\"JQESC1\",\"GLOBAL\",1)", "timeout": 3000},
+    {"journal": "Escape from the Slave Pens", "section": "quest", "label": "the quest entry is set"},
+    {"key": "j", "time": 800},
+    {"log": "RunFunction\\(DSJournal::ToggleJournalWindow\\)", "label": "J runs the keymap's Toggle Journal"},
+    {"py": "from GUIDefines import *\nwin = GemRB.GetView('WIN_JRNL')\nassert win, 'no journal window after J'\nsw, sh = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)\nf = win.GetFrame()\nassert f['w'] >= 400 and f['x'] + f['w'] <= sw and f['y'] + f['h'] <= sh, f\nassert GemRB.GamePause(3, 1), 'game not paused under the journal'\nassert GemRB.GetVar('DSJournalSection') == 0, 'opened on tab %r, want 0 (Quests)' % GemRB.GetVar('DSJournalSection')\nt = win.GetControl(1).QueryText()\nassert 'Escape from the Slave Pens' in t, t", "retry": 2000},
+    {"shot": "ui_journal_window", "label": "the journal centred in the DS stone frame over a grey shade: title 'Journal', four BTNHOR tabs (Quests pressed, Done quests, Journal, Notes), the entry 'Escape from the Slave Pens' in gold with 'Day N, hour H' under it and its text, a Close button at the bottom"},
+    {"press": ["WIN_JRNL", 11], "time": 500},
+    {"py": "t = GemRB.GetView('WIN_JRNL').GetControl(1).QueryText()\nassert 'Escape from the Slave Pens' not in t and 'No entries' in t, t\nassert GemRB.GetVar('DSJournalSection') == 1"},
+    {"press": ["WIN_JRNL", 10], "time": 500},
+    {"py": "t = GemRB.GetView('WIN_JRNL').GetControl(1).QueryText()\nassert 'Escape from the Slave Pens' in t, t"},
+    {"press": ["WIN_JRNL", 3], "time": 600},
+    {"py": "assert not GemRB.GetView('WIN_JRNL'), 'journal still open after Close'\nassert not GemRB.GamePause(3, 1), 'game still paused after Close'"},
+    {"log": "\\[DSJournal\\] closed", "label": "Close shut the journal"},
+    {"no_log": "\\[DSUIMix\\] no ", "label": "no frame art missing"},
+    {"no_log": "Traceback", "label": "no Python error"}
+  ]
+}
