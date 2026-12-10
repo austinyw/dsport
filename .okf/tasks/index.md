@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at dc808798: **1568** untranslated GPL sites (no change since 89c0f207); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at dc808798: **4403** untranslated GPL sites (no change since 89c0f207); 1100 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 463.
-* **Progress**: 748 of 965 tasks done (+2 done, +3 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 749 of 966 tasks done (+3 done, +4 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -31,7 +31,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Harness: send clicks, keys and text from inside GemRB, not as Windows messages](harness-input-in-game.md) - The 80 DS1 scenarios with click/key/type/hover steps need a real (hidden) window because harness.py posts Windows messages to it. Injected from DSHarness inside GemRB, they could run on the dummy video driver too, and lose the mouse-garbage flakes. (P4, M)
 * [harness --prove: prove a scenario that tests a change to the test driver](harness-prove-driver-changes.md) - --prove syncs the branch's DSHarness.py and harness.py into the run on main's game, so a scenario testing a driver fix passes on both sides and must claim covers_existing. (P4, S)
 * [Harness: start.pos check skipped when the position probe gets no answer](harness-start-pos-null-probe.md) - yes_no_exit passed for days with a start.pos the engine moved into a trigger box: the box opened a dialog, the probe timed out ("at": null) and the check was skipped. (P4, S)
-* [Library runner: access violation when the D1RG27 zombie dies (range_mirror)](library-runner-death-crash.md) - logic_runner.exe crashes (c0000005) a few ticks after ActionOverride("DS235",Kill(Myself)) in D1RG27, in 2 of 3 runs on main's runner too, so range_mirror cannot move to "runner": "lib". (P4, S)
 * [Monster immunities and resistances from the 2e PDFs (backstab, weapons, spells, elements, ...)](monster-immunities-from-pdfs.md) - Read the stat-block pages of the Dark Sun monster books (and the other 2e monster books) for each creature the port has: backstab immunity, "+N weapon to hit", magic resistance, immunities to spells, poison, psionics or elements, regeneration and other special defenses. Write them to a reference concept, mapped to DS1/DS2 creatures, with the GemRB mechanism for each kind. (P4, M)
 * [Music: render the General MIDI score with Windows' GM set instead of the OPL2 model](music-gm-render.md) - The user picked the sound of DS1's GSEQ score on the Microsoft GS Wavetable Synth (general_midi_mid in Windows Media Player). Render GSEQ at build time with FluidSynth and the PC's own gm.dls, reverb dialed back; a free soundfont where gm.dls is missing. (P4, L)
 * [Options on the start menu](options-menu-start-screen.md) - The display options (fullscreen, interface scale) reachable from the start menu too, not only from the Esc menu in a game. (P4, S)
@@ -194,6 +193,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Art: approve the free asset downloads to trial (animations, gear, materials)](art-free-assets-downloads.md) - The user approves (or strikes) the free downloads the survey found worth a trial: KayKit and Quaternius animation sets, CMU/100STYLE mocap, KayKit and Quaternius weapons, a few CC0 materials, Quaternius Ultimate Monsters; each with its licence. (P7, S)
 * [Rendered sprites: user installs blender-kiln and a Blender MCP server](sprite3d-kiln-install.md) - The user installs the blender-kiln Claude Code plugin (github.com/elithril/blender-kiln, MIT), a Blender MCP server and gltf-transform, so sprite3d-kiln-trial can test it as the image-to-model route. (P7, S)
 * [Art: user installs ComfyUI + SDXL locally for the painted-area trial](art-painted-comfyui-install.md) - The user installs ComfyUI portable with SDXL, ControlNet (Tile, Depth/Lineart) and IP-Adapter (about 12 GB, under D:\Downloads\gemrb\) as the img2img method that repaints extracted DS area BMPs in the painted Infinity Engine style. (P9, S)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### other
+* [Library runner: move creature_equipment to "runner": "lib"](library-runner-creature-equipment.md) - Its D1RG04 StartDialogOverride no longer crashes the runner (SetCursorFeedback no-op from library-runner-death-crash) and it passed once (15 ticks); prove it 3/3 and against a broken expect, then mark it "runner": "lib". (P4, S, from library-runner-death-crash)
 
 ## Done
 
@@ -638,6 +644,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Shared action tails of area init paths](init-shared-tail.md) - Every path of an area init repeats the same ~35 trigger-arm SetGlobals (D1RG0B: 10k SetGlobals in 343 blocks, 88% of its 1.8 MB BCS is responses); run the common tail once. (P4, M)
 * [Installer picks Width/Height from the desktop resolution](installer-resolution-default.md) - install.py detects the desktop resolution and writes a cfg Width/Height with the desktop aspect ratio and a moderate height, so SDL enlarges GUI and area together in fullscreen. (P4, S)
 * [Journal tracks quests and decisions](journal-quest-tracking.md) - Record important decisions and quests in the journal as BG2 does. (P4, L)
+* [Library runner: access violation when the D1RG27 zombie dies (range_mirror)](library-runner-death-crash.md) - logic_runner.exe crashes (c0000005) a few ticks after ActionOverride("DS235",Kill(Myself)) in D1RG27, in 2 of 3 runs on main's runner too, so range_mirror cannot move to "runner": "lib". (P4, S)
 * [Map note flags BAM](map-note-flags.md) - Opening the area map logs "Couldn't find FLAG1.bam": GemRB loads it for map-note markers and the demo data has none. (P4, S)
 * [Minimap MOS size](minimap-mos-size.md) - The minimap MOS files take 123 MB (about 2000x1500 px each, 1x DS scale). (P4, S)
 * [Missing animation CHMB1G1 (0xc800) floods the log in manual play](missing-animation-chmb1.md) - A manual session (arena, then D1RG1A) logged "Couldn't create animationfactory: CHMB1g1 (0xc800)" 26,940 times (3 MB of GemRB.log): some creature uses animation id 0xC800, which the port has no BAM for. (P4, S)
