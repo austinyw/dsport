@@ -3,12 +3,13 @@ type: task
 title: 'Raise Dead: DS1 costs 1 CON per raise, and CON caps the raises'
 description: 'In DS1 each successful raise costs the raised character 1 point of Constitution, and Constitution limits how often a character can be raised. The port has no raise spell yet; BG2''s costs no CON.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: M
 parent: rules-ds-vs-bg2-audit
 depends_on: []
 touches: [tools/spells.py, tests/scenarios]
+verify: [raise_dead_con, temple_services]
 tags: [rules, death, spells, ds1]
 generated:
   by: claude-code/claude-opus-5-5
@@ -40,3 +41,10 @@ Promoted, with the books' rules as the reference: the resurrection survival roll
 - p491, Raise Dead (priest 5th, necromantic sphere): "The raised person must roll a successful resurrection survival check to survive the ordeal (see Table 3: Constitution) and loses 1 point of Constitution." "A character's starting Constitution is an absolute limit to the number of times he can be revived by this means." The raised person "has 1 hit point when raised" and needs "one full day of rest in bed for each day or fraction he was dead". Time limit: one day dead per priest level. Races: dwarf, gnome, half-elf, halfling or human, others at the DM's option (decide Athas's elves, half-giants, muls, thri-kreen).
 - p32 and p214: the survival roll uses the current Constitution; a failed roll means dead for good ("Only divine intervention can bring such a character back again").
 - On Athas use the Campaign Setting's Table II (p137) survival percentages instead of the PHB's Table 3.
+
+## Done (agent, 2026-12-10)
+- `tools/spells.py`: SPELLS 136 Raise Dead (`DSSP136`, priest 5, target type 3 dead actor like BG2's, DS1's hit visual 8309 and sound 98 read from DSUN.EXE). It casts the hub `DSRAISE` on non-elves only (opcode 326, GemRB's shared `splprot.2da` row 16; SPIN 136 text: "non-elf"). A spell file cannot test CON == n, so the hub casts a gate `DSRG<lo>` per survival band (326, row 157 CON >= lo), the gate the band's roll `DSRS<lo>` (326, row 158 CON < hi+1). The roll spell's effects share GemRB's one 0-99 roll per cast (`EffectQueue::AddAllEffects`): below the chance, opcode 32 raises (1 HP, `Actor::Resurrect`) and opcode 10 takes 1 base CON; otherwise opcode 206 bars `DSSP136` from that corpse for good (PHB p32/p214: a failed roll is dead for good).
+- Chances: Campaign Setting p137 Table II (3: 40% ... 14: 92%, 18: 98%, 19-23: 99%, 24-25: 100%); CON 2 uses the CON 3 row.
+- The cap: CON drops 1 per raise and nothing else lowers base CON for good, so raises so far = starting CON - CON, and "raises <= starting CON" is CON >= 1 before a raise. The port refuses CON 1 too (no band), so a raise never leaves CON 0: one raise fewer than the PHB limit, a port choice.
+- Not ported: the time limit (one day dead per caster level) and the bed rest; nobody casts the spell yet ([raise-dead-caster](/tasks/raise-dead-caster.md)); the Wyrm chamber and the Genie free raises are not checked ([raise-free-wyrm-genie](/tasks/raise-free-wyrm-genie.md)).
+- Scenario `raise_dead_con`: CON 24 raises at 1 HP and leaves base CON 23; CON 1 and an elf are refused with CON untouched; at CON 3 casts repeat until a roll fails, after which 3 casts at CON 25 leave the corpse dead.
