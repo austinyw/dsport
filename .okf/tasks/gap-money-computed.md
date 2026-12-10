@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: CHANGE_MONEY and xp awards of a computed amount (14 sites)'
 description: 'CHANGE_MONEY(lbignum/lnum) 11 and computed xp 3.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: []
@@ -27,3 +27,8 @@ generated:
 
 ## Done when
 The group shrinks (before/after count from `tools/todo_summary.py ds1` in the result line), a scenario for the most common form passes, and `harness.py --all` passes.
+
+## Result
+**Result (agent, 2026-12-10):** money/xp gap 15 → 1 unique DS1 sites (main's `work/ds1/src/todo` vs this build; left: `AWARD(gname[6], lnum[4] * 75)`, GPL 210, a product). `CHANGE_MONEY(var)` → `GiveObjectGoldGlobal(var,"GLOBAL",Myself)` + `GivePartyGoldGlobal(var,"GLOBAL")` (new action.ids 411: GemRB's Give*PartyGold* run by an actor caps at that actor's gold, 0 on our CREs); `var * -1` negates into `DSGOLD` first; `AWARD(who, var)` → `AddExperiencePartyGlobal`. Found on the way: every constant `GivePartyGold(n)` in a dialog gave nothing (the same cap); constants now use `GiveGoldForce(n)`. Scenario `money_computed` (actor and area senders, positive, negative, constant, xp): PASS.
+
+verify: [money_computed]
