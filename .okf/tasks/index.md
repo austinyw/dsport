@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at ec6ec01e: **1543** untranslated GPL sites (no change since aa43ba40); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at ec6ec01e: **4271** untranslated GPL sites (no change since bdb1e0c5); 1101 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 786 of 1007 tasks done (+40 done, +45 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 4ea2fc33: **1543** untranslated GPL sites (no change since ec6ec01e); 548 conditions assumed true, 356 bodies skipped. Biggest: condition: comparison (...) 366, assignment not expressible 314, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 4ea2fc33: **4271** untranslated GPL sites (no change since ec6ec01e); 1101 conditions assumed true, 800 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 830, condition: lnum[N] holds a value the engine computed 464.
+* **Progress**: 787 of 1007 tasks done (+41 done, +45 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -86,7 +86,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Harness: a "click" on Jasmine (DS249, D1RG02) cannot aim](harness-click-aim-jasmine.md) - The click step on DS249 failed twice with "click: cannot aim at the target", pos 0, mouse [4058, 0]: SaveObjectLocation gave no position. Find why and fix the click step. (P6, S)
 * [Installer: female PC voices on a player install](installer-voice-pack.md) - build_game.install_voices reads the CC0 voice pack from <extract>/voices, which only the dev checkout has; install.py fetches it from its source (pinned hash) at install time so player installs get female voices; the release never ships the pack. (P6, S)
 * [Name-wide actions: the copies left after the ChangeEnemyAlly dedupe](instance-hunt-copies.md) - instances.expand_sources still adds ~650,000 DS2 lines (ActionOverride Attack(Player1) 313,338, ChangeEnemyAlly ~360,000) from one FIGHT handler that the translator repeats over ~1,666 blocks of DS433/434/465/467.baf. Shrink the repetition at its source. (P6, M)
-* [Journal entry for the raiders truce (GF134)](journal-raiders-truce.md) - Find what GF134 means (Balkazar raiders promise no more raids) and add a journal entry if it is a quest step. (P6, S)
 * [Check that kb.py --section cuts .md reads](kb-section-usage-check.md) - After a day of worker runs with the READ FIRST `kb.py --section` commands, measure whether the .md share of carried output fell from about 16% and whether workers use the printed command. (P6, S)
 * [Mind change on every copy of an object](mind-all-copies.md) - SETRECORD obj(n).75 maps to ForceAIScript("...","DSn",7), which reaches one object of the name; TRANSFORM/CLONE copies keep their old AI script. (P6, S)
 * [party_member_vanishes: say which member is still in the pen when GN003 = 2 times out](party-member-vanishes-stage2-probe.md) - The one -j4 GN003 timeout in party_member_vanishes (45 s, walk normally 8.5 s) left no trace of who stayed in the pen; add a per-member probe that only matters on failure. (P6, S)
@@ -904,6 +903,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Harness "do" with who 0: run on the area even with a door, container or info point hovered](harness-who0-area-explicit.md) - DSHarness drops the hovered actor before GemRB.ExecuteString(action, 0), but GameControl's overMe (door, container, info point under the mouse) still takes the action; GUIScript has no call to clear it or to name the area as Sender. (P6, S)
 * [Installer: find a Linux GemRB beyond PATH (distro package, AppImage, Flatpak)](installer-gemrb-linux-detect.md) - gemrb_fetch only finds a Linux GemRB through PATH and /usr; detect the distro package layout, a Flatpak and an AppImage, and read their version. (P6, M)
 * [Journal: end of the escape, and the standing stones quest](journal-escape-stones-ends.md) - Find the flags that end the slave-pen escape and that start/end the visionary's standing-stones quest, and add journal entries. (P6, M)
+* [Journal entry for the raiders truce (GF134)](journal-raiders-truce.md) - Find what GF134 means (Balkazar raiders promise no more raids) and add a journal entry if it is a quest step. (P6, S)
 * [Map window STON10L warning](map-window-ston10l.md) - Opening the area map logs "Couldn't find 'STON10L'" (bmp/mos/png/pvrz); find who asks for it and ship or drop it. (P6, S)
 * [Chargen: let the player pick a PC voice set](pc-voice-choice-ui.md) - Women can have female1, female2 or female3 through a draft's voice key, but the chargen screens offer no voice choice; add a picker (with a play-sample button) that sets draft["voice"]. (P6, S)
 * [Upstream SDL2 fix: check GetCursorPos in the WM_MOUSELEAVE handler](sdl-mouseleave-upstream-fix.md) - SDL2 sends a mouse motion to an uninitialised POINT when GetCursorPos fails in WM_MOUSELEAVE (off the input desktop). Prepare a one-line SDL2 patch so posted clicks on a hidden desktop keep their position; only if the user picks this route. (P6, S)
