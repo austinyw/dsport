@@ -1278,20 +1278,33 @@ DISPATCH_ORDER = 'APLN'                        # first true block wins: events, 
 # before FIGHT: GPL 324@0x08cc, GPL 272@0x0132, GPL 58@0x0379). 2976 "Tombstone": a creature died, gname[6]
 # (obj_special(0x26)) the dead one (GPL 123@0x02a9 drops its loot at GETXY(gname[6]); GPL 272@0x0025).
 DS2_FIGHT_OVER, DS2_DEATH = 2975, 2976
-FIGHT_SEEN = 'DSFIGHT'                         # 1 = a fight ran while a fight-over handler was registered
+def fight_seen(rid):
+    """1 = a fight ran in region `rid` while a fight-over handler was registered. One per region, so a latch
+    left by fleeing a fight cannot fire another region's fight-over handler on arrival."""
+    return f'DSFIGHT{rid:02X}'
 
 
-def fight_over_blocks(tv):
-    """Area blocks around the fight-over handlers (trigger variable `tv`): a latch at the top that notes the
-    fight (Continue(), so it holds nothing off), and a reset at the bottom for a fight that ended while no
-    handler of this area was armed."""
+def fight_over_blocks(tv, rid):
+    """Area blocks around the fight-over handlers (trigger variable `tv`) of region `rid`: a latch at the top
+    that notes the fight (Continue(), so it holds nothing off), and a reset at the bottom for a fight that ended
+    while no handler of this area was armed."""
+    seen = fight_seen(rid)
     latch = (f'// DS2 fight-over (object {DS2_FIGHT_OVER}): a fight runs while a handler is registered\n'
-             f'IF\n  GlobalGT("{tv}","GLOBAL",0)\n  CombatCounterGT(0)\n  Global("{FIGHT_SEEN}","GLOBAL",0)\n'
-             f'THEN\n  RESPONSE #100\n    SetGlobal("{FIGHT_SEEN}","GLOBAL",1)\n    Continue()\nEND\n')
+             f'IF\n  GlobalGT("{tv}","GLOBAL",0)\n  CombatCounterGT(0)\n  Global("{seen}","GLOBAL",0)\n'
+             f'THEN\n  RESPONSE #100\n    SetGlobal("{seen}","GLOBAL",1)\n    Continue()\nEND\n')
     reset = (f'// DS2 fight-over: the fight ended and no handler here took it\n'
-             f'IF\n  CombatCounter(0)\n  Global("{FIGHT_SEEN}","GLOBAL",1)\n'
-             f'THEN\n  RESPONSE #100\n    SetGlobal("{FIGHT_SEEN}","GLOBAL",0)\nEND\n')
+             f'IF\n  CombatCounter(0)\n  Global("{seen}","GLOBAL",1)\n'
+             f'THEN\n  RESPONSE #100\n    SetGlobal("{seen}","GLOBAL",0)\nEND\n')
     return latch, reset
+
+
+def death_sync_block(tv, i, dead, dh):
+    """While death handler `i` (trigger variable `tv`) is not registered, its handled-deaths count `dh` follows
+    the deaths `dead` (SPRITE_IS_DEAD<name>), so a death before the registration (or while another handler
+    was registered) does not fire it later. One death per pass; Continue(), so it holds nothing off."""
+    return (f'// DS2 death handler {i + 1} not registered: deaths so far are not its own\n'
+            f'IF\n  !Global("{tv}","GLOBAL",{i + 1})\n  GlobalsGT("{dead}","{dh}")\n'
+            f'THEN\n  RESPONSE #100\n    IncrementGlobal("{dh}","GLOBAL",1)\n    Continue()\nEND\n')
 
 
 def death_compared(chunk, off):
@@ -1317,9 +1330,9 @@ def death_compared(chunk, off):
         return out
     out, cmp_dead, k, depth = [], [], chunk.index(off), 0
     for ins in chunk.ins[k:] if k is not None else []:
-        if ins.name == 'EXIT_GPL' and depth == 0:     # an early EXIT_GPL inside an IF (GPL 325@0x0cc4) goes on
-            break
-        depth += {'IF': 1, 'ENDIF': -1}.get(ins.name, 0)
+        if ins.name == 'EXIT_GPL' and depth == 0:     # an early EXIT_GPL inside an IF (GPL 325@0x0cc4) or a
+            break                                      # COMPARE arm goes on to the later arms
+        depth += {'IF': 1, 'ENDIF': -1, 'COMPARE': 1, 'CMPEND': -1}.get(ins.name, 0)
         if ins.name == 'COMPARE':
             cmp_dead.append(is_dead(C.unwrap(ins.args[0])))
         elif ins.name == 'CMPEND' and cmp_dead:
@@ -2078,11 +2091,11 @@ def translate_inits(ctx, regions, src_dir):
                 if oid == DS2_FIGHT_OVER:
                     if rid not in fight_over_done:
                         fight_over_done.add(rid)
-                        latch, reset = fight_over_blocks(tv)
+                        latch, reset = fight_over_blocks(tv, rid)
                         add(blocks, ('area', rid), (-5, latch))
                         add(blocks, ('area', rid), (len(DISPATCH_ORDER) + 1, reset))
-                    variants = [(oid, ['CombatCounter(0)', f'Global("{FIGHT_SEEN}","GLOBAL",1)'],
-                                 [f'SetGlobal("{FIGHT_SEEN}","GLOBAL",0)'], '', 'the fight is over')]
+                    variants = [(oid, ['CombatCounter(0)', f'Global("{fight_seen(rid)}","GLOBAL",1)'],
+                                 [f'SetGlobal("{fight_seen(rid)}","GLOBAL",0)'], '', 'the fight is over')]
                 else:
                     dead = death_compared(ctx.chunk(ch), off)
                     if not dead:
@@ -2095,6 +2108,9 @@ def translate_inits(ctx, regions, src_dir):
                     variants = [(n, [f'GlobalsGT("SPRITE_IS_DEAD{C.obj_script_name(n)}","DH{ch}_{off}_{n}")'],
                                  [f'IncrementGlobal("DH{ch}_{off}_{n}","GLOBAL",1)'], f'_{n}', f'object {n} died')
                                 for n in dead]
+                    for n in dead:
+                        add(blocks, ('area', rid), (-5, death_sync_block(
+                            tv, i, f'SPRITE_IS_DEAD{C.obj_script_name(n)}', f'DH{ch}_{off}_{n}')))
                 for owner, guard, tail, sfx, why in variants:
                     # a death handler's gname[6]/[7] is the dead creature (GPL 123@0x036e GIVEs to it)
                     corpse = f'"{C.obj_script_name(owner)}"' if oid == DS2_DEATH else None
