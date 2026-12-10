@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: TELEPORT to storage region 255 of an object that comes back (28 sites)'
 description: 'Objects moved to region 255 (storage) and teleported back later are left in place today.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: M
 depends_on: []
