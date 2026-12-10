@@ -139,27 +139,30 @@ THRI_BONES = {
     **{k: v for k, v in BONES.items() if not k.startswith(('upper_arm', 'forearm', 'spine', 'head'))},
     'spine': ((0, 0, 1.05), (0, 0, 1.55), 'hips'),
     'head': ((0, -0.04, 1.60), (0, -0.04, 1.84), 'spine'),
-    'upper_arm.L': ((0.22, 0, 1.48), (0.23, 0, 1.20), 'spine'),
-    'forearm.L': ((0.23, 0, 1.20), (0.22, 0, 0.94), 'upper_arm.L'),
-    'upper_arm.R': ((-0.22, 0, 1.48), (-0.23, 0, 1.20), 'spine'),
-    'forearm.R': ((-0.23, 0, 1.20), (-0.22, 0, 0.94), 'upper_arm.R'),
-    'upper_arm2.L': ((0.18, -0.02, 1.27), (0.19, -0.02, 1.07), 'spine'),
-    'forearm2.L': ((0.19, -0.02, 1.07), (0.18, -0.02, 0.88), 'upper_arm2.L'),
-    'upper_arm2.R': ((-0.18, -0.02, 1.27), (-0.19, -0.02, 1.07), 'spine'),
-    'forearm2.R': ((-0.19, -0.02, 1.07), (-0.18, -0.02, 0.88), 'upper_arm2.R'),
-    'abdomen': ((0, 0.08, 0.98), (0, 0.60, 0.76), 'hips'),
+    # long gangly arms (sprite3d-thrikreen-arms-colour): the upper pair's claws hang to mid-thigh, the lower
+    # pair's just above them
+    'upper_arm.L': ((0.22, 0, 1.48), (0.24, 0, 1.10), 'spine'),
+    'forearm.L': ((0.24, 0, 1.10), (0.23, 0, 0.68), 'upper_arm.L'),
+    'upper_arm.R': ((-0.22, 0, 1.48), (-0.24, 0, 1.10), 'spine'),
+    'forearm.R': ((-0.24, 0, 1.10), (-0.23, 0, 0.68), 'upper_arm.R'),
+    'upper_arm2.L': ((0.17, -0.03, 1.27), (0.19, -0.03, 0.96), 'spine'),
+    'forearm2.L': ((0.19, -0.03, 0.96), (0.18, -0.03, 0.62), 'upper_arm2.L'),
+    'upper_arm2.R': ((-0.17, -0.03, 1.27), (-0.19, -0.03, 0.96), 'spine'),
+    'forearm2.R': ((-0.19, -0.03, 0.96), (-0.18, -0.03, 0.62), 'upper_arm2.R'),
+    'abdomen': ((0, 0.08, 0.98), (0, 0.34, 0.84), 'hips'),
 }
 
 
 def thrikreen_parts():
     """A bulky, upright mantis-like body (sprite3d-thrikreen-model-rework): a broad segmented thorax with a back
-    carapace and shoulder plates on a narrow waist, a banded abdomen behind, a forward-pointing wedge head with
-    big compound eyes, mandibles and swept-back antennae, four clawed arms (the lower pair smaller) and
-    digitigrade legs (knee forward, hock back, toe claws). Roles: chitin skin (pal16 row 2, olive-sand, is the
-    thri-kreen's colour), the carapace, bands, joints and claws minor (row 7 green or 4 brown), a harness strap
+    carapace and shoulder plates on a narrow waist, a short banded abdomen behind, a forward-pointing wedge head
+    with big compound eyes, mandibles and swept-back antennae, four long, thin, loosely hanging clawed arms
+    (sprite3d-thrikreen-arms-colour) and digitigrade legs (knee forward, hock back, toe claws). Roles: chitin
+    skin (our pal16 row 88, sandy orange, tools/pal16.py), the carapace, bands, joints and claws minor (row 89,
+    rust orange-brown), a harness strap
     major, the belt leather, the eyes metal. Built from 'cone' segments between two points, spheres and cubes."""
-    chitin, plate, strap, belt, eye = (material('chitin', (0.55, 0.50, 0.20), 'skin', 0.45),
-                                       material('plate', (0.36, 0.38, 0.14), 'minor', 0.5),
+    chitin, plate, strap, belt, eye = (material('chitin', (0.80, 0.45, 0.14), 'skin', 0.45),
+                                       material('plate', (0.50, 0.22, 0.07), 'minor', 0.5),
                                        material('strap', (0.45, 0.3, 0.12), 'major'),
                                        material('belt', (0.25, 0.15, 0.08), 'leather'),
                                        material('eye', (0.12, 0.12, 0.10), 'metal', 0.25))
@@ -189,20 +192,22 @@ def thrikreen_parts():
             ('head', 'cone', (0.025, 0.006), ((0.04 * x, -0.19, 1.62), (0.012 * x, -0.27, 1.55)), plate),
             ('head', 'cone', (0.012, 0.007), ((0.04 * x, -0.10, 1.77), (0.11 * x, -0.02, 1.91)), plate),
             ('head', 'cone', (0.007, 0.003), ((0.11 * x, -0.02, 1.91), (0.17 * x, 0.12, 2.00)), plate),
-            # upper arms: thick, an elbow spur, three claws
-            (f'upper_arm.{s}', 'cone', (0.065, 0.048), ((0.22 * x, 0, 1.48), (0.23 * x, 0, 1.20)), chitin),
-            (f'upper_arm.{s}', 'sphere', (0.045, 0.045, 0.045), (0.23 * x, 0, 1.20), plate),
-            (f'forearm.{s}', 'cone', (0.052, 0.036), ((0.23 * x, 0, 1.20), (0.22 * x, 0, 0.95)), chitin),
-            (f'forearm.{s}', 'cone', (0.025, 0.004), ((0.23 * x, 0.03, 1.17), (0.25 * x, 0.10, 1.27)), plate),
-            (f'forearm.{s}', 'cone', (0.022, 0.004), ((0.22 * x, -0.01, 0.95), (0.24 * x, -0.05, 0.85)), plate),
-            (f'forearm.{s}', 'cone', (0.022, 0.004), ((0.22 * x, -0.01, 0.95), (0.20 * x, -0.06, 0.85)), plate),
-            (f'forearm.{s}', 'cone', (0.018, 0.004), ((0.22 * x, 0.01, 0.95), (0.22 * x, 0.04, 0.86)), plate),
-            # lower arms: smaller, two claws
-            (f'upper_arm2.{s}', 'cone', (0.042, 0.032), ((0.18 * x, -0.02, 1.27), (0.19 * x, -0.02, 1.07)), chitin),
-            (f'upper_arm2.{s}', 'sphere', (0.035, 0.035, 0.035), (0.19 * x, -0.02, 1.07), plate),
-            (f'forearm2.{s}', 'cone', (0.034, 0.025), ((0.19 * x, -0.02, 1.07), (0.18 * x, -0.02, 0.89)), chitin),
-            (f'forearm2.{s}', 'cone', (0.018, 0.003), ((0.18 * x, -0.03, 0.89), (0.20 * x, -0.06, 0.81)), plate),
-            (f'forearm2.{s}', 'cone', (0.018, 0.003), ((0.18 * x, -0.03, 0.89), (0.16 * x, -0.06, 0.81)), plate),
+            # upper arms: long thin segments, a knobbly elbow with a spur, a wrist joint, three long claws
+            (f'upper_arm.{s}', 'cone', (0.045, 0.032), ((0.22 * x, 0, 1.48), (0.24 * x, 0, 1.10)), chitin),
+            (f'upper_arm.{s}', 'sphere', (0.042, 0.042, 0.045), (0.24 * x, 0, 1.10), plate),
+            (f'forearm.{s}', 'cone', (0.032, 0.022), ((0.24 * x, 0, 1.10), (0.23 * x, 0, 0.70)), chitin),
+            (f'forearm.{s}', 'cone', (0.022, 0.004), ((0.24 * x, 0.03, 1.08), (0.26 * x, 0.10, 1.17)), plate),
+            (f'forearm.{s}', 'sphere', (0.028, 0.028, 0.028), (0.23 * x, 0, 0.70), plate),
+            (f'forearm.{s}', 'cone', (0.018, 0.003), ((0.23 * x, -0.01, 0.69), (0.25 * x, -0.06, 0.56)), plate),
+            (f'forearm.{s}', 'cone', (0.018, 0.003), ((0.23 * x, -0.01, 0.69), (0.21 * x, -0.07, 0.56)), plate),
+            (f'forearm.{s}', 'cone', (0.015, 0.003), ((0.23 * x, 0.01, 0.69), (0.23 * x, 0.05, 0.57)), plate),
+            # lower arms: as long and thinner, two claws
+            (f'upper_arm2.{s}', 'cone', (0.034, 0.025), ((0.17 * x, -0.03, 1.27), (0.19 * x, -0.03, 0.96)), chitin),
+            (f'upper_arm2.{s}', 'sphere', (0.032, 0.032, 0.034), (0.19 * x, -0.03, 0.96), plate),
+            (f'forearm2.{s}', 'cone', (0.025, 0.017), ((0.19 * x, -0.03, 0.96), (0.18 * x, -0.03, 0.64)), chitin),
+            (f'forearm2.{s}', 'sphere', (0.022, 0.022, 0.022), (0.18 * x, -0.03, 0.64), plate),
+            (f'forearm2.{s}', 'cone', (0.015, 0.003), ((0.18 * x, -0.04, 0.63), (0.20 * x, -0.08, 0.52)), plate),
+            (f'forearm2.{s}', 'cone', (0.015, 0.003), ((0.18 * x, -0.04, 0.63), (0.16 * x, -0.08, 0.52)), plate),
             # digitigrade legs: the thigh forward to the knee, the shin back to the hock, the foot claws
             (f'thigh.{s}', 'cone', (0.08, 0.05), ((0.11 * x, 0, 0.95), (0.13 * x, -0.12, 0.60)), chitin),
             (f'thigh.{s}', 'sphere', (0.055, 0.055, 0.055), (0.13 * x, -0.12, 0.60), plate),
@@ -214,21 +219,24 @@ def thrikreen_parts():
             (f'foot.{s}', 'cone', (0.026, 0.005), ((0.11 * x, 0.0, 0.03), (0.08 * x, -0.15, 0.01)), plate),
             (f'foot.{s}', 'cone', (0.02, 0.004), ((0.11 * x, 0.0, 0.03), (0.11 * x, 0.08, 0.01)), plate),
         ]
-    # abdomen: tapering banded segments behind the hips, chitin and carapace in turn
-    for i, (y, z, r) in enumerate(((0.16, 0.95, 0.13), (0.28, 0.90, 0.145), (0.40, 0.85, 0.13), (0.51, 0.80, 0.10),
-                                   (0.60, 0.76, 0.065))):
-        parts.append(('abdomen', 'sphere', (r, 0.095, r * 0.85), (0, y, z), plate if i % 2 else chitin, (-20, 0, 0)))
+    # abdomen: a short tapering banded stub under the carapace (sprite3d-thrikreen-arms-colour: the long one
+    # read as a grasshopper), chitin and carapace in turn
+    for i, (y, z, r) in enumerate(((0.13, 0.96, 0.12), (0.22, 0.92, 0.12), (0.30, 0.87, 0.09), (0.35, 0.84, 0.055))):
+        parts.append(('abdomen', 'sphere', (r, 0.08, r * 0.85), (0, y, z), plate if i % 2 else chitin, (-25, 0, 0)))
     return parts
 
 
-# the lower arms' rest: folded in front of the thorax, claws forward, as a mantis holds them
-THRI_FOLD = {'upper_arm2.L': (-30, 0, 8), 'forearm2.L': (-85, 0, 0), 'upper_arm2.R': (-30, 0, -8),
-             'forearm2.R': (-85, 0, 0)}
+# the lower arms' rest (sprite3d-thrikreen-arms-colour): hanging loose a little forward and out from the upper
+# pair, elbows slightly bent, so all four long arms read (no longer folded mantis-style against the thorax)
+THRI_FOLD = {'upper_arm2.L': (-12, 0, 10), 'forearm2.L': (-18, 0, 0), 'upper_arm2.R': (-12, 0, -10),
+             'forearm2.R': (-18, 0, 0)}
+THRI_ELBOW = -10   # the upper pair's extra forward elbow bend (forearm X), so the long arms do not hang stiff
 
 
 def thrikreen_pose(seq, pose):
     """The thri-kreen's own keys for the lower arm pair and the abdomen, from the mannequin pose of a sequence.
-    Each lower arm starts folded (THRI_FOLD) and follows its own side's upper arm at 60%; in the attacks the
+    Each lower arm hangs loose (THRI_FOLD) and follows its own side's upper arm at 80%, and the upper pair's
+    elbows bend THRI_ELBOW more (not the weapon arm in the attacks); in the attacks the
     lower pair also strikes, claws forward, with the weapon arm; lying down the abdomen folds along the legs.
     The abdomen counter-swings the hips' twist, so the walk and the idle sway carry through to its tip."""
     out = dict(pose)
@@ -236,14 +244,18 @@ def thrikreen_pose(seq, pose):
         ux, uy, uz = pose.get(f'upper_arm.{s}', (0, 0, 0))
         fx = pose.get(f'forearm.{s}', (0, 0, 0))[0]
         a, b = THRI_FOLD[f'upper_arm2.{s}'], THRI_FOLD[f'forearm2.{s}']
-        up = (a[0] + 0.6 * ux, 0.6 * uy, a[2] + 0.6 * uz)
-        fore = (min(b[0] + 0.4 * (fx + 20), -10), 0, 0)
+        # the lower pair swings with the upper one, a little behind it (gangly, out of step)
+        up = (a[0] + 0.8 * ux, 0.8 * uy, a[2] + 0.8 * uz)
+        fore = (min(b[0] + 0.6 * fx, -5), 0, 0)
+        if not (seq in ('attack', 'jab') and s == 'R'):
+            fx_, fy_, fz_ = pose.get(f'forearm.{s}', (0, 0, 0))
+            out[f'forearm.{s}'] = (fx_ + THRI_ELBOW, fy_, fz_)
         if seq in ('attack', 'jab'):
             # the weapon arm's forward swing (negative X) drives both lower claws: a grab under the blow
             rx = pose.get('upper_arm.R', (0, 0, 0))[0]
             reach = max(0.0, min(1.0, -rx / 100))
-            up = (a[0] - 50 * reach, 0, a[2] * (1 - reach))
-            fore = (b[0] + 70 * reach, 0, 0)
+            up = (a[0] - 65 * reach, 0, a[2] * (1 - reach))
+            fore = (b[0] - 10 * reach, 0, 0)
         out[f'upper_arm2.{s}'], out[f'forearm2.{s}'] = up, fore
     hx, hy, hz = pose.get('hips', (0, 0, 0))
     # lying (the FLAT-based keys of die, getup, sleep, twitch): the abdomen folds down along the legs, or it

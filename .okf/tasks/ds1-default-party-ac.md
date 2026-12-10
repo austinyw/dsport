@@ -3,7 +3,8 @@ type: task
 title: 'DS1 default party: AC 8 0 6 4 as the captures show'
 description: 'The port gives DS1''s default party AC 10 10 10 10; DS1 shows 8 0 6 4 (Gerakis, K''Ratchek, Cermak, Cilla). Needs the DEX AC table, the thri-kreen''s natural AC 5 and Cilla''s worn piece.'
 status: draft
-task_state: open
+task_state: done
+verify: [ds1_default_party]
 parent: ds1-starting-party-vs-captures
 priority: 6
 size: S
@@ -25,3 +26,6 @@ generated:
 
 ## Done when
 `ds1_default_party` asserts AC 8 0 6 4.
+
+## Result (2026-12-10)
+`ds1_default_party` asserts AC `[8, 0, 6, 4]` and passes (it read `[9, 0, 6, 4]` before Gerakis's `ac`). DSUN.EXE's combat AC is the character record's base AC (+0x27) plus the equipment walk (ref/opends `docs/reference/combat-flow.md`, `compute_AC`), and the port adds DEX through `dexmod.2da` ([dex-ac-table](/tasks/dex-ac-table.md)). `gemrb/pregens/parties.txt` party 6: Gerakis `ac: 9` (his record's 9, less DEX 15 -1 = 8; no gladiator bonus, that is level 5), K'Ratchek `ac: 5` (record, thri-kreen; less DEX 21 -5 = 0), Cilla wears `DI01022` Chest Armor (DS1 item 6, AC 1, leather; capture 012's chest slot, the second slot of the right column) in CRE slot 1: 10 - 5 - 1 = 4. Cermak keeps 10: 10 less DEX 18 -4 = 6 matches the capture, but his record says 6, so DSUN would show 2 if it added DEX to it; proposed [ds1-pc-record-ac-dex](/tasks/ds1-pc-record-ac-dex.md) to find why.

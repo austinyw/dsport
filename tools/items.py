@@ -33,15 +33,14 @@ PROF_STAT = {BGSWORD: 90, SMSWORD: 91, AXE: 92, DAGGER: 96, SPEAR: 98, POLEARM: 
 # so other games' overlays line up; DS animations of other types ignore it.
 ANIM_CODE = {BGSWORD: 'S1', SMSWORD: 'SS', AXE: 'AX', MACE: 'MC', DAGGER: 'DD', SPEAR: 'SP', POLEARM: 'HB',
              STAFF: 'QS', BOW: 'BW', XBOW: 'CB', SLING: 'SL', SHIELD: 'D3', HELMET: 'H1'}
-# Worn items in a slot with EFFECT 1 (SLOT_EFFECT_ITEM: armour, gloves, rings, amulet, belt, boots, cloak, legs) get
-# '1A' (sprite3d-armour-clears-shield): Inventory::EquipItem reads the first character as the body's armour level
-# (avatars.2da AT_1..AT_4) and, when it is not '1'-'4', calls UpdateShieldAnimation with the item, which sets the
-# shield overlay to the item's (empty) code, so the shield vanished until re-equipped. '1A' is armour level 0, the
-# level a figure has without armour, and every DS avatars.2da row has the same prefix in all four AT_ columns.
-# Not a gear overlay: gear_colours skips it (ANIM_CODE only).
+# Armour gets '1A': Inventory::EquipItem reads the first character as the body's armour level (avatars.2da
+# AT_1..AT_4); '1A' is armour level 0, the level a figure has without armour, and every DS avatars.2da row has the
+# same prefix in all four AT_ columns. The other worn items (gloves, rings, amulet, belt, boots, cloak, legs) keep a
+# blank code as in BG/IWD (items-worn-code-blank): 0.9.5 EquipItem passed any non-armour-level code to
+# UpdateShieldAnimation and blanked the shield overlay (sprite3d-armour-clears-shield), but GemRB #2639 (our minimum
+# GemRB, ship-merged-upstream-fixes-1206) skips blank codes. Not a gear overlay: gear_colours skips it (ANIM_CODE only).
 WORN_CODE = '1A'
-WORN_TYPES = (ARMOR, BRACER, RING, AMULET, BELT, BOOT, CLOAK, LEGS)
-ITM_CODE = {**{t: WORN_CODE for t in WORN_TYPES}, **ANIM_CODE}
+ITM_CODE = {ARMOR: WORN_CODE, **ANIM_CODE}
 
 # Gear colours (sprite3d-gear-colours). A TYPE 6 figure (avatars.2da PALETTE 0) colours each overlay from one byte
 # of the 7 colour stats (SetupPaperdollColours: weapon byte 1, offhand 2, helmet 3); a PC sets only byte 0, so the
