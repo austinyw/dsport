@@ -155,6 +155,44 @@ DS2_ENTRIES = [
      'section': 'done', 'solves': ['D2URN1', 'D2TMP1'],
      'text': 'The Urn Sealed\n\nWe placed the four relics on the statues of their spheres in the Temple of the '
              'Cosmos, and the tarrasque is sealed in the Urn of Utatci. It will not walk Athas again.'},
+    # Side quests (task ds2-journal-side-quests).
+    # Humbleton (region 01): the leader (GPL 50@0x136c) asks the party to find the Pool of Heroism or the lost
+    # villagers; accepting sets bit 64 of gnum[42] (GPL 50@0x2117 friends, @0x220d pool; the dying elder, GPL
+    # 49@0x0c06 "Save Humbleton", sets it too). Any of the three deeds below also opens the quest, in case the
+    # party did one before it was asked. gnum[42] is a bit field, so BitCheck.
+    {'key': 'D2HUM1', 'trigger': ['OR(4)', 'BitCheck("GN042","GLOBAL",64)', 'Global("GF136","GLOBAL",1)',
+                                  'Global("GF137","GLOBAL",1)', 'Global("GF138","GLOBAL",1)'],
+     'section': 'quest',
+     'text': 'Humbleton\n\nThe halflings of Humbleton are being hunted down one by one. Their leader asked us to '
+             'find the Pool of Heroism, which may lie in the tunnels beneath the jungle, or to bring back their '
+             'lost brethren.'},
+    # GF136: S241B8D4 (GPL 241, the pool in region 36) "fills the flask with the heady liquid", only writer
+    {'key': 'D2HUMP', 'var': 'GF136', 'value': 1, 'section': 'main',
+     'text': 'The Pool of Heroism\n\nWe found the Pool of Heroism and filled the special flask with its water.'},
+    # GF137: the captives in the tunnels (region 36) get out: GPL 236@0x0b79, each of 97/98/99 as it leaves
+    # (S2361F56 "Another halfling escapes the tunnels."), and GPL 244@0x06c0, which sends the rest (95, 94, 186,
+    # 97, 98) home to region 01 after gflag 536 (GPL 237@0x0152)
+    {'key': 'D2HUMR', 'var': 'GF137', 'value': 1, 'section': 'main',
+     'text': 'The Captives in the Tunnels\n\nThe halflings held captive in the tunnels beneath the jungle are '
+             'escaping home to Humbleton.'},
+    # GF138: GPL 245@0x066a "While you distract the yuan-ti, the halfling prisoners escape!"; only GPL 245/254/256
+    {'key': 'D2HUMY', 'var': 'GF138', 'value': 1, 'section': 'main',
+     'text': 'The Yuan-ti\'s Prisoners\n\nThe halflings held prisoner by the yuan-ti have escaped.'},
+    # GF134: GPL 48@0x0350 (D2RG01.baf), set on entering Humbleton once GF136, GF137 and GF138 are all set
+    {'key': 'D2HUM2', 'var': 'GF134', 'value': 1, 'section': 'done', 'solves': 'D2HUM1',
+     'text': 'Humbleton Saved\n\nWith the water of the Pool of Heroism and its lost villagers home again, '
+             'Humbleton may yet survive.'},
+    # The iron mines (Ringing Mountains, GPL 157@0x0afa): the foreman (object 74, GPL 77) takes the party for the
+    # troubleshooting team Boric hired from Urik; agreeing to help sets gnum[59] = 1 (GPL 77@0x01fb/@0x17d3, the
+    # only writers of 1). GF126: the foreman's greeting when the party comes back from the mind flayers' nest
+    # (GPL 291@0x0004/@0x0cca, armed by MAS 57 once gflag 605 is set); GPL 78@0x0195 reads it as "you stop the
+    # mind flayers".
+    {'key': 'D2MINE1', 'var': 'GN059', 'value': 1, 'section': 'quest',
+     'text': 'The Iron Mines\n\nThe foreman of the iron mines took us for the troubleshooting team Boric hired from '
+             'Urik. Miners are vanishing in the crawls, and he wants us to find out what is taking them.'},
+    {'key': 'D2MINE2', 'var': 'GF126', 'value': 1, 'section': 'done', 'solves': 'D2MINE1',
+     'text': 'The Mind Flayers\n\nWhat took the miners was a nest of mind flayers. We stopped them, and the mines '
+             'are safe again.'},
 ]
 
 

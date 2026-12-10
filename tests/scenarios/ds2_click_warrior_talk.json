@@ -1,0 +1,21 @@
+{
+  "name": "ds2_click_warrior_talk",
+  "about": "A click on D2RG32's Warrior DS123 (495, 1752) opens his ARE dialog G1550001 at s12 'Go away. I can't talk while I'm on duty.' (Name(\"DS123\",Myself) holds), after the party walks into his corridor. From the old start (216, 1368) the click did nothing: he stands in the next corridor south, behind walls that block sight (search-map index 0 = NO_SEE), and stock GemRB drops a hovered non-party actor whose point the party cannot see (GameControl.cpp 1328-1332, `!area->IsVisible(gameMousePos)`), so the click became a ground click in the dark. A player cannot click an unseen creature either: not a port bug (task ds2-warrior-click-no-talk).",
+  "covers_existing": "the click on DS123 already works once the party can see him; the failure in harness-aim-view-path-test came from clicking him from the next corridor, where stock GemRB ignores an unseen creature (task ds2-warrior-click-no-talk)",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG32",
+    "pos": [216, 1368],
+    "globals": {"GN029": 7}
+  },
+  "timeout": 120,
+  "steps": [
+    {"wait": 800},
+    {"move": [260, 1752], "time": 9000},
+    {"click": "DS123"},
+    {"dialog": "G1550001"},
+    {"continue": true},
+    {"wait": 300},
+    {"expect": "Global(\"DTG1550001\",\"GLOBAL\",12001)", "label": "the click opened G1550001 at s12 (the DS123 page)"}
+  ]
+}

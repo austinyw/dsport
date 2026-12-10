@@ -32,6 +32,24 @@ def _screen():
 	return GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
 
 
+def _bar():
+	"""-> the UI-mix action bar module (DSActionBar, task ui-action-bar), or None without one."""
+	try:
+		import DSActionBar
+	except ImportError:
+		return None
+	return DSActionBar
+
+
+def _rims(msg, show):
+	"""Show or hide the rim buttons DSUIMix.Frame gave the log (none before it first framed it)."""
+	import DSUIMix
+	for cid in DSUIMix.FRAME_IDS:
+		c = msg.GetControl(cid)
+		if c:
+			c.SetVisible(show)
+
+
 def _layout(dialog):
 	msg = GemRB.GetView("MSGWIN")
 	if not msg:
@@ -40,10 +58,23 @@ def _layout(dialog):
 	bg, h = SIZES[dialog]
 	pw = max([x for x in WIDTHS if x <= sw], default=WIDTHS[0])   # below 1024 the panel is clipped
 	w = min(pw, sw)
-	msg.SetFrame({'x': (sw - w) // 2, 'y': sh - h, 'w': w, 'h': h})
-	msg.SetBackground(bg + str(pw))
+	bar = _bar()
+	if bar and not dialog:
+		# mockup A: the log and the action bar share a taller bottom panel; no DSP picture has that
+		# height, so the panel is the UI-mix stone, which fits any size (DSUIMix.Frame, the same art).
+		# The width stays the DSP one: a narrower MSGWIN drew its controls far left of their frames
+		h = bar.H
+		msg.SetFrame({'x': (sw - w) // 2, 'y': sh - h, 'w': w, 'h': h})
+		import DSUIMix
+		DSUIMix.Frame(msg)
+		_rims(msg, True)
+	else:
+		msg.SetFrame({'x': (sw - w) // 2, 'y': sh - h, 'w': w, 'h': h})
+		msg.SetBackground(bg + str(pw))
+		_rims(msg, False)
+	uw = w - (bar.Place(msg, dialog) if bar else 0)   # the log's own part, left of the bar
 	# right column: scrollbar, then the demo's pause/map/centre/inventory buttons in a 2x2 grid
-	bx = w - RIM - 2 * 42 - 8
+	bx = uw - RIM - 2 * 42 - 8
 	sbx = bx - 12 - 20
 	tah = h - 2 * RIM - (CONT_H if dialog else 0)
 	ta = msg.GetControl(0)
@@ -105,6 +136,13 @@ def _wrap(name, before=None, after=None):
 def _dialog_started():
 	_layout(True)
 	_place()
+
+
+def Relayout():
+	"""Lay the message window out again (DSActionBar.Install, once its bar exists)."""
+	msg = GemRB.GetView("MSGWIN")
+	if msg:
+		_layout(msg.GetFrame()['h'] == SIZES[True][1])   # the dialog-open height: keep that layout
 
 
 def Install():

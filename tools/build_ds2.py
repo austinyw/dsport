@@ -26,7 +26,7 @@ from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, cdimage_intr, cinematics, items
-import dialogui, ds2music, fonts, loadui, mapflags, music, portraits, rules, startui, storeui, uimixui
+import dialogui, ds2music, fonts, loadui, mapflags, music, optionsui, portraits, rules, startui, storeui, uimixui
 import buildstamp
 from translate import journal
 from build_game import AVATAR_ROWS, SOURCES, Tlk, compile_game, swap_dir, translate_game
@@ -176,7 +176,7 @@ def extract(regions=None):
     # startui.DS2_TITLE; ds2-ui-art-rules); the intro stills, credits and text pages are BMPs too (cinematics.ds2).
     portraits.main(bino, DS1_DATA, DS2_DATA)
     fonts.main(DS2_DATA, bino)
-    for write in (dialogui.main, storeui.art, startui.art, uimixui.art, cinematics.ds2):
+    for write in (dialogui.main, storeui.art, startui.art, optionsui.art, uimixui.art, cinematics.ds2):
         write(DS2_DATA, bino)
     sounds = music.sound_effects(DS2_DATA, bino, 'D2S')
     # music: DS2's CD tracks as ds2*.mus playlists (tools/ds2music.py) in bin/music (Stage B copies it to the
