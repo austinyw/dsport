@@ -3,12 +3,13 @@ type: task
 title: 'Psionics: give the Psychometabolism powers their DS1 effects'
 description: 'The Psychometabolism powers in DSPSION.2DA are stub SPLs with no effect. Give each its DS1 effect (damage, condition, duration, range, area) from the catalogue and psionics-ds1-rules.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: M
 depends_on: [/tasks/psionics-ds1-rules.md]
 touches: [tools/pregens.py, tools/spells.py, tests/scenarios]
 tags: [ds1, rules, psionics]
+verify: [psionics_psychometabolism]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-05T13:00:00Z
