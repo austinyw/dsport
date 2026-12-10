@@ -352,7 +352,47 @@ def build_mpfb(facing):
     paint_mpfb(body, rig)
     bpy.context.view_layer.objects.active = body
     bpy.ops.object.shade_smooth()
+    LEG.update(mpfb_leg(body, rig))
     return rig
+
+
+def mpfb_foot_verts(body, side):
+    """World positions of the body's vertices that weigh most on side's foot or toe bones (the evaluated mesh, so
+    the macro shape keys and the current pose are in). MPFB's MASK modifier (hiding the helper geometry) is off
+    while measuring, so the evaluated vertices line up with the mesh's."""
+    names = {g.index: g.name for g in body.vertex_groups}
+    bones = body.parent.data.bones                   # the deform groups (MPFB also has region groups: body, Left)
+    masks = [m for m in body.modifiers if m.type == 'MASK' and m.show_viewport]
+    for m in masks:
+        m.show_viewport = False
+    ev = body.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    out = []
+    keep = [(body.vertex_groups[m.vertex_group].index, m.invert_vertex_group) for m in masks if m.vertex_group]
+    for v, ve in zip(body.data.vertices, ev.data.vertices):
+        if any((i in {x.group for x in v.groups if x.weight > 0}) == inv for i, inv in keep):
+            continue                                 # helper geometry the mask hides
+        g = max((x for x in v.groups if names[x.group] in bones), key=lambda x: x.weight, default=None)
+        n = names[g.group] if g else ''
+        if n.endswith('.' + side) and n.startswith(('foot', 'toe')):
+            out.append(ev.matrix_world @ ve.co)
+    for m in masks:
+        m.show_viewport = True
+    return out
+
+
+def mpfb_leg(body, rig):
+    """MPFB's left leg at rest for the walk's IK (LEG): the sole's x, hip joint (upperleg01's head), knee (lowerleg01's head) and
+    ankle Q (foot's head) in rig axes, and the sole's heel and toe corners (the foot vertices furthest back-down and
+    front-down, as walk_feet.py picks them) relative to Q."""
+    bpy.context.view_layer.update()
+    bones = rig.data.bones
+    hip, knee, q = (bones[b].head_local for b in ('upperleg01.L', 'lowerleg01.L', 'foot.L'))
+    vs = [rig.matrix_world.inverted() @ p for p in mpfb_foot_verts(body, 'L')]
+    heel = max(vs, key=lambda p: p.y - p.z)
+    toe = min(vs, key=lambda p: p.y + p.z)
+    sag = lambda a, b: (b.y - a.y, b.z - a.z)
+    return {'hip': hip.z, 'foot_x': (heel.x + toe.x) / 2, 'thigh': sag(hip, knee), 'shin': sag(knee, q),
+            'sole': {'heel': sag(q, heel), 'toe': sag(q, toe)}}
 
 
 # MPFB clothing regions, one per clown-colour role: the polygon's bone (the deform bone most of its vertices
@@ -672,13 +712,15 @@ def seq_headturn(n):
 # per frame, whatever the frame count. 12 frames: a 1.54 m stride, 2.5 steps a second.
 WALK_PX_PER_TICK = 7
 WALK_STANCE = 0.6            # share of the cycle a foot is on the ground (heel strike to toe-off)
-# the leg in the sagittal plane (y back, z up), from BONES: hip joint, thigh, the shin's knee to the foot bone's
-# head (Q, the ankle pivot), and the sole's heel and toe relative to Q (the foot part spans y -0.16..+0.06, z 0..0.06)
-LEG_HIP = 0.95
-LEG_THIGH = 0.43
-LEG_SHIN = math.hypot(0.04, 0.49)
-LEG_SHIN_OFF = math.atan2(0.04, 0.49)     # Q lies this far behind the shin bone's line
-SOLE = {'heel': (0.02, -0.03), 'toe': (-0.20, -0.03)}
+# the leg the walk's IK solves, in the sagittal plane (y back, z up), at rest: the hip joint's height, the sole's x
+# (the pelvis twist about the vertical moves the planted foot by it; MPFB's legs splay out to the ankle), the
+# thigh (hip joint to knee) and the shin (knee to the foot bone's head Q, the ankle pivot) as (y, z) vectors, and
+# the sole's heel and toe relative to Q. The mannequin's, from BONES (the foot part spans y -0.16..+0.06, z 0..0.06;
+# Q lies 0.04 m behind the shin bone's line); build_mpfb measures MPFB's (mpfb_leg: its thigh leans forward, its
+# legs splay out, its sole is a rounded mesh), so its stride is solved on its own legs: Retarget then plays the
+# same rotations on them (sprite3d-walk-ik-mpfb: a fixed heel or toe vertex on the ground moves 0.127-0.128 m).
+LEG = {'hip': 0.95, 'foot_x': BONES['foot.L'][0][0], 'thigh': (0.0, -0.43), 'shin': (0.04, -0.49),
+       'sole': {'heel': (0.02, -0.03), 'toe': (-0.20, -0.03)}}
 
 
 def _toes_up(v, psi):
@@ -696,6 +738,7 @@ def walk_foot(u, n, v):
     its pitch in radians), with the heel strike at y = 0 (walk_leg_keys centres the stance). On the ground the
     heel, then the flat foot, then the toe moves back exactly v per frame; in the swing Q arcs forward."""
     t_st = WALK_STANCE * n
+    SOLE = LEG['sole']
     flat0, flat1 = 0.15 * t_st, 0.55 * t_st          # heel strike .. foot flat .. heel lifts .. toe-off
     hs_psi, to_psi = math.radians(14), math.radians(-34)
 
@@ -721,15 +764,23 @@ def walk_foot(u, n, v):
 
 def walk_leg_ik(hip_z, q):
     """Planar two-bone IK: thigh and shin X rotations (degrees, + swings back) putting Q at q (y, z), the hip
-    joint at (0, hip_z); the knee bends forward."""
+    joint at (0, hip_z); the knee bends forward. Each bone's rest direction in LEG (angle from straight down,
+    + back) is taken off, so the rotations turn the rest leg into the solved one."""
+    (ty, tz), (sy, sz) = LEG['thigh'], LEG['shin']
+    l_t, l_s = math.hypot(ty, tz), math.hypot(sy, sz)
     dy, dz = q[0], hip_z - q[1]
-    d = min(math.hypot(dy, dz), LEG_THIGH + LEG_SHIN - 1e-4)
+    d = min(math.hypot(dy, dz), leg_reach() - 1e-4)
     toward = math.atan2(dy, dz)                       # hip-to-Q direction, from straight down, + back
-    at_hip = math.acos((LEG_THIGH ** 2 + d * d - LEG_SHIN ** 2) / (2 * LEG_THIGH * d))
-    thigh = toward - at_hip
-    ky, kz = LEG_THIGH * math.sin(thigh), hip_z - LEG_THIGH * math.cos(thigh)
-    shin = math.atan2(q[0] - ky, kz - q[1]) - LEG_SHIN_OFF - thigh
+    at_hip = math.acos(max(-1.0, min(1.0, (l_t ** 2 + d * d - l_s ** 2) / (2 * l_t * d))))
+    a = toward - at_hip                               # the thigh's direction
+    ky, kz = l_t * math.sin(a), hip_z - l_t * math.cos(a)
+    thigh = a - math.atan2(ty, -tz)
+    shin = math.atan2(q[0] - ky, kz - q[1]) - math.atan2(sy, -sz) - thigh
     return math.degrees(thigh), math.degrees(shin)
+
+
+def leg_reach():
+    return math.hypot(*LEG['thigh']) + math.hypot(*LEG['shin'])
 
 
 def seq_walk(n):
@@ -739,7 +790,7 @@ def seq_walk(n):
     slight rise mid-stance), the pelvis twists with the forward leg and rolls over the standing one, the chest
     and arms counter-swing. Change the frame count freely: the stride follows it."""
     v = WALK_PX_PER_TICK * STRETCH / PPM
-    reach = (LEG_THIGH + LEG_SHIN) * 0.995
+    reach = leg_reach() * 0.995
     hip_max = lambda q: q[1] + math.sqrt(max(0.0, reach ** 2 - q[0] ** 2))
     # place the stance under the hip so the hips stand equally high where Q lands and where it leaves the ground
     land, leave = walk_foot(0.0, n, v)[0], walk_foot(WALK_STANCE, n, v)[0]
@@ -753,18 +804,20 @@ def seq_walk(n):
     keys = []
     for k in range(n + 1):
         s, c = wave(k, n, math.pi / 2), wave(k, n, math.pi)  # s > 0: the left leg forward; c > 0 it swings forward
-        twist = 6 * s
+        twist, roll = 6 * s, 3 * c
         feet = {}
-        hip_z = LEG_HIP - 0.01
+        hip_z = LEG['hip'] - 0.01
         for side, sgn, ph in (('L', 1, 0.0), ('R', -1, 0.5)):
             u = (k / n + ph) % 1.0
             (qy, qz), psi = walk_foot(u, n, v)
-            # the pelvis twist moves this hip joint along y; Q relative to it
-            q = (qy + shift - sgn * BONES['thigh.L'][0][0] * math.sin(math.radians(twist)), qz)
+            # the pelvis twist turns the leg about the vertical, moving the planted sole along y; Q relative to it
+            # and the pelvis roll about the forward axis lifts or lowers it
+            q = (qy + shift - sgn * LEG['foot_x'] * math.sin(math.radians(twist)),
+                 qz - sgn * LEG['foot_x'] * math.sin(math.radians(roll)))
             feet[side] = (q, psi)
             if u <= WALK_STANCE:
                 hip_z = min(hip_z, hip_max(q))
-        pose = {'spine': (4, -9 * s, 0), 'hips': (0, twist, 3 * c), 'head': (-3, 3 * s, 0)}
+        pose = {'spine': (4, -9 * s, 0), 'hips': (0, twist, roll), 'head': (-3, 3 * s, 0)}
         for side, sgn in (('L', 1), ('R', -1)):
             q, psi = feet[side]
             thigh, shin = walk_leg_ik(hip_z, q)
@@ -774,7 +827,7 @@ def seq_walk(n):
             ss = sgn * s
             pose[f'upper_arm.{side}'] = (22 * ss, 0, sgn * 5)
             pose[f'forearm.{side}'] = (-12 - 14 * max(0, -ss) - (8 if side == 'R' else 0), 0, 0)
-        keys.append((k, pose, (0, 0, 0), hip_z - LEG_HIP))
+        keys.append((k, pose, (0, 0, 0), hip_z - LEG['hip']))
     return keys
 
 
