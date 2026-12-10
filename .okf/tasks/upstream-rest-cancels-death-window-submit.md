@@ -22,7 +22,7 @@ Second half of the two-task shape ([GemRB upstream MR conventions](/reference/ge
 Port reason: the port uses protagonist mode 1 and the stock Rest key; a Rest press right after the protagonist dies leaves the game running without the death window.
 
 ## Goal
-The PR for `pr-rest-cancels-death-window` (`e9d3fb03c`, `Game: keep the death window's timed event`) is open on github.com/gemrb/gemrb, with its issue, and both links are recorded.
+The PR for `pr-rest-cancels-death-window` (`8a9c02796`, `Game: keep the death window's timed event`) is open on github.com/gemrb/gemrb, with its issue, and both links are recorded.
 
 ## Steps
 1. Rebase `pr-rest-cancels-death-window` onto current `upstream/master`, push it to `origin` (austinyw/gemrb); open the issue, then the PR, from `D:\Downloads\gemrb\pr-text\upstream-rest-cancels-death-window.md`.

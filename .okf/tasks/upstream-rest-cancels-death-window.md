@@ -94,10 +94,33 @@ still shows the death screen.
     (`RestPress` on the GUI tick after `DeathWindow` returned) pause 0.
   - fix `e9d3fb03c` (install rebuilt from it afterwards): none, restcall, restondeath all pause 1.
 - PR text: an IWD paragraph added after the BG2 results.
+- `/code-review medium` on `e9d3fb03c` (its diff against `56871aa4a`) found 4 problems, all fixed in `8a9c02796`:
+  1. important: RestPress still ran `RunRestScripts` (BG2 dream talks of living companions) in the delay. Now
+     `GemRB_RunRestScripts` returns 1 while `Game::TimedEventKept()`, so RestPress runs no dream and schedules no rest.
+  2. important: IWD2's `DeathWindowPlot` (called from `Actor::Die` and two FXOpcodes, not from `UpdateScripts`)
+     was not covered. Now `GemRB.SetTimedEvent(func, rounds, keep)` takes an optional `keep`, and all three
+     `SetTimedEvent(DeathWindowEnd, 10, 1)` calls (GUIWORLD.py, iwd2/GUIWORLD.py x2) pass it. `UpdateScripts`
+     no longer sets the flag.
+  3. nit: the flag was never cleared. Now it clears when the kept event runs, and a new `SetTimedEvent` sets it to its own `keep`.
+  4. nit: the flag could protect an unrelated pending event. Now only the event scheduled with `keep` is kept.
+  The task allows one review, so `8a9c02796` had no second one. Its diff is exactly these four changes.
+- Fix `8a9c02796` (amended, signed `G`; branch not pushed, `ls-remote origin` empty), +21/-10 in 5 files. Checks:
+  `upstream_check.py lint` 0 findings; clang-format 17.0.6 on changed lines 0 replacements;
+  `gemrb_build.py ... --only test` 284 passed, 0 known failures, 0 new. The install was built from the working
+  tree before the amend (SOURCE.txt `e9d3fb03c...-dirty`). `git diff` was empty after `add`, so it is the same
+  tree as `8a9c02796`.
+- Runs on that install: IWD none/restcall/restondeath pause 1, 1, 1 (master: 1, 0, 0, above). BG2 none:
+  `deathand.mve`. BG2 rest (real Z key, `KeyMap: RunFunction(MenuWindow::RestPress)`): `deathand.mve`, no `RESTDUNG`.
+  BG2 restondeath: `deathand.mve`, no `RESTDUNG` (master runs: work log above).
+- IWD2 was not run: `gemrb_allpcsdead_iwd_test.py <install> fix2d-iwd2-none iwd2 none` (plain tool, no wrapper)
+  never reaches the death (`key none posted: False`; the log ends in `Failed to find CutSceneID target!`), so
+  the `DeathWindowPlot` path is covered by design only. Logged in pitfalls.md.
+- PR text and commit message updated for the new design.
 
-Result: fix `e9d3fb03c` on `pr-rest-cancels-death-window`, verified before/after on stock BG2 (real Rest key) and
-on stock IWD (`RestPress` call; IWD has no Rest key); issue and PR texts written;
-[upstream-rest-cancels-death-window-submit](/tasks/upstream-rest-cancels-death-window-submit.md) filed (needs-user).
+Result: fix `8a9c02796` on `pr-rest-cancels-death-window` (keep flag on `GemRB.SetTimedEvent`, used by the death
+windows; `RunRestScripts` refuses while it is pending). Verified before/after on stock IWD (`RestPress` call; IWD
+has no Rest key) and stock BG2 (real Rest key). The review's 4 findings are fixed. Issue and PR texts updated;
+[upstream-rest-cancels-death-window-submit](/tasks/upstream-rest-cancels-death-window-submit.md) (needs-user) points at `8a9c02796`.
 
 ## Done when
 A signed commit on its own `pr-` branch from current upstream master, verified on stock IWD (rest press, then the
