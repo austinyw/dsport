@@ -143,7 +143,7 @@ class Rules:
         return [sides + bonus] + [sides // 2 + 1 + bonus] * (level - 1)
 
 
-def build(m, R, where):
+def build(m, R, where, game='ds1'):
     """One member -> dict of CRE fields; exits on a broken rule."""
     def need(ok, msg):
         if not ok:
@@ -215,12 +215,17 @@ def build(m, R, where):
         need(len(m['saves']) == 5 and all(1 <= v <= 20 for v in m['saves'] + [m['thac0']]),
              'saves: five values 1-20, thac0 1-20')
         saves, thac0 = list(m['saves']), m['thac0']
-    # the wizard spellbook DS2's roster stores (SPST bits, DS2 SPIN ids; spells.DS2_SPELLS writes their SPLs)
+    # the spellbook a stored member knows: DS2's roster preservers (SPST bits, DS2 SPIN ids, spells.DS2_SPELLS) or
+    # DS1's default party (the USE captures, DS1 SPIN ids, spells.SPELLS); wizard spells need a preserver, priest
+    # spells a cleric or druid
     book = m.get('spells', [])
     if book:
-        need('levels' in m and 'preserver' in m['class'], 'spells: a stored-level preserver only')
-        need(all(spells.DS2_SPELLS.get(s, (0, 0))[1] == spells.WIZARD for s in book) and len(set(book)) == len(book),
-             f'spells: unknown, repeated or non-wizard DS2 id in {book}')
+        table = spells.DS2_SPELLS if game == 'ds2' else spells.SPELLS
+        kinds = {spells.WIZARD} if 'preserver' in keys else set()
+        kinds |= {spells.PRIEST} if {'cleric', 'druid'} & set(keys) else set()
+        need('levels' in m and kinds, 'spells: a stored-level preserver, cleric or druid only')
+        need(all(table.get(s, (0, 0))[1] in kinds for s in book) and len(set(book)) == len(book),
+             f'spells: unknown, repeated or unusable {game} id in {book}')
     # proficiencies: slots = FIRST_LEVEL + (highest level - 1) // RATE of the row; stars <= profsmax and weapprof
     prow = rules.GLADIATOR['row'] if kit else row
     slots = R.profs.get(row, 'FIRST_LEVEL') + (max(lv) - 1) // max(1, R.profs.get(row, 'RATE'))
@@ -399,7 +404,7 @@ def compile(src, ovr, template, strref, game='ds1'):
     R = Rules(ovr)
     assert parties, f'{src}: no parties'
     prow = ['2DA V1.0', '-1', ' ' * 8 + 'NAME_REF']
-    built = [[build(m, R, f'party {p}') for m in members] for p, (_t, members) in enumerate(parties, 1)]
+    built = [[build(m, R, f'party {p}', game) for m in members] for p, (_t, members) in enumerate(parties, 1)]
     # the SPLs SetupGame.py teaches: psionic powers (DS2's psionicists know 18), then the wizard spellbook (DS2)
     learn = [[[f'DSPS{x}' for x in f['psi']] + [spells.resref(s) for s in f['book']] for f in fs] for fs in built]
     psi_max = max([PSI_MAX] + [len(x) for xs in learn for x in xs])
@@ -451,5 +456,5 @@ if __name__ == '__main__':
     for p, (title, ms) in enumerate(read(os.path.join(paths.SRC, 'pregens', sys.argv[2] if len(sys.argv) > 2
                                                       else 'parties.txt')), 1):
         for m in ms:
-            f = build(m, R, f'party {p}')
+            f = build(m, R, f'party {p}', 'ds2' if 'ds2' in ''.join(sys.argv[2:3]) else 'ds1')
             print(f'{p} {describe(m, f, None):<55} hp {f["hp"]:<3} thac0 {f["thac0"]} saves {f["saves"]} xp {f["xp"]}')

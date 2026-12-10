@@ -26,7 +26,7 @@ from plain import areasrc
 import paths
 from paths import DEMO, DS1_DATA, DS2_DATA, DS2_RECORDS, DS2_SRCDIR, WORK
 import actors, buildlock, cdimage_intr, cinematics, items
-import dialogui, fonts, loadui, mapflags, music, optionsui, portraits, rules, startui, storeui, uimixui
+import dialogui, ds2music, fonts, loadui, mapflags, music, optionsui, portraits, rules, startui, storeui, uimixui
 import buildstamp
 from translate import journal
 from build_game import AVATAR_ROWS, SOURCES, Tlk, compile_game, swap_dir, translate_game
@@ -93,13 +93,17 @@ def extract(regions=None):
     # UI art (as build_game.extract), all from DS2's own RESOURCE.GFF but the portraits (both sets, as DS1): DS2 has
     # no BMP 3007 or CINE.GFF, so the panel, button and title card are other ids (dialogui.PANELS/BUTTONS,
     # startui.DS2_TITLE; ds2-ui-art-rules); the intro stills, credits and text pages are BMPs too (cinematics.ds2).
-    # Not here yet: music (ds2-music-area-wiring).
     portraits.main(bino, DS1_DATA, DS2_DATA)
     fonts.main(DS2_DATA, bino)
     for write in (dialogui.main, storeui.art, startui.art, optionsui.art, uimixui.art, cinematics.ds2):
         write(DS2_DATA, bino)
     sounds = music.sound_effects(DS2_DATA, bino, 'D2S')
-    print(f'  audio: {len(sounds)} sounds (D2S<nnn>.WAV)')
+    # music: DS2's CD tracks as ds2*.mus playlists (tools/ds2music.py) in bin/music (Stage B copies it to the
+    # game's music/), songlist.2da over them; each area gets its region's playlist (ds2-music-area-wiring)
+    playlists = ds2music.write(DS2_DATA, os.path.join(src, 'bin', 'music'))
+    rows, song_idx = ds2music.songlist(playlists)
+    open(os.path.join(bino, 'songlist.2da'), 'w', encoding='ascii', newline='\n').write(rows)
+    print(f'  audio: {len(sounds)} sounds (D2S<nnn>.WAV), {len(playlists)} music playlists')
     speech_lines(bino)
     mapflags.main(bino)
     loadui.main(DS2_DATA, bino)
@@ -123,13 +127,13 @@ def extract(regions=None):
         piles = {o: (items.itm_name(o), charges.get(o, 0)) for o in rgn2area.pickup_ids(g.gpldata, r)
                  if o in itm_ids and o not in ids}
         name, entry, area = rgn2area.convert(g, r, bino, tag='D2', actor_ids=ids, write_are=False, piles=piles)
-        area.songs = [0, 0, 0, 0, 0]                       # DS2 music: ds2-music-area-wiring
+        area.songs = ds2music.area_songs(song_idx, playlists, r)   # region playlist day/night, ds2b2 battle
         ab.add_to_area(area, reg.pal)                       # sprites take the region's palette
         placed += len(area.actors)
         areas[r] = area
         conv.append((name, entry))
     # exits, dialogs, scripts, stores, journal, strings.tra (CRE names included), cell doors: as build_game.extract;
-    # journal.DS2_ENTRIES (DS2's main quest); no music sections (ds2-music-area-wiring) yet; DS2's sounds and portraits
+    # journal.DS2_ENTRIES (DS2's main quest); DS2's sounds and portraits
     # the party figures: DS2's own OJFF 300-313 (ds2-party-figures)
     ctx, n_exits = translate_game(g, areas, ab, src, bino, recs, (sounds, {}, {}), records=DS2_RECORDS,
                                   item_types=item_types, sound_prefix='D2S', pic_prefix='D2P',
