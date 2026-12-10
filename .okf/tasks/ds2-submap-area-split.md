@@ -24,6 +24,7 @@ generated:
 - Single-sub-map regions (D2RG32, D2RG34, D2RG3F) stay one area, cropped to their rect only if that removes black border.
 - Exits (MAS move triggers) and the new-game start point go to the sub-area that holds their target cell.
 - An object that stands in no rect: report it and keep it in the region's first sub-area.
+- **From the table (2026-12-10, [DS2 sub-maps](/reference/ds2-sub-maps.md))**: `submaps.table('ds2')` gives 121 sub-maps in 18 regions. One-sub-map regions are D2RG32, D2RG3D and D2RG3F (D2RG34 has 2: `0,0+98,98` and `102,0+30,49`). Decide GPL 38@0x0b03's room (`63,0+63,27`, door variants): kept in both D2RG01 and D2RG36, D2RG36 likelier. Overlapping rects (whole-region views around rooms, corridor strips, a few off-by-one edges) and entry cells outside every rect (D2RG3F: 8 of 9) are listed on that page: choose a rule (largest wins, or the remainder as its own sub-area).
 
 ## Done when
 The DS2 build writes the sub-areas, a party can be placed in each (a smoke scenario loads every sub-area), and the DS2 suite passes. Scripts still name the old areas until [ds2-submap-teleports](/tasks/ds2-submap-teleports.md): list what breaks.
