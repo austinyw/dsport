@@ -3,7 +3,7 @@ type: task
 title: 'DS2 unplaced USE handlers: fix death_compared COMPARE depth and stale death/fight-over latches'
 description: 'bafbuild.death_compared breaks on EXIT_GPL inside COMPARE/CMPEND, and death/fight-over global latches can misfire across regions or prior deaths.'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: S
 depends_on: []
@@ -41,3 +41,15 @@ Fix two edge-case bugs in `tools/translate/bafbuild.py` from `ds2-unplaced-use-t
 - `death_compared` now counts `COMPARE`/`CMPEND` in its depth, so an `EXIT_GPL` inside a COMPARE arm no longer ends the scan. On today's DS2 data this changes no output: the `DH<ch>_<off>_<n>` variables of every `D2RG??.baf` are the same as main's build (per-area diff of the sorted var sets, empty), so the fix is latent.
 - Death latch: per copy, a sync block (top, `Continue()`) `!Global("TU2976",i)` + `GlobalsGT(SPRITE_IS_DEAD<n>, DH..)` → `IncrementGlobal(DH..)`, so deaths while handler i is not registered never fire it later (one death per pass). 64 sync blocks in 11 areas. New scenario `ds2_death_sync` (D2RG44: unregister TU2976, kill 406 → DH123_681_406 = 1, GF319 = 0, no DI30004).
 - Fight-over latch: `DSFIGHT` is now one global per region (`DSFIGHT<rid>`, e.g. `DSFIGHT45`), so a latch left by fleeing a fight cannot fire another region's handler on arrival. `ds2_fight_over` checks `DSFIGHT45`. Limit: returning to the same region while its latch is still 1 and its handler still registered can fire that region's handler on the first pass with `CombatCounter(0)`; DS2's own behaviour there is unknown, left as is.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-10)
+
+Reasons: The Result of `.okf/tasks/ds2-death-handler-edge-cases.md` must record the DS2 TODO-site totals before and after the change, as AGENTS.md and `todo-burndown-metric.md` require for translator tasks. My run shows 4232 on both sides, so a delta of 0 with the reason "latent fix, no output change" would do. Also, `tools/build_ds2.py` exited rc=1 in this worktree with no error in the log tail. Once the stop-workers flag is cleared, the author or a re-verify should find out whether that is the stop request killing the run or a real failure, then rebuild and re-run `ds2_death_sync`, `ds2_death_give` and `ds2_fight_over`.
+
+- check-done-when: fail - `git diff main...HEAD -- tools/` shows `COMPARE: 1, CMPEND: -1` added to `death_compared`'s depth, sync blocks for the death handler and a per-region `DSFIGHT<rid>`, but my `tools/build_ds2.py` rebuild exited rc=1 with no error line in `build/verify_build_ds2.log`, and the stop-workers hook then blocked every run, so I could not run the verify scenarios.
+- check-scenarios: pass - from reading the diff only (not run): `ds2_death_sync` sets up with raw `do` steps (`SetGlobal TU2976 0`, `Kill("DS406")`), but its expects read `DH123_681_406`, `GF319` and `DI30004`, which only the translated sync block and handler set, and `ds2_fight_over` still sets up its fight by a walk into Move5 and the dialog.
+- check-loosened: pass - in `git diff main...HEAD -- tests/`, `ds2_fight_over.json` only renames `DSFIGHT` to `DSFIGHT45` in its until and expect steps, with the same timeouts and no step removed.
+- check-todo-delta: fail - the task touches `tools/translate/bafbuild.py` but its Result records no before/after TODO-site totals; my `tools/todo_summary.py ds2` run gives 4232 sites both for this worktree (built before my run) and with `--main`.
+- check-followups: pass - the diff in `.okf/tasks/` changes only this task's own file and `index.md` (the entry moves to done, header counts update), with no new task files.
