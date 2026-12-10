@@ -3,21 +3,30 @@ type: task
 title: 'DS2 mid-game FLI cinematics: 2.FLI-4.FLI (REQUEST 6) with CD tracks 38-40'
 description: 'Play DS2''s mid-game movies 2.FLI-4.FLI with their CD audio tracks 38-40 where REQUEST 6 asks for them (GPL200, GPL124, GPL1); unblocks ds2-ending-cinematic. User choice 2026-12-07 (was: area transition progression cinematics).'
 status: draft
-task_state: in-progress
-verify_none: 'converted to needs-user: original Nov 29 premise conflicts with Dec 1-3 decisions (area-change-load-screen, ds2-intro-bit-flags) and ds2-ending-cinematic expects this task to build 2.FLI-4.FLI playback'
+task_state: done
+verify: [ds2_fli_movie]
 priority: 7
 size: M
 depends_on: [/tasks/ds2-region-entry-speech.md, /tasks/area-transition-screens.md]
-touches: [tools/cinematics.py, tools/build_game.py, tools/rgn2area.py, gemrb/GUIScripts/darksun/TextScreen.py]
+touches: [tools/fli2mve.py, tools/build_ds2.py, tools/build_game.py, tools/translate/actions.py, tests/scenarios/ds2_fli_movie.json]
 tags: [ds2, cinematics, audio, areas]
 generated:
   by: antigravity/gemini
   at: 2026-11-29T21:40:00Z
 ---
 
-# DS2 area transition progression cinematics
+# DS2 mid-game FLI cinematics (2.FLI-4.FLI)
 
-## Goal
+## Goal (since 2026-12-07)
+Play `2.FLI`-`4.FLI` with CD tracks 38-40 where GPL `REQUEST(6, who, n)` asks for them (GPL 200 @0x1111, GPL 124 @0x09F2, GPL 1 @0x02F8), on a released GemRB.
+
+## Done when (since 2026-12-07)
+- The three `REQUEST 6` sites translate (no TODO) to a movie that plays the FLI with its track; a DS2 scenario plays one through the script action to its end.
+
+## Result (2026-12-10)
+Done. `tools/fli2mve.py` re-encodes `2.FLI`-`4.FLI` as 8-bit Interplay MVEs (640x400, opcodes 0x0/0xC/0xE, palette per change) that stock GemRB's MVEPlayer plays from the game's `movies/`; `mvesnd.2da` plays CD tracks 38-40 beside them (`D2FLS<n>.ogg`). The translator maps DS2 `REQUEST(6, who, n)` to `StartMovie("D2FLI<n>")`: all three GPL sites translate (DS66.baf 2, D2RG4400.baf 3 in its 279 branch copies, D2RG4203/DS415 4), 0 CINEMATIC TODOs left. Evidence: ffmpeg decodes all 373 frames of D2FLI2.mve within 3/255 of the FLI (2x, 6-bit palette rounding); scenario `ds2_fli_movie` plays D2FLI4 through `StartMovie` to its end (37 s, movie found in Movies, D2FLS4.ogg in Override), proved (main FAIL 1/5, this build PASS 5/5). The animation is stretched over its track (assumption; follow-up [ds2-fli-frame-timing](/tasks/ds2-fli-frame-timing.md)). Not checked by eye or ear on a visible screen.
+
+## Original goal (2026-11-29, superseded)
 In Dark Sun 2, replace the repeated area-transition voicelines and static transition image with small cinematics that play only once at specific story/progression intervals instead of firing constantly on every area transition.
 
 ## Context
