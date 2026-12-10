@@ -3,7 +3,7 @@ type: task
 title: 'DS2: give Aravinda priest spell slots (her record has no classes)'
 description: 'Aravinda (D1C00002) is the only set-6 creature, the only one with cures and Heal, but her DS2 record lists no classes, so the slot rule (DS2.EXE and creature_spells.CastRules) memorises none of her 13 set spells. The ally-heal AI (ds2-ai-heal-apply) therefore never fires in play. User (2026-12-08): give her made-up priest slots so she casts her set.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 parent: ds2-ai-heal-apply
@@ -33,3 +33,8 @@ Option 1: Aravinda gets spell slots. Pick a priest level that can cast her whole
 
 ## Done when
 The choice is applied: for 1, `actors.py`/`CastRules` gives her slots and `ds2_ai_heal_ally` drops its scripted slots. For 2, the concept notes it and this task closes.
+
+## Result (agent, 2026-12-10)
+- Applied option 1: `creature_spells.DS2_PORT_CLASSES = {2: [[1, 17]]}` (Air Cleric 17), applied to the DS2 record by `actors.ActorBuilder` (DS1 unaffected). Why 17 and the port decision are in [creature spell sets](/gameplay/creature-spell-sets.md) (DS2 cast counting).
+- `creature_spells.py --selftest` ok: level 17 deals every set-6 position, level 16 misses one. Its set-9 check now expects Armor known once with no cast (Armor has a DSSP SPL).
+- Built DS2 (`build_ds2.py ab`): in game Aravinda (D1C00002) has memorised DSSP171 x2, DSSP195 x4, DSSP211 x2 with no scripted slots. `ds2_ai_heal_ally` PASS 3/3 (31 s) and she heals Player1.
