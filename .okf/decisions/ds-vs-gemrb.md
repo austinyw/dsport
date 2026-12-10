@@ -71,3 +71,24 @@ From [rules-ds-vs-bg2-audit](/tasks/rules-ds-vs-bg2-audit.md). Sources: **M** = 
 | Flank and backstab | An attack from the direction the target was last struck from gets +2 to hit; a thief there with a small weapon gets another +2 and backstab damage x((thief level - 1) / 4 + 2), at most x5 (CF 5) | Backstab only when invisible (or with the "always backstab" option); no flank bonus | Stand-in (2026-12-08): an attacker whose target is attacking someone else gets +2 to hit (PCs: `DSRearAttack.py`; monsters and allies: the first block of DSDIFF, their race-slot script, `tools/rearattack.py`); none against a backstab-immune target; the shield is not ignored (no opcode does that per attacker); backstab still GemRB's | DS, stand-in: +2 when the target is attacking someone else (no facing, no upstream PR; user 2026-12-08) | [combat-flank-backstab](/tasks/combat-flank-backstab.md) |
 | Morale | A per-round morale value orders turns and gates who acts (threshold 20); no morale-failure flee was found (CF 9) | Morale break makes a creature panic and flee | Every CRE morale 10, break 0: nobody ever breaks | Keep: neither game makes monsters flee on morale; turn order is real time in the port ([Combat model](/decisions/combat-model.md)) | None (reason given) |
 | Surprise | No surprise roll; only a one-shot first-round flag (CF 3, 12) | No surprise round | None | Same in both | None (same) |
+
+## Lethality check (rules-lethality-pass, 2026-12-10)
+Every knob that could make the port softer than DS1 ("at least as deadly", [BG2-like rules](/ideas/bg2-like-rules.md)), with its value and source. Scenario `monster_stats_ds1` checks the live sample and the Balanced rows.
+
+| Knob | Port value | Source | Verdict |
+|---|---|---|---|
+| Monster HP | CRE HP = DSUN.EXE character record HP (`monsters.json` `hp`, not the combat record's `combat_hp`, which differs on 69 records) | `ds1_parsers` (DSUN.EXE 7155:0000), `actors.ActorBuilder.build` | Same as DS1. All 245 built `D1C*.CRE` match their record (HP, XP, saves; THAC0 never better, AC never worse) |
+| Monster THAC0 | DS THAC0 + the wielded weapon's star to-hit bonus, so the hit chance with the star equals DS1's | `actors.build`, user decision in [monster-proficiency-levels](/tasks/monster-proficiency-levels.md) | Same chance as DS1. Built range 5-20 never reaches the CRE clamp 1..25 |
+| Monster AC | DS AC read as signed (`actors.ds_ac`) minus worn armour | combat record +0x1A | Same as DS1 (Vrock -5 live) |
+| Monster attacks and damage | Character record attack halves -> CRE APR (max 10 halves = 5, the DS1 maximum, so nothing is cut); natural attacks merged into one weapon with the same mean damage per attack | `items.natural_attack`, `formats.apr_code` | Same as DS1 |
+| Monster saves | DS saves as written; `difflvls.2da` SAVES row 0 at CORE/HARD/INSANE (-4/-2 only at the two Easy columns) | `difficulty.OTHER_ROWS` | Same as DS1 at Balanced and above |
+| Luck | CRE luck byte 0 (the demo template had +3); `difflvls` LUCK row 0 everywhere | `formats.make_cre`, `difficulty.py` | No bonus either side |
+| Difficulty | New game at slider 2 = CORE = Balanced: enemy damage +0 %, to-hit +0; Hard +25 %/+1, Hideous +50 %/+3, Easy -10 %/-1. Suppress Extra Difficulty Damage off | `build_game.py` darksun.ini, [difficulty-monster-tohit](/ideas/difficulty-monster-tohit.md) | Balanced = DS1; only Easy is softer, by the player's choice |
+| PC HP | Max die at level 1, then rolled; DS SetupHP (`PatchSetupHP`) rolls at slider 2 where GemRB gives the maximum below 3 | [Character rules](/gameplay/character-rules.md) | DS1's rule, no BG max-HP level-up |
+| CON regeneration | `hpconbon.2da` REGEN_HP 0 for every CON | `rules.py` | None, as DS1 |
+| Criticals | A natural 20 does not double damage | [combat-crit-no-double](/tasks/combat-crit-no-double.md) | DS1 and PHB (softer than BG, by user decision) |
+| Death | 0 to -9 unconscious and bleeding, -10 dead | [death-unconscious-band](/tasks/death-unconscious-band.md) | DS1 |
+| Morale | Nobody breaks | Morale row above | Neither game flees |
+| Resting | Fire rings and inns only, but the rest heals to full (GemRB) | [rest-fire-rings-healing](/tasks/rest-fire-rings-healing.md) | **Open**: DS1's rest casts cure spells; its own HP gain is not decoded. Follow-up [rest-healing-ds1-decode](/tasks/rest-healing-ds1-decode.md) |
+| Raising | Raise Dead costs no CON yet | Raising row above | Open: [raise-dead-con-loss](/tasks/raise-dead-con-loss.md) |
+| Creature types (resistances, +N weapon to hit, special attacks) | Not converted | [monster-defenses](/reference/2e-dark-sun/monster-defenses.md) | Open: [monster-defenses-ds1-tables](/tasks/monster-defenses-ds1-tables.md) (proposed) |
