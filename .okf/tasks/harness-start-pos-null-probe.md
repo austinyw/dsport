@@ -3,7 +3,7 @@ type: task
 title: 'Harness: start.pos check skipped when the position probe gets no answer'
 description: 'yes_no_exit passed for days with a start.pos the engine moved into a trigger box: the box opened a dialog, the probe timed out ("at": null) and the check was skipped.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: S
 depends_on: []
