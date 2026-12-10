@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: BITSNOOP conditions (53 sites)'
 description: 'Conditions on BITSNOOP outside the class-mask form that skill-checks.md maps: 121 lines assumed true, 10 bodies skipped.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 verify: [bitsnoop_gnum_bit]
 size: M
@@ -44,3 +44,7 @@ The group shrinks (before/after count from `tools/todo_summary.py ds1` in the re
 ### Finish refusal 1 (2026-12-10)
 
 Reason: REFUSED receipt-missing ds2 REFUSED verify-missing gap-cond-bitsnoop gap-cond-bitsnoop: merge refused (nothing merged), the suite gate (finish-suite-gate): ds2: no suite receipt (D:\Downloads\gemrb\dsport\.claude\worktrees\gap-cond-bitsnoop\build\receipt-ds2.json): run `& "D:\Downloads\gemrb\dsport\.venv\Scripts\python.exe" tools/harness.py --gate gap-cond-bitsnoop --ds2` in the worktree (after its build), commit, then finish again task gap-cond-bitsnoop has no `verify: [scenario, ...]` (the scenarios that prove it) and no `verify_none: <reason>` line: add one to its task file and commit
+
+### Finish refusal 2 (2026-12-10)
+
+Reason: gate-failed rerun still failed: ds1:psionics_psp_pool
