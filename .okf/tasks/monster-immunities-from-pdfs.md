@@ -3,7 +3,7 @@ type: task
 title: 'Monster immunities and resistances from the 2e PDFs (backstab, weapons, spells, elements, ...)'
 description: 'Read the stat-block pages of the Dark Sun monster books (and the other 2e monster books) for each creature the port has: backstab immunity, "+N weapon to hit", magic resistance, immunities to spells, poison, psionics or elements, regeneration and other special defenses. Write them to a reference concept, mapped to DS1/DS2 creatures, with the GemRB mechanism for each kind.'
 status: draft
-task_state: done
+task_state: open
 priority: 4
 size: M
 depends_on: []
@@ -74,3 +74,15 @@ Each fact cites a book and PDF page, so a later conversion task applies it witho
 ## Done when
 The concept lists every port creature with a 2e match and its defenses (with pages), the unmatched creatures, and
 the GemRB mechanism or "none" per defense kind, and the follow-up tasks to apply them are filed.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-10)
+
+Reasons: The concept `.okf/reference/2e-dark-sun/monster-defenses.md` does not list every port creature: the DS1 Otyugh (D1C00178, race 12, special_atk 0, spawned by D1RG2A.baf and DS1203.baf) has a Monstrous Manual entry in the 2e archive (p1773-1775: grab, disease; read its defenses and magic resistance there) but is in neither the DS1 table nor the no-2e-entry list; add it with its DS1 data, book page, backstab judgement and GemRB mechanism (disease and so on), then re-check the remaining DS1/DS2 monster names (not named NPCs) against monsters.json so no other creature is missing.
+
+- check-done-when: fail - The DS1 monster Otyugh (D1C00178, spawned in D1RG2A.baf and DS1203.baf, with a 2e stat block at archive p1773, "Special Attacks: Grab, disease") is in neither the matched table nor the unmatched list; the cited pages I checked (MC2 p69 mastyrial, BS p289 MR 90%) and the fresh dump ("269 0" special_def) match the concept.
+- check-scenarios: n/a - `git diff main...HEAD --stat` shows no files under tests/scenarios/.
+- check-loosened: n/a - `git diff main...HEAD -- tests/` is empty.
+- check-todo-delta: n/a - This is a docs-only research task with no translator or script-patch changes.
+- check-followups: pass - The four new tasks (monster-backstab-immunity, monster-defenses-ds1-tables, ds2-special-defense-decode, monster-defenses-ds2) are proposed children that apply or decode defenses, which is outside this task's gather-only "Done when".
