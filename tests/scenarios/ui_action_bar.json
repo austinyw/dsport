@@ -21,6 +21,7 @@
     {"press": ["MSGWIN", 104], "time": 300},
     {"py": "import DSActionBar\nassert not GemRB.GetView(DSActionBar.ABIL_ALIAS), 'chooser still open'", "label": "a second press closes the chooser (on a timer after the press: closed inside the press handler, or focused, it left the next attack click doing nothing)"},
     {"py": "from GUIDefines import *\nGemRB.GameSetScreenFlags(GS_PARTYAI, OP_NAND)\nassert not GemRB.GetGUIFlags() & GS_PARTYAI", "label": "party AI off: only a player order makes Player1 attack"},
+    {"py": "for pc in range(2, GemRB.GetPartySize() + 1):\n\tGemRB.ExecuteString(\"JumpToPoint([2643.3260])\", pc)\nGemRB.ExecuteString(\"JumpToPoint([2611.3080])\", 1)\nfrom ie_stats import IE_MAXHITPOINTS, IE_HITPOINTS\nGemRB.SetPlayerStat(1, IE_MAXHITPOINTS, 200)\nGemRB.SetPlayerStat(1, IE_HITPOINTS, 200)", "time": 500, "label": "Torvak (200 HP: the drummer hits for up to 16 and once nearly killed him, opening the death window) stands just south of the drummer (at about [2611.3035]) and the rest of the party well south: with the party around it, the hostile drummer went for Kitik or Seline and Torvak's path to it was abandoned in about half the runs"},
     {"do": "ChangeEnemyAlly(\"DS325_2\",ENEMY)", "who": 0, "time": 500},
     {"press": ["MSGWIN", 101], "time": 300},
     {"py": "from GUIDefines import *\nassert GemRB.GameControlGetTargetMode() == TARGET_MODE_ATTACK, GemRB.GameControlGetTargetMode()", "label": "the melee button put the cursor in attack mode"},
