@@ -7,7 +7,7 @@ task_state: open
 priority: 3
 size: S
 depends_on: []
-touches: [tools/harness.py, tools/workers.py, tools/session.py]
+touches: [tools/workers.py, tools/session.py]
 tags: [workers, harness-infra]
 generated:
   by: claude-code/claude-opus-5-5
@@ -25,7 +25,7 @@ generated:
 - Rule (`receipt.touched_games`): a scenario file asks for its own game, **any other in-scope path asks for every game**. Workers pick the game from the task's subject ("DS2 task" -> `--ds2`), and the worker prompt (`FINISH_RULE`: "`harness.py --gate <slug> [--ds2]`") reads as one or the other.
 
 ## Do
-1. `harness.py --gate <slug>` without a game flag: compute `receipt.touched_games(main, HEAD)` and gate each of them in turn (building a game first only if `--build` is given, else stop with the exact build command); with `--ds2`/`--ds1` it gates just that game, as now, but ends with `receipts still needed: <games>` when others are touched.
+1. `session.py gate [<slug>]` (run in the worktree): compute `receipt.touched_games(main, HEAD)` and run `harness.py --gate <slug> [--ds2]` for each of them in turn (building a game first only if `--build` is given, else stop with the exact build command). Kept out of `harness.py` (held by harness-prove-driver-changes, 2026-12-10).
 2. `session.py start` / the worker prompt: say the rule once: "a change outside tests/scenarios gates both games; build each game you gate".
 3. `workers.py handle_finish_refusal`: for `receipt-missing <game>` when the worktree has no build of that game, run that game's build (`build_game.py ab` / `build_ds2.py ab`) before the `--gate` retry, so the retry can pass.
 4. `--selftest`s for the touched-games listing and the build-then-gate retry.
