@@ -38,6 +38,8 @@
 # menu_steps (Start / CharGen screens, before the game) take "py", "shot", "wait", "key" and:
 #   {"press": ["WIN_CG_HUB", 10]}    press a button (by ID, or by button text) through GemRB's events, see Press
 #   {"type": "Kai"}                  the driver types text into the focused control
+# "The driver posts / types": on a window-free run (scenario "input": "game") DSHarness pushes those SDL
+# events itself instead (see "in-game input" below).
 import json
 import os
 import re
@@ -70,6 +72,132 @@ def Emit(ev, **kw):
 		GemRB.Log(3, "DSHarness", "ev %d %s" % (kw["n"], ev))   # 3: LOG_MESSAGE
 	with open(os.path.join(DIR, "events.jsonl"), "a", encoding="utf-8") as f:
 		f.write(json.dumps(kw, ensure_ascii=False) + "\n")
+	if ev in DRIVER_EVENTS and InGameInput():
+		_InputQueue(kw)
+
+
+# ---------------------------------------------------------------- in-game input
+
+# Events the driver (tools/harness.py) carries out. With the scenario's "input": "game" (harness.py sets it for
+# a run on SDL's dummy video driver, task harness-input-in-game) DSHarness does it itself: it pushes the SDL
+# events a real mouse or keyboard would make (SDL_PushEvent through ctypes on the SDL2.dll GemRB loaded), so
+# they go through GemRB's own event path (SDLVideoDriver::ProcessEvent -> EventMgr) with no window at all,
+# and writes driver.ack. The positions are exact: no WM_MOUSELEAVE garbage as on the hidden desktop.
+DRIVER_EVENTS = ("click", "hover", "key", "type", "shot")
+_SDL_KEYS = {   # name -> (SDL_Keycode, SDL_Scancode)
+	"esc": (27, 41), "space": (32, 44), "enter": (13, 40), "tab": (9, 43), "r": (114, 21),
+	"f11": (0x40000044, 68), "f12": (0x40000045, 69), "ctrl": (0x400000E0, 224)}
+KMOD_LCTRL = 0x40
+_inq = []          # [due time, action, arg] in order; one at a time
+_in_timer = []     # one repeating per-frame timer for the whole run
+_sdl = []          # (SDL2 CDLL, ctypes module)
+
+
+def InGameInput():
+	return S.get("sc", {}).get("input") == "game"
+
+
+def _Sdl():
+	if not _sdl:
+		import sys
+		d = S["sc"].get("ctypes_dir")   # a CPython 3.10 DLLs folder: GemRB's python310 ships no _ctypes
+		if d and d not in sys.path:
+			sys.path.append(d)
+		import ctypes
+		lib = ctypes.CDLL("SDL2.dll")   # the copy GemRB has loaded (same module handle)
+		lib.SDL_PushEvent.argtypes = [ctypes.c_void_p]
+		lib.SDL_SetModState.argtypes = [ctypes.c_int]
+		_sdl.append((lib, ctypes))
+	return _sdl[0]
+
+
+def _Push(kind, a=None):
+	"""Push one SDL2 event (x64 SDL_Event layouts, 56-byte union)."""
+	import struct
+	lib, ctypes = _Sdl()
+	if kind == "move":
+		raw = struct.pack("<IIIIIiiii", 0x400, 0, 0, 0, 0, a[0], a[1], 0, 0)
+	elif kind in ("down", "up"):   # a: (x, y, button) 1 left, 3 right
+		raw = struct.pack("<IIIIBBBBii", 0x401 if kind == "down" else 0x402, 0, 0, 0, a[2],
+		                  1 if kind == "down" else 0, 1, 0, a[0], a[1])
+	elif kind in ("kdown", "kup"):   # a: key name
+		sym, scan = _SDL_KEYS[a]
+		raw = struct.pack("<IIIBBBBiiHI", 0x300 if kind == "kdown" else 0x301, 0, 0,
+		                  1 if kind == "kdown" else 0, 0, 0, 0, scan, sym, 0, 0)
+	elif kind == "mod":
+		lib.SDL_SetModState(a)
+		return
+	else:   # text: SDL_TEXTINPUT, up to 31 UTF-8 bytes
+		raw = struct.pack("<III", 0x303, 0, 0) + a.encode("utf-8")[:31].ljust(32, b"\0")
+	buf = ctypes.create_string_buffer(raw.ljust(56, b"\0"), 56)
+	if lib.SDL_PushEvent(buf) != 1:
+		Emit("note", msg="in-game input: SDL_PushEvent refused %s" % kind)
+
+
+def _KeyActs(name, t):
+	"""Actions for a key press at t ("ctrl+x": left Ctrl held around it; GemRB reads SDL_GetModState)."""
+	acts = []
+	if name.startswith("ctrl+"):
+		acts += [(t, "mod", KMOD_LCTRL), (t, "kdown", "ctrl")]
+		name = name[5:]
+	acts += [(t, "kdown", name), (t + 0.1, "kup", name)]
+	if len(acts) > 2:
+		acts += [(t + 0.15, "kup", "ctrl"), (t + 0.3, "mod", 0)]
+	return acts
+
+
+def _InputQueue(ev):
+	"""Plan an emitted driver event as timed SDL pushes, with the driver's delays, after the ones queued."""
+	from GUIDefines import SV_WIDTH, SV_HEIGHT
+	t = max(time.time(), _inq[-1][0] if _inq else 0) + ev.get("delay", 0) / 1000.0
+	w, h = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
+	# event offsets are in game pixels from the window centre (the driver scales them to its client size)
+	p = (w // 2 + ev.get("dx", 0), h // 2 + ev.get("dy", 0))
+	acts = []
+	k = ev["ev"]
+	if k == "hover":
+		acts = [(t, "move", p)]
+	elif k == "click":
+		btn = 3 if ev.get("right") else 1
+		# a frame between the move and the button: GameControl picks the object under the mouse per frame
+		acts = [(t, "move", p), (t + 0.3, "move", p), (t + 0.3, "down", p + (btn,)),
+		        (t + 0.3 + ev.get("hold", 0.1), "up", p + (btn,))]
+		if ev.get("then"):
+			acts += _KeyActs(ev["then"], acts[-1][0] + 0.05)
+	elif k == "key":
+		acts = _KeyActs(ev["key"], t)
+		if ev.get("then"):
+			acts += _KeyActs(ev["then"], acts[-1][0] + 0.05)
+	elif k == "type":
+		acts = [(t + 0.05 * i, "text", ch) for i, ch in enumerate(ev["text"])]
+	# shot: no window to take it from (video dummy); only acked
+	with open(os.path.join(DIR, "events.jsonl"), encoding="utf-8") as f:
+		n = sum(1 for _ in f)
+	_inq.extend(acts or [(t, "none", None)])
+	_inq.append((_inq[-1][0], "ack", n))
+	if not _in_timer:
+		_in_timer.append(1)
+		GemRB.SetTimer(_InputTick, 0, -1)
+
+
+def _InputTick():
+	"""Per frame: run the queued pushes that are due, in order. GemRB polls SDL's queue at the end of a frame."""
+	now = time.time()
+	try:
+		while _inq and _inq[0][0] <= now:
+			_, kind, a = _inq.pop(0)
+			if kind == "ack":   # as the driver does: events.jsonl lines handled so far
+				tmp = os.path.join(DIR, "driver.ack.tmp")
+				with open(tmp, "w", encoding="ascii") as f:
+					f.write(str(a))
+				os.replace(tmp, os.path.join(DIR, "driver.ack"))
+			elif kind != "none":
+				_Push(kind, a)
+				if kind == "down":   # down and up never in one frame: GemRB would see no press
+					break
+	except Exception as e:
+		del _inq[:]
+		Emit("error", where="harness_input", msg=repr(e))
 
 
 def ScenarioParty():
