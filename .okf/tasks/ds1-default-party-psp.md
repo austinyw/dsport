@@ -3,7 +3,7 @@ type: task
 title: 'DS1 default party: PSP maximum 39 52 31 37'
 description: 'Once the PSP pool exists, give DS1''s default party the captured PSI maxima (parties.txt party 6 `psp`) and check them in ds1_default_party.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: ds1-starting-party-vs-captures
 priority: 6
 size: S
