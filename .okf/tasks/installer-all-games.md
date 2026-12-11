@@ -3,12 +3,13 @@ type: task
 title: 'Installer: build every game found, each into its own game folder'
 description: 'With no --game, install.py finds which Dark Sun games are present (gamedirs.detect) and builds each one into its own GemRB game folder with its own cfg, saves and shortcut; a game not found is skipped with a note. Replaces the one-install merge (rejected).'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: []
 touches: [tools/install.py, tools/shortcut.py, tools/release/README-player.md]
 tags: [installer, ds2]
+verify: [start_menu, ds2_new_game]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-11T01:00:00Z
@@ -31,3 +32,14 @@ generated:
 
 ## Done when
 On this PC (both games detected), `install.py --out <scratch> --work <scratch>` with no `--game` builds both games into separate folders with two cfgs and two shortcuts (with `--shortcut`), each launches through `harness.py` to its start area, and a run with one game's detection forced off builds only the other and says so.
+
+## Result
+Done 2026-12-11. `install.py` with no `--game` walks `install.GAMES` (slug, title, data source, `build` flag; games 3-8 are a comment row with `build: False` until they exist), detects each game (`gamedirs.detect`, or `--ds1`/`--ds2` as its folder; `--skip <game>` leaves a found one out; `--source` without `--game` is refused), resolves GemRB once, then builds each found game in its own `install.py --game <slug>` process (paths reads its environment at import) and passes the other found game for portraits. A failure prints `FAILED` and the next game is still built; the final line lists built/failed and the exit code is 1 if any failed. `--game X` is unchanged.
+
+**Layout decision:** DS1 does not move to `<out>/ds1/...` config-wise: each game already has its own game folder (`<out>/ds1`, `<out>/ds2`), its own `darksun-<slug>.cfg`, cache, saves and gui (`paths.Layout`), so the games are already separate and no saves need moving.
+
+Evidence (scratch `D:\Downloads\gemrb\gemrb-build\installer-all-games`, GOG DS1 + DS2 detected):
+- `install.py --out <s>\out --work <s>\work --shortcut` (`DS_SHORTCUT_DIR=<s>\lnk`): exit 0, `built: ds1, ds2`, `darksun-ds1.cfg` + `darksun-ds2.cfg`, two .lnk files (`Dark Sun - Shattered Lands (GemRB).lnk`, `Dark Sun 2 - Wake of the Ravager (GemRB).lnk`).
+- `harness.py --stale-ok start_menu` and `harness.py --stale-ok --ds2 ds2_new_game` with `DS_OUT`/`DS_WORK` on that output: both exit 0 (ship GemRB; with the released 0.9.5 in `DS_GEMRB` the DS2 run hits the known cache-drive pitfall, harness-released-gemrb-cwd).
+- `--skip ds2 --stage b`: `Wake of the Ravager: skipped (--skip ds2)`, `built: ds1`, one shortcut, exit 0.
+- `--stage b` into an empty work folder: DS1 FAILED, DS2 still attempted and FAILED, `built: none; failed: ds1, ds2`, exit 1.
