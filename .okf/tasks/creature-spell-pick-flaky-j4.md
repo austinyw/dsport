@@ -3,7 +3,7 @@ type: task
 title: 'Suite: creature_spell_pick crashes or times out on DSBOUT = 2 under harness.py --all -j4'
 description: 'In parallel runs the arena bout scenario sometimes crashes at start (0xC0000005) or the bout does not end within the UNTIL timeout.'
 status: draft
-task_state: open
+task_state: done
 parent: follow-order-flaky-under-load
 priority: 3
 size: S
@@ -44,3 +44,5 @@ A suite scenario that fails twice in a row blocks the finish gate for unrelated 
 ### Finish refusal 1 (2026-12-11)
 
 Reason: gate-failed rerun still failed: ds1:count_creatures_cap, ds1:lever_guards, ds1:set_door
+
+**Resolved (agent, 2026-12-11):** refusal 1 came from the old full-suite gate tripping on main's known regression ([baseline-regression-2026-12-11-1](/tasks/baseline-regression-2026-12-11-1.md)), not this branch. After merging main (targeted gate), `session.py gate creature-spell-pick-flaky-j4 --build` on the first try died in the DS1 build with `MemoryError` while other workers were building (same as baseline-regression-2026-12-11-1); the retry built DS1 and passed 16/16 (creature_spell_pick PASS 26 s, bout_pacing PASS 40 s) and printed "finish precheck passed".
