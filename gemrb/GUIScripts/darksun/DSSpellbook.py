@@ -178,7 +178,7 @@ def Open(spelltype=None):
 	win = GemRB.GetView(ALIAS)
 	if not win:
 		sw, sh = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
-		win = GemRB.CreateView(79, 255, {'x': (sw - WIN_W) // 2, 'y': max(0, (sh - WIN_H) // 2 - 60),
+		win = GemRB.CreateView(DSUIMix.WINDOW_IDS[ALIAS], 255, {'x': (sw - WIN_W) // 2, 'y': max(0, (sh - WIN_H) // 2 - 60),
 		                                  'w': WIN_W, 'h': WIN_H})
 		win.AddAlias(ALIAS)
 		DSUIMix.Frame(win)
