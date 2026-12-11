@@ -3,7 +3,7 @@ type: task
 title: 'Suite: creature_spell_pick crashes or times out on DSBOUT = 2 under harness.py --all -j4'
 description: 'In parallel runs the arena bout scenario sometimes crashes at start (0xC0000005) or the bout does not end within the UNTIL timeout.'
 status: draft
-task_state: proposed
+task_state: open
 parent: follow-order-flaky-under-load
 priority: 3
 size: S

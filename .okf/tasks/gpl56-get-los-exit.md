@@ -3,7 +3,7 @@ type: task
 title: 'GPL 56 not-in-sight handler: translate its GET_LOS exit'
 description: 'GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18.'
 status: draft
-task_state: proposed
+task_state: open
 parent: follow-order-flaky-under-load
 priority: 3
 size: M

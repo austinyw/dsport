@@ -3,7 +3,7 @@ type: task
 title: 'Psionic immunity from the 2e books: tarrasques (DS2 code 5) and desert giants'
 description: 'Decide whether the tarrasques and desert giants, psionic-immune only in the 2e books (DS2.EXE does not mark them), get the 0xCD Protection:SecondaryType 14 that monster-psionic-immunity gives the DS-table monsters.'
 status: draft
-task_state: proposed
+task_state: open
 parent: monster-psionic-immunity
 priority: 5
 size: S
@@ -33,3 +33,6 @@ Following the books changes DS2's behaviour, so it needs the user's call
 
 ## Done when
 The decision is recorded and, if "book", those monsters ignore the psionic SPLs.
+
+## Decision (user, 2026-12-11)
+Book: tarrasques (DS2 code 5: Tarrasque, Bit o'Tarrasque, Traxiss) and desert giants get the psionic immunity. The books say the tarrasque is "immune to ... all psionics" and the desert giants "resistant to all psionics"; check the MC p46 wording for whether "resistant" means a save bonus rather than immunity, and build that if so.

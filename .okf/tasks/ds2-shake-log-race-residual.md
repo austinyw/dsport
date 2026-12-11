@@ -3,7 +3,7 @@ type: task
 title: 'ds2_shake still misses the ScreenShake log line about 1 gate run in 3'
 description: 'The wait 1500 added by ds2-shake-log-race did not end the race: the lib runner reported PASS while the harness log check failed.'
 status: draft
-task_state: proposed
+task_state: open
 parent: follow-order-flaky-under-load
 priority: 3
 size: S

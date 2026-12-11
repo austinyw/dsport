@@ -3,7 +3,7 @@ type: task
 title: 'Music: check the FluidSynth GM render on macOS'
 description: 'The General MIDI music route has been checked on Windows and Linux (music-gm-posix) but not on macOS: check that Homebrew fluidsynth is found, GeneralUser GS is fetched, and the build renders DS1 music with it.'
 status: draft
-task_state: proposed
+task_state: open
 parent: music-gm-posix
 priority: 5
 size: S
