@@ -641,10 +641,11 @@ def slice_smf(events, t0: int, t1: int, tail: int) -> bytes:
 
 def find_fluidsynth():
     """The fluidsynth executable: $DS_FLUIDSYNTH, then paths.FLUIDSYNTH (what fetch_fluidsynth.py
-    unpacks), then PATH. None if there is none."""
+    unpacks), then PATH. None if there is none. Only this system's binary name is looked for: under WSL
+    the shared ROOT/fluidsynth holds the Windows fluidsynth.exe, which a Linux build must not pick."""
     import paths
-    cands = [os.environ.get('DS_FLUIDSYNTH'), os.path.join(paths.FLUIDSYNTH, 'bin', 'fluidsynth.exe'),
-             os.path.join(paths.FLUIDSYNTH, 'bin', 'fluidsynth'), shutil.which('fluidsynth')]
+    exe = 'fluidsynth.exe' if os.name == 'nt' else 'fluidsynth'
+    cands = [os.environ.get('DS_FLUIDSYNTH'), os.path.join(paths.FLUIDSYNTH, 'bin', exe), shutil.which('fluidsynth')]
     return next((c for c in cands if c and os.path.isfile(c)), None)
 
 
