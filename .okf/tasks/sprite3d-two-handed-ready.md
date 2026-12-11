@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: two-handed ready and walk stances'
 description: 'G1 (walk, ready, stand) is one BAM for every weapon type, so a halberd or staff hangs from the right fist alone outside the attack; look at how GemRB picks the ready cycle for a 2H weapon and give it a two-handed hold.'
 status: draft
-task_state: proposed
+task_state: rejected
 parent: sprite3d-two-handed-hold
 priority: 8
 size: S

@@ -3,7 +3,7 @@ type: task
 title: 'DS1: quick weapon slots stay on the fist after arming a PC'
 description: 'The DS1 pregen party starts unarmed and every QuickWeaponSlots entry is the fist (10/11); CreateItem into a weapon slot or EquipMostDamagingMelee did not change quick weapon 1, so the action bar melee/missile buttons cannot show a real weapon.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ui-action-bar
 priority: 5
 size: S

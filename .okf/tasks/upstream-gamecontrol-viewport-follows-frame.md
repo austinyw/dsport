@@ -3,7 +3,7 @@ type: task
 title: 'Upstream: GameControl viewport follows its frame size'
 description: 'GameControl sizes its viewport only in the constructor, so a GameControl shrunk beside an overlay window (our portrait column) still clamps scrolling to the full screen width and hides the area edge.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 3
 size: M
 depends_on: []

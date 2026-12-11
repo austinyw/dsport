@@ -3,7 +3,7 @@ type: task
 title: 'DS2 region areas get their init picture'
 description: 'MAS 61 (D2RG3D, 21625/21626 by gflag[442]) and D2RG32 (21350) show a picture for the whole region; only sub-areas get one now.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 7
 size: S
 parent: ds2-submap-picture-gaps

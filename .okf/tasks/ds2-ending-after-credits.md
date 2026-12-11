@@ -3,7 +3,7 @@ type: task
 title: 'DS2: decide what follows the won ending (credits shown twice, then back to the menu?)'
 description: '5.FLI is itself an animated end-credits roll; the port then shows the D2CREDIT cards for REQUEST(19, .., 0, 1) and the game goes on in the temple. Decide whether to keep both credit sequences and end the game (main menu) after them.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-ending-cinematic
 priority: 6
 size: S

@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: DS2 action bar fallback buttons miss clicks on their hollow centre'
 description: 'DSActionBar gives a DS2 button whose ICON is missing the hollow slot box (11100) as its sprite; Button::HitTest misses a click on a transparent pixel of the up frame, so a click on the middle of STOP, MELEE, MISSL or PAUSE probably does nothing in DS2.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ui-menu-buttons
 priority: 4
 size: S

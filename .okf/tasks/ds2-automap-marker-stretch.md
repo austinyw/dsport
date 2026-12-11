@@ -3,7 +3,7 @@ type: task
 title: 'Place DS2 automap pictures so the party markers sit as in DS2'
 description: 'DS2 maps the camera border rect onto the automap picture per axis; the port keeps the picture aspect, so markers sit only roughly on it. Decide between stretching the picture onto the rect or keeping the art undistorted.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 7
 size: S
 parent: ds2-automap-capture-check

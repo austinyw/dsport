@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: re-render every gear overlay with the two-handed sequences'
 description: 'The 2H sequences exist only for S1 HB QS in the two-handed-hold worktree; a full --body mpfb --gear all render (about 40 min) gives every overlay its A2 A4 A6 frames, then sprite3d_gear_all and sprite3d_two_handed reruns.'
 status: draft
-task_state: proposed
+task_state: rejected
 parent: sprite3d-two-handed-hold
 priority: 8
 size: S

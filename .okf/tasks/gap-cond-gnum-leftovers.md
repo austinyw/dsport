@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: remaining engine-computed gnum conditions (14 sites)'
 description: 'After COUNT_CREATURES = 0, 14 condition sites on gnum[62]/[85] (after a cull loop), gnum[27], gnum[58], gnum[51], gnum[97..100] still assume true; plus 1 arithmetic site (lnum += sum of lflags).'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-cond-engine-gnum
 priority: 4
 size: M

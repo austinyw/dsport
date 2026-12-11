@@ -3,7 +3,7 @@ type: task
 title: 'Installer: fetch FluidSynth into the per-user folder in a release'
 description: 'In an unpacked release paths.FLUIDSYNTH is the folder above the release (ROOT/fluidsynth), so a player installing from Downloads gets Downloads\fluidsynth; put it in paths.user_data_dir() instead.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: S
 parent: installer-standalone-exe

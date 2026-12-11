@@ -3,7 +3,7 @@ type: task
 title: 'Music: OPL2 fallback drops duration-0 XMIDI notes'
 description: 'parse_xmi skips XMIDI notes with duration 0 (372 drum hits and accents in 19 GSEQ tracks); the General MIDI route keeps them since 2026-12-10. The OPL2 fallback (no FluidSynth, DS_MUSIC=opl) still loses them.'
 status: draft
-task_state: proposed
+task_state: open
 parent: music-gm-render
 priority: 5
 size: S

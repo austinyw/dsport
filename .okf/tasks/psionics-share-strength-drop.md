@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: Share Strength dropped for want of maintenance ends its target''s half too'
 description: 'When the pool cannot pay a kept-up power''s maintenance, DSPsionics removes its effects from the caster only; Share Strength (158, touch) also puts Borrowed Strength on its target, which then lasts until its own duration ends.'
 status: draft
-task_state: proposed
+task_state: open
 parent: psionics-power-check-maintenance
 priority: 7
 size: S

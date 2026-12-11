@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: original-game voice line on each level change'
 description: 'Play a short original DS1/DS2 sound or speech line when the player picks Easy, Balanced, Hard or Hideous in the Options view.'
 status: draft
-task_state: proposed
+task_state: open
 parent: difficulty-settings
 priority: 6
 size: S

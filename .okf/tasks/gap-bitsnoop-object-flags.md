@@ -3,7 +3,7 @@ type: task
 title: 'DS1 gap: BITSNOOP on object flag words (15 sites left)'
 description: 'BITSNOOP on obj_special(0x27|0x28).0 (door closed bit of a computed object) and obj_special(0x26).71.35-37 / .17 with mask 512, still assumed true.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-cond-bitsnoop
 priority: 5
 size: S

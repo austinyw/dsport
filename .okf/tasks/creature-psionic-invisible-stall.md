@@ -3,7 +3,7 @@ type: task
 title: 'Monster psionics: a monster stops using powers after its own Superior Invisibility'
 description: 'Once a DS1 monster casts Superior Invisibility (162) on itself, its DSCOMBAT never draws or attacks again in GemRB; find why and make it keep fighting and using powers.'
 status: draft
-task_state: proposed
+task_state: open
 parent: creature-psionic-use
 priority: 5
 size: M

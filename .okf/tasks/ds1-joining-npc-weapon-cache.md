@@ -3,7 +3,7 @@ type: task
 title: 'Joining NPCs: do they wield their weapons or the fist?'
 description: 'CreatePlayer pregens joined with every quick weapon slot on the fist (ds1-pc-attacks-per-round). Check NPCs that join the party mid-game (DS1/DS2 JoinParty) and creatures with a CRE weapon; fix in GUIScript, and propose an upstream GemRB fix if the engine path is the cause.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-pc-attacks-per-round
 priority: 5
 size: S

@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: smarter enemy tactics on Hard and Hideous'
 description: 'Add difficulty-gated enemy combat behaviour: more tactical on Hard (focus wounded, keep casters back), much smarter and more careful on Hideous.'
 status: draft
-task_state: proposed
+task_state: open
 parent: difficulty-settings
 priority: 5
 size: L

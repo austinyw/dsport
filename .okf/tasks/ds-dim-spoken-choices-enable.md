@@ -3,7 +3,7 @@ type: task
 title: 'Turn on dimmed dialog replies in the port once a GemRB release has it'
 description: 'When a GemRB release contains the #1245 change (GUIEnhancements bit 128, TA_LB_SPOKEN), add the bit to the GUIEnhancements value build_game.write_cfgs writes and the TA_LB_SPOKEN row to our override colors.2da.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-dim-spoken-dialog-choices
 priority: 4
 size: S

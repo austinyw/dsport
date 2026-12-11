@@ -3,7 +3,7 @@ type: task
 title: 'Monster psionic immunity: DS1 types 2/10/12/15/23 and DS2 codes 2/3/11/17 resist the port''s psionic SPLs'
 description: 'Give the monsters that DSUN.EXE / DS2.EXE mark psionic-immune (element bit 0x400) a GemRB protection against the port''s psionic SPLs: 0xCD Protection:SecondaryType once those SPLs share a secondary type, else 0xCE per SPL.'
 status: draft
-task_state: proposed
+task_state: open
 parent: monster-defenses-ds2
 priority: 4
 size: S

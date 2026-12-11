@@ -3,7 +3,7 @@ type: task
 title: 'UI: DSRecord and DSActionBar both use window ID 79'
 description: 'DSRecord.WIN_ID and DSActionBar.ABIL_ID are both 79; opening one while the other is up may fail to register ("Unable to register window 79"). Give one an unused ID and keep a list of the DS window IDs.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ui-menu-buttons
 priority: 4
 size: S

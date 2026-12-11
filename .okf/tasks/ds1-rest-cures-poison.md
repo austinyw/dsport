@@ -3,7 +3,7 @@ type: task
 title: 'DS1 rest side effects: cleric/druid cures and the poison hit on rest'
 description: 'DSUN.EXE''s rest also cures conditions when the party has a cleric or druid of level 5+ (druid 7+ for poison) and hits a member who is poisoned when the rest starts for 1000 damage. The port''s RestParty does neither. Check the poison hit more closely, then port the cures (and the hit if it holds).'
 status: draft
-task_state: proposed
+task_state: open
 parent: rest-healing-ds1-decode
 priority: 5
 size: M

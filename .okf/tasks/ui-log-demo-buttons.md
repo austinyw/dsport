@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: drop the demo pause/M/C/I buttons from the message log'
 description: 'The bottom panel still carries the GemRB demo four small buttons (pause, map, centre, inventory) beside the log; the menu column and the action bar now cover map, inventory and pause in DS art.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ui-menu-buttons
 priority: 6
 size: S

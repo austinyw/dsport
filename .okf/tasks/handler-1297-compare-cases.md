@@ -3,7 +3,7 @@ type: task
 title: 'DS1: D1RG0A handler 3 of object 1297 never translates COMPARE(gnum[49]) cases 2 and 3'
 description: 'GPL 62@0x0114 cases 2 (wave 2 at 0x111c: clones, companions back to region 10) and 3 are missing from D1RG0A.baf.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-teleport-return-cross-area
 priority: 5
 size: M

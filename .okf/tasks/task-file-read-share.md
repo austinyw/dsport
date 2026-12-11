@@ -3,7 +3,7 @@ type: task
 title: 'Cut whole reads of task files'
 description: 'Since 2026-12-06 reading .okf/tasks/*.md is 8.7 M tokens carried (6.8% of worker output, 270 calls), the largest doc-read item left after kb.py --section.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 6
 size: S
 parent: kb-section-usage-check

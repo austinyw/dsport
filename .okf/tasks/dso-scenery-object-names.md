@@ -3,7 +3,7 @@ type: task
 title: 'DSO: name its per-region scenery objects by matching sprites to DS1/DS2'
 description: 'Most objects placed in DSO regions have no RDFF name (each region has its own id range); match their OJFF sprites to DS1/DS2 objects to name them, so the region catalogue can list notable scenery.'
 status: draft
-task_state: proposed
+task_state: open
 parent: dso-region-catalogue
 priority: 8
 size: S

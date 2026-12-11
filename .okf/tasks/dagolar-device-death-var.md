@@ -3,7 +3,7 @@ type: task
 title: 'Dagolar killed by the Device of Tectuktitlay counts as dead'
 description: 'When the Device of Tectuktitlay dissolves Dagolar (DestroySelf), set his death var too, so the Draj rumours and any later check see him dead.'
 status: draft
-task_state: proposed
+task_state: open
 parent: tavern-rumours-quest-state-more
 priority: 8
 size: S

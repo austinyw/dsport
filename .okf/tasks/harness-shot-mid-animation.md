@@ -3,7 +3,7 @@ type: task
 title: 'Harness: shots in the middle of a short animation'
 description: 'A shot lands about 0.6 s after the step before it (window capture), past a 0.67 s attack swing; give the harness a way to catch a given frame (pause the game after N ms, or a burst of shots).'
 status: draft
-task_state: proposed
+task_state: rejected
 parent: sprite3d-two-handed-hold
 priority: 8
 size: S

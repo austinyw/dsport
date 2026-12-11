@@ -3,7 +3,7 @@ type: task
 title: 'PC spell slots: set them at chargen, pregen setup and level-up, not only when the spellbook opens'
 description: 'No PC got spell slots (GemRB sets them from GUIScripts at chargen and level-up, DS did not). DSSpellbook.SetupSlots now fills them at EnterGame and when the book opens; chargen, SetupGame and the level-up should call it, and why a fighter reports priest slots should be found.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ui-spellbook-windows
 priority: 4
 size: S

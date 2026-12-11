@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: wood, bone and obsidian weapons and leather armor degrade on Hard and Hideous'
 description: 'On Hard and Hideous, non-magical wood/bone/obsidian weapons and leather armor get a small chance to degrade on use, and enough degradation breaks the item.'
 status: draft
-task_state: proposed
+task_state: open
 parent: difficulty-settings
 priority: 5
 size: L
