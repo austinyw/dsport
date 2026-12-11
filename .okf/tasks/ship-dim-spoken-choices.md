@@ -3,7 +3,7 @@ type: task
 title: 'ship: backport PR #2675 (dim dialog replies already picked) and rebuild ship-install'
 description: 'Cherry-pick the two #2675 commits (8018c62c7 TextArea tint, 4cf52e14d DialogHandler) onto gemrb-wt/ship as a 0.9.5 backport, rebuild ship-install and ship-nogl-install, and run both suites on them.'
 status: draft
-task_state: in-progress
+task_state: open
 priority: 3
 size: M
 parent: upstream-dim-spoken-dialog-choices
@@ -61,5 +61,6 @@ Steps 1, 2 and 4 done; 3, 5 and 6 wait for a quiet machine (7 worker sessions an
   A copy with a 6 s delay passed. Raise the delay in the tool if it is used again.
 
 Left: with no GemRB running, `tools/gemrb_build.py D:\Downloads\gemrb\gemrb-wt\ship ship` and
-`ship-nogl ... -DOPENGL_BACKEND=None`, both suites on main's game, record the head in gemrb-source-build.md, then remove
-`gemrb-build\ship-dim` and `ship-dim-install`.
+`ship-nogl ... -DOPENGL_BACKEND=None`, both suites on main's game, record the head in gemrb-source-build.md. (`gemrb-build\ship-dim` and `ship-dim-install` were removed after the check.)
+
+Handed back open (user, 2026-12-11): workers never take `needs-quiet`, so an interactive session does the rest when no workers run.
