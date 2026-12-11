@@ -3,7 +3,7 @@ type: task
 title: 'ship: backport PR #2675 (dim dialog replies already picked) and rebuild ship-install'
 description: 'Cherry-pick the two #2675 commits (8018c62c7 TextArea tint, 4cf52e14d DialogHandler) onto gemrb-wt/ship as a 0.9.5 backport, rebuild ship-install and ship-nogl-install, and run both suites on them.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 3
 size: M
 parent: upstream-dim-spoken-dialog-choices
@@ -43,3 +43,23 @@ PR https://github.com/gemrb/gemrb/pull/2675 (open), branch `pr-dim-spoken-choice
 ## Done when
 `ship-install` and `ship-nogl-install` carry both commits, the BG2:EE check passes, both suites pass, and
 `gemrb-source-build.md` lists the new `ship` head.
+
+## Progress (Claude, 2026-12-11)
+Steps 1, 2 and 4 done; 3, 5 and 6 wait for a quiet machine (7 worker sessions and their GemRB runs were using `ship-install`).
+- `gemrb-wt\ship` = `8171d1e7e` (on `d34105d13`), 2 signed `-x` commits: `1d97eff6e` TextArea tint (backport: raw
+  `Font::PrintColors*` instead of `unique_ptr`; TextSpan's destructor and `ClearColors` kept), `8171d1e7e` DialogHandler
+  (backport: 0.9.5's enhancements window has six options, so the checkbox takes slot 7, free in every game, PST included,
+  and the cleanup starts at 26; no `GE_SNAP_PORTWIN`, no speaker-color line). Other `SelectOption` users on 0.9.5
+  (`Console.cpp`, GUIScript `emplace_back(i, string)`) build unchanged; `ResRefMap` exists; `TA_LB_SPOKEN` is last in
+  the enum and in all 7 `colors.2da`.
+- Built into a separate install, `gemrb-build\ship-dim-install` (`ship-install` untouched). Stock BG2:EE, GORAPR loop:
+  bit set: first visit 267 px full red, after the loop 0 full red / 294 dim red (0xb40000), hovered 286 px dimmed white,
+  moved away 294 dim red again; bit clear (run `ship-dim-off3`): 267 full red before and after, plain hover. Options window
+  shows "Dim dialog replies already picked" in slot 7, checked.
+- Test tool race: `tools/gemrb_dim_choices_bg2ee_test.py` talks 2 s after `CreateCreatureObjectOffset`; on a loaded
+  machine GORAPR was not created yet (`ActionOverride failed for object: gorapr`, no dialog, 2 of 2 bit-clear runs).
+  A copy with a 6 s delay passed. Raise the delay in the tool if it is used again.
+
+Left: with no GemRB running, `tools/gemrb_build.py D:\Downloads\gemrb\gemrb-wt\ship ship` and
+`ship-nogl ... -DOPENGL_BACKEND=None`, both suites on main's game, record the head in gemrb-source-build.md, then remove
+`gemrb-build\ship-dim` and `ship-dim-install`.
