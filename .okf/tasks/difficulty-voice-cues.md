@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: original-game voice line on each level change'
 description: 'Play a short original DS1/DS2 sound or speech line when the player picks Easy, Balanced, Hard or Hideous in the Options view.'
 status: draft
-task_state: open
+task_state: needs-user
 parent: difficulty-settings
 priority: 6
 size: S
@@ -28,3 +28,32 @@ The umbrella task asks for audio feedback on a difficulty change (its example: "
 
 ## Done when
 Each level plays its chosen clip on change; a scenario with `"audio": true` checks the clip is played.
+
+## Candidates (2026-12-11)
+How they were found: every DS2 script call `REQUEST(44, …, n, 0)` (play `SPCHn.VOC`) was matched to the `PRINT_STRING` text printed within 4 lines of it (`extract/ds2/gpl/*.gpl`), and lengths read from `extract/ds2/sound/spchN.wav`. The text is the on-screen subtitle next to the call, so it is very likely, but not certainly, what the clip says (the user listened to SPCH50+ on 2026-12-01; see [area transition screens](/engine/area-transition-screens.md)).
+- **The quoted line is in neither game**: no DS1 or DS2 text (`extract/` grep, `queen's garbage` / `make way for`) has it; the only hit is DS2 gpl270 "Grumbling, the miners agree to make way for you." (text only, no clip). DS1 has no speech at all: its `BVOC` are effects of at most 3 s.
+- Shortlist (file, length, subtitle):
+
+| Level | Clip | Length | Subtitle |
+|---|---|---|---|
+| Easy | `SPCH157.VOC` | 3.0 s | "These taverns are a fine place to rest on a hot day." |
+| Easy | `SPCH119.VOC` | 3.7 s | "You are peons." (El) |
+| Easy | `SPCH155.VOC` | 1.2 s | "Good day to you." |
+| Balanced | `SPCH164.VOC` | 2.7 s | "Keep moving. Nothing of interest here." |
+| Balanced | `SPCH162.VOC` | 1.5 s | "This is not my affair." |
+| Balanced | `SPCH140.VOC` | 1.8 s | "Quiet, somebody's coming!" |
+| Hard | `SPCH205.VOC` | 1.9 s | "Kill the drakes quickly!" |
+| Hard | `SPCH123.VOC` | 7.2 s | "I will destroy you as I destroyed the others!" (El) |
+| Hard | `SPCH80.VOC` | 5.2 s | "You're prophecies are meaningless, old toad!" |
+| Hideous | `SPCH122.VOC` | 8.0 s | "Hurt you? I will kill you! Kill you all!" (El) |
+| Hideous | `SPCH120.VOC` | 8.0 s | "I am the great El. Kneel before me and beg for mercy." |
+| Hideous | `SPCH101.VOC` | 4.3 s | "Noooo! Not again!" |
+
+- Other short lines (under 4 s): 138 "Where is that good-for-nothing Jann?" 2.2 s, 143 "What took you so long?" 2.2 s, 144 "I thought I saw something." 1.5 s, 145 "Guards? Alliance?" 1.9 s, 159 "Leave me be!" 1.4 s, 160 "I'm an innocent traveller! Leave me alone!" 3.6 s, 204 "They'll hear us any minute!" 3.6 s, 206 "The baby will cry soon; please kill the drakes!" 3.4 s.
+- Listen with the converted files in `D:\Downloads\gemrb\dsport\extract\ds2\sound\spchN.wav`.
+
+## Open questions (needs-user)
+1. Which four clips (one per level)? The shortlist above, or any other `SPCHn`.
+2. These are DS2 files, but the Options view is in both games. Should DS1 also play DS2 clips (then the DS1 build needs the DS2 install, which a DS1-only player may not own), play nothing in DS1, or use a DS1 `BVOC` effect instead?
+
+The apply step is [difficulty-voice-cues-apply](/tasks/difficulty-voice-cues-apply.md) (proposed).
