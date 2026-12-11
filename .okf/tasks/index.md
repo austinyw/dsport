@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at a4a5d68e: **1417** untranslated GPL sites (no change since 5a6ff9a8); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at a4a5d68e: **4231** untranslated GPL sites (no change since 5a6ff9a8); 1079 conditions assumed true, 790 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
-* **Progress**: 890 of 1109 tasks done (+19 done, +22 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 889 of 1109 tasks done (+18 done, +22 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -712,7 +712,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Upstream PR: ReadTrigger reads triggerflags before the MAX_TRIGGERS check](upstream-bcs-trigger-id-bounds.md) - ParseBCS.cpp ReadTrigger indexes triggerflags[tR->triggerID] (TF_HAS_OBJECT) before checking triggerID >= MAX_TRIGGERS, so a corrupt or modded BCS trigger ID past 300 reads past the array. (P4, XS)
 * [Push and open the PR: ReadTrigger keeps triggers with a too high ID](upstream-bcs-trigger-id-bounds-submit.md) - The user pushes pr-bcs-trigger-id-bounds and opens the issue and PR prepared by upstream-bcs-trigger-id-bounds; a short session records the links. (P4, XS)
 * [Push and open the PR: GameScript stops at a truncated or out of step script block](upstream-bcs-truncated-eof-submit.md) - The user pushes pr-bcs-truncated-eof (stacked on pr-bcs-null-response-set) and opens the issue and PR prepared by upstream-bcs-truncated-eof; a short session records the links. (P4, XS)
-* [Upstream issue/PR: Amiga and Vita path overrides never reach config.h](upstream-cmake-platform-scope.md) - cmake/Helpers.cmake includes platforms/amiga/amiga.cmake and platforms/vita/vita.cmake inside FUNCTION(CONFIGURE_*_SPECIFICS), so their plain SET() of FONTS_DIR, DATA_DIR, SYSCONF_DIR, CMAKE_CXX_FLAGS and others is lost when the function returns. (P4, S)
 * [Upstream issue/PR: Raspberry Pi GLES setup runs after CONFIGURE_OPENGL](upstream-cmake-rpi-gles-order.md) - CONFIGURE_RPI_SPECIFICS sets OPENGL_BACKEND=GLES and forces SDL_BACKEND=SDL2, but CONFIGURE_TARGET_PLATFORM_SPECIFICS runs after CONFIGURE_SDL and CONFIGURE_OPENGL, so the first configure on a Pi finds no GLES libraries; only a second configure uses the cached values. (P4, S)
 * [Dim dialog choices already picked (GemRB issue #1245)](upstream-dim-spoken-dialog-choices.md) - Implement gemrb/gemrb#1245 upstream: SelectOption gets its own colour, DialogHandler remembers chosen transition strrefs per dialog for the session and dims them, behind a new GUIEnhancements bit (128); branch, verification on stock games, and PR drafts. (P4, M)
 * [Push and open the PR: dim dialog choices already picked (#1245)](upstream-dim-spoken-dialog-choices-submit.md) - The user pushes the branch from upstream-dim-spoken-dialog-choices and opens the PR against the existing issue gemrb/gemrb#1245; a short session checks it and records the link. (P4, XS)
@@ -1080,4 +1079,4 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Rejected
 
-59 rejected proposals (`task_state: rejected`).
+60 rejected proposals (`task_state: rejected`).
