@@ -6,12 +6,13 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at b126beb7: **1374** untranslated GPL sites (no change since 5debc67e); 468 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 276, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at b126beb7: **4153** untranslated GPL sites (no change since 5debc67e); 1048 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 966, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 922 of 1139 tasks done (+51 done, +52 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 1982a173: **1374** untranslated GPL sites (no change since b126beb7); 468 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 276, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 1982a173: **4153** untranslated GPL sites (no change since b126beb7); 1048 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 966, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
+* **Progress**: 922 of 1140 tasks done (+51 done, +53 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
+* [DS1 baseline regression: dialog_event_cell_row now fails on main](baseline-regression-2026-12-11-3.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: difficulty-player-accuracy. (P1, S)
 * [bafbuild: check side-IF Continue() blocks for instant writes that tested triggers read](bafbuild-side-if-instant-writes.md) - Side-IF blocks (InitBuilder.side_body) are Continue() blocks too; SIDE_STOP keeps SET out, but REQUEST-made actions such as SetGlobal("AL<n>") or ChangeEnemyAlly are instant and could flip later blocks the same way prefixes did. (P3, S)
 * [Suite: creature_spell_pick crashes or times out on DSBOUT = 2 under harness.py --all -j4](creature-spell-pick-flaky-j4.md) - In parallel runs the arena bout scenario sometimes crashes at start (0xC0000005) or the bout does not end within the UNTIL timeout. (P3, S)
 * [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M)
