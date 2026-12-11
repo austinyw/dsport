@@ -3,7 +3,8 @@ type: task
 title: 'Harness: start GemRB in the build folder so a released GemRB on another drive runs'
 description: 'harness.py starts GemRB with cwd = the GemRB folder; released 0.9.5 then aborts ("Unable to create cache directory") when DS_OUT is on another drive. Start it in a folder on the cache drive instead.'
 status: draft
-task_state: in-progress
+task_state: done
+verify: [start_menu]
 priority: 6
 size: S
 parent: installer-player-defaults
@@ -25,3 +26,15 @@ generated:
 
 ## Done when
 A scenario runs on a released GemRB whose drive differs from `DS_OUT`.
+
+## Result (2026-12-11)
+
+`harness.py` starts GemRB with cwd = the run folder (`cur`: `build/harness/current` or a slot folder, on DS_OUT's drive) for all three launch paths (no-GL, hidden desktop, visible). It also copies GemRB's `Shaders/` (2 files, 1934 bytes) into the run folder. Without the copy, released 0.9.5 aborts at shader setup instead: its GL driver opens `Shaders/*.glsl` relative to the cwd, because in v0.9.5 `BinaryPath()` = `config.AbsoluteGemRBPath` and `LoadFromArgs` never fills that from argv[0]. Every cfg path is absolute, and no GUIScript uses the cwd (grep `getcwd`: none).
+
+Evidence, with `DS_GEMRB` = `%LOCALAPPDATA%\Dark Sun for GemRB\gemrb\0.9.5` (C:) and the worktree's `build_game.py b` cfgs pointing at it (DS_OUT on D:):
+- HEAD~ harness (cwd = GemRB): `start_menu` FAIL, 1 log line `[Main/FATAL]: ... Unable to create cache directory '...\build\cache'`.
+- cwd = run folder, no shader copy: FAIL, `GLSLProgram error: Can't open file: Shaders/SDLTextureV.glsl`, `Cannot initialize shaders`.
+- cwd = run folder + `Shaders/` copy: `scenario start_menu: PASS expects 0/0, 17s, end: steps done` (opengl renderer, 1280x720, shots menu/picker).
+- Cfgs then rebuilt against `ship-install` (stage b); the gate below covers the ship build.
+
+Follow-up: the installer's launcher has the same shader problem ([installer-launcher-shaders](/tasks/installer-launcher-shaders.md), proposed).

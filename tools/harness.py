@@ -790,6 +790,11 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     # cwd = the run folder (on DS_OUT's drive), never GemRB's: released 0.9.5 MakeDirectories(CachePath) does
     # _wmkdir("D:") first, EEXIST only when the cwd is on drive D, so GemRB on C: with DS_OUT on D: aborted
     # "Unable to create cache directory" (gemrb#2625). Every cfg path is absolute; DLLs load from the exe's folder.
+    # Only the GL driver's Shaders/*.glsl are cwd-relative in 0.9.5 (BinaryPath() is empty: LoadFromArgs never
+    # copies AbsoluteGemRBPath into the config), so the run folder gets its own copy (2 files, 2 KB)
+    shaders = os.path.join(nogl or GEMRB, 'Shaders')
+    if os.path.isdir(shaders):
+        shutil.copytree(shaders, os.path.join(cur, 'Shaders'))
     # -q: AudioDriver none (no audio, music too) unless the scenario asks for the silent driver ("audio": true)
     argv = [os.path.join(nogl or GEMRB, 'gemrb.exe')] + ([] if sc.get('audio') else ['-q']) + ['-c', cfgp]
     if nogl:   # no window at all: nothing to hide, so no desktop either
