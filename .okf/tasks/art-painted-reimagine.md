@@ -28,5 +28,7 @@ generated:
 2. Trial on a small sample (one area, a few portraits and icons), keeping each area's walkable layout, doors and hotspots exactly where they are. Write side-by-side sheets (DS original, current upscale, reimagined, reference) to `build/art-painted/`.
 3. File a `needs-user` task with the sheets and the method's cost for the user to approve before doing all the art.
 
+**From art-style-spec (2026-12-11):** start from `tools/art_style.py --trial area <area png> --crop X,Y,W,H` (the spec's `area` job). One 1024 px crop of D1RG02 at denoise 0.4 took 47 s: the layout held exactly, but the change is mild (pixel noise softened, little paint), so raise denoise and the IP-Adapter weight from there. ControlNet tile mode needs the ProMax union file (~2.5 GB, the user's download); the installed model only does Canny/lineart, which is what the spec uses now.
+
 ## Done when
 The sample sheets exist and the user approved a method (or rejected the idea); follow-up tasks for the full art set are filed.
