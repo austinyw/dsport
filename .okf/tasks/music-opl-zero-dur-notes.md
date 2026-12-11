@@ -42,3 +42,4 @@ The change is finished and checked offline, but `session.py gate music-opl-zero-
 - **DS1**: 15/16 passed. `count_creatures_cap` failed twice, and main's baseline already lists it as failing (BASELINE line at start). Since the gate stopped at DS2, the precheck never said whether finish accepts that failure.
 
 To do: once fewer workers are running (or more memory is free), run `session.py gate music-opl-zero-dur-notes --build` again in this worktree. If it prints "finish precheck passed", set `task_state: done`.
+- Later (08:05): `session.py finish` refused (ds1 receipt failing `count_creatures_cap`, no ds2 receipt). I merged main (e194a745, its `bafbuild.py` change) and ran the gate a fifth time, with commit memory at 11 GB free. This time the DS1 rebuild failed with `MemoryError` as well. The branch is committed but not merged; main's board still shows this task as in-progress until finish passes.
