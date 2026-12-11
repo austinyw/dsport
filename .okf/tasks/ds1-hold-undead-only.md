@@ -3,7 +3,7 @@ type: task
 title: 'DS1: Hold Undead holds undead only'
 description: 'DSSP032 Hold Undead holds any creature: the port does not mark undead CREs. DS1 holds undead only (record flags 0x4200).'
 status: draft
-task_state: open
+task_state: in-progress
 parent: ds1-scroll-spells-spl
 priority: 5
 size: S
@@ -25,3 +25,6 @@ generated:
 
 ## Done when
 Hold Undead holds an undead monster and leaves a living one free (a scenario shows both).
+
+## Result
+DS1 decides "undead" by race 9 (`Combatant.IsUndead`), and the target filter `80F5:1CF7` (yuan-ti `SpellRules.TargetFilters`: effects 32 and 191, undead only) is what limits Hold Undead; its flags 0x4200 are not mind (0x26), so the undead's mind immunity does not stop it. The port: `actors.cre_general` writes CRE GENERAL (0x271) = 4 UNDEAD for race-9 records (`ie/formats.make_cre` `general=`); DSSP032 holds with opcode 185 State:Hold2 (same `fx_hold_creature` as 175) with param2 3 GENERAL / param1 4 (`EffectQueue::match_ids` compares the stat; no `general.ids` needed). Not 175: `ds1_defenses` gives every undead opcode 101 immunity to 175, so the old SPL held anything except undead. `spells.py --selftest` checks the effect; scenario `hold_undead_undead_only`: a Shadow (D1C00153) is held, a Djinn (D1C00122) is not.
