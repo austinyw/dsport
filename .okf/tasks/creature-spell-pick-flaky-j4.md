@@ -3,7 +3,7 @@ type: task
 title: 'Suite: creature_spell_pick crashes or times out on DSBOUT = 2 under harness.py --all -j4'
 description: 'In parallel runs the arena bout scenario sometimes crashes at start (0xC0000005) or the bout does not end within the UNTIL timeout.'
 status: draft
-task_state: done
+task_state: open
 parent: follow-order-flaky-under-load
 priority: 3
 size: S
@@ -46,3 +46,15 @@ A suite scenario that fails twice in a row blocks the finish gate for unrelated 
 Reason: gate-failed rerun still failed: ds1:count_creatures_cap, ds1:lever_guards, ds1:set_door
 
 **Resolved (agent, 2026-12-11):** refusal 1 came from the old full-suite gate tripping on main's known regression ([baseline-regression-2026-12-11-1](/tasks/baseline-regression-2026-12-11-1.md)), not this branch. After merging main (targeted gate), `session.py gate creature-spell-pick-flaky-j4 --build` on the first try died in the DS1 build with `MemoryError` while other workers were building (same as baseline-regression-2026-12-11-1); the retry built DS1 and passed 16/16 (creature_spell_pick PASS 26 s, bout_pacing PASS 40 s) and printed "finish precheck passed".
+
+## Verifier
+
+### Verifier fail 1 (2026-12-11)
+
+Reasons: The "Done when" line (three consecutive `harness.py --all` runs with `creature_spell_pick` passing) could not be checked independently, because the user's `work/workers.stop` flag killed my first suite run partway through and blocks all further runs. This is not a defect found in the branch, and the scenario change looks right on reading. Rerun this verification (three `harness.py --all -j4` runs) after the user removes `work/workers.stop`, and pass the task if `creature_spell_pick` passes in all three.
+
+- check-done-when: fail - My first `harness.py --all -j4` run had `PASS creature_spell_pick 42s` but was killed partway through (`build/verify_all1.log` stops at `tavern_drinks_teaquetzl`), runs 2 and 3 wrote empty logs, and `work/workers.stop` (still present) blocks reruns, so I could not show three consecutive passing suite runs.
+- check-scenarios: pass - The changed `creature_spell_pick` still starts the bout through the real dialog (`dialog S002E051` + `continue`), and its expects read the `DSC*` globals that Celgor's translated spell-pick scripts write; the only scenario-set values are the fighters' HP, which no expect reads back.
+- check-loosened: pass - The removed `until DSBOUT=2` wait (150 s) is replaced by an `until` on 3 cast kinds with the same 150 s timeout, the py assertions are unchanged, and the task says the bout's end is now covered by `bout_pacing`, which is in its `verify:` list.
+- check-todo-delta: n/a - Not a translator task: the diff touches only `tests/scenarios/creature_spell_pick.json` and the task file.
+- check-followups: n/a - The only file this branch changes under `.okf/tasks/` is the task file itself, so it files no follow-up tasks.
