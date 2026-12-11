@@ -15,8 +15,8 @@ usage: harness.py <scenario.json | name in tests/scenarios> [--keep-open] [--man
   "proves_driver": true | "<commit>" (a scenario of a DSHarness change) runs the first half without that change.
   The game runs on a private, never-shown desktop (no window, no flash, no focus change) unless
   --foreground, --keep-open or --manual is given. A scenario with no step that needs the window (click, key,
-  type, press, view, continue_shown, continue "mouse", shots_differ) runs with no window at all instead (its
-  "shot" steps are skipped): the no-OpenGL
+  type, press, view, continue_shown, continue "mouse", shots_differ; with in-game input: none) runs with no
+  window at all instead (DSHarness takes its "shot"s; with "input": "window" they are skipped): the no-OpenGL
   GemRB (paths.GEMRB_NOGL) on SDL's dummy video driver, when it is built from GEMRB's commit (harness-dummy-video).
   --video hidden|dummy (or DS_HARNESS_VIDEO) forces either; the report's "video" line says which ran and why.
   --manual applies the scenario's start (area, party, globals, items), skips its steps and hands the game
@@ -315,14 +315,15 @@ HIDDEN_FPS = int(os.environ.get('DS_HARNESS_FPS') or 30)
 # VSync to, an uncapped software renderer would spin.
 # --video auto (default) | hidden | dummy, or DS_HARNESS_VIDEO. Scenario steps that need the window: the driver
 # posts input to it (DSHarness Emit "click", "key", "type", "hover") or an expect compares its screenshots
-# (continue_shown, shots_differ). A plain "shot" does not: a dummy run skips it and says so (one note); pass
-# --video hidden for the pictures.
+# (continue_shown, shots_differ). A plain "shot" does not: with window input a dummy run skips it and says so
+# (one note); pass --video hidden for the pictures.
 # In-game input (harness-input-in-game): with a CPython 3.10 _ctypes (paths.PY310_DLLS) DSHarness pushes the SDL
-# events of clicks, hovers, keys and text itself (scenario "input": "game"), so only the picture steps
-# (PICTURE_STEPS) still need the window. DS_HARNESS_INPUT=window or a scenario's "input": "window" keeps the
-# driver's posted Windows messages (and so the hidden desktop for input steps).
+# events of clicks, hovers, keys and text itself (scenario "input": "game"), and (harness-shots-in-game) takes
+# its "shot"s with SDL_RenderReadPixels, so no step needs the window (PICTURE_STEPS is empty).
+# DS_HARNESS_INPUT=window or a scenario's "input": "window" keeps the driver's posted Windows messages and
+# PrintWindow shots (and so the hidden desktop for input and picture steps).
 WINDOW_STEPS = ('click', 'key', 'type', 'press', 'view', 'continue_shown', 'shots_differ')
-PICTURE_STEPS = ('continue_shown', 'shots_differ')
+PICTURE_STEPS = ()
 VIDEO = os.environ.get('DS_HARNESS_VIDEO') or 'auto'
 INPUT = os.environ.get('DS_HARNESS_INPUT') or 'auto'
 DUMMY_ENV = {'SDL_VIDEODRIVER': 'dummy', 'SDL_RENDER_DRIVER': 'software'}
@@ -487,6 +488,23 @@ def screenshot(hwnd, path):
     gdi32.DeleteObject(bmp); gdi32.DeleteDC(mdc); user32.ReleaseDC(hwnd, hdc)
     write_png(path, w, h, buf.raw)
     return w, h, buf.raw
+
+
+def game_shot(cur, name, wait=5.0):
+    """A shot DSHarness took itself (in-game input: shots/<name>.bgra, int32 w, h + BGRA rows) as (w, h, bgra),
+    written out as shots/<name>.png like a PrintWindow shot; None if it never appears within wait seconds."""
+    p = os.path.join(cur, 'shots', name + '.bgra')
+    end = time.time() + wait
+    while not os.path.exists(p) and time.time() < end:
+        time.sleep(0.1)
+    if not os.path.exists(p):
+        return None
+    import struct
+    raw = open(p, 'rb').read()
+    w, h = struct.unpack('<ii', raw[:8])
+    write_png(os.path.join(cur, 'shots', name + '.png'), w, h, raw[8:])
+    os.remove(p)
+    return w, h, raw[8:]
 
 
 def shots_differ(a, b, rect, gw):
@@ -787,6 +805,7 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
     evp = os.path.join(cur, 'events.jsonl')
     # manual (--manual): the user plays and closes the window; no time limit, no kill
     seen, missed, shots, unshot = 0, [{'ev': 'video', 'mode': mode, 'why': why, 't': 0}], {}, []
+    ingame_shots = []   # shot names DSHarness writes itself (in-game input): shots/<name>.bgra until loaded
     limit = float('inf') if sc.get('manual') else sc.get('timeout', 120) + 40
 
     def place(hwnd, x, y, ev):
@@ -818,8 +837,8 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                 break
             seen += 1
             if ev['ev'] in ('shot', 'click', 'key', 'hover', 'type') and sc.get('input') == 'game':
-                if ev['ev'] == 'shot':   # DSHarness carries out (and acks) the input; shots: no window
-                    unshot.append(ev['name'])
+                if ev['ev'] == 'shot':   # DSHarness carries out (and acks) the input and writes the shots itself
+                    ingame_shots.append(ev['name'])
             elif ev['ev'] in ('shot', 'click', 'key', 'hover', 'type'):
                 h = None if nogl else find_window(p.pid, desk)
                 if nogl and ev['ev'] == 'shot':   # video dummy: no window to take it from
@@ -869,6 +888,9 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                     except PermissionError:   # the game is reading it right now
                         time.sleep(0.01)
             if ev['ev'] == 'shots_differ':   # an expect the driver answers: two shots differ inside a rect
+                for k in (ev['a'], ev['b']):
+                    if k not in shots and k in ingame_shots:
+                        shots[k] = game_shot(cur, k)
                 n = shots_differ(shots.get(ev['a']), shots.get(ev['b']), ev['rect'], ev.get('w'))
                 missed.append({'ev': 'expect', 'label': ev['label'], 'ok': bool(n), 'differing_pixels': n,
                                't': ev.get('t')})
@@ -892,6 +914,9 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
                 events.append(json.loads(ln))
             except ValueError:
                 pass
+    lost = [k for k in ingame_shots if k not in shots and not game_shot(cur, k, wait=0)]
+    if lost:   # a shot the game never wrote (it closed first, or the read failed: see its notes)
+        missed.append({'ev': 'note', 'msg': f"in-game shots not written: {', '.join(lost[:6])}", 't': 0})
     if unshot:
         missed.append({'ev': 'note', 'msg': f"video dummy: no window, {len(unshot)} shot(s) not taken "
                        f"({', '.join(unshot[:6])}{', ...' if len(unshot) > 6 else ''}); --video hidden takes them",
