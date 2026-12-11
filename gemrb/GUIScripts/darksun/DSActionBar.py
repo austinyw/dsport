@@ -138,7 +138,8 @@ def Abilities(btn=None):
 			b = win.CreateButton(i, x, y, ICON, ICON)
 			b.SetSpellIcon(spell['SpellResRef'], 1)
 		else:
-			# the port's psionic SPLs carry no icon BAM: the slot box with the power's name
+			# an innate without an icon BAM (the psionic powers have theirs, tools/pregens.py psi_icon):
+			# the slot box with its name
 			b = DSUIMix.LabelledBox(win, i, BOX_BASE + i, x, y, ICON, ICON, name[:8])
 		b.SetTooltip(name)
 		b.OnPress(lambda btn, idx=spell['SpellIndex']: _cast(idx))
