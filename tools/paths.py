@@ -21,7 +21,8 @@ DS1_DATA, DS2_DATA  the original games: $DS_DS1 / $DS_DS2, default ROOT/games/Da
 EXTRACT   extracted SSI data, REF reference clones: $DS_EXTRACT / $DS_REF, default this checkout's folder
           if it exists, else the main checkout's (both are gitignored, so a new worktree has neither)
 FLUIDSYNTH  FluidSynth (bin/) and the fallback GM soundfont, downloaded by tools/fetch_fluidsynth.py, shared by
-          all checkouts: $DS_FLUIDSYNTH_DIR, default ROOT/fluidsynth (never committed)
+          all checkouts: $DS_FLUIDSYNTH_DIR, default ROOT/fluidsynth (never committed); in a release (no
+          .git) user_data_dir()/fluidsynth
 user_data_dir()  the player's per-user folder (install.py; a fetched GemRB lands in its gemrb/<version>)
 """
 import os, sys
@@ -187,7 +188,11 @@ assert (DS1.game, DS1.ovr, DS1.log, DS1.cfg, DS1.test_cfg, DS1.src) == (GAME, OV
                                                                          os.path.join(WORK, 'ds1', 'src'))
 assert DS2.src == DS2_SRCDIR
 assert DS1.stamp_b != DS2.stamp_b and DS1.stamp_a != DS2.stamp_a
-FLUIDSYNTH = os.path.abspath(os.environ.get('DS_FLUIDSYNTH_DIR') or os.path.join(ROOT, 'fluidsynth'))
+IS_RELEASE = not os.path.exists(os.path.join(CHECKOUT, '.git'))   # an unpacked release (install.is_dev_checkout)
+# a checkout shares ROOT/fluidsynth; a release keeps it in the per-user folder, never beside the unpacked release
+# (installer-fluidsynth-user-dir: ROOT is then e.g. the player's Downloads)
+FLUIDSYNTH = os.path.abspath(os.environ.get('DS_FLUIDSYNTH_DIR')
+                             or os.path.join(user_data_dir() if IS_RELEASE else ROOT, 'fluidsynth'))
 # machine-wide cap on GemRB instances harness.py runs at once, across all sessions and worktrees
 # (harness-instance-cap; calibration in .okf/testing/harness-instance-cap.md). Override: DS_GEMRB_SLOTS
 GEMRB_SLOTS_DIR = os.path.join(MAIN, 'work', 'gemrb-slots')
