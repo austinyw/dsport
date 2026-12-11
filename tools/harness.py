@@ -1225,7 +1225,9 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
         lim = next(e['limit'] for e in events if e['ev'] == 'harness_kill')
         end = f'timeout (no done event; killed by the harness at {lim:.0f} s, the scenario timeout + 40)'
     else:
-        end = 'no done event (crash? exit code %s)' % rc
+        # a crash beside a low-memory event 2004 is the machine's, not the scenario's (harness-crash-low-memory-label)
+        import lowmem
+        end = 'no done event (crash? exit code %s)' % rc + lowmem.note()
     out.append(f"scenario {sc.get('name', '?')}: {'PASS' if ok else 'FAIL'}  "
                f"expects {sum(e['ok'] for e in expects)}/{len(expects)}, {secs:.0f}s, end: {end}")
     rng = next((e for e in events if e['ev'] == 'rng'), None)
@@ -1419,8 +1421,10 @@ def run_all(names, jobs, retry, scope='all', windowed=False):
               + (f' ({", ".join(q_fail)})' if q_fail else ''))
     if not given or scope == 'gate':   # full suite or --gate: the receipt session.py finish checks
         try:
+            import lowmem   # flaky.log tags: exit code, low commit (harness-crash-low-memory-label)
+            why = {r[0]: lowmem.flaky_tag(next(iter(re.findall(r'end: (.*)', r[2])), '')) for _, r in failed}
             receipt.write(LAY.name, {r[0]: r[1] for r in results}, flaky, summary,
-                          scope=scope, ran=[sc['name'] for sc, _ in all_pairs])
+                          scope=scope, ran=[sc['name'] for sc, _ in all_pairs], flaky_why=why)
             label = 'gate receipt' if scope == 'gate' else 'suite receipt'
             print(f'{label}: {receipt.receipt_file(LAY.name)}')
         except Exception as e:   # noqa: BLE001 - the run's result stands; finish will ask for a receipt

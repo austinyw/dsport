@@ -162,13 +162,17 @@ def receipt_file(game, out=paths.OUT):
     return os.path.join(out, f'receipt-{game}.json')
 
 
-def write(game, results, flaky, summary, scope='all', ran=None):
-    """harness.py --gate / --all: results {scenario: True/False on its first run}."""
+def write(game, results, flaky, summary, scope='all', ran=None, flaky_why=None):
+    """harness.py --gate / --all: results {scenario: True/False on its first run}; flaky_why {scenario: the
+    flaky.log tag of its first run's end, lowmem.flaky_tag}."""
     data = {'game': game, 'scope': scope, 'key': key(worktree_tree()), 'at': time.strftime('%Y-%m-%d %H:%M:%S'),
             'head': _git('rev-parse', 'HEAD').strip(), 'summary': summary.strip(),
             'ran': sorted(ran) if ran is not None else sorted(results),
             'results': {n: 'PASS' if ok else 'FAIL' for n, ok in sorted(results.items())},
             'flaky': sorted(flaky), 'failed': sorted(n for n, ok in results.items() if not ok and n not in flaky)}
+    why = {n: t for n, t in (flaky_why or {}).items() if n in flaky and t}
+    if why:
+        data['flaky_why'] = why
     os.makedirs(paths.OUT, exist_ok=True)
     with open(receipt_file(game), 'w', encoding='utf-8') as f:
         json.dump(data, f, indent=1)
@@ -422,29 +426,28 @@ def check(base, rev, slug, out, games, baselines=None, cwd=paths.MAIN, modules=N
 
 
 def log_flaky(slug, out, games, logfile):
-    """Append 'date slug game scenario' for each flaky scenario of the receipts in `out`."""
+    """Append 'date time slug game scenario [exit=N] [low-commit]' for each flaky scenario of the receipts in
+    `out` (the tags from the receipt's flaky_why; harness-crash-low-memory-label)."""
     lines = []
     for g in games:
         try:
             r = json.load(open(receipt_file(g, out), encoding='utf-8'))
         except (OSError, ValueError):
             continue
-        lines += [f'{time.strftime("%Y-%m-%d %H:%M")} {slug} {g} {n}\n' for n in r.get('flaky', [])]
+        why = r.get('flaky_why', {})
+        lines += [f'{time.strftime("%Y-%m-%d %H:%M")} {slug} {g} {n} {why.get(n, "")}'.rstrip() + '\n'
+                  for n in r.get('flaky', [])]
     if lines:
         os.makedirs(os.path.dirname(logfile), exist_ok=True)
         with open(logfile, 'a', encoding='utf-8') as f:
             f.writelines(lines)
 
 
-def report_flaky(days=FLAKY_DAYS, threshold=FLAKY_THRESHOLD, logfile=None, cwd=paths.CHECKOUT):
-    """Print a table of flaky counts per scenario from work/flaky.log over the last `days` days (0 = all),
-    marking unquarantined scenarios at or over `threshold`."""
-    logfile = logfile or os.path.join(paths.MAIN, 'work', 'flaky.log')
-    if not os.path.exists(logfile):
-        print(f'no flaky log ({logfile})')
-        return 0
+def flaky_counts(logfile, days=FLAKY_DAYS):
+    """({scenario: flakes}, {scenario: game}, low-commit flakes left out) of flaky.log over the last `days` days
+    (0 = all). A flake tagged low-commit crashed beside a low-memory event: the machine's fault, not the scenario's."""
     cutoff = (time.time() - days * 86400) if days > 0 else 0
-    counts, games = {}, {}
+    counts, games, low = {}, {}, 0
     with open(logfile, encoding='utf-8', errors='replace') as f:
         for line in f:
             parts = line.split()
@@ -458,13 +461,30 @@ def report_flaky(days=FLAKY_DAYS, threshold=FLAKY_THRESHOLD, logfile=None, cwd=p
                     continue
                 if ts < cutoff:
                     continue
+            if 'low-commit' in parts[5:]:
+                low += 1
+                continue
             counts[sc] = counts.get(sc, 0) + 1
             games[sc] = game
+    return counts, games, low
+
+
+def report_flaky(days=FLAKY_DAYS, threshold=FLAKY_THRESHOLD, logfile=None, cwd=paths.CHECKOUT):
+    """Print a table of flaky counts per scenario from work/flaky.log over the last `days` days (0 = all),
+    marking unquarantined scenarios at or over `threshold`."""
+    logfile = logfile or os.path.join(paths.MAIN, 'work', 'flaky.log')
+    if not os.path.exists(logfile):
+        print(f'no flaky log ({logfile})')
+        return 0
+    counts, games, low = flaky_counts(logfile, days)
     quar = load_quarantine(cwd=cwd)
     span = f'last {days} days' if days > 0 else 'all time'
     print(f'Flakes in {span} ({logfile}; quarantine threshold: {threshold}):')
     if not counts:
         print('  (none)')
+    if low:
+        print(f'  ({low} low-commit flakes left out: crashes beside a low-memory event 2004, see tools/lowmem.py)')
+    if not counts:
         return 0
     w = max(len('scenario'), *(len(s) for s in counts))
     print(f'  {"count":>5}  {"game":4}  {"scenario":{w}}  status')

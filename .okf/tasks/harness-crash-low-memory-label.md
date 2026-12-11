@@ -3,7 +3,8 @@ type: task
 title: 'Label harness crashes that coincide with a low-memory event'
 description: 'When gemrb.exe exits without a done event, check the System log for a Resource-Exhaustion-Detector 2004 event within 60 s and add "low commit" to the report and flaky.log.'
 status: draft
-task_state: open
+task_state: done
+verify_none: tooling only (harness end label, receipt/flaky.log tags); covered by tools/lowmem.py --selftest, no scenario changes
 parent: ds2-windowed-c0000409-parallel-crash
 priority: 4
 size: S
@@ -32,3 +33,6 @@ A suite of about 190 scenarios per game runs many times a day. Labelling these c
 
 ## Done when
 A run that crashes during an event 2004 shows the label in `report.txt` and `flaky.log`; a selftest or unit check covers the parse.
+
+## Result
+Done (2026-12-11). New `tools/lowmem.py`: queries `wevtutil qe System` for Resource-Exhaustion-Detector event 2004 in the last 120 s and parses its XML. `harness.py` appends `; low commit (event 2004 at HH:MM:SS)` to a `no done event (crash? exit code N)` end; the suite records each failed first run's tag (`exit=N`, `low-commit`) in the receipt's `flaky_why`, and `receipt.log_flaky` writes them after the scenario in `work/flaky.log`. `receipt.py --flaky` (new `flaky_counts`) leaves `low-commit` flakes out of the counts and prints how many. Evidence: `lowmem.py --selftest` OK (parse, note, tags, flaky.log line, counts); a live query found today's 2004 events at 07:56:24, 08:22:18, 08:29:13, 08:49:57 and 12:00:31 (08:49:57 matches the pitfall entry).
