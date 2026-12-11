@@ -4,7 +4,7 @@ title: 'Harness: run window-free scenarios on SDL''s dummy video driver (no wind
 description: 'A probe (2026-12-05) ran 55 DS1 scenarios on a no-OpenGL GemRB with SDL_VIDEODRIVER=dummy: 55/55 pass, 9% less time, no window at all. Make it a harness mode, used automatically for scenarios that send no window input, so each run costs less and more workers fit.'
 status: draft
 task_state: done
-verify_none: harness infrastructure: verified by the full DS1/DS2 suites in both video modes and the per-instance measurement
+verify_none: 'harness infrastructure: verified by the full DS1/DS2 suites in both video modes and the per-instance measurement'
 priority: 3
 size: M
 depends_on: []
