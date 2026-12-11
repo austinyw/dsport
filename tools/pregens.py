@@ -251,7 +251,7 @@ def build(m, R, where, game='ds1'):
         need(not skills, 'skills without a thief class')
     psi = m.get('psionics', [])
     need(all(p in PSI_POWERS for p in psi) and len(set(psi)) == len(psi), f'unknown or repeated power in {psi}')
-    # stored members take any number: DS2's PSST powers (ds2_roster); DS1's default party's are not known yet (none)
+    # stored members take any number: DS2's PSST powers (ds2_roster); DS1's default party's USE captures (5 7 5 5)
     if 'levels' not in m:
         need(len(psi) == (3 if 'psionicist' in keys else 1), 'psionics: 1 wild talent, a psionicist 3 powers')
     if 'hp' in m:                        # DS2's roster stores its HP (CHAR record +8); DS1 derives it above
