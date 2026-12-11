@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 5cf55fd3: **1395** untranslated GPL sites (no change since 5b4fb503); 473 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 347, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 5b4fb503: **4181** untranslated GPL sites (-50 since 1db444b4); 1052 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 761, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 905 of 1121 tasks done (+34 done, +34 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 45e1d3b9: **1395** untranslated GPL sites (no change since 5cf55fd3); 473 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 347, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 5cf55fd3: **4181** untranslated GPL sites (no change since 5b4fb503); 1052 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 761, condition: lnum[N] holds a value the engine computed 470.
+* **Progress**: 906 of 1122 tasks done (+35 done, +35 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -30,7 +30,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Rules: level-up works for every DS class, multi-class and dual-class](rules-level-up-all-classes.md) - Level a PC of each DS class (fighter, gladiator, ranger, cleric, druid, preserver, thief, psionicist) and each multi-class combo through the real level-up screen, and fix what breaks. (P4, M)
 * [Thieves: BG-style stealth mode (Hide in Shadows / Move Silently), so backstab has an "unaware" target](thief-stealth-mode.md) - 2e backstab needs a target that is unaware of the thief. Athasian thieves have Move Silently and Hide in Shadows (Campaign Setting p167), which is what BG's stealth mode uses; GemRB already backstabs from that hidden state. Bring the stealth action to the darksun action bar. (P4, M)
 * [Dialog portrait switching](dialog-portrait-switch.md) - Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker's dialog uses several, not only the speaker's main portrait. (P5, M)
-* [Difficulty: weapon breakage, build](difficulty-gear-degradation-build.md) - Build the 2e Dark Sun weapon breakage rule on Hard and Hideous: a wood/bone/stone/obsidian melee weapon that hits for maximum damage breaks 1 time in 20 into Broken Weapon, with a log message, in DS1 and DS2. (P5, M)
 * [Difficulty: smarter enemy tactics, build](difficulty-tactical-ai-build.md) - Build the Hard/Hideous enemy tactics the user picks in difficulty-tactical-ai as Difficulty-gated DSCOMBAT blocks, with scenarios at Hard/Hideous vs Balanced. (P5, L)
 * [Party death: give the port a working death screen and the original game-over rule](ds-party-death-screen.md) - GUIWORLD.DeathWindowEnd fails in the port (LoadWindow 17: "win cannot be null"), so the game pauses with no window after a party death; the port also ends the game on Player1's death (protagonist mode 1), which may not be what DS1/DS2 do. (P5, M)
 * [Joining NPCs: do they wield their weapons or the fist?](ds1-joining-npc-weapon-cache.md) - CreatePlayer pregens joined with every quick weapon slot on the fist (ds1-pc-attacks-per-round). Check NPCs that join the party mid-game (DS1/DS2 JoinParty) and creatures with a CRE weapon; fix in GUIScript, and propose an upstream GemRB fix if the engine path is the cause. (P5, S)
@@ -186,6 +185,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### other
 * [DS1: which race-12 records are people (Charm/Hold Person)](ds1-race12-persons.md) - DS1 stores some people as race 12 (Slave, Worker, Guard 248, Wagon Guard, Slave Leaders, Drummer, Magera, Tribesman/Ssurran...). Check what each is (figure, manual, cluebook) and mark the humans/demihumans GENERAL 1 HUMANOID so Hold Person takes them. (P5, S, from ds1-spell-target-filters)
+* [Weapon breakage: off-hand weapons](weapon-break-offhand.md) - DSWeaponBreak.py counts hits only for the equipped main-hand weapon; a breakable weapon in the off-hand slot never breaks on Hard/Hideous. (P6, S, from difficulty-gear-degradation-build)
 
 ## Done
 
@@ -758,6 +758,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Merge a sentence cut by a switch when an action sits between them](dialog-split-sentence-actions.md) - dialog-switch-print-merge only carries an unfinished sentence through pure control flow; text, then a SetGlobal, then a switch (G0220001 s20 -> "boots be free of sand.") is still one page per piece. (P5, M)
 * [Merge a sentence split by a COMPARE switch into one page](dialog-switch-print-merge.md) - PRINT_STRINGs around an IFCOMPARE switch (the halfling's race insult) become separate one-word dialog pages; build one SAY per branch instead. (P5, M)
 * [Difficulty: wood, bone and obsidian weapons and leather armor degrade on Hard and Hideous](difficulty-gear-degradation.md) - On Hard and Hideous, non-magical wood/bone/obsidian weapons and leather armor get a small chance to degrade on use, and enough degradation breaks the item. (P5, L)
+* [Difficulty: weapon breakage, build](difficulty-gear-degradation-build.md) - Build the 2e Dark Sun weapon breakage rule on Hard and Hideous: a wood/bone/stone/obsidian melee weapon that hits for maximum damage breaks 1 time in 20 into Broken Weapon, with a log message, in DS1 and DS2. (P5, M)
 * [Difficulty: spell learning skips the INT check at the default slider 2](difficulty-spell-learn-int.md) - GemRB's shared Spellbook.CannotLearnSlotSpell checks a spell's level against INT only at slider >= 3; the port now starts at slider 2 (DS Balanced). Find what DS1 does and make the check independent of the slider if DS has it. (P5, S)
 * [Difficulty: smarter enemy tactics on Hard and Hideous](difficulty-tactical-ai.md) - Add difficulty-gated enemy combat behaviour: more tactical on Hard (focus wounded, keep casters back), much smarter and more careful on Hideous. (P5, L)
 * [Difficulty and monster to-hit: user choice](difficulty-tohit-choice.md) - Pick how harder difficulty makes monsters hit more often: recommended a difficulty-gated ToHitModifier spell from a shared monster script (+2 Hard, +4 Hideous), since no difflvls.2da row reaches enemy to-hit. (P5, S)
