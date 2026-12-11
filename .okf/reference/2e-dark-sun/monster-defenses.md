@@ -88,6 +88,14 @@ The element bits are DS1's (poison 0x1, fire 0x2, cold 0x4, bludgeon 0x8, slash 
 - ovr28+0x1502–0x159C also rejects a spell that is one of the creature's own mode 0, 1 or 4 powers.
 - Codes 5, 8, 11, 13, 14, 16 and 18 have no mode-0 power. Code 15 is the race-12 NPC group (Elovan, Kell, Verini, ...).
 
+**Port of the attack byte** (task [ds2-monster-attack-powers](/tasks/ds2-monster-attack-powers.md), 2026-12-11): `spells.MONS` writes each power as `DSMN<id>.SPL` (innate, built into DS2's `projectl.ids`; `spells.write_mons`). Mode 0 (`spells.MONS_OWN`): the CRE memorises one copy (`actors.mons_powers`) and DS2's DSCOMBAT casts it before its spells (`dscombat.mons_blocks`; touch powers in reach, area powers with the area-spell aim check, Earth Tremor 293 centred on the caster). When DS2 itself uses a mode-0 power is not traced, so the port uses it once a fight. Modes 1-3 (`spells.MONS_ON_HIT`): the creature's natural weapon (`DN<dice><sides><bonus><code>`) carries the power's effects, each with the share of attacks of its attack indices as a probability (Air Drake: No Attacks on 29 % of hits, Cannot Move on 14 %; `actors.on_hit_effects`). Every creature with an on-hit code is unarmed. Kept or dropped:
+- Code 4's 292 and code 12's 301 have no damage and no condition: dropped. No creature has codes 4, 16 or 18.
+- Code 14's 303 is mode 2 only; its creatures (snakes, yuan-ti, Kartang, Traxiss) have one attack, which is mode 1, so DS2 never applies it either.
+- `DS:0x420E` is not traced: codes 1-3 take 287 (Cannot Move), and the Tarrasque (13) gets no 288.
+- Mode 4 (Magma Golem, 284): dropped. 284 has no damage or condition, and the routine reads the wrong creature's code.
+- Not traced, so simplified: Engulfed (288) holds for the fight, Suffocating (condition 100, Earth Drake 290) is only its 1d2, and Burning (297) is its 1d10 once.
+- Scenario `ds2_fire_drake_breath`.
+
 **Magic resistance: ovr28+0x16B5** `(slot, spell)`. MR = charrec +0x23 (signed byte). Then:
 1. +75 when byte 8 bit 0x1 of the slot's condition summary (`0x608:0x25`, a buffer at `[bp-0x12]`) is set and the spell record's +0x11 has a 0x26 bit (DS1's mind-effect flags).
 2. MR is halved when byte 7 bit 0x20 of that summary is set.

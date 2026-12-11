@@ -621,6 +621,8 @@ def compile_game(lay=paths.DS1):
     # the spells the creature spell sets list (DSSP<SPIN id>.SPL; .okf/gameplay/creature-spell-sets.md), each game
     # its own: SPIN ids differ (DS1 Ice Storm 46 is DS2 44)
     print(f"  {spells.write(lay.ovr, strref, game)} {game.upper()} creature spells")
+    if game == 'ds2':   # the special-attack codes' powers (DSMN<id>.SPL; spells.MONS)
+        print(f"  {spells.write_mons(lay.ovr, strref)} DS2 monster powers")
     # the Rest button's refusal (HCStrings::MayNotRest, strings.2da MAYNOTREST): without a row value GemRB falls
     # back to BG's strref 10309, past our TLK's end (rest-fire-rings-healing); DS1 rests only at fire rings
     may_not_rest = strref(MAY_NOT_REST[lay.name if lay.name == 'ds2' else 'ds1'])

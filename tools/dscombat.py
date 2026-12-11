@@ -355,6 +355,28 @@ def heal_blocks():
     return out
 
 
+def mons_blocks(gate):
+    """DS2 monster powers (spells.MONS_OWN, the special-attack code's mode 0; ds2-monster-attack-powers): a
+    creature with its power memorised (one copy, actors.mons_powers) uses it at the nearest enemy before its
+    spells, once a round (the cast timer); a touch power with the enemy in reach, an area power with the same aim
+    check as area spells, a power centred on the caster with an enemy inside it. When DS2 itself uses a mode-0
+    power (ovr4+0x15D6) is not traced: the port uses it once a fight."""
+    enemy, out = 'NearestEnemyOf(Myself)', []
+    for pid in sorted(set(spells.MONS_OWN.values())):
+        r = spells.mons_resref(pid)
+        base = gate + [SEE_ENEMY, f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', f'HaveSpellRES("{r}")']
+        if pid in spells.MONS_SELF:
+            who, aims = 'Myself', [[f'Range({enemy},{area_reach(pid, "mons")})']]
+        else:
+            who, aims = enemy, area_conds(pid, 'mons')
+            if spells.MONS[pid][3] < 0:
+                base.append(f'Range({enemy},{TOUCH_RANGE})')
+        for aim in aims:
+            out.append(block(base + aim, [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'StopMoving()',
+                                          f'SpellRES("{r}",{who})', f'IncrementGlobal("DSM{pid:03d}","GLOBAL",1)']))
+    return out
+
+
 def order(game='ds1'):
     return DS2_ORDER if game == 'ds2' else ORDER
 
@@ -508,7 +530,9 @@ def baf(game='ds1'):
     gate = PARTY_GATE if game == 'ds2' else []
     if game == 'ds2':
         out += heal_blocks()
-    out += retreat_blocks()
+    out += retreat_blocks()     # a fleeing creature runs before it uses an attack power
+    if game == 'ds2':
+        out += mons_blocks(gate)
     # an OR of the castable spells, not HaveAnySpells() (works since GemRB #2632): creatures also memorise spells
     # this pick never casts (DS1 Cause Disease, weight 0; DS2 heals and weight-0 spells, in 26 of 34 DS2 casters),
     # and once only those are left HaveAnySpells() stays true, so this block would rerun every round with nothing
@@ -632,6 +656,11 @@ def selftest():
     for game in ('ds1', 'ds2'):
         text = baf(game)
         heals = len(HEAL_TIERS) * 2 * (1 + HEAL_ALLIES) * len(DS2_HEALS) if game == 'ds2' else 0
+        powers = mons_blocks(PARTY_GATE) if game == 'ds2' else []
+        assert game == 'ds1' or all(f'SpellRES("{spells.mons_resref(p)}"' in text for p in spells.MONS_OWN.values())
+        for b in powers:    # the spell checks below count the spell blocks only
+            assert b in text
+            text = text.replace(b, '')
         # each psionic touch power has a use block and a failed-check block
         psi_touch = 2 * sum(p in PSI_TOUCH for r in creature_spells.PSI_SETS.values() for p in set(r)) if game == 'ds1' else 0
         areas = [area_reach(s, game) for s in castable(game) if area_reach(s, game)]
