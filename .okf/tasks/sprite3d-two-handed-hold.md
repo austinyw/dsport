@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: two-handed hold for polearm, staff and two-handed attacks'
 description: 'The 2H attack suffixes (A2 A4 A6) reuse the one-handed swings, so a halberd or staff is held in the right fist alone; key a two-handed grip and render it for the 2H sequences.'
 status: draft
-task_state: done
+task_state: open
 verify_none: 'proven by sprite3d_two_handed (a pilot scenario outside --all, it needs the rendered BAMs): run with --video hidden in the worktree on BAMs from render_sprites.py --body mpfb --gear sword,halberd,staff, PASS 4/4; shots show the polearm and staff held with both hands, the long sword one-handed (work/review/sprite3d-two-handed-hold); grip_check.py measured the left hand within 18 mm of the haft on MPFB'
 parent: sprite3d-gear-models
 priority: 8
@@ -36,3 +36,15 @@ A halberd and a staff attack with both hands on the haft in game (shots), one-ha
 - In game (`tests/scenarios/pilot/sprite3d_two_handed.json`, PASS in the worktree with BAMs from `--body mpfb --gear sword,halberd,staff`): DS1's polearm DI01011 and staff DI01019 show both hands on the haft, the long sword DI01012 still swings one-handed. Shots and the halberd frame sheet in `D:\Downloads\gemrb\dsport\work\review\sprite3d-two-handed-hold\` (`ingame_zoom.png`, `sheet_2h_halberd.png`). Shots land about 0.6 s after `SetSequence`, near the end of the 0.67 s swing, so they show the recovery frames, not the strike; the sheet shows every frame.
 - The scenario sends Player2-4 away first: standing in the party, Player1 was hidden behind the other PCs.
 - Not done: the shipped BAMs need a full re-render (`--body mpfb`, default `--gear all`, about 40 min) to give every gear overlay the 2H sequences; this worktree's `build/sprite3d/bam` has only S1 HB QS.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-10)
+
+Reasons: The pilot scenario tests/scenarios/pilot/sprite3d_two_handed.json has to reach the two-handed attack the way the game does: equip the polearm, staff and sword through the normal inventory or start items, and have Player1 really attack a creature so GemRB's combat picks the A2/A4/A6 or A1/A5 sequence from the weapon type. Right now it calls `SetSequence(0)`/`SetSequence(13)` directly and creates the items with a `py` helper. It also needs at least one expect that checks something the game produced, not a read-back of the scenario's own CreateItem (for example, that the 2H attack suffix was loaded, or a no_log/log check tied to the attack). Then rerun it with `--video hidden` and refresh the shots in work/review/sprite3d-two-handed-hold.
+
+- check-done-when: pass - My own run of `harness.py tests/scenarios/pilot/sprite3d_two_handed.json --video hidden` finished with exit 0, all expects ok and only the one unrelated `D2RG01.are` warning; zoomed crops of its shots (build/verify/sheet.png, zoom.png) show the halberd held in both hands (slash_s, jab_w) and the staff in both hands (jab_s), while the long sword stays in the right hand alone in all four shots.
+- check-scenarios: fail - sprite3d_two_handed.json starts every attack with a raw `do SetSequence(0)` / `SetSequence(13)` and gives Player1 each weapon with a `py` CreateItem helper, so no attack ever happens the way combat would trigger one; its only expects (`HasItemEquiped` DI01011/DI01019/DI01012) just read back the items the scenario created itself, and the two-handed hold is never asserted.
+- check-loosened: pass - `git diff main...HEAD -- tests/` adds one new file (tests/scenarios/pilot/sprite3d_two_handed.json) and changes no existing scenario.
+- check-todo-delta: n/a - The branch changes the Blender render and sprite3d BAM tools (`render_sprites.py`, `sprite3d.py`, `grip_check.py`), not a ds1_/ds2_ translator or script patch.
+- check-followups: pass - The three new tasks (harness-shot-mid-animation, sprite3d-rerender-gear-2h, sprite3d-two-handed-ready) are new scope: shooting the strike frame mid-swing, re-rendering every other gear overlay, and a two-handed ready/walk stance; none of them is needed for this task's halberd/staff attack done-when.
