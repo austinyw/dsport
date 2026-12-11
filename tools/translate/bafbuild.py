@@ -795,6 +795,14 @@ class InitBuilder:
         if tgt[0] == 'var':
             name = C.var_name(tgt[1], tgt[2], cid)
             vk = C.var_key(tgt, cid)
+            if vk in env.get('_cellvar', {}):         # a new value: no longer a cell (copy, env is per path)
+                env['_cellvar'] = {k: c for k, c in env['_cellvar'].items() if k != vk}
+            cell = A.cell_var(val, env)
+            if cell is not None and tgt[1] == 'lnum' and not isinstance(v, int):   # a global is read elsewhere
+                # v = gname[1|2] +- n: the GETXY cell plus a constant, read back where a cell is used
+                # (GPL 1@0x1057 lnum[1] = gname[2] + 2, then CLONE(51, 1, gname[1], lnum[1]))
+                env['_cellvar'] = {**env.get('_cellvar', {}), vk: cell}
+                env[vk] = C.OPAQUE; return
             if name and isinstance(v, int):
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[vk] = v; return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
