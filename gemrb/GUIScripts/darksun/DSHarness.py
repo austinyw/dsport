@@ -85,7 +85,7 @@ def Emit(ev, **kw):
 # and writes driver.ack. The positions are exact: no WM_MOUSELEAVE garbage as on the hidden desktop.
 DRIVER_EVENTS = ("click", "hover", "key", "type", "shot")
 _SDL_KEYS = {   # name -> (SDL_Keycode, SDL_Scancode)
-	"esc": (27, 41), "space": (32, 44), "enter": (13, 40), "tab": (9, 43), "r": (114, 21), "v": (118, 25),
+	"esc": (27, 41), "space": (32, 44), "enter": (13, 40), "tab": (9, 43), "r": (114, 21), "v": (118, 25), "j": (106, 13),
 	"f11": (0x40000044, 68), "f12": (0x40000045, 69), "ctrl": (0x400000E0, 224)}
 _SDL_KEYS.update({chr(c): (c, 4 + c - 97) for c in range(97, 123)})                  # a-z (task ui-hotkeys)
 _SDL_KEYS.update({"f%d" % n: (0x40000039 + n, 57 + n) for n in range(1, 11)})       # F1-F10
@@ -136,6 +136,53 @@ def _Push(kind, a=None):
 		Emit("note", msg="in-game input: SDL_PushEvent refused %s" % kind)
 
 
+def _Shot(name):
+	"""Write the last presented frame to <run>/shots/<name>.bgra (two little-endian int32 w, h, then
+	B G R A rows top-down: PrintWindow's layout); harness.py turns it into the PNG. Timers run at the
+	start of a frame, after SwapBuffers presented the previous one with the window as render target."""
+	import struct
+	lib, ctypes = _Sdl()
+	vp = ctypes.c_void_p
+	lib.SDL_GetWindowFromID.restype = vp
+	lib.SDL_GetRenderer.restype = vp
+	lib.SDL_GetRenderer.argtypes = [vp]
+	lib.SDL_GetRenderTarget.restype = vp
+	lib.SDL_GetRenderTarget.argtypes = [vp]
+	lib.SDL_SetRenderTarget.argtypes = [vp, vp]
+	lib.SDL_GetRendererOutputSize.argtypes = [vp, vp, vp]
+	lib.SDL_RenderReadPixels.argtypes = [vp, vp, ctypes.c_uint32, vp, ctypes.c_int]
+	ren = None
+	for i in range(1, 11):
+		win = lib.SDL_GetWindowFromID(i)
+		ren = win and lib.SDL_GetRenderer(win)
+		if ren:
+			break
+	if not ren:
+		Emit("note", msg="shot %s: no SDL renderer" % name)
+		return
+	w, h = ctypes.c_int(), ctypes.c_int()
+	lib.SDL_GetRendererOutputSize(ren, ctypes.byref(w), ctypes.byref(h))
+	w, h = w.value, h.value
+	buf = ctypes.create_string_buffer(w * h * 4)
+	old = lib.SDL_GetRenderTarget(ren)
+	if old:
+		lib.SDL_SetRenderTarget(ren, None)
+	r = lib.SDL_RenderReadPixels(ren, None, 0x16362004, buf, w * 4)   # SDL_PIXELFORMAT_ARGB8888
+	if old:
+		lib.SDL_SetRenderTarget(ren, old)
+	if r != 0:
+		Emit("note", msg="shot %s: SDL_RenderReadPixels failed" % name)
+		return
+	d = os.path.join(DIR, "shots")
+	if not os.path.isdir(d):
+		os.makedirs(d)
+	p = os.path.join(d, name + ".bgra")
+	with open(p + ".tmp", "wb") as f:
+		f.write(struct.pack("<ii", w, h))
+		f.write(buf.raw)
+	os.replace(p + ".tmp", p)
+
+
 def _KeyActs(name, t):
 	"""Actions for a key press at t ("ctrl+x": left Ctrl held around it; GemRB reads SDL_GetModState)."""
 	acts = []
@@ -176,7 +223,8 @@ def _InputQueue(ev):
 			acts += _KeyActs(ev["then"], acts[-1][0] + 0.05)
 	elif k == "type":
 		acts = [(t + 0.05 * i, "text", ch) for i, ch in enumerate(ev["text"])]
-	# shot: no window to take it from (video dummy); only acked
+	elif k == "shot":   # read from GemRB's renderer here: a dummy run has no window for the driver
+		acts = [(t, "shot", ev["name"])]
 	with open(os.path.join(DIR, "events.jsonl"), encoding="utf-8") as f:
 		n = sum(1 for _ in f)
 	_inq.extend(acts or [(t, "none", None)])
@@ -197,6 +245,8 @@ def _InputTick():
 				with open(tmp, "w", encoding="ascii") as f:
 					f.write(str(a))
 				os.replace(tmp, os.path.join(DIR, "driver.ack"))
+			elif kind == "shot":
+				_Shot(a)
 			elif kind != "none":
 				_Push(kind, a)
 				if kind == "down":   # down and up never in one frame: GemRB would see no press

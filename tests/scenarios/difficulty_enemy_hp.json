@@ -1,0 +1,34 @@
+{
+  "name": "difficulty_enemy_hp",
+  "about": "Difficulty scales enemy max HP (difficulty-enemy-hp, tools/difficulty.py): the per-level SPLs that DSDIFF applies (DSDIFE/H/X) carry an opcode 18 percent effect, timing 9, and DSDIF0 removes it when the level changes. Chaero (DS41, D1RG1D, 30 max HP at Balanced, slider 2) has 27 at Easy (90 %, slider 0 and 1), 33 at Hard (110 %, 3) and 37 at Hideous (125 %, 4), full each time, and it follows the slider both ways. A hurt Chaero is not healed by a level change: at 15 HP, Balanced -> Hard scales his current HP by the same 110 % to 16. Max HP is read with GetPlayerStat; current HP with the HP trigger, since GetPlayerStat hides a monster's current HP ('?', MC_HIDE_HP).",
+  "start": {
+    "area": "D1RG1D",
+    "pos": [2620, 2388],
+    "pre_globals": {"DS_AREA": 1029}
+  },
+  "timeout": 60,
+  "steps": [
+    {"wait": 1000},
+    {"expect": "Exists(\"DS41\")", "label": "Chaero is in the area"},
+    {"py": "import DSHarness\nfrom ie_stats import IE_MAXHITPOINTS\ndef _gid():\n    g = getattr(DSHarness, '_hp_gid', 0)\n    if not g:\n        for i in range(10001, 200000):\n            try:\n                n = GemRB.GetPlayerName(i, 2)\n            except Exception:\n                continue\n            if n.upper() == 'DS41':\n                g = i\n                break\n        assert g, 'no global id for DS41'\n        DSHarness._hp_gid = g\n    return g\ndef _max(want, what):\n    m = GemRB.GetPlayerStat(_gid(), IE_MAXHITPOINTS)\n    assert m == want, '%s: Chaero max HP %r, want %d' % (what, m, want)\nDSHarness._hp_max = _max\nGemRB.SetVar('Difficulty Level', 2)", "time": 2500},
+    {"py": "import DSHarness\nDSHarness._hp_max(30, 'Balanced')"},
+    {"expect": "HP(\"DS41\",30)", "label": "Balanced: Chaero 30/30 HP"},
+    {"py": "GemRB.SetVar('Difficulty Level', 3)", "time": 2500},
+    {"py": "import DSHarness\nDSHarness._hp_max(33, 'Hard')"},
+    {"expect": "HP(\"DS41\",33)", "label": "Hard: Chaero 33/33 HP (110 %)"},
+    {"py": "GemRB.SetVar('Difficulty Level', 4)", "time": 2500},
+    {"py": "import DSHarness\nDSHarness._hp_max(37, 'Hideous')"},
+    {"expect": "HP(\"DS41\",37)", "label": "Hideous: Chaero 37/37 HP (125 %)"},
+    {"py": "GemRB.SetVar('Difficulty Level', 0)", "time": 2500},
+    {"py": "import DSHarness\nDSHarness._hp_max(27, 'Easy (EASY)')"},
+    {"expect": "HP(\"DS41\",27)", "label": "Easy (EASY): Chaero 27/27 HP (90 %)"},
+    {"py": "GemRB.SetVar('Difficulty Level', 1)", "time": 2500},
+    {"py": "import DSHarness\nDSHarness._hp_max(27, 'Easy (NORMAL)')"},
+    {"py": "GemRB.SetVar('Difficulty Level', 2)", "time": 2500},
+    {"py": "import DSHarness\nfrom ie_stats import IE_HITPOINTS\nDSHarness._hp_max(30, 'back to Balanced')\nGemRB.SetPlayerStat(DSHarness._hp_gid, IE_HITPOINTS, 15)", "time": 500},
+    {"expect": "HP(\"DS41\",15)", "label": "Balanced: Chaero hurt to 15/30 HP"},
+    {"py": "GemRB.SetVar('Difficulty Level', 3)", "time": 2500},
+    {"py": "import DSHarness\nDSHarness._hp_max(33, 'hurt, Hard')"},
+    {"expect": "HP(\"DS41\",16)", "label": "hurt, Hard: Chaero 16/33 HP (110 % of 15, not healed)"}
+  ]
+}
