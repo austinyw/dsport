@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 2bb8e60c: **1395** untranslated GPL sites (no change since aa066b5a); 473 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 347, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 2bb8e60c: **4181** untranslated GPL sites (no change since 79ebe9b5); 1052 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 761, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 908 of 1125 tasks done (+37 done, +38 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 908 of 1126 tasks done (+37 done, +39 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -64,7 +64,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Monster psionics: power check, half cost on a fail, and the range test](creature-psionic-check-range.md) - DSCOMBAT pays a monster power in full and walks into range; DS rolls the power check (d20 <= score, rank 1; a fail pays half and does nothing) and uses the draw only if the target is already within the power range. (P6, S)
 * [Difficulty: enemy HP per level](difficulty-enemy-hp.md) - Scale non-party creatures' maximum HP by difficulty: slightly lower on Easy, slightly higher on Hard, higher again on Hideous. (P6, M)
 * [Difficulty: party hit and spell accuracy per level](difficulty-player-accuracy.md) - Give the party a to-hit bonus on Easy and a small malus on Hard and Hideous, and make enemy saves against party spells easier or harder to match. (P6, M)
-* [Difficulty: original-game voice line on each level change](difficulty-voice-cues.md) - Play a short original DS1/DS2 sound or speech line when the player picks Easy, Balanced, Hard or Hideous in the Options view. (P6, S)
 * [Thri-kreen PCs fight with their natural attacks (K'Ratchek 4x1D4+7, bite 1D4+8)](ds1-thrikreen-pc-natural-attacks.md) - DS1 shows K'Ratchek's claws as <4x1D4+7> and a bite <1D4+8>; monsters get DN* natural-attack ITMs but a thri-kreen PC fights with the generic fist. (P6, M)
 * [DS2 build: custom chargen creates DS2-level characters (7 single, 6 per class)](ds2-chargen-levels.md) - The shared darksun chargen (DSCharGen.py) creates DS1 characters (STARTXP: level 3 single-class, 2 per class multi). A DS2-created character starts at level 7 single-class, 6 per class multi-class. Make the DS2 game's chargen do that, keeping DS1's unchanged. (P6, M)
 * [DS2: CLONEs placed by an object that a missing-OJFF TRANSFORM never made (51 via GETXY(3340), 444 via OTHER = 2205)](ds2-clone-after-missing-getxy.md) - DS560.baf keeps a TODO for CLONE(51, 1, gname[1], gname[2]+2). In DSUN.EXE, GETXY(3340) leaves the event cell in gname[1]/[2], so the clone appears near that cell. Translate it that way. (P6, S)
@@ -166,6 +165,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Frozen installer: run it on a Windows account that never had Python](installer-frozen-clean-account.md) - Run build/release/dsport-installer-windows/install.exe on a clean Windows user account or VM with no Python installed, convert DS1 and DS2 and start both games. (P5, S)
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
 * [Music: check the FluidSynth GM render on macOS](music-gm-macos.md) - The General MIDI music route has been checked on Windows and Linux (music-gm-posix) but not on macOS: check that Homebrew fluidsynth is found, GeneralUser GS is fetched, and the build renders DS1 music with it. (P5, S)
+* [Difficulty: original-game voice line on each level change](difficulty-voice-cues.md) - Play a short original DS1/DS2 sound or speech line when the player picks Easy, Balanced, Hard or Hideous in the Options view. (P6, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
@@ -187,6 +187,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1: which race-12 records are people (Charm/Hold Person)](ds1-race12-persons.md) - DS1 stores some people as race 12 (Slave, Worker, Guard 248, Wagon Guard, Slave Leaders, Drummer, Magera, Tribesman/Ssurran...). Check what each is (figure, manual, cluebook) and mark the humans/demihumans GENERAL 1 HUMANOID so Hold Person takes them. (P5, S, from ds1-spell-target-filters)
 * [Weapon breakage: off-hand weapons](weapon-break-offhand.md) - DSWeaponBreak.py counts hits only for the equipped main-hand weapon; a breakable weapon in the off-hand slot never breaks on Hard/Hideous. (P6, S, from difficulty-gear-degradation-build)
 * [Music: apply the macOS FluidSynth check result](music-gm-macos-apply.md) - Once the user has run the macOS check of music-gm-macos, compare the Mac render against a Windows GeneralUser render, update README and the music concept, and add a Homebrew-prefix fallback to find_fluidsynth if the Mac build did not find fluidsynth. (P5, S, from music-gm-macos)
+* [Difficulty: play the chosen voice clip on each level change](difficulty-voice-cues-apply.md) - Once the user has picked the four clips in difficulty-voice-cues, convert them in the build and play the level's clip from DSPauseMenu.NextDifficulty, with an audio scenario. (P6, S, from difficulty-voice-cues)
 
 ## Done
 
