@@ -3,7 +3,7 @@ type: task
 title: 'DS1 default party: capture the spell books and psionic lists not yet seen'
 description: 'Only Cilla''s mage/cleric level 1 and K''Ratchek''s Metabolic list were captured. Capture the other USE lists (K''Ratchek druid and other disciplines, Cermak''s mage book, every member''s psionic lists) and add them to party 6.'
 status: draft
-task_state: needs-user
+task_state: open
 parent: ds1-default-party-powers-spells
 priority: 6
 size: S
@@ -26,8 +26,11 @@ generated:
 - The user takes DOSBox captures of the USE screen for each list (Start game with an empty party, USE, pick the member, step through MAGE/CLERIC and each PSIONIC discipline). An agent cannot drive DOSBox here.
 - Match the icons with the same pixel compare (crop the list pane of a capture, compare every 16x16 `extract/ds1/img/resource/icon/*.png`, exact RGB over non-zero pixels) and add the ids to party 6's `spells` / `psionics`; any spell without an SPL gets one in `spells.SPELLS` (+ `HIT_FX` from DSUN.EXE).
 
+## Decision (user, 2026-12-10)
+Option 2: take the save-based rule for the books now. Cermak gets mage 8 9 10 12 (Grease, Magic Missile, Shield, Wall of Fog), and K'Ratchek gets priest 70-80. Psionics wait for the user's DOSBox screenshots, in [ds1-default-party-psionic-captures](/tasks/ds1-default-party-psionic-captures.md).
+
 ## Done when
-`ds1_default_party` checks every member's captured spells and powers by resref.
+Party 6 gives Cermak mage 8 9 10 12 and K'Ratchek priest 70-80 (each with an SPL), and `ds1_default_party` checks those by resref. Note in `parties.txt` that these two books come from the save rule, not from a capture.
 
 ## Needs user (agent, 2026-12-10)
 No new DS1 captures exist: `ref/captures/ds1-gog-2026-12-04/` still ends at dsun_027 (017-019 are the only USE shots, per `.okf/reference/ds1-captures.md`), so the icon match cannot run. Tried the other source the parent task named, a save's `CHARSAVE.GFF` (`CHAR` names, `PSIN`, `PSST`, `SPST` dumped with `gff.GFF` + `rdff_entries`):

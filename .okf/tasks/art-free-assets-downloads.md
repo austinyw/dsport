@@ -3,7 +3,7 @@ type: task
 title: 'Art: approve the free asset downloads to trial (animations, gear, materials)'
 description: 'The user approves (or strikes) the free downloads the survey found worth a trial: KayKit and Quaternius animation sets, CMU/100STYLE mocap, KayKit and Quaternius weapons, a few CC0 materials, Quaternius Ultimate Monsters; each with its licence.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 7
 size: S
 depends_on: [/tasks/art-free-assets-survey.md]
@@ -33,3 +33,6 @@ Not proposed: QAL-licensed Quaternius kits (ask the author first whether CC BY-S
 
 ## Done when
 The user answered each line; approved trials are filed as tasks.
+
+## Answer (user, 2026-12-10)
+Every line was approved (1-8). Trials filed: [art-trial-free-animations](/tasks/art-trial-free-animations.md) (1-4), [art-trial-free-gear](/tasks/art-trial-free-gear.md) (5), [art-trial-free-materials](/tasks/art-trial-free-materials.md) (6), [art-trial-free-creatures](/tasks/art-trial-free-creatures.md) (7-8).

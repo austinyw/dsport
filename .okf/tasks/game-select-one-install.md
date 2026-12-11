@@ -46,6 +46,9 @@ One game folder holds both games; DS1 and DS2 suites pass on it (`harness.py --a
 
 **Split** (step 6 said to split large steps; each is L or M): [ds2-resref-namespace](/tasks/ds2-resref-namespace.md) (L), [one-install-tlk-merge](/tasks/one-install-tlk-merge.md) (M), [one-install-game-tables](/tasks/one-install-game-tables.md) (M, steps 4-5), [one-install-build-harness](/tasks/one-install-build-harness.md) (M, step 6; its Done-when is this task's). All filed `proposed`.
 
+## On hold (user, 2026-12-10)
+The user is holding off on the one-install plan: neither the split nor the design is accepted yet. The four split tasks are moved back to `proposed` so no worker starts them.
+
 ## Open questions (user)
 1. Promote the four split tasks (or reject the plan)? This task stays unfinished until `one-install-build-harness` lands; it could then be closed as an umbrella.
 2. Design choices to confirm before the namespace work starts: DS1 resrefs stay unchanged and DS2 takes a `D2` form (breaks existing DS2 test saves, keeps DS1 saves); DS2 runs as GemRB's expansion play mode (`PlayMode` 2) from one shared `darksun.gam`, with its start state set by its master script; DS2 strrefs start at a fixed base (proposed 100000) so DS1 string growth never shifts them; saves in `save` vs `save2`.
