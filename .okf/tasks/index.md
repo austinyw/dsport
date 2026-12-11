@@ -8,10 +8,11 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 5a6ff9a8: **1417** untranslated GPL sites (no change since 8d34a854); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 5a6ff9a8: **4231** untranslated GPL sites (no change since 8d34a854); 1079 conditions assumed true, 790 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
-* **Progress**: 889 of 1108 tasks done (+18 done, +21 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 889 of 1109 tasks done (+18 done, +22 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
+* [DS1 baseline regression: count_creatures_cap, lever_guards, set_door now fail on main](baseline-regression-2026-12-11-1.md) - main's DS1 baseline lost 3 scenario(s) that passed before; merged since: art-style-spec, monster-defenses-ds2, portrait-column-hides-area-edge, art-upscale-trial, creature-spell-area-score, ds2-bcs-size-remaining, art-upscale-choice, psionics-pk-detonate-break-missile-stop, sprite3d-two-handed-hold, ds1-default-party-psionic-captures, ds1-canyon-edges-upside-down, installer-all-games. (P1, S)
 * [Suite: follow_order times out on FTNEAR under harness.py --all -j4](follow-order-flaky-under-load.md) - Mow does not reach the party within the UNTIL timeout when the full suite runs in parallel; the scenario passes alone. (P2, S)
 * [Area init: queued actions lost on the harness arrival (instant SetGlobals stick)](init-queue-lost-on-arrival.md) - On the first arrival in D1RG1E the init block set its instant SetGlobals (DS_AREA, GN095 = 0) but its queued actions (IncrementGlobal, CreateCreature x6) never ran; rerunning the init in the settled area works. Harness artefact or real play bug? (P3, S)
 * [Upstream: GameControl viewport follows its frame size](upstream-gamecontrol-viewport-follows-frame.md) - GameControl sizes its viewport only in the constructor, so a GameControl shrunk beside an overlay window (our portrait column) still clamps scrolling to the full screen width and hides the area edge. (P3, M)
