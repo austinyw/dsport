@@ -3,12 +3,13 @@ type: task
 title: 'Monster psionics: power check, half cost on a fail, and the range test'
 description: 'DSCOMBAT pays a monster power in full and walks into range; DS rolls the power check (d20 <= score, rank 1; a fail pays half and does nothing) and uses the draw only if the target is already within the power range.'
 status: draft
-task_state: open
+task_state: done
 parent: creature-psionic-use
 priority: 6
 size: S
 touches: [tools/dscombat.py, gemrb/baf/DSCOMBAT.baf, tests/scenarios]
 tags: [ds1, combat, psionics]
+verify: [creature_psionic_check_range, creature_psionic_psurlon, creature_psionic_invisible]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-10T07:00:00Z
@@ -28,3 +29,9 @@ generated:
 
 ## Done when
 The scenario passes; all scenarios pass.
+
+## Result (2026-12-11)
+**Result:** done. The draw now also rolls the d20 (`DSPSR`); the monster's GENERAL init script (`dscombat.psi_check_blocks`, appended by `actors.psi_script`, runs before DSCOMBAT in the same pass) sets `DSPSF` 1/2 by `CheckStatLT(Myself, roll − mod, <ability stat>)` (20 fails, 1 passes; `PSI_CHECK` checked against `pregens.psi_costs`). DSCOMBAT's use blocks need `DSPSF` 1; new fail blocks pay `cost // 2` and count `DSF<id>` / `DSFAILS`, casting nothing. Every targeted power's blocks carry `Range(NearestEnemyOf(Myself), ie_range)` (reach: `TOUCH_RANGE`). GLOBAL `DSPSFORCE` (DSHarness, from `psi_check`, default 1) keeps other scenarios fixed.
+- `dscombat.py --selftest` ok: simulates the check blocks for every set, slot, roll 1-20 and score 3-25 against the rule, plus forcing; checks every targeted use/fail block has its Range.
+- Scenario `creature_psionic_check_range` PASS 7/7 (forced fails, pool 10 → exactly `DSF161` 2, `DSU161` 0; then forced pass → a cast); `--prove`: main FAIL 5/7, this build PASS. `creature_psionic_psurlon` 6/6 and `creature_psionic_invisible` 3/3 still pass.
+- Range test: not observable in a scenario. Every DS1 monster power's range (45..150 search units) is beyond GemRB's sight, so a seen target is always in range; only the reach (Life Draining, already gated) bites. Covered by the selftest only (psionics.md "Monster use (AI)").
