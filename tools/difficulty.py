@@ -1,4 +1,5 @@
-"""Difficulty levels: monster to-hit and enemy damage (task difficulty-monster-tohit-build).
+"""Difficulty levels: monster to-hit, enemy damage and enemy max HP (tasks difficulty-monster-tohit-build,
+difficulty-enemy-hp).
 
 The user's values (2026-12-02, .okf/ideas/difficulty-monster-tohit.md) per DS level, mapped onto GemRB's five
 levels (the `Difficulty` trigger's 1..5 = the options slider 0..4 + 1 = difflvls.2da columns EASY..INSANE):
@@ -7,25 +8,38 @@ EASY and NORMAL = DS Easy, CORE = Balanced, HARD = Hard, INSANE = Hideous (a pro
 Stage A writes (all into bin/override, BAF into src/baf):
 - DSDIF0.SPL: opcode 321 removes the three bonus spells' effects;
 - DSDIFE/H/X.SPL: one opcode 54 (ToHitModifier) effect, timing 9 (kept in the effect queue and saved, so 321
-  can remove it; timing 1 would change the base stat for good);
+  can remove it; timing 1 would change the base stat for good), and one opcode 18 (MaximumHPModifier) effect,
+  mode 2 (percent), timing 9: max HP x pct/100; on its first application GemRB scales current HP by the same
+  percent (FXOpcodes.cpp fx_maximum_hp_modifier), so a hurt monster stays as hurt in proportion, and a save
+  restores the effect without FirstApply (EFFImporter skips it) so a reload does not scale it again; removing
+  it drops max HP back and pcf_hitpoint clamps current HP to it;
 - DSDIFF.baf: every non-party monster carries it (CRE race script slot, actors.py) and keeps the bonus of the
   current level, LOCALS DSDIFF = the applied bonus + 10 (0: none); party members drop theirs;
 - difflvls.2da: GemRB's shared table with the DMG row replaced.
 """
 import os, struct
 
-#            GemRB level: (DS level,  monster to-hit, enemy damage %)
-LEVELS = {1: ('Easy', -1, -10),        # EASY
-          2: ('Easy', -1, -10),        # NORMAL
-          3: ('Balanced', 0, 0),       # CORE
-          4: ('Hard', 1, 25),          # HARD
-          5: ('Hideous', 3, 50)}       # INSANE
-SPELLS = {-1: 'DSDIFE', 1: 'DSDIFH', 3: 'DSDIFX'}    # to-hit bonus -> SPL
+# Enemy max HP % (difficulty-enemy-hp, 2026-12-11): the task's proposed -10/0/+10/+25, no user values yet.
+#            GemRB level: (DS level,  monster to-hit, enemy damage %, enemy max HP %)
+LEVELS = {1: ('Easy', -1, -10, -10),        # EASY
+          2: ('Easy', -1, -10, -10),        # NORMAL
+          3: ('Balanced', 0, 0, 0),         # CORE
+          4: ('Hard', 1, 25, 10),           # HARD
+          5: ('Hideous', 3, 50, 25)}        # INSANE
+SPELLS = {-1: 'DSDIFE', 1: 'DSDIFH', 3: 'DSDIFX'}    # to-hit bonus -> SPL (that level's to-hit and HP effects)
 REMOVE = 'DSDIF0'
 SCRIPT = 'DSDIFF'
 VAR = 'DSDIFF'
-FX_TOHIT, FX_REMOVE_BY_RES = 54, 321
+FX_MAXHP, FX_TOHIT, FX_REMOVE_BY_RES = 18, 54, 321
+MAXHP_PERCENT = 2
 TIMING_AFTER_BONUSES = 9
+
+
+def hp_percent(bonus):
+    """Enemy max HP % of the levels whose to-hit bonus is `bonus` (one SPL per bonus, so they must agree)."""
+    pcts = {hp for _d, b, _m, hp in LEVELS.values() if b == bonus}
+    assert len(pcts) == 1, f'levels with to-hit {bonus:+d} disagree on HP %: {sorted(pcts)}'
+    return pcts.pop()
 # GemRB's unhardcoded/shared/difflvls.2da, rows other than DMG unchanged
 OTHER_ROWS = [('XP', [0] * 6), ('LUCK', [0] * 6), ('SAVES', [0, -4, -2, 0, 0, 0])]
 
@@ -70,7 +84,7 @@ def write_baf():
     # actions before SetGlobal: a cleared action queue leaves the flag unset and the block fires again
     block(['InParty(Myself)', f'!Global("{VAR}","LOCALS",0)'],
           [f'ApplySpellRES("{REMOVE}",Myself)', f'SetGlobal("{VAR}","LOCALS",0)'])
-    for lvl, (_ds, bonus, _dmg) in sorted(LEVELS.items()):
+    for lvl, (_ds, bonus, _dmg, _hp) in sorted(LEVELS.items()):
         code = bonus + 10 if bonus else 0
         acts = [f'ApplySpellRES("{REMOVE}",Myself)'] + ([f'ApplySpellRES("{SPELLS[bonus]}",Myself)'] if bonus else [])
         block([f'Difficulty({lvl})', '!InParty(Myself)', f'!Global("{VAR}","LOCALS",{code})'],
@@ -88,10 +102,14 @@ def write_2da():
 
 def write(bino, baf_dir):
     """Stage A: the SPLs and difflvls.2da into bino, DSDIFF.baf into baf_dir."""
-    assert set(SPELLS) == {b for _d, b, _m in LEVELS.values() if b}, 'one SPL per non-zero to-hit bonus'
+    assert set(SPELLS) == {b for _d, b, _m, _h in LEVELS.values() if b}, 'one SPL per non-zero to-hit bonus'
+    assert hp_percent(0) == 0, 'the no-bonus level applies no SPL, so it cannot change HP'
     open(os.path.join(bino, REMOVE + '.SPL'), 'wb').write(
         write_spl([fx(FX_REMOVE_BY_RES, res=s) for s in SPELLS.values()]))
     for bonus, s in SPELLS.items():
-        open(os.path.join(bino, s + '.SPL'), 'wb').write(write_spl([fx(FX_TOHIT, bonus, 0, TIMING_AFTER_BONUSES)]))
+        blocks = [fx(FX_TOHIT, bonus, 0, TIMING_AFTER_BONUSES)]
+        if hp_percent(bonus):
+            blocks.append(fx(FX_MAXHP, 100 + hp_percent(bonus), MAXHP_PERCENT, TIMING_AFTER_BONUSES))
+        open(os.path.join(bino, s + '.SPL'), 'wb').write(write_spl(blocks))
     open(os.path.join(baf_dir, SCRIPT + '.baf'), 'w', newline='\n').write(write_baf())
     open(os.path.join(bino, 'difflvls.2da'), 'w', newline='\n').write(write_2da())
