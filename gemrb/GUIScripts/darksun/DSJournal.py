@@ -12,7 +12,7 @@ import GemRB
 from GUIDefines import *
 import DSUIMix
 
-WIN_ID = 80
+WIN_ID = 82	# not 77 (ui_mix_art), 78/81 (DSPortraitColumn), 79 (DSRecord, DSSpellbook, DSABIL) or 80 (DSMENU): a taken id makes CreateView fail with "null ref"
 WIN_W, WIN_H = 760, 560          # at most; smaller on a small screen
 TAB_W, TAB_H, TAB_GAP = 156, 24, 4
 TEXT_ID, TITLE_ID, CLOSE_ID = 1, 2, 3
