@@ -6,15 +6,14 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at a7b2cf53: **1374** untranslated GPL sites (no change since 1982a173); 468 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 276, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 1982a173: **4153** untranslated GPL sites (no change since b126beb7); 1048 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 966, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 931 of 1149 tasks done (+60 done, +62 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at d138c017: **1348** untranslated GPL sites (-26 since a7b2cf53); 468 conditions assumed true, 325 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 274, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at a7b2cf53: **4153** untranslated GPL sites (no change since 1982a173); 1048 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 966, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
+* **Progress**: 932 of 1150 tasks done (+61 done, +63 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
 * [bafbuild: check side-IF Continue() blocks for instant writes that tested triggers read](bafbuild-side-if-instant-writes.md) - Side-IF blocks (InitBuilder.side_body) are Continue() blocks too; SIDE_STOP keeps SET out, but REQUEST-made actions such as SetGlobal("AL<n>") or ChangeEnemyAlly are instant and could flip later blocks the same way prefixes did. (P3, S)
 * [Cap parallel Stage A build workers by free commit memory](build-pool-commit-cap.md) - Several build_ds2.py/build_game.py Stage A runs at once (8 pool workers of 0.8-1.8 GB each) exhaust the 96.7 GB commit limit and crash harness gemrb.exe runs with 0xC0000409. (P3, S)
-* [Suite: creature_spell_pick crashes or times out on DSBOUT = 2 under harness.py --all -j4](creature-spell-pick-flaky-j4.md) - In parallel runs the arena bout scenario sometimes crashes at start (0xC0000005) or the bout does not end within the UNTIL timeout. (P3, S)
 * [Difficulty: a fifth, easiest level "Story" (Hideous mirrored)](difficulty-story-mode.md) - GemRB has five difficulty levels and the port uses four (GemRB 1 and 2 are both Easy). Make GemRB level 1 a new Story level that mirrors Hideous in the other direction, in tools/difficulty.py, the Options slider, scripts and scenarios. (P3, M)
 * [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M)
 * [Audit the Continue() blocks queue_holds leaves alone (shared resets, ArmSets, handler dispatch)](instant-sets-unheld-blocks-audit.md) - GemRB runs an instant action at once on an empty queue; queue_holds only covers side/prefix blocks within one blocks_baf call. Check whether the shared-resets entry, ArmSets blocks or other units can change a variable a later block of the same script pass tests. (P3, S)
@@ -176,6 +175,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds1
 * [DS1 translation gap: register-identity leftovers (17 sites)](gap-cond-register-leftovers.md) - What is left of `condition: field of (...)` after gap-cond-register-is-object: GPL 137 gname[12]/gname[8] identity, GPL 114 script-dialog gname[6]/[7], and single sites. (P4, S, from gap-cond-register-is-object)
+* [Suite: harness_aim_creature_walking fails "dialog did not start" under harness.py --all -j4](harness-aim-creature-walking-flaky-j4.md) - In a parallel suite run, clicking DS66_10 mid-walk did not open the dialog; seen once, not rerun because the run was stopped. (P3, S, from creature-spell-pick-flaky-j4)
 * [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md) - Build the further Hard/Hideous DSCOMBAT tactics the user picks from difficulty-smarter-enemies-more (menu 7-15), DS1 and DS2, with scenarios that show each at its level and nothing changed at Balanced. (P4, L, from difficulty-smarter-enemies-more)
 
 ### ds2
@@ -421,6 +421,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Cinematics (REQUEST 6)](cinematic-requests.md) - Show DS cinematic pictures (CMAT/CPAL 200, 300) and the ending (100) from scripts. (P3, M)
 * [Continue button label](continue-button-label.md) - The dialog continue/end button shows no label although TLK 66/67 = "Continue"/"End dialog". (P3, S)
 * [Handlers of creatures made by handlers](creature-handler-hosts.md) - translate_inits fixes its actor set before the handler loop, so a handler owned by a creature that a later handler CLONEs/TRANSFORMs may be hosted on the area instead of the creature: check and fix. (P3, S)
+* [Suite: creature_spell_pick crashes or times out on DSBOUT = 2 under harness.py --all -j4](creature-spell-pick-flaky-j4.md) - In parallel runs the arena bout scenario sometimes crashes at start (0xC0000005) or the bout does not end within the UNTIL timeout. (P3, S)
 * [Talkers with USE/LOOK handlers](creature-talk-and-use.md) - Creatures that have a talk handler and USE/LOOK handlers (7 TODO) need both reachable from one click. (P3, M)
 * [Death: DS1 knocks a PC out at 0 HP and kills at -10; the port kills at 0](death-unconscious-band.md) - DS1: 0 HP = unconscious (dying), -10 or less = dead, and damage of HP + 10 or more kills outright. GemRB (BG2) kills at 0 HP. The user decides which way the port goes; then build it. (P3, M)
 * [Delete the downloaded GemRB binary from the workspace root (user confirmed)](delete-downloaded-gemrb.md) - dsport now runs gemrb-build\ship-install by default; the downloaded win32 GemRB in D:\Downloads\gemrb\ goes once no worktree still runs it (the user confirmed the delete, 2026-12-02). (P3, S)
