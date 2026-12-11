@@ -3,7 +3,7 @@ type: task
 title: 'Area init: queued actions lost on the harness arrival (instant SetGlobals stick)'
 description: 'On the first arrival in D1RG1E the init block set its instant SetGlobals (DS_AREA, GN095 = 0) but its queued actions (IncrementGlobal, CreateCreature x6) never ran; rerunning the init in the settled area works. Harness artefact or real play bug?'
 status: draft
-task_state: open
+task_state: done
 parent: gap-cond-engine-gnum
 priority: 3
 size: S
@@ -36,6 +36,7 @@ Run the same start with `pos` at the area's default entry (no relocation), or lo
 Real-play bug in the translator, hidden behind a scenario bug.
 1. **Scenario**: `count_creatures_cap` had `pre_globals` at the top level; DSHarness reads it only from `start`, so GF691 and GN095 stayed 0 and the init took its no-spawn path (`ready` vars: GN095 0). The "rerun" set GN095 = 255 itself. Fixed: `pre_globals` moved into `start`, the DS_AREA-reset rerun dropped. `tools/harness.py` `misplaced_start_keys` now fails a run with a start key (`area`, `pos`, `pre_globals`, `globals`, `items`, `actions`, `party`, `save`, `save_by`) at the top level; no other scenario had one.
 2. **Translator**: with the inputs right the run still failed (`ready` vars: GN095 26, AL150 unset). GemRB's `Scriptable::AddAction` runs an `instant.ids` action at once when the queue is empty, so the init's side block (`SetGlobal("GN095","GLOBAL",26)`, Continue) changed GN095 during the pass and both spawn blocks below (`Global("GN095","GLOBAL",255)`) failed. `bafbuild.queue_holds`: a `Continue()` block whose instant SetGlobal/SetGlobalTimer/SetGlobalRandom sets a variable a later block of the same `blocks_baf` call reads gets `NoAction()` first, so its actions queue and the later blocks test the pass's values. DS1: 187 holds in 41 scripts. `count_creatures_cap` passes on the real arrival (3/3).
+`tools/todo_summary.py` sites (main → branch, both freshly built): DS1 1395 → 1395, DS2 4181 → 4181 (delta 0; the hold adds `NoAction()` to translated blocks, it does not change which GPL sites translate).
 Docs: gemrb-facts (instant on empty queue), translator-internals (side blocks), pitfalls entry rewritten, scenario-format (start keys).
 Not covered: the shared-resets entry block and ArmSets blocks are not held (their sets run in the pass; path conditions are computed after the resets, arms are meant to land early).
 
