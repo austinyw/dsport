@@ -334,10 +334,32 @@ def _getxy(env):
     return env.get('getxy') or env.get('_reg_getxy')
 
 
+def cell_var(val, env):
+    """`v = gname[1|2] +- n` (GPL 1@0x1057 `lnum[1] = gname[2] + 2`): (axis, n, the GETXY object) for
+    `_axis_offset` to read back, or None."""
+    tgt = _getxy(env)
+    for k in (0, 1):
+        d = _cell_offset(val, CELL[k])
+        if tgt and d is not None:
+            return k, d, tgt
+    return None
+
+
+def _axis_offset(e, k, env, chunk):
+    """Offset of `e` from the GETXY cell on axis k: `gname[1+k] +- n`, or a variable `cell_var` recorded."""
+    d = _cell_offset(e, CELL[k])
+    u = _unwrap(e)
+    if d is None and u[0] == 'var':
+        c = env.get('_cellvar', {}).get(C.var_key(u, chunk))
+        if c and c[0] == k and c[2] == _getxy(env):
+            d = c[1]
+    return d
+
+
 def _create_at(cre, x, y, env, chunk, ctx):
     """Actions creating CRE `cre` at cell (x, y): the cell of the last GETXY object (or Player1 for the event
     cell when gname[1]/[2] is used directly), or a constant cell."""
-    dx, dy = _cell_offset(x, CELL[0]), _cell_offset(y, CELL[1])
+    dx, dy = _axis_offset(x, 0, env, chunk), _axis_offset(y, 1, env, chunk)
     if dx is not None and dy is not None:
         tgt = _getxy(env) or 'Player1'
         if dx == 0 and dy == 0 and tgt == 'Myself' and env.get('_transformed_self'):
@@ -749,6 +771,10 @@ def map_action(ins, env, chunk, ctx):
             return [], 'CLEAR_LOS of a computed object'
         return [f'SetGlobal("{trig_var("L", oid)}","GLOBAL",0)'], None
     if n == 'GETXY':
+        if _static_object_id(ins.args[0], env, chunk) in getattr(ctx, 'no_ojff', ()):
+            # an object with no OJFF never exists: the GETXY service (0x22ce6) finds nothing and leaves gname[1..3]
+            # as they were (GPL 1@0x104e GETXY(3340) after TRANSFORM 560 -> 3340; ds2-clone-after-missing-getxy)
+            return [], None
         env['getxy'] = env['_reg_getxy'] = _obj_ref(ins.args[0], env, chunk, ctx)  # gname[1..3] = that object's cell
         env['getxy_oid'] = env['_reg_getxy_oid'] = _order_oid(ins.args[0], env, chunk, ctx)
         return [], None if env['getxy'] else 'GETXY of a computed object'
@@ -862,8 +888,11 @@ def map_action(ins, env, chunk, ctx):
                 # at the object's current place; "at its start" (b != 0) is the same unless it moved
                 if who == 'Myself':
                     env['_transformed_self'] = True
-                # the new object becomes "other" (gname[8]), as with CLONE; its CRE has the script name DS<oid>
-                C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
+                # the new object becomes "other" (gname[8]), as with CLONE; its CRE has the script name DS<oid>.
+                # A target with no OJFF is never made, and DSUN.EXE leaves OTHER as it was (GPL 237: the CLONE
+                # of 444 after TRANSFORM 456 -> 2205 lands at the previous OTHER; ds2-clone-after-missing-getxy)
+                if oid not in getattr(ctx, 'no_ojff', ()):
+                    C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
                 # run create through ActionOverride on `who` so instances.py expands it across every placed
                 # instance (matching DestroySelf) and non-existent instances do nothing instead of falling
                 # back to Sender->Pos in GemRB's CreateCreatureCore

@@ -1,0 +1,29 @@
+{
+  "name": "ds2_clone_after_missing_getxy",
+  "about": "A CLONE placed at a cell that a GETXY of a never-made object left unchanged (task ds2-clone-after-missing-getxy): in D2RG42, GPL 1@0x1038 (attack handler of object 560) transforms 560 into 3340, which has no OJFF, so DSUN.EXE creates nothing; GETXY(3340) then finds nothing and leaves gname[1]/[2] at the attacker's cell, and CLONE(51, 1, gname[1], gname[2] + 2) makes a hostile 51 two cells from the attacker. Before, the CLONE stayed a TODO and no 51 appeared.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG42",
+    "pos": [2568, 2034]
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 300},
+    {"until": "Global(\"TA560\",\"GLOBAL\",1)", "timeout": 5000},
+    {"expect": "Global(\"TA560\",\"GLOBAL\",1)", "label": "the area script registered GPL 1's attack trigger on object 560"},
+    {"expect": "Exists(\"DS560\")", "label": "object 560 is there"},
+    {"expect": "!Exists(\"DS51\")", "label": "no 51 in the area yet"},
+    {"do": "SaveObjectLocation(\"GLOBALDSCG0\",\"\",\"DS560\")", "who": 1},
+    {"until": "!Global(\"DSCG0\",\"GLOBAL\",0)", "timeout": 15000},
+    {"py": "import GemRB\nv = GemRB.GetGameVar('DSCG0')\nx, y = v & 0xFFFF, v >> 16\nprint('DSHARNESS DS560 at', x, y)\nGemRB.ExecuteString('JumpToPoint([%d.%d])' % (x - 40, y), 1)\nfor pc in range(2, 5):\n    GemRB.ExecuteString('JumpToPoint([%d.%d])' % (x - 300, y + 40 * pc), pc)\nGemRB.ExecuteString('MoveViewObject(\"DS560\",0)', 1)", "label": "Player1 next to 560, the rest of the party away"},
+    {"wait": 300},
+    {"do": "Attack(\"DS560\")", "who": 1},
+    {"py": "import GemRB\nif not GemRB.EvaluateString('Exists(\"DS51\")', True):\n    if GemRB.EvaluateString('ObjectActionListEmpty(Player1)', True):\n        print('ds2_clone_after_missing_getxy: Player1 idle before the swing, attack clicked again')\n        GemRB.ExecuteString('Attack(\"DS560\")', 1)\n    raise AssertionError('the attack handler has not created DS51 yet')", "retry": 30000, "label": "Player1 swings at 560 (attack re-issued if GemRB dropped it, pitfalls: Attack never fires AttackedBy)"},
+    {"until": "Exists(\"DS51\")", "timeout": 5000},
+    {"shot": "ds2_clone_after_missing_getxy"},
+    {"expect": "Exists(\"DS51\")", "label": "the attack handler cloned a 51 (CLONE at the attacker's cell + 2)"},
+    {"expect": "Allegiance(\"DS51\",ENEMY)", "label": "the 51 is hostile (SET_ALLEGIANCE after the CLONE)"},
+    {"until": "!Exists(\"DS560\")", "timeout": 5000},
+    {"expect": "!Exists(\"DS560\")", "label": "560 is gone (TRANSFORM removes the source even with no target)"}
+  ]
+}
