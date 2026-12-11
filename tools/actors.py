@@ -301,6 +301,15 @@ def ds2_defenses(m):
     return resists, fx
 
 
+GEN_UNDEAD = 4        # GemRB general.ids UNDEAD (CRE 0x271, effect match type 3)
+
+
+def cre_general(m):
+    """CRE GENERAL byte for monster record `m`: UNDEAD for race 9 (DS1 `IsUndead`, yuan-ti Combatant.cs), so DS1's
+    Hold Undead (spells.py, opcode 185 matching GENERAL 4) takes only them; None keeps the template's."""
+    return GEN_UNDEAD if m and m.get('race') == UNDEAD_RACE else None
+
+
 def ds_ac(ac):
     """The combat record's AC is a signed byte; records dumped before the ds1_parsers fix (combat-pacing) read it
     unsigned, so AC -4 came out as 252 and GemRB's attackers hit the creature every time."""
@@ -484,7 +493,7 @@ class ActorBuilder:
                          race_script='' if oid in self.invisible else difficulty.SCRIPT,
                          attacks=F.apr_code(halves), saves=m.get('saves') or (),
                          levels=[lv for _c, lv in m.get('classes') or []], alignment=ds_alignment(m.get('alignment')),
-                         weapon=weapon, general_script=psi_init,
+                         weapon=weapon, general_script=psi_init, general=cre_general(m),
                          spells=(self.casts.memorised(m) if m and self.casts else []) + psi)
         open(os.path.join(self.out, cre_ref + '.CRE'), 'wb').write(cre)
         self.done[oid] = cre_ref
