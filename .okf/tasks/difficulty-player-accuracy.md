@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: party hit and spell accuracy per level'
 description: 'Give the party a to-hit bonus on Easy and a small malus on Hard and Hideous, and make enemy saves against party spells easier or harder to match.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: difficulty-settings
 priority: 6
 size: M
@@ -30,3 +30,9 @@ The umbrella goal: on Easy players hit (weapons and spells) more often; on Hard 
 
 ## Done when
 A party member's to-hit and an enemy's save change with the level; a scenario covers Easy and Hard.
+
+## Findings (2026-12-11)
+- GemRB 0.9.5's `SAVES` row (`difficultySaveMod`) is added in `Actor::GetSavingThrow` only on the 3rd-edition path (`core/Scriptable/Actor.cpp:3318`, after the `if (!third)` early return), and only to non-PCs. darksun is 2e, so the row never applies: no native mechanism fits.
+- Enemy saves: the DSDIFE/H/X SPLs gain opcodes 33-37 (timing 9) with the level's enemy save bonus (`LEVELS` 6th column; 2e `HandleBonus` lowers the save stat for a bonus). They apply to every non-party creature, so they also change saves against an enemy's own spells (rare: monsters seldom target each other).
+- Party to-hit: not a script (a PC script response cancels the player's order, `tools/rearattack.py`); the GUIScript timer `DSDiffParty.py` applies a ToHitModifier (source `DSDIFP`, timing 9) from the new `difflvls.2da` row `DSPARTY` (`LEVELS` 5th column). DSDIFF's non-party blocks apply `DSDIFQ` (removes `DSDIFP`) so an NPC who leaves the party drops it.
+- Values: the task's examples (party +1/+1/0/-1/-1, enemy save -1/-1/0/+1/+1), the user has not given their own; follow-up `difficulty-accuracy-user-values`.
