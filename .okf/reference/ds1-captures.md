@@ -31,6 +31,16 @@ Copied to `ref/captures/ds1-gog-2026-12-04/` (main checkout, not committed):
 | 025 | Selling to a merchant: inventory with the SELL panel, Oronis, 3,680 gold |
 | 026, 027 | Notaku's tent, region 07 (red desert, green tent) |
 
+## Set of 2026-12-11
+Copied to `ref/captures/ds1-gog-2026-12-11/` (main checkout, not committed), for [ds1-default-party-psionic-captures](/tasks/ds1-default-party-psionic-captures.md):
+| File | Shows |
+|---|---|
+| 028 | King Tectuktitlay's decree scroll |
+| 029, 030 | USE psionic lists, Gerakis: Kinetics (4), Telepath (1) |
+| 031-033 | K'Ratchek: Kinetics (3), Metabolic (1), Telepath (3) |
+| 034, 035 | Cermak: Metabolic (4), Telepath (1) |
+| 036 | Cilla: Telepath (5) |
+
 ## Findings
-- Region 07 (026 vs GPLDATA PAL 7): 169 of the 185 indexes on screen equal PAL 7; the other 16 are all in 224-248 and are the same colours shifted: palette cycling (see [sprite-palette-cycling](/tasks/sprite-palette-cycling.md)). Sprites drawn with the region's PAL are right.
+- Region 07 (026 vs GPLDATA PAL 7): 169 of the 185 indexes on screen equal PAL 7; the other 16 are all in 224-248 and are the same colours shifted: palette cycling (see [sprite-palette-cycling](/tasks/sprite-palette-cycling.md)). The 224-231/232-239 shifts (screen i = PAL i+2 in 026, i+3 in 027) are the same direction as the fire ramp's, not the opposite: i+2 = i-6 mod 8, and 7 pump steps between the shots fit both (fire 3 -> 1 mod 9, greens 6 -> 5 mod 8); RDAT 7 arms them at delay 2 ([palette-cycling-224-239](/tasks/palette-cycling-224-239.md)). Sprites drawn with the region's PAL are right.
 - Sell screen (025 vs RESOURCE PAL 1000): 149 of 150 indexes equal; the outermost 2 px ring is mostly index 16 = (65, 0, 0), dark red: the store window's ragged band colour is right.

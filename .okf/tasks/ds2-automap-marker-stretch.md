@@ -1,0 +1,28 @@
+---
+type: task
+title: 'Place DS2 automap pictures so the party markers sit as in DS2'
+description: 'DS2 maps the camera border rect onto the automap picture per axis; the port keeps the picture aspect, so markers sit only roughly on it. Decide between stretching the picture onto the rect or keeping the art undistorted.'
+status: draft
+task_state: proposed
+priority: 7
+size: S
+parent: ds2-automap-capture-check
+touches: [tools/build_ds2.py]
+tags: [ds2, areas, ui]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-10T00:00:00Z
+---
+
+# Place DS2 automap pictures so the party markers sit as in DS2
+
+**Opened (agent, 2026-12-10)** from [ds2-automap-capture-check](/tasks/ds2-automap-capture-check.md).
+
+DS2's automap routine (DSUN.EXE file 0x89939..0x89a9b) draws the picture unscaled, centred in a 186x139 box, and places each party marker at `pic_x + (x - border_x0) * pic_w / border_w` (same for y): the picture stands for the whole camera border rect, whatever its aspect. GemRB places markers by the MOS/area ratio, so `build_ds2.submap_picture` would have to stretch the picture onto the sub-map's rect per axis to give the same marker positions; today it scales by a whole factor with the aspect kept and centres it, so markers only roughly sit on the drawing (D2RG42's 25x36-cell room has a 70x181 picture).
+
+## Do
+- The user decides: stretch onto the rect (markers as in DS2, art distorted up to ~1.8x on one axis) or keep the aspect.
+- If stretch: resize the picture to the rect (nearest) in `submap_picture`, check `ds2_submap_map` shots.
+
+## Justification
+Matches where DS2 shows the party on its automap; the choice trades art fidelity for marker accuracy, so the user picks.

@@ -3,7 +3,7 @@ type: task
 title: 'One install: one build command and a harness that picks the game, not the folder'
 description: 'One build writes the combined game folder (shared override, data, music, one TLK, one cfg); harness.py --ds2 starts DS2 in that folder; both suites pass on it.'
 status: draft
-task_state: open
+task_state: rejected
 parent: game-select-one-install
 priority: 6
 size: M

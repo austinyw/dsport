@@ -716,8 +716,13 @@ def _bit_test(l, op, rv, env, chunk):
         return some
     if (op, rv) in (('==', 0), ('<=', 0), ('<', 1)) or (op == '!=' and rv == k and k & (k - 1) == 0):
         return ('not', some)
-    if op in ('==', '!=') and rv == k:             # all of several bits (GPL 20@0x057b `(gnum[27] & 15) == 15`)
-        every = ('and', [('lit', f'BitCheck("{n}","GLOBAL",{1 << b})') for b in range(k.bit_length()) if k >> b & 1])
+    if op in ('==', '!=') and rv & ~k:             # a bit outside the mask: never equal
+        return ('const', op == '!=')
+    if op in ('==', '!=') and rv > 0:              # exactly the bits of rv within k: all of several bits (GPL
+        # 20@0x057b `(gnum[27] & 15) == 15`) or a field value (DS2 GPL 126@0x0622 `(gnum[26] & 3584) == 2048`,
+        # the ending): every bit of rv set, every other bit of k clear
+        bit = lambda b: ('lit', f'BitCheck("{n}","GLOBAL",{1 << b})')
+        every = ('and', [bit(b) if rv >> b & 1 else ('not', bit(b)) for b in range(k.bit_length()) if k >> b & 1])
         return every if op == '==' else ('not', every)
     return None
 

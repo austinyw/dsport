@@ -1,0 +1,38 @@
+{
+  "name": "ui_spellbook_windows",
+  "about": "The spellbook window of the UI mix (task ui-spellbook-windows, mockup A): darksun/DSSpellbook.py stands in for GUIMG and GUIPR and opens one DS stone window with a Preserver and a Priest book. The DS1 default party's preserver (party 6: Cilla, preserver/cleric, the only pregen party with spell books) has its level 1 copies taken out, then the window is opened through GUIMG.OpenMageWindow; a real click on a known spell memorises it (a copy not ready yet), a click on that copy unmemorises it, a second click memorises it again. After a party rest the copy is ready and the action bar's spell list (Spellbook.GetUsableMemorizedSpells) offers it. The Priest book is shown for the party's priest.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "pre_globals": {"DS_AREA": 1042},
+    "party": 6
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 500},
+    {"log": "\\[DSSpellbook\\] installed as GUIMG and GUIPR", "label": "DSUIMix.Install installed the spellbook"},
+    {"py": "import DSSpellbook as B\nfrom GUIDefines import IE_SPELL_TYPE_WIZARD as W\nfrom GUIDefines import *\nfrom ie_stats import IE_CLASS\nfor q in range(1, GemRB.GetPartySize() + 1):\n\tprint('[test] PC %d %s class %d' % (q, GemRB.GetPlayerName(q, 1), GemRB.GetPlayerStat(q, IE_CLASS)), [(t, lv, GemRB.GetMemorizableSpellsCount(q, t, lv, 1), GemRB.GetKnownSpellsCount(q, t, lv), GemRB.GetMemorizedSpellsCount(q, t, lv, False)) for t in (0, 1) for lv in range(3)])\npcs = [pc for pc in range(1, GemRB.GetPartySize() + 1) if GemRB.GetMemorizableSpellsCount(pc, W, 0, 1) > 0 and GemRB.GetKnownSpellsCount(pc, W, 0) > 0]\nassert pcs, 'no preserver with level 1 slots and known spells in the party'\npc = pcs[0]\nGemRB.SetVar('SB_PC', pc)\nfor i in reversed(range(GemRB.GetMemorizedSpellsCount(pc, W, 0, False))):\n\tGemRB.UnmemorizeSpell(pc, W, 0, i)\nassert GemRB.GetMemorizedSpellsCount(pc, W, 0, False) == 0\nGemRB.GameSelectPC(pc, True, SELECT_REPLACE)\nprint('[test] preserver PC %d knows %s' % (pc, B.Known(pc, W, 0)))\nimport GUIMG\nassert GUIMG is B, GUIMG\nGUIMG.OpenMageWindow()", "time": 800},
+    {"log": "\\[DSSpellbook\\] open Preserver book of PC \\d", "label": "GUIMG.OpenMageWindow opened the DS spellbook on the Preserver book"},
+    {"py": "import DSSpellbook as B\nfrom GUIDefines import *\nwin = GemRB.GetView('WIN_SPELLBOOK')\nassert win, 'no WIN_SPELLBOOK'\nfrom GUIDefines import IE_SPELL_TYPE_WIZARD as W\nassert B.S['type'] == W and B.S['level'] == 0, B.S\nassert 'Preserver spells, level 1' in win.GetControl(B.LBL_TITLE).QueryText(), win.GetControl(B.LBL_TITLE).QueryText()\nassert not (win.GetControl(B.KNOWN_BASE).Flags & IE_GUI_VIEW_INVISIBLE), 'first known spell hidden'\nassert 'Memorised: 0 of' in win.GetControl(B.LBL_MEM).QueryText(), win.GetControl(B.LBL_MEM).QueryText()"},
+    {"press": ["WIN_SPELLBOOK", 200], "time": 600},
+    {"py": "from GUIDefines import IE_SPELL_TYPE_WIZARD as W\npc = GemRB.GetVar('SB_PC')\nassert GemRB.GetMemorizedSpellsCount(pc, W, 0, False) == 1, 'click on the known spell did not memorise it'\nms = GemRB.GetMemorizedSpell(pc, W, 0, 0)\nassert ms['SpellResRef'].upper() == GemRB.GetKnownSpell(pc, W, 0, 0)['SpellResRef'].upper(), ms\nassert not ms['Flags'], 'a fresh copy is ready before resting'", "retry": 2000},
+    {"press": ["WIN_SPELLBOOK", 100], "time": 600},
+    {"py": "from GUIDefines import IE_SPELL_TYPE_WIZARD as W\nassert GemRB.GetMemorizedSpellsCount(GemRB.GetVar('SB_PC'), W, 0, False) == 0, 'click on the copy did not unmemorise it'", "retry": 2000},
+    {"press": ["WIN_SPELLBOOK", 200], "time": 600},
+    {"press": ["WIN_SPELLBOOK", 200], "right": true, "time": 600},
+    {"py": "import DSSpellbook as B\nfrom GUIDefines import IE_SPELL_TYPE_WIZARD as W\nassert GemRB.GetMemorizedSpellsCount(GemRB.GetVar('SB_PC'), W, 0, False) == 1\nt = GemRB.GetView('WIN_SPELLBOOK').GetControl(B.LBL_INFO).QueryText()\nassert t.strip(), 'right click showed no spell info'", "retry": 2000},
+    {"shot": "ui_spellbook_memorise", "label": "the DS stone spellbook window over the arena: title 'name - Preserver spells, level 1', Preserver selected next to Priest, level buttons 1-9 at top right with 1 selected, one dimmed memorised spell (not ready) in the top row of slots, the known spells below, the spell's name and description in the info box, Done at the bottom"},
+    {"press": ["WIN_SPELLBOOK", 1], "time": 600},
+    {"py": "assert not GemRB.GetView('WIN_SPELLBOOK'), 'Done did not close the window'\nGemRB.RestParty(18, -1, 0)", "time": 1500},
+    {"py": "import Spellbook\nfrom GUIDefines import IE_SPELL_TYPE_WIZARD as W\npc = GemRB.GetVar('SB_PC')\nms = GemRB.GetMemorizedSpell(pc, W, 0, 0)\nassert ms['Flags'], 'the copy is not ready after the rest'\nrefs = [s['SpellResRef'].upper() for s in Spellbook.GetUsableMemorizedSpells(pc, W)]\nassert ms['SpellResRef'].upper() in refs, (ms, refs)", "retry": 5000},
+    {"py": "import GUIMG\nGUIMG.OpenSpellBookWindow()", "time": 800},
+    {"py": "import DSSpellbook as B\nt = GemRB.GetView('WIN_SPELLBOOK').GetControl(B.LBL_MEM).QueryText()\nassert '1 ready' in t, t"},
+    {"shot": "ui_spellbook_rested", "label": "the spellbook after the rest: the memorised spell in the top row no longer dimmed, 'Memorised: 1 of N slots, 1 ready'"},
+    {"py": "import DSSpellbook as B\nfrom GUIDefines import IE_SPELL_TYPE_PRIEST as P\nfrom GUIDefines import *\npcs = [pc for pc in range(1, GemRB.GetPartySize() + 1) if B.HasBook(pc, P)]\nprint('[test] priests %s' % pcs)\nassert 4 in pcs and 1 not in pcs, ('Cilla has a priest book, the fighter Gerakis none', pcs)\nif pcs:\n\tGemRB.GameSelectPC(pcs[0], True, SELECT_REPLACE)\n\tB.Update()", "time": 600},
+    {"press": ["WIN_SPELLBOOK", 3], "time": 600},
+    {"py": "import DSSpellbook as B\nfrom GUIDefines import IE_SPELL_TYPE_PRIEST as P\nwin = GemRB.GetView('WIN_SPELLBOOK')\nif B.HasBook(B.PC(), P):\n\tassert B.S['type'] == P, B.S\n\tassert 'Priest spells' in win.GetControl(B.LBL_TITLE).QueryText()\nwin.Close()"},
+    {"no_log": "\\[DSSpellbook\\] \\d+ known spells, \\d+ shown", "label": "every known spell fits in the grid"},
+    {"no_log": "\\[DSUIMix\\] no ", "label": "no frame art missing"},
+    {"no_log": "Traceback", "label": "no Python error"}
+  ]
+}

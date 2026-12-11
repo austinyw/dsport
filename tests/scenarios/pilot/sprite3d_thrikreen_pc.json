@@ -1,0 +1,29 @@
+{
+  "name": "sprite3d_thrikreen_pc",
+  "about": "sprite3d-thrikreen-party-figure: with the rendered thri-kreen BAMs in the build (render_sprites.py --body thrikreen, sprite3d.py bam --prefix D3TK --size K into $DS_SPRITE3D), gemrb/sprite3d.json's 0x7F01 'pc' entry makes it every thri-kreen PC's figure instead of DS1's OJFF 313 (0x6F0D): party 1's Kitik (Player4, pregen DSPG14) has animation 0x7F01 and the chitin colours (skin our pal16 row 88, minor 89, metal 4) from the build, chargen's races.2da gives the thri-kreen row ANIM_M / ANIM_F 0x7F01, and pcfigcol.2da has the colours chargen sets (DSCharGenRules.SetFigureColours). Shot tk_pc_party: Kitik beside the DS figures of Torvak (mul), Seline (human) and Navo (half-elf) for the size check; tk_pc_walked: Kitik after a walk south, Seline then gets the thri-kreen colours from the chargen helper. Not in --all: it needs the rendered BAMs (without them the build keeps 0x6F0D, races.2da unchanged).",
+  "start": {"area": "D1RG1A", "pos": [2248, 1650], "party": 1},
+  "timeout": 60,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1026)", "timeout": 8000},
+    {"wait": 1000},
+    {"py": "a = GemRB.GetPlayerStat(4, 205)\nassert a == 0x7F01, hex(a)", "label": "Kitik (Player4, thri-kreen pregen) has the rendered thri-kreen figure"},
+    {"py": "got = [GemRB.GetPlayerStat(4, s) for s in (211, 209, 208)]\nassert got == [r * 0x01010101 for r in (88, 89, 4)], [hex(g) for g in got]", "label": "Kitik's chitin colours from the build: skin 88, minor 89, metal 4"},
+    {"py": "a = GemRB.GetPlayerStat(1, 205)\nassert a == 0x6F0C, hex(a)", "label": "Torvak (mul) keeps DS1's party figure"},
+    {"py": "t = GemRB.LoadTable('races')\ngot = [t.GetValue('THRI_KREEN', c, 1) for c in ('ANIM_M', 'ANIM_F')]\nassert got == [0x7F01, 0x7F01], got", "label": "chargen: races.2da gives a thri-kreen the rendered figure"},
+    {"py": "t = GemRB.LoadTable('pcfigcol')\nr = t.GetRowIndex(str(0x7F01))\nassert r is not None and r >= 0, r\ngot = [t.GetValue(r, c, 1) for c in range(7)]\nassert got == [4, 89, -1, 88, -1, -1, -1], got", "label": "chargen: pcfigcol.2da has the thri-kreen colours"},
+    {"do": "Explore()", "who": 0},
+    {"do": "JumpToPoint([2160.1660])", "who": 1},
+    {"do": "JumpToPoint([2220.1660])", "who": 2},
+    {"do": "JumpToPoint([2280.1660])", "who": 4},
+    {"do": "JumpToPoint([2340.1660])", "who": 3},
+    {"do": "Face(0)", "who": 1}, {"do": "Face(0)", "who": 2}, {"do": "Face(0)", "who": 3}, {"do": "Face(0)", "who": 4},
+    {"wait": 800},
+    {"shot": "tk_pc_party"},
+    {"do": "MoveToPoint([2280.1760])", "who": 4},
+    {"wait": 2500},
+    {"shot": "tk_pc_walked"},
+    {"py": "import DSCharGenRules\nDSCharGenRules.SetFigureColours(2, 0x7F01)\ngot = [GemRB.GetPlayerStat(2, s) for s in (211, 209, 208)]\nassert got == [r * 0x01010101 for r in (88, 89, 4)], [hex(g) for g in got]\nb = GemRB.GetPlayerStat(2, 210)\nDSCharGenRules.SetFigureColours(2, 0x6F02)\nassert GemRB.GetPlayerStat(2, 210) == b", "label": "chargen: SetFigureColours gives the thri-kreen colours (Seline as the test PC) and nothing to a DS figure"},
+    {"no_log": "Couldn't create animationfactory", "label": "every stance has its BAM"}
+  ],
+  "dialogs": {}
+}

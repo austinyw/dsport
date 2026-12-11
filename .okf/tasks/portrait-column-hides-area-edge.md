@@ -3,7 +3,7 @@ type: task
 title: 'Portrait column hides the right 86 px of every area'
 description: 'The 150 px portrait column overlays GameControl, but the view only scrolls 64 px past an area edge, so exits and creatures at an area east edge sit under the column (D2RG01 Exit0: 10 of its 94 px are clickable).'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 2
 size: S
 depends_on: []
@@ -43,5 +43,10 @@ The overlay makes edge exits nearly impossible to click (D2RG01's road to Tyr), 
 1. Which way: (a) via the upstream engine change (players get it with a later GemRB release; until then the edge stays hidden), (b) a hide toggle for the column in Python now, (c) move edge exits inward in conversion, or a mix (for example (b) now and (a) upstream)?
 2. If (b): which key or button toggles the column?
 
+## Decision (user, 2026-12-10)
+- **(b) only**: a hide/show toggle for the portrait column in Python. No upstream engine change, no moving of exits.
+- The toggle is both a **hotkey** and a **button** on the column. Pick a key that no BG2 hotkey or DS key in `gemrb/GUIScripts/darksun` already uses, and record it in the task file.
+- So `upstream-gamecontrol-viewport-follows-frame` is not needed for this task (it may stay proposed or be rejected; the user did not ask for it).
+
 ## Done when
-The chosen fix is in. A scenario clicks D2RG01 Exit0 at x 6120 and reaches D2RG32, and `ds2_exit_d2rg01` can go back to its centre click.
+The column hides and shows by its hotkey and by its button. With it hidden, a scenario clicks D2RG01 Exit0 at x 6120 and reaches D2RG32, and `ds2_exit_d2rg01` can go back to its centre click (hiding the column first).

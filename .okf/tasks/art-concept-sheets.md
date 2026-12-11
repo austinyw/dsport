@@ -26,5 +26,7 @@ The thri-kreen references are commercial miniature photos: anatomy and colour on
 - Keep the DS1 sprite and box-art traits (silhouette, colours) as the brief; no IE game art in the inputs.
 - Save the sheets and the exact workflow JSON (prompt, seed, models) to `work/review/art-concept-sheets/`.
 
+**From art-style-spec (2026-12-11):** `tools/art_style.py --trial concept --subject "..."` runs the spec's `concept` job (11 s). The first try, a thri-kreen with plain SDXL base, gave it wings and filled the lower half with hatted figures: expect to need a stronger subject prompt (four arms, no wings), "wings" in the negative, and maybe a pose ControlNet.
+
 ## Done when
 The sheets and workflows exist, and a short `needs-user` task asks the user to pick or reject each.

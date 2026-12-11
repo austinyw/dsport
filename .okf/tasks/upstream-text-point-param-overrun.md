@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR (only if verifiable): point parameters step over the end of the string'
 description: 'GenerateActionCore and GenerateTriggerCore skip "[", "." and "]" of a point with a blind src++, so a point at the end of the text steps past the NUL. Commit kept on pr-text-point-param-overrun; no visible effect on a stock setup yet, so no PR until one is found.'
 status: draft
-task_state: open
+task_state: rejected
 parent: upstream-text-action-param-overrun
 priority: 7
 size: S
@@ -39,3 +39,6 @@ Nothing new can be shown on a stock setup: the earlier runs (see Context) found 
 3. Or close this task (`task_state: done`, reason: not verifiable on a stock setup) and leave the branch unpushed.
 
 What was tried this session: re-read the task's earlier evidence and the conventions. No new run, because an ASan build only makes sense once question 1 is answered.
+
+## Closed (user, 2026-12-10)
+Rejected with [upstream-text-param-blind-skips](/tasks/upstream-text-param-blind-skips.md): not verifiable on a stock setup, outside port scope. Branch stays unpushed.
