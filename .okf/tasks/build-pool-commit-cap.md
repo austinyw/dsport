@@ -3,7 +3,7 @@ type: task
 title: 'Cap parallel Stage A build workers by free commit memory'
 description: 'Several build_ds2.py/build_game.py Stage A runs at once (8 pool workers of 0.8-1.8 GB each) exhaust the 96.7 GB commit limit and crash harness gemrb.exe runs with 0xC0000409.'
 status: draft
-task_state: done
+task_state: open
 parent: ds2-windowed-c0000409-parallel-crash
 priority: 3
 size: S
@@ -41,3 +41,15 @@ With `workers.py -n 6` busy, no event 2004 is logged for a day, or a test run sh
 - Live check: in that build, Stage A opened 8 workers. Stage B then saw 12.4 GB free and opened 1 worker (`build pool: 1 workers, not 8 (12.4 GB commit free, ...)`; the line was printed before the estimate went from 1.8 to 2.0 GB). The build exited 0. Free commit on the machine was 8.4 GB at 16:16, with 6 uncapped builds from other worktrees (each about 15 GB).
 - Not shown: the "Done when" day without event 2004. The other worktrees still ran the old code, so this needs the merge and a day of `workers.py -n 6`. Remaining gap: builds that open their pools at the same moment all see the same free commit. A machine-wide limit on pools (approach 2) would close it: [build-pool-machine-semaphore](/tasks/build-pool-machine-semaphore.md), proposed.
 - Cost: when free commit is under ~18 GB, a pool runs with 1 worker. The gate's DS2 rebuild then took about 48 min for Stage A (16:32-17:20, one worker at 15.9 GB free) and about 6 min for Stage B (1 worker at 14.7 GB), against ~8 min for Stage A at 8 workers. The gate passed for ds1 and ds2 (`session.py gate --build`, finish precheck passed). If that wait is too long, a machine-wide pool limit that queues builds is the better trade (see the follow-up).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-11)
+
+Reasons: The task is marked `task_state: done`, but neither "Done when" condition has been shown. Event 2004 was still logged 19 times on 2026-12-11. The author's only measurement with many builds running found 8.4 GB of commit free, which is below the 16 GB reserve. The author's own Result says the day-long check is still owed. Either show a test run where 4 builds run at once with the new `pool_workers()` code and free commit stays above 16 GB the whole time (sampled log), or leave the task open (not `done`) until the merge and a day of `workers.py -n 6` with no event 2004. The Result should also mention the serial-build cost: with 13.3 GB free right now, every new pool would open with 1 worker, and the gate rebuild with 1 worker took about 48 minutes for Stage A.
+
+- check-done-when: fail - `Get-WinEvent` shows event 2004 was logged 19 times today, the latest at 12:00, and free commit right now is 13.3 GB, below the 16 GB reserve; there is no day without the event and no run of 4 builds staying above the reserve, which the Result itself admits ("Not shown").
+- check-scenarios: n/a - the branch changes no files under `tests/scenarios/`; the change is build tooling only. I called `pool_workers()` directly: 10/18/20/40 GB free gives 1/1/2/8 workers, with the "build pool: N workers" line printed when it lowers the count.
+- check-loosened: n/a - `git diff main...HEAD -- tests/` is empty.
+- check-todo-delta: n/a - this is a build-tooling change to `tools/build_game.py`, not a translator task.
+- check-followups: pass - `build-pool-machine-semaphore.md` is a proposed, separate task for pools that open at the same moment, and this task's "Done when" does not depend on it.
