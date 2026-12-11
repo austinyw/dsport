@@ -127,7 +127,12 @@ def Abilities(btn=None):
 	cols, rows = min(COLS, n), (n + COLS - 1) // COLS
 	w = 2 * PAD + cols * ICON + (cols - 1) * GAP
 	h = 2 * PAD + rows * ICON + (rows - 1) * GAP
-	win = GemRB.CreateView(ABIL_ID, WINDOW_VIEW, {'x': f['x'] + f['w'] - w, 'y': f['y'] - h, 'w': w, 'h': h})
+	x = f['x'] + f['w'] - w
+	port = GemRB.GetView("PORTWIN")
+	if port and port.IsVisible():
+		# left of the portrait column: over it, the column hid all but the icons' bottom rows
+		x = min(x, port.GetFrame()['x'] - w)
+	win = GemRB.CreateView(ABIL_ID, WINDOW_VIEW, {'x': x, 'y': f['y'] - h, 'w': w, 'h': h})
 	win.AddAlias(ABIL_ALIAS)
 	DSUIMix.Frame(win)
 	for i, spell in enumerate(spells):
@@ -138,7 +143,8 @@ def Abilities(btn=None):
 			b = win.CreateButton(i, x, y, ICON, ICON)
 			b.SetSpellIcon(spell['SpellResRef'], 1)
 		else:
-			# the port's psionic SPLs carry no icon BAM: the slot box with the power's name
+			# an innate without an icon BAM (the psionic powers have theirs, tools/pregens.py psi_icon):
+			# the slot box with its name
 			b = DSUIMix.LabelledBox(win, i, BOX_BASE + i, x, y, ICON, ICON, name[:8])
 		b.SetTooltip(name)
 		b.OnPress(lambda btn, idx=spell['SpellIndex']: _cast(idx))
