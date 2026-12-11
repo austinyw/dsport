@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: journal window in a DS frame'
 description: 'The BG2 journal window (quests, done quests, entries) restyled to DS art.'
 status: draft
-task_state: done
+task_state: open
 priority: 6
 size: S
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
@@ -72,3 +72,7 @@ Reasons: The check is incomplete, not a code defect: the user's `work/workers.st
 **Answer (user, 2026-12-10):** re-verify with nothing changed. Both fails came from the workers.stop file, not from the code. The next session only sets `task_state: done` again (after refreshing the gate if needed), so the verifier runs once more with no stop file.
 
 Resolved (2026-12-11): the re-run gate first failed for reasons outside the task (`items_inventory` hit SDL "Out of memory" and the run died on "paging file is too small" while a ComfyUI process held 31 GB; `ds2_exit_d2rg01` failed because the branch was 248 commits behind main, which had already fixed that scenario). Merged main: kept both keymap keys (V portrait column, J journal) in `keymap.ini`/`keymap.2da`, `harness.py` `KEYS` and `DSHarness._SDL_KEYS`, and both ui-mix lines. After the merge `ui_journal_window` failed for real: main's `DSMenuButtons` uses window id 80, the journal's id, so `CreateView` raised "null ref"; the journal now uses 82 (pitfall added). Also added `DSJournal.Toggle` (= `ToggleJournalWindow`), the name the menu column's journal button looks up, so that button now opens this window. Then `session.py gate ui-journal-window --build` passed DS1 and DS2.
+
+### Finish refusal 2 (2026-12-11)
+
+Reason: gate-failed rerun still failed: ds1:count_creatures_cap, ds1:lever_guards, ds1:set_door
