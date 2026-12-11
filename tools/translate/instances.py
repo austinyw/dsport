@@ -30,7 +30,7 @@ KEEPS_STATE = re.compile(r'^(//|SetGlobal\(|ChangeEnemyAlly\(|ChangeSpecifics\()
 # ChangeSpecifics and MoveViewObject): a BitCheck helper block on the next tick interrupts nothing.
 ONE_TICK = {
     'SetGlobal', 'IncrementGlobal', 'SetGlobalTimer', 'SetGlobalRandom', 'SetGlobalTimerRandom',
-    'AddGlobals', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
+    'AddGlobals', 'GlobalSubGlobal', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
     'ChangeSpecifics', 'MoveViewObject', 'PlaySound', 'PlaySong', 'SetToken',
     'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor', 'CloseDoor', 'Lock', 'Unlock',
 }
@@ -149,7 +149,7 @@ def _factor_baf(text, counts, stem):
         # (e.g. written twice with different values, or modified by IncrementGlobal).
         var_counts = collections.Counter()
         for a in real:
-            if a.startswith(('SetGlobal(', 'IncrementGlobal(', 'AddGlobals(')):
+            if a.startswith(('SetGlobal(', 'IncrementGlobal(', 'AddGlobals(', 'GlobalSubGlobal(')):
                 m = VAR_NAME.search(a)
                 if m:
                     var_counts[m.group(1)] += 1
