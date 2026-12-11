@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at a4a5d68e: **1417** untranslated GPL sites (no change since 5a6ff9a8); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at a4a5d68e: **4231** untranslated GPL sites (no change since 5a6ff9a8); 1079 conditions assumed true, 790 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
-* **Progress**: 891 of 1111 tasks done (+20 done, +24 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 891 of 1112 tasks done (+20 done, +25 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -34,7 +34,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [UI: DSRecord and DSActionBar both use window ID 79](ui-window-id-clash-79.md) - DSRecord.WIN_ID and DSActionBar.ABIL_ID are both 79; opening one while the other is up may fail to register ("Unable to register window 79"). Give one an unused ID and keep a list of the DS window IDs. (P4, S)
 * [Monster psionics: a monster stops using powers after its own Superior Invisibility](creature-psionic-invisible-stall.md) - Once a DS1 monster casts Superior Invisibility (162) on itself, its DSCOMBAT never draws or attacks again in GemRB; find why and make it keep fighting and using powers. (P5, M)
 * [Dialog portrait switching](dialog-portrait-switch.md) - Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker's dialog uses several, not only the speaker's main portrait. (P5, M)
-* [Difficulty: smarter enemy tactics on Hard and Hideous](difficulty-tactical-ai.md) - Add difficulty-gated enemy combat behaviour: more tactical on Hard (focus wounded, keep casters back), much smarter and more careful on Hideous. (P5, L)
 * [Party death: give the port a working death screen and the original game-over rule](ds-party-death-screen.md) - GUIWORLD.DeathWindowEnd fails in the port (LoadWindow 17: "win cannot be null"), so the game pauses with no window after a party death; the port also ends the game on Player1's death (protagonist mode 1), which may not be what DS1/DS2 do. (P5, M)
 * [Joining NPCs: do they wield their weapons or the fist?](ds1-joining-npc-weapon-cache.md) - CreatePlayer pregens joined with every quick weapon slot on the fist (ds1-pc-attacks-per-round). Check NPCs that join the party mid-game (DS1/DS2 JoinParty) and creatures with a CRE weapon; fix in GUIScript, and propose an upstream GemRB fix if the engine path is the cause. (P5, S)
 * [DS1: quick weapon slots stay on the fist after arming a PC](ds1-quick-weapon-slots.md) - The DS1 pregen party starts unarmed and every QuickWeaponSlots entry is the fist (10/11); CreateItem into a weapon slot or EquipMostDamagingMelee did not change quick weapon 1, so the action bar melee/missile buttons cannot show a real weapon. (P5, S)
@@ -172,6 +171,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * [Turn on dimmed dialog replies in the port once a GemRB release has it](ds-dim-spoken-choices-enable.md) - When a GemRB release contains the #1245 change (GUIEnhancements bit 128, TA_LB_SPOKEN), add the bit to the GUIEnhancements value build_game.write_cfgs writes and the TA_LB_SPOKEN row to our override colors.2da. (P4, S)
 * [Difficulty: wood, bone and obsidian weapons and leather armor degrade on Hard and Hideous](difficulty-gear-degradation.md) - On Hard and Hideous, non-magical wood/bone/obsidian weapons and leather armor get a small chance to degrade on use, and enough degradation breaks the item. (P5, L)
+* [Difficulty: smarter enemy tactics on Hard and Hideous](difficulty-tactical-ai.md) - Add difficulty-gated enemy combat behaviour: more tactical on Hard (focus wounded, keep casters back), much smarter and more careful on Hideous. (P5, L)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
@@ -183,6 +183,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### other
 * [Difficulty: gear degradation, build](difficulty-gear-degradation-build.md) - Build the wood/bone/obsidian weapon and leather armour wear and breakage on Hard and Hideous with the design, chance and limit the user picks in difficulty-gear-degradation. (P5, M, from difficulty-gear-degradation)
+* [Difficulty: smarter enemy tactics, build](difficulty-tactical-ai-build.md) - Build the Hard/Hideous enemy tactics the user picks in difficulty-tactical-ai as Difficulty-gated DSCOMBAT blocks, with scenarios at Hard/Hideous vs Balanced. (P5, L, from difficulty-tactical-ai)
 * [DS1: the other spell target filters (Hold/Charm Person, Dismissal, Haste/Slow sides)](ds1-spell-target-filters.md) - DSUN.EXE 80F5:1CF7 limits more spells than Hold Undead: Hold Person/Charm Person to races 1-7, Charm Person or Mammal also 12, Dismissal/Abjure race 14, Haste the caster side, Slow/Curse/Minor Malison the other side, Bless/Aid caster side with no enemy beside. The port applies them to anyone. (P4, M, from ds1-hold-undead-only)
 * [Music: check the FluidSynth GM render on macOS](music-gm-macos.md) - The General MIDI music route has been checked on Windows and Linux (music-gm-posix) but not on macOS: check that Homebrew fluidsynth is found, GeneralUser GS is fetched, and the build renders DS1 music with it. (P5, S, from music-gm-posix)
 * [Keys work while the map or inventory window is open](hotkeys-in-stock-windows.md) - Pass keymap keys from the stock WIN_TOP windows (area map, inventory) on to GameControl, so I/M/C/W... switch windows without a click in the game view first. (P6, S, from ui-hotkeys)
