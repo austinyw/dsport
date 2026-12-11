@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 5a6ff9a8: **1417** untranslated GPL sites (no change since 8d34a854); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 5a6ff9a8: **4231** untranslated GPL sites (no change since 8d34a854); 1079 conditions assumed true, 790 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
-* **Progress**: 863 of 1079 tasks done (+1 done, +1 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 863 of 1080 tasks done (+1 done, +2 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -165,6 +165,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2 monster attack powers: breath, engulf and on-hit effects from the combat +0xE code](ds2-monster-attack-powers.md) - DS2.EXE maps the special-attack byte to innate MONS powers (drake breath, elemental engulf, mind blast, umber hulk confusion, on-hit paralysis/burning); give the DS2 CREs those powers. (P5, M, from ds2-special-defense-decode)
 * [DS2 FLI cinematics: decode the player's timing values (1000 / 4000 / [ds:13F2])](ds2-fli-frame-timing.md) - The port stretches 2.FLI-4.FLI over their CD tracks (an assumption); decode how DSUN.EXE's FLI player uses its timing value so the frame pacing matches the original. (P9, S, from ds2-area-transition-cinematics)
 * [UI mix: hide the seam in DS2's stone panel](ds2-stone-seam.md) - DS2's stone (BMP 12003) shows horizontal seams every ~126 px where the nine-slice repeats its centre tile; make the tiles meet without a line. (P8, S, from ui-record-window-ds2)
+* [ds2_shake still misses the ScreenShake log line about 1 gate run in 3](ds2-shake-log-race-residual.md) - The wait 1500 added by ds2-shake-log-race did not end the race: the lib runner reported PASS while the harness log check failed. (P3, S, from follow-order-flaky-under-load)
 
 ### upstream
 * [Upstream: GameControl viewport follows its frame size](upstream-gamecontrol-viewport-follows-frame.md) - GameControl sizes its viewport only in the constructor, so a GameControl shrunk beside an overlay window (our portrait column) still clamps scrolling to the full screen width and hides the area edge. (P3, M, from portrait-column-hides-area-edge)
