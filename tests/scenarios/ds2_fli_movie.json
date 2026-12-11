@@ -1,0 +1,64 @@
+{
+  "name": "ds2_fli_movie",
+  "about": "DS2 mid-game cinematics (task ds2-area-transition-cinematics): GPL REQUEST(6, who, n) for n = 2-4 translates to StartMovie(\"D2FLI<n>\"). tools/fli2mve.py re-encodes n.FLI as an 8-bit Interplay MVE (640x400) in the game's movies/ folder, stretched over CD track n + 36, which mvesnd.2da plays beside it (sound_override D2FLS<n>.ogg). The game starts the shortest, D2FLI4 (284 frames over track 40's ~34 s), itself: Player1 walks into D2RG42's move region Move14 (box 4416,1200-4656,1248), whose translated script D2RG4203 (GPL 1@0x1087, Entered(Player1) with GF008 = GF003 = 0) sets GF003 and runs StartMovie(\"D2FLI4\"). GemRB sets the variable D2FLI4 only after a movie it found has played; the play time is measured from the walk.",
+  "game": "ds2",
+  "timeout": 180,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "AreaCheck(\"D2RG42\")",
+      "label": "the party is in D2RG42"
+    },
+    {
+      "expect": "Global(\"GF003\",\"GLOBAL\",0)",
+      "label": "GF003 starts 0 (the D2RG4203 block's guard)"
+    },
+    {
+      "py": "import time\nGemRB.SetVar('DSFLIT0', int(time.time()))\nassert GemRB.GetVar('D2FLI4') in (0, None), GemRB.GetVar('D2FLI4')"
+    },
+    {
+      "do": "MoveToPoint([4536.1224])",
+      "who": 1,
+      "time": 300
+    },
+    {
+      "until": "Global(\"GF003\",\"GLOBAL\",1)",
+      "timeout": 90000
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "Global(\"GF003\",\"GLOBAL\",1)",
+      "label": "the translated D2RG4203 script ran (it sets GF003 right before StartMovie)"
+    },
+    {
+      "py": "import time\nt = int(time.time()) - GemRB.GetVar('DSFLIT0')\nprint('[ds2_fli_movie] walk + D2FLI4 took %d s, D2FLI4=%s' % (t, GemRB.GetVar('D2FLI4')))\nassert GemRB.GetVar('D2FLI4') == 1, 'movie not played'\nassert 30 <= t <= 90, t"
+    },
+    {
+      "log": "\\[ds2_fli_movie\\] walk \\+ D2FLI4 took ([3-8][0-9]) s, D2FLI4=1",
+      "label": "the engine set D2FLI4 after the movie ran its whole length (~34 s, the CD track's, plus the short walk)"
+    },
+    {
+      "log": "Found 'D2FLI4\\.mve' in 'Movies'",
+      "label": "the MVE is in the game's movies folder"
+    },
+    {
+      "log": "Found 'D2FLS4\\.ogg' in 'Override'",
+      "label": "mvesnd.2da names its CD track, which plays beside it"
+    },
+    {
+      "no_log": "(?i)(couldn't|cannot|unable|failed|not found|unknown segment).{0,60}(d2fli\\d\\.mve|d2fls|mvesnd)|MVEPlayer/(WARN|ERROR)",
+      "label": "the MVE parses (d2fli4.2da, the optional subtitle table, is not looked for here)"
+    }
+  ],
+  "start": {
+    "area": "D2RG42",
+    "pos": [
+      4536,
+      1400
+    ]
+  }
+}

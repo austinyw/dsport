@@ -528,7 +528,7 @@ def compile_game(lay=paths.DS1):
     print(f'  {merge_patches(lay)} patch files from {lay.patches}')
     src = lay.merged
     if os.path.isdir(lay.game):
-        for d in ('override', 'music', 'sounds', 'data'):
+        for d in ('override', 'music', 'movies', 'sounds', 'data'):
             if os.path.isdir(os.path.join(lay.game, d)):
                 shutil.rmtree(os.path.join(lay.game, d))
     os.makedirs(lay.ovr, exist_ok=True)
@@ -569,9 +569,9 @@ def compile_game(lay=paths.DS1):
     rows += [(e['anim'], f"sprite3d_{e['prefix'].lower()}") for e in rendered]
     moverate += [f'{n + k + 1:<4}0x{anim:04x}    {actors.PC_SPEED:<13}{name}' for k, (anim, name) in enumerate(rows)]
     open(os.path.join(lay.ovr, 'moverate.2da'), 'w').write('\n'.join(moverate) + '\n')
-    binm =os.path.join(src, 'bin', 'music')
-    if os.path.isdir(binm):
-        shutil.copytree(binm, os.path.join(lay.game, 'music'), dirs_exist_ok=True)
+    for d in ('music', 'movies'):                         # playlists (.mus + audio); DS2's FLI cinematics (.mve)
+        if os.path.isdir(os.path.join(src, 'bin', d)):
+            shutil.copytree(os.path.join(src, 'bin', d), os.path.join(lay.game, d), dirs_exist_ok=True)
     strref = Tlk(os.path.join(src, 'bin', 'dialog.tlk'))
     # GUIWORLD labels the dialog end/continue button with 9371/9372 (66/67 only in the GemRB demo): those two
     # strrefs are reserved for the demo's texts and every string Stage B adds skips them (Tlk.reserved). DS2's
