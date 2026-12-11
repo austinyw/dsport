@@ -5,7 +5,7 @@
 # under the rows takes the hints. Rows without a setting stay hidden. Rows (DSOptions, stored in the cfg):
 #   row 0  Display mode: FULL | WINDOW   (switches at once)
 #   row 1  Interface scale: <height>     (the logical height, applies at the next start)
-#   row 2  Difficulty: EASY | BALANCED | HARD | HIDEOUS  (applies at once; task difficulty-settings)
+#   row 2  Difficulty: STORY | EASY | BALANCED | HARD | HIDEOUS  (applies at once; difficulty-settings, -story-mode)
 #   row 3  Sound volume: 0-100           (Volume SFX, steps of 25, applies at once; options-sound-volume-rows)
 #   row 4  Music volume: 0-100           (Volume Music, likewise)
 #   row 5  Keys: LIST                    (the list of keys, DSHotkeys.ShowList; task ui-hotkeys)

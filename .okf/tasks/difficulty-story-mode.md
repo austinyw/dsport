@@ -3,12 +3,13 @@ type: task
 title: 'Difficulty: a fifth, easiest level "Story" (Hideous mirrored)'
 description: 'GemRB has five difficulty levels and the port uses four (GemRB 1 and 2 are both Easy). Make GemRB level 1 a new Story level that mirrors Hideous in the other direction, in tools/difficulty.py, the Options slider, scripts and scenarios.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 3
 size: M
 parent: difficulty-settings
 depends_on: []
-touches: [tools/difficulty.py, tests/scenarios/difficulty_enemy_hp.json, tests/scenarios/difficulty_player_accuracy.json, .okf/gameplay/character-rules.md]
+touches: [tools/difficulty.py, tests/scenarios/difficulty_enemy_hp.json, tests/scenarios/difficulty_player_accuracy.json, tests/scenarios/difficulty_monster_tohit.json, tests/scenarios/difficulty_options.json, gemrb/GUIScripts/darksun/DSOptions.py, gemrb/GUIScripts/darksun/DSOptionsPanel.py, .okf/gameplay/character-rules.md]
+verify: [difficulty_options, difficulty_monster_tohit, difficulty_enemy_hp, difficulty_player_accuracy, bout_pacing]
 tags: [difficulty, ds1, ds2]
 generated:
   by: claude-code/claude-opus-5-5
