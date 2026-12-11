@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: menu buttons for map, journal, inventory, record, spells, options, rest'
 description: 'The menu button column (or bar) that opens every game window, in the chosen layout and DS art. Layout (user, 2026-12-06): mockup A, BG2 columns: a menu button column on the left, see [UI mix](/ideas/ui-mix.md) "Layout mockups".'
 status: draft
-task_state: done
+task_state: open
 priority: 5
 size: M
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
@@ -50,3 +50,9 @@ Reasons: `DSMenuButtons.py` creates its column with window ID 77 (`WIN_ID = 77`)
 - check-loosened: pass - `git diff main...HEAD -- tests/` only adds `tests/scenarios/ui_menu_buttons.json`; no existing scenario changed.
 - check-todo-delta: n/a - this is a GUIScripts UI task, not a translator task.
 - check-followups: pass - the two new tasks (DS2 action bar hollow-button hit test, removing the demo log buttons) are outside this task's "Done when", which is the menu column.
+
+## Finish
+
+### Finish refusal 1 (2026-12-10)
+
+Reason: REFUSED conflict .okf/ideas/ui-mix.md ui-menu-buttons: merge conflict in .okf/ideas/ui-mix.md: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/engine/gemrb-facts.md Auto-merging .okf/ideas/ui-mix.md CONFLICT (content): Merge conflict in .okf/ideas/ui-mix.md Automatic merge failed; fix conflicts and then commit the result.
