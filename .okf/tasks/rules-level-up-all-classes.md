@@ -20,6 +20,7 @@ generated:
 
 ## Context
 - Known risk: GUICommon's class scans miss the psionicist (bit 21; [Character rules](/gameplay/character-rules.md)); `PatchGUICommon` covers IsDualClassed only. LUCommon (THAC0, saves, HP) may skip it too. DS1's level cap is 9.
+- Spell slots ([pc-spell-slots-chargen-levelup](/tasks/pc-spell-slots-chargen-levelup.md), 2026-12-11): the port has no level-up screen yet (no GUILVL CHU); the shared `LevelUp.py` sets slots in `SaveNewSpells`, a port-made level-up must call `DSSpellbook.SetupSlots(pc)`. Until then a GUI rest refreshes them (`DSSpellbook.SetupPartySlots`).
 
 ## Do
 - Scenario per class and a sample of multi-class combos: give XP, open level-up through the real button, accept, and check level, HP, THAC0, saves, proficiency and thief points, spells against the DS1 rules.

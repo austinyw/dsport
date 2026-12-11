@@ -19,7 +19,7 @@ generated:
 **Opened (user, 2026-12-11):** the user's answer to [ui-art-route](/tasks/ui-art-route.md): option 2, the UI is redrawn as rendered 3D materials to match the 3D areas.
 
 ## Do
-- Before starting: ask the user to turn the Blender tools back on (see [area3d-pilot](/tasks/area3d-pilot.md)).
+- Blender runs headless, no Blender MCP or kiln (see [area3d-pilot](/tasks/area3d-pilot.md)).
 - List the UI art the builds use (`dialogui.PANELS`/`BUTTONS`, the UI-mix panels, start and load screens; DS1 BMP 3007/5016/13001/13007, DS2 12003/19003; see [ds2-ui-art-rules](/tasks/ds2-ui-art-rules.md)) with each one's size and slices.
 - Model each as a flat slab (stone with bevels and cracks, paper, bone) using the [area3d-kit](/tasks/area3d-kit.md) materials, lit from the upper left (`art/style.json`), rendered straight on at the final 3x size, so nine-slicing and button states still fit.
 - Commit the renders under `art/`, have the UI tools use them in place of the DS BMPs, and shoot the dialog panel, an inventory and the start menu before and after, in both games.

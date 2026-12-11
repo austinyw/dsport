@@ -43,6 +43,9 @@ import sys
 
 ROUND = 6                       # seconds
 MAX_LEVEL = 9
+# SPL secondary type (header 0x27) of every psionic power SPL (game 'psi'): psionic-immune monsters carry 0xCD
+# Protection:SecondaryType with it (actors.py PSI_IMMUNE_*). BG2 uses 1-13 and GemRB reads 4 as "pierce", so 14.
+PSI_SECTYPE = 14
 # The projectile every ranged weapon header fires (items.ext_header: field = value + 1): its own projectl.ids row
 # and a plain single-target PRO (weapon_pro). Before, the field 2 pointed at row 1,
 # the first area projectile (DSPB040), so a missile hit like a burst. Inertial Barrier's opcode 83 names it.
@@ -753,6 +756,8 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None):
     hdr[0:8] = b'SPL V1  '
     struct.pack_into('<ii', hdr, 0x08, name_ref, name_ref)
     struct.pack_into('<H', hdr, 0x1c, kind)
+    if game == 'psi':       # secondary type: psionic-immune monsters block it (actors.py, 0xCD Protection:SecondaryType)
+        hdr[0x27] = PSI_SECTYPE
     struct.pack_into('<I', hdr, 0x34, level)
     struct.pack_into('<H', hdr, 0x38, 1)
     struct.pack_into('<ii', hdr, 0x50, desc_ref, desc_ref)

@@ -19,7 +19,7 @@ generated:
 **Opened (user, 2026-12-11):** part of the 3D art route the user chose (see [area3d-pilot](/tasks/area3d-pilot.md)); replaces the upscaled icons of the rejected art-portraits-icons-rescale.
 
 ## Do
-- Before starting: ask the user to turn the Blender tools back on (see area3d-pilot).
+- Blender runs headless, no Blender MCP or kiln (see [area3d-pilot](/tasks/area3d-pilot.md)).
 - Render each gear model ([sprite3d-gear-models](/tasks/sprite3d-gear-models.md)) as a 32x32 inventory icon (three-quarter view, `art/style.json` light) and as a ground sprite at the area camera; items without a model keep their DS icon and get listed.
 - Commit the renders under `art/` and have `items.py` use them; a shot of an inventory before and after.
 
