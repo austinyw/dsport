@@ -3,7 +3,7 @@ type: task
 title: 'DS2 REQUEST 23/24/40: add, test and remove conditions'
 description: 'REQUEST 23 (ADD_CONDITION), 24 (HAS_CONDITION) and 40 (REMOVE_CONDITION) put, test and clear a DS2 condition (35 Afraid, 69 Paralyzed, 70 Petrified, 91 Slowed, ...) on objects; map them onto the condition effects spells.py already builds.'
 status: draft
-task_state: done
+task_state: open
 parent: ds2-request-codes-rest
 priority: 5
 size: M
@@ -34,3 +34,15 @@ The conditions the scripts add, test and remove are mapped, with a scenario.
 - Scenario `ds2_request_conditions`: each mapped condition's add SPL sets its state bit on Player1, the remove SPL clears it.
 - GPL 99's release loop is a dialog call (S099D858 -> PWC22F0092 units in D2RG3C0C.baf): `dlgbuild` now seeds the call with the GETPARTY flag when the call reads gname[8], so its units test `StateCheck(Player1-4, bit)` and remove from Player1-4 (before: "HAS_CONDITION of a computed object", body skipped).
 - Scenario `ds2_request_conditions`: 13/13 (main's game 7/13: no DSC SPLs there).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-11)
+
+Reasons: Replace or extend the ds2_request_conditions scenario so it reaches the conditions through the game's own path instead of raw `do ApplySpellRES`. For example, walk a party member onto the D2RG3606 trap and expect `StateCheck` hold or poison on it, or run GPL 99's chandelier dialog so the translated Player1-4 `StateCheck`/`DSCR0xx` units clear a held member. Then add the TODO-site totals to the task's Result: DS2 untranslated GPL sites from `tools/todo_summary.py ds2`, before (main) and after (this branch), with the delta. Finally, either map the conditions the scripts still use that do have an IE equivalent (at least 98 Strength and 19 Burning), or give in the task file a traced reason each has none. Keep only the untraced codes 1/2, the a >= 113 list and the timer in ds2-request-conditions-rest as new research scope.
+
+- check-done-when: pass - The built DS2 scripts carry the mapped add/test/remove lines (D2RG3606.baf:41-86 `ApplySpellRES("DSCA069"/"DSCA071",LastTrigger)`, D2RG3C0C.baf:127-237 `StateCheck(Player1-4,…)` + `DSCR069/070/091` on Player1-4) and my run of `harness.py ds2_request_conditions --ds2` printed `PASS  expects 13/13`.
+- check-scenarios: fail - Every step of tests/scenarios/ds2_request_conditions.json is a raw `{"do": "ApplySpellRES(\"DSCA0xx\",Player1)", "who": 2}`, so no player or game path (the D2RG3606 trap firing on LastTrigger, GPL 322's DS363 dialog, GPL 99's chandelier dialog call and its new Player1-4 dlgbuild seeding) is exercised.
+- check-loosened: pass - `git diff main...HEAD --stat -- tests/` shows only the new file ds2_request_conditions.json (+49), so no existing expect, wait or timeout changed.
+- check-todo-delta: fail - The task changes tools/translate/ (actions.py, core.py, dlgbuild.py) but its Result records no before/after TODO-site totals as tasks/todo-burndown-metric.md requires (my `todo_summary.py ds2` gives 4135 on the worktree vs 4146 for main's older build).
+- check-followups: fail - The new .okf/tasks/ds2-request-conditions-rest.md takes over conditions the scripts still add or remove (98 Strength from the GPL 184 tome, 19 Burning, 47, 11, REMOVE a >= 113, all still `ADD_CONDITION … condition with no port effect` lines in work/ds2/src/todo), which this task's "Done when" ("the conditions the scripts add, test and remove are mapped") covers.
