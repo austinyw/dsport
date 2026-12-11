@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: confirm enemy HP percentages'
 description: 'The user picks the enemy max HP % per level; the build uses the proposed -10/0/+10/+25 % until then.'
 status: draft
-task_state: proposed
+task_state: done
 parent: difficulty-enemy-hp
 priority: 7
 size: S
@@ -26,3 +26,6 @@ generated:
 
 ## Done when
 `LEVELS` holds the user's values and `difficulty_enemy_hp` passes with them.
+
+## Result (user, 2026-12-11)
+The user confirmed the values already in `tools/difficulty.py` `LEVELS`; nothing changes. The user wants more of the difficulty at Hard and Hideous to come from smarter enemies rather than more HP (see [difficulty-smarter-enemies-more](/tasks/difficulty-smarter-enemies-more.md)).

@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: user values for party to-hit and enemy saves'
 description: 'Ask the user for the party to-hit and enemy save numbers per level; the port ships the task example values (+1/0/-1/-1 and -1/0/+1/+1).'
 status: draft
-task_state: proposed
+task_state: done
 parent: difficulty-player-accuracy
 priority: 7
 size: S
@@ -25,3 +25,6 @@ generated:
 
 ## Done when
 `LEVELS` holds the user's values and `difficulty_player_accuracy` passes with them.
+
+## Result (user, 2026-12-11)
+The user confirmed the values already in `tools/difficulty.py` `LEVELS`; nothing changes. The user wants more of the difficulty at Hard and Hideous to come from smarter enemies rather than more HP (see [difficulty-smarter-enemies-more](/tasks/difficulty-smarter-enemies-more.md)).
