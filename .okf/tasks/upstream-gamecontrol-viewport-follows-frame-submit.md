@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream: GameControl viewport follows its frame size'
 description: 'The user pushes pr-gamecontrol-viewport-size and opens the issue and PR prepared by upstream-gamecontrol-viewport-follows-frame; a short session records the links.'
 status: draft
-task_state: open
+task_state: needs-user
 parent: upstream-gamecontrol-viewport-follows-frame
 priority: 3
 size: XS
@@ -28,3 +28,6 @@ Port reason: the DS UI docks a BG2-style portrait column beside the map; with th
 ## Steps
 1. Rebase `pr-gamecontrol-viewport-size` (worktree `D:\Downloads\gemrb\gemrb-wt\pr-gamecontrol-viewport-size`) onto current `upstream/master`, push it to `origin` (austinyw/gemrb); open the issue from `D:\Downloads\gemrb\pr-text\issue-gamecontrol-viewport-size.md`, then the PR from `pr-gamecontrol-viewport-size.md` with `Fixes #<issue>` (and the issue's last line with the PR number).
 2. A short session checks both against the drafts and the pushed commit, records the links in [GemRB reference](/reference/gemrb-reference.md) and sets this task `done`.
+
+## Status (2026-12-11, worker check)
+Still waiting on the user (step 1). Checked: `git ls-remote https://github.com/austinyw/gemrb.git refs/heads/pr-gamecontrol-viewport-size` returns nothing (not pushed); `gh pr list` / `gh issue list -R gemrb/gemrb --author austinyw` show no viewport PR or issue (latest are #2677/#2676). The local branch is ready: `4334fe40f GameControl::SizeChanged: resize the viewport with the frame`, 1 ahead of `upstream/master`; drafts `issue-gamecontrol-viewport-size.md` and `pr-gamecontrol-viewport-size.md` are in `D:\Downloads\gemrb\pr-text\`.
