@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: smarter enemy tactics, build'
 description: 'Build the Hard/Hideous enemy tactics the user picks in difficulty-tactical-ai as Difficulty-gated DSCOMBAT blocks, with scenarios at Hard/Hideous vs Balanced.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: difficulty-tactical-ai
 priority: 5
 size: L
