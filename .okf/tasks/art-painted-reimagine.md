@@ -3,7 +3,7 @@ type: task
 title: 'Art: reimagine the pixel art at painted quality, in the style of BG1/BG2/IWD/PST'
 description: 'Go beyond upscaling: redo the DS1/DS2 pixel art (areas, portraits, icons, UI) at the painted quality of the Infinity Engine games, using BG1, BG2, IWD and Planescape: Torment art as the style reference.'
 status: draft
-task_state: open
+task_state: rejected
 priority: 9
 size: L
 depends_on: [/tasks/art-painted-comfyui-install.md]
@@ -32,3 +32,6 @@ generated:
 
 ## Done when
 The sample sheets exist and the user approved a method (or rejected the idea); follow-up tasks for the full art set are filed.
+
+## Rejected (user, 2026-12-11)
+After the upscale sheets (art-upscale-trial, art-upscale-choice) the user found every upscaled and repainted result poor ("they all look pretty bad") and chose to rebuild the art in 3D with Blender. Areas are rebuilt in 3D instead ([area3d-pilot](/tasks/area3d-pilot.md)); SDXL stays for concept sheets and textures only.

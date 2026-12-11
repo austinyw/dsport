@@ -13,7 +13,7 @@
     "lora_note": "Later, after the user approves samples: a style LoRA trained only on our own approved outputs (never on the style_refs)."
   },
   "upscale": {
-    "about": "Which scaler each art group uses (user, 2026-12-11, art-upscale-choice; sheets from tools/art_upscale.py). Factor 3x; ESRGAN models are 4x, scaled down to 3x with Lanczos.",
+    "about": "Superseded the same day (user, 2026-12-11): the art is rebuilt in 3D instead (.okf/ideas/art-tools.md, 'Route: rebuild in 3D'); kept as the record of the trial. Was: which scaler each art group uses (art-upscale-choice; sheets from tools/art_upscale.py). Factor 3x; ESRGAN models are 4x, scaled down to 3x with Lanczos.",
     "icons_ui": {"method": "xbrz", "why": "cleanest line art; ESRGAN turns icons into other shapes (the hand became bars)"},
     "sprites": {"method": "xbrz", "why": "pixel art with transparency: xBRZ scales alpha itself; ESRGAN needs an opaque ground and smears the edges"},
     "portraits": {"method": "esrgan", "model": "RealESRGAN_x4plus.pth", "why": "the only method that reads as painted rather than enlarged pixels; it reinterprets some faces (an open grin, lost eyes), so each portrait is reviewed and a bad one falls back to xbrz"},
