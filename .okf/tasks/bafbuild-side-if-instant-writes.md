@@ -3,7 +3,7 @@ type: task
 title: 'bafbuild: check side-IF Continue() blocks for instant writes that tested triggers read'
 description: 'Side-IF blocks (InitBuilder.side_body) are Continue() blocks too; SIDE_STOP keeps SET out, but REQUEST-made actions such as SetGlobal("AL<n>") or ChangeEnemyAlly are instant and could flip later blocks the same way prefixes did.'
 status: draft
-task_state: proposed
+task_state: open
 parent: baseline-regression-2026-12-11-1
 priority: 3
 size: S

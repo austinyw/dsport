@@ -3,7 +3,7 @@ type: task
 title: 'DS1: which race-12 records are people (Charm/Hold Person)'
 description: 'DS1 stores some people as race 12 (Slave, Worker, Guard 248, Wagon Guard, Slave Leaders, Drummer, Magera, Tribesman/Ssurran...). Check what each is (figure, manual, cluebook) and mark the humans/demihumans GENERAL 1 HUMANOID so Hold Person takes them.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-spell-target-filters
 priority: 5
 size: S

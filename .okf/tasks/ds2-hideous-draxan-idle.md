@@ -3,7 +3,7 @@ type: task
 title: 'DS2: a Draxan created at Hideous stays idle'
 description: 'A hostile DS2 Draxan created next to the party with the slider at Hideous (4) did nothing for 10 s; created at Balanced it fights at once. Find out why and check tactic 6 (best spell) on DS2.'
 status: draft
-task_state: proposed
+task_state: open
 parent: difficulty-tactical-ai-build
 priority: 4
 size: M

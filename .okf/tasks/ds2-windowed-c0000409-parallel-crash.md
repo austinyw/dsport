@@ -3,7 +3,7 @@ type: task
 title: 'Two windowed DS2 scenarios crashed with 0xC0000409 at the same moment under -j4'
 description: 'ds2_ending_movie and ds2_dscombat_steal_breath both died with exit 0xC0000409 4-6 s in, one second apart, with no FATAL line; both passed on rerun.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-shake-log-race-residual
 priority: 4
 size: S
