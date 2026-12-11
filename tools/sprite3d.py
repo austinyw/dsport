@@ -235,8 +235,64 @@ def gear_names(size, code):
 def read_table(path=TABLE):
     """gemrb/sprite3d.json -> [{'anim': int, 'prefix': str, 'size': str, 'space': int, 'palette': int, 'for': str}]."""
     return [{'anim': int(e['anim'], 0), 'prefix': e['prefix'].upper(), 'size': e.get('size', 'H').upper(),
-             'space': e.get('space', 1), 'palette': e.get('palette', 1), 'for': e.get('for', '')}
+             'space': e.get('space', 1), 'palette': e.get('palette', 1), 'for': e.get('for', ''),
+             'pc': e.get('pc')}
             for e in json.load(open(path, encoding='utf-8'))['anims']]
+
+
+# PC figures (sprite3d-thrikreen-party-figure): an entry with "pc": {"race": <DS1 exe race index, rules.pc_figure>,
+# "colours": {role: pal16 row}} replaces that race's DS1 party figure (rules.pc_anim_id, both sexes) for the PCs
+# when the build adds it, and only then: races.2da / racetext.2da ANIM_M / ANIM_F (chargen), the pregens
+# (pregens.compile figures=) and PCFIGCOL.2DA, the colour stats chargen and the pregens give that figure (a
+# rendered figure is recoloured from the CRE's colour stats: the thri-kreen chitin is the skin role).
+# CRE V1.0 colour bytes (IESDP): 0x2C metal ... 0x32 hair
+COLOUR_OFF = {'metal': 0x2C, 'minor': 0x2D, 'major': 0x2E, 'skin': 0x2F, 'leather': 0x30, 'armor': 0x31, 'hair': 0x32}
+PCFIGCOL = 'PCFIGCOL.2DA'
+
+
+def pc_figures(added):
+    """The rendered entries added to the game that replace a DS1 party figure -> {DS figure anim id: entry}."""
+    import rules
+    return {rules.pc_anim_id(e['pc']['race'], female): e for e in added if e.get('pc') for female in (False, True)}
+
+
+def set_pc_figure(cre, figures):
+    """Point a PC CRE (bytearray) at its rendered figure, with that figure's colours, if figures has one."""
+    e = figures.get(int.from_bytes(cre[0x28:0x2C], 'little'))
+    if e:
+        cre[0x28:0x2C] = e['anim'].to_bytes(4, 'little')
+        for role, row in e['pc'].get('colours', {}).items():
+            cre[COLOUR_OFF[role]] = row
+
+
+def apply_pc_figures(ovr, added, log=print):
+    """Rewrite the chargen tables in ovr for the added PC figures and write PCFIGCOL.2DA (always, so chargen can
+    load it: a row per rendered PC figure, else one row 0 of -1s). -> pc_figures(added)."""
+    figures = pc_figures(added)
+    for name in ('RACES.2DA', 'RACETEXT.2DA'):
+        path = os.path.join(ovr, name)
+        if not figures or not os.path.exists(path):
+            continue
+        lines = open(path, encoding='latin-1').read().rstrip('\n').split('\n')
+        cols = lines[2].split()
+        idx = [cols.index(c) + 1 for c in ('ANIM_M', 'ANIM_F')]     # + 1: the row name
+        for k in range(3, len(lines)):
+            f = lines[k].split()
+            for i in idx:
+                if i < len(f) and f[i].lstrip('-').isdigit() and int(f[i]) in figures:
+                    f[i] = str(figures[int(f[i])]['anim'])
+            lines[k] = ' '.join(f)
+        open(path, 'w', encoding='latin-1', newline='\n').write('\n'.join(lines) + '\n')
+    roles = list(COLOUR_OFF)
+    rows = [(e['anim'], [e['pc'].get('colours', {}).get(r, -1) for r in roles])
+            for e in {id(e): e for e in figures.values()}.values()] or [(0, [-1] * len(roles))]
+    out = ['2DA V1.0', '-1', '       ' + ' '.join(r.upper() for r in roles)]
+    out += [f'{anim:<6} ' + ' '.join(str(v) for v in vals) for anim, vals in rows]
+    open(os.path.join(ovr, PCFIGCOL), 'w', encoding='latin-1', newline='\n').write('\n'.join(out) + '\n')
+    if figures:
+        log('  sprite3d: PC figures ' + ', '.join(f'0x{a:04x} -> 0x{e["anim"]:04x} {e["prefix"]}'
+                                                  for a, e in figures.items()))
+    return figures
 
 
 def avatar_row(e):
