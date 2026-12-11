@@ -2111,14 +2111,26 @@ FOLLOW_RANGE = 5                               # a follower closes in when farth
 
 def follow_blocks(ctx, oid):
     """Blocks of object oid's own script for DS FOLLOW (actions.py): while its order is FOLLOW (order_var = 11)
-    and it is idle and out of range of the target that follow_var picks, it walks to that target. Last in the
-    script, so handlers and events come first; idle, so it never cuts a handler's actions short."""
+    and it is out of range of the target that follow_var picks, it walks to that target. In DS an order runs
+    beside the GPL handlers; in GemRB the first block that matches while an actor has actions queued Stop()s
+    them unless it is the block that ran last (gemrb-facts, "A script block that matches while the actor has
+    an action"). So the walk block comes before the handlers (a not-in-sight handler that matches on every
+    pass, e.g. GPL 56@0x0605 for Mow, cut the walk and starved a walk block placed last: follow-order-flaky-
+    under-load) and starts only when idle, so it never cuts a handler's actions short; follow_walk_var then
+    keeps it matching until the follower is in range, so its own walk runs on. The reset block after it
+    (reached only when the walk block no longer matches) clears the flag."""
     out = ''
+    fw = C.follow_walk_var(oid)
     for k, tgt in enumerate(getattr(ctx, 'followers', {}).get(oid, [])):
-        out += (f'\n// FOLLOW: object {oid} follows {tgt} (OR{oid} = 11, OF{oid} = {k})\n'
+        out += (f'\n// FOLLOW: object {oid} follows {tgt} (OR{oid} = 11, OF{oid} = {k}; {fw} = walk on)\n'
                 f'IF\n  Global("{C.order_var(oid)}","GLOBAL",{C.ORDER_KIND["FOLLOW"]})\n'
-                f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  ActionListEmpty()\n  !Range({tgt},{FOLLOW_RANGE})\n'
-                f'THEN\n  RESPONSE #100\n    MoveToObject({tgt})\nEND\n')
+                f'  Global("{C.follow_var(oid)}","GLOBAL",{k})\n  !Range({tgt},{FOLLOW_RANGE})\n'
+                f'  OR(2)\n  ActionListEmpty()\n  Global("{fw}","GLOBAL",1)\n'
+                f'THEN\n  RESPONSE #100\n    SetGlobal("{fw}","GLOBAL",1)\n    MoveToObject({tgt})\nEND\n')
+    if out:
+        out += (f'\n// FOLLOW: object {oid} is in range or no longer follows: its walk is over\n'
+                f'IF\n  Global("{fw}","GLOBAL",1)\nTHEN\n  RESPONSE #100\n    SetGlobal("{fw}","GLOBAL",0)\n'
+                f'    Continue()\nEND\n')
     return out
 
 
@@ -2547,7 +2559,8 @@ def translate_inits(ctx, regions, src_dir):
     # in region 255 and cloned in by story scripts) are actors too, and their CRE runs DS<oid>
     for oid in getattr(ctx, 'followers', {}):
         if oid in actors or oid in ctx.creatures:
-            blocks.setdefault(('actor', oid), []).append((len(DISPATCH_ORDER), follow_blocks(ctx, oid)))
+            # after USE/LOOK (-1), before the handlers (0..): see follow_blocks
+            blocks.setdefault(('actor', oid), []).append((-0.5, follow_blocks(ctx, oid)))
         else:
             todo.setdefault(255, []).append(('follow', ('FOLLOW', f'object {oid}', 'the follower is no actor: '
                                                         'placed in no built area, and no translated CLONE/TRANSFORM '
