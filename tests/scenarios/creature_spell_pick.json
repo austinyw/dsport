@@ -1,20 +1,94 @@
 {
   "name": "creature_spell_pick",
-  "about": "Creature casters pick spells by DS's weights (task creature-spell-weights; tools/dscombat.py writes DSCOMBAT). Once a round each memorised spell rolls 1d<SpellWeights>, touch spells only with an enemy in reach, and the highest is cast; each cast adds 1 to GLOBAL DSC<SPIN id>. The arena bout of bout_pacing runs to its end: Celgor (set 1: Magic Missile 40 x5, Melf's Acid Arrow 25 x4, Fireball 63 x3, Ice Storm 59 x2, Cone of Cold 55 x1) casts several spells, more than one kind (the old fixed order cast Cone of Cold, then Fireball x3, then Ice Storm), never Cause Disease (weight 0) and no spell he lacks. The weighted mix itself is checked by tools/dscombat.py --selftest (the generated pick blocks against DS's rule, 40000 picks each); first-pick odds for set 1: Fireball 0.37, Ice Storm 0.30, Cone of Cold 0.25, Magic Missile 0.07, Acid Arrow 0.01.",
+  "about": "Creature casters pick spells by DS's weights (task creature-spell-weights; tools/dscombat.py writes DSCOMBAT). Once a round each memorised spell rolls 1d<SpellWeights>, touch spells only with an enemy in reach, and the highest is cast; each cast adds 1 to GLOBAL DSC<SPIN id>. The arena bout of bout_pacing runs to its end: Celgor (set 1: Magic Missile 40 x5, Melf's Acid Arrow 25 x4, Fireball 63 x3, Ice Storm 59 x2, Cone of Cold 55 x1) casts several spells, more than one kind (the old fixed order cast Cone of Cold, then Fireball x3, then Ice Storm), never Cause Disease (weight 0) and no spell he lacks. The weighted mix itself is checked by tools/dscombat.py --selftest (the generated pick blocks against DS's rule, 40000 picks each); first-pick odds for set 1: Fireball 0.37, Ice Storm 0.30, Cone of Cold 0.25, Magic Missile 0.07, Acid Arrow 0.01. The bout itself is dice (creature-spell-pick-flaky-j4): a fast win left Celgor 1-2 casts (FAIL {28: 1} etc., 4 runs 2026-12-05..07), a slow one did not end in 150 s (2026-12-11, -j4). So after the start a py step raises the rampager (DS171) and Celgor (DS296) to 999 HP, and the scenario waits until Celgor has cast 3 kinds of spell, which implies >= 3 casts of >= 2 kinds; it no longer waits for the bout's end (bout_pacing covers that).",
   "start": {
     "area": "D1RG2A",
-    "pos": [1416, 312]
+    "pos": [
+      1416,
+      312
+    ]
   },
   "timeout": 200,
   "steps": [
-    {"until": "Global(\"GF009\",\"GLOBAL\",1)", "timeout": 10000},
-    {"wait": 1500},
-    {"dialog": "S002E051"},
-    {"continue": true},
-    {"wait": 1500},
-    {"expect": "Global(\"DSBOUT\",\"GLOBAL\",1)", "label": "REQUEST 14 started the bout"},
-    {"until": "Global(\"DSBOUT\",\"GLOBAL\",2)", "timeout": 150000},
-    {"py": "import GemRB\nsids = [137, 132, 59, 120, 28, 33, 54, 46, 115, 87, 109, 23, 9, 19, 96, 98, 79, 73]\nn = {s: GemRB.GetGameVar('DSC%03d' % s) for s in sids}\ncast = {s: c for s, c in n.items() if c}\nprint('casts', cast)\nassert sum(cast.values()) >= 3, cast\nassert len(cast) >= 2, cast\nassert set(cast) <= {9, 19, 28, 46, 59}, cast\nassert cast.get(28, 0) <= 3 and cast.get(46, 0) <= 2 and cast.get(59, 0) <= 1, cast",
-     "label": "Celgor cast at least 3 spells of at least 2 kinds, all from his set, no more of each than he memorised"}
+    {
+      "until": "Global(\"GF009\",\"GLOBAL\",1)",
+      "timeout": 10000
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "dialog": "S002E051"
+    },
+    {
+      "continue": true
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "expect": "Global(\"DSBOUT\",\"GLOBAL\",1)",
+      "label": "REQUEST 14 started the bout"
+    },
+    {
+      "py": "import DSHarness\nfrom ie_stats import IE_MAXHITPOINTS\nfound = {n: DSHarness.SpeakerID(n) for n in ('DS171', 'DS296')}\nassert all(found.values()), 'bout fighters not found: %r' % found\nGemRB.SetGlobal('DSHRAMP', 'GLOBAL', found['DS171'])\nGemRB.SetGlobal('DSHCELG', 'GLOBAL', found['DS296'])\nfor gid in found.values():\n    GemRB.SetPlayerStat(gid, IE_MAXHITPOINTS, 999)"
+    },
+    {
+      "wait": 200
+    },
+    {
+      "py": "from ie_stats import IE_HITPOINTS\nfor v in ('DSHRAMP', 'DSHCELG'):\n    GemRB.SetPlayerStat(GemRB.GetGameVar(v), IE_HITPOINTS, 999)",
+      "label": "the rampager and Celgor have 999 HP, so no roll can end the bout before Celgor has cast enough to judge his picks"
+    },
+    {
+      "until": [
+        "OR(3)",
+        "GlobalGT(\"DSC009\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC019\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC028\",\"GLOBAL\",0)",
+        "OR(3)",
+        "GlobalGT(\"DSC009\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC019\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC046\",\"GLOBAL\",0)",
+        "OR(3)",
+        "GlobalGT(\"DSC009\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC019\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC059\",\"GLOBAL\",0)",
+        "OR(3)",
+        "GlobalGT(\"DSC009\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC028\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC046\",\"GLOBAL\",0)",
+        "OR(3)",
+        "GlobalGT(\"DSC009\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC028\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC059\",\"GLOBAL\",0)",
+        "OR(3)",
+        "GlobalGT(\"DSC009\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC046\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC059\",\"GLOBAL\",0)",
+        "OR(3)",
+        "GlobalGT(\"DSC019\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC028\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC046\",\"GLOBAL\",0)",
+        "OR(3)",
+        "GlobalGT(\"DSC019\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC028\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC059\",\"GLOBAL\",0)",
+        "OR(3)",
+        "GlobalGT(\"DSC019\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC046\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC059\",\"GLOBAL\",0)",
+        "OR(3)",
+        "GlobalGT(\"DSC028\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC046\",\"GLOBAL\",0)",
+        "GlobalGT(\"DSC059\",\"GLOBAL\",0)"
+      ],
+      "timeout": 150000,
+      "label": "Celgor has cast at least 3 kinds of spell (any 3 of DSC009/019/028/046/059 above 0; at most 6 casts: the two kinds he has most of, Fireball x3 + Ice Storm x2, run out after 5)"
+    },
+    {
+      "py": "import GemRB\nsids = [137, 132, 59, 120, 28, 33, 54, 46, 115, 87, 109, 23, 9, 19, 96, 98, 79, 73]\nn = {s: GemRB.GetGameVar('DSC%03d' % s) for s in sids}\ncast = {s: c for s, c in n.items() if c}\nprint('casts', cast)\nassert sum(cast.values()) >= 3, cast\nassert len(cast) >= 2, cast\nassert set(cast) <= {9, 19, 28, 46, 59}, cast\nassert cast.get(28, 0) <= 3 and cast.get(46, 0) <= 2 and cast.get(59, 0) <= 1, cast",
+      "label": "Celgor cast at least 3 spells of at least 2 kinds, all from his set, no more of each than he memorised"
+    }
   ]
 }
