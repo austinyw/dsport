@@ -3,7 +3,7 @@ type: task
 title: 'Trace the DS2 monster power details the port simplified: mode-0 use, DS:0x420E, Engulfed, Suffocating, Burning'
 description: 'ds2-monster-attack-powers ported the special-attack powers with five untraced guesses; read DS2.EXE for when the AI uses a mode-0 power, what DS:0x420E holds, and what Engulfed (30), Suffocating (100) and Burning (19) do each round and what ends them.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-monster-attack-powers
 priority: 6
 size: M

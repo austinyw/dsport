@@ -3,7 +3,7 @@ type: task
 title: "DS2 default party: give Terrannus (and Thy'rokh) their priest books"
 description: "DS2's capture dsun_016 shows Terrannus knowing all 12 level-1 priest spells (SPIN 116-127), but the port's Terrannus knows none and DS2_SPELLS has SPLs for only 4 of them. Add the missing DS2 SPLs and the priest books to parties_ds2.txt."
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-spellbook-icons
 priority: 5
 size: M

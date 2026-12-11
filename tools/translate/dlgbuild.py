@@ -322,6 +322,10 @@ class DialogBuilder:
                             self.menu_state(chunk, addr, stack, env, None, [], actions, carry=root))]
             if n in NOOP:
                 self.show_pic(ins, env, chunk); addr = nxt; continue
+            if n == 'ACCUM' and (pay := self.pay_at_most(ch, k)):
+                var, addr = pay                            # take min(gold, var): one negative money action
+                actions.extend(A._money_computed(('bin', (var, '*', ('num', -1))), chunk))
+                env.pop(C.var_key(var, chunk), None); continue
             if n == 'ACCUM':
                 e, acts, whys = A.accum_effects(ins.args[0], env, chunk, self.ctx)
                 actions.extend(acts)
@@ -465,6 +469,27 @@ class DialogBuilder:
             if acts and A.ends_handler(ins, env, chunk, self.ctx):
                 return [Alt(('const', True), actions, END)]
             addr = nxt
+
+    @staticmethod
+    def pay_at_most(ch, k):
+        """`IF gname[10] < v: v = gname[10]; v *= -1; CHANGE_MONEY(v)` from instruction k (DS1 GPL 24@0x0cc2,
+        the caravan fine): the party pays v, or all its money if it has less. GemRB's gold change on a negative
+        amount stops at 0 (actions._money_computed), so this is the money action of -v alone, with no money
+        test (task gap-cond-money-computed). Returns (v, address after CHANGE_MONEY) or None. The mirror of v
+        keeps its old value instead of -min(gold, v): no site reads it afterwards."""
+        g10 = ('var', 'gname', 10)
+        seq = ch.ins[k:k + 6]
+        if len(seq) < 6 or [i.name for i in seq][1:4] != ['IF', 'SET', 'ENDIF']:
+            return None
+        acc, _, st, _, mul, cm = seq
+        c = acc.args[0] if acc.args else None
+        if not (isinstance(c, tuple) and c[0] == 'bin' and c[1][:2] == (g10, '<')):
+            return None
+        v = c[1][2]
+        if not (v[:1] == ('var',) and st.args == [v, g10] and mul.name in ('BYTE*=', 'WORD*=', 'LONG*=')
+                and mul.args == [v, ('num', -1)] and cm.name == 'CHANGE_MONEY' and cm.args == [v]):
+            return None
+        return v, cm.addr + cm.size
 
     WRITES = {'SET', 'STRING_COPY', 'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
               'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
@@ -1034,6 +1059,8 @@ class DialogBuilder:
                 self.do_set(ins, env, post, chunk); addr = nxt; continue
             if n in ('BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-=') and self.addsub_forks(ins, env, chunk):
                 break                                      # splits the transitions: run() takes it from here
+            if n == 'ACCUM' and self.pay_at_most(ch, k):
+                break                                      # run() turns it into one money action
             if n == 'ACCUM':
                 e, acts, whys = A.accum_effects(ins.args[0], env, chunk, self.ctx)
                 post.extend(acts)
