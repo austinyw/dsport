@@ -67,6 +67,8 @@ def Rest():
 	hp 0 heals fully, as GemRB's GUI rest. DS1 areas refuse it outside fire rings (rest-fire-rings-healing)."""
 	import GUICommonWindows
 	GUICommonWindows.CloseTopWindow()
+	import DSSpellbook
+	DSSpellbook.SetupPartySlots()   # a level raised since the last call gets its slots before the rest refills them
 	info = GemRB.RestParty(REST_CHECKS, -1, 0)
 	if info["Error"]:
 		GemRB.DisplayString(info["ErrorMsg"], ColorRed)
