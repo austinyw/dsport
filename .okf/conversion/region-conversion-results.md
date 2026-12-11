@@ -31,5 +31,5 @@ How it works: [Area conversion](/conversion/area-conversion.md), [Actor conversi
 | No wall occlusion polygons | [Wall occlusion](/tasks/wall-occlusion.md) |
 | 12 regions had exits behind deeper logic: 30/32 areas reachable since ASK_YES_NO (2026-11-26; `tools/reach.py`); castle 1C/1D wait for the other-object register | [Exits behind logic](/tasks/exits-behind-logic.md) |
 | The party is the demo protagonist | [DS1 party and chargen](/tasks/ds1-party-chargen.md) |
-| Only the fire ramp 240-248 cycles (ARE animations over the background, frames in static actors); the 224-231 and 232-239 cycles seen in the DS1 capture and DSUN.EXE's 1-15 bands stand still | [Palette cycling 224-239](/tasks/palette-cycling-224-239.md) |
+| Background palette cycling: done 2026-12-10 (all DS1 ranges: boot 1-15 and 240-248, each region's two RDAT ranges in 224-239; one ARE animation per tile and range, `plain/areasrc.cycle_animations`); static actor sprites still cycle the fire ramp only | [Palette cycling 224-239](/tasks/palette-cycling-224-239.md), [Actor sprite region cycles](/tasks/actor-sprite-region-cycles.md) |
 | The build is 1.2 GB of uncompressed TIS | [Build size](/tasks/build-size.md) |

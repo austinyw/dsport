@@ -297,6 +297,7 @@ def translate_game(g, areas, ab, src, bino, recs, audio, records=RECORDS, item_t
     have = {p for d in ctx.pics.values() for p in d if os.path.exists(os.path.join(bino, f'{pic_prefix}{p:03d}L.bmp'))}
     by_id, wrapped = bafbuild.narrator_dialogs(ctx, src, have)
     actors.write_narrators(ab, bino, os.path.join(src, 'baf'), by_id, pic_prefix)
+    print(f'  {ab.write_psi_scripts(os.path.join(src, "baf"))} psionic pool init scripts (DSPI<set><psp>)')
     print(f'  script dialogs: {sum(map(len, by_id.values()))} on helper owners '
           f'({len(by_id.get(0, []))} narration, {len(by_id) - (0 in by_id)} portraits); '
           f'{wrapped} owner actions kept on Player1')
@@ -527,7 +528,7 @@ def compile_game(lay=paths.DS1):
     print(f'  {merge_patches(lay)} patch files from {lay.patches}')
     src = lay.merged
     if os.path.isdir(lay.game):
-        for d in ('override', 'music', 'sounds', 'data'):
+        for d in ('override', 'music', 'movies', 'sounds', 'data'):
             if os.path.isdir(os.path.join(lay.game, d)):
                 shutil.rmtree(os.path.join(lay.game, d))
     os.makedirs(lay.ovr, exist_ok=True)
@@ -559,6 +560,8 @@ def compile_game(lay=paths.DS1):
     open(os.path.join(lay.ovr, 'avatars.2da'), 'w').write(
         '\n'.join(demo_rows('avatars.2da') + open(os.path.join(src, AVATAR_ROWS)).read().split('\n')).rstrip('\n') + '\n')
     rendered = sprite3d.add_to_game(lay.ovr)              # rendered animations whose BAMs exist (gemrb/sprite3d.json)
+    # a rendered figure with a "pc" race replaces that race's DS party figure (chargen tables, pregens below)
+    pc_figures = sprite3d.apply_pc_figures(lay.ovr, rendered)
     # moverate.2da: an animation it does not list moves at its walk cycle's frame count (Actor::SetAnimationID),
     # 4 for the DS figures; the PCs keep the demo PC animation's 9 (CHMB1 walks 9 frames). The rendered figures
     # walk at the PCs' rate too, whatever their walk's frame count (render_sprites.py seq_walk is keyed to it)
@@ -568,9 +571,9 @@ def compile_game(lay=paths.DS1):
     rows += [(e['anim'], f"sprite3d_{e['prefix'].lower()}") for e in rendered]
     moverate += [f'{n + k + 1:<4}0x{anim:04x}    {actors.PC_SPEED:<13}{name}' for k, (anim, name) in enumerate(rows)]
     open(os.path.join(lay.ovr, 'moverate.2da'), 'w').write('\n'.join(moverate) + '\n')
-    binm =os.path.join(src, 'bin', 'music')
-    if os.path.isdir(binm):
-        shutil.copytree(binm, os.path.join(lay.game, 'music'), dirs_exist_ok=True)
+    for d in ('music', 'movies'):                         # playlists (.mus + audio); DS2's FLI cinematics (.mve)
+        if os.path.isdir(os.path.join(src, 'bin', d)):
+            shutil.copytree(os.path.join(src, 'bin', d), os.path.join(lay.game, d), dirs_exist_ok=True)
     strref = Tlk(os.path.join(src, 'bin', 'dialog.tlk'))
     # GUIWORLD labels the dialog end/continue button with 9371/9372 (66/67 only in the GemRB demo): those two
     # strrefs are reserved for the demo's texts and every string Stage B adds skips them (Tlk.reserved). DS2's
@@ -614,7 +617,7 @@ def compile_game(lay=paths.DS1):
     protagon = open(os.path.join(DEMO, 'override', 'protagon.cre'), 'rb').read()
     pfile = 'parties_ds2.txt' if lay.name == 'ds2' else 'parties.txt'
     game = 'ds2' if lay.name == 'ds2' else 'ds1'   # the psionic SPLs use this game's projectl.ids
-    print(f"  {pregens.compile(os.path.join(SRC, 'pregens', pfile), lay.ovr, protagon, strref, game)} pregens")
+    print(f"  {pregens.compile(os.path.join(SRC, 'pregens', pfile), lay.ovr, protagon, strref, game, pc_figures)} pregens")
     # the spells the creature spell sets list (DSSP<SPIN id>.SPL; .okf/gameplay/creature-spell-sets.md), each game
     # its own: SPIN ids differ (DS1 Ice Storm 46 is DS2 44)
     print(f"  {spells.write(lay.ovr, strref, game)} {game.upper()} creature spells")

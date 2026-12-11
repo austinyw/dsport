@@ -143,6 +143,9 @@ def ToggleJournalWindow():
 		Open()
 
 
+Toggle = ToggleJournalWindow   # the menu column's journal button (DSMenuButtons) calls DSJournal.Toggle
+
+
 def Install():
 	"""DSUIMix.Install (Game.EnterGame): start on the quests tab; the J key opens the window (keymap)."""
 	GemRB.SetVar(VAR, 0)

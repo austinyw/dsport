@@ -1,0 +1,66 @@
+{
+  "name": "raise_free_chamber",
+  "about": "The Wyrm's healing chamber raises without Raise Dead's cost (cluebook p59; task raise-dead-con-loss). D1RG2C info point 2017 (Obj2017_0, GPL 75 USE handler, open once GF049 is set) runs DS's REQUEST(1) REST_RAISE, which the translator turns into ApplySpellRES(\"DSRAISEF\",Player1..6) (opcode 32 only) + RestParty(). Player2 is killed at CON 12, Player1 walks into the chamber by a click; Player2 comes back with base CON still 12 and full HP from the rest. The region init arms Tanelyv's greeting (TL13), cleared as in give_items.",
+  "start": {
+    "area": "D1RG2C",
+    "pos": [
+      1741,
+      1975
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    },
+    "globals": {
+      "GF049": 1,
+      "TL13": 0
+    },
+    "actions": [
+      "Explore()"
+    ]
+  },
+  "watch": [
+    "TU2017",
+    "GF324"
+  ],
+  "timeout": 90,
+  "steps": [
+    {
+      "until": "Global(\"TU2017\",\"GLOBAL\",1)",
+      "timeout": 8000
+    },
+    {
+      "py": "from ie_stats import IE_CON\nGemRB.SetPlayerStat(2, IE_CON, 12)\nGemRB.ApplyEffect(2, 'Death', 0, 0)",
+      "label": "Player2 at CON 12 is killed"
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID\nassert GemRB.GetPlayerStat(2, IE_STATE_ID) & 0x800, hex(GemRB.GetPlayerStat(2, IE_STATE_ID))",
+      "retry": 6000,
+      "label": "Player2 is dead"
+    },
+    {
+      "click": [
+        1741,
+        1912
+      ],
+      "time": 1200,
+      "recenter": false
+    },
+    {
+      "dialog": "S07548B1"
+    },
+    {
+      "shot": "healed"
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID, IE_CON, IE_HITPOINTS, IE_MAXHITPOINTS\nst = GemRB.GetPlayerStat(2, IE_STATE_ID)\nassert not st & 0x800, 'still dead: ' + hex(st)\nassert GemRB.GetPlayerStat(2, IE_CON, 1) == 12, GemRB.GetPlayerStat(2, IE_CON, 1)\nassert GemRB.GetPlayerStat(2, IE_HITPOINTS) == GemRB.GetPlayerStat(2, IE_MAXHITPOINTS), (GemRB.GetPlayerStat(2, IE_HITPOINTS), GemRB.GetPlayerStat(2, IE_MAXHITPOINTS))",
+      "label": "the chamber raised Player2 without the CON loss, and the rest healed them"
+    },
+    {
+      "continue": true
+    },
+    {
+      "expect": "Global(\"GF324\",\"GLOBAL\",1)",
+      "label": "the chamber's narration ran to its end (GF324)"
+    }
+  ]
+}

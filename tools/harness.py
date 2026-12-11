@@ -568,7 +568,7 @@ def post_click(hwnd, x=None, y=None, hold=0.1, right=False, clicks=1):
 
 # key name -> (virtual-key code, scan code); SDL reads the scan code from lParam bits 16-23
 KEYS = {'esc': (0x1B, 0x01), 'space': (0x20, 0x39), 'enter': (0x0D, 0x1C), 'tab': (0x09, 0x0F),
-        'f11': (0x7A, 0x57), 'f12': (0x7B, 0x58), 'r': (0x52, 0x13), 'j': (0x4A, 0x24),   # DSHarness menu "press": f12 the button, f11 its sentinel
+        'f11': (0x7A, 0x57), 'f12': (0x7B, 0x58), 'r': (0x52, 0x13), 'v': (0x56, 0x2F), 'j': (0x4A, 0x24),   # DSHarness menu "press": f12 the button, f11 its sentinel
         'ctrl': (0x11, 0x1D)}   # only as a modifier: "ctrl+space" (GemRB's Python console)
 
 
@@ -947,7 +947,9 @@ def parse_combat(path):
                 # the rampager's critical 16 and Celgor's Ice Storm 20 read as one 36-point hit).
                 out.append(cur)
                 cur = None
-            if cur is not None:
+            if cur is not None and cur['result'] is not None:
+                # Weapon damage follows its [Hit] roll line; damage after a Performattack with no roll yet is
+                # someone else's (creature-spell-area-score: Celgor's 28-point Fireball read as a rampager hit).
                 cur['damage'] += dmg
                 cur['damage_type'] = dtype
             else:

@@ -3,7 +3,7 @@ type: task
 title: 'Music: render the General MIDI score with Windows'' GM set instead of the OPL2 model'
 description: 'The user picked the sound of DS1''s GSEQ score on the Microsoft GS Wavetable Synth (general_midi_mid in Windows Media Player). Render GSEQ at build time with FluidSynth and the PC''s own gm.dls, reverb dialed back; a free soundfont where gm.dls is missing.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 4
 size: L
 depends_on: []
@@ -113,3 +113,6 @@ In game (main menu music plays at once; Alt+F4 to close):
 cd D:\Downloads\gemrb
 & "D:\Downloads\gemrb\gemrb-build\ship-install\gemrb.exe" -c "D:\Downloads\gemrb\dsport\build\darksun-ds1.cfg"
 ```
+
+## Ear check 3 answer (user, 2026-12-10)
+"Good enough for now." A and B v2 pass, and the main-menu loop seam was already confirmed on 2026-12-03. Task done.

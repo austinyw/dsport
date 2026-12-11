@@ -3,7 +3,7 @@ type: task
 title: 'One install: per-game start data, tables, master script and saves'
 description: 'Make the data that differs between DS1 and DS2 selectable at new game / load in one install: DS2 as GemRB''s expansion play mode (start.2da EXPANSION row), SetMasterScript for script and world map, one base GAM, the 24 differing 2DAs merged or branched, and a separate SaveDir per game.'
 status: draft
-task_state: open
+task_state: rejected
 parent: game-select-one-install
 priority: 6
 size: M

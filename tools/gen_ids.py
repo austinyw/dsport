@@ -79,7 +79,14 @@ EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)',
                  409: 'BitGlobal(S:Name*,S:Area*,I:Value*,I:Mode*)',
                  # GemRB Deactivate (BG2 147; Actions.cpp: Scriptable::Hide): a TELEPORT to storage region 255
                  # of an object that comes back later (actions.map_action TELEPORT; Activate shows it again)
-                 410: 'Deactivate(O:Object*)'}
+                 410: 'Deactivate(O:Object*)',
+                 # GemRB GiveObjectGoldGlobal (IWD2; Actions.cpp): adds a variable's value to an actor's gold.
+                 # CHANGE_MONEY(var) funds the sender first, since GivePartyGoldGlobal run by an actor gives
+                 # at most that actor's gold (actions._money_computed)
+                 411: 'GiveObjectGoldGlobal(S:Name*,S:Area*,O:Object*)',
+                 # GemRB GlobalSubGlobal (IWD2 merged strings; Actions.cpp): Name -= Name2. GPL `v -= w`
+                 # with both variables (actions._addsub; AddGlobals does `+=`)
+                 412: 'GlobalSubGlobal(S:Name*,S:Area*,S:Name2*,S:Area2*)'}
 
 
 def triggers():
@@ -96,6 +103,9 @@ def triggers():
 # unhardcoded/shared/gemtrig.ids over trigger.ids, so every code here must either be free there or carry the
 # same trigger: HPLost* take gemtrig's 0x4117-0x4119 (0x40E0 is its NextTriggerObject, which shadowed HPLost).
 EXTRA_TRIGGERS = [
+    # gemtrig's own code (EE 0x4100 also works since GemRB #2616, on ship-install): the next trigger runs with
+    # this object as its Sender. DSCOMBAT tests who stands near its target with it (creature-spell-area-score)
+    '0x40E0 NextTriggerObject(O:Object*)',
     '0x4117 HPLost(O:Object*,I:Hit Points*)',
     '0x4118 HPLostGT(O:Object*,I:Hit Points*)',
     '0x4119 HPLostLT(O:Object*,I:Hit Points*)',

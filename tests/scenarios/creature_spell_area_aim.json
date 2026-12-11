@@ -1,0 +1,38 @@
+{
+  "name": "creature_spell_area_aim",
+  "about": "DSCOMBAT rolls an area spell only with no other creature of the caster's side within its reach of the target (task creature-spell-area-score; tools/dscombat.py area_conds, NextTriggerObject from GemRB #2616). In D1RG1E (no other caster, so the GLOBAL scratch rolls DSR<id> are the caster's alone) a non-caster D1C00035 (DS35, 150 HP) is created next to Player1 (an Animated Statue: it fights the party, so every PC gets 999 HP: IE_MINHITPOINTS 1 alone is not enough, since the DS death band kills a PC hit for HP + 10 or more at the 1 HP floor, and a dead party ends the game), and a set-1 caster D1C00014 (DS14: Magic Missile 9, Melf's Acid Arrow 19, Fireball 28 (reach 15), Ice Storm 46 (15), Cone of Cold 59 (15)) about 320 px away, both made hostile. With DS35 beside the party the area spells never roll (DSR028/046/059 stay 0 after block R zeroed a planted 99) and none is cast, while Magic Missile does roll. Once DS35 is gone, Fireball rolls again (it rolls 1d63+1 whenever it may; the gate is the ally near the target, not a dead block).",
+  "start": {
+    "area": "D1RG1E",
+    "pos": [1704, 408],
+    "party": 1,
+    "pre_globals": {"DS_AREA": 1030}
+  },
+  "timeout": 120,
+  "steps": [
+    {"wait": 1000},
+    {"py": "import GemRB\nfor v in ('DSR028', 'DSR046', 'DSR059'):\n    GemRB.SetGlobal(v, 'GLOBAL', 99)\nfor v in ('DSR009', 'DSR019'):\n    GemRB.SetGlobal(v, 'GLOBAL', 0)\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 83, 1)\n    GemRB.SetPlayerStat(pc, 1, 999)"},
+    {"wait": 200},
+    {"py": "import GemRB\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, 0, 999)\nprint('DSHARNESS party hp', [GemRB.GetPlayerStat(pc, 0) for pc in range(1, GemRB.GetPartySize() + 1)])"},
+    {"expect": "HPGT(Player1,500)", "label": "the party has 999 HP, so DS35's hits never reach the DS death band (a hit of HP + 10 at the IE_MINHITPOINTS floor kills, DSDeathBand.py)"},
+    {"do": "CreateCreatureObjectOffset(\"D1C00035\",Player1,[30.0])", "who": 1, "time": 300},
+    {"do": "CreateCreatureObjectOffset(\"D1C00014\",Player1,[-300.120])", "who": 1, "time": 300},
+    {"expect": ["Exists(\"DS35\")", "Exists(\"DS14\")"], "label": "the caster DS14 (set 1) and its side's DS35 are created"},
+    {"do": "ChangeEnemyAlly(\"DS35\",ENEMY)", "who": 0},
+    {"do": "ChangeEnemyAlly(\"DS14\",ENEMY)", "who": 0},
+    {"expect": ["Allegiance(\"DS14\",ENEMY)", "Allegiance(\"DS35\",ENEMY)"], "label": "both are hostile"},
+    {"until": "GlobalGT(\"DSR009\",\"GLOBAL\",0)", "timeout": 8000},
+    {"py": "import GemRB\nprint('DSHARNESS round 1', {v: GemRB.GetGameVar(v) for v in ('DSR009', 'DSR019', 'DSR028', 'DSR046', 'DSR059', 'DSC009', 'DSC019', 'DSC028', 'DSC046', 'DSC059')})"},
+    {"expect": ["Global(\"DSR028\",\"GLOBAL\",0)", "Global(\"DSR046\",\"GLOBAL\",0)", "Global(\"DSR059\",\"GLOBAL\",0)"], "label": "first round, DS35 beside the target: no area spell rolled (block R zeroed the 99s)"},
+    {"shot": "ally_near"},
+    {"wait": 12500},
+    {"py": "import GemRB\nn = {v: GemRB.GetGameVar(v) for v in ('DSR009', 'DSR019', 'DSR028', 'DSR046', 'DSR059', 'DSC009', 'DSC019', 'DSC028', 'DSC046', 'DSC059')}\nprint('DSHARNESS round 3', n, 'DS35 alive', GemRB.EvaluateString('Exists(\"DS35\")'))"},
+    {"expect": ["Exists(\"DS35\")", "Global(\"DSR028\",\"GLOBAL\",0)", "Global(\"DSR046\",\"GLOBAL\",0)", "Global(\"DSR059\",\"GLOBAL\",0)"], "label": "two rounds on, DS35 still beside the party: still no area spell rolled"},
+    {"expect": ["Global(\"DSC028\",\"GLOBAL\",0)", "Global(\"DSC046\",\"GLOBAL\",0)", "Global(\"DSC059\",\"GLOBAL\",0)"], "label": "no Fireball, Ice Storm or Cone of Cold cast at a target beside its own side"},
+    {"do": "ActionOverride(\"DS35\",DestroySelf())", "who": 0, "time": 500},
+    {"expect": "!Exists(\"DS35\")", "label": "DS35 is removed"},
+    {"until": "GlobalGT(\"DSR028\",\"GLOBAL\",0)", "timeout": 20000},
+    {"py": "import GemRB\nprint('DSHARNESS alone', {v: GemRB.GetGameVar(v) for v in ('DSR009', 'DSR019', 'DSR028', 'DSR046', 'DSR059', 'DSC009', 'DSC019', 'DSC028', 'DSC046', 'DSC059')})"},
+    {"expect": "GlobalGT(\"DSR028\",\"GLOBAL\",0)", "label": "with nobody of its side near the target, Fireball rolls again"},
+    {"shot": "alone"}
+  ]
+}

@@ -18,6 +18,8 @@ generated:
 
 **Opened (user, 2026-12-08):** asked for tasks for the image-to-model pipeline and the parts it shares with the painted-area work ([art-painted-comfyui-install](/tasks/art-painted-comfyui-install.md)); the user installs every tool themselves.
 
+**Tools switched off (user, 2026-12-11):** the `blender-kiln` plugin and the user-scope `blender` MCP server were turned off so ordinary sessions and unattended workers stop paying for them on every request. Before starting, ask the user to turn them back on and restart Claude: `claude plugin enable blender-kiln@blender-kiln` and `claude mcp add blender -s user -- uvx mcp-for-blender`.
+
 ## Context
 - Today every figure is built by script in `tools/blender/render_sprites.py` (MPFB human body; the thri-kreen and gear from primitives, cones and metaballs). Kiln could replace the hand-scripted shapes with better meshes. Details and licence notes: [sprite3d-kiln-install](/tasks/sprite3d-kiln-install.md).
 - Image inputs: the thri-kreen miniature photos in [sprite3d-thrikreen-model-rework](/tasks/sprite3d-thrikreen-model-rework.md) are for anatomy, proportions and colour only. Do not rebuild them by measurement or texture from them. Use our own concept sheets from [art-concept-sheets](/tasks/art-concept-sheets.md) when they exist, else DS1's own art or a text description.

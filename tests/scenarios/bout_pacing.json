@@ -90,6 +90,10 @@
       "timeout": 150000
     },
     {
+      "py": "import GemRB\nprint('DSHARNESS bout winner', 'Celgor' if GemRB.EvaluateString('Dead(\"DS171\")') else 'rampager')",
+      "label": "print the winner (run.log DSHARNESS line), to count Celgor's wins over runs (creature-spell-area-score)"
+    },
+    {
       "expect": "Global(\"DSBOUT\",\"GLOBAL\",2)",
       "label": "the bout ends by itself (one side dead)"
     },
@@ -106,7 +110,7 @@
         "Dead(\"DS171\")",
         "Dead(\"DS296\")"
       ],
-      "label": "the bout ends with the rampager or Celgor dead. Either may win: DS's script has no branch on the winner (REQUEST 14 waits for the fight's end, then the same 'Step forward'), and the port's Celgor loses about 1 run in 3 (bout-pacing-celgor-dies, 2026-12-03); his win rate is creature-spell-area-score's to check (DS aims area spells at the most enemy HP, the port at the nearest enemy)"
+      "label": "the bout ends with the rampager or Celgor dead. Either may win: DS's script has no branch on the winner (REQUEST 14 waits for the fight's end, then the same 'Step forward'), and the port's Celgor loses about 1 run in 3 (bout-pacing-celgor-dies, 2026-12-03); since the area aim (creature-spell-area-score, 2026-12-10) Celgor won 15 of 15 runs, though the aim gates nothing here: he has no ally in the bout"
     },
     {
       "combat": {
