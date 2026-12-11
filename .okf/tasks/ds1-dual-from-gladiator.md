@@ -3,7 +3,7 @@ type: task
 title: 'A human dual-classed from gladiator keeps the gladiator (Cermak shows Preserver/Gladiator)'
 description: 'DS1''s Cermak is a gladiator 3 dual-classed to preserver 1; the port writes him as a fighter -> preserver dual without the gladiator kit, so his old class reads Fighter and he lacks the gladiator abilities once it is active.'
 status: draft
-task_state: open
+task_state: done
 parent: ds1-starting-party-vs-captures
 priority: 7
 size: S
