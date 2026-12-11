@@ -21,7 +21,7 @@ generated:
 ## Why
 [monster-psionic-immunity](/tasks/monster-psionic-immunity.md) gave psionic immunity (0xCD Protection:SecondaryType
 `spells.PSI_SECTYPE` 14) to the monsters DSUN.EXE / DS2.EXE mark psionic-immune. The 2e books also make the
-tarrasque ("immune to ... all psionics", MM p1907; DS2 code 5: Tarrasque, Bit o'Tarrasque, Traxiss) and the desert
+tarrasque ("immune to ... all psionics", MM p1907; DS2 Tarrasque and Bit o'Tarrasque, defense code 5) and the desert
 giants ("resistant to all psionics", MC p46) immune, but DS2.EXE's immunity word for code 5 has no psionic bit.
 Following the books changes DS2's behaviour, so it needs the user's call
 ([ds-vs-gemrb](/decisions/ds-vs-gemrb.md)). "DS2 creatures" in
@@ -29,10 +29,10 @@ Following the books changes DS2's behaviour, so it needs the user's call
 
 ## Do
 1. User: book (immune) or DS2.EXE (not immune)?
-2. If book: add code 5 (and the desert giants' records) to `actors.PSI_IMMUNE_DS2_CODES` / a name list; scenario.
+2. If book: a name list (Tarrasque, Bit o'Tarrasque, the desert giants), not code 5 in `actors.PSI_IMMUNE_DS2_CODES`: code 5 is a shared fire-immunity code that also covers Traxiss (a giant snake, the Yuan-ti Tunnels' Pool of Heroism keeper) and the Giant Snakes, which are not tarrasques; scenario.
 
 ## Done when
 The decision is recorded and, if "book", those monsters ignore the psionic SPLs.
 
 ## Decision (user, 2026-12-11)
-Book: tarrasques (DS2 code 5: Tarrasque, Bit o'Tarrasque, Traxiss) and desert giants get the psionic immunity. The books say the tarrasque is "immune to ... all psionics" and the desert giants "resistant to all psionics"; check the MC p46 wording for whether "resistant" means a save bonus rather than immunity, and build that if so.
+Book: the tarrasques (DS2 Tarrasque, record 430, and Bit o'Tarrasque, record 14) and desert giants get the psionic immunity. The books say the tarrasque is "immune to ... all psionics" and the desert giants "resistant to all psionics"; check the MC p46 wording for whether "resistant" means a save bonus rather than immunity, and build that if so.
