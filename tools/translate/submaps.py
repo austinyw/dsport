@@ -88,8 +88,16 @@ class ChunkScan:
     def __init__(self, tag, num, ins):
         self.tag, self.num, self.ins = tag, num, ins
         self.runs = []      # (first index, {var: value}, selector (var, value) or None)
+        self.case = []      # per instruction: the COMPARE case (var, value) it sits in, or None
+        # vars a REQUEST 34 shows as its picture (GPL 81: after the room table, bmp = gnum[60])
+        self.bmp_vars = {_var(i.args[2]) for i in ins if _req(i) == 34 and len(i.args) > 2} - {None}
         sel, cmpvar, cur = None, None, None
         for k, i in enumerate(ins):
+            if i.name == 'IFCOMPARE':
+                sel = (cmpvar, _lit(i.args[0])) if cmpvar else None
+            elif i.name in ('COMPARE', 'CMPEND', 'END_FUNCTION', 'LOCAL_RET'):
+                sel = None
+            self.case.append(sel)
             v = _var(i.args[0]) if i.name == 'SET' and i.args else None
             if v and _lit(i.args[1]) is not None:
                 if cur is None:
@@ -98,12 +106,8 @@ class ChunkScan:
                 cur[1][v] = _lit(i.args[1])
                 continue
             cur = None
-            if i.name == 'COMPARE':
-                cmpvar, sel = _var(i.args[0]), None
-            elif i.name == 'IFCOMPARE':      # a case lasts to the next case or the table's end
-                sel = (cmpvar, _lit(i.args[0])) if cmpvar else None
-            elif i.name in ('CMPEND', 'END_FUNCTION', 'LOCAL_RET'):
-                sel = None
+            if i.name == 'COMPARE':          # a case lasts to the next case or the table's end
+                cmpvar = _var(i.args[0])
 
     def formula(self, e, k):
         """Expand computed locals in e from the last non-constant SET before index k."""
@@ -220,6 +224,15 @@ def scan_sites(chunks, owner):
                 continue
             before, after = _window(c, k)
             bmp_e = next((c.ins[j].args[2] for j in before + after if _req(c.ins[j]) == 34), None)
+            for j in range(k + 1, len(c.ins)) if bmp_e is None else ():
+                # a computed picture later in the routine (GPL 313: the runs set lnum[2] with the
+                # border; REQUEST(34, .., lnum[2]) follows a few IFs after the REQUEST 33)
+                x = c.ins[j]
+                if x.name in ('END_FUNCTION', 'LOCAL_RET') or _req(x) == 33:
+                    break
+                if _req(x) == 34 and _var(x.args[2]) and _var(x.args[2])[0] in ('lnum', 'lbignum'):
+                    bmp_e = x.args[2]
+                    break
             tel = next((c.ins[j] for j in before if _party_teleport(c.ins[j])), None)
             if tel is None:     # the GPL 4 shape: TELEPORT a few lines up, past the IF of a cutscene line
                 tel = next((c.ins[j] for j in range(k - 1, max(-1, k - 16), -1) if _party_teleport(c.ins[j])), None)
@@ -235,14 +248,40 @@ def scan_sites(chunks, owner):
                     return (r,), 'teleport'
                 return tuple(sorted(fallback)), 'caller'
 
-            def bmp(env):
-                return evaluate(bmp_e, env) if bmp_e is not None else None
+            # first instruction of the routine holding this border (a CALL_LOCAL target)
+            entry = max((j + 1 for j in range(k) if c.ins[j].name in ('END_FUNCTION', 'LOCAL_RET')), default=0)
+
+            def called(k0):
+                """Literal pictures a run at k0 shows after calling this border's routine and
+                before its own routine returns (GPL 244: SET lnum[0..3]; CALL_LOCAL border; ..;
+                REQUEST(34, .., 4)); every branch's picture."""
+                out, call = [], False
+                for j in range(k0, len(c.ins)):
+                    x = c.ins[j]
+                    if x.name in ('END_FUNCTION', 'LOCAL_RET'):
+                        break
+                    if j > k0 and call and x.name == 'SET' and _var(x.args[0]) in need:
+                        break                        # the next case's corners
+                    if x.name == 'CALL_LOCAL' and _lit(x.args[0]) is not None \
+                            and c.ins[entry].addr <= _lit(x.args[0]) <= i.addr:
+                        call = True
+                    elif call and _req(x) == 34 and _lit(x.args[2]) is not None:
+                        out.append(_lit(x.args[2]))
+                return out
+
+            def bmp(env, sel=None):
+                if bmp_e is not None:
+                    return evaluate(bmp_e, env)
+                # a room table's case whose selector the chunk's REQUEST 34 shows (GPL 81, 96,
+                # 119, 327: COMPARE(gnum[60]) cases set the border, then REQUEST(34, .., gnum[60]))
+                return sel[1] if sel and sel[0] in c.bmp_vars else None
 
             name = (c.tag.strip(), c.num)
             if not need:
                 regs, how = region({})
                 for r in regs or (None,):
-                    out.append(Site(name, i.addr, _rect(evaluate(fa, {}), evaluate(fb, {})), bmp({}), r, how, regs))
+                    out.append(Site(name, i.addr, _rect(evaluate(fa, {}), evaluate(fb, {})),
+                                    bmp({}, c.case[k]), r, how, regs))
                 continue
             need = {v for v in need if v[0] in ('lnum', 'gnum', 'lbignum', 'gbignum')}
             cases = c.envs(need)
@@ -256,12 +295,14 @@ def scan_sites(chunks, owner):
                     r = _rect(evaluate(fa, env), evaluate(fb, env))
                     return r is not None and r[2] * r[3] >= (W - 2) * (H - 2)
                 cases = [x for x in cases if not whole(x[1])] or cases
-            for _, env, sel in cases:
+            for k0, env, sel in cases:
                 regs, how = region(env)
                 how = f'{how}, case {sel[0][0]}[{sel[0][1]}]={sel[1]}' if sel else f'{how}, run'
+                b = bmp(env, sel)
                 for r in regs or (None,):
-                    out.append(Site(name, i.addr, _rect(evaluate(fa, env), evaluate(fb, env)),
-                                    bmp(env), r, how, regs))
+                    for bb in ([b] if b is not None else called(k0) or [None]):
+                        out.append(Site(name, i.addr, _rect(evaluate(fa, env), evaluate(fb, env)),
+                                        bb, r, how, regs))
     return out
 
 
