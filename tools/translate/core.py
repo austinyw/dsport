@@ -1122,9 +1122,12 @@ MAX_VAR_VALUES = 8                          # a computed money test branches on 
 def scan_var_values(gpldata, field_types):
     """VAR_VALUES: for each gnum/gbignum/lnum/lbignum (locals per chunk) the set of constants SET to it
     anywhere, if every write is `SET(v, <number>)`; any other write (arithmetic, a call result, `+=`)
-    drops the variable. 0 is always in the set (an unset global reads 0)."""
+    drops the variable. 0 is always in the set (an unset global reads 0).
+    Exception: `IF (v op K) { v += c }` / `-= c` (the IF's whole body; DS1 GPL 65@0x0b36 haggles 200 off while
+    the price is > 1000) adds every value reachable by repeating the step while the test holds; a variable
+    whose closure passes MAX_CLOSURE values is dropped."""
     import gplir
-    seen, bad = {}, set()
+    seen, bad, steps = {}, set(), {}
     for tag in ('GPL ', 'MAS '):
         for num in sorted(gpldata.types.get(tag, {})):
             try:
@@ -1132,7 +1135,7 @@ def scan_var_values(gpldata, field_types):
             except Exception:
                 continue
             cid = num if tag == 'GPL ' else 1000 + num
-            for ins in ins_list:
+            for i, ins in enumerate(ins_list):
                 t = ins.args[0] if ins.args else None
                 if not (isinstance(t, tuple) and t[:1] == ('var',)
                         and t[1] in ('gnum', 'gbignum', 'lnum', 'lbignum')):
@@ -1145,10 +1148,44 @@ def scan_var_values(gpldata, field_types):
                     else:
                         bad.add(k)
                 elif ins.name.endswith('='):
-                    bad.add(var_key(t, cid))
+                    st = _guarded_step(ins_list, i, t)
+                    if st:
+                        steps.setdefault(var_key(t, cid), []).append(st)
+                    else:
+                        bad.add(var_key(t, cid))
+    for k, sts in steps.items():
+        vals = seen.setdefault(k, {0})
+        todo = list(vals)
+        while todo and k not in bad:
+            x = todo.pop()
+            for d, op, lim in sts:
+                if _CMP[op](x, lim) and x + d not in vals:
+                    vals.add(x + d); todo.append(x + d)
+            if len(vals) > MAX_CLOSURE:
+                bad.add(k)
+    STEPPED.clear(); STEPPED.update(k for k in steps if k not in bad)
     VAR_VALUES.clear()
     VAR_VALUES.update({k: frozenset(v) for k, v in seen.items() if k not in bad})
     return dict(VAR_VALUES)
+
+
+STEPPED = set()                             # variables with a guarded step (they may hold up to MAX_CLOSURE values)
+MAX_CLOSURE = 24                            # values a guarded `+=`/`-=` may add (scan_var_values)
+_CMP = {'>': int.__gt__, '>=': int.__ge__, '<': int.__lt__, '<=': int.__le__, '!=': int.__ne__}
+
+
+def _guarded_step(ins_list, i, t):
+    """(signed step, op, K) for `ACCUM (t op K); IF; t +=/-= c; ENDIF` at ins_list[i], else None."""
+    ins = ins_list[i]
+    if ins.name not in ('BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-=') or i < 2 \
+            or i + 1 >= len(ins_list) or ins_list[i + 1].name != 'ENDIF' or ins_list[i - 1].name != 'IF':
+        return None
+    c, acc = unwrap(ins.args[1]), ins_list[i - 2]
+    e = unwrap(acc.args[0]) if acc.name == 'ACCUM' and acc.args else None
+    if c[0] != 'num' or not (e and e[0] == 'bin' and len(e[1]) == 3 and e[1][0] == t and e[1][1] in _CMP
+                             and unwrap(e[1][2])[0] == 'num'):
+        return None
+    return (c[1] if ins.name.endswith('+=') else -c[1]), e[1][1], unwrap(e[1][2])[1]
 
 
 def _vars_in(e):
@@ -1179,7 +1216,7 @@ def _money_cmp(l, op, r, env, chunk):
                 return None
             (k, v), = vs.items()
             vals = VAR_VALUES.get(k)
-            if k in env or not vals or len(vals) > MAX_VAR_VALUES:
+            if k in env or not vals or len(vals) > (MAX_CLOSURE if k in STEPPED else MAX_VAR_VALUES):
                 return None                 # a path value (OPAQUE, STALE, ...) or no small constant set
             name = var_name(v[1], v[2], chunk)
             pos, neg = [], []
