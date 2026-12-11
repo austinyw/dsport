@@ -1,6 +1,6 @@
 r"""Install Dark Sun for GemRB from the user's own copy of the game: verify -> Stage A (extract) -> Stage B (compile).
 
-usage: install.py [--game ds1|ds2] [--source "<game dir>"] [--gemrb "<GemRB dir>"] [--no-fetch] [--gemrb-archive FILE]
+usage: install.py [--game ds1|ds2 | --skip ds1|ds2] [--source "<game dir>"] [--gemrb "<GemRB dir>"] [--no-fetch] [--gemrb-archive FILE]
                   [--ds2 "<DS2 dir>" | --ds1 "<DS1 dir>"] [--work <dir>] [--out <dir>] [--stage all|a|b] [--res WxH]
                   [--no-verify] [--fluidsynth <fluidsynth.exe>] [--opl-music] [--[no-]shortcut]
                   [--voices <zip>]
@@ -11,7 +11,10 @@ desktop / Start-menu shortcut is made (shortcut.py). Running it again updates th
 (<out>/saves, saves-ds2) are kept. In a git checkout (dev) --out / --work keep their dsport/build, dsport/work
 defaults and no shortcut is made unless --shortcut.
 
---game     ds1 (default): Shattered Lands, launched with <out>/darksun-ds1.cfg; ds2: Wake of the Ravager
+(no --game) every game of GAMES that is found (gamedirs.detect, or given as --ds1 / --ds2) is built in turn, each
+           into its own game folder with its own cfg, saves and shortcut; a game not found is skipped with a note,
+           --skip <game> leaves a found one out, and a game that fails does not stop the next (exit 1 if any failed)
+--game     build only this game. ds1: Shattered Lands, launched with <out>/darksun-ds1.cfg; ds2: Wake of the Ravager
            (build_ds2.py's Stage A, then Stage B into <out>/ds2), launched with <out>/darksun-ds2.cfg, its own
            cache-ds2, saves-ds2 and gui-ds2. Both can go into the same --work and --out.
 --source   the --game install (GOG: the folder with DSUN.EXE, GPLDATA.GFF, RGN*.GFF; Steam: games\Dark Sun-ENG /
@@ -61,6 +64,16 @@ KNOWN = {'ds1': {                                          # GOG Dark Sun: Shatt
     'RESOURCE.GFF': '828455c0627998ef1101c6ee4ee66f270a1a8de6d862bba78c7b0e723352730d',
     'OBJEX.GFF': '8e1e2db24df80dd605bb1d55df709cc550cc8b379dc4d2c2c23becaa5975b9a6',
 }}
+# Every game the installer knows, in build order. A run with no --game detects each one with a data source
+# (gamedirs.detect(source)) and builds it into its own game folder (paths.Layout: <out>/<slug>, darksun-<slug>.cfg,
+# its own cache, saves and gui) with its own shortcut (shortcut.TITLES). Games 3-8 (2e pdfs/adventure-series.md)
+# are new designs: whether they read a DS1/DS2 copy (source) is decided when they exist; until then they are
+# listed with build=False and never built.
+GAMES = (
+    {'slug': 'ds1', 'title': 'Dark Sun: Shattered Lands', 'source': 'ds1', 'build': True},
+    {'slug': 'ds2', 'title': 'Dark Sun: Wake of the Ravager', 'source': 'ds2', 'build': True},
+    # games 3-8: {'slug': 'ds3', 'title': ..., 'source': None or 'ds1'/'ds2', 'build': False}, one row each
+)
 GEMRB_DATA_NEEDS = ('GUIScripts', os.path.join('GUIScripts', 'demo'), 'demo',   # below paths.GEMRB_DATA
                     os.path.join('demo', 'dialog.tlk'), os.path.join('demo', 'override'))
 
@@ -180,9 +193,68 @@ def get_voices(dest, local=None):
         return False
 
 
+def child_args(a, game, source, other_opt, other_src):
+    """install.py arguments that build one game with the options of an all-games run."""
+    args = ['--game', game]
+    if source:
+        args += ['--source', source]
+    if other_src:
+        args += [other_opt, other_src]
+    for opt in ('gemrb', 'gemrb_archive', 'work', 'out', 'res', 'fluidsynth', 'voices'):
+        if getattr(a, opt):
+            args += ['--' + opt.replace('_', '-'), getattr(a, opt)]
+    for opt in ('no_fetch', 'no_verify', 'opl_music'):
+        if getattr(a, opt):
+            args.append('--' + opt.replace('_', '-'))
+    args += ['--stage', a.stage, '--shortcut' if a.shortcut else '--no-shortcut']
+    return args
+
+
+def install_all(a, ap, player):
+    """No --game: find every buildable game of GAMES and build each found one in its own install.py process (each
+    game sets paths' environment at import; a failure in one does not stop the next). Returns the exit code."""
+    import gamedirs
+    if a.source:
+        ap.error('--source needs --game; without --game give each game\'s folder as --ds1 / --ds2')
+    if a.shortcut is None:
+        a.shortcut = player
+    found = {}
+    for g in GAMES:
+        if not g['build']:
+            continue
+        if g['slug'] in (a.skip or ()):
+            print(f'{g["title"]}: skipped (--skip {g["slug"]})')
+            continue
+        src = getattr(a, g['source'], None) or gamedirs.detect(g['source'])
+        if src:
+            found[g['slug']] = src
+            print(f'{g["title"]}: found at {src}')
+        else:
+            print(f'{g["title"]}: not found (GOG or Steam); not built (give --{g["source"]} "<its folder>")')
+    if not found:
+        ap.error('no Dark Sun game found (GOG or Steam): give --ds1 and/or --ds2 "<its folder>"')
+    import gemrb_fetch          # once for all games: the children are given the result
+    a.gemrb = gemrb_fetch.ensure(a.gemrb, allow_fetch=not a.no_fetch, archive=a.gemrb_archive)
+    script = os.path.abspath(__file__)
+    failed = []
+    for slug, src in found.items():
+        g = next(g for g in GAMES if g['slug'] == slug)
+        other = next((o for o in found if o != slug), None)     # the other game: its portraits are offered too
+        print(f'=== {g["title"]} ({slug}) ===', flush=True)
+        r = subprocess.run([sys.executable, script] + child_args(
+            a, slug, src, f'--{other}' if other else None, found.get(other)))
+        if r.returncode:
+            print(f'{g["title"]}: FAILED (exit {r.returncode}); going on with the next game', flush=True)
+            failed.append(slug)
+    built = [s for s in found if s not in failed]
+    print(f'built: {", ".join(built) or "none"}' + (f'; failed: {", ".join(failed)}' if failed else ''))
+    return 1 if failed else 0
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--game', default='ds1', choices=sorted(KNOWN))
+    ap.add_argument('--game', choices=sorted(KNOWN))
+    ap.add_argument('--skip', action='append', choices=sorted(KNOWN), help='without --game: do not build this game')
     ap.add_argument('--source')
     ap.add_argument('--gemrb')
     ap.add_argument('--no-fetch', action='store_true')
@@ -205,6 +277,10 @@ def main(argv):
     if player:                     # a release: the game and its sources go to the per-user folder, not the release's
         a.out = a.out or paths.user_data_dir()
         a.work = a.work or os.path.join(paths.user_data_dir(), 'work')
+    if a.game is None:
+        sys.exit(install_all(a, ap, player))
+    if a.skip:
+        ap.error('--skip is for a run without --game')
     if a.shortcut is None:
         a.shortcut = player
     other = 'ds2' if a.game == 'ds1' else 'ds1'          # the other game: only its portraits are used
