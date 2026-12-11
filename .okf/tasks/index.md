@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at ee340bfb: **1417** untranslated GPL sites (no change since 410e1d2b); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 1db444b4: **4231** untranslated GPL sites (no change since a4a5d68e); 1079 conditions assumed true, 790 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
-* **Progress**: 900 of 1118 tasks done (+29 done, +31 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 901 of 1119 tasks done (+30 done, +32 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -31,7 +31,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Rules: level-up works for every DS class, multi-class and dual-class](rules-level-up-all-classes.md) - Level a PC of each DS class (fighter, gladiator, ranger, cleric, druid, preserver, thief, psionicist) and each multi-class combo through the real level-up screen, and fix what breaks. (P4, M)
 * [Thieves: BG-style stealth mode (Hide in Shadows / Move Silently), so backstab has an "unaware" target](thief-stealth-mode.md) - 2e backstab needs a target that is unaware of the thief. Athasian thieves have Move Silently and Hide in Shadows (Campaign Setting p167), which is what BG's stealth mode uses; GemRB already backstabs from that hidden state. Bring the stealth action to the darksun action bar. (P4, M)
 * [UI: DSRecord and DSActionBar both use window ID 79](ui-window-id-clash-79.md) - DSRecord.WIN_ID and DSActionBar.ABIL_ID are both 79; opening one while the other is up may fail to register ("Unable to register window 79"). Give one an unused ID and keep a list of the DS window IDs. (P4, S)
-* [Monster psionics: a monster stops using powers after its own Superior Invisibility](creature-psionic-invisible-stall.md) - Once a DS1 monster casts Superior Invisibility (162) on itself, its DSCOMBAT never draws or attacks again in GemRB; find why and make it keep fighting and using powers. (P5, M)
 * [Dialog portrait switching](dialog-portrait-switch.md) - Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker's dialog uses several, not only the speaker's main portrait. (P5, M)
 * [Difficulty: weapon breakage, build](difficulty-gear-degradation-build.md) - Build the 2e Dark Sun weapon breakage rule on Hard and Hideous: a wood/bone/stone/obsidian melee weapon that hits for maximum damage breaks 1 time in 20 into Broken Weapon, with a log message, in DS1 and DS2. (P5, M)
 * [Difficulty: smarter enemy tactics, build](difficulty-tactical-ai-build.md) - Build the Hard/Hideous enemy tactics the user picks in difficulty-tactical-ai as Difficulty-gated DSCOMBAT blocks, with scenarios at Hard/Hideous vs Balanced. (P5, L)
@@ -182,6 +181,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds1
 * [Translation gap: the remaining dialog cell tests (GETXY of other objects, computed bounds)](gap-cond-dialog-cell-rest.md) - After gap-cond-event-cell-dialogs, 64 DS1 TODO lines still compare gname[1]/[2]: cells read by GETXY of a non-party object (gname[8]/[12]) and bounds computed from lnum (gname[1] < lnum[0] - 1). (P5, M, from gap-cond-event-cell-dialogs)
+
+### upstream
+* [GemRB upstream: See(NearestEnemyOf(Myself)) is false for an invisible sender](upstream-see-myself-invisible.md) - GemRB's See() resolves its object with GA_NO_HIDDEN and the Myself filter applies it to the sender itself (ValidTarget, no checker), so an invisible creature loses Myself and See(NearestEnemyOf(Myself)) never fires. Check on stock BG2 and offer a fix if it reproduces. (P7, M, from creature-psionic-invisible-stall)
 
 ## Done
 
@@ -745,6 +747,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Chargen cleanups: dead branch, voice by sex, finalizer side effect, skill caps](chargen-cleanups.md) - Small issues in the chargen code: an unreachable "not yet wired" branch, every PC gets the male001 voice, FinalizePC sets a global difficulty var, and thief skills have no per-skill cap. (P5, S)
 * [Scenario click_far_object fails "PC not adjacent to statue" under load](click-far-object-flaky.md) - click_far_object failed 1 of 3 full harness --all -j4 runs on 2026-12-03: step 9 py assertion "PC not adjacent to statue: (3012,4350)", the PC ended ~410 px south of the statue (3012,3939). (P5, S)
 * [Harness click fails with "target is off screen" under -j4 load](click-off-screen-under-load.md) - door_stuck and pickup_pile each failed once in --all -j4 on 2026-12-03 (passed on rerun) with "click: the target is off screen": the view had not reached the target when the click step aimed. (P5, S)
+* [Monster psionics: a monster stops using powers after its own Superior Invisibility](creature-psionic-invisible-stall.md) - Once a DS1 monster casts Superior Invisibility (162) on itself, its DSCOMBAT never draws or attacks again in GemRB; find why and make it keep fighting and using powers. (P5, M)
 * [Creatures with a psionic set use their powers](creature-psionic-sets.md) - DS1 monsters with a psionic set (+0x46: Psurlons, Screamer Beetle, Blind One, ...) get the set's DSPS powers and use them in combat, once psionic powers have effects. (P5, L)
 * [Creatures with a psionic set use their powers in combat](creature-psionic-use.md) - DS1 monsters with a psionic set (+0x46: Psurlons, Screamer Beetle, Blind One, ...) get the sets powers and PSPs, and DSCOMBAT picks a power by the sets weighted list as DS does. (P5, M)
 * [Drop redundant !RandomNum checks from exclusive reply cases](dialog-random-negation-prune.md) - exclusive_alts adds !RandomNum(n,j) for every earlier case, even next to RandomNum(n,k) with the same n, which already implies them; pruning them shrinks the .d files. (P5, S)
