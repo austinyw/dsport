@@ -15,7 +15,7 @@ import GemRB
 import DSUIMix
 from GUIDefines import *
 
-WIN_ID = 81            # not 77-80 (DSUIMix test, DSPortraitColumn, DSRecord/DSSpellbook/DSABIL, DSMENU)
+WIN_ID = DSUIMix.WINDOW_IDS["DSKEYS"]
 ALIAS = "DSKEYS"
 YELLOW = {'r': 255, 'g': 230, 'b': 40}
 TEXT = {'r': 255, 'g': 166, 'b': 0}
@@ -150,8 +150,8 @@ def ShowList():
 	k.SetFlags(IE_GUI_BUTTON_NO_IMAGE, OP_OR)
 	k.OnPress(CloseList)
 	k.SetHotKey('k', 0, False)
+	# no return value: as a keymap callback, GemRB logs "Unhandled return type" for anything but None
 	print("[DSHotkeys] key list: %d keys" % len(keys))
-	return win
 
 
 def CloseList():
