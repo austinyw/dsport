@@ -1,0 +1,38 @@
+{
+  "name": "use_register_other",
+  "about": "gname[8] in an object-trigger handler is the object the trigger fired on (task gap-cond-register-is-object; yuan-ti dsun-exe-reference 'Trigger lists': the checks put the target in 37B7:0003 = gname[8]). D1RG28's init registers one USE handler (GPL 124@0x0ded) on 15 wheels; it does SET_OTHER(gname[8]) and switches on gname[12] to pick the wheel. Before, gname[8] was unknown, every case body was skipped and a click on a wheel did nothing; now each wheel's copy knows its object: the broken wheel 1311 (no other party nearby) prints 'The wheel is broken.' (dialog S1248710).",
+  "start": {
+    "area": "D1RG28",
+    "pos": [
+      2264,
+      2960
+    ]
+  },
+  "watch": [
+    "TU1311",
+    "UW1311"
+  ],
+  "timeout": 40,
+  "steps": [
+    {
+      "until": "Global(\"TU1311\",\"GLOBAL\",1)",
+      "timeout": 5000
+    },
+    {
+      "expect": "Global(\"TU1311\",\"GLOBAL\",1)",
+      "label": "D1RG28 init registered wheel 1311's USE handler"
+    },
+    {
+      "click": [
+        2272,
+        2888
+      ]
+    },
+    {
+      "dialog": "S1248710"
+    },
+    {
+      "shot": "wheel_broken"
+    }
+  ]
+}

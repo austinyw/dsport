@@ -401,6 +401,7 @@ def start(args):
     print(f'VENV {paths.VENV}')
     print_build_need(touches, slug in tasks)
     print_read_first(slug)
+    print_task_brief(wt, slug)
     for lay in (paths.DS1, paths.DS2):
         try:
             note = seed_work(wt, lay)
@@ -442,6 +443,18 @@ def print_read_first(slug):
             print(line)
     except Exception as e:
         print(f'READ FIRST unavailable ({type(e).__name__}: {e}): run tools/kb.py --for-task {slug}')
+
+
+def print_task_brief(wt, slug):
+    """The claimed task's actionable sections (kb.task_brief), so the worker needn't read its task file whole.
+    Never fails start."""
+    rel = f'.okf/tasks/{slug}.md'
+    try:
+        import kb
+        for line in kb.task_brief(os.path.join(wt, rel), rel):
+            print(line)
+    except Exception as e:
+        print(f'TASK brief unavailable ({type(e).__name__}: {e}): read {rel}')
 
 
 def _build_cmd(lay):

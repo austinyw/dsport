@@ -95,18 +95,18 @@ def SetFullScreen(on):
 
 
 # Difficulty (task difficulty-settings): the DS levels on GemRB's options slider ("Difficulty Level" 0-4,
-# difflvls.2da column = slider + 1; tools/difficulty.py LEVELS: sliders 0 and 1 are both DS Easy).
+# difflvls.2da column = slider + 1; tools/difficulty.py LEVELS: slider 0 is Story, 1 Easy).
 # GemRB.SetVar applies it at once (it calls UpdateActorConfig, which re-reads the slider). It is stored in
 # the cfg, not by GemRB.SaveConfig: that writes gem-darksun.ini into the game folder, which every harness
 # run shares and which would shadow the build's darksun.ini from then on; a cfg key has priority over the
 # game ini at start (Interface::InitializeVarsWithINI skips variables the cfg already set).
-DIFFICULTIES = (("Easy", 1), ("Balanced", 2), ("Hard", 3), ("Hideous", 4))
+DIFFICULTIES = (("Story", 0), ("Easy", 1), ("Balanced", 2), ("Hard", 3), ("Hideous", 4))
 
 
 def DifficultyIndex():
 	"""The DIFFICULTIES row of the current slider."""
 	slider = _int(GemRB.GetVar("Difficulty Level"), 2)
-	return max(i for i, (_, s) in enumerate(DIFFICULTIES) if s <= max(slider, 1))
+	return max(i for i, (_, s) in enumerate(DIFFICULTIES) if s <= max(slider, 0))
 
 
 def DifficultyName():
@@ -119,6 +119,30 @@ def NextDifficulty():
 	GemRB.SetVar("Difficulty Level", slider)
 	print("[DSOptions] difficulty %s (slider %d)" % (name, slider))
 	return WriteCfg({"Difficulty Level": slider})
+
+
+# Volumes (task options-sound-volume-rows): GemRB's "Volume SFX" and "Volume Music" (0-100), stepped
+# 0/25/50/75/100 and stored in the cfg like the difficulty (a cfg key wins over the game ini at start).
+# SFX applies at once (AudioSettings reads "Volume SFX" for every sound it plays); the playing music
+# needs GemRB.UpdateVolume(1) (GEM_SND_VOL_MUSIC), as GUIOPT's music slider does.
+VOLUMES = (0, 25, 50, 75, 100)
+VOLUME_VARS = ("Volume SFX", "Volume Music")
+
+
+def Volume(var):
+	return _int(GemRB.GetVar(var), 100)
+
+
+def NextVolume(var):
+	"""Step `var` to the next of VOLUMES (wrapping; a value between steps goes up to the next), apply and
+	store it. Returns whether it was stored."""
+	cur = Volume(var)
+	vol = next((v for v in VOLUMES if v > cur), VOLUMES[0])
+	GemRB.SetVar(var, vol)
+	if var == "Volume Music":
+		GemRB.UpdateVolume(1)
+	print("[DSOptions] %s %d" % (var, vol))
+	return WriteCfg({var: vol})
 
 
 def DesktopSize():
