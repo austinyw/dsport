@@ -43,6 +43,10 @@ import sys
 
 ROUND = 6                       # seconds
 MAX_LEVEL = 9
+# The projectile every ranged weapon header fires (items.ext_header: field = value + 1): its own projectl.ids row
+# and a plain single-target PRO (weapon_pro). Before, the field 2 pointed at row 1,
+# the first area projectile (DSPB040), so a missile hit like a burst. Inertial Barrier's opcode 83 names it.
+WEAPON_PRO = ('DSPWEAPN', 200)
 # GemRB opcode 12 damage types (param2 high word); DS element bits (spell +0x13) map to the first that fits
 DMG = {'crushing': 0, 'acid': 0x10000, 'cold': 0x20000, 'electricity': 0x40000, 'fire': 0x80000,
        'poison': 0x200000, 'magic': 0x400000, 'slashing': 0x1000000}
@@ -519,9 +523,9 @@ PSIONICS = {
     141: ('Project Force', INNATE, 1, 200, False, lambda L: [dmg(1, 6, kind='crushing')]),     # no save
     142: ('Ballistic Attack', INNATE, 1, 90, False, lambda L: [dmg(1, 6, kind='crushing')]),   # no save
     143: ('Control Body', INNATE, 1, 200, False, lambda L: [cond(5, 5 * ROUND, 'poison')]),  # Charmed 5 rounds
-    # Inertial Barrier: Protection from Missiles (28) stops every missile attack (80F5:14E5); GemRB has no such
-    # stop for weapon projectiles: AC +10 against missiles (opcode 0, type 2)
-    144: ('Inertial Barrier', INNATE, 1, -1, False, lambda L: [buff(0, HOUR, p1=10, p2=2)]),
+    # Inertial Barrier: Protection from Missiles (28) stops every missile attack (80F5:14E5): opcode 83
+    # (Protection:Projectile) against the one projectile every ranged weapon fires (WEAPON_PRO)
+    144: ('Inertial Barrier', INNATE, 1, -1, False, lambda L: [buff(83, HOUR, p2=WEAPON_PRO[1])]),
 }
 
 
@@ -660,6 +664,15 @@ def projectiles(game='ds1'):
     return out
 
 
+def weapon_pro():
+    """PRO V1.0 single-target missile for WEAPON_PRO: type 2, speed 20, no BAM; 0x300 bytes like pro(), since
+    GemRB's PROImporter seeks to 0x1AC (a 0x100 file logs "Invalid seek position 428")."""
+    b = bytearray(0x300)
+    b[0:8] = b'PRO V1.0'
+    struct.pack_into('<HH', b, 0x08, 2, 20)
+    return bytes(b)
+
+
 def pro(shape, size, rounds=0):
     """PRO V1.0 area projectile (0x300 bytes, GemRB PROImporter layout)."""
     b = bytearray(0x300)
@@ -781,6 +794,9 @@ def write(ovr, strref, game='ds1'):
     for i, (name, shape, size, rounds) in enumerate(projectiles(game), 1):
         open(os.path.join(ovr, name + '.PRO'), 'wb').write(pro(shape, size, rounds))
         rows.append(f'{i} {name}')
+    assert len(rows) <= WEAPON_PRO[1], 'area projectiles reach the weapon projectile row'
+    rows.append(f'{WEAPON_PRO[1]} {WEAPON_PRO[0]}')
+    open(os.path.join(ovr, WEAPON_PRO[0] + '.PRO'), 'wb').write(weapon_pro())
     open(os.path.join(ovr, 'projectl.ids'), 'w').write('\n'.join(rows) + '\n')
     open(os.path.join(ovr, 'damage.2da'), 'w').write(damage_2da())
     open(os.path.join(ovr, 'cgtable.2da'), 'w').write(cgtable_2da())
@@ -1099,7 +1115,8 @@ def selftest():
     check('Control Body: charm 5 rounds, save vs death/poison, one actor',
           [(e['op'], e['save']) for e in heads[0][2]][-1] == (5, SAVE['poison']) and heads[0][3:5] == (1, 1))
     _k, _l, heads = parse(spl(144, 1, 2, 'psi'))
-    check('Inertial Barrier: on the caster', heads[0][3] == 5)
+    check('Inertial Barrier: on the caster, opcode 83 against the weapon projectile',
+          heads[0][3] == 5 and [(e['op'], e['p2']) for e in heads[0][2]][-1:] == [(83, WEAPON_PRO[1])])
     _k, _l, heads = parse(spl(147, 1, 2, 'psi'))
     check('Life Draining: 1d6 on the target at reach 5, then 1d6 max HP on the user, DS1 hit effects',
           [(e['op'], e['target'], e['n'], e['sides']) for e in heads[0][2]] == [(12, 2, 1, 6), (18, 1, 1, 6)] and
