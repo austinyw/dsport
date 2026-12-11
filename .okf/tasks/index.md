@@ -6,14 +6,13 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at a7b2cf53: **1374** untranslated GPL sites (no change since 1982a173); 468 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 276, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 1982a173: **4153** untranslated GPL sites (no change since b126beb7); 1048 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 966, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 929 of 1144 tasks done (+58 done, +57 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at d138c017: **1348** untranslated GPL sites (-26 since a7b2cf53); 468 conditions assumed true, 325 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 274, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at a7b2cf53: **4153** untranslated GPL sites (no change since 1982a173); 1048 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 966, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
+* **Progress**: 930 of 1145 tasks done (+59 done, +58 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
 * [bafbuild: check side-IF Continue() blocks for instant writes that tested triggers read](bafbuild-side-if-instant-writes.md) - Side-IF blocks (InitBuilder.side_body) are Continue() blocks too; SIDE_STOP keeps SET out, but REQUEST-made actions such as SetGlobal("AL<n>") or ChangeEnemyAlly are instant and could flip later blocks the same way prefixes did. (P3, S)
-* [Cap parallel Stage A build workers by free commit memory](build-pool-commit-cap.md) - Several build_ds2.py/build_game.py Stage A runs at once (8 pool workers of 0.8-1.8 GB each) exhaust the 96.7 GB commit limit and crash harness gemrb.exe runs with 0xC0000409. (P3, S)
 * [Suite: creature_spell_pick crashes or times out on DSBOUT = 2 under harness.py --all -j4](creature-spell-pick-flaky-j4.md) - In parallel runs the arena bout scenario sometimes crashes at start (0xC0000005) or the bout does not end within the UNTIL timeout. (P3, S)
 * [Difficulty: a fifth, easiest level "Story" (Hideous mirrored)](difficulty-story-mode.md) - GemRB has five difficulty levels and the port uses four (GemRB 1 and 2 are both Easy). Make GemRB level 1 a new Story level that mirrors Hideous in the other direction, in tools/difficulty.py, the Options slider, scripts and scenarios. (P3, M)
 * [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M)
@@ -179,6 +178,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### other
 * [Beasthead Giant: the 2e save vs spells that negates psionic attacks](beasthead-giant-psionic-save.md) - MC p46 gives the Athasian giants (desert, plains, beasthead) a save vs spells that totally negates any psionic attack; GemRB has no per-attack save protection, so pick an approximation (or none) for DS2's Beasthead Giant. (P6, S, from monster-psionic-immunity-books)
 * [Music: apply the macOS FluidSynth check result](music-gm-macos-apply.md) - Once the user has run the macOS check of music-gm-macos, compare the Mac render against a Windows GeneralUser render, update README and the music concept, and add a Homebrew-prefix fallback to find_fluidsynth if the Mac build did not find fluidsynth. (P5, S, from music-gm-macos)
+* [Limit Stage A/B build pools machine-wide with a named semaphore](build-pool-machine-semaphore.md) - The free-commit cap in build_game.pool_workers reads free memory once per pool; builds that open pools together all see the same free commit and still overcommit. (P3, S, from build-pool-commit-cap)
 
 ## Done
 
@@ -400,6 +400,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Board: a needs-user task whose dependencies are not done shows as blocked](board-needs-user-waits-on-deps.md) - upstream-trigger-override-false-alarm-submit sat under "Needs the user" although its work task (no branch, no drafts yet) is still open. okf_tasks.bucket now puts a needs-user task with unfinished depends_on under Blocked. (P3, XS)
 * [Board: mark the seven merged tasks left at in-progress as done](board-stale-in-progress.md) - Seven tasks were merged into main with task_state: in-progress and no claim held them, so the board showed them as stalled work. (P3, S)
 * [Measure concurrent builds; cap heavy stages machine-wide only if it helps](build-concurrency-cap.md) - With unattended workers several worktree builds and main's background rebuild overlap. Measure wall time and peak memory for 1, 2 and 4 builds at once and add a counting lock for Stage A only if queuing beats running side by side. (P3, S)
+* [Cap parallel Stage A build workers by free commit memory](build-pool-commit-cap.md) - Several build_ds2.py/build_game.py Stage A runs at once (8 pool workers of 0.8-1.8 GB each) exhaust the 96.7 GB commit limit and crash harness gemrb.exe runs with 0xC0000409. (P3, S)
 * [Build size](build-size.md) - The build is 1.2 GB of uncompressed TIS. (P3, M)
 * [Buildstamp: include build_ds2.py and track GUI changes in baseline](buildstamp-ds2-and-gui-baseline.md) - buildstamp.build_modules misses tools/build_ds2.py (so session.py says BUILD not needed and --ds2 misses edits), and mainbuild.baseline_current ignores gemrb/GUIScripts changes before Stage B finishes. (P3, S)
 * [Chargen screens: abilities, proficiencies and thief skills](chargen-abilities-skills.md) - Implement DS1 ability rolling (best of 4 x 4d4+4 + racial mod) with BG2 redistribution, weapon proficiency selection, and thief skill point allocation. (P3, M)

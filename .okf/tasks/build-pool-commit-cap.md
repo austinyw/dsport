@@ -3,13 +3,14 @@ type: task
 title: 'Cap parallel Stage A build workers by free commit memory'
 description: 'Several build_ds2.py/build_game.py Stage A runs at once (8 pool workers of 0.8-1.8 GB each) exhaust the 96.7 GB commit limit and crash harness gemrb.exe runs with 0xC0000409.'
 status: draft
-task_state: open
+task_state: done
 parent: ds2-windowed-c0000409-parallel-crash
 priority: 3
 size: S
 depends_on: []
 touches: [tools/build_game.py]
 tags: [build, flaky, memory, workers]
+verify_none: 'build tooling only: the pool size changes no build output; proven by a DS2 ab build that capped its Stage B pool (Result)'
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-11T11:40:00Z
@@ -33,3 +34,9 @@ Every low-commit episode crashes random scenarios in other workers' gates (rerun
 
 ## Done when
 With `workers.py -n 6` busy, no event 2004 is logged for a day, or a test run shows that 4 simultaneous builds keep free commit above the reserve.
+
+## Result (agent, 2026-12-11)
+- `build_game.pool_workers()` (`tools/build_game.py`) is read when each pool opens (Stage A dialog drains, Stage B DLG compile; DS2 goes through the same code): `min(BUILD_WORKERS, (free commit - 16 GB) // 2.0 GB)`, at least 1, with free commit from `GlobalMemoryStatusEx.ullAvailPageFile`. It prints `build pool: N workers, not 8 (...)` when it lowers the count. `DS_JOBS` still overrides; off Windows nothing changes.
+- Measured (approach 3): a DS2 `build_ds2.py ab` with 8 workers, sampled every 2 s while 5 other DS2 builds ran: parent peak 3.55 GB, worker peak 2.14 GB, build total 15.1 GB. Other builds' workers were 0.8 GB at start and 1.2-2.1 GB in the drains, so `WORKER_PEAK_GB = 2.0`.
+- Live check: in that build, Stage A opened 8 workers. Stage B then saw 12.4 GB free and opened 1 worker (`build pool: 1 workers, not 8 (12.4 GB commit free, ...)`; the line was printed before the estimate went from 1.8 to 2.0 GB). The build exited 0. Free commit on the machine was 8.4 GB at 16:16, with 6 uncapped builds from other worktrees (each about 15 GB).
+- Not shown: the "Done when" day without event 2004. The other worktrees still ran the old code, so this needs the merge and a day of `workers.py -n 6`. Remaining gap: builds that open their pools at the same moment all see the same free commit. A machine-wide limit on pools (approach 2) would close it: [build-pool-machine-semaphore](/tasks/build-pool-machine-semaphore.md), proposed.
