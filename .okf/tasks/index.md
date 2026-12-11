@@ -6,13 +6,12 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 5bd7c595: **1417** untranslated GPL sites (-74 since d9c88a3e); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
+* **DS1** at a8383b80: **1417** untranslated GPL sites (no change since 5bd7c595); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 5bd7c595: **4209** untranslated GPL sites (-3 since d9c88a3e); 1101 conditions assumed true, 799 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 829, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 862 of 1077 tasks done (+116 done, +115 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 863 of 1078 tasks done (+117 done, +116 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
-* [Suite: follow_order times out on FTNEAR under harness.py --all -j4](follow-order-flaky-under-load.md) - Mow does not reach the party within the UNTIL timeout when the full suite runs in parallel; the scenario passes alone. (P2, S)
 * [DS2: BCS scripts still over 2 MB after the side-block change (DS438/467/434/433, D2RG3E/3D/32, DS562, DS73/156/194x)](ds2-bcs-size-remaining.md) - ds2-bafbuild-sequential-if-unroll fixed the 2^N unroll of plain IF runs (DS406..429, DS523), but 13 DS2 BCS still exceed 2 MB, driven by other patterns (budget-cut units with many creature-state literals in GPL 245/246, area init paths). (P4, M)
 * [DS2 travel: walking into an exit drops its dialog actions](ds2-exit-walk-in.md) - Walking into D2RG01 Exit0 (MoveToPoint) opens S0304D5A but transition 15's actions (LeaveAreaLUA, gflag[83], gnum[22]) never run and object 3508's encounter dialog S045D078 opens next; a click on the exit works. Find why and make walking in work, as in the original game. (P4, S)
 * [DS2 Exists("DS<oid>"[rect]) on a scenery object is always false](ds2-scenery-exists-rect.md) - Box tests on an object that is only an info point (no actor, e.g. 1002 in D2RG33: 83 Exists("DS1002"[2928.0.6144.4704]) lines) can never match, since no actor carries its name. Fold them with bafbuild.scenery_ids and the placement position, as the presence guard now is. (P4, S)
@@ -152,6 +151,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: remaining engine-computed gnum conditions (14 sites)](gap-cond-gnum-leftovers.md) - After COUNT_CREATURES = 0, 14 condition sites on gnum[62]/[85] (after a cull loop), gnum[27], gnum[58], gnum[51], gnum[97..100] still assume true; plus 1 arithmetic site (lnum += sum of lflags). (P4, M, from gap-cond-engine-gnum)
 * [Area init: queued actions lost on the harness arrival (instant SetGlobals stick)](init-queue-lost-on-arrival.md) - On the first arrival in D1RG1E the init block set its instant SetGlobals (DS_AREA, GN095 = 0) but its queued actions (IncrementGlobal, CreateCreature x6) never ran; rerunning the init in the settled area works. Harness artefact or real play bug? (P3, S, from gap-cond-engine-gnum)
 * [Monster psionics: a monster stops using powers after its own Superior Invisibility](creature-psionic-invisible-stall.md) - Once a DS1 monster casts Superior Invisibility (162) on itself, its DSCOMBAT never draws or attacks again in GemRB; find why and make it keep fighting and using powers. (P5, M, from creature-psionic-use)
+* [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M, from follow-order-flaky-under-load)
 
 ### ds2
 * [Find what fills the magenta slots of DS2 region palettes (D2RG3D automap pictures)](ds2-automap-magenta-slots.md) - D2RG3D's PAL is magenta in 48..55 and 80..93, and its automap pictures 21625/21626/21650/21651 use 48..55, so the port draws magenta there; find the runtime source of those colours. (P8, S, from ds2-automap-capture-check)
@@ -299,6 +299,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Faster builds](faster-builds.md) - Find where tools/build_game.py spends its time (a worktree build took 5 min 15 s on 2026-11-27; the docs say ~70 s) and speed it up. (P2, M)
 * [FIGHT: start combat at a cell](fight-combat-start.md) - Translate FIGHT (combat at the precomputed tile) instead of mapping it to Enemy() on the speaker. (P2, M)
 * [session.py finish queues a main rebuild only for build or scenario changes](finish-rebuild-scope.md) - A merge that changes only workflow tooling, docs or tasks no longer starts mainbuild.py; build inputs queue a build, tests/ and the harness queue a baseline. (P2, S)
+* [Suite: follow_order times out on FTNEAR under harness.py --all -j4](follow-order-flaky-under-load.md) - Mow does not reach the party within the UNTIL timeout when the full suite runs in parallel; the scenario passes alone. (P2, S)
 * [Worker follow-ups land as proposed, not in the ready queue](followup-inbox.md) - 477 of 581 tasks were filed by another task, chains run 12 deep and drift off the port; make worker-filed follow-ups unclaimable until the user promotes them. (P2, S)
 * [Freed prisoner (319) can be talked to only after a delay](freed-prisoner-talk-delay.md) - Bug (user-confirmed twice): after freeing the prisoner, the CLONEd 319 cannot be talked to for a few seconds. (P2, S)
 * [Fullscreen and switching fullscreen/windowed](fullscreen-toggle.md) - The game runs fullscreen, and switching between fullscreen and windowed keeps the display, GUI and mouse working. (P2, S)
