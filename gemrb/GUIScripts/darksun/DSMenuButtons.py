@@ -29,7 +29,7 @@ COL_W = 120            # mockup A: the menu column's width (one button per row)
 BOTTOM = 230           # DSPortraitColumn.BOTTOM: the bottom panel's height, left free
 TOP = 16               # first button's top
 ICON, GAP = 68, 6      # DSActionBar's icon size and gap (uimixui.BTN)
-SLOT_BOX = 11100
+SLOT_BOX = DSUIMix.SLOT_BOX
 REST_CHECKS = 15       # the stock GUI rest's RestChecks (GUICommonWindows.RealRestPress; Area 1, Scattered 2)
 BOX_BASE = 20          # the slot box under button i (a labelled button): BOX_BASE + i
 # (key, icon, label for a missing icon, tooltip, (module, function))
@@ -67,6 +67,8 @@ def Rest():
 	hp 0 heals fully, as GemRB's GUI rest. DS1 areas refuse it outside fire rings (rest-fire-rings-healing)."""
 	import GUICommonWindows
 	GUICommonWindows.CloseTopWindow()
+	import DSSpellbook
+	DSSpellbook.SetupPartySlots()   # a level raised since the last call gets its slots before the rest refills them
 	info = GemRB.RestParty(REST_CHECKS, -1, 0)
 	if info["Error"]:
 		GemRB.DisplayString(info["ErrorMsg"], ColorRed)
@@ -122,14 +124,7 @@ def Open():
 		x = x0 + (i % cols) * (ICON + GAP)
 		y = TOP + (i // cols) * (ICON + GAP)
 		if icon == SLOT_BOX or not DSUIMix.HasIcon(icon):
-			# the slot box is hollow, and Button::HitTest misses a click on a transparent pixel of the up
-			# frame: the box goes on an event-ignoring button under a picture-less one that takes the clicks
-			box = win.CreateButton(BOX_BASE + i, x, y, ICON, ICON)
-			box.SetFlags(IE_GUI_VIEW_IGNORE_EVENTS, OP_OR)
-			DSUIMix.Icon(box, SLOT_BOX)
-			btn = win.CreateButton(i, x, y, ICON, ICON)
-			btn.SetFlags(IE_GUI_BUTTON_NO_IMAGE, OP_OR)
-			btn.SetText(label)
+			btn = DSUIMix.LabelledBox(win, i, BOX_BASE + i, x, y, ICON, ICON, label)   # a hollow box: see there
 		else:
 			btn = win.CreateButton(i, x, y, ICON, ICON)
 			DSUIMix.Icon(btn, icon)

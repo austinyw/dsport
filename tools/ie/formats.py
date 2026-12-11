@@ -474,6 +474,7 @@ FX_NO_BACKSTAB = 0x124        # Protection:Backstab; param2 1 sets IE_DISABLEBAC
 FX_REGENERATE = 0x62          # State:Regenerating; param2 3 (RPD_SECONDS): 1 hp every param1 seconds
 FX_PROT_OPCODE = 0x65         # Protection:Opcode; param2 = the opcode it blocks
 FX_PROT_WEAPONS = 0x78        # Protection:Weapons; param2 0: blocks weapons of enchantment <= param1
+FX_PROT_SECTYPE = 0xCD        # Protection:SecondaryType; param2 = the SPL secondary type (header 0x27) it blocks
 # CRE resist bytes (v1.0 header)
 RES_FIRE, RES_COLD, RES_ELEC, RES_ACID, RES_MAGIC = 0x59, 0x5A, 0x5B, 0x5C, 0x5D
 RES_MFIRE, RES_MCOLD, RES_SLASH, RES_CRUSH, RES_PIERCE, RES_MISSILE = 0x5E, 0x5F, 0x60, 0x61, 0x62, 0x63

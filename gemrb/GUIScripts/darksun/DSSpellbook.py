@@ -84,9 +84,20 @@ def SetupSlots(pc):
 	return raised
 
 
+def SetupPartySlots():
+	"""SetupSlots for every party member: at Game.EnterGame (a save from before the slots were set) and before a GUI
+	rest (DSMenuButtons, DSStore), so a level raised since (no level-up screen sets slots in the port yet) has its
+	slots when the rest refills the memorised copies (task pc-spell-slots-chargen-levelup)."""
+	for pc in range(1, GemRB.GetPartySize() + 1):
+		raised = SetupSlots(pc)
+		if raised:
+			print("[DSSpellbook] PC %d slots %s" % (pc, sorted(raised.items())))
+
+
 def Slots(pc, spelltype, level):
 	"""-> the PC's slots of that book and level with the Wisdom bonus, 0 when its classes give none there:
-	a pregen fighter reports priest slots of level 1 too (Gerakis 3), which no class of his grants."""
+	a CRE built before pc-spell-slots-chargen-levelup has the demo protagon.cre's priest slot of level 1, which
+	no class of a fighter grants (pregens.clear_slots now clears it)."""
 	if ClassSlots(pc).get((spelltype, level), 0) < 1:
 		return 0
 	return GemRB.GetMemorizableSpellsCount(pc, spelltype, level, 1)
@@ -343,8 +354,5 @@ def Install():
 	"""DSUIMix.Install (Game.EnterGame): this module answers for GUIMG and GUIPR."""
 	sys.modules["GUIMG"] = sys.modules[__name__]
 	sys.modules["GUIPR"] = sys.modules[__name__]
-	for pc in range(1, GemRB.GetPartySize() + 1):
-		raised = SetupSlots(pc)
-		if raised:
-			print("[DSSpellbook] PC %d slots %s" % (pc, sorted(raised.items())))
+	SetupPartySlots()
 	print("[DSSpellbook] installed as GUIMG and GUIPR")
