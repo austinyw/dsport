@@ -3,7 +3,7 @@ type: task
 title: 'Raise Dead: DS1 costs 1 CON per raise, and CON caps the raises'
 description: 'In DS1 each successful raise costs the raised character 1 point of Constitution, and Constitution limits how often a character can be raised. The port has no raise spell yet; BG2''s costs no CON.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 4
 size: M
 parent: rules-ds-vs-bg2-audit
@@ -89,3 +89,5 @@ Reasons: Verifier fail 1 asked for one of two fixes for `raise_dead_con`, and ne
 - check-followups: pass - The only task the branch files is `.okf/tasks/raise-dead-caster.md` (giving a caster or healer the spell), which the user's 2026-12-06 decision asked for ("file that if it is missing"); the earlier `raise-free-wyrm-genie` split is gone, and the chamber work is now done in this task.
 
 **Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
+
+**Answer (user, 2026-12-10):** the `ForceSpellRES("DSSP136",...)` stand-in in `raise_dead_con` is accepted until [raise-dead-caster](/tasks/raise-dead-caster.md) gives the player a real way to cast the spell. That task must then switch `raise_dead_con` to the real cast path. Merge this task.
