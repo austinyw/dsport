@@ -7,7 +7,7 @@ task_state: proposed
 priority: 4
 size: S
 parent: ds1-canyon-edges-upside-down
-depends_on: [ds1-canyon-edges-upside-down]
+depends_on: []
 touches: [tools/dsimg.py]
 tags: [ds1, art, areas, test]
 generated:
