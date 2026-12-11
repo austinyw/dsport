@@ -3,7 +3,7 @@ type: task
 title: 'DS1: TELEPORT back from storage issued by another area''s script cannot find the actor'
 description: 'MoveGlobal/Activate of a stored (hidden) object from a script in a different area finds nothing in GemRB.'
 status: draft
-task_state: open
+task_state: done
 parent: gap-teleport-storage-return
 priority: 5
 size: M
@@ -39,6 +39,7 @@ A scenario for object 75's return to D1RG0A passes and `harness.py --all` passes
 - Step 1 (list): in area BAFs the storage/return pairs are same-area (0B, 29) or have the return in a dialog (area unknown at build time: 1297 stored by D1RG09 exits, returned to D1RG1E by the region-29 dialog G134004E; 28, 32, 144, 192 and others are returned by dialogs too), so the fix is global rather than per site.
 - GPL 62@0x1328 itself (and 0x1303 for 19) is not in the build: handler 3 of object 1297 never translates COMPARE(gnum[49]) cases 2/3. The return there is of the arena helper CLONE'd at 0x0698 in D1RG0A, not of the D1RG1F original. Filed [handler-1297-compare-cases](/tasks/handler-1297-compare-cases.md) (proposed). The scenario's return step therefore runs the translator's actions for that site with `ExecuteString` (the storage is the real init path).
 - TODO sites (`todo_summary.py`): DS1 1491 before (main, verifier's run) → 1491 after (this worktree); delta 0.
+- Full suite (2026-12-10, after a fresh `build_game.py`): `harness.py --all` 187/188; `follow_order` (Mow, D1RG27; no storage TELEPORT involved) failed its -j4 run and rerun, then passed alone (`harness.py follow_order` rc 0), so it is load timing, not this change. `session.py gate --build`: DS1 and DS2 (12/12) passed, "finish precheck passed".
 - Verifier fail 1 answered (2026-12-10): no stored-object return in the build runs from another area. A scan of every dialog `Activate("DSn")` + `MoveGlobal` whose object is placed outside the dialog's region found 27 rows: G134004E (1297), S00387F0 (87) and S162822A/S193* (140, 144, 38; placed nowhere and never stored). G134004E's speaker is Hototo (DS198), created only in D1RG09 by S133EA01, the same area as Sensor1297, so its return is same-area and passes on main too (it cannot show this fix). S00387F0's return branch needs `InMyArea("DS87")` + `IsActive("DS87")` in D1RG2A, so it moves an active follower, not a stored one. "Done when" now says object 75's real return waits on handler-1297-compare-cases.
 - Edge: the hide now lands when the object runs its own queue (same tick or the next; after a dialog that freezes scripts).
 
