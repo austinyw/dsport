@@ -86,7 +86,7 @@ def SetupSlots(pc):
 
 def SetupPartySlots():
 	"""SetupSlots for every party member: at Game.EnterGame (a save from before the slots were set) and before a GUI
-	rest (DSMenuButtons, DSStore), so a level raised since (no level-up screen sets slots in the port yet) has its
+	rest (DSMenuButtons, DSStore), so a level raised outside DSLevelUp (whose Done sets them: a script, the console) has its
 	slots when the rest refills the memorised copies (task pc-spell-slots-chargen-levelup)."""
 	for pc in range(1, GemRB.GetPartySize() + 1):
 		raised = SetupSlots(pc)
