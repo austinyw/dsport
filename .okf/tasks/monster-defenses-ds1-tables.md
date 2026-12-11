@@ -3,7 +3,8 @@ type: task
 title: 'DS1 monster defenses from DSUN.EXE tables: weapon limits, resistances, MR, regeneration, immunities'
 description: 'Convert DS1 creature-type resistance rows and ability bits plus character record +0x29 magic resistance into CRE resist bytes and effects (0x78, 0x62, 0x65), so DS1 monsters need +N weapons and resist as in the original.'
 status: draft
-task_state: in-progress
+task_state: done
+verify: [ds1_shadow_weapon_immunity]
 parent: monster-immunities-from-pdfs
 priority: 3
 size: M
@@ -36,3 +37,5 @@ or defense effects). The DS1 numbers win over the books ([Dark Sun way or GemRB 
 
 ## Done when
 DS1 CREs carry the table defenses, the scenario passes, the concept's DS1 rows say "applied".
+
+**Result (agent, 2026-12-10):** `ds1_defenses` in `tools/actors.py` turns the DS1 type tables, ability bits (5 charm/hold, 9 Stuck, 17 regeneration), race 9 undead and record +0x29 MR into CRE resist bytes and 0x65/0x78/0x62 effects; yuan-ti's fire-elemental swap applied. `ds1_shadow_weapon_immunity` passes (6/6) and `--prove` OK (main FAIL 5/6, this build PASS).
