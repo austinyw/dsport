@@ -3,7 +3,7 @@ type: task
 title: 'DS2: CLONEs placed by an object that a missing-OJFF TRANSFORM never made (51 via GETXY(3340), 444 via OTHER = 2205)'
 description: 'DS560.baf keeps a TODO for CLONE(51, 1, gname[1], gname[2]+2). In DSUN.EXE, GETXY(3340) leaves the event cell in gname[1]/[2], so the clone appears near that cell. Translate it that way.'
 status: draft
-task_state: done
+task_state: open
 verify: [ds2_clone_after_missing_getxy]
 priority: 6
 size: S
@@ -49,3 +49,9 @@ Reasons: The task touches `tools/translate/` but its Result line does not give t
 - check-loosened: pass - `git diff main...HEAD -- tests/` only adds the new scenario file and changes no existing expect, wait or timeout.
 - check-todo-delta: fail - The task's Result has no before/after `todo_summary.py` totals, which AGENTS.md:13 requires; my own Stage A runs give DS2 4209 → 4183 and DS1 1417 → 1403 (merge base a8383b80 vs HEAD), so the delta itself is a reduction, not a loss.
 - check-followups: pass - `git diff main...HEAD --name-status -- .okf/tasks` shows only the task's own file changed and no new tasks filed.
+
+## Finish
+
+### Finish refusal 1 (2026-12-11)
+
+Reason: REFUSED conflict tools/translate/actions.py ds2-clone-after-missing-getxy: merge conflict in tools/translate/actions.py: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/translation/translator-internals.md Auto-merging tools/translate/actions.py CONFLICT (content): Merge conflict in tools/translate/actions.py Auto-merging tools/translate/bafbuild.py Automatic merge failed; fix conflicts and then commit the result.
