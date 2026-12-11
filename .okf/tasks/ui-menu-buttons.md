@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: menu buttons for map, journal, inventory, record, spells, options, rest'
 description: 'The menu button column (or bar) that opens every game window, in the chosen layout and DS art. Layout (user, 2026-12-06): mockup A, BG2 columns: a menu button column on the left, see [UI mix](/ideas/ui-mix.md) "Layout mockups".'
 status: draft
-task_state: open
+task_state: done
 priority: 5
 size: M
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
@@ -38,6 +38,8 @@ The window or bar works through the real buttons in a scenario, a shot shows the
 Found on the way: the stock `GUICommonWindows.RestPress` crashes the game (`RunRestScripts` asserts on BG2's missing `pdialog.2da`), so the button calls `GemRB.RestParty(15, -1, 0)` itself (gemrb-facts.md); a hollow slot-box sprite misses clicks (`Button::HitTest`), so the box is an event-ignoring button under the clickable one; a press must focus an open WIN_TOP first or `CreateTopWinLoader` refuses to close or replace it. `DSDialogUI.py` needed no change.
 
 **Verifier fail 1 fixed (2026-12-10):** the column's window ID is now 80 (77 clashed with `ui_mix_art`'s test window; 78 and 79 are taken by DSPortraitColumn, DSRecord and DSABIL). `harness.py --all` on every `ui_*` scenario: 6/6 PASS (ui_mix_art 12 s, ui_menu_buttons 45 s). Proposed: [ui-action-bar-ds2-hollow-buttons](/tasks/ui-action-bar-ds2-hollow-buttons.md), [ui-log-demo-buttons](/tasks/ui-log-demo-buttons.md), [ui-window-id-clash-79](/tasks/ui-window-id-clash-79.md).
+
+**Merge with main (2026-12-10, after finish refusal 1):** the `ui-mix.md` conflict was both sides adding a bullet (main's DS2 note on the record window, ours on the menu column): kept both. Main had meanwhile merged ui-spellbook-windows, whose `DSSpellbook` has `Open`/`Close` but no `Toggle`, so the spells button found no handler and `ui_menu_buttons` failed (`('spells', None)`). Added `DSSpellbook.Toggle` and press steps that open and close the spellbook from the column. Gate: DS1 15/15, DS2 12/12; `--prove ui_menu_buttons` OK (main's game FAIL, this build PASS).
 
 ## Verifier
 
