@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at a7b2cf53: **1374** untranslated GPL sites (no change since 1982a173); 468 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 276, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 1982a173: **4153** untranslated GPL sites (no change since b126beb7); 1048 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 966, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 930 of 1147 tasks done (+59 done, +60 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 930 of 1148 tasks done (+59 done, +61 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -18,7 +18,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Difficulty: a fifth, easiest level "Story" (Hideous mirrored)](difficulty-story-mode.md) - GemRB has five difficulty levels and the port uses four (GemRB 1 and 2 are both Easy). Make GemRB level 1 a new Story level that mirrors Hideous in the other direction, in tools/difficulty.py, the Options slider, scripts and scenarios. (P3, M)
 * [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M)
 * [Audit the Continue() blocks queue_holds leaves alone (shared resets, ArmSets, handler dispatch)](instant-sets-unheld-blocks-audit.md) - GemRB runs an instant action at once on an empty queue; queue_holds only covers side/prefix blocks within one blocks_baf call. Check whether the shared-resets entry, ArmSets blocks or other units can change a variable a later block of the same script pass tests. (P3, S)
-* [Difficulty: more of Hard and Hideous from smarter enemies](difficulty-smarter-enemies-more.md) - The user wants the higher levels to be harder mainly through smarter enemy behaviour, not more HP. Propose further DSCOMBAT tactics beyond the six of difficulty-tactical-ai-build, each with its GemRB route and level, for the user to pick. (P4, M)
 * [Turn on dimmed dialog replies in the port](ds-dim-spoken-choices-enable.md) - With #2675 on ship (ship-dim-spoken-choices), add bit 128 to the GUIEnhancements value build_game.write_cfgs writes and a TA_LB_SPOKEN tint row to our override colors.2da, with a scenario. (P4, S)
 * [DS2: share a handler tail between resume units (D2RG3E/3D/4400, DS438, DS562, D2RG32 BCS over 2 MB)](ds2-bcs-shared-tail-units.md) - DS438 (GPL 246 -> 245@0x04ed) has 138 resume units of ~34 blocks; each loop resume point re-walks the whole tail of GPL 245 with its splits. Cut at a join point that several units reach so the tail is one unit. (P4, M)
 * [DS2 travel: walking into an exit drops its dialog actions](ds2-exit-walk-in.md) - Walking into D2RG01 Exit0 (MoveToPoint) opens S0304D5A but transition 15's actions (LeaveAreaLUA, gflag[83], gnum[22]) never run and object 3508's encounter dialog S045D078 opens next; a click on the exit works. Find why and make walking in work, as in the original game. (P4, S)
@@ -166,6 +165,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Needs the user
 
 * [Push and open the PR: Upstream: GameControl viewport follows its frame size](upstream-gamecontrol-viewport-follows-frame-submit.md) - The user pushes pr-gamecontrol-viewport-size and opens the issue and PR prepared by upstream-gamecontrol-viewport-follows-frame; a short session records the links. (P3, XS)
+* [Difficulty: more of Hard and Hideous from smarter enemies](difficulty-smarter-enemies-more.md) - The user wants the higher levels to be harder mainly through smarter enemy behaviour, not more HP. Propose further DSCOMBAT tactics beyond the six of difficulty-tactical-ai-build, each with its GemRB route and level, for the user to pick. (P4, M)
 * [Frozen installer: run it on a Windows account that never had Python](installer-frozen-clean-account.md) - Run build/release/dsport-installer-windows/install.exe on a clean Windows user account or VM with no Python installed, convert DS1 and DS2 and start both games. (P5, S)
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
 * [Music: check the FluidSynth GM render on macOS](music-gm-macos.md) - The General MIDI music route has been checked on Windows and Linux (music-gm-posix) but not on macOS: check that Homebrew fluidsynth is found, GeneralUser GS is fetched, and the build renders DS1 music with it. (P5, S)
@@ -174,6 +174,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds1
+* [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md) - Build the further Hard/Hideous DSCOMBAT tactics the user picks from difficulty-smarter-enemies-more (menu 7-15), DS1 and DS2, with scenarios that show each at its level and nothing changed at Balanced. (P4, L, from difficulty-smarter-enemies-more)
 
 ### ds2
 * [Level-up: check DS2's default party levels up to DS2's cap](levelup-ds2-party.md) - The level-up scenarios cover DS1 (cap 9, pregen parties 1, 2, 3, 6). DS2 has its own cap (ds2-level-cap) and a default party at level 6-7 with 18 powers; nobody has levelled a DS2 PC through the window. (P4, S, from rules-level-up-all-classes)
