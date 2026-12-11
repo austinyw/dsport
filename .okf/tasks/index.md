@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 1982a173: **1374** untranslated GPL sites (no change since b126beb7); 468 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 276, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 1982a173: **4153** untranslated GPL sites (no change since b126beb7); 1048 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 966, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 927 of 1143 tasks done (+56 done, +56 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 928 of 1144 tasks done (+57 done, +57 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -62,7 +62,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1: D1RG0A handler 3 of object 1297 never translates COMPARE(gnum[49]) cases 2 and 3](handler-1297-compare-cases.md) - GPL 62@0x0114 cases 2 (wave 2 at 0x111c: clones, companions back to region 10) and 3 are missing from D1RG0A.baf. (P5, M)
 * [Loot window in the bone frame](loot-window-bone-frame.md) - Give the container (ground pile, corpse, chest) window the DS2 bone frame instead of the GemRB demo look. (P5, M)
 * [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
-* [Psionic immunity from the 2e books: tarrasques (DS2 code 5) and desert giants](monster-psionic-immunity-books.md) - Decide whether the tarrasques and desert giants, psionic-immune only in the 2e books (DS2.EXE does not mark them), get the 0xCD Protection:SecondaryType 14 that monster-psionic-immunity gives the DS-table monsters. (P5, S)
 * [Notes and item pop-ups on the paper frame](note-window-paper-frame.md) - Show readable items (scrolls, letters, decrees) and item descriptions on the DS2 torn-parchment sheet, and look for other text windows it suits (journal, text screens). (P5, M)
 * [Psionics: exact amounts for the Psychometabolism powers the SPLs approximate](psionics-pm-exact-amounts.md) - Life Draining, Lend Health, Share Strength, Absorb Disease, Animal Affinity and Body Weaponry depend on values an SPL cannot read (the damage done, the target's missing HP or Strength, whether it is diseased, the natural attack); the port uses fixed or separately rolled amounts. (P5, M)
 * [Psionics: the psionic defence and the defence modes](psionics-psionic-defence.md) - DS1 rolls a psionic defence (Wis − 7, raised by a kept-up defence mode) before the save of every psionic-element attack (Domination, Psychic Crush, Ego Whip, Id Insinuation, Psionic Blast); the port has no defence step, and the five defence modes only set a scripting-state marker. (P5, M)
@@ -179,6 +178,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
 
 ### other
+* [Beasthead Giant: the 2e save vs spells that negates psionic attacks](beasthead-giant-psionic-save.md) - MC p46 gives the Athasian giants (desert, plains, beasthead) a save vs spells that totally negates any psionic attack; GemRB has no per-attack save protection, so pick an approximation (or none) for DS2's Beasthead Giant. (P6, S, from monster-psionic-immunity-books)
 * [Music: apply the macOS FluidSynth check result](music-gm-macos-apply.md) - Once the user has run the macOS check of music-gm-macos, compare the Mac render against a Windows GeneralUser render, update README and the music concept, and add a Homebrew-prefix fallback to find_fluidsynth if the Mac build did not find fluidsynth. (P5, S, from music-gm-macos)
 
 ## Done
@@ -840,6 +840,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [GemRB master: our darksun GUIScripts call common-module APIs that changed](master-guiscripts-api-drift.md) - On a master build (1900789bd) the common GUIScripts no longer match ours: _IsDualClassedDS lacks master's verbose argument, GUICommon.SetEncumbranceLabels is gone, and the four chargen scenarios time out. (P5, M)
 * [GemRB master: save_fixture and load_game crash right after the load screen closes](master-save-load-crash.md) - On a master build both scenarios die with 0xC0000005 just after "[LoadScreen] close"; find the stack and whether the cause is ours or upstream's. (P5, M)
 * [Read the DS mind (field 75) in conditions](mind-field-read.md) - GPL 42 tests COMPARE(obj_special(0x27).75) for 9 / 1 (Militza or Akar) after setting it; the test is untranslatable. Mirror the mind in a variable. (P5, S)
+* [Psionic immunity from the 2e books: tarrasques (DS2 code 5) and desert giants](monster-psionic-immunity-books.md) - Decide whether the tarrasques and desert giants, psionic-immune only in the 2e books (DS2.EXE does not mark them), get the 0xCD Protection:SecondaryType 14 that monster-psionic-immunity gives the DS-table monsters. (P5, S)
 * [Music: check the FluidSynth GM render on Linux and macOS](music-gm-posix.md) - The General MIDI music route (music-gm-render) was only run on Windows. On Linux/macOS there is no gm.dls: check fluidsynth from the package manager is found on PATH, GeneralUser GS is fetched, and the build renders music with it. (P5, S)
 * [Music: OPL2 fallback drops duration-0 XMIDI notes](music-opl-zero-dur-notes.md) - parse_xmi skips XMIDI notes with duration 0 (372 drum hits and accents in 19 GSEQ tracks); the General MIDI route keeps them since 2026-12-10. The OPL2 fallback (no FluidSynth, DS_MUSIC=opl) still loses them. (P5, S)
 * [Options menu: a Dark Sun options panel with rows](options-menu-ds-panel.md) - Replace the placeholder Options view (the pause window's four buttons) with a DS1-styled options panel that has room for more settings rows (sound, difficulty, walk/jog). (P5, M)
