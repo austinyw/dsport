@@ -974,6 +974,10 @@ def map_action(ins, env, chunk, ctx):
             if cid in (100, 200, 300):
                 return [f'TextScreen("DSCIN{cid}")'], None
             return [], f'CINEMATIC {cid}'
+        if code == 19 and ctx.game == 'ds2' and C.static(ins.args[3], env, chunk) == 1:
+            # GAME_OVER(who, 0, 1): DS2's only won ending (GPL 126@0x0650, the tick after the ending movie 5.FLI);
+            # the deaths pass 0 or 3. The port shows DS2's credit cards (cinematics.ds2, ds2-ending-cinematic).
+            return ['TextScreen("D2CREDIT")'], None
         if code == 39:                      # DS2 TRANSITION_LINE(who, ?, n): INTRn.VOC plays at the next region change
             # DSUN.EXE ovr35 case 39 stores n; the region change (ovr18+0x206e) plays it from the CD while loading.
             # Scripts set it right before their TELEPORT, so start it now, unpositioned: GemRB keeps it playing

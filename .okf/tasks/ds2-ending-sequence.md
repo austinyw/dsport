@@ -26,3 +26,5 @@ generated:
 
 ## Done when
 A scenario places the fourth relic and the ending GPL 126@0x0432 runs its translated actions (movie / end screen as DS2 does), or the task records why it can't.
+
+**Update (agent, 2026-12-10, [ds2-ending-cinematic](/tasks/ds2-ending-cinematic.md)):** GPL 126@0x0432's 2048 branch (the four-relic ending, `(gnum[26] & 3584) == 2048`) now translates (`core._bit_test` handles `(v & k) == c` for any c within k): gnum[32] 0 -> 1, fade, `StartMovie("D2FLI5")` (5.FLI, track 41); gnum[32] 1 -> `TextScreen("D2CREDIT")` (REQUEST 19, .., 0, 1). Scenario `ds2_ending_movie` starts from GN026 = 2048 / TN1318 = 1. What remains here: the 512 / 1024 branches and a run from the real fourth relic.
