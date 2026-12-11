@@ -3,7 +3,7 @@ type: task
 title: 'A regression check for DS1 WALL frame orientation'
 description: 'Add a small check (check_anims-style or a build step) that the known rim frame D1RG02 WALL 9 comes out flipped and D1RG03 WALL 17 stays as decoded under dsimg.wall_upright, so a later orientation change cannot quietly turn walls upside down again.'
 status: draft
-task_state: proposed
+task_state: rejected
 priority: 4
 size: S
 parent: ds1-canyon-edges-upside-down

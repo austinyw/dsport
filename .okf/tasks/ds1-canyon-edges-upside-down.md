@@ -3,7 +3,7 @@ type: task
 title: 'DS1 areas: the canyon/cliff edge pieces are drawn upside down'
 description: 'The rim pieces along canyon and cliff edges in DS1 areas (seen on D1RG02) are still upside down after image-orientation-by-encoding; find which chunk type they come from, flip it by the right rule, and prove it with a before/after shot.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 3
 size: S
 depends_on: []
@@ -49,3 +49,9 @@ In `D:\Downloads\gemrb\dsport\work\ds1-canyon-edges\` (left: before, as decoded;
 1. Are D1RG02's canyon rims right way up now (right half of `D1RG02_before_after.png`)?
 2. D1RG03's cobble coping (`zoom03b.png`): is the top (before) or the bottom (after) right? If before, the foot rule is wrong for some frames, and the fix needs a per-frame list instead.
 3. Then play-check one built canyon area (D1RG02) and one town in the game.
+
+## Result (user, 2026-12-11)
+Closed as good enough; `wall_upright` stays. The user's answers on the shots:
+- "After" is mostly right. On D1RG02, the rims running NW-SE are right; the ones running SW-NE look **mirrored horizontally** (and possibly the reverse on the canyon's other side). Not fixed: the foot-row rule only decides up/down, and no left/right rule was found.
+- D1RG03's cobble coping: the bottom ("after") is right, so the foot rule holds there.
+- Not perfected on purpose: the user expects the areas to be re-rendered from 3D and exported ([area3d-pilot](/tasks/area3d-pilot.md)) rather than built from the DS1 wall frames, so a per-frame mirror list would be wasted work. The play-check was not done.

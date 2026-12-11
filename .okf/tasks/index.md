@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 8d34a854: **1417** untranslated GPL sites (no change since 7d5c7e41); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
+* **DS1** at 5a6ff9a8: **1417** untranslated GPL sites (no change since 8d34a854); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 8d34a854: **4231** untranslated GPL sites (no change since caf479b0); 1079 conditions assumed true, 790 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
-* **Progress**: 884 of 1105 tasks done (+13 done, +18 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 885 of 1105 tasks done (+14 done, +18 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -119,7 +119,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
-* [DS1 areas: the canyon/cliff edge pieces are drawn upside down](ds1-canyon-edges-upside-down.md) - The rim pieces along canyon and cliff edges in DS1 areas (seen on D1RG02) are still upside down after image-orientation-by-encoding; find which chunk type they come from, flip it by the right rule, and prove it with a before/after shot. (P3, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
@@ -139,7 +138,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Area init: queued actions lost on the harness arrival (instant SetGlobals stick)](init-queue-lost-on-arrival.md) - On the first arrival in D1RG1E the init block set its instant SetGlobals (DS_AREA, GN095 = 0) but its queued actions (IncrementGlobal, CreateCreature x6) never ran; rerunning the init in the settled area works. Harness artefact or real play bug? (P3, S, from gap-cond-engine-gnum)
 * [Monster psionics: a monster stops using powers after its own Superior Invisibility](creature-psionic-invisible-stall.md) - Once a DS1 monster casts Superior Invisibility (162) on itself, its DSCOMBAT never draws or attacks again in GemRB; find why and make it keep fighting and using powers. (P5, M, from creature-psionic-use)
 * [Psionics: Detonate breaks the target's most breakable item (script hook)](psionics-detonate-break-item-script.md) - DS1's Detonate breaks the target's equipped item with the lowest record +0x10 (below 6) when 1d20 < 15 - its bonus (80F5:1F4B); no GemRB opcode picks an item by such a value, so the port needs a script or GUIScript hook to do it. (P7, S, from psionics-pk-detonate-break-missile-stop)
-* [A regression check for DS1 WALL frame orientation](ds1-wall-orientation-check.md) - Add a small check (check_anims-style or a build step) that the known rim frame D1RG02 WALL 9 comes out flipped and D1RG03 WALL 17 stays as decoded under dsimg.wall_upright, so a later orientation change cannot quietly turn walls upside down again. (P4, S, from ds1-canyon-edges-upside-down)
 
 ### ds2
 * [Find what fills the magenta slots of DS2 region palettes (D2RG3D automap pictures)](ds2-automap-magenta-slots.md) - D2RG3D's PAL is magenta in 48..55 and 80..93, and its automap pictures 21625/21626/21650/21651 use 48..55, so the port draws magenta there; find the runtime source of those colours. (P8, S, from ds2-automap-capture-check)
@@ -442,6 +440,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Push and open the PR: Offer the rest-dream null check to GemRB upstream](drmtxt2-upstream-mr-submit.md) - The user pushes pr-drmtxt2-upstream-mr and opens the issue and PR prepared by drmtxt2-upstream-mr; a short session records the links. (P3, XS)
 * [DS chargen screens](ds-chargen-ui.md) - Full BG2-style character creation for the darksun game type: race, class, abilities, proficiencies/thief skills, psionics (stubbed), portrait (DS1/DS2 sets). (P3, L)
 * [Check DS1 encumbrance against the strmod.2da weight allowance](ds-encumbrance-rule.md) - strmod.2da now carries the PHB weight allowance (STR 10: 40 lb), and GemRB halves a PC's speed above it and stops them above twice it. Find whether DS1 has encumbrance at all and match it. (P3, S)
+* [DS1 areas: the canyon/cliff edge pieces are drawn upside down](ds1-canyon-edges-upside-down.md) - The rim pieces along canyon and cliff edges in DS1 areas (seen on D1RG02) are still upside down after image-orientation-by-encoding; find which chunk type they come from, flip it by the right rule, and prove it with a before/after shot. (P3, S)
 * [DS1 captures 2026-12-04: palette and store-band checks](ds1-captures-2026-12-04.md) - Uses the user's DOSBox captures to close sprite-palettes-ds-capture and store-window-ds1-band, and records what the 28 captures show. (P3, S)
 * [DS1: does object 1310 (a "Bag" drawn as a fire ring) rest the party?](ds1-fire-ring-object-1310.md) - Object 1310 uses the fire ring sprite (OJFF BMP 158, like the Rest icon 1307) but is named "Bag", and is placed 4 times (regions 1C, 1E twice, 29). The port rests only at 1307. Find in DSUN.EXE which objects start a camp, and give 1310 the rest info point if DS1 rests there. (P3, S)
 * [DS1: the loading screen draws the dragon orb upside down](ds1-loadscreen-upside-down.md) - In the DS1 game the load screen (the DS2 clawed hand holding the orb, written by tools/loadui.py) is rendered upside down; find why and fix it, with a shot that proves the orientation. (P3, S)
@@ -1088,4 +1087,4 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Rejected
 
-53 rejected proposals (`task_state: rejected`).
+54 rejected proposals (`task_state: rejected`).

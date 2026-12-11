@@ -19,7 +19,7 @@ generated:
 **Opened (user, 2026-12-11):** after the upscale sheets ("they all look pretty bad"), the user chose to rebuild the art in 3D with Blender, and approved this task list.
 
 ## Why
-The canyon is where DS1's art looked worst under every scaler (and its rim pieces are drawn upside down: [ds1-canyon-edges-upside-down](/tasks/ds1-canyon-edges-upside-down.md)). A real 3D canyon rendered at the game's camera proves the route on the hardest case.
+The canyon is where DS1's art looked worst under every scaler (its rim pieces were drawn upside down, and after [ds1-canyon-edges-upside-down](/tasks/ds1-canyon-edges-upside-down.md) the SW-NE ones are still mirrored left-right, left for this route to replace). A real 3D canyon rendered at the game's camera proves the route on the hardest case.
 
 ## Do
 - Before starting: ask the user to turn the Blender tools back on (`claude plugin enable blender-kiln@blender-kiln`, `claude mcp add blender -s user -- uvx mcp-for-blender`, restart Claude); they were switched off on 2026-12-11 to save tokens.
