@@ -363,8 +363,7 @@ class InitBuilder:
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
             self.pending.append((self.resume_ids[rk], key, addr, stack, locs))
-        actions.append(f'SetGlobal("{self.pc}","{self.scope}",{self.resume_ids[rk]})  // resume: {why}'
-                       + (f' @{key[1]}:{addr:#06x} s{len(stack)} l{len(locs)} d{len(self.paths)}' if os.environ.get('DS_RESUME_DEBUG') else ''))
+        actions.append(f'SetGlobal("{self.pc}","{self.scope}",{self.resume_ids[rk]})  // resume: {why}')
         self.finish(path, actions, reset=False)
 
     def finish(self, path, actions, reset=True, cont=False):
@@ -1150,7 +1149,7 @@ def bcs_estimate(paths):
     def action(a, cont):
         # instances.py factors the deferrable actions of blocks without Continue() into a few atom blocks: there
         # they cost next to nothing (DS562's repeated SetGlobal("AL<n>")/("FS<n>") lines)
-        return 0 if a.startswith('//') else 128 if cont or not _is_deferrable(a, ()) else 8
+        return 0 if a.startswith('//') else 128 if cont or not _is_deferrable(a, ()) else 64
     return sum(300 + 83 * triggers(f) + sum(action(a, acts[-1:] == [CONTINUE]) for a in acts) for f, acts in blocks)
 
 
