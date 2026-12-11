@@ -3,7 +3,7 @@ type: task
 title: 'DS1 baseline regression: count_creatures_cap, lever_guards, set_door now fail on main'
 description: 'main''s DS1 baseline lost 3 scenario(s) that passed before; merged since: art-style-spec, monster-defenses-ds2, portrait-column-hides-area-edge, art-upscale-trial, creature-spell-area-score, ds2-bcs-size-remaining, art-upscale-choice, psionics-pk-detonate-break-missile-stop, sprite3d-two-handed-hold, ds1-default-party-psionic-captures, ds1-canyon-edges-upside-down, installer-all-games.'
 status: draft
-task_state: done
+task_state: open
 priority: 1
 size: S
 depends_on: []
@@ -47,3 +47,15 @@ Follow-up: side-IF blocks can hold the same kind of instant writes: [bafbuild-si
 
 ## Done when
 - `tools/harness.py --all` on main passes every scenario listed above.
+
+## Verifier
+
+### Verifier fail 1 (2026-12-11)
+
+Reasons: The branch changes `tools/translate/bafbuild.py`, so AGENTS.md requires the task's result line to list the before/after `tools/todo_summary.py ds1` site totals (DS2 too if its build uses bafbuild), and that line is missing. The author should run `todo_summary.py ds1` on a Stage A build at the merge base and again at HEAD, record both totals and the delta, and give a reason if the delta is negative (inlining should leave the site count at 0 change). The three scenarios already pass and need no change.
+
+- check-done-when: pass - After a fresh `tools/build_game.py b` (rc=0) on HEAD 7c3b5f50 (which includes main up to 309cdff6), each `tools/harness.py` run passed: `count_creatures_cap: PASS expects 3/3`, `lever_guards: PASS expects 8/8`, `set_door: PASS expects 7/7`.
+- check-scenarios: n/a - `git diff main...HEAD --stat` touches nothing under tests/scenarios/, so there are no new or changed scenarios.
+- check-loosened: pass - `git diff main...HEAD -- tests/` is empty, so no expect, wait or timeout was loosened or removed.
+- check-todo-delta: fail - The branch changes `tools/translate/bafbuild.py` (`instant_hits`), but its result line gives only BAF sizes and no before/after `tools/todo_summary.py ds1` totals; my run shows the worktree at 1417 sites and main's work (Stage A at 5b4fb503) at 1395, a gap from main's later translator merges such as gap-cond-event-cell-dialogs, and the branch's own delta is not recorded.
+- check-followups: pass - The only new task, `bafbuild-side-if-instant-writes` (proposed, priority 3), covers side-IF blocks, which the fix does not check and no scenario fails on; that is new scope, not part of this task's "Done when".
