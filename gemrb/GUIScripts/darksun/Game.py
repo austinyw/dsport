@@ -78,6 +78,10 @@ def EnterGame():
 	import DSRearAttack
 	DSRearAttack.Install()
 
+	# party to-hit by difficulty level: Easy +1, Hard and Hideous -1 (difficulty-player-accuracy)
+	import DSDiffParty
+	DSDiffParty.Install()
+
 	# weapon breakage on Hard and Hideous: wood, bone, stone and obsidian melee weapons (difficulty-gear-degradation-build)
 	import DSWeaponBreak
 	DSWeaponBreak.Install()
