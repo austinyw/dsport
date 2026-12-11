@@ -34,6 +34,7 @@ class Ctx:
                 self._track_max[t] = s
         self.ft = gpl.field_types(gpldata)
         self.consts = C.scan_constants(gpldata, self.ft)
+        C.scan_var_values(gpldata, self.ft)                 # constants each variable holds (money tests)
         self.returning = C.scan_returning(gpldata, self.ft)   # objects that come back from region 255
         C.STORED_NAMES.clear()
         C.STORED_NAMES.update(f'"{C.obj_script_name(o)}"' for o in self.returning)
