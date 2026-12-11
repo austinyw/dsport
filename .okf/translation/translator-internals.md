@@ -58,7 +58,7 @@ Overview and action mapping: [GPL script translation](/translation/gpl-script-tr
 ## REQUEST codes (`actions.map_action`, 2026-11-27)
 | Code | Name | Translation |
 |---|---|---|
-| 1 / 4 | REST_RAISE / REST | `RestParty()`. GemRB has no action that raises the dead (DS's fallen, status 2/3, are dead at 0 HP in GemRB); rest is allowed in combat (DS refuses) |
+| 1 / 4 | REST_RAISE / REST | `RestParty()`. GemRB's rest does not raise the dead (DS's fallen, status 2/3, are dead at 0 HP in GemRB), so REST_RAISE (1: DS1 GPL 75 the Wyrm's healing chamber, GPL 66 the Genie, GPL 12 the Druid of the Howling Wind) first casts `ApplySpellRES("DSRAISEF",Player1..6)` (`spells.FREE_RAISE`: opcode 32 only, no CON loss or survival roll, cluebook p59; scenario `raise_free_chamber`; [task](/tasks/raise-dead-con-loss.md)); rest is allowed in combat (DS refuses) |
 | 2 | SET_DOOR | `door_actions` on the ARE door (6 TODOs left: `NUMTONAME(gnum[59])`) |
 | 3 | SKILL_CHECK | `core.skill_check_formula` ([decision](/decisions/skill-checks.md)): party-best (`Player1..4`) `LevelInClassGT(PlayerK,0,4)` + `CheckStatGT(PlayerK, dc-1, stat)` with `dc = clamp(35 - 2*sit, 15, 95)` (skills 0–4 → PP/OL/FT/MS/HS, 5 Hear Noise → FT 28, 6 Climb Walls → MS 27, 7 Read Languages → Lore 25 without thief gate). 13 sites in DS1 → 0 TODOs |
 | 5 | TOGGLE_STATE | toggle doors; toggled scenery as hidden doors (see Doors). 17 TODOs left: 10 computed objects, 3 placed several times in one region, 4 with one picture |

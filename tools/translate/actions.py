@@ -940,8 +940,12 @@ def map_action(ins, env, chunk, ctx):
                     return [f'PlaySong({idx})'], None
             return [], None                 # level 0 or dynamic level leaves music as is
         if code in (1, 4):                  # REST_RAISE / REST: the party rests (fire pits)
-            # GemRB has no action that raises the dead; DS's fallen (status 2/3) are at 0 HP, dead in GemRB
-            return ['RestParty()'], None
+            # GemRB's rest does not raise the dead; DS's fallen (status 2/3) are at 0 HP, dead in GemRB. REST_RAISE
+            # (1: the Wyrm's healing chamber, the Genie, the Druid) raises each fallen PC first with the free
+            # raise spell (spells.FREE_RAISE: opcode 32, no CON loss), then the rest heals them (task
+            # raise-dead-con-loss)
+            raise_all = [f'ApplySpellRES("DSRAISEF",Player{k})' for k in range(1, 7)] if code == 1 else []
+            return raise_all + ['RestParty()'], None
         if code == 17:                      # PLACE_OBJECT(-who, x, y): a one-shot effect object at cell (x, y)
             oid = _static_object_id(ins.args[1], env, chunk)
             if not isinstance(oid, int) or oid <= 0:
