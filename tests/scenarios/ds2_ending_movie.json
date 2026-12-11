@@ -1,0 +1,72 @@
+{
+  "name": "ds2_ending_movie",
+  "about": "DS2's won ending (task ds2-ending-cinematic): after the fourth relic GPL 124@0x0351 sets gnum[26] = 2048 and the object-1318 NOORDERS trigger (TN1318); on its next tick GPL 126@0x0622 ((gnum[26] & 3584) == 2048, translated as BitCheck 2048 and not 512/1024) sets gnum[32] = 1, fades and plays REQUEST(6, .., 5): StartMovie(\"D2FLI5\"), 5.FLI (the animated end credits, 1398 frames) re-encoded by tools/fli2mve.py and stretched over CD track 41 (~159 s, sound_override D2FLS5.ogg). The tick after, gnum[32] == 1 runs REQUEST(19, .., 0, 1), the won GAME_OVER, which the port maps to TextScreen(\"D2CREDIT\"), DS2's credit cards. Here the party starts in the Temple of the Cosmos (D2RG44) with GN026 = 2048 and TN1318 = 1, the state the fourth relic leaves. GemRB sets the variable D2FLI5 only after a movie it found has played.",
+  "game": "ds2",
+  "timeout": 300,
+  "start": {
+    "area": "D2RG44",
+    "globals": {
+      "GN026": 2048,
+      "GN032": 0,
+      "TN1318": 1
+    }
+  },
+  "steps": [
+    {
+      "py": "import time\nGemRB.SetVar('DSFLIT0', int(time.time()))\nassert GemRB.GetVar('D2FLI5') in (0, None), GemRB.GetVar('D2FLI5')"
+    },
+    {
+      "until": "Global(\"GN032\",\"GLOBAL\",1)",
+      "timeout": 60000
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "Global(\"GN032\",\"GLOBAL\",1)",
+      "label": "the TN1318 tick took the 2048 (ending) branch of GPL 126@0x0622"
+    },
+    {
+      "py": "import time\nt = int(time.time()) - GemRB.GetVar('DSFLIT0')\nprint('[ds2_ending_movie] D2FLI5 took %d s, D2FLI5=%s' % (t, GemRB.GetVar('D2FLI5')))\nassert GemRB.GetVar('D2FLI5') == 1, 'movie not played'\nassert 140 <= t <= 230, t"
+    },
+    {
+      "log": "\\[ds2_ending_movie\\] D2FLI5 took (1[4-9][0-9]|2[0-3][0-9]) s, D2FLI5=1",
+      "label": "the ending movie ran its whole length (CD track 41, ~159 s)"
+    },
+    {
+      "log": "Found 'D2FLI5\\.mve' in 'Movies'",
+      "label": "the MVE is in the game's movies folder"
+    },
+    {
+      "log": "Found 'D2FLS5\\.ogg' in 'Override'",
+      "label": "mvesnd.2da names CD track 41, which plays beside it"
+    },
+    {
+      "wait": 8000
+    },
+    {
+      "py": "import TextScreen\nassert TextScreen.IsOpen() and len(TextScreen._state['frames']) == 9, TextScreen._state"
+    },
+    {
+      "log": "\\[TextScreen\\] show D2CREDIT",
+      "label": "the won GAME_OVER (REQUEST 19, .., 0, 1) on the next tick shows DS2's nine credit cards"
+    },
+    {
+      "key": "esc"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import TextScreen\nassert not TextScreen.IsOpen()"
+    },
+    {
+      "log": "\\[TextScreen\\] close D2CREDIT",
+      "label": "Esc ends the credits"
+    },
+    {
+      "no_log": "(?i)(couldn't|cannot|unable|failed|not found|unknown segment).{0,60}(d2fli\\d\\.mve|d2fls|mvesnd)|MVEPlayer/(WARN|ERROR)",
+      "label": "the MVE parses"
+    }
+  ]
+}
