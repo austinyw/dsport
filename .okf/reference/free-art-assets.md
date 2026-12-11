@@ -91,6 +91,28 @@ Nothing named thri-kreen or "mantis warrior" exists free; no rigged upright four
 
 **Verdict:** the thri-kreen stays our own model ([sprite3d-thrikreen-model-rework](/tasks/sprite3d-thrikreen-model-rework.md) or image-to-mesh); the CC BY mantis models are at most a sculpt reference or a base to rework. Desert beasts: check Ultimate Monsters first. Sketchfab downloads need a (free) account.
 
+### Ultimate Monsters checked (art-trial-free-creatures, 2026-12-11)
+**Getting it:** quaternius.com's button opens a Google Drive folder (`18m4KpzpEzhC9wl7jzr6dUc0N8Jozr79C`: `Big/`, `Blob/`, `Flying/`, each with Blends, FBX, glTF, OBJ), but Drive answered "Quota exceeded" for every file. Poly Pizza hosts the same models one by one (CC0, creator Quaternius): its search page embeds `__SERVER_APP_STATE__` JSON whose `previewUrl` `static.poly.pizza/<uuid>.webp` gives the model at `<uuid>.glb`. 41 of the 50 were found by exact title and are in `extract/art-free/ultimate-monsters/` (`polypizza_ids.json` maps file to Poly Pizza id); same-named models from other Quaternius packs came along and are told apart by their clip set. Sheet: `work/review/ultimate-monsters.png`.
+
+**The 50 (Drive listing) and their clips:** one clip set per group, every model in a group has the same clips.
+- *Big* (16, humanoid-ish, 43-98 joints, 5-8k tris; Death, Duck, HitReact, Idle, Jump, Jump_Idle, Jump_Land, No, Punch, Run, Walk, Wave, Weapon, Yes): Alien, Birb, BlueDemon (+Run2), Bunny, Cactoro, Demon, Dino, Fish, Frog, Monkroose, MushroomKing, Ninja, Orc, Orc_Skull, Tribal, Yeti.
+- *Blob* (17, a head on feet, 4-12 joints, 1.2-5k tris; Bite_Front, Dance, Death, HitRecieve, Idle, Jump, No, Walk, Yes): Alien, Birb, Cactoro, Cat, Chicken, Dog, Fish, GreenBlob, GreenSpikyBlob, Mushnub, Mushnub_Evolved, Ninja, Orc, Pigeon, PinkBlob, Wizard, Yeti.
+- *Flying* (17, hovering, 13-129 joints, 2.3-7.4k tris; Death, Fast_Flying, Flying_Idle, Headbutt, HitReact, No, Punch, Yes): Alpaking, Alpaking_Evolved, Armabee, Armabee_Evolved, Demon, Dragon, Dragon_Evolved, Ghost, Ghost_Skull, Glub, Glub_Evolved, Goleling, Goleling_Evolved, Hywirl, Pigeon, Squidle, Tribal.
+- Not on Poly Pizza (only on Drive): Big Birb, Fish, Orc_Skull, Tribal; Blob Dog, Fish, Orc, PinkBlob; Flying Pigeon. None is a desert beast.
+
+**Fit for DS:** none as it is. The whole pack is chibi: big round heads, huge cartoon eyes, toy proportions (see the sheet). There is no insect walker, scorpion, spider, mantis, beetle, worm or lizard. The nearest DS creature for each plausible one, as a *rig/clip donor* (re-sculpted body) only:
+
+| Model (group) | Would stand in for | Why / problem |
+|---|---|---|
+| Dino (Big) | ssurran (DS1 type 19) | the only reptile: upright, tail, Weapon/Punch/Death clips; chibi dinosaur head |
+| Dragon, Dragon_Evolved (Flying) | wyvern (DS1 type 26) | winged reptile with flying attack clips; no tail sting, cute face |
+| GreenBlob, GreenSpikyBlob (Blob) | Dagolar / Tyrian slime (type 22) | shapeless blob with Bite_Front/Death; remove the eye |
+| Ghost, Ghost_Skull (Flying) | shadow (types 13/15) | dark floating silhouette; DS1's shadows walk |
+| Armabee, Armabee_Evolved (Flying) | insect swarm (type 0) | the only insect, a round cartoon bee; a swarm is better as particles |
+| Demon (Big), Demon (Flying) | babau (3), vrock (25) | horned humanoid / winged imp; small and cute |
+
+Nothing for the thri-kreen, kank, scorpions, spiders, mastyrial, bulette or dune reaper. **Verdict:** Ultimate Monsters does not supply DS desert beasts; at most the Dino rig as a start for a ssurran. Desert beasts stay our own models or image-to-mesh. Ultimate Animated Animals (mammals) was not checked.
+
 ## Gear (weapons, shields, helmets)
 | Candidate | Licence | Contents |
 |---|---|---|
