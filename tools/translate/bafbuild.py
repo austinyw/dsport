@@ -48,8 +48,8 @@ JOIN_FROM = 400_000     # InitBuilder.pick_joins: estimated BCS bytes of a handl
 JOIN_MAX = 10           # ... joins tried per handler (each kept one costs its paths a tick)
 JOIN_GAIN = 0.9         # ... a join is kept only when the estimate drops below this share of the best so far
 JOIN_BIG = 600_000      # ... while the best estimate is above this, JOIN_BIG_GAIN and up to JOIN_BIG_MAX tries
-JOIN_BIG_GAIN = 0.985   #     (D2RG3E's init: after its first joins most save 1-3%)
-JOIN_BIG_MAX = 40
+JOIN_BIG_GAIN = 0.99    #     (D2RG3E's init: after its first joins most save 1-5%)
+JOIN_BIG_MAX = 60
 INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
           'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
 # InitBuilder.side_body: instructions an IF body that becomes a side block may not hold (control flow, static
