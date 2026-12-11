@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at cb20b46f: **1381** untranslated GPL sites (-14 since 02251b3d); 473 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 347, assignment not expressible 277, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at c6662cc3: **4182** untranslated GPL sites (+1 since 2bb8e60c); 1052 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 762, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 916 of 1132 tasks done (+45 done, +45 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 917 of 1132 tasks done (+46 done, +45 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -168,7 +168,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Frozen installer: run it on a Windows account that never had Python](installer-frozen-clean-account.md) - Run build/release/dsport-installer-windows/install.exe on a clean Windows user account or VM with no Python installed, convert DS1 and DS2 and start both games. (P5, S)
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
 * [Music: check the FluidSynth GM render on macOS](music-gm-macos.md) - The General MIDI music route has been checked on Windows and Linux (music-gm-posix) but not on macOS: check that Homebrew fluidsynth is found, GeneralUser GS is fetched, and the build renders DS1 music with it. (P5, S)
-* [Music: OPL2 fallback drops duration-0 XMIDI notes](music-opl-zero-dur-notes.md) - parse_xmi skips XMIDI notes with duration 0 (372 drum hits and accents in 19 GSEQ tracks); the General MIDI route keeps them since 2026-12-10. The OPL2 fallback (no FluidSynth, DS_MUSIC=opl) still loses them. (P5, S)
 * [Difficulty: original-game voice line on each level change](difficulty-voice-cues.md) - Play a short original DS1/DS2 sound or speech line when the player picks Easy, Balanced, Hard or Hideous in the Options view. (P6, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
 
@@ -835,6 +834,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [GemRB master: save_fixture and load_game crash right after the load screen closes](master-save-load-crash.md) - On a master build both scenarios die with 0xC0000005 just after "[LoadScreen] close"; find the stack and whether the cause is ours or upstream's. (P5, M)
 * [Read the DS mind (field 75) in conditions](mind-field-read.md) - GPL 42 tests COMPARE(obj_special(0x27).75) for 9 / 1 (Militza or Akar) after setting it; the test is untranslatable. Mirror the mind in a variable. (P5, S)
 * [Music: check the FluidSynth GM render on Linux and macOS](music-gm-posix.md) - The General MIDI music route (music-gm-render) was only run on Windows. On Linux/macOS there is no gm.dls: check fluidsynth from the package manager is found on PATH, GeneralUser GS is fetched, and the build renders music with it. (P5, S)
+* [Music: OPL2 fallback drops duration-0 XMIDI notes](music-opl-zero-dur-notes.md) - parse_xmi skips XMIDI notes with duration 0 (372 drum hits and accents in 19 GSEQ tracks); the General MIDI route keeps them since 2026-12-10. The OPL2 fallback (no FluidSynth, DS_MUSIC=opl) still loses them. (P5, S)
 * [Options menu: a Dark Sun options panel with rows](options-menu-ds-panel.md) - Replace the placeholder Options view (the pause window's four buttons) with a DS1-styled options panel that has room for more settings rows (sound, difficulty, walk/jog). (P5, M)
 * [Options panel: sound and music volume rows](options-sound-volume-rows.md) - Fill two of the options panel's empty rows with the sound-effects and music volumes (GemRB variables stored in the cfg), DS1's two slider rows. (P5, S)
 * [party_member_vanishes scenario flaky under load](party-member-vanishes-flaky.md) - The scenario failed in harness --all and on its rerun (party still in the pen at step 31), then passed alone: make its leave-the-pen wait robust. (P5, S)
