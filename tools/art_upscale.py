@@ -10,6 +10,8 @@ build/art-trial/, so the sheets outlive a worktree). Methods need only Pillow an
   lanczos   Pillow Lanczos (sharper, slight ringing)
   scale3x   AdvMAME3x / Scale3x pixel-art scaler: rounds diagonal edges, keeps flat colour areas crisp
   scale3x+s Scale3x then Pillow SMOOTH: takes the stair-steps off what Scale3x leaves
+  xbrz      xBRZ, the stronger pixel-art scaler (xbrz.py in .venv)
+--esrgan adds Real-ESRGAN x4plus and x4plus-anime through ComfyUI (4x, then Lanczos to 3x).
 --sdxl adds the area crop repainted by SDXL through art/style.json's `area` job (needs the local ComfyUI server).
 Transparent sprite pixels are shown on a dark grey ground; for real use the scalers would need alpha handling.
 """
@@ -86,7 +88,28 @@ METHODS = {
     'lanczos': lambda im: im.resize((im.width * K, im.height * K), Image.LANCZOS),
     'scale3x': scale3x,
     'scale3x+s': lambda im: scale3x(im).filter(ImageFilter.SMOOTH),
+    'xbrz': lambda im: xbrz3(im),
 }
+# ESRGAN models (ComfyUI's models/upscale_models/, official BSD-3 Real-ESRGAN releases, art-upscale-choice):
+# 4x, scaled down to 3x with Lanczos; need the ComfyUI server (--esrgan)
+ESRGAN = {'esrgan': 'RealESRGAN_x4plus.pth', 'esrgan-anime': 'RealESRGAN_x4plus_anime_6B.pth'}
+_n = [0]
+
+
+def xbrz3(im):
+    """xBRZ 3x (the xbrz.py package in .venv, built from its GitHub source: the PyPI sdist lacks xbrz.h)."""
+    import xbrz
+    return xbrz.scale_pillow(im.convert('RGBA'), K).convert('RGB')
+
+
+def esrgan(model, im, out_dir):
+    import art_style
+    _n[0] += 1
+    src, dst = (os.path.join(out_dir, 'tmp', f'{_n[0]:03d}{s}.png') for s in ('in', 'out'))
+    os.makedirs(os.path.dirname(src), exist_ok=True)
+    im.save(src)
+    art_style.upscale(model, src, dst)
+    return Image.open(dst).convert('RGB').resize((im.width * K, im.height * K), Image.LANCZOS)
 
 
 def sdxl(im, out_dir):
@@ -126,11 +149,16 @@ def main(argv):
     out = argv[argv.index('--out') + 1] if '--out' in argv else os.path.join(paths.MAIN, 'build', 'art-trial')
     os.makedirs(out, exist_ok=True)
     groups = {g: ([load_rgb(os.path.join(IMG, f)) for f in files], z) for g, (files, z) in GROUPS.items()}
-    groups['area_tiles'] = ([area_crop()], 1)
+    groups = {'area_tiles': ([area_crop()], 1), **groups}   # SDXL first: loading its checkpoint after the ESRGAN
+    # jobs failed twice in ComfyUI ('HostBuffer.read_file_slice failed', 2026-12-11), before them it loads fine
     for g, (images, zoom) in groups.items():
         results = {m: [fn(im) for im in images] for m, fn in METHODS.items()}
-        if g == 'area_tiles' and '--sdxl' in argv:
-            results['sdxl (art/style.json)'] = [sdxl(images[0], out)]
+        painted = [sdxl(images[0], out)] if g == 'area_tiles' and '--sdxl' in argv else None
+        if '--esrgan' in argv:
+            for m, model in ESRGAN.items():
+                results[m] = [esrgan(model, im, out) for im in images]
+        if painted:
+            results['sdxl (art/style.json)'] = painted
         print(sheet(g, images, results, zoom, out), f'({len(images)} images x {len(results)} methods)')
 
 

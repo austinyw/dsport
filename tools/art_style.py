@@ -50,6 +50,14 @@ def check(spec=None):
         name = s['models'].get(key)
         if name and not os.path.exists(os.path.join(models, sub, name)):
             probs.append(f'model missing: {sub}/{name}')
+    for name in s.get('upscale', {}).get('esrgan_models', []):
+        if not os.path.exists(os.path.join(models, 'upscale_models', name)):
+            probs.append(f'upscale model missing: upscale_models/{name}')
+    try:
+        import xbrz  # noqa: F401
+    except ImportError:
+        probs.append('xbrz.py missing from .venv: uv pip install "git+https://github.com/ioistired/xbrz.py" '
+                     '(the PyPI sdist lacks xbrz.h)')
     for r in s['style_refs']:
         p = os.path.join(s['style_ref_dir'], r['file'])
         if not os.path.exists(p):
@@ -135,8 +143,28 @@ def run(j, out, image=None, spec=None, timeout=600):
     url = (spec or load())['comfyui']['url']
     refs = [_upload(url, p) for p in j['style_refs']] if j['ipadapter_weight'] > 0 else []
     img = _upload(url, image) if image else None
+    return run_graph(url, graph(j, img, refs), out, timeout)
+
+
+def upscale_graph(model, image):
+    """ComfyUI API prompt: the uploaded IMAGE through upscale model MODEL (models/upscale_models/)."""
+    return {'img': {'class_type': 'LoadImage', 'inputs': {'image': image}},
+            'um': {'class_type': 'UpscaleModelLoader', 'inputs': {'model_name': model}},
+            'up': {'class_type': 'ImageUpscaleWithModel', 'inputs': {'upscale_model': ['um', 0], 'image': ['img', 0]}},
+            'save': {'class_type': 'SaveImage', 'inputs': {'images': ['up', 0], 'filename_prefix': 'dsport_upscale'}}}
+
+
+def upscale(model, image, out, spec=None):
+    """IMAGE (a PNG path) through upscale model MODEL, saved to OUT (the model's own factor, e.g. 4x)."""
+    url = (spec or load())['comfyui']['url']
+    return run_graph(url, upscale_graph(model, _upload(url, image)), out)
+
+
+def run_graph(url, g, out, timeout=600):
+    """Queue API prompt G (its output node named 'save') on the ComfyUI server at URL, save the first image to
+    OUT; return the seconds it took."""
     t0 = time.time()
-    req = urllib.request.Request(url + '/prompt', json.dumps({'prompt': graph(j, img, refs)}).encode(),
+    req = urllib.request.Request(url + '/prompt', json.dumps({'prompt': g}).encode(),
                                  {'Content-Type': 'application/json'})
     try:
         pid = json.load(urllib.request.urlopen(req))['prompt_id']
