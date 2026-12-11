@@ -94,7 +94,7 @@ class Region:
 
     def wall_frame(self, w):
         try:
-            return dsimg.decode(self.game.gpldata.get('WALL', self.id*100 + w - 1))
+            return dsimg.decode_upright(self.game.gpldata.get('WALL', self.id*100 + w - 1), 0, 'WALL')
         except KeyError:
             return None
 
