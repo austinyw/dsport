@@ -8,7 +8,7 @@ parent: creature-psionic-invisible-stall
 priority: 7
 size: M
 verify_none: 'upstream GemRB fix; its proof is a stock-game repro outside the suite'
-touches: [.okf/tasks/upstream-see-myself-invisible.md, .okf/tasks/upstream-see-myself-invisible-submit.md, tools/gemrb_see_myself_test.py]
+touches: [.okf/tasks/upstream-see-myself-invisible.md, .okf/tasks/upstream-see-myself-invisible-submit.md, tools/gemrb_see_myself_test.py, .okf/project/pitfalls.md]
 tags: [gemrb, upstream, claude-only]
 generated:
   by: claude-code/claude-opus-5-5
