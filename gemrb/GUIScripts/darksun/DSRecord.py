@@ -179,6 +179,9 @@ def _create():
 	_button(win, NEXT_ID, PAD + BTN_W + 16, by, "Next", lambda: _step(1))
 	close = _button(win, CLOSE_ID, inner - PAD - BTN_W, by, "Close", Close)
 	close.MakeEscape()
+	# in front it gets the keys: pass the keymap's on (C closes it, task ui-hotkeys)
+	import GUICommon
+	win.SetEventProxy(GUICommon.GameControl)
 	return win
 
 

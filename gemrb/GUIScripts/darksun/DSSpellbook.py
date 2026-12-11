@@ -190,6 +190,9 @@ def Open(spelltype=None):
 		done = _text_button(win, BTN_DONE, (WIN_W - BTN_W) // 2, WIN_H - DSUIMix.RIM - BTN_H - 12, BTN_W, "Done", Close)
 		done.MakeEscape()
 		win.SetAction(_Closed, ACTION_WINDOW_CLOSED)
+		# in front it gets the keys: pass the keymap's on (W / P switch the book, task ui-hotkeys)
+		import GUICommon
+		win.SetEventProxy(GUICommon.GameControl)
 		GUICommonWindows.SetSelectionChangeHandler(Update)
 	pc = PC()
 	SetupSlots(pc)
