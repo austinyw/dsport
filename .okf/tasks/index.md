@@ -6,16 +6,15 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 91b62d42: **1417** untranslated GPL sites (no change since a8383b80); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 91b62d42: **4237** untranslated GPL sites (+28 since a8383b80); 1078 conditions assumed true, 792 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
-* **Progress**: 873 of 1088 tasks done (+2 done, +1 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 7d5c7e41: **1417** untranslated GPL sites (no change since 91b62d42); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 0813e5af: **4237** untranslated GPL sites (no change since 91b62d42); 1078 conditions assumed true, 792 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
+* **Progress**: 873 of 1089 tasks done (+45 done, +39 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
 * [Suite: follow_order times out on FTNEAR under harness.py --all -j4](follow-order-flaky-under-load.md) - Mow does not reach the party within the UNTIL timeout when the full suite runs in parallel; the scenario passes alone. (P2, S)
 * [Portrait column hides the right 86 px of every area](portrait-column-hides-area-edge.md) - The 150 px portrait column overlays GameControl, but the view only scrolls 64 px past an area edge, so exits and creatures at an area east edge sit under the column (D2RG01 Exit0: 10 of its 94 px are clickable). (P2, S)
 * [DS2: bafbuild unrolls sequential independent IFs into 2^N blocks (DS438/DS406..429)](ds2-bafbuild-sequential-if-unroll.md) - After instances.py factored out expanded actions (420 MB -> 57.3 MB across the 12 temple BCS), DS438 (10.1 MB), DS523 (6.6 MB), DS467 (5.1 MB) and DS406..429 (4.1 MB each) still have 3,300-5,000 IF blocks because bafbuild unrolls sequential independent IF Range(...) branches in GPL 123/245/246 into their full Cartesian product. (P4, M)
-* [DS2: BCS scripts still over 2 MB after the side-block change (DS438/467/434/433, D2RG3E/3D/32, DS562, DS73/156/194x)](ds2-bcs-size-remaining.md) - ds2-bafbuild-sequential-if-unroll fixed the 2^N unroll of plain IF runs (DS406..429, DS523), but 13 DS2 BCS still exceed 2 MB, driven by other patterns (budget-cut units with many creature-state literals in GPL 245/246, area init paths). (P4, M)
 * [DS2 travel: walking into an exit drops its dialog actions](ds2-exit-walk-in.md) - Walking into D2RG01 Exit0 (MoveToPoint) opens S0304D5A but transition 15's actions (LeaveAreaLUA, gflag[83], gnum[22]) never run and object 3508's encounter dialog S045D078 opens next; a click on the exit works. Find why and make walking in work, as in the original game. (P4, S)
 * [DS2 Exists("DS<oid>"[rect]) on a scenery object is always false](ds2-scenery-exists-rect.md) - Box tests on an object that is only an info point (no actor, e.g. 1002 in D2RG33: 83 Exists("DS1002"[2928.0.6144.4704]) lines) can never match, since no actor carries its name. Fold them with bafbuild.scenery_ids and the placement position, as the presence guard now is. (P4, S)
 * [DS2 translator gaps: triage the 16,623 TODO lines of the DS2 build](ds2-translator-gaps.md) - Group the DS2 build's work/ds2/src/todo reasons, file one task per gap worth fixing (with a GPL offset each), and fix the cheap ones. (P4, M)
@@ -124,6 +123,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
+* [DS2: BCS scripts still over 2 MB after the side-block change (DS438/467/434/433, D2RG3E/3D/32, DS562, DS73/156/194x)](ds2-bcs-size-remaining.md) - ds2-bafbuild-sequential-if-unroll fixed the 2^N unroll of plain IF runs (DS406..429, DS523), but 13 DS2 BCS still exceed 2 MB, driven by other patterns (budget-cut units with many creature-state literals in GPL 245/246, area init paths). (P4, M)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
@@ -146,6 +146,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### ds2
 * [Find what fills the magenta slots of DS2 region palettes (D2RG3D automap pictures)](ds2-automap-magenta-slots.md) - D2RG3D's PAL is magenta in 48..55 and 80..93, and its automap pictures 21625/21626/21650/21651 use 48..55, so the port draws magenta there; find the runtime source of those colours. (P8, S, from ds2-automap-capture-check)
 * [Place DS2 automap pictures so the party markers sit as in DS2](ds2-automap-marker-stretch.md) - DS2 maps the camera border rect onto the automap picture per axis; the port keeps the picture aspect, so markers sit only roughly on it. Decide between stretching the picture onto the rect or keeping the art undistorted. (P7, S, from ds2-automap-capture-check)
+* [DS2: share a handler tail between resume units (D2RG3E/3D/4400, DS438, DS562, D2RG32 BCS over 2 MB)](ds2-bcs-shared-tail-units.md) - DS438 (GPL 246 -> 245@0x04ed) has 138 resume units of ~34 blocks; each loop resume point re-walks the whole tail of GPL 245 with its splits. Cut at a join point that several units reach so the tail is one unit. (P4, M, from ds2-bcs-size-remaining)
 * [DS2: decide what follows the won ending (credits shown twice, then back to the menu?)](ds2-ending-after-credits.md) - 5.FLI is itself an animated end-credits roll; the port then shows the D2CREDIT cards for REQUEST(19, .., 0, 1) and the game goes on in the temple. Decide whether to keep both credit sequences and end the game (main menu) after them. (P6, S, from ds2-ending-cinematic)
 * [DS2 journal: Asim's village and the chief's daughter](ds2-journal-asim-village.md) - Add journal entries for the region 3B quest (the chief's kidnapped daughter, GPL 40/64, gnum[41]; Asim, object 469, gflag 101) once ds2-field-scratch-bits makes its flags trustworthy. (P7, S, from ds2-journal-side-quests)
 * [DS2 region areas get their init picture](ds2-region-area-pictures.md) - MAS 61 (D2RG3D, 21625/21626 by gflag[442]) and D2RG32 (21350) show a picture for the whole region; only sub-areas get one now. (P7, S, from ds2-submap-picture-gaps)

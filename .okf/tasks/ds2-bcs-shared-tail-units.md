@@ -1,6 +1,6 @@
 ---
 type: task
-title: 'DS2: share a handler tail between resume units (DS438/467/434/433, D2RG32 BCS over 2 MB)'
+title: 'DS2: share a handler tail between resume units (D2RG3E/3D/4400, DS438, DS562, D2RG32 BCS over 2 MB)'
 description: 'DS438 (GPL 246 -> 245@0x04ed) has 138 resume units of ~34 blocks; each loop resume point re-walks the whole tail of GPL 245 with its splits. Cut at a join point that several units reach so the tail is one unit.'
 status: draft
 task_state: proposed
@@ -17,7 +17,7 @@ generated:
 # DS2: share a handler tail between resume units
 
 ## Goal
-Bring the 5 DS2 BCS still over 2 MB after [ds2-bcs-size-remaining](/tasks/ds2-bcs-size-remaining.md) (side calls, gone objects, shared prefixes) under 2 MB. BCS sizes (worktree build 2026-12-11, d9eaac6b): `D2RG3E` 4.68 MB, `D2RG3D` 3.36, `DS438` 3.17, `DS562` 2.72, `D2RG32` 2.13 (decimal MB; all DS2 BCS 45.9 MB). Only if the user approves the scope split asked in ds2-bcs-size-remaining; otherwise this work stays in that task.
+Bring the 6 DS2 BCS still over 2 MB after [ds2-bcs-size-remaining](/tasks/ds2-bcs-size-remaining.md) (side calls, gone objects, shared prefixes) under 2 MB. BCS sizes (that branch with main 8055c092 merged, 2026-12-11): `D2RG3E` 4.79 MB, `D2RG3D` 3.71, `D2RG4400` 3.60 (4.28 on main: main's own growth), `DS438` 3.17, `DS562` 2.72, `D2RG32` 2.20 (decimal MB; all DS2 BCS 49.3 MB). Only if the user approves the scope split asked in ds2-bcs-size-remaining; otherwise this work stays in that task.
 
 ## Justification
 These scripts are loaded and evaluated every script pass of their actor or area; most of their size is the same tail code repeated per resume unit, not behaviour.
