@@ -2227,6 +2227,31 @@ def use_toggle(ctx, area, oid):
 
 
 REST_SCRIPT = 'BALDUR'     # GemRB's global script (Interface::GlobalScript), run every AI update by the Game
+# DSUN.EXE's rest (segment 38 entry 0, file 0x8066d; ds1-rest-cures-poison): with a standing cleric or druid above
+# level 4, each member gets Cure Disease, Remove Curse and Remove Paralysis (powers 0x60, 0x67, 0x69 = SPIN 97,
+# 104, 106, cast through 0x5b8:0x20 by the helper at 0x809a2). The port's curses and paralyses are all timed and
+# run out over the rest's 8 hours; its disease (Cause Disease, opcode 78) lasts until cured, so Cure Disease is
+# the one to cast. A druid above 6 also casts Neutralize Poison (0x76 = SPIN 119), but DS1 then hurts every
+# member poisoned when the rest began for 1000 (0x4e0:0x61 = seg 5 entry 0x18da, plain damage) from conditions
+# it copied before the cures, so the cure saves no one; the port's Poison already kills when the rest's 8 hours
+# pass its delayed 1000 damage, and casting Neutralize Poison here could beat it, so it is left out.
+REST_CURES = ('DSSP097',)
+REST_HEALERS = (3, 11)     # class ids: cleric, druid (character-rules "Engine mapping"); LevelInClass reads combos
+REST_CURE_LEVEL = 5
+
+
+def rest_cure_blocks():
+    """Global-script blocks: after a rest, each living party member who is a cleric or druid of REST_CURE_LEVEL+
+    casts the rest cures on every party slot (DS1 takes the best level of the standing members; a second healer
+    casts them again, which changes nothing)."""
+    out = [f'// DS1 rest cures: a living cleric or druid of level {REST_CURE_LEVEL}+ cures disease '
+           f'(bafbuild.REST_CURES)\n']
+    acts = ''.join(f'    ApplySpellRES("{s}",Player{k})\n' for s in REST_CURES for k in range(1, 7))
+    for p in range(1, 7):
+        cls = ''.join(f'  LevelInClassGT(Player{p},{REST_CURE_LEVEL - 1},{c})\n' for c in REST_HEALERS)
+        out.append(f'IF\n  PartyRested()\n  !StateCheck(Player{p},{C.STATE_DEAD})\n  OR({len(REST_HEALERS)})\n{cls}'
+                   f'THEN\n  RESPONSE #100\n{acts}    Continue()\nEND\n')
+    return out
 
 
 def rest_baf(ctx, src_dir, extra=''):
@@ -2247,6 +2272,7 @@ def rest_baf(ctx, src_dir, extra=''):
                           (f'GlobalLT("{t}","GLOBAL",{shift + 1})', f'SetGlobal("{t}","GLOBAL",1)')):
             out.append(f'IF\n  PartyRested()\n  GlobalTimerNotExpired("{t}","GLOBAL")\n  {test}\n'
                        f'THEN\n  RESPONSE #100\n    {act}\n    Continue()\nEND\n')
+    out += rest_cure_blocks()
     _write(os.path.join(src_dir, 'baf'), REST_SCRIPT, '\n'.join(out + ([extra] if extra else [])))
     return len(timers)
 
