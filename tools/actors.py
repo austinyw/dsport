@@ -234,6 +234,11 @@ OP_CHARM, OP_HOLD, OP_HOLD2, OP_SLEEP, OP_FEAR, OP_POISON, OP_STUCK, OP_DRAIN = 
 # protection is all or nothing, so it is immune as in the 2e book ("immune to psionics", MC p85).
 PSI_IMMUNE_DS1_TYPES = {2, 10, 12, 15, 23}
 PSI_IMMUNE_DS2_CODES = {2, 3, 11, 17}
+# The tarrasques are psionic-immune in the 2e book only ("immune to ... all psionics", MM p1907); DS2.EXE's code 5
+# word has no psionic bit and also covers Traxiss and the Giant Snake, so by name (monster-psionic-immunity-books,
+# the user's call, 2026-12-11). The Beasthead Giant is not here: MC p46 gives giants a save vs spells that negates a
+# psionic attack, not immunity, and GemRB has no per-attack save protection (task beasthead-giant-psionic-save).
+PSI_IMMUNE_DS2_NAMES = {'Tarrasque', "Bit o'Tarrasque"}
 _PSI_IMMUNE_FX = F.eff_v1(F.FX_PROT_SECTYPE, 0, creature_spells.spells.PSI_SECTYPE)
 UNDEAD_RACE = 9     # DS1 race 9 (80F5:3280): immune to mind effects, negative energy and poison
 
@@ -309,7 +314,7 @@ def ds2_defenses(m):
     fx = [F.eff_v1(F.FX_PROT_OPCODE, 0, op) for op in sorted(ops)]
     if plus is not None:
         fx.append(F.eff_v1(F.FX_PROT_WEAPONS, plus, 0))
-    if code in PSI_IMMUNE_DS2_CODES:
+    if code in PSI_IMMUNE_DS2_CODES or (m.get('name') or '').rstrip('\x04').strip() in PSI_IMMUNE_DS2_NAMES:
         fx.append(_PSI_IMMUNE_FX)
     return resists, fx
 
