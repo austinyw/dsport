@@ -139,6 +139,8 @@ Type = DS1 creature type. "DS1" = what the DS1 tables give. Backstab = PHB p87-8
 
 DS2 code = the special-defense byte (decoded in "DS2 codes in DS2.EXE" above). All defenses below are from the books.
 
+**DS2 codes applied** ([monster-defenses-ds2](/tasks/monster-defenses-ds2.md), 2026-12-10): `tools/actors.py` `ds2_defenses` gives every DS2 CRE what DS2.EXE does, not the books: `DS2_CODE_DEFENSES` per code from the I/H table above (codes 9/10/12/16 = 0x78 P1 0/1/1/2; resist bytes 100 for an I element, 50 for an H element, fire/cold also set magic fire/cold, piercing also missile; poison = 0x65 on 25), DS2's magic resistance charrec +0x23 as CRE 0x5D (`monsters.json` `magic_resist`, parsed since this task: Mindflayer/Mind Flayer/Prim. Marakian/Lord Warrior/SkeletonWarrior 90, Garzak/Psurlon 45, Great/Greater Feyr 40, Gr./Grt Air/Earth/Fire Elem 25, Aravinda 25, Yuan-ti/Jann/Guards/... 20; Grtr Water Elem 0), and race 9 the DS1 undead 0x65 list (charm, hold, sleep, fear, poison, level drain). Book-only defenses DS2.EXE does not have are not applied (tarrasque +1 weapon and regeneration, skeleton warrior's magic-weapons-only, shambling mound's blunt immunity: its I bit 0x8 has no plus, so DS2 never uses it). Negative, death, psionic and "magic"-element bits have no mechanism. Scenario `ds2_greater_elemental_weapon_immunity`.
+
 | Creature (DS2 code) | 2e books (page) | Backstab |
 |---|---|---|
 | Air/Earth/Fire/Water Elemental (9) | lesser: +1 weapon to hit (MC p40-41) | no |
