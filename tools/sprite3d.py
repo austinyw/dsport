@@ -36,13 +36,15 @@ DIRS = 8
 # frame order 'fwd' / 'rev' / 'last')]; cycle = first + orient / 2, <name>E holds orientations 10-15 (both files
 # get all 8 directions). G1: walk, ready, stand (AWAKE), two-weapon ready, head turn, damage, die (also GET_UP),
 # twitch, sleep. Attacks by weapon type (1H, 2H, two weapons): slash A1 A2 A7, backslash A3 A4 A8, jab A5 A6 A9;
+# the 2H ones (A2 A4 A6) are the two-handed sequences, both hands on the haft (render_sprites.py TWO_HANDED);
 # shoot: SA bow, SX crossbow (a sling uses A1). CA: cast (looping), then conjure. HIDE: the bare prefix.
 STANCES = {
     'G1': [(0, 'walk', 'fwd'), (8, 'stand', 'fwd'), (16, 'stand', 'fwd'), (24, 'stand', 'fwd'),
            (32, 'headturn', 'fwd'), (40, 'hit', 'fwd'), (48, 'die', 'fwd'), (56, 'twitch', 'fwd'),
            (64, 'sleep', 'fwd')],
-    **{s: [(0, 'attack', 'fwd')] for s in ('A1', 'A2', 'A3', 'A4', 'A7', 'A8')},
-    **{s: [(0, 'jab', 'fwd')] for s in ('A5', 'A6', 'A9')},
+    **{s: [(0, 'attack', 'fwd')] for s in ('A1', 'A3', 'A7', 'A8')},
+    **{s: [(0, 'jab', 'fwd')] for s in ('A5', 'A9')},
+    'A2': [(0, 'attack2h', 'fwd')], 'A4': [(0, 'attack2h', 'fwd')], 'A6': [(0, 'jab2h', 'fwd')],
     'SA': [(0, 'shoot', 'fwd')], 'SX': [(0, 'shoot', 'fwd')],
     'CA': [(0, 'cast', 'fwd'), (8, 'conjure', 'fwd')],
     '': [(0, 'stand', 'fwd')],
@@ -53,8 +55,10 @@ ANIM_TYPE = 6
 GEAR = {'sword': 'S1', 'shortsword': 'SS', 'dagger': 'DD', 'axe': 'AX', 'mace': 'MC', 'spear': 'SP',
         'halberd': 'HB', 'staff': 'QS', 'bow': 'BW', 'crossbow': 'CB', 'sling': 'SL', 'chatkcha': 'CK',
         'shield': 'D3', 'helmet': 'H1'}
-# a render without a stance's own sequence (the pilot's six, or a --seq subset) reuses the nearest one
+# a render without a stance's own sequence (the pilot's six, or a --seq subset) reuses the nearest one, followed
+# until a rendered one (jab2h -> jab -> attack)
 FALLBACK = {'headturn': ('stand', 'fwd'), 'jab': ('attack', 'fwd'), 'shoot': ('attack', 'fwd'),
+            'attack2h': ('attack', 'fwd'), 'jab2h': ('jab', 'fwd'),
             'conjure': ('cast', 'fwd'), 'getup': ('die', 'rev'), 'sleep': ('die', 'last'), 'twitch': ('die', 'last')}
 
 
@@ -202,7 +206,7 @@ def write_set(frames_dir, out_dir, prefix, free, label, hide=True):
             continue
         seqcycles = []
         for base, seq, order in parts:
-            if seq not in info['seqs']:
+            while seq not in info['seqs']:
                 seq, order = FALLBACK[seq]
             n = info['seqs'][seq]
             ks = {'fwd': list(range(n)), 'rev': list(range(n - 1, -1, -1)), 'last': [n - 1]}[order]
