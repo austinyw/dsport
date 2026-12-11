@@ -32,7 +32,8 @@ PROF_STAT = {BGSWORD: 90, SMSWORD: 91, AXE: 92, DAGGER: 96, SPEAR: 98, POLEARM: 
 # WP<size><code><stance> (sprite3d.GEAR renders S1 AX D3 H1; a code without BAMs draws nothing). BG1's codes,
 # so other games' overlays line up; DS animations of other types ignore it.
 ANIM_CODE = {BGSWORD: 'S1', SMSWORD: 'SS', AXE: 'AX', MACE: 'MC', DAGGER: 'DD', SPEAR: 'SP', POLEARM: 'HB',
-             STAFF: 'QS', BOW: 'BW', XBOW: 'CB', SLING: 'SL', SHIELD: 'D3', HELMET: 'H1'}
+             STAFF: 'QS', BOW: 'BW', XBOW: 'CB', SLING: 'SL', SHIELD: 'D3', HELMET: 'H1',
+             DART: 'CK'}   # CK: the chatkcha (no BG code; sprite3d-thrikreen-gear)
 # Armour gets '1A': Inventory::EquipItem reads the first character as the body's armour level (avatars.2da
 # AT_1..AT_4); '1A' is armour level 0, the level a figure has without armour, and every DS avatars.2da row has the
 # same prefix in all four AT_ columns. The other worn items (gloves, rings, amulet, belt, boots, cloak, legs) keep a
@@ -49,13 +50,10 @@ ITM_CODE = {ARMOR: WORN_CODE, **ANIM_CODE}
 # weapon in the shield slot to 0x20), low nibble the role (0 metal, 4 leather; the gear renders use only these).
 # Rows of the shipped pal16 (GemRB demo override; only rows 0-7 are natural ramps): 1 grey steel, 3 tan bone,
 # 4 dark brown wood/leather.
-# GemRB 0.9.5 workaround (sprite3d-gear-colours-show): SetupColors passes PaletteType 5/6/7 as the byte number, so
-# every gear part reads only bit 31 of each stat (upstream-gear-palette-shift): pal16 row 0 (pale) without it, row 1
-# (grey steel) with it. A steel item therefore writes its metal row with bit 7 set into the helmet byte
-# (STEEL_FLAG): all gear metal reads steel on 0.9.5. Leather/wood and bone stay row 0 (no brown on 0.9.5). On a
-# GemRB with the fix the helmet byte reads row 0x81 (out of range: row 0); drop this when that GemRB is released.
+# Needs GemRB #2649 (upstream-gear-palette-shift, merged 2026-12-07; part of our minimum GemRB): before it, every
+# gear part read only bit 31 of each stat (pal16 row 0 or 1), and 0.9.5 shows all gear pale. The 0.9.5 bit-31
+# workaround (STEEL_FLAG) is gone (sprite3d-gear-steel-flag-drop): with the fix its helmet byte read row 0x81 (row 0).
 GEAR_PART = {SHIELD: 0x20, HELMET: 0x30}            # every other ANIM_CODE type is a weapon (0x10)
-STEEL_FLAG = 0x80
 STEEL, BONE, WOOD = 1, 3, 4
 METAL_ROLE, LEATHER_ROLE = 0, 4
 # (lower-case) name fragment -> the metal role's row, first match wins; else STEEL (DS names seldom say)
@@ -273,11 +271,7 @@ def gear_colours(itype, name):
     part = GEAR_PART.get(itype, 0x10)
     low = name.lower()
     metal = next((row for frag, row in GEAR_MATERIAL if frag in low), STEEL)
-    fx = [effect(7, metal, part | METAL_ROLE), effect(7, WOOD, part | LEATHER_ROLE)]
-    if metal == STEEL:                              # 0.9.5 workaround, see STEEL_FLAG
-        flag = effect(7, STEEL_FLAG | STEEL, 0x30 | METAL_ROLE)
-        fx = [flag] + fx[1:] if part == 0x30 else fx + [flag]
-    return fx
+    return [effect(7, metal, part | METAL_ROLE), effect(7, WOOD, part | LEATHER_ROLE)]
 
 
 def ext_header(kind, location, rng, sides, dice, thac0, dmg_bonus, dmg_type, launcher, flags, nfeat=0, ifeat=0,

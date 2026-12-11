@@ -10,6 +10,7 @@
   "steps": [
     {"wait": 1500},
     {"py": "d = GemRB.GetSprite('D20100', -1, 0, 0, 1)\nassert d and d['w'] == 672, ('D20100.MOS is the picture scaled to the map control (672 wide), not the 1x tile map', d)", "time": 200},
+    {"py": "for a in ('D23805', 'D23401', 'D23600', 'D24101'):\n    d = GemRB.GetSprite(a, -1, 0, 0, 1)\n    assert d and (d['w'] == 672 or d['h'] == 582), (a + '.MOS is a picture fitted to the 672x582 map control (ds2-submap-picture-gaps: GPL 81 room table, GPL 313 local, GPL 244 called border, GPL 119 room search)', d)\nd = GemRB.GetSprite('D23801', -1, 0, 0, 1)\nassert d and d['w'] < 672 and d['h'] < 582, ('D23801 (no picture) keeps its 1x tile map', d)", "time": 300},
     {"py": "import GUIMA\nGUIMA.OpenMapWindow()", "time": 800},
     {"py": "import GUIMA\nassert GUIMA.AreaMapControl, 'area map not open'", "time": 200},
     {"shot": "d20100_map"},

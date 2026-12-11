@@ -62,7 +62,7 @@ The after-the-fact rumours say nothing of how he went, since all three endings c
 | Broy | 3 | 15 | 80 % |
 | Cactus wine | 7 | 25 | 100 % |
 
-Rumours (DSRUMTEA, all `True()`):
+Rumours (DSRUMTEA; `True()` unless marked: 7 only before the battle, `!Global("GF631")`; 8 only while Wyrmias rules Gedron, `WYRMIAS_RULES`):
 1. Chahl founded this village. He broke his chains in Nibenay and crossed the Silt Sea on foot to get here. Slow of speech, they say, but nobody says it twice to his face.
 2. Kwerin came here a few years back, and folk like him well enough. Watch him at council, though. A man who smiles that much is counting the chairs.
 3. Katura is not Chahl's own blood; a mul has no children. He took her in, and he would tear down Draj with his hands for her. She goes wandering all the same.
@@ -74,6 +74,9 @@ Rumours (DSRUMTEA, all `True()`):
 9. Quirri feathers make the truest fletching on Athas. The birds nest out on the scrub; I pay well for the long tail feathers, if you happen to shoot one.
 10. The forge is open to anyone who needs it. Our smith has no time to make anything for you; every hand in the village is beating out armor for the war.
 11. Old Nibenay still wants its slaves back, they say, and its templars have long memories. Chahl took something from a templar there when he ran, and it was not gold.
+12. (GF631, the Drajian army turned back) The Drajian army broke against us and ran for home. I have more arrows than I can sell now, and I have never been so glad of it.
+13. (GF631) Chahl says the free villages stood together, and that is the only reason we are alive. Even Kwerin cheered, and I think he meant it.
+14. (`WYRMIAS_GONE`) Word came from Gedron at last. A defiler held the village in his fist until strangers broke his grip. Free folk do not stay quiet forever.
 
 Sources: `@1212`-`@1262` (Chahl, Kwerin, Katura, the visionary, Dominy's well, the war), `@1311`/`@1314` (Chahl's past), `@1606`-`@1632` (the Bowyer, quirri arrows, the council's ban, the forge).
 
@@ -85,7 +88,7 @@ Sources: `@1212`-`@1262` (Chahl, Kwerin, Katura, the visionary, Dominy's well, t
 | Pear cider | 4 | 15 | 80 % |
 | Field beer | 6 | 25 | 100 % |
 
-Rumours (DSRUMDRJ, all `True()`):
+Rumours (DSRUMDRJ; `True()` unless marked: 2 only before the battle, `!Global("GF631")`; 7 and 8 only while Dagolar lives, `!GlobalGT("SPRITE_IS_DEADDS26")`; 6 stays `True()`, as Tectuktitlay stays withdrawn through all of DS1, `@2623`):
 1. Don't look at the guards, and they won't look at you. Every cup I pour, I'm stealing from some noble's table. That's the best taste of all.
 2. More guards on the gates every day. They're getting ready for a big campaign, but nobody tells us who it's against. Some slave village out in the desert, I'd wager.
 3. Old One-Eye is the wisest of us. He keeps to the middle of the field. He lost the eye to a sink worm on the scrub plains, and he will tell you the desert is worse than the whip.
@@ -97,7 +100,10 @@ Rumours (DSRUMDRJ, all `True()`):
 9. The old slaves tend the crops. The strong ones go to the pits or the pyramid. Pray you never get strong enough to be worth the trouble.
 10. Escaped slaves build villages out in the waste. Most dry up within a year, and their people come crawling back. Water is the real master out there.
 11. Psionicists from the institute in Draj wander off sometimes, chasing some old path in the sand. One of them forgot his own name doing it, or so he wishes.
+12. (GF631) The army marched out to crush a slave village and came back half its size. The templars blame each other. Nobody blames the slaves, not out loud.
+13. (`SPRITE_IS_DEADDS26` > 0) Dagolar is dead, they say. Strangers went down through the sewers and came back up again. Nobody knows who, and nobody is asking too loudly.
+14. (`SPRITE_IS_DEADDS26` > 0) The things in Dagolar's tunnels have gone quiet. Maybe even the statues get to die now. I hope so; nobody deserves what he made of them.
 
 Sources: `@3966`-`@4032` (the fields, Old One-Eye, the guards, the bone-wall, the stone thing and its stolen gem, the campaign, Serf's secret crops), `@177`/`@4043`-`@4078` (Dagolar), `@2425`/`@2570`/`@2576` (Tectuktitlay), `@3771` (Maris).
 
-Teaquetzl is checked by scenario `tavern_drinks_teaquetzl` (Gedron by `tavern_drinks`). Teaquetzl's well water is the cheapest drink in DS1 because its well has never failed (`@1249`); Serf pours fruit drinks from the crops he steals. Rumours that state the situation before the party acts (Teaquetzl waiting for Gedron, the campaign, Tectuktitlay gone, Dagolar alive) should get quest triggers later, as Gedron's have ([follow-up](/tasks/tavern-rumours-quest-state-more.md)).
+Teaquetzl is checked by scenario `tavern_drinks_teaquetzl` (Gedron by `tavern_drinks`). Teaquetzl's well water is the cheapest drink in DS1 because its well has never failed (`@1249`); Serf pours fruit drinks from the crops he steals. Rumours that state the situation before the party acts follow the quest state ([tavern-rumours-quest-state-more](/tasks/tavern-rumours-quest-state-more.md), 2026-12-10; `rumours.ARMY_COMING`/`ARMY_BEATEN`, `DAGOLAR_ALIVE`/`DAGOLAR_DEAD`), checked by `tavern_drinks_teaquetzl` (it draws DSRUMDRJ too, from Teaquetzl). Dagolar (object 26, script name DS26) sets no DS flag when he dies, so the death var counts only his combat death: the Device of Tectuktitlay dissolves him with `DestroySelf` (S049B0C1 `@7335`), which sets none, and the rumours then still call him alive ([follow-up](/tasks/dagolar-device-death-var.md)).

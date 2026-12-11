@@ -3,7 +3,8 @@ type: task
 title: 'DSO: catalogue of its new regions as a design reference'
 description: 'Write an OKF reference page for Dark Sun Online''s regions: for each of the ~50 real new areas (Balic, Altaruk, Shadow Square, Pirate Cove, the Underdark, Clockwork Isle, ships, guild halls...) its id, size used, object placements and the scripts that drive it, with thumbnails kept under the gitignored extract/dso/.'
 status: draft
-task_state: open
+task_state: done
+verify_none: 'documentation only: an OKF reference page; no game, build input or scenario changed'
 priority: 7
 size: M
 depends_on: []
@@ -31,3 +32,17 @@ generated:
 
 ## Done when
 The page lists every non-filler region with the fields above and is valid OKF.
+
+## Result
+**Result (2026-12-10):** `.okf/reference/dark-sun-online.md` "Regions": 60 real regions (39 table rows, the
+guild halls / Shadow Square houses / Rich Tyr houses grouped) with id, used cells and box, placements and
+creatures, named objects, MAS-reached GPL scripts and message counts, and a one-line description from the
+`maps.png` sheet; 28 filler regions summarised. Data from `extract/dso/catalogue/catalogue.py` (gitignored,
+copy kept in the main checkout's `extract/dso/catalogue/`).
+- The survey's tile-byte differences for the reworked DS2 regions are mostly tile renumbering: by decoded pixels,
+  Pyramid differs in 69 cells (not 8231), Tyr 947, El's Temple 434, UnderTyr 656, Cosmos 1547; VA Headquarters
+  really is rebuilt (11073 cells, cut to x0-61 y0-81). Placements compared by position (DSO renumbers every
+  object id).
+- Named objects are thin: DSO scenery has per-region ids with no name record (follow-up dso-scenery-object-names).
+- `okf_validate.py .okf` (system `py -3`): no error on this page; 4 pre-existing errors in other task files'
+  frontmatter (follow-up okf-task-frontmatter-yaml).

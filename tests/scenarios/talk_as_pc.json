@@ -1,0 +1,19 @@
+{
+  "name": "talk_as_pc",
+  "about": "A talk step with \"pc\": 2 speaks as Player2 (task harness-talk-as-pc). The step runs ActionOverride(npc,StartDialogNoSet(Player2)); BeginDialog swaps a party target in as the speaker, so Notaku's (DS264, D1RG07, G1570001) LastTalkedToBy is Player2. Player2 is made female (IE_SEX 35 = 2) while Player1 stays male, so Gender(LastTalkedToBy(LastTalkedToBy(Player2)),2), the form DS1 dialogs use as Gender(LastTalkedToBy,...), tells the two apart.",
+  "proves_driver": true,
+  "start": {
+    "area": "D1RG07",
+    "pos": [3000, 3900],
+    "party": 1,
+    "globals": {"GF586": 1}
+  },
+  "timeout": 60,
+  "steps": [
+    {"py": "GemRB.SetPlayerStat(2, 35, 2)\nassert GemRB.GetPlayerStat(1, 35) == 1 and GemRB.GetPlayerStat(2, 35) == 2", "time": 200},
+    {"talk": "DS264", "pc": 2},
+    {"py": "ok = [GemRB.EvaluateString(t) for t in ('IsGabber(Player2)', '!IsGabber(Player1)', 'Name(\"DS264\",LastTalkedToBy(Player2))', 'InParty(LastTalkedToBy(LastTalkedToBy(Player2)))', 'Gender(LastTalkedToBy(LastTalkedToBy(Player2)),2)')]\nif not all(ok):\n\traise Exception('talk as Player2 (P2 gabber, P1 not, P2->Notaku, Notaku->PC, that PC female): %r' % ok)", "time": 300},
+    {"expect": "Gender(LastTalkedToBy(LastTalkedToBy(Player2)),2)", "label": "Notaku's talker is the female Player2"},
+    {"expect": "Name(\"DS264\",LastTalkedToBy(Player2))", "label": "Player2 talked to Notaku"}
+  ]
+}

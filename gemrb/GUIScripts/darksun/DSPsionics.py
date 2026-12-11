@@ -19,7 +19,9 @@
 # The current points live in the PC's base IE_XPVALUE (a saved CRE V1.0 field; a party member never awards kill
 # XP, Actor::ProcessKillXP), packed with the maximum last seen so a rise of the maximum adds the rise, as DS1's
 # recompute does. The maximum follows DS1's formula from Con, Int, Wis and the levels, plus an offset a pregen
-# with a stored maximum gets (SetMaxPSP; DS1's default party, whose captured maxima the formula does not give).
+# with a stored maximum gets (SetMaxPSP; DS1's default party, whose captured maxima the formula does not give:
+# DS1's end-of-fight recompute takes the Wis bonus from the selected member's Wis, a bug the port does not copy,
+# and K'Ratchek's record holds more than the formula; psionics.md "PC maximum").
 #
 # The power check (task psionics-power-check-maintenance; psionics.md "Using a power" 2-3): d20 <= ability +
 # modifier (DSPSION.2DA ABILITY / MOD) + rank - 1 succeeds, 20 fails, 1 succeeds; a fail pays half and does
@@ -36,9 +38,11 @@
 # Not here (follow-ups): the psionic defence, monsters' pools, ranks, Domination's cost by the target's level
 # (charged as its lowest tier, 3), Share Strength's maintenance ending the target's half (only the caster's ends).
 import GemRB
+import CommonTables
 import GUICommon
 from GUIDefines import IE_SPELL_TYPE_INNATE
 from ie_stats import IE_XPVALUE, IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_STR, IE_DEX, IE_INT, IE_WIS, IE_CON, IE_CHR
+from ie_stats import IE_MC_FLAGS, MC_WAS_ANY_CLASS
 
 TICK_MS = 250
 # IE_XPVALUE packing: (offset + BIAS) << OFFSET_SHIFT | SET | (max << MAX_SHIFT) | current, below 2^29: GemRB
@@ -92,11 +96,14 @@ def Costs():
 
 
 def _levels(pc):
-	"""-> (psionicist level or 0, the other classes' highest level)."""
+	"""-> (psionicist level or 0, the other classes' highest level). A dual-class counts its current class only:
+	DSUN.EXE 6868:013F takes a human's level from its first class slot, where dualling puts the new class."""
 	members = GUICommon.GetClassRowName(pc).split("_")
 	levels = [GemRB.GetPlayerStat(pc, s) for s in (IE_LEVEL, IE_LEVEL2, IE_LEVEL3)][:len(members)]
+	was = GemRB.GetPlayerStat(pc, IE_MC_FLAGS) & MC_WAS_ANY_CLASS
+	old = CommonTables.Classes.GetRowName(CommonTables.Classes.FindValue("MC_WAS_ID", was)) if was else None
 	psi = levels[members.index("CLASS13")] if "CLASS13" in members else 0
-	others = [lv for m, lv in zip(members, levels) if m != "CLASS13"]
+	others = [lv for m, lv in zip(members, levels) if m not in ("CLASS13", old)]
 	return psi, max(others or [0])
 
 

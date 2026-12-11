@@ -138,3 +138,14 @@ Reasons: The Done-when requires verification on stock IWD (Rest press, then the 
 - check-loosened: n/a - `git diff main...HEAD --stat` shows no changes under tests/.
 - check-todo-delta: n/a - this is an upstream GemRB engine task, not a translator task.
 - check-followups: pass - the only task filed is `upstream-rest-cancels-death-window-submit.md`, the needs-user push step the Done-when itself asks for, so it adds no new scope and takes over no work this task should have finished.
+
+## Round 2 (2026-12-10, user: fix the submit; test on every classic game)
+- Review: `/code-review medium` on `8a9c02796` found 1 important issue: other timed events set in the 10 ticks were dropped silently. `Game::SetTimedEvent` now logs a warning when it drops one, and the PR says that those events are dropped (on master they replaced `DeathWindowEnd`). The other findings are minor or already on master and are left out: the inn and `RestParty` script actions can still rest during the delay, `RunRestScripts` returns 1 for two reasons, Z still closes the top window, a handler that sets a new timed event loses it, and `eventTimer` ends at -1.
+- Amended commit `49a5a7cd8` (signed, +32/-10 in 5 files): 284 unit tests pass, `upstream_check.py lint` 0 findings.
+- Tests on every classic game with `pr-text\rest-cancels-death-window\rest_on_death.py`. It now covers BG1, an IWD2 move from AR1000 to AR1001 with `EndCutSceneMode`, and the IWD2 plot-death modes `plotnone`/`plotrest` (`State:Petrification` on the only PC calls `DeathWindowPlot`). master is `pr-hotkey-callback-identity-before-install` (56871aa4a); the fix is `pr-rest-cancels-death-window-install` (49a5a7cd8). Logs: `build/pcsdeadiwd/final-*`.
+  - BG1: with no key, `deathand` plays on both builds. `restondeath` (`RestPress` on the tick after `DeathWindow`): master no death window, fix `deathand`. The tool's real Z press arrives after BG1's death window has already opened, so it shows `deathand` on both builds and proves nothing.
+  - BG2: no key: `deathand` on both. Real Z key: master no death window, fix `deathand`. `restondeath`: master rests (`RESTDUNG`) with no death window, fix `deathand`.
+  - IWD: no key: pause 1 on both. `restcall` and `restondeath`: master pause 0, fix pause 1.
+  - IWD2: no key: pause 1 on both. `restcall`, `restondeath` and the real Z key: master pause 0, fix pause 1. `plotnone`: master pause 0 as well. Whole-party petrification never opens the death window on master: with no PC left, `EveryoneDead()` is true on every tick and `DeathWindow` reschedules every tick. Fix pause 1, with 10 "kept timed event" warnings. `plotrest`: master pause 0, fix pause 1.
+  - PST: not affected. `pst/Game.py` sets protagonist mode 0, so `EveryoneDead()` never calls `DeathWindow`.
+- PR text: adds "Follows up #2655", the dropped-event sentence, the petrification fix and a table of results per game. Commit message updated the same way.

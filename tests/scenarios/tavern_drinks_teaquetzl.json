@@ -1,6 +1,6 @@
 {
   "name": "tavern_drinks_teaquetzl",
-  "about": "Tavern drinks in a second region (task tavern-rumours-more-regions): the Bowyer of Teaquetzl (ST000283, tools/translate/rumours.py) offers Buy & Sell and Drinks, four drinks and the DSRUMTEA rumours. Buying the cactus wine (7 gold, strength 25: rumour chance 100 %) takes the gold, raises intoxication and shows a Teaquetzl rumour.",
+  "about": "Tavern drinks in a second region (task tavern-rumours-more-regions): the Bowyer of Teaquetzl (ST000283, tools/translate/rumours.py) offers Buy & Sell and Drinks, four drinks and the DSRUMTEA rumours. Buying the cactus wine (7 gold, strength 25: rumour chance 100 %) takes the gold, raises intoxication and shows a Teaquetzl rumour. With each quest flag set or cleared, the DSRUMTEA and DSRUMDRJ draws hold only the rumours matching that state (task tavern-rumours-quest-state-more).",
   "start": {
     "area": "D1RG1A",
     "pos": [
@@ -27,17 +27,26 @@
       "label": "The Bowyer's store offers Buy & Sell, Drinks and Rooms: four drinks and the DSRUMTEA rumours"
     },
     {
-      "press": ["WIN_STORE", "Drinks"]
+      "press": [
+        "WIN_STORE",
+        "Drinks"
+      ]
     },
     {
       "py": "import GUISTORE\nfrom ie_stats import IE_INTOXICATION\nassert GUISTORE.S['view'] == GUISTORE.DRINK, GUISTORE.S['view']\nw = GUISTORE.S['win']\nassert w.GetControl(GUISTORE.LEFT).IsVisible() and not w.GetControl(GUISTORE.RIGHT).IsVisible(), 'drinks view lists'\nassert w.GetControl(GUISTORE.BTN_BUY).IsVisible() and not w.GetControl(GUISTORE.BTN_SELL).IsVisible(), 'drinks view buttons'\nassert 'Cactus wine' in w.GetControl(GUISTORE.LBL + GUISTORE.LEFT + 3).QueryText()\nGUISTORE.S['intox'] = GemRB.GetPlayerStat(1, IE_INTOXICATION)",
       "label": "the Drinks tab lists the drinks, the cactus wine on row 3"
     },
     {
-      "press": ["WIN_STORE", 13]
+      "press": [
+        "WIN_STORE",
+        13
+      ]
     },
     {
-      "press": ["WIN_STORE", 1]
+      "press": [
+        "WIN_STORE",
+        1
+      ]
     },
     {
       "py": "import GUISTORE\nfrom ie_stats import IE_INTOXICATION\nintox = GUISTORE.S['intox']\ntext = GUISTORE.S['win'].GetControl(GUISTORE.PANEL).QueryText()\nprint('rumour:', text)\nassert GemRB.GameGetPartyGold() == 93, GemRB.GameGetPartyGold()\nassert GemRB.GetPlayerStat(1, IE_INTOXICATION) == intox + 25, GemRB.GetPlayerStat(1, IE_INTOXICATION)\nassert len(text) > 40 and 'Nobody' not in text, text",
@@ -45,6 +54,10 @@
     },
     {
       "shot": "drinks_rumour_teaquetzl"
+    },
+    {
+      "py": "TEA_PRE = {'GF631': ('army is massing',), 'GN052': ('heard nothing back',)}\nTEA_POST = {'GF631': ('broke against us', 'stood together'), 'GN052': ('Word came from Gedron',)}\nDRJ_PRE = {'GF631': ('big campaign',), 'SPRITE_IS_DEADDS26': ('Someone called Dagolar', 'followed Dagolar')}\nDRJ_POST = {'GF631': ('came back half its size',), 'SPRITE_IS_DEADDS26': ('Dagolar is dead', 'gone quiet')}\nVALUE = {'GF631': 1, 'GN052': 64, 'SPRITE_IS_DEADDS26': 1}\ndef draw(dlg):\n\treturn set(GemRB.GetString(GemRB.GetRumour(100, dlg)) for i in range(400))\ndef check(dlg, pre, post, on):\n\tseen = draw(dlg)\n\tassert '' not in seen, (dlg, seen)\n\tfor var in pre:\n\t\tfor p, want in [(p, var not in on) for p in pre[var]] + [(p, var in on) for p in post[var]]:\n\t\t\tgot = any(p in t for t in seen)\n\t\t\tassert got == want, (dlg, sorted(on), var, p, got)\n\treturn len(seen)\nfor on in ((), ('GF631',), ('GN052',), ('SPRITE_IS_DEADDS26',), ('GF631', 'GN052', 'SPRITE_IS_DEADDS26'), ()):\n\tfor var in VALUE:\n\t\tGemRB.SetGlobal(var, 'GLOBAL', VALUE[var] if var in on else 0)\n\tnt = check('DSRUMTEA', TEA_PRE, TEA_POST, on)\n\tnd = check('DSRUMDRJ', DRJ_PRE, DRJ_POST, on)\n\tprint('flags', on, ': DSRUMTEA', nt, 'DSRUMDRJ', nd)\n\tassert nt == {(): 11, ('GF631',): 12, ('GN052',): 11, ('SPRITE_IS_DEADDS26',): 11}.get(on, 12), (on, nt)\n\tassert nd == 11, (on, nd)",
+      "label": "Teaquetzl's army and Gedron rumours and the fields' campaign and Dagolar rumours are told only while GF631 (army turned back), GN052 bit 64 (Wyrmias beaten) and SPRITE_IS_DEADDS26 (Dagolar dead) are clear; after each flag only its after-the-fact rumours (task tavern-rumours-quest-state-more)"
     },
     {
       "py": "import GUISTORE; GUISTORE.CloseStoreWindow()"
