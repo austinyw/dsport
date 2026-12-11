@@ -18,6 +18,7 @@ on this game.
 Usage: build_ds2.py [a|b|ab] [region ids, hex]   (default: ab, every region; the region list is Stage A's)
 """
 import json, os, shutil, sys
+from types import SimpleNamespace
 from gff import game_file
 
 from region import Game, Region
@@ -42,6 +43,10 @@ SUBMAP_DROP = {0x01: {(63, 0, 63, 27)}}
 # DS2's automap (ds2-submap-minimaps): REQUEST 34 shows BMP region*25 + n + 20100 (PAL 1000 + the region's colours, index 0 clear) on
 # the stone of BMP 20120 (a 265x178 frame; STONE is a box inside its border)
 MAP_BMP, MAP_FRAME, STONE = 20100, 20120, (44, 24, 220, 146)
+# region areas whose picture no sub-map gives (ds2-region-area-pictures): MAS 61's init shows bmp 0 (21625) when
+# gflag[442] is set, else bmp 1 (21626), with no border; no GPL ever sets gflag[442] (extract/ds2/gpl, 2026-12-11),
+# so D2RG3D keeps 21626. D2RG32's picture (21350) comes from its one whole-region border in the sub-map table.
+REGION_BMPS = {0x3D: (1,)}
 
 
 def submap_picture(sub, rid, sm, resource):
@@ -92,6 +97,20 @@ def submap_picture(sub, rid, sm, resource):
     return bmp
 
 
+def region_picture(area, rid, bmps, resource):
+    """Give region area `area` the DS2 automap picture bmps (sub-map bmp indexes) on the canvas of submap_picture,
+    centred on the whole region. Prints and returns the BMP id, or None (the map drawn from the tiles stays)."""
+    if not bmps or resource is None:
+        return None
+    from region import T
+    x0, y0, x1, y1 = area.crop
+    whole = SimpleNamespace(rect=(x0 // T, y0 // T, (x1 - x0) // T, (y1 - y0) // T), bmps=bmps)
+    bmp = submap_picture(area, rid, whole, resource)
+    if bmp is not None:
+        print(f'  {area.name}: region map picture BMP {bmp}')
+    return bmp
+
+
 def split_submaps(areas, table=None, resource=None):
     """One sub-area per DS2 sub-map (submaps.table, .okf/reference/ds2-sub-maps.md) next to each region area.
 
@@ -108,7 +127,11 @@ def split_submaps(areas, table=None, resource=None):
         whole = (x0 // 16, y0 // 16, x1 // 16, y1 // 16)
         idx = [i for i, s in enumerate(table.get(r, ())) if tuple(s.rect) not in SUBMAP_DROP.get(r, ())]
         rects = [table[r][i].rect for i in idx]
-        if all(x <= whole[0] and y <= whole[1] and x + w >= whole[2] and y + h >= whole[3] for x, y, w, h in rects):
+        covers = lambda x, y, w, h: x <= whole[0] and y <= whole[1] and x + w >= whole[2] and y + h >= whole[3]
+        # the region area's own picture: REGION_BMPS, else a border that is the whole region (D2RG32)
+        bmps = REGION_BMPS.get(r) or next((table[r][i].bmps for i in idx if covers(*table[r][i].rect)), None)
+        if all(covers(*rc) for rc in rects):
+            region_picture(area, r, bmps, resource)
             continue                                       # no rect, or one that is the whole region (D2RG32)
         subs, lost = rgn2area.split_submaps(area, rects, [rgn2area.submap_name('D2', r, i) for i in idx])
         out += subs
@@ -116,6 +139,7 @@ def split_submaps(areas, table=None, resource=None):
         if resource is not None:
             by_name = {rgn2area.submap_name('D2', r, i): table[r][i] for i in idx}
             pics = [s.name for s in subs if submap_picture(s, r, by_name[s.name], resource)]
+        region_picture(area, r, bmps, resource)            # after the split: the sub-areas cut the tile map
         print(f'  {area.name}: {len(subs)} sub-areas, {len(pics)} with a DS2 map picture'
               + (f'; in no sub-map (region area only): {len(lost)} ' + ', '.join(f'{k[:-1]} {n}' for k, n in lost[:8])
                  + (' ...' if len(lost) > 8 else '') if lost else ''))
