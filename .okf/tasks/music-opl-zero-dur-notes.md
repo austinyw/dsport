@@ -3,7 +3,8 @@ type: task
 title: 'Music: OPL2 fallback drops duration-0 XMIDI notes'
 description: 'parse_xmi skips XMIDI notes with duration 0 (372 drum hits and accents in 19 GSEQ tracks); the General MIDI route keeps them since 2026-12-10. The OPL2 fallback (no FluidSynth, DS_MUSIC=opl) still loses them.'
 status: draft
-task_state: open
+task_state: done
+verify: [music_sound]
 parent: music-gm-render
 priority: 5
 size: S
@@ -27,3 +28,10 @@ The OPL2 render (`render_segment`, fed by `parse_xmi`) plays the duration-0 note
 
 ## Justification
 Only matters for players without FluidSynth; low priority since the GM route is the default on Windows.
+
+## Result
+Done 2026-12-11. `parse_xmi` now keeps duration-0 notes and keys each on until its key's next strike or off on the channel, at most `ZERO_DUR_HOLD` (2 s), the same rule as `xmi_events`; `ZERO_DUR_HOLD` moved above `parse_xmi`.
+- Checked against main's `parse_xmi`: 372 notes added in 19 tracks (channels 1, 2, 6, 7, 9), hold median 8 ticks (67 ms), min 4, max 240 (16 capped at 2 s). No zero-length notes remain.
+- For all 23 GSEQs the multisets of (channel, key, note-on tick) and (channel, key, note-off tick) from `parse_xmi` equal those from `xmi_events`: both routes now play the same notes.
+- OPL2 render of GSEQ 2, old vs new: 1274 -> 1286 notes, same length (1,822,800 samples), RMS 1395 -> 1400, difference RMS 133, peak 15500 (no clipping).
+- The default build (FluidSynth found) does not use this path; the gate covers the music scenario.
