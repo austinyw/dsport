@@ -1,6 +1,6 @@
 {
   "name": "ds2_request_conditions",
-  "about": "DS2 REQUEST 23/24/40 (task ds2-request-conditions, .okf/reference/ds2-request-codes.md rows 23/24/40): ADD_CONDITION translates to ApplySpellRES(\"DSCA<code>\",who) (D2RG3606's trap, GPL 238@0x11ec/0x11fa: DSCA069 / DSCA071 on LastTrigger), HAS_CONDITION to StateCheck(who, bit) and REMOVE_CONDITION to ApplySpellRES(\"DSCR<code>\",who) (spells.DS2_SCRIPT_COND). Each condition SPL goes on Player1 by the action the translator emits; the state bit the HAS_CONDITION formula tests must then hold, and the remove SPL must clear it: 69 Paralyzed (hold, STATE_HELPLESS 32), 70 Petrified (STATE_PETRIFIED 128), 91 Slowed (STATE_SLOWED 65536, no IE cure opcode: opcode 321 takes DSCA091's effect off), 35 Afraid (STATE_PANIC 4), 37 Feebleminded (STATE_FEEBLE 1048576), 71 Poisoned (STATE_POISONED 16384). Player2 casts them all: a held or petrified Player1 runs no actions of its own.",
+  "about": "DS2 REQUEST 23/24/40 (task ds2-request-conditions, .okf/reference/ds2-request-codes.md rows 23/24/40): ADD_CONDITION translates to ApplySpellRES(\"DSCA<code>\",who) (D2RG3606's trap, GPL 238@0x11ec/0x11fa: DSCA069 / DSCA071 on LastTrigger), HAS_CONDITION to StateCheck(who, bit) and REMOVE_CONDITION to ApplySpellRES(\"DSCR<code>\",who) (spells.DS2_SCRIPT_COND). Each condition SPL goes on Player1 by the action the translator emits; the state bit the HAS_CONDITION formula tests must then hold, and the remove SPL must clear it: 69 Paralyzed (opcode 109 hold, STATE_HELPLESS 32), 70 Petrified (the same hold: opcode 134 would take Player1 out of the party), 91 Slowed (STATE_SLOWED 65536, no IE cure opcode: opcode 321 takes DSCA091's effect off), 35 Afraid (STATE_PANIC 4), 37 Feebleminded (STATE_FEEBLE 1048576), 71 Poisoned (STATE_POISONED 16384). Player2 casts them all: a held or petrified Player1 runs no actions of its own.",
   "game": "ds2",
   "start": {
     "area": "D2RG32"
@@ -16,11 +16,11 @@
     {"until": "!StateCheck(Player1,32)", "timeout": 8000},
     {"expect": "!StateCheck(Player1,32)", "label": "REMOVE_CONDITION 69: the hold is gone"},
     {"do": "ApplySpellRES(\"DSCA070\",Player1)", "who": 2},
-    {"until": "StateCheck(Player1,128)", "timeout": 8000},
-    {"expect": "StateCheck(Player1,128)", "label": "ADD_CONDITION 70 Petrified (HAS_CONDITION 70)"},
+    {"until": "StateCheck(Player1,32)", "timeout": 8000},
+    {"expect": "StateCheck(Player1,32)", "label": "ADD_CONDITION 70 Petrified (HAS_CONDITION 70)"},
     {"do": "ApplySpellRES(\"DSCR070\",Player1)", "who": 2},
-    {"until": "!StateCheck(Player1,128)", "timeout": 8000},
-    {"expect": "!StateCheck(Player1,128)", "label": "REMOVE_CONDITION 70: flesh again"},
+    {"until": "!StateCheck(Player1,32)", "timeout": 8000},
+    {"expect": "!StateCheck(Player1,32)", "label": "REMOVE_CONDITION 70: flesh again (DSCR070 takes DSCA070's hold off)"},
     {"do": "ApplySpellRES(\"DSCA091\",Player1)", "who": 2},
     {"until": "StateCheck(Player1,65536)", "timeout": 8000},
     {"expect": "StateCheck(Player1,65536)", "label": "ADD_CONDITION 91 Slowed (HAS_CONDITION 91)"},
