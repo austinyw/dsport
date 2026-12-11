@@ -8,7 +8,7 @@ priority: 4
 size: M
 parent: raise-dead-con-loss
 depends_on: []
-touches: [tools/translate/stores.py, tools/spells.py, tests/scenarios]
+touches: [tools/spells.py, gemrb/GUIScripts/darksun, tests/scenarios/raise_dead_con.json]
 tags: [rules, death, spells, ds1]
 generated:
   by: claude-code/claude-opus-5-5
