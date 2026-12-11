@@ -21,6 +21,8 @@ generated:
 ## Context
 Today's art is DS's own, upscaled 3x nearest-neighbour as a placeholder; options and their install cost: [Art tools](/ideas/art-tools.md). Only Pillow and numpy are installed: anything else needs the user's OK first.
 
+**From art-upscale-choice (2026-12-11):** methods are in `art/style.json` `upscale`: xBRZ for icons, UI and sprites (the `xbrz.py` package in `.venv`, CPU, alpha-aware), Real-ESRGAN x4plus for portraits (through ComfyUI, `art_style.upscale()`, 4x then Lanczos to 3x). A build must not need ComfyUI or a GPU: generate the ESRGAN portraits once with a tool and commit them (like the committed-BAM route of sprite3d-build-route), review each one (ESRGAN reinterprets some faces: PORT 1 got an open grin, PORT 3 nearly lost its eyes) and fall back to xBRZ for a bad one. xBRZ can run in Stage A if `.venv` setup installs it (see portable-python-env).
+
 ## Do
 - Add the chosen method to the Stage A art step, keep nearest-neighbour as a fallback option, and rebuild.
 - Shots of a few areas (or the party picker and an inventory) before and after.
