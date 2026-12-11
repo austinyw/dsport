@@ -3,7 +3,8 @@ type: task
 title: 'Rendered sprites: use the thri-kreen figure for thri-kreen PCs'
 description: 'Map the thri-kreen race (pregens and chargen) to the rendered animation 0x7F01 instead of DS1 party figure OJFF 313, behind the same opt-in as the human figure.'
 status: draft
-task_state: in-progress
+task_state: done
+verify: [sprite3d_thrikreen_pc]
 parent: sprite3d-nonhuman-rigs
 priority: 7
 size: M
@@ -30,3 +31,10 @@ A thri-kreen PC (pregen or chargen) uses the rendered thri-kreen animation when 
 
 ## Done when
 A thri-kreen pregen shows the rendered figure in a scenario shot, with the DS figure kept when the BAMs are absent.
+
+## Result
+Result (2026-12-10): done. There was no PC route for the human figure (0x7F00 is reached only by the pilot's Polymorph), so the opt-in is the one every rendered figure has: the BAMs in the build. A `gemrb/sprite3d.json` entry may carry `pc` (DS1 race index, pal16 colour rows); when `build_game.py` adds it, `sprite3d.apply_pc_figures` rewrites `races.2da` / `racetext.2da` ANIM_M/ANIM_F (chargen) and writes `PCFIGCOL.2DA` (applied by the new `DSCharGenRules.SetFigureColours`, every byte of the stat as a CRE load), and `pregens.compile(figures=)` gives Kitik (DSPG14) 0x7F01 with skin 88, minor 89, metal 4. 0x7F01 has `pc: {race: 8, colours: ...}`; the human entry has none yet.
+- With the BAMs (re-rendered `--body thrikreen --gear none`: 28 BAMs, 847 frames, tallest 122 px, put in `build/sprite3d/tk_bam` and built with `DS_SPRITE3D`): build log `sprite3d: PC figures 0x6f0d -> 0x7f01 D3TK`; `harness.py --prove tests/scenarios/pilot/sprite3d_thrikreen_pc.json`: main's game FAIL, this build PASS (Kitik's animation 0x7F01 and colours 0x58585858/0x59595959/0x04040404, races.2da THRI_KREEN ANIM_M/F 32513, pcfigcol row, chargen helper on a test PC, mul keeps 0x6F0C, no missing stance BAM).
+- Without the BAMs (plain Stage B rebuild): DSPG14 0x6F0D, races.2da THRI_KREEN 28429 28429, PCFIGCOL.2DA only the default `0` row of -1s.
+- Shots (`work/review/sprite3d-thrikreen-party-figure/`): tk_pc_party has Kitik beside Torvak, Seline and Navo's DS figures, the same height, thinner, orange. The user's look before main gets the BAMs: [sprite3d-thrikreen-party-figure-review](/tasks/sprite3d-thrikreen-party-figure-review.md).
+- Pitfall filed: the build stamp does not track the BAM dir.
