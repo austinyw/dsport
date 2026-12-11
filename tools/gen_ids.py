@@ -83,7 +83,10 @@ EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)',
                  # GemRB GiveObjectGoldGlobal (IWD2; Actions.cpp): adds a variable's value to an actor's gold.
                  # CHANGE_MONEY(var) funds the sender first, since GivePartyGoldGlobal run by an actor gives
                  # at most that actor's gold (actions._money_computed)
-                 411: 'GiveObjectGoldGlobal(S:Name*,S:Area*,O:Object*)'}
+                 411: 'GiveObjectGoldGlobal(S:Name*,S:Area*,O:Object*)',
+                 # GemRB GlobalSubGlobal (IWD2 merged strings; Actions.cpp): Name -= Name2. GPL `v -= w`
+                 # with both variables (actions._addsub; AddGlobals does `+=`)
+                 412: 'GlobalSubGlobal(S:Name*,S:Area*,S:Name2*,S:Area2*)'}
 
 
 def triggers():
