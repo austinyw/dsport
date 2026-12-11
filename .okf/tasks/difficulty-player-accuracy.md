@@ -3,7 +3,8 @@ type: task
 title: 'Difficulty: party hit and spell accuracy per level'
 description: 'Give the party a to-hit bonus on Easy and a small malus on Hard and Hideous, and make enemy saves against party spells easier or harder to match.'
 status: draft
-task_state: in-progress
+task_state: done
+verify: [difficulty_player_accuracy, difficulty_monster_tohit, difficulty_enemy_hp]
 parent: difficulty-settings
 priority: 6
 size: M
@@ -30,6 +31,8 @@ The umbrella goal: on Easy players hit (weapons and spells) more often; on Hard 
 
 ## Done when
 A party member's to-hit and an enemy's save change with the level; a scenario covers Easy and Hard.
+
+Result (2026-12-11): party to-hit and enemy saves follow the level. Scenario `difficulty_player_accuracy` (PASS) reads Player1's ToHit Generic and Chaero's five save stats: Balanced 0 / (13,15,14,16,16); Easy (sliders 0 and 1) +1 / (14,16,15,17,17); Hard and Hideous -1 / (12,14,13,15,15); back to Balanced 0 / (13,15,14,16,16). `difficulty_monster_tohit` and `difficulty_enemy_hp` still pass. The 70 `[GUIScript/ERROR]: Runtime Error:` lines in these runs are there with DSDiffParty disabled too, so they come from something else.
 
 ## Findings (2026-12-11)
 - GemRB 0.9.5's `SAVES` row (`difficultySaveMod`) is added in `Actor::GetSavingThrow` only on the 3rd-edition path (`core/Scriptable/Actor.cpp:3318`, after the `if (!third)` early return), and only to non-PCs. darksun is 2e, so the row never applies: no native mechanism fits.
