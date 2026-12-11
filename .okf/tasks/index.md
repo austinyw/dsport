@@ -6,8 +6,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at aa066b5a: **1395** untranslated GPL sites (no change since 45e1d3b9); 473 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 347, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 79ebe9b5: **4181** untranslated GPL sites (no change since 5cf55fd3); 1052 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 761, condition: lnum[N] holds a value the engine computed 470.
+* **DS1** at 02251b3d: **1395** untranslated GPL sites (no change since 4d2d8d33); 473 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 347, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 2bb8e60c: **4181** untranslated GPL sites (no change since 79ebe9b5); 1052 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 761, condition: lnum[N] holds a value the engine computed 470.
 * **Progress**: 908 of 1124 tasks done (+37 done, +37 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
@@ -64,7 +64,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Psionics: exact amounts for the Psychometabolism powers the SPLs approximate](psionics-pm-exact-amounts.md) - Life Draining, Lend Health, Share Strength, Absorb Disease, Animal Affinity and Body Weaponry depend on values an SPL cannot read (the damage done, the target's missing HP or Strength, whether it is diseased, the natural attack); the port uses fixed or separately rolled amounts. (P5, M)
 * [Psionics: the psionic defence and the defence modes](psionics-psionic-defence.md) - DS1 rolls a psionic defence (Wis − 7, raised by a kept-up defence mode) before the save of every psionic-element attack (Domination, Psychic Crush, Ego Whip, Id Insinuation, Psionic Blast); the port has no defence step, and the five defence modes only set a scripting-state marker. (P5, M)
 * [Psionics: use a power from the action bar, with its PSP cost shown](psionics-use-ui.md) - Players need a way to use a PCs psionic powers in play: a BG2-style innate/special-abilities button listing the powers with their PSP cost, greyed when the PSPs are short. (P5, M)
-* [Monster psionics: power check, half cost on a fail, and the range test](creature-psionic-check-range.md) - DSCOMBAT pays a monster power in full and walks into range; DS rolls the power check (d20 <= score, rank 1; a fail pays half and does nothing) and uses the draw only if the target is already within the power range. (P6, S)
 * [Difficulty: enemy HP per level](difficulty-enemy-hp.md) - Scale non-party creatures' maximum HP by difficulty: slightly lower on Easy, slightly higher on Hard, higher again on Hideous. (P6, M)
 * [Difficulty: party hit and spell accuracy per level](difficulty-player-accuracy.md) - Give the party a to-hit bonus on Easy and a small malus on Hard and Hideous, and make enemy saves against party spells easier or harder to match. (P6, M)
 * [Difficulty: original-game voice line on each level change](difficulty-voice-cues.md) - Play a short original DS1/DS2 sound or speech line when the player picks Easy, Balanced, Hard or Hideous in the Options view. (P6, S)
@@ -166,6 +165,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * [Push and open the PR: Upstream: GameControl viewport follows its frame size](upstream-gamecontrol-viewport-follows-frame-submit.md) - The user pushes pr-gamecontrol-viewport-size and opens the issue and PR prepared by upstream-gamecontrol-viewport-follows-frame; a short session records the links. (P3, XS)
 * [Turn on dimmed dialog replies in the port once a GemRB release has it](ds-dim-spoken-choices-enable.md) - When a GemRB release contains the #1245 change (GUIEnhancements bit 128, TA_LB_SPOKEN), add the bit to the GUIEnhancements value build_game.write_cfgs writes and the TA_LB_SPOKEN row to our override colors.2da. (P4, S)
+* [Monster psionics: power check, half cost on a fail, and the range test](creature-psionic-check-range.md) - DSCOMBAT pays a monster power in full and walks into range; DS rolls the power check (d20 <= score, rank 1; a fail pays half and does nothing) and uses the draw only if the target is already within the power range. (P6, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
