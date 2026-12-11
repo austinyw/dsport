@@ -3,7 +3,7 @@ type: task
 title: 'Raise Dead: a PC priest casts it from the action bar'
 description: 'DSSP136 exists (raise-dead-con-loss) but nothing in the game casts it: no PC spellcasting and no healer sells it, so a dead PC stays dead.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 parent: raise-dead-con-loss
@@ -33,3 +33,6 @@ Route 1: a PC priest casts it. No healer raise for now; add one only if playtest
 
 ## Done when
 A priest PC of the right level has Raise Dead, memorises it and casts it from the action bar on a dead party member. `raise_dead_con` drives that path with no `ForceSpellRES`/`ApplySpell`, and both suites pass.
+
+## Closed (user, 2026-12-10)
+Marked done by the user with no code change. The user wants no player-castable raise: the only raises are the three DS1 free ones (Wyrm chamber, Genie, Druid of the Howling Wind, `DSRAISEF`). `DSSP136` stays built but unreachable in play, and `raise_dead_con` keeps its `ForceSpellRES` stand-in.
