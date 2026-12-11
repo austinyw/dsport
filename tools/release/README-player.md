@@ -13,9 +13,17 @@ your own copy of the games on your PC.
 ## Install and play
 1. Unzip this folder anywhere and keep its contents together (`install.exe` needs `_internal/`, `tools/` and
    `gemrb/` beside it).
-2. Run `install.exe` for DS1, or `install.exe --game ds2` for DS2. The games are found in the usual GOG and Steam
-   folders; if yours is elsewhere, add `--source "<game folder>"`. A DS1 install takes about 4 minutes, DS2 about 6.
-3. Start the game from the desktop or Start-menu shortcut the installer makes, or with the command it prints.
+2. Run `install.exe`. It looks for each game in the usual GOG and Steam folders and builds every one it finds,
+   each as its own game with its own shortcut and saves:
+   - both games found: DS1 is built, then DS2 (about 4 + 6 minutes);
+   - one found: only that one is built, and the installer says the other was not found;
+   - neither found: nothing is built; give the folders yourself, `install.exe --ds1 "<DS1 folder>" --ds2 "<DS2 folder>"`
+     (either or both).
+
+   If one game fails to build, the other is still built and the installer ends with an error naming the failed one.
+   To build just one game: `install.exe --game ds1` or `--game ds2` (with `--source "<game folder>"` if it is not
+   found), or leave one out with `--skip ds2`.
+3. Start a game from its desktop or Start-menu shortcut, or with the command the installer prints for it.
 
 `install.exe --help` lists the other options (`--gemrb <folder>` to use a GemRB you already have, `--res WxH`,
 `--opl-music` for the original AdLib-style music, `--no-shortcut`).

@@ -706,6 +706,8 @@ def RentPressed():
 	if price > gold:
 		return
 	heal = RoomHeal(r)
+	import DSSpellbook
+	DSSpellbook.SetupPartySlots()   # slots of a level raised since, before the rest refills them
 	info = GemRB.RestParty(REST_CHECKS, -1, heal)
 	if info.get("Error"):
 		err = info.get("ErrorMsg")

@@ -5,14 +5,15 @@
 # the day it was written and its text. Dark Sun has no GUIJRNL.chu, so the window is built here and
 # dressed by DSUIMix.Frame; the tabs and the close button use BTNHOR, as DSPauseMenu does.
 #
-# Opened by the J key (override/keymap.ini + keymap.2da -> DSJournal.ToggleJournalWindow, through
-# GameControl's KeyMap) and later by the menu button column (DSMenuButtons). Esc or Close shuts it.
+# Opened by the menu button column's journal button (DSMenuButtons -> DSJournal.Toggle) and by the
+# J key (override/keymap.ini + keymap.2da -> DSHotkeys.Journal, which presses that button). Esc or
+# Close shuts it.
 # DS has no chapters: every chapter's entries are listed, newest first.
 import GemRB
 from GUIDefines import *
 import DSUIMix
 
-WIN_ID = 82	# not 77 (ui_mix_art), 78/81 (DSPortraitColumn), 79 (DSRecord, DSSpellbook, DSABIL) or 80 (DSMENU): a taken id makes CreateView fail with "null ref"
+WIN_ID = DSUIMix.WINDOW_IDS["WIN_JRNL"]
 WIN_W, WIN_H = 760, 560          # at most; smaller on a small screen
 TAB_W, TAB_H, TAB_GAP = 156, 24, 4
 TEXT_ID, TITLE_ID, CLOSE_ID = 1, 2, 3

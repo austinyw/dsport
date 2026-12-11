@@ -532,4 +532,8 @@ def FinalizePC(slot, draft):
 	# portraits (Large, Small) + action bar init; AVPREFIX.2DA avBase=0 preserves CRE animation
 	port = draft["portrait"]
 	GemRB.FillPlayerInfo(slot, port + "L", port + "S")
+
+	# memorisation slots of the classes (BG2 chargen does it in GUIScripts; the engine never does)
+	import DSSpellbook
+	DSSpellbook.SetupSlots(slot)
 	return slot
