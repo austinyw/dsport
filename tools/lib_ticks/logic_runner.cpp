@@ -48,6 +48,7 @@
 #include <dbghelp.h>
 #pragma comment(lib, "dbghelp.lib")
 
+#include <atomic>
 #include <chrono>
 #include <clocale>
 #include <cstdio>
@@ -61,6 +62,37 @@
 
 using namespace GemRB;
 using Clock = std::chrono::steady_clock;
+
+// GemRB's Logger writes from its own thread (LogMsg only queues; Logger::Flush does not drain the queue),
+// so a scenario's last action lines could come after its "RUN end", or never, when TerminateProcess ends
+// the runner with lines still queued (task ds2-shake-log-race-residual: ds2_shake's ScreenShake line lost
+// about 1 gate run in 3). Drain() queues a marker and waits until this writer sees it: the logging thread
+// hands each message to every writer in queue order, so every earlier line has been written by then.
+class DrainLogWriter : public Logger::LogWriter {
+public:
+	DrainLogWriter() : LogWriter(DEBUG) {}
+	void WriteLogMessage(const Logger::LogMessage& msg) override
+	{
+		if (msg.owner == "LibDrain") seen.store(std::stoi(msg.message));
+	}
+	std::atomic<int> seen { 0 };
+};
+static std::shared_ptr<DrainLogWriter> drainWriter;
+
+static void DrainLogs()
+{
+	static int mark = 0;
+	if (!drainWriter) return;
+	++mark;
+	LogMsg(Logger::LogMessage(INTERNAL, "LibDrain", std::to_string(mark), LOG_FMT()));
+	auto until = Clock::now() + std::chrono::seconds(10);
+	while (drainWriter->seen.load() < mark && Clock::now() < until) {
+		Sleep(1);
+	}
+	if (drainWriter->seen.load() < mark) std::printf("RUN drain timeout\n");
+	FlushLogs();
+	std::fflush(stdout);
+}
 
 // Library mode has no GUI script engine, but the core still calls it (pcf_xp's LUCommon.CanLevelUp on
 // every PC, the death and party windows, ...) and most callers do not check for null. This stub answers
@@ -609,6 +641,7 @@ struct Runner {
 	{
 		double total = Seconds(t0);
 		if (setup < 0) setup = total;
+		DrainLogs();   // the scenario's GemRB log lines before its RUN end (run_batch's log/no_log steps)
 		for (const auto& name : watch) {
 			std::printf("RUN watch %s=%u\n", name.c_str(), core->GetGame()->GetGlobal(ieVariable(name), 0));
 		}
@@ -728,6 +761,8 @@ int main(int argc, char** argv)
 	auto cfg = LoadFromArgs(3, const_cast<char**>(cfgArgv));
 	ToggleLogging(true);
 	AddLogWriter(createStdioLogWriter());
+	drainWriter = std::make_shared<DrainLogWriter>();
+	AddLogWriter(Logger::WriterPtr(drainWriter));
 	Runner run;
 	run.gemrb = new Interface(std::move(cfg));
 	run.stub = std::make_shared<NullScriptEngine>();

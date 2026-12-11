@@ -1,0 +1,47 @@
+{
+  "name": "ds2_difficulty_tactics",
+  "about": "DS2's DSCOMBAT has the Hard tactics too (task difficulty-tactical-ai-build; the user's answer 3 in difficulty-tactical-ai). In D2RG32 a hostile Draxan (D1C00208, spell set 7) is created beside the party, every PC at 999 max HP (IE_MINHITPOINTS 1) and Player1 at 200 (20 %). At Balanced (slider 2) for 10 s it picks no wounded target (GLOBAL DSTWND 0); at Hard (3) it does (tactic 1, focus the wounded, below 35 %): a Draxan casts while it has spells, so this waits up to 40 s for a cast or attack at Player1. Not checked here: tactic 6 at Hideous (a Draxan created at slider 4 stayed idle for 10 s; follow-up ds2-hideous-draxan-idle); difficulty_tactics checks every tactic on DS1, from the same generator.",
+  "game": "ds2",
+  "timeout": 150,
+  "steps": [
+    {
+      "wait": 500
+    },
+    {
+      "expect": "AreaCheck(\"D2RG32\")",
+      "label": "the new game starts in D2RG32"
+    },
+    {
+      "py": "import GemRB, DSHarness\ndef _phase(level):\n    GemRB.SetVar('Difficulty Level', level)\n    for pc in range(1, GemRB.GetPartySize() + 1):\n        GemRB.SetPlayerStat(pc, 83, 1)\n        GemRB.SetPlayerStat(pc, 1, 999)\n        GemRB.SetPlayerStat(pc, 0, 200 if pc == 1 else 999)\n    GemRB.SetGlobal('DSTWND', 'GLOBAL', 0)\nDSHarness._phase = _phase\n_phase(2)",
+      "time": 300
+    },
+    {
+      "do": "CreateCreatureObjectOffset(\"D1C00208\",Player1,[60.0])",
+      "who": 1,
+      "time": 300
+    },
+    {
+      "expect": "Allegiance(\"DS208\",ENEMY)",
+      "label": "the Draxan is hostile"
+    },
+    {
+      "wait": 10000
+    },
+    {
+      "py": "import GemRB\nn = GemRB.GetGameVar('DSTWND')\nprint('DSHARNESS balanced DSTWND', n, 'hp', GemRB.GetPlayerStat(1, 0))\nassert n == 0, n",
+      "label": "Balanced: no wounded target picked"
+    },
+    {
+      "py": "import DSHarness\nDSHarness._phase(3)",
+      "time": 300
+    },
+    {
+      "until": "GlobalGT(\"DSTWND\",\"GLOBAL\",0)",
+      "timeout": 40000
+    },
+    {
+      "py": "import GemRB\nn = GemRB.GetGameVar('DSTWND')\nprint('DSHARNESS hard DSTWND', n, 'hp', GemRB.GetPlayerStat(1, 0))\nassert n > 0, n",
+      "label": "Hard: the Draxan attacks or casts at the wounded Player1 (tactic 1)"
+    }
+  ]
+}

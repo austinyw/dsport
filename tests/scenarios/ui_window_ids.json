@@ -1,0 +1,32 @@
+{
+  "name": "ui_window_ids",
+  "about": "The UI mix's runtime windows do not clash (task ui-window-id-clash-79). DSRecord, DSSpellbook and DSActionBar's abilities chooser (DSABIL) all used window ID 79, and DSHotkeys' key list (DSKEYS) used 81 like DSPortraitColumn's tab (PORTTAB). On pregen party 1 in the arena, real presses of the menu column open the psionics chooser, then the record (before the fix the record press raised in DSRecord.Open and no record opened), then the spellbook; the K key opens the key list while the portrait tab is up. Each window is found by its alias, no DS window ID fails to register, and the IDs in DSUIMix.WINDOW_IDS, the one table all these modules now take their ID from, are distinct.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "pre_globals": {"DS_AREA": 1042}
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 500},
+    {"log": "\\[DSRecord\\] installed", "label": "DSUIMix.Install installed the record window"},
+    {"press": ["DSMENU", 5], "time": 800},
+    {"py": "assert GemRB.GetView('DSABIL'), 'no abilities chooser after the psionics press'", "retry": 3000},
+    {"press": ["DSMENU", 3], "time": 800},
+    {"py": "assert GemRB.GetView('WIN_REC'), 'no record after the record press'\nassert GemRB.GetView('DSABIL'), 'chooser gone after the record opened'\nprint('[ui_window_ids] chooser and record open together')", "retry": 3000},
+    {"shot": "ui_window_ids_abil_record", "label": "the stone record window (Torvak, the selected PC) centred on the area, opened while the psionics chooser is up; the chooser sits above the action bar under the record, so only the bar's icons show at the bottom right"},
+    {"press": ["WIN_REC", 22], "time": 600},
+    {"py": "assert not GemRB.GetView('WIN_REC'), 'record still open after Close'", "retry": 3000},
+    {"press": ["DSMENU", 4], "time": 800},
+    {"py": "assert GemRB.GetView('WIN_SPELLBOOK'), 'no spellbook after the spells press'\nprint('[ui_window_ids] chooser', bool(GemRB.GetView('DSABIL')), 'spellbook open')", "retry": 3000},
+    {"py": "import DSSpellbook\nDSSpellbook.Close()", "time": 600},
+    {"py": "assert GemRB.GetView('PORTTAB'), 'no portrait tab'", "label": "the portrait column's tab window exists (off screen) while the column shows"},
+    {"key": "k", "time": 800},
+    {"py": "assert GemRB.GetView('DSKEYS'), 'no key list after K'\nassert GemRB.GetView('PORTTAB'), 'portrait tab gone'\nprint('[ui_window_ids] key list open beside the portrait tab')", "retry": 3000},
+    {"key": "k", "time": 600},
+    {"py": "import DSUIMix\nids = DSUIMix.WINDOW_IDS\nassert len(set(ids.values())) == len(ids), ids\nprint('[ui_window_ids] ids', sorted(ids.items(), key=lambda kv: kv[1]))"},
+    {"no_log": "Unable to register window (7[89]|8[0-4]) ", "label": "every DS window registered its ID (the engine's own 'window 0 from CHU GUIW' is stock)"},
+    {"no_log": "Unhandled return type", "label": "the K callback returns nothing"},
+    {"no_log": "Traceback", "label": "no Python error"}
+  ]
+}

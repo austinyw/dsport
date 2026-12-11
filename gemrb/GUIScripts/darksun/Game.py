@@ -78,6 +78,10 @@ def EnterGame():
 	import DSRearAttack
 	DSRearAttack.Install()
 
+	# weapon breakage on Hard and Hideous: wood, bone, stone and obsidian melee weapons (difficulty-gear-degradation-build)
+	import DSWeaponBreak
+	DSWeaponBreak.Install()
+
 	if GemRB.GetVar("DSHarness"):
 		import DSHarness
 		DSHarness.Start()

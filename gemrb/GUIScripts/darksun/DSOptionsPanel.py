@@ -2,12 +2,12 @@
 #
 # DS1's options panel in the port's stone: dsopts.chu window 0 (tools/optionsui.py; background DSOPTWIN,
 # Stage A). One row per setting, a name on the left and its value button on the right; the caption strip
-# under the rows takes the hints. Rows without a setting stay hidden, their empty slots in the plate wait
-# for the planned ones (sound, music: GemRB variables; walk/jog: walk-jog-button). Rows (DSOptions, stored
-# in the cfg):
+# under the rows takes the hints. Rows without a setting stay hidden. Rows (DSOptions, stored in the cfg):
 #   row 0  Display mode: FULL | WINDOW   (switches at once)
 #   row 1  Interface scale: <height>     (the logical height, applies at the next start)
 #   row 2  Difficulty: EASY | BALANCED | HARD | HIDEOUS  (applies at once; task difficulty-settings)
+#   row 3  Sound volume: 0-100           (Volume SFX, steps of 25, applies at once; options-sound-volume-rows)
+#   row 4  Music volume: 0-100           (Volume Music, likewise)
 #   row 5  Keys: LIST                    (the list of keys, DSHotkeys.ShowList; task ui-hotkeys)
 # Back (or Esc) closes the panel and returns to the Esc menu's main view.
 import GemRB
@@ -17,8 +17,8 @@ TITLE_ID, CAPTION_ID = 0x10000000, 0x10000001
 NAME_ID = 0x10000010              # + row
 ROWS = 6                          # optionsui.ROWS
 BACK_ID = 20                      # optionsui.BACK_ID
-MODE_ROW, SCALE_ROW, DIFF_ROW = 0, 1, 2
-KEYS_ROW = ROWS - 1               # the list of keys (DSHotkeys.ShowList, task ui-hotkeys); rows 3-4 stay free
+MODE_ROW, SCALE_ROW, DIFF_ROW, SFX_ROW, MUSIC_ROW = 0, 1, 2, 3, 4
+KEYS_ROW = ROWS - 1               # the list of keys (DSHotkeys.ShowList, task ui-hotkeys)
 _state = {"win": None, "on_close": None}
 
 
@@ -36,7 +36,8 @@ def Open(on_close=None):
 	_state["win"], _state["on_close"] = win, on_close
 	win.GetControl(TITLE_ID).SetText("OPTIONS")
 	rows = {MODE_ROW: ("Display mode", ToggleFullScreen), SCALE_ROW: ("Interface scale", NextScale),
-	        DIFF_ROW: ("Difficulty", NextDifficulty), KEYS_ROW: ("Keys", ShowKeys)}
+	        DIFF_ROW: ("Difficulty", NextDifficulty), SFX_ROW: ("Sound volume", NextSoundVolume),
+	        MUSIC_ROW: ("Music volume", NextMusicVolume), KEYS_ROW: ("Keys", ShowKeys)}
 	for i in range(ROWS):
 		name, fn = rows.get(i, (None, None))
 		win.GetControl(NAME_ID + i).SetVisible(name is not None)
@@ -66,6 +67,8 @@ def Update(caption=None):
 	win.GetControl(MODE_ROW).SetText("FULL" if DSOptions.IsFullScreen() else "WINDOW")
 	win.GetControl(SCALE_ROW).SetText(str(h))
 	win.GetControl(DIFF_ROW).SetText(DSOptions.DifficultyName().upper())
+	win.GetControl(SFX_ROW).SetText(str(DSOptions.Volume("Volume SFX")))
+	win.GetControl(MUSIC_ROW).SetText(str(DSOptions.Volume("Volume Music")))
 	if caption is None:
 		caption = "Smaller scale, bigger interface"
 		if h != GemRB.GetSystemVariable(SV_HEIGHT):
@@ -95,6 +98,20 @@ def NextDifficulty():
 	import DSOptions
 	ok = DSOptions.NextDifficulty()
 	Update("Difficulty: %s" % DSOptions.DifficultyName() if ok else "Cannot store settings")
+
+
+def _NextVolume(var, label):
+	import DSOptions
+	ok = DSOptions.NextVolume(var)
+	Update("%s: %d" % (label, DSOptions.Volume(var)) if ok else "Cannot store settings")
+
+
+def NextSoundVolume():
+	_NextVolume("Volume SFX", "Sound volume")
+
+
+def NextMusicVolume():
+	_NextVolume("Volume Music", "Music volume")
 
 
 def Close():
