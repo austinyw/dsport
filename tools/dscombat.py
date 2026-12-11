@@ -138,6 +138,14 @@ ENHANCED_STRENGTH, DOMINATION = 154, (159, 160)
 IE_STR = 36                                        # stats.ids STR (not on the compiler's ids path)
 PSI_SELF = {144, 154, 162, 163, 166}
 PSI_TOUCH = {147}
+# power check (psionics.md "Using a power", step 2): (ability 0..5 Str Dex Con Int Wis Cha, signed modifier) from
+# the power record's byte +0 (pregens.psi_costs; --selftest checks it); a monster's rank is 1, so the score is
+# ability + modifier. ABILITY_STATS: stats.ids STR DEX CON INT WIS CHR (not on the compiler's ids path).
+PSI_CHECK = {139: (2, -3), 140: (4, -4), 141: (2, -2), 142: (2, -2), 143: (2, -2), 144: (2, -3), 147: (2, -3),
+             154: (4, -3), 159: (4, -4), 160: (4, -6), 161: (4, -4), 162: (3, -5), 163: (4, -2), 164: (4, -3),
+             165: (4, -4), 166: (4, -3), 170: (4, -5)}
+ABILITY_STATS = (36, 40, 41, 38, 39, 42)
+PSI_FORCE = 'DSPSFORCE'     # GLOBAL, set by DSHarness from a scenario's psi_check: 1 every check passes, 2 fails
 
 # DS2 monster-faction infighting (tasks ds2-faction-infighting, ds2-faction-matrix-gaps;
 # .okf/gameplay/allegiance-hostility.md). Exact symmetric hostility matrix from DS2 DSUN.EXE 0x23821-0x23992:
@@ -411,17 +419,84 @@ def psi_costs(p):
     return [([], PSI_COST[p])]
 
 
+def psi_range(p):
+    """Range n (search-map units, 16 px) of power p's use: its SPL range (spells.ie_range; a reach: TOUCH_RANGE),
+    None for a self power. DS uses a draw only with the target within range (8BEB:0850), else drops it."""
+    if p in PSI_SELF:
+        return None
+    return TOUCH_RANGE if p in PSI_TOUCH else spells.ie_range(p, 1, 'psi')
+
+
+def psi_check_blocks(s):
+    """The power check of a monster with psionic set s (psionics.md "Using a power", step 2; 6698:0CED), for its
+    GENERAL-slot init script (actors.psi_script), which runs before DSCOMBAT in the same pass: once per draw
+    (DSPSI > 0, LOCALS DSPSF 0) it reads the d20 that DSCOMBAT rolled with the draw (DSPSR) and sets DSPSF 1 (passed)
+    or 2 (failed). Score = the drawn power's ability (CheckStatLT on the caster's current stat) + its modifier (a
+    monster's rank is 1); 20 always fails, 1 always succeeds. GLOBAL DSPSFORCE 1 / 2 forces a pass / fail."""
+    new, out = 'Global("DSPSF","LOCALS",0)', []
+    for force in (1, 2):
+        out.append(block(['GlobalGT("DSPSI","LOCALS",0)', new, f'Global("{PSI_FORCE}","GLOBAL",{force})'],
+                         [f'SetGlobal("DSPSF","LOCALS",{force})', 'Continue()']))
+    out.append(block(['GlobalGT("DSPSI","LOCALS",0)', new, 'Global("DSPSR","LOCALS",20)'],
+                     ['SetGlobal("DSPSF","LOCALS",2)', 'Continue()']))
+    row = creature_spells.PSI_SETS[s]
+    for (ab, mod) in sorted({PSI_CHECK[p] for p in row}):
+        slots = [i + 2 for i, p in enumerate(row) if PSI_CHECK[p] == (ab, mod)]
+        drawn = [f'Global("DSPSI","LOCALS",{slots[0]})'] if len(slots) == 1 else \
+            [f'OR({len(slots)})'] + [f'  Global("DSPSI","LOCALS",{v})' for v in slots]
+        for r in range(2, 20):          # fails when ability + mod < r
+            if r - mod > 1:
+                out.append(block([f'Global("DSPSR","LOCALS",{r})', new] + drawn +
+                                 [f'CheckStatLT(Myself,{r - mod},{ABILITY_STATS[ab]})'],
+                                 ['SetGlobal("DSPSF","LOCALS",2)', 'Continue()']))
+    out.append(block(['GlobalGT("DSPSI","LOCALS",0)', new], ['SetGlobal("DSPSF","LOCALS",1)', 'Continue()']))
+    return out
+
+
+def psi_check_sim(blocks, slot, roll_, ab, score, force):
+    """--selftest: the DSPSF that psi_check_blocks leave for drawn slot `slot`, d20 `roll_`, the drawn power's
+    ability `ab` at `score` (every other ability 0) and GLOBAL DSPSFORCE `force` (each block Continue()s)."""
+    import re
+    var = {'DSPSI': slot, 'DSPSF': 0, 'DSPSR': roll_, PSI_FORCE: force}
+
+    def true(t):
+        m = re.match(r'(Global|GlobalGT)\("(\w+)","\w+",(\d+)\)$', t)
+        if m:
+            v = var[m[2]]
+            return v == int(m[3]) if m[1] == 'Global' else v > int(m[3])
+        m = re.match(r'CheckStatLT\(Myself,(\d+),(\d+)\)$', t)
+        return (score if int(m[2]) == ABILITY_STATS[ab] else 0) < int(m[1])
+    for b in blocks:
+        trig = b.split('THEN')[0].split('\n')[1:-1]
+        ok, i = True, 0
+        while i < len(trig):
+            t = trig[i].strip()
+            if t.startswith('OR('):
+                n = int(t[3:-1])
+                ok &= any(true(x.strip()) for x in trig[i + 1:i + 1 + n])
+                i += 1 + n
+            else:
+                ok &= true(t)
+                i += 1
+        if ok:
+            var['DSPSF'] = int(re.search(r'SetGlobal\("DSPSF","LOCALS",(\d)\)', b)[1])
+    return var['DSPSF']
+
+
 def psi_blocks(sids):
     """DS1 monster psionics (DSUN.EXE "The AI" step 4, 6466:0453; creature-psionic-use). A monster whose init
     script (actors.psi_script, GENERAL slot) set LOCALS DSPSET (its set) and DSPSP (its pool) and that has no set
     spell memorised (DS tries its spells first) draws one of its set's 10 bytes once a round (the cast timer):
-    DSPSI = 2..11 (slot + 2). The drawn power is used at the nearest enemy (self powers on itself; Life Draining only
-    with the enemy in reach) if the pool pays its cost; SpellNoDecRES spends no memorised copy, the cost comes off
-    DSPSP after the cast, and GLOBAL DSU<id> counts the uses, DSUSES all uses (scenarios). A draw that cannot be used is dropped."""
+    DSPSI = 2..11 (slot + 2), with the power check's d20 DSPSR (psi_check_blocks sets DSPSF from it next pass). The
+    drawn power is used at the nearest enemy (self powers on itself) only within its range (psi_range) and if the
+    pool pays its cost; SpellNoDecRES spends no memorised copy, the cost comes off DSPSP after the cast, and GLOBAL
+    DSU<id> counts the uses, DSUSES all uses (scenarios). A failed check pays half the cost and casts nothing (GLOBAL
+    DSF<id>, DSFAILS). A draw that cannot be used (out of range, the pool short) is dropped."""
     enemy = 'NearestEnemyOf(Myself)'
     out = [block([SEE_ENEMY, f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', 'GlobalGT("DSPSET","LOCALS",0)']
                  + [f'!HaveSpellRES("{res(s)}")' for s in sids],
-                 [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'SetGlobalRandom("DSPSI","LOCALS",1,10,1)'])]
+                 [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'SetGlobalRandom("DSPSI","LOCALS",1,10,1)',
+                  'SetGlobalRandom("DSPSR","LOCALS",1,20,0)', 'SetGlobal("DSPSF","LOCALS",0)'])]
     for s, row in sorted(creature_spells.PSI_SETS.items()):
         for p in sorted(set(row)):
             slots = [i + 2 for i, q in enumerate(row) if q == p]
@@ -429,14 +504,20 @@ def psi_blocks(sids):
             cond = [f'Global("DSPSET","LOCALS",{s})', SEE_ENEMY]
             cond += [f'Global("DSPSI","LOCALS",{slots[0]})'] if len(slots) == 1 else \
                 [f'OR({len(slots)})'] + [f'  Global("DSPSI","LOCALS",{v})' for v in slots]
-            if p in PSI_TOUCH:
-                cond.append(f'Range({enemy},{TOUCH_RANGE})')
+            if psi_range(p):
+                cond.append(f'Range({enemy},{psi_range(p)})')
             for extra, cost in psi_costs(p):
+                gate = cond + extra + ([f'GlobalGT("DSPSP","LOCALS",{cost - 1})'] if cost else [])
                 pay = [f'IncrementGlobal("DSPSP","LOCALS",{-cost})'] if cost else []
-                out.append(block(cond + extra + ([f'GlobalGT("DSPSP","LOCALS",{cost - 1})'] if cost else []),
+                out.append(block(gate + ['Global("DSPSF","LOCALS",1)'],
                                  ['StopMoving()', f'SpellNoDecRES("DSPS{p}",{who})'] + pay +
                                  [f'IncrementGlobal("DSU{p}","GLOBAL",1)', 'IncrementGlobal("DSUSES","GLOBAL",1)',
                                   'SetGlobal("DSPSI","LOCALS",0)']))
+                # a failed check pays half the cost and does nothing (psionics.md "Using a power", step 3)
+                half = [f'IncrementGlobal("DSPSP","LOCALS",{-(cost // 2)})'] if cost // 2 else []
+                out.append(block(gate + ['Global("DSPSF","LOCALS",2)'],
+                                 half + [f'IncrementGlobal("DSF{p}","GLOBAL",1)',
+                                         'IncrementGlobal("DSFAILS","GLOBAL",1)', 'SetGlobal("DSPSI","LOCALS",0)']))
     out.append(block(['GlobalGT("DSPSI","LOCALS",0)'], ['SetGlobal("DSPSI","LOCALS",0)', 'Continue()']))
     return out
 
@@ -580,7 +661,8 @@ def selftest():
         for b in powers:    # the spell checks below count the spell blocks only
             assert b in text
             text = text.replace(b, '')
-        psi_touch = sum(p in PSI_TOUCH for r in creature_spells.PSI_SETS.values() for p in set(r)) if game == 'ds1' else 0
+        # each psionic touch power has a use block and a failed-check block
+        psi_touch = 2 * sum(p in PSI_TOUCH for r in creature_spells.PSI_SETS.values() for p in set(r)) if game == 'ds1' else 0
         areas = [area_reach(s, game) for s in castable(game) if area_reach(s, game)]
         single = [s for s in castable(game) if not touch(s, game) and not area_reach(s, game)]
         # tactics: 2 tiers x 5 targets x 2 sides aimed casts per area spell, 2 picks x 5 targets per single-target one
@@ -631,6 +713,7 @@ def selftest():
         import pregens
         exe_cost = pregens.psi_costs()
         assert all(exe_cost[p][0] == c for p, c in PSI_COST.items()), PSI_COST
+        assert all(exe_cost[p][2:] == c for p, c in PSI_CHECK.items()), PSI_CHECK
         used = set().union(*creature_spells.PSI_SETS.values())
         assert used == set(PSI_COST) | {ENHANCED_STRENGTH, *DOMINATION}, used
         assert creature_spells.psi_sets() == creature_spells.PSI_SETS
@@ -642,6 +725,19 @@ def selftest():
             blk = [b for b in text.split('END\n') if f'Global("DSPSET","LOCALS",{s})' in b and f'"DSPS{p}"' in b]
             vals = {int(v) for b in blk for v in __import__('re').findall(r'(?<!Set)Global\("DSPSI","LOCALS",(\d+)\)', b)}
             assert vals == {i + 2 for i, q in enumerate(row) if q == p}, (s, p, vals)
+            # range test: every use and failed-check block of a targeted power carries its Range
+            if psi_range(p):
+                assert all(f'Range(NearestEnemyOf(Myself),{psi_range(p)})' in b for b in blk), (s, p)
+        # power check: run the init script's check blocks for each slot, roll and ability score
+        assert set(row) <= set(PSI_CHECK), (s, row)
+        checks = psi_check_blocks(s)
+        for slot, p in enumerate(row, 2):
+            ab, mod = PSI_CHECK[p]
+            for r in range(1, 21):
+                for score in range(3, 26):
+                    assert psi_check_sim(checks, slot, r, ab, score, 0) == \
+                        (2 if r == 20 or (r > 1 and score + mod < r) else 1), (s, p, r, score)
+            assert psi_check_sim(checks, slot, 20, ab, 25, 1) == 1 and psi_check_sim(checks, slot, 1, ab, 3, 2) == 2
     print('dscombat selftest: ok')
 
 

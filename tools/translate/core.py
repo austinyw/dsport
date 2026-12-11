@@ -350,10 +350,8 @@ def _clobber_walk(x, env):
             _clobber_walk(a, env)
         if n in REG_SETTING_CALLS and len(args) > REG_SETTING_CALLS[n]:
             b = unwrap(args[REG_SETTING_CALLS[n]])
-            oid = (b[1] if b[0] == 'name' else
-                   env.get(f'_regid{b[2]}') if b[0] == 'var' and b[1] == 'gname' else None)
-            ref = obj_ref(b, env, None) if b[0] in ('name', 'var') and (b[0] == 'name' or b[1] == 'gname') \
-                else None
+            oid = obj_id(b, env, None) if b[0] == 'name' or (b[0] == 'var' and b[1] == 'gname') else None
+            ref = f'"{obj_script_name(oid)}"' if oid is not None else None
             set_register(env, REG_OTHER, ref if oid is not None else None, oid)
         elif n not in REG_KEEPING_CALLS and not _condition_request(x[1]):
             for k in REG_CLOBBERED_BY_CALLS:
@@ -1124,19 +1122,135 @@ def _region_cmp(l, op, r, env, chunk):
 
 # ------------------------------------------------------------------ party money (gname[10])
 REG_MONEY = 10                              # gname[10]: the party's money; CHANGE_MONEY = Give/TakePartyGold
+VAR_VALUES = {}                             # var_key -> frozenset of every constant it is ever SET to
+                                            # (only variables written by constant SETs alone; scan_var_values)
+MAX_VAR_VALUES = 24                         # a computed money test branches on at most this many values
+# (24: DS1 GPL 65 has 17, DS2 GPL 144 11; the negation stays linear through exclusive_cases)
+
+
+def scan_var_values(gpldata, field_types):
+    """VAR_VALUES: for each gnum/gbignum/lnum/lbignum (locals per chunk) the set of constants SET to it
+    anywhere, if every write is `SET(v, <number>)`; any other write (arithmetic, a call result, `+=`)
+    drops the variable. 0 is always in the set (an unset global reads 0).
+    Exception: `IF (v op K) { v += c }` / `-= c` (the IF's whole body; DS1 GPL 65@0x0b36 haggles 200 off while
+    the price is > 1000) adds every value reachable by repeating the step while the test holds; a variable
+    whose closure passes MAX_CLOSURE values is dropped."""
+    import gplir
+    seen, bad, steps = {}, set(), {}
+    for tag in ('GPL ', 'MAS '):
+        for num in sorted(gpldata.types.get(tag, {})):
+            try:
+                ins_list = gplir.decode(gpl.chunk(gpldata, tag, num), field_types)
+            except Exception:
+                continue
+            cid = num if tag == 'GPL ' else 1000 + num
+            for i, ins in enumerate(ins_list):
+                t = ins.args[0] if ins.args else None
+                if not (isinstance(t, tuple) and t[:1] == ('var',)
+                        and t[1] in ('gnum', 'gbignum', 'lnum', 'lbignum')):
+                    continue
+                if ins.name == 'SET':
+                    k = var_key(t, cid)
+                    v = unwrap(ins.args[1])
+                    if v[0] == 'num':
+                        seen.setdefault(k, {0}).add(v[1])
+                    else:
+                        bad.add(k)
+                elif ins.name.endswith('='):
+                    st = _guarded_step(ins_list, i, t)
+                    if st:
+                        steps.setdefault(var_key(t, cid), []).append(st)
+                    else:
+                        bad.add(var_key(t, cid))
+    for k, sts in steps.items():
+        vals = seen.setdefault(k, {0})
+        todo = list(vals)
+        while todo and k not in bad:
+            x = todo.pop()
+            for d, op, lim in sts:
+                if _CMP[op](x, lim) and x + d not in vals:
+                    vals.add(x + d); todo.append(x + d)
+            if len(vals) > MAX_CLOSURE:
+                bad.add(k)
+    VAR_VALUES.clear()
+    VAR_VALUES.update({k: frozenset(v) for k, v in seen.items() if k not in bad})
+    return dict(VAR_VALUES)
+
+
+MAX_CLOSURE = 24                            # values a guarded `+=`/`-=` may add (scan_var_values)
+_CMP = {'>': int.__gt__, '>=': int.__ge__, '<': int.__lt__, '<=': int.__le__, '!=': int.__ne__}
+
+
+def _guarded_step(ins_list, i, t):
+    """(signed step, op, K) for `ACCUM (t op K); IF; t +=/-= c; ENDIF` at ins_list[i], else None."""
+    ins = ins_list[i]
+    if ins.name not in ('BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-=') or i < 2 \
+            or i + 1 >= len(ins_list) or ins_list[i + 1].name != 'ENDIF' or ins_list[i - 1].name != 'IF':
+        return None
+    c, acc = unwrap(ins.args[1]), ins_list[i - 2]
+    e = unwrap(acc.args[0]) if acc.name == 'ACCUM' and acc.args else None
+    if c[0] != 'num' or not (e and e[0] == 'bin' and len(e[1]) == 3 and e[1][0] == t and e[1][1] in _CMP
+                             and unwrap(e[1][2])[0] == 'num'):
+        return None
+    return (c[1] if ins.name.endswith('+=') else -c[1]), e[1][1], unwrap(e[1][2])[1]
+
+
+def _vars_in(e):
+    if not isinstance(e, tuple):
+        return []
+    if e[:1] == ('var',):
+        return [e]
+    return [v for x in e for y in (x if isinstance(x, list) else [x]) for v in _vars_in(y)]
+
+
+def _money_lit(o, c):
+    lit = {'>': f'PartyGoldGT({c})', '>=': f'PartyGoldGT({c - 1})', '<': f'PartyGoldLT({c})',
+           '<=': f'PartyGoldLT({c + 1})', '==': f'PartyGold({c})', '!=': f'PartyGold({c})'}[o]
+    return ('not', ('lit', lit)) if o == '!=' else ('lit', lit)
 
 
 def _money_cmp(l, op, r, env, chunk):
-    """gname[10] compared with a constant -> PartyGold/GT/LT formula, else None."""
+    """gname[10] compared with a constant -> PartyGold/GT/LT formula. Compared with an expression of one
+    variable that only ever holds a few constants (VAR_VALUES, task gap-cond-money-computed): one
+    `Global(var,v) PartyGold..(b at v)` case per value, ORed. Else None."""
     for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
         if a[0] == 'var' and a[1] == 'gname' and a[2] == REG_MONEY:
             c = static(b, env, chunk)
-            if not isinstance(c, int):
+            if isinstance(c, int):
+                return _money_lit(o, c)
+            vs = {var_key(v, chunk): v for v in _vars_in(b)}
+            if len(vs) != 1:
                 return None
-            lit = {'>': f'PartyGoldGT({c})', '>=': f'PartyGoldGT({c - 1})', '<': f'PartyGoldLT({c})',
-                   '<=': f'PartyGoldLT({c + 1})', '==': f'PartyGold({c})', '!=': f'PartyGold({c})'}[o]
-            return ('not', ('lit', lit)) if o == '!=' else ('lit', lit)
+            (k, v), = vs.items()
+            vals = VAR_VALUES.get(k)
+            if k in env or not vals or len(vals) > MAX_VAR_VALUES:
+                return None                 # a path value (OPAQUE, STALE, ...) or no small constant set
+            name = var_name(v[1], v[2], chunk)
+            pos, neg = [], []
+            for x in sorted(vals):
+                c = static(b, {**env, k: x}, chunk)
+                if not isinstance(c, int):
+                    return None
+                other = ('not', ('lit', f'Global("{name}","GLOBAL",{x})'))
+                pos.append(('or', [other, _money_lit(o, c)]))
+                neg.append(('or', [other, ('not', _money_lit(o, c))]))
+            return exclusive_cases(('and', pos), ('and', neg))
     return None
+
+
+COMPLEMENT = {}                             # frozenset of the clause texts of f -> simplified !f (exclusive_cases)
+
+
+def exclusive_cases(pos, neg):
+    """pos = AND_v(!Global(x,v) | p_v) over every value x can hold (it holds exactly one), neg the same with
+    !p_v. Then !pos == neg, which simplify uses (also when pos is part of a bigger AND) instead of De Morgan,
+    which gives OR_v(Global(x,v) & !p_v),
+    2^n clauses in CNF (6 values made GPL 84's dialog test 'too big for CNF'; task gap-cond-money-computed)."""
+    sp, sn = simplify(pos), simplify(neg)
+    for f, g in ((sp, sn), (sn, sp)):
+        if f[0] == 'and':
+            COMPLEMENT[frozenset(formula_text(q) for q in f[1])] = g
+    return sp
 
 
 # ------------------------------------------------------------------ object fields (obj_special(n).f)
@@ -1464,6 +1578,8 @@ def field_obj(base, env):
     own = env.get('_owner')
     if k in (6, 7) and own:
         return ('id',) + own
+    if k == 7 and env.get('_click_gname7') and env.get('_click_owner') is not None:
+        return ('id', env['_click_owner'], False)         # LOOK/USE click: the clicked object, no creature
     if env.get(f'_reg{k}'):
         return ('ref', env[f'_reg{k}'])
     if k in GNAME_OBJECT:
@@ -2248,6 +2364,13 @@ def _simplify(f):
             return _Simple(('const', not p[1]))
         if p[0] == 'not':
             return simplify(p[1])
+        if p[0] == 'and' and COMPLEMENT:
+            texts = [formula_text(q) for q in p[1]]
+            have = set(texts)
+            for group, comp in COMPLEMENT.items():
+                if group <= have:          # !(rest & group) == !rest | comp (exclusive_cases)
+                    rest = [q for q, t in zip(p[1], texts) if t not in group]
+                    return simplify(('or', [('not', ('and', rest)), comp]) if rest else comp)
         if p[0] in ('and', 'or'):         # De Morgan
             return simplify(('or' if p[0] == 'and' else 'and', [('not', q) for q in p[1]]))
         return _Simple(('not', p))
@@ -2502,6 +2625,8 @@ def obj_id(e, env, chunk):
             return env['_usewith_item']
         if e[2] in (6, 7) and env and env.get('_owner'):
             return env['_owner'][0]
+        if e[2] == 7 and env and env.get('_click_gname7') and env.get('_click_owner') is not None:
+            return env['_click_owner']                 # LOOK/USE click handler: the clicked object (bafbuild)
     return None
 
 

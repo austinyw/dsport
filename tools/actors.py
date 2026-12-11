@@ -5,7 +5,7 @@ CRE names go through strings.tra: build() writes the CRE with no name, name_sour
 import json, os, re, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-import creature_spells, difficulty, doors, gpl, items, rules, spells, sprites, paths
+import creature_spells, difficulty, doors, dscombat, gpl, items, rules, spells, sprites, paths
 from ie import formats as F
 from vendor.ds1_parsers import rdff_entries
 from translate.actions import mind_script     # the AI script for the DS mind (combat record +0x1E)
@@ -234,6 +234,11 @@ OP_CHARM, OP_HOLD, OP_HOLD2, OP_SLEEP, OP_FEAR, OP_POISON, OP_STUCK, OP_DRAIN = 
 # protection is all or nothing, so it is immune as in the 2e book ("immune to psionics", MC p85).
 PSI_IMMUNE_DS1_TYPES = {2, 10, 12, 15, 23}
 PSI_IMMUNE_DS2_CODES = {2, 3, 11, 17}
+# The tarrasques are psionic-immune in the 2e book only ("immune to ... all psionics", MM p1907); DS2.EXE's code 5
+# word has no psionic bit and also covers Traxiss and the Giant Snake, so by name (monster-psionic-immunity-books,
+# the user's call, 2026-12-11). The Beasthead Giant is not here: MC p46 gives giants a save vs spells that negates a
+# psionic attack, not immunity, and GemRB has no per-attack save protection (task beasthead-giant-psionic-save).
+PSI_IMMUNE_DS2_NAMES = {'Tarrasque', "Bit o'Tarrasque"}
 _PSI_IMMUNE_FX = F.eff_v1(F.FX_PROT_SECTYPE, 0, creature_spells.spells.PSI_SECTYPE)
 UNDEAD_RACE = 9     # DS1 race 9 (80F5:3280): immune to mind effects, negative energy and poison
 
@@ -309,7 +314,7 @@ def ds2_defenses(m):
     fx = [F.eff_v1(F.FX_PROT_OPCODE, 0, op) for op in sorted(ops)]
     if plus is not None:
         fx.append(F.eff_v1(F.FX_PROT_WEAPONS, plus, 0))
-    if code in PSI_IMMUNE_DS2_CODES:
+    if code in PSI_IMMUNE_DS2_CODES or (m.get('name') or '').rstrip('\x04').strip() in PSI_IMMUNE_DS2_NAMES:
         fx.append(_PSI_IMMUNE_FX)
     return resists, fx
 
@@ -352,14 +357,28 @@ GEN_HUMANOID, GEN_UNDEAD = 1, 4   # GemRB general.ids HUMANOID / UNDEAD (CRE 0x2
 # "all PC races except thri-kreen" (plus belgoi, aarakocra, anakore, gith: none in DS1), the DS PC race codes 1-7
 # (human .. mul; 8 thri-kreen). DS1's own filter 80F5:1CF7 takes the same races.
 PERSON_RACES = range(1, 8)
+# DS1 race-12 ("other") records that are people by their dialogue (task ds1-race12-persons): DS1 draws them all with
+# the magera body (BMP 48, 809, 815), but the Blind One "was made a slave" and had his tongue cut out (strings @1849),
+# the slaves and workers are "he" and mute like him (G2160001), the Slave Leaders are the defiler Balkazar's overseers
+# (G2150001, region 0E), the wagon guards are the pilgrims' "men" the magera killed (@1158). DS1's own filter keeps
+# race 12 out of Hold Person; the book rule takes them. Not people: Magera 71/146/252, the Drummers 322-325 ("the
+# brutes", the drummer is "it") and Guard 248 (region 02, beside the drummers and their captive, @163), the ssurran
+# lizard men (Ssurran, Tribesman, Laussa, Ssovan, Shaman Follower: MC2 p104), First Folk/Outcast/Undermt Folk, Styr.
+PERSON_OIDS = frozenset({12, 140,                                  # Blind One
+                         67, 68, 80, 129, 130, 138, 139, 141, 69,  # Slave, Slave Leaders
+                         137, 251, 94})                            # Worker, Wagon Guard
 
 
-def cre_general(m):
+def cre_general(m, ds2=False):
     """CRE GENERAL byte for monster record `m`: UNDEAD for race 9 (DS1 `IsUndead`, yuan-ti Combatant.cs), so DS1's
-    Hold Undead (spells.py, opcode 185 matching GENERAL 4) takes only them; HUMANOID for a person (PERSON_RACES), so
-    Hold Person (opcode 185 matching GENERAL 1) takes only them; None keeps the template's (rabbit.cre: 0)."""
+    Hold Undead (spells.py, opcode 185 matching GENERAL 4) takes only them; HUMANOID for a person (PERSON_RACES, and
+    DS1's PERSON_OIDS), so Hold Person (opcode 185 matching GENERAL 1) takes only them; None keeps the template's
+    (rabbit.cre: 0)."""
     race = m.get('race') if m else None
-    return GEN_UNDEAD if race == UNDEAD_RACE else GEN_HUMANOID if race in PERSON_RACES else None
+    if race == UNDEAD_RACE:
+        return GEN_UNDEAD
+    person = race in PERSON_RACES or (not ds2 and race == 12 and m.get('rdff_id') in PERSON_OIDS)
+    return GEN_HUMANOID if person else None
 
 
 def ds_ac(ac):
@@ -422,7 +441,9 @@ class ActorBuilder:
         self.psi_scripts[name] = (
             '// DS1 psionic pool init (tools/actors.py psi_script; DSCOMBAT spends it, tools/dscombat.py)\n'
             f'IF\n  Global("DSPSET","LOCALS",0)\nTHEN\n  RESPONSE #100\n    SetGlobal("DSPSET","LOCALS",{s})\n'
-            f'    SetGlobal("DSPSP","LOCALS",{psp})\n    Continue()\nEND\n')
+            f'    SetGlobal("DSPSP","LOCALS",{psp})\n    Continue()\nEND\n'
+            '// the power check of the power DSCOMBAT drew (dscombat.psi_check_blocks)\n'
+            + '\n'.join(dscombat.psi_check_blocks(s)))
         return name
 
     def write_psi_scripts(self, baf_dir):
@@ -548,7 +569,7 @@ class ActorBuilder:
                          race_script='' if oid in self.invisible else difficulty.SCRIPT,
                          attacks=F.apr_code(halves), saves=m.get('saves') or (),
                          levels=[lv for _c, lv in m.get('classes') or []], alignment=ds_alignment(m.get('alignment')),
-                         weapon=weapon, general_script=psi_init, general=cre_general(m),
+                         weapon=weapon, general_script=psi_init, general=cre_general(m, self.g.ds2),
                          spells=(self.casts.memorised(m) if m and self.casts else []) + psi)
         open(os.path.join(self.out, cre_ref + '.CRE'), 'wb').write(cre)
         self.done[oid] = cre_ref
