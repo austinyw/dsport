@@ -47,6 +47,9 @@ PREFIX_MIN = 2          # InitBuilder.prefix: actions before a split that may be
 JOIN_FROM = 400_000     # InitBuilder.pick_joins: estimated BCS bytes of a handler/init from which joins are tried
 JOIN_MAX = 10           # ... joins tried per handler (each kept one costs its paths a tick)
 JOIN_GAIN = 0.9         # ... a join is kept only when the estimate drops below this share of the best so far
+JOIN_BIG = 600_000      # ... while the best estimate is above this, JOIN_BIG_GAIN and up to JOIN_BIG_MAX tries
+JOIN_BIG_GAIN = 0.97    #     (D2RG3E's init: each of its best joins saves 3-10%, none 10% after the first)
+JOIN_BIG_MAX = 40
 INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
           'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
 # InitBuilder.side_body: instructions an IF body that becomes a side block may not hold (control flow, static
@@ -287,7 +290,10 @@ class InitBuilder:
         best = (est, units, self.todo[ntodo:], self.moves[nmoves:], self.ctx_snapshot(), self.visits, self.below)
         n_todo, kept, tried = len(set(self.todo[ntodo:])), frozenset(), set()
         dialogs = set(getattr(self.ctx, 'script_dialogs', ()))
-        for _ in range(JOIN_MAX):
+        for i in range(JOIN_BIG_MAX):
+            big = best[0] > JOIN_BIG
+            if i >= JOIN_MAX and not big:
+                break
             p = self.pick_join(best[5], best[6], kept | tried)
             if p is None:
                 break
@@ -303,7 +309,7 @@ class InitBuilder:
             if os.environ.get('DS_JOIN_LOG'):
                 print(f'  join try {key[0].strip()}{key[1]}@{addr:#06x} at {p[0][0].strip()}{p[0][1]}@{p[1]:#06x} '
                       f'depth {len(p[2])}: {best[0]} -> {est}, todo {new_todo:+d}, new dialogs {new_dlg}', flush=True)
-            if est < best[0] * JOIN_GAIN and new_todo <= 0 and not new_dlg:
+            if est < best[0] * (JOIN_BIG_GAIN if big else JOIN_GAIN) and new_todo <= 0 and not new_dlg:
                 kept = self.joins
                 best = (est, units, self.todo[ntodo:], self.moves[nmoves:], self.ctx_snapshot(), self.visits,
                         self.below)
