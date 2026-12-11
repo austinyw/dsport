@@ -12,6 +12,16 @@
     "lora": null,
     "lora_note": "Later, after the user approves samples: a style LoRA trained only on our own approved outputs (never on the style_refs)."
   },
+  "upscale": {
+    "about": "Which scaler each art group uses (user, 2026-12-11, art-upscale-choice; sheets from tools/art_upscale.py). Factor 3x; ESRGAN models are 4x, scaled down to 3x with Lanczos.",
+    "icons_ui": {"method": "xbrz", "why": "cleanest line art; ESRGAN turns icons into other shapes (the hand became bars)"},
+    "sprites": {"method": "xbrz", "why": "pixel art with transparency: xBRZ scales alpha itself; ESRGAN needs an opaque ground and smears the edges"},
+    "portraits": {"method": "esrgan", "model": "RealESRGAN_x4plus.pth", "why": "the only method that reads as painted rather than enlarged pixels; it reinterprets some faces (an open grin, lost eyes), so each portrait is reviewed and a bad one falls back to xbrz"},
+    "areas": {"method": "nearest", "why": "dithered textures barely change under any scaler; areas wait for the painted route (art-painted-reimagine)"},
+    "models_dir": "ComfyUI/models/upscale_models",
+    "esrgan_models": ["RealESRGAN_x4plus.pth", "RealESRGAN_x4plus_anime_6B.pth"],
+    "esrgan_note": "Official Real-ESRGAN releases (BSD-3), github.com/xinntao/Real-ESRGAN v0.1.0 and v0.2.2.4; sha256 4fa0d389... (x4plus), f872d837... (anime_6B). The anime model flattens faces into cartoons: kept for trials only. Community models such as 4x-UltraSharp are CC BY-NC-SA: excluded (the art ships under CC BY-SA 4.0)."
+  },
   "light": {
     "from": "upper left (north-west, high), as DS1's boulders and statues and the rendered figures",
     "blender_sun_euler_deg": [40, -25, -35],

@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 7
 size: M
-depends_on: [/tasks/art-upscale-trial.md, /tasks/art-upscale-choice.md]
+depends_on: [/tasks/art-upscale-trial.md, /tasks/art-upscale-choice.md, /tasks/art-painted-reimagine.md]
 touches: [tools, tools/build_game.py]
 tags: [art]
 generated:
@@ -20,6 +20,8 @@ generated:
 
 ## Context
 Today's art is DS's own, upscaled 3x nearest-neighbour as a placeholder; options and their install cost: [Art tools](/ideas/art-tools.md). Only Pillow and numpy are installed: anything else needs the user's OK first.
+
+**From art-upscale-choice (2026-12-11):** areas keep nearest-neighbour for now (`art/style.json` `upscale.areas`): DS's dithered textures barely change under any scaler or ESRGAN, and SDXL at 0.3 changes little. This task now waits for [art-painted-reimagine](/tasks/art-painted-reimagine.md) and becomes "build the areas from the painted outputs".
 
 ## Do
 - Add the chosen method to the Stage A art step, keep nearest-neighbour as a fallback option, and rebuild.
