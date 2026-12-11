@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 2bb8e60c: **1395** untranslated GPL sites (no change since aa066b5a); 473 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 347, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 2bb8e60c: **4181** untranslated GPL sites (no change since 79ebe9b5); 1052 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 761, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 908 of 1124 tasks done (+37 done, +37 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 908 of 1125 tasks done (+37 done, +38 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -56,7 +56,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Loot window in the bone frame](loot-window-bone-frame.md) - Give the container (ground pile, corpse, chest) window the DS2 bone frame instead of the GemRB demo look. (P5, M)
 * [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
 * [Psionic immunity from the 2e books: tarrasques (DS2 code 5) and desert giants](monster-psionic-immunity-books.md) - Decide whether the tarrasques and desert giants, psionic-immune only in the 2e books (DS2.EXE does not mark them), get the 0xCD Protection:SecondaryType 14 that monster-psionic-immunity gives the DS-table monsters. (P5, S)
-* [Music: check the FluidSynth GM render on macOS](music-gm-macos.md) - The General MIDI music route has been checked on Windows and Linux (music-gm-posix) but not on macOS: check that Homebrew fluidsynth is found, GeneralUser GS is fetched, and the build renders DS1 music with it. (P5, S)
 * [Music: OPL2 fallback drops duration-0 XMIDI notes](music-opl-zero-dur-notes.md) - parse_xmi skips XMIDI notes with duration 0 (372 drum hits and accents in 19 GSEQ tracks); the General MIDI route keeps them since 2026-12-10. The OPL2 fallback (no FluidSynth, DS_MUSIC=opl) still loses them. (P5, S)
 * [Notes and item pop-ups on the paper frame](note-window-paper-frame.md) - Show readable items (scrolls, letters, decrees) and item descriptions on the DS2 torn-parchment sheet, and look for other text windows it suits (journal, text screens). (P5, M)
 * [Options panel: sound and music volume rows](options-sound-volume-rows.md) - Fill two of the options panel's empty rows with the sound-effects and music volumes (GemRB variables stored by SaveConfig), DS1's two slider rows. (P5, S)
@@ -166,6 +165,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Push and open the PR: Upstream: GameControl viewport follows its frame size](upstream-gamecontrol-viewport-follows-frame-submit.md) - The user pushes pr-gamecontrol-viewport-size and opens the issue and PR prepared by upstream-gamecontrol-viewport-follows-frame; a short session records the links. (P3, XS)
 * [Turn on dimmed dialog replies in the port once a GemRB release has it](ds-dim-spoken-choices-enable.md) - When a GemRB release contains the #1245 change (GUIEnhancements bit 128, TA_LB_SPOKEN), add the bit to the GUIEnhancements value build_game.write_cfgs writes and the TA_LB_SPOKEN row to our override colors.2da. (P4, S)
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
+* [Music: check the FluidSynth GM render on macOS](music-gm-macos.md) - The General MIDI music route has been checked on Windows and Linux (music-gm-posix) but not on macOS: check that Homebrew fluidsynth is found, GeneralUser GS is fetched, and the build renders DS1 music with it. (P5, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
@@ -186,6 +186,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### other
 * [DS1: which race-12 records are people (Charm/Hold Person)](ds1-race12-persons.md) - DS1 stores some people as race 12 (Slave, Worker, Guard 248, Wagon Guard, Slave Leaders, Drummer, Magera, Tribesman/Ssurran...). Check what each is (figure, manual, cluebook) and mark the humans/demihumans GENERAL 1 HUMANOID so Hold Person takes them. (P5, S, from ds1-spell-target-filters)
 * [Weapon breakage: off-hand weapons](weapon-break-offhand.md) - DSWeaponBreak.py counts hits only for the equipped main-hand weapon; a breakable weapon in the off-hand slot never breaks on Hard/Hideous. (P6, S, from difficulty-gear-degradation-build)
+* [Music: apply the macOS FluidSynth check result](music-gm-macos-apply.md) - Once the user has run the macOS check of music-gm-macos, compare the Mac render against a Windows GeneralUser render, update README and the music concept, and add a Homebrew-prefix fallback to find_fluidsynth if the Mac build did not find fluidsynth. (P5, S, from music-gm-macos)
 
 ## Done
 
