@@ -26,7 +26,7 @@
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(Myself,0)
   HPPercentLT(Myself,25)
@@ -42,7 +42,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(Myself,0)
   HPPercentLT(Myself,25)
@@ -58,7 +58,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(Myself,0)
   HPPercentLT(Myself,25)
@@ -74,7 +74,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT([EVILCUTOFF],0)
   HPPercentLT([EVILCUTOFF],25)
@@ -90,7 +90,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT([EVILCUTOFF],0)
   HPPercentLT([EVILCUTOFF],25)
@@ -106,7 +106,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT([EVILCUTOFF],0)
   HPPercentLT([EVILCUTOFF],25)
@@ -122,7 +122,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(SecondNearest([EVILCUTOFF]),0)
   HPPercentLT(SecondNearest([EVILCUTOFF]),25)
@@ -138,7 +138,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(SecondNearest([EVILCUTOFF]),0)
   HPPercentLT(SecondNearest([EVILCUTOFF]),25)
@@ -154,7 +154,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(SecondNearest([EVILCUTOFF]),0)
   HPPercentLT(SecondNearest([EVILCUTOFF]),25)
@@ -170,7 +170,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(ThirdNearest([EVILCUTOFF]),0)
   HPPercentLT(ThirdNearest([EVILCUTOFF]),25)
@@ -186,7 +186,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(ThirdNearest([EVILCUTOFF]),0)
   HPPercentLT(ThirdNearest([EVILCUTOFF]),25)
@@ -202,7 +202,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(ThirdNearest([EVILCUTOFF]),0)
   HPPercentLT(ThirdNearest([EVILCUTOFF]),25)
@@ -218,7 +218,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FourthNearest([EVILCUTOFF]),0)
   HPPercentLT(FourthNearest([EVILCUTOFF]),25)
@@ -234,7 +234,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FourthNearest([EVILCUTOFF]),0)
   HPPercentLT(FourthNearest([EVILCUTOFF]),25)
@@ -250,7 +250,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FourthNearest([EVILCUTOFF]),0)
   HPPercentLT(FourthNearest([EVILCUTOFF]),25)
@@ -266,7 +266,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FifthNearest([EVILCUTOFF]),0)
   HPPercentLT(FifthNearest([EVILCUTOFF]),25)
@@ -282,7 +282,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FifthNearest([EVILCUTOFF]),0)
   HPPercentLT(FifthNearest([EVILCUTOFF]),25)
@@ -298,7 +298,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FifthNearest([EVILCUTOFF]),0)
   HPPercentLT(FifthNearest([EVILCUTOFF]),25)
@@ -314,7 +314,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(Myself,0)
   HPPercentLT(Myself,25)
@@ -330,7 +330,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(Myself,0)
   HPPercentLT(Myself,25)
@@ -346,7 +346,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(Myself,0)
   HPPercentLT(Myself,25)
@@ -362,7 +362,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT([GOODCUTOFF],0)
   HPPercentLT([GOODCUTOFF],25)
@@ -378,7 +378,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT([GOODCUTOFF],0)
   HPPercentLT([GOODCUTOFF],25)
@@ -394,7 +394,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT([GOODCUTOFF],0)
   HPPercentLT([GOODCUTOFF],25)
@@ -410,7 +410,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(SecondNearest([GOODCUTOFF]),0)
   HPPercentLT(SecondNearest([GOODCUTOFF]),25)
@@ -426,7 +426,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(SecondNearest([GOODCUTOFF]),0)
   HPPercentLT(SecondNearest([GOODCUTOFF]),25)
@@ -442,7 +442,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(SecondNearest([GOODCUTOFF]),0)
   HPPercentLT(SecondNearest([GOODCUTOFF]),25)
@@ -458,7 +458,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(ThirdNearest([GOODCUTOFF]),0)
   HPPercentLT(ThirdNearest([GOODCUTOFF]),25)
@@ -474,7 +474,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(ThirdNearest([GOODCUTOFF]),0)
   HPPercentLT(ThirdNearest([GOODCUTOFF]),25)
@@ -490,7 +490,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(ThirdNearest([GOODCUTOFF]),0)
   HPPercentLT(ThirdNearest([GOODCUTOFF]),25)
@@ -506,7 +506,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FourthNearest([GOODCUTOFF]),0)
   HPPercentLT(FourthNearest([GOODCUTOFF]),25)
@@ -522,7 +522,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FourthNearest([GOODCUTOFF]),0)
   HPPercentLT(FourthNearest([GOODCUTOFF]),25)
@@ -538,7 +538,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FourthNearest([GOODCUTOFF]),0)
   HPPercentLT(FourthNearest([GOODCUTOFF]),25)
@@ -554,7 +554,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FifthNearest([GOODCUTOFF]),0)
   HPPercentLT(FifthNearest([GOODCUTOFF]),25)
@@ -570,7 +570,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FifthNearest([GOODCUTOFF]),0)
   HPPercentLT(FifthNearest([GOODCUTOFF]),25)
@@ -586,7 +586,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FifthNearest([GOODCUTOFF]),0)
   HPPercentLT(FifthNearest([GOODCUTOFF]),25)
@@ -602,7 +602,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(Myself,0)
   HPPercentLT(Myself,50)
@@ -618,7 +618,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(Myself,0)
   HPPercentLT(Myself,50)
@@ -634,7 +634,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(Myself,0)
   HPPercentLT(Myself,50)
@@ -650,7 +650,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT([EVILCUTOFF],0)
   HPPercentLT([EVILCUTOFF],50)
@@ -666,7 +666,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT([EVILCUTOFF],0)
   HPPercentLT([EVILCUTOFF],50)
@@ -682,7 +682,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT([EVILCUTOFF],0)
   HPPercentLT([EVILCUTOFF],50)
@@ -698,7 +698,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(SecondNearest([EVILCUTOFF]),0)
   HPPercentLT(SecondNearest([EVILCUTOFF]),50)
@@ -714,7 +714,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(SecondNearest([EVILCUTOFF]),0)
   HPPercentLT(SecondNearest([EVILCUTOFF]),50)
@@ -730,7 +730,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(SecondNearest([EVILCUTOFF]),0)
   HPPercentLT(SecondNearest([EVILCUTOFF]),50)
@@ -746,7 +746,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(ThirdNearest([EVILCUTOFF]),0)
   HPPercentLT(ThirdNearest([EVILCUTOFF]),50)
@@ -762,7 +762,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(ThirdNearest([EVILCUTOFF]),0)
   HPPercentLT(ThirdNearest([EVILCUTOFF]),50)
@@ -778,7 +778,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(ThirdNearest([EVILCUTOFF]),0)
   HPPercentLT(ThirdNearest([EVILCUTOFF]),50)
@@ -794,7 +794,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FourthNearest([EVILCUTOFF]),0)
   HPPercentLT(FourthNearest([EVILCUTOFF]),50)
@@ -810,7 +810,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FourthNearest([EVILCUTOFF]),0)
   HPPercentLT(FourthNearest([EVILCUTOFF]),50)
@@ -826,7 +826,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FourthNearest([EVILCUTOFF]),0)
   HPPercentLT(FourthNearest([EVILCUTOFF]),50)
@@ -842,7 +842,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FifthNearest([EVILCUTOFF]),0)
   HPPercentLT(FifthNearest([EVILCUTOFF]),50)
@@ -858,7 +858,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FifthNearest([EVILCUTOFF]),0)
   HPPercentLT(FifthNearest([EVILCUTOFF]),50)
@@ -874,7 +874,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,EVILCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FifthNearest([EVILCUTOFF]),0)
   HPPercentLT(FifthNearest([EVILCUTOFF]),50)
@@ -890,7 +890,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(Myself,0)
   HPPercentLT(Myself,50)
@@ -906,7 +906,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(Myself,0)
   HPPercentLT(Myself,50)
@@ -922,7 +922,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(Myself,0)
   HPPercentLT(Myself,50)
@@ -938,7 +938,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT([GOODCUTOFF],0)
   HPPercentLT([GOODCUTOFF],50)
@@ -954,7 +954,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT([GOODCUTOFF],0)
   HPPercentLT([GOODCUTOFF],50)
@@ -970,7 +970,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT([GOODCUTOFF],0)
   HPPercentLT([GOODCUTOFF],50)
@@ -986,7 +986,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(SecondNearest([GOODCUTOFF]),0)
   HPPercentLT(SecondNearest([GOODCUTOFF]),50)
@@ -1002,7 +1002,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(SecondNearest([GOODCUTOFF]),0)
   HPPercentLT(SecondNearest([GOODCUTOFF]),50)
@@ -1018,7 +1018,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(SecondNearest([GOODCUTOFF]),0)
   HPPercentLT(SecondNearest([GOODCUTOFF]),50)
@@ -1034,7 +1034,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(ThirdNearest([GOODCUTOFF]),0)
   HPPercentLT(ThirdNearest([GOODCUTOFF]),50)
@@ -1050,7 +1050,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(ThirdNearest([GOODCUTOFF]),0)
   HPPercentLT(ThirdNearest([GOODCUTOFF]),50)
@@ -1066,7 +1066,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(ThirdNearest([GOODCUTOFF]),0)
   HPPercentLT(ThirdNearest([GOODCUTOFF]),50)
@@ -1082,7 +1082,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FourthNearest([GOODCUTOFF]),0)
   HPPercentLT(FourthNearest([GOODCUTOFF]),50)
@@ -1098,7 +1098,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FourthNearest([GOODCUTOFF]),0)
   HPPercentLT(FourthNearest([GOODCUTOFF]),50)
@@ -1114,7 +1114,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FourthNearest([GOODCUTOFF]),0)
   HPPercentLT(FourthNearest([GOODCUTOFF]),50)
@@ -1130,7 +1130,7 @@ END
 IF
   HaveSpellRES("DSSP211")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FifthNearest([GOODCUTOFF]),0)
   HPPercentLT(FifthNearest([GOODCUTOFF]),50)
@@ -1146,7 +1146,7 @@ END
 IF
   HaveSpellRES("DSSP195")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FifthNearest([GOODCUTOFF]),0)
   HPPercentLT(FifthNearest([GOODCUTOFF]),50)
@@ -1162,7 +1162,7 @@ END
 IF
   HaveSpellRES("DSSP171")
   Allegiance(Myself,GOODCUTOFF)
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   HPGT(FifthNearest([GOODCUTOFF]),0)
   HPPercentLT(FifthNearest([GOODCUTOFF]),50)
@@ -1179,7 +1179,7 @@ IF
   OR(2)
     CombatCounterGT(0)
     See([PC])
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   !GlobalTimerNotExpired("DSCASTRD","LOCALS")
   OR(26)
     HaveSpellRES("DSSP009")
@@ -2523,7 +2523,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",9)
 THEN
   RESPONSE #100
@@ -2534,7 +2534,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",33)
 THEN
   RESPONSE #100
@@ -2545,7 +2545,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",28)
 THEN
   RESPONSE #100
@@ -2556,7 +2556,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",44)
 THEN
   RESPONSE #100
@@ -2567,7 +2567,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",59)
 THEN
   RESPONSE #100
@@ -2578,7 +2578,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",64)
 THEN
   RESPONSE #100
@@ -2589,7 +2589,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",34)
 THEN
   RESPONSE #100
@@ -2600,7 +2600,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",54)
 THEN
   RESPONSE #100
@@ -2611,7 +2611,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",8)
 THEN
   RESPONSE #100
@@ -2622,7 +2622,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",13)
 THEN
   RESPONSE #100
@@ -2633,7 +2633,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",25)
 THEN
   RESPONSE #100
@@ -2644,7 +2644,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",29)
 THEN
   RESPONSE #100
@@ -2655,7 +2655,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",37)
 THEN
   RESPONSE #100
@@ -2666,7 +2666,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",43)
 THEN
   RESPONSE #100
@@ -2677,7 +2677,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",63)
 THEN
   RESPONSE #100
@@ -2688,7 +2688,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",3)
 THEN
   RESPONSE #100
@@ -2699,7 +2699,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",40)
 THEN
   RESPONSE #100
@@ -2710,7 +2710,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",116)
 THEN
   RESPONSE #100
@@ -2721,7 +2721,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",122)
 THEN
   RESPONSE #100
@@ -2732,7 +2732,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",151)
 THEN
   RESPONSE #100
@@ -2743,7 +2743,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",172)
 THEN
   RESPONSE #100
@@ -2754,7 +2754,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",199)
 THEN
   RESPONSE #100
@@ -2765,7 +2765,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",120)
 THEN
   RESPONSE #100
@@ -2776,7 +2776,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",119)
 THEN
   RESPONSE #100
@@ -2787,7 +2787,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",143)
 THEN
   RESPONSE #100
@@ -2798,7 +2798,7 @@ THEN
 END
 
 IF
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
   Global("DSPICK","LOCALS",159)
 THEN
   RESPONSE #100
@@ -2812,7 +2812,7 @@ IF
   OR(2)
     CombatCounterGT(0)
     See([PC])
-  See(NearestEnemyOf(Myself))
+  Detect(NearestEnemyOf(Myself))
 THEN
   RESPONSE #100
     Attack(NearestEnemyOf(Myself))
