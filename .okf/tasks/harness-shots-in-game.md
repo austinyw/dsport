@@ -3,7 +3,7 @@ type: task
 title: 'Harness: take screenshots from inside GemRB on the dummy video driver'
 description: 'continue_shown and shots_differ (scenario store_window) are the last steps that need the hidden desktop: they compare PrintWindow screenshots. DSHarness already has ctypes on SDL2.dll; SDL_RenderReadPixels could write the frame itself.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 5
 size: S
 parent: harness-input-in-game
