@@ -3,7 +3,7 @@ type: task
 title: 'ship: backport PR #2675 (dim dialog replies already picked) and rebuild ship-install'
 description: 'Cherry-pick the two #2675 commits (8018c62c7 TextArea tint, 4cf52e14d DialogHandler) onto gemrb-wt/ship as a 0.9.5 backport, rebuild ship-install and ship-nogl-install, and run both suites on them.'
 status: draft
-task_state: open
+task_state: done
 priority: 3
 size: M
 parent: upstream-dim-spoken-dialog-choices
@@ -64,3 +64,14 @@ Left: with no GemRB running, `tools/gemrb_build.py D:\Downloads\gemrb\gemrb-wt\s
 `ship-nogl ... -DOPENGL_BACKEND=None`, both suites on main's game, record the head in gemrb-source-build.md. (`gemrb-build\ship-dim` and `ship-dim-install` were removed after the check.)
 
 Handed back open (user, 2026-12-11): workers never take `needs-quiet`, so an interactive session does the rest when no workers run.
+
+## Result (Claude, 2026-12-11)
+Done on a quiet machine (workers stopped, main's rebuilder idle after its baselines). `ship` = `8171d1e7e`.
+- `ship` and `ship-nogl` compiled while main's rebuilder ran, installed once it was idle; both `SOURCE.txt` =
+  `8171d1e7e67c4e3047f5e12d456cc3cf24410451` (`ship-nogl` with `-DOPENGL_BACKEND=None`, checked in its CMakeCache).
+- Stock BG2:EE on `ship-install` (6 s talk-delay copy of the test): bit set: first visit 267 px full red, after the loop
+  0 full / 294 dim red, hovered 286 px dimmed white, moved away 294 dim red; bit clear: 267 full red before and after.
+- Suites on main's game `1982a173`: DS1 215/216 in 1087 s (`dialog_event_cell_row` fails, as in main's baseline on
+  the previous `ship-install` at 13:51; `area_object_sight` flaky, passed on rerun), 205 runs on `ship-nogl-install`;
+  DS2 59/59 in 391 s (main's baseline had `ds2_exit_d2rg01` failing).
+- Recorded in [Building GemRB from source](/reference/gemrb-source-build.md) ("The ship build").
