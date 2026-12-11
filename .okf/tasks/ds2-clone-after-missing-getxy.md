@@ -3,7 +3,7 @@ type: task
 title: 'DS2: CLONEs placed by an object that a missing-OJFF TRANSFORM never made (51 via GETXY(3340), 444 via OTHER = 2205)'
 description: 'DS560.baf keeps a TODO for CLONE(51, 1, gname[1], gname[2]+2). In DSUN.EXE, GETXY(3340) leaves the event cell in gname[1]/[2], so the clone appears near that cell. Translate it that way.'
 status: draft
-task_state: open
+task_state: done
 verify: [ds2_clone_after_missing_getxy]
 priority: 6
 size: S
@@ -35,6 +35,7 @@ From DSUN.EXE (ds2-no-ojff-exe-check): 3340 has no OJFF, so the TRANSFORM create
 ## Result (2026-12-11)
 **Result:** done. GETXY of an object with no OJFF leaves gname[1]/[2] as they were, and a TRANSFORM into one keeps the OTHER register (`Ctx.no_ojff`, `tools/translate/actions.py`). `lnum[n] = gname[1|2] +- k` is now recorded as a cell, and `+=` / `-=` / ADD move it (`_cell_shift`). So DS560's CLONE of 51 becomes `CreateCreatureObjectOffset("D1C00051",Player1,[0.96])`, and the 444 copies go to DS456 instead of DS2205.
 - Checked against a Stage A baseline: DS2208.baf is now `CreateCreatureObjectOffset("D1C00043",Player1,[288.-288])` (+6/-6 cells, scale 3). D2RG39's 526 clone at `"DS264",[0.0]` is correct: GPL 272 has no ADD between `lnum = gname[1|2]` at 0x0035/0x003a and the CLONE at 0x00a2.
+- TODO sites (`tools/todo_summary.py`, Stage A, merge base a8383b80 → HEAD), targeting the "CLONE ... creature placed at a computed cell" group: DS2 4209 → 4183 (-26), DS1 1417 → 1403 (-14).
 - `tests/scenarios/ds2_clone_after_missing_getxy.json`: `harness.py --ds2 --prove` gives main FAIL (4/6) and this build PASS (6/6).
 
 ## Verifier
