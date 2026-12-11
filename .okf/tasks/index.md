@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 5a6ff9a8: **1417** untranslated GPL sites (no change since 8d34a854); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 5a6ff9a8: **4231** untranslated GPL sites (no change since 8d34a854); 1079 conditions assumed true, 790 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
-* **Progress**: 885 of 1105 tasks done (+14 done, +18 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 886 of 1106 tasks done (+15 done, +19 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -76,7 +76,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Psionics: exact amounts for the Psychometabolism powers the SPLs approximate](psionics-pm-exact-amounts.md) - Life Draining, Lend Health, Share Strength, Absorb Disease, Animal Affinity and Body Weaponry depend on values an SPL cannot read (the damage done, the target's missing HP or Strength, whether it is diseased, the natural attack); the port uses fixed or separately rolled amounts. (P5, M)
 * [Psionics: the psionic defence and the defence modes](psionics-psionic-defence.md) - DS1 rolls a psionic defence (Wis − 7, raised by a kept-up defence mode) before the save of every psionic-element attack (Domination, Psychic Crush, Ego Whip, Id Insinuation, Psionic Blast); the port has no defence step, and the five defence modes only set a scripting-state marker. (P5, M)
 * [Psionics: use a power from the action bar, with its PSP cost shown](psionics-use-ui.md) - Players need a way to use a PCs psionic powers in play: a BG2-style innate/special-abilities button listing the powers with their PSP cost, greyed when the PSPs are short. (P5, M)
-* [UI mix: BG2 hotkeys for every window and action](ui-hotkeys.md) - Bind BG2s default keys (inventory I, map M, journal J, record R, spells, rest, quick slots, pause space) to the new UI and list them in the options. (P5, S)
 * [Monster psionics: power check, half cost on a fail, and the range test](creature-psionic-check-range.md) - DSCOMBAT pays a monster power in full and walks into range; DS rolls the power check (d20 <= score, rank 1; a fail pays half and does nothing) and uses the draw only if the target is already within the power range. (P6, S)
 * [Difficulty: enemy HP per level](difficulty-enemy-hp.md) - Scale non-party creatures' maximum HP by difficulty: slightly lower on Easy, slightly higher on Hard, higher again on Hideous. (P6, M)
 * [Difficulty: party hit and spell accuracy per level](difficulty-player-accuracy.md) - Give the party a to-hit bonus on Easy and a small malus on Hard and Hideous, and make enemy saves against party spells easier or harder to match. (P6, M)
@@ -179,6 +178,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Needs the user
 
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
+
+## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
+
+`okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### other
+* [Keys work while the map or inventory window is open](hotkeys-in-stock-windows.md) - Pass keymap keys from the stock WIN_TOP windows (area map, inventory) on to GameControl, so I/M/C/W... switch windows without a click in the game view first. (P6, S, from ui-hotkeys)
 
 ## Done
 
@@ -854,6 +860,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Scenario trap_request fails "the trap went off on Player1" under load](trap-request-flaky.md) - trap_request failed twice in a row (parallel and rerun) with expects 4/5, "skill 0: the trap went off on Player1", in talk-click-serf-flaky's harness --all -j4 while 5 unattended workers loaded the machine. (P5, S)
 * [UI mix: BG2-style action bar in DS art](ui-action-bar.md) - The bottom action bar (attack, guard, talk, quick weapons, quick spells and psionics, special abilities) in the chosen layout and DS art. Layout (user, 2026-12-06): mockup A, BG2 columns: the action bar right of the message log in the bottom panel, see [UI mix](/ideas/ui-mix.md) "Layout mockups". (P5, M)
 * [UI: find and extract the paper and bone window frames](ui-ds2-frame-art.md) - DS2 draws notes and item pop-ups on torn parchment and the loot window in a frame of lashed bones; find that art in RESOURCE.GFF (DS2, and DS1 if it has it) and write it as build output the GUI can use. (P5, S)
+* [UI mix: BG2 hotkeys for every window and action](ui-hotkeys.md) - Bind BG2s default keys (inventory I, map M, journal J, record R, spells, rest, quick slots, pause space) to the new UI and list them in the options. (P5, S)
 * [UI mix: menu buttons for map, journal, inventory, record, spells, options, rest](ui-menu-buttons.md) - The menu button column (or bar) that opens every game window, in the chosen layout and DS art. Layout (user, 2026-12-06): mockup A, BG2 columns: a menu button column on the left, see [UI mix](/ideas/ui-mix.md) "Layout mockups". (P5, M)
 * [UI mix: party portrait column in the DS style](ui-portrait-column.md) - The party portraits with HP bars, selection and status, in the chosen layout and DS frame art. Layout (user, 2026-12-06): mockup A, BG2 columns: a portrait column on the right, see [UI mix](/ideas/ui-mix.md) "Layout mockups". (P5, M)
 * [Drop dialog states whose condition needs two values of one Global](unsat-global-values.md) - core.unsat only catches A & !A by unit resolution; Global("X",..,2) & Global("X",..,0) survives, so merged alternatives can leave dead states (DS1 G055014B s2). (P5, S)

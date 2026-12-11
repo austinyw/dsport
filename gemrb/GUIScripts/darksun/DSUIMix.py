@@ -39,7 +39,7 @@ def PortraitFrameSize():
 	return (73, 73) if GemRB.HasResource("D2RG01", RES_ARE) else (96, 94)
 # the UI-mix modules (one per UI task); Install() runs those present, in this order
 UI_MODULES = ("DSPortraitColumn", "DSMenuButtons", "DSActionBar", "DSJournal", "DSMapWindow", "DSRecord",
-              "DSSpellbook")
+              "DSSpellbook", "DSHotkeys")   # DSHotkeys after DSActionBar: it binds the bar's F keys
 
 
 def Background(w, h, kind="stone"):
