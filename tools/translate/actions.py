@@ -379,6 +379,7 @@ def _create_at(cre, x, y, env, chunk, ctx):
 
 def _inc(ins, env, chunk, delta):
     v = ins.args[0]
+    _cell_shift(env, v, chunk, delta)
     if v[0] == 'var':
         name = C.var_name(v[1], v[2], chunk)
         if name:
@@ -389,8 +390,23 @@ def _inc(ins, env, chunk, delta):
     return [], 'increment target not a variable'
 
 
+def _cell_shift(env, v, chunk, d):
+    """`v += d` on a variable `cell_var` recorded: move its cell by d (DS1 GPL 109@0x00bb `lnum[0] += 6`
+    after `lnum[0] = gname[1]`), or forget it when d is not known here (None)."""
+    cv = env.get('_cellvar')
+    key = C.var_key(v, chunk) if cv and v[0] == 'var' else None
+    if key in (cv or {}):
+        cv = {k: c for k, c in cv.items() if k != key}      # a new dict: env is copied per path
+        if isinstance(d, int) and not isinstance(d, bool):
+            k, off, tgt = env['_cellvar'][key]
+            cv[key] = (k, off + d, tgt)
+        env['_cellvar'] = cv
+
+
 def _addsub(ins, env, chunk, sign, ctx=None):
     v, amt = ins.args
+    a = C.static(amt, env, chunk)
+    _cell_shift(env, v, chunk, sign * a if isinstance(a, int) else None)
     acts = C.clock_add(v, amt, sign, env, chunk, getattr(ctx, 'clock', None))
     if acts is not None:
         return acts, None

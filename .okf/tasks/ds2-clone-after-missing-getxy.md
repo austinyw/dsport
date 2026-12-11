@@ -3,7 +3,7 @@ type: task
 title: 'DS2: CLONEs placed by an object that a missing-OJFF TRANSFORM never made (51 via GETXY(3340), 444 via OTHER = 2205)'
 description: 'DS560.baf keeps a TODO for CLONE(51, 1, gname[1], gname[2]+2). In DSUN.EXE, GETXY(3340) leaves the event cell in gname[1]/[2], so the clone appears near that cell. Translate it that way.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 6
 size: S
 parent: ds2-no-ojff-exe-check
