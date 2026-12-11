@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 5debc67e: **1374** untranslated GPL sites (-7 since cb20b46f); 468 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 276, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 5373950c: **4157** untranslated GPL sites (-25 since c6662cc3); 1052 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 966, condition: comparison (...) 762, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 921 of 1137 tasks done (+50 done, +50 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at b126beb7: **1374** untranslated GPL sites (no change since 5debc67e); 468 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 276, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 5debc67e: **4153** untranslated GPL sites (-4 since 5373950c); 1048 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 966, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
+* **Progress**: 922 of 1140 tasks done (+51 done, +53 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -27,7 +27,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: remaining engine-computed gnum conditions (14 sites)](gap-cond-gnum-leftovers.md) - After COUNT_CREATURES = 0, 14 condition sites on gnum[62]/[85] (after a cull loop), gnum[27], gnum[58], gnum[51], gnum[97..100] still assume true; plus 1 arithmetic site (lnum += sum of lflags). (P4, M)
 * [DS1 translation gap: which object a register holds (field of special N, 39 sites)](gap-cond-register-is-object.md) - `(special N).72 == name(-M)` switches: GPL124 sets SET_OTHER(gname[8]) and switches on gname[12] (20 sites); gname[8] 9, gname[7] 7. (P4, S)
 * [Translate party-to-creature RANGE with NextTriggerObject instead of mirror globals](range-mirror-native-nto.md) - GemRB #2616 (merged 2026-12-06, on ship-install since ship-merged-upstream-fixes-1206) makes NextTriggerObject(X) evaluate the next trigger with X as the Sender, so the 41 RANGE mirror globals can become NextTriggerObject("DS<oid>") Range(Player1,<3n>) and the mirror blocks can go. (P4, M)
-* [Rules: level-up works for every DS class, multi-class and dual-class](rules-level-up-all-classes.md) - Level a PC of each DS class (fighter, gladiator, ranger, cleric, druid, preserver, thief, psionicist) and each multi-class combo through the real level-up screen, and fix what breaks. (P4, M)
 * [Thieves: BG-style stealth mode (Hide in Shadows / Move Silently), so backstab has an "unaware" target](thief-stealth-mode.md) - 2e backstab needs a target that is unaware of the thief. Athasian thieves have Move Silently and Hide in Shadows (Campaign Setting p167), which is what BG's stealth mode uses; GemRB already backstabs from that hidden state. Bring the stealth action to the darksun action bar. (P4, M)
 * [Dialog portrait switching](dialog-portrait-switch.md) - Show the portrait DS picks per dialog line (SHOW_PIC) when one speaker's dialog uses several, not only the speaker's main portrait. (P5, M)
 * [Party death: give the port a working death screen and the original game-over rule](ds-party-death-screen.md) - GUIWORLD.DeathWindowEnd fails in the port (LoadWindow 17: "win cannot be null"), so the game pauses with no window after a party death; the port also ends the game on Player1's death (protagonist mode 1), which may not be what DS1/DS2 do. (P5, M)
@@ -173,6 +172,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ### ds2
 * [Translation gap: party money compared with a variable set at runtime (from gname[10] or arithmetic)](gap-cond-money-runtime-var.md) - Money tests against variables that are not constant-only (DS2 GPL 46/54/157/229/230; these were not in the parent task's list) stay TODO after gap-cond-money-computed. (P4, S, from gap-cond-money-computed)
+* [Level-up: check DS2's default party levels up to DS2's cap](levelup-ds2-party.md) - The level-up scenarios cover DS1 (cap 9, pregen parties 1, 2, 3, 6). DS2 has its own cap (ds2-level-cap) and a default party at level 6-7 with 18 powers; nobody has levelled a DS2 PC through the window. (P4, S, from rules-level-up-all-classes)
 
 ### other
 * [UI mix: journal tabs that show the open section, and a scrollbar](ui-journal-tabs-polish.md) - The journal tabs (BTNHOR) do not mark the open section and overhang to the left; the entry list has no scrollbar. (P7, S, from ui-journal-window)
@@ -182,6 +182,8 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Cap parallel Stage A build workers by free commit memory](build-pool-commit-cap.md) - Several build_ds2.py/build_game.py Stage A runs at once (8 pool workers of 0.8-1.8 GB each) exhaust the 96.7 GB commit limit and crash harness gemrb.exe runs with 0xC0000409. (P3, S, from ds2-windowed-c0000409-parallel-crash)
 * [Label harness crashes that coincide with a low-memory event](harness-crash-low-memory-label.md) - When gemrb.exe exits without a done event, check the System log for a Resource-Exhaustion-Detector 2004 event within 60 s and add "low commit" to the report and flaky.log. (P4, S, from ds2-windowed-c0000409-parallel-crash)
 * [Difficulty: confirm enemy HP percentages](difficulty-enemy-hp-values.md) - The user picks the enemy max HP % per level; the build uses the proposed -10/0/+10/+25 % until then. (P7, S, from difficulty-enemy-hp)
+* [Level-up: mark a PC who can level on its portrait](levelup-portrait-flag.md) - BG2 marks a portrait when its PC can level up; the port's portrait column (DSPortraitColumn replaces PortraitWindow.UpdatePortraitWindow) shows no mark, so only the record window's Level Up button tells the player. (P5, S, from rules-level-up-all-classes)
+* [Level-up: offer DS1's Training picks (new psionic powers and spells)](levelup-training-powers-spells.md) - DS1 shows a Training box at a level-up that offers new spells or psionic powers to pick (manual p5); the port's level-up window (DSLevelUp) raises levels, HP, THAC0, saves, lore, proficiencies and thief skills but offers no new power or spell. (P4, M, from rules-level-up-all-classes)
 
 ## Done
 
@@ -706,6 +708,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [record_dialog_starts fails under harness --all -j4 (ordered=False for the real click)](record-dialog-starts-parallel-flake.md) - The real click on DS318 records dialog_open ordered=False when four games run at once; alone it passes. (P4, S)
 * [Code and test audit of Claude/Opus work (Gemini/Antigravity only)](review-claude-work-gemini.md) - Gemini/Antigravity only — do not take in Claude Code/Opus. Audit code, commits, and harness scenarios written by Claude/Opus for bugs, sloppy or lazy implementations, and weak or misleading tests. (P4, M)
 * [Rules: audit every rule where DS1 and BG2 differ, and file what is missing](rules-ds-vs-bg2-audit.md) - Walk through each rules area (level-up, resting and healing, encumbrance, spell memorisation, XP sharing, death and raising, criticals, morale, surprise) and record what DS1 does, what BG2 does, what the port does now, and which way it should go. (P4, M)
+* [Rules: level-up works for every DS class, multi-class and dual-class](rules-level-up-all-classes.md) - Level a PC of each DS class (fighter, gladiator, ranger, cleric, druid, preserver, thief, psionicist) and each multi-class combo through the real level-up screen, and fix what breaks. (P4, M)
 * [Scenarios that walk the whole party onto a trigger cell: walk Player1 alone](scenario-party-move-onto-cell.md) - trap_request failed under load because move sent all four members to one 48x48 trigger cell and Player1 was crowded out, so Entered(Player1) never fired. Check move_trigger, place_effect and yes_no_exit for the same pattern. (P4, S)
 * [Scenarios on a pregen party](scenarios-on-pregens.md) - Harness scenarios still start with the demo protagonist (Player1 alone, human, class 155); move the default to a DS pregen so dialogs that test Race/Class see a real DS PC. (P4, M)
 * [Script round profile](script-round-profile.md) - Profile area/creature script rounds with Tracy in a busy area with no opening dialog; find the costly triggers. (P4, S)
