@@ -409,7 +409,11 @@ def parse_monsters(gff) -> list[dict]:
             'saves':         list(character[0x37:0x3C]) if character else [],
             'carried':       carried_items(raw),
             'psp':           psp,
+            # combat record +0x1A: a stored computed AC (DEX and armor already in it on 19 records,
+            # e.g. Cermak 6 = 10 - 4); DSUN.EXE's compute_AC (ovr5 0x58dd3) reads the character
+            # record's base AC +0x27 instead and adds armor and DEX itself (ds1-pc-record-ac-dex)
             'ac':            ac,
+            'base_ac':       struct.unpack_from('<b', character, 0x27)[0] if character else ac,
             'thac0':         thac0,
             'move':          move,
             'special_atk':   special_atk,
