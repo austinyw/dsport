@@ -3,7 +3,7 @@
     python tools/art_refs.py [--out DIR] [--list]
 
 Reads each area's WED and TIS straight from the game's CHITIN.KEY and BIFs (BIFF V1, BIF V1.0 and BIFC V1.0)
-and writes one PNG crop per entry of `tools/art_style.json`'s `style_refs` to DIR (default the spec's
+and writes one PNG crop per entry of `art/style.json`'s `style_refs` to DIR (default the spec's
 `style_ref_dir`, outside the repo). The crops are references for IP-Adapter at run time only: they are never
 committed, shipped or used as training data (art-painted-comfyui-install, 2026-12-08).
 """
@@ -113,7 +113,7 @@ def area_image(game, area, x0, y0, w, h):
 
 
 def main(argv):
-    spec = json.load(open(os.path.join(HERE, 'art_style.json'), encoding='utf-8'))
+    spec = json.load(open(os.path.join(HERE, '..', 'art', 'style.json'), encoding='utf-8'))
     out = argv[argv.index('--out') + 1] if '--out' in argv else spec['style_ref_dir']
     os.makedirs(out, exist_ok=True)
     games = {}

@@ -1,4 +1,4 @@
-"""The shared art style spec (tools/art_style.json) and a ComfyUI runner every art job uses (art-style-spec).
+"""The shared art style spec (art/style.json: outside tools/, so tuning it never asks for a build or suite) and a ComfyUI runner every art job uses (art-style-spec).
 
     python tools/art_style.py --check
     python tools/art_style.py --trial area IMAGE [--crop X,Y,W,H] [--out PNG]
@@ -18,7 +18,7 @@ import urllib.request
 import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SPEC = os.path.join(HERE, 'art_style.json')
+SPEC = os.path.join(HERE, '..', 'art', 'style.json')
 
 
 def load():
@@ -161,7 +161,7 @@ def main(argv):
         return argv[argv.index(name) + 1] if name in argv else default
     if '--check' in argv:
         probs = check()
-        print('\n'.join(probs) or 'art_style.json: all models, style references and the server are in place')
+        print('\n'.join(probs) or 'art/style.json: all models, style references and the server are in place')
         return 1 if probs else 0
     kind = arg('--trial')
     if not kind:
