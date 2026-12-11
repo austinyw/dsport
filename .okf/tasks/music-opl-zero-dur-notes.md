@@ -3,7 +3,7 @@ type: task
 title: 'Music: OPL2 fallback drops duration-0 XMIDI notes'
 description: 'parse_xmi skips XMIDI notes with duration 0 (372 drum hits and accents in 19 GSEQ tracks); the General MIDI route keeps them since 2026-12-10. The OPL2 fallback (no FluidSynth, DS_MUSIC=opl) still loses them.'
 status: draft
-task_state: needs-user
+task_state: open
 verify: [music_sound]
 parent: music-gm-render
 priority: 5
@@ -43,3 +43,5 @@ The change is finished and checked offline, but `session.py gate music-opl-zero-
 
 To do: once fewer workers are running (or more memory is free), run `session.py gate music-opl-zero-dur-notes --build` again in this worktree. If it prints "finish precheck passed", set `task_state: done`.
 - Later (08:05): `session.py finish` refused (ds1 receipt failing `count_creatures_cap`, no ds2 receipt). I merged main (e194a745, its `bafbuild.py` change) and ran the gate a fifth time, with commit memory at 11 GB free. This time the DS1 rebuild failed with `MemoryError` as well. The branch is committed but not merged; main's board still shows this task as in-progress until finish passes.
+
+Reopened by the user (2026-12-11 09:10): the MemoryError and full-disk causes are gone (workers stopped, D: has 117 GB free). Merge main, then rerun `session.py gate music-opl-zero-dur-notes --build` here and set `task_state: done` once it prints "finish precheck passed".
