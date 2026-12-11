@@ -404,6 +404,7 @@ def parse_monsters(gff) -> list[dict]:
             'classes':       [[character[0x21 + i], character[0x24 + i]]
                               for i in range(3) if character and character[0x21 + i]],
             'attacks_halves': character[0x2A] if character else 2,
+            'magic_resist':  character[0x29] if character else 0,   # % (DSUN.EXE 80F5:1901)
             # paralysation/poison/death, rod/staff/wand, petrification/polymorph, breath, spell
             'saves':         list(character[0x37:0x3C]) if character else [],
             'carried':       carried_items(raw),
