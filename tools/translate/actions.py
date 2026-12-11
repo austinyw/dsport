@@ -887,6 +887,8 @@ def map_action(ins, env, chunk, ctx):
         # reaches placed objects of that name. Not set when the copy is not created: the placed ones would
         # act in its place.
         C.set_register(env, C.REG_OTHER, None if why else f'"{C.obj_script_name(oid)}"', oid)
+        if env.get('_gone'):                # a copy brings a transformed object back (TRANSFORM)
+            env['_gone'] = env['_gone'] - {f'"{C.obj_script_name(oid)}"'}
         return acts * max(1, count), why and f'CLONE of object {oid}: {why}'
     if n == 'SET_OTHER':                    # gname[12] = the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
@@ -904,10 +906,16 @@ def map_action(ins, env, chunk, ctx):
                 # at the object's current place; "at its start" (b != 0) is the same unless it moved
                 if who == 'Myself':
                     env['_transformed_self'] = True
+                else:
+                    # the object is gone for the rest of this walk: a later RANGE to it is 999 (core.range_formula).
+                    # GPL 256@0x037d transforms 562 and calls 245@0x04ed, which calls 256 again while 562 is near:
+                    # in DS the second call finds no 562; unknown, it recursed to MAX_CALLS (DS438 10 MB)
+                    env['_gone'] = (env.get('_gone') or frozenset()) | {who}
                 # the new object becomes "other" (gname[8]), as with CLONE; its CRE has the script name DS<oid>.
                 # A target with no OJFF is never made, and DSUN.EXE leaves OTHER as it was (GPL 237: the CLONE
                 # of 444 after TRANSFORM 456 -> 2205 lands at the previous OTHER; ds2-clone-after-missing-getxy)
                 if oid not in getattr(ctx, 'no_ojff', ()):
+                    env['_gone'] = (env.get('_gone') or frozenset()) - {f'"{C.obj_script_name(oid)}"'}
                     C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
                 # run create through ActionOverride on `who` so instances.py expands it across every placed
                 # instance (matching DestroySelf) and non-existent instances do nothing instead of falling
@@ -985,8 +993,12 @@ def map_action(ins, env, chunk, ctx):
                     return [f'PlaySong({idx})'], None
             return [], None                 # level 0 or dynamic level leaves music as is
         if code in (1, 4):                  # REST_RAISE / REST: the party rests (fire pits)
-            # GemRB has no action that raises the dead; DS's fallen (status 2/3) are at 0 HP, dead in GemRB
-            return ['RestParty()'], None
+            # GemRB's rest does not raise the dead; DS's fallen (status 2/3) are at 0 HP, dead in GemRB. REST_RAISE
+            # (1: the Wyrm's healing chamber, the Genie, the Druid) raises each fallen PC first with the free
+            # raise spell (spells.FREE_RAISE: opcode 32, no CON loss), then the rest heals them (task
+            # raise-dead-con-loss)
+            raise_all = [f'ApplySpellRES("DSRAISEF",Player{k})' for k in range(1, 7)] if code == 1 else []
+            return raise_all + ['RestParty()'], None
         if code == 17:                      # PLACE_OBJECT(-who, x, y): a one-shot effect object at cell (x, y)
             oid = _static_object_id(ins.args[1], env, chunk)
             if not isinstance(oid, int) or oid <= 0:
@@ -1015,6 +1027,10 @@ def map_action(ins, env, chunk, ctx):
             if cid in (100, 200, 300):
                 return [f'TextScreen("DSCIN{cid}")'], None
             return [], f'CINEMATIC {cid}'
+        if code == 19 and ctx.game == 'ds2' and C.static(ins.args[3], env, chunk) == 1:
+            # GAME_OVER(who, 0, 1): DS2's only won ending (GPL 126@0x0650, the tick after the ending movie 5.FLI);
+            # the deaths pass 0 or 3. The port shows DS2's credit cards (cinematics.ds2, ds2-ending-cinematic).
+            return ['TextScreen("D2CREDIT")'], None
         if code == 39:                      # DS2 TRANSITION_LINE(who, ?, n): INTRn.VOC plays at the next region change
             # DSUN.EXE ovr35 case 39 stores n; the region change (ovr18+0x206e) plays it from the CD while loading.
             # Scripts set it right before their TELEPORT, so start it now, unpositioned: GemRB keeps it playing

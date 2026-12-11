@@ -1,4 +1,15 @@
 2DA V1.0
 *
-                      MODULE           FUNCTION                          GROUP
-Toggle_Always_Run     Game             ToggleAlwaysRun                   0
+                        MODULE           FUNCTION                          GROUP
+Toggle_Always_Run       Game             ToggleAlwaysRun                   0
+Toggle_Portrait_Column  DSPortraitColumn Toggle                            0
+Inventory               DSHotkeys        Inventory                         0
+Character_Record        DSHotkeys        Record                            0
+Journal                 DSHotkeys        Journal                           0
+Map                     DSHotkeys        Map                               0
+Wizard_Spells           DSHotkeys        Preserver                         0
+Priest_Spells           DSHotkeys        Priest                            0
+Special_Abilities       DSHotkeys        Abilities                         0
+Options                 DSHotkeys        GameMenu                          0
+Rest                    DSHotkeys        Rest                              0
+Key_List                DSHotkeys        ShowList                          0

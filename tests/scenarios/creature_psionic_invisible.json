@@ -1,0 +1,23 @@
+{
+  "name": "creature_psionic_invisible",
+  "about": "A DS1 monster that made itself invisible goes on using powers (task creature-psionic-invisible-stall). GemRB's See() resolves its object with GA_NO_HIDDEN and the Myself filter applies it to the invisible sender itself, so See(NearestEnemyOf(Myself)) was false and DSCOMBAT stopped once a monster was invisible; DSCOMBAT now tests Detect(NearestEnemyOf(Myself)) (tools/dscombat.py SEE_ENEMY). A hostile Psurlon (D1C00163, psionic set 8, PSP 200) is created about 320 px from the party (pregen party 1) in D1RG1E and casts its Superior Invisibility (DSPS162) on itself; then it uses at least 2 more powers (GLOBAL DSUSES) within 40 s.",
+  "start": {
+    "area": "D1RG1E",
+    "pos": [1704, 408],
+    "party": 1,
+    "pre_globals": {"DS_AREA": 1030}
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 1000},
+    {"do": "CreateCreatureObjectOffset(\"D1C00163\",Player1,[-300.120])", "who": 1, "time": 500},
+    {"expect": "Exists(\"DS163\")", "label": "the Psurlon (D1C00163, psionic set 8) is created"},
+    {"do": "ChangeEnemyAlly(\"DS163\",ENEMY)", "who": 0},
+    {"do": "ActionOverride(\"DS163\",SpellNoDecRES(\"DSPS162\",Myself))", "who": 0, "time": 2000},
+    {"expect": "StateCheck(\"DS163\",16)", "label": "the Psurlon made itself invisible (Superior Invisibility 162)"},
+    {"py": "import GemRB\nGemRB.SetGlobal('DSUSES', 'GLOBAL', 0)"},
+    {"until": "GlobalGT(\"DSUSES\",\"GLOBAL\",1)", "timeout": 40000},
+    {"py": "import GemRB\nprint('DSHARNESS uses after invisibility', GemRB.GetGameVar('DSUSES'))"},
+    {"expect": "GlobalGT(\"DSUSES\",\"GLOBAL\",1)", "label": "the invisible Psurlon went on using powers (at least 2)"}
+  ]
+}

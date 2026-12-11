@@ -375,8 +375,11 @@ def Update(pc):
 
 
 def Tick():
-	if not GemRB.GetPartySize() or not GemRB.GetCurrentArea():
-		return                    # the start menu, or EnterGame before the first area (ExecuteString needs one)
+	try:
+		if not GemRB.GetPartySize() or not GemRB.GetCurrentArea():
+			return                # EnterGame before the first area (ExecuteString needs one)
+	except RuntimeError:          # "No game loaded!": the start menu after quitting a game (the timer keeps running)
+		return
 	for pc in range(1, GemRB.GetPartySize() + 1):
 		Update(pc)
 

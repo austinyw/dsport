@@ -7,7 +7,7 @@ import gff, gpl, gplir, items
 import paths
 from translate import core as C
 from translate import stores
-from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, END, WIDEN, MAX_NEST
+from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, END, WIDEN, MAX_NEST
 from plain import dsrc
 
 
@@ -25,6 +25,7 @@ class Ctx:
         self._item_types_path = item_types if isinstance(item_types, list) else getattr(item_types, 'path', None)
         self._pool = None
         C.GAME = game                              # field numbering (core.fpath)
+        C.REGION_AREAS = {r: a.name for r, a in areas.items()}   # gname[4] tests -> AreaCheck (core._region_cmp)
         self.sounds, self.song_idx, self.region_tracks = audio if audio else (set(), {}, {})
         self.sound_prefix = sound_prefix
         self._track_max = {}
@@ -73,6 +74,7 @@ class Ctx:
         self.speakers = {}            # talk dialog name -> {oid} of the actors it is set on (translate_regions)
         self.dialog_calls = {}        # see dialog_call
         self.call_names = set()
+        self.dialog_cells = {}        # dialog name -> ({DSC* cell globals it tests}, {regions built in}): note_cells
 
     def song_for_track(self, track):
         return self.song_idx.get((track, 1))
@@ -384,10 +386,22 @@ def write_dialog(b: DialogBuilder, ctx, src_dir, header=''):
     todo = [todo_line(b.name, *t) for t in dict.fromkeys(b.todo)]
     head = header + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     text = dsrc.write_d(b.name, states, ctx.tra, head)
+    note_cells(ctx, b.name, text, ctx.region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
     with open(os.path.join(src_dir, 'dlg', b.name + '.d'), 'w', encoding='utf-8', newline='') as f:
         f.write(text)
     return todo
+
+
+def note_cells(ctx, name, text, region):
+    """Record the DSC* cell globals dialog `name` tests (core._pos_cmp) and the region it was built for: the
+    area scripts of its regions keep them current (bafbuild.cell_blocks)."""
+    found = {m.group(0) for m in C.CELL_VAR.finditer(text)}
+    if found:
+        names, regions = ctx.dialog_cells.setdefault(name, (set(), set()))
+        names |= found
+        if region is not None:
+            regions.add(region)
 
 
 def todo_line(name, c, a, txt, why):
@@ -620,18 +634,23 @@ def _worker_build_dialog(args):
         status, msg, states, pics, todo, nstates = 'ok', '', None, None, None, 0
         try:
             tries = ((WIDEN, False, True), (1, False, True), (0, False, True), (0, True, True), (0, True, False))
-            moot = None
-            for widen, collapse, forks in tries:
-                if moot == (collapse, forks):
-                    continue
-                b = DialogBuilder(rctx, name, widen, collapse)
-                b.fork_sets = forks
+            for cells in (True, False):    # as _build_one_serial
+                moot = None
                 try:
-                    ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
-                except TooBig as ex:
-                    if not forks or isinstance(ex, TooDeep):
-                        raise
-                    moot = (collapse, forks) if b.widen_moot else None
+                    for widen, collapse, forks in tries:
+                        if moot == (collapse, forks):
+                            continue
+                        b = DialogBuilder(rctx, name, widen, collapse)
+                        b.fork_sets, b.cells = forks, cells
+                        try:
+                            ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
+                        except TooBig as ex:
+                            if not forks or isinstance(ex, TooDeep):
+                                raise
+                            moot = (collapse, forks) if b.widen_moot else None
+                    break
+                except CellsTooBig:
+                    continue
             if not ok:
                 status = 'no_text'
                 msg = f'{name}: no text (needs BCS)'
@@ -825,18 +844,23 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
         # too big: retry with less path sensitivity, then without forking on text-free IFs, then
         # without forking on SEARCH / RAND assignments (several independent flags fork 2^n variants)
         tries = ((WIDEN, False, True), (1, False, True), (0, False, True), (0, True, True), (0, True, False))
-        moot = None                  # (collapse, forks) of a too-big try the widen limit did not affect
-        for widen, collapse, forks in tries:
-            if moot == (collapse, forks):
-                continue             # a lower widen limit would rebuild it identically and fail again
-            b = DialogBuilder(ctx, name, widen, collapse)
-            b.fork_sets = forks
+        for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
+            moot = None              # (collapse, forks) of a too-big try the widen limit did not affect
             try:
-                ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
-            except TooBig as ex:
-                if not forks or isinstance(ex, TooDeep):
-                    raise
-                moot = (collapse, forks) if b.widen_moot else None
+                for widen, collapse, forks in tries:
+                    if moot == (collapse, forks):
+                        continue     # a lower widen limit would rebuild it identically and fail again
+                    b = DialogBuilder(ctx, name, widen, collapse)
+                    b.fork_sets, b.cells = forks, cells
+                    try:
+                        ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
+                    except TooBig as ex:
+                        if not forks or isinstance(ex, TooDeep):
+                            raise
+                        moot = (collapse, forks) if b.widen_moot else None
+                break
+            except CellsTooBig:
+                continue
     except TooBig as ex:
         stats['too_big'] += 1
         deep = f'a loop nests over {MAX_NEST} runs, ' if isinstance(ex, TooDeep) else ''
@@ -910,6 +934,7 @@ def _drain(ctx, src_dir, stats, reasons):
             todo = [todo_line(name, *t) for t in raw_todo]
             head = f'{name}: GPL chunk {ch} {what}' + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
             text = dsrc.write_d(name, states, ctx.tra, head)
+            note_cells(ctx, name, text, eff_reg)
             os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
             with open(os.path.join(src_dir, 'dlg', name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
                 f.write(text)

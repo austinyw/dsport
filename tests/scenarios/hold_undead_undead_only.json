@@ -1,0 +1,26 @@
+{
+  "name": "hold_undead_undead_only",
+  "about": "DS1 Hold Undead holds undead only (task ds1-hold-undead-only; DSUN.EXE target filter 80F5:1CF7, yuan-ti SpellRules.TargetFilters [32, 191] Undead). The build marks race-9 monsters GENERAL 4 UNDEAD (CRE 0x271, actors.cre_general, stat IE_GENERAL 233) and DSSP032 holds with opcode 185 State:Hold2 matching IDS 3 GENERAL value 4 (opcode 175 would be blocked: undead carry opcode 101 immunity to it). A Shadow (D1C00153, race 9) and a Djinn (D1C00122, race 0) are spawned next to Player1; both get save vs spell 25 (the stat maximum) (SetPlayerStat by DSHarness.SpeakerID, nobody saves) and magic resistance 0. Player1 casts DSSP032 at each: the Shadow is held (IE_HELD 58 = 1), the Djinn is not. The party has 999 HP in case the spawns fight.",
+  "start": {"area": "D1RG1D", "pos": [2620, 2388], "pre_globals": {"DS_AREA": 1029}},
+  "timeout": 90,
+  "steps": [
+    {"wait": 1000},
+    {"expect": "!Exists(\"DS153\")", "label": "no Shadow DS153 in the area yet"},
+    {"expect": "!Exists(\"DS122\")", "label": "no Djinn DS122 in the area yet"},
+    {"py": "from ie_stats import *\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nGemRB.ExecuteString('CreateCreatureObject(\"D1C00153\",Player1,0,0,0)')\nGemRB.ExecuteString('CreateCreatureObject(\"D1C00122\",Player1,0,0,0)')", "time": 1500, "label": "party 999 HP; spawn a Shadow and a Djinn next to Player1"},
+    {"expect": "CheckStat(\"DS153\",4,233)", "label": "the Shadow (race 9) is GENERAL UNDEAD"},
+    {"expect": "!CheckStat(\"DS122\",4,233)", "label": "the Djinn (race 0) is not"},
+    {"py": "import DSHarness\nfrom ie_stats import IE_SAVEVSSPELL, IE_RESISTMAGIC\nfor who in ('DS153', 'DS122'):\n    g = DSHarness.SpeakerID(who)\n    assert g, 'no actor %s' % who\n    GemRB.SetPlayerStat(g, IE_SAVEVSSPELL, 25)\n    GemRB.SetPlayerStat(g, IE_RESISTMAGIC, 0)\n    st = (GemRB.GetPlayerStat(g, IE_SAVEVSSPELL), GemRB.GetPlayerStat(g, IE_SAVEVSSPELL, 1), GemRB.GetPlayerStat(g, IE_RESISTMAGIC))\n    assert st == (25, 25, 0), '%s save/base/MR %s' % (who, st)", "time": 300, "label": "neither can save (save vs spell 25, the stat maximum: a d20 never reaches it) or resist"},
+    {"expect": "CheckStat(\"DS153\",25,13)", "label": "the Shadow's save vs spell is 25"},
+    {"expect": "!CheckStat(\"DS153\",1,58)", "label": "the Shadow is not held before the cast"},
+    {"do": "ForceSpellRES(\"DSSP032\",\"DS153\")", "who": 1},
+    {"wait": 3000},
+    {"expect": "CheckStat(\"DS153\",1,58)", "label": "Hold Undead holds the Shadow (undead)"},
+    {"expect": "CheckStat(\"DS122\",25,13)", "label": "the Djinn's save vs spell is 25"},
+    {"do": "ForceSpellRES(\"DSSP032\",\"DS122\")", "who": 1},
+    {"wait": 3000},
+    {"expect": "!CheckStat(\"DS122\",1,58)", "label": "Hold Undead leaves the Djinn (living) free"},
+    {"expect": "CheckStat(\"DS153\",1,58)", "label": "the Shadow is still held"},
+    {"shot": "after_hold_undead"}
+  ]
+}

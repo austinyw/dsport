@@ -54,7 +54,7 @@ def flipped(f: Frame) -> Frame:
 
 
 # Orientation (image-orientation-by-encoding, 2026-12-08): it follows the frame's encoding, not the game.
-# `_rle` writes rows bottom-up, which is right only for map TILE and DS1 WALL chunks; every other RLE frame
+# `_rle` writes rows bottom-up, which is right only for map TILE chunks and some DS1 WALL frames (wall_upright); every other RLE frame
 # (BMP, CBMP, ICON, PORT, CMAT in all three games) comes out upside down and must be flipped. PLNR and PLAN
 # frames (most of DS2's and DSO's art) are stored top-down and come out upright as decoded. Checked on
 # unflipped sheets: DS2 RESOURCE BMP 11000-11174 (every RLE one upside down, every PLNR/PLAN one upright),
@@ -62,9 +62,28 @@ def flipped(f: Frame) -> Frame:
 BOTTOM_UP_TAGS = frozenset({'TILE', 'WALL'})
 
 
+def _opaque(f: Frame, row: int) -> int:
+    return sum(1 for v in f.px[row*f.w:(row+1)*f.w] if v)
+
+
+def wall_upright(f: Frame) -> Frame:
+    """A DS1 WALL frame the right way up. WALL chunks mix both row orders (ds1-canyon-edges-upside-down,
+    2026-12-11): most (529 of 664, e.g. D1RG02's canyon rims, whose stream starts with a 1-pixel tip) are
+    stored top-down, some (D1RG03's brick wall 17, which only joins the tile bricks beside it as decoded)
+    bottom-up, and no header or GMAP bit tells them apart. A wall stands on its cell's bottom edge, so its
+    foot row is at least as wide as its top: flip when the decoded bottom row is narrower than the top row."""
+    if isinstance(f, Exception) or f.kind != 'RLE' or _opaque(f, f.h - 1) >= _opaque(f, 0):
+        return f
+    return flipped(f)
+
+
 def upright(f: Frame, tag: str = 'BMP ') -> Frame:
-    """f the right way up: an RLE frame flipped unless `tag` is a bottom-up type (TILE, WALL)."""
-    if isinstance(f, Exception) or f.kind != 'RLE' or tag.strip() in BOTTOM_UP_TAGS:
+    """f the right way up: an RLE frame flipped unless `tag` is a bottom-up type (TILE; WALL by wall_upright)."""
+    if isinstance(f, Exception) or f.kind != 'RLE':
+        return f
+    if tag.strip() == 'WALL':
+        return wall_upright(f)
+    if tag.strip() in BOTTOM_UP_TAGS:
         return f
     return flipped(f)
 

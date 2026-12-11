@@ -1,6 +1,6 @@
 {
   "name": "ds2_exit_d2rg01",
-  "about": "DS2 region travel (task ds2-d2rg01-exit-encounter): D2RG01's east exit Exit0 (poly x 6048-6141, y 4080-4368) runs GPL 30@0x0184, whose dialog S0304D5A ('Take the road to Tyr?', a stored SET(lflag, ASK_YES_NO()) prompt with Yes / No replies since ds2-ask-yes-no-assigned; before that it had none and the scenario pressed continue) ends on Yes by transition 15, which sets gflag[83] and gnum[22] = 256 and LeaveAreaLUAs to D2RG32. The exit is clicked: walking into it with a MoveToPoint opened the dialog but its actions never ran and object 3508's NOORDERS encounter dialog S045D078 took over. A click works with that encounter loop left on (PN3508_1 unset). The click is at x 6052, by the poly's west side: the view stops 64 px past the area's east edge (6144), so with the 150 px portrait column (ui-portrait-column) only area x 6048-6057 of Exit0 is left of the column; the old x 6090 hit portrait PC 4 instead (suite-fix-dummy-input-keys).",
+  "about": "DS2 region travel (task ds2-d2rg01-exit-encounter): D2RG01's east exit Exit0 (poly x 6048-6141, y 4080-4368) runs GPL 30@0x0184, whose dialog S0304D5A ('Take the road to Tyr?', a stored SET(lflag, ASK_YES_NO()) prompt with Yes / No replies since ds2-ask-yes-no-assigned; before that it had none and the scenario pressed continue) ends on Yes by transition 15, which sets gflag[83] and gnum[22] = 256 and LeaveAreaLUAs to D2RG32. The exit is clicked: walking into it with a MoveToPoint opened the dialog but its actions never ran and object 3508's NOORDERS encounter dialog S045D078 took over. A click works with that encounter loop left on (PN3508_1 unset). The view stops 64 px past the area's east edge (6144), so the 150 px portrait column (ui-portrait-column) leaves only area x 6048-6057 of Exit0 clickable (a click at x 6090 hit portrait PC 4, suite-fix-dummy-input-keys); the V key (keymap Toggle Portrait Column, task portrait-column-hides-area-edge) hides the column first, so the click is at the poly's centre x 6094.",
   "game": "ds2",
   "start": {
     "area": "D2RG01",
@@ -11,7 +11,10 @@
   "steps": [
     {"wait": 800},
     {"expect": "AreaCheckObject(\"D2RG01\",Player1)", "label": "the party starts in D2RG01 west of the east exit"},
-    {"click": [6052, 4224]},
+    {"key": "v", "time": 600},
+    {"log": "RunFunction\\(DSPortraitColumn::Toggle\\)", "label": "V runs the keymap's Toggle Portrait Column"},
+    {"py": "from GUIDefines import SV_WIDTH\nf = GemRB.GetView('PORTWIN').GetFrame()\nassert f['x'] == GemRB.GetSystemVariable(SV_WIDTH), ('column not off screen after V', f)"},
+    {"click": [6094, 4224]},
     {"dialog": "S0304D5A"},
     {"say": "Yes"},
     {"until": "AreaCheckObject(\"D2RG32\",Player1)", "timeout": 15000},

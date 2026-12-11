@@ -43,6 +43,13 @@ import sys
 
 ROUND = 6                       # seconds
 MAX_LEVEL = 9
+# SPL secondary type (header 0x27) of every psionic power SPL (game 'psi'): psionic-immune monsters carry 0xCD
+# Protection:SecondaryType with it (actors.py PSI_IMMUNE_*). BG2 uses 1-13 and GemRB reads 4 as "pierce", so 14.
+PSI_SECTYPE = 14
+# The projectile every ranged weapon header fires (items.ext_header: field = value + 1): its own projectl.ids row
+# and a plain single-target PRO (weapon_pro). Before, the field 2 pointed at row 1,
+# the first area projectile (DSPB040), so a missile hit like a burst. Inertial Barrier's opcode 83 names it.
+WEAPON_PRO = ('DSPWEAPN', 200)
 # GemRB opcode 12 damage types (param2 high word); DS element bits (spell +0x13) map to the first that fits
 DMG = {'crushing': 0, 'acid': 0x10000, 'cold': 0x20000, 'electricity': 0x40000, 'fire': 0x80000,
        'poison': 0x200000, 'magic': 0x400000, 'slashing': 0x1000000}
@@ -87,7 +94,12 @@ SPELLS = {
     59: ('Cone of Cold', WIZARD, 5, 0, True, lambda L: [dmg(L, 6, kind='cold', save='spells')]),
     73: ('Cause Light Wounds', PRIEST, 1, -2, False, lambda L: [dmg(1, 8)]),
     79: ('Cause Fear', PRIEST, 1, 30, True, lambda L: [cond(24, L * ROUND)]),               # panic
-    87: ('Hold Person', PRIEST, 2, 200, True, lambda L: [cond(175, 2 * L * ROUND)]),        # hold
+    # hold, persons only: the Dark Sun boxed set (PDF p97) "all player character races except thri-kreen, plus
+    # aarakocra, anakore, belgoi, and gith" (PHB p308: bipedal humans, demihumans, humanoids of man size or
+    # smaller). Opcode 185 matching GENERAL (IDS 3) HUMANOID (1), which actors.cre_general sets for DS races 1-7
+    # and pregens.pc_general for every PC but a thri-kreen.
+    87: ('Hold Person', PRIEST, 2, 200, True,
+         lambda L: [cond(HOLD_UNDEAD_OP, 2 * L * ROUND, p1=GEN_HUMANOID, p2=IDS_GENERAL)]),
     96: ('Cause Blindness or Deafness', PRIEST, 3, -2, False, lambda L: [cond(74, 0, timing=1)]),  # blind
     98: ('Cause Disease', PRIEST, 3, -2, False,   # diseased: 1 HP every 10 s until cured
          lambda L: [cond(78, 0, p1=10, p2=3, timing=1)]),
@@ -108,13 +120,97 @@ SPELLS = {
     119: ('Neutralize Poison', PRIEST, 4, -2, False,    # cure poisoned (11); and DS Poisoned: the Poison
           lambda L: [buff(11, 0, timing=1),             # spell's pending kill (321 removes all DSSP120 effects,
                      dict(buff(321, 0, timing=1), res='DSSP120')]),   # the delayed one too)
+    136: ('Raise Dead', PRIEST, 5, -2, False,      # non-elves only; the survival roll and the CON loss: RAISE_*
+          lambda L: [apply_if(SPLPROT_NOT_ELF, 0, RAISE_HUB)]),
 }
 # the catalogue's description (DSUN, extract/ds1/records/spells.json) of the spells a store sells
 DESCS = {72: "Heals 1 to 8 pts, up to recipient's normal maximum hit points.",
          95: 'Counters the effects of cause blindness or deafness.',
          97: 'Removes the effects of disease caused by some monsters or cause disease spells.',
          113: "Heals 3 to 17 hit points, up to the recipient's normal maximum.",
-         119: 'Detoxifies any sort of poison or venom.'}
+         119: 'Detoxifies any sort of poison or venom.',
+         136: 'Can bring one non-elf character back to life. The raised character loses 1 pt of Constitution '
+              'permanently.'}
+
+
+def apply_if(row, value, res):
+    """opcode 326 (ApplyEffectsList): cast `res` on the target when splprot.2da row `row` holds (`value` in
+    param1 for a row whose VALUE is -1). GemRB's shared splprot rows used: 16 race != elf, 157 CON >= n,
+    158 CON < n (unhardcoded/shared/splprot.2da; relation 4 is >=, 2 is <, ie_types.h DiffMode)."""
+    return dict(op=326, p1=value, p2=row, timing=1, dur=0, save=None, res=res)
+
+
+# Raise Dead (task raise-dead-con-loss; user decision 2026-12-06: the books' rules). DS1 (manual p10, SPIN 136
+# text): a raise costs 1 CON for good, CON caps the raises, elves cannot be raised. 2e (PHB p491, p32): the
+# raised must pass a resurrection survival roll by current CON, a failure is dead for good, the raised wakes
+# at 1 HP (GemRB's opcode 32 Actor::Resurrect sets 1 HP). Athas's survival chances replace the PHB's: Campaign
+# Setting Revised and Expanded p137, Table II (CON: %). A spell file cannot test "CON == n", so DSSP136 casts
+# the hub on a non-elf; the hub casts one gate per band (CON >= lo), the gate casts the band's roll (CON < hi+1).
+# The roll spell's effects share GemRB's one 0-99 roll per cast (EffectQueue::AddAllEffects): below the chance
+# it raises and takes 1 CON (opcode 10 timing 1: the base score), else it bars DSSP136 from the corpse for good
+# (opcode 206). The cap: CON drops 1 per raise, so starting CON - raises = CON; raises <= starting CON is
+# CON >= 1 before the next raise; the port also refuses CON 1 (no band), so a raise never leaves CON 0. CON 2
+# uses Table II's lowest row (CON 3, 40%).
+SURVIVAL = {3: 40, 4: 45, 5: 50, 6: 55, 7: 60, 8: 65, 9: 70, 10: 75, 11: 80, 12: 85, 13: 90, 14: 92, 15: 94,
+            16: 96, 17: 97, 18: 98, 19: 99, 20: 99, 21: 99, 22: 99, 23: 99, 24: 100, 25: 100}
+RAISE_MIN_CON, MAX_CON = 2, 25
+SPLPROT_NOT_ELF, SPLPROT_CON_GE, SPLPROT_CON_LT = 16, 157, 158
+RAISE_HUB = 'DSRAISE'
+# DS's REQUEST 1 (REST_RAISE: DS1 GPL 75 the Wyrm's healing chamber, GPL 66 the Genie, GPL 12 the Druid; DS2's
+# arm 1 is the same) raises the fallen without Raise Dead's cost (cluebook p59: "resurrected without losing
+# Constitution points"): opcode 32 only, no roll, no CON loss; the translator casts it on each PC before
+# RestParty() (translate/actions.py), and the rest then heals the raised.
+FREE_RAISE = 'DSRAISEF'
+FREE_RAISE_FX = [dict(op=32, p1=0, p2=0, timing=1, dur=0)]
+
+
+def raise_bands():
+    """[(lowest CON, highest CON, survival %)]: runs of CON scores with the same chance, from RAISE_MIN_CON."""
+    bands = []
+    for con in range(RAISE_MIN_CON, MAX_CON + 1):
+        pct = SURVIVAL[max(con, 3)]
+        if bands and bands[-1][2] == pct:
+            bands[-1] = (bands[-1][0], con, pct)
+        else:
+            bands.append((con, con, pct))
+    return bands
+
+
+def raise_roll(pct):
+    """the band's roll: raise and lose 1 CON on 0..pct-1, else DSSP136 can never raise this corpse."""
+    win = (pct - 1, 0)                          # feature prob1 (max), prob2 (min)
+    fx = [dict(op=32, p1=0, p2=0, timing=1, dur=0, prob=win),
+          dict(op=10, p1=-1, p2=0, timing=1, dur=0, prob=win)]
+    if pct < 100:
+        fx.append(dict(op=206, p1=0, p2=0, timing=1, dur=0, res=resref(136), prob=(99, pct)))
+    return fx
+
+
+def raise_spls():
+    """{resref: [effect]} of Raise Dead's sub-spells: the hub, a gate and a roll per band."""
+    out = {RAISE_HUB: [apply_if(SPLPROT_CON_GE, lo, f'DSRG{lo:02d}') for lo, _, _ in raise_bands()]}
+    for lo, hi, pct in raise_bands():
+        out[f'DSRG{lo:02d}'] = [apply_if(SPLPROT_CON_LT, hi + 1, f'DSRS{lo:02d}')]
+        out[f'DSRS{lo:02d}'] = raise_roll(pct)
+    return out
+
+
+def sub_spl(name_ref, effects, level):
+    """a one-header priest SPL (cast on one actor, dead or alive) carrying `effects`, cast by opcode 326."""
+    hdr = bytearray(0x72)
+    hdr[0:8] = b'SPL V1  '
+    struct.pack_into('<ii', hdr, 0x08, name_ref, name_ref)
+    struct.pack_into('<H', hdr, 0x1c, PRIEST)
+    struct.pack_into('<I', hdr, 0x34, level)
+    struct.pack_into('<H', hdr, 0x38, 1)
+    ext = bytearray(0x28)
+    ext[0], ext[0x0c], ext[0x0d] = 1, 3, 1                          # standard, a dead actor, 1 target
+    struct.pack_into('<H', ext, 0x02, 2)
+    struct.pack_into('<HHH', ext, 0x0e, 1, 1, 0)                     # range, level, cast time
+    struct.pack_into('<HH', ext, 0x1e, len(effects), 0)
+    struct.pack_into('<H', ext, 0x26, 1)                             # projectile: none
+    struct.pack_into('<IHIHH', hdr, 0x64, 0x72, 1, 0x72 + 0x28, 0, 0)
+    return bytes(hdr) + bytes(ext) + b''.join(feature(e, level) for e in effects)
 
 
 # SPIN id: (shape, DS area); Cone of Cold's area is 40 per level, one projectile per caster level
@@ -123,6 +219,7 @@ PAF_CONE, PEF_WALL, PSF_IGNORE_CENTER = 0x800, 0x8000, 16
 LINE_LENGTH = 4    # a line's length / its width (DS area template 13: width 2, length 8; 612E:2A99)
 WALL_DELAY = 30    # ticks a wall target is immune after its hit; the wall itself lasts Delay * count 0 = one pass
 PAF_ALLIES = 0xC0   # GemRB PAF_TARGET (enemy|party bits): the caster's allies only (Projectile::CalculateTargetFlag)
+PAF_ENEMIES = 0x40  # GemRB PAF_ENEMY: the caster's enemies only, neutrals not (a hostile caster's sides swap)
 CONE_WIDTH = 103   # degrees: 2 * atan2(5, 4), Cone of Cold's DS area template 26 (width 5, length 2)
 # SPIN id: DS range added per caster level (the record's byte -0x04; DSUN.EXE 3CB4:0037 + 0x20 * (id - 1))
 RANGE_PER_LEVEL = {9: 120, 28: 80, 33: 40, 46: 20, 54: 10, 59: 20}
@@ -136,7 +233,7 @@ PX_PER_SIXTEENTH = 3   # a DS cell (16 sixteenths) is 48 port px
 HIT_FX = {9: (8211, 97), 19: (8200, 94), 23: (8307, 96), 28: (8405, 95), 33: (8210, 97), 46: (8412, 97),
           54: (8213, 98), 59: (8420, 95), 73: (8300, 97), 79: (8302, 95), 87: (8302, 96), 96: (8300, 98),
           98: (8300, 95), 109: (8308, 97), 115: (8308, 95), 120: (8300, 95), 132: (8406, 97), 137: (8219, 98),
-          72: (8309, 98), 95: (8307, 98), 97: (8307, 98), 113: (8309, 98), 119: (8307, 95)}
+          72: (8309, 98), 95: (8307, 98), 97: (8307, 98), 113: (8309, 98), 119: (8307, 95), 136: (8309, 98)}
 POWER_TABLE, AOE_TABLE = 0x41F70, 0x41C10   # DS1 DSUN.EXE file offsets
 FX_FRAMES = 8   # an FX object with one image (the area FX, no SCMD) shows 8 BAM frames, about 0.5 s (a guess)
 
@@ -320,6 +417,8 @@ DS2_POWER_TABLE, DS2_POWER_SIZE = 0x120E8, 73   # RESOURCE.GFF: 73-byte power re
 # SPIN id) no creature set lists. Durations, charges and conditions as yuan-ti reads DSUN.EXE's power records
 # (SpellRules.Default.cs, Condition.cs): dice averaged, charge ("event") effects last an hour. DS condition 34
 # Paralyzed is opcode 175 hold, as Hold Person. Several share DS2's effects of the same name.
+HOLD_UNDEAD_OP = 185    # State:Hold2 (same fx_hold_creature as 175, but no creature is immune to it)
+IDS_GENERAL, GEN_HUMANOID = 3, 1   # its match: IDS type 3 GENERAL, value HUMANOID (a DS person)
 def summon(sid, L):
     """One of SUMMONED[sid] (OJFF ids, their CRE D1C<oid>) as the caster's ally for SUMMON_ROUNDS[sid](L) rounds
     (yuan-ti Battle.Effects.SummonedBy, 80F5:2687). One creature: opcode 67. Several: one opcode 146 (instant,
@@ -381,8 +480,10 @@ SPELLS.update({
     25: ('Web', WIZARD, 2, 0, False, DS2_SPELLS[25][5]),                            # Stuck the fight, save -2
     27: ('Dispel Magic', WIZARD, 3, 200, False, DS2_SPELLS[151][5]),                # area 120
     29: ('Flame Arrow', WIZARD, 3, 90, False, DS2_SPELLS[29][5]),                   # 5d6 fire, no save
-    32: ('Hold Undead', WIZARD, 3, 60, True,     # Paralyzed 1d4+L rounds; DS1 holds undead only (not told apart yet)
-         lambda L: [cond(175, (2 + L) * ROUND)]),
+    # Paralyzed 1d4+L rounds, undead only (80F5:1CF7 target filter; flags 0x4200 are not mind, so the undead's mind
+    # immunity does not apply): opcode 185, GemRB's second hold, matching GENERAL (IDS 3) UNDEAD (4), which
+    # actors.cre_general sets for race 9. Not 175: actors gives the undead opcode 101 immunity to it.
+    32: ('Hold Undead', WIZARD, 3, 60, True, lambda L: [cond(HOLD_UNDEAD_OP, (2 + L) * ROUND, p1=4, p2=3)]),
     34: ("Melf's Minute Meteors", WIZARD, 3, 840, True, DS2_SPELLS[34][5]),        # Ld4 fire
     39: ('Spirit Armor', WIZARD, 3, -1, True,    # AC 4 and +3 saves (CombatRules), 2 rounds a level
          lambda L: [buff(0, 2 * L * ROUND, p1=4, p2=16)] + [buff(op, 2 * L * ROUND, p1=3) for op in range(33, 38)]),
@@ -410,7 +511,7 @@ SPELLS.update({
     80: ('Shillelagh', PRIEST, 1, -1, True, NONE),                # a conjured weapon: not ported
 })
 AREA.update({5: ('C', 160), 25: ('B', 80), 27: ('B', 120), 51: ('B', 120),
-             8: ('B', 40), 70: ('A', 200), 71: ('B', 200), 74: ('B', 160)})
+             8: ('B', 40), 70: ('A', 200), 71: ('E', 200), 74: ('B', 160)})
 FIXED_CONES = {('ds1', 5)}   # a cone whose area does not grow with the level (Cone of Cold's does)
 SELF = {10, 20, 39, 45, 48, 66, 67, 80}   # DS1 spells aimed at the caster (DS target 7); a summons by the caster
 RANGE_PER_LEVEL.update({6: 15, 25: 15, 29: 10, 34: 40, 64: 15})
@@ -435,9 +536,9 @@ PSIONICS = {
     141: ('Project Force', INNATE, 1, 200, False, lambda L: [dmg(1, 6, kind='crushing')]),     # no save
     142: ('Ballistic Attack', INNATE, 1, 90, False, lambda L: [dmg(1, 6, kind='crushing')]),   # no save
     143: ('Control Body', INNATE, 1, 200, False, lambda L: [cond(5, 5 * ROUND, 'poison')]),  # Charmed 5 rounds
-    # Inertial Barrier: Protection from Missiles (28) stops every missile attack (80F5:14E5); GemRB has no such
-    # stop for weapon projectiles: AC +10 against missiles (opcode 0, type 2)
-    144: ('Inertial Barrier', INNATE, 1, -1, False, lambda L: [buff(0, HOUR, p1=10, p2=2)]),
+    # Inertial Barrier: Protection from Missiles (28) stops every missile attack (80F5:14E5): opcode 83
+    # (Protection:Projectile) against the one projectile every ranged weapon fires (WEAPON_PRO)
+    144: ('Inertial Barrier', INNATE, 1, -1, False, lambda L: [buff(83, HOUR, p2=WEAPON_PRO[1])]),
 }
 
 
@@ -576,6 +677,15 @@ def projectiles(game='ds1'):
     return out
 
 
+def weapon_pro():
+    """PRO V1.0 single-target missile for WEAPON_PRO: type 2, speed 20, no BAM; 0x300 bytes like pro(), since
+    GemRB's PROImporter seeks to 0x1AC (a 0x100 file logs "Invalid seek position 428")."""
+    b = bytearray(0x300)
+    b[0:8] = b'PRO V1.0'
+    struct.pack_into('<HH', b, 0x08, 2, 20)
+    return bytes(b)
+
+
 def pro(shape, size, rounds=0):
     """PRO V1.0 area projectile (0x300 bytes, GemRB PROImporter layout)."""
     b = bytearray(0x300)
@@ -585,7 +695,9 @@ def pro(shape, size, rounds=0):
     # never the caster (as GemRB's cones), but an allies' circle ('A': Bless, Haste) includes it
     struct.pack_into('<I', b, 0x0c, 0 if shape == 'A' else PSF_IGNORE_CENTER)
     struct.pack_into('<I', b, 0x2c, ext)                          # GemRB extension flags
-    aflags = PAF_CONE if shape == 'C' else PAF_ALLIES if shape == 'A' else 0   # else everyone, in sight
+    # 'E': an enemies' circle (Curse)
+    aflags = (PAF_CONE if shape == 'C' else PAF_ALLIES if shape == 'A' else PAF_ENEMIES if shape == 'E'
+              else 0)                                       # else everyone, in sight
     struct.pack_into('<I', b, 0x200, aflags)
     width = explosion_radius(shape, size)
     # a wall (Projectile::SetupWall): trigger radius = its extent along the caster's facing, explosion radius =
@@ -653,6 +765,8 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None):
     hdr[0:8] = b'SPL V1  '
     struct.pack_into('<ii', hdr, 0x08, name_ref, name_ref)
     struct.pack_into('<H', hdr, 0x1c, kind)
+    if game == 'psi':       # secondary type: psionic-immune monsters block it (actors.py, 0xCD Protection:SecondaryType)
+        hdr[0x27] = PSI_SECTYPE
     struct.pack_into('<I', hdr, 0x34, level)
     struct.pack_into('<H', hdr, 0x38, 1)
     struct.pack_into('<ii', hdr, 0x50, desc_ref, desc_ref)
@@ -665,6 +779,8 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None):
             ext[0], ext[0x0c], ext[0x0d] = 1, 4, 0                # standard, target a point
         elif sid in {'ds2': DS2_SELF, 'psi': PSI_SELF}.get(game, SELF):
             ext[0], ext[0x0c], ext[0x0d] = 1, 5, 0                # standard, the caster
+        elif game == 'ds1' and sid == 136:
+            ext[0], ext[0x0c], ext[0x0d] = 1, 3, 1                # standard, a dead actor (BG2's Raise Dead)
         else:
             ext[0], ext[0x0c], ext[0x0d] = 1, 1, 1                # standard, target living actor, 1 target
         struct.pack_into('<H', ext, 0x02, 2)                      # location: spell
@@ -695,6 +811,9 @@ def write(ovr, strref, game='ds1'):
     for i, (name, shape, size, rounds) in enumerate(projectiles(game), 1):
         open(os.path.join(ovr, name + '.PRO'), 'wb').write(pro(shape, size, rounds))
         rows.append(f'{i} {name}')
+    assert len(rows) <= WEAPON_PRO[1], 'area projectiles reach the weapon projectile row'
+    rows.append(f'{WEAPON_PRO[1]} {WEAPON_PRO[0]}')
+    open(os.path.join(ovr, WEAPON_PRO[0] + '.PRO'), 'wb').write(weapon_pro())
     open(os.path.join(ovr, 'projectl.ids'), 'w').write('\n'.join(rows) + '\n')
     open(os.path.join(ovr, 'damage.2da'), 'w').write(damage_2da())
     open(os.path.join(ovr, 'cgtable.2da'), 'w').write(cgtable_2da())
@@ -706,6 +825,9 @@ def write(ovr, strref, game='ds1'):
                 for oid in oids:
                     open(os.path.join(ovr, summon_sub(oid) + '.SPL'), 'wb').write(
                         summon_spl(sid, oid, strref(SPELLS[sid][0])))
+        for name, fx in raise_spls().items():
+            open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(strref(SPELLS[136][0]), fx, SPELLS[136][2]))
+    open(os.path.join(ovr, FREE_RAISE + '.SPL'), 'wb').write(sub_spl(-1, FREE_RAISE_FX, 5))
     open(os.path.join(ovr, UNSUMMON_FLASH + '.bam'), 'wb').write(blank_bam())
     return len(table)
 
@@ -1010,7 +1132,8 @@ def selftest():
     check('Control Body: charm 5 rounds, save vs death/poison, one actor',
           [(e['op'], e['save']) for e in heads[0][2]][-1] == (5, SAVE['poison']) and heads[0][3:5] == (1, 1))
     _k, _l, heads = parse(spl(144, 1, 2, 'psi'))
-    check('Inertial Barrier: on the caster', heads[0][3] == 5)
+    check('Inertial Barrier: on the caster, opcode 83 against the weapon projectile',
+          heads[0][3] == 5 and [(e['op'], e['p2']) for e in heads[0][2]][-1:] == [(83, WEAPON_PRO[1])])
     _k, _l, heads = parse(spl(147, 1, 2, 'psi'))
     check('Life Draining: 1d6 on the target at reach 5, then 1d6 max HP on the user, DS1 hit effects',
           [(e['op'], e['target'], e['n'], e['sides']) for e in heads[0][2]] == [(12, 2, 1, 6), (18, 1, 1, 6)] and
@@ -1033,11 +1156,41 @@ def selftest():
     _k, _l, heads = parse(spl(119, 1, 2))
     check('Neutralize Poison: cures poisoned (11) and removes the Poison spell DSSP120 (321, all timings)',
           [(e['op'], e['p2'], e['res']) for e in heads[0][2]] == [(11, 0, ''), (321, 0, 'DSSP120')])
+    _k, _l, heads = parse(spl(136, 1, 2))
+    check('Raise Dead: on a dead actor (3), casts the hub on non-elves only (326, splprot 16)',
+          heads[0][3] == 3 and [(e['op'], e['p2'], e['res']) for e in heads[0][2]] == [(326, 16, RAISE_HUB)])
+    bands = raise_bands()
+    covered = [c for lo, hi, _ in bands for c in range(lo, hi + 1)]
+    check('Raise Dead bands: CON 2-25 once each, CON 2 at 40%, 14 at 92%, 24-25 at 100%',
+          covered == list(range(2, 26)) and bands[0] == (2, 3, 40) and (14, 14, 92) in bands
+          and bands[-1] == (24, 25, 100))
+    _k, _l, heads = parse(sub_spl(1, raise_spls()['DSRS10'], 5))
+    check('Raise Dead CON 10: 0-74 raises (32) and takes 1 CON (10, timing 1), 75-99 bars DSSP136 (206)',
+          [(e['op'], e['p1'], e['timing'], e['res'], e['prob']) for e in heads[0][2]]
+          == [(32, 0, 1, '', (74, 0)), (10, -1, 1, '', (74, 0)), (206, 0, 1, 'DSSP136', (99, 75))])
+    gates = raise_spls()
+    check('Raise Dead gates: hub CON >= lo (157), gate CON < hi+1 (158)',
+          [(e['p1'], e['p2']) for e in gates[RAISE_HUB]] == [(lo, 157) for lo, _, _ in bands]
+          and all(gates[f'DSRG{lo:02d}'][0]['p1'] == hi + 1 and gates[f'DSRG{lo:02d}'][0]['p2'] == 158
+                  for lo, hi, _ in bands))
+    _k, _l, heads = parse(sub_spl(-1, FREE_RAISE_FX, 5))
+    check('free raise (REST_RAISE): opcode 32 only, always (no roll, no CON loss)',
+          [(e['op'], e['prob']) for e in heads[0][2]] == [(32, (100, 0))])
     exe = _ds1_exe()
     if exe:
         check('HIT_FX matches DSUN.EXE', all(hit_fx_from_exe(exe, sid) == HIT_FX[sid] for sid in HIT_FX))
     scroll_ids = {1, 5, 6, 12, 20, 25, 27, 29, 32, 34, 39, 45, 48, 51, 53, 54, 64, 66, 67}   # RDFF 1400-1418
     check('every DS1 scroll spell has an SPL', scroll_ids <= set(SPELLS))
+    hu = [e for e in parse(spl(32, 1, 3))[2][0][2] if e['op'] in (175, HOLD_UNDEAD_OP)]
+    check('Hold Undead: opcode 185 (undead are immune to 175) matching GENERAL UNDEAD, save vs spells',
+          [(e['op'], e['p1'], e['p2'], e['save']) for e in hu] == [(HOLD_UNDEAD_OP, 4, 3, 1)])
+    hp = [e for e in parse(spl(87, 1, 3))[2][0][2] if e['op'] in (175, HOLD_UNDEAD_OP)]
+    check('Hold Person: opcode 185 matching GENERAL HUMANOID (DS persons), save vs spells',
+          [(e['op'], e['p1'], e['p2'], e['save']) for e in hp] == [(HOLD_UNDEAD_OP, 1, 3, 1)])
+    _k, _l, heads = parse(spl(71, 1, 2))
+    check('Curse: an enemies-only circle of 200 (DSPE200, PAF_ENEMY)',
+          projectiles()[heads[0][4] - 2][:2] == ('DSPE200', 'E')
+          and struct.unpack_from('<I', pro('E', 200), 0x200)[0] == PAF_ENEMIES)
     kind, level, heads = parse(spl(5, 1, 2))
     check('Color Spray: one fixed cone of 160 (DSPC160), hold 5 rounds',
           len(heads) == 1 and projectiles()[heads[0][4] - 2][:2] == ('DSPC160', 'C') and heads[0][1] == 15 and
@@ -1081,7 +1234,7 @@ def selftest():
     check('projectile names fit 8', all(len(n) <= 8 for n in names) and len(set(names)) == len(names))
     kind, level, heads = parse(spl(87, 1, 2))
     check('Hold Person priest 2, 2 rounds/level', (kind, level) == (PRIEST, 2) and
-          heads[4][2][0]['op'] == 175 and struct.unpack_from('<I', spl(87, 1, 2),
+          heads[4][2][0]['op'] == HOLD_UNDEAD_OP and struct.unpack_from('<I', spl(87, 1, 2),
                                                              0x72 + 9 * 0x28 + (4 * 3 + 2) * 0x30 + 0x0e)[0] == 60)
     bad += selftest_ds2()
     dmg_rows = damage_2da().split('\n')[3:-1]

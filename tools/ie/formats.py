@@ -372,7 +372,7 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
              dialog='', script_override='', level=1, ac=10, thac0=20, stats=None, script_name='',
              effects=(), items=(), slot_words=(), default_script='', attacks=1, saves=(), levels=(),
              alignment=0, weapon=None, worn=(), spells=(), race_script=None, specific=None, general_script='',
-             resists=None) -> bytes:
+             resists=None, general=None) -> bytes:
     """effects: EFF v1 blocks (eff_v1) applied when the creature loads; the template must have none.
     items: [(ITM resref, charges)] put into the slot-table words `slot_words` (backpack, unequipped); the template
     must have no items and its slot table must be at its end-of-header offset (CREImporter::ReadInventory).
@@ -410,6 +410,8 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
     b[0x270] = ea
     if specific is not None:
         b[0x274] = specific                                 # SPECIFIC (object field 5; DS2 faction, dscombat.py)
+    if general is not None:
+        b[0x271] = general                                  # GENERAL (IDS 3): 4 UNDEAD for Hold Undead's match
     b[0x2CC:0x2D4] = resref(dialog)
     b[0x280:0x2A0] = script_name.encode('ascii')[:31].ljust(32, b'\x00')   # death variable = script name
     worn = ([(weapon[0], 1, weapon[1])] if weapon else []) + list(worn)
@@ -472,6 +474,7 @@ FX_NO_BACKSTAB = 0x124        # Protection:Backstab; param2 1 sets IE_DISABLEBAC
 FX_REGENERATE = 0x62          # State:Regenerating; param2 3 (RPD_SECONDS): 1 hp every param1 seconds
 FX_PROT_OPCODE = 0x65         # Protection:Opcode; param2 = the opcode it blocks
 FX_PROT_WEAPONS = 0x78        # Protection:Weapons; param2 0: blocks weapons of enchantment <= param1
+FX_PROT_SECTYPE = 0xCD        # Protection:SecondaryType; param2 = the SPL secondary type (header 0x27) it blocks
 # CRE resist bytes (v1.0 header)
 RES_FIRE, RES_COLD, RES_ELEC, RES_ACID, RES_MAGIC = 0x59, 0x5A, 0x5B, 0x5C, 0x5D
 RES_MFIRE, RES_MCOLD, RES_SLASH, RES_CRUSH, RES_PIERCE, RES_MISSILE = 0x5E, 0x5F, 0x60, 0x61, 0x62, 0x63
