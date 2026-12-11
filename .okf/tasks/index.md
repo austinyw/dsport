@@ -8,13 +8,12 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at ee340bfb: **1417** untranslated GPL sites (no change since 410e1d2b); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at a4a5d68e: **4231** untranslated GPL sites (no change since 5a6ff9a8); 1079 conditions assumed true, 790 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
-* **Progress**: 895 of 1114 tasks done (+24 done, +27 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 896 of 1117 tasks done (+25 done, +30 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
 * [DS1 baseline regression: count_creatures_cap, lever_guards, set_door now fail on main](baseline-regression-2026-12-11-1.md) - main's DS1 baseline lost 3 scenario(s) that passed before; merged since: art-style-spec, monster-defenses-ds2, portrait-column-hides-area-edge, art-upscale-trial, creature-spell-area-score, ds2-bcs-size-remaining, art-upscale-choice, psionics-pk-detonate-break-missile-stop, sprite3d-two-handed-hold, ds1-default-party-psionic-captures, ds1-canyon-edges-upside-down, installer-all-games. (P1, S)
 * [DS1 baseline regression: options_display, ui_spellbook_windows now fail on main](baseline-regression-2026-12-11-2.md) - main's DS1 baseline lost 2 scenario(s) that passed before; merged since: ui-hotkeys, ds1-default-party-uncaptured-books, ds-dim-spoken-choices-enable, ds1-hold-undead-only, music-gm-posix, area3d-kit. (P1, S)
-* [Suite: follow_order times out on FTNEAR under harness.py --all -j4](follow-order-flaky-under-load.md) - Mow does not reach the party within the UNTIL timeout when the full suite runs in parallel; the scenario passes alone. (P2, S)
 * [Area init: queued actions lost on the harness arrival (instant SetGlobals stick)](init-queue-lost-on-arrival.md) - On the first arrival in D1RG1E the init block set its instant SetGlobals (DS_AREA, GN095 = 0) but its queued actions (IncrementGlobal, CreateCreature x6) never ran; rerunning the init in the settled area works. Harness artefact or real play bug? (P3, S)
 * [DS2: share a handler tail between resume units (D2RG3E/3D/4400, DS438, DS562, D2RG32 BCS over 2 MB)](ds2-bcs-shared-tail-units.md) - DS438 (GPL 246 -> 245@0x04ed) has 138 resume units of ~34 blocks; each loop resume point re-walks the whole tail of GPL 245 with its splits. Cut at a join point that several units reach so the tail is one unit. (P4, M)
 * [DS2 travel: walking into an exit drops its dialog actions](ds2-exit-walk-in.md) - Walking into D2RG01 Exit0 (MoveToPoint) opens S0304D5A but transition 15's actions (LeaveAreaLUA, gflag[83], gnum[22]) never run and object 3508's encounter dialog S045D078 opens next; a click on the exit works. Find why and make walking in work, as in the original game. (P4, S)
@@ -176,6 +175,13 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
 
+### ds1
+* [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M, from follow-order-flaky-under-load)
+* [Suite: creature_spell_pick crashes or times out on DSBOUT = 2 under harness.py --all -j4](creature-spell-pick-flaky-j4.md) - In parallel runs the arena bout scenario sometimes crashes at start (0xC0000005) or the bout does not end within the UNTIL timeout. (P3, S, from follow-order-flaky-under-load)
+
+### ds2
+* [ds2_shake still misses the ScreenShake log line about 1 gate run in 3](ds2-shake-log-race-residual.md) - The wait 1500 added by ds2-shake-log-race did not end the race: the lib runner reported PASS while the harness log check failed. (P3, S, from follow-order-flaky-under-load)
+
 ### upstream
 * [Push and open the PR: Upstream: GameControl viewport follows its frame size](upstream-gamecontrol-viewport-follows-frame-submit.md) - The user pushes pr-gamecontrol-viewport-size and opens the issue and PR prepared by upstream-gamecontrol-viewport-follows-frame; a short session records the links. (P3, XS, from upstream-gamecontrol-viewport-follows-frame)
 
@@ -283,6 +289,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Faster builds](faster-builds.md) - Find where tools/build_game.py spends its time (a worktree build took 5 min 15 s on 2026-11-27; the docs say ~70 s) and speed it up. (P2, M)
 * [FIGHT: start combat at a cell](fight-combat-start.md) - Translate FIGHT (combat at the precomputed tile) instead of mapping it to Enemy() on the speaker. (P2, M)
 * [session.py finish queues a main rebuild only for build or scenario changes](finish-rebuild-scope.md) - A merge that changes only workflow tooling, docs or tasks no longer starts mainbuild.py; build inputs queue a build, tests/ and the harness queue a baseline. (P2, S)
+* [Suite: follow_order times out on FTNEAR under harness.py --all -j4](follow-order-flaky-under-load.md) - Mow does not reach the party within the UNTIL timeout when the full suite runs in parallel; the scenario passes alone. (P2, S)
 * [Worker follow-ups land as proposed, not in the ready queue](followup-inbox.md) - 477 of 581 tasks were filed by another task, chains run 12 deep and drift off the port; make worker-filed follow-ups unclaimable until the user promotes them. (P2, S)
 * [Freed prisoner (319) can be talked to only after a delay](freed-prisoner-talk-delay.md) - Bug (user-confirmed twice): after freeing the prisoner, the CLONEd 319 cannot be talked to for a few seconds. (P2, S)
 * [Fullscreen and switching fullscreen/windowed](fullscreen-toggle.md) - The game runs fullscreen, and switching between fullscreen and windowed keeps the display, GUI and mouse working. (P2, S)
