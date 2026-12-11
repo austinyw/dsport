@@ -3,7 +3,7 @@ type: task
 title: 'Thieves: BG-style stealth mode (Hide in Shadows / Move Silently), so backstab has an "unaware" target'
 description: '2e backstab needs a target that is unaware of the thief. Athasian thieves have Move Silently and Hide in Shadows (Campaign Setting p167), which is what BG''s stealth mode uses; GemRB already backstabs from that hidden state. Bring the stealth action to the darksun action bar.'
 status: draft
-task_state: done
+task_state: open
 verify: [thief_stealth_backstab, backstab_immune_monster, ui_action_bar]
 priority: 4
 size: M
@@ -46,3 +46,15 @@ Result: a thief (any PC with thief levels) gets a STEALTH toggle as the first sl
 - Not 2e, left as GemRB does it: no +4 to-hit for the rear attack, the target keeps its shield and DEX bonuses, and GemRB's hide is a d100 against (HIS + MS) / 2 scaled by light, re-rolled every round, broken when an enemy sees the thief (documented in [character-rules](/gameplay/character-rules.md)).
 - Scenario notes: the Stealth press uses the hotkey path (a posted mouse click on a chooser button ran nothing: [chooser-mouse-click-lost](/tasks/chooser-mouse-click-lost.md)); the hide roll can't be made certain (pitfalls.md, thief stealth entry), so the scenario applies the invisibility a successful roll gives when GemRB's roll fails and logs which happened.
 - Found: in a spot darker than 43 GemRB's hide always succeeds (unsigned wrap): [upstream-hide-light-unsigned-wrap](/tasks/upstream-hide-light-unsigned-wrap.md).
+
+## Verifier
+
+### Verifier fail 1 (2026-12-11)
+
+Reasons: A real mouse click on the abilities chooser's Stealth button (DSABIL control 10) runs nothing; reproduced with a harness mouse press at the button's centre (the chooser stays open, `DSActionBar.LastStealth` stays None, while the F12 hotkey press on the same button works). So "a thief can enter stealth from the action bar" is only shown through a harness-only key binding, and the question was moved to the proposed follow-up `chooser-mouse-click-lost`. The author must find whether the lost click is in the chooser (window creation, focus or event order, the LabelledBox overlay) or in the harness, fix it in this branch, and switch `thief_stealth_backstab`'s Stealth presses to the default mouse path so the scenario proves a player's click enters stealth. That follow-up is then either resolved here or narrowed to the harness.
+
+- check-done-when: fail - The full DS1 suite passes (`harness.py --all`: "224/224 passed in 1207s", talker_look flaky, passed on rerun), and in my run `thief_stealth_backstab` hid Navo with GemRB's own roll (both "after Stealth" and "(c) again": "modal 3 state 0x10 (GemRB hide roll hid him)") with "backstab x2 PHB Table 30 x2"; but my probe `build/verify/verify_stealth_mouse2.json` shows a mouse click on the chooser's Stealth button (DSABIL/10, aimed at button centre 1148,472 inside window [1090,414,190,116]) leaves the chooser open with `LastStealth None`, so a player clicking it never enters stealth; only the harness F12 hotkey path works ("Last (3, 3)").
+- check-scenarios: fail - `thief_stealth_backstab` reaches Stealth only through the harness's F12 binding (`"mouse": false`), not the click a player makes (that click is lost), and the attacks are raw `do` Attack steps with IE_ALWAYSBACKSTAB=4 set; it does still read real engine damage (8 hidden vs 4 unhidden/immune) and the real modal state.
+- check-loosened: pass - `git diff main...HEAD --stat -- tests/` lists only the new `tests/scenarios/thief_stealth_backstab.json` (315 insertions); no existing scenario changed.
+- check-todo-delta: n/a - Not a translator task: the change is DSActionBar.py and a `modal.2da` table in tools/rules.py (built as STEALTH SNEAK Hide 681 682 683), with no ds1_/ds2_ script translation.
+- check-followups: fail - The proposed task `chooser-mouse-click-lost` defers whether a mouse click on the Stealth button works at all; my probe reproduces the lost click, so it carries part of this task's own "can enter stealth from the action bar". `upstream-hide-light-unsigned-wrap` is genuinely new scope.
