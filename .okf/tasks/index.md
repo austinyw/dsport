@@ -6,8 +6,8 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at aa066b5a: **1395** untranslated GPL sites (no change since 45e1d3b9); 473 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 347, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 79ebe9b5: **4181** untranslated GPL sites (no change since 5cf55fd3); 1052 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 761, condition: lnum[N] holds a value the engine computed 470.
+* **DS1** at 2bb8e60c: **1395** untranslated GPL sites (no change since aa066b5a); 473 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 347, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 2bb8e60c: **4181** untranslated GPL sites (no change since 79ebe9b5); 1052 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 761, condition: lnum[N] holds a value the engine computed 470.
 * **Progress**: 908 of 1124 tasks done (+37 done, +37 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
@@ -52,7 +52,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: CREATE_*_TRIGGER on a computed object (47 sites)](gap-trigger-computed-handler.md) - NOORDERS 28, NOTINLOS 9, INLOS 8, ATTACK 2 triggers registered on gname[6] or a special field. (P5, M)
 * [DS1: D1RG0A handler 3 of object 1297 never translates COMPARE(gnum[49]) cases 2 and 3](handler-1297-compare-cases.md) - GPL 62@0x0114 cases 2 (wave 2 at 0x111c: clones, companions back to region 10) and 3 are missing from D1RG0A.baf. (P5, M)
 * [Harness: take screenshots from inside GemRB on the dummy video driver](harness-shots-in-game.md) - continue_shown and shots_differ (scenario store_window) are the last steps that need the hidden desktop: they compare PrintWindow screenshots. DSHarness already has ctypes on SDL2.dll; SDL_RenderReadPixels could write the frame itself. (P5, S)
-* [Frozen installer: run it on a Windows account that never had Python](installer-frozen-clean-account.md) - Run build/release/dsport-installer-windows/install.exe on a clean Windows user account or VM with no Python installed, convert DS1 and DS2 and start both games. (P5, S)
 * [Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)](installer-launchers-real-check.md) - The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS. (P5, S)
 * [Loot window in the bone frame](loot-window-bone-frame.md) - Give the container (ground pile, corpse, chest) window the DS2 bone frame instead of the GemRB demo look. (P5, M)
 * [GemRB master: some dialogs do not start (talk clicks, prisoner, arena)](master-dialog-start.md) - On a master build talk_click_serf, talk_click_far_serf and prisoner_free report "dialog did not start", and arena_opening, bout_pacing, hostile_turn miss one or two expects. (P5, M)
@@ -166,6 +165,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * [Push and open the PR: Upstream: GameControl viewport follows its frame size](upstream-gamecontrol-viewport-follows-frame-submit.md) - The user pushes pr-gamecontrol-viewport-size and opens the issue and PR prepared by upstream-gamecontrol-viewport-follows-frame; a short session records the links. (P3, XS)
 * [Turn on dimmed dialog replies in the port once a GemRB release has it](ds-dim-spoken-choices-enable.md) - When a GemRB release contains the #1245 change (GUIEnhancements bit 128, TA_LB_SPOKEN), add the bit to the GUIEnhancements value build_game.write_cfgs writes and the TA_LB_SPOKEN row to our override colors.2da. (P4, S)
+* [Frozen installer: run it on a Windows account that never had Python](installer-frozen-clean-account.md) - Run build/release/dsport-installer-windows/install.exe on a clean Windows user account or VM with no Python installed, convert DS1 and DS2 and start both games. (P5, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
