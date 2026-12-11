@@ -10,6 +10,12 @@
 #   hover            the PC's feet circle flashes on the map
 # The selected PCs get a gold rim; the face darkens bottom-up with lost HP (the BG2 blood overlay).
 #
+# Hide / show (task portrait-column-hides-area-edge): the view scrolls only 64 px past an area's east edge
+# (GameControl::MoveViewportTo), so the column hides an area's last 86 px (edge exits). The V key (keymap.ini
+# "Toggle Portrait Column", keymap.2da -> Toggle; V is free in BG2's keymap and in GameControl; a keymap key
+# never fires while a text field has the keyboard) and two buttons hide and show it: the ">" button on top of the column's rim hides it, the "<" tab (its own 24 px window PORTTAB at the
+# screen's top-right corner) shows it again. See _Place.
+#
 # The window has the alias PORTWIN, so the engine's portrait refresh (EF_PORTRAIT: HP, states, party
 # changes) and GUICommonWindows.SelectionChanged both run PortraitWindow.UpdatePortraitWindow; Install points
 # that at Update here (the generic one expects a CHU portrait window, which the demo pack lacks).
@@ -37,6 +43,12 @@ GREY = {'r': 150, 'g': 150, 'b': 150}
 BLOOD_DARK = {'r': 0x70, 'g': 0, 'b': 0, 'a': 0xff}
 BLOOD = {'r': 0xf7, 'g': 0, 'b': 0, 'a': 0xff}
 DEAD = {'r': 64, 'g': 64, 'b': 64, 'a': 255}
+WIN_ID, TAB_ID = 78, 81    # not 77 (ui_mix_art), 79 (DSRecord, DSABIL) or 80 (DSMENU)
+TAB_ALIAS = "PORTTAB"
+TAB = DSUIMix.RIM          # the hide button (top of the column's right rim) and the show tab: TAB x TAB
+HIDE_BTN = 90              # the column's hide button (PORTWIN)
+SHOW_BTN = 0               # the tab's show button (PORTTAB)
+Hidden = False
 # STATE_ID bits (ie_stats STATE_*) shown instead of "Okay", first match wins
 STATUS = ((STATE_DEAD, "Dead"), (STATE_PETRIFIED, "Stone"), (STATE_HELPLESS, "Helpless"),
           (STATE_PANIC, "Panic"), (STATE_POISONED, "Poisoned"))
@@ -132,7 +144,7 @@ def Open():
 	gap = min(GAP, (h - DSUIMix.RIM - TOP - n * slot) // max(1, n - 1))
 	if gap < 0:
 		print("[DSPortraitColumn] %d slots need %d px, the column has %d" % (n, TOP + n * slot, h - DSUIMix.RIM))
-	win = GemRB.CreateView(78, 255, {'x': sw - COL_W, 'y': 0, 'w': COL_W, 'h': h})
+	win = GemRB.CreateView(WIN_ID, 255, {'x': sw - COL_W, 'y': 0, 'w': COL_W, 'h': h})
 	win.AddAlias("PORTWIN")
 	win.AddAlias("HIDE_CUT", 2)
 	DSUIMix.Frame(win)
@@ -141,10 +153,69 @@ def Open():
 	# the column is the front window, so WindowManager::GetFocusWindow sends it every key; only GameControl
 	# resolves keymap.2da keys (R = Toggle Always Run, walk_jog_toggle), so pass the keys the column does not
 	# handle on to it (Window::OnKeyPress -> event proxy), as the stock Container window does
+	_ToggleButton(win, COL_W - TAB, HIDE_BTN, False)   # after Frame: on top of its right rim
 	win.SetEventProxy(GUICommon.GameControl)
+	_Tab(sw)
+	_Place(win)
 	win.Focus()
 	Update()
 	return win
+
+
+def _ToggleButton(win, x, cid, show):
+	btn = win.CreateButton(cid, x, 0, TAB, TAB)
+	btn.SetFlags(IE_GUI_BUTTON_NO_IMAGE, OP_OR)
+	btn.SetText("<" if show else ">")
+	btn.SetTooltip("Show portraits (V)" if show else "Hide portraits (V)")
+	btn.OnPress(Toggle)
+	return btn
+
+
+def _Tab(sw):
+	"""The show tab: a TAB x TAB window at the screen's top-right corner while the column is hidden (24 px of
+	the area, less than the 64 px the view scrolls past the edge), off screen while it is shown. It cannot
+	stay over the column's rim: a click on a portrait raises the column's window over it."""
+	tab = GemRB.CreateView(TAB_ID, 255, {'x': sw, 'y': 0, 'w': TAB, 'h': TAB})
+	tab.AddAlias(TAB_ALIAS)
+	tab.AddAlias("HIDE_CUT", 5)
+	tab.SetFlags(WF_BORDERLESS, OP_OR)
+	bg = DSUIMix.Background(TAB, TAB)
+	if bg:
+		tab.SetBackground(bg)
+	_ToggleButton(tab, 0, SHOW_BTN, True)
+	tab.SetEventProxy(GUICommon.GameControl)   # in front, it may get the keys: pass keymap keys on
+	return tab
+
+
+def _Move(win, x):
+	f = win.GetFrame()
+	win.SetFrame({'x': x, 'y': f['y'], 'w': f['w'], 'h': f['h']})
+
+
+def _Place(win):
+	"""Column on screen and tab off it, or (Hidden) the column off screen, right of its edge, and the tab in the
+	corner. Off screen rather than invisible: HIDE_CUT (cutscenes) makes its windows visible again afterwards,
+	and the column's portrait hotkeys 1-6 keep working."""
+	sw = GemRB.GetSystemVariable(SV_WIDTH)
+	_Move(win, sw if Hidden else sw - COL_W)
+	tab = GemRB.GetView(TAB_ALIAS)
+	if tab:
+		_Move(tab, sw - TAB if Hidden else sw)
+		if Hidden:
+			tab.Focus()   # in front of anything in the corner
+	if not Hidden:
+		win.Focus()
+
+
+def Toggle(*args):
+	"""V key (keymap.2da Toggle_Portrait_Column), the column's hide button or the tab: hide or show the column."""
+	global Hidden
+	win = GemRB.GetView("PORTWIN")
+	if not win:
+		return
+	Hidden = not Hidden
+	_Place(win)
+	print("[DSPortraitColumn] %s" % ("hidden" if Hidden else "shown"))
 
 
 def Update():

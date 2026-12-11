@@ -22,3 +22,5 @@ In the original game the player walks onto exits, so a walk-in should work. Lead
 
 ## Done when
 A scenario walks (not clicks) into a DS2 exit and travels, or the task records why GemRB cannot do it.
+
+**Evidence (portrait-column-hides-area-edge, 2026-12-11):** a *click* on Exit0 hits the same race under load. With the column hidden, a click at D2RG01 x 6120 opened S0304D5A every time, but after Yes the party travelled in only 2 of 4 parallel runs (`-j4`, dummy video); every failing run loaded `s045d078.dlg` (object 3508's encounter, report: "trace var mismatch", "steps finished while still in dialog"), no passing run did. With `pre_globals` `PN3508_1 = 9` the same click travelled 4 of 4 (and a No reply closed it cleanly 4 of 4). `ds2_exit_d2rg01` (centre x 6094, loop on) failed 1 of 9 runs the same way. So the encounter's NOORDERS dialog taking over is the likely cause for clicks too, not only walk-ins.
