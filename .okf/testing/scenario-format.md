@@ -39,7 +39,7 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
   "runner": "lib",                 // optional: run headless on game ticks via tools/lib_ticks.py (library-runner-logic-suite; --windowed overrides)
   "about": "free text",
   "timeout": 60,
-  "start": {
+  "start": {                       // these keys work only in here: at the top level the run fails (harness.py misplaced_start_keys)
     "area": "D1RG2A",              // travel there if the game starts elsewhere
     "pos": [2100, 1060],           // party position (always travels with LeaveAreaLUA); must be free and walkable, see below
     "globals": {"GF026": 0},       // SetGlobal(..., "GLOBAL", n) before the first step

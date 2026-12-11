@@ -3,7 +3,7 @@ type: task
 title: 'Music: check the FluidSynth GM render on macOS'
 description: 'The General MIDI music route has been checked on Windows and Linux (music-gm-posix) but not on macOS: check that Homebrew fluidsynth is found, GeneralUser GS is fetched, and the build renders DS1 music with it.'
 status: draft
-task_state: open
+task_state: needs-user
 parent: music-gm-posix
 priority: 5
 size: S
@@ -24,3 +24,17 @@ On macOS, `brew install fluidsynth` followed by `install.py` renders DS1's music
 
 ## Done when
 On a Mac, `fetch_fluidsynth.py` prints `music renderer: fluidsynth=.../fluidsynth soundfont=.../GeneralUser-GS.sf2` and a `music.build_audio` run prints `music: General MIDI via ...`. Its WAVs then match a Windows GeneralUser render the way the Linux ones did (same lengths, correlation near 1; see the Result in music-gm-posix). Without a Mac, this stays a user check.
+
+## Needs user (2026-12-11)
+A worker (Windows only) cannot run this: no Mac is reachable. What it checked from the code instead:
+- `find_fluidsynth()` (`tools/music.py:642`) tries `$DS_FLUIDSYNTH`, then `ROOT/fluidsynth/bin/fluidsynth`, then `shutil.which('fluidsynth')`. It does **not** look in Homebrew's prefixes (`/opt/homebrew/bin` on Apple Silicon, `/usr/local/bin` on Intel). From Terminal.app (login shell, `brew shellenv` in the profile) PATH has them; from a launcher or IDE that does not source the profile it may not, and the build then falls back to OPL2 music without error (the log says `music: OPL2 model (...)`).
+- `install_command()` (`tools/fetch_fluidsynth.py:47`) prints `brew install fluidsynth` on `darwin`. No change needed.
+
+**Question for the user: can you run this on a Mac?** In Terminal, from the dsport checkout (DS1 data set up as for a normal install):
+```
+brew install fluidsynth
+python3 tools/fetch_fluidsynth.py          # expect: music renderer: fluidsynth=/opt/homebrew/bin/fluidsynth soundfont=.../GeneralUser-GS.sf2
+python3 tools/music.py 2 mac_dm02.wav       # expect: track 2 GM (GeneralUser-GS.sf2): ... s
+fluidsynth --version | head -1
+```
+Then bring back the printed lines and `mac_dm02.wav`. A worker renders the same track on Windows with `DS_SOUNDFONT=<GeneralUser-GS.sf2>` and compares (rate, channels, length, correlation, as in music-gm-posix). If you also run the full `install.py`, the build log line `music: General MIDI via ...` is the end-to-end check. If you build from something other than Terminal and it says `OPL2 model`, the Homebrew-prefix fallback in [music-gm-macos-apply](/tasks/music-gm-macos-apply.md) is needed.
