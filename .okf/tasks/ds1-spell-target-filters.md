@@ -3,7 +3,8 @@ type: task
 title: 'DS1: the other spell target filters (Hold/Charm Person, Dismissal, Haste/Slow sides)'
 description: 'DSUN.EXE 80F5:1CF7 limits more spells than Hold Undead: Hold Person/Charm Person to races 1-7, Charm Person or Mammal also 12, Dismissal/Abjure race 14, Haste the caster side, Slow/Curse/Minor Malison the other side, Bless/Aid caster side with no enemy beside. The port applies them to anyone.'
 status: draft
-task_state: in-progress
+task_state: done
+verify: [ds1_hold_person_persons_only, hold_undead_undead_only]
 parent: ds1-hold-undead-only
 priority: 4
 size: M
@@ -48,4 +49,7 @@ DSUN.EXE effect ids are the SPIN ids (DS1 `spells.json`). Pages are the PDF page
 | 81 (P2) | Aid | caster's side, no enemy near | PHB: one creature touched | no SPL |
 
 DS1 has no aarakocra, anakore, belgoi or gith records, so the DS person rule is the DS race 1-7 rule for DS1. Race-12 records named like people (Slave, Worker, Guard 248, Wagon Guard, Tribesman, Drummer, ...) stay non-persons: DS1 stores them as monsters, and what they are is not checked (follow-up).
+
+## Result
+Built by the book rules above, for the DS1 SPLs the port has. A person is CRE GENERAL 1 HUMANOID: `actors.cre_general` writes it for DS races 1-7 (both games' CREs), `pregens.pc_general` and `DSCharGenRules` for every PC but a thri-kreen (255 MONSTER). DSSP087 Hold Person holds with opcode 185 matching IDS 3 GENERAL 1; DSSP071 Curse explodes through `DSPE200`, an enemies-only circle (`PAF_ENEMY` 0x40). `spells.py --selftest` checks both. Scenario `ds1_hold_person_persons_only`: a Gladiator (D1C00083, race 1) is held, a Thrikreen (D1C00215, race 8) is not; Curse cast at the hostile Gladiator worsens its save vs death 13 -> 14 and leaves the party's [8, 14, 10, 13] alone. `harness.py --prove`: main's game FAIL 6/8, this build PASS 8/8; `hold_undead_undead_only` still PASS 10/10. Not done here: Charm Person, Haste, Slow, Charm Person or Mammal, Dismissal, Abjure, Minor Malison and Aid have no DS1 SPL; Bless's "not already in melee" has no GemRB filter; GemRB's `Actor::Resurrect` resets GENERAL to 1, so a raised thri-kreen PC counts as a person. Follow-ups: [ds2-spell-target-filters](/tasks/ds2-spell-target-filters.md), [ds1-race12-persons](/tasks/ds1-race12-persons.md).
 
