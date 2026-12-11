@@ -35,4 +35,4 @@ The user wants this feature (2026-12-10) and decided the port turns it on in its
 ## Blocked (2026-12-11)
 Claimed by a worker, but the first step's condition is not met: `gh pr view 2675 -R gemrb/gemrb` says state OPEN, mergedAt null, and the latest GemRB release is v0.9.5 (2026-03-23), which predates the PR. Nothing changed in the port (turning on bit 128 now would do nothing on a released GemRB, and we never ship our own build).
 
-Open question for the user: keep this task parked as needs-user until #2675 is merged and a release contains it (then set it back to open), or give it a depends_on/state the board treats as not claimable so workers stop picking it up.
+Decided (user, 2026-12-11): it stays parked as needs-user until #2675 is merged and a GemRB release contains it; then set it back to open. Checked the same day: PR still open, no review, latest release v0.9.5.
