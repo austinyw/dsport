@@ -21,8 +21,9 @@ Art (8-bit palette pngs next to the yaml, all with the region palette except the
     <AREA>_mini.png    minimap (1x DS pixels) -> MOS, shrunk to fit the map window (MAP_CONTROL)
     <AREA>_sr.png      search map (16x12 area px per cell, index = terrain.2da value) -> SR.BMP;
                        HT.BMP (flat 128) and LM.BMP (neutral) are made at its size
-fire_cycle: true (DS1 areas) makes Stage B add an ARE animation over every 64 px tile whose canvas pixels use
-the fire ramp 240-248, so the background's fire turns like DS1's palette cycling (fire_animations).
+cycles: [[first, count, delay], ...] (DS1 areas: the boot ranges 1-15 and 240-248 plus the region's RDAT
+ranges, sprites.BOOT_CYCLES / region_cycles) makes Stage B add an ARE animation over every 64 px tile and
+range whose colours the canvas uses, so the background turns like DS1's palette cycling (cycle_animations).
 The yaml's wed_tiles ([w, h] in tiles), wed_doors (["name", [tilemap indexes]] per WED door) and
 wed_walls ([baseline_y, [[x, y], ...]] per wall occlusion polygon) give the WED. Paint over the pngs
 in any editor that keeps the image paletted.
@@ -63,7 +64,7 @@ def fit_minimap(img, pal, box=MAP_CONTROL):
 TEXT_FIELDS = {'doors': 'locked_str', 'regions': 'strref'}
 
 # ARE fields, in file order; the rest of an Area object (region, crop, door groups, ...) is build state
-SCALARS = ('name', 'size', 'crop', 'flags', 'area_type', 'script', 'songs', 'fire_cycle')
+SCALARS = ('name', 'size', 'crop', 'flags', 'area_type', 'script', 'songs', 'cycles')
 LISTS = ('entrances', 'actors', 'regions', 'doors', 'containers')
 
 
@@ -79,7 +80,7 @@ def dump(area, path):
     """Write the ARE fields of an ie.formats.Area as an area source."""
     vals = {'name': area.name, 'size': [area.w, area.h], 'crop': list(getattr(area, 'crop', ()) or ()),
             'flags': area.flags, 'area_type': area.area_type, 'script': area.script, 'songs': area.songs,
-            'fire_cycle': bool(getattr(area, 'fire_cycle', False))}
+            'cycles': [list(c) for c in getattr(area, 'cycles', None) or ()]}
     out = [f'# {area.name}: area source (tools/plain/areasrc.py). Coordinates are area pixels;',
            '# crop is the original region box (DS pixels) the area was cut from.']
     out += [f'{k}: {_json(vals[k])}' for k in SCALARS]
@@ -168,35 +169,52 @@ def write_art(area, out_dir):
         open(os.path.join(out_dir, name + ext), 'wb').write(data)
 
 
-def fire_animations(area, out_dir):
-    """DS1 palette cycling for the background: one ARE animation per 64 px tile of the tilemap canvas that has
-    fire-ramp pixels (sprites.FIRE_FIRST.., wherever they come from: baked scenery, walls or tiles). Its BAM
-    holds only those pixels, cropped, in sprites.fire_cycle's frames over the area palette; the BAMs are named
-    by content (DF + 6 hex digits), so identical braziers share one file. Door tiles are left out (their
-    closed look is another tile). Returns the animation dicts for area.animations."""
+def _base36(n: int) -> str:
+    s = ''
+    while n:
+        n, r = divmod(n, 36)
+        s += '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'[r]
+    return s or '0'
+
+
+def cycle_animations(area, out_dir, cycles):
+    """DS1 palette cycling for the background: one ARE animation per 64 px tile of the tilemap canvas and
+    cycling range (first, count, delay) whose colours the tile uses (wherever they come from: baked scenery,
+    walls or tiles). Its BAM holds only those pixels, cropped, once per ramp step over the area palette, and
+    one cycle that plays the steps at the range's speed (sprites.cycle_steps). The BAMs are named by content
+    (D + 7 base-36 digits of the SHA-1: tens of thousands of BAMs, so 6 hex digits would collide), so
+    identical braziers share one file. Door tiles are left out (their closed look is
+    another tile). Returns the animation dicts for area.animations."""
     tiles, pal = area.art['tiles'], area.art['pal']
     w_t, h_t, wed_doors = area.wed_spec
     door_cells = {c for _n, cells in wed_doors for c in cells}
-    lo, hi = sprites.FIRE_FIRST, sprites.FIRE_FIRST + sprites.FIRE_COUNT
+    ranges = []
+    for first, count, delay in cycles:
+        steps = sprites.cycle_steps(count, delay)
+        if steps:
+            uniq = sorted(set(steps))
+            ranges.append((first, count, uniq, [uniq.index(s) for s in steps]))
     anims, written = [], set()
     for ty in range(h_t):
         for tx in range(w_t):
             if ty * w_t + tx in door_cells:
                 continue
             t = tiles[ty*64:ty*64+64, tx*64:tx*64+64]
-            m = (t >= lo) & (t < hi)
-            if not m.any():
-                continue
-            ys, xs = np.nonzero(m)
-            y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
-            img = np.where(m, t, 0)[y0:y1, x0:x1].astype(np.uint8)
-            frames = [(im, 0, 0) for im in sprites.fire_cycle(img)]
-            bam = F.write_bam(frames, [list(range(len(frames)))], pal)
-            ref = 'DF' + hashlib.sha1(bam).hexdigest()[:6].upper()
-            if ref not in written:
-                open(os.path.join(out_dir, ref + '.BAM'), 'wb').write(bam)
-                written.add(ref)
-            anims.append({'name': f'fire {tx},{ty}', 'x': int(tx * 64 + x0), 'y': int(ty * 64 + y0), 'bam': ref})
+            for first, count, uniq, seq in ranges:
+                m = (t >= first) & (t < first + count)
+                if not m.any():
+                    continue
+                ys, xs = np.nonzero(m)
+                y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+                img = np.where(m, t, 0)[y0:y1, x0:x1].astype(np.uint8)
+                frames = [(sprites.cycle_image(img, first, count, s), 0, 0) for s in uniq]
+                bam = F.write_bam(frames, [seq], pal)
+                ref = 'D' + _base36(int(hashlib.sha1(bam).hexdigest(), 16))[:7]
+                if ref not in written:
+                    open(os.path.join(out_dir, ref + '.BAM'), 'wb').write(bam)
+                    written.add(ref)
+                anims.append({'name': f'cycle {first} {tx},{ty}', 'x': int(tx * 64 + x0),
+                              'y': int(ty * 64 + y0), 'bam': ref})
     return anims
 
 
@@ -262,8 +280,8 @@ def _build_area_from_vals(path, v, out_dir):
         setattr(a, k, v.get(k, []))
     a.entrances = [tuple(e) for e in a.entrances]
     load_art(path, a, v)
-    if v.get('fire_cycle') and getattr(a, 'art', None):
-        a.animations = fire_animations(a, out_dir)
+    if v.get('cycles') and getattr(a, 'art', None):
+        a.animations = cycle_animations(a, out_dir, v['cycles'])
     open(os.path.join(out_dir, a.name + '.ARE'), 'wb').write(a.build())
     if getattr(a, 'art', None):
         write_art(a, out_dir)

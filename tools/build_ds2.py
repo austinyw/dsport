@@ -50,6 +50,8 @@ def submap_picture(sub, rid, sm, resource):
     The canvas is the sub-area's minimap scaled to fit the map window (areasrc.MAP_CONTROL; GemRB places the
     markers by the MOS/area ratio per axis, so any size lines up), filled with DS2's stone; the picture
     (whole-pixel scale, aspect kept) is centred on the sub-map's rect. Quantized to the region palette.
+    DS2 itself draws the picture unscaled, centred in a 186x139 box at (40, 20) of its 265x178 frame, and
+    stretches the camera border rect onto the picture per axis to place the party markers (file 0x89939..0x89a9b).
     Returns the BMP id, or None (no picture: the sub-area keeps the map drawn from its tiles)."""
     import numpy as np
     from PIL import Image
@@ -60,8 +62,10 @@ def submap_picture(sub, rid, sm, resource):
     if bmp is None:
         return None
     pal1000 = dsimg.palette(resource.get('PAL ', 1000))
-    # the pictures use the region's colours: PAL 1000 holds magenta in the 64 slots (32..95) a region fills
-    pal = [r if c == (252, 0, 252) else c for c, r in zip(pal1000, sub.art['pal'])]
+    # DS2's automap (DSUN.EXE file 0x89835) loads no palette: the picture draws with the live one, which is the
+    # region's PAL in slots 32..254 (the DOSBox captures' palettes); the pictures use 32..95 and 96..255. The
+    # region's magenta (unfilled) slots fall back to PAL 1000 (D2RG3D's 48..55 stay magenta in both)
+    pal = [c if r == (252, 0, 252) else r for c, r in zip(pal1000, sub.art['pal'])]
     pic = dsimg.decode_upright(resource.get('BMP ', bmp))
     pim = pic.to_image(pal, transparent=0).convert('RGBA')
     stone = dsimg.decode_upright(resource.get('BMP ', MAP_FRAME)).to_image(pal1000, transparent=None) \
