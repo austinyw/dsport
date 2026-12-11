@@ -3,7 +3,7 @@ type: task
 title: 'DS2 monster defenses: weapon limits, resistances, MR, regeneration, immunities on the DS2 CREs'
 description: 'Apply the DS2 table of monster-defenses.md (DS2 decode first, else the 2e books) to DS2 CREs: 0x78 weapon limits, CRE resist bytes, magic resistance, 0x62 regeneration, 0x65 immunities.'
 status: draft
-task_state: open
+task_state: done
 verify: [ds2_greater_elemental_weapon_immunity]
 parent: monster-immunities-from-pdfs
 priority: 4
@@ -42,7 +42,11 @@ special-defense codes (not the books: see "DS2 codes applied" in
 +0x23 (`ds1_parsers.parse_ds2_monsters` `magic_resist`; `extract/ds2/records/monsters.json` redumped, no other field
 changed), and the undead 0x65 list on race 9. Built CREs checked: Mind Flayer MR 90; Magma Golem fire/cold 100,
 elec 50; Grt Air Elem MR 25; Shambling Mound fire 100, slash/pierce/missile 50; SkeletonWarrior cold 100, MR 90.
-Scenario `ds2_greater_elemental_weapon_immunity` (--ds2): plain and +1 axe do nothing to a Grt Air Elem, +2 hurts it;
+Scenario `ds2_greater_elemental_weapon_immunity` (--ds2): plain and +1 axe do nothing to a Grt Air Elem, +2 hurts it
+(after verifier fail 1: one renamed PC per phase so the cumulative combat log is checked per phase; the plain and +1
+phases swing 20 s each and must land a Hit; the +2 phase waits `until` the elemental is hurt, up to 40 s, and checks
+Plustwoaxe hit plus the HP drop, not per-attacker damage, which the combat log can misattribute: see pitfalls.md;
+2026-12-11 the final version passed 6 of 6 runs in a row);
 `--prove`: main's game FAIL, this build PASS. Psionic immunity filed as
 [monster-psionic-immunity](/tasks/monster-psionic-immunity.md) (proposed).
 

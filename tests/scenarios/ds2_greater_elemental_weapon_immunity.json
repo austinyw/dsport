@@ -1,41 +1,32 @@
 {
   "name": "ds2_greater_elemental_weapon_immunity",
-  "about": "DS2 special-defense codes (task monster-defenses-ds2, actors.ds2_defenses): a Grt Air Elem (D1C00426, special defense 10, 90 HP, no special attack) carries opcode 0x78 Protection:Weapons with P1 1, so DS2.EXE's immunity word 0x3038 holds: physical damage only from +2 or better. Player1 gets luck +20 (no misses, Actor::LuckyRoll) and damage luck 127 (maximum damage dice); the party has 999 HP. Phase 1: a plain Axe (DI00607, enchantment 0) for 10 s and the elemental stays at 100 % HP. Phase 2: the +1 Axe (DI00635) for 8 s, still 100 %. Phase 3: the +2 Axe (DI00651) hurts it.",
+  "about": "DS2 special-defense codes (task monster-defenses-ds2, actors.ds2_defenses): a Grt Air Elem (D1C00426, special defense 10, 90 HP, no special attack) carries opcode 0x78 Protection:Weapons with P1 1, so DS2.EXE's immunity word 0x3038 holds: physical damage only from +2 or better. Each attacker gets luck +20 (Actor::LuckyRoll; a natural 1 is still a Critical Miss) and damage luck 127 (maximum damage dice); the party has 999 HP. Each phase uses its own renamed PC so the cumulative combat log can be checked per phase: Plainaxe (Player1, plain Axe DI00607, enchantment 0) and Plusoneaxe (Player2, +1 Axe DI00635) each swing for 20 s (about three rounds), must land at least one hit, and the elemental stays at 100 % HP; then Plustwoaxe (Player3, +2 Axe DI00651) attacks until the elemental is hurt (up to 40 s). Players 1 and 2 keep auto-attacking after their phase, and their damage lines interleave in the log, so the +2 phase checks that Plustwoaxe hit and that the HP dropped, not per-attacker damage.",
   "game": "ds2",
-  "timeout": 150,
+  "timeout": 200,
   "steps": [
     {"wait": 500},
     {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
     {"expect": "!Exists(\"DS426\")", "label": "no Grt Air Elem DS426 in the area yet"},
     {
-      "py": "from ie_stats import *\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nGemRB.ApplyEffect(1, 'LuckModifier', 20, 0)\nGemRB.SetPlayerStat(1, IE_DAMAGELUCK, 127)\nn = GemRB.GetSlotType(-1)['Count']\nfirst = lambda bit: next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] & bit)\nweapon = lambda: next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in (first(4), weapon()):\n    if GemRB.GetSlotItem(1, s):\n        GemRB.RemoveItem(1, s)\nGemRB.CreateItem(1, 'DI00607', weapon())\nGemRB.SetEquippedQuickSlot(1, 0)\nGemRB.ExecuteString('CreateCreatureObject(\"D1C00426\",Player1,0,0,0)')\nprint('Player1', GemRB.GetPlayerName(1, 1), 'weapon', GemRB.GetSlotItem(1, weapon())['ItemResRef'])",
+      "py": "from ie_stats import *\nprint('party', GemRB.GetPartySize())\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nn = GemRB.GetSlotType(-1)['Count']\nfirst = lambda bit: next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] & bit)\nweapon = lambda: next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor pc, name, axe in ((1, 'Plainaxe', 'DI00607'), (2, 'Plusoneaxe', 'DI00635'), (3, 'Plustwoaxe', 'DI00651')):\n    GemRB.SetPlayerName(pc, name, 0)\n    GemRB.SetPlayerName(pc, name, 1)\n    GemRB.ApplyEffect(pc, 'LuckModifier', 20, 0)\n    GemRB.SetPlayerStat(pc, IE_DAMAGELUCK, 127)\n    for s in (first(4), weapon()):\n        if GemRB.GetSlotItem(pc, s):\n            GemRB.RemoveItem(pc, s)\n    GemRB.CreateItem(pc, axe, weapon())\n    GemRB.SetEquippedQuickSlot(pc, 0)\n    print(pc, GemRB.GetPlayerName(pc, 1), GemRB.GetSlotItem(pc, weapon())['ItemResRef'])\nGemRB.ExecuteString('CreateCreatureObject(\"D1C00426\",Player1,0,0,0)')",
       "time": 1500,
-      "label": "party 999 HP; Player1 never misses, rolls maximum damage, wields a plain axe; spawn the Grt Air Elem next to it"
+      "label": "party 999 HP; Players 1-3 renamed per phase, never miss except on a natural 1, roll maximum damage, wield a plain, +1 and +2 axe; spawn the Grt Air Elem next to Player1"
     },
     {"expect": "HPPercent(\"DS426\",100)", "label": "the elemental starts unhurt"},
     {"do": "Attack(\"DS426\")", "who": 1},
-    {"wait": 10000},
+    {"wait": 20000},
     {"do": "ClearActions(Myself)", "who": 1},
-    {"combat": {"target": "Grt Air Elem", "min_count": 2}, "label": "Player1 swung at the elemental with the plain axe"},
+    {"combat": {"attacker": "Plainaxe", "target": "Grt Air Elem", "result": "Hit", "min_count": 1}, "label": "the plain axe hit the elemental at least once"},
     {"expect": "HPPercent(\"DS426\",100)", "label": "the unenchanted axe did no damage (Protection:Weapons P1 1)"},
-    {
-      "py": "n = GemRB.GetSlotType(-1)['Count']\nweapon = lambda: next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nGemRB.RemoveItem(1, weapon())\nGemRB.CreateItem(1, 'DI00635', weapon())\nGemRB.SetEquippedQuickSlot(1, 0)\nprint('weapon', GemRB.GetSlotItem(1, weapon())['ItemResRef'])",
-      "time": 500,
-      "label": "Player1 swaps to the +1 Axe"
-    },
-    {"do": "Attack(\"DS426\")", "who": 1},
-    {"wait": 8000},
-    {"do": "ClearActions(Myself)", "who": 1},
+    {"do": "Attack(\"DS426\")", "who": 2},
+    {"wait": 20000},
+    {"do": "ClearActions(Myself)", "who": 2},
+    {"combat": {"attacker": "Plusoneaxe", "target": "Grt Air Elem", "result": "Hit", "min_count": 1}, "label": "the +1 axe hit the elemental at least once"},
     {"expect": "HPPercent(\"DS426\",100)", "label": "the +1 axe did no damage either (greater elementals need +2)"},
-    {
-      "py": "n = GemRB.GetSlotType(-1)['Count']\nweapon = lambda: next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nGemRB.RemoveItem(1, weapon())\nGemRB.CreateItem(1, 'DI00651', weapon())\nGemRB.SetEquippedQuickSlot(1, 0)\nprint('weapon', GemRB.GetSlotItem(1, weapon())['ItemResRef'])",
-      "time": 500,
-      "label": "Player1 swaps to the +2 Axe"
-    },
-    {"do": "Attack(\"DS426\")", "who": 1},
-    {"wait": 6000},
-    {"do": "ClearActions(Myself)", "who": 1},
-    {"combat": {"target": "Grt Air Elem", "min_damage": 1, "min_count": 1}, "label": "the +2 axe hurt the elemental"},
-    {"expect": "!HPPercent(\"DS426\",100)", "label": "the elemental is no longer at full HP (or dead)"}
+    {"do": "Attack(\"DS426\")", "who": 3},
+    {"until": "!HPPercent(\"DS426\",100)", "timeout": 40000},
+    {"do": "ClearActions(Myself)", "who": 3},
+    {"combat": {"attacker": "Plustwoaxe", "target": "Grt Air Elem", "result": "Hit", "min_count": 1}, "label": "the +2 axe hit the elemental"},
+    {"expect": "!HPPercent(\"DS426\",100)", "label": "the elemental is hurt: Plainaxe and Plusoneaxe keep swinging but did nothing in their phases, so the damage is the +2 axe's (the combat log can tie a damage line to the next swing, so per-attacker damage is not checked)"}
   ]
 }
