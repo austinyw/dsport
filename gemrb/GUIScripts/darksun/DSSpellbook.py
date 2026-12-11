@@ -210,6 +210,14 @@ def Close(*args):
 		win.Close()
 
 
+def Toggle(*args):
+	"""The menu column's spells button (DSMenuButtons): open the window, or close it when open."""
+	if GemRB.GetView(ALIAS):
+		Close()
+	else:
+		Open()
+
+
 def _Closed(win=None):
 	GUICommonWindows.SetSelectionChangeHandler(None)
 
