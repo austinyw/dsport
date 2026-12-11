@@ -237,10 +237,10 @@ SEE_ENEMY = 'Detect(NearestEnemyOf(Myself))'
 #     (area_conds) stays at the nearest enemy; with no such cluster the cast goes to the nearest as before.
 #   6 best spell (Hideous): every castable spell scores its weight, not 1d<weight>, so the heaviest is cast (ties:
 #     the order, as before).
-# Touch spells and DS1 psionics keep the nearest enemy (their reach and cost checks test it). The target pick
-# (LOCALS DSTGT = n, the nth nearest enemy; 0 = nearest) runs first each pass through Continue blocks. GLOBAL
-# counters for scenarios: DSTWND / DSTCST (passes that picked a wounded / caster target), DSTATK (attacks at a
-# picked target), DSTSTP (steps back), DSTFLE (retreats), DSTAIM (area casts at a cluster).
+# Touch spells and DS1 psionics keep the nearest enemy (their reach and cost checks test it). Tactics 1 and 2 are
+# attack and cast blocks of their own, tried before the plain ones (picked_targets). GLOBAL counters for
+# scenarios, one per block start: DSTWND / DSTCST (attacks or casts at a wounded / caster target), DSTATK (those
+# not at the nearest enemy), DSTSTP (steps back), DSTFLE (retreats), DSTAIM (area casts at a cluster).
 HARD_UP, HIDEOUS = 'DifficultyGT(3)', 'Difficulty(5)'
 WOUNDED_PCT = 35
 CASTER_CLASSES = (1, 3, 11, 22)             # Preserver (MAGE), Cleric, Druid, Psionicist
@@ -256,19 +256,23 @@ def nth_enemy(n):
     return f'{NTH[n - 1]}EnemyOf(Myself)'
 
 
-def target_blocks():
-    """Tactics 1 and 2: LOCALS DSTGT = the picked enemy's rank, 0 = the nearest (Continue blocks)."""
-    out = [block([HARD_UP], ['SetGlobal("DSTGT","LOCALS",0)', 'Continue()'])]
+def picked_targets():
+    """Tactics 1 and 2, in priority order: [(triggers, the enemy, [counter actions])]. Each use is its own
+    non-Continue block (attack_blocks, the cast loop), never a target variable set by an always-matching Continue
+    block: GemRB's pass returns at the first matching block when it is the last-run one and the creature is busy
+    (GameScript::Update), so such a head block would stall the whole script while the creature attacks or casts."""
+    out = []
     for n in range(1, len(NTH) + 1):
         e = nth_enemy(n)
-        out.append(block([HARD_UP, 'Global("DSTGT","LOCALS",0)', f'Detect({e})', f'HPGT({e},0)',
-                          f'HPPercentLT({e},{WOUNDED_PCT})'],
-                         [f'SetGlobal("DSTGT","LOCALS",{n})', 'IncrementGlobal("DSTWND","GLOBAL",1)', 'Continue()']))
+        far = ['IncrementGlobal("DSTATK","GLOBAL",1)'] if n > 1 else []
+        out.append(([HARD_UP, f'Detect({e})', f'HPGT({e},0)', f'HPPercentLT({e},{WOUNDED_PCT})'], e,
+                    ['IncrementGlobal("DSTWND","GLOBAL",1)'] + far))
     for n in range(1, len(NTH) + 1):
         e = nth_enemy(n)
-        out.append(block([HIDEOUS, 'Global("DSTGT","LOCALS",0)', f'Detect({e})', f'Range({e},{CASTER_REACH})',
-                          f'OR({len(CASTER_CLASSES)})'] + [f'  LevelInClassGT({e},0,{c})' for c in CASTER_CLASSES],
-                         [f'SetGlobal("DSTGT","LOCALS",{n})', 'IncrementGlobal("DSTCST","GLOBAL",1)', 'Continue()']))
+        far = ['IncrementGlobal("DSTATK","GLOBAL",1)'] if n > 1 else []
+        out.append(([HIDEOUS, f'Detect({e})', f'Range({e},{CASTER_REACH})', f'OR({len(CASTER_CLASSES)})'] +
+                    [f'  LevelInClassGT({e},0,{c})' for c in CASTER_CLASSES], e,
+                    ['IncrementGlobal("DSTCST","GLOBAL",1)'] + far))
     return out
 
 
@@ -297,8 +301,9 @@ def step_blocks(sids, game):
 
 
 def cast_actions(s, who, extra=()):
-    return ['StopMoving()', f'SpellRES("{res(s)}",{who})', 'SetGlobal("DSPICK","LOCALS",0)',
-            'SetGlobal("DSSTEP","LOCALS",0)', f'IncrementGlobal("DSC{s:03d}","GLOBAL",1)', *extra]
+    """The cast; `extra` (tactic counters) runs first, the rest after the cast as before."""
+    return [*extra, 'StopMoving()', f'SpellRES("{res(s)}",{who})', 'SetGlobal("DSPICK","LOCALS",0)',
+            'SetGlobal("DSSTEP","LOCALS",0)', f'IncrementGlobal("DSC{s:03d}","GLOBAL",1)']
 
 
 def aimed_cast_blocks(s, game):
@@ -420,7 +425,6 @@ def baf(game='ds1'):
     enemy = 'NearestEnemyOf(Myself)'
     out = [HEAD + (HEAD_DS2 if game == 'ds2' else '')]
     gate = PARTY_GATE if game == 'ds2' else []
-    out += target_blocks()
     if game == 'ds2':
         out += heal_blocks()
     out += retreat_blocks()
@@ -452,17 +456,13 @@ def baf(game='ds1'):
         if area_reach(s, game):
             out += aimed_cast_blocks(s, game)
         elif not touch(s, game):            # tactics 1 and 2: the picked target
-            for n in range(2, len(NTH) + 1):
-                e = nth_enemy(n)
-                out.append(block([HARD_UP, f'Global("DSTGT","LOCALS",{n})', f'Detect({e})',
-                                  f'Global("DSPICK","LOCALS",{s})'], cast_actions(s, e)))
+            for conds, e, count in picked_targets():
+                out.append(block([f'Global("DSPICK","LOCALS",{s})'] + conds, cast_actions(s, e, count)))
         out.append(block([SEE_ENEMY, f'Global("DSPICK","LOCALS",{s})'], cast_actions(s, enemy)))
     if game == 'ds1':
         out += psi_blocks(sids)
-    for n in range(2, len(NTH) + 1):
-        e = nth_enemy(n)
-        out.append(block(gate + [HARD_UP, f'Global("DSTGT","LOCALS",{n})', f'Detect({e})'],
-                         [f'Attack({e})', 'IncrementGlobal("DSTATK","GLOBAL",1)']))
+    for conds, e, count in picked_targets():
+        out.append(block(gate + conds, count + [f'Attack({e})']))   # counters first: Attack never ends
     out.append(block(gate + [SEE_ENEMY], [f'Attack({enemy})']))
     out += faction_blocks(gate)
     return '\n'.join(out)
@@ -554,8 +554,8 @@ def selftest():
         psi_touch = sum(p in PSI_TOUCH for r in creature_spells.PSI_SETS.values() for p in set(r)) if game == 'ds1' else 0
         areas = [area_reach(s, game) for s in castable(game) if area_reach(s, game)]
         single = [s for s in castable(game) if not touch(s, game) and not area_reach(s, game)]
-        # tactics: 2 tiers x 5 targets x 2 sides aimed casts per area spell, the 2nd-5th nearest per single-target one
-        assert text.count(' SpellRES(') == len(castable(game)) + heals + 20 * len(areas) + 4 * len(single)
+        # tactics: 2 tiers x 5 targets x 2 sides aimed casts per area spell, 2 picks x 5 targets per single-target one
+        assert text.count(' SpellRES(') == len(castable(game)) + heals + 20 * len(areas) + 10 * len(single)
         # an area spell's reach can equal TOUCH_RANGE (Flame Strike's 4): its first aim block has that Range too;\n        # each roll block has a tactic-6 copy
         assert text.count(f'  Range(NearestEnemyOf(Myself),{TOUCH_RANGE})') == \
             2 * sum(touch(s, game) for s in castable(game)) + psi_touch + 2 * areas.count(TOUCH_RANGE)
@@ -565,7 +565,7 @@ def selftest():
         assert not any(touch(s, game) and area_reach(s, game) for s in castable(game))
         # Easy and Balanced: every block that reads or sets a tactic variable is Difficulty-gated
         for b in text.split('END\n'):
-            if any(v in b for v in ('DSTGT', 'DSFLED', 'DSSTPT', 'DSTAIM', 'DSTATK')) or \
+            if any(v in b for v in ('DSTWND', 'DSTCST', 'DSFLED', 'DSSTPT', 'DSTAIM', 'DSTATK')) or \
                     ('SetGlobal("DSR' in b and 'SetGlobalRandom' not in b and ',0)' not in b):
                 assert HARD_UP in b or HIDEOUS in b, b
         assert text.count(f'"DSPICK","LOCALS",{castable(game)[0]})') >= 2
