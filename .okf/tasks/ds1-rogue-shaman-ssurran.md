@@ -3,7 +3,7 @@ type: task
 title: 'DS1: Rogue Shaman 77 is race 1 but drawn and typed as a ssurran'
 description: 'DS1 record 77 Rogue Shaman is race 1 (human, a person for Hold/Charm Person) but uses the ssurran figure BMP 280 and creature type 19 like the Shaman Follower, Laussa and Ssovan. Decide whether it is a ssurran (not a person, MC2 p104) and if so keep it out of GENERAL 1.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: ds1-race12-persons
 priority: 5
 size: S
@@ -28,6 +28,9 @@ Read its dialogue and placement (strings.tra, area YAML) to see whether it is a 
 
 ## Done when
 Rogue Shaman 77's GENERAL follows what it is, with the evidence in this file.
+
+## Result
+Done 2026-12-11: Rogue Shaman 77 is a ssurran; `actors.NON_PERSON_OIDS` drops it from GENERAL 1 (DS1). ds1_race12_persons 9/9 and ds1_hold_person_persons_only 8/8 PASS.
 
 ## Evidence (2026-12-11)
 - Dialogue G1290016 (`work/ds1/src/dlg`): "I am the shaman of the Tribe of the Chipped Fang" (@2060); the tribe's
