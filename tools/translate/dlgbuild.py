@@ -482,6 +482,9 @@ class DialogBuilder:
             self._reads(ch.ins[k - 1].args, chunk, reads)
         self.script_reads |= reads
         seed = {v: env[v] for v in reads - written if v in env and isinstance(env[v], (int, str))}
+        party = f'_reg{C.REG_OTHER}_party'
+        if env.get(party) and C.var_key(('var', 'gname', C.REG_OTHER), chunk) in reads:
+            seed[party] = True      # gname[8] is GETPARTY's member in the call too (GPL 99@0x0979's loop body)
         var, scope = self.ctx.dialog_call(self.name, chunk, entry, stop, seed)
         actions.append(f'SetGlobal("{var}","{scope}",1)')
         for v in written:
