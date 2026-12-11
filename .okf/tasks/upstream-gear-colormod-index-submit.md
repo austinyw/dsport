@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: gear colour modifications tint the wrong palette'
 description: 'The user pushes pr-gear-colormod-index (stacked on pr-gear-palette-shift) and opens the issue and PR prepared by upstream-gear-colormod-index; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: upstream-gear-colormod-index
 priority: 7
 size: XS
@@ -31,3 +31,6 @@ The PR for `pr-gear-colormod-index` is open on github.com/gemrb/gemrb, with its 
 - Nothing blocks the push. Shown in stock BG:EE and in the GOG BG1, BG2, IWD and IWD2 (master vs the fix, plain-gear controls identical); PST can't show it. Details: [upstream-gear-colormod-index](/tasks/upstream-gear-colormod-index.md) and `D:\Downloads\gemrb\pr-text\test-plan-2026-12-10.md`.
 
 Reopened (user, 2026-12-05): waited for [upstream-gear-colormod-index](/tasks/upstream-gear-colormod-index.md) to be verified for real again before the push; done 2026-12-10.
+
+## Submitted (2026-12-10/11)
+Result: submitted by the user: issue #2676, PR #2677 (head ce1d9b8b5, closes #2676). Checked 2026-12-11: bodies equal the sent texts plus the picture, no comments; CI and Sonar were still running at the check. Links in gemrb-reference.

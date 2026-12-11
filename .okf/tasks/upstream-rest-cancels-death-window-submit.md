@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Rest key in the death delay cancels the death window'
 description: 'The user pushes pr-rest-cancels-death-window and opens the issue and PR prepared by upstream-rest-cancels-death-window; a short session records the links.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: upstream-rest-cancels-death-window
 priority: 5
 size: XS
@@ -33,3 +33,6 @@ The fix was verified on stock GOG BG2, not IWD: the IWD install no longer starts
 
 ## Round 2 (2026-12-10)
 The branch is now `49a5a7cd8` (warning on dropped events; review finding). Tested on BG1, BG2, IWD and IWD2 (PST not affected); the texts and the script's commit are updated. Details: `D:\Downloads\gemrb\pr-text\test-plan-2026-12-10.md` and the work task's "Round 2".
+
+## Submitted (2026-12-10/11)
+Result: submitted by the user: issue #2673, PR #2674 (head 49a5a7cd8, closes #2673). Checked 2026-12-11: bodies equal the sent texts, CI passed, Sonar gate OK (1 issue: master's count parameter shadows enumerators, on the signature line the change extended), no review comments. Links in gemrb-reference.
