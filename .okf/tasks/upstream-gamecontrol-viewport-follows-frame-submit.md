@@ -3,7 +3,7 @@ type: task
 title: 'Push and open the PR: Upstream: GameControl viewport follows its frame size'
 description: 'The user pushes pr-gamecontrol-viewport-size and opens the issue and PR prepared by upstream-gamecontrol-viewport-follows-frame; a short session records the links.'
 status: draft
-task_state: proposed
+task_state: open
 parent: upstream-gamecontrol-viewport-follows-frame
 priority: 3
 size: XS
