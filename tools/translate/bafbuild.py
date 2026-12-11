@@ -51,6 +51,30 @@ INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC'
 SIDE_STOP = {'IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION',
              'EXIT_GPL', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'SET', 'ACCUM', 'PRINT_STRING', 'PRINT_NEWLINE',
              'MENU', 'CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER', 'CREATE_TALKTO_TRIGGER', 'FIGHT'} | INCDEC
+# GemRB runs a Continue() block's instant actions (gemrb/override/instant.ids) at once, before it tests the
+# blocks below; queued ones run after the pass. Of the instant ones these change what a trigger tests.
+_INSTANT_VAR = re.compile(r'\s*SetGlobal(?:Timer|Random)?\("([^"]+)"')
+_INSTANT_OBJ = re.compile(r'\s*Change(?:EnemyAlly|Specifics)\("([^"]+)"')
+_TESTED_VAR = re.compile(r'(?:\w*Global\w*|BitCheck\w*)\("([^"]+)"')
+_TESTED_OBJ = re.compile(r'(?:Allegiance|Specifics|General|InParty)\("([^"]+)"')
+
+
+def instant_hits(conds, acts):
+    """True when an instant action in `acts` writes a variable (or an object's allegiance) that a trigger in
+    `conds` (formulas or BAF text) tests: as a Continue() block, its write would change which of the blocks
+    below match in the same pass. Baseline-regression-2026-12-11-1: D1RG1D11's lever prefix set GF095 = 1,
+    and the close path (!GF095 == 0) then matched as well and shut the door again (set_door); D1RG1E's init
+    set GN095 = 26 before its side-called GPL 200 blocks, all guarded by GN095 == 255 (count_creatures_cap)."""
+    text = repr(conds)
+    vars_, objs = set(_TESTED_VAR.findall(text)), set(_TESTED_OBJ.findall(text))
+    for a in acts:
+        m = _INSTANT_VAR.match(a)
+        if m and m.group(1) in vars_:
+            return True
+        m = _INSTANT_OBJ.match(a)
+        if m and re.sub(r'_\d+$', '', m.group(1)) in {re.sub(r'_\d+$', '', o) for o in objs}:
+            return True
+    return False
 CONTINUE = 'Continue()'
 AREA_VAR = 'DS_AREA'
 TRAP_INVISIBLE, TRAP_RESET = 1, 2
@@ -467,8 +491,12 @@ class InitBuilder:
                 sum(map(lits, f[1])) if f[0] in ('and', 'or') else 0
 
         where = {pid: f for pid, _, f, _, _, _ in self.prefixes}
+        # a prefix whose instant actions write what a trigger of the unit tests goes back inline (instant_hits)
+        conds = [f for f, _ in self.paths] + list(where.values())
         good = set()
         for pid in body:
+            if instant_hits(conds, inline(body[pid], ())):
+                continue
             finals = below(pid)
             # blocks with the same actions merge (blocks_baf): only distinct ones repeat the prefix. Worth a block
             # of its own (guard + its condition, ~25 bytes a trigger) only when that saves more (DS562: six
@@ -607,6 +635,10 @@ class InitBuilder:
             vars_ = {k for k in differ if isinstance(k, tuple) and k and isinstance(k[0], str) and k[0] != 'cmp'}
             ok = differ - vars_ <= self.SIDE_SCRATCH and \
                 self.dead_after(vars_ | ({'accum'} & differ), key, nxt, stack)
+        # the caller's actions so far and each callee path become Continue() blocks tested in one pass: an instant
+        # write there to what the path or a callee condition tests would change which of them match (instant_hits)
+        ok = ok and not instant_hits([path] + [p for p, _, _ in rets],
+                                     list(actions) + [a for _, acts, _ in rets for a in acts])
         if not ok:
             del self.todo[ntodo:]; del self.moves[nmoves:]
             return None
