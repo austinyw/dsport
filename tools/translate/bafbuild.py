@@ -57,6 +57,30 @@ INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC'
 SIDE_STOP = {'IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION',
              'EXIT_GPL', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'SET', 'ACCUM', 'PRINT_STRING', 'PRINT_NEWLINE',
              'MENU', 'CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER', 'CREATE_TALKTO_TRIGGER', 'FIGHT'} | INCDEC
+# GemRB runs a Continue() block's instant actions (gemrb/override/instant.ids) at once, before it tests the
+# blocks below; queued ones run after the pass. Of the instant ones these change what a trigger tests.
+_INSTANT_VAR = re.compile(r'\s*SetGlobal(?:Timer|Random)?\("([^"]+)"')
+_INSTANT_OBJ = re.compile(r'\s*Change(?:EnemyAlly|Specifics)\("([^"]+)"')
+_TESTED_VAR = re.compile(r'(?:\w*Global\w*|BitCheck\w*)\("([^"]+)"')
+_TESTED_OBJ = re.compile(r'(?:Allegiance|Specifics|General|InParty)\("([^"]+)"')
+
+
+def instant_hits(conds, acts):
+    """True when an instant action in `acts` writes a variable (or an object's allegiance) that a trigger in
+    `conds` (formulas or BAF text) tests: as a Continue() block, its write would change which of the blocks
+    below match in the same pass. Baseline-regression-2026-12-11-1: D1RG1D11's lever prefix set GF095 = 1,
+    and the close path (!GF095 == 0) then matched as well and shut the door again (set_door); D1RG1E's init
+    set GN095 = 26 before its side-called GPL 200 blocks, all guarded by GN095 == 255 (count_creatures_cap)."""
+    text = repr(conds)
+    vars_, objs = set(_TESTED_VAR.findall(text)), set(_TESTED_OBJ.findall(text))
+    for a in acts:
+        m = _INSTANT_VAR.match(a)
+        if m and m.group(1) in vars_:
+            return True
+        m = _INSTANT_OBJ.match(a)
+        if m and re.sub(r'_\d+$', '', m.group(1)) in {re.sub(r'_\d+$', '', o) for o in objs}:
+            return True
+    return False
 CONTINUE = 'Continue()'
 AREA_VAR = 'DS_AREA'
 TRAP_INVISIBLE, TRAP_RESET = 1, 2
@@ -388,6 +412,11 @@ class InitBuilder:
             if self.owner is not None:
                 # USEWITH: gname[8] (OTHER) is the target object (GPL 137@0x01e8 SET_OTHER(gname[8]))
                 C.set_register(env0, C.REG_OTHER, f'"{C.obj_script_name(self.owner)}"', self.owner)
+        elif getattr(self, 'other_is_owner', False) and self.owner is not None:
+            # object triggers (USE/LOOK/ATTACK/PICKUP): before the handler runs, DSUN.EXE puts the target in
+            # 37B7:0003 = gname[8] (yuan-ti dsun-exe-reference "Trigger lists"); GPL 124@0x0e35 SET_OTHER(gname[8])
+            # then switches on gname[12] over the 15 objects the handler is registered on
+            C.set_register(env0, C.REG_OTHER, f'"{C.obj_script_name(self.owner)}"', self.owner)
         if self.click_owner is not None:
             env0['_click_owner'] = self.click_owner
             if getattr(self, 'click_gname7', False):
@@ -576,8 +605,12 @@ class InitBuilder:
                 sum(map(lits, f[1])) if f[0] in ('and', 'or') else 0
 
         where = {pid: f for pid, _, f, _, _, _ in self.prefixes}
+        # a prefix whose instant actions write what a trigger of the unit tests goes back inline (instant_hits)
+        conds = [f for f, _ in self.paths] + list(where.values())
         good = set()
         for pid in body:
+            if instant_hits(conds, inline(body[pid], ())):
+                continue
             finals = below(pid)
             # blocks with the same actions merge (blocks_baf): only distinct ones repeat the prefix. Worth a block
             # of its own (guard + its condition, ~25 bytes a trigger) only when that saves more (DS562: six
@@ -716,6 +749,10 @@ class InitBuilder:
             vars_ = {k for k in differ if isinstance(k, tuple) and k and isinstance(k[0], str) and k[0] != 'cmp'}
             ok = differ - vars_ <= self.SIDE_SCRATCH and \
                 self.dead_after(vars_ | ({'accum'} & differ), key, nxt, stack)
+        # the caller's actions so far and each callee path become Continue() blocks tested in one pass: an instant
+        # write there to what the path or a callee condition tests would change which of them match (instant_hits)
+        ok = ok and not instant_hits([path] + [p for p, _, _ in rets],
+                                     list(actions) + [a for _, acts, _ in rets for a in acts])
         if not ok:
             del self.todo[ntodo:]; del self.moves[nmoves:]
             return None
@@ -1214,6 +1251,14 @@ class InitBuilder:
         if tgt[0] == 'var':
             name = C.var_name(tgt[1], tgt[2], cid)
             vk = C.var_key(tgt, cid)
+            if vk in env.get('_cellvar', {}):         # x = x +- k moves the cell; any other value forgets it
+                A._cell_shift(env, tgt, cid, A._cell_offset(val, tuple(C.unwrap(tgt)[:3])))
+            cell = A.cell_var(val, env)
+            if cell is not None and tgt[1] == 'lnum' and not isinstance(v, int):   # a global is read elsewhere
+                # v = gname[1|2] +- n: the GETXY cell plus a constant, read back where a cell is used
+                # (GPL 1@0x1057 lnum[1] = gname[2] + 2, then CLONE(51, 1, gname[1], lnum[1]))
+                env['_cellvar'] = {**env.get('_cellvar', {}), vk: cell}
+                env[vk] = C.OPAQUE; return
             if name and isinstance(v, int):
                 actions.append(f'SetGlobal("{name}","GLOBAL",{v})'); env[vk] = v; return
             if name and C.name_value(v) is not None:  # NAMETONUM(name): the id, and the object for later uses
@@ -1843,6 +1888,7 @@ def pickup_detectors(a, oid):
     out.append(blk([f'Global("{pk}","GLOBAL",1)', f'Global("{tp}","GLOBAL",0)'], [f'SetGlobal("{pk}","GLOBAL",0)']))
     return '\n'.join(out)
 CLICK_ORDER = 'UK'                             # clickable objects: USE first, LOOK if no USE handler is set
+OBJECT_TRIGGERS = 'UKAP'                       # USE, LOOK, ATTACK, PICKUP: the EXE's object match (gname[8] = target)
 INFO_USEPOINT = 0x400                          # ARE info-point flag (_TRAP_USEPOINT; gemrb.ini HasNoNPCFlag=1)
 CLICK_ARRIVE = ('WalkedToTrigger([ANYONE])', 'ObjectActionListEmpty(LastTrigger)', 'Range(LastTrigger,5)')
 
@@ -2729,6 +2775,7 @@ def translate_inits(ctx, regions, src_dir):
                             host=eff_host, owner=oid, pc=f'P{letter}{oid}_{i + 1}',
                             click_owner=oid if click else None)
             h.click_gname7 = bool(click) and letter in CLICK_ORDER    # LOOK/USE: gname[7] is the clicked object
+            h.other_is_owner = letter in OBJECT_TRIGGERS              # gname[8] is the object too (build_units)
             # USEWITH registered with the item first (actions._register): gname[7] is the item used
             h.usewith_item = rng if letter == 'W' and getattr(ctx, 'usewith_first', {}).get((oid, ch, off, rng)) == rng \
                 else None

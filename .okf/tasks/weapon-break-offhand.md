@@ -3,7 +3,7 @@ type: task
 title: 'Weapon breakage: off-hand weapons'
 description: 'DSWeaponBreak.py counts hits only for the equipped main-hand weapon; a breakable weapon in the off-hand slot never breaks on Hard/Hideous.'
 status: draft
-task_state: proposed
+task_state: open
 parent: difficulty-gear-degradation-build
 priority: 6
 size: S

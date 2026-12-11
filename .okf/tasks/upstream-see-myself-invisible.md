@@ -3,7 +3,7 @@ type: task
 title: 'GemRB upstream: See(NearestEnemyOf(Myself)) is false for an invisible sender'
 description: 'GemRB''s See() resolves its object with GA_NO_HIDDEN and the Myself filter applies it to the sender itself (ValidTarget, no checker), so an invisible creature loses Myself and See(NearestEnemyOf(Myself)) never fires. Check on stock BG2 and offer a fix if it reproduces.'
 status: draft
-task_state: proposed
+task_state: open
 parent: creature-psionic-invisible-stall
 priority: 7
 size: M

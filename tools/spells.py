@@ -53,7 +53,8 @@ WEAPON_PRO = ('DSPWEAPN', 200)
 # GemRB opcode 12 damage types (param2 high word); DS element bits (spell +0x13) map to the first that fits
 DMG = {'crushing': 0, 'acid': 0x10000, 'cold': 0x20000, 'electricity': 0x40000, 'fire': 0x80000,
        'poison': 0x200000, 'magic': 0x400000, 'slashing': 0x1000000}
-SAVE = {'spells': 1, 'poison': 4}            # GemRB save flags: spell, death (death/poison in 2e)
+SAVE = {'spells': 1, 'breath': 2, 'poison': 4, 'petr': 16}   # GemRB save flags: spell, breath, death
+                                                               # (death/poison in 2e), polymorph (petrification)
 WIZARD, PRIEST = 1, 2
 
 
@@ -630,8 +631,58 @@ HIT_FX.update({139: (8205, 95), 140: (8305, 96), 141: (8215, 95), 142: (8202, 97
                159: (8302, 98), 160: (8302, 97), 161: (8217, 97), 162: (None, 98), 163: (None, 94),
                164: (8206, 94), 165: (8217, 95), 166: (None, 97), 167: (None, 97), 168: (None, 96),
                169: (None, 94), 170: (8216, 97), 171: (None, 96), 172: (None, 97)})
+# DS2 monster powers (task ds2-monster-attack-powers): the catalogue's innate MONS<id> rows that DS2.EXE's
+# ovr29+0x149 gives a special-attack code (combat +0xE; .okf/reference/2e-dark-sun/monster-defenses.md "DS2 codes
+# in DS2.EXE"), keyed by power id, written as DSMN<id>.SPL innate spells (game 'mons', built into DS2's
+# projectl.ids). Range, area, dice, save, element and condition (eff) from spell-catalogue-ds2.md; durations are
+# the dice averaged. Mode-0 powers (MONS_OWN) are memorised and cast by DSCOMBAT; on-hit powers (MONS_ON_HIT) ride
+# the natural weapon (actors.on_hit_effects). 27 is DS2's wizard Dispel Magic (SPIN 27, the giant skeleton's).
+MONS = {
+    27: ('Dispel Magic', INNATE, 3, 200, False, lambda L: [buff(58, 0, timing=1)]),            # as DS2 151
+    270: ('Paralyzing Touch', INNATE, 1, -2, False, lambda L: [cond(175, 7 * ROUND, 'poison')]),  # 2d6 rounds
+    286: ('Buffet', INNATE, 1, 40, False, lambda L: no_attacks(4 * ROUND, 'petr')),       # No Attacks 1d6 rounds
+    287: ('Pin', INNATE, 1, 1, False, lambda L: stuck(3 * ROUND, None)),                  # Cannot Move 1d4 rounds
+    # Engulfed (condition 30, "indefinite", no save): held for the fight, as the port's other indefinite
+    # conditions (FIGHT); what ends it in DS2 is not traced
+    288: ('Engulf', INNATE, 1, -2, False, lambda L: [cond(175, FIGHT, None)]),      # range 1: touch
+    289: ('Wind Breath', INNATE, 1, 600, False, lambda L: [dmg(2, 6, kind='crushing', save='breath')]),
+    # condition 100 Suffocating: its DS2 effect is not traced (follow-up); the 1d2 only, save negates
+    290: ('Suffocating Breath', INNATE, 1, 200, False,
+          lambda L: [dmg(1, 2, kind='crushing', save='petr', half=False)]),
+    291: ('Fire Breath', INNATE, 1, 200, False, lambda L: [dmg(4, 10, kind='fire', save='breath')]),
+    293: ('Earth Tremor', INNATE, 1, 0, False, lambda L: [dmg(4, 6, kind='crushing', save='petr')]),
+    294: ('Terror', INNATE, 1, -2, False, lambda L: [cond(24, 7 * ROUND, sb=2)]),          # Afraid 2d6 rounds
+    295: ('Shard Burst', INNATE, 1, -2, False,                                           # Blind 0d1 rounds
+          lambda L: [dmg(2, 6, kind='crushing', save='poison'), cond(74, MIN_ROUND, 'poison')]),
+    # condition 19 Burning, 2d4 rounds: the 1d10 once (a burn each round is not traced)
+    297: ('Burning Touch', INNATE, 1, -2, False, lambda L: [dmg(1, 10, kind='fire', save='poison', half=False)]),
+    298: ('Magma Blast', INNATE, 1, 90, False, lambda L: [dmg(10, 6, kind='fire', save='poison')]),
+    300: ('Psionic Blast', INNATE, 1, 240, False, lambda L: [cond(175, 8 * ROUND)]),       # Paralyzed 3d4 rounds
+    304: ('Paralyzing Poison', INNATE, 1, 120, False, lambda L: [cond(175, 5 * ROUND, 'poison')]),  # 2d4 rounds
+    319: ('Confusing Gaze', INNATE, 1, -2, True, lambda L: [cond(128, (2 + L) * ROUND)]),  # 2d1+1/lvl rounds
+}
+MONS_AREA = {27: ('B', 120), 289: ('B', 600), 290: ('B', 200), 291: ('B', 200), 293: ('B', 720),
+             295: ('B', 160), 300: ('C', (280, 1))}
+MONS_SELF = {293}    # range 0, area 720: centred on the caster (PSF_IGNORE_CENTER spares it)
+MONS_PSI = {300}     # the psionic element: psionic-immune creatures block it (PSI_SECTYPE)
+# DS2.EXE ovr29+0x149 by code. Mode 0 (the creature's own power); code 4's 292 (no creature has 4) has no damage
+# or condition, so it is left out.
+MONS_OWN = {1: 289, 2: 290, 3: 291, 6: 293, 7: 288, 9: 295, 10: 298, 12: 300, 15: 304, 17: 27, 19: 319,
+            20: 288}
+# Modes 1-3 by code: (mode 1 = the first attack, mode 2 = the last, mode 3 = the others). Kept: mode 2 for codes
+# 1-4 and 18 is 287 while DS:0x420E <= 0x13 (else 288) and 13's 288 needs DS:0x420E >= 0x12; DS:0x420E is not
+# traced, so 1-4 take 287 and the tarrasque none. Code 12's 301 has no damage or condition: dropped. Code 14's
+# 303 is mode 2 only, which its one-attack creatures never reach (index 0 is mode 1); code 16 (318) has no
+# creature with it.
+MONS_ON_HIT = {c: {1: 286, 2: 287} for c in (1, 2, 3, 4, 18)}
+MONS_ON_HIT.update({8: {1: 294}, 10: {1: 297, 2: 297, 3: 297},
+                    20: {1: 297, 2: 297, 3: 297}, 11: {1: 270, 2: 270, 3: 270}})
 GAMES = {'ds1': (SPELLS, AREA, RANGE_PER_LEVEL), 'ds2': (DS2_SPELLS, DS2_AREA, DS2_RANGE_PER_LEVEL),
-         'psi': (PSIONICS, PSI_AREA, {})}
+         'psi': (PSIONICS, PSI_AREA, {}), 'mons': (MONS, MONS_AREA, {})}
+
+
+def mons_resref(pid):
+    return f'DSMN{pid:03d}'
 
 
 def area_size(sid, level, game='ds1'):
@@ -666,14 +717,16 @@ def pro_key(sid, level, game='ds1'):
 
 
 def projectiles(game='ds1'):
-    """[(name, shape, DS area, rounds)] in projectl.ids order (value = position + 1)."""
-    table, area, _ = GAMES[game]
+    """[(name, shape, DS area, rounds)] in projectl.ids order (value = position + 1); DS2's include its monster
+    powers' (MONS_AREA)."""
     out = []
-    for sid in area:
-        for lv in (range(1, MAX_LEVEL + 1) if table[sid][4] else [1]):
-            p = pro_key(sid, lv, game)
-            if p not in out:
-                out.append(p)
+    for g in [game] + (['mons'] if game == 'ds2' else []):
+        table, area, _ = GAMES[g]
+        for sid in area:
+            for lv in (range(1, MAX_LEVEL + 1) if table[sid][4] else [1]):
+                p = pro_key(sid, lv, g)
+                if p not in out:
+                    out.append(p)
     return out
 
 
@@ -765,8 +818,8 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None):
     hdr[0:8] = b'SPL V1  '
     struct.pack_into('<ii', hdr, 0x08, name_ref, name_ref)
     struct.pack_into('<H', hdr, 0x1c, kind)
-    if game == 'psi':       # secondary type: psionic-immune monsters block it (actors.py, 0xCD Protection:SecondaryType)
-        hdr[0x27] = PSI_SECTYPE
+    if game == 'psi' or game == 'mons' and sid in MONS_PSI:   # secondary type: psionic-immune monsters block it
+        hdr[0x27] = PSI_SECTYPE                                # (actors.py, 0xCD Protection:SecondaryType)
     struct.pack_into('<I', hdr, 0x34, level)
     struct.pack_into('<H', hdr, 0x38, 1)
     struct.pack_into('<ii', hdr, 0x50, desc_ref, desc_ref)
@@ -775,7 +828,9 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None):
     for lv in levels:
         fx = [feature(e, level) for e in hit_effects(sid, build) + effects(lv)]
         ext = bytearray(0x28)
-        if sid in area:
+        if game == 'mons' and sid in MONS_SELF:
+            ext[0], ext[0x0c], ext[0x0d] = 1, 5, 0                # standard, the caster (its area around it)
+        elif sid in area:
             ext[0], ext[0x0c], ext[0x0d] = 1, 4, 0                # standard, target a point
         elif sid in {'ds2': DS2_SELF, 'psi': PSI_SELF}.get(game, SELF):
             ext[0], ext[0x0c], ext[0x0d] = 1, 5, 0                # standard, the caster
@@ -793,6 +848,16 @@ def spl(sid, name_ref, desc_ref, game='ds1', build=None):
         nfeat += len(fx)
     struct.pack_into('<IHIHH', hdr, 0x64, 0x72, len(levels), 0x72 + len(exts), 0, 0)
     return bytes(hdr) + exts + feats
+
+
+def write_mons(ovr, strref):
+    """DS2's monster powers (MONS) as DSMN<id>.SPL innate spells into `ovr` (after write(..., 'ds2'), whose
+    projectl.ids lists their areas)."""
+    for pid, row in MONS.items():
+        text = f"{row[0]}\n\nA power DS2 monsters use."
+        open(os.path.join(ovr, mons_resref(pid) + '.SPL'), 'wb').write(
+            spl(pid, strref(row[0]), strref(text), 'mons', 'ds2'))
+    return len(MONS)
 
 
 def describe(sid, game='ds1'):
@@ -1153,6 +1218,17 @@ def selftest():
     _k, _l, heads = parse(spl(171, 1, 2, 'psi'))
     check('Synaptic Static: on the caster, SCRIPTINGSTATE5 marker',
           heads[0][3] == 5 and [(e['op'], e['p1'], e['p2']) for e in heads[0][2]] == [(282, 1, 4)])
+    # DS2 monster powers (ds2-monster-attack-powers)
+    kind, _l, heads = parse(spl(291, 1, 2, 'mons', 'ds2'))
+    names = [p[0] for p in projectiles('ds2')]
+    check('Fire Drake breath: innate, 4d10 fire, save vs breath for half, a burst of 200 in DS2 projectl.ids',
+          kind == INNATE and [(e['op'], e['n'], e['sides'], e['p2'], e['save'], e['half']) for e in heads[0][2]]
+          == [(12, 4, 10, DMG['fire'], SAVE['breath'], 1)] and names[heads[0][4] - 2] == 'DSPB200')
+    _k, _l, heads = parse(spl(293, 1, 2, 'mons', 'ds2'))
+    check('Earth Tremor: on the caster, with its 720 burst', heads[0][3] == 5 and names[heads[0][4] - 2] == 'DSPB720')
+    check('Psionic Blast power: psionic secondary type', spl(300, 1, 2, 'mons', 'ds2')[0x27] == PSI_SECTYPE)
+    check('every mode-0 and on-hit power has a MONS row', set(MONS_OWN.values()) |
+          {p for m in MONS_ON_HIT.values() for p in m.values()} <= set(MONS))
     _k, _l, heads = parse(spl(119, 1, 2))
     check('Neutralize Poison: cures poisoned (11) and removes the Poison spell DSSP120 (321, all timings)',
           [(e['op'], e['p2'], e['res']) for e in heads[0][2]] == [(11, 0, ''), (321, 0, 'DSSP120')])

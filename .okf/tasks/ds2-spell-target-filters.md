@@ -3,7 +3,7 @@ type: task
 title: 'DS2: book target rules for Charm Person, Haste and Slow'
 description: 'Give DS2 spells the book target rules ds1-spell-target-filters recorded: Charm Person (DSSP003) persons only (opcode 5 param1 = GENERAL 1, which actors.cre_general now writes for DS races 1-7), Haste (30) and Slow (37) the creatures in the area closest first, any side, instead of an allies circle and everyone.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-spell-target-filters
 priority: 4
 size: S

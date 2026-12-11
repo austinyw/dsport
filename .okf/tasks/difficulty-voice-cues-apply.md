@@ -1,9 +1,9 @@
 ---
 type: task
-title: 'Difficulty: play the chosen voice clip on each level change'
-description: 'Once the user has picked the four clips in difficulty-voice-cues, convert them in the build and play the level''s clip from DSPauseMenu.NextDifficulty, with an audio scenario.'
+title: 'Difficulty: play the original game''s sound on each level change'
+description: 'Once difficulty-voice-cues has traced which sounds DS1 and DS2 play per difficulty level, convert them in each game''s build and play the level''s sound from DSPauseMenu.NextDifficulty, with an audio scenario.'
 status: draft
-task_state: proposed
+task_state: open
 parent: difficulty-voice-cues
 priority: 6
 size: S
@@ -27,3 +27,5 @@ Picking Easy, Balanced, Hard or Hideous in the Options view plays the clip the u
 
 ## Done when
 Each level plays its chosen clip on change; a scenario with `"audio": true` checks the clip is played (DS2, and DS1 if the user chose clips for it).
+
+Updated (user, 2026-12-11): the sounds are the ones the original games play on a difficulty change (DS2: Queen's Garbage line, shriek, "Die!", angry yell; DS1: spell-effect sounds), traced in [difficulty-voice-cues](/tasks/difficulty-voice-cues.md), not picked from a shortlist. Story ([difficulty-story-mode](/tasks/difficulty-story-mode.md)) needs one too.

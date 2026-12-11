@@ -11,7 +11,7 @@ generated:
 
 # DS2 screen captures (GOG, DOSBox)
 
-Taken like the [DS1 captures](/reference/ds1-captures.md): Ctrl+F5 in the GOG copy's DOSBox window (`D:\GOG Galaxy\Games\Dark Sun 2\capture\dsun_NNN.png`), 320x200, palette mode with the live VGA palette.
+Taken like the [DS1 captures](/reference/ds1-captures.md): Ctrl+F5 in the GOG copy's DOSBox window (`E:\games\Dark Sun 2\capture\dsun_NNN.png`), 320x200, palette mode with the live VGA palette.
 
 ## Set of 2026-12-04
 Copied to `ref/captures/ds2-gog-2026-12-04/` (main checkout, not committed). 000 is from 2026-12-02 (a later, played game); 001-022 are one new game started with an empty party.

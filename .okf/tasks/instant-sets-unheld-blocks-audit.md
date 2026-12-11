@@ -3,7 +3,7 @@ type: task
 title: 'Audit the Continue() blocks queue_holds leaves alone (shared resets, ArmSets, handler dispatch)'
 description: 'GemRB runs an instant action at once on an empty queue; queue_holds only covers side/prefix blocks within one blocks_baf call. Check whether the shared-resets entry, ArmSets blocks or other units can change a variable a later block of the same script pass tests.'
 status: draft
-task_state: proposed
+task_state: open
 parent: init-queue-lost-on-arrival
 priority: 3
 size: S

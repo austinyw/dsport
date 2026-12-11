@@ -4849,6 +4849,8 @@ THEN
   RESPONSE #100
     SetGlobalTimer("DSCASTRD","LOCALS",6)
     SetGlobalRandom("DSPSI","LOCALS",1,10,1)
+    SetGlobalRandom("DSPSR","LOCALS",1,20,0)
+    SetGlobal("DSPSF","LOCALS",0)
 END
 
 IF
@@ -4857,7 +4859,9 @@ IF
   OR(2)
     Global("DSPSI","LOCALS",4)
     Global("DSPSI","LOCALS",7)
+  Range(NearestEnemyOf(Myself),135)
   GlobalGT("DSPSP","LOCALS",17)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -4871,12 +4875,31 @@ END
 IF
   Global("DSPSET","LOCALS",1)
   Detect(NearestEnemyOf(Myself))
+  OR(2)
+    Global("DSPSI","LOCALS",4)
+    Global("DSPSI","LOCALS",7)
+  Range(NearestEnemyOf(Myself),135)
+  GlobalGT("DSPSP","LOCALS",17)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-9)
+    IncrementGlobal("DSF139","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",1)
+  Detect(NearestEnemyOf(Myself))
   OR(4)
     Global("DSPSI","LOCALS",2)
     Global("DSPSI","LOCALS",6)
     Global("DSPSI","LOCALS",9)
     Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),112)
   GlobalGT("DSPSP","LOCALS",39)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -4890,12 +4913,32 @@ END
 IF
   Global("DSPSET","LOCALS",1)
   Detect(NearestEnemyOf(Myself))
+  OR(4)
+    Global("DSPSI","LOCALS",2)
+    Global("DSPSI","LOCALS",6)
+    Global("DSPSI","LOCALS",9)
+    Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),112)
+  GlobalGT("DSPSP","LOCALS",39)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-20)
+    IncrementGlobal("DSF140","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",1)
+  Detect(NearestEnemyOf(Myself))
   OR(3)
     Global("DSPSI","LOCALS",5)
     Global("DSPSI","LOCALS",8)
     Global("DSPSI","LOCALS",11)
   Range(NearestEnemyOf(Myself),4)
   GlobalGT("DSPSP","LOCALS",10)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -4909,8 +4952,28 @@ END
 IF
   Global("DSPSET","LOCALS",1)
   Detect(NearestEnemyOf(Myself))
+  OR(3)
+    Global("DSPSI","LOCALS",5)
+    Global("DSPSI","LOCALS",8)
+    Global("DSPSI","LOCALS",11)
+  Range(NearestEnemyOf(Myself),4)
+  GlobalGT("DSPSP","LOCALS",10)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-5)
+    IncrementGlobal("DSF147","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",1)
+  Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",3)
+  Range(NearestEnemyOf(Myself),135)
   GlobalGT("DSPSP","LOCALS",4)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -4922,12 +4985,29 @@ THEN
 END
 
 IF
+  Global("DSPSET","LOCALS",1)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",3)
+  Range(NearestEnemyOf(Myself),135)
+  GlobalGT("DSPSP","LOCALS",4)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-2)
+    IncrementGlobal("DSF165","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
   Global("DSPSET","LOCALS",2)
   Detect(NearestEnemyOf(Myself))
   OR(2)
     Global("DSPSI","LOCALS",5)
     Global("DSPSI","LOCALS",9)
+  Range(NearestEnemyOf(Myself),135)
   GlobalGT("DSPSP","LOCALS",17)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -4941,8 +5021,27 @@ END
 IF
   Global("DSPSET","LOCALS",2)
   Detect(NearestEnemyOf(Myself))
+  OR(2)
+    Global("DSPSI","LOCALS",5)
+    Global("DSPSI","LOCALS",9)
+  Range(NearestEnemyOf(Myself),135)
+  GlobalGT("DSPSP","LOCALS",17)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-9)
+    IncrementGlobal("DSF139","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",2)
+  Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",3)
+  Range(NearestEnemyOf(Myself),112)
   GlobalGT("DSPSP","LOCALS",39)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -4956,10 +5055,27 @@ END
 IF
   Global("DSPSET","LOCALS",2)
   Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",3)
+  Range(NearestEnemyOf(Myself),112)
+  GlobalGT("DSPSP","LOCALS",39)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-20)
+    IncrementGlobal("DSF140","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",2)
+  Detect(NearestEnemyOf(Myself))
   OR(2)
     Global("DSPSI","LOCALS",2)
     Global("DSPSI","LOCALS",7)
+  Range(NearestEnemyOf(Myself),68)
   GlobalGT("DSPSP","LOCALS",4)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -4974,9 +5090,28 @@ IF
   Global("DSPSET","LOCALS",2)
   Detect(NearestEnemyOf(Myself))
   OR(2)
+    Global("DSPSI","LOCALS",2)
+    Global("DSPSI","LOCALS",7)
+  Range(NearestEnemyOf(Myself),68)
+  GlobalGT("DSPSP","LOCALS",4)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-2)
+    IncrementGlobal("DSF142","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",2)
+  Detect(NearestEnemyOf(Myself))
+  OR(2)
     Global("DSPSI","LOCALS",6)
     Global("DSPSI","LOCALS",11)
+  Range(NearestEnemyOf(Myself),112)
   GlobalGT("DSPSP","LOCALS",6)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -4990,8 +5125,27 @@ END
 IF
   Global("DSPSET","LOCALS",2)
   Detect(NearestEnemyOf(Myself))
+  OR(2)
+    Global("DSPSI","LOCALS",6)
+    Global("DSPSI","LOCALS",11)
+  Range(NearestEnemyOf(Myself),112)
+  GlobalGT("DSPSP","LOCALS",6)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-3)
+    IncrementGlobal("DSF161","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",2)
+  Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),135)
   GlobalGT("DSPSP","LOCALS",4)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5005,10 +5159,27 @@ END
 IF
   Global("DSPSET","LOCALS",2)
   Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),135)
+  GlobalGT("DSPSP","LOCALS",4)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-2)
+    IncrementGlobal("DSF165","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",2)
+  Detect(NearestEnemyOf(Myself))
   OR(2)
     Global("DSPSI","LOCALS",4)
     Global("DSPSI","LOCALS",8)
+  Range(NearestEnemyOf(Myself),45)
   GlobalGT("DSPSP","LOCALS",9)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5020,13 +5191,32 @@ THEN
 END
 
 IF
+  Global("DSPSET","LOCALS",2)
+  Detect(NearestEnemyOf(Myself))
+  OR(2)
+    Global("DSPSI","LOCALS",4)
+    Global("DSPSI","LOCALS",8)
+  Range(NearestEnemyOf(Myself),45)
+  GlobalGT("DSPSP","LOCALS",9)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-5)
+    IncrementGlobal("DSF170","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
   Global("DSPSET","LOCALS",3)
   Detect(NearestEnemyOf(Myself))
   OR(3)
     Global("DSPSI","LOCALS",2)
     Global("DSPSI","LOCALS",6)
     Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),135)
   GlobalGT("DSPSP","LOCALS",17)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5041,10 +5231,30 @@ IF
   Global("DSPSET","LOCALS",3)
   Detect(NearestEnemyOf(Myself))
   OR(3)
+    Global("DSPSI","LOCALS",2)
+    Global("DSPSI","LOCALS",6)
+    Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),135)
+  GlobalGT("DSPSP","LOCALS",17)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-9)
+    IncrementGlobal("DSF139","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",3)
+  Detect(NearestEnemyOf(Myself))
+  OR(3)
     Global("DSPSI","LOCALS",3)
     Global("DSPSI","LOCALS",7)
     Global("DSPSI","LOCALS",11)
+  Range(NearestEnemyOf(Myself),68)
   GlobalGT("DSPSP","LOCALS",4)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5058,10 +5268,30 @@ END
 IF
   Global("DSPSET","LOCALS",3)
   Detect(NearestEnemyOf(Myself))
+  OR(3)
+    Global("DSPSI","LOCALS",3)
+    Global("DSPSI","LOCALS",7)
+    Global("DSPSI","LOCALS",11)
+  Range(NearestEnemyOf(Myself),68)
+  GlobalGT("DSPSP","LOCALS",4)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-2)
+    IncrementGlobal("DSF142","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",3)
+  Detect(NearestEnemyOf(Myself))
   OR(2)
     Global("DSPSI","LOCALS",4)
     Global("DSPSI","LOCALS",8)
+  Range(NearestEnemyOf(Myself),150)
   GlobalGT("DSPSP","LOCALS",7)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5076,9 +5306,27 @@ IF
   Global("DSPSET","LOCALS",3)
   Detect(NearestEnemyOf(Myself))
   OR(2)
+    Global("DSPSI","LOCALS",4)
+    Global("DSPSI","LOCALS",8)
+  Range(NearestEnemyOf(Myself),150)
+  GlobalGT("DSPSP","LOCALS",7)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-4)
+    IncrementGlobal("DSF143","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",3)
+  Detect(NearestEnemyOf(Myself))
+  OR(2)
     Global("DSPSI","LOCALS",5)
     Global("DSPSI","LOCALS",9)
   GlobalGT("DSPSP","LOCALS",6)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5090,6 +5338,22 @@ THEN
 END
 
 IF
+  Global("DSPSET","LOCALS",3)
+  Detect(NearestEnemyOf(Myself))
+  OR(2)
+    Global("DSPSI","LOCALS",5)
+    Global("DSPSI","LOCALS",9)
+  GlobalGT("DSPSP","LOCALS",6)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-3)
+    IncrementGlobal("DSF144","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
   Global("DSPSET","LOCALS",4)
   Detect(NearestEnemyOf(Myself))
   OR(4)
@@ -5097,7 +5361,9 @@ IF
     Global("DSPSI","LOCALS",7)
     Global("DSPSI","LOCALS",9)
     Global("DSPSI","LOCALS",11)
+  Range(NearestEnemyOf(Myself),112)
   GlobalGT("DSPSP","LOCALS",6)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5111,10 +5377,31 @@ END
 IF
   Global("DSPSET","LOCALS",4)
   Detect(NearestEnemyOf(Myself))
+  OR(4)
+    Global("DSPSI","LOCALS",5)
+    Global("DSPSI","LOCALS",7)
+    Global("DSPSI","LOCALS",9)
+    Global("DSPSI","LOCALS",11)
+  Range(NearestEnemyOf(Myself),112)
+  GlobalGT("DSPSP","LOCALS",6)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-3)
+    IncrementGlobal("DSF161","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",4)
+  Detect(NearestEnemyOf(Myself))
   OR(2)
     Global("DSPSI","LOCALS",4)
     Global("DSPSI","LOCALS",8)
+  Range(NearestEnemyOf(Myself),90)
   GlobalGT("DSPSP","LOCALS",3)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5128,12 +5415,31 @@ END
 IF
   Global("DSPSET","LOCALS",4)
   Detect(NearestEnemyOf(Myself))
+  OR(2)
+    Global("DSPSI","LOCALS",4)
+    Global("DSPSI","LOCALS",8)
+  Range(NearestEnemyOf(Myself),90)
+  GlobalGT("DSPSP","LOCALS",3)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-2)
+    IncrementGlobal("DSF164","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",4)
+  Detect(NearestEnemyOf(Myself))
   OR(4)
     Global("DSPSI","LOCALS",2)
     Global("DSPSI","LOCALS",3)
     Global("DSPSI","LOCALS",6)
     Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),45)
   GlobalGT("DSPSP","LOCALS",9)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5145,12 +5451,33 @@ THEN
 END
 
 IF
+  Global("DSPSET","LOCALS",4)
+  Detect(NearestEnemyOf(Myself))
+  OR(4)
+    Global("DSPSI","LOCALS",2)
+    Global("DSPSI","LOCALS",3)
+    Global("DSPSI","LOCALS",6)
+    Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),45)
+  GlobalGT("DSPSP","LOCALS",9)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-5)
+    IncrementGlobal("DSF170","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
   Global("DSPSET","LOCALS",5)
   Detect(NearestEnemyOf(Myself))
   OR(2)
     Global("DSPSI","LOCALS",4)
     Global("DSPSI","LOCALS",9)
+  Range(NearestEnemyOf(Myself),135)
   GlobalGT("DSPSP","LOCALS",17)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5165,9 +5492,28 @@ IF
   Global("DSPSET","LOCALS",5)
   Detect(NearestEnemyOf(Myself))
   OR(2)
+    Global("DSPSI","LOCALS",4)
+    Global("DSPSI","LOCALS",9)
+  Range(NearestEnemyOf(Myself),135)
+  GlobalGT("DSPSP","LOCALS",17)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-9)
+    IncrementGlobal("DSF139","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",5)
+  Detect(NearestEnemyOf(Myself))
+  OR(2)
     Global("DSPSI","LOCALS",6)
     Global("DSPSI","LOCALS",11)
+  Range(NearestEnemyOf(Myself),150)
   GlobalGT("DSPSP","LOCALS",9)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5182,10 +5528,28 @@ IF
   Global("DSPSET","LOCALS",5)
   Detect(NearestEnemyOf(Myself))
   OR(2)
+    Global("DSPSI","LOCALS",6)
+    Global("DSPSI","LOCALS",11)
+  Range(NearestEnemyOf(Myself),150)
+  GlobalGT("DSPSP","LOCALS",9)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-5)
+    IncrementGlobal("DSF141","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",5)
+  Detect(NearestEnemyOf(Myself))
+  OR(2)
     Global("DSPSI","LOCALS",3)
     Global("DSPSI","LOCALS",8)
   Range(NearestEnemyOf(Myself),4)
   GlobalGT("DSPSP","LOCALS",10)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5200,10 +5564,29 @@ IF
   Global("DSPSET","LOCALS",5)
   Detect(NearestEnemyOf(Myself))
   OR(2)
+    Global("DSPSI","LOCALS",3)
+    Global("DSPSI","LOCALS",8)
+  Range(NearestEnemyOf(Myself),4)
+  GlobalGT("DSPSP","LOCALS",10)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-5)
+    IncrementGlobal("DSF147","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",5)
+  Detect(NearestEnemyOf(Myself))
+  OR(2)
     Global("DSPSI","LOCALS",5)
     Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),68)
   LevelLT(NearestEnemyOf(Myself),6)
   GlobalGT("DSPSP","LOCALS",2)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5220,9 +5603,29 @@ IF
   OR(2)
     Global("DSPSI","LOCALS",5)
     Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),68)
+  LevelLT(NearestEnemyOf(Myself),6)
+  GlobalGT("DSPSP","LOCALS",2)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-1)
+    IncrementGlobal("DSF159","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",5)
+  Detect(NearestEnemyOf(Myself))
+  OR(2)
+    Global("DSPSI","LOCALS",5)
+    Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),68)
   !LevelLT(NearestEnemyOf(Myself),6)
   LevelLT(NearestEnemyOf(Myself),11)
   GlobalGT("DSPSP","LOCALS",7)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5239,9 +5642,30 @@ IF
   OR(2)
     Global("DSPSI","LOCALS",5)
     Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),68)
+  !LevelLT(NearestEnemyOf(Myself),6)
+  LevelLT(NearestEnemyOf(Myself),11)
+  GlobalGT("DSPSP","LOCALS",7)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-4)
+    IncrementGlobal("DSF159","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",5)
+  Detect(NearestEnemyOf(Myself))
+  OR(2)
+    Global("DSPSI","LOCALS",5)
+    Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),68)
   !LevelLT(NearestEnemyOf(Myself),11)
   LevelLT(NearestEnemyOf(Myself),16)
   GlobalGT("DSPSP","LOCALS",12)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5258,8 +5682,29 @@ IF
   OR(2)
     Global("DSPSI","LOCALS",5)
     Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),68)
+  !LevelLT(NearestEnemyOf(Myself),11)
+  LevelLT(NearestEnemyOf(Myself),16)
+  GlobalGT("DSPSP","LOCALS",12)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-6)
+    IncrementGlobal("DSF159","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",5)
+  Detect(NearestEnemyOf(Myself))
+  OR(2)
+    Global("DSPSI","LOCALS",5)
+    Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),68)
   !LevelLT(NearestEnemyOf(Myself),16)
   GlobalGT("DSPSP","LOCALS",17)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5274,10 +5719,30 @@ IF
   Global("DSPSET","LOCALS",5)
   Detect(NearestEnemyOf(Myself))
   OR(2)
+    Global("DSPSI","LOCALS",5)
+    Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),68)
+  !LevelLT(NearestEnemyOf(Myself),16)
+  GlobalGT("DSPSP","LOCALS",17)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-9)
+    IncrementGlobal("DSF159","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",5)
+  Detect(NearestEnemyOf(Myself))
+  OR(2)
     Global("DSPSI","LOCALS",2)
     Global("DSPSI","LOCALS",7)
+  Range(NearestEnemyOf(Myself),90)
   LevelLT(NearestEnemyOf(Myself),6)
   GlobalGT("DSPSP","LOCALS",2)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5294,9 +5759,29 @@ IF
   OR(2)
     Global("DSPSI","LOCALS",2)
     Global("DSPSI","LOCALS",7)
+  Range(NearestEnemyOf(Myself),90)
+  LevelLT(NearestEnemyOf(Myself),6)
+  GlobalGT("DSPSP","LOCALS",2)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-1)
+    IncrementGlobal("DSF160","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",5)
+  Detect(NearestEnemyOf(Myself))
+  OR(2)
+    Global("DSPSI","LOCALS",2)
+    Global("DSPSI","LOCALS",7)
+  Range(NearestEnemyOf(Myself),90)
   !LevelLT(NearestEnemyOf(Myself),6)
   LevelLT(NearestEnemyOf(Myself),11)
   GlobalGT("DSPSP","LOCALS",7)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5313,9 +5798,30 @@ IF
   OR(2)
     Global("DSPSI","LOCALS",2)
     Global("DSPSI","LOCALS",7)
+  Range(NearestEnemyOf(Myself),90)
+  !LevelLT(NearestEnemyOf(Myself),6)
+  LevelLT(NearestEnemyOf(Myself),11)
+  GlobalGT("DSPSP","LOCALS",7)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-4)
+    IncrementGlobal("DSF160","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",5)
+  Detect(NearestEnemyOf(Myself))
+  OR(2)
+    Global("DSPSI","LOCALS",2)
+    Global("DSPSI","LOCALS",7)
+  Range(NearestEnemyOf(Myself),90)
   !LevelLT(NearestEnemyOf(Myself),11)
   LevelLT(NearestEnemyOf(Myself),16)
   GlobalGT("DSPSP","LOCALS",12)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5332,14 +5838,79 @@ IF
   OR(2)
     Global("DSPSI","LOCALS",2)
     Global("DSPSI","LOCALS",7)
+  Range(NearestEnemyOf(Myself),90)
+  !LevelLT(NearestEnemyOf(Myself),11)
+  LevelLT(NearestEnemyOf(Myself),16)
+  GlobalGT("DSPSP","LOCALS",12)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-6)
+    IncrementGlobal("DSF160","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",5)
+  Detect(NearestEnemyOf(Myself))
+  OR(2)
+    Global("DSPSI","LOCALS",2)
+    Global("DSPSI","LOCALS",7)
+  Range(NearestEnemyOf(Myself),90)
   !LevelLT(NearestEnemyOf(Myself),16)
   GlobalGT("DSPSP","LOCALS",17)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
     SpellNoDecRES("DSPS160",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-18)
     IncrementGlobal("DSU160","GLOBAL",1)
+    IncrementGlobal("DSUSES","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",5)
+  Detect(NearestEnemyOf(Myself))
+  OR(2)
+    Global("DSPSI","LOCALS",2)
+    Global("DSPSI","LOCALS",7)
+  Range(NearestEnemyOf(Myself),90)
+  !LevelLT(NearestEnemyOf(Myself),16)
+  GlobalGT("DSPSP","LOCALS",17)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-9)
+    IncrementGlobal("DSF160","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",6)
+  Detect(NearestEnemyOf(Myself))
+  OR(9)
+    Global("DSPSI","LOCALS",2)
+    Global("DSPSI","LOCALS",3)
+    Global("DSPSI","LOCALS",4)
+    Global("DSPSI","LOCALS",5)
+    Global("DSPSI","LOCALS",7)
+    Global("DSPSI","LOCALS",8)
+    Global("DSPSI","LOCALS",9)
+    Global("DSPSI","LOCALS",10)
+    Global("DSPSI","LOCALS",11)
+  Range(NearestEnemyOf(Myself),112)
+  GlobalGT("DSPSP","LOCALS",6)
+  Global("DSPSF","LOCALS",1)
+THEN
+  RESPONSE #100
+    StopMoving()
+    SpellNoDecRES("DSPS161",NearestEnemyOf(Myself))
+    IncrementGlobal("DSPSP","LOCALS",-7)
+    IncrementGlobal("DSU161","GLOBAL",1)
     IncrementGlobal("DSUSES","GLOBAL",1)
     SetGlobal("DSPSI","LOCALS",0)
 END
@@ -5357,13 +5928,29 @@ IF
     Global("DSPSI","LOCALS",9)
     Global("DSPSI","LOCALS",10)
     Global("DSPSI","LOCALS",11)
+  Range(NearestEnemyOf(Myself),112)
   GlobalGT("DSPSP","LOCALS",6)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-3)
+    IncrementGlobal("DSF161","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",6)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",6)
+  GlobalGT("DSPSP","LOCALS",3)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
-    SpellNoDecRES("DSPS161",NearestEnemyOf(Myself))
-    IncrementGlobal("DSPSP","LOCALS",-7)
-    IncrementGlobal("DSU161","GLOBAL",1)
+    SpellNoDecRES("DSPS166",Myself)
+    IncrementGlobal("DSPSP","LOCALS",-4)
+    IncrementGlobal("DSU166","GLOBAL",1)
     IncrementGlobal("DSUSES","GLOBAL",1)
     SetGlobal("DSPSI","LOCALS",0)
 END
@@ -5373,12 +5960,33 @@ IF
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",6)
   GlobalGT("DSPSP","LOCALS",3)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-2)
+    IncrementGlobal("DSF166","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",7)
+  Detect(NearestEnemyOf(Myself))
+  OR(5)
+    Global("DSPSI","LOCALS",7)
+    Global("DSPSI","LOCALS",8)
+    Global("DSPSI","LOCALS",9)
+    Global("DSPSI","LOCALS",10)
+    Global("DSPSI","LOCALS",11)
+  Range(NearestEnemyOf(Myself),112)
+  GlobalGT("DSPSP","LOCALS",6)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
-    SpellNoDecRES("DSPS166",Myself)
-    IncrementGlobal("DSPSP","LOCALS",-4)
-    IncrementGlobal("DSU166","GLOBAL",1)
+    SpellNoDecRES("DSPS161",NearestEnemyOf(Myself))
+    IncrementGlobal("DSPSP","LOCALS",-7)
+    IncrementGlobal("DSU161","GLOBAL",1)
     IncrementGlobal("DSUSES","GLOBAL",1)
     SetGlobal("DSPSI","LOCALS",0)
 END
@@ -5392,14 +6000,14 @@ IF
     Global("DSPSI","LOCALS",9)
     Global("DSPSI","LOCALS",10)
     Global("DSPSI","LOCALS",11)
+  Range(NearestEnemyOf(Myself),112)
   GlobalGT("DSPSP","LOCALS",6)
+  Global("DSPSF","LOCALS",2)
 THEN
   RESPONSE #100
-    StopMoving()
-    SpellNoDecRES("DSPS161",NearestEnemyOf(Myself))
-    IncrementGlobal("DSPSP","LOCALS",-7)
-    IncrementGlobal("DSU161","GLOBAL",1)
-    IncrementGlobal("DSUSES","GLOBAL",1)
+    IncrementGlobal("DSPSP","LOCALS",-3)
+    IncrementGlobal("DSF161","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
     SetGlobal("DSPSI","LOCALS",0)
 END
 
@@ -5408,6 +6016,7 @@ IF
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",2)
   GlobalGT("DSPSP","LOCALS",5)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5421,12 +6030,28 @@ END
 IF
   Global("DSPSET","LOCALS",7)
   Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",2)
+  GlobalGT("DSPSP","LOCALS",5)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-3)
+    IncrementGlobal("DSF163","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",7)
+  Detect(NearestEnemyOf(Myself))
   OR(4)
     Global("DSPSI","LOCALS",3)
     Global("DSPSI","LOCALS",4)
     Global("DSPSI","LOCALS",5)
     Global("DSPSI","LOCALS",6)
+  Range(NearestEnemyOf(Myself),90)
   GlobalGT("DSPSP","LOCALS",3)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5438,10 +6063,31 @@ THEN
 END
 
 IF
+  Global("DSPSET","LOCALS",7)
+  Detect(NearestEnemyOf(Myself))
+  OR(4)
+    Global("DSPSI","LOCALS",3)
+    Global("DSPSI","LOCALS",4)
+    Global("DSPSI","LOCALS",5)
+    Global("DSPSI","LOCALS",6)
+  Range(NearestEnemyOf(Myself),90)
+  GlobalGT("DSPSP","LOCALS",3)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-2)
+    IncrementGlobal("DSF164","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),112)
   GlobalGT("DSPSP","LOCALS",39)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5455,8 +6101,25 @@ END
 IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",10)
+  Range(NearestEnemyOf(Myself),112)
+  GlobalGT("DSPSP","LOCALS",39)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-20)
+    IncrementGlobal("DSF140","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",8)
+  Range(NearestEnemyOf(Myself),150)
   GlobalGT("DSPSP","LOCALS",7)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5470,8 +6133,24 @@ END
 IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",8)
+  Range(NearestEnemyOf(Myself),150)
+  GlobalGT("DSPSP","LOCALS",7)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-4)
+    IncrementGlobal("DSF143","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",11)
   GlobalGT("DSPSP","LOCALS",6)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5485,9 +6164,24 @@ END
 IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",11)
+  GlobalGT("DSPSP","LOCALS",6)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-3)
+    IncrementGlobal("DSF144","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",7)
   Range(NearestEnemyOf(Myself),4)
   GlobalGT("DSPSP","LOCALS",10)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5501,9 +6195,25 @@ END
 IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",7)
+  Range(NearestEnemyOf(Myself),4)
+  GlobalGT("DSPSP","LOCALS",10)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-5)
+    IncrementGlobal("DSF147","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
   CheckStat(Myself,1,36)
   GlobalGT("DSPSP","LOCALS",45)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5518,8 +6228,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,1,36)
+  GlobalGT("DSPSP","LOCALS",45)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-23)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,2,36)
   GlobalGT("DSPSP","LOCALS",43)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5534,8 +6260,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,2,36)
+  GlobalGT("DSPSP","LOCALS",43)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-22)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,3,36)
   GlobalGT("DSPSP","LOCALS",41)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5550,8 +6292,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,3,36)
+  GlobalGT("DSPSP","LOCALS",41)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-21)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,4,36)
   GlobalGT("DSPSP","LOCALS",39)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5566,8 +6324,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,4,36)
+  GlobalGT("DSPSP","LOCALS",39)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-20)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,5,36)
   GlobalGT("DSPSP","LOCALS",37)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5582,8 +6356,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,5,36)
+  GlobalGT("DSPSP","LOCALS",37)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-19)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,6,36)
   GlobalGT("DSPSP","LOCALS",35)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5598,8 +6388,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,6,36)
+  GlobalGT("DSPSP","LOCALS",35)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-18)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,7,36)
   GlobalGT("DSPSP","LOCALS",33)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5614,8 +6420,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,7,36)
+  GlobalGT("DSPSP","LOCALS",33)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-17)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,8,36)
   GlobalGT("DSPSP","LOCALS",31)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5630,8 +6452,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,8,36)
+  GlobalGT("DSPSP","LOCALS",31)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-16)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,9,36)
   GlobalGT("DSPSP","LOCALS",29)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5646,8 +6484,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,9,36)
+  GlobalGT("DSPSP","LOCALS",29)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-15)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,10,36)
   GlobalGT("DSPSP","LOCALS",27)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5662,8 +6516,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,10,36)
+  GlobalGT("DSPSP","LOCALS",27)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-14)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,11,36)
   GlobalGT("DSPSP","LOCALS",25)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5678,8 +6548,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,11,36)
+  GlobalGT("DSPSP","LOCALS",25)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-13)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,12,36)
   GlobalGT("DSPSP","LOCALS",23)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5694,8 +6580,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,12,36)
+  GlobalGT("DSPSP","LOCALS",23)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-12)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,13,36)
   GlobalGT("DSPSP","LOCALS",21)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5710,8 +6612,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,13,36)
+  GlobalGT("DSPSP","LOCALS",21)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-11)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,14,36)
   GlobalGT("DSPSP","LOCALS",19)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5726,8 +6644,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,14,36)
+  GlobalGT("DSPSP","LOCALS",19)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-10)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,15,36)
   GlobalGT("DSPSP","LOCALS",17)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5742,8 +6676,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,15,36)
+  GlobalGT("DSPSP","LOCALS",17)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-9)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,16,36)
   GlobalGT("DSPSP","LOCALS",15)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5758,8 +6708,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,16,36)
+  GlobalGT("DSPSP","LOCALS",15)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-8)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,17,36)
   GlobalGT("DSPSP","LOCALS",13)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5774,8 +6740,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,17,36)
+  GlobalGT("DSPSP","LOCALS",13)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-7)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,18,36)
   GlobalGT("DSPSP","LOCALS",11)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5790,8 +6772,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,18,36)
+  GlobalGT("DSPSP","LOCALS",11)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-6)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,19,36)
   GlobalGT("DSPSP","LOCALS",9)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5806,8 +6804,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,19,36)
+  GlobalGT("DSPSP","LOCALS",9)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-5)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,20,36)
   GlobalGT("DSPSP","LOCALS",7)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5822,8 +6836,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,20,36)
+  GlobalGT("DSPSP","LOCALS",7)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-4)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,21,36)
   GlobalGT("DSPSP","LOCALS",5)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5838,8 +6868,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,21,36)
+  GlobalGT("DSPSP","LOCALS",5)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-3)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,22,36)
   GlobalGT("DSPSP","LOCALS",3)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5854,8 +6900,24 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,22,36)
+  GlobalGT("DSPSP","LOCALS",3)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-2)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStat(Myself,23,36)
   GlobalGT("DSPSP","LOCALS",1)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5870,7 +6932,23 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",9)
+  CheckStat(Myself,23,36)
+  GlobalGT("DSPSP","LOCALS",1)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-1)
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
   CheckStatGT(Myself,23,36)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5883,9 +6961,24 @@ END
 IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",9)
+  CheckStatGT(Myself,23,36)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSF154","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",2)
+  Range(NearestEnemyOf(Myself),90)
   LevelLT(NearestEnemyOf(Myself),6)
   GlobalGT("DSPSP","LOCALS",2)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5900,9 +6993,27 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",2)
+  Range(NearestEnemyOf(Myself),90)
+  LevelLT(NearestEnemyOf(Myself),6)
+  GlobalGT("DSPSP","LOCALS",2)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-1)
+    IncrementGlobal("DSF160","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",2)
+  Range(NearestEnemyOf(Myself),90)
   !LevelLT(NearestEnemyOf(Myself),6)
   LevelLT(NearestEnemyOf(Myself),11)
   GlobalGT("DSPSP","LOCALS",7)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5917,9 +7028,28 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",2)
+  Range(NearestEnemyOf(Myself),90)
+  !LevelLT(NearestEnemyOf(Myself),6)
+  LevelLT(NearestEnemyOf(Myself),11)
+  GlobalGT("DSPSP","LOCALS",7)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-4)
+    IncrementGlobal("DSF160","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",2)
+  Range(NearestEnemyOf(Myself),90)
   !LevelLT(NearestEnemyOf(Myself),11)
   LevelLT(NearestEnemyOf(Myself),16)
   GlobalGT("DSPSP","LOCALS",12)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5934,8 +7064,27 @@ IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",2)
+  Range(NearestEnemyOf(Myself),90)
+  !LevelLT(NearestEnemyOf(Myself),11)
+  LevelLT(NearestEnemyOf(Myself),16)
+  GlobalGT("DSPSP","LOCALS",12)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-6)
+    IncrementGlobal("DSF160","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",2)
+  Range(NearestEnemyOf(Myself),90)
   !LevelLT(NearestEnemyOf(Myself),16)
   GlobalGT("DSPSP","LOCALS",17)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5949,8 +7098,26 @@ END
 IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",2)
+  Range(NearestEnemyOf(Myself),90)
+  !LevelLT(NearestEnemyOf(Myself),16)
+  GlobalGT("DSPSP","LOCALS",17)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-9)
+    IncrementGlobal("DSF160","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",6)
+  Range(NearestEnemyOf(Myself),112)
   GlobalGT("DSPSP","LOCALS",6)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5964,8 +7131,24 @@ END
 IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",6)
+  Range(NearestEnemyOf(Myself),112)
+  GlobalGT("DSPSP","LOCALS",6)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-3)
+    IncrementGlobal("DSF161","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
   Global("DSPSI","LOCALS",3)
   GlobalGT("DSPSP","LOCALS",4)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
@@ -5979,16 +7162,76 @@ END
 IF
   Global("DSPSET","LOCALS",8)
   Detect(NearestEnemyOf(Myself))
+  Global("DSPSI","LOCALS",3)
+  GlobalGT("DSPSP","LOCALS",4)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-2)
+    IncrementGlobal("DSF162","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
   OR(2)
     Global("DSPSI","LOCALS",4)
     Global("DSPSI","LOCALS",5)
+  Range(NearestEnemyOf(Myself),135)
   GlobalGT("DSPSP","LOCALS",4)
+  Global("DSPSF","LOCALS",1)
 THEN
   RESPONSE #100
     StopMoving()
     SpellNoDecRES("DSPS165",NearestEnemyOf(Myself))
     IncrementGlobal("DSPSP","LOCALS",-5)
     IncrementGlobal("DSU165","GLOBAL",1)
+    IncrementGlobal("DSUSES","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",8)
+  Detect(NearestEnemyOf(Myself))
+  OR(2)
+    Global("DSPSI","LOCALS",4)
+    Global("DSPSI","LOCALS",5)
+  Range(NearestEnemyOf(Myself),135)
+  GlobalGT("DSPSP","LOCALS",4)
+  Global("DSPSF","LOCALS",2)
+THEN
+  RESPONSE #100
+    IncrementGlobal("DSPSP","LOCALS",-2)
+    IncrementGlobal("DSF165","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
+    SetGlobal("DSPSI","LOCALS",0)
+END
+
+IF
+  Global("DSPSET","LOCALS",9)
+  Detect(NearestEnemyOf(Myself))
+  OR(10)
+    Global("DSPSI","LOCALS",2)
+    Global("DSPSI","LOCALS",3)
+    Global("DSPSI","LOCALS",4)
+    Global("DSPSI","LOCALS",5)
+    Global("DSPSI","LOCALS",6)
+    Global("DSPSI","LOCALS",7)
+    Global("DSPSI","LOCALS",8)
+    Global("DSPSI","LOCALS",9)
+    Global("DSPSI","LOCALS",10)
+    Global("DSPSI","LOCALS",11)
+  Range(NearestEnemyOf(Myself),112)
+  GlobalGT("DSPSP","LOCALS",6)
+  Global("DSPSF","LOCALS",1)
+THEN
+  RESPONSE #100
+    StopMoving()
+    SpellNoDecRES("DSPS161",NearestEnemyOf(Myself))
+    IncrementGlobal("DSPSP","LOCALS",-7)
+    IncrementGlobal("DSU161","GLOBAL",1)
     IncrementGlobal("DSUSES","GLOBAL",1)
     SetGlobal("DSPSI","LOCALS",0)
 END
@@ -6007,14 +7250,14 @@ IF
     Global("DSPSI","LOCALS",9)
     Global("DSPSI","LOCALS",10)
     Global("DSPSI","LOCALS",11)
+  Range(NearestEnemyOf(Myself),112)
   GlobalGT("DSPSP","LOCALS",6)
+  Global("DSPSF","LOCALS",2)
 THEN
   RESPONSE #100
-    StopMoving()
-    SpellNoDecRES("DSPS161",NearestEnemyOf(Myself))
-    IncrementGlobal("DSPSP","LOCALS",-7)
-    IncrementGlobal("DSU161","GLOBAL",1)
-    IncrementGlobal("DSUSES","GLOBAL",1)
+    IncrementGlobal("DSPSP","LOCALS",-3)
+    IncrementGlobal("DSF161","GLOBAL",1)
+    IncrementGlobal("DSFAILS","GLOBAL",1)
     SetGlobal("DSPSI","LOCALS",0)
 END
 

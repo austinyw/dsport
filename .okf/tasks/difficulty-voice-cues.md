@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: original-game voice line on each level change'
 description: 'Play a short original DS1/DS2 sound or speech line when the player picks Easy, Balanced, Hard or Hideous in the Options view.'
 status: draft
-task_state: needs-user
+task_state: open
 parent: difficulty-settings
 priority: 6
 size: S
@@ -52,8 +52,15 @@ How they were found: every DS2 script call `REQUEST(44, …, n, 0)` (play `SPCHn
 - Other short lines (under 4 s): 138 "Where is that good-for-nothing Jann?" 2.2 s, 143 "What took you so long?" 2.2 s, 144 "I thought I saw something." 1.5 s, 145 "Guards? Alliance?" 1.9 s, 159 "Leave me be!" 1.4 s, 160 "I'm an innocent traveller! Leave me alone!" 3.6 s, 204 "They'll hear us any minute!" 3.6 s, 206 "The baby will cry soon; please kill the drakes!" 3.4 s.
 - Listen with the converted files in `D:\Downloads\gemrb\dsport\extract\ds2\sound\spchN.wav`.
 
-## Open questions (needs-user)
-1. Which four clips (one per level)? The shortlist above, or any other `SPCHn`.
-2. These are DS2 files, but the Options view is in both games. Should DS1 also play DS2 clips (then the DS1 build needs the DS2 install, which a DS1-only player may not own), play nothing in DS1, or use a DS1 `BVOC` effect instead?
+## User answer (2026-12-11)
+The original games already play a sound when the difficulty changes; the port should play the same ones.
+- **DS2** plays four: "Make way for the Queen's Garbage", a shriek, someone saying "Die!", and an angry yell (user, from
+  the game). The search above only matched `PRINT_STRING` subtitles next to `SPCHn` calls, so it missed them: they are
+  not subtitled script speech. Find where DS2's options/difficulty code picks the sound (DS2.EXE, the sound IDs it plays
+  per level, and which file or bank holds them), then convert those.
+- **DS1** plays spell-effect sounds (user; which ones is unknown): trace the same code in DS1's executable for the
+  `BVOC` IDs per level. So each game uses its own sounds; no DS2 file is needed for DS1.
+- A fifth level, Story ([difficulty-story-mode](/tasks/difficulty-story-mode.md)), is being added; the originals have four
+  levels, so propose what Story plays (e.g. Easy's sound) and ask.
 
-The apply step is [difficulty-voice-cues-apply](/tasks/difficulty-voice-cues-apply.md) (proposed).
+The shortlist above is obsolete unless the trace finds nothing.

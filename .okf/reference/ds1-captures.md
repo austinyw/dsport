@@ -12,7 +12,7 @@ generated:
 # DS1 screen captures (GOG, DOSBox)
 
 ## Taking them
-The user plays the **GOG** DS1 (`D:\GOG Galaxy\Games\Dark Sun`, DOSBox 0.74-2.1), not the Steam copy. Ctrl+F5 in the DOSBox window saves `capture\dsun_NNN.png` there: 320x200, palette mode, the live VGA palette, so colours can be compared by index. Click into the window first; a key press while another window has focus is lost. Windows' own captures (Win+Alt+PrtScn) are scaled, blended and, with HDR on, darkened (brightest value 197): no use for colours.
+The user plays the **GOG** DS1 (`E:\games\Dark Sun`, DOSBox 0.74-2.1), not the Steam copy. Ctrl+F5 in the DOSBox window saves `capture\dsun_NNN.png` there: 320x200, palette mode, the live VGA palette, so colours can be compared by index. Click into the window first; a key press while another window has focus is lost. Windows' own captures (Win+Alt+PrtScn) are scaled, blended and, with HDR on, darkened (brightest value 197): no use for colours.
 
 ## Set of 2026-12-04
 Copied to `ref/captures/ds1-gog-2026-12-04/` (main checkout, not committed):

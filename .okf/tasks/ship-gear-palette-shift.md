@@ -3,12 +3,12 @@ type: task
 title: 'ship: cherry-pick GemRB #2649 (gear parts colour from their own stat bytes)'
 description: 'The merged upstream gear-palette fix (#2649, 282f8c040) is not on the ship branch yet; sprite3d-gear-steel-flag-drop dropped the port workaround, so ship-install shows rendered gear pale until it is cherry-picked.'
 status: draft
-task_state: open
+task_state: needs-user
 priority: 6
 size: S
 parent: sprite3d-gear-steel-flag-drop
-touches: []
-tags: [gemrb, ship, sprites]
+touches: [.okf/reference/gemrb-source-build.md]
+tags: [gemrb, ship, sprites, needs-quiet]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-10T00:00:00Z
@@ -26,3 +26,27 @@ Follow-up of [gear steel flag drop](/tasks/sprite3d-gear-steel-flag-drop.md); sa
 
 ## Done when
 `ship` carries a signed `-x` cherry-pick of `282f8c040`, `ship-install` is rebuilt with no GemRB running, both suites pass on it, `sprite3d_gear` (with the rendered BAMs) shows steel weapons/helmet and a brown shield grip, and "The ship build" in [Building GemRB from source](/reference/gemrb-source-build.md) lists it.
+
+## Progress (Claude worker, 2026-12-11)
+- `gemrb-wt\ship` = `2b85ebaa2` (on `8171d1e7e`): signed (`%G?` = G) `-x` cherry-pick of `282f8c040`. Conflicts resolved as in
+  `597cafa0d`: `CharAnimations.cpp` takes `PAL_WEAPON` / `unsigned()` (the same 6+/1- change); `gemrb/CMakeLists.txt` kept
+  as on `ship` and `tests/core/Test_CharAnimations.cpp` left out, since 0.9.5 has no `tests/core/LiveGameFixture.h`
+  (the commit body says so).
+- Built into a separate install (`gemrb-build\ship-gear-install`, `SOURCE.txt` = `2b85ebaa2`; removed after the check),
+  because 4 GemRB runs of other workers were using `ship-nogl-install` and `ship-install` is shared.
+- Re-rendered MPFB + sword, axe, shield, helmet (`render_sprites.py --body mpfb --gear sword,axe,shield,helmet`),
+  `sprite3d.py bam` + `install` into the worktree's game; `pilot/sprite3d_gear` on it (`DS_GEMRB=ship-gear-install`,
+  `DS_GEMRB_NOGL=`, `--video hidden --stale-ok`): exit 0, every expect ok (run `20261211-173439-sprite3d_gear`).
+  Shots match the "fixed" row of the earlier sheet: helmet and axe head grey steel, sword blade steel, shield and axe
+  haft brown. Sheet: `D:\Downloads\gemrb\dsport\work\review\ship-gear-palette-shift\gear-ship-gear.png`.
+
+## Open (needs a quiet machine)
+Workers never take `needs-quiet`, and the shared installs were in use. Left, in an interactive session with no GemRB
+and no workers running:
+1. `tools/gemrb_build.py D:\Downloads\gemrb\gemrb-wt\ship ship`, then the `ship-nogl` build with
+   `-DOPENGL_BACKEND=None` (as in [ship-dim-spoken-choices](/tasks/ship-dim-spoken-choices.md)); both `SOURCE.txt` =
+   `2b85ebaa2`.
+2. `harness.py --all` and `harness.py --all --ds2` on main's game.
+3. Add `2b85ebaa2` (#2649) to "The ship build" in [Building GemRB from source](/reference/gemrb-source-build.md).
+Question for the user: set this task back to `open` (as for ship-dim-spoken-choices) so an interactive session takes
+steps 1-3?

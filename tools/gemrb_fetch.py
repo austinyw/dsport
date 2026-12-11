@@ -10,13 +10,13 @@ No GemRB folder is ever written to.
   gemrb_fetch.py --selftest
 
 --archive takes an already downloaded release file instead of the network (it must match the pinned hash).
-Linux has no fetch. find() looks at PATH's gemrb (bin/ or Debian's games/), /usr/local, /usr, /opt/gemrb, and a
+On Linux (x86_64) the fetched release is the AppImage, unpacked with its own --appimage-extract (it needs the
+host's libasound.so.2 and libjack.so.0, which a desktop has). find() looks at PATH's gemrb (bin/ or Debian's games/), /usr/local, /usr, /opt/gemrb, and a
 GemRB AppImage the player has (~/Applications, ~/Downloads, ...): that one is unpacked with its own
 --appimage-extract into paths.user_data_dir()/gemrb/<its name> (the AppImage itself mounts at a random
 /tmp/.mount_* path, so a cfg cannot point at its data). Debian and Ubuntu's gemrb package lacks the demo
 data the build reads (stripped for its license), and a Flatpak (org.gemrb.gemrb) runs sandboxed without
-access to the game folder and sees its own files as /app: both are reported, not used. Otherwise the
-installer asks for a GemRB release (or --gemrb).
+access to the game folder and sees its own files as /app: both are reported, not used.
 """
 import argparse, glob, hashlib, os, platform, re, shutil, subprocess, sys, tempfile, urllib.error, urllib.request, \
     zipfile
@@ -36,6 +36,8 @@ ASSETS = {
                          '22b060e01bb4e2259cba57e8b96d1ae59383539fa66bfb32fb8368c3080d449a'),
         'macos-arm64': ('gemrb-macos-arm64-v0.9.5.zip', 18317327,
                         '4e3368b2e31cbd551faeb775d91c304db48f184b10492ef767623c3c8cf7cab2'),
+        'linux': ('gemrb-linux-v0.9.5.AppImage', 29215224,       # x86_64 only, as SourceForge offers no other
+                  '767e5a5b1540dd9e15455a4c2a8fc95eac83ec52134241dfcfba9557dee6b657'),
     },
 }
 VERSION_RE = re.compile(rb'GemRB core version v(\d+)\.(\d+)\.(\d+)([0-9A-Za-z.+-]*)')   # Interface.cpp's log line
@@ -135,20 +137,27 @@ def extract_appimage(image):
         return dest
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     with tempfile.TemporaryDirectory(dir=os.path.dirname(dest)) as tmp:
-        try:
-            subprocess.run([os.path.abspath(image), '--appimage-extract'], cwd=tmp, check=True,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
-        except (OSError, subprocess.SubprocessError) as e:
-            print(f'gemrb: could not unpack {image}: {e}')
-            return None
-        tree = os.path.join(tmp, 'squashfs-root')
-        if not os.path.isfile(os.path.join(tree, 'AppRun')):
-            print(f'gemrb: {image} unpacked without an AppRun; not a GemRB AppImage')
+        tree, err = _appimage_tree(image, tmp)
+        if not tree:
+            print(f'gemrb: {err}')
             return None
         shutil.rmtree(dest, ignore_errors=True)
         os.replace(tree, dest)
     print(f'gemrb: unpacked {image} into {dest}')
     return dest
+
+
+def _appimage_tree(image, tmp):
+    """Run the AppImage's own --appimage-extract in tmp: (its squashfs-root holding AppRun, None) or (None, why)."""
+    try:
+        subprocess.run([os.path.abspath(image), '--appimage-extract'], cwd=tmp, check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, f'could not unpack {image}: {e}'
+    tree = os.path.join(tmp, 'squashfs-root')
+    if not os.path.isfile(os.path.join(tree, 'AppRun')):
+        return None, f'{image} unpacked without an AppRun; not a GemRB AppImage'
+    return tree, None
 
 
 def flatpaks():
@@ -223,6 +232,8 @@ def fetch(version=RELEASE, archive=None, dest=None):
     Exits with a clear message when there is no asset for this platform, the download fails or the file differs."""
     key = platform_key()
     asset = ASSETS.get(version, {}).get(key)
+    if key == 'linux' and platform.machine().lower() not in ('x86_64', 'amd64'):
+        asset = None                       # the only Linux release is an x86_64 AppImage
     if not asset:
         sys.exit(f'gemrb: no GemRB {version} release this installer can unpack for {key}; ' + manual_hint(version))
     name, size, want = asset
@@ -247,9 +258,15 @@ def fetch(version=RELEASE, archive=None, dest=None):
         if (got_size, got) != (size, want):
             sys.exit(f'gemrb: {name} is {got_size} bytes, SHA-256 {got}, not the pinned {size} bytes, {want}: '
                      f'refused. ' + manual_hint(version))
-        unpacked = os.path.join(tmp, 'unpacked')
-        _unpack(f, unpacked)
-        root = _release_root(unpacked)
+        if key == 'linux':                # the AppImage unpacks itself (it mounts at a random path when run)
+            os.chmod(f, 0o755)
+            root, err = _appimage_tree(f, tmp)
+            if not root:
+                sys.exit(f'gemrb: {err}; ' + manual_hint(version))
+        else:
+            unpacked = os.path.join(tmp, 'unpacked')
+            _unpack(f, unpacked)
+            root = _release_root(unpacked)
         if os.path.exists(dest):         # replace only our own earlier fetch, never another GemRB install
             ours = os.path.normcase(os.path.abspath(os.path.join(paths.user_data_dir(), 'gemrb')))
             if os.path.normcase(os.path.dirname(os.path.abspath(dest))) != ours:

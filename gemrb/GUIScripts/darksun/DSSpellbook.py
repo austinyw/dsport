@@ -24,7 +24,7 @@ WIN_W, WIN_H = 700, 650
 MARGIN = 28
 SLOT_W = 68                           # a DSI icon (uimixui): frames up 0, pressed 1, selected 2, disabled 3
 EMPTY_ICON = 11100                    # DS1's empty slot box (the frame of the action icons)
-SPELL_ICON = 21000 - 1                # DS1 spell SPIN id n has ICON 21000 + n - 1 (ds1-default-party-powers-spells)
+SPELL_ICON = 21000 - 1                # spell SPIN id n has ICON 21000 + n - 1 in DS1 and DS2 (ds1-default-party-powers-spells, ds2-spellbook-icons)
 BTN, BTN_W, BTN_H = "DSSTBTN", 117, 25   # storeui.BTN: frames up 0, pressed 1, disabled 2
 LEVEL_W = 38                          # a level button (DSSTBTN narrowed)
 COLS = 9                              # slots per row
@@ -86,7 +86,7 @@ def SetupSlots(pc):
 
 def SetupPartySlots():
 	"""SetupSlots for every party member: at Game.EnterGame (a save from before the slots were set) and before a GUI
-	rest (DSMenuButtons, DSStore), so a level raised since (no level-up screen sets slots in the port yet) has its
+	rest (DSMenuButtons, DSStore), so a level raised outside DSLevelUp (whose Done sets them: a script, the console) has its
 	slots when the rest refills the memorised copies (task pc-spell-slots-chargen-levelup)."""
 	for pc in range(1, GemRB.GetPartySize() + 1):
 		raised = SetupSlots(pc)

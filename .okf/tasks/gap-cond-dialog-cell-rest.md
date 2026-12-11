@@ -3,7 +3,7 @@ type: task
 title: 'Translation gap: the remaining dialog cell tests (GETXY of other objects, computed bounds)'
 description: 'After gap-cond-event-cell-dialogs, 64 DS1 TODO lines still compare gname[1]/[2]: cells read by GETXY of a non-party object (gname[8]/[12]) and bounds computed from lnum (gname[1] < lnum[0] - 1).'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-cond-event-cell-dialogs
 priority: 5
 size: M

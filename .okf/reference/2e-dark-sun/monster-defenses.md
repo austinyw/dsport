@@ -88,6 +88,14 @@ The element bits are DS1's (poison 0x1, fire 0x2, cold 0x4, bludgeon 0x8, slash 
 - ovr28+0x1502–0x159C also rejects a spell that is one of the creature's own mode 0, 1 or 4 powers.
 - Codes 5, 8, 11, 13, 14, 16 and 18 have no mode-0 power. Code 15 is the race-12 NPC group (Elovan, Kell, Verini, ...).
 
+**Port of the attack byte** (task [ds2-monster-attack-powers](/tasks/ds2-monster-attack-powers.md), 2026-12-11): `spells.MONS` writes each power as `DSMN<id>.SPL` (innate, built into DS2's `projectl.ids`; `spells.write_mons`). Mode 0 (`spells.MONS_OWN`): the CRE memorises one copy (`actors.mons_powers`) and DS2's DSCOMBAT casts it before its spells (`dscombat.mons_blocks`; touch powers in reach, area powers with the area-spell aim check, Earth Tremor 293 centred on the caster). When DS2 itself uses a mode-0 power is not traced, so the port uses it once a fight. Modes 1-3 (`spells.MONS_ON_HIT`): the creature's natural weapon (`DN<dice><sides><bonus><code>`) carries the power's effects, each with the share of attacks of its attack indices as a probability (Air Drake: No Attacks on 29 % of hits, Cannot Move on 14 %; `actors.on_hit_effects`). Every creature with an on-hit code is unarmed. Kept or dropped:
+- Code 4's 292 and code 12's 301 have no damage and no condition: dropped. No creature has codes 4, 16 or 18.
+- Code 14's 303 is mode 2 only; its creatures (snakes, yuan-ti, Kartang, Traxiss) have one attack, which is mode 1, so DS2 never applies it either.
+- `DS:0x420E` is not traced: codes 1-3 take 287 (Cannot Move), and the Tarrasque (13) gets no 288.
+- Mode 4 (Magma Golem, 284): dropped. 284 has no damage or condition, and the routine reads the wrong creature's code.
+- Not traced, so simplified: Engulfed (288) holds for the fight, Suffocating (condition 100, Earth Drake 290) is only its 1d2, and Burning (297) is its 1d10 once.
+- Scenario `ds2_fire_drake_breath`.
+
 **Magic resistance: ovr28+0x16B5** `(slot, spell)`. MR = charrec +0x23 (signed byte). Then:
 1. +75 when byte 8 bit 0x1 of the slot's condition summary (`0x608:0x25`, a buffer at `[bp-0x12]`) is set and the spell record's +0x11 has a 0x26 bit (DS1's mind-effect flags).
 2. MR is halved when byte 7 bit 0x20 of that summary is set.
@@ -161,7 +169,7 @@ DS2 code = the special-defense byte (decoded in "DS2 codes in DS2.EXE" above). A
 | Giant Snake | nil (MM p1862) | no |
 | Jann | MR 20 % (MM p1398, fifth column) | yes |
 | Great Feyr, Greater Feyr | MR 40 %, unaffected by sunlight; invisibility (MM p1372) | no |
-| Beasthead Giant | desert giants resistant to all psionics; beasthead nil (MC p46) | only from a height (PHB p88) |
+| Beasthead Giant | desert giants resistant to all psionics: "may save versus spells to totally negate the effect"; beasthead stat block nil, but its text gives it "the same resistance to psionic powers that desert giants do" (MC p46). The port gives it nothing yet: GemRB has no per-attack save protection ([beasthead-giant-psionic-save](/tasks/beasthead-giant-psionic-save.md)) | only from a height (PHB p88) |
 | Dust devil | lesser air elemental (MC p40) | no |
 | Sundew | MM p1796 (plant) | no |
 | Psurlon | see DS1 (MC2 p83) | no |
@@ -185,7 +193,7 @@ All go in the CRE: header bytes, or effects in its effect list (`make_cre(effect
 | Fire, cold, electricity, acid | CRE 0x59 fire, 0x5A cold, 0x5B electricity, 0x5C acid, 0x5E magic fire, 0x5F magic cold |
 | Poison | opcode 0xAD PoisonResistanceModifier, or 0x65 Protection:Opcode on 0x19 (poison) |
 | Sleep, charm, hold, fear, death magic, level drain, disease | opcode 0x65 Protection:Opcode per opcode (names from `gemrb/override/effects.ids`: sleep 0x27 State:Helpless, charm 0x05, hold 0x6D/0xAF, fear 0x18 State:Panic, death 0x0D/0x37/0xD1, level drain 0xD8, disease 0x4E) |
-| Psionics | none built in: the port fakes psionics with SPLs ([Psionics](/gameplay/psionics.md)). Every psionic power SPL (`spells.spl`, game `psi`) has secondary type 14 (`spells.PSI_SECTYPE`, header 0x27; BG2 uses 1-13, GemRB reads 4 as "pierce"), and `actors.ds1_defenses` / `ds2_defenses` give DS1 types 2, 10, 12, 15, 23 and DS2 codes 2, 3, 11, 17 opcode 0xCD Protection:SecondaryType P2 14 (monster-psionic-immunity, 2026-12-11). GemRB checks it for every effect of a spell cast by someone else (`EffectQueue.cpp` "Resisted by usage/secondary type"), so a monster's own powers on itself still work. All or nothing: the rampager's DS1 50 % became full immunity (the 2e book's). Scenario `ds2_magma_golem_psionic_immunity` |
+| Psionics | none built in: the port fakes psionics with SPLs ([Psionics](/gameplay/psionics.md)). Every psionic power SPL (`spells.spl`, game `psi`) has secondary type 14 (`spells.PSI_SECTYPE`, header 0x27; BG2 uses 1-13, GemRB reads 4 as "pierce"), and `actors.ds1_defenses` / `ds2_defenses` give DS1 types 2, 10, 12, 15, 23 and DS2 codes 2, 3, 11, 17 opcode 0xCD Protection:SecondaryType P2 14 (monster-psionic-immunity, 2026-12-11), plus by name (`actors.PSI_IMMUNE_DS2_NAMES`) the Tarrasque and Bit o'Tarrasque, immune in the 2e book only (the user's call, monster-psionic-immunity-books; scenario `ds2_tarrasque_psionic_immunity`). GemRB checks it for every effect of a spell cast by someone else (`EffectQueue.cpp` "Resisted by usage/secondary type"), so a monster's own powers on itself still work. All or nothing: the rampager's DS1 50 % became full immunity (the 2e book's). Scenario `ds2_magma_golem_psionic_immunity` |
 | Regeneration | opcode 0x62 State:Regenerating (permanent, 3 hp per round) |
 | Spell immunity by caster level / caster class (obsidian golem) | none exact; 0x66 Protection:SpellLevel approximates "below 7 HD" by spell level |
 | Reflection of spells (tarrasque) | none for a 1-in-6 chance; 0xC5 Bounce:Projectile and 0xC7 Bounce:SpellLevel are all-or-nothing |
