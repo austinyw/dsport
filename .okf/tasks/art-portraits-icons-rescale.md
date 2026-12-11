@@ -6,7 +6,7 @@ status: draft
 task_state: open
 priority: 7
 size: M
-depends_on: [/tasks/art-upscale-trial.md]
+depends_on: [/tasks/art-upscale-trial.md, /tasks/art-upscale-choice.md]
 touches: [tools, tools/build_game.py]
 tags: [art]
 generated:

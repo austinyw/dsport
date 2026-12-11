@@ -23,7 +23,7 @@ Answer (2026-11-24): today the port uses only Python with Pillow and numpy (in `
 
 ## Tasks
 - [Phase 6: new art](/tasks/phase-6-art.md)
-- [art-upscale-trial](/tasks/art-upscale-trial.md)
+- [art-upscale-trial](/tasks/art-upscale-trial.md): done 2026-12-11. `tools/art_upscale.py` writes side-by-side sheets (nearest, bicubic, lanczos, scale3x, scale3x+smooth, SDXL for areas) to the main checkout's `build/art-trial/`. Scale3x wins on icons and UI; portraits need more than a free scaler (an ESRGAN model in ComfyUI is the next candidate); areas barely change. The pick: [art-upscale-choice](/tasks/art-upscale-choice.md).
 - [art-areas-rescale](/tasks/art-areas-rescale.md)
 - [art-portraits-icons-rescale](/tasks/art-portraits-icons-rescale.md)
 
