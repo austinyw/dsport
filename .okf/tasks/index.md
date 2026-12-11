@@ -6,13 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at b126beb7: **1374** untranslated GPL sites (no change since 5debc67e); 468 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 276, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at b126beb7: **4153** untranslated GPL sites (no change since 5debc67e); 1048 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 966, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 921 of 1140 tasks done (+50 done, +53 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
-
-## In progress
-
-* [Rules: level-up works for every DS class, multi-class and dual-class](rules-level-up-all-classes.md) - Level a PC of each DS class (fighter, gladiator, ranger, cleric, druid, preserver, thief, psionicist) and each multi-class combo through the real level-up screen, and fix what breaks. (P4, M)
+* **DS1** at a7b2cf53: **1374** untranslated GPL sites (no change since 1982a173); 468 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 276, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 1982a173: **4153** untranslated GPL sites (no change since b126beb7); 1048 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 966, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
+* **Progress**: 922 of 1140 tasks done (+51 done, +53 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -712,6 +708,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [record_dialog_starts fails under harness --all -j4 (ordered=False for the real click)](record-dialog-starts-parallel-flake.md) - The real click on DS318 records dialog_open ordered=False when four games run at once; alone it passes. (P4, S)
 * [Code and test audit of Claude/Opus work (Gemini/Antigravity only)](review-claude-work-gemini.md) - Gemini/Antigravity only — do not take in Claude Code/Opus. Audit code, commits, and harness scenarios written by Claude/Opus for bugs, sloppy or lazy implementations, and weak or misleading tests. (P4, M)
 * [Rules: audit every rule where DS1 and BG2 differ, and file what is missing](rules-ds-vs-bg2-audit.md) - Walk through each rules area (level-up, resting and healing, encumbrance, spell memorisation, XP sharing, death and raising, criticals, morale, surprise) and record what DS1 does, what BG2 does, what the port does now, and which way it should go. (P4, M)
+* [Rules: level-up works for every DS class, multi-class and dual-class](rules-level-up-all-classes.md) - Level a PC of each DS class (fighter, gladiator, ranger, cleric, druid, preserver, thief, psionicist) and each multi-class combo through the real level-up screen, and fix what breaks. (P4, M)
 * [Scenarios that walk the whole party onto a trigger cell: walk Player1 alone](scenario-party-move-onto-cell.md) - trap_request failed under load because move sent all four members to one 48x48 trigger cell and Player1 was crowded out, so Entered(Player1) never fired. Check move_trigger, place_effect and yes_no_exit for the same pattern. (P4, S)
 * [Scenarios on a pregen party](scenarios-on-pregens.md) - Harness scenarios still start with the demo protagonist (Player1 alone, human, class 155); move the default to a DS pregen so dialogs that test Race/Class see a real DS PC. (P4, M)
 * [Script round profile](script-round-profile.md) - Profile area/creature script rounds with Tracy in a busy area with no opening dialog; find the costly triggers. (P4, S)
