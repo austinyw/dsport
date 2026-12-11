@@ -1,9 +1,9 @@
 ---
 type: task
-title: 'Difficulty: gear degradation, build'
-description: 'Build the wood/bone/obsidian weapon and leather armour wear and breakage on Hard and Hideous with the design, chance and limit the user picks in difficulty-gear-degradation.'
+title: 'Difficulty: weapon breakage, build'
+description: 'Build the 2e Dark Sun weapon breakage rule on Hard and Hideous: a wood/bone/stone/obsidian melee weapon that hits for maximum damage breaks 1 time in 20 into Broken Weapon, with a log message, in DS1 and DS2.'
 status: draft
-task_state: proposed
+task_state: open
 parent: difficulty-gear-degradation
 priority: 5
 size: M
@@ -15,15 +15,21 @@ generated:
   at: 2026-12-11T00:00:00Z
 ---
 
-# Difficulty: gear degradation, build
+# Difficulty: weapon breakage, build
 
 ## Why
-[difficulty-gear-degradation](/tasks/difficulty-gear-degradation.md) found no native GemRB 0.9.5 route that fits the spec and put the design, the chance, the limit and what a broken item becomes to the user. This is the work once they answer.
+[difficulty-gear-degradation](/tasks/difficulty-gear-degradation.md) found the rule in the 2e Dark Sun books and the user settled the rest (2026-12-11). This is the work.
+
+## Spec (user, 2026-12-11; parent's "Answers" sections)
+- **Rule** (DS box set Rules Book p. 51, Revised Campaign Setting p. 54): a successful attack that inflicts maximum damage has a 5 % (1 on 1d20) chance to break the weapon.
+- **Levels**: Hard and Hideous (`DifficultyGT(3)`), the same chance on both; never on Easy or Balanced.
+- **Eligible**: melee weapons of wood, bone, stone or obsidian (DS1 IT1R material, DS2 OBJEX `'ALL '` +4 material), not magical (`items.py` `magic`), not unbreakable (DS2 breakage threshold 255). Same rules in DS1 and DS2.
+- **Never**: armour (left out), launchers (bows, slings, crossbows), thrown items and ammunition, magical or metal weapons.
+- **Result**: the weapon becomes the game's own Broken Weapon item (DS1 record 1210 / base type row 93; DS2 record 13999), and a message goes to the message log (e.g. "<name>'s bone club shatters!", new TLK string).
 
 ## Do
-- Read the answers in the parent's "Questions for the user" and its "Findings" (source evidence and the proposed design).
-- Tag the eligible items in `tools/items.py` (material, non-magical, per the user's eligibility answer) for DS1 and DS2.
-- Build the chosen mechanism (for the proposed one: the opcode 187 on-hit effect with the chance, the `DSWEAR` party script gated by `Difficulty(4)`/`Difficulty(5)`, the broken item or removal and the message), with the chance and limit in one table in the code.
+- Tag the eligible items in `tools/items.py` for DS1 and DS2; check the Broken Weapon ITM exists in both builds.
+- Mechanism (parent's "What this changes in the design"): an on-hit effect on each eligible weapon's melee header flags the wielder (opcode 187 LOCALS); a party script gated by `DifficultyGT(3)` rolls the break and swaps the equipped weapon for Broken Weapon with the message, clearing the flag on lower levels. GemRB can't see the damage roll, so the roll is the combined chance per hit, 1/20 x 1/(sides^dice), from one table in the code. A native route that sees the damage roll beats this if the 0.9.5 ship tree has one (check `gemrb-facts.md` first).
 
 ## Done when
-Scenario: on Hard an eligible weapon breaks after enough hits; on Balanced it never does; a magical or metal weapon never does; leather armour wears the same way. All scenarios pass.
+Scenario (with the chance forced high, or the roll stubbed through the table): on Hard an eligible melee weapon breaks into Broken Weapon and the log shows the message; on Balanced it never breaks; a magical, metal, launcher or thrown weapon never breaks. DS1 and DS2 both covered. All scenarios pass.
