@@ -1052,6 +1052,30 @@ def in_boxes(obj, dnf, geom):
     return simplify(('or', lits)) if lits else ('const', False)
 
 
+# Dialogs (DIALOG_CELLS, set by DialogBuilder.build) take no object rectangle: a cell test of the party (the
+# event cell of a talk or handler-started dialog, or GETXY(gname[5]) = the talker) reads a global DSC<axis>_<LT|GT|EQ>_<n> = 1 while Player1
+# stands in that half-plane / line of cells. The area scripts of the regions the dialog is spoken in keep it
+# current (driver.note_cells -> bafbuild.cell_blocks), so it holds when the dialog starts.
+DIALOG_CELLS = None                  # None outside dialogs; in one: True, or False when the builder fell back (CellsTooBig)
+PARTY_CELL = ('Player1', 'LastTalkedToBy')   # the party moves as one: these stand in the party's (Player1's) cell
+CELL_VAR = re.compile(r'\bDSC([XY])_(LT|GT|EQ)_(N?)(\d+)\b')
+_CELL_OPS = {'<': ('LT', 0), '<=': ('LT', 1), '>': ('GT', 0), '>=': ('GT', -1), '==': ('EQ', 0), '!=': ('EQ', 0)}
+
+
+def cell_var(axis, op, c):
+    """'cell[axis] op c' -> (global name, negated)."""
+    k, d = _CELL_OPS[op]
+    n = c + d
+    return f'DSC{"XY"[axis]}_{k}_{"N" if n < 0 else ""}{abs(n)}', op == '!='
+
+
+def cell_var_bounds(name):
+    """Global name from cell_var -> its box bounds [xmin, xmax, ymin, ymax] (None = open)."""
+    m = CELL_VAR.fullmatch(name)
+    axis, n = 'XY'.index(m.group(1)), (-1 if m.group(3) else 1) * int(m.group(4))
+    return axis_bounds(axis, {'LT': '<', 'GT': '>', 'EQ': '=='}[m.group(2)], n)[0]
+
+
 def _pos_cmp(l, op, r, env, chunk):
     """gname[1|2] (after GETXY of a known object) compared with a constant -> formula, else None."""
     for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
@@ -1059,6 +1083,32 @@ def _pos_cmp(l, op, r, env, chunk):
             c = static(b, env, chunk)
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
+            if isinstance(c, int) and DIALOG_CELLS and (env.get('getxy') or env.get('_reg_getxy')) in PARTY_CELL:
+                name, neg = cell_var(AXIS[a[2]], o, c)
+                lit = ('lit', f'Global("{name}","GLOBAL",1)')
+                return ('not', lit) if neg else lit
+    return None
+
+
+# ------------------------------------------------------------------ the party's region (gname[4])
+REGION_AREAS = {}                           # region id -> area resref (driver.Ctx)
+
+
+def _region_cmp(l, op, r, env, chunk):
+    """gname[4] (not static: a script or dialog several regions run) ==/!= a constant region -> the party's
+    area at run time, AreaCheckObject("<area>",Player1); else None. Not in dialogs: a dialog that tests
+    gname[4] (DS2 G2120001, == 61 / == 62 at its top) then forks its whole text per region, and merge_alts
+    spent over 20 minutes on it; there the test stays a TODO (gap-cond-dialog-cell-rest)."""
+    if DIALOG_CELLS is not None:
+        return None
+    for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
+        if a[0] == 'var' and a[1] == 'gname' and a[2] == REG_REGION and o in ('==', '!='):
+            c = static(b, env, chunk)
+            if not isinstance(c, int):
+                return None
+            area = REGION_AREAS.get(c)
+            f = ('lit', f'AreaCheckObject("{area}",Player1)') if area else ('const', False)
+            return f if o == '==' else ('not', f) if area else ('const', True)
     return None
 
 
@@ -1781,6 +1831,9 @@ def formula(e, env, chunk):
             money = _money_cmp(l, op, r, env, chunk)
             if money is not None:
                 return money
+            reg = _region_cmp(l, op, r, env, chunk)
+            if reg is not None:
+                return reg
             cls = _class_mask_cmp(l, op, r, env, chunk)
             if cls is not None:
                 return cls
@@ -2203,6 +2256,13 @@ def _to_triggers(f):
 MAX_CLAUSES = 64
 
 
+class CnfBudget(Exception):
+    """cnf() did more than CNF_WORK's limit of work (clause length squared, summed over norm() calls) (DialogBuilder.merge_alts on dialog cell tests)."""
+
+
+CNF_WORK = [0, None]              # [work, limit or None]: set around one cnf_ok() by merge_alts
+
+
 def cnf(f):
     """Simplified formula -> CNF clauses [[literal formula]] (OR over AND distributed; tautologies and
     subsumed clauses dropped). [] = always true; raises Untranslatable when it grows too big."""
@@ -2210,6 +2270,10 @@ def cnf(f):
         return x[1] if x[0] == 'not' else ('not', x)
 
     def norm(cs):
+        if CNF_WORK[1] is not None:                        # x | !x below is quadratic in the clause length
+            CNF_WORK[0] += sum(len(c) * len(c) for c in cs) + 1
+            if CNF_WORK[0] > CNF_WORK[1]:
+                raise CnfBudget()
         out = []
         for c in cs:
             c = list(dict.fromkeys(c))
