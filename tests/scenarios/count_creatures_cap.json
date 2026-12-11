@@ -1,0 +1,24 @@
+{
+  "name": "count_creatures_cap",
+  "about": "DS1 COUNT_CREATURES (REQUEST 20) only guards the engine's creature cap, so the port takes it as 0 (task gap-cond-engine-gnum). D1RG1E's init (MAS 30@0x01a9, GN095 == 255) calls GPL 200@0x05ad: gnum[95] = REQUEST(20) then `gnum[95] < 30` spawns six hostile gladiators (object 150) and adds 6; before, that body was skipped as an engine-computed condition. The init is run a second time in the settled area (DS_AREA reset): on the harness's arrival the init's queued actions (IncrementGlobal, CreateCreature) were lost while its instant SetGlobals stuck (task init-queue-lost-on-arrival). Also checks GlobalSubGlobal (action 412, emitted for `WORD -=(gnum[95], gnum[62])`) subtracts one global from another.",
+  "pre_globals": {"GF691": 1, "GN095": 255},
+  "start": {
+    "area": "D1RG1E",
+    "pos": [1704, 408],
+    "globals": {"DS_SUB_A": 10, "DS_SUB_B": 4}
+  },
+  "watch": ["GN095", "GN123", "DS_SUB_A"],
+  "timeout": 60,
+  "steps": [
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1030)", "timeout": 5000},
+    {"wait": 500},
+    {"do": "SetGlobal(\"GN095\",\"GLOBAL\",255)", "who": 1, "time": 100},
+    {"do": "SetGlobal(\"DS_AREA\",\"GLOBAL\",0)", "who": 1, "time": 100},
+    {"until": "Global(\"DS_AREA\",\"GLOBAL\",1030)", "timeout": 5000},
+    {"wait": 1000},
+    {"expect": "Global(\"GN095\",\"GLOBAL\",6)", "label": "GPL 200@0x05ad: count 0 + 6 spawned"},
+    {"expect": "InMyArea(\"DS150\")", "label": "GPL 200@0x05c8: the gladiators (object 150) were created"},
+    {"do": "GlobalSubGlobal(\"DS_SUB_A\",\"GLOBAL\",\"DS_SUB_B\",\"GLOBAL\")", "who": 1, "time": 300},
+    {"expect": "Global(\"DS_SUB_A\",\"GLOBAL\",6)", "label": "GlobalSubGlobal: 10 - 4 = 6"}
+  ]
+}
