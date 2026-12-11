@@ -1,0 +1,143 @@
+"""DS2's FLI cinematics -> Interplay MVE movies that a released GemRB plays (task ds2-area-transition-cinematics).
+
+DS2 plays n.FLI (320x200, 8-bit, palette per frame) with CD track n + 36 (/engine/ds2-cd-audio.md); GPL
+REQUEST(6, who, n) asks for 2-4 mid-game. GemRB has no FLI reader, but its MVEPlayer (8-bit Interplay MVE) is
+in every release, so each FLI is re-encoded as MVE, video only:
+  - 2x size (640x400: GemRB centres a movie without scaling) with opcode 0xC (one byte per 2x2 pixel square,
+    16 bytes per 8x8 block), 0xE for a one-colour block and 0x0 for a block unchanged since the last frame
+    (copied from the other back buffer: every frame sets the delta flag, so the buffers swap as in any MVE).
+    At most 4000 x 16 + 14 bytes per frame, inside MVEPlayer's 65000-byte segment limit.
+  - palette segments when the FLI's palette changes (6-bit, entries 0-254: MVEPlayer refuses 255, which it
+    keeps for subtitles; pixels of colour 255 take the nearest of the other 255).
+  - the frame time stretches the animation over its CD track, as DSUN.EXE runs it against the track position.
+The track plays beside the movie through mvesnd.2da's sound_override column (Interface::PlayMovie), from a copy
+of the OGG in override (D2FLS<n>.ogg; music/ is not a sound source).
+
+Written by build_ds2.extract: movies to bin/movies (Stage B copies them to the game's movies/, where GemRB
+looks), sounds and mvesnd.2da to bin/override. Standalone: fli2mve.py <in.FLI> <out.mve> [<seconds>].
+"""
+import os, struct, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gamedirs
+
+MOVIES = (2, 3, 4)                     # REQUEST(6, ..) in DS2's GPL (5.FLI: ds2-ending-cinematic)
+SIG = b'Interplay MVE File\x1a\x00\x1a\x00\x00\x01\x11\x33'
+SCALE = 2
+
+
+def movie_name(n: int) -> str:
+    return f'D2FLI{n}'
+
+
+def sound_name(n: int) -> str:
+    return f'D2FLS{n}'
+
+
+def ogg_seconds(path: str) -> float:
+    """Length of an Ogg Vorbis file: the last page's granule position / the identification header's rate."""
+    data = open(path, 'rb').read()
+    nseg = data[26]
+    ident = 27 + nseg
+    assert data[ident:ident + 7] == b'\x01vorbis', path
+    rate = struct.unpack_from('<I', data, ident + 12)[0]
+    last = data.rfind(b'OggS')
+    return struct.unpack_from('<q', data, last + 6)[0] / rate
+
+
+def _seg(kind: int, payload: bytes = b'', version: int = 0) -> bytes:
+    return struct.pack('<HBB', len(payload), kind, version) + payload
+
+
+def _chunk(kind: int, *segs: bytes) -> bytes:
+    body = b''.join(segs)
+    assert len(body) <= 0xFFFF, len(body)
+    return struct.pack('<HH', len(body), kind) + body
+
+
+def _frames(fli_path):
+    """Yield (pixels HxW uint8 with no 255, 255x3 palette bytes) per FLI frame."""
+    import numpy as np
+    from PIL import Image
+    im = Image.open(fli_path)
+    for i in range(im.n_frames):
+        im.seek(i)
+        pal = np.array(im.getpalette()[:768] + [0] * (768 - len(im.getpalette()[:768])), dtype=np.int32).reshape(256, 3)
+        px = np.array(im, dtype=np.uint8)
+        if (px == 255).any():
+            d = ((pal[:255] - pal[255]) ** 2).sum(axis=1)
+            px = np.where(px == 255, np.uint8(int(d.argmin())), px)
+        yield px, bytes((pal[:255] >> 2).astype(np.uint8).ravel())
+
+
+def encode(fli_path: str, out_path: str, seconds: float = None) -> dict:
+    """Write out_path; return dict(frames, us (per frame), size)."""
+    import numpy as np
+    from PIL import Image
+    im = Image.open(fli_path)
+    nfr, (w, h) = im.n_frames, im.size
+    us = int(round(seconds * 1e6 / nfr)) if seconds else int(im.info.get('duration', 100)) * 1000
+    im.close()
+    W, H = w * SCALE, h * SCALE
+    bw, bh = W // 8, H // 8
+    out = [SIG]
+    # video init first (ffmpeg's ipmovie demuxer insists; GemRB's Import takes the first two chunks in any order),
+    # then an empty audio init (no 0x03 opcode: a silent movie), else Import would decode frame 1 and the
+    # first DecodeFrame frame 2 over it
+    out.append(_chunk(2, _seg(0x02, struct.pack('<IH', us, 1)),                                # timer
+                      _seg(0x05, struct.pack('<HHHH', bw, bh, 1, 0), 2),                       # 8-bit buffers
+                      _seg(0x0A, struct.pack('<HHH', W, H, 0), 2), _seg(0x01)))                  # video mode
+    out.append(_chunk(0, _seg(0x01)))
+    prev_px, prev_pal = None, None
+    for px, pal in _frames(fli_path):
+        q = px.reshape(bh, 4, bw, 4).transpose(0, 2, 1, 3).reshape(bh * bw, 16)            # 4x4 source per block
+        if prev_px is None:
+            changed = np.ones(len(q), bool)
+        else:
+            changed = (q != prev_px).any(axis=1)
+        solid = (q == q[:, :1]).all(axis=1)
+        ops = np.where(~changed, 0x0, np.where(solid, 0xE, 0xC)).astype(np.uint8)
+        data = b''.join(bytes(q[k, :1]) if ops[k] == 0xE else bytes(q[k]) for k in np.nonzero(changed)[0])
+        cmap = bytes((ops[0::2] | (ops[1::2] << 4)).astype(np.uint8))
+        segs = [_seg(0x0C, struct.pack('<HH', 0, 255) + pal)] if pal != prev_pal else []
+        segs += [_seg(0x0F, cmap), _seg(0x11, bytes(12) + struct.pack('<H', 1) + data),
+                 _seg(0x07, struct.pack('<H', 0)), _seg(0x01)]
+        # one chunk per frame when it fits (a chunk's size is 16-bit); else the palette, then the map, alone
+        while sum(map(len, segs)) > 0xFFFF:
+            out.append(_chunk(3, segs.pop(0)))
+        out.append(_chunk(3, *segs))
+        prev_px, prev_pal = q, pal
+    out.append(_chunk(5, _seg(0x00)))
+    blob = b''.join(out)
+    open(out_path, 'wb').write(blob)
+    return dict(frames=nfr, us=us, size=len(blob), w=W, h=H)
+
+
+def ds2(ds2_dir: str, movies_dir: str, ovr: str) -> list:
+    """Write D2FLI<n>.mve (movies_dir), D2FLS<n>.ogg and mvesnd.2da (ovr) for MOVIES; return the names."""
+    import shutil
+    os.makedirs(movies_dir, exist_ok=True)
+    rows, done = [], []
+    for n in MOVIES:
+        fli = gamedirs.find(ds2_dir, f'{n}.FLI') or gamedirs.cd_file(ds2_dir, f'{n}.FLI')
+        ogg = gamedirs.cd_file(ds2_dir, f'MUSIC/Track{n + 36:02d}.ogg')
+        if not fli:
+            print(f'  fli2mve: no {n}.FLI in {ds2_dir}, skipped')
+            continue
+        info = encode(fli, os.path.join(movies_dir, movie_name(n) + '.mve'), ogg and ogg_seconds(ogg))
+        snd = '*'
+        if ogg:
+            shutil.copyfile(ogg, os.path.join(ovr, sound_name(n) + '.ogg'))
+            snd = sound_name(n)
+        rows.append(f'{movie_name(n):<10}{movie_name(n):<10}{snd}')
+        done.append(movie_name(n))
+        print(f"  {movie_name(n)}.mve: {info['frames']} frames x {info['us'] / 1000:.1f} ms, {info['size']} bytes"
+              f"{', track ' + str(n + 36) if ogg else ', no CD track'}")
+    with open(os.path.join(ovr, 'mvesnd.2da'), 'w', encoding='ascii', newline='\n') as f:
+        f.write('2DA V1.0\n*\n          override  sound_override\n' + ''.join(r + '\n' for r in rows))
+    return done
+
+
+if __name__ == '__main__':
+    a = sys.argv[1:]
+    print(encode(a[0], a[1], float(a[2]) if len(a) > 2 else None))
