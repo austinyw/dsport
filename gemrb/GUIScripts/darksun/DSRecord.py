@@ -68,19 +68,20 @@ def ClassRow(pc):
 
 def Classes(pc):
 	"""-> [(class name, level)], in the class row's order (IE_LEVEL, IE_LEVEL2, IE_LEVEL3, as chargen sets
-	them); a kit (the gladiator) names its class."""
+	them); a kit (the gladiator) names its class, also as a dual's old class (Cermak: Fighter -> Gladiator)."""
 	C = GemRB.LoadTable("classes")
 	row = ClassRow(pc)
 	levels = [GemRB.GetPlayerStat(pc, s) for s in (IE_LEVEL, IE_LEVEL2, IE_LEVEL3)]
 	members = row.split("_") if row and C.GetValue(row, "MULTI", GTV_INT) else [row]
+	kit = GUICommon.GetKitIndex(pc)
+	K = GemRB.LoadTable("kitlist") if kit else None
+	krow = K.GetRowName(kit) if K else None
 	out = []
 	for k, m in enumerate(members):
-		name = GemRB.GetString(C.GetValue(m, "NAME_REF", GTV_INT)) if m else "?"
-		out.append((name, levels[k] if k < 3 else 0))
-	kit = GUICommon.GetKitIndex(pc)
-	if kit and len(out) == 1:
-		K = GemRB.LoadTable("kitlist")
-		out[0] = (GemRB.GetString(K.GetValue(kit, 2, GTV_INT)), out[0][1])
+		ref = C.GetValue(m, "NAME_REF", GTV_INT) if m else 0
+		if K and m and C.GetValue(m, "ID", GTV_INT) == K.GetValue(krow, "CLASS", GTV_INT):
+			ref = K.GetValue(krow, "MIXED", GTV_INT)
+		out.append((GemRB.GetString(ref) if m else "?", levels[k] if k < 3 else 0))
 	return out
 
 
