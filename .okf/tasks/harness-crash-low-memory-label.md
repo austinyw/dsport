@@ -3,7 +3,7 @@ type: task
 title: 'Label harness crashes that coincide with a low-memory event'
 description: 'When gemrb.exe exits without a done event, check the System log for a Resource-Exhaustion-Detector 2004 event within 60 s and add "low commit" to the report and flaky.log.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-windowed-c0000409-parallel-crash
 priority: 4
 size: S

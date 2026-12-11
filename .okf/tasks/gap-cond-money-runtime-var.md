@@ -3,7 +3,7 @@ type: task
 title: 'Translation gap: party money compared with a variable set at runtime (from gname[10] or arithmetic)'
 description: 'Money tests against variables that are not constant-only (DS2 GPL 46/54/157/229/230; these were not in the parent task''s list) stay TODO after gap-cond-money-computed.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 4
 size: S
 parent: gap-cond-money-computed
