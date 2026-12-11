@@ -6,15 +6,14 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 5a6ff9a8: **1417** untranslated GPL sites (no change since 8d34a854); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 5a6ff9a8: **4231** untranslated GPL sites (no change since 8d34a854); 1079 conditions assumed true, 790 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
-* **Progress**: 886 of 1106 tasks done (+15 done, +19 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at a4a5d68e: **1417** untranslated GPL sites (no change since 5a6ff9a8); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at a4a5d68e: **4231** untranslated GPL sites (no change since 5a6ff9a8); 1079 conditions assumed true, 790 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
+* **Progress**: 887 of 1107 tasks done (+16 done, +20 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
 * [Suite: follow_order times out on FTNEAR under harness.py --all -j4](follow-order-flaky-under-load.md) - Mow does not reach the party within the UNTIL timeout when the full suite runs in parallel; the scenario passes alone. (P2, S)
 * [Area init: queued actions lost on the harness arrival (instant SetGlobals stick)](init-queue-lost-on-arrival.md) - On the first arrival in D1RG1E the init block set its instant SetGlobals (DS_AREA, GN095 = 0) but its queued actions (IncrementGlobal, CreateCreature x6) never ran; rerunning the init in the settled area works. Harness artefact or real play bug? (P3, S)
-* [Upstream: GameControl viewport follows its frame size](upstream-gamecontrol-viewport-follows-frame.md) - GameControl sizes its viewport only in the constructor, so a GameControl shrunk beside an overlay window (our portrait column) still clamps scrolling to the full screen width and hides the area edge. (P3, M)
 * [Turn on dimmed dialog replies in the port once a GemRB release has it](ds-dim-spoken-choices-enable.md) - When a GemRB release contains the #1245 change (GUIEnhancements bit 128, TA_LB_SPOKEN), add the bit to the GUIEnhancements value build_game.write_cfgs writes and the TA_LB_SPOKEN row to our override colors.2da. (P4, S)
 * [DS2: bafbuild unrolls sequential independent IFs into 2^N blocks (DS438/DS406..429)](ds2-bafbuild-sequential-if-unroll.md) - After instances.py factored out expanded actions (420 MB -> 57.3 MB across the 12 temple BCS), DS438 (10.1 MB), DS523 (6.6 MB), DS467 (5.1 MB) and DS406..429 (4.1 MB each) still have 3,300-5,000 IF blocks because bafbuild unrolls sequential independent IF Range(...) branches in GPL 123/245/246 into their full Cartesian product. (P4, M)
 * [DS2: share a handler tail between resume units (D2RG3E/3D/4400, DS438, DS562, D2RG32 BCS over 2 MB)](ds2-bcs-shared-tail-units.md) - DS438 (GPL 246 -> 245@0x04ed) has 138 resume units of ~34 blocks; each loop resume point re-walks the whole tail of GPL 245 with its splits. Cut at a join point that several units reach so the tail is one unit. (P4, M)
@@ -182,6 +181,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### upstream
+* [Push and open the PR: Upstream: GameControl viewport follows its frame size](upstream-gamecontrol-viewport-follows-frame-submit.md) - The user pushes pr-gamecontrol-viewport-size and opens the issue and PR prepared by upstream-gamecontrol-viewport-follows-frame; a short session records the links. (P3, XS, from upstream-gamecontrol-viewport-follows-frame)
 
 ### other
 * [Keys work while the map or inventory window is open](hotkeys-in-stock-windows.md) - Pass keymap keys from the stock WIN_TOP windows (area map, inventory) on to GameControl, so I/M/C/W... switch windows without a click in the game view first. (P6, S, from ui-hotkeys)
@@ -529,6 +531,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [PR #2596: round the logical pointer position (1 px drift per round trip)](upstream-fullscreen-cursor-rounding.md) - The --fg probe after review round 2 showed the pointer creeping 1 px up-left per fullscreen round trip: the logical point was truncated. Round it with std::lround, amend, rebuild, reprobe. (P3, XS)
 * [Push and open the PR: fullscreen cursor fix](upstream-fullscreen-cursor-submit.md) - The user checks the fix in-game, pushes pr-upstream-fullscreen-cursor and opens the issue and PR prepared by upstream-fullscreen-cursor; a short session records the links. (P3, XS)
 * [Window-position fix as its own PR (#2598 merged without it)](upstream-fullscreen-window-position-pr.md) - PR #2598 was merged with only the window-size commit. Put the window-position commit on a new branch from upstream master, retest, and draft a new issue and PR. (P3, S)
+* [Upstream: GameControl viewport follows its frame size](upstream-gamecontrol-viewport-follows-frame.md) - GameControl sizes its viewport only in the constructor, so a GameControl shrunk beside an overlay window (our portrait column) still clamps scrolling to the full screen width and hides the area edge. (P3, M)
 * [Offer a fix for Game::GetPC(slot, onlyAlive) to GemRB upstream](upstream-getpc-onlyalive.md) - GetPC(slot, true) also counts dead PCs down, so with a dead PC before a living one it returns the wrong PC or nullptr; PartyHasItem and other callers then crash (0xC0000005). Same code on master and 0.9.5. (P3, S)
 * [GetPC(onlyAlive): push the branch, open the GemRB issue and PR](upstream-getpc-onlyalive-submit.md) - User pushes pr-upstream-getpc-onlyalive to austinyw/gemrb and opens the issue, then the PR, from the drafts in pr-text; a short session checks them and records the links. (P3, XS)
 * [Upstream #2653 review: a GlobalTimer test suite (fades, shakes, frame hitches)](upstream-globaltimer-tests.md) - lynx (2026-12-07, PR #2653) asks for a systematic GlobalTimer test suite like the VFS one, on LiveGameFixture or a dedicated fixture. Write it upstream-ready: it must fail on master where #2653 fixes a bug and pass on the branch. (P3, M)
