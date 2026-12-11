@@ -3,7 +3,7 @@ type: task
 title: 'DS2: play 5.FLI with CD track 41 as the final cinematic'
 description: 'The original 1.10 has no in-game path to 5.FLI and its music (track 41). The user decided the DS2 port plays it as the ending cinematic, which is what its narration implies.'
 status: draft
-task_state: open
+task_state: done
 verify: [ds2_ending_movie]
 priority: 7
 size: M
@@ -42,6 +42,8 @@ Winning DS2 in the port plays `5.FLI` with track 41, and a scenario covers the t
 - `actions.py`: DS2 `REQUEST(19, who, 0, 1)` -> `TextScreen("D2CREDIT")`. `TextScreen.py`: `ENDINGS = ("D2CREDIT",)` is never skipped as an intro under `SkipIntroVideos`, and closing it quits to the start menu (else the translated block, whose GB03T0 timer is reset to 0, shows the credits again every tick).
 - `DSPsionics.Tick` raised `RuntimeError: No game loaded!` on every tick after any quit to the start menu (also the pause menu's Main menu): now caught (GemRB still logs one "Runtime Error" line per tick there).
 - Follow-ups: [ds2-ending-after-credits](/tasks/ds2-ending-after-credits.md) (5.FLI and the cards both show credits; main menu or keep playing: user's call). [ds2-ending-sequence](/tasks/ds2-ending-sequence.md) noted: its 2048 branch is done here.
+
+**Merge with main (2026-12-10, after finish refusal 1):** `pitfalls.md`: both sides appended entries, kept both. `translator-internals.md` REQUEST table: row 19 (GAME_OVER) now combines main's note (DS1's only death call, GPL 20's wrong riddle answer, is not reached by any translated path) with this task's DS2 won ending (`TextScreen("D2CREDIT")`); row 20 (COUNT_CREATURES) is main's (gap-cond-engine-gnum). No code conflict. Gate after the merge: DS1 14/14, DS2 13/13, finish precheck passed.
 
 ## Finish
 
