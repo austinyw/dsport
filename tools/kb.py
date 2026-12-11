@@ -460,6 +460,49 @@ def _levels(lines, start):
     return out
 
 
+BRIEF_SKIP = re.compile(r'(context|results?|findings|progress|outcome|log|history|notes|status|done)$', re.I)
+BRIEF_CHARS = 6000
+RESULT = re.compile(r'\*\*(result|outcome|findings|progress)\b', re.I)
+
+
+def task_brief(p, show=None):
+    """Lines `session.py start` prints for the claimed task (task-file-read-share, 2026-12-11: the worker's own
+    first whole read of its task file was 53% of task-file read tokens): the body without frontmatter and title,
+    with reference sections (Context, Result, Findings, ...) and anything past BRIEF_CHARS cut to a one-line
+    `kb.py --section` pointer. Verifier sections are always printed in full."""
+    lines = _read(p)
+    if not lines:
+        return []
+    show = show or _show(p)
+    start = _meta(lines)[2]
+    heads = sorted(i for i, lv in _levels(lines, start).items() if lv == 2)
+    bounds = [start] + heads + [len(lines)]
+    out, used = [f'TASK {show} (~{sum(len(s) + 1 for s in lines) // 4} tok whole; below is what to act on, '
+                 f'read a cut section only by its --section line, never the whole file)'], 0
+    for a, b in zip(bounds, bounds[1:]):
+        body = lines[a:b]
+        if a not in heads:                             # preamble: drop the # title line
+            body = [s for s in body if not s.startswith('# ')]
+            if not ''.join(body).strip():
+                continue
+        name = re.sub(r'\s*\(.*', '', lines[a].lstrip('#').strip()) if a in heads else ''
+        size = sum(len(s) + 1 for s in body)
+        verifier = name.lower().startswith('verifier')
+        if a in heads and not verifier and (BRIEF_SKIP.match(name) or used + size > BRIEF_CHARS):
+            out.append(f'{lines[a].strip()}  [{b - a} lines cut: tools/kb.py --section {show}:{a + 1}]')
+            continue
+        res = next((k for k, s in enumerate(body) if RESULT.match(s)), None)   # an inline **Result ...** log
+        if res is not None and not verifier:
+            out += [s for s in body[:res] if s.strip()]
+            out.append(f'{body[res][:60].strip()}...  [{len(body) - res} lines cut: '
+                       f'tools/kb.py --section {show}:{a + res + 1}]')
+            used += sum(len(s) + 1 for s in body[:res])
+            continue
+        used += size
+        out += [s for s in body if s.strip()]
+    return out
+
+
 def section(spec, heading=None, cap=SECTION_MAX, bullets=False, chars=SECTION_CHARS):
     """Lines to print for `--section PATH[:LINE] [HEADING]` (kb-section-reader). LINE (1-based) starts the window
     and it runs to the next heading of the same or higher level than the heading that holds LINE, so a READ FIRST
@@ -555,6 +598,14 @@ def selftest():
         check(_cmd(p, 13), '  (read: tools/kb.py --section %s:12)' % _show(p), 'READ FIRST command from the heading')
         check(section(p + ':99')[0].endswith('past the end (18 lines)'), True, 'past end')
         check(section(p, 'zzz')[0].startswith('no heading'), True, 'missing heading')
+        t = os.path.join(d, 't.md')
+        with open(t, 'w', encoding='utf-8') as f:
+            f.write('---\ntitle: T\n---\n# T\n**Opened:** x\n## Context\nc\n## Do\n- d\n## Done when\nw\n'
+                    '**Result (agent):** r\n- r2\n## Verifier\nv\n')
+        check(task_brief(t, 't.md')[1:], ['**Opened:** x', '## Context  [2 lines cut: tools/kb.py --section t.md:6]',
+                                          '## Do', '- d', '## Done when', 'w',
+                                          '**Result (agent):** r...  [2 lines cut: tools/kb.py --section t.md:12]',
+                                          '## Verifier', 'v'], 'task brief')
     facts = os.path.join(roots()['dsport'], 'engine', 'gemrb-facts.md')
     if os.path.isfile(facts):    # the PER_ENTRY gate on the real file (read-first-ui-mix-facts-misfire)
         check(entry_hit(facts, 'darksun override scenarios ui mix journal window frame'.split())[0], 0,
