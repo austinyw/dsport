@@ -1,13 +1,13 @@
 ---
 type: task
-title: 'Turn on dimmed dialog replies in the port once a GemRB release has it'
-description: 'When a GemRB release contains the #1245 change (GUIEnhancements bit 128, TA_LB_SPOKEN), add the bit to the GUIEnhancements value build_game.write_cfgs writes and the TA_LB_SPOKEN row to our override colors.2da.'
+title: 'Turn on dimmed dialog replies in the port'
+description: 'With #2675 on ship (ship-dim-spoken-choices), add bit 128 to the GUIEnhancements value build_game.write_cfgs writes and a TA_LB_SPOKEN tint row to our override colors.2da, with a scenario.'
 status: draft
-task_state: needs-user
+task_state: open
 parent: upstream-dim-spoken-dialog-choices
 priority: 4
 size: S
-depends_on: [/tasks/upstream-dim-spoken-dialog-choices-submit.md]
+depends_on: [/tasks/ship-dim-spoken-choices.md]
 touches: [tools/build_game.py, gemrb/override/colors.2da]
 tags: [dialog, gemrb]
 generated:
@@ -15,7 +15,7 @@ generated:
   at: 2026-12-10T12:00:00Z
 ---
 
-# Turn on dimmed dialog replies in the port once a GemRB release has it
+# Turn on dimmed dialog replies in the port
 
 ## Goal
 Dark Sun players see the dialog replies they already picked dimmed in "ask another question" loops.
@@ -25,14 +25,17 @@ The user wants this feature (2026-12-10) and decided the port turns it on in its
 [upstream-dim-spoken-dialog-choices](/tasks/upstream-dim-spoken-dialog-choices.md): off by default upstream, bit 128.
 
 ## Steps
-- Wait until a released GemRB has the change (players run a released GemRB, never our own build).
+- Needs [ship-dim-spoken-choices](/tasks/ship-dim-spoken-choices.md) first (the change on `ship-install`). On a released GemRB without it (0.9.5) both edits do nothing: bit 128 is unused and an extra `colors.2da` row is never looked up. Players get it once a GemRB release has #2675.
 - `build_game.write_cfgs`: add 128 to the `GUIEnhancements` value it writes (31 today).
-- `gemrb/override/colors.2da` ends at `EMPTYCONTAINER`: GemRB looks GUIColors up by row, so without a
-  `TA_LB_SPOKEN` row the dimmed replies come out ColorRed. Append the row with a dim shade that suits the DS orange
-  options (pick it against a screenshot).
+- `gemrb/override/colors.2da` ends at `EMPTYCONTAINER`: GemRB looks GUIColors up by name (`GameData::GetColor`), so without a
+  `TA_LB_SPOKEN` row the lookup gives ColorRed, which as a tint turns the dimmed replies red. Append the row: it is a
+  multiplier since #2675 round 2 (upstream default 0xb4b4b4ff, about 70%), so start there and check it against the DS
+  orange options in a screenshot.
 - A scenario: talk to an NPC with a reply loop, pick a looping reply, check the reply is dimmed when the node comes back.
 
 ## Blocked (2026-12-11)
 Claimed by a worker, but the first step's condition is not met: `gh pr view 2675 -R gemrb/gemrb` says state OPEN, mergedAt null, and the latest GemRB release is v0.9.5 (2026-03-23), which predates the PR. Nothing changed in the port (turning on bit 128 now would do nothing on a released GemRB, and we never ship our own build).
 
 Decided (user, 2026-12-11): it stays parked as needs-user until #2675 is merged and a GemRB release contains it; then set it back to open. Checked the same day: PR still open, no review, latest release v0.9.5.
+
+Reopened (user, 2026-12-11): don't wait for a release; pull the upstream change into `ship` first ([ship-dim-spoken-choices](/tasks/ship-dim-spoken-choices.md)), then do this.

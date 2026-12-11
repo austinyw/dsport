@@ -3,7 +3,7 @@ type: task
 title: 'Cap parallel Stage A build workers by free commit memory'
 description: 'Several build_ds2.py/build_game.py Stage A runs at once (8 pool workers of 0.8-1.8 GB each) exhaust the 96.7 GB commit limit and crash harness gemrb.exe runs with 0xC0000409.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-windowed-c0000409-parallel-crash
 priority: 3
 size: S

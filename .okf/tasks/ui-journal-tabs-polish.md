@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: journal tabs that show the open section, and a scrollbar'
 description: 'The journal tabs (BTNHOR) do not mark the open section and overhang to the left; the entry list has no scrollbar.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ui-journal-window
 priority: 7
 size: S
