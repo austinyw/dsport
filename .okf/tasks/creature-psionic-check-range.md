@@ -3,7 +3,7 @@ type: task
 title: 'Monster psionics: power check, half cost on a fail, and the range test'
 description: 'DSCOMBAT pays a monster power in full and walks into range; DS rolls the power check (d20 <= score, rank 1; a fail pays half and does nothing) and uses the draw only if the target is already within the power range.'
 status: draft
-task_state: open
+task_state: done
 parent: creature-psionic-use
 priority: 6
 size: S
@@ -50,3 +50,5 @@ Reopened by the user (2026-12-11 09:10): the gate failures came from the overnig
 ### Finish refusal 1 (2026-12-11)
 
 Reason: /index.md REFUSED conflict tools/actors.py REFUSED conflict tools/dscombat.py creature-psionic-check-range: merge conflict in .okf/tasks/index.md, tools/actors.py, tools/dscombat.py: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Auto-merging tools/actors.py CONFLICT (content): Merge conflict in tools/actors.py Auto-merging tools/dscombat.py CONFLICT (content): Merge conflict in tools/dscombat.py Automatic merge failed; fix conflicts and then commit the result.
+
+**Result (2026-12-11, after the finish conflict):** merged main again (1e600cb6; actors.py imports both dscombat and spells, the dscombat selftest keeps main's MONS power blocks and counts 2 blocks per psionic touch power); `session.py gate creature-psionic-check-range --build` passed DS1 17/17 and DS2 12/12 and printed "finish precheck passed".
