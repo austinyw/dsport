@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 5a6ff9a8: **1417** untranslated GPL sites (no change since 8d34a854); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 5a6ff9a8: **4231** untranslated GPL sites (no change since 8d34a854); 1079 conditions assumed true, 790 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
-* **Progress**: 887 of 1106 tasks done (+16 done, +19 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 888 of 1107 tasks done (+17 done, +20 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -38,7 +38,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Difficulty: wood, bone and obsidian weapons and leather armor degrade on Hard and Hideous](difficulty-gear-degradation.md) - On Hard and Hideous, non-magical wood/bone/obsidian weapons and leather armor get a small chance to degrade on use, and enough degradation breaks the item. (P5, L)
 * [Difficulty: smarter enemy tactics on Hard and Hideous](difficulty-tactical-ai.md) - Add difficulty-gated enemy combat behaviour: more tactical on Hard (focus wounded, keep casters back), much smarter and more careful on Hideous. (P5, L)
 * [Party death: give the port a working death screen and the original game-over rule](ds-party-death-screen.md) - GUIWORLD.DeathWindowEnd fails in the port (LoadWindow 17: "win cannot be null"), so the game pauses with no window after a party death; the port also ends the game on Player1's death (protagonist mode 1), which may not be what DS1/DS2 do. (P5, M)
-* [DS1: Hold Undead holds undead only](ds1-hold-undead-only.md) - DSSP032 Hold Undead holds any creature: the port does not mark undead CREs. DS1 holds undead only (record flags 0x4200). (P5, S)
 * [Joining NPCs: do they wield their weapons or the fist?](ds1-joining-npc-weapon-cache.md) - CreatePlayer pregens joined with every quick weapon slot on the fist (ds1-pc-attacks-per-round). Check NPCs that join the party mid-game (DS1/DS2 JoinParty) and creatures with a CRE weapon; fix in GUIScript, and propose an upstream GemRB fix if the engine path is the cause. (P5, S)
 * [DS1: quick weapon slots stay on the fist after arming a PC](ds1-quick-weapon-slots.md) - The DS1 pregen party starts unarmed and every QuickWeaponSlots entry is the fist (10/11); CreateItem into a weapon slot or EquipMostDamagingMelee did not change quick weapon 1, so the action bar melee/missile buttons cannot show a real weapon. (P5, S)
 * [DS1 rest side effects: cleric/druid cures and the poison hit on rest](ds1-rest-cures-poison.md) - DSUN.EXE's rest also cures conditions when the party has a cleric or druid of level 5+ (druid 7+ for poison) and hits a member who is poisoned when the rest starts for 1000 damage. The port's RestParty does neither. Check the poison hit more closely, then port the cures (and the hit if it holds). (P5, M)
@@ -183,6 +182,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
 
 ### other
+* [DS1: the other spell target filters (Hold/Charm Person, Dismissal, Haste/Slow sides)](ds1-spell-target-filters.md) - DSUN.EXE 80F5:1CF7 limits more spells than Hold Undead: Hold Person/Charm Person to races 1-7, Charm Person or Mammal also 12, Dismissal/Abjure race 14, Haste the caster side, Slow/Curse/Minor Malison the other side, Bless/Aid caster side with no enemy beside. The port applies them to anyone. (P4, M, from ds1-hold-undead-only)
 * [Keys work while the map or inventory window is open](hotkeys-in-stock-windows.md) - Pass keymap keys from the stock WIN_TOP windows (area map, inventory) on to GameControl, so I/M/C/W... switch windows without a click in the game view first. (P6, S, from ui-hotkeys)
 
 ## Done
@@ -749,6 +749,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Difficulty and monster to-hit: user choice](difficulty-tohit-choice.md) - Pick how harder difficulty makes monsters hit more often: recommended a difficulty-gated ToHitModifier spell from a shared monster script (+2 Hard, +4 Hideous), since no difflvls.2da row reaches enemy to-hit. (P5, S)
 * [Difficulty and monster to-hit: options](difficulty-tohit-options.md) - Find how harder difficulty settings can make monsters hit more often in GemRB 0.9.5 (difflvls.2da luck and damage, or a difficulty-gated script effect), with source evidence, and put the choice to the user. (P5, S)
 * [Dark Sun crashes on a GemRB master build](ds-on-gemrb-master.md) - On a build of upstream master (1900789bd) the port crashes with an access violation right after "[Actor]: Examining classes.2da" in SetupGame; it runs on 0.9.5. Find the cause, so the port survives the next GemRB release and upstream fixes can be tested in-game. (P5, M)
+* [DS1: Hold Undead holds undead only](ds1-hold-undead-only.md) - DSSP032 Hold Undead holds any creature: the port does not mark undead CREs. DS1 holds undead only (record flags 0x4200). (P5, S)
 * [DS1: scenarios for the scroll spells (summons, self buffs, Color Spray)](ds1-scroll-spell-scenarios.md) - The 18 scroll SPLs from ds1-scroll-spells-spl are checked by spells.py --selftest and the copyable-scroll step only; no scenario casts them in GemRB. (P5, M)
 * [DS1: convert the 18 scroll spells without an SPL so their scrolls can be copied](ds1-scroll-spells-spl.md) - Only Turn Pebble to Boulder (DSSP054) of the 19 DS1 wizard scroll spells has an SPL, so the other 18 scrolls stay plain items with no cast or learn header. Convert those spells in tools/spells.py. (P5, L)
 * [Check the starting party and its spells against the DS1 captures](ds1-starting-party-vs-captures.md) - The user captured the original DS1 default party (Gerakis, K'Ratchek, Cermak, Cilla): inventory, VIEW CHARACTER and USE spell lists. Compare the port's pregen party value by value and fix or file every difference. (P5, M)
