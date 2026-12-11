@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: wood, bone and obsidian weapons and leather armor degrade on Hard and Hideous'
 description: 'On Hard and Hideous, non-magical wood/bone/obsidian weapons and leather armor get a small chance to degrade on use, and enough degradation breaks the item.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: difficulty-settings
 priority: 5
 size: L
@@ -64,3 +64,10 @@ The user: the rules come from the 2e Dark Sun books; a broken weapon becomes a g
 1. **Armour**: the books have no armour breakage. Leave armour out (rule-book faithful), or keep leather armour breaking (disappears) as a house rule, and at what chance?
 2. **Bows and slings**: the book rule says "weapons"; with a bow or sling the max-damage hit comes from the arrow or stone, which is used up anyway. Launchers never break (recommended, matches "slings never break")?
 3. **Message**: none found in the data. Add one ("Your bone club shatters!", in the feedback log), or none?
+
+## Answers, round 2 (user, 2026-12-11)
+1. Armour never breaks: left out.
+2. Launchers never break, bows included: melee weapons only.
+3. Add a message in the message log when a weapon breaks (e.g. "<name>'s bone club shatters!").
+
+Result: answered; the work is [difficulty-gear-degradation-build](/tasks/difficulty-gear-degradation-build.md) (promoted to open). The title still says "and leather armor": the spec is weapons only.
