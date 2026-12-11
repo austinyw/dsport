@@ -1116,7 +1116,8 @@ def _region_cmp(l, op, r, env, chunk):
 REG_MONEY = 10                              # gname[10]: the party's money; CHANGE_MONEY = Give/TakePartyGold
 VAR_VALUES = {}                             # var_key -> frozenset of every constant it is ever SET to
                                             # (only variables written by constant SETs alone; scan_var_values)
-MAX_VAR_VALUES = 8                          # a computed money test branches on at most this many values
+MAX_VAR_VALUES = 24                         # a computed money test branches on at most this many values
+# (24: DS1 GPL 65 has 17, DS2 GPL 144 11; the negation stays linear through exclusive_cases)
 
 
 def scan_var_values(gpldata, field_types):
@@ -1163,13 +1164,11 @@ def scan_var_values(gpldata, field_types):
                     vals.add(x + d); todo.append(x + d)
             if len(vals) > MAX_CLOSURE:
                 bad.add(k)
-    STEPPED.clear(); STEPPED.update(k for k in steps if k not in bad)
     VAR_VALUES.clear()
     VAR_VALUES.update({k: frozenset(v) for k, v in seen.items() if k not in bad})
     return dict(VAR_VALUES)
 
 
-STEPPED = set()                             # variables with a guarded step (they may hold up to MAX_CLOSURE values)
 MAX_CLOSURE = 24                            # values a guarded `+=`/`-=` may add (scan_var_values)
 _CMP = {'>': int.__gt__, '>=': int.__ge__, '<': int.__lt__, '<=': int.__le__, '!=': int.__ne__}
 
@@ -1216,7 +1215,7 @@ def _money_cmp(l, op, r, env, chunk):
                 return None
             (k, v), = vs.items()
             vals = VAR_VALUES.get(k)
-            if k in env or not vals or len(vals) > (MAX_CLOSURE if k in STEPPED else MAX_VAR_VALUES):
+            if k in env or not vals or len(vals) > MAX_VAR_VALUES:
                 return None                 # a path value (OPAQUE, STALE, ...) or no small constant set
             name = var_name(v[1], v[2], chunk)
             pos, neg = [], []
