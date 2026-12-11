@@ -433,8 +433,9 @@ def psi_spl(sid, name_ref, desc_ref, game='ds1'):
     return bytes(s)
 
 
-def compile(src, ovr, template, strref, game='ds1'):
-    """Writes the CREs, DSBASE.CRE, all 34 psionic SPLs (stubs but spells.PSIONICS), DSPSION.2DA and pregen 2DAs into ovr."""
+def compile(src, ovr, template, strref, game='ds1', figures=None):
+    """Writes the CREs, DSBASE.CRE, all 34 psionic SPLs (stubs but spells.PSIONICS), DSPSION.2DA and pregen 2DAs into ovr.
+    figures: sprite3d.apply_pc_figures(), the rendered figures that replace a DS party figure in this build."""
     parties = read(src)
     R = Rules(ovr)
     assert parties, f'{src}: no parties'
@@ -451,7 +452,11 @@ def compile(src, ovr, template, strref, game='ds1'):
         for i, (m, f) in enumerate(zip(members, built[p - 1]), 1):
             m = dict(m, portrait=portrait(m, have, game))
             cre = f'DSPG{p}{i}'
-            open(os.path.join(ovr, cre + '.CRE'), 'wb').write(make_cre(template, m, f, strref(m['name']), cre))
+            b = bytearray(make_cre(template, m, f, strref(m['name']), cre))
+            if figures:                                     # the rendered figure, if the build has it
+                import sprite3d
+                sprite3d.set_pc_figure(b, figures)
+            open(os.path.join(ovr, cre + '.CRE'), 'wb').write(bytes(b))
             psi = learn[p - 1][i - 1] + ['*'] * (psi_max - len(learn[p - 1][i - 1]))
             mrow.append(f'P{p}M{i:<6}{p:<7}{cre:<10}{strref(describe(m, f, strref)):<10}{m.get("psp", 0):<5}' +
                         ''.join(f'{x:<9}' for x in psi))
