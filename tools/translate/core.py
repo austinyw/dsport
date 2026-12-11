@@ -349,10 +349,8 @@ def _clobber_walk(x, env):
             _clobber_walk(a, env)
         if n in REG_SETTING_CALLS and len(args) > REG_SETTING_CALLS[n]:
             b = unwrap(args[REG_SETTING_CALLS[n]])
-            oid = (b[1] if b[0] == 'name' else
-                   env.get(f'_regid{b[2]}') if b[0] == 'var' and b[1] == 'gname' else None)
-            ref = obj_ref(b, env, None) if b[0] in ('name', 'var') and (b[0] == 'name' or b[1] == 'gname') \
-                else None
+            oid = obj_id(b, env, None) if b[0] == 'name' or (b[0] == 'var' and b[1] == 'gname') else None
+            ref = f'"{obj_script_name(oid)}"' if oid is not None else None
             set_register(env, REG_OTHER, ref if oid is not None else None, oid)
         elif n not in REG_KEEPING_CALLS:
             for k in REG_CLOBBERED_BY_CALLS:
@@ -1545,6 +1543,8 @@ def field_obj(base, env):
     own = env.get('_owner')
     if k in (6, 7) and own:
         return ('id',) + own
+    if k == 7 and env.get('_click_gname7') and env.get('_click_owner') is not None:
+        return ('id', env['_click_owner'], False)         # LOOK/USE click: the clicked object, no creature
     if env.get(f'_reg{k}'):
         return ('ref', env[f'_reg{k}'])
     if k in GNAME_OBJECT:
@@ -2590,6 +2590,8 @@ def obj_id(e, env, chunk):
             return env['_usewith_item']
         if e[2] in (6, 7) and env and env.get('_owner'):
             return env['_owner'][0]
+        if e[2] == 7 and env and env.get('_click_gname7') and env.get('_click_owner') is not None:
+            return env['_click_owner']                 # LOOK/USE click handler: the clicked object (bafbuild)
     return None
 
 
