@@ -388,6 +388,39 @@ DS2_EFF = {1: 5, 3: 20, 8: 66, 13: 13, 14: 25, 17: 10, 18: 53, 25: 66, 30: 42, 4
            101: 70, 105: 59, 116: 9, 120: 66, 131: 65, 141: 68, 143: 68, 152: 22, 159: 22, 189: 16, 229: 65,
            230: 10, 231: 20, 23: 65, 37: 91, 63: 37, 64: 69, 76: 52}
 DS2_CONDITION_NAMES, DS2_CONDITION_FIRST, DS2_CONDITION_SIZE = 0x41B0B, 5, 31   # DS2 DSUN.EXE: 'Armor' is code 5
+# DS2 conditions the scripts put on, test and take off (REQUEST 23 ADD_CONDITION, 24 HAS_CONDITION, 40
+# REMOVE_CONDITION; task ds2-request-conditions). code: (effects of the add SPL DSCA<code>, cure opcodes of the
+# remove SPL DSCR<code>, the GemRB state bit (ie_stats.h) HAS_CONDITION tests, or None). The remove SPL also
+# clears the add SPL's own effects (opcode 321 RemoveEffectsByResource), so a script's Slowed (no IE cure opcode)
+# comes off too. No save: a script's condition always lands. The add's timer (REQUEST's b, ovr24+0x166F) is not
+# traced: GPL 99's chandelier "everlasting tomb" holds the member until the script frees it (until cured); fear
+# lasts a turn (GPL 322 has the monster FLEE too); the trap's poison (GPL 238) 1 HP a round for a turn.
+RPD_ROUNDS = 4          # opcode 25 mode: p1 HP each round (GemRB opcode_params.h)
+DS2_SCRIPT_COND = {
+    18: ([buff(161, 0, timing=1), buff(101, TURN, p2=24)], [], None),       # Brave: fear off, immune a turn
+    35: ([cond(24, TURN, None)], [161], 0x4),                               # Afraid: panic; STATE_PANIC
+    37: ([cond(76, 0, None, timing=1)], [77], 0x100000),                    # Feebleminded; STATE_FEEBLE
+    69: ([cond(175, 0, None, timing=1)], [162], 0x20),                      # Paralyzed: hold; STATE_HELPLESS
+    70: ([cond(134, 0, None, timing=1)], [43], 0x80),                       # Petrified; STATE_PETRIFIED
+    71: ([cond(25, TURN, None, p1=1, p2=RPD_ROUNDS)], [11], 0x4000),        # Poisoned; STATE_POISONED
+    91: ([cond(40, 0, None, timing=1)], [], 0x10000),                       # Slowed; STATE_SLOWED
+}
+REMOVE_BY_RES = 321
+
+
+def cond_res(code, add):
+    """the SPL that puts DS2 condition `code` on (add) or takes it off."""
+    return f'DSC{"A" if add else "R"}{code:03d}'
+
+
+def cond_spls():
+    """resref -> effects of the DS2 script condition SPLs (DS2_SCRIPT_COND)."""
+    out = {}
+    for code, (fx, cures, _bit) in DS2_SCRIPT_COND.items():
+        out[cond_res(code, True)] = fx
+        out[cond_res(code, False)] = [buff(op, 0, timing=1) for op in cures] + \
+            [dict(buff(REMOVE_BY_RES, 0, timing=1), res=cond_res(code, True))]
+    return out
 # DS2 area spells (circle area as the catalogue's; DS1's shapes for the DS1 spells). 'A': a circle that hits the
 # caster's allies only, the caster too (Bless, Haste).
 DS2_AREA = {37: ('B', 160), 28: ('B', 80), 44: ('B', 80), 84: ('B', 80), 94: ('B', 80), 106: ('B', 120),
@@ -892,6 +925,9 @@ def write(ovr, strref, game='ds1'):
                         summon_spl(sid, oid, strref(SPELLS[sid][0])))
         for name, fx in raise_spls().items():
             open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(strref(SPELLS[136][0]), fx, SPELLS[136][2]))
+    elif game == 'ds2':
+        for name, fx in cond_spls().items():
+            open(os.path.join(ovr, name + '.SPL'), 'wb').write(sub_spl(-1, fx, 1))
     open(os.path.join(ovr, FREE_RAISE + '.SPL'), 'wb').write(sub_spl(-1, FREE_RAISE_FX, 5))
     open(os.path.join(ovr, UNSUMMON_FLASH + '.bam'), 'wb').write(blank_bam())
     return len(table)
