@@ -3,7 +3,7 @@ type: task
 title: 'Rules: level-up works for every DS class, multi-class and dual-class'
 description: 'Level a PC of each DS class (fighter, gladiator, ranger, cleric, druid, preserver, thief, psionicist) and each multi-class combo through the real level-up screen, and fix what breaks.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: M
 depends_on: []
