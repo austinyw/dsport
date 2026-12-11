@@ -5,7 +5,7 @@ CRE names go through strings.tra: build() writes the CRE with no name, name_sour
 import json, os, re, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-import creature_spells, difficulty, doors, gpl, items, rules, sprites, paths
+import creature_spells, difficulty, doors, gpl, items, rules, spells, sprites, paths
 from ie import formats as F
 from vendor.ds1_parsers import rdff_entries
 from translate.actions import mind_script     # the AI script for the DS mind (combat record +0x1E)
@@ -314,6 +314,39 @@ def ds2_defenses(m):
     return resists, fx
 
 
+def mons_powers(m):
+    """CRE innate list for make_cre: a DS2 monster's mode-0 power (spells.MONS_OWN by special-attack code, combat
+    +0xE), one memorised copy that DSCOMBAT's DS2 power block casts once (task ds2-monster-attack-powers)."""
+    pid = spells.MONS_OWN.get(m.get('special_atk') or 0) if m else None
+    return [(spells.mons_resref(pid), 2, 0, 1)] if pid else []
+
+
+def on_hit_effects(m):
+    """(tag, names, packed effects) for the natural weapon of a DS2 monster whose special-attack code has on-hit
+    powers (spells.MONS_ON_HIT), or None. DS2 picks the power by attack index (the first: mode 1, the last:
+    mode 2, the others: mode 3); the port's one natural weapon gives each power the share of attacks of its
+    indices (their halves), as a probability range of each hit."""
+    code = (m or {}).get('special_atk') or 0
+    modes = spells.MONS_ON_HIT.get(code)
+    atk = [a for a in (m or {}).get('natural_attacks') or [] if a['halves'] and a['dice'] and a['sides']]
+    if not modes or not atk:
+        return None
+    total = sum(a['halves'] for a in atk)
+    share = {}
+    for i, a in enumerate(atk):
+        pid = modes.get(1 if i == 0 else 2 if i == len(atk) - 1 else 3)
+        if pid:
+            share[pid] = share.get(pid, 0) + a['halves']
+    fx, names, lo = [], [], 0
+    for pid, h in share.items():
+        hi = lo + round(100 * h / total) - 1
+        name, _kind, level, *_r, effects = spells.MONS[pid]
+        names.append(name)
+        fx += [spells.feature(dict(e, prob=(min(hi, 99), lo)), level) for e in effects(1)]
+        lo = hi + 1
+    return '0123456789ABCDEFGHIJK'[code], names, fx
+
+
 GEN_HUMANOID, GEN_UNDEAD = 1, 4   # GemRB general.ids HUMANOID / UNDEAD (CRE 0x271, effect match type 3)
 # a "person" for Charm Person and Hold Person: Dark Sun boxed set (tsr02400, PDF p92 Charm Person, p97 Hold Person)
 # "all PC races except thri-kreen" (plus belgoi, aarakocra, anakore, gith: none in DS1), the DS PC race codes 1-7
@@ -487,13 +520,16 @@ class ActorBuilder:
         hit_bonus = rules.WSPECIAL[stars.get(profs[0], 0)][0] if armed else 0
         weapon = None
         if atk and not armed and oid not in self.invisible:
-            weapon = (items.natural_weapon(self.out, self.strref, *atk[:3], self.naturals), items.WEAPON_WORD)
+            weapon = (items.natural_weapon(self.out, self.strref, *atk[:3], self.naturals,
+                                           on_hit_effects(m) if self.g.ds2 else None), items.WEAPON_WORD)
         # with a weapon, the character record's attacks per round (+0x2A); with none, the natural attacks' halves
         halves = (m.get('attacks_halves') if armed else (atk[3] if atk else 0)) or m.get('attacks_halves') or 2
         self.cre_names[cre_ref] = name
         # DS1 psionic set (record +0x46): its powers (innate) and the pool's init script (creature-psionic-use)
         psi = creature_spells.psionic_powers(m) if m and not self.g.ds2 and oid not in self.invisible else []
-        psi_init = self.psi_script(m) if psi else ''
+        if self.g.ds2 and oid not in self.invisible:
+            psi = mons_powers(m)      # the special-attack code's own power (ds2-monster-attack-powers)
+        psi_init = self.psi_script(m) if psi and not self.g.ds2 else ''
         resists, defenses = ({}, []) if oid in self.invisible else (ds2_defenses if self.g.ds2 else ds1_defenses)(m)
         cre = F.make_cre(self.template, -1, anim_id,                 # name strref: set_names (Stage B)
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,

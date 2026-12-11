@@ -1,0 +1,19 @@
+{
+  "name": "ds2_fire_drake_breath",
+  "about": "A DS2 Fire Drake breathes fire at the party (task ds2-monster-attack-powers). DS2.EXE ovr29+0x149 gives special-attack code 3 (combat +0xE) the catalogue's innate MONS291, 4d10 fire breath, save vs breath for half, a burst of 200. The DS2 build writes it as DSMN291.SPL (spells.MONS), the Fire Drake's CRE (D1C00547, allegiance 7, hostile) memorises one copy (actors.mons_powers) and DS2's DSCOMBAT power block casts it at the nearest enemy before any spell or attack, adding 1 to GLOBAL DSM291. Created 200 px from the party in D2RG32 (the new game's start), it breathes once (one copy a fight), and the party loses hit points.",
+  "game": "ds2",
+  "timeout": 90,
+  "steps": [
+    {"wait": 500},
+    {"expect": "AreaCheck(\"D2RG32\")", "label": "the new game starts in D2RG32"},
+    {"py": "import GemRB\nhp = sum(GemRB.GetPlayerStat(i, 0) for i in range(1, GemRB.GetPartySize() + 1))\nGemRB.SetGlobal('DSHPBEFORE', 'GLOBAL', hp)\nprint('DSHARNESS party hp before', hp)"},
+    {"do": "CreateCreatureObjectOffset(\"D1C00547\",Player1,[200.0])", "who": 1, "time": 1000},
+    {"expect": "Allegiance(\"DS547\",ENEMY)", "label": "the Fire Drake (D1C00547, attack code 3) is hostile"},
+    {"until": "GlobalGT(\"DSM291\",\"GLOBAL\",0)", "timeout": 30000},
+    {"wait": 2500},
+    {"shot": "ds2_fire_drake_breath"},
+    {"expect": "Global(\"DSM291\",\"GLOBAL\",1)", "label": "the Fire Drake breathed fire (DSMN291, its code-3 power) once"},
+    {"py": "import GemRB\nhp = sum(GemRB.GetPlayerStat(i, 0) for i in range(1, GemRB.GetPartySize() + 1))\nbefore = GemRB.GetGameVar('DSHPBEFORE')\nprint('DSHARNESS party hp after', hp, 'before', before)\nGemRB.SetGlobal('DSHPLOST', 'GLOBAL', before - hp)"},
+    {"expect": "GlobalGT(\"DSHPLOST\",\"GLOBAL\",0)", "label": "the party lost hit points"}
+  ]
+}

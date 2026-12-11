@@ -28,13 +28,13 @@ Games that should run on GemRB or serve as reference points for UI and rules ([P
 | Icewind Dale EE | `E:\SteamLibrary\steamapps\common\Icewind Dale Enhanced Edition` |
 | Baldur's Gate EE | `C:\Steam\steamapps\common\Baldur's Gate Enhanced Edition` |
 | Baldur's Gate II EE | `E:\SteamLibrary\steamapps\common\Baldur's Gate II Enhanced Edition` |
-| Icewind Dale (not EE) | `D:\GOG Galaxy\Games\Icewind Dale Complete` |
-| Icewind Dale 2 (not EE) | `D:\GOG Galaxy\Games\Icewind Dale 2` |
-| Baldur's Gate (not EE, GOG) | `D:\GOG Galaxy\Games\Baldurs Gate` |
-| Baldur's Gate II (not EE, GOG; BioWare's original engine) | `D:\GOG Galaxy\Games\Baldurs Gate 2` |
-| Planescape: Torment (not EE, GOG) | `D:\GOG Galaxy\Games\Planescape Torment` |
+| Icewind Dale (not EE) | `E:\games\Icewind Dale Complete` |
+| Icewind Dale 2 (not EE) | `E:\games\Icewind Dale 2` |
+| Baldur's Gate (not EE, GOG) | `E:\games\Baldurs Gate` |
+| Baldur's Gate II (not EE, GOG; BioWare's original engine) | `E:\games\Baldurs Gate 2` |
+| Planescape: Torment (not EE, GOG) | `E:\games\Planescape Torment` |
 
-All five classic games are GOG installs (each has a `goggame-*.info` and `CHITIN.KEY`). Upstream PRs are tested on every one of them that the change can reach (user, 2026-12-10).
+All five classic games are GOG installs (each has a `goggame-*.info` and `CHITIN.KEY`), moved by the user from `D:\GOG Galaxy\Games` to `E:\games` on 2026-12-11 (the empty folders left on D: hold no data; older test tools such as `tools/gemrb_viewport_size_test.py`, `gemrb_hotkey_unregister_test.py`, `gemrb_allpcsdead_iwd_test.py` and `gemrb_cutscene_fade_test.py` still name the old path). Upstream PRs are tested on every one of them that the change can reach (user, 2026-12-10).
 
 The IE games are local copies only: read them for reference (formats, UI layout, how BG2 handles a mechanic), never copy their data into the port.
 
