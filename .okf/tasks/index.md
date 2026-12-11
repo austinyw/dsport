@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 02251b3d: **1395** untranslated GPL sites (no change since 4d2d8d33); 473 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 347, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at c6662cc3: **4182** untranslated GPL sites (+1 since 2bb8e60c); 1052 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 762, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 913 of 1131 tasks done (+42 done, +44 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 914 of 1132 tasks done (+43 done, +45 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -58,7 +58,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Psionics: the psionic defence and the defence modes](psionics-psionic-defence.md) - DS1 rolls a psionic defence (Wis − 7, raised by a kept-up defence mode) before the save of every psionic-element attack (Domination, Psychic Crush, Ego Whip, Id Insinuation, Psionic Blast); the port has no defence step, and the five defence modes only set a scripting-state marker. (P5, M)
 * [Psionics: use a power from the action bar, with its PSP cost shown](psionics-use-ui.md) - Players need a way to use a PCs psionic powers in play: a BG2-style innate/special-abilities button listing the powers with their PSP cost, greyed when the PSPs are short. (P5, M)
 * [Monster psionics: power check, half cost on a fail, and the range test](creature-psionic-check-range.md) - DSCOMBAT pays a monster power in full and walks into range; DS rolls the power check (d20 <= score, rank 1; a fail pays half and does nothing) and uses the draw only if the target is already within the power range. (P6, S)
-* [Difficulty: enemy HP per level](difficulty-enemy-hp.md) - Scale non-party creatures' maximum HP by difficulty: slightly lower on Easy, slightly higher on Hard, higher again on Hideous. (P6, M)
 * [Difficulty: party hit and spell accuracy per level](difficulty-player-accuracy.md) - Give the party a to-hit bonus on Easy and a small malus on Hard and Hideous, and make enemy saves against party spells easier or harder to match. (P6, M)
 * [Thri-kreen PCs fight with their natural attacks (K'Ratchek 4x1D4+7, bite 1D4+8)](ds1-thrikreen-pc-natural-attacks.md) - DS1 shows K'Ratchek's claws as <4x1D4+7> and a bite <1D4+8>; monsters get DN* natural-attack ITMs but a thri-kreen PC fights with the generic fist. (P6, M)
 * [DS2 build: custom chargen creates DS2-level characters (7 single, 6 per class)](ds2-chargen-levels.md) - The shared darksun chargen (DSCharGen.py) creates DS1 characters (STARTXP: level 3 single-class, 2 per class multi). A DS2-created character starts at level 7 single-class, 6 per class multi-class. Make the DS2 game's chargen do that, keeping DS1's unchanged. (P6, M)
@@ -188,6 +187,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Audit the Continue() blocks queue_holds leaves alone (shared resets, ArmSets, handler dispatch)](instant-sets-unheld-blocks-audit.md) - GemRB runs an instant action at once on an empty queue; queue_holds only covers side/prefix blocks within one blocks_baf call. Check whether the shared-resets entry, ArmSets blocks or other units can change a variable a later block of the same script pass tests. (P3, S, from init-queue-lost-on-arrival)
 * [Music: apply the macOS FluidSynth check result](music-gm-macos-apply.md) - Once the user has run the macOS check of music-gm-macos, compare the Mac render against a Windows GeneralUser render, update README and the music concept, and add a Homebrew-prefix fallback to find_fluidsynth if the Mac build did not find fluidsynth. (P5, S, from music-gm-macos)
 * [Difficulty: play the chosen voice clip on each level change](difficulty-voice-cues-apply.md) - Once the user has picked the four clips in difficulty-voice-cues, convert them in the build and play the level's clip from DSPauseMenu.NextDifficulty, with an audio scenario. (P6, S, from difficulty-voice-cues)
+* [Difficulty: confirm enemy HP percentages](difficulty-enemy-hp-values.md) - The user picks the enemy max HP % per level; the build uses the proposed -10/0/+10/+25 % until then. (P7, S, from difficulty-enemy-hp)
 
 ## Done
 
@@ -920,6 +920,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Dialog continue button: Dark Sun art](dialog-continue-button-art.md) - Replace the demo continue/end dialog button with art in the Dark Sun style. (P6, S)
 * [Merge a sentence cut by a random switch](dialog-split-sentence-random.md) - A sentence printed in pieces around a RandomNum switch (G0220001 "Goodbye, and may your" + "boots be free of sand." / ...) is still one page per piece: flush_prefix keeps it on the cut page because menu_trans would keep only one case. (P6, M)
 * [Difficulty: which level the game starts at, and the damage suppression](difficulty-default-level.md) - The game starts at GemRB slider 3 (HARD = DS Hard: monsters +1 to-hit) and Suppress Extra Difficulty Damage cancels the +25/+50 % DMG values; the user picks the default level and whether the suppression goes. (P6, S)
+* [Difficulty: enemy HP per level](difficulty-enemy-hp.md) - Scale non-party creatures' maximum HP by difficulty: slightly lower on Easy, slightly higher on Hard, higher again on Hideous. (P6, M)
 * [Difficulty raises monster to-hit: build](difficulty-monster-tohit-build.md) - Build the user's choice: a ToHitModifier SPL per non-Balanced level (-1 Easy, +1 Hard, +3 Hideous) applied or removed by a shared DSDIFF.BCS in every monster CRE, and a difflvls.2da DMG row of -10/0/+25/+50 %. (P6, M)
 * [Prune dialog states nothing reaches](dlg-prune-orphan-states.md) - When merge_alts drops a contradictory alternative, the state it pointed to is still emitted: a trigger-less state no transition targets (DS1 G055014B s5). (P6, S)
 * [DS1 default party: AC 8 0 6 4 as the captures show](ds1-default-party-ac.md) - The port gives DS1's default party AC 10 10 10 10; DS1 shows 8 0 6 4 (Gerakis, K'Ratchek, Cermak, Cilla). Needs the DEX AC table, the thri-kreen's natural AC 5 and Cilla's worn piece. (P6, S)
