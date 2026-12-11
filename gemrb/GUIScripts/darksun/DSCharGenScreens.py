@@ -756,9 +756,23 @@ def ResetAlloc():
 	if A["mode"] not in ("proficiencies", "thief_skills"):
 		return
 	for it in A["items"]:
-		it["val"] = 0
+		it["val"] = it["min"]   # a level-up's rows start at the PC's current values
 	A["pool"] = A["total"]
 	_RedrawAlloc()
+
+
+def OpenLevelUpAlloc(mode, title, draft, items, total, pool, on_done):
+	"""The allocator for a level-up (DSLevelUp): `items` start at the PC's values (`min`), `total` new points,
+	`pool` of them still free. Done stores the rows into draft["profs"] / draft["skills"] as in chargen."""
+	A["items"] = items
+	A["total"] = total
+	A["pool"] = pool
+	A["stored"] = None
+	win = _OpenAllocBase(mode, title, draft, on_done, [("Reset", ResetAlloc)])
+	_RedrawAlloc()
+	win.Focus()
+	print("[DSCharGen] level-up %s open (%d of %d free)" % (mode, pool, total))
+	return win
 
 
 # ------------------------------------------------------------------ 4. Abilities
@@ -940,10 +954,10 @@ def _RedrawProficiencies():
 	RedrawAllocRows()
 
 	draft = A["draft"]
-	_, levels = Rules.GetStartingXPAndLevels(draft["class"])
+	levels = draft.get("levels") or Rules.GetStartingXPAndLevels(draft["class"])[1]
 	lv_str = "/".join(str(x) for x in levels)
 	win.GetControl(LBL + 1).SetText("Slots left: %d / %d" % (A["pool"], A["total"]))
-	win.GetControl(LBL + 2).SetText("Starting level: %s" % lv_str)
+	win.GetControl(LBL + 2).SetText("%s level: %s" % ("New" if draft.get("levelup") else "Starting", lv_str))
 
 	it = A["items"][A["sel"]]
 	lines = [
