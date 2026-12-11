@@ -3,7 +3,7 @@ type: task
 title: 'DS2 monster attack powers: breath, engulf and on-hit effects from the combat +0xE code'
 description: 'DS2.EXE maps the special-attack byte to innate MONS powers (drake breath, elemental engulf, mind blast, umber hulk confusion, on-hit paralysis/burning); give the DS2 CREs those powers.'
 status: draft
-task_state: open
+task_state: done
 parent: ds2-special-defense-decode
 priority: 5
 size: M
@@ -44,3 +44,5 @@ Every code with a creature in `extract/ds2/records/monsters.json` has its power 
 ### Finish refusal 1 (2026-12-11)
 
 Reason: REFUSED conflict tools/items.py ds2-monster-attack-powers: merge conflict in tools/items.py: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging tools/items.py CONFLICT (content): Merge conflict in tools/items.py Automatic merge failed; fix conflicts and then commit the result.
+
+Resolved (agent, 2026-12-11): `git merge main`; items.py and dscombat.py conflicted with main's line-ending churn and the aimed-cast tactics. The power blocks now follow `retreat_blocks()` (a fleeing creature runs before using a power), and selftest drops the old `SpellRES` count in favour of main's aimed-cast count (power blocks are removed from the text first). `dscombat.py --selftest` ok, DSCOMBAT.baf regenerated.
