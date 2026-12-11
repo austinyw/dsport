@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: conditions on engine-computed gnum and arithmetic between globals (72 sites)'
 description: 'gnum[95]/[85]/[52] hold values the engine computed (44 condition sites, 138 lines assumed true) and WORD+=/-= between globals is not expressible (28).'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: M
 depends_on: []
@@ -40,6 +40,8 @@ The group shrinks (before/after count from `tools/todo_summary.py ds1` in the re
 - Scenario `count_creatures_cap` (`--prove` OK: main FAIL, this build PASS). It reruns the init in the settled area, because on arrival the init's queued actions were lost: [init-queue-lost-on-arrival](/tasks/init-queue-lost-on-arrival.md), pitfall added.
 
 **Result (agent, 2026-12-10, after verifier fail 1):** main merged in (5f6b693a); `harness.py --all` then failed only `dialog_self_move` (182/183, also on the pre-merge branch): `AddGlobals("L157N00","GN060")` summed globals the translation never wrote (GPL 157@0x0be3 `gnum[60..62], gnum[4] = SEARCH(..)` count the party's spell components, OPAQUE), and the dropped `SetGlobal("L157N00",0)` left the target unstored, so Notaku's "sell spell components" reply showed with no components. Fix (8a425569, `actions._addsub`): var-var arithmetic only when neither global is OPAQUE/STALE/bits, a known target value is stored first, and the sum stays a runtime value (later tests read the global, not "assumed true"); otherwise "not expressible" as before. `todo_summary.py ds1` main -> branch: engine-computed gnum 40 -> 6, arithmetic not expressible 31 -> 12, all sites 1505 -> 1432. `dialog_self_move` and `count_creatures_cap` pass; `harness.py --all` 185/185 passed (893s) on 8a425569.
+
+**Result (agent, 2026-12-10, after finish refusal 1):** main merged again (d71a64a2); action.ids conflict: main's GiveObjectGoldGlobal keeps 411, GlobalSubGlobal moves to 412 (also in 	ools/gen_ids.py EXTRA_ACTIONS, and the docs/scenario text). Suite gate: see the gate receipt for 7c7e73a6+.
 
 ## Verifier
 
