@@ -1,6 +1,6 @@
 {
   "name": "count_creatures_cap",
-  "about": "DS1 COUNT_CREATURES (REQUEST 20) only guards the engine's creature cap, so the port takes it as 0 (task gap-cond-engine-gnum). D1RG1E's init (MAS 30@0x01a9, GN095 == 255) calls GPL 200@0x05ad: gnum[95] = REQUEST(20) then `gnum[95] < 30` spawns six hostile gladiators (object 150) and adds 6; before, that body was skipped as an engine-computed condition. The init is run a second time in the settled area (DS_AREA reset): on the harness's arrival the init's queued actions (IncrementGlobal, CreateCreature) were lost while its instant SetGlobals stuck (task init-queue-lost-on-arrival). Also checks GlobalSubGlobal (action 411, emitted for `WORD -=(gnum[95], gnum[62])`) subtracts one global from another.",
+  "about": "DS1 COUNT_CREATURES (REQUEST 20) only guards the engine's creature cap, so the port takes it as 0 (task gap-cond-engine-gnum). D1RG1E's init (MAS 30@0x01a9, GN095 == 255) calls GPL 200@0x05ad: gnum[95] = REQUEST(20) then `gnum[95] < 30` spawns six hostile gladiators (object 150) and adds 6; before, that body was skipped as an engine-computed condition. The init is run a second time in the settled area (DS_AREA reset): on the harness's arrival the init's queued actions (IncrementGlobal, CreateCreature) were lost while its instant SetGlobals stuck (task init-queue-lost-on-arrival). Also checks GlobalSubGlobal (action 412, emitted for `WORD -=(gnum[95], gnum[62])`) subtracts one global from another.",
   "pre_globals": {"GF691": 1, "GN095": 255},
   "start": {
     "area": "D1RG1E",

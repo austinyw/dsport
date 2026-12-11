@@ -3,11 +3,12 @@ type: task
 title: 'DSO: render its 18 MIDI tracks to WAV for listening'
 description: 'Render Dark Sun Online''s 18 GSEQ XMIDI tracks (new compositions, not DS1''s) to WAV through the existing tools/music.py FluidSynth route, into the gitignored extract/dso/music/, so the user can listen and judge them. Nothing is shipped.'
 status: draft
-task_state: open
+task_state: done
 priority: 7
 size: S
 depends_on: []
-touches: [tools/music.py, extract/dso]
+touches: [tools/dso_music.py, extract/dso]
+verify_none: a standalone reference tool that writes only gitignored extract/dso/music; tools/music.py and every game build input are unchanged
 tags: [dso, research, music]
 generated:
   by: claude-code/claude-opus-5-5
@@ -30,3 +31,6 @@ generated:
 
 ## Done when
 18 WAVs play in `extract/dso/music/`, and a DS1 build's music is unchanged.
+
+## Result (2026-12-10)
+New `tools/dso_music.py` (imports `music.py`, which is unchanged, so DS1 builds stay byte-identical) rendered all 18 DSO GSEQ tracks to `extract/dso/music/`: 18 `_whole` + 18 `_s1_loop` WAVs, all 44.1 kHz stereo 16-bit (checked with `wave`), 78.3-131.2 s each; `README.txt` lists length, peak and tick range per file. No track has XMIDI branch or loop markers, so each loop slice is the whole track with its tail folded. Track 1 peaks at 32766 (clips at the shared gain). Region-to-track mapping not found: DSO RESOURCE.GFF has no RDAT, no GPL script names music; the six PLYL entries are dumped raw in the README. Line added to `.okf/reference/dark-sun-online.md` (## Music). User: listen to `extract/dso/music/dso_tNN_whole.wav` when convenient; no decision is pending.
