@@ -3,7 +3,7 @@ type: task
 title: 'Harness: start GemRB in the build folder so a released GemRB on another drive runs'
 description: 'harness.py starts GemRB with cwd = the GemRB folder; released 0.9.5 then aborts ("Unable to create cache directory") when DS_OUT is on another drive. Start it in a folder on the cache drive instead.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 6
 size: S
 parent: installer-player-defaults

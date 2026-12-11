@@ -278,7 +278,8 @@ def ext_header(kind, location, rng, sides, dice, thac0, dmg_bonus, dmg_type, lau
                icon=b'', proj=None):
     """Extended header (0x38 bytes)."""
     if proj is None:
-        proj = 1 if kind == 1 else 2                         # 1 = no projectile, 2 = arrow
+        # 1 = no projectile; a missile fires the port's weapon projectile (projectl.ids value + 1), not row 1
+        proj = 1 if kind == 1 else spells.WEAPON_PRO[1] + 1
     h = struct.pack('<BBBB8sBBHBBBBhBBBBhHHHHHIH', kind, 0, location, 0, icon, 1 if kind != 4 else 1, 0,
                     max(1, rng), launcher, 0, 0, 0, thac0, sides, 0, dice, 0, dmg_bonus, dmg_type, nfeat, ifeat,
                     0, 0, flags, proj)
@@ -349,6 +350,39 @@ METAL = 4                                          # IT1R +8 material: 0 wooden,
 MATERIAL_DAMAGE = {0: -2, 1: -1, 2: -1, 3: -1}     # 6868:0489
 
 
+# Weapon breakage (difficulty-gear-degradation-build; DS box set Rules Book p. 51, Revised Campaign Setting p. 54): a
+# hit for maximum damage breaks a wood, bone, stone or obsidian weapon 1 time in 20. Hard and Hideous only. Eligible:
+# a non-magical melee weapon (equip bit 1, `is_melee`) of material 0-3 (the low six bits: DS1 clubs and staves carry
+# 128 = wood + bit 7, DS2's club 64; ref/opends object-formats.md has no meaning for bits 6-7), not DS2-unbreakable
+# (breakage 255), not Broken Weapon itself. Launchers, thrown items, ammunition and armour never break (user).
+# GemRB effects cannot see the damage roll, so each eligible melee header gets one on-hit effect, target self (the
+# wielder, Item::GetEffectBlock): opcode 282 SCRIPTINGSTATE<BREAK_STATE+1> = 1 for BREAK_FLAG_SECONDS. DSWeaponBreak.py
+# counts these effects per PC (GemRB.CountEffects, source = the weapon) and rolls 1 in BREAK_ROLL x sides^dice per hit.
+BREAKABLE_MATERIALS = (0, 1, 2, 3)                 # wooden, bone, stone, obsidian
+BREAK_STATE = 9                                    # SCRIPTINGSTATE10 (spells.PSI_MARK uses 0-5)
+BREAK_FLAG_SECONDS = 3
+BREAK_ROLL = 20                                    # 1 on 1d20
+BROKEN_WEAPON = {False: 1210, True: 13999}         # ds2 -> the game's Broken Weapon record
+BREAK_TABLE = 'dsbreak'
+BREAK_MESSAGE = "<DSBRKPC>'s <DSBRKITEM> shatters!"
+
+
+def breakable(bt, rec, ds2):
+    """True for a weapon the breakage rule covers (see BREAKABLE_MATERIALS)."""
+    return (bt.equip & 0x01 and is_melee(bt) and bt.material & 0x3F in BREAKABLE_MATERIALS
+            and not (rec['special'] == 6 or rec['bonus'] > 0) and getattr(bt, 'breakage', 0) != 0xFF
+            and rec['item_index'] not in BROKEN_WEAPON_TYPES[ds2])
+
+
+# base types named "Broken Weapon": DS1 IT1R rows 107 (record 1210) and 93 (13000), DS2 OBJEX row 21 (13999)
+BROKEN_WEAPON_TYPES = {False: (93, 107), True: (21,)}
+
+
+def break_odds(bt):
+    """N of the 1-in-N chance per hit: 1 in 20 of a maximum-damage hit, which is 1 in sides^dice."""
+    return BREAK_ROLL * bt.sides ** bt.dice
+
+
 def material_damage(bt):
     """DS1's damage penalty of a non-metal weapon (6868:0489, keyed on the exact IT1R material byte: clubs and
     staves carry 128 and get none). Captures 009/012: Gerakis's long sword 1.5x1D8+11 beside his club +12 at
@@ -404,6 +438,8 @@ def convert(game, records, out_dir, strref):
     types = base_types(game)
     o = game.objex
     done, icons, rows = {}, set(), []
+    ds2 = bool(getattr(game, 'ds2', False))
+    breaks = {}                                              # breakable weapon resref -> 1-in-N per hit
     for rec in records:
         bt = types[rec['item_index']] if 0 <= rec['item_index'] < len(types) else None
         if bt is None or bt.scenery:
@@ -449,7 +485,10 @@ def convert(game, records, out_dir, strref):
                 kind, rng, eflags = 1, 1, 1                  # melee; add strength bonus
             ex = ext_header(kind, 1, rng, bt.sides, bt.dice, bonus, dmg, dmg_type,
                             launcher if kind == 2 else 0, eflags, icon=F.resref(icon))
-            exts.append((ex, []))
+            brk = kind == 1 and breakable(bt, rec, ds2)
+            exts.append((ex, [effect(282, 1, BREAK_STATE, timing=0, duration=BREAK_FLAG_SECONDS)] if brk else []))
+            if brk:
+                breaks[itm_name(rdff)] = break_odds(bt)
             if bt.equip & 0x11 == 0x11 and bt.placement == 5:   # melee weapon that can also be thrown
                 exts.append((ext_header(2, 1, max(bt.range, 6), bt.sides, bt.dice, bonus, dmg, dmg_type,
                                         0, 1, icon=F.resref(icon)), []))
@@ -481,4 +520,15 @@ def convert(game, records, out_dir, strref):
     for res, idx, legal, special, value, name in rows:
         lines.append(f'{res:<10}{idx:<11}{legal:<11}{special:<11}{value:<11}{name.replace(" ", "_") or "*"}')
     open(os.path.join(out_dir, 'dsitems.2da'), 'w').write('\n'.join(lines) + '\n')
+    write_break_table(out_dir, breaks, done[BROKEN_WEAPON[ds2]], strref(BREAK_MESSAGE))
     return done, len(icons)
+
+
+def write_break_table(out_dir, breaks, broken, msg_ref):
+    """dsbreak.2da for DSWeaponBreak.py: one row per breakable weapon (ODDS = N of 1 in N per hit), then the
+    rows BROKEN (the Broken Weapon resref) and MESSAGE (the TLK string, tokens DSBRKPC and DSBRKITEM)."""
+    assert breaks, 'no breakable weapons'
+    lines = ['2DA V1.0', '*', ' ' * 10 + 'ODDS']
+    lines += [f'{res:<10}{n}' for res, n in sorted(breaks.items())]
+    lines += [f'{"BROKEN":<10}{broken}', f'{"MESSAGE":<10}{msg_ref}']
+    open(os.path.join(out_dir, BREAK_TABLE + '.2da'), 'w', newline='\n').write('\n'.join(lines) + '\n')

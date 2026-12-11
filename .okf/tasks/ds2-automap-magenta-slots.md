@@ -3,7 +3,7 @@ type: task
 title: 'Find what fills the magenta slots of DS2 region palettes (D2RG3D automap pictures)'
 description: 'D2RG3D''s PAL is magenta in 48..55 and 80..93, and its automap pictures 21625/21626/21650/21651 use 48..55, so the port draws magenta there; find the runtime source of those colours.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 8
 size: S
 parent: ds2-automap-capture-check

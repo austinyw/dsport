@@ -3,7 +3,7 @@ type: task
 title: 'Frozen installer: run it on a Windows account that never had Python'
 description: 'Run build/release/dsport-installer-windows/install.exe on a clean Windows user account or VM with no Python installed, convert DS1 and DS2 and start both games.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: S
 parent: installer-standalone-exe

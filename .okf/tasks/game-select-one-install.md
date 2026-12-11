@@ -3,7 +3,7 @@ type: task
 title: 'One install for both games: build DS1 and DS2 into one game folder'
 description: 'Build DS1 and DS2 into a single GemRB game folder (one dialog.tlk, one chitin.key, one override) with clashing resrefs namespaced, so one launch can offer either game; prerequisite of the start-menu game choice.'
 status: draft
-task_state: needs-user
+task_state: rejected
 priority: 6
 size: L
 depends_on: []
@@ -46,6 +46,12 @@ One game folder holds both games; DS1 and DS2 suites pass on it (`harness.py --a
 
 **Split** (step 6 said to split large steps; each is L or M): [ds2-resref-namespace](/tasks/ds2-resref-namespace.md) (L), [one-install-tlk-merge](/tasks/one-install-tlk-merge.md) (M), [one-install-game-tables](/tasks/one-install-game-tables.md) (M, steps 4-5), [one-install-build-harness](/tasks/one-install-build-harness.md) (M, step 6; its Done-when is this task's). All filed `proposed`.
 
+## On hold (user, 2026-12-10)
+The user is holding off on the one-install plan: neither the split nor the design is accepted yet. The four split tasks are moved back to `proposed` so no worker starts them.
+
 ## Open questions (user)
 1. Promote the four split tasks (or reject the plan)? This task stays unfinished until `one-install-build-harness` lands; it could then be closed as an umbrella.
 2. Design choices to confirm before the namespace work starts: DS1 resrefs stay unchanged and DS2 takes a `D2` form (breaks existing DS2 test saves, keeps DS1 saves); DS2 runs as GemRB's expansion play mode (`PlayMode` 2) from one shared `darksun.gam`, with its start state set by its master script; DS2 strrefs start at a fixed base (proposed 100000) so DS1 string growth never shifts them; saves in `save` vs `save2`.
+
+## Rejected (user, 2026-12-11)
+The goal is 8 games (DS1, DS2 and the six of `2e pdfs/adventure-series.md`). The user: if 8 in one install needs hacks, each game stays its own game folder, nothing merged. It would: the actor rules tables (`xpcap`, `clskills`, ...) load once per run (`InitActorTables`, `core/Scriptable/Actor.cpp:270-275`), and the eight level caps differ (9, 15, 13, 13, 18, 10, 11, 8), so one install needs a shared table plus scripted caps; PlayMode 2 only gives two slots; every game would need its own resref prefix and TLK base. Instead: [installer-all-games](/tasks/installer-all-games.md) builds one folder per game found.

@@ -3,7 +3,7 @@ type: task
 title: 'Region palette cycles in static actor sprites'
 description: 'Static DS1 actor sprites cycle only the fire ramp 240-248; the region RDAT ranges (224-239) and the boot 1-15 bands stand still on them.'
 status: draft
-task_state: proposed
+task_state: open
 parent: palette-cycling-224-239
 priority: 8
 size: M

@@ -3,7 +3,7 @@ type: task
 title: 'Monster psionics: power check, half cost on a fail, and the range test'
 description: 'DSCOMBAT pays a monster power in full and walks into range; DS rolls the power check (d20 <= score, rank 1; a fail pays half and does nothing) and uses the draw only if the target is already within the power range.'
 status: draft
-task_state: proposed
+task_state: open
 parent: creature-psionic-use
 priority: 6
 size: S

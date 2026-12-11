@@ -4,7 +4,7 @@ title: 'Rendered sprites: put the BAMs in the build by the chosen route'
 description: 'After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install.'
 status: draft
 task_state: needs-user
-priority: 5
+priority: 10
 size: M
 depends_on: [/tasks/sprite3d-build-integration.md, /tasks/sprite3d-build-avatars.md]
 touches: [tools/build_game.py, tools/sprite3d.py, tools/paths.py]

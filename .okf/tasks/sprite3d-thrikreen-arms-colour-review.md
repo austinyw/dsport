@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: look at the long-armed orange thri-kreen shots'
 description: 'The user looks at the thri-kreen with long gangly arms, a short abdomen and orange chitin in work/review/sprite3d-thrikreen-arms-colour/ and says whether it still reads as a grasshopper, or what to change.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: sprite3d-thrikreen-arms-colour
 priority: 5
 size: S
@@ -30,3 +30,6 @@ Questions:
 1. Does it still read as a grasshopper? If yes, what part (head, legs, abdomen, posture)?
 2. Is the orange right, or should it be more sandy-yellow / more red-brown? (Rows 88/89 are ours, any ramp is possible.)
 3. Arms: long enough? Should they splay out more from the body?
+
+## Answer (user, 2026-12-10)
+"Good enough for now." The long arms, short abdomen and orange chitin stand as they are. The figure is not called final, so [sprite3d-build-route](/tasks/sprite3d-build-route.md) keeps waiting.

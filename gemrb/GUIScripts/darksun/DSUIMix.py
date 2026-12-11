@@ -29,6 +29,20 @@ RIM = 24                      # uimixui.RIM: the stone's rim on screen
 BG_SIZES = ((400, 1600), (3840, 400), (1024, 768), (1600, 1200), (3840, 1600))
 KITS = {"stone": "DSUS"}      # uimixui.PREFIX per panel kind
 FRAME_IDS = (9000, 9001, 9002)  # the right rim, bottom rim and corner buttons
+# The window IDs of the runtime-built DS windows, all in one place: GemRB registers a window's ID once
+# (ScriptEngine::RegisterScriptingRef), so a second window with an ID that is up fails to open
+# (task ui-window-id-clash-79: DSRecord, DSSpellbook and DSABIL all used 79). 0 is LoadScreen, 61 TextScreen,
+# 77 ui_mix_art's test window. Take a new window's ID from here and add it.
+WINDOW_IDS = {
+	"PORTWIN": 78,          # DSPortraitColumn
+	"WIN_REC": 79,          # DSRecord
+	"DSMENU": 80,           # DSMenuButtons
+	"PORTTAB": 81,          # DSPortraitColumn's show tab
+	"DSABIL": 82,           # DSActionBar's abilities chooser
+	"WIN_SPELLBOOK": 83,    # DSSpellbook
+	"DSKEYS": 84,           # DSHotkeys' key list
+}
+SLOT_BOX = 11100                 # DS1's empty slot box ICON (LabelledBox)
 PORTRAIT_FRAME = "DSUPFRM"
 
 
@@ -39,7 +53,7 @@ def PortraitFrameSize():
 	return (73, 73) if GemRB.HasResource("D2RG01", RES_ARE) else (96, 94)
 # the UI-mix modules (one per UI task); Install() runs those present, in this order
 UI_MODULES = ("DSPortraitColumn", "DSMenuButtons", "DSActionBar", "DSJournal", "DSMapWindow", "DSRecord",
-              "DSSpellbook")
+              "DSSpellbook", "DSHotkeys")   # DSHotkeys after DSActionBar: it binds the bar's F keys
 
 
 def Background(w, h, kind="stone"):
@@ -96,6 +110,20 @@ def Icon(btn, icon):
 		return False
 	btn.SetSprites("DSI%d" % icon, 0, 0, 1, 2, 3)
 	return True
+
+
+def LabelledBox(win, cid, box_cid, x, y, w, h, label):
+	"""DS1's empty slot box (ICON 11100) with `label`, as button `cid` of `win`. -> that button.
+	The box is hollow, and Button::HitTest misses a click on a transparent pixel of a picture-less button's
+	up frame, so the box goes on an event-ignoring button `box_cid` under a picture-less one that takes
+	the clicks anywhere on its face. Move, hide or disable both (`box_cid` draws the disabled frame)."""
+	box = win.CreateButton(box_cid, x, y, w, h)
+	box.SetFlags(IE_GUI_VIEW_IGNORE_EVENTS, OP_OR)
+	Icon(box, SLOT_BOX)
+	btn = win.CreateButton(cid, x, y, w, h)
+	btn.SetFlags(IE_GUI_BUTTON_NO_IMAGE, OP_OR)
+	btn.SetText(label)
+	return btn
 
 
 def Install():

@@ -3,7 +3,7 @@ type: task
 title: 'Installer: check the launchers where players see them (desktop, Start menu, Linux/macOS)'
 description: 'The user starts the game once from the real desktop and Start-menu shortcuts a player install makes (agents may not show the game); try the .desktop / .command launchers on Linux and macOS.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 5
 size: S
 parent: installer-player-defaults

@@ -3,7 +3,7 @@ type: task
 title: 'Upstream issue/PR: Amiga and Vita path overrides never reach config.h'
 description: 'cmake/Helpers.cmake includes platforms/amiga/amiga.cmake and platforms/vita/vita.cmake inside FUNCTION(CONFIGURE_*_SPECIFICS), so their plain SET() of FONTS_DIR, DATA_DIR, SYSCONF_DIR, CMAKE_CXX_FLAGS and others is lost when the function returns.'
 status: draft
-task_state: done
+task_state: rejected
 priority: 4
 size: S
 depends_on: [/tasks/upstream-efx-configure-order.md]
@@ -44,3 +44,6 @@ A commit on `pr-cmake-platform-scope` (or an issue text only, if untestable) is 
 - **Texts**: `D:\Downloads\gemrb\pr-text\issue-cmake-platform-scope.md`, `pr-cmake-platform-scope.md` (fill in `#<efx PR>`).
 - **User**: push `pr-cmake-platform-scope` to `origin` after the efx PR, open the issue, then the PR with `Fixes #<issue>`.
 - **Follow-up**: [upstream-cmake-rpi-apple-order](/tasks/upstream-cmake-rpi-apple-order.md).
+
+## Dropped (user, 2026-12-11)
+Not submitted: the port builds for neither Amiga nor Vita, so it does not need the fix, and it cannot be verified on a real setup (both rules in [GemRB upstream MR conventions](/reference/gemrb-upstream-mrs.md); the sister PR cmake-rpi-gles-order was dropped the same way). The branch `pr-cmake-platform-scope` and the drafts in `D:\Downloads\gemrb\pr-text\` stay as they are; the steps for the user above no longer apply.

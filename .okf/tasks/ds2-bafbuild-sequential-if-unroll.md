@@ -3,7 +3,7 @@ type: task
 title: 'DS2: bafbuild unrolls sequential independent IFs into 2^N blocks (DS438/DS406..429)'
 description: 'After instances.py factored out expanded actions (420 MB -> 57.3 MB across the 12 temple BCS), DS438 (10.1 MB), DS523 (6.6 MB), DS467 (5.1 MB) and DS406..429 (4.1 MB each) still have 3,300-5,000 IF blocks because bafbuild unrolls sequential independent IF Range(...) branches in GPL 123/245/246 into their full Cartesian product.'
 status: draft
-task_state: needs-user
+task_state: done
 verify_none: size-only translator change (same behaviour, fewer blocks); proved by the full DS1 and DS2 suites and the BCS sizes in the Result section
 priority: 4
 size: M
@@ -29,7 +29,8 @@ Emit sequential independent `IF` statements in GPL handlers (e.g. GPL 123's 8 in
 In `tools/translate/bafbuild.py`, detect sequential `IF` statements whose condition does not depend on variables modified by earlier siblings (or cut at a step-variable stage between independent `IF`s) so `N` sequential `IF`s emit `O(N)` blocks instead of `2^N`.
 
 ## Done when
-No DS2 BCS exceeds 2 MB, and both DS1 and DS2 suites pass.
+(Narrowed by the user, 2026-12-10.) The run-of-plain-IFs pattern no longer multiplies paths: DS406..429 and DS523 are each under 2 MB, and both DS1 and DS2 suites pass. The rest of the 2 MB goal (the other 15 scripts) belongs to [ds2-bcs-size-remaining](/tasks/ds2-bcs-size-remaining.md).
+The code is already on main (716bc761); the next session only re-runs both gates and marks this task done.
 
 ## Notes (agent, 2026-12-08; analysis only, returned to open)
 - Main today: `DS438.BCS` 10.1 MB, `D2RG3E.BCS` 8.5 MB (an area script, not in this task's list), `DS523` 6.6, `DS467` 5.1, `D2RG3D` 4.8, `DS434` 4.5, `DS406/407/426..429` 4.1 each, `DS433` 3.8, `D2RG32` 3.7, `DS562` 2.6. `DS406.baf` has 3,535 blocks; its GPL 123 attack handler alone is 54 resume units ("branch budget" cuts, `MAX_PATHS` 32 per unit). Each path is one combination of the `Range(Player1,57)` / `GlobalGT("DSRG<oid>_57","MYAREA",0)` arms, with the actions factored into `IX0` bitmask atoms (`instances.py`).
@@ -61,5 +62,11 @@ Reasons: The "Done when" requires no DS2 BCS over 2 MB, but this branch's own bu
 - **TODO-site delta** (`tools/todo_summary.py`, main's build at fe1b26bb vs this branch's at 3e57cc42; no `tools/translate/` commit between fe1b26bb and the merged main 6ab075eb): DS1 1,568 -> 1,568 (0); DS2 4,403 -> 4,401 (-2 sites, -8 lines). The 8 removed lines are `GPL123@0x00df CALL_LOCAL(279) -- call depth limit` in DS406/407/426..429/523 and `GPL123@0x0208 CALL_LOCAL(168)` in DS523: with the side blocks the handler no longer runs out of path budget before those calls, so they now translate. Fewer gaps, no new ones.
 - **Done-when not met:** 15 DS2 BCS are still over 2 MB (DS438 10.1 MB, D2RG3E 8.5, DS467 5.1, D2RG3D 4.8, DS434 4.5, DS433 3.8, D2RG32 3.7, DS562 2.6, DS73/DS156/DS1941..1944 2.57 each, D2RG33 2.26). They come from other patterns than runs of plain IFs (GPL 246 clone loop with branch-budget cuts, area scripts, ELSE/JUMP-bearing IFs), not from this change.
 
-## Open question for the user
+## Open question for the user (answered 2026-12-10: yes, narrow it)
 Narrow this task's "Done when" to "the run-of-plain-IFs pattern no longer multiplies paths (DS406..429 and DS523 under 2 MB), DS1 and DS2 suites pass", and keep the rest of the 2 MB goal in [ds2-bcs-size-remaining](/tasks/ds2-bcs-size-remaining.md)? If yes, set `task_state: open` with that Done-when (the next session only re-runs both gates and marks it done). If no, the remaining 15 scripts stay in this task and it is a much larger L-size job (each is a different pattern).
+
+## Result (re-run of both gates, 2026-12-11, worktree at cf558574)
+- Result: done. The narrowed Done-when is met. Fresh DS2 build: DS406 44,990 B, DS407 46,462, DS426 44,528, DS427 43,240, DS428 43,774, DS429 43,240, DS523 66,378 (all well under 2 MB).
+- DS2 `harness.py --all --ds2`: pass (exit 0; `ds2_ending_movie` flaky in parallel, passed on rerun).
+- DS1 `harness.py --all`: 196/199. `count_creatures_cap`, `lever_guards` and `set_door` fail on reruns too, but main's own baseline at 68761bbf fails the same three. That regression is already filed as `baseline-regression-2026-12-11-1` (open, priority 1). It is not caused by this task's code: 716bc761 was part of main's 91b62d42 baseline, which passed 197/197. The suspects are the later bafbuild commits from ds2-bcs-size-remaining (c1734837, 6d0b049b, 8a81d619, d9eaac6b).
+- Build note: two `build_ds2.py ab` runs died silently (bash exit 127, no traceback) partway through Stage A while main's rebuild and other workers' DS2 builds ran at the same time. A third run passed. Do not run two `harness.py --all` suites at once in one worktree: they share `build/harness/slot*` and both crash (PermissionError / FileNotFoundError).

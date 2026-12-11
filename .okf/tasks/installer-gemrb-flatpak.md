@@ -3,7 +3,7 @@ type: task
 title: 'Installer: run the game with a Flatpak GemRB (org.gemrb.gemrb)'
 description: 'find() reports a Flatpak GemRB as unusable; write a cfg with its /app paths and launch it with flatpak run --filesystem for the game folder.'
 status: draft
-task_state: proposed
+task_state: open
 parent: installer-gemrb-linux-detect
 priority: 8
 size: M

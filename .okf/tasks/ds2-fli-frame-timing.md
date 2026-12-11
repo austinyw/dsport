@@ -3,7 +3,7 @@ type: task
 title: 'DS2 FLI cinematics: decode the player''s timing values (1000 / 4000 / [ds:13F2])'
 description: 'The port stretches 2.FLI-4.FLI over their CD tracks (an assumption); decode how DSUN.EXE''s FLI player uses its timing value so the frame pacing matches the original.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-area-transition-cinematics
 priority: 9
 size: S

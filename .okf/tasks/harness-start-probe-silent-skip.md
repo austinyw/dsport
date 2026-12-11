@@ -3,7 +3,7 @@ type: task
 title: 'Harness start check skips silently when its probe times out'
 description: 'DSHarness.Setup reads Player1 by a queued SaveObjectLocation; when a dialog or anything else holds it past 3 s, start.pos is not checked and nothing is reported, which hid a bad search_flag start point.'
 status: draft
-task_state: needs-user
+task_state: done
 verify_none: no code or scenario change; the fix landed in harness-start-pos-null-probe (feb1315c), this task only re-checked both suites for unchecked start positions
 priority: 5
 size: S
@@ -29,7 +29,8 @@ A scenario whose start position was never checked says so, and no suite scenario
 Emit a NOTE (or fail) when the probe times out with `start.pos` set, run `harness.py --all` and fix each scenario that reports it (move its start point, or hold its greeting from `pre_globals` as [Scenario format](/testing/scenario-format.md) describes).
 
 ## Done when
-`harness.py --all` passes, and no run reports an unchecked start position.
+(Narrowed by the user, 2026-12-10.) No run reports an unchecked start position. The passing-suite part belongs to the scenarios' own fix tasks ([ui-portrait-column-double-click](/tasks/ui-portrait-column-double-click.md), [suite-fix-dummy-input-keys](/tasks/suite-fix-dummy-input-keys.md)).
+Met: 0 `was not checked` in 394 run reports (Result below). Marked done by the user's answer, 2026-12-10.
 
 ## Result (2026-12-10)
 Already fixed by [harness-start-pos-null-probe](/tasks/harness-start-pos-null-probe.md) (feb1315c, on main): when the probe times out with `start.pos` set, `Setup` keeps it queued (`S["pos_late"]`), `CheckStartPos` checks it once it answers (`start pos=.. at=..`, fail beyond `START_POS_SLACK`), and at the end it emits `WARN start.pos [..] was not checked` if it never answered (`DSHarness.py` `CheckStartPos`/`Setup`). The skip is no longer silent, so this branch changes no code.

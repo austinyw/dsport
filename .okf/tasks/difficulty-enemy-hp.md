@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: enemy HP per level'
 description: 'Scale non-party creatures'' maximum HP by difficulty: slightly lower on Easy, slightly higher on Hard, higher again on Hideous.'
 status: draft
-task_state: proposed
+task_state: open
 parent: difficulty-settings
 priority: 6
 size: M

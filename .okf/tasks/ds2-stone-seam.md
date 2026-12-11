@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: hide the seam in DS2''s stone panel'
 description: 'DS2''s stone (BMP 12003) shows horizontal seams every ~126 px where the nine-slice repeats its centre tile; make the tiles meet without a line.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ui-record-window-ds2
 priority: 8
 size: S

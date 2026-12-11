@@ -1,0 +1,71 @@
+{
+  "name": "rest_cures_poison",
+  "about": "DS1's rest side effects (task ds1-rest-cures-poison; DSUN.EXE segment 38 entry 0, file 0x8066d). A member poisoned when the rest begins takes 1000 damage and dies: the port's Poison (DSSP120, a delayed 1000 damage after 10 rounds) fires when the rest's 8 hours pass. With a living cleric or druid above level 4 the rest casts Cure Disease on every member (BALDUR's PartyRested blocks, bafbuild.rest_cure_blocks); without one the disease stays. Player1 takes Cause Disease (DSSP098) and Player2 Poison (saves set to 30, so both fail); the harness party (Torvak fighter 3, Seline preserver 3, Navo cleric/thief 2/2, Kitik psionicist 3) rests at the slave pens' fire ring: Player2 dies, Player1 is still diseased. Then Navo's cleric level is raised to 5 and the party rests again: Player1's disease is gone.",
+  "start": {
+    "area": "D1RG03",
+    "pos": [
+      4600,
+      1860
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 120,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import DSHarness\nfrom ie_stats import IE_SAVEVSDEATH, IE_SAVEVSSPELL, IE_CLASS, IE_LEVEL, IE_LEVEL2, IE_LEVEL3\nfor pc in range(1, GemRB.GetPartySize() + 1):\n  print('pc', pc, GemRB.GetPlayerName(pc), 'class', GemRB.GetPlayerStat(pc, IE_CLASS), 'levels', [GemRB.GetPlayerStat(pc, s) for s in (IE_LEVEL, IE_LEVEL2, IE_LEVEL3)])\n  assert max(GemRB.GetPlayerStat(pc, s) for s in (IE_LEVEL, IE_LEVEL2, IE_LEVEL3)) < 5, 'a level 5+ member already'\nGemRB.SetPlayerStat(1, IE_SAVEVSSPELL, 30)\nGemRB.SetPlayerStat(2, IE_SAVEVSDEATH, 30)\nGemRB.ApplySpell(1, 'DSSP098', 1)\nGemRB.ApplySpell(2, 'DSSP120', 2)\nDSHarness._rest_t = GemRB.GetGameTime()",
+      "label": "Player1 takes Cause Disease and Player2 Poison; nobody is above level 4"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID, STATE_DEAD\nn = (GemRB.CountEffects(1, 'State:Diseased', -1, -1, '', 'DSSP098'), GemRB.CountEffects(2, 'Damage', -1, -1, '', 'DSSP120'))\nprint('disease on Player1, pending poison on Player2:', n)\nassert n == (1, 1), n\nassert not GemRB.GetPlayerStat(2, IE_STATE_ID) & STATE_DEAD",
+      "label": "Player1 is diseased, Player2 carries Poison's pending 1000 damage and is alive"
+    },
+    {
+      "click": [
+        4608,
+        1719
+      ]
+    },
+    {
+      "py": "import DSHarness\nassert GemRB.GetGameTime() - DSHarness._rest_t >= 2400, 'no rest yet'",
+      "retry": 20000,
+      "label": "clicking the fire ring rests the party: 8 hours pass"
+    },
+    {
+      "py": "from ie_stats import IE_STATE_ID, STATE_DEAD\nassert GemRB.GetPlayerStat(2, IE_STATE_ID) & STATE_DEAD, 'Player2 still alive'",
+      "retry": 5000,
+      "label": "the poisoned Player2 dies on the rest (DS1: 1000 damage to whoever was poisoned when it began)"
+    },
+    {
+      "py": "assert GemRB.CountEffects(1, 'State:Diseased', -1, -1, '', 'DSSP098') == 1, 'disease cured without a healer'",
+      "label": "no cleric or druid above level 4: Player1 is still diseased"
+    },
+    {
+      "py": "import DSHarness\nfrom ie_stats import IE_CLASS, IE_LEVEL\nassert GemRB.GetPlayerName(3).startswith('Navo') and GemRB.GetPlayerStat(3, IE_CLASS) == 15, 'Player3 is not Navo the cleric/thief'\nGemRB.SetPlayerStat(3, IE_LEVEL, 5)\nprint('Navo cleric level', GemRB.GetPlayerStat(3, IE_LEVEL))\nDSHarness._rest_t = GemRB.GetGameTime()",
+      "label": "the party's cleric (Navo, cleric/thief: IE_LEVEL is the cleric level) reaches level 5"
+    },
+    {
+      "click": [
+        4608,
+        1719
+      ]
+    },
+    {
+      "py": "import DSHarness\nassert GemRB.GetGameTime() - DSHarness._rest_t >= 2400, 'no second rest yet'",
+      "retry": 20000,
+      "label": "the party rests again"
+    },
+    {
+      "py": "n = GemRB.CountEffects(1, 'State:Diseased', -1, -1, '', 'DSSP098')\nprint('disease on Player1 after the rest with a level 5 cleric:', n)\nassert n == 0, n",
+      "retry": 3000,
+      "label": "with a cleric above level 4 the rest cures Player1's disease"
+    }
+  ]
+}

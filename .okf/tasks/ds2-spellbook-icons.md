@@ -3,7 +3,7 @@ type: task
 title: 'DS2: check the spellbook icons (ICON 21000 + SPIN id - 1) against DS2'
 description: 'DSSpellbook shows spell DSSP<n> as DSI<21000 + n - 1>, matched on DS1 captures only. DS2 has 287 ICONs from 21000 too; check the offset holds there (a capture of a DS2 spell list) and open the book in a DS2 scenario.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ui-spellbook-windows
 priority: 6
 size: S

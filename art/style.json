@@ -1,0 +1,86 @@
+{
+  "about": "One style spec for every generated art job (painted areas, concept sheets, figure textures): light, camera, palette, style references and diffusion settings. Read through tools/art_style.py (job(kind) merges 'sampling' with 'jobs'[kind]). Task art-style-spec, 2026-12-11.",
+  "comfyui": {
+    "root": "D:/Downloads/gemrb/ComfyUI_windows_portable",
+    "url": "http://127.0.0.1:8188"
+  },
+  "models": {
+    "checkpoint": "sd_xl_base_1.0.safetensors",
+    "controlnet": "controlnet-union-sdxl-1.0.safetensors",
+    "ipadapter": "ip-adapter_sdxl_vit-h.safetensors",
+    "clip_vision": "CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors",
+    "lora": null,
+    "lora_note": "Later, after the user approves samples: a style LoRA trained only on our own approved outputs (never on the style_refs)."
+  },
+  "upscale": {
+    "about": "Superseded the same day (user, 2026-12-11): the art is rebuilt in 3D instead (.okf/ideas/art-tools.md, 'Route: rebuild in 3D'); kept as the record of the trial. Was: which scaler each art group uses (art-upscale-choice; sheets from tools/art_upscale.py). Factor 3x; ESRGAN models are 4x, scaled down to 3x with Lanczos.",
+    "icons_ui": {"method": "xbrz", "why": "cleanest line art; ESRGAN turns icons into other shapes (the hand became bars)"},
+    "sprites": {"method": "xbrz", "why": "pixel art with transparency: xBRZ scales alpha itself; ESRGAN needs an opaque ground and smears the edges"},
+    "portraits": {"method": "esrgan", "model": "RealESRGAN_x4plus.pth", "why": "the only method that reads as painted rather than enlarged pixels; it reinterprets some faces (an open grin, lost eyes), so each portrait is reviewed and a bad one falls back to xbrz"},
+    "areas": {"method": "nearest", "why": "dithered textures barely change under any scaler; areas wait for the painted route (art-painted-reimagine)"},
+    "models_dir": "ComfyUI/models/upscale_models",
+    "esrgan_models": ["RealESRGAN_x4plus.pth", "RealESRGAN_x4plus_anime_6B.pth"],
+    "esrgan_note": "Official Real-ESRGAN releases (BSD-3), github.com/xinntao/Real-ESRGAN v0.1.0 and v0.2.2.4; sha256 4fa0d389... (x4plus), f872d837... (anime_6B). The anime model flattens faces into cartoons: kept for trials only. Community models such as 4x-UltraSharp are CC BY-NC-SA: excluded (the art ships under CC BY-SA 4.0)."
+  },
+  "light": {
+    "from": "upper left (north-west, high), as DS1's boulders and statues and the rendered figures",
+    "blender_sun_euler_deg": [40, -25, -35],
+    "prompt": "soft light from the upper left, shadows falling to the lower right"
+  },
+  "camera": {
+    "areas": "keep DS's own perspective: the camera looks straight from the south, about 50 degrees down, square tiles, only south faces of walls and cliffs show (sprite3d-camera-angle, 2026-12-03). img2img never changes the layout.",
+    "figures": {"source": "tools/blender/render_sprites.py", "elev_deg": 50.0, "ppm": 60.0, "stretch": 1.1, "projection": "orthographic, from the south, 8 directions", "signed_off": "sprite3d-camera-signoff, 2026-12-03"},
+    "concept_sheets": "front, side and back views, orthographic-looking, neutral pose, plain light grey background, so image-to-3D and Blender can read them"
+  },
+  "palette": {
+    "notes": "Athas: a dying desert world. Sun-bleached ochre, sand, rust, terracotta, bone and obsidian; dull olive scrub; vivid colour only on cloth, magic and psionics. No metal sheen: gear is bone, chitin, obsidian, hide and wood (metal is rare and dull). Keep DS's own hue per surface so the gear colour ranges (sprite3d-gear-colours) still apply.",
+    "keywords": "sun-bleached ochre, sand, rust, terracotta, bone, obsidian, dull olive"
+  },
+  "style_ref_dir": "D:/Downloads/gemrb/art-refs",
+  "style_refs_note": "Crops of BG1/BG2/IWD/PST area art for IP-Adapter at run time only: written by tools/art_refs.py outside the repo, never committed, shipped or trained on. tiles = [x, y, w, h] in 64 px tiles.",
+  "style_refs": [
+    {"file": "bg1_ar3300.png", "game": "D:/GOG Galaxy/Games/Baldurs Gate", "area": "AR3300", "tiles": [32, 24, 16, 12]},
+    {"file": "bg2_ar0700.png", "game": "D:/GOG Galaxy/Games/Baldurs Gate 2", "area": "AR0700", "tiles": [32, 24, 16, 12]},
+    {"file": "bg2_ar2000.png", "game": "D:/GOG Galaxy/Games/Baldurs Gate 2", "area": "AR2000", "tiles": [24, 20, 16, 12]},
+    {"file": "iwd_ar1000.png", "game": "D:/GOG Galaxy/Games/Icewind Dale Complete", "area": "AR1000", "tiles": [22, 16, 16, 12]},
+    {"file": "pst_ar0200.png", "game": "D:/GOG Galaxy/Games/Planescape Torment", "area": "AR0200", "tiles": [22, 24, 16, 12]}
+  ],
+  "sampling": {
+    "prompt": "hand-painted isometric fantasy RPG environment, painterly pre-rendered background, detailed textures, {light}, {palette}",
+    "negative": "photo, photorealistic, 3d render, plastic, blurry, lowres, text, watermark, signature, ui, frame, people, characters, modern",
+    "seed": 18071995,
+    "sampler": "dpmpp_2m",
+    "scheduler": "karras",
+    "steps": 30,
+    "cfg": 6.0,
+    "denoise": 0.4,
+    "controlnet_strength": 0.6,
+    "ipadapter_weight": 0.6,
+    "width": 1024,
+    "height": 1024
+  },
+  "jobs": {
+    "area": {
+      "about": "art-painted-reimagine: img2img over a DS area BMP upscaled first; ControlNet union (tile) holds the layout, IP-Adapter takes the style_refs.",
+      "denoise": 0.4,
+      "controlnet_strength": 0.7,
+      "controlnet_type": "canny/lineart/anime_lineart/mlsd",
+      "controlnet_preprocess": "canny",
+      "controlnet_note": "The installed xinsir union model has no tile mode (ComfyUI: 'Control type tile(6) is out of range ... use the ProMax model', 2026-12-11), so edges hold the layout: Canny on the input, union lineart type. Tile needs controlnet-union-sdxl-1.0 promax (~2.5 GB, user download)."
+    },
+    "concept": {
+      "about": "art-concept-sheets: txt2img concept sheets of figures and gear; the subject text goes in {subject}.",
+      "prompt": "character concept sheet of {subject}, front view, side view and back view, full body, neutral pose, plain light grey background, hand-painted fantasy RPG concept art, {light}, {palette}",
+      "negative": "photo, photorealistic, cropped, cut off, multiple characters, busy background, text, watermark, metal armour shine",
+      "denoise": 1.0,
+      "ipadapter_weight": 0.35,
+      "controlnet_strength": 0.0
+    },
+    "texture": {
+      "about": "sprite3d-sd-textures: painted textures over the figures' UV layouts; ControlNet union (lineart/depth) holds the layout.",
+      "prompt": "hand-painted texture of {subject}, flat lighting, seamless, {palette}",
+      "denoise": 0.55,
+      "ipadapter_weight": 0.3
+    }
+  }
+}

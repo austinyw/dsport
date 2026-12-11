@@ -3,7 +3,7 @@ type: task
 title: 'Trim kb.py --section output'
 description: 'kb.py --section calls average 1645 tokens (max 6.9 k) and carried 8.8% of worker output since 2026-12-07; check whether the 80-line cap or section choice overshoots.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 6
 size: S
 parent: kb-section-usage-check

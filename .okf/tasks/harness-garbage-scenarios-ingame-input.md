@@ -3,7 +3,7 @@ type: task
 title: 'Harness: mouse_garbage scenarios no longer test anything under in-game input'
 description: 'With in-game input the driver posts no Windows messages, so mouse_garbage and the topleft garbage never happen: harness_aim_garbage and harness_aim_garbage_offwindow pass with aim: mouse. Pin them to "input": "window", or make the in-game input simulate the leave garbage.'
 status: draft
-task_state: proposed
+task_state: open
 parent: harness-aim-view-path-test
 priority: 6
 size: S
