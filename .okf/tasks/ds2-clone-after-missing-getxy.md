@@ -3,7 +3,7 @@ type: task
 title: 'DS2: CLONEs placed by an object that a missing-OJFF TRANSFORM never made (51 via GETXY(3340), 444 via OTHER = 2205)'
 description: 'DS560.baf keeps a TODO for CLONE(51, 1, gname[1], gname[2]+2). In DSUN.EXE, GETXY(3340) leaves the event cell in gname[1]/[2], so the clone appears near that cell. Translate it that way.'
 status: draft
-task_state: open
+task_state: done
 verify: [ds2_clone_after_missing_getxy]
 priority: 6
 size: S
@@ -55,3 +55,5 @@ Reasons: The task touches `tools/translate/` but its Result line does not give t
 ### Finish refusal 1 (2026-12-11)
 
 Reason: REFUSED conflict tools/translate/actions.py ds2-clone-after-missing-getxy: merge conflict in tools/translate/actions.py: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/translation/translator-internals.md Auto-merging tools/translate/actions.py CONFLICT (content): Merge conflict in tools/translate/actions.py Auto-merging tools/translate/bafbuild.py Automatic merge failed; fix conflicts and then commit the result.
+
+Resolved (2026-12-11): `git merge main`; the TRANSFORM arm keeps main's `_gone` handling and only drops the new object from `_gone` / sets OTHER when it has an OJFF.
