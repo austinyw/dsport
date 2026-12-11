@@ -44,6 +44,17 @@ def _get(url, local, want, dest):
     os.replace(tmp, dest)
 
 
+def install_command():
+    """The package manager command that installs FluidSynth on this (non-Windows) system."""
+    if sys.platform == 'darwin':
+        return 'brew install fluidsynth'
+    for tool, cmd in (('apt-get', 'sudo apt install fluidsynth'), ('dnf', 'sudo dnf install fluidsynth'),
+                      ('pacman', 'sudo pacman -S fluidsynth'), ('zypper', 'sudo zypper install fluidsynth')):
+        if shutil.which(tool):
+            return cmd
+    return "your distribution's fluidsynth package"
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--zip', help='a downloaded FluidSynth Windows release zip')
@@ -69,7 +80,10 @@ def main(argv):
                         shutil.copyfileobj(src, dst)
         print(f'  FluidSynth -> {os.path.dirname(exe)}')
     elif os.name != 'nt' and not shutil.which('fluidsynth'):
-        print('  FluidSynth: not on PATH; install it with the package manager (apt/dnf/brew install fluidsynth)')
+        print(f'  FluidSynth: not on PATH, so the music uses the OPL2 model; for General MIDI music '
+              f'install it ({install_command()}) and build again')
+        if not a.sf2:
+            a.no_sf2 = True    # the 32 MB soundfont is useless without FluidSynth; the next build fetches it
     sf2 = os.path.join(root, SF2_NAME)
     if not a.no_sf2 and (a.force or not os.path.isfile(sf2)):
         _get(SF2_URL, a.sf2, SF2_SHA256, sf2)
