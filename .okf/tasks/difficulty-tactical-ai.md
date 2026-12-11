@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: smarter enemy tactics on Hard and Hideous'
 description: 'Add difficulty-gated enemy combat behaviour: more tactical on Hard (focus wounded, keep casters back), much smarter and more careful on Hideous.'
 status: draft
-task_state: needs-user
+task_state: done
 parent: difficulty-settings
 priority: 5
 size: L
@@ -55,4 +55,10 @@ Each item names the GemRB route. "H" = Hard and Hideous, "X" = Hideous only (pro
 3. Should the tactics apply to DS2 enemies too (its own DSCOMBAT), or DS1 only?
 4. Is "focus the wounded" at under 50 % the right line, or another number?
 
-Follow-up once answered: [difficulty-tactical-ai-build](/tasks/difficulty-tactical-ai-build.md).
+## Answers (user, 2026-12-11)
+1. All six, at the levels proposed: Hard and Hideous for 1 (focus the wounded) and 3 (casters keep their distance); Hideous only for 2, 4, 5, 6.
+2. Retreat (4): Hideous only.
+3. DS2 enemies get the tactics too (its own DSCOMBAT), not DS1 only.
+4. "Focus the wounded" at under **35 %** HP (not 50 %).
+
+Result: answered; the work is [difficulty-tactical-ai-build](/tasks/difficulty-tactical-ai-build.md) (promoted to open).

@@ -1,0 +1,28 @@
+{
+  "name": "ds2_ui_action_bar",
+  "about": "The UI mix's action bar in DS2 (task ui-action-bar-ds2-hollow-buttons; the DS1 scenario is ui_action_bar). DS2 has no ICON 6001, 6003, 6005 or 6010, so DSActionBar gives STOP, MELEE, MISSL and PAUSE DS1's empty slot box 11100 with a label. The box is hollow and Button::HitTest misses a click on a transparent pixel of a picture-less button's up frame, so a real click on the middle of such a button did nothing; the fallback now puts the box on an event-ignoring button under a picture-less clickable one (as DSMenuButtons' REST). The scenario presses each fallback button with a real click at its centre and sees its action: MELEE and MISSL put the cursor in attack mode, STOP clears it, PAUSE pauses and unpauses.",
+  "game": "ds2",
+  "start": {
+    "area": "D2RG32"
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 800},
+    {"log": "\\[DSUIMix\\] installed: .*DSActionBar", "label": "DSUIMix.Install ran DSActionBar.Install"},
+    {"py": "import DSActionBar, DSUIMix\nfrom GUIDefines import *\nmissing = [i for i, (icon, label, tip) in DSActionBar.BUTTONS.items() if not DSUIMix.HasIcon(icon)]\nprint('fallback buttons', missing)\nassert missing == [1, 2, 8, 9], missing\nGemRB.GameSelectPC(0, True, SELECT_REPLACE)\nGemRB.GameSelectPC(1, True, SELECT_REPLACE)\nDSActionBar.Update()\nprint('Player1 quick weapons', GemRB.GetPCStats(1)['QuickWeaponSlots'])\nmw = GemRB.GetView('MSGWIN')\nfor i in missing:\n\tb, box = DSActionBar.Button(i), mw.GetControl(DSActionBar.BOX_BASE + i)\n\tprint('button', i, b.GetFrame(), b.QueryText(), 'box', box and box.GetFrame())\n\tassert box and box.GetFrame() == b.GetFrame(), ('no slot box under the button', i)\n\tassert box.Flags & IE_GUI_VIEW_IGNORE_EVENTS and b.QueryText() == DSActionBar.BUTTONS[i][1], (i, box.Flags, b.QueryText())\nfor i in (0, 3, 4):\n\tassert not mw.GetControl(DSActionBar.BOX_BASE + i), ('a slot box under an icon button', i)", "time": 300, "label": "DS2 lacks the MELEE, MISSL, STOP and PAUSE ICONs: each of those is a labelled button over an event-ignoring slot box of the same frame"},
+    {"py": "import DSActionBar\nfrom GUIDefines import *\npc = 0\nfor p in range(1, GemRB.GetPartySize() + 1):\n\tGemRB.GameSelectPC(p, True, SELECT_REPLACE)\n\tDSActionBar.Update()\n\tif not DSActionBar.Button(2).Flags & IE_GUI_VIEW_DISABLED:\n\t\tpc = p\n\t\tbreak\nprint('PC with a missile weapon in quick slot 2:', pc)\nassert pc, 'no PC has a missile weapon'", "time": 300, "label": "select a PC with a missile weapon, so MISSL is enabled"},
+    {"py": "from GUIDefines import *\nassert GemRB.GameControlGetTargetMode() == TARGET_MODE_NONE\nassert not GemRB.GamePause(3, 1)"},
+    {"press": ["MSGWIN", 101], "time": 300},
+    {"py": "from GUIDefines import *\nassert GemRB.GameControlGetTargetMode() == TARGET_MODE_ATTACK, GemRB.GameControlGetTargetMode()", "label": "a click on MELEE's centre put the cursor in attack mode"},
+    {"press": ["MSGWIN", 108], "time": 300},
+    {"py": "from GUIDefines import *\nassert GemRB.GameControlGetTargetMode() == TARGET_MODE_NONE, GemRB.GameControlGetTargetMode()", "label": "a click on STOP's centre cleared the target mode"},
+    {"press": ["MSGWIN", 102], "time": 300},
+    {"py": "from GUIDefines import *\nassert GemRB.GameControlGetTargetMode() == TARGET_MODE_ATTACK, GemRB.GameControlGetTargetMode()\nGemRB.GameControlSetTargetMode(TARGET_MODE_NONE)", "label": "a click on MISSL's centre put the cursor in attack mode"},
+    {"press": ["MSGWIN", 109], "time": 300},
+    {"py": "assert GemRB.GamePause(3, 1), 'game not paused'", "label": "a click on PAUSE's centre paused the game"},
+    {"press": ["MSGWIN", 109], "time": 300},
+    {"py": "assert not GemRB.GamePause(3, 1), 'game still paused'", "label": "a second click unpaused it"},
+    {"no_log": "\\[DSUIMix\\] no ", "label": "no frame or icon art missing"},
+    {"no_log": "Traceback", "label": "no GUIScript error"}
+  ]
+}
