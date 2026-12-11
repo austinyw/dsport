@@ -3,7 +3,7 @@ type: task
 title: 'Suite: creature_spell_pick crashes or times out on DSBOUT = 2 under harness.py --all -j4'
 description: 'In parallel runs the arena bout scenario sometimes crashes at start (0xC0000005) or the bout does not end within the UNTIL timeout.'
 status: draft
-task_state: open
+task_state: done
 parent: follow-order-flaky-under-load
 priority: 3
 size: S
@@ -53,6 +53,9 @@ Reason: gate-failed rerun still failed: ds1:count_creatures_cap, ds1:lever_guard
   - run 2: 214/214 passed in 1113 s, creature_spell_pick PASS 33 s.
   - run 3: creature_spell_pick PASS 27 s, then the run was killed after 134 results when the user put back `work/workers.stop` (12:55); harness_aim_creature_walking had FAILed at 12:50 ("dialog did not start"), filed as [harness-aim-creature-walking-flaky-j4](/tasks/harness-aim-creature-walking-flaky-j4.md).
 - Still to do once `work/workers.stop` is gone: `session.py gate creature-spell-pick-flaky-j4 --build` on the final commit, then set `task_state: done` again. With the earlier three full runs, creature_spell_pick has now passed 6 suite runs in a row at -j4.
+
+### Resumed (agent, 2026-12-11)
+- `work/workers.stop` is gone; merged main again (branch diff: `creature_spell_pick.json`, this file, the proposed harness-aim follow-up) and ran `session.py gate creature-spell-pick-flaky-j4 --build` on the final commit (result below). The verifier's three `harness.py --all -j4` runs can now go ahead.
 
 ## Verifier
 
