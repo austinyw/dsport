@@ -3,7 +3,7 @@ type: task
 title: 'Creature AI aims area spells where they catch the most enemy HP'
 description: 'Port DS AreaTarget (6466:0179) for creature casters: score cells near the target by enemy HP less friendly HP, skip a spell with nowhere worth it, step back before casting.'
 status: draft
-task_state: open
+task_state: done
 verify: [creature_spell_area_aim, bout_pacing, creature_spell_pick]
 priority: 7
 size: M
@@ -52,6 +52,7 @@ A scenario shows a monster caster not casting an area spell where it would mostl
 ## Verifier fix (2026-12-11)
 - Cause of the party deaths: not IE_MINHITPOINTS failing but the DS death band (`DSDeathBand.py`, task death-unconscious-band): a PC at the 1 HP floor hit for HP + 10 or more is killed with `Death`. Navo at 11 HP took a hit that the floor clamped to 1, and DSDEATH read the full damage.
 - Fix: the scenario now sets every PC's base max HP and HP to 999 (two `py` steps) and asserts `HPGT(Player1,500)` before the creatures appear, so no hit reaches the band.
+- Evidence: alone 8/8 PASS (`build/h1.log`); 5 runs of `harness.py --all -j4 --retry 0 creature_spell_area_aim bout_pacing creature_spell_pick death_unconscious_band`: 4/4 passed every time (`build/par1..5.log`).
 
 ## Verifier
 
