@@ -1,0 +1,35 @@
+---
+type: task
+title: 'Psionic immunity from the 2e books: tarrasques (DS2 code 5) and desert giants'
+description: 'Decide whether the tarrasques and desert giants, psionic-immune only in the 2e books (DS2.EXE does not mark them), get the 0xCD Protection:SecondaryType 14 that monster-psionic-immunity gives the DS-table monsters.'
+status: draft
+task_state: proposed
+parent: monster-psionic-immunity
+priority: 5
+size: S
+touches: [tools/actors.py, tests/scenarios]
+tags: [rules, creatures, psionics, 2e]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-11T00:00:00Z
+---
+
+# Psionic immunity from the 2e books
+
+**Opened (agent, 2026-12-11):** from [monster-psionic-immunity](/tasks/monster-psionic-immunity.md).
+
+## Why
+[monster-psionic-immunity](/tasks/monster-psionic-immunity.md) gave psionic immunity (0xCD Protection:SecondaryType
+`spells.PSI_SECTYPE` 14) to the monsters DSUN.EXE / DS2.EXE mark psionic-immune. The 2e books also make the
+tarrasque ("immune to ... all psionics", MM p1907; DS2 code 5: Tarrasque, Bit o'Tarrasque, Traxiss) and the desert
+giants ("resistant to all psionics", MC p46) immune, but DS2.EXE's immunity word for code 5 has no psionic bit.
+Following the books changes DS2's behaviour, so it needs the user's call
+([ds-vs-gemrb](/decisions/ds-vs-gemrb.md)). "DS2 creatures" in
+[Monster defenses](/reference/2e-dark-sun/monster-defenses.md).
+
+## Do
+1. User: book (immune) or DS2.EXE (not immune)?
+2. If book: add code 5 (and the desert giants' records) to `actors.PSI_IMMUNE_DS2_CODES` / a name list; scenario.
+
+## Done when
+The decision is recorded and, if "book", those monsters ignore the psionic SPLs.
