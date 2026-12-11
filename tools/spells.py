@@ -400,10 +400,16 @@ DS2_SCRIPT_COND = {
     18: ([buff(161, 0, timing=1), buff(101, TURN, p2=24)], [], None),       # Brave: fear off, immune a turn
     35: ([cond(24, TURN, None)], [161], 0x4),                               # Afraid: panic; STATE_PANIC
     37: ([cond(76, 0, None, timing=1)], [77], 0x100000),                    # Feebleminded; STATE_FEEBLE
-    69: ([cond(175, 0, None, timing=1)], [162], 0x20),                      # Paralyzed: hold; STATE_HELPLESS
-    70: ([cond(134, 0, None, timing=1)], [43], 0x80),                       # Petrified; STATE_PETRIFIED
+    # Paralyzed: opcode 109 (STATE_HELPLESS; 175 sets only IE_HELD, which StateCheck cannot see)
+    69: ([cond(109, 0, None, timing=1)], [162], 0x20),
+    # Petrified: held as 69 (STATE_HELPLESS), not opcode 134: GemRB's petrification takes a PC out of the party
+    # (LeaveParty, a died trigger, the death window when all are stone), and GPL 99 frees its member later.
+    # HAS_CONDITION 70 is then true for a 69 hold too; DSCR070 takes off only DSCA070's own hold (321)
+    70: ([cond(109, 0, None, timing=1)], [], 0x20),
     71: ([cond(25, TURN, None, p1=1, p2=RPD_ROUNDS)], [11], 0x4000),        # Poisoned; STATE_POISONED
-    91: ([cond(40, 0, None, timing=1)], [], 0x10000),                       # Slowed; STATE_SLOWED
+    # Slowed; STATE_SLOWED. A day, not timing 1: fx_set_slowed_state returns FX_PERMANENT, and an instant
+    # permanent one sets the state on the modified stats only, so it never showed (no actor got slowed)
+    91: ([cond(40, 24 * HOUR, None)], [], 0x10000),
 }
 REMOVE_BY_RES = 321
 
