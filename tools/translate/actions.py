@@ -845,6 +845,8 @@ def map_action(ins, env, chunk, ctx):
         # reaches placed objects of that name. Not set when the copy is not created: the placed ones would
         # act in its place.
         C.set_register(env, C.REG_OTHER, None if why else f'"{C.obj_script_name(oid)}"', oid)
+        if env.get('_gone'):                # a copy brings a transformed object back (TRANSFORM)
+            env['_gone'] = env['_gone'] - {f'"{C.obj_script_name(oid)}"'}
         return acts * max(1, count), why and f'CLONE of object {oid}: {why}'
     if n == 'SET_OTHER':                    # gname[12] = the (first) object matching the argument
         who = _obj_ref(ins.args[0], env, chunk, ctx)
@@ -862,6 +864,12 @@ def map_action(ins, env, chunk, ctx):
                 # at the object's current place; "at its start" (b != 0) is the same unless it moved
                 if who == 'Myself':
                     env['_transformed_self'] = True
+                else:
+                    # the object is gone for the rest of this walk: a later RANGE to it is 999 (core.range_formula).
+                    # GPL 256@0x037d transforms 562 and calls 245@0x04ed, which calls 256 again while 562 is near:
+                    # in DS the second call finds no 562; unknown, it recursed to MAX_CALLS (DS438 10 MB)
+                    env['_gone'] = (env.get('_gone') or frozenset()) | {who}
+                env['_gone'] = (env.get('_gone') or frozenset()) - {f'"{C.obj_script_name(oid)}"'}
                 # the new object becomes "other" (gname[8]), as with CLONE; its CRE has the script name DS<oid>
                 C.set_register(env, C.REG_OTHER, f'"{C.obj_script_name(oid)}"', oid)
                 # run create through ActionOverride on `who` so instances.py expands it across every placed

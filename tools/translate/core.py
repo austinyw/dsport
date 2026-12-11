@@ -907,6 +907,10 @@ def _is_copy_walk(ins, env, chunk):
     return a == b and bool(_COPY_REF.fullmatch(a or ''))
 
 
+_RANGE_OPS = {'<': lambda d, n: d < n, '<=': lambda d, n: d <= n, '>': lambda d, n: d > n,
+              '>=': lambda d, n: d >= n, '==': lambda d, n: d == n, '!=': lambda d, n: d != n}
+
+
 def range_formula(ins, op, n, env, chunk):
     """RANGE(a, b) op n (distance in DS cells; 999 = not in the area) -> Range / InMyArea triggers.
     IE's Range(o, r) measures from the script's owner (Myself) to o, true when within r search-map units
@@ -937,6 +941,10 @@ def range_formula(ins, op, n, env, chunk):
             at = [{'<': d < n, '<=': d <= n, '>': d > n, '>=': d >= n}[op] for d in (0, 1)]
             if at[0] == at[1]:
                 return ('const', at[0])
+    gone = env.get('_gone')
+    if gone and (a in gone or b in gone) and op in _RANGE_OPS:
+        # transformed earlier in this walk (actions TRANSFORM): DS's RANGE to a removed object is 999
+        return ('const', _RANGE_OPS[op](999, n))
     if not script and a == b == 'Myself' and unwrap(ins.args[0]) != unwrap(ins.args[1]):
         a = 'LastTalkedToBy'             # gname[6] vs gname[7]: the two sides of the talk (GNAME_OBJECT)
     if a == 'Myself' or (not script and b != 'Myself' and a in TALKER_SIDE):
