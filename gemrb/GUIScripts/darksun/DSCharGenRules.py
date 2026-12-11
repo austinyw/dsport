@@ -43,7 +43,7 @@ def SetFigureColours(slot, anim):
 	for col, stat in enumerate(FIGURE_COLOUR_STATS):
 		value = tbl.GetValue(row, col, GTV_INT)
 		if value >= 0:
-			GemRB.SetPlayerStat(slot, stat, value)
+			GemRB.SetPlayerStat(slot, stat, value * 0x01010101)   # every byte, as a CRE load (gear reads 1-3)
 
 
 STATS = ("STR", "DEX", "CON", "INT", "WIS", "CHR")
