@@ -3,12 +3,12 @@ type: task
 title: 'UI mix: journal window in a DS frame'
 description: 'The BG2 journal window (quests, done quests, entries) restyled to DS art.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
-touches: [gemrb/GUIScripts/darksun/DSJournal.py, tests/scenarios/ui_journal_window.json, gemrb/override/keymap.ini, gemrb/override/keymap.2da, gemrb/GUIScripts/darksun/DSHarness.py, tools/harness.py]
-verify: [ui_journal_window, walk_jog_toggle, journal_escape]
+touches: [gemrb/GUIScripts/darksun/DSJournal.py, gemrb/GUIScripts/darksun/DSUIMix.py, tests/scenarios/ui_hotkeys.json, tests/scenarios/ui_journal_window.json, gemrb/override/keymap.ini, gemrb/override/keymap.2da, gemrb/GUIScripts/darksun/DSHarness.py, tools/harness.py]
+verify: [ui_journal_window, ui_hotkeys, ui_window_ids, walk_jog_toggle, journal_escape]
 tags: [ui]
 generated:
   by: claude-code/claude-opus-5-5
@@ -76,3 +76,5 @@ Resolved (2026-12-11): the re-run gate first failed for reasons outside the task
 ### Finish refusal 2 (2026-12-11)
 
 Reason: gate-failed rerun still failed: ds1:count_creatures_cap, ds1:lever_guards, ds1:set_door
+
+Resolved (2026-12-11): the branch was 97 commits behind main, which had reworked the keys and window ids. Merged main: main's `keymap.ini`/`keymap.2da` now bind J to `DSHotkeys.Journal`, which presses the menu column's journal button (`DSJournal.Toggle`), so the journal's own keymap row went away and `ui_journal_window` now expects `RunFunction(DSHotkeys::Journal)`. Main's `DSUIMix.WINDOW_IDS` gave 82 to `DSABIL`, so the journal is registered there as `WIN_JRNL: 85`. `ui_hotkeys` (main) checked `WIN_TOP` for J "once DSJournal exists"; it now checks `WIN_JRNL` opens and `DSJournal.Close()` shuts it. Both pitfall lines kept.
