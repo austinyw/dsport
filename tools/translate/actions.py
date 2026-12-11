@@ -412,6 +412,44 @@ def _who_actions(who, action):
     return [action] if who == 'Myself' else [f'ActionOverride({who},{action})']
 
 
+MONEY_TMP = 'DSGOLD'             # scratch global: the negated amount of CHANGE_MONEY(var * -1)
+BIT_XOR = 3                      # GemRB BitOp XOR (globals.h), for BitGlobal
+
+
+def _money_var(e, chunk):
+    """`var` -> (name, 1), `var * -1` / `-1 * var` -> (name, -1), else None."""
+    e = _unwrap(e)
+    if e[0] == 'var':
+        name = C.var_name(e[1], e[2], chunk)
+        return (name, 1) if name else None
+    if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '*':
+        a, b = _unwrap(e[1][0]), _unwrap(e[1][2])
+        for v, k in ((a, b), (b, a)):
+            if v[0] == 'var' and k == ('num', -1):
+                name = C.var_name(v[1], v[2], chunk)
+                return (name, -1) if name else None
+    return None
+
+
+def _money_computed(e, chunk):
+    """CHANGE_MONEY of a variable amount (task gap-money-computed). GivePartyGoldGlobal adds the variable's
+    value to the party (AddGold takes it as a signed int, so a negative value takes money, never below 0), but
+    run by an actor it gives at most that actor's gold (GemRB Actions.cpp GivePartyGoldGlobal). So the sender
+    first gets the amount itself (GiveObjectGoldGlobal; a no-op for an area or region sender) and hands it on:
+    the actor's gold ends where it was, by 32-bit wraparound for a negative amount. `var * -1` negates into
+    DSGOLD: ~v + 1."""
+    mv = _money_var(e, chunk)
+    if not mv:
+        return None
+    name, sign = mv
+    acts = []
+    if sign < 0:
+        acts = [f'SetGlobal("{MONEY_TMP}","GLOBAL",0)', f'AddGlobals("{MONEY_TMP}","{name}")',
+                f'BitGlobal("{MONEY_TMP}","GLOBAL",-1,{BIT_XOR})', f'IncrementGlobal("{MONEY_TMP}","GLOBAL",1)']
+        name = MONEY_TMP
+    return acts + [f'GiveObjectGoldGlobal("{name}","GLOBAL",Myself)', f'GivePartyGoldGlobal("{name}","GLOBAL")']
+
+
 # ------------------------------------------------------------------ items (dsun-exe-reference GIVE/TAKE/DROP)
 NEW, ALL, PARTY = 9999, 32767, 32766          # GIVE from 9999 creates; TAKE to 9999 destroys; count 32767 = all
 
@@ -733,12 +771,19 @@ def map_action(ins, env, chunk, ctx):
     if n == 'CHANGE_MONEY':
         v = C.static(ins.args[0], env, chunk)
         if isinstance(v, int):
-            return ([f'GivePartyGold({v})'] if v >= 0 else [f'TakePartyGold({-v})']), None
-        return [], 'money change not static'
+            # GiveGoldForce (= CreatePartyGold), not GivePartyGold: GivePartyGold run by an actor (every dialog
+            # NPC) gives at most that actor's own gold, and our CREs carry none.
+            return ([f'GiveGoldForce({v})'] if v >= 0 else [f'TakePartyGold({-v})']), None
+        acts = _money_computed(ins.args[0], chunk)
+        return (acts, None) if acts else ([], 'money change not static')
     if n == 'AWARD':
         v = C.static(ins.args[1], env, chunk)
         if isinstance(v, int):
             return [f'AddexperienceParty({v})'], None
+        x = _unwrap(ins.args[1])
+        name = C.var_name(x[1], x[2], chunk) if x[0] == 'var' else None
+        if name:
+            return [f'AddExperiencePartyGlobal("{name}","GLOBAL")'], None
         return [], 'xp award not static'
     if n in ('JOINPARTY', 'LEAVEPARTY'):
         who = C.obj_ref(ins.args[0], env, chunk)

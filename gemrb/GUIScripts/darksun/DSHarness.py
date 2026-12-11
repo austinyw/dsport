@@ -18,7 +18,7 @@
 #                                    hover object); after a click or hover it also rests the mouse left
 #                                    of the area, so no door, container or info point takes it (OffArea)
 #   {"key": "esc"}                   the driver posts a key press to the game window
-#   {"talk": "DS318", "dlg": "G..."} the actor starts its dialog with Player1
+#   {"talk": "DS318", "dlg": "G..."} the actor starts its dialog with Player1 ("pc": N: with PlayerN)
 #   {"say": "text" | 3}              choose a reply by text substring or transition index
 #   {"continue": true}               press continue/end on a page without replies
 #   {"continue": "mouse"}            the same by a real left click on the continue/end button
@@ -927,6 +927,9 @@ def PinRandom():
 	random root and reply branch that Eval predicts instead of rolling separately."""
 	S["pin"] = int(S["sc"].get("random", 1))
 	GemRB.SetGlobal(RAND_PIN, "GLOBAL", S["pin"])
+	# DSPsionics' power check (a fail readies a power's fail variant and pays half): the scenario's "psi_check"
+	# (default 1 = every check passes; 2 = every check fails; 0 = rolled) keeps casts and spellbooks fixed
+	GemRB.SetVar("DSPsiCheck", int(S["sc"].get("psi_check", 1)))
 
 
 def Eval(lines):
@@ -1572,10 +1575,12 @@ def _Tick():
 		return
 	if k == "talk":
 		S["speaker"] = st["talk"]
-		GemRB.ExecuteString('ActionOverride("%s",StartDialogNoSet(Player1))' % st["talk"], 1)
+		# BeginDialog swaps a party target in as the speaker, so PlayerN becomes the talker (LastTalkedToBy)
+		pc = int(st.get("pc", 1))
+		GemRB.ExecuteString('ActionOverride("%s",StartDialogNoSet(Player%d))' % (st["talk"], pc), 1)
 		S["talk_wait"], S["prev_open"] = True, InDialog() and S["dlg"] is not None
 		S["deadline"] = now + st.get("timeout", 8000) / 1000.0
-		Emit("talk", who=st["talk"], dlg=st.get("dlg"))
+		Emit("talk", who=st["talk"], dlg=st.get("dlg"), pc=pc)
 		return
 	if k == "dialog":  # a dialog a script starts (no talk): wait for it, then follow it like a talk
 		st["dlg"] = st["dialog"]
