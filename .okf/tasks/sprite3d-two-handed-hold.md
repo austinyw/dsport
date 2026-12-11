@@ -4,7 +4,7 @@ title: 'Rendered sprites: two-handed hold for polearm, staff and two-handed atta
 description: 'The 2H attack suffixes (A2 A4 A6) reuse the one-handed swings, so a halberd or staff is held in the right fist alone; key a two-handed grip and render it for the 2H sequences.'
 status: draft
 task_state: done
-verify: [sprite3d_two_handed]
+verify_none: 'proven by sprite3d_two_handed (a pilot scenario outside --all, it needs the rendered BAMs): run with --video hidden in the worktree on BAMs from render_sprites.py --body mpfb --gear sword,halberd,staff, PASS 4/4; shots show the polearm and staff held with both hands, the long sword one-handed (work/review/sprite3d-two-handed-hold); grip_check.py measured the left hand within 18 mm of the haft on MPFB'
 parent: sprite3d-gear-models
 priority: 8
 size: M
