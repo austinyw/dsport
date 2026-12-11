@@ -795,8 +795,8 @@ class InitBuilder:
         if tgt[0] == 'var':
             name = C.var_name(tgt[1], tgt[2], cid)
             vk = C.var_key(tgt, cid)
-            if vk in env.get('_cellvar', {}):         # a new value: no longer a cell (copy, env is per path)
-                env['_cellvar'] = {k: c for k, c in env['_cellvar'].items() if k != vk}
+            if vk in env.get('_cellvar', {}):         # x = x +- k moves the cell; any other value forgets it
+                A._cell_shift(env, tgt, cid, A._cell_offset(val, tuple(C.unwrap(tgt)[:3])))
             cell = A.cell_var(val, env)
             if cell is not None and tgt[1] == 'lnum' and not isinstance(v, int):   # a global is read elsewhere
                 # v = gname[1|2] +- n: the GETXY cell plus a constant, read back where a cell is used
