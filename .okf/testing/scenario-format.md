@@ -163,7 +163,7 @@ The game half is `gemrb/GUIScripts/darksun/DSHarness.py` (the driver syncs GUISc
                                    //   Use a click to take an exit: a `do` MoveToPoint into a DS2 exit opened its
                                    //   dialog but dropped the chosen transition's actions (ds2_exit_d2rg01, ds2-exit-walk-in)
     {"do": "IE action", "who": 1, "time": 500},   // who 0 = the area (the harness drops a hovered actor first); GemRB drops an action missing from action.ids/gemact.ids silently, so the report prints "WARN ... not in action.ids" for one (harness.unknown_do_actions; add missing GemRB actions to tools/gen_ids.py EXTRA_ACTIONS)
-    {"key": "esc", "time": 1000},  // the driver posts a key press (esc, space, enter, tab, r: harness.KEYS;
+    {"key": "esc", "time": 1000},  // the driver posts a key press (esc, space, enter, tab, a-z, f1-f12: harness.KEYS;
                                    //   "ctrl+space" holds Ctrl around it: GemRB's Python console, see tests/repro/savegame_console_no_preview.json)
     {"until": "<trigger>", "timeout": 10000},   // or a list of lines with OR(n) groups, as in expect
     {"expect": "<trigger>", "label": "what it means"},
