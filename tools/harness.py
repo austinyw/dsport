@@ -226,10 +226,19 @@ def unknown_do_actions(sc, known=None):
     return bad if known else []          # no ids file found (no build): nothing to check against
 
 
+START_KEYS = ('area', 'pos', 'pre_globals', 'globals', 'items', 'actions', 'party', 'save', 'save_by')
+
+
+def misplaced_start_keys(sc):
+    """Top-level keys that only work inside `start`: DSHarness reads them from `start` and ignores them at the top
+    level without a word (count_creatures_cap had its `pre_globals` there: the init never saw GN095 = 255)."""
+    return [k for k in START_KEYS if k in sc]
+
+
 def prepare(sc):
     compile_scripts(sc)
     write_stores(sc)
-    sc = dict(sc, do_unknown=unknown_do_actions(sc))
+    sc = dict(sc, do_unknown=unknown_do_actions(sc), misplaced=misplaced_start_keys(sc))
     tra = dsrc.TraTable.read(os.path.join(SRC, 'text', 'strings.tra'))
     want = [d.upper() for d in sc.get('dialogs', [])]
     for st in sc.get('steps', []):
@@ -1165,6 +1174,9 @@ def report(sc, events, rc, secs, raw=False, log_all=False, cur=CUR):
     fails = [e for e in events if e['ev'] in ('fail', 'error', 'dialog_unknown')]
     for act in sc.get('do_unknown', []):   # unknown_do_actions: GemRB dropped these steps without a word
         out.append(f'WARN   "do" action not in action.ids/gemact.ids, GemRB ignored it: {act}')
+    for k in sc.get('misplaced', []):      # misplaced_start_keys: DSHarness never reads them
+        fails.append({'ev': 'fail', 'msg': f'top-level "{k}" is ignored: it belongs inside "start"'})
+        out.append(f'FAIL   top-level "{k}" is ignored: it belongs inside "start"')
     untils = [e for e in events if e['ev'] == 'until' and not e['ok']]
     done = next((e for e in events if e['ev'] == 'done'), None)
     effects = {e['seq']: e for e in events if e['ev'] == 'effects'}
