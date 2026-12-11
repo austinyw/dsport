@@ -11,7 +11,7 @@ Because the original Dark Sun engine is not an Infinity Engine game, `dsport` re
 - Python 3 with the project's virtual environment (`.venv`, containing `numpy` and `Pillow`).
 - - `python -m venv .venv`
 - - `.venv/Scripts/python.exe -m pip install numpy pillow`
-- Recommended, for the General MIDI music: FluidSynth. Windows: nothing to do, the build downloads it. Linux: `sudo apt install fluidsynth` (or your distribution's package). macOS: `brew install fluidsynth`. Without it the build still works and uses the older OPL2 (AdLib-style) music. (Linux and macOS not tested yet.)
+- Recommended, for the General MIDI music: FluidSynth. Windows: nothing to do, the build downloads it. Linux: `sudo apt install fluidsynth` (or your distribution's package). macOS: `brew install fluidsynth`. Without it the build still works and uses the older OPL2 (AdLib-style) music, and tells you the command to install it. (Tested on Ubuntu 26.04 with its FluidSynth 2.4.8; macOS not tested yet.)
 
 ## Quick start
 

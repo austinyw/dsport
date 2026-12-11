@@ -21,7 +21,7 @@ import os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gamedirs
 
-MOVIES = (2, 3, 4)                     # REQUEST(6, ..) in DS2's GPL (5.FLI: ds2-ending-cinematic)
+MOVIES = (2, 3, 4, 5)                  # REQUEST(6, ..) in DS2's GPL (5: the ending, GPL 126@0x0642)
 SIG = b'Interplay MVE File\x1a\x00\x1a\x00\x00\x01\x11\x33'
 SCALE = 2
 
@@ -55,15 +55,65 @@ def _chunk(kind: int, *segs: bytes) -> bytes:
     return struct.pack('<HH', len(body), kind) + body
 
 
+def _decode(fli_path):
+    """Yield (pixels HxW uint8, 256x3 int palette 0-255) per FLI frame. Our own decoder, not PIL's: PIL reads the
+    palette only once (2.FLI changes colours 48+ at frame 80, 3.FLI too) and rejects 5.FLI's first BRUN frame
+    ("buffer overrun"). Chunks: 4/11 COLOR_256/COLOR_64, 12 LC, 13 BLACK, 15 BRUN, 16 COPY (FLI format, 0xAF11)."""
+    import numpy as np
+    d = open(fli_path, 'rb').read()
+    n, w, h = struct.unpack_from('<HHH', d, 6)
+    px, pal, o = np.zeros((h, w), np.uint8), np.zeros((256, 3), np.int32), 128
+    for _ in range(n):
+        size, magic, nchunks = struct.unpack_from('<IHH', d, o)
+        c = o + 16
+        for _ in range(nchunks if magic == 0xF1FA else 0):
+            csize, ctype = struct.unpack_from('<IH', d, c)
+            p = c + 6
+            if ctype in (4, 11):
+                i, (packets,) = 0, struct.unpack_from('<H', d, p)
+                p += 2
+                for _ in range(packets):
+                    i, m = i + d[p], d[p + 1] or 256
+                    p += 2
+                    pal[i:i + m] = np.frombuffer(d, np.uint8, 3 * m, p).reshape(m, 3) * (4 if ctype == 11 else 1)
+                    p, i = p + 3 * m, i + m
+            elif ctype == 13:
+                px[:] = 0
+            elif ctype == 16:
+                px[:] = np.frombuffer(d, np.uint8, w * h, p).reshape(h, w)
+            elif ctype == 15:                   # per line: a packet count (ignored), runs until the line is full
+                for y in range(h):
+                    p, x = p + 1, 0
+                    while x < w:
+                        k = struct.unpack_from('<b', d, p)[0]
+                        if k > 0:
+                            px[y, x:x + k] = d[p + 1]
+                            p, x = p + 2, x + k
+                        else:
+                            px[y, x:x - k] = np.frombuffer(d, np.uint8, -k, p + 1)
+                            p, x = p + 1 - k, x - k
+            elif ctype == 12:                   # first line, line count; per line packets of (skip, count)
+                y0, lines = struct.unpack_from('<HH', d, p)
+                p += 4
+                for y in range(y0, y0 + lines):
+                    packets, p, x = d[p], p + 1, 0
+                    for _ in range(packets):
+                        x, k = x + d[p], struct.unpack_from('<b', d, p + 1)[0]
+                        if k > 0:
+                            px[y, x:x + k] = np.frombuffer(d, np.uint8, k, p + 2)
+                            p, x = p + 2 + k, x + k
+                        else:
+                            px[y, x:x - k] = d[p + 2]
+                            p, x = p + 3, x - k
+            c += csize
+        o += size
+        yield px.copy(), pal.copy()
+
+
 def _frames(fli_path):
     """Yield (pixels HxW uint8 with no 255, 255x3 palette bytes) per FLI frame."""
     import numpy as np
-    from PIL import Image
-    im = Image.open(fli_path)
-    for i in range(im.n_frames):
-        im.seek(i)
-        pal = np.array(im.getpalette()[:768] + [0] * (768 - len(im.getpalette()[:768])), dtype=np.int32).reshape(256, 3)
-        px = np.array(im, dtype=np.uint8)
+    for px, pal in _decode(fli_path):
         if (px == 255).any():
             d = ((pal[:255] - pal[255]) ** 2).sum(axis=1)
             px = np.where(px == 255, np.uint8(int(d.argmin())), px)

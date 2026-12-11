@@ -21,7 +21,7 @@ from ie_stats import (IE_HITPOINTS, IE_MAXHITPOINTS, IE_ARMORCLASS, IE_TOHIT, IE
                       IE_ALIGNMENT, IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_STR, IE_STREXTRA, IE_DEX, IE_CON, IE_INT,
                       IE_WIS, IE_CHR, IE_SAVEVSDEATH, IE_SAVEVSWANDS, IE_SAVEVSPOLY, IE_SAVEVSBREATH, IE_SAVEVSSPELL)
 
-WIN_ID = 79
+WIN_ID = DSUIMix.WINDOW_IDS["WIN_REC"]
 W, H = 960, 640          # the window; smaller screens get it clamped
 PAD = 40                 # left margin of the columns
 COL_W = 420
@@ -179,6 +179,9 @@ def _create():
 	_button(win, NEXT_ID, PAD + BTN_W + 16, by, "Next", lambda: _step(1))
 	close = _button(win, CLOSE_ID, inner - PAD - BTN_W, by, "Close", Close)
 	close.MakeEscape()
+	# in front it gets the keys: pass the keymap's on (C closes it, task ui-hotkeys)
+	import GUICommon
+	win.SetEventProxy(GUICommon.GameControl)
 	return win
 
 

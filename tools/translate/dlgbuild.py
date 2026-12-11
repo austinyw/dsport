@@ -98,6 +98,18 @@ class TooBig(Exception):
     pass
 
 
+class CellsTooBig(Exception):
+    """Cell tests read as DSC* globals (core._pos_cmp in dialogs) fork a big dialog at its top, and merge_alts
+    then ORs path conditions whose CNF takes minutes (DS2 G2120001, G2090001: over 20 minutes each). The
+    driver rebuilds such a dialog with the cell tests left as TODOs (cells = False), as before
+    gap-cond-event-cell-dialogs. Not a TooBig: the less path-sensitive retries would hit it again."""
+
+
+MAX_CELL_TEXT = 20000     # merged condition text with a DSC* global longer than this: CellsTooBig
+MAX_CELL_MERGES = 50000   # merges of conditions with a DSC* global per dialog: CellsTooBig
+MAX_CELL_CNF = 20000      # core.cnf norm() calls for one such merged condition: CellsTooBig
+
+
 class TooDeep(TooBig):
     """MAX_NEST: a loop that branches on runtime values each pass. Structural, so the driver's retries with
     less path sensitivity fail the same way (DS2 region 37: 87 dialogs, 5 tries each, none passed)."""
@@ -136,6 +148,8 @@ class DialogBuilder:
         self.active = set()         # (depth, chunk, addr, stack, env) of the run() calls in progress (see run)
         self.runs = 0
         self.copies = 0
+        self.cells = True           # cell tests -> DSC* globals; False after CellsTooBig (the driver's retry)
+        self.cell_merges = 0        # MAX_CELL_MERGES
         self.depth = 0              # >0 while building a state's transitions (0 = at the dialog root)
         self.reply_depth = None     # self.depth while run() builds a player reply (menu_trans, yes_no_trans)
         self.script_reads = set()   # static keys read by text-free code run as scripts (call_script)
@@ -582,18 +596,35 @@ class DialogBuilder:
             return alts
         out, at = [], {}
         for a, t in zip(alts, texts):
-            if C.unsat(a.cond, t):
+            if self.budgeted(t, lambda: C.unsat(a.cond, t)):
                 continue
             key = (tuple(a.actions), a.target)
             i = at.get(key)
             if i is not None:
                 f = C.simplify(('or', [out[i].cond, a.cond]))
-                if C.cnf_ok(f):
+                if self.budgeted(C.formula_text(f), lambda: C.cnf_ok(f), merge=True):
                     out[i] = Alt(f, out[i].actions, out[i].target)
                     continue
             at[key] = len(out)
             out.append(a)
         return out
+
+    def budgeted(self, text, check, merge=False):
+        """check(), a CNF test of a condition; when it holds a dialog cell global (DSC*), within the cell
+        budgets (MAX_CELL_*), else CellsTooBig: the driver rebuilds the dialog without cell globals."""
+        if not C.DIALOG_CELLS or '"DSC' not in text:
+            return check()
+        if merge:
+            self.cell_merges += 1
+        if len(text) > MAX_CELL_TEXT or self.cell_merges > MAX_CELL_MERGES:
+            raise CellsTooBig(self.name)
+        C.CNF_WORK[:] = [0, MAX_CELL_CNF]
+        try:
+            return check()
+        except C.CnfBudget:
+            raise CellsTooBig(self.name) from None
+        finally:
+            C.CNF_WORK[:] = [0, None]
 
     @staticmethod
     def is_random(f):
@@ -1194,8 +1225,16 @@ class DialogBuilder:
         the middle of a script (the text returns into the caller). fresh: a talk handler (a new GPL call):
         its chunk's locals start at 0 (fresh_locals). seed: static values the starting script set."""
         env, resets = self.fresh_locals(chunk) if fresh and not stack else ({}, [])
+        if fresh and self.cells:
+            # a talk handler starts like any handler: gname[1]/[2] hold the talker's cell (bafbuild.build_units;
+            # gap-cond-event-cell-dialogs). The party moves as one: Player1 stands in.
+            env['getxy'] = env['_reg_getxy'] = 'Player1'
         env.update(seed or {})
-        alts = self.run(chunk, addr, tuple(stack), env, list(resets))
+        C.DIALOG_CELLS = self.cells                        # cell tests -> DSC* globals (core._pos_cmp)
+        try:
+            alts = self.run(chunk, addr, tuple(stack), env, list(resets))
+        finally:
+            C.DIALOG_CELLS = None
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions

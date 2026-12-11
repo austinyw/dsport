@@ -28,6 +28,11 @@ SHOW_INTRO_VAR = "DSSHOWINTRO"  # game global: play sequences even with SkipIntr
 _state = {"win": None, "name": "", "frames": [], "i": 0, "gen": 0}
 
 
+# The won ending's credits (DS2 REQUEST(19, .., 0, 1), ds2-ending-cinematic): never skipped as an intro, and the
+# game ends when they close (the translated block would otherwise show them again on its next tick).
+ENDINGS = ("D2CREDIT",)
+
+
 def _Frames(name):
 	"""The pictures of TextScreen(name): one of PICTURES, or the rows of the 2DA <name> (a sequence such as
 	DS2's D2INTRO/D2CREDIT, tools/cinematics.ds2: BIG W H SMALL W2 H2 HOLD). [] for a text panel."""
@@ -117,7 +122,7 @@ def StartTextScreen():
 
 	frames = _Frames(name)
 	if frames:
-		if len(frames) > 1 and GemRB.GetVar("SkipIntroVideos") and not GemRB.GetGameVar(SHOW_INTRO_VAR):
+		if len(frames) > 1 and name not in ENDINGS and GemRB.GetVar("SkipIntroVideos") and not GemRB.GetGameVar(SHOW_INTRO_VAR):
 			print("[TextScreen] skip %s (SkipIntroVideos)" % name)
 			GemRB.GamePause(0, 3)
 			if gamewin:
@@ -168,6 +173,12 @@ def _OnClose():
 		gamewin.SetDisabled(False)
 	GemRB.GamePause(0, 3)
 	print("[TextScreen] close %s" % name)
+	if name in ENDINGS:            # the won GAME_OVER: the game ends, back to the start menu (as DSPauseMenu.QuitToMenu)
+		if GemRB.GetVar("DSHarness"):
+			import DSHarness
+			DSHarness.QuittingToMenu()
+		GemRB.QuitGame()
+		GemRB.SetNextScript("Start")
 
 
 def EndTextScreen():

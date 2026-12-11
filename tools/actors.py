@@ -192,9 +192,9 @@ def backstab_immune(m, ds2):
 
 # DS1 creature defenses by type (combat +0x16, special_atk): DSUN.EXE's resistance rows (3E45:00A8 -> 3E45:00D2) and
 # ability masks (3E45:0000), as decoded in yuan-ti CreatureRules.cs. A row's "physical 0 %, magic/+N 100 %" is
-# "+1 weapon to hit" (opcode 0x78, P1 0); "physical and +1 at 0 %" is "+2" (P1 1). Psionic and negative-energy
-# entries (types 2, 10, 12, 15, 23) have no GemRB mechanism. Fire elementals: DS1's rows for 32 and 33 are the wrong
-# way round (lesser needs +2, greater +1); fixed as yuan-ti's FireElementalResistances: 32 +2, 33 +1, both fire-immune.
+# "+1 weapon to hit" (opcode 0x78, P1 0); "physical and +1 at 0 %" is "+2" (P1 1). Negative-energy entries
+# (types 2, 10, 12, 15, 23) have no GemRB mechanism; their psionic entries do (PSI_IMMUNE_DS1_TYPES). Fire
+# elementals: DS1's rows for 32 and 33 are the wrong way round (lesser needs +2, greater +1); fixed as yuan-ti's FireElementalResistances: 32 +2, 33 +1, both fire-immune.
 # .okf/reference/2e-dark-sun/monster-defenses.md "DS1 creatures".
 _PHYS_50 = {F.RES_SLASH: 50, F.RES_CRUSH: 50, F.RES_PIERCE: 50, F.RES_MISSILE: 50}
 _FIRE = {F.RES_FIRE: 100, F.RES_MFIRE: 100}
@@ -227,6 +227,14 @@ DS1_TYPE_BITS = [   # ability mask per type (3E45:0000); bit 5 no charm/hold, 9 
     [1, 11], [1, 10], [0, 9, 11], [0, 9, 10], [5, 23], [5], [],
 ]
 OP_CHARM, OP_HOLD, OP_HOLD2, OP_SLEEP, OP_FEAR, OP_POISON, OP_STUCK, OP_DRAIN = 5, 109, 175, 39, 24, 25, 176, 216
+# Psionic immunity (task monster-psionic-immunity): DS1 types whose resistance row has a psionic entry and DS2 codes
+# whose immunity word has the psionic element bit 0x400 (2 giant skeleton, 3 magma golem, 11 obsidian golem /
+# devourer, 17 none in the data). GemRB has no psionic element: 0xCD Protection:SecondaryType blocks every SPL of the
+# port's psionic sectype (spells.PSI_SECTYPE) cast by someone else. The rampager (12) resists 50 % in DS1; a
+# protection is all or nothing, so it is immune as in the 2e book ("immune to psionics", MC p85).
+PSI_IMMUNE_DS1_TYPES = {2, 10, 12, 15, 23}
+PSI_IMMUNE_DS2_CODES = {2, 3, 11, 17}
+_PSI_IMMUNE_FX = F.eff_v1(F.FX_PROT_SECTYPE, 0, creature_spells.spells.PSI_SECTYPE)
 UNDEAD_RACE = 9     # DS1 race 9 (80F5:3280): immune to mind effects, negative energy and poison
 
 
@@ -255,7 +263,70 @@ def ds1_defenses(m):
         fx.append(F.eff_v1(F.FX_PROT_WEAPONS, plus, 0))
     if 17 in bits:
         fx.append(F.eff_v1(F.FX_REGENERATE, 2, 3))    # 1 hp every 2 s = 3 a round (8053:0163)
+    if t in PSI_IMMUNE_DS1_TYPES:
+        fx.append(_PSI_IMMUNE_FX)
     return resists, fx
+
+
+# DS2 creature defenses by special-defense code (combat +0xF, special_def): DS2.EXE's immunity word I and halving word
+# H (ovr28+0x1C52, DS:0x2588 / DS:0x25AC) as decoded in .okf/reference/2e-dark-sun/monster-defenses.md "DS2 codes in
+# DS2.EXE". Physical bits of I protect only with plus bits (9: +1 to hit, 10 and 12: +2, 16: +3; opcode 0x78 P1 =
+# the highest enchantment it ignores); H halves. Negative, death and "magic" element bits have no GemRB mechanism;
+# psionic: PSI_IMMUNE_DS2_CODES. Fire/cold also set magic fire/cold, piercing also missile (as ds1_defenses).
+_HALF_FIRE = {F.RES_FIRE: 50, F.RES_MFIRE: 50}
+DS2_CODE_DEFENSES = {   # code: (highest enchantment it ignores or None, resist bytes, immune to poison)
+    1: (None, {**_HALF_FIRE, F.RES_CRUSH: 50}, True),                                  # aurumvorax
+    2: (None, {**_FIRE, **_COLD, F.RES_ACID: 100, F.RES_ELEC: 100, F.RES_SLASH: 50}, True),  # giant skeleton
+    3: (None, {**_FIRE, **_COLD, F.RES_ELEC: 50}, True),                               # magma golem
+    4: (None, {**_FIRE, F.RES_SLASH: 50, F.RES_PIERCE: 50, F.RES_MISSILE: 50}, False),  # shambling mound
+    5: (None, _FIRE, False),                                                           # tarrasques, Traxiss, snake
+    6: (None, {**_HALF_FIRE, F.RES_COLD: 50, F.RES_MCOLD: 50, F.RES_ELEC: 50}, False),  # kartang
+    7: (None, _COLD, True),                                                            # skeleton warrior
+    9: (0, {}, False),                                                                 # lesser elementals
+    10: (1, {}, False),                                                                # greater elementals
+    11: (None, {}, True),                                                              # obsidian golem, devourer
+    12: (1, _FIRE, False),                                                             # int.devourer, scout
+    13: (None, {**_COLD, F.RES_ELEC: 100}, True),                                      # lord warrior
+    15: (None, _FIRE, False),                                                          # fire drake
+    16: (2, {**_FIRE, **_COLD, F.RES_ELEC: 100, F.RES_ACID: 100}, True),               # rybochka
+}
+DS2_UNDEAD_RACE = 9   # 2e undead (MM skeleton/zombie): immune to sleep, charm, hold; the DS1 race-9 list
+
+
+def ds2_defenses(m):
+    """(CRE resist bytes, EFF v1 blocks) for DS2 monster record `m` from DS2_CODE_DEFENSES and its magic resistance."""
+    if not m:
+        return {}, []
+    code = m.get('special_def') or 0
+    plus, resists, poison = DS2_CODE_DEFENSES.get(code, (None, {}, False))
+    resists = dict(resists)
+    if m.get('magic_resist'):
+        resists[F.RES_MAGIC] = m['magic_resist']
+    undead = m.get('race') == DS2_UNDEAD_RACE
+    ops = {OP_CHARM, OP_HOLD, OP_HOLD2, OP_SLEEP, OP_FEAR, OP_DRAIN} if undead else set()
+    if poison or undead:
+        ops.add(OP_POISON)
+    fx = [F.eff_v1(F.FX_PROT_OPCODE, 0, op) for op in sorted(ops)]
+    if plus is not None:
+        fx.append(F.eff_v1(F.FX_PROT_WEAPONS, plus, 0))
+    if code in PSI_IMMUNE_DS2_CODES:
+        fx.append(_PSI_IMMUNE_FX)
+    return resists, fx
+
+
+GEN_HUMANOID, GEN_UNDEAD = 1, 4   # GemRB general.ids HUMANOID / UNDEAD (CRE 0x271, effect match type 3)
+# a "person" for Charm Person and Hold Person: Dark Sun boxed set (tsr02400, PDF p92 Charm Person, p97 Hold Person)
+# "all PC races except thri-kreen" (plus belgoi, aarakocra, anakore, gith: none in DS1), the DS PC race codes 1-7
+# (human .. mul; 8 thri-kreen). DS1's own filter 80F5:1CF7 takes the same races.
+PERSON_RACES = range(1, 8)
+
+
+def cre_general(m):
+    """CRE GENERAL byte for monster record `m`: UNDEAD for race 9 (DS1 `IsUndead`, yuan-ti Combatant.cs), so DS1's
+    Hold Undead (spells.py, opcode 185 matching GENERAL 4) takes only them; HUMANOID for a person (PERSON_RACES), so
+    Hold Person (opcode 185 matching GENERAL 1) takes only them; None keeps the template's (rabbit.cre: 0)."""
+    race = m.get('race') if m else None
+    return GEN_UNDEAD if race == UNDEAD_RACE else GEN_HUMANOID if race in PERSON_RACES else None
 
 
 def ds_ac(ac):
@@ -423,7 +494,7 @@ class ActorBuilder:
         # DS1 psionic set (record +0x46): its powers (innate) and the pool's init script (creature-psionic-use)
         psi = creature_spells.psionic_powers(m) if m and not self.g.ds2 and oid not in self.invisible else []
         psi_init = self.psi_script(m) if psi else ''
-        resists, defenses = ds1_defenses(m) if not self.g.ds2 and oid not in self.invisible else ({}, [])
+        resists, defenses = ({}, []) if oid in self.invisible else (ds2_defenses if self.g.ds2 else ds1_defenses)(m)
         cre = F.make_cre(self.template, -1, anim_id,                 # name strref: set_names (Stage B)
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
                          ea=allegiance_ea(m['allegiance'], 'ds2')
@@ -441,7 +512,7 @@ class ActorBuilder:
                          race_script='' if oid in self.invisible else difficulty.SCRIPT,
                          attacks=F.apr_code(halves), saves=m.get('saves') or (),
                          levels=[lv for _c, lv in m.get('classes') or []], alignment=ds_alignment(m.get('alignment')),
-                         weapon=weapon, general_script=psi_init,
+                         weapon=weapon, general_script=psi_init, general=cre_general(m),
                          spells=(self.casts.memorised(m) if m and self.casts else []) + psi)
         open(os.path.join(self.out, cre_ref + '.CRE'), 'wb').write(cre)
         self.done[oid] = cre_ref
