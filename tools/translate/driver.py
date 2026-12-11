@@ -7,7 +7,7 @@ import gff, gpl, gplir, items
 import paths
 from translate import core as C
 from translate import stores
-from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, END, WIDEN, MAX_NEST
+from translate.dlgbuild import DialogBuilder, TooBig, TooDeep, CellsTooBig, END, WIDEN, MAX_NEST
 from plain import dsrc
 
 
@@ -619,18 +619,23 @@ def _worker_build_dialog(args):
         status, msg, states, pics, todo, nstates = 'ok', '', None, None, None, 0
         try:
             tries = ((WIDEN, False, True), (1, False, True), (0, False, True), (0, True, True), (0, True, False))
-            moot = None
-            for widen, collapse, forks in tries:
-                if moot == (collapse, forks):
-                    continue
-                b = DialogBuilder(rctx, name, widen, collapse)
-                b.fork_sets = forks
+            for cells in (True, False):    # as _build_one_serial
+                moot = None
                 try:
-                    ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
-                except TooBig as ex:
-                    if not forks or isinstance(ex, TooDeep):
-                        raise
-                    moot = (collapse, forks) if b.widen_moot else None
+                    for widen, collapse, forks in tries:
+                        if moot == (collapse, forks):
+                            continue
+                        b = DialogBuilder(rctx, name, widen, collapse)
+                        b.fork_sets, b.cells = forks, cells
+                        try:
+                            ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
+                        except TooBig as ex:
+                            if not forks or isinstance(ex, TooDeep):
+                                raise
+                            moot = (collapse, forks) if b.widen_moot else None
+                    break
+                except CellsTooBig:
+                    continue
             if not ok:
                 status = 'no_text'
                 msg = f'{name}: no text (needs BCS)'
@@ -824,18 +829,23 @@ def _build_one_serial(ctx, item, src_dir, stats, reasons, todo_lines):
         # too big: retry with less path sensitivity, then without forking on text-free IFs, then
         # without forking on SEARCH / RAND assignments (several independent flags fork 2^n variants)
         tries = ((WIDEN, False, True), (1, False, True), (0, False, True), (0, True, True), (0, True, False))
-        moot = None                  # (collapse, forks) of a too-big try the widen limit did not affect
-        for widen, collapse, forks in tries:
-            if moot == (collapse, forks):
-                continue             # a lower widen limit would rebuild it identically and fail again
-            b = DialogBuilder(ctx, name, widen, collapse)
-            b.fork_sets = forks
+        for cells in (True, False):  # cell tests as DSC* globals; too costly: as TODOs (CellsTooBig)
+            moot = None              # (collapse, forks) of a too-big try the widen limit did not affect
             try:
-                ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
-            except TooBig as ex:
-                if not forks or isinstance(ex, TooDeep):
-                    raise
-                moot = (collapse, forks) if b.widen_moot else None
+                for widen, collapse, forks in tries:
+                    if moot == (collapse, forks):
+                        continue     # a lower widen limit would rebuild it identically and fail again
+                    b = DialogBuilder(ctx, name, widen, collapse)
+                    b.fork_sets, b.cells = forks, cells
+                    try:
+                        ok = b.build(ch, off, stack, fresh=len(item) == 2, seed=seed); break
+                    except TooBig as ex:
+                        if not forks or isinstance(ex, TooDeep):
+                            raise
+                        moot = (collapse, forks) if b.widen_moot else None
+                break
+            except CellsTooBig:
+                continue
     except TooBig as ex:
         stats['too_big'] += 1
         deep = f'a loop nests over {MAX_NEST} runs, ' if isinstance(ex, TooDeep) else ''

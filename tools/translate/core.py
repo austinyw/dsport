@@ -1043,7 +1043,7 @@ def in_boxes(obj, dnf, geom):
 # event cell of a talk or handler-started dialog, or GETXY(gname[5]) = the talker) reads a global DSC<axis>_<LT|GT|EQ>_<n> = 1 while Player1
 # stands in that half-plane / line of cells. The area scripts of the regions the dialog is spoken in keep it
 # current (driver.note_cells -> bafbuild.cell_blocks), so it holds when the dialog starts.
-DIALOG_CELLS = False
+DIALOG_CELLS = None                  # None outside dialogs; in one: True, or False when the builder fell back (CellsTooBig)
 PARTY_CELL = ('Player1', 'LastTalkedToBy')   # the party moves as one: these stand in the party's (Player1's) cell
 CELL_VAR = re.compile(r'\bDSC([XY])_(LT|GT|EQ)_(N?)(\d+)\b')
 _CELL_OPS = {'<': ('LT', 0), '<=': ('LT', 1), '>': ('GT', 0), '>=': ('GT', -1), '==': ('EQ', 0), '!=': ('EQ', 0)}
@@ -1083,7 +1083,11 @@ REGION_AREAS = {}                           # region id -> area resref (driver.C
 
 def _region_cmp(l, op, r, env, chunk):
     """gname[4] (not static: a script or dialog several regions run) ==/!= a constant region -> the party's
-    area at run time, AreaCheckObject("<area>",Player1); else None."""
+    area at run time, AreaCheckObject("<area>",Player1); else None. Not in dialogs: a dialog that tests
+    gname[4] (DS2 G2120001, == 61 / == 62 at its top) then forks its whole text per region, and merge_alts
+    spent over 20 minutes on it; there the test stays a TODO (gap-cond-dialog-cell-rest)."""
+    if DIALOG_CELLS is not None:
+        return None
     for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
         if a[0] == 'var' and a[1] == 'gname' and a[2] == REG_REGION and o in ('==', '!='):
             c = static(b, env, chunk)
@@ -2233,6 +2237,13 @@ def _to_triggers(f):
 MAX_CLAUSES = 64
 
 
+class CnfBudget(Exception):
+    """cnf() did more than CNF_WORK's limit of work (clause length squared, summed over norm() calls) (DialogBuilder.merge_alts on dialog cell tests)."""
+
+
+CNF_WORK = [0, None]              # [work, limit or None]: set around one cnf_ok() by merge_alts
+
+
 def cnf(f):
     """Simplified formula -> CNF clauses [[literal formula]] (OR over AND distributed; tautologies and
     subsumed clauses dropped). [] = always true; raises Untranslatable when it grows too big."""
@@ -2240,6 +2251,10 @@ def cnf(f):
         return x[1] if x[0] == 'not' else ('not', x)
 
     def norm(cs):
+        if CNF_WORK[1] is not None:                        # x | !x below is quadratic in the clause length
+            CNF_WORK[0] += sum(len(c) * len(c) for c in cs) + 1
+            if CNF_WORK[0] > CNF_WORK[1]:
+                raise CnfBudget()
         out = []
         for c in cs:
             c = list(dict.fromkeys(c))
