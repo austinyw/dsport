@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: journal window in a DS frame'
 description: 'The BG2 journal window (quests, done quests, entries) restyled to DS art.'
 status: draft
-task_state: open
+task_state: done
 priority: 6
 size: S
 depends_on: [/tasks/ui-mix-layout-choice.md, /tasks/art-ui-panels.md]
@@ -70,3 +70,5 @@ Reasons: The check is incomplete, not a code defect: the user's `work/workers.st
 **Question (workers.py):** the verifier sent this task back 2 times. Fix it by hand, rewrite its "Done when", or merge it anyway (`session.py finish --force`, yours alone)?
 
 **Answer (user, 2026-12-10):** re-verify with nothing changed. Both fails came from the workers.stop file, not from the code. The next session only sets `task_state: done` again (after refreshing the gate if needed), so the verifier runs once more with no stop file.
+
+Resolved (2026-12-11, no code change): reran `session.py gate ui-journal-window --build` on the unchanged code; it passed (see `build/gate.log`), so the task goes back to done for a fresh verifier run.
