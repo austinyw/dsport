@@ -17,12 +17,13 @@ generated:
 # DS2: share a handler tail between resume units
 
 ## Goal
-Bring the 9 DS2 BCS still over 2 MB after [ds2-bcs-size-remaining](/tasks/ds2-bcs-size-remaining.md) (side calls) under 2 MB. BCS sizes: `DS438` 10.35 MB, `D2RG3E` 7.83, `DS467` 5.19, `DS434` 4.54, `D2RG3D` 4.02, `DS433` 3.81, `D2RG32` 3.80, `DS562` 2.62, `D2RG33` 2.41. D2RG32/33 are the same size on main; their Stage B BCS is larger than the task's earlier numbers.
+Bring the 5 DS2 BCS still over 2 MB after [ds2-bcs-size-remaining](/tasks/ds2-bcs-size-remaining.md) (side calls, gone objects, shared prefixes) under 2 MB. BCS sizes (worktree build 2026-12-11, d9eaac6b): `D2RG3E` 4.68 MB, `D2RG3D` 3.36, `DS438` 3.17, `DS562` 2.72, `D2RG32` 2.13 (decimal MB; all DS2 BCS 45.9 MB). Only if the user approves the scope split asked in ds2-bcs-size-remaining; otherwise this work stays in that task.
 
 ## Justification
 These scripts are loaded and evaluated every script pass of their actor or area; most of their size is the same tail code repeated per resume unit, not behaviour.
 
-## Context (2026-12-10, worktree build after side calls)
+## Context (2026-12-10, worktree build after side calls; DS438 numbers are from before gone objects)
+- 2026-12-11: D2RG3E's init has 57 distinct resume units of ~35 blocks (GPL 196 runner calls, 211@0x1f3e loop 511 cuts, 211@0x1ed2 fresh values 128 cuts). DS438 still has 61 units over GPL 245's tail (0x0530 loop 168 blocks, 0x06af..0x0702 victory checks).
 - `DS438`: 3,326 blocks, 138 resume units of ~34 blocks each (1,789 `branch budget` cuts, 120 `loop` cuts). Triggers are 76k lines (InMyArea/StateCheck existence literals, `OR(2)` negations), actions 48k.
 - GPL 245@0x04ed runs three `WHILE RANGE(gname[12], name(-43x)) < 15: TELEPORT(gname[8])` loops (0x0530, 0x054e, 0x056c): each loop iteration is a resume unit, and every such unit walks the rest of 245 (gflag[138] prisoner escape text, 256@0x037d call, `REQUEST(18, ..)` x4, 245@0x06c2) again with its own splits.
 - Side calls do not apply: 245@0x04ed has text and WHILE loops (`_SideAbort`).
