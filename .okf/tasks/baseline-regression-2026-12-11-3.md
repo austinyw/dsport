@@ -3,13 +3,13 @@ type: task
 title: 'DS1 baseline regression: dialog_event_cell_row now fails on main'
 description: 'main''s DS1 baseline lost 1 scenario(s) that passed before; merged since: difficulty-player-accuracy.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
-touches: []
+touches: [tests/scenarios/dialog_event_cell_row.json, tests/scenarios/dialog_event_cell.json]
 tags: [testing, regression, baseline]
-verify: [dialog_event_cell_row]
+verify: [dialog_event_cell_row, dialog_event_cell]
 generated:
   by: tools/mainbuild.py (baseline-regression-task)
   at: 2026-12-11T18:51:05Z
@@ -36,3 +36,7 @@ merging; main's post-merge full suite caught the regression.
 
 ## Done when
 - `tools/harness.py --all` on main passes every scenario listed above.
+
+## Result
+
+**Result (2026-12-11):** a start-setup race in the scenario, not a game bug. The run that failed opened the worshippers' other greeting S127D5F5 (`GF481 = 0` branch, DS63.baf:218) during the setup, because `start.globals` (`GF481 = 1`) lands 1.5 s after the jump; the later talk then never reached `S1271761` (trace var mismatch on all 3 choices). difficulty-player-accuracy only shifted load timing. D1RG28's init arms `TL63 = 2` only while `GF481 = 0`, so `GF481` alone in `pre_globals` left the greeting unarmed (6/6 failures, DS10's `S1192AC9` opened instead). Fix in both `dialog_event_cell_row` and its twin `dialog_event_cell`: `pre_globals {GF481: 1}` plus `TL63: 2` in `globals`. Check: each scenario run alone 3x after the fix, 6/6 PASS, run.log loads `s1271761.dlg` and no trace mismatch. Pitfall added to pitfalls.md.
