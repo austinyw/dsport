@@ -947,7 +947,9 @@ def parse_combat(path):
                 # the rampager's critical 16 and Celgor's Ice Storm 20 read as one 36-point hit).
                 out.append(cur)
                 cur = None
-            if cur is not None:
+            if cur is not None and cur['result'] is not None:
+                # Weapon damage follows its [Hit] roll line; damage after a Performattack with no roll yet is
+                # someone else's (creature-spell-area-score: Celgor's 28-point Fireball read as a rampager hit).
                 cur['damage'] += dmg
                 cur['damage_type'] = dtype
             else:
