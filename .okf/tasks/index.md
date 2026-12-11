@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at cb20b46f: **1381** untranslated GPL sites (-14 since 02251b3d); 473 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 347, assignment not expressible 277, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at c6662cc3: **4182** untranslated GPL sites (+1 since 2bb8e60c); 1052 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 762, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 918 of 1134 tasks done (+47 done, +47 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 919 of 1135 tasks done (+48 done, +48 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -25,7 +25,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS2: move-box facing tests the box shape cannot decide](ds2-walker-facing-rest.md) - bafbuild.walk_in_facing turns the walker-facing test (DS2 field 32) constant when a move box's shape fixes the walking direction; about 40 tests in squarish boxes or mid-map strips (GPL 142, 313, 94, 87, 218, 79, 310, ...) stay TODO "walker facing". Check which matter and find a runtime test for them. (P4, M)
 * [GemRB looks for a missing fatigmod.2da thousands of times a run](fatigmod-2da-missing.md) - Every DS1 harness run logs "Couldn't find 'fatigmod.2da'" 2000-7700 times (scroll_spell_self 2188, scroll_spell_summons 7660); ship a table or find why it is looked up again and again. (P4, S)
 * [DS1 translation gap: remaining engine-computed gnum conditions (14 sites)](gap-cond-gnum-leftovers.md) - After COUNT_CREATURES = 0, 14 condition sites on gnum[62]/[85] (after a cull loop), gnum[27], gnum[58], gnum[51], gnum[97..100] still assume true; plus 1 arithmetic site (lnum += sum of lflags). (P4, M)
-* [Translation gap: party money compared with a computed value (gname[10] < lbignum/lnum)](gap-cond-money-computed.md) - Money tests against a local (`gname[10] < lbignum[0]`, `gname[10] >= lnum[0]`) stay TODO in DS1 (8 unique sites) and DS2 (GPL 122/129/144). (P4, S)
 * [DS1 translation gap: which object a register holds (field of special N, 39 sites)](gap-cond-register-is-object.md) - `(special N).72 == name(-M)` switches: GPL124 sets SET_OTHER(gname[8]) and switches on gname[12] (20 sites); gname[8] 9, gname[7] 7. (P4, S)
 * [Translate party-to-creature RANGE with NextTriggerObject instead of mirror globals](range-mirror-native-nto.md) - GemRB #2616 (merged 2026-12-06, on ship-install since ship-merged-upstream-fixes-1206) makes NextTriggerObject(X) evaluate the next trigger with X as the Sender, so the 41 RANGE mirror globals can become NextTriggerObject("DS<oid>") Range(Player1,<3n>) and the mirror blocks can go. (P4, M)
 * [Rules: level-up works for every DS class, multi-class and dual-class](rules-level-up-all-classes.md) - Level a PC of each DS class (fighter, gladiator, ranger, cleric, druid, preserver, thief, psionicist) and each multi-class combo through the real level-up screen, and fix what breaks. (P4, M)
@@ -173,6 +172,9 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
 `okf_tasks.py --promote <slug>... [--priority N]` or `--reject <slug>...`.
+
+### ds2
+* [Translation gap: party money compared with a variable set at runtime (from gname[10] or arithmetic)](gap-cond-money-runtime-var.md) - Money tests against variables that are not constant-only (DS2 GPL 46/54/157/229/230; these were not in the parent task's list) stay TODO after gap-cond-money-computed. (P4, S, from gap-cond-money-computed)
 
 ### other
 * [Music: apply the macOS FluidSynth check result](music-gm-macos-apply.md) - Once the user has run the macOS check of music-gm-macos, compare the Mac render against a Windows GeneralUser render, update README and the music concept, and add a Homebrew-prefix fallback to find_fluidsynth if the Mac build did not find fluidsynth. (P5, S, from music-gm-macos)
@@ -640,6 +642,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 translation gap: BITSNOOP conditions (53 sites)](gap-cond-bitsnoop.md) - Conditions on BITSNOOP outside the class-mask form that skill-checks.md maps: 121 lines assumed true, 10 bodies skipped. (P4, M)
 * [DS1 translation gap: conditions on engine-computed gnum and arithmetic between globals (72 sites)](gap-cond-engine-gnum.md) - gnum[95]/[85]/[52] hold values the engine computed (44 condition sites, 138 lines assumed true) and WORD+=/-= between globals is not expressible (28). (P4, M)
 * [Translation gap: event cell (gname[1]/[2]) in dialogs, and the region register gname[4] in shared scripts](gap-cond-event-cell-dialogs.md) - Handler scripts now read the event cell as Player1's cell (gap-cond-event-cell-region); dialogs cannot (no rectangle objects in DLG triggers), so their 113 DS1 cell tests stay TODO, and so do the gname[4] region tests in scripts run from several regions. (P4, M)
+* [Translation gap: party money compared with a computed value (gname[10] < lbignum/lnum)](gap-cond-money-computed.md) - Money tests against a local (`gname[10] < lbignum[0]`, `gname[10] >= lnum[0]`) stay TODO in DS1 (8 unique sites) and DS2 (GPL 122/129/144). (P4, S)
 * [DS1 translation gap: DAMAGE and PHYS_DAMAGE (37 sites)](gap-damage.md) - PHYS_DAMAGE(obj, 1000) kills (15 of 21); DAMAGE(gname[5], lnum) hurts the active PC by a computed amount (16). (P4, S)
 * [DS1 translation gap: GIVE of a computed item or to a computed object (70 sites)](gap-give-computed.md) - GIVE(n, gname[7], obj, 9999) creates the used item (33), GIVE(n, obj, gname[7], 9999) gives to the handler object (31), GIVE of NUMTONAME(lnum) (6). (P4, M)
 * [GemRB crashes when an actor stance has no animation BAM](gemrb-crash-missing-animation.md) - With CHMB1G1.BAM removed, Player1 in READY stance logged 421 "Couldn't create animationfactory" errors and then GemRB died with an access violation (0xC0000005); find where and whether it is an upstream bug. (P4, M)
