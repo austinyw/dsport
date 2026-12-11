@@ -3,7 +3,7 @@ type: task
 title: 'DS2 baseline regression: ds2_exit_d2rg01 now fails on main'
 description: 'main''s DS2 baseline lost 1 scenario(s) that passed before; merged since: harness-shots-in-game, ds2-spellbook-icons, ds2-monster-attack-powers, difficulty-enemy-hp, ds2-clone-after-missing-getxy, baseline-regression-2026-12-11-1, music-opl-zero-dur-notes, ds2-windowed-c0000409-parallel-crash, gap-cond-money-computed, ui-journal-window, ds1-race12-persons, ship-dim-spoken-choices, difficulty-player-accuracy.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
@@ -36,3 +36,6 @@ merging; main's post-merge full suite caught the regression.
 
 ## Done when
 - `tools/harness.py --ds2 --all` on main passes every scenario listed above.
+
+## Result (Claude, 2026-12-11)
+Not reproducible on main `16d2ef24` (game `1982a173` rebuilt in the worktree with `build_ds2.py b`): `ds2_exit_d2rg01` alone passes (Yes -> GF083 0->1, GN022 0->256, party in D2RG32), and `harness.py --ds2 --all` is 59/59 in 406 s (`ds2_exit_d2rg01` 17 s, quarantined 2/2). No game or tool file changed between the baseline commit `7c2796ba` and `16d2ef24`; the only change in between is `ship-install` / `ship-nogl-install` rebuilt at `8171d1e7e` (ship-dim-spoken-choices, commit `32b06061`), whose own DS2 run was also 59/59. The baseline failure (twice, chose Yes but the dialog stayed open: `trace var mismatch`, `steps finished while still in dialog`) therefore came from the earlier `ship-install` build or from its reinstall during the baseline run, not from a merged dsport change. No bisect needed; no fix.
