@@ -501,6 +501,8 @@ def parse_ds2_monsters(gff) -> list[dict]:
             'alignment':     c[20] if c else 0,
             'classes':       [[c[27 + i], c[30 + i]] for i in range(3) if c and c[27 + i]],
             'attacks_halves': c[36] if c else 2,
+            # % (signed; DS2.EXE ovr28+0x16B5: DS1's +0x29 less the 6 bytes DS2's charrec drops)
+            'magic_resist':  max(0, struct.unpack_from('<b', c, 0x23)[0]) if c else 0,
             'saves':         list(c[49:54]) if c else [],
             'carried':       ds2_carried_items(raw),
             'psp':           psp,
