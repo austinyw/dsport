@@ -51,6 +51,30 @@ INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC'
 SIDE_STOP = {'IF', 'WHILE', 'ELSE', 'WEND', 'JUMP', 'CALL_LOCAL', 'CALL_GLOBAL', 'LOCAL_RET', 'END_FUNCTION',
              'EXIT_GPL', 'COMPARE', 'IFCOMPARE', 'ORELSE', 'CMPEND', 'SET', 'ACCUM', 'PRINT_STRING', 'PRINT_NEWLINE',
              'MENU', 'CREATE_MOVE_TILE_TRIGGER', 'CREATE_MOVE_BOX_TRIGGER', 'CREATE_TALKTO_TRIGGER', 'FIGHT'} | INCDEC
+# GemRB runs a Continue() block's instant actions (gemrb/override/instant.ids) at once, before it tests the
+# blocks below; queued ones run after the pass. Of the instant ones these change what a trigger tests.
+_INSTANT_VAR = re.compile(r'\s*SetGlobal(?:Timer|Random)?\("([^"]+)"')
+_INSTANT_OBJ = re.compile(r'\s*Change(?:EnemyAlly|Specifics)\("([^"]+)"')
+_TESTED_VAR = re.compile(r'(?:\w*Global\w*|BitCheck\w*)\("([^"]+)"')
+_TESTED_OBJ = re.compile(r'(?:Allegiance|Specifics|General|InParty)\("([^"]+)"')
+
+
+def instant_hits(conds, acts):
+    """True when an instant action in `acts` writes a variable (or an object's allegiance) that a trigger in
+    `conds` (formulas or BAF text) tests: as a Continue() block, its write would change which of the blocks
+    below match in the same pass. Baseline-regression-2026-12-11-1: D1RG1D11's lever prefix set GF095 = 1,
+    and the close path (!GF095 == 0) then matched as well and shut the door again (set_door); D1RG1E's init
+    set GN095 = 26 before its side-called GPL 200 blocks, all guarded by GN095 == 255 (count_creatures_cap)."""
+    text = repr(conds)
+    vars_, objs = set(_TESTED_VAR.findall(text)), set(_TESTED_OBJ.findall(text))
+    for a in acts:
+        m = _INSTANT_VAR.match(a)
+        if m and m.group(1) in vars_:
+            return True
+        m = _INSTANT_OBJ.match(a)
+        if m and re.sub(r'_\d+$', '', m.group(1)) in {re.sub(r'_\d+$', '', o) for o in objs}:
+            return True
+    return False
 CONTINUE = 'Continue()'
 AREA_VAR = 'DS_AREA'
 TRAP_INVISIBLE, TRAP_RESET = 1, 2
@@ -467,8 +491,12 @@ class InitBuilder:
                 sum(map(lits, f[1])) if f[0] in ('and', 'or') else 0
 
         where = {pid: f for pid, _, f, _, _, _ in self.prefixes}
+        # a prefix whose instant actions write what a trigger of the unit tests goes back inline (instant_hits)
+        conds = [f for f, _ in self.paths] + list(where.values())
         good = set()
         for pid in body:
+            if instant_hits(conds, inline(body[pid], ())):
+                continue
             finals = below(pid)
             # blocks with the same actions merge (blocks_baf): only distinct ones repeat the prefix. Worth a block
             # of its own (guard + its condition, ~25 bytes a trigger) only when that saves more (DS562: six
@@ -607,6 +635,10 @@ class InitBuilder:
             vars_ = {k for k in differ if isinstance(k, tuple) and k and isinstance(k[0], str) and k[0] != 'cmp'}
             ok = differ - vars_ <= self.SIDE_SCRATCH and \
                 self.dead_after(vars_ | ({'accum'} & differ), key, nxt, stack)
+        # the caller's actions so far and each callee path become Continue() blocks tested in one pass: an instant
+        # write there to what the path or a callee condition tests would change which of them match (instant_hits)
+        ok = ok and not instant_hits([path] + [p for p, _, _ in rets],
+                                     list(actions) + [a for _, acts, _ in rets for a in acts])
         if not ok:
             del self.todo[ntodo:]; del self.moves[nmoves:]
             return None
@@ -1421,6 +1453,32 @@ def shared_resets(paths, guard_len, dlg_guard):
     return common, cond
 
 
+HOLD = 'NoAction()'
+_INSTANT_SET = re.compile(r'(?:SetGlobal|SetGlobalTimer|SetGlobalRandom)\("([^"]+)","([^"]+)"')
+_VAR_READ = re.compile(r'"([^"]+)","(GLOBAL|LOCALS|MYAREA)"', re.I)
+
+
+def queue_holds(blocks, guard):
+    """For each (cond, acts, side) block: True when it is a Continue() block that sets, with an instant action
+    (instant.ids: SetGlobal, SetGlobalTimer, SetGlobalRandom), a variable that a later block's condition reads.
+    GemRB runs an instant action at once when the queue is empty (`Scriptable::AddAction`), so such a block run
+    first in a pass changed the variable before the later blocks were tested: D1RG1E's init side block set
+    GN095 = 26 and its spawn blocks (`Global("GN095","GLOBAL",255)`) never matched (task
+    init-queue-lost-on-arrival). A leading non-instant `NoAction()` (HOLD) is queued instead, and every action
+    behind it waits in the queue until the pass is over, as the side and prefix blocks assume."""
+    def key(m):
+        return (m.group(1).upper(), m.group(2).upper())
+    reads = []
+    for cond, _, _ in blocks:
+        reads.append({key(m) for m in _VAR_READ.finditer(cond or '')})
+    gread = {key(m) for m in _VAR_READ.finditer('\n'.join(guard))}
+    out = []
+    for i, (_, acts, side) in enumerate(blocks):
+        later = set(gread).union(*reads[i + 1:]) if side else set()
+        out.append(side and any(key(m) in later for a in acts for m in [_INSTANT_SET.match(a)] if m))
+    return out
+
+
 def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=None):
     """Paths -> BAF text: one block per (merged) path; `guard` trigger lines first, `head` actions first,
     `tail` actions last; `arms` (ArmSets) moves shared trigger arms out of the paths.
@@ -1460,7 +1518,8 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
                 continue
             if i == 0:
                 break
-    for cond, acts, side in blocks:
+    hold = queue_holds(blocks, guard)
+    for (cond, acts, side), held in zip(blocks, hold):
         g = list(guard)
         if dlg_guard and any('StartDialogOverride' in a for a in acts):
             g += dialog_wait()
@@ -1468,7 +1527,7 @@ def blocks_baf(paths, guard, tail=(), header='', dlg_guard=False, head=(), arms=
         out += ['  ' + c for c in (cond.split('\r\n') if cond else [])]
         out += ['THEN', '  RESPONSE #100']
         if side:
-            out += ['    ' + a for a in drop_dead_sets(list(acts))]
+            out += ['    ' + a for a in ([HOLD] if held else []) + drop_dead_sets(list(acts))]
         else:
             acts = drop_dead_sets(list(head) + list(acts) + list(tail))
             out += ['    ' + a for a in (arms.apply(acts) if arms else acts)]
@@ -2210,6 +2269,38 @@ def bout_blocks(ctx, rid):
             f'THEN\n  RESPONSE #100\n    SetGlobal("{A.BOUT_VAR}","GLOBAL",2)\nEND\n\n')
 
 
+def cell_regions(ctx, placed_in):
+    """{rid: {DSC* globals}} the dialogs spoken in each region test (driver.note_cells): the region the dialog
+    was built for, the regions of the scripts that start it, and the regions its speakers are placed in."""
+    out = {}
+    for name, (names, regions) in getattr(ctx, 'dialog_cells', {}).items():
+        rids = set(regions) | {h[2] for h in ctx.dialog_hosts.get(name, ())}
+        speakers = ctx.speakers.get(name, set())
+        rids |= {rid for rid, placed in placed_in.items() if speakers & placed}
+        for rid in rids:
+            out.setdefault(rid, set()).update(names)
+    return out
+
+
+def cell_blocks(ctx, rid, names):
+    """Area-script blocks keeping each DSC* cell global (core._pos_cmp in dialogs) = Player1 stands in its
+    cells of this area. At the script's top, ending in Continue(): they must run every tick."""
+    a = ctx.areas[rid]
+    out = ''
+    for name in sorted(names):
+        r = C.cell_rect((a.crop, ctx.scale), C.cell_var_bounds(name))
+        out += f'\n// dialog cell test {name} (gap-cond-event-cell-dialogs)\n'
+        if r is None:                     # no such cell in this area: never true here
+            out += (f'IF\n  Global("{name}","GLOBAL",1)\nTHEN\n  RESPONSE #100\n'
+                    f'    SetGlobal("{name}","GLOBAL",0)\n    Continue()\nEND\n')
+            continue
+        box = 'Player1[%d.%d.%d.%d]' % r
+        for v, cond in ((1, f'Exists({box})'), (0, f'!Exists({box})')):
+            out += (f'IF\n  !Global("{name}","GLOBAL",{v})\n  {cond}\nTHEN\n  RESPONSE #100\n'
+                    f'    SetGlobal("{name}","GLOBAL",{v})\n    Continue()\nEND\n')
+    return out
+
+
 def toggle_blocks(ctx, area):
     """Area-script blocks for toggled scenery (REQUEST 5 on a hidden scenery door, actions sets TQ<oid> = 1):
     close it when open, open it when closed. Open = DS's resting state, closed = object flag 0x40 set."""
@@ -2239,6 +2330,31 @@ def use_toggle(ctx, area, oid):
 
 
 REST_SCRIPT = 'BALDUR'     # GemRB's global script (Interface::GlobalScript), run every AI update by the Game
+# DSUN.EXE's rest (segment 38 entry 0, file 0x8066d; ds1-rest-cures-poison): with a standing cleric or druid above
+# level 4, each member gets Cure Disease, Remove Curse and Remove Paralysis (powers 0x60, 0x67, 0x69 = SPIN 97,
+# 104, 106, cast through 0x5b8:0x20 by the helper at 0x809a2). The port's curses and paralyses are all timed and
+# run out over the rest's 8 hours; its disease (Cause Disease, opcode 78) lasts until cured, so Cure Disease is
+# the one to cast. A druid above 6 also casts Neutralize Poison (0x76 = SPIN 119), but DS1 then hurts every
+# member poisoned when the rest began for 1000 (0x4e0:0x61 = seg 5 entry 0x18da, plain damage) from conditions
+# it copied before the cures, so the cure saves no one; the port's Poison already kills when the rest's 8 hours
+# pass its delayed 1000 damage, and casting Neutralize Poison here could beat it, so it is left out.
+REST_CURES = ('DSSP097',)
+REST_HEALERS = (3, 11)     # class ids: cleric, druid (character-rules "Engine mapping"); LevelInClass reads combos
+REST_CURE_LEVEL = 5
+
+
+def rest_cure_blocks():
+    """Global-script blocks: after a rest, each living party member who is a cleric or druid of REST_CURE_LEVEL+
+    casts the rest cures on every party slot (DS1 takes the best level of the standing members; a second healer
+    casts them again, which changes nothing)."""
+    out = [f'// DS1 rest cures: a living cleric or druid of level {REST_CURE_LEVEL}+ cures disease '
+           f'(bafbuild.REST_CURES)\n']
+    acts = ''.join(f'    ApplySpellRES("{s}",Player{k})\n' for s in REST_CURES for k in range(1, 7))
+    for p in range(1, 7):
+        cls = ''.join(f'  LevelInClassGT(Player{p},{REST_CURE_LEVEL - 1},{c})\n' for c in REST_HEALERS)
+        out.append(f'IF\n  PartyRested()\n  !StateCheck(Player{p},{C.STATE_DEAD})\n  OR({len(REST_HEALERS)})\n{cls}'
+                   f'THEN\n  RESPONSE #100\n{acts}    Continue()\nEND\n')
+    return out
 
 
 def rest_baf(ctx, src_dir, extra=''):
@@ -2259,6 +2375,7 @@ def rest_baf(ctx, src_dir, extra=''):
                           (f'GlobalLT("{t}","GLOBAL",{shift + 1})', f'SetGlobal("{t}","GLOBAL",1)')):
             out.append(f'IF\n  PartyRested()\n  GlobalTimerNotExpired("{t}","GLOBAL")\n  {test}\n'
                        f'THEN\n  RESPONSE #100\n    {act}\n    Continue()\nEND\n')
+    out += rest_cure_blocks()
     _write(os.path.join(src_dir, 'baf'), REST_SCRIPT, '\n'.join(out + ([extra] if extra else [])))
     return len(timers)
 
@@ -2627,11 +2744,12 @@ def translate_inits(ctx, regions, src_dir):
             out[k] = name
         else:
             area_extra[k] = text
+    cells = cell_regions(ctx, placed_in)
     for rid, text in area_text.items():
         extra = area_extra.get(rid, '')
         # arm blocks of the area's object-trigger handlers first: above the bout's and the init's blocks (which
-        # end without Continue() and would hold them off while they match)
-        _write(bdir, ctx.areas[rid].name, ''.join(arm_blocks.get(('area', rid), ())) + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
+        # end without Continue() and would hold them off while they match); the dialog cell globals above all
+        _write(bdir, ctx.areas[rid].name, cell_blocks(ctx, rid, cells.get(rid, ())) + ''.join(arm_blocks.get(('area', rid), ())) + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
                                                   + extra if extra else '') + toggle_blocks(ctx, ctx.areas[rid]))
     with open(os.path.join(src_dir, 'todo', 'todo_script_dialogs.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'// dialogs started by scripts: {dict(dstats)}\n' + '\n'.join(dtodo) + '\n')

@@ -29,6 +29,19 @@ RIM = 24                      # uimixui.RIM: the stone's rim on screen
 BG_SIZES = ((400, 1600), (3840, 400), (1024, 768), (1600, 1200), (3840, 1600))
 KITS = {"stone": "DSUS"}      # uimixui.PREFIX per panel kind
 FRAME_IDS = (9000, 9001, 9002)  # the right rim, bottom rim and corner buttons
+# The window IDs of the runtime-built DS windows, all in one place: GemRB registers a window's ID once
+# (ScriptEngine::RegisterScriptingRef), so a second window with an ID that is up fails to open
+# (task ui-window-id-clash-79: DSRecord, DSSpellbook and DSABIL all used 79). 0 is LoadScreen, 61 TextScreen,
+# 77 ui_mix_art's test window. Take a new window's ID from here and add it.
+WINDOW_IDS = {
+	"PORTWIN": 78,          # DSPortraitColumn
+	"WIN_REC": 79,          # DSRecord
+	"DSMENU": 80,           # DSMenuButtons
+	"PORTTAB": 81,          # DSPortraitColumn's show tab
+	"DSABIL": 82,           # DSActionBar's abilities chooser
+	"WIN_SPELLBOOK": 83,    # DSSpellbook
+	"DSKEYS": 84,           # DSHotkeys' key list
+}
 SLOT_BOX = 11100                 # DS1's empty slot box ICON (LabelledBox)
 PORTRAIT_FRAME = "DSUPFRM"
 

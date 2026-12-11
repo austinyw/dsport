@@ -19,7 +19,7 @@
     {"do": "MoveToPoint([4296.312])", "who": 1, "time": 500},
     {"until": "Global(\"GF213\",\"GLOBAL\",1)", "timeout": 20000},
     {"expect": "Global(\"GF213\",\"GLOBAL\",1)", "label": "Player1 entered Move55 and D2RG3801 ran"},
-    {"wait": 1500, "label": "SetGlobal (the until above) is D2RG3801's first action; ScreenShake runs on a later action pass, and the lib runner only checks log lines printed before RUN end (GemRB logs from its own thread)"},
+    {"wait": 1500, "label": "SetGlobal (the until above) is D2RG3801's first action; ScreenShake runs on a later action pass, and the lib runner only checks log lines printed before RUN end (it drains GemRB's logging thread before RUN end, task ds2-shake-log-race-residual)"},
     {"log": "Action: 254 screenshake\\(", "label": "SHAKE: D2RG3801 ran ScreenShake"}
   ]
 }

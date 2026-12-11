@@ -1,0 +1,75 @@
+{
+  "name": "weapon_break",
+  "about": "Weapon breakage (difficulty-gear-degradation-build; tools/items.py breakable, DSWeaponBreak.py): on Hard and Hideous a non-magical wood/bone/stone/obsidian melee weapon breaks 1 time in 20 x sides^dice per hit (a maximum-damage hit, then 1 on 1d20) into the game's Broken Weapon (DI01210), with a message-log line. Player1 attacks Player2 (999 HP each) with the club DI01185; DSWeaponBreak.Roll is stubbed to always succeed, so the first counted hit breaks it. Balanced: hits are counted, nothing is rolled or broken. The metal Axe DI01183, the +2 Quarterstaff DI02272, the Bow DI01017, the thrown Chatkcha DI01010 and the Sling DI01015 are not in dsbreak.2da and their ITMs carry no break flag.",
+  "start": {
+    "area": "D1RG1D",
+    "pos": [
+      2620,
+      2388
+    ],
+    "pre_globals": {
+      "DS_AREA": 1029
+    }
+  },
+  "timeout": 150,
+  "steps": [
+    {
+      "wait": 1000
+    },
+    {
+      "py": "import DSWeaponBreak as W\nfrom ie_stats import IE_MAXHITPOINTS, IE_HITPOINTS, IE_ARMORCLASS, IE_TOHIT\nassert GemRB.GetPartySize() >= 2, 'party of %d, want 2+' % GemRB.GetPartySize()\nfor pc in (1, 2):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nGemRB.SetPlayerStat(2, IE_ARMORCLASS, 10)\nGemRB.SetPlayerStat(1, IE_TOHIT, 1)\nGemRB.SetVar('Difficulty Level', 2)\nslot = GemRB.GetEquippedQuickSlot(1)\nGemRB.CreateItem(1, 'DI01185', slot)\ngot = (GemRB.GetSlotItem(1, slot) or {}).get('ItemResRef', '').upper()\nassert got == 'DI01185', 'weapon slot %r holds %r' % (slot, got)\nassert GemRB.GetEquippedQuickSlot(1) == slot, 'the club is not the equipped weapon'\nW._test = {'slot': slot, 'rolls': [] }\ndef _roll(n):\n    W._test['rolls'].append(n)\n    return True\nW.Roll = _roll\nW.Hits.clear()\ndel W.Broken[:]",
+      "label": "Players 1-2 at 999 HP; Player1 wields the club DI01185; Balanced; the break roll always succeeds",
+      "time": 500
+    },
+    {
+      "py": "import os, struct, DSWeaponBreak as W\nfrom GUIDefines import SV_GAMEPATH\nd = os.path.join(GemRB.GetSystemVariable(SV_GAMEPATH), 'override')\ndef flags(res):\n    b = open(os.path.join(d, res + '.ITM'), 'rb').read()\n    ext, n, fx = struct.unpack_from('<IHI', b, 0x64)\n    out = []\n    for i in range(n):\n        h = ext + 0x38 * i\n        cnt, first = struct.unpack_from('<HH', b, h + 0x1E)\n        ops = [struct.unpack_from('<HHII', b, fx + 0x30 * (first + k)) for k in range(cnt)]\n        out.append((b[h], [(op, p1, p2) for op, _t, p1, p2 in ops if op == 282]))\n    return out\nf = flags('DI01185')\nassert f[0] == (1, [(282, 1, 9)]), 'DI01185 melee header: %r' % f\nassert W.Odds('DI01185') == 120, 'odds %r' % W.Odds('DI01185')\nfor res in ['DI01183', 'DI02272', 'DI01017', 'DI01010', 'DI01015']:\n    assert W.Odds(res) == 0, '%s breaks 1 in %d' % (res, W.Odds(res))\n    assert not any(e for _k, e in flags(res)), '%s carries the break flag: %r' % (res, flags(res))\nassert W._broken.upper() == 'DI01210', 'BROKEN %r' % W._broken",
+      "label": "the club's melee header flags the wielder (opcode 282, SCRIPTINGSTATE10) and breaks 1 in 120; The metal Axe DI01183, the +2 Quarterstaff DI02272, the Bow DI01017, the thrown Chatkcha DI01010 and the Sling DI01015 never break and carry no flag"
+    },
+    {
+      "expect": "!HasItem(\"DI01210\",Player1)",
+      "label": "Player1 has no Broken Weapon yet"
+    },
+    {
+      "do": "Attack(Player2)",
+      "who": 1,
+      "time": 12000
+    },
+    {
+      "py": "import DSWeaponBreak as W\nassert W.Hits.get(1, 0) > 0, 'no club hit seen on Balanced in 12 s: %r' % W.Hits\nassert not W._test['rolls'], 'rolled %r on Balanced' % W._test['rolls']\nassert not W.Broken, 'broke on Balanced: %r' % W.Broken\ngot = GemRB.GetSlotItem(1, W._test['slot'])['ItemResRef'].upper()\nassert got == 'DI01185', 'Balanced: the slot holds %r' % got",
+      "label": "Balanced: the club hits but never breaks (no roll)"
+    },
+    {
+      "py": "GemRB.SetVar('Difficulty Level', 3)"
+    },
+    {
+      "do": "Attack(Player2)",
+      "who": 1,
+      "time": 300
+    },
+    {
+      "until": "HasItem(\"DI01210\",Player1)",
+      "timeout": 20000
+    },
+    {
+      "py": "import DSWeaponBreak as W\nassert W.Broken and W.Broken[-1][:2] == (1, 'DI01185'), 'breaks %r' % W.Broken\nassert W._test['rolls'] and set(W._test['rolls']) == {120}, 'rolls %r, want 1 in 120' % W._test['rolls']\ngot = GemRB.GetSlotItem(1, W._test['slot'])['ItemResRef'].upper()\nassert got == 'DI01210', 'the slot holds %r, want Broken Weapon' % got\nwant = \"%s's club shatters!\" % GemRB.GetPlayerName(1, 1)\nassert W.Broken[-1][2] == want, 'message %r, want %r' % (W.Broken[-1][2], want)",
+      "label": "Hard: the first club hit rolls 1 in 120, the club becomes Broken Weapon in the same slot, and the log says \"<name>'s club shatters!\""
+    },
+    {
+      "py": "import DSWeaponBreak as W\nGemRB.SetVar('Difficulty Level', 4)\nGemRB.RemoveItem(1, W._test['slot'])\nGemRB.CreateItem(1, 'DI01185', W._test['slot'])\nassert GemRB.GetSlotItem(1, W._test['slot'])['ItemResRef'].upper() == 'DI01185'\ndel W.Broken[:]\ndel W._test['rolls'][:]",
+      "label": "Hideous: Player1 wields a new club"
+    },
+    {
+      "do": "Attack(Player2)",
+      "who": 1,
+      "time": 300
+    },
+    {
+      "until": "!HasItem(\"DI01185\",Player1)",
+      "timeout": 20000
+    },
+    {
+      "py": "import DSWeaponBreak as W\nassert W.Broken and W.Broken[-1][:2] == (1, 'DI01185'), 'breaks %r' % W.Broken\nassert W._test['rolls'] and set(W._test['rolls']) == {120}, 'rolls %r, want 1 in 120' % W._test['rolls']\ngot = GemRB.GetSlotItem(1, W._test['slot'])['ItemResRef'].upper()\nassert got == 'DI01210', 'the slot holds %r, want Broken Weapon' % got\nwant = \"%s's club shatters!\" % GemRB.GetPlayerName(1, 1)\nassert W.Broken[-1][2] == want, 'message %r, want %r' % (W.Broken[-1][2], want)",
+      "label": "Hideous: the club breaks the same way"
+    }
+  ]
+}
