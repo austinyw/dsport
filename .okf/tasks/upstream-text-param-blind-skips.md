@@ -3,7 +3,7 @@ type: task
 title: 'Upstream PR: the remaining text-script delimiter skips step past the end of the string'
 description: 'ParseText.cpp still skips a quote, "]", ")" or "," with a blind src++ in ParseObject, ParseIdsTarget and the string case, so truncated text actions and triggers read past the string; verify each, fix without rejecting what parses today.'
 status: draft
-task_state: needs-user
+task_state: rejected
 priority: 6
 size: S
 depends_on: [/tasks/upstream-text-action-param-overrun.md]
@@ -56,3 +56,6 @@ Reopened (user, 2026-12-05): not pushed until the bug and the fix are verified f
 ## Open questions for the user (2026-12-10)
 1. **Close (recommended):** set this task, [upstream-text-param-blind-skips-submit](/tasks/upstream-text-param-blind-skips-submit.md) and [upstream-text-point-param-overrun](/tasks/upstream-text-point-param-overrun.md) to done/rejected with "not verifiable on a stock setup, outside port scope"; branches `pr-text-param-blind-skips` and `pr-text-point-param-overrun` stay unpushed.
 2. **Or accept detector evidence:** an MSVC `/fsanitize=address` build of upstream/master, before and after, on the same BG:EE console strings (padded so the input ends at its heap allocation's end). Only worth doing if you count an ASan report on console text as "real"; if yes, set this back to `open` with that answer.
+
+## Closed (user, 2026-12-10)
+Rejected (option 1 above): not verifiable on a stock setup through the real path, and outside the port's scope (the port never feeds truncated text actions to the parser). Branches `pr-text-param-blind-skips` and `pr-text-point-param-overrun` stay unpushed. Closed with it: [upstream-text-param-blind-skips-submit](/tasks/upstream-text-param-blind-skips-submit.md), [upstream-text-point-param-overrun](/tasks/upstream-text-point-param-overrun.md).

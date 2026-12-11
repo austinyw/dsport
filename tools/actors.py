@@ -154,6 +154,42 @@ def monster_stars(classes, profs):
     return stars
 
 
+# Backstab immunity (2e PHB p87-88: the victim must be generally humanoid and have a definable back), per
+# .okf/reference/2e-dark-sun/monster-defenses.md "DS1 creatures" / "DS2 creatures" (Backstab column "no").
+# DS1: by creature type (combat record +0x16, special_atk), plus the type-0/31 kinds by name.
+BACKSTAB_IMMUNE_DS1_TYPES = {
+    1, 5,                # dark spiders, spider mage, the -tunk! spiders
+    4, 6, 9, 12, 14,     # bulette, dune reaper, fire eel, rampager, sand howler
+    7, 8, 32, 33,        # elementals
+    11,                  # mastyrials
+    13, 15,              # shadows
+    21, 22, 23,          # animated statue, slimes, psurlons
+    26, 27,              # wyvern, xorn
+}
+BACKSTAB_IMMUNE_DS1_NAMES = {'Dust Devil', 'Insect Swarm', 'Otyugh', 'Silt Horror', 'Screamer Beetle',
+                             "Evard's Tentacle"}
+# DS2: by name (the special-defense codes mix kinds: code 5 is the tarrasques, Traxiss and a giant snake)
+BACKSTAB_IMMUNE_DS2_NAMES = {
+    'Air Elemental', 'Earth Elemental', 'Fire Elemental', 'Water Elemental',
+    'Gr. Fire Elem', 'Grt Air Elem', 'Grt Earth Elem', 'Grt Fire Elem', 'Grtr Water Elem',
+    'Air Drake', 'Earth Drake', 'Fire Drake', 'Obsidian Golem', 'Magma Golem', 'Tarrasque', "Bit o'Tarrasque",
+    'Shambling Mound', 'Aurumvorax', 'Giant Skeleton', 'SkeletonWarrior', 'Lord Warrior',
+    'Revenant', 'Shadow', 'Soulshard', 'Int. Devourer', 'Int.Devourer', 'Umber Hulk', 'Giant Snake',
+    'Great Feyr', 'Greater Feyr', 'Beasthead Giant',   # a giant: only from a height (PHB p88), never in the port
+    'Dust devil', 'Sundew', 'Psurlon',
+}
+
+
+def backstab_immune(m, ds2):
+    """True when the monster record `m` takes no backstab (opcode 0x124) by the tables above."""
+    if not m:
+        return False
+    name = (m.get('name') or '').rstrip('\x04').strip()
+    if ds2:
+        return name in BACKSTAB_IMMUNE_DS2_NAMES
+    return m.get('special_atk') in BACKSTAB_IMMUNE_DS1_TYPES or name in BACKSTAB_IMMUNE_DS1_NAMES
+
+
 def ds_ac(ac):
     """The combat record's AC is a signed byte; records dumped before the ds1_parsers fix (combat-pacing) read it
     unsigned, so AC -4 came out as 252 and GemRB's attackers hit the creature every time."""
@@ -202,6 +238,26 @@ class ActorBuilder:
         self.invisible = set()                       # door leaves drawn by their ARE door (no sprite)
         # DSUN.EXE spell sets and slot rows (memorised spells), DS1 and DS2
         self.casts = creature_spells.CastRules(game)
+        self.psi_scripts = {}                        # DS1 psionic pool init scripts: name -> BAF (write_psi_scripts)
+
+    def psi_script(self, m):
+        """GENERAL-slot script of a DS1 monster with a psionic set: the first pass sets LOCALS DSPSET (the set) and
+        DSPSP (the record's PSP, the monster pool: psionics.md "Monster pool"), which DSCOMBAT's psionic blocks
+        read and spend; Continue() lets DSCOMBAT (DEFAULT slot) run in the same pass. Named by set and PSP."""
+        s, psp = m['psionic_set'], m['psp']
+        name = f'DSPI{s}{psp:03d}'
+        assert 0 < s < 10 and 0 < psp < 1000, (s, psp)
+        self.psi_scripts[name] = (
+            '// DS1 psionic pool init (tools/actors.py psi_script; DSCOMBAT spends it, tools/dscombat.py)\n'
+            f'IF\n  Global("DSPSET","LOCALS",0)\nTHEN\n  RESPONSE #100\n    SetGlobal("DSPSET","LOCALS",{s})\n'
+            f'    SetGlobal("DSPSP","LOCALS",{psp})\n    Continue()\nEND\n')
+        return name
+
+    def write_psi_scripts(self, baf_dir):
+        """Stage A: the psionic pool init scripts (psi_script) into <src>/baf."""
+        for name, text in sorted(self.psi_scripts.items()):
+            open(os.path.join(baf_dir, name + '.baf'), 'w', newline='\n').write(text)
+        return len(self.psi_scripts)
 
     def candidates(self, region):
         ids = trigger_ids(self.g.gpldata, region.id)
@@ -296,6 +352,9 @@ class ActorBuilder:
         # with a weapon, the character record's attacks per round (+0x2A); with none, the natural attacks' halves
         halves = (m.get('attacks_halves') if armed else (atk[3] if atk else 0)) or m.get('attacks_halves') or 2
         self.cre_names[cre_ref] = name
+        # DS1 psionic set (record +0x46): its powers (innate) and the pool's init script (creature-psionic-use)
+        psi = creature_spells.psionic_powers(m) if m and not self.g.ds2 and oid not in self.invisible else []
+        psi_init = self.psi_script(m) if psi else ''
         cre = F.make_cre(self.template, -1, anim_id,                 # name strref: set_names (Stage B)
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
                          ea=allegiance_ea(m['allegiance'], 'ds2')
@@ -306,13 +365,15 @@ class ActorBuilder:
                          script_name=f'DS{oid}',
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
-                         if oid in self.invisible else [F.eff_v1(F.FX_PROFICIENCY, n, st) for st, n in stars.items() if n],
+                         if oid in self.invisible else [F.eff_v1(F.FX_PROFICIENCY, n, st) for st, n in stars.items() if n]
+                         + ([F.eff_v1(F.FX_NO_BACKSTAB, 0, 1)] if backstab_immune(m, self.g.ds2) else []),
                          items=pack, slot_words=self.backpack, worn=worn,
                          default_script='' if oid in self.invisible else mind_script(m.get('mind', 2)),
                          race_script='' if oid in self.invisible else difficulty.SCRIPT,
                          attacks=F.apr_code(halves), saves=m.get('saves') or (),
                          levels=[lv for _c, lv in m.get('classes') or []], alignment=ds_alignment(m.get('alignment')),
-                         weapon=weapon, spells=self.casts.memorised(m) if m and self.casts else ())
+                         weapon=weapon, general_script=psi_init,
+                         spells=(self.casts.memorised(m) if m and self.casts else []) + psi)
         open(os.path.join(self.out, cre_ref + '.CRE'), 'wb').write(cre)
         self.done[oid] = cre_ref
         return cre_ref
