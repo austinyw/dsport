@@ -121,6 +121,30 @@ def NextDifficulty():
 	return WriteCfg({"Difficulty Level": slider})
 
 
+# Volumes (task options-sound-volume-rows): GemRB's "Volume SFX" and "Volume Music" (0-100), stepped
+# 0/25/50/75/100 and stored in the cfg like the difficulty (a cfg key wins over the game ini at start).
+# SFX applies at once (AudioSettings reads "Volume SFX" for every sound it plays); the playing music
+# needs GemRB.UpdateVolume(1) (GEM_SND_VOL_MUSIC), as GUIOPT's music slider does.
+VOLUMES = (0, 25, 50, 75, 100)
+VOLUME_VARS = ("Volume SFX", "Volume Music")
+
+
+def Volume(var):
+	return _int(GemRB.GetVar(var), 100)
+
+
+def NextVolume(var):
+	"""Step `var` to the next of VOLUMES (wrapping; a value between steps goes up to the next), apply and
+	store it. Returns whether it was stored."""
+	cur = Volume(var)
+	vol = next((v for v in VOLUMES if v > cur), VOLUMES[0])
+	GemRB.SetVar(var, vol)
+	if var == "Volume Music":
+		GemRB.UpdateVolume(1)
+	print("[DSOptions] %s %d" % (var, vol))
+	return WriteCfg({var: vol})
+
+
 def DesktopSize():
 	"""The primary desktop (w, h) in physical pixels, or None (as tools/resolution.py desktop_size, but
 	by GetDeviceCaps DESKTOPHORZRES/DESKTOPVERTRES: SetProcessDPIAware would change GemRB's own window)."""
