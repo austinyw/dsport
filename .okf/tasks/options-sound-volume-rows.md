@@ -9,7 +9,7 @@ priority: 5
 size: S
 depends_on: [/tasks/options-menu-ds-panel.md]
 verify: [options_display, difficulty_options, ui_hotkeys]
-touches: [gemrb/GUIScripts/darksun/DSOptionsPanel.py, tests/scenarios/options_display.json]
+touches: [gemrb/GUIScripts/darksun/DSOptionsPanel.py, gemrb/GUIScripts/darksun/DSOptions.py, tests/scenarios/options_display.json]
 tags: [ui, options, sound]
 generated:
   by: claude-code/claude-opus-5-5
