@@ -3,7 +3,8 @@ type: task
 title: 'DS2: share a handler tail between resume units (D2RG3E/3D/4400, DS438, DS562, D2RG32 BCS over 2 MB)'
 description: 'DS438 (GPL 246 -> 245@0x04ed) has 138 resume units of ~34 blocks; each loop resume point re-walks the whole tail of GPL 245 with its splits. Cut at a join point that several units reach so the tail is one unit.'
 status: draft
-task_state: in-progress
+task_state: done
+verify_none: size-only translator change (join cuts: same actions, one tick later at a kept join); proved by the full DS1 and DS2 suites (gate) and the BCS sizes in the Result section
 priority: 4
 size: M
 parent: ds2-bcs-size-remaining
@@ -33,3 +34,9 @@ At a point that several resume units reach with the same (key, addr, stack) and 
 
 ## Done when
 No DS2 BCS exceeds 2 MB, and both DS1 and DS2 suites pass.
+
+## Result
+Result: join cuts (`resume: join`, `InitBuilder.build_units` / `pick_join`, documented in translator-internals.md "Join cuts") bring every DS2 BCS under 2 MB.
+- DS2 BCS total 62.28 -> 26.13 MB (main build vs this branch, 2026-12-11): D2RG3E 7.89 -> 1.82 MB (MAS62 estimate 7.16 -> 1.61 MB, 26 of 60 joins kept), D2RG3D 6.86 -> 1.23, D2RG4400 3.60 -> 0.95, DS562 2.57 -> 0.86, D2RG32 2.22 -> 0.75, DS438 3.17 -> 0.51. Largest now: D2RG3E 1.82, D2RG3D 1.23, DS139 1.02 (unchanged).
+- DS1 BCS 18.98 -> 13.30 MB (largest D1RG29 0.69 MB). TODO lines: DS2 12,356 -> 12,304, DS1 3,611 -> 3,512.
+- The proposed follow-up ds2-rg4400-handler-size is dropped: D2RG4400 is 0.95 MB now.
