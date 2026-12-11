@@ -314,13 +314,19 @@ def ds2_defenses(m):
     return resists, fx
 
 
-GEN_UNDEAD = 4        # GemRB general.ids UNDEAD (CRE 0x271, effect match type 3)
+GEN_HUMANOID, GEN_UNDEAD = 1, 4   # GemRB general.ids HUMANOID / UNDEAD (CRE 0x271, effect match type 3)
+# a "person" for Charm Person and Hold Person: Dark Sun boxed set (tsr02400, PDF p92 Charm Person, p97 Hold Person)
+# "all PC races except thri-kreen" (plus belgoi, aarakocra, anakore, gith: none in DS1), the DS PC race codes 1-7
+# (human .. mul; 8 thri-kreen). DS1's own filter 80F5:1CF7 takes the same races.
+PERSON_RACES = range(1, 8)
 
 
 def cre_general(m):
     """CRE GENERAL byte for monster record `m`: UNDEAD for race 9 (DS1 `IsUndead`, yuan-ti Combatant.cs), so DS1's
-    Hold Undead (spells.py, opcode 185 matching GENERAL 4) takes only them; None keeps the template's."""
-    return GEN_UNDEAD if m and m.get('race') == UNDEAD_RACE else None
+    Hold Undead (spells.py, opcode 185 matching GENERAL 4) takes only them; HUMANOID for a person (PERSON_RACES), so
+    Hold Person (opcode 185 matching GENERAL 1) takes only them; None keeps the template's (rabbit.cre: 0)."""
+    race = m.get('race') if m else None
+    return GEN_UNDEAD if race == UNDEAD_RACE else GEN_HUMANOID if race in PERSON_RACES else None
 
 
 def ds_ac(ac):
