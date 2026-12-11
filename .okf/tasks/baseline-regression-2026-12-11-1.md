@@ -3,7 +3,7 @@ type: task
 title: 'DS1 baseline regression: count_creatures_cap, lever_guards, set_door now fail on main'
 description: 'main''s DS1 baseline lost 3 scenario(s) that passed before; merged since: art-style-spec, monster-defenses-ds2, portrait-column-hides-area-edge, art-upscale-trial, creature-spell-area-score, ds2-bcs-size-remaining, art-upscale-choice, psionics-pk-detonate-break-missile-stop, sprite3d-two-handed-hold, ds1-default-party-psionic-captures, ds1-canyon-edges-upside-down, installer-all-games.'
 status: draft
-task_state: open
+task_state: done
 priority: 1
 size: S
 depends_on: []
@@ -43,6 +43,12 @@ side-called GPL 200 blocks, all guarded by `GN095 == 255`, so no gladiators spaw
 Fix: `bafbuild.instant_hits`. A prefix or side call whose instant actions write a variable (or allegiance) that a
 trigger of the unit tests is put back inline. After the fix all 3 pass (`harness.py` each: 3/3, 8/8, 7/7). DS1 BAF
 7.66 -> 8.23 MB (D1RG1D 471 -> 791 KB). Docs: translator-internals "Instant writes in Continue() blocks", pitfalls.
+Todo sites (`todo_summary.py`, Stage A at merge base 309cdff6 with main's bafbuild.py vs HEAD, same worktree):
+DS1 1417 -> 1417 (0; lines 3697 -> 3703, note-only sites 217 -> 223: an inlined unit repeats its notes).
+DS2 4231 -> 4232 (+1; lines 11757 -> 11754): the one new site is `DS173.baf GPL176@0x0731 GOXY(lnum[1], lnum[0],
+gname[6]) -- GOXY with a computed cell/object`, a statement the shared prefix used to carry unreported and that
+the inlined unit now lists; nothing that translated before is lost (site-set diff of the two todo folders: 1 added,
+0 removed).
 Follow-up: side-IF blocks can hold the same kind of instant writes: [bafbuild-side-if-instant-writes](/tasks/bafbuild-side-if-instant-writes.md).
 
 ## Done when
