@@ -3,7 +3,8 @@ type: task
 title: 'Creature AI aims area spells where they catch the most enemy HP'
 description: 'Port DS AreaTarget (6466:0179) for creature casters: score cells near the target by enemy HP less friendly HP, skip a spell with nowhere worth it, step back before casting.'
 status: draft
-task_state: in-progress
+task_state: done
+verify: [creature_spell_area_aim, bout_pacing, creature_spell_pick]
 priority: 7
 size: M
 depends_on: [/tasks/creature-spell-weights.md, /tasks/ship-merged-upstream-fixes-1206.md]
@@ -41,3 +42,9 @@ A scenario shows a monster caster not casting an area spell where it would mostl
 ## Open questions (answered above)
 1. (Cherry-picking #2616 onto `ship` is now part of [ship-merged-upstream-fixes-1206](/tasks/ship-merged-upstream-fixes-1206.md), open; `ship-next-trigger-object` was rejected as a duplicate, 2026-12-06.) Accept the first GemRB release with #2616 as the port's minimum? This task waits on it.
 2. Is "skip an area spell when any other creature of the caster's side is in its area" (a presence check, not DS's HP score) acceptable as the port rule? The alternative is an engine trigger that sums HP around a point, which would mean a new upstream PR.
+
+## Result (2026-12-10)
+- `tools/dscombat.py` (`area_reach` / `area_conds` / `CONE_AIM`): each area spell's roll block runs only with no other creature of the caster's side within the spell's reach of the nearest enemy T, tested from T with `NextTriggerObject(T)` (trigger.ids `0x40E0`, `tools/gen_ids.py`). Reaches: Fireball / Ice Storm / Cone of Cold 15, Lightning Bolt 16, Stinking Cloud 8, Flame Strike 4. DS1 and DS2 DSCOMBAT regenerated; `dscombat.py --selftest` ok.
+- Scenario `creature_spell_area_aim`: 7/7 PASS; `harness.py --prove` OK (main's game FAIL 3/7). `creature_spell_pick` PASS.
+- Celgor in `bout_pacing`: won 15 of 15 runs (9 at -j4, 6 at -j1, `DSHARNESS bout winner` step), against about 2 in 3 on 2026-12-03. The aim cannot be the cause: he has no ally in the bout, so no area spell is gated; the change comes from the spell work merged since (creature-spell-weights, spell-area-projectiles). Label updated.
+- One of the 9 parallel runs failed "no rampager hit above 24": `harness.parse_combat` added Celgor's 28-point Fireball to a rampager `Performattack` line that had no roll yet. Fixed: damage joins an attack only after its result line (rerun of that log: no rampager damage entries; the 28 is now unattributed).
