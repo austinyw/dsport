@@ -49,6 +49,7 @@ Verified against our files with `tools/gff.py`. Deeper specs: `ref/opends/docs/r
 - **RESOURCE**:
   - UI: `WIND`, `BUTN`, `EBOX`, `APFM`, `ICON`, `BMP `.
   - Text and sound: `FONT`, `TEXT`, `SPIN` (spell text), `BVOC` (= Creative VOC).
+  - `RDAT` <region id> (DS1 only, 45 × 49 bytes; palette-cycling-224-239, 2026-12-10): +0..5 are two palette-cycle records `first, count, delay*10` that DSUN.EXE arms as cycle slots 4 and 5 (count 0 = off; StartCycle far calls at file 0x623c2/0x6240a, delay = byte / 10 ticks); most regions: 224-231 and 232-239 (or 224-230 and 231-239), delay 1-4; regions 13, 14, 42, 44, 45 none. +0x2E/+0x2F: battle level and music track (music.py). `sprites.region_cycles` reads it.
   - `FONT` 100 is the only font (DS1 = DS2, 8299 bytes): 264-byte header (+2 glyph height 9, +8..263 identity byte map), 256 u16 glyph offsets at 264, each glyph u16 width + width x 9 bytes. Pixels: 0 clear, 254 ink (recoloured by the engine: white/yellow/orange text), 20 shadow (PAL 1000: 56,56,84). Codes 128+ are CP437 accents; game text is 7-bit. Converted by `tools/fonts.py` to a GemRB BAM font (cycle k = char k+1; cycles 0/1 heights = baseline/line height; GemRB has no tab handling, so tab needs its own blank glyph; BAM fonts can't scale, so glyphs are pre-scaled 2x: ~12 px a letter, wider than the demo's Lato 14, so short button labels).
   - Music: `GSEQ`/`LSEQ`/`PSEQ` (XMI), `PAL ` 1000.
 - **CINE (DS1)**: `BMA `/`ACF ` cinematics. DS2 uses external `.FLI` files.

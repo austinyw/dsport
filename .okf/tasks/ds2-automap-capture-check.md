@@ -3,7 +3,8 @@ type: task
 title: 'Compare the DS2 sub-area maps with a DS2 automap capture'
 description: 'Check against a DOSBox capture of DS2''s automap that interior pictures (D2RG01 room 0, BMP 20126) use the region palette, and how DS2 places the picture in its frame.'
 status: draft
-task_state: open
+task_state: done
+verify: [ds2_submap_map, ds2_submap_areas]
 priority: 7
 size: S
 parent: ds2-submap-minimaps
@@ -26,3 +27,6 @@ generated:
 
 ## Justification
 The task asked for a check against DS2's own automap; only a capture can settle the interior palette.
+
+## Result (agent, 2026-12-10)
+Settled from DS2's DSUN.EXE and the existing captures, without a new capture. The automap routine (file 0x89835: reads `[4459]`, draws BMP 20120 at (27, 10), then the picture) loads no palette, so pictures draw with the live palette; the captures' PNG palettes (D2RG32) equal the region PAL in slots 32..254. Pictures use 96..255 too (21725-21733: 108, 170, 195, 212-223), where region PALs differ from PAL 1000, so `submap_picture` now takes the region PAL with PAL 1000 only in its magenta slots (it took PAL 1000 with only 32..95 from the region). The interior BMP 20126 uses only 32..95: its dark-red brick is what DS2 shows. Placement: DS2 draws the picture unscaled, centred in a 186x139 box at (40, 20) of the frame, and maps the border rect onto the picture per axis for the markers ([ds2-automap-marker-stretch](/tasks/ds2-automap-marker-stretch.md) proposes matching that). D2RG3D's PAL is magenta in 48..55, used by four pictures ([ds2-automap-magenta-slots](/tasks/ds2-automap-magenta-slots.md)). Documented in [Area conversion](/conversion/area-conversion.md), DS2 sub-area maps.

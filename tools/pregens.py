@@ -158,8 +158,10 @@ def build(m, R, where, game='ds1'):
     if dual:
         need(can_dual and len(keys) == 1, 'only a human single class can be dual-classed')
         need(dual[0] not in keys and dual[0] != 'psionicist', 'bad old class')
-    kit = 0x40000 if 'gladiator' in keys else 0
-    need(not (kit and len(keys) > 1), 'gladiators never multi-class')
+    # a human dual from gladiator keeps the kit, as BG2's kitted fighters do (DS1's Cermak: "Preserver/Gladiator";
+    # GemRB applies CLABGLAD only while the old class is active, Actor::ApplyClab2MC / IsKitInactive)
+    kit = 0x40000 if 'gladiator' in keys or (dual and dual[0] == 'gladiator') else 0
+    need(not ('gladiator' in keys and len(keys) > 1), 'gladiators never multi-class')
     try:
         row, order = R.row_of(keys + ([dual[0]] if dual else []))
     except KeyError:
@@ -172,7 +174,7 @@ def build(m, R, where, game='ds1'):
     need(len(stats) == 6, 'stats: six values')
     for s, v, mod in zip(rules.STATS, stats, mods):
         need(rules.ROLL_MIN <= v - mod <= rules.ROLL_MAX, f'{s} {v}: roll {v - mod} outside 8-20')
-    req_rows = [rules.GLADIATOR['row']] if kit else [rules.BASE[rules._engine_key(k)]['row'] for k in order]
+    req_rows = [rules.GLADIATOR['row'] if kit and k == 'fighter' else rules.BASE[k]['row'] for k in order]
     for rq in req_rows:
         for s, v in zip(rules.STATS, stats):
             need(v >= R.clreq.get(rq, 'MIN_' + s), f'{s} {v} below the {rq} minimum')
@@ -265,11 +267,9 @@ def build(m, R, where, game='ds1'):
 def describe(m, f, strref):
     """The picker line: 'Torvak: male mul gladiator 3'."""
     race = RACE[m['race']][3].lower()
-    if f['kit']:
-        cls = 'gladiator %d' % f['levels'][0]
-    else:
-        names = [rules.BASE[ROW_KEY[t]]['name'].lower() for t in Rules._split(f['row'])]
-        cls = '/'.join(names) + ' ' + '/'.join(map(str, f['levels']))
+    names = ['gladiator' if f['kit'] and ROW_KEY[t] == 'fighter' else rules.BASE[ROW_KEY[t]]['name'].lower()
+             for t in Rules._split(f['row'])]
+    cls = '/'.join(names) + ' ' + '/'.join(map(str, f['levels']))
     if m.get('dual'):
         cls += ' (dual-classed)'
     return f"{m['name']}: {'male' if m['sex'] == 'M' else 'female'} {race} {cls}"
@@ -389,12 +389,14 @@ def ds2_roster(charsave):
 NO_PSP_TEXT = 'Insufficient PSPs'      # DS1's message 0x612 (DSUN.EXE file 0x48f72 "Insufficient psps")
 # power records in each game's DSUN.EXE: (segment, record size); +1 cost, +2 maintenance (99 = none);
 # .okf/gameplay/psionics.md "Using a power". DS1: 3FB9:0000 + 8 x (id - 139). DS2 (ds2-psionic-costs): 3-byte
-# records at 426F:0000 (file 0x478F0), the same 34 costs and maintenances as DS1's
+# records at 426F:0000 (file 0x478F0), the same 34 costs and maintenances as DS1's. Byte +0 (both games, the same
+# 34 values): the power check's ability (low 3 bits, 0 Str .. 5 Cha) and signed modifier (high 5 bits)
 PSI_REC = {'ds1': (0x3FB9, 8), 'ds2': (0x426F, 3)}
 
 
 def psi_costs(game='ds1', exe=None):
-    """-> {power id: (cost, maintenance)} from `game`'s DSUN.EXE power records; maintenance 99 (none) -> -1.
+    """-> {power id: (cost, maintenance, check ability 0..5, check modifier)} from `game`'s DSUN.EXE power records;
+    maintenance 99 (none) -> -1.
     Enhanced Strength (154) and Domination (159, 160) cost by Str / the target's level: DSPsionics.py."""
     import creature_spells
     b = open(exe or creature_spells.exe_path(game == 'ds2'), 'rb').read()
@@ -402,9 +404,23 @@ def psi_costs(game='ds1', exe=None):
     base = struct.unpack_from('<H', b, 8)[0] * 16 + seg * 16
     out = {}
     for sid, *_ in PSI_LIST:
-        cost, maint = b[base + size * (sid - 139) + 1], b[base + size * (sid - 139) + 2]
-        out[sid] = (cost, -1 if maint == 99 else maint)
-    assert out[139] == (18, -1) and out[144] == (7, 5) and out[172] == (1, 0), out   # psionics.md table
+        score, cost, maint = b[base + size * (sid - 139):base + size * (sid - 139) + 3]
+        out[sid] = (cost, -1 if maint == 99 else maint, score & 7, ((score >> 3) ^ 16) - 16)
+    # psionics.md table: Detonate Con-3, Superior Invisibility Int-5, Thought Shield Wis-3
+    assert out[139] == (18, -1, 2, -3) and out[144] == (7, 5, 2, -3) and out[162][2:] == (3, -5) \
+        and out[172] == (1, 0, 4, -3), out
+    return out
+
+
+def psi_fail_spl(b):
+    """The power `b` (SPL bytes) without its effects: the ready copy DSPsionics.py gives a power whose next power
+    check fails (same name, icon, target and projectile; a failed check pays half and nothing happens)."""
+    s = bytearray(b)
+    ext, n = struct.unpack_from('<IH', s, 0x64)
+    for i in range(n):
+        struct.pack_into('<H', s, ext + 0x28 * i + 0x1E, 0)    # the ability's effect count
+    struct.pack_into('<H', s, 0x70, 0)                          # casting effects
+    return bytes(s)
     return out
 
 
@@ -417,8 +433,9 @@ def psi_spl(sid, name_ref, desc_ref, game='ds1'):
     return bytes(s)
 
 
-def compile(src, ovr, template, strref, game='ds1'):
-    """Writes the CREs, DSBASE.CRE, all 34 psionic SPLs (stubs but spells.PSIONICS), DSPSION.2DA and pregen 2DAs into ovr."""
+def compile(src, ovr, template, strref, game='ds1', figures=None):
+    """Writes the CREs, DSBASE.CRE, all 34 psionic SPLs (stubs but spells.PSIONICS), DSPSION.2DA and pregen 2DAs into ovr.
+    figures: sprite3d.apply_pc_figures(), the rendered figures that replace a DS party figure in this build."""
     parties = read(src)
     R = Rules(ovr)
     assert parties, f'{src}: no parties'
@@ -435,7 +452,11 @@ def compile(src, ovr, template, strref, game='ds1'):
         for i, (m, f) in enumerate(zip(members, built[p - 1]), 1):
             m = dict(m, portrait=portrait(m, have, game))
             cre = f'DSPG{p}{i}'
-            open(os.path.join(ovr, cre + '.CRE'), 'wb').write(make_cre(template, m, f, strref(m['name']), cre))
+            b = bytearray(make_cre(template, m, f, strref(m['name']), cre))
+            if figures:                                     # the rendered figure, if the build has it
+                import sprite3d
+                sprite3d.set_pc_figure(b, figures)
+            open(os.path.join(ovr, cre + '.CRE'), 'wb').write(bytes(b))
             psi = learn[p - 1][i - 1] + ['*'] * (psi_max - len(learn[p - 1][i - 1]))
             mrow.append(f'P{p}M{i:<6}{p:<7}{cre:<10}{strref(describe(m, f, strref)):<10}{m.get("psp", 0):<5}' +
                         ''.join(f'{x:<9}' for x in psi))
@@ -454,10 +475,12 @@ def compile(src, ovr, template, strref, game='ds1'):
         spl_name = f'DSPS{sid}'
         nref = strref(name.title())
         dref = strref(desc)
-        open(os.path.join(ovr, spl_name + '.SPL'), 'wb').write(psi_spl(sid, nref, dref, game))
+        b = psi_spl(sid, nref, dref, game)
+        open(os.path.join(ovr, spl_name + '.SPL'), 'wb').write(b)
+        open(os.path.join(ovr, spl_name + 'F.SPL'), 'wb').write(psi_fail_spl(b))   # DSPsionics.py: a failed check
         psi_rows.append((name.replace(' ', '_'), [spl_name, nref, disc, dref, *costs[sid]]))
     open(os.path.join(ovr, 'DSPSION.2DA'), 'w', newline='\r\n').write(
-        rules._table(['SPL', 'NAME_REF', 'DISCIPLINE', 'DESC_REF', 'COST', 'MAINT'], psi_rows, '*'))
+        rules._table(['SPL', 'NAME_REF', 'DISCIPLINE', 'DESC_REF', 'COST', 'MAINT', 'ABILITY', 'MOD'], psi_rows, '*'))
     open(os.path.join(ovr, 'DSPSPOOL.2DA'), 'w', newline='\r\n').write(
         rules._table(['STRREF'], [('NO_PSP', [strref(NO_PSP_TEXT)])], '*'))
     open(os.path.join(ovr, 'DSPARTY.2DA'), 'w').write('\n'.join(prow) + '\n')
