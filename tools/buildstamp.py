@@ -20,7 +20,7 @@ INPUTS = ('tools', 'gemrb', 'patches')
 # modules (build_modules(): found from the source, so a new test or dev tool never triggers a rebuild). Other files
 # under tools/ count, except these, which no build reads; the two .py ones are imported but do not shape the output.
 NOT_BUILD = ('tools/buildstamp.py', 'tools/buildlock.py', 'tools/run_capture.ps1', 'tools/tracy/',
-             'tools/lib_ticks/')
+             'tools/lib_ticks/', 'tools/art_style.json')   # art_style.json: art jobs' spec (art_style.py), no build
 TOOLS = os.path.join(paths.CHECKOUT, 'tools')
 BUILD_ENTRIES = ('tools/build_game.py', 'tools/build_ds2.py')
 GUI_PREFIX = 'gemrb/GUIScripts/'   # the harness syncs these into a build itself
