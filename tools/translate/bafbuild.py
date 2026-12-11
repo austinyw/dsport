@@ -351,11 +351,16 @@ class InitBuilder:
         if locs and (key, addr, stack, locs) not in self.resume_ids and \
                 sum(r[:3] == (key, addr, stack) for r in self.resume_ids) >= MAX_LOCAL_VARIANTS:
             locs = ()
+        if env.get('_gone'):
+            # objects this path transformed stay gone in the resumed unit (actions TRANSFORM): without it each
+            # resume re-entered DS438's 245 -> 256 -> 245 recursion one level deeper, up to MAX_CALLS
+            locs += (('_gone', env['_gone']),)
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
             self.pending.append((self.resume_ids[rk], key, addr, stack, locs))
-        actions.append(f'SetGlobal("{self.pc}","{self.scope}",{self.resume_ids[rk]})  // resume: {why}')
+        actions.append(f'SetGlobal("{self.pc}","{self.scope}",{self.resume_ids[rk]})  // resume: {why}'
+                       + (f' @{key[1]}:{addr:#06x} s{len(stack)} l{len(locs)} d{len(self.paths)}' if os.environ.get('DS_RESUME_DEBUG') else ''))
         self.finish(path, actions, reset=False)
 
     def finish(self, path, actions, reset=True, cont=False):
