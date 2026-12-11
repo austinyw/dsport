@@ -388,15 +388,21 @@ def natural_attack(attacks):
     return main['dice'], main['sides'], bonus, halves
 
 
-def natural_weapon(out_dir, strref, dice, sides, bonus, done):
-    """Write (once) the undroppable natural-attack ITM DN<dice><sides><bonus> and return its resref."""
-    res = f'DN{dice:X}{sides:02X}{bonus & 0xFF:02X}'
+def natural_weapon(out_dir, strref, dice, sides, bonus, done, on_hit=None):
+    """Write (once) the undroppable natural-attack ITM DN<dice><sides><bonus>[<tag>] and return its resref.
+    on_hit: (tag, names, packed effects) of a DS2 special-attack code (actors.on_hit_effects): the effects
+    apply to the creature hit; tag is one character, the code."""
+    tag, names, fx = on_hit or ('', (), [])
+    res = f'DN{dice:X}{sides:02X}{bonus & 0xFF:02X}{tag}'
     if res not in done:
         text = f'Natural attack\n\nDamage: {dice}d{sides}' + (f' {bonus:+d}' if bonus else '')
+        if names:
+            text += '\nOn hit: ' + ', '.join(names)
         ex = ext_header(1, 1, 1, sides, dice, 0, bonus, 2, 0, 1)    # melee, crushing, add strength bonus
-        itm = write_itm(strref('Natural attack'), strref(text), FIST, 0, 0, '', 0, 0, [(ex, [])], [])
+        itm = write_itm(strref('Natural attack'), strref(text), FIST, 0, 0, '', 0, 0, [(ex, list(fx))], [])
         open(os.path.join(out_dir, res + '.ITM'), 'wb').write(itm)
-        done[res] = (dice, sides, bonus)
+        done[res] = (dice, sides, bonus, tuple(fx))
+    assert done[res][3:] in ((), (tuple(fx),)), f'{res}: one tag, two on-hit effect sets'
     return res
 
 
