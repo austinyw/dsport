@@ -49,6 +49,10 @@ A scenario shows a monster caster not casting an area spell where it would mostl
 - Celgor in `bout_pacing`: won 15 of 15 runs (9 at -j4, 6 at -j1, `DSHARNESS bout winner` step), against about 2 in 3 on 2026-12-03. The aim cannot be the cause: he has no ally in the bout, so no area spell is gated; the change comes from the spell work merged since (creature-spell-weights, spell-area-projectiles). Label updated.
 - One of the 9 parallel runs failed "no rampager hit above 24": `harness.parse_combat` added Celgor's 28-point Fireball to a rampager `Performattack` line that had no roll yet. Fixed: damage joins an attack only after its result line (rerun of that log: no rampager damage entries; the 28 is now unattributed).
 
+## Verifier fix (2026-12-11)
+- Cause of the party deaths: not IE_MINHITPOINTS failing but the DS death band (`DSDeathBand.py`, task death-unconscious-band): a PC at the 1 HP floor hit for HP + 10 or more is killed with `Death`. Navo at 11 HP took a hit that the floor clamped to 1, and DSDEATH read the full damage.
+- Fix: the scenario now sets every PC's base max HP and HP to 999 (two `py` steps) and asserts `HPGT(Player1,500)` before the creatures appear, so no hit reaches the band.
+
 ## Verifier
 
 ### Verifier fail 1 (2026-12-10)
