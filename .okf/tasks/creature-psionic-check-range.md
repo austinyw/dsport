@@ -3,7 +3,7 @@ type: task
 title: 'Monster psionics: power check, half cost on a fail, and the range test'
 description: 'DSCOMBAT pays a monster power in full and walks into range; DS rolls the power check (d20 <= score, rank 1; a fail pays half and does nothing) and uses the draw only if the target is already within the power range.'
 status: draft
-task_state: open
+task_state: done
 parent: creature-psionic-use
 priority: 6
 size: S
@@ -42,3 +42,5 @@ The scenario passes; all scenarios pass.
 - **Decide:** (a) quarantine `count_creatures_cap` on main (or let this branch do it), then rerun `session.py gate creature-psionic-check-range --build` in this worktree and finish; (b) fix baseline-regression-2026-12-11-1 first, then gate and finish this branch; or (c) `session.py finish creature-psionic-check-range --force "<reason>"` (only you may).
 
 Reopened by the user (2026-12-11 09:10): the gate failures came from the overnight full disk and memory pressure, and main has since merged the fix for the three DS1 scenarios (count_creatures_cap, lever_guards, set_door). Option (b): merge main, rerun `session.py gate creature-psionic-check-range --build` here, and set `task_state: done` once it passes. No quarantine and no --force.
+
+**Result (2026-12-11, after the reopen):** merged main (96c242ce); `session.py gate creature-psionic-check-range --build` passed for DS1 and DS2 and printed "finish precheck passed" (count_creatures_cap now passes on DS1).
