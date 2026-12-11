@@ -24,7 +24,27 @@ from ie_stats import (
 	IE_ALIGNMENT, IE_ANIMATION_ID, IE_CHR, IE_CLASS, IE_CON, IE_DEX, IE_EA, IE_HITPOINTS, IE_INT, IE_KIT,
 	IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_LORE, IE_MAXHITPOINTS, IE_MC_FLAGS, IE_NUMBEROFATTACKS,
 	IE_RACE, IE_SEX, IE_STR, IE_STREXTRA, IE_TOHIT, IE_WIS, IE_XP,
+	IE_METAL_COLOR, IE_MINOR_COLOR, IE_MAJOR_COLOR, IE_SKIN_COLOR, IE_LEATHER_COLOR, IE_ARMOR_COLOR, IE_HAIR_COLOR,
 )
+
+# pcfigcol.2da columns (tools/sprite3d.py COLOUR_OFF order)
+FIGURE_COLOUR_STATS = (IE_METAL_COLOR, IE_MINOR_COLOR, IE_MAJOR_COLOR, IE_SKIN_COLOR, IE_LEATHER_COLOR,
+	IE_ARMOR_COLOR, IE_HAIR_COLOR)
+
+
+def SetFigureColours(slot, anim):
+	"""A rendered PC figure (races.2da ANIM_* = its id when the build has its BAMs) takes its own colour stats
+	from pcfigcol.2da (sprite3d.apply_pc_figures; -1 keeps the template's): the thri-kreen chitin is the skin
+	role, which would be pale on a human's skin colour."""
+	tbl = GemRB.LoadTable("pcfigcol")
+	row = tbl.GetRowIndex(str(anim)) if tbl else None
+	if row is None or row < 0:   # GetRowIndex: None (or -1) for a missing row
+		return
+	for col, stat in enumerate(FIGURE_COLOUR_STATS):
+		value = tbl.GetValue(row, col, GTV_INT)
+		if value >= 0:
+			GemRB.SetPlayerStat(slot, stat, value)
+
 
 STATS = ("STR", "DEX", "CON", "INT", "WIS", "CHR")
 STAT_IDS = (IE_STR, IE_DEX, IE_CON, IE_INT, IE_WIS, IE_CHR)
@@ -462,6 +482,7 @@ def FinalizePC(slot, draft):
 	# the DS1 party figure for race and sex (races.2da ANIM_M / ANIM_F, rules.pc_anim_id)
 	anim = _T("races").GetValue(race_row, "ANIM_" + draft["sex"], GTV_INT)
 	GemRB.SetPlayerStat(slot, IE_ANIMATION_ID, anim)
+	SetFigureColours(slot, anim)
 	GemRB.SetPlayerStat(slot, IE_CLASS, cls_info["id"])
 	GemRB.SetPlayerStat(slot, IE_KIT, cls_info["kit"])      # 0 for kitless, 0x40000 for Gladiator
 	GemRB.SetPlayerStat(slot, IE_ALIGNMENT, draft["alignment"])
