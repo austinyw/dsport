@@ -408,6 +408,7 @@ DS2_POWER_TABLE, DS2_POWER_SIZE = 0x120E8, 73   # RESOURCE.GFF: 73-byte power re
 # SPIN id) no creature set lists. Durations, charges and conditions as yuan-ti reads DSUN.EXE's power records
 # (SpellRules.Default.cs, Condition.cs): dice averaged, charge ("event") effects last an hour. DS condition 34
 # Paralyzed is opcode 175 hold, as Hold Person. Several share DS2's effects of the same name.
+HOLD_UNDEAD_OP = 185    # State:Hold2 (same fx_hold_creature as 175, but no creature is immune to it)
 def summon(sid, L):
     """One of SUMMONED[sid] (OJFF ids, their CRE D1C<oid>) as the caster's ally for SUMMON_ROUNDS[sid](L) rounds
     (yuan-ti Battle.Effects.SummonedBy, 80F5:2687). One creature: opcode 67. Several: one opcode 146 (instant,
@@ -469,8 +470,10 @@ SPELLS.update({
     25: ('Web', WIZARD, 2, 0, False, DS2_SPELLS[25][5]),                            # Stuck the fight, save -2
     27: ('Dispel Magic', WIZARD, 3, 200, False, DS2_SPELLS[151][5]),                # area 120
     29: ('Flame Arrow', WIZARD, 3, 90, False, DS2_SPELLS[29][5]),                   # 5d6 fire, no save
-    32: ('Hold Undead', WIZARD, 3, 60, True,     # Paralyzed 1d4+L rounds; DS1 holds undead only (not told apart yet)
-         lambda L: [cond(175, (2 + L) * ROUND)]),
+    # Paralyzed 1d4+L rounds, undead only (80F5:1CF7 target filter; flags 0x4200 are not mind, so the undead's mind
+    # immunity does not apply): opcode 185, GemRB's second hold, matching GENERAL (IDS 3) UNDEAD (4), which
+    # actors.cre_general sets for race 9. Not 175: actors gives the undead opcode 101 immunity to it.
+    32: ('Hold Undead', WIZARD, 3, 60, True, lambda L: [cond(HOLD_UNDEAD_OP, (2 + L) * ROUND, p1=4, p2=3)]),
     34: ("Melf's Minute Meteors", WIZARD, 3, 840, True, DS2_SPELLS[34][5]),        # Ld4 fire
     39: ('Spirit Armor', WIZARD, 3, -1, True,    # AC 4 and +3 saves (CombatRules), 2 rounds a level
          lambda L: [buff(0, 2 * L * ROUND, p1=4, p2=16)] + [buff(op, 2 * L * ROUND, p1=3) for op in range(33, 38)]),
@@ -1164,6 +1167,9 @@ def selftest():
         check('HIT_FX matches DSUN.EXE', all(hit_fx_from_exe(exe, sid) == HIT_FX[sid] for sid in HIT_FX))
     scroll_ids = {1, 5, 6, 12, 20, 25, 27, 29, 32, 34, 39, 45, 48, 51, 53, 54, 64, 66, 67}   # RDFF 1400-1418
     check('every DS1 scroll spell has an SPL', scroll_ids <= set(SPELLS))
+    hu = [e for e in parse(spl(32, 1, 3))[2][0][2] if e['op'] in (175, HOLD_UNDEAD_OP)]
+    check('Hold Undead: opcode 185 (undead are immune to 175) matching GENERAL UNDEAD, save vs spells',
+          [(e['op'], e['p1'], e['p2'], e['save']) for e in hu] == [(HOLD_UNDEAD_OP, 4, 3, 1)])
     kind, level, heads = parse(spl(5, 1, 2))
     check('Color Spray: one fixed cone of 160 (DSPC160), hold 5 rounds',
           len(heads) == 1 and projectiles()[heads[0][4] - 2][:2] == ('DSPC160', 'C') and heads[0][1] == 15 and
