@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: which object a register holds (field of special N, 39 sites)'
 description: '`(special N).72 == name(-M)` switches: GPL124 sets SET_OTHER(gname[8]) and switches on gname[12] (20 sites); gname[8] 9, gname[7] 7.'
 status: draft
-task_state: open
+task_state: done
 priority: 4
 size: S
 depends_on: []
