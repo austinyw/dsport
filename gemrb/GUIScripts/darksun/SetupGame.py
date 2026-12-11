@@ -72,6 +72,8 @@ def CreateParty(party):
 			spl = T.GetValue(r, c, GTV_STR)
 			if spl != "*":
 				GemRB.LearnSpell(slot, spl, 0)
+		import DSSpellbook
+		DSSpellbook.SetupSlots(slot)                                      # the classes' memorisation slots
 	print("[SetupGame] party %d: %d members" % (party, slot))
 
 
