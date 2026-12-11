@@ -384,3 +384,5 @@
 408 PlaySoundNotRanged(S:Sound*)
 409 BitGlobal(S:Name*,S:Area*,I:Value*,I:Mode*)
 410 Deactivate(O:Object*)
+411 GiveObjectGoldGlobal(S:Name*,S:Area*,O:Object*)
+412 GlobalSubGlobal(S:Name*,S:Area*,S:Name2*,S:Area2*)

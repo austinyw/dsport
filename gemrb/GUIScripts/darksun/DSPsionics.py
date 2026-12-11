@@ -19,14 +19,30 @@
 # The current points live in the PC's base IE_XPVALUE (a saved CRE V1.0 field; a party member never awards kill
 # XP, Actor::ProcessKillXP), packed with the maximum last seen so a rise of the maximum adds the rise, as DS1's
 # recompute does. The maximum follows DS1's formula from Con, Int, Wis and the levels, plus an offset a pregen
-# with a stored maximum gets (SetMaxPSP; DS1's default party, whose captured maxima the formula does not give).
+# with a stored maximum gets (SetMaxPSP; DS1's default party, whose captured maxima the formula does not give:
+# DS1's end-of-fight recompute takes the Wis bonus from the selected member's Wis, a bug the port does not copy,
+# and K'Ratchek's record holds more than the formula; psionics.md "PC maximum").
 #
-# Not here (follow-ups): the power check (a failed check pays half), maintenance of kept-up powers, the
-# psionic defence, monsters' pools, Domination's cost by the target's level (charged as its lowest tier, 3).
+# The power check (task psionics-power-check-maintenance; psionics.md "Using a power" 2-3): d20 <= ability +
+# modifier (DSPSION.2DA ABILITY / MOD) + rank - 1 succeeds, 20 fails, 1 succeeds; a fail pays half and does
+# nothing. The cast is only seen after GemRB applied it, so the d20 is rolled ahead, per power: while it fails,
+# the power's ready copy is its fail variant DSPS<id>F (tools/pregens.py: the same SPL without effects, so the
+# same name, icon and targeting), whose cast is charged half. The port has no ranks yet: every rank is 1. The
+# global DSPsiCheck forces the check for scenarios: 1 always passes, 2 always fails.
+#
+# Maintenance (step 5): a power with DSPSION.2DA MAINT > 0 cast successfully is kept up: each round (6 s of game
+# time) while its effects are on the caster, its maintenance comes off the pool, and when the pool cannot pay,
+# its effects on the caster end (GemRB.RemoveEffects by the SPL). A kept-up power seen up on first sight (a
+# loaded game) is kept up from then. A jump of game time (a rest) charges one round, not each round slept.
+#
+# Not here (follow-ups): the psionic defence, monsters' pools, ranks, Domination's cost by the target's level
+# (charged as its lowest tier, 3), Share Strength's maintenance ending the target's half (only the caster's ends).
 import GemRB
+import CommonTables
 import GUICommon
 from GUIDefines import IE_SPELL_TYPE_INNATE
-from ie_stats import IE_XPVALUE, IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_STR, IE_INT, IE_WIS, IE_CON
+from ie_stats import IE_XPVALUE, IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_STR, IE_DEX, IE_INT, IE_WIS, IE_CON, IE_CHR
+from ie_stats import IE_MC_FLAGS, MC_WAS_ANY_CLASS
 
 TICK_MS = 250
 # IE_XPVALUE packing: (offset + BIAS) << OFFSET_SHIFT | SET | (max << MAX_SHIFT) | current, below 2^29: GemRB
@@ -43,11 +59,17 @@ _TABLES = [0, 1, 2, 3, 4, 5, 6, 7,        # Con 15..22
 CON, INT, WIS, WIS_LEVEL = 0, 8, 16, 24
 ENHANCED_STRENGTH, DOMINATION, MASS_DOMINATION = 154, 159, 160
 DOMINATION_MIN = 3
+ABILITY_STATS = (IE_STR, IE_DEX, IE_CON, IE_INT, IE_WIS, IE_CHR)   # DSPSION.2DA ABILITY 0..5
+FAIL = "F"                        # DSPS<id>F: the power without effects, its ready copy while the check fails
+CHECK_VAR = "DSPsiCheck"          # scenarios: 1 every check passes, 2 every check fails, else rolled
+ROUND_SECS = 6                    # a round of game time (GemRB.GetGameTime seconds)
 
-_costs = None                     # {resref: (power id, cost, maintenance)}
+_costs = None                     # {resref: (power id, cost, maintenance, check ability 0..5, check modifier)}
 _msg = None                       # strref of "Insufficient PSPs" (DSPSPOOL.2DA)
 _left = {}                        # {(party slot, resref): ready copies this module left}
 _pending = set()                  # {(party slot, resref)}: its sentinel's RemoveSpellRES is queued
+_roll = {}                        # {(party slot, resref): the d20 of the power's next check}
+_kept = {}                        # {(party slot, resref): game time its next maintenance is due}
 _installed = False
 
 
@@ -67,17 +89,21 @@ def Costs():
 		for i in range(T.GetRowCount()):
 			row = T.GetRowName(i)
 			spl = T.GetValue(row, "SPL").upper()
-			_costs[spl] = (int(spl[4:]), T.GetValue(row, "COST"), T.GetValue(row, "MAINT"))
+			_costs[spl] = (int(spl[4:]), T.GetValue(row, "COST"), T.GetValue(row, "MAINT"),
+			               T.GetValue(row, "ABILITY"), T.GetValue(row, "MOD"))
 		_msg = GemRB.LoadTable("dspspool").GetValue("NO_PSP", "STRREF")
 	return _costs
 
 
 def _levels(pc):
-	"""-> (psionicist level or 0, the other classes' highest level)."""
+	"""-> (psionicist level or 0, the other classes' highest level). A dual-class counts its current class only:
+	DSUN.EXE 6868:013F takes a human's level from its first class slot, where dualling puts the new class."""
 	members = GUICommon.GetClassRowName(pc).split("_")
 	levels = [GemRB.GetPlayerStat(pc, s) for s in (IE_LEVEL, IE_LEVEL2, IE_LEVEL3)][:len(members)]
+	was = GemRB.GetPlayerStat(pc, IE_MC_FLAGS) & MC_WAS_ANY_CLASS
+	old = CommonTables.Classes.GetRowName(CommonTables.Classes.FindValue("MC_WAS_ID", was)) if was else None
 	psi = levels[members.index("CLASS13")] if "CLASS13" in members else 0
-	others = [lv for m, lv in zip(members, levels) if m != "CLASS13"]
+	others = [lv for m, lv in zip(members, levels) if m not in ("CLASS13", old)]
 	return psi, max(others or [0])
 
 
@@ -137,7 +163,7 @@ def SetPSP(pc, cur, mx=None):
 
 
 def Cost(pc, spl):
-	pid, cost, _maint = Costs()[spl]
+	pid, cost = Costs()[spl][:2]
 	if pid == ENHANCED_STRENGTH:
 		return max(0, (24 - GemRB.GetPlayerStat(pc, IE_STR)) * 2)
 	if pid in (DOMINATION, MASS_DOMINATION):
@@ -145,13 +171,41 @@ def Cost(pc, spl):
 	return cost
 
 
+def Score(pc, spl):
+	"""The power check's score: ability + modifier + rank - 1 (every rank is 1 in the port)."""
+	_pid, _cost, _maint, ability, mod = Costs()[spl]
+	return GemRB.GetPlayerStat(pc, ABILITY_STATS[ability]) + mod
+
+
+def _passes(pc, spl):
+	"""Whether the power's next check passes: its d20 (rolled once per use) against the current score."""
+	force = GemRB.GetVar(CHECK_VAR) or 0
+	if force in (1, 2):
+		return force == 1
+	key = (pc, spl)
+	if key not in _roll:
+		_roll[key] = GemRB.Roll(1, 20, 0)
+	d20 = _roll[key]
+	return d20 == 1 or (d20 != 20 and d20 <= Score(pc, spl))
+
+
+def _maint(spl):
+	return Costs()[spl][2]
+
+
+def _up(pc, spl):
+	"""Whether effects of the power `spl` are on `pc`."""
+	return GemRB.CountEffects(pc, "", -1, -1, "", spl) > 0
+
+
 def _copies(pc):
-	"""-> {resref: (ready memorized indexes, depleted count)} of the PC's psionic powers (innate, level 1)."""
+	"""-> {resref: (ready memorized indexes, depleted count)} of the PC's psionic powers and their fail variants
+	(innate, level 1)."""
 	out = {}
 	for i in range(GemRB.GetMemorizedSpellsCount(pc, IE_SPELL_TYPE_INNATE, 0, False)):
 		ms = GemRB.GetMemorizedSpell(pc, IE_SPELL_TYPE_INNATE, 0, i)
 		spl = ms["SpellResRef"].upper() if ms else ""
-		if spl in Costs():
+		if spl in Costs() or (spl.endswith(FAIL) and spl[:-1] in Costs()):
 			ready, dep = out.get(spl, ([], 0))
 			out[spl] = (ready + [i], dep) if ms["Flags"] else (ready, dep + 1)
 	return out
@@ -195,7 +249,48 @@ def _shape(pc, spl, want):
 	if extra:
 		GemRB.ExecuteString('RemoveSpellRES("%s")' % spl, pc)
 		_pending.add(key)
-	_left[key] = want
+
+
+def _shape_fail(pc, spl, want):
+	"""Give the fail variant of `spl` `want` (0 or 1) ready copies and no depleted one (a cast one is dropped).
+	Unwanted, it is forgotten, so the known powers are the PC's own while its checks pass."""
+	f = spl + FAIL
+	if not want:
+		if _known_index(pc, f) >= 0:
+			GemRB.RemoveSpell(pc, f)                   # its memorized copies go with it
+		return
+	ready, dep = _state(pc, f)
+	while dep and _drop_depleted(pc, f):
+		ready, dep = _state(pc, f)
+	if want and not ready:
+		k = _known_index(pc, f)
+		if k < 0:
+			GemRB.LearnSpell(pc, f, 0)                 # an innate is memorized (ready) when learned
+		else:
+			GemRB.MemorizeSpell(pc, IE_SPELL_TYPE_INNATE, 0, k)
+		ready = _state(pc, f)[0]
+	while ready > want:
+		GemRB.UnmemorizeSpell(pc, IE_SPELL_TYPE_INNATE, 0, _copies(pc)[f][0][0])
+		ready -= 1
+
+
+def _maintain(pc, cur, now):
+	"""Charge the maintenance of `pc`'s kept-up powers that are due; drop those the pool cannot pay. -> cur."""
+	for key in [k for k in _kept if k[0] == pc]:
+		spl = key[1]
+		if now < _kept[key]:
+			continue
+		if not _up(pc, spl):
+			del _kept[key]                             # expired or dispelled
+		elif cur >= _maint(spl):
+			cur -= _maint(spl)
+			_kept[key] = now + ROUND_SECS
+			print("[DSPsionics] Player%d maintains %s: -%d PSP, %d left" % (pc, spl, _maint(spl), cur))
+		else:
+			GemRB.RemoveEffects(pc, spl)
+			del _kept[key]
+			print("[DSPsionics] Player%d drops %s: %d PSP cannot pay its maintenance %d" % (pc, spl, cur, _maint(spl)))
+	return cur
 
 
 def _drop_depleted(pc, spl):
@@ -212,33 +307,51 @@ def _drop_depleted(pc, spl):
 
 
 def Update(pc):
-	"""One pass for party member `pc`: charge cast powers, refill after a recharge, refuse what cannot be paid."""
+	"""One pass for party member `pc`: charge cast powers (half for a failed check) and kept-up powers' maintenance,
+	refill after a recharge, refuse what cannot be paid, and ready each power or its fail variant."""
 	powers = _known_powers(pc)
 	if not powers:
 		return
 	cur, mx = GetPSP(pc)
+	start = cur
+	now = GemRB.GetGameTime()
 	spent = refill = False
 	for spl in powers:
 		key = (pc, spl)
 		ready, dep = _state(pc, spl)
+		fready = _state(pc, spl + FAIL)[0]
 		left = _left.get(key)
 		if key in _pending:
 			if dep >= 1:
 				_pending.discard(key)                  # the sentinel landed; the shape pass below settles it
 			continue                                   # no event while it was queued (limit: see the top)
-		if left is None:
-			continue                                   # first sight: no event, just shape it below
-		if ready < left:
-			cur -= Cost(pc, spl) * (left - ready)
+		if left is None:                               # first sight: no event, just shape it below
+			if _maint(spl) > 0 and _up(pc, spl):
+				_kept.setdefault(key, now + ROUND_SECS)    # kept up in a loaded game
+			continue
+		lp, lf = left
+		cost = Cost(pc, spl)
+		if ready < lp:
+			cur -= cost * (lp - ready)
 			spent = True
-			print("[DSPsionics] Player%d cast %s: -%d PSP, %d/%d left" % (pc, spl, Cost(pc, spl), max(cur, 0), mx))
-		elif ready > left:
+			_roll.pop(key, None)
+			if _maint(spl) > 0:
+				_kept[key] = now + ROUND_SECS
+			print("[DSPsionics] Player%d cast %s: -%d PSP, %d/%d left" % (pc, spl, cost, max(cur, 0), mx))
+		if fready < lf:
+			cur -= cost // 2 * (lf - fready)
+			spent = True
+			_roll.pop(key, None)
+			print("[DSPsionics] Player%d failed the check of %s: -%d PSP, %d/%d left" % (pc, spl, cost // 2, max(cur, 0), mx))
+		if ready > lp or fready > lf:
 			refill = True
 	if refill:
 		cur = mx
 		print("[DSPsionics] Player%d recharged: %d/%d PSP" % (pc, cur, mx))
-	cur = max(cur, 0)
-	if spent or refill:
+	paid = max(cur, 0)
+	cur = _maintain(pc, paid, now)
+	spent = spent or cur < paid
+	if spent or refill or cur != start:
 		SetPSP(pc, cur, mx)
 	refused = []
 	for spl in powers:
@@ -246,11 +359,15 @@ def Update(pc):
 		if key in _pending:
 			continue
 		want = 1 if Cost(pc, spl) <= cur else 0
+		wp, wf = (want, 0) if not want or _passes(pc, spl) else (0, 1)
 		ready, dep = _state(pc, spl)
-		if ready != want or dep != 1 or _left.get(key) != want:
-			if want == 0 and _left.get(key) == 1:
+		fready, fdep = _state(pc, spl + FAIL)
+		if ready != wp or dep != 1 or fready != wf or fdep or _left.get(key) != (wp, wf):
+			if want == 0 and sum(_left.get(key) or (0, 0)) == 1:
 				refused.append(spl)
-			_shape(pc, spl, want)
+			_shape(pc, spl, wp)
+			_shape_fail(pc, spl, wf)
+			_left[key] = (wp, wf)
 	if refused and spent:
 		if _msg is not None and _msg >= 0:
 			GemRB.DisplayString(_msg, 0xd7d7be, pc)
@@ -258,8 +375,11 @@ def Update(pc):
 
 
 def Tick():
-	if not GemRB.GetPartySize() or not GemRB.GetCurrentArea():
-		return                    # the start menu, or EnterGame before the first area (ExecuteString needs one)
+	try:
+		if not GemRB.GetPartySize() or not GemRB.GetCurrentArea():
+			return                # EnterGame before the first area (ExecuteString needs one)
+	except RuntimeError:          # "No game loaded!": the start menu after quitting a game (the timer keeps running)
+		return
 	for pc in range(1, GemRB.GetPartySize() + 1):
 		Update(pc)
 
@@ -269,6 +389,8 @@ def Install():
 	global _installed
 	_left.clear()
 	_pending.clear()
+	_roll.clear()
+	_kept.clear()
 	if not _installed:
 		_installed = True
 		GemRB.SetTimer(Tick, TICK_MS)

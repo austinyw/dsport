@@ -16,8 +16,10 @@ earlier spell. The script does this natively, in one script pass (all actions in
       then interrupt its own cast).
   C   per spell: DSPICK = nnn -> StopMoving(), SpellRES at the nearest enemy, DSPICK = 0 (one cast a round),
       and GLOBAL DSCnnn += 1 (casts of nnn by all creatures, for scenarios: creature_spell_pick).
-Then the plain attack. Not ported: DS's area scoring (cells within 2 of the target, the most enemy HP less
-friendly HP; creature-spell-area-score), stepping back before a cast, and the per-spell range (SpellRES walks).
+Then the plain attack. An area spell rolls only with no other creature of the caster's side within its reach of
+the target (CONE_AIM, area_conds; creature-spell-area-score): presence, not DS's scoring (cells within 2 of the
+target, the most enemy HP less friendly HP). Not ported: stepping back before a cast, and the per-spell range
+(SpellRES walks).
 DS2 gets its own script, gemrb/baf_ds2/DSCOMBAT.baf (the DS2 build compiles it over DS1's): DS2's weights and
 set spells (SPIN ids differ, DSSP<DS2 id>), and DS2's pick floor (a roll of 0 is never cast; DS2_WEIGHTS).
 
@@ -25,11 +27,13 @@ Usage: dscombat.py            writes gemrb/baf/DSCOMBAT.baf and gemrb/baf_ds2/DS
        dscombat.py --check    fails if either file is not what this writes
        dscombat.py --selftest simulates the pick blocks against DS's rule
 """
+import math
 import os
 import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import creature_spells  # noqa: E402
 import spells  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gemrb', 'baf', 'DSCOMBAT.baf')
@@ -83,7 +87,57 @@ MIN_ROLL = {'ds1': 0, 'ds2': 1}
 # "In reach" for a touch spell: DS one cell (48 port px). Range(o,n) is true within n + 1 search-map cells
 # (16 x 12 px, squared distance), so a diagonal neighbour cell (3, 4) needs n = 4.
 TOUCH_RANGE = 4
+# Area aim (creature-spell-area-score; user decision 2026-12-06: presence, not DS's HP score): an area spell rolls
+# only if no other creature of the caster's side stands within its reach of the target (the nearest enemy T).
+# NextTriggerObject(T) runs the next trigger with T as its Sender (GemRB #2616, on ship-install), so there
+# NearestEnemyOf(Myself) is the caster's side nearest T (the caster included: XthNearestEnemyOf skips only T).
+# The caster itself is spared (every area PRO has PSF_IGNORE_CENTER; a cone never hits its caster), so with the
+# caster within reach of T the second nearest is tested, else the nearest. Reach (port px around T): a burst's
+# radius, half a line's or wall's diagonal; a cone spreads from the caster and BAF cannot test its wedge, so the
+# port tests a circle of CONE_AIM px around T (5 DS cells, Fireball's radius; a per-level reach would grow to
+# 540 px at level 9). 'A' (allies' circles) is never aimed at an enemy. Range(o,n) is true within n + 1
+# search-map units, the same 16:12 px ellipse GemRB's explosion uses, so n = ceil(px / 16) leaves one unit for
+# the creatures' own size. Not ported: DS's HP sums, its search of the cells within 2 of the target (no fallback
+# target: the spell just sits out the roll), and the caster's step back (creature-spell-range-stepback).
+CONE_AIM = 240
+SEARCH_UNIT = 16
+
+
+def area_reach(sid, game='ds1'):
+    """Range n of area spell sid's reach around its target, or None for a non-area spell (see CONE_AIM)."""
+    area = spells.GAMES[game][1]
+    if sid not in area or area[sid][0] == 'A':
+        return None
+    shape = area[sid][0]
+    size = max(spells.area_size(sid, lv, game) for lv in range(1, spells.MAX_LEVEL + 1))
+    if shape == 'C':
+        px = CONE_AIM
+    elif shape == 'B':
+        px = spells.explosion_radius(shape, size)
+    else:                               # a box: L long along the facing, W across it, one cell thick
+        width = spells.explosion_radius(shape, size)
+        other = width * spells.LINE_LENGTH if shape == 'L' else spells.WALL_THICKNESS * spells.PX_PER_SIXTEENTH
+        px = math.hypot(width, other) / 2
+    return math.ceil(px / SEARCH_UNIT)
+
+
+def area_conds(sid, game='ds1'):
+    """[trigger lists], one roll block each, for area spell sid's aim check (none: [[]])."""
+    n = area_reach(sid, game)
+    if n is None:
+        return [[]]
+    enemy, nto = 'NearestEnemyOf(Myself)', 'NextTriggerObject(NearestEnemyOf(Myself))'
+    return [[f'Range({enemy},{n})', nto, f'!Range(SecondNearestEnemyOf(Myself),{n})'],
+            [f'!Range({enemy},{n})', nto, f'!Range({enemy},{n})']]
 TIMER, ROUND = 'DSCASTRD', 6
+# DS1 psionic powers in the monster sets (creature_spells.PSI_SETS): PSP cost (power record byte +1, DSUN.EXE
+# 3FB9:0000; --selftest checks pregens.psi_costs), self powers (target 7) and touch powers (range -2, a reach).
+PSI_COST = {139: 18, 140: 40, 141: 10, 142: 5, 143: 8, 144: 7, 147: 11, 161: 7, 162: 5, 163: 6, 164: 4,
+            165: 5, 166: 4, 170: 10}
+ENHANCED_STRENGTH, DOMINATION = 154, (159, 160)
+IE_STR = 36                                        # stats.ids STR (not on the compiler's ids path)
+PSI_SELF = {144, 154, 162, 163, 166}
+PSI_TOUCH = {147}
 
 # DS2 monster-faction infighting (tasks ds2-faction-infighting, ds2-faction-matrix-gaps;
 # .okf/gameplay/allegiance-hostility.md). Exact symmetric hostility matrix from DS2 DSUN.EXE 0x23821-0x23992:
@@ -140,10 +194,12 @@ HEAD = '''// Generic combat AI for every converted creature (CRE default script 
 //
 // Casters first: once a round a creature with memorised DS spells (DSSP<SPIN id>.SPL; actors.py,
 // .okf/gameplay/creature-spell-sets.md) picks one as DS does: each spell it has rolls 1d<weight>
-// (SpellWeights), touch spells only with an enemy in reach, the highest roll is cast (tools/dscombat.py has the
-// details). HaveSpellRES works directly with GemRB #2602 (on ship-install). The cast is the plain BG
+// (SpellWeights), touch spells only with an enemy in reach, area spells only with none of the caster's side near
+// the target (NextTriggerObject, GemRB #2616), the highest roll is cast (tools/dscombat.py has the details). HaveSpellRES works directly with GemRB #2602 (on ship-install). The cast is the plain BG
 // SpellRES (walks into range, can be disrupted, spends the memorised copy); StopMoving() first, since
 // ClearActions keeps the walk path and SpellRES waits while InMove() (spellres-bout-stuck).
+// DS1 psionics: a monster with a psionic set and no set spell left draws one of the set's 10 powers a round and
+// uses it if its LOCALS pool DSPSP pays (tools/dscombat.py psi_blocks; pool set by its DSPI<set><psp> script).
 '''
 HEAD_DS2 = '''//
 // DS2 (gemrb/baf_ds2, compiled over DS1's DSCOMBAT by the DS2 build): DS2 SPIN ids and DS2's SpellWeights
@@ -207,6 +263,52 @@ def roll(sid):
     return f'DSR{sid:03d}'
 
 
+def psi_costs(p):
+    """[(extra triggers, PSP cost)] of power p for the casting monster (psionics.md "Using a power", step 1)."""
+    if p == ENHANCED_STRENGTH:          # (24 - Str) x 2, by the caster's Strength
+        return [([f'CheckStat(Myself,{st},{IE_STR})'], (24 - st) * 2) for st in range(1, 24)] + \
+            [([f'CheckStatGT(Myself,23,{IE_STR})'], 0)]
+    if p in DOMINATION:                 # by the target's level: below 6: 3, below 11: 8, below 16: 13, else 18
+        out, lo = [], None
+        for hi, c in ((6, 3), (11, 8), (16, 13), (None, 18)):
+            t = ([f'!LevelLT(NearestEnemyOf(Myself),{lo})'] if lo else []) + \
+                ([f'LevelLT(NearestEnemyOf(Myself),{hi})'] if hi else [])
+            out.append((t, c))
+            lo = hi
+        return out
+    return [([], PSI_COST[p])]
+
+
+def psi_blocks(sids):
+    """DS1 monster psionics (DSUN.EXE "The AI" step 4, 6466:0453; creature-psionic-use). A monster whose init
+    script (actors.psi_script, GENERAL slot) set LOCALS DSPSET (its set) and DSPSP (its pool) and that has no set
+    spell memorised (DS tries its spells first) draws one of its set's 10 bytes once a round (the cast timer):
+    DSPSI = 2..11 (slot + 2). The drawn power is used at the nearest enemy (self powers on itself; Life Draining only
+    with the enemy in reach) if the pool pays its cost; SpellNoDecRES spends no memorised copy, the cost comes off
+    DSPSP after the cast, and GLOBAL DSU<id> counts the uses, DSUSES all uses (scenarios). A draw that cannot be used is dropped."""
+    enemy = 'NearestEnemyOf(Myself)'
+    out = [block([f'See({enemy})', f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', 'GlobalGT("DSPSET","LOCALS",0)']
+                 + [f'!HaveSpellRES("{res(s)}")' for s in sids],
+                 [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'SetGlobalRandom("DSPSI","LOCALS",1,10,1)'])]
+    for s, row in sorted(creature_spells.PSI_SETS.items()):
+        for p in sorted(set(row)):
+            slots = [i + 2 for i, q in enumerate(row) if q == p]
+            who = 'Myself' if p in PSI_SELF else enemy
+            cond = [f'Global("DSPSET","LOCALS",{s})', f'See({enemy})']
+            cond += [f'Global("DSPSI","LOCALS",{slots[0]})'] if len(slots) == 1 else \
+                [f'OR({len(slots)})'] + [f'  Global("DSPSI","LOCALS",{v})' for v in slots]
+            if p in PSI_TOUCH:
+                cond.append(f'Range({enemy},{TOUCH_RANGE})')
+            for extra, cost in psi_costs(p):
+                pay = [f'IncrementGlobal("DSPSP","LOCALS",{-cost})'] if cost else []
+                out.append(block(cond + extra + ([f'GlobalGT("DSPSP","LOCALS",{cost - 1})'] if cost else []),
+                                 ['StopMoving()', f'SpellNoDecRES("DSPS{p}",{who})'] + pay +
+                                 [f'IncrementGlobal("DSU{p}","GLOBAL",1)', 'IncrementGlobal("DSUSES","GLOBAL",1)',
+                                  'SetGlobal("DSPSI","LOCALS",0)']))
+    out.append(block(['GlobalGT("DSPSI","LOCALS",0)'], ['SetGlobal("DSPSI","LOCALS",0)', 'Continue()']))
+    return out
+
+
 def baf(game='ds1'):
     sids, w = castable(game), weights(game)
     floor = MIN_ROLL[game] + 1 if MIN_ROLL[game] else 0      # DSRnnn = roll + 2
@@ -215,8 +317,10 @@ def baf(game='ds1'):
     gate = PARTY_GATE if game == 'ds2' else []
     if game == 'ds2':
         out += heal_blocks()
-    # not HaveAnySpells(): GemRB's (Spellbook::HaveSpell("", 0)) matches memorised spells against an empty resref,
-    # so it is always false (upstream-haveanyspells)
+    # an OR of the castable spells, not HaveAnySpells() (works since GemRB #2632): creatures also memorise spells
+    # this pick never casts (DS1 Cause Disease, weight 0; DS2 heals and weight-0 spells, in 26 of 34 DS2 casters),
+    # and once only those are left HaveAnySpells() stays true, so this block would rerun every round with nothing
+    # to roll and reset the cast timer the psionic draw needs (dscombat-haveanyspells)
     out.append(block(gate + [f'See({enemy})', f'!GlobalTimerNotExpired("{TIMER}","LOCALS")',
                       f'OR({len(sids)})'] + [f'  HaveSpellRES("{res(s)}")' for s in sids],
                      [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'SetGlobal("DSPICK","LOCALS",0)']
@@ -226,7 +330,8 @@ def baf(game='ds1'):
         cond = ['Global("DSROLL","LOCALS",1)', f'HaveSpellRES("{res(s)}")']
         if touch(s, game):
             cond.append(f'Range({enemy},{TOUCH_RANGE})')
-        out.append(block(cond, [f'SetGlobalRandom("{roll(s)}","GLOBAL",1,{w[s]},1)', 'Continue()']))
+        for aim in area_conds(s, game):
+            out.append(block(cond + aim, [f'SetGlobalRandom("{roll(s)}","GLOBAL",1,{w[s]},1)', 'Continue()']))
     for i, s in enumerate(sids):
         cond = ['Global("DSROLL","LOCALS",1)', f'GlobalGT("{roll(s)}","GLOBAL",{floor})']
         cond += [f'GlobalsGT("{roll(s)}","{roll(t)}")' for t in sids[:i]]
@@ -237,6 +342,8 @@ def baf(game='ds1'):
         out.append(block([f'See({enemy})', f'Global("DSPICK","LOCALS",{s})'],
                          ['StopMoving()', f'SpellRES("{res(s)}",{enemy})', 'SetGlobal("DSPICK","LOCALS",0)',
                           f'IncrementGlobal("DSC{s:03d}","GLOBAL",1)']))
+    if game == 'ds1':
+        out += psi_blocks(sids)
     out.append(block(gate + [f'See({enemy})'], [f'Attack({enemy})']))
     out += faction_blocks(gate)
     return '\n'.join(out)
@@ -326,7 +433,14 @@ def selftest():
         text = baf(game)
         heals = len(HEAL_TIERS) * 2 * (1 + HEAL_ALLIES) * len(DS2_HEALS) if game == 'ds2' else 0
         assert text.count(' SpellRES(') == len(castable(game)) + heals
-        assert text.count(f'Range(NearestEnemyOf(Myself),{TOUCH_RANGE})') == sum(touch(s, game) for s in castable(game))
+        psi_touch = sum(p in PSI_TOUCH for r in creature_spells.PSI_SETS.values() for p in set(r)) if game == 'ds1' else 0
+        areas = [area_reach(s, game) for s in castable(game) if area_reach(s, game)]
+        # an area spell's reach can equal TOUCH_RANGE (Flame Strike's 4): its first aim block has that Range too
+        assert text.count(f'  Range(NearestEnemyOf(Myself),{TOUCH_RANGE})') == \
+            sum(touch(s, game) for s in castable(game)) + psi_touch + areas.count(TOUCH_RANGE)
+        assert text.count('NextTriggerObject(NearestEnemyOf(Myself))') == 2 * len(areas) and \
+            text.count('!Range(SecondNearestEnemyOf(Myself),') == len(areas)
+        assert not any(touch(s, game) and area_reach(s, game) for s in castable(game))
     assert 'DSSP098' not in baf('ds1') and 'SpellRES("DSSP195",NearestEnemyOf' not in baf('ds2')
     assert 'SpellRES("DSSP143",NearestEnemyOf(Myself))' in baf('ds2') and 'DSSP195' not in baf('ds1')
     assert set(DS2_ORDER) == {s for st in sets for s in st} == set(DS2_WEIGHTS), 'DS2 sets vs DS2_WEIGHTS'
@@ -349,6 +463,21 @@ def selftest():
                 in_port = (ea_a == 4 and ea_b == 255) or (ea_a == 255 and ea_b == 4) or (b in FACTION_FOES.get(a, ()))
                 assert in_exe == in_port, f'FACTION_FOES mismatch ({a},{b}): exe={in_exe} port={in_port}'
         print('  FACTION_FOES + DS2_ALLEGIANCE_EA match DSUN.EXE 12x12 matrix')
+    if os.path.exists(creature_spells.exe_path(False)):
+        import pregens
+        exe_cost = pregens.psi_costs()
+        assert all(exe_cost[p][0] == c for p, c in PSI_COST.items()), PSI_COST
+        used = set().union(*creature_spells.PSI_SETS.values())
+        assert used == set(PSI_COST) | {ENHANCED_STRENGTH, *DOMINATION}, used
+        assert creature_spells.psi_sets() == creature_spells.PSI_SETS
+        print('  PSI_COST and PSI_SETS match DS1 DSUN.EXE')
+    # psionic draw: each set power's share of the 10 slots equals its blocks' DSPSI values
+    text = baf('ds1')
+    for s, row in creature_spells.PSI_SETS.items():
+        for p in set(row):
+            blk = [b for b in text.split('END\n') if f'Global("DSPSET","LOCALS",{s})' in b and f'"DSPS{p}"' in b]
+            vals = {int(v) for b in blk for v in __import__('re').findall(r'(?<!Set)Global\("DSPSI","LOCALS",(\d+)\)', b)}
+            assert vals == {i + 2 for i, q in enumerate(row) if q == p}, (s, p, vals)
     print('dscombat selftest: ok')
 
 

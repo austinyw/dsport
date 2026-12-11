@@ -1,5 +1,6 @@
 2DA V1.0
 *
-                      MODULE           FUNCTION                          GROUP
-Toggle_Always_Run     Game             ToggleAlwaysRun                   0
-Toggle_Journal        DSJournal        ToggleJournalWindow               0
+                        MODULE           FUNCTION                          GROUP
+Toggle_Always_Run       Game             ToggleAlwaysRun                   0
+Toggle_Portrait_Column  DSPortraitColumn Toggle                            0
+Toggle_Journal          DSJournal        ToggleJournalWindow               0

@@ -404,6 +404,7 @@ def parse_monsters(gff) -> list[dict]:
             'classes':       [[character[0x21 + i], character[0x24 + i]]
                               for i in range(3) if character and character[0x21 + i]],
             'attacks_halves': character[0x2A] if character else 2,
+            'magic_resist':  character[0x29] if character else 0,   # % (DSUN.EXE 80F5:1901)
             # paralysation/poison/death, rod/staff/wand, petrification/polymorph, breath, spell
             'saves':         list(character[0x37:0x3C]) if character else [],
             'carried':       carried_items(raw),
@@ -500,6 +501,8 @@ def parse_ds2_monsters(gff) -> list[dict]:
             'alignment':     c[20] if c else 0,
             'classes':       [[c[27 + i], c[30 + i]] for i in range(3) if c and c[27 + i]],
             'attacks_halves': c[36] if c else 2,
+            # % (signed; DS2.EXE ovr28+0x16B5: DS1's +0x29 less the 6 bytes DS2's charrec drops)
+            'magic_resist':  max(0, struct.unpack_from('<b', c, 0x23)[0]) if c else 0,
             'saves':         list(c[49:54]) if c else [],
             'carried':       ds2_carried_items(raw),
             'psp':           psp,

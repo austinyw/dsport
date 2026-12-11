@@ -154,6 +154,153 @@ def monster_stars(classes, profs):
     return stars
 
 
+# Backstab immunity (2e PHB p87-88: the victim must be generally humanoid and have a definable back), per
+# .okf/reference/2e-dark-sun/monster-defenses.md "DS1 creatures" / "DS2 creatures" (Backstab column "no").
+# DS1: by creature type (combat record +0x16, special_atk), plus the type-0/31 kinds by name.
+BACKSTAB_IMMUNE_DS1_TYPES = {
+    1, 5,                # dark spiders, spider mage, the -tunk! spiders
+    4, 6, 9, 12, 14,     # bulette, dune reaper, fire eel, rampager, sand howler
+    7, 8, 32, 33,        # elementals
+    11,                  # mastyrials
+    13, 15,              # shadows
+    21, 22, 23,          # animated statue, slimes, psurlons
+    26, 27,              # wyvern, xorn
+}
+BACKSTAB_IMMUNE_DS1_NAMES = {'Dust Devil', 'Insect Swarm', 'Otyugh', 'Silt Horror', 'Screamer Beetle',
+                             "Evard's Tentacle"}
+# DS2: by name (the special-defense codes mix kinds: code 5 is the tarrasques, Traxiss and a giant snake)
+BACKSTAB_IMMUNE_DS2_NAMES = {
+    'Air Elemental', 'Earth Elemental', 'Fire Elemental', 'Water Elemental',
+    'Gr. Fire Elem', 'Grt Air Elem', 'Grt Earth Elem', 'Grt Fire Elem', 'Grtr Water Elem',
+    'Air Drake', 'Earth Drake', 'Fire Drake', 'Obsidian Golem', 'Magma Golem', 'Tarrasque', "Bit o'Tarrasque",
+    'Shambling Mound', 'Aurumvorax', 'Giant Skeleton', 'SkeletonWarrior', 'Lord Warrior',
+    'Revenant', 'Shadow', 'Soulshard', 'Int. Devourer', 'Int.Devourer', 'Umber Hulk', 'Giant Snake',
+    'Great Feyr', 'Greater Feyr', 'Beasthead Giant',   # a giant: only from a height (PHB p88), never in the port
+    'Dust devil', 'Sundew', 'Psurlon',
+}
+
+
+def backstab_immune(m, ds2):
+    """True when the monster record `m` takes no backstab (opcode 0x124) by the tables above."""
+    if not m:
+        return False
+    name = (m.get('name') or '').rstrip('\x04').strip()
+    if ds2:
+        return name in BACKSTAB_IMMUNE_DS2_NAMES
+    return m.get('special_atk') in BACKSTAB_IMMUNE_DS1_TYPES or name in BACKSTAB_IMMUNE_DS1_NAMES
+
+
+# DS1 creature defenses by type (combat +0x16, special_atk): DSUN.EXE's resistance rows (3E45:00A8 -> 3E45:00D2) and
+# ability masks (3E45:0000), as decoded in yuan-ti CreatureRules.cs. A row's "physical 0 %, magic/+N 100 %" is
+# "+1 weapon to hit" (opcode 0x78, P1 0); "physical and +1 at 0 %" is "+2" (P1 1). Psionic and negative-energy
+# entries (types 2, 10, 12, 15, 23) have no GemRB mechanism. Fire elementals: DS1's rows for 32 and 33 are the wrong
+# way round (lesser needs +2, greater +1); fixed as yuan-ti's FireElementalResistances: 32 +2, 33 +1, both fire-immune.
+# .okf/reference/2e-dark-sun/monster-defenses.md "DS1 creatures".
+_PHYS_50 = {F.RES_SLASH: 50, F.RES_CRUSH: 50, F.RES_PIERCE: 50, F.RES_MISSILE: 50}
+_FIRE = {F.RES_FIRE: 100, F.RES_MFIRE: 100}
+_COLD = {F.RES_COLD: 100, F.RES_MCOLD: 100}
+DS1_TYPE_DEFENSES = {   # type: (highest enchantment it ignores or None, resist bytes, immune to poison)
+    3: (0, {}, False),                    # babau
+    5: (None, {}, True),                  # spiders
+    7: (1, {}, False),                    # air/earth/water elementals
+    8: (0, {}, False),                    # lesser elementals
+    11: (None, {F.RES_CRUSH: 100}, False),            # mastyrials
+    12: (None, _PHYS_50, False),          # rampager: unmagical blows half (a magic weapon full in DS1: not expressible)
+    13: (0, {}, False),                   # shadows
+    15: (0, {}, True),                    # shadow
+    17: (0, {}, False), 18: (0, {}, False),           # blue slaad, 18
+    19: (None, {F.RES_FIRE: 50, F.RES_MFIRE: 50}, False),   # ssurrans, tribesmen
+    21: (None, {**_FIRE, **_COLD}, False),            # animated statue
+    22: (None, {**_FIRE, F.RES_ACID: 100, F.RES_CRUSH: 100, F.RES_PIERCE: 100, F.RES_MISSILE: 100}, False),  # slimes
+    23: (0, {}, True),                    # psurlons
+    25: (1, {}, False),                   # vrock
+    27: (None, {**_FIRE, **_COLD, F.RES_ELEC: 50}, False),  # xorn
+    32: (1, _FIRE, False),                # fire elemental (fixed, see above)
+    33: (0, _FIRE, False),                # lesser fire elemental (fixed)
+    35: (1, {}, False), 36: (0, {}, False), 37: (1, {}, False), 38: (0, {}, False),
+}
+DS1_TYPE_BITS = [   # ability mask per type (3E45:0000); bit 5 no charm/hold, 9 can't be Stuck, 17 regenerates
+    [], [5, 7, 17], [], [10, 22, 24], [0], [7, 13, 28], [0], [11], [10], [0, 20, 28],
+    [5, 19, 28], [14, 17], [0, 16, 29], [3, 5, 9, 10], [18], [2, 5, 9, 10], [17, 21, 28], [10, 25, 28],
+    [10, 26, 27, 28, 29], [], [19], [28, 31], [4, 12, 28], [5, 7, 10], [5, 7], [1, 11, 28], [1, 15],
+    [0, 9, 28], [10, 27, 28, 29], [28], [6], [7], [1, 11], [1, 10], [5, 11, 17, 24, 27, 28],
+    [1, 11], [1, 10], [0, 9, 11], [0, 9, 10], [5, 23], [5], [],
+]
+OP_CHARM, OP_HOLD, OP_HOLD2, OP_SLEEP, OP_FEAR, OP_POISON, OP_STUCK, OP_DRAIN = 5, 109, 175, 39, 24, 25, 176, 216
+UNDEAD_RACE = 9     # DS1 race 9 (80F5:3280): immune to mind effects, negative energy and poison
+
+
+def ds1_defenses(m):
+    """(CRE resist bytes, EFF v1 blocks) for DS1 monster record `m` from the tables above and its magic resistance."""
+    if not m:
+        return {}, []
+    t = m.get('special_atk') or 0
+    plus, resists, poison = DS1_TYPE_DEFENSES.get(t, (None, {}, False))
+    resists = dict(resists)
+    if m.get('magic_resist'):
+        resists[F.RES_MAGIC] = m['magic_resist']
+    bits = DS1_TYPE_BITS[t] if 0 <= t < len(DS1_TYPE_BITS) else []
+    undead = m.get('race') == UNDEAD_RACE
+    ops = set()
+    if 5 in bits or undead:
+        ops |= {OP_CHARM, OP_HOLD, OP_HOLD2}
+    if undead:
+        ops |= {OP_SLEEP, OP_FEAR, OP_DRAIN}
+    if poison or undead:
+        ops.add(OP_POISON)
+    if 9 in bits:
+        ops.add(OP_STUCK)
+    fx = [F.eff_v1(F.FX_PROT_OPCODE, 0, op) for op in sorted(ops)]
+    if plus is not None:
+        fx.append(F.eff_v1(F.FX_PROT_WEAPONS, plus, 0))
+    if 17 in bits:
+        fx.append(F.eff_v1(F.FX_REGENERATE, 2, 3))    # 1 hp every 2 s = 3 a round (8053:0163)
+    return resists, fx
+
+
+# DS2 creature defenses by special-defense code (combat +0xF, special_def): DS2.EXE's immunity word I and halving word
+# H (ovr28+0x1C52, DS:0x2588 / DS:0x25AC) as decoded in .okf/reference/2e-dark-sun/monster-defenses.md "DS2 codes in
+# DS2.EXE". Physical bits of I protect only with plus bits (9: +1 to hit, 10 and 12: +2, 16: +3; opcode 0x78 P1 =
+# the highest enchantment it ignores); H halves. Negative, death, psionic and "magic" element bits have no GemRB
+# mechanism. Fire/cold also set magic fire/cold, piercing also missile (as ds1_defenses).
+_HALF_FIRE = {F.RES_FIRE: 50, F.RES_MFIRE: 50}
+DS2_CODE_DEFENSES = {   # code: (highest enchantment it ignores or None, resist bytes, immune to poison)
+    1: (None, {**_HALF_FIRE, F.RES_CRUSH: 50}, True),                                  # aurumvorax
+    2: (None, {**_FIRE, **_COLD, F.RES_ACID: 100, F.RES_ELEC: 100, F.RES_SLASH: 50}, True),  # giant skeleton
+    3: (None, {**_FIRE, **_COLD, F.RES_ELEC: 50}, True),                               # magma golem
+    4: (None, {**_FIRE, F.RES_SLASH: 50, F.RES_PIERCE: 50, F.RES_MISSILE: 50}, False),  # shambling mound
+    5: (None, _FIRE, False),                                                           # tarrasques, Traxiss, snake
+    6: (None, {**_HALF_FIRE, F.RES_COLD: 50, F.RES_MCOLD: 50, F.RES_ELEC: 50}, False),  # kartang
+    7: (None, _COLD, True),                                                            # skeleton warrior
+    9: (0, {}, False),                                                                 # lesser elementals
+    10: (1, {}, False),                                                                # greater elementals
+    11: (None, {}, True),                                                              # obsidian golem, devourer
+    12: (1, _FIRE, False),                                                             # int.devourer, scout
+    13: (None, {**_COLD, F.RES_ELEC: 100}, True),                                      # lord warrior
+    15: (None, _FIRE, False),                                                          # fire drake
+    16: (2, {**_FIRE, **_COLD, F.RES_ELEC: 100, F.RES_ACID: 100}, True),               # rybochka
+}
+DS2_UNDEAD_RACE = 9   # 2e undead (MM skeleton/zombie): immune to sleep, charm, hold; the DS1 race-9 list
+
+
+def ds2_defenses(m):
+    """(CRE resist bytes, EFF v1 blocks) for DS2 monster record `m` from DS2_CODE_DEFENSES and its magic resistance."""
+    if not m:
+        return {}, []
+    plus, resists, poison = DS2_CODE_DEFENSES.get(m.get('special_def') or 0, (None, {}, False))
+    resists = dict(resists)
+    if m.get('magic_resist'):
+        resists[F.RES_MAGIC] = m['magic_resist']
+    undead = m.get('race') == DS2_UNDEAD_RACE
+    ops = {OP_CHARM, OP_HOLD, OP_HOLD2, OP_SLEEP, OP_FEAR, OP_DRAIN} if undead else set()
+    if poison or undead:
+        ops.add(OP_POISON)
+    fx = [F.eff_v1(F.FX_PROT_OPCODE, 0, op) for op in sorted(ops)]
+    if plus is not None:
+        fx.append(F.eff_v1(F.FX_PROT_WEAPONS, plus, 0))
+    return resists, fx
+
+
 def ds_ac(ac):
     """The combat record's AC is a signed byte; records dumped before the ds1_parsers fix (combat-pacing) read it
     unsigned, so AC -4 came out as 252 and GemRB's attackers hit the creature every time."""
@@ -202,6 +349,26 @@ class ActorBuilder:
         self.invisible = set()                       # door leaves drawn by their ARE door (no sprite)
         # DSUN.EXE spell sets and slot rows (memorised spells), DS1 and DS2
         self.casts = creature_spells.CastRules(game)
+        self.psi_scripts = {}                        # DS1 psionic pool init scripts: name -> BAF (write_psi_scripts)
+
+    def psi_script(self, m):
+        """GENERAL-slot script of a DS1 monster with a psionic set: the first pass sets LOCALS DSPSET (the set) and
+        DSPSP (the record's PSP, the monster pool: psionics.md "Monster pool"), which DSCOMBAT's psionic blocks
+        read and spend; Continue() lets DSCOMBAT (DEFAULT slot) run in the same pass. Named by set and PSP."""
+        s, psp = m['psionic_set'], m['psp']
+        name = f'DSPI{s}{psp:03d}'
+        assert 0 < s < 10 and 0 < psp < 1000, (s, psp)
+        self.psi_scripts[name] = (
+            '// DS1 psionic pool init (tools/actors.py psi_script; DSCOMBAT spends it, tools/dscombat.py)\n'
+            f'IF\n  Global("DSPSET","LOCALS",0)\nTHEN\n  RESPONSE #100\n    SetGlobal("DSPSET","LOCALS",{s})\n'
+            f'    SetGlobal("DSPSP","LOCALS",{psp})\n    Continue()\nEND\n')
+        return name
+
+    def write_psi_scripts(self, baf_dir):
+        """Stage A: the psionic pool init scripts (psi_script) into <src>/baf."""
+        for name, text in sorted(self.psi_scripts.items()):
+            open(os.path.join(baf_dir, name + '.baf'), 'w', newline='\n').write(text)
+        return len(self.psi_scripts)
 
     def candidates(self, region):
         ids = trigger_ids(self.g.gpldata, region.id)
@@ -296,6 +463,10 @@ class ActorBuilder:
         # with a weapon, the character record's attacks per round (+0x2A); with none, the natural attacks' halves
         halves = (m.get('attacks_halves') if armed else (atk[3] if atk else 0)) or m.get('attacks_halves') or 2
         self.cre_names[cre_ref] = name
+        # DS1 psionic set (record +0x46): its powers (innate) and the pool's init script (creature-psionic-use)
+        psi = creature_spells.psionic_powers(m) if m and not self.g.ds2 and oid not in self.invisible else []
+        psi_init = self.psi_script(m) if psi else ''
+        resists, defenses = ({}, []) if oid in self.invisible else (ds2_defenses if self.g.ds2 else ds1_defenses)(m)
         cre = F.make_cre(self.template, -1, anim_id,                 # name strref: set_names (Stage B)
                          hp=max(1, m.get('hp', 10) or 10), xp=m.get('xp_value', 0) or 0,
                          ea=allegiance_ea(m['allegiance'], 'ds2')
@@ -306,13 +477,15 @@ class ActorBuilder:
                          script_name=f'DS{oid}',
                          # a door leaf's actor stands in the doorway: keep it off the search map
                          effects=[F.eff_v1(F.FX_SET_STAT, F.DNJ_UNHINDERED, (1 << 16) | F.IE_DONOTJUMP)]
-                         if oid in self.invisible else [F.eff_v1(F.FX_PROFICIENCY, n, st) for st, n in stars.items() if n],
-                         items=pack, slot_words=self.backpack, worn=worn,
+                         if oid in self.invisible else [F.eff_v1(F.FX_PROFICIENCY, n, st) for st, n in stars.items() if n]
+                         + ([F.eff_v1(F.FX_NO_BACKSTAB, 0, 1)] if backstab_immune(m, self.g.ds2) else []) + defenses,
+                         resists=resists, items=pack, slot_words=self.backpack, worn=worn,
                          default_script='' if oid in self.invisible else mind_script(m.get('mind', 2)),
                          race_script='' if oid in self.invisible else difficulty.SCRIPT,
                          attacks=F.apr_code(halves), saves=m.get('saves') or (),
                          levels=[lv for _c, lv in m.get('classes') or []], alignment=ds_alignment(m.get('alignment')),
-                         weapon=weapon, spells=self.casts.memorised(m) if m and self.casts else ())
+                         weapon=weapon, general_script=psi_init,
+                         spells=(self.casts.memorised(m) if m and self.casts else []) + psi)
         open(os.path.join(self.out, cre_ref + '.CRE'), 'wb').write(cre)
         self.done[oid] = cre_ref
         return cre_ref
