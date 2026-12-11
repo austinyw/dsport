@@ -13,6 +13,8 @@
 // details). HaveSpellRES works directly with GemRB #2602 (on ship-install). The cast is the plain BG
 // SpellRES (walks into range, can be disrupted, spends the memorised copy); StopMoving() first, since
 // ClearActions keeps the walk path and SpellRES waits while InMove() (spellres-bout-stuck).
+// DS1 psionics: a monster with a psionic set and no set spell left draws one of the set's 10 powers a round and
+// uses it if its LOCALS pool DSPSP pays (tools/dscombat.py psi_blocks; pool set by its DSPI<set><psp> script).
 //
 // DS2 (gemrb/baf_ds2, compiled over DS1's DSCOMBAT by the DS2 build): DS2 SPIN ids and DS2's SpellWeights
 // (DSUN.EXE file 0x41980); a roll of 0 is never cast (DS2's pick starts at best roll 0), so the pick blocks

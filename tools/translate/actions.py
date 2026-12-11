@@ -5,6 +5,7 @@ Extend this table as hand-porting reveals the right IE equivalent; keep each map
 import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from translate import core as C
+import fli2mve
 import gplir
 import paths
 import rules
@@ -386,11 +387,68 @@ def _addsub(ins, env, chunk, sign, ctx=None):
             n, base = rl
             env[C.var_key(v, chunk)] = C.OPAQUE
             return [f'SetGlobalRandom("DSRND","GLOBAL",{base},{base + n - 1})', f'AddGlobals("{name}","DSRND")'], None
+    u = C.unwrap(amt)
+    if v[0] == 'var' and u[0] == 'var' and u[1] != 'gname' and tuple(u[:3]) != tuple(v[:3]):
+        # v +/-= w, both variables, w not known here (GPL 200@0x0ae4 `gnum[95] -= gnum[62]`, GPL 157@0x0c0f
+        # `lnum[0] += gnum[62]`): AddGlobals (BG2 action.ids 255) / GlobalSubGlobal (IWD2's, merged scopes)
+        name, src = C.var_name(v[1], v[2], chunk), C.var_name(u[1], u[2], chunk)
+        if name and src:
+            key = C.var_key(v, chunk)
+            cur, w = env.get(key), env.get(C.var_key(u, chunk))
+            # The IE global holds the sum only when both globals were written: a value known here may
+            # never have been stored (GPL 157@0x0c00 `lnum[0] = 0` then `lnum[0] += gnum[60]`), so store
+            # it first. A target or source the translation never wrote (GPL 157@0x0be3 `gnum[62] = SEARCH(..)`,
+            # OPAQUE) would make the global sum wrong: not expressible, as before (dialog_self_move).
+            unwritten = lambda x: x is C.OPAQUE or x is C.STALE or (isinstance(x, tuple) and x[:1] == ('bits',))
+            if not unwritten(cur) and not unwritten(w):
+                pre = [f'SetGlobal("{name}","GLOBAL",{cur})'] if isinstance(cur, int) and not isinstance(cur, bool) else []
+                env.pop(key, None)                    # a runtime value: later tests read the global
+                if sign == 1:
+                    return pre + [f'AddGlobals("{name}","{src}")'], None
+                return pre + [f'GlobalSubGlobal("{name}","GLOBAL","{src}","GLOBAL")'], None
     return [], 'arithmetic assignment not expressible'
 
 
 def _who_actions(who, action):
     return [action] if who == 'Myself' else [f'ActionOverride({who},{action})']
+
+
+MONEY_TMP = 'DSGOLD'             # scratch global: the negated amount of CHANGE_MONEY(var * -1)
+BIT_XOR = 3                      # GemRB BitOp XOR (globals.h), for BitGlobal
+
+
+def _money_var(e, chunk):
+    """`var` -> (name, 1), `var * -1` / `-1 * var` -> (name, -1), else None."""
+    e = _unwrap(e)
+    if e[0] == 'var':
+        name = C.var_name(e[1], e[2], chunk)
+        return (name, 1) if name else None
+    if e[0] == 'bin' and len(e[1]) == 3 and e[1][1] == '*':
+        a, b = _unwrap(e[1][0]), _unwrap(e[1][2])
+        for v, k in ((a, b), (b, a)):
+            if v[0] == 'var' and k == ('num', -1):
+                name = C.var_name(v[1], v[2], chunk)
+                return (name, -1) if name else None
+    return None
+
+
+def _money_computed(e, chunk):
+    """CHANGE_MONEY of a variable amount (task gap-money-computed). GivePartyGoldGlobal adds the variable's
+    value to the party (AddGold takes it as a signed int, so a negative value takes money, never below 0), but
+    run by an actor it gives at most that actor's gold (GemRB Actions.cpp GivePartyGoldGlobal). So the sender
+    first gets the amount itself (GiveObjectGoldGlobal; a no-op for an area or region sender) and hands it on:
+    the actor's gold ends where it was, by 32-bit wraparound for a negative amount. `var * -1` negates into
+    DSGOLD: ~v + 1."""
+    mv = _money_var(e, chunk)
+    if not mv:
+        return None
+    name, sign = mv
+    acts = []
+    if sign < 0:
+        acts = [f'SetGlobal("{MONEY_TMP}","GLOBAL",0)', f'AddGlobals("{MONEY_TMP}","{name}")',
+                f'BitGlobal("{MONEY_TMP}","GLOBAL",-1,{BIT_XOR})', f'IncrementGlobal("{MONEY_TMP}","GLOBAL",1)']
+        name = MONEY_TMP
+    return acts + [f'GiveObjectGoldGlobal("{name}","GLOBAL",Myself)', f'GivePartyGoldGlobal("{name}","GLOBAL")']
 
 
 # ------------------------------------------------------------------ items (dsun-exe-reference GIVE/TAKE/DROP)
@@ -574,11 +632,26 @@ def accum_effects(e, env, chunk, ctx):
         del walk                 # frees the function <-> closure cell cycle now (see core._clobber_walk)
 
 
+# DS1 REQUEST 20 (COUNT_CREATURES, `REQUEST(20, gname[8], 0, 0)`, always into gnum[95]/[85]) feeds the creature
+# cap: every test on it compares with 23..36 (`> 32` runs GPL 74@0x016a, which teleports every copy of a group
+# off the map, counting them in gnum[62]; `< 30` lets a spawn go ahead). GemRB has no creature cap, so the
+# count is taken as 0: below every cap, no culling, every spawn made (task gap-cond-engine-gnum).
+COUNT_CREATURES = 0
+
+
+def is_count_creatures(e):
+    """`REQUEST(20, gname[8], ..)` in DS1 (unwrapped expression)."""
+    return (C.GAME == 'ds1' and e[0] == 'call' and e[1].name == 'REQUEST' and len(e[1].args) > 1
+            and tuple(e[1].args[0]) == ('num', 20) and tuple(C.unwrap(e[1].args[1])[:3]) == ('var', 'gname', 8))
+
+
 def set_call(val, env, chunk, ctx):
     """SET v = CLONE(..): the copy is made (its actions, gname[8] = the copy) and v holds a value > 0 (GPL 47
     tests `lnum[1] > 0` after it; what exactly CLONE returns is unknown, 1 stands for "made").
     -> (static value, actions, todo reason) or None when `val` is no such call."""
     e = C.unwrap(val)
+    if is_count_creatures(e):
+        return COUNT_CREATURES, [], None
     if e[0] != 'call' or e[1].name != 'CLONE':
         return None
     acts, why = map_action(e[1], env, chunk, ctx)
@@ -699,12 +772,19 @@ def map_action(ins, env, chunk, ctx):
     if n == 'CHANGE_MONEY':
         v = C.static(ins.args[0], env, chunk)
         if isinstance(v, int):
-            return ([f'GivePartyGold({v})'] if v >= 0 else [f'TakePartyGold({-v})']), None
-        return [], 'money change not static'
+            # GiveGoldForce (= CreatePartyGold), not GivePartyGold: GivePartyGold run by an actor (every dialog
+            # NPC) gives at most that actor's own gold, and our CREs carry none.
+            return ([f'GiveGoldForce({v})'] if v >= 0 else [f'TakePartyGold({-v})']), None
+        acts = _money_computed(ins.args[0], chunk)
+        return (acts, None) if acts else ([], 'money change not static')
     if n == 'AWARD':
         v = C.static(ins.args[1], env, chunk)
         if isinstance(v, int):
             return [f'AddexperienceParty({v})'], None
+        x = _unwrap(ins.args[1])
+        name = C.var_name(x[1], x[2], chunk) if x[0] == 'var' else None
+        if name:
+            return [f'AddExperiencePartyGlobal("{name}","GLOBAL")'], None
         return [], 'xp award not static'
     if n in ('JOINPARTY', 'LEAVEPARTY'):
         who = C.obj_ref(ins.args[0], env, chunk)
@@ -729,15 +809,22 @@ def map_action(ins, env, chunk, ctx):
             if oid is not None:
                 # it comes back later (some TELEPORT moves it into a real region): hide it in place.
                 # GemRB Deactivate = Scriptable::Hide (not drawn, no scripts); Activate below brings it back.
-                return [f'Deactivate({w})'], None
+                # MakeGlobal first (Game::AddNPC): GetScriptableFromObject finds a global actor from any area
+                # (FindNPC), so a return run by another area's script or dialog reaches it. The object runs both
+                # itself, in order: a hidden actor may never run a MakeGlobal queued on it.
+                return _who_actions(w, 'MakeGlobal()') + _who_actions(w, 'Deactivate(Myself)'), None
             return [], 'TELEPORT to region 255 (storage) of an object that comes back later'
         if isinstance(r, int) and isinstance(tx, int) and isinstance(ty, int) and w and ctx.has_region(r):
             area, px, py = ctx.point(r, tx, ty)
             if w == 'Player1':
                 return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{px}.{py}],0))' for i in range(1, 7)], None
             # an object a storage TELEPORT may have hidden (Deactivate above) is shown again first
-            show = [f'Activate({w})'] if owner_id(who, ctx, env) in ctx.returning else []
-            return show + (_who_actions(w, f'JumpToPoint([{px}.{py}])') if area == ctx.region_area(ctx.region) else
+            # and moved by MoveGlobal even into the script's own area: it may be stored in another area
+            # (JumpToPoint keeps an actor on its own map).
+            back = owner_id(who, ctx, env) in ctx.returning
+            show = [f'Activate({w})'] if back else []
+            return show + (_who_actions(w, f'JumpToPoint([{px}.{py}])')
+                           if area == ctx.region_area(ctx.region) and not back else
                            [f'MoveGlobal("{area}",{w},[{px}.{py}])']), None
         return [], 'teleport with computed/unknown destination'
     if n == 'CREATE_TALKTO_TRIGGER':
@@ -861,8 +948,12 @@ def map_action(ins, env, chunk, ctx):
                     return [f'PlaySong({idx})'], None
             return [], None                 # level 0 or dynamic level leaves music as is
         if code in (1, 4):                  # REST_RAISE / REST: the party rests (fire pits)
-            # GemRB has no action that raises the dead; DS's fallen (status 2/3) are at 0 HP, dead in GemRB
-            return ['RestParty()'], None
+            # GemRB's rest does not raise the dead; DS's fallen (status 2/3) are at 0 HP, dead in GemRB. REST_RAISE
+            # (1: the Wyrm's healing chamber, the Genie, the Druid) raises each fallen PC first with the free
+            # raise spell (spells.FREE_RAISE: opcode 32, no CON loss), then the rest heals them (task
+            # raise-dead-con-loss)
+            raise_all = [f'ApplySpellRES("DSRAISEF",Player{k})' for k in range(1, 7)] if code == 1 else []
+            return raise_all + ['RestParty()'], None
         if code == 17:                      # PLACE_OBJECT(-who, x, y): a one-shot effect object at cell (x, y)
             oid = _static_object_id(ins.args[1], env, chunk)
             if not isinstance(oid, int) or oid <= 0:
@@ -886,9 +977,15 @@ def map_action(ins, env, chunk, ctx):
             return arena_bout(ctx), None
         if code == 6:                       # CINEMATIC(who, n): CMAT/CPAL 200, 300 or ending 100 (TextScreen)
             cid = C.static(ins.args[2], env, chunk)
+            if ctx.game == 'ds2' and cid in fli2mve.MOVIES:      # DS2: n.FLI with CD track n + 36 (fli2mve)
+                return [f'StartMovie("{fli2mve.movie_name(cid)}")'], None
             if cid in (100, 200, 300):
                 return [f'TextScreen("DSCIN{cid}")'], None
             return [], f'CINEMATIC {cid}'
+        if code == 19 and ctx.game == 'ds2' and C.static(ins.args[3], env, chunk) == 1:
+            # GAME_OVER(who, 0, 1): DS2's only won ending (GPL 126@0x0650, the tick after the ending movie 5.FLI);
+            # the deaths pass 0 or 3. The port shows DS2's credit cards (cinematics.ds2, ds2-ending-cinematic).
+            return ['TextScreen("D2CREDIT")'], None
         if code == 39:                      # DS2 TRANSITION_LINE(who, ?, n): INTRn.VOC plays at the next region change
             # DSUN.EXE ovr35 case 39 stores n; the region change (ovr18+0x206e) plays it from the CD while loading.
             # Scripts set it right before their TELEPORT, so start it now, unpositioned: GemRB keeps it playing

@@ -1,0 +1,31 @@
+{
+  "name": "psionics_power_check",
+  "about": "The power check and maintenance (task psionics-power-check-maintenance, darksun/DSPsionics.py; psionics.md 'Using a power' 2-3 and 5). A psionicist (its pool set to 20 points; chargen needs three powers: Mental Barrier and Thought Shield are not used) knows Biofeedback (DSPS150: cost 6, maintenance 3, a kept-up self power, AC -1). With the check forced to fail (GemRB var DSPsiCheck 2) the power's ready copy is its fail variant DSPS150F (the SPL without effects, pregens.py) and the sentinel DSPS150 has none; casting it pays half the cost (3) and puts no effect on the caster. With the check forced to pass the ready copy is DSPS150 again; casting it pays 6 and puts Biofeedback's effects on the caster; a round later its maintenance 3 comes off; with 2 points left the next round cannot pay, so its effects end and the pool keeps its 2 points.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "pre_globals": {"DS_AREA": 1042},
+    "party": [{"name": "Mindbender", "race": "HUMAN", "sex": "M", "class": "CLASS13", "stats": [12, 12, 15, 15, 15, 10],
+               "psionics": ["DSPS150", "DSPS167", "DSPS172"]}]
+  },
+  "psi_check": 2,
+  "timeout": 90,
+  "steps": [
+    {"wait": 500},
+    {"log": "\\[DSPsionics\\] installed", "label": "Game.EnterGame installed DSPsionics"},
+    {"py": "import GemRB, DSPsionics as P\nGemRB.SetVar('DSPsiCheck', 2)\nassert P._state(1, 'DSPS150F') == (1, 0), P._state(1, 'DSPS150F')\nassert P._state(1, 'DSPS150') == (0, 1), P._state(1, 'DSPS150')\nassert (1, 'DSPS150') not in P._pending\nP.SetPSP(1, 20)\nassert P.GetPSP(1)[0] == 20, P.GetPSP(1)\nassert P.Score(1, 'DSPS150') == 13, P.Score(1, 'DSPS150')", "retry": 5000, "label": "a failing check readies the fail variant DSPS150F, not DSPS150 (score Con 15 - 2 = 13)"},
+    {"do": "SpellRES(\"DSPS150F\",Myself)", "who": 1, "time": 500},
+    {"py": "import DSPsionics as P\nassert P.GetPSP(1)[0] == 17, P.GetPSP(1)", "retry": 6000},
+    {"log": "\\[DSPsionics\\] Player1 failed the check of DSPS150: -3 PSP, 17/", "label": "the failed check paid half the cost (3 of 6)"},
+    {"wait": 1000},
+    {"py": "import DSPsionics as P\nassert not P._up(1, 'DSPS150'), 'a failed Biofeedback put effects on the caster'\nassert (1, 'DSPS150') not in P._kept", "label": "the failed check had no effect and keeps nothing up"},
+    {"py": "import GemRB, DSPsionics as P\nGemRB.SetVar('DSPsiCheck', 1)\nassert P._state(1, 'DSPS150') == (1, 1), P._state(1, 'DSPS150')\nassert P._state(1, 'DSPS150F') == (0, 0), P._state(1, 'DSPS150F')", "retry": 5000, "label": "a passing check readies DSPS150 again and drops the fail variant"},
+    {"do": "SpellRES(\"DSPS150\",Myself)", "who": 1, "time": 500},
+    {"py": "import DSPsionics as P\nassert P.GetPSP(1)[0] == 11, P.GetPSP(1)\nassert P._up(1, 'DSPS150'), 'Biofeedback has no effect on the caster yet'\nassert (1, 'DSPS150') in P._kept", "retry": 12000, "label": "the passed check paid 6 and Biofeedback is up"},
+    {"py": "import DSPsionics as P\nassert P.GetPSP(1)[0] == 8, P.GetPSP(1)\nassert P._up(1, 'DSPS150')\nP.SetPSP(1, 2)\nassert P.GetPSP(1)[0] == 2", "retry": 15000, "label": "a round later the maintenance (3) came off and Biofeedback is still up"},
+    {"log": "\\[DSPsionics\\] Player1 maintains DSPS150: -3 PSP, 8 left", "label": "the maintenance was charged once"},
+    {"py": "import DSPsionics as P\nassert not P._up(1, 'DSPS150'), 'Biofeedback is still on the caster'\nassert (1, 'DSPS150') not in P._kept\nassert P.GetPSP(1)[0] == 2, P.GetPSP(1)", "retry": 15000, "label": "with 2 points the next round cannot pay: Biofeedback's effects ended and the pool kept its 2 points"},
+    {"log": "\\[DSPsionics\\] Player1 drops DSPS150: 2 PSP cannot pay its maintenance 3", "label": "the drop was logged"},
+    {"no_log": "Traceback", "label": "DSPsionics raised nothing"}
+  ]
+}
