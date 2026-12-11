@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: icon BAMs for the psionic power SPLs'
 description: 'The port''s psionic SPLs carry no icon BAM (SetSpellIcon raises "BAM not found"), so the action bar''s abilities chooser shows a slot box with the power''s name instead of an icon.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: ui-action-bar
 priority: 6
 size: S
