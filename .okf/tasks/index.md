@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 91b62d42: **1417** untranslated GPL sites (no change since a8383b80); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 91b62d42: **4237** untranslated GPL sites (+28 since a8383b80); 1078 conditions assumed true, 792 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
-* **Progress**: 871 of 1087 tasks done (+125 done, +125 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 871 of 1087 tasks done (+0 done, +0 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -124,10 +124,10 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
-* [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P5, M)
 * [DS1 default party: capture the psionic lists in DOSBox](ds1-default-party-psionic-captures.md) - Only K'Ratchek's Metabolic list was captured. The user takes DOSBox screenshots of every default party member's psionic lists, then an agent matches the icons and adds the powers to party 6. (P6, S)
 * [One install for both games: build DS1 and DS2 into one game folder](game-select-one-install.md) - Build DS1 and DS2 into a single GemRB game folder (one dialog.tlk, one chitin.key, one override) with clashing resrefs namespaced, so one launch can offer either game; prerequisite of the start-menu game choice. (P6, L)
 * [Art: user installs ComfyUI + SDXL locally for the painted-area trial](art-painted-comfyui-install.md) - The user installs ComfyUI portable with SDXL, ControlNet (Tile, Depth/Lineart) and IP-Adapter (about 12 GB, under D:\Downloads\gemrb\) as the img2img method that repaints extracted DS area BMPs in the painted Infinity Engine style. (P9, S)
+* [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
 
 ## Proposed (worker follow-ups: promote or reject with okf_tasks.py)
 
