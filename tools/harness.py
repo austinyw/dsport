@@ -787,20 +787,23 @@ def _run(sc, keep_open=False, background=True, cur=CUR, slot=None):
         env['SDL_AUDIODRIVER'] = 'dummy'
     log = open(os.path.join(cur, 'run.log'), 'w', encoding='utf-8', errors='replace')
     t0 = time.time()
+    # cwd = the run folder (on DS_OUT's drive), never GemRB's: released 0.9.5 MakeDirectories(CachePath) does
+    # _wmkdir("D:") first, EEXIST only when the cwd is on drive D, so GemRB on C: with DS_OUT on D: aborted
+    # "Unable to create cache directory" (gemrb#2625). Every cfg path is absolute; DLLs load from the exe's folder.
     # -q: AudioDriver none (no audio, music too) unless the scenario asks for the silent driver ("audio": true)
     argv = [os.path.join(nogl or GEMRB, 'gemrb.exe')] + ([] if sc.get('audio') else ['-q']) + ['-c', cfgp]
     if nogl:   # no window at all: nothing to hide, so no desktop either
         env.update(DUMMY_ENV)
         with _SPAWN:   # as HiddenProcess: no parallel CreateProcess may inherit this run's log handle
-            p = subprocess.Popen(argv, cwd=nogl, stdout=log, stderr=subprocess.STDOUT, env=env,
+            p = subprocess.Popen(argv, cwd=cur, stdout=log, stderr=subprocess.STDOUT, env=env,
                                  stdin=subprocess.DEVNULL, creationflags=0x08000000)   # CREATE_NO_WINDOW
     elif background and not keep_open:
         # Include the driver PID so concurrent harness.py runs in different worktrees (or main's rebuilder)
         # never open the same hidden desktop (CreateDesktopW opens an existing desktop by name).
         desk_name = f'{HIDDEN_DESKTOP}_{os.getpid()}' + ('' if slot is None else f'_{slot}')
-        p = HiddenProcess(argv, GEMRB, log, desk_name, env)
+        p = HiddenProcess(argv, cur, log, desk_name, env)
     else:
-        p = subprocess.Popen(argv, cwd=GEMRB, stdout=log, stderr=subprocess.STDOUT, env=env)
+        p = subprocess.Popen(argv, cwd=cur, stdout=log, stderr=subprocess.STDOUT, env=env)
     desk = getattr(p, 'desktop', None)
     evp = os.path.join(cur, 'events.jsonl')
     # manual (--manual): the user plays and closes the window; no time limit, no kill
