@@ -371,7 +371,8 @@ def read_tlk(b: bytes):
 def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x80,
              dialog='', script_override='', level=1, ac=10, thac0=20, stats=None, script_name='',
              effects=(), items=(), slot_words=(), default_script='', attacks=1, saves=(), levels=(),
-             alignment=0, weapon=None, worn=(), spells=(), race_script=None, specific=None, general_script='') -> bytes:
+             alignment=0, weapon=None, worn=(), spells=(), race_script=None, specific=None, general_script='',
+             resists=None) -> bytes:
     """effects: EFF v1 blocks (eff_v1) applied when the creature loads; the template must have none.
     items: [(ITM resref, charges)] put into the slot-table words `slot_words` (backpack, unequipped); the template
     must have no items and its slot table must be at its end-of-header offset (CREImporter::ReadInventory).
@@ -390,6 +391,8 @@ def make_cre(template: bytes, name_strref: int, anim_id: int, hp=10, xp=0, ea=0x
     b[0x53] = max(1, min(10, attacks))                      # attacks per round (0: never swings; 6-10 = n+1/2)
     for k, v in enumerate(saves[:5]):
         b[0x54 + k] = max(0, min(20, v))
+    for off, v in (resists or {}).items():                 # {RES_* offset: 0-100 %}
+        b[off] = max(0, min(100, v))
     b[0x6D] = 0     # luck: the demo's rabbit.cre has 3 = +3 on every attack roll and damage die (combat-pacing)
     for k, v in enumerate(levels[:3] or [level]):
         b[0x234 + k] = max(1, min(255, v))
@@ -466,6 +469,12 @@ def apr_code(halves):
 FX_SET_STAT, IE_DONOTJUMP, DNJ_UNHINDERED = 0x13E, 75, 2         # GemRB Stat:SetStat; Actor.h DNJ_*
 FX_PROFICIENCY = 0xE9                                             # param1 stars, param2 proficiency stat
 FX_NO_BACKSTAB = 0x124        # Protection:Backstab; param2 1 sets IE_DISABLEBACKSTAB 175 (fx_no_backstab_modifier)
+FX_REGENERATE = 0x62          # State:Regenerating; param2 3 (RPD_SECONDS): 1 hp every param1 seconds
+FX_PROT_OPCODE = 0x65         # Protection:Opcode; param2 = the opcode it blocks
+FX_PROT_WEAPONS = 0x78        # Protection:Weapons; param2 0: blocks weapons of enchantment <= param1
+# CRE resist bytes (v1.0 header)
+RES_FIRE, RES_COLD, RES_ELEC, RES_ACID, RES_MAGIC = 0x59, 0x5A, 0x5B, 0x5C, 0x5D
+RES_MFIRE, RES_MCOLD, RES_SLASH, RES_CRUSH, RES_PIERCE, RES_MISSILE = 0x5E, 0x5F, 0x60, 0x61, 0x62, 0x63
 
 
 # ---------------------------------------------------------------- STO V1.0 (BG2 layout, 0x9C header)
