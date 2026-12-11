@@ -36,3 +36,5 @@ The decision is recorded and, if "book", those monsters ignore the psionic SPLs.
 
 ## Decision (user, 2026-12-11)
 Book: the tarrasques (DS2 Tarrasque, record 430, and Bit o'Tarrasque, record 14) and desert giants get the psionic immunity. The books say the tarrasque is "immune to ... all psionics" and the desert giants "resistant to all psionics"; check the MC p46 wording for whether "resistant" means a save bonus rather than immunity, and build that if so.
+
+Note (user, 2026-12-11): in DS2 the tarrasque regenerates if the final tasks after its defeat take too long, but the user doesn't remember it being visible on screen while it regenerates. Bit o'Tarrasque (record 14, 21 HP, 1d2) is placed only in Limbo (region 255) and no DS2 script found so far names its object (922), so it may never be fought. Give it the immunity anyway (cheap, and right if a script does bring it in).
