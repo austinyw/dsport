@@ -82,3 +82,5 @@ Resolved (2026-12-11): the branch was 97 commits behind main, which had reworked
 ### Finish refusal 3 (2026-12-11)
 
 Reason: gate-failed rerun still failed: ds1:count_creatures_cap, ds1:dialog_event_cell_row, ds1:lever_guards, ds1:set_door
+
+Resolved (2026-12-11): not this branch. `build/vfy3_main4.log` shows main failed `lever_guards`, `set_door` and `count_creatures_cap` the same way (filed as [baseline-regression-2026-12-11-1](/tasks/baseline-regression-2026-12-11-1.md), since fixed on main). Merged main (49 commits, no conflicts) and reran `session.py gate ui-journal-window --build`. Parked: that gate's DS2 build died silently (`build/gate4.log`); after reseeding `work/ds2` from main (pitfall, Stage A), the next gate's DS1 and DS2 runs both stopped at once because the user's `work/workers.stop` was present (`build/gate5.log`). Next session: once the stop file is gone, check `work/ds2` holds main's Stage A (only `src.next` was left), reseed if not, and run the gate again.
