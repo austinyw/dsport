@@ -299,6 +299,17 @@ def clear_slots(b):
     off, n = struct.unpack_from('<II', b, 0x2A8)
     for i in range(n):
         struct.pack_into('<HH', b, off + 16 * i + 2, 0, 0)  # slots, slots with bonus
+THRI_KREEN = 8      # IE race id (rules.RACES)
+GEN_HUMANOID, GEN_MONSTER = 1, 255   # GemRB general.ids
+
+
+def pc_general(race):
+    """CRE GENERAL of a PC of IE race `race`: HUMANOID (a person: Charm/Hold Person take it, actors.PERSON_RACES)
+    for every PC race but thri-kreen (Dark Sun boxed set p92/p97), MONSTER for a thri-kreen. GemRB's
+    Actor::Resurrect sets GENERAL back to HUMANOID, so a raised thri-kreen counts as a person again."""
+    return GEN_MONSTER if race == THRI_KREEN else GEN_HUMANOID
+
+
 def make_cre(template, m, f, name_ref, script_name):
     b = bytearray(template)
     clear_slots(b)
@@ -324,6 +335,7 @@ def make_cre(template, m, f, name_ref, script_name):
     b[0x23A], b[0x23B], b[0x23C], b[0x23D], b[0x23E] = st[3], st[4], st[1], st[2], st[5]
     struct.pack_into('<I', b, 0x244, (f['kit'] >> 16) | ((f['kit'] & 0xFFFF) << 16))   # stored word-swapped
     b[0x272], b[0x273], b[0x275], b[0x27B] = f['race'], f['cls'], 1 if m['sex'] == 'M' else 2, ALIGN[m['align']]
+    b[0x271] = pc_general(f['race'])                        # GENERAL: person or not (Hold Person's match)
     b[0x280:0x2A0] = script_name.encode('ascii').ljust(32, b'\x00')
     # the demo's ruby goes: every slot empty, the fist selected; then the member's `items` [[ITM, CRE slot word]],
     # identified (the party knows its own gear), weapon word 9 selected when filled

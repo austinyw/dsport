@@ -21,7 +21,7 @@ import LUCommon
 from GUIDefines import GTV_INT, GTV_STR
 from ie_restype import RES_BMP, RES_SPL
 from ie_stats import (
-	IE_ALIGNMENT, IE_ANIMATION_ID, IE_CHR, IE_CLASS, IE_CON, IE_DEX, IE_EA, IE_HITPOINTS, IE_INT, IE_KIT,
+	IE_ALIGNMENT, IE_ANIMATION_ID, IE_CHR, IE_CLASS, IE_CON, IE_DEX, IE_EA, IE_GENERAL, IE_HITPOINTS, IE_INT, IE_KIT,
 	IE_LEVEL, IE_LEVEL2, IE_LEVEL3, IE_LORE, IE_MAXHITPOINTS, IE_MC_FLAGS, IE_NUMBEROFATTACKS,
 	IE_RACE, IE_SEX, IE_STR, IE_STREXTRA, IE_TOHIT, IE_WIS, IE_XP,
 	IE_METAL_COLOR, IE_MINOR_COLOR, IE_MAJOR_COLOR, IE_SKIN_COLOR, IE_LEATHER_COLOR, IE_ARMOR_COLOR, IE_HAIR_COLOR,
@@ -479,6 +479,9 @@ def FinalizePC(slot, draft):
 	GemRB.SetPlayerStat(slot, IE_SEX, 1 if draft["sex"] == "M" else 2)
 	SetPCVoice(slot, draft.get("voice"))
 	GemRB.SetPlayerStat(slot, IE_RACE, race_id)
+	# GENERAL: HUMANOID (a person for Charm/Hold Person) for every race but thri-kreen (8), MONSTER for it
+	# (Dark Sun boxed set p92/p97; pregens.pc_general)
+	GemRB.SetPlayerStat(slot, IE_GENERAL, 255 if race_id == 8 else 1)
 	# the DS1 party figure for race and sex (races.2da ANIM_M / ANIM_F, rules.pc_anim_id)
 	anim = _T("races").GetValue(race_row, "ANIM_" + draft["sex"], GTV_INT)
 	GemRB.SetPlayerStat(slot, IE_ANIMATION_ID, anim)
