@@ -1886,6 +1886,12 @@ def follow_var(oid):
     return f'OF{oid}'
 
 
+def follow_walk_var(oid):
+    """Global that is 1 while object `oid`'s FOLLOW walk is on (bafbuild.follow_blocks), so the walk's block keeps
+    matching first and no handler block that matches meanwhile cancels the walk (GameScript Stop on a new block)."""
+    return f'FW{oid}'
+
+
 def order_set(oid, kind):
     """Action recording that object `oid` was given order `kind` (an ORDER_KIND key)."""
     return f'SetGlobal("{order_var(oid)}","GLOBAL",{ORDER_KIND[kind]})'
