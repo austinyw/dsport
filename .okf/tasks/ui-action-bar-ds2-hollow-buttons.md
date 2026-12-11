@@ -3,11 +3,12 @@ type: task
 title: 'UI mix: DS2 action bar fallback buttons miss clicks on their hollow centre'
 description: 'DSActionBar gives a DS2 button whose ICON is missing the hollow slot box (11100) as its sprite; Button::HitTest misses a click on a transparent pixel of the up frame, so a click on the middle of STOP, MELEE, MISSL or PAUSE probably does nothing in DS2.'
 status: draft
-task_state: proposed
+task_state: done
 parent: ui-menu-buttons
 priority: 4
 size: S
-touches: [gemrb/GUIScripts/darksun/DSActionBar.py, tests/scenarios/ds2_ui_action_bar.json]
+touches: [gemrb/GUIScripts/darksun/DSActionBar.py, gemrb/GUIScripts/darksun/DSUIMix.py, gemrb/GUIScripts/darksun/DSMenuButtons.py, tests/scenarios/ds2_ui_action_bar.json]
+verify: [ds2_ui_action_bar, ui_action_bar, ui_menu_buttons]
 tags: [ui, ds2]
 generated:
   by: claude-code/claude-opus-5-5
@@ -28,3 +29,6 @@ Found in [ui-menu-buttons](/tasks/ui-menu-buttons.md): its REST button (slot box
 
 ## Done when
 A DS2 scenario presses each fallback button and sees its action; all scenarios pass.
+
+## Result (2026-12-11)
+Confirmed, then fixed. Unfixed, a real click at the centre of MELEE, MISSL and PAUSE in DS2 did nothing (new scenario `ds2_ui_action_bar`: steps 6, 10 and 12 failed; STOP's own check passed only because no target mode was left to clear). The fix is a shared `DSUIMix.LabelledBox(win, cid, box_cid, x, y, w, h, label)`: the slot box goes on an event-ignoring button `box_cid`, and a picture-less button `cid` on top carries the label and takes the clicks. It is used by DSMenuButtons' REST, by the four DS2 fallbacks of DSActionBar (boxes at MSGWIN ids 120-129; `Place` moves and hides both, `Update` disables both), and by the abilities chooser's icon-less psionic powers (the same hole, DS1 and DS2). `harness.py --ds2 --prove ds2_ui_action_bar`: main's game FAIL (expects 2/3), this build PASS.

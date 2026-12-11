@@ -3,7 +3,7 @@ type: task
 title: 'ship: cherry-pick GemRB #2649 (gear parts colour from their own stat bytes)'
 description: 'The merged upstream gear-palette fix (#2649, 282f8c040) is not on the ship branch yet; sprite3d-gear-steel-flag-drop dropped the port workaround, so ship-install shows rendered gear pale until it is cherry-picked.'
 status: draft
-task_state: proposed
+task_state: open
 priority: 6
 size: S
 parent: sprite3d-gear-steel-flag-drop

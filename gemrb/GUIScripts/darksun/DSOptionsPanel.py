@@ -8,6 +8,7 @@
 #   row 0  Display mode: FULL | WINDOW   (switches at once)
 #   row 1  Interface scale: <height>     (the logical height, applies at the next start)
 #   row 2  Difficulty: EASY | BALANCED | HARD | HIDEOUS  (applies at once; task difficulty-settings)
+#   row 5  Keys: LIST                    (the list of keys, DSHotkeys.ShowList; task ui-hotkeys)
 # Back (or Esc) closes the panel and returns to the Esc menu's main view.
 import GemRB
 from GUIDefines import *
@@ -17,6 +18,7 @@ NAME_ID = 0x10000010              # + row
 ROWS = 6                          # optionsui.ROWS
 BACK_ID = 20                      # optionsui.BACK_ID
 MODE_ROW, SCALE_ROW, DIFF_ROW = 0, 1, 2
+KEYS_ROW = ROWS - 1               # the list of keys (DSHotkeys.ShowList, task ui-hotkeys); rows 3-4 stay free
 _state = {"win": None, "on_close": None}
 
 
@@ -34,7 +36,7 @@ def Open(on_close=None):
 	_state["win"], _state["on_close"] = win, on_close
 	win.GetControl(TITLE_ID).SetText("OPTIONS")
 	rows = {MODE_ROW: ("Display mode", ToggleFullScreen), SCALE_ROW: ("Interface scale", NextScale),
-	        DIFF_ROW: ("Difficulty", NextDifficulty)}
+	        DIFF_ROW: ("Difficulty", NextDifficulty), KEYS_ROW: ("Keys", ShowKeys)}
 	for i in range(ROWS):
 		name, fn = rows.get(i, (None, None))
 		win.GetControl(NAME_ID + i).SetVisible(name is not None)
@@ -43,6 +45,7 @@ def Open(on_close=None):
 		if name:
 			win.GetControl(NAME_ID + i).SetText(name)
 			btn.OnPress(fn)
+	win.GetControl(KEYS_ROW).SetText("LIST")
 	back = win.GetControl(BACK_ID)
 	back.SetText("BACK")
 	back.OnPress(lambda: Close())
@@ -68,6 +71,11 @@ def Update(caption=None):
 		if h != GemRB.GetSystemVariable(SV_HEIGHT):
 			caption = "Scale %d at next start" % h
 	win.GetControl(CAPTION_ID).SetText(caption)
+
+
+def ShowKeys():
+	import DSHotkeys
+	DSHotkeys.ShowList()
 
 
 def ToggleFullScreen():

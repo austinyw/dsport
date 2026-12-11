@@ -3,7 +3,7 @@ type: task
 title: 'money_computed: cover the negative CHANGE_MONEY and the AWARD of a variable through their real scripts'
 description: 'Replace the raw-action steps for GPL 88 (lbignum * -1), the area sender and GPL 74 (AWARD gnum[16]) with talks or region triggers that run the translated code.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-money-computed
 priority: 7
 size: S

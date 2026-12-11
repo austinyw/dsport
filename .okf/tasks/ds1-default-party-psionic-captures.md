@@ -3,7 +3,8 @@ type: task
 title: 'DS1 default party: capture the psionic lists in DOSBox'
 description: 'Only K''Ratchek''s Metabolic list was captured. The user takes DOSBox screenshots of every default party member''s psionic lists, then an agent matches the icons and adds the powers to party 6.'
 status: draft
-task_state: open
+task_state: done
+verify: [ds1_default_party, pregen_party]
 parent: ds1-default-party-uncaptured-books
 priority: 6
 size: S
@@ -30,3 +31,6 @@ Match the icons as the parent task describes (crop the list pane, compare every 
 
 ## Done when
 `ds1_default_party` checks every member's captured psionic powers by resref.
+
+## Result (agent, 2026-12-11)
+Every list slot of 029-036 matched exactly one power icon (ICON 3000-3033 slid over the USE pane, 19 px apart at y 52; exact match failed: DOSBox shows each channel 1 off, 117/93/69 for 116/92/68, so the compare is at 6 bits, `v >> 2`). Counts agree with the task: Gerakis 139 142 143 144 | 169; K'Ratchek 139 142 144 | 147 | 162 169 170; Cermak 147 150 155 156 | 169; Cilla 162 164 166 169 170. Added to party 6's `psionics` (by name) in `gemrb/pregens/parties.txt`; `ds1_default_party` now checks all four members' known powers (DSPSnnn) exactly.

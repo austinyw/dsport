@@ -3,7 +3,7 @@ type: task
 title: 'UI mix: the portrait column cuts long HP lines'
 description: 'A 3-digit HP line ("165/165 Okay") is wider than the 122 px label in the 150 px portrait column, so its status word is cut off (seen in DS2, where PCs reach 3-digit HP).'
 status: draft
-task_state: proposed
+task_state: open
 parent: ui-portrait-column-ds2
 priority: 6
 size: S

@@ -251,7 +251,7 @@ def build(m, R, where, game='ds1'):
         need(not skills, 'skills without a thief class')
     psi = m.get('psionics', [])
     need(all(p in PSI_POWERS for p in psi) and len(set(psi)) == len(psi), f'unknown or repeated power in {psi}')
-    # stored members take any number: DS2's PSST powers (ds2_roster); DS1's default party's are not known yet (none)
+    # stored members take any number: DS2's PSST powers (ds2_roster); DS1's default party's USE captures (5 7 5 5)
     if 'levels' not in m:
         need(len(psi) == (3 if 'psionicist' in keys else 1), 'psionics: 1 wild talent, a psionicist 3 powers')
     if 'hp' in m:                        # DS2's roster stores its HP (CHAR record +8); DS1 derives it above
@@ -292,8 +292,16 @@ def portrait(m, have, game='ds1'):
     return p
 
 
+def clear_slots(b):
+    """Zero every spell memorisation entry's slot counts (task pc-spell-slots-chargen-levelup): the demo's
+    protagon.cre has 1 priest slot of level 1, which every pregen and DSBASE inherited (fighters reported priest
+    slots). DSSpellbook.SetupSlots gives a PC its classes' slots in the game."""
+    off, n = struct.unpack_from('<II', b, 0x2A8)
+    for i in range(n):
+        struct.pack_into('<HH', b, off + 16 * i + 2, 0, 0)  # slots, slots with bonus
 def make_cre(template, m, f, name_ref, script_name):
     b = bytearray(template)
+    clear_slots(b)
     struct.pack_into('<iiI', b, 0x08, name_ref, name_ref, f['mc'])
     struct.pack_into('<II', b, 0x14, 0, f['xp'])
     struct.pack_into('<HH', b, 0x24, m.get('hp_now', f['hp']), f['hp'])   # current, max
@@ -341,6 +349,7 @@ def make_cre(template, m, f, name_ref, script_name):
 def make_base_cre(template):
     """Clean empty PC template (DSBASE.CRE) for custom chargen: protagon without the demo ruby, kit 0."""
     b = bytearray(template)
+    clear_slots(b)
     struct.pack_into('<I', b, 0x10, 0)                      # IE_MC_FLAGS
     struct.pack_into('<II', b, 0x14, 0, 0)                  # XPVALUE, XP
     struct.pack_into('<HH', b, 0x24, 1, 1)                  # HP

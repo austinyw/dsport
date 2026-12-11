@@ -3,7 +3,7 @@ type: task
 title: 'The record screen lists a dual''s new class first (Preserver/Gladiator 1/3)'
 description: 'DS1 capture 016 shows Cermak as "Preserver/Gladiator 1/3" (new class first); DSRecord.Classes lists the classes.2da row order, so the port shows "Gladiator 3 / Preserver 1".'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-dual-from-gladiator
 priority: 8
 size: S

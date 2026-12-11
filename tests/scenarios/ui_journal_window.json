@@ -9,7 +9,7 @@
     {"until": "Global(\"JQESC1\",\"GLOBAL\",1)", "timeout": 3000},
     {"journal": "Escape from the Slave Pens", "section": "quest", "label": "the quest entry is set"},
     {"key": "j", "time": 800},
-    {"log": "RunFunction\\(DSJournal::ToggleJournalWindow\\)", "label": "J runs the keymap's Toggle Journal"},
+    {"log": "RunFunction\\(DSHotkeys::Journal\\)", "label": "J runs the keymap's Journal (DSHotkeys -> menu column -> DSJournal.Toggle)"},
     {"py": "from GUIDefines import *\nwin = GemRB.GetView('WIN_JRNL')\nassert win, 'no journal window after J'\nsw, sh = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)\nf = win.GetFrame()\nassert f['w'] >= 400 and f['x'] + f['w'] <= sw and f['y'] + f['h'] <= sh, f\nassert GemRB.GamePause(3, 1), 'game not paused under the journal'\nassert GemRB.GetVar('DSJournalSection') == 0, 'opened on tab %r, want 0 (Quests)' % GemRB.GetVar('DSJournalSection')\nt = win.GetControl(1).QueryText()\nassert 'Escape from the Slave Pens' in t, t", "retry": 2000},
     {"shot": "ui_journal_window", "label": "the journal centred in the DS stone frame over a grey shade: title 'Journal', four BTNHOR tabs (Quests pressed, Done quests, Journal, Notes), the entry 'Escape from the Slave Pens' in gold with 'Day N, hour H' under it and its text, a Close button at the bottom"},
     {"press": ["WIN_JRNL", 11], "time": 500},

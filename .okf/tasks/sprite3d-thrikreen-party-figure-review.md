@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: user look at the thri-kreen PC figure in the party'
 description: 'The user checks the in-game shots of the rendered thri-kreen as a PC beside the DS party figures (size, colour) before a build with its BAMs makes it every thri-kreen PC''s figure.'
 status: draft
-task_state: proposed
+task_state: rejected
 parent: sprite3d-thrikreen-party-figure
 priority: 7
 size: S

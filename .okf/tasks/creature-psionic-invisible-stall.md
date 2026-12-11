@@ -3,11 +3,12 @@ type: task
 title: 'Monster psionics: a monster stops using powers after its own Superior Invisibility'
 description: 'Once a DS1 monster casts Superior Invisibility (162) on itself, its DSCOMBAT never draws or attacks again in GemRB; find why and make it keep fighting and using powers.'
 status: draft
-task_state: proposed
+task_state: done
 parent: creature-psionic-use
 priority: 5
 size: M
-touches: [tools/dscombat.py, gemrb/baf/DSCOMBAT.baf, tools/spells.py, tests/scenarios]
+verify: [creature_psionic_invisible, creature_psionic_psurlon]
+touches: [tools/dscombat.py, gemrb/baf/DSCOMBAT.baf, gemrb/baf_ds2/DSCOMBAT.baf, tests/scenarios]
 tags: [ds1, combat, psionics]
 generated:
   by: claude-code/claude-opus-5-5
@@ -30,3 +31,10 @@ generated:
 
 ## Done when
 A monster that made itself invisible goes on drawing and using powers and attacking; the scenario for it passes.
+
+## Result (2026-12-11)
+**Result:** cause found and fixed in the port: GemRB's `See()` passes `GA_NO_HIDDEN` (`Triggers.cpp` `GameScript::See`, `SeeCore` flags 4) to the object resolution, and the `Myself` filter (`Objects.cpp:56`) adds the sender with those flags through `Actor::ValidTarget`, whose `IsInvisibleTo(nullptr)` is true for an invisible actor. So an invisible creature has no `Myself` inside `See()`, and every DSCOMBAT block (all gated by `See(NearestEnemyOf(Myself))`) was false. The script itself kept running: the draw-loop / `HibernateIfAble` lead was wrong.
+- Probe (override-slot script with one counter block per trigger, Psurlon with pool 0, 5 s after `SpellNoDecRES("DSPS162",Myself)`): `True()` 5, `Exists(Myself)` 5, `Exists(NearestEnemyOf(Myself))` 5, `See([PC])` 5, `See(Player1)` 5, `Detect(NearestEnemyOf(Myself))` 5, `See(NearestEnemyOf(Myself))` **0** (1 per pass before the invisibility).
+- Fix: `tools/dscombat.py` `SEE_ENEMY = 'Detect(NearestEnemyOf(Myself))'` replaces all 89 `See(NearestEnemyOf(Myself))` in DS1's and DS2's DSCOMBAT. `Detect` is the same test without `GA_NO_HIDDEN`; `NearestEnemyOf` already skips enemies invisible or sanctuaried to the creature (`DoObjectChecks`), so a visible creature behaves as before. `dscombat.py --selftest` ok. No SPL change (162 stays `buff(20, HOUR)`).
+- New scenario `creature_psionic_invisible` (the Psurlon makes itself invisible, then must use 2 powers in 40 s): 2/2 PASS (2 uses in about 20 s). `creature_psionic_psurlon` expects at least 2 uses again: 4/4 PASS. Its phase 2 now waits a round after emptying the pool: one of 4 runs before that counted 1 use after `SetGlobal DSPSP 0`, a use already queued (`HandleActionOverride` only releases the current action and appends the override after the queued counters).
+- Upstream: likely the same on stock games (any BG script `See(NearestEnemyOf(Myself))` on an invisible caster); the port does not need it (workaround above), so it is only proposed: [upstream-see-myself-invisible](/tasks/upstream-see-myself-invisible.md).

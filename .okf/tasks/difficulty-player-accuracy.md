@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: party hit and spell accuracy per level'
 description: 'Give the party a to-hit bonus on Easy and a small malus on Hard and Hideous, and make enemy saves against party spells easier or harder to match.'
 status: draft
-task_state: proposed
+task_state: open
 parent: difficulty-settings
 priority: 6
 size: M

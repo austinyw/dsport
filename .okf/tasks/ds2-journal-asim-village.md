@@ -3,7 +3,7 @@ type: task
 title: 'DS2 journal: Asim''s village and the chief''s daughter'
 description: 'Add journal entries for the region 3B quest (the chief''s kidnapped daughter, GPL 40/64, gnum[41]; Asim, object 469, gflag 101) once ds2-field-scratch-bits makes its flags trustworthy.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds2-journal-side-quests
 priority: 7
 size: S

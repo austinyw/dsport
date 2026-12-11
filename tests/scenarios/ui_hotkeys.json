@@ -1,0 +1,199 @@
+{
+  "name": "ui_hotkeys",
+  "about": "BG2's keys for the UI mix (task ui-hotkeys): override/keymap.ini + keymap.2da send I, C (record; R is walk/jog), J, M, W, P, S, O, Z and K to darksun/DSHotkeys.py, which opens the windows through DSMenuButtons.Press / DSSpellbook; F1-F10 are global hotkeys of DSActionBar's buttons. On pregen party 1 in the arena each key opens its window (stock windows closed by script; C, W and P also work while the record or spellbook is open), Z rests, K shows the list of keys and closes it, the options panel's Keys row shows it too, F1 sets talk mode and F9 stops.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [
+      1416,
+      312
+    ],
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 150,
+  "steps": [
+    {
+      "wait": 1500
+    },
+    {
+      "log": "\\[DSHotkeys\\] F1-F10 on the action bar; 12 keymap keys",
+      "label": "DSUIMix.Install bound the bar's F keys"
+    },
+    {
+      "py": "import DSHotkeys as H\nt = GemRB.LoadTable('keymap')\nrows = [t.GetRowName(i) for i in range(t.GetRowCount())]\nfor row, k, _ in H.KEYMAP:\n\tassert row in rows, ('keymap.2da lacks', row)\n\tfn = t.GetValue(row, 'FUNCTION')\n\tassert callable(getattr(__import__(t.GetValue(row, 'MODULE')), fn, None)), (row, fn)\nks = [k for k, _ in H.KeyList()]\nassert len(ks) == len(set(ks)), ks\nprint('[ui_hotkeys] keys', ks)"
+    },
+    {
+      "key": "m",
+      "time": 700
+    },
+    {
+      "log": "RunFunction\\(DSHotkeys::Map\\)",
+      "label": "M runs the keymap's Map"
+    },
+    {
+      "py": "import GUIMA\nassert GemRB.GetView('WIN_TOP') and GUIMA.AreaMapControl, 'map not open'\nimport GUICommonWindows\nGUICommonWindows.CloseTopWindow()",
+      "label": "M opens the area map"
+    },
+    {
+      "key": "i",
+      "time": 700
+    },
+    {
+      "log": "RunFunction\\(DSHotkeys::Inventory\\)",
+      "label": "I runs the keymap's Inventory"
+    },
+    {
+      "py": "import GUIINV\nassert GUIINV.InventoryWindow and GemRB.GetView('WIN_TOP'), 'inventory not open'\nimport GUICommonWindows\nGUICommonWindows.CloseTopWindow()",
+      "label": "I opens the inventory"
+    },
+    {
+      "key": "c",
+      "time": 700
+    },
+    {
+      "log": "RunFunction\\(DSHotkeys::Record\\)",
+      "label": "C runs the keymap's Record"
+    },
+    {
+      "py": "assert GemRB.GetView('WIN_REC'), 'record not open'",
+      "label": "C opens the character record"
+    },
+    {
+      "key": "c",
+      "time": 700
+    },
+    {
+      "py": "assert not GemRB.GetView('WIN_REC'), 'C did not close the record'",
+      "label": "C again closes it (the record passes keymap keys on)"
+    },
+    {
+      "key": "w",
+      "time": 700
+    },
+    {
+      "log": "RunFunction\\(DSHotkeys::Preserver\\)",
+      "label": "W runs the keymap's Preserver"
+    },
+    {
+      "py": "import DSSpellbook as B\nfrom GUIDefines import *\nassert GemRB.GetView(B.ALIAS) and B.S['type'] == IE_SPELL_TYPE_WIZARD, ('preserver book not open', B.S)",
+      "label": "W opens the spellbook on the preserver book"
+    },
+    {
+      "key": "p",
+      "time": 700
+    },
+    {
+      "log": "RunFunction\\(DSHotkeys::Priest\\)",
+      "label": "P runs the keymap's Priest"
+    },
+    {
+      "py": "import DSSpellbook as B\nfrom GUIDefines import *\nassert GemRB.GetView(B.ALIAS) and B.S['type'] == IE_SPELL_TYPE_PRIEST, ('priest book not open', B.S)",
+      "label": "P switches the open spellbook to the priest book (the window passes keymap keys to GameControl)"
+    },
+    {
+      "key": "p",
+      "time": 700
+    },
+    {
+      "log": "RunFunction\\(DSHotkeys::Priest\\)",
+      "label": "P runs the keymap's Priest"
+    },
+    {
+      "py": "import DSSpellbook as B\nassert not GemRB.GetView(B.ALIAS), 'P did not close the priest book'",
+      "label": "P again closes it"
+    },
+    {
+      "key": "s",
+      "time": 700
+    },
+    {
+      "log": "RunFunction\\(DSHotkeys::Abilities\\)",
+      "label": "S runs the keymap's Abilities"
+    },
+    {
+      "py": "assert GemRB.GetView('DSABIL'), 'abilities chooser not open'\nimport DSActionBar\nDSActionBar._close_abilities()",
+      "label": "S opens the psionics and special abilities chooser"
+    },
+    {
+      "key": "o",
+      "time": 700
+    },
+    {
+      "log": "RunFunction\\(DSHotkeys::GameMenu\\)",
+      "label": "O runs the keymap's GameMenu"
+    },
+    {
+      "py": "import DSPauseMenu\nassert DSPauseMenu.IsOpen(), 'game menu not open'\nDSPauseMenu.Close()",
+      "label": "O opens the game menu"
+    },
+    {
+      "key": "j",
+      "time": 700
+    },
+    {
+      "log": "RunFunction\\(DSHotkeys::Journal\\)",
+      "label": "J runs the keymap's Journal"
+    },
+    {
+      "py": "assert GemRB.GetView('WIN_JRNL'), 'journal not open'\nimport DSJournal\nDSJournal.Close()\nassert not GemRB.GetView('WIN_JRNL'), 'journal still open'",
+      "retry": 3000,
+      "label": "J opens the journal (DSJournal)"
+    },
+    {
+      "key": "z",
+      "time": 1500
+    },
+    {
+      "log": "RunFunction\\(DSHotkeys::Rest\\)",
+      "label": "Z runs the keymap's Rest"
+    },
+    {
+      "log": "\\[DSMenuButtons\\] rest: (rested|refused)",
+      "label": "Z rests the party through the menu column's rest"
+    },
+    {
+      "key": "k",
+      "time": 800
+    },
+    {
+      "log": "\\[DSHotkeys\\] key list: \\d+ keys",
+      "label": "K opens the key list"
+    },
+    {
+      "py": "import DSHotkeys as H\nwin = GemRB.GetView(H.ALIAS)\nassert win, 'key list not open'\nassert 'Inventory' in win.GetControl(11).QueryText(), win.GetControl(11).QueryText()"
+    },
+    {
+      "shot": "ui_hotkeys_list",
+      "label": "a stone window centred on the screen titled KEYS: two columns of yellow keys (I, C, J, M, W, P, S, O, Z, K, R, V, Space, 1-6, Esc, F1-F10) each with its orange action (Inventory ... Pause), one entry per line in line with its key, a gold-bordered Close button at the bottom"
+    },
+    {
+      "key": "k",
+      "time": 800
+    },
+    {
+      "py": "import DSHotkeys as H\nassert not GemRB.GetView(H.ALIAS), 'K did not close the key list'",
+      "label": "K closes the list again (its window hotkey)"
+    },
+    {
+      "py": "import DSOptionsPanel as O\nO.Open()\nwin = GemRB.GetView('DSOPTS')\nassert win.GetControl(O.KEYS_ROW).QueryText().upper() == 'LIST', win.GetControl(O.KEYS_ROW).QueryText()\nO.ShowKeys()\nimport DSHotkeys as H\nassert GemRB.GetView(H.ALIAS), 'Keys row did not open the list'\nH.CloseList()\nO.Close()",
+      "label": "the options panel's Keys row shows the list"
+    },
+    {
+      "key": "f1",
+      "time": 600
+    },
+    {
+      "py": "from GUIDefines import *\nassert GemRB.GameControlGetTargetMode() == TARGET_MODE_TALK, GemRB.GameControlGetTargetMode()",
+      "label": "F1 presses the bar's first button (talk: talk target mode)"
+    },
+    {
+      "key": "f9",
+      "time": 600
+    },
+    {
+      "py": "from GUIDefines import *\nassert GemRB.GameControlGetTargetMode() == TARGET_MODE_NONE, GemRB.GameControlGetTargetMode()",
+      "label": "F9 presses the bar's stop button (target mode cleared)"
+    }
+  ]
+}

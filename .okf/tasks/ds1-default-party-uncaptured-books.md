@@ -3,12 +3,13 @@ type: task
 title: 'DS1 default party: capture the spell books and psionic lists not yet seen'
 description: 'Only Cilla''s mage/cleric level 1 and K''Ratchek''s Metabolic list were captured. Capture the other USE lists (K''Ratchek druid and other disciplines, Cermak''s mage book, every member''s psionic lists) and add them to party 6.'
 status: draft
-task_state: open
+task_state: done
 parent: ds1-default-party-powers-spells
 priority: 6
 size: S
 depends_on: []
 touches: [gemrb/pregens/parties.txt, tests/scenarios/ds1_default_party.json]
+verify: [ds1_default_party]
 tags: [ds1, chargen, fidelity, needs-capture]
 generated:
   by: claude-code/claude-opus-5-5
@@ -46,3 +47,6 @@ Leads from those saves (DS1 `SPST` = one byte per SPIN id, byte n = id n + 1; `P
 Questions for the user:
 1. Take the DOSBox USE captures listed under "Do" (Start game with an empty party: Cermak MAGE, K'Ratchek CLERIC and each PSIONIC discipline, Gerakis/Cermak/Cilla PSIONIC), or
 2. accept the save-based rule for the books now (Cermak mage 8 9 10 12, K'Ratchek priest 70-80) and keep only the psionics waiting for captures?
+
+## Result (agent, 2026-12-11)
+Done by the user's option 2: party 6 gives Cermak `spells: [8, 9, 10, 12]` and K'Ratchek `spells: [70..80]` (the SPLs DSSP008-012/070-080 already exist for Cilla), with a `parties.txt` comment that these two books come from the save rule. `ds1_default_party` gets a step checking every member's mage/priest book by resref (Gerakis none, K'Ratchek priest 70-80, Cermak mage 8 9 10 12): PASS 14/14 expects plus the py checks. The psionics were done in ds1-default-party-psionic-captures.

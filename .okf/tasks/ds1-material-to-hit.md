@@ -3,7 +3,7 @@ type: task
 title: 'DS1 weapon material: does the non-metal penalty also lower to-hit?'
 description: 'DSUN.EXE 6868:0489 lowers a non-metal weapon''s damage (wood -2, bone/stone/obsidian -1); the port applies it to damage only. Check whether DS1 also takes it off the attack roll and match the ITMs.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ds1-long-sword-material-damage
 priority: 7
 size: S

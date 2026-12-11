@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: power ranks in the power check'
 description: 'DS1''s power check adds the member''s rank in the power (rank − 1; 1 when learned, +1 per extra learning from an item or level-up study, at most 30, saved as PSPP); the port counts every rank as 1.'
 status: draft
-task_state: proposed
+task_state: open
 parent: psionics-power-check-maintenance
 priority: 6
 size: M

@@ -3,7 +3,7 @@ type: task
 title: 'Rendered-sprite pilot shots: move the party off Player1'
 description: 'In the sprite3d gear and thri-kreen pilot scenarios the other party members stand on top of Player1 at D1RG1A (2248, 1650), so the shots hide much of the figure and its weapon; move them away (or start Player1 apart) so the review shots show the figure alone.'
 status: draft
-task_state: proposed
+task_state: rejected
 parent: sprite3d-thrikreen-gear
 priority: 8
 size: S

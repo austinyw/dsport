@@ -22,7 +22,7 @@ generated:
 Modelling every area by hand is too slow; DS's own layout already says where sand, rock, cliffs and objects are.
 
 ## Do
-- Before starting: ask the user to turn the Blender tools back on (see area3d-pilot).
+- Blender runs headless, no Blender MCP or kiln (see [area3d-pilot](/tasks/area3d-pilot.md)).
 - From the pilot, write the steps down as a script: tile class to terrain height and [area3d-kit](/tasks/area3d-kit.md) material, cliff edges to cliff meshes, objects to props, the camera and light from `art/style.json`.
 - Run it on two more areas (another wilderness area and a city area) and show the user the renders before any hand touch-up.
 

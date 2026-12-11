@@ -3,7 +3,7 @@ type: task
 title: 'Installer: fetch GemRB''s Linux AppImage when none is found'
 description: 'Pin gemrb-linux-v0.9.5.AppImage in gemrb_fetch.ASSETS and fetch + unpack it like the Windows/macOS releases, so a Linux player needs no manual step.'
 status: draft
-task_state: proposed
+task_state: open
 parent: installer-gemrb-linux-detect
 priority: 6
 size: S

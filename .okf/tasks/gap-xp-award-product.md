@@ -3,7 +3,7 @@ type: task
 title: 'DS1 translation gap: AWARD of a variable times a constant (GPL 210, 1 site)'
 description: 'AWARD(gname[6], lnum[4] * 75) in GPL 210@0x06df stays untranslated.'
 status: draft
-task_state: proposed
+task_state: open
 parent: gap-money-computed
 priority: 7
 size: S

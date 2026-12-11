@@ -3,7 +3,7 @@ type: task
 title: 'OKF: four task files have frontmatter that is not valid YAML'
 description: 'okf_validate.py reports the bundle non-conformant because four task files have unquoted colons in verify/verify_none values; quote them so the bundle validates again.'
 status: draft
-task_state: proposed
+task_state: open
 parent: dso-region-catalogue
 priority: 6
 size: S

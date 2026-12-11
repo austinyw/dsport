@@ -3,7 +3,7 @@ type: task
 title: 'Creature AI aims a gated area spell at another enemy instead of dropping it'
 description: 'When the nearest enemy has one of the caster''s side within an area spell''s reach, try the second (or third) nearest enemy as the target before the spell sits out the roll, as DS searches other cells.'
 status: draft
-task_state: proposed
+task_state: open
 parent: creature-spell-area-score
 priority: 8
 size: M

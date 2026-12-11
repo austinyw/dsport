@@ -3,7 +3,7 @@ type: task
 title: 'Psionics: Detonate breaks the target''s most breakable item (script hook)'
 description: 'DS1''s Detonate breaks the target''s equipped item with the lowest record +0x10 (below 6) when 1d20 < 15 - its bonus (80F5:1F4B); no GemRB opcode picks an item by such a value, so the port needs a script or GUIScript hook to do it.'
 status: draft
-task_state: proposed
+task_state: open
 parent: psionics-pk-detonate-break-missile-stop
 priority: 7
 size: S

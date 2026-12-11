@@ -1,0 +1,23 @@
+{
+  "name": "pc_spell_slots",
+  "about": "PC spell slots without the spellbook (task pc-spell-slots-chargen-levelup). A custom party through the chargen path (DSCharGenRules.FinalizePC calls DSSpellbook.SetupSlots): a human preserver, made at level 3 (DS chargen's start XP), has MXSPLWIZ row 3's 2 + 1 wizard slots and no priest slot; a fighter, built on DSBASE.CRE, has no slot in either book (the demo protagon.cre's priest slot of level 1 is cleared by pregens.clear_slots). The preserver then goes to level 4 (a stand-in for the level-up the port does not have yet), and the real rest button (DSMenuButtons.Rest -> DSSpellbook.SetupPartySlots before RestParty, which the arena refuses) gives row 4's 3 + 2 slots, the spellbook never opened.",
+  "start": {
+    "area": "D1RG2A",
+    "pos": [1416, 312],
+    "party": [
+      {"name": "Mage", "race": "HUMAN", "sex": "M", "class": "MAGE"},
+      {"name": "Brute", "race": "HUMAN", "sex": "M", "class": "FIGHTER"}
+    ]
+  },
+  "timeout": 40,
+  "steps": [
+    {"wait": 800},
+    {"py": "from GUIDefines import IE_SPELL_TYPE_WIZARD as W, IE_SPELL_TYPE_PRIEST as P\nfrom ie_stats import IE_LEVEL\nc = lambda pc, t, lv: GemRB.GetMemorizableSpellsCount(pc, t, lv, 0)\nprint('[test] levels', GemRB.GetPlayerStat(1, IE_LEVEL), GemRB.GetPlayerStat(2, IE_LEVEL), 'slots', [(pc, t, lv, c(pc, t, lv)) for pc in (1, 2) for t in (P, W) for lv in range(3)])\nassert GemRB.GetPlayerStat(1, IE_LEVEL) == 3, GemRB.GetPlayerStat(1, IE_LEVEL)\nn = [c(1, W, lv) for lv in range(3)]\nassert n == [2, 1, 0], ('preserver 3: 2 + 1 wizard slots after chargen', n)\nassert c(1, P, 0) == 0, 'preserver: no priest slot'\nassert c(2, P, 0) == 0 and c(2, W, 0) == 0, 'fighter: no slot in either book (template priest slot cleared)'"},
+    {"py": "from ie_stats import IE_LEVEL\nGemRB.SetPlayerStat(1, IE_LEVEL, 4)\nassert not GemRB.GetView('WIN_SPELLBOOK')", "time": 200},
+    {"press": ["DSMENU", 7], "time": 1500},
+    {"log": "\\[DSMenuButtons\\] rest: ", "label": "the rest button ran DSMenuButtons.Rest"},
+    {"py": "from GUIDefines import IE_SPELL_TYPE_WIZARD as W\nn = [GemRB.GetMemorizableSpellsCount(1, W, lv, 0) for lv in range(3)]\nassert n == [3, 2, 0], ('preserver 4: 3 + 2 slots', n)\nassert not GemRB.GetView('WIN_SPELLBOOK'), 'the spellbook was opened'", "retry": 3000},
+    {"log": "\\[DSSpellbook\\] PC 1 slots \\[\\(\\(1, 0\\), 3\\), \\(\\(1, 1\\), 2\\)\\]", "label": "SetupPartySlots raised the level 4 slots at the rest"},
+    {"no_log": "Traceback", "label": "no Python error"}
+  ]
+}

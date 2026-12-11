@@ -87,6 +87,8 @@ DRIVER_EVENTS = ("click", "hover", "key", "type", "shot")
 _SDL_KEYS = {   # name -> (SDL_Keycode, SDL_Scancode)
 	"esc": (27, 41), "space": (32, 44), "enter": (13, 40), "tab": (9, 43), "r": (114, 21), "v": (118, 25), "j": (106, 13),
 	"f11": (0x40000044, 68), "f12": (0x40000045, 69), "ctrl": (0x400000E0, 224)}
+_SDL_KEYS.update({chr(c): (c, 4 + c - 97) for c in range(97, 123)})                  # a-z (task ui-hotkeys)
+_SDL_KEYS.update({"f%d" % n: (0x40000039 + n, 57 + n) for n in range(1, 11)})       # F1-F10
 KMOD_LCTRL = 0x40
 _inq = []          # [due time, action, arg] in order; one at a time
 _in_timer = []     # one repeating per-frame timer for the whole run

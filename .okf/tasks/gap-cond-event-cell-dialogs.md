@@ -3,7 +3,7 @@ type: task
 title: 'Translation gap: event cell (gname[1]/[2]) in dialogs, and the region register gname[4] in shared scripts'
 description: 'Handler scripts now read the event cell as Player1''s cell (gap-cond-event-cell-region); dialogs cannot (no rectangle objects in DLG triggers), so their 113 DS1 cell tests stay TODO, and so do the gname[4] region tests in scripts run from several regions.'
 status: draft
-task_state: open
+task_state: done
 parent: gap-cond-event-cell-region
 priority: 4
 size: M
@@ -28,3 +28,8 @@ generated:
 
 ## Done when
 The dialog cell and region TODOs shrink (before/after `todo_summary.py ds1` and `ds2`), a scenario covers a dialog cell test, and the suites pass.
+
+verify: [dialog_event_cell, dialog_event_cell_row]
+
+## Result
+Result (2026-12-11): dialog cell tests of the party (Player1 / LastTalkedToBy) read `DSC<X|Y>_<LT|GT|EQ>_<n>` globals that each area script keeps = `Exists(Player1[rect])` (`core._pos_cmp` with `C.DIALOG_CELLS`, `driver.note_cells`, `bafbuild.cell_blocks`); non-static `gname[4]` tests in scripts are `AreaCheckObject("<area>",Player1)` (not in dialogs: DS2 G2120001 forked whole). Big dialogs where the cell globals made `merge_alts` run for over 20 minutes (DS2 G2090001, G2070469) hit a CNF work budget (`CellsTooBig`) and are rebuilt as before (cell tests TODO). `todo_summary.py --main` vs branch: DS1 sites 1417 → 1395, `comparison (gname[1|2]` TODO lines 119 → 64, `gname[4] ==/!=` 12 → 4; DS2 sites 4231 → 4172, cell lines 259 → 202, region lines 28 → 23. Gate passed for DS1 and DS2 (`session.py gate --build`). Scenarios `dialog_event_cell` / `dialog_event_cell_row` (D1RG28 worshipper, S1271761: "north." from row 74, "south." from row 67) proven FAIL on main / PASS here. Rest: [gap-cond-dialog-cell-rest](/tasks/gap-cond-dialog-cell-rest.md) (proposed). Doc: translator-internals.md "Event cell in dialogs".

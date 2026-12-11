@@ -3,7 +3,7 @@ type: task
 title: 'DS2: BCS scripts still over 2 MB after the side-block change (DS438/467/434/433, D2RG3E/3D/32, DS562, DS73/156/194x)'
 description: 'ds2-bafbuild-sequential-if-unroll fixed the 2^N unroll of plain IF runs (DS406..429, DS523), but 13 DS2 BCS still exceed 2 MB, driven by other patterns (budget-cut units with many creature-state literals in GPL 245/246, area init paths).'
 status: draft
-task_state: needs-user
+task_state: done
 verify_none: size-only translator change (same behaviour, fewer blocks); proved by the full DS1 and DS2 suites (gate) and the BCS sizes in the Result section
 priority: 4
 size: M
@@ -33,13 +33,17 @@ Per script, count blocks per resume unit and the instruction behind each budget 
 
 ## Done when
 No DS2 BCS exceeds 2 MB, and both DS1 and DS2 suites pass.
-A scope change (rest of the goal to [ds2-bcs-shared-tail-units](/tasks/ds2-bcs-shared-tail-units.md)) is proposed below and waits for the user (see "Open questions"); it is not approved.
+Scope split approved by the user on 2026-12-11 (see "Open questions"): this task ends with 6 DS2 BCS still over 2 MB, and [ds2-bcs-shared-tail-units](/tasks/ds2-bcs-shared-tail-units.md) carries the goal for them.
 
 ## Open questions (needs-user, 2026-12-11)
 1. **Approve the scope split?** This branch makes three translator changes (side calls, gone objects, shared prefixes) and takes DS2 BCS from 16 scripts over 2 MB to 6. The remaining 6 need another design (a "join" cut that shares a tail between resume units, or something else). Option A: accept this task as done with the numbers below, and promote `ds2-bcs-shared-tail-units` (proposed, same goal, now listing the 6 scripts) for the rest. Option B: keep this task open (needs-user -> open) until all 6 are under 2 MB. The branch passes the gate either way, so merging it now would not lose anything.
 2. D2RG4400 is over 2 MB because of main, not this branch: main's build has 4.28 MB (it was 1.71 MB on this branch before the merge of main 8055c092). This branch takes it to 3.60 MB. Should it count toward this goal?
 
 What was tried (2026-12-11): the per-unit prefix choice (`bcs_estimate`) with deferrable actions in final blocks weighted at 8 B: DS2 BCS 47.0 MB (DS562 2.55 MB, D2RG3E 5.10); at 128 B (no deferrable rule): 46.2 MB (DS562 3.03); at 64 B: 45.9 MB (DS562 2.72, D2RG3E 4.68), kept. None of them brings D2RG3E/3D or DS438 under 2 MB: D2RG3E's init has 57 distinct resume units of ~35 blocks; DS438 has 61 units over GPL 245's tail.
+
+## Answers (user, 2026-12-11)
+1. Option A: this task is done with the numbers below; `ds2-bcs-shared-tail-units` is promoted for the remaining 6.
+2. D2RG4400 goes on the follow-up's list (it is over 2 MB whatever the cause).
 
 ## Result
 2026-12-11 (needs-user, goal not met). Branch at 26b3e7e5 + this commit (main 8055c092 merged in), both builds on the same main code:
