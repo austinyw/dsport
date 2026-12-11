@@ -47,6 +47,13 @@ Reason: gate-failed rerun still failed: ds1:count_creatures_cap, ds1:lever_guard
 
 **Resolved (agent, 2026-12-11):** refusal 1 came from the old full-suite gate tripping on main's known regression ([baseline-regression-2026-12-11-1](/tasks/baseline-regression-2026-12-11-1.md)), not this branch. After merging main (targeted gate), `session.py gate creature-spell-pick-flaky-j4 --build` on the first try died in the DS1 build with `MemoryError` while other workers were building (same as baseline-regression-2026-12-11-1); the retry built DS1 and passed 16/16 (creature_spell_pick PASS 26 s, bout_pacing PASS 40 s) and printed "finish precheck passed".
 
+### After verifier fail 1 (agent, 2026-12-11, parked)
+- Merged main (branch diff is again only `creature_spell_pick.json` + this file), rebuilt DS1 (a PowerShell `*>` redirect of the build ran PowerShell itself out of memory, exit 82; the same build from Bash passed), then ran `harness.py --all -j4` three times in a row (`build/rerun_all{1,2,3}.log`):
+  - run 1: 214/214 passed in 1133 s, creature_spell_pick PASS 41 s (scroll_spell_summons failed in parallel, passed on rerun).
+  - run 2: 214/214 passed in 1113 s, creature_spell_pick PASS 33 s.
+  - run 3: creature_spell_pick PASS 27 s, then the run was killed after 134 results when the user put back `work/workers.stop` (12:55); harness_aim_creature_walking had FAILed at 12:50 ("dialog did not start"), filed as [harness-aim-creature-walking-flaky-j4](/tasks/harness-aim-creature-walking-flaky-j4.md).
+- Still to do once `work/workers.stop` is gone: `session.py gate creature-spell-pick-flaky-j4 --build` on the final commit, then set `task_state: done` again. With the earlier three full runs, creature_spell_pick has now passed 6 suite runs in a row at -j4.
+
 ## Verifier
 
 ### Verifier fail 1 (2026-12-11)
