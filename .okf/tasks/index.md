@@ -7,8 +7,12 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
 * **DS1** at a8383b80: **1417** untranslated GPL sites (no change since 5bd7c595); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 5bd7c595: **4209** untranslated GPL sites (-3 since d9c88a3e); 1101 conditions assumed true, 799 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 829, condition: lnum[N] holds a value the engine computed 464.
-* **Progress**: 863 of 1078 tasks done (+117 done, +116 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS2** at a8383b80: **4209** untranslated GPL sites (no change since 5bd7c595); 1101 conditions assumed true, 799 bodies skipped. Biggest: assignment not expressible 945, condition: comparison (...) 829, condition: lnum[N] holds a value the engine computed 464.
+* **Progress**: 862 of 1078 tasks done (+116 done, +116 filed since 2026-12-09); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+
+## In progress
+
+* [Suite: follow_order times out on FTNEAR under harness.py --all -j4](follow-order-flaky-under-load.md) - Mow does not reach the party within the UNTIL timeout when the full suite runs in parallel; the scenario passes alone. (P2, S)
 
 ## Ready (no open dependencies)
 
@@ -299,7 +303,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Faster builds](faster-builds.md) - Find where tools/build_game.py spends its time (a worktree build took 5 min 15 s on 2026-11-27; the docs say ~70 s) and speed it up. (P2, M)
 * [FIGHT: start combat at a cell](fight-combat-start.md) - Translate FIGHT (combat at the precomputed tile) instead of mapping it to Enemy() on the speaker. (P2, M)
 * [session.py finish queues a main rebuild only for build or scenario changes](finish-rebuild-scope.md) - A merge that changes only workflow tooling, docs or tasks no longer starts mainbuild.py; build inputs queue a build, tests/ and the harness queue a baseline. (P2, S)
-* [Suite: follow_order times out on FTNEAR under harness.py --all -j4](follow-order-flaky-under-load.md) - Mow does not reach the party within the UNTIL timeout when the full suite runs in parallel; the scenario passes alone. (P2, S)
 * [Worker follow-ups land as proposed, not in the ready queue](followup-inbox.md) - 477 of 581 tasks were filed by another task, chains run 12 deep and drift off the port; make worker-filed follow-ups unclaimable until the user promotes them. (P2, S)
 * [Freed prisoner (319) can be talked to only after a delay](freed-prisoner-talk-delay.md) - Bug (user-confirmed twice): after freeing the prisoner, the CLONEd 319 cannot be talked to for a few seconds. (P2, S)
 * [Fullscreen and switching fullscreen/windowed](fullscreen-toggle.md) - The game runs fullscreen, and switching between fullscreen and windowed keeps the display, GUI and mouse working. (P2, S)
