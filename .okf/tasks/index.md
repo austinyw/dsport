@@ -8,7 +8,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 * **DS1** at 08a6c049: **1348** untranslated GPL sites (no change since 0c542b0e); 468 conditions assumed true, 325 bodies skipped. Biggest: condition: comparison (...) 342, assignment not expressible 274, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 8c204219: **4146** untranslated GPL sites (no change since f840451b); 1048 conditions assumed true, 766 bodies skipped. Biggest: assignment not expressible 965, condition: comparison (...) 758, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 943 of 1156 tasks done (+72 done, +69 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 944 of 1157 tasks done (+73 done, +70 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -87,7 +87,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Art: trial CC0 sand, leather, bark and clay materials on the rendered figures](art-trial-free-materials.md) - Download about 6 CC0 materials from Poly Haven / ambientCG (sand, leather, bark, clay) and compare them with the procedural shaders on the pilot figure and its gear at sprite size. (P7, S)
 * [Refuse an item move above the DS1 max press ("Too heavy a load to carry")](ds-carry-refusal.md) - DS1 refuses to put an item on a PC whose load would pass the STR max press; GemRB only halves the speed there. Port the refusal if GemRB has a native hook for it. (P7, M)
 * [DS1: give Invisibility to Undead, Protection from Evil and Shillelagh their effects](ds1-level1-priest-spell-effects.md) - Cilla's cleric book has three level-1 spells written as castable stubs (spells.NONE). Port their DS conditions (24, 38) and the conjured club. (P7, M)
-* [DS1 weapon material: does the non-metal penalty also lower to-hit?](ds1-material-to-hit.md) - DSUN.EXE 6868:0489 lowers a non-metal weapon's damage (wood -2, bone/stone/obsidian -1); the port applies it to damage only. Check whether DS1 also takes it off the attack roll and match the ITMs. (P7, S)
 * [DS1 record AC vs DEX: why Cermak's record 6 shows 6](ds1-pc-record-ac-dex.md) - DSUN.EXE uses the record base AC (+0x27) plus equipment; with DEX added, Gerakis 9 -> 8 and K'Ratchek 5 -> 0 fit the captures, but Cermak's record 6 with DEX 18 would show 2, not 6. Find the rule in DSUN.EXE. (P7, S)
 * [DS2 spells: trace DS2.EXE area templates (walls, Chain Lightning cone)](ds2-area-template-trace.md) - The DS2 walls and Chain Lightning use DS1 template guesses: wall across the facing, one cell thick, the area as length; cone 103 degrees. (P7, M)
 * [DS2 build: import a DS1 party into a DS2 new game (CHARTRAN)](ds2-import-ds1-party.md) - DS2 ships CHARTRAN.EXE to bring a DS1 party into Wake of the Ravager. Offer the same in the port: start a DS2 new game with the party of a DS1 GemRB save, at the levels it has. (P7, L)
@@ -168,6 +167,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Difficulty: more smarter-enemy tactics, build](difficulty-smarter-enemies-more-build.md) - Build the further Hard/Hideous DSCOMBAT tactics the user picks from difficulty-smarter-enemies-more (menu 7-15), DS1 and DS2, with scenarios that show each at its level and nothing changed at Balanced. (P4, L, from difficulty-smarter-enemies-more)
 
 ### ds2
+* [DS2 weapon to-hit: trace DSUN's rule (base-type bonus, material)](ds2-weapon-to-hit-rule.md) - DS1's to-hit is the item bonus + a material penalty, without the IT1R damage bonus (ds1-material-to-hit). DS2's ITMs still put base-type bonus + enchantment into the header to-hit and have no material penalty; check DS2's DSUN.EXE and match it. (P7, S, from ds1-material-to-hit)
 * [Level-up: check DS2's default party levels up to DS2's cap](levelup-ds2-party.md) - The level-up scenarios cover DS1 (cap 9, pregen parties 1, 2, 3, 6). DS2 has its own cap (ds2-level-cap) and a default party at level 6-7 with 18 powers; nobody has levelled a DS2 PC through the window. (P4, S, from rules-level-up-all-classes)
 
 ### other
@@ -1041,6 +1041,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [A human dual-classed from gladiator keeps the gladiator (Cermak shows Preserver/Gladiator)](ds1-dual-from-gladiator.md) - DS1's Cermak is a gladiator 3 dual-classed to preserver 1; the port writes him as a fighter -> preserver dual without the gladiator kit, so his old class reads Fighter and he lacks the gladiator abilities once it is active. (P7, S)
 * [Support the German DS1 (Steam "Dark Sun-GER")?](ds1-german-version.md) - Decide whether the port should convert the German DS1 that ships on Steam, and what that would take. (P7, M)
 * [DS1 weapon material: the default party's long sword does 1 less damage](ds1-long-sword-material-damage.md) - DS1 shows Gerakis's long sword 1.5x1D8+11 next to his club 1.5x1D6+12, and Cilla's 1D8+6 at STR 19 (+7): a -1 damage the port's three long sword ITMs (DI01012/13/14, materials 1/3/4) do not have. (P7, S)
+* [DS1 weapon material: does the non-metal penalty also lower to-hit?](ds1-material-to-hit.md) - DSUN.EXE 6868:0489 lowers a non-metal weapon's damage (wood -2, bone/stone/obsidian -1); the port applies it to damage only. Check whether DS1 also takes it off the attack roll and match the ITMs. (P7, S)
 * [DS1: why the default party's PSP maxima differ from the formula](ds1-psp-max-vs-formula.md) - Trace in DSUN.EXE why K'Ratchek, Cermak and Cilla start at 52 31 37 PSP when the PC formula gives 47 43 43, and replace the stored offsets with the rule if one exists. (P7, M)
 * [DS2 mid-game FLI cinematics: 2.FLI-4.FLI (REQUEST 6) with CD tracks 38-40](ds2-area-transition-cinematics.md) - Play DS2's mid-game movies 2.FLI-4.FLI with their CD audio tracks 38-40 where REQUEST 6 asks for them (GPL200, GPL124, GPL1); unblocks ds2-ending-cinematic. User choice 2026-12-07 (was: area transition progression cinematics). (P7, M)
 * [Compare the DS2 sub-area maps with a DS2 automap capture](ds2-automap-capture-check.md) - Check against a DOSBox capture of DS2's automap that interior pictures (D2RG01 room 0, BMP 20126) use the region palette, and how DS2 places the picture in its frame. (P7, S)
