@@ -1039,6 +1039,30 @@ def in_boxes(obj, dnf, geom):
     return simplify(('or', lits)) if lits else ('const', False)
 
 
+# Dialogs (DIALOG_CELLS, set by DialogBuilder.build) take no object rectangle: a cell test of the party (the
+# event cell of a talk or handler-started dialog, or GETXY(gname[5]) = the talker) reads a global DSC<axis>_<LT|GT|EQ>_<n> = 1 while Player1
+# stands in that half-plane / line of cells. The area scripts of the regions the dialog is spoken in keep it
+# current (driver.note_cells -> bafbuild.cell_blocks), so it holds when the dialog starts.
+DIALOG_CELLS = False
+PARTY_CELL = ('Player1', 'LastTalkedToBy')   # the party moves as one: these stand in the party's (Player1's) cell
+CELL_VAR = re.compile(r'\bDSC([XY])_(LT|GT|EQ)_(N?)(\d+)\b')
+_CELL_OPS = {'<': ('LT', 0), '<=': ('LT', 1), '>': ('GT', 0), '>=': ('GT', -1), '==': ('EQ', 0), '!=': ('EQ', 0)}
+
+
+def cell_var(axis, op, c):
+    """'cell[axis] op c' -> (global name, negated)."""
+    k, d = _CELL_OPS[op]
+    n = c + d
+    return f'DSC{"XY"[axis]}_{k}_{"N" if n < 0 else ""}{abs(n)}', op == '!='
+
+
+def cell_var_bounds(name):
+    """Global name from cell_var -> its box bounds [xmin, xmax, ymin, ymax] (None = open)."""
+    m = CELL_VAR.fullmatch(name)
+    axis, n = 'XY'.index(m.group(1)), (-1 if m.group(3) else 1) * int(m.group(4))
+    return axis_bounds(axis, {'LT': '<', 'GT': '>', 'EQ': '=='}[m.group(2)], n)[0]
+
+
 def _pos_cmp(l, op, r, env, chunk):
     """gname[1|2] (after GETXY of a known object) compared with a constant -> formula, else None."""
     for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
@@ -1046,6 +1070,28 @@ def _pos_cmp(l, op, r, env, chunk):
             c = static(b, env, chunk)
             if isinstance(c, int) and env.get('_geom') and env.get('getxy'):
                 return in_boxes(env['getxy'], axis_bounds(AXIS[a[2]], o, c), env['_geom'])
+            if isinstance(c, int) and DIALOG_CELLS and (env.get('getxy') or env.get('_reg_getxy')) in PARTY_CELL:
+                name, neg = cell_var(AXIS[a[2]], o, c)
+                lit = ('lit', f'Global("{name}","GLOBAL",1)')
+                return ('not', lit) if neg else lit
+    return None
+
+
+# ------------------------------------------------------------------ the party's region (gname[4])
+REGION_AREAS = {}                           # region id -> area resref (driver.Ctx)
+
+
+def _region_cmp(l, op, r, env, chunk):
+    """gname[4] (not static: a script or dialog several regions run) ==/!= a constant region -> the party's
+    area at run time, AreaCheckObject("<area>",Player1); else None."""
+    for a, o, b in ((l, op, r), (r, _FLIP[op], l)):
+        if a[0] == 'var' and a[1] == 'gname' and a[2] == REG_REGION and o in ('==', '!='):
+            c = static(b, env, chunk)
+            if not isinstance(c, int):
+                return None
+            area = REGION_AREAS.get(c)
+            f = ('lit', f'AreaCheckObject("{area}",Player1)') if area else ('const', False)
+            return f if o == '==' else ('not', f) if area else ('const', True)
     return None
 
 
@@ -1768,6 +1814,9 @@ def formula(e, env, chunk):
             money = _money_cmp(l, op, r, env, chunk)
             if money is not None:
                 return money
+            reg = _region_cmp(l, op, r, env, chunk)
+            if reg is not None:
+                return reg
             cls = _class_mask_cmp(l, op, r, env, chunk)
             if cls is not None:
                 return cls

@@ -1877,6 +1877,38 @@ def bout_blocks(ctx, rid):
             f'THEN\n  RESPONSE #100\n    SetGlobal("{A.BOUT_VAR}","GLOBAL",2)\nEND\n\n')
 
 
+def cell_regions(ctx, placed_in):
+    """{rid: {DSC* globals}} the dialogs spoken in each region test (driver.note_cells): the region the dialog
+    was built for, the regions of the scripts that start it, and the regions its speakers are placed in."""
+    out = {}
+    for name, (names, regions) in getattr(ctx, 'dialog_cells', {}).items():
+        rids = set(regions) | {h[2] for h in ctx.dialog_hosts.get(name, ())}
+        speakers = ctx.speakers.get(name, set())
+        rids |= {rid for rid, placed in placed_in.items() if speakers & placed}
+        for rid in rids:
+            out.setdefault(rid, set()).update(names)
+    return out
+
+
+def cell_blocks(ctx, rid, names):
+    """Area-script blocks keeping each DSC* cell global (core._pos_cmp in dialogs) = Player1 stands in its
+    cells of this area. At the script's top, ending in Continue(): they must run every tick."""
+    a = ctx.areas[rid]
+    out = ''
+    for name in sorted(names):
+        r = C.cell_rect((a.crop, ctx.scale), C.cell_var_bounds(name))
+        out += f'\n// dialog cell test {name} (gap-cond-event-cell-dialogs)\n'
+        if r is None:                     # no such cell in this area: never true here
+            out += (f'IF\n  Global("{name}","GLOBAL",1)\nTHEN\n  RESPONSE #100\n'
+                    f'    SetGlobal("{name}","GLOBAL",0)\n    Continue()\nEND\n')
+            continue
+        box = 'Player1[%d.%d.%d.%d]' % r
+        for v, cond in ((1, f'Exists({box})'), (0, f'!Exists({box})')):
+            out += (f'IF\n  !Global("{name}","GLOBAL",{v})\n  {cond}\nTHEN\n  RESPONSE #100\n'
+                    f'    SetGlobal("{name}","GLOBAL",{v})\n    Continue()\nEND\n')
+    return out
+
+
 def toggle_blocks(ctx, area):
     """Area-script blocks for toggled scenery (REQUEST 5 on a hidden scenery door, actions sets TQ<oid> = 1):
     close it when open, open it when closed. Open = DS's resting state, closed = object flag 0x40 set."""
@@ -2293,11 +2325,12 @@ def translate_inits(ctx, regions, src_dir):
             out[k] = name
         else:
             area_extra[k] = text
+    cells = cell_regions(ctx, placed_in)
     for rid, text in area_text.items():
         extra = area_extra.get(rid, '')
         # arm blocks of the area's object-trigger handlers first: above the bout's and the init's blocks (which
-        # end without Continue() and would hold them off while they match)
-        _write(bdir, ctx.areas[rid].name, ''.join(arm_blocks.get(('area', rid), ())) + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
+        # end without Continue() and would hold them off while they match); the dialog cell globals above all
+        _write(bdir, ctx.areas[rid].name, cell_blocks(ctx, rid, cells.get(rid, ())) + ''.join(arm_blocks.get(('area', rid), ())) + bout_blocks(ctx, rid) + text + ('\n// object triggers of objects that are no actors (Myself = the area)\n'
                                                   + extra if extra else '') + toggle_blocks(ctx, ctx.areas[rid]))
     with open(os.path.join(src_dir, 'todo', 'todo_script_dialogs.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'// dialogs started by scripts: {dict(dstats)}\n' + '\n'.join(dtodo) + '\n')

@@ -25,6 +25,7 @@ class Ctx:
         self._item_types_path = item_types if isinstance(item_types, list) else getattr(item_types, 'path', None)
         self._pool = None
         C.GAME = game                              # field numbering (core.fpath)
+        C.REGION_AREAS = {r: a.name for r, a in areas.items()}   # gname[4] tests -> AreaCheck (core._region_cmp)
         self.sounds, self.song_idx, self.region_tracks = audio if audio else (set(), {}, {})
         self.sound_prefix = sound_prefix
         self._track_max = {}
@@ -73,6 +74,7 @@ class Ctx:
         self.speakers = {}            # talk dialog name -> {oid} of the actors it is set on (translate_regions)
         self.dialog_calls = {}        # see dialog_call
         self.call_names = set()
+        self.dialog_cells = {}        # dialog name -> ({DSC* cell globals it tests}, {regions built in}): note_cells
 
     def song_for_track(self, track):
         return self.song_idx.get((track, 1))
@@ -369,10 +371,22 @@ def write_dialog(b: DialogBuilder, ctx, src_dir, header=''):
     todo = [todo_line(b.name, *t) for t in dict.fromkeys(b.todo)]
     head = header + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
     text = dsrc.write_d(b.name, states, ctx.tra, head)
+    note_cells(ctx, b.name, text, ctx.region)
     os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
     with open(os.path.join(src_dir, 'dlg', b.name + '.d'), 'w', encoding='utf-8', newline='') as f:
         f.write(text)
     return todo
+
+
+def note_cells(ctx, name, text, region):
+    """Record the DSC* cell globals dialog `name` tests (core._pos_cmp) and the region it was built for: the
+    area scripts of its regions keep them current (bafbuild.cell_blocks)."""
+    found = {m.group(0) for m in C.CELL_VAR.finditer(text)}
+    if found:
+        names, regions = ctx.dialog_cells.setdefault(name, (set(), set()))
+        names |= found
+        if region is not None:
+            regions.add(region)
 
 
 def todo_line(name, c, a, txt, why):
@@ -895,6 +909,7 @@ def _drain(ctx, src_dir, stats, reasons):
             todo = [todo_line(name, *t) for t in raw_todo]
             head = f'{name}: GPL chunk {ch} {what}' + ('\nUntranslated GPL (TODO):\n' + '\n'.join(todo) if todo else '')
             text = dsrc.write_d(name, states, ctx.tra, head)
+            note_cells(ctx, name, text, eff_reg)
             os.makedirs(os.path.join(src_dir, 'dlg'), exist_ok=True)
             with open(os.path.join(src_dir, 'dlg', name + '.d'), 'w', encoding='utf-8', newline='\n') as f:
                 f.write(text)

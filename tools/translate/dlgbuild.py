@@ -1194,8 +1194,16 @@ class DialogBuilder:
         the middle of a script (the text returns into the caller). fresh: a talk handler (a new GPL call):
         its chunk's locals start at 0 (fresh_locals). seed: static values the starting script set."""
         env, resets = self.fresh_locals(chunk) if fresh and not stack else ({}, [])
+        if fresh:
+            # a talk handler starts like any handler: gname[1]/[2] hold the talker's cell (bafbuild.build_units;
+            # gap-cond-event-cell-dialogs). The party moves as one: Player1 stands in.
+            env['getxy'] = env['_reg_getxy'] = 'Player1'
         env.update(seed or {})
-        alts = self.run(chunk, addr, tuple(stack), env, list(resets))
+        C.DIALOG_CELLS = True                              # cell tests -> DSC* globals (core._pos_cmp)
+        try:
+            alts = self.run(chunk, addr, tuple(stack), env, list(resets))
+        finally:
+            C.DIALOG_CELLS = False
         if not any(isinstance(a.target, int) for a in alts):
             return False                                   # no text at all: belongs in BCS
         # group alternatives by (target, pre-actions); OR their conditions; clone states that need pre-actions
