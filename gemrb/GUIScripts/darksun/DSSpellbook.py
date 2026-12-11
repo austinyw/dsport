@@ -84,9 +84,20 @@ def SetupSlots(pc):
 	return raised
 
 
+def SetupPartySlots():
+	"""SetupSlots for every party member: at Game.EnterGame (a save from before the slots were set) and before a GUI
+	rest (DSMenuButtons, DSStore), so a level raised since (no level-up screen sets slots in the port yet) has its
+	slots when the rest refills the memorised copies (task pc-spell-slots-chargen-levelup)."""
+	for pc in range(1, GemRB.GetPartySize() + 1):
+		raised = SetupSlots(pc)
+		if raised:
+			print("[DSSpellbook] PC %d slots %s" % (pc, sorted(raised.items())))
+
+
 def Slots(pc, spelltype, level):
 	"""-> the PC's slots of that book and level with the Wisdom bonus, 0 when its classes give none there:
-	a pregen fighter reports priest slots of level 1 too (Gerakis 3), which no class of his grants."""
+	a CRE built before pc-spell-slots-chargen-levelup has the demo protagon.cre's priest slot of level 1, which
+	no class of a fighter grants (pregens.clear_slots now clears it)."""
 	if ClassSlots(pc).get((spelltype, level), 0) < 1:
 		return 0
 	return GemRB.GetMemorizableSpellsCount(pc, spelltype, level, 1)
@@ -167,7 +178,7 @@ def Open(spelltype=None):
 	win = GemRB.GetView(ALIAS)
 	if not win:
 		sw, sh = GemRB.GetSystemVariable(SV_WIDTH), GemRB.GetSystemVariable(SV_HEIGHT)
-		win = GemRB.CreateView(79, 255, {'x': (sw - WIN_W) // 2, 'y': max(0, (sh - WIN_H) // 2 - 60),
+		win = GemRB.CreateView(DSUIMix.WINDOW_IDS[ALIAS], 255, {'x': (sw - WIN_W) // 2, 'y': max(0, (sh - WIN_H) // 2 - 60),
 		                                  'w': WIN_W, 'h': WIN_H})
 		win.AddAlias(ALIAS)
 		DSUIMix.Frame(win)
@@ -190,6 +201,9 @@ def Open(spelltype=None):
 		done = _text_button(win, BTN_DONE, (WIN_W - BTN_W) // 2, WIN_H - DSUIMix.RIM - BTN_H - 12, BTN_W, "Done", Close)
 		done.MakeEscape()
 		win.SetAction(_Closed, ACTION_WINDOW_CLOSED)
+		# in front it gets the keys: pass the keymap's on (W / P switch the book, task ui-hotkeys)
+		import GUICommon
+		win.SetEventProxy(GUICommon.GameControl)
 		GUICommonWindows.SetSelectionChangeHandler(Update)
 	pc = PC()
 	SetupSlots(pc)
@@ -340,8 +354,5 @@ def Install():
 	"""DSUIMix.Install (Game.EnterGame): this module answers for GUIMG and GUIPR."""
 	sys.modules["GUIMG"] = sys.modules[__name__]
 	sys.modules["GUIPR"] = sys.modules[__name__]
-	for pc in range(1, GemRB.GetPartySize() + 1):
-		raised = SetupSlots(pc)
-		if raised:
-			print("[DSSpellbook] PC %d slots %s" % (pc, sorted(raised.items())))
+	SetupPartySlots()
 	print("[DSSpellbook] installed as GUIMG and GUIPR")

@@ -1,0 +1,22 @@
+{
+  "name": "follow_starved",
+  "about": "A follower keeps walking while one of its handlers matches on every pass (follow-order-flaky-under-load). Mow (DS25, D1RG27) stands idle in the x column 1776-1824, out of sight of the party, with his FOLLOW order on (OR25 = 11, OF25 = 0) and his GPL 56@0x0605 not-in-sight handler armed (TL25 = 3): its column blocks match on every pass and have no Continue(). With the FOLLOW walk block placed after the handlers, it never ran and Mow stood still for good (follow_order failed 1 run in 3 when his first MoveToObject ended early there); bafbuild.follow_blocks now comes before the handlers. Range via tests/baf/followpos.baf on Player1.",
+  "baf": {"FPOS": "tests/baf/followpos.baf"},
+  "start": {
+    "area": "D1RG27",
+    "pos": [2200, 4400],
+    "globals": {"TL25": 0, "OR25": 0, "OF25": 0, "FW25": 0, "FTNEAR": 0, "FTFAR": 0}
+  },
+  "watch": ["OR25", "OF25", "TL25", "FW25", "FTNEAR", "FTFAR"],
+  "timeout": 90,
+  "steps": [
+    {"do": "ActionOverride(\"DS25\",JumpToPoint([1800.4300]))", "time": 500},
+    {"do": "ChangeAIScript(\"FPOS\",0)", "who": 1, "time": 500},
+    {"until": "Global(\"FTFAR\",\"GLOBAL\",1)", "timeout": 3000},
+    {"expect": "Global(\"FTFAR\",\"GLOBAL\",1)", "label": "Mow stands away from the party (out of range 20)"},
+    {"do": "SetGlobal(\"OR25\",\"GLOBAL\",11)", "time": 100},
+    {"do": "SetGlobal(\"TL25\",\"GLOBAL\",3)", "time": 100},
+    {"until": "Global(\"FTNEAR\",\"GLOBAL\",1)", "timeout": 30000},
+    {"expect": "Global(\"FTNEAR\",\"GLOBAL\",1)", "label": "Mow walked up to the party although his not-in-sight handler matches"}
+  ]
+}

@@ -570,6 +570,10 @@ def post_click(hwnd, x=None, y=None, hold=0.1, right=False, clicks=1):
 KEYS = {'esc': (0x1B, 0x01), 'space': (0x20, 0x39), 'enter': (0x0D, 0x1C), 'tab': (0x09, 0x0F),
         'f11': (0x7A, 0x57), 'f12': (0x7B, 0x58), 'r': (0x52, 0x13), 'v': (0x56, 0x2F), 'j': (0x4A, 0x24),   # DSHarness menu "press": f12 the button, f11 its sentinel
         'ctrl': (0x11, 0x1D)}   # only as a modifier: "ctrl+space" (GemRB's Python console)
+# letters (US layout scan codes) and F1-F10 (the action bar's keys, task ui-hotkeys)
+KEYS.update({c: (ord(c.upper()), sc) for c, sc in zip('qwertyuiopasdfghjklzxcvbnm',
+            (*range(0x10, 0x1A), *range(0x1E, 0x27), *range(0x2C, 0x33)))})
+KEYS.update({'f%d' % n: (0x6F + n, 0x3A + n) for n in range(1, 11)})
 
 
 def post_key(hwnd, name):

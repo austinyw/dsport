@@ -1,0 +1,20 @@
+{
+  "name": "dialog_event_cell",
+  "about": "Event cell test in a dialog (task gap-cond-event-cell-dialogs). D1RG28's worshippers (DS63_4 at 1908,3390; the talk opens S1271761, GPL 127 started by the region script) answer 'Where do I find Mikquetzl?' with 'He is in the temple to the' + GPL 127 `gname[2] < 70` (the talker's cell row): 'south.' above row 70, 'north.' from row 70 down. Dialogs cannot test a rectangle, so the area script D1RG28 keeps DSCY_LT_70 = Exists(Player1[0.0.6144.3360]) and the dialog reads that global. Before, the cell test was a TODO and the worshipper always said 'south.'. Here Player1 stands south of the worshipper (row 74): 'north.'; dialog_event_cell_row is the other side (row 67: 'south.').",
+  "start": {
+    "area": "D1RG28",
+    "pos": [1908, 3560],
+    "globals": {"GF481": 1, "GF434": 0}
+  },
+  "timeout": 90,
+  "steps": [
+    {"wait": 800},
+    {"expect": "Global(\"DSCY_LT_95\",\"GLOBAL\",1)", "label": "row 74: the area script keeps the dialog cell globals (DSCY_LT_95 = 1)"},
+    {"expect": "Global(\"DSCY_LT_70\",\"GLOBAL\",0)", "label": "row 74: DSCY_LT_70 = 0"},
+    {"talk": "DS63_4", "dlg": "S1271761"},
+    {"say": "Mikquetzl"},
+    {"continue": true},
+    {"wait": 300},
+    {"expect": "Global(\"DTS1271761\",\"GLOBAL\",56002)", "label": "talker south of row 70: s56 takes its second transition, the temple is to the north"}
+  ]
+}
