@@ -9,6 +9,7 @@ priority: 5
 size: M
 depends_on: [/tasks/difficulty-gear-degradation.md]
 touches: [tools/items.py, tests/scenarios/]
+verify: [weapon_break, ds2_weapon_break]
 tags: [rules, combat, items]
 generated:
   by: claude-code/claude-opus-5-5
