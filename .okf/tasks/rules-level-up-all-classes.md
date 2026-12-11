@@ -3,7 +3,7 @@ type: task
 title: 'Rules: level-up works for every DS class, multi-class and dual-class'
 description: 'Level a PC of each DS class (fighter, gladiator, ranger, cleric, druid, preserver, thief, psionicist) and each multi-class combo through the real level-up screen, and fix what breaks.'
 status: draft
-task_state: done
+task_state: in-progress
 verify: [levelup_party1, levelup_party2, levelup_party3, levelup_party6, levelup_cleric_ranger, ui_record_window, chargen_abilities_skills, custom_party_chargen]
 priority: 4
 size: M
@@ -36,3 +36,4 @@ Done: the port had no level-up path at all (the shared `LevelUp.py` needs GUIREC
 - Engine: nothing to file. The psionicist risk in Context did not apply on the shipped GemRB (`chargen_rules` checks `IsMultiClassed` finds CLASS13); the numbers are computed from the port's tables anyway, so a dual's inactive class and HP follow the BG2 rule.
 - Found: a dual from gladiator whose new class passes the old one gets the kit's stars back (engine `ApplyClab2MC`), as BG2.
 - Follow-ups (proposed): [levelup-training-powers-spells](/tasks/levelup-training-powers-spells.md), [levelup-portrait-flag](/tasks/levelup-portrait-flag.md), [levelup-ds2-party](/tasks/levelup-ds2-party.md).
+- **Parked (2026-12-11, worker):** the work is committed and the DS1 gate passed 22/22 (`build/receipt-ds1.json`). The DS2 receipt is still missing: the first `session.py gate --build` failed in the DS2 Stage A build, because this worktree started unseeded (pitfalls). The seeded retry (`work/ds2` seeded from main's b126beb7) was cut off by `work/workers.stop`. To resume, run `session.py gate rules-level-up-all-classes --build` in the worktree. When it prints "finish precheck passed", set `task_state: done`.
