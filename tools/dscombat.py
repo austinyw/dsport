@@ -200,6 +200,9 @@ HEAD = '''// Generic combat AI for every converted creature (CRE default script 
 // ClearActions keeps the walk path and SpellRES waits while InMove() (spellres-bout-stuck).
 // DS1 psionics: a monster with a psionic set and no set spell left draws one of the set's 10 powers a round and
 // uses it if its LOCALS pool DSPSP pays (tools/dscombat.py psi_blocks; pool set by its DSPI<set><psp> script).
+// Hard and Hideous add tactics in Difficulty-gated blocks (focus the wounded, step back before a cast; on Hideous
+// also go for casters, retreat once when badly hurt, aim area spells at clusters, cast the heaviest spell):
+// tools/dscombat.py "Difficulty tactics". Easy and Balanced run none of them.
 '''
 HEAD_DS2 = '''//
 // DS2 (gemrb/baf_ds2, compiled over DS1's DSCOMBAT by the DS2 build): DS2 SPIN ids and DS2's SpellWeights
@@ -216,6 +219,106 @@ HEAD_DS2 = '''//
 # Range() and See([PC]) still work). Detect() is the same test without that flag; NearestEnemyOf already skips
 # enemies the creature cannot see (DoObjectChecks: invisible, sanctuary), so a visible creature acts as before.
 SEE_ENEMY = 'Detect(NearestEnemyOf(Myself))'
+
+# Difficulty tactics (task difficulty-tactical-ai-build; the user's picks of 2026-12-11 in difficulty-tactical-ai).
+# Easy and Balanced run the script as before: every new block starts with a Difficulty trigger (Hard = slider 3 =
+# Difficulty(4), Hideous = slider 4 = Difficulty(5)). New behaviour, by level:
+#   1 focus the wounded (Hard, Hideous): attack and cast single-target spells at the nearest of the 5 nearest
+#     enemies in sight below WOUNDED_PCT % HP, not just the nearest.
+#   2 go for casters (Hideous): failing that, at the nearest of the 5 nearest enemies within CASTER_REACH that has
+#     a preserver, cleric, druid or psionicist level (LevelInClassGT, multi-classes included; class ids as in
+#     skill-checks.md), so a monster does not cross the map past fighters.
+#   3 casters keep their distance (Hard, Hideous): with a non-touch spell picked and an enemy within STEP_RANGE,
+#     run from it for STEP_TIME s, then cast (DS1's own unported step back, creature-spell-range-stepback).
+#   4 retreat when badly hurt (Hideous): below RETREAT_PCT % HP with one of its side within RETREAT_ALLIES, run
+#     from the nearest enemy for RETREAT_TIME s, once per creature (LOCALS DSFLED), then fight on.
+#   5 aim area spells (Hideous): cast at the nearest of the 5 nearest enemies with two, else one, of its own side
+#     within the spell's reach, none of the caster's side (the caster included) in it. The roll's aim check
+#     (area_conds) stays at the nearest enemy; with no such cluster the cast goes to the nearest as before.
+#   6 best spell (Hideous): every castable spell scores its weight, not 1d<weight>, so the heaviest is cast (ties:
+#     the order, as before).
+# Touch spells and DS1 psionics keep the nearest enemy (their reach and cost checks test it). Tactics 1 and 2 are
+# attack and cast blocks of their own, tried before the plain ones (picked_targets). GLOBAL counters for
+# scenarios, one per block start: DSTWND / DSTCST (attacks or casts at a wounded / caster target), DSTATK (those
+# not at the nearest enemy), DSTSTP (steps back), DSTFLE (retreats), DSTAIM (area casts at a cluster).
+HARD_UP, HIDEOUS = 'DifficultyGT(3)', 'Difficulty(5)'
+WOUNDED_PCT = 35
+CASTER_CLASSES = (1, 3, 11, 22)             # Preserver (MAGE), Cleric, Druid, Psionicist
+CASTER_REACH = 24                           # Range units (16 px): about 8 DS cells
+STEP_RANGE, STEP_TIME = 6, 2                # about 2 DS cells; seconds
+RETREAT_PCT, RETREAT_TIME, RETREAT_ALLIES = 25, 4, 20
+NTH = ('Nearest', 'SecondNearest', 'ThirdNearest', 'FourthNearest', 'FifthNearest')
+SIDES = (('Allegiance(Myself,EVILCUTOFF)', '[EVILCUTOFF]', '[GOODCUTOFF]'),
+         ('Allegiance(Myself,GOODCUTOFF)', '[GOODCUTOFF]', '[EVILCUTOFF]'))   # (test, own side, enemies' side)
+
+
+def nth_enemy(n):
+    return f'{NTH[n - 1]}EnemyOf(Myself)'
+
+
+def picked_targets():
+    """Tactics 1 and 2, in priority order: [(triggers, the enemy, [counter actions])]. Each use is its own
+    non-Continue block (attack_blocks, the cast loop), never a target variable set by an always-matching Continue
+    block: GemRB's pass returns at the first matching block when it is the last-run one and the creature is busy
+    (GameScript::Update), so such a head block would stall the whole script while the creature attacks or casts."""
+    out = []
+    for n in range(1, len(NTH) + 1):
+        e = nth_enemy(n)
+        far = ['IncrementGlobal("DSTATK","GLOBAL",1)'] if n > 1 else []
+        out.append(([HARD_UP, f'Detect({e})', f'HPGT({e},0)', f'HPPercentLT({e},{WOUNDED_PCT})'], e,
+                    ['IncrementGlobal("DSTWND","GLOBAL",1)'] + far))
+    for n in range(1, len(NTH) + 1):
+        e = nth_enemy(n)
+        far = ['IncrementGlobal("DSTATK","GLOBAL",1)'] if n > 1 else []
+        out.append(([HIDEOUS, f'Detect({e})', f'Range({e},{CASTER_REACH})', f'OR({len(CASTER_CLASSES)})'] +
+                    [f'  LevelInClassGT({e},0,{c})' for c in CASTER_CLASSES], e,
+                    ['IncrementGlobal("DSTCST","GLOBAL",1)'] + far))
+    return out
+
+
+def retreat_blocks():
+    """Tactic 4: once, below RETREAT_PCT % HP with its side near, run from the nearest enemy for RETREAT_TIME s."""
+    out = [block([HIDEOUS, 'Global("DSFLED","LOCALS",0)', SEE_ENEMY, f'HPPercentLT(Myself,{RETREAT_PCT})', side,
+                  f'Range({own},{RETREAT_ALLIES})'],
+                 ['SetGlobal("DSFLED","LOCALS",1)', f'SetGlobalTimer("DSFLET","LOCALS",{RETREAT_TIME})',
+                  'IncrementGlobal("DSTFLE","GLOBAL",1)', 'Continue()']) for side, own, _ in SIDES]
+    out.append(block([HIDEOUS, 'Global("DSFLED","LOCALS",1)', 'GlobalTimerNotExpired("DSFLET","LOCALS")',
+                      'Exists(NearestEnemyOf(Myself))'],
+                     [f'RunAwayFrom(NearestEnemyOf(Myself),{RETREAT_TIME * 15})']))
+    return out
+
+
+def step_blocks(sids, game):
+    """Tactic 3: with a non-touch spell picked and an enemy close, step back STEP_TIME s before the cast."""
+    far = [s for s in sids if not touch(s, game)]
+    return [block([HARD_UP, 'Global("DSSTEP","LOCALS",0)', f'Range(NearestEnemyOf(Myself),{STEP_RANGE})',
+                   f'OR({len(far)})'] + [f'  Global("DSPICK","LOCALS",{s})' for s in far],
+                  ['SetGlobal("DSSTEP","LOCALS",1)', f'SetGlobalTimer("DSSTPT","LOCALS",{STEP_TIME})',
+                   'IncrementGlobal("DSTSTP","GLOBAL",1)', 'Continue()']),
+            block([HARD_UP, 'Global("DSSTEP","LOCALS",1)', 'GlobalTimerNotExpired("DSSTPT","LOCALS")',
+                   'GlobalGT("DSPICK","LOCALS",0)', SEE_ENEMY],
+                  [f'RunAwayFrom(NearestEnemyOf(Myself),{STEP_TIME * 15})'])]
+
+
+def cast_actions(s, who, extra=()):
+    """The cast; `extra` (tactic counters) runs first, the rest after the cast as before."""
+    return [*extra, 'StopMoving()', f'SpellRES("{res(s)}",{who})', 'SetGlobal("DSPICK","LOCALS",0)',
+            'SetGlobal("DSSTEP","LOCALS",0)', f'IncrementGlobal("DSC{s:03d}","GLOBAL",1)']
+
+
+def aimed_cast_blocks(s, game):
+    """Tactic 5 for area spell s (Hideous): the nearest of the 5 nearest enemies with 2, else 1, of its side in reach."""
+    n_reach, out = area_reach(s, game), []
+    for near in ('SecondNearest({})', '{}'):
+        for n in range(1, len(NTH) + 1):
+            e = nth_enemy(n)
+            for side, _, foes in SIDES:
+                out.append(block([HIDEOUS, f'Global("DSPICK","LOCALS",{s})', side, f'Detect({e})',
+                                  f'!Range({e},{n_reach})', f'NextTriggerObject({e})',
+                                  f'Range({near.format(foes)},{n_reach})', f'NextTriggerObject({e})',
+                                  f'!Range(NearestEnemyOf(Myself),{n_reach})'],
+                                 cast_actions(s, e, ['IncrementGlobal("DSTAIM","GLOBAL",1)'])))
+    return out
 
 
 def out_path(game='ds1'):
@@ -324,6 +427,7 @@ def baf(game='ds1'):
     gate = PARTY_GATE if game == 'ds2' else []
     if game == 'ds2':
         out += heal_blocks()
+    out += retreat_blocks()
     # an OR of the castable spells, not HaveAnySpells() (works since GemRB #2632): creatures also memorise spells
     # this pick never casts (DS1 Cause Disease, weight 0; DS2 heals and weight-0 spells, in 26 of 34 DS2 casters),
     # and once only those are left HaveAnySpells() stays true, so this block would rerun every round with nothing
@@ -339,18 +443,26 @@ def baf(game='ds1'):
             cond.append(f'Range({enemy},{TOUCH_RANGE})')
         for aim in area_conds(s, game):
             out.append(block(cond + aim, [f'SetGlobalRandom("{roll(s)}","GLOBAL",1,{w[s]},1)', 'Continue()']))
+            # tactic 6: on Hideous the score is the weight itself (the most a roll can give)
+            out.append(block([HIDEOUS] + cond + aim, [f'SetGlobal("{roll(s)}","GLOBAL",{w[s] + 1})', 'Continue()']))
     for i, s in enumerate(sids):
         cond = ['Global("DSROLL","LOCALS",1)', f'GlobalGT("{roll(s)}","GLOBAL",{floor})']
         cond += [f'GlobalsGT("{roll(s)}","{roll(t)}")' for t in sids[:i]]
         cond += [f'!GlobalsLT("{roll(s)}","{roll(t)}")' for t in sids[i + 1:]]
         out.append(block(cond, [f'SetGlobal("DSPICK","LOCALS",{s})', 'Continue()']))
     out.append(block(['Global("DSROLL","LOCALS",1)'], ['SetGlobal("DSROLL","LOCALS",0)']))
+    out += step_blocks(sids, game)
     for s in sids:
-        out.append(block([SEE_ENEMY, f'Global("DSPICK","LOCALS",{s})'],
-                         ['StopMoving()', f'SpellRES("{res(s)}",{enemy})', 'SetGlobal("DSPICK","LOCALS",0)',
-                          f'IncrementGlobal("DSC{s:03d}","GLOBAL",1)']))
+        if area_reach(s, game):
+            out += aimed_cast_blocks(s, game)
+        elif not touch(s, game):            # tactics 1 and 2: the picked target
+            for conds, e, count in picked_targets():
+                out.append(block([f'Global("DSPICK","LOCALS",{s})'] + conds, cast_actions(s, e, count)))
+        out.append(block([SEE_ENEMY, f'Global("DSPICK","LOCALS",{s})'], cast_actions(s, enemy)))
     if game == 'ds1':
         out += psi_blocks(sids)
+    for conds, e, count in picked_targets():
+        out.append(block(gate + conds, count + [f'Attack({e})']))   # counters first: Attack never ends
     out.append(block(gate + [SEE_ENEMY], [f'Attack({enemy})']))
     out += faction_blocks(gate)
     return '\n'.join(out)
@@ -439,15 +551,31 @@ def selftest():
     for game in ('ds1', 'ds2'):
         text = baf(game)
         heals = len(HEAL_TIERS) * 2 * (1 + HEAL_ALLIES) * len(DS2_HEALS) if game == 'ds2' else 0
-        assert text.count(' SpellRES(') == len(castable(game)) + heals
         psi_touch = sum(p in PSI_TOUCH for r in creature_spells.PSI_SETS.values() for p in set(r)) if game == 'ds1' else 0
         areas = [area_reach(s, game) for s in castable(game) if area_reach(s, game)]
-        # an area spell's reach can equal TOUCH_RANGE (Flame Strike's 4): its first aim block has that Range too
+        single = [s for s in castable(game) if not touch(s, game) and not area_reach(s, game)]
+        # tactics: 2 tiers x 5 targets x 2 sides aimed casts per area spell, 2 picks x 5 targets per single-target one
+        assert text.count(' SpellRES(') == len(castable(game)) + heals + 20 * len(areas) + 10 * len(single)
+        # an area spell's reach can equal TOUCH_RANGE (Flame Strike's 4): its first aim block has that Range too;\n        # each roll block has a tactic-6 copy
         assert text.count(f'  Range(NearestEnemyOf(Myself),{TOUCH_RANGE})') == \
-            sum(touch(s, game) for s in castable(game)) + psi_touch + areas.count(TOUCH_RANGE)
-        assert text.count('NextTriggerObject(NearestEnemyOf(Myself))') == 2 * len(areas) and \
-            text.count('!Range(SecondNearestEnemyOf(Myself),') == len(areas)
+            2 * sum(touch(s, game) for s in castable(game)) + psi_touch + 2 * areas.count(TOUCH_RANGE)
+        # area_conds: 2 NextTriggerObject and 1 !Range(SecondNearest..) per area spell, twice (the tactic-6 copy of each roll\n        # block); aimed casts: 8 and 4
+        assert text.count('NextTriggerObject(NearestEnemyOf(Myself))') == 12 * len(areas) and \
+            text.count('!Range(SecondNearestEnemyOf(Myself),') == 6 * len(areas)
         assert not any(touch(s, game) and area_reach(s, game) for s in castable(game))
+        # Easy and Balanced: every block that reads or sets a tactic variable is Difficulty-gated
+        for b in text.split('END\n'):
+            if any(v in b for v in ('DSTWND', 'DSTCST', 'DSFLED', 'DSSTPT', 'DSTAIM', 'DSTATK')) or \
+                    ('SetGlobal("DSR' in b and 'SetGlobalRandom' not in b and ',0)' not in b):
+                assert HARD_UP in b or HIDEOUS in b, b
+        assert text.count(f'"DSPICK","LOCALS",{castable(game)[0]})') >= 2
+        # tactic 6: with every score at weight + 1, the P blocks pick the heaviest spell (the earliest on a tie)
+        w, sids = weights(game), castable(game)
+        for have in ([9, 19, 28, 46, 59], [9, 19]) if game == 'ds1' else ([9, 54, 37, 29],):
+            v = {s: w[s] + 1 if s in have else 0 for s in sids}
+            got = [s for i, s in enumerate(sids) if v[s] > (2 if game == 'ds2' else 0) and
+                   all(v[s] > v[t] for t in sids[:i]) and all(v[s] >= v[t] for t in sids[i + 1:])]
+            assert got == [max(have, key=lambda s: (w[s], -sids.index(s)))], (game, have, got)
     assert 'DSSP098' not in baf('ds1') and 'SpellRES("DSSP195",NearestEnemyOf' not in baf('ds2')
     assert 'SpellRES("DSSP143",NearestEnemyOf(Myself))' in baf('ds2') and 'DSSP195' not in baf('ds1')
     assert set(DS2_ORDER) == {s for st in sets for s in st} == set(DS2_WEIGHTS), 'DS2 sets vs DS2_WEIGHTS'

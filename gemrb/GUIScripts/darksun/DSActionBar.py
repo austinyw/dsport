@@ -24,7 +24,8 @@ from ie_restype import RES_BAM
 
 BASE = 100                    # the bar's control ids in MSGWIN
 BOX_BASE = 120                # the slot box under a labelled button i (DSUIMix.LabelledBox): BOX_BASE + i
-ABIL_ID, ABIL_ALIAS = 79, "DSABIL"
+ABIL_ALIAS = "DSABIL"
+ABIL_ID = DSUIMix.WINDOW_IDS[ABIL_ALIAS]
 ICON, GAP, COLS, ROWS = 68, 6, 5, 2
 PAD = DSUIMix.RIM
 W = COLS * ICON + (COLS - 1) * GAP + PAD          # 364: the grid plus the panel's right rim
