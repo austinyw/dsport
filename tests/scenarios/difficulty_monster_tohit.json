@@ -1,6 +1,6 @@
 {
   "name": "difficulty_monster_tohit",
-  "about": "Difficulty raises monster to-hit (difficulty-monster-tohit-build, tools/difficulty.py): every monster CRE runs DSDIFF (race script slot), which applies an opcode 54 SPL for the current level and removes it when the level changes. Chaero (DS41, D1RG1D): against Balanced (slider 2, CORE) his to-hit is -1 at Easy (slider 0 and 1), +1 at Hard (3) and +3 at Hideous (4), and it follows the slider both ways. GemRB keeps DS to-hit as THAC0 (reverse to-hit), so GetCombatDetails' ToHitStats Generic drops by the bonus: the steps compare Balanced minus the current value. The port's difflvls.2da DMG row is -10/-10/0/+25/+50 %. difficulty-default-level: a new game starts at slider 2 with Suppress Extra Difficulty Damage off (so the DMG row applies), and the DS SetupHP rolls PC HP dice at slider 2 where GemRB's gives the maximum.",
+  "about": "Difficulty raises monster to-hit (difficulty-monster-tohit-build, tools/difficulty.py): every monster CRE runs DSDIFF (race script slot), which applies an opcode 54 SPL for the current level and removes it when the level changes. Chaero (DS41, D1RG1D): against Balanced (slider 2, CORE) his to-hit is -3 at Story (slider 0, task difficulty-story-mode), -1 at Easy (1), +1 at Hard (3) and +3 at Hideous (4), and it follows the slider both ways. GemRB keeps DS to-hit as THAC0 (reverse to-hit), so GetCombatDetails' ToHitStats Generic drops by the bonus: the steps compare Balanced minus the current value. The port's difflvls.2da DMG row is -10/-10/0/+25/+50 %. difficulty-default-level: a new game starts at slider 2 with Suppress Extra Difficulty Damage off (so the DMG row applies), and the DS SetupHP rolls PC HP dice at slider 2 where GemRB's gives the maximum.",
   "start": {
     "area": "D1RG1D",
     "pos": [2620, 2388],
@@ -20,13 +20,13 @@
     {"py": "GemRB.SetVar('Difficulty Level', 4)", "time": 2500},
     {"py": "import DSHarness\nv = DSHarness._tohit_base - DSHarness._tohit()\nassert v == 3, 'Hideous: to-hit %+d, want +3' % v"},
     {"py": "GemRB.SetVar('Difficulty Level', 0)", "time": 2500},
-    {"py": "import DSHarness\nv = DSHarness._tohit_base - DSHarness._tohit()\nassert v == -1, 'Easy (EASY): to-hit %+d, want -1' % v"},
+    {"py": "import DSHarness\nv = DSHarness._tohit_base - DSHarness._tohit()\nassert v == -3, 'Story (EASY): to-hit %+d, want -3' % v"},
     {"py": "GemRB.SetVar('Difficulty Level', 1)", "time": 2500},
     {"py": "import DSHarness\nv = DSHarness._tohit_base - DSHarness._tohit()\nassert v == -1, 'Easy (NORMAL): to-hit %+d, want -1' % v"},
     {"py": "GemRB.SetVar('Difficulty Level', 2)", "time": 2500},
     {"py": "import DSHarness\nv = DSHarness._tohit_base - DSHarness._tohit()\nassert v == 0, 'back to Balanced: to-hit %+d, want 0' % v"},
     {"py": "GemRB.SetVar('Difficulty Level', 3)", "time": 2500},
     {"py": "import DSHarness\nv = DSHarness._tohit_base - DSHarness._tohit()\nassert v == 1, 'Hard again: to-hit %+d, want +1' % v"},
-    {"py": "t = GemRB.LoadTable('difflvls')\nrow = [t.GetValue('DMG', c) for c in ('EASY', 'NORMAL', 'CORE', 'HARD', 'INSANE')]\nassert row == [-10, -10, 0, 25, 50], 'difflvls DMG %r' % row"}
+    {"py": "t = GemRB.LoadTable('difflvls')\nrow = [t.GetValue('DMG', c) for c in ('EASY', 'NORMAL', 'CORE', 'HARD', 'INSANE')]\nassert row == [-50, -10, 0, 25, 50], 'difflvls DMG %r' % row"}
   ]
 }
