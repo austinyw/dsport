@@ -3,7 +3,7 @@ type: task
 title: 'Area init: queued actions lost on the harness arrival (instant SetGlobals stick)'
 description: 'On the first arrival in D1RG1E the init block set its instant SetGlobals (DS_AREA, GN095 = 0) but its queued actions (IncrementGlobal, CreateCreature x6) never ran; rerunning the init in the settled area works. Harness artefact or real play bug?'
 status: draft
-task_state: in-progress
+task_state: done
 parent: gap-cond-engine-gnum
 priority: 3
 size: S
