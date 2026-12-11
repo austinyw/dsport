@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at 5b4fb503: **1395** untranslated GPL sites (-22 since ee340bfb); 473 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 347, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
+* **DS1** at 5cf55fd3: **1395** untranslated GPL sites (no change since 5b4fb503); 473 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 347, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
 * **DS2** at 5b4fb503: **4181** untranslated GPL sites (-50 since 1db444b4); 1052 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 761, condition: lnum[N] holds a value the engine computed 470.
-* **Progress**: 904 of 1119 tasks done (+33 done, +32 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **Progress**: 905 of 1121 tasks done (+34 done, +34 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -17,7 +17,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [ds2_shake still misses the ScreenShake log line about 1 gate run in 3](ds2-shake-log-race-residual.md) - The wait 1500 added by ds2-shake-log-race did not end the race: the lib runner reported PASS while the harness log check failed. (P3, S)
 * [GPL 56 not-in-sight handler: translate its GET_LOS exit](gpl56-get-los-exit.md) - GPL 56@0x0605 (the catch-up handler a follower like Mow arms with TL<oid> = 3) leaves out its `GET_LOS(gname[5], gname[6], 10) == 0` exit, so its x-column blocks match on every pass while the follower is out of range 18. (P3, M)
 * [Area init: queued actions lost on the harness arrival (instant SetGlobals stick)](init-queue-lost-on-arrival.md) - On the first arrival in D1RG1E the init block set its instant SetGlobals (DS_AREA, GN095 = 0) but its queued actions (IncrementGlobal, CreateCreature x6) never ran; rerunning the init in the settled area works. Harness artefact or real play bug? (P3, S)
-* [DS1: the other spell target filters (Hold/Charm Person, Dismissal, Haste/Slow sides)](ds1-spell-target-filters.md) - DSUN.EXE 80F5:1CF7 limits more spells than Hold Undead: Hold Person/Charm Person to races 1-7, Charm Person or Mammal also 12, Dismissal/Abjure race 14, Haste the caster side, Slow/Curse/Minor Malison the other side, Bless/Aid caster side with no enemy beside. The port applies them to anyone. (P4, M)
 * [DS2: share a handler tail between resume units (D2RG3E/3D/4400, DS438, DS562, D2RG32 BCS over 2 MB)](ds2-bcs-shared-tail-units.md) - DS438 (GPL 246 -> 245@0x04ed) has 138 resume units of ~34 blocks; each loop resume point re-walks the whole tail of GPL 245 with its splits. Cut at a join point that several units reach so the tail is one unit. (P4, M)
 * [DS2 travel: walking into an exit drops its dialog actions](ds2-exit-walk-in.md) - Walking into D2RG01 Exit0 (MoveToPoint) opens S0304D5A but transition 15's actions (LeaveAreaLUA, gflag[83], gnum[22]) never run and object 3508's encounter dialog S045D078 opens next; a click on the exit works. Find why and make walking in work, as in the original game. (P4, S)
 * [DS2 Exists("DS<oid>"[rect]) on a scenery object is always false](ds2-scenery-exists-rect.md) - Box tests on an object that is only an info point (no actor, e.g. 1002 in D2RG33: 83 Exists("DS1002"[2928.0.6144.4704]) lines) can never match, since no actor carries its name. Fold them with bafbuild.scenery_ids and the placement position, as the presence guard now is. (P4, S)
@@ -179,8 +178,14 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 ### ds1
 * [Translation gap: the remaining dialog cell tests (GETXY of other objects, computed bounds)](gap-cond-dialog-cell-rest.md) - After gap-cond-event-cell-dialogs, 64 DS1 TODO lines still compare gname[1]/[2]: cells read by GETXY of a non-party object (gname[8]/[12]) and bounds computed from lnum (gname[1] < lnum[0] - 1). (P5, M, from gap-cond-event-cell-dialogs)
 
+### ds2
+* [DS2: book target rules for Charm Person, Haste and Slow](ds2-spell-target-filters.md) - Give DS2 spells the book target rules ds1-spell-target-filters recorded: Charm Person (DSSP003) persons only (opcode 5 param1 = GENERAL 1, which actors.cre_general now writes for DS races 1-7), Haste (30) and Slow (37) the creatures in the area closest first, any side, instead of an allies circle and everyone. (P4, S, from ds1-spell-target-filters)
+
 ### upstream
 * [GemRB upstream: See(NearestEnemyOf(Myself)) is false for an invisible sender](upstream-see-myself-invisible.md) - GemRB's See() resolves its object with GA_NO_HIDDEN and the Myself filter applies it to the sender itself (ValidTarget, no checker), so an invisible creature loses Myself and See(NearestEnemyOf(Myself)) never fires. Check on stock BG2 and offer a fix if it reproduces. (P7, M, from creature-psionic-invisible-stall)
+
+### other
+* [DS1: which race-12 records are people (Charm/Hold Person)](ds1-race12-persons.md) - DS1 stores some people as race 12 (Slave, Worker, Guard 248, Wagon Guard, Slave Leaders, Drummer, Magera, Tribesman/Ssurran...). Check what each is (figure, manual, cluebook) and mark the humans/demihumans GENERAL 1 HUMANOID so Hold Person takes them. (P5, S, from ds1-spell-target-filters)
 
 ## Done
 
@@ -594,6 +599,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [Document the local GemRB repo at ..\gemrb](document-gemrb-repo.md) - Note in project/agent docs that the local GemRB git repo lives at ..\gemrb, where we can inspect upstream code when needed and stage commits to turn into MRs. (P4, S)
 * [DS1 exits: follow handler calls as DS2 does](ds1-exits-follow-calls.md) - exits.handler_teleport(follow=True) finds 28 more DS1 exits (handlers whose party TELEPORT sits past a branch or in a CALL_LOCAL); DS1 now uses it too: 78 exits. (P4, S)
 * [DS1: monster faction hostility, if DS1 has it (reuse the DS2 SPECIFIC mark)](ds1-faction-hostility.md) - DS2 groups fight each other (ds2-faction-infighting: SPECIFIC mark + DSCOMBAT faction blocks). Check whether DS1 has the same: rival groups in its allegiance bits (field 74) or DSUN.EXE, and scripted monster-vs-monster fights. If so, carry the DS2 mechanism over. (P4, M)
+* [DS1: the other spell target filters (Hold/Charm Person, Dismissal, Haste/Slow sides)](ds1-spell-target-filters.md) - DSUN.EXE 80F5:1CF7 limits more spells than Hold Undead: Hold Person/Charm Person to races 1-7, Charm Person or Mammal also 12, Dismissal/Abjure race 14, Haste the caster side, Slow/Curse/Minor Malison the other side, Bless/Aid caster side with no enemy beside. The port applies them to anyone. (P4, M)
 * [DS1 translator gaps: triage the groups no gap-* task covers](ds1-translator-gaps.md) - Group the DS1 todo reasons outside the eight groups that have tasks (region tail, the 470 script-dialog-only sites, the 23 CNF dialog blocks), file one task per gap worth fixing with its site count and an example, and fix the cheap ones. (P4, M)
 * [DS2 build: actor AI mind and door ids for DS2 objects](ds2-actor-mind-doors.md) - DS2 creatures all get mind 2 (DSCOMBAT) because no DS2 mind byte is known, and actors/doors use DS1 door id ranges on DS2 objects. Find both in the DS2 data. (P4, M)
 * [DS2 AI: heal and buff spells (Cure, Steal Breath) cast by combat script](ds2-ai-heal-ally.md) - DS2 DSCOMBAT casts only weighted spells at the nearest enemy. Cure Critical Wounds (weight 20) is left out, and Cure Serious Wounds 171 and Steal Breath 143 weigh 0 in DS2 DSUN.EXE, so DS2 pick never casts them. Find out whether DS2 has another AI path for heals, and port it if so. (P4, M)
