@@ -1,14 +1,19 @@
 {
   "name": "sprite3d_two_handed",
-  "about": "sprite3d-two-handed-hold: Player1 turns into the rendered figure (0x7F00, TYPE 6) and attacks with a polearm (DI01011, HB) and a staff (DI01019, QS), both two-handed in DS1 (IT1R 0x40), so GemRB plays the 2H slash A2 and jab A6, rendered as render_sprites.py attack2h / jab2h: the twohand_hb_* and twohand_qs_* shots must show both hands on the haft; the long sword (DI01012, S1, one-handed: A1, A5) is the control and must still swing in the right hand alone (twohand_s1_*). Facing south and west, mid-swing, the other PCs sent away (Player1 stood hidden behind them). Not in --all: it needs the rendered BAMs (render_sprites.py --body mpfb --gear sword,halberd,staff at least, sprite3d.py bam --prefix D3HM into build/sprite3d/bam before the build).",
+  "about": "sprite3d-two-handed-hold: Player1 (Torvak) turns into the rendered figure (0x7F00, TYPE 6) and really attacks a Dark Spider (Attack(), so GemRB's combat picks the attack sequence and its suffix from the equipped weapon's type) with a polearm (DI01011, HB) and a staff (DI01019, QS), both two-handed in DS1 (IT1R 0x40 -> IE_INV_ITEM_TWOHANDED, so weapon type 2H and the 2H suffixes A2 A4 A6, rendered as render_sprites.py attack2h / jab2h): the twohand_hb_* and twohand_qs_* shots must show both hands on the haft; the long sword (DI01012, S1, one-handed: A1 A3 A5) is the control and must still swing in the right hand alone (twohand_s1_*). The weapons are start items (CreateItem into the backpack) moved into the weapon slot by the inventory screen's own drag and drop (GemRB.DragItem / DropDraggedItem) and selected as the action bar does (SetEquippedQuickSlot). The spider and the party get 999 HP; the other PCs are sent away (Player1 stood hidden behind them). Not in --all: it needs the rendered BAMs (render_sprites.py --body mpfb --gear sword,halberd,staff at least, sprite3d.py bam --prefix D3HM into build/sprite3d/bam before the build).",
   "start": {
     "area": "D1RG1A",
     "pos": [
       2248,
       1650
+    ],
+    "items": [
+      "DI01011",
+      "DI01019",
+      "DI01012"
     ]
   },
-  "timeout": 120,
+  "timeout": 150,
   "steps": [
     {
       "until": "Global(\"DS_AREA\",\"GLOBAL\",1026)",
@@ -61,212 +66,278 @@
       "label": "Player1 uses the rendered animation"
     },
     {
-      "py": "n = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    if GemRB.GetSlotType(s)['Type'] & 5 and GemRB.GetSlotItem(1, s):\n        GemRB.RemoveItem(1, s)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI01011', w)\nGemRB.SetEquippedQuickSlot(1, 0)",
-      "label": "polearm (HB) alone in the first weapon slot"
+      "py": "from ie_stats import *\nfor pc in range(1, GemRB.GetPartySize() + 1):\n    GemRB.SetPlayerStat(pc, IE_MAXHITPOINTS, 999)\n    GemRB.SetPlayerStat(pc, IE_HITPOINTS, 999)\nGemRB.ExecuteString('CreateCreatureObjectOffset(\"D1C00054\",Player1,[-220.0])', 1)",
+      "time": 1000,
+      "label": "party 999 HP; a Dark Spider (DS54) spawned west of Player1 (south of it, the spider is drawn over Player1)"
+    },
+    {
+      "expect": "Exists(\"DS54\")",
+      "label": "the spider is there"
+    },
+    {
+      "py": "import DSHarness\nfrom ie_stats import IE_MAXHITPOINTS\nGemRB.SetPlayerStat(DSHarness.SpeakerID('DS54'), IE_MAXHITPOINTS, 999)",
+      "label": "the spider's max HP 999"
+    },
+    {
+      "wait": 300
+    },
+    {
+      "py": "import DSHarness\nfrom ie_stats import IE_HITPOINTS\nGemRB.SetPlayerStat(DSHarness.SpeakerID('DS54'), IE_HITPOINTS, 999)",
+      "label": "the spider's HP 999 (it lives through every weapon)"
+    },
+    {
+      "py": "res = 'DI01011'\nn = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    it = GemRB.GetSlotItem(1, s)\n    if it and (GemRB.GetSlotType(s)['Type'] > 0 and GemRB.GetSlotType(s)['Type'] & 5 or s == w):\n        GemRB.DragItem(1, s, it['ItemResRef'])\n        r = GemRB.DropDraggedItem(1, -3)\n        assert r == 2, ('weapon/shield to the backpack', s, it['ItemResRef'], r)\nsrc = [s for s in range(n) if GemRB.GetSlotType(s)['Type'] == -1 and GemRB.GetSlotItem(1, s) and GemRB.GetSlotItem(1, s)['ItemResRef'].upper() == res]\nassert src, (res, 'not in the backpack', [(s, GemRB.GetSlotType(s)['Type'], GemRB.GetSlotItem(1, s)['ItemResRef']) for s in range(n) if GemRB.GetSlotItem(1, s)])\nGemRB.DragItem(1, src[0], res)\nr = GemRB.DropDraggedItem(1, w)\nassert r == 2, ('backpack to the weapon slot', r)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "the polearm (HB): dragged from the backpack into the first weapon slot and selected"
     },
     {
       "expect": "HasItemEquiped(\"DI01011\",Player1)",
-      "label": "polearm (HB) is equipped"
+      "label": "the polearm (HB) is the equipped weapon"
     },
     {
-      "do": "SetSequence(7)"
+      "py": "from ie_stats import IE_PROFICIENCY2HANDED\nd = GemRB.GetCombatDetails(1, 0)\nprint('DI01011 combat details: slot', d['Slot'], 'style', d['Style'])\nassert d['Slot'] != 10, 'Player1 fights with its fist'\nassert (d['Style'] % 1000 == IE_PROFICIENCY2HANDED) == True, d['Style']",
+      "label": "GemRB rates the polearm (HB) two-handed melee (IE_INV_ITEM_TWOHANDED: weapon type 2H, attack suffixes A2 A4 A6)"
     },
     {
-      "wait": 500
+      "do": "Attack(\"DS54\")",
+      "who": 1
     },
     {
-      "do": "Face(0)"
+      "wait": 1200
     },
     {
-      "wait": 400
+      "shot": "twohand_hb_attack1"
     },
     {
-      "do": "SetSequence(0)"
+      "wait": 100
     },
     {
-      "shot": "twohand_hb_slash_s"
+      "shot": "twohand_hb_attack2"
     },
     {
-      "do": "SetSequence(7)"
+      "wait": 100
     },
     {
-      "wait": 700
+      "shot": "twohand_hb_attack3"
     },
     {
-      "do": "SetSequence(13)"
+      "wait": 100
     },
     {
-      "shot": "twohand_hb_jab_s"
+      "shot": "twohand_hb_attack4"
     },
     {
-      "do": "SetSequence(7)"
+      "wait": 100
     },
     {
-      "wait": 500
+      "shot": "twohand_hb_attack5"
     },
     {
-      "do": "Face(4)"
+      "wait": 100
     },
     {
-      "wait": 400
+      "shot": "twohand_hb_attack6"
     },
     {
-      "do": "SetSequence(0)"
+      "wait": 100
     },
     {
-      "shot": "twohand_hb_slash_w"
+      "shot": "twohand_hb_attack7"
     },
     {
-      "do": "SetSequence(7)"
+      "wait": 100
     },
     {
-      "wait": 700
+      "shot": "twohand_hb_attack8"
     },
     {
-      "do": "SetSequence(13)"
+      "wait": 3000
     },
     {
-      "shot": "twohand_hb_jab_w"
+      "combat": {
+        "attacker": "Torvak",
+        "target": "Dark Spider",
+        "min_count": 1
+      },
+      "label": "Player1 has made 1+ attack rolls on the spider (the combat log; the polearm (HB) after 0)"
     },
     {
-      "py": "n = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    if GemRB.GetSlotType(s)['Type'] & 5 and GemRB.GetSlotItem(1, s):\n        GemRB.RemoveItem(1, s)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI01019', w)\nGemRB.SetEquippedQuickSlot(1, 0)",
-      "label": "staff (QS) alone in the first weapon slot"
+      "py": "GemRB.ClearActions(1)",
+      "label": "Player1 stops attacking"
+    },
+    {
+      "wait": 6000
+    },
+    {
+      "py": "res = 'DI01019'\nn = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    it = GemRB.GetSlotItem(1, s)\n    if it and (GemRB.GetSlotType(s)['Type'] > 0 and GemRB.GetSlotType(s)['Type'] & 5 or s == w):\n        GemRB.DragItem(1, s, it['ItemResRef'])\n        r = GemRB.DropDraggedItem(1, -3)\n        assert r == 2, ('weapon/shield to the backpack', s, it['ItemResRef'], r)\nsrc = [s for s in range(n) if GemRB.GetSlotType(s)['Type'] == -1 and GemRB.GetSlotItem(1, s) and GemRB.GetSlotItem(1, s)['ItemResRef'].upper() == res]\nassert src, (res, 'not in the backpack', [(s, GemRB.GetSlotType(s)['Type'], GemRB.GetSlotItem(1, s)['ItemResRef']) for s in range(n) if GemRB.GetSlotItem(1, s)])\nGemRB.DragItem(1, src[0], res)\nr = GemRB.DropDraggedItem(1, w)\nassert r == 2, ('backpack to the weapon slot', r)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "the staff (QS): dragged from the backpack into the first weapon slot and selected"
     },
     {
       "expect": "HasItemEquiped(\"DI01019\",Player1)",
-      "label": "staff (QS) is equipped"
+      "label": "the staff (QS) is the equipped weapon"
     },
     {
-      "do": "SetSequence(7)"
+      "py": "from ie_stats import IE_PROFICIENCY2HANDED\nd = GemRB.GetCombatDetails(1, 0)\nprint('DI01019 combat details: slot', d['Slot'], 'style', d['Style'])\nassert d['Slot'] != 10, 'Player1 fights with its fist'\nassert (d['Style'] % 1000 == IE_PROFICIENCY2HANDED) == True, d['Style']",
+      "label": "GemRB rates the staff (QS) two-handed melee (IE_INV_ITEM_TWOHANDED: weapon type 2H, attack suffixes A2 A4 A6)"
     },
     {
-      "wait": 500
+      "do": "Attack(\"DS54\")",
+      "who": 1
     },
     {
-      "do": "Face(0)"
+      "wait": 250
     },
     {
-      "wait": 400
+      "shot": "twohand_qs_attack1"
     },
     {
-      "do": "SetSequence(0)"
+      "wait": 100
     },
     {
-      "shot": "twohand_qs_slash_s"
+      "shot": "twohand_qs_attack2"
     },
     {
-      "do": "SetSequence(7)"
+      "wait": 100
     },
     {
-      "wait": 700
+      "shot": "twohand_qs_attack3"
     },
     {
-      "do": "SetSequence(13)"
+      "wait": 100
     },
     {
-      "shot": "twohand_qs_jab_s"
+      "shot": "twohand_qs_attack4"
     },
     {
-      "do": "SetSequence(7)"
+      "wait": 100
     },
     {
-      "wait": 500
+      "shot": "twohand_qs_attack5"
     },
     {
-      "do": "Face(4)"
+      "wait": 100
     },
     {
-      "wait": 400
+      "shot": "twohand_qs_attack6"
     },
     {
-      "do": "SetSequence(0)"
+      "wait": 100
     },
     {
-      "shot": "twohand_qs_slash_w"
+      "shot": "twohand_qs_attack7"
     },
     {
-      "do": "SetSequence(7)"
+      "wait": 100
     },
     {
-      "wait": 700
+      "shot": "twohand_qs_attack8"
     },
     {
-      "do": "SetSequence(13)"
+      "wait": 3000
     },
     {
-      "shot": "twohand_qs_jab_w"
+      "combat": {
+        "attacker": "Torvak",
+        "target": "Dark Spider",
+        "min_count": 2
+      },
+      "label": "Player1 has made 2+ attack rolls on the spider (the combat log; the staff (QS) after 1)"
     },
     {
-      "py": "n = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    if GemRB.GetSlotType(s)['Type'] & 5 and GemRB.GetSlotItem(1, s):\n        GemRB.RemoveItem(1, s)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI01012', w)\nGemRB.SetEquippedQuickSlot(1, 0)",
-      "label": "long sword (S1), one-handed: unchanged alone in the first weapon slot"
+      "py": "GemRB.ClearActions(1)",
+      "label": "Player1 stops attacking"
+    },
+    {
+      "wait": 6000
+    },
+    {
+      "py": "res = 'DI01012'\nn = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    it = GemRB.GetSlotItem(1, s)\n    if it and (GemRB.GetSlotType(s)['Type'] > 0 and GemRB.GetSlotType(s)['Type'] & 5 or s == w):\n        GemRB.DragItem(1, s, it['ItemResRef'])\n        r = GemRB.DropDraggedItem(1, -3)\n        assert r == 2, ('weapon/shield to the backpack', s, it['ItemResRef'], r)\nsrc = [s for s in range(n) if GemRB.GetSlotType(s)['Type'] == -1 and GemRB.GetSlotItem(1, s) and GemRB.GetSlotItem(1, s)['ItemResRef'].upper() == res]\nassert src, (res, 'not in the backpack', [(s, GemRB.GetSlotType(s)['Type'], GemRB.GetSlotItem(1, s)['ItemResRef']) for s in range(n) if GemRB.GetSlotItem(1, s)])\nGemRB.DragItem(1, src[0], res)\nr = GemRB.DropDraggedItem(1, w)\nassert r == 2, ('backpack to the weapon slot', r)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "the long sword (S1): dragged from the backpack into the first weapon slot and selected"
     },
     {
       "expect": "HasItemEquiped(\"DI01012\",Player1)",
-      "label": "long sword (S1), one-handed: unchanged is equipped"
+      "label": "the long sword (S1) is the equipped weapon"
     },
     {
-      "do": "SetSequence(7)"
+      "py": "from ie_stats import IE_PROFICIENCY2HANDED\nd = GemRB.GetCombatDetails(1, 0)\nprint('DI01012 combat details: slot', d['Slot'], 'style', d['Style'])\nassert d['Slot'] != 10, 'Player1 fights with its fist'\nassert (d['Style'] % 1000 == IE_PROFICIENCY2HANDED) == False, d['Style']",
+      "label": "GemRB rates the long sword (S1) one-handed (weapon type 1H, attack suffixes A1 A3 A5)"
     },
     {
-      "wait": 500
+      "do": "Attack(\"DS54\")",
+      "who": 1
     },
     {
-      "do": "Face(0)"
+      "wait": 250
     },
     {
-      "wait": 400
+      "shot": "twohand_s1_attack1"
     },
     {
-      "do": "SetSequence(0)"
+      "wait": 100
     },
     {
-      "shot": "twohand_s1_slash_s"
+      "shot": "twohand_s1_attack2"
     },
     {
-      "do": "SetSequence(7)"
+      "wait": 100
     },
     {
-      "wait": 700
+      "shot": "twohand_s1_attack3"
     },
     {
-      "do": "SetSequence(13)"
+      "wait": 100
     },
     {
-      "shot": "twohand_s1_jab_s"
+      "shot": "twohand_s1_attack4"
     },
     {
-      "do": "SetSequence(7)"
+      "wait": 100
     },
     {
-      "wait": 500
+      "shot": "twohand_s1_attack5"
     },
     {
-      "do": "Face(4)"
+      "wait": 100
     },
     {
-      "wait": 400
+      "shot": "twohand_s1_attack6"
     },
     {
-      "do": "SetSequence(0)"
+      "wait": 100
     },
     {
-      "shot": "twohand_s1_slash_w"
+      "shot": "twohand_s1_attack7"
     },
     {
-      "do": "SetSequence(7)"
+      "wait": 100
     },
     {
-      "wait": 700
+      "shot": "twohand_s1_attack8"
     },
     {
-      "do": "SetSequence(13)"
+      "wait": 3000
     },
     {
-      "shot": "twohand_s1_jab_w"
+      "combat": {
+        "attacker": "Torvak",
+        "target": "Dark Spider",
+        "min_count": 3
+      },
+      "label": "Player1 has made 3+ attack rolls on the spider (the combat log; the long sword (S1) after 2)"
+    },
+    {
+      "py": "GemRB.ClearActions(1)",
+      "label": "Player1 stops attacking"
+    },
+    {
+      "wait": 6000
+    },
+    {
+      "expect": "HPGT(\"DS54\",0)",
+      "label": "the spider is still alive"
     },
     {
       "no_log": "Couldn't create animationfactory",
-      "label": "every stance has its BAM"
+      "label": "every stance and attack suffix has its BAM"
     }
   ]
 }
