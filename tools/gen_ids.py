@@ -103,6 +103,9 @@ def triggers():
 # unhardcoded/shared/gemtrig.ids over trigger.ids, so every code here must either be free there or carry the
 # same trigger: HPLost* take gemtrig's 0x4117-0x4119 (0x40E0 is its NextTriggerObject, which shadowed HPLost).
 EXTRA_TRIGGERS = [
+    # gemtrig's own code (EE 0x4100 also works since GemRB #2616, on ship-install): the next trigger runs with
+    # this object as its Sender. DSCOMBAT tests who stands near its target with it (creature-spell-area-score)
+    '0x40E0 NextTriggerObject(O:Object*)',
     '0x4117 HPLost(O:Object*,I:Hit Points*)',
     '0x4118 HPLostGT(O:Object*,I:Hit Points*)',
     '0x4119 HPLostLT(O:Object*,I:Hit Points*)',
