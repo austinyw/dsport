@@ -3,7 +3,7 @@ type: task
 title: 'DS2 mid-game FLI cinematics: 2.FLI-4.FLI (REQUEST 6) with CD tracks 38-40'
 description: 'Play DS2''s mid-game movies 2.FLI-4.FLI with their CD audio tracks 38-40 where REQUEST 6 asks for them (GPL200, GPL124, GPL1); unblocks ds2-ending-cinematic. User choice 2026-12-07 (was: area transition progression cinematics).'
 status: draft
-task_state: open
+task_state: done
 verify: [ds2_fli_movie]
 priority: 7
 size: M
@@ -24,7 +24,7 @@ Play `2.FLI`-`4.FLI` with CD tracks 38-40 where GPL `REQUEST(6, who, n)` asks fo
 - The three `REQUEST 6` sites translate (no TODO) to a movie that plays the FLI with its track; a DS2 scenario plays one through the script action to its end.
 
 ## Result (2026-12-10)
-Done. `tools/fli2mve.py` re-encodes `2.FLI`-`4.FLI` as 8-bit Interplay MVEs (640x400, opcodes 0x0/0xC/0xE, palette per change) that stock GemRB's MVEPlayer plays from the game's `movies/`; `mvesnd.2da` plays CD tracks 38-40 beside them (`D2FLS<n>.ogg`). The translator maps DS2 `REQUEST(6, who, n)` to `StartMovie("D2FLI<n>")`: all three GPL sites translate (DS66.baf 2, D2RG4400.baf 3 in its 279 branch copies, D2RG4203/DS415 4), 0 CINEMATIC TODOs left. Evidence: ffmpeg decodes all 373 frames of D2FLI2.mve within 3/255 of the FLI (2x, 6-bit palette rounding); scenario `ds2_fli_movie` plays D2FLI4 through `StartMovie` to its end (37 s, movie found in Movies, D2FLS4.ogg in Override), proved (main FAIL 1/5, this build PASS 5/5). The animation is stretched over its track (assumption; follow-up [ds2-fli-frame-timing](/tasks/ds2-fli-frame-timing.md)). Not checked by eye or ear on a visible screen.
+Done. `tools/fli2mve.py` re-encodes `2.FLI`-`4.FLI` as 8-bit Interplay MVEs (640x400, opcodes 0x0/0xC/0xE, palette per change) that stock GemRB's MVEPlayer plays from the game's `movies/`; `mvesnd.2da` plays CD tracks 38-40 beside them (`D2FLS<n>.ogg`). The translator maps DS2 `REQUEST(6, who, n)` to `StartMovie("D2FLI<n>")`: all three GPL sites translate (DS66.baf 2, D2RG4400.baf 3 in its 279 branch copies, D2RG4203/DS415 4), 0 CINEMATIC TODOs left. Evidence: ffmpeg decodes all 373 frames of D2FLI2.mve within 3/255 of the FLI (2x, 6-bit palette rounding); scenario `ds2_fli_movie` (reworked after verifier fail 1) lets the game start the movie: Player1 walks into D2RG42's Move14 region, whose translated D2RG4203 script sets GF003 and runs `StartMovie("D2FLI4")`; the engine-set `D2FLI4` variable is 1 and walk + movie took 39 s (track 40 ~34 s), movie found in Movies, D2FLS4.ogg in Override; proved (main FAIL 4/7 expects, this build PASS 7/7). The animation is stretched over its track (assumption; follow-up [ds2-fli-frame-timing](/tasks/ds2-fli-frame-timing.md)). Not checked by eye or ear on a visible screen.
 
 ## Original goal (2026-11-29, superseded)
 In Dark Sun 2, replace the repeated area-transition voicelines and static transition image with small cinematics that play only once at specific story/progression intervals instead of firing constantly on every area transition.
