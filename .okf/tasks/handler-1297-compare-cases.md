@@ -31,4 +31,4 @@ generated:
 Without it the arena's later waves and the companions' return to region 10 never happen.
 
 ## Done when
-A scenario with gnum[49] = 2 sees the wave-2 clones and object 75 back in D1RG0A; `harness.py --all` passes.
+A scenario with gnum[49] = 2 sees the wave-2 clones and object 75 back in D1RG0A; `storage_return_cross_area` drives that real return (GPL 62@0x1328) instead of its `py` step that runs the same actions; `harness.py --all` passes.

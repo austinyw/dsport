@@ -32,12 +32,14 @@ generated:
 Without it those objects never reappear where the story expects them (object 75 in region 10).
 
 ## Done when
-A scenario for object 75's return to D1RG0A passes and `harness.py --all` passes.
+A scenario for object 75's return to D1RG0A passes and `harness.py --all` passes. Object 75's real return (GPL 62@0x1328) is not in the build until [handler-1297-compare-cases](/tasks/handler-1297-compare-cases.md) lands, so until then the scenario's return step runs the translator's actions for that site; switching it to the real site is part of that task (amended after verifier fail 1, 2026-12-10).
 
 ## Result
 **Result (agent, 2026-12-10):** a storage TELEPORT of a returning object is now `ActionOverride(obj,MakeGlobal())` + `ActionOverride(obj,Deactivate(Myself))` (`actions.py` TELEPORT): the hidden actor is a global NPC, which GemRB's `GetScriptableFromObject` finds from any area (`FindNPC`). Every return of a returning object is `Activate` + `MoveGlobal` (also into the script's own area: `JumpToPoint` would keep the actor on the map it was stored in). Scenario `storage_return_cross_area`: Uskuye (75) stored by the D1RG1F init, the party in D1RG0A, the return's actions bring him there; `--prove`: main's game FAIL 3/5, this build PASS 5/5. `storage_return` still passes (3/3).
 - Step 1 (list): in area BAFs the storage/return pairs are same-area (0B, 29) or have the return in a dialog (area unknown at build time: 1297 stored by D1RG09 exits, returned to D1RG1E by the region-29 dialog G134004E; 28, 32, 144, 192 and others are returned by dialogs too), so the fix is global rather than per site.
 - GPL 62@0x1328 itself (and 0x1303 for 19) is not in the build: handler 3 of object 1297 never translates COMPARE(gnum[49]) cases 2/3. The return there is of the arena helper CLONE'd at 0x0698 in D1RG0A, not of the D1RG1F original. Filed [handler-1297-compare-cases](/tasks/handler-1297-compare-cases.md) (proposed). The scenario's return step therefore runs the translator's actions for that site with `ExecuteString` (the storage is the real init path).
+- TODO sites (`todo_summary.py`): DS1 1491 before (main, verifier's run) → 1491 after (this worktree); delta 0.
+- Verifier fail 1 answered (2026-12-10): no stored-object return in the build runs from another area. A scan of every dialog `Activate("DSn")` + `MoveGlobal` whose object is placed outside the dialog's region found 27 rows: G134004E (1297), S00387F0 (87) and S162822A/S193* (140, 144, 38; placed nowhere and never stored). G134004E's speaker is Hototo (DS198), created only in D1RG09 by S133EA01, the same area as Sensor1297, so its return is same-area and passes on main too (it cannot show this fix). S00387F0's return branch needs `InMyArea("DS87")` + `IsActive("DS87")` in D1RG2A, so it moves an active follower, not a stored one. "Done when" now says object 75's real return waits on handler-1297-compare-cases.
 - Edge: the hide now lands when the object runs its own queue (same tick or the next; after a dialog that freezes scripts).
 
 ## Verifier
