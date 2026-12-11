@@ -3,7 +3,7 @@ type: task
 title: 'Art: user installs ComfyUI + SDXL locally for the painted-area trial'
 description: 'The user installs ComfyUI portable with SDXL, ControlNet (Tile, Depth/Lineart) and IP-Adapter (about 12 GB, under D:\Downloads\gemrb\) as the img2img method that repaints extracted DS area BMPs in the painted Infinity Engine style.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 9
 size: S
 depends_on: []
@@ -34,6 +34,12 @@ The user installs these themselves (under `D:\Downloads\gemrb\`, outside the rep
 - Doors and animated tiles: paint the open/closed door states and water frames together (or paint once and mask), so they match.
 - Light maps and height maps are still derived from the originals, not the painted images.
 - Batch: export the approved graph as workflow JSON; a `tools/` script sends each area to ComfyUI's local HTTP API. Outputs are committed or shipped as an optional art pack (players never run diffusion).
+
+## Installed (user, 2026-12-11)
+- ComfyUI portable (NVIDIA build) at `D:\Downloads\gemrb\ComfyUI_windows_portable\`, port 8188 (`http://127.0.0.1:8188`). Start it from its own folder (`cd` there, then `.\run_nvidia_gpu.bat`, or double-click): the .bat uses relative paths.
+- Models under `ComfyUI\models\`: `checkpoints\sd_xl_base_1.0.safetensors`; `controlnet\controlnet-union-sdxl-1.0.safetensors` (xinsir union: tile, depth, lineart and more in one model, so no separate Tile/Depth files); `ipadapter\ip-adapter_sdxl_vit-h.safetensors`; `clip_vision\CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors` (h94 image encoder, renamed for IPAdapter_plus).
+- Custom nodes (git clones in `custom_nodes\`, requirements installed with `python_embeded`): `ComfyUI_IPAdapter_plus`, `comfyui_controlnet_aux`, `ComfyUI_UltimateSDUpscale`; all import cleanly (`user\comfyui.log`). A `comfyui-manager` clone is there too but its UI is hidden in this ComfyUI version (built-in Manager needs `--enable-manager`); not needed.
+- The default workflow (Z-Image Turbo) asks for 19 GB of missing models: not needed, ignore.
 
 ## Done when
 The user installed it and gave the paths (then [art-painted-reimagine](/tasks/art-painted-reimagine.md) runs the one-area trial with this method), or dropped the idea (then that task is rejected or rethought).
