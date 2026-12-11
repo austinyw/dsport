@@ -5,7 +5,7 @@ CRE names go through strings.tra: build() writes the CRE with no name, name_sour
 import json, os, re, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-import creature_spells, difficulty, doors, gpl, items, rules, spells, sprites, paths
+import creature_spells, difficulty, doors, dscombat, gpl, items, rules, spells, sprites, paths
 from ie import formats as F
 from vendor.ds1_parsers import rdff_entries
 from translate.actions import mind_script     # the AI script for the DS mind (combat record +0x1E)
@@ -441,7 +441,9 @@ class ActorBuilder:
         self.psi_scripts[name] = (
             '// DS1 psionic pool init (tools/actors.py psi_script; DSCOMBAT spends it, tools/dscombat.py)\n'
             f'IF\n  Global("DSPSET","LOCALS",0)\nTHEN\n  RESPONSE #100\n    SetGlobal("DSPSET","LOCALS",{s})\n'
-            f'    SetGlobal("DSPSP","LOCALS",{psp})\n    Continue()\nEND\n')
+            f'    SetGlobal("DSPSP","LOCALS",{psp})\n    Continue()\nEND\n'
+            '// the power check of the power DSCOMBAT drew (dscombat.psi_check_blocks)\n'
+            + '\n'.join(dscombat.psi_check_blocks(s)))
         return name
 
     def write_psi_scripts(self, baf_dir):

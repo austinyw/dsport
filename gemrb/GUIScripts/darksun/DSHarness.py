@@ -982,6 +982,8 @@ def PinRandom():
 	# DSPsionics' power check (a fail readies a power's fail variant and pays half): the scenario's "psi_check"
 	# (default 1 = every check passes; 2 = every check fails; 0 = rolled) keeps casts and spellbooks fixed
 	GemRB.SetVar("DSPsiCheck", int(S["sc"].get("psi_check", 1)))
+	# the monsters' check (DSCOMBAT draw + the DSPI init script's check blocks, tools/dscombat.py) reads GLOBAL DSPSFORCE
+	GemRB.SetGlobal("DSPSFORCE", "GLOBAL", int(S["sc"].get("psi_check", 1)))
 
 
 def Eval(lines):
