@@ -278,7 +278,8 @@ def ext_header(kind, location, rng, sides, dice, thac0, dmg_bonus, dmg_type, lau
                icon=b'', proj=None):
     """Extended header (0x38 bytes)."""
     if proj is None:
-        proj = 1 if kind == 1 else 2                         # 1 = no projectile, 2 = arrow
+        # 1 = no projectile; a missile fires the port's weapon projectile (projectl.ids value + 1), not row 1
+        proj = 1 if kind == 1 else spells.WEAPON_PRO[1] + 1
     h = struct.pack('<BBBB8sBBHBBBBhBBBBhHHHHHIH', kind, 0, location, 0, icon, 1 if kind != 4 else 1, 0,
                     max(1, rng), launcher, 0, 0, 0, thac0, sides, 0, dice, 0, dmg_bonus, dmg_type, nfeat, ifeat,
                     0, 0, flags, proj)
