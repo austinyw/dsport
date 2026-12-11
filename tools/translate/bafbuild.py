@@ -48,7 +48,7 @@ JOIN_FROM = 400_000     # InitBuilder.pick_joins: estimated BCS bytes of a handl
 JOIN_MAX = 10           # ... joins tried per handler (each kept one costs its paths a tick)
 JOIN_GAIN = 0.9         # ... a join is kept only when the estimate drops below this share of the best so far
 JOIN_BIG = 600_000      # ... while the best estimate is above this, JOIN_BIG_GAIN and up to JOIN_BIG_MAX tries
-JOIN_BIG_GAIN = 0.97    #     (D2RG3E's init: each of its best joins saves 3-10%, none 10% after the first)
+JOIN_BIG_GAIN = 0.985   #     (D2RG3E's init: after its first joins most save 1-3%)
 JOIN_BIG_MAX = 40
 INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
           'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
@@ -308,7 +308,7 @@ class InitBuilder:
             new_dlg = len(set(getattr(self.ctx, 'script_dialogs', ())) - dialogs)
             if os.environ.get('DS_JOIN_LOG'):
                 print(f'  join try {key[0].strip()}{key[1]}@{addr:#06x} at {p[0][0].strip()}{p[0][1]}@{p[1]:#06x} '
-                      f'depth {len(p[2])}: {best[0]} -> {est}, todo {new_todo:+d}, new dialogs {new_dlg}', flush=True)
+                      f'depth {len(p[2]) if len(p) > 2 else "any"}: {best[0]} -> {est}, todo {new_todo:+d}, new dialogs {new_dlg}', flush=True)
             if est < best[0] * (JOIN_BIG_GAIN if big else JOIN_GAIN) and new_todo <= 0 and not new_dlg:
                 kept = self.joins
                 best = (est, units, self.todo[ntodo:], self.moves[nmoves:], self.ctx_snapshot(), self.visits,
@@ -340,6 +340,12 @@ class InitBuilder:
     def pick_join(visits, below, skip):
         """The point a join saves the most at: the estimated bytes of the blocks below it, times 1 - 1/visits."""
         gain = {p: b * (1 - 1 / visits[p]) for p, b in below.items() if visits[p] >= 2 and p not in skip}
+        # a (chunk key, address) group joins that point under every call stack at once (GPL 196's runner
+        # subroutines are called from several sites, 245 <-> 256 recurse): one try instead of one per stack
+        groups, size = collections.Counter(), collections.Counter()
+        for p, g in gain.items():
+            groups[p[:2]] += g; size[p[:2]] += 1
+        gain.update((q, g) for q, g in groups.items() if size[q] >= 2 and q not in skip)
         return max(gain, key=lambda p: (gain[p], repr(p))) if gain else None
 
     def join_points(self, key):
@@ -473,9 +479,10 @@ class InitBuilder:
         f = C.simplify(path)
         if f != ('const', False):
             self.paths.append((f, C.order_actions(actions) + ([CONTINUE] if cont else [])))
-            cost = 300 + 128 * len(actions)               # pick_join: what the points this path passed have below
-            for p in set(self.trail):
-                self.below[p] += cost
+            if self.trail:                                # pick_join: what the points this path passed have below
+                cost = bcs_estimate(self.paths[-1:])      # (its triggers too: DS2 conditions are wide)
+                for p in set(self.trail):
+                    self.below[p] += cost
 
     PREFIX = '\x00prefix '                            # + id: a placeholder for a shared prefix's actions
 
@@ -817,7 +824,7 @@ class InitBuilder:
                 break
             if self.side_ret is None and addr in self.join_points(key):
                 p = (key, addr, stack)
-                if p in self.joins and (steps > 1 or depth) and not any('DestroySelf' in a for a in actions):
+                if (p in self.joins or p[:2] in self.joins) and (steps > 1 or depth) and not any('DestroySelf' in a for a in actions):
                     return self.cut(key, addr, stack, env, path, actions, 'join')   # build_units
                 self.trail.append(p); self.visits[p] += 1
             ins = ch.ins[k]; nxt = addr + ins.size; n = ins.name; cid = self.cid(key)
