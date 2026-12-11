@@ -307,6 +307,11 @@ class InitBuilder:
             if self.owner is not None:
                 # USEWITH: gname[8] (OTHER) is the target object (GPL 137@0x01e8 SET_OTHER(gname[8]))
                 C.set_register(env0, C.REG_OTHER, f'"{C.obj_script_name(self.owner)}"', self.owner)
+        elif getattr(self, 'other_is_owner', False) and self.owner is not None:
+            # object triggers (USE/LOOK/ATTACK/PICKUP): before the handler runs, DSUN.EXE puts the target in
+            # 37B7:0003 = gname[8] (yuan-ti dsun-exe-reference "Trigger lists"); GPL 124@0x0e35 SET_OTHER(gname[8])
+            # then switches on gname[12] over the 15 objects the handler is registered on
+            C.set_register(env0, C.REG_OTHER, f'"{C.obj_script_name(self.owner)}"', self.owner)
         if self.click_owner is not None:
             env0['_click_owner'] = self.click_owner
             if getattr(self, 'click_gname7', False):
@@ -1762,6 +1767,7 @@ def pickup_detectors(a, oid):
     out.append(blk([f'Global("{pk}","GLOBAL",1)', f'Global("{tp}","GLOBAL",0)'], [f'SetGlobal("{pk}","GLOBAL",0)']))
     return '\n'.join(out)
 CLICK_ORDER = 'UK'                             # clickable objects: USE first, LOOK if no USE handler is set
+OBJECT_TRIGGERS = 'UKAP'                       # USE, LOOK, ATTACK, PICKUP: the EXE's object match (gname[8] = target)
 INFO_USEPOINT = 0x400                          # ARE info-point flag (_TRAP_USEPOINT; gemrb.ini HasNoNPCFlag=1)
 CLICK_ARRIVE = ('WalkedToTrigger([ANYONE])', 'ObjectActionListEmpty(LastTrigger)', 'Range(LastTrigger,5)')
 
@@ -2648,6 +2654,7 @@ def translate_inits(ctx, regions, src_dir):
                             host=eff_host, owner=oid, pc=f'P{letter}{oid}_{i + 1}',
                             click_owner=oid if click else None)
             h.click_gname7 = bool(click) and letter in CLICK_ORDER    # LOOK/USE: gname[7] is the clicked object
+            h.other_is_owner = letter in OBJECT_TRIGGERS              # gname[8] is the object too (build_units)
             # USEWITH registered with the item first (actions._register): gname[7] is the item used
             h.usewith_item = rng if letter == 'W' and getattr(ctx, 'usewith_first', {}).get((oid, ch, off, rng)) == rng \
                 else None

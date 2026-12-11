@@ -85,6 +85,9 @@ def _evnt(data: bytes) -> bytes:
     return evnt
 
 
+ZERO_DUR_HOLD = int(2 * XMI_HZ)  # longest a duration-0 XMIDI note is held (parse_xmi, xmi_events)
+
+
 def parse_xmi(data: bytes) -> dict:
     """Parse a DS1 XMI chunk (FORM XDIR / CAT XMID / FORM XMID / EVNT) into notes, branches, and loops.
 
@@ -101,6 +104,8 @@ def parse_xmi(data: bytes) -> dict:
     branches = []       # (branch_id, tick)
     loops = []          # (start_tick, end_tick)
     loop_stack = []
+    keyed = {}          # (ch, note) -> ticks of its strikes and offs, for duration-0 notes
+    zero = []           # indexes into notes of duration-0 note-ons
 
     tick = 0
     pos = 0
@@ -130,8 +135,14 @@ def parse_xmi(data: bytes) -> dict:
             if hi == 0x90:
                 note, vel = evnt[pos], evnt[pos + 1]; pos += 2
                 dur, pos = _read_vlq(evnt, pos)
-                if vel > 0 and dur > 0:
+                if vel > 0:
                     eff_vol = (vol[ch] * expr[ch]) / (127.0 * 127.0)
+                    k = keyed.setdefault((ch, note), [])
+                    k.append(tick)
+                    if dur > 0:
+                        k.append(tick + dur)
+                    else:
+                        zero.append(len(notes))
                     notes.append((tick, dur, ch, note, vel, prog[ch], eff_vol, bend[ch], modw[ch]))
             elif hi == 0xC0:
                 prog[ch] = evnt[pos]; pos += 1
@@ -157,8 +168,18 @@ def parse_xmi(data: bytes) -> dict:
             elif hi == 0xE0:
                 lo, msb = evnt[pos], evnt[pos + 1]; pos += 2
                 bend[ch] = (((msb << 7) | lo) - 8192) * (2.0 / 8192.0)
-            elif hi in (0x80, 0xA0):
+            elif hi == 0x80:
+                keyed.setdefault((ch, evnt[pos]), []).append(tick)
                 pos += 2
+            elif hi == 0xA0:
+                pos += 2
+
+    # Duration-0 notes are real hits (drums, accents): hold each until its key's next strike or off on
+    # that channel, at most ZERO_DUR_HOLD ticks, the rule xmi_events uses for the General MIDI route.
+    for i in zero:
+        nt = notes[i]
+        end = min([nt[0] + ZERO_DUR_HOLD, *(t for t in keyed[(nt[2], nt[3])] if t > nt[0])])
+        notes[i] = (nt[0], end - nt[0]) + nt[2:]
 
     # Deduplicate branch markers by branch id (keep first occurrence)
     seen_b = {}
@@ -512,7 +533,6 @@ GM_TAIL_S = 3.0          # rendered past a slice's end: note releases plus the l
 _SMF_DIVISION = 60       # ticks per quarter; at 500000 us per quarter this is XMI_HZ (120 ticks/s)
 _XMI_CC = range(110, 121)   # XMIDI's own controllers (loops, branches, callbacks): no GM meaning
 _RESET_CC = (1, 11, 64, 65, 66, 67)   # what controller 121 (reset all controllers) clears in GM
-ZERO_DUR_HOLD = int(2 * XMI_HZ)  # longest a duration-0 XMIDI note is held (xmi_events)
 
 
 def xmi_events(data: bytes):

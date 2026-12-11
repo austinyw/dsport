@@ -4,7 +4,8 @@
   "start": {
     "area": "D1RG28",
     "pos": [1908, 3560],
-    "globals": {"GF481": 1, "GF434": 0}
+    "pre_globals": {"GF481": 1},
+    "globals": {"GF481": 1, "GF434": 0, "TL63": 2}
   },
   "timeout": 90,
   "steps": [
