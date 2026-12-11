@@ -3,7 +3,7 @@ type: task
 title: 'Creature AI rolls only spells in range and steps back before casting'
 description: 'DS TrySpells: roll only spells whose target is in the spell''s range, and a caster within StepBackRange of its target steps back first. Both can be written in BAF with Range from the caster.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: creature-spell-area-score
 priority: 7
 size: M
