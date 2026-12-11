@@ -51,7 +51,8 @@ ANIM_TYPE = 6
 # rendered gear item (render_sprites.py GEAR) -> ITM animation code (0x22, tools/items.py ANIM_CODE); GemRB loads
 # its overlay as WP<size><code><suffix>[E] (GetMHREquipmentRef; size: the avatars.2da SIZE column), same cycles
 GEAR = {'sword': 'S1', 'shortsword': 'SS', 'dagger': 'DD', 'axe': 'AX', 'mace': 'MC', 'spear': 'SP',
-        'halberd': 'HB', 'staff': 'QS', 'bow': 'BW', 'crossbow': 'CB', 'sling': 'SL', 'shield': 'D3', 'helmet': 'H1'}
+        'halberd': 'HB', 'staff': 'QS', 'bow': 'BW', 'crossbow': 'CB', 'sling': 'SL', 'chatkcha': 'CK',
+        'shield': 'D3', 'helmet': 'H1'}
 # a render without a stance's own sequence (the pilot's six, or a --seq subset) reuses the nearest one
 FALLBACK = {'headturn': ('stand', 'fwd'), 'jab': ('attack', 'fwd'), 'shoot': ('attack', 'fwd'),
             'conjure': ('cast', 'fwd'), 'getup': ('die', 'rev'), 'sleep': ('die', 'last'), 'twitch': ('die', 'last')}

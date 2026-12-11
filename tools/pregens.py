@@ -389,12 +389,14 @@ def ds2_roster(charsave):
 NO_PSP_TEXT = 'Insufficient PSPs'      # DS1's message 0x612 (DSUN.EXE file 0x48f72 "Insufficient psps")
 # power records in each game's DSUN.EXE: (segment, record size); +1 cost, +2 maintenance (99 = none);
 # .okf/gameplay/psionics.md "Using a power". DS1: 3FB9:0000 + 8 x (id - 139). DS2 (ds2-psionic-costs): 3-byte
-# records at 426F:0000 (file 0x478F0), the same 34 costs and maintenances as DS1's
+# records at 426F:0000 (file 0x478F0), the same 34 costs and maintenances as DS1's. Byte +0 (both games, the same
+# 34 values): the power check's ability (low 3 bits, 0 Str .. 5 Cha) and signed modifier (high 5 bits)
 PSI_REC = {'ds1': (0x3FB9, 8), 'ds2': (0x426F, 3)}
 
 
 def psi_costs(game='ds1', exe=None):
-    """-> {power id: (cost, maintenance)} from `game`'s DSUN.EXE power records; maintenance 99 (none) -> -1.
+    """-> {power id: (cost, maintenance, check ability 0..5, check modifier)} from `game`'s DSUN.EXE power records;
+    maintenance 99 (none) -> -1.
     Enhanced Strength (154) and Domination (159, 160) cost by Str / the target's level: DSPsionics.py."""
     import creature_spells
     b = open(exe or creature_spells.exe_path(game == 'ds2'), 'rb').read()
@@ -402,9 +404,23 @@ def psi_costs(game='ds1', exe=None):
     base = struct.unpack_from('<H', b, 8)[0] * 16 + seg * 16
     out = {}
     for sid, *_ in PSI_LIST:
-        cost, maint = b[base + size * (sid - 139) + 1], b[base + size * (sid - 139) + 2]
-        out[sid] = (cost, -1 if maint == 99 else maint)
-    assert out[139] == (18, -1) and out[144] == (7, 5) and out[172] == (1, 0), out   # psionics.md table
+        score, cost, maint = b[base + size * (sid - 139):base + size * (sid - 139) + 3]
+        out[sid] = (cost, -1 if maint == 99 else maint, score & 7, ((score >> 3) ^ 16) - 16)
+    # psionics.md table: Detonate Con-3, Superior Invisibility Int-5, Thought Shield Wis-3
+    assert out[139] == (18, -1, 2, -3) and out[144] == (7, 5, 2, -3) and out[162][2:] == (3, -5) \
+        and out[172] == (1, 0, 4, -3), out
+    return out
+
+
+def psi_fail_spl(b):
+    """The power `b` (SPL bytes) without its effects: the ready copy DSPsionics.py gives a power whose next power
+    check fails (same name, icon, target and projectile; a failed check pays half and nothing happens)."""
+    s = bytearray(b)
+    ext, n = struct.unpack_from('<IH', s, 0x64)
+    for i in range(n):
+        struct.pack_into('<H', s, ext + 0x28 * i + 0x1E, 0)    # the ability's effect count
+    struct.pack_into('<H', s, 0x70, 0)                          # casting effects
+    return bytes(s)
     return out
 
 
@@ -454,10 +470,12 @@ def compile(src, ovr, template, strref, game='ds1'):
         spl_name = f'DSPS{sid}'
         nref = strref(name.title())
         dref = strref(desc)
-        open(os.path.join(ovr, spl_name + '.SPL'), 'wb').write(psi_spl(sid, nref, dref, game))
+        b = psi_spl(sid, nref, dref, game)
+        open(os.path.join(ovr, spl_name + '.SPL'), 'wb').write(b)
+        open(os.path.join(ovr, spl_name + 'F.SPL'), 'wb').write(psi_fail_spl(b))   # DSPsionics.py: a failed check
         psi_rows.append((name.replace(' ', '_'), [spl_name, nref, disc, dref, *costs[sid]]))
     open(os.path.join(ovr, 'DSPSION.2DA'), 'w', newline='\r\n').write(
-        rules._table(['SPL', 'NAME_REF', 'DISCIPLINE', 'DESC_REF', 'COST', 'MAINT'], psi_rows, '*'))
+        rules._table(['SPL', 'NAME_REF', 'DISCIPLINE', 'DESC_REF', 'COST', 'MAINT', 'ABILITY', 'MOD'], psi_rows, '*'))
     open(os.path.join(ovr, 'DSPSPOOL.2DA'), 'w', newline='\r\n').write(
         rules._table(['STRREF'], [('NO_PSP', [strref(NO_PSP_TEXT)])], '*'))
     open(os.path.join(ovr, 'DSPARTY.2DA'), 'w').write('\n'.join(prow) + '\n')
