@@ -210,6 +210,13 @@ HEAD_DS2 = '''//
 // (CombatCounterGT) or a PC in sight, as DS runs its AI only in combat (tools/dscombat.py PARTY_GATE).
 '''
 
+# GemRB's See() resolves its object with GA_NO_HIDDEN, and the Myself filter applies that flag to the creature
+# itself with no checker (Objects.cpp Myself, Actor::ValidTarget), so a creature made invisible loses its own
+# Myself: See(NearestEnemyOf(Myself)) stays false and its AI stops (creature-psionic-invisible-stall; Exists(),
+# Range() and See([PC]) still work). Detect() is the same test without that flag; NearestEnemyOf already skips
+# enemies the creature cannot see (DoObjectChecks: invisible, sanctuary), so a visible creature acts as before.
+SEE_ENEMY = 'Detect(NearestEnemyOf(Myself))'
+
 
 def out_path(game='ds1'):
     return OUT_DS2 if game == 'ds2' else OUT
@@ -228,7 +235,7 @@ def heal_blocks():
         for side, spec in sides:
             for who in ['Myself'] + [f'{f}({spec})' if f else spec for f in nth]:
                 for sid, lost in DS2_HEALS:
-                    out.append(block([f'HaveSpellRES("{res(sid)}")', side, 'See(NearestEnemyOf(Myself))',
+                    out.append(block([f'HaveSpellRES("{res(sid)}")', side, SEE_ENEMY,
                                       f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', f'HPGT({who},0)',
                                       f'HPPercentLT({who},{pct})', f'HPLostGT({who},{lost - 1})'],
                                      [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})',
@@ -287,14 +294,14 @@ def psi_blocks(sids):
     with the enemy in reach) if the pool pays its cost; SpellNoDecRES spends no memorised copy, the cost comes off
     DSPSP after the cast, and GLOBAL DSU<id> counts the uses, DSUSES all uses (scenarios). A draw that cannot be used is dropped."""
     enemy = 'NearestEnemyOf(Myself)'
-    out = [block([f'See({enemy})', f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', 'GlobalGT("DSPSET","LOCALS",0)']
+    out = [block([SEE_ENEMY, f'!GlobalTimerNotExpired("{TIMER}","LOCALS")', 'GlobalGT("DSPSET","LOCALS",0)']
                  + [f'!HaveSpellRES("{res(s)}")' for s in sids],
                  [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'SetGlobalRandom("DSPSI","LOCALS",1,10,1)'])]
     for s, row in sorted(creature_spells.PSI_SETS.items()):
         for p in sorted(set(row)):
             slots = [i + 2 for i, q in enumerate(row) if q == p]
             who = 'Myself' if p in PSI_SELF else enemy
-            cond = [f'Global("DSPSET","LOCALS",{s})', f'See({enemy})']
+            cond = [f'Global("DSPSET","LOCALS",{s})', SEE_ENEMY]
             cond += [f'Global("DSPSI","LOCALS",{slots[0]})'] if len(slots) == 1 else \
                 [f'OR({len(slots)})'] + [f'  Global("DSPSI","LOCALS",{v})' for v in slots]
             if p in PSI_TOUCH:
@@ -321,7 +328,7 @@ def baf(game='ds1'):
     # this pick never casts (DS1 Cause Disease, weight 0; DS2 heals and weight-0 spells, in 26 of 34 DS2 casters),
     # and once only those are left HaveAnySpells() stays true, so this block would rerun every round with nothing
     # to roll and reset the cast timer the psionic draw needs (dscombat-haveanyspells)
-    out.append(block(gate + [f'See({enemy})', f'!GlobalTimerNotExpired("{TIMER}","LOCALS")',
+    out.append(block(gate + [SEE_ENEMY, f'!GlobalTimerNotExpired("{TIMER}","LOCALS")',
                       f'OR({len(sids)})'] + [f'  HaveSpellRES("{res(s)}")' for s in sids],
                      [f'SetGlobalTimer("{TIMER}","LOCALS",{ROUND})', 'SetGlobal("DSPICK","LOCALS",0)']
                      + [f'SetGlobal("{roll(s)}","GLOBAL",0)' for s in sids]
@@ -339,12 +346,12 @@ def baf(game='ds1'):
         out.append(block(cond, [f'SetGlobal("DSPICK","LOCALS",{s})', 'Continue()']))
     out.append(block(['Global("DSROLL","LOCALS",1)'], ['SetGlobal("DSROLL","LOCALS",0)']))
     for s in sids:
-        out.append(block([f'See({enemy})', f'Global("DSPICK","LOCALS",{s})'],
+        out.append(block([SEE_ENEMY, f'Global("DSPICK","LOCALS",{s})'],
                          ['StopMoving()', f'SpellRES("{res(s)}",{enemy})', 'SetGlobal("DSPICK","LOCALS",0)',
                           f'IncrementGlobal("DSC{s:03d}","GLOBAL",1)']))
     if game == 'ds1':
         out += psi_blocks(sids)
-    out.append(block(gate + [f'See({enemy})'], [f'Attack({enemy})']))
+    out.append(block(gate + [SEE_ENEMY], [f'Attack({enemy})']))
     out += faction_blocks(gate)
     return '\n'.join(out)
 
