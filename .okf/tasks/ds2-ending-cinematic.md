@@ -3,7 +3,7 @@ type: task
 title: 'DS2: play 5.FLI with CD track 41 as the final cinematic'
 description: 'The original 1.10 has no in-game path to 5.FLI and its music (track 41). The user decided the DS2 port plays it as the ending cinematic, which is what its narration implies.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 7
 size: M
 depends_on: [/tasks/ds2-area-transition-cinematics.md]
