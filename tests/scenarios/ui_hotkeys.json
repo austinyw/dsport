@@ -136,8 +136,9 @@
       "label": "J runs the keymap's Journal"
     },
     {
-      "py": "import importlib.util\nassert importlib.util.find_spec('DSJournal') is None or GemRB.GetView('WIN_TOP'), 'journal not open'\nimport GUICommonWindows\nGUICommonWindows.CloseTopWindow()",
-      "label": "J opens the journal once DSJournal exists (ui-journal-window); until then it does nothing"
+      "py": "assert GemRB.GetView('WIN_JRNL'), 'journal not open'\nimport DSJournal\nDSJournal.Close()\nassert not GemRB.GetView('WIN_JRNL'), 'journal still open'",
+      "retry": 3000,
+      "label": "J opens the journal (DSJournal)"
     },
     {
       "key": "z",
