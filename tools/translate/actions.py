@@ -387,6 +387,25 @@ def _addsub(ins, env, chunk, sign, ctx=None):
             n, base = rl
             env[C.var_key(v, chunk)] = C.OPAQUE
             return [f'SetGlobalRandom("DSRND","GLOBAL",{base},{base + n - 1})', f'AddGlobals("{name}","DSRND")'], None
+    u = C.unwrap(amt)
+    if v[0] == 'var' and u[0] == 'var' and u[1] != 'gname' and tuple(u[:3]) != tuple(v[:3]):
+        # v +/-= w, both variables, w not known here (GPL 200@0x0ae4 `gnum[95] -= gnum[62]`, GPL 157@0x0c0f
+        # `lnum[0] += gnum[62]`): AddGlobals (BG2 action.ids 255) / GlobalSubGlobal (IWD2's, merged scopes)
+        name, src = C.var_name(v[1], v[2], chunk), C.var_name(u[1], u[2], chunk)
+        if name and src:
+            key = C.var_key(v, chunk)
+            cur, w = env.get(key), env.get(C.var_key(u, chunk))
+            # The IE global holds the sum only when both globals were written: a value known here may
+            # never have been stored (GPL 157@0x0c00 `lnum[0] = 0` then `lnum[0] += gnum[60]`), so store
+            # it first. A target or source the translation never wrote (GPL 157@0x0be3 `gnum[62] = SEARCH(..)`,
+            # OPAQUE) would make the global sum wrong: not expressible, as before (dialog_self_move).
+            unwritten = lambda x: x is C.OPAQUE or x is C.STALE or (isinstance(x, tuple) and x[:1] == ('bits',))
+            if not unwritten(cur) and not unwritten(w):
+                pre = [f'SetGlobal("{name}","GLOBAL",{cur})'] if isinstance(cur, int) and not isinstance(cur, bool) else []
+                env.pop(key, None)                    # a runtime value: later tests read the global
+                if sign == 1:
+                    return pre + [f'AddGlobals("{name}","{src}")'], None
+                return pre + [f'GlobalSubGlobal("{name}","GLOBAL","{src}","GLOBAL")'], None
     return [], 'arithmetic assignment not expressible'
 
 
@@ -613,11 +632,26 @@ def accum_effects(e, env, chunk, ctx):
         del walk                 # frees the function <-> closure cell cycle now (see core._clobber_walk)
 
 
+# DS1 REQUEST 20 (COUNT_CREATURES, `REQUEST(20, gname[8], 0, 0)`, always into gnum[95]/[85]) feeds the creature
+# cap: every test on it compares with 23..36 (`> 32` runs GPL 74@0x016a, which teleports every copy of a group
+# off the map, counting them in gnum[62]; `< 30` lets a spawn go ahead). GemRB has no creature cap, so the
+# count is taken as 0: below every cap, no culling, every spawn made (task gap-cond-engine-gnum).
+COUNT_CREATURES = 0
+
+
+def is_count_creatures(e):
+    """`REQUEST(20, gname[8], ..)` in DS1 (unwrapped expression)."""
+    return (C.GAME == 'ds1' and e[0] == 'call' and e[1].name == 'REQUEST' and len(e[1].args) > 1
+            and tuple(e[1].args[0]) == ('num', 20) and tuple(C.unwrap(e[1].args[1])[:3]) == ('var', 'gname', 8))
+
+
 def set_call(val, env, chunk, ctx):
     """SET v = CLONE(..): the copy is made (its actions, gname[8] = the copy) and v holds a value > 0 (GPL 47
     tests `lnum[1] > 0` after it; what exactly CLONE returns is unknown, 1 stands for "made").
     -> (static value, actions, todo reason) or None when `val` is no such call."""
     e = C.unwrap(val)
+    if is_count_creatures(e):
+        return COUNT_CREATURES, [], None
     if e[0] != 'call' or e[1].name != 'CLONE':
         return None
     acts, why = map_action(e[1], env, chunk, ctx)
@@ -775,15 +809,22 @@ def map_action(ins, env, chunk, ctx):
             if oid is not None:
                 # it comes back later (some TELEPORT moves it into a real region): hide it in place.
                 # GemRB Deactivate = Scriptable::Hide (not drawn, no scripts); Activate below brings it back.
-                return [f'Deactivate({w})'], None
+                # MakeGlobal first (Game::AddNPC): GetScriptableFromObject finds a global actor from any area
+                # (FindNPC), so a return run by another area's script or dialog reaches it. The object runs both
+                # itself, in order: a hidden actor may never run a MakeGlobal queued on it.
+                return _who_actions(w, 'MakeGlobal()') + _who_actions(w, 'Deactivate(Myself)'), None
             return [], 'TELEPORT to region 255 (storage) of an object that comes back later'
         if isinstance(r, int) and isinstance(tx, int) and isinstance(ty, int) and w and ctx.has_region(r):
             area, px, py = ctx.point(r, tx, ty)
             if w == 'Player1':
                 return [f'ActionOverride(Player{i},LeaveAreaLUA("{area}","",[{px}.{py}],0))' for i in range(1, 7)], None
             # an object a storage TELEPORT may have hidden (Deactivate above) is shown again first
-            show = [f'Activate({w})'] if owner_id(who, ctx, env) in ctx.returning else []
-            return show + (_who_actions(w, f'JumpToPoint([{px}.{py}])') if area == ctx.region_area(ctx.region) else
+            # and moved by MoveGlobal even into the script's own area: it may be stored in another area
+            # (JumpToPoint keeps an actor on its own map).
+            back = owner_id(who, ctx, env) in ctx.returning
+            show = [f'Activate({w})'] if back else []
+            return show + (_who_actions(w, f'JumpToPoint([{px}.{py}])')
+                           if area == ctx.region_area(ctx.region) and not back else
                            [f'MoveGlobal("{area}",{w},[{px}.{py}])']), None
         return [], 'teleport with computed/unknown destination'
     if n == 'CREATE_TALKTO_TRIGGER':
