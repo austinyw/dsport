@@ -488,17 +488,26 @@ class InitBuilder:
             cont = out[-1:] == [CONTINUE]
             return C.order_actions(out[:-1] if cont else out) + ([CONTINUE] if cont else [])
 
-        at = collections.defaultdict(list)
-        for pid, pos, f, acts, _, _ in self.prefixes:
-            if pid in good:
-                at[pos].append((C.simplify(f), expand(acts) + [CONTINUE]))
-        paths = []
-        for i, (f, acts) in enumerate(self.paths):
-            paths += at.pop(i, [])
-            paths.append((f, expand(acts) if any(a.startswith(self.PREFIX) for a in acts) else acts))
-        for i in sorted(at):
-            paths += at[i]
-        self.paths = [(f, acts) for f, acts in paths if f != ('const', False)]
+        def build():
+            at = collections.defaultdict(list)
+            for pid, pos, f, acts, _, _ in self.prefixes:
+                if pid in good:
+                    at[pos].append((C.simplify(f), expand(acts) + [CONTINUE]))
+            paths = []
+            for i, (f, acts) in enumerate(self.paths):
+                paths += at.pop(i, [])
+                paths.append((f, expand(acts) if any(a.startswith(self.PREFIX) for a in acts) else acts))
+            for i in sorted(at):
+                paths += at[i]
+            return [(f, acts) for f, acts in paths if f != ('const', False)]
+
+        shared = build() if good else None
+        good = set()
+        alone = build()
+        # the prefix blocks keep more paths apart and the paths left merge (OR-ed conditions) differently: keep
+        # them only when the unit's BCS estimate is smaller (DS562: BAF 1.28 -> 1.20 MB but BCS 2.62 -> 3.37 MB,
+        # the BAF saving was mostly TODO comments)
+        self.paths = shared if shared is not None and bcs_estimate(shared) < bcs_estimate(alone) else alone
 
     def side_next(self, key, end):
         """The ACCUM address of a plain IF (no ELSE, body without SIDE_STOP instructions) right after `end`
@@ -1123,6 +1132,26 @@ class InitBuilder:
                 self.note(key, ins, r[1], actions)
             return
         self.note(key, ins, 'assignment not expressible', actions)
+
+
+def bcs_estimate(paths):
+    """Rough BCS bytes of a unit's blocks (InitBuilder.resolve_prefixes): Continue() blocks stand alone, the
+    others merge (merge_paths); a trigger is ~83 bytes in a BCS, an action ~128, a block's guard and frame ~300."""
+    def triggers(f):
+        try:
+            t = C.to_triggers(f)
+        except C.Untranslatable:
+            return 2 * len(repr(f)) // 20
+        return len(t.split('\r\n')) if t else 0
+    from translate.instances import _is_deferrable
+    blocks = merge_paths([p for p in paths if p[1][-1:] != [CONTINUE]]) + \
+        [p for p in paths if p[1][-1:] == [CONTINUE]]
+
+    def action(a, cont):
+        # instances.py factors the deferrable actions of blocks without Continue() into a few atom blocks: there
+        # they cost next to nothing (DS562's repeated SetGlobal("AL<n>")/("FS<n>") lines)
+        return 0 if a.startswith('//') else 128 if cont or not _is_deferrable(a, ()) else 8
+    return sum(300 + 83 * triggers(f) + sum(action(a, acts[-1:] == [CONTINUE]) for a in acts) for f, acts in blocks)
 
 
 def merge_paths(paths):
