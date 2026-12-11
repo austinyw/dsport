@@ -79,7 +79,11 @@ EXTRA_ACTIONS = {400: 'RunToPoint(P:Point*)', 401: 'SetDialogueRange(I:Range*)',
                  409: 'BitGlobal(S:Name*,S:Area*,I:Value*,I:Mode*)',
                  # GemRB Deactivate (BG2 147; Actions.cpp: Scriptable::Hide): a TELEPORT to storage region 255
                  # of an object that comes back later (actions.map_action TELEPORT; Activate shows it again)
-                 410: 'Deactivate(O:Object*)'}
+                 410: 'Deactivate(O:Object*)',
+                 # GemRB GiveObjectGoldGlobal (IWD2; Actions.cpp): adds a variable's value to an actor's gold.
+                 # CHANGE_MONEY(var) funds the sender first, since GivePartyGoldGlobal run by an actor gives
+                 # at most that actor's gold (actions._money_computed)
+                 411: 'GiveObjectGoldGlobal(S:Name*,S:Area*,O:Object*)'}
 
 
 def triggers():
