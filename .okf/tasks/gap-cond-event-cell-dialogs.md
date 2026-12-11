@@ -28,3 +28,8 @@ generated:
 
 ## Done when
 The dialog cell and region TODOs shrink (before/after `todo_summary.py ds1` and `ds2`), a scenario covers a dialog cell test, and the suites pass.
+
+verify: [dialog_event_cell, dialog_event_cell_row]
+
+## Result
+Result (2026-12-11): dialog cell tests of the party (Player1 / LastTalkedToBy) read `DSC<X|Y>_<LT|GT|EQ>_<n>` globals that each area script keeps = `Exists(Player1[rect])` (`core._pos_cmp` with `C.DIALOG_CELLS`, `driver.note_cells`, `bafbuild.cell_blocks`); non-static `gname[4]` tests are `AreaCheckObject("<area>",Player1)`. DS1 sites 1417 → 1391 (`todo_summary.py ds1 --main` vs branch), `comparison (gname[1|2]` TODO lines 119 → 64, `gname[4] ==/!=` 12 → 0. DS2_RESULT. Scenarios `dialog_event_cell` / `dialog_event_cell_row` (D1RG28 worshipper, S1271761: "north." from row 74, "south." from row 67) proven FAIL on main / PASS here. Rest: [gap-cond-dialog-cell-rest](/tasks/gap-cond-dialog-cell-rest.md) (proposed). Doc: translator-internals.md "Event cell in dialogs".
