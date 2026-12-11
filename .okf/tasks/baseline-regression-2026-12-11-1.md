@@ -3,7 +3,7 @@ type: task
 title: 'DS1 baseline regression: count_creatures_cap, lever_guards, set_door now fail on main'
 description: 'main''s DS1 baseline lost 3 scenario(s) that passed before; merged since: art-style-spec, monster-defenses-ds2, portrait-column-hides-area-edge, art-upscale-trial, creature-spell-area-score, ds2-bcs-size-remaining, art-upscale-choice, psionics-pk-detonate-break-missile-stop, sprite3d-two-handed-hold, ds1-default-party-psionic-captures, ds1-canyon-edges-upside-down, installer-all-games.'
 status: draft
-task_state: needs-user
+task_state: open
 priority: 1
 size: S
 depends_on: []
@@ -61,6 +61,10 @@ little for a DS1 + DS2 rebuild while other workers also write. Freeing D: means 
 which is the user's call.
 Open question: free space on D: (and run fewer workers if builds keep hitting MemoryError), then rerun the gate in
 this worktree and set `task_state: done` once it prints "finish precheck passed".
+
+Reopened by the user (2026-12-11 09:10): D: has 117 GB free again (merged-PR GemRB builds removed from
+`gemrb-build`) and the workers were stopped. The worktree is gone: claim the task again, rebuild, rerun the gate,
+and set `task_state: done` once it passes.
 
 ## Done when
 - `tools/harness.py --all` on main passes every scenario listed above.
