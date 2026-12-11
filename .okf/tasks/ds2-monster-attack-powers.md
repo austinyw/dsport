@@ -3,7 +3,7 @@ type: task
 title: 'DS2 monster attack powers: breath, engulf and on-hit effects from the combat +0xE code'
 description: 'DS2.EXE maps the special-attack byte to innate MONS powers (drake breath, elemental engulf, mind blast, umber hulk confusion, on-hit paralysis/burning); give the DS2 CREs those powers.'
 status: draft
-task_state: in-progress
+task_state: done
 parent: ds2-special-defense-decode
 priority: 5
 size: M
