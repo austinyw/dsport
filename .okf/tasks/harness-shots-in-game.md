@@ -3,12 +3,13 @@ type: task
 title: 'Harness: take screenshots from inside GemRB on the dummy video driver'
 description: 'continue_shown and shots_differ (scenario store_window) are the last steps that need the hidden desktop: they compare PrintWindow screenshots. DSHarness already has ctypes on SDL2.dll; SDL_RenderReadPixels could write the frame itself.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 5
 size: S
 parent: harness-input-in-game
 touches: [gemrb/GUIScripts/darksun/DSHarness.py, tools/harness.py]
 tags: [harness, testing]
+verify: [store_window]
 generated:
   by: claude-code/claude-opus-5-5
   at: 2026-12-10T01:30:00Z
@@ -29,3 +30,6 @@ Low priority: it frees one scenario and the skipped `shot`s (which no expect rea
 
 ## Done when
 `store_window` passes on `--video dummy`, a dummy run's `shot` steps write PNGs, and the shots match a hidden-desktop run's by eye.
+
+## Result
+Done 2026-12-11. DSHarness `_Shot` reads the last presented frame with `SDL_RenderReadPixels` (ctypes, render target NULL) into `shots/<name>.bgra`; `harness.py game_shot` writes the PNG and feeds `shots_differ`; `PICTURE_STEPS` is empty. `store_window --video dummy`: PASS 5/5, 5 PNGs at 1280x720; they match a `DS_HARNESS_INPUT=window --video hidden` PrintWindow run's shots by eye (store_open, browse_end / browse_end_hidden checked).
