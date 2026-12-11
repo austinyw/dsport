@@ -3,7 +3,7 @@ type: task
 title: 'Monster psionics: power check, half cost on a fail, and the range test'
 description: 'DSCOMBAT pays a monster power in full and walks into range; DS rolls the power check (d20 <= score, rank 1; a fail pays half and does nothing) and uses the draw only if the target is already within the power range.'
 status: draft
-task_state: done
+task_state: open
 parent: creature-psionic-use
 priority: 6
 size: S
@@ -44,3 +44,9 @@ The scenario passes; all scenarios pass.
 Reopened by the user (2026-12-11 09:10): the gate failures came from the overnight full disk and memory pressure, and main has since merged the fix for the three DS1 scenarios (count_creatures_cap, lever_guards, set_door). Option (b): merge main, rerun `session.py gate creature-psionic-check-range --build` here, and set `task_state: done` once it passes. No quarantine and no --force.
 
 **Result (2026-12-11, after the reopen):** merged main (96c242ce); `session.py gate creature-psionic-check-range --build` passed for DS1 and DS2 and printed "finish precheck passed" (count_creatures_cap now passes on DS1).
+
+## Finish
+
+### Finish refusal 1 (2026-12-11)
+
+Reason: /index.md REFUSED conflict tools/actors.py REFUSED conflict tools/dscombat.py creature-psionic-check-range: merge conflict in .okf/tasks/index.md, tools/actors.py, tools/dscombat.py: aborted. In the worktree run `git merge main`, resolve, retest, commit, then finish again. Auto-merging .okf/tasks/index.md CONFLICT (content): Merge conflict in .okf/tasks/index.md Auto-merging tools/actors.py CONFLICT (content): Merge conflict in tools/actors.py Auto-merging tools/dscombat.py CONFLICT (content): Merge conflict in tools/dscombat.py Automatic merge failed; fix conflicts and then commit the result.
