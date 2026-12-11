@@ -3,7 +3,7 @@ type: task
 title: 'Monster psionics: power check, half cost on a fail, and the range test'
 description: 'DSCOMBAT pays a monster power in full and walks into range; DS rolls the power check (d20 <= score, rank 1; a fail pays half and does nothing) and uses the draw only if the target is already within the power range.'
 status: draft
-task_state: needs-user
+task_state: open
 parent: creature-psionic-use
 priority: 6
 size: S
@@ -40,3 +40,5 @@ The scenario passes; all scenarios pass.
 `session.py gate creature-psionic-check-range --build` (commit 33c51a3c): DS2 receipt PASS; DS1 receipt fails only on `count_creatures_cap` (expects 1/3: "GPL 200@0x05ad: count 0 + 6 spawned", "the gladiators (object 150) were created"; failed + rerun). That scenario already fails on main: `session.py start` printed BASELINE "failing on main: count_creatures_cap, ..." for game 2bb8e60c (this branch's fork). It is the needs-user task [baseline-regression-2026-12-11-1](/tasks/baseline-regression-2026-12-11-1.md), and this branch does not touch spawning or GPL counts. The other 17 of the 18 DS1 gate scenarios pass, the 3 psionic ones among them.
 - Tried: commit `count_creatures_cap` to `tests/quarantine.json`, naming baseline-regression-2026-12-11-1 (task-workflow.md "Flaky quarantine": a session or the user may). The auto-mode classifier refused that edit as undermining oversight, so the call is yours.
 - **Decide:** (a) quarantine `count_creatures_cap` on main (or let this branch do it), then rerun `session.py gate creature-psionic-check-range --build` in this worktree and finish; (b) fix baseline-regression-2026-12-11-1 first, then gate and finish this branch; or (c) `session.py finish creature-psionic-check-range --force "<reason>"` (only you may).
+
+Reopened by the user (2026-12-11 09:10): the gate failures came from the overnight full disk and memory pressure, and main has since merged the fix for the three DS1 scenarios (count_creatures_cap, lever_guards, set_door). Option (b): merge main, rerun `session.py gate creature-psionic-check-range --build` here, and set `task_state: done` once it passes. No quarantine and no --force.
