@@ -1,0 +1,35 @@
+---
+type: task
+title: 'Cap parallel Stage A build workers by free commit memory'
+description: 'Several build_ds2.py/build_game.py Stage A runs at once (8 pool workers of 0.8-1.8 GB each) exhaust the 96.7 GB commit limit and crash harness gemrb.exe runs with 0xC0000409.'
+status: draft
+task_state: proposed
+parent: ds2-windowed-c0000409-parallel-crash
+priority: 3
+size: S
+depends_on: []
+touches: [tools/build_game.py]
+tags: [build, flaky, memory, workers]
+generated:
+  by: claude-code/claude-opus-5-5
+  at: 2026-12-11T11:40:00Z
+---
+
+# Cap Stage A build workers by free commit
+
+**Opened (agent, 2026-12-11):** from [ds2-windowed-c0000409-parallel-crash](/tasks/ds2-windowed-c0000409-parallel-crash.md).
+
+## Context
+- `build_game.py:50-53` sets `BUILD_WORKERS = min(8, cpu_count // 4)` per build (DS2 uses it too). On 2026-12-11 at 11:24, 4 Stage A builds ran at once: each had a parent of ~2.5 GB plus 8 workers of 0.8-1.8 GB, about 50 GB in total, which left 10.5 GB of the 96.7 GB commit limit free.
+- System event 2004 (low virtual memory) fired 18 times on 12-11. Every time, ~2.8 GB `python.exe` build parents were the top consumers, and harness `gemrb.exe` runs (~630 MB each) died with 0xC0000409 within seconds of the events. The `MemoryError` in `dlgbuild.merge_alts` in pitfalls.md is likely the same cause.
+
+## Approach
+1. Before creating the pool, read free commit (`GlobalMemoryStatusEx`: `ullAvailPageFile`) and lower `BUILD_WORKERS` so that workers x ~1.8 GB plus a reserve (e.g. 16 GB for harness runs) fits. `DS_JOBS` still overrides.
+2. Or, as an alternative: add a machine-wide counting semaphore (a named Windows semaphore, or lock files in main's `work/`) that allows at most 2 Stage A pools at a time.
+3. Measure the peak per-worker size (the DS2 `merge_alts` step) and use it for the estimate.
+
+## Justification
+Every low-commit episode crashes random scenarios in other workers' gates (rerun minutes each, or a false gate failure) and can kill a build with `MemoryError`.
+
+## Done when
+With `workers.py -n 6` busy, no event 2004 is logged for a day, or a test run shows that 4 simultaneous builds keep free commit above the reserve.
