@@ -22,6 +22,8 @@ generated:
 ## Context
 - `build_game.pool_workers()` lowers each pool's worker count from the free commit seen when the pool opens (16 GB reserve, 2.0 GB per worker). Pool workers start at ~0.8 GB and grow to 2.1 GB over minutes, and the parent grows to 3.55 GB. Two or more builds that open their pools within that window each count the same free commit and can still run the machine out (on 2026-12-11, 6 DS2 builds of ~15 GB each left 8.4 GB free).
 
+- With only the per-pool cap, a short-memory DS2 build runs serially: Stage A took ~48 min at 1 worker against ~8 min at 8 (2026-12-11). Queueing pools to run at full width is likely faster overall than many serial builds.
+
 ## Approach
 1. Hold a named Windows semaphore (`CreateSemaphoreW`, e.g. `Local\dsport-build-pool`, count 2) for the life of each pool in `build_game.py` (both stages). A build that waits prints a line and keeps the serial fallback (e.g. run with 1 worker after a timeout instead of blocking forever).
 2. Keep `pool_workers()` as the per-pool cap; `DS_JOBS` skips both.
