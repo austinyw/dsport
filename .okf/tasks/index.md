@@ -6,9 +6,9 @@ Open and finished work. How to take one: [Task workflow](/project/task-workflow.
 
 Distinct GPL sites in main's build the translator could not express (`tools/todo_summary.py`; history in `work/todo-history.csv`).
 
-* **DS1** at ee340bfb: **1417** untranslated GPL sites (no change since 410e1d2b); 488 conditions assumed true, 347 bodies skipped. Biggest: condition: comparison (...) 369, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
-* **DS2** at 1db444b4: **4231** untranslated GPL sites (no change since a4a5d68e); 1079 conditions assumed true, 790 bodies skipped. Biggest: assignment not expressible 972, condition: comparison (...) 792, condition: lnum[N] holds a value the engine computed 469.
-* **Progress**: 899 of 1118 tasks done (+28 done, +31 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
+* **DS1** at 4d2d8d33: **1395** untranslated GPL sites (no change since 2bb8e60c); 473 conditions assumed true, 340 bodies skipped. Biggest: condition: comparison (...) 347, assignment not expressible 289, condition: lnum[N] holds a value the engine computed 142.
+* **DS2** at 2bb8e60c: **4181** untranslated GPL sites (no change since 79ebe9b5); 1052 conditions assumed true, 767 bodies skipped. Biggest: assignment not expressible 988, condition: comparison (...) 761, condition: lnum[N] holds a value the engine computed 470.
+* **Progress**: 898 of 1118 tasks done (+27 done, +31 filed since 2026-12-10); graph: `tools/progress.py`, then open `work/progress/index.html` ([Progress](/project/progress.md)).
 
 ## Ready (no open dependencies)
 
@@ -174,6 +174,7 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 
 ## Needs the user
 
+* [DS1 baseline regression: count_creatures_cap, lever_guards, set_door now fail on main](baseline-regression-2026-12-11-1.md) - main's DS1 baseline lost 3 scenario(s) that passed before; merged since: art-style-spec, monster-defenses-ds2, portrait-column-hides-area-edge, art-upscale-trial, creature-spell-area-score, ds2-bcs-size-remaining, art-upscale-choice, psionics-pk-detonate-break-missile-stop, sprite3d-two-handed-hold, ds1-default-party-psionic-captures, ds1-canyon-edges-upside-down, installer-all-games. (P1, S)
 * [Turn on dimmed dialog replies in the port once a GemRB release has it](ds-dim-spoken-choices-enable.md) - When a GemRB release contains the #1245 change (GUIEnhancements bit 128, TA_LB_SPOKEN), add the bit to the GUIEnhancements value build_game.write_cfgs writes and the TA_LB_SPOKEN row to our override colors.2da. (P4, S)
 * [Rendered sprites: put the BAMs in the build by the chosen route](sprite3d-build-route.md) - After the user picks Blender-as-optional-build-dependency or committed generated BAMs (sprite3d-build-integration), make the build include the rendered creature BAMs that way, so the pilot scenario no longer needs a manual render or sprite3d.py install. (P10, M)
 
@@ -200,7 +201,6 @@ Distinct GPL sites in main's build the translator could not express (`tools/todo
 * [DS1 baseline regression: chargen_rules now fails on main](baseline-regression-2026-12-09-1.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: finish-requires-done-state, combat-flank-backstab. (P1, S)
 * [DS1 baseline regression: psionics_psp_pool now fails on main](baseline-regression-2026-12-10-1.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: psionics-effects-psychometabolism, installer-fetch-gemrb. (P1, S)
 * [DS1 baseline regression: walk_jog_toggle now fails on main](baseline-regression-2026-12-10-2.md) - main's DS1 baseline lost 1 scenario(s) that passed before; merged since: baseline-regression-2026-12-10-1, ui-portrait-column, library-runner-creature-equipment, ds2-submap-table. (P1, S)
-* [DS1 baseline regression: count_creatures_cap, lever_guards, set_door now fail on main](baseline-regression-2026-12-11-1.md) - main's DS1 baseline lost 3 scenario(s) that passed before; merged since: art-style-spec, monster-defenses-ds2, portrait-column-hides-area-edge, art-upscale-trial, creature-spell-area-score, ds2-bcs-size-remaining, art-upscale-choice, psionics-pk-detonate-break-missile-stop, sprite3d-two-handed-hold, ds1-default-party-psionic-captures, ds1-canyon-edges-upside-down, installer-all-games. (P1, S)
 * [DS1 baseline regression: options_display, ui_spellbook_windows now fail on main](baseline-regression-2026-12-11-2.md) - main's DS1 baseline lost 2 scenario(s) that passed before; merged since: ui-hotkeys, ds1-default-party-uncaptured-books, ds-dim-spoken-choices-enable, ds1-hold-undead-only, music-gm-posix, area3d-kit. (P1, S)
 * [mainbuild: file a P1 task when a merge makes main's baseline lose a scenario](baseline-regression-task.md) - After a merge, when run_baseline finds a scenario failing that passed in the previous baseline, write a P1 task naming the merged slug(s). (P1, S)
 * [Build stamp taken at the start of a stage, not the end](buildstamp-stage-start.md) - buildstamp.write_a/write_b hash the sources on disk when a stage ends; a merge that lands mid-build is stamped as built, so main's stale build reads "fresh" and session.py finish skips the rebuild. (P1, S)

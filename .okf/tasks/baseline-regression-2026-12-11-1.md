@@ -3,7 +3,7 @@ type: task
 title: 'DS1 baseline regression: count_creatures_cap, lever_guards, set_door now fail on main'
 description: 'main''s DS1 baseline lost 3 scenario(s) that passed before; merged since: art-style-spec, monster-defenses-ds2, portrait-column-hides-area-edge, art-upscale-trial, creature-spell-area-score, ds2-bcs-size-remaining, art-upscale-choice, psionics-pk-detonate-break-missile-stop, sprite3d-two-handed-hold, ds1-default-party-psionic-captures, ds1-canyon-edges-upside-down, installer-all-games.'
 status: draft
-task_state: done
+task_state: needs-user
 priority: 1
 size: S
 depends_on: []
@@ -50,6 +50,17 @@ gname[6]) -- GOXY with a computed cell/object`, a statement the shared prefix us
 the inlined unit now lists; nothing that translated before is lost (site-set diff of the two todo folders: 1 added,
 0 removed).
 Follow-up: side-IF blocks can hold the same kind of instant writes: [bafbuild-side-if-instant-writes](/tasks/bafbuild-side-if-instant-writes.md).
+
+## Needs user (2026-12-11)
+The verifier's todo-delta reason is fixed (Result above); the work is complete. Only the suite-gate receipt is missing:
+`session.py gate baseline-regression-2026-12-11-1 --build` failed twice on the DS2 Stage A rebuild, first with
+`MemoryError` (12.8 GB RAM free while other workers ran builds), then with `OSError: [Errno 28] No space left on
+device` writing a BAM (`Get-PSDrive D`: 0.00 GB free; 13 worktrees under `.claude/worktrees/`, some stale such as
+`baseline-regression-2026-12-10-1`). Removing this worktree's own failed `work/ds2/src.next` gave 2.8 GB back, too
+little for a DS1 + DS2 rebuild while other workers also write. Freeing D: means removing other sessions' worktrees,
+which is the user's call.
+Open question: free space on D: (and run fewer workers if builds keep hitting MemoryError), then rerun the gate in
+this worktree and set `task_state: done` once it prints "finish precheck passed".
 
 ## Done when
 - `tools/harness.py --all` on main passes every scenario listed above.
