@@ -68,9 +68,10 @@ MPFB_MACRO = {'gender': 1.0, 'muscle': 0.8, 'weight': 0.55, 'height': 0.6}
 
 # sequence: frame count (15 fps, as GemRB plays creature animations by default); one per IE stance file
 # (sprite3d.STANCES): stand SD, headturn SC, walk WK, attack A1, jab A2, shoot A4, conjure CA, cast SP, hit GH,
-# die DE, getup GU, sleep SL, twitch TW. walk: its stride follows the frame count (seq_walk, WALK_PX_PER_TICK)
+# die DE, getup GU, sleep SL, twitch TW. walk: its stride follows the frame count (seq_walk, WALK_PX_PER_TICK).
+# attack2h, jab2h: the two-handed slash and jab (IE A2 A4, A6), the left hand on the haft (TWO_HANDED)
 SEQS = {'stand': 12, 'headturn': 12, 'walk': 12, 'attack': 10, 'jab': 9, 'shoot': 10, 'conjure': 12, 'cast': 10,
-        'hit': 5, 'die': 10, 'getup': 12, 'sleep': 6, 'twitch': 6}
+        'hit': 5, 'die': 10, 'getup': 12, 'sleep': 6, 'twitch': 6, 'attack2h': 10, 'jab2h': 9}
 SPAN = 100                               # timeline frames reserved per sequence
 
 # bone: (head, tail, parent); the figure faces -Y, its left is +X
@@ -231,6 +232,8 @@ def thrikreen_parts():
 THRI_FOLD = {'upper_arm2.L': (-12, 0, 10), 'forearm2.L': (-18, 0, 0), 'upper_arm2.R': (-12, 0, -10),
              'forearm2.R': (-18, 0, 0)}
 THRI_ELBOW = -10   # the upper pair's extra forward elbow bend (forearm X), so the long arms do not hang stiff
+TWO_HANDED = ('attack2h', 'jab2h')                  # keyed every frame, the left hand on the haft (grip_left)
+ATTACKS = ('attack', 'jab') + TWO_HANDED
 
 
 def thrikreen_pose(seq, pose):
@@ -247,10 +250,10 @@ def thrikreen_pose(seq, pose):
         # the lower pair swings with the upper one, a little behind it (gangly, out of step)
         up = (a[0] + 0.8 * ux, 0.8 * uy, a[2] + 0.8 * uz)
         fore = (min(b[0] + 0.6 * fx, -5), 0, 0)
-        if not (seq in ('attack', 'jab') and s == 'R'):
+        if not (seq in ATTACKS and s == 'R'):
             fx_, fy_, fz_ = pose.get(f'forearm.{s}', (0, 0, 0))
             out[f'forearm.{s}'] = (fx_ + THRI_ELBOW, fy_, fz_)
-        if seq in ('attack', 'jab'):
+        if seq in ATTACKS:
             # the weapon arm's forward swing (negative X) drives both lower claws: a grab under the blow
             rx = pose.get('upper_arm.R', (0, 0, 0))[0]
             reach = max(0.0, min(1.0, -rx / 100))
@@ -611,8 +614,29 @@ class Retarget:
             dst.pose.bones[d].rotation_mode = 'QUATERNION'
 
     def key(self, frame, rot, obj_rot, obj_z):
+        for name, quat in self.solve(rot).items():
+            pb = self.dst.pose.bones[name]
+            pb.rotation_quaternion = quat
+            pb.keyframe_insert('rotation_quaternion', frame=frame)
+        key_object(self.dst, frame, obj_rot, obj_z)
+
+    def fk(self, rot):
+        """-> point(bone, rest point): where a point of the target rig's bone goes in this key pose (armature
+        axes), without keying or Blender's depsgraph (grip_left solves on it)."""
+        orient, _ = self.solve(rot, True)
+        bones = self.dst.data.bones
+
+        def point(s, p):
+            b = bones[s]
+            h = b.head_local
+            return ((point(b.parent.name, h) if b.parent else h)
+                    + orient[s] @ self.md[s].inverted() @ (Vector(p) - h))
+        return point
+
+    def solve(self, rot, orient=False):
+        """-> {mapped bone: local rotation quaternion}; orient: (every bone's armature orientation, that)."""
         from mathutils import Euler
-        g = {}                                               # mannequin bone -> G
+        g, out, poses = {}, {}, {}                          # mannequin bone -> G
 
         def glob(s):
             if s not in g:
@@ -628,16 +652,15 @@ class Retarget:
             pose = rest
             if b.name in self.of:
                 pose = glob(self.of[b.name]) @ self.want[b.name]
-                pb = self.dst.pose.bones[b.name]
-                pb.rotation_quaternion = (rest.inverted() @ pose).to_quaternion()
-                pb.keyframe_insert('rotation_quaternion', frame=frame)
+                out[b.name] = (rest.inverted() @ pose).to_quaternion()
+            poses[b.name] = pose
             for c in b.children:
                 walk(c, pose)
 
         for b in self.dst.data.bones:
             if not b.parent:
                 walk(b, None)
-        key_object(self.dst, frame, obj_rot, obj_z)
+        return (poses, out) if orient else out
 
 
 TARGET = None      # a Retarget when the mannequin's poses drive another rig
@@ -857,6 +880,135 @@ def seq_jab(n):
     return [(0, READY), (3, back), (5, thrust, (0, 0, 0), -0.06), (6, thrust, (0, 0, 0), -0.06), (n, READY)]
 
 
+# Two-handed key poses: both fists stay in front of the chest, within the left arm's reach of the right fist (the
+# torso turned right, spine and hips Y negative, brings the left shoulder forward). The right arm comes in across
+# the body by Z while it hangs and by Y (a yaw) once raised; the left arm keeps REST's and is solved per frame.
+READY2H = {**READY, 'upper_arm.R': (-30, 0, -50), 'spine': (5, -20, 0), 'hips': (0, -8, 0)}
+
+
+def seq_attack2h(n):
+    """A2 / A4: the two-handed overhead chop: raise the weapon over the head (it points back), swing both fists
+    down in front of the body to the belt (the haft points forward), follow through bent over, recover."""
+    windup = {**READY2H, 'upper_arm.R': (-105, -55, -10), 'forearm.R': (-30, 0, 0), 'spine': (0, -28, 0),
+              'hips': (0, -10, 0), 'head': (-6, 10, 0)}
+    raised = {**windup, 'upper_arm.R': (-128, -50, -5), 'forearm.R': (-25, 0, 0), 'spine': (-2, -28, 0),
+              'head': (-8, 5, 0), 'thigh.L': (-15, 0, 0), 'shin.L': (10, 0, 0), 'thigh.R': (10, 0, 0)}
+    strike = {**raised, 'upper_arm.R': (-110, -35, -10), 'forearm.R': (-25, 0, 0), 'spine': (10, -12, 0),
+              'hips': (0, -4, 0), 'head': (4, 0, 0), 'thigh.L': (-25, 0, 0), 'shin.L': (20, 0, 0)}
+    struck = {**strike, 'upper_arm.R': (-45, -20, -40), 'forearm.R': (-20, 0, 0), 'spine': (25, -10, 0),
+              'hips': (0, 0, 0), 'thigh.L': (-32, 0, 0), 'shin.L': (28, 0, 0), 'thigh.R': (18, 0, 0),
+              'foot.R': (-15, 0, 0)}
+    through = {**struck, 'upper_arm.R': (-25, -10, -45), 'forearm.R': (-15, 0, 0), 'spine': (28, -8, 0)}
+    return [(0, READY2H), (2, windup), (4, raised), (5, strike, (0, 0, 0), -0.03), (6, struck, (0, 0, 0), -0.05),
+            (8, through, (0, 0, 0), -0.04), (n, READY2H)]
+
+
+def seq_jab2h(n):
+    """A6: the two-handed thrust: draw the weapon back to the hip, lunge and drive it forward, hold, step back."""
+    back = {**READY2H, 'upper_arm.R': (30, -20, -35), 'forearm.R': (-60, 0, 0), 'spine': (0, -28, 0),
+            'hips': (0, -12, 0)}
+    thrust = {**READY2H, 'upper_arm.R': (-35, -25, -45), 'forearm.R': (-10, 0, 0), 'spine': (16, -10, 0),
+              'hips': (0, 0, 0), 'thigh.L': (-38, 0, 0), 'shin.L': (35, 0, 0), 'thigh.R': (22, 0, 0),
+              'shin.R': (6, 0, 0), 'foot.R': (-20, 0, 0)}
+    return [(0, READY2H), (3, back), (5, thrust, (0, 0, 0), -0.06), (6, thrust, (0, 0, 0), -0.06), (n, READY2H)]
+
+
+# The left hand's grip on a two-handed weapon: a point in the right fist's GEAR axes (the mannequin's rest axes at
+# the forearm.R tail; the weapon points -Y), GRIP2 metres behind the fist along the haft. One point for every
+# weapon (the body BAM is shared by all of them): close enough behind the fist to stay on a two-handed sword's
+# hilt, on the halberd's and staff's haft (0.35-0.40 m of it behind the fist).
+GRIP2 = (0.0, 0.16, -0.02)
+
+
+def arm_fk(arm, rot):
+    """Posed points of a figure's rig (armature axes) for a key pose, without Blender's depsgraph -> point(bone,
+    rest point). A bone turns about its head by G = G_parent Ms E Ms^-1 (as Retarget.glob)."""
+    from mathutils import Euler
+    bones, g = arm.data.bones, {}
+
+    def glob(s):
+        if s not in g:
+            b = bones[s]
+            ms = b.matrix_local.to_3x3()
+            e = Euler([math.radians(a) for a in rot.get(s, (0, 0, 0))], 'XYZ').to_matrix()
+            g[s] = (glob(b.parent.name) if b.parent else Matrix.Identity(3)) @ ms @ e @ ms.inverted()
+        return g[s]
+
+    def point(s, p):
+        b = bones[s]
+        h = b.head_local
+        return (point(b.parent.name, h) if b.parent else h) + glob(s) @ (Vector(p) - h)
+    return point
+
+
+GRIP = None        # (fk(pose) -> point(bone, rest point), left hand point, haft point): set by main, used by animate
+
+
+def grip_points(arm, rig=None):
+    """-> GRIP, at rest (before animate): for the mannequin's own rig, its left forearm's tail (the hand point) and
+    GRIP2 at the right one's (the gear's frame is its rest axes); for another rig the mannequin drives (TARGET),
+    its left grip bone's tail and GRIP2 in the frame build_gear gives a right-hand item there (a staff built to
+    measure it, then removed, so the body pass without gear is posed the same as the gear passes)."""
+    if rig is None:
+        fr, fl = arm.data.bones['forearm.R'], arm.data.bones['forearm.L']
+        return (lambda r: arm_fk(arm, r), ('forearm.L', fl.tail_local), ('forearm.R', fr.tail_local + Vector(GRIP2)))
+    o = build_gear(arm, rig, MPFB_GEAR_BONES, ['staff'])['staff']
+    bpy.context.view_layer.update()
+    haft, bone = rig.matrix_world.inverted() @ o.matrix_world @ Vector(GRIP2), o.parent_bone
+    mesh = o.data
+    bpy.data.objects.remove(o, do_unlink=True)
+    bpy.data.meshes.remove(mesh)
+    left = MPFB_GEAR_BONES['forearm.L'][1]
+    return TARGET.fk, (left, rig.data.bones[left].tail_local), (bone, haft)
+
+
+def grip_left(pose):
+    """-> (pose, miss in metres): the mannequin's left arm (upper_arm.L X Y Z, forearm.L X) solved by damped least
+    squares, starting from the pose's own left arm, so the left hand point holds the haft (GRIP: on the rig that
+    is rendered, so MPFB's longer arms and hand are measured, not the mannequin's); the elbow bends forward only."""
+    fk, (hb, hp), (gb, gp) = GRIP
+    target = fk(pose)(gb, gp)
+    ux, uy, uz = pose.get('upper_arm.L', (0, 0, 0))
+    p = [ux, uy, uz, pose.get('forearm.L', (0, 0, 0))[0]]
+
+    def hand(q):
+        return fk({**pose, 'upper_arm.L': tuple(q[:3]), 'forearm.L': (q[3], 0, 0)})(hb, hp)
+    for _ in range(80):
+        h = hand(p)
+        e = target - h
+        if e.length < 2e-4:
+            break
+        jac = []                                         # columns: metres per degree of each parameter
+        for i in range(4):
+            q = list(p)
+            q[i] += 0.5
+            jac.append((hand(q) - h) / 0.5)
+        jjt = Matrix([[sum(jac[k][i] * jac[k][j] for k in range(4)) + (1e-5 if i == j else 0) for j in range(3)]
+                      for i in range(3)])
+        y = jjt.inverted() @ e
+        step = [jac[k].dot(y) for k in range(4)]
+        big = max(abs(s) for s in step)
+        p = [a + s * min(1.0, 10.0 / big) for a, s in zip(p, step)]
+        p[3] = max(-150.0, min(0.0, p[3]))
+    miss = (target - hand(p)).length
+    return {**pose, 'upper_arm.L': tuple(p[:3]), 'forearm.L': (p[3], 0, 0)}, miss
+
+
+def every_frame(keys, n):
+    """A sequence's keys on every frame 0..n, eased between them as Blender's Bezier keys are (smoothstep), so a
+    solve per frame (grip_left) holds between the key poses too."""
+    ks = [(k, pose, *(list(obj) + [(0, 0, 0), 0.0][len(obj):])) for k, pose, *obj in keys]
+    out = []
+    for f in range(n + 1):
+        i = max(j for j in range(len(ks)) if ks[j][0] <= f)
+        a, b = ks[i], ks[min(i + 1, len(ks) - 1)]
+        t = 0.0 if b[0] == a[0] else _ease((f - a[0]) / (b[0] - a[0]))
+        mix = lambda u, v: tuple(x + (y - x) * t for x, y in zip(u, v))
+        pose = {bn: mix(a[1].get(bn, (0, 0, 0)), b[1].get(bn, (0, 0, 0))) for bn in {*a[1], *b[1]}}
+        out.append((f, pose, mix(a[2], b[2]), a[3] + (b[3] - a[3]) * t))
+    return out
+
+
 def seq_shoot(n):
     """A4: a bow shot: the left arm aims, the right draws to the chin, releases and flies back, then lowers.
     The torso turns right (hips + spine Y negative), bringing the left shoulder forward; upper_arm.L's Y
@@ -949,18 +1101,29 @@ def seq_twitch(n):
 
 KEYS = {'stand': seq_stand, 'headturn': seq_headturn, 'walk': seq_walk, 'attack': seq_attack, 'jab': seq_jab,
         'shoot': seq_shoot, 'conjure': seq_conjure, 'cast': seq_cast, 'hit': seq_hit, 'die': seq_die,
-        'getup': seq_getup, 'sleep': seq_sleep, 'twitch': seq_twitch}
+        'getup': seq_getup, 'sleep': seq_sleep, 'twitch': seq_twitch, 'attack2h': seq_attack2h, 'jab2h': seq_jab2h}
+GRIP_MISS = {}     # two-handed sequence -> the largest grip_left miss over its frames (metres), set by animate
 
 
 def animate(arm):
     """Key each sequence; returns {seq: first timeline frame}. A key is (frame, pose[, obj_rot, obj_z]); loops key
-    their last+1 frame = first, one-shots their last+1 frame = the pose they hand over to."""
+    their last+1 frame = first, one-shots their last+1 frame = the pose they hand over to. A two-handed sequence
+    is keyed on every frame with the left hand solved onto the haft (grip_left)."""
     start = {}
     for i, (seq, n) in enumerate(SEQS.items()):
         f0 = 1 + i * SPAN
         start[seq] = f0
-        for k, pose, *obj in KEYS[seq](n):
-            key_pose(arm, f0 + k, DERIVE(seq, pose) if DERIVE else pose, *obj)
+        keys = KEYS[seq](n)
+        if seq in TWO_HANDED:
+            keys = every_frame(keys, n)
+        for k, pose, *obj in keys:
+            pose = DERIVE(seq, pose) if DERIVE else pose
+            if seq in TWO_HANDED:
+                pose, miss = grip_left(pose)
+                GRIP_MISS[seq] = max(GRIP_MISS.get(seq, 0.0), miss)
+            key_pose(arm, f0 + k, pose, *obj)
+    for seq, miss in GRIP_MISS.items():
+        print(f'GRIP {seq}: the left hand at most {miss * 1000:.0f} mm off the haft')
     return start
 
 
@@ -1006,17 +1169,19 @@ def setup_scene():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    global TARGET, DERIVE
+    global TARGET, DERIVE, GRIP
     sc, cam = setup_scene()
     if BODY == 'mpfb':
         facing, arm = build_figure(parts_too=False)
         rig = build_mpfb(facing)
         TARGET = Retarget(arm, rig, MPFB_BONES, MPFB_ARM_DOWN)
+        GRIP = grip_points(arm, rig)
         gear = build_gear(arm, rig, MPFB_GEAR_BONES, GEAR_NAMES)
     else:
         facing, arm = build_figure(figure=BODY)
         DERIVE = FIGURES[BODY][2]
         gear = build_gear(arm, arm, {}, GEAR_NAMES)
+        GRIP = grip_points(arm)
     body = [o for o in sc.objects if o.type == 'MESH' and o.name not in gear and not o.hide_render]
     start = animate(arm)
     from bpy_extras.object_utils import world_to_camera_view

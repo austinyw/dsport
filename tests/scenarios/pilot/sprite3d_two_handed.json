@@ -1,0 +1,272 @@
+{
+  "name": "sprite3d_two_handed",
+  "about": "sprite3d-two-handed-hold: Player1 turns into the rendered figure (0x7F00, TYPE 6) and attacks with a polearm (DI01011, HB) and a staff (DI01019, QS), both two-handed in DS1 (IT1R 0x40), so GemRB plays the 2H slash A2 and jab A6, rendered as render_sprites.py attack2h / jab2h: the twohand_hb_* and twohand_qs_* shots must show both hands on the haft; the long sword (DI01012, S1, one-handed: A1, A5) is the control and must still swing in the right hand alone (twohand_s1_*). Facing south and west, mid-swing, the other PCs sent away (Player1 stood hidden behind them). Not in --all: it needs the rendered BAMs (render_sprites.py --body mpfb --gear sword,halberd,staff at least, sprite3d.py bam --prefix D3HM into build/sprite3d/bam before the build).",
+  "start": {
+    "area": "D1RG1A",
+    "pos": [
+      2248,
+      1650
+    ]
+  },
+  "timeout": 120,
+  "steps": [
+    {
+      "until": "Global(\"DS_AREA\",\"GLOBAL\",1026)",
+      "timeout": 8000
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "do": "Polymorph(32512)"
+    },
+    {
+      "wait": 800
+    },
+    {
+      "do": "Explore()",
+      "who": 0,
+      "time": 300
+    },
+    {
+      "jump": [
+        2248,
+        1650
+      ]
+    },
+    {
+      "do": "JumpToPoint([2000,1500])",
+      "who": 1,
+      "time": 300
+    },
+    {
+      "do": "JumpToPoint([2060,1500])",
+      "who": 2,
+      "time": 300
+    },
+    {
+      "do": "JumpToPoint([2120,1500])",
+      "who": 3,
+      "time": 300
+    },
+    {
+      "py": "GemRB.GameSelectPC(1, 1, 1)\nGemRB.GameControlSetScreenFlags(1, 2)",
+      "label": "the view follows Player1"
+    },
+    {
+      "wait": 800
+    },
+    {
+      "py": "a = GemRB.GetPlayerStat(1, 205)\nassert a == 0x7F00, hex(a)",
+      "label": "Player1 uses the rendered animation"
+    },
+    {
+      "py": "n = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    if GemRB.GetSlotType(s)['Type'] & 5 and GemRB.GetSlotItem(1, s):\n        GemRB.RemoveItem(1, s)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI01011', w)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "polearm (HB) alone in the first weapon slot"
+    },
+    {
+      "expect": "HasItemEquiped(\"DI01011\",Player1)",
+      "label": "polearm (HB) is equipped"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "Face(0)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "do": "SetSequence(0)"
+    },
+    {
+      "shot": "twohand_hb_slash_s"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 700
+    },
+    {
+      "do": "SetSequence(13)"
+    },
+    {
+      "shot": "twohand_hb_jab_s"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "Face(4)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "do": "SetSequence(0)"
+    },
+    {
+      "shot": "twohand_hb_slash_w"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 700
+    },
+    {
+      "do": "SetSequence(13)"
+    },
+    {
+      "shot": "twohand_hb_jab_w"
+    },
+    {
+      "py": "n = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    if GemRB.GetSlotType(s)['Type'] & 5 and GemRB.GetSlotItem(1, s):\n        GemRB.RemoveItem(1, s)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI01019', w)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "staff (QS) alone in the first weapon slot"
+    },
+    {
+      "expect": "HasItemEquiped(\"DI01019\",Player1)",
+      "label": "staff (QS) is equipped"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "Face(0)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "do": "SetSequence(0)"
+    },
+    {
+      "shot": "twohand_qs_slash_s"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 700
+    },
+    {
+      "do": "SetSequence(13)"
+    },
+    {
+      "shot": "twohand_qs_jab_s"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "Face(4)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "do": "SetSequence(0)"
+    },
+    {
+      "shot": "twohand_qs_slash_w"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 700
+    },
+    {
+      "do": "SetSequence(13)"
+    },
+    {
+      "shot": "twohand_qs_jab_w"
+    },
+    {
+      "py": "n = GemRB.GetSlotType(-1)['Count']\nw = next(s for s in range(n) if GemRB.GetSlotType(s)['Type'] == 256)\nfor s in range(n):\n    if GemRB.GetSlotType(s)['Type'] & 5 and GemRB.GetSlotItem(1, s):\n        GemRB.RemoveItem(1, s)\nif GemRB.GetSlotItem(1, w):\n    GemRB.RemoveItem(1, w)\nGemRB.CreateItem(1, 'DI01012', w)\nGemRB.SetEquippedQuickSlot(1, 0)",
+      "label": "long sword (S1), one-handed: unchanged alone in the first weapon slot"
+    },
+    {
+      "expect": "HasItemEquiped(\"DI01012\",Player1)",
+      "label": "long sword (S1), one-handed: unchanged is equipped"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "Face(0)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "do": "SetSequence(0)"
+    },
+    {
+      "shot": "twohand_s1_slash_s"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 700
+    },
+    {
+      "do": "SetSequence(13)"
+    },
+    {
+      "shot": "twohand_s1_jab_s"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 500
+    },
+    {
+      "do": "Face(4)"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "do": "SetSequence(0)"
+    },
+    {
+      "shot": "twohand_s1_slash_w"
+    },
+    {
+      "do": "SetSequence(7)"
+    },
+    {
+      "wait": 700
+    },
+    {
+      "do": "SetSequence(13)"
+    },
+    {
+      "shot": "twohand_s1_jab_w"
+    },
+    {
+      "no_log": "Couldn't create animationfactory",
+      "label": "every stance has its BAM"
+    }
+  ]
+}
