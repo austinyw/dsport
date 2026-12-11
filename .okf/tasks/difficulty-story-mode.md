@@ -3,7 +3,7 @@ type: task
 title: 'Difficulty: a fifth, easiest level "Story" (Hideous mirrored)'
 description: 'GemRB has five difficulty levels and the port uses four (GemRB 1 and 2 are both Easy). Make GemRB level 1 a new Story level that mirrors Hideous in the other direction, in tools/difficulty.py, the Options slider, scripts and scenarios.'
 status: draft
-task_state: in-progress
+task_state: done
 priority: 3
 size: M
 parent: difficulty-settings
@@ -53,3 +53,6 @@ further there (e.g. party +2, enemy saves -2), that is a one-line change; ask wh
 ## Done when
 Story is pickable in both games' Options view, applies the values above (scenarios), and the other four levels behave as
 before.
+
+## Result
+Result (2026-12-11): GemRB EASY (slider 0) is now Story: `tools/difficulty.py` LEVELS[1] = ('Story', -3, -50, -25, +1, -1) with its own SPL DSDIFS (to-hit -3, max HP 75 %, saves -1); difflvls DMG row -50/-10/0/25/50. The Options button (`DSOptions.DIFFICULTIES`, shared by DS1 and DS2) cycles Story -> Easy -> Balanced -> Hard -> Hideous (a text button, no slider art to fit). Gates by number are unchanged (DSCOMBAT `Difficulty(5)`/`DifficultyGT(3)`, DSWeaponBreak slider >= 3). Scenarios pass: difficulty_options (Hideous -> STORY, cfg 0), difficulty_monster_tohit (Story -3), difficulty_enemy_hp (Chaero 22/22 at Story, 19/27 after Story -> Easy), difficulty_player_accuracy (Story +1/-1), bout_pacing unchanged. Open for the user: party to-hit/enemy saves at Story equal Easy (+1/-1) as the task proposed; going further (e.g. +2/-2) is a one-line LEVELS change. Story's level-change sound is in difficulty-voice-cues.
