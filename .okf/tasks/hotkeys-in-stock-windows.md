@@ -3,7 +3,7 @@ type: task
 title: 'Keys work while the map or inventory window is open'
 description: 'Pass keymap keys from the stock WIN_TOP windows (area map, inventory) on to GameControl, so I/M/C/W... switch windows without a click in the game view first.'
 status: draft
-task_state: proposed
+task_state: open
 parent: ui-hotkeys
 priority: 6
 size: S
