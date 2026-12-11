@@ -8,7 +8,7 @@ usage: kb.py WORDS... [--src dsport|gemrb|doc|pitfalls ...] [-n N] [--tasks]
        kb.py --for-task SLUG [-n N]     search with the task's title, tags and touches
        kb.py --read-first SLUG          the READ FIRST lines session.py start prints for the task
        kb.py --section PATH[:LINE]      one doc section: from LINE to the next heading of its level, at most 80
-                                        lines then a `more:` line; PATH "Heading" by heading; PATH:L1,L2 or
+                                        lines or 6000 characters (whole lines) then a `more:` line; PATH "Heading" by heading; PATH:L1,L2 or
                                         --bullets prints just the bullets at those lines
        kb.py --selftest
 
@@ -439,7 +439,9 @@ def read_first(slug, n=READ_FIRST, floor=FLOOR):
 
 
 SECTION_MAX = 80   # most lines --section prints before a `more:` tail (kb-section-reader, 2026-12-06)
-BULLET_MAX = 30    # most lines per bullet in the PATH:L1,L2 form (pitfalls.md READ FIRST lines)
+SECTION_CHARS = 6000   # and most characters (~1500 tokens; kb-section-output-size, 2026-12-11: 367 of 380 logged
+                       # calls were under 80 lines, the size came from 2-4 k-character paragraph lines)
+BULLET_MAX = 30   # most lines per bullet in the PATH:L1,L2 form (pitfalls.md READ FIRST lines)
 _HEAD = re.compile(r'(#{1,6})\s')
 _ITEM = re.compile(r'(\s*)(?:[-*+]|\d+[.)])\s')
 
@@ -458,7 +460,7 @@ def _levels(lines, start):
     return out
 
 
-def section(spec, heading=None, cap=SECTION_MAX, bullets=False):
+def section(spec, heading=None, cap=SECTION_MAX, bullets=False, chars=SECTION_CHARS):
     """Lines to print for `--section PATH[:LINE] [HEADING]` (kb-section-reader). LINE (1-based) starts the window
     and it runs to the next heading of the same or higher level than the heading that holds LINE, so a READ FIRST
     `path:line` (a heading line) gives that whole section and a `more:` line continues it; an H1 (the page title)
@@ -510,7 +512,11 @@ def section(spec, heading=None, cap=SECTION_MAX, bullets=False):
     # an H1 is the page title: its "section" is the intro up to the next heading, not the whole page
     end = next((h for h in sorted(lv) if h > i and (level <= 1 or lv[h] <= level)), len(lines))
     title = lines[owner].lstrip('#').strip() if owner is not None else _title(path)
-    stop = min(end, i + cap)
+    stop, size = i + 1, len(lines[i])   # whole lines, at least one; then the line cap and the character cap
+    while stop < min(end, i + cap) and size + len(lines[stop]) <= chars:
+        size += len(lines[stop]) + 1
+        stop += 1
+    stop = min(stop, end)
     out = ['== %s:%d-%d  %s' % (show, i + 1, end, title)] + lines[i:stop]
     if stop < end:
         out.append('more: tools/kb.py --section %s:%d  (%d more lines in this section)' % (show, stop + 1, end - stop))
@@ -539,6 +545,10 @@ def selftest():
         check(section(p + ':7')[1:3], ['a1', '```'], 'mid-section start')
         r = section(p + ':6', cap=3)
         check(r[1:4] + [r[4].split('  ')[0]], ['## A', 'a1', '```', 'more: tools/kb.py --section %s:9' % _show(p)], 'cap')
+        r = section(p + ':6', chars=10)
+        check(r[1:4] + [r[4].split('  ')[0]], ['## A', 'a1', '```', 'more: tools/kb.py --section %s:9' % _show(p)], 'char cap')
+        check(section(p + ':6', chars=1)[1:2] + [section(p + ':6', chars=1)[2].split('  ')[0]],
+              ['## A', 'more: tools/kb.py --section %s:7' % _show(p)], 'char cap keeps one whole line')
         check(section(p + ':15,17'), ['== %s:15' % _show(p), '- one', '  more one', '== %s:17' % _show(p), '- two'],
               'bullets')
         check(section(p + ':17', bullets=True), ['== %s:17' % _show(p), '- two'], 'one bullet (--bullets)')
