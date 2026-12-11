@@ -1,0 +1,119 @@
+{
+  "name": "money_computed_price",
+  "about": "Party money compared with a variable (task gap-cond-money-computed, core._money_cmp + scan_var_values): Ssurran (DS84, D1RG05, G0880001) asks 25,000 for the statue piece; 'I'll give you 15,000 for it.' makes him counter with 18,000 (GPL 88@0x0cbd lbignum[0] = 18000). Answering that with 'Twenty-five thousand for a rock!' ('I could sell it for more to the mage in Gedron...') reaches a menu (s24) whose 'It's a deal!' tests gname[10] >= lbignum[0] (GPL 88@0x0cc9) where the dialog builder no longer knows the price. lbignum[0] of chunk 88 is only ever set to 25,000 or 18,000, so the test becomes one (!Global(L088B00,v) | PartyGoldGT(v-1)) clause per value. Before, it was assumed true and 16,000 bought the 18,000 piece. With 16,000 the deal now fails ('You don't have the money!', lflag 23 stays 0); with 20,000 it goes through (L088F23 = 1).",
+  "start": {
+    "area": "D1RG05",
+    "pos": [
+      1260,
+      4164
+    ],
+    "globals": {
+      "GF357": 0,
+      "GF285": 1,
+      "GF360": 1,
+      "GN051": 1,
+      "GN052": 33
+    },
+    "pre_globals": {
+      "DS_AREA": 1042
+    }
+  },
+  "timeout": 60,
+  "steps": [
+    {
+      "py": "GemRB.GameSetPartyGold(16000)",
+      "label": "the party has 16,000"
+    },
+    {
+      "talk": "DS84"
+    },
+    {
+      "continue": true
+    },
+    {
+      "say": "The gladiators are gone."
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "say": "15,000 for it",
+      "label": "counter-offer: Ssurran asks 18,000 (L088B00 = 18000)"
+    },
+    {
+      "say": "for a rock",
+      "label": "'I could sell it for more to the mage in Gedron': menu s24"
+    },
+    {
+      "say": "It's a deal",
+      "label": "accept 18,000 with 16,000 gold"
+    },
+    {
+      "continue": true,
+      "label": "16,000 < 18,000: 'You don't have the money!'"
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true,
+      "label": "'Goodbye.' ends the talk"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "!Global(\"L088F23\",\"GLOBAL\",1)",
+      "label": "with 16,000 the 18,000 statue piece is not sold (lflag 23 not set; before: sold)"
+    },
+    {
+      "py": "GemRB.GameSetPartyGold(20000)",
+      "label": "the party has 20,000"
+    },
+    {
+      "talk": "DS84"
+    },
+    {
+      "continue": true
+    },
+    {
+      "say": "The gladiators are gone."
+    },
+    {
+      "continue": true
+    },
+    {
+      "continue": true
+    },
+    {
+      "say": "15,000 for it",
+      "label": "counter-offer: Ssurran asks 18,000 (L088B00 = 18000)"
+    },
+    {
+      "say": "for a rock",
+      "label": "'I could sell it for more to the mage in Gedron': menu s24"
+    },
+    {
+      "say": "It's a deal",
+      "label": "accept 18,000 with 20,000 gold: 'Here's the statue piece'"
+    },
+    {
+      "continue": true,
+      "label": "its actions run with the next choice"
+    },
+    {
+      "continue": true,
+      "label": "'Goodbye.' ends the talk"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "Global(\"L088F23\",\"GLOBAL\",1)",
+      "label": "with 20,000 >= 18,000 the deal goes through (lflag 23 set)"
+    }
+  ]
+}

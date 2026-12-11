@@ -34,6 +34,7 @@ class Ctx:
                 self._track_max[t] = s
         self.ft = gpl.field_types(gpldata)
         self.consts = C.scan_constants(gpldata, self.ft)
+        C.scan_var_values(gpldata, self.ft)                 # constants each variable holds (money tests)
         self.returning = C.scan_returning(gpldata, self.ft)   # objects that come back from region 255
         C.STORED_NAMES.clear()
         C.STORED_NAMES.update(f'"{C.obj_script_name(o)}"' for o in self.returning)
@@ -283,6 +284,21 @@ class Ctx:
             self.missiles = set()
         self.missiles.add(oid)
         return C.missile_name(oid)
+
+    @property
+    def no_ojff(self):
+        """Object ids with an OBJEX record but no OJFF (DS2: 1001, 1016, 2205, 3340, ...). DSUN.EXE creates
+        nothing for them: a TRANSFORM into one removes the old object only, GETXY of one finds nothing and
+        leaves gname[1..3] as they were (service 0x22ce6), and OTHER keeps its value (ds2-no-ojff-exe-check)."""
+        if not hasattr(self, '_no_ojff'):
+            try:
+                o = gff.GFF(gff.game_file(os.path.dirname(self.g.path),
+                                          'OBJEX.GFF' if self.game == 'ds2' else 'SEGOBJEX.GFF'))
+                oj = o.types.get('OJFF', {})
+                self._no_ojff = frozenset(i for t in o.types.values() for i in t if i not in oj)
+            except OSError:
+                self._no_ojff = frozenset()
+        return self._no_ojff
 
     def missile_fx(self, spell):
         """DS2 spell record `spell` (RESOURCE.GFF DATA) -> (cast effect OJFF, missile OJFF), each None if the
