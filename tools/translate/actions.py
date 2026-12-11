@@ -392,14 +392,16 @@ def _inc(ins, env, chunk, delta):
 
 def _cell_shift(env, v, chunk, d):
     """`v += d` on a variable `cell_var` recorded: move its cell by d (DS1 GPL 109@0x00bb `lnum[0] += 6`
-    after `lnum[0] = gname[1]`), or forget it when d is not known here (None)."""
+    after `lnum[0] = gname[1]`), or forget it when d is not known here (None). A cell moves once: a second
+    shift forgets it, else a loop stepping the variable (`lnum += 1` each pass) makes a new env state per
+    pass and the walk never meets a memo hit (a DS2 dialog build ran out of memory, getxy seeded in dialogs)."""
     cv = env.get('_cellvar')
     key = C.var_key(v, chunk) if cv and v[0] == 'var' else None
     if key in (cv or {}):
         cv = {k: c for k, c in cv.items() if k != key}      # a new dict: env is copied per path
-        if isinstance(d, int) and not isinstance(d, bool):
+        if isinstance(d, int) and not isinstance(d, bool) and len(env['_cellvar'][key]) == 3:
             k, off, tgt = env['_cellvar'][key]
-            cv[key] = (k, off + d, tgt)
+            cv[key] = (k, off + d, tgt, 'moved')
         env['_cellvar'] = cv
 
 
