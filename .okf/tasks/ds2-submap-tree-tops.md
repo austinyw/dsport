@@ -3,7 +3,7 @@ type: task
 title: 'DS2 D2RG01 tree-top views as sub-maps'
 description: 'GPL 30 climbs four trees in D2RG01 with borders x..x2 by y 0..14 set across two routines; the table resolves only the last by accident, so 20131-20133 have no sub-area.'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 7
 size: S
 parent: ds2-submap-picture-gaps
