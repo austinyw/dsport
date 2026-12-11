@@ -716,8 +716,13 @@ def _bit_test(l, op, rv, env, chunk):
         return some
     if (op, rv) in (('==', 0), ('<=', 0), ('<', 1)) or (op == '!=' and rv == k and k & (k - 1) == 0):
         return ('not', some)
-    if op in ('==', '!=') and rv == k:             # all of several bits (GPL 20@0x057b `(gnum[27] & 15) == 15`)
-        every = ('and', [('lit', f'BitCheck("{n}","GLOBAL",{1 << b})') for b in range(k.bit_length()) if k >> b & 1])
+    if op in ('==', '!=') and rv & ~k:             # a bit outside the mask: never equal
+        return ('const', op == '!=')
+    if op in ('==', '!=') and rv > 0:              # exactly the bits of rv within k: all of several bits (GPL
+        # 20@0x057b `(gnum[27] & 15) == 15`) or a field value (DS2 GPL 126@0x0622 `(gnum[26] & 3584) == 2048`,
+        # the ending): every bit of rv set, every other bit of k clear
+        bit = lambda b: ('lit', f'BitCheck("{n}","GLOBAL",{1 << b})')
+        every = ('and', [bit(b) if rv >> b & 1 else ('not', bit(b)) for b in range(k.bit_length()) if k >> b & 1])
         return every if op == '==' else ('not', every)
     return None
 
@@ -902,6 +907,10 @@ def _is_copy_walk(ins, env, chunk):
     return a == b and bool(_COPY_REF.fullmatch(a or ''))
 
 
+_RANGE_OPS = {'<': lambda d, n: d < n, '<=': lambda d, n: d <= n, '>': lambda d, n: d > n,
+              '>=': lambda d, n: d >= n, '==': lambda d, n: d == n, '!=': lambda d, n: d != n}
+
+
 def range_formula(ins, op, n, env, chunk):
     """RANGE(a, b) op n (distance in DS cells; 999 = not in the area) -> Range / InMyArea triggers.
     IE's Range(o, r) measures from the script's owner (Myself) to o, true when within r search-map units
@@ -932,6 +941,10 @@ def range_formula(ins, op, n, env, chunk):
             at = [{'<': d < n, '<=': d <= n, '>': d > n, '>=': d >= n}[op] for d in (0, 1)]
             if at[0] == at[1]:
                 return ('const', at[0])
+    gone = env.get('_gone')
+    if gone and (a in gone or b in gone) and op in _RANGE_OPS:
+        # transformed earlier in this walk (actions TRANSFORM): DS's RANGE to a removed object is 999
+        return ('const', _RANGE_OPS[op](999, n))
     if not script and a == b == 'Myself' and unwrap(ins.args[0]) != unwrap(ins.args[1]):
         a = 'LastTalkedToBy'             # gname[6] vs gname[7]: the two sides of the talk (GNAME_OBJECT)
     if a == 'Myself' or (not script and b != 'Myself' and a in TALKER_SIDE):

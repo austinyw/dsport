@@ -33,7 +33,9 @@ YELLOW = {'r': 255, 'g': 230, 'b': 40}
 # label control ids (sections) and their places: (id, column, top, lines)
 NAME_ID = 1
 SECTIONS = (("summary", 10, 0, TOP, 8), ("abilities", 11, 0, TOP + 9 * LINE, 7), ("saves", 12, 0, TOP + 17 * LINE, 6),
-            ("profs", 13, 1, TOP, 8), ("skills", 14, 1, TOP + 9 * LINE, 6), ("psionics", 15, 1, TOP + 16 * LINE, 7))
+            ("profs", 13, 1, TOP, 5), ("skills", 14, 1, TOP + 6 * LINE, 6), ("psionics", 15, 1, TOP + 12 * LINE, 10))
+# the psionics label ends above the buttons (H - RIM - BTN_H - 14) and holds a DS2 psionicist's 18 powers (task
+# ui-record-window-ds2: Ar'Anda's wrap to six lines); a gladiator's twelve proficiencies take four lines
 PREV_ID, NEXT_ID, CLOSE_ID = 20, 21, 22
 ABILITIES = (("Strength", IE_STR), ("Dexterity", IE_DEX), ("Constitution", IE_CON), ("Intelligence", IE_INT),
              ("Wisdom", IE_WIS), ("Charisma", IE_CHR))
@@ -66,19 +68,20 @@ def ClassRow(pc):
 
 def Classes(pc):
 	"""-> [(class name, level)], in the class row's order (IE_LEVEL, IE_LEVEL2, IE_LEVEL3, as chargen sets
-	them); a kit (the gladiator) names its class."""
+	them); a kit (the gladiator) names its class, also as a dual's old class (Cermak: Fighter -> Gladiator)."""
 	C = GemRB.LoadTable("classes")
 	row = ClassRow(pc)
 	levels = [GemRB.GetPlayerStat(pc, s) for s in (IE_LEVEL, IE_LEVEL2, IE_LEVEL3)]
 	members = row.split("_") if row and C.GetValue(row, "MULTI", GTV_INT) else [row]
+	kit = GUICommon.GetKitIndex(pc)
+	K = GemRB.LoadTable("kitlist") if kit else None
+	krow = K.GetRowName(kit) if K else None
 	out = []
 	for k, m in enumerate(members):
-		name = GemRB.GetString(C.GetValue(m, "NAME_REF", GTV_INT)) if m else "?"
-		out.append((name, levels[k] if k < 3 else 0))
-	kit = GUICommon.GetKitIndex(pc)
-	if kit and len(out) == 1:
-		K = GemRB.LoadTable("kitlist")
-		out[0] = (GemRB.GetString(K.GetValue(kit, 2, GTV_INT)), out[0][1])
+		ref = C.GetValue(m, "NAME_REF", GTV_INT) if m else 0
+		if K and m and C.GetValue(m, "ID", GTV_INT) == K.GetValue(krow, "CLASS", GTV_INT):
+			ref = K.GetValue(krow, "MIXED", GTV_INT)
+		out.append((GemRB.GetString(ref) if m else "?", levels[k] if k < 3 else 0))
 	return out
 
 

@@ -43,6 +43,7 @@ MAX_DEPTH = 5           # nested splits in one block (more: cut, continue next t
 MAX_UNITS = 400         # resume points per script
 MAX_CALLS = 12          # GPL call depth (recursive GPL functions)
 MAX_LOCAL_VARIANTS = 4  # resume points per address that differ only in carried lflag values (cut)
+PREFIX_MIN = 2          # InitBuilder.prefix: actions before a split that may become a block of their own
 INCDEC = {'BYTE_INC', 'WORD_INC', 'LONG_INC', 'BYTE_DEC', 'WORD_DEC', 'LONG_DEC',
           'BYTE+=', 'WORD+=', 'LONG+=', 'BYTE-=', 'WORD-=', 'LONG-='}
 # InitBuilder.side_body: instructions an IF body that becomes a side block may not hold (control flow, static
@@ -90,6 +91,10 @@ def _transform_clicked_ins(i):
             and A._unwrap(i.args[1])[:3] in (('var', 'gname', 6), ('var', 'gname', 7)))
 
 
+class _SideAbort(Exception):
+    """InitBuilder.side_call: the callee cannot run as side blocks (a path cut, ended or started a dialog)."""
+
+
 def area_value(rid):
     return 1000 + rid            # 1042 <-> mas042 (MAS listings are numbered in decimal)
 
@@ -112,10 +117,12 @@ class InitBuilder:
         self.chunks = {}
         self.paths = []          # (formula, [action or '// TODO ...'])
         self.max_paths = MAX_PATHS   # branch budget of the current unit (a random switch's is larger)
+        self.prefixes = []           # shared prefixes of the current unit (prefix, resolve_prefixes)
         self.max_depth = MAX_DEPTH
         self.moves = []          # init only: (box (x,y,w,h), offset, chunk, gate, path formula)
         self.todo = []           # (where, instr text, reason)
-        self.side_ifs = True     # side blocks for straight-line IF bodies (run: side_body)
+        self.side_ifs = True     # side blocks for straight-line IF bodies (run: side_body) and calls (side_call)
+        self.side_ret = None     # side_call: the call stack its callee returns to (walking the callee)
 
     # chunk keys: ('MAS ', n) / ('GPL ', n); GPL locals are named per chunk number, MAS locals 1000+n
     def chunk(self, key):
@@ -185,6 +192,8 @@ class InitBuilder:
         here, inside the current GPL calls. False if it can't (MAS frames: init text stays DisplayString)."""
         if not self.handler or key[0] != 'GPL ' or any(k[0] != 'GPL ' for k, _ in stack):
             return False
+        if self.side_ret is not None:
+            raise _SideAbort
         self.flush(env, actions)
         # the known object registers too (GPL 47: the zombie a CLONE made is OTHER when the text returns)
         regs = {k: v for k, v in env.items() if isinstance(k, str) and k.startswith('_reg')}
@@ -291,8 +300,10 @@ class InitBuilder:
         while self.pending:
             uid, k, a, st, locs = self.pending.pop(0)
             self.unit, self.paths, self.max_paths, self.max_depth = uid, [], MAX_PATHS, MAX_DEPTH
+            self.prefixes = []
             env = dict(env0); env.update(fresh if uid == 0 else locs)
             self.run(k, a, st, env, ('const', True), list(resets) if uid == 0 else [])
+            self.resolve_prefixes()
             self.units.append((uid, self.paths))
             if len(self.units) > MAX_UNITS:
                 self.note(k, None, f'more than {MAX_UNITS} resume points; rest not translated')
@@ -334,6 +345,8 @@ class InitBuilder:
         """End this path here; the next tick resumes at (key, addr, stack). The static values of GPL locals
         go with it (part of the resume point): they are per-call state, and the runtime GLOBALs may have
         been changed by another run of the same chunk meanwhile."""
+        if self.side_ret is not None:
+            raise _SideAbort
         self.flush(env, actions)
         # not across a loop's back edge: a counter would unroll the loop (BAF 6 -> 241 MB), and only flags:
         # carried lnum counters split one handler's resume points 28 -> 165
@@ -342,6 +355,10 @@ class InitBuilder:
         if locs and (key, addr, stack, locs) not in self.resume_ids and \
                 sum(r[:3] == (key, addr, stack) for r in self.resume_ids) >= MAX_LOCAL_VARIANTS:
             locs = ()
+        if env.get('_gone'):
+            # objects this path transformed stay gone in the resumed unit (actions TRANSFORM): without it each
+            # resume re-entered DS438's 245 -> 256 -> 245 recursion one level deeper, up to MAX_CALLS
+            locs += (('_gone', env['_gone']),)
         rk = (key, addr, stack, locs)
         if rk not in self.resume_ids:
             self.resume_ids[rk] = len(self.resume_ids) + 1
@@ -350,11 +367,146 @@ class InitBuilder:
         self.finish(path, actions, reset=False)
 
     def finish(self, path, actions, reset=True, cont=False):
+        if self.side_ret is not None:                 # a callee path ended before returning: no side call
+            raise _SideAbort
         if reset and self.unit:
             actions.append(f'SetGlobal("{self.pc}","{self.scope}",0)')
         f = C.simplify(path)
         if f != ('const', False):
             self.paths.append((f, C.order_actions(actions) + ([CONTINUE] if cont else [])))
+
+    PREFIX = '\x00prefix '                            # + id: a placeholder for a shared prefix's actions
+
+    def prefix(self, path, actions):
+        """Task ds2-bcs-size-remaining: at a split, the path's actions so far become one prefix (a placeholder),
+        instead of being copied into every block below the split (D2RG3E's init: 46 of a unit's 27 + side
+        blocks repeated the same ActionOverride/Activate lines). `resolve_prefixes` decides after the walk.
+        DestroySelf lines stay with the path: order_actions puts them last in its block either way."""
+        if not self.side_ifs or self.side_ret is not None:
+            return actions
+        # instances.py expands multi-instance Attack/DestroySelf overrides, ChangeEnemyAlly/Specifics and doors
+        # and shares them across blocks, but not in Continue() blocks (DS562 1.3 -> 3.0 MB when they went into
+        # prefixes): they stay with the path, as it may move them anyway (atom blocks), unless they name a
+        # variable or object an action of the prefix names (their order matters then)
+        from translate.instances import DEFER_DIRECT, DEFER_OVERRIDE
+        # a handler's local resets stay too: shared_resets puts them in one entry block (DS214 23 -> 44 KB when
+        # they went into prefixes)
+        stay = [a.startswith(('//', self.PREFIX)) or not (a in self.resets or 'DestroySelf()' in a
+                                                           or DEFER_DIRECT.match(a) or DEFER_OVERRIDE.match(a))
+                for a in actions]
+        def named(a):
+            return set(re.findall(r'"([^"]+)"', a)) - {'GLOBAL', 'LOCALS', 'MYAREA'}
+        names = set()
+        while True:
+            for i, a in enumerate(actions):
+                if stay[i]:
+                    names |= named(a)
+            more = [i for i, a in enumerate(actions) if not stay[i] and 'DestroySelf()' not in a
+                    and names & named(a)]
+            if not more:
+                break
+            for i in more:
+                stay[i] = True
+        if sum(s and not a.startswith(('//', self.PREFIX)) and a not in self.resets
+               for s, a in zip(stay, actions)) < PREFIX_MIN:
+            return actions
+        pid = f'{self.PREFIX}{len(self.prefixes)}'
+        out = [a for s, a in zip(stay, actions) if not s]
+        self.prefixes.append((pid, len(self.paths), path, [a for s, a in zip(stay, actions) if s], out, list(actions)))
+        return [pid] + out
+
+    def resolve_prefixes(self):
+        """A prefix used by two or more blocks becomes a Continue() block (condition: the path at the split) at
+        its place in walk order (blocks_baf keeps Continue() blocks first, in order: before the side and prefix
+        blocks below it), as side blocks are: GemRB tests every block's triggers before the queued actions run.
+        It goes back inline when a block below it starts a dialog (with dlg_guard that block also waits for
+        Player1 to be idle: the prefix would run every tick meanwhile) or when one block uses it."""
+        if not self.prefixes:
+            return
+        body = {pid: acts for pid, _, _, acts, _, _ in self.prefixes}
+        outs = {pid: out for pid, _, _, _, out, _ in self.prefixes}
+        full = {pid: acts for pid, _, _, _, _, acts in self.prefixes}
+        users = collections.defaultdict(list)                       # pid -> action lists that contain it
+        for acts in [a for _, a in self.paths] + list(body.values()):
+            for a in acts:
+                if a.startswith(self.PREFIX):
+                    users[a].append(acts)
+        # a prefix list that contains pid is a deeper prefix: its own users count as pid's users too
+        def below(pid):
+            out = []
+            for acts in users[pid]:
+                deeper = [p for p, b in body.items() if b is acts]
+                if deeper:
+                    out += below(deeper[0])
+                else:
+                    out.append(acts)
+            return out
+
+        def inline(acts, good):
+            """The actions with each prefix not in `good` back in place: its actions as they were at the split
+            (the ones that stayed with the path, right after the placeholder, are taken out again)."""
+            acts, out, i = list(acts), [], 0
+            while i < len(acts):
+                a = acts[i]
+                if not a.startswith(self.PREFIX):
+                    out.append(a); i += 1; continue
+                rest = acts[i + 1:]
+                if a not in good:
+                    for x in outs[a]:
+                        if x in rest:
+                            rest.remove(x)
+                    rest = full[a] + rest
+                acts = rest; i = 0
+            return out
+
+        def flat(acts):
+            return tuple(inline(acts, ()))
+
+        def lits(f):
+            return 1 if f[0] == 'lit' else lits(f[1]) if f[0] == 'not' else \
+                sum(map(lits, f[1])) if f[0] in ('and', 'or') else 0
+
+        where = {pid: f for pid, _, f, _, _, _ in self.prefixes}
+        good = set()
+        for pid in body:
+            finals = below(pid)
+            # blocks with the same actions merge (blocks_baf): only distinct ones repeat the prefix. Worth a block
+            # of its own (guard + its condition, ~25 bytes a trigger) only when that saves more (DS562: six
+            # SetGlobals under 14 triggers)
+            saved = (len({flat(acts) for acts in finals}) - 1) * sum(len(a) + 5 for a in body[pid]
+                                                                      if not a.startswith(('//', self.PREFIX)))
+            # an earlier prefix in its body that goes back inline: so does this one (its actions that stayed with
+            # the path are below this one's placeholder, not in this block)
+            inner_ok = all(a in good for a in body[pid] if a.startswith(self.PREFIX))
+            if inner_ok and saved > 25 * lits(C.simplify(where[pid])) + 80 and not any(a.startswith(DIALOG_START[:40]) or 'StartDialog' in a
+                                            for acts in finals for a in acts):
+                good.add(pid)
+
+        def expand(acts):
+            out = inline(acts, good)
+            cont = out[-1:] == [CONTINUE]
+            return C.order_actions(out[:-1] if cont else out) + ([CONTINUE] if cont else [])
+
+        def build():
+            at = collections.defaultdict(list)
+            for pid, pos, f, acts, _, _ in self.prefixes:
+                if pid in good:
+                    at[pos].append((C.simplify(f), expand(acts) + [CONTINUE]))
+            paths = []
+            for i, (f, acts) in enumerate(self.paths):
+                paths += at.pop(i, [])
+                paths.append((f, expand(acts) if any(a.startswith(self.PREFIX) for a in acts) else acts))
+            for i in sorted(at):
+                paths += at[i]
+            return [(f, acts) for f, acts in paths if f != ('const', False)]
+
+        shared = build() if good else None
+        good = set()
+        alone = build()
+        # the prefix blocks keep more paths apart and the paths left merge (OR-ed conditions) differently: keep
+        # them only when the unit's BCS estimate is smaller (DS562: BAF 1.28 -> 1.20 MB but BCS 2.62 -> 3.37 MB,
+        # the BAF saving was mostly TODO comments)
+        self.paths = shared if shared is not None and bcs_estimate(shared) < bcs_estimate(alone) else alone
 
     def side_next(self, key, end):
         """The ACCUM address of a plain IF (no ELSE, body without SIDE_STOP instructions) right after `end`
@@ -411,6 +563,136 @@ class InitBuilder:
             acts.insert(at, f'// TODO {w[0]} {w[1]}  -- {w[2]}')
         return acts
 
+    # env keys besides variables a callee may leave different on its paths (side_call): ACCUM state is checked
+    # as 'accum' by dead_after, the rest is walk bookkeeping the caller sets again before it reads it
+    SIDE_SCRATCH = {'accum', 'accumv', 'accum_at', 'cmp_at', '_side_next', '_side'}
+
+    def side_call(self, key, ins, nxt, stack, env, path, actions):
+        """Task ds2-bcs-size-remaining: a call whose callee splits into paths that all return (no cut, end, text,
+        dialog or DestroySelf) runs as side blocks, one Continue() block per callee path under `path & its
+        condition`, and the walk goes on after the call once, under `path`, instead of once per callee path.
+        GPL 196@0x005e (DS73, DS156, DS194x) calls 8 runner subroutines in a row, each splitting 2-4 ways;
+        DS438's GPL 246 calls GPL 245 in a CLONE loop. As for side IFs, GemRB tests every block's triggers
+        before the queued actions run, so each side block tests what the split path tested. Values the callee
+        paths leave different become STALE (a read cuts, next tick reads the written globals); only when no
+        later read can come before a write (dead_after) does the call go this way. -> (env, actions) or None."""
+        cid = self.cid(key)
+        if ins.name == 'CALL_GLOBAL':
+            t = C.static(ins.args[1], env, cid)
+            if not isinstance(t, int):
+                return None
+            tkey = ('GPL ', t)
+        else:
+            tkey = key
+        ret = stack + ((key, nxt),)
+        saved_paths, ntodo, nmoves = self.paths, len(self.todo), len(self.moves)
+        self.paths, self.side_ret = [], ret
+        try:
+            self.run(tkey, gplir.addr_of(ins.args[0]), ret, dict(env), path, [])
+            rets = self.paths
+        except _SideAbort:
+            rets = None
+        finally:
+            self.paths, self.side_ret = saved_paths, None
+        ok = rets is not None and len(rets) >= 2 and len(self.paths) + len(rets) + 2 < self.max_paths
+        if ok:
+            ok = not any('DestroySelf' in a or a.startswith(DIALOG_START[:40]) for _, acts, _ in rets for a in acts)
+        merged, differ, none = dict(rets[0][2]) if ok else {}, set(), object()
+        if ok:
+            for _, _, e in rets[1:]:
+                for k in set(merged) | set(e):
+                    x, y = merged.get(k, none), e.get(k, none)
+                    if x is not y and (type(x) is not type(y) or x != y):
+                        differ.add(k)
+            vars_ = {k for k in differ if isinstance(k, tuple) and k and isinstance(k[0], str) and k[0] != 'cmp'}
+            ok = differ - vars_ <= self.SIDE_SCRATCH and \
+                self.dead_after(vars_ | ({'accum'} & differ), key, nxt, stack)
+        if not ok:
+            del self.todo[ntodo:]; del self.moves[nmoves:]
+            return None
+        for k in differ:
+            if k in self.SIDE_SCRATCH:
+                merged.pop(k, None)
+            else:
+                merged[k] = C.STALE
+        self.flush(env, actions)
+        if any(not a.startswith('//') for a in actions):
+            self.finish(path, actions, reset=False, cont=True)
+            actions = []
+        acted = False
+        for p, acts, _ in rets:
+            if any(not a.startswith('//') for a in acts):
+                self.finish(p, acts, reset=False, cont=True); acted = True
+            else:
+                actions.extend(acts)                      # TODOs only: keep them with the caller
+        if acted:
+            merged['_side'] = True
+        for k in ('text', '_side'):
+            if k in env and k not in merged:
+                merged[k] = env[k]
+        return merged, actions
+
+    def dead_after(self, keys, key, addr, stack, limit=6000):
+        """True if no walk from (key, addr, stack) reads one of `keys` (variable keys, or 'accum' for the ACCUM an
+        IF/WHILE tests) before writing it. Text or a menu reads everything (a dialog reads locals at runtime)."""
+        from translate.dlgbuild import DialogBuilder
+        todo, seen = [(key, addr, stack, frozenset(keys))], set()
+        while todo:
+            st = todo.pop()
+            if st in seen or not st[3]:
+                continue
+            seen.add(st)
+            if len(seen) > limit:
+                return False
+            k, a, stk, live = st
+            if self.stop is not None and not stk and (k, a) == self.stop:
+                continue
+            ch = self.chunk(k); i = ch.index(a)
+            if i is None:
+                return False
+            ins = ch.ins[i]; n = ins.name; nx = a + ins.size; cid = self.cid(k)
+            if n in ('PRINT_STRING', 'MENU'):
+                return False
+            reads, writes = set(), set()
+            tgt = C.unwrap(ins.args[0]) if n == 'SET' and ins.args else None
+            if tgt is not None and tgt[0] == 'var':
+                DialogBuilder._reads(ins.args[1:], cid, reads); writes.add(C.var_key(tgt, cid))
+            else:
+                DialogBuilder._reads(ins.args, cid, reads)
+                if n == 'ACCUM':
+                    writes.add('accum')
+                elif n in ('IF', 'WHILE'):
+                    reads.add('accum')
+            if reads & live:
+                return False
+            live = live - writes
+            if n in ('IF', 'WHILE'):
+                succ = [(k, nx, stk), (k, self.false_target(k, gplir.addr_of(ins.args[0])), stk)]
+            elif n in ('ELSE', 'WEND', 'JUMP'):
+                succ = [(k, gplir.addr_of(ins.args[0]), stk)]
+            elif n == 'IFCOMPARE':
+                succ = [(k, nx, stk), (k, gplir.addr_of(ins.args[1]), stk)]
+            elif n == 'ORELSE':
+                succ = [(k, nx, stk), (k, gplir.addr_of(ins.args[0]), stk)]
+            elif n in ('CALL_LOCAL', 'CALL_GLOBAL'):
+                if len(stk) >= MAX_CALLS:
+                    return False
+                t = k
+                if n == 'CALL_GLOBAL':
+                    v = C.static(ins.args[1], {}, cid)
+                    if not isinstance(v, int):
+                        return False
+                    t = ('GPL ', v)
+                succ = [(t, gplir.addr_of(ins.args[0]), stk + ((k, nx),))]
+            elif n in ('LOCAL_RET', 'END_FUNCTION'):
+                succ = [(*stk[-1], stk[:-1])] if stk else []
+            elif n == 'EXIT_GPL':
+                succ = []
+            else:
+                succ = [(k, nx, stk)]
+            todo.extend((sk, sa, sst, live) for sk, sa, sst in succ)
+        return True
+
     def run(self, key, addr, stack, env, path, actions, depth=0):
         env = dict(env); actions = list(actions)
         steps = 0
@@ -441,6 +723,8 @@ class InitBuilder:
                     # rather than act at once (GPL 96@0x00ce: 248 attacks only after 30 minutes)
                     self.note(key, ins, 'condition on the time (gname[9]) before EXIT_GPL; assumed true '
                               '(waits forever)', actions)
+                    if self.side_ret is not None:
+                        raise _SideAbort
                     if env.get('_side') or any(not a.startswith('//') and a not in self.resets for a in actions):
                         break                             # (after side blocks: the path's last block ends them)
                     return                                # nothing done yet: no block (an empty true block
@@ -466,6 +750,7 @@ class InitBuilder:
                             return self.cut(key, env.get('accum_at', addr), stack, env, path, actions,
                                             'branch budget')
                         t_env = dict(env); t_env[C.var_key(var, cid)] = val
+                        actions = self.prefix(path, actions)
                         self.run(key, tgt, stack, t_env, C.simplify(('and', [path, g])),
                                  actions + [f'SetGlobal("{name}","GLOBAL",{val})'], depth + 1)
                         path = C.simplify(('and', [path, C.negate(g)])); addr = tgt; continue
@@ -475,7 +760,7 @@ class InitBuilder:
                     addr = nxt if f[1] else tgt; continue
                 raw_tgt = gplir.addr_of(ins.args[0])
                 body = None
-                if n == 'IF' and self.side_ifs and tgt == raw_tgt > nxt and len(self.paths) + 2 < self.max_paths \
+                if n == 'IF' and self.side_ifs and self.side_ret is None and tgt == raw_tgt > nxt and len(self.paths) + 2 < self.max_paths \
                         and not any('DestroySelf' in a for a in actions) \
                         and (env.get('_side_next') == (key, env.get('accum_at')) or self.side_next(key, tgt)):
                     body = self.side_body(key, nxt, tgt, stack, env, cid)
@@ -497,6 +782,7 @@ class InitBuilder:
                 if len(self.paths) + 1 >= self.max_paths or depth >= self.max_depth:
                     return self.cut(key, env.get('accum_at', addr), stack, env, path, actions, 'branch budget')
                 t_env = dict(env); self.refine(e, t_env, cid, True)
+                actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
                 path = C.simplify(('and', [path, C.negate(f)])); addr = tgt; continue
             if n in ('ELSE', 'WEND', 'JUMP'):
@@ -508,6 +794,11 @@ class InitBuilder:
                 if tgt <= addr:                           # a loop: one iteration per tick
                     return self.cut(key, tgt, stack, env, path, actions, 'loop')
                 addr = tgt; continue
+            if n in ('CALL_LOCAL', 'CALL_GLOBAL') and self.side_ifs and self.side_ret is None \
+                    and len(stack) < MAX_CALLS and not any('DestroySelf' in a for a in actions):
+                got = self.side_call(key, ins, nxt, stack, env, path, actions)
+                if got is not None:
+                    env, actions = got; addr = nxt; continue
             if n == 'CALL_LOCAL':
                 if len(stack) >= MAX_CALLS:
                     self.note(key, ins, 'call depth limit', actions); addr = nxt; continue
@@ -522,6 +813,11 @@ class InitBuilder:
             if n in ('LOCAL_RET', 'END_FUNCTION'):
                 if not stack:
                     break
+                if stack == self.side_ret:                # side_call: this callee path is done
+                    if env.get('text'):
+                        raise _SideAbort
+                    self.paths.append((path, actions, env))
+                    return
                 (key, addr), stack = stack[-1], stack[:-1]; continue
             if n == 'EXIT_GPL':
                 break
@@ -547,6 +843,7 @@ class InitBuilder:
                     # the cases tested so far had no effects, so the switch can be re-run from COMPARE
                     return self.cut(key, env.get('cmp_at', addr), stack, env, path, actions, 'branch budget')
                 t_env = dict(env); t_env[ck] = (cexpr, True); self.refine(test, t_env, cid, True)
+                actions = self.prefix(path, actions)
                 self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])), actions, depth + 1)
                 path = C.simplify(('and', [path, C.negate(f)])); addr = nxt_case; continue
             if n == 'ORELSE':
@@ -567,6 +864,7 @@ class InitBuilder:
                         self.max_paths, self.max_depth = MAX_SWITCH_PATHS, MAX_DEPTH + 3
                     C.clobber_registers(ins.args[1], env)
                     vk, name = C.var_key(ins.args[0], cid), C.var_name(ins.args[0][1], ins.args[0][2], cid)
+                    actions = self.prefix(path, actions)
                     for f, v in alts[:-1]:
                         t_env = dict(env); t_env[vk] = v
                         self.run(key, nxt, stack, t_env, C.simplify(('and', [path, f])),
@@ -835,6 +1133,26 @@ class InitBuilder:
         self.note(key, ins, 'assignment not expressible', actions)
 
 
+def bcs_estimate(paths):
+    """Rough BCS bytes of a unit's blocks (InitBuilder.resolve_prefixes): Continue() blocks stand alone, the
+    others merge (merge_paths); a trigger is ~83 bytes in a BCS, an action ~128, a block's guard and frame ~300."""
+    def triggers(f):
+        try:
+            t = C.to_triggers(f)
+        except C.Untranslatable:
+            return 2 * len(repr(f)) // 20
+        return len(t.split('\r\n')) if t else 0
+    from translate.instances import _is_deferrable
+    blocks = merge_paths([p for p in paths if p[1][-1:] != [CONTINUE]]) + \
+        [p for p in paths if p[1][-1:] == [CONTINUE]]
+
+    def action(a, cont):
+        # instances.py factors the deferrable actions of blocks without Continue() into a few atom blocks: there
+        # they cost next to nothing (DS562's repeated SetGlobal("AL<n>")/("FS<n>") lines)
+        return 0 if a.startswith('//') else 128 if cont or not _is_deferrable(a, ()) else 64
+    return sum(300 + 83 * triggers(f) + sum(action(a, acts[-1:] == [CONTINUE]) for a in acts) for f, acts in blocks)
+
+
 def merge_paths(paths):
     """Paths with the same actions (they may differ only in TODO comments) -> one path, conditions OR-ed.
     Comments are kept, anchored before the real action they preceded."""
@@ -904,7 +1222,7 @@ def _arm_var(a):
 MIN_ARMS = 4            # trigger arms a path must set before they move into a shared arm set (ArmSets)
 # actions that finish within the tick they are queued in: an arm block on the next tick interrupts nothing
 ONE_TICK = {'SetGlobal', 'IncrementGlobal', 'SetGlobalTimer', 'SetGlobalRandom', 'SetGlobalTimerRandom',
-            'AddGlobals', 'BitGlobal', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
+            'AddGlobals', 'GlobalSubGlobal', 'BitGlobal', 'ActionOverride', 'CreateCreature', 'CreateCreatureObjectOffset', 'ChangeEnemyAlly',
             'PlaySound', 'PlaySong', 'SetToken', 'CreateVisualEffect', 'CreateVisualEffectObject', 'OpenDoor',
             'CloseDoor', 'Lock', 'Unlock'}
 
@@ -1219,12 +1537,15 @@ def units_baf(units, pc, start_guard, header='', start_tail=(), resume_guard=(),
     guard0 = list(start_guard) + [f'Global("{pc}","GLOBAL",0)']
 
     def start(paths):
-        """Unit 0, its shared local resets (shared_resets) first in one entry block."""
-        resets, cond = shared_resets(paths, len(guard0), dlg_guard)
+        """Unit 0, its shared local resets (shared_resets) first in one entry block. Only the blocks that end the
+        tick count: a Continue() block (side, prefix) runs only together with one of them, which it precedes."""
+        last = [p for p in paths if p[1][-1:] != [CONTINUE]]
+        resets, cond = shared_resets(last, len(guard0), dlg_guard)
         if not resets:
             return blocks_baf(paths, guard0, start_tail, header, dlg_guard, start_head, arms)
         drop = set(resets)
-        paths = [(f, [a for a in acts[:n] if a not in drop] + acts[n:]) for f, acts in paths
+        paths = [(f, acts) if acts[-1:] == [CONTINUE] else (f, [a for a in acts[:n] if a not in drop] + acts[n:])
+                 for f, acts in paths
                  for n in [next((i for i, a in enumerate(acts) if not _RESET.match(a)), len(acts))]]
         g = guard0 + cond
         entry = [f'// {line}' for line in header.splitlines()]
