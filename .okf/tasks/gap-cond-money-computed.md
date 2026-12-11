@@ -3,7 +3,7 @@ type: task
 title: 'Translation gap: party money compared with a computed value (gname[10] < lbignum/lnum)'
 description: 'Money tests against a local (`gname[10] < lbignum[0]`, `gname[10] >= lnum[0]`) stay TODO in DS1 (8 unique sites) and DS2 (GPL 122/129/144).'
 status: draft
-task_state: open
+task_state: in-progress
 priority: 4
 size: S
 parent: gap-cond-event-registers
