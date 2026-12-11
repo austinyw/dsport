@@ -560,6 +560,8 @@ def compile_game(lay=paths.DS1):
     open(os.path.join(lay.ovr, 'avatars.2da'), 'w').write(
         '\n'.join(demo_rows('avatars.2da') + open(os.path.join(src, AVATAR_ROWS)).read().split('\n')).rstrip('\n') + '\n')
     rendered = sprite3d.add_to_game(lay.ovr)              # rendered animations whose BAMs exist (gemrb/sprite3d.json)
+    # a rendered figure with a "pc" race replaces that race's DS party figure (chargen tables, pregens below)
+    pc_figures = sprite3d.apply_pc_figures(lay.ovr, rendered)
     # moverate.2da: an animation it does not list moves at its walk cycle's frame count (Actor::SetAnimationID),
     # 4 for the DS figures; the PCs keep the demo PC animation's 9 (CHMB1 walks 9 frames). The rendered figures
     # walk at the PCs' rate too, whatever their walk's frame count (render_sprites.py seq_walk is keyed to it)
@@ -615,7 +617,7 @@ def compile_game(lay=paths.DS1):
     protagon = open(os.path.join(DEMO, 'override', 'protagon.cre'), 'rb').read()
     pfile = 'parties_ds2.txt' if lay.name == 'ds2' else 'parties.txt'
     game = 'ds2' if lay.name == 'ds2' else 'ds1'   # the psionic SPLs use this game's projectl.ids
-    print(f"  {pregens.compile(os.path.join(SRC, 'pregens', pfile), lay.ovr, protagon, strref, game)} pregens")
+    print(f"  {pregens.compile(os.path.join(SRC, 'pregens', pfile), lay.ovr, protagon, strref, game, pc_figures)} pregens")
     # the spells the creature spell sets list (DSSP<SPIN id>.SPL; .okf/gameplay/creature-spell-sets.md), each game
     # its own: SPIN ids differ (DS1 Ice Storm 46 is DS2 44)
     print(f"  {spells.write(lay.ovr, strref, game)} {game.upper()} creature spells")
