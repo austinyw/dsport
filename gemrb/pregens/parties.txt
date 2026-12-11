@@ -242,7 +242,9 @@ party: "Templar's Bane"
 # spells/psionics (ds1-default-party-powers-spells): the USE captures 017-019's icons, matched pixel for pixel to
 #  RESOURCE.GFF ICON 21000 + SPIN id - 1 (spells) and 3000 + id - 139 (powers): Cilla mage Grease, Magic Missile,
 #  Shield, Wall of Fog (8 9 10 12) and cleric 70-80 (every level-1 priest spell); K'Ratchek's Metabolic list
-#  Life Draining (147). Cermak's book was not captured. Powers (ds1-default-party-psionic-captures, captures
+#  Life Draining (147). Not captured, from the save rule instead (ds1-default-party-uncaptured-books: every level-1
+#  preserver and priest in the local CHARSAVE.GFF saves holds the same book): Cermak mage 8 9 10 12, K'Ratchek
+#  priest 70-80. Powers (ds1-default-party-psionic-captures, captures
 #  ds1-gog-2026-12-11 029-036; DOSBox shows the icon colours 1 off, so they match at 6 bits per channel): Gerakis
 #  139 142 143 144 169, K'Ratchek 139 142 144 147 162 169 170, Cermak 147 150 155 156 169, Cilla 162 164 166 169 170
 #  (the USE screen skips a discipline with no powers, so the uncaptured ones are empty).
@@ -281,6 +283,7 @@ party: "Default Party"
   ac: 5
   items: [["DI01010", 9]]
   profs: {"THROWN": 2, "SPEAR": 2}
+  spells: [70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80]
   psionics: ["DETONATE", "BALLISTIC ATTACK", "INERTIAL BARRIER", "LIFE DRAINING", "SUPERIOR INVISIBILITY", "MIND BLANK", "PSIONIC BLAST"]
 - name: "Cermak"
   sex: "M"
@@ -298,6 +301,7 @@ party: "Default Party"
   psp: 31
   items: [["DI01019", 9], ["DI01015", 10]]
   profs: {"QUARTERSTAFF": 1, "SLING": 1, "BLUNT": 1, "DAGGER": 1}
+  spells: [8, 9, 10, 12]
   psionics: ["LIFE DRAINING", "BIOFEEDBACK", "FLESH ARMOR", "GRAFT WEAPON", "MIND BLANK"]
 - name: "Cilla"
   sex: "F"
