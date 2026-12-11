@@ -3,7 +3,7 @@ type: task
 title: 'Rendered sprites: user installs blender-kiln and a Blender MCP server'
 description: 'The user installs the blender-kiln Claude Code plugin (github.com/elithril/blender-kiln, MIT), a Blender MCP server and gltf-transform, so sprite3d-kiln-trial can test it as the image-to-model route.'
 status: draft
-task_state: needs-user
+task_state: done
 priority: 7
 size: S
 depends_on: []
@@ -34,3 +34,9 @@ Install, then report what is installed and where, and set this task `done`:
 
 ## Done when
 The user reports kiln and the MCP server installed (then [sprite3d-kiln-trial](/tasks/sprite3d-kiln-trial.md) runs), or drops the idea.
+
+## Installed (user, 2026-12-10)
+- blender-kiln 3.0.0 plugin (marketplace `elithril/blender-kiln`), at `C:\Users\austi\.claude\plugins\cache\blender-kiln\blender-kiln\3.0.0`.
+- Blender MCP: ahujasid's `mcp-for-blender` add-on 2.3 (protocol 19, up to date) in `%APPDATA%\Blender Foundation\Blender\5.3\scripts\addons\blender_mcp.py`, serving on port 9876 in Blender 5.3.0 (`C:\Program Files\Blender Foundation\Blender 5.3`, not on PATH). Its asset libraries and generators are all off. Telemetry is off.
+- `gltf-transform` and `gltfpack` (npm global). No AI backend (scripted default); `gradio_client` not installed (only for the optional HF Spaces).
+- The plugin's kiln-studio MCP server failed to connect in the install session; restart Claude Code before the trial uses Studio.
