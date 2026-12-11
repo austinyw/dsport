@@ -3,7 +3,7 @@ type: task
 title: 'Translation gap: event cell (gname[1]/[2]) in dialogs, and the region register gname[4] in shared scripts'
 description: 'Handler scripts now read the event cell as Player1''s cell (gap-cond-event-cell-region); dialogs cannot (no rectangle objects in DLG triggers), so their 113 DS1 cell tests stay TODO, and so do the gname[4] region tests in scripts run from several regions.'
 status: draft
-task_state: open
+task_state: in-progress
 parent: gap-cond-event-cell-region
 priority: 4
 size: M
